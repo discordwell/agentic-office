@@ -348,7 +348,7 @@ function planAt(c: Ctx, id: OpId, t: XmlTokens): RefusalReason | null {
   const lone =
     at.ph && laid.items.length === 0 && laid.frames.length === 1 && laid.frames[0]?.sized.table != null;
   if (at.placeholder !== null && !lone) {
-    const gone = deletePiece(w, at.placeholder, index, id);
+    const gone = deletePiece(w, at.placeholder, index, id, !at.ph);
     if (gone !== null) return gone;
   }
   if (laid.items.length === 0) {

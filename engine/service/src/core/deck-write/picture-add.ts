@@ -123,7 +123,7 @@ export function planAddPicture(
   const rp = prefixFor(t, R);
   if (p === null || a === null || rp === null) return fault(`prefixes of ${part}`);
   if (at.placeholder !== null) {
-    const gone = deletePiece(w, at.placeholder, index, id);
+    const gone = deletePiece(w, at.placeholder, index, id, !at.ph);
     if (gone !== null) return gone;
   }
   const media = mediaFor(w, img.bytes, img.ext, img.type);

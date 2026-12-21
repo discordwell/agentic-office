@@ -259,7 +259,7 @@ export function writeTable(
   const part = target.slide.slide.part;
   const shapeId = w.shapeIds.next(part, w.plan.tokens(part));
   if (target.placeholder !== null) {
-    const gone = deletePiece(w, target.placeholder, at.index, at.id);
+    const gone = deletePiece(w, target.placeholder, at.index, at.id, !target.ph);
     if (gone !== null) return gone;
   }
   if (m.look.write && !w.themeStyle) {
