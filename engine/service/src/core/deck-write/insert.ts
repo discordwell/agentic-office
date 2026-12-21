@@ -8,14 +8,15 @@ import type { AnchorId, InsertParagraphs, NewParagraph, OpId } from "@agentic-of
 import { markupIn } from "../ops/text.ts";
 import { effectivePara, type PieceModel } from "../pml/index.ts";
 import { carryRelationships } from "../deck-refs/run-rels.ts";
+import { agreedLook } from "./agreed-look.ts";
 import { classFor, whereOf } from "./class-look.ts";
 import { bulletIndents } from "./bullet-off.ts";
 import { claimBody } from "./claims.ts";
 import type { Slot } from "./body.ts";
 import { givenAt, written } from "./marks.ts";
-import { attrOf } from "./el.ts";
 import { newParagraph, type LookSource } from "./newpara.ts";
 import { addNotes } from "./notes.ts";
+import type { Item } from "./para.ts";
 import { levelOf, onRuns, paraText, readPara, writePara, type Para } from "./para.ts";
 import { wrongUnit } from "./target.ts";
 import { planTextBox } from "./textbox.ts";
@@ -204,20 +205,11 @@ function likeOf(w: DeckWork, anchor: AnchorId): Resolved<{ para: Para; part: Bod
   return ok({ para: readPara(w.plan.tokens(loc.part), model.src.token), part: loc.part });
 }
 
-/** The `sz` each run of every worded paragraph at `level` of the body states, or its paragraph for it, where it is one. */
-function sizeOfAll(w: DeckWork, loc: BodyLoc, level: number): string | null {
-  let size: string | null = null;
-  for (const s of w.body(loc).slots) {
-    if (s.gone !== null || levelOf(s.para) !== level) continue;
-    for (const x of onRuns(s.para).items) {
-      if (x.kind !== "run") continue;
-      const sz = x.rPr === null ? undefined : attrOf(x.rPr, "sz");
-      if (sz === undefined || (size !== null && sz !== size)) return null;
-      size = sz;
-    }
-  }
-  return size;
-}
+/** The runs and atoms of the body's paragraphs at `level`, each run with its paragraph's look on it. */
+const itemsAt = (w: DeckWork, loc: BodyLoc, level: number): Item[] =>
+  w.body(loc).slots.flatMap((s) =>
+    s.gone !== null || levelOf(s.para) !== level ? [] : onRuns(s.para).items,
+  );
 
 /** One new paragraph's slot, or the refusal its text or level earns. */
 export function madeSlot(
@@ -265,7 +257,7 @@ export function madeSlot(
         where: whereOf(loc),
         free,
         neighbour,
-        sized: free ? null : sizeOfAll(w, loc, level),
+        agreed: free ? null : agreedLook(itemsAt(w, loc, level)),
       }
     : { kind: "copy", para: neighbour };
   let likePart: BodyLoc["part"] | null = null;

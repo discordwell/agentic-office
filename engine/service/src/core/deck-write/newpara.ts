@@ -1,8 +1,8 @@
 // A new paragraph's look: nothing explicit where the chain gives its class, and the habit's explicit values where the
 // class value is a habit. `like` copies the named paragraph's explicit look exactly, departures included, and never a
 // link. In a free text box or table cell, whose class declares nothing a person sees, a new paragraph takes what the
-// paragraph beside it at that level states for itself (what Enter at the end of its text gives), and the habit fills
-// only what that one leaves to the chain. With classes off a new paragraph copies its neighbour exactly. Marked text
+// paragraph beside it at that level states for itself (what Enter at the end of its text gives), in a placeholder's body
+// what all its paragraphs at that level state alike, and the habit fills only what that leaves to the chain. With classes off a new paragraph copies its neighbour exactly. Marked text
 // shows exactly its marks.
 import type { ClassLook, Mark } from "@agentic-office/contracts";
 import type { MarkSpan } from "@agentic-office/types";
@@ -33,8 +33,8 @@ export type LookSource =
       /** A free text box or table cell, which takes its own box's look where its class keeps no habit. */
       readonly free: boolean;
       readonly neighbour: Para | null;
-      /** The `sz` every worded line of its level in a placeholder's body states: the body's size, a new line's too. */
-      readonly sized: string | null;
+      /** What every worded line of its level in a placeholder's body states alike (agreed-look.ts), a new line's too. */
+      readonly agreed: El | null;
     }
   /** A new text box whose size is named: the look of the deck's words nearest that size. */
   | { readonly kind: "near"; readonly near: NearLook }
@@ -104,8 +104,9 @@ function unstated(look: ClassLook, own: { pPr: El | null; rPr: El | null }): Cla
 }
 
 /**
- * A class's look: its habits stated; in a free box the look the line beside it at that level states for itself comes
- * first (a departure from the class too), so a new line looks like its neighbours, and the habits fill the rest.
+ * A class's look: its habits stated; the look the line beside it at that level states for itself in a free box, or all
+ * lines of the level state alike in a placeholder's body, comes first (a departure from the class too), so a new line
+ * looks like its neighbours, and the habits fill the rest.
  */
 function fromClass(
   w: DeckWork,
@@ -115,19 +116,17 @@ function fromClass(
 ): Base {
   const cls = classFor(w, src.where, level);
   const same = src.neighbour !== null && levelOf(src.neighbour) === level;
-  const own = src.free && same ? ownLook(src.neighbour, pfx) : null;
+  const own =
+    src.free && same
+      ? ownLook(src.neighbour, pfx)
+      : src.agreed === null
+        ? null
+        : { pPr: null, rPr: src.agreed };
   const look = own === null ? habits(cls) : unstated(habits(cls), own);
   const lang = langOf(src.neighbour);
-  const bare = newEl(`${pfx}rPr`);
-  const stated = stateRun(
-    own?.rPr ?? (lang === undefined ? bare : withAttr(bare, "lang", lang, RPR_ATTRS)),
-    look,
-    pfx,
-  );
-  const rPr =
-    src.sized === null || states(stated, "sz")
-      ? stated
-      : withAttr(stated, "sz", src.sized, RPR_ATTRS);
+  const from = own?.rPr ?? newEl(`${pfx}rPr`);
+  const said = lang === undefined || states(from, "lang") ? from : withAttr(from, "lang", lang, RPR_ATTRS);
+  const rPr = stateRun(said, look, pfx);
   const pPr = statePara(own?.pPr ?? newEl(`${pfx}pPr`), look, pfx);
   // The marks the run shows: its own bold or italic (the neighbour's, in a free box), else its class's.
   const shows = (attr: string, by: boolean | undefined): boolean =>
