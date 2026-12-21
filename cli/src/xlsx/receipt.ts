@@ -20,6 +20,7 @@ import {
   factsAfter,
   faintLines,
   lookedCells,
+  nowNamed,
   offListLines,
   unfilledLines,
   unvalued,
@@ -302,6 +303,7 @@ function sections(x: ReceiptInput, facts: Facts, none: string | null): string[] 
         ...offListLines(
           x.after,
           x.sent.applied.flatMap((a) => a.edits),
+          nowNamed(x.before, x.after),
         ),
         ...facts.other,
         ...left.map((l) => `left for Excel to work out when it opens the file: ${l}`),
@@ -344,7 +346,7 @@ export function xlsxReceipt(x: ReceiptInput): string {
     ...(errors.length === 0 ? [] : [`Cells that now show an error: ${errors.join("; ")}.`]),
     ...(shows === "" ? [] : [`Cells that showed nothing and now show a value: ${shows}.`]),
     ...section("Left empty in a row this save wrote:", unfilledLines(x.after, written)),
-    ...section(UNSOURCED, unsourcedLines(written, x.before)),
+    ...section(UNSOURCED, unsourcedLines(written, x.before, x.after)),
     ...section(
       "Drawn over what the sheet shows, each a fault to clear:",
       chartsOver(x.sent, x.before, x.after),
@@ -361,5 +363,6 @@ export function xlsxReceipt(x: ReceiptInput): string {
   // The looks one format.md line sends in parts, a cell's look copied and words set over it, are one change.
   const n = new Set(written.map((e) => (e.kind === "look" ? e.from : e))).size;
   const head = `Saved ${x.name}: ${n} ${n === 1 ? "change" : "changes"} written${refused.length === 0 ? "" : `, ${refused.length} not`}.${was}`;
-  return [head, ...(none === null ? [] : [none]), ...writtenLines(written, x.after, many), ...rest].join("\n");
+  const lines = writtenLines(written, x.after, many, nowNamed(x.before, x.after));
+  return [head, ...(none === null ? [] : [none]), ...lines, ...rest].join("\n");
 }

@@ -129,9 +129,16 @@ const sentOf = (c: CellModel) => {
   return v === null || v.kind === "error" || (v.kind === "text" && v.s === "") ? null : v;
 };
 
-/** "the drop-down list of Inputs!C3 does not offer what C3 holds: C3 "Late"", for one list edit; null when all fit. */
-function offList(after: WorkbookModel, e: Extract<SheetEdit, { kind: "rule" }>): string | null {
-  const sheet = after.sheets.find((s) => s.name === e.sheet);
+/**
+ * "the drop-down list of Inputs!C3 does not offer what C3 holds: C3 "Late"", for one list edit on the sheet the saved
+ * book names `sheet`; null when all fit.
+ */
+function offList(
+  after: WorkbookModel,
+  e: Extract<SheetEdit, { kind: "rule" }>,
+  sheetName: string,
+): string | null {
+  const sheet = after.sheets.find((s) => s.name === sheetName);
   const first = e.rule.to[0];
   const v =
     sheet === undefined || first === undefined ? null : validationAt(sheet, first.top, first.left);
@@ -149,11 +156,18 @@ function offList(after: WorkbookModel, e: Extract<SheetEdit, { kind: "rule" }>):
   if (off.length === 0) return null;
   const at = e.rule.to.map((a) => formatA1(a, null)).join(" ");
   const more = off.length > NAMED ? ` and ${off.length - NAMED} more` : "";
-  return `the drop-down list of ${e.sheet}!${at} does not offer what ${off.length === 1 ? "this cell holds" : `${off.length} of its cells hold`}: ${off.slice(0, NAMED).join(", ")}${more}. Write one of its choices there, or give the list that choice`;
+  return `the drop-down list of ${sheetName}!${at} does not offer what ${off.length === 1 ? "this cell holds" : `${off.length} of its cells hold`}: ${off.slice(0, NAMED).join(", ")}${more}. Write one of its choices there, or give the list that choice`;
 }
 
-/** Each list a save gave other choices whose cells hold a value it no longer offers, as the saved workbook holds them. */
-export const offListLines = (after: WorkbookModel, written: readonly SheetEdit[]): string[] =>
+/**
+ * Each list a save gave other choices whose cells hold a value it no longer offers, as the saved workbook holds them;
+ * `named` gives each sheet's name in it, which a rename of the same save changed.
+ */
+export const offListLines = (
+  after: WorkbookModel,
+  written: readonly SheetEdit[],
+  named: (sheet: string) => string,
+): string[] =>
   written.flatMap((e) =>
-    e.kind === "rule" && e.rule.list !== undefined ? (offList(after, e) ?? []) : [],
+    e.kind === "rule" && e.rule.list !== undefined ? (offList(after, e, named(e.sheet)) ?? []) : [],
   );

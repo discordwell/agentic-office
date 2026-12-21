@@ -1,10 +1,11 @@
 // The words a workbook save wrote, by place, and the texts the workbook held before it, for the receipt's line of
 // dates no source gives (dates-said.ts): a typed cell's text or date and a note's text; a formula's value is the
-// workbook's own working, not words the save gave.
-import { shownText } from "@agentic-office/service/core/regions";
-import type { WorkbookModel } from "@agentic-office/service/core/sml";
-import { cellText, type SheetEdit } from "@agentic-office/service/ao/xlsx";
-import type { ValueInput } from "@agentic-office/types";
+// workbook's own working, not words the save gave. A place is named as the saved file names its sheet, and a run of
+// cells is called dates only where the file stores them as dates.
+import { shownText, valueOf } from "@agentic-office/service/core/regions";
+import { formatKind, type WorkbookModel } from "@agentic-office/service/core/sml";
+import { cellText, nowNamed, type SheetEdit } from "@agentic-office/service/ao/xlsx";
+import { parseA1, type ValueInput } from "@agentic-office/types";
 import { unsourcedDates } from "../dates-said.ts";
 
 const wordsOf = (v: ValueInput): string =>
@@ -18,15 +19,21 @@ const wordsOf = (v: ValueInput): string =>
           : ""
       : "";
 
-/** Each place's words the save wrote: a cell it set, a row it inserted, a note it added or changed. */
-export function writtenWords(edits: readonly SheetEdit[]): { at: string; text: string }[] {
+/**
+ * Each place's words the save wrote: a cell it set, a row it inserted, a note it added or changed; its sheet by the
+ * name `named` gives it.
+ */
+export function writtenWords(
+  edits: readonly SheetEdit[],
+  named: (sheet: string) => string = (s) => s,
+): { at: string; text: string }[] {
   return edits.flatMap((e) => {
-    if (e.kind === "set") return [{ at: `${e.sheet}!${e.at}`, text: wordsOf(e.value) }];
+    if (e.kind === "set") return [{ at: `${named(e.sheet)}!${e.at}`, text: wordsOf(e.value) }];
     if (e.kind === "note" && e.text !== null)
-      return [{ at: `the note on ${e.sheet}!${e.at}`, text: e.text }];
+      return [{ at: `the note on ${named(e.sheet)}!${e.at}`, text: e.text }];
     if (e.kind === "insert" && e.values !== null)
       return e.values.map((row) => ({
-        at: `${e.sheet}, a row inserted after row ${e.after}`,
+        at: `${named(e.sheet)}, a row inserted after row ${e.after}`,
         text: Object.values(row).map(wordsOf).join(" "),
       }));
     return [];
@@ -51,13 +58,34 @@ const RUN = 3;
 /** A cell's place as the receipt names it, `Sheet!A5`: its sheet, column and row. */
 const PLACE = /^(.+)!([A-Z]{1,3})(\d+)$/u;
 
+/** Whether the saved book stores the cell as a date: a number under a date or time format. */
+function storedDate(after: WorkbookModel, sheet: string, at: string): boolean {
+  const p = parseA1(at);
+  const s = after.sheets.find((x) => x.name === sheet);
+  const c = p.ok ? s?.cells.get(p.range.top, p.range.left) : undefined;
+  const kind = c === undefined ? null : formatKind(after.styles.xf(c.xf)?.code ?? "General");
+  return c !== undefined && valueOf(c)?.kind === "number" && (kind === "date" || kind === "time");
+}
+
+/** "3 dates", or how many of the run's cells the file stores as text, which read as dates but are none. */
+function runKind(n: number, texts: number): string {
+  if (texts === 0) return `${n} dates`;
+  return texts === n
+    ? `${n} cells of text, not dates`
+    : `${n} cells, ${texts} of them text, not dates`;
+}
+
 /**
  * The receipt's lines for the dates a save wrote that the workbook gave nowhere (dates-said.ts), a cell a line: a run
  * of cells one under another, each giving one such date, is one line with its count and its first and last date, as a
  * column of new rows' dates comes from one request.
  */
-export function unsourcedLines(edits: readonly SheetEdit[], before: WorkbookModel): string[] {
-  const words = writtenWords(edits);
+export function unsourcedLines(
+  edits: readonly SheetEdit[],
+  before: WorkbookModel,
+  after: WorkbookModel,
+): string[] {
+  const words = writtenWords(edits, nowNamed(before, after));
   const lines = unsourcedDates(words, bookTexts(before));
   const own = (at: string): string[] => lines.filter((l) => l.startsWith(`${at}: "`));
   const cells = words.flatMap((w) => {
@@ -80,7 +108,8 @@ export function unsourcedLines(edits: readonly SheetEdit[], before: WorkbookMode
     const [first, last] = [run[0], run.at(-1)];
     if (first === undefined || last === undefined) continue;
     const date = (c: typeof first): string => c.line.slice(c.at.length + 2);
-    const text = `${first.at}:${last.col}${last.row}: ${run.length} dates, ${date(first)} to ${date(last)}`;
+    const texts = run.filter((c) => !storedDate(after, c.sheet, `${c.col}${c.row}`)).length;
+    const text = `${first.at}:${last.col}${last.row}: ${runKind(run.length, texts)}, ${date(first)} to ${date(last)}`;
     run.forEach((c, k) => said.set(c.line, k === 0 ? text : ""));
   }
   return lines.flatMap((l) => {

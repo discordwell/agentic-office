@@ -26,10 +26,10 @@ const shortText = (s: string): string => (s.length > 70 ? `${s.slice(0, 67)}…`
 
 /**
  * The sheet a format.md line's look went on, which the line itself does not name, in a workbook of two sheets or more:
- * " (sheet Sheet1)".
+ * " (sheet Sheet1)", by the name `named` gives it.
  */
-const onSheet = (e: SheetEdit, many: boolean): string =>
-  many && e.kind === "look" && e.from.file === "format.md" ? ` (sheet ${e.sheet})` : "";
+const onSheet = (e: SheetEdit, many: boolean, named = (s: string): string => s): string =>
+  many && e.kind === "look" && e.from.file === "format.md" ? ` (sheet ${named(e.sheet)})` : "";
 
 /** Ranges by name, the first three and a count of the rest. */
 const cellsNamed = (ranges: readonly string[]): string =>
@@ -121,18 +121,19 @@ const lines = (n: number, axis: "rows" | "cols"): string =>
   `${n} ${axis === "rows" ? "row" : "column"}${n === 1 ? "" : "s"}`;
 
 /**
- * Written edits grouped by file and line, so a row line's cells read as one, in the saved book `after`; `many`, of a
- * workbook of two sheets or more.
+ * Written edits grouped by file and line, so a row line's cells read as one, in the saved book `after`, whose name of
+ * each sheet `named` gives; `many`, of a workbook of two sheets or more.
  */
 export function writtenLines(
   edits: readonly SheetEdit[],
   after: WorkbookModel,
-  many = false,
+  many: boolean,
+  named: (sheet: string) => string,
 ): string[] {
   const byLine = new Map<string, string[]>();
   for (const e of edits) {
     const key = where(e.from);
-    const place = lookPlace(e, edits) + fillPlace(e, edits, after) + onSheet(e, many);
+    const place = lookPlace(e, edits) + fillPlace(e, edits, after) + onSheet(e, many, named);
     byLine.set(key, [...(byLine.get(key) ?? []), writtenText(e) + place]);
   }
   // A line two edits wrote, a new sheet and its view, says its words once.
