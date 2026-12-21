@@ -97,8 +97,10 @@ export function placedChars(
 
 /**
  * Characters of one direction and visibility sharing a baseline, within a third of an em, or within six tenths where
- * one is set much smaller, as a superscript or a footnote's mark is; each group then ordered along its line, so a
- * superscript on its own baseline still falls between its neighbours.
+ * the higher one is set much smaller, as a superscript or a footnote's mark is; each group then ordered along its
+ * line, so a superscript on its own baseline still falls between its neighbours. A much smaller character under the
+ * line is of it only while its top is above the line's baseline, as a subscript's is, so within seven tenths of its
+ * own em: further down it is the next line, as a caption under a large figure is.
  */
 function baselineGroups(chars: readonly PlacedChar[]): PlacedChar[][] {
   const sorted = [...chars].sort(
@@ -118,7 +120,8 @@ function baselineGroups(chars: readonly PlacedChar[]): PlacedChar[][] {
       Math.max(p.c.size, head?.c.size ?? 0),
       Math.min(p.c.size, head?.c.size ?? 0),
     ];
-    const tol = Math.max(1, (small < 0.8 * big ? 0.6 : 0.33) * big);
+    const under = head !== undefined && p.c.size < head.c.size;
+    const tol = Math.max(1, small >= 0.8 * big ? 0.33 * big : under ? 0.7 * small : 0.6 * big);
     if (
       head !== undefined &&
       (head.dir !== p.dir || head.invisible !== p.invisible || Math.abs(p.base - mean) > tol)
