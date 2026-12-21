@@ -19,7 +19,7 @@ import type { SheetModel, StyleClass, WorkbookModel } from "../sml/index.ts";
 import { startXf } from "./classes.ts";
 import { filterRefusal } from "./filter-check.ts";
 import { LineLooks, lineCells, linesOf, wholeAxis } from "./format-lines.ts";
-import { listProblem } from "./rule-list.ts";
+import { listProblem, listSheetGone } from "./rule-list.ts";
 import {
   addressAt,
   cellsOf,
@@ -278,8 +278,10 @@ const sameAreas = (a: readonly Area[], b: readonly Area[]): boolean =>
     );
   });
 
+// Its fields are the call's, which a save's folder does not show: ao/xlsx/refusals.ts leaves out an expected that
+// says it names fields.
 const NEW_LIST =
-  'a new rule as a drop-down list on cells no validation covers: no `from`, `to` its cells, `list` its choices, \'"Yes,No"\' or a range';
+  'a new rule as a drop-down list on cells no validation covers, its fields no `from`, `to` its cells, `list` its choices, \'"Yes,No"\' or a range';
 
 const meets = (a: readonly Area[], b: readonly Area[]): boolean =>
   a.some((x) =>
@@ -303,6 +305,8 @@ function rulesMoved(ctx: PlanContext, op: FormatCells): RuleMove[] | RefusalReas
   for (const [k, r] of (op.rules ?? []).entries()) {
     const sheet = writableSheet(ctx.model, r.sheet);
     if ("code" in sheet) return sheet;
+    const gone = r.list === undefined ? null : listSheetGone(ctx.model, r.list);
+    if (gone !== null) return gone;
     if (r.from.length === 0) {
       const made = out.filter((m) => m.sheet === r.sheet && m.from.length === 0);
       const why = made.some((m) => meets(m.to, r.to))
