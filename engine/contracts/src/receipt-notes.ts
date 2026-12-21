@@ -152,14 +152,14 @@ export type ReceiptNote =
     }
   /**
    * A style no paragraph of the document had, first given to `anchor`: what it draws as, and what the paragraph
-   * drew as before, in words such as "Calibri Light 16 pt colour 2F5496".
+   * drew as before, in words such as "Calibri Light 16 pt colour 2F5496"; none for one the same save wrote.
    */
   | {
       readonly note: "style_first_use";
       readonly style: string;
       readonly anchor: AnchorId;
       readonly draws: string;
-      readonly was: string;
+      readonly was?: string;
       /** The alignment its paragraphs agreed on before, when the style draws another. */
       readonly align?: "left" | "center" | "right" | "justify";
       /** What the style drew as before the write, in the same words, where the file defined it. */
@@ -371,7 +371,7 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     style: z.string(),
     anchor: AnchorIdSchema,
     draws: z.string(),
-    was: z.string(),
+    was: opt(z.string()),
     align: opt(z.enum(["left", "center", "right", "justify"])),
     defined: opt(z.string()),
     others: opt(z.array(z.strictObject({ anchor: AnchorIdSchema, was: z.string() }))),

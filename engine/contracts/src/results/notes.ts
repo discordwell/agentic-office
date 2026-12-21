@@ -177,7 +177,9 @@ export function firstUseText(
         : `, in place of the file's ${n.defined}`;
   const others = (n.others ?? []).map((o) => `; {${o.anchor}} was ${o.was}`).join("");
   const apart = n.apart === true ? ", bold so that it stands apart from the body" : "";
-  return `note: ${n.style} is new to this document: ${n.draws}${apart}${defined}; {${n.anchor}} was ${n.was}${n.align === undefined ? "" : `, ${ALIGNED[n.align]}`}${others}; ${how}`;
+  const align = n.align === undefined ? "" : `, ${ALIGNED[n.align]}`;
+  const was = n.was === undefined ? "" : `; {${n.anchor}} was ${n.was}${align}`;
+  return `note: ${n.style} is new to this document: ${n.draws}${apart}${defined}${was}${others}; ${how}`;
 }
 const isLook = (n: ReceiptNote): n is LookNote => LOOKS.has(n.note);
 

@@ -24,6 +24,7 @@ import type { AnchorId, ChangeMode, DocOp } from "@agentic-office/types";
 import { remarked } from "../docx/note-marks.ts";
 import { lineOf } from "../docx/plan/lines.ts";
 import { unshownOf, wholeSpans } from "./after.ts";
+import { heldPast } from "./held-past.ts";
 import { changeLines, decidedLines, refitLines, type LineFacts } from "./lines.ts";
 import { unchangedOf } from "./unchanged.ts";
 
@@ -281,7 +282,7 @@ const looksOf = (receipts: readonly Applied[], base: FolderBase): ReceiptNote[] 
         said.add(key);
         return true;
       })
-      .map((n) => onLine(base, n)),
+      .map((n) => heldPast(base, onLine(base, n))),
   );
 };
 
