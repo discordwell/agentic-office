@@ -42,6 +42,8 @@ export interface CellSpec {
   readonly given?: readonly Mark[] | null;
   readonly right: boolean;
   readonly sizePt: number | null;
+  /** With no look to copy, its text in the middle of its row, which may be taller than the text. */
+  readonly middle?: boolean;
   readonly mark?: CellMark;
 }
 
@@ -129,7 +131,9 @@ export function cellXml(
   const lst = m === undefined ? (s.look?.lstStyle ?? `<${a}lstStyle/>`) : markedLst(a, m);
   const badge = m?.badge == null ? "" : badgeXml(a, m.badge);
   const tcPr =
-    m === undefined ? (s.look?.tcPr ?? `<${a}tcPr/>`) : markedTcPr(a, s.look?.tcPr ?? null, m);
+    m === undefined
+      ? (s.look?.tcPr ?? `<${a}tcPr${s.middle === true ? ' anchor="ctr"' : ""}/>`)
+      : markedTcPr(a, s.look?.tcPr ?? null, m);
   return {
     xml:
       `<${a}tc><${a}txBody>${s.look?.bodyPr ?? `<${a}bodyPr/>`}${lst}` +

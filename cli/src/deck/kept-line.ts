@@ -2,8 +2,8 @@
 // table frame refit to its rows, a placeholder a layout change moved, a column's width a written fact set), so the
 // line kept is the fresh one with the agent's own edits on it: each box number, editable fact and the words take the
 // agent's where the agent changed them from the line the folder showed and the save did not, else the fresh line's.
-// The facts the folder only shows come from the fresh line, and so does a table's h, which no save writes. The only
-// difference left is what the agent wrote that a save can write.
+// The facts the folder only shows come from the fresh line, and so does a table's h, which a save refuses only where
+// its rows' text needs more. The only difference left is what the agent wrote that a save can write.
 
 interface Parts {
   /** The indent, anchor and label: everything before the box. */
@@ -50,7 +50,7 @@ export const kindOf = (fact: string): string | null =>
 const factOf = (p: Parts, kind: string): string | undefined =>
   p.facts.find((f) => kindOf(f) === kind);
 
-/** A table's line, whose h is its rows' height after the save: no line writes it, so it is the fresh line's. */
+/** A table's line, whose h is its rows' height after the save, the fresh line's, whatever h was refused. */
 const TABLE = /(?:\} | · )table \d+ × \d+$/u;
 
 /** The agent's where the agent changed it and the save did not; else the fresh one. */

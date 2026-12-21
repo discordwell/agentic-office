@@ -12,7 +12,7 @@ import { colourChanges, coloursGone, coloursStay } from "./diff-colours.ts";
 import { boxChanges, type ParaBase } from "./diff-paras.ts";
 import { rowAdds } from "./diff-row.ts";
 import { tableChanges, type CellBase } from "./diff-table.ts";
-import { tableBox, tableWidths } from "./diff-table-box.ts";
+import { tableBox, tableHeight, tableWidths } from "./diff-table-box.ts";
 import { withEmphasis } from "./emphasis.ts";
 import { putBacks, putsBack } from "./put-back.ts";
 import type { UsualBack } from "./usual-colours.ts";
@@ -357,6 +357,7 @@ export function pieceChanges(
     notes: false,
   };
   const from = problems.length;
+  const table = { anchor: a, expect: c.names.get(a) ?? "", slide: c.slide };
   const changes = [
     ...ownWords(c, a, at, base, now, held, problems),
     ...(base.box !== null && now.box !== null
@@ -365,7 +366,7 @@ export function pieceChanges(
           a,
           at,
           base.box,
-          tableBox(a, at, base, now.box, problems),
+          tableBox(base, now.box),
           /\bpicture\b/u.test(base.label),
         )
       : []),
@@ -377,13 +378,8 @@ export function pieceChanges(
     ...(base.rows.length > 0
       ? tableChanges({ ...c, table: a, piece: base, now }, base.rows, now.rows, problems)
       : []),
-    ...tableWidths(
-      { anchor: a, expect: c.names.get(a) ?? "", slide: c.slide },
-      at,
-      base,
-      now,
-      problems,
-    ),
+    ...tableWidths(table, at, base, now, problems),
+    ...tableHeight(table, at, base, now),
     ...charts(c, a, base, now, problems),
   ];
   if (changes.length === 0 && problems.length === from && coloursGone(base, now))

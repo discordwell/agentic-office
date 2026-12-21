@@ -2,7 +2,8 @@
 // of text was before the op, the height the deck gave its rows, or taller where its text needs more; a row given more
 // than its text needs, or left tall by text it no longer holds, comes back to that height. When the rows at that
 // height would run past the table's room, the height shrinks until the table fits, down to each row's text. The room
-// ends at the content area's foot and above the footer zone, or at the table's old foot.
+// ends at the content area's foot and above the footer zone, or at the table's old foot. A height asked for the table
+// itself, a new one's box or an op's, is shared among its rows (sharedRows).
 import type { Box, Emu } from "@agentic-office/types";
 import type { DeckModel, SlideModel } from "../../pml/index.ts";
 import { layoutOf, masterOf } from "../../pml/index.ts";
@@ -50,6 +51,30 @@ export interface Rows {
   readonly heights: Emu[];
   /** What the receipt says of the rows. */
   readonly said: string;
+}
+
+/**
+ * The rows' heights that add up to `total`, in the proportions of `was`, each at least its text's `need`; `need` where
+ * that is more than `total` in all.
+ */
+export function sharedRows(was: readonly number[], need: readonly number[], total: number): Emu[] {
+  const at = need.map((n) => Math.ceil(n));
+  // A row whose share is less than its text keeps its text's height, and the others share what is left.
+  let free = at.map((_, r) => r);
+  for (;;) {
+    const left = total - sum(at.filter((_, r) => !free.includes(r)));
+    const parts = sum(free.map((r) => was[r] ?? 0));
+    const share = (r: number): number => ((was[r] ?? 0) * left) / parts;
+    const short = free.filter((r) => share(r) < (at[r] ?? 0));
+    if (free.length === 0 || short.length === free.length) return at.map((h) => h as Emu);
+    if (short.length === 0) {
+      for (const r of free) at[r] = Math.floor(share(r));
+      const last = free.at(-1) ?? 0;
+      at[last] = (at[last] ?? 0) + Math.round(total) - sum(at);
+      return at.map((h) => h as Emu);
+    }
+    free = free.filter((r) => !short.includes(r));
+  }
 }
 
 const hasText = (row: GridRow): boolean => row.cells.some((c) => c.text.trim() !== "");

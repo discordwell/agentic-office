@@ -58,8 +58,6 @@ export interface Problem {
   readonly holds?: readonly string[];
   /** The piece that stays though its line is deleted, as this line was to replace it: `{a1b2c3} text box`. */
   readonly stays?: string;
-  /** A table's frame height the line asks, in inches, which no save writes: no fault where its rows take it after. */
-  readonly height?: { readonly table: string; readonly h: number };
   /** No fault: colours the line leaves out, `why` names them, that the piece keeps (diff-colours.ts). */
   readonly kept?: true;
 }
@@ -89,17 +87,21 @@ export const OPS_KEY: Readonly<Record<DeckTool, string | null>> = {
   "deck.chart": "ops",
 };
 
-/** A step of a save's order: a tool's changes, but a new text box, doc.insert's add, is a step of its own. */
-export type Step = DeckTool | "new text box";
+/** A step of a save's order: a tool's changes, but a new text box, doc.insert's add, and a table's height are their own. */
+export type Step = DeckTool | "new text box" | "table height";
+
+/** A change of the height a table's rows share. */
+export const isHeight = (c: Change): boolean => c.tool === "deck.table" && "height" in c.op;
 
 export const stepOf = (c: Change): Step =>
-  c.tool === "doc.insert" && c.makes !== undefined ? "new text box" : c.tool;
+  c.tool === "doc.insert" && c.makes !== undefined ? "new text box" : isHeight(c) ? "table height" : c.tool;
 
 /**
  * The order a save sends its changes in: kept words' marks, then words, and slides and their new pieces last. Words
  * go into the pieces that hold them before any new piece, so a placeholder the save writes words into is not empty
  * when a new piece's box covers it. A new table goes before a new text box, as the empty content placeholder it
- * covers goes with it, and a text box is refused while a slide has one.
+ * covers goes with it, and a text box is refused while a slide has one. A table's height is shared among the rows, at
+ * the widths and text size, the save leaves it.
  */
 export const TOOL_ORDER: readonly Step[] = [
   "deck.style",
@@ -109,6 +111,7 @@ export const TOOL_ORDER: readonly Step[] = [
   "deck.bullets",
   "doc.insert",
   "deck.table",
+  "table height",
   "new text box",
   "deck.chart",
   "deck.picture",

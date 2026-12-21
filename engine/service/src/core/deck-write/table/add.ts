@@ -1,10 +1,11 @@
 // add_table: a table on a slide, in the place of the empty content placeholder the op names or the slide holds, or in
 // the box it sends, else in the master's content area; with no box sent, in the largest part of that place no other
-// piece's ink reaches that holds it, refused when it is taller than every such part. Its cells take the deck's table look (look.ts), its columns
-// are sized to their text and its rows to their lines (measure.ts), and the receipt says whether the table fits its
-// box or by how much it does not. The placeholder it fills goes, and the table takes its p:ph, as PowerPoint writes a
-// table inserted into a content placeholder. A composed op's table part is measured and written by the same two
-// steps, with its marks and its rows stretched to its part.
+// piece's ink reaches that holds it, refused when it is taller than every such part. Its cells take the deck's table
+// look (look.ts), its columns are sized to their text and its rows to their lines (measure.ts), the rows of a table
+// given a box sharing its height (rows.ts), and the receipt says whether the table fits its box or by how much it does
+// not. The placeholder it fills goes, and the table takes its p:ph, as PowerPoint writes a table inserted into a
+// content placeholder. A composed op's table part is measured and written by the same two steps, with its marks and
+// its rows stretched to its part.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { Emu, NewTable, OpId, TableOp } from "@agentic-office/types";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
@@ -21,7 +22,7 @@ import { frameXml, type FrameSpec } from "./frame.ts";
 import { tableLook, type TableLook } from "./look.ts";
 import { columnWidths } from "../../pieces/columns.ts";
 import { drawnWith, fitWidths, rowHeights } from "./measure.ts";
-import { footerTop } from "./rows.ts";
+import { footerTop, sharedRows } from "./rows.ts";
 import { cellsMade, tableTold } from "./said.ts";
 import { writeThemeStyle } from "./style.ts";
 
@@ -124,6 +125,7 @@ function cellsOf(
         text: t,
         look: cellLook,
         right: right[c] ?? false,
+        middle: true,
         sizePt: op.sizePt,
         ...(mark === undefined ? {} : { mark }),
       };
@@ -329,5 +331,6 @@ export function planAddTable(w: DeckWork, op: Add, index: number, id: OpId): Ref
   const need = m.heights.reduce((a, h) => a + h, 0);
   if (target.narrowed && need > target.box.h)
     return crowdedBy(target.box, index, "the table", need);
-  return writeTable(w, target, op, m, m.heights, { index, id, marked: "" });
+  const heights = op.box === null ? m.heights : sharedRows(m.heights.map(() => 1), m.heights, op.box.h);
+  return writeTable(w, target, op, m, heights, { index, id, marked: "" });
 }

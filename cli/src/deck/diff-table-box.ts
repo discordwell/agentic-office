@@ -1,7 +1,6 @@
 // A table line's box and widths. A table is drawn at its rows' own heights and is as wide as its columns: a save moves
-// it, sets its columns' widths (`widths 2.00, 3.00 in`, or a new w, which scales the widths it had), and never sizes
-// its frame's height, which is named as not written with why while the rest of the line goes, unless the rows take the
-// height asked after the save.
+// it, sets its columns' widths (`widths 2.00, 3.00 in`, or a new w, which scales the widths it had), and shares a new h
+// among its rows, each at least as tall as its text.
 import type { InchBox, PieceNode } from "@agentic-office/service/ao/deck";
 import { change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
 import { WIDTHS } from "./departs.ts";
@@ -12,44 +11,24 @@ interface Target {
   readonly slide: string;
 }
 
-/**
- * The box a table's line can write: its x and y. Its w goes as its widths (tableWidths). Its h is its rows' height
- * after the save, a text size, widths or words the same save writes included, which the line then shows (kept-line.ts).
- */
-export function tableBox(
-  a: string,
-  at: At,
-  base: PieceNode,
-  box: InchBox,
-  problems: Problem[],
-): InchBox {
-  if (base.box === null || base.rows.length === 0) return box;
-  const out = { ...box, w: base.box.w, h: base.box.h };
-  if (!sameInch(base.box.h, box.h))
-    problems.push({
-      at,
-      why: `{${a}} is a table, drawn at its rows' own heights: a save moves a table and sets its widths, never its frame's height, so its line now shows the h its rows take`,
-      height: { table: a, h: box.h },
-    });
-  return out;
-}
+/** The box a table's line moves: its x and y. Its w goes as its widths (tableWidths), its h as its rows' (tableHeight). */
+export const tableBox = (base: PieceNode, box: InchBox): InchBox =>
+  base.box === null || base.rows.length === 0 ? box : { ...box, w: base.box.w, h: base.box.h };
 
-/**
- * The problems that stand after a save laid the folder out as `files`: a table's height asked is none where the table's
- * rows take that height after the save, as rows the same save added or a size it set may make them.
- */
-export function standing(
-  problems: readonly Problem[],
-  files: Readonly<Record<string, string>>,
-): Problem[] {
-  return problems.filter((q) => {
-    if (q.height === undefined) return true;
-    const head = new RegExp(`^ *\\{${q.height.table}\\} .*? · x \\S+ y \\S+ w \\S+ h ([\\d.]+)`, "mu");
-    const h = Object.values(files)
-      .map((t) => head.exec(t)?.[1])
-      .find((x) => x !== undefined);
-    return h === undefined || !sameInch(Number(h), q.height.h);
-  });
+/** A table line's new h, which its rows share in the proportions they have once the save's other changes of it are in. */
+export function tableHeight(t: Target, at: At, base: PieceNode, now: PieceNode): Change[] {
+  const [was, is] = [base.box?.h, now.box?.h];
+  if (base.rows.length === 0 || was === undefined || is === undefined || sameInch(was, is)) return [];
+  return [
+    change(
+      at,
+      `{${t.anchor}} set to h ${is.toFixed(2)}, its rows in the proportions they had`,
+      "deck.table",
+      { table: t.anchor, expect: t.expect, height: is },
+      [t.anchor],
+      t.slide,
+    ),
+  ];
 }
 
 const widthsOf = (p: PieceNode): string | undefined =>

@@ -35,7 +35,6 @@ import { copiedOnto, nextOf, NO_COPIES, type CopiedOnto, type Next } from "./cop
 import { copyLines } from "./copy-lines.ts";
 import { withDepartures } from "./departs.ts";
 import { folderDiff, type FolderDiff } from "./diff-deck.ts";
-import { standing } from "./diff-table-box.ts";
 import { goneSlides } from "./gone.ts";
 import { DeckUnreadable, openDeckTurn, wholeProjection, type DeckTurn } from "./engine.ts";
 import { passOutcome } from "./outcome.ts";
@@ -272,13 +271,12 @@ async function saved(
     const { sent, failed, notSaved, unconfirmed: said } = read.turned;
     const touched = read.putBack ? new Set<string>() : touchedOf(sent, diff.deleted, base);
     const done = withMadeHeights(read.done, layout);
-    const left = standing(diff.problems, layout.base.files);
     const { files: kept, moved } = keptFiles(
       agent,
       base,
       layout,
       done,
-      left.map((q) => q.at),
+      diff.problems.map((q) => q.at),
       whole,
     );
     const copied = copyLines(agent, base, layout, done, kept);
@@ -295,7 +293,7 @@ async function saved(
         : NO_COPIES;
     const unconfirmed = read.putBack ? [] : said;
     // A refusal names a new slide's file by the name the layout gave it (keptFiles); a copy's line, in the next pass.
-    const problems = left.flatMap((q) => {
+    const problems = diff.problems.flatMap((q) => {
       if (onto.answered.has(q.at.file)) return [];
       const to = moved.get(q.at.file);
       return to === undefined ? [q] : [{ ...q, at: { ...q.at, file: to } }];

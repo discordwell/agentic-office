@@ -1,7 +1,8 @@
 // deck.table's input as deck ops: exactly one verb per op. A new table names a slide or an empty placeholder, with its
 // rows, an optional box and widths in inches, a size in points and its alt text; a row or column is named by any cell
 // of it, with that cell's text as expect. `table` names a table or a cell of it whose columns are sized: to their
-// text, within a width or the content area's, or each to a width sent; or whose cells' text takes a size.
+// text, within a width or the content area's, or each to a width sent; or whose rows share a height, or whose cells'
+// text takes a size.
 import type { DeckFillTable, DeckTableInput, Length } from "@agentic-office/contracts";
 import type { AnchorId, DeckOp, Emu, NewTable } from "@agentic-office/types";
 import { anchorOf, issue, lengthAt, need, type ParseKit } from "./parse-kit.ts";
@@ -147,10 +148,10 @@ function sizeOp(k: ParseKit, o: Item, i: number): DeckOp {
   const sizes = o.widths !== undefined || o.width !== undefined || o.fit !== undefined;
   if (o.header !== undefined && sizes)
     throw issue(`ops[${i}]`, "header with a size", '"header" alone, or a size in an op of its own');
-  if (o.size !== undefined && (sizes || o.header !== undefined))
+  if (o.size !== undefined && (sizes || o.header !== undefined || o.height !== undefined))
     throw issue(
       `ops[${i}]`,
-      "size with widths, fit or header",
+      "size with widths, height, fit or header",
       '"size" alone, the text size of every cell, or the others in an op of their own',
     );
   if (o.size !== undefined)
@@ -159,6 +160,19 @@ function sizeOp(k: ParseKit, o: Item, i: number): DeckOp {
       ...namedTable(k, o, i),
       edit: "size_text",
       sizePt: pointsOf(o.size, `ops[${i}].size`),
+    };
+  if (o.height !== undefined && (sizes || o.header !== undefined))
+    throw issue(
+      `ops[${i}]`,
+      "height with widths, fit or header",
+      '"height" alone, the height the rows share, or the others in an op of their own',
+    );
+  if (o.height !== undefined)
+    return {
+      op: "edit_table",
+      ...namedTable(k, o, i),
+      edit: "size_rows",
+      height: wide(k, o.height, `ops[${i}].height`),
     };
   if (o.header !== undefined)
     return { op: "edit_table", ...namedTable(k, o, i), edit: "mark_header", header: o.header };
@@ -172,7 +186,7 @@ function sizeOp(k: ParseKit, o: Item, i: number): DeckOp {
     throw issue(
       `ops[${i}]`,
       "nothing to change",
-      '"fit":"content", "width":"content" or a width in inches, "widths", "size" or "header"',
+      '"fit":"content", "width":"content" or a width in inches, "widths", "height", "size" or "header"',
     );
   const width = o.width;
   return {
@@ -189,10 +203,10 @@ function sizeOp(k: ParseKit, o: Item, i: number): DeckOp {
   };
 }
 
-/** A width in inches or with a unit, more than nothing. */
+/** A width or height in inches or with a unit, more than nothing. */
 function wide(k: ParseKit, value: number | string, path: string): Emu {
   const emu = lengthAt(k, value, path);
-  if (emu <= 0) throw issue(path, `${String(value)}`, "a width of more than 0, in inches");
+  if (emu <= 0) throw issue(path, `${String(value)}`, "more than 0, in inches");
   return emu;
 }
 

@@ -1,5 +1,5 @@
 // A deck's table ops: a new table's rows, and the edits of a table that stands (rows and columns added, deleted or
-// moved, its columns and its text sized). Part of DeckOp (deck.ts); the schemas are in contracts/src/deck/ops.ts.
+// moved, its columns, its rows and its text sized). Part of DeckOp (deck.ts); the schemas are in contracts/src/deck/ops.ts.
 import type { Box, Emu } from "./deck.ts";
 import type { MarkHeader } from "./deck-access.ts";
 import type { AnchorId } from "./ids.ts";
@@ -67,6 +67,15 @@ export type TableOp =
       readonly width: Emu | "content" | null;
       /** One per column, the table then as wide as their sum; null: each column sized to its text. */
       readonly widths: readonly Emu[] | null;
+    }
+  | {
+      readonly op: "edit_table";
+      /** The table, or any cell of it. */
+      readonly anchor: AnchorId;
+      readonly expect: string;
+      /** Its rows made to share this height in the proportions they have, each at least its text's. */
+      readonly edit: "size_rows";
+      readonly height: Emu;
     }
   | {
       readonly op: "edit_table";

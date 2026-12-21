@@ -2,12 +2,13 @@
 // that cell's text. Every op on one table edits one grid (grid.ts) in the batch's order, so "delete rows 3 and 5" is
 // one call; finishTables then writes each grid back into its frame once, its rows measured again so none is shorter
 // than its text, and declares the table at its new box and its new cells. A column added or deleted, or a size_columns
-// op, sizes the columns again by their text (fit.ts).
+// op, sizes the columns again by their text (fit.ts); a size_rows op then gives the rows the height it asks (rows.ts).
 import type { RefusalReason } from "@agentic-office/contracts";
 import { foldMap } from "@agentic-office/contracts/fold";
-import type { AnchorId, OpId, TableOp } from "@agentic-office/types";
+import type { AnchorId, Emu, OpId, TableOp } from "@agentic-office/types";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import type { PieceModel, SlideModel } from "../../pml/index.ts";
+import type { Drawn } from "../../pieces/columns.ts";
 import { A } from "../../pml/xml.ts";
 import { plainText } from "../../pieces/text.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
@@ -20,14 +21,14 @@ import { merged, rowMove } from "./move.ts";
 import { newCells } from "./new-cells.ts";
 import { asDrawn, gridSized, type Fit, type Sized } from "./fit.ts";
 import { gridOf, type Holder } from "./grid-read.ts";
-import { drawnWith } from "./measure.ts";
-import { footerTop } from "./rows.ts";
+import { drawnWith, rowHeights } from "./measure.ts";
+import { footerTop, sharedRows } from "./rows.ts";
 import { frameOf } from "./rewrite.ts";
 import { cellsMade, tableTold } from "./said.ts";
 import { cellAtSize, declarationsAt } from "./text-size.ts";
 
 type Edit = Extract<TableOp, { op: "edit_table" }>;
-type Size = Extract<Edit, { edit: "size_columns" | "mark_header" | "size_text" }>;
+type Size = Extract<Edit, { edit: "size_columns" | "size_rows" | "mark_header" | "size_text" }>;
 type Cell = Extract<Unit, { kind: "cell" }>;
 
 interface Held {
@@ -49,7 +50,11 @@ interface Held {
   header: boolean | null;
   /** Its cells' text set to this size in points, its rows then as tall as their text; null: as it is. */
   sizePt: number | null;
+  /** The height its rows share, and the op that asks it; null: the rows' own. */
+  height: { readonly emu: Emu; readonly index: number } | null;
 }
+const IN = 914_400;
+const inches = (e: number): string => (e / IN).toFixed(2);
 const HELD = new WeakMap<DeckWork, Map<AnchorId, Held>>();
 
 const fold = (s: string): string => foldMap(s).folded.replace(/\s+/gu, " ").trim().toLowerCase();
@@ -84,6 +89,7 @@ function heldOf(w: DeckWork, u: Holder, index: number, id: OpId): Held | Refusal
     fit: null,
     header: null,
     sizePt: null,
+    height: null,
   };
   map.set(anchor, held);
   return held;
@@ -185,8 +191,8 @@ function columnEdit(
 }
 
 /**
- * size_columns, size_text and mark_header: the table, by itself or a cell, sized, its text sized or its header marked
- * in finishTables.
+ * size_columns, size_rows, size_text and mark_header: the table, by itself or a cell, sized, its text sized or its
+ * header marked in finishTables.
  */
 function planSize(w: DeckWork, op: Size, index: number, id: OpId): RefusalReason | null {
   const r = unitAt(w.bound, op.anchor);
@@ -207,6 +213,9 @@ function planSize(w: DeckWork, op: Size, index: number, id: OpId): RefusalReason
   } else if (op.edit === "size_text") {
     h.sizePt = op.sizePt;
     h.changes.push(`text set to ${op.sizePt} pt`);
+  } else if (op.edit === "size_rows") {
+    h.height = { emu: op.height, index };
+    h.changes.push(`rows set to share ${inches(op.height)} in`);
   } else h.fit = { why: "asked", width: op.width, widths: op.widths, index };
   return null;
 }
@@ -217,7 +226,12 @@ export function planEditTable(
   index: number,
   id: OpId,
 ): RefusalReason | null {
-  if (op.edit === "size_columns" || op.edit === "mark_header" || op.edit === "size_text")
+  if (
+    op.edit === "size_columns" ||
+    op.edit === "size_rows" ||
+    op.edit === "mark_header" ||
+    op.edit === "size_text"
+  )
     return planSize(w, op, index, id);
   const r = unitAt(w.bound, op.anchor);
   if (!r.ok) return r.reason;
@@ -241,6 +255,7 @@ const headerOnly = (h: Held): boolean =>
   h.header !== null &&
   h.fit === null &&
   h.sizePt === null &&
+  h.height === null &&
   h.grid.rows.every((r, i) => r.origin === i);
 
 /** Every cell of the grid at its new text size, each row then free to be as tall as its text at that size. */
@@ -255,6 +270,36 @@ function sizeText(h: Held): void {
   }));
 }
 
+/** Within this of the height the rows need or have, a height asked is that one: half a hundredth of an inch. */
+const SAME = IN / 200;
+
+/**
+ * The table's rows sharing the height a size_rows op asks, in the proportions they had, or why not: their text needs
+ * more, or they have it. A row whose text was sized again takes the proportion of its new height.
+ */
+function heightTaken(w: DeckWork, h: Held, drawn: Drawn, sized: Sized): Sized | RefusalReason {
+  if (h.height === null) return sized;
+  const { emu, index } = h.height;
+  const need = rowHeights(drawn, sized.widths, 0, w.ctx.fonts);
+  const least = need.reduce((a, x) => a + x, 0);
+  if (least > emu + SAME)
+    return {
+      code: "invalid_input",
+      issues: [
+        {
+          path: `ops[${index}].height`,
+          problem: `its rows need h ${inches(least)} for their text, more than h ${inches(emu)}`,
+          expected: `h ${inches(least)} or more`,
+          didYouMean: null,
+        },
+      ],
+    };
+  const was = h.grid.rows.map((r, i) => (r.h > 0 ? r.h : (sized.heights[i] ?? 0)));
+  if (h.changes.length === 1 && h.fit === null && Math.abs(was.reduce((a, x) => a + x, 0) - emu) <= SAME)
+    return { code: "no_change", index, why: "already_formatted" };
+  return { ...sized, heights: sharedRows(was, need, Math.max(emu, least)), said: "" };
+}
+
 /** Each held grid written back once, measured, mapped and told. */
 export function finishTables(w: DeckWork): RefusalReason | null {
   for (const h of HELD.get(w)?.values() ?? []) {
@@ -267,7 +312,9 @@ export function finishTables(w: DeckWork): RefusalReason | null {
     if (typeof drawn === "string")
       return { code: "core_fault", guard: "post_write_check", id: drawn };
     // A header row marked alone leaves every row and column as drawn, as PowerPoint's Header Row box does.
-    const sized = headerOnly(h) ? asDrawn(h.grid) : gridSized(w, h, drawn);
+    const measured = headerOnly(h) ? asDrawn(h.grid) : gridSized(w, h, drawn);
+    if ("code" in measured) return measured;
+    const sized = heightTaken(w, h, drawn, measured);
     if ("code" in sized) return sized;
     const heights = sized.heights;
     const out = frameOf(h, heights, sized.x);
@@ -314,7 +361,6 @@ function told(w: DeckWork, h: Held, s: Sized): void {
   const x = s.x ?? h.piece.box.x;
   const bottom = h.piece.box.y + now - w.state.deck.size.cy;
   const right = x + s.widths.reduce((a, c) => a + c, 0) - w.state.deck.size.cx;
-  const IN = 914_400;
   const off = (by: number, side: string): string =>
     by > 0 ? `; ⚑ it runs ${(by / IN).toFixed(2)} in off the ${side} of the slide` : "";
   const tall = `now ${(now / IN).toFixed(2)} in tall, was ${(was / IN).toFixed(2)} in${off(bottom, "bottom")}${off(right, "right")}`;

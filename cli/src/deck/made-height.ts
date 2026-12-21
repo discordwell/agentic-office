@@ -1,5 +1,5 @@
-// A new table's height as its add made it, where that is not the height its line asked: its rows take the height
-// their text needs, so the receipt's line of the add says the height the table took and why.
+// A new table's height as its add made it, where its line asked less than its rows' text needs: the receipt's line of
+// the add says the height the table took and why.
 import type { Change } from "./change.ts";
 import type { Layout } from "./folder.ts";
 import type { Sent } from "./send.ts";
@@ -21,8 +21,8 @@ export function withMadeHeights(sent: Sent, layout: Layout): Sent {
     const made = c.makes === undefined ? undefined : sent.pieces.get(c.makes);
     if (c.tool !== "deck.table" || typeof asked !== "number" || made === undefined) return c;
     const h = heightOf(layout, made.anchor);
-    if (h === null || Math.abs(h - asked) < 0.005) return c;
-    const why = h > asked ? "its rows need that for their text" : "its rows take their text's height";
+    if (h === null || h - asked < 0.005) return c;
+    const why = "its rows need that for their text";
     return { ...c, what: `${c.what}, h ${h.toFixed(2)}, not the h ${asked.toFixed(2)} asked: ${why}` };
   };
   return { ...sent, written: sent.written.map(said) };

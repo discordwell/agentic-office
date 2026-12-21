@@ -20,7 +20,7 @@ import {
   type PieceNode,
   type SlideDoc,
 } from "@agentic-office/service/ao/deck";
-import { isDeletion, sameInch, type Change } from "./change.ts";
+import { isDeletion, isHeight, sameInch, type Change } from "./change.ts";
 import { themesOf } from "./diff-theme.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
 import { wordsOf as lineWords } from "./diff-row.ts";
@@ -473,7 +473,7 @@ function heldOne(
     mine: asWritten(c, parseSlide(text, knownMine(r), r.base.layouts)),
     disk: parseSlide(now, knownOf(r.disk.base), r.disk.base.layouts),
     old,
-    place: c.tool === "deck.place" ? placed(c.op) : {},
+    place: isHeight(c) ? { h: Number(c.op.height) } : c.tool === "deck.place" ? placed(c.op) : {},
     fact: factSet(c),
     target: c.anchors[0],
     carried: c.carries,

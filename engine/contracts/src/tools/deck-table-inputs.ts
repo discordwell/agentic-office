@@ -49,6 +49,8 @@ export interface DeckTableInput {
     readonly table?: string;
     readonly fit?: "content";
     readonly width?: Length;
+    /** With table, the height its rows share in the proportions they have. */
+    readonly height?: Length;
     readonly after?: string;
     readonly before?: string;
     readonly expect?: string;
@@ -86,6 +88,7 @@ export const DeckTableInputSchema: Schema<DeckTableInput> = z.strictObject({
       table: opt(z.string()),
       fit: opt(z.literal("content")),
       width: opt(length),
+      height: opt(length),
       after: opt(z.string()),
       before: opt(z.string()),
       expect: opt(z.string()),

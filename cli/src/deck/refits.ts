@@ -7,7 +7,7 @@ import {
   type InchBox,
   type PieceNode,
 } from "@agentic-office/service/ao/deck";
-import { sameBox, sameInch, type Change } from "./change.ts";
+import { isHeight, sameBox, sameInch, type Change } from "./change.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
 
 export const boxText = (b: InchBox): string =>
@@ -18,7 +18,7 @@ function placedBy(written: readonly Change[], pieces: ReadonlyMap<string, PieceN
   const out = new Set<string>();
   for (const c of written) {
     const relayout = c.tool === "deck.slides" && "layout" in c.op;
-    const places = c.tool === "deck.place" || (c.tool === "deck.style" && "match" in c.op);
+    const places = c.tool === "deck.place" || isHeight(c) || (c.tool === "deck.style" && "match" in c.op);
     if (!places && !relayout) continue;
     // A row add places the row's pieces; what else in their group it scales to keep the span, it names here. A copy
     // at its own box places nothing else.
@@ -50,7 +50,7 @@ const NEAR_EDGE = /^(?:drawn |words drawn at )/u;
 export function drawnNow(disk: Layout, written: readonly Change[]): string[] {
   const moved = new Set(
     written.flatMap((c) =>
-      c.tool === "deck.place" && !("row" in c.op) && !("copy" in c.op)
+      isHeight(c) || (c.tool === "deck.place" && !("row" in c.op) && !("copy" in c.op))
         ? c.anchors.map((a) => `{${a}} `)
         : [],
     ),
