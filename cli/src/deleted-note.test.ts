@@ -1,6 +1,5 @@
 // A sentence deleted with its note while other notes come after it: Word numbers those anew, so the note after takes the
-// number of the one that went. The save is taken, tracked or not, and so is a decision
-// that takes the note out with another author's change.
+// number of the one that went. The save is taken, tracked or not, and its receipt names the note that went.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -40,6 +39,18 @@ it("is saved with its note while Track Changes is on", async () => {
     expect.arrayContaining(["The miller kept bees.[^3]", "The stones came by barge.[^4]"]),
   );
   expect(notes(file)).toContain("[^3]: Honey sales.");
+});
+
+it.each([
+  ["written directly", []],
+  ["tracked", ["--track"]],
+])("is named in the receipt by the number the agent read, %s", async (_, flags) => {
+  const file = await opened(...flags);
+  without(file, "The race froze twice.[^2] ");
+  const out = await runAo(["save", file], {});
+  expect(out.text).toContain("(deleted [^2])");
+  expect(out.text).toContain('"The race froze twice.[^2] The miller" → "The miller"');
+  expect(out.text).not.toMatch(/⟦fn|\[\^3\]/u);
 });
 
 const by = 'w:id="41" w:author="Odo Pelt" w:date="2026-03-02T08:00:00Z"';

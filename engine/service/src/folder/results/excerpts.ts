@@ -1,6 +1,6 @@
 // The words a text change's receipt line shows: each changed stretch, with a word on each side when it is short, and
 // a join of a cell's paragraphs as the kept paragraph's change and the paragraph it took out.
-import { PARAGRAPH_BREAK } from "@agentic-office/contracts/marks";
+import { atomText, PARAGRAPH_BREAK } from "@agentic-office/contracts/marks";
 import { align, unitsOf, type Alignment } from "../docx/diff/units.ts";
 
 /** A changed stretch shorter than this, on either side, shows the word before and after it. */
@@ -81,8 +81,13 @@ function widened(a: Alignment, g: Bounds): Excerpt {
   return bare(was) === bare(now) ? { was, now } : { was: bare(was), now: bare(now) };
 }
 
-/** A paragraph break and a no-break space as the folder writes them. */
-const shown = (t: string): string => t.replaceAll(PARAGRAPH_BREAK, " ¶ ").replaceAll("\u00a0", "⍽");
+/** A text's note marks as the folder writes them: [^5]. */
+export const withNoteMarks = (t: string): string =>
+  t.replace(/⟦(?:fn|en) [^⟦⟧]*⟧/gu, (token) => atomText(token));
+
+/** A paragraph break, a no-break space and a note mark as the folder writes them. */
+const shown = (t: string): string =>
+  withNoteMarks(t).replaceAll(PARAGRAPH_BREAK, " ¶ ").replaceAll("\u00a0", "⍽");
 
 /**
  * The words that differ between two texts, one span per change: changed words that only spaces or punctuation part

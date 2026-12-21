@@ -34,7 +34,7 @@ import { spacingWords, styledWords, tableLookWords, tablePendingWords, tableWord
 import { atomText } from "@agentic-office/contracts/marks";
 import { cellLines } from "./cell-words.ts";
 import { commentWords, isCommentOp } from "./comment-words.ts";
-import { excerpts, type Excerpt } from "./excerpts.ts";
+import { excerpts, withNoteMarks, type Excerpt } from "./excerpts.ts";
 import { faceSaid, shortWords } from "./face-words.ts";
 
 /** Headers and footers a section took as its own, in a receipt's words, which send the agent to their lines. */
@@ -116,6 +116,7 @@ const byAuthor = (authors: readonly string[], one: string, many: string): string
 };
 
 const atomsIn = (text: string): string[] => [...text.matchAll(/⟦[^⟦⟧]*⟧/gu)].map((m) => m[0]);
+const isNote = (atom: string): boolean => /^⟦(?:fn|en) /u.test(atom);
 
 /** The objects a text lost, as a receipt names them: each atom `after` holds fewer times than `before`. */
 function objectsDeleted(before: string, after: string): string[] {
@@ -127,6 +128,16 @@ function objectsDeleted(before: string, after: string): string[] {
     return [];
   });
 }
+
+/**
+ * What a text change deleted. The file's text after the save numbers its notes anew, so a note after a deleted one
+ * has the number that one had; the change's own text keeps the numbers of the folder the agent read.
+ */
+const goneFrom = (c: { readonly before: string; readonly after: string }, saved: string): string[] => {
+  const numbered = atomsIn(c.after).filter(isNote);
+  const others = atomsIn(saved).filter((a) => !isNote(a));
+  return objectsDeleted(c.before, [...numbered, ...others].join(""));
+};
 
 /** What a text change's block kept: its atoms in place, other authors' pending changes, comments. */
 export function keptOf(block: TextBlock, after: string): string[] {
@@ -320,7 +331,7 @@ function textLine(f: LineFacts, c: Extract<FolderChange, { c: "text" }>, k: numb
         ? null
         : { deleted: evidence.landedAs.deletedWords, inserted: evidence.landedAs.insertedWords },
     kept: [...(block !== undefined && "text" in block ? keptOf(block, after) : []), ...other],
-    objects: objectsDeleted(c.before, after),
+    objects: goneFrom(c, after),
   };
 }
 
@@ -448,7 +459,7 @@ function newLineOf(
     at: c.at[i] ?? c.at[0] ?? ({ file: "", line: 1 } satisfies LineAt),
     anchors: minted[i] === undefined ? [] : [minted[i]],
     place: placeWords(f.base, c),
-    text: b.text ?? (b.rows ?? []).map((r) => r.join(" | ")).join(" ¶ "),
+    text: withNoteMarks(b.text ?? (b.rows ?? []).map((r) => r.join(" | ")).join(" ¶ ")),
     style:
       set?.op === "set_style"
         ? set.style
@@ -504,7 +515,7 @@ export function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLin
         const text = deletedText(f.base, anchor);
         const at = c.was[i] ?? c.was[0] ?? { file: "", line: 1 };
         const kept = emptied.has(anchor) ? { emptied: true as const } : {};
-        return { k: "deleted", at, anchor, text, objects: objectsDeleted(text, ""), ...kept };
+        return { k: "deleted", at, anchor, text: withNoteMarks(text), objects: objectsDeleted(text, ""), ...kept };
       });
     }
     case "rows": {
