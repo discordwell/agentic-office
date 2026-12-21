@@ -4,9 +4,9 @@
 // name its piece's add gave, the name read from its slide (one whose name no read gave is refused, saying why). A
 // refused call drops the change its reason names and goes again; a reason that names none holds for every change of
 // the call. A deletion that waits for a line that takes what it deletes elsewhere is not sent once that line is
-// refused (waits.ts).
+// refused (waits.ts). A new text box refused beside an empty placeholder goes again after the new charts and pictures.
 import type { DeckApplied, RefusalReason } from "@agentic-office/contracts";
-import { OPS_KEY, stepOf, TOOL_ORDER, type Change } from "./change.ts";
+import { OPS_KEY, stepOf, TOOL_ORDER, type Change, type Step } from "./change.ts";
 import type { DeckTool, DeckTurn } from "./engine.ts";
 import { nameToken, pieceToken } from "./new-piece.ts";
 import { newToken } from "./new-slide.ts";
@@ -137,11 +137,16 @@ const isThemeOp = (c: Change): boolean => c.tool === "deck.style" && "theme" in 
  */
 const isSlideMove = (c: Change): boolean => c.tool === "deck.slides" && "move" in c.op;
 
+/**
+ * Sends `changes` in one call, again without each op a refusal names. An op refused beside an empty placeholder goes
+ * to `waiting`, where one is given, in place of the refused.
+ */
 async function call(
   t: DeckTurn,
   st: State,
   tool: DeckTool,
   changes: readonly Change[],
+  waiting?: Change[],
 ): Promise<void> {
   const key = changes[0] !== undefined && isPictureAdd(changes[0]) ? "add" : OPS_KEY[tool];
   let left = [...changes];
@@ -191,7 +196,9 @@ async function call(
       return;
     }
     const hit = left[k];
-    if (hit !== undefined)
+    if (hit !== undefined && waiting !== undefined && out.reason.code === "empty_placeholder")
+      waiting.push(hit);
+    else if (hit !== undefined)
       st.refused.push({
         change: hit,
         why: out.reason.code === "connected_piece" ? joinedWhy(out.reason, hit) : why,
@@ -221,32 +228,50 @@ function rounds(changes: readonly Change[]): Change[][] {
   return out.map((r) => r.changes);
 }
 
+/**
+ * Each step's changes in TOOL_ORDER. A new text box refused beside an empty placeholder goes again once the new charts
+ * and pictures are in, as one of them may take that placeholder's place; the rest keep their order, which is the
+ * order new pieces stack in.
+ */
 async function byTool(t: DeckTurn, st: State, changes: readonly Change[], holds: Holds): Promise<void> {
+  const waiting: Change[] = [];
   for (const step of TOOL_ORDER) {
-    // A change that waits for one an earlier call refused is not sent (waits.ts).
-    const all = waitedOn(
-      st,
-      changes.filter((c) => stepOf(c) === step),
-      holds,
-    );
-    const tool = all[0]?.tool;
-    if (tool === undefined) continue;
-    // An add that makes a new piece goes alone, so the anchor its call made is that piece's.
-    const alone = (c: Change): boolean => OPS_KEY[tool] === null || c.makes !== undefined;
-    for (const mine of [
-      all.filter((c) => !alone(c) && isThemeOp(c)),
-      all.filter((c) => !alone(c) && isSlideMove(c)),
-      all.filter(
-        (c) => !alone(c) && !isPictureAdd(c) && !isFileOp(c) && !isThemeOp(c) && !isSlideMove(c),
-      ),
-      all.filter((c) => !alone(c) && isFileOp(c)),
-      all.filter((c) => !alone(c) && isPictureAdd(c)),
-    ])
-      for (const round of rounds(mine))
-        for (let i = 0; i < round.length; i += CHUNK)
-          await call(t, st, tool, round.slice(i, i + CHUNK));
-    for (const c of all.filter(alone)) await call(t, st, tool, [c]);
+    await byStep(t, st, step, changes, holds, step === "new text box" ? waiting : undefined);
+    if (step === "deck.picture") for (const c of waiting.splice(0)) await call(t, st, c.tool, [c]);
   }
+}
+
+async function byStep(
+  t: DeckTurn,
+  st: State,
+  step: Step,
+  changes: readonly Change[],
+  holds: Holds,
+  waiting: Change[] | undefined,
+): Promise<void> {
+  // A change that waits for one an earlier call refused is not sent (waits.ts).
+  const all = waitedOn(
+    st,
+    changes.filter((c) => stepOf(c) === step),
+    holds,
+  );
+  const tool = all[0]?.tool;
+  if (tool === undefined) return;
+  // An add that makes a new piece goes alone, so the anchor its call made is that piece's.
+  const alone = (c: Change): boolean => OPS_KEY[tool] === null || c.makes !== undefined;
+  for (const mine of [
+    all.filter((c) => !alone(c) && isThemeOp(c)),
+    all.filter((c) => !alone(c) && isSlideMove(c)),
+    all.filter(
+      (c) => !alone(c) && !isPictureAdd(c) && !isFileOp(c) && !isThemeOp(c) && !isSlideMove(c),
+    ),
+    all.filter((c) => !alone(c) && isFileOp(c)),
+    all.filter((c) => !alone(c) && isPictureAdd(c)),
+  ])
+    for (const round of rounds(mine))
+      for (let i = 0; i < round.length; i += CHUNK)
+        await call(t, st, tool, round.slice(i, i + CHUNK));
+  for (const c of all.filter(alone)) await call(t, st, tool, [c], waiting);
 }
 
 /**
