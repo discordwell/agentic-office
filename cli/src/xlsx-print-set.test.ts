@@ -1,5 +1,5 @@
-// A sheet the request fills that prints several pages across, its own old set-up included, is set to read on paper,
-// not offered: the save names the one fix to set without asking, never a choice to put to the user. One page wide is
+// A sheet the file had that prints several pages across once a save fills it is named with the one fix that makes it
+// read on paper, offered as the form to write if the person wants it, never a choice joined by "or". One page wide is
 // the fix where its type stays readable (70% or more, turned to landscape where portrait is faint); else its key
 // column repeated on each page. A Letter page holds 511.2 points across at Excel's Normal margins in portrait, 691.2
 // in landscape; a column 10 wide prints 60 points, one 14 wide 84.
@@ -39,24 +39,24 @@ async function wideLine(file: string): Promise<string> {
 }
 
 describe("a wide sheet the save wrote, wide before it too", () => {
-  it("is named with one page wide in landscape to set without asking, where its type stays readable", async () => {
+  it("is named with one page wide in landscape, offered, where its type stays readable", async () => {
     // 60 + 11 × 84 = 984 points: 52% in portrait, faint, so landscape, 691.2 / 984 = 70%.
     const line = await wideLine(hives(11));
     expect({
       set: line.includes(
-        "set it without asking: ` · one page wide · landscape` on its line in book.md prints it one page across at about 70%",
+        "if the person wants it on paper, ` · one page wide · landscape` on its line in book.md prints it one page across at about 70%",
       ),
       choice: line.includes(", or "),
       repeat: line.includes("at the left of each page"),
     }).toEqual({ set: true, choice: false, repeat: false });
   });
 
-  it("is named with its key column repeated to set without asking, where one page wide is small type", async () => {
+  it("is named with its key column repeated, offered, where one page wide is small type", async () => {
     // 60 + 14 × 84 = 1236 points: one page wide is 691.2 / 1236 = 56% in landscape.
     const line = await wideLine(hives(14));
     expect({
       set: line.includes(
-        "set it without asking: ` · prints column A at the left of each page` repeats column A on each page",
+        "if the person wants it on paper, ` · prints column A at the left of each page` repeats column A on each page",
       ),
       choice: line.includes(", or "),
       oneWide: line.includes("one page wide"),

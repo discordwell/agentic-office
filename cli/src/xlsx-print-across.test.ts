@@ -1,5 +1,5 @@
 // A wide sheet prints readably. A save that writes a sheet printing more than one page across, with no column
-// repeated at the left of the pages after the first, names it with the fix to set: one page wide, at the scale that
+// repeated at the left of the pages after the first, names it with the one fix: one page wide, at the scale that
 // comes to, where its type stays readable, else its key column (the columns frozen at its left, else A) repeated.
 // book.md's `prints column A at the left of each page` repeats a column as Excel's Print_Titles name does, and a
 // repeated column takes its width from every page after the first.
@@ -52,7 +52,7 @@ function titlesOf(file: string): string | null {
 }
 
 describe("a sheet the save wrote that prints more than one page across", () => {
-  it("is named with the fix to set: one page wide at its readable scale, not a choice", async () => {
+  it("is named with the one fix: one page wide at its readable scale, not a choice", async () => {
     const file = bookFile();
     expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
     const sheet = at(file, "sheets/Weighings.md");
@@ -64,7 +64,7 @@ describe("a sheet the save wrote that prints more than one page across", () => {
       /Weighings prints its rows across 2 pages, and only the first shows column A/u,
     );
     expect(line).toMatch(
-      /set it without asking: ` · one page wide( · landscape)?` on its line in book\.md prints it one page across at about \d+%/u,
+      /if the person wants it on paper, ` · one page wide( · landscape)?` on its line in book\.md prints it one page across at about \d+%/u,
     );
     expect(line).not.toMatch(/` · prints column A at the left of each page` repeats column A/u);
   });

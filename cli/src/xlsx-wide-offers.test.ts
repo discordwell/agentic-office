@@ -1,5 +1,5 @@
 // What a save says of a sheet it wrote that prints more than one page across is true of what lies past the first page,
-// and the one fix it names to set helps that. Rows of cells: one page wide where the type stays readable, else the key
+// and the one fix it names helps that. Rows of cells: one page wide where the type stays readable, else the key
 // column repeated, which cuts a text that runs past that column, as a title in A1 does, on the later pages. Only a
 // chart: a repeated column does not help it, so one page wide. Text that runs past the last value and sets the width:
 // wrapping it first, the fix for the sheet so wrapped. A Letter page holds 511.2 points across at Excel's Normal
@@ -26,7 +26,7 @@ async function savedLines(file: string, sheet: string, cell: string): Promise<st
 }
 
 describe("a sheet whose rows fit the first page across and whose chart lies past it", () => {
-  it("is named for its chart, with one page wide to set, and no repeated column", async () => {
+  it("is named for its chart, with one page wide, and no repeated column", async () => {
     // Columns at Excel's default width (50.25 points in print): A:J on page 1; the chart spans H2 to O17.
     const s = new XSheet("Yields");
     s.line(1, 1, [{ v: "Plot" }, { v: "Yield" }]);
@@ -49,7 +49,7 @@ describe("a sheet whose rows fit the first page across and whose chart lies past
       rows: lines.some((l) => l.includes("prints its rows across")),
       repeat: lines.some((l) => l.includes("at the left of each page`")),
       chart: lines.some((l) =>
-        /Yields prints 2 pages across because chart 1 runs past the first page, which shows columns A to [A-Z]+; a repeated column does not help a chart, so set it without asking: ` · one page wide` on its line in book\.md/u.test(
+        /Yields prints 2 pages across because chart 1 runs past the first page, which shows columns A to [A-Z]+; a repeated column does not help a chart, so if the person wants it on paper, ` · one page wide` on its line in book\.md/u.test(
           l,
         ),
       ),
@@ -84,7 +84,7 @@ describe("a wide sheet whose column A holds a title that runs past it", () => {
     const lines = await savedLines(trays(14), "Trays", "A14");
     const line = lines.find((l) => l.includes("only the first shows column A")) ?? "";
     expect({
-      cut: /set it without asking: ` · prints column A at the left of each page` repeats column A on each page, though it cuts A1's text, which runs past column A/u.test(
+      cut: /if the person wants it on paper, ` · prints column A at the left of each page` repeats column A on each page, though it cuts A1's text, which runs past column A/u.test(
         line,
       ),
       oneWide: line.includes("one page wide"),
@@ -96,7 +96,7 @@ describe("a wide sheet whose column A holds a title that runs past it", () => {
     const lines = await savedLines(trays(6), "Trays", "A14");
     const line = lines.find((l) => l.includes("only the first shows column A")) ?? "";
     expect({
-      oneWide: line.includes("set it without asking: ` · one page wide` on its line in book.md"),
+      oneWide: line.includes("if the person wants it on paper, ` · one page wide` on its line in book.md"),
       repeat: line.includes("at the left of each page"),
     }).toEqual({ oneWide: true, repeat: false });
   });
