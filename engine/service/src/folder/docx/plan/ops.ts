@@ -1,10 +1,9 @@
-// A new row copies the nearest row of its table with no spanning cell; a column goes in beside the first row's cell,
+// A new row copies the row the diff chose (diff/row-model.ts); a column goes in beside the first row's cell,
 // as doc.insert adds one; a deletion names each block by its first three words.
 import type { GridCell, RowBlock } from "@agentic-office/contracts";
 import type { FolderBase, FolderChange } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp, OpId } from "@agentic-office/types";
 import { isCounted, tokenize } from "../../../core/ops/diff.ts";
-import { rowLike } from "../diff/like.ts";
 import { shownGrid } from "../render/lines.ts";
 import { pendingIn } from "./pending.ts";
 
@@ -72,10 +71,11 @@ function rowsOps(
 ): DocOp[] {
   const rows = rowsOfTable(base, c.table);
   if (c.c === "rows") {
-    const like = c.like ?? rowLike(rows, c.index - 1);
+    const like = c.like ?? c.model?.row;
     const block = {
       cells: c.cells,
-      ...(like === null ? {} : { like }),
+      ...(like === undefined ? {} : { like }),
+      ...(c.model?.body === true ? { body: true as const } : {}),
       ...(c.marks === undefined ? {} : { cellMarks: c.marks }),
       ...(c.fills === undefined ? {} : { fills: c.fills }),
       ...(c.heights === undefined ? {} : { heights: c.heights }),

@@ -4,7 +4,8 @@
 // none. Never numbering, keeps or breaks.
 import { NOT_COPIED_LOOK, type CellLook, type RunItem } from "../revisions/write/index.ts";
 import { wAt } from "../revisions/write/xml.ts";
-import { child, children, type Named, type WPara } from "../wml/index.ts";
+import { styledProps, type StyleSheet } from "../styles/index.ts";
+import { child, children, wVal, type Named, type WPara } from "../wml/index.ts";
 import { elementRange } from "../xml/index.ts";
 import type { GridSlot } from "./table-grid.ts";
 import { firstRun } from "./usual.ts";
@@ -35,34 +36,62 @@ const NOT_RUN = new Set(["w:ins", "w:del", "w:moveFrom", "w:moveTo", "w:rPrChang
 const ROW_MARKS = new Set(["w:b", "w:bCs", "w:i", "w:iCs", "w:u", "w:strike", "w:dstrike"]);
 
 /** A properties element's children as run items, its revision records and the look new text never copies left out. */
-const itemsOf = (n: Named, rPr: number): RunItem[] =>
+const itemsOf = (n: Named, rPr: number, taken: (el: number) => boolean): RunItem[] =>
   rPr < 0
     ? []
     : children(n, rPr)
         .filter((c) => {
           const name = n.name[c] ?? "";
-          return !NOT_RUN.has(name) && (ROW_MARKS.has(name) || !NOT_COPIED_LOOK.has(name));
+          const copied = !NOT_RUN.has(name) && (ROW_MARKS.has(name) || !NOT_COPIED_LOOK.has(name));
+          return copied && taken(c);
         })
         .map((c) => ({ name: n.name[c] ?? "", xml: source(n, c) }));
+
+/** What sets a header row's words apart, which a body row made from one leaves out (NewBlock.body). */
+const HEAD_RUN = new Set(["w:b", "w:bCs", "w:color"]);
+/** Whether a paragraph or character style gives its words a header's look: bold, or a colour of its own. */
+function headStyle(sheet: StyleSheet, p: string | null, r: string | null): boolean {
+  const { defaultParagraph } = sheet;
+  const own = styledProps(sheet, p ?? defaultParagraph, r);
+  const plain = styledProps(sheet, defaultParagraph, null);
+  return (own.b === true && plain.b !== true) || own.color !== plain.color;
+}
 
 /**
  * What each cell of a new row takes from the cell of row `tr` in its place: the first paragraph's properties whole,
  * its mark's run properties, and its first text run's look for the text, bold and italics included, as Word's
  * Insert Row copies a row's look. `keep`: each paragraph keeps with the next too, after its style (CT_PPrBase's order).
+ * `body`: the document's styles, for a body row made from a header row: its bold, colour and shading left out, by its
+ * own properties or by a style that gives them.
  */
-export function cellLooks(n: Named, tr: number, keep = false): CellLook[] {
+export function cellLooks(
+  n: Named,
+  tr: number,
+  keep = false,
+  body: StyleSheet | null = null,
+): CellLook[] {
+  const taken = (el: number): boolean => {
+    if (body === null) return true;
+    const [name, val] = [n.name[el] ?? "", wVal(n, el) ?? null];
+    if (name === "w:pStyle") return !headStyle(body, val, null);
+    if (name === "w:rStyle") return !headStyle(body, null, val);
+    return !HEAD_RUN.has(name) && name !== "w:shd";
+  };
   const keepNext = `<${wAt(n.t, tr).el("keepNext")}/>`;
   return children(n, tr)
     .filter((c) => n.name[c] === "w:tc")
     .map((tc) => {
       const p = children(n, tc).find((c) => n.name[c] === "w:p");
       const pPr = p === undefined ? -1 : child(n, p, "w:pPr");
-      const kept = pPr < 0 ? [] : children(n, pPr).filter((c) => !NOT_PARA.has(n.name[c] ?? ""));
-      const mark = itemsOf(n, pPr < 0 ? -1 : child(n, pPr, "w:rPr"));
+      const kept =
+        pPr < 0
+          ? []
+          : children(n, pPr).filter((c) => !NOT_PARA.has(n.name[c] ?? "") && taken(c));
+      const mark = itemsOf(n, pPr < 0 ? -1 : child(n, pPr, "w:rPr"), taken);
       const run = p === undefined ? -1 : firstRun(n, p);
       // A link's run carries the link's character style, which new words that are no link do not take.
       const linked = run >= 0 && n.name[n.t.parent[run] ?? -1] === "w:hyperlink";
-      const words = itemsOf(n, run < 0 ? -1 : child(n, run, "w:rPr"));
+      const words = itemsOf(n, run < 0 ? -1 : child(n, run, "w:rPr"), taken);
       const own = kept.map((c) => source(n, c));
       if (keep && !kept.some((c) => n.name[c] === "w:keepNext"))
         own.splice(n.name[kept[0] ?? -1] === "w:pStyle" ? 1 : 0, 0, keepNext);

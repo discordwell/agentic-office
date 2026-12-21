@@ -9,10 +9,10 @@ import type { BlockContext } from "./block.ts";
 import { formKey, type PartRef } from "./cell-form.ts";
 import { madeFormats } from "./cell-made.ts";
 import type { Collect } from "./collect.ts";
-import { rowLike } from "./like.ts";
 import type { RowLine } from "./line.ts";
 import { cellsOf, firstsOf, newCells, type MadePart } from "./new-cells.ts";
 import { rowComments } from "./row-comments.ts";
+import { rowModel } from "./row-model.ts";
 import type { Entry, Seq } from "./seq.ts";
 
 /** A paragraph of the document a part names by its {anchor}: copied there. */
@@ -61,7 +61,8 @@ export function freshRow(
   const rows = rowsOfTable(view.base, table);
   const own = e.from?.block.kind === "row" ? (e.from.block as RowBlock) : null;
   const was = own === null ? null : ((e.from?.line as RowLine | undefined) ?? null);
-  const likeId = own?.anchor ?? rowLike(rows, index - 1);
+  const model = own === null ? rowModel(view, rows, index - 1) : null;
+  const likeId = own?.anchor ?? model?.row;
   const like = rows.find((r) => r.anchor === likeId);
   // A moved row's paragraphs are its old ones, by place: its first copied whole by the row, where its form is kept.
   const moved = (k: number, i: number, form: MadePart["form"]): AnchorId | null =>
@@ -80,7 +81,8 @@ export function freshRow(
         if (src !== null) out.follows.push([src, line.at]);
         return src;
       },
-      ...face(view.base.faces?.get(table)?.own),
+      // The face of a table that is its header alone is the header's, which a body row does not take.
+      ...face(model?.body === true ? undefined : view.base.faces?.get(table)?.own),
     },
     out.copied,
   );
@@ -96,6 +98,7 @@ export function freshRow(
     ...(line.fills === undefined ? {} : { fills: line.fills }),
     ...(line.height === undefined ? {} : { heights: [line.height] }),
     ...(own === null ? {} : { like: own.anchor }),
+    ...(model === null ? {} : { model }),
     ...(formats.length === 0 ? {} : { formats }),
   });
 }

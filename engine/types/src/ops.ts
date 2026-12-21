@@ -94,6 +94,11 @@ export interface NewBlock {
   readonly cellMarks?: readonly (readonly MarkSpan[])[];
   /** A new row's cells' fills, six hex digits or "none", in the order of `cells`; null takes the copied cell's. */
   readonly fills?: readonly (string | null)[];
+  /**
+   * A new row whose `like` is a header row, the only row to copy, is a body row of it: it takes the header's borders,
+   * widths and paragraphs, not its shading, bold, text colour or repeating.
+   */
+  readonly body?: true;
   /** A new table's columns' shares of the text width, one per column, such as [3, 1, 1]. */
   readonly widths?: readonly number[];
   /** A table style the document defines, by id or name, for a new table. */

@@ -125,7 +125,8 @@ function resolveRows(
     const path = `ops[${index}].blocks[${k}]`;
     const like = likeRow(c, tt.value, b, path);
     if (!like.ok) return like;
-    const shaped = rowShapes(tt.value, anchorRow, op.where, like.value, b.cells ?? [], path);
+    const { where } = op;
+    const shaped = rowShapes(tt.value, anchorRow, where, like.value, b.cells ?? [], path, b.body);
     if (!shaped.ok) return shaped;
     const n = c.wdoc.stories.find((s) => s.part === t.story.story.part)?.named;
     if (n === undefined)

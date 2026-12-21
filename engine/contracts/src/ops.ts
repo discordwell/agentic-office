@@ -125,6 +125,7 @@ export const NewBlockSchema: Schema<NewBlock> = z.strictObject({
   marks: opt(z.array(MarkSpanSchema)),
   cellMarks: opt(z.array(z.array(MarkSpanSchema))),
   fills: opt(z.array(z.nullable(z.string().regex(FILL)))),
+  body: opt(z.literal(true)),
   widths: opt(z.array(z.number().positive())),
   tableStyle: opt(z.string()),
   kept: opt(z.literal(true)),

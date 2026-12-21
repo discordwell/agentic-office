@@ -2,9 +2,9 @@
 // one of its form, as a rule the nearest such item of its level in its own run of item lines, below when the line
 // opens the run, else above, so it never joins an earlier, unrelated list but one its typed number goes on from; a
 // heading the nearest heading of its level; an equation alone on its line the nearest such
-// line, whole; a plain line the nearest plain block above with the same tag, else below. A new row copies the
-// nearest row above, else below, with no spanning cell; a new table the nearest table above.
-import type { InlineToken, RowBlock } from "@agentic-office/contracts";
+// line, whole; a plain line the nearest plain block above with the same tag, else below. A new table copies the
+// nearest table above; a new row's model is row-model.ts's.
+import type { InlineToken } from "@agentic-office/contracts";
 import { isEquation } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
 import { FACTS, tagOf, type ListFields } from "./block.ts";
@@ -344,21 +344,6 @@ export const startFields = (
   ...(p.numbers === undefined ? {} : { numbers: p.numbers }),
   ...(p.outline === undefined ? {} : { outline: p.outline }),
 });
-
-const spans = (r: RowBlock): boolean => r.grid.some((g) => g.span > 1);
-
-/** The row a new row after row `after` of `rows` (from 0; -1 before the first) copies: above it, else below. */
-export function rowLike(rows: readonly RowBlock[], after: number): AnchorId | null {
-  for (let k = after; k >= 0; k--) {
-    const r = rows[k];
-    if (r !== undefined && !spans(r)) return r.anchor;
-  }
-  for (let k = after + 1; k < rows.length; k++) {
-    const r = rows[k];
-    if (r !== undefined && !spans(r)) return r.anchor;
-  }
-  return null;
-}
 
 /** The nearest table above `index`, whose look a new table takes. */
 export function tableLike(seq: readonly Entry[], index: number): AnchorId | null {

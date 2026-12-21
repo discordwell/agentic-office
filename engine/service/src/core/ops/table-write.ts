@@ -81,19 +81,21 @@ function declareCells(
   }
 }
 
-function writeRows(w: Writer, n: Named, splices: XmlSplice[], plan: RowsPlan): void {
+function writeRows(w: Writer, wdoc: WDoc, plan: RowsPlan): void {
+  const { n, splices } = partOf(w, wdoc, plan.part);
   const mint = minter(w, plan.op);
   const at = plan.t.row?.w.at ?? -1;
   for (const r of plan.rows) {
     const marked = r.texts.map((text, k) => piecesOf(text, r.marks?.[k]));
-    const looks = cellLooks(n, r.like.w.at, r.keep === true);
+    const looks = cellLooks(n, r.like.w.at, r.keep === true, r.body === true ? wdoc.sheet : null);
+    const fills = r.body === true ? r.texts.map((_, k) => r.fills?.[k] ?? "none") : r.fills;
     const opts = {
       like: r.like.w.at,
       header: r.header,
       merges: r.merges,
       marked,
       looks,
-      ...(r.fills === undefined ? {} : { fills: r.fills }),
+      ...(fills === undefined ? {} : { fills }),
       ...(plan.copies === undefined ? {} : { copies: plan.copies }),
       ...(r.height === undefined ? {} : { height: r.height }),
     };
@@ -308,8 +310,11 @@ export function writeTableFormat(w: Writer, wdoc: WDoc, plan: TableFormatPlan): 
 
 /** A row, column or table insertion: its splices in its part, and what it declares. */
 export function writeTableInsert(w: Writer, wdoc: WDoc, plan: TableInsertPlan): void {
+  if (plan.k === "rows") {
+    writeRows(w, wdoc, plan);
+    return;
+  }
   const part = partOf(w, wdoc, plan.part);
-  if (plan.k === "rows") writeRows(w, part.n, part.splices, plan);
-  else if (plan.k === "columns") writeColumns(w, part.n, part.splices, plan);
+  if (plan.k === "columns") writeColumns(w, part.n, part.splices, plan);
   else writeTable(w, part.n, part.splices, plan);
 }

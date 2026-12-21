@@ -1,0 +1,51 @@
+// The row a new row copies: the nearest row of its table with no spanning cell, above it, else below. A row typed under
+// the table's header is a body row, so it copies a body row, the nearest below where the header is right above it; where
+// the table has no body row to copy, it copies the header as a body row of it (NewBlock.body), its shading and bold off.
+import type { InlineToken, RowBlock } from "@agentic-office/contracts";
+import type { RowModel } from "@agentic-office/contracts/folder";
+import type { AnchorId } from "@agentic-office/types";
+import type { BaseView } from "./base.ts";
+import type { RowLine } from "./line.ts";
+
+const spans = (r: RowBlock): boolean => r.grid.some((g) => g.span > 1);
+
+const bold = (tokens: readonly InlineToken[]): boolean =>
+  tokens.every((t) => t.t !== "text" || t.text.trim() === "" || t.marks.includes("b"));
+
+/** Whether a row's line looks like a header's: each cell is shaded, or each cell's words are bold. */
+function headed(view: BaseView, r: RowBlock | undefined): boolean {
+  const line = view.entries.get(r?.anchor as AnchorId)?.line as RowLine | undefined;
+  if (line === undefined || line.cells.length === 0) return false;
+  if (line.cells.every((_, k) => (line.fills?.[k] ?? null) !== null)) return true;
+  const words = line.cells.flat(2);
+  return words.some((t) => t.t === "text" && t.text.trim() !== "") && bold(words);
+}
+
+/**
+ * How many of a table's first rows are its header: those that repeat, but where every row of several does; else its
+ * first where it alone looks like one beside the row below it.
+ */
+function headRows(view: BaseView, rows: readonly RowBlock[]): number {
+  const body = rows.findIndex((r) => !r.header);
+  if (body < 0) return rows.length === 1 ? 1 : 0;
+  if (body > 0) return body;
+  return rows.length > 1 && headed(view, rows[0]) && !headed(view, rows[1]) ? 1 : 0;
+}
+
+/** The row a new row after row `after` of `rows` (from 0; -1 before the first) copies, null where each row spans. */
+export function rowModel(
+  view: BaseView,
+  rows: readonly RowBlock[],
+  after: number,
+): RowModel | null {
+  const outward = [...rows.slice(0, after + 1).reverse(), ...rows.slice(after + 1)].filter(
+    (r) => !spans(r),
+  );
+  const heads = headRows(view, rows);
+  // A row typed above the header, or between two of its rows, is one of them.
+  const inHead = after < heads - 1;
+  const like = inHead ? outward[0] : (outward.find((r) => rows.indexOf(r) >= heads) ?? outward[0]);
+  if (like === undefined) return null;
+  const body = !inHead && rows.indexOf(like) < heads;
+  return { row: like.anchor, ...(body ? { body: true as const } : {}) };
+}

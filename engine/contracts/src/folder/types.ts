@@ -77,6 +77,11 @@ export interface OwnPages {
   /** Even pages have their own: Word's Different Odd & Even Pages. */
   readonly even: boolean;
 }
+/** The row a new row copies; `body`: a header row, copied as a body row of it (NewBlock.body). */
+export interface RowModel {
+  readonly row: AnchorId;
+  readonly body?: true;
+}
 /** What the host rendered at the turn's start or the last save. Kept by the host, never on the agent's disk. */
 export interface FolderBase {
   readonly doc: FileId;
@@ -241,8 +246,10 @@ export type FolderChange =
       readonly fields?: readonly string[];
       /** A new row's cells' paragraphs' operations once it exists, as an insert's `formats` (plan/pending.ts). */
       readonly formats?: readonly DocOp[];
-      /** A moved row's own row, which the new row copies; absent: the nearest row above it, else below. */
+      /** A moved row's own row, which the new row copies; absent: `model`'s. */
       readonly like?: AnchorId;
+      /** The row a row that is not moved copies; absent: no row of the table can be copied but the one beside it. */
+      readonly model?: RowModel;
       /**
        * An added column of several: the base grid place of the first row's cell it goes beside, and on which side;
        * absent: after the cell at `index - 1`, or before the first at index 0.

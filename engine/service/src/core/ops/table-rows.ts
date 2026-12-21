@@ -21,6 +21,8 @@ export interface PlannedRow {
   readonly keep?: true;
   /** Its height, as NewBlock.heights gives it; absent: the copied row's. */
   readonly height?: RowHeight | null;
+  /** A body row of the header row it copies, as NewBlock.body asks: no header, whatever is beside it. */
+  readonly body?: true;
 }
 
 const issue = (path: string, problem: string, expected: string): RefusalReason => ({
@@ -46,6 +48,7 @@ export function rowShapes(
   like: GridRow,
   texts: readonly string[],
   path: string,
+  body = false,
 ): Found<PlannedRow> {
   if (texts.length !== like.cells.length)
     return refuse(
@@ -59,9 +62,10 @@ export function rowShapes(
   const shownAbove = above.filter((r) => r.anchor !== null);
   const shownBelow = below.find((r) => r.anchor !== null);
   const header =
-    shownAbove.length === 0
+    !body &&
+    (shownAbove.length === 0
       ? shownBelow?.w.header === true
-      : shownAbove.every((r) => r.w.header) && (shownBelow === undefined || shownBelow.w.header);
+      : shownAbove.every((r) => r.w.header) && (shownBelow === undefined || shownBelow.w.header));
   const next = below[0];
   const merges: Merge[] = [];
   for (const [k, slot] of like.cells.entries()) {
@@ -77,5 +81,5 @@ export function rowShapes(
       );
     merges.push(continues ? "continue" : null);
   }
-  return found({ texts, like, header, merges });
+  return found({ texts, like, header, merges, ...(body ? { body } : {}) });
 }
