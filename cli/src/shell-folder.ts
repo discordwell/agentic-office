@@ -1,7 +1,7 @@
 // The folder of the shell that runs ao, where that is a document's folder a close removes, or one that is gone
 // already. A shell whose folder is gone fails its next command, and so did ao there: Node.js has no working folder to
 // give it. ao then stands in the nearest folder above it that is still there, and takes each path as the shell names it.
-import { existsSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { Said } from "./verbs.ts";
 
@@ -35,7 +35,7 @@ function workingFolders(): string[] {
 }
 
 /** Whether ao, or a shell that runs it, stands inside `dir`. */
-export function shellInside(dir: string): boolean {
+function shellInside(dir: string): boolean {
   const real = realpathSync(dir);
   return workingFolders().some((x) => within(real, x));
 }
@@ -108,4 +108,33 @@ export function standing(
     args: out,
     after: `Note: ${gone}: ${cd} before its next command.`,
   };
+}
+
+/**
+ * `dir` removed with all it holds, but for the folders on the way to the shell's, which stay, empty: a shell whose
+ * folder is gone fails its next command, and one that records its folder after each command (cmd && pwd -P) fails
+ * the close itself, as Claude Code's Bash tool reported exit 1 after a good close. Whether a folder stayed.
+ */
+function removedAround(dir: string): boolean {
+  if (!shellInside(dir)) {
+    rmSync(dir, { recursive: true, force: true });
+    return false;
+  }
+  for (const e of readdirSync(dir, { withFileTypes: true }))
+    if (e.isDirectory()) removedAround(join(dir, e.name));
+    else rmSync(join(dir, e.name), { force: true });
+  return true;
+}
+
+/** Each folder removed as removedAround does: whether one stayed for the shell inside it, and those that cannot be. */
+export function removedAll(dirs: readonly string[]): { readonly inside: boolean; readonly stuck: readonly string[] } {
+  const stuck: string[] = [];
+  let inside = false;
+  for (const dir of dirs)
+    try {
+      inside = removedAround(dir) || inside;
+    } catch {
+      stuck.push(dir);
+    }
+  return { inside, stuck };
 }

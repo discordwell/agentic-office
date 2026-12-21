@@ -56,12 +56,12 @@ import {
 } from "@agentic-office/host/state";
 import { dateNow } from "@agentic-office/host/sidecar";
 import { filesUnder } from "@agentic-office/host/store";
-import { cameFrom, shellInside } from "./shell-folder.ts";
+import { cameFrom, removedAll } from "./shell-folder.ts";
 import { takenFile, takesIn, type Turned } from "./take.ts";
 import { turnedAgain, turnedBeside, withHeld } from "./turned-beside.ts";
 import { savedFeet } from "./typed-foot.ts";
 import { versionWritten } from "./versions.ts";
-import { isScratch, scratchLeft, scratchOut, withScratchNote, workingLine } from "./working.ts";
+import { filesIn, isScratch, scratchLeft, scratchOut, withScratchNote, workingLine } from "./working.ts";
 
 /** What a command prints, and its exit code: 0 done or nothing to do, 1 the save refused, 2 usage or cannot open. */
 export interface Said {
@@ -247,22 +247,6 @@ const lineIn =
     return null;
   };
 
-/**
- * `dir` removed with all it holds, but for the folders on the way to the shell's, which stay, empty: a shell whose
- * folder is gone fails its next command, and one that records its folder after each command (cmd && pwd -P) fails
- * the close itself, as Claude Code's Bash tool reported exit 1 after a good close. Whether a folder stayed.
- */
-function removedAround(dir: string): boolean {
-  if (!shellInside(dir)) {
-    rmSync(dir, { recursive: true, force: true });
-    return false;
-  }
-  for (const e of readdirSync(dir, { withFileTypes: true }))
-    if (e.isDirectory()) removedAround(join(dir, e.name));
-    else rmSync(join(dir, e.name), { force: true });
-  return true;
-}
-
 /** A close of a file with no folder: the pages a look drew beside it removed, else nothing to close. */
 export const nothingOpen = (p: Paths): Said =>
   existsSync(`${p.file}.pages`)
@@ -277,12 +261,10 @@ export const folderThere = (p: Paths): boolean =>
 /**
  * The line a close adds while other files of the closed file's folder are still open: each whose `.ao` folder holds
  * files, or whose pages a look drew, by name. A file opened only to read is the one left behind, its folder beside
- * the person's files; the close never closes another file itself. null when none is open.
+ * the person's files; the close never closes another file itself. null when none is open, as far as ao may read.
  */
 function stillOpen(p: Paths): string | null {
   const dir = dirname(p.file);
-  const holds = (d: string): boolean =>
-    readdirSync(d, { recursive: true, withFileTypes: true }).some((e) => !e.isDirectory());
   const open = new Map<string, boolean>();
   let beside: Dirent[];
   try {
@@ -294,7 +276,7 @@ function stillOpen(p: Paths): string | null {
     const m = /^(.+)\.(ao|pages)$/u.exec(e.name);
     const name = m?.[1];
     if (!e.isDirectory() || name === undefined || name === basename(p.file)) continue;
-    if (!existsSync(join(dir, name)) || !holds(join(dir, e.name))) continue;
+    if (!existsSync(join(dir, name)) || filesIn(join(dir, e.name)) === 0) continue;
     open.set(name, m?.[2] === "ao" || open.get(name) === true);
   }
   if (open.size === 0) return null;
@@ -312,7 +294,13 @@ export function closeFolder(p: Paths): Said {
   const scratch = scratchOut(p);
   if (scratch?.ok === false) return said(1, scratch.said);
   const there = [p.folder, `${p.file}.pages`].filter((dir) => existsSync(dir));
-  const inside = there.map(removedAround).some((x) => x);
+  const { inside, stuck } = removedAll(there);
+  if (stuck.length > 0)
+    return said(
+      1,
+      ...(scratch === null ? [] : [scratch.said]),
+      `Not closed: ${stuck.map((d) => `${d}/`).join(" and ")} cannot be removed${stuck.length < there.length ? `; ${there.filter((d) => !stuck.includes(d)).join(" and ")}/ is` : ""}. Run chmod -R u+rwX ${stuck.map((d) => `"${d}"`).join(" ")}, then ao close "${basename(p.file)}" again.`,
+    );
   const what = there.length === 1 ? `${there[0] ?? ""}/ is` : `${there.join("/ and ")}/ are`;
   const left = scratchLeft(p);
   const others = stillOpen(p);

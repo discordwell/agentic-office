@@ -2,7 +2,7 @@
 // scratch inside the folder repeats: a request's edits and its save go in one message, and scripts and scratch files go
 // in one folder named by its full path, beside the folder and not in it, since ao close removes the folder. A close
 // moves a work/ folder it finds inside there first, so no close removes a scratch file, and says that folder is left.
-import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, type Dirent } from "node:fs";
 import { dirname, join } from "node:path";
 import { aoHost } from "@agentic-office/host/host";
 import { pathsOf, type Paths } from "@agentic-office/host/state";
@@ -24,6 +24,17 @@ export function withScratchNote<S extends { readonly text: string }>(file: strin
   return { ...s, text: `${s.text}\n${note}` };
 }
 
+/** How many files a folder beside the document holds, at any depth; one ao may not read counts as holding none. */
+export function filesIn(dir: string): number {
+  let held: Dirent[];
+  try {
+    held = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return 0;
+  }
+  return held.reduce((n, e) => n + (e.isDirectory() ? filesIn(join(dir, e.name)) : 1), 0);
+}
+
 /**
  * The line a close adds while the folder where scripts and scratch files go holds files: it is left there, and the
  * agent that wrote them removes them before it finishes, since they sit beside the files a person sends. A close never
@@ -32,9 +43,7 @@ export function withScratchNote<S extends { readonly text: string }>(file: strin
 export function scratchLeft(p: Paths): string | null {
   const dir = scratchOf(p);
   if (!existsSync(dir) || !statSync(dir).isDirectory()) return null;
-  const n = readdirSync(dir, { recursive: true, withFileTypes: true }).filter(
-    (e) => !e.isDirectory(),
-  ).length;
+  const n = filesIn(dir);
   if (n === 0) return null;
   return `Left: ${dir}/ holds ${n} ${n === 1 ? "file" : "files"}. Scripts and scratch files you wrote for this work are no part of what was asked for, and sit beside the files to send: remove them before you finish, rm -r "${dir}" where nothing in it was there before or is part of the result. A close leaves the folder itself, as one of that name may be a person's own.`;
 }
