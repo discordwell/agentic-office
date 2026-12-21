@@ -304,16 +304,25 @@ async function saved(
       ...(asks + problems.length === 0 && pageLines.length > 0 ? [] : [receipt.text]),
       ...unsourcedSection(dates),
       ...drawn,
-      ...(kept.texts.size === 0
-        ? []
-        : [
-            `Kept as you wrote them, at the line numbers named above, to fix: ${[...kept.texts.keys()].join(", ")}.`,
-          ]),
+      ...keptSaid([...kept.texts.keys()]),
       ...(receipt.left.length === 0 ? [] : ["", ...receipt.left]),
     );
   } finally {
     await ports.close();
   }
+}
+
+/** The files a save left as the agent wrote them, to fix: a page list not written is one. */
+function keptSaid(paths: readonly string[]): string[] {
+  const lines = paths.filter((x) => x !== "page-order.md");
+  return [
+    ...(lines.length === 0
+      ? []
+      : [`Kept as you wrote them, at the line numbers named above, to fix: ${lines.join(", ")}.`]),
+    ...(lines.length === paths.length
+      ? []
+      : ["page-order.md is kept as you wrote it."]),
+  ];
 }
 
 export function pdfClose(file: string, discard: boolean): Said {

@@ -137,8 +137,8 @@ export function pageOrderDiff(
   if (list.length === 0 && !problems.some((p) => p.whole))
     problems.push({
       line: null,
-      name: "page-order.md",
-      why: "no page is left in it, and a PDF has one page at least: nothing was written. Keep the line of each page the file keeps",
+      name: "",
+      why: "no page is left in it, and a PDF has one page at least. Keep the line of each page the file keeps",
       whole: true,
     });
   const changed =

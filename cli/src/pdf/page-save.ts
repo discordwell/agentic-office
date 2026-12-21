@@ -155,7 +155,8 @@ export function pagesSaved(
   const applied = sent?.applied ?? null;
   const facts = applied?.pages ?? null;
   const problems = order.problems.map(
-    (x) => `  page-order.md${x.line === null ? "" : ` line ${x.line}`} ${x.name}: ${x.why}.`,
+    (x) =>
+      `  page-order.md${x.line === null ? "" : ` line ${x.line}`}${x.name === "" ? "" : ` ${x.name}`}: ${x.why}.`,
   );
   const held = order.problems.some((x) => x.whole);
   return [
