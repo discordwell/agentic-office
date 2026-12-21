@@ -25,8 +25,9 @@ export function withScratchNote<S extends { readonly text: string }>(file: strin
 }
 
 /**
- * The line a close adds while the folder where scripts and scratch files go holds files: it is left there, and how to
- * remove it. A close never removes it itself, as a folder of that name may be a person's own. null: none, or empty.
+ * The line a close adds while the folder where scripts and scratch files go holds files: it is left there, and the
+ * agent that wrote them removes them before it finishes, since they sit beside the files a person sends. A close never
+ * removes it itself, as a folder of that name may be a person's own. null: none, or empty.
  */
 export function scratchLeft(p: Paths): string | null {
   const dir = scratchOf(p);
@@ -35,7 +36,7 @@ export function scratchLeft(p: Paths): string | null {
     (e) => !e.isDirectory(),
   ).length;
   if (n === 0) return null;
-  return `Left: ${dir}/ holds ${n} ${n === 1 ? "file" : "files"}, scripts and scratch files that go with ${p.name} if its folder is sent; a close leaves it, as it may be a person's own folder: rm -r "${dir}" removes it once nothing in it is needed.`;
+  return `Left: ${dir}/ holds ${n} ${n === 1 ? "file" : "files"}. Scripts and scratch files you wrote for this work are no part of what was asked for, and sit beside the files to send: remove them before you finish, rm -r "${dir}" where nothing in it was there before or is part of the result. A close leaves the folder itself, as one of that name may be a person's own.`;
 }
 
 /** One file or folder moved, across file systems too. */

@@ -37,6 +37,16 @@ describe("a close beside a work/ folder", () => {
     expect(existsSync(join(work, "out", "rows.csv"))).toBe(true);
   });
 
+  it("tells the one who wrote the scripts to remove them before finishing", async () => {
+    const { file, work } = await openedWith(["fix.py"]);
+    const closed = await runAo(["close", file], NO_RENDERER);
+    const line = closed.text.split("\n").find((l) => l.includes(`${work}/`)) ?? "";
+    expect(line).toContain("1 file.");
+    expect(line).toContain("you wrote for this work");
+    expect(line).toContain("remove them before you finish");
+    expect(line).not.toContain("once nothing in it is needed");
+  });
+
   it("says nothing of an empty one", async () => {
     const { file, work } = await openedWith([]);
     const closed = await runAo(["close", file], NO_RENDERER);
