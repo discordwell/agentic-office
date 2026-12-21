@@ -18,6 +18,18 @@ export type LookFlag =
       readonly wider: Emu | null;
       readonly balanced: string | null;
     }
+  /**
+   * A title written with a ↵ (a line break) whose part `words` wraps, so it is drawn on `lines` lines; `wider`: how
+   * much wider a box sets each part on a line of its own, null when 2 in would not; `balanced`: the title with one ↵
+   * that sets it on two lines, null when none does.
+   */
+  | {
+      readonly flag: "title_wraps";
+      readonly words: string;
+      readonly lines: number;
+      readonly wider: Emu | null;
+      readonly balanced: string | null;
+    }
   /** The slide's content ends `ends` from its top, and `empty` percent of the slide's height is below it. */
   | { readonly flag: "half_empty"; readonly ends: Emu; readonly empty: number }
   /** Words set at `pt` points, under 12, with room to grow; `below`: the content area left under the slide's content. */
@@ -74,6 +86,13 @@ export const LookFlagSchema: Schema<LookFlag> = z.discriminatedUnion("flag", [
     flag: z.literal("title_break"),
     words: z.string(),
     alone: z.boolean(),
+    wider: z.nullable(EmuSchema),
+    balanced: z.nullable(z.string()),
+  }),
+  z.strictObject({
+    flag: z.literal("title_wraps"),
+    words: z.string(),
+    lines: z.number().int().min(2),
     wider: z.nullable(EmuSchema),
     balanced: z.nullable(z.string()),
   }),

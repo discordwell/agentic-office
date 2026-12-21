@@ -17,6 +17,7 @@ import {
   flagText,
   overflowWays,
   pastPlaceText,
+  titleWrapsText,
 } from "@agentic-office/contracts/deck-view";
 import type { ChartLook } from "./chart-look.ts";
 import { AXIS_KEY, EMPTY_POINT, FORMAT_KEY, SIZES_KEY } from "./parse-line.ts";
@@ -114,6 +115,8 @@ export function flagLine(
     return backs.has(words) ? `${words} ${PUT_BACK}` : words;
   }
   if (f.flag === "past_place") return pastPlaceText(f, " on its line");
+  if (f.flag === "title_wraps")
+    return titleWrapsText({ ...f, words: oneLine(f.words) }, (t) => `"${oneLine(t)}" (↵ a line break)`);
   if (f.flag === "title_break") {
     const even =
       f.balanced === null ? "" : `"${oneLine(f.balanced)}" (↵ a line break) gives balanced lines; `;

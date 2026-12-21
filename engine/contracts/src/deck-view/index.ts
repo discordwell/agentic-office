@@ -4,4 +4,11 @@ export { chartLines } from "./chart.ts";
 export { countFlags, shownFlags, slideCount, type FlagCounts } from "./flags.ts";
 export { renderDeckProjection } from "./read.ts";
 export { renderDeckSearch } from "./search.ts";
-export { aboveZero, boxText, flagText, overflowWays, pastPlaceText } from "./words.ts";
+export {
+  aboveZero,
+  boxText,
+  flagText,
+  overflowWays,
+  pastPlaceText,
+  titleWrapsText,
+} from "./words.ts";

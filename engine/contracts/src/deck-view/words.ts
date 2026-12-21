@@ -123,6 +123,7 @@ const SIDE = {
 /** Every look flag's kind, a Record so the type checker holds it to LookFlag's list. */
 const LOOKS: Readonly<Record<LookFlag["flag"], true>> = {
   title_break: true,
+  title_wraps: true,
   half_empty: true,
   small_type: true,
   picture_aside: true,
@@ -209,6 +210,8 @@ function lookText(f: LookFlag): string {
   switch (f.flag) {
     case "title_break":
       return titleBreakText(f);
+    case "title_wraps":
+      return titleWrapsText(f, (t) => `a line break where ↵ stands in "${t}"`);
     case "half_empty":
       return `⚑ content ends ${inch(f.ends)} in down: the lower ${f.empty}% of the slide is empty`;
     case "small_type":
@@ -251,6 +254,19 @@ function titleBreakText(f: Extract<DeckFlag, { flag: "title_break" }>): string {
       ? ""
       : `a line break where ↵ stands in "${f.balanced}" gives balanced lines; `;
   return `⚑ ${what} ${even}${fix}`;
+}
+
+/** A title's ⚑ for a part between its line breaks that wraps; `quoted` writes the title with its ↵ as the reader reads it. */
+export function titleWrapsText(
+  f: Extract<DeckFlag, { flag: "title_wraps" }>,
+  quoted: (title: string) => string,
+): string {
+  const ways = [
+    ...(f.balanced === null ? [] : [`${quoted(f.balanced)} sets it on two`]),
+    ...(f.wider === null ? [] : [`a box ${inch(f.wider)} in wider keeps each part on its line`]),
+    "no line break lets it wrap as it fits",
+  ];
+  return `⚑ title's line break leaves "${f.words}" wrapping, so it is drawn on ${f.lines} lines: ${ways.join(", or ")}`;
 }
 
 function offLayoutText(f: Extract<DeckFlag, { flag: "off_layout" }>): string {

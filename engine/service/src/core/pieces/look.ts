@@ -1,6 +1,7 @@
 // The look flags: what a reader of the slides sees as unfinished, told to the model so it can fix it unasked. A title
 // whose last line is one word or whose lines part a figure from its word ("by 2 / August"), with the width that keeps
-// them together by the core's own fit and, for a word alone, where a ↵ gives balanced lines; a slide whose content ends in its top half; a placeholder that sits off where
+// them together by the core's own fit and, for a word alone, where a ↵ sets it on two lines that each fit; a title
+// whose ↵ leaves a part that wraps; a slide whose content ends in its top half; a placeholder that sits off where
 // the same placeholder sits on the other slides of its layout (a picture centred in that place sits on it); words set
 // under 12 pt with room to grow; a lone picture off its area's middle (aside.ts), a wide column of short text
 // (columns.ts), a box its words leave half empty (sparse.ts) and a chart's value axis that draws bare numbers
@@ -26,6 +27,7 @@ export type LookFlag = Extract<
   {
     flag:
       | "title_break"
+      | "title_wraps"
       | "half_empty"
       | "off_layout"
       | "small_type"
@@ -40,6 +42,7 @@ export type LookFlag = Extract<
 >;
 const LOOKS: ReadonlySet<string> = new Set([
   "title_break",
+  "title_wraps",
   "half_empty",
   "off_layout",
   "small_type",
@@ -115,11 +118,15 @@ function brokenIn(c: TitleAt, t: TextBody, b: Box): Broken {
   return at(1 - BAND) ?? at(1 + BAND);
 }
 
+/** The box `b` at the narrow edge of a measured fit's band, where another program's words take more room. */
+const narrow = (b: Box): Box => ({ ...b, w: Math.round(b.w * (1 - BAND)) as Emu });
+
 /**
- * The title written with a ↵ for the one space that leaves it unbroken, in no more than `most` lines and within its
- * box, with the most even lines; null when no space does, or the title holds more than plain words.
+ * The title's words written with a ↵ for the one space that sets them on two lines, each within its box at the band's
+ * narrow edge and leaving no word broken, with the most even lines; null when no space does, or the title holds more
+ * than plain words.
  */
-function balanced(c: TitleAt, t: TextBody, b: Box, most: number): string | null {
+function balanced(c: TitleAt, t: TextBody, b: Box): string | null {
   const first = t.paragraphs[0];
   const run = first?.runs[0];
   if (first === undefined || run?.kind !== "text" || first.runs.length !== 1) return null;
@@ -134,9 +141,9 @@ function balanced(c: TitleAt, t: TextBody, b: Box, most: number): string | null 
     ];
     const body = { ...t, paragraphs: [{ ...first, runs }] };
     if (brokenIn(c, body, b) !== null) continue;
-    const laid = layoutBody(body, b, c.deck, c.slide, { piece: c.path }, c.fonts);
+    const laid = layoutBody(body, narrow(b), c.deck, c.slide, { piece: c.path }, c.fonts);
     const counts = laid.counts[0] ?? [];
-    if (counts.length > most || laid.needs > laid.has) continue;
+    if (counts.length !== 2 || laid.needs > laid.has) continue;
     const spread = Math.max(...counts) - Math.min(...counts);
     if (best === null || spread < best.spread) best = { text: `${a}↵${z}`, spread };
   }
@@ -144,8 +151,51 @@ function balanced(c: TitleAt, t: TextBody, b: Box, most: number): string | null 
 }
 
 /**
+ * A title written with a ↵ whose part between breaks wraps in `b` at the band's narrow edge: the first such part and
+ * the lines the title takes; null when each part keeps to a line.
+ */
+function wrapsIn(c: TitleAt, t: TextBody, b: Box): { words: string; lines: number } | null {
+  const first = t.paragraphs[0];
+  const parts = first === undefined ? [] : plainText(first).split("↵");
+  if (parts.length < 2) return null;
+  const counts = layoutBody(t, narrow(b), c.deck, c.slide, { piece: c.path }, c.fonts).counts[0] ?? [];
+  if (counts.length <= parts.length) return null;
+  // A part's lines are those whose characters add up to its own: no line runs across a break.
+  let k = 0;
+  for (const part of parts) {
+    const own = Array.from(part).length;
+    const start = k;
+    if (own === 0 && counts[k] === 0) k++;
+    let laid = 0;
+    while (laid < own && k < counts.length) laid += counts[k++] ?? 0;
+    if (laid !== own) return null;
+    if (k - start > 1) return { words: part.trim(), lines: counts.length };
+  }
+  return null;
+}
+
+/** The title's words with each ↵ a space, as one run in the first run's look; null when it holds more than words. */
+function unbroken(t: TextBody): TextBody | null {
+  const first = t.paragraphs[0];
+  const run = first?.runs.find((r) => r.kind === "text");
+  if (first === undefined || run?.kind !== "text") return null;
+  if (first.runs.some((r) => r.kind !== "text" && r.kind !== "break")) return null;
+  const text = plainText(first).split("↵").map((x) => x.trim()).join(" ");
+  return { ...t, paragraphs: [{ ...first, runs: [{ ...run, text }] }] };
+}
+
+/** The extra width, in 0.1 in steps up to 2 in, at which `gone` holds; null when 2 in does not. */
+function widerUntil(b: Box, gone: (wider: Box) => boolean): Emu | null {
+  for (let tenth = 1; tenth <= 20; tenth++) {
+    const extra = Math.round((tenth * IN) / 10);
+    if (gone({ ...b, w: (b.w + extra) as Emu })) return extra as Emu;
+  }
+  return null;
+}
+
+/**
  * A title piece's break, with the extra width, in 0.1 in steps up to 2 in, at which the core's fit loses it, and for a
- * word alone, where a ↵ gives balanced lines.
+ * word alone, where a ↵ sets it on two lines; or, for a title written with a ↵, a part of it that wraps.
  */
 export function titleBreak(
   deck: DeckModel,
@@ -160,20 +210,24 @@ export function titleBreak(
   if (!TITLES.has(p.placeholder?.type ?? "") || t == null || first === undefined) return null;
   if (t.paragraphs.length !== 1 || body === undefined) return null;
   const c: TitleAt = { deck, slide, path, fonts };
+  const wraps = wrapsIn(c, t, body.box);
+  if (wraps !== null) {
+    const plain = unbroken(t);
+    return {
+      flag: "title_wraps",
+      ...wraps,
+      wider: widerUntil(body.box, (b) => wrapsIn(c, t, b) === null),
+      balanced: plain === null ? null : balanced(c, plain, body.box),
+    };
+  }
   const now = brokenIn(c, t, body.box);
   if (now === null) return null;
-  const most = body.layout.counts[0]?.length ?? 0;
-  const flag = {
-    flag: "title_break" as const,
+  return {
+    flag: "title_break",
     ...now,
-    balanced: now.alone ? balanced(c, t, body.box, most) : null,
+    balanced: now.alone ? balanced(c, t, body.box) : null,
+    wider: widerUntil(body.box, (b) => brokenIn(c, t, b) === null),
   };
-  for (let tenth = 1; tenth <= 20; tenth++) {
-    const extra = Math.round((tenth * IN) / 10);
-    if (brokenIn(c, t, { ...body.box, w: (body.box.w + extra) as Emu }) === null)
-      return { ...flag, wider: extra as Emu };
-  }
-  return { ...flag, wider: null };
 }
 
 const filled = (p: PieceModel): boolean =>
