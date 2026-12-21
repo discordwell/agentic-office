@@ -19,6 +19,7 @@ import { hasPending, lineOf, mintedOf, resolved, type FolderPlan } from "../docx
 import { markupIn } from "../../core/ops/text.ts";
 import { STYLES_FILE } from "../docx/diff/index.ts";
 import { coreProblem } from "./problems.ts";
+import { styleAsText } from "./unknown-style.ts";
 
 /** A refusal shows at most ten lines, so ten tries find all it can show. */
 export const TRIES = 10;
@@ -196,17 +197,6 @@ function refusedLine(change: FolderChange, reason: RefusalReason): LineAt {
   return lineOf(change);
 }
 
-/**
- * A line whose [ ] names no paragraph style the document has, with that [ written as text, \[, so it keeps its words:
- * null where the line's [ ] holds more than the style's name.
- */
-function asText(wrote: string | null, reason: RefusalReason): string | null {
-  if (wrote === null || reason.code !== "style_not_found" || reason.type !== "paragraph") return null;
-  const lead = /^(\{[0-9a-z]{6}\} )?\[([^\]]*)\]/u.exec(wrote);
-  if (lead === null || lead[2] !== reason.style) return null;
-  return `${lead[1] ?? ""}\\${wrote.slice(lead[1]?.length ?? 0)}`;
-}
-
 function problemOf(f: Lines, reason: RefusalReason, c: number): FolderProblem {
   const change = f.changes[c];
   const at = change === undefined ? null : refusedLine(change, reason);
@@ -233,11 +223,12 @@ function problemOf(f: Lines, reason: RefusalReason, c: number): FolderProblem {
   const review = change?.c === "format" && change.ops.every((o) => o.op === "review_revisions");
   // A ↳ line of any other kind stands under its paragraph's line, which is no line to write in its place.
   const under = wrote?.trimStart().startsWith("↳") === true;
+  const was = change?.c === "rows" && change.change === "added" ? null : baseLine(f.base, anchor);
   const instead = review
     ? (wrote?.trim().replace(/^(↳ (?:your )?)(?:accept|reject) /u, "$1pending ") ?? null)
-    : (change?.c === "rows" && change.change === "added") || at?.file === STYLES_FILE || under
+    : at?.file === STYLES_FILE || under
       ? null
-      : (asText(wrote, reason) ?? baseLine(f.base, anchor));
+      : (styleAsText(wrote, was, reason) ?? was);
   return coreProblem(reason, at, wrote, instead);
 }
 
