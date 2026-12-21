@@ -6,6 +6,8 @@
 import { soleToken } from "../formula/calls.ts";
 import { callsOf, functionName, tokenizeFormula, type Tokens } from "../formula/index.ts";
 import { literalOf, parseCode } from "../sml/numfmt-parse.ts";
+import { clockCode, clockText } from "./clock-text.ts";
+import { DATE_PART, earlyDate, FIRST_TRUE_SERIAL, quoted } from "./early-dates.ts";
 
 /**
  * One section: zeros, "00" padding a number to two digits, or #,##0, then decimals of 0, then an optional percent sign.
@@ -66,42 +68,12 @@ export const timeCode = (code: string): boolean => TIME_CODES.has(code.toLowerCa
  * A code of a date's parts alone: d to dddd, m to mmmm (a month, as no hour or second stands beside it), yy or yyyy,
  * between spaces, slashes, dashes, points or commas. IronCalc 0.9.1 shows each as Excel does from 1900-03-01 on.
  */
-const DATE_PART = /d{1,4}(?!d)|m{1,4}(?!m)|y{4}(?!y)|y{2}(?!y)/iu;
 const DATE_CODE = new RegExp(`^(?:(?:${DATE_PART.source})[ /.,-]*)+$`, "iu");
 export const dateCode = (code: string): boolean => DATE_CODE.test(code);
 
-/** Serial 61 is 1900-03-01. Below it Excel counts from a day 0 of January 1900 and through a 29 February 1900. */
-const FIRST_TRUE_SERIAL = 61;
-const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-
-/**
- * The text Excel shows for day `n` (0 to 60, as Excel counts them) in a date code, its parts worked out from `n`:
- * IronCalc 0.9.1 counts these days a day early and has no day 0, no 29 February 1900. Excel's weekday runs on through
- * them, day 1 a Sunday.
- */
-function earlyDate(n: string, code: string): string {
-  const day = `IF(${n}<=31,${n},${n}-31)`;
-  const weekday = (len: number): string =>
-    `CHOOSE(MOD(${n}+6,7)+1,${DAYS.map((d) => quoted(d.slice(0, len))).join(",")})`;
-  const part: Record<string, string> = {
-    d: `TEXT(${day},"0")`,
-    dd: `TEXT(${day},"00")`,
-    ddd: weekday(3),
-    dddd: weekday(9),
-    m: `IF(${n}<=31,"1","2")`,
-    mm: `IF(${n}<=31,"01","02")`,
-    mmm: `IF(${n}<=31,"Jan","Feb")`,
-    mmmm: `IF(${n}<=31,"January","February")`,
-    yy: '"00"',
-    yyyy: '"1900"',
-  };
-  const tokens = code.match(new RegExp(`${DATE_PART.source}|.`, "giu")) ?? [];
-  return tokens.map((t) => part[t.toLowerCase()] ?? quoted(t)).join("&");
-}
-
-/** Whether TEXT stores a value for this code: Excel's own digit codes, alone or dressed. */
+/** Whether TEXT stores a value for this code: Excel's own digit codes, alone or dressed, or a code of a time's parts. */
 export const workedOut = (code: string): boolean =>
-  digitPlaces(code) !== null || dressedCode(code) !== null;
+  digitPlaces(code) !== null || dressedCode(code) !== null || clockCode(code);
 
 interface Span {
   readonly from: number;
@@ -133,11 +105,9 @@ function spansOf(t: Tokens): Span[] {
   return out.sort((a, b) => a.from - b.from);
 }
 
-const quoted = (s: string): string => `"${s.replaceAll('"', '""')}"`;
-
 /**
- * TEXT of the number `x` for the code, rounded as Excel rounds it; a dressed code as its parts joined; a date code's
- * day before 1900-03-01 as Excel counts it.
+ * TEXT of the number `x` for the code, rounded as Excel rounds it; a dressed code and a time's as their parts joined; a
+ * date code's day before 1900-03-01 as Excel counts it.
  */
 function numberText(x: string, code: string): string {
   const plain = code.replaceAll('""', '"');
@@ -145,6 +115,7 @@ function numberText(x: string, code: string): string {
     return `IF(AND(${x}>=0,${x}<${FIRST_TRUE_SERIAL}),${earlyDate(`INT(${x})`, plain)},TEXT(${x},"${code}"))`;
   if (timeCode(plain))
     return `TEXT(ROUND((${x})*86400,0)/86400+1/345600,"${code}")`;
+  if (clockCode(plain)) return clockText(x, plain);
   const places = digitPlaces(plain);
   if (places !== null) return `TEXT(ROUND(${x},${places}),"${code};-${code}")`;
   const d = dressedCode(plain);
@@ -167,8 +138,9 @@ export function engineText(stored: string): string {
   for (const s of spansOf(tokenized.tokens)) {
     if (s.from < at) continue;
     const x = engineText(s.arg);
-    // A blank is day 0 to a date code, which IronCalc 0.9.1 has not.
-    const other = dateCode(s.code.replaceAll('""', '"'))
+    const plain = s.code.replaceAll('""', '"');
+    // A blank is day 0 to a date code, which IronCalc 0.9.1 has not, and 00:00 to a time code it has not either.
+    const other = dateCode(plain) || (clockCode(plain) && !timeCode(plain))
       ? `IF(ISBLANK(${x}),${numberText("0", s.code)},TEXT(${x},"${s.code}"))`
       : `TEXT(${x},"${s.code}")`;
     out += `${stored.slice(at, s.from)}IF(ISNUMBER(${x}),${numberText(x, s.code)},${other})`;

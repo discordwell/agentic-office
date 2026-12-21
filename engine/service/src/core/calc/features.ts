@@ -157,16 +157,18 @@ function textFormat(t: Tokens, range: readonly [number, number] | undefined): st
   const code = text(t, i).slice(1, -1).replaceAll('""', '"');
   const lc = code.toLowerCase();
   if ((BUILTIN_CODES.has(lc) && !UNTIMED.has(lc)) || workedOut(code) || dateCode(code)) return null;
+  if (/[hs]/iu.test(bare(code)))
+    return `TEXT with the time code "${code}", which ao does not work out: write h, hh, m, mm, s, ss, [h] or AM/PM, with a date's parts where wanted, between colons, spaces, points or dashes, as "hh:mm", "[h]:mm", "h:mm AM/PM" or "d mmm yyyy hh:mm"`;
   if (dateLike(code))
     return `TEXT with the date code "${code}", which ao does not work out: write the date's parts alone, d to dddd, m to mmmm and yy or yyyy, between spaces, slashes, dashes, points or commas, as "d mmmm yyyy", "dd/mm/yyyy" or "mmm yy"`;
   return `TEXT with the format code "${code}", which ao does not work out: write a code of zeros, as "00", "0.00" or "0%", or of #,##0, as "#,##0.00", alone or with words or a currency sign around it, as "$#,##0.00", or DOLLAR(value, 2)`;
 }
 
-/** A code that shows a date: a day or a year, or a month with no hour or second, outside its quoted words. */
-function dateLike(code: string): boolean {
-  const bare = code.replace(/"[^"]*"|\\.|\[[^\]]*\]/gu, "");
-  return /[dy]/iu.test(bare) || (/m/iu.test(bare) && !/[hs]/iu.test(bare));
-}
+/** A code without its quoted words, its escaped characters, and its brackets but those of hours or seconds past 24. */
+const bare = (code: string): string => code.replace(/"[^"]*"|\\.|\[(?!h+\]|s+\])[^\]]*\]/giu, "");
+
+/** A code that shows a date: a day, a month or a year. A time's code is told apart before. */
+const dateLike = (code: string): boolean => /[dmy]/iu.test(bare(code));
 
 function earlySerial(t: Tokens, range: readonly [number, number] | undefined): boolean {
   if (range === undefined) return false;
