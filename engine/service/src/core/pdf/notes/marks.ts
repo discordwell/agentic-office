@@ -111,8 +111,9 @@ function targetOf(model: PdfModel, n: AddStep["note"]): Target | null {
 }
 
 /**
- * The place just after quoted words, as a thin box 2 points high: at their end on their line, or between their line
- * and the next when nothing follows them on it.
+ * The place just after quoted words, as a thin box 2 points high: between their line and the next when nothing follows
+ * them on it and the next starts within twice their line's height below, else at their end on their line, so a note
+ * after a page's last words or a signature line's is level with them, not with the empty page under them.
  */
 function afterPoint(page: PageModel, words: readonly Rect[]): Rect | null {
   const last = words.at(-1);
@@ -120,13 +121,13 @@ function afterPoint(page: PageModel, words: readonly Rect[]): Rect | null {
   const line =
     page.lines.find((l) => l.rect.top < last.bottom && last.top < l.rect.bottom)?.rect ?? last;
   const ends = line.x1 - last.x1 < 3;
+  const near = line.bottom + 2 * (line.bottom - line.top);
   const next = page.lines
     .map((l) => l.rect)
-    .filter((r) => r.top >= line.bottom - 1 && r.x0 < line.x1 && line.x0 < r.x1)
+    .filter((r) => r.top >= line.bottom - 1 && r.top <= near && r.x0 < line.x1 && line.x0 < r.x1)
     .sort((a, b) => a.top - b.top)[0];
-  const y = !ends
-    ? (line.top + line.bottom) / 2
-    : (line.bottom + (next?.top ?? line.bottom + 4)) / 2;
+  const y =
+    !ends || next === undefined ? (line.top + line.bottom) / 2 : (line.bottom + next.top) / 2;
   return { x0: last.x1, top: y - 1, x1: last.x1 + 1, bottom: y + 1 };
 }
 
