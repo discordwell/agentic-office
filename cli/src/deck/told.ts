@@ -14,6 +14,7 @@ import { chartFitLines } from "./chart-fit.ts";
 import type { FolderDiff } from "./diff-deck.ts";
 import { heldAtOpen } from "./faults.ts";
 import type { DeckBase, Layout } from "./folder.ts";
+import { footToldLines } from "./foot-told.ts";
 import type { Already, Respelled } from "./held.ts";
 import { lookalikeLines } from "./lookalike.ts";
 import { MAY_STAY } from "./one-line.ts";
@@ -111,6 +112,10 @@ export function told(
   const more = x.failed.length > 0 ? [] : lineMoreLines(base, layout, x.touched);
   const near = drawnNow(layout, sent.written);
   const drawnOtherwise = [
+    ...section(
+      "The deck's footer and slide numbers:",
+      x.failed.length > 0 ? [] : footToldLines(base, layout.base, layout.foot, sent.written),
+    ),
     ...sized,
     ...section("What it moved or sized, drawn near an edge:", near),
     ...section(

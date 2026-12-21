@@ -18,6 +18,7 @@ import { z } from "zod";
 import { readJson, writeAtomic, type Paths } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
 import { isScratch } from "../working.ts";
+import { footFacts, type FootFacts } from "./foot-told.ts";
 import { deckGuide } from "./guide.ts";
 import type { UsualBack } from "./usual-colours.ts";
 
@@ -126,6 +127,8 @@ export interface Layout {
   readonly charts: ReadonlyMap<string, string>;
   /** Each slide's bands of its content area with no ink, by its anchor, which a save's receipt names. */
   readonly bands: ReadonlyMap<string, string>;
+  /** The footers and numbers the slides show, and the text boxes at their feet (foot-told.ts). */
+  readonly foot: FootFacts;
   /** How far past its box each piece's words run onto nothing with no ⚑, by its anchor (departs.ts). */
   readonly quiet?: ReadonlyMap<string, number>;
 }
@@ -196,6 +199,7 @@ export function layoutOf(version: string, x: FolderDeck, laid: LaidWith): Layout
     files,
     charts,
     bands: laid.bands,
+    foot: footFacts(x),
   };
 }
 
