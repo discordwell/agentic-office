@@ -33,8 +33,11 @@ export interface NotesRead {
   readonly lines: ReadonlySet<string>;
   /** The reference tokens of notes whose notes.md lines are all deleted. */
   readonly dropped: ReadonlySet<string>;
-  /** Marks a save cannot settle: their note's line is deleted while another note has no mark (note-names.ts). */
+  /** Marks a save cannot settle: their note's line is refused, or deleted while another note has no mark (note-names.ts). */
+  readonly unread: NoteNames["unread"];
   readonly unsure: NoteNames["unsure"];
+  /** Each refused notes.md line with a line that holds its mark, which waits with it. */
+  readonly waits: (readonly [LineAt, LineAt])[];
 }
 
 const NOTE = /^⟦(fn|en) [0-9]+⟧$/u;
@@ -62,19 +65,20 @@ export function readNotes(
   view: BaseView,
   now: ReadonlyMap<string, readonly FolderLine[]>,
   editable: boolean,
-  { unsure }: Pick<NoteNames, "unsure">,
+  { unread, unsure }: Pick<NoteNames, "unread" | "unsure">,
 ): NotesRead {
   const fresh = new Map<string, NewNote>();
   const lines = new Set<string>();
   const dropped = new Set<string>();
+  const waits: NotesRead["waits"] = [];
   const mine = now.get(NOTES_FILE);
-  if (!editable || mine === undefined) return { fresh, lines, dropped, unsure };
+  if (!editable || mine === undefined) return { fresh, lines, dropped, unread, unsure, waits };
   const base = view.groups.get(NOTES_FILE) ?? [];
   const known = new Set(base.flatMap((e) => own(e.line) ?? []));
   const kept = new Set(mine.flatMap((l) => (l.kind === "attach" ? [] : [l.anchor])));
   for (const e of base) {
     const token = own(e.line);
-    if (token !== null && !kept.has(e.anchor)) dropped.add(token);
+    if (token !== null && !kept.has(e.anchor) && !unread.has(token)) dropped.add(token);
   }
   let open: NewNote | null = null;
   for (const l of mine) {
@@ -96,7 +100,7 @@ export function readNotes(
     if (typeof words === "string") into.blocks.push({ text: words.replace(/^ /u, "") });
     else into.refused ??= words;
   }
-  return { fresh, lines, dropped, unsure };
+  return { fresh, lines, dropped, unread, unsure, waits };
 }
 
 const isNote = (t: InlineToken, tokens: ReadonlySet<string>): boolean =>
@@ -182,9 +186,15 @@ const unsureSaid = (mark: string, left: readonly string[]): Refusal => ({
   said: `${mark}'s line in notes.md is deleted, and ${left.map(atomText).join(" and ")} there ${left.length === 1 ? "has" : "have"} no mark in the body. Notes number themselves, so a mark keeps the number notes.md shows for its note: write that number here, or take ${mark} out of this line to delete its note.`,
 });
 
-/** Whether the line holds a deleted note's mark where another note has lost its own, which it is then refused for. */
+/**
+ * Whether the line holds a mark the save cannot settle, which it is then refused for: one given to it whose notes.md
+ * line is refused, which it waits with, or a deleted note's where another note has lost its mark.
+ */
 function unsettled(e: Entry, read: NotesRead, out: Sink): boolean {
   const marks = tokensOf(e.line);
+  const had = new Set(tokensOf(e.base?.line));
+  const waits = marks.flatMap((t) => (had.has(t) ? [] : (read.unread.get(t) ?? [])));
+  read.waits.push(...waits.map((at) => [at, e.line.at] as const));
   const unsure = marks.find((t) => read.unsure.has(t));
   if (unsure !== undefined) {
     const left = read.unsure.get(unsure) ?? [];
@@ -193,7 +203,7 @@ function unsettled(e: Entry, read: NotesRead, out: Sink): boolean {
       left.length === 1 ? lineText(withMarks(e.line, new Map([[unsure, left[0] ?? unsure]]))) : null;
     out.problems.push(problem(said, e.line.at, lineText(e.line), instead));
   }
-  e.refused ||= unsure !== undefined;
+  e.refused ||= waits.length > 0 || unsure !== undefined;
   return e.refused;
 }
 

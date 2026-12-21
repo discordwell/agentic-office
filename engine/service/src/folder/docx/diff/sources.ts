@@ -3,6 +3,7 @@
 import type { FolderLine } from "@agentic-office/contracts/folder";
 import { atomText } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
+import { NOTES_FILE } from "../parse/file.ts";
 import type { BaseView } from "./base.ts";
 import type { Collect } from "./collect.ts";
 import { problem } from "./problems.ts";
@@ -20,8 +21,9 @@ export function holdSources(
     lines.flatMap((l) => (l.kind === "attach" || l.anchor === "new" ? [] : [l.anchor])),
   );
   const source = new Map<string, AnchorId>();
+  // A note's own line goes with its mark, which is held on the body's line (new-notes.ts).
   for (const e of view.entries.values())
-    if (!kept.has(e.anchor)) for (const a of atomsOf(e.line)) source.set(a, e.anchor);
+    if (!kept.has(e.anchor) && e.group !== NOTES_FILE) for (const a of atomsOf(e.line)) source.set(a, e.anchor);
   if (source.size === 0) return;
   // A snapshot: the loop adds problems of its own.
   for (const p of out.problems.slice()) {

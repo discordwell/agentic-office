@@ -7,6 +7,7 @@ import {
   type NewStory,
 } from "@agentic-office/types";
 import { readFolderFile } from "./read.ts";
+import { NOTES_FILE } from "../parse/file.ts";
 import { END_LINE } from "../parse/line.ts";
 import type { Anchored, BaseEntry, BaseView } from "./base.ts";
 import { tableFaceChanged } from "./faces.ts";
@@ -141,10 +142,11 @@ function unknown(view: BaseView, seq: Seq, e: Entry, anchor: AnchorId, out: Sink
   const near = nearestIssued(anchor, issued, 1)[0];
   const wrote = lineText(e.line);
   const row = e.line.kind === "row";
-  const said = `{${anchor}} is not an anchor of ${seq.group === "body" ? "the body" : seq.group}.${row ? " A new row is written with no anchor, as | cell | cell |." : ""}`;
+  const note = seq.group === NOTES_FILE;
+  const said = `{${anchor}} is not an anchor of ${seq.group === "body" ? "the body" : seq.group}.${row ? " A new row is written with no anchor, as | cell | cell |." : note ? " A new note's line has none." : ""}`;
   const rest = wrote.slice(anchor.length + 2);
   const instead =
-    near !== undefined ? `{${near}}${rest}` : row ? rest.trimStart() : null;
+    near !== undefined ? `{${near}}${rest}` : row || note ? rest.trimStart() : null;
   out.problems.push(
     problem({ code: "anchor_unknown", capability: null, said }, e.line.at, wrote, instead),
   );

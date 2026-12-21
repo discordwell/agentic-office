@@ -29,6 +29,8 @@ export interface NoteNames {
   readonly lines: Lines;
   /** The marks a line shows that the save reads as others, by the mark shown. */
   readonly on: (at: LineAt) => Marks;
+  /** The marks whose notes.md line a save cannot read, and that line: a line given one waits with it. */
+  readonly unread: ReadonlyMap<string, LineAt>;
   /** Marks whose notes are deleted in notes.md, each with the marks there that no mark of the body names. */
   readonly unsure: ReadonlyMap<string, readonly string[]>;
 }
@@ -40,6 +42,26 @@ export function withMarks(l: FolderLine, marks: Marks): FolderLine {
   if (marks.size === 0) return l;
   if (l.kind === "block") return { ...l, text: l.text.map(to) };
   return l.kind === "row" ? { ...l, cells: l.cells.map((c) => c.map((p) => p.map(to))) } : l;
+}
+
+/** The marks of the lines the parser refused (`parsed`) and of those under an anchor no note has, with their lines. */
+function unreadMarks(
+  mine: readonly FolderLine[],
+  known: ReadonlySet<string>,
+  parsed: readonly FolderProblem[],
+): Map<string, LineAt> {
+  const out = new Map<string, LineAt>();
+  for (const { at, wrote } of parsed) {
+    const m = /\[\^(e?)([0-9]+)\]/u.exec(wrote ?? "");
+    if (at?.file === NOTES_FILE && m !== null)
+      out.set(`⟦${m[1] === "e" ? "en" : "fn"} ${m[2] ?? ""}⟧`, at);
+  }
+  for (const l of mine) {
+    const mark = ownMark(l);
+    if (l.kind === "block" && mark !== null && l.anchor !== "new" && !known.has(l.anchor))
+      out.set(mark, l.at);
+  }
+  return out;
 }
 
 const NONE: Marks = new Map();
@@ -61,16 +83,18 @@ const bodyMarks = (now: Lines): Placed[] =>
 export function nameNotes(
   view: BaseView,
   now: Lines,
+  parsed: readonly FolderProblem[],
   editable: boolean,
 ): NoteNames {
   const mine = now.get(NOTES_FILE);
   const none = new Map<string, never>();
   if (!editable || mine === undefined)
-    return { lines: now, on: () => NONE, unsure: none };
+    return { lines: now, on: () => NONE, unread: none, unsure: none };
   const base = baseNotes(view);
   const parted = partTwice(now, base);
   const lines = parted.lines.get(NOTES_FILE) ?? mine;
   const by = new Map<string, string>(base.map((n) => [n.paras[0] ?? "", n.mark] as const));
+  const unread = unreadMarks(lines, new Set(by.keys()), parsed);
   const shown = lines.flatMap((l): Shown[] => {
     const mark = ownMark(l);
     if (l.kind !== "block" || mark === null) return [];
@@ -78,7 +102,7 @@ export function nameNotes(
     const of = by.get(l.anchor);
     return of === undefined ? [] : [{ line: l, mark, base: of }];
   });
-  const read = readMarks(bodyMarks(parted.lines), base, shown);
+  const read = readMarks(bodyMarks(parted.lines), base, shown, new Set(unread.keys()));
   const own = new Map(
     shown.flatMap((s) => {
       const reads = read.shown.get(s) ?? s.mark;
@@ -94,5 +118,5 @@ export function nameNotes(
   const named = new Map(
     [...parted.lines].map(([p, ls]) => [p, ls.map((l) => withMarks(l, reads(l.at)))] as const),
   );
-  return { lines: named, on, unsure: read.unsure };
+  return { lines: named, on, unread, unsure: read.unsure };
 }

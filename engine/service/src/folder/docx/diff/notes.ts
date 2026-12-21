@@ -2,11 +2,14 @@
 // of its note's paragraph, as a body line's. A note goes with its reference, so a deleted note line is no change when
 // the body drops its [^n] too, or when every line of its note is deleted, which drops it (new-notes.ts); a deleted
 // later paragraph alone is refused. A new note's lines are read apart (new-notes.ts); any other new line is refused.
-import type { FolderLine } from "@agentic-office/contracts/folder";
+import type { FolderLine, FolderProblem } from "@agentic-office/contracts/folder";
+import { atomText } from "@agentic-office/contracts/marks";
 import { NOTES_FILE } from "../parse/file.ts";
 import type { BaseView } from "./base.ts";
 import { Collect } from "./collect.ts";
 import { lineText } from "./line.ts";
+import type { NotesRead } from "./new-notes.ts";
+import { ownMark } from "./note-readings.ts";
 import { problem, type Refusal } from "./problems.ts";
 
 const KEPT: Refusal = {
@@ -19,6 +22,33 @@ const NEW: Refusal = {
   capability: null,
   said: "A new line here adds no paragraph to a note the document has. A new note is a line [^N]: its words, N a number no note has, with [^N] right after its words in the body.",
 };
+
+/**
+ * A notes.md line's text as the folder writes it: its note's mark with a colon on the note's first paragraph (`own`),
+ * without one on a later one. A line's text prints its mark as an object of its words, and a later paragraph none.
+ */
+function asNoteLine(text: string, mark: string, own: boolean): string {
+  const [, lead = "", words = ""] = /^((?:\{[0-9a-z]{6}\} ?)?(?:\[[^\]^][^\]]*\] )?)([\s\S]*)$/u.exec(text) ?? [];
+  const rest = (own && words.startsWith(mark) ? words.slice(mark.length) : words).trimStart();
+  return `${lead}${mark}${own ? ":" : ""} ${rest}`.trimEnd();
+}
+
+/** The notes group's problems, each line to write as notes.md writes it. */
+function asNoteLines(problems: readonly FolderProblem[], lines: readonly FolderLine[]): FolderProblem[] {
+  const marks = new Map<number, { readonly mark: string; readonly own: boolean }>();
+  let mark = "";
+  for (const l of lines) {
+    const own = ownMark(l);
+    if (own !== null) mark = atomText(own);
+    if (l.kind === "block" && mark !== "") marks.set(l.at.line, { mark, own: own !== null });
+  }
+  return problems.map((p) => {
+    const at = p.at === null ? undefined : marks.get(p.at.line);
+    const text = (t: string | null): string | null =>
+      t === null || at === undefined ? t : asNoteLine(t, at.mark, at.own);
+    return { ...p, wrote: text(p.wrote), instead: text(p.instead) };
+  });
+}
 
 /** The note reference tokens the agent's lines outside notes.md still hold. */
 function heldRefs(now: ReadonlyMap<string, readonly FolderLine[]>): Set<string> {
@@ -36,19 +66,23 @@ function heldRefs(now: ReadonlyMap<string, readonly FolderLine[]>): Set<string> 
 /**
  * The notes group's changes, walked into `mine`, passed on to `out`: text and format changes as they are, a deleted
  * note's lines when the body no longer holds its reference or the note is `dropped` (all its lines deleted), and a
- * problem for every other deletion or new line.
+ * problem for every other deletion or new line. `unread`: the marks of the lines refused as they stand.
  */
 export function passNotes(
   view: BaseView,
   mine: Collect,
   now: ReadonlyMap<string, readonly FolderLine[]>,
   out: Collect,
-  dropped: ReadonlySet<string>,
+  { dropped, unread }: Pick<NotesRead, "dropped" | "unread">,
 ): void {
   const held = new Set([...heldRefs(now)].filter((r) => !dropped.has(r)));
-  out.problems.push(...mine.problems);
+  const told = asNoteLines(mine.problems, now.get(NOTES_FILE) ?? []);
+  out.problems.push(...told);
   out.notes.push(...mine.notes);
-  for (const [p, a] of mine.pinned) out.pinned.set(p, a);
+  mine.problems.forEach((p, k) => {
+    const a = mine.pinned.get(p);
+    if (a !== undefined) out.pinned.set(told[k] ?? p, a);
+  });
   for (const c of mine.result().changes) {
     if (c.c === "text" || c.c === "format") out.change(out.key(c.at), c);
     else if (c.c === "deleted")
@@ -56,6 +90,8 @@ export function passNotes(
         const line = view.entries.get(anchor)?.line;
         const first = line?.kind === "block" ? line.text[0] : undefined;
         const ref = first?.t === "atom" && first.atom === "note_ref" ? first.token : null;
+        // A line of its number that no save can read is told on that line.
+        if (ref !== null && unread.has(ref)) return;
         if (ref === null || held.has(ref))
           out.problems.push(problem(KEPT, c.was[k] ?? null, null, line ? lineText(line) : null));
       });

@@ -1,6 +1,7 @@
 // Word numbers a file's notes itself, so a note is its notes.md line, {anchor} [^N]: its words, and not its N. Notes
 // numbered on by hand, in notes.md, in the body or in both, are the notes they were; a new note may take a number that
-// others moved off. What a save cannot read so it refuses with a line to write that loses no note.
+// others moved off. What a save cannot read so it refuses with a line to write that loses no note, and a mark is never
+// taken off a line while its note's line stands.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -182,5 +183,41 @@ describe("a mark whose note a save cannot tell", () => {
     expect(again.exit, again.text).toBe(0);
     expect(read(file)).toContain("it is said.<Pilot's diary.>");
     expect(read(file)).toContain("High water came at noon.<Tide table, March.>");
+  });
+
+  it("waits with its note's line when that line's anchor is none of the file's", async () => {
+    const file = lock();
+    await runAo(["open", file], {});
+    editBody(file, change(swap(["in winter.", "in winter.[^2]"], ["one penny.[^2]", "one penny.[^5]"])));
+    editNotes(file, (ls) =>
+      ls.flatMap((l) =>
+        l.includes("Toll book")
+          ? ["{zz9zz9} [^2]: Ice from December.", "{yy8yy8} [^5]: Toll book, leaf 5."]
+          : [l],
+      ),
+    );
+    const out = await save(file);
+    expect(out.exit).not.toBe(0);
+    expect(bodyLines(file).some((l) => l.endsWith("The lock is shut in winter.[^2]"))).toBe(true);
+    const lines = [...out.text.matchAll(/write instead: (\[\^\d\]: .*)/gu)].map((m) => m[1] ?? "");
+    expect(lines).toEqual(["[^2]: Ice from December.", "[^5]: Toll book, leaf 5."]);
+    editNotes(file, (ls) => ls.map((l) => l.replace(/^\{(?:zz9zz9|yy8yy8)\} /u, "")));
+    const again = await save(file);
+    expect(again.exit, again.text).toBe(0);
+    expect(read(file)).toBe(
+      WHOLE.join("\n").replace("in winter.", "in winter.<Ice from December.>"),
+    );
+  });
+
+  it("keeps its note when the anchor of its notes.md line is mistyped", async () => {
+    const file = lock();
+    await runAo(["open", file], {});
+    const own = notesLines(file).find((l) => l.includes("Toll book")) ?? "";
+    const typed = `{${own[1] === "9" ? "8" : "9"}${own.slice(2)}`;
+    editNotes(file, (ls) => ls.map((l) => (l === own ? typed.replace("leaf 5", "leaf 6") : l)));
+    const out = await save(file);
+    expect(out.exit).not.toBe(0);
+    expect(out.text).toContain(`write instead: ${own.replace("leaf 5", "leaf 6")}`);
+    expect(bodyLines(file).some((l) => l.includes("one penny.[^2]"))).toBe(true);
   });
 });

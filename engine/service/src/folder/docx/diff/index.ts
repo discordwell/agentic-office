@@ -135,7 +135,7 @@ export function diffFolder(
   const moved = movedLooks(base, styles);
   const view = { ...baseView(base), tracked, keptBefore, keptNow, movedLooks: moved };
   const editable = sw.notes === "edit" && sw.expressible.has("insert_note");
-  const names = nameNotes(view, typed, editable);
+  const names = nameNotes(view, typed, parsed, editable);
   const now = names.lines;
   const out = new Collect(base.files.map((f) => f.path));
   const spaced = base.files.some((f) => f.path === STYLES_FILE && f.writable === true);
@@ -166,14 +166,16 @@ export function diffFolder(
     walkSeq(view, seq, deleted, sw, elsewhere, into);
     diffAttach(view, seq, sw.expressible, into);
     if (sw.voice === "ao") keepCaptions(view, seq, into);
-    if (into !== out) passNotes(view, into, now, out, notes.dropped);
+    if (into !== out) passNotes(view, into, now, out, notes);
   }
   unreferenced(notes, used, out);
-  // A new note's notes.md lines save with the line that holds its [^N], or wait with it.
+  // A new note's notes.md lines save with the line that holds its [^N], or wait with it; a line whose note's line no
+  // save can read waits with that.
   for (const [token, note] of notes.fresh) {
     const on = used.get(token);
     if (on !== undefined) for (const at of note.at) places.ride(at, on);
   }
+  for (const [at, on] of notes.waits) places.join([at, on]);
   ownMade(view, out);
   holdSources(view, now, out);
   const looks = spaced ? readStyles(base, styles, out, places) : null;

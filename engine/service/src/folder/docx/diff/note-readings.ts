@@ -107,10 +107,12 @@ function numbersOf(body: readonly Placed[], base: readonly BaseNote[], shown: re
   );
 }
 
+/** `unread`: the marks of the notes.md lines no save can read, which are left as typed. */
 export function readMarks(
-  body: readonly Placed[],
+  all: readonly Placed[],
   base: readonly BaseNote[],
   shown: readonly Shown[],
+  unread: ReadonlySet<string>,
 ): MarksRead {
   const only = <T>(xs: readonly T[]): T | null => (xs.length === 1 ? (xs[0] ?? null) : null);
   const own = (mark: string): Shown | null => shown.find((s) => s.base === mark) ?? null;
@@ -127,6 +129,7 @@ export function readMarks(
   const asNumbered: Reading = (m) => own(m.mark) ?? fresh(m.mark);
   const asPlaced: Reading = (m) => own(noteAt(m)?.mark ?? "") ?? fresh(m.mark) ?? asShown(m);
 
+  const body = all.filter((m) => !unread.has(m.mark) || own(m.mark) !== null);
   const dropped = (m: Placed): boolean =>
     base.some((n) => n.mark === m.mark) && own(m.mark) === null;
   const inPlace = (m: Placed): boolean => noteAt(m)?.mark === m.mark;
@@ -147,7 +150,7 @@ export function readMarks(
   };
   const reading = [asShown, asNumbered, asPlaced].find(settles);
   const read = reading ?? asShown;
-  const numbers = numbersOf(body, base, shown);
+  const numbers = numbersOf(all, base, shown);
   const out = new Map<string, string>();
   const unsure = new Map<string, readonly string[]>();
   for (const m of body) {
