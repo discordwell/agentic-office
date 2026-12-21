@@ -117,11 +117,12 @@ function sheetChanges(
   if (now === undefined || s.kind !== "worksheet") return [];
   const mine = edits.filter((e) => "sheet" in e && e.sheet === s.name);
   const own = written(mine);
+  const lines = mine.filter((e) => e.kind === "insert" || e.kind === "delete");
   const out: Change[] = [];
   for (const row of s.cells.rowNumbers())
     for (const c of s.cells.row(row)) {
       if (c.formula === null || own.has(`${row}:${c.at.col}`)) continue;
-      const [r, k] = [mapped(row, "rows", mine), mapped(c.at.col, "cols", mine)];
+      const [r, k] = [mapped(row, "rows", lines), mapped(c.at.col, "cols", lines)];
       const d = r === null || k === null ? undefined : now.cells.get(r, k);
       if (d === undefined || d.formula === null || d.cached === null || sameResult(c, d)) continue;
       const [was, is] = [shown(c, before), shown(d, after)];

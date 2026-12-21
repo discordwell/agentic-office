@@ -37,6 +37,12 @@ export interface Ctx {
   readonly under: ReadonlyMap<number, number>;
 }
 
+/** The file's edits made `kept`, one by one: a call given a whole sheet's edits as arguments overflows the stack. */
+export function keepEdits(c: Ctx, kept: readonly SheetEdit[]): void {
+  c.edits.length = 0;
+  for (const e of kept) c.edits.push(e);
+}
+
 /** A cell's text as a save compares it: text kept as text with ' keeps its end spaces. */
 const compared = (s: string): string =>
   s.trimStart().startsWith("'") ? s.trimStart() : writtenPart(s.trim());

@@ -4,7 +4,7 @@
 // and a cell line's value for one cell go the same way: `C2:C6: =B2*3` and then `C4: =B4*5` fill C2:C3 and C5:C6,
 // whether or not the C4 line changed since the folder was laid out, so the same lines saved twice write nothing.
 import { parseA1, type Area, type ValueInput } from "@agentic-office/types";
-import { movedTo, type Ctx } from "./diff-ctx.ts";
+import { keepEdits, movedTo, type Ctx } from "./diff-ctx.ts";
 import type { SheetEdit } from "./edits.ts";
 import { newKey } from "./new-lines.ts";
 import { cellKey } from "./sheet.ts";
@@ -100,7 +100,7 @@ function fillsAround(c: Ctx): void {
     if (taken.length > 0) parts.set(f, around(f, p.range, new Set(taken)));
   }
   const kept = c.edits.flatMap((e) => (gone.has(e) ? [] : (parts.get(e) ?? [e])));
-  c.edits.splice(0, c.edits.length, ...kept);
+  keepEdits(c, kept);
 }
 
 /**
@@ -134,6 +134,6 @@ export function laterLines(c: Ctx): void {
     c.notes.push(`${c.path}: ${named.join(", ")}${more} take line ${theirs}'s values, ${over}`);
   }
   const kept = c.edits.filter((_, k) => !gone.has(k));
-  c.edits.splice(0, c.edits.length, ...kept);
+  keepEdits(c, kept);
   fillsAround(c);
 }

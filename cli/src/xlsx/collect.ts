@@ -55,10 +55,11 @@ export function collectEdits(
   const edits: SheetEdit[] = [];
   const problems: Problem[] = [];
   const notes: string[] = [];
+  // One by one: a call given a whole sheet's edits as arguments overflows the stack.
   const take = (r: Collected): void => {
-    edits.push(...r.edits);
-    problems.push(...r.problems);
-    notes.push(...(r.notes ?? []));
+    for (const e of r.edits) edits.push(e);
+    for (const p of r.problems) problems.push(p);
+    for (const n of r.notes ?? []) notes.push(n);
   };
   const waits: Waiting[] = [];
   const used = new Map(layout.model.sheets.map((s) => [s.name, usedOf(s)] as const));

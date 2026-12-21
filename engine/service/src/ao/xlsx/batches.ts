@@ -15,30 +15,32 @@ const isRules = (c: Call): boolean =>
 const deletes = (c: Call): boolean =>
   c.items.some((i) => i.edit.kind === "tab" && i.edit.item.delete !== undefined);
 
-/** Whether an item writes a cell of a line a delete of its sheet takes out. */
-function inDeleted(i: Item, calls: readonly Call[]): boolean {
+type Delete = Extract<Item["edit"], { kind: "delete" }>;
+
+/** Whether an item writes a cell of a line one of the save's `deletes` of its sheet takes out. */
+function inDeleted(i: Item, deletes: readonly Delete[]): boolean {
   const at = i.wire["at"] ?? i.wire["range"];
   const p = typeof at === "string" ? parseA1(at) : null;
   if (p?.ok !== true || !("sheet" in i.edit)) return false;
   const sheet = i.edit.sheet;
-  return calls.some((c) =>
-    c.items.some((d) => {
-      const e = d.edit;
-      if (e.kind !== "delete" || e.sheet !== sheet) return false;
-      const [lo, hi] =
-        e.axis === "rows" ? [p.range.top, p.range.bottom] : [p.range.left, p.range.right];
-      return lo <= e.last && hi >= e.first;
-    }),
-  );
+  return deletes.some((e) => {
+    if (e.sheet !== sheet) return false;
+    const [lo, hi] =
+      e.axis === "rows" ? [p.range.top, p.range.bottom] : [p.range.left, p.range.right];
+    return lo <= e.last && hi >= e.first;
+  });
 }
 
 /** The calls, in their order, as the batches they go in. */
 export function batchesOf(calls: readonly Call[]): Call[][] {
   const filled = new Set(calls.flatMap((c) => (c.tool === "sheet.fill" ? [c.sheet] : [])));
   const cells = calls.filter((c) => !isLines(c) && c.tool !== "sheet.tabs");
+  const cut = calls.flatMap((c) =>
+    c.items.flatMap((i) => (i.edit.kind === "delete" ? [i.edit] : [])),
+  );
   const apart =
     cells.some((c) => c.items.some((i) => i.field === "charts" || i.field === "notes")) ||
-    cells.some((c) => c.items.some((i) => inDeleted(i, calls)));
+    cells.some((c) => c.items.some((i) => inDeleted(i, cut)));
   const first: Call[] = [];
   const last: Call[] = [];
   const rules: Call[] = [];

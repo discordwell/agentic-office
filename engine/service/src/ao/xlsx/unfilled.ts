@@ -10,10 +10,11 @@ import type { SheetEdit } from "./edits.ts";
 
 /** The rows of one sheet the save wrote, as the save leaves the sheet. `edits` are that sheet's. */
 function rowsWritten(edits: readonly SheetEdit[]): Set<number> {
+  const lines = edits.filter((e) => e.kind === "insert" || e.kind === "delete");
   const out = new Set<number>();
   for (const e of edits) {
     if (e.kind === "insert" && e.axis === "rows") {
-      const top = anchored(e.after, "rows", edits);
+      const top = anchored(e.after, "rows", lines);
       e.values?.forEach((v, k) => {
         if (Object.keys(v).length > 0) out.add(top + k + 1);
       });
@@ -22,7 +23,7 @@ function rowsWritten(edits: readonly SheetEdit[]): Set<number> {
     const p = at === null ? null : parseA1(at);
     if (p?.ok !== true || (e.kind === "fill" && p.range.top !== p.range.bottom)) continue;
     for (let row = p.range.top; row <= p.range.bottom; row++) {
-      const to = placed(row, "rows", e, edits);
+      const to = placed(row, "rows", e, lines);
       if (to !== null) out.add(to);
     }
   }
