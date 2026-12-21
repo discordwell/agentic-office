@@ -156,11 +156,24 @@ function noteLine(n: Note, after: WorkbookModel): string | null {
   }
 }
 
-/** The cells that took the number format their numbers were typed in, one line a format, four cells named at most. */
-function typedLines(notes: readonly Note[]): string[] {
+/** Whether a cell that took the format it was typed in holds it in the saved workbook: a later format line stands. */
+function stillTyped(n: Extract<Note, { note: "format_typed" }>, after: WorkbookModel): boolean {
+  const p = parseA1(n.at);
+  const sheet = p.ok ? after.sheets.find((s) => s.name === p.sheet) : undefined;
+  if (!p.ok || sheet === undefined) return true;
+  const c = sheet.cells.get(p.range.top, p.range.left);
+  return c !== undefined && after.styles.xf(c.xf)?.code === n.format;
+}
+
+/**
+ * The cells that took the number format their numbers were typed in and hold it after the save, one line a format,
+ * four cells named at most.
+ */
+function typedLines(notes: readonly Note[], after: WorkbookModel): string[] {
   const by = new Map<string, string[]>();
   for (const n of notes)
-    if (n.note === "format_typed") by.set(n.format, [...(by.get(n.format) ?? []), n.at]);
+    if (n.note === "format_typed" && stillTyped(n, after))
+      by.set(n.format, [...(by.get(n.format) ?? []), n.at]);
   return [...by].map(([format, ats]) => {
     const named =
       ats.length <= 4
@@ -336,7 +349,7 @@ export function factsAfter(
       looked,
     ),
   );
-  out.other.push(...typedLines(applied.flatMap((a) => a.notes)));
+  out.other.push(...typedLines(applied.flatMap((a) => a.notes), after));
   for (const [sheet, rows] of heights) readable.push(...heightLines(sheet, rows));
   const region = regionLine([...regional.values()]);
   if (region !== null) out.other.push(region);
