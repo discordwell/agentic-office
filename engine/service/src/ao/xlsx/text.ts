@@ -213,9 +213,17 @@ function numberOf(text: string): number | null {
   if (t.startsWith("-")) [t, sign] = [t.slice(1), -sign];
   else if (t.startsWith("+")) t = t.slice(1);
   if (!DIGITS.test(t) || !/\d/u.test(t)) return null;
-  const n = sign * Number(t.replaceAll(",", ""));
-  if (!Number.isFinite(n)) return null;
-  return percent ? n / 100 : n;
+  const n = sign * (percent ? hundredth(t.replaceAll(",", "")) : Number(t.replaceAll(",", "")));
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * The hundredth of a typed number, read from its digits with the point moved two places, as Excel stores a typed
+ * percentage: "24.6" is 0.246, where 24.6 / 100 is 0.24600000000000002.
+ */
+function hundredth(digits: string): number {
+  const [mantissa = digits, power = "0"] = digits.split(/[eE]/u);
+  return Number(`${mantissa}e${Number(power) - 2}`);
 }
 
 /** Text with no ' read as Excel's typing reads it: a number, a date, a time, a truth value, else text. */
