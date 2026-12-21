@@ -140,6 +140,25 @@ export function listAsOne(t: Tokens, calls: readonly Call[]): Risk {
 }
 
 /**
+ * LOOKUP whose list to search is worked out, as LOOKUP(2,1/(A2:A9="x"),B2:B9): Excel passes over that list's errors
+ * and gives the last row that matches, where IronCalc 0.9.1 searches the list as sorted and does not pass over them
+ * (#N/A, or another row's value). Cells, and a list in braces, are searched alike in both.
+ */
+export function lookupWorkedOut(t: Tokens, calls: readonly Call[]): Risk {
+  for (const c of calls) {
+    const list = c.args[1];
+    if (nameOf(t, c) !== "LOOKUP" || list === undefined) continue;
+    const first = t.list.slice(list[0], list[1]).find((tok) => tok.kind !== "space");
+    if (first === undefined || first.kind === "brace_open" || soleToken(t.list, list) !== null) continue;
+    return {
+      feature: "range_as_one_value",
+      what: 'LOOKUP over a list the formula works out, as 1/(A2:A9="x"): Excel passes over that list\'s errors, IronCalc does not; =INDEX(B2:B9,MATCH(1,INDEX((A2:A9="x")*1,0),0)) gives the first row that matches and is worked out',
+    };
+  }
+  return null;
+}
+
+/**
  * IF whose result is a range given whole, as INDEX(IF(E1="x",B2:B9,C2:C9),3) or SUM(IF(E1="x",B2:B9,C2:C9)), in an
  * argument that takes a range, or a cell given where a reference is taken (REFS): Excel hands the reference on, as IF's
  * results are references, where IronCalc 0.9.1 reads one cell of a range, the formula's own row's, or gives #VALUE!.

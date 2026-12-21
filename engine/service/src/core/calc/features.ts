@@ -13,7 +13,7 @@ import {
   type Tokens,
 } from "../formula/index.ts";
 import { formatCode, type CellModel, type FormulaInfo, type WorkbookModel } from "../sml/index.ts";
-import { listAsOne, rangeAsOne, rangeFromIf, type Wide } from "./array-args.ts";
+import { listAsOne, lookupWorkedOut, rangeAsOne, rangeFromIf, type Wide } from "./array-args.ts";
 import { dateCode, workedOut } from "./text-round.ts";
 
 export interface FormulaFacts {
@@ -192,7 +192,11 @@ const wideOf =
 function callFeature(t: Tokens, model: WorkbookModel): FormulaFacts["risky"] {
   const calls = callsOf(t.list);
   const wide = wideOf(model);
-  const one = rangeAsOne(t, calls, wide) ?? rangeFromIf(t, calls, wide) ?? listAsOne(t, calls);
+  const one =
+    rangeAsOne(t, calls, wide) ??
+    rangeFromIf(t, calls, wide) ??
+    listAsOne(t, calls) ??
+    lookupWorkedOut(t, calls);
   if (one !== null) return one;
   for (const call of calls) {
     const tok = t.list[call.func];
