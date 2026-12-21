@@ -8,7 +8,7 @@ export { CELLS, chunks, item, readsSheet, withLooks, type Call, type Item } from
 export { mapped, placed, valuesChanged } from "./changed.ts";
 export { chartsLayout, type ChartsLayout } from "./charts.ts";
 export { faintLines } from "./contrast.ts";
-export { cutLine, cutWritten } from "./cut.ts";
+export { cutLine, cutWritten, hashLine, hashRows } from "./cut.ts";
 export { bookEdits } from "./diff-book.ts";
 export { chartsEdits } from "./diff-charts.ts";
 export { looksEdits } from "./diff-looks.ts";

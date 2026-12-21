@@ -15,6 +15,8 @@ import {
   cutWritten,
   factsAfter,
   faintLines,
+  hashLine,
+  hashRows,
   lookedCells,
   looksNotHeld,
   nothingRead,
@@ -42,8 +44,8 @@ import type { Sent } from "./send.ts";
 import { unwrittenReads } from "./unwritten-reads.ts";
 
 /**
- * Columns that print cut off or as ### now and did not before the save: text the save wrote by its cells and the width
- * that shows them, other text and ### counted. The edits name each sheet as laid out; `named` gives its name now, which
+ * Columns that print cut off or as ### now and did not before the save: ### and text the save wrote by their cells and
+ * the width that shows them, other text counted. The edits name each sheet as laid out; `named` gives its name now, which
  * a rename in the same save changed.
  */
 function cutNow(
@@ -69,13 +71,15 @@ function cutNow(
         n.cells - (old.get(n.col)?.cells ?? 0),
         n.cut - (old.get(n.col)?.cut ?? 0) - mine,
       ];
-      if (hashes <= 0 && cut <= 0) return [];
-      const what = [
-        ...(hashes > 0 ? [`${hashes} more cells show ###`] : []),
-        ...(cut > 0 ? [`${cut} more texts are cut off by the next cell`] : []),
-      ];
+      const b = before.sheets.find((x) => x.key === s.key);
+      const hashed = b === undefined || hashes <= 0 ? [] : hashRows(before, b, n.col);
       return [
-        `${s.name} column ${columnLetters(n.col)}: ${what.join(", ")}: widen it in format.md, or wrap the text`,
+        ...(hashes > 0 ? [hashLine(after, s, n.col, hashed)] : []),
+        ...(cut > 0
+          ? [
+              `${s.name} column ${columnLetters(n.col)}: ${cut} more texts are cut off by the next cell: widen it in format.md, or wrap the text`,
+            ]
+          : []),
       ];
     });
   });

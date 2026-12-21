@@ -1,9 +1,10 @@
 // Text a workbook save wrote that a filled neighbour cuts off. The folder's save widens no text column, since a
 // width nobody asked for changes the sheet's look; the receipt names the cells and the width that shows them whole,
 // which format.md's widths line sets up to Excel's widest column, and the model decides: widen the column, or wrap
-// them. Only text wider than that column is told to wrap alone.
+// them. Only text wider than that column is told to wrap alone. A number or a date that shows ### is named with its
+// width too, and never told to wrap, which Excel does to text alone.
 import { WIDEST_COLUMN } from "@agentic-office/contracts";
-import { cutOf, widthFor } from "../../core/regions/index.ts";
+import { cellNeed, cutOf, showsHashes, widthFor } from "../../core/regions/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters } from "@agentic-office/types";
 import type { SheetEdit } from "./edits.ts";
@@ -22,13 +23,52 @@ export interface CutColumn {
   readonly further: readonly number[];
 }
 
+/** Rows' cells of a column named, "B2, B3, B4 and 6 more". */
+function cellsNamed(letters: string, rows: readonly number[]): string {
+  const named = rows.slice(0, NAMED).map((r) => `${letters}${r}`);
+  return `${named.join(", ")}${rows.length > NAMED ? ` and ${rows.length - NAMED} more` : ""}`;
+}
+
+const widthNow = (sheet: SheetModel, col: number): number =>
+  Math.round((sheet.cols.get(col)?.size ?? sheet.defaultWidth) * 100) / 100;
+
+/** The rows of a column whose cells show ### at its width. */
+export const hashRows = (model: WorkbookModel, sheet: SheetModel, col: number): number[] =>
+  sheet.cells.rowNumbers().filter((r) => {
+    const c = sheet.cells.get(r, col);
+    return c !== undefined && showsHashes(model, sheet, c);
+  });
+
+/** A column's cells that show ### now, but for the rows that did before the save, and the width that shows them. */
+export function hashLine(
+  model: WorkbookModel,
+  sheet: SheetModel,
+  col: number,
+  before: readonly number[],
+): string {
+  const letters = columnLetters(col);
+  const all = hashRows(model, sheet, col);
+  const fresh = all.filter((r) => !before.includes(r));
+  const rows = fresh.length === 0 ? all : fresh;
+  const needs = all.map((r) => {
+    const c = sheet.cells.get(r, col);
+    return c === undefined ? 0 : (cellNeed(model, sheet, c)?.need ?? 0);
+  });
+  const need = needs.reduce((x, y) => Math.max(x, y), 0);
+  const width = widthFor(need, WIDEST_COLUMN);
+  const it = rows.length === 1 ? "it" : "them";
+  const how =
+    width >= need
+      ? `width ${width} shows ${it} (it is ${widthNow(sheet, col)}): set ${letters} ${width} on format.md's widths line`
+      : `no column width a save sets shows ${it}: give ${it} a shorter number format`;
+  return `${sheet.name} column ${letters}: ${cellsNamed(letters, rows)} ${rows.length === 1 ? "shows" : "show"} ###, not ${rows.length === 1 ? "its value" : "their values"}; ${how}`;
+}
+
 export function cutLine(c: CutColumn): string {
   const letters = columnLetters(c.col);
-  const named = c.rows.slice(0, NAMED).map((r) => `${letters}${r}`);
-  const more = c.rows.length > NAMED ? ` and ${c.rows.length - NAMED} more` : "";
   const them = c.rows.length === 1 ? "it" : "them";
   const width = widthFor(c.need, WIDEST_COLUMN);
-  const now = Math.round((c.sheet.cols.get(c.col)?.size ?? c.sheet.defaultWidth) * 100) / 100;
+  const now = widthNow(c.sheet, c.col);
   const how =
     width >= c.need
       ? `width ${width} shows ${them} whole (it is ${now}): set ${letters} ${width} on format.md's widths line, or wrap ${them}`
@@ -40,7 +80,7 @@ export function cutLine(c: CutColumn): string {
       : c.further.length === c.rows.length
         ? "a filled cell past the empty ones it runs over"
         : `the next cell, or a filled cell past empty ones (${further.join(", ")})`;
-  return `${c.sheet.name} column ${letters}: ${named.join(", ")}${more}, which this save wrote, ${c.rows.length === 1 ? "shows its" : "show their"} text cut off by ${by}; ${how}`;
+  return `${c.sheet.name} column ${letters}: ${cellsNamed(letters, c.rows)}, which this save wrote, ${c.rows.length === 1 ? "shows its" : "show their"} text cut off by ${by}; ${how}`;
 }
 
 /** Each column with text the save wrote that the next cell cuts off now. */
