@@ -2,7 +2,7 @@
 // reason, the ⚑ lines new on the slides the save changed, and what the engine proved unchanged.
 import type { DeckApplied } from "@agentic-office/contracts";
 import type { SlideSaid } from "./bands.ts";
-import type { At, Noted, Problem } from "./change.ts";
+import { isDeletion, type At, type Noted, type Problem } from "./change.ts";
 import type { Sent } from "./send.ts";
 
 /** At most this many written lines are listed; the rest are counted. */
@@ -73,8 +73,8 @@ export interface ReceiptOf {
   readonly unconfirmed: readonly string[];
   /** Written lines the file spells with no-break spaces where the line has spaces, or the other way. */
   readonly respelled: readonly { readonly at: At; readonly now: string }[];
-  /** A save's second pass, after a first that wrote: the file is not as it was before the save. */
-  readonly then: boolean;
+  /** The copied slides' files, in a save's second pass, after a first that wrote the copies; null in its first. */
+  readonly copies: ReadonlySet<string> | null;
   /** The folder's saves whose writes the file still holds, as its undo record keeps them. */
   readonly earlier: number;
   /** Lines whose bold or italic the words already have, and the line's words as the file gives them. */
@@ -100,7 +100,7 @@ function headOf(x: ReceiptOf, notWritten: number): string[] {
   const n = x.sent.written.filter((c) => c.quiet !== true).length;
   if (x.failed.length > 0)
     return [
-      x.then
+      x.copies !== null
         ? "None of them was written: the deck they made fails a check of the file:"
         : `Not saved: ${x.name} is as it was. The deck this save made fails a check of the file, so the save wrote nothing:`,
       ...x.failed.map((f) => `- ${f}`),
@@ -110,13 +110,37 @@ function headOf(x: ReceiptOf, notWritten: number): string[] {
     return [`Nothing to write: ${x.name} already holds what each changed line asks.`];
   if (n === 0)
     return [
-      x.then
+      x.copies !== null
         ? `None of them was written to ${x.name}.`
         : `Not saved: no line of the folder was written to ${x.name}${keeps(x.earlier)}.`,
     ];
   return [
     `Saved ${x.name}: ${n} change${n === 1 ? "" : "s"} written${notWritten === 0 ? "" : `, ${notWritten} not`}.`,
   ];
+}
+
+const listed = (xs: readonly string[]): string =>
+  xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`;
+
+/**
+ * What each copied slide with a line not written holds, said in one place: its slide's pieces, the lines of it that
+ * are written, and each piece that a line not written was to replace.
+ */
+function copiesHold(x: ReceiptOf): string[] {
+  if (x.failed.length > 0) return [];
+  return [...(x.copies ?? [])].flatMap((file) => {
+    const problems = x.problems.filter((p) => p.at.file === file);
+    const refused = x.sent.refused.map((r) => r.change).filter((c) => c.at.file === file);
+    if (problems.length + refused.length === 0) return [];
+    const stays = [
+      ...problems.flatMap((p) => p.stays ?? []),
+      ...refused.filter(isDeletion).map((c) => c.what.replace(/ deleted\b.*$/u, "")),
+    ];
+    const n = x.sent.written.filter((c) => c.at.file === file && c.quiet !== true).length;
+    const next = n === 0 ? "" : n === 1 ? " and the change listed next" : ` and the ${n} changes listed next`;
+    const still = stays.length === 0 ? "" : ` It still holds ${listed(stays)}, which a line not written was to replace.`;
+    return [`${file}, the copy, holds its slide's pieces as copied above${next}.${still}`];
+  });
 }
 
 export function deckReceipt(x: ReceiptOf): string {
@@ -153,6 +177,7 @@ export function deckReceipt(x: ReceiptOf): string {
   });
   return [
     ...head,
+    ...copiesHold(x),
     ...shown,
     ...(x.noted.length === 0
       ? []

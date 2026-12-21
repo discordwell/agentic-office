@@ -1,13 +1,61 @@
 // A copied slide's other lines: a save writes a copy as deck.slides duplicate with its changed words, and the copy's
 // lines added or deleted cannot name the new slide's units until it exists. Once it does, the copy's file is laid onto
 // the new slide's: the duplicate keeps every unit in order, so the original's anchors map one for one onto the new
-// slide's, and a second pass of the same save writes what the copy still asks.
-import { parseSlide } from "@agentic-office/service/ao/deck";
+// slide's, and a second pass of the same save writes what the copy still asks. The original may show a piece's one
+// paragraph on a line of its own where the new slide shows its words on the piece's line: that line goes without an
+// anchor, which reads as those words.
+import { parseSlide, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { onlyWords } from "./copy.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
 
 const anchorsOf = (text: string): string[] =>
   [...text.matchAll(/\{([a-z0-9]+)\}/gu)].map((m) => m[1] ?? "");
+
+/** The original's anchors onto the new slide's; "" for a line the new slide shows on its piece's own. */
+type Onto = Map<string, string>;
+
+type Unit = { readonly anchor: string | null };
+/** Two lists of units, one for one. */
+function eachOnto(was: readonly Unit[], is: readonly Unit[], to: Onto): boolean {
+  if (was.length !== is.length) return false;
+  was.forEach((w, i) => {
+    const n = is[i]?.anchor ?? null;
+    if (w.anchor !== null && n !== null) to.set(w.anchor, n);
+  });
+  return true;
+}
+
+const kindOf = (p: PieceNode): string => (p.label.split(" · ")[0] ?? "").replace(/ ".*"$/u, "");
+
+function parasOnto(was: PieceNode, is: PieceNode, to: Onto): boolean {
+  if (eachOnto(was.paras, is.paras, to)) return true;
+  const [one, words] = [was.paras[0]?.anchor ?? null, was.paras.length === 1 && is.paras.length === 0];
+  if (words && is.text !== null && one !== null) to.set(one, "");
+  return words ? is.text !== null : was.text !== null && was.paras.length === 0 && is.paras.length === 1;
+}
+
+const piecesOnto = (was: readonly PieceNode[], is: readonly PieceNode[], to: Onto): boolean =>
+  eachOnto(was, is, to) &&
+  was.every((w, i) => {
+    const n = is[i];
+    return (
+      n !== undefined &&
+      kindOf(w) === kindOf(n) &&
+      parasOnto(w, n, to) &&
+      eachOnto(w.rows.flatMap((r) => r.cells), n.rows.flatMap((r) => r.cells), to) &&
+      piecesOnto(w.members, n.members, to)
+    );
+  });
+
+/** The original's anchors onto its copy's, piece by piece; null where the two do not hold the same pieces. */
+function docsOnto(was: SlideDoc, is: SlideDoc): Onto | null {
+  const to: Onto = new Map();
+  const heads = eachOnto([{ anchor: was.head?.anchor ?? null }], [{ anchor: is.head?.anchor ?? null }], to);
+  const notes =
+    eachOnto(was.notes === null ? [] : [was.notes], is.notes === null ? [] : [is.notes], to) &&
+    eachOnto(was.notes?.paras ?? [], is.notes?.paras ?? [], to);
+  return heads && notes && piecesOnto(was.pieces, is.pieces, to) ? to : null;
+}
 
 export interface CopiedOnto {
   /** Each new slide's file, with the copy's text in the new slide's anchors, where it asks for more. */
@@ -35,17 +83,21 @@ export function copiedOnto(
     const now = fresh === undefined ? undefined : layout.files.get(fresh.file)?.text;
     if (copy === undefined || original === undefined || fresh === undefined || now === undefined)
       continue;
-    const [was, is] = [anchorsOf(base.files[original.file] ?? ""), anchorsOf(now)];
-    if (was.length !== is.length) {
+    const text = base.files[original.file] ?? "";
+    const [was, is] = [anchorsOf(text), anchorsOf(now)];
+    const read = (t: string): SlideDoc => parseSlide(t, knownOf(base), base.layouts);
+    const to =
+      was.length === is.length
+        ? new Map(was.map((a, i) => [a, is[i] ?? a] as const))
+        : docsOnto(read(text), parseSlide(now, knownOf(layout.base), layout.base.layouts));
+    if (to === null) {
       // The copy's other lines cannot be laid onto the new slide's; one that asks only its words has none.
-      const read = (text: string) => parseSlide(text, knownOf(base), base.layouts);
-      if (!onlyWords(read(base.files[original.file] ?? ""), read(copy))) unmapped.push(file);
+      if (!onlyWords(read(text), read(copy))) unmapped.push(file);
       continue;
     }
-    const to = new Map(was.map((a, i) => [a, is[i] ?? a] as const));
-    const onto = copy.replace(/\{([a-z0-9]+)\}/gu, (m, a: string) => {
+    const onto = copy.replace(/\{([a-z0-9]+)\}( ?)/gu, (m, a: string, space: string) => {
       const b = to.get(a);
-      return b === undefined ? m : `{${b}}`;
+      return b === undefined ? m : b === "" ? "" : `{${b}}${space}`;
     });
     if (onto === now) continue;
     texts.set(fresh.file, onto);

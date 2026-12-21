@@ -29,10 +29,11 @@ import {
   type Said,
 } from "../verbs.ts";
 import { withScratchNote } from "../working.ts";
+import { asRead } from "./as-read.ts";
+import type { At } from "./change.ts";
 import { copiedOnto, type CopiedOnto } from "./copies.ts";
 import { withDepartures } from "./departs.ts";
 import { folderDiff, type FolderDiff } from "./diff-deck.ts";
-import { headed } from "./heads.ts";
 import { standing } from "./diff-table-box.ts";
 import { goneSlides } from "./gone.ts";
 import { DeckUnreadable, openDeckTurn, wholeProjection, type DeckTurn } from "./engine.ts";
@@ -62,18 +63,18 @@ import { beforeOf, type Before } from "./lone-words.ts";
 const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: lines.join("\n") });
 
 /**
- * One pass of a save: whether a second pass must write copied slides, the faults its answer ends with, and the undo
+ * One pass of a save: the copied slides' files a second pass must write, the faults its answer ends with, and the undo
  * record it left, which a second pass widens to both, so one undo takes the whole save back.
  */
 type Pass = Said & {
-  readonly again: boolean;
+  readonly copies: ReadonlySet<string>;
   readonly open: readonly string[];
   readonly wrote: Undo | null;
 };
 const once = (exit: Said["exit"], text: string): Pass => ({
   exit,
   text,
-  again: false,
+  copies: new Set(),
   open: [],
   wrote: null,
 });
@@ -181,7 +182,7 @@ export async function deckSave(
 ): Promise<Said> {
   const first = await saved(file, author, env, close, null, limit);
   // A copied slide's lines added or deleted, laid onto the new slide's file, are written by a second pass.
-  const next = first.again ? await saved(file, author, env, close, first, limit) : null;
+  const next = first.copies.size > 0 ? await saved(file, author, env, close, first, limit) : null;
   const last = next === null || next.text.startsWith("Nothing to") ? first : next;
   const s: Said =
     last === first
@@ -214,7 +215,7 @@ async function saved(
   first: Pass | null,
   limit: Limit,
 ): Promise<Pass> {
-  const copies = first === null;
+  const copies = first?.copies ?? null;
   const p = pathsOf(file);
   if (!existsSync(p.file)) return once(2, `ao: no file ${p.file}`);
   const host = readHost(p);
@@ -227,8 +228,7 @@ async function saved(
     return once(1, changed);
   if (unsavedOf(p, base).length === 0)
     return once(0, `Nothing to save: no file of ${p.folder}/ differs from ${p.name}.`);
-  const typed = folderNow(p);
-  const { files: mine, noted, refused } = headed(base, typed);
+  const { mine, noted, refused, whole } = asRead(base, folderNow(p), copies);
   const diff = folderDiff(base, mine, refused);
   const holds = heldBy(diff.problems);
   // A new picture is made from an image file beside the deck.
@@ -278,7 +278,7 @@ async function saved(
       layout,
       done,
       left.map((q) => q.at),
-      new Map([...refused.keys()].map((f) => [f, typed.get(f) ?? ""])),
+      whole,
     );
     writeLayout(p, layout, kept);
     // A slide the save was asked to change keeps no older drawing: the save draws it below, or nothing does.
@@ -288,7 +288,7 @@ async function saved(
       layout.base.slides.map((s) => s.anchor),
     );
     const onto =
-      copies && !notSaved && !read.putBack
+      copies === null && !notSaved && !read.putBack
         ? layCopies(p, mine, base, layout, sent.made)
         : NO_COPIES;
     const unconfirmed = read.putBack ? [] : said;
@@ -298,14 +298,15 @@ async function saved(
       const to = moved.get(q.at.file);
       return to === undefined ? [q] : [{ ...q, at: { ...q.at, file: to } }];
     });
-    const receipt = told(p, base, layout, { ...diff, problems }, {
-      sent: done,
+    const own = (at: At): boolean => copies?.has(at.file) ?? true; // the first pass said the others (as-read.ts)
+    const receipt = told(p, base, layout, { ...diff, problems: problems.filter((q) => own(q.at)) }, {
+      sent: { ...done, refused: done.refused.filter((r) => own(r.change.at)) },
       failed,
       unconfirmed,
       touched,
       respelled,
       mine,
-      then: first !== null,
+      copies,
       already,
       noted,
     });
@@ -338,7 +339,7 @@ async function saved(
       exit: unmapped.length > 0 ? 1 : receipt.exit,
       text,
       drawn: drawn.drawn,
-      again: onto.texts.size > 0,
+      copies: new Set(onto.texts.keys()),
       open: stillOpen(p, base, layout.base, receipt.flagged, lostIn(base, mine, layout.base)),
       wrote,
     };

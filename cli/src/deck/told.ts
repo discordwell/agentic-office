@@ -56,7 +56,8 @@ export function told(
     readonly respelled: readonly Respelled[];
     /** The agent's files as the save read them. */
     readonly mine: ReadonlyMap<string, string>;
-    readonly then: boolean;
+    /** The copied slides' files, in a save's second pass, which writes their other lines; null in its first. */
+    readonly copies: ReadonlySet<string> | null;
     readonly already: readonly Already[];
     readonly noted: readonly Noted[];
   },
@@ -86,7 +87,7 @@ export function told(
     failed: x.failed,
     unconfirmed: x.unconfirmed,
     respelled: x.respelled.map((r) => ({ at: r.change.at, now: r.now })),
-    then: x.then,
+    copies: x.copies,
     earlier: earlierSaves(p),
     already: x.already.map((a) => ({ ...a, at: a.change.at, what: a.change.what })),
     noted: x.noted,

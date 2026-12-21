@@ -328,9 +328,11 @@ export function slideChanges(
   const own: Problem[] = [];
   const blocks = newBlocks({ file: c.file, slide: c.slide, after: null, behind: c.behind }, fresh, own);
   problems.push(...own);
-  // A new piece not added: its line is refused, and no change adds it.
+  // A new piece not added: its line, or one of its block's, is refused, and no change adds it.
   const refused = fresh.filter(
-    (p) => own.some((q) => q.at.line === p.line) && !blocks.some((x) => x.at.line === p.line),
+    (p) =>
+      own.some((q) => q.at.line === p.line || q.at.lines?.includes(p.line) === true) &&
+      !blocks.some((x) => x.at.line === p.line),
   );
   const changes = [
     ...staying.flatMap(([b, n]) => {

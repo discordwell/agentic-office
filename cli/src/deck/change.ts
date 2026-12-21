@@ -53,6 +53,8 @@ export interface Problem {
   readonly why: string;
   /** The anchors of the base's words the line not written holds, which a deletion of them waits for. */
   readonly holds?: readonly string[];
+  /** The piece that stays though its line is deleted, as this line was to replace it: `{a1b2c3} text box`. */
+  readonly stays?: string;
   /** A table's frame height the line asks, in inches, which no save writes: no fault where its rows take it after. */
   readonly height?: { readonly table: string; readonly h: number };
   /** No fault: colours the line leaves out, `why` names them, that the piece keeps (diff-colours.ts). */

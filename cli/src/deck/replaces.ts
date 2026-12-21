@@ -48,6 +48,7 @@ export function heldBack(
     problems.push({
       at: { file, line: by.line },
       why: `{${old.anchor ?? ""}} ${old.label}, deleted, is not deleted either, since the ${by.label.split(" · ")[0] ?? ""} written in its place is not written: it is back`,
+      stays: `{${old.anchor ?? ""}} ${old.label}`,
     });
     return false;
   });
@@ -170,7 +171,12 @@ export function waitingElsewhere(
 function waitFor(by: By, changes: readonly Change[], problems: Problem[], from: number): Change[] {
   if (by.size === 0) return [...changes];
   const replaced = new Set([...by.values()].flat());
-  const of = (at: Change["at"]): string[] | undefined => by.get(keyOf(at)) ?? by.get(wholeOf(at.file));
+  // A line of a block, as an item of a pieces block, holds what the block's own line does.
+  const of = (at: Change["at"]): string[] | undefined => {
+    const lines = [...new Set([at.line, ...(at.lines ?? [])])];
+    const held = lines.flatMap((line) => by.get(keyOf({ file: at.file, line })) ?? []);
+    return held.length > 0 ? held : by.get(wholeOf(at.file));
+  };
   const refused = problems.splice(from);
   for (const q of refused) {
     const held = of(q.at);

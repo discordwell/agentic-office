@@ -110,7 +110,7 @@ function partOf(p: PieceNode): Record<string, unknown> {
 
 /** Why a pieces block with no item under its line is not written. */
 const NO_ITEMS =
-  "no item under this pieces block: write each piece as a `- ` item under its line, indented two spaces (`  - heading: …`)";
+  "no item under this pieces block: write each piece as a `- ` item on the lines right under it, as `- heading: Words`";
 
 /** Why a block marked `beside` with no new block above it in its run is not written. */
 const BESIDE_NOTHING =
@@ -263,7 +263,7 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
   problems.push({
     at,
     why: p.label.startsWith("- ")
-      ? "a piece's `- ` item goes under its pieces block's line, indented two spaces (`  - heading: …`)"
+      ? "a piece's `- ` item goes right under its pieces block's line: write `pieces · row`, and on the next line `- heading: Words`"
       : /^\|.*\|$/u.test(p.label)
         ? `${q(p.label)} is a table's row with no table above it: a row goes under its table's line, two spaces in, and a new table starts with a \`table\` line`
         : `${q(p.label)} is no form a slide takes here: a new piece is a text box, a table, a chart, a picture or pieces (the guide's forms)`,
