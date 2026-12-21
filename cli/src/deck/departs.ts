@@ -246,12 +246,14 @@ function withStyle(facts: readonly string[], style: string | undefined): string[
 
 /**
  * `was`: at a save, each piece's width and words before it, so a box it made or narrowed names the words it leaves alone
- * on a line and a line it wrote longer than its siblings (lone-words.ts); null at an open.
+ * on a line and a line it wrote longer than its siblings (lone-words.ts); null at an open. `flagged`: at an open of a
+ * folder that is there, the pieces its files have an overflow's ⚑ on, which a save made.
  */
 export function withDepartures(
   x: DeckProjection,
   bytes: Uint8Array,
   was: Before | null = null,
+  flagged: ReadonlySet<string> = new Set(),
 ): Departed {
   const opened = openPackage(bytes, DEFAULT_LIMITS, ["presentation"]);
   if (!opened.ok) return bare(x);
@@ -334,7 +336,7 @@ export function withDepartures(
   const seen = inkSeen(deck.model, pairs, ink, drawn);
   // Words past an unseen box onto nothing are no fault a viewer sees: a ⚑ only where a save since ao open made them
   // run so far. An overflow within ao's measuring error that a hair's more room holds is none on any piece.
-  const own = (v: PieceView): boolean => was === null || asAtOpen(was.overs, v);
+  const own = (v: PieceView): boolean => was === null ? !flagged.has(v.anchor) : asAtOpen(was.overs, v);
   const still = new Set(pairs.filter(([v, m]) => nothing.has(m) && own(v)).map(([v]) => v));
   const over = pairs.map(([v]) => v).filter((v) => still.has(v) || OVERFLOWS.has(v.fit?.status ?? ""));
   const quiet = (v: PieceView): boolean => {

@@ -188,13 +188,32 @@ const OpenedSchema = z.strictObject({
 });
 const openedPath = (p: Paths): string => join(p.state, "deck-opened.json");
 
-/** The faults and ⚑ of the deck as ao open laid it out, kept until the folder is closed: the first open's stay. */
+/** The pieces a laid-out deck's files have an overflow's ⚑ on, by their anchors; none of no deck. */
+export const overflowing = (b: DeckBase | null): ReadonlySet<string> =>
+  new Set(
+    (b?.slides ?? []).flatMap((s) =>
+      ownOf(b?.files[s.file] ?? "").flatMap((f) => /^(.+)>(?:overflows|may overflow)$/u.exec(f.key)?.[1] ?? []),
+    ),
+  );
+
+/**
+ * The faults and ⚑ of the deck as ao open laid it out, kept until the folder is closed: the first open's stay, but words
+ * a later open finds past their box onto nothing, with no ⚑ of a save's, are the deck's own from then on.
+ */
 export function keepOpened(
   p: Paths,
   b: DeckBase,
   overs: OversAtOpen = new Map(),
 ): void {
-  if (existsSync(openedPath(p))) return;
+  const ran = (quiet: boolean) => [...overs].flatMap(([a, o]) => (o.quiet === quiet ? [[a, o.by] as const] : []));
+  if (existsSync(openedPath(p))) {
+    const kept = readJson(openedPath(p), OpenedSchema);
+    const own = new Map(kept?.quiet ?? []);
+    const more = ran(true).filter(([a, by]) => by > (own.get(a) ?? -1));
+    if (kept === null || more.length === 0) return;
+    writeAtomic(openedPath(p), `${JSON.stringify({ ...kept, quiet: [...new Map([...own, ...more])] })}\n`);
+    return;
+  }
   const flags = largestByKey(
     b.slides.flatMap((s) =>
       [...flagsOf(b.files[s.file] ?? "").keys()].map((k) => {
@@ -207,7 +226,6 @@ export function keepOpened(
   const places = b.slides.flatMap((s) =>
     [...placesOf(b.files[s.file] ?? "")].map(([a, at]) => [a, [at.x, at.y]] as const),
   );
-  const ran = (quiet: boolean) => [...overs].flatMap(([a, o]) => (o.quiet === quiet ? [[a, o.by] as const] : []));
   const record = {
     schema: 1,
     faults: [...sizesOf(b)],

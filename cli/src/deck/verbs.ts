@@ -4,8 +4,7 @@
 // reads the file back (and puts it back as it was when it holds none of them, or writes it again without those it does
 // not hold when it holds others: outcome.ts), prints the receipt of what the file holds and lays the folder out from
 // it, with each line it did not write kept as the agent wrote it, then draws the slides it changed until the call's
-// limit; it refuses when the file changed since the layout. What the lines of a slide or shape it copied still ask, a
-// next pass of the same save writes.
+// limit; it refuses when the file changed since the layout. What a copied slide or shape still asks, a next pass writes.
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { VersionId } from "@agentic-office/files";
@@ -50,7 +49,7 @@ import {
   type Layout,
 } from "./folder.ts";
 import { keptFiles, openedLines } from "./lines.ts";
-import { keepOpened, oversAtOpen, stillOpen } from "./faults.ts";
+import { keepOpened, overflowing, oversAtOpen, stillOpen } from "./faults.ts";
 import { lostIn } from "./lost.ts";
 import { told } from "./told.ts";
 import { andCarried, heldBy } from "./waits.ts";
@@ -96,19 +95,20 @@ async function laidOut(
   ports: Ports,
   was: Before | null = null,
   keep: readonly VersionId[] = [],
+  flagged: ReadonlySet<string> = new Set(),
 ): Promise<Layout> {
   const t = openDeckTurn(p, host, ports);
   const version = t.door.onDisk().version;
   const x = await wholeProjection(t);
   await t.close(keep);
-  const d = withDepartures(x, new Uint8Array(readFileSync(p.file)), was);
+  const d = withDepartures(x, new Uint8Array(readFileSync(p.file)), was, flagged);
   return { ...layoutOf(version, d.x, d), overs: d.overs };
 }
 
-async function laidOutNow(p: Paths, host: HostRecord, env: NodeJS.ProcessEnv): Promise<Layout> {
+async function laidOutNow(p: Paths, host: HostRecord, env: NodeJS.ProcessEnv, base: DeckBase | null): Promise<Layout> {
   const ports = aoPorts(env);
   try {
-    return await laidOut(p, host, ports);
+    return await laidOut(p, host, ports, null, [], overflowing(base));
   } finally {
     await ports.close();
   }
@@ -133,7 +133,7 @@ export async function deckOpen(
   const base = fresh ? null : readBase(p);
   let layout: Layout;
   try {
-    layout = await laidOutNow(p, h, env);
+    layout = await laidOutNow(p, h, env, base);
   } catch (error) {
     if (error instanceof DeckUnreadable)
       return said(2, `ao: ${p.name} cannot be opened: ${error.message}`);

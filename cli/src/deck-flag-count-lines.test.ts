@@ -1,12 +1,14 @@
 // deck.md counts a slide's ⚑ as the slide's own file prints them, line for line: at ao open, where words that run past
 // an unseen box onto empty slide carry none and the box's line says how far they run, and after a save, whose ⚑ on
 // words its narrower box breaks count too. That fact is read as nothing on a line copied or changed with it. An
-// overflow a save made keeps its ⚑, and stays a fault to answer, at the saves after it.
+// overflow a save made keeps its ⚑, and stays a fault to answer, at the saves after it and when the folder is opened
+// again; one another program put in the file since is the deck's own, and is no fault a save is to answer.
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { box, writePptx, type GPiece } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it } from "vitest";
 import { ao, edit, reread, slidePath } from "./testing/deck-folder.ts";
+import { partsRewritten } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
@@ -141,4 +143,35 @@ it("keeps the ⚑ and the fault of an overflow a save made at a save that change
   expect(faults(cleared.text)).not.toMatch(fault);
   expect(counts(file).printed[0]).toBe(0);
   expect(readFileSync(slidePath(file, 1), "utf8").split("\n").find((l) => LARGE.test(l))).toMatch(PAST);
+});
+
+it("keeps the ⚑ of an overflow a save made when the folder is opened again", async () => {
+  const file = deck();
+  await ao("open", file);
+  edit(file, 1, LARGE, (l) => l.replace(" h 3.40 ", " h 2.60 "));
+  await ao("save", file);
+  expect((await ao("open", file)).exit).toBe(0);
+  const { counted, printed } = counts(file);
+  expect({ counted: counted[0], printed: printed[0] }).toEqual({ counted: 1, printed: 1 });
+  expect(readFileSync(slidePath(file, 1), "utf8").split("\n").find((l) => LARGE.test(l))).not.toMatch(PAST);
+});
+
+it("calls no fault of a save an overflow another program put in the file since ao open", async () => {
+  const file = deck();
+  await ao("open", file);
+  // The third box of slide 2, one line of 18 pt, made lower than its words by another program.
+  const lower = (xml: string): string =>
+    xml.replace(/(<a:ext cx="\d+" cy=")1828800("\/>(?:(?!<p:sp>).)*groundhog earthenware)/su, "$1182880$2");
+  writeFileSync(file, partsRewritten(readFileSync(file), (d) => [d.slides[1]?.part].filter((x) => x !== undefined), lower));
+  expect((await ao("open", file)).text).toContain("changed on disk since the folder was laid out");
+  const third = (): string => readFileSync(slidePath(file, 2), "utf8").split("\n").find((l) => l.endsWith(": groundhog earthenware")) ?? "";
+  expect(third()).toMatch(PAST);
+  edit(file, 2, /: Raku by dusk$/u, (l) => l.replace("dusk", "noon"));
+  const saved = await ao("save", file);
+  expect(saved.text).toContain("1 change written");
+  expect(third()).toMatch(PAST);
+  const anchor = /^\{([a-z0-9]+)\}/u.exec(third())?.[1] ?? "none";
+  expect(saved.text).not.toContain(`{${anchor}}`);
+  const { counted, printed } = counts(file);
+  expect(counted).toEqual(printed);
 });
