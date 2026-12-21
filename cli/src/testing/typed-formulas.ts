@@ -14,17 +14,21 @@ export interface StoredFormulas {
   readonly receipt: string;
 }
 
-/** `cells` as a sheet's lines, "A1: grams", and each formula in column E, from E1 down. */
+/**
+ * `cells` as a sheet's lines, "A1: grams", and each formula in column E, from E1 down; `exit` is what the save ends
+ * with, another than 0 where it leaves a line unwritten.
+ */
 export async function typedFormulas(
   cells: readonly string[],
   formulas: readonly string[],
+  exit = 0,
 ): Promise<StoredFormulas> {
   const file = join(dirname(written("seed.txt", new Uint8Array())), "Book.xlsx");
   expect((await runAo(["new", file], NO_RENDERER)).exit).toBe(0);
   const lines = [...cells, ...formulas.map((f, i) => `E${i + 1}: =${f}`)];
   writeFileSync(join(`${file}.ao`, "sheets/Sheet1.md"), `# Sheet1\n${lines.join("\n")}\n`);
   const saved = await runAo(["save", file], NO_RENDERER);
-  expect(saved.exit, saved.text).toBe(0);
+  expect(saved.exit, saved.text).toBe(exit);
   const m = modelOf(new Uint8Array(readFileSync(file)));
   if (typeof m === "string") throw new Error(m);
   const values = formulas.map((_, i) => {

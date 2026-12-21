@@ -19,6 +19,7 @@ import {
   type Tokens,
 } from "../formula/index.ts";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
+import { reckonedRange } from "./reckoned-range.ts";
 import { tableReferences } from "./table-refs.ts";
 
 export type CheckedFormula =
@@ -237,7 +238,7 @@ export function checkFormula(
       ok: false,
       reason: { code: "unsupported_in_v1", capability: "dynamic_array_write", anchor: null },
     };
-  const one = intersected(t.tokens, model);
+  const one = intersected(t.tokens, model) ?? reckonedRange(t.tokens, (k) => multiCell(k, model));
   if (one !== null)
     return {
       ok: false,

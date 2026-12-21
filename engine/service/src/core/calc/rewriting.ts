@@ -2,7 +2,14 @@
 // everything about it as it stands, the arguments of a call by the same rules.
 import type { CellValue } from "@agentic-office/contracts";
 import { columnLetters, quoteSheet, type CellAt, type RangeAt } from "@agentic-office/types";
-import { functionName, type FormulaNode, type Tokens } from "../formula/index.ts";
+import {
+  expressionOf,
+  functionName,
+  tokenizeFormula,
+  type FormulaNode,
+  type Tokens,
+} from "../formula/index.ts";
+import { lifted, liftsOf } from "./lift-engine.ts";
 import { childrenOf, literalValue, Places, type CallNode, type Source } from "./sources.ts";
 
 /** A call as the engine is handed it, or null for the call as it stands. */
@@ -33,6 +40,9 @@ export class Rewriting {
   readonly array: boolean;
   readonly #rules: Rules;
   #names = 0;
+  readonly #prefix: string;
+  /** The calls that take several values one by one. */
+  #lifts: ReadonlyMap<CallNode, readonly FormulaNode[]> = new Map();
   #refused: string | null = null;
   #leaves: string | null = null;
 
@@ -42,12 +52,32 @@ export class Rewriting {
     at: CellAt,
     array: boolean,
     rules: Rules,
+    prefix = "ao_v",
   ) {
     this.places = places;
     this.t = t;
     this.at = at;
     this.array = array;
+    this.#prefix = prefix;
     this.#rules = rules;
+  }
+
+  /** The formula's text as the engine is handed it; `arrays` where it stands in a function that takes arrays. */
+  whole(root: FormulaNode, arrays = false): string {
+    this.#lifts = liftsOf(root, this, arrays);
+    return this.text(root);
+  }
+
+  /** Another formula's text as the engine is handed it, in place of a call of this one that takes arrays. */
+  #again(text: string): string {
+    const tokenized = tokenizeFormula(text);
+    const root = tokenized.ok ? expressionOf(tokenized.tokens) : null;
+    if (!tokenized.ok || root === null) return text;
+    const r = new Rewriting(this.places, tokenized.tokens, this.at, this.array, this.#rules, `${this.name()}_`);
+    const out = r.whole(root, true);
+    this.#refused ??= r.refused;
+    this.#leaves ??= r.leaves;
+    return out;
   }
 
   /** The node's text, each call in it as the engine is handed it. */
@@ -63,7 +93,22 @@ export class Rewriting {
     return out + this.t.text.slice(at, this.#end(n));
   }
 
+  /** The node's text as the formula has it, each of some nodes in it as `other` writes it. */
+  written(n: FormulaNode, other: ReadonlyMap<FormulaNode, string>): string {
+    const own = other.get(n);
+    if (own !== undefined) return own;
+    let out = "";
+    let at = this.#start(n);
+    for (const c of childrenOf(n)) {
+      out += this.t.text.slice(at, this.#start(c)) + this.written(c, other);
+      at = this.#end(c);
+    }
+    return out + this.t.text.slice(at, this.#end(n));
+  }
+
   #own(n: FormulaNode): string | null | undefined {
+    const each = n.kind === "call" ? this.#lifts.get(n) : undefined;
+    if (n.kind === "call" && each !== undefined) return lifted(n, each, this, (text) => this.#again(text));
     if (n.kind === "call") return this.#rules.calls.get(functionName(n.name))?.(n, this);
     const operator = n.kind === "binary" || n.kind === "postfix" || n.kind === "prefix";
     return operator ? this.#rules.operator(n, this) : null;
@@ -138,6 +183,6 @@ export class Rewriting {
   /** A name of the engine's formula alone, used for one value of it. */
   name(): string {
     this.#names++;
-    return `ao_v${this.#names}`;
+    return `${this.#prefix}${this.#names}`;
   }
 }

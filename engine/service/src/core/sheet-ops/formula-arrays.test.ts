@@ -27,4 +27,29 @@ describe("ranges where one value is taken", () => {
   test("outside such a function, IF's condition over a range is still an implicit intersection", () => {
     expect(problem("=STDEV.S(IF(A2:A5>2,B2:B5))")).toBe("implicit_intersection");
   });
+
+  test.each([
+    "=SUM(A2:A5*B2:B5)",
+    "=SUM(-A2:A5)",
+    "=MAX((A2:A5>2)*B2:B5)",
+    "=AVERAGE(A2:A5/2)",
+    "=SUM((A2:A5)%)",
+    "=AND(A2:A5>0)",
+    "=MATCH(1,(A2:A5=3)*(B2:B5=30),0)",
+    "=SUM(A2:A5*B2:B5)+SUMPRODUCT(A2:A5*B2:B5)",
+  ])("a range reckoned with in a plain formula is one cell of it to Excel, so %s is refused", (text) => {
+    expect(problem(text)).toBe("implicit_intersection");
+  });
+
+  test.each([
+    "=SUMPRODUCT((A2:A5>2)*B2:B5)",
+    "=SUMPRODUCT(MAX((A2:A5>2)*B2:B5))",
+    "=MATCH(1,INDEX((A2:A5=3)*(B2:B5=30),0),0)",
+    "=SUM(A2:A5,B2:B5)*2",
+    "=SUM(A2:INDEX(A2:A5,2))",
+    "=SUM(A2:A2*3)",
+    "=SUMXMY2(A2:A5*2,B2:B5)",
+  ])("one taken whole is written: %s", (text) => {
+    expect(problem(text)).toBe(null);
+  });
 });

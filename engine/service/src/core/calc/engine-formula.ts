@@ -7,6 +7,7 @@ import { keyOf } from "./cells.ts";
 import { criteriaRules } from "./criteria-engine.ts";
 import { dateRules } from "./date-engine.ts";
 import { textRules } from "./join-engine.ts";
+import { WHOLE } from "./lift-engine.ts";
 import { LookupRules } from "./lookup-engine.ts";
 import { LookupReader } from "./lookups.ts";
 import { xlookup, xmatch } from "./next-lookup.ts";
@@ -46,7 +47,8 @@ export class EngineFormulas {
       ...pairRules,
     ]);
     this.#rules = { calls, operator };
-    this.#mayHold = new RegExp(`${OPERATORS}|\\b(?:${[...calls.keys()].join("|")})\\s*\\(`, "iu");
+    const names = [...calls.keys(), ...WHOLE, "INDEX"].join("|");
+    this.#mayHold = new RegExp(`${OPERATORS}|\\b(?:${names})\\s*\\(`, "iu");
   }
 
   /** The formula the engine computes for this one, which stands at `at`, as a dynamic array or as one value. */
@@ -56,7 +58,7 @@ export class EngineFormulas {
     const root = tokenized.ok ? expressionOf(tokenized.tokens) : null;
     if (!tokenized.ok || root === null) return stored;
     const r = new Rewriting(this.#places, tokenized.tokens, at, array, this.#rules);
-    const text = r.text(root);
+    const text = r.whole(root);
     if (r.refused !== null) this.refused.set(keyOf(at), r.refused);
     if (r.leaves !== null) this.leaves.set(keyOf(at), r.leaves);
     return text;
