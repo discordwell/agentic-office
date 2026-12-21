@@ -41,6 +41,7 @@ import {
 import { removed } from "./removed.ts";
 import { renumberedBack } from "./renumbered.ts";
 import { wordsTaken, writtenWhole } from "./whole.ts";
+import { tooWide } from "./wide-row.ts";
 import { cellKey, rowKey, type Placed, type SheetLayout } from "./sheet.ts";
 import { numberIn, typed, unescaped, writtenPart } from "./text.ts";
 
@@ -353,13 +354,15 @@ export function sheetEdits(
   let run: Extract<Parsed, { kind: "new_row" }>[] = [];
   let held: [Note, number][] = [];
   const flush = (): void => {
-    const ok = onNewRows(c, run, lastRow);
-    for (const [n, k] of held)
-      if (ok) {
-        const under = { axis: "rows", after: lastRow ?? 0 } as const;
-        onNote(c, n, { under, at: cellKey(under.after + k, n.col) });
-      }
+    const after = lastRow ?? 0;
+    const fit = run.filter((p) => !tooWide(c, p, after));
+    const ok = onNewRows(c, fit, lastRow);
+    for (const [n, k] of held) {
+      const nth = fit.findIndex((p) => p === run[k - 1]) + 1;
+      if (ok && nth > 0)
+        onNote(c, n, { under: { axis: "rows", after }, at: cellKey(after + nth, n.col) });
       else problem(c, n, lines[n.line - 1] ?? "", "the `+ |` line above it inserts no row");
+    }
     [run, held] = [[], []];
   };
   for (const p of parsed) {
@@ -388,7 +391,7 @@ export function sheetEdits(
       if (lastRow !== null && p.row < lastRow)
         problem(c, p, line, "rows are not moved by moving their lines: this row stays where it is");
       lastRow = Math.max(lastRow ?? 0, p.row);
-      onRow(c, p);
+      if (!tooWide(c, p, p.row)) onRow(c, p);
     }
   }
   flush();
