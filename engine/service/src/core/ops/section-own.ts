@@ -31,6 +31,9 @@ export interface OwnCopy {
   readonly from: readonly AnchorId[];
 }
 
+/** A header or footer a section takes back from a pending break, whether or not its pages show it (section-handed.ts). */
+export type HeldBack = Pick<OwnCopy, "which" | "kind" | "source">;
+
 const WORDS: Readonly<Record<HdrFtr, string>> = { hdr: "header", ftr: "footer" };
 const ML = "application/vnd.openxmlformats-officedocument.wordprocessingml";
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -43,14 +46,15 @@ export function kindsOf(x: HeadersAndFooters | undefined): ReadonlySet<HdrFtr> {
 
 /**
  * The copies that give section `section` (from 1) its own `wanted` kinds: one for each header or footer it shows from
- * the section before; and the kinds asked it shows none of, which it is given new and empty, as Word's Link to
- * Previous turned off leaves an empty header (section-made.ts). A problem and the words to write instead when one
- * holds another author's pending change.
+ * the section before, and for each of `held` it does not show; and the kinds asked it shows none of, which it is given
+ * new and empty, as Word's Link to Previous turned off leaves an empty header (section-made.ts). A problem and the
+ * words to write instead when one holds another author's pending change.
  */
 export function ownCopies(
   c: Context,
   section: number,
   wanted: ReadonlySet<HdrFtr>,
+  held: readonly HeldBack[] = [],
 ):
   | { readonly copies: readonly OwnCopy[]; readonly none: readonly HdrFtr[] }
   | { readonly problem: readonly [string, string] } {
@@ -63,17 +67,26 @@ export function ownCopies(
         : [],
     );
   const none = [...wanted].filter((which) => shownOf(which).length === 0);
-  for (const which of wanted)
-    for (const { s, p } of shownOf(which)) {
-      if (!p.linked) continue;
+  for (const which of wanted) {
+    const linked = shownOf(which).flatMap(({ s, p }) => {
+      const kind: OwnCopy["kind"] =
+        p.pages === "first" ? "first" : p.pages === "even" ? "even" : "default";
+      return p.linked ? [{ s, kind }] : [];
+    });
+    const hidden = held.flatMap((h) => {
+      const s = c.bound.stories.find((x) => x.story.part === h.source);
+      const shown = linked.some((x) => x.kind === h.kind);
+      return s === undefined || h.which !== which || shown ? [] : [{ s, kind: h.kind }];
+    });
+    for (const { s, kind } of [...linked, ...hidden]) {
       const part = s.story.part;
       if (revisions.some((r) => r.part === part && !ownStamp(c.stamp, r.author, r.date))) {
         const problem = `the ${WORDS[which]} section ${section} shows holds another author's pending change`;
         return { problem: [problem, "that change accepted or rejected first"] };
       }
-      const kind = p.pages === "first" ? "first" : p.pages === "even" ? "even" : "default";
       copies.push({ which, kind, source: part, from: s.anchors });
     }
+  }
   return { copies, none };
 }
 

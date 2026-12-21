@@ -33,7 +33,7 @@ import { refusal } from "./refused.ts";
 import { renderDraft, type Rendered } from "./render.ts";
 import { numbersMoved } from "./numbers-moved.ts";
 import { leftPointing } from "./pointing.ts";
-import { keptLast, newNoteLines, replacedTables, sectionBlocks } from "./left-out.ts";
+import { drawnAsCopies, keptLast, newNoteLines, replacedTables, sectionBlocks } from "./left-out.ts";
 import { keyOf } from "./key.ts";
 import {
   insertedAs,
@@ -165,6 +165,7 @@ async function readBack(
           ...replacedTables(read),
           // A header the save made whose paragraph holds a line the agent wrote is read back as that line.
           ...sectionBlocks(a.receipts).filter((x) => !minted.includes(x)),
+          ...drawnAsCopies(read, rendered.base, sectionBlocks(a.receipts)),
           ...newNoteLines(read, rendered.base),
         ]),
         decided: decided.texts,

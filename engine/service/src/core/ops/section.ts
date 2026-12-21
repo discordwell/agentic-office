@@ -33,9 +33,10 @@ import {
 } from "../wml/index.ts";
 import { elementRange, tokenText, type XmlSplice } from "../xml/index.ts";
 import type { Definition } from "../styles/define.ts";
+import { handedBy, heldBack, markOf, REFERENCE, type Handed } from "./section-handed.ts";
 import { madeStories, writeMade, type MadeStory } from "./section-made.ts";
 import { pageOf, roomProblem, setupChildren, withNumbering } from "./section-markup.ts";
-import { kindsOf, ownCopies, writeCopies, type HdrFtr, type OwnCopy } from "./section-own.ts";
+import { kindsOf, ownCopies, writeCopies, type OwnCopy } from "./section-own.ts";
 import { found, locateTarget, refuse, type Context, type Found, type Target } from "./targets.ts";
 import { partOf, type Writer } from "./writer.ts";
 
@@ -74,57 +75,6 @@ export interface SectionPlan {
   readonly text: { readonly was: number; readonly now: number } | null;
   /** The tables of the section that keep their widths all the same (SetSection.keepWidths). */
   readonly keepWidths: readonly AnchorId[];
-}
-
-const REFERENCE: Readonly<Record<string, HdrFtr>> = {
-  "w:headerReference": "hdr",
-  "w:footerReference": "ftr",
-};
-
-/** A reference a pending break holds, which a section after it takes in place of its copy. */
-interface Handed {
-  /** The break's w:sectPr. */
-  readonly holder: number;
-  /** The reference in it. */
-  readonly ref: number;
-  /** The break's section mark. */
-  readonly mark: AnchorId | null;
-}
-
-/** Whether section properties end a paragraph whose mark is a pending insertion: rejecting it takes them away. */
-function endsInserted(n: Named, sect: number): boolean {
-  const pPr = n.t.parent[sect] ?? -1;
-  const rPr = n.name[pPr] === "w:pPr" ? child(n, pPr, "w:rPr") : -1;
-  return rPr >= 0 && child(n, rPr, "w:ins") >= 0;
-}
-
-/**
- * The reference a copy for section `sect` changes places with: the one of its kind the section shows through breaks
- * that are all pending insertions. Word tracks no reference, and a rejected break hands its own on only to a section
- * that has none of the kind (carry.ts), so a copy written in `sect` would stay after Reject and the reference it named
- * before the breaks would be gone. With the copy in the break and the reference in `sect`, Reject takes the copy away
- * with the break. Null where a break that stays is between them, or the reference follows the section before's.
- */
-function handedBy(
-  c: Context,
-  n: Named,
-  follows: ReadonlySet<number>,
-  sect: number,
-  copy: OwnCopy,
-): Handed | null {
-  const all = sectionProps(n);
-  for (let k = all.indexOf(sect) - 1; k >= 0; k--) {
-    const holder = all[k] ?? -1;
-    if (!endsInserted(n, holder)) return null;
-    const ref = referencesOf(n, holder).find(
-      (r) =>
-        REFERENCE[n.name[r] ?? ""] === copy.which &&
-        (attr(n, r, "w", "type") ?? "default") === copy.kind,
-    );
-    if (ref !== undefined)
-      return follows.has(ref) ? null : { holder, ref, mark: markOf(c, holder) };
-  }
-  return null;
 }
 
 /** A refusal of op `index` in its own words: a section has no refusal code of its own. */
@@ -212,14 +162,6 @@ export function breaksAt(
   return found({ sect, mark: markOf(c, sect) });
 }
 
-/** The anchor of the section mark that shows `sect`, or null for the body's own section properties. */
-function markOf(c: Context, sect: number): AnchorId | null {
-  for (const s of c.bound.stories)
-    for (const [i, b] of s.story.blocks.entries())
-      if (b.source.k === "sect" && b.source.para.sect === sect) return s.anchors[i] ?? null;
-  return null;
-}
-
 /** Another author's pending change of the section's properties, which a write may not record over. */
 function foreignChange(c: Context, n: Named, sect: number): boolean {
   const change = child(n, sect, "w:sectPrChange");
@@ -289,7 +231,7 @@ export function resolveSection(
     return kind !== undefined && linked.has(kind) && !follows.has(r);
   });
   const section = sectionProps(at.n).indexOf(at.sect) + 1;
-  const owned = ownCopies(c, section, own);
+  const owned = ownCopies(c, section, own, heldBack(c, at, follows, own));
   const defines: Definition[] = [];
   const fresh = ("none" in owned ? owned.none : []).map((which): NewStory => ({
     which: which === "hdr" ? "header" : "footer",

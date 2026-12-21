@@ -39,7 +39,10 @@ function identity(b: ViewBlock): readonly [string, number, string] {
   }
 }
 
-/** Each block's key: its story, and its element's old ordinal through `old`, which maps a current ordinal back. */
+/**
+ * Each block's key: its story's part, and its element's old ordinal through `old`, which maps a current ordinal back.
+ * Not the story's scope: a section break the review takes away takes its header's story, and later ones count anew.
+ */
 function keys(
   view: DocView,
   old: (part: PartName, name: string, ordinal: number) => number | undefined,
@@ -55,7 +58,7 @@ function keys(
         ords = ordinals(n, name);
         maps.set(name, ords);
       }
-      return `${story.scope}|${name}|${old(story.part, name, ords.get(token) ?? -1) ?? -1}|${what}`;
+      return `${story.part}|${name}|${old(story.part, name, ords.get(token) ?? -1) ?? -1}|${what}`;
     });
   });
 }

@@ -1,8 +1,10 @@
 // The lines a save's read-back leaves out (saved.ts), which no line of the agent's writes as the rendering draws them:
 // the blocks a section's change made, a replaced table, an empty paragraph the save kept, a new note's notes.md lines.
-import type { FolderBase } from "@agentic-office/contracts/folder";
+import type { FolderBase, FolderLine } from "@agentic-office/contracts/folder";
+import { tokensMatchText } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
-import { NOTES_FILE } from "../docx/parse/file.ts";
+import { readFolderFile } from "../docx/diff/index.ts";
+import { HEADER_FOOTER_FILE, NOTES_FILE } from "../docx/parse/file.ts";
 import type { AppliedDoc } from "./apply.ts";
 import type { ReadDoc } from "./read.ts";
 
@@ -14,6 +16,33 @@ export const sectionBlocks = (receipts: AppliedDoc["receipts"]): AnchorId[] =>
   receipts.flatMap((r) =>
     r.asked.flatMap((x) => (x.kind === "set_section" ? x.anchors.slice(1) : [])),
   );
+
+type Line = Exclude<FolderLine, { kind: "attach" }>;
+const linesIn = (lines: readonly FolderLine[]): Line[] =>
+  lines.filter((l): l is Line => l.kind !== "attach");
+const wordsOf = (l: Line): string =>
+  tokensMatchText(l.kind === "block" ? l.text : l.kind === "row" ? l.cells.flat(2) : []);
+
+/**
+ * The agent's lines of a first page's header or footer that the rendering draws under a copy's anchor, with the words
+ * the agent has: the copy is a break's, and the line's own went back to the section after it, whose pages do not show
+ * it (core/ops/section-handed.ts). `made`: the copies' anchors.
+ */
+export function drawnAsCopies(
+  read: ReadDoc,
+  rendered: FolderBase,
+  made: readonly AnchorId[],
+): string[] {
+  const file = rendered.files.find((f) => f.path === HEADER_FOOTER_FILE);
+  const drawn = file === undefined ? [] : linesIn(readFolderFile(file, file.text).lines);
+  const held = new Set<string>(drawn.map((l) => l.anchor));
+  const copied = new Set(
+    drawn.filter((l) => made.some((a) => a === l.anchor)).map((l) => wordsOf(l)),
+  );
+  return linesIn(read.lines.get(HEADER_FOOTER_FILE) ?? [])
+    .filter((l) => l.anchor !== "new" && !held.has(l.anchor) && copied.has(wordsOf(l)))
+    .map((l) => l.anchor);
+}
 
 /** The tables the save deleted, a replaced one's line the agent kept: its new table is drawn instead. */
 export const replacedTables = (read: ReadDoc): AnchorId[] =>
