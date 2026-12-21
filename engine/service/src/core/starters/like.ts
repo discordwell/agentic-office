@@ -1,10 +1,11 @@
 // A new Word file in another file's look (`ao new --like`): the other file's package with its body cut to one empty
 // paragraph and its last section's properties, which hold the page set-up and the header and footer it shows. Its
-// styles, numbering, theme, fonts, headers and footers stay byte for byte. None of its text stays: the comments go,
-// the notes but their separators go, and so do its properties, which tell of the old file: its title and other words on
-// it, the people who wrote and saved it, its dates, counts and company, and the custom ones but those its headers and
-// footers show. Settings that belong to the old file's work, not its look, go too: tracked changes on, and a mail
-// merge's data source.
+// styles, numbering, theme and fonts stay byte for byte, as do the headers and footers with no tracked change. None of
+// its text stays: the notes but their separators go, and so do its properties, which tell of the old file: its title
+// and other words on it, the people who wrote and saved it, its dates, counts and company, and the custom ones but
+// those its headers and footers show. Settings of the old file's work, not its look, go too: tracked changes on, a mail
+// merge's data source, its variables, its template's place and the marks of its editing sessions. The parts nothing of
+// this names go last (like-parts.ts).
 import { DEFAULT_LIMITS } from "../opc/limits.ts";
 import {
   mainDocumentPart,
@@ -19,6 +20,7 @@ import {
 import type { OpenDocument, OwnList } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { listsUsed } from "../styles/used-lists.ts";
+import { onlyLook, settled } from "./like-parts.ts";
 import {
   attr,
   child,
@@ -80,16 +82,6 @@ function emptiedBody(n: Named): string | null {
   return spliceXml(n.t.source, [{ from, to, text }]);
 }
 
-/** A part with its root element kept and all it held gone. */
-function emptiedRoot(text: string): string {
-  const m = /<([\w.-]+:)?([\w.-]+)(\s[^>]*)?>/u.exec(
-    text.replace(/<\?[\s\S]*?\?>|<!--[\s\S]*?-->/gu, (x) => " ".repeat(x.length)),
-  );
-  if (m === null || m[0].endsWith("/>")) return text;
-  const end = m.index + m[0].length;
-  return `${text.slice(0, end)}</${m[1] ?? ""}${m[2] ?? ""}>`;
-}
-
 /** Footnotes or endnotes with only their separators, the notes that have a w:type. */
 function separatorsOnly(text: string, kind: "footnote" | "endnote"): string {
   const note = new RegExp(
@@ -101,10 +93,9 @@ function separatorsOnly(text: string, kind: "footnote" | "endnote"): string {
   );
 }
 
-const SETTINGS_GONE = [
-  /<(?:[\w.-]+:)?trackRevisions\b[^>]*\/>/gu,
-  /<((?:[\w.-]+:)?)mailMerge\b[\s\S]*?<\/\1mailMerge>/gu,
-];
+/** The settings that are of the old file's work: each element with all it holds. */
+const SETTINGS_GONE =
+  /<((?:[\w.-]+:)?(?:trackRevisions|mailMerge|attachedTemplate|docVars|rsids|docId))(?:\s[^>]*)?(?:\/>|(?<!\/)>[\s\S]*?<\/\1>)/gu;
 
 /** The root's namespace of each kind of property part, by its end: a Strict file's extended and custom ones differ. */
 const PROPERTIES = /\/(?:core-properties|extended-?properties|custom-?properties)$/iu;
@@ -151,11 +142,9 @@ function editOf(
   const local = name.toLowerCase();
   const text = t.source;
   if (local === main.toLowerCase()) return emptiedBody(nameElements(t));
-  if (/\/comments(extended|ids|extensible)?\.xml$/u.test(local)) return emptiedRoot(text);
   if (local.endsWith("/footnotes.xml")) return separatorsOnly(text, "footnote");
   if (local.endsWith("/endnotes.xml")) return separatorsOnly(text, "endnote");
-  if (local.endsWith("/settings.xml"))
-    return SETTINGS_GONE.reduce((t, re) => t.replace(re, ""), text);
+  if (local.endsWith("/settings.xml")) return text.replace(SETTINGS_GONE, "");
   return PROPERTIES.test(namespaceOf(t, t.root)) ? propertiesGone(t, shown) : null;
 }
 
@@ -176,7 +165,8 @@ export function docxLike(
     if (next === null && part.name === main) return "its body could not be read";
     if (next !== null && next !== read.xml.text) edits.push({ part: part.name, text: next });
   }
-  const made = replaceParts(doc, edits);
+  const cut = replaceParts(doc, edits);
+  const made = cut.ok ? onlyLook(settled(cut.doc)) : cut;
   return made.ok
     ? { bytes: savePackage(made.doc), lists: listsUsed(readDocument(doc)) }
     : made.refusal.detail;

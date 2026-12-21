@@ -8,6 +8,7 @@ import type { PartName } from "@agentic-office/types";
 import {
   CONTENT_TYPES_PART,
   packagePart,
+  packageParts,
   partKey,
   partXml,
   relationshipsOf,
@@ -61,6 +62,14 @@ export function reachable(doc: OpenDocument): Set<string> {
     }
   return seen;
 }
+
+/** Every part of the package but its content types and relationships. */
+const partsOf = (doc: OpenDocument): Set<string> =>
+  new Set(
+    packageParts(doc)
+      .map((p) => partKey(p.name))
+      .filter((k) => k !== partKey(CONTENT_TYPES_PART) && !k.endsWith(".rels")),
+  );
 
 const q = (v: string): string => `"${escapeAttribute(v, '"')}"`;
 
@@ -204,11 +213,12 @@ export class PartPlan {
     return { part: CONTENT_TYPES_PART, text: spliceXml(t.source, [...cuts, ...add]) };
   }
 
-  build(): Built {
+  /** `strays`: every part no relationship reaches goes, also one that none reached before the batch. */
+  build(strays = false): Built {
     const edits = this.edits();
     const first = replaceParts(this.doc, edits);
     if (!first.ok) return first;
-    const before = reachable(this.doc);
+    const before = strays ? partsOf(this.doc) : reachable(this.doc);
     const after = reachable(first.doc);
     const lost = [...before].filter((k) => !after.has(k));
     const names = lost.flatMap((k) => {
