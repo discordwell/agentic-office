@@ -1,6 +1,7 @@
 // A look written on one paragraph of a slide: every text run's a:rPr and the paragraph's a:pPr, through deck-write's
 // BodyWork, so a body is spliced once whatever the batch writes in it. A value is stated, or dropped (null) so the
-// paragraph takes its class's value from the chain. Proofing marks go from the runs a write rewrites, as deck-write's
+// paragraph takes its class's value from the chain; the look its a:pPr states for its text takes the value as its runs
+// do, or a dropped one would still show. Proofing marks go from the runs a write rewrites, as deck-write's
 // writes drop them.
 import type { AnchorId, DeckNodeKind, OpId } from "@agentic-office/types";
 import { bulletIndents } from "../../deck-write/bullet-off.ts";
@@ -20,6 +21,14 @@ function endOf(items: readonly Item[], pfx: string): El {
     .map((r) => (r === null ? undefined : attrOf(r, "lang")))
     .findLast((l) => l !== undefined);
   return lang === undefined ? end : withAttr(end, "lang", lang, RPR_ATTRS);
+}
+
+/** The look a paragraph's a:pPr states for its text with the set's run values; `def` itself where it stays as it was. */
+function defWith(def: El | null, set: LookSet, pfx: string): El | null {
+  if (def === null) return null;
+  const now = setRun(def, set.run, pfx);
+  if (writeEl(now) === writeEl(def)) return def;
+  return now.attrs.length === 0 && now.kids.length === 0 ? null : now;
 }
 
 /** The paragraph with the set applied, or null when it already reads so. */
@@ -59,6 +68,8 @@ export function withSet(para: Para, set: LookSet): Para | null {
       end = now;
     }
   }
+  const def = defWith(para.def, set, pfx);
+  if (def !== para.def) changed = true;
   let pPr = para.pPr;
   if (Object.keys(set.para).length > 0) {
     const before = pPr ?? newEl(`${pfx}pPr`);
@@ -68,7 +79,7 @@ export function withSet(para: Para, set: LookSet): Para | null {
       pPr = after.attrs.length === 0 && after.kids.length === 0 && para.pPr === null ? null : after;
     }
   }
-  return changed ? { ...para, items, pPr, end } : null;
+  return changed ? { ...para, items, pPr, def, end } : null;
 }
 
 /** The unit that stands for a body's paragraph: its own anchor, or its piece's, cell's or notes'. */

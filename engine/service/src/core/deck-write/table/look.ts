@@ -10,13 +10,13 @@ import { A, kid } from "../../pml/xml.ts";
 import { elementRange } from "../../xml/access.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
 import { FILLS, readEl, withKid, writeEl, type El } from "../el.ts";
-import { readPara, type Para } from "../para.ts";
+import { onRuns, readPara, type Para } from "../para.ts";
 import { relType } from "../parts.ts";
 import type { DeckWork } from "../work.ts";
 import { isNumber } from "../../pieces/columns.ts";
 import { THEME_STYLE_ID } from "./style.ts";
 
-/** One cell's look to copy: its first paragraph, its body's properties and its own a:tcPr, as written. */
+/** One cell's look to copy: its first paragraph, its look on its runs, its body's properties and its own a:tcPr, as written. */
 export interface CellLook {
   readonly para: Para | null;
   readonly bodyPr: string | null;
@@ -84,7 +84,7 @@ export function cellLookAt(t: XmlTokens, cell: TableCell): CellLook {
   const p = body === undefined ? undefined : kid(t, body, "p", A);
   const pr = kid(t, tc, "tcPr", A);
   return {
-    para: p === undefined ? null : readPara(t, p),
+    para: p === undefined ? null : onRuns(readPara(t, p)),
     bodyPr: body === undefined ? null : raw(t, kid(t, body, "bodyPr", A)),
     lstStyle: body === undefined ? null : raw(t, kid(t, body, "lstStyle", A)),
     tcPr: raw(t, pr),

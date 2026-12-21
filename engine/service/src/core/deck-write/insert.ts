@@ -16,7 +16,7 @@ import { givenAt, written } from "./marks.ts";
 import { attrOf } from "./el.ts";
 import { newParagraph, type LookSource } from "./newpara.ts";
 import { addNotes } from "./notes.ts";
-import { levelOf, paraText, readPara, writePara, type Para } from "./para.ts";
+import { levelOf, onRuns, paraText, readPara, writePara, type Para } from "./para.ts";
 import { wrongUnit } from "./target.ts";
 import { planTextBox } from "./textbox.ts";
 import {
@@ -204,12 +204,12 @@ function likeOf(w: DeckWork, anchor: AnchorId): Resolved<{ para: Para; part: Bod
   return ok({ para: readPara(w.plan.tokens(loc.part), model.src.token), part: loc.part });
 }
 
-/** The `sz` each run of every worded paragraph at `level` of the body states, where it is one size; else null. */
+/** The `sz` each run of every worded paragraph at `level` of the body states, or its paragraph for it, where it is one. */
 function sizeOfAll(w: DeckWork, loc: BodyLoc, level: number): string | null {
   let size: string | null = null;
   for (const s of w.body(loc).slots) {
     if (s.gone !== null || levelOf(s.para) !== level) continue;
-    for (const x of s.para.items) {
+    for (const x of onRuns(s.para).items) {
       if (x.kind !== "run") continue;
       const sz = x.rPr === null ? undefined : attrOf(x.rPr, "sz");
       if (sz === undefined || (size !== null && sz !== size)) return null;

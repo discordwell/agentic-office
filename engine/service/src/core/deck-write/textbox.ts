@@ -11,7 +11,7 @@ import { prefixFor } from "../deck-refs/run-rels.ts";
 import { elementRange } from "../xml/access.ts";
 import { newParagraph, type LookSource } from "./newpara.ts";
 import { written } from "./marks.ts";
-import { paraText, readPara, writePara, type Para } from "./para.ts";
+import { emptyPara, paraText, readPara, writePara, type Para } from "./para.ts";
 import { wrongUnit } from "./target.ts";
 import { nameOf, unitAt, type Unit } from "./units.ts";
 import type { DeckWork } from "./work.ts";
@@ -168,14 +168,7 @@ function lookOf(w: DeckWork, slide: Slide, like: Like | null, a: string): LookSo
   if (like !== null)
     return {
       kind: "like",
-      para: like.first ?? {
-        pfx: `${a}:`,
-        open: `<${a}:p>`,
-        pPr: null,
-        items: [],
-        end: null,
-        tail: [],
-      },
+      para: like.first ?? emptyPara(`${a}:`, null, null),
     };
   if (!w.ctx.classes) return { kind: "copy", para: null };
   const where = {

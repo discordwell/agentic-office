@@ -152,7 +152,7 @@ export class BodyWork {
           : null;
       })();
     const pPr = first?.para.pPr == null ? null : withAttr(first.para.pPr, "lvl", null, PPR_ATTRS);
-    return writePara(emptyPara(this.pfx, pPr, end));
+    return writePara({ ...emptyPara(this.pfx, pPr, end), def: first?.para.def ?? null });
   }
 
   splice(): XmlSplice | null {

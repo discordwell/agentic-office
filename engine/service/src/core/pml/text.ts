@@ -1,5 +1,7 @@
 // DrawingML text (ECMA-376 Part 1): a text body's a:bodyPr, its a:lstStyle and its paragraphs, each with its a:pPr,
-// runs, breaks, fields and equations. Only what the file states is read; inherit.ts resolves the rest.
+// runs, breaks, fields and equations. Only what the file states is read; inherit.ts resolves the rest. What a
+// paragraph's own a:pPr states for its text (a:defRPr) is read as stated by each of its runs that leaves it out, and by
+// its end mark: PowerPoint and LibreOffice draw it so, over the shape's list style.
 import type { ColorValue, FontRef } from "@agentic-office/contracts";
 import type { Emu, PartName } from "@agentic-office/types";
 import { childElements, localName, tagName, textContent } from "../xml/access.ts";
@@ -205,35 +207,42 @@ export function bodyProps(t: XmlTokens, el: number | undefined): BodyProps {
   };
 }
 
-function alternateRuns(t: XmlTokens, part: PartName, el: number): RunModel[] {
+function alternateRuns(t: XmlTokens, part: PartName, el: number, def?: RunProps): RunModel[] {
   const choice = childElements(t, el).find((c) => isEl(t, c, "Choice", MC));
   if (choice !== undefined && kid(t, choice, "m", A14) !== undefined)
     return [{ kind: "math", src: spanOf(t, part, el) }];
   const fallback = kid(t, el, "Fallback", MC);
-  return fallback === undefined ? [] : runsOf(t, part, fallback);
+  return fallback === undefined ? [] : runsOf(t, part, fallback, def);
 }
 
-function runsOf(t: XmlTokens, part: PartName, el: number): RunModel[] {
+/** What a run or an end mark states: its own properties over its paragraph's a:defRPr, whose link is no run's. */
+function statedRun(own: RunProps, def: RunProps | undefined): RunProps {
+  if (def === undefined) return own;
+  const { link: _, ...look } = def;
+  return { ...look, ...own };
+}
+
+function runsOf(t: XmlTokens, part: PartName, el: number, def?: RunProps): RunModel[] {
   const out: RunModel[] = [];
+  const propsOf = (c: number): RunProps => statedRun(runProps(t, kid(t, c, "rPr", A)), def);
   for (const c of childElements(t, el)) {
     const src = spanOf(t, part, c);
     if (isEl(t, c, "r", A)) {
       const text = kid(t, c, "t", A);
-      const props = runProps(t, kid(t, c, "rPr", A));
+      const props = propsOf(c);
       out.push({ kind: "text", text: text === undefined ? "" : textContent(t, text), props, src });
-    } else if (isEl(t, c, "br", A))
-      out.push({ kind: "break", props: runProps(t, kid(t, c, "rPr", A)), src });
+    } else if (isEl(t, c, "br", A)) out.push({ kind: "break", props: propsOf(c), src });
     else if (isEl(t, c, "fld", A)) {
       const text = kid(t, c, "t", A);
       out.push({
         kind: "field",
         type: attr(t, c, "type") ?? "",
         text: text === undefined ? "" : textContent(t, text),
-        props: runProps(t, kid(t, c, "rPr", A)),
+        props: propsOf(c),
         src,
       });
     } else if (isEl(t, c, "m", A14)) out.push({ kind: "math", src });
-    else if (isEl(t, c, "AlternateContent", MC)) out.push(...alternateRuns(t, part, c));
+    else if (isEl(t, c, "AlternateContent", MC)) out.push(...alternateRuns(t, part, c, def));
   }
   return out;
 }
@@ -242,11 +251,13 @@ export function paragraph(t: XmlTokens, part: PartName, el: number): ParagraphMo
   const pPr = kid(t, el, "pPr", A);
   const lvl = pPr === undefined ? null : int(attr(t, pPr, "lvl"));
   const end = kid(t, el, "endParaRPr", A);
+  const props = paraProps(t, pPr);
+  const def = props.defRun;
   return {
     level: Math.min(9, Math.max(1, (lvl ?? 0) + 1)),
-    props: paraProps(t, pPr),
-    runs: runsOf(t, part, el),
-    end: end === undefined ? null : runProps(t, end),
+    props,
+    runs: runsOf(t, part, el, def),
+    end: end === undefined && def === undefined ? null : statedRun(runProps(t, end), def),
     src: spanOf(t, part, el),
   };
 }

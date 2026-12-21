@@ -3,7 +3,7 @@
 // measured wider than its face says which way it errs.
 import type { FaceAnswer, FontMetricsSource, FontShown } from "@agentic-office/contracts";
 import { effectiveRun, faceOf, masterOf, type TextAt } from "../pml/index.ts";
-import type { DeckModel, ParagraphModel, ParaProps, RunProps, SlideModel } from "../pml/index.ts";
+import type { DeckModel, ParagraphModel, ParaProps, SlideModel } from "../pml/index.ts";
 import { SINGLE_LINE_EM } from "./calibration.ts";
 import { fallbackMetrics, measuredWider } from "./fonts.ts";
 
@@ -54,11 +54,6 @@ function breakOf(cp: number): Break {
   if (cp === 0x20) return "space";
   if (cp === 0x09) return "tab";
   return BREAK_AFTER.has(cp) ? "after" : "none";
-}
-
-/** Character spacing in hundredths of a point: the run's own, else its paragraph's default run. */
-function spacingOf(props: RunProps, p: ParagraphModel): number {
-  return props.spacing ?? p.props.defRun?.spacing ?? 0;
 }
 
 interface RunFace {
@@ -155,7 +150,7 @@ export function measureParagraph(
     if (EAST_ASIAN.test(r.text))
       return notComputed(m, deck, slide, at, p, index, "East Asian text");
     // A character the face has no advance for takes the fallback's, which may be narrower.
-    const missing = glyphsOf(f, r.text, spacingOf(r.props, p), glyphs);
+    const missing = glyphsOf(f, r.text, r.props.spacing ?? 0, glyphs);
     approximate ||= missing;
     unsure ||= missing;
   }

@@ -1,6 +1,6 @@
 // The deck model's text and timing: text bodies, paragraphs, runs and the properties each level states, and the
-// animation facts the writer keeps true. Properties are the explicit values only; inherit.ts resolves what a piece
-// shows.
+// animation facts the writer keeps true. Properties are the explicit values only, a run's its own and those its
+// paragraph's a:pPr states for its text (text.ts); inherit.ts resolves what a piece shows.
 import type { ColorValue, FontRef } from "@agentic-office/contracts";
 import type { Emu } from "@agentic-office/types";
 import type { Span } from "./model.ts";
@@ -45,7 +45,7 @@ export interface ParagraphModel {
   readonly level: number;
   readonly props: ParaProps;
   readonly runs: readonly RunModel[];
-  /** a:endParaRPr. */
+  /** a:endParaRPr, over the paragraph's own a:defRPr as a run's properties are; null where neither stands. */
   readonly end: RunProps | null;
   readonly src: Span;
 }
@@ -98,7 +98,7 @@ export interface ParaProps {
   readonly before?: Spacing;
   readonly after?: Spacing;
   readonly bullet?: Bullet;
-  /** a:defRPr inside a level. */
+  /** a:defRPr inside a level, or a paragraph's own, which its runs' properties hold already. */
   readonly defRun?: RunProps;
 }
 

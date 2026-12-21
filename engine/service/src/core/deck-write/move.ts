@@ -15,7 +15,7 @@ import { withSubpoints } from "./delete.ts";
 import { fillEmpty } from "./insert.ts";
 import { holdsRun, joined, mismatch, pieceExpectOk, pieceLabels, stops } from "./expect.ts";
 import { isTitle, takesLevels } from "./levels.ts";
-import { levelOf, writePara } from "./para.ts";
+import { levelOf, onRuns, writePara } from "./para.ts";
 import { wrongUnit } from "./target.ts";
 import {
   no,
@@ -147,8 +147,8 @@ function sourceOf(w: DeckWork, item: Move["items"][number]): Resolved<Source> {
 }
 
 /**
- * A moved paragraph as it lands: across bodies it drops its old class's values and takes the new class's habits, and
- * its relationships are carried across slides.
+ * A moved paragraph as it lands: across bodies it states its look on its runs, drops its old class's values and takes
+ * the new class's habits, and its relationships are carried across slides.
  */
 function landed(w: DeckWork, src: Source, p: number, dest: Dest, id: OpId): Slot {
   const from = w.body(src.loc).at(p);
@@ -156,6 +156,7 @@ function landed(w: DeckWork, src: Source, p: number, dest: Dest, id: OpId): Slot
   const across = src.loc.key !== dest.loc.key;
   if (across && w.ctx.classes) {
     const old = classOfParagraph(w, src.loc, p);
+    para = onRuns(para);
     if (old !== null) para = dropClassValues(para, old.look);
     para = takeHabits(para, habits(classFor(w, dest.loc, levelOf(para))));
   }

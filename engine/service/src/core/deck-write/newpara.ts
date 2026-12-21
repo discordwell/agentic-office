@@ -20,7 +20,7 @@ import {
   withKid,
   type El,
 } from "./el.ts";
-import { levelOf, type Item, type Para } from "./para.ts";
+import { levelOf, onRuns, type Item, type Para } from "./para.ts";
 import type { DeckWork } from "./work.ts";
 import { proofed, withBreaks, withMarks } from "./words.ts";
 
@@ -50,8 +50,12 @@ function firstRun(p: Para | null): El | null {
       : { ...p.end, qname: p.end.qname.replace(/endParaRPr$/u, "rPr") };
 }
 
-/** The paragraph's own explicit look: its a:pPr and its first run's a:rPr, with no link and no proofing marks. */
-function ownLook(p: Para | null, pfx: string): { pPr: El | null; rPr: El | null } {
+/**
+ * The paragraph's own explicit look: its a:pPr and its first run's a:rPr, the look the a:pPr states for its text on that
+ * run, with no link and no proofing marks.
+ */
+function ownLook(from: Para | null, pfx: string): { pPr: El | null; rPr: El | null } {
+  const p = from === null ? null : onRuns(from);
   const rPr = firstRun(p);
   return {
     pPr: p?.pPr ?? null,
@@ -189,6 +193,7 @@ export function newParagraph(
     pfx,
     open: `<${pfx}p>`,
     pPr: empty ? null : pPr,
+    def: null,
     items: runsOf(pfx, rPr, text, marks, base.have),
     end: null,
     tail: [],

@@ -176,7 +176,8 @@ export function effectiveRun(
     const c = chainOf(deck, slide, at, paragraph);
     if (c === null) return null;
     const x = c.p.runs[run];
-    const props: RunProps = x === undefined ? (c.p.end ?? {}) : x.kind === "math" ? {} : x.props;
+    const own = x === undefined ? c.p.end : x.kind === "math" ? c.p.props.defRun : x.props;
+    const props: RunProps = own ?? {};
     return runFrom([...headOf(c.tail.body, c.p, props), ...c.tail.tail], c.tail);
   });
   if (r === null) throw new RangeError(`no paragraph ${paragraph} at ${JSON.stringify(at)}`);
