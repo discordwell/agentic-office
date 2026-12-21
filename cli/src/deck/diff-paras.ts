@@ -197,7 +197,16 @@ function inserts(c: BoxCtx, now: readonly ParaNode[], out: Change[]): void {
     }));
     const line = run[0]?.line ?? null;
     const lines = run.map((x) => x.line);
-    const what = `${run.length === 1 ? "a line" : `${run.length} lines`} added ${p.where === "into" ? "to its box" : `${p.where} {${p.to}}`}: ${q(run.map((x) => x.text).join(" / "))}`;
+    const bare = blocks.filter((b) => "bullet" in b).length;
+    const unmarked =
+      bare === 0
+        ? ""
+        : run.length === 1
+          ? ", with no bullet, as written"
+          : bare === run.length
+            ? ", with no bullets, as written"
+            : `, ${bare} of them with no bullet, as written`;
+    const what = `${run.length === 1 ? "a line" : `${run.length} lines`} added ${p.where === "into" ? "to its box" : `${p.where} {${p.to}}`}${unmarked}: ${q(run.map((x) => x.text).join(" / "))}`;
     out.push(
       change(
         { file: c.file, line, lines },
