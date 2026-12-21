@@ -32,7 +32,7 @@ cannot be written whole; any other save adds one revision.
 | `ao new <file> [--like <other.docx>]`               | Makes a new `.docx`, `.xlsx` or `.pptx`, and lays it out as `open` does.                                    |
 | `ao new <file.pdf> --from <a.pdf> <b.pdf>...`       | Makes a PDF of those PDFs' pages in the order given, and lays it out as `open` does.                        |
 | `ao new <file.pdf> --from "<talk.pptx> · <settings>"` | Draws a Word file, workbook or deck as PDF pages through LibreOffice, with print settings after `·`: a handout of 1 to 9 slides a page, notes pages, a workbook's sheets with wide ones fitted a page wide, a Word file with its changes accepted or marked. |
-| `ao new <file.docx> --from <file.pdf>`              | Makes a Word file of a PDF's words, headings, lists and page set-up, and says what it did not carry.        |
+| `ao new <file.docx> --from <file.pdf>`              | Makes a Word file of a PDF's words, headings, lists, tables and page set-up, and says what it did not carry. |
 | `ao undo <file>`                                    | Puts the file back as it was before the folder's last save.                                                 |
 | `ao bring <file.docx> <copy.docx>...`               | Brings other copies' tracked changes and comments into a Word file, each under its own author and date.     |
 | `ao look <file> [--out <dir>] [--pages <3-5>]`      | Draws pages as PNG files: a PDF always, the other formats where LibreOffice is installed.                   |

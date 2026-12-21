@@ -109,6 +109,14 @@ export interface PageImage {
   /** Share of the crop box. */
   readonly covers: number;
 }
+/** A shape or line a page draws, where it is drawn in display space, and its colour, "#rrggbb". */
+export interface Drawn {
+  readonly x0: number;
+  readonly top: number;
+  readonly x1: number;
+  readonly bottom: number;
+  readonly color: string;
+}
 export interface PageModel {
   readonly key: PageKey;
   readonly ref: ObjRef;
@@ -132,9 +140,9 @@ export interface PageModel {
   /** Its printed rules, thin horizontal paths: a form's rows, which a value is drawn clear of. */
   readonly rules: readonly Rect[];
   /** Its shapes filled in a colour, such as shaded bars, which a note's mark is placed clear of. */
-  readonly fills: readonly Rect[];
+  readonly fills: readonly Drawn[];
   /** The lines it draws, a table's grid lines among them, which a note's mark is placed clear of. */
-  readonly strokes: readonly Rect[];
+  readonly strokes: readonly Drawn[];
   /** The empty places it prints for answers, on a file with no form fields, each with its anchor. */
   readonly places: readonly PagePlace[];
   /** The stamps its content prints, in content order (core/pdf/stamp). */

@@ -8,6 +8,7 @@ export { fontFact, fsTypeOf } from "./fonts.ts";
 export { xfaPackets } from "./kept.ts";
 export { isGenerated, type EngineChar } from "./lines.ts";
 export type {
+  Drawn,
   FormRead,
   Inherited,
   PageBoxes,

@@ -7,7 +7,7 @@ import type { ObjectDoc } from "../objects/index.ts";
 import { fontRefs } from "./fonts.ts";
 import { coveredChars, darkBoxes, hasScan, pageTextFacts, unseen } from "./hidden.ts";
 import { linesOf, placedChars, type EngineChar, type LineInfo } from "./lines.ts";
-import type { PageAnswer, PageImage, PageStamp } from "./model.ts";
+import type { Drawn, PageAnswer, PageImage, PageStamp } from "./model.ts";
 import { contentStreams, displaySize, type PageNode } from "./pages.ts";
 import { answersOf } from "../answer/read.ts";
 import { stampsOf } from "../stamp/read.ts";
@@ -38,9 +38,9 @@ export interface PageRead {
   /** The printed rules: thin horizontal paths, which a form's rows are drawn with. */
   readonly rules: readonly Rect[];
   /** The shapes filled in a colour other than white, under half the page: bars and shaded boxes. */
-  readonly fills: readonly Rect[];
+  readonly fills: readonly Drawn[];
   /** The lines it draws: thin paths across or down, and each side of a wider stroked shape. */
-  readonly strokes: readonly Rect[];
+  readonly strokes: readonly Drawn[];
   readonly fonts: ReadonlyMap<ObjRef, string>;
 }
 
@@ -53,20 +53,23 @@ const holds = (stamp: Rect, c: Rect): boolean => {
 /** Thinner than this, a path is a line; a table's grid lines are often separate paths 1 point thick. */
 const THIN = 3;
 
-/** A path's drawn lines: itself when it is thin, the four sides of its box when it strokes a wider shape. */
-function strokesOf(o: PageObject): Rect[] {
+/** A path's drawn lines, in the colour they are drawn: itself when it is thin, the four sides of its box when it
+ * strokes a wider shape. */
+function strokesOf(o: PageObject): Drawn[] {
   const { x0, top, x1, bottom } = o.rect;
-  const seen = (c: string | null): boolean => c !== null && !isWhite(c);
+  const seen = (c: string | null): c is string => c !== null && !isWhite(c);
   if (o.kind !== "path" || !(seen(o.stroke) || seen(o.fill))) return [];
-  if (Math.min(x1 - x0, bottom - top) < THIN)
-    return Math.max(x1 - x0, bottom - top) >= THIN ? [o.rect] : [];
+  if (Math.min(x1 - x0, bottom - top) < THIN) {
+    const color = seen(o.stroke) ? o.stroke : (o.fill ?? "");
+    return Math.max(x1 - x0, bottom - top) >= THIN ? [{ ...o.rect, color }] : [];
+  }
   if (!seen(o.stroke)) return [];
-  const h = 0.75;
+  const [h, color] = [0.75, o.stroke];
   return [
-    { x0, top: top - h, x1, bottom: top + h },
-    { x0, top: bottom - h, x1, bottom: bottom + h },
-    { x0: x0 - h, top, x1: x0 + h, bottom },
-    { x0: x1 - h, top, x1: x1 + h, bottom },
+    { x0, top: top - h, x1, bottom: top + h, color },
+    { x0, top: bottom - h, x1, bottom: bottom + h, color },
+    { x0: x0 - h, top, x1: x0 + h, bottom, color },
+    { x0: x1 - h, top, x1: x1 + h, bottom, color },
   ];
 }
 
@@ -124,7 +127,7 @@ export async function readPage(
           o.rect.bottom - o.rect.top >= 3 &&
           coverOf(o.rect, w, h) < 0.5,
       )
-      .map((o) => o.rect),
+      .map((o) => ({ ...o.rect, color: o.fill ?? "" })),
     strokes: objects.flatMap(strokesOf),
     fonts,
   };

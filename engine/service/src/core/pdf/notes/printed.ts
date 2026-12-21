@@ -218,6 +218,6 @@ export function edgesOf(page: PageModel, depth: number = PRINT_EDGE): Rect[] {
  * stamps. Its ruled lines it only never crosses, as place.ts keeps them, so a note about a table's cell can stay in it.
  */
 export function ownContent(model: PdfModel, page: PageModel): Rect[] {
-  const lines = new Set(page.strokes);
+  const lines: ReadonlySet<object> = new Set(page.strokes);
   return contentOn(model, page, 0).filter((r) => !lines.has(r));
 }

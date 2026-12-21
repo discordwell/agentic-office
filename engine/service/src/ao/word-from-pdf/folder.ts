@@ -1,9 +1,10 @@
 // A Word file's blocks as the body.md lines a new document's save takes, and its looks as the styles.md lines a
 // second save takes once the body holds a paragraph of each style. A heading is written by its style's tag, so a number
 // it starts with stays its words; an item is "- " and its number as the PDF prints it, or "•" for a bullet, two spaces
-// in per level below the first; a table's row is its cells with a tab between. Each line is escaped as the folder's
-// own.
+// in per level below the first; a table is its ⟦table⟧ line and a row line a row, as the folder writes them, and a
+// table not read as a grid a paragraph a row, its cells with a tab between. Each line is escaped as the folder's own.
 import { minimalEscapes, renderMarked } from "@agentic-office/contracts/marks";
+import { rowText } from "../../folder/docx/diff/line.ts";
 import { rowsOf, type Row } from "../../folder/docx/diff/styles.ts";
 import { END_LINE, readContent } from "../../folder/docx/parse/line.ts";
 import { inWord } from "./looks.ts";
@@ -21,14 +22,21 @@ const look = (words: readonly string[]): string => (words.length === 0 ? "" : `[
 
 /** A row's tab stops from the page's left edge as look words from the margin: "tabs 88 pt, 160 pt right". */
 const SECTION_LINE = "⟦section break · next page⟧";
+const TABLE_LINE = "⟦table⟧";
 
 const tabs = (stops: readonly TabAt[], left: number): string[] =>
   stops.length === 0
     ? []
     : [`tabs ${stops.map((s) => `${Math.round(s.at - left)} pt${s.right ? " right" : ""}`).join(", ")}`];
 
+/** A table's lines: its ⟦table⟧ line, which says whether its first row is its header row, then a line a row. */
+function tableLines(b: Extract<WordBlock, { k: "table" }>): string[] {
+  const head = `[${b.header ? "header row" : "no header row"}] ${TABLE_LINE}`;
+  return [head, ...b.rows.map((r) => rowText(null, r.map((c) => [c])))];
+}
+
 /** A block's body.md line; `left`: the left margin, from which a row's tab stops are set. */
-function lineOf(b: WordBlock, left: number): string {
+function lineOf(b: Exclude<WordBlock, { k: "table" }>, left: number): string {
   if (b.k === "section") return `[${setupWords(b.setup)}] ${SECTION_LINE}`;
   const page = b.newPage === true ? ["page break before"] : [];
   if (b.k === "row") {
@@ -62,19 +70,23 @@ export function setupWords(s: PageSetup): string {
 }
 
 /**
- * body.md's lines: the blocks, each section's rows' tab stops from its own left margin, then the end line with the last
- * section's page set-up; `first`: the starter's one anchor.
+ * body.md's lines: the blocks, each section's rows' tab stops from its own left margin, an empty line between two
+ * tables, then the end line with the last section's page set-up. `first`, the starter's one anchor, goes on the first
+ * line that is no table's, or alone after the last table: a new table goes before or after the starter's paragraph.
  */
 export function bodyText(blocks: readonly WordBlock[], setup: PageSetup, first: string): string {
   const ends = blocks.flatMap((b) => (b.k === "section" ? [b.setup] : []));
   let section = 0;
-  const lines = blocks.map((b) => {
+  let anchored = false;
+  const lines = blocks.flatMap((b, k) => {
     const left = (ends[section] ?? setup).margins.left;
     if (b.k === "section") section++;
-    return lineOf(b, left);
+    if (b.k === "table") return [...(blocks[k - 1]?.k === "table" ? [""] : []), ...tableLines(b)];
+    const line = anchored ? lineOf(b, left) : `${first} ${lineOf(b, left)}`;
+    anchored = true;
+    return [line];
   });
-  const [head = "", ...rest] = lines;
-  return [`${first} ${head}`, ...rest, `[${setupWords(setup)}] ${END_LINE}`].join("\n") + "\n";
+  return [...lines, ...(anchored ? [] : [first]), `[${setupWords(setup)}] ${END_LINE}`].join("\n") + "\n";
 }
 
 /** A style's line with the look's face, colour, spacing and alignment in place of its own; others kept. */

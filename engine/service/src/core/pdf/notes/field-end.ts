@@ -111,7 +111,7 @@ export function atFieldEnd(
   const all = [...contentOn(model, page), ...notes, ...taken]
     .filter((r) => overlaps(r, near) && !own.some((o) => same(o, r)))
     .concat(value);
-  const lines = new Set(page.strokes);
+  const lines = new Set<Area>(page.strokes);
   const area = bounds(page);
   const onPage = (c: Area): boolean =>
     c.x0 >= area.x0 + EDGE &&

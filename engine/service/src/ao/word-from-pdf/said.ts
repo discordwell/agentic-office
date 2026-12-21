@@ -105,7 +105,7 @@ export function saidOf(
   const title = count("title") === 0 ? "" : count("subtitle") > 0 ? "a title and subtitle, " : "a title, ";
   const ocr = "reading them needs OCR, which ao does not do.";
   return [
-    `${names.file}: made from ${names.source} (${plural(names.pages, "page")}): ${title}${plural(count("heading"), "heading")}, ${plural(count("paragraph"), "paragraph")}, ${plural(listCount(blocks), "list")}.`,
+    `${names.file}: made from ${names.source} (${plural(names.pages, "page")}): ${title}${plural(count("heading"), "heading")}, ${plural(count("paragraph"), "paragraph")}, ${plural(listCount(blocks), "list")}${count("table") === 0 ? "" : `, ${plural(count("table"), "table")}`}.`,
     `Its page set-up is the PDF's: ${setupSaid(sections)}${body === null ? "" : `; body text ${body}`}.`,
     ...aboutPages(
       not.scans,
@@ -120,7 +120,7 @@ export function saidOf(
     ),
     ...not.tables.map(
       (t) =>
-        `The table on page ${t.page} (${plural(t.rows, "row")}) is written as paragraphs, a row a paragraph, its cells apart by tabs: rebuild it as a table in body.md.`,
+        `The table on page ${t.page} (${plural(t.rows, "row")}) is not a table in the Word file: its words do not line up into columns ao can read with confidence, so it is written as paragraphs, a row a paragraph, its cells apart by tabs.`,
     ),
     ...aboutPages(
       not.columns,

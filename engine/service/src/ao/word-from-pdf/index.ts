@@ -1,7 +1,7 @@
 // @agentic-office/service/ao/word-from-pdf: a Word file's text form read from a PDF's model, for ao new --from. No
-// renderer and no OCR: the PDF reader's lines and blocks (core/pdf/read) give the words, headings, lists and page
-// set-up; folder.ts writes them as the lines a body.md save and a styles.md save take, so the one Word writer writes
-// the file. A page that is a picture of a page has no words to give, and says so.
+// renderer and no OCR: the PDF reader's lines and blocks (core/pdf/read) give the words, headings, lists, tables and
+// page set-up; folder.ts writes them as the lines a body.md save and a styles.md save take, so the one Word writer
+// writes the file. A page that is a picture of a page has no words to give, and says so.
 import { PDF_ENCRYPTED_WORDS, type PdfEngine } from "@agentic-office/contracts";
 import type { Entropy } from "@agentic-office/types";
 import { mintPdfAnchors } from "../../core/anchors/index.ts";

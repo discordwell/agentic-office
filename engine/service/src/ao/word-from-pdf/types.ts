@@ -44,7 +44,14 @@ export type WordBlock = (
       readonly label: string;
       readonly text: readonly InlineToken[];
     }
-  /** A table's row, its cells apart by tabs, until tables are carried as tables. */
+  /** A table: its rows of cells, each cell's words, and whether its first row is its header row. */
+  | {
+      readonly k: "table";
+      readonly page: number;
+      readonly rows: readonly (readonly (readonly InlineToken[])[])[];
+      readonly header: boolean;
+    }
+  /** A row of a table not read as a grid, its cells apart by tabs. */
   | {
       readonly k: "row";
       readonly page: number;
@@ -104,7 +111,7 @@ export interface FontSwap {
 export interface NotCarried {
   /** Pages that are pictures of a page: no words to read. */
   readonly scans: readonly number[];
-  /** Tables, each written as paragraphs, a row a paragraph, by page and row count. */
+  /** Tables whose words do not fall into columns, each written as paragraphs, a row a paragraph, by page and rows. */
   readonly tables: readonly { readonly page: number; readonly rows: number }[];
   /** Pages set in two columns or more, read down each column and laid as one. */
   readonly columns: readonly number[];

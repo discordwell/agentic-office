@@ -8,6 +8,7 @@ import type { OutlineItem } from "@agentic-office/contracts";
 import type { PdfModel, TextLine, TextSpan } from "../../core/pdf/read/index.ts";
 import { displaySize } from "../../core/pdf/read/pages.ts";
 import { cellsOf, columnEdge, linesApart, stopsOf, turned, type Cell } from "./breaks.ts";
+import { gridOf } from "./grid.ts";
 import type { Unit } from "./read.ts";
 import { headingSpace, ownBefore, spacingOf } from "./spacing.ts";
 import { faceReader, joined, mainFace, plainText, unitTokens } from "./text.ts";
@@ -25,6 +26,7 @@ export interface Shaped {
   readonly after: number | null;
   /** The space before and after the title and each heading level, in points; null unmeasured. */
   readonly space: ReadonlyMap<HeadingLevel | "title" | "subtitle", { before: number | null; after: number | null }>;
+  /** The tables not read as grids, written a row a paragraph, by page and row count. */
   readonly tables: readonly { readonly page: number; readonly rows: number }[];
 }
 
@@ -198,6 +200,13 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
       return;
     }
     if (u.k === "table") {
+      const page = model.pages[u.page - 1];
+      const grid = page === undefined ? null : gridOf(u.lines, page, body ?? own, face);
+      if (grid !== null) {
+        const rows = grid.rows.map((r) => r.map((c) => c.text));
+        blocks.push({ k: "table", page: u.page, rows, header: grid.header });
+        return;
+      }
       const rows = rowsOf(u.lines);
       const stops = stopsOf(rows);
       tables.push({ page: u.page, rows: rows.length });

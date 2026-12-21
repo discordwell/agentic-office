@@ -62,11 +62,17 @@ class Tokens {
 }
 
 /**
- * A line's words from character `cut`, each span's against `own`: bold or italic where the unit's own face is not. The
- * line's text spaces its words; the spans hold its characters in the same order. The characters a box drawn over them
- * hides are left out, as no reader of the page sees them.
+ * A line's words from character `cut` to before `end`, each span's against `own`: bold or italic where the unit's own
+ * face is not. The line's text spaces its words; the spans hold its characters in the same order. The characters a box
+ * drawn over them hides are left out, as no reader of the page sees them.
  */
-function lineTokens(line: TextLine, cut: number, own: Face, face: (s: TextSpan) => Face): Tokens {
+function lineTokens(
+  line: TextLine,
+  cut: number,
+  own: Face,
+  face: (s: TextSpan) => Face,
+  end = line.text.length,
+): Tokens {
   const t = new Tokens();
   const text = line.text;
   const hidden = (k: number): boolean => line.covered.some((c) => k >= c.from && k < c.to);
@@ -77,7 +83,7 @@ function lineTokens(line: TextLine, cut: number, own: Face, face: (s: TextSpan) 
   // What is seen on each side of hidden characters is parted by one space, never joined into one word or two spaces.
   let gap = false;
   const seen = (k: number): boolean => {
-    if (k < cut) return false;
+    if (k < cut || k >= end) return false;
     if (hidden(k)) gap = true;
     else if (/\s/u.test(text[k] ?? "")) return !spaced();
     else if (gap && !spaced()) t.push(" ", []);
@@ -141,6 +147,39 @@ export function unitTokens(
     out = joined(out, lineTokens(l, k === 0 ? cut : 0, own, face).out);
   });
   return trimmed(out);
+}
+
+/** A part of a line: its characters from `from` to before `to`. */
+export interface LinePart {
+  readonly line: TextLine;
+  readonly from: number;
+  readonly to: number;
+}
+
+/** Parts of lines as one paragraph's tokens, as unitTokens joins whole lines. */
+export function partTokens(parts: readonly LinePart[], own: Face, face: (s: TextSpan) => Face): InlineToken[] {
+  let out: InlineToken[] = [];
+  for (const p of parts) out = joined(out, lineTokens(p.line, p.from, own, face, p.to).out);
+  return trimmed(out);
+}
+
+/**
+ * Where each character of a line's text is drawn, its left and right, as its span sets it; null for a space the text
+ * has between words that no span draws. The walk is lineTokens': spans in order, the text's spaces between them.
+ */
+export function charXs(line: TextLine): (readonly [number, number] | null)[] {
+  const text = line.text;
+  const out: (readonly [number, number] | null)[] = Array.from({ length: text.length }, () => null);
+  let i = 0;
+  for (const span of line.spans)
+    for (let k = 0; k < span.text.length; k++) {
+      const ch = span.text[k];
+      while (i < text.length && text[i] !== ch && /\s/u.test(text[i] ?? "")) i++;
+      if (text[i] !== ch) continue;
+      out[i] = [span.xs[2 * k] ?? 0, span.xs[2 * k + 1] ?? 0];
+      i++;
+    }
+  return out;
 }
 
 /** Tokens without the spaces at their two ends. */
