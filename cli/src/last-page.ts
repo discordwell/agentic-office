@@ -7,13 +7,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { plural } from "@agentic-office/contracts/view";
-import { pdfiumEngine } from "@agentic-office/runtime/pdf";
-import { officeConverter, openDrawing } from "@agentic-office/service/render";
-import { aoHost } from "@agentic-office/host/host";
 import { writeAtomic, type Paths } from "@agentic-office/host/state";
+import { laidPages } from "./laid-pages.ts";
 import type { Limit } from "./limit.ts";
 import { bodyLinesIn, bodyLinesOf, folderLines, pageAnchors } from "./page-lines.ts";
-import { wordLook } from "@agentic-office/service/print";
 
 /** A last page is short when its lines are at most this share of the page before it's. */
 const SHORT = 1 / 4;
@@ -38,29 +35,10 @@ export async function shortLastPage(
   limit: Limit,
 ): Promise<string[]> {
   if (!isNew(p, base) || !existsSync(join(p.folder, "body.md"))) return [];
-  const transport = aoHost().converter(env, limit);
-  if (transport === null) return [];
-  const engine = pdfiumEngine();
-  let pages: string[][];
-  try {
-    const bytes = new Uint8Array(readFileSync(p.file));
-    const clean = wordLook(bytes, "clean");
-    const drawn = await openDrawing(
-      { name: p.name, bytes: typeof clean === "string" ? bytes : clean },
-      { converter: officeConverter(transport), engine },
-      limit.left(),
-    );
-    if (!drawn.ok) return [];
-    // The lines that repeat on most pages, a header's and a footer's, are not counted.
-    pages = bodyLinesOf(
-      drawn.value.pages.map((g) => ({ page: g.page, lines: g.lines.map((l) => l.text) })),
-    );
-    drawn.value.close();
-  } catch {
-    return [];
-  } finally {
-    await engine.close();
-  }
+  const laid = await laidPages(p.name, new Uint8Array(readFileSync(p.file)), env, limit);
+  if (laid === null) return [];
+  // The lines that repeat on most pages, a header's and a footer's, are not counted.
+  const pages = bodyLinesOf(laid.map(({ page, lines }) => ({ page, lines })));
   const n = pages.length;
   const lines = pages.at(-1)?.length ?? 0;
   if (lines === 0 || lines > (pages.at(-2)?.length ?? 0) * SHORT) return [];

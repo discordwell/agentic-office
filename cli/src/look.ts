@@ -27,6 +27,7 @@ import {
   NO_PAGES,
   wordPages,
 } from "./page-lines.ts";
+import { footLines, pushedFeet } from "./typed-foot.ts";
 import { unshownOnPages } from "./unshown.ts";
 import { writtenTableNotes } from "./written-tables.ts";
 import { lookWide } from "./wide-tables.ts";
@@ -199,7 +200,14 @@ export async function aoLook(
     const numbers = drawn.value.pages.map((g) => g.page);
     const feet = word ? bodyFeetOf(drawn.value.pages) : [];
     const steps = word ? bodyStepsOf(drawn.value.pages) : [];
-    const { anchors, breaks } = word ? wordPages(body, numbers, p.folder, feet, steps) : NO_PAGES;
+    const typed =
+      word && view.bytes === null
+        ? await pushedFeet(p, seed?.bytes ?? null, drawn.value.pages, env, limit)
+        : [];
+    const named = typed.map((t) => t.page);
+    const { anchors, breaks } = word
+      ? wordPages(body, numbers, p.folder, feet, steps, named)
+      : NO_PAGES;
     const changed = word
       ? changedPages(p.state, body, view.pages === null && late.length === 0)
       : [];
@@ -232,6 +240,7 @@ export async function aoLook(
       ...marked,
       read,
       ...pages,
+      ...footLines(typed),
       ...breaks,
       ...tables,
       ...some,

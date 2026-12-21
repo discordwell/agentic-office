@@ -90,7 +90,7 @@ export function writtenEntries(file: string): string[] {
 const esc = (s: string): string => s.replace(/[\\()]/gu, (c) => `\\${c}`);
 
 /** A PDF whose pages draw these lines of text, one under the other. */
-function textPdf(pages: readonly (readonly string[])[]): Uint8Array {
+export function textPdf(pages: readonly (readonly string[])[]): Uint8Array {
   const kids = pages.map((_, i) => `${4 + 2 * i} 0 R`).join(" ");
   return pdfBytes([
     "<< /Type /Catalog /Pages 2 0 R >>",

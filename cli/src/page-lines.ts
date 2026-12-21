@@ -16,7 +16,8 @@ export interface PageText {
   readonly feet?: readonly number[];
 }
 
-const norm = (s: string): string =>
+/** A line's words in small letters, its punctuation and marks as spaces. */
+export const norm = (s: string): string =>
   s
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
@@ -24,7 +25,7 @@ const norm = (s: string): string =>
 /** A roman numeral, as a front matter's header or footer numbers its pages. */
 const ROMAN = /^m{0,4}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})$/u;
 /** A line with its numbers, roman ones too, made one sign, as a header's page number differs from page to page. */
-const shape = (s: string): string =>
+export const shape = (s: string): string =>
   norm(s)
     .split(" ")
     .map((w) => (w !== "" && ROMAN.test(w) ? "#" : w.replace(/\p{N}+/gu, "#")))
@@ -699,7 +700,7 @@ export const NO_PAGES: WordPages = { anchors: [], breaks: [] };
 
 /**
  * `body`: each drawn page's words, `pages` its number, `feet` how far down each runs and `steps` its step from one
- * line to the next.
+ * line to the next; `said`: the pages another note names already.
  */
 export function wordPages(
   body: readonly (readonly string[])[],
@@ -707,6 +708,7 @@ export function wordPages(
   folder: string,
   feet: readonly (number | null)[] = [],
   steps: readonly (number | null)[] = [],
+  said: readonly number[] = [],
 ): WordPages {
   const lines = folderLines(folder);
   const spans = pageSpans(body, lines);
@@ -717,9 +719,10 @@ export function wordPages(
     ...strandedNotes(pages, spans, lines),
   ];
   // One note a page: a page a table's note names is not named again for a section's end.
-  const named = new Set(
-    tables.flatMap((t) => [...t.matchAll(/\bpage (\d+)\b/gu)].map((m) => Number(m[1]))),
-  );
+  const named = new Set([
+    ...said,
+    ...tables.flatMap((t) => [...t.matchAll(/\bpage (\d+)\b/gu)].map((m) => Number(m[1]))),
+  ]);
   const drawn = body.map((b) => b.length);
   const tails = strandedTails(pages, spans, lines, drawn, named);
   const tailed = tails.map((t) => Number(/^page (\d+):/u.exec(t)?.[1]));

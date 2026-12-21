@@ -58,6 +58,7 @@ import { filesUnder } from "@agentic-office/host/store";
 import { cameFrom, shellInside } from "./shell-folder.ts";
 import { takenFile, takesIn, type Turned } from "./take.ts";
 import { turnedAgain, turnedBeside, withHeld } from "./turned-beside.ts";
+import { savedFeet } from "./typed-foot.ts";
 import { versionWritten } from "./versions.ts";
 import { isScratch, scratchLeft, scratchOut, withScratchNote, workingLine } from "./working.ts";
 
@@ -532,7 +533,13 @@ async function saved(
   const { dropped, gone } = counted.laid ?? laid;
   const written = [...new Set([...laid.written, ...(counted.laid?.written ?? [])])].sort(inFolderOrder);
   const lost = [...laid.lost, ...(counted.laid?.lost ?? [])];
-  const ending = after === before ? [] : await shortLastPage(p, t.base, env, limit);
+  const ending =
+    after === before
+      ? []
+      : [
+          ...(await shortLastPage(p, t.base, env, limit)),
+          ...(await savedFeet(p, seed, env, limit)),
+        ];
   const turned = turnedAgain(p.folder, beside.held);
   const ok =
     turned.length === 0 &&
