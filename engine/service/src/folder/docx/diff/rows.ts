@@ -18,6 +18,7 @@ import { addedRuns, aligned, keptOnly, type Aligned } from "./columns.ts";
 import type { NewCell } from "./cells.ts";
 import { cellLooks, unmergeable } from "./cell-looks.ts";
 import { freshRow, rowAbove } from "./row-new.ts";
+import { widthRefusal } from "./row-width.ts";
 
 export interface TableRun {
   /** null: rows with no table above them, a new table. */
@@ -323,15 +324,8 @@ export function diffTable(
       if (diffRow(view, e, ctx, out, above)) held.add(e);
     } else {
       held.add(e);
-      const said = `This row has ${rowLine(e).cells.length} cells and had ${baseRow(e).cells.length}. A column is added or deleted at one place in every row, with no other change to the table.`;
-      out.problems.push(
-        problem(
-          tableShape(said),
-          e.line.at,
-          rowText(null, rowLine(e).cells),
-          rowText(e.base?.anchor ?? null, baseRow(e).cells),
-        ),
-      );
+      const { refusal, instead } = widthRefusal(baseRow(e), rowLine(e));
+      out.problems.push(problem(refusal, e.line.at, rowText(null, rowLine(e).cells), instead));
     }
   }
   for (const e of paired) if (!held.has(e)) heightChange(e, out);
