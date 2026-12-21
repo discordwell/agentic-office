@@ -14,8 +14,8 @@ export interface BlockCtx {
   readonly slide: string;
   /** The new slide's file the slide anchor stands for, or null on a slide that exists. */
   readonly after: string | null;
-  /** deck.md's usual colours of a text piece, `words X on Y`, which a new line's colours are told from. */
-  readonly usual: string | null;
+  /** What deck.md says is behind a text piece with no fill of its own, which a new line's fill is told from. */
+  readonly behind: string | null;
 }
 
 const field = (it: ItemNode, key: string): string | undefined =>
@@ -216,7 +216,7 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
       c.slide,
       c.after,
     );
-    const facts = boxFacts({ ...c, line: p.line, key, lines: at.lines }, p, c.usual, problems);
+    const facts = boxFacts({ ...c, line: p.line, key, lines: at.lines }, p, c.behind, problems);
     return facts === null ? [] : [{ ...add, makes: key }, ...facts];
   }
   if (p.kind === "table") {

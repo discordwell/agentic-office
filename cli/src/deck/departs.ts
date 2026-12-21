@@ -196,11 +196,21 @@ export interface Departed {
   readonly quiet: ReadonlyMap<string, number>;
 }
 
-/** The words' colours most text pieces have, which only the other pieces' lines name. */
-function usualColors(colors: ReadonlyMap<PieceModel, WordsOn>): string | null {
-  const counts = new Map<string, number>();
-  for (const { fact } of colors.values()) counts.set(fact, (counts.get(fact) ?? 0) + 1);
-  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+/** What deck.md's line of the usual colours adds where the pieces that have them are filled with what is behind. */
+export const OWN_FILL = ", its own fill";
+
+/**
+ * The words' colours most text pieces have, which only the other pieces' lines name; `own`: most of those pieces
+ * have what the words are on as a fill of their own, so a new piece gets it only by a fill too.
+ */
+function usualColors(colors: ReadonlyMap<PieceModel, WordsOn>): { fact: string; own: boolean } | null {
+  const counts = new Map<string, { all: number; own: number }>();
+  for (const { fact, own } of colors.values()) {
+    const n = counts.get(fact) ?? { all: 0, own: 0 };
+    counts.set(fact, { all: n.all + 1, own: n.own + (own ? 1 : 0) });
+  }
+  const [fact, n] = [...counts].sort((a, b) => b[1].all - a[1].all)[0] ?? [];
+  return fact === undefined || n === undefined ? null : { fact, own: n.own * 2 > n.all };
 }
 
 interface LineCtx {
@@ -281,7 +291,8 @@ export function withDepartures(
       sf === null ? [] : [...colorFacts(behind, sf, colorsOf(deck.model, i))],
     ),
   );
-  const usual = usualColors(colors);
+  const most = usualColors(colors);
+  const usual = most?.fact ?? null;
   const views = new Map(pairs.map(([v, m]) => [m, v] as const));
   const lone =
     was === null
@@ -352,7 +363,7 @@ export function withDepartures(
     ...(usual === null
       ? []
       : [
-          `A text piece's ${usual.replace(/^words /u, "words are ")}, unless its line names other colours.`,
+          `A text piece's ${usual.replace(/^words /u, "words are ")}${most?.own === true ? OWN_FILL : ""}, unless its line names other colours.`,
         ]),
   ];
   const bands = new Map(

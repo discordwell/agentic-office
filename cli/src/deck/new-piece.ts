@@ -59,19 +59,18 @@ function boxSize(at: NewPieceAt, p: PieceNode, problems: Problem[]): Change[] {
 
 /**
  * A new text box's `words X on Y`: its words' colour, and a fill of its own where Y is a colour other than what deck.md
- * says is behind a text piece's words (`usual`); a Y that says what was sampled is what is behind, no fill. Null where a
- * part names no colour, named in `problems`.
+ * says is behind a text piece with no fill (`behind`; null where its text pieces are filled, so Y is always a fill); a
+ * Y that says what was sampled is what is behind, no fill. Null where a part names no colour, named in `problems`.
  */
 function boxColours(
   fact: string | undefined,
-  usual: string | null,
+  behind: string | null,
   at: Problem["at"],
   problems: Problem[],
 ): Record<string, string> | null {
   const m = fact === undefined ? null : WORDS_ON.exec(fact);
   if (m === null) return {};
   const [on, ...said] = (m[2] ?? "").split(" ");
-  const behind = WORDS_ON.exec(usual ?? "")?.[2]?.split(" ")[0];
   const asked = [
     ["color", m[1] ?? ""],
     ...(said.length > 0 || on === behind ? [] : [["fill", on ?? ""]]),
@@ -98,7 +97,7 @@ function boxColours(
 export function boxFacts(
   at: NewPieceAt & { readonly lines: readonly number[] },
   p: PieceNode,
-  usual: string | null,
+  behind: string | null,
   problems: Problem[],
 ): Change[] | null {
   const where = { file: at.file, line: at.line, lines: at.lines };
@@ -110,7 +109,7 @@ export function boxFacts(
     });
     return null;
   }
-  const set = boxColours(p.facts.find((f) => WORDS_ON.test(f)), usual, where, problems);
+  const set = boxColours(p.facts.find((f) => WORDS_ON.test(f)), behind, where, problems);
   if (set === null) return null;
   const anchor = pieceToken(at.key);
   const said = [

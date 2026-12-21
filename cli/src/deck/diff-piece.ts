@@ -31,6 +31,8 @@ export interface PieceCtx {
   readonly cellsNow: ReadonlyMap<string, string>;
   /** deck.md's usual colours of a text piece, `words X on Y`, which a line that names none has. */
   readonly usual: string | null;
+  /** What deck.md says is behind a text piece with no fill of its own, which a new line's fill is told from. */
+  readonly behind: string | null;
 }
 
 /** A table line's fact when its first row is not marked as the header row. */

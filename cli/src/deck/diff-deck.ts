@@ -43,7 +43,16 @@ interface Now {
 }
 
 /** deck.md's line of a text piece's usual colours (departs.ts), which a piece line that names none has. */
-const USUAL = /^A text piece's words are (.+), unless its line names other colours\.$/mu;
+const USUAL = /^A text piece's words are (.+?)(, its own fill)?, unless its line names other colours\.$/mu;
+
+/**
+ * What deck.md says is drawn behind a text piece's words where the piece has no fill of its own: the usual colours'
+ * `on`, or null where the pieces that have them are each filled with it, so nothing says what is behind a new one.
+ */
+function behindOf(deckMd: string): string | null {
+  const m = USUAL.exec(deckMd);
+  return m === null || m[2] !== undefined ? null : (/ on (\S+)/u.exec(m[1] ?? "")?.[1] ?? null);
+}
 
 /** The slide files now, in name order, each with the base slide its head names. */
 function slidesNow(base: DeckBase, files: ReadonlyMap<string, string>, problems: Problem[]): Now[] {
@@ -218,6 +227,7 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
       footers: base.footers,
       held,
       usual: usual === undefined ? null : `words ${usual}`,
+      behind: behindOf(deckMd),
     };
     const was = footer === null ? b.doc : withFooter(b.doc, x.doc, footer);
     changes.push(...slideChanges(ctx, was, x.doc, problems));
@@ -283,8 +293,7 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
             : before === undefined
               ? ""
               : `, after the new slide ${q(before)}`;
-    const said = usual === undefined ? null : `words ${usual}`;
-    const made = newSlide(x.file, x.doc, { ...base, gets, usual: said, held }, problems, where);
+    const made = newSlide(x.file, x.doc, { ...base, gets, behind: behindOf(deckMd), held }, problems, where);
     // A row or paragraph moved onto a new slide is deleted where it was only with the slide's add.
     const onIt = [
       ...anchorsUnder(x.doc.pieces),

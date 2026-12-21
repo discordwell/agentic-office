@@ -39,6 +39,8 @@ interface Paint {
   readonly rgb: string | null;
   readonly from: string | null;
   readonly name?: string;
+  /** The paint is the piece's own fill, not something drawn behind it. */
+  readonly own?: true;
 }
 
 const WHITE: Paint = { rgb: "FFFFFF", from: null };
@@ -153,7 +155,7 @@ function behind(
   const [x, y] = [area.x + area.w / 2, area.y + area.h / 2];
   const own = all[at];
   const mine = own === undefined ? null : paintOf(c, own[0], own[1], area, colors, "its own");
-  if (mine !== null) return mine;
+  if (mine !== null) return { ...mine, own: true };
   const [layout, master] = [layoutOf(c.deck, s), masterOf(c.deck, s)];
   const framed = (ps: readonly PieceModel[]): Framed[] => [...ps].reverse().map((q) => [q, q.box]);
   const drawn: [readonly Framed[], string][] = [[all.slice(0, at).reverse(), "the slide's"]];
@@ -230,6 +232,8 @@ const UNSEEN = 1.5;
 /** A text piece's colours: its line's `words X on Y` fact, and the ⚑ line of words a viewer cannot read, or null. */
 export interface WordsOn {
   readonly fact: string;
+  /** What the words are on is the piece's own fill. */
+  readonly own: boolean;
   readonly flag: string | null;
 }
 
@@ -262,7 +266,7 @@ export function colorFacts(
     if (main === undefined) return;
     const on = behind(c, sf.slide, all, at, area, colors);
     const fact = `words ${words.map((w) => w.said).join(", ")} on ${paintText(on)}`;
-    out.set(p, { fact, flag: unseen(main, on, colors, fact) });
+    out.set(p, { fact, own: on.own === true, flag: unseen(main, on, colors, fact) });
   });
   return out;
 }

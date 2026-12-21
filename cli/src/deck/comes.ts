@@ -14,8 +14,8 @@ type Layouts = Readonly<Record<string, readonly string[]>>;
 /** The base's layouts, and the number, date and footer the new slide gets (null: the base does not say). */
 export type Placing = Pick<DeckBase, "layouts" | "footers"> & {
   readonly gets: ReadonlySet<string> | null;
-  /** deck.md's usual colours of a text piece, `words X on Y`, which a new line's colours are told from. */
-  readonly usual: string | null;
+  /** What deck.md says is behind a text piece with no fill of its own, which a new line's fill is told from. */
+  readonly behind: string | null;
   /** The base's slides' files that hold a piece of each kind, by its name (kinds.ts). */
   readonly held?: ReadonlyMap<string, readonly string[]>;
 };

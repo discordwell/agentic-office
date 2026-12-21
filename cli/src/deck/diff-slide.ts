@@ -198,7 +198,7 @@ function placeholderFill(
     problems.push({ at, why: holdsWhy(p.label, own.anchor ?? "") });
     return [];
   }
-  const into = { file: c.file, slide: c.slide, after: null, usual: c.usual };
+  const into = { file: c.file, slide: c.slide, after: null, behind: c.behind };
   const built = formFill(into, p, { slot, gone: own, relaid }, problems);
   if (built !== null) return built;
   if (slot?.anchor == null && texts.length > 0 && !relaid) {
@@ -316,7 +316,7 @@ export function slideChanges(
     });
   regrouped(c.file, base, now, problems);
   const own: Problem[] = [];
-  const blocks = newBlocks({ file: c.file, slide: c.slide, after: null, usual: c.usual }, fresh, own);
+  const blocks = newBlocks({ file: c.file, slide: c.slide, after: null, behind: c.behind }, fresh, own);
   problems.push(...own);
   // A new piece not added: its line is refused, and no change adds it.
   const refused = fresh.filter(
