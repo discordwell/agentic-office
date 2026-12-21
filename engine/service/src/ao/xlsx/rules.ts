@@ -195,9 +195,59 @@ function twinEdits(twins: readonly RuleLine[], lines: readonly RuleLine[], edits
 }
 
 /**
+ * The rules with the same words (`rules`) that lost their lines to a stray line on their cells: the stray is that rule
+ * with its words changed. A rule may be one only while no line with the old words is left for it, as that line is the
+ * rule moved.
+ */
+function rewordedOf(
+  rules: readonly RuleLine[],
+  lines: readonly RuleLine[],
+  strays: readonly RuleLine[],
+  reworded: Map<RuleLine, RuleLine>,
+): Set<RuleLine> {
+  const lost = rules.filter((b) => !lines.some((l) => same(l.areas, b.areas)));
+  const free = lines.filter((l) => !rules.some((b) => same(l.areas, b.areas)));
+  const out = new Set<RuleLine>();
+  for (const b of lost) {
+    if (out.size >= lost.length - free.length) break;
+    const mine = strays.filter(
+      (s) => s.sheet === b.sheet && s.kind === b.kind && meets(s.areas, b.areas) && !reworded.has(s),
+    );
+    const stray = mine.find((s) => same(s.areas, b.areas)) ?? mine[0];
+    if (stray === undefined) continue;
+    reworded.set(stray, b);
+    out.add(b);
+  }
+  return out;
+}
+
+/** One rule's lines as a move to the cells they name together, or its removal when it has none. */
+function movedEdit(b: RuleLine, lines: readonly RuleLine[], edits: SheetEdit[]): void {
+  const to = lines
+    .flatMap((l) => l.areas)
+    .filter((a, i, all) => all.findIndex((x) => same([x], [a])) === i);
+  if (!same(to, b.areas))
+    edits.push(
+      moveEdit(
+        b,
+        to,
+        lines.map((l) => l.line),
+      ),
+    );
+}
+
+/** The lines by what they say and where: rules with the same words on one sheet together, in their order. */
+function byKey(rules: readonly RuleLine[]): Map<string, RuleLine[]> {
+  const out = new Map<string, RuleLine[]>();
+  for (const r of rules) out.set(keyOf(r), [...(out.get(keyOf(r)) ?? []), r]);
+  return out;
+}
+
+/**
  * Each rule whose lines now cover other cells, as a move to the cells they name together; one whose words no line
- * holds is removed; a list's line with other choices on the list's cells gives it those. A list's line whose words no
- * rule of the sheet has makes a new list; any other such line is a problem: a save makes no other new rule.
+ * holds is removed; a list's line with other choices on the list's cells gives it those, and leaves another list with
+ * the same choices as it is. A list's line whose words no rule of the sheet has makes a new list; any other such line
+ * is a problem: a save makes no other new rule.
  */
 export function ruleEdits(
   base: readonly RuleLine[],
@@ -205,36 +255,17 @@ export function ruleEdits(
   edits: SheetEdit[],
   problems: Problem[],
 ): void {
-  const byWords = new Map<string, RuleLine[]>();
-  for (const r of now) byWords.set(keyOf(r), [...(byWords.get(keyOf(r)) ?? []), r]);
-  const known = new Set(base.map(keyOf));
-  const strays = now.filter((r) => !known.has(keyOf(r)));
-  // A stray line on a rule's own cells is that rule with its words changed: a list's choices, or a problem.
+  const byWords = byKey(now);
+  const groups = byKey(base);
+  const strays = now.filter((r) => !groups.has(keyOf(r)));
   const reworded = new Map<RuleLine, RuleLine>();
-  for (const b of base) {
-    const lines = byWords.get(keyOf(b)) ?? [];
-    const twin = base.filter((x) => keyOf(x) === keyOf(b)).length > 1;
-    const stray = strays.find(
-      (s) =>
-        s.sheet === b.sheet && s.kind === b.kind && meets(s.areas, b.areas) && !reworded.has(s),
-    );
-    if (lines.length === 0 && stray !== undefined) reworded.set(stray, b);
-    else if (twin) {
-      const twins = base.filter((x) => keyOf(x) === keyOf(b));
-      if (twins[0] === b) twinEdits(twins, lines, edits);
-    } else {
-      const to = lines
-        .flatMap((l) => l.areas)
-        .filter((a, i, all) => all.findIndex((x) => same([x], [a])) === i);
-      if (!same(to, b.areas))
-        edits.push(
-          moveEdit(
-            b,
-            to,
-            lines.map((l) => l.line),
-          ),
-        );
-    }
+  for (const [key, rules] of groups) {
+    const lines = byWords.get(key) ?? [];
+    const taken = rewordedOf(rules, lines, strays, reworded);
+    const rest = rules.filter((b) => !taken.has(b));
+    const only = rules.length === 1 ? rest[0] : undefined;
+    if (only !== undefined) movedEdit(only, lines, edits);
+    else twinEdits(rest, lines, edits);
   }
   for (const r of strays) {
     const b = reworded.get(r);
