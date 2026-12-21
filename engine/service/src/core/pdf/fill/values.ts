@@ -75,7 +75,7 @@ const notAChoice = (f: FieldModel, cx: ValueContext, sent: string): ValueRead =>
 
 const sentText = (v: FillValue): string => {
   if (v.t === "text") return v.text;
-  if (v.t === "check") return String(v.on);
+  if (v.t === "check") return v.on ? "checked" : "unchecked";
   return v.t === "choose" ? v.exports.join(", ") : "null";
 };
 
@@ -224,10 +224,11 @@ export function textValue(f: FieldModel, cx: ValueContext, sent: string): ValueR
 function checkboxValue(f: FieldModel, cx: ValueContext, v: FillValue): ValueRead {
   // Boxes of one field that turn on under different names are one choice among them, chosen as a radio's is.
   if (new Set(f.widgets.flatMap((w) => w.onState ?? [])).size > 1) return radioValue(f, cx, v);
-  const on = f.widgets.map((w) => w.onState).find((s) => s !== null) ?? null;
+  // A box with no look for its states turns on as /Yes, the name ISO 32000-1 12.7.4.2.3 asks for; the save draws it.
+  const on = f.widgets.map((w) => w.onState).find((s) => s !== null) ?? "/Yes";
   if (v.t === "clear" || (v.t === "check" && !v.on))
     return done({ k: "state", state: "/Off" }, null);
-  if (v.t !== "check" || on === null) return notAChoice(f, cx, sentText(v));
+  if (v.t !== "check") return notAChoice(f, cx, sentText(v));
   return done({ k: "state", state: on }, null);
 }
 

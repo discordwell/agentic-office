@@ -4,13 +4,21 @@
 // there already, so every viewer reads and draws the state the write sets. The look of the state set draws by itself:
 // PDFKit, which Preview draws with, takes a look's fonts from its own /Resources only, never from the form's /DR, and
 // draws no glyph whose font is not there (a ZapfDingbats tick, though NeedAppearances is true).
+import type { WidgetModel } from "@agentic-office/contracts";
 import type { ObjRef } from "@agentic-office/types";
 import { blankOnStates, opsOf, PAINTS } from "../form/widgets.ts";
-import { dictOf, refOf, type ObjectDoc, type PdfDict, type PdfValue } from "../objects/index.ts";
+import {
+  dictOf,
+  pdfDict,
+  refOf,
+  type ObjectDoc,
+  type PdfDict,
+  type PdfValue,
+} from "../objects/index.ts";
 import { latin1Bytes } from "../objects/syntax.ts";
 import { at, catalogOf } from "../read/index.ts";
 import { numbers } from "../read/values.ts";
-import { num } from "./appearance.ts";
+import { chrome, formLook, frame, num } from "./appearance.ts";
 
 /** One key of one object set to a value, or taken out with null. */
 export interface KeySet {
@@ -149,4 +157,22 @@ export function selfDrawn(
   );
   const raw = latin1Bytes(markDrawn(box, dot));
   return { ref, value: { t: "stream", v: { dict: new Map(kept), raw } } };
+}
+
+/**
+ * The looks of a widget that has none for its states (ISO 32000-1 12.5.5, 12.7.4.2.3): its on state's draws a tick (a
+ * dot for a radio button) over /MK's background and border, its Off look those alone, so a viewer shows the state the
+ * save sets without drawing the box itself.
+ */
+export function stateLooks(
+  doc: ObjectDoc,
+  widget: PdfValue | null,
+  w: WidgetModel,
+  dot: boolean,
+): { readonly on: PdfValue; readonly off: PdfValue } {
+  const { box, matrix } = frame(w);
+  const under = chrome(doc, widget, w, box);
+  const look = (ops: readonly string[]): PdfValue =>
+    formLook(box, matrix, pdfDict([]), ops.join("\n"));
+  return { on: look([...under, markDrawn([0, 0, box.w, box.h], dot)]), off: look(under) };
 }

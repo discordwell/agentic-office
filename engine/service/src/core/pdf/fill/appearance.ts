@@ -108,7 +108,13 @@ export function literalOf(bytes: readonly number[]): string {
   return `(${body})`;
 }
 
-function chrome(doc: ObjectDoc, widget: PdfValue | null, w: WidgetModel, box: Box): string[] {
+/** /MK's background and border, drawn in the widget's own space. */
+export function chrome(
+  doc: ObjectDoc,
+  widget: PdfValue | null,
+  w: WidgetModel,
+  box: Box,
+): string[] {
   const out: string[] = [];
   const bg = colorOps(w.look.fill, false);
   if (bg !== null) out.push(`q ${bg} 0 0 ${num(box.w)} ${num(box.h)} re f Q`);
@@ -319,7 +325,18 @@ export function appearance(
   // The frame draws no text, so its own fonts are not kept; anything else it uses is.
   const others = [...(kept?.resources ?? [])].filter(([k]) => k !== "Font");
   const resources = pdfDict([...others, ["Font", pdfDict([[font.name, font.entry]])]]);
-  const stream = pdfStream(
+  const stream = formLook(box, matrix, resources, content);
+  return { stream, size, cut, store, lines: runs.length, box };
+}
+
+/** A look of `box`, turned by `matrix` into the widget's rectangle, that draws `content` with `resources`. */
+export function formLook(
+  box: Box,
+  matrix: readonly number[] | null,
+  resources: PdfValue,
+  content: string,
+): PdfValue {
+  return pdfStream(
     [
       ["Type", pdfName("XObject")],
       ["Subtype", pdfName("Form")],
@@ -329,7 +346,6 @@ export function appearance(
     ],
     latin1Bytes(content),
   );
-  return { stream, size, cut, store, lines: runs.length, box };
 }
 
 /** The widget's /AP with /N set to `n`, its other appearances kept. */

@@ -1,7 +1,7 @@
 // The turn's one update: rebuilt from the turn's base with every write the plan holds. A field gets /V (a list /I too,
 // and a combo that has one); a box or radio each widget's /AS, its own appearances kept but a second on look that draws
-// nothing, which is named Off, and a new version of the look it shows where that look draws only with the form's /DR
-// (states.ts); a text, combo or list widget a new normal appearance, a new version of its
+// nothing, which is named Off, and a new version of the look it shows where that look draws only with the form's /DR,
+// or looks of its own for the state set and Off where it has none for its states (states.ts); a text, combo or list widget a new normal appearance, a new version of its
 // old /AP /N stream when that stream is its own, else a new object its /AP names; the datasets stream its spliced
 // packet; a widget whose fixed size was drawn smaller, or whose automatic multiline size PDFKit would cut, the size
 // drawn in its own /DA, and the form's own size back where an earlier save stored a smaller one; a box that cuts its
@@ -26,6 +26,7 @@ import {
   dictOf,
   newRef,
   pdfArray,
+  pdfDict,
   pdfName,
   pdfNum,
   pdfRef,
@@ -52,7 +53,7 @@ import {
   type FillBase,
   type FillRefused,
 } from "./types.ts";
-import { blankLooksOff, selfDrawn } from "./states.ts";
+import { blankLooksOff, selfDrawn, stateLooks } from "./states.ts";
 import { textBytes } from "./text-bytes.ts";
 import { splicedDatasets, xfaOutChanges } from "./xfa.ts";
 
@@ -156,6 +157,11 @@ function stateEdits(
   const state = w.stored.state;
   for (const ref of widgets) {
     const on = onStatesOf(doc, ref).map((s) => `/${s}`);
+    const model = w.field.widgets.find((x) => x.ref === ref);
+    if (on.length === 0 && state !== "/Off" && model !== undefined) {
+      lookedState(doc, edits, w, state.slice(1), model, looks);
+      continue;
+    }
     const shown = on.includes(state) ? state.slice(1) : "Off";
     edits.set(ref, w.why, "AS", pdfName(shown));
     for (const s of blankLooksOff(doc, ref)) edits.set(s.ref, w.why, s.key, s.value);
@@ -163,6 +169,27 @@ function stateEdits(
     if (look !== null && !looks.some((c) => c.ref === look.ref))
       looks.push({ ref: look.ref, value: look.value, why: w.why });
   }
+}
+
+/** A widget with no looks for its states given both, its on look named `state`, and set to `state`. */
+function lookedState(
+  doc: ObjectDoc,
+  edits: Edits,
+  w: FieldWrite,
+  state: string,
+  model: WidgetModel,
+  looks: ObjectChange[],
+): void {
+  const widget = { t: "ref", v: model.ref } as const;
+  const { on, off } = stateLooks(doc, widget, model, w.field.kind === "radio");
+  const k = looks.filter((c) => c.ref === "new").length;
+  looks.push({ ref: "new", value: on, why: w.why }, { ref: "new", value: off, why: w.why });
+  const states = pdfDict([
+    [state, pdfRef(newRef(doc, k))],
+    ["Off", pdfRef(newRef(doc, k + 1))],
+  ]);
+  edits.set(model.ref, w.why, "AP", withNormal(doc, widget, states));
+  edits.set(model.ref, w.why, "AS", pdfName(state));
 }
 
 interface Drawn {
