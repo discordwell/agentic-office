@@ -70,7 +70,7 @@ for (const tracked of [false, true])
       editBody(file, inserted("The crew was paid", WRONG));
       addNotes(
         file,
-        "[^1]: Harbour book, page 3.",
+        "[^1]: Wharf book, page 3.",
         "[^2]: Pay sheet, week 9.",
         "[^3]: Pay sheet, week 10.",
         "[^4]: Yard bill, April.",
@@ -89,7 +89,7 @@ for (const tracked of [false, true])
       const second = await save(file);
       expect(second.exit, second.text).toBe(0);
       expect(notes(file).map((l) => l.replace(/^\{\w{6}\} /u, ""))).toEqual([
-        "[^1]: Harbour book, page 3.",
+        "[^1]: Wharf book, page 3.",
         "[^2]: Pay sheet, week 9.",
         "[^3]: Pay sheet, week 10.",
         "[^4]: Yard bill, April.",
@@ -104,10 +104,10 @@ for (const tracked of [false, true])
       const file = await opened(wordFile("Ferry log.docx", FERRY));
       editBody(file, edited(["at six.", "at six.[^1]"]));
       editBody(file, inserted("The crew was paid", "The cook was paid in fish.[^2]", WRONG));
-      addNotes(file, "[^1]: Harbour book, page 3.", "[^2]: Galley book.");
+      addNotes(file, "[^1]: Wharf book, page 3.", "[^2]: Galley book.");
       await save(file);
       expect(notesOn(file, "The cook was paid")).toEqual(["Galley book."]);
-      expect(notesOn(file, "The ferry left")).toEqual(["Harbour book, page 3."]);
+      expect(notesOn(file, "The ferry left")).toEqual(["Wharf book, page 3."]);
     });
 
     it("leave a mark the line had naming its own note, whatever number that note has now", async () => {
@@ -123,7 +123,7 @@ for (const tracked of [false, true])
       );
       editBody(file, edited(["at six.", "at six.[^2]"], ["mate was paid.", "mate was paid late."]));
       editBody(file, inserted("The crew was paid", WRONG));
-      addNotes(file, "[^2]: Harbour book, page 3.");
+      addNotes(file, "[^2]: Wharf book, page 3.");
       await save(file);
       expect(notesOn(file, "The crew was paid")).toEqual(["Pay sheet, week 9."]);
       editBody(file, (ls) => ls.filter((l) => l !== WRONG));

@@ -30,7 +30,7 @@ const without = (file: string, words: string): void =>
   editBody(file, (lines) => lines.map((l) => l.replace(words, "")));
 const notes = (file: string): string => readFileSync(join(`${file}.ao`, "notes.md"), "utf8");
 
-it("is saved with its note while Track Changes is on", async () => {
+it("is saved with its note as a tracked change", async () => {
   const file = await opened("--track");
   without(file, "The race froze twice.[^2] ");
   const out = await runAo(["save", file], {});
