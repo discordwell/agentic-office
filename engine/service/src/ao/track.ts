@@ -10,6 +10,7 @@ import {
   partBytes,
   readDocument,
 } from "../core/index.ts";
+import { decodeAttribute } from "../core/xml/escape.ts";
 
 const SETTINGS = "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml";
 /** w:trackRevisions with no w:val, or a true one. */
@@ -84,7 +85,7 @@ interface Tally {
 
 function tally(t: Tally, kind: Kind, attrs: string): void {
   t.kinds[kind] += 1;
-  const author = /\bw:author="([^"]*)"/u.exec(attrs)?.[1] ?? "";
+  const author = decodeAttribute(/\bw:author="([^"]*)"/u.exec(attrs)?.[1] ?? "");
   t.authors.set(author, (t.authors.get(author) ?? 0) + 1);
 }
 
