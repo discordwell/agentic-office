@@ -8,7 +8,7 @@
 import type { Box } from "@agentic-office/types";
 import { setAttribute } from "../../deck-refs/xml-edits.ts";
 import type { LayoutModel, PieceModel, PlaceholderModel } from "../../pml/index.ts";
-import { kid, P } from "../../pml/xml.ts";
+import { A, attr, descendants, kid, P } from "../../pml/xml.ts";
 import { attributesOf, elementRange } from "../../xml/access.ts";
 import { escapeAttribute, escapeText } from "../../xml/escape.ts";
 import { spliceXml } from "../../xml/patch.ts";
@@ -85,15 +85,21 @@ export function placeholderXml(
   );
 }
 
-/** A carried footer placeholder's own XML with its p:cNvPr id set to `id`. */
-function carriedXml(c: NewSlideInput["carried"][number], id: number): string {
+/**
+ * A carried footer placeholder's own XML with its p:cNvPr id set to `id`, and each slidenum field's text the new
+ * slide's `number`, not the number of the slide it was carried from (a carried piece is in the a: prefix).
+ */
+function carriedXml(c: NewSlideInput["carried"][number], id: number, number: number): string {
   const { t, piece } = c;
   const r = elementRange(t, piece.src.token);
   const nv = kid(t, piece.src.token, "nvSpPr", P);
   const cNvPr = nv === undefined ? undefined : kid(t, nv, "cNvPr", P);
-  if (cNvPr === undefined) return t.source.slice(r.from, r.to);
-  const s = setAttribute(t, cNvPr, "id", String(id));
-  return spliceXml(t.source.slice(0, r.to), [s]).slice(r.from);
+  const ids = cNvPr === undefined ? [] : [setAttribute(t, cNvPr, "id", String(id))];
+  const numbers = descendants(t, piece.src.token, "fld", A)
+    .filter((f) => attr(t, f, "type") === "slidenum")
+    .flatMap((f) => descendants(t, f, "t", A))
+    .map((x) => ({ ...elementRange(t, x), text: `<a:t>${number}</a:t>` }));
+  return spliceXml(t.source.slice(0, r.to), [...ids, ...numbers]).slice(r.from);
 }
 
 /** A slidenum field's id when the layout's gives none: any GUID serves, PowerPoint writes its own. */
@@ -142,7 +148,7 @@ export function newSlideXml(i: NewSlideInput): string {
   const pieces: string[] = [];
   for (const ph of i.layout.placeholders)
     if (!FOOTERS.has(ph.type)) pieces.push(placeholderXml(i, ph, id++));
-  for (const c of i.carried) pieces.push(carriedXml(c, id++));
+  for (const c of i.carried) pieces.push(carriedXml(c, id++, i.number));
   for (const ph of i.made) {
     const words = ph.type === "ftr" && typeof i.footer === "string" ? escapeText(i.footer) : null;
     const xml = madeXml(i, ph, id, words);
