@@ -60,7 +60,6 @@ it("a new slide's date and footer lines, on a layout that places both but whose 
     said: [
       `- slides/01a.md line 3: not written: ${gets("date")}`,
       `- slides/01a.md line 4: not written: ${gets("footer")}`,
-      expect.stringMatching(/^- slides\/01a\.md line 5: not written: the slide's number, date and footer come with the slide/u),
     ],
     shown: ["slide number"],
   });

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import { readDeck } from "@agentic-office/service/core/pml";
 import { afterEach, expect, it } from "vitest";
-import { ao, slidePath } from "./testing/deck-folder.ts";
+import { ao, pieceAdded, slidePath } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
@@ -37,7 +37,7 @@ it("keeps no file of a slide it deleted, so a save with no edit adds no slide", 
   expect(slidesIn(file)).toBe(2);
 });
 
-it("names the deleted slide's number line, kept in the new slide's file, as the one to delete", async () => {
+it("names the deleted slide's number line, written under the slide that replaced it, as the one to delete", async () => {
   const file = written("Garganey.pptx", new Uint8Array());
   rmSync(file);
   expect((await ao("new", file)).exit).toBe(0);
@@ -47,10 +47,13 @@ it("names the deleted slide's number line, kept in the new slide's file, as the 
   );
   expect((await ao("save", file)).exit).toBe(0);
   const path = slidePath(file, 2);
-  const old = /^\{([a-z0-9]+)\} slide number · /mu.exec(readFileSync(path, "utf8"))?.[1] ?? "";
+  const [line, old] = /^\{([a-z0-9]+)\} slide number · .*$/mu.exec(readFileSync(path, "utf8")) ?? ["", ""];
   writeFileSync(path, readFileSync(path, "utf8").replace(/^# \{[a-z0-9]+\} /u, "# "));
+  // The number line asks what the new slide gets: the slide's own takes its place.
   const second = await ao("save", file);
-  expect(second.text).toMatch(/not written: the slide's number, date and footer come with the slide/u);
+  expect(second.text).toMatch(/; its slide number comes with the layout, its line now the slide's own$/mu);
+  expect(second.text).not.toMatch(/not written/u);
+  pieceAdded(file, 2, line);
   const third = await ao("save", file);
   const own = "is not a piece of this deck: this slide's own slide number is \\{[a-z0-9]+\\}, on line \\d+";
   expect(third.text).toMatch(new RegExp(`\\{${old}\\} ${own}: delete this line`, "u"));

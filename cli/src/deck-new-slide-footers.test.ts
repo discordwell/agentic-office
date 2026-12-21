@@ -1,7 +1,7 @@
 // A new slide's file written with a line of the slide's number, date or footer, as a saved slide's file shows them:
-// those the slide gets come with it, and the answer says so, not that the layout has no such placeholder; the
-// starter's master turns on the slide number, and the footer once deck.md's `footer:` is set; on a slide that stands,
-// a save adds none.
+// those the slide gets come with it, and the add's line says so, not that the layout has no such placeholder, and
+// refuses no line that asks what comes; the starter's master turns on the slide number, and the footer once deck.md's
+// `footer:` is set; on a slide that stands, a save adds none.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -10,13 +10,17 @@ import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
 
-const COMES =
-  "the slide's number, date and footer come with the slide, as its layout places them (the footer's words are deck.md's `footer:`): leave this line out, and once the slide is saved its own line moves one";
+/** The add's line of a slide whose `name` line asked what comes with it. */
+const comes = (name: string): RegExp =>
+  new RegExp(
+    `: slide added from layout "Title Only": "Rafts at Lowmere"; its ${name} comes with the layout, its line now the slide's own$`,
+    "mu",
+  );
 
 it.each([
   ["slide number", "slide number · x 11.53 y 6.88 w 1.20 h 0.35: ⟦slide number⟧", null],
   ["footer", "footer · x 4.42 y 6.88 w 4.50 h 0.35: Kelp rafts, spring count", "Kelp rafts, spring count"],
-])("a new slide's %s line is answered as one that comes with the slide", async (_, line, footer) => {
+])("a new slide's %s line is answered as one that comes with the slide", async (name, line, footer) => {
   const file = written("Kelp rafts.pptx", new Uint8Array());
   rmSync(file);
   await ao("new", file);
@@ -33,12 +37,12 @@ it.each([
     .split("\n")
     .filter((l) => /^\{[a-z0-9]+\} slide number · /u.test(l));
   expect({
-    added: /: slide added from layout "Title Only": "Rafts at Lowmere"$/mu.test(saved.text),
+    added: comes(name).test(saved.text),
     said: saved.text.split("\n").filter((l) => l.includes(": not written: ")),
     numbers: numbers.length,
   }).toEqual({
     added: true,
-    said: [`- slides/01a.md line 3: not written: ${COMES}`],
+    said: [],
     numbers: 1,
   });
 });
