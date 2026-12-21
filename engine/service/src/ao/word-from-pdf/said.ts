@@ -53,6 +53,16 @@ const fontSaid = (s: FontSwap): string =>
     ? `${s.from}, a font of the PDF, is set as ${s.to}, which has its widths.`
     : `${s.from}, a font of the PDF, is not one Word has: it is set as ${s.to}, the nearest ao knows, so lines may end elsewhere.`;
 
+/** The PDF's notes and attachments, which the Word file has none of. */
+function besideSaid(notes: readonly number[], attachments: readonly string[]): string[] {
+  const named = attachments.map((a) => `"${a}"`);
+  const parts = [
+    ...(notes.length === 0 ? [] : [`the PDF's ${notes.length === 1 ? "note" : `${notes.length} notes`} (${pagesWords(notes)})`]),
+    ...(named.length === 0 ? [] : [`its ${named.length === 1 ? "attachment" : "attachments"} ${listed(named)}`]),
+  ];
+  return parts.length === 0 ? [] : [`Not in the Word file: ${listed(parts)}.`];
+}
+
 /** The receipt's lines. */
 export function saidOf(
   names: { readonly file: string; readonly source: string; readonly pages: number },
@@ -99,7 +109,7 @@ export function saidOf(
       `Left out of the body: ${what.join(", and ")}; the Word file has no header or footer for them (header-footer.md makes one).`,
     );
   }
-  out.push(...unseenSaid(not.unseen));
+  out.push(...unseenSaid(not.unseen), ...besideSaid(not.notes, not.attachments));
   if (not.pictures.length > 0)
     out.push(`The pictures on ${pagesWords(not.pictures)} are not in the Word file.`);
   out.push(...not.fonts.map(fontSaid));

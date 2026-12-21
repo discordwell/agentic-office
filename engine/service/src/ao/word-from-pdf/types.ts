@@ -115,6 +115,9 @@ export interface NotCarried {
   /** Pages that hold pictures (a scan aside). */
   readonly pictures: readonly number[];
   readonly fonts: readonly FontSwap[];
+  /** The pages of the PDF's notes, one a note, and the names of the files it holds attached: neither is carried. */
+  readonly notes: readonly number[];
+  readonly attachments: readonly string[];
   /** Text on the pages that no reader of them sees, which the Word file leaves out: white, invisible, under a box. */
   readonly unseen: readonly UnseenText[];
 }

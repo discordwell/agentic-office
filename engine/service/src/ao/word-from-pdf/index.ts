@@ -142,6 +142,8 @@ export function wordFromPdf(
     ),
     fonts: swapsOf([shaped.body, shaped.title, ...shaped.headings.values()]),
     unseen: model.hidden.filter((h): h is UnseenText => "page" in h),
+    notes: model.notes.map((n) => model.pages.findIndex((p) => p.key === n.page) + 1),
+    attachments: model.attachments.map((a) => a.name),
   };
   const body =
     shaped.body === null ? null : [wordFont(shaped.body.font).to, `${shaped.body.size} pt`].filter((w) => w !== "").join(" ");

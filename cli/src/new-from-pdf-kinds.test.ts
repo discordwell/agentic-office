@@ -9,7 +9,9 @@ import { runAo } from "./cli.ts";
 import { bodyLines, removeCopies, written } from "./testing/files.ts";
 import { fixtureWords, fromPdfFixture } from "./testing/from-pdf.ts";
 import { wordFactsOf, wordsOf } from "./testing/pdf-word.ts";
-import { letterPage } from "./testing/pdf-written.ts";
+import { pdfBytes, stream } from "./testing/pdf-bytes.ts";
+import { addNotes, letterPage } from "./testing/pdf-written.ts";
+import { HELVETICA } from "./testing/stamp-pages.ts";
 
 const MS = 120_000;
 
@@ -233,5 +235,29 @@ describe("text the PDF does not show", () => {
     expect(out.text).toContain(
       "Left out, as the PDF does not show it: text under a box drawn over it on page 1 (13 characters), white text on page 1 (36 characters) and invisible text on page 1 (22 characters).",
     );
+  }, MS);
+});
+
+/** A Letter page of one line, with a file attached to the PDF. */
+const attachedPdf = (): Uint8Array =>
+  pdfBytes([
+    "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(tally.csv) 6 0 R] >> >> >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    stream("", "BT /F1 12 Tf 72 700 Td (The hut is kept locked from the first frost until the spring.) Tj ET"),
+    HELVETICA,
+    "<< /Type /Filespec /F (tally.csv) /UF (tally.csv) /EF << /F 7 0 R >> >>",
+    stream("/Type /EmbeddedFile", "pots,12\n"),
+  ]);
+
+describe("a PDF's notes and attachments", () => {
+  it("are named as not in the Word file", async () => {
+    const pdf = written("hut.pdf", attachedPdf());
+    expect((await runAo(["open", pdf], { PATH: "" })).exit).toBe(0);
+    addNotes(pdf, ['on page 1 "kept locked": the key is with the warden.']);
+    expect((await runAo(["save", pdf], { PATH: "" })).exit).toBe(0);
+    await runAo(["close", pdf], { PATH: "" });
+    const out = await runAo(["new", pdf.replace(/\.pdf$/u, ".docx"), "--from", pdf], { PATH: "" });
+    expect(out.text).toContain('Not in the Word file: the PDF\'s note (page 1) and its attachment "tally.csv".');
   }, MS);
 });
