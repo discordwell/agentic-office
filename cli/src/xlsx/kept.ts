@@ -13,6 +13,7 @@ import {
   noteKey,
   parseSheet,
   rowKey,
+  stillLine,
   type Parsed,
   type Problem,
   type SheetEdit,
@@ -173,6 +174,9 @@ function placedLines(
       out.push(orphans.shift()?.text ?? "");
     const mine = agent.get(keyOf(x) ?? "");
     out.push(mine === undefined ? line : x.kind === "row" ? recut(mine, x.row, was, now) : mine);
+    // A kept cell or range line stands over values of the formula the file still holds there: it says so.
+    const still = mine === undefined || mine === line || x.kind === "row" ? null : stillLine(line);
+    if (still !== null) out.push(still);
   }
   out.push(...orphans.map((o) => o.text));
   return `${out.join("\n")}\n`;

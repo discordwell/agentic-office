@@ -8,6 +8,7 @@ import {
   type Problem,
   type SheetEdit,
 } from "@agentic-office/service/ao/xlsx";
+import { shownFormula } from "@agentic-office/service/core/formula";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1, parseA1, type Area } from "@agentic-office/types";
 import { fillShows } from "./fill-shows.ts";
@@ -164,14 +165,40 @@ export function sameLines(same: readonly SheetEdit[], many = false): string[] {
 }
 
 /**
- * Each line not written with its whole reason. A refused line of a file the save laid out anew without it is quoted
- * whole (lines-now.ts); a problem's text is its line already.
+ * What a refused formula line's cells hold in the saved file where it is one formula, as " C4:C6 keep =MINIFS(…)."; ""
+ * where they hold none, or where the save moved its sheet's rows or columns and the line's address names others.
+ */
+function keptThere(e: SheetEdit, sent: Sent, after: WorkbookModel | undefined): string {
+  const at = e.kind === "fill" ? e.range : e.kind === "set" && e.under === undefined ? e.at : null;
+  const p = at === null ? null : parseA1(at);
+  const s = after?.sheets.find((x) => "sheet" in e && x.name === e.sheet);
+  const moved = sent.applied.some((a) =>
+    a.edits.some((m) => (m.kind === "insert" || m.kind === "delete") && m.sheet === s?.name),
+  );
+  if (p?.ok !== true || s === undefined || moved) return "";
+  const forms = new Set<string>();
+  let first: string | null = null;
+  for (let row = p.range.top; row <= p.range.bottom; row++)
+    for (let col = p.range.left; col <= p.range.right; col++) {
+      const f = s.cells.get(row, col)?.formula ?? null;
+      forms.add(f?.relative ?? "");
+      first ??= f?.stored ?? null;
+    }
+  if (first === null || forms.size !== 1 || forms.has("")) return "";
+  const many = p.range.top !== p.range.bottom || p.range.left !== p.range.right;
+  return ` ${at} ${many ? "keep" : "keeps"} =${shownFormula(first)}.`;
+}
+
+/**
+ * Each line not written with its whole reason, and what its cells keep. A refused line of a file the save laid out
+ * anew without it is quoted whole (lines-now.ts); a problem's text is its line already.
  */
 export function notWritten(
   problems: readonly Problem[],
   sent: Sent,
   folders?: Folders,
   many = false,
+  after?: WorkbookModel,
 ): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
@@ -187,7 +214,7 @@ export function notWritten(
         ? null
         : goneLine(folders, f.file, first);
     const said = gone === null ? `: ${writtenText(r.edit)}${onSheet(r.edit, many)}` : ` ${gone}`;
-    const line = `- ${where(f)}${said}: not written, since ${whyNot(r.reason)}.`;
+    const line = `- ${where(f)}${said}: not written, since ${whyNot(r.reason)}.${keptThere(r.edit, sent, after)}`;
     if (!seen.has(line)) out.push(line);
     seen.add(line);
   }

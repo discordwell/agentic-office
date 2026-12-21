@@ -26,6 +26,7 @@ import { laterLines } from "./later-lines.ts";
 import { keyed, lineKey, namesAdded, newKey, newLinesOf, onNewLine, stayNote } from "./new-lines.ts";
 import { filledByLine, fillParts, leftToLine, rowLines } from "./own-values.ts";
 import { inDeletedLines } from "./in-deleted.ts";
+import { STILL_LINE } from "./kept-at.ts";
 import { headedLefts, headings, parseSheet, type Parsed } from "./parse.ts";
 import { pastInserts, readAsNew, rowInserts } from "./past-inserts.ts";
 import { blockAbove, lineLeft, looksFromAbove, looksFromCells } from "./row-below.ts";
@@ -266,6 +267,10 @@ const keyOf = (p: Parsed): string | null => (keyed(p) ? lineKey(p) : null);
 const LAYOUT_HEAD =
   /^(?:# [^:]+: (?:empty|[A-Z]+\d+(?::[A-Z]+\d+)?, \d+ cells? with content)|## [A-Z]+\d+:[A-Z]+\d+: a row a line\b.*)$/u;
 
+/** A layout's own `#` line: one it holds, its head, or one it put under a kept line. */
+const ownFact = (text: string, heads: ReadonlySet<string>): boolean =>
+  heads.has(text) || LAYOUT_HEAD.test(text) || STILL_LINE.test(text);
+
 /** One line that is not a row's or a new row's. */
 function onLine(c: Ctx, p: Parsed, text: string, heads: ReadonlySet<string>): void {
   if (p.kind === "cell") onCell(c, p);
@@ -273,7 +278,7 @@ function onLine(c: Ctx, p: Parsed, text: string, heads: ReadonlySet<string>): vo
   else if (p.kind === "note") onNote(c, p);
   else if (p.kind === "structure") onStructure(c, p, text);
   else if (p.kind === "unknown") problem(c, p, p.text, p.why);
-  else if (p.kind === "fact" && !heads.has(p.text) && !LAYOUT_HEAD.test(p.text))
+  else if (p.kind === "fact" && !ownFact(p.text, heads))
     if (!onFilterLine(c, p)) {
       const why = factRefusal(p.text);
       // The writer's own words ask for nothing: the save says what becomes of them and writes the rest.

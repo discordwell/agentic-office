@@ -9,6 +9,20 @@ import type { Added, Keyed } from "./new-lines.ts";
 import { cellKey } from "./sheet.ts";
 import { formulaPart } from "./text.ts";
 
+/**
+ * The fact line under a kept line whose cells the saved file fills with another formula, `fresh` being the line the
+ * layout gives them: that formula, so the values the folder shows under it are not read as the kept line's. A save
+ * reads it as the layout's own (STILL_LINE); null when the cells hold no formula.
+ */
+export function stillLine(fresh: string): string | null {
+  const m = /^([A-Z]+\d+(?::[A-Z]+\d+)?): (=.*)$/u.exec(fresh.trim());
+  if (m === null) return null;
+  const [, at = "", rest = ""] = m;
+  const hold = at.includes(":") ? "hold" : "holds";
+  return `# ${at} ${hold} ${formulaPart(rest)} still: the line above was not written`;
+}
+export const STILL_LINE: RegExp = /^# [A-Z]+\d+(?::[A-Z]+\d+)? holds? =.* still: the line above was not written$/u;
+
 /** A cell's text with its formula moved by `move`, the value after its arrow dropped once it moved. */
 function cellMoved(text: string, move: (f: string) => string | null): string {
   const t = text.trim();

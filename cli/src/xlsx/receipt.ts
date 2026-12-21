@@ -320,7 +320,7 @@ export function xlsxReceipt(x: ReceiptInput): string {
   // Each line once: a fill or a look over more cells than a call takes is sent in bands that share its edit.
   const written = [...new Set(x.sent.applied.flatMap((a) => a.edits))];
   const many = manySheets(x);
-  const refused = notWritten(x.problems, x.sent, x.folders, many);
+  const refused = notWritten(x.problems, x.sent, x.folders, many, x.after);
   // A save that wrote nothing left the file as it was: there is nothing to compare, but what its lines kept.
   if (written.length === 0)
     return [
