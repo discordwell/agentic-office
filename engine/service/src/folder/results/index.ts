@@ -193,7 +193,7 @@ function writtenParts(f: SaveFacts, receipts: readonly Applied[], at: readonly L
 
 /**
  * The receipt notes a folder save says, each a thing the save did that no line asked for: the look the core gave what
- * it wrote, stale fields, a definition written directly, atoms a format kept, a comment's range taken in to kept
+ * it wrote, stale fields, a definition or a page numbering written directly, atoms a format kept, a comment's range taken in to kept
  * words so that Word shows it, and a comment that went with the words it sat on.
  */
 const LOOKS: ReadonlySet<ReceiptNote["note"]> = new Set([
@@ -204,6 +204,7 @@ const LOOKS: ReadonlySet<ReceiptNote["note"]> = new Set([
   "style_first_use",
   "fields_left",
   "definition_added",
+  "numbering_direct",
   "atoms_unformatted",
   "thread_moved",
   "comment_taken",

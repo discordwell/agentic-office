@@ -16,7 +16,7 @@ import type {
 import { ownStamp } from "@agentic-office/types";
 import type { ViewBlock } from "../projection/model.ts";
 import { endsContainer } from "../revisions/write/blocks.ts";
-import { savedProperties } from "../revisions/write/props.ts";
+import { recordedProperties, savedProperties } from "../revisions/write/props.ts";
 import { wAt } from "../revisions/write/xml.ts";
 import { relationshipsOf } from "../opc/index.ts";
 import {
@@ -33,7 +33,7 @@ import {
 import { elementRange, tokenText, type XmlSplice } from "../xml/index.ts";
 import type { Definition } from "../styles/define.ts";
 import { madeStories, writeMade, type MadeStory } from "./section-made.ts";
-import { pageOf, roomProblem, setupChildren } from "./section-markup.ts";
+import { pageOf, roomProblem, setupChildren, withNumbering } from "./section-markup.ts";
 import { kindsOf, ownCopies, writeCopies, type HdrFtr, type OwnCopy } from "./section-own.ts";
 import { found, locateTarget, refuse, type Context, type Found, type Target } from "./targets.ts";
 import { partOf, type Writer } from "./writer.ts";
@@ -48,6 +48,11 @@ export interface SectionPlan {
   readonly sect: number;
   /** Its new setup children, or null when the setup stays. */
   readonly props: string | null;
+  /**
+   * A tracked save's change of its page numbering, which Word shows and rejects no change of, so it is written
+   * directly (numbersDirect): `alone` where its setup changes in nothing else. Null where the save tracks none.
+   */
+  readonly numbers: { readonly alone: boolean } | null;
   /** The references a link to the section before takes out. */
   readonly unlink: readonly number[];
   /** The headers and footers it takes as its own. */
@@ -260,13 +265,14 @@ export function resolveSection(
         (attr(at.n, r, "w", "type") ?? "default") === x.kind,
     ),
   );
-  const same =
+  const renumbered = page.numbersFrom !== was.numbersFrom;
+  const alone =
     firstPage === null &&
     page.width === was.width &&
     page.height === was.height &&
     page.columns === was.columns &&
-    page.numbersFrom === was.numbersFrom &&
     JSON.stringify(page.margins) === JSON.stringify(was.margins);
+  const same = alone && !renumbered;
   if (same && unlink.length === 0 && copies.length === 0 && made.length === 0)
     return refuse({ code: "no_change", index, why: "already_formatted" });
   const across = (p: {
@@ -284,6 +290,7 @@ export function resolveSection(
     props: same
       ? null
       : setupChildren(at.n, at.sect, page, was.start, wAt(at.n.t, at.sect), false, firstPage),
+    numbers: tracked && renumbered ? { alone } : null,
     unlink,
     copies,
     made,
@@ -291,7 +298,10 @@ export function resolveSection(
     replaced,
     gone: goneWith(c, at, unlink, id),
     mark: markOf(c, at.sect),
-    notes: [],
+    notes:
+      tracked && renumbered
+        ? [{ note: "numbering_direct", was: was.numbersFrom, now: page.numbersFrom }]
+        : [],
     text: was.columns === 1 && page.columns === 1 && text.was !== text.now ? text : null,
   });
 }
@@ -326,9 +336,35 @@ const sourceOf = (n: Named, el: number): string => {
 };
 
 /**
+ * Section properties as a tracked write gives them (`text`, the setup children `props` and the change that records
+ * the earlier ones), their page numbering written directly: Word lists no change for section properties that differ
+ * in page numbering alone, and rejecting all changes leaves it. So the earlier properties recorded take the numbering
+ * as written, and a change that then records no other difference (`alone`, where no earlier change of the author's
+ * was pending) is not written.
+ */
+function numbersDirect(n: Named, sect: number, text: string, props: string, alone: boolean): string {
+  const el = wAt(n.t, sect);
+  const close = `</${el.el("sectPrChange")}>`;
+  const from = text.lastIndexOf(`<${el.el("sectPrChange")}`);
+  const to = from < 0 ? -1 : text.indexOf(close, from);
+  if (from < 0 || to < 0) return text;
+  const without = `${text.slice(0, from)}${text.slice(to + close.length)}`;
+  if (alone && child(n, sect, "w:sectPrChange") < 0) return without;
+  const inner = `<${el.el("sectPr")}>`;
+  const at = text.indexOf(inner, from);
+  const end = text.lastIndexOf(`</${el.el("sectPr")}>`, to);
+  if (at < 0 || at > to || end < at) return text;
+  const recorded = withNumbering(text.slice(at + inner.length, end), props, el);
+  return recorded === recordedProperties(el, "w:sectPr", props)
+    ? without
+    : `${text.slice(0, at + inner.length)}${recorded}${text.slice(end)}`;
+}
+
+/**
  * Section properties `sect` with these setup children (null: as they are), tracked as a section change (a direct
- * save's under a pending one of the author's own, savedProperties), the references `drop` names taken out, and `refs`,
- * new references, put first, where the schema has them.
+ * save's under a pending one of the author's own, savedProperties) but for the page numbering `numbers` names
+ * (numbersDirect), the references `drop` names taken out, and `refs`, new references, put first, where the schema has
+ * them.
  */
 export function sectionSplice(
   w: Writer,
@@ -337,12 +373,16 @@ export function sectionSplice(
   props: string | null,
   drop: readonly number[],
   refs = "",
+  numbers: SectionPlan["numbers"] = null,
 ): XmlSplice {
   let splice: XmlSplice = { ...elementRange(n.t, sect), text: sourceOf(n, sect) };
   if (props !== null) {
     const r = savedProperties(w.ctx.mode === "direct", n, sect, "w:sectPr", props, w.ids, w.ctx.stamp);
     if (!r.ok) throw new RangeError(`section properties: ${r.why}`);
-    splice = r.splice;
+    splice =
+      numbers === null
+        ? r.splice
+        : { ...r.splice, text: numbersDirect(n, sect, r.splice.text, props, numbers.alone) };
   }
   let text = splice.text;
   for (const ref of drop) text = text.replace(sourceOf(n, ref), "");
@@ -375,7 +415,7 @@ export function writeSection(w: Writer, wdoc: WDoc, plan: SectionPlan): void {
   const minted = plan.copies.reduce((k, x) => k + x.from.length, 0);
   const refs = `${copied}${writeMade(w, plan.op, plan.made, at, minted)}`;
   const drop = [...plan.unlink, ...plan.replaced];
-  part.splices.push(sectionSplice(w, part.n, plan.sect, plan.props, drop, refs));
+  part.splices.push(sectionSplice(w, part.n, plan.sect, plan.props, drop, refs, plan.numbers));
   w.effect.deleted.push(...plan.gone);
   if (plan.mark !== null)
     w.effect.changed.push({ op: plan.op, anchor: plan.mark, before: "", after: "" });

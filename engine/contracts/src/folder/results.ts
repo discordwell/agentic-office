@@ -14,7 +14,7 @@ import { heldParts, heldText, openParts, pagesLines } from "./held.ts";
 import { OTHER_NOTES } from "./note-texts.ts";
 import { restoredText } from "./restored.ts";
 import type { ReceiptNote } from "../receipt-notes.ts";
-import { firstUseText, noteText } from "../results/notes.ts";
+import { firstUseText, noteText, numberingDirectText } from "../results/notes.ts";
 import type { FolderNote, FolderProblem, LineAt } from "./types.ts";
 
 /** A refusal shows at most this many lines, the rest counted; a lower cap hides lines the agent then guesses at. */
@@ -117,6 +117,12 @@ function noteLine(notes: readonly FolderNote[]): Line[] {
 export function folderLookText(n: ReceiptNote): string {
   if (n.note === "spacers_removed")
     return `note: ${plural(n.count, "empty line")} that spaced the text went, and the space they gave with them; to keep it, give the style its space on its line in styles.md, as "8 pt after"`;
+  if (n.note === "numbering_direct")
+    return numberingDirectText(
+      n.was === null
+        ? `take "page numbers from ${n.now}" off the section's line`
+        : `write "page numbers from ${n.was}" on the section's line again`,
+    );
   return n.note === "style_first_use"
     ? firstUseText(n, "to give it another look, write that look on its line in styles.md")
     : noteText(n);

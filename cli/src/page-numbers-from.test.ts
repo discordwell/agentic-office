@@ -67,6 +67,46 @@ it("a tracked save writes the restart directly and says so, as Word shows and re
   );
 });
 
+it("a tracked save of margins and a restart records the margins' change alone, the restart as written in both", async () => {
+  const file = plover("");
+  expect((await runAo(["open", file], {})).exit).toBe(0);
+  editBody(file, (ls) =>
+    numbered(ls).map((l) =>
+      l.includes("⟦end of the document⟧") ? l.replace("margins 72 pt", "margins 54 pt") : l,
+    ),
+  );
+  const saved = await runAo(["save", file, "--track"], {});
+  expect(saved.exit, saved.text).toBe(0);
+  const rest = sections(file)[1] ?? "";
+  const change = /<w:sectPrChange [^>]*>[\s\S]*<\/w:sectPrChange>/u.exec(rest)?.[0] ?? "";
+  expect(rest.replace(change, "")).toMatch(/w:top="1080"[^>]*\/><w:pgNumType w:start="1"\/>/u);
+  expect(change).toMatch(/w:top="1440"[^>]*\/><w:pgNumType w:start="1"\/><\/w:sectPr>/u);
+  expect(saved.text).toContain("1 tracked change (1 format change)");
+  expect(saved.text).toContain("Word cannot show or reject a change of page numbering");
+});
+
+it("a tracked save that takes a restart off writes that directly too and says what to write to take it back", async () => {
+  const file = plover('<w:pgNumType w:fmt="lowerRoman" w:start="3"/>');
+  expect((await runAo(["open", file], {})).exit).toBe(0);
+  editBody(file, (ls) => ls.map((l) => l.replace(" · page numbers from 3]", "]")));
+  const saved = await runAo(["save", file, "--track"], {});
+  expect(saved.exit, saved.text).toBe(0);
+  expect(sections(file)[0]).toContain('<w:pgNumType w:fmt="lowerRoman"/>');
+  expect(mainXml(file)).not.toContain("sectPrChange");
+  expect(saved.text).toContain(
+    'to take it back, write "page numbers from 3" on the section\'s line again',
+  );
+});
+
+it("a save without tracking says nothing of Word's page numbering", async () => {
+  const file = plover("");
+  expect((await runAo(["open", file], {})).exit).toBe(0);
+  editBody(file, numbered);
+  const saved = await runAo(["save", file], {});
+  expect(saved.exit, saved.text).toBe(0);
+  expect(saved.text).not.toContain("Word cannot show");
+});
+
 it("taking the word off lets the numbers go on, the numbers' format kept", async () => {
   const file = plover('<w:pgNumType w:fmt="lowerRoman" w:start="3"/>');
   expect((await runAo(["open", file], {})).exit).toBe(0);

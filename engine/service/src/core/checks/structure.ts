@@ -218,10 +218,20 @@ function inline(n: Named, p: number, fresh: ReadonlySet<string>, apart: boolean)
 
 const REFERENCES = new Set(["w:headerReference", "w:footerReference"]);
 
+/** A section's page numbering less the number its first page shows, "" where it says nothing else. */
+function numbering(n: Named, el: number): string {
+  const rest = attributesOf(n.t, el)
+    .filter((a) => !a.name.startsWith("xmlns") && a.name !== "w:start")
+    .map((a) => `${a.name}=${decodeAttribute(a.raw)}`)
+    .sort();
+  return rest.length === 0 ? "" : `<w:pgNumType ${rest.join(" ")}/>`;
+}
+
 /**
  * A section's properties, canonical, but its references to parts `fresh` names as "reference <r:id>": a header or
  * footer the turn made as the section's own copy of the one it showed, which no revision records (ops/section-own.ts),
- * and those `follows` names, which name the part the section before shows (wml/sections.ts).
+ * and those `follows` names, which name the part the section before shows (wml/sections.ts); and but the number its
+ * page numbers restart at, which Word tracks no change of, so Reject leaves it as written (ops/section.ts).
  */
 function sectionText(
   n: Named,
@@ -232,10 +242,11 @@ function sectionText(
   const made = (c: number): boolean =>
     follows.has(c) ||
     (REFERENCES.has(n.name[c] ?? "") && fresh.has(`reference ${attr(n, c, "r", "id") ?? ""}`));
-  if (!children(n, sect).some(made)) return canonical(n, sect);
   const name = n.name[sect] ?? "";
-  const kids = children(n, sect).filter((c) => !made(c));
-  return `<${name} ${attributes(n, sect)}>${kids.map((c) => canonical(n, c)).join("")}</${name}>`;
+  const kids = children(n, sect)
+    .filter((c) => !made(c))
+    .map((c) => (n.name[c] === "w:pgNumType" ? numbering(n, c) : canonical(n, c)));
+  return `<${name} ${attributes(n, sect)}>${kids.join("")}</${name}>`;
 }
 
 function paragraph(

@@ -66,6 +66,12 @@ export type ReceiptNote =
     }
   /** A definition Word has no tracked form for, written directly: a new list's, or a built-in style's. */
   | { readonly note: "definition_added"; readonly what: "list" | "style"; readonly name: string }
+  /**
+   * A tracked save's change of a section's page numbering, written directly: Word lists no change for section
+   * properties that differ in page numbering alone, and rejecting all changes leaves it. `was` and `now` are the
+   * number its first page shows, null where its numbers go on.
+   */
+  | { readonly note: "numbering_direct"; readonly was: number | null; readonly now: number | null }
   /** T1: an edit with no anchor found its block by `expect`. */
   | {
       readonly note: "found_by_text";
@@ -281,6 +287,11 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     note: z.literal("definition_added"),
     what: z.enum(["list", "style"]),
     name: z.string(),
+  }),
+  z.strictObject({
+    note: z.literal("numbering_direct"),
+    was: z.number().int().nullable(),
+    now: z.number().int().nullable(),
   }),
   z.strictObject({
     note: z.literal("found_by_text"),

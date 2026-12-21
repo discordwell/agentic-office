@@ -110,6 +110,19 @@ function restarted(items: Map<string, string>, from: number | null, w: W): void 
   else items.set("w:pgNumType", numbers);
 }
 
+/**
+ * A section's earlier properties `recorded`, the children a pending change of it holds, with the page numbering of
+ * `next`, the properties as written: its w:pgNumType in place of theirs, where the schema has it.
+ */
+export function withNumbering(recorded: string, next: string, w: W): string {
+  const name = w.el("pgNumType");
+  const numbers = new RegExp(`<${name}(?:\\s[^>]*)?(?:/>|>\\s*</${name}>)`, "u");
+  const rest = recorded.replace(numbers, "");
+  const later = ORDER.slice(ORDER.indexOf("w:pgNumType") + 1).map((x) => w.el(x.slice(2)));
+  const at = new RegExp(`<(?:${later.join("|")})[\\s/>]`, "u").exec(rest)?.index ?? rest.length;
+  return `${rest.slice(0, at)}${numbers.exec(next)?.[0] ?? ""}${rest.slice(at)}`;
+}
+
 /** A later part's properties: no different first page, and page numbering that goes on (setupChildren). */
 function laterPart(items: Map<string, string>, w: W): void {
   items.delete("w:titlePg");

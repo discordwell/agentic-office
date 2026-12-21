@@ -233,6 +233,10 @@ function olderBaseText(n: Extract<ReceiptNote, { note: "older_base_accepted" }>)
     : `note: ${since}; the blocks you targeted had not changed ${then}, so it was accepted`;
 }
 
+/** A change of page numbering a tracked save wrote directly, with `how` it is taken back where the reader edits. */
+export const numberingDirectText = (how: string): string =>
+  `note: Word cannot show or reject a change of page numbering, so it was written directly, not tracked: to take it back, ${how}`;
+
 export function noteText(n: ReceiptNote): string {
   if (isLook(n)) return lookText(n);
   switch (n.note) {
@@ -248,6 +252,8 @@ export function noteText(n: ReceiptNote): string {
       return `note: the new block took style "${n.style}", which Word gives a paragraph made after {${n.from}}${usualText(n.look)}`;
     case "definition_added":
       return `note: the ${n.what} definition "${n.name}" was added directly: Word has no tracked form for it, and rejecting the change leaves it unused`;
+    case "numbering_direct":
+      return numberingDirectText(`set pageNumbersFrom to ${n.was ?? "null"}`);
     case "found_by_text":
       return `note: "${n.expect}" was found once, in {${n.anchor}} (${placeText(n.place)})`;
     case "atoms_unformatted":
