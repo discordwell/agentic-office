@@ -41,6 +41,8 @@ export interface Measurer {
   readonly fonts: FontMetricsSource;
   /** 100: no shrink; a body's stored fontScale otherwise. */
   readonly scale: number;
+  /** Points every run and end mark is measured at, as `text N pt` writes them; absent: each one's own. */
+  readonly size?: number;
   readonly faces: Map<string, FontShown>;
 }
 
@@ -81,7 +83,7 @@ function runFace(m: Measurer, run: ReturnType<typeof effectiveRun>): RunFace {
     name: run.face,
     bold: run.bold,
     italic: run.italic,
-    sizeEmu: (run.sizePt * EMU_PER_PT * m.scale) / 100,
+    sizeEmu: ((m.size ?? run.sizePt) * EMU_PER_PT * m.scale) / 100,
     caps: run.caps,
     notComputed,
     unsure:

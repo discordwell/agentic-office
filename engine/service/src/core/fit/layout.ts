@@ -49,6 +49,8 @@ export interface LayoutOptions {
   /** The shrink scale in percent, and the line spacing it takes off in points of percent. */
   readonly scale?: number;
   readonly lnSpcReduction?: number;
+  /** Points every run and end mark is laid out at; absent: each one's own. */
+  readonly size?: number;
 }
 
 interface LaidParagraph {
@@ -301,7 +303,9 @@ export function layoutBody(
   const reason = settingsReason(s);
   if (reason !== null) return notComputed(box.h, reason, []);
   const shrink = s.autofit.kind === "shrink" ? s.autofit : null;
-  const m: Measurer = { fonts, scale: options.scale ?? shrink?.fontScale ?? 100, faces: new Map() };
+  const scale = options.scale ?? shrink?.fontScale ?? 100;
+  const size = options.size === undefined ? {} : { size: options.size };
+  const m: Measurer = { fonts, scale, faces: new Map(), ...size };
   const room = box.w - s.insets.l - s.insets.r;
   const column = (room - (s.columns - 1) * s.gap) / s.columns;
   const reduction = options.lnSpcReduction ?? shrink?.lnSpcReduction ?? 0;

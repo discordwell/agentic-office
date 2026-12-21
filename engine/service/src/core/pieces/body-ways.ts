@@ -12,11 +12,17 @@ type Body = NonNullable<PieceModel["text"]>;
 /** A layout the piece's line would call "fits". */
 const fits = (l: ReturnType<typeof layoutBody>): boolean => l.status === "fits";
 
-/** The largest size the body's text is drawn at, its end marks' where it has no words; null where none reads. */
+/**
+ * The largest size the body's words are drawn at, its end marks' where it has no words; null where none reads. An end
+ * mark after words draws nothing, so the size of one that states none, its class's, is not the words'.
+ */
 function largest(deck: DeckModel, slide: SlideModel, path: readonly number[], body: Body): number | null {
   const at = { piece: path };
+  const worded = body.paragraphs.some(hasText);
   const sizes = body.paragraphs.flatMap((para, i) =>
-    Array.from({ length: para.runs.length + 1 }, (_, j) => effectiveRun(deck, slide, at, i, j).sizePt),
+    worded
+      ? para.runs.map((_, j) => effectiveRun(deck, slide, at, i, j).sizePt)
+      : [effectiveRun(deck, slide, at, i, para.runs.length).sizePt],
   );
   return sizes.length === 0 ? null : Math.max(...sizes);
 }
@@ -47,8 +53,9 @@ export function lastParas(
 const STAYS: ReadonlySet<string> = new Set(["title", "ctrTitle", "subTitle"]);
 
 /**
- * `pt`: the largest size under the body's own at which it fits; `paras`: its fewest last paragraphs to move, none for
- * a title's or a subtitle's (`role`: its placeholder's type, null for none).
+ * `pt`: the largest size under the body's own at which it fits with all its text at that size, as `text N pt` writes
+ * it, its stored shrink left off; `paras`: its fewest last paragraphs to move, none for a title's or a subtitle's
+ * (`role`: its placeholder's type, null for none).
  */
 export function bodyWays(
   deck: DeckModel,
@@ -62,7 +69,7 @@ export function bodyWays(
   const own = largest(deck, slide, path, body);
   let pt: number | null = null;
   for (let n = Math.ceil(own ?? 0) - 1; own !== null && n >= LEAST_PT; n--)
-    if (fits(layoutBody(body, box, deck, slide, { piece: path }, fonts, { scale: (n / own) * 100 }))) {
+    if (fits(layoutBody(body, box, deck, slide, { piece: path }, fonts, { scale: 100, size: n }))) {
       pt = n;
       break;
     }

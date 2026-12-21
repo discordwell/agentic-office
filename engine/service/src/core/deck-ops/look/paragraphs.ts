@@ -4,13 +4,23 @@
 // writes drop them.
 import type { AnchorId, DeckNodeKind, OpId } from "@agentic-office/types";
 import { bulletIndents } from "../../deck-write/bullet-off.ts";
-import { newEl, writeEl } from "../../deck-write/el.ts";
+import { attrOf, newEl, RPR_ATTRS, withAttr, writeEl, type El } from "../../deck-write/el.ts";
 import type { Item, Para } from "../../deck-write/para.ts";
 import { levelOf } from "../../deck-write/para.ts";
 import { paragraphAnchor, type BodyLoc } from "../../deck-write/units.ts";
 import { proofed } from "../../deck-write/words.ts";
 import { setPara, setRun, type LookSet } from "./sets.ts";
 import type { LookWork } from "./work.ts";
+
+/** A new end mark for a paragraph of these items that states none, in the language of its last run naming one. */
+function endOf(items: readonly Item[], pfx: string): El {
+  const end = newEl(`${pfx}endParaRPr`);
+  const lang = items
+    .flatMap((x) => (x.kind === "atom" ? [x.props?.rPr ?? null] : [x.rPr]))
+    .map((r) => (r === null ? undefined : attrOf(r, "lang")))
+    .findLast((l) => l !== undefined);
+  return lang === undefined ? end : withAttr(end, "lang", lang, RPR_ATTRS);
+}
 
 /** The paragraph with the set applied, or null when it already reads so. */
 export function withSet(para: Para, set: LookSet): Para | null {
@@ -39,11 +49,12 @@ export function withSet(para: Para, set: LookSet): Para | null {
       raw: null,
     };
   });
-  // The paragraph's end states the size of a line typed after its last word: a stated one takes the set.
-  let end = para.end;
+  // The paragraph's end states the size of a line typed after its last word: a stated one takes the set, and a size
+  // is stated on an end that states none (ECMA-376 a:endParaRPr), so an empty line is not left at its class's size.
+  let end = para.end ?? (typeof set.run.sz === "number" ? endOf(para.items, pfx) : null);
   if (end !== null && Object.keys(set.run).length > 0) {
     const now = setRun(end, set.run, pfx);
-    if (writeEl(now) !== writeEl(end)) {
+    if (para.end === null || writeEl(now) !== writeEl(end)) {
       changed = true;
       end = now;
     }
