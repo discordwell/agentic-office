@@ -4,10 +4,8 @@ import { plainOf, wordEdit, type InchBox, type PieceNode } from "@agentic-office
 import { beforeAfter, change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
 import { noSize, TEXT_SIZE } from "./departs.ts";
 import { unwrittenFacts } from "./unwritten-facts.ts";
-import { headTitle } from "./chart-head.ts";
-import { chartChanges } from "./diff-chart.ts";
+import { charts } from "./chart-piece.ts";
 import { cellColourChanges, movesOf } from "./diff-cells.ts";
-import { chartLookChanges } from "./diff-chart-look.ts";
 import { colourChanges, coloursGone, coloursStay } from "./diff-colours.ts";
 import { boxChanges, type ParaBase } from "./diff-paras.ts";
 import { rowAdds } from "./diff-row.ts";
@@ -15,6 +13,7 @@ import { tableChanges, type CellBase } from "./diff-table.ts";
 import { tableBox, tableHeight, tableWidths } from "./diff-table-box.ts";
 import { withEmphasis } from "./emphasis.ts";
 import { putBacks, putsBack } from "./put-back.ts";
+import type { CopiedCells } from "./repeats.ts";
 import type { UsualBack } from "./usual-colours.ts";
 
 export interface PieceCtx {
@@ -30,6 +29,8 @@ export interface PieceCtx {
   readonly cells: ReadonlyMap<string, CellBase>;
   /** Each cell anchor on a row line of the folder now, with the piece the line is under (diff-table.ts cellsUnder). */
   readonly cellsNow: ReadonlyMap<string, string>;
+  /** The cells a new row's or column's were copied from with their anchors (repeats.ts). */
+  readonly copied: CopiedCells;
   /** deck.md's usual colours of a text piece, `words X on Y`, which a line that names none has. */
   readonly usual: string | null;
   /** What a line that names no colours asks of a piece whose line names some, by its anchor (usual-colours.ts). */
@@ -385,21 +386,4 @@ export function pieceChanges(
   if (changes.length === 0 && problems.length === from && coloursGone(base, now))
     problems.push(coloursStay(at, a, base));
   return changes;
-}
-
-/** A chart's words and data, then its look: two ops, which the save sends in calls of their own. */
-function charts(
-  c: PieceCtx,
-  a: string,
-  base: PieceNode,
-  now: PieceNode,
-  problems: Problem[],
-): Change[] {
-  if (base.chart === null || now.chart === null) return [];
-  const ctx = { file: c.file, slide: c.slide, chart: a, expect: c.names.get(a) ?? "" };
-  const chart = headTitle(c.file, base, now, now.chart, problems);
-  return [
-    ...chartChanges({ ...ctx, alt: base.alt?.text ?? "" }, base.chart, chart, problems),
-    ...chartLookChanges(ctx, base.chart, now.chart, problems),
-  ];
 }

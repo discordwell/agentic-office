@@ -4,7 +4,6 @@
 import {
   allPieces,
   parseSlide,
-  withoutRepeats,
   type PieceNode,
   type SlideDoc,
 } from "@agentic-office/service/ao/deck";
@@ -22,6 +21,7 @@ import { namedFor } from "./heads.ts";
 import { unitsOf } from "./waits.ts";
 import { copyChange } from "./copy.ts";
 import { kindsHeld } from "./kinds.ts";
+import type { CopiedCells } from "./repeats.ts";
 import { waitingElsewhere, type Staying } from "./replaces.ts";
 import { landings, sectionOps, splitOf, type Placed } from "./sections.ts";
 import { elsewhere, homesOf } from "./elsewhere.ts";
@@ -106,11 +106,12 @@ const sorted = (problems: readonly Problem[]): Pick<FolderDiff, "problems" | "st
   stays: problems.filter((q) => q.kept === true),
 });
 
-/** `refused`: why each file refused whole is (heads.ts). */
+/** `refused`: why each file refused whole is (heads.ts); `copied`: the cells its new cells copy (repeats.ts). */
 export function folderDiff(
   base: DeckBase,
   files: ReadonlyMap<string, string>,
   refused: ReadonlyMap<string, string> = new Map(),
+  copied: CopiedCells = new Map(),
 ): FolderDiff {
   const problems: Problem[] = [];
   const known = knownOf(base);
@@ -120,7 +121,7 @@ export function folderDiff(
         [s.file, { slide: s.anchor, doc: parseSlide(base.files[s.file] ?? "", known) }] as const,
     ),
   );
-  const read = withoutRepeats(slidesNow(base, files, refused, problems));
+  const read = slidesNow(base, files, refused, problems);
   // A refused file of no slide's makes none; what stands on it still stands.
   const now = read.filter((x) => x.slide !== null || !x.refused);
   const kept = new Set(now.flatMap((x) => (x.slide === null ? [] : [x.slide.anchor])));
@@ -206,6 +207,7 @@ export function folderDiff(
       members,
       cells,
       cellsNow,
+      copied,
       piecesNow,
       onNew,
       homes,

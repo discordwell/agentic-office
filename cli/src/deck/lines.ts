@@ -8,6 +8,7 @@ import { startsBlock } from "@agentic-office/service/ao/deck";
 import { workingLine } from "../working.ts";
 import type { At, Change } from "./change.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
+import { keyedBack } from "./kept-key.ts";
 import { keptPieceLine } from "./kept-line.ts";
 import { movedAnchors } from "./moved.ts";
 import type { Sent } from "./send.ts";
@@ -215,20 +216,10 @@ function withPiece(
   return k < n - 1 || anchorsOf(agent[k] ?? "").length > 0;
 }
 
-/** A line under a piece that sets one thing of it, which the piece's block holds once, unanchored. */
-const KEYED =
-  /^\s+(series "[^"]*"|label "[^"]*" \d+|title|categories|legend|text size|number format|value axis|alt|alt title|(?:category|value|date|series) axis title|stacked|100% stacked)(?=:|$| ·)/u;
-
-/** What a line under a piece sets: a chart's `series "Name"`, `legend` or stacking, an `alt:`; null for words. */
-function keyOf(l: string): string | null {
-  const m = KEYED.exec(l)?.[1];
-  return m === undefined ? null : m.endsWith("stacked") ? "stacked" : m;
-}
-
 /**
  * Agent's line n put back: in place of the fresh line with its anchor (-1), laid onto it against the line `shown` holds
  * with that anchor, a row's in place of the row that shares a cell's; a line that sets one thing of the piece above it
- * in place of the fresh line that sets it; else just after `after`, where the line above it in its run went, else after
+ * in place of the fresh line that sets it (kept-key.ts); else just after `after`, where the line above it in its run went, else after
  * the fresh line holding the anchor nearest above it and the lines under that, or the lines of its block where the line
  * is further out (a new piece's line after a table's rows and `alt:`); where it went. A line moved under
  * another piece takes the place it was written in, its fresh line taken out.
@@ -271,12 +262,8 @@ function placeKept(
   const floor = Math.min(depth(out[k] ?? ""), depth(l));
   let end = k + 1;
   while (above !== undefined && end < out.length && depth(out[end] ?? "") > floor) end++;
-  const key = above === undefined ? null : keyOf(l);
-  const same = key === null ? -1 : out.findIndex((x, i) => i > k && i < end && keyOf(x) === key);
-  if (same >= 0) {
-    out[same] = l;
-    return same;
-  }
+  const keyed = above === undefined ? null : keyedBack(out, [k, end], agent, n, l);
+  if (keyed !== null) return keyed;
   if (after >= 0) {
     out.splice(after + 1, 0, l);
     return after + 1;

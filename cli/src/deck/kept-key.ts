@@ -1,0 +1,51 @@
+// A line under a piece that sets one thing of it, a chart's `series "Name"`, `legend` or stacking, an `alt:`, put back
+// into the new layout when a save did not write it: in place of the fresh line that sets that thing, or, where the
+// agent's file has it on more lines than the fresh one (a series line copied), beside the fresh lines, all of which stay.
+
+/** A line that sets one thing of the piece above it, which the piece's block holds once, unanchored. */
+const KEYED =
+  /^\s+(series "[^"]*"|label "[^"]*" \d+|title|categories|legend|text size|number format|value axis|alt|alt title|(?:category|value|date|series) axis title|stacked|100% stacked)(?=:|$| ·)/u;
+
+/** What a line under a piece sets: a chart's `series "Name"`, `legend` or stacking, an `alt:`; null for words. */
+function keyOf(l: string): string | null {
+  const m = KEYED.exec(l)?.[1];
+  return m === undefined ? null : m.endsWith("stacked") ? "stacked" : m;
+}
+
+/** The agent's lines above line n in its block, nearest first: up to the line at the left edge that heads it. */
+function aboveIn(agent: readonly string[], n: number): string[] {
+  const out: string[] = [];
+  for (let k = n - 2; k >= 0; k--) {
+    const l = agent[k] ?? "";
+    if (l.trim() !== "" && !/^\s/u.test(l)) break;
+    out.push(l);
+  }
+  return out;
+}
+
+/**
+ * Agent's line n, `l`, put back among the lines of its piece, out's from `k` up to `end`: where it went; null for a
+ * line that sets nothing, or a thing no fresh line of the piece sets.
+ */
+export function keyedBack(
+  out: string[],
+  [k, end]: readonly [number, number],
+  agent: readonly string[],
+  n: number,
+  l: string,
+): number | null {
+  const key = keyOf(l);
+  if (key === null) return null;
+  const fresh = out.flatMap((x, i) => (i > k && i < end && keyOf(x) === key ? [i] : []));
+  if (fresh.length === 0) return null;
+  const above = aboveIn(agent, n);
+  const same = fresh[above.filter((x) => keyOf(x) === key).length];
+  if (same !== undefined) {
+    out[same] = l;
+    return same;
+  }
+  const prev = out.findIndex((x, i) => i > k && i < end && x === above[0]);
+  const at = (prev < 0 ? (fresh.at(-1) ?? k) : prev) + 1;
+  out.splice(at, 0, l);
+  return at;
+}

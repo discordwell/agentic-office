@@ -15,6 +15,7 @@ import {
 } from "@agentic-office/service/ao/deck";
 import { beforeAfter, change, q, type At, type Change, type Problem } from "./change.ts";
 import { withEmphasis } from "./emphasis.ts";
+import { cellsKey, type CopiedCells } from "./repeats.ts";
 import { movedLook, rowLook } from "./row-look.ts";
 import { rowMoves } from "./row-order.ts";
 import { reordered } from "./column-order.ts";
@@ -69,6 +70,8 @@ interface TableCtx {
   readonly now: PieceNode;
   readonly cells: ReadonlyMap<string, CellBase>;
   readonly cellsNow: ReadonlyMap<string, string>;
+  /** The cells a new row's or column's were copied from with their anchors (repeats.ts). */
+  readonly copied: CopiedCells;
 }
 
 /** A row moved here from another table: its cells' anchors, each cell's own or null, and the table they are of. */
@@ -260,12 +263,15 @@ function columnOps(
   for (const { k, where, beside } of ordered) {
     if (beside?.anchor == null) continue;
     const cells = kept.map((r) => r.cells[k]?.text ?? "");
+    // A column copied with its anchors looks as the one it copies.
+    const from = kept.map((r) => c.copied.get(cellsKey(c.file, r.line))?.[k] ?? null);
+    const like = from.every((a) => a !== null) ? { like: from } : {};
     out.push(
       change(
         rows,
         `column added ${where} {${beside.anchor}}: ${q(cells.join(" / "))}`,
         "deck.table",
-        { addColumn: cells, [where]: beside.anchor, expect: wordsOf(beside) },
+        { addColumn: cells, [where]: beside.anchor, expect: wordsOf(beside), ...like },
         [beside.anchor],
         c.slide,
       ),
@@ -326,8 +332,9 @@ function rowOps(
     const whence =
       from === undefined ? "" : `, moved from {${from.from.table}} in ${from.from.file}`;
     const at = { where, stay: present };
+    const own = c.copied.get(cellsKey(c.file, r.line));
     const look =
-      from === undefined ? rowLook(c, near, cells, at) : movedLook(c.piece, near, from.own, at);
+      from === undefined ? rowLook(c, near, cells, { ...at, copies: own }) : movedLook(c.piece, near, from.own, at);
     const like = look.like === undefined ? {} : { like: look.like };
     const added = change(
       { file: c.file, line: r.line },
