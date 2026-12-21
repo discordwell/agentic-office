@@ -100,6 +100,31 @@ export interface CharRun {
 }
 /** A clockwise turn of a page as a reader sees it, on top of the turn it has. */
 export type PageTurn = 0 | 90 | 180 | 270;
+/** A handout's paper, portrait. */
+export type HandoutPaper = "A4" | "Letter";
+export type SlidesPerPage = 1 | 2 | 3 | 4 | 6 | 9;
+/** A deck's slides on pages: one a page at the slide's size, a handout of several a sheet, or a notes page a slide. */
+export type DeckPages =
+  | { readonly as: "slides" }
+  | {
+      readonly as: "handout";
+      readonly perPage: SlidesPerPage;
+      readonly lines: boolean;
+      /** null: by the deck's language, Letter where its tag names the US or Canada, else A4. */
+      readonly paper: HandoutPaper | null;
+    }
+  | { readonly as: "notes" };
+/** How a Word file, workbook or deck is drawn as PDF pages: the print settings a person asks for. */
+export type PrintSettings =
+  | { readonly kind: "deck"; readonly pages: DeckPages; readonly hidden: boolean }
+  | {
+      readonly kind: "workbook";
+      /** The sheets drawn, in tab order; null: every visible sheet. */
+      readonly sheets: readonly string[] | null;
+      /** The file's own scale and breaks, with no sheet fitted to one page wide. */
+      readonly asSet: boolean;
+    }
+  | { readonly kind: "word"; readonly withChanges: boolean };
 /** One page of a page list: a page of the file by its key, or of an attached file by its number there. */
 export type ListedPage =
   | { readonly own: PageKey; readonly turn: PageTurn }

@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { AoLimit } from "@agentic-office/runtime/ao";
-import type { ConvertTransport } from "@agentic-office/service/render";
+import type { ConvertRequest, ConvertTransport } from "@agentic-office/service/render";
 
 const PROFILE = `<?xml version="1.0" encoding="UTF-8"?>
 <oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
@@ -119,9 +119,27 @@ function convertIn(
   });
 }
 
+/** LibreOffice's PDF export filter for a file, by its extension: the export options are that filter's. */
+const FILTERS: readonly (readonly [RegExp, string])[] = [
+  [/\.(?:pptx|ppt|odp)$/iu, "impress_pdf_Export"],
+  [/\.(?:xlsx|xls|ods)$/iu, "calc_pdf_Export"],
+  [/\.(?:docx|doc|odt|rtf)$/iu, "writer_pdf_Export"],
+];
+
+/**
+ * What --convert-to names: "pdf", or with the form's export options (filter data as JSON, render/targets.ts) the
+ * file's export filter and those options. Options for a file no filter is known for: null, refused as a bad form.
+ */
+function convertTo(form: ConvertRequest["form"], name: string): string | null {
+  const options = form.find((f) => f.name === "options" && "value" in f);
+  if (options === undefined || !("value" in options)) return "pdf";
+  const filter = FILTERS.find(([re]) => re.test(name))?.[1];
+  return filter === undefined ? null : `pdf:${filter}:${options.value}`;
+}
+
 /**
  * The conversion route as soffice answers it: a PDF, 422 for a file that did not convert, nothing at the deadline or
- * at the call's limit, whichever comes first.
+ * at the call's limit, whichever comes first. The form's export options go to LibreOffice's export filter.
  */
 export function sofficeTransport(soffice: string, limit: AoLimit | null = null): ConvertTransport {
   return {
@@ -129,6 +147,8 @@ export function sofficeTransport(soffice: string, limit: AoLimit | null = null):
       const field = request.form[0];
       if (field === undefined || !("file" in field) || !request.path.endsWith("/pdf"))
         return { status: 400, contentType: null, bytes: new Uint8Array(0) };
+      const to = convertTo(request.form, field.file.name);
+      if (to === null) return { status: 400, contentType: null, bytes: new Uint8Array(0) };
       const ms = Math.min(request.deadlineMs, limit?.left() ?? request.deadlineMs);
       if (ms <= 0) return { timedOut: true };
       const dir = mkdtempSync(join(tmpdir(), "ao-look-"));
@@ -141,7 +161,7 @@ export function sofficeTransport(soffice: string, limit: AoLimit | null = null):
         const profile = `-env:UserInstallation=${url}`;
         const args = ["--headless", "--norestore", "--nologo", "--nodefault", "--nolockcheck"];
         const out = join(dir, "out");
-        const at = [...args, profile, "--convert-to", "pdf", "--outdir", out, input];
+        const at = [...args, profile, "--convert-to", to, "--outdir", out, input];
         if (await convertIn(soffice, at, pipeOf(url), ms)) return { timedOut: true };
         const pdf = join(out, field.file.name.replace(/\.[^.]+$/u, ".pdf"));
         return existsSync(pdf)

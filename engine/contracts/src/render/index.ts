@@ -5,9 +5,16 @@ import type { RenderRefusal } from "./output.ts";
 
 /**
  * A PDF the conversion is asked for. Each is one row of the service's render/targets.ts, which names the form it
- * sends and the mark its answer must carry.
+ * sends and the mark its answer must carry. The deck's rows: its hidden slides drawn too, a notes page a slide, or both.
  */
-export type ConvertTarget = "pdf" | "pdf_tagged" | "pdf_ua1" | "pdf_a2b";
+export type ConvertTarget =
+  | "pdf"
+  | "pdf_tagged"
+  | "pdf_ua1"
+  | "pdf_a2b"
+  | "pdf_hidden_slides"
+  | "pdf_notes_pages"
+  | "pdf_notes_pages_hidden_slides";
 
 /** The OOXML formats the converter writes: what a legacy or OpenDocument file becomes before it opens. */
 export type OoxmlFormat = "docx" | "xlsx" | "pptx";

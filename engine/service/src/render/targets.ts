@@ -51,6 +51,30 @@ export const TARGETS: Readonly<Record<ConvertTarget, TargetRow>> = {
   },
   // PDF/A-2b through SelectPdfVersion 2, which tags the file as well.
   pdf_a2b: { format: "pdf", fields: options({ SelectPdfVersion: 2 }), mark: "pdf_a2b", r1: 3 },
+  // A deck's pages: its hidden slides too, or a notes page a slide (the slide above its speaker notes), or both.
+  pdf_hidden_slides: {
+    format: "pdf",
+    fields: options({ ExportHiddenSlides: true, UseTaggedPDF: true }),
+    mark: "pdf",
+    r1: 1,
+  },
+  pdf_notes_pages: {
+    format: "pdf",
+    fields: options({ ExportNotesPages: true, ExportOnlyNotesPages: true, UseTaggedPDF: true }),
+    mark: "pdf",
+    r1: 1,
+  },
+  pdf_notes_pages_hidden_slides: {
+    format: "pdf",
+    fields: options({
+      ExportNotesPages: true,
+      ExportOnlyNotesPages: true,
+      ExportHiddenSlides: true,
+      UseTaggedPDF: true,
+    }),
+    mark: "pdf",
+    r1: 1,
+  },
 };
 
 /**
