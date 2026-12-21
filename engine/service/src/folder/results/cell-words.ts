@@ -1,33 +1,147 @@
-// A table's cells' fills and merges (diff/cell-looks.ts) as the receipt says them: one line for each row line, its
-// cells by their place in the row. A merged cell's fill follows its merge and goes unsaid, as does a merge's first
-// cell, which the cells merged into it name.
-import type { GridCell } from "@agentic-office/contracts";
+// A table's cells' fills and merges (diff/cell-looks.ts) as the receipt says them: a cell's fill on its row line, and
+// each block of cells merged down a column that the save made, changed or undid on one line, by the rows it covers. A
+// merged cell's fill follows its merge and goes unsaid.
+import type { GridCell, RowBlock } from "@agentic-office/contracts";
 import type { ChangeLine, FolderBase, FolderChange, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId, CellSet } from "@agentic-office/types";
+import { shortWords } from "./face-words.ts";
 
-/** Each cell's grid place and whether it continued a merge, by the cell's anchor. */
-function cellsOf(base: FolderBase): Map<AnchorId, GridCell> {
-  const out = new Map<AnchorId, GridCell>();
-  for (const { block } of base.blocks.values())
-    if (block.kind === "row") for (const g of block.grid) out.set(g.anchor, g);
+/** A cell on its table's grid: its table, its row's place there from 0, and the cell. */
+interface Place {
+  readonly table: AnchorId;
+  readonly row: number;
+  readonly cell: GridCell;
+}
+
+/** Rows merged down one column, by their places in the table from 0; a block has at least two. */
+interface Block {
+  readonly first: number;
+  readonly last: number;
+}
+
+/** Each table's rows in order, and each cell's place, by the cell's anchor. */
+function gridOf(base: FolderBase): {
+  rows: Map<AnchorId, RowBlock[]>;
+  places: Map<AnchorId, Place>;
+} {
+  const rows = new Map<AnchorId, RowBlock[]>();
+  const places = new Map<AnchorId, Place>();
+  for (const { block } of base.blocks.values()) {
+    if (block.kind !== "row") continue;
+    const list = rows.get(block.table) ?? [];
+    for (const cell of block.grid) places.set(cell.anchor, { table: block.table, row: list.length, cell });
+    list.push(block);
+    rows.set(block.table, list);
+  }
+  return { rows, places };
+}
+
+/** The blocks of one column, `joins` saying whether a cell continues the merge of the cell above. */
+function blocksOf(rows: readonly RowBlock[], column: number, joins: (g: GridCell) => boolean): Block[] {
+  const out: Block[] = [];
+  let first = -1;
+  rows.forEach((r, i) => {
+    const g = r.grid.find((x) => x.column === column);
+    if (g !== undefined && first >= 0 && joins(g)) return;
+    if (first >= 0 && i - 1 > first) out.push({ first, last: i - 1 });
+    first = g === undefined ? -1 : i;
+  });
+  if (first >= 0 && rows.length - 1 > first) out.push({ first, last: rows.length - 1 });
   return out;
 }
 
-/** What one cell's ask did, or null when its row's other cells say it. */
+/** A row's first cell's words, quoted, or null where it has none or continues a merge. */
+function rowName(base: FolderBase, row: RowBlock | undefined): string | null {
+  if (row === undefined || row.grid[0]?.continues !== null) return null;
+  const words = (row.cells[0] ?? [])
+    .map((a) => {
+      const b = base.blocks.get(a)?.block;
+      return b?.kind === "paragraph" || b?.kind === "heading" || b?.kind === "list_item" ? b.text : "";
+    })
+    .join(" ")
+    .trim();
+  return words === "" ? null : `"${shortWords(words)}"`;
+}
+
+/** How many rows a block covers and which, by their first cells' words, or by their numbers where either has none. */
+function rowsSaid(base: FolderBase, rows: readonly RowBlock[], b: Block): string {
+  const from = rowName(base, rows[b.first]);
+  const to = rowName(base, rows[b.last]);
+  const which = from === null || to === null ? `${b.first + 1} to ${b.last + 1}` : `${from} to ${to}`;
+  return `${b.last - b.first + 1} rows, ${which}`;
+}
+
+const same = (a: Block, b: Block): boolean => a.first === b.first && a.last === b.last;
+const overlaps = (a: Block, b: Block): boolean => a.first <= b.last && b.first <= a.last;
+
+/** Each block of one column the asks made, changed or undid, in the receipt's words, with the rows it covers. */
+function columnWords(
+  base: FolderBase,
+  rows: readonly RowBlock[],
+  column: number,
+  asks: ReadonlyMap<AnchorId, CellSet>,
+): { block: Block; words: string }[] {
+  const before = blocksOf(rows, column, (g) => g.continues !== null);
+  const after = blocksOf(rows, column, (g) => {
+    const merge = asks.get(g.anchor)?.merge;
+    return merge === undefined ? g.continues !== null : merge === "continue";
+  });
+  const made = after.filter((a) => !before.some((b) => same(a, b)));
+  const undone = before.filter((b) => !after.some((a) => same(a, b)));
+  const place = `cell ${column}`;
+  return [
+    ...made.map((a) => {
+      const was = undone.filter((b) => overlaps(a, b)).map((b) => rowsSaid(base, rows, b));
+      const now = rowsSaid(base, rows, a);
+      const words =
+        was.length === 0
+          ? `${place} is now one block that covers ${now}`
+          : `${place}'s block now covers ${now}, where it covered ${was.join(" and ")}`;
+      return { block: a, words };
+    }),
+    ...undone
+      .filter((b) => !made.some((a) => overlaps(a, b)))
+      .map((b) => ({
+        block: b,
+        words: `${place} no longer covers ${rowsSaid(base, rows, b)} in one block: each row has its own`,
+      })),
+  ];
+}
+
+/** The block lines of a change's merges, by the index of the first asked cell in each block. */
+function blockLines(
+  base: FolderBase,
+  { rows, places }: ReturnType<typeof gridOf>,
+  cells: readonly CellSet[],
+): Map<number, string[]> {
+  const asks = new Map(cells.map((a) => [a.anchor, a]));
+  const columns = new Map<string, { table: AnchorId; column: number }>();
+  for (const a of cells) {
+    const p = places.get(a.anchor);
+    if (a.merge !== undefined && p !== undefined)
+      columns.set(`${p.table}:${p.cell.column}`, { table: p.table, column: p.cell.column });
+  }
+  const out = new Map<number, string[]>();
+  for (const { table, column } of columns.values()) {
+    for (const { block, words } of columnWords(base, rows.get(table) ?? [], column, asks)) {
+      const i = cells.findIndex((a) => {
+        const p = places.get(a.anchor);
+        return p?.table === table && p.cell.column === column && p.row >= block.first && p.row <= block.last;
+      });
+      out.set(i, [...(out.get(i) ?? []), words]);
+    }
+  }
+  return out;
+}
+
+/** What one cell's ask did beyond its merge, which its block's line says, or null when nothing. */
 function said(ask: CellSet, cell: GridCell | undefined): string | null {
   const place = `cell ${cell?.column ?? "?"}`;
-  const was = cell !== undefined && cell.continues !== null;
-  if (ask.merge === "continue") return `${place} merged into the cell above`;
-  if (ask.merge === undefined && was) return null;
-  const split = was && ask.merge !== undefined ? `${place} split from the cell above` : null;
-  const fill =
-    ask.fill === undefined
-      ? null
-      : ask.fill === "none"
-        ? `${place}'s fill taken off`
-        : `${place} shaded ${ask.fill}`;
-  const words = [split, fill].filter((w): w is string => w !== null);
-  return words.length === 0 ? null : words.join(", ");
+  if (cell === undefined && ask.merge === "continue") return `${place} merged into the cell above`;
+  const continues = ask.merge === undefined ? cell !== undefined && cell.continues !== null : ask.merge === "continue";
+  if (continues) return null;
+  if (ask.fill === undefined) return null;
+  return ask.fill === "none" ? `${place}'s fill taken off` : `${place} shaded ${ask.fill}`;
 }
 
 /** The receipt's lines of a change of cells' fills and merges; null for any other change. */
@@ -37,15 +151,17 @@ export function cellLines(
 ): ChangeLine[] | null {
   const op = c.ops[0];
   if (c.cellsAt === undefined || op?.op !== "set_table" || op.cells === undefined) return null;
-  const cells = cellsOf(base);
+  const grid = gridOf(base);
+  const blocks = blockLines(base, grid, op.cells);
   const byLine = new Map<string, { at: LineAt; words: string[] }>();
   op.cells.forEach((ask, i) => {
     const at = c.cellsAt?.[i] ?? c.at;
-    const words = said(ask, cells.get(ask.anchor));
-    if (words === null) return;
+    const own = said(ask, grid.places.get(ask.anchor)?.cell);
+    const words = [...(blocks.get(i) ?? []), ...(own === null ? [] : [own])];
+    if (words.length === 0) return;
     const key = `${at.file}:${at.line}`;
     const line = byLine.get(key) ?? { at, words: [] };
-    line.words.push(words);
+    line.words.push(...words);
     byLine.set(key, line);
   });
   return [...byLine.values()].map((l) => ({
