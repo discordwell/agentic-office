@@ -66,7 +66,10 @@ it("names the largest size at which an overflowing body's words fit, and that si
   const file = await agenda("Pellmoor fair.pptx", 10);
   const { flag } = body(file);
   expect(flag).toMatch(/^ {2}⚑ overflows by /u);
-  const named = /`text (\d+) pt` on its line, or its last (\d+) paragraphs? on another slide, keeps its words inside$/u.exec(flag);
+  const named =
+    /add `· text (\d+) pt` to the end of the `\{[a-z0-9]+\} content ·` line, or move its last (\d+) paragraphs? to another slide, to keep its words inside$/u.exec(
+      flag,
+    );
   expect(named).not.toBeNull();
   const pt = Number(named?.[1]);
   const receipt = await sized(file, pt);
@@ -80,6 +83,6 @@ it("names the largest size at which an overflowing body's words fit, and that si
 it("says no size down to the least fits an overflowing body and names the paragraphs that do", async () => {
   const file = await agenda("Pellmoor stalls.pptx", 14);
   expect(body(file).flag).toMatch(
-    /^ {2}⚑ overflows by [\d.]+ in \(needs [\d.]+ in\): no text size down to 12 pt fits; its last \d+ paragraphs on another slide, keeps its words inside$/u,
+    /^ {2}⚑ overflows by [\d.]+ in \(needs [\d.]+ in\): no text size down to 12 pt fits; move its last \d+ paragraphs to another slide to keep its words inside$/u,
   );
 });

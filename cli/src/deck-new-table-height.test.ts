@@ -94,18 +94,20 @@ describe("a new table taller than its placeholder at its text's height", () => {
   it("is flagged with a size and the rows that keep it inside, and the size written clears the fault", async () => {
     const { file } = await deckOf(tableSlide("Supers by hive", 12));
     const flags = flagsOf(file, 2);
-    const size = /`text (\d+) pt` on its line/u.exec(flags[0] ?? "")?.[1] ?? "";
+    const size = /add `· text (\d+) pt`/u.exec(flags[0] ?? "")?.[1] ?? "";
     edit(file, 2, TABLE, (l) => l.replace(/ · widths /u, ` · text ${size} pt · widths `));
     const sized = await ao("save", file);
     expect({
-      flags: flags.map((l) => l.replace(/\d+\.\d\d/gu, "N").replace(/\d+/gu, "K")),
+      flags: flags.map((l) =>
+        l.replace(/\{[a-z0-9]+\}/gu, "{A}").replace(/\d+\.\d\d/gu, "N").replace(/\d+/gu, "K"),
+      ),
       under: Number(size) < 18 && Number(size) >= 12,
       foot: footOf(file, 2) <= 6.55,
       after: flagsOf(file, 2),
       last: sized.text.split("\n").at(-1),
     }).toEqual({
       flags: [
-        "  ⚑ its foot runs N in past its placeholder's, at y N in: `text K pt` on its line, or its last K rows on another slide, keeps it inside",
+        "  ⚑ its foot runs N in past its placeholder's, at y N in: add `· text K pt` to the end of the `{A} content · table K × K ·` line, or move its last K rows to another slide, to keep it inside",
       ],
       under: true,
       foot: true,
