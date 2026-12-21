@@ -112,8 +112,13 @@ export async function writingNow(
   return null;
 }
 
-/** What became of a call that ended with its mark still there (a kill), said once; null when there is none. */
-export async function endedCall(file: string): Promise<string | null> {
+/**
+ * The call that ended with its mark still there (a kill) and whether it wrote the file, read once: the mark is cleared.
+ * null when there is none.
+ */
+export async function endedMark(
+  file: string,
+): Promise<{ readonly call: string; readonly wrote: boolean } | null> {
   const mark = markOf(file);
   const now = markIn(mark);
   const stale = now !== null && !(await held(now)) && still(mark, now) ? now : null;
@@ -122,8 +127,15 @@ export async function endedCall(file: string): Promise<string | null> {
   rmSync(m === stale ? mark : endedOf(file), { force: true });
   if (m.lock !== undefined && process.platform !== "win32") rmSync(m.lock, { force: true });
   const p = pathsOf(file);
-  const wrote = existsSync(p.file) && versionAt(p.file) !== m.version;
-  return wrote
-    ? `ao was ended during its ${m.call} of ${p.name}, after that call wrote the file: the file holds what it wrote.`
-    : `ao was ended during its ${m.call} of ${p.name}, before that call wrote anything: the file is as it was.`;
+  return { call: m.call, wrote: existsSync(p.file) && versionAt(p.file) !== m.version };
+}
+
+/** What became of a call that ended with its mark still there (a kill), said once; null when there is none. */
+export async function endedCall(file: string): Promise<string | null> {
+  const m = await endedMark(file);
+  if (m === null) return null;
+  const name = pathsOf(file).name;
+  return m.wrote
+    ? `ao was ended during its ${m.call} of ${name}, after that call wrote the file: the file holds what it wrote.`
+    : `ao was ended during its ${m.call} of ${name}, before that call wrote anything: the file is as it was.`;
 }
