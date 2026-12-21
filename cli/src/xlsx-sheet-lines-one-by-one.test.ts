@@ -1,7 +1,8 @@
 // book.md's sheet lines are written or refused one by one. A line no sheet can take (a name with a character a sheet
 // name cannot hold, a name another line has) is refused alone, with its own reason: the rename and the added sheet
 // beside it are written, where the save refused every sheet line with the one line's reason and wrote the renamed
-// sheet's cells into the sheet under its old name.
+// sheet's cells into the sheet under its old name. A new sheet whose line says `· hidden` is added hidden, where it
+// was added shown with no word.
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -61,4 +62,22 @@ it("refuses the second of two lines of one name and writes the first", async () 
   expect(saved.text).not.toMatch(/book\.md line 3[^\n]*: not written/u);
   expect(saved.text).not.toMatch(/1\. Grist: not written/u);
   expect(sheetsOf(file)).toEqual(["Grist", "Chaff"]);
+});
+
+it("adds a new sheet hidden when its line says so", async () => {
+  const file = await renamedAndAdded(["3. Siftings · hidden"]);
+  const saved = await runAo(["save", file], NO_RENDERER);
+  expect(saved.exit, saved.text).toBe(0);
+  expect(sheetsOf(file)).toEqual(["Grist", "Chaff", "Siftings hidden"]);
+  expect(readFileSync(join(`${file}.ao`, "book.md"), "utf8")).toMatch(/^3\. Siftings · hidden/mu);
+});
+
+it("hides a renamed sheet and refuses the hide of the last sheet shown, for its own reason", async () => {
+  const file = await renamedAndAdded([]);
+  const book = join(`${file}.ao`, "book.md");
+  writeFileSync(book, readFileSync(book, "utf8").replace(/^(\d\. (?:Grist|Chaff))$/gmu, "$1 · hidden"));
+  const saved = await runAo(["save", file], NO_RENDERER);
+  expect(saved.text).toMatch(/book\.md line 3[^\n]*: not written, since Chaff is the last sheet shown/u);
+  expect(saved.text).not.toMatch(/no sheet Grist/u);
+  expect(sheetsOf(file)).toEqual(["Grist hidden", "Chaff"]);
 });

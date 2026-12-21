@@ -211,6 +211,7 @@ export function bookEdits(
     const said = { ...from(l, null), after: `${l.name} added` };
     edits.push({ kind: "tab", item: { add: l.name, after }, from: said });
     order.splice(after === "" ? 0 : order.indexOf(after) + 1, 0, l.name);
+    if (l.look.hidden) edits.push({ kind: "tab", item: { hide: l.name }, from: from(l, null) });
     const v = viewEdit(NONE, l.look);
     if (v.freeze !== null || v.print !== null)
       edits.push({ kind: "view", sheet: l.name, ...v, from: from(l, null) });
