@@ -16,6 +16,10 @@ const NUMBERED = /^((?: {2})*)[0-9]{1,3}[.)] /u;
 /** A heading's tag: a line so tagged is a heading as one written "# " is, and a number it starts with is its words. */
 const HEADING_TAG = /^Heading [1-9]$/u;
 
+/** Whether a line's [ ] names a heading style, whose typed number numbers its section by hand. */
+export const headingTagged = (line: BlockLine): boolean =>
+  line.meta.some((m) => HEADING_TAG.test(m));
+
 /** A list's kind as its computed label shows it; null for no label. */
 export function kindOfLabel(label: string | null): ListKind | null {
   if (label === null || label.trim() === "") return null;
@@ -76,7 +80,7 @@ const startOf = (text: readonly InlineToken[]): string =>
  */
 export function numberedLine(line: BlockLine, base: BlockLine | null): BlockLine | null {
   if (line.marker !== null || line.label !== null) return null;
-  if (line.meta.some((m) => HEADING_TAG.test(m))) return null;
+  if (headingTagged(line)) return null;
   const start = startOf(line.text);
   const m = NUMBERED.exec(start);
   if (m === null) return null;

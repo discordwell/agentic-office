@@ -9,11 +9,12 @@
 // line takes part only in a run that holds a number of two parts, and an item line or a heading also in two or more
 // with a prefix ("C1", "Schedule 1"), so prose that starts with a figure stays prose, as does a line whose number
 // follows a word no label is made of ("On 4 May"); an item line whose number does not go on is refused, naming the
-// number that does, never a bullet.
+// number that does, never a bullet. A line tagged [Heading 2] numbers its section by hand: its number stays its words.
 import type { InlineToken } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import { clauseNumber } from "../../../core/styles/typed-numbers.ts";
 import { likeOf } from "./like.ts";
+import { headingTagged } from "./lists.ts";
 import { blockText, type BlockLine } from "./line.ts";
 import { problem } from "./problems.ts";
 import type { Entry, OutlinePlan, Seq, Sink } from "./seq.ts";
@@ -327,7 +328,8 @@ export function readOutlines(seq: Seq, read: Outlined, out: Sink): void {
     const from = k;
     const marked: Marked[] = [];
     for (; isNew(seq.entries[k]); k++) {
-      const lead = leadOf((seq.entries[k]?.line as BlockLine).text);
+      const line = seq.entries[k]?.line as BlockLine;
+      const lead = headingTagged(line) ? null : leadOf(line.text);
       if (lead !== null && labelPrefix(lead.clause.prefix, own)) marked.push({ k, ...lead });
     }
     // Lines of one prefix in a row are one outline; another prefix starts the next.

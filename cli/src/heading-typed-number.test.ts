@@ -51,4 +51,24 @@ describe("a heading tagged [Heading 1] whose words begin with a typed number", (
     expect(lines.some((l) => l.endsWith("} # 1. Wet months"))).toBe(true);
     expect(lines.some((l) => l.endsWith("} # 2. Dry months"))).toBe(true);
   });
+
+  it("keeps the numbers as words where a heading below numbers its section in two parts", async () => {
+    const { file, out } = await savedNew([
+      "[Title] Glimmerdale yearbook",
+      "[Heading 1] 1. Wet months",
+      "[Heading 2] 1.1 Early rain",
+      "The meadow flooded twice.",
+      "[Heading 1] 2. Dry months",
+      "The well ran low in August.",
+    ]);
+    expect(out.exit).toBe(0);
+    expect(paragraphs(mainXml(file))).toEqual([
+      "Title: Glimmerdale yearbook",
+      "Heading1: 1. Wet months",
+      "Heading2: 1.1 Early rain",
+      "Normal: The meadow flooded twice.",
+      "Heading1: 2. Dry months",
+      "Normal: The well ran low in August.",
+    ]);
+  });
 });
