@@ -2,6 +2,7 @@
 // theme's, with what draws it here; letter spacing; the line spacing an autofit took off; and body text set by hand
 // under the size its placeholder gives it. Without them a reader has to look for each in the package's XML.
 import { packMetrics } from "../../core/fit/index.ts";
+import { lastParas } from "../../core/pieces/body-ways.ts";
 import { deckDepartures } from "../../core/pieces/departures.ts";
 import {
   bodyRun,
@@ -71,9 +72,27 @@ function underBody(deck: DeckModel, i: number): Map<PieceModel, string> {
           : [],
       ),
     );
-    if (set < body) out.set(piece, `${set} pt under its placeholder's ${body} pt`);
+    if (set < body) {
+      const keep = atBody(deck, i, d.path, piece, (body / set) * 100);
+      out.set(piece, `${set} pt under its placeholder's ${body} pt${keep}`);
+    }
   }
   return out;
+}
+
+/** ", its last N paragraphs on another slide keep that size": what keeps its words inside at its body's size. */
+function atBody(
+  deck: DeckModel,
+  i: number,
+  path: readonly number[],
+  piece: PieceModel,
+  scale: number,
+): string {
+  const slide = deck.slides[i];
+  if (slide === undefined || piece.text === null) return "";
+  const n = lastParas(deck, slide, path, piece.text, piece.box, packMetrics(), scale);
+  if (n === null) return "";
+  return `, its last ${n === 1 ? "paragraph" : `${n} paragraphs`} on another slide keep that size`;
 }
 
 /** Each piece of slide i, members included, whose runs or text body set what factsOf names, with those facts. */

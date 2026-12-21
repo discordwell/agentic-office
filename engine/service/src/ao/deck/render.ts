@@ -11,7 +11,13 @@ import type {
   PlaceClass,
   SlideView,
 } from "@agentic-office/contracts";
-import { aboveZero, boxText, flagText, pastPlaceText } from "@agentic-office/contracts/deck-view";
+import {
+  aboveZero,
+  boxText,
+  flagText,
+  overflowWays,
+  pastPlaceText,
+} from "@agentic-office/contracts/deck-view";
 import type { ChartLook } from "./chart-look.ts";
 import { AXIS_KEY, EMPTY_POINT, FORMAT_KEY, SIZES_KEY } from "./parse-line.ts";
 
@@ -134,8 +140,11 @@ function fitFlag(p: PieceView): string | null {
   const f = p.fit;
   if (f === null) return null;
   const over = f.needs === null ? null : f.needs - f.has;
-  if (f.status === "overflows" && f.needs !== null && over !== null)
-    return `⚑ overflows by ${inch(over)} in (needs ${inch(f.needs)} in)`;
+  if (f.status === "overflows" && f.needs !== null && over !== null) {
+    const flag = p.flags.find((x) => x.flag === "overflows");
+    const ways = flag?.flag === "overflows" ? overflowWays(flag, " on its line") : "";
+    return `⚑ overflows by ${inch(over)} in (needs ${inch(f.needs)} in)${ways}`;
+  }
   if (f.status === "may_overflow")
     return f.metrics === "approximate"
       ? "⚑ may overflow: measured with a font of other widths"

@@ -5,6 +5,9 @@ import type { Emu } from "@agentic-office/types";
 import type { Schema } from "@agentic-office/tools";
 import { EmuSchema } from "./model-values.ts";
 
+/** The least text size a flag names to keep words inside; under it, rows or paragraphs on another slide do. */
+export const LEAST_PT = 12;
+
 /**
  * A table whose foot runs `by` past `foot`: its placeholder's (`slide` false), or the slide's for a table in none. What
  * keeps it inside: its text at `pt` points, null when no size down to the least it names does, or its last `rows` rows

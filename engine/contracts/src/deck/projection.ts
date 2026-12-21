@@ -6,6 +6,8 @@ import type { AnchorId, Box, ClassId, Emu } from "@agentic-office/types";
 import { AnchorIdSchema, opt } from "../schemas.ts";
 import { LookFlagSchema, type LookFlag } from "./look-flags.ts";
 import { PastPlaceFlagSchema, type PastPlaceFlag } from "./past-place.ts";
+
+export { LEAST_PT } from "./past-place.ts";
 import { ChartViewSchema, type ChartView } from "./chart-view.ts";
 import { FitFactSchema, type FitFact } from "./fit.ts";
 import {
@@ -104,8 +106,17 @@ export interface ParagraphView {
 }
 export type DeckFlag =
   | { readonly flag: "departs"; readonly departure: DeckDeparture }
-  /** Measured metrics only. */
-  | { readonly flag: "overflows"; readonly by: Emu; readonly needs: Emu }
+  /**
+   * Measured metrics only. What keeps its words inside: `pt`, the largest text size they fit at, and `paras`, its last
+   * paragraphs on another slide; each null where none does, absent where not measured.
+   */
+  | {
+      readonly flag: "overflows";
+      readonly by: Emu;
+      readonly needs: Emu;
+      readonly pt?: number | null | undefined;
+      readonly paras?: number | null | undefined;
+    }
   | {
       readonly flag: "may_overflow";
       readonly by: Emu | null;
@@ -151,7 +162,13 @@ const slideNumber = z.number().int().min(1);
 export const DeckFlagSchema: Schema<DeckFlag> = z.union([
   z.discriminatedUnion("flag", [
     z.strictObject({ flag: z.literal("departs"), departure: DeckDepartureSchema }),
-    z.strictObject({ flag: z.literal("overflows"), by: EmuSchema, needs: EmuSchema }),
+    z.strictObject({
+      flag: z.literal("overflows"),
+      by: EmuSchema,
+      needs: EmuSchema,
+      pt: z.optional(z.nullable(z.number().positive())),
+      paras: z.optional(z.nullable(z.number().int().min(1))),
+    }),
     z.strictObject({
       flag: z.literal("may_overflow"),
       by: z.nullable(EmuSchema),

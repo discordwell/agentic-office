@@ -3,6 +3,7 @@
 // flag's words up to its first comma.
 import type { Box } from "@agentic-office/types";
 import type { FitFact } from "../deck/fit.ts";
+import { LEAST_PT } from "../deck/past-place.ts";
 import type { DeckDeparture, PlaceClass } from "../deck/model-values.ts";
 import type { LookFlag } from "../deck/look-flags.ts";
 import type { DeckFlag, PieceView } from "../deck/projection.ts";
@@ -145,7 +146,7 @@ export function flagText(
     case "departs":
       return departureText(f.departure, places);
     case "overflows":
-      return `⚑ overflows by ${inch(f.by)} in (needs ${inch(f.needs)} in)`;
+      return `⚑ overflows by ${inch(f.by)} in (needs ${inch(f.needs)} in)${overflowWays(f)}`;
     case "may_overflow":
       return f.why === "approximate"
         ? "⚑ may overflow, approximate"
@@ -183,6 +184,20 @@ export function pastPlaceText(f: Extract<DeckFlag, { flag: "past_place" }>, size
   const keeps =
     ways.length === 0 ? "half its rows on another slide" : ways.join(", or ");
   return `⚑ its foot runs ${inch(f.by)} in past ${f.slide ? "the slide's foot" : "its placeholder's"}, at y ${inch(f.foot)} in: ${keeps}, keeps it inside`;
+}
+
+/**
+ * What keeps an overflowing body's words inside, after its overflow: a text size, its last paragraphs on another slide,
+ * or fewer words where neither does; nothing where not measured. `size`: where the size is written, after it.
+ */
+export function overflowWays(f: Extract<DeckFlag, { flag: "overflows" }>, size = ""): string {
+  if (f.pt === undefined && f.paras === undefined) return "";
+  const ways = [
+    ...(f.pt == null ? [] : [`\`text ${f.pt} pt\`${size}`]),
+    ...(f.paras == null ? [] : [`its last ${plural(f.paras, "paragraph")} on another slide`]),
+  ];
+  const none = f.pt === null ? `no text size down to ${LEAST_PT} pt fits; ` : "";
+  return `: ${none}${ways.length === 0 ? "fewer words" : ways.join(", or ")}, keeps its words inside`;
 }
 
 /** A value axis that starts above zero, the start of its flag's words for the tools and the folder alike. */

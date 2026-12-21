@@ -1,0 +1,63 @@
+// What keeps an overflowing text body's words inside its box, as a table's past_place flag names it: the largest
+// whole text size, down to LEAST_PT, at which the body laid out again fits, and the fewest of its last paragraphs that
+// leave the others inside at the size it has.
+import { LEAST_PT, type FontMetricsSource } from "@agentic-office/contracts";
+import type { Box } from "@agentic-office/types";
+import { layoutBody } from "../fit/layout.ts";
+import { effectiveRun, type DeckModel, type PieceModel, type SlideModel } from "../pml/index.ts";
+import { hasText } from "./members.ts";
+
+type Body = NonNullable<PieceModel["text"]>;
+
+/** A layout the piece's line would call "fits". */
+const fits = (l: ReturnType<typeof layoutBody>): boolean => l.status === "fits";
+
+/** The largest size the body's text is drawn at, its end marks' where it has no words; null where none reads. */
+function largest(deck: DeckModel, slide: SlideModel, path: readonly number[], body: Body): number | null {
+  const at = { piece: path };
+  const sizes = body.paragraphs.flatMap((para, i) =>
+    Array.from({ length: para.runs.length + 1 }, (_, j) => effectiveRun(deck, slide, at, i, j).sizePt),
+  );
+  return sizes.length === 0 ? null : Math.max(...sizes);
+}
+
+/**
+ * The fewest of a body's last paragraphs with words that, on another slide, leave the others inside its box with its
+ * text at `scale` percent of its own (as drawn where absent); one paragraph with words stays; null where none do.
+ */
+export function lastParas(
+  deck: DeckModel,
+  slide: SlideModel,
+  path: readonly number[],
+  body: Body,
+  box: Box,
+  fonts: FontMetricsSource,
+  scale?: number,
+): number | null {
+  const shown = body.paragraphs.flatMap((para, i) => (hasText(para) ? [i] : []));
+  for (let k = 1; k <= shown.length - 1; k++) {
+    const kept = { ...body, paragraphs: body.paragraphs.slice(0, shown[shown.length - k]) };
+    const options = scale === undefined ? {} : { scale };
+    if (fits(layoutBody(kept, box, deck, slide, { piece: path }, fonts, options))) return k;
+  }
+  return null;
+}
+
+/** `pt`: the largest size under the body's own at which it fits; `paras`: its fewest last paragraphs to move. */
+export function bodyWays(
+  deck: DeckModel,
+  slide: SlideModel,
+  path: readonly number[],
+  body: Body,
+  box: Box,
+  fonts: FontMetricsSource,
+): { readonly pt: number | null; readonly paras: number | null } {
+  const own = largest(deck, slide, path, body);
+  let pt: number | null = null;
+  for (let n = Math.ceil(own ?? 0) - 1; own !== null && n >= LEAST_PT; n--)
+    if (fits(layoutBody(body, box, deck, slide, { piece: path }, fonts, { scale: (n / own) * 100 }))) {
+      pt = n;
+      break;
+    }
+  return { pt, paras: lastParas(deck, slide, path, body, box, fonts) };
+}

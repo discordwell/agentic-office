@@ -2,7 +2,7 @@
 // the slide's foot for a table in none. Its flag names what keeps it inside: the largest whole text size, down to
 // LEAST_PT, at which its rows' text fits the height from its top to that foot (a table's rows take their text's
 // height when its size changes), and the fewest rows off its end that leave the others inside.
-import type { DeckFlag, FontMetricsSource } from "@agentic-office/contracts";
+import { LEAST_PT, type DeckFlag, type FontMetricsSource } from "@agentic-office/contracts";
 import type { Box, Emu } from "@agentic-office/types";
 import { layoutBody } from "../fit/layout.ts";
 import { inheritedBox } from "../pml/match.ts";
@@ -19,8 +19,6 @@ import {
 
 /** A foot within this of its place's is its place's, as rounding leaves it: 0.05 in. */
 const SLACK = 45_720;
-/** The least text size the flag names; under it, rows on another slide keep the table inside. */
-const LEAST_PT = 12;
 
 type Table = NonNullable<PieceModel["table"]>;
 

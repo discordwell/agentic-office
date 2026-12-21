@@ -12,6 +12,7 @@ import { densePieces } from "./dense.ts";
 import { houseFloor } from "./house.ts";
 import { halfEmpty, smallType, titleBreak } from "./look.ts";
 import { hasText } from "./members.ts";
+import { bodyWays } from "./body-ways.ts";
 import { pastPlace } from "./past-place.ts";
 import { sparseBox } from "./sparse.ts";
 import { smallShrink } from "./shrink.ts";
@@ -168,8 +169,15 @@ export function slideGeometry(
       const flags: DeckFlag[] = [];
       let fact: FitFact | null = null;
       if (anchor !== null && p.text !== null && hasTextBody(p)) {
-        fact = factOf(bodies.get(key(path)), anchor, number, p);
-        flags.push(...fitFlags(fact));
+        const body = bodies.get(key(path));
+        fact = factOf(body, anchor, number, p);
+        flags.push(
+          ...fitFlags(fact).map((f) =>
+            f.flag === "overflows" && body !== undefined && p.text !== null
+              ? { ...f, ...bodyWays(deck, slide, path, p.text, body.box, fonts) }
+              : f,
+          ),
+        );
       }
       if (p.placeholder !== null && p.kind === "text" && !hasTextBody(p))
         flags.push({ flag: "empty_placeholder" });
