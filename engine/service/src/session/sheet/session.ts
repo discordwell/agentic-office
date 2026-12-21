@@ -20,7 +20,15 @@ import {
   type SheetProjection,
   type TurnStatement,
 } from "@agentic-office/contracts";
-import type { CallId, FileId, SessionId, ToolActor, TurnId } from "@agentic-office/types";
+import type {
+  CallId,
+  DraftRev,
+  FileId,
+  SessionId,
+  SheetKey,
+  ToolActor,
+  TurnId,
+} from "@agentic-office/types";
 import { renderFind } from "@agentic-office/contracts/sheet-view";
 import { findCells, projectWorkbook, type ReadContext } from "../../core/regions/index.ts";
 import { claimFix } from "./fix.ts";
@@ -34,6 +42,7 @@ import { refuse } from "../kernel/refuse.ts";
 import { ledgerOf, type Draft, type KernelState } from "../kernel/state.ts";
 import { sheetCore } from "./core.ts";
 import { createSheetOf } from "./create.ts";
+import { sheetNamed } from "./names.ts";
 import { cardOf } from "./statement.ts";
 import { engineHeader } from "./turn.ts";
 import type { SheetParts, SheetTool } from "./types.ts";
@@ -67,6 +76,11 @@ export interface SheetSession {
    * sends the ops of all its calls as one batch through apply.
    */
   parse(tool: SheetTool, input: unknown, call: CallId): Promise<SheetBatch | Refused>;
+  /**
+   * The key of the sheet a name gives in draft `base`, as a call names one: through the renames since, and a sheet the
+   * turn added since by its name now; null when it names none. A batch in the core's terms names its sheet by key.
+   */
+  sheetKey(doc: FileId, name: string, base: DraftRev): Promise<SheetKey | null>;
   /**
    * A batch already in the core's terms, at draft `batch.base`: the same one write path, as a replay sends it. `op`:
    * the op of the batch a refusal is about, when the core named one.
@@ -212,6 +226,12 @@ export function sheetDoors(
       const p = await k.parse(tool, input, call);
       return "outcome" in p ? p : p.batch;
     },
+    sheetKey: (doc, name, base) =>
+      k.serial(async (s) => {
+        const d = s.docs.get(doc);
+        const key = d === undefined ? null : sheetNamed(d, name, base);
+        return typeof key === "number" ? key : null;
+      }),
     apply: (doc, batch, call) =>
       k.apply(
         doc,

@@ -12,6 +12,8 @@ import {
   type DraftRev,
   type FileId,
   type RangeAt,
+  type SheetKey,
+  type SheetOp,
 } from "@agentic-office/types";
 import {
   CELLS,
@@ -67,21 +69,25 @@ const chartRank = (i: Item): number => {
   return typeof w["delete"] === "number" ? 1_000 - w["delete"] : 0;
 };
 
-/** A sheet's moved, grown and removed rules as format ops in one batch at the folder's draft. */
-function ruleCalls(model: WorkbookModel, sheet: string, edits: readonly SheetEdit[]): Call[] {
-  const s = model.sheets.find((x) => x.name === sheet);
-  if (s === undefined) return [];
-  const at = (a: Area): RangeAt => ({ ...a, sheet: s.key });
+/**
+ * A sheet's moved, grown, removed and new rules as format ops in one batch at the folder's draft, each made by the
+ * sheet's key once the sheets the save adds are made: a new sheet's list goes on it too.
+ */
+function ruleCalls(sheet: string, edits: readonly SheetEdit[]): Call[] {
   const items = edits.flatMap((e): Item[] => {
     if (e.kind !== "rule") return [];
-    const rule = {
-      kind: e.rule.kind,
-      sheet: s.key,
-      from: e.rule.from.map(at),
-      to: e.rule.to.map(at),
-      ...(e.rule.list === undefined ? {} : { list: e.rule.list }),
+    const keyed = (key: SheetKey): SheetOp => {
+      const at = (a: Area): RangeAt => ({ ...a, sheet: key });
+      const rule = {
+        kind: e.rule.kind,
+        sheet: key,
+        from: e.rule.from.map(at),
+        to: e.rule.to.map(at),
+        ...(e.rule.list === undefined ? {} : { list: e.rule.list }),
+      };
+      return { op: "format", targets: [], rules: [rule] };
     };
-    return [{ ...item(e, "ops", {}), op: { op: "format", targets: [], rules: [rule] } }];
+    return [{ ...item(e, "ops", {}), keyed }];
   });
   return items.length === 0 ? [] : [{ tool: "batch", sheet, items }];
 }
@@ -159,7 +165,7 @@ export function callsOf(model: WorkbookModel, edits: readonly SheetEdit[]): Call
         ];
   // Rules move first: a fill below a rule grows it, and the rule's line then names areas the file no longer holds.
   const perSheet = sheets.flatMap((sheet) => [
-    ...ruleCalls(model, sheet, of(sheet, "rule")),
+    ...ruleCalls(sheet, of(sheet, "rule")),
     ...chunks(
       "sheet.set",
       sheet,

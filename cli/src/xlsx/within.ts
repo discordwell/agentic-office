@@ -3,7 +3,7 @@
 // twice the layout before). The lines of the calls not sent are not written: they stay in the folder as the agent
 // wrote them, and the receipt says a save again writes them.
 import { batchesOf, type Call, type Problem } from "@agentic-office/service/ao/xlsx";
-import type { FileId } from "@agentic-office/types";
+import type { DraftRev, FileId } from "@agentic-office/types";
 import type { Limit } from "../limit.ts";
 import type { SheetTurn } from "./engine.ts";
 import type { Sent } from "./send.ts";
@@ -36,6 +36,29 @@ function paceOf(limit: Limit, layoutMs: number): Pace {
   };
 }
 
+/**
+ * A call's ops made by its sheet's key as the batches before leave the book, the sheets the save adds made; its lines
+ * refused when the book holds no sheet of its name, as when the save could not add it.
+ */
+async function keyed(
+  t: SheetTurn,
+  file: FileId,
+  base: number,
+  call: Call,
+  refused: Sent["refused"][number][],
+): Promise<Call[]> {
+  const sheet = call.sheet;
+  if (sheet === null || call.items.every((i) => i.keyed === undefined)) return [call];
+  const key = await t.s.sheetKey(file, sheet, base as DraftRev);
+  if (key === null) {
+    const reason = { code: "sheet_not_found" as const, sheet, candidates: [] };
+    refused.push(...call.items.map((i) => ({ edit: i.edit, reason })));
+    return [];
+  }
+  const items = call.items.map((i) => (i.keyed === undefined ? i : { ...i, op: i.keyed(key) }));
+  return [{ ...call, items }];
+}
+
 export async function sendWithin(
   t: SheetTurn,
   file: FileId,
@@ -50,7 +73,9 @@ export async function sendWithin(
   const same: Sent["same"][number][] = [];
   const late: Call[] = [];
   for (const batch of batchesOf(calls)) {
-    const r = await sendWhole(t, file, base, batch, pace);
+    const ready: Call[] = [];
+    for (const c of batch) ready.push(...(await keyed(t, file, base, c, refused)));
+    const r = await sendWhole(t, file, base, ready, pace);
     applied.push(...r.sent.applied);
     refused.push(...r.sent.refused);
     same.push(...r.sent.same);

@@ -1,6 +1,6 @@
 // A save's calls: each edit as an item of one of the workbook tools' input lists, and the items gathered into
 // calls under the tools' limit of cells a call.
-import type { ChartLookIn, SheetOp } from "@agentic-office/types";
+import type { ChartLookIn, SheetKey, SheetOp } from "@agentic-office/types";
 import { formulaReads } from "./waiting.ts";
 import type { SheetEdit } from "./edits.ts";
 
@@ -21,6 +21,10 @@ export interface Item {
   readonly cells: number;
   /** An insert's or a delete's op in the core's terms, which a batch call sends. */
   readonly op?: SheetOp;
+  /**
+   * A rule's op, by its sheet's key: made once the batches before have made the sheets the save adds (sheetKey).
+   */
+  readonly keyed?: (key: SheetKey) => SheetOp;
   /** A chart line's legend and labels, which sheet.chart's wire lacks: laid on the op the item parses to. */
   readonly look?: ChartLookIn;
 }
