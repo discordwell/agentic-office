@@ -47,6 +47,7 @@ export {
   widthsWord,
   type ParaLook,
 } from "./para-look.ts";
+export { POINTS_IN } from "./length.ts";
 export { HEIGHT_FORMS, heightOf, heightWord } from "./row-height.ts";
 export {
   FACED,

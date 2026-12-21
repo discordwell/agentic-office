@@ -222,3 +222,21 @@ export function opsOf(
       return [];
   }
 }
+
+/** `ops` with each change of a section's page told the new tables whose lines write their widths, which stay so. */
+export function widthsKept(ops: readonly DocOp[], changes: readonly FolderChange[]): DocOp[] {
+  const tables = changes.flatMap((c, k) =>
+    c.c === "inserted"
+      ? c.blocks.flatMap((b, j) =>
+          b.lined?.widths === undefined ? [] : [`@${k}.${j}` as AnchorId],
+        )
+      : [],
+  );
+  return ops.map((op) =>
+    op.op === "set_section" &&
+    tables.length > 0 &&
+    (op.paper ?? op.orientation ?? op.margins) !== undefined
+      ? { ...op, keepWidths: tables }
+      : op,
+  );
+}

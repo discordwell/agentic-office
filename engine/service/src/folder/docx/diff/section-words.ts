@@ -1,6 +1,7 @@
 // A section's [ ] words read as a page setup, in the forms render/sections.ts writes and a few more a writer may use:
 // a paper by name or in points, centimetres, millimetres or inches, how it lies, the margins, the text columns, the
 // number its pages start from, and whether its header and its footer are its own or the section before's.
+import { POINTS_IN } from "@agentic-office/contracts/marks";
 import type { HeadersAndFooters, PageLayout, PageSetup } from "@agentic-office/types";
 import { FIRST_PAGE, NUMBERS_FROM, PAPERS } from "../render/sections.ts";
 
@@ -15,13 +16,7 @@ export interface SetupWords extends PageLayout {
   readonly numbersFrom?: number;
 }
 
-const UNITS: Readonly<Record<string, number>> = {
-  pt: 1,
-  cm: 72 / 2.54,
-  mm: 72 / 25.4,
-  in: 72,
-  '"': 72,
-};
+const UNITS: Readonly<Record<string, number>> = { ...POINTS_IN, '"': 72 };
 const LENGTH = /^(\d+(?:[.,]\d+)?)\s*(pt|cm|mm|in|")$/iu;
 const SIDES = ["top", "right", "bottom", "left"] as const;
 type Side = (typeof SIDES)[number];

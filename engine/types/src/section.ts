@@ -55,4 +55,9 @@ export interface SetSection extends PageSetup {
    * paragraph after the anchor, in this order. A first-page one turns firstPage on.
    */
   readonly make?: readonly NewStory[];
+  /**
+   * The tables that keep their widths though this changes the width of their section's text, which any other table
+   * follows: the new ones whose widths the same save writes.
+   */
+  readonly keepWidths?: readonly AnchorId[];
 }

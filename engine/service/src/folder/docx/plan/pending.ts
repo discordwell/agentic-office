@@ -14,12 +14,14 @@ export const isPending = (a: string | undefined): boolean => a !== undefined && 
 const likeIn = (b: NewBlock, at: (a: AnchorId) => AnchorId): NewBlock =>
   b.like === undefined ? b : { ...b, like: at(b.like) };
 
-/** An op with its anchor, a set_list's `like` and a new block's `like`, given by `at`. */
+/** An op with its anchor, a set_list's `like`, a set_section's `keepWidths` and a new block's `like`, given by `at`. */
 function reanchored(op: DocOp, at: (a: AnchorId) => AnchorId): DocOp {
   if (!("anchor" in op)) return op;
   const anchored = { ...op, anchor: at(op.anchor) };
   if (anchored.op === "insert_blocks")
     return { ...anchored, blocks: anchored.blocks.map((b) => likeIn(b, at)) };
+  if (anchored.op === "set_section" && anchored.keepWidths !== undefined)
+    return { ...anchored, keepWidths: anchored.keepWidths.map(at) };
   return anchored.op === "set_list" && anchored.like !== undefined
     ? { ...anchored, like: at(anchored.like) }
     : anchored;
@@ -33,6 +35,7 @@ export function pendingIn(op: DocOp, change: number): DocOp {
 export const hasPending = (op: DocOp): boolean =>
   ("anchor" in op && isPending(op.anchor)) ||
   (op.op === "set_list" && isPending(op.like)) ||
+  (op.op === "set_section" && (op.keepWidths ?? []).some(isPending)) ||
   (op.op === "insert_blocks" && op.blocks.some((b) => isPending(b.like)));
 
 /** The rows an insert made, in order, as its receipt projects them; a row insert's from its anchors alone. */

@@ -40,4 +40,5 @@ export const SetSectionSchema: Schema<SetSection> = z.strictObject({
       .min(1)
       .max(4),
   ),
+  keepWidths: opt(z.array(AnchorIdSchema).min(1)),
 });

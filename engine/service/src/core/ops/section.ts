@@ -72,6 +72,8 @@ export interface SectionPlan {
   readonly notes: readonly ReceiptNote[];
   /** Its text's width in twips before and after, when the change moves it in a section of one column. */
   readonly text: { readonly was: number; readonly now: number } | null;
+  /** The tables of the section that keep their widths all the same (SetSection.keepWidths). */
+  readonly keepWidths: readonly AnchorId[];
 }
 
 const REFERENCE: Readonly<Record<string, HdrFtr>> = {
@@ -353,6 +355,7 @@ export function resolveSection(
         ? [{ note: "numbering_direct", was: was.numbersFrom, now: page.numbersFrom }]
         : [],
     text: was.columns === 1 && page.columns === 1 && text.was !== text.now ? text : null,
+    keepWidths: op.keepWidths ?? [],
   });
 }
 

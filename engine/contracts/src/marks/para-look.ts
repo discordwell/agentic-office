@@ -2,6 +2,7 @@
 // "hanging 18 pt" and "tabs 36 pt, 432 pt right dotted", in a line's [ ] or a cell paragraph's, so an agent need not
 // read them from the file's XML.
 import type { ParaIndent, TabStop } from "@agentic-office/types";
+import { POINTS_IN } from "./length.ts";
 
 /** What look words say of a paragraph's own indent and tab stops; a field absent was not said. */
 export interface ParaLook {
@@ -96,17 +97,26 @@ export function paraLookWords(indent: ParaIndent | null, tabs: readonly TabStop[
   return out;
 }
 
-const WIDTH = /^(\d+(?:\.\d+)?) pt$/u;
+const WIDTH = /^(\d+(?:\.\d+)?) ?(pt|mm|cm|in)$/u;
+
+/** A width in points; one in another unit to the twentieth of a point the file holds. */
+const widthIn = (n: number, unit: string): number =>
+  unit === "pt" ? n : Math.round(n * (POINTS_IN[unit] ?? 1) * 20) / 20;
 
 /**
- * A table line's "widths 120 pt, 216 pt" as points, its grid columns left to right, a width with no unit taking the
- * last's, as "widths 120, 216 pt"; null for any other word.
+ * A table line's "widths 120 pt, 216 pt" as points, its grid columns left to right, in pt, mm, cm or in, a width with
+ * no unit taking the last's, as "widths 5, 3 cm"; null for any other word.
  */
 export function widthsOf(word: string): number[] | null {
   if (!word.startsWith("widths ")) return null;
   const items = word.slice(7).split(",").map((x) => x.trim());
-  const all = items.map((x) => WIDTH.exec(BARE.test(x) && unitLast(items, WIDTH) ? `${x} pt` : x));
-  return all.every((m) => m !== null) ? all.map((m) => Number(m?.[1])) : null;
+  const last = WIDTH.exec(items.at(-1) ?? "")?.[2];
+  const all = items.map((x) =>
+    WIDTH.exec(BARE.test(x) && last !== undefined ? `${x} ${last}` : x),
+  );
+  return all.every((m) => m !== null)
+    ? all.map((m) => widthIn(Number(m?.[1]), m?.[2] ?? "pt"))
+    : null;
 }
 
 /** A table line's "width 450 pt" or "width 100%": its whole width, as set_table's width; null for any other word. */

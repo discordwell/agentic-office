@@ -3,8 +3,8 @@
 // the table's widths (table-format.ts) under the section's own op, with a table_refit note the receipt names it by. A
 // table in custom XML or a block content control runs in the body's text too; one a control holds is written under
 // the control's anchor. A table wider than the old text (one put on a landscape page to fit) keeps its widths, as do
-// one Word sizes itself (a share of the page, or AutoFit with no fixed width), one inside another table, and one
-// another operation of the batch writes in.
+// one Word sizes itself (a share of the page, or AutoFit with no fixed width), one inside another table, one
+// another operation of the batch writes in, and one the set_section names (keepWidths).
 import type { AnchorId, SetTable } from "@agentic-office/types";
 import {
   attr,
@@ -103,6 +103,7 @@ export function sectionTables(c: Context, plans: readonly Plan[]): TableFormatPl
   return plans.flatMap((p) => {
     if (p.k !== "section" || p.text === null) return [];
     const text = p.text;
+    const own = new Set(p.keepWidths);
     return body.story.blocks.flatMap((b, i): TableFormatPlan[] => {
       const anchor = body.anchors[i];
       const s = b.source;
@@ -113,7 +114,7 @@ export function sectionTables(c: Context, plans: readonly Plan[]): TableFormatPl
           b.path.every((k, d) => x.path[d] === k) &&
           busy.has(body.anchors[j] as AnchorId),
       );
-      if (busy.has(anchor) || inside) return [];
+      if (busy.has(anchor) || own.has(anchor) || inside) return [];
       // A control's tables have no anchor of their own: each is written under the control's.
       const tables = s.k === "tbl" ? [s.table] : heldTables(s.sdt.blocks);
       return tables.flatMap((table) => {

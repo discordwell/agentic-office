@@ -2,8 +2,8 @@
 // [height at least 20 mm] for at least so high, before its first "|"; a table's line writes [rows 143.5 mm] for every
 // row. A length reads in mm, cm, in or pt, and is written back in mm on a metric page, else in pt.
 import type { RowHeight } from "@agentic-office/types";
+import { POINTS_IN } from "./length.ts";
 
-const UNITS: Readonly<Record<string, number>> = { pt: 1, mm: 72 / 25.4, cm: 72 / 2.54, in: 72 };
 const HEIGHT = /^(height|rows) (at least )?(\d+(?:[.,]\d+)?) ?(pt|mm|cm|in)$/u;
 /** Word's tallest row, 31680 twentieths of a point (MS-OI29500 2.1.180). */
 const TALLEST = 1584;
@@ -16,7 +16,7 @@ export const HEIGHT_FORMS =
 export function heightOf(word: string, lead: "height" | "rows"): RowHeight | null {
   const m = HEIGHT.exec(word.trim());
   if (m === null || m[1] !== lead) return null;
-  const size = Number((m[3] ?? "").replace(",", ".")) * (UNITS[m[4] ?? "pt"] ?? 1);
+  const size = Number((m[3] ?? "").replace(",", ".")) * (POINTS_IN[m[4] ?? "pt"] ?? 1);
   const points = Math.round(size * 20) / 20;
   if (points <= 0 || points > TALLEST) return null;
   return { points, rule: m[2] === undefined ? "exact" : "atLeast" };
