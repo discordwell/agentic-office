@@ -17,6 +17,10 @@ export interface ParaFacts {
   readonly border?: string;
   /** Its fill, six hex digits; absent: none. */
   readonly shade?: string;
+  /** It starts a new page (w:pageBreakBefore); absent: it does not. */
+  readonly pageBreak?: true;
+  /** Its lines stay on one page (w:keepLines); absent: they need not. */
+  readonly keepLines?: true;
 }
 
 export const ParaFactsSchema: Schema<ParaFacts> = z.strictObject({
@@ -27,6 +31,8 @@ export const ParaFactsSchema: Schema<ParaFacts> = z.strictObject({
   align: z.string(),
   border: opt(z.string()),
   shade: opt(z.string()),
+  pageBreak: opt(z.literal(true)),
+  keepLines: opt(z.literal(true)),
 });
 
 /** The paragraph properties a paragraph format sets. */

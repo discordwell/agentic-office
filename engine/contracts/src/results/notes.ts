@@ -81,6 +81,8 @@ const fields = (p: ParaFacts): readonly (readonly [string, string])[] => [
   ["alignment", p.align],
   ["border", p.border ?? "none"],
   ["shading", p.shade ?? "none"],
+  ["page break before", p.pageBreak === true ? "on" : "off"],
+  ["keep lines together", p.keepLines === true ? "on" : "off"],
 ];
 
 /** The look a new block took from its style's paragraphs, after its style. */

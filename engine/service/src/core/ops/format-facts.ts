@@ -108,6 +108,8 @@ export function paraFacts(p: ParaProps): ParaFacts {
     align: p.align === undefined ? "left" : (JC[p.align] ?? p.align),
     ...(border === null ? {} : { border }),
     ...(p.fill === undefined || p.fill === "none" ? {} : { shade: p.fill }),
+    ...(p.pageBreak === true ? { pageBreak: true as const } : {}),
+    ...(p.keepLines === true ? { keepLines: true as const } : {}),
   };
 }
 
