@@ -164,4 +164,11 @@ describe("a section a page, under a running head that holds a number", () => {
       'Left out of the body: running heads and feet "Quernby lane orchard, notes for year 3", and page numbers (pages 1, 2 and 3);',
     );
   }, MS);
+
+  it("reads the bottom margin as the top where every page ends early", async () => {
+    const m = await made("breaks.pdf");
+    expect(m.out.text.split("\n")[1]).toBe(
+      "Its page set-up is the PDF's: A5 portrait, margins 17 mm top, 15 mm right, 17 mm bottom, 15 mm left; body text Calibri 11 pt.",
+    );
+  }, MS);
 });

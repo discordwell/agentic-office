@@ -107,7 +107,11 @@ export function setupOf(model: PdfModel, units: readonly Unit[]): PageSetup {
   const low = Math.max(0, h - Math.max(...all.map((l) => l.rect.bottom)));
   const left = Math.min(...all.map((l) => l.rect.x0));
   const right = sideOf(w - Math.max(...all.map((l) => l.rect.x1)), left, 6, flushRight(all));
-  const bottom = Math.min(low, ends.length === 0 ? top : sideOf(Math.max(0, Math.min(...ends)), top, line, true));
+  // A page the text goes on from ends at its margin, unless every such page ends early (a packet of short pages):
+  // a bottom that would leave less than half the page to text is not read so.
+  const end = Math.max(0, Math.min(...ends));
+  const read = ends.length > 0 && h - top - end >= h / 2;
+  const bottom = Math.min(low, read ? sideOf(end, top, line, true) : top);
   const margins: Margins = {
     ...roomy(top, bottom, h, "top", "bottom", metric),
     ...roomy(left, right, w, "left", "right", metric),
