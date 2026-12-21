@@ -1,7 +1,9 @@
 // Rows a workbook save wrote that leave a cell empty where every other data row of their table fills that column: a
 // figure whose factor or rate cell is empty does not multiply out on the sheet's face. Rows the save wrote are those
 // it set cells in, inserted with values, or filled along; a fill down a column is a formula column, not a row. Rows of
-// one filled cell are headings, and a region's header and totals are not data rows.
+// one filled cell are headings, and a region's header and totals are not data rows. A row that shares its label's
+// column alone with them and fills one none of them fills is of another kind, as a form's label and figure under its
+// table, and is not held to them.
 import { isFilled, regionsOf } from "../../core/regions/index.ts";
 import type { Region, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, formatA1, parseA1 } from "@agentic-office/types";
@@ -35,30 +37,32 @@ const listed = (xs: readonly string[]): string =>
 
 function regionLines(s: SheetModel, r: Region, written: ReadonlySet<number>): string[] {
   const { left, right } = r.range;
+  const cols = Array.from({ length: right - left + 1 }, (_, k) => left + k);
   const has = (row: number, col: number): boolean => isFilled(s.cells.get(row, col));
   const entries: number[] = [];
-  for (let row = r.data.first; row <= r.data.last; row++) {
-    let n = 0;
-    for (let col = left; col <= right; col++) if (has(row, col)) n++;
-    if (n >= 2) entries.push(row);
-  }
+  for (let row = r.data.first; row <= r.data.last; row++)
+    if (cols.filter((col) => has(row, col)).length >= 2) entries.push(row);
   const others = entries.filter((row) => !written.has(row));
   if (others.length < 2) return [];
-  const full: number[] = [];
-  for (let col = left; col <= right; col++)
-    if (others.every((row) => has(row, col))) full.push(col);
-  return entries
-    .filter((row) => written.has(row))
+  const full = cols.filter((col) => others.every((row) => has(row, col)));
+  const used = cols.filter((col) => others.some((row) => has(row, col)));
+  const mine = entries.filter((row) => written.has(row));
+  const another = (row: number): boolean =>
+    !full.slice(1).some((col) => has(row, col)) && cols.some((col) => has(row, col) && !used.includes(col));
+  return mine
+    .filter((row) => !another(row))
     .flatMap((row) => {
       const empty = full.filter((col) => !has(row, col));
       if (empty.length === 0) return [];
+      const alone = mine.every((x) => x === row || empty.every((col) => has(x, col)));
       const cells = empty.map((col) => {
         const head = r.columns[col - left]?.header ?? null;
         return `${columnLetters(col)}${row}${head === null ? "" : ` ("${head}")`}`;
       });
       const them = empty.length === 1 ? "its column" : "their columns";
+      const every = alone ? "every other data row" : "every data row this save did not write";
       return [
-        `${s.name} row ${row}, which this save wrote, leaves ${listed(cells)} empty, where every other data row of ${formatA1(r.range, null)} fills ${them}`,
+        `${s.name} row ${row}, which this save wrote, leaves ${listed(cells)} empty, where ${every} of ${formatA1(r.range, null)} fills ${them}`,
       ];
     });
 }

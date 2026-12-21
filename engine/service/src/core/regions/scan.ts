@@ -22,6 +22,7 @@ import {
   type Scope,
   type Span,
 } from "./detect.ts";
+import { labelRow, setApart } from "./label-rows.ts";
 
 // A label that names a total or a summary row. "All TSPs" sums the carriers above it; "All other immigrants" is one
 // more category, so it is no total.
@@ -69,8 +70,11 @@ function bold(s: Scope, cells: readonly CellModel[]): boolean {
 const isTotalRow = (cells: readonly CellModel[]): boolean =>
   isTotalLabel(cells) || aggregates(cells);
 
-/** After an empty row: the next table's header, or up to two title rows over it. */
-function nextTable(s: Scope, r: number, here: readonly CellModel[], cols: Cols): boolean {
+/**
+ * After an empty row: the next table's header, or up to two title rows over it. A header set apart by its look heads
+ * a table where it is as wide as the rows above it, `widest`: a narrower one is a section's heading.
+ */
+function nextTable(s: Scope, r: number, here: readonly CellModel[], cols: Cols, widest: number): boolean {
   let row = r;
   let cells = here;
   for (let titles = 0; labelOnly(cells) && titles < DETECTION.titleRows; titles++) {
@@ -79,28 +83,34 @@ function nextTable(s: Scope, r: number, here: readonly CellModel[], cols: Cols):
     row = next;
     cells = within(s.cells(next), cols);
   }
-  return headsNewTable(s, row, cells);
+  return headsNewTable(s, row, cells) || (cells.length >= widest && setApart(s, row, cells));
 }
 
-/** Past an empty row, rows as narrow as an outputs block under a table, at most half its widest row, are not its own. */
-function narrower(s: Scope, r: number, cols: Cols, widest: number): boolean {
+/**
+ * Past an empty row, rows as narrow as an outputs block under a table, at most half its widest row, are not its own,
+ * nor are rows that hold typed values only in columns no row of it fills, `filled` being those they do.
+ */
+function notItsOwn(s: Scope, r: number, cols: Cols, widest: number, filled: ReadonlySet<number>): boolean {
   let row = r;
   for (let k = 0; k <= DETECTION.titleRows && labelOnly(within(s.cells(row), cols)); k++) {
     const next = s.rows.find((x) => x > row);
     if (next === undefined) return false;
     row = next;
   }
-  return within(s.cells(row), cols).length * 2 <= widest;
+  const [, ...values] = within(s.cells(row), cols);
+  const elsewhere = values.length > 0 && values.every((c) => c.formula === null && !filled.has(c.at.col));
+  return (values.length + 1) * 2 <= widest || elsewhere;
 }
 
 /** The rows under the header that belong to it: they end at two empty rows; past an empty row, at the next table's
- * header or its title, or at rows under half as wide; at a title with the next table's header under it, with or
+ * header or its title, or at rows under half as wide or of other columns; at a title with the next table's header under it, with or
  * without an empty row, as a settings block over a table ends there; and past a total and an empty row, at a row of
  * values. */
 function dataRun(s: Scope, header: Span, cols: Cols): number[] {
   const rows: number[] = [];
   let prev = header.last;
   let widest = 0;
+  const filled = new Set<number>();
   for (const r of s.rows) {
     if (r <= header.last) continue;
     const here = within(s.cells(r), cols);
@@ -110,9 +120,10 @@ function dataRun(s: Scope, header: Span, cols: Cols): number[] {
     const afterTotal = rows.length > 0 && isTotalRow(within(s.cells(prev), cols));
     // Past a total and an empty row, only a section heading carries the table on ("Retained surplus").
     if (afterTotal && gap > 0 && !labelOnly(here)) break;
-    if ((gap > 0 || afterTotal || labelOnly(here)) && nextTable(s, r, here, cols)) break;
-    if (gap > 0 && rows.length > 0 && narrower(s, r, cols, widest)) break;
+    if ((gap > 0 || afterTotal || labelOnly(here)) && nextTable(s, r, here, cols, widest)) break;
+    if (gap > 0 && rows.length > 0 && notItsOwn(s, r, cols, widest, filled)) break;
     rows.push(r);
+    for (const c of here) filled.add(c.at.col);
     widest = Math.max(widest, here.length);
     prev = r;
   }
@@ -246,7 +257,7 @@ export function regionShapes(g: Grid, tables: readonly TableModel[]): RegionShap
   let k = 0;
   while (k < scope.rows.length) {
     const row = scope.rows[k] ?? 0;
-    const region = headsTable(scope, row) ? regionAt(scope, row) : null;
+    const region = headsTable(scope, row) && !labelRow(scope, row) ? regionAt(scope, row) : null;
     if (region === null) {
       k++;
       continue;

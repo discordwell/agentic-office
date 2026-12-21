@@ -65,3 +65,19 @@ it("names a row the save wrote that leaves empty a cell every other data row of 
     note: lines.some((l) => /\bE5\b/u.test(l)),
   }).toEqual({ exit: 0, millet: true, sorghum: false, note: false });
 });
+
+it("says of two rows that leave the same cell empty only what is true: which rows fill it", async () => {
+  const file = bookFile("Grains.xlsx", [grains()]);
+  await runAo(["open", file], NO_RENDERER);
+  const path = join(`${file}.ao`, "sheets", "Grains.md");
+  writeFileSync(
+    path,
+    readFileSync(path, "utf8").replace(/^(3 \| Barley \|.*)$/mu, "$1\n+ | Sorghum | 10\n+ | Millet | 8"),
+  );
+  const saved = await runAo(["save", file], NO_RENDERER);
+  const lines = saved.text.split("\n").filter((l) => l.includes("which this save wrote, leaves"));
+  expect(lines.map((l) => /leaves (\S+) .* where (every .* row.*) of/u.exec(l)?.slice(1))).toEqual([
+    ["C4", "every data row this save did not write"],
+    ["C5", "every data row this save did not write"],
+  ]);
+});
