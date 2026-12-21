@@ -3,7 +3,6 @@
 import { MAX_COLS, type CellAt } from "@agentic-office/types";
 import { shownText } from "../regions/shown.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
-import type { PrintEstimate } from "./estimate.ts";
 import { columnPoints, holds, textPoints } from "./measure.ts";
 
 /** How far right an unwrapped text runs over the empty cells after it; its own column when it does not. */
@@ -27,6 +26,12 @@ export function runsTo(model: WorkbookModel, sheet: SheetModel, c: CellModel): n
   return col;
 }
 
+/** A cell whose text runs past its own column, and the column it reaches. */
+export interface Run {
+  readonly at: CellAt;
+  readonly to: number;
+}
+
 export interface Extent {
   /** The first column printed: 1, or a print area's left. */
   readonly left: number;
@@ -34,7 +39,8 @@ export interface Extent {
   /** The last column printed if no text ran past its cell. */
   readonly bare: number;
   readonly bottom: number;
-  readonly spill: PrintEstimate["spill"];
+  /** The text that runs furthest past the last value, the last column without it, and the others that run past that. */
+  readonly spill: (Run & { readonly within: number; readonly others: readonly Run[] }) | null;
 }
 
 /** The sheet's own print area (_xlnm.Print_Area), when it names one range; Excel prints only that. */
@@ -53,7 +59,8 @@ export function extentOf(model: WorkbookModel, sheet: SheetModel): Extent {
   let right = 1;
   let bottom = 1;
   let valued = 1;
-  let spill: { readonly at: CellAt; readonly to: number } | null = null;
+  let spill: Run | null = null;
+  const runs: Run[] = [];
   for (const r of sheet.cells.rowNumbers())
     for (const c of sheet.cells.row(r)) {
       right = Math.max(right, c.at.col);
@@ -61,6 +68,7 @@ export function extentOf(model: WorkbookModel, sheet: SheetModel): Extent {
       if (!holds(c)) continue;
       valued = Math.max(valued, c.at.col);
       const to = runsTo(model, sheet, c);
+      if (to > c.at.col) runs.push({ at: c.at, to });
       if (to > (spill?.to ?? c.at.col)) spill = { at: c.at, to };
     }
   for (const m of sheet.merges)
@@ -69,11 +77,15 @@ export function extentOf(model: WorkbookModel, sheet: SheetModel): Extent {
     if (ch.at !== null)
       [right, bottom] = [Math.max(right, ch.at.right), Math.max(bottom, ch.at.bottom)];
   const far = Math.max(right, spill?.to ?? 1);
+  const others = runs.filter((x) => x.to > right && x.at !== spill?.at);
   return {
     left: 1,
     right: far,
     bare: right,
     bottom,
-    spill: spill !== null && spill.to > valued && spill.to === far ? { ...spill, within: right } : null,
+    spill:
+      spill !== null && spill.to > valued && spill.to === far
+        ? { ...spill, within: right, others }
+        : null,
   };
 }

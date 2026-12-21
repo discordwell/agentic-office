@@ -75,6 +75,35 @@ describe("a long sentence typed under a table", () => {
     expect(line).toMatch(/so the sheet prints one page across at about 100%/u);
   });
 
+  it("is said with rows to insert for its lines where the rows below it hold something, with the others that run out", async () => {
+    const file = furrows();
+    expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
+    const more = `the same as was ${NOTE.slice(24)}`;
+    edit(file, "sheets/Furrows.md", (t) => `${t.trimEnd()}\nA8: ${NOTE}\nA9: ${more}\nA10: weighed twice\n`);
+    const first = await runAo(["save", file], NO_RENDERER);
+    const said =
+      /after `insert (\d+) rows after 8`, its words in lines of at most (\d+) characters, one a cell in A8 to A(\d+), keep within columns A to D, and A9's text, which runs past column D too, the same way in a later save, so the sheet prints one page across/u.exec(
+        first.text,
+      );
+    expect(said, first.text).not.toBeNull();
+    const [rows, chars, last] = [1, 2, 3].map((k) => Number(said?.[k]));
+    const lines = cut(chars ?? 0);
+    expect([rows, last]).toEqual([lines.length - 1, 7 + lines.length]);
+    edit(file, "sheets/Furrows.md", (t) =>
+      t.replace(
+        `A8: ${NOTE}`,
+        [`A8: ${lines[0]}`, `insert ${rows} rows after 8`, ...lines.slice(1).map((l, k) => `A${9 + k}: ${l}`)].join("\n"),
+      ),
+    );
+    const second = await runAo(["save", file], NO_RENDERER);
+    expect(second.exit, second.text).toBe(0);
+    // What stood under it moved down, and its own text is now the one that runs out.
+    expect(second.text).toMatch(new RegExp(`A${8 + lines.length}'s text runs to column`, "u"));
+    const sheet = readFileSync(join(`${file}.ao`, "sheets/Furrows.md"), "utf8");
+    expect(sheet).toContain(`A${8 + lines.length}: ${more}`);
+    expect(sheet).toContain(`A${9 + lines.length}: weighed twice`);
+  });
+
   it("is not cut into rows below it that hold something", async () => {
     const file = furrows();
     expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);

@@ -7,7 +7,7 @@
 import { MAX_COLS, type CellAt } from "@agentic-office/types";
 import { shownText } from "../regions/shown.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
-import { extentOf, runsTo } from "./extent.ts";
+import { extentOf, runsTo, type Run } from "./extent.ts";
 import { columnPoints, DIGIT_PX, holds, NARROW_DIGIT_PX } from "./measure.ts";
 
 /** Points, portrait, by ECMA-376 Part 1 18.3.1.63's paperSize. */
@@ -52,10 +52,15 @@ export interface PrintEstimate {
    */
   readonly blank: { readonly first: number; readonly page: number } | null;
   /**
-   * The text that runs furthest past the last column holding a value, the column it reaches, and the last column
-   * printed were it in its cell.
+   * The text that runs furthest past the last column holding a value, the column it reaches, the last column printed
+   * were it in its cell, and each other cell whose text sets the printed width too once this one's does not.
    */
-  readonly spill: { readonly at: CellAt; readonly to: number; readonly within: number } | null;
+  readonly spill: {
+    readonly at: CellAt;
+    readonly to: number;
+    readonly within: number;
+    readonly others: readonly CellAt[];
+  } | null;
   /**
    * Pages across and the scale were no text to run past its cell, as wrapped text prints: `across`'s length and
    * `scale` where spill is null.
@@ -206,6 +211,10 @@ export function printEstimate(model: WorkbookModel, sheet: SheetModel): PrintEst
   const across = wide.across;
   const bare = widthOf(sheet, [ext.left, ext.bare], room.w);
   const spills = bare.scale !== wide.scale || bare.across.length !== across.length;
+  const setsWidth = (x: Run): boolean => {
+    const w = widthOf(sheet, [ext.left, x.to], room.w);
+    return w.scale !== bare.scale || w.across.length !== bare.across.length;
+  };
   const macDown = downOf(sheet, ext.bottom, room.h, wide.scale);
   const narrow = sheet.print.fitWidth
     ? widthOf(sheet, [ext.left, ext.right], room.w, NARROW_DIGIT_PX).scale
@@ -250,7 +259,10 @@ export function printEstimate(model: WorkbookModel, sheet: SheetModel): PrintEst
     lastRows,
     bottom: ext.bottom,
     blank,
-    spill: spills ? ext.spill : null,
+    spill:
+      spills && ext.spill !== null
+        ? { ...ext.spill, others: ext.spill.others.filter(setsWidth).map((x) => x.at) }
+        : null,
     bare: { wide: bare.across.length, scale: bare.scale },
     charts,
   };
