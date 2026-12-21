@@ -6,8 +6,8 @@ import { isFilled } from "../../core/regions/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { mapped } from "./changed.ts";
 import type { SheetEdit } from "./edits.ts";
+import { linesMoved } from "./lines-moved.ts";
 import { wordsOfClass } from "./looks.ts";
-import { movesOf } from "./new-looks.ts";
 
 /** Whether a cell of the saved workbook, by its sheet's name and address there, has the look it had before the save. */
 export type LooksKept = (sheet: string, row: number, col: number) => boolean;
@@ -39,7 +39,7 @@ export function looksKept(
     const s = was.get(sheet);
     const now = after.sheets.find((x) => x.name === sheet)?.cells.get(row, col);
     if (s === undefined || now === undefined) return false;
-    const moves = movesOf(written, s.name);
+    const moves = linesMoved(written, s.name);
     const [r, c] = [origin(row, "rows", moves), origin(col, "cols", moves)];
     const cell = r === null || c === null ? undefined : s.cells.get(r, c);
     return cell !== undefined && (cell.xf !== 0 || isFilled(cell)) && look(before, cell.xf) === look(after, now.xf);
