@@ -88,7 +88,7 @@ describe("a report with a table", () => {
 describe("a page in two columns", () => {
   it("reads down each column, joins the paragraph the column end cuts, and says so", async () => {
     const m = await made("columns.pdf");
-    expect(m.out.text).toContain("page 1 is set in columns: read down each column and laid as one.");
+    expect(m.out.text).toContain("Page 1 is set in columns: read down each column and laid as one.");
     expect(m.body.filter((l) => l.startsWith("The proposal is that cars park"))[0]).toMatch(
       /a small card for the windscreen is being printed/u,
     );
@@ -112,7 +112,7 @@ describe("pages with no words", () => {
     const m = await made("scan.pdf");
     expect(m.out).toEqual({
       exit: 2,
-      text: "ao: scan.pdf has no words on any of its 1 page, each a picture of a page (a scan), so a Word file made from it would hold none. Reading a scan's words needs OCR, which ao does not do. Nothing was made.",
+      text: "ao: scan.pdf has no words: its one page is a picture of a page (a scan), and reading a scan's words needs OCR, which ao does not do. Nothing was made.",
     });
     expect(m.there).toBe(false);
   });
@@ -120,7 +120,9 @@ describe("pages with no words", () => {
   it("shapes only: no file, exit 2", async () => {
     const m = await made("no-words.pdf");
     expect(m.out.exit).toBe(2);
-    expect(m.out.text).toMatch(/^ao: no-words\.pdf has no words on any of its 2 pages, so /u);
+    expect(m.out.text).toBe(
+      "ao: no-words.pdf has no words on any of its 2 pages, so a Word file made from it would hold none. Nothing was made.",
+    );
     expect(m.there).toBe(false);
   });
 
@@ -128,7 +130,7 @@ describe("pages with no words", () => {
     const m = await made("mixed.pdf");
     expect(m.out.exit).toBe(0);
     expect(m.out.text).toContain(
-      "page 2 is a picture of a page (a scan): none of its words are in the Word file, and the page is not in it as a picture either; reading them needs OCR, which ao does not do.",
+      "Page 2 is a picture of a page (a scan): none of its words are in the Word file, and the page is not in it as a picture either; reading them needs OCR, which ao does not do.",
     );
     expect(m.words).toEqual(fixtureWords("table.txt"));
   }, MS);

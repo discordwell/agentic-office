@@ -6,6 +6,12 @@ import type { FontSwap, NotCarried, PageSetup, WordBlock } from "./types.ts";
 const plural = (n: number, one: string, many = `${one}s`): string =>
   `${n === 0 ? "no" : n} ${n === 1 ? one : many}`;
 
+/** "Page 3", "Pages 3 and 5": a sentence's first words. */
+const pagesFirst = (pages: readonly number[]): string => {
+  const w = pagesWords(pages);
+  return w.charAt(0).toUpperCase() + w.slice(1);
+};
+
 /** "page 3", "pages 3 and 5", "pages 2, 4 and 6". */
 export function pagesWords(pages: readonly number[]): string {
   const p = [...new Set(pages)].sort((a, b) => a - b);
@@ -43,7 +49,7 @@ export function saidOf(
   ];
   if (not.scans.length > 0)
     out.push(
-      `${pagesWords(not.scans)} ${not.scans.length === 1 ? "is a picture of a page" : "are pictures of pages"} (a scan): none of ${not.scans.length === 1 ? "its" : "their"} words are in the Word file, and the ${not.scans.length === 1 ? "page is" : "pages are"} not in it as a picture either; reading them needs OCR, which ao does not do.`,
+      `${pagesFirst(not.scans)} ${not.scans.length === 1 ? "is a picture of a page" : "are pictures of pages"} (${not.scans.length === 1 ? "a scan" : "scans"}): none of ${not.scans.length === 1 ? "its" : "their"} words are in the Word file, and the ${not.scans.length === 1 ? "page is" : "pages are"} not in it as a picture either; reading them needs OCR, which ao does not do.`,
     );
   for (const t of not.tables)
     out.push(
@@ -51,7 +57,7 @@ export function saidOf(
     );
   if (not.columns.length > 0)
     out.push(
-      `${pagesWords(not.columns)} ${not.columns.length === 1 ? "is" : "are"} set in columns: read down each column and laid as one.`,
+      `${pagesFirst(not.columns)} ${not.columns.length === 1 ? "is" : "are"} set in columns: read down each column and laid as one.`,
     );
   if (not.running.length > 0 || not.numbered.length > 0) {
     const heads = not.running.map((r) => `"${r}"`).join(", ");

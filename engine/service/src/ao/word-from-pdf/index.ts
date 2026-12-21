@@ -82,6 +82,18 @@ function leftOut(model: PdfModel, running: ReadonlySet<TextBlock>) {
   return { running: [...heads.values()], numbered: [...numbered].sort((a, b) => a - b), numberedAs };
 }
 
+/** Why a PDF none of whose pages has words makes no Word file: a scan's words need OCR, which ao does not do. */
+function noWords(source: string, pages: number, scans: number): string {
+  const ocr = "reading a scan's words needs OCR, which ao does not do";
+  const why =
+    scans === 0
+      ? `has no words on ${pages === 1 ? "its one page" : `any of its ${pages} pages`}, so a Word file made from it would hold none`
+      : scans < pages
+        ? `has no words on any of its ${pages} pages, and ${scans} of them are pictures of pages (scans): ${ocr}`
+        : `has no words: ${pages === 1 ? "its one page is a picture of a page" : `each of its ${pages} pages is a picture of a page`} (a scan), and ${ocr}`;
+  return `${source} ${why}. Nothing was made.`;
+}
+
 export function wordFromPdf(
   model: PdfModel,
   names: { readonly file: string; readonly source: string },
@@ -92,18 +104,7 @@ export function wordFromPdf(
     p.text === "scanned" ? [] : pageUnits(p, k + 1, running),
   );
   const pages = model.pages.length;
-  if (units.length === 0) {
-    const scanned =
-      scans.length === 0
-        ? ""
-        : scans.length === pages
-          ? `, each a picture of a page (a scan)`
-          : `, and ${scans.length} of them pictures of pages (scans)`;
-    return {
-      ok: false,
-      why: `${names.source} has no words on any of its ${pages} page${pages === 1 ? "" : "s"}${scanned}, so a Word file made from it would hold none. Reading a scan's words needs OCR, which ao does not do. Nothing was made.`,
-    };
-  }
+  if (units.length === 0) return { ok: false, why: noWords(names.source, pages, scans.length) };
   const shaped = shapeUnits(units, model);
   const setup = setupOf(model, units);
   const looks = new Map<string, StyleLook>();
