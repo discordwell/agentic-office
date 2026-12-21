@@ -305,7 +305,7 @@ function looks(
         c.slide,
       ),
     );
-  out.push(...putBacks(at, { ...target, slide: c.slide }, base, now));
+  out.push(...putBacks(at, { ...target, slide: c.slide }, base, now, problems));
   out.push(...factChanges(c, a, at, base, now, problems));
   const [had, has] = [
     !base.facts.some((f) => UNMARKED.test(f)),
