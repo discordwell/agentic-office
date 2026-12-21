@@ -59,31 +59,42 @@ function columnPages(units: readonly Unit[]): number[] {
   });
 }
 
+/** A word of a page's head or foot is its number: the line holds the page's number as a word of its own. */
+const holdsNumber = (text: string, page: number): boolean =>
+  new RegExp(`(?:^|\\D)${page}(?:\\D|$)`, "u").test(text);
+
 /**
  * The running heads and feet the body leaves out, each once, and the pages that print their number: the reader's
- * header and footer blocks, those `running` adds, and the lines a tagged file marks as pagination (its stamps).
+ * header, footer and page number blocks, those `running` adds, and the lines a tagged file marks as pagination (its
+ * stamps). Lines alike but for their digits are one head; they number their pages where the digits change from page
+ * to page and each holds its page's number ("Page 2 of 5"), and are a head that holds a number where they do not
+ * ("Report 2026-14").
  */
 function leftOut(model: PdfModel, running: ReadonlySet<TextBlock>) {
-  const heads = new Map<string, string>();
-  const numbered = new Set<number>();
-  let numberedAs: string | null = null;
+  const groups = new Map<string, { text: string; page: number; number: boolean }[]>();
   const put = (text: string, page: number, number = false): void => {
     const words = text.trim();
-    if (!number && !new RegExp(`(?:^|\\D)${page}(?:\\D|$)`, "u").test(words)) {
-      const key = words.replace(/\d+/gu, "#");
-      if (!heads.has(key)) heads.set(key, words);
-      return;
-    }
-    numbered.add(page);
-    if (numberedAs === null && /\p{L}/u.test(words)) numberedAs = words;
+    const key = words.replace(/\d+/gu, "#");
+    groups.set(key, [...(groups.get(key) ?? []), { text: words, page, number }]);
   };
   model.pages.forEach((p, k) => {
     for (const b of p.blocks)
       if (b.kind === "page_number") put(b.text, k + 1, true);
       else if (b.kind === "header" || b.kind === "footer" || running.has(b)) put(b.text, k + 1);
-    for (const s of p.stamps) put(s.text, k + 1);
+    for (const st of p.stamps) put(st.text, k + 1);
   });
-  return { running: [...heads.values()], numbered: [...numbered].sort((a, b) => a - b), numberedAs };
+  const heads: string[] = [];
+  const numbered = new Set<number>();
+  let numberedAs: string | null = null;
+  for (const all of groups.values()) {
+    const varies = new Set(all.map((e) => e.text)).size > 1;
+    const numbers = all.some((e) => e.number) || (varies && all.every((e) => holdsNumber(e.text, e.page)));
+    if (!numbers) heads.push(all[0]?.text ?? "");
+    else for (const e of all) numbered.add(e.page);
+    const named = all.find((e) => /\p{L}/u.test(e.text));
+    if (numbers && numberedAs === null && named !== undefined) numberedAs = named.text;
+  }
+  return { running: heads, numbered: [...numbered].sort((a, b) => a - b), numberedAs };
 }
 
 /** Why a PDF none of whose pages has words makes no Word file: a scan's words need OCR, which ao does not do. */

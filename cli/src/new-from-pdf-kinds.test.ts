@@ -156,3 +156,12 @@ describe("a PDF whose few words sit at the foot of its page, in a font it gives 
     expect(readFileSync(`${docx}.ao/styles.md`, "utf8")).toMatch(/^no marker +Normal · Calibri 12 · /mu);
   }, MS);
 });
+
+describe("a section a page, under a running head that holds a number", () => {
+  it("names the running head once, apart from the page numbers", async () => {
+    const m = await made("breaks.pdf");
+    expect(m.out.text).toContain(
+      'Left out of the body: running heads and feet "Quernby lane orchard, notes for year 3", and page numbers (pages 1, 2 and 3);',
+    );
+  }, MS);
+});
