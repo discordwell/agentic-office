@@ -86,7 +86,7 @@ const FILE_TOOLS: readonly McpTool[] = [
   },
   {
     name: "new",
-    description: `Make a new Word file (.docx), workbook (.xlsx, one empty sheet) or deck (.pptx) at a path where no file is, and lay it out as open does: the result holds its guide and its text. \`like\`: another Word file whose styles, page set-up, header and footer it takes, with none of its text. \`from\`: for a new .docx, a PDF whose words, headings, lists and page set-up the Word file takes, the answer saying what it did not carry; for a new .pdf, PDFs whose pages, in that order, make it. A Word file, workbook or deck among them is drawn as pages by LibreOffice, print settings after " · ", as "talk.pptx · 3 slides a page". Edit and save it as any other. ${ASKED_TEXT}`,
+    description: `Make a new Word file (.docx), workbook (.xlsx, one empty sheet) or deck (.pptx) at a path where no file is, and lay it out as open does: the result holds its guide and its text. \`like\`: another Word file whose styles, page set-up, header and footer it takes, with none of its text. \`from\`: PDFs whose pages, in that order, make a new .pdf. A Word file, workbook or deck among them is drawn as pages by LibreOffice, print settings after " · ", as "talk.pptx · 3 slides a page". For a new .docx, \`from\` is one PDF whose words, headings, lists and page set-up the Word file takes; the answer says what it did not carry. Edit and save it as any other. ${ASKED_TEXT}`,
     inputSchema: toJsonSchema(NewInput),
   },
   {
