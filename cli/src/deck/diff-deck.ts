@@ -249,7 +249,7 @@ export function folderDiff(
   // Each slide's number, date and footer in the save's order, a new slide's as it gets them once added (comes.ts).
   const order: InOrder[] = now.map((x) => {
     const was = x.slide === null ? undefined : baseDocs.get(x.slide.file)?.doc;
-    return { layout: x.slide?.layout ?? null, shows: was === undefined ? null : shownOn(was), added: x.slide === null };
+    return { layout: x.slide?.layout ?? null, shows: was === undefined ? null : shownOn(was, x.doc), added: x.slide === null };
   });
   now.forEach((x, i) => {
     if (x.slide !== null) return;

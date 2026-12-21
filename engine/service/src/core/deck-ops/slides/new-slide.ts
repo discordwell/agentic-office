@@ -41,6 +41,8 @@ export interface NewSlideInput {
   readonly habit: (ph: PlaceholderModel) => Box | null;
   /** The footer placeholders to carry: each piece with its slide part's tokens. */
   readonly carried: readonly { readonly piece: PieceModel; readonly t: XmlTokens }[];
+  /** The words of the carried date, where they are not the neighbour's. */
+  readonly date?: string | null;
   /** The layout's footer and slide-number placeholders to make when no neighbour carries them, and the slide's number. */
   readonly made: readonly PlaceholderModel[];
   /** Their places on the layout's master, whose look each takes where the layout states none. */
@@ -87,11 +89,33 @@ export function placeholderXml(
   );
 }
 
+/** A carried placeholder's paragraphs as one of `words`, with the first one's own look and its first run's. */
+function wordsIn(c: NewSlideInput["carried"][number], words: string): Parameters<typeof spliceXml>[1] {
+  const { t, piece } = c;
+  const ps = descendants(t, piece.src.token, "p", A).map((i) => ({ i, ...elementRange(t, i) }));
+  const [first, last] = [ps[0], ps.at(-1)];
+  if (first === undefined || last === undefined) return [];
+  const text = (i: number | undefined): string => {
+    const r = i === undefined ? null : elementRange(t, i);
+    return r === null ? "" : t.source.slice(r.from, r.to);
+  };
+  const run = kid(t, first.i, "r", A) ?? kid(t, first.i, "fld", A);
+  const rPr = run === undefined ? "" : text(kid(t, run, "rPr", A));
+  const pPr = text(kid(t, first.i, "pPr", A));
+  const para = `<a:p>${pPr}<a:r>${rPr}<a:t>${escapeText(words)}</a:t></a:r></a:p>`;
+  return [{ from: first.from, to: last.to, text: para }];
+}
+
 /**
- * A carried footer placeholder's own XML with its p:cNvPr id set to `id`, and each slidenum field's text the new
- * slide's `number`, not the number of the slide it was carried from (a carried piece is in the a: prefix).
+ * A carried footer placeholder's own XML with its p:cNvPr id set to `id`, each slidenum field's text the new slide's
+ * `number`, not the number of the slide it was carried from (a carried piece is in the a: prefix), and a date's words
+ * those of `date`, where given.
  */
-function carriedXml(c: NewSlideInput["carried"][number], id: number, number: number): string {
+function carriedXml(
+  c: NewSlideInput["carried"][number],
+  id: number,
+  { number, date }: Pick<NewSlideInput, "number" | "date">,
+): string {
   const { t, piece } = c;
   const r = elementRange(t, piece.src.token);
   const nv = kid(t, piece.src.token, "nvSpPr", P);
@@ -101,7 +125,8 @@ function carriedXml(c: NewSlideInput["carried"][number], id: number, number: num
     .filter((f) => attr(t, f, "type") === "slidenum")
     .flatMap((f) => descendants(t, f, "t", A))
     .map((x) => ({ ...elementRange(t, x), text: `<a:t>${number}</a:t>` }));
-  return spliceXml(t.source.slice(0, r.to), [...ids, ...numbers]).slice(r.from);
+  const words = piece.placeholder?.type === "dt" && typeof date === "string" ? wordsIn(c, date) : numbers;
+  return spliceXml(t.source.slice(0, r.to), [...ids, ...words]).slice(r.from);
 }
 
 /** A slidenum field's id when the layout's gives none: any GUID serves, PowerPoint writes its own. */
@@ -178,7 +203,7 @@ export function newSlideXml(i: NewSlideInput): string {
   const pieces: string[] = [];
   for (const ph of i.layout.placeholders)
     if (!FOOTERS.has(ph.type)) pieces.push(placeholderXml(i, ph, id++));
-  for (const c of i.carried) pieces.push(carriedXml(c, id++, i.number));
+  for (const c of i.carried) pieces.push(carriedXml(c, id++, i));
   for (const ph of i.made) {
     const words = ph.type === "ftr" && typeof i.footer === "string" ? escapeText(i.footer) : null;
     const xml = madeXml(i, ph, id, words, i.from?.(ph) ?? null);

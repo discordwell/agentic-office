@@ -4,7 +4,7 @@
 import { newKind, plainOf, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { blockLines, newBlocks, shapesOp, tableFacts } from "./blocks.ts";
-import { COMES, comesWhy, type Placing } from "./comes.ts";
+import { COMES, comesAsked, type Placing } from "./comes.ts";
 import { copyRoute } from "./kinds.ts";
 import { chartFill, chartUnsent } from "./new-chart.ts";
 import { misplaced } from "./misplaced.ts";
@@ -182,9 +182,10 @@ function linesOf(
   for (const piece of doc.pieces) {
     const name = piece.label.split(" · ")[0] ?? "";
     if (COMES.has(name)) {
-      const why = comesWhy(name, layout, base, piece.text ?? "");
-      if (why === null) out.comes.push(name);
-      else problems.push({ at: { file, line: piece.line, lines: blockLines([piece]) }, why });
+      const asks = comesAsked(name, layout, base, piece.text ?? "");
+      if (asks === "comes") out.comes.push(name);
+      else if ("date" in asks) out.fill[name] = plainOf(asks.date);
+      else problems.push({ at: { file, line: piece.line, lines: blockLines([piece]) }, why: asks.why });
       continue;
     }
     const theirs = piece.anchor !== null && foreign.has(piece.anchor);
@@ -258,7 +259,7 @@ export function newSlide(
   const named = title === null ? "" : `: ${q(title)}`;
   const add = change(
     at,
-    `slide added from layout "${layout}"${named}${where}${foreignSaid(unanchored)}${comesSaid(comes)}`,
+    `slide added from layout "${layout}"${named}${where}${foreignSaid(unanchored)}${comesSaid(comes)}${typeof fill.date === "string" ? `; its date ${q(fill.date)}` : ""}`,
     "deck.slides",
     { add: layout, fill, ...(notes === "" ? {} : { notes }) },
     [],

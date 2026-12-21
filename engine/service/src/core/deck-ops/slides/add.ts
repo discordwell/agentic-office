@@ -3,7 +3,8 @@
 // in the section of the slide before it, or the one `section` names, made new or beside it. Then each `fill` entry
 // is put into the placeholder of that name, and `notes` into the slide's notes, through core/deck-write's
 // insert_paragraphs, which gives new text its class's look, the habit's values stated where the class keeps one, so
-// a new slide matches the slides before it. No text box is made. With classes off a new slide takes only the layout.
+// a new slide matches the slides before it. A `date` of words goes into the date a neighbour gives the slide. No text
+// box is made. With classes off a new slide takes only the layout.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type {
   AnchorId,
@@ -110,6 +111,18 @@ const langOf = (chain: SlideChain, n: SlideModel | null): string => {
   return /\slang="([^"]+)"/u.exec(t?.source ?? "")?.[1] ?? "en-US";
 };
 
+/** The fill without the words it gives the date the slide carries, and those words; null where it gives none. */
+function datedFill(
+  op: Add,
+  from: ReturnType<typeof carried>,
+): { readonly op: Add; readonly date: string | null } {
+  const dated = from.some((c) => c.piece.placeholder?.type === "dt");
+  const [key, words] = Object.entries(op.fill).find(([k]) => fold(k) === "date") ?? [];
+  if (!dated || typeof words !== "string") return { op, date: null };
+  const rest = Object.entries(op.fill).filter(([k]) => k !== key);
+  return { op: { ...op, fill: Object.fromEntries(rest) }, date: words };
+}
+
 /** The fill's keys checked against the layout's placeholder names. */
 function fillProblem(
   op: Add,
@@ -204,14 +217,16 @@ export function addSlide(chain: SlideChain, op: Add, id: OpId): RefusalReason | 
   if ("code" in master) return master;
   const layout = layoutNamed(master, op.layout);
   if (layout === null) return layoutNotFound(deck.masters, master, op.layout);
-  const bad = fillProblem(op, layout);
+  // The slide whose footers a new slide of this layout carries: the nearest of that layout.
+  const near = nearest(chain, l);
+  const n = near.find((s) => s.layout === layout.part) ?? null;
+  const from = carried(chain, n);
+  const dated = datedFill(op, from);
+  const bad = fillProblem(dated.op, layout);
   if (bad !== null) return bad;
   const section = landingSection(deck, l.prev, l.next, op.section);
   if (!section.ok) return section.reason;
   const plan = chain.plan();
-  // The slide whose footers a new slide of this layout carries: the nearest of that layout.
-  const near = nearest(chain, l);
-  const n = near.find((s) => s.layout === layout.part) ?? null;
   const prev = deck.slides.find((s) => s.key === l.prev) ?? null;
   const places = chain.ctx.classes ? placeClasses(deck).places : [];
   const habit = (ph: PlaceholderModel): ReturnType<Parameters<typeof newSlideXml>[0]["habit"]> =>
@@ -228,7 +243,8 @@ export function addSlide(chain: SlideChain, op: Add, id: OpId): RefusalReason | 
     layout,
     lang: langOf(chain, n ?? prev),
     habit,
-    carried: carried(chain, n),
+    carried: from,
+    date: dated.date,
     made: madeFooters(chain, master, layout, n),
     from: (ph) => placeFrom(plan, master, ph.type),
     // A master with no p:hf: a made footer says what the nearest footer says, as the layout's may say nothing.
@@ -275,5 +291,5 @@ export function addSlide(chain: SlideChain, op: Add, id: OpId): RefusalReason | 
   chain.fitAll(key);
   landedAt(chain, anchor, l, true);
   chain.row(id, anchor, "added");
-  return filled(chain, op, slide, { anchor, make: section.make }, id);
+  return filled(chain, dated.op, slide, { anchor, make: section.make }, id);
 }
