@@ -16,6 +16,7 @@ import {
   withoutTypedLabel,
 } from "../docx/diff/index.ts";
 import type { ReadDoc } from "./read.ts";
+import type { TypedLabels } from "./read-lines.ts";
 
 type Editable = Extract<FolderLine, { kind: "block" | "row" }>;
 interface Unnamed {
@@ -121,13 +122,16 @@ export function restored(d: ReadDoc): Map<string, readonly FolderLine[]> {
 }
 
 /**
- * The number or bullet typed on each line whose words the save took it off (label_dropped), or the clause number an
- * outline took, by "file:line": the read-back finds which saved lines show it all the same (read-lines.ts labelShown).
- * A "1." sets no number of its own (diff/lists.ts typedForm): the document numbers its line, so it is left out.
+ * The number or bullet typed on each line whose words the save took it off (label_dropped), in its ⟨…⟩
+ * (label_computed), or the clause number an outline took, by "file:line": the read-back finds which label its saved
+ * line shows (read-lines.ts labelShown). A "1." typed before the words sets no number of its own (diff/lists.ts
+ * typedForm): the document numbers its line, so it is left out.
  */
 export function typedLabels(d: ReadDoc): Map<string, string> {
   const dropped = new Set(d.notes.flatMap((n) => (n.note === "label_dropped" ? [key(n.at)] : [])));
-  const out = new Map<string, string>();
+  const out = new Map(
+    d.notes.flatMap((n) => (n.note === "label_computed" ? [[key(n.at), n.typed] as const] : [])),
+  );
   for (const l of [...d.lines.values()].flat()) {
     if (l.kind !== "block" || !dropped.has(key(l.at))) continue;
     const [first, ...rest] = l.text;
@@ -139,24 +143,30 @@ export function typedLabels(d: ReadDoc): Map<string, string> {
   return out;
 }
 
-/** The lines of a save that changed nothing whose block shows the label typed on them, by "file:line". */
-export function labelsKept(d: ReadDoc): Set<string> {
-  const lines = new Map([...d.lines.values()].flat().map((l) => [key(l.at), l] as const));
-  const kept = [...typedLabels(d)].filter(([at, typed]) => {
-    const l = lines.get(at);
-    const b = l?.kind === "block" ? d.doc.base.blocks.get(l.anchor as AnchorId)?.block : undefined;
-    return b !== undefined && "list" in b && b.list?.label === typed;
-  });
-  return new Set(kept.map(([at]) => at));
+/** The labels typed on the lines of a save that changed nothing, and those their blocks have. */
+export function labelsKept(d: ReadDoc): TypedLabels {
+  const labels = typedLabels(d);
+  const now = new Map<string, string | null>();
+  for (const l of [...d.lines.values()].flat()) {
+    if (l.kind !== "block" || !labels.has(key(l.at))) continue;
+    const b = d.doc.base.blocks.get(l.anchor as AnchorId)?.block;
+    if (b !== undefined && "list" in b) now.set(key(l.at), b.list?.label ?? null);
+  }
+  return { labels, now };
 }
 
 /**
- * The notes a save's result says: a label_dropped one only where the saved line does not show the label typed, and
- * none where a list style's tag gave the line its label (diff/relist.ts).
+ * The notes a save's result says: one of a label typed only where the saved line does not show it, with the one the
+ * line shows, and none where a list style's tag gave the line its label (diff/relist.ts).
  */
-export function saidNotes(notes: readonly FolderNote[], shown: ReadonlySet<string>): FolderNote[] {
+export function saidNotes(notes: readonly FolderNote[], typed: TypedLabels): FolderNote[] {
   const tagged = new Set(notes.flatMap((n) => (n.note === "list_tag_read" ? [key(n.at)] : [])));
-  return notes.filter(
-    (n) => n.note !== "label_dropped" || !(shown.has(key(n.at)) || tagged.has(key(n.at))),
-  );
+  return notes.flatMap((n): FolderNote[] => {
+    if (n.note !== "label_dropped" && n.note !== "label_computed") return [n];
+    const at = key(n.at);
+    const now = typed.now.get(at);
+    if (tagged.has(at) || (now !== undefined && now !== null && now === typed.labels.get(at)))
+      return [];
+    return n.note === "label_computed" && now !== undefined ? [{ ...n, now }] : [n];
+  });
 }

@@ -26,6 +26,7 @@ import { claimedLines, inCoreTerms, inFolderTerms, type CoreClaim } from "./clai
 import { decidedOf } from "./decided.ts";
 import { displacedLine, displacedProblem, learnDisplaced, named } from "./displaced.ts";
 import { readsAsFolder } from "./readback.ts";
+import type { TypedLabels } from "./read-lines.ts";
 import { labelsKept, restored, saidNotes, typedLabels } from "./restored.ts";
 import { partialLanded, rewrittenOf, wholePart, type Part } from "./partial.ts";
 import type { ReadDoc } from "./read.ts";
@@ -127,8 +128,8 @@ export interface Landed {
   readonly blame: (anchor: string) => LineAt | null;
   /** The new lines that show look words they did not write (read-lines.ts noteTaken). */
   readonly taken: readonly FolderNote[];
-  /** The lines whose saved line shows the label typed on them (read-lines.ts labelShown). */
-  readonly shown: ReadonlySet<string>;
+  /** The labels typed on its lines, and those their saved lines show (read-lines.ts labelShown). */
+  readonly typed: TypedLabels;
 }
 
 async function readBack(
@@ -154,7 +155,7 @@ async function readBack(
     const person = moved ? personLines(read.doc, rendered) : new Set<string>();
     const blame = blameOf(read, plan, a.receipts, rendered);
     const taken: FolderNote[] = [];
-    const typed = { labels: typedLabels(read), shown: new Set<string>() };
+    const typed: TypedLabels = { labels: typedLabels(read), now: new Map() };
     const minted = mintedLines(read.changes, asked, rendered);
     problems[i] = [
       ...readsAsFolder(rendered.base, restored(read), minted, read.doc.base, {
@@ -189,7 +190,7 @@ async function readBack(
       }),
     ];
     const before = read.doc.base;
-    out.push({ read, applied: a, plan, rendered, before, moved, blame, taken, shown: typed.shown });
+    out.push({ read, applied: a, plan, rendered, before, moved, blame, taken, typed });
   }
   return { landed: out, problems };
 }
@@ -281,7 +282,7 @@ export async function landed(
   st.ledger.applied();
   st.ledger.disclosed(claim.notDone ?? []);
   const notesOf = (l: Landed): FolderNote[] => [
-    ...saidNotes(l.read.notes, l.shown),
+    ...saidNotes(l.read.notes, l.typed),
     ...leftPointing(l.before, l.rendered.base),
     ...numbersMoved(l.before, l.rendered.base),
     ...l.taken,

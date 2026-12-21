@@ -227,6 +227,21 @@ function unindented(line: BlockLine): BlockLine {
 }
 
 /**
+ * Whether the new item line `k` shows a number, "- ⟨1.⟩ …", in a run of item lines none of which the document numbers:
+ * it asks for a numbered list, where beside a numbered item it is one more of that list whatever it shows.
+ */
+function numberedAlone(entries: readonly Entry[], k: number): boolean {
+  const item = (e: Entry | undefined): boolean =>
+    e?.line.kind === "block" && e.line.marker?.m === "item";
+  const line = entries[k]?.line;
+  if (line?.kind !== "block" || kindOfLabel(line.label) !== "number") return false;
+  for (const step of [-1, 1])
+    for (let j = k + step; item(entries[j]); j += step)
+      if (kindOfLabel(shownLabel(entries[j] as Entry)) === "number") return false;
+  return true;
+}
+
+/**
  * Each line that becomes a list item, read as one: "1. " before a plain line's text makes it a numbered item, and a
  * typed number or bullet after "- " goes, since the document numbers the item. A number typed in place of an item's
  * ⟨1.⟩ goes too; typed in another form (a) for 1.), the item and those typed after it start a list in that form
@@ -257,7 +272,10 @@ export function readLists(seq: Seq, out: Sink): void {
     // An item keeps its list's kind wherever its line goes; any other "- " line is bulleted.
     const own = shownLabel(e);
     const becomes = base === null || base.marker?.m !== "item";
-    const asked = becomes && e.from === undefined ? tagKind(tagOf(e.line.meta)) : null;
+    const asked =
+      becomes && e.from === undefined
+        ? (tagKind(tagOf(e.line.meta)) ?? (numberedAlone(seq.entries, k) ? "number" : null))
+        : null;
     e.kind = asked ?? kindOfLabel(own) ?? "bullet";
     if (asked === "bullet") e.bullet = true;
     const typed = typedOn(e);

@@ -266,7 +266,7 @@ export interface ReadBack {
   readonly numbers?: ReadonlyMap<string, string>;
   /** The lines numbered by hand between a list's items, by "file:line": each has its item's style (diff/lettered.ts). */
   readonly lettered?: ReadonlyMap<string, unknown>;
-  /** Gets the lines whose saved line shows the label the save took off their words (read-lines.ts labelShown). */
+  /** Gets the label each saved line shows whose own the save took off its words (read-lines.ts labelShown). */
   readonly typed?: TypedLabels;
 }
 

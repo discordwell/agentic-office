@@ -2,6 +2,7 @@
 // receipt that lists its first changes only still says it. New lines whose [ ] name a font and spacing can still take
 // a look, such as a cover's centring. The quotes a save typed as the document's are said once the same way.
 import {
+  labelComputedText,
   tableCountedText,
   type FolderNote,
   type LineAt,
@@ -103,6 +104,14 @@ const countedLines = (notes: readonly FolderNote[]): string[] =>
     n.note === "table_counted" ? [`- note: ${where([n.at])}: ${tableCountedText(n.words)}`] : [],
   );
 
+/** Each number typed in ⟨…⟩ that is not the one the document gives the line, with that one. */
+const computedLines = (notes: readonly FolderNote[]): string[] =>
+  notes.flatMap((n) =>
+    n.note === "label_computed"
+      ? [`- note: ${where([n.at])}: ${labelComputedText(n.typed, n.now)}`]
+      : [],
+  );
+
 type Renumbered = Extract<FolderNote, { note: "renumbered" }>;
 const isRenumbered = (n: FolderNote): n is Renumbered => n.note === "renumbered";
 
@@ -127,8 +136,8 @@ function renumberedLines(notes: readonly FolderNote[], lineOf: LineOfAnchor): st
 }
 
 /**
- * The notes a receipt says in one line each, whatever it lists: look words new lines took, a table's count typed wrong,
- * items the save gave other numbers, quotes typed curly.
+ * The notes a receipt says in one line each, whatever it lists: look words new lines took, a table's count or a line's
+ * number typed wrong, items the save gave other numbers, quotes typed curly.
  */
 export const saidOnce = (
   r: Exclude<SaveReport, { outcome: "refused" }>,
@@ -136,6 +145,7 @@ export const saidOnce = (
 ): string[] => [
   ...takenLines(r.notes),
   ...countedLines(r.notes),
+  ...computedLines(r.notes),
   ...renumberedLines(r.notes, lineOf),
   ...typedLines(r),
 ];

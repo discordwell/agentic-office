@@ -13,10 +13,16 @@ export const STYLE_LINES_ONLY =
 export const tableCountedText = (words: string): string =>
   `the table is ${words}, which ⟦table · …⟧ counts from its row lines: a row is added or deleted by its own line`;
 
+/** A number typed in ⟨…⟩ that the saved line does not show: `now` the one the document gives it, null for none. */
+export const labelComputedText = (typed: string, now: string | null): string =>
+  now === null
+    ? `⟨${typed}⟩ was taken off, since the document gives this line no number`
+    : `the document numbers this line ⟨${now}⟩, by its place, so the ⟨${typed}⟩ typed was put right`;
+
 export const OTHER_NOTES: {
   readonly [K in Exclude<
     FolderNote["note"],
-    "folded" | "marks_given" | "attach_restored" | "table_counted"
+    "folded" | "marks_given" | "attach_restored" | "table_counted" | "label_computed"
   >]: string;
 } = {
   anchor_restored: "the retyped line took its anchor back",

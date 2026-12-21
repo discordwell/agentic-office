@@ -401,6 +401,16 @@ export type FolderNote =
     }
   /** A table's ⟦table · …⟧ typed with a count its row lines do not give, and the counts they give (diff/table-tag.ts). */
   | { readonly note: "table_counted"; readonly at: LineAt; readonly words: string }
+  /**
+   * A number typed in a line's ⟨…⟩ that the document computes, as every one there is: `typed`, and the one the saved
+   * line shows, null for none (diff/block.ts).
+   */
+  | {
+      readonly note: "label_computed";
+      readonly at: LineAt;
+      readonly typed: string;
+      readonly now: string | null;
+    }
   /** A line this save left pointing at nothing (pointing.ts), where it is now. */
   | (Pointing & { readonly note: "left_pointing"; readonly at: LineAt })
   /** Items that follow one another whose numbers this save changed (session/numbers-moved.ts). */
@@ -538,6 +548,12 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
     of: z.number().int().min(1),
   }),
   z.strictObject({ note: z.literal("table_counted"), at: LineAtSchema, words: z.string() }),
+  z.strictObject({
+    note: z.literal("label_computed"),
+    at: LineAtSchema,
+    typed: z.string(),
+    now: z.nullable(z.string()),
+  }),
   z.strictObject({
     note: z.literal("renumbered"),
     at: LineAtSchema,

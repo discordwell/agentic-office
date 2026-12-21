@@ -170,15 +170,14 @@ export function likeStyle(l: FolderLine, before: FolderBase | null): string | nu
   return b !== undefined && "style" in b ? b.style : null;
 }
 
-/** The label typed on each line whose words the save took it off, by "file:line", and those the saved line shows. */
+/** The label typed on each line whose words the save took it off, by "file:line", and the one its saved line shows. */
 export interface TypedLabels {
   readonly labels: ReadonlyMap<string, string>;
-  readonly shown: Set<string>;
+  readonly now: Map<string, string | null>;
 }
 
-/** Adds the agent's line to `typed.shown` where its saved line shows the label typed on it, which was not dropped. */
+/** Sets the label the saved line of the agent's line shows, null for none, where the agent typed one. */
 export function labelShown(wrote: Shown, now: Shown, typed: TypedLabels | undefined): void {
   const at = `${wrote.at.file}:${wrote.at.line}`;
-  if (now.kind === "block" && now.label !== null && typed?.labels.get(at) === now.label)
-    typed.shown.add(at);
+  if (now.kind === "block" && typed?.labels.has(at) === true) typed.now.set(at, now.label);
 }

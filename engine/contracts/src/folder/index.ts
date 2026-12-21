@@ -10,6 +10,7 @@ export * from "./tool.ts";
 export type * from "./report.ts";
 export * from "./results.ts";
 export {
+  labelComputedText,
   otherNoteText,
   STYLE_LINES_ONLY,
   TABLE_FACE_KEPT,

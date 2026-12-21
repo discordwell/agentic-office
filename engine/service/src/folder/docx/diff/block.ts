@@ -136,7 +136,7 @@ export function diffBlock(
 ): Outcome {
   const a = b.anchor;
   const clears = clearsLook(was, now) && ctx.expressible.has("format_runs");
-  const { refused, fix } = partChecks(was, now, clears);
+  const { refused, fix, typed } = partChecks(was, now, clears);
   const asked = partOps(a, was, { ...now, meta: fix.meta }, ctx);
   let ops = asked ?? [];
   if (asked === null || ops.some((o) => !ctx.expressible.has(o.op))) {
@@ -181,7 +181,9 @@ export function diffBlock(
       ? [...clearOps(a, ops, now, clears), ...text.ops.filter((o) => o.op !== "format_runs")]
       : [...ops, ...text.ops];
   if (all.length > 0) changes.push({ c: "format", anchor: a, at: now.at, ops: all });
-  return { changes, problems: [], notes: [...text.notes] };
+  const computed: FolderNote[] =
+    typed === null ? [] : [{ note: "label_computed", at: now.at, typed, now: was.label }];
+  return { changes, problems: [], notes: [...computed, ...text.notes] };
 }
 
 /**
@@ -259,12 +261,15 @@ interface Fix {
   label: string | null;
 }
 
-/** The facts in [ ] and the computed label of a line, checked: what is refused, and the line's parts to write. */
+/**
+ * The facts in [ ] and the computed label of a line, checked: what is refused, the line's parts to write, and the
+ * number typed for its own.
+ */
 function partChecks(
   was: BlockLine,
   now: BlockLine,
   clears: boolean,
-): { readonly refused: Refusal[]; readonly fix: Fix } {
+): { readonly refused: Refusal[]; readonly fix: Fix; readonly typed: string | null } {
   const refused: Refusal[] = [];
   const fix: Fix = { meta: now.meta, marker: now.marker, label: now.label };
   const kept = clears ? was.meta.filter((m) => m !== OTHER) : was.meta;
@@ -277,12 +282,11 @@ function partChecks(
     ];
   }
   const sameMarker = JSON.stringify(was.marker) === JSON.stringify(now.marker);
-  // A label left out is the document's to compute, so it is read as kept; one typed in its place is a change.
-  if (sameMarker && now.label !== null && was.label !== now.label) {
-    refused.push(readOnly(`⟨${was.label ?? ""}⟩ is computed by the document; keep it as it was.`));
-    fix.label = was.label;
-  }
-  return { refused, fix };
+  // A label is the document's to compute: left out, it is read as kept; typed otherwise, as an item that moves reads
+  // once saved, the save says which number the line got, where that is another (label_computed).
+  const typed = sameMarker && now.label !== was.label ? now.label : null;
+  if (typed !== null) fix.label = was.label;
+  return { refused, fix, typed };
 }
 
 /** What a changed fact in [ ] says: what to write instead. */

@@ -13,7 +13,7 @@ import { copiesOf, madeIn, type Makes } from "./copies.ts";
 import { HEADER_FOOTER_FILE } from "../parse/file.ts";
 import { isEquationLine, kindsIn, likeOf, listPlan, startFields, tableLike } from "./like.ts";
 import { madeStories } from "./made.ts";
-import { kindOfLabel, withoutTypedLabel } from "./lists.ts";
+import { kindOfLabel } from "./lists.ts";
 import { markSpans } from "./marks.ts";
 import { blockText, type BlockLine } from "./line.ts";
 import { endsIn, isSectionLine, newBreak, sectionSetups, type LastSetup } from "./section-lines.ts";
@@ -21,6 +21,7 @@ import { sectionPlan, type SectionPlan } from "./section-plan.ts";
 import { newItem, type ItemsIn } from "./new-item.ts";
 import { newProblems, refusedNew } from "./new-refusal.ts";
 import { noteOps } from "./new-notes.ts";
+import { computes, newTokens } from "./new-text.ts";
 import { problem, spacer, tableShape, type Refusal } from "./problems.ts";
 import { replacements, replaceTable, type Beside } from "./replace.ts";
 import { diffTable } from "./rows.ts";
@@ -306,27 +307,6 @@ class SeqWalk {
   }
 
   /**
-   * A new line's text; a typed label is dropped, and noted, where the block it copies has a computed one. An item
-   * line's typed label was read already (lists.ts readLists): what is left of it, "J. Patel", is words.
-   */
-  private newTokens(line: BlockLine, like: AnchorId | null): InlineToken[] {
-    const model = like === null ? undefined : this.view.entries.get(like)?.block;
-    const computed = model !== undefined && "list" in model && (model.list?.label ?? "") !== "";
-    const typed =
-      line.marker === null || line.marker.m === "item" ? null : withoutTypedLabel(line.text);
-    if (computed && (line.label !== null || typed !== null)) {
-      this.out.notes.push({ note: "label_dropped", at: line.at });
-      return typed?.text ?? [...line.text];
-    }
-    // An item's ⟨label⟩ is the one its list computes, shown on a line moved from its list: the new item gets its own.
-    const label: InlineToken[] =
-      line.label === null || line.marker?.m === "item"
-        ? []
-        : [{ t: "text", text: `⟨${line.label}⟩ `, marks: [] }];
-    return [...label, ...line.text];
-  }
-
-  /**
    * The style a new heading or tagged line takes once its block is made, when no line of the document has its kind
    * to copy: it copies a plain paragraph, then set_style gives it the heading's or the tag's style. A plain line
    * with no tag takes Normal, which every document defines: a new file's lines (ao new) have no paragraph to copy.
@@ -411,12 +391,20 @@ class SeqWalk {
       this.refuseNew(line, refused, like === null && formats.length === 0);
       return null;
     }
-    return { block: this.made(line, like, movedText(this.seq.entries[k], moved)), formats };
+    return { block: this.made(k, line, like, moved), formats };
   }
 
   /** A new line's block, copying `like`; a moved one keeps its block's trailing spaces (read.ts drops them). */
-  private made(line: BlockLine, like: AnchorId | null, moved: string | null = null): NewBlock {
-    const tokens = this.newTokens(line, like);
+  private made(
+    k: number,
+    line: BlockLine,
+    like: AnchorId | null,
+    from: AnchorId | null = null,
+  ): NewBlock {
+    const e = this.seq.entries[k];
+    const moved = movedText(e, from);
+    const { tokens, notes } = newTokens(line, e, computes(this.view, like));
+    this.out.notes.push(...notes);
     const marks = markSpans(tokens);
     const words = tokensMatchText(tokens);
     const fields = madeIn(this.copies, words);
