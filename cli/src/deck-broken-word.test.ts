@@ -69,3 +69,22 @@ it("names the word a narrow box breaks inside itself on a line after a written l
   ]);
   expect(text).toMatch(/breaks "lamplightersandchimneysweepers" inside the word, which is wider than its box/u);
 });
+
+it("names a word broken on the line straight after a written line break without the word before the break", async () => {
+  const text = await saved("lamp watch.pptx", [
+    "content:",
+    "- a brass key",
+    "text box · x 9.00 y 4.00 w 2.00 h 1.60 · text 14 pt: iron hood↵lamplightersandchimneysweepers meet",
+  ]);
+  expect(text).toMatch(/breaks "lamplightersandchimneysweepers" inside the word, which is wider than its box/u);
+});
+
+it("flags no word where a line after a written line break ends at a hyphen", async () => {
+  const text = await saved("lamp trade.pptx", [
+    "content:",
+    "- a brass key",
+    "text box · x 9.00 y 4.00 w 2.00 h 1.60 · text 14 pt: iron hood↵lamplighters-chimneysweepers",
+  ]);
+  expect(text).toMatch(/a text box added: "iron hood↵lamplighters-chimneysweepers"/u);
+  expect(text).not.toMatch(/inside the word/u);
+});
