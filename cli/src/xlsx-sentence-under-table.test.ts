@@ -104,6 +104,24 @@ describe("a long sentence typed under a table", () => {
     expect(sheet).toContain(`A${9 + lines.length}: weighed twice`);
   });
 
+  it("made longer on a sheet set one page wide, is said again once the sheet prints too small to read", async () => {
+    const file = furrows();
+    expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
+    edit(file, "book.md", (t) => t.replace("1. Furrows", "1. Furrows · one page wide"));
+    edit(file, "sheets/Furrows.md", (t) => `${t.trimEnd()}\nA8: ${NOTE.slice(0, 110)}\n`);
+    const first = await runAo(["save", file], NO_RENDERER);
+    const before = Number(/Furrows prints about 1 page wide and 1 tall at about (\d+)%/u.exec(first.text)?.[1]);
+    expect(before, first.text).toBeGreaterThan(80);
+    edit(file, "sheets/Furrows.md", (t) => t.replace(NOTE.slice(0, 110), NOTE));
+    const second = await runAo(["save", file], NO_RENDERER);
+    expect(second.exit).toBe(0);
+    const line = second.text.split("\n").find((l) => l.startsWith("- Furrows prints about")) ?? second.text;
+    const now = Number(/prints about 1 page wide and 1 tall at about (\d+)%/u.exec(line)?.[1]);
+    expect(now, line).toBeLessThan(before - 20);
+    expect(line).toMatch(SPLIT);
+    expect(line).toContain(`before this save, 1 wide and 1 tall at about ${before}%`);
+  });
+
   it("is not cut into rows below it that hold something", async () => {
     const file = furrows();
     expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);

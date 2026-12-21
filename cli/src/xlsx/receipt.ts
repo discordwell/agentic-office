@@ -261,9 +261,13 @@ function readableLine(after: WorkbookModel, s: SheetModel, now: PrintPages, made
   return `${s.name} prints its rows across ${now.wide} pages${also}, and only the first shows ${key}; ${set(fix)}`;
 }
 
+/** Points of scale a sheet loses in one save before that is said, once it prints under FAINT. */
+const SHRUNK = 5;
+
 /**
- * Each sheet the save wrote that now prints on more or fewer pages, across or down, or a page of nothing, where no
- * print set-up said so: else only ao look shows it, often after the folder is closed. A sheet the save wrote that prints
+ * Each sheet the save wrote that now prints on more or fewer pages, across or down, or a page of nothing, or in type
+ * too small to read that it did not print in before, where no print set-up said so: else only ao look shows it, often
+ * after the folder is closed. A sheet the save wrote that prints
  * more than one page across with nothing to tell its rows apart on the later pages is named with how to print it
  * readably, to set where the save made the sheet, offered where the file had it (by its key, a rename kept).
  */
@@ -279,16 +283,18 @@ function pagesChanged(x: ReceiptInput, said: readonly string[]): string[] {
     const readable = readableLine(x.after, s, now, b === undefined);
     if (b === undefined) return readable === null ? [] : [readable];
     const was = printPagesOf(x.before, b);
-    const changed =
-      now.wide !== was.wide ||
-      now.tall !== was.tall ||
-      (now.blank !== undefined && was.blank === undefined);
+    const paged = now.wide !== was.wide || now.tall !== was.tall;
+    const shrunk = now.scale < FAINT && was.scale - now.scale >= SHRUNK;
+    const changed = paged || shrunk || (now.blank !== undefined && was.blank === undefined);
+    const then = shrunk
+      ? `${was.wide} wide and ${was.tall} tall at about ${was.scale}%`
+      : `${was.wide} wide and ${was.tall} tall`;
     const told = said.some((l) => l.startsWith(`${s.name} `));
     return [
       ...(told || !changed
         ? []
         : [
-            `${s.name} ${printPagesText(now)}; before this save, ${was.wide} wide and ${was.tall} tall`,
+            `${s.name} ${printPagesText(now)}; before this save, ${then}`,
           ]),
       ...(readable === null ? [] : [readable]),
     ];
