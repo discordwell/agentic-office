@@ -5,20 +5,15 @@
 // the file put back.
 import type { TextBlock } from "@agentic-office/contracts";
 import type { FolderBase, FolderChange, FolderNote, FolderProblem } from "@agentic-office/contracts/folder";
-import { isLangWord, LANG_FORM, unreadLangWord } from "@agentic-office/contracts/marks";
-import {
-  LANGUAGE_TAGS,
-  type AnchorId,
-  type ParagraphBorder,
-  type SetParagraph,
-} from "@agentic-office/types";
-import { languageSlot, type LanguageSlot } from "../../../core/styles/slots.ts";
+import { isLangWord } from "@agentic-office/contracts/marks";
+import type { AnchorId, ParagraphBorder, SetParagraph } from "@agentic-office/types";
 import { inMargin } from "../render/styles.ts";
 import { BORDER_WORDS } from "../render/look-words.ts";
 import { byHandEdited } from "./by-hand.ts";
 import { otherLines } from "./other-lines.ts";
 import { problem, readOnly } from "./problems.ts";
 import { propertiesOutcome } from "./properties.ts";
+import { changeOf, faceChange, langSlip, languagesOf } from "./style-change.ts";
 
 export const STYLES_FILE = "styles.md";
 
@@ -169,82 +164,6 @@ export function styleSpacing(base: FolderBase, style: string): Spacing | null {
   return rowsOf(text).find((r) => r.style === style)?.spacing ?? null;
 }
 
-type Op = { -readonly [K in keyof SetParagraph]: SetParagraph[K] };
-
-/** The face fields that take a style from `was` to `now` into `op`; false when a change is not one a save writes. */
-function faceChange(was: Row, now: Row, op: Op): boolean {
-  if (now.ink !== was.ink) op.color = now.ink ?? "000000";
-  const a = was.face;
-  const b = now.face;
-  if (a === null || b === null) return (a === null) === (b === null);
-  if (b.font !== a.font && b.font !== null) op.font = b.font;
-  if (b.size !== a.size) op.size = b.size;
-  for (const [mark, field] of [
-    ["bold", "bold"],
-    ["italic", "italic"],
-  ] as const)
-    if (a.marks.includes(mark) !== b.marks.includes(mark)) op[field] = b.marks.includes(mark);
-  const other = (f: Face): string =>
-    f.marks.filter((m) => m !== "bold" && m !== "italic").join(" ");
-  return other(a) === other(b) && (b.font !== null || a.font === null);
-}
-
-/**
- * The languages line `now` names, one of each kind (core/styles/slots.ts): of two, the one line `was` did not name,
- * else the later, as of two spacing words the later.
- */
-function languagesOf(was: Row, now: Row): string[] {
-  const kept = now.langs.filter((t) => was.langs.includes(t));
-  const bySlot = new Map<LanguageSlot, string>();
-  for (const tag of [...kept, ...now.langs.filter((t) => !kept.includes(t))])
-    bySlot.set(languageSlot(tag), tag);
-  return [...bySlot.values()].sort();
-}
-
-/** The style's own languages as set_paragraph names them, its line gone from `was` to `now`; undefined if alike. */
-function languageChange(was: Row, now: Row): string | null | undefined {
-  const before = languagesOf(was, was);
-  const after = languagesOf(was, now);
-  if (before.join() === after.join()) return undefined;
-  return after.length === 0 ? null : after.join(", ");
-}
-
-/** A lang word of line `now` that names no language tag, where `was` did not have it; null when there is none. */
-function langSlip(was: Row, now: Row): string | null {
-  const unread = now.rest.split(" · ").find(unreadLangWord);
-  const fresh = now.langs.find((t) => !was.langs.includes(t) && !LANGUAGE_TAGS.test(t));
-  const word = unread ?? (fresh === undefined ? undefined : `lang ${fresh}`);
-  return word === undefined ? null : `${word} is not written: write ${LANG_FORM}.`;
-}
-
-/** The set_paragraph that takes a style from `was` to `now`, its fields only those that changed. */
-function changeOf(row: Row, next: Row, anchor: TextBlock["anchor"]): SetParagraph | null {
-  const was = row.spacing;
-  const now = next.spacing;
-  const op: Op = {
-    op: "set_paragraph",
-    anchor,
-    toStyle: true,
-  };
-  faceChange(row, next, op);
-  const language = languageChange(row, next);
-  if (language !== undefined) op.language = language;
-  if (now.before !== was.before) op.spaceBefore = now.before;
-  if (now.after !== was.after) op.spaceAfter = now.after;
-  if (now.line !== was.line) op.lineSpacing = now.line;
-  if (now.keep !== was.keep) op.keepWithNext = now.keep;
-  if ((now.pageBreak ?? false) !== (was.pageBreak ?? false))
-    op.pageBreakBefore = now.pageBreak ?? false;
-  if ((now.lines ?? false) !== (was.lines ?? false)) op.keepLines = now.lines ?? false;
-  if (now.align !== was.align) op.align = now.align;
-  if (now.border !== was.border || (now.border !== "none" && now.color !== was.color)) {
-    op.border = now.border;
-    if (now.border !== "none" && now.color !== "AUTO") op.borderColor = now.color;
-  }
-  if (now.shade !== was.shade) op.shade = now.shade;
-  return Object.keys(op).length > 3 ? op : null;
-}
-
 const SAID =
   "styles.md changes a style's look only: its font, size, bold and italic as <font> N bold, colour RRGGBB, lang xx-XX, N pt before, N pt after, line N, keep with next, keep lines together, centered, right-aligned or justified, boxed, top rule, bottom rule or left bar (with in RRGGBB), shaded RRGGBB on its line. Keep the rest as it was.";
 const KEPT_BY_NONE = (style: string): string =>
@@ -256,6 +175,18 @@ const SHOWN = (style: string, line: number): string =>
   `styles.md line ${line} is the style ${style}'s: write its new look there, and delete this one.`;
 
 type FormatChange = Extract<FolderChange, { c: "format" }>;
+type Inserted = Extract<FolderChange, { c: "inserted" }>;
+
+/** A paragraph this save gives a style: a base block's anchor, or a new block of `insert`, "@k". */
+export interface Given {
+  readonly anchor: AnchorId;
+  readonly insert?: Inserted;
+}
+/** A style's op that goes with the insert whose new block it names. */
+export interface Into {
+  readonly insert: Inserted;
+  readonly op: SetParagraph;
+}
 
 const lookKey = (r: Row): string => JSON.stringify([r.spacing, r.face, r.ink, languagesOf(r, r)]);
 
@@ -263,6 +194,7 @@ export interface StylesDiff {
   readonly changes: readonly FormatChange[];
   readonly problems: readonly FolderProblem[];
   readonly notes?: readonly FolderNote[];
+  readonly formats?: readonly Into[];
 }
 
 /** A body line's paragraph before a cell's, a cell's before a header's or footer's: the one a style's op names. */
@@ -285,7 +217,7 @@ function heldOf(
 function rowOutcome(
   row: Row,
   now: Row | undefined,
-  held: TextBlock | null | undefined,
+  held: AnchorId | null | undefined,
   first: Row | undefined,
 ): FormatChange | FolderProblem | null {
   const at = { file: STYLES_FILE, line: now?.line ?? row.line };
@@ -295,10 +227,10 @@ function rowOutcome(
     now === undefined ||
     now.rest !== row.rest ||
     held === undefined ||
-    !faceChange(row, now, {} as Op)
+    !faceChange(row, now)
   )
     return problem(readOnly(SAID), at, now?.text ?? null, row.text);
-  const op = changeOf(row, now, held?.anchor ?? ("" as AnchorId));
+  const op = changeOf(row, now, held ?? ("" as AnchorId));
   if (op === null) return null;
   if (held === null) return problem(readOnly(KEPT_BY_NONE(row.style)), at, now.text, null);
   if (first === undefined) return { c: "format", anchor: op.anchor, at, ops: [op] };
@@ -307,26 +239,72 @@ function rowOutcome(
     : problem(readOnly(TWO_LINES(row.style, first.line)), at, now.text, row.text);
 }
 
+interface Added {
+  readonly problems: FolderProblem[];
+  readonly changes: FormatChange[];
+  readonly formats: Into[];
+}
+
 /**
- * The lines no line of the file's styles.md stands for, each refused: one for a style another line shows names that
- * line, which takes its look; one for a style no line shows waits, as its style has no paragraph the file had.
+ * A style's change through the paragraph this save gives it, which takes it after the body's lines take their styles
+ * (plan/cut.ts): a base paragraph's change names the style, a new paragraph's op goes with its insert.
  */
-function addedRows(had: readonly Row[], now: readonly Row[]): FolderProblem[] {
+function through(res: FormatChange, given: Given, style: string, out: Added): void {
+  if (given.insert === undefined) out.changes.push({ ...res, style });
+  else
+    for (const op of res.ops)
+      if (op.op === "set_paragraph") out.formats.push({ insert: given.insert, op });
+}
+
+/**
+ * A line typed for a style no line shows: read against the row the style would have (render/styles.ts unseenRows),
+ * it changes the style through the paragraph this save first gives it; with none, or a style the file does not
+ * define yet, it waits.
+ */
+function unseenOutcome(base: FolderBase, r: Row, given: Given | undefined, out: Added): void {
+  const unseen = rowsOf(`\n${base.unseenRows?.get(r.style) ?? ""}`)[0];
+  const at = { file: STYLES_FILE, line: r.line };
+  if (unseen === undefined || given === undefined) {
+    out.problems.push(problem(readOnly(KEPT_BY_NONE(r.style)), at, r.text, null));
+    return;
+  }
+  const res = rowOutcome({ ...unseen, line: r.line }, r, given.anchor, undefined);
+  if (res === null) return;
+  if (!("c" in res)) out.problems.push(res);
+  else through(res, given, r.style, out);
+}
+
+/**
+ * The lines no line of the file's styles.md stands for: one for a style another line shows is refused, naming that
+ * line, which takes its look, as a second line typed for one no line shows is; the first for such a style changes it
+ * through the paragraph this save gives it (unseenOutcome).
+ */
+function addedRows(
+  base: FolderBase,
+  [had, now]: readonly [readonly Row[], readonly Row[]],
+  given: ReadonlyMap<string, Given>,
+  out: Added,
+): void {
   const left = [...had];
-  return now.flatMap((r) => {
+  const typed = new Map<string, Row>();
+  for (const r of now) {
     const k = left.findIndex((h) => h.key === r.key && h.style === r.style);
     if (k >= 0) {
       left.splice(k, 1);
-      return [];
+      continue;
     }
     const at = { file: STYLES_FILE, line: r.line };
-    if (!had.some((h) => h.style === r.style))
-      return [problem(readOnly(KEPT_BY_NONE(r.style)), at, r.text, null)];
     // A style whose own line went: diffStyles refuses that line.
-    const shown = now.find((n) => n !== r && n.style === r.style);
-    if (shown === undefined) return [];
-    return [problem(readOnly(SHOWN(r.style, shown.line)), at, r.text, null)];
-  });
+    const shown = had.some((h) => h.style === r.style)
+      ? now.find((n) => n !== r && n.style === r.style)
+      : typed.get(r.style);
+    if (shown !== undefined)
+      out.problems.push(problem(readOnly(SHOWN(r.style, shown.line)), at, r.text, null));
+    else if (!had.some((h) => h.style === r.style)) {
+      typed.set(r.style, r);
+      unseenOutcome(base, r, given.get(r.style), out);
+    }
+  }
 }
 
 /**
@@ -334,18 +312,19 @@ function addedRows(had: readonly Row[], now: readonly Row[]): FolderProblem[] {
  * this save's body changes delete, restyle or list, which cannot name their style's spacing: the op would land on the
  * style they take, or on no block. A style shows on one line per marker, as Normal on "no marker" and on "-": one op
  * spaces it, through a body line, else a cell's paragraph, as a style only cells use has its line (render/styles.ts).
+ * `given`: the paragraph this save first gives each style, which spaces a style no kept paragraph has.
  */
 export function diffStyles(
   base: FolderBase,
   text: string | undefined,
   touched: ReadonlySet<string> = new Set(),
+  given: ReadonlyMap<string, Given> = new Map(),
 ): StylesDiff {
   const was = base.files.find((f) => f.path === STYLES_FILE)?.text;
   if (was === undefined || text === undefined || text === was) return { changes: [], problems: [] };
   const nowRows = rowsOf(text);
-  const changes: FormatChange[] = [];
   const spaced = new Map<string, Row>();
-  const problems: FolderProblem[] = [];
+  const out: Added = { problems: [], changes: [], formats: [] };
   const texts = [...base.blocks.values()]
     .flatMap(({ block }) =>
       "text" in block && (block.scope === "body" || inMargin(block)) ? [block] : [],
@@ -355,17 +334,27 @@ export function diffStyles(
   for (const row of had) {
     const now = nowRows.find((r) => r.key === row.key && r.style === row.style);
     if (now?.text === row.text) continue;
-    const out = rowOutcome(row, now, heldOf(texts, row.style, touched), spaced.get(row.style));
-    if (out === null) continue;
-    if ("c" in out) {
-      if (now !== undefined) spaced.set(row.style, now);
-      changes.push(out);
-    } else problems.push(out);
+    const held = heldOf(texts, row.style, touched);
+    const via = held === null ? given.get(row.style) : undefined;
+    const anchor = held === null ? (via?.anchor ?? null) : held?.anchor;
+    const res = rowOutcome(row, now, anchor, spaced.get(row.style));
+    if (res === null) continue;
+    if (!("c" in res)) {
+      out.problems.push(res);
+      continue;
+    }
+    if (now !== undefined) spaced.set(row.style, now);
+    if (via === undefined) out.changes.push(res);
+    else through(res, via, row.style, out);
   }
-  problems.push(...addedRows(had, nowRows));
+  addedRows(base, [had, nowRows], given, out);
   const props = propertiesOutcome(STYLES_FILE, was, text, texts[0]?.anchor);
-  if (props !== null && "c" in props) changes.push(props);
-  else if (props !== null) problems.push(props);
-  const others = otherLines(was, text, had, nowRows);
-  return { changes, problems: [...problems, ...others], notes: byHandEdited(was, text) };
+  if (props !== null && "c" in props) out.changes.push(props);
+  else if (props !== null) out.problems.push(props);
+  return {
+    changes: out.changes,
+    problems: [...out.problems, ...otherLines(was, text, had, nowRows)],
+    notes: byHandEdited(was, text),
+    formats: out.formats,
+  };
 }

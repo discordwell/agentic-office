@@ -220,13 +220,20 @@ function onLine(base: FolderBase, n: ReceiptNote): ReceiptNote {
   return row === undefined ? n : { ...n, anchor: row.block.anchor };
 }
 
-/** A definition once, though each format of a batch that makes it says it (core styles/levels.ts). */
+/**
+ * A definition once, though each format of a batch that makes it says it (core styles/levels.ts); a style's first use
+ * not where the save changes that style too, whose note says the look it ends with.
+ */
 const looksOf = (receipts: readonly Applied[], base: FolderBase): ReceiptNote[] => {
   const said = new Set<string>();
+  const changed = new Set(
+    receipts.flatMap((x) => x.notes.flatMap((n) => (n.note === "style_changed" ? [n.style] : []))),
+  );
   return receipts.flatMap((x) =>
     x.notes
       .filter((n) => {
         if (!LOOKS.has(n.note)) return false;
+        if (n.note === "style_first_use") return !changed.has(n.style);
         if (n.note !== "definition_added") return true;
         const key = `${n.what}:${n.name}`;
         if (said.has(key)) return false;

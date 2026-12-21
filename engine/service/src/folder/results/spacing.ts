@@ -84,7 +84,8 @@ export function styledWords(
 ): string | null {
   if (c.at.file !== STYLES_FILE || op.op !== "set_paragraph") return null;
   const b = base.blocks.get(c.anchor)?.block;
-  return b !== undefined && "style" in b ? `the ${b.style} ${spacingWords(op)}` : null;
+  const style = c.style ?? (b !== undefined && "style" in b ? b.style : undefined);
+  return style === undefined ? null : `the ${style} ${spacingWords(op)}`;
 }
 
 /** A row height set: in mm and in points, since the receipt knows not the page; null takes it off. */

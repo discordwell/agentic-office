@@ -1,0 +1,82 @@
+// What a changed style line asks of its style (diff/styles.ts): the set_paragraph that takes it there, field by field,
+// its own languages one of each kind, and a lang word that names no language tag refused with the form it takes.
+import { LANG_FORM, unreadLangWord } from "@agentic-office/contracts/marks";
+import { LANGUAGE_TAGS, type AnchorId, type SetParagraph } from "@agentic-office/types";
+import { languageSlot, type LanguageSlot } from "../../../core/styles/slots.ts";
+import type { Row } from "./styles.ts";
+
+type Op = { -readonly [K in keyof SetParagraph]: SetParagraph[K] };
+
+/** The face fields that take a style from `was` to `now` into `op`; false when a change is not one a save writes. */
+export function faceChange(was: Row, now: Row, op: Partial<Op> = {}): boolean {
+  if (now.ink !== was.ink) op.color = now.ink ?? "000000";
+  const a = was.face;
+  const b = now.face;
+  if (a === null || b === null) return (a === null) === (b === null);
+  if (b.font !== a.font && b.font !== null) op.font = b.font;
+  if (b.size !== a.size) op.size = b.size;
+  for (const [mark, field] of [
+    ["bold", "bold"],
+    ["italic", "italic"],
+  ] as const)
+    if (a.marks.includes(mark) !== b.marks.includes(mark)) op[field] = b.marks.includes(mark);
+  const other = (f: NonNullable<Row["face"]>): string =>
+    f.marks.filter((m) => m !== "bold" && m !== "italic").join(" ");
+  return other(a) === other(b) && (b.font !== null || a.font === null);
+}
+
+/** The set_paragraph that takes a style from `was` to `now`, its fields only those that changed. */
+export function changeOf(row: Row, next: Row, anchor: AnchorId): SetParagraph | null {
+  const was = row.spacing;
+  const now = next.spacing;
+  const op: Op = {
+    op: "set_paragraph",
+    anchor,
+    toStyle: true,
+  };
+  faceChange(row, next, op);
+  const language = languageChange(row, next);
+  if (language !== undefined) op.language = language;
+  if (now.before !== was.before) op.spaceBefore = now.before;
+  if (now.after !== was.after) op.spaceAfter = now.after;
+  if (now.line !== was.line) op.lineSpacing = now.line;
+  if (now.keep !== was.keep) op.keepWithNext = now.keep;
+  if ((now.pageBreak ?? false) !== (was.pageBreak ?? false))
+    op.pageBreakBefore = now.pageBreak ?? false;
+  if ((now.lines ?? false) !== (was.lines ?? false)) op.keepLines = now.lines ?? false;
+  if (now.align !== was.align) op.align = now.align;
+  if (now.border !== was.border || (now.border !== "none" && now.color !== was.color)) {
+    op.border = now.border;
+    if (now.border !== "none" && now.color !== "AUTO") op.borderColor = now.color;
+  }
+  if (now.shade !== was.shade) op.shade = now.shade;
+  return Object.keys(op).length > 3 ? op : null;
+}
+
+/**
+ * The languages line `now` names, one of each kind (core/styles/slots.ts): of two, the one line `was` did not name,
+ * else the later, as of two spacing words the later.
+ */
+export function languagesOf(was: Row, now: Row): string[] {
+  const kept = now.langs.filter((t) => was.langs.includes(t));
+  const bySlot = new Map<LanguageSlot, string>();
+  for (const tag of [...kept, ...now.langs.filter((t) => !kept.includes(t))])
+    bySlot.set(languageSlot(tag), tag);
+  return [...bySlot.values()].sort();
+}
+
+/** The style's own languages as set_paragraph names them, its line gone from `was` to `now`; undefined if alike. */
+export function languageChange(was: Row, now: Row): string | null | undefined {
+  const before = languagesOf(was, was);
+  const after = languagesOf(was, now);
+  if (before.join() === after.join()) return undefined;
+  return after.length === 0 ? null : after.join(", ");
+}
+
+/** A lang word of line `now` that names no language tag, where `was` did not have it; null when there is none. */
+export function langSlip(was: Row, now: Row): string | null {
+  const unread = now.rest.split(" · ").find(unreadLangWord);
+  const fresh = now.langs.find((t) => !was.langs.includes(t) && !LANGUAGE_TAGS.test(t));
+  const word = unread ?? (fresh === undefined ? undefined : `lang ${fresh}`);
+  return word === undefined ? null : `${word} is not written: write ${LANG_FORM}.`;
+}

@@ -8,9 +8,25 @@ import { displayName, styleParaProps, type StyleSheet } from "../../../core/inde
 /** At most this many are named; the rest are counted. */
 const NAMED = 24;
 
+const usedIn = (blocks: readonly ProjectedBlock[]): Set<string> =>
+  new Set(blocks.flatMap((b) => ("style" in b ? [b.style.toLowerCase()] : [])));
+
+/** The paragraph styles no line uses, each as its id and name, in the file's order. */
+export function unusedParagraphs(
+  sheet: StyleSheet,
+  blocks: readonly ProjectedBlock[],
+): (readonly [string, string])[] {
+  const used = usedIn(blocks);
+  return [...sheet.byId].flatMap(([id, s]) => {
+    const name = displayName(sheet, id, id);
+    const unused = s.type === "paragraph" && id !== sheet.defaultParagraph;
+    return unused && !used.has(name.toLowerCase()) ? [[id, name] as const] : [];
+  });
+}
+
 /** "[Quote]" for a paragraph style, "table Grid Table 4" for a table style, in the file's order; none when all are used. */
 export function unusedStyles(sheet: StyleSheet, blocks: readonly ProjectedBlock[]): string[] {
-  const used = new Set(blocks.flatMap((b) => ("style" in b ? [b.style.toLowerCase()] : [])));
+  const used = usedIn(blocks);
   const out: string[] = [];
   for (const [id, s] of sheet.byId) {
     if (s.type !== "paragraph" && s.type !== "table") continue;

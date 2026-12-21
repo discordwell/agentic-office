@@ -104,6 +104,21 @@ function tagRows(lines: readonly TextBlock[], facts: StylesFacts): string[] {
   });
 }
 
+/**
+ * The row each paragraph style no line shows would have, by its name, its count aside: a row typed for one is read
+ * against it (diff/styles.ts), as against a shown row.
+ */
+export function unseenRows(facts: StylesFacts): ReadonlyMap<string, string> {
+  const out = new Map<string, string>();
+  for (const name of facts.unused ?? []) {
+    const style = /^\[(.+)\]$/u.exec(name)?.[1];
+    const look = style === undefined ? undefined : facts.looks.get(style);
+    if (style === undefined || look === undefined) continue;
+    out.set(style, `${pad(`[${style}]`)}${lookWords(look, facts.voice === "ao").join(" · ")}`);
+  }
+  return out;
+}
+
 /** A header's or footer's paragraph: its style is the file's as a body line's is, and a save spaces it so. */
 export const inMargin = (b: ProjectedBlock): boolean =>
   b.scope.startsWith("hdr") || b.scope.startsWith("ftr");

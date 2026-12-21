@@ -21,7 +21,7 @@ import type { Properties } from "./properties.ts";
 import { renderReadme } from "./readme.ts";
 import type { FolderSource } from "./source.ts";
 import { FILE_LINES, splitOf, type Layout } from "./split.ts";
-import { renderStyles } from "./styles.ts";
+import { renderStyles, unseenRows } from "./styles.ts";
 
 /** Why the agent may not change each read-only file: README.md's reason, the hook's and the restore's. */
 export const READ_ONLY_WHY: Readonly<Record<string, string>> = {
@@ -159,7 +159,7 @@ export function renderFolder(
     ),
     faces: faced ? { shown: facesShown(src.blocks, ctx) } : undefined,
   });
-  const styles = renderStyles({
+  const stylesFacts = {
     blocks: src.blocks,
     at,
     // A marker only cells use gives their style, as a row line reads it (lines.ts cellForm).
@@ -171,7 +171,9 @@ export function renderFolder(
     ...(src.unused === undefined ? {} : { unused: src.unused }),
     faced,
     ...props,
-  });
+  };
+  const styles = renderStyles(stylesFacts);
+  const unseen = unseenRows(stylesFacts);
   const files = [
     file("README.md", readme, why("README.md")),
     ...body.map((f) =>
@@ -204,6 +206,7 @@ export function renderFolder(
   const indents = src.listIndents === undefined ? {} : { listIndents: src.listIndents };
   const listed = src.styleListed === undefined ? {} : { styleListed: src.styleListed };
   const gaps = src.gaps === undefined ? {} : { gaps: src.gaps };
+  const rows = unseen.size === 0 ? {} : { unseenRows: unseen };
   return {
     files,
     base: {
@@ -217,6 +220,7 @@ export function renderFolder(
       ...indents,
       ...listed,
       ...gaps,
+      ...rows,
     },
   };
 }

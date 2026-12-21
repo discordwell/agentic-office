@@ -110,6 +110,8 @@ export interface FolderBase {
   readonly pageCount?: number;
   /** Each paragraph style's space before and after, in points, by the name a line's tag gives it (ao). */
   readonly gaps?: ReadonlyMap<string, StyleGap>;
+  /** Each paragraph style no line shows, as its styles.md row would read, by its name: a typed row's base (ao). */
+  readonly unseenRows?: ReadonlyMap<string, string>;
 }
 /** A paragraph style's space before and after its paragraphs, in points. */
 export interface StyleGap {
@@ -256,6 +258,8 @@ export type FolderChange =
       readonly ops: readonly DocOp[];
       /** A table's cells' fills and merges: the row line of each cell its set_table names, in its order. */
       readonly cellsAt?: readonly LineAt[];
+      /** The style a styles.md line changes through a paragraph this save gives it (diff/styles.ts). */
+      readonly style?: string;
     };
 
 export const FOLDER_PROBLEM_CODES = [

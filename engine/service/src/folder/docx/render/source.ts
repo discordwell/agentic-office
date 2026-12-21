@@ -56,7 +56,7 @@ import { pointingOf, spansOf } from "./pointing.ts";
 import { shownLanguages, shownMarks, type Properties } from "./properties.ts";
 import { metricPage, sectionLines, type SectionLines } from "./sections.ts";
 import { tableLookWords } from "./table-look.ts";
-import { styleGaps, unusedStyles } from "./unused-styles.ts";
+import { styleGaps, unusedParagraphs, unusedStyles } from "./unused-styles.ts";
 
 /** A style's face, then its paragraph look (look-words.ts). */
 export interface StyleLook extends SpacingLook {
@@ -334,6 +334,10 @@ export function folderSource(
   const header = stories[0]?.header;
   if (header === undefined) throw new Error("a folder needs the body's projection");
   const blocks = stories.flatMap((p) => p.blocks);
+  // A style no line uses has its look read too: a row typed for it changes the style from that (diff/styles.ts).
+  if (withFaces)
+    for (const [id, name] of unusedParagraphs(sheet, [...blocks, ...cells.values()]))
+      styleLook(looks, sheet, name, id, slots);
   const language = shownLanguages(doc);
   const marked = language === undefined ? undefined : shownMarks(doc);
   const pageCount = storedPages(doc);
