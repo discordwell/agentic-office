@@ -82,6 +82,15 @@ export class Collect {
     );
   }
 
+  /** `now` in the place of the change `was`, or no change there for null. */
+  swap(was: FolderChange, now: FolderChange | null): void {
+    const k = this.changes.findIndex((c) => c.change === was);
+    const at = this.changes[k];
+    if (at === undefined) return;
+    if (now === null) this.changes.splice(k, 1);
+    else this.changes[k] = { ...at, change: now };
+  }
+
   /** Whether a change stands at this key. */
   has(key: number): boolean {
     return this.changes.some((c) => c.key === key);

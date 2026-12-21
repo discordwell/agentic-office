@@ -19,6 +19,7 @@ import { Collect } from "./collect.ts";
 import { repairAnchors } from "./repair.ts";
 import { Places } from "./places.ts";
 import { readPlacements } from "./placements.ts";
+import { ownAsked, ownMade } from "./own-made.ts";
 import { readLists } from "./lists.ts";
 import { checkSpine } from "./moves.ts";
 import { checkAnchors, seqOf } from "./seq.ts";
@@ -134,12 +135,13 @@ export function diffFolder(
   const elsewhere = heldAtoms(view, now);
   const quotes = sw.voice === "ao" ? quoteKinds(base) : null;
   const places = new Places();
+  const owning = ownAsked(view, now);
   for (const group of view.groups.keys()) {
     // notes.md, editable where a note's words may change, passes on only what a note line can write (notes.ts).
     const into = group === NOTES_FILE ? new Collect(base.files.map((f) => f.path)) : out;
     const seq = seqOf(view, group, now, parsed);
     checkAnchors(view, seq, into);
-    readPlacements(view, seq, into);
+    readPlacements(view, seq, into, owning);
     if (sw.expressible.has("set_list")) readOutlines(seq, outlinedLines, into);
     readLists(seq, into);
     readLooks(seq);
@@ -155,6 +157,7 @@ export function diffFolder(
     if (into !== out) passNotes(view, into, now, out, notes.dropped);
   }
   unreferenced(notes, used, out);
+  ownMade(view, out);
   holdSources(view, now, out);
   if (spaced) {
     const d = diffStyles(base, styles, restyled(out.result().changes));

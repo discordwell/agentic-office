@@ -2,8 +2,9 @@
 // with the placement of the lines it stands among goes among them, like them (like.ts reads the placement as their
 // tag). Another placement is another header's or footer's, so the line is refused with where it goes: beside that
 // one's lines, or, where the section shows the one before it, the section line in body.md that gives the section its
-// own. A section that draws none of that kind, or no first page of its own, is given one with the line's words
-// (made.ts). Even pages that draw no header and footer of their own show the kind every page shows.
+// own. A section that draws none of that kind, or no first page of its own, or whose line in body.md asks its own in
+// the same save (own-made.ts), is given one with the line's words (made.ts). Even pages that draw no header and
+// footer of their own show the kind every page shows.
 import type { OwnPages } from "@agentic-office/contracts/folder";
 import { HEADER_FOOTER_FILE } from "../parse/file.ts";
 import type { BaseView } from "./base.ts";
@@ -101,10 +102,16 @@ function unshown(view: BaseView, seq: Seq, place: string): Refusal {
 }
 
 /**
- * The header or footer a new line's placement names, which its section draws none of and the save makes; null where
- * the section draws one, or the placement names no one section or an even-page one.
+ * The header or footer a new line's placement names, which its section draws none of, or shows from the section
+ * before and asks its own of in this save (`owning`, own-made.ts), and the save makes; null where the section draws
+ * one, or the placement names no one section or an even-page one.
  */
-function newPlace(view: BaseView, seq: Seq, place: string): NewPlace | null {
+function newPlace(
+  view: BaseView,
+  seq: Seq,
+  place: string,
+  owning: ReadonlySet<string>,
+): NewPlace | null {
   const [where = "", kind = ""] = place.split(" · ");
   const m = /^section (\d+)$/u.exec(where);
   const k = /^(first-page )?(header|footer)$/u.exec(kind);
@@ -114,24 +121,29 @@ function newPlace(view: BaseView, seq: Seq, place: string): NewPlace | null {
   const section = Number(m?.[1] ?? "0");
   if (k === null || section < 1 || section > marks.length + 1) return null;
   const which = k[2] === "footer" ? "footer" : "header";
-  if (k[1] === undefined)
-    return showsOn(seq, section, which) ? null : { section, story: { which, pages: "every" } };
+  const shows = showsOn(seq, section, which) && !owning.has(`${section} ${which}`);
+  if (k[1] === undefined) return shows ? null : { section, story: { which, pages: "every" } };
   const drawn = seq.entries.some((e) => sectionsOf(e, kind).includes(section));
   return drawn ? null : { section, story: { which, pages: "first" } };
 }
 
 /**
  * Each new line whose placement is not that of the lines it stands among: a header or footer its section draws none
- * of is made (made.ts), any other line refused (see above).
+ * of, or asks its own of in this save (`owning`), is made (made.ts), any other line refused (see above).
  */
-export function readPlacements(view: BaseView, seq: Seq, out: Sink): void {
+export function readPlacements(
+  view: BaseView,
+  seq: Seq,
+  out: Sink,
+  owning: ReadonlySet<string> = new Set(),
+): void {
   if (seq.group !== HEADER_FOOTER_FILE) return;
   seq.entries.forEach((e, k) => {
     if (e.base !== null || e.refused || e.line.kind !== "block") return;
     const place = placementOf(e.line.meta);
     if (place === null || place === among(seq, k)) return;
     const last = seq.entries.findLast((x) => baseOf(x) === place)?.base?.anchor;
-    const made = last === undefined ? newPlace(view, seq, place) : null;
+    const made = last === undefined ? newPlace(view, seq, place, owning) : null;
     if (made !== null) {
       e.made = made;
       return;
