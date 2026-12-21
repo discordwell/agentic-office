@@ -1,6 +1,6 @@
 // A lookup of the nearest value below, over whole columns or a range longer than its table, as a table of rates by
-// amount is read: a save that changes the amount never stores a wrong figure for it, nor in the cells that read it. A
-// cell ao cannot work out surely holds no stored value, and the receipt names it.
+// amount is read: a save that changes the amount stores the right rate for it, and the right fee in the cell that reads
+// that rate.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
@@ -51,16 +51,13 @@ describe("a rate looked up over a range longer than its table", () => {
     ["VLOOKUP over whole columns", (c: string) => `VLOOKUP(${c},Rates!A:B,2,TRUE)`],
     ["LOOKUP over fifty rows", (c: string) => `LOOKUP(${c},Rates!A2:A50,Rates!B2:B50)`],
     ["INDEX of MATCH over fifty rows", (c: string) => `INDEX(Rates!B2:B50,MATCH(${c},Rates!A2:A50,1))`],
-  ])("%s is stored right or not at all once the amount changes", async (_, rate) => {
+  ])("%s is stored right once the amount changes", async (_, rate) => {
     const file = bookFile("Fees.xlsx", fees(rate));
     expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
     const sheet = join(`${file}.ao`, "sheets", "Orders.md");
     writeFileSync(sheet, readFileSync(sheet, "utf8").replace("1500", "1600"));
     const saved = await runAo(["save", file], NO_RENDERER);
     expect(saved.exit, saved.text).toBe(0);
-    const [b2, c2] = stored(file);
-    expect([null, 0.15]).toContain(b2);
-    expect([null, 240]).toContain(c2);
-    if (b2 === null) expect(saved.text).toMatch(/no stored value now: [^\n]*Orders!B2/u);
+    expect(stored(file), saved.text).toEqual([0.15, 240]);
   });
 });
