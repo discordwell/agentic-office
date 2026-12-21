@@ -127,7 +127,8 @@ const PAST_BAND = /^words run \d+\.\d\d in past the foot of the band they are dr
 
 /**
  * The fact of piece i's words whose top lies on a wordless filled shape behind them that spans them, their band, and
- * that run past its foot: moving them clears the band, so what keeps them on it is named instead.
+ * that run past its foot: moving them clears the band, so what keeps them on it is named instead; a taller band only
+ * where it would run onto no piece it is clear of now, as the next lane of a lane diagram.
  */
 function bandFact(all: readonly Placed[], i: number, anchorOf: (p: PieceModel) => string | null): string[] {
   const words = union(all[i]?.[2]?.words ?? []);
@@ -138,11 +139,19 @@ function bandFact(all: readonly Placed[], i: number, anchorOf: (p: PieceModel) =
     if (words.y < b.y || words.y >= b.y + b.h || words.x < b.x || words.x + words.w > b.x + b.w) continue;
     const past = words.y + words.h - (b.y + b.h);
     const name = anchorOf(m);
-    return past < 9_144 || name === null
-      ? []
-      : [
-          `words run ${inch(past)} in past the foot of the band they are drawn on, {${name}}; a band ${inch(past)} in taller, fewer words or a smaller size keeps them on it`,
-        ];
+    if (past < 9_144 || name === null) return [];
+    const runs = `words run ${inch(past)} in past the foot of the band they are drawn on, {${name}}`;
+    const foot: Box = { x: b.x, y: (b.y + b.h) as Emu, w: b.w, h: past as Emu };
+    const onto = all.find(
+      ([o, , x], k) =>
+        k !== i && o !== m && o.kind !== "group" && x !== undefined && meets(x.box, foot) && !meets(x.box, b),
+    );
+    if (onto === undefined)
+      return [`${runs}; a band ${inch(past)} in taller, fewer words or a smaller size keeps them on it`];
+    const other = anchorOf(onto[0]);
+    return [
+      `${runs}; fewer words or a smaller size keeps them on it, as a band ${inch(past)} in taller would run onto ${other === null ? "another piece" : `{${other}}`}`,
+    ];
   }
   return [];
 }
