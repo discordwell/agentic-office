@@ -34,7 +34,7 @@ const paragraphs = (xml: string): Paragraph[] =>
     };
   });
 
-/** The Word file of the pages drawn, and its answer; every word of the PDF is in it. */
+/** What the pages drawn are made into, every word of theirs in it: the document's markup and the styles'. */
 async function made(pages: readonly (readonly string[])[]): Promise<{ xml: string; styles: string }> {
   const pdf = written("drawn.pdf", drawnPdf(pages));
   const docx = pdf.replace(/\.pdf$/u, ".docx");

@@ -93,6 +93,15 @@ function runningSaid(not: NotCarried): string[] {
   ];
 }
 
+/** Words set aslant over the pages, each once with its pages. */
+function aslantSaid(aslant: NotCarried["aslant"]): string[] {
+  const by = new Map<string, number[]>();
+  for (const a of aslant) by.set(a.text, [...(by.get(a.text) ?? []), a.page]);
+  if (by.size === 0) return [];
+  const each = [...by].map(([text, pages]) => `"${text}" (${pagesWords(pages)})`);
+  return [`Left out, words set aslant over the page as a watermark is: ${listed(each)}; Word's Design tab, Watermark, sets one.`];
+}
+
 /** A form's values and boxes, words in the Word file, and its fields that hold nothing or are not shown. */
 function formSaid(form: FormSaid | null): string[] {
   if (form === null) return [];
@@ -162,6 +171,7 @@ export function saidOf(
     ),
     ...formSaid(not.form),
     ...runningSaid(not),
+    ...aslantSaid(not.aslant),
     ...unseenSaid(not.unseen),
     ...besideSaid(not.notes, not.attachments),
     ...(not.pictures.length === 0 ? [] : [`The pictures on ${pagesWords(not.pictures)} are not in the Word file.`]),

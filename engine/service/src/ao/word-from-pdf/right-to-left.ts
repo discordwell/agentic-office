@@ -151,7 +151,7 @@ function stylesSet(xml: string, most: boolean, hebrew: boolean): string {
 const STORY = /(?:^|\/)(?:document|header\d*|footer\d*|footnotes|endnotes)\.xml$/u;
 
 /**
- * The Word file with its Hebrew and Arabic set to run right to left; null where it has none. `most`: most of its words
+ * A finished Word file with its Hebrew and Arabic set to run right to left; null where it has none. `most`: most of its words
  * run so, and its columns, margins and tabs were written from the right.
  */
 export function setRightToLeft(bytes: Uint8Array, most: boolean): Uint8Array | null {

@@ -9,9 +9,10 @@ import { displaySize } from "../../core/pdf/read/pages.ts";
 import { numberForm, type NumberForm } from "./page-number.ts";
 import { charXs } from "./text.ts";
 
-export type Side = "head" | "foot";
+/** "edge": down a side of the page, set a quarter turn from its text, as a form's number is. */
+export type Side = "head" | "foot" | "edge";
 
-/** Words of a page's head or foot, set apart by a wide gap from any others on their line. */
+/** Words of a page's head or foot, set apart by a wide gap from any others on their line, or a turned line at its edge. */
 export interface Piece {
   readonly side: Side;
   /** From 1. */
@@ -20,7 +21,7 @@ export interface Piece {
   readonly x0: number;
   readonly x1: number;
   readonly size: number;
-  /** Its baseline's distance from the page's top, for a head, or its foot. */
+  /** Its baseline's distance from the page's top, for a head, or its foot; a turned line's from the page's left. */
   readonly off: number;
   /** The page's line it is of; null for one of a line the file marks as furniture, which the page's lines leave out. */
   readonly line: TextLine | null;
@@ -70,7 +71,7 @@ export function partsOf(line: TextLine): { text: string; x0: number; x1: number 
 
 /** The pieces at a page's head and foot: its lines' there, a table's left out, and those of its marked furniture. */
 function piecesOf(page: PageModel, n: number, tables: ReadonlySet<string>): Piece[] {
-  const { h } = displaySize(page);
+  const { w, h } = displaySize(page);
   const inTable = new Set(page.blocks.flatMap((b) => (b.kind === "table" ? b.lines : [])));
   const piece = (
     p: { text: string; x0: number; x1: number },
@@ -81,11 +82,16 @@ function piecesOf(page: PageModel, n: number, tables: ReadonlySet<string>): Piec
     page: n,
     side: at.side,
     size: at.size,
-    off: at.side === "head" ? at.base : h - at.base,
+    off: at.side === "foot" ? h - at.base : at.base,
     line: at.line,
     number: numberForm(plain(p.text)),
   });
   const lines = page.lines.flatMap((line, i): Piece[] => {
+    if (line.dir === 90 || line.dir === 270) {
+      const outer = line.rect.x1 <= ZONE * w || line.rect.x0 >= (1 - ZONE) * w;
+      const at = { side: "edge" as const, base: line.base, size: line.spans[0]?.size ?? 10, line };
+      return outer && line.covered.length === 0 ? [piece({ text: line.text, x0: line.rect.x0, x1: line.rect.x1 }, at)] : [];
+    }
     const side = line.rect.bottom <= ZONE * h ? "head" : line.rect.top >= (1 - ZONE) * h ? "foot" : null;
     if (side === null || line.dir !== 0 || inTable.has(i) || line.covered.length > 0) return [];
     if (tables.has(plain(line.text))) return [];
@@ -182,6 +188,7 @@ function counting(group: readonly Piece[], s: Seen): readonly Piece[] {
 /** On how many of its pages a piece of the body stands beyond a group's, nearer the page's edge, or names it as a label's value. */
 function blocked(group: readonly Piece[], staying: (p: Piece) => boolean, page: (p: Piece) => PageEdge): number {
   return group.filter((p) => {
+    if (p.side === "edge") return false;
     const { pieces, width } = page(p);
     return pieces.some((o) => {
       if (o.side !== p.side || o === p || !staying(o)) return false;

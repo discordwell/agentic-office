@@ -47,6 +47,8 @@ export function numberForm(text: string): NumberForm | null {
   const value = roman ? romanValue(digits) : Number(digits);
   if (value === null) return null;
   const of = TOTAL.exec(after);
+  // "On page 3 of the book the boat is named": words that go on after the number make a sentence of it.
+  if (worded !== null && /^\s+\p{Ll}+\s+\S/u.test(of?.[3] ?? after)) return null;
   const total = of === null ? null : { between: of[1] ?? "", value: Number(of[2]), after: of[3] ?? "" };
   return { before, after, value, roman, total, worded: worded !== null, parted: parted !== null && m === parted };
 }

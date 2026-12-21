@@ -8,6 +8,12 @@ import { pdfBytes, stream } from "./pdf-bytes.ts";
 export const words = (x: number, down: number, text: string, face = "F 10", high = 792): string =>
   `BT /${face} Tf ${x} ${high - down} Td (${text.replace(/[()\\]/gu, "\\$&")}) Tj ET`;
 
+/** Words turned `degrees` from the page's lines, starting at `x`, `down` points from its top. */
+export function turned(x: number, down: number, degrees: number, text: string, face = "F 10", high = 792): string {
+  const [c, s] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)].map((v) => v.toFixed(5));
+  return `BT /${face} Tf ${c} ${s} ${s?.startsWith("-") ? s.slice(1) : `-${s}`} ${c} ${x} ${high - down} Tm (${text}) Tj ET`;
+}
+
 const hex = (text: string): string => [...text].map((c) => c.charCodeAt(0).toString(16).padStart(4, "0")).join("");
 
 /** How wide U's font sets a text, in points. */

@@ -9,6 +9,7 @@ import table from "../../core/fit/metrics.generated.json" with { type: "json" };
 import { readForm } from "../../core/pdf/form/index.ts";
 import { openPdfFile } from "../../core/pdf/objects/index.ts";
 import { readPdf, type PdfModel } from "../../core/pdf/read/index.ts";
+import { upright } from "./aslant.ts";
 import { printedWords, type Count, type OnPage } from "./count.ts";
 import { inReadingOrder } from "./direction.ts";
 import { withValues } from "./fields.ts";
@@ -53,6 +54,8 @@ function lineSpacing(pitch: number | null, font: string): number | null {
   const single =
     row === undefined ? 1.15 : (row.hhea.ascender - row.hhea.descender + row.hhea.lineGap) / row.unitsPerEm;
   const x = pitch / single;
+  // Lines closer than their letters are high are no text's spacing: a slide's boxes drawn over one another.
+  if (x < 0.7) return null;
   const common = [1, 1.08, 1.15, 1.5, 2].find((c) => Math.abs(c - x) <= 0.03);
   return common ?? Math.round(x * 100) / 100;
 }
@@ -99,6 +102,7 @@ export function wordFromPdf(
   read: PdfModel,
   names: { readonly file: string; readonly source: string },
   words: readonly OnPage[] = [],
+  aslant: readonly OnPage[] = [],
 ): FromPdf {
   const { model: filled, form } = withValues(read);
   const { model, mirrored } = inReadingOrder(filled);
@@ -129,6 +133,7 @@ export function wordFromPdf(
     columns: columnPages(units),
     ...leftOut(running),
     form,
+    aslant,
     blank: model.pages.flatMap((p, k) => (p.blank ? [k + 1] : [])),
     layered: model.pages.flatMap((p, k) => (p.text === "ocr_layer" ? [k + 1] : [])),
     pictures: model.pages.flatMap((p, k) =>
@@ -177,8 +182,9 @@ export async function wordFromPdfBytes(
     };
   }
   try {
-    const model = await readPdf(opened, { anchors: mintPdfAnchors(entropy), form: readForm });
-    return wordFromPdf(model, names, await printedWords(opened.engine, model));
+    const { engine: pages, aslant } = await upright(opened.engine);
+    const model = await readPdf({ ...opened, engine: pages }, { anchors: mintPdfAnchors(entropy), form: readForm });
+    return wordFromPdf(model, names, await printedWords(pages, model), aslant);
   } finally {
     opened.engine.close();
   }

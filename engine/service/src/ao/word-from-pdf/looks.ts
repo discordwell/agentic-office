@@ -125,7 +125,10 @@ export function setupOf(model: PdfModel, units: readonly Unit[]): PageSetup {
   const metric = named !== undefined && named[0].startsWith("A");
   const paper = named?.[0] ?? `${Math.round(short * 10) / 10} × ${Math.round(long * 10) / 10} pt`;
   const same = units.filter((u) => model.pages[u.page - 1]?.size === page?.size);
-  const all = same.flatMap((u) => u.lines);
+  // Words turned up or down a side of the page stand in its margin.
+  const lines = same.flatMap((u) => u.lines);
+  const across = lines.filter((l) => l.dir === 0 || l.dir === 180);
+  const all = across.length === 0 ? lines : across;
   if (all.length === 0)
     return { paper, landscape: w > h, metric, margins: { top: 72, right: 72, bottom: 72, left: 72 } };
   const top = Math.max(0, Math.min(...same.map((u) => Math.min(...u.lines.map((l) => l.rect.top)) - 0.25 * sizeOf(u))));

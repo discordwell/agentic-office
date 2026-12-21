@@ -3,7 +3,7 @@
 // a bill's number or a lesson's heading, is the page's own and stays. The pages are drawn by hand.
 import { afterAll, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
-import { drawnPdf, words } from "./testing/drawn-pdf.ts";
+import { drawnPdf, turned, words } from "./testing/drawn-pdf.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { wordFactsOf } from "./testing/pdf-word.ts";
 
@@ -11,7 +11,7 @@ afterAll(removeCopies);
 const MS = 120_000;
 
 /** What the pages drawn are made into: each paragraph of the file as "style words", and the receipt's line on what was left out. */
-async function made(pages: readonly (readonly string[])[]): Promise<{ lines: string[]; left: string }> {
+async function made(pages: readonly (readonly string[])[]): Promise<{ lines: string[]; left: string; margins: string }> {
   const pdf = written("drawn.pdf", drawnPdf(pages));
   const docx = pdf.replace(/\.pdf$/u, ".docx");
   const out = await runAo(["new", docx, "--from", pdf], { PATH: "" });
@@ -19,6 +19,7 @@ async function made(pages: readonly (readonly string[])[]): Promise<{ lines: str
   return {
     lines: wordFactsOf(docx).paragraphs.map((p) => (p.style === null ? p.text : `${p.style}: ${p.text}`)),
     left: out.text.split("\n").find((l) => l.startsWith("Left out of the body")) ?? "",
+    margins: /, margins ([^;.]+)/u.exec(out.text)?.[1] ?? "",
   };
 }
 
@@ -68,6 +69,31 @@ describe("lines at the head or foot of the pages alike but for their digits", ()
     expect(all).not.toContain("The boathouse book");
     expect(m.left).toContain('"The boathouse book"');
     expect(m.left).toContain("page numbers (pages 1, 2 and 3)");
+  }, MS);
+});
+
+describe("words near a page's edge", () => {
+  it("stay where a page's number is part of a sentence, though it steps with the pages", async () => {
+    const page = (n: number): string[] => [
+      ...text(60, `On page ${n} of the book the boat is drawn as it was.`),
+      ...text(120, `Plate ${n} shows her under sail, and the one after it her keel.`),
+    ];
+    const m = await made([page(1), page(2), page(3)]);
+    const all = m.lines.join(" ");
+    for (const n of [1, 2, 3]) expect(all).toContain(`On page ${n} of the book the boat is drawn as it was.`);
+    expect(m.left).toBe("");
+  }, MS);
+
+  it("are left out and named where they run up the side of every page, and leave the margin as it is", async () => {
+    const page = (line: string): string[] => [
+      ...text(80, line, "and the rest of it goes on under that, one short line", "after the other, until the page is done with them."),
+      turned(590, 500, 90, "Sheet QW 14, second printing", "F 7"),
+    ];
+    const pages = [page("The first page is about the oars"), page("The next is about the sail"), page("The last is about the rope")];
+    const m = await made(pages);
+    expect(m.lines.join(" ")).not.toContain("QW 14");
+    expect(m.left).toContain('"Sheet QW 14, second printing"');
+    expect(m.margins).toContain("72 pt right");
   }, MS);
 });
 
