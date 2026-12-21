@@ -1,14 +1,19 @@
 // A copy a row op adds (place-row.ts): the copied piece's element with a new p:cNvPr id, its own a:off and a:ext, and,
-// for the row's own copies, one paragraph of the new text in the look of the copied piece's first paragraph. A copy
+// for the row's own copies, one paragraph of the new text in the look of the copied piece's first paragraph; a copy of
+// a shape that holds no text gets a text body of it, centred, as PowerPoint writes a shape typed into. A copy
 // whose name was its text takes the new text as its name. It is made and declared at its box, written after the
 // copied piece, and its anchor follows the copied piece's, or the copy before it.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, MarkSpan, OpId } from "@agentic-office/types";
 import { written } from "../../deck-write/marks.ts";
 import { newParagraph } from "../../deck-write/newpara.ts";
-import { levelOf, paraText, readPara, writePara } from "../../deck-write/para.ts";
+import { newEl, withAttr, RPR_ATTRS, PPR_ATTRS } from "../../deck-write/el.ts";
+import { emptyPara, levelOf, paraText, readPara, writePara } from "../../deck-write/para.ts";
+import { slideLang } from "../../deck-write/shapes/add.ts";
+import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { markupIn } from "../../ops/text.ts";
 import type { PieceModel } from "../../pml/index.ts";
+import { A, kid, P } from "../../pml/xml.ts";
 import { elementRange } from "../../xml/access.ts";
 import { spliceXml, type XmlSplice } from "../../xml/patch.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
@@ -54,12 +59,42 @@ export function newTexts(add: readonly string[], index: number): NewText[] | Ref
   return out;
 }
 
+/** Whether a piece takes a copy's text: it holds text, or it is a shape that can be given a text body. */
+export const takesText = (p: PieceModel): boolean =>
+  (p.text?.paragraphs.length ?? 0) > 0 || p.kind === "shape" || p.kind === "text";
+
+/**
+ * A text body of the new text for the copy of a shape that has none, after its p:spPr and its p:style (ECMA-376
+ * p:sp's order), in the form PowerPoint writes a shape typed into (shapes/xml.ts): centred both ways, in the look its
+ * style and the master give text in a shape, the slide's language marked.
+ */
+function bodySplice(w: LookWork, t: XmlTokens, c: Copy, text: NewText): XmlSplice[] {
+  const el = c.of.u.piece.src.token;
+  const after = kid(t, el, "style", P) ?? kid(t, el, "spPr", P);
+  const [p, a] = [prefixFor(t, P), prefixFor(t, A)];
+  if (after === undefined || p === null || a === null) return [];
+  const end = withAttr(
+    withAttr(newEl(`${a}:endParaRPr`), "lang", slideLang(w.d, c.of.u.slide.part), RPR_ATTRS),
+    "dirty",
+    "0",
+    RPR_ATTRS,
+  );
+  const like = emptyPara(`${a}:`, withAttr(newEl(`${a}:pPr`), "algn", "ctr", PPR_ATTRS), end);
+  const para = newParagraph(w.d, `${a}:`, text.text, text.marks, 1, { kind: "like", para: like });
+  const at = elementRange(t, after).to;
+  const body =
+    `<${p}:txBody><${a}:bodyPr wrap="square" rtlCol="0" anchor="ctr"><${a}:noAutofit/></${a}:bodyPr>` +
+    `<${a}:lstStyle/>${writePara(para)}</${p}:txBody>`;
+  return [{ from: at, to: at, text: body }];
+}
+
 /** The copied body's paragraphs replaced by one of the new text, in the look of its first. */
 function textSplice(w: LookWork, t: XmlTokens, c: Copy): XmlSplice[] {
   const paras = c.of.u.piece.text?.paragraphs ?? [];
   const first = paras[0];
   const last = paras.at(-1);
-  if (c.text === null || first === undefined || last === undefined) return [];
+  if (c.text === null) return [];
+  if (first === undefined || last === undefined) return bodySplice(w, t, c, c.text);
   const like = readPara(t, first.src.token);
   const src = { kind: "like", para: like } as const;
   const para = newParagraph(w.d, like.pfx, c.text.text, c.text.marks, levelOf(like), src);

@@ -302,7 +302,8 @@ function itemsOf(c: Ctx): Laid | RefusalReason {
   return cardsOf(c, items, gap);
 }
 
-function lang(w: DeckWork, part: Placed["slide"]["slide"]["part"]): string {
+/** The language new words on a slide are marked in: the first the slide's part names, else en-US. */
+export function slideLang(w: DeckWork, part: Placed["slide"]["slide"]["part"]): string {
   return /\slang="([^"]+)"/u.exec(w.plan.tokens(part).source)?.[1] ?? "en-US";
 }
 
@@ -329,7 +330,7 @@ export function planAddShapes(
   const a = prefixFor(t, A);
   if (p === null || a === null)
     return { code: "core_fault", guard: "post_write_check", id: `prefixes of ${part}` };
-  const x = { p: `${p}:`, a: `${a}:`, lang: lang(w, part) };
+  const x = { p: `${p}:`, a: `${a}:`, lang: slideLang(w, part) };
   // Composed pieces take the largest free part they fit at the floor's type; other shapes, the largest.
   const fits = (to: Placed): boolean =>
     op.rows === null || composedFits({ w, op, index, at: to, x });

@@ -6,6 +6,7 @@
 // what to write. A connector or a group, or a slide with no such piece above the line, is left to shapeWhy's refusal:
 // a connector's copy would keep the ends it is glued to, and a group's its members' words.
 import { wordEdit, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
+import { blockLines } from "./blocks.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { nameOf } from "./kinds.ts";
 import { pieceKey, pieceToken, SHOWN } from "./new-piece.ts";
@@ -40,7 +41,7 @@ export function shapeCopy(c: CopyCtx, now: SlideDoc, p: PieceNode, problems: Pro
   if (p.members.length > 0 || src.members.length > 0) return null;
   const from = src.anchor ?? "";
   const name = nameOf(p);
-  const at = { file: c.file, line: p.line };
+  const at = { file: c.file, line: p.line, lines: blockLines([p]) };
   const fail = (why: string): Change[] => {
     problems.push({ at, why: `a new ${name} is a copy of {${from}}, the ${name} above it: ${why}` });
     return [];
@@ -59,7 +60,7 @@ export function shapeCopy(c: CopyCtx, now: SlideDoc, p: PieceNode, problems: Pro
     return fail(
       was.length > 1
         ? `write its words on its line after \`: \`, or ${was.length} paragraphs under it, one a line, each in the look of that piece's own`
-        : "write its words on its line after `: `, one paragraph, as that piece holds",
+        : `write its words on its line after \`: \`, one paragraph, ${was.length === 0 ? "as a copy of a piece with no words takes" : "as that piece holds"}`,
     );
   // A paragraph edited after the copy keeps the look of the one it replaces: its marks are that paragraph's.
   const marks = (t: string): string => t.replace(/[^*]+/gu, "");

@@ -8,7 +8,7 @@ import { inches } from "@agentic-office/types";
 import { forward, placedAt, sizedTo, type Placed } from "./frame.ts";
 import type { Item } from "./place.ts";
 import { copyGuards } from "./place-guards.ts";
-import { addCopy, newTexts, uncopiable, type Copy } from "./row-copy.ts";
+import { addCopy, newTexts, takesText, uncopiable, type Copy } from "./row-copy.ts";
 import type { LookWork } from "./work.ts";
 
 const invalid = (
@@ -44,7 +44,7 @@ export function planCopy(
     );
   const texts = newTexts(copy.text === null ? [] : [copy.text], index);
   if (!Array.isArray(texts)) return texts;
-  if (texts.length > 0 && (src.u.piece.text?.paragraphs.length ?? 0) === 0)
+  if (texts.length > 0 && !takesText(src.u.piece))
     return invalid(
       index,
       "copy.text",
