@@ -40,7 +40,11 @@ const contents = (xml: string, tag: RegExp): string[] =>
   [...xml.matchAll(tag)].map((m) => m[1] ?? "");
 const T = /<t(?:\s[^>]*)?>([^<]*)<\/t>/gu;
 
-function wordsOf(name: string, xml: string): PartWords {
+/** `xml` without each element's text that is, whole, one of `shown`. */
+const unshown = (xml: string, shown: readonly string[]): string =>
+  shown.reduce((x, s) => x.replaceAll(`>${escapeText(s)}<`, "><"), xml);
+
+function wordsOf(name: string, xml: string, shown: readonly string[]): PartWords {
   if (name === "/xl/sharedStrings.xml") {
     const items = contents(xml, /<si>(.*?)<\/si>/gsu).map((si) => contents(si, T).join(""));
     return { name, values: new Set(items), free: "" };
@@ -54,14 +58,21 @@ function wordsOf(name: string, xml: string): PartWords {
     const v = /<c:v>([^<]*)<\/c:v>/gu;
     return { name, values: new Set(contents(xml, v)), free: xml.replace(v, "") };
   }
-  return { name, values: new Set(), free: xml };
+  return { name, values: new Set(), free: unshown(xml, shown) };
 }
 
 const holds = (p: PartWords, t: string): boolean =>
   [escapeText(t), t].some((w) => p.values.has(w) || p.free.includes(w));
 
-/** Each of `texts` a part of the saved package `file` but those of `own` holds, as `"text" in part`. */
-function heldIn(file: string, texts: readonly string[], own: ReadonlySet<string>): string[] {
+/** What of a saved file is no leftover: the parts whose words it shows, and the texts it shows in other parts. */
+export interface Shown {
+  readonly parts: ReadonlySet<string>;
+  readonly texts: readonly string[];
+}
+const NOTHING: Shown = { parts: new Set(), texts: [] };
+
+/** Each of `texts` a part of the saved package `file` holds outside what it shows, as `"text" in part`. */
+function heldIn(file: string, texts: readonly string[], shown: Shown): string[] {
   if (texts.length === 0) return [];
   const o = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS, [
     "spreadsheet",
@@ -69,9 +80,9 @@ function heldIn(file: string, texts: readonly string[], own: ReadonlySet<string>
   ]);
   if (!o.ok) return [];
   const parts = packageParts(o.doc).flatMap((p) => {
-    if (own.has(p.name)) return [];
+    if (shown.parts.has(p.name)) return [];
     const x = partXml(o.doc, p.name);
-    return x?.ok === true ? [wordsOf(p.name, x.xml.text)] : [];
+    return x?.ok === true ? [wordsOf(p.name, x.xml.text, shown.texts)] : [];
   });
   return texts.flatMap((t) => {
     const at = parts.find((p) => holds(p, t));
@@ -80,16 +91,16 @@ function heldIn(file: string, texts: readonly string[], own: ReadonlySet<string>
 }
 
 /**
- * The receipt's line on what the save deleted (`what`: "the deleted sheet Costs") still in the saved file; `own`, the
- * parts whose words are what the saved file shows, which hold no leftover.
+ * The receipt's line on what the save deleted (`what`: "the deleted sheet Costs") still in the saved file, outside
+ * what the file shows (`shown`).
  */
 export function goneLine(
   what: string,
   file: string,
   texts: readonly string[],
-  own: ReadonlySet<string> = new Set(),
+  shown: Shown = NOTHING,
 ): string {
-  const held = heldIn(file, texts, own);
+  const held = heldIn(file, texts, shown);
   const named =
     held.length <= NAMED
       ? held.join("; ")

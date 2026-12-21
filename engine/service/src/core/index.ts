@@ -16,6 +16,7 @@ export * from "./compare/index.ts";
 export * from "./bring/index.ts";
 export * from "./checks/index.ts";
 export * from "./card/index.ts";
+export { titleOfSlide } from "./deck-refs/app-props.ts";
 export { contentsShown, keptContents, type ContentsShown } from "./contents/entries.ts";
 export { docxStarter } from "./starters/docx.ts";
 export { pptxStarter } from "./starters/pptx.ts";
