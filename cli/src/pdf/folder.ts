@@ -66,7 +66,11 @@ const StampEntrySchema = z.strictObject({
   numbered: z.boolean(),
   size: z.number(),
 });
-const BroughtSchema = z.strictObject({ file: z.string(), page: z.number() });
+const BroughtSchema = z.strictObject({
+  file: z.string(),
+  page: z.number(),
+  what: z.optional(z.string()),
+});
 const PageEntrySchema = z.strictObject({
   anchor: z.string(),
   page: z.number(),

@@ -80,15 +80,16 @@ export function carriedLines(facts: PagesFacts, result: string): string[] {
   ];
 }
 
-/** The receipt of a new PDF made of every page of each source in turn. */
+/** The receipt of a new PDF made of every page of each source in turn; `what` says what a drawn file's pages hold. */
 export function madeLines(
   name: string,
   facts: PagesFacts,
-  sources: readonly { readonly name: string; readonly pages: number }[],
+  sources: readonly { readonly name: string; readonly pages: number; readonly what?: string }[],
 ): string[] {
   let at = 1;
   const runs = sources.map((s) => {
-    const run = `${span(at, at + s.pages - 1)} ${s.pages === 1 ? "is" : "are"} ${s.pages === 1 ? "the page" : `the ${s.pages} pages`} of ${quoted(s.name)}`;
+    const what = s.what ?? `${s.pages === 1 ? "the page" : `the ${s.pages} pages`} of ${quoted(s.name)}`;
+    const run = `${span(at, at + s.pages - 1)} ${s.pages === 1 ? "is" : "are"} ${what}`;
     at += s.pages;
     return run;
   });

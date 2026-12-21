@@ -6,10 +6,14 @@
 import type { PdfProjection } from "@agentic-office/contracts";
 import { decodePng } from "../../core/pdf/projection/index.ts";
 
-/** Where a page came from when the folder's page list brought it in: the file's name and the page's number there. */
+/**
+ * Where a page came from when the folder's page list brought it in: the file's name and the page's number there, or
+ * for a drawn file what the page holds of it ("slides 4-6").
+ */
 export interface Brought {
   readonly file: string;
   readonly page: number;
+  readonly what?: string | undefined;
 }
 
 /** One page as page-order.md lays it out. */
@@ -102,7 +106,7 @@ const HEAD = [
 ];
 
 export const pageLine = (e: PageEntry, size: string): string =>
-  `{${e.anchor}} page ${e.page} · ${size}${e.from === null ? "" : ` · from "${e.from.file}" page ${e.from.page}`} · ${e.found}`;
+  `{${e.anchor}} page ${e.page} · ${size}${e.from === null ? "" : ` · from "${e.from.file}" ${e.from.what ?? `page ${e.from.page}`}`} · ${e.found}`;
 
 /**
  * page-order.md for the file as the projection reads it: `ink` the share of each page's pixels that are ink (null where
