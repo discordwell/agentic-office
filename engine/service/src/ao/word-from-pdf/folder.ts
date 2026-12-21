@@ -8,7 +8,7 @@ import { gutterWord, heightWord, minimalEscapes, renderMarked, widthsWord } from
 import { rowText } from "../../folder/docx/diff/line.ts";
 import { rowsOf, type Row } from "../../folder/docx/diff/styles.ts";
 import { END_LINE, readContent } from "../../folder/docx/parse/line.ts";
-import { figureColumns } from "../../core/ops/index.ts";
+import { CELL_ROOM, figureColumns } from "../../core/ops/index.ts";
 import { inWord } from "./looks.ts";
 import { plainText } from "./text.ts";
 import { WORD_GUTTER } from "./widths.ts";
@@ -36,17 +36,22 @@ const tabs = (stops: readonly TabAt[], left: number): string[] =>
 /**
  * A table's lines: its ⟦table⟧ line, which says whether it draws rules (dark ones as Word's Table Grid, light ones as
  * a new table's own), its columns' widths, the room between its columns' words where it is not Word's own, its rows'
- * least height, as high as its rows of one line stand, and whether its first row is its header row; then a line a row, each cell its fill and its alignment where ao would not give it
- * (it sets figures right; there is no word for left). A header row the PDF fills with nothing is "shaded none", which a
+ * least height, by which its rows of one line stand as high as the PDF's, and whether its first row is its header row;
+ * then a line a row, each cell its fill and its alignment where ao would not give it (it sets figures right; there is
+ * no word for left). A header row the PDF fills with nothing is "shaded none", which a
  * new table's own header shade does not then take.
  */
 function tableLines(b: Extract<WordBlock, { k: "table" }>): string[] {
+  // Word adds a cell's margins above and below to the least height of its row. ao's own tables have them, Word's Table
+  // Grid none.
+  const room = b.lines === "dark" ? 0 : (CELL_ROOM.top + CELL_ROOM.bottom) / 20;
+  const height = b.height === null || b.height <= room ? null : b.height - room;
   const words = [
     ...(b.lines === "none" ? ["no lines"] : b.lines === "dark" ? ["Table Grid"] : []),
     widthsWord(b.widths),
     ...(Math.abs(b.gutter - WORD_GUTTER) < 1 ? [] : [gutterWord(b.gutter)]),
     // In mm: a table's line reads "rows … pt" as a face, a font of that name and size.
-    ...(b.height === null ? [] : [heightWord({ points: b.height, rule: "atLeast" }, true, "rows")]),
+    ...(height === null ? [] : [heightWord({ points: height, rule: "atLeast" }, true, "rows")]),
     b.header ? "header row" : "no header row",
   ];
   const bare = b.header && b.rows[0]?.every((c) => c.fill === null) === true;

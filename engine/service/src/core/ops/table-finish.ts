@@ -103,10 +103,12 @@ export function headerShade(wdoc: WDoc): string {
 export const shadeMarkup = (w: W, fill: string): string =>
   `<${w.el("shd")} ${w.el("val")}="clear" ${w.el("color")}="auto" ${w.el("fill")}="${fill}"/>`;
 
-/** Room around a cell's text: 0.05 in above and below, Word's 0.075 in at the sides. */
+/** Room around a cell's text, in twips: 0.05 in above and below, Word's 0.075 in at the sides. */
+export const CELL_ROOM = { top: 72, left: 108, bottom: 72, right: 108 } as const;
+
 export function cellRoom(w: W): string {
-  const side = (name: string, twips: number): string =>
-    `<${w.el(name)} ${w.el("w")}="${twips}" ${w.el("type")}="dxa"/>`;
-  const sides = [side("top", 72), side("left", 108), side("bottom", 72), side("right", 108)];
+  const sides = Object.entries(CELL_ROOM).map(
+    ([name, twips]) => `<${w.el(name)} ${w.el("w")}="${twips}" ${w.el("type")}="dxa"/>`,
+  );
   return `<${w.el("tblCellMar")}>${sides.join("")}</${w.el("tblCellMar")}>`;
 }
