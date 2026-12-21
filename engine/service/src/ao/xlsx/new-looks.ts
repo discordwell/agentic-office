@@ -289,6 +289,20 @@ export function lookPlace(e: SheetEdit, written: readonly SheetEdit[]): string {
     : `, on ${formatA1(place.now, null)} as the file now numbers it${nextWords(place)}`;
 }
 
+/** The cells a look or a fill the save wrote covers, as the file now numbers them; null where it covers none. */
+export function areaNow(e: SheetEdit, written: readonly SheetEdit[]): Area | null {
+  if (e.kind !== "look" && e.kind !== "fill") return null;
+  const p = parseA1(e.kind === "look" ? e.target.range : e.range);
+  if (!p.ok) return null;
+  const moves = movesOf(written, e.sheet);
+  if ((e.kind === "look" && e.late === true) || moves.length === 0) return p.range;
+  return e.kind === "look" ? (earlyPlace(p.range, moves)?.now ?? null) : grown(p.range, moves);
+}
+
+/** A look edit that gives cells a look: not one that takes a look off, nor one of a column's width. */
+export const givesLook = (e: SheetEdit): e is Extract<SheetEdit, { kind: "look" }> =>
+  e.kind === "look" && e.from.after !== "" && e.target.width === undefined;
+
 /**
  * The cells each look the save wrote gives its look, and each range line of two cells or more gives its formula, by
  * sheet, as the file now numbers and `named` names them; a look taken off, none.
@@ -300,31 +314,10 @@ export function lookedCells(
   readonly looks: { readonly sheet: string; readonly area: Area }[];
   readonly fills: { readonly sheet: string; readonly area: Area }[];
 } {
-  const now = (
-    e: SheetEdit & { readonly sheet: string },
-    range: string,
-    how: "late" | "look" | "fill",
-  ): Area[] => {
-    const p = parseA1(range);
-    const moves = movesOf(written, e.sheet);
-    if (!p.ok) return [];
-    if (how === "late" || moves.length === 0) return [p.range];
-    const area = how === "look" ? (earlyPlace(p.range, moves)?.now ?? null) : grown(p.range, moves);
-    return area === null ? [] : [area];
-  };
-  return {
-    looks: written.flatMap((e) =>
-      e.kind !== "look" || e.from.after === "" || e.target.width !== undefined
-        ? []
-        : now(e, e.target.range, e.late === true ? "late" : "look").map((area) => ({
-            sheet: named(e.sheet),
-            area,
-          })),
-    ),
-    fills: written.flatMap((e) =>
-      e.kind !== "fill" || !e.range.includes(":")
-        ? []
-        : now(e, e.range, "fill").map((area) => ({ sheet: named(e.sheet), area })),
-    ),
-  };
+  const cells = (of: (e: SheetEdit) => boolean): { sheet: string; area: Area }[] =>
+    written.flatMap((e) => {
+      const area = of(e) && "sheet" in e ? areaNow(e, written) : null;
+      return area === null || !("sheet" in e) ? [] : [{ sheet: named(e.sheet), area }];
+    });
+  return { looks: cells(givesLook), fills: cells((e) => e.kind === "fill" && e.range.includes(":")) };
 }

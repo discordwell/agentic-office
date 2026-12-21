@@ -75,9 +75,11 @@ export function formatCalls(
   // A look line removed clears its range in calls of their own first: a call writes each cell once, and a narrower
   // line on part of that range sets it again.
   const looksOf = (clear: boolean): Item[] =>
-    edits.flatMap((e): Item[] =>
-      e.kind === "look" && (e.from.after === "") === clear ? lookItems(reach, e) : [],
-    );
+    edits
+      .filter((e) => e.kind === "look" && (e.from.after === "") === clear)
+      // A look a new row takes from the row above it goes before format.md's own, which build on it.
+      .toSorted((x, y) => Number(x.from.file === "format.md") - Number(y.from.file === "format.md"))
+      .flatMap((e) => (e.kind === "look" ? lookItems(reach, e) : []));
   const rest = edits.flatMap((e): Item[] => {
     if (e.kind === "note")
       return [

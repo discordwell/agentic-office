@@ -37,6 +37,7 @@ export { keyed, newLinesOf } from "./new-lines.ts";
 export { lateLooks, lookedCells, lookPlace } from "./new-looks.ts";
 export { lineOp, opNamed } from "./line-ops.ts";
 export { looksLayout, wordsOfClass, type LooksLayout } from "./looks.ts";
+export { looksNotHeld } from "./looks-held.ts";
 export { parseSheet, type Parsed } from "./parse.ts";
 export { whyNot } from "./refusals.ts";
 export { namesHandedOn, type SheetFiles } from "./sheet-names.ts";
