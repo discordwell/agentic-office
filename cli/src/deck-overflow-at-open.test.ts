@@ -1,6 +1,6 @@
-// A placeholder's words that run past its box, onto nothing too, carry their overflow ⚑ at ao open, the same ⚑ the
-// save that made them gave: the box is its layout's place for them. A later save that changes the words but not the
-// overflow does not call its ⚑ new.
+// A placeholder's words that run past its box onto nothing, on a deck as it was opened, carry no ⚑, as a text box's
+// carry none: a viewer sees nothing wrong there, and a ⚑ sends an agent to change a slide nobody asked about. A later
+// save that changes the words but not the overflow leaves it so; one that makes the words run farther names it.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -45,13 +45,12 @@ function overflowOf(file: string, n: number, label: string): string | null {
   return under.find((l) => l.trim().startsWith("⚑ overflows by")) ?? null;
 }
 
-it("names a body's overflow at ao open as the save that made it did", async () => {
+it("gives a body's overflow onto nothing its ⚑ at the save that made it, and none at ao open", async () => {
   const file = await agenda();
-  const made = overflowOf(file, 2, "content");
-  expect(made).not.toBeNull();
+  expect(overflowOf(file, 2, "content")).not.toBeNull();
   const copy = copied(file, "Opened.pptx");
   expect((await ao("open", copy)).exit).toBe(0);
-  expect(overflowOf(copy, 2, "content")).toBe(made);
+  expect(overflowOf(copy, 2, "content")).toBeNull();
 });
 
 it("does not call a body's overflow new at a save that changes its words but not its overflow", async () => {
@@ -65,7 +64,20 @@ it("does not call a body's overflow new at a save that changes its words but not
   expect(s.text).toMatch(/^No fault new since ao open is left in the file\.$/mu);
 });
 
-it("names a title slide's subtitle overflow at ao open", async () => {
+it("names a body's overflow at a save that makes its words run farther than at ao open", async () => {
+  const copy = copied(await agenda(), "Opened.pptx");
+  expect((await ao("open", copy)).exit).toBe(0);
+  const path = slidePath(copy, 2);
+  writeFileSync(
+    path,
+    readFileSync(path, "utf8").replace(/^( *)(\{[a-z0-9]+\} • Spool sizes)$/mu, "$1$2\n$1• Mittens for cold hands"),
+  );
+  const s = await ao("save", copy);
+  expect(s.text).toMatch(/⚑ overflows by/u);
+  expect(overflowOf(copy, 2, "content")).not.toBeNull();
+});
+
+it("gives a title slide's subtitle overflow onto nothing no ⚑ at ao open", async () => {
   const file = written("Kite club.pptx", new Uint8Array());
   rmSync(file);
   expect((await ao("new", file)).exit).toBe(0);
@@ -84,9 +96,8 @@ it("names a title slide's subtitle overflow at ao open", async () => {
     ),
   );
   expect((await ao("save", file)).exit).toBe(0);
-  const made = overflowOf(file, 1, "subtitle");
-  expect(made).not.toBeNull();
+  expect(overflowOf(file, 1, "subtitle")).not.toBeNull();
   const copy = copied(file, "Opened.pptx");
   expect((await ao("open", copy)).exit).toBe(0);
-  expect(overflowOf(copy, 1, "subtitle")).toBe(made);
+  expect(overflowOf(copy, 1, "subtitle")).toBeNull();
 });
