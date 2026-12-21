@@ -69,8 +69,15 @@ function held(m: Mark): Promise<boolean> {
   });
 }
 
-const markIn = (path: string): Mark | null =>
-  existsSync(path) ? readJson(path, MarkSchema) : null;
+/** The mark at `path`. One that does not parse, as a crash can leave it, proves no call: it is removed. */
+function markIn(path: string): Mark | null {
+  try {
+    return existsSync(path) ? readJson(path, MarkSchema) : null;
+  } catch {
+    rmSync(path, { force: true });
+    return null;
+  }
+}
 
 /** Whether `mark` holds the mark `m` still: a call that started since `m` was read writes its own. */
 const still = (mark: string, m: Mark): boolean => {

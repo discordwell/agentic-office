@@ -100,6 +100,19 @@ describe("a record that does not parse is a save that ended", () => {
   );
 });
 
+it(
+  "saves where the mark of a call in the folder's own state was cut short",
+  async () => {
+    const file = await opened();
+    writeFileSync(join(`${file}.ao`, ".state", "call.json"), '{"pid": 41');
+    const out = await shell(["save", file], ENV);
+    expect(out.text).not.toMatch(NO_STACK);
+    expect(out.text).toMatch(/^Saved Tally\.xlsx: 1 change written\./mu);
+    expect(out.exit).toBe(0);
+  },
+  SAVE_MS,
+);
+
 describe("a record that names a process which is not the save", () => {
   /** A process that has nothing to do with any save, running for the length of the test. */
   function sleeper(): number {
