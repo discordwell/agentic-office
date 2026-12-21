@@ -48,19 +48,18 @@ const indented = (items: string): string =>
     .join("\n");
 
 describe("a pieces block on a slide that exists", () => {
-  it("with its items at the left edge is a line not written that says to indent them under it", async () => {
+  it("with its items at the left edge right under it draws them, and says it read them so", async () => {
     const file = await deckWith('# slide · layout "Title and Content"\ntitle: A figure\n');
     const line = added(file, `pieces · column\n${DARK}\n`);
-    const { text } = await ao("save", file);
     const name = basename(slidePath(file, 2));
+    const { text } = await ao("save", file);
     expect({
-      named: new RegExp(
-        `^- slides/${name} line ${line}: not written: .*indented two spaces`,
-        "mu",
-      ).test(text),
-      engineRefusal: /0 pieces/u.test(text),
+      said: text.includes(
+        `- slides/${name} line ${line}: the \`- \` items typed at the left edge under this pieces block are read as its items`,
+      ),
+      refused: /not written/u.test(text),
       drawn: groups(file).length,
-    }).toEqual({ named: true, engineRefusal: false, drawn: 0 });
+    }).toEqual({ said: true, refused: false, drawn: 1 });
   });
 
   it("marked `beside` with no new block above it is a line not written; the form it asks for draws beside", async () => {
