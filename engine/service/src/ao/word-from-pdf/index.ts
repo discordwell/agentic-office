@@ -13,7 +13,7 @@ import { pageUnits, runningBlocks, type Unit } from "./read.ts";
 import { saidOf } from "./said.ts";
 import { shapeUnits } from "./shape.ts";
 import { setupOf, swapsOf, wordFont } from "./looks.ts";
-import type { NotCarried, PageSetup, StyleLook, WordBlock } from "./types.ts";
+import type { NotCarried, PageSetup, StyleLook, UnseenText, WordBlock } from "./types.ts";
 
 export { bodyText, setupWords, stylesText } from "./folder.ts";
 export { pagesWords } from "./said.ts";
@@ -140,6 +140,7 @@ export function wordFromPdf(
       p.text !== "scanned" && p.images.length > 0 ? [k + 1] : [],
     ),
     fonts: swapsOf([shaped.body, shaped.title, ...shaped.headings.values()]),
+    unseen: model.hidden.filter((h): h is UnseenText => "page" in h),
   };
   const body =
     shaped.body === null ? null : [wordFont(shaped.body.font).to, `${shaped.body.size} pt`].filter((w) => w !== "").join(" ");

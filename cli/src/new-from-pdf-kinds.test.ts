@@ -211,4 +211,12 @@ describe("text the PDF does not show", () => {
       "The spare key for the hut is kept with the neighbour at numbe orner. The gate is to be locked behind you when you leave the garden.",
     );
   }, MS);
+
+  it("says by kind and page what it left out: under a box, white, invisible", async () => {
+    const pdf = written("hut-note.pdf", unseenPdf());
+    const out = await runAo(["new", pdf.replace(/\.pdf$/u, ".docx"), "--from", pdf], { PATH: "" });
+    expect(out.text).toContain(
+      "Left out, as the PDF does not show it: text under a box drawn over it on page 1 (13 characters), white text on page 1 (36 characters) and invisible text on page 1 (22 characters).",
+    );
+  }, MS);
 });

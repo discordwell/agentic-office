@@ -1,7 +1,7 @@
 // The receipt of a Word file made from a PDF, in a reader's words: what it holds, then, each only when true, what it
 // does not carry as the PDF has it, by page, so nothing is missing without a word.
 import { setupWords } from "./folder.ts";
-import type { FontSwap, NotCarried, PageSetup, WordBlock } from "./types.ts";
+import type { FontSwap, NotCarried, PageSetup, UnseenText, WordBlock } from "./types.ts";
 
 const plural = (n: number, one: string, many = `${one}s`): string =>
   `${n === 0 ? "no" : n} ${n === 1 ? one : many}`;
@@ -12,11 +12,31 @@ const pagesFirst = (pages: readonly number[]): string => {
   return w.charAt(0).toUpperCase() + w.slice(1);
 };
 
+/** "a", "a and b", "a, b and c". */
+const listed = (items: readonly (string | number)[]): string =>
+  items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+
 /** "page 3", "pages 3 and 5", "pages 2, 4 and 6". */
 export function pagesWords(pages: readonly number[]): string {
   const p = [...new Set(pages)].sort((a, b) => a - b);
-  if (p.length === 1) return `page ${p[0]}`;
-  return `pages ${p.slice(0, -1).join(", ")} and ${p.at(-1)}`;
+  return `${p.length === 1 ? "page" : "pages"} ${listed(p)}`;
+}
+
+const UNSEEN: Readonly<Record<UnseenText["fact"], string>> = {
+  covered_text: "text under a box drawn over it",
+  white_text: "white text",
+  invisible_text: "invisible text",
+  text_outside_crop: "text outside the page's edges",
+};
+
+/** The text the PDF does not show, by kind, its pages and how many characters: none of it is in the Word file. */
+function unseenSaid(unseen: readonly UnseenText[]): string[] {
+  const kinds = (Object.keys(UNSEEN) as UnseenText["fact"][]).flatMap((fact) => {
+    const of = unseen.filter((u) => u.fact === fact);
+    const chars = of.reduce((n, u) => n + u.chars, 0);
+    return of.length === 0 ? [] : [`${UNSEEN[fact]} on ${pagesWords(of.map((u) => u.page))} (${plural(chars, "character")})`];
+  });
+  return kinds.length === 0 ? [] : [`Left out, as the PDF does not show it: ${listed(kinds)}.`];
 }
 
 /** The lists among the blocks: runs of items. */
@@ -73,6 +93,7 @@ export function saidOf(
       `Left out of the body: ${what.join(", and ")}; the Word file has no header or footer for them (header-footer.md makes one).`,
     );
   }
+  out.push(...unseenSaid(not.unseen));
   if (not.pictures.length > 0)
     out.push(`The pictures on ${pagesWords(not.pictures)} are not in the Word file.`);
   out.push(...not.fonts.map(fontSaid));

@@ -1,6 +1,6 @@
 // A Word file read from a PDF: its blocks in reading order, its page set-up and looks, and what the receipt says. The
 // reading (read.ts, shape.ts) gives the blocks; folder.ts writes them as the body.md and styles.md lines a save takes.
-import type { InlineToken } from "@agentic-office/contracts";
+import type { InlineToken, PdfHiddenFact } from "@agentic-office/contracts";
 
 export type ListKind = "bullet" | "number";
 export type HeadingLevel = 1 | 2 | 3;
@@ -113,4 +113,9 @@ export interface NotCarried {
   /** Pages that hold pictures (a scan aside). */
   readonly pictures: readonly number[];
   readonly fonts: readonly FontSwap[];
+  /** Text on the pages that no reader of them sees, which the Word file leaves out: white, invisible, under a box. */
+  readonly unseen: readonly UnseenText[];
 }
+
+/** Characters of a page the PDF does not show, by kind. */
+export type UnseenText = Extract<PdfHiddenFact, { readonly page: number }>;
