@@ -1,6 +1,7 @@
-// deck.md's footer line on decks ao did not make: it changes the words of the footers the slides show; a slide that
-// shows none stays without one; a deck none of whose slides shows a footer has no footer place, and the line is not
-// written, with what to write instead. Decks from python-pptx's (testing/python-pptx-notes.py:
+// deck.md's footer line on decks ao did not make: every slide but a title slide shows the words, in the footer place
+// its layout has, or gains where its master has one, whether or not a slide showed a footer before; a deck with no
+// footer place on its master or any layout gains none, and the line is not written, saying where PowerPoint adds the
+// place. Decks from python-pptx's (testing/python-pptx-notes.py:
 // a title slide, two "Title and Content" slides and a "Title Only" one, no slide with a footer), their footer
 // placeholders taken off or put on as other tools write them. Expected values are the rule's: which slides show the
 // words, deck.md's line, and the file's bytes.
@@ -86,13 +87,13 @@ const footerLine = (file: string): string =>
   /^footer:.*$/mu.exec(readFileSync(join(`${file}.ao`, "deck.md"), "utf8"))?.[0] ?? "";
 
 describe("deck.md's footer line on a deck ao did not make", () => {
-  it("is a line not written where the deck has no footer place, saying what to write instead", async () => {
+  it("is a line not written where no master and no layout has a footer place, saying where one is added", async () => {
     const bytes = noPlace();
     const { file, saved, line } = await footerWritten(bytes);
     expect({
       exit: saved.exit,
       named: new RegExp(
-        `^- deck\\.md line \\d+: footer set to "${WORDS}"\\. Not written: the deck has no footer place: no layout holds a footer placeholder.*expected the words in a text box`,
+        `^- deck\\.md line \\d+: footer set to "${WORDS}"\\. Not written: the deck has no footer place: no master and no layout holds one, and a save makes none on a master.*View > Slide Master > Master Layout$`,
         "mu",
       ).test(saved.text),
       unchanged: Buffer.compare(readFileSync(file), Buffer.from(bytes)) === 0,
@@ -100,31 +101,20 @@ describe("deck.md's footer line on a deck ao did not make", () => {
     }).toEqual({ exit: 1, named: true, unchanged: true, line: `footer: ${WORDS}` });
   });
 
-  it("changes the words of the footers the slides show, and a slide that shows none stays without one", async () => {
+  it("changes the footers the slides show, and puts one on a slide whose layout had no place for it", async () => {
     const { saved, shown, line } = await footerWritten(someShown());
     expect({ exit: saved.exit, shown, line }).toEqual({
       exit: 0,
-      shown: [[], [WORDS], [], [WORDS]],
+      shown: [[], [WORDS], [WORDS], [WORDS]],
       line: `footer: ${WORDS}`,
     });
   });
 
-  it("is a line not written where no slide shows a footer, though the layouts hold its place", async () => {
-    const { file, saved, shown, line } = await footerWritten(FIXTURE);
-    expect({
-      exit: saved.exit,
-      named: new RegExp(
-        `^- deck\\.md line \\d+: footer set to "${WORDS}"\\. Not written: the deck has no footer place: no slide shows a footer.*expected the words in a text box`,
-        "mu",
-      ).test(saved.text),
-      unchanged: Buffer.compare(readFileSync(file), FIXTURE) === 0,
-      shown,
-      line,
-    }).toEqual({
-      exit: 1,
-      named: true,
-      unchanged: true,
-      shown: [[], [], [], []],
+  it("goes on every slide but the title slide where the layouts hold its place and no slide showed one", async () => {
+    const { saved, shown, line } = await footerWritten(FIXTURE);
+    expect({ exit: saved.exit, shown, line }).toEqual({
+      exit: 0,
+      shown: [[], [WORDS], [WORDS], [WORDS]],
       line: `footer: ${WORDS}`,
     });
   });
