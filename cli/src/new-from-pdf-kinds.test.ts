@@ -9,6 +9,7 @@ import { runAo } from "./cli.ts";
 import { bodyLines, removeCopies, written } from "./testing/files.ts";
 import { fixtureWords, fromPdfFixture } from "./testing/from-pdf.ts";
 import { wordFactsOf, wordsOf } from "./testing/pdf-word.ts";
+import { letterPage } from "./testing/pdf-written.ts";
 
 const MS = 120_000;
 
@@ -188,5 +189,26 @@ describe("a section a page, under a running head that holds a number", () => {
       "[page break before] # Autumn picking",
     ]);
     expect(m.words).toEqual(fixtureWords("breaks.txt"));
+  }, MS);
+});
+
+/** A Letter page of Helvetica lines: one a black box partly covers, one in white and one invisible. */
+const unseenPdf = (): Uint8Array =>
+  letterPage([
+    "BT /F1 12 Tf 72 700 Td (The spare key for the hut is kept with the neighbour at number 41 on the corner.) Tj ET",
+    "BT /F1 12 Tf 72 680 Td (The gate is to be locked behind you when you leave the garden.) Tj ET",
+    "1 1 1 rg BT /F1 12 Tf 72 660 Td (the draft only, not for the tenants.) Tj ET 0 g",
+    "BT 3 Tr /F1 12 Tf 72 640 Td (checked by the office.) Tj ET",
+    "0 g 395 696 70 16 re f",
+  ]);
+
+describe("text the PDF does not show", () => {
+  it("leaves out the words a box drawn over them hides, as the page shows them", async () => {
+    const pdf = written("hut-note.pdf", unseenPdf());
+    const docx = pdf.replace(/\.pdf$/u, ".docx");
+    expect((await runAo(["new", docx, "--from", pdf], { PATH: "" })).exit).toBe(0);
+    expect(bodyLines(docx)[0]?.replace(/^\{[0-9a-z]{6}\} /u, "")).toBe(
+      "The spare key for the hut is kept with the neighbour at numbe orner. The gate is to be locked behind you when you leave the garden.",
+    );
   }, MS);
 });

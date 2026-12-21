@@ -63,11 +63,27 @@ class Tokens {
 
 /**
  * A line's words from character `cut`, each span's against `own`: bold or italic where the unit's own face is not. The
- * line's text spaces its words; the spans hold its characters in the same order.
+ * line's text spaces its words; the spans hold its characters in the same order. The characters a box drawn over them
+ * hides are left out, as no reader of the page sees them.
  */
 function lineTokens(line: TextLine, cut: number, own: Face, face: (s: TextSpan) => Face): Tokens {
   const t = new Tokens();
   const text = line.text;
+  const hidden = (k: number): boolean => line.covered.some((c) => k >= c.from && k < c.to);
+  const spaced = (): boolean => {
+    const last = t.out.at(-1);
+    return last === undefined || (last.t === "text" && /\s$/u.test(last.text));
+  };
+  // What is seen on each side of hidden characters is parted by one space, never joined into one word or two spaces.
+  let gap = false;
+  const seen = (k: number): boolean => {
+    if (k < cut) return false;
+    if (hidden(k)) gap = true;
+    else if (/\s/u.test(text[k] ?? "")) return !spaced();
+    else if (gap && !spaced()) t.push(" ", []);
+    if (!hidden(k)) gap = false;
+    return !hidden(k);
+  };
   let i = 0;
   for (const span of line.spans) {
     const f = face(span);
@@ -77,15 +93,15 @@ function lineTokens(line: TextLine, cut: number, own: Face, face: (s: TextSpan) 
     ];
     for (const ch of span.text) {
       while (i < text.length && text[i] !== ch && /\s/u.test(text[i] ?? "")) {
-        if (i >= cut) t.push(" ", []);
+        if (seen(i)) t.push(" ", []);
         i++;
       }
       if (text[i] !== ch) continue;
-      if (i >= cut) t.push(ch, /\s/u.test(ch) ? [] : marks);
+      if (seen(i)) t.push(ch, /\s/u.test(ch) ? [] : marks);
       i++;
     }
   }
-  if (i < text.length) t.push(text.slice(Math.max(i, cut)), []);
+  for (; i < text.length; i++) if (seen(i)) t.push(text[i] ?? "", []);
   return t;
 }
 
