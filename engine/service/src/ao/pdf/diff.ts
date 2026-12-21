@@ -84,6 +84,12 @@ function placeChange(
   return { ...base, item: { change: note, note: text, expect } };
 }
 
+/**
+ * The value typed after a line's prefix. A second colon right against the prefix's own, "Date of birth:: 4 May 1971",
+ * is the label's typed twice, no part of the value; one set after a space, ": : 4", is the value's.
+ */
+const typedAfter = (rest: string): string => rest.replace(/^:(?=\s|$)/u, "").trim();
+
 export function fieldsDiff(
   text: string,
   entries: readonly FieldEntry[],
@@ -130,7 +136,7 @@ export function fieldsDiff(
       );
       continue;
     }
-    const now = line.slice(e.prefix.length).trim();
+    const now = typedAfter(line.slice(e.prefix.length));
     if (now === e.value.trim()) continue;
     if (e.why !== null) {
       problem(k, e.name, `${e.why}, so it cannot be filled: leave it as it was, and tell the user`);
