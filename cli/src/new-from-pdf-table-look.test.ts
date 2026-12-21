@@ -21,7 +21,11 @@ function firstTable(xml: string) {
   const sides = [...borders.matchAll(/<w:(\w+) w:val="(\w+)"/gu)].map((m) => `${m[1]} ${m[2]}`);
   const margin = /<w:tblCellMar>[\s\S]*?<w:left w:w="(\d+)"/u.exec(table)?.[1];
   const style = /<w:tblStyle w:val="([^"]+)"\/>/u.exec(table)?.[1] ?? null;
-  const heights = [...table.matchAll(/<w:trHeight w:val="(\d+)" w:hRule="(\w+)"\/>/gu)].map((m) => `${m[2]} ${twips(m[1])}`);
+  // A row in Word is its least height and its cells' margins above and below together.
+  const above = (side: string): number =>
+    twips(new RegExp(`<w:tblCellMar>[\\s\\S]*?<w:${side} w:w="(\\d+)"`, "u").exec(table)?.[1] ?? "0");
+  const room = above("top") + above("bottom");
+  const heights = [...table.matchAll(/<w:trHeight w:val="(\d+)" w:hRule="(\w+)"\/>/gu)].map((m) => `${m[2]} ${twips(m[1]) + room}`);
   const rows = [...table.matchAll(/<w:tr\b[\s\S]*?<\/w:tr>/gu)].map((r) =>
     [...r[0].matchAll(/<w:tc>[\s\S]*?<\/w:tc>/gu)].map((c) => /<w:shd [^>]*w:fill="(\w+)"/u.exec(c[0])?.[1] ?? null),
   );
