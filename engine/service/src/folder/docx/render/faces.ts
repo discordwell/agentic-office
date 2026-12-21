@@ -51,13 +51,47 @@ const TAKEN: ReadonlySet<(typeof FIELDS)[number]> = new Set(SET);
  * `face` less each field some of `marks` does not share, since a cell with no words shows no span to say so. A mark
  * that states no font or size of its own shares the table's: a table written by a tool carries them on its words'
  * runs alone, and words typed into its empty cells are set as the cells around them. A colour or a highlight is
- * never taken so: a form's grey prompt is no look for the figures typed beside it.
+ * never taken so: a form's grey prompt is no look for the figures typed beside it. Nor is a font or size that only
+ * guidance has, so `words` are the looks of the table's other words.
  */
-function sharedBy(face: RunLook, marks: readonly RunLook[]): RunLook {
+function sharedBy(face: RunLook, marks: readonly RunLook[], words: readonly RunLook[]): RunLook {
   const out: Face = { ...face };
-  for (const k of FIELDS)
-    if (marks.some((m) => !(TAKEN.has(k) && m[k] === undefined) && !alike(m[k], face[k])))
-      delete out[k];
+  for (const k of FIELDS) {
+    const share = (m: RunLook): boolean =>
+      TAKEN.has(k) && m[k] === undefined
+        ? words.some((l) => alike(l[k], face[k]))
+        : alike(m[k], face[k]);
+    if (!marks.every(share)) delete out[k];
+  }
+  return out;
+}
+
+const WHITE = "FFFFFF";
+/**
+ * Words that tell a form's reader what to write in the box under them: in a colour, as grey, and not bold, as a head
+ * or a label is, or white, as on a head's dark fill.
+ */
+const guides = (t: InlineToken): boolean =>
+  t.t === "text" &&
+  t.look?.color !== undefined &&
+  t.look.color.toUpperCase() !== WHITE &&
+  !t.marks.includes("b");
+
+/** Each table's words that say how its empty cells are set, by its anchor: all but guidance in a row that has none. */
+function wordsBeside(
+  blocks: readonly ProjectedBlock[],
+  empty: ReadonlyMap<AnchorId, RunLook>,
+): Map<AnchorId, RunLook[]> {
+  const cells = blocks.flatMap((b) => ("text" in b && b.inCell !== null ? [{ b, at: b.inCell }] : []));
+  const row = (at: { readonly table: AnchorId; readonly row: number }): string => `${at.table} ${at.row}`;
+  const open = new Set(cells.filter((c) => empty.has(c.b.anchor)).map((c) => row(c.at)));
+  const out = new Map<AnchorId, RunLook[]>();
+  for (const { b, at } of cells) {
+    const words = out.get(at.table) ?? [];
+    out.set(at.table, words);
+    for (const t of b.inline)
+      if (t.t === "text" && (open.has(row(at)) || !guides(t))) words.push(t.look ?? {});
+  }
   return out;
 }
 
@@ -136,8 +170,12 @@ export function facesOf(
       if (mark !== undefined) marks.set(t, [...(marks.get(t) ?? []), mark]);
       if (!first.has(t)) first.set(t, styles.get(b.anchor) ?? {});
     }
+  const beside = marks.size === 0 ? null : wordsBeside(blocks, empty);
   const tables = new Map(
-    [...cells].map(([t, texts]) => [t, sharedBy(mostOf(texts), marks.get(t) ?? [])]),
+    [...cells].map(([t, texts]) => [
+      t,
+      sharedBy(mostOf(texts), marks.get(t) ?? [], beside?.get(t) ?? []),
+    ]),
   );
   const lines = empty.size === 0 ? new Map<string, RunLook[]>() : wordsByLine(blocks, styles);
   const cellOwn = (b: TextBlock, c: NonNullable<TextBlock["inCell"]>): RunLook => {

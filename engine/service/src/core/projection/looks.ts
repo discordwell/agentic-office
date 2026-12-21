@@ -52,6 +52,20 @@ export function runLook(
   return Object.keys(out).length === 0 ? null : out;
 }
 
+/**
+ * The look of a paragraph's mark, which words typed into it when it is empty take: `own`, the properties the mark
+ * states; `shown`, those over its style's, `styled`. A font or size it states counts where its style gives the same.
+ */
+export function markLook(own: RunProps, shown: RunProps, styled: RunProps): RunLook {
+  if (!ownsFace(own)) return {};
+  const all = runLook(shown, {}) ?? {};
+  return {
+    ...runLook(shown, styled),
+    ...(own.sz === undefined || all.size === undefined ? {} : { size: all.size }),
+    ...((own.font ?? own.fonts) === undefined || all.font === undefined ? {} : { font: all.font }),
+  };
+}
+
 /** True when a run's own properties name a face property, the only runs whose face can differ from their styles'. */
 export const ownsFace = (direct: RunProps): boolean =>
   direct.color !== undefined ||

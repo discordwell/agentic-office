@@ -43,7 +43,7 @@ import {
 import { dateForms, slotsInUse, type DateForm } from "../../../core/constructs/index.ts";
 import { styleMarksOf } from "../../../core/marks/index.ts";
 import { fieldCopies } from "../../../core/ops/field-copy.ts";
-import { ownsFace, runLook } from "../../../core/projection/looks.ts";
+import { markLook } from "../../../core/projection/looks.ts";
 import { equationShapes } from "./equations.ts";
 import type { SharedSpace } from "./look-words.ts";
 import { indentWords, ownLooksInto } from "./own-para.ts";
@@ -150,11 +150,9 @@ function faced(
   const pStyle = para.styleId ?? wdoc.sheet.defaultParagraph;
   const read = present(para.pieces, wdoc, { sheet: wdoc.sheet, pStyle });
   const styled = effectiveProps(wdoc.sheet, pStyle, null, {});
-  const mark = ownsFace(para.markProps)
-    ? runLook(effectiveProps(wdoc.sheet, pStyle, null, para.markProps), styled)
-    : null;
+  const mark = markLook(para.markProps, effectiveProps(wdoc.sheet, pStyle, null, para.markProps), styled);
   return read.text === b.text
-    ? { inline: read.inline, style: styleFace(wdoc.sheet, pStyle), mark: mark ?? {} }
+    ? { inline: read.inline, style: styleFace(wdoc.sheet, pStyle), mark }
     : null;
 }
 

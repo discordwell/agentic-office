@@ -24,6 +24,7 @@ import { applyParts } from "../projection/policy.ts";
 import { viewOf } from "../projection/view.ts";
 import { acceptRevisions } from "../revisions/write/index.ts";
 import { allPieces, idsInOrder, readDocument, type WDoc } from "../wml/index.ts";
+import { withEmptiedLooks } from "./emptied-look.ts";
 import { foreignTaken } from "./foreign-kept.ts";
 import { planBatch, type Numbered, type Plan } from "./plan.ts";
 import { withRefs } from "./refs.ts";
@@ -361,7 +362,7 @@ function written(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): N
   }
   // The tracked draft already shows the accepted one's blocks but a deleted column's cells and the comments the
   // acceptance takes, so its anchors carry over exactly, each retired by the op that deleted its block.
-  const accepted = acceptRevisions(tracked, written.effect.revisions);
+  const accepted = withEmptiedLooks(base, acceptRevisions(tracked, written.effect.revisions), written.effect);
   const by = written.effect.deleted[0]?.op ?? ops[0]?.id ?? ctx.firstOp;
   const gone = [...(written.directDeleted ?? []), ...takenComments(tracked, accepted, by)];
   const kept =

@@ -231,9 +231,17 @@ export function markSplice(
   ids: RevisionIds,
   stamp: TurnStamp,
 ): XmlSplice {
+  const w = wAt(n.t, p);
+  return intoMark(n, p, tags.map((tag) => markRevision(w, tag, ids, stamp)).join(""));
+}
+
+/**
+ * The splice that puts `mark` in the run properties of paragraph `p`'s mark, after a w:ins they hold, creating its pPr
+ * and rPr where it has none.
+ */
+export function intoMark(n: Named, p: number, mark: string): XmlSplice {
   const t = n.t;
   const w = wAt(t, p);
-  const mark = tags.map((tag) => markRevision(w, tag, ids, stamp)).join("");
   const rPrWith = `<${w.el("rPr")}>${mark}</${w.el("rPr")}>`;
   const pPrWith = `<${w.el("pPr")}>${rPrWith}</${w.el("pPr")}>`;
   const replace = (el: number, open: string, inner: string, close: string): XmlSplice => {
