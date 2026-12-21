@@ -45,11 +45,15 @@ export interface Ports {
 }
 
 const IMAGE = /\.(?:png|jpe?g|gif|bmp|tiff?|svg|emf|wmf)$/iu;
+const PDF = /\.pdf$/iu;
 
-/** The image files in `dir`, each a file a deck's picture can be made from, by its name. */
-function imagesIn(dir: string): SessionAttachments {
-  const names = (): string[] => readdirSync(dir).filter((n) => IMAGE.test(n));
-  const fileOf = (name: string): FileId => `image:${name}` as FileId;
+/**
+ * The files in `dir` of a kind, by name: the image files a deck's picture can be made from, or the PDFs a page list
+ * can bring pages in from.
+ */
+function filesIn(dir: string, kind: "image" | "pdf"): SessionAttachments {
+  const names = (): string[] => readdirSync(dir).filter((n) => (kind === "pdf" ? PDF : IMAGE).test(n));
+  const fileOf = (name: string): FileId => `${kind}:${name}` as FileId;
   return {
     list: () => names().map((name) => ({ name, file: fileOf(name) })),
     read: (name) => {
@@ -64,13 +68,14 @@ function imagesIn(dir: string): SessionAttachments {
 }
 
 /**
- * `images`: the folder whose image files a deck's new pictures are made from; null for none. `limit`: the call's, by
+ * `beside`: the folder whose image files a deck's new pictures are made from, and whose PDFs a PDF's page list brings
+ * pages in from; null for none. `limit`: the call's, by
  * which every conversion ends, and every engine call of work raced against it: none works on after the call's
  * answer.
  */
 export function aoPorts(
   env: NodeJS.ProcessEnv,
-  images: string | null = null,
+  beside: string | null = null,
   limit: Limit | null = null,
 ): Ports {
   const transport = aoHost().converter(env, limit);
@@ -105,11 +110,16 @@ export function aoPorts(
     of(format) {
       if (format === "xlsx") return { ...base, calculator: calculator().calculator };
       if (format === "pdf")
-        return { ...base, pdfium: drawer(), pdfjs: (pdfjs ??= pdfjsReader(bounded(pdfjsHost()))) };
+        return {
+          ...base,
+          pdfium: drawer(),
+          pdfjs: (pdfjs ??= pdfjsReader(bounded(pdfjsHost()))),
+          attachments: beside === null ? NO_ATTACHMENTS : filesIn(beside, "pdf"),
+        };
       const fonts = packMetrics();
       const host = (slides ??= bounded(pdfiumHost()));
       const renderer = converter === null ? NO_RENDERER : slideRenderer({ converter, fonts, host });
-      const attachments = images === null ? NO_ATTACHMENTS : imagesIn(images);
+      const attachments = beside === null ? NO_ATTACHMENTS : filesIn(beside, "image");
       return { ...base, fonts, renderer, attachments };
     },
     async close() {

@@ -22,7 +22,7 @@ import { changedFiles, textIn, writeFiles } from "../laid.ts";
 import { readJson, writeAtomic, type Paths } from "@agentic-office/host/state";
 
 /** The files the agent may change. */
-export const EDITABLE = ["fields.md", "notes.md"] as const;
+export const EDITABLE = ["fields.md", "notes.md", "page-order.md"] as const;
 
 export interface PdfBase {
   readonly version: string;
@@ -151,7 +151,7 @@ export function layoutOf(
     ["README.md", { text: `${pdfGuide(x)}\n`, editable: false }],
     ["fields.md", { text: fields.text, editable: true }],
     ["notes.md", { text: notes.text, editable: true }],
-    ["page-order.md", { text: order.text, editable: false }],
+    ["page-order.md", { text: order.text, editable: true }],
     ...x.pages.map(
       (pg) =>
         [

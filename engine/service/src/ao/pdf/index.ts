@@ -13,3 +13,11 @@ export {
   type Brought,
   type PageEntry,
 } from "./pages.ts";
+export {
+  namedFiles,
+  pageOrderDiff,
+  type ListedLine,
+  type PageOrder,
+  type PageProblem,
+  type SourceRead,
+} from "./page-lines.ts";

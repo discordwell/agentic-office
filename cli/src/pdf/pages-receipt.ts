@@ -34,7 +34,10 @@ function leftOut(f: PagesFileFacts, of: string, result: string): string[] {
       (s) =>
         `the signature in the field "${s.field}" ${of}${s.signer === null ? "" : `, signed by ${s.signer}`}: a signature covers its own file only, so that field and its box are left out`,
     ),
-    ...f.droppedBookmarks.map((t) => `the bookmark "${t}" ${of}, whose page is not in ${result}`),
+    // An attached file's bookmark to a page not brought in was never asked for: only the file's own are named.
+    ...(f.file === null ? f.droppedBookmarks : []).map(
+      (t) => `the bookmark "${t}" ${of}, whose page is not in ${result}`,
+    ),
     ...(f.droppedLinks === 0
       ? []
       : [`${plural(f.droppedLinks, "link")} ${of} to a page that is not in ${result}`]),

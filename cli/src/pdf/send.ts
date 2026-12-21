@@ -29,7 +29,7 @@ export interface Sent<T> {
   readonly draft: number;
 }
 
-type Tool = "pdf.fill" | "pdf.annotate";
+type Tool = "pdf.fill" | "pdf.annotate" | "pdf.pages";
 
 const keyOfFill = (f: Fill): SentKey => ({ field: f.entry.anchor, note: null, quote: null });
 const keyOfNote = (n: NoteChange): SentKey => ({
@@ -66,7 +66,7 @@ function untick<T>(
 }
 
 /** The engine's own reason line of a refusal, which a code the folder does not word is told by. */
-const engineLine = (t: PdfTurn, tool: Tool, r: Refused): string =>
+export const engineLine = (t: PdfTurn, tool: Tool, r: Refused): string =>
   renderRefusal(r, tool, 4_000, t.render).split("\n")[1] ?? r.reason.code;
 
 async function sendAll<T>(

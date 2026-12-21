@@ -5,7 +5,7 @@
 // did not write kept as the agent wrote it; it refuses when the file changed since the layout. With --close it draws
 // no pages, and the folder goes once every line is written.
 import { existsSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fieldsDiff, notesDiff, type Brought } from "@agentic-office/service/ao/pdf";
 import { limitOf, undrawn, type Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
@@ -46,6 +46,7 @@ import {
 import { carriedOver, drawnLines, keptLines, openedLines } from "./lines.ts";
 import { drawPages } from "./look.ts";
 import { pageInk } from "./page-order.ts";
+import { broughtAfter, pageOrderNow, pagesSaved, pagesTurn, toSend } from "./page-save.ts";
 import { pdfReceipt } from "./receipt.ts";
 import { sendFills, sendNotes, sendStamps } from "./send.ts";
 import { wroteAt } from "./sent-lines.ts";
@@ -149,18 +150,27 @@ export async function pdfOpen(
     return said(0, state, ...openedLines(p, layout), ...drawn);
   }
   const carried = carriedOver(p, base, layout);
+  // A page list is of the pages as they were: on a file a person changed it is not carried over.
+  const order = edits.includes("page-order.md")
+    ? [
+        "Your changes to page-order.md were not kept: they were of the pages as they were. Make them again on the new page-order.md.",
+      ]
+    : [];
   writeLayout(p, layout, carried.keep);
   return said(
     0,
     `${p.name} changed on disk since the folder was laid out: the folder now holds the file as it is${carried.keep.size === 0 ? "" : ", with your unsaved edits"}.`,
     ...carried.lost,
+    ...order,
     ...openedLines(p, layout),
     ...drawn,
   );
 }
 
 const keptText = (p: Paths, base: PdfBase, path: string): [string, string][] =>
-  path === "fields.md" || path === "notes.md" ? [[path, folderText(p, base, path)]] : [];
+  path === "fields.md" || path === "notes.md" || path === "page-order.md"
+    ? [[path, folderText(p, base, path)]]
+    : [];
 
 export async function pdfSave(
   file: string,
@@ -220,10 +230,12 @@ async function saved(
   const nd = notesDiff(notesNow, base.notes, laidStamps(base));
   const problems = [...fd.problems, ...nd.problems];
   const asks = fd.fills.length + fd.places.length + nd.notes.length + nd.stamps.length;
-  if (asks + problems.length === 0)
+  const order = await pageOrderNow(p, base);
+  const paging = order !== null && (order.changed || order.problems.length > 0);
+  if (asks + problems.length === 0 && !paging)
     return said(0, `Nothing to save: no line of fields.md or notes.md differs from ${p.name}.`);
   const h = withAuthor(host, author);
-  const ports = aoPorts(env, null, limit);
+  const ports = aoPorts(env, dirname(p.file), limit);
   try {
     const t = openPdfTurn(p, h, ports);
     const before = t.door.onDisk().version;
@@ -242,18 +254,28 @@ async function saved(
     // Stamps go in a call of their own: a file a signature covers refuses them all, and its notes still go.
     const stamps = await sendStamps(t, nd.stamps, notes.draft);
     await t.s.closeTurn("end_of_turn");
-    // The undo record goes with the write, before the read back and the drawing.
-    const after = t.door.onDisk().version;
+    // A page list writes the file whole, so it goes in a turn of its own on the file the first turn left.
+    const paged = toSend(order) ? await pagesTurn(p, h, ports, order) : null;
+    const last = paged?.t ?? t;
+    // The undo record goes with the write, before the read back and the drawing: one for both turns.
+    const after = last.door.onDisk().version;
     if (after !== before) writeUndos(p, [...readUndos(p), { before, after }]);
-    const x = await wholeProjection(t);
+    const x = await wholeProjection(last);
     await t.close([before]);
-    const ink = close ? new Map<number, number>() : await pageInk(t, x, limit);
+    await paged?.t.close([before]);
+    const ink = close ? new Map<number, number>() : await pageInk(last, x, limit);
     const drawn =
-      close || [fills, notes, stamps].every((s) => s.applied === null)
+      close || [fills.applied, notes.applied, stamps.applied, paged?.sent.applied].every((a) => a == null)
         ? []
-        : await drawnBy(t, p, x.facts.pageCount, limit);
-    const layout = layoutOf(p.name, t.door.onDisk().version, x, { ink, from: broughtOf(base) });
+        : await drawnBy(last, p, x.facts.pageCount, limit);
+    const pagesOut = paged?.sent.applied == null ? null : order;
+    const from = pagesOut === null ? broughtOf(base) : broughtAfter(pagesOut, base.pages ?? []);
+    const layout = layoutOf(p.name, after, x, { ink, from });
     const kept = keptLines({ fieldsNow, notesNow, layout, problems, fills, notes, stamps });
+    // A page list not written stays as the agent wrote it, to fix.
+    const orderNow = folderText(p, base, "page-order.md");
+    if (order !== null && pagesOut === null && (paged !== null || !toSend(order)))
+      kept.texts.set("page-order.md", orderNow);
     // The receipt names each line where the save leaves it, as the new layout moves the lines it did not write.
     const facts = {
       name: p.name,
@@ -273,10 +295,13 @@ async function saved(
     const dates = unsourcedDates(wroteAt(facts), Object.values(base.files));
     writeLayout(p, layout, kept.texts);
     const refused = fills.refused.length + notes.refused.length + stamps.refused.length;
-    const all = refused + problems.length === 0;
+    const pageWrong = (order?.problems.length ?? 0) + (paged?.sent.refused == null ? 0 : 1);
+    const all = refused + problems.length + pageWrong === 0;
+    const pageLines = order === null ? [] : pagesSaved(p.name, order, paged?.sent ?? null, base.pages ?? []);
     return said(
       all ? 0 : 1,
-      receipt.text,
+      ...pageLines,
+      ...(asks + problems.length === 0 && pageLines.length > 0 ? [] : [receipt.text]),
       ...unsourcedSection(dates),
       ...drawn,
       ...(kept.texts.size === 0
