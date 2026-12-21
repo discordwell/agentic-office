@@ -1,7 +1,7 @@
 // Word numbers a file's notes itself, so a note is its notes.md line, {anchor} [^N]: its words, and not its N. Notes
 // numbered on by hand, in notes.md, in the body or in both, are the notes they were; a new note may take a number that
-// others moved off. What a save cannot read so it refuses with a line to write that loses no note, and a mark is never
-// taken off a line while its note's line stands.
+// others moved off; a notes.md line typed again without its anchor is its note's still. What a save cannot read so it
+// refuses with a line to write that loses no note, and a mark is never taken off a line while its note's line stands.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -219,5 +219,29 @@ describe("a mark whose note a save cannot tell", () => {
     expect(out.exit).not.toBe(0);
     expect(out.text).toContain(`write instead: ${own.replace("leaf 5", "leaf 6")}`);
     expect(bodyLines(file).some((l) => l.includes("one penny.[^2]"))).toBe(true);
+  });
+});
+
+describe("notes.md typed again without its anchors", () => {
+  const bare = (ls: string[]): string[] => ls.map((l) => l.replace(/^\{\w{6}\} /u, ""));
+
+  it("is the same notes, one with other words edited", async () => {
+    const file = lock();
+    await runAo(["open", file], {});
+    editNotes(file, (ls) => bare(ls).map((l) => l.replace("leaf 5", "leaf 6")));
+    const out = await save(file);
+    expect(out.exit, out.text).toBe(0);
+    expect(read(file)).toBe(WHOLE.join("\n").replace("leaf 5", "leaf 6"));
+  });
+
+  it("is the same notes under the numbers they were given with one deleted", async () => {
+    const file = lock();
+    await runAo(["open", file], {});
+    const down = swap(["[^3]", "[^2]"], ["[^4]", "[^3]"]);
+    editBody(file, change((l) => down(l.replace("one penny.[^2]", "one penny."))));
+    editNotes(file, (ls) => change(down)(bare(ls).filter((l) => !l.includes("Toll book"))));
+    const out = await save(file);
+    expect(out.exit, out.text).toBe(0);
+    expect(read(file)).toBe(WHOLE.join("\n").replace("<Toll book, leaf 5.>", ""));
   });
 });

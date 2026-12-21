@@ -138,6 +138,7 @@ export function diffFolder(
   const names = nameNotes(view, typed, parsed, editable);
   const now = names.lines;
   const out = new Collect(base.files.map((f) => f.path));
+  out.notes.push(...names.restored);
   const spaced = base.files.some((f) => f.path === STYLES_FILE && f.writable === true);
   fence(view, now, out, new Set(spaced ? [STYLES_FILE] : []));
   const first = out.problems.length;
