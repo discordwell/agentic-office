@@ -3,14 +3,13 @@
 // printed in where it changed a stamp in that stamp's place, each page where it lies nearer the edge or that text than
 // a stamp keeps with the nearest place that does not, and each page the written file does not read it back on.
 import type { PdfApplied, StampFault, StampShift } from "@agentic-office/contracts";
-import { pageList, type NoteChange } from "@agentic-office/service/ao/pdf";
+import type { NoteChange } from "@agentic-office/service/ao/pdf";
+import { pagesWord, type PagesNow } from "./pages-now.ts";
 import type { Sent } from "./send.ts";
 
 type Fact = PdfApplied["stamps"][number];
 
 const INCH = 72;
-export const pagesWord = (pages: readonly number[]): string =>
-  `${pages.length === 1 ? "page" : "pages"} ${pageList(pages)}`;
 const inches = (pt: number): string => `${(Math.abs(pt) / INCH).toFixed(1)} in`;
 
 /** Which way a stamp at `at` moved `d` points from its place, inward positive. */
@@ -51,13 +50,13 @@ function faultWords(f: Omit<StampFault, "page">): string {
 }
 
 /** Each fault once, with the pages that have it. */
-function faultLines(faults: readonly StampFault[]): string[] {
+function faultLines(faults: readonly StampFault[], now: PagesNow | null): string[] {
   const byWords = new Map<string, number[]>();
   for (const { page, ...f } of faults) {
     const words = faultWords(f);
     byWords.set(words, [...(byWords.get(words) ?? []), page]);
   }
-  return [...byWords].map(([words, pages]) => `  on ${pagesWord(pages)}, ${words}`);
+  return [...byWords].map(([words, pages]) => `  on ${pagesWord(pages, now)}, ${words}`);
 }
 
 /** The texts a fact has on `pages`, as "X" or "X" to "Y". */
@@ -67,19 +66,35 @@ function textWords(s: Fact, pages: readonly number[]): string {
   return first === last ? `"${first}"` : `"${first}" to "${last}"`;
 }
 
-function oneStamp(s: Fact, sent: NoteChange | undefined): string[] {
+/**
+ * Numbers printed before the same save put the pages in another order or took one out from among them: what the first
+ * pages read now, where that is not the run that was printed.
+ */
+function outOfOrder(s: Fact, now: PagesNow | null): string[] {
+  if (now === null || s.change === "removed" || new Set(s.texts).size < 2) return [];
+  const read = s.pages
+    .flatMap((p, i) => (now.has(p) ? [{ page: now.get(p) ?? 0, text: s.texts[i] ?? "" }] : []))
+    .sort((a, b) => a.page - b.page);
+  if (read.every((r, i) => r.text === s.texts[i])) return [];
+  const first = read.slice(0, 3).map((r) => `page ${r.page} reads "${r.text}"`);
+  return [
+    `  it was printed before this save changed the pages, so its numbers are not in their order: ${first.join(", ")}${read.length > 3 ? " and so on" : ""}. Take the stamp out of notes.md and save, then stamp the pages as they are now`,
+  ];
+}
+
+function oneStamp(s: Fact, sent: NoteChange | undefined, now: PagesNow | null): string[] {
   const line =
     sent?.line === null || sent?.line === undefined ? "notes.md" : `notes.md line ${sent.line}`;
   const unread =
     s.unread.length === 0
       ? []
       : [
-          `  the written file ${s.change === "added" ? "does not read it back" : "still reads it"} on ${pagesWord(s.unread)}: say so in your reply`,
+          `  the written file ${s.change === "added" ? "does not read it back" : "still reads it"} on ${pagesWord(s.unread, now)}: say so in your reply`,
         ];
   if (s.pages.length === 0) return [];
   if (s.change === "removed")
     return [
-      `${line}: the stamp ${textWords(s, s.pages)} at the ${s.at} of ${pagesWord(s.pages)} taken out`,
+      `${line}: the stamp ${textWords(s, s.pages)} at the ${s.at} of ${pagesWord(s.pages, now)} taken out`,
       ...unread,
     ];
   const there = new Set(s.inPlace.flatMap((g) => g.pages));
@@ -90,20 +105,21 @@ function oneStamp(s: Fact, sent: NoteChange | undefined): string[] {
     ...(fresh.length === 0
       ? []
       : [
-          `${line}: a stamp printed at the ${s.at} of ${pagesWord(fresh)} at ${s.size} pt, ${textWords(s, fresh)}, as part of the page${away}`,
+          `${line}: a stamp printed at the ${s.at} of ${pagesWord(fresh, now)} at ${s.size} pt, ${textWords(s, fresh)}, as part of the page${away}`,
         ]),
     ...s.inPlace.map(
       (g) =>
-        `${line}: the stamp at the ${s.at} of ${pagesWord(g.pages)} now reads ${textWords(s, g.pages)}, at ${s.size} pt in its own place, ${g.font === g.was ? `in its own font, ${g.font}` : `in ${g.font}, since its own font, ${g.was}, lacks the new text`}`,
+        `${line}: the stamp at the ${s.at} of ${pagesWord(g.pages, now)} now reads ${textWords(s, g.pages)}, at ${s.size} pt in its own place, ${g.font === g.was ? `in its own font, ${g.font}` : `in ${g.font}, since its own font, ${g.was}, lacks the new text`}`,
     ),
-    ...faultLines(s.faults),
+    ...outOfOrder(s, now),
+    ...faultLines(s.faults, now),
     ...unread,
   ];
 }
 
 /** The receipt's lines for the stamps a save printed, changed or took out, each by the line that asked for it. */
-export function stampLines(stamps: Sent<NoteChange>): string[] {
+export function stampLines(stamps: Sent<NoteChange>, now: PagesNow | null): string[] {
   const a = stamps.applied;
   if (a === null) return [];
-  return a.stamps.flatMap((s) => oneStamp(s, stamps.sent[a.asked.findIndex((x) => x.op === s.op)]));
+  return a.stamps.flatMap((s) => oneStamp(s, stamps.sent[a.asked.findIndex((x) => x.op === s.op)], now));
 }

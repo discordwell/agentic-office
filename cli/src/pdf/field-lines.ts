@@ -4,6 +4,7 @@
 // its first line.
 import type { PdfApplied } from "@agentic-office/contracts";
 import { ONE_LAYER } from "@agentic-office/contracts/pdf-view";
+import { pagesWord } from "./pages-now.ts";
 import type { SaveFacts } from "./receipt.ts";
 import { fieldAt } from "./sent-lines.ts";
 
@@ -12,11 +13,19 @@ export const short = (s: string): string => (s.length <= 48 ? s : `${s.slice(0, 
 const shown = (v: string): string =>
   v === "empty" || v === "none chosen" ? '""' : v === "not checked" ? "unchecked" : v;
 
+/** The page of a field or a printed place that the same save took out; null where it stayed. */
+export function pageGone(f: SaveFacts, anchor: string): number | null {
+  const page = f.entries.find((x) => x.anchor === anchor)?.page;
+  return page === undefined || f.now === null || f.now.has(page) ? null : page;
+}
+
 export function named(f: SaveFacts, anchor: string): string {
   const e = f.entries.find((x) => x.anchor === anchor);
   // A field whose label is uncertain and whose tooltip says other words is named by its tooltip first.
   const name = e?.tooltip === undefined ? short(e?.name ?? anchor) : `${short(e.tooltip)} (printed: ${short(e.name)})`;
-  return `${fieldAt(f, anchor)} ${name}`;
+  const gone = pageGone(f, anchor);
+  const out = gone === null ? "" : `, on ${pagesWord([gone], f.now)}`;
+  return `${fieldAt(f, anchor)} ${name}${out}`;
 }
 
 export const nameOf =
@@ -172,7 +181,7 @@ export function fillLines(f: SaveFacts, a: PdfApplied): string[] {
     const base = new Map(f.entries.map((e) => [e.anchor, e.value] as const));
     for (const s of a.shared.filter((y) => y.of === x.anchor)) {
       const after = shown(s.after);
-      if (s.readOnly) out.push(`  the form copies it to ${named(f, s.anchor)} on page ${s.page}`);
+      if (s.readOnly) out.push(`  the form copies it to ${named(f, s.anchor)}${f.now === null || f.now.has(s.page) ? ` on ${pagesWord([s.page], f.now)}` : ""}`);
       else if (after.replace(/^"|"$/gu, "") !== (base.get(s.anchor) ?? ""))
         out.push(`  with it, ${named(f, s.anchor)} is now ${after}`);
     }

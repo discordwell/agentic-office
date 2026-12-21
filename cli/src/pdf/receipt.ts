@@ -12,11 +12,12 @@ import {
   type NoteChange,
   type Problem,
 } from "@agentic-office/service/ao/pdf";
-import { aloneOf, fillLines, named, nameOf, short } from "./field-lines.ts";
+import { aloneOf, fillLines, named, nameOf, pageGone, short } from "./field-lines.ts";
 import type { Kept } from "./lines.ts";
 import type { Sent } from "./send.ts";
 import { noteAt, placeAt, placeOf, sentFor, sentIn } from "./sent-lines.ts";
-import { pagesWord, stampLines } from "./stamp-lines.ts";
+import { pagesWord, type PagesNow } from "./pages-now.ts";
+import { stampLines } from "./stamp-lines.ts";
 
 export interface SaveFacts {
   readonly name: string;
@@ -33,6 +34,8 @@ export interface SaveFacts {
   readonly laid: Kept["laid"];
   /** The name new notes carry; "" for none. */
   readonly author: string;
+  /** Where each page went when the save then changed the pages, which writes the file whole; null when it did not. */
+  readonly now: PagesNow | null;
 }
 
 const CHANGE = {
@@ -49,7 +52,7 @@ const CHANGE = {
  */
 function historyLines(f: SaveFacts, last: PdfApplied): string[] {
   // A file written whole keeps nothing replaced, as the receipt's first line says.
-  if (last.withdrawn === null || last.withdrawn === "dropped") return [];
+  if (last.withdrawn === null || last.withdrawn === "dropped" || f.now !== null) return [];
   const replaced = [...(f.fills.applied?.replaced ?? []), ...(f.notes.applied?.replaced ?? [])];
   const notes = (f.notes.applied?.annotations ?? []).some(
     (n) => n.change === "changed" || n.change === "removed",
@@ -102,7 +105,7 @@ function noteLines(f: SaveFacts, a: PdfApplied): string[] {
       const anchor = placeOf(f, sent);
       if (anchor !== null)
         return `${placeLine(f, anchor, sent)}: ${placeValues(f, anchor, n)}${place}`;
-      const where = n.on === null ? `on page ${n.page}` : `on page ${n.page}, on ${short(n.on)}`;
+      const where = `on ${pagesWord([n.page], f.now)}${n.on === null ? "" : `, on ${short(n.on)}`}`;
       // A removed note by whose it was and how it began, so each of several taken out is known.
       const whose = sent?.author === undefined ? "" : `, ${sent.author}'s`;
       const gone = n.change === "removed" ? `${whose}: "${short(n.text ?? "")}"` : "";
@@ -186,8 +189,11 @@ const KIND: Readonly<Record<string, string>> = {
   usage_rights: "usage rights signature",
 };
 
-/** `open`: lines the save did not write, or values left to fix, after which nothing is said to be done. */
-function keptLines(a: PdfApplied, alone: number, open: boolean): string[] {
+/**
+ * `open`: lines the save did not write, or values left to fix, after which nothing is said to be done. `paged`: the
+ * pages changed after these writes, so what they proved unchanged is not said of the file.
+ */
+function keptLines(a: PdfApplied, alone: number, open: boolean, paged: boolean): string[] {
   const sigs = a.signatures.map((s) => {
     const by = s.signer === null ? "" : ` by "${s.signer}"`;
     const state =
@@ -237,7 +243,7 @@ function keptLines(a: PdfApplied, alone: number, open: boolean): string[] {
       : [
           proven.length === surfaces.length
             ? "the pages' content"
-            : `the content of ${pagesWord(proven)}`,
+            : `the content of ${pagesWord(proven, null)}`,
         ];
   // A file with no other field has none to name.
   const named = a.surfaces.flatMap((s) =>
@@ -251,7 +257,7 @@ function keptLines(a: PdfApplied, alone: number, open: boolean): string[] {
         ]
       : [],
   );
-  const same = [...pages, ...named];
+  const same = paged ? [] : [...pages, ...named];
   return [
     ...sigs,
     ...read,
@@ -285,11 +291,13 @@ function headLine(f: SaveFacts, last: PdfApplied | undefined, asked: boolean): s
   // A save that folds the earlier saves of ours keeps the file as it came in, not the file it started from; one that
   // replaced or removed something writes it whole.
   const where =
-    last.write === "compacted"
-      ? "with the file written whole from what it holds now, so no earlier value or note text that this save or an earlier one replaced or removed stays in it"
-      : last.folded
-        ? "with your earlier saves in one revision after the file as it came in, which is unchanged"
-        : `in one revision added after the file's first ${last.written?.prefixBytes.toLocaleString("en-US") ?? "?"} bytes, which are unchanged`;
+    f.now !== null
+      ? "before the pages were put in the order above; the page numbers below are the file's as it is now"
+      : last.write === "compacted"
+        ? "with the file written whole from what it holds now, so no earlier value or note text that this save or an earlier one replaced or removed stays in it"
+        : last.folded
+          ? "with your earlier saves in one revision after the file as it came in, which is unchanged"
+          : `in one revision added after the file's first ${last.written?.prefixBytes.toLocaleString("en-US") ?? "?"} bytes, which are unchanged`;
   return `Saved ${f.name}: ${what}, ${where}.`;
 }
 
@@ -298,16 +306,18 @@ function headLine(f: SaveFacts, last: PdfApplied | undefined, asked: boolean): s
  * an earlier save wrote included: a receipt that says nothing more needs checking ends the work.
  */
 function leftLines(f: SaveFacts, a: PdfApplied): string[] {
+  const stays = (anchor: string): boolean => pageGone(f, anchor) === null;
   const preview = [
-    ...a.overRules.map((x) => `${named(f, x)} (a line of it over a rule printed across the box)`),
-    ...a.underPrint.map((x) => `${named(f, x)} (its first line over the words printed in the box)`),
+    ...a.overRules.filter(stays).map((x) => `${named(f, x)} (a line of it over a rule printed across the box)`),
+    ...a.underPrint.filter(stays).map((x) => `${named(f, x)} (its first line over the words printed in the box)`),
   ];
   // A cut of a field this save did not write is one an earlier save sized: no line above names it.
   const now = new Set<string>(a.fields.filter((x) => !x.skipped).map((x) => x.anchor));
-  const cut = [...new Set(a.cut.filter((c) => now.has(c.anchor)).map((c) => c.anchor))].map((x) =>
+  const cuts = a.cut.filter((c) => stays(c.anchor));
+  const cut = [...new Set(cuts.filter((c) => now.has(c.anchor)).map((c) => c.anchor))].map((x) =>
     named(f, x),
   );
-  const before = a.cut
+  const before = cuts
     .filter((c) => !now.has(c.anchor))
     .map((c) => `${named(f, c.anchor)} (${c.what})`);
   return [
@@ -353,11 +363,11 @@ export function pdfReceipt(f: SaveFacts): PdfReceipt {
     head,
     ...(f.fills.applied === null ? [] : fillLines(f, f.fills.applied)),
     ...(f.notes.applied === null ? [] : noteLines(f, f.notes.applied)),
-    ...stampLines(f.stamps),
+    ...stampLines(f.stamps, f.now),
     ...(last === undefined ? [] : historyLines(f, last)),
     ...problemLines(f),
     ...gone,
-    ...(last === undefined ? [] : keptLines(last, alone, asked || left.length > 0)),
+    ...(last === undefined ? [] : keptLines(last, alone, asked || left.length > 0 || f.now !== null, f.now !== null)),
   ].join("\n");
   return { text, left };
 }

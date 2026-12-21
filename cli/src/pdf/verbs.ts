@@ -48,6 +48,7 @@ import {
 import { carriedOver, drawnLines, keptLines, openedLines } from "./lines.ts";
 import { drawPages } from "./look.ts";
 import { pageInk } from "./page-order.ts";
+import { pagesNow } from "./pages-now.ts";
 import { broughtAfter, pageOrderNow, pagesSaved, pagesTurn, toSend } from "./page-save.ts";
 import { pdfReceipt } from "./receipt.ts";
 import { sendFills, sendNotes, sendStamps, triedMarks } from "./send.ts";
@@ -294,6 +295,7 @@ async function saved(
       lineOf: kept.lineOf,
       laid: kept.laid,
       author: noteAuthor(h),
+      now: pagesOut === null ? null : pagesNow(pagesOut.list),
     };
     const receipt = pdfReceipt(facts);
     // The values and the notes' words the save wrote, at the lines the receipt names, against the file's text, values
