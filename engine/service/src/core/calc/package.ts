@@ -10,6 +10,7 @@ import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
 import { escapeText } from "../xml/index.ts";
 import { keyOf, spaceAttr, valueXml } from "./cells.ts";
 import { EngineFormulas } from "./engine-formula.ts";
+import { HiddenRows } from "./hidden-rows.ts";
 import {
   contentTypes,
   ROOT_RELS,
@@ -169,7 +170,7 @@ export function writeCalcPackage(
   edits: PackageEdits = NO_EDITS,
 ): WrittenPackage {
   const strings = new StringTable();
-  const formulas = new EngineFormulas(model);
+  const formulas = new EngineFormulas(model, new HiddenRows(doc, model));
   const files: Record<string, Uint8Array> = {};
   let table = 0;
   let formulaCells = 0;

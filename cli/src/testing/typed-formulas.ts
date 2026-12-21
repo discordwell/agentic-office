@@ -25,8 +25,20 @@ export async function typedFormulas(
 ): Promise<StoredFormulas> {
   const file = join(dirname(written("seed.txt", new Uint8Array())), "Book.xlsx");
   expect((await runAo(["new", file], NO_RENDERER)).exit).toBe(0);
-  const lines = [...cells, ...formulas.map((f, i) => `E${i + 1}: =${f}`)];
-  writeFileSync(join(`${file}.ao`, "sheets/Sheet1.md"), `# Sheet1\n${lines.join("\n")}\n`);
+  writeFileSync(join(`${file}.ao`, "sheets/Sheet1.md"), `# Sheet1\n${cells.join("\n")}\n`);
+  return formulasIn(file, "Sheet1", formulas, exit);
+}
+
+/** Each formula in column E of the open workbook's first sheet, `sheet`, from E1 down, and what a save stores for it. */
+export async function formulasIn(
+  file: string,
+  sheet: string,
+  formulas: readonly string[],
+  exit = 0,
+): Promise<StoredFormulas> {
+  const path = join(`${file}.ao`, `sheets/${sheet}.md`);
+  const lines = formulas.map((f, i) => `E${i + 1}: =${f}\n`);
+  writeFileSync(path, `${readFileSync(path, "utf8")}${lines.join("")}`);
   const saved = await runAo(["save", file], NO_RENDERER);
   expect(saved.exit, saved.text).toBe(exit);
   const m = modelOf(new Uint8Array(readFileSync(file)));

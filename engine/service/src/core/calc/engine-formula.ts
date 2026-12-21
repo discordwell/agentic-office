@@ -8,6 +8,7 @@ import { criteriaRules } from "./criteria-engine.ts";
 import { dateRules } from "./date-engine.ts";
 import { textRules } from "./join-engine.ts";
 import { WHOLE } from "./lift-engine.ts";
+import type { HiddenRows } from "./hidden-rows.ts";
 import { LookupRules } from "./lookup-engine.ts";
 import { LookupReader } from "./lookups.ts";
 import { xlookup, xmatch } from "./next-lookup.ts";
@@ -16,6 +17,7 @@ import { pairRules } from "./pair-engine.ts";
 import { placeRules } from "./place-engine.ts";
 import { Rewriting, type Rule, type Rules } from "./rewriting.ts";
 import { Places } from "./sources.ts";
+import { subtotalRule } from "./subtotal-engine.ts";
 
 /** An operator that a bracket beside it, or a number it joins, may be handed otherwise for. */
 const OPERATORS = String.raw`[&%]|\)\s*:|:\s*[A-Z.]+\(|\)\s*[<>=]|[<>=]\s*\(`;
@@ -30,7 +32,7 @@ export class EngineFormulas {
   /** The cells whose value is left for Excel where it is the error LEFT, each with why. */
   readonly leaves: Map<string, string> = new Map();
 
-  constructor(model: WorkbookModel) {
+  constructor(model: WorkbookModel, hidden: HiddenRows) {
     this.#places = new Places(model);
     const lookup = new LookupRules(new LookupReader(this.#places)).rule;
     const calls = new Map<string, Rule>([
@@ -45,6 +47,7 @@ export class EngineFormulas {
       ...placeRules,
       ...dateRules,
       ...pairRules,
+      ["SUBTOTAL", subtotalRule(model, hidden)],
     ]);
     this.#rules = { calls, operator };
     const names = [...calls.keys(), ...WHOLE, "INDEX"].join("|");

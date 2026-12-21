@@ -1,8 +1,8 @@
-// The parts of a day before 1900-03-01, an empty cell's day 0 among them, DATE of such a day, and WORKDAY past a list of
-// holidays. Excel counts a day 0 of January 1900 and a 29 February 1900: MONTH of an empty cell is 1, YEAR 1900 and DAY
-// 0. IronCalc 0.9.1 has neither day, so each part is read from a later day of the same part. And it reads WORKDAY's holidays as one
-// cell, the formula's own row's, unless they stand under a name. What EDATE, DATEDIF and the others give for such a day
-// is in no source, and #NUM! of the engine's is not it: no value is given.
+// The parts of a day before 1900-03-01, an empty cell's day 0 among them, DATE of such a day, and WORKDAY past a list
+// of holidays. Excel counts a day 0 of January 1900 and a 29 February 1900: MONTH of an empty cell is 1, YEAR 1900 and
+// DAY 0. IronCalc 0.9.1 has neither day, so each part is read from a later day of the same part. And it reads WORKDAY's
+// holidays as one cell, the formula's own row's, unless they stand under a name. What EDATE, DATEDIF and the others give
+// for such a day is in no source, and #NUM! of the engine's is not it: no value is given.
 import { functionName, type FormulaNode } from "../formula/index.ts";
 import { FIRST_TRUE_SERIAL } from "./early-dates.ts";
 import type { Rewriting, Rule } from "./rewriting.ts";
@@ -53,7 +53,8 @@ const date: Rule = (call, r) => {
   const [y, m] = [r.name(), r.name()];
   const day = call.args[2] == null ? "" : r.text(call.args[2]);
   const start = `DATE(${y},${m},1)`;
-  return `_xlfn.LET(${y},${r.text(year)},${m},${r.text(month)},DATE(${y},${m},${day})-IF(${start}<${FIRST_TRUE_SERIAL},1,0))`;
+  const early1900 = `IF(${start}<${FIRST_TRUE_SERIAL},1,0)`;
+  return `_xlfn.LET(${y},${r.text(year)},${m},${r.text(month)},DATE(${y},${m},${day})-${early1900})`;
 };
 
 /** Functions that count from a day, or from one to another, and how many of their first arguments are days. */
