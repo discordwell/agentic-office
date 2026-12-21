@@ -1,8 +1,8 @@
 // The size the form itself sets each widget's /DA, read from the file as it came in: the revision before the file's
 // first revision of ours, else the file as it stands. A save of ours that drew a value smaller stores that size in the
 // widget's /DA (objects/da.ts); a value written there again starts from the form's own size (fill/form-size.ts), and
-// the write checks let the /DA go back to it (objects/checks.ts). A file written whole holds no revision of ours, so a
-// later save reads the sizes that write stored as the form's.
+// the write checks let the /DA go back to it (objects/checks.ts). A file written whole holds each box at the form's
+// size, and a size a fit drew in one update of ours after it (notes/history.ts wholeOf).
 import type { ObjRef } from "@agentic-office/types";
 import { daSize, drawnBy, openObjects, ourRevision, type ObjectDoc } from "../objects/index.ts";
 import { terminalFields } from "./fields.ts";

@@ -3,19 +3,26 @@
 // On a file no signature covers, each save starts again from the revision before the run of revisions of ours at the
 // file's end and writes what they changed, at its latest, in one update: the file is what came in plus one update of
 // ours. A save that replaces or removes a value or a note writes the file whole instead (wholeOf), since a revision
-// another tool added after ours would keep the earlier text. A revision of ours starts with our mark
+// another tool added after ours would keep the earlier text; a box a fit drew smaller is written there at the form's
+// size, then at the size drawn in one update of ours, so a later save starts a value from the form's size
+// (read/form-sizes.ts) and neither part holds earlier text. A revision of ours starts with our mark
 // (objects/append.ts), or, written before the mark, holds nothing but our notes. A signed file keeps every revision,
 // whose history is what its signature covers.
 import type { ObjRef } from "@agentic-office/types";
 import {
+  bytesOf,
+  daSize,
   dictOf,
   keyOf,
   nameOf,
   openObjects,
   ourRevision,
+  pdfStr,
   refOf,
   refParts,
   sameValue,
+  withDaSize,
+  withKey,
   type ObjectChange,
   type ObjectDoc,
   type PdfDict,
@@ -151,14 +158,56 @@ function sameObject(a: PdfValue | null, b: PdfValue | null): boolean {
   );
 }
 
+/** A widget a fit drew at another size than the form sets it: as drawn, and with its /DA at the form's size. */
+interface Fitted {
+  readonly ref: ObjRef;
+  readonly drawn: PdfValue;
+  readonly atForm: PdfValue;
+}
+
+/** Each widget of `keep` whose own /DA a fit set off the size the form sets it (`formSizes`). */
+function fittedOf(
+  doc: ObjectDoc,
+  keep: ReadonlySet<ObjRef>,
+  formSizes: ReadonlyMap<ObjRef, number>,
+): Fitted[] {
+  return [...formSizes].flatMap(([ref, form]) => {
+    const drawn = keep.has(ref) ? doc.get(ref) : null;
+    const da = bytesOf(keyOf(drawn, "DA"));
+    const size = da === null ? null : daSize(String.fromCharCode(...da));
+    const back = da === null ? null : withDaSize(da, form);
+    if (drawn === null || back === null || size === null || Math.abs(size - form) < 1e-6) return [];
+    return [{ ref, drawn, atForm: withKey(drawn, "DA", pdfStr(back)) }];
+  });
+}
+
+/** `whole` followed by one update of ours that writes each widget of `fitted` as drawn; `whole` when there are none. */
+async function drawnAfter(
+  whole: Uint8Array,
+  fitted: readonly Fitted[],
+): Promise<Uint8Array | null> {
+  if (fitted.length === 0) return whole;
+  const r = await openObjects(whole);
+  if (!r.ok) return null;
+  return r.doc.append(fitted.map((f) => ({ ref: f.ref, value: f.drawn, why: "fill" }))).bytes;
+}
+
 /**
- * The file written whole: every object its trailer still reaches, at its latest, under its own number, in one
- * revision with no earlier one, an encrypted file sealed with its own key, so nothing an update replaced or removed
- * stays in it. Null when the bytes written do not read back with each of those objects and the trailer as they were.
+ * The file written whole: every object its trailer still reaches, at its latest, under its own number, with no earlier
+ * revision, an encrypted file sealed with its own key, so nothing an update replaced or removed stays in it. A widget
+ * a fit drew off the form's size (`formSizes`, read/form-sizes.ts) is written at the form's size, then as drawn in one
+ * update of ours, so a later save still reads the form's size in the revision before ours; with none, the file is one
+ * revision. Null when the bytes written do not read back with each object and the trailer as they were.
  */
-export async function wholeOf(doc: ObjectDoc): Promise<Uint8Array | null> {
+export async function wholeOf(
+  doc: ObjectDoc,
+  formSizes: ReadonlyMap<ObjRef, number> = new Map(),
+): Promise<Uint8Array | null> {
   const keep = reachable(doc);
-  const bytes = doc.rewrite(keep, []);
+  const fitted = fittedOf(doc, keep, formSizes);
+  const atForm = fitted.map((f) => ({ ref: f.ref, value: f.atForm, why: "fill" as const }));
+  const bytes = await drawnAfter(doc.rewrite(keep, atForm), fitted);
+  if (bytes === null) return null;
   const r = await openObjects(bytes);
   if (!r.ok) return null;
   const trailer = ["Root", "Info", "ID", "Encrypt"].every((k) => {

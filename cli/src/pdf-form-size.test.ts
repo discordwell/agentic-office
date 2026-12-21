@@ -103,6 +103,43 @@ it("sets a size an earlier save stored smaller back to the form's when the new v
   expect(lineOf(said.text, "Code")).toContain("text size set back to the form's 10 pt");
 });
 
+/** Count: a box 270 by 32 pt that wraps, set at 10.5 pt, holding a value that is not the form's own. */
+const countForm = (): Uint8Array =>
+  pdfBytes([
+    "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R] /DA (0 g /Helv 10.5 Tf) /DR << /Font << /Helv 5 0 R >> >> >> >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> /Annots [6 0 R] >>",
+    stream("", "BT /F1 10.5 Tf 72 702 Td (Count) Tj ET"),
+    HELV,
+    "<< /FT /Tx /T (count) /Ff 4096 /DA (0 g /Helv 10.5 Tf) /V (half a crate) /Sub#74ype /Widget /P 3 0 R /F 4 /R#65ct [150 690 420 722] >>",
+  ]);
+const LONG =
+  "forty crates of early pears, twelve of late ones, nine of the small sour kind and three more that no one could put a name to";
+
+it("draws a short value at the form's size again after a long one, written whole, was drawn smaller", async () => {
+  const file = written("Count.pdf", countForm());
+  await runAo(["open", file], {});
+  fill(file, { Count: LONG });
+  const long = await runAo(["save", file], {});
+  expect(long.text).toMatch(/written whole/u);
+  expect(daSize(file, 6)).toBeLessThan(10.5);
+
+  fill(file, { Count: "six crates" });
+  const short = await runAo(["save", file, "--close"], {});
+  expect({ exit: short.exit, size: daSize(file, 6) }).toEqual({ exit: 0, size: 10.5 });
+  expect(lineOf(short.text, "Count")).toContain("text size set back to the form's 10.5 pt");
+
+  // The same holds when the folder is closed between the two saves.
+  await runAo(["open", file], {});
+  fill(file, { Count: LONG });
+  expect((await runAo(["save", file, "--close"], {})).exit).toBe(0);
+  await runAo(["open", file], {});
+  fill(file, { Count: "two crates" });
+  const reopened = await runAo(["save", file], {});
+  expect(daSize(file, 6)).toBe(10.5);
+  expect(lineOf(reopened.text, "Count")).toContain("text size set back to the form's 10.5 pt");
+});
+
 it("draws a box at the size its own /DA sets, under a larger one of the form or of a box beside it", async () => {
   // The form's /DA sets 12 pt, which Account holder takes; Reference and Account set their own 8 pt.
   const file = written(

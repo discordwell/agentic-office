@@ -444,7 +444,7 @@ function headLine(f: SaveFacts, last: PdfApplied | undefined, asked: boolean): s
   // replaced or removed something writes it whole.
   const where =
     last.write === "compacted"
-      ? "with the file written whole as one revision, so no earlier value or note text that this save or an earlier one replaced or removed stays in it"
+      ? "with the file written whole from what it holds now, so no earlier value or note text that this save or an earlier one replaced or removed stays in it"
       : last.folded
         ? "with your earlier saves in one revision after the file as it came in, which is unchanged"
         : `in one revision added after the file's first ${last.written?.prefixBytes.toLocaleString("en-US") ?? "?"} bytes, which are unchanged`;
