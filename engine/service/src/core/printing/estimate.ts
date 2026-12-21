@@ -172,9 +172,7 @@ export function pagesAcross(
   right: number,
 ): number[] {
   if (sheet.print.fitWidth) return [1];
-  const paper = PAPERS[sheet.paper.size] ?? LETTER;
-  const m = sheet.paper.margins;
-  const room = (sheet.print.landscape ? paper.h : paper.w) - (m.left + m.right) * 72;
+  const room = roomOf(sheet).w;
   const ext = extentOf(model, sheet);
   const span = [Math.min(left, ext.left), Math.max(right, ext.right)] as const;
   const across = acrossOf(sheet, span, room, sheet.paper.scale ?? 100);
@@ -200,12 +198,18 @@ function widthOf(
   return { scale, across: acrossOf(sheet, [left, right], room, scale) };
 }
 
+/** A page's room between its margins, in points, on the sheet's paper as it is turned. */
+export function roomOf(sheet: SheetModel): { readonly w: number; readonly h: number } {
+  const paper = PAPERS[sheet.paper.size] ?? LETTER;
+  const [w, h] = sheet.print.landscape ? [paper.h, paper.w] : [paper.w, paper.h];
+  const m = sheet.paper.margins;
+  return { w: w - (m.left + m.right) * 72, h: h - (m.top + m.bottom) * 72 };
+}
+
 export function printEstimate(model: WorkbookModel, sheet: SheetModel): PrintEstimate {
   const paper = PAPERS[sheet.paper.size] ?? LETTER;
   const landscape = sheet.print.landscape;
-  const [w, h] = landscape ? [paper.h, paper.w] : [paper.w, paper.h];
-  const m = sheet.paper.margins;
-  const room = { w: w - (m.left + m.right) * 72, h: h - (m.top + m.bottom) * 72 };
+  const room = roomOf(sheet);
   const ext = extentOf(model, sheet);
   const wide = widthOf(sheet, [ext.left, ext.right], room.w);
   const across = wide.across;
