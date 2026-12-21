@@ -51,6 +51,11 @@ function whyHeld(c: Change, held: readonly string[], holds: Holds): string {
     const line = at === undefined ? "the row's line" : `the row's line on ${where(at)}`;
     return `${line}, which moves {${held[0] ?? ""}} here, is not written, so its colour is not set either: fix that line, then save again`;
   }
+  if (c.tool === "deck.slides" && "delete" in c.op) {
+    const at = holds.get(held[0] ?? "");
+    const line = at === undefined ? "another slide's file" : where(at);
+    return `{${held[0] ?? ""}} of this slide stands on ${line}, which a save does not write there, so the slide stays and its file is back: write a new piece there as that line says, then delete this file again`;
+  }
   if ("deleteRow" in c.op) {
     const at = holds.get(held[0] ?? "");
     const line =

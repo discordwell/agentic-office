@@ -289,10 +289,11 @@ async function saved(
         ? layCopies(p, mine, base, layout, sent.made)
         : NO_COPIES;
     const unconfirmed = read.putBack ? [] : said;
-    // A refusal names a new slide's file by the name the layout gave it (keptFiles).
-    const problems = left.map((q) => {
+    // A refusal names a new slide's file by the name the layout gave it (keptFiles); a copy's line, in its second pass.
+    const problems = left.flatMap((q) => {
+      if (onto.answered.has(q.at.file)) return [];
       const to = moved.get(q.at.file);
-      return to === undefined ? q : { ...q, at: { ...q.at, file: to } };
+      return to === undefined ? [q] : [{ ...q, at: { ...q.at, file: to } }];
     });
     const receipt = told(p, base, layout, { ...diff, problems }, {
       sent: done,
@@ -316,14 +317,17 @@ async function saved(
       : close
         ? { ...NO_DRAWINGS, lines: [`The slides this save changed are not drawn, as it closes the folder: ao look "${p.file}" draws them.`] }
         : await drawSlides(read.turned.t, p.file, touched, { env, limit, lower: receipt.lower });
+    // A slide whose deletion was not written stands (waits.ts).
+    const stand = new Set(layout.base.slides.map((s) => s.anchor));
+    const deleted = new Set([...diff.deleted].filter((a) => !stand.has(a)));
     const gone =
-      diff.deleted.size === 0 || after === before
+      deleted.size === 0 || after === before
         ? []
         : goneSlides(
             (await new DiskVersionDoor(p, host.file, null).read(host.file, before)).bytes,
             p.file,
             base,
-            diff.deleted,
+            deleted,
           );
     const text = [receipt.text, ...gone, ...unmapped, ...drawn.lines].join("\n");
     return {
@@ -339,7 +343,7 @@ async function saved(
   }
 }
 
-const NO_COPIES: CopiedOnto = { texts: new Map(), unmapped: [] };
+const NO_COPIES: CopiedOnto = { texts: new Map(), answered: new Set(), unmapped: [] };
 
 /** The slides a save's lines ask to change, by anchor, written or not. */
 const askedOf = (diff: FolderDiff, base: DeckBase): string[] => [

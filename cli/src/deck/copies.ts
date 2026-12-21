@@ -12,6 +12,8 @@ const anchorsOf = (text: string): string[] =>
 export interface CopiedOnto {
   /** Each new slide's file, with the copy's text in the new slide's anchors, where it asks for more. */
   readonly texts: ReadonlyMap<string, string>;
+  /** The agent's files those texts are of, whose lines the second pass answers for. */
+  readonly answered: ReadonlySet<string>;
   /** The copies that ask more than their words whose slide did not copy unit for unit, by the agent's file. */
   readonly unmapped: readonly string[];
 }
@@ -23,6 +25,7 @@ export function copiedOnto(
   made: ReadonlyMap<string, string>,
 ): CopiedOnto {
   const texts = new Map<string, string>();
+  const answered = new Set<string>();
   const unmapped: string[] = [];
   for (const [file, anchor] of made) {
     const copy = mine.get(file);
@@ -44,7 +47,9 @@ export function copiedOnto(
       const b = to.get(a);
       return b === undefined ? m : `{${b}}`;
     });
-    if (onto !== now) texts.set(fresh.file, onto);
+    if (onto === now) continue;
+    texts.set(fresh.file, onto);
+    answered.add(file);
   }
-  return { texts, unmapped };
+  return { texts, answered, unmapped };
 }

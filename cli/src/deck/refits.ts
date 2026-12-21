@@ -10,7 +10,7 @@ import {
 import { sameBox, sameInch, type Change } from "./change.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
 
-const boxText = (b: InchBox): string =>
+export const boxText = (b: InchBox): string =>
   `x ${b.x.toFixed(2)} y ${b.y.toFixed(2)} w ${b.w.toFixed(2)} h ${b.h.toFixed(2)}`;
 
 /** The anchors a written change placed, members of a placed group included, and the slides it laid out anew. */

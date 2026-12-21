@@ -8,6 +8,7 @@ import { COMES, comesWhy, type Placing } from "./comes.ts";
 import { copyRoute } from "./kinds.ts";
 import { chartFill, chartUnsent } from "./new-chart.ts";
 import { misplaced } from "./misplaced.ts";
+import { anchorsUnder } from "./waits.ts";
 
 /** What stands for a new slide's anchor in a follow-up op until its add has run. */
 export const newToken = (file: string): string => `@new:${file}`;
@@ -189,9 +190,11 @@ function linesOf(
     const theirs = piece.anchor !== null && foreign.has(piece.anchor);
     const p = asNew(piece, places, theirs);
     if (p === null) {
+      // A piece of another slide stays there: that slide's deletion waits for this line (diff-deck.ts).
       problems.push({
         at: { file, line: piece.line, lines: blockLines([piece]) },
         why: notNew(piece, theirs, layout, base),
+        ...(theirs ? {} : { holds: anchorsUnder([piece]) }),
       });
       continue;
     }

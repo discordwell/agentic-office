@@ -14,10 +14,13 @@ import { nameOf } from "./kinds.ts";
 import { shapeCopy } from "./shape-copy.ts";
 import { heldBack, waitingForNew } from "./replaces.ts";
 import { anchorsUnder } from "./waits.ts";
+import { elsewhere, type Homes } from "./elsewhere.ts";
 
 export interface SlideCtx extends PieceCtx {
   /** Where each piece is now, by anchor: the file it is in. */
   readonly piecesNow: ReadonlyMap<string, string>;
+  /** Each base piece's slide, by anchor. */
+  readonly homes: Homes;
   readonly title: string | null;
   readonly layouts: Readonly<Record<string, readonly string[]>>;
   /** The slide number, date and footer placeholders each layout places; null where the base does not say. */
@@ -31,18 +34,14 @@ export interface SlideCtx extends PieceCtx {
 /**
  * Each piece on no line of the folder now; a group's members go with it, so only a staying group's are named. A piece
  * whose paragraphs moved to another goes after the slides' other ops, since its delete takes its paragraphs with it.
+ * A piece whose line is on another slide's file stays: that line is refused there (elsewhere.ts).
  */
-function deletions(c: SlideCtx, base: SlideDoc, problems: Problem[]): Change[] {
+function deletions(c: SlideCtx, base: SlideDoc): Change[] {
   const out: Change[] = [];
   const visit = (ps: readonly PieceNode[]): void => {
     for (const p of ps) {
       const a = p.anchor ?? "";
       const where = c.piecesNow.get(a);
-      if (where !== undefined && where !== c.file)
-        problems.push({
-          at: { file: where, line: null },
-          why: `{${a}} is a piece of ${c.file}: a piece does not move to another slide; write a new one there and delete this one`,
-        });
       // Its paragraphs and cells on other lines now, which those lines take elsewhere, and its members written out
       // of it on this slide's lines (regrouped).
       const moved = allPieces([p]).flatMap((x) => [
@@ -286,7 +285,8 @@ export function slideChanges(
   folder: SlideDoc,
   problems: Problem[],
 ): Change[] {
-  const mine = misplaced(c.file, whole, folder, problems);
+  const ours = elsewhere(c.file, c.slide, folder, c.homes, problems);
+  const mine = misplaced(c.file, whole, ours, problems);
   // A placeholder whose line this save deletes holds no place and takes no words: a box or a new line may take its place.
   const stays = new Set(mine.pieces.map((p) => p.anchor));
   const kept = { ...whole, pieces: whole.pieces.filter((p) => stays.has(p.anchor)) };
@@ -329,7 +329,7 @@ export function slideChanges(
   );
   const changes = [
     ...staying.flatMap(([b, n]) => pieceChanges(c, b, n, problems)),
-    ...heldBack(c.file, base, deletions(c, base, problems), refused, problems),
+    ...heldBack(c.file, base, deletions(c, base), refused, problems),
     ...notesChanges(c, base, now, problems),
     ...boxes.changes,
     ...named.flatMap((p) => placeholderFill(c, kept, whole, mine, p, boxes.done, problems)),

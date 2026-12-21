@@ -23,6 +23,7 @@ import { comesBack } from "./placeholders.ts";
 import { kindsHeld } from "./kinds.ts";
 import { waitingElsewhere, type Staying } from "./replaces.ts";
 import { landings, sectionOps, splitOf, type Placed } from "./sections.ts";
+import { elsewhere, homesOf } from "./elsewhere.ts";
 
 export interface FolderDiff {
   readonly changes: readonly Change[];
@@ -161,6 +162,13 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
   const kept = new Set(now.flatMap((x) => (x.slide === null ? [] : [x.slide.anchor])));
   const deleted = new Set(base.slides.filter((s) => !kept.has(s.anchor)).map((s) => s.anchor));
   const staying = now.filter((x) => x.slide !== null);
+  const homes = homesOf(
+    base.slides.flatMap((slide) => {
+      const d = baseDocs.get(slide.file);
+      return d === undefined ? [] : [{ slide, doc: d.doc }];
+    }),
+    deleted,
+  );
   const piecesNow = new Map(
     staying.flatMap((x) =>
       allPieces(x.doc.pieces).flatMap((p) =>
@@ -223,6 +231,7 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
       cells,
       cellsNow,
       piecesNow,
+      homes,
       title: s.title,
       layouts: base.layouts,
       footers: base.footers,
@@ -235,9 +244,14 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
     changes.push(...slideChanges(ctx, was, x.doc, problems));
     sides.push({ file: x.file, base: was, now: x.doc });
   }
-  for (const s of base.slides.filter((x) => deleted.has(x.anchor)))
-    changes.push(
-      change(
+  // A deleted slide's piece whose line stands on another file is not written there (elsewhere.ts): the slide waits.
+  const standing = new Set(now.flatMap((x) => allPieces(x.doc.pieces).map((p) => p.anchor)));
+  for (const s of base.slides.filter((x) => deleted.has(x.anchor))) {
+    const away = allPieces(baseDocs.get(s.file)?.doc.pieces ?? []).flatMap((p) =>
+      p.anchor !== null && standing.has(p.anchor) ? [p.anchor] : [],
+    );
+    changes.push({
+      ...change(
         { file: s.file, line: null },
         `slide {${s.anchor}} deleted: ${titleOf(s)}`,
         "deck.slides",
@@ -245,7 +259,9 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
         [s.anchor],
         s.anchor,
       ),
-    );
+      ...(away.length > 0 ? { waits: away } : {}),
+    });
+  }
   const wasOf: WasOf = (s) => baseDocs.get(s.file)?.doc;
   const moves = orderOps(base, now, wasOf);
   changes.push(...moves, ...hides(now, wasOf));
@@ -277,6 +293,8 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
         op: { ...dup.op, ...("after" in after && after.after !== "start" ? after : {}) },
       });
       added.set(x.file, titleIn(x.doc, original, of.title));
+      // Its lines of other slides' pieces hold those pieces' slides here; its second pass says them (verbs.ts).
+      elsewhere(x.file, of.anchor, x.doc, homes, problems);
       return;
     }
     const from = problems.length;
