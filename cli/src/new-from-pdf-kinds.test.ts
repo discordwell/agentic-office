@@ -139,6 +139,14 @@ describe("pages with no words", () => {
     );
     expect(m.words).toEqual(fixtureWords("table.txt"));
   }, MS);
+
+  it("two scans after a page of words: both named, in the plural", async () => {
+    const m = await made("scans.pdf");
+    expect(m.out.text).toContain(
+      "Pages 2 and 3 are pictures of pages (scans): none of their words are in the Word file, and the pages are not in it as pictures either; reading them needs OCR, which ao does not do.",
+    );
+    expect(m.words).toEqual(fixtureWords("table.txt"));
+  }, MS);
 });
 
 describe("a PDF whose few words sit at the foot of its page, in a font it gives no name", () => {

@@ -47,10 +47,15 @@ export function saidOf(
     `${names.file}: made from ${names.source} (${plural(names.pages, "page")}): ${title}${plural(count("heading"), "heading")}, ${plural(count("paragraph"), "paragraph")}, ${plural(listCount(blocks), "list")}.`,
     `Its page set-up is the PDF's: ${setupWords(setup).replace(" · ", ", ")}${body === null ? "" : `; body text ${body}`}.`,
   ];
-  if (not.scans.length > 0)
+  if (not.scans.length > 0) {
+    const [are, scans, their, pages, pictures] =
+      not.scans.length === 1
+        ? ["is a picture of a page", "a scan", "its", "page is", "a picture"]
+        : ["are pictures of pages", "scans", "their", "pages are", "pictures"];
     out.push(
-      `${pagesFirst(not.scans)} ${not.scans.length === 1 ? "is a picture of a page" : "are pictures of pages"} (${not.scans.length === 1 ? "a scan" : "scans"}): none of ${not.scans.length === 1 ? "its" : "their"} words are in the Word file, and the ${not.scans.length === 1 ? "page is" : "pages are"} not in it as a picture either; reading them needs OCR, which ao does not do.`,
+      `${pagesFirst(not.scans)} ${are} (${scans}): none of ${their} words are in the Word file, and the ${pages} not in it as ${pictures} either; reading them needs OCR, which ao does not do.`,
     );
+  }
   for (const t of not.tables)
     out.push(
       `The table on page ${t.page} (${plural(t.rows, "row")}) is written as paragraphs, a row a paragraph, its cells apart by tabs: rebuild it as a table in body.md.`,
