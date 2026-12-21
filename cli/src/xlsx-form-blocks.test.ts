@@ -1,6 +1,7 @@
 // A sheet laid out as a form, label rows, a small table with its header in the middle, then more label rows and the
 // signatures: the sheet's file heads the table alone as a block, with the row that heads its columns, and a save that
-// fills a figure beside its label is not told that the row leaves the table's columns empty.
+// fills a figure beside its label is not told that the row leaves the table's columns empty. Labels beside their values
+// are no table: a year or a date beside the first of them heads no column.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -79,5 +80,37 @@ describe("a sheet laid out as a form", () => {
     expect(saved.exit).toBe(0);
     for (const { at, n } of cells) expect(saved.text).toContain(`${at} (empty) → ${n}`);
     expect(saved.text).not.toContain("leaves");
+  });
+
+  const PLAIN: XStyle = {};
+  const DAY: XStyle = { numFmt: "d mmm yyyy" };
+  it.each([
+    ["a year over a rate, a month and a fee", [[2031, PLAIN], [0.04, { numFmt: "0.00%" }], [6, PLAIN], [40, { numFmt: "$#,##0" }]]],
+    ["a day over other days", [[48000, DAY], [48031, DAY], [48060, DAY], [48091, DAY]]],
+  ] as const)("has labels beside their values, %s, a cell a line and headed by none of them", async (_, values) => {
+    const s = new XSheet("Skep");
+    ["Season", "Swarm rate", "Lift month", "Hive fee"].forEach((v, k) => {
+      const [n, style] = values[k] ?? [0, PLAIN];
+      s.line(3 + k, 1, [{ v }, { v: n, s: style }]);
+    });
+    s.put(8, 1, { v: "Hives by row", s: LABEL });
+    s.line(9, 1, ["Row", "Hives", "Note"].map((v) => ({ v, s: HEAD })));
+    [["North", 4, "old"], ["South", 7, "new"], ["West", 3, "new"]].forEach((row, k) => s.line(10 + k, 1, row.map((v) => ({ v }))));
+    const file = bookFile("Skep.xlsx", [s]);
+    expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
+    const path = join(`${file}.ao`, "sheets", "Skep.md");
+    expect(blocks(path)).toEqual(["## A9:C12: a row a line, its cells in columns A to C · header row 9"]);
+    expect(readFileSync(path, "utf8")).toMatch(/^A3: Season\nB3: /mu);
+  });
+
+  it("has a table of one year's figures headed by the row that names the year", async () => {
+    const s = new XSheet("Skep");
+    s.line(3, 1, [{ v: "Honey" }, { v: 2031 }]);
+    ["Spring", "Summer", "Autumn"].forEach((v, k) => s.line(4 + k, 1, [{ v }, { v: 120 + k, s: { numFmt: "#,##0" } }]));
+    const file = bookFile("Skep.xlsx", [s]);
+    expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
+    expect(blocks(join(`${file}.ao`, "sheets", "Skep.md"))).toEqual([
+      "## A3:B6: a row a line, its cells in columns A to B · header row 3",
+    ]);
   });
 });
