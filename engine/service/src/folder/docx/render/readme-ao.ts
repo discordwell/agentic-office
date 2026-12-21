@@ -62,7 +62,7 @@ export const CAN_AO: Partial<Record<DocOp["op"], string | null>> = {
   set_properties: null,
 };
 export const TAGS_AO =
-  "A line takes the style its [ ] names, as [Title], a built-in one added if absent.";
+  "A line takes the style its [ ] names, as [Title], a built-in added if absent.";
 /**
  * ao's styles.md shows and takes a style's font, size and colour (diff/styles.ts); its new words show as their line
  * shows them (FACES), and a new line copies a line it names whole (diff/like.ts, NewBlock.copy). A table's rows are
@@ -87,17 +87,17 @@ export const SPACING_AO =
  * ao's lines show a paragraph's own look where it differs from its style's, its indent and tab stops, its language,
  * and a table's column widths (said in TABLES_AO), each set there too. A long table kept whole moves to a new page
  * whole and can leave much of a page empty, so it keeps its last two rows together instead, as a save does
- * (diff/table-keep.ts).
+ * (diff/table-keep.ts). Each [ ] is typed as it stands here, its N a number: no word of it is a gloss.
  */
 export const OWN_LOOK_AO =
-  "A paragraph's own look is in its [ ]: [indent N pt · hanging N pt · tabs N pt right dotted · keep lines together · lang es-ES]; a table's, its style and [kept on one page (past 5 rows, last 2) · rows not split · cells N pt after].";
+  "A paragraph's own look is in its [ ]: [indent N pt · hanging N pt · tabs N pt right dotted · keep lines together · lang es-ES]; a table's, its style and [kept on one page · rows not split · cells N pt after], past 5 rows [last rows kept].";
 /**
  * A table cut and pasted is saved as a new table like the old one (diff/replace.ts); a moved paragraph's new block
  * copies the old one's own look (NewBlock.copy), in a cell too (diff/cell-made.ts); a moved row is a new row like it
  * (diff/row-new.ts).
  */
 export const MOVES_AO =
-  "To move a line or table, cut it, anchors and ⟦table⟧ line too, and paste it where it goes, a cell too.";
+  "To move a line or table, cut it, anchors and ⟦table⟧ line too, paste it where it goes, a cell too.";
 /**
  * Restructuring, and a length met by cutting what matters least, the look kept. Pages are as LibreOffice lays them
  * out, and Word sets the same text a little longer, so a page count or number in a reply is not exact. A fault ao
