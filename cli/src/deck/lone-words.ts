@@ -40,6 +40,8 @@ export interface Before {
   readonly cells: ReadonlyMap<string, string>;
   /** The anchors the save's changed lines name. */
   readonly changed: ReadonlySet<string>;
+  /** How far past its box each piece's words ran onto nothing at ao open, by its anchor (onto-nothing.ts). */
+  readonly quiet: ReadonlyMap<string, number>;
 }
 
 /**
@@ -48,6 +50,7 @@ export interface Before {
 export function beforeOf(
   files: readonly string[],
   changed: ReadonlySet<string> = new Set(),
+  quiet: ReadonlyMap<string, number> = new Map(),
 ): Before {
   const widths = new Map<string, number>();
   const lines = new Map<string, string[]>();
@@ -69,7 +72,7 @@ export function beforeOf(
         for (const m of raw.matchAll(CELL)) cells.set(m[1] ?? "", m[2] ?? "");
     }
   }
-  return { widths, lines, cells, changed };
+  return { widths, lines, cells, changed, quiet };
 }
 
 /** The one or two words a paragraph of WORDS or more leaves alone on its last line; null where it leaves none. */

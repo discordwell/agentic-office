@@ -28,7 +28,7 @@ import {
 } from "@agentic-office/service/ao/deck";
 import { backsOf, changedBy } from "./backs.ts";
 import { q } from "./change.ts";
-import { hairOver, hairRoom, ontoNothing } from "./onto-nothing.ts";
+import { hairOver, hairRoom, noFarther, ontoNothing, oversOf } from "./onto-nothing.ts";
 import { emptyBands } from "./bands.ts";
 import { colorFacts, nameOf, type BehindCtx, type WordsOn } from "./behind.ts";
 import { drawnFacts, inkSeen, slideFit } from "./drawn.ts";
@@ -192,6 +192,8 @@ export interface Departed {
   readonly deckLines: readonly string[];
   /** Each slide's bands of its content area with no ink, by its anchor (bands.ts). */
   readonly bands: ReadonlyMap<string, string>;
+  /** How far past its box each piece's words run onto nothing with no ⚑, by its anchor: ao open keeps it. */
+  readonly quiet: ReadonlyMap<string, number>;
 }
 
 /** The words' colours most text pieces have, which only the other pieces' lines name. */
@@ -247,9 +249,9 @@ export function withDepartures(
   was: Before | null = null,
 ): Departed {
   const opened = openPackage(bytes, DEFAULT_LIMITS, ["presentation"]);
-  if (!opened.ok) return { x, deckLines: [], bands: new Map() };
+  if (!opened.ok) return { x, deckLines: [], bands: new Map(), quiet: new Map() };
   const deck = readDeck(opened.doc);
-  if (!deck.ok) return { x, deckLines: [], bands: new Map() };
+  if (!deck.ok) return { x, deckLines: [], bands: new Map(), quiet: new Map() };
   const texts = new Map(
     packageParts(opened.doc).map((part) => [part.name as string, part.xml?.text ?? ""] as const),
   );
@@ -317,13 +319,15 @@ export function withDepartures(
   const hair = new Set(fits.flatMap((sf) => (sf === null ? [] : [...hairRoom(deck.model, sf)])));
   const models = new Map(pairs.map(([v, m]) => [v, m] as const));
   const seen = inkSeen(deck.model, pairs, ink, drawn);
-  // Words past an unseen box onto nothing are no fault a viewer sees: a ⚑ only where a save made the piece so. An
-  // overflow within ao's measuring error that a hair's more room holds is none on any piece.
+  // Words past an unseen box onto nothing are no fault a viewer sees: a ⚑ only where a save made the piece so or its
+  // words run farther. An overflow within ao's measuring error that a hair's more room holds is none on any piece.
+  const asWas = (v: PieceView): boolean => !changedBy(v, was) || noFarther(was?.quiet, v);
   const quiet = (v: PieceView): boolean => {
     const m = models.get(v);
     if (m === undefined) return false;
-    return (nothing.has(m) && !changedBy(v, was)) || (hair.has(m) && hairOver(v.fit));
+    return (nothing.has(m) && asWas(v)) || (hair.has(m) && hairOver(v.fit));
   };
+  const still = pairs.filter(([v, m]) => nothing.has(m) && asWas(v)).map(([v]) => v);
   const grown = (v: PieceView): FolderPiece => {
     const [title, look, lone] = [titles.get(v), looks.get(v), loneBy.get(v)];
     const m = models.get(v);
@@ -379,7 +383,7 @@ export function withDepartures(
     ),
   );
   const lines = x.lines.map((l) => ({ ...l, flags: l.flags + (more.get(l.anchor) ?? 0) }));
-  return { x: { ...x, slides, lines }, deckLines, bands };
+  return { x: { ...x, slides, lines }, deckLines, bands, quiet: oversOf(still) };
 }
 
 /** An image part, a PNG or a JPEG, read once a deck for its mean colours: a master's picture is behind every slide. */

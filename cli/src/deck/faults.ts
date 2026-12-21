@@ -181,11 +181,17 @@ const OpenedSchema = z.strictObject({
   fits: z.optional(z.array(z.tuple([z.string(), z.string()]))),
   /** Each piece's place, x and y in inches. */
   places: z.optional(z.array(z.tuple([z.string(), z.tuple([z.number(), z.number()])]))),
+  /** How far past its box each piece's words ran onto nothing, with no ⚑, in EMU (onto-nothing.ts). */
+  quiet: z.optional(z.array(z.tuple([z.string(), z.number()]))),
 });
 const openedPath = (p: Paths): string => join(p.state, "deck-opened.json");
 
 /** The faults and ⚑ of the deck as ao open laid it out, kept until the folder is closed: the first open's stay. */
-export function keepOpened(p: Paths, b: DeckBase): void {
+export function keepOpened(
+  p: Paths,
+  b: DeckBase,
+  quiet: ReadonlyMap<string, number> = new Map(),
+): void {
   if (existsSync(openedPath(p))) return;
   const flags = largestByKey(
     b.slides.flatMap((s) =>
@@ -199,9 +205,13 @@ export function keepOpened(p: Paths, b: DeckBase): void {
   const places = b.slides.flatMap((s) =>
     [...placesOf(b.files[s.file] ?? "")].map(([a, at]) => [a, [at.x, at.y]] as const),
   );
-  const record = { schema: 1, faults: [...sizesOf(b)], flags: [...flags], fits, places };
+  const record = { schema: 1, faults: [...sizesOf(b)], flags: [...flags], fits, places, quiet: [...quiet] };
   writeAtomic(openedPath(p), `${JSON.stringify(record)}\n`);
 }
+
+/** How far past its box each piece's words ran onto nothing at ao open, by its anchor; none where no open kept it. */
+export const quietAtOpen = (p: Paths): Map<string, number> =>
+  new Map(readJson(openedPath(p), OpenedSchema)?.quiet ?? []);
 
 /** Whether an overflow keyed by its piece's anchor is one ao open's deck had: the piece's words and box as then. */
 const overflowAtOpen = (fits: ReadonlyMap<string, string>, anchor: string, now: string): boolean =>

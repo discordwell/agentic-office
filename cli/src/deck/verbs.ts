@@ -46,7 +46,7 @@ import {
   type Layout,
 } from "./folder.ts";
 import { keptFiles, openedLines } from "./lines.ts";
-import { keepOpened, stillOpen } from "./faults.ts";
+import { keepOpened, quietAtOpen, stillOpen } from "./faults.ts";
 import { lostIn } from "./lost.ts";
 import { told } from "./told.ts";
 import { andCarried, heldBy } from "./waits.ts";
@@ -94,7 +94,7 @@ async function laidOut(
   const x = await wholeProjection(t);
   await t.close(keep);
   const d = withDepartures(x, new Uint8Array(readFileSync(p.file)), was);
-  return layoutOf(version, d.x, { deckLines: d.deckLines, bands: d.bands });
+  return { ...layoutOf(version, d.x, { deckLines: d.deckLines, bands: d.bands }), quiet: d.quiet };
 }
 
 async function laidOutNow(p: Paths, host: HostRecord, env: NodeJS.ProcessEnv): Promise<Layout> {
@@ -131,7 +131,7 @@ export async function deckOpen(
       return said(2, `ao: ${p.name} cannot be opened: ${error.message}`);
     throw error;
   }
-  keepOpened(p, layout.base);
+  keepOpened(p, layout.base, layout.quiet);
   if (base === null) {
     writeLayout(p, layout);
     const first = fresh
@@ -244,6 +244,7 @@ async function saved(
     const was = beforeOf(
       Object.values(base.files),
       new Set(diff.changes.flatMap((c) => c.anchors)),
+      quietAtOpen(p),
     );
     const read = await passOutcome({
       p,

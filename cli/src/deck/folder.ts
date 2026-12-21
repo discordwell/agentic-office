@@ -114,6 +114,8 @@ export interface Layout {
   readonly charts: ReadonlyMap<string, string>;
   /** Each slide's bands of its content area with no ink, by its anchor, which a save's receipt names. */
   readonly bands: ReadonlyMap<string, string>;
+  /** How far past its box each piece's words run onto nothing with no ⚑, by its anchor (departs.ts). */
+  readonly quiet?: ReadonlyMap<string, number>;
 }
 
 function chartsOf(ps: readonly PieceView[], out: Map<string, string>): Map<string, string> {
