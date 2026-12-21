@@ -37,6 +37,8 @@ export interface ReadDoc extends DocSave {
   readonly marksOn: FolderDiff["marksOn"];
   /** The new lines an outline numbered (diff/outline.ts). */
   readonly outlined: FolderDiff["outlined"];
+  /** The new lines numbered by hand between a list's items (diff/lettered.ts). */
+  readonly lettered: FolderDiff["lettered"];
 }
 
 export async function readFolder(st: SessionState, d: DocFolder): Promise<ReadDoc> {
@@ -98,5 +100,6 @@ export async function readFolder(st: SessionState, d: DocFolder): Promise<ReadDo
     keeps: diff.keeps,
     newNotes: diff.newNotes,
     outlined: diff.outlined,
+    lettered: diff.lettered,
   };
 }

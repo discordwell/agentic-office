@@ -407,6 +407,9 @@ class SeqWalk {
       ...(set === null ? [] : [{ op: "set_list" as const, anchor: self, ...set }]),
       ...(style === null ? [] : [{ op: "set_style" as const, anchor: self, style }]),
       ...(leave ? [{ op: "set_list" as const, anchor: self, remove: true }] : []),
+      ...(this.seq.entries[k]?.lettered === undefined
+        ? []
+        : [{ op: "set_list" as const, anchor: self, remove: true, keepIndent: true }]),
       ...noteOps(this.seq.entries[k]?.notes, self),
     ];
     if (like === null && formats.length === 0)

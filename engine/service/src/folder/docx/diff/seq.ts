@@ -54,6 +54,11 @@ export interface Entry {
    * number typed, which a level the joined list lacks numbers in (SetList.form).
    */
   outline?: { readonly plan: OutlinePlan; readonly level: number; readonly form: string };
+  /**
+   * A new line numbered by hand between a list's items, "47A.": the entry of the item ⟨47.⟩ it stands under, whose list
+   * it is made in and then leaves with the list's indent (lettered.ts), and its letters.
+   */
+  lettered?: { readonly after: number; readonly letters: string };
 }
 /** A header or footer a save gives a section, from 1, as a new line's [section N · first-page header] names it. */
 export interface NewPlace {

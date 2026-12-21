@@ -46,15 +46,23 @@ export interface Unit {
 export const cellDefaults = (blocks: readonly ProjectedBlock[]): Map<string, string> =>
   markerDefaults(blocks, true);
 
-/** Each style's count per marker key, and the one most body lines of that key have: it needs no tag. */
+/** The words of a line numbered by hand between a list's items, "47A.⇥Words" (diff/lettered.ts). */
+const LETTERED = /^\(?\S*[0-9][A-Za-z]{1,2}[.)]{0,2}⇥/u;
+
+/**
+ * Each style's count per marker key, and the one most body lines of that key have: it needs no tag. A line numbered by
+ * hand in its list's style is left out, so a plain line written after a few of them takes no list's style and indent.
+ */
 export function markerDefaults(
   blocks: readonly ProjectedBlock[],
   cells = false,
 ): Map<string, string> {
   const counts = new Map<string, Map<string, number>>();
+  const listed = new Set(blocks.flatMap((b) => (b.kind === "list_item" ? [b.style] : [])));
   for (const b of blocks) {
     if (!("text" in b) || (b.inCell !== null) !== cells || b.scope !== "body") continue;
     const key = markerKey(b);
+    if (key === "" && listed.has(b.style) && LETTERED.test(b.text)) continue;
     const per = counts.get(key) ?? new Map<string, number>();
     per.set(b.style, (per.get(b.style) ?? 0) + 1);
     counts.set(key, per);

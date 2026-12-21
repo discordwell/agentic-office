@@ -74,6 +74,7 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
     op.like ?? null,
     op.level ?? null,
     op.remove ?? false,
+    ...(op.keepIndent === true ? ["keep indent"] : []),
     ...(op.kind === undefined ? [] : [op.kind]),
     ...(op.outline === undefined ? [] : [[...op.outline]]),
     ...(op.form === undefined ? [] : [{ form: op.form }]),

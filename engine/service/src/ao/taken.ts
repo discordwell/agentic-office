@@ -7,6 +7,7 @@ import {
   type LineAt,
   type SaveReport,
 } from "@agentic-office/contracts/folder";
+import type { LineOfAnchor } from "./held-lines.ts";
 
 type Taken = Extract<FolderNote, { note: "look_taken" }>;
 
@@ -82,12 +83,39 @@ const countedLines = (notes: readonly FolderNote[]): string[] =>
     n.note === "table_counted" ? [`- note: ${where([n.at])}: ${tableCountedText(n.words)}`] : [],
   );
 
+type Renumbered = Extract<FolderNote, { note: "renumbered" }>;
+const isRenumbered = (n: FolderNote): n is Renumbered => n.note === "renumbered";
+
+/** Whether the save changed the number of an item: its words stay, so its block counts as unchanged. */
+export const numbersMoved = (notes: readonly FolderNote[]): boolean => notes.some(isRenumbered);
+
+/** One note line for the items whose numbers the save changed, by their lines now, since words may name one. */
+function renumberedLines(notes: readonly FolderNote[], lineOf: LineOfAnchor): string[] {
+  const said = notes.filter(isRenumbered).flatMap(({ items }) => {
+    const [first, last] = [items[0], items.at(-1)];
+    if (first === undefined || last === undefined) return [];
+    const [from, to] = [lineOf(first.anchor) ?? first.at, lineOf(last.anchor) ?? last.at];
+    if (first === last) return [`${where([from])}, ⟨${first.was}⟩, is now ⟨${first.now}⟩`];
+    const lines = from.line === to.line ? where([from]) : `${from.file} lines ${from.line}-${to.line}`;
+    return [
+      `${lines}, ⟨${first.was}⟩ to ⟨${last.was}⟩, are now ⟨${first.now}⟩ to ⟨${last.now}⟩`,
+    ];
+  });
+  return said.length === 0
+    ? []
+    : [`- note: this save changed the numbers of items: ${said.join("; ")}.`];
+}
+
 /**
  * The notes a receipt says in one line each, whatever it lists: look words new lines took, a table's count typed wrong,
- * quotes typed curly.
+ * items the save gave other numbers, quotes typed curly.
  */
-export const saidOnce = (r: Exclude<SaveReport, { outcome: "refused" }>): string[] => [
+export const saidOnce = (
+  r: Exclude<SaveReport, { outcome: "refused" }>,
+  lineOf: LineOfAnchor,
+): string[] => [
   ...takenLines(r.notes),
   ...countedLines(r.notes),
+  ...renumberedLines(r.notes, lineOf),
   ...typedLines(r),
 ];

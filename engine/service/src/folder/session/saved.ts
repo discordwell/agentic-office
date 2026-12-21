@@ -31,6 +31,7 @@ import { partialLanded, rewrittenOf, wholePart, type Part } from "./partial.ts";
 import type { ReadDoc } from "./read.ts";
 import { refusal } from "./refused.ts";
 import { renderDraft, type Rendered } from "./render.ts";
+import { numbersMoved } from "./numbers-moved.ts";
 import { leftPointing } from "./pointing.ts";
 import { keptLast, newNoteLines, replacedTables, sectionBlocks } from "./left-out.ts";
 import { keyOf } from "./key.ts";
@@ -183,6 +184,7 @@ async function readBack(
         taken,
         typed,
         numbers: new Map([...read.outlined].map(([at, o]) => [at, o.label])),
+        lettered: read.lettered,
       }),
     ];
     const before = read.doc.base;
@@ -280,6 +282,7 @@ export async function landed(
   const notesOf = (l: Landed): FolderNote[] => [
     ...saidNotes(l.read.notes, l.shown),
     ...leftPointing(l.before, l.rendered.base),
+    ...numbersMoved(l.before, l.rendered.base),
     ...l.taken,
   ];
   const notes: FolderNote[] = docs.flatMap((d) => {

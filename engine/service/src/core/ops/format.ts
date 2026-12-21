@@ -9,6 +9,7 @@ import { builtinShown, builtinStyle, builtinXml } from "../styles/builtins.ts";
 import { levelsMade } from "../styles/levels.ts";
 import { kindAt, newList, numberedForm, type ListKind } from "../styles/lists.ts";
 import { outlineLevels, typedNumbers } from "../styles/typed-numbers.ts";
+import { listIndent } from "../projection/describe.ts";
 import { unsafeShape } from "../revisions/read/refusal.ts";
 import { readRevision } from "../revisions/read/shape.ts";
 import { child, children, type Named, type Revision, type WPara } from "../wml/index.ts";
@@ -169,14 +170,19 @@ function resolveList(
   if (op.remove === true) {
     if (now === null) return refuse(already(index));
     const pStyle = p.styleId ?? sheet.defaultParagraph;
+    const indent = op.keepIndent === true ? listIndent(c.wdoc, p, pStyle) : null;
+    const right = p.para.right === undefined ? {} : { right: p.para.right };
+    const kept = indent === null ? {} : { props: { indent: { ...indent, ...right } } };
     return {
       ok: true,
       value: formatPlan(op, index, t, n, p, {
-        paragraph: { num: null, styleNumbers: styleNumbering(sheet, pStyle) !== null },
+        paragraph: { num: null, styleNumbers: styleNumbering(sheet, pStyle) !== null, ...kept },
         declared: { what: "list", text: blockText(t), list: null },
       }),
     };
   }
+  if (op.keepIndent !== undefined)
+    return refuse(issue(index, "keepIndent", "keepIndent with no remove", "remove beside it"));
   if (op.kind !== undefined) return resolveNewList(c, op, op.kind, index, t, n, p);
   if (op.numbers !== undefined)
     return refuse(issue(index, "numbers", "numbers with no kind", "kind number beside it"));

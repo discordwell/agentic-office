@@ -21,6 +21,7 @@ import { repairAnchors } from "./repair.ts";
 import { Places } from "./places.ts";
 import { readPlacements } from "./placements.ts";
 import { ownAsked, ownMade } from "./own-made.ts";
+import { readLettered } from "./lettered.ts";
 import { readLists } from "./lists.ts";
 import { checkSpine } from "./moves.ts";
 import { checkAnchors, seqOf } from "./seq.ts";
@@ -71,6 +72,8 @@ export interface FolderDiff {
   readonly marksOn: NoteNames["on"];
   /** The new lines an outline numbered, as "file:line", with their level and the number typed (outline.ts). */
   readonly outlined: ReadonlyMap<string, { readonly level: number; readonly label: string }>;
+  /** The new lines numbered by hand between a list's items, "47A.", as they are saved, by "file:line" (lettered.ts). */
+  readonly lettered: ReadonlyMap<string, readonly InlineToken[]>;
 }
 
 /**
@@ -145,6 +148,7 @@ export function diffFolder(
   const notes = readNotes(view, now, editable, names);
   const used = new Map<string, LineAt>();
   const outlinedLines: Outlined = new Map();
+  const lettered = new Map<string, readonly InlineToken[]>();
   const elsewhere = heldAtoms(view, now);
   const quotes = sw.voice === "ao" ? quoteKinds(base) : null;
   const places = new Places();
@@ -157,6 +161,7 @@ export function diffFolder(
     readPlacements(view, seq, into, owning);
     if (sw.expressible.has("set_list")) readOutlines(seq, outlinedLines, into);
     readLists(seq, into);
+    if (sw.expressible.has("set_list")) readLettered(seq, lettered);
     readLooks(seq);
     checkSpine(view, seq, into);
     lastLineMoves(view, seq, into);
@@ -202,5 +207,6 @@ export function diffFolder(
     keeps: out.keeps,
     newNotes: { lines: notes.lines, dropped: notes.dropped },
     outlined: outlinedLines,
+    lettered,
   };
 }

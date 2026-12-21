@@ -260,6 +260,8 @@ export interface ReadBack {
   readonly taken?: FolderNote[];
   /** The clause number typed on each line an outline numbered, by "file:line" (diff/outline.ts). */
   readonly numbers?: ReadonlyMap<string, string>;
+  /** The lines numbered by hand between a list's items, by "file:line": each has its item's style (diff/lettered.ts). */
+  readonly lettered?: ReadonlyMap<string, unknown>;
   /** Gets the lines whose saved line shows the label the save took off their words (read-lines.ts labelShown). */
   readonly typed?: TypedLabels;
 }
@@ -380,7 +382,7 @@ export function readsAsFolder(
       text === undefined
         ? differs(a, r, a.anchor === "new" ? undefined : wasBy.get(a.anchor), notes, {
             ...styleOf(r),
-            like: likeStyle(a, before),
+            like: o.lettered?.has(`${a.at.file}:${a.at.line}`) ? styleOf(r).now : likeStyle(a, before),
           })
         : decidedDiffers(a, r, text, notes);
     const d = seen ?? refDiffers(a, r, o.refreshed);

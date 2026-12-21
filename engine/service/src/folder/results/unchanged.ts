@@ -1,9 +1,9 @@
 // What a save proves it left as it was, from v1's surface facts over every batch's receipt: a story or part is
 // unchanged only when every receipt proves it so. "Every other block" is said unless a table row or column came or
 // went, which changes its table, a page change took a table with it, which changes its rows' cells, or a receipt
-// formatted a block no line changed, as a change of the document's language does the runs it re-marks: a block that
-// came or went moves the lines after it, which `rewritten` names, and changes no other block. A comment is said only
-// when its block did not change, nor, in a cell, its row or its table.
+// formatted a block the document had that no line changed, as a new language of the document does the runs it re-marks:
+// a block that came or went moves the lines after it, which `rewritten` names, and changes no other block. A comment is
+// said only when its block did not change, nor, in a cell, its row or its table.
 import type { Applied } from "@agentic-office/contracts";
 import type { FolderBase, FolderChange, Unchanged } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
@@ -67,7 +67,9 @@ export function unchangedOf(
       receipts.every(
         (r) =>
           r.notes.every((n) => n.note !== "table_refit") &&
-          r.changed.every((u) => u.change !== "format" || changed.has(u.anchor)),
+          r.changed.every(
+            (u) => u.change !== "format" || changed.has(u.anchor) || !base.blocks.has(u.anchor),
+          ),
       ),
     headersFooters: headers.length > 0 && headers.every((s) => proven(`story:${s}`)),
     footnotes: proven("story:fn") ? notes.footnotes : 0,

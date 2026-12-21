@@ -152,7 +152,7 @@ export type ListPlan =
   /** The list of a new heading of the line's run, by its entry, at the line's own level (outline.ts). */
   | { readonly joinNew: number };
 
-const isItemLine = (e: Entry | undefined): boolean =>
+export const isItemLine = (e: Entry | undefined): boolean =>
   e?.line.kind === "block" && e.line.marker?.m === "item";
 
 /** The nearest bulleted item of the document at this level, by distance from `index`. */
@@ -188,6 +188,9 @@ export function listPlan(
   // A line a clause number made a line of an outline takes the outline's list (outline.ts).
   const outlined = seq[index]?.outline?.plan;
   if (outlined !== undefined) return outlined;
+  // A line numbered by hand under an item is made in that item's list (lettered.ts).
+  const under = seq[index]?.lettered?.after;
+  if (under !== undefined) return joined(seq, under, level, moved);
   const kind = seq[index]?.kind ?? "bullet";
   const numbers = kind === "number" ? seq[index]?.numbers : undefined;
   const typed = numbers === undefined ? null : typedPlan(seq, index, level, numbers, moved);
@@ -281,7 +284,7 @@ function itemAbove(seq: readonly Entry[], index: number, level: number): number 
 }
 
 /** The number an item line shows: the one typed on it, else its list's label in the document. */
-function numberOf(e: Entry | undefined, moved: boolean): string | null {
+export function numberOf(e: Entry | undefined, moved: boolean): string | null {
   if (e?.typed !== undefined) return e.typed;
   const b = blockOf(e, moved);
   return b?.kind === "list_item" ? (b.list?.label ?? null) : null;
@@ -314,7 +317,7 @@ function itemRun(seq: readonly Entry[], index: number, level: number, moved: boo
 const listedAs = (e: Entry | undefined, moved: boolean): string | null =>
   numberOf(e, moved) ?? e?.outline?.form ?? (e?.kind === "number" ? "1." : "•");
 
-const levelOf = (e: Entry | undefined): number =>
+export const levelOf = (e: Entry | undefined): number =>
   e?.line.kind === "block" && e.line.marker?.m === "item" ? e.line.marker.level : 0;
 
 /**

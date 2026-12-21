@@ -244,6 +244,11 @@ export interface SetList {
   /** 0 to 8, a level the list's definition has. */
   readonly level?: number;
   readonly remove?: boolean;
+  /**
+   * With `remove`: the paragraph keeps the indent the list gave it, as its own, so a line numbered by hand, "47A.",
+   * lines up with the items it stands between.
+   */
+  readonly keepIndent?: boolean;
   readonly kind?: "bullet" | "number";
   /**
    * A new numbered list's first number as typed, "a)", "(i)", "A.", "1)": the list numbers in that form from that

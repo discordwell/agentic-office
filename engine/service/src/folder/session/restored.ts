@@ -72,6 +72,18 @@ function unnoted(l: FolderLine, d: ReadDoc): FolderLine {
   return l.kind === "row" ? { ...l, cells: l.cells.map((c) => c.map(keep)) } : l;
 }
 
+/**
+ * A line as the save reads it: a clause an outline numbered in its outline, one numbered by hand between a list's items
+ * as no item, whether written "- 47A." or "47A.", and one whose typed label the save took off without it.
+ */
+function asRead(l: FolderLine, d: ReadDoc, dropped: ReadonlySet<string>): FolderLine {
+  const at = key(l.at);
+  const [taken, lettered] = [d.outlined.get(at), d.lettered.get(at)];
+  if (l.kind === "block" && lettered !== undefined) return { ...l, marker: null, text: lettered };
+  if (l.kind === "block" && taken !== undefined) return outlined(l, taken.level);
+  return dropped.has(at) ? unlabelled(l) : l;
+}
+
 export function restored(d: ReadDoc): Map<string, readonly FolderLine[]> {
   const notedAt = (note: FolderNote["note"]): Set<string> =>
     new Set(d.notes.flatMap((n) => (n.note === note ? [key(n.at)] : [])));
@@ -96,13 +108,7 @@ export function restored(d: ReadDoc): Map<string, readonly FolderLine[]> {
       lines
         .flatMap((l): FolderLine[] => (d.newNotes.lines.has(key(l.at)) ? [] : [unnoted(l, d)]))
         .map((l): FolderLine => {
-          const taken = d.outlined.get(key(l.at));
-          const line =
-            l.kind === "block" && taken !== undefined
-              ? outlined(l, taken.level)
-              : dropped.has(key(l.at))
-                ? unlabelled(l)
-                : l;
+          const line = asRead(l, d, dropped);
           if (line.kind !== "block" && line.kind !== "row") return line;
           if (copies.has(key(l.at))) return { ...line, anchor: "new" };
           if (line.anchor !== "new") return line;

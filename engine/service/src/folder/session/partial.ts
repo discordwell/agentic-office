@@ -22,6 +22,7 @@ import { withText } from "./file.ts";
 import { heldMarks, type HeldMarks } from "./held-notes.ts";
 import { keepUnsaved, madeBlocks, renumbered } from "./keep.ts";
 import { keyOf } from "./key.ts";
+import { numbersMoved } from "./numbers-moved.ts";
 import { leftPointing } from "./pointing.ts";
 import type { ReadDoc } from "./read.ts";
 import type { Rendered } from "./render.ts";
@@ -209,7 +210,13 @@ export async function partialLanded(
     ...saidNotes(x.d.notes, x.w?.shown ?? new Set()).filter(
       (n) => !(part.lines[i] ?? new Set()).has(`${n.at.file}:${n.at.line}`),
     ),
-    ...(x.w === undefined ? [] : [...leftPointing(x.w.before, x.w.rendered.base), ...x.w.taken]),
+    ...(x.w === undefined
+      ? []
+      : [
+          ...leftPointing(x.w.before, x.w.rendered.base),
+          ...numbersMoved(x.w.before, x.w.rendered.base),
+          ...x.w.taken,
+        ]),
   ];
   const resultOf = (xs: readonly (typeof docs)[number][], at: readonly number[]): SaveResult => {
     let from = 0;

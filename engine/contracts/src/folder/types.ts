@@ -320,6 +320,13 @@ export type ChangeOutcome =
   | { readonly change: number; readonly state: "applied"; readonly ops: readonly OpId[] }
   | { readonly change: number; readonly state: "refused"; readonly problem: number }
   | { readonly change: number; readonly state: "held" };
+/** An item or a numbered heading whose number a save changed: its line now, and its number before and after. */
+export interface RenumberedItem {
+  readonly anchor: AnchorId;
+  readonly at: LineAt;
+  readonly was: string;
+  readonly now: string;
+}
 export type FolderNote =
   | {
       readonly note: "folded";
@@ -388,6 +395,12 @@ export type FolderNote =
   | { readonly note: "table_counted"; readonly at: LineAt; readonly words: string }
   /** A line this save left pointing at nothing (pointing.ts), where it is now. */
   | (Pointing & { readonly note: "left_pointing"; readonly at: LineAt })
+  /** Items that follow one another whose numbers this save changed (session/numbers-moved.ts). */
+  | {
+      readonly note: "renumbered";
+      readonly at: LineAt;
+      readonly items: readonly RenumberedItem[];
+    }
   /** A new line's look words it shows and did not write, where it is now (session/read-lines.ts noteTaken). */
   | { readonly note: "look_taken"; readonly at: LineAt; readonly words: readonly string[] };
 /** Where an operation's line is. A list, not a map, because the result crosses the socket as JSON. */
@@ -508,6 +521,18 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
     of: z.number().int().min(1),
   }),
   z.strictObject({ note: z.literal("table_counted"), at: LineAtSchema, words: z.string() }),
+  z.strictObject({
+    note: z.literal("renumbered"),
+    at: LineAtSchema,
+    items: z.array(
+      z.strictObject({
+        anchor: AnchorIdSchema,
+        at: LineAtSchema,
+        was: z.string(),
+        now: z.string(),
+      }),
+    ),
+  }),
   z.strictObject({ note: z.literal("look_taken"), at: LineAtSchema, words: z.array(z.string()) }),
 ]);
 export const SaveResultSchema: Schema<SaveResult> = z.union([

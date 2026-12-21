@@ -18,7 +18,7 @@ import {
 import { commentTakenText, threadMovedText, writtenAs } from "@agentic-office/contracts/results";
 import { plural } from "@agentic-office/contracts/view";
 import { folderReason } from "./refusal.ts";
-import { saidOnce, where } from "./taken.ts";
+import { numbersMoved, saidOnce, where } from "./taken.ts";
 import { heldLines, movedApart, placed, restored, type LineOfAnchor } from "./held-lines.ts";
 import { movedOff, type MovedOff } from "./split-lines.ts";
 import type { ReviewCount } from "./track.ts";
@@ -483,7 +483,7 @@ export function aoReceipt(
     ...captions.said,
     ...facesKept(r.notes),
     ...rowsKept(r, lineOf),
-    ...saidOnce(r),
+    ...saidOnce(r, lineOf),
     ...unsaidLines(r.notes, r.mode === "tracked"),
     ...lookalikesKept(r.notes),
     ...unshownLines(r.unshown ?? []),
@@ -509,8 +509,11 @@ export function aoReceipt(
         ];
   const undo =
     r.changes === 0 ? [] : [`ao undo "${name}" puts the file back as it was before this save.`];
-  const unchanged =
+  const proven =
     r.outcome === "applied" && r.unchanged !== null ? unchangedText(r.unchanged) : null;
+  const unchanged = numbersMoved(r.notes)
+    ? (proven?.replace(/^every other block/u, "every other block but for those numbers") ?? null)
+    : proven;
   return [
     ...changed,
     ...pointingLines(r.notes, lineOf),

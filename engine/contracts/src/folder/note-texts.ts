@@ -54,6 +54,7 @@ export const OTHER_NOTES: {
     "the save wrote an empty paragraph after this table, since a document ends with one",
   apart_kept:
     "the empty paragraph between two tables stays, since Word joins two tables that touch into one",
+  renumbered: "this save changed the number of this item, and of any that follow it in its list",
   look_taken: "the new line took look words its line did not write, from the lines beside it",
   left_pointing:
     "this save left the line pointing at nothing: a field whose bookmark went, or a break before an empty page",
