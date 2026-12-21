@@ -169,12 +169,27 @@ const runsOn = (a: Word, b: Word): boolean => {
   return b.x0 - a.x1 < WORD_SPACE * b.size && !(FIGURE.test(text(a)) && FIGURE.test(text(b)));
 };
 
-/** Rows of `rows`, each its lines: parted at a rule across the table, and as lines are pitched (see the head). */
-function rowGroups(rows: readonly Row[], strokes: readonly Drawn[], spans: readonly Span[]): Row[][] {
+/**
+ * Where the page draws rules across the table, at least half as wide as its columns, top down; rules within 2 pt of
+ * each other are one, as two cells' edges drawn on one line.
+ */
+function acrossOf(strokes: readonly Drawn[], spans: readonly Span[]): number[] {
   const [x0, x1] = [spans[0]?.x0 ?? 0, spans.at(-1)?.x1 ?? 0];
-  const across = strokes
+  const ys = strokes
     .filter((s) => s.bottom - s.top <= 3 && Math.min(s.x1, x1) - Math.max(s.x0, x0) >= 0.5 * (x1 - x0))
-    .map((s) => (s.top + s.bottom) / 2);
+    .map((s) => (s.top + s.bottom) / 2)
+    .sort((a, b) => a - b);
+  const out: number[][] = [];
+  for (const y of ys) {
+    const last = out.at(-1);
+    if (last !== undefined && y - (last.at(-1) ?? y) <= 2) last.push(y);
+    else out.push([y]);
+  }
+  return out.map((g) => g.reduce((a, b) => a + b, 0) / g.length);
+}
+
+/** Rows of `rows`, each its lines: parted at a rule across the table (`across`), and as lines are pitched (see the head). */
+function rowGroups(rows: readonly Row[], across: readonly number[]): Row[][] {
   const pairs = rows.slice(1).map((b, k) => ({ a: rows[k] as Row, b }));
   const ruled = (a: Row, b: Row): boolean => across.some((y) => y > a.base && y <= b.top + 1);
   const allRuled = pairs.length > 0 && pairs.filter((p) => ruled(p.a, p.b)).length >= 0.5 * pairs.length;
@@ -267,7 +282,9 @@ export function gridOf(
   const byLine = columns.map((_, j) => rows.flatMap((r) => spanAt(r, j)));
   const boxes = byLine.map((ls) => ({ x0: Math.min(...ls.map((l) => l.x0)), x1: Math.max(...ls.map((l) => l.x1)) }));
   const stands = byLine.map(alignOf);
-  const cells = rowGroups(rows, drawn.strokes, columns).map((group) => {
+  const across = acrossOf(drawn.strokes, columns);
+  const groups = rowGroups(rows, across);
+  const cells = groups.map((group) => {
     const y = (Math.min(...group.map((r) => r.top)) + Math.max(...group.map((r) => r.bottom))) / 2;
     return columns.map(
       (c, j): TableCell => ({
@@ -287,7 +304,28 @@ export function gridOf(
     (s) => s.x1 - s.x0 <= 3 && s.bottom > top && s.top < bottom && s.x0 >= (columns[0]?.x0 ?? 0) - 1,
   );
   const rules = ruled === null ? "none" : darkest(downs) ? "dark" : "light";
-  return { look: { rows: cells, header: headed(cells), widths, gutter, lines: rules }, columns };
+  const height = lineRowHeight(groups, across);
+  return { look: { rows: cells, header: headed(cells), widths, gutter, lines: rules, height }, columns };
+}
+
+/**
+ * How high the table's rows of one line stand, in points, the median of them: from the rule across the table above
+ * one to the rule below it, where both are drawn; else from one such row's baseline to the next's. Null where no such
+ * row stands between two rules or after another.
+ */
+function lineRowHeight(groups: readonly (readonly Row[])[], across: readonly number[]): number | null {
+  const heights = groups.flatMap((g, k): number[] => {
+    const [row] = g;
+    if (row === undefined || g.length > 1) return [];
+    const above = across.filter((y) => y <= row.top + 1).at(-1);
+    const below = across.find((y) => y >= row.bottom - 1);
+    if (above !== undefined && below !== undefined) return [below - above];
+    const prev = groups[k - 1];
+    return prev?.length === 1 && prev[0] !== undefined ? [row.base - prev[0].base] : [];
+  });
+  const sorted = heights.sort((a, b) => a - b);
+  const mid = sorted[Math.floor(sorted.length / 2)];
+  return mid === undefined ? null : Math.round(mid * 2) / 2;
 }
 
 /** Whether rules are drawn dark: their commonest colour darker than a mid grey (#909090). */

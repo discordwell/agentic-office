@@ -4,7 +4,7 @@
 // in per level below the first; a table is its ⟦table⟧ line, its look in the words a new table's line takes, and a row
 // line a row, as the folder writes them, and a table not read as a grid a paragraph a row, its cells with a tab
 // between. Each line is escaped as the folder's own.
-import { gutterWord, minimalEscapes, renderMarked, widthsWord } from "@agentic-office/contracts/marks";
+import { gutterWord, heightWord, minimalEscapes, renderMarked, widthsWord } from "@agentic-office/contracts/marks";
 import { rowText } from "../../folder/docx/diff/line.ts";
 import { rowsOf, type Row } from "../../folder/docx/diff/styles.ts";
 import { END_LINE, readContent } from "../../folder/docx/parse/line.ts";
@@ -35,8 +35,8 @@ const tabs = (stops: readonly TabAt[], left: number): string[] =>
 
 /**
  * A table's lines: its ⟦table⟧ line, which says whether it draws rules (dark ones as Word's Table Grid, light ones as
- * a new table's own), its columns' widths, the room between its columns' words where it is not Word's own, and whether
- * its first row is its header row; then a line a row, each cell its fill and its alignment where ao would not give it
+ * a new table's own), its columns' widths, the room between its columns' words where it is not Word's own, its rows'
+ * least height, as high as its rows of one line stand, and whether its first row is its header row; then a line a row, each cell its fill and its alignment where ao would not give it
  * (it sets figures right; there is no word for left). A header row the PDF fills with nothing is "shaded none", which a
  * new table's own header shade does not then take.
  */
@@ -45,6 +45,8 @@ function tableLines(b: Extract<WordBlock, { k: "table" }>): string[] {
     ...(b.lines === "none" ? ["no lines"] : b.lines === "dark" ? ["Table Grid"] : []),
     widthsWord(b.widths),
     ...(Math.abs(b.gutter - WORD_GUTTER) < 1 ? [] : [gutterWord(b.gutter)]),
+    // In mm: a table's line reads "rows … pt" as a face, a font of that name and size.
+    ...(b.height === null ? [] : [heightWord({ points: b.height, rule: "atLeast" }, true, "rows")]),
     b.header ? "header row" : "no header row",
   ];
   const bare = b.header && b.rows[0]?.every((c) => c.fill === null) === true;

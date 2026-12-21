@@ -21,10 +21,11 @@ function firstTable(xml: string) {
   const sides = [...borders.matchAll(/<w:(\w+) w:val="(\w+)"/gu)].map((m) => `${m[1]} ${m[2]}`);
   const margin = /<w:tblCellMar>[\s\S]*?<w:left w:w="(\d+)"/u.exec(table)?.[1];
   const style = /<w:tblStyle w:val="([^"]+)"\/>/u.exec(table)?.[1] ?? null;
+  const heights = [...table.matchAll(/<w:trHeight w:val="(\d+)" w:hRule="(\w+)"\/>/gu)].map((m) => `${m[2]} ${twips(m[1])}`);
   const rows = [...table.matchAll(/<w:tr\b[\s\S]*?<\/w:tr>/gu)].map((r) =>
     [...r[0].matchAll(/<w:tc>[\s\S]*?<\/w:tc>/gu)].map((c) => /<w:shd [^>]*w:fill="(\w+)"/u.exec(c[0])?.[1] ?? null),
   );
-  return { widths, sides, margin: margin === undefined ? null : twips(margin), style, fills: rows };
+  return { widths, sides, margin: margin === undefined ? null : twips(margin), style, fills: rows, heights };
 }
 
 const near = (got: readonly number[], want: readonly number[], by: number): boolean =>
@@ -139,5 +140,30 @@ describe.each([true, false])("a table drawn by hand, ruled %s, its counts centre
     const pdf = written(`gear-${ruled ? "ruled" : "open"}-centred.pdf`, gear(ruled, "centred"));
     const { xml } = await made(pdf, pdf.replace(/\.pdf$/u, ".docx"));
     expect(aligns(xml)).toEqual(Array.from({ length: 6 }, () => ["", "center", "right"]));
+  }, MS);
+});
+
+/** Every row's height rule and points, each within half a point of `points`. */
+const atLeast = (heights: readonly string[], rows: number, points: number): boolean =>
+  heights.length === rows &&
+  heights.every((h) => h.startsWith("atLeast ") && Math.abs(Number(h.slice(8)) - points) <= 0.5);
+
+describe("a table's rows as high as the PDF's", () => {
+  it("ruled: as high as between two rules, 18 pt, at least", async () => {
+    const pdf = written("gear-rows.pdf", gear(true));
+    const t = firstTable((await made(pdf, pdf.replace(/\.pdf$/u, ".docx"))).xml);
+    expect(t.heights, JSON.stringify(t.heights)).toSatisfy((h: string[]) => atLeast(h, 6, 18));
+  }, MS);
+
+  it("with no rules: as high as one line's row stands from the next, 18 pt, at least", async () => {
+    const pdf = written("gear-rows-open.pdf", gear(false));
+    const t = firstTable((await made(pdf, pdf.replace(/\.pdf$/u, ".docx"))).xml);
+    expect(t.heights, JSON.stringify(t.heights)).toSatisfy((h: string[]) => atLeast(h, 6, 18));
+  }, MS);
+
+  it("the ledger: its rows of one line 21.6 pt high, its head row's fill as high", async () => {
+    const { pdf, docx } = fromPdfFixture("ledger.pdf");
+    const t = firstTable((await made(pdf, docx)).xml);
+    expect(t.heights, JSON.stringify(t.heights)).toSatisfy((h: string[]) => atLeast(h, 38, 21.6));
   }, MS);
 });

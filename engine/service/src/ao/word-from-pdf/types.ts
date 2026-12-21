@@ -82,6 +82,8 @@ export interface TableLook {
   readonly gutter: number;
   /** The rules it draws down between its columns: none, or light or dark ones. */
   readonly lines: "none" | "light" | "dark";
+  /** How high its rows of one line stand, in points; null where it cannot be read. */
+  readonly height: number | null;
 }
 
 /** A tab stop at a distance from the page's left edge, in points. */
