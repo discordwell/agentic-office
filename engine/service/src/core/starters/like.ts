@@ -1,7 +1,8 @@
 // A new Word file in another file's look (`ao new --like`): the other file's package with its body cut to one empty
 // paragraph and its last section's properties, which hold the page set-up and the header and footer it shows. Its
 // styles, numbering, theme, fonts, headers and footers stay byte for byte. None of its text stays: the comments go,
-// the notes but their separators go, and so do the title and subject of its properties. Settings that belong to the
+// the notes but their separators go, and so do the title and subject of its properties. Its history goes with them:
+// its author's name, the name of who last saved it, its dates and its count of saves. Settings that belong to the
 // old file's work, not its look, go too: tracked changes on, and a mail merge's data source.
 import { DEFAULT_LIMITS } from "../opc/limits.ts";
 import {
@@ -57,7 +58,22 @@ const SETTINGS_GONE = [
   /<(?:[\w.-]+:)?trackRevisions\b[^>]*\/>/gu,
   /<((?:[\w.-]+:)?)mailMerge\b[\s\S]*?<\/\1mailMerge>/gu,
 ];
-const PROPERTIES_EMPTIED = ["dc:title", "dc:subject", "dc:description", "cp:keywords"];
+const PROPERTIES_EMPTIED = [
+  "dc:title",
+  "dc:subject",
+  "dc:description",
+  "cp:keywords",
+  "dc:creator",
+  "cp:lastModifiedBy",
+];
+/** The old file's history, which a new file has none of: each element goes whole, as a new file's starter has none. */
+const PROPERTIES_GONE = ["dcterms:created", "dcterms:modified", "cp:lastPrinted", "cp:revision"];
+/** `text` with each of these elements replaced by what `to` makes of its name. */
+const elements = (text: string, names: readonly string[], to: (el: string) => string): string =>
+  names.reduce(
+    (t, el) => t.replace(new RegExp(`<${el}(?:\\s[^>]*)?>[\\s\\S]*?</${el}>`, "gu"), to(el)),
+    text,
+  );
 
 /** What becomes of one part's text, by its name; null: it stays. */
 function editOf(name: string, text: string, main: string): string | null {
@@ -69,9 +85,10 @@ function editOf(name: string, text: string, main: string): string | null {
   if (local.endsWith("/settings.xml"))
     return SETTINGS_GONE.reduce((t, re) => t.replace(re, ""), text);
   if (local === "/docprops/core.xml")
-    return PROPERTIES_EMPTIED.reduce(
-      (t, el) => t.replace(new RegExp(`<${el}>[\\s\\S]*?</${el}>`, "gu"), `<${el}></${el}>`),
-      text,
+    return elements(
+      elements(text, PROPERTIES_EMPTIED, (el) => `<${el}></${el}>`),
+      PROPERTIES_GONE,
+      () => "",
     );
   return null;
 }
