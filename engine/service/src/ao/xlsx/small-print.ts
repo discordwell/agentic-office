@@ -1,11 +1,11 @@
 // A sheet one page wide that prints too small to read, in a receipt's words: what sets its width, and the lines that
-// make it print larger, with the scale the sheet comes to once they are written. In this order, as far as each is
-// needed: text that runs past the last column wraps in its own, or stands as lines in the rows under it (core/printing
-// splitText); the widest columns are capped at one width, their longer texts wrapped; the page is turned; and where
+// make it print larger, with the scale the sheet comes to once they are written. Where one text cut into lines down its
+// column does it, the sheet's print line has said so (core/printing splitText), and the flag leads there. Else, in this
+// order, as far as each is needed: text that runs past the last column wraps in its own; the widest columns are capped at one width, their longer texts wrapped; the page is turned; and where
 // that is still faint, as in a sheet of many columns, it prints several pages across with its first columns on each.
-import { FAINT } from "@agentic-office/contracts";
+import { FAINT, type PrintPages } from "@agentic-office/contracts";
 import { columnLetters, formatA1, type CellAt, type XfIndex } from "@agentic-office/types";
-import { columnPoints, printEstimate, splitOf, splitText, textPoints, type PrintEstimate } from "../../core/printing/index.ts";
+import { columnPoints, printEstimate, splitOf, textPoints, type PrintEstimate } from "../../core/printing/index.ts";
 import { isFilled } from "../../core/regions/index.ts";
 import { shownText } from "../../core/regions/shown.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
@@ -38,9 +38,21 @@ function bodySize(model: WorkbookModel, s: SheetModel): number {
   return [...count].toSorted((x, y) => y[1] - x[1])[0]?.[0] ?? 11;
 }
 
-/** Whether a sheet set one page wide prints too small to read. */
-export function printsSmall(model: WorkbookModel, s: SheetModel, e: PrintEstimate = printEstimate(model, s)): boolean {
-  return e.fitWidth && e.scale < FAINT && (e.scale < SMALL || (bodySize(model, s) * e.scale) / 100 < LEAST);
+/**
+ * Whether a sheet set one page wide prints too small to read, and where the way out is said: "split" in the sheet's
+ * print line, as its text cut into lines; "flag" in the flag, which then says what sets the width too. null for neither.
+ */
+export function printsSmall(model: WorkbookModel, s: SheetModel): "split" | "flag" | null {
+  const e = printEstimate(model, s);
+  if (!e.fitWidth || e.scale >= FAINT) return null;
+  if (e.scale >= SMALL && (bodySize(model, s) * e.scale) / 100 >= LEAST) return null;
+  return e.spill !== null && e.bare.scale >= FAINT && splitOf(model, s, e.spill) !== null ? "split" : "flag";
+}
+
+/** A sheet's pages without what sets their width, which its flag says. */
+export function withoutCause(p: PrintPages): PrintPages {
+  const { split: _, ...rest } = p;
+  return { ...rest, widest: null, spill: null };
 }
 
 /** The widest a column may be for the sheet's columns to print at `READABLE`, from the scale they print at now. */
@@ -130,11 +142,8 @@ function wayOut(model: WorkbookModel, s: SheetModel, e: PrintEstimate): string {
     `with ${listed(parts)}, it prints at about ${scale}%`;
   const under = `under ## ${s.name} in format.md`;
   const spilled = e.spill === null ? [] : [e.spill.at, ...e.spill.others].flatMap((x) => s.cells.get(x.row, x.col) ?? []);
-  if (e.spill !== null && e.bare.scale >= FAINT) {
-    const split = splitOf(model, s, e.spill);
-    if (split !== null) return `${splitText(e.spill, split)}, and the sheet prints at about ${e.bare.scale}%`;
+  if (e.spill !== null && e.bare.scale >= FAINT)
     return lines([`${listed(wrapLines(model, spilled))} ${under}`], e.bare.scale);
-  }
   for (const landscape of s.print.landscape ? [true] : [false, true]) {
     const page = { ...s, print: { ...s.print, landscape } };
     const now = printEstimate(model, page);
@@ -164,5 +173,8 @@ export function smallPrint(model: WorkbookModel, s: SheetModel, was: number | nu
   const size = bodySize(model, s);
   const before = was === null || was <= e.scale ? "" : `, about ${was}% before this save`;
   const points = Math.max(1, Math.round((size * e.scale) / 100));
-  return `⚑ ${s.name} prints too small to read: at about ${e.scale}% of its size${before}, its ${size} point text at about ${points}. As it is, ${causeOf(s, e)}; ${wayOut(model, s, e)}`;
+  const small = `⚑ ${s.name} prints too small to read: at about ${e.scale}% of its size${before}, its ${size} point text at about ${points}`;
+  return e.spill !== null && printsSmall(model, s) === "split"
+    ? `${small}; ${a1(e.spill.at)}'s text written in lines, as said above, makes it readable`
+    : `${small}. As it is, ${causeOf(s, e)}; ${wayOut(model, s, e)}`;
 }

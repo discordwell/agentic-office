@@ -30,13 +30,13 @@ const flag = (text: string): string => /^- ⚑ .* prints too small to read.*$/mu
 const NOTE = "Kept in the loft over the undercroft, each on its own peg, and counted on the first dry day after the fair. ".repeat(3).trim();
 
 /** A new workbook, Sheet1 one page wide: tools with their counts, and where each is kept in a column 90 wide. */
-async function tools(): Promise<{ file: string; text: string }> {
+async function tools(where: readonly string[] = [`C2: ${NOTE}`]): Promise<{ file: string; text: string }> {
   const file = join(dirname(written("seed.txt", new Uint8Array())), "Implements.xlsx");
   expect((await runAo(["new", file], NO_RENDERER)).exit).toBe(0);
-  writeFileSync(at(file, "sheets/Sheet1.md"), ["A1: Tool", "B1: Count", "C1: Where", "A2: Tongs", "B2: 12", `C2: ${NOTE}`, "A3: Rasps", "B3: 7", "C3: Bench"].join("\n"));
+  writeFileSync(at(file, "sheets/Sheet1.md"), ["A1: Tool", "B1: Count", "C1: Where", "A2: Tongs", "B2: 12", ...where, "A3: Rasps", "B3: 7", "C3: Bench"].join("\n"));
   const book = at(file, "book.md");
   writeFileSync(book, readFileSync(book, "utf8").replace(/^1\. Sheet1.*$/mu, "1. Sheet1 · one page wide"));
-  add(file, "format.md", ["## Sheet1", "widths: A 70 · B 12 · C 90", "A1:C1: bold"]);
+  add(file, "format.md", ["## Sheet1", `widths: A ${where.length === 0 ? 30 : 70} · B 12 · C ${where.length === 0 ? 20 : 90}`, "A1:C1: bold"]);
   return { file, text: await save(file) };
 }
 
@@ -76,6 +76,15 @@ describe("a sheet one page wide that prints too small to read", () => {
     expect(Number(before)).toBe(was);
     expect(Number(now)).toBeLessThan(was);
     expect(line).toContain("the texts of C2 and C4, which run past column C");
+  });
+
+  it("is flagged after the print line that says how its long text is cut into lines, where that is the way out", async () => {
+    const { file } = await tools([]);
+    add(file, "sheets/Sheet1.md", [`A6: ${NOTE}`]);
+    const said = (await save(file)).split("\n");
+    const k = said.findIndex((l) => l.startsWith("- ⚑ Sheet1 prints too small to read"));
+    expect(said[k]).toMatch(/; A6's text written in lines, as said above, makes it readable$/u);
+    expect(said[k - 1]).toMatch(/^- Sheet1 prints about 1 page wide .*A6's text runs to column [A-Z]+ .*written as lines of at most \d+ characters/u);
   });
 
   it("prints several pages across with its first column on each, where its many columns set the width", async () => {

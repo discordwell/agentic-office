@@ -10,7 +10,7 @@ import {
   type PrintEstimate,
 } from "@agentic-office/service/core/printing";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
-import { nowNamed, printsSmall, smallPrint } from "@agentic-office/service/ao/xlsx";
+import { nowNamed, printsSmall, smallPrint, withoutCause } from "@agentic-office/service/ao/xlsx";
 import { columnLetters, formatA1 } from "@agentic-office/types";
 import type { ReceiptInput } from "./receipt.ts";
 
@@ -126,13 +126,13 @@ export function pagesChanged(
     const told = said.some((l) => l.startsWith(`${s.name} `));
     // An empty sheet, or one not one page wide, had no small print to compare with.
     const before = b?.print.fitWidth === true && b.used !== null ? (was?.scale ?? null) : null;
-    const small =
-      printsSmall(x.after, s) && (told || was === null || now.scale < was.scale)
-        ? [smallPrint(x.after, s, before)]
-        : [];
-    if (was === null) return [...small, ...(readable === null ? [] : [readable])];
+    const small = told || was === null || now.scale < was.scale ? printsSmall(x.after, s) : null;
+    const flag = small === null ? [] : [smallPrint(x.after, s, before)];
+    if (was === null) return [...flag, ...(readable === null ? [] : [readable])];
     const paged = now.wide !== was.wide || now.tall !== was.tall;
-    const shrunk = small.length === 0 && now.scale < FAINT && was.scale - now.scale >= SHRUNK;
+    // The flag names the scale before, but a text to cut into lines is said in the sheet's own line.
+    const shrunk =
+      small !== "flag" && now.scale < FAINT && (small === "split" || was.scale - now.scale >= SHRUNK);
     const changed = paged || shrunk || (now.blank !== undefined && was.blank === undefined);
     const then = shrunk
       ? `${was.wide} wide and ${was.tall} tall at about ${was.scale}%`
@@ -141,9 +141,9 @@ export function pagesChanged(
       ...(told || !changed
         ? []
         : [
-            `${s.name} ${printPagesText(now)}; before this save, ${then}`,
+            `${s.name} ${printPagesText(small === "flag" ? withoutCause(now) : now)}; before this save, ${then}`,
           ]),
-      ...small,
+      ...flag,
       ...(readable === null ? [] : [readable]),
     ];
   });
