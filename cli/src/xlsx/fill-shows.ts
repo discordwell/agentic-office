@@ -46,7 +46,7 @@ export function fillShows(after: WorkbookModel, sheet: string, area: Area): stri
 
 /**
  * "all 6 show """, "4 show "", 1 shows "Again"", "they show "6", "12" and "18"", or past three results the first cells
- * in their order, so none reads as the first: "H2 shows "$997", H3 "$822", H4 "$0" and 9 more cells 7 other results".
+ * in their order, so none reads as the first: "H2 shows "$997", H3 "$822", H4 "$0" and 9 more cells show 7 other results".
  */
 function showsText(results: readonly [string, number][], shown: readonly Shown[], left: number): string {
   const [one] = results;
@@ -69,5 +69,5 @@ function inOrder(shown: readonly Shown[]): string {
   if (rest.length === 1 && only !== undefined) return `${said} and ${only.at} ${quoted(only.v)}`;
   const named = new Set(firsts.map((x) => x.v));
   const other = new Set(rest.map((x) => x.v).filter((v) => !named.has(v))).size;
-  return `${said} and ${rest.length} more cells ${other} other ${other === 1 ? "result" : "results"}`;
+  return `${said} and ${rest.length} more cells show ${other} other ${other === 1 ? "result" : "results"}`;
 }
