@@ -11,6 +11,7 @@ import {
   allPieces,
   FOOTER_KEY,
   footerSaid,
+  NUMBERS_KEY,
   parseSlide,
   SIZE_KEY,
   sizeOf,
@@ -373,17 +374,19 @@ function movedHeld(r: ReadBack, c: Change): Found {
 
 /**
  * deck.md's properties as the agent wrote them, against the file's; a slide size to the hundredth of an inch, a
- * footer's words.
+ * footer's words, and whether slides show their number.
  */
 function propsHeld(r: ReadBack, line: number): Found {
   const mine = (r.agent.get("deck.md") ?? "").split("\n")[line - 1] ?? "";
-  const key = /^(title|author|language|slide size|footer):/u.exec(mine)?.[1];
+  const key = /^(title|author|language|slide size|footer|slide numbers):/u.exec(mine)?.[1];
   if (key === undefined) return HELD;
   const lines = (r.disk.files.get("deck.md")?.text ?? "").split("\n");
   const now = lines.find((l) => l.startsWith(`${key}:`)) ?? null;
   const value = (l: string): string => l.slice(key.length + 1).trim();
   if (key === FOOTER_KEY)
     return is(now !== null && footerSaid(value(now)) === footerSaid(value(mine)), now);
+  if (key === NUMBERS_KEY)
+    return is(now !== null && /^on\b/iu.test(value(now)) === /^on\b/iu.test(value(mine)), now);
   if (key !== SIZE_KEY) return is(now?.trimEnd() === mine.trimEnd(), now);
   const [a, b] = [sizeOf(mine.slice(key.length + 1)), sizeOf(now?.slice(key.length + 1) ?? "")];
   return is(a !== null && b !== null && sameInch(a.w, b.w) && sameInch(a.h, b.h), now);

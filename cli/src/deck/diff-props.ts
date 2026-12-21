@@ -1,9 +1,11 @@
-// deck.md's lines compared with the base: the three properties, the slide size and the footer, each a change of the
-// deck's own; any other changed line is named, since a save reads no other.
+// deck.md's lines compared with the base: the three properties, the slide size, the footer and the slide numbers, each a
+// change of the deck's own; any other changed line is named, since a save reads no other.
 import {
   FOOTER_KEY,
   footerSaid,
   lineTail,
+  NUMBERS_KEY,
+  numbersAsked,
   plainOf,
   PROPS,
   SIZE_KEY,
@@ -12,8 +14,8 @@ import {
 } from "@agentic-office/service/ao/deck";
 import { change, q, sameInch, type Change, type Problem } from "./change.ts";
 
-/** A line of deck.md a save reads: the slide size, the three properties and the footer. */
-const PROP_LINE = /^(title|author|language|slide size|footer):/u;
+/** A line of deck.md a save reads: the slide size, the three properties, the footer and the slide numbers. */
+const PROP_LINE = /^(title|author|language|slide size|footer|slide numbers):/u;
 
 /** The line of deck.md that heads its list of slides. */
 const SLIDE_LIST = /^The slides in order\b/u;
@@ -32,14 +34,14 @@ export function readOnlyLines(base: string, now: string | undefined, problems: P
     why:
       list >= 0 && line > list
         ? "deck.md's slide list is read only: change a slide in its own file in slides/, move it by renaming that file, and its section on its file's first line"
-        : "this line is ao's own and is back as ao writes it: a save reads only deck.md's slide size, title, author, language and footer lines",
+        : "this line is ao's own and is back as ao writes it: a save reads only deck.md's slide size, title, author, language, footer and slide numbers lines",
   });
 }
 
 const readProps = (t: string): Map<string, string> =>
   new Map(
     t.split("\n").flatMap((l) => {
-      const m = /^(title|author|language|slide size|footer): ?(.*)$/u.exec(l);
+      const m = /^(title|author|language|slide size|footer|slide numbers): ?(.*)$/u.exec(l);
       return m === null ? [] : [[m[1] ?? "", lineTail(m[2] ?? "")] as const];
     }),
   );
@@ -97,7 +99,7 @@ export function propChanges(base: string, now: string | undefined, problems: Pro
   return out;
 }
 
-/** The footer's line, an op of its own, so a deck with no place for one refuses it alone. */
+/** The footer's and the slide numbers' lines, each an op of its own, so a deck with no place for one refuses it alone. */
 function footChanges(
   b: ReadonlyMap<string, string>,
   n: ReadonlyMap<string, string>,
@@ -118,6 +120,18 @@ function footChanges(
     const op = { footers: { footer: words } };
     out.push(change(line(FOOTER_KEY), `footer set to "${words}"`, "deck.style", op, [], null));
   }
+  const numbers = asks(NUMBERS_KEY);
+  if (numbers === undefined) return out;
+  const asked = numbersAsked(numbers, b.get(NUMBERS_KEY) ?? "");
+  if (asked === null)
+    problems.push({
+      at: line(NUMBERS_KEY),
+      why: `${q(numbers)} is none of this line's three forms: write \`${NUMBERS_KEY}: on\`, \`${NUMBERS_KEY}: off\` or \`${NUMBERS_KEY}: on, title slides too\` (the brackets say what the slides show now); for one slide write or delete the \`slide number\` line in its own file`,
+    });
+  else {
+    const op = { footers: { numbers: asked } };
+    out.push(change(line(NUMBERS_KEY), `slide numbers ${asked}`, "deck.style", op, [], null));
+  }
   return out;
 }
 
@@ -126,6 +140,16 @@ export function footerSet(base: string, now: string | undefined): string | null 
   const is = now === undefined ? undefined : readProps(now).get(FOOTER_KEY);
   const was = readProps(base).get(FOOTER_KEY) ?? "";
   return is === undefined || is === "" || is === was ? null : footerSaid(is);
+}
+
+/** The footer and the slide number deck.md's lines put on the slides in this save, by a slide's line of each. */
+export function footSet(base: string, now: string | undefined): ReadonlySet<string> {
+  const [was, is] = [readProps(base).get(NUMBERS_KEY) ?? "", readProps(now ?? "").get(NUMBERS_KEY)];
+  const numbers = is === undefined || is === was ? null : numbersAsked(is, was);
+  return new Set([
+    ...(footerSet(base, now) === null ? [] : ["footer"]),
+    ...(numbers === null || numbers === "off" ? [] : ["slide number"]),
+  ]);
 }
 
 /** The words a new slide's footer shows: what deck.md's line sets in this save, else what it says. */

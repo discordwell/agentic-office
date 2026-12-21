@@ -1,5 +1,5 @@
 // deck.md and theme.md of a deck's folder. deck.md: the deck's facts, its slide size, the file's title, author and
-// language, and its footer (the lines a save reads), and the slides in order under their sections.
+// language, and its footer and slide numbers (the lines a save reads), and the slides in order under their sections.
 // theme.md: each theme's fonts and colours (its colours line a save reads), the looks the deck's pieces share, and each
 // layout with its placeholders.
 import type { DeckHeader, DeckProjection } from "@agentic-office/contracts";
@@ -35,7 +35,7 @@ export function deckText(x: DeckProjection): string {
     `# ${h.doc}`,
     `${plural(of, "slide")} · notes on ${plural(h.notes, "slide")}`,
     "",
-    "The file's properties (a save writes a change to these five lines; the footer goes on every slide but a title slide, through the deck's own places):",
+    "The file's properties (a save writes a change to these six lines; the footer and the slide numbers, `on`, `off` or `on, title slides too`, go on every slide but a title slide, through the deck's own places):",
     `${SIZE_KEY}: ${h.size}`,
     ...PROPS.map((k) => `${k}: ${oneLine(props[k] ?? "")}`),
     ...footLines(x),

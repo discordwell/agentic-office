@@ -7,7 +7,10 @@ export {
   footerSaid,
   footLines,
   footOf,
+  NUMBERS_KEY,
+  numbersAsked,
   ranges,
+  titleSlides,
   type Foot,
 } from "./foot.ts";
 export {

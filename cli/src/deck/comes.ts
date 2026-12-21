@@ -1,9 +1,9 @@
 // A slide's number, date and footer: the placeholders a slide gets as a save adds it, which no line fills. A new slide
 // takes those the nearest slide of its layout shows, before it first; with none, those of its layout its master turns
-// on (the header's `comes`), the footer too once the same save sets deck.md's `footer:`, which turns footers on (the
-// engine's deck-ops/slides/add.ts and look/footer.ts). A new slide's line of one it gets, with the words it gets, asks
-// nothing a save does not do: the slide's own line takes its place. A save adds none to a slide that stands, whatever
-// its layout.
+// on (the header's `comes`); and the footer or number the same save's deck.md line puts on the slides, before any is
+// added (the engine's deck-ops/slides/add.ts and footers.ts). A new slide's line of one it gets, with the words it gets,
+// asks nothing a save does not do: the slide's own line takes its place. A save adds none to a slide that stands,
+// whatever its layout.
 import type { SlideDoc } from "@agentic-office/service/ao/deck";
 import { q } from "./change.ts";
 import type { DeckBase } from "./folder.ts";
@@ -35,25 +35,31 @@ export interface InOrder {
 export const shownOn = (doc: SlideDoc): Set<string> =>
   new Set(doc.pieces.flatMap((p) => [p.label.split(" · ")[0] ?? ""]).filter((n) => COMES.has(n)));
 
+/** A title slide's layout by its placeholders, whose standing slides deck.md's footer and numbers leave as they are. */
+const titleLayout = (places: readonly string[]): boolean =>
+  places.includes("subtitle") && !places.includes("content") && !places.includes("text");
+
 /**
  * The number, date and footer the new slide at `i` of `order` gets on `layout`, by the base's `comes`; null where a
- * folder an older ao laid out does not say. `footer` is whether the save sets deck.md's footer.
+ * folder an older ao laid out does not say. `set` holds the footer and slide number deck.md's lines put on the slides
+ * in this save.
  */
 export function newSlideGets(
   order: readonly InOrder[],
   i: number,
   layout: string,
-  base: Pick<DeckBase, "comes" | "footers">,
-  footer: boolean,
+  base: Pick<DeckBase, "comes" | "footers" | "layouts">,
+  set: ReadonlySet<string>,
 ): ReadonlySet<string> | null {
   // The slides after it that stand when it is added: the new ones after it are added later.
   const beside = [...order.slice(0, i).reverse(), ...order.slice(i + 1).filter((x) => !x.added)];
   const near = beside.find((x) => x.layout === layout);
-  if (near !== undefined) return near.shows;
-  if (base.comes === null) return null;
-  const set = new Set(base.comes[layout] ?? []);
-  if (footer && (base.footers?.[layout] ?? []).includes("footer")) set.add("footer");
-  return set;
+  const put = (base.footers?.[layout] ?? []).filter((x) => set.has(x));
+  if (near !== undefined)
+    return near.shows === null || titleLayout(base.layouts[layout] ?? [])
+      ? near.shows
+      : new Set([...near.shows, ...put]);
+  return base.comes === null ? null : new Set([...(base.comes[layout] ?? []), ...put]);
 }
 
 /** Why a footer line asks other words than every footer shows: deck.md's `footer:` sets them. */

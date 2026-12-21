@@ -11,7 +11,7 @@ import {
 import { change, q, type Change, type Problem } from "./change.ts";
 import { keptInOrder } from "./diff-paras.ts";
 import { cellsOf, cellsUnder } from "./diff-table.ts";
-import { footerSet, footerWords, propChanges, readOnlyLines, sizeChange, withFooter } from "./diff-props.ts";
+import { footerWords, footSet, footerSet, propChanges, readOnlyLines, sizeChange, withFooter } from "./diff-props.ts";
 import { themeChanges } from "./diff-theme.ts";
 import { parasOf, slideChanges, titleIn } from "./diff-slide.ts";
 import { knownOf, type DeckBase, type SlideBase } from "./folder.ts";
@@ -191,6 +191,7 @@ export function folderDiff(
   readOnlyLines(base.files["deck.md"] ?? "", files.get("deck.md"), problems);
   const footer = footerSet(deckMd, files.get("deck.md"));
   const footerNow = footerWords(deckMd, files.get("deck.md"));
+  const foot = footSet(deckMd, files.get("deck.md"));
   const sides: Staying[] = [];
   for (const x of staying) {
     const s = x.slide;
@@ -278,7 +279,7 @@ export function folderDiff(
     }
     const from = problems.length;
     const layout = x.doc.head?.layout ?? "";
-    const gets = newSlideGets(order, i, layout, base, footer !== null);
+    const gets = newSlideGets(order, i, layout, base, foot);
     order[i] = { layout, shows: gets, added: true };
     // A slide put among others is placed by its file's name alone: the receipt says after which slide it went.
     const before = prev?.slide === null ? added.get(prev.file) : undefined;

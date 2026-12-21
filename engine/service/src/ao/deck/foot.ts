@@ -1,10 +1,14 @@
-// deck.md's line of the deck's foot, `footer:`: the words the slides' footers show, with the slides it leaves out in
-// brackets, as a fact; and that line read back, the fact told from the words.
+// deck.md's lines of the deck's foot, `footer:` and `slide numbers:`: the words the slides' footers show and which
+// slides show their number, each with the slides it leaves out in brackets, as facts; and those lines read back, the
+// facts told from what the line asks.
 import type { DeckProjection } from "@agentic-office/contracts";
+import { DECK_NUMBERS, type DeckNumbers } from "@agentic-office/types";
 import { oneLine } from "./render.ts";
 
-/** The key of deck.md's last property line: the words of the footers the slides show and of a new slide's. */
+/** The key of deck.md's footer line: the words of the footers the slides show and of a new slide's. */
 export const FOOTER_KEY = "footer";
+/** The key of deck.md's last property line: which slides show their number. */
+export const NUMBERS_KEY = "slide numbers";
 
 type FootType = "ftr" | "sldNum";
 
@@ -20,6 +24,10 @@ export function ranges(ns: readonly number[]): string {
 }
 
 const slides = (ns: readonly number[]): string => `slide${ns.length === 1 ? "" : "s"} ${ranges(ns)}`;
+
+/** "slide 1 is a title slide", "slides 1, 6 are title slides"; "" for none. */
+export const titleSlides = (ns: readonly number[]): string =>
+  ns.length === 0 ? "" : `${slides(ns)} ${ns.length === 1 ? "is a title slide" : "are title slides"}`;
 
 /** The slides that show a place, and those that do not, the title slides apart. */
 export interface Foot {
@@ -66,13 +74,42 @@ function footerFact(x: DeckProjection): string {
     : " (on no slide yet)";
 }
 
-/** deck.md's line of the deck's foot. */
+function numbersOf(x: DeckProjection): string {
+  const { on, lacking, titles } = footOf(x, "sldNum");
+  const left = titleSlides(titles);
+  const facts = (...of: readonly string[]): string => ` (${of.filter((f) => f !== "").join("; ")})`;
+  if (on.length === 0)
+    return lacking.length === 0 && x.header.foot?.next.includes("slide number") === true
+      ? `on${facts(left)}`
+      : "off";
+  if (lacking.length > 0) return `on ${slides(on)}${facts(`off on ${ranges(lacking)}`, left)}`;
+  const titled = on.some((n) => x.header.foot?.titles.includes(n) === true);
+  if (!titled) return `on${facts(slides(on), left)}`;
+  return titles.length === 0 ? `on, title slides too${facts(slides(on))}` : `on ${slides(on)}${facts(left)}`;
+}
+
+/** deck.md's two lines of the deck's foot. */
 export function footLines(x: DeckProjection): string[] {
   const words = footerOf(x);
-  return [`${FOOTER_KEY}: ${words}${words === "" ? "" : footerFact(x)}`];
+  return [
+    `${FOOTER_KEY}: ${words}${words === "" ? "" : footerFact(x)}`,
+    `${NUMBERS_KEY}: ${numbersOf(x)}`,
+  ];
 }
 
 const FOOTER_FACT = / \((?:on no slide yet|not on slides? \d[\d, -]*)\)$/u;
 
 /** A footer line's words, without the fact deck.md gives after them. */
 export const footerSaid = (value: string): string => value.replace(FOOTER_FACT, "");
+
+const NUMBERS = /^([^()]*?)\s*(?:\(([^()]*)\))?$/u;
+
+/**
+ * What a changed `slide numbers:` line asks: one of deck.md's three forms, alone or with the facts of the line before,
+ * `was`; null for any other text, a changed fact among them.
+ */
+export function numbersAsked(value: string, was: string): DeckNumbers | null {
+  const [, form = "", fact] = NUMBERS.exec(value.trim()) ?? [];
+  if (fact !== undefined && fact !== NUMBERS.exec(was.trim())?.[2]) return null;
+  return DECK_NUMBERS.find((n) => n === form.toLowerCase()) ?? null;
+}
