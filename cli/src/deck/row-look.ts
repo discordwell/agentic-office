@@ -198,13 +198,14 @@ function looksOf(sides: Sides, from: Pattern, cells: readonly string[], at: Plac
 export function movedLook(sides: Sides, near: RowNode, cells: readonly string[], own: readonly Own[], at: Place): RowLook {
   const beside = lookRow(sides.piece, near, at.where, at.stay);
   const typed = own.some((x) => x.anchor === null) ? `; its cells with no anchor as the row it is put ${at.where}` : "";
-  return cellsElsewhere(sides, beside, cells, own, at.others, `each cell as it looked there${typed}`);
+  return cellsElsewhere(sides, beside, cells, own, at.others, { as: `each cell as it looked there${typed}`, copied: false });
 }
 
 /**
  * The look of a row whose cells are `own` of another table: each cell's own there, a cell typed with no anchor that of
- * the cell beside, and one of other words than there the colours of its word, where the column's go with theirs. `as`:
- * how the receipt says the cells look.
+ * the cell beside, and one of other words than there the colours of its word, where the column's go with theirs: a word
+ * no cell holds leaves a copied row's cell (`by.copied`) as the one it copies, any other plain. `by.as`: how the receipt
+ * says the cells look.
  */
 function cellsElsewhere(
   sides: Sides,
@@ -212,7 +213,7 @@ function cellsElsewhere(
   cells: readonly string[],
   own: readonly Own[],
   others: readonly CodedColumn[],
-  as: string,
+  by: { readonly as: string; readonly copied: boolean },
 ): RowLook {
   const body = bodyOf(sides);
   const like = own.map((x, c) => x.anchor ?? beside.cells[c]?.anchor ?? null);
@@ -225,6 +226,7 @@ function cellsElsewhere(
     const states = statesOf(sides.piece, body, c, others);
     if (states === null) return;
     const hit = states.find((x) => x.word === wordOf(text));
+    if (hit === undefined && by.copied) return;
     if (hit === undefined) {
       like[c] = null;
       plain.push(text);
@@ -233,7 +235,7 @@ function cellsElsewhere(
   });
   const but = said.length === 0 ? "" : `, but ${said.join("; ")}`;
   const colours = colorsLike.some((a) => a !== null) ? { colorsLike } : {};
-  return { like, ...colours, said: `${as}${but}`, then: thenFor(plain) };
+  return { like, ...colours, said: `${by.as}${but}`, then: thenFor(plain) };
 }
 
 /** The look of a new row of `cells` put `where` ("after" or "before") the row `near` of the table `sides` holds. */
@@ -242,7 +244,7 @@ export function rowLook(sides: Sides, near: RowNode, cells: readonly string[], a
   const copies = at.copies;
   const home = sides.piece.rows.find((r) => r.cells.some((x) => x.anchor !== null && copies?.some((y) => y.anchor === x.anchor)));
   if (copies !== undefined && home === undefined)
-    return cellsElsewhere(sides, beside, cells, copies, at.others, "each cell as the one its line copies");
+    return cellsElsewhere(sides, beside, cells, copies, at.others, { as: "each cell as the one its line copies", copied: true });
   const from: Pattern =
     copies === undefined
       ? { row: beside, named: `the row it is put ${at.where}`, copied: false }

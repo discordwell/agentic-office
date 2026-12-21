@@ -117,6 +117,29 @@ describe("a table whose cells are coloured by their words", () => {
     expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
   });
 
+  it("puts a row copied with its anchors in its new word's colours, and keeps the copied row's for a word no cell has", async () => {
+    const file = await stateDeck([LIFTS, ["ref | lift | state", "g-5 | rope drum | fine", "g-7 | cab glass | slow"]], FILLS);
+    let row = "";
+    rowsPut(file, 3, /\} g-7 \|/u, (l) => {
+      row = l;
+      return [l];
+    });
+    const copy = (l: string, ref: string, state: string): string => l.replace(/ g-\d \|/u, ` ${ref} |`).replace(/ [a-z]+ \|$/u, ` ${state} |`);
+    rowsPut(file, 2, /\} g-1 \|/u, (l) => [l, copy(l, "g-8", "halted"), copy(l, "g-9", "scrapped"), copy(row, "h-1", "fine"), copy(row, "h-2", "scrapped")]);
+    const s = await ao("save", file);
+    expect(bodyRows(file, 2).slice(4)).toEqual([
+      "g-1 | slew ring | fine 93C47D",
+      "g-8 | slew ring | halted C0392B on FFEE99",
+      "g-9 | slew ring | scrapped 93C47D",
+      "h-1 | cab glass | fine 93C47D",
+      "h-2 | cab glass | scrapped F6B26B",
+    ]);
+    expect(s.text).toMatch(/"halted" filled C0392B, words FFEE99, as in the row of "g-4"$/mu);
+    expect(s.text).toMatch(/"scrapped" filled 93C47D, as the row of "g-1", which its line copies$/mu);
+    expect(s.text).not.toMatch(/with no fill/u);
+    expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
+  });
+
   it("puts a whole row in the colour of the row with its new word, where each row is one colour", async () => {
     const rows = ["lift | state", "north mast | halted", "tail winch | slow", "long jib | slow"];
     const file = await stateDeck([rows], { halted: "C0392B", "north mast": "C0392B", slow: "F6B26B", "tail winch": "F6B26B", "long jib": "F6B26B" });
