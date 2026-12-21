@@ -14,6 +14,7 @@ import {
   daSize,
   dictOf,
   keyOf,
+  MULTILINE,
   nameOf,
   NO_FORM,
   numOf,
@@ -181,11 +182,12 @@ function sizedBack(v: PdfValue, ref: ObjRef, form: FormOwn): PdfValue {
   return back === null ? v : withKey(v, "DA", pdfStr(back));
 }
 
-/** `v`, the object `ref`, with its own /Ff as the form sets it. */
+/** `v`, the object `ref`, on one line again where a fit set it to wrap: its own /Ff as the form sets it. */
 function flaggedBack(doc: ObjectDoc, v: PdfValue, ref: ObjRef, form: FormOwn): PdfValue {
   const flags = form.flags.get(ref);
-  if (flags === undefined || numOf(at(doc, v, "Ff")) === flags.own) return v;
-  return withKey(v, "Ff", flags.own === null ? null : pdfNum(flags.own));
+  const now = numOf(at(doc, v, "Ff")) ?? 0;
+  if (flags === undefined || (now & MULTILINE) === 0 || (flags.all & MULTILINE) !== 0) return v;
+  return withKey(v, "Ff", flags.own === null && flags.all === 0 ? null : pdfNum(flags.all));
 }
 
 /** `v`, the object `ref`, with its /Rect as the form sets it. */
@@ -244,6 +246,18 @@ export async function wholeOf(
   return trailer && [...keep].every((ref) => sameObject(doc.get(ref), r.doc.get(ref)))
     ? bytes
     : null;
+}
+
+/**
+ * `doc`, a file a page list wrote whole from one whose form is `form`, with each box a fit changed written as the form
+ * has it and then as drawn, as wholeOf writes them; `doc` itself where no fit changed one, or where that does not read
+ * back.
+ */
+export async function fitsKept(doc: ObjectDoc, form: FormOwn): Promise<ObjectDoc> {
+  if (fittedOf(doc, reachable(doc), form).length === 0) return doc;
+  const bytes = await wholeOf(doc, form);
+  const r = bytes === null ? null : await openObjects(bytes);
+  return r?.ok === true ? r.doc : doc;
 }
 
 /** Of `refs`, those an earlier revision of ours wrote last: what an earlier save of ours put there stays readable. */

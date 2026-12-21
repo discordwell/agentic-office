@@ -24,6 +24,7 @@ import type {
   PageTurn,
 } from "@agentic-office/types";
 import { forbiddenFor } from "../../core/pdf/fill/plan.ts";
+import { fitsKept } from "../../core/pdf/notes/index.ts";
 import { openObjects } from "../../core/pdf/objects/index.ts";
 import { writePages, type PagesRefusal, type PagesSource } from "../../core/pdf/pages/index.ts";
 import { pageTree, type PageNode, type PdfModel } from "../../core/pdf/read/index.ts";
@@ -291,7 +292,7 @@ export async function applyPages(
       guard: "post_write_check",
       id: `the written bytes do not read: ${reopened.refusal.reason}`,
     });
-  const doc = reopened.doc;
+  const doc = await fitsKept(reopened.doc, s.model.formOwn);
   const written = pageTree(doc);
   const paged: Paged = { facts: r.facts, pages: expected(pages, s.model, attached) };
   const effect: PdfEffect = {
