@@ -144,9 +144,24 @@ const rowOfCell = (base: FolderBase, cell: AnchorId): AnchorId | null =>
     ({ block: b }) => b.kind === "row" && b.grid.some((g) => g.anchor === cell),
   )?.block.anchor ?? null;
 
+/** Of new lines that go in together, the index of the one whose [ ] names the style refused, or -1. */
+function styledAt(
+  change: Extract<FolderChange, { c: "inserted" }>,
+  reason: RefusalReason,
+): number {
+  if (reason.code !== "style_not_found") return -1;
+  const self = (change.formats ?? []).flatMap((o) =>
+    o.op === "set_style" && o.style === reason.style ? [o.anchor] : [],
+  )[0];
+  const k = /^@(\d+)$/u.exec(self ?? "")?.[1];
+  if (k !== undefined) return Number(k);
+  return change.blocks.findIndex((b) => b.tableStyle === reason.style);
+}
+
 /**
- * The line a refusal names: of new lines that go in together, the one whose text holds the markup refused; of lines
- * deleted together, the one whose block the core refused; of a table's cells, the row line of the cell refused.
+ * The line a refusal names: of new lines that go in together, the one whose text holds the markup refused or whose
+ * [ ] names the style refused; of lines deleted together, the one whose block the core refused; of a table's cells,
+ * the row line of the cell refused.
  */
 function refusedLine(change: FolderChange, reason: RefusalReason): LineAt {
   const cell = cellIndex(change, reason);
@@ -156,10 +171,13 @@ function refusedLine(change: FolderChange, reason: RefusalReason): LineAt {
     const at = change.was[change.anchors.findIndex((a) => a === named(reason))];
     if (at !== undefined) return at;
   }
-  if (change.c === "inserted" && reason.code === "markup_in_text") {
-    const k = change.blocks.findIndex(
-      (b) => b.text !== undefined && markupIn(b.text, 0, "", true, "") !== null,
-    );
+  if (change.c === "inserted") {
+    const k =
+      reason.code === "markup_in_text"
+        ? change.blocks.findIndex(
+            (b) => b.text !== undefined && markupIn(b.text, 0, "", true, "") !== null,
+          )
+        : styledAt(change, reason);
     const at = change.at[k];
     if (at !== undefined) return at;
   }

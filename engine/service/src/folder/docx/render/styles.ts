@@ -208,6 +208,14 @@ const LOOK_LINE =
 const LOOK_LINE_AO =
   "To change a style's look, edit its line: its font, size, bold and italic, as <font> N bold · colour RRGGBB · lang xx-XX · N pt before · N pt after · line N · keep with next · keep lines together · page break before · centered, right-aligned or justified · boxed, top rule, bottom rule or left bar, as top rule in RRGGBB · shaded RRGGBB";
 
+const UNUSED = "Defined, on no line yet:";
+
+/** The start of the ao help line `l` is, which each layout writes anew from the file; null for any other line. */
+export const helpLead = (l: string): string | null =>
+  [LOOK_LINE, LOOK_LINE_AO, UNUSED]
+    .map((h) => h.slice(0, h.indexOf(":") + 1))
+    .find((h) => l.startsWith(h)) ?? null;
+
 /** Said on the first line when the last one is the properties': a reader of style rows takes that line for a fact. */
 const PROPERTIES_HINT =
   " · the last line is the file's properties: change the words in its quotes, or empty them";
@@ -228,7 +236,7 @@ export function renderStyles(facts: StylesFacts): string {
     ...tableRows(body, facts),
     ...((facts.unused ?? []).length === 0
       ? []
-      : [`Defined, on no line yet: ${(facts.unused ?? []).join(" · ")}`]),
+      : [`${UNUSED} ${(facts.unused ?? []).join(" · ")}`]),
     ...(hand === null ? [] : [hand]),
     ...(props === null ? [] : [props]),
   ]

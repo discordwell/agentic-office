@@ -13,10 +13,10 @@ import {
   type SetParagraph,
 } from "@agentic-office/types";
 import { languageSlot, type LanguageSlot } from "../../../core/styles/slots.ts";
-import { isPropertiesLine } from "../render/properties.ts";
 import { inMargin } from "../render/styles.ts";
 import { BORDER_WORDS } from "../render/look-words.ts";
-import { BY_HAND, byHandEdited } from "./by-hand.ts";
+import { byHandEdited } from "./by-hand.ts";
+import { otherLines } from "./other-lines.ts";
 import { problem, readOnly } from "./problems.ts";
 import { propertiesOutcome } from "./properties.ts";
 
@@ -366,35 +366,6 @@ export function diffStyles(
   const props = propertiesOutcome(STYLES_FILE, was, text, texts[0]?.anchor);
   if (props !== null && "c" in props) changes.push(props);
   else if (props !== null) problems.push(props);
-  return { changes, problems: [...problems, ...otherLines(was, text)], notes: byHandEdited(was, text) };
-}
-
-const OTHER_LINE =
-  "Only a style's line here takes a change. A table's style and look go on its ⟦table⟧ line in the body, as [Table Grid · kept on one page], and words' font, size and colour on their own line, as [words]{<font> N pt}.";
-
-/**
- * A changed line of styles.md that is no style's line nor the file's properties (a table's, the lines set by hand):
- * refused, not dropped.
- */
-function otherLines(was: string, now: string): FolderProblem[] {
-  const rowLines = (text: string): Set<number> => new Set(rowsOf(text).map((r) => r.line));
-  const [a, b] = [was.split("\n"), now.split("\n")];
-  const [ra, rb] = [rowLines(was), rowLines(now)];
-  const skip = (l: string, k: number, rows: Set<number>): boolean =>
-    k === 0 || rows.has(k + 1) || l.trim() === "" || isPropertiesLine(l) || l.startsWith(BY_HAND);
-  const other = (lines: string[], rows: Set<number>): string[] =>
-    lines.flatMap((l, k) => (skip(l, k, rows) ? [] : [l]));
-  const [oa, ob] = [other(a, ra), other(b, rb)];
-  const at = ob.findIndex((l, k) => l !== oa[k]);
-  const k = at >= 0 ? at : ob.length < oa.length ? ob.length : -1;
-  if (k < 0) return [];
-  const line = b.indexOf(ob[k] ?? "") + 1;
-  return [
-    problem(
-      readOnly(OTHER_LINE),
-      { file: STYLES_FILE, line: line > 0 ? line : b.length },
-      ob[k] ?? null,
-      oa[k] ?? null,
-    ),
-  ];
+  const others = otherLines(was, text, had, nowRows);
+  return { changes, problems: [...problems, ...others], notes: byHandEdited(was, text) };
 }
