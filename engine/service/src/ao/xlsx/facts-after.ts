@@ -281,6 +281,8 @@ export interface Facts {
   readonly other: string[];
   /** Why the engine left a formula cell with no value, by its address: the function or format it does not compute. */
   readonly why: ReadonlyMap<string, string>;
+  /** Those of `why` left with no value only because they read a cell that has none. */
+  readonly follows: ReadonlySet<string>;
   /** Why a call's formulas were not worked out, when they were not. */
   readonly notRun: string[];
   /** The line that names each formula cell holding the engine's value where the file stored another at open. */
@@ -302,6 +304,7 @@ export function factsAfter(
   const printing = new Map<string, string>();
   const heights = new Map<string, Map<number, number>>();
   const why = new Map<string, string>();
+  const follows = new Set<string>();
   const notRun: string[] = [];
   const regional = new Map<string, Regional>();
   const differed = new Map<string, Differed>();
@@ -317,7 +320,12 @@ export function factsAfter(
           (e) => `${e.at} ${e.error} ${e.formula}${e.cause === null ? "" : ` (${e.cause})`}`,
         ),
       );
-      for (const x of r.notComputed) why.set(x.at.replaceAll("$", ""), x.detail);
+      for (const x of r.notComputed) {
+        const at = x.at.replaceAll("$", "");
+        why.set(at, x.detail);
+        if (x.why === "depends_on_not_computed") follows.add(at);
+        else follows.delete(at);
+      }
       for (const x of r.regional ?? []) regional.set(x.at, x);
       // The value the file stored at open is the first call's: a later call sees the engine's own.
       for (const x of r.differed ?? []) if (!differed.has(x.at)) differed.set(x.at, x);
@@ -353,6 +361,7 @@ export function factsAfter(
     printing: [...printing.values()],
     other: once(out.other),
     why,
+    follows,
     notRun: once(notRun),
     differed: differedLine([...differed.values()]),
   };

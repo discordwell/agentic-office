@@ -5,6 +5,7 @@
 // print cut off now and did not before; and what else the save did, each under its own heading. Short for a small
 // edit.
 import { FAINT, printPagesText, type PrintPages } from "@agentic-office/contracts";
+import { plural } from "@agentic-office/contracts/view";
 import {
   pastFirstPage,
   printEstimate,
@@ -121,22 +122,37 @@ export interface ReceiptInput {
 /** Areas named one by one in the line of cells with no value; past this many the rest are counted. */
 const AREAS = 12;
 
-/** The cells of `why` that still hold no value after the save, with why, grouped by reason: "A19: it uses …". */
-function reasons(why: ReadonlyMap<string, string>, after: WorkbookModel): string[] {
-  const by = new Map<string, string[]>();
-  for (const [at, detail] of why) {
+/** Reasons named one by one in that line; past this many the rest of the cells are counted. */
+const REASONS = 6;
+
+const some = (ats: readonly string[]): string =>
+  `${ats.slice(0, 4).join(", ")}${ats.length > 4 ? ` and ${ats.length - 4} more` : ""}`;
+
+/**
+ * The cells of `facts.why` that still hold no value after the save, with why, grouped by reason: "A19: it uses …".
+ * The cells that only read one of those are one group, however many cells they read, unless all read the same one.
+ */
+function reasons(facts: Pick<Facts, "why" | "follows">, after: WorkbookModel): string[] {
+  const own = new Map<string, string[]>();
+  const reads = new Map<string, string[]>();
+  for (const [at, detail] of facts.why) {
     const p = parseA1(at);
     const sheet = p.ok ? after.sheets.find((s) => s.name === (p.sheet ?? s.name)) : undefined;
     const c = p.ok ? sheet?.cells.get(p.range.top, p.range.left) : undefined;
     if (c === undefined || c.formula === null || c.cached !== null) continue;
+    const by = facts.follows.has(at) ? reads : own;
     const ats = by.get(detail);
     if (ats === undefined) by.set(detail, [at]);
     else ats.push(at);
   }
-  return [...by].map(
-    ([detail, ats]) =>
-      `${ats.slice(0, 4).join(", ")}${ats.length > 4 ? ` and ${ats.length - 4} more` : ""}: ${detail}`,
-  );
+  const first = [...own].slice(0, REASONS).map(([detail, ats]) => `${some(ats)}: ${detail}`);
+  const rest = [...own].slice(REASONS).reduce((n, [, ats]) => n + ats.length, 0);
+  const others = rest > 0 ? [`${plural(rest, "more cell")} for other reasons`] : [];
+  const reading =
+    reads.size <= 1
+      ? [...reads].map(([detail, ats]) => `${some(ats)}: ${detail}`)
+      : [`${some([...reads.values()].flat())}: each reads a cell that is not computed here`];
+  return [...first, ...others, ...reading];
 }
 
 /**
@@ -152,7 +168,7 @@ function noValueLine(x: ReceiptInput, facts: Facts): string | null {
     now.areas.length <= AREAS
       ? now.areas.join(", ")
       : `${now.areas.slice(0, AREAS).join(", ")} and ${now.areas.length - AREAS} more areas`;
-  const why = reasons(facts.why, x.after);
+  const why = reasons(facts, x.after);
   const because =
     notRun.length > 0
       ? ` (the engine did not finish: ${notRun.join("; ")})`
@@ -298,7 +314,7 @@ function sections(x: ReceiptInput, facts: Facts, none: string | null): string[] 
     x.after,
     x.sent.applied.flatMap((a) => a.edits),
   );
-  const left = none === null ? reasons(facts.why, x.after) : [];
+  const left = none === null ? reasons(facts, x.after) : [];
   return [
     ...section(
       "Cut off in print now:",
