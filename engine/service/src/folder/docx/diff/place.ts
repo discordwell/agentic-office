@@ -47,3 +47,17 @@ export function placeOf(
   const end = last !== undefined && "text" in last && last.inCell === null ? last.anchor : null;
   return { after: end, before: null };
 }
+
+/**
+ * Whether a new block with no block to copy, put `where` a run's insert goes, copies a list item whole, in its list:
+ * the core copies the paragraph its insert goes beside, and an item its own w:numPr numbers whole (core/ops/insert.ts
+ * likeOf). One its style alone numbers takes that style, which a set_style then changes.
+ */
+export function besideItem(
+  view: BaseView,
+  where: { readonly after: AnchorId | null; readonly before: AnchorId | null },
+): boolean {
+  const anchor = where.after ?? where.before;
+  const b = anchor === null ? undefined : view.entries.get(anchor)?.block;
+  return b?.kind === "list_item" && view.base.styleListed?.has(b.anchor) !== true;
+}

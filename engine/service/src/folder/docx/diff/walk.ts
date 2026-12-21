@@ -29,7 +29,7 @@ import { newTable, tableFields } from "./new-cells.ts";
 import { newTableLine } from "./table-line.ts";
 import { newTableCells } from "./moved-cells.ts";
 import { apartOf, isTableLine, laysOut, partings, type Partings } from "./apart.ts";
-import { placeOf } from "./place.ts";
+import { besideItem, placeOf } from "./place.ts";
 import type { Entry, Seq } from "./seq.ts";
 import { withTrail } from "./text.ts";
 
@@ -390,6 +390,7 @@ class SeqWalk {
     line: BlockLine,
     slot: ReadonlyMap<number, number>,
     j: number,
+    item: boolean,
   ): { readonly block: NewBlock; readonly formats: readonly DocOp[] } | null {
     const self = `@${j}` as AnchorId;
     if (line.text.every((t) => t.t === "text" && t.text.trim() === "")) {
@@ -412,9 +413,12 @@ class SeqWalk {
         ? this.newItem(k, outlined.level, slot).set
         : null;
     const set = list?.set ?? heading;
+    // With nothing to copy, the block copies the list item it goes beside, in its list: a line with no - leaves it.
+    const leave = like === null && style !== null && set === null && item;
     const formats: DocOp[] = [
       ...(set === null ? [] : [{ op: "set_list" as const, anchor: self, ...set }]),
       ...(style === null ? [] : [{ op: "set_style" as const, anchor: self, style }]),
+      ...(leave ? [{ op: "set_list" as const, anchor: self, remove: true }] : []),
       ...noteOps(this.seq.entries[k]?.notes, self),
     ];
     if (like === null && formats.length === 0)
@@ -464,6 +468,8 @@ class SeqWalk {
     const formats: DocOp[] = [];
     const slot = new Map<number, number>();
     const at = [];
+    const place = placeOf(this.view, this.seq, from, to);
+    const item = besideItem(this.view, place);
     for (let k = from; k < to; k++) {
       const e = this.seq.entries[k] as Entry;
       if (isSectionLine(e.line)) {
@@ -478,7 +484,7 @@ class SeqWalk {
         continue;
       }
       if (e.line.kind !== "block") continue;
-      const made = this.newBlock(k, e.line, slot, blocks.length);
+      const made = this.newBlock(k, e.line, slot, blocks.length, item);
       if (made === null) continue;
       const text = made.block.text ?? "";
       const next = this.seq.entries[k + 1]?.line.at;
@@ -495,7 +501,7 @@ class SeqWalk {
     this.out.change(this.out.key(at[0] ?? null), {
       c: "inserted",
       at,
-      ...placeOf(this.view, this.seq, from, to),
+      ...place,
       blocks,
       ...(all.length === 0 ? {} : { formats: all }),
       ...(ends === null ? {} : { ends: ends.at }),
