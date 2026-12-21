@@ -14,17 +14,25 @@ import { change, q, sameInch, type Change, type Problem } from "./change.ts";
 /** A line of deck.md a save reads: the slide size, the three properties and the footer. */
 const PROP_LINE = /^(title|author|language|slide size|footer):/u;
 
+/** The line of deck.md that heads its list of slides. */
+const SLIDE_LIST = /^The slides in order\b/u;
+
 /** deck.md's lines other than its properties, which a save does not read: each changed one named. */
 export function readOnlyLines(base: string, now: string | undefined, problems: Problem[]): void {
   if (now === undefined) return;
   const other = (t: string): string[] => t.split("\n").filter((l) => !PROP_LINE.test(l));
   const had = new Set(other(base));
-  const line = now.split("\n").findIndex((l) => !PROP_LINE.test(l) && !had.has(l));
-  if (line >= 0)
-    problems.push({
-      at: { file: "deck.md", line: line + 1 },
-      why: "deck.md's slide list is read only: change a slide in its own file in slides/, move it by renaming that file, and its section on its file's first line",
-    });
+  const lines = now.split("\n");
+  const line = lines.findIndex((l) => !PROP_LINE.test(l) && !had.has(l));
+  if (line < 0) return;
+  const list = lines.findIndex((l) => SLIDE_LIST.test(l));
+  problems.push({
+    at: { file: "deck.md", line: line + 1 },
+    why:
+      list >= 0 && line > list
+        ? "deck.md's slide list is read only: change a slide in its own file in slides/, move it by renaming that file, and its section on its file's first line"
+        : "this line is ao's own and is back as ao writes it: a save reads only deck.md's slide size, title, author, language and footer lines",
+  });
 }
 
 const readProps = (t: string): Map<string, string> =>
