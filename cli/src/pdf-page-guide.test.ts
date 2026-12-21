@@ -1,6 +1,8 @@
 // What ao tells an agent about a PDF's pages where it reads before it acts: ao with no arguments names the form that
 // makes a PDF of other PDFs' pages, and that form as written makes it; a PDF folder's README.md names page-order.md
-// and what its lines do; ao mcp's new tool takes the PDFs it names.
+// and what its lines do; the skill's description names the page work and the join, and ao mcp's new tool takes the
+// PDFs it names.
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
@@ -18,6 +20,12 @@ const two = (): Record<string, string> =>
     "tarn.pdf": textPdf([{ lines: ["Tarn leaf one"] }, { lines: ["Tarn leaf two"] }]),
     "brackle.pdf": textPdf([{ lines: ["Brackle leaf one"] }]),
   });
+
+const SKILL = readFileSync(
+  join(import.meta.dirname, "../../plugin/skills/office/SKILL.md"),
+  "utf8",
+);
+const description = /description: "(.*)"/u.exec(SKILL)?.[1] ?? "";
 
 it("ao with no arguments names ao new with --from for a PDF, and the form as written makes it in that order", async () => {
   const usage = await runAo([], {});
@@ -39,7 +47,8 @@ it("a PDF folder's README.md names page-order.md once, with what a line of it do
   expect(folderLines(f["tarn.pdf"] ?? "", "page-order.md").filter((l) => !l.startsWith("#"))).toHaveLength(2);
 });
 
-it("ao mcp's new tool takes the PDFs its description names", async () => {
+it("the skill's description names the page work and the join, and ao mcp's new tool takes the PDFs it names", async () => {
+  expect(description).toContain("reorder, take out, turn or split pages, join PDFs (`ao new <x.pdf> --from <PDFs>`)");
   const s = aoServer({ PATH: "" });
   servers.push(s);
   const tool = s.service.tools.find((t) => t.name === "new");
