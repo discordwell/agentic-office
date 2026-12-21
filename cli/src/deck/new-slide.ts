@@ -8,6 +8,7 @@ import { COMES, comesAsked, type Placing } from "./comes.ts";
 import { copyRoute } from "./kinds.ts";
 import { chartFill, chartUnsent } from "./new-chart.ts";
 import { misplaced } from "./misplaced.ts";
+import { boxSize, pieceKey } from "./new-piece.ts";
 import { anchorsUnder } from "./waits.ts";
 
 /** What stands for a new slide's anchor in a follow-up op until its add has run. */
@@ -159,6 +160,8 @@ function comesSaid(lines: readonly string[]): string {
  */
 interface Lines {
   readonly fill: Record<string, FillValue>;
+  /** The lines whose words the add writes, by placeholder: their text size is set once the slide is there. */
+  readonly worded: PieceNode[];
   readonly pieces: PieceNode[];
   readonly others: PieceNode[];
   readonly unanchored: Unanchored[];
@@ -174,7 +177,7 @@ function linesOf(
 ): Lines {
   const { layouts } = base;
   const places = layouts[layout] ?? [];
-  const out: Lines = { fill: {}, pieces: [], others: [], unanchored: [], comes: [] };
+  const out: Lines = { fill: {}, worded: [], pieces: [], others: [], unanchored: [], comes: [] };
   const foreign = new Set(doc.foreign);
   for (const s of doc.strays) problems.push({ at: { file, line: s.line }, why: s.why });
   // Pieces blocks right after the content's are one op with it, as a run of them is on a slide that exists.
@@ -222,9 +225,36 @@ function linesOf(
     if (f !== null && "pieces" in f) {
       out.pieces.push(f.pieces);
       run = true;
-    } else if (f !== null) out.fill[p.label] = f.fill;
+    } else if (f !== null) {
+      out.fill[p.label] = f.fill;
+      if (typeof f.fill === "string" || Array.isArray(f.fill)) out.worded.push(p);
+    }
   }
   return out;
+}
+
+/**
+ * A placeholder's `text N pt` on its line, set once the add has written its words. A size not written leaves the line's
+ * words written, so it is named with no line of the file to keep; a placeholder with no words has none to size.
+ */
+function sizeOf(
+  file: string,
+  slide: string,
+  p: PieceNode,
+  fill: FillValue | undefined,
+  problems: Problem[],
+): { readonly fills: NonNullable<Change["fills"]>; readonly changes: readonly Change[] } {
+  const size = p.facts.find((f) => /^text \d/u.test(f));
+  if (size === undefined) return { fills: [], changes: [] };
+  const key = pieceKey(file, p.line);
+  const own: Problem[] = [];
+  const changes = fill === "" ? [] : boxSize({ file, line: p.line, slide, key }, p, own, p.label);
+  const why =
+    fill === ""
+      ? `${q(size)} has no words to size: write the words with it, as \`${p.label} · ${size}: words\``
+      : own[0]?.why;
+  if (why !== undefined) problems.push({ at: { file, line: null }, why: `the ${p.label} placeholder's ${why}` });
+  return { fills: changes.length === 0 ? [] : [{ name: p.label, key }], changes };
 }
 
 /** `where`: after which slide the add puts it, as the receipt says it (diff-deck.ts). */
@@ -252,12 +282,14 @@ export function newSlide(
     return { add: null, follow: [], title: "untitled" };
   }
   const token = newToken(file);
-  const { fill, pieces, others, unanchored, comes } = linesOf(file, doc, layout, base, problems);
+  const { fill, worded, pieces, others, unanchored, comes } = linesOf(file, doc, layout, base, problems);
   const notes = (doc.notes?.paras ?? []).map((x) => x.text).join("\n");
   const title = typeof fill.title === "string" ? fill.title : null;
   // Its section is set with the deck's others once every slide is in place (sections.ts).
   const named = title === null ? "" : `: ${q(title)}`;
-  const add = change(
+  const sizes = worded.map((p) => sizeOf(file, token, p, fill[p.label], problems));
+  const fills = sizes.flatMap((x) => x.fills);
+  const added = change(
     at,
     `slide added from layout "${layout}"${named}${where}${foreignSaid(unanchored)}${comesSaid(comes)}${typeof fill.date === "string" ? `; its date ${q(fill.date)}` : ""}`,
     "deck.slides",
@@ -265,6 +297,7 @@ export function newSlide(
     [],
     token,
   );
+  const add = fills.length === 0 ? added : { ...added, fills };
   const ctx = { file, slide: token, after: file, behind: base.behind };
   const shapes = pieces.length === 0 ? null : shapesOp(ctx, pieces, problems);
   // An add takes no `hidden`: a head that says it hides the slide once it is added.
@@ -284,7 +317,12 @@ export function newSlide(
       : [];
   return {
     add,
-    follow: [...(shapes === null ? [] : [shapes]), ...newBlocks(ctx, others, problems), ...hide],
+    follow: [
+      ...sizes.flatMap((x) => x.changes),
+      ...(shapes === null ? [] : [shapes]),
+      ...newBlocks(ctx, others, problems),
+      ...hide,
+    ],
     title: title ?? "untitled",
   };
 }

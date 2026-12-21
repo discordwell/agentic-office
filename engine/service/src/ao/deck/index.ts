@@ -23,6 +23,7 @@ export {
   pieceHeadOf,
   plainOf,
   STACK_LINES,
+  wordsAt,
   type PieceHead,
 } from "./parse-line.ts";
 export { parseSlide, startsBlock } from "./parse.ts";

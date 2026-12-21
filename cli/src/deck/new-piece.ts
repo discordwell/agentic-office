@@ -27,8 +27,8 @@ export interface NewPieceAt {
 /** What a piece line shows of its fit and ink, which a save reads as nothing: `fits, 0.20 in free`, `words drawn at …`. */
 export const SHOWN: RegExp = /^(?:fits\b|(?:may need|needs) \d|words drawn at |drawn )/u;
 
-/** A new text box's `text N pt`: its text's size, set once the box is made; none without one. */
-export function boxSize(at: NewPieceAt, p: PieceNode, problems: Problem[]): Change[] {
+/** A new piece's `text N pt`: its text's size, set once the piece is made, `of` its name; none without one. */
+export function boxSize(at: NewPieceAt, p: PieceNode, problems: Problem[], of = "its"): Change[] {
   const fact = p.facts.find((f) => /^text \d/u.test(f));
   if (fact === undefined) return [];
   const pt = TEXT_SIZE.exec(fact)?.[1];
@@ -44,7 +44,7 @@ export function boxSize(at: NewPieceAt, p: PieceNode, problems: Problem[]): Chan
   return [
     change(
       line,
-      `its text set to ${pt} pt`,
+      `${of} text set to ${pt} pt`,
       "deck.style",
       {
         set: { size: Number(pt) },

@@ -5,11 +5,10 @@
 // refused call drops the change its reason names and goes again; a reason that names none holds for every change of
 // the call. A deletion that waits for a line that takes what it deletes elsewhere is not sent once that line is
 // refused (waits.ts). A new text box refused beside an empty placeholder goes again after the new charts and pictures.
-import type { DeckApplied, PieceView, RefusalReason } from "@agentic-office/contracts";
+import type { DeckApplied, RefusalReason } from "@agentic-office/contracts";
 import { OPS_KEY, stepOf, TOOL_ORDER, type Change, type Step } from "./change.ts";
 import type { DeckTool, DeckTurn } from "./engine.ts";
-import { nameToken, pieceToken } from "./new-piece.ts";
-import { newToken } from "./new-slide.ts";
+import { pieceNames, resolvedText, slideNames } from "./made-names.ts";
 import { joinedWhy, reasonOf } from "./reasons.ts";
 import { andCarried, waited, type Holds } from "./waits.ts";
 
@@ -69,17 +68,6 @@ export function namedOp(r: RefusalReason, changes: readonly Change[]): number | 
   const hits = changes.flatMap((c, i) => (c.anchors.some((a) => named.has(a)) ? [i] : []));
   return hits.length >= 1 ? (hits[0] ?? null) : null;
 }
-
-/** A text with each token put to what it stands for (`names`, token to text); null when one is left. */
-function resolvedText(text: string, names: ReadonlyMap<string, string>): string | null {
-  let out = text;
-  for (const [token, value] of names) out = out.replaceAll(token, value);
-  return /@(?:new|piece|name):/u.test(out) ? null : out;
-}
-
-/** Each new slide's token, to the anchor its add gave. */
-const slideNames = (made: ReadonlyMap<string, string>): Map<string, string> =>
-  new Map([...made].map(([file, anchor]) => [newToken(file), anchor]));
 
 interface State {
   draft: number;
@@ -301,44 +289,6 @@ function resolved(
   return out;
 }
 
-interface PieceNames {
-  /** Each made piece's token to its anchor, and its name token to its name in the file where a read gave it. */
-  readonly names: ReadonlyMap<string, string>;
-  /** Why a made piece's name is not known, by the piece's key. */
-  readonly unknown: ReadonlyMap<string, string>;
-}
-
-/** A slide's pieces and the members inside them, at any depth. */
-const withMembers = (ps: readonly PieceView[]): PieceView[] =>
-  ps.flatMap((p) => [p, ...withMembers(p.children)]);
-
-/** The made pieces' anchors, and their names as a read of each one's slide gives them. */
-async function pieceNames(
-  t: DeckTurn,
-  pieces: ReadonlyMap<string, MadePiece>,
-): Promise<PieceNames> {
-  const found = new Map<string, string>();
-  const refused = new Map<string, string>();
-  for (const n of new Set([...pieces.values()].map((p) => p.slide))) {
-    const out = await t.s.read({ slides: n }, t.call(), t.render);
-    if ("outcome" in out)
-      refused.set(n, `the read of its slide was refused: ${reasonOf(t, "deck.read", out)}`);
-    else if ("projection" in out)
-      for (const s of out.projection.slides)
-        for (const p of withMembers(s.pieces)) found.set(p.anchor, p.file.name);
-  }
-  const names = new Map<string, string>();
-  const unknown = new Map<string, string>();
-  for (const [key, p] of pieces) {
-    names.set(pieceToken(key), p.anchor);
-    const name = found.get(p.anchor);
-    // The name goes inside an op's JSON text, so it is put there as a JSON string's characters.
-    if (name !== undefined) names.set(nameToken(key), JSON.stringify(name).slice(1, -1));
-    else unknown.set(key, refused.get(p.slide) ?? `the read of its slide shows no {${p.anchor}}`);
-  }
-  return { names, unknown };
-}
-
 /**
  * The changes but the deletions that wait for what a line not written holds (waits.ts), each of those refused: `holds`,
  * the diff's, and the changes refused so far.
@@ -380,14 +330,20 @@ export async function sendAll(
     holds,
   );
   // After the slides are in place: a new slide's own ops, and the sections, which `after` "" marks.
-  const keys = new Set(live.flatMap((c) => (c.makes === undefined ? [] : [c.makes])));
+  const keys = new Set(
+    live.flatMap((c) => [...(c.makes === undefined ? [] : [c.makes]), ...(c.fills ?? []).map((f) => f.key)]),
+  );
   const later = live.filter((c) => c.after !== null && !keys.has(c.after));
   const why = (): string => "its slide was not added, so this was not written";
   await byTool(t, st, resolved(st, waitedOn(st, later, holds), slideNames(st.made), why), holds);
   // Then a new piece's own facts, once its add has made it.
   const facts = live.filter((c) => c.after !== null && keys.has(c.after));
   if (facts.length === 0) return st;
-  const made = await pieceNames(t, st.pieces);
+  const fills = live.flatMap((c) => {
+    const slide = st.made.get(c.at.file);
+    return slide === undefined ? [] : (c.fills ?? []).map((f) => ({ ...f, slide: `{${slide}}` }));
+  });
+  const made = await pieceNames(t, st.pieces, fills);
   const names = new Map([...slideNames(st.made), ...made.names]);
   const gone = (c: Change): string => {
     const unknown = made.unknown.get(c.after ?? "");

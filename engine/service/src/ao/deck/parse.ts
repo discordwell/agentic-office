@@ -356,7 +356,8 @@ const FOOT = /^(?:date|footer|slide number) *(?::|$)/u;
 export function startsBlock(s: string, places: ReadonlySet<string>): boolean {
   // A line that gives a box is a piece's line, never words of the block above: a copied date or footer line is one.
   if (/^[{#]|^(?:text box|table|chart|picture|pieces|notes)\b/u.test(s) || FOOT.test(s) || holdsBox(s)) return true;
-  const name = /^([A-Za-z][\w ]*):/u.exec(s)?.[1];
+  // A placeholder's name, then its line's colon or its first fact: `content: `, `content · text 18 pt:`.
+  const name = /^([A-Za-z][\w ]*?)(?::| · )/u.exec(s)?.[1];
   return name !== undefined && places.has(name);
 }
 

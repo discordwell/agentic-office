@@ -29,6 +29,8 @@ export interface Change {
   readonly after: string | null;
   /** The key of the new piece this add makes, which its follow-ups name as their `after`. */
   readonly makes?: string;
+  /** A new slide's add: the placeholders its lines give facts of their own, each by its name, with the key the facts name. */
+  readonly fills?: readonly { readonly name: string; readonly key: string }[];
   /** Written as a step of another change (a section set again whose slides stay): the receipt does not list it. */
   readonly quiet?: boolean;
   /**

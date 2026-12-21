@@ -155,6 +155,9 @@ function boxIn(
   return { box: { x, y, w, h, ...centred }, from: m.index, to: m.index + m[0].length };
 }
 
+/** Where a piece line's own facts end and its words start, the index of the `: ` after its box; -1 with none. */
+export const wordsAt = (s: string): number => s.indexOf(": ", boxIn(s)?.to ?? 0);
+
 /** What a top-level line with no anchor starts. */
 export function newKind(label: string): NewKind | null {
   if (/^text box\b/u.test(label)) return "text box";

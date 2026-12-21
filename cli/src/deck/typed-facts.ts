@@ -1,0 +1,159 @@
+// A piece's facts typed where its words go: after its line's colon (`content: · text 18 pt`), or alone on a line of
+// their own between the piece's line and its first paragraph. A folder shows them on the piece's line and nowhere else,
+// so they are read there, before anything else reads the file, and the receipt says so. Only a whole fact in the form
+// a folder shows is one: a paragraph that merely starts like one, `text 18 pt is too small`, is words.
+import { allPieces, parseSlide, pieceHeadOf, wordsAt } from "@agentic-office/service/ao/deck";
+import type { Noted } from "./change.ts";
+import { colourOf, WORDS_ON } from "./diff-colours.ts";
+import { knownOf, type DeckBase } from "./folder.ts";
+
+const N = String.raw`\d+(?:\.\d+)?`;
+const FACE = String.raw`[A-Z]\w*(?: [A-Z]\w*){0,3}(?: \(drawn here with [^()]+\))?`;
+const SIZE = new RegExp(`^text ${N}(?:–${N})? pt$`, "u");
+const SHOWN: readonly RegExp[] = [
+  new RegExp(`^fits(?:, ${N} in free)?$`, "u"),
+  new RegExp(`^inset(?: [ltrb] ${N})+ in$`, "u"),
+  new RegExp(`^fonts? ${FACE}(?:, ${FACE})*$`, "u"),
+  new RegExp(`^letter spacing -?${N}(?:, -?${N})* pt$`, "u"),
+  /^autofit off$/u,
+];
+
+const isColours = (s: string): boolean => {
+  const m = WORDS_ON.exec(s);
+  const on = (m?.[2] ?? "").split(/[ ,]/u)[0] ?? "";
+  return m !== null && colourOf(m[1] ?? "") !== null && colourOf(on) !== null;
+};
+
+/** A whole fact of a text piece, in the form its line shows it. */
+const isFact = (s: string): boolean => SIZE.test(s) || isColours(s) || SHOWN.some((r) => r.test(s));
+
+/** A fact a table's line takes too, among those typed after the word `table`. */
+const isTableFact = (s: string): boolean => isFact(s) || new RegExp(`^widths ${N}(?:, ${N})* in$`, "u").test(s);
+
+const clausesOf = (s: string): string[] => s.split(" · ").map((x) => x.trim());
+
+/** The facts that start what a line holds after its colon, and the words after them; null where it starts with none. */
+function ledBy(tail: string): { readonly facts: readonly string[]; readonly words: string } | null {
+  const dot = /^\s*·\s+/u.exec(tail)?.[0] ?? "";
+  const rest = tail.slice(dot.length).trimEnd();
+  const table = /^table · (.+)$/u.exec(rest);
+  if (table !== null) {
+    const facts = clausesOf(table[1] ?? "");
+    return facts.every(isTableFact) ? { facts, words: "table" } : null;
+  }
+  // The facts end at a colon of their own, or with the line.
+  for (let at = rest.indexOf(": "); at >= 0; at = rest.indexOf(": ", at + 1)) {
+    const facts = clausesOf(rest.slice(0, at));
+    if (facts.every(isFact)) return { facts, words: rest.slice(at + 2) };
+  }
+  const all = clausesOf(rest.replace(/:$/u, ""));
+  if (all.every(isFact)) return { facts: all, words: "" };
+  const n = all.findIndex((x) => !isFact(x));
+  return dot !== "" && n > 0 ? { facts: all.slice(0, n), words: clausesOf(rest).slice(n).join(" · ") } : null;
+}
+
+/** What a line holds one of: a fact typed for it takes the place of the line's own. */
+const KINDS: readonly RegExp[] = [
+  /^text \d/u,
+  WORDS_ON,
+  /^fits\b/u,
+  /^inset\b/u,
+  /^fonts? /u,
+  /^letter spacing /u,
+  /^autofit off$/u,
+  /^widths /u,
+];
+
+/** A piece's line with `facts` on it, each in place of the line's own of its kind, and `words` after its colon. */
+function withFacts(line: string, facts: readonly string[], words: string): string {
+  const at = wordsAt(line);
+  const own = (at < 0 ? line.replace(/\s*:?\s*$/u, "") : line.slice(0, at)).split(" · ");
+  for (const f of facts) {
+    const kind = KINDS.find((r) => r.test(f));
+    const k = own.findIndex((x, i) => i > 0 && kind?.test(x) === true);
+    if (k < 0) own.push(f);
+    else own[k] = f;
+  }
+  const head = own.join(" · ");
+  const anchored = /^\s*\{/u.test(line);
+  return words !== "" ? `${head}: ${words}` : anchored ? head : `${head}:`;
+}
+
+/** What names the piece in the receipt: its anchor, else its line's first words. */
+const nameOf = (line: string): string => {
+  const h = pieceHeadOf(line.trimStart());
+  return h.anchor === null ? h.label : `{${h.anchor}} ${h.label.split(" · ")[0] ?? ""}`;
+};
+
+const said = (facts: readonly string[], piece: string): string => {
+  const list = facts.map((f) => `\`${f}\``).join(" and ");
+  return facts.length === 1 && SIZE.test(facts[0] ?? "")
+    ? `${list} is read as the text size of ${piece}, not as words on the slide`
+    : `${list} ${facts.length === 1 ? "is" : "are"} read as facts of ${piece}, not as words on the slide`;
+};
+
+/** What a piece's line holds after its colon, as written; "" with none. */
+const tailOf = (line: string): string => (wordsAt(line) < 0 ? "" : line.slice(wordsAt(line) + 2));
+
+/** The lines of a file that hold a text piece or a table, by index, with the words the folder showed after its colon. */
+function pieceLines(base: DeckBase, file: string, text: string): Map<number, string> {
+  const known = knownOf(base);
+  const shown = (base.files[file] ?? "").split("\n");
+  const was = parseSlide(base.files[file] ?? "", known, base.layouts);
+  const words = new Map(allPieces(was.pieces).map((p) => [p.anchor, tailOf(shown[p.line - 1] ?? "")] as const));
+  const places = new Set(Object.values(base.layouts).flat());
+  const out = new Map<number, string>();
+  for (const p of allPieces(parseSlide(text, known, base.layouts).pieces)) {
+    const name = p.label.split(" · ")[0] ?? "";
+    const form = /^(?:chart|pieces|picture)\b/u;
+    if (form.test(name) || form.test(p.text ?? "") || p.chart !== null || p.members.length > 0) continue;
+    if (p.anchor === null && p.kind !== "text box" && p.kind !== "table" && !places.has(name)) continue;
+    out.set(p.line - 1, p.anchor === null ? "" : (words.get(p.anchor) ?? ""));
+  }
+  return out;
+}
+
+/** One slide's file with such facts on their pieces' lines, and what was read so. */
+function onLines(base: DeckBase, file: string, text: string): { readonly text: string; readonly noted: Noted[] } {
+  const lines = text.split("\n");
+  const noted: Noted[] = [];
+  const pieces = pieceLines(base, file, text);
+  for (const [k, shown] of pieces) {
+    const tail = tailOf(lines[k] ?? "");
+    const led = tail === "" || tail === shown ? null : ledBy(tail);
+    if (led !== null) {
+      // Facts written over the words of a line leave it those words: a piece's line loses none by a fact.
+      lines[k] = withFacts(lines[k] ?? "", led.facts, led.words === "" ? shown : led.words);
+      noted.push({ at: { file, line: k + 1 }, note: said(led.facts, nameOf(lines[k] ?? "")) });
+    }
+    // A line of its own under the piece's, before its first paragraph or row.
+    for (let i = k + 1; i < lines.length && !pieces.has(i); i++) {
+      const s = (lines[i] ?? "").trim();
+      if (s === "" || s.startsWith("⚑")) continue;
+      const facts = clausesOf(s.replace(/^·\s+/u, ""));
+      if (!facts.every(isFact)) break;
+      const head = lines[k] ?? "";
+      lines[k] = withFacts(head, facts, tailOf(head));
+      lines[i] = "";
+      noted.push({ at: { file, line: i + 1 }, note: said(facts, nameOf(head)) });
+    }
+  }
+  return { text: lines.join("\n"), noted };
+}
+
+/** The agent's files with each fact typed among a piece's words on the piece's own line, each noted. */
+export function factsOnLines(
+  base: DeckBase,
+  files: ReadonlyMap<string, string>,
+): { readonly files: ReadonlyMap<string, string>; readonly noted: readonly Noted[] } {
+  const out = new Map(files);
+  const noted: Noted[] = [];
+  for (const [file, text] of files) {
+    if (!file.startsWith("slides/") || text === base.files[file]) continue;
+    const read = onLines(base, file, text);
+    if (read.noted.length === 0) continue;
+    out.set(file, read.text);
+    noted.push(...read.noted);
+  }
+  return { files: out, noted };
+}
