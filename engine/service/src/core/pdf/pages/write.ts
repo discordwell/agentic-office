@@ -14,12 +14,14 @@ import {
   refOf,
   refParts,
   wholeFile,
+  withKey,
   type ObjectDoc,
   type PdfValue,
 } from "../objects/index.ts";
 import { at, catalogOf, pageTree, type PageNode } from "../read/index.ts";
 import { catalogLeft, formOf, langOf, newCatalog, ownCatalog } from "./catalog.ts";
 import { copier, numbersFrom, type Copier, type Numbers, type Written } from "./copy.ts";
+import { layerFacts, layersOf, type LayerPart } from "./layers.ts";
 import { fieldTree, hasXfa, inTree, keptFields, type KeptFields } from "./fields.ts";
 import { bookmarksOf, writeBookmarks, type Bookmarks } from "./outline.ts";
 import { annotsOf, keptAnnots, linkInstead, pageDict, treeNodes, type PageCount } from "./page.ts";
@@ -151,6 +153,13 @@ function build(
   return { copy, kept, dropped: tree.signedWidgets, signed, count, marks: null };
 }
 
+/** A part for its layers; a file brought in does not run what it runs on opening. */
+const layerPart = (part: Part, b: Built): LayerPart => ({
+  doc: part.src.doc,
+  copy: b.copy,
+  opens: part.key === "own" ? null : at(part.src.doc, catalogOf(part.src.doc), "OpenAction"),
+});
+
 function factsOf(part: Part, b: Built, same: boolean): PagesFileFacts {
   const own = part.key === "own";
   const left = own ? { scripts: false, attachments: 0 } : catalogLeft(part.src.doc);
@@ -167,6 +176,7 @@ function factsOf(part: Part, b: Built, same: boolean): PagesFileFacts {
     scripts: left.scripts,
     attachments: left.attachments,
     secondLayer: hasXfa(part.src.doc) && !(own && same),
+    layers: layerFacts(layerPart(part, b)),
   };
 }
 
@@ -243,18 +253,22 @@ function writeForm(run: Run): ObjRef | null {
   return ref;
 }
 
-/** The catalog: the file's own, or a new file's; its reference. */
-function writeCatalog(run: Run, made: Parameters<typeof newCatalog>[0]): ObjRef {
-  const own = run.own;
+/** The file's own catalog, or a new file's. */
+function catalogValue(run: Run, made: Parameters<typeof newCatalog>[0]): PdfValue {
+  const { own, same, tagged } = run;
   const b = run.built.get("own");
-  const ref = (own === null ? null : rootRef(own.src.doc)) ?? run.numbers.next();
-  if (own === null || b === undefined) {
-    const lang = each(run, run.first, (part) => langOf(part.src.doc)).find((l) => l !== null);
-    put(run.out, ref, newCatalog(made, lang ?? null));
-  } else {
-    const { same, tagged } = run;
-    put(run.out, ref, ownCatalog({ doc: own.src.doc, copy: b.copy, pages: own.pages, same, tagged }, made));
-  }
+  if (own !== null && b !== undefined)
+    return ownCatalog({ doc: own.src.doc, copy: b.copy, pages: own.pages, same, tagged }, made);
+  const lang = each(run, run.first, (part) => langOf(part.src.doc)).find((l) => l !== null);
+  return newCatalog(made, lang ?? null);
+}
+
+/** The catalog, its layers last: they are the groups everything else written holds; its reference. */
+function writeCatalog(run: Run, made: Parameters<typeof newCatalog>[0]): ObjRef {
+  const ref = (run.own === null ? null : rootRef(run.own.src.doc)) ?? run.numbers.next();
+  const catalog = catalogValue(run, made);
+  const layers = run.same ? null : layersOf(each(run, run.order, layerPart));
+  put(run.out, ref, layers === null ? catalog : withKey(catalog, "OCProperties", layers));
   return ref;
 }
 

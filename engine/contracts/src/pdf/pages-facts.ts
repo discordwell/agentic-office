@@ -26,6 +26,8 @@ export interface PagesFileFacts {
   readonly attachments: number;
   /** The second layer of its form (XFA), left out: it describes the pages as they were. */
   readonly secondLayer: boolean;
+  /** The layers (optional content) its pages hold, and the names of those switched off, which stay so. */
+  readonly layers: { readonly count: number; readonly off: readonly string[] };
 }
 
 export interface PagesFacts {
@@ -51,6 +53,7 @@ const PagesFileFactsSchema: Schema<PagesFileFacts> = z.strictObject({
   scripts: z.boolean(),
   attachments: n,
   secondLayer: z.boolean(),
+  layers: z.strictObject({ count: n, off: z.array(z.string()) }),
 });
 export const PagesFactsSchema: Schema<PagesFacts> = z.strictObject({
   count: z.number().int().min(1),

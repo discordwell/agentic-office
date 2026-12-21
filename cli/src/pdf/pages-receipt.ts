@@ -24,6 +24,7 @@ function cameWith(f: PagesFileFacts, of: string): string | null {
     f.notes === 0 ? "" : plural(f.notes, "note"),
     f.links === 0 ? "" : plural(f.links, "link"),
     f.bookmarks === 0 ? "" : plural(f.bookmarks, "bookmark"),
+    f.layers.count === 0 ? "" : plural(f.layers.count, "layer"),
   ].filter((x) => x !== "");
   return parts.length === 0 ? null : `from ${of}, ${listed(parts)}`;
 }
@@ -65,6 +66,14 @@ export function carriedLines(facts: PagesFacts, result: string): string[] {
         `the field "${r.was}" ${of(f)} is now "${r.now}", as another file's field in ${result} has its name`,
     ),
   );
+  const hidden = facts.files.filter((f) => f.layers.off.length > 0);
+  const off = [
+    ...new Set(
+      hidden.map(
+        (f) => `the ${f.layers.off.length === 1 ? "layer" : "layers"} ${listed(f.layers.off.map(quoted))} ${of(f)}`,
+      ),
+    ),
+  ];
   const left = [
     ...facts.files.flatMap((f) => leftOut(f, of(f), result)),
     ...(facts.tags === "dropped"
@@ -75,6 +84,11 @@ export function carriedLines(facts: PagesFacts, result: string): string[] {
   ];
   return [
     ...(came.length === 0 ? [] : [`With the pages: ${came.join("; ")}.`]),
+    ...(off.length === 0
+      ? []
+      : [
+          `Switched off as before: ${off.join("; ")}. What they hold does not show or print, but it is in ${result}, and anyone can switch it on in a viewer's list of layers.`,
+        ]),
     ...renamed.map((r) => `Renamed: ${r}.`),
     ...(left.length === 0 ? [] : [`Not carried: ${left.join("; ")}.`]),
   ];

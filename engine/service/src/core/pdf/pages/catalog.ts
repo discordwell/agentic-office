@@ -1,6 +1,7 @@
 // The result's catalog and form. The file the pages are written into keeps its own catalog, less what describes its
 // pages as they were: the page tree, bookmarks, form and named destinations are written anew, its page labels and
-// thread beads go when the pages change, its tags when they cannot stay. A new file's catalog is only the result's.
+// thread beads go when the pages change, its layers are then written with the other files' (layers.ts), its tags go when
+// they cannot stay. A new file's catalog is only the result's.
 // The form is every file's kept fields under one /AcroForm, with the first form's look and every form's fonts.
 import type { ObjRef } from "@agentic-office/types";
 import {
@@ -126,7 +127,7 @@ export function ownCatalog(
   const out = new Map<string, PdfValue>();
   for (const [k, v] of catalog) {
     if (GONE.has(k)) continue;
-    if (!c.same && k === "PageLabels") continue;
+    if (!c.same && (k === "PageLabels" || k === "OCProperties")) continue;
     if (!c.tagged && (k === "StructTreeRoot" || k === "MarkInfo")) continue;
     if (k === "OpenAction") {
       const kept = openAction(c.doc, c.pages, v);

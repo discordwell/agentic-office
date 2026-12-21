@@ -46,6 +46,8 @@ export interface CopyPlan {
 export interface Copier {
   /** The result's reference of a source object, which is written with all it reaches; null where it reads as null. */
   ref(ref: ObjRef): ObjRef | null;
+  /** The result's reference of a source object already written; null when nothing written so far reaches it. */
+  held(ref: ObjRef): ObjRef | null;
   /** A source value with its references translated, the objects they name written. */
   value(value: PdfValue): PdfValue;
 }
@@ -100,6 +102,7 @@ export function copier(plan: CopyPlan, numbers: Numbers, out: Map<number, Writte
       drain();
       return to;
     },
+    held: (from) => mapped.get(from) ?? null,
     value(v) {
       const t = translate(v, 0);
       drain();
