@@ -20,8 +20,11 @@ const PROPS_SAID =
 const LANGUAGE_SAID =
   'A language is a tag such as "en-US" or "ja-JP": a language, then a region, as Word names them. Word keeps one for Latin, one for East Asian and one for complex-script text: name at most one of each, comma-separated.';
 
-const MARKED_SAID =
-  'also marked names the languages the file\'s styles and runs are marked with besides the document\'s, as "de-DE (2 styles), fr-FR (7 runs)": to set those to the document\'s language, take a language, or its styles or its runs, out of the quotes, or empty them; keep the rest as it was.';
+/** The refusal of an also marked text a save cannot take, naming the marks this file has: `was`, as the line showed them. */
+const markedSaid = (was: string | undefined): string =>
+  was === undefined
+    ? "also marked names the languages the file's styles and runs are marked with besides the document's, and this file has none: take the item out of the line, or empty its quotes."
+    : `also marked names the languages the file's styles and runs are marked with besides the document's, in this file "${was}": to set those to the document's language, take a language, or its styles or its runs, out of the quotes, or empty them; keep the rest as it was.`;
 
 /** The marks an also marked text names: each language with its count of styles and of runs; null for another text. */
 function marksOf(text: string): Map<string, Partial<Record<MarkPlace, number>>> | null {
@@ -45,12 +48,11 @@ function marksOf(text: string): Map<string, Partial<Record<MarkPlace, number>>> 
 
 /**
  * The marks a properties line's also marked text takes off: each language and place it showed that the new text
- * leaves out, all of them when the item is gone; null when the new text names a mark it did not show, or another
- * count, which a save cannot write.
+ * leaves out, all of them when the item is gone, none from a line that showed none; null when the new text names a
+ * mark it did not show, or another count, which a save cannot write.
  */
 function unmarked(was: string | undefined, now: string | undefined): LanguageMark[] | null {
-  if (was === undefined) return now === undefined ? [] : null;
-  const before = marksOf(was);
+  const before = was === undefined ? new Map() : marksOf(was);
   const after = now === undefined ? new Map() : marksOf(now);
   if (before === null || after === null) return null;
   for (const [tag, counts] of after)
@@ -110,7 +112,8 @@ export function propertiesOutcome(
   const language = newLanguages(before.language, after.language);
   if (language === null) return problem(readOnly(LANGUAGE_SAID), at, b?.raw ?? null, a.raw);
   const unmark = unmarked(before.marked, after.marked);
-  if (unmark === null) return problem(readOnly(MARKED_SAID), at, b?.raw ?? null, a.raw);
+  if (unmark === null)
+    return problem(readOnly(markedSaid(before.marked)), at, b?.raw ?? null, a.raw);
   const op: { -readonly [K in keyof SetProperties]: SetProperties[K] } = { op: "set_properties" };
   for (const n of FILE_PROPERTIES) {
     const text = after[n];
