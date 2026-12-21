@@ -1,6 +1,7 @@
 // The cut rules for the agent's save. A batch of the core's operations takes them all or none, and the core
 // refuses some groupings: a comment write beside text (`mixed`, core/ops/plan.ts), a review beside anything but reviews
-// (core/ops/apply.ts), a construct beside a format of its block (`formatOverlap`). So: the decisions of other
+// (core/ops/apply.ts), a construct beside a format of its block (`formatOverlap`). So: the threads it deletes, whose
+// markers would keep the paragraph they stand in when the text goes (core/ops/delete.ts), then the decisions of other
 // authors' insertions whose words the text takes out (decided.ts), then a save's text operations in one batch, then
 // its format operations in line order, then its links and other constructs, then the document's language, then its
 // comment writes, then its reviews together, then its comments on words a reject brings back (restored.ts), then a
@@ -18,6 +19,7 @@ import { isPending } from "./pending.ts";
 export type Cut =
   | "revert"
   | "make"
+  | "uncomment"
   | "decide"
   | "text"
   | "columns"
@@ -61,6 +63,7 @@ export type Cut =
 export const CUTS: readonly Cut[] = [
   "revert",
   "make",
+  "uncomment",
   "decide",
   "text",
   "columns",
@@ -105,7 +108,7 @@ const CUT_OF: { readonly [K in DocOp["op"]]: Cut } = {
   add_comment: "comment",
   reply_comment: "comment",
   resolve_comment: "comment",
-  delete_comment: "comment",
+  delete_comment: "uncomment",
   review_revisions: "review",
 };
 
