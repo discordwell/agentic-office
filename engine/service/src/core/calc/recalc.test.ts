@@ -96,7 +96,7 @@ describe("a batch's values and its receipt facts", () => {
       row(2, [["C2", "<v>396</v>"]]),
     ]);
     const engine = scripted({ "1!B1": num(2), "1!C1": num(2), "1!C2": num(4) });
-    const trust = (c: CellAt): Trust => (c.col === 2 ? "disagrees" : "agrees");
+    const trust = (c: CellAt): Trust => (c.col === 2 ? "unsupported" : "agrees");
     const r = await run(b, [at(1, 1, 1)], engine, trust);
     expect([
       ran(r.facts)
@@ -104,7 +104,7 @@ describe("a batch's values and its receipt facts", () => {
         .toSorted(),
       r.fullCalcOnLoad,
     ]).toEqual([
-      ["S!B1 disagreed_at_open", "S!C1 depends_on_not_computed", "S!C2 depends_on_not_computed"],
+      ["S!B1 engine_lacks", "S!C1 depends_on_not_computed", "S!C2 depends_on_not_computed"],
       true,
     ]);
   });
