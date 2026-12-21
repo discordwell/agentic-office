@@ -61,6 +61,20 @@ export function excerpts(before: string, after: string): Excerpt[] {
       { was: shown(before.slice(cut + 1)), now: "" },
     ];
   }
+  const { a, groups } = changesOf(before, after);
+  const said =
+    groups.length === 0 ? [{ was: before, now: after }] : groups.map((g) => widened(a, g));
+  return said.map((e) => ({ was: shown(e.was), now: shown(e.now) }));
+}
+
+/** The words each change took out and put in, parted as `excerpts` parts them, with no word around them. */
+export function replaced(before: string, after: string): Excerpt[] {
+  const { a, groups } = changesOf(before, after);
+  return groups.map((g) => ({ was: words(a.base, g.b0, g.b1), now: words(a.now, g.n0, g.n1) }));
+}
+
+/** Two texts aligned, and their changes: changed words that only spaces or punctuation part are one. */
+function changesOf(before: string, after: string): { a: Alignment; groups: Bounds[] } {
   const a = align(
     unitsOf([{ t: "text", text: before, marks: [] }]),
     unitsOf([{ t: "text", text: after, marks: [] }]),
@@ -76,7 +90,5 @@ export function excerpts(before: string, after: string): Excerpt[] {
       [last.b1, last.n1] = [s.b1, s.n1];
     else groups.push({ b0: s.b0, b1: s.b1, n0: s.n0, n1: s.n1 });
   }
-  const said =
-    groups.length === 0 ? [{ was: before, now: after }] : groups.map((g) => widened(a, g));
-  return said.map((e) => ({ was: shown(e.was), now: shown(e.now) }));
+  return { a, groups };
 }

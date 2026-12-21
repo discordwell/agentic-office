@@ -44,7 +44,8 @@ export type ShownProperty = FileProperty | "language" | "marked";
  */
 export const SHOWN_PROPERTIES: readonly ShownProperty[] = [...FILE_PROPERTIES, "language", "marked"];
 
-const WORDS: Readonly<Record<ShownProperty, string>> = {
+/** Each item's words on the line. */
+export const WORDS: Readonly<Record<ShownProperty, string>> = {
   title: "title",
   subject: "subject",
   author: "author",
