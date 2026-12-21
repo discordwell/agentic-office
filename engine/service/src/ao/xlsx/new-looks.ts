@@ -291,9 +291,12 @@ export function lookPlace(e: SheetEdit, written: readonly SheetEdit[]): string {
 
 /**
  * The cells each look the save wrote gives its look, and each range line of two cells or more gives its formula, by
- * sheet, as the file now numbers them; a look taken off, none.
+ * sheet, as the file now numbers and `named` names them; a look taken off, none.
  */
-export function lookedCells(written: readonly SheetEdit[]): {
+export function lookedCells(
+  written: readonly SheetEdit[],
+  named: (sheet: string) => string,
+): {
   readonly looks: { readonly sheet: string; readonly area: Area }[];
   readonly fills: { readonly sheet: string; readonly area: Area }[];
 } {
@@ -314,14 +317,14 @@ export function lookedCells(written: readonly SheetEdit[]): {
       e.kind !== "look" || e.from.after === "" || e.target.width !== undefined
         ? []
         : now(e, e.target.range, e.late === true ? "late" : "look").map((area) => ({
-            sheet: e.sheet,
+            sheet: named(e.sheet),
             area,
           })),
     ),
     fills: written.flatMap((e) =>
       e.kind !== "fill" || !e.range.includes(":")
         ? []
-        : now(e, e.range, "fill").map((area) => ({ sheet: e.sheet, area })),
+        : now(e, e.range, "fill").map((area) => ({ sheet: named(e.sheet), area })),
     ),
   };
 }

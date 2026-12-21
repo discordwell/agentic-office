@@ -3,9 +3,11 @@
 // rows, formulas that show nothing, or the rows and columns repeated from the first page. Pages are numbered as Excel
 // numbers them by default, down then across. A run of pages down that is empty on every page across is a band of rows
 // with no value, from the value above it to the value below it or the sheet's last printed row; columns likewise.
+// LibreOffice, and ao look with it, leaves out of print a page on which no cell holds a value or a formula and no chart
+// lies: its fills, borders and formats, and the rows and columns repeated on it, are not what it prints a page for.
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
 import { shownText } from "../regions/shown.ts";
-import { printEstimate } from "./estimate.ts";
+import { holds, printEstimate } from "./estimate.ts";
 
 export interface Band {
   readonly first: number;
@@ -17,6 +19,8 @@ export interface EmptyPages {
   readonly total: number;
   /** The pages that hold no value, by number. */
   readonly empty: readonly number[];
+  /** The pages of `empty` that LibreOffice leaves out: no cell of them holds a value or a formula. */
+  readonly undrawn: readonly number[];
   /** Rows with no value that make whole pages down empty, by number. */
   readonly rows: readonly Band[];
   /** Columns with no value that make whole pages across empty, by number. */
@@ -51,6 +55,17 @@ function bands(
   return out;
 }
 
+/** Whether LibreOffice prints pages that hold only rows `first` to `last`: a shown cell of them holds something or a
+ * chart lies on them. */
+export function drawsRows(sheet: SheetModel, first: number, last: number): boolean {
+  for (const r of sheet.cells.rowNumbers()) {
+    if (r < first || r > last || sheet.rows.get(r)?.hidden === true) continue;
+    if (sheet.cells.row(r).some((c) => sheet.cols.get(c.at.col)?.hidden !== true && holds(c)))
+      return true;
+  }
+  return sheet.charts.some((ch) => ch.at !== null && ch.at.top <= last && ch.at.bottom >= first);
+}
+
 export function emptyPages(model: WorkbookModel, sheet: SheetModel): EmptyPages {
   const e = printEstimate(model, sheet);
   const [across, down] = [e.across, e.rowsDown];
@@ -58,14 +73,18 @@ export function emptyPages(model: WorkbookModel, sheet: SheetModel): EmptyPages 
   const indexOf = (spans: readonly Band[], at: number): number =>
     spans.findIndex((s) => at >= s.first && at <= s.last);
   const held = new Set<number>();
+  // The pages LibreOffice draws: a cell of them holds something, a formula that shows nothing too, or a chart is on it.
+  const drawn = new Set<number>();
   const [rows, cols] = [new Set<number>(), new Set<number>()];
   const hold = (top: number, left: number, bottom: number, rightmost: number): void => {
     for (let a = 0; a < across.length; a++)
       for (let d = 0; d < down.length; d++) {
         const [c, r] = [across[a], down[d]];
         if (c === undefined || r === undefined) continue;
-        if (c.first <= rightmost && c.last >= left && r.first <= bottom && r.last >= top)
+        if (c.first <= rightmost && c.last >= left && r.first <= bottom && r.last >= top) {
           held.add(a * down.length + d + 1);
+          drawn.add(a * down.length + d + 1);
+        }
       }
   };
   for (const r of sheet.cells.rowNumbers()) {
@@ -73,11 +92,13 @@ export function emptyPages(model: WorkbookModel, sheet: SheetModel): EmptyPages 
     for (const c of sheet.cells.row(r)) {
       const col = c.at.col;
       if (sheet.cols.get(col)?.hidden === true || indexOf(across, col) < 0) continue;
+      const page = indexOf(across, col) * down.length + indexOf(down, r) + 1;
+      if (holds(c)) drawn.add(page);
       const shows =
         (c.input.kind === "formula" && c.cached === null) ||
         shownText(c, model).shown.trim() !== "";
       if (!shows) continue;
-      held.add(indexOf(across, col) * down.length + indexOf(down, r) + 1);
+      held.add(page);
       rows.add(r);
       cols.add(col);
     }
@@ -97,6 +118,7 @@ export function emptyPages(model: WorkbookModel, sheet: SheetModel): EmptyPages 
   return {
     total,
     empty,
+    undrawn: empty.filter((n) => !drawn.has(n)),
     rows: bands(down, blank(downPages), rows, e.bottom),
     cols: bands(across, blank(acrossPages), cols, right),
   };

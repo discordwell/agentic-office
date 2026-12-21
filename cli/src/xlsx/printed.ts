@@ -2,8 +2,9 @@
 // or formulas that show nothing, and a sheet of more than twenty pages, a working sheet's or a whole table's length
 // rather than a report's. Each note names the sheet and its pages and gives the lines of the folder that fix it: the
 // rows or columns that print those pages deleted in its sheet file, which ends a table there at its used rows, and the
-// sheet hidden in book.md where it is a working sheet. The folder has no line that sets a print area.
-import { emptyPages } from "@agentic-office/service/core/printing";
+// sheet hidden in book.md where it is a working sheet. The folder has no line that sets a print area. Pages with no
+// value or formula on them are not drawn, as LibreOffice leaves them out, and the note says so.
+import { emptyPages, type EmptyPages } from "@agentic-office/service/core/printing";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters } from "@agentic-office/types";
 import { spans } from "../limit.ts";
@@ -14,6 +15,16 @@ const MANY = 20;
 
 const pagesText = (pages: readonly number[]): string =>
   spans(pages).replaceAll("-", " to ").replaceAll(",", ", ");
+
+/** Which of the pages that hold no value the look leaves out of its drawing, and why: "" for none. */
+function undrawnText(e: EmptyPages): string {
+  if (e.undrawn.length === 0) return "";
+  const which =
+    e.undrawn.length === e.empty.length
+      ? `, ${e.empty.length === 1 ? "not drawn here" : "none of them drawn here"}`
+      : `; ${e.undrawn.length === 1 ? "page" : "pages"} ${pagesText(e.undrawn)} not drawn here`;
+  return `${which}, as LibreOffice leaves out a page with no value or formula on it`;
+}
 
 /** The look's note on a sheet's printed pages, or null when every page holds a value and it prints 20 or fewer. */
 export function printedNote(model: WorkbookModel, sheet: SheetModel): string | null {
@@ -30,7 +41,7 @@ export function printedNote(model: WorkbookModel, sheet: SheetModel): string | n
   const blank =
     e.empty.length === 0
       ? ""
-      : `; ${which}, only formats, a table's empty rows or formulas that show nothing`;
+      : `; ${which}, only formats, a table's empty rows or formulas that show nothing${undrawnText(e)}`;
   const cuts = [
     ...e.rows.map((b) => `\`delete rows ${b.first} to ${b.last}\``),
     ...e.cols.map(

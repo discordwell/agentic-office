@@ -103,7 +103,8 @@ function textPoints(model: WorkbookModel, c: CellModel, text: string): number {
   return (units / m.unitsPerEm) * (font?.size ?? 11) + TEXT_PAD;
 }
 
-const holds = (c: CellModel | undefined): boolean =>
+/** Whether a cell holds something: a value or a formula, its own or a spill's. */
+export const holds = (c: CellModel | undefined): boolean =>
   c !== undefined && (c.input.kind !== "empty" || c.cached !== null);
 
 /** The last row up to `bottom` that prints something: a cell's shown text, fill or border, a merge or a chart. A

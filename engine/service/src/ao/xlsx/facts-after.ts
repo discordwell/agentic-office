@@ -2,13 +2,13 @@
 // it, every cell that now shows an error, values left for Excel, widths and heights the tools set, notes the engine
 // adds to a write (a value off a cell's list, a table column to name), charts redrawn, and the cells whose values the
 // reader's region decides.
-import { printPagesText, type SheetApplied } from "@agentic-office/contracts";
-import { printPagesOf } from "../../core/printing/index.ts";
+import type { SheetApplied } from "@agentic-office/contracts";
 import { cutOff, takes, validationAt, valueOf } from "../../core/regions/index.ts";
 import type { WorkbookModel } from "../../core/sml/index.ts";
 import { columnNumber, formatA1, parseA1 } from "@agentic-office/types";
 import { departedLines } from "./departs.ts";
 import { heightLines } from "./heights.ts";
+import { printLine, type Looked } from "./print-line.ts";
 
 type Note = SheetApplied["notes"][number];
 
@@ -211,6 +211,7 @@ function layoutLines(
   after: WorkbookModel,
   printing: Map<string, string>,
   heights: Map<string, Map<number, number>>,
+  looks: Looked,
 ): { readable: string[]; other: string[] } {
   const readable: string[] = [];
   const other: string[] = [];
@@ -232,34 +233,9 @@ function layoutLines(
     if (f.fact === "table") other.push(`${f.sheet}!${f.range} is now the table ${f.name}`);
     // A later call of the save prints the sheet again: its set-up is the save's last word, and its pages are those of
     // the saved workbook, as a later call can still write rows the call that set the printing found empty or missing.
-    if (f.fact === "print") printing.set(f.sheet, printLine(f, after));
+    if (f.fact === "print") printing.set(f.sheet, printLine(f, after, looks));
   }
   return { readable, other };
-}
-
-/**
- * How a sheet prints after the save set it up: pages across and down, the scale, and what sets the width when the
- * print is small; for a new sheet's set-up that no line asked for, what was set and why.
- */
-function printLine(
-  f: Extract<SheetApplied["layout"][number], { fact: "print" }>,
-  after: WorkbookModel,
-): string {
-  const sheet = after.sheets.find((s) => s.name === f.sheet);
-  const pages = sheet === undefined ? f.pages : printPagesOf(after, sheet);
-  // Pages that print nothing are not the set-up's doing: what takes them out is said with them, as ao look says it.
-  const cut =
-    pages.blankRows === undefined
-      ? ""
-      : `; if nothing in them is needed, \`delete rows ${String(pages.blankRows.first)} to ${String(pages.blankRows.last)}\` in the sheet's file takes those pages out, and a table there ends at its used rows`;
-  const how = `${f.sheet} ${printPagesText(pages)}${cut}`;
-  if (f.set !== "default") return how;
-  const set = [
-    f.fitWidth ? "one page wide" : "as wide as its columns",
-    ...(f.landscape ? ["landscape"] : []),
-    ...(f.rows === null ? [] : [`prints row ${f.rows} atop each page`]),
-  ];
-  return `${how}. This save set it up as for every new sheet, ${set.join(" · ")}: change that set-up on the sheet's line in book.md`;
 }
 
 type Regional = NonNullable<Extract<SheetApplied["recalc"], { ran: true }>["regional"]>[number];
@@ -330,7 +306,7 @@ export function factsAfter(
       for (const x of r.notComputed) why.set(x.at.replaceAll("$", ""), x.detail);
       for (const x of r.regional ?? []) regional.set(x.at, x);
     }
-    const laid = layoutLines(a, after, printing, heights);
+    const laid = layoutLines(a, after, printing, heights, looked.looks);
     readable.push(...laid.readable);
     // Text cut off by the next cell is under "Cut off in print now:" (cut.ts); a merge's own clip stays here.
     out.other.push(
