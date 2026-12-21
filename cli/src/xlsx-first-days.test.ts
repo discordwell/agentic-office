@@ -39,6 +39,11 @@ const CASES: readonly (readonly [string, number | string])[] = [
   ["WORKDAY(A1,-1,A2:A3)", 46143],
   ["WORKDAY.INTL(A1,1,1,A2:A3)", 46147],
   ["EDATE(A1,1)", 46177],
+  ["DATE(YEAR(A9),MONTH(A9),1)", 1],
+  ["DATE(YEAR(A9),MONTH(A9)+1,0)", 31],
+  ["DATE(YEAR(A4),3,0)", 60],
+  ["DATE(YEAR(A4),3,1)", 61],
+  ["DATE(YEAR(A1),MONTH(A1)+1,0)", 46173],
   ["COVARIANCE.P(B1:B2,C1:C2)", -0.5],
 ];
 
