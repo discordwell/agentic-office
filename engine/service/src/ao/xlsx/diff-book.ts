@@ -3,83 +3,12 @@
 // out, or by the name an earlier op of the call gave it. Only a removed line deletes a sheet: a line refused leaves
 // its sheet as it is.
 import type { FreezeInput, PrintInput, TabItem } from "@agentic-office/contracts";
-import { columnLetters, columnNumber, parseA1 } from "@agentic-office/types";
-import { bookLine, type SheetLine } from "./book.ts";
+import { columnLetters, parseA1 } from "@agentic-office/types";
+import { BOOK, from, linesOf, type Held, type Line, type Look } from "./book-lines.ts";
+import type { SheetLine } from "./book.ts";
 import type { Problem, SheetEdit } from "./edits.ts";
+import { clashesOf, clashWhy, type Clash, type SheetFiles } from "./sheet-names.ts";
 import type { Waiting } from "./waiting.ts";
-
-type Look = Omit<SheetLine, "n" | "name">;
-type Held = Pick<Line, "n" | "name" | "line">;
-interface Line {
-  readonly line: number;
-  readonly n: number | null;
-  readonly name: string;
-  readonly look: Look;
-  readonly text: string;
-}
-
-const PATH = "book.md";
-const TITLES = /^prints rows? (\d+)(?: to (\d+))? atop each page$/u;
-const LEFT = /^prints columns? ([A-Z]{1,3})(?: to ([A-Z]{1,3}))? at the left of each page$/iu;
-
-/** The words after a name as a sheet's look, or the first word no form takes. */
-function lookOf(words: readonly string[]): Look | string {
-  const look = {
-    hidden: false,
-    frozen: null as string | null,
-    titleRows: null as Look["titleRows"],
-    titleCols: null as Look["titleCols"],
-    fitWidth: false,
-    landscape: false,
-  };
-  for (const w of words) {
-    const titles = TITLES.exec(w);
-    const left = LEFT.exec(w);
-    if (w === "hidden") look.hidden = true;
-    else if (w === "one page wide") look.fitWidth = true;
-    else if (w === "landscape") look.landscape = true;
-    else if (w.startsWith("frozen at ")) look.frozen = w.slice(10).trim().toUpperCase();
-    else if (titles !== null)
-      look.titleRows = { first: Number(titles[1]), last: Number(titles[2] ?? titles[1]) };
-    else if (left !== null) {
-      const [a, z] = [columnNumber(left[1] ?? ""), columnNumber(left[2] ?? left[1] ?? "")];
-      if (z < a) return w;
-      look.titleCols = { first: a, last: z };
-    } else return w;
-  }
-  return look;
-}
-
-/** The file's sheet lines; `held` takes each line refused, whose sheet stays as it is. */
-function linesOf(text: string, problems: Problem[], held: Held[]): Line[] {
-  const out: Line[] = [];
-  for (const [k, raw] of text.replace(/\n$/u, "").split("\n").entries()) {
-    const t = raw.trim();
-    if (t === "" || t.startsWith("#")) continue;
-    const m = /^(\d+)\.\s+(.*)$/u.exec(t);
-    const [name = "", ...words] = (m === null ? t : (m[2] ?? "")).split(" · ").map((w) => w.trim());
-    const look = lookOf(words);
-    if (typeof look === "string") {
-      held.push({ n: m === null ? null : Number(m[1]), name, line: k + 1 });
-      problems.push({
-        file: PATH,
-        line: k + 1,
-        text: t,
-        why: `"${look}" is no word of a sheet's line: hidden, frozen at A5, prints row 1 atop each page, prints column A at the left of each page, one page wide, landscape`,
-      });
-      continue;
-    }
-    out.push({ line: k + 1, n: m === null ? null : Number(m[1]), name, look, text: t });
-  }
-  return out;
-}
-
-const from = (l: Line | null, base: SheetLine | null): SheetEdit["from"] => ({
-  file: PATH,
-  lines: l === null ? [] : [l.line],
-  before: base === null ? "" : bookLine(base),
-  after: l?.text ?? "",
-});
 
 /** The moves that put the sheets in `want`'s order, from `now`. */
 function moves(now: string[], want: readonly string[]): TabItem[] {
@@ -186,11 +115,27 @@ export function bookEdits(
   base: readonly SheetLine[],
   used: ReadonlyMap<string, string>,
   text: string,
-): { readonly edits: SheetEdit[]; readonly problems: Problem[]; readonly waits: Waiting[] } {
+  files: SheetFiles,
+): {
+  readonly edits: SheetEdit[];
+  readonly problems: Problem[];
+  readonly waits: Waiting[];
+  readonly clashes: readonly Clash[];
+} {
   const problems: Problem[] = [];
   const refused: Held[] = [];
-  const lines = sheetsOf(base, linesOf(text, problems, refused));
-  const held = new Set(refused.map((r) => base.find((b) => b.name === r.name)?.n ?? r.n));
+  const all = linesOf(text, problems, refused);
+  const clashes = clashesOf(base, all, files);
+  for (const c of clashes)
+    problems.push({ file: BOOK, line: c.line.line, text: c.line.text, why: clashWhy(c) });
+  const lines = sheetsOf(
+    base,
+    all.filter((l) => !clashes.some((c) => c.line === l)),
+  );
+  const held = new Set([
+    ...refused.map((r) => base.find((b) => b.name === r.name)?.n ?? r.n),
+    ...clashes.flatMap((c) => [c.was.n, c.has.n]),
+  ]);
   const byN = new Map(lines.flatMap((l) => (l.n === null ? [] : [[l.n, l] as const])));
   const edits: SheetEdit[] = [];
   const order: string[] = [];
@@ -223,10 +168,10 @@ export function bookEdits(
     edits.push({
       kind: "tab",
       item,
-      from: { file: PATH, lines: [], before: "", after: `${item.move ?? ""} moved` },
+      from: { file: BOOK, lines: [], before: "", after: `${item.move ?? ""} moved` },
     });
   // A refused line that would add a sheet: the lines that need the sheet wait for it (waiting.ts).
   const names = new Set(base.map((b) => b.name));
   const waits = refused.flatMap((r) => (names.has(r.name) ? [] : [{ name: r.name, line: r.line }]));
-  return { edits: edits.toSorted((a, b) => rank(a) - rank(b)), problems, waits };
+  return { edits: edits.toSorted((a, b) => rank(a) - rank(b)), problems, waits, clashes };
 }

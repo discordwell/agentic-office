@@ -5,7 +5,7 @@
 // refuses when the file changed since the layout. Undo puts the file back as it was before the last save.
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import type { Problem } from "@agentic-office/service/ao/xlsx";
+import type { Problem, SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { limitOf, type Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
@@ -49,6 +49,7 @@ import { openedLines } from "./lines.ts";
 import { goneSheets } from "./gone.ts";
 import { marksSaid } from "./marks-said.ts";
 import { xlsxReceipt } from "./receipt.ts";
+import { filesKept, renamesFirst } from "./renames-first.ts";
 import { callsOf, type Sent } from "./send.ts";
 import { workedOutAgain } from "./stale.ts";
 import { sendWithin } from "./within.ts";
@@ -135,11 +136,18 @@ export async function xlsxSave(
   );
 }
 
+/** The renames a save made on their own first (renames-first.ts): what it sent, and the version it began from. */
+interface Renamed {
+  readonly sent: Sent;
+  readonly before: XlsxBase["version"];
+}
+
 async function saved(
   file: string,
   author: string | null,
   env: NodeJS.ProcessEnv,
   limit: Limit,
+  renamed: Renamed | null = null,
 ): Promise<Said> {
   const p = pathsOf(file);
   if (!existsSync(p.file)) return said(2, `ao: no file ${p.file}`);
@@ -157,22 +165,67 @@ async function saved(
   const layoutMs = performance.now() - started;
   if (typeof now === "string") return said(2, `ao: ${p.name} cannot be opened: ${now}`);
   if (now.version !== base.version) return said(1, CHANGED(p.name));
-  const collected = collectEdits(now.layout, changed, (path) => nowText(p, path));
+  const text = (path: string): string | null => nowText(p, path);
+  const turn: Turn = { p, h, base, now: now.layout, env, limit, layoutMs };
+  const first = renamed === null ? renamesFirst(now.layout, changed, text) : [];
+  if (first.length > 0) {
+    const kept = filesKept(first, changed, text);
+    const t = await turned(turn, first);
+    if (t.sent.refused.length + t.unsent.length > 0)
+      return answered({ p, base, now: now.layout, changed, seen, notes: [] }, t.after, t.unsent, t.sent);
+    writeLayout(p, t.after.version, t.after.layout, kept);
+    return saved(file, author, env, limit, { sent: t.sent, before: base.version });
+  }
+  const collected = collectEdits(now.layout, changed, text);
   const s: Saving = { p, base, now: now.layout, changed, seen, notes: collected.notes };
+  const was = renamed?.sent ?? { applied: [], refused: [], said: [], same: [] };
   // A save with no line left to write answers from the layout alone, with no engine and no turn.
-  if (collected.edits.length === 0)
-    return answered(s, now, collected.problems, { applied: [], refused: [], said: [], same: [] });
+  if (collected.edits.length === 0) return answered(s, now, collected.problems, was);
+  const t = await turned(turn, collected.edits);
+  if (renamed !== null) oneUndo(p, renamed.before);
+  const sent = { ...t.sent, applied: [...was.applied, ...t.sent.applied] };
+  return answered(s, t.after, [...collected.problems, ...t.unsent], sent);
+}
+
+/** The last two saves the folder can undo, a save's renames and its rest, as one from the version `before`. */
+function oneUndo(p: Paths, before: XlsxBase["version"]): void {
+  const undos = readUndos(p);
+  const [renames, rest] = undos.slice(-2);
+  if (renames?.before === before && rest?.before === renames.after)
+    writeUndos(p, [...undos.slice(0, -2), { before, after: rest.after }]);
+}
+
+/** What a save's turn of the engine runs on. */
+interface Turn {
+  readonly p: Paths;
+  readonly h: HostRecord;
+  readonly base: XlsxBase;
+  readonly now: WorkbookLayout;
+  readonly env: NodeJS.ProcessEnv;
+  readonly limit: Limit;
+  readonly layoutMs: number;
+}
+
+/** The edits written in one turn of the workbook session, and the file laid out as it left it. */
+async function turned(
+  { p, h, base, now, env, limit, layoutMs }: Turn,
+  edits: readonly SheetEdit[],
+): Promise<{
+  readonly sent: Sent;
+  readonly unsent: readonly Problem[];
+  readonly after: { readonly version: XlsxBase["version"]; readonly layout: WorkbookLayout };
+}> {
   const ports = aoPorts(env, null, limit);
   try {
     const t = openSheetTurn(p, h, ports, limit);
-    const first = now.layout.model.sheets.find((x) => x.kind === "worksheet");
+    const first = now.model.sheets.find((x) => x.kind === "worksheet");
     const read = await t.s.read({ sheet: first?.name ?? "", rows: "1" }, t.call(), t.render);
     if (!("projection" in read))
       throw new Error(`the save could not read ${p.name}: ${read.reason.code}`);
-    const calls = callsOf(now.layout.model, collected.edits);
+    const calls = callsOf(now.model, edits);
     const draft = read.projection.header.draft;
     const within = await sendWithin(t, h.file, draft, calls, limit, layoutMs);
-    const sent = await sendAgain(t, h.file, now.layout.model, collected.edits, within.sent);
+    const sent = await sendAgain(t, h.file, now.model, edits, within.sent);
     // The close keeps the version the folder was laid out from, which ao undo puts back.
     await t.close([base.version]);
     // The undo record goes with the write, before the read back.
@@ -182,7 +235,7 @@ async function saved(
     const after = laidOutNow(p, h);
     if (typeof after === "string")
       throw new Error(`the save wrote ${p.name} so it reads no more: ${after}`);
-    return answered(s, after, [...collected.problems, ...within.unsent], sent);
+    return { sent, unsent: within.unsent, after };
   } finally {
     await ports.close();
   }

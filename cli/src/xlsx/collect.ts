@@ -20,7 +20,8 @@ import {
   type Waiting,
 } from "@agentic-office/service/ao/xlsx";
 import { isScratch } from "../working.ts";
-import type { WorkbookLayout } from "./layout.ts";
+import { sheetPath, type WorkbookLayout } from "./layout.ts";
+import { sheetFiles } from "./sheet-files.ts";
 
 const empty = (name: string): SheetLayout => ({
   name,
@@ -82,7 +83,8 @@ export function collectEdits(
   const waits: Waiting[] = [];
   const used = new Map(layout.model.sheets.map((s) => [s.name, usedOf(s)] as const));
   const bookText = changed.includes("book.md") ? now("book.md") : null;
-  const book = bookText === null ? null : bookEdits(layout.book, used, bookText);
+  const book =
+    bookText === null ? null : bookEdits(layout.book, used, bookText, sheetFiles(layout, now));
   const known = new Set([...layout.sheets.values()].map((s) => s.name));
   const renamed = new Map([...renamesOf(book?.edits ?? [])].filter(([to]) => !known.has(to)));
   // A renamed sheet's file under its new name, its old one removed: the old file's layout, by its new path.
@@ -97,6 +99,19 @@ export function collectEdits(
     }),
   );
   const movedFrom = new Set([...moved.values()].map((m) => m.old));
+  // A sheet's file moved over that of the sheet whose name book.md cannot give it: the other sheet keeps its cells.
+  const files = sheetFiles(layout, now);
+  for (const c of book?.clashes ?? []) {
+    if (!files.over(c.was.name, c.has.name)) continue;
+    const [old, over] = [sheetPath(c.was.name), sheetPath(c.has.name)];
+    movedFrom.add(old).add(over);
+    problems.push({
+      file: over,
+      line: null,
+      text: over,
+      why: `it now holds the lines of ${c.was.name}, moved over those of ${c.has.name}, whose cells stay as they are: write each sheet's lines under its own name`,
+    });
+  }
   for (const path of changed) {
     if (isScratch(path) || movedFrom.has(path)) continue;
     const text = now(path);
