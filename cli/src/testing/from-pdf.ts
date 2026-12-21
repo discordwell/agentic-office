@@ -3,7 +3,9 @@
 // picture, ocr.pdf that picture over three lines of the letter as invisible text (the layer a scanner that reads its
 // scans writes), mixed.pdf the table's page and that picture, scans.pdf mixed.pdf and scan.pdf joined, no-words.pdf
 // two pages of shapes only. orchard.pdf is a tagged drawing of a report whose section headings are in a style of the
-// file's own, which the PDF tags as plain paragraphs beside its tagged subsections.
+// file's own, which the PDF tags as plain paragraphs beside its tagged subsections. ledger.pdf and ledger-tagged.pdf
+// draw a table with no rules over a page end, its head row filled and repeated on the next page, every cell centred
+// top to bottom (set in the Word file's XML after ao made it, as the lines cannot say it).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { written } from "./files.ts";

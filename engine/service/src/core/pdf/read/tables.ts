@@ -122,34 +122,101 @@ function rows(lines: readonly LineInfo[]): LineInfo[][] {
   return out.map((row) => row.sort((a, b) => a.rect.x0 - b.rect.x0));
 }
 
-const starts = (row: readonly LineInfo[]): number[] => row.map((l) => l.rect.x0);
-/** Two rows align when they start at the same place and share a second cell start. */
-function aligned(a: readonly number[], b: readonly number[]): boolean {
-  const near = (x: number, ys: readonly number[]): boolean =>
-    ys.some((y) => Math.abs(x - y) <= ALIGN * 2);
-  return near(a[0] ?? Number.NaN, b.slice(0, 1)) && a.slice(1).some((x) => near(x, b.slice(1)));
+const near = (x: number, ys: readonly number[]): boolean =>
+  ys.some((y) => Math.abs(x - y) <= ALIGN * 2);
+
+/**
+ * Where a run of rows' cells stand: its first column's start and the farthest its words reach, and where each later
+ * column's cells start and end, as words set left start at one place and figures set right end at one.
+ */
+interface Columns {
+  readonly start: number;
+  readonly firstEnd: number;
+  readonly lefts: readonly number[];
+  readonly rights: readonly number[];
 }
+
+const columnsOf = (row: readonly LineInfo[]): Columns => {
+  const [head, ...rest] = row;
+  return {
+    start: head?.rect.x0 ?? Number.NaN,
+    firstEnd: head?.rect.x1 ?? Number.NaN,
+    lefts: rest.map((l) => l.rect.x0),
+    rights: rest.map((l) => l.rect.x1),
+  };
+};
+
+/**
+ * How a row goes on a run of rows: "row" when it starts at the first column and a later cell starts or ends where a
+ * column's do, or when it holds only figures that stand in later columns (set beside a label of two lines, centred top
+ * to bottom); "wrap" when it holds words of the first column alone, as a label's wrapped line; null when it is no row
+ * of the run.
+ */
+function fit(c: Columns, row: readonly LineInfo[]): "row" | "wrap" | null {
+  const lined = (l: LineInfo): boolean => near(l.rect.x0, c.lefts) || near(l.rect.x1, c.rights);
+  const [head, ...rest] = row;
+  if (head === undefined) return null;
+  if (near(head.rect.x0, [c.start])) {
+    if (rest.some(lined)) return "row";
+    return rest.length === 0 && head.rect.x1 < Math.min(...c.lefts) - ALIGN ? "wrap" : null;
+  }
+  return row.every((l) => l.rect.x0 > c.firstEnd) && row.some(lined) ? "row" : null;
+}
+
+const grown = (c: Columns, row: readonly LineInfo[], kind: "row" | "wrap"): Columns => {
+  if (kind === "wrap") return c;
+  const own = near(row[0]?.rect.x0 ?? Number.NaN, [c.start]);
+  const later = own ? row.slice(1) : row;
+  return {
+    ...c,
+    firstEnd: own ? Math.max(c.firstEnd, row[0]?.rect.x1 ?? 0) : c.firstEnd,
+    lefts: [...c.lefts, ...later.map((l) => l.rect.x0)],
+    rights: [...c.rights, ...later.map((l) => l.rect.x1)],
+  };
+};
+
 // Prose in columns and margin notes beside a paragraph also align; their cells hold many words (inferred bar).
 const MAX_WORDS_PER_CELL = 4;
 const wordsPerCell = (cells: readonly LineInfo[]): number =>
   cells.reduce((n, l) => n + l.text.split(" ").length, 0) / Math.max(1, cells.length);
+/** A label's wrapped line follows its first at a line's pitch, closer than rows stand apart (inferred). */
+const WRAP_PITCH = 1.3;
 
-/** Runs of three rows or more whose cells start at the same places, two cells a row or more, of few words each. */
+/**
+ * The rows from `i` that go on the run `all[i]` starts: close together, each a row of its columns or a first column's
+ * wrapped line, a run's last lines only where they follow at a line's pitch. Its rows of cells, besides the wraps, are
+ * counted.
+ */
+function runFrom(all: readonly (readonly LineInfo[])[], i: number): { end: number; rows: number } {
+  const first = all[i] ?? [];
+  if (first.length < 2) return { end: i + 1, rows: 1 };
+  let c = columnsOf(first);
+  let end = i + 1;
+  let n = 1;
+  for (let j = i + 1; j < all.length; j++) {
+    const next = all[j] ?? [];
+    const step = (next[0]?.base ?? 0) - (all[j - 1]?.[0]?.base ?? 0);
+    const size = next[0]?.size ?? 0;
+    const kind = step <= 2.5 * size ? fit(c, next) : null;
+    if (kind === null) break;
+    c = grown(c, next, kind);
+    if (kind === "row") [end, n] = [j + 1, n + 1];
+    else if (step <= WRAP_PITCH * size && end === j) end = j + 1;
+  }
+  return { end, rows: n };
+}
+
+/**
+ * Runs of three rows or more whose cells start, or end, at the same places, two cells a row or more, of few words
+ * each; a label's wrapped lines and figures centred beside them go with their row.
+ */
 function alignedTables(lines: readonly LineInfo[]): Rect[] {
   const out: Rect[] = [];
   const all = rows(lines);
   for (let i = 0; i < all.length;) {
-    const first = all[i] ?? [];
-    let j = i + 1;
-    while (first.length >= 2 && j < all.length) {
-      const next = all[j] ?? [];
-      const prev = all[j - 1] ?? [];
-      const close = (next[0]?.base ?? 0) - (prev[0]?.base ?? 0) <= 2.5 * (next[0]?.size ?? 0);
-      if (next.length < 2 || !close || !aligned(starts(first), starts(next))) break;
-      j++;
-    }
+    const { end: j, rows: n } = runFrom(all, i);
     const cells = all.slice(i, j).flat();
-    if (j - i >= MIN_ROWS && wordsPerCell(cells) <= MAX_WORDS_PER_CELL) {
+    if (n >= MIN_ROWS && wordsPerCell(cells) <= MAX_WORDS_PER_CELL) {
       out.push({
         x0: Math.min(...cells.map((l) => l.rect.x0)),
         top: Math.min(...cells.map((l) => l.rect.top)),
