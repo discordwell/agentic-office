@@ -114,4 +114,27 @@ describe("a line of table words above rows of the document's own lines", () => {
     expect(made).not.toMatch(/w:val="single"/u);
     expect(out.text).toContain("it took from its ⟦table⟧ line: no lines · widths 200 pt, 200 pt");
   });
+
+  for (const [had, wrote, xml] of [
+    ["centered", "centered", /<w:jc w:val="center"\/>/u],
+    ["8 pt before", "8 pt before", /<w:spacing w:before="160"\/>/u],
+    ["8 pt before", "12 pt before", /<w:spacing w:before="240"\/>/u],
+  ] as const)
+    it(`takes a line that shows [${had}] into its cell with [${wrote}]`, async () => {
+      const { file } = await savedNew([`[${had}] Sign the book.`, "Ask at the gate."], false);
+      editBody(file, (ls) => {
+        const at = ls.findIndex((l) => l.includes("Sign the book."));
+        const rows = ls
+          .slice(at, at + 2)
+          .map((l, i) => besideIt(l, ["Signez le livre.", "Demandez à la grille."][i] ?? ""));
+        return [...ls.slice(0, at), LOOK, rows[0]?.replace(had, wrote) ?? "", ...rows.slice(1)];
+      });
+      const out = await runAo(["save", file], {});
+      expect(out.text).not.toMatch(/Not saved|Not written/u);
+      expect(out.exit).toBe(0);
+      const [made] = tables(file);
+      const [cell] = made?.match(/<w:tc>[\s\S]*?<\/w:tc>/u) ?? [];
+      expect(cell).toMatch(/Sign the book\./u);
+      expect(cell).toMatch(xml);
+    });
 });
