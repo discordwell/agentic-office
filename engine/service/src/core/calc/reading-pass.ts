@@ -93,7 +93,7 @@ export const suspect = (s: string): boolean =>
 
 const NONE: Found = { kind: "none" };
 
-function valueAt(model: WorkbookModel, outcome: Ok, at: CellAt): EngineValue | null {
+export function valueAt(model: WorkbookModel, outcome: Ok, at: CellAt): EngineValue | null {
   const c = model.sheets.find((s) => s.key === at.sheet)?.cells.get(at.row, at.col);
   if (c === undefined) return null;
   return c.formula === null ? c.cached : (outcome.values.get(keyOf(at)) ?? null);
@@ -180,7 +180,7 @@ function tableOf(b: BookReading, name: string | null, at: CellAt): TableModel | 
 }
 
 /** The one cell a reference reads: a cell, a name of one cell, or a table column's cell in the formula's row. */
-function oneCell(b: BookReading, r: FormulaRef, c: CellModel): CellAt | null {
+export function oneCell(b: BookReading, r: FormulaRef, c: CellModel): CellAt | null {
   if (r.kind === "cell")
     return { sheet: r.sheet ?? c.at.sheet, row: r.range.top, col: r.range.left };
   if (r.kind === "name") {
@@ -266,7 +266,7 @@ const spanOf = (t: Tokens, n: FormulaNode): readonly [number, number] => [
 ];
 
 /** Whether the expression works out the same at its cell's address on another sheet, its references named. */
-function probeable(b: BookReading, c: CellModel, t: Tokens, n: FormulaNode): boolean {
+export function probeable(b: BookReading, c: CellModel, t: Tokens, n: FormulaNode): boolean {
   const f = c.formula;
   if (!b.probing || f === null || f.storage === "array" || f.storage === "dynamic_array")
     return false;
@@ -421,7 +421,7 @@ export function decidePass(
 }
 
 /** The expression as a formula of its own: Excel's readings inside it written in, and each reference given its sheet. */
-function probeFormula(
+export function probeFormula(
   b: BookReading,
   c: CellModel,
   t: Tokens,

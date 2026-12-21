@@ -142,7 +142,8 @@ export function listAsOne(t: Tokens, calls: readonly Call[]): Risk {
 /**
  * LOOKUP whose list to search is worked out, as LOOKUP(2,1/(A2:A9="x"),B2:B9): Excel passes over that list's errors
  * and gives the last row that matches, where IronCalc 0.9.1 searches the list as sorted and does not pass over them
- * (#N/A, or another row's value). Cells, and a list in braces, are searched alike in both.
+ * (#N/A, or another row's value). Cells, and a list in braces, are handed to it as Excel searches them
+ * (lookup-engine.ts).
  */
 export function lookupWorkedOut(t: Tokens, calls: readonly Call[]): Risk {
   for (const c of calls) {

@@ -2,14 +2,16 @@
 // IronCalc may read otherwise than Excel (reading-pass.ts), the engine evaluates it again with Excel's reading of each
 // such text written in place of the conversion, until the texts settle or the deadline passes. The open check, a
 // save's recalculation, the work-out of a file changed outside the tools and the session's check all evaluate here.
-import type { CalcOutcome, Calculator, OpenDocument } from "@agentic-office/contracts";
+import type { CalcOutcome, Calculator, EngineValue, OpenDocument } from "@agentic-office/contracts";
 import type { SheetKey } from "@agentic-office/types";
 import type { CellModel, WorkbookModel } from "../sml/index.ts";
 import { allCells, keyOf } from "./cells.ts";
 import { bookFacts } from "./features.ts";
+import { decideLookups } from "./lookup-order.ts";
 import { writeCalcPackage, type PackageEdits } from "./package.ts";
 import {
   decidePass,
+  probeFormula,
   reachOf,
   type BookReading,
   type PassDecision,
@@ -113,13 +115,18 @@ function unsettled(d: PassDecision, sent: Sent): Set<string> {
   return out;
 }
 
+/** What an evaluation leaves for the one after it: the readings of texts written into its formulas. */
+interface Worked extends BookEvaluation {
+  readonly swaps: ReadonlyMap<string, Swap>;
+}
+
 /** The evaluation as the workbook's: the probes' sheets gone, and each cell not computed among unsupported. */
 function finish(
   outcome: Ok,
   sent: Sent,
   d: PassDecision,
   more: ReadonlyMap<string, string>,
-): BookEvaluation {
+): Worked {
   const own = (key: string): boolean => !sent.probeSheets.has(key.split("!")[0] ?? "");
   const unsupported = new Map([...outcome.unsupported].filter(([k]) => own(k)));
   for (const [k, why] of [...d.notComputed, ...more]) unsupported.set(k, why);
@@ -131,6 +138,7 @@ function finish(
       circular: outcome.circular.filter(own),
     },
     texts: d.texts.filter((t) => !unsupported.has(t.at)),
+    swaps: sent.swaps,
   };
 }
 
@@ -162,21 +170,22 @@ const NO_DECISION: PassDecision = {
  * whose formulas convert no such text takes the first evaluation as it is; past the deadline, the cells that convert
  * one are named, not read.
  */
-export async function evaluateBook(
+async function withTexts(
   calculator: Calculator,
   doc: OpenDocument,
-  model: WorkbookModel,
+  b: BookReading,
   deadlineMs: number,
-): Promise<BookEvaluation> {
+): Promise<Worked> {
   const started = performance.now();
+  const { model } = b;
   let outcome = await calculator.evaluate(writeCalcPackage(doc, model), deadlineMs);
-  if (!outcome.ok) return { outcome, texts: [] };
-  const b = readingOf(model);
+  if (!outcome.ok) return { outcome, texts: [], swaps: new Map() };
   let sent = NOTHING_SENT;
   for (let more = 0; ; more++) {
     const last: Ok = outcome;
     const reach = reachOf(b, last);
-    if (more === 0 && reach.cells.length === 0) return { outcome: last, texts: [] };
+    if (more === 0 && reach.cells.length === 0)
+      return { outcome: last, texts: [], swaps: new Map() };
     if (deadlineMs - (performance.now() - started) <= 0) {
       const cut = new Map(reach.cells.map((c) => [keyOf(c.at), NO_TIME] as const));
       return finish(last, sent, NO_DECISION, cut);
@@ -200,4 +209,41 @@ export async function evaluateBook(
     sent = next.sent;
     outcome = again;
   }
+}
+
+/**
+ * The workbook worked out as Excel does, within `deadlineMs` in all: its texts read as Excel reads them, and each
+ * lookup of the nearest value whose list does not settle the answer left out, one evaluation more telling where that
+ * hangs on a value or a condition the formula works out.
+ */
+export async function evaluateBook(
+  calculator: Calculator,
+  doc: OpenDocument,
+  model: WorkbookModel,
+  deadlineMs: number,
+): Promise<BookEvaluation> {
+  const started = performance.now();
+  const b = readingOf(model);
+  const { outcome, texts, swaps } = await withTexts(calculator, doc, b, deadlineMs);
+  if (!outcome.ok) return { outcome, texts };
+  const first = decideLookups(b, outcome, () => undefined);
+  let { notComputed } = first;
+  const left = deadlineMs - (performance.now() - started);
+  if (first.needs.length > 0 && left > 0) {
+    const probes = first.needs.map((n) => ({
+      id: n.id,
+      cell: n.cell,
+      formula: probeFormula(b, n.cell, n.t, n.node, swaps),
+    }));
+    const { edits, sent } = packageOf(model, { swaps, probes });
+    const told = await calculator.evaluate(writeCalcPackage(doc, model, edits), left);
+    const probe = (id: string): EngineValue | undefined =>
+      told.ok ? told.values.get(sent.where.get(id) ?? "") : undefined;
+    notComputed = decideLookups(b, outcome, probe).notComputed;
+  }
+  if (notComputed.size === 0) return { outcome, texts };
+  return {
+    outcome: { ...outcome, unsupported: new Map([...outcome.unsupported, ...notComputed]) },
+    texts: texts.filter((t) => !notComputed.has(t.at)),
+  };
 }

@@ -9,6 +9,7 @@ import { mainDocumentPart, partBytes, relationshipsOf, transitionalType } from "
 import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
 import { escapeText } from "../xml/index.ts";
 import { keyOf, spaceAttr, valueXml } from "./cells.ts";
+import { EngineFormulas } from "./engine-formula.ts";
 import {
   contentTypes,
   ROOT_RELS,
@@ -19,7 +20,6 @@ import {
   workbookRels,
   workbookXml,
 } from "./package-parts.ts";
-import { SortedLookups } from "./sorted-lookups.ts";
 import { engineText } from "./text-round.ts";
 import { engineTime } from "./time-parts.ts";
 
@@ -64,7 +64,7 @@ function formulaCell(
   ref: string,
   attrs: string,
   edits: PackageEdits,
-  lookups: SortedLookups,
+  formulas: EngineFormulas,
 ): string {
   const f = c.formula;
   if (f === null) return "";
@@ -78,21 +78,19 @@ function formulaCell(
       : "";
   const value = v === null ? "" : `<v>${v.v}</v>`;
   const stored = edits.formulas.get(keyOf(c.at)) ?? f.stored;
-  const text = engineTime(
-    array === "" ? engineText(lookups.engineLookups(stored, c.at)) : stored,
-  );
+  const text = engineTime(array === "" ? engineText(formulas.formula(stored, c.at)) : stored);
   return `<c r="${ref}"${attrs}${t}${cm}><f${array}>${escapeText(text)}</f>${value}</c>`;
 }
 
 function probeXml(
   { key: sheet, cells }: PackageEdits["probes"][number],
-  lookups: SortedLookups,
+  formulas: EngineFormulas,
 ): string {
   const rows = new Map<number, string[]>();
   for (const c of [...cells].sort((a, b) => a.row - b.row || a.col - b.col)) {
     const ref = `${columnLetters(c.col)}${c.row}`;
-    const own = lookups.engineLookups(c.formula, { sheet, row: c.row, col: c.col });
-    const f = `<c r="${ref}"><f>${escapeText(engineTime(engineText(own)))}</f></c>`;
+    const text = formulas.formula(c.formula, { sheet, row: c.row, col: c.col });
+    const f = `<c r="${ref}"><f>${escapeText(engineTime(engineText(text)))}</f></c>`;
     rows.set(c.row, [...(rows.get(c.row) ?? []), f]);
   }
   const xml = [...rows].map(([r, cs]) => `<row r="${r}">${cs.join("")}</row>`).join("");
@@ -120,7 +118,7 @@ function sheetXml(
   xfs: number,
   tables: number,
   edits: PackageEdits,
-  lookups: SortedLookups,
+  formulas: EngineFormulas,
 ): string {
   const rows: string[] = [];
   for (const r of s.cells.rowNumbers()) {
@@ -131,7 +129,7 @@ function sheetXml(
       const xf = Number(c.xf);
       const attrs = xf === 0 || xf >= xfs ? "" : ` s="${xf}"`;
       const xml = engineFormula(c)
-        ? formulaCell(c, ref, attrs, edits, lookups)
+        ? formulaCell(c, ref, attrs, edits, formulas)
         : valueCell(c, ref, attrs, strings);
       if (xml !== "") cells.push(xml);
     }
@@ -163,7 +161,7 @@ export function writeCalcPackage(
   edits: PackageEdits = NO_EDITS,
 ): CalcPackage {
   const strings = new StringTable();
-  const lookups = new SortedLookups(model);
+  const formulas = new EngineFormulas(model);
   const files: Record<string, Uint8Array> = {};
   let table = 0;
   let formulaCells = 0;
@@ -171,7 +169,9 @@ export function writeCalcPackage(
   model.sheets.forEach((s, i) => {
     const n = i + 1;
     const own = s.kind === "worksheet" || s.kind === "macrosheet" ? s.tables : [];
-    files[`xl/worksheets/sheet${n}.xml`] = strToU8(sheetXml(s, strings, xfs, own.length, edits, lookups));
+    files[`xl/worksheets/sheet${n}.xml`] = strToU8(
+      sheetXml(s, strings, xfs, own.length, edits, formulas),
+    );
     if (own.length > 0)
       files[`xl/worksheets/_rels/sheet${n}.xml.rels`] = strToU8(tableRels(table + 1, own.length));
     for (const t of own) {
@@ -182,7 +182,7 @@ export function writeCalcPackage(
       for (const c of s.cells.row(r)) if (engineFormula(c)) formulaCells++;
   });
   edits.probes.forEach((p, i) => {
-    files[`xl/worksheets/sheet${model.sheets.length + i + 1}.xml`] = strToU8(probeXml(p, lookups));
+    files[`xl/worksheets/sheet${model.sheets.length + i + 1}.xml`] = strToU8(probeXml(p, formulas));
   });
   const metadata = metadataOf(doc);
   const sheets = model.sheets.length + edits.probes.length;
