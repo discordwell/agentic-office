@@ -146,9 +146,11 @@ function copiesHold(x: ReceiptOf): string[] {
 export function deckReceipt(x: ReceiptOf): string {
   const { sent } = x;
   // Two refusals that say the same of one line, as a cell's fill and its text colour may, are one entry.
+  // A copy that is not made is named once, with all its words: its paragraphs' steps say nothing more.
+  const unmade = new Set(sent.refused.map((r) => r.change.makes));
   const refused = [
     ...new Set([
-      ...sent.refused.map(
+      ...sent.refused.filter((r) => r.change.copied === undefined || !unmade.has(r.change.after ?? undefined)).map(
         (r) =>
           `- ${where(r.change.at)}: ${r.change.what}. Not written${r.change.copied === undefined ? "" : `, so ${r.change.copied.holds}`}: ${r.why}`,
       ),

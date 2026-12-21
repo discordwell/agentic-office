@@ -100,3 +100,14 @@ it("writes a copied card's bold and a copied slide's new line in one save, and s
   expect(saved.text.split("\n").filter((l) => l.includes("not written: "))).toHaveLength(1);
   expect(saved.exit).toBe(1);
 });
+
+it("names a copied card that is not added once, and says nothing of what the copy holds", async () => {
+  const file = cardDeck([[run("Dyed red")], [run("Two reels")]]);
+  await ao("open", file);
+  pieceAdded(file, 1, `${COPY.replace("x 6.00", "x 20.00")}\n  Dyed blue\n  Two spools`);
+  const saved = await ao("save", file);
+  expect({ exit: saved.exit, said: saved.text.split("\n").filter((l) => l.includes(". Not written")) }).toEqual({
+    exit: 1,
+    said: [expect.stringMatching(/ would sit wholly off the slide, /u)],
+  });
+});
