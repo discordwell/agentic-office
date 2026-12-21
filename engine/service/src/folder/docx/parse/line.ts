@@ -166,7 +166,9 @@ export function splitOutside(text: string, sep: string): string[] {
   return out;
 }
 
-const META = /^\[([^\]^][^\]]*)\](?= |$)/u;
+/** One sign of a leading [ ]'s words: never an escaped bracket, which is text, as in [\[Issue\] \[Date\]]{colour 808080}. */
+const SIGN = String.raw`(?:[^\]\\]|\\(?![[\]]))`;
+const META = new RegExp(String.raw`^\[((?!\^)${SIGN}+)\](?= |$)`, "u");
 const HEADING = /^(#{1,9})(?: |$)/u;
 const ITEM = /^((?: {2})*)-(?: |$)/u;
 const LABEL = /^⟨([^⟩]*)⟩ ?/u;
@@ -177,7 +179,7 @@ export const MERGED_ABOVE = "⟨merged above⟩";
 const FILL_WORD = /^shaded ([0-9A-Fa-f]{6}|none)$/u;
 
 const PART_ANCHOR = /^\{([0-9a-z]{6})\}(?: |$)/u;
-const PART_LOOK = /^\[([^\]]+)\](?: |$)/u;
+const PART_LOOK = new RegExp(String.raw`^\[(${SIGN}+)\](?: |$)`, "u");
 
 interface Head {
   readonly id: AnchorId | null;
