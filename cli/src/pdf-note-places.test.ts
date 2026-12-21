@@ -74,7 +74,7 @@ describe("a new note at another note's place", () => {
     const file = written("Study.pdf", reviewed());
     await runAo(["open", file], {});
     const notes = readFileSync(join(`${file}.ao`, "notes.md"), "utf8");
-    const anchor = /^\{([a-z0-9]+)\} page 1, note, by Rowan Pike/mu.exec(notes)?.[1];
+    const anchor = /^\{([a-z0-9]+)\} page 1, .*: Too few for the summer\.$/mu.exec(notes)?.[1];
     if (anchor === undefined) throw new Error("the other person's note is not listed");
     addNote(file, `on {${anchor}}: The lot by the boat ramp needs the state's leave.`);
     const saved = await runAo(["save", file], {});
