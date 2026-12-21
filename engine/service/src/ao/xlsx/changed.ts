@@ -1,6 +1,7 @@
 // The formula cells a save did not write whose value it changed, each once, from its value before the save to its
 // value after it. Each call of a save works its formulas out again, so a cell a later call changes again would read
-// as two steps, "41,250 → 0" and then "0 → 2,556,172".
+// as two steps, "41,250 → 0" and then "0 → 2,556,172". A cell whose stored result is the same is none of them: a new
+// number format shows one value another way.
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { formatA1, parseA1 } from "@agentic-office/types";
 import type { SheetEdit } from "./edits.ts";
@@ -89,6 +90,10 @@ function written(edits: readonly SheetEdit[]): Set<string> {
 const shown = (c: CellModel, model: WorkbookModel): string =>
   cellText(c, model).split(ARROW).slice(1).join(ARROW);
 
+/** Whether a formula cell's stored result is the one it had: what a new number format alone leaves as it was. */
+const sameResult = (a: CellModel, b: CellModel): boolean =>
+  a.cached !== null && JSON.stringify(a.cached) === JSON.stringify(b.cached);
+
 /** How far a value moved, for naming the largest changes first. */
 function rank(a: CellModel, b: CellModel): number {
   const [x, y] = [a.cached, b.cached];
@@ -118,7 +123,7 @@ function sheetChanges(
       if (c.formula === null || own.has(`${row}:${c.at.col}`)) continue;
       const [r, k] = [mapped(row, "rows", mine), mapped(c.at.col, "cols", mine)];
       const d = r === null || k === null ? undefined : now.cells.get(r, k);
-      if (d === undefined || d.formula === null || d.cached === null) continue;
+      if (d === undefined || d.formula === null || d.cached === null || sameResult(c, d)) continue;
       const [was, is] = [shown(c, before), shown(d, after)];
       if (was === is) continue;
       const at = formatA1(
