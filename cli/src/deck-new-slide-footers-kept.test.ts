@@ -1,6 +1,7 @@
 // A new slide's lines of its date and footer, refused one after another: each comes back in the folder as written, at
-// the left edge, not laid under the line above it as its words, and the next save names each. Its number's line asks
-// what the slide gets, and its own line takes its place.
+// the left edge, not laid under the line above it as its words. The next save, the slide standing by then, names the
+// date again and gives the slide the footer its line asks for. Its number's line asks what the slide gets, and its own
+// line takes its place.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -15,7 +16,7 @@ const KEPT = [
 ];
 const NUMBER = "slide number · x 11.53 y 6.88 w 1.20 h 0.35: ⟦slide number⟧";
 
-it("keeps each refused footer line of a new slide as written, and names each again", async () => {
+it("keeps each refused line of a new slide as written, and the next save names the date and adds the footer", async () => {
   const file = written("Saltmoor.pptx", new Uint8Array());
   rmSync(file);
   await ao("new", file);
@@ -33,7 +34,6 @@ it("keeps each refused footer line of a new slide as written, and names each aga
   expect([...KEPT, NUMBER].map((l) => lines.includes(l))).toEqual([true, true, false]);
   const again = await ao("save", file);
   const named = again.text.split("\n").filter((l) => l.includes(": not written: "));
-  expect(named.map((l) => /line (\d+):/u.exec(l)?.[1]).sort()).toEqual(
-    KEPT.map((l) => String(lines.indexOf(l) + 1)).sort(),
-  );
+  expect(named.map((l) => /line (\d+):/u.exec(l)?.[1])).toEqual([String(lines.indexOf(KEPT[0] ?? "") + 1)]);
+  expect(readFileSync(slidePath(file, 2), "utf8")).toMatch(/^\{\w+\} footer · .*: Saltmoor office$/mu);
 });

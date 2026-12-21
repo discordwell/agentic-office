@@ -1,8 +1,9 @@
 // A line of a slide's number, date or footer that a save does not write is answered with advice that works when
 // followed: a new slide gets those the nearest slide of its layout shows or, with none, those its master turns on, so
 // a line of one it does not get is told it does not come, with no other layout to name, since a new layout adds none
-// to the slide the save adds; a slide that stands is told a save adds none, whatever layout its head names, and that
-// its own goes with a new layout that places none. Each answer, followed by leaving the line out, saves.
+// to the slide the save adds; a slide that stands is told a save adds no date, whatever layout its head names, and that
+// its own number goes with a new layout that places none, and which line adds one later. Each answer, followed by
+// leaving the line out, saves.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -90,7 +91,7 @@ it.each([
   const saved = await ao("save", file);
   expect(notWritten(saved.text)).toEqual([
     expect.stringMatching(
-      /: not written: a save adds no number, date or footer to a slide that stands, whatever its layout: leave this line out$/u,
+      /: not written: a save adds no date to a slide that stands, whatever its layout: leave this line out$/u,
     ),
   ]);
   leftOut(file, 1, ["date"]);
@@ -124,7 +125,7 @@ it("a slide's own number line written again without its anchor, its head naming 
   expect(notWritten(saved.text)).toEqual([
     expect.stringMatching(
       new RegExp(
-        `: not written: "slide number" is no placeholder of the layout "${divider}", whose placeholders are title, content, so the slide's own goes with the layout it leaves, and a save adds none: leave this line out$`,
+        `: not written: "slide number" is no placeholder of the layout "${divider}", whose placeholders are title, content, so the slide's own goes with the layout it leaves: leave this line out; once this is saved, a \`slide number\` line adds one$`,
         "u",
       ),
     ),

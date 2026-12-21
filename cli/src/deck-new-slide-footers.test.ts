@@ -1,7 +1,7 @@
 // A new slide's file written with a line of the slide's number, date or footer, as a saved slide's file shows them:
 // those the slide gets come with it, and the add's line says so, not that the layout has no such placeholder, and
 // refuses no line that asks what comes; the starter's master turns on the slide number, and the footer once deck.md's
-// `footer:` is set; on a slide that stands, a save adds none.
+// `footer:` is set; on a slide that stands, a slide number line adds the slide's own.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -47,7 +47,7 @@ it.each([
   });
 });
 
-it("a slide number line on a slide that stands without one is answered as one a save does not add", async () => {
+it("a slide number line on a slide that stands without one adds the slide's own", async () => {
   const file = written("Kelp rafts.pptx", new Uint8Array());
   rmSync(file);
   await ao("new", file);
@@ -57,9 +57,9 @@ it("a slide number line on a slide that stands without one is answered as one a 
     readFileSync(path, "utf8").replace(/^notes \{/mu, "slide number: ⟦slide number⟧\nnotes {"),
   );
   const saved = await ao("save", file);
-  expect(saved.text.split("\n").filter((l) => l.includes(": not written: "))).toEqual([
-    expect.stringMatching(
-      /: not written: a save adds no number, date or footer to a slide that stands, whatever its layout: leave this line out$/u,
-    ),
-  ]);
+  expect({
+    exit: saved.exit,
+    said: saved.text.split("\n").filter((l) => l.includes(": not written: ")),
+    own: /^\{[a-z0-9]+\} slide number · .*: ⟦slide number⟧$/mu.test(readFileSync(slidePath(file, 1), "utf8")),
+  }).toEqual({ exit: 0, said: [], own: true });
 });
