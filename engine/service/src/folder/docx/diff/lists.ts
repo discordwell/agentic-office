@@ -183,11 +183,21 @@ function markOf(e: Entry): Mark | null {
   return { level: e.line.marker.level, label: typed?.label ?? shown, typed: typed !== null };
 }
 
+/** A new line's words without the spaces before them, which name no level where no marker or number follows them. */
+function unindented(line: BlockLine): BlockLine {
+  const [first, ...rest] = line.text;
+  if (line.anchor !== "new" || line.marker !== null || first?.t !== "text") return line;
+  const left = first.text.replace(/^ +/u, "");
+  if (left === first.text) return line;
+  return { ...line, text: left === "" ? rest : [{ ...first, text: left }, ...rest] };
+}
+
 /**
  * Each line that becomes a list item, read as one: "1. " before a plain line's text makes it a numbered item, and a
  * typed number or bullet after "- " goes, since the document numbers the item. A number typed in place of an item's
  * ⟨1.⟩ goes too; typed in another form (a) for 1.), the item and those typed after it start a list in that form
- * (`reform`), as a new line typed so does. A lone letter and dot is words but in a run (inRun). Each is noted.
+ * (`reform`), as a new line typed so does. A lone letter and dot is words but in a run (inRun). Each is noted. A new
+ * plain line's spaces before its words are none of them (unindented).
  */
 export function readLists(seq: Seq, out: Sink): void {
   const marks = seq.entries.map(markOf);
@@ -205,7 +215,10 @@ export function readLists(seq: Seq, out: Sink): void {
       out.notes.push({ note: "label_dropped", at: e.line.at });
       continue;
     }
-    if (e.line.marker?.m !== "item") continue;
+    if (e.line.marker?.m !== "item") {
+      e.line = unindented(e.line);
+      continue;
+    }
     // An item keeps its list's kind wherever its line goes; any other "- " line is bulleted.
     const b = e.base?.block;
     const own = b !== undefined && "list" in b ? (b.list?.label ?? null) : null;

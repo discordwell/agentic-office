@@ -14,7 +14,8 @@ export interface Group {
   readonly line: number;
 }
 
-const ANCHORED = /^\{([0-9a-z]{6})\}(\+?)( |$)/u;
+/** A block's line: spaces or tabs before its anchor are no part of it (parse/line.ts). */
+const ANCHORED = /^[ \t]*\{([0-9a-z]{6})\}(\+?)( |$)/u;
 const ATTACH = /^\s+↳/u;
 
 /** A folder holds Word documents only, so every target its results name is a block's anchor. */

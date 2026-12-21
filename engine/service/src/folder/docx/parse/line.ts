@@ -76,6 +76,8 @@ export interface Slip {
 }
 
 const ANCHOR = /^\{([0-9a-z]{6})\}/u;
+/** Spaces or tabs before a line's anchor: no part of the line, as a list's level or a table's indent goes after it. */
+const BEFORE_ANCHOR = /^[ \t]+(?=\{(?:[0-9a-z]{6}|\+)\})/u;
 const ATTEMPT = /^\{([0-9A-Za-z]{1,12})\}/u;
 const BARE = /^([0-9a-z]{6})(?= |$)/u;
 /** An anchor after a line's markers and tags, where it does not go. */
@@ -88,7 +90,7 @@ export function lineForm(
   raw: string,
   issued: ReadonlySet<AnchorId>,
 ): { readonly form: LineForm | null; readonly slip: Slip | null; readonly braces: boolean } {
-  const line = raw.replace(/\r$/u, "");
+  const line = raw.replace(/\r$/u, "").replace(BEFORE_ANCHOR, "");
   if (line.trim() === "") return { form: { k: "blank" }, slip: null, braces: false };
   const attach = /^\s*↳ ?(.*)$/u.exec(line);
   if (attach !== null)
