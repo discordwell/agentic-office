@@ -89,10 +89,10 @@ function coreXml({ cp, dc, terms }: Form): string {
 const APP = `<Properties xmlns="${OFFICE}/extended-properties" ${VT}><Template>Slipway.dotx</Template><TotalTime>4321</TotalTime><Pages>581</Pages><Words>8765</Words><Characters>45678</Characters><Application>Word</Application><Manager>Ivo Quarm</Manager><Company>Dunmarrow Boats</Company><AppVersion>16.0000</AppVersion></Properties>`;
 const custom = (pid: number, name: string, value: string): string =>
   `<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="${pid}" name="${name}"><vt:lpwstr>${value}</vt:lpwstr></property>`;
-const CUSTOM = `<Properties xmlns="${OFFICE}/custom-properties" ${VT}>${custom(2, "Client", "Orla Fenwray")}${custom(3, "Winch", "Q-88")}</Properties>`;
+const CUSTOM = `<Properties xmlns="${OFFICE}/custom-properties" ${VT}>${custom(2, "Client", "Tarn Loxley")}${custom(3, "Winch", "Q-88")}</Properties>`;
 /** What those three parts say of the file. */
 const PLANTED =
-  "Spring tidesheet|Tides at Marl|Ansel Rudge|neap, ebb|slipway office|Sorrel Ackley|731|2021-04-06|2020-03-02|2020-03-05|Slipway papers|Approved|TS-0457|4.27|Slipway.dotx|4321|581|8765|45678|Ivo Quarm|Dunmarrow Boats|Client|Orla Fenwray|Winch|Q-88".split(
+  "Spring tidesheet|Tides at Marl|Ansel Rudge|neap, ebb|slipway office|Sorrel Ackley|731|2021-04-06|2020-03-02|2020-03-05|Slipway papers|Approved|TS-0457|4.27|Slipway.dotx|4321|581|8765|45678|Ivo Quarm|Dunmarrow Boats|Client|Tarn Loxley|Winch|Q-88".split(
     "|",
   );
 

@@ -40,7 +40,7 @@ function deck(): string {
   const r = replaceParts(doc, [
     {
       part: CORE,
-      text: `<coreProperties xmlns="${PACKAGE}/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Plover tally</dc:title><dc:creator>Orla Fenwray</dc:creator><keywords>dotterel</keywords></coreProperties>`,
+      text: `<coreProperties xmlns="${PACKAGE}/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Plover tally</dc:title><dc:creator>Tarn Loxley</dc:creator><keywords>dotterel</keywords></coreProperties>`,
     },
     {
       part: CONTENT_TYPES_PART,
@@ -68,7 +68,7 @@ describe("a deck whose properties part .NET's packaging named", () => {
     const path = join(`${file}.ao`, "deck.md");
     const was = readFileSync(path, "utf8");
     expect(was).toMatch(/^title: Plover tally$/mu);
-    expect(was).toMatch(/^author: Orla Fenwray$/mu);
+    expect(was).toMatch(/^author: Tarn Loxley$/mu);
     writeFileSync(path, was.replace(/^author: .*$/mu, "author: Sorrel Ackley"));
     const saved = await ao("save", file);
     expect({ exit: saved.exit, text: saved.text }).toMatchObject({ exit: 0 });

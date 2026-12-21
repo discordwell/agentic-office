@@ -54,7 +54,7 @@ const ITEM = "{4C1D7A90-12AB-4E5F-9C33-7B0A5D2E6F18}";
 const EXTRA: readonly Extra[] = [
   {
     part: "/word/people.xml",
-    text: '<w15:people xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"><w15:person w15:author="Orla Fenwray"/></w15:people>',
+    text: '<w15:people xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"><w15:person w15:author="Tarn Loxley"/></w15:people>',
     from: "/word/document.xml",
     rel: "http://schemas.microsoft.com/office/2011/relationships/people",
     type: "application/vnd.openxmlformats-officedocument.wordprocessingml.people+xml",
@@ -119,7 +119,7 @@ function other(more = ""): string {
     EXTRA.flatMap((x, k) =>
       x.from === from ? [`<Relationship Id="rIdX${k}" Type="${x.rel}" Target="${x.part}"/>`] : [],
     ).join("") + more;
-  const mail = `<Relationship Id="rIdMail" Type="${OFFICE}/hyperlink" Target="mailto:orla@ledge.example" TargetMode="External"/>`;
+  const mail = `<Relationship Id="rIdMail" Type="${OFFICE}/hyperlink" Target="mailto:tarn@ledge.example" TargetMode="External"/>`;
   const r = replaceParts(doc, [
     ...EXTRA.map((x) => ({ part: x.part as PartName, text: x.text })),
     before("/word/_rels/document.xml.rels", "</Relationships>", rels("/word/document.xml", mail)),
@@ -155,7 +155,7 @@ function other(more = ""): string {
 }
 
 const PLANTED =
-  "Fulmar|Cover of the survey|Orla Fenwray|orla@ledge.example|Sorrel Ackley|2021-05-06|south|2021-07-08|drawing of the ledge|picture of the first page|ansel.rudge|00AB12CD".split(
+  "Fulmar|Cover of the survey|Tarn Loxley|tarn@ledge.example|Sorrel Ackley|2021-05-06|south|2021-07-08|drawing of the ledge|picture of the first page|ansel.rudge|00AB12CD".split(
     "|",
   );
 const heldIn = (doc: OpenDocument): string[] => {
