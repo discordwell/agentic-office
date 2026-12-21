@@ -3,19 +3,18 @@
 // them out (the clean look, word-look.ts), so a viewer that does not count the pages again shows what ao look shows,
 // after a later save that moves the pages too. Where the count differs, a turn of its own writes it: the field
 // replaced by one holding the count, inside the agent's own pending insertion where it is one, else directly, as Word
-// writes a count it lays out, tracked edits or not (inference). ao undo's record of the save ends at the version that
-// turn writes. With no converter, or a layout that fails, the field keeps its count, and the receipt says nothing.
+// writes a count it lays out, tracked edits or not (inference). A count that was wrong before the save is said to have
+// been, from the file as it was laid out too. ao undo's record of the save ends at the version that turn writes. With
+// no converter, or a layout that fails, the field keeps its count, and the receipt says nothing.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { plural } from "@agentic-office/contracts/view";
 import type { AnchorId, CallId, DocOp, VersionId } from "@agentic-office/types";
-import { pdfiumEngine } from "@agentic-office/runtime/pdf";
-import { officeConverter, openDrawing } from "@agentic-office/service/render";
-import { aoHost } from "@agentic-office/host/host";
 import { openTurn } from "@agentic-office/host/session";
 import { readHost, readUndos, writeUndos, type Paths } from "@agentic-office/host/state";
+import { laidPages } from "./laid-pages.ts";
 import type { laidOutAgain } from "./layout.ts";
 import type { Limit } from "./limit.ts";
-import { wordLook } from "@agentic-office/service/print";
 
 type Laid = Awaited<ReturnType<typeof laidOutAgain>>;
 
@@ -69,28 +68,27 @@ function countFields(base: ReadonlyMap<string, string>, folder: string): Field[]
   );
 }
 
-/** The saved file's page count as ao look's converter lays it out; null with no converter or a failed layout. */
-async function pageCount(p: Paths, env: NodeJS.ProcessEnv, limit: Limit): Promise<number | null> {
-  const transport = aoHost().converter(env, limit);
-  if (transport === null) return null;
-  const engine = pdfiumEngine();
-  try {
-    const bytes = new Uint8Array(readFileSync(p.file));
-    const clean = wordLook(bytes, "clean");
-    const drawn = await openDrawing(
-      { name: p.name, bytes: typeof clean === "string" ? bytes : clean },
-      { converter: officeConverter(transport), engine },
-      limit.left(),
-    );
-    if (!drawn.ok) return null;
-    const count = drawn.value.pageCount;
-    drawn.value.close();
-    return count;
-  } catch {
-    return null;
-  } finally {
-    await engine.close();
-  }
+/** A file's page count as ao look's converter lays it out; null with no converter or a failed layout. */
+const pageCount = async (
+  name: string,
+  bytes: Uint8Array,
+  env: NodeJS.ProcessEnv,
+  limit: Limit,
+): Promise<number | null> => (await laidPages(name, bytes, env, limit))?.length ?? null;
+
+/**
+ * What the receipt adds where a count the file came with was not its page count before the save either, by the same
+ * layout: else the count that changed reads as a change of the document's length. "" where it was, or none is known.
+ */
+function staleText(fields: readonly Field[], was: number | null, count: number): string {
+  const held = fields.flatMap((f) => (f.typed ? [] : [Number(/\d+/u.exec(f.token)?.[0])]));
+  const stale = [...new Set(held)].filter((n) => n !== was);
+  if (was === null || stale.length === 0) return "";
+  const length =
+    was === count
+      ? `had ${plural(was, "page")} then too, so this save did not change its length`
+      : `had ${plural(was, "page")} then`;
+  return ` The ${stale.join(" and ")} stored before this save was not its page count either: laid out the same way, the file ${length}.`;
 }
 
 /**
@@ -138,11 +136,11 @@ async function countTurn(
 /**
  * After a save's own turn and its tables of contents: each NUMPAGES field of the saved file given its page count, the
  * folder laid out again by `lay` from the layout the first turn opened on where one wrote, and the receipt's line where
- * the save typed a field or a count changed.
+ * the save typed a field or a count changed. `before`: the file as the save found it.
  */
 export async function pageCountPass(
   p: Paths,
-  before: VersionId,
+  before: { readonly version: VersionId; readonly bytes: Uint8Array },
   base: ReadonlyMap<string, string>,
   lay: (since?: ReadonlyMap<string, string>) => Promise<Laid>,
   env: NodeJS.ProcessEnv,
@@ -150,7 +148,7 @@ export async function pageCountPass(
 ): Promise<{ readonly laid: Laid | null; readonly line: string | null }> {
   const fields = countFields(base, p.folder);
   if (fields.length === 0) return { laid: null, line: null };
-  const count = await pageCount(p, env, limit);
+  const count = await pageCount(p.name, new Uint8Array(readFileSync(p.file)), env, limit);
   if (count === null) return { laid: null, line: null };
   const off = fields.filter((f) => f.token !== `⟦field NUMPAGES: "${count}"⟧`);
   const said = `⟦field NUMPAGES⟧ holds ${count}, the pages of the file as LibreOffice lays it out; Word counts them again as it opens the file.`;
@@ -159,17 +157,20 @@ export async function pageCountPass(
     p,
     off.filter((f) => f.own),
     count,
-    before,
+    before.version,
     false,
   );
   const plain = await countTurn(
     p,
     off.filter((f) => !f.own),
     count,
-    before,
+    before.version,
     true,
   );
   const since = own ?? plain;
   if (since === null) return { laid: null, line: null };
-  return { laid: await lay(since), line: said };
+  const was = off.every((f) => f.typed)
+    ? null
+    : await pageCount(p.name, before.bytes, env, limit);
+  return { laid: await lay(since), line: `${said}${staleText(off, was, count)}` };
 }

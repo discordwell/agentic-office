@@ -529,7 +529,7 @@ async function saved(
   const counted =
     after === before
       ? { laid: null, line: null }
-      : await pageCountPass(p, before, t.base, lay, env, limit);
+      : await pageCountPass(p, { version: before, bytes: was }, t.base, lay, env, limit);
   const { dropped, gone } = counted.laid ?? laid;
   const written = [...new Set([...laid.written, ...(counted.laid?.written ?? [])])].sort(inFolderOrder);
   const lost = [...laid.lost, ...(counted.laid?.lost ?? [])];
