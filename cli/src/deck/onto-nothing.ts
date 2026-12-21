@@ -1,8 +1,10 @@
 // Words that run past their box onto nothing: the piece draws no fill or outline that shows the box, and what runs
 // past it meets no other piece's ink and stays on the slide. A viewer sees nothing wrong there, so on a piece no save
-// changed (the deck's author's, as at ao open) its overflow is no ⚑ to answer (departs.ts). Nor, on any piece, is an
-// overflow within ao's measuring error whose words, drawn that much lower or higher, stay in the box or run onto
-// nothing: the fit cannot tell it from words that fit.
+// changed (the deck's author's, as at ao open) its overflow is no ⚑ to answer (departs.ts). A placeholder's box is not
+// such a box: it is its layout's place for those words, which past it leave the deck's margins and rhythm, so its
+// overflow is a ⚑ at ao open as after a save. Nor, on any piece, is an overflow within ao's measuring error whose
+// words, drawn that much lower or higher, stay in the box or run onto nothing: the fit cannot tell it from words that
+// fit.
 import type { FitFact } from "@agentic-office/contracts";
 import { intersect, isBackground } from "@agentic-office/service/core/fit";
 import type { DeckModel, PieceModel } from "@agentic-office/service/core/pml";
@@ -49,12 +51,12 @@ function unseen(deck: DeckModel, sf: SlideFit, [p, path, e]: Placed, parts: Box[
   return on && parts.every((b) => others.every((o) => intersect(b, o) === null));
 }
 
-/** The pieces of a fitted slide whose words run past their box onto nothing. */
+/** The pieces of a fitted slide, placeholders aside, whose words run past their box onto nothing. */
 export function ontoNothing(deck: DeckModel, sf: SlideFit): Set<PieceModel> {
   const out = new Set<PieceModel>();
   for (const piece of sf.all) {
     const e = piece[2];
-    if (e === undefined || e.text === null) continue;
+    if (e === undefined || e.text === null || piece[0].placeholder !== null) continue;
     const parts = past(e.text, e.box);
     if (parts.length > 0 && unseen(deck, sf, piece, parts)) out.add(piece[0]);
   }
