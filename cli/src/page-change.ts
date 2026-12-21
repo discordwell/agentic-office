@@ -26,7 +26,7 @@ import {
   tablePages,
   type BodyLine,
 } from "./page-lines.ts";
-import { wordLook } from "./word-look.ts";
+import { wordLook } from "@agentic-office/service/print";
 
 /** Each section's page and margins in twips, as one text; null for bytes that do not open. */
 function setups(bytes: Uint8Array): string | null {

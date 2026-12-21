@@ -16,7 +16,7 @@ import { readHost, readUndos, writeUndos, type Paths } from "@agentic-office/hos
 import type { laidOutAgain } from "./layout.ts";
 import type { Limit } from "./limit.ts";
 import { bodyLinesOf, folderLines, pageSpans, withoutEntries } from "./page-lines.ts";
-import { wordLook } from "./word-look.ts";
+import { wordLook } from "@agentic-office/service/print";
 
 /** Whether the folder's body shows a table of contents: a save of a file with none opens no turn for one. */
 export const showsContents = (base: ReadonlyMap<string, string>): boolean =>

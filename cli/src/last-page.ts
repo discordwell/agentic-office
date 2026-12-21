@@ -13,7 +13,7 @@ import { aoHost } from "@agentic-office/host/host";
 import { writeAtomic, type Paths } from "@agentic-office/host/state";
 import type { Limit } from "./limit.ts";
 import { bodyLinesIn, bodyLinesOf, folderLines, pageAnchors } from "./page-lines.ts";
-import { wordLook } from "./word-look.ts";
+import { wordLook } from "@agentic-office/service/print";
 
 /** A last page is short when its lines are at most this share of the page before it's. */
 const SHORT = 1 / 4;

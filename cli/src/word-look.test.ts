@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
 import { removeCopies, written } from "./testing/files.ts";
 import { mainXml, withComments, wordFileWithNotes } from "./testing/word.ts";
-import { wordLook } from "./word-look.ts";
+import { wordLook } from "@agentic-office/service/print";
 
 afterEach(removeCopies);
 

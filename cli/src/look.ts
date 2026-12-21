@@ -31,7 +31,7 @@ import { unshownOnPages } from "./unshown.ts";
 import { writtenTableNotes } from "./written-tables.ts";
 import type { Said } from "./verbs.ts";
 import { LATE, limitOf, undrawn, type Limit } from "./limit.ts";
-import { wordLook } from "./word-look.ts";
+import { wordLook } from "@agentic-office/service/print";
 
 /**
  * The pending changes a drawing with them accepted leaves out, which a reader of the file in Word still sees marked,

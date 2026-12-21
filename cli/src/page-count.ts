@@ -15,7 +15,7 @@ import { openTurn } from "@agentic-office/host/session";
 import { readHost, readUndos, writeUndos, type Paths } from "@agentic-office/host/state";
 import type { laidOutAgain } from "./layout.ts";
 import type { Limit } from "./limit.ts";
-import { wordLook } from "./word-look.ts";
+import { wordLook } from "@agentic-office/service/print";
 
 type Laid = Awaited<ReturnType<typeof laidOutAgain>>;
 

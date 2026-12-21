@@ -6,3 +6,4 @@ export { drawSource, type Drawn, type DrawnResult, type KindDrawn } from "./draw
 export type { FaceSwap } from "./fonts.ts";
 export type { SheetPages, Unstored, WorkbookDrawn } from "./sheet.ts";
 export { PRINT_FORMS, printKind, printWords, readPrint, type PrintKind, type PrintRead } from "./words.ts";
+export { wordLook, type Look } from "./word-look.ts";

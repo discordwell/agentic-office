@@ -23,7 +23,7 @@ import {
   type PartEdit,
   type XmlSplice,
   type XmlTokens,
-} from "@agentic-office/service/core";
+} from "../core/index.ts";
 import type { PartName } from "@agentic-office/types";
 
 /** markup: every pending change shown and comments in the margin; clean: the changes accepted. */
