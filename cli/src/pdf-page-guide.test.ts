@@ -48,7 +48,8 @@ it("a PDF folder's README.md names page-order.md once, with what a line of it do
 });
 
 it("the skill's description names the page work and the join, and ao mcp's new tool takes the PDFs it names", async () => {
-  expect(description).toContain("reorder, take out, turn or split pages, join PDFs (`ao new <x.pdf> --from <PDFs>`)");
+  expect(description).toContain("reorder, take out, turn or split pages, join PDFs");
+  expect(description).toContain("(`ao new <x.pdf> --from <files>`)");
   const s = aoServer({ PATH: "" });
   servers.push(s);
   const tool = s.service.tools.find((t) => t.name === "new");
