@@ -3,7 +3,8 @@
 // `before` names, or of every piece, then its paragraphs written through core/deck-write's insert_paragraphs, which
 // gives them its class's look. `replaces` names a text box of the slide that goes first: a title a deck keeps in a
 // text box, where the layout's title was deleted, becomes the layout's title, read where the box was read. A layout
-// with no placeholder of the name, or a slide that holds it already, refuses.
+// with no placeholder of the name, or a slide that holds it already, refuses. A slide's footer or number goes through
+// slide-foot.ts.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, OpId, SlideKey, SlideOp } from "@agentic-office/types";
 import { issuedBy, mintForOp } from "../../anchors/mint.ts";
@@ -21,6 +22,7 @@ import { fault, type SlideChain } from "./chain.ts";
 import { frontOf } from "./layout-write.ts";
 import { FOOTERS, placeholderXml } from "./new-slide.ts";
 import { invalid, slideAt } from "./resolve.ts";
+import { addFoot, footTypeOf } from "./slide-foot.ts";
 
 type AddPlaceholder = Extract<SlideOp, { op: "add_placeholder" }>;
 
@@ -81,15 +83,20 @@ function pieceOf(
 export function addPlaceholder(
   chain: SlideChain,
   op: AddPlaceholder,
+  index: number,
   id: OpId,
 ): RefusalReason | null {
   const at = slideAt(chain.bound(), op.slide, null);
   if (!at.ok) return at.reason;
   const slide = at.value.slide;
+  const foot = footTypeOf(op.name);
+  if (foot !== null) return addFoot(chain, op, { type: foot, slide, index }, id);
   const layout = layoutOf(chain.state.deck, slide);
   if (layout === null) return fault(`slide ${slide.key} has no layout`);
   const ph = wanted(chain, slide, layout, op.name);
   if ("code" in ph) return ph;
+  if (op.paragraphs.length === 0)
+    return invalid("fill", `no words for the slide's ${ph.name}`, "its words, a paragraph or more");
   const before = op.before === undefined ? null : pieceOf(chain, slide, op.before, false);
   if (before !== null && "code" in before) return before;
   if (op.replaces !== undefined) {

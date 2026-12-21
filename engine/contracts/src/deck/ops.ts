@@ -357,7 +357,7 @@ const SlideOpSchemas = [
     slide: AnchorIdSchema,
     expect: z.string(),
     name: z.string().min(1),
-    paragraphs: z.array(NewParagraphSchema).min(1),
+    paragraphs: z.array(NewParagraphSchema),
     before: opt(AnchorIdSchema),
     replaces: opt(AnchorIdSchema),
   }),

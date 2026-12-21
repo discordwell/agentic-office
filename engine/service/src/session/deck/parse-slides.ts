@@ -246,7 +246,8 @@ function placeholderOp(
   const [name, value] = fills[0] ?? ["", ""];
   const all = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
   const words = all.filter((w) => w !== "");
-  if (fills.length !== 1 || words.length === 0)
+  const foot = /^(?:footer|slide number)$/iu.test(name.trim());
+  if (fills.length !== 1 || (words.length === 0 && !foot))
     throw issue(
       `ops[${i}].fill`,
       "a placeholder op fills exactly one placeholder with words",

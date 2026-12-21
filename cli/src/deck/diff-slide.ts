@@ -6,7 +6,7 @@ import { change, q, unanchored, type Change, type Problem } from "./change.ts";
 import { blockLines, newBlocks } from "./blocks.ts";
 import { boxChanges, keptInOrder, type ParaBase } from "./diff-paras.ts";
 import { pieceChanges, type PieceCtx } from "./diff-piece.ts";
-import { COMES, relaidWhy, STANDS } from "./comes.ts";
+import { COMES, FOOT, relaidWhy, standsWhy } from "./comes.ts";
 import { misplaced } from "./misplaced.ts";
 import { boxesMade, holdsWhy, placeholderMade, shapeWhy } from "./placeholders.ts";
 import { formFill, isEmpty } from "./placeholder-form.ts";
@@ -206,13 +206,13 @@ function placeholderFill(
   const into = { file: c.file, slide: c.slide, after: null, behind: c.behind };
   const built = formFill(into, p, { slot, gone: own, relaid }, problems);
   if (built !== null) return built;
-  if (slot?.anchor == null && texts.length > 0 && !relaid) {
+  if (slot?.anchor == null && (texts.length > 0 || FOOT.has(p.label)) && !relaid) {
     const made = placeholderMade(c, base, now, p, going, problems);
     if (typeof made === "string") problems.push({ at, why: made });
     return made === null || typeof made === "string" ? [] : [made];
   }
   // A slide's own number, date or footer stays under a layout that places one (placeholders.ts comesBack) and goes
-  // with a layout the new one places none of; a save adds none the slide does not have.
+  // with a layout the new one places none of.
   if (relaid && COMES.has(p.label) && c.footers !== null && !(c.footers[to ?? ""] ?? []).includes(p.label)) {
     const own = whole.pieces.some((x) => x.label.split(" · ")[0] === p.label);
     problems.push({ at, why: relaidWhy(p.label, to ?? "", c.layouts, own) });
@@ -231,7 +231,7 @@ function placeholderFill(
       why: later
         ? `the slide's new layout "${to ?? ""}" adds an empty ${p.label} placeholder once this save writes it: save again and this line fills it`
         : COMES.has(p.label)
-          ? STANDS
+          ? standsWhy(p.label)
           : lost !== undefined
             ? `the rows under this line are those of {${lost.anchor ?? ""}}: write its anchor back at the line's start, \`{${lost.anchor ?? ""}} ${p.label} · …\`, to change it`
             : p.rows.length > 0

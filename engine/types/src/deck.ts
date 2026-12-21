@@ -359,7 +359,8 @@ export type SlideOp =
   /**
    * A placeholder of the slide's own layout that the slide does not hold, made with these paragraphs. `before`: the
    * piece it is read before and drawn behind; absent, it is read last and drawn in front. `replaces`: a text box of
-   * the slide that goes first.
+   * the slide that goes first. "footer" and "slide number" name the slide's own, made with no paragraphs as the deck's
+   * footer words, or the field a number is.
    */
   | {
       readonly op: "add_placeholder";

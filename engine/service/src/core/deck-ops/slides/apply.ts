@@ -74,7 +74,7 @@ function run(chain: SlideChain, op: SlideOp, index: number, id: OpId): RefusalRe
     case "apply_layout":
       return applyLayout(chain, op, index, id);
     case "add_placeholder":
-      return addPlaceholder(chain, op, id);
+      return addPlaceholder(chain, op, index, id);
     case "add_slide":
       return addSlide(chain, op, id);
     case "duplicate_slide":

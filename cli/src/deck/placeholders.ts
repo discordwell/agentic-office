@@ -4,12 +4,14 @@
 // and look, and the words; a text box goes in the same op, its place in the reading order the new placeholder's. A
 // line's bold or italic on every word is the box's own look, which goes with its box. A layout with no placeholder of
 // that name, or a slide that holds it already, names the line with why and what to write: a second footer line with
-// other words than every footer shows, where deck.md's `footer:` sets them, as a new slide's is told (comes.ts).
+// other words than every footer shows, where deck.md's `footer:` sets them, as a new slide's is told (comes.ts). A line
+// `slide number` or `footer` adds the slide's own, a title slide's too: the number a field, the footer the line's words
+// or the deck's.
 import { dropOf, markedText, parseInline } from "@agentic-office/contracts/marks";
-import { allPieces, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
+import { allPieces, plainOf, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { blockLines } from "./blocks.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
-import { COMES, otherFooter, STANDS } from "./comes.ts";
+import { COMES, FIELD, FOOT, NUMBER_WORDS, otherFooter, standsWhy } from "./comes.ts";
 import { TEXT_SIZE } from "./departs.ts";
 import { copyRoute } from "./kinds.ts";
 import { fillOf, type FillPara } from "./new-slide.ts";
@@ -85,7 +87,12 @@ function refusal(c: PlaceCtx, base: SlideDoc, name: string, words: string): stri
     return otherFooter(c.footer);
   if (held !== undefined) return holdsWhy(name, held.anchor ?? "");
   if ((c.layouts[layout] ?? []).includes(name)) return null;
-  if (COMES.has(name)) return STANDS;
+  if (name === "slide number") return FIELD.test(words) ? null : NUMBER_WORDS;
+  if (name === "footer")
+    return words !== "" || c.footer !== ""
+      ? null
+      : "no footer of the deck holds words: write this slide's after `footer:`, or every slide's on deck.md's `footer:` line";
+  if (COMES.has(name)) return standsWhy(name);
   const others = Object.entries(c.layouts).flatMap(([l, ps]) =>
     ps.includes(name) ? [`"${l}"`] : [],
   );
@@ -194,6 +201,24 @@ export function boxesMade(
   return { changes, done };
 }
 
+/** A slide's own footer or number from its line: the deck's footer words where the line writes none. */
+function footMade(c: PlaceCtx, p: PieceNode): Change {
+  const words = p.label === "footer" ? [p.text ?? "", c.footer].find((w) => w !== "") : undefined;
+  const said = words === undefined ? "the slide's number, a field that counts itself" : q(words);
+  return change(
+    { file: c.file, line: p.line, lines: blockLines([p]) },
+    `${p.label} added: ${said}, in its layout's place and look`,
+    "deck.slides",
+    {
+      placeholder: c.slide,
+      expect: c.title ?? "untitled",
+      fill: { [p.label]: words === undefined ? [] : [plainOf(words)] },
+    },
+    [c.slide],
+    c.slide,
+  );
+}
+
 /**
  * A new line `title: words` on a slide that keeps its layout and lacks that placeholder: the placeholder made with
  * the words, as a new slide's line makes it, read before the next line's piece that stays; else why it cannot be.
@@ -208,6 +233,7 @@ export function placeholderMade(
 ): Change | string | null {
   const why = refusal(c, base, p.label, p.text ?? "");
   if (why !== null) return why;
+  if (FOOT.has(p.label)) return footMade(c, p);
   const words = wordsOf(c, p, false, problems);
   if (words === null || words.length === 0) return null;
   return change(

@@ -2,8 +2,8 @@
 // takes those the nearest slide of its layout shows, before it first; with none, those of its layout its master turns
 // on (the header's `comes`); and the footer or number the same save's deck.md line puts on the slides, before any is
 // added (the engine's deck-ops/slides/add.ts and footers.ts). A new slide's line of one it gets, with the words it gets,
-// asks nothing a save does not do: the slide's own line takes its place. A save adds none to a slide that stands,
-// whatever its layout.
+// asks nothing a save does not do: the slide's own line takes its place. On a slide that stands, a `slide number` or
+// `footer` line adds the slide's own (placeholders.ts); a save adds no date.
 import type { SlideDoc } from "@agentic-office/service/ao/deck";
 import { q } from "./change.ts";
 import type { DeckBase } from "./folder.ts";
@@ -67,7 +67,7 @@ export const otherFooter = (words: string): string =>
   `the footer's words are deck.md's \`footer:\` line, now ${q(words)}: change them there, and delete this line`;
 
 /** A slide number's or date's words as a slide's own line shows them: a field, or none. */
-const FIELD = /^(?:⟦[^⟧]+⟧)?$/u;
+export const FIELD: RegExp = /^(?:⟦[^⟧]+⟧)?$/u;
 
 /** A line of a placeholder the layout has none of, with the layout's own. */
 const noneOn = (name: string, layout: string, layouts: Layouts): string =>
@@ -95,16 +95,26 @@ export function comesWhy(name: string, layout: string, base: Placing, words: str
   return `a new slide of the layout "${layout}" gets no ${name} here: it takes its number, date and footer from the nearest slide of that layout, or with none as the deck's master turns them on, and neither gives a ${name}: leave this line out`;
 }
 
-/** Why a slide that stands takes no number, date or footer a line names. */
-export const STANDS =
-  "a save adds no number, date or footer to a slide that stands, whatever its layout: leave this line out";
+/** The placeholders of COMES a line adds to a slide that stands: a deck-wide footer or number, on this slide too. */
+export const FOOT: ReadonlySet<string> = new Set(["slide number", "footer"]);
+
+/** Why a line of a number, date or footer adds none to a slide that stands: a date never, the others in a later save. */
+export const standsWhy = (name: string): string =>
+  FOOT.has(name)
+    ? `the slide takes a new layout in this save, which adds no ${name}: leave this line out, save, then write it again`
+    : `a save adds no ${name} to a slide that stands, whatever its layout: leave this line out`;
+
+/** Why a slide number's line with words of its own is not written: a number typed as words counts nothing. */
+export const NUMBER_WORDS =
+  "a slide number is a field that counts itself: write `slide number` alone on this line, or `slide numbers: on` in deck.md";
 
 /**
  * Why the number, date or footer line of a slide whose head names a new layout that places none is not written: the
- * slide's own goes with the layout it leaves, as the save writes the new one, and no layout brings it back; with none
- * of its own, none comes.
+ * slide's own goes with the layout it leaves, as the save writes the new one; with none of its own, none comes. A
+ * later save's line adds a footer or a number.
  */
 export function relaidWhy(name: string, layout: string, layouts: Layouts, own: boolean): string {
-  if (!own) return STANDS;
-  return `${noneOn(name, layout, layouts)}, so the slide's own goes with the layout it leaves, and a save adds none: leave this line out`;
+  if (!own) return standsWhy(name);
+  const later = FOOT.has(name) ? `; once this is saved, a \`${name}\` line adds one` : "";
+  return `${noneOn(name, layout, layouts)}, so the slide's own goes with the layout it leaves: leave this line out${later}`;
 }
