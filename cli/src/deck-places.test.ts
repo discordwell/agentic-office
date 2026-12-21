@@ -105,23 +105,24 @@ describe("a group's member placed at the group's edge", () => {
   });
 });
 
-describe("a table's frame height", () => {
-  it("is named as not written, with why, and the table's move on the same line is written", async () => {
+describe("a table's height", () => {
+  it("is written with the table's move on the same line", async () => {
     const file = written("Deck.pptx", generatedDeck("briefing.6"));
     await ao("open", file);
     const table = /^\{[a-z0-9]+\} content · table\b/u;
+    const boxOf = (text: string): string => / y [\d.]+ w [\d.]+ h [\d.]+/u.exec(text.split("\n").find((l) => table.test(l)) ?? "")?.[0] ?? "";
+    let asked = "";
     edit(file, 4, table, (l) =>
-      l.replace(
-        / y ([\d.]+) w ([\d.]+) h ([\d.]+)/u,
-        (_, y: string, w: string, h: string) =>
-          ` y ${(Number(y) + 0.1).toFixed(2)} w ${w} h ${(Number(h) + 1).toFixed(2)}`,
-      ),
+      l.replace(/ y ([\d.]+) w ([\d.]+) h ([\d.]+)/u, (_, y: string, w: string, h: string) => {
+        asked = ` y ${(Number(y) + 0.1).toFixed(2)} w ${w} h ${(Number(h) + 1).toFixed(2)}`;
+        return asked;
+      }),
     );
     const save = await ao("save", file);
-    expect({
-      head: head(save.text),
-      why: save.text.includes("is a table, drawn at its rows' own heights"),
-    }).toEqual({ head: "Saved Deck.pptx: 1 change written, 1 not.", why: true });
+    expect({ head: head(save.text), box: boxOf(await reread(file, 4)) }).toEqual({
+      head: "Saved Deck.pptx: 2 changes written.",
+      box: asked,
+    });
   });
 });
 

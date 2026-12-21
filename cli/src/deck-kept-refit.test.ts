@@ -87,7 +87,7 @@ it("keeps a text piece's line at the place a layout change moved it to, beside t
   });
 });
 
-it("names a table's refused h by the height its rows take when the same save sizes its text", async () => {
+it("gives a table the h its line asks when the same save sizes its text", async () => {
   const file = written("Plum tiers.pptx", generatedDeck("briefing.6"));
   await ao("open", file);
   const table = / content · table \d+ × \d+ · /u;
@@ -102,7 +102,7 @@ it("names a table's refused h by the height its rows take when the same save siz
   const second = await ao("save", file);
   expect({
     said: /text set to 10 pt/u.test(first.text),
-    refused: / its frame's height, so its line now shows the h its rows take$/mu.test(first.text),
+    refused: /not written/iu.test(first.text),
     stale: first.text.includes(`its h stays ${was}`),
     frame: high.frame,
     h: boxOf(kept)[3],
@@ -110,22 +110,22 @@ it("names a table's refused h by the height its rows take when the same save siz
     second: second.text.split("\n")[0],
   }).toEqual({
     said: true,
-    refused: true,
+    refused: false,
     stale: false,
-    frame: high.rows,
-    h: high.rows,
-    refit: high.rows,
+    frame: "6.00",
+    h: "6.00",
+    refit: undefined,
     second: expect.stringMatching(/^Nothing to save\b/u),
   });
-  expect(Number(high.rows)).toBeGreaterThan(0);
+  expect(high.rows).toBe("6.00");
 });
 
-it("keeps a table's line at its rows' height when the h written alone is refused", async () => {
+it("keeps a table's line at its rows' height when an h its text does not fit is refused", async () => {
   const file = written("Plum stacks.pptx", generatedDeck("briefing.6"));
   await ao("open", file);
   const table = / content · table \d+ × \d+ · /u;
   const was = boxOf(lineOf(file, 4, table))[3] ?? "";
-  edit(file, 4, table, (l) => l.replace(` h ${was} `, " h 6.00 "));
+  edit(file, 4, table, (l) => l.replace(` h ${was} `, " h 0.30 "));
   const first = await ao("save", file);
   const kept = lineOf(file, 4, table);
   const second = await ao("save", file);
