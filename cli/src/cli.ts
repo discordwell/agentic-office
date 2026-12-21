@@ -28,6 +28,7 @@ import { aoPending } from "./pending.ts";
 import { savedWhole } from "./save-whole.ts";
 import { noteSession, sessionId } from "./sessions.ts";
 import { documentOf, pathsOf } from "@agentic-office/host/state";
+import type { PathAt } from "./shell-folder.ts";
 import { twinOpen } from "./twin.ts";
 import { aoUndo } from "./undo.ts";
 import { aoClose, aoOpen, aoSave, type Asked, type Said } from "./verbs.ts";
@@ -108,6 +109,19 @@ function parsedOf(args: readonly string[]) {
   } catch {
     return null;
   }
+}
+
+/** The paths a command names: its document, the files after it but the words of a find, and its switches' files. */
+export function pathsIn(args: readonly string[]): PathAt[] {
+  const tokens = parsedOf(args)?.tokens ?? [];
+  const named = tokens.flatMap((t) => (t.kind === "positional" ? [t] : []));
+  const files = named[0]?.value === "find" ? named.slice(1, 2) : named.slice(1);
+  const given = tokens.flatMap((t) =>
+    t.kind === "option" && ["out", "like", "from"].includes(t.name) && t.value !== undefined
+      ? [{ at: t.inlineValue ? t.index : t.index + 1, path: t.value }]
+      : [],
+  );
+  return [...files.map((t) => ({ at: t.index, path: t.value })), ...given];
 }
 
 /**

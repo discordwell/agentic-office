@@ -6,8 +6,8 @@
 // and not something a person keeps beside the file, unless it holds unsaved edits, after moving its scratch files out
 // (working.ts); so does save --close, the last save of a request, once the save wrote every line. A folder the
 // caller's shell is in stays, empty, and counts as closed.
-import { existsSync, readdirSync, readFileSync, realpathSync, rmSync, type Dirent } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative } from "node:path";
+import { existsSync, readdirSync, readFileSync, rmSync, type Dirent } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import type { LineAt } from "@agentic-office/contracts/folder";
 import {
   aoReceipt,
@@ -55,6 +55,7 @@ import {
 } from "@agentic-office/host/state";
 import { dateNow } from "@agentic-office/host/sidecar";
 import { filesUnder } from "@agentic-office/host/store";
+import { cameFrom, shellInside } from "./shell-folder.ts";
 import { takenFile, takesIn, type Turned } from "./take.ts";
 import { turnedAgain, turnedBeside, withHeld } from "./turned-beside.ts";
 import { versionWritten } from "./versions.ts";
@@ -244,18 +245,6 @@ const lineIn =
     return null;
   };
 
-/** Whether ao runs from inside `dir`: ao's working folder is the shell's that ran it. */
-function shellInside(dir: string): boolean {
-  let cwd: string;
-  try {
-    [cwd, dir] = [process.cwd(), realpathSync(dir)];
-  } catch {
-    return false;
-  }
-  const rel = relative(dir, cwd);
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
-}
-
 /**
  * `dir` removed with all it holds, but for the folders on the way to the shell's, which stay, empty: a shell whose
  * folder is gone fails its next command, and one that records its folder after each command (cmd && pwd -P) fails
@@ -325,14 +314,18 @@ export function closeFolder(p: Paths): Said {
   const what = there.length === 1 ? `${there[0] ?? ""}/ is` : `${there.join("/ and ")}/ are`;
   const left = scratchLeft(p);
   const others = stillOpen(p);
+  const came = inside ? null : cameFrom(there, dirname(p.file));
+  const beside = [left, others].filter((l) => l !== null);
   return said(
     0,
     ...(scratch === null ? [] : [scratch.said]),
-    inside
-      ? `Closed: ${what} removed, but for the folder your shell is in, which stays, empty, since a shell whose folder is gone fails its next command: run cd "${dirname(p.file)}" && ao close "${basename(p.file)}" to remove it too.`
-      : `Closed: ${what} removed.`,
-    ...(left === null ? [] : [left]),
-    ...(others === null ? [] : [others]),
+    // The cd to write is the last line, so an answer cut to its tail keeps it.
+    ...(inside
+      ? [
+          ...beside,
+          `Closed: ${what} removed, but for the folder your shell is in, which stays, empty, since a shell whose folder is gone fails its next command: run cd "${dirname(p.file)}" && ao close "${basename(p.file)}" to remove it too.`,
+        ]
+      : [`Closed: ${what} removed.`, ...beside, ...(came === null ? [] : [came])]),
   );
 }
 
