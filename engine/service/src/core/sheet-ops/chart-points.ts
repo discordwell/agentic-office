@@ -37,14 +37,19 @@ const textsOf = (model: WorkbookModel, r: RangeAt): NewPoints<string> => ({
   ref: refOf(model, r),
   points: cellsOf(model, r).map((c) => (c === undefined ? "" : shownText(c, model).shown)),
 });
-/** The cells' values, with the number format of the first that holds a number, which a linked axis shows. */
+/**
+ * The cells' values, with the number format of the first that holds a number, or a formula the batch has not worked
+ * out yet, which a linked axis shows: a formula's cell has its format before its value.
+ */
 export function numbersOf(model: WorkbookModel, r: RangeAt): NewPoints<number | null> {
   const cells = cellsOf(model, r);
   const points = cells.map((c) => {
     const v = c === undefined ? null : valueOf(c);
     return v?.kind === "number" ? v.n : null;
   });
-  const first = cells[points.findIndex((p) => p !== null)];
+  const unworked = (c: CellModel | undefined): boolean =>
+    c?.input.kind === "formula" && c.cached === null;
+  const first = cells.find((c, i) => points[i] !== null || unworked(c));
   const code = first === undefined ? undefined : model.styles.classOf(first.xf)?.numberFormat.code;
   return { ref: refOf(model, r), points, ...(code === undefined ? {} : { formatCode: code }) };
 }
