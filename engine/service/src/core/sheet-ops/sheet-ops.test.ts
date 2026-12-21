@@ -79,19 +79,21 @@ describe("set_cells", () => {
     expect(o.departures.added.some((d) => d.startsWith("Items!D4"))).toBe(true);
   });
 
-  test("a value keeps its cell's xf, and a data cell with xf 0 takes its column's class", async () => {
-    // B3 gets an xf of its own in a column of xf 0; C3 gets xf 0 in a column of $#,##0.
-    const styled = applied(
+  test("a value keeps its cell's xf, xf 0 too, and an empty data cell with xf 0 takes its column's class", async () => {
+    // B3 gets an xf of its own in a column of xf 0; C3 and C6 get xf 0 in a column of $#,##0, and C6 is emptied.
+    const plain = applied(
       await apply(priced(), [
         {
           op: "format",
           targets: [
             { range: range(3, 2), props: { numberFormat: "0.00" } },
             { range: range(3, 3), like: at(2, 1) },
+            { range: range(6, 3), like: at(2, 1) },
           ],
         },
       ]),
     );
+    const styled = applied(await apply(plain.next, [set(6, 3, null, { expect: 60 })]));
     const o = applied(
       await apply(styled.next, [
         {
@@ -99,6 +101,7 @@ describe("set_cells", () => {
           items: [
             { at: range(3, 2), value: 5, expect: 3 },
             { at: range(3, 3), value: 40, expect: 30 },
+            { at: range(6, 3), value: 70 },
           ],
         },
       ]),
@@ -106,9 +109,10 @@ describe("set_cells", () => {
     const xf = (b: Book, r: number, c: number) => b.model.sheets[0]?.cells.get(r, c)?.xf;
     const before = reopen(styled.next.doc);
     const after = reopen(o.next.doc);
-    expect([xf(before, 3, 3), xf(after, 3, 2), xf(after, 3, 3)]).toEqual([
-      0,
+    expect([xf(before, 3, 3), xf(before, 6, 3)]).toEqual([0, 0]);
+    expect([xf(after, 3, 2), xf(after, 3, 3), xf(after, 6, 3)]).toEqual([
       xf(before, 3, 2),
+      0,
       xf(before, 2, 3),
     ]);
   });
