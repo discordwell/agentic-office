@@ -16,13 +16,14 @@ import type { StyleLine } from "./first-look.ts";
 
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
-function used(blocks: readonly WBlock[], id: string): boolean {
+/** Whether a paragraph has style `id`: one that names no style has the sheet's default, `plain`. */
+function used(blocks: readonly WBlock[], id: string, plain: string | null): boolean {
   return blocks.some((b) =>
     b.k === "p"
-      ? b.styleId === id
+      ? (b.styleId ?? plain) === id
       : b.k === "sdt"
-        ? used(b.blocks, id)
-        : b.rows.some((r) => r.cells.some((c) => used(c.blocks, id))),
+        ? used(b.blocks, id, plain)
+        : b.rows.some((r) => r.cells.some((c) => used(c.blocks, id, plain))),
   );
 }
 
@@ -85,7 +86,8 @@ export function firstUse(
   apart = false,
 ): ReceiptNote | null {
   const head = lines[0];
-  if (head === undefined || wdoc.stories.some((s) => used(s.blocks, id))) return null;
+  const plain = wdoc.sheet.defaultParagraph;
+  if (head === undefined || wdoc.stories.some((s) => used(s.blocks, id, plain))) return null;
   const was = (p: WPara): RunProps => {
     const text = p.pieces.find((x) => x.k === "text");
     return text !== undefined && "props" in text
