@@ -164,6 +164,11 @@ export interface NoteLine {
   readonly author: string | null;
   readonly date: string | null;
   readonly on: string | null;
+  /**
+   * Where a note on no words, field or box stands, but a reply: the words of the line it is level with, null for none,
+   * and how far down its page, in percent.
+   */
+  readonly place: { readonly level: string | null; readonly percent: number } | null;
   /** The field whose box the note sits on, as the form view names it. */
   readonly field: { readonly anchor: AnchorId; readonly name: string } | null;
   readonly text: string | null;
@@ -266,6 +271,7 @@ export const NoteLineSchema: Schema<NoteLine> = z.strictObject({
   author: z.nullable(z.string()),
   date: z.nullable(z.string()),
   on: z.nullable(z.string()),
+  place: z.nullable(z.strictObject({ level: z.nullable(z.string()), percent: n })),
   field: z.nullable(z.strictObject({ anchor: AnchorIdSchema, name: z.string() })),
   text: z.nullable(z.string()),
   replyTo: z.nullable(AnchorIdSchema),

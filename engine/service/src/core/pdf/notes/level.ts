@@ -6,6 +6,10 @@ import type { PageModel } from "../read/index.ts";
 
 /** Lines whose middles are this close, in points, are one row. */
 const ROW = 2;
+/** How far, in points, a box may reach over a row's glyphs and still sit beside the rows around it alone. */
+const OVER = 1;
+/** The height of a note's icon, and the first of a taller box's: what is level with a line. */
+const BAND = 24;
 /** The most of a row's words a receipt quotes. */
 const QUOTED = 48;
 
@@ -46,8 +50,24 @@ export function rowsOf(page: PageModel): Row[] {
   }));
 }
 
-/** How far, in points, a box may reach over a row's glyphs and still sit beside the rows around it alone. */
-const OVER = 1;
+/**
+ * The words of the seen line level with the top of a note's box: the nearest across of those its middle is on, else the
+ * one it reaches beside most; null where it is level with none.
+ */
+export function levelLine(page: PageModel, box: Rect): string | null {
+  const bottom = Math.min(box.bottom, box.top + BAND);
+  const y = (box.top + bottom) / 2;
+  const across = (r: Rect): number => Math.max(0, box.x0 - r.x1, r.x0 - box.x1);
+  const over = (r: Rect): number => Math.min(bottom, r.bottom) - Math.max(box.top, r.top);
+  const lines = page.lines.filter((l) => l.dir === 0 && !l.invisible && l.text.trim() !== "");
+  const level =
+    lines
+      .filter((l) => y >= l.rect.top - ROW && y <= l.rect.bottom + ROW)
+      .sort((a, b) => across(a.rect) - across(b.rect))[0] ??
+    lines.filter((l) => over(l.rect) > OVER).sort((a, b) => over(b.rect) - over(a.rect))[0];
+  return level?.text.trim() ?? null;
+}
+
 /**
  * Whether `box` runs beside a row: it reaches over the row's glyphs by more than OVER. A box of two lines centred on a
  * row 12 points from the next, over a third of that next row, set its second line level with it.

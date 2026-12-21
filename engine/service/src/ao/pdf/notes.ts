@@ -74,6 +74,7 @@ function where(n: NoteLine, all: readonly NoteLine[]): string {
   if (n.kind === "caret") return caretWhere(n, all);
   if (n.field !== null) return ` on {${n.field.anchor}} ${n.field.name}`;
   if (n.box !== null) return ` on the black box {${n.box}}`;
+  if (n.place !== null) return n.place.level === null ? "" : ` level with "${n.place.level}"`;
   return n.on === null ? "" : ` ${n.after ? "after" : "on"} "${n.on}"`;
 }
 
@@ -108,7 +109,9 @@ export function noteEntry(n: NoteLine, all: readonly NoteLine[]): NoteEntry {
       : `, written by ao as ${n.author}`
     : `, by ${n.author ?? "no named author"}`;
   const date = n.date === null ? "" : `, ${n.date.slice(0, 10)}`;
-  const head = `{${n.anchor}} page ${n.page}, ${KIND[n.kind] ?? n.kind}`;
+  // A note level with no words is placed as a new one's line places it: `page 3, 40% down`.
+  const down = n.place?.level === null ? `, ${n.place.percent}% down` : "";
+  const head = `{${n.anchor}} page ${n.page}${down}, ${KIND[n.kind] ?? n.kind}`;
   const inked = mine && INKED.has(n.kind) && n.replyTo === null;
   const prefix = `${head}${inked ? inkWords(n.ink) : ""}${where(n, all)}${by}${date}${mine ? "" : " (read only)"}:`;
   return {

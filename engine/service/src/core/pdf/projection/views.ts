@@ -10,8 +10,9 @@ import type {
   PdfViewSwitches,
 } from "@agentic-office/contracts";
 import type { AnchorId, Rect } from "@agentic-office/types";
+import { levelLine, quoted } from "../notes/level.ts";
 import { boxNamed, NOTE_AFTER, NOTE_ON, placeNamed } from "../notes/names.ts";
-import type { PdfModel } from "../read/index.ts";
+import { displaySize, type PdfModel } from "../read/index.ts";
 import { fieldLine, viewName } from "./fields.ts";
 import { pageView } from "./pages.ts";
 
@@ -39,6 +40,14 @@ function fieldUnder(model: PdfModel, n: PdfModel["notes"][number]): FieldModel |
   return fields.find((f) => f.widgets.some((w) => w.page === n.page && holds(w.rect))) ?? null;
 }
 
+/** Where on its page a note stands: the line level with its top, and how far down that is, as a new note's line says. */
+function placeOf(page: PdfModel["pages"][number], rect: Rect): NonNullable<NoteLine["place"]> {
+  const level = levelLine(page, rect);
+  const down = Math.round((100 * rect.top) / displaySize(page).h);
+  const percent = Math.min(100, Math.max(0, down));
+  return { level: level === null ? null : quoted(level), percent };
+}
+
 export function noteLineOf(
   model: PdfModel,
   n: PdfModel["notes"][number],
@@ -50,6 +59,7 @@ export function noteLineOf(
   const place = at === null ? undefined : page?.places[at];
   const f = fieldUnder(model, n);
   const box = n.ours ? boxNamed(n.nm) : null;
+  const known = n.on ?? place ?? f ?? box ?? n.point ?? n.replyTo;
   return {
     anchor: n.anchor,
     page: model.pages.findIndex((p) => p.key === n.page) + 1,
@@ -57,6 +67,7 @@ export function noteLineOf(
     author: n.author,
     date: n.modified === null ? null : n.modified.slice(0, 10),
     on: n.on?.quoted ?? null,
+    place: known !== null || page === undefined ? null : placeOf(page, n.rect),
     field:
       place !== undefined
         ? { anchor: place.anchor, name: place.label }
