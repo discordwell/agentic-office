@@ -346,6 +346,9 @@ function notesOf(block: readonly Line[], known: Known): SlideDoc["notes"] {
   return { anchor, paras };
 }
 
+/** The line alone that asks for the slide's own number, or for the deck's footer on the slide. */
+const FOOT_LINE = /^(?:slide number|footer)\s*$/u;
+
 /**
  * Whether a line at the left edge starts a block of a new slide: a piece, a new piece, notes, or a placeholder, its
  * layout's or another layout's, which the slide then refuses by name rather than take as words of the block above.
@@ -353,6 +356,7 @@ function notesOf(block: readonly Line[], known: Known): SlideDoc["notes"] {
 export function startsBlock(s: string, places: ReadonlySet<string>): boolean {
   // A line that gives a box is a piece's line, never words of the block above: a copied date or footer line is one.
   if (/^[{#]|^(?:text box|table|chart|picture|pieces|notes)\b/u.test(s) || holdsBox(s)) return true;
+  if (FOOT_LINE.test(s)) return true;
   const name = /^([A-Za-z][\w ]*):/u.exec(s)?.[1];
   return name !== undefined && places.has(name);
 }

@@ -1,8 +1,10 @@
 // A `slide number` or `footer` line written on a slide that stands adds the slide's own, a title slide's too, whose
 // layout gains the place from its master: the number a field, the footer the line's words or the deck's. The line
-// deleted takes it off again, and a line with a number typed as words is told what to write.
+// deleted takes it off again, and a line with a number typed as words is told what to write. The line is read wherever
+// it stands in the file, under a new slide's text box and under a slide's notes too.
+import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
-import { ao, edit, pieceAdded } from "./testing/deck-folder.ts";
+import { ao, edit, pieceAdded, slidePath } from "./testing/deck-folder.ts";
 import { deckLineSet, deckOf, footOf, layoutsWith, pointSlide } from "./testing/foot.ts";
 import { removeCopies } from "./testing/files.ts";
 
@@ -53,6 +55,20 @@ it("a slide number line beside deck.md's line that numbers the slide too is writ
     said: [],
     numbers: ["field", "field"],
   });
+});
+
+it("a slide number line alone under a new slide's text box or a slide's notes is the slide's number, not their words", async () => {
+  const file = await deckOf("Brannoch.pptx", [
+    `${pointSlide("Brannoch at dusk")}text box · x 1.00 y 5.00 w 6.00 h 0.50: Zorbel by lamplight\nslide number\n`,
+  ]);
+  const fresh = readFileSync(slidePath(file, 2), "utf8");
+  writeFileSync(slidePath(file, 1), `${readFileSync(slidePath(file, 1), "utf8").trimEnd()}\nslide number\n`);
+  const saved = await ao("save", file);
+  expect({
+    box: / text box · .*: Zorbel by lamplight$/mu.test(fresh),
+    said: notWritten(saved.text),
+    numbers: footOf(file).map((s) => s.number),
+  }).toEqual({ box: true, said: [], numbers: ["field", "field"] });
 });
 
 it("a slide number line with a number typed on it is told the line to write", async () => {
