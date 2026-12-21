@@ -2,7 +2,7 @@
 // at their levels, tagged or not; a letter's address keeps a paragraph a line, with no space between; a table's rows,
 // two columns and a picture are carried as the receipt says; a page that is a picture of a page is named and none of
 // its words made up; and a PDF with no words makes no file.
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { afterAll, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, removeCopies } from "./testing/files.ts";
@@ -59,28 +59,32 @@ describe("nested lists", () => {
 });
 
 describe("a one-page letter", () => {
-  it("keeps the address a paragraph a line with no space between, and every word", async () => {
+  it("keeps the address a paragraph a line with no space between, the spaces set apart, and every word", async () => {
     const m = await made("letter.pdf");
     expect(m.out.exit).toBe(0);
     expect(m.body.slice(0, 4)).toEqual([
       "[0 pt after] Wenna Prothick",
       "[0 pt after] 14 Fell Lane",
       "Brackenby BR3 9QT",
-      "21 December 2026",
+      "[12 pt before] 21 December 2026",
     ]);
+    expect(m.body).toContain("[36 pt before] Wenna Prothick");
+    expect(readFileSync(`${m.docx}.ao/styles.md`, "utf8")).toMatch(
+      /^no marker +Normal · times new roman 12 · 6 pt after · line 1\.15 /imu,
+    );
     expect(m.words).toEqual(fixtureWords("letter.txt"));
     expect(wordFactsOf(m.docx).breaks).toBe(0);
   }, MS);
 });
 
 describe("a report with a table", () => {
-  it("writes each row as a paragraph of cells apart by tabs, and says so with the page", async () => {
+  it("writes each row as a paragraph of cells apart by tabs set where its columns stand, and says so", async () => {
     const m = await made("table.pdf");
     expect(m.out.text).toContain(
       "The table on page 1 (5 rows) is written as paragraphs, a row a paragraph, its cells apart by tabs: rebuild it as a table in body.md.",
     );
     expect(m.out.text).toContain("Left out of the body: page numbers (page 1)");
-    expect(m.body).toContain("Church gate⇥120⇥Ruts filled, new stone⇥840");
+    expect(m.body).toContain("[tabs 187 pt right, 199 pt, 476 pt right] Church gate⇥120⇥Ruts filled, new stone⇥840");
     expect(m.words).toEqual(fixtureWords("table.txt"));
   }, MS);
 });

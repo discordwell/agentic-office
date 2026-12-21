@@ -30,11 +30,15 @@ export type FromPdf =
       readonly said: readonly string[];
     };
 
-/** A Word line spacing for a baseline pitch over size, in the font's own single spacing, to the nearest common one. */
+/**
+ * A Word line spacing for a baseline pitch over size, in the font's own single spacing (its ascender, descender and
+ * line gap, as Word and LibreOffice set a single line), to the nearest common one.
+ */
 function lineSpacing(pitch: number | null, font: string): number | null {
   if (pitch === null) return null;
   const row = table.faces.find((f) => f.microsoft === font && !f.bold && !f.italic);
-  const single = row === undefined ? 1.15 : (row.winAscent + row.winDescent) / row.unitsPerEm;
+  const single =
+    row === undefined ? 1.15 : (row.hhea.ascender - row.hhea.descender + row.hhea.lineGap) / row.unitsPerEm;
   const x = pitch / single;
   const common = [1, 1.08, 1.15, 1.5, 2].find((c) => Math.abs(c - x) <= 0.03);
   return common ?? Math.round(x * 100) / 100;
@@ -114,8 +118,8 @@ export function wordFromPdf(
       pitch: lineSpacing(shaped.pitch, wordFont(shaped.body.font).to),
       after: shaped.after,
     });
-  if (shaped.title !== null) looks.set("Title", { face: shaped.title });
-  for (const [level, face] of shaped.headings) looks.set(`Heading ${level}`, { face });
+  if (shaped.title !== null) looks.set("Title", { face: shaped.title, ...shaped.space.get("title") });
+  for (const [level, face] of shaped.headings) looks.set(`Heading ${level}`, { face, ...shaped.space.get(level) });
   const not: NotCarried = {
     scans,
     tables: shaped.tables,

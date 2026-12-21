@@ -1,0 +1,106 @@
+// The space a PDF leaves between its blocks, as a Word file's paragraph spacing. Each gap is measured baseline to
+// baseline less the next line's own step: the larger of a paragraph's space after and the next one's space before, as
+// LibreOffice lays out a Word file's paragraphs (the drawings of ao's fixtures show it). Body text's usual gap is
+// Normal's space after; the gaps above and below a heading are its style's before and after; a paragraph set further
+// down than the usual gap takes its gap as its own space before.
+import type { TextLine } from "../../core/pdf/read/index.ts";
+import type { Unit } from "./read.ts";
+import type { Face } from "./types.ts";
+
+export const median = (xs: readonly number[]): number | null => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length === 0 ? null : (s[Math.floor(s.length / 2)] ?? null);
+};
+
+/** The steps from each line's baseline to the next's. */
+const stepsOf = (lines: readonly TextLine[]): number[] =>
+  lines.slice(1).map((l, k) => l.base - (lines[k]?.base ?? l.base));
+
+const sizeOf = (u: Unit): number => u.lines[0]?.spans[0]?.size ?? 10;
+
+export interface Spacing {
+  /** Body text's baseline step over its size; null with no two lines to measure. */
+  readonly pitch: number | null;
+  /** The space body text's paragraphs leave between them, in points. */
+  readonly after: number | null;
+  /** The space above each unit beyond its line's step, where the unit before it is on its page. */
+  readonly gaps: ReadonlyMap<Unit, number>;
+}
+
+export function spacingOf(units: readonly Unit[], body: Face | null): Spacing {
+  const steps = units.filter((u) => u.k === "text").flatMap((u) => stepsOf(u.lines));
+  const size = body?.size ?? 10;
+  const step = median(steps.filter((s) => s > 0 && s < 3 * size));
+  const ratio = step === null ? 1.2 : step / size;
+  const gaps = new Map<Unit, number>();
+  units.forEach((u, k) => {
+    const before = units[k - 1];
+    const last = before?.lines.at(-1);
+    const first = u.lines[0];
+    if (before === undefined || before.page !== u.page || last === undefined || first === undefined) return;
+    const own = median(stepsOf(u.lines)) ?? ratio * sizeOf(u);
+    if (first.base > last.base) gaps.set(u, first.base - last.base - own);
+  });
+  const between = units.flatMap((u, k) => {
+    const gap = gaps.get(u);
+    const prev = units[k - 1];
+    if (u.k !== "text" || prev?.k !== "text" || gap === undefined || gap < 0 || gap >= 3 * size) return [];
+    return [{ gap: Math.round(gap * 2) / 2, weight: prev.lines.length + u.lines.length }];
+  });
+  // A block the reader made of two paragraphs shows the gap between them as one long step among its lines.
+  const within = units.flatMap((u) => {
+    const own = median(stepsOf(u.lines));
+    if (u.k !== "text" || own === null) return [];
+    return stepsOf(u.lines)
+      .filter((st) => st - own > 2 && st - own < 3 * size)
+      .map((st) => ({ gap: Math.round((st - own) * 2) / 2, weight: u.lines.length }));
+  });
+  const after = usual([...between, ...within]);
+  return {
+    pitch: step === null || body === null ? null : Math.round(ratio * 100) / 100,
+    after: after === null ? null : Math.round(after * 2) / 2,
+    gaps,
+  };
+}
+
+/** The gap most body lines stand beside: each gap weighed by its paragraphs' lines, the smaller of a tie. */
+function usual(gaps: readonly { gap: number; weight: number }[]): number | null {
+  const by = new Map<number, number>();
+  for (const g of gaps) by.set(g.gap, (by.get(g.gap) ?? 0) + g.weight);
+  return [...by].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? null;
+}
+
+const points = (x: number): number => Math.max(0, Math.round(x));
+
+/** The space before and after the headings of each level: the gaps above them from body text and below them to it. */
+export function headingSpace<L>(
+  units: readonly Unit[],
+  levels: ReadonlyMap<Unit, L>,
+  s: Spacing,
+): Map<L, { before: number | null; after: number | null }> {
+  const by = new Map<L, { before: number[]; after: number[] }>();
+  units.forEach((u, k) => {
+    const level = levels.get(u);
+    if (u.k !== "heading" || level === undefined) return;
+    const m = by.get(level) ?? { before: [], after: [] };
+    const above = s.gaps.get(u);
+    const prev = units[k - 1];
+    if (above !== undefined && (prev?.k === "text" || prev?.k === "item")) m.before.push(above);
+    const next = units[k + 1];
+    const below = next === undefined ? undefined : s.gaps.get(next);
+    if (below !== undefined && (next?.k === "text" || next?.k === "item")) m.after.push(below);
+    by.set(level, m);
+  });
+  const of = (xs: number[]): number | null => {
+    const m = median(xs);
+    return m === null ? null : points(m);
+  };
+  return new Map([...by].map(([l, m]) => [l, { before: of(m.before), after: of(m.after) }]));
+}
+
+/** A text unit's own space before: its gap from the text above, where that is 4 pt or more beyond the usual one. */
+export function ownBefore(u: Unit, prev: Unit | undefined, s: Spacing): number | null {
+  const gap = s.gaps.get(u);
+  if (gap === undefined || prev?.k !== "text" || s.after === null) return null;
+  return gap - s.after >= 4 ? points(gap) : null;
+}

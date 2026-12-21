@@ -30,6 +30,8 @@ export type WordBlock =
       readonly text: readonly InlineToken[];
       /** The next line follows at the line pitch: a line the PDF ends short, as an address's, with no space after. */
       readonly tight?: true;
+      /** Its own space before, in points, where the PDF sets it further down than body text's usual gap. */
+      readonly before?: number;
     }
   | {
       readonly k: "item";
@@ -42,7 +44,19 @@ export type WordBlock =
       readonly text: readonly InlineToken[];
     }
   /** A table's row, its cells apart by tabs, until tables are carried as tables. */
-  | { readonly k: "row"; readonly page: number; readonly cells: readonly string[] };
+  | {
+      readonly k: "row";
+      readonly page: number;
+      readonly cells: readonly string[];
+      /** A tab stop for each cell after the first, where its column starts, or ends when its cells stand right. */
+      readonly stops: readonly TabAt[];
+    };
+
+/** A tab stop at a distance from the page's left edge, in points. */
+export interface TabAt {
+  readonly at: number;
+  readonly right: boolean;
+}
 
 /** Margins in points. */
 export interface Margins {
@@ -66,6 +80,7 @@ export interface StyleLook {
   readonly face: Face;
   /** The baseline pitch over the size, for body text; null where the PDF gives no two lines to measure. */
   readonly pitch?: number | null;
+  readonly before?: number | null;
   readonly after?: number | null;
   readonly centered?: boolean;
   readonly justified?: boolean;

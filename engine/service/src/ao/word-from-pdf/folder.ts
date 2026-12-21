@@ -7,7 +7,7 @@ import { minimalEscapes, renderMarked } from "@agentic-office/contracts/marks";
 import { rowsOf, type Row } from "../../folder/docx/diff/styles.ts";
 import { END_LINE, readContent } from "../../folder/docx/parse/line.ts";
 import { inWord } from "./looks.ts";
-import type { Face, PageSetup, StyleLook, WordBlock } from "./types.ts";
+import type { Face, PageSetup, StyleLook, TabAt, WordBlock } from "./types.ts";
 
 /** A new line's content, escaped as little as the folder's reading allows. */
 const escaped = (content: string): string =>
@@ -16,13 +16,28 @@ const escaped = (content: string): string =>
 /** "1." or "a)" as the PDF prints an item's number; a bullet of any sign as "•". */
 const labelOf = (b: Extract<WordBlock, { k: "item" }>): string => (b.list === "bullet" ? "•" : b.label);
 
-function lineOf(b: WordBlock): string {
-  if (b.k === "row")
-    return escaped(b.cells.map((c) => renderMarked([{ t: "text", text: c, marks: [] }], [])).join("⇥"));
+/** A line's own look words in its [ ], or nothing. */
+const look = (words: readonly string[]): string => (words.length === 0 ? "" : `[${words.join(" · ")}] `);
+
+/** A row's tab stops from the page's left edge as look words from the margin: "tabs 88 pt, 160 pt right". */
+const tabs = (stops: readonly TabAt[], left: number): string[] =>
+  stops.length === 0
+    ? []
+    : [`tabs ${stops.map((s) => `${Math.round(s.at - left)} pt${s.right ? " right" : ""}`).join(", ")}`];
+
+/** A block's body.md line; `left`: the left margin, from which a row's tab stops are set. */
+function lineOf(b: WordBlock, left: number): string {
+  if (b.k === "row") {
+    const cells = b.cells.map((c) => renderMarked([{ t: "text", text: c, marks: [] }], [])).join("⇥");
+    return escaped(`${look(tabs(b.stops, left))}${cells}`);
+  }
   const text = renderMarked(b.text, []);
   if (b.k === "title") return escaped(`[Title] ${text}`);
   if (b.k === "heading") return escaped(`[Heading ${b.level}] ${text}`);
-  if (b.k === "paragraph") return escaped(b.tight === true ? `[0 pt after] ${text}` : text);
+  if (b.k === "paragraph") {
+    const words = [...(b.before === undefined ? [] : [`${b.before} pt before`]), ...(b.tight ? ["0 pt after"] : [])];
+    return escaped(`${look(words)}${text}`);
+  }
   return `${"  ".repeat(b.level - 1)}${escaped(`- ${labelOf(b)} ${text}`)}`;
 }
 
@@ -43,7 +58,7 @@ export function setupWords(s: PageSetup): string {
 
 /** body.md's lines: the blocks, then the end line with the page set-up; `first`: the starter's one anchor. */
 export function bodyText(blocks: readonly WordBlock[], setup: PageSetup, first: string): string {
-  const lines = blocks.map(lineOf);
+  const lines = blocks.map((b) => lineOf(b, setup.margins.left));
   const [head = "", ...rest] = lines;
   return [`${first} ${head}`, ...rest, `[${setupWords(setup)}] ${END_LINE}`].join("\n") + "\n";
 }
@@ -53,6 +68,7 @@ function restyledRow(row: Row, look: StyleLook): string {
   const f: Face = inWord(look.face);
   const face = `${f.font} ${f.size}${f.bold ? " bold" : ""}${f.italic ? " italic" : ""}`;
   const s = row.spacing;
+  const before = look.before ?? s.before;
   const after = look.after ?? s.after;
   const line = look.pitch === undefined || look.pitch === null ? s.line : look.pitch;
   const align = look.centered === true ? "centered" : look.justified === true ? "justified" : null;
@@ -60,7 +76,7 @@ function restyledRow(row: Row, look: StyleLook): string {
   const items = [
     face,
     ...(f.color === "000000" ? [] : [`colour ${f.color}`]),
-    ...(s.before === 0 ? [] : [`${s.before} pt before`]),
+    ...(before === 0 ? [] : [`${before} pt before`]),
     ...(after === 0 ? [] : [`${after} pt after`]),
     `line ${line}`,
     ...(s.keep ? ["keep with next"] : []),

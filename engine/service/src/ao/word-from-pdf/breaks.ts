@@ -48,22 +48,53 @@ export function linesApart(lines: readonly TextLine[], edge: number): { lines: T
   return out;
 }
 
+export interface Cell {
+  readonly text: string;
+  readonly x0: number;
+  readonly x1: number;
+}
+
 /** A table line's cells: its words parted where a space between them is wider than most of a letter's height. */
-export function cellsOf(line: TextLine): string[] {
-  const cells: string[] = [""];
+export function cellsOf(line: TextLine): Cell[] {
+  const cells: { text: string; x0: number; x1: number }[] = [];
+  let open = false;
   let right: number | null = null;
+  const put = (ch: string, x0: number, x1: number): void => {
+    const cell = cells.at(-1);
+    if (cell === undefined || !open) cells.push({ text: ch, x0, x1 });
+    else cells[cells.length - 1] = { ...cell, text: cell.text + ch, x1 };
+    open = true;
+  };
   for (const span of line.spans) {
     const wide = 0.8 * span.size;
-    if (right !== null && span.rect.x0 - right > wide) cells.push("");
+    if (right !== null && span.rect.x0 - right > wide) open = false;
     for (let i = 0; i < span.text.length; i++) {
       const ch = span.text[i] ?? "";
-      const gap = (span.xs[2 * i + 1] ?? 0) - (span.xs[2 * i] ?? 0);
-      if (/\s/u.test(ch) && gap > wide) cells.push("");
-      else cells[cells.length - 1] += ch;
+      const [x0 = 0, x1 = 0] = [span.xs[2 * i], span.xs[2 * i + 1]];
+      if (/\s/u.test(ch) && x1 - x0 > wide) open = false;
+      else if (open || !/\s/u.test(ch)) put(ch, x0, x1);
     }
     right = span.rect.x1;
   }
-  return cells.map((c) => c.trim()).filter((c) => c !== "");
+  return cells.map((c) => ({ ...c, text: c.text.trim() })).filter((c) => c.text !== "");
+}
+
+/**
+ * Tab stops for a table's rows, one for each column after the first: at its cells' left where they stand left, at
+ * their right where their right ends line up more closely. None where the rows' cells do not number alike.
+ */
+export function stopsOf(rows: readonly (readonly Cell[])[]): { at: number; right: boolean }[] {
+  const n = rows[0]?.length ?? 0;
+  if (n < 2 || rows.some((r) => r.length !== n)) return [];
+  const spread = (xs: number[]): number => Math.max(...xs) - Math.min(...xs);
+  return Array.from({ length: n - 1 }, (_, j) => {
+    const col = rows.map((r) => r[j + 1] ?? { text: "", x0: 0, x1: 0 });
+    const lefts = col.map((c) => c.x0);
+    const rights = col.map((c) => c.x1);
+    return spread(rights) < spread(lefts)
+      ? { at: Math.max(...rights), right: true }
+      : { at: Math.min(...lefts), right: false };
+  });
 }
 
 /** Whether `b` starts where the reading turned from `a`: a later page, or above `a`'s end and to its right. */

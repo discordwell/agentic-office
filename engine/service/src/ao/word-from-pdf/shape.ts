@@ -6,8 +6,9 @@
 import type { InlineToken } from "@agentic-office/contracts";
 import type { OutlineItem } from "@agentic-office/contracts";
 import type { PdfModel, TextLine, TextSpan } from "../../core/pdf/read/index.ts";
-import { cellsOf, columnEdge, linesApart, turned } from "./breaks.ts";
+import { cellsOf, columnEdge, linesApart, stopsOf, turned, type Cell } from "./breaks.ts";
 import type { Unit } from "./read.ts";
+import { headingSpace, ownBefore, spacingOf } from "./spacing.ts";
 import { faceReader, joined, mainFace, plainText, unitTokens } from "./text.ts";
 import type { Face, HeadingLevel, WordBlock } from "./types.ts";
 
@@ -19,6 +20,8 @@ export interface Shaped {
   /** Body text's baseline pitch over its size, and the space between its paragraphs in points; null unmeasured. */
   readonly pitch: number | null;
   readonly after: number | null;
+  /** The space before and after the title and each heading level, in points; null unmeasured. */
+  readonly space: ReadonlyMap<HeadingLevel | "title", { before: number | null; after: number | null }>;
   readonly tables: readonly { readonly page: number; readonly rows: number }[];
 }
 
@@ -97,7 +100,7 @@ function itemLevels(units: readonly Unit[]): Map<Unit, number> {
 }
 
 /** A table unit's rows: its lines grouped by baseline, each row's cells left to right. */
-function rowsOf(lines: readonly TextLine[]): string[][] {
+function rowsOf(lines: readonly TextLine[]): Cell[][] {
   const rows: TextLine[][] = [];
   for (const l of [...lines].sort((a, b) => a.base - b.base)) {
     const row = rows.at(-1);
@@ -106,33 +109,6 @@ function rowsOf(lines: readonly TextLine[]): string[][] {
     else rows.push([l]);
   }
   return rows.map((r) => r.sort((a, b) => a.rect.x0 - b.rect.x0).flatMap(cellsOf));
-}
-
-const median = (xs: readonly number[]): number | null => {
-  const s = [...xs].sort((a, b) => a - b);
-  return s.length === 0 ? null : (s[Math.floor(s.length / 2)] ?? null);
-};
-
-/** Body text's pitch over size, and the space its paragraphs leave between them, from its text units. */
-function spacingOf(units: readonly Unit[], body: Face | null): { pitch: number | null; after: number | null } {
-  if (body === null) return { pitch: null, after: null };
-  const steps = units
-    .filter((u) => u.k === "text")
-    .flatMap((u) => u.lines.slice(1).map((l, k) => l.base - (u.lines[k]?.base ?? l.base)));
-  const step = median(steps.filter((s) => s > 0 && s < 3 * body.size));
-  const gaps: number[] = [];
-  units.forEach((u, k) => {
-    const next = units[k + 1];
-    const last = u.lines.at(-1);
-    const first = next?.lines[0];
-    if (u.k !== "text" || next?.k !== "text" || next.page !== u.page || !last || !first) return;
-    if (step !== null) gaps.push(first.base - last.base - step);
-  });
-  const after = median(gaps.filter((g) => g >= 0 && g < 3 * body.size));
-  return {
-    pitch: step === null ? null : Math.round((step / body.size) * 100) / 100,
-    after: after === null ? null : Math.round(after * 2) / 2,
-  };
 }
 
 type Paragraph = Extract<WordBlock, { k: "paragraph" }>;
@@ -154,6 +130,7 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
   );
   const levels = headingLevels(units, model, face);
   const items = itemLevels(units);
+  const spacing = spacingOf(units, body);
   const blocks: WordBlock[] = [];
   const headings = new Map<HeadingLevel, Face>();
   let title: Face | null = null;
@@ -171,8 +148,9 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
     }
     if (u.k === "table") {
       const rows = rowsOf(u.lines);
+      const stops = stopsOf(rows);
       tables.push({ page: u.page, rows: rows.length });
-      for (const cells of rows) blocks.push({ k: "row", page: u.page, cells });
+      for (const r of rows) blocks.push({ k: "row", page: u.page, cells: r.map((c) => c.text), stops });
       return;
     }
     if (u.k === "item" && u.marker !== null) {
@@ -196,10 +174,13 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
     const last = blocks.at(-1);
     const before = units[k - 1];
     const cut = last?.k === "paragraph" && before !== undefined && turned(before, u);
+    const space = ownBefore(u, before, spacing);
     if (head !== undefined && cut && goesOn(last, head))
       blocks[blocks.length - 1] = { ...head, page: last.page, text: joined(last.text, head.text) };
-    else if (head !== undefined) blocks.push(head);
+    else if (head !== undefined) blocks.push(space === null ? head : { ...head, before: space });
     blocks.push(...rest);
   });
-  return { blocks, body, title, headings, ...spacingOf(units, body), tables };
+  const { pitch, after } = spacing;
+  const space = headingSpace(units, levels, spacing);
+  return { blocks, body, title, headings, pitch, after, space, tables };
 }
