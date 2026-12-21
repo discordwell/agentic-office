@@ -1,15 +1,28 @@
 // What a placed piece declares: its own values to write, its new box, and the new box of each member a moved or
-// resized group carries, since a member's line holds its box; a resized group's members that keep their shape, as a
-// badge on its card does (kept-shapes.ts), get own values of their own. The wire form of a place op is what a
-// refusal's corrected call sends back.
+// resized group carries, since a member's line holds its box. The wire form of a place op is what a refusal's
+// corrected call sends back.
 import type { Box, Emu, OpId, PlaceOp } from "@agentic-office/types";
 import { inches } from "@agentic-office/types";
-import type { PieceModel } from "../../pml/index.ts";
-import { forward, type Own } from "./frame.ts";
-import { keptShapes, memberBoxes } from "./kept-shapes.ts";
+import type { PieceModel, Xfrm } from "../../pml/index.ts";
+import { forward, ownOf } from "./frame.ts";
 import type { Item } from "./place.ts";
 import { anchorAt } from "./targets.ts";
 import type { LookWork } from "./work.ts";
+
+/** The members of a group at their boxes once the group's own transform is `chain[0]`. */
+function memberBoxes(
+  p: PieceModel,
+  path: readonly number[],
+  chain: readonly Xfrm[],
+): { path: number[]; box: Box }[] {
+  return p.children.flatMap((c, j) => {
+    const at = [...path, j];
+    const own = ownOf(c, chain);
+    const box = own === null ? c.box : forward({ own, groups: chain });
+    const inner = c.xfrm === null ? chain : [c.xfrm, ...chain];
+    return [{ path: at, box }, ...memberBoxes(c, at, inner)];
+  });
+}
 
 function what(i: Item, after: Box): string {
   const moved = after.x !== i.box0.x || after.y !== i.box0.y;
@@ -33,16 +46,10 @@ export function declarePlaced(w: LookWork, i: Item, id: OpId): void {
   const x = u.piece.xfrm;
   if (x === null || u.piece.children.length === 0) return;
   const chain = [{ ...x, x: own.x, y: own.y, cx: own.cx, cy: own.cy }, ...placed.groups];
-  const members = memberBoxes(u.piece, u.path, chain);
-  const resized = i.resized && (after.w !== i.box0.w || after.h !== i.box0.h);
-  const kept = resized ? keptShapes(members) : new Map<PieceModel, Own>();
-  for (const m of members) {
-    const k = kept.get(m.piece);
-    if (k !== undefined) w.piece(u.slide, m.piece).xfrm = { x: k.x, y: k.y, cx: k.cx, cy: k.cy };
+  for (const m of memberBoxes(u.piece, u.path, chain)) {
     const anchor = anchorAt(w, u.slide, m.path);
     if (anchor === null) continue;
-    const box = k === undefined ? m.box : forward({ own: k, groups: m.chain });
-    w.d.declare({ op: id, anchor, kind: "member", text: null, box });
+    w.d.declare({ op: id, anchor, kind: "member", text: null, box: m.box });
     w.changed(u.slide, anchor);
   }
 }

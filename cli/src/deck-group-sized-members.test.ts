@@ -1,6 +1,6 @@
-// A group sized on its line stretches each oval and picture that lies on no other member, as it stretches a
-// rectangle: three rings of a diagram shrink with their group and stay inside it, and two photos side by side get
-// narrower with theirs and stay apart. Only a member lying on another, a badge on its card, keeps its size.
+// A group sized on its line stretches each oval and picture in it, as it stretches a rectangle: three rings of a
+// diagram shrink with their group and stay inside it, and two photos side by side get narrower with theirs and stay
+// apart.
 import { readFileSync, writeFileSync } from "node:fs";
 import { box, writePptx, type GPiece } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it } from "vitest";
