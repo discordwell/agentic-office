@@ -155,6 +155,15 @@ const TOLD = 6;
 const cellsSaid = (cells: readonly string[]): string =>
   cells.length <= 4 ? and(cells) : `${cells.slice(0, 3).join(", ")} and ${cells.length - 3} more`;
 
+/** The cells drawn as an error the file does not store. */
+function wrongLines(f: WorkbookDrawn): string[] {
+  if (f.wrong.length === 0) return [];
+  const each = f.wrong.map((w) => `${w.mark} in ${cellsSaid(w.cells)} of "${w.sheet}"`);
+  return [
+    `Drawn as an error where the file stores no such value: ${each.join("; ")}, as LibreOffice worked them out. Once Excel has opened and saved the workbook, Excel's values are drawn.`,
+  ];
+}
+
 function sheetLines(name: string, f: WorkbookDrawn): string[] {
   const fitted = f.sheets.flatMap((s) => (s.fitted === null ? [] : [{ name: s.name, at: s.fitted }]));
   const scaled =
@@ -174,11 +183,11 @@ function sheetLines(name: string, f: WorkbookDrawn): string[] {
     f.empty.length === 0
       ? []
       : [`No page: ${quoted(f.empty)} ${f.empty.length === 1 ? "holds" : "hold"} nothing to print.`];
-  const unstored = f.unstored.map((u) => {
-    const calls = u.functions.length === 0 ? "" : `, and a function it lacks (they call ${and(u.functions)}) shows as #NAME? on the page`;
-    return `"${u.sheet}" stores no value for ${plural(u.cells.length, "formula")} (${cellsSaid(u.cells)}): LibreOffice worked them out${calls}.`;
-  });
-  return [...scaled, ...hidden, ...empty, ...unstored];
+  const unstored = f.unstored.map(
+    (u) =>
+      `"${u.sheet}" stores no value for ${plural(u.cells.length, "formula")} (${cellsSaid(u.cells)}): LibreOffice worked ${u.cells.length === 1 ? "it" : "them"} out.`,
+  );
+  return [...wrongLines(f), ...scaled, ...hidden, ...empty, ...unstored];
 }
 
 /** "Drawn by LibreOffice 24.2, not PowerPoint: Calibri drawn with Carlito (same widths)." */

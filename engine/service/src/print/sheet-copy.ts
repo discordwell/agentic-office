@@ -1,0 +1,42 @@
+// The copy of a workbook LibreOffice draws: only the sheets that print visible, a wide one set one page wide, and the
+// cells whose formula it cannot be trusted with holding their stored values (sheet-values.ts). The file is never changed.
+import type { OpenDocument } from "@agentic-office/contracts";
+import { replaceParts, savePackage, type PartEdit } from "../core/opc/index.ts";
+import { printingOnly } from "../core/sheet-write/index.ts";
+import { printEdits, type PrintAsk } from "../core/sheet-write/print.ts";
+import type { CellModel, WorkbookModel } from "../core/sml/index.ts";
+import { storedEdits } from "./sheet-values.ts";
+
+export interface CopyAsk {
+  /** The places of the sheets that print. */
+  readonly printing: readonly number[];
+  readonly fits: readonly PrintAsk[];
+  /** The cells handed over as their stored value alone. */
+  readonly stored: readonly CellModel[];
+}
+
+/** The copy, `bytes` itself when nothing is to change, or why it cannot be written. */
+export function sheetCopy(
+  doc: OpenDocument,
+  model: WorkbookModel,
+  ask: CopyAsk,
+  bytes: Uint8Array,
+): Uint8Array | string {
+  // Each step edits the parts the one before it wrote.
+  const steps: ((d: OpenDocument) => PartEdit[])[] = [
+    (d) => storedEdits(d, model, ask.stored),
+    (d) => {
+      const shown = printingOnly(d, model, ask.printing, null);
+      return [...printEdits(d, model, ask.fits, []), ...(shown === null ? [] : [shown])];
+    },
+  ];
+  let made = doc;
+  for (const step of steps) {
+    const edits = step(made);
+    if (edits.length === 0) continue;
+    const edited = replaceParts(made, edits);
+    if (!edited.ok) return edited.refusal.detail;
+    made = edited.doc;
+  }
+  return made === doc ? bytes : savePackage(made);
+}

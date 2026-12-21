@@ -5,7 +5,7 @@
 import type { PdfEngine } from "@agentic-office/contracts";
 import type { Rect } from "@agentic-office/types";
 import { openPdfFile } from "../core/pdf/objects/index.ts";
-import { linesOf, placedChars } from "../core/pdf/read/lines.ts";
+import { linesOf, placedChars, type PlacedChar } from "../core/pdf/read/lines.ts";
 import { displaySize, pageTree } from "../core/pdf/read/pages.ts";
 
 export interface ReadLine {
@@ -19,6 +19,12 @@ export interface ReadLine {
   readonly order: number;
 }
 
+/** A text as one drawing operation shows it: a workbook's cell, or a line of it. */
+export interface ReadPiece {
+  readonly text: string;
+  readonly rect: Rect;
+}
+
 export interface ReadPage {
   readonly w: number;
   readonly h: number;
@@ -26,6 +32,8 @@ export interface ReadPage {
   readonly lines: readonly ReadLine[];
   /** The letters and digits on the page in the order it draws them, which keeps two texts that overlap apart. */
   readonly drawn: string;
+  /** Each text drawn on the page, in the order it draws them, with no space in it. */
+  readonly pieces: readonly ReadPiece[];
 }
 
 /** Text as its letters and digits, each in its plainest form: "Café-crème, 2ﬁ" is "cafecreme2fi". */
@@ -34,6 +42,27 @@ export const lettersOf = (text: string): string =>
     .normalize("NFKD")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, "");
+
+/** The characters of each text object together. */
+function piecesOf(chars: readonly PlacedChar[]): ReadPiece[] {
+  const out: { text: string; rect: Rect }[] = [];
+  let object = Number.NaN;
+  for (const { c } of chars) {
+    const last = out.at(-1);
+    if (last === undefined || c.obj !== object) out.push({ text: c.ch, rect: c.rect });
+    else {
+      last.text += c.ch;
+      last.rect = {
+        x0: Math.min(last.rect.x0, c.rect.x0),
+        top: Math.min(last.rect.top, c.rect.top),
+        x1: Math.max(last.rect.x1, c.rect.x1),
+        bottom: Math.max(last.rect.bottom, c.rect.bottom),
+      };
+    }
+    object = c.obj;
+  }
+  return out;
+}
 
 /** Each page's lines, or null when PDFium does not read the drawing. */
 export async function readPages(pdf: Uint8Array, engine: PdfEngine): Promise<ReadPage[] | null> {
@@ -51,8 +80,9 @@ export async function readPages(pdf: Uint8Array, engine: PdfEngine): Promise<Rea
         rect: l.rect,
         order: l.chars.reduce((first, c) => Math.min(first, c.i), Number.POSITIVE_INFINITY),
       }));
-      const drawn = lettersOf(placed.filter((p) => p.c.rect.top < h).map((p) => p.c.ch).join(""));
-      pages.push({ w, h, lines: lines.sort((a, b) => a.order - b.order), drawn });
+      const on = placed.filter((p) => p.c.rect.top < h);
+      const drawn = lettersOf(on.map((p) => p.c.ch).join(""));
+      pages.push({ w, h, lines: lines.sort((a, b) => a.order - b.order), drawn, pieces: piecesOf(on) });
     }
     return pages;
   } finally {
