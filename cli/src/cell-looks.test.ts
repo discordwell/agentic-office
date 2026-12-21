@@ -108,7 +108,9 @@ describe("a table cell's fill and vertical merge", () => {
     editBody(file, (ls) => ls.map((l) => l.replace("| Free |", "| ⟨merged above⟩ |")));
     const saved = await runAo(["save", file], {});
     expect(saved.exit).toBe(0);
-    expect(saved.text).toContain("merged into the cell above");
+    expect(saved.text).toContain(
+      `cell 2's block now covers 3 rows, "09:00" to "10:00", where it covered 2 rows, "09:00" to "09:30"`,
+    );
     const merged = cellsOf(file, "10:00")[1] ?? "";
     expect(merged).toMatch(/<w:vMerge\/>/u);
     expect(merged).toContain('w:fill="D9EAD3"');
@@ -123,7 +125,7 @@ describe("a table cell's fill and vertical merge", () => {
     editBody(file, (ls) => ls.map((l) => l.replace("| ⟨merged above⟩ |", "| |")));
     const saved = await runAo(["save", file], {});
     expect(saved.exit).toBe(0);
-    expect(saved.text).toContain("split from the cell above");
+    expect(saved.text).toContain(`cell 2 no longer covers 2 rows, "09:00" to "09:30" in one block`);
     const split = cellsOf(file, "09:30")[1] ?? "";
     expect(split).not.toContain("vMerge");
     expect(split).toContain('w:fill="D9EAD3"');
@@ -242,7 +244,7 @@ describe("a table cell's fill and vertical merge", () => {
     const saved = await runAo(["save", file], {});
     expect(saved.exit, saved.text).toBe(0);
     expect(cellsOf(file, "Pilates")[1]).toContain('w:fill="D9EAD3"');
-    expect(saved.text).toContain("split from the cell above");
+    expect(saved.text).toContain(`cell 2 no longer covers 2 rows, "09:00" to "09:30" in one block`);
     expect(saved.text).not.toContain("fill taken off");
     const plain = wordFile("Timetable.docx", TABLE);
     await runAo(["open", plain], {});
