@@ -43,8 +43,6 @@ export interface LineLook {
   readonly header: boolean;
   /** "no header row": the table's first row is a row like the others. */
   readonly unheaded: boolean;
-  /** "no lines": the table draws no border, whatever its style draws. */
-  readonly unlined: boolean;
   /** A table's grid columns' widths in points, as [widths 120 pt, 216 pt]. */
   readonly widths: readonly number[] | null;
   /** A table's whole width, as [width 450 pt] or [width 100%]. */
@@ -115,7 +113,6 @@ export function readLook(
     whole,
     header,
     unheaded: table && words.includes(NO_HEADER),
-    unlined: table && words.includes(NO_LINES),
     widths,
     width: words.map(tableWidthOf).find((x) => x !== null) ?? null,
     fixed: table && words.includes(FIXED),
@@ -229,6 +226,20 @@ function laidAsked(
   return { ...width, ...fixed, ...(g === h ? {} : { gutter: h }) };
 }
 
+/**
+ * The borders a table's line asks for: none where it says no lines new, or beside a new style, which takes the table's
+ * own borders off; the style's where the word is taken off a table that keeps its style.
+ */
+function linesAsked(
+  was: readonly string[],
+  now: readonly string[],
+  style: string | null,
+): Pick<SetTable, "borders"> {
+  const [had, has] = [was.includes(NO_LINES), now.includes(NO_LINES)];
+  if (has) return had && style === null ? {} : { borders: "none" };
+  return had && style === null ? { borders: "style" } : {};
+}
+
 /** A paragraph look no word changes: no space, single lines, left, no border, no fill. */
 const PLAIN: Written = {
   before: 0,
@@ -310,13 +321,13 @@ export function lookChange(
       : fresh?.unheaded === true && b.headerRow
         ? false
         : null;
-  const laid = laidAsked(shownOn(e), e.look?.words ?? []);
+  const [was, now] = [shownOn(e), e.look?.words ?? []];
+  const laid = { ...laidAsked(was, now), ...linesAsked(was, now, fresh?.style ?? null) };
   const styled: DocOp[] =
     (fresh !== null &&
       (fresh.style !== null ||
         fresh.whole ||
         header !== null ||
-        fresh.unlined ||
         fresh.widths !== null ||
         fresh.rows !== null)) ||
     Object.keys(laid).length > 0
@@ -326,7 +337,6 @@ export function lookChange(
             anchor: b.anchor,
             ...(fresh === null || fresh.style === null ? {} : { tableStyle: fresh.style }),
             ...(fresh?.whole === true ? { breakAcrossPages: false } : {}),
-            ...(fresh?.unlined === true ? { borders: "none" as const } : {}),
             ...(fresh === null || fresh.rows === null ? {} : { rowHeight: fresh.rows }),
             ...(header === null ? {} : { headerRow: header }),
             ...(fresh === null ? {} : widthsAsked(e, fresh)),
@@ -334,8 +344,7 @@ export function lookChange(
           },
         ]
       : [];
-  const now = e.look?.words ?? [];
-  const ops: DocOp[] = [...styled, ...tableOps(view, b.anchor, fresh, shownOn(e), now)];
+  const ops: DocOp[] = [...styled, ...tableOps(view, b.anchor, fresh, was, now)];
   return ops.length === 0 ? null : { c: "format", anchor: b.anchor, at: e.line.at, ops };
 }
 

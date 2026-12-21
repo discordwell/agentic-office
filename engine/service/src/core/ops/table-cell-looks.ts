@@ -106,6 +106,14 @@ function nextProps(n: Named, c: WCell, ask: CellSet): string | null {
 const draws = (n: Named, borders: number): boolean =>
   children(n, borders).some((s) => !["nil", "none"].includes(attr(n, s, "w", "val") ?? "nil"));
 
+/** Whether a cell of the table or a row's table property exceptions draw a line of their own, over the table's. */
+export const drawsInside = (n: Named, table: WTable): boolean =>
+  table.rows.some(
+    (r) =>
+      draws(n, child(n, child(n, r.at, "w:tblPrEx"), "w:tblBorders")) ||
+      r.cells.some((c) => draws(n, child(n, child(n, c.at, "w:tcPr"), "w:tcBorders"))),
+  );
+
 /** What `no lines` writes beside the table's own borders, and the elements written, for the pending-change check. */
 export interface Unlined extends CellsPlan {
   /** Each row (w:tr) whose table property exceptions draw lines, with its w:tblPrEx's new children. */

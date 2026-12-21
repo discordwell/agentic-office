@@ -401,7 +401,7 @@ export const SetTableSchema: Schema<SetTable> = z.strictObject({
   op: z.literal("set_table"),
   anchor: AnchorIdSchema,
   tableStyle: opt(z.string().min(1)),
-  borders: opt(z.enum(["none", "light", "single"])),
+  borders: opt(z.enum(["none", "light", "single", "style"])),
   breakAcrossPages: opt(z.boolean()),
   widths: opt(z.array(z.number().positive().max(1584).nullable()).min(1).max(63)),
   headerRow: opt(z.boolean()),

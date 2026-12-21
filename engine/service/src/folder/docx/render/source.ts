@@ -215,12 +215,10 @@ export function folderSource(
       if (b.kind === "table" && source?.k === "tbl" && named !== undefined) {
         const pr = child(named, child(named, source.table.at, "w:tblPr"), "w:tblBorders");
         const own = readBorders(named, pr);
-        tableBorders.set(
-          b.anchor,
-          bordersText({ ...styleBorders(sheet, source.table.styleId), ...own }),
-        );
+        const drawn = styleBorders(sheet, source.table.styleId);
+        tableBorders.set(b.anchor, bordersText({ ...drawn, ...own }));
         for (const [p, space] of sharedSpaces(source.table)) shared.set(p, space);
-        const words = tableLookWords(named, source.table, withFaces);
+        const words = tableLookWords(named, source.table, withFaces, drawn);
         if (words.length > 0) tableLooks.set(b.anchor, words);
       }
       if (b.kind === "row" && source?.k === "row" && source.row.height !== null)

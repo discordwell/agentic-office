@@ -391,7 +391,8 @@ export interface SetTable {
   /** false: each row it names stays whole on one page, Word's "allow row to break across pages" off. */
   readonly breakAcrossPages?: boolean;
   readonly tableStyle?: string;
-  readonly borders?: "none" | "light" | "single";
+  /** "style": its own borders off, so its style's show, or light ones where its style draws none. */
+  readonly borders?: "none" | "light" | "single" | "style";
   /**
    * Each grid column's width in points, left to right; null keeps that column's. A table's anchor. At most 63
    * columns, Word's grid limit, each at most 1584 pt, a 22-inch page.

@@ -81,7 +81,9 @@ export const TBLPR_ORDER: readonly string[] = [
   "w:tblDescription",
 ];
 
-export const EDGES: Readonly<Record<NonNullable<SetTable["borders"]>, string>> = {
+/** The borders a set_table writes; undefined writes none, "style" takes the table's own off. */
+type Asked = SetTable["borders"];
+export const EDGES: Readonly<Record<Exclude<Asked, undefined | "style">, string>> = {
   none: 'w:val="nil"',
   light: 'w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"',
   single: 'w:val="single" w:sz="4" w:space="0" w:color="auto"',
@@ -146,7 +148,7 @@ function nextProps(
   n: Named,
   tbl: number,
   style: string | null,
-  borders: SetTable["borders"],
+  borders: Asked,
   tblW: string | null,
   laid: Pick<SetTable, "width" | "fixedColumns" | "gutter"> = {},
 ): { readonly xml: string; readonly own: boolean } {
@@ -161,11 +163,11 @@ function nextProps(
   };
   if (style !== null)
     put("w:tblStyle", `<${w.el("tblStyle")} ${w.el("val")}="${escapeAttribute(style)}"/>`);
-  if (borders !== undefined) {
+  if (borders !== undefined && borders !== "style") {
     const attrs = EDGES[borders].replace(/w:/gu, w.el(""));
     const sides = SIDES.map((s) => `<${w.el(s)} ${attrs}/>`).join("");
     put("w:tblBorders", `<${w.el("tblBorders")}>${sides}</${w.el("tblBorders")}>`);
-  } else if (style !== null) put("w:tblBorders", null);
+  } else if (style !== null || borders === "style") put("w:tblBorders", null);
   if (tblW !== null) put("w:tblW", tblW);
   if (laid.width !== undefined) put("w:tblW", widthXml(w, laid.width));
   if (laid.fixedColumns !== undefined)
@@ -213,7 +215,12 @@ function tableProps(
   const style = op.tableStyle === undefined ? null : tableStyleOf(c, op.tableStyle);
   if (style !== null && !style.ok) return style;
   const table = at.table;
-  const next = nextProps(n, table.at, style?.value.id ?? null, op.borders, tblW, op);
+  const shown = style?.value.id ?? table.styleId;
+  const sheet = style?.value.sheet ?? c.wdoc.sheet;
+  // A table that shows lines again has its style's, or light ones, as a new table's, where its style draws none.
+  const plain = op.borders === "style" && bordersText(styleBorders(sheet, shown)) === "no borders";
+  const borders: Asked = plain ? "light" : op.borders;
+  const next = nextProps(n, table.at, style?.value.id ?? null, borders, tblW, op);
   const before = children(n, child(n, table.at, "w:tblPr"))
     .filter((x) => n.name[x] !== "w:tblPrChange")
     .map((x) => source(n, x))
@@ -225,9 +232,7 @@ function tableProps(
     op.width !== undefined ||
     op.fixedColumns !== undefined ||
     op.gutter !== undefined;
-  const shown = style?.value.id ?? table.styleId;
-  const own: Borders = next.own ? ownBorders(n, table.at, op.borders) : {};
-  const sheet = style?.value.sheet ?? c.wdoc.sheet;
+  const own: Borders = next.own ? ownBorders(n, table.at, borders) : {};
   const tblPr = asks && next.xml !== before ? next.xml : null;
   return found({
     tblPr,
@@ -377,7 +382,7 @@ function cellsFormat(
 }
 
 /** The table's own borders after the change: the asked ones, or those it keeps. */
-function ownBorders(n: Named, tbl: number, asked: SetTable["borders"]): Borders {
+function ownBorders(n: Named, tbl: number, asked: Asked): Borders {
   if (asked === undefined)
     return readBorders(n, child(n, child(n, tbl, "w:tblPr"), "w:tblBorders"));
   const color = asked === "light" ? "BFBFBF" : "auto";

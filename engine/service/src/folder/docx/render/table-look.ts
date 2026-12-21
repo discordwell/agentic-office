@@ -1,20 +1,25 @@
 // A table's look words on its line, read back from the document: the rows kept on one page, every row but the last kept
 // with the next, or its last rows kept, the row before the last kept with the last, the cells' space before and after,
 // every cell kept with the next, the last row too, its grid columns' widths, its whole width where it is a share of the
-// text width or other than its columns' sum, its columns fixed, and its gutter, where its own cell margins set one. A
-// line that hid them would be written again with them, and the save would refuse them as changing nothing
-// (diff/looks.ts reads them).
+// text width or other than its columns' sum, its columns fixed, its gutter, where its own cell margins set one, and no
+// lines, where its own borders take off its style's: the style's name alone reads as its lines. A line that hid them
+// would be written again with them, and the save would refuse them as changing nothing (diff/looks.ts reads them).
 import { gutterWord, tableWidthWord, widthsWord } from "@agentic-office/contracts/marks";
+import { drawsInside } from "../../../core/ops/table-cell-looks.ts";
 import { tableGutter } from "../../../core/ops/table-gutter.ts";
 import {
   attr,
+  bordersText,
   child,
   gridWidths,
+  readBorders,
+  type Borders,
   type Named,
   type WPara,
   type WRow,
   type WTable,
 } from "../../../core/index.ts";
+import { TABLE_LOOK } from "../parse/table-words.ts";
 import type { SharedSpace } from "./look-words.ts";
 
 const parasOf = (r: WRow): WPara[] =>
@@ -73,8 +78,23 @@ function laidWords(n: Named, t: WTable, grid: readonly number[]): string[] {
   ];
 }
 
-/** `widths`: the line shows its columns' widths, its whole width and fixed columns, where lines show faces (ao). */
-export function tableLookWords(n: Named, t: WTable, widths: boolean): string[] {
+/** The table's own borders, over those of its style, draw no line, and no cell or row of it draws one. */
+function noLines(n: Named, t: WTable, style: Borders): boolean {
+  const own = child(n, child(n, t.at, "w:tblPr"), "w:tblBorders");
+  if (own < 0 || drawsInside(n, t)) return false;
+  return bordersText({ ...style, ...readBorders(n, own) }) === "no borders";
+}
+
+/**
+ * `widths`: the line shows its columns' widths, its whole width, fixed columns and no lines, where lines show faces
+ * (ao); `style`: the borders its style draws.
+ */
+export function tableLookWords(
+  n: Named,
+  t: WTable,
+  widths: boolean,
+  style: Borders = {},
+): string[] {
   const keeps = (r: WRow): boolean => {
     const ps = parasOf(r);
     return ps.length > 0 && ps.every((p) => p.para.keepNext === true);
@@ -100,6 +120,7 @@ export function tableLookWords(n: Named, t: WTable, widths: boolean): string[] {
     ...spaced("before"),
     ...spaced("after"),
     ...(withNext ? ["cells keep with next"] : []),
+    ...(widths && noLines(n, t, style) ? [TABLE_LOOK.noLines] : []),
     ...(widths ? laidWords(n, t, grid) : []),
     ...(grid.length === 0 ? [] : [widthsWord(grid.map((x) => Math.round(x / 20)))]),
   ];
