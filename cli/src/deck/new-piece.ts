@@ -107,6 +107,13 @@ export function boxFacts(
     problems.push({ at: where, why: bare });
     return null;
   }
+  if ([p.text ?? "", ...p.paras.map((x) => x.text)].every((t) => t.trim() === "")) {
+    problems.push({
+      at: where,
+      why: "a new text box gives its words, after its line's `: ` or on the lines under it, two spaces in",
+    });
+    return null;
+  }
   const other = p.facts.find((f) => !SHOWN.test(f) && !/^text \d/u.test(f) && !WORDS_ON.test(f));
   if (other !== undefined) {
     problems.push({

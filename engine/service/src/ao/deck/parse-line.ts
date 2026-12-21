@@ -189,14 +189,18 @@ function anchorOf(s: string): { readonly anchor: string | null; readonly rest: s
  */
 const PLACED_FORM = /^[A-Za-z][\w ]*: ((?:table|chart|pieces|picture)\b.*)$/u;
 
-/** A piece line: `{anchor} label · x … y … w … h … · facts: words`, or a new piece's line with no anchor. */
+/**
+ * A piece line: `{anchor} label · x … y … w … h … · facts: words`, or a new piece's line with no anchor. A line that
+ * ends at the colon has its words, if any, on the lines below it.
+ */
 export function pieceHeadOf(s: string): PieceHead {
   const { anchor, rest: written } = anchorOf(s);
   const form = anchor === null && boxIn(written) !== null ? PLACED_FORM.exec(written) : null;
   const rest = form === null ? written : (form[1] ?? "");
   const at = boxIn(rest);
   const before = at === null ? rest : rest.slice(0, at.from);
-  const after = at === null ? "" : rest.slice(at.to);
+  const ended = at === null ? "" : rest.slice(at.to);
+  const after = /^[^:]*:\s*$/u.test(ended) ? ended.replace(/:\s*$/u, "") : ended;
   const colon = at === null ? before.indexOf(": ") : after.indexOf(": ");
   const bare = at === null && before.endsWith(":") && colon < 0;
   const headPart =
