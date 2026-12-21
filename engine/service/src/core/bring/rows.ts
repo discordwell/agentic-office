@@ -1,6 +1,6 @@
 // Table rows a copy inserts or deletes. A row a copy deletes (its trPr's w:del) gets the same mark in the file, under
 // the copy's author and date; the words in its cells are its paragraphs' changes. A row a copy inserts is written whole
-// after the file's row the copy's row before it pairs with, with new ids, its comment marks and bookmarks left out.
+// after the file's row the copy's row before it pairs with, with new ids, its bookmarks left out.
 // The same row inserted or deleted by two copies is written once. A row that names a part (a picture, a link) is not
 // carried, and is named.
 import { children, type Named } from "../wml/names.ts";
@@ -44,16 +44,26 @@ export function rowsAgree(mine: Body, m: Unit, copy: Body, c: Unit): boolean {
   );
 }
 
-/** A copy's row written into the file: new revision ids, no comment marks, bookmarks or paraIds. */
-function rowXml(copy: Body, tr: number, id: () => number): string {
+/** A copy's comment mark as the file holds it, by its comment's id in the copy; null when it is not brought. */
+export type RowMark = (id: string, kind: "start" | "end" | "ref", xml: string) => string | null;
+
+const idIn = (xml: string): string => /\sw:id=(["'])([^"']*)\1/u.exec(xml)?.[2] ?? "";
+
+/** A copy's row written into the file: new revision ids, its brought comments' marks, no bookmarks or paraIds. */
+function rowXml(copy: Body, tr: number, id: () => number, mark: RowMark): string {
   const r = elementRange(copy.n.t, tr);
   return copy.n.t.source
     .slice(r.from, r.to)
     .replace(/<w:bookmark(?:Start|End)\b[^>]*\/>/gu, "")
-    .replace(/<w:comment(?:RangeStart|RangeEnd)\b[^>]*\/>/gu, "")
+    .replace(/<w:commentRange(Start|End)\b[^>]*\/>/gu, (xml, side: string) =>
+      mark(idIn(xml), side === "Start" ? "start" : "end", xml) ?? "",
+    )
     .replace(
-      /<w:r\b[^>]*>(?:(?!<\/w:r>)[\s\S])*?<w:commentReference\b[^>]*\/>(?:(?!<\/w:r>)[\s\S])*?<\/w:r>/gu,
-      "",
+      /(<w:r\b[^>]*>(?:(?!<\/w:r>)[\s\S])*?)(<w:commentReference\b[^>]*\/>)((?:(?!<\/w:r>)[\s\S])*?<\/w:r>)/gu,
+      (_m, before: string, xml: string, after: string) => {
+        const ref = mark(idIn(xml), "ref", xml);
+        return ref === null ? "" : `${before}${ref}${after}`;
+      },
     )
     .replace(/\sw14:(?:paraId|textId)=(["'])[^"']*\1/gu, "")
     .replace(
@@ -101,7 +111,8 @@ export interface RowWork {
 
 /**
  * The rows the copies insert and delete, written once each, but those whose key `skip` holds and those whose words
- * `asked` does not take (ao bring --only), which no line names. `id`: a new revision id for a copy's element.
+ * `asked` does not take (ao bring --only), which no line names. `id`: a new revision id for a copy's element; `mark`:
+ * a mark of a copy's comment inside a new row.
  */
 export function rowWork(
   file: Body,
@@ -110,6 +121,7 @@ export function rowWork(
   id: (copy: number) => number,
   skip: ReadonlySet<string>,
   asked: (text: string) => boolean,
+  mark: (copy: number) => RowMark,
 ): RowWork {
   const splices: XmlSplice[] = [];
   const left: Left[] = [];
@@ -163,7 +175,7 @@ export function rowWork(
           excused.push(`${k}:${u.index}`);
         } else {
           seen.add(text);
-          splices.push({ from: at, to: at, text: rowXml(copy, tr, () => id(k)) });
+          splices.push({ from: at, to: at, text: rowXml(copy, tr, () => id(k), mark(k)) });
           done.push({ key, copy: k, unit: u.index, author, text, deleted: false });
         }
       }

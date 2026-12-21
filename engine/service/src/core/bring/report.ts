@@ -1,6 +1,8 @@
 // What a bring did, for its receipt: what each copy's authors brought, each thing not brought as it stood and why,
 // and what the file then holds. Words are the receipt's (service/ao/bring.ts); this is the data.
 
+import type { Placeless } from "./stands.ts";
+
 /** A change as the receipt names it: its copy, its author, and the words it deletes and types. */
 export interface ChangeSaid {
   readonly copy: number;
@@ -43,13 +45,35 @@ export type Left =
   | { readonly k: "format"; readonly copy: number; readonly author: string; readonly where: string }
   /** Tracked changes in a part the bring does not read: a header, footer or note. */
   | { readonly k: "part"; readonly copy: number; readonly part: string; readonly count: number }
-  /** A comment not brought: its marks are not in what was brought, it is another copy's same one, or its thread is not. */
+  /**
+   * A comment not brought: it is another copy's same one, its thread is not brought, or it has no place in the file:
+   * no mark in the copy, or one in a header, a text box, or a paragraph or a note only the copy has.
+   */
   | {
       readonly k: "comment";
       readonly copy: number;
       readonly author: string;
       readonly text: string;
-      readonly why: "unplaced" | "same" | "thread";
+      readonly why: "same" | "thread" | Placeless;
+      /** The part of the copy it stands in, "" for none. */
+      readonly where: string;
+    }
+  /** A comment brought at its place where the file has other words, `now`, than the copy, `on`. */
+  | {
+      readonly k: "stood";
+      readonly copy: number;
+      readonly author: string;
+      readonly text: string;
+      readonly on: string;
+      readonly now: string;
+      readonly where: string;
+    }
+  /** A comment brought without the picture or object it holds. */
+  | {
+      readonly k: "pictureless";
+      readonly copy: number;
+      readonly author: string;
+      readonly text: string;
     }
   /** A table row a copy inserts or deletes that the bring leaves: another copy's same one, or one naming a part. */
   | {

@@ -9,14 +9,14 @@ import { commentPartEdits } from "../comments/parts.ts";
 import { struckRanges } from "../comments/visible.ts";
 import { commentText } from "../projection/blocks.ts";
 import { maxPackageId } from "../revisions/write/ids.ts";
-import { readDocument, type CommentInfo, type WDoc } from "../wml/index.ts";
+import { readDocument, type WDoc } from "../wml/index.ts";
 import { spliceXml, type XmlSplice } from "../xml/index.ts";
 import { asideText, type AsideDate, type Stamp } from "./aside.ts";
 import type { Body } from "./blocks.ts";
 import type { Change } from "./changes.ts";
 import { checked } from "./check.ts";
 import type { Fate, Noted } from "./clash.ts";
-import { commentWork, type Brought, type CopyComments } from "./comments.ts";
+import { commentWork, type Brought } from "./comments.ts";
 import { Writer } from "./emit.ts";
 import { linkGroups, whole } from "./links.ts";
 import { mergedAtoms, type CopyPart, type NoteMarks } from "./merge.ts";
@@ -24,9 +24,10 @@ import type { Moves } from "./moves.ts";
 import type { Asked } from "./only.ts";
 import { noteMarks, withRemovedMark } from "./own-marks.ts";
 import { firstWords, type CopyIn, type Paired, type UnitIn } from "./pair.ts";
-import { commentWords, Comments, countsOf, Ids, type Candidate } from "./placed.ts";
+import { Comments, countsOf, Ids, type Candidate } from "./placed.ts";
 import type { ChangeSaid, Count, Left } from "./report.ts";
 import { rowWork, type RowDone } from "./rows.ts";
+import { noteParts, placedUnits, settled, type Standing } from "./settle.ts";
 import { stylesBrought } from "./styles.ts";
 import { widened } from "./widen.ts";
 
@@ -51,6 +52,8 @@ export interface Base {
   readonly excused: ReadonlySet<string>;
   /** The left-out changes of clashes whose words go in a comment, and where the comment sits (clash.ts). */
   readonly notes: readonly Note[];
+  /** Where the comments of the copies stand (settle.ts). */
+  readonly standing: Standing;
   /** What `--only` asks for (only.ts); null brings everything. */
   readonly asked: Asked | null;
   /** Whose and when the comments that say left-out changes are. */
@@ -203,42 +206,20 @@ export function built(base: Base, leave: Leave): Built {
   settle();
   for (const c of comments.byKey.values()) c?.placed.clear();
   for (const u of units) mergedAtoms(u.laid, partsOf(u), fates);
-  const placed = [...comments.byKey.values()].flatMap((c) => (c === null ? [] : [c]));
+  const rowsBrought = (id: (k: number) => number) =>
+    rowWork(
+      body,
+      ins.map((c) => c.body),
+      p.pairs,
+      id,
+      leave.rows,
+      asked === null ? () => true : asked.holds,
+      (k) => (at, kind, xml) => comments.marked(k, at, kind, xml),
+    );
+  rowsBrought(() => 0);
   const keyOf = (c: Candidate): string => `${c.b.copy}:${c.b.from.id}`;
-  let kept = placed.filter((c) => c.placed.has("ref") && !leave.comments.has(keyOf(c)));
-  for (const c of placed)
-    if (!c.placed.has("ref"))
-      left.push({
-        k: "comment",
-        copy: c.b.copy,
-        author: c.b.from.author,
-        text: c.b.text,
-        why: "unplaced",
-      });
-  // A reply needs its thread: the file's own comment, or one brought with it.
-  for (let changed = true; changed;) {
-    const keys = new Set(kept.map(keyOf));
-    const next = kept.filter((c) => {
-      const up = c.b.from.replyTo;
-      return (
-        up === null ||
-        ins[c.b.copy]?.comments.matched.has(up) === true ||
-        keys.has(`${c.b.copy}:${up}`)
-      );
-    });
-    changed = next.length !== kept.length;
-    for (const c of kept)
-      if (!next.includes(c))
-        left.push({
-          k: "comment",
-          copy: c.b.copy,
-          author: c.b.from.author,
-          text: c.b.text,
-          why: "thread",
-        });
-    kept = next;
-  }
-  const every = commentWork(
+  const { kept, places, left: unplaced } = settled(base.standing, ins, comments, leave.comments);
+  const work = commentWork(
     file,
     base.fileW,
     ins.map((c) => c.comments),
@@ -249,44 +230,18 @@ export function built(base: Base, leave: Leave): Built {
       date: base.stamp.date,
       text: noteText(x.change),
     })),
+    // With --only, a done flag a copy set on the file's own comment comes when that comment's words are asked for.
+    (c) => asked === null || asked.holds(commentText(base.fileW, c.id)),
   );
-  // A done flag a copy set on the file's own comment comes, with --only, when that comment's words are asked for.
-  const doneAsked = (paraId: string): boolean => {
-    const c = [...base.fileW.comments.values()].find((x) => x.paraId === paraId);
-    return c !== undefined && asked?.holds(commentText(base.fileW, c.id)) === true;
-  };
-  const work =
-    asked === null ? every : { ...every, marked: every.marked.filter((m) => doneAsked(m.paraId)) };
-  comments.brought = new Set(
-    work.added
-      .map((a) => kept.find((c) => c.b.id === a.id))
-      .flatMap((c) => (c === undefined ? [] : [keyOf(c)])),
-  );
-  for (const o of work.orphans)
-    left.push({
-      k: "comment",
-      copy: o.copy,
-      author: o.from.author,
-      text: commentWords(ins[o.copy]?.comments as CopyComments, o.from),
-      why: "thread",
-    });
-  left.push(...comments.left);
-  for (const [k, c] of ins.entries())
-    for (const id of c.comments.wdoc.comments.keys())
-      if (
-        !c.comments.matched.has(id) &&
-        !comments.byKey.has(`${k}:${id}`) &&
-        comments.asked(`${k}:${id}`)
-      ) {
-        const from = c.comments.wdoc.comments.get(id) as CommentInfo;
-        left.push({
-          k: "comment",
-          copy: k,
-          author: from.author,
-          text: commentWords(c.comments, from),
-          why: "unplaced",
-        });
-      }
+  comments.brought = new Set(kept.map(keyOf));
+  left.push(...comments.left, ...unplaced);
+  for (const b of work.pictureless)
+    left.push({ k: "pictureless", copy: b.copy, author: b.from.author, text: b.text });
+  // A comment with a place of its own goes there as the bring's own comments do: in a paragraph of the body, or a note.
+  const apart = placedUnits(places, look.look);
+  for (const { place, marks } of apart)
+    if (place.n === null)
+      notesIn.set(place.unit.index, [...(notesIn.get(place.unit.index) ?? []), ...marks]);
   const writer = new Writer({ next: (owner) => ids.next(owner) });
   const splices: XmlSplice[] = [];
   // The brought comments Word showed in their copy: one the merge leaves on deleted words only is widened.
@@ -302,10 +257,9 @@ export function built(base: Base, leave: Leave): Built {
     }),
   );
   const widenedIds = new Set<string>();
-  for (const u of units) {
-    const here = notesIn.get(u.unit.index) ?? [];
+  const written = (u: UnitIn, here: readonly NoteMarks[]): XmlSplice[] => {
     const m = mergedAtoms(u.laid, partsOf(u), fates, here);
-    if (!m.touched) continue;
+    if (!m.touched) return [];
     const w = widened(m.atoms, [...shown.keys(), ...here.map((x) => x.id)]);
     for (const [id, words] of w.widened) {
       const b = shown.get(id);
@@ -318,16 +272,13 @@ export function built(base: Base, leave: Leave): Built {
       m.markDel === null
         ? last
         : { ...last, pPr: withRemovedMark(last.pPr, m.markDel.rev, ids.next(m.markDel.copy)) };
-    splices.push({ from: u.group.from, to: u.group.to, text: writer.paragraphs(w.atoms, para) });
-  }
-  const rows = rowWork(
-    body,
-    ins.map((c) => c.body),
-    p.pairs,
-    (k) => ids.next(k),
-    leave.rows,
-    asked === null ? () => true : asked.holds,
-  );
+    return [{ from: u.group.from, to: u.group.to, text: writer.paragraphs(w.atoms, para) }];
+  };
+  const alone = apart.filter((x) => x.place.n === null && !unitOf.has(x.place.unit.index));
+  for (const u of [...units, ...alone.map((x) => x.unit)])
+    splices.push(...written(u, notesIn.get(u.unit.index) ?? []));
+  const inNotes = noteParts(apart, written);
+  const rows = rowsBrought((k) => ids.next(k));
   splices.push(...rows.splices);
   left.push(...rows.left);
   for (const x of rows.excused) excused.add(x);
@@ -352,13 +303,14 @@ export function built(base: Base, leave: Leave): Built {
     items,
     aside,
   });
-  if (splices.length === 0 && work.marked.length === 0) return result(null, [], null);
+  if (splices.length + inNotes.length + work.marked.length === 0) return result(null, [], null);
   const main = { part: body.part, text: spliceXml(body.n.t.source, splices) };
   const parts =
     work.added.length + work.marked.length === 0
       ? []
       : commentPartEdits(file, { added: work.added, marked: work.marked, look: look.look }, [
           body.part,
+          ...inNotes.map((x) => x.part),
         ]);
   const named = [...splices.map((s) => s.text), ...work.added.map((a) => a.xml ?? "")];
   const styled = stylesBrought(
@@ -367,7 +319,7 @@ export function built(base: Base, leave: Leave): Built {
     named,
     made.length === 0 ? [] : look.defs,
   ).filter((s) => !parts.some((x) => x.part === s.part));
-  const merged = replaceParts(file, [main, ...parts, ...styled]);
+  const merged = replaceParts(file, [main, ...inNotes, ...parts, ...styled]);
   if (!merged.ok) return result(null, [], "the merged file would not read as a Word file");
   const counts = countsOf(merged.doc, ids, work.added, kept);
   const broughtComments = kept
@@ -387,6 +339,7 @@ export function built(base: Base, leave: Leave): Built {
     pairs: p.pairs,
     excused,
     widened: widenedIds,
+    apart: new Set([...places.keys()].map((c) => c.b.id)),
     comments: broughtComments,
   });
   return result(merged.doc, counts, problem);

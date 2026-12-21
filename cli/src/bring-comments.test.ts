@@ -1,19 +1,10 @@
 // ao bring of comment threads: a reviewer's reply to a comment the file already has joins that thread, and a done
 // flag the reviewer set on it is set in the file; a new comment comes with its replies; a tracked formatting change,
 // which the bring does not carry, is named, as is a paragraph only one side holds with no tracked change saying so.
-import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  CONTENT_TYPES_PART,
-  DEFAULT_LIMITS,
-  openPackage,
-  partXml,
-  replaceParts,
-  savePackage,
-} from "@agentic-office/service/core";
-import type { PartName } from "@agentic-office/types";
 import { runAo } from "./cli.ts";
 import { bodyLines, removeCopies } from "./testing/files.ts";
+import { ex, withThreads } from "./testing/threads.ts";
 import { mainXml, withComments, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
@@ -32,44 +23,6 @@ const marks = (ids: readonly number[], t: string): string =>
     .join("");
 const note = (id: number, who: string, t: string, para: string): string =>
   `<w:comment w:id="${id}" ${who}><w:p w14:paraId="${para}"><w:r><w:t>${t}</w:t></w:r></w:p></w:comment>`;
-const ex = (para: string, done: boolean, parent?: string): string =>
-  `<w15:commentEx w15:paraId="${para}"${parent === undefined ? "" : ` w15:paraIdParent="${parent}"`} w15:done="${done ? 1 : 0}"/>`;
-
-/** The file with a commentsExtended part of these entries, as Word writes threads and done flags. */
-function withThreads(file: string, entries: string): void {
-  const opened = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS);
-  if (!opened.ok) throw new Error(opened.refusal.detail);
-  const text = (part: PartName): string => {
-    const read = partXml(opened.doc, part);
-    return read?.ok === true ? read.xml.text : "";
-  };
-  const before = (s: string, add: string): string =>
-    `${s.slice(0, s.lastIndexOf("</"))}${add}${s.slice(s.lastIndexOf("</"))}`;
-  const rels = "/word/_rels/document.xml.rels" as PartName;
-  const r2 = replaceParts(opened.doc, [
-    {
-      part: "/word/commentsExtended.xml" as PartName,
-      text: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w15:commentsEx xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml">${entries}</w15:commentsEx>`,
-    },
-    {
-      part: rels,
-      text: before(
-        text(rels),
-        '<Relationship Id="rIdThreads1" Type="http://schemas.microsoft.com/office/2011/relationships/commentsExtended" Target="commentsExtended.xml"/>',
-      ),
-    },
-    {
-      part: CONTENT_TYPES_PART,
-      text: before(
-        text(CONTENT_TYPES_PART),
-        '<Override PartName="/word/commentsExtended.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml"/>',
-      ),
-    },
-  ]);
-  if (!r2.ok) throw new Error(r2.refusal.detail);
-  writeFileSync(file, savePackage(r2.doc));
-}
-
 const MEET = "The committee answers to the members at the ";
 const LOST = "Lost property goes to the office by the slipway door.";
 

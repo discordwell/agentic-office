@@ -38,6 +38,9 @@ export class Comments {
   readonly byWho: Map<string, number> = new Map();
   readonly left: Left[] = [];
   brought: ReadonlySet<string> | null = null;
+  /** The comments a place of their own is written for (stands.ts), by "copy:id": their copy's marks are not. */
+  readonly apart: Set<string> = new Set();
+  private readonly alike = new Map<string, number>();
   private readonly ids: Ids;
   private readonly copies: readonly CopyComments[];
   /** Whether a copy's comment, by "copy:id", is asked for. */
@@ -49,7 +52,8 @@ export class Comments {
     this.asked = asked;
   }
 
-  private candidate(k: number, id: string): Candidate | null {
+  /** A copy's comment as one to bring; null for one the file has, an earlier copy's same one, or one not asked for. */
+  candidate(k: number, id: string): Candidate | null {
     const key = `${k}:${id}`;
     const had = this.byKey.get(key);
     if (had !== undefined) return had;
@@ -60,10 +64,14 @@ export class Comments {
       return null;
     }
     const text = commentWords(c, from);
-    const who = `${from.author}\u0000${from.date}\u0000${text}`;
+    const said = `${from.author}\u0000${from.date}\u0000${text}`;
+    // The second one a copy says alike is another comment, the same as an earlier copy's second.
+    const alike = (this.alike.get(`${k}:${said}`) ?? 0) + 1;
+    this.alike.set(`${k}:${said}`, alike);
+    const who = `${alike}\u0000${said}`;
     const first = this.byWho.get(who);
     if (first !== undefined && first !== k) {
-      this.left.push({ k: "comment", copy: k, author: from.author, text, why: "same" });
+      this.left.push({ k: "comment", copy: k, author: from.author, text, why: "same", where: "" });
       this.byKey.set(key, null);
       return null;
     }
@@ -76,15 +84,18 @@ export class Comments {
     return made;
   }
 
-  /** A copy's comment mark with its new id, or null when its comment is not brought. */
+  /** A copy's comment mark with its new id, or null when its comment is not brought by it. */
+  marked(k: number, id: string, kind: string, xml: string): string | null {
+    const c = this.candidate(k, id);
+    const key = `${k}:${id}`;
+    if (c === null || this.apart.has(key) || (this.brought !== null && !this.brought.has(key)))
+      return null;
+    c.placed.add(kind);
+    return xml.replace(/(\sw:id=)(["'])[^"']*\2/u, `$1"${c.b.id}"`);
+  }
+
   mark(k: number): (a: Extract<Atom, { k: "mark" }>) => string | null {
-    return (a) => {
-      const c = this.candidate(k, a.id ?? "");
-      if (c === null || (this.brought !== null && !this.brought.has(`${k}:${c.b.from.id}`)))
-        return null;
-      c.placed.add(a.kind);
-      return a.xml.replace(/(\sw:id=)(["'])[^"']*\2/u, `$1"${c.b.id}"`);
-    };
+    return (a) => this.marked(k, a.id ?? "", a.kind, a.xml);
   }
 }
 

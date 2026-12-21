@@ -31,6 +31,7 @@ import { askedOf, type Asked } from "./only.ts";
 import { firstWords, paired, type Paired, type UnitIn } from "./pair.ts";
 import type { BringReport, Failed, Left } from "./report.ts";
 import { rowText } from "./rows.ts";
+import { standing } from "./settle.ts";
 
 export type { CopyFile } from "./build.ts";
 
@@ -123,7 +124,7 @@ function prepared(
   const ins = copies.map((c, k) => {
     const b = bodyOf(c.name, c.doc, `c${k}`);
     const moves = movesOf(c.doc, b.n);
-    const comments = copyComments(fileW, readDocument(c.doc), c.doc, k);
+    const comments = copyComments(fileW, file, readDocument(c.doc), c.doc, k);
     return { body: b, comments, moveOf: moves.of, moves };
   });
   const p = paired(body, ins);
@@ -155,6 +156,7 @@ function prepared(
     fates: r.fates,
     excused: p.excused,
     notes: r.notes,
+    standing: standing(file, body, ins, p.pairs),
     asked,
     stamp,
   };

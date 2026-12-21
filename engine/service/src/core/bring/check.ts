@@ -10,13 +10,12 @@ import { counter } from "../anchors/counter.ts";
 import { mintInitialAnchors } from "../anchors/index.ts";
 import { compareDocs } from "../compare/compare.ts";
 import { commentText } from "../projection/blocks.ts";
-import { viewOf } from "../projection/view.ts";
 import { revisionsOf } from "../revisions/registry/index.ts";
 import { decideRevisions } from "../revisions/write/review.ts";
 import { readDocument } from "../wml/index.ts";
 import { isDeletion, isInsertion, isResult, type Atom } from "./atoms.ts";
 import { bodyOf, rejectedKeys, type Body, type Group } from "./blocks.ts";
-import type { Brought } from "./comments.ts";
+import { quotes, type Brought } from "./comments.ts";
 import { firstWords } from "./pair.ts";
 import { rowsAgree } from "./rows.ts";
 
@@ -29,6 +28,8 @@ export interface CheckInput {
   readonly excused: ReadonlySet<string>;
   /** The new ids of brought comments whose range takes in a kept word beside the words it quotes (widen.ts). */
   readonly widened: ReadonlySet<string>;
+  /** The new ids of brought comments whose place was found apart from the merge (stands.ts), on words a line names. */
+  readonly apart: ReadonlySet<string>;
   readonly comments: readonly Brought[];
 }
 
@@ -79,15 +80,6 @@ const rejected = (doc: OpenDocument, keys: readonly RevisionKey[]): OpenDocument
 export function same(a: OpenDocument, b: OpenDocument): boolean {
   const r = compareDocs({ doc: a, anchors: null }, { doc: b, anchors: null });
   return r.ok && r.list.changes.every((c) => c.scope === "cmt");
-}
-
-/** Each comment's quote, by id. */
-function quotes(doc: OpenDocument): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const s of viewOf(doc).stories)
-    for (const b of s.blocks)
-      if (b.body.k === "text") for (const c of b.body.comments) out.set(c.id, c.quote);
-  return out;
 }
 
 /** A group as Accept All leaves it: its words, a paragraph's end where its mark stays, and a joined last mark. */
@@ -173,7 +165,7 @@ function copyAgain(
     .map((u) => copy.units[pairs.get(u.index) ?? -1]?.group)
     .flatMap((g) => (g == null ? [] : [accepted(g)]));
   for (const b of input.comments) {
-    if (b.copy !== k) continue;
+    if (b.copy !== k || input.apart.has(b.id)) continue;
     const q = theirs.get(b.from.id) ?? "";
     const mine = ours.get(b.id) ?? "";
     const holds = input.widened.has(b.id) ? mine.includes(q) : mine === q;

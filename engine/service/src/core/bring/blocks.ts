@@ -263,6 +263,13 @@ export function rowMarkOf(n: Named, tr: number): Rev | null {
   return at === undefined ? null : revOf(n, at);
 }
 
+/** The units of the blocks under an element that is no body: a footnote's or an endnote's. */
+export function unitsUnder(n: Named, el: number, side: string): readonly Unit[] {
+  const u = new Units(n, side);
+  u.blocks(el, -1, -1);
+  return u.out;
+}
+
 /** The body of a Word document, read for the bring. `side` names it apart from the other documents read with it. */
 export function bodyOf(name: string, doc: OpenDocument, side: string): Body {
   const part = mainDocumentPart(doc);

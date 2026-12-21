@@ -51,9 +51,11 @@ function line(l: Left, copy: (k: number) => string): string {
     case "comment":
       return l.why === "same"
         ? `${l.author}'s comment ${q(l.text)} is in ${copy(l.copy)} and an earlier copy: brought once.`
-        : l.why === "thread"
-          ? `${l.author}'s reply ${q(l.text)} (${copy(l.copy)}) answers a comment that is not brought: not brought.`
-          : `${l.author}'s comment ${q(l.text)} (${copy(l.copy)}) sits on words that are not brought: not brought.`;
+        : `${who(l.author)}'s ${l.why === "thread" ? "reply" : "comment"} "${flat(l.text)}" (${copy(l.copy)}) ${placeless(l.why, l.where)}: not brought. Raise it in a comment if it matters.`;
+    case "stood":
+      return `${who(l.author)}'s comment ${q(l.text)} (${copy(l.copy)}) stood on ${q(l.on)}, which the file does not have there: brought on ${l.now === "" ? "that place" : q(l.now)} in ${q(l.where)}.`;
+    case "pictureless":
+      return `${who(l.author)}'s comment ${q(l.text)} (${copy(l.copy)}) is brought without the picture or object it holds, which ao does not carry from one file to another.`;
     case "row":
       return l.why === "same"
         ? `${l.author} (${copy(l.copy)}) made the same row change to ${q(l.text)} as an earlier copy: brought once.`
@@ -76,6 +78,27 @@ function line(l: Left, copy: (k: number) => string): string {
 }
 
 const who = (author: string): string => (author === "" ? "an author with no name" : author);
+
+/** A comment's words whole, on one line: the receipt is the one place that still holds a comment not brought. */
+const flat = (s: string): string => s.replace(/\s+/gu, " ").trim();
+
+/** Where a comment that is not brought stands in its copy. */
+function placeless(why: Exclude<Extract<Left, { k: "comment" }>["why"], "same">, part: string): string {
+  switch (why) {
+    case "thread":
+      return "answers a comment that is not brought";
+    case "unmarked":
+      return "is in that copy's list of comments but on no words of its text";
+    case "header":
+      return `stands in ${part.slice(part.lastIndexOf("/") + 1)}, a header or footer, where Word keeps no comments`;
+    case "box":
+      return "stands in a text box or a row that is not brought";
+    case "paragraph":
+      return "stands in a paragraph that only that copy has";
+    case "note":
+      return "stands in a footnote or endnote that only that copy has";
+  }
+}
 
 /** The one edit that leaves neither of two pending changes pending, each set aside for the reader (core/bring/leave.ts). */
 const NEITHER =

@@ -13,6 +13,7 @@ import {
   relationshipsOf,
   XML_DECLARATION as DECL,
   type FreshPart,
+  type NewRelationship,
   type PartText,
 } from "../opc/index.ts";
 import { runContent } from "../revisions/write/xml.ts";
@@ -48,6 +49,8 @@ export interface NewComment {
   readonly done: boolean;
   /** Its w:comment element whole, as another copy of the document holds it with new ids (core/bring); else made. */
   readonly xml?: string;
+  /** The relationships of the comments part that `xml` names. */
+  readonly links?: readonly NewRelationship[];
 }
 /** A comment of the base whose done flag is set, or that gains the paraId it lacked. */
 export interface MarkedComment {
@@ -292,9 +295,11 @@ export function commentPartEdits(
     rel: f.part.rel,
     type: f.part.type,
   }));
+  const links = work.added.flatMap((c) => c.links ?? []);
   const registry = registryEdits(doc, [
     ...(made.length === 0 ? [] : [{ source: main, fresh: made }]),
     ...notes,
+    ...(comments === null || links.length === 0 ? [] : [{ source: comments, fresh: [], also: links }]),
   ]);
   return [...out, ...(people === null ? [] : [people]), ...registry.edits];
 }
