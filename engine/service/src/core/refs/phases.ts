@@ -2,7 +2,7 @@
 // guards and every holder; then the new lines' styles, fills and whole-line looks, and the payload planned by
 // core/sheet-ops' set_cells on the draft that holds them.
 import type { RefusalReason, SheetReceiptNote, StructureFact } from "@agentic-office/contracts";
-import type { CellAt, InsertLines, XfIndex } from "@agentic-office/types";
+import type { CellAt, InsertLines, OpId, XfIndex } from "@agentic-office/types";
 import type { PartEdit } from "../opc/index.ts";
 import type { SheetOpsContext, SheetDraft, SheetOpsOutcome } from "../sheet-ops/index.ts";
 import type { CellWrite, LineWrite, PlanContext } from "../sheet-ops/context.ts";
@@ -14,6 +14,7 @@ import { newLineCells, planPayload, type Block, type NewCell } from "./fill.ts";
 import { shiftStored, siteOf, type FormulaShift } from "./formulas.ts";
 import { deleteExpectProblem, insertProblem, lineSheet, splitProblem } from "./guards.ts";
 import { rewriteAll, type Rewritten } from "./holders.ts";
+import { looksLine } from "./looks-line.ts";
 import { cellThrough, lineThrough, type Planned } from "./plan.ts";
 import { readersOf } from "./readers.ts";
 import type { Change } from "./span.ts";
@@ -184,23 +185,23 @@ export function blocksOf(book: HolderBook, done: readonly Done[]): Block[] {
     if (first === null || last === null) return [];
     const cross = ins.axis === "row" ? "col" : "row";
     const before = ins.at > 1 ? line(ins.at - 1) : null;
-    return [
-      {
-        op: ins.op,
-        index: ins.index,
-        insert,
-        first,
-        last,
-        before,
-        region: d.landing?.region ?? null,
-        place: (n) => lineThrough(n, ins.sheet, cross, changes.slice(k)),
-        cell: (at) => cellThrough(at, changes.slice(k)),
-        formula: columnFormula(book, insert, changes.slice(k)),
-        // The batch deletes the row above or the row below: the cells around them are those the insert put them
-        // between.
-        around: ins.at > 1 && (before === null || d.belowGone) ? aroundThrough(book, d, later) : null,
-      },
-    ];
+    const block: Omit<Block, "looks"> = {
+      op: ins.op,
+      index: ins.index,
+      insert,
+      first,
+      last,
+      before,
+      region: d.landing?.region ?? null,
+      place: (n) => lineThrough(n, ins.sheet, cross, changes.slice(k)),
+      cell: (at) => cellThrough(at, changes.slice(k)),
+      formula: columnFormula(book, insert, changes.slice(k)),
+      // The batch deletes the row above or the row below: the cells around them are those the insert put them
+      // between.
+      around: ins.at > 1 && (before === null || d.belowGone) ? aroundThrough(book, d, later) : null,
+    };
+    const sheet = book.model.sheets.find((s) => s.key === ins.sheet);
+    return [{ ...block, looks: looksLine(sheet, book.model.styles, block) }];
   });
 }
 
@@ -210,12 +211,14 @@ interface Phase5 {
   readonly made: NewCell[];
   /** Each column of a rows insert between two formulas, filled or left empty (between.ts). */
   readonly between: Between[];
+  /** Each rows insert whose new rows take their looks from the data below them, by its op: that row. */
+  readonly looksBelow: ReadonlyMap<OpId, number>;
   readonly payload: CellWrite[];
 }
 
 /**
- * The whole-line look each new line takes from the line before it, as Excel's insert copies a row's or a column's
- * format. A column inside a <col> span took the span's look already, as the span grew over it.
+ * The whole-line look each new line takes from the line its cells take theirs from, as Excel's insert copies a row's
+ * or a column's format. A column inside a <col> span took the span's look already, as the span grew over it.
  */
 function lineLooks(
   model: WorkbookModel,
@@ -226,7 +229,7 @@ function lineLooks(
     const sheet = model.sheets.find((s) => s.key === b.insert.sheet);
     const axis = b.insert.axis;
     const lines = axis === "rows" ? sheet?.rows : sheet?.cols;
-    const held = b.before === null ? null : (lines?.get(b.before)?.xf ?? null);
+    const held = b.looks === null ? null : (lines?.get(b.looks)?.xf ?? null);
     // A column insert's number format is the new columns' own look too, so a value typed in them later shows in it.
     const fmt = axis === "cols" ? b.insert.numberFormat : undefined;
     const xf =
@@ -283,7 +286,10 @@ export function phase5(
   const second = writeAll(lined, changes, pc.styles, "payload");
   if ("code" in second.book) return refused(second.book, null);
   const edits = [...first.edits, ...looks, ...second.edits];
-  return { book: second.book, edits, made, between, payload };
+  const looksBelow = new Map(
+    blocks.flatMap((b) => (b.looks === null || b.looks === b.before ? [] : [[b.op, b.looks] as const])),
+  );
+  return { book: second.book, edits, made, between, looksBelow, payload };
 }
 
 function writeAll(

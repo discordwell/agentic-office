@@ -359,7 +359,9 @@ export function structureOf(
   const total = totalOf(after, c);
   const ins = c.delta > 0;
   const above = ins && c.at > 1 ? c.at - 1 : null;
-  const classes = above === null || c.axis !== "row" ? [] : [`classes from row ${above}`];
+  const below = facts.looksBelow.get(s.op);
+  const from = below === undefined ? above : `${below}, the data right below`;
+  const classes = from === null || c.axis !== "row" ? [] : [`classes from row ${from}`];
   const between = betweenFacts(after, facts.between.filter((b) => b.op === s.op));
   const lone = noTotalFact(after, c, facts.changes.length === 1);
   return {

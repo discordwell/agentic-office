@@ -29,6 +29,8 @@ export interface BatchFacts {
   readonly structure: readonly StructureFact[];
   /** Each column of an insert's new rows between two formulas, filled or left empty, where the batch leaves it. */
   readonly between: readonly Between[];
+  /** Each rows insert whose new rows take their looks from the data below them, by its op: that row. */
+  readonly looksBelow: ReadonlyMap<OpId, number>;
   /** The batch's line changes in the order phase 4 ran them, on addresses of the draft before. */
   readonly changes: readonly HolderChange[];
   /** Formula cells whose span grew over inserted lines, where the batch leaves them. */
@@ -108,6 +110,7 @@ export function factsOfBatch(
     departures: departureChanges(was, next.model, [...cellsNow.map((c) => c.at), ...made]),
     structure: [...(lines?.p4.done.map((d) => d.fact) ?? []), ...ph.tabs.structure],
     between: lines?.p5.between ?? [],
+    looksBelow: lines?.p5.looksBelow ?? new Map(),
     changes: ph.changes,
     grown,
     rewrites: new Map((lines?.p4.done ?? []).map((d) => [d.change.op, d.rw.rewrites])),

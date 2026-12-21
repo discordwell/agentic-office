@@ -1,5 +1,5 @@
 // Phase 5 of a batch: what the new lines hold. Each new cell takes the xf of the cell before it, the row above or
-// the column to the left, as a plain insert does in every arm. Inside a region, a new row's formula columns fill
+// the column to the left, as a plain insert does in every arm, or of the data below a header (looks-line.ts). Inside a region, a new row's formula columns fill
 // from the cells right above and below when they hold one form, else from the run of rows they end or start, else from
 // their groups, translated to the row, as a fill down writes them; a new column takes its header, its formula filled
 // down the data rows, and its number format. Anywhere else a new row's cell between two cells of one formula takes it
@@ -25,7 +25,6 @@ import { addressAt, type CellWrite, type PlanContext } from "../sheet-ops/contex
 import { planSet } from "../sheet-ops/set.ts";
 import { between, newAt, oneFormAround, runBeside, type Between, type Source } from "./between.ts";
 import { invalid } from "./guards.ts";
-import { topOf } from "./widen.ts";
 import type { HolderBook } from "./types.ts";
 
 /** An insert's new lines, in the coordinates the whole batch leaves. */
@@ -37,6 +36,8 @@ export interface Block {
   readonly last: number;
   /** The line before them: the row above or the column to the left; null at line 1. */
   readonly before: number | null;
+  /** The line whose looks they take: the one before them, or the data below a header or a label (looks-line.ts). */
+  readonly looks: number | null;
   readonly region: Region | null;
   /** The base column or row as the batch leaves it, for a line the region names. */
   readonly place: (line: number) => number | null;
@@ -68,7 +69,7 @@ function sheetOf(book: HolderBook, b: Block): SheetModel {
   return s;
 }
 
-/** A cell of the line before a block's new lines: its place along that line, its xf, and whether it is empty. */
+/** A cell of the line a block's new lines take their looks from: its place along that line, its xf, and whether it is empty. */
 interface Before {
   readonly n: number;
   readonly xf: XfIndex;
@@ -76,12 +77,12 @@ interface Before {
 }
 
 /**
- * The cells of the line before a block's new lines: the sheet's, and the new cells the batch's other inserts placed
+ * The cells of the line a block's new lines take their looks from: the sheet's, and the new cells the batch's other inserts placed
  * there, so the cell where a new row crosses a new column takes the look of the cells beside it, as Excel's inserts
  * made one after the other give it.
  */
 function lineBefore(sheet: SheetModel, b: Block, out: ReadonlyMap<string, NewCell>): Before[] {
-  const line = b.before;
+  const line = b.looks;
   if (line === null) return [];
   const rows = b.insert.axis === "rows";
   const own = rows
@@ -179,11 +180,11 @@ function fillText(book: HolderBook, b: Block, p: Profile, row: number): string |
 }
 
 /**
- * The xf of the cell of the line before a block's new rows in column `col` when it holds a value, which a new cell
- * under it takes, xf 0 too; undefined under an empty cell or none.
+ * The xf of the cell a block's new rows take their look from in column `col` when it holds a value, xf 0 too;
+ * undefined for an empty cell or none.
  */
 function heldXf(sheet: SheetModel, b: Block, col: number): XfIndex | undefined {
-  const c = b.before === null ? undefined : sheet.cells.get(b.before, col);
+  const c = b.looks === null ? undefined : sheet.cells.get(b.looks, col);
   return c === undefined || c.input.kind === "empty" ? undefined : c.xf;
 }
 
@@ -202,11 +203,7 @@ function filled(book: HolderBook, b: Block, out: Map<string, NewCell>): void {
       const text = fillText(book, b, p, row);
       if (text === undefined) continue;
       const at = { sheet: sheet.key, row, col };
-      // Under the header, the row above holds no data row's look: the first data row's, right below, is the one.
-      const held = topOf(b.region, b.insert)
-        ? sheet.cells.get(b.last + 1, col)?.xf
-        : heldXf(sheet, b, col);
-      const xf = out.get(newAt(at))?.xf ?? held ?? p.dominantXf;
+      const xf = out.get(newAt(at))?.xf ?? heldXf(sheet, b, col) ?? p.dominantXf;
       const content = { kind: "formula", stored: text } as const;
       out.set(newAt(at), {
         op: b.op,
