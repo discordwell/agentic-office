@@ -1,6 +1,7 @@
 // How a new chart part names its colours and its face: a file with a theme through the theme, a file with none by the
-// Office theme's own values, which a viewer could not resolve otherwise. Its texts are greys of the text colour, or on a
-// dark slide in the one ink given.
+// Office theme's own values, which a viewer could not resolve otherwise. Its texts are greys of the text colour and its
+// rules a faint one; on a dark slide its texts are in the one ink given, its rules that ink let faintly through, and its
+// series the accents as much lighter as they need to show.
 import { OFFICE_THEME } from "../starters/theme.ts";
 
 /** Each colour by value, as the Office theme has it, for a file with no theme of its own. */
@@ -9,6 +10,14 @@ const OFFICE: Readonly<Record<string, string>> = {
   bg1: "FFFFFF",
 };
 
+/** How a chart is drawn on a dark slide. */
+export interface OnDark {
+  /** The theme colour its texts are in. */
+  readonly ink: string;
+  /** How much lighter each of the six accents is drawn, in thousandths of a percent; 0: as it is. */
+  readonly lighter: readonly number[];
+}
+
 /** How a part names a colour and a face: through the theme, or by value. */
 export interface Paint {
   readonly fill: (slot: string) => string;
@@ -16,26 +25,50 @@ export interface Paint {
   readonly grey: (lum: number) => string;
   /** A text's fill: the ink given, else that grey. */
   readonly text: (lum: number) => string;
+  /** Series `i`'s accent. */
+  readonly series: (i: number) => string;
+  /** A gridline's or an axis line's fill, faint on the slide. */
+  readonly rule: string;
   readonly face: string;
 }
 const hex2 = (n: number): string => n.toString(16).toUpperCase().padStart(2, "0");
 
-/** The names of a file's colours in DrawingML prefix `a`; `ink` is the theme colour its texts are in, absent for greys. */
-export function paintOf(themed: boolean, a = "a:", ink?: string): Paint {
+/** The grey of a light slide's rule, in thousandths of a percent of the text colour's luminance. */
+const RULE = 15_000;
+/** The text colour at `lum` thousandths of a percent of its luminance, as a theme names it. */
+const greyOf = (lum: number, a: string): string =>
+  `<${a}schemeClr val="tx1"><${a}lumMod val="${lum}"/><${a}lumOff val="${100_000 - lum}"/></${a}schemeClr>`;
+/** The colour of a rule in a file with a theme: a light grey, or a dark slide's ink at a quarter of its strength. */
+export const ruleColour = (ink: string | null, a = "a:"): string =>
+  ink === null
+    ? greyOf(RULE, a)
+    : `<${a}schemeClr val="${ink}"><${a}alpha val="25000"/></${a}schemeClr>`;
+
+/** The names of a file's colours in DrawingML prefix `a`, as a chart on a dark slide takes them where `dark` is given. */
+export function paintOf(themed: boolean, a = "a:", dark?: OnDark): Paint {
   const fill = (slot: string): string =>
     themed
       ? `<${a}solidFill><${a}schemeClr val="${slot}"/></${a}solidFill>`
       : `<${a}solidFill><${a}srgbClr val="${OFFICE[slot] ?? "000000"}"/></${a}solidFill>`;
   const grey = (lum: number): string => {
-    if (themed)
-      return `<${a}solidFill><${a}schemeClr val="tx1"><${a}lumMod val="${lum}"/><${a}lumOff val="${100_000 - lum}"/></${a}schemeClr></${a}solidFill>`;
+    if (themed) return `<${a}solidFill>${greyOf(lum, a)}</${a}solidFill>`;
     const v = hex2(Math.round((255 * (100_000 - lum)) / 100_000));
     return `<${a}solidFill><${a}srgbClr val="${v}${v}${v}"/></${a}solidFill>`;
+  };
+  const series = (i: number): string => {
+    const k = i % 6;
+    const more = dark?.lighter[k] ?? 0;
+    const slot = `accent${k + 1}`;
+    return more === 0
+      ? fill(slot)
+      : `<${a}solidFill><${a}schemeClr val="${slot}"><${a}lumMod val="${100_000 - more}"/><${a}lumOff val="${more}"/></${a}schemeClr></${a}solidFill>`;
   };
   return {
     fill,
     grey,
-    text: ink === undefined ? grey : () => fill(ink),
+    series,
+    text: dark === undefined ? grey : () => fill(dark.ink),
+    rule: dark === undefined ? grey(RULE) : `<${a}solidFill>${ruleColour(dark.ink, a)}</${a}solidFill>`,
     face: themed
       ? `<${a}latin typeface="+mn-lt"/><${a}ea typeface="+mn-ea"/><${a}cs typeface="+mn-cs"/>`
       : "",

@@ -8,7 +8,7 @@
 import { columnLetters, type ChartKind, type ChartStack } from "@agentic-office/types";
 import { XML_DECLARATION } from "../opc/edits.ts";
 import { escapeAttribute, escapeText } from "../xml/escape.ts";
-import { paintOf, type Paint } from "./paint.ts";
+import { paintOf, type OnDark, type Paint } from "./paint.ts";
 import { A, CHART } from "./read.ts";
 import { GROUPING } from "./stack.ts";
 import type { AxisLook, TakenLook, TextLook } from "./taken-look.ts";
@@ -68,8 +68,8 @@ export interface NewChart {
   readonly stack?: ChartStack | null;
   /** A bar chart's end for its first category; absent: the top. */
   readonly firstAt?: "top" | "bottom";
-  /** On a dark slide, the theme colour its texts are in, as the slide's own are; absent: greys of the text colour. */
-  readonly ink?: string;
+  /** On a dark slide, how its texts, rules and series show there; absent: as on a light one. */
+  readonly dark?: OnDark;
 }
 type Answer = Pick<NewChart, "marked" | "labels" | "numberFormat"> & {
   /** The labels' size in hundredths of a point when they carry the values alone; absent: the chart's text. */
@@ -81,7 +81,6 @@ type Answer = Pick<NewChart, "marked" | "labels" | "numberFormat"> & {
 export const NEW_SHEET = "Sheet1";
 const x = (s: string): string => escapeText(s);
 const attr = (s: string): string => escapeAttribute(s, '"');
-const accent = (i: number): string => `accent${(i % 6) + 1}`;
 
 /** The block a slide's chart reads in its own workbook: categories, and each series' name and values. */
 export function newRefs(n: number, k: number): { cats: string; names: string[]; values: string[] } {
@@ -148,20 +147,20 @@ function lookXml(
   a: string,
 ): string {
   if (kind === "line")
-    return `<${p}spPr><${a}ln w="28575" cap="rnd">${paint.fill(accent(i))}<${a}round/></${a}ln></${p}spPr><${p}marker><${p}symbol val="none"/></${p}marker>`;
+    return `<${p}spPr><${a}ln w="28575" cap="rnd">${paint.series(i)}<${a}round/></${a}ln></${p}spPr><${p}marker><${p}symbol val="none"/></${p}marker>`;
   if (kind === "scatter")
-    return `<${p}spPr><${a}ln w="19050" cap="rnd"><${a}noFill/><${a}round/></${a}ln></${p}spPr><${p}marker><${p}symbol val="circle"/><${p}size val="5"/><${p}spPr>${paint.fill(accent(i))}<${a}ln w="9525">${paint.fill(accent(i))}</${a}ln></${p}spPr></${p}marker>`;
+    return `<${p}spPr><${a}ln w="19050" cap="rnd"><${a}noFill/><${a}round/></${a}ln></${p}spPr><${p}marker><${p}symbol val="circle"/><${p}size val="5"/><${p}spPr>${paint.series(i)}<${a}ln w="9525">${paint.series(i)}</${a}ln></${p}spPr></${p}marker>`;
   if (kind === "pie") {
     const edge = `<${a}ln w="19050">${paint.fill("lt1")}</${a}ln>`;
     const slices = Array.from(
       { length: points },
       (_, k) =>
-        `<${p}dPt><${p}idx val="${k}"/><${p}bubble3D val="0"/><${p}spPr>${paint.fill(accent(k))}${edge}</${p}spPr></${p}dPt>`,
+        `<${p}dPt><${p}idx val="${k}"/><${p}bubble3D val="0"/><${p}spPr>${paint.series(k)}${edge}</${p}spPr></${p}dPt>`,
     ).join("");
     return `<${p}spPr>${edge}</${p}spPr>${slices}`;
   }
   // A negative series place is a series whose answer is marked: grey, its marked points in the accent.
-  const fill = `<${p}spPr>${i < 0 ? paint.grey(25_000) : paint.fill(accent(i))}</${p}spPr>`;
+  const fill = `<${p}spPr>${i < 0 ? paint.grey(25_000) : paint.series(i)}</${p}spPr>`;
   return kind === "area" ? fill : `${fill}<${p}invertIfNegative val="0"/>`;
 }
 
@@ -188,7 +187,7 @@ function answerXml(
   const points = (c.marked ?? [])
     .map(
       (k) =>
-        `<${p}dPt><${p}idx val="${k}"/><${p}invertIfNegative val="0"/><${p}bubble3D val="0"/><${p}spPr>${paint.fill(accent(i))}</${p}spPr></${p}dPt>`,
+        `<${p}dPt><${p}idx val="${k}"/><${p}invertIfNegative val="0"/><${p}bubble3D val="0"/><${p}spPr>${paint.series(i)}</${p}spPr></${p}dPt>`,
     )
     .join("");
   if (c.labels !== true) return points;
@@ -222,26 +221,21 @@ export function seriesXml(
     readonly themed: boolean;
     readonly p: string;
     readonly a: string | null;
-    readonly ink?: string | undefined;
+    readonly dark?: OnDark | undefined;
   },
   answer: Answer = {},
 ): string {
   const { p } = paint;
   const a = paint.a ?? "a:";
   const marked = (answer.marked ?? []).length > 0;
-  const look = lookXml(
-    kind,
-    marked ? -1 : i,
-    categories?.points.length ?? s.values.points.length,
-    paintOf(paint.themed, a),
-    p,
-    a,
-  );
+  const drawn = paintOf(paint.themed, a, paint.dark);
+  const points = categories?.points.length ?? s.values.points.length;
+  const look = lookXml(kind, marked ? -1 : i, points, drawn, p, a);
   return [
     `<${p}ser${paint.a === null ? ` xmlns:a="${A}"` : ""}><${p}idx val="${i}"/><${p}order val="${i}"/>`,
     nameXml(p, s.name),
     look,
-    answerXml(kind, answer, i, paintOf(paint.themed, a, paint.ink), p, a),
+    answerXml(kind, answer, i, drawn, p, a),
     kind === "scatter"
       ? `${xValXml(p, categories)}${yValXml(p, s.values)}`
       : `${catXml(p, categories)}${valXml(p, s.values)}`,
@@ -294,7 +288,7 @@ const labelsAt = (c: NewChart): string =>
 
 /** A scatter's two value axes: x along the bottom in its cells' format, y up the left with gridlines. */
 function scatterAxesXml(c: NewChart, paint: Paint, sz: number): string {
-  const line = `<c:spPr><a:ln w="9525">${paint.grey(15_000)}</a:ln></c:spPr>`;
+  const line = `<c:spPr><a:ln w="9525">${paint.rule}</a:ln></c:spPr>`;
   const title = (text: string | null | undefined, left: boolean): string =>
     text == null ? "" : axisTitleXml(text, paint, sz, left);
   const scaled = (id: number, pos: string): string =>
@@ -327,7 +321,7 @@ function axesXml(c: NewChart, paint: Paint, sz: number): string {
   if (c.kind === "pie") return "";
   if (c.kind === "scatter") return scatterAxesXml(c, paint, sz);
   const [cat, val] = c.kind === "bar" ? ["l", "b"] : ["b", "l"];
-  const line = `<c:spPr><a:ln w="9525">${paint.grey(15_000)}</a:ln></c:spPr>`;
+  const line = `<c:spPr><a:ln w="9525">${paint.rule}</a:ln></c:spPr>`;
   // A bar chart draws its first category at the top unless asked for the bottom: its category axis runs down, and the
   // value axis crosses it at its maximum, so the values stay at the bottom.
   const down = c.kind === "bar" && c.firstAt !== "bottom";
@@ -381,7 +375,7 @@ function frameLine(c: NewChart, paint: Paint): string {
   if (l === null) return `<a:ln><a:noFill/></a:ln>`;
   if (l === undefined || (l.colour === null && l.w === null))
     return c.book === null
-      ? `<a:ln w="9525">${paint.grey(15_000)}</a:ln>`
+      ? `<a:ln w="9525">${paint.rule}</a:ln>`
       : `<a:ln><a:noFill/></a:ln>`;
   const w = l.w === null ? "" : ` w="${l.w}"`;
   return `<a:ln${w}>${l.colour === null ? "" : `<a:solidFill>${l.colour}</a:solidFill>`}</a:ln>`;
@@ -389,7 +383,7 @@ function frameLine(c: NewChart, paint: Paint): string {
 
 /** The chart part's text. */
 export function newChartXml(c: NewChart): string {
-  const paint = paintOf(c.themed, "a:", c.ink);
+  const paint = paintOf(c.themed, "a:", c.dark);
   const sz = sizes(c.height);
   const taken = c.like?.labelText ?? null;
   const answer: Answer =
@@ -405,7 +399,7 @@ export function newChartXml(c: NewChart): string {
         i,
         s,
         c.categories,
-        { themed: c.themed, p: "c:", a: "a:", ink: c.ink },
+        { themed: c.themed, p: "c:", a: "a:", dark: c.dark },
         answer,
       ),
     )

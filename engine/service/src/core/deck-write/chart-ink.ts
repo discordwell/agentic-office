@@ -1,8 +1,10 @@
-// The colour of a new chart's texts on the slide it stands on. On a dark slide its greys of the text colour would be
-// dim or gone: its texts take the colour the slide's own text reads in. A look taken from a chart of the deck keeps
-// its colours where they read on this slide; between two light slides it is taken as it is.
-import type { AxisLook, TextLook } from "../charts/index.ts";
+// The colours of a new chart on the slide it stands on. On a dark slide its greys of the text colour would be dim or
+// glare: its texts take the colour the slide's own text reads in, its gridlines and axis lines that colour let faintly
+// through, and a series whose accent is too near the slide's a lighter one of the same accent. A look taken from a chart
+// of the deck keeps its colours where they read on this slide; between two light slides it is taken as it is.
+import { ruleColour, type AxisLook, type OnDark, type TextLook } from "../charts/index.ts";
 import { firstColor } from "../pml/color.ts";
+import type { ColorRef } from "@agentic-office/types";
 import type { SlideModel } from "../pml/index.ts";
 import { A } from "../pml/xml.ts";
 import { tokenizeXml } from "../xml/tokenize.ts";
@@ -16,11 +18,28 @@ function inkOf(w: DeckWork, slide: SlideModel): string {
   return ink === "none" ? "tx1" : ink.ref;
 }
 
-/** The theme colour a dark slide's text reads in; null for a slide that is not dark. */
-export const darkInk = (w: DeckWork, slide: SlideModel): string | null =>
-  onDark(w, slide) ? inkOf(w, slide) : null;
+/** The points from which words, and any drawn mark, need a contrast of 3 to 1 (WCAG 2). */
+const LARGE = 18;
+/** How much lighter an accent may be drawn, in thousandths of a percent, as PowerPoint's own tints of it are. */
+const TINTS: readonly number[] = [0, 40_000, 60_000, 80_000];
 
-/** A chart's look for a new one on `slide`: each text that would not read there, on or from a dark slide, in its ink. */
+/** How a chart is drawn on a dark slide: its texts' colour, and each accent as light as it needs to show; else null. */
+export function darkLook(w: DeckWork, slide: SlideModel): OnDark | null {
+  if (!onDark(w, slide)) return null;
+  const shows = (slot: ColorRef, more: number): boolean => {
+    const mods = more === 0 ? [] : [`lumMod=${100_000 - more}`, `lumOff=${more}`];
+    return readsOnSlide(w, slide, { slot, mods }, LARGE, false);
+  };
+  const lighter = ([1, 2, 3, 4, 5, 6] as const).map(
+    (k) => TINTS.find((more) => shows(`accent${k}`, more)) ?? 80_000,
+  );
+  return { ink: inkOf(w, slide), lighter };
+}
+
+/**
+ * A chart's look for a new one on `slide`: each text that would not read there, on or from a dark slide, in its ink, and
+ * its lines, where one of the two slides is dark and the other light, as faint as this slide's own.
+ */
 export function readable(w: DeckWork, slide: SlideModel, like: LikeChart): LikeChart {
   const from = w.state.deck.slides[like.slide - 1];
   if (!onDark(w, slide) && (from === undefined || !onDark(w, from))) return like;
@@ -32,9 +51,13 @@ export function readable(w: DeckWork, slide: SlideModel, like: LikeChart): LikeC
   };
   const lit = <T extends TextLook>(l: T, bold = false): T =>
     reads(l, bold) ? l : { ...l, colour: `<a:schemeClr val="${inkOf(w, slide)}"/>` };
+  const crossed = from === undefined || onDark(w, slide) !== onDark(w, from);
+  const rule = ruleColour(onDark(w, slide) ? inkOf(w, slide) : null);
+  const ruled = (l: AxisLook["line"]): AxisLook["line"] =>
+    l === null || !crossed ? l : { colour: rule, w: l.w };
   const axis = (a: AxisLook | null): AxisLook | null =>
-    a === null || a.text === null ? a : { ...a, text: lit(a.text) };
-  const { title, category, value, labelText, legend } = like.look;
+    a === null ? a : { ...a, line: ruled(a.line), text: a.text === null ? null : lit(a.text) };
+  const { title, category, value, labelText, legend, frame } = like.look;
   return {
     ...like,
     look: {
@@ -44,6 +67,7 @@ export function readable(w: DeckWork, slide: SlideModel, like: LikeChart): LikeC
       value: axis(value),
       labelText: lit(labelText),
       legend: lit(legend),
+      frame: { ...frame, line: ruled(frame.line) },
     },
   };
 }
