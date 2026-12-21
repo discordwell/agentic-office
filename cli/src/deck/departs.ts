@@ -316,7 +316,7 @@ export function withDepartures(
   );
   const hair = new Set(fits.flatMap((sf) => (sf === null ? [] : [...hairRoom(deck.model, sf)])));
   const models = new Map(pairs.map(([v, m]) => [v, m] as const));
-  const seen = inkSeen(deck.model, pairs, ink);
+  const seen = inkSeen(deck.model, pairs, ink, drawn);
   // Words past an unseen box onto nothing are no fault a viewer sees: a ⚑ only where a save made the piece so. An
   // overflow within ao's measuring error that a hair's more room holds is none on any piece.
   const quiet = (v: PieceView): boolean => {

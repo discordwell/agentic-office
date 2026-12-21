@@ -22,6 +22,8 @@ interface Found extends Overlap {
 const PIECE = /^ *(\{([a-z0-9]+)\} .*?) · x [\d.-]+ y /u;
 const OVERFLOW = /^ *⚑ (?:overflows by (\d+\.\d\d) in|may overflow(?: by (\d+\.\d\d) in)?)/u;
 const PAST = /(\d+\.\d\d) in past the (?:left|top|right|bottom) edge/gu;
+/** Words that run past the foot of the band they are drawn on (drawn.ts). */
+const PAST_BAND = /^words run (\d+\.\d\d) in past the foot of the band they are drawn on, /u;
 /** A table whose foot runs past its placeholder's or the slide's. */
 const PAST_PLACE = /^ *⚑ its foot runs (\d+\.\d\d) in past /u;
 /** A placeholder that holds nothing, which a viewer sees as a gap or, in an editor, as its prompt. */
@@ -73,6 +75,15 @@ function ownOf(text: string): Found[] {
           text: f.text,
           line: i + 1,
           size: f.by,
+        });
+      const band = (l.split(": ")[0] ?? "").split(" · ").find((f) => PAST_BAND.test(f));
+      if (band !== undefined)
+        out.push({
+          piece: piece.head,
+          key: `${piece.anchor}>past its band`,
+          text: band,
+          line: i + 1,
+          size: Number(PAST_BAND.exec(band)?.[1]),
         });
       const small = underBody(l);
       if (small !== null)

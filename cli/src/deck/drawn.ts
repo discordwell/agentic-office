@@ -122,6 +122,31 @@ function drawingOf(c: Ctx, m: PieceModel, e: PieceExtent, anchor: string | null)
 
 export type Placed = [PieceModel, number[], PieceExtent | undefined];
 
+/** Words of a piece drawn on this band, by its anchor: they run past its foot, and what keeps them on it. */
+const PAST_BAND = /^words run \d+\.\d\d in past the foot of the band they are drawn on, \{([a-z0-9]+)\}/u;
+
+/**
+ * The fact of piece i's words whose top lies on a wordless filled shape behind them that spans them, their band, and
+ * that run past its foot: moving them clears the band, so what keeps them on it is named instead.
+ */
+function bandFact(all: readonly Placed[], i: number, anchorOf: (p: PieceModel) => string | null): string[] {
+  const words = union(all[i]?.[2]?.words ?? []);
+  if (words === null) return [];
+  for (const [m, , e] of all.slice(0, i).reverse()) {
+    if (e === undefined || m.kind !== "shape" || !e.opaque || !e.backdrop || e.text !== null || e.content) continue;
+    const b = e.box;
+    if (words.y < b.y || words.y >= b.y + b.h || words.x < b.x || words.x + words.w > b.x + b.w) continue;
+    const past = words.y + words.h - (b.y + b.h);
+    const name = anchorOf(m);
+    return past < 9_144 || name === null
+      ? []
+      : [
+          `words run ${inch(past)} in past the foot of the band they are drawn on, {${name}}; a band ${inch(past)} in taller, fewer words or a smaller size keeps them on it`,
+        ];
+  }
+  return [];
+}
+
 /** A slide's fit: its pieces in drawing order, back to front, members after their group, each with its extent. */
 export interface SlideFit {
   readonly slide: SlideModel;
@@ -219,6 +244,7 @@ export function drawnFacts(
     const facts = [
       ...rowsFact(p),
       ...(edge === null ? [] : [edge]),
+      ...bandFact(all, i, anchorOf),
       ...(e === undefined ? [] : overFacts(deck, slide, p, e, u.behind)),
       ...underFacts(under, i),
       ...(e === undefined || body === undefined ? [] : unsureFacts(u, p, body, e)),
@@ -233,14 +259,19 @@ const meets = (a: Box, b: Box): boolean =>
   Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 9_144;
 
 /**
- * Whether a piece's ⚑ is one a viewer sees: a picture's frame past an edge or over another piece is none where its ink
- * lies inside the slide, or clear of the other piece (its ink, if a picture, else its frame).
+ * Whether a piece's ⚑ is one to answer as the engine says it: a picture's frame past an edge or over another piece is
+ * none where its ink lies inside the slide, or clear of the other piece (its ink, if a picture, else its frame); words
+ * over the band they are drawn on are none, their fact says how far they run past its foot (`drawn`).
  */
 export function inkSeen(
   deck: DeckModel,
   pairs: readonly (readonly [PieceView, PieceModel, ...unknown[]])[],
   ink: (part: string) => Columns | null,
+  drawn: ReadonlyMap<PieceModel, readonly string[]>,
 ): (v: PieceView, f: PieceView["flags"][number]) => boolean {
+  const bands = new Map(
+    pairs.map(([v, m]) => [v.anchor, (drawn.get(m) ?? []).map((x) => PAST_BAND.exec(x)?.[1])] as const),
+  );
   const inks = new Map(
     pairs.flatMap(([v, m]) => {
       const b = inkApart(deck, ink, m);
@@ -253,6 +284,7 @@ export function inkSeen(
     const own = inks.get(v.anchor);
     if (f.flag === "off_slide")
       return own === undefined || f.wholly || own.x < 0 || own.y < 0 || own.x + own.w > cx || own.y + own.h > cy;
+    if (f.flag === "overlaps" && (bands.get(v.anchor) ?? []).includes(f.other)) return false;
     if (f.flag !== "overlaps" || (own === undefined && !inks.has(f.other))) return true;
     const [a, b] = [boxes.get(v.anchor), boxes.get(f.other)];
     return a === undefined || b === undefined || meets(a, b);
