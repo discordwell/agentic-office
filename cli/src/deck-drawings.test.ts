@@ -86,10 +86,8 @@ describe("a call replaces only the drawings of the slides it draws", () => {
     const file = written("Deck.pptx", generatedDeck("briefing.6"));
     await aoDrawing(6, "open", file);
     await aoDrawing(6, "look", file);
-    // A table's frame height is not written: a table is drawn at its rows' heights.
-    edit(file, 4, /^\{[a-z0-9]+\} content · table /u, (l) =>
-      l.replace(/ h ([\d.]+)/u, (_, h: string) => ` h ${(Number(h) + 1).toFixed(2)}`),
-    );
+    // A height the table's text does not fit is not written.
+    edit(file, 4, /^\{[a-z0-9]+\} content · table /u, (l) => l.replace(/ h [\d.]+/u, " h 0.10"));
     const saved = await aoDrawing(6, "save", file);
     const four = `${anchorOf(file, 4)}.png`;
     expect({
