@@ -1,7 +1,12 @@
 // The look words new lines took and their lines did not write, in one line that names each word set's lines, so a
 // receipt that lists its first changes only still says it. New lines whose [ ] name a font and spacing can still take
 // a look, such as a cover's centring. The quotes a save typed as the document's are said once the same way.
-import type { FolderNote, LineAt, SaveReport } from "@agentic-office/contracts/folder";
+import {
+  tableCountedText,
+  type FolderNote,
+  type LineAt,
+  type SaveReport,
+} from "@agentic-office/contracts/folder";
 
 type Taken = Extract<FolderNote, { note: "look_taken" }>;
 
@@ -71,8 +76,18 @@ function typedLines(r: Exclude<SaveReport, { outcome: "refused" }>): string[] {
   ];
 }
 
-/** The notes a receipt says in one line each, whatever it lists: look words new lines took, quotes typed curly. */
+/** Each table whose ⟦table · …⟧ was typed with a count its row lines do not give, with the count they give. */
+const countedLines = (notes: readonly FolderNote[]): string[] =>
+  notes.flatMap((n) =>
+    n.note === "table_counted" ? [`- note: ${where([n.at])}: ${tableCountedText(n.words)}`] : [],
+  );
+
+/**
+ * The notes a receipt says in one line each, whatever it lists: look words new lines took, a table's count typed wrong,
+ * quotes typed curly.
+ */
 export const saidOnce = (r: Exclude<SaveReport, { outcome: "refused" }>): string[] => [
   ...takenLines(r.notes),
+  ...countedLines(r.notes),
   ...typedLines(r),
 ];

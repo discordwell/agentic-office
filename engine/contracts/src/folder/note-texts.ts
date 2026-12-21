@@ -9,8 +9,15 @@ export const TABLE_FACE_KEPT =
 export const STYLE_LINES_ONLY =
   "Only a style's line here takes a change. A table's style and look go on its ⟦table⟧ line in the body, as [Table Grid · kept on one page], and words' font, size and colour on their own line, as [words]{<font> N pt}.";
 
+/** A count typed in a table's ⟦table · …⟧ that its row lines do not give, `words` the count they give. */
+export const tableCountedText = (words: string): string =>
+  `the table is ${words}, which ⟦table · …⟧ counts from its row lines: a row is added or deleted by its own line`;
+
 export const OTHER_NOTES: {
-  readonly [K in Exclude<FolderNote["note"], "folded" | "marks_given" | "attach_restored">]: string;
+  readonly [K in Exclude<
+    FolderNote["note"],
+    "folded" | "marks_given" | "attach_restored" | "table_counted"
+  >]: string;
 } = {
   anchor_restored: "the retyped line took its anchor back",
   anchor_twice_repaired: "a copied anchor was taken off; the line is new",
@@ -36,6 +43,8 @@ export const OTHER_NOTES: {
     "the new table kept its rows on one page and spaced its cells after as its line says; its line's other look words were not set: write them again and save",
   caption_kept: "the caption keeps with its table below it, as Word keeps one",
   table_face_kept: TABLE_FACE_KEPT,
+  header_row_gone:
+    "the row that repeated at the top of each page went, and no row repeats now: [header row] on the table's line makes its first row repeat",
   quotes_typed: "straight quotes in its new words were written curly, as the document's own are",
   quotes_word:
     "straight quotes in its new words were written curly, as Word types them where the document has none of that kind",

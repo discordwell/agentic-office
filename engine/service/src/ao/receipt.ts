@@ -177,6 +177,7 @@ const UNSAID = [
   ...OWN_LINES,
   "link_reads_other",
   "row_from_line",
+  "header_row_gone",
   "label_dropped",
   "table_replaced",
   "table_look_unset",
@@ -492,7 +493,8 @@ export function aoReceipt(
   const changed =
     r.changes === 0
       ? [
-          notWritten.length + putBack.length + moved.length === 0
+          notWritten.length + putBack.length + moved.length === 0 &&
+          !r.notes.some((n) => n.note === "table_counted")
             ? own
               ? `${name}: nothing was written, since ao writes the lines you edited itself (below).`
               : `${name}: no change was needed, since your edits are already as the file has them.`

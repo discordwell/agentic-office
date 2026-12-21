@@ -2,21 +2,29 @@
 import type { Anchored, BaseEntry } from "./base.ts";
 import { lineText } from "./line.ts";
 import { readOnly, rowLineSaid, tableShape } from "./problems.ts";
+import { tableInstead, tableTag, takesTag, type Given } from "./table-tag.ts";
 
-/** A table's head line without its counts, which a row or column a save adds or deletes changes. */
-export const counted = (raw: string): string =>
-  raw.replace(/^⟦table · \d+ rows? × \d+ columns?/u, "⟦table");
 const fixedKinds = new Set(["table", "opaque", "section_mark"]);
 
 /** A body paragraph, heading or list item whose line the agent wrote as a row line. */
 export const rowFromLine = (b: BaseEntry, line: Anchored): boolean =>
   line.kind === "row" && "text" in b.block && b.block.inCell === null;
 
-/** Why a line's kind is not its block's, or null. */
-export function kindProblem(b: BaseEntry, line: Anchored): ReturnType<typeof readOnly> | null {
+/** Whether a fixed line reads as its block's own, a table's tag with the words a save takes there. */
+function sameFixed(was: string, now: string, given: Given | null): boolean {
+  const [a, b] = [tableTag(was), tableTag(now)];
+  return was === now || (a !== null && b !== null && takesTag(a, b, given));
+}
+
+/** Why a line's kind is not its block's, or null. `given`: what a table's row lines give (table-tag.ts). */
+export function kindProblem(
+  b: BaseEntry,
+  line: Anchored,
+  given: Given | null,
+): ReturnType<typeof readOnly> | null {
   if (fixedKinds.has(b.block.kind)) {
     const was = b.line.kind === "fixed" ? b.line : null;
-    if (line.kind === "fixed" && counted(line.raw) === counted(was?.raw ?? "")) return null;
+    if (line.kind === "fixed" && sameFixed(was?.raw ?? "", line.raw, given)) return null;
     // Where the line shows its section's page setup in [ ], the setup changes there.
     const shown = was?.meta !== undefined;
     return readOnly(
@@ -38,27 +46,6 @@ export function kindProblem(b: BaseEntry, line: Anchored): ReturnType<typeof rea
   return null;
 }
 
-/** The words of a table's ⟦table · …⟧ that are its look, without its counts and what it holds. */
-const lookIn = (raw: string): string[] =>
-  raw
-    .replace(/^⟦table(?: · )?/u, "")
-    .replace(/⟧$/u, "")
-    .split(" · ")
-    .filter((w) => w !== "" && w !== "merged cells" && !/^\d+ rows? × \d+ columns?$/u.test(w));
-
-/**
- * The line to write in place of a refused one: its block's own line, but for a table's, whose [ ] keeps what the
- * agent wrote there and takes the look the agent wrote into ⟦table · …⟧ (a style named, a header row taken off).
- */
-export function insteadOf(b: BaseEntry, line: Anchored): string {
-  const was = b.line;
-  if (b.block.kind !== "table" || was.kind !== "fixed") return lineText(was);
-  const wrote = line.kind === "fixed" ? line : null;
-  const meta = wrote?.meta ?? was.meta ?? [];
-  const before = lookIn(was.raw);
-  const now = wrote === null ? before : lookIn(wrote.raw);
-  const off = before.includes("header row") && !now.includes("header row") ? ["no header row"] : [];
-  const moved = [...off, ...now.filter((w) => !before.includes(w))].filter((w) => !meta.includes(w));
-  const words = [...meta, ...moved];
-  return `{${b.anchor}} ${words.length === 0 ? "" : `[${words.join(" · ")}] `}${was.raw}`;
-}
+/** The line to write in place of a refused one: its block's own line, but for a table's (table-tag.ts). */
+export const insteadOf = (b: BaseEntry, line: Anchored, given: Given | null): string =>
+  b.block.kind === "table" ? tableInstead(b, line, given) : lineText(b.line);

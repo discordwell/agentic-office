@@ -363,6 +363,8 @@ export type FolderNote =
         | "table_look_unset"
         | "caption_kept"
         | "table_face_kept"
+        /** The row that repeated on each page went with the save, and the table's line asked nothing of it. */
+        | "header_row_gone"
         /** The line's new words had straight quotes the save wrote curly (diff/quotes.ts). */
         | "quotes_typed"
         /** As quotes_typed, with a kind the document holds none of, curly as Word types it (diff/quotes.ts). */
@@ -382,6 +384,8 @@ export type FolderNote =
       readonly words: string;
       readonly marks: readonly Mark[];
     }
+  /** A table's ⟦table · …⟧ typed with a count its row lines do not give, and the counts they give (diff/table-tag.ts). */
+  | { readonly note: "table_counted"; readonly at: LineAt; readonly words: string }
   /** A line this save left pointing at nothing (pointing.ts), where it is now. */
   | (Pointing & { readonly note: "left_pointing"; readonly at: LineAt })
   /** A new line's look words it shows and did not write, where it is now (session/read-lines.ts noteTaken). */
@@ -480,6 +484,7 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
       "table_look_unset",
       "caption_kept",
       "table_face_kept",
+      "header_row_gone",
       "quotes_typed",
       "quotes_word",
       "table_apart",
@@ -502,6 +507,7 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
     count: z.number().int().min(1),
     of: z.number().int().min(1),
   }),
+  z.strictObject({ note: z.literal("table_counted"), at: LineAtSchema, words: z.string() }),
   z.strictObject({ note: z.literal("look_taken"), at: LineAtSchema, words: z.array(z.string()) }),
 ]);
 export const SaveResultSchema: Schema<SaveResult> = z.union([

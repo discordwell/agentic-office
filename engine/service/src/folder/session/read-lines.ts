@@ -5,9 +5,10 @@
 import type { FolderBase, FolderLine, FolderNote, LineAt } from "@agentic-office/contracts/folder";
 import { shownWord } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
-import { counted, FACTS, LIKE, readLook, tagOf } from "../docx/diff/index.ts";
+import { FACTS, headerAsked, LIKE, readLook, tableTag, tagOf } from "../docx/diff/index.ts";
 import { HEADER_FOOTER_FILE } from "../docx/parse/file.ts";
 import { SECTION_LINE } from "../docx/parse/line.ts";
+import { TABLE_LOOK } from "../docx/parse/table-words.ts";
 
 type Fixed = Extract<FolderLine, { kind: "fixed" }>;
 type Shown = Exclude<FolderLine, { kind: "attach" }>;
@@ -20,25 +21,40 @@ const tagWords = (words: readonly string[]): string =>
 export const tagRead = (now: readonly string[], wrote: readonly string[]): string =>
   `the line's [tag]: ${tagWords(now)} where you wrote ${tagWords(wrote)}`;
 
+/** Whether a table's header row, which its rows decide as they come and go, is not what the agent's line asked. */
+function headerMissed(wrote: Fixed, now: Fixed, was: Shown | undefined): boolean {
+  const [a, b] = [tableTag(wrote.raw), tableTag(now.raw)];
+  const before = was?.kind === "fixed" ? tableTag(was.raw) : null;
+  if (a === null || b === null || before === null) return false;
+  return headerAsked(before, a, wrote.meta ?? []) !== null && a.header !== b.header;
+}
+
 /**
- * A table's line against the rendering's: a table style its [ ] named shows in its ⟦table⟧ line, and so does a
- * header row.
+ * An object's line against the rendering's. Of a table's, whose counts, merged cells and header row its rows give, its
+ * style is compared, but one its [ ] named, which shows there once saved, and a header row its tag asked. `was`: its
+ * line in the base.
  */
-export function fixedDiffers(wrote: Fixed, now: Fixed): string | null {
+export function fixedDiffers(wrote: Fixed, now: Fixed, was?: Shown): string | null {
   // A section break reads as written when it starts its next section as its line says, if it says: its [ ] is the
   // set_section's to check, and the rendering writes every page setup word out.
   const a = SECTION_LINE.exec(wrote.raw);
   const b = SECTION_LINE.exec(now.raw);
   if (a !== null && b !== null)
     return a[1] === undefined || a[1].trim() === b[1]?.trim() ? null : "the section break";
-  const look = readLook(wrote.meta ?? [], true).look;
-  const named = look?.style ?? null;
-  // A [header row] its [ ] asked shows in its ⟦table⟧ line once saved, and a [no header row] leaves it out.
-  const headed = (raw: string): string =>
-    look?.header === true || look?.unheaded === true ? raw.replace(" · header row · ", " · ") : raw;
-  const plain = (raw: string): string =>
-    named === null ? counted(headed(raw)) : counted(headed(raw)).replace(/ · [^·]*⟧$/u, "⟧");
-  return plain(wrote.raw) === plain(now.raw) ? null : "the object line";
+  const [tag, shown] = [tableTag(wrote.raw), tableTag(now.raw)];
+  if (tag === null || shown === null) return wrote.raw === now.raw ? null : "the object line";
+  const named = readLook(wrote.meta ?? [], true).look?.style ?? null;
+  const same = named !== null || tag.rest.join(" · ") === shown.rest.join(" · ");
+  return same && !headerMissed(wrote, now, was) ? null : "the object line";
+}
+
+/** Notes a table whose header row went with the save's rows, which its line still shows as the agent left it. */
+export function noteHeaderGone(wrote: Shown, now: Shown, sink: FolderNote[] | undefined): void {
+  if (wrote.kind !== "fixed" || now.kind !== "fixed") return;
+  const [a, b] = [tableTag(wrote.raw), tableTag(now.raw)];
+  if (a?.header !== true || b?.header !== false) return;
+  if ((wrote.meta ?? []).includes(TABLE_LOOK.noHeader)) return;
+  sink?.push({ note: "header_row_gone", at: now.at });
 }
 
 /**

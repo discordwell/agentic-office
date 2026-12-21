@@ -38,6 +38,7 @@ import {
   inStoryOrder,
   labelShown,
   likeStyle,
+  noteHeaderGone,
   noteTaken,
   tagRead,
   unplaced,
@@ -193,7 +194,7 @@ function differs(
 ): string | null {
   if (wrote.kind !== now.kind)
     return `a ${now.kind} line where the folder has a ${wrote.kind} line`;
-  if (wrote.kind === "fixed" && now.kind === "fixed") return fixedDiffers(wrote, now);
+  if (wrote.kind === "fixed" && now.kind === "fixed") return fixedDiffers(wrote, now, was);
   if (wrote.kind === "row" && now.kind === "row")
     return cellsOf(wrote, notes.wrote) === cellsOf(now, notes.now) ? null : "the row's cells";
   if (wrote.kind !== "block" || now.kind !== "block") return null;
@@ -390,6 +391,7 @@ export function readsAsFolder(
         readFault(at, d, a, r, { lines, at: i, was: wasBy, indents: rendered.listIndents }),
       );
     noteTaken(a, r, o.taken);
+    noteHeaderGone(a, r, o.taken);
     labelShown(a, r, o.typed);
   }
   return problems;

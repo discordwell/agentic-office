@@ -40,7 +40,7 @@ import { walkSeq } from "./walk.ts";
 
 export { likeness, RESTORE_AT, AMBIGUOUS_WITHIN } from "./repair.ts";
 export { blockContent, blockText, lineText, rowText } from "./line.ts";
-export { counted } from "./seq.ts";
+export { headerAsked, tableTag } from "./table-tag.ts";
 export { FACTS, tagOf } from "./block.ts";
 export { LIKE, withoutFaces } from "./faces.ts";
 export { readLook } from "./looks.ts";

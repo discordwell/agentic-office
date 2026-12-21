@@ -16,8 +16,7 @@ import { lineText } from "./line.ts";
 import type { LineLook } from "./looks.ts";
 import { problem } from "./problems.ts";
 import { insteadOf, kindProblem, rowFromLine } from "./kinds.ts";
-
-export { counted } from "./kinds.ts";
+import { countNote, givenBy, withHeader } from "./table-tag.ts";
 
 export interface Entry {
   /** The line as the save reads it: "1. " and a typed label on a line that becomes a list item are read off (lists.ts). */
@@ -178,12 +177,18 @@ export function checkAnchors(view: BaseView, seq: Seq, out: Sink): void {
       continue;
     }
     e.base = b;
-    const wrong = kindProblem(b, e.line);
+    const given = givenBy(view, seq.entries, e);
+    const wrong = kindProblem(b, e.line, given);
     if (wrong !== null) {
-      out.problems.push(problem(wrong, e.line.at, lineText(e.line), insteadOf(b, e.line)));
+      out.problems.push(problem(wrong, e.line.at, lineText(e.line), insteadOf(b, e.line, given)));
       e.refused = true;
-    } else if (b.block.kind === "table" && tableFaceChanged(e.line, b.line))
-      out.notes.push({ note: "table_face_kept", at: e.line.at });
+    } else if (b.block.kind === "table") {
+      if (tableFaceChanged(e.line, b.line))
+        out.notes.push({ note: "table_face_kept", at: e.line.at });
+      const count = countNote(e, given);
+      if (count !== null) out.notes.push(count);
+      e.line = withHeader(b.line, e.line, given);
+    }
     byAnchor.set(b.anchor, [...(byAnchor.get(b.anchor) ?? []), e]);
   }
   for (const [anchor, lines] of byAnchor) {

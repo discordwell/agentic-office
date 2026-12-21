@@ -9,6 +9,11 @@ export * from "./ops-by-tool.ts";
 export * from "./tool.ts";
 export type * from "./report.ts";
 export * from "./results.ts";
-export { otherNoteText, STYLE_LINES_ONLY, TABLE_FACE_KEPT } from "./note-texts.ts";
+export {
+  otherNoteText,
+  STYLE_LINES_ONLY,
+  TABLE_FACE_KEPT,
+  tableCountedText,
+} from "./note-texts.ts";
 export { lineRuns, linesSaid } from "./held.ts";
 export * from "./restored.ts";

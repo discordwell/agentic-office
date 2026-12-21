@@ -11,7 +11,7 @@ import { plural } from "../view/lines.ts";
 import { builtEnd, claimLines, leftOf, listed } from "./claim-lines.ts";
 import type { ChangeLine, Landed, Rewritten, SaveReport, Unchanged, Where } from "./report.ts";
 import { heldParts, heldText, openParts, pagesLines } from "./held.ts";
-import { OTHER_NOTES } from "./note-texts.ts";
+import { OTHER_NOTES, tableCountedText } from "./note-texts.ts";
 import { restoredText } from "./restored.ts";
 import type { ReceiptNote } from "../receipt-notes.ts";
 import { firstUseText, noteText, numberingDirectText } from "../results/notes.ts";
@@ -113,7 +113,9 @@ function noteLine(notes: readonly FolderNote[]): Line[] {
         ];
   for (const n of notes)
     if (n.note !== "folded" && n.note !== "marks_given" && n.note !== "attach_restored")
-      phrases.push(`${lineRef(n.at)}: ${OTHER_NOTES[n.note]}`);
+      phrases.push(
+        `${lineRef(n.at)}: ${n.note === "table_counted" ? tableCountedText(n.words) : OTHER_NOTES[n.note]}`,
+      );
   return phrases.length === 0 ? [] : [keep(`notes: ${phrases.join("; ")}`)];
 }
 
