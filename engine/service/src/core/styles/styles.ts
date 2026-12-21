@@ -6,6 +6,7 @@ import { readBorders, type Borders } from "./borders.ts";
 import { NO_LATENT, readLatentStyles, type LatentStyles } from "./latent.ts";
 import { mergePara, readParaProps, type ParaProps } from "./para.ts";
 import { NO_PROPS, readRunProps, type RunProps } from "./props.ts";
+import { readStops, stopsOver, type Stop } from "./stops.ts";
 import { NO_FONT_LANG, type ThemeFontLang, type ThemeFontScheme } from "./theme.ts";
 
 export interface NumRef {
@@ -28,6 +29,8 @@ export interface StyleDef {
   readonly para: ParaProps;
   /** A table style's own borders (borders.ts). */
   readonly borders: Borders;
+  /** Its own tab stops, those that clear one of the style it is based on among them (stops.ts). */
+  readonly stops: readonly Stop[];
 }
 export interface StyleSheet {
   readonly byId: ReadonlyMap<string, StyleDef>;
@@ -95,6 +98,7 @@ function readStyle(n: Named, s: number): StyleDef | null {
     numPr: pPr < 0 ? null : readNumPr(n, child(n, pPr, "w:numPr")),
     para: readParaProps(n, pPr),
     borders: readBorders(n, child(n, child(n, s, "w:tblPr"), "w:tblBorders")),
+    stops: readStops(n, pPr),
   };
 }
 
@@ -154,6 +158,13 @@ export function styleParaProps(sheet: StyleSheet, id: string | null): ParaProps 
     sheet.paraDefaults,
   );
 }
+
+/** The tab stops a paragraph of style `id` has before its own (null: the default style), from the left. */
+export const styleStops = (sheet: StyleSheet, id: string | null): Stop[] =>
+  styleChain(sheet, id ?? sheet.defaultParagraph).reduce<Stop[]>(
+    (acc, s) => stopsOver(acc, s.stops),
+    [],
+  );
 
 /**
  * A paragraph style's properties in a table cell, as Word sets them (ECMA-376 17.7.2): the document defaults, then

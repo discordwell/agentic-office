@@ -16,11 +16,21 @@ import {
   ownLeft,
   paragraphStyleName,
   styleParaProps,
+  styleStops,
   type ParaProps,
   type RunProps,
   type StyleSheet,
 } from "../styles/index.ts";
-import { attr, child, children, type Named, type WBlock, type WPara, type WTable } from "../wml/index.ts";
+import {
+  attr,
+  child,
+  children,
+  type Named,
+  type Piece,
+  type WBlock,
+  type WPara,
+  type WTable,
+} from "../wml/index.ts";
 import { slotsInUse } from "../constructs/marked.ts";
 import { viewOf } from "../projection/view.ts";
 import { styleLanguage } from "./style-language.ts";
@@ -132,6 +142,23 @@ function inheritedOf(sheet: StyleSheet, id: string | null): Inherited {
     shade: (p.fill ?? "none") !== "none",
   };
 }
+
+/** The tabs among a paragraph's words, those of a tracked deletion aside. */
+export function tabsIn(pieces: readonly Piece[]): number {
+  return pieces.reduce((sum, x) => {
+    if (x.k === "link" || x.k === "control") return sum + tabsIn(x.children);
+    return x.k === "tab" && !x.revs.some((r) => r.kind === "del") ? sum + 1 : sum;
+  }, 0);
+}
+
+/**
+ * Where the style's tab stops lie that own stops `set` gives the paragraph stand in place of: all of them, as the line
+ * shows its own stops alone; none where its words hold more tabs than it names stops, which then still need them.
+ */
+const stopsReplaced = (sheet: StyleSheet, style: string | null, p: WPara, set: ParaSet): number[] =>
+  (set.tabs ?? []).length < Math.max(1, tabsIn(p.pieces))
+    ? []
+    : styleStops(sheet, style).map((s) => s.pos);
 
 /** A border colour with no border to colour. */
 const colorWithoutBorder = (index: number): RefusalReason => ({
@@ -295,7 +322,10 @@ export function resolveParagraph(
     return {
       ok: true,
       value: formatPlan(op, index, t, n, p, {
-        paragraph: { props: set, inherited: inheritedOf(sheet, style) },
+        paragraph: {
+          props: set,
+          inherited: { ...inheritedOf(sheet, style), stops: stopsReplaced(sheet, style, p, set) },
+        },
         declared: { what: "paragraph", text: blockText(t), paragraph: declared(false) },
       }),
     };

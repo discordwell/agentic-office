@@ -57,6 +57,7 @@ export {
   type LineRule,
   type ParaProps,
 } from "./para.ts";
+export { readStops, stopsOver, type Stop } from "./stops.ts";
 export { englishCardinal, englishOrdinal, ordinalSuffix, SPELLOUT_MAX } from "./spellout.ts";
 export {
   cellParaProps,
@@ -72,6 +73,7 @@ export {
   styleNumbering,
   styleBorders,
   styleParaProps,
+  styleStops,
   tableStyleName,
   type NumRef,
   type StyleDef,

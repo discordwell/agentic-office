@@ -39,6 +39,7 @@ import { laidOutAgain, lostLines, mergeEdits } from "./layout.ts";
 import { limitOf, type Limit } from "./limit.ts";
 import { pageChangeSplits } from "./page-change.ts";
 import { folderLines } from "./page-lines.ts";
+import { offStopNotes } from "./footer-stops.ts";
 import { savedWide } from "./wide-tables.ts";
 import { pageCountPass } from "./page-count.ts";
 import { givenTexts } from "./dates-given.ts";
@@ -473,7 +474,12 @@ async function saved(
     after === before ? [] : await pageChangeSplits(p, was, t.base, lineOfAnchor(p), env, limit);
   const bytes = after === before ? null : new Uint8Array(readFileSync(p.file));
   const wide =
-    bytes === null ? [] : savedWide(was, bytes, folderLines(p.folder), lineOfAnchor(p));
+    bytes === null
+      ? []
+      : [
+          ...savedWide(was, bytes, folderLines(p.folder), lineOfAnchor(p)),
+          ...offStopNotes(was, bytes, p.folder).map((l) => `- note: ${l}`),
+        ];
   const dates =
     result.outcome === "refused"
       ? []

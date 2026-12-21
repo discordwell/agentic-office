@@ -10,4 +10,5 @@ export { formatFactsOf } from "./format-facts.ts";
 export { declaredMarks } from "./format-runs.ts";
 export { keptWhole } from "./table-keep.ts";
 export { CELL_ROOM, figureColumns } from "./table-finish.ts";
+export { offStops, type OffStop } from "./story-stops.ts";
 export { wideTables, type TableFit, type WideTable } from "./table-room.ts";

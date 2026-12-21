@@ -30,6 +30,7 @@ import {
 import { footLines, pushedFeet } from "./typed-foot.ts";
 import { unshownOnPages } from "./unshown.ts";
 import { writtenTableNotes } from "./written-tables.ts";
+import { offStopNotes } from "./footer-stops.ts";
 import { lookWide } from "./wide-tables.ts";
 import type { Said } from "./verbs.ts";
 import { LATE, limitOf, undrawn, type Limit } from "./limit.ts";
@@ -216,6 +217,7 @@ export async function aoLook(
       ? [
           ...lookWide(first, bytes, folderLines(p.folder)),
           ...writtenTableNotes(first, bytes, folderLines(p.folder)),
+          ...(first === null ? [] : offStopNotes(first, bytes, p.folder)),
         ]
       : [];
     const unshown = word ? unshownOnPages(body, folderLines(p.folder), bodyTexts(p.folder)) : [];

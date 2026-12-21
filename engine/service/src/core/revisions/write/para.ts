@@ -17,6 +17,8 @@ export interface Inherited {
   readonly lines?: boolean;
   readonly border: boolean;
   readonly shade: boolean;
+  /** Where the style has tab stops the paragraph's own are to stand in place of, in twentieths of a point. */
+  readonly stops?: readonly number[];
 }
 const NOTHING_INHERITED: Inherited = { keep: false, border: false, shade: false };
 
@@ -75,17 +77,29 @@ function indentXml(w: W, indent: NonNullable<ParaSet["indent"]> | null): string 
 }
 
 /**
- * The w:tabs of own tab stops, the stops of `was` that clear a style's kept, as they are no stop the paragraph
- * shows; null for none.
+ * The w:tabs of own tab stops, a style's stops at `under` cleared where none of them stands, and the stops of `was`
+ * that clear a style's kept, as they are no stop the paragraph shows; null for none, which takes the style's again.
  */
-function tabsXml(w: W, was: string, tabs: NonNullable<ParaSet["tabs"]> | null): string | null {
-  const clears = was.match(/<[\w:]*tab\b[^>]*\bval="clear"[^>]*\/>/gu) ?? [];
-  const stops = (tabs ?? []).map(
-    (t) =>
-      `<${w.el("tab")} ${w.el("val")}="${escapeAttribute(t.align ?? "left")}"${t.leader === undefined ? "" : ` ${w.el("leader")}="${escapeAttribute(t.leader)}"`} ${w.el("pos")}="${t.pos}"/>`,
-  );
-  const all = [...clears, ...stops];
-  return all.length === 0 ? null : `<${w.el("tabs")}>${all.join("")}</${w.el("tabs")}>`;
+function tabsXml(
+  w: W,
+  was: string,
+  tabs: NonNullable<ParaSet["tabs"]> | null,
+  under: readonly number[],
+): string | null {
+  if (tabs === null || tabs.length === 0) return null;
+  const own = new Set(tabs.map((t) => t.pos));
+  const cleared = (was.match(/<[\w:]*tab\b[^>]*\bval="clear"[^>]*\/>/gu) ?? []).flatMap((x) => {
+    const pos = Number(/\bpos="(-?\d+)"/u.exec(x)?.[1] ?? "NaN");
+    return Number.isNaN(pos) ? [] : [pos];
+  });
+  const off = [...new Set([...cleared, ...under])].filter((pos) => !own.has(pos));
+  const stop = (pos: number, val: string, leader?: string): string =>
+    `<${w.el("tab")} ${w.el("val")}="${escapeAttribute(val)}"${leader === undefined ? "" : ` ${w.el("leader")}="${escapeAttribute(leader)}"`} ${w.el("pos")}="${pos}"/>`;
+  const all = [
+    ...off.map((pos) => ({ pos, xml: stop(pos, "clear") })),
+    ...tabs.map((t) => ({ pos: t.pos, xml: stop(t.pos, t.align ?? "left", t.leader) })),
+  ].sort((a, b) => a.pos - b.pos);
+  return `<${w.el("tabs")}>${all.map((x) => x.xml).join("")}</${w.el("tabs")}>`;
 }
 
 /** A pPr child, by name, as markup. */
@@ -198,7 +212,10 @@ export function withParagraph(
     );
   if (set.indent !== undefined) put("w:ind", indentXml(w, set.indent));
   if (set.tabs !== undefined)
-    put("w:tabs", tabsXml(w, items.find((x) => x.name === "w:tabs")?.xml ?? "", set.tabs));
+    put(
+      "w:tabs",
+      tabsXml(w, items.find((x) => x.name === "w:tabs")?.xml ?? "", set.tabs, inherited.stops ?? []),
+    );
   // An element this list does not know goes before the run properties.
   const rank = (name: string): number => {
     const at = PPR_ORDER.indexOf(name);
