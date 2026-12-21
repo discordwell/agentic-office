@@ -106,12 +106,18 @@ function fillNow(e: { readonly sheet: string; readonly range: string }, written:
 /**
  * A fill's place where the save's inserts or deletes moved it, ", on D3:D9 as the file now numbers it", the columns its
  * formula reads (reads-columns.ts), and what its cells show once worked out (fill-shows.ts); a formula a cell line
- * wrote, the columns it reads; else "".
+ * wrote, the columns it reads; else "". The saved book names the sheet as `named` does, after a rename the save made.
  */
-function fillPlace(e: SheetEdit, written: readonly SheetEdit[], after: WorkbookModel, blocks: Blocks): string {
+function fillPlace(
+  e: SheetEdit,
+  written: readonly SheetEdit[],
+  after: WorkbookModel,
+  blocks: Blocks,
+  named: (sheet: string) => string,
+): string {
   if (e.kind === "set" && typeof e.value === "string" && e.value.startsWith("=")) {
     const now = e.under === undefined ? fillNow({ sheet: e.sheet, range: e.at }, written) : null;
-    return now === null ? "" : readsText(after, blocks, e.sheet, now.top, now.left);
+    return now === null ? "" : readsText(after, blocks, named(e.sheet), now.top, now.left);
   }
   if (e.kind !== "fill") return "";
   const now = fillNow(e, written);
@@ -119,7 +125,8 @@ function fillPlace(e: SheetEdit, written: readonly SheetEdit[], after: WorkbookM
   const at = formatA1(now, null);
   const p = parseA1(e.range);
   const moved = p.ok && at === formatA1(p.range, null) ? "" : `, on ${at} as the file now numbers it`;
-  return moved + readsText(after, blocks, e.sheet, now.top, now.left) + fillShows(after, e.sheet, now);
+  const sheet = named(e.sheet);
+  return moved + readsText(after, blocks, sheet, now.top, now.left) + fillShows(after, sheet, now);
 }
 
 const lines = (n: number, axis: "rows" | "cols"): string =>
@@ -139,7 +146,8 @@ export function writtenLines(
   const blocks = blocksOnce(after);
   for (const e of edits) {
     const key = where(e.from);
-    const place = lookPlace(e, edits) + fillPlace(e, edits, after, blocks) + onSheet(e, many, named);
+    const place =
+      lookPlace(e, edits) + fillPlace(e, edits, after, blocks, named) + onSheet(e, many, named);
     byLine.set(key, [...(byLine.get(key) ?? []), writtenText(e) + place]);
   }
   // A line two edits wrote, a new sheet and its view, says its words once.
@@ -171,14 +179,21 @@ export function sameLines(same: readonly SheetEdit[], many = false): string[] {
 
 /**
  * What a refused formula line's cells hold in the saved file where it is one formula, as " C4:C6 keep =MINIFS(…)."; ""
- * where they hold none, or where the save moved its sheet's rows or columns and the line's address names others.
+ * where they hold none, or where the save moved its sheet's rows or columns and the line's address names others. The
+ * saved book names the sheet as `named` does.
  */
-function keptThere(e: SheetEdit, sent: Sent, after: WorkbookModel | undefined): string {
+function keptThere(
+  e: SheetEdit,
+  sent: Sent,
+  after: WorkbookModel | undefined,
+  named: (sheet: string) => string,
+): string {
   const at = e.kind === "fill" ? e.range : e.kind === "set" && e.under === undefined ? e.at : null;
   const p = at === null ? null : parseA1(at);
-  const s = after?.sheets.find((x) => "sheet" in e && x.name === e.sheet);
+  const sheet = "sheet" in e ? e.sheet : null;
+  const s = after?.sheets.find((x) => sheet !== null && x.name === named(sheet));
   const moved = sent.applied.some((a) =>
-    a.edits.some((m) => (m.kind === "insert" || m.kind === "delete") && m.sheet === s?.name),
+    a.edits.some((m) => (m.kind === "insert" || m.kind === "delete") && m.sheet === sheet),
   );
   if (p?.ok !== true || s === undefined || moved) return "";
   const forms = new Set<string>();
@@ -204,6 +219,7 @@ export function notWritten(
   folders?: Folders,
   many = false,
   after?: WorkbookModel,
+  named: (sheet: string) => string = (s) => s,
 ): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
@@ -219,7 +235,8 @@ export function notWritten(
         ? null
         : goneLine(folders, f.file, first);
     const said = gone === null ? `: ${writtenText(r.edit)}${onSheet(r.edit, many)}` : ` ${gone}`;
-    const line = `- ${where(f)}${said}: not written, since ${whyNot(r.reason)}.${keptThere(r.edit, sent, after)}`;
+    const kept = keptThere(r.edit, sent, after, named);
+    const line = `- ${where(f)}${said}: not written, since ${whyNot(r.reason)}.${kept}`;
     if (!seen.has(line)) out.push(line);
     seen.add(line);
   }

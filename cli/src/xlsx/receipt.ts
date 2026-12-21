@@ -43,18 +43,23 @@ import { unwrittenReads } from "./unwritten-reads.ts";
 
 /**
  * Columns that print cut off or as ### now and did not before the save: text the save wrote by its cells and the width
- * that shows them, other text and ### counted.
+ * that shows them, other text and ### counted. The edits name each sheet as laid out; `named` gives its name now, which
+ * a rename in the same save changed.
  */
 function cutNow(
   before: WorkbookModel,
   after: WorkbookModel,
   edits: readonly SheetEdit[],
+  named: (sheet: string) => string,
 ): string[] {
   const was = (s: SheetModel): Map<number, { cells: number; cut: number }> => {
-    const b = before.sheets.find((x) => x.name === s.name);
+    const b = before.sheets.find((x) => x.key === s.key);
     return new Map(b === undefined ? [] : narrowColumns(before, b).map((n) => [n.col, n] as const));
   };
-  const written = cutWritten(after, edits);
+  const written = cutWritten(
+    after,
+    edits.map((e) => ("sheet" in e ? { ...e, sheet: named(e.sheet) } : e)),
+  );
   const counted = after.sheets.flatMap((s) => {
     if (s.kind !== "worksheet") return [];
     const old = was(s);
@@ -281,6 +286,7 @@ function sections(x: ReceiptInput, facts: Facts, none: string | null): string[] 
         x.before,
         x.after,
         x.sent.applied.flatMap((a) => a.edits),
+        nowNamed(x.before, x.after),
       ),
     ),
     ...section("Set by the save so the sheet reads whole, part of its look:", facts.readable),
@@ -320,7 +326,7 @@ export function xlsxReceipt(x: ReceiptInput): string {
   // Each line once: a fill or a look over more cells than a call takes is sent in bands that share its edit.
   const written = [...new Set(x.sent.applied.flatMap((a) => a.edits))];
   const many = manySheets(x);
-  const refused = notWritten(x.problems, x.sent, x.folders, many, x.after);
+  const refused = notWritten(x.problems, x.sent, x.folders, many, x.after, nowNamed(x.before, x.after));
   // A save that wrote nothing left the file as it was: there is nothing to compare, but what its lines kept.
   if (written.length === 0)
     return [
