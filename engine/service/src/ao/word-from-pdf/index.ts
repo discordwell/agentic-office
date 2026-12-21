@@ -131,7 +131,7 @@ export function wordFromPdf(
     fonts: swapsOf([shaped.body, shaped.title, ...shaped.headings.values()]),
   };
   const body =
-    shaped.body === null ? null : `${wordFont(shaped.body.font).to} ${shaped.body.size} pt`;
+    shaped.body === null ? null : [wordFont(shaped.body.font).to, `${shaped.body.size} pt`].filter((w) => w !== "").join(" ");
   const said = saidOf({ ...names, pages }, shaped.blocks, setup, body, not);
   return { ok: true, blocks: shaped.blocks, setup, looks, said };
 }

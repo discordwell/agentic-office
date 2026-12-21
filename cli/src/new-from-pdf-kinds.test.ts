@@ -3,9 +3,10 @@
 // two columns and a picture are carried as the receipt says; a page that is a picture of a page is named and none of
 // its words made up; and a PDF with no words makes no file.
 import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
-import { bodyLines, removeCopies } from "./testing/files.ts";
+import { bodyLines, removeCopies, written } from "./testing/files.ts";
 import { fixtureWords, fromPdfFixture } from "./testing/from-pdf.ts";
 import { wordFactsOf, wordsOf } from "./testing/pdf-word.ts";
 
@@ -137,5 +138,21 @@ describe("pages with no words", () => {
       "Page 2 is a picture of a page (a scan): none of its words are in the Word file, and the page is not in it as a picture either; reading them needs OCR, which ao does not do.",
     );
     expect(m.words).toEqual(fixtureWords("table.txt"));
+  }, MS);
+});
+
+describe("a PDF whose few words sit at the foot of its page, in a font it gives no name", () => {
+  it("is made with room for its text and the style's own font, where the save refused the page", async () => {
+    const crypt = join(import.meta.dirname, "../../engine/service/src/core/pdf/objects/crypt/testing/aes.pdf");
+    const pdf = written("Lone line.pdf", new Uint8Array(readFileSync(crypt)));
+    const docx = pdf.replace(/\.pdf$/u, ".docx");
+    const out = await runAo(["new", docx, "--from", pdf], { PATH: "" });
+    expect(out.exit).toBe(0);
+    expect(out.text.split("\n").slice(0, 2)).toEqual([
+      "Lone line.docx: made from Lone line.pdf (1 page): no headings, 1 paragraph, no lists.",
+      "Its page set-up is the PDF's: Letter portrait, margins 72 pt top, 0 pt right, 0 pt bottom, 0 pt left; body text 12 pt.",
+    ]);
+    expect(bodyLines(docx)[0]).toMatch(/^\{[0-9a-z]{6}\} Hello, encrypted world$/u);
+    expect(readFileSync(`${docx}.ao/styles.md`, "utf8")).toMatch(/^no marker +Normal · Calibri 12 · /mu);
   }, MS);
 });

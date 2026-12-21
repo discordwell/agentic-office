@@ -66,7 +66,9 @@ export function bodyText(blocks: readonly WordBlock[], setup: PageSetup, first: 
 /** A style's line with the look's face, colour, spacing and alignment in place of its own; others kept. */
 function restyledRow(row: Row, look: StyleLook): string {
   const f: Face = inWord(look.face);
-  const face = `${f.font} ${f.size}${f.bold ? " bold" : ""}${f.italic ? " italic" : ""}`;
+  // A PDF font with no name keeps the style's own.
+  const font = f.font === "" ? (row.face?.font ?? null) : f.font;
+  const face = `${font === null ? "" : `${font} `}${f.size}${f.bold ? " bold" : ""}${f.italic ? " italic" : ""}`;
   const s = row.spacing;
   const before = look.before ?? s.before;
   const after = look.after ?? s.after;

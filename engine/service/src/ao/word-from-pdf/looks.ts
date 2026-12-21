@@ -55,6 +55,25 @@ function rounded(pt: number, metric: boolean): number {
 const sideOf = (gap: number, other: number, slack: number, proved: boolean): number =>
   gap < other - slack || (proved && gap > other + slack) ? gap : other;
 
+/**
+ * Two opposite margins, rounded; where they would leave less than two inches between them (a page whose few words sit
+ * at one edge), at most an inch each, so the Word file's page has room for its text.
+ */
+function roomy<A extends string, B extends string>(
+  a: number,
+  b: number,
+  across: number,
+  an: A,
+  bn: B,
+  metric: boolean,
+): Record<A | B, number> {
+  const room = across - a - b >= 144;
+  return {
+    [an]: rounded(room ? a : Math.min(a, 72), metric),
+    [bn]: rounded(room ? b : Math.min(b, 72), metric),
+  } as Record<A | B, number>;
+}
+
 /** Whether three lines or more end within a point of the rightmost, as justified or full lines do at the margin. */
 function flushRight(lines: readonly TextLine[]): boolean {
   const x1 = Math.max(...lines.map((l) => l.rect.x1));
@@ -84,12 +103,14 @@ export function setupOf(model: PdfModel, units: readonly Unit[]): PageSetup {
     .filter((u) => u.page < last)
     .map((u) => h - Math.max(...u.lines.map((l) => l.rect.bottom)) - 0.25 * size(u));
   const line = 1.5 * Math.max(...same.map(size));
+  // No glyph stands in the bottom margin: the gap under the lowest is as much as the margin can be.
+  const low = Math.max(0, h - Math.max(...all.map((l) => l.rect.bottom)));
   const left = Math.min(...all.map((l) => l.rect.x0));
+  const right = sideOf(w - Math.max(...all.map((l) => l.rect.x1)), left, 6, flushRight(all));
+  const bottom = Math.min(low, ends.length === 0 ? top : sideOf(Math.max(0, Math.min(...ends)), top, line, true));
   const margins: Margins = {
-    top: rounded(top, metric),
-    left: rounded(left, metric),
-    right: rounded(sideOf(w - Math.max(...all.map((l) => l.rect.x1)), left, 6, flushRight(all)), metric),
-    bottom: rounded(ends.length === 0 ? top : sideOf(Math.max(0, Math.min(...ends)), top, line, true), metric),
+    ...roomy(top, bottom, h, "top", "bottom", metric),
+    ...roomy(left, right, w, "left", "right", metric),
   };
   return { paper, landscape: w > h, metric, margins };
 }
