@@ -1,7 +1,8 @@
 // ao new --from on PDFs of other kinds (testing/from-pdf): nested numbered and bulleted lists become list paragraphs
-// at their levels, tagged or not; a letter's address keeps a paragraph a line, with no space between; a table's rows,
-// two columns and a picture are carried as the receipt says; a page that is a picture of a page is named and none of
-// its words made up; a PDF with no words makes no file; and a section the PDF starts on a new page starts on one.
+// at their levels, tagged or not; a letter's address keeps a paragraph a line, with no space between; a table is a
+// table; two columns and a picture are carried as the receipt says; a page that is a picture of a page is named and
+// none of its words made up; a PDF with no words makes no file; and a section the PDF starts on a new page starts on
+// one.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -82,13 +83,13 @@ describe("a one-page letter", () => {
 });
 
 describe("a report with a table", () => {
-  it("writes each row as a paragraph of cells apart by tabs set where its columns stand, and says so", async () => {
+  it("writes the table as a table, a row line a row of the PDF's, and counts it", async () => {
     const m = await made("table.pdf");
-    expect(m.out.text).toContain(
-      "The table on page 1 (5 rows) is written as paragraphs, a row a paragraph, its cells apart by tabs: rebuild it as a table in body.md.",
+    expect(m.out.text.split("\n")[0]).toBe(
+      "table.docx: made from table.pdf (1 page): a title, 4 headings, 5 paragraphs, no lists, 1 table.",
     );
     expect(m.out.text).toContain("Left out of the body: page numbers (page 1)");
-    expect(m.body).toContain("[tabs 187 pt right, 199 pt, 476 pt right] Church gate⇥120⇥Ruts filled, new stone⇥840");
+    expect(m.body.map((l) => l.replace(/\[[^\]]*\] /gu, ""))).toContain("| Church gate | 120 | Ruts filled, new stone | 840 |");
     expect(m.words).toEqual(fixtureWords("table.txt"));
   }, MS);
 });
