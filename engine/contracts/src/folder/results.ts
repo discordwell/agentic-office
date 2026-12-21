@@ -77,8 +77,9 @@ function changeLines(c: ChangeLine, short: boolean): Line[] {
     ];
   if (c.k === "inserted") {
     const anchors = c.anchors.map((a) => `{${a}}`).join(", ");
-    const took =
-      c.look.length === 0 ? "" : `, with the look most of its lines have: ${c.look.join(" · ")}`;
+    const [words, whose] =
+      c.own === undefined ? [c.look, "the look most of its lines have"] : [c.own, "its own look"];
+    const took = words.length === 0 ? "" : `, with ${whose}: ${words.join(" · ")}`;
     const look =
       short || c.style === null
         ? ""

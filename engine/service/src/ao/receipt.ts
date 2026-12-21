@@ -288,7 +288,7 @@ function changeText(c: Shown): string {
   if (c.k === "inserted") {
     const said = [
       ...(c.style === null ? [] : [c.style]),
-      ...lookSaid(c.look),
+      ...(c.own ?? lookSaid(c.look)),
       ...(c.language === undefined ? [] : [`lang ${c.language}`]),
     ];
     return `${lineRef(c.at)}: new line ${quoted(c.text)}${said.length === 0 ? "" : ` (${said.join(" · ")})`}`;

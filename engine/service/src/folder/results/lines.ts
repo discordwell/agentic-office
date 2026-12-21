@@ -43,6 +43,7 @@ import { cellLines } from "./cell-words.ts";
 import { commentWords, isCommentOp } from "./comment-words.ts";
 import { excerpts, withNoteMarks, type Excerpt } from "./excerpts.ts";
 import { faceSaid, shortWords } from "./face-words.ts";
+import { ownLook } from "./new-look.ts";
 
 /** Headers and footers a section took as its own, in a receipt's words, which send the agent to their lines. */
 const ownWords = (own: SetSection["own"]): string[] =>
@@ -453,7 +454,7 @@ function newLineOf(
     .asked(k)
     .flatMap((a) => a.receipt.changed)
     .findLast((u) => u.change === "format" && u.anchor === minted[i]);
-  const own = c.formats?.findLast((o) => o.op === "set_paragraph" && o.anchor === `@${i}`);
+  const para = c.formats?.findLast((o) => o.op === "set_paragraph" && o.anchor === `@${i}`);
   // The language its line's [lang …] marks the whole new line with.
   const lang = c.formats?.find(
     (o) =>
@@ -462,6 +463,8 @@ function newLineOf(
       (o.expect === undefined || o.expect === b.text) &&
       typeof o.language === "string",
   );
+  // A paragraph of a table's cell is on no line of its own: the look it copies, with the space the save sets, says it.
+  const own = ownLook(c, i, minted[i] === undefined ? null : f.after(minted[i]));
   return {
     k: "inserted",
     at: c.at[i] ?? c.at[0] ?? ({ file: "", line: 1 } satisfies LineAt),
@@ -479,8 +482,9 @@ function newLineOf(
     like,
     look:
       set === undefined && took !== undefined && "look" in took
-        ? lookAsSet(took.look ?? [], own)
+        ? lookAsSet(took.look ?? [], para)
         : [],
+    ...(own === null ? {} : { own }),
     ...(lang?.op === "format_runs" && typeof lang.language === "string"
       ? { language: lang.language }
       : {}),

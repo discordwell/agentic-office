@@ -51,6 +51,8 @@ export type ChangeLine =
       readonly like: AnchorId | null;
       /** The direct look it took, the one most lines of its style have, in words. */
       readonly look: readonly string[];
+      /** Its own look words as the folder the save left shows them, in place of `look` where its line asked for one. */
+      readonly own?: readonly string[];
       /** The language its line marks its every word with, a tag such as "es-ES". */
       readonly language?: string;
       /** What the insert landed as, on its last new line; null on the others. */
