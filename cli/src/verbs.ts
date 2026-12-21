@@ -6,7 +6,7 @@
 // and not something a person keeps beside the file, unless it holds unsaved edits, after moving its scratch files out
 // (working.ts); so does save --close, the last save of a request, once the save wrote every line. A folder the
 // caller's shell is in stays, empty, and counts as closed.
-import { existsSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, rmSync, type Dirent } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import type { LineAt } from "@agentic-office/contracts/folder";
 import {
@@ -281,6 +281,36 @@ export const folderThere = (p: Paths): boolean =>
   readdirSync(p.folder, { recursive: true, withFileTypes: true }).some((e) => !e.isDirectory());
 
 /**
+ * The line a close adds while other files of the closed file's folder are still open: each whose `.ao` folder holds
+ * files, or whose pages a look drew, by name. A file opened only to read is the one left behind, its folder beside
+ * the person's files; the close never closes another file itself. null when none is open.
+ */
+function stillOpen(p: Paths): string | null {
+  const dir = dirname(p.file);
+  const holds = (d: string): boolean =>
+    readdirSync(d, { recursive: true, withFileTypes: true }).some((e) => !e.isDirectory());
+  const open = new Map<string, boolean>();
+  let beside: Dirent[];
+  try {
+    beside = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+  for (const e of beside) {
+    const m = /^(.+)\.(ao|pages)$/u.exec(e.name);
+    const name = m?.[1];
+    if (!e.isDirectory() || name === undefined || name === basename(p.file)) continue;
+    if (!existsSync(join(dir, name)) || !holds(join(dir, e.name))) continue;
+    open.set(name, m?.[2] === "ao" || open.get(name) === true);
+  }
+  if (open.size === 0) return null;
+  const names = [...open]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, folder]) => `"${name}"${folder ? "" : " (its drawn pages)"}`);
+  return `Still open in this folder: ${names.join(", ")}: ao close ${names.length === 1 ? "it" : "each"} once its work is done.`;
+}
+
+/**
  * The folder and the pages ao drew beside it removed, its work/ moved out first (working.ts scratchOut); the folder
  * for scratch files beside it, which the close leaves, named while it holds files.
  */
@@ -291,6 +321,7 @@ export function closeFolder(p: Paths): Said {
   const inside = there.map(removedAround).some((x) => x);
   const what = there.length === 1 ? `${there[0] ?? ""}/ is` : `${there.join("/ and ")}/ are`;
   const left = scratchLeft(p);
+  const others = stillOpen(p);
   return said(
     0,
     ...(scratch === null ? [] : [scratch.said]),
@@ -298,6 +329,7 @@ export function closeFolder(p: Paths): Said {
       ? `Closed: ${what} removed, but for the folder your shell is in, which stays, empty, since a shell whose folder is gone fails its next command: run cd "${dirname(p.file)}" && ao close "${basename(p.file)}" to remove it too.`
       : `Closed: ${what} removed.`,
     ...(left === null ? [] : [left]),
+    ...(others === null ? [] : [others]),
   );
 }
 
