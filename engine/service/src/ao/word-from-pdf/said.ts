@@ -104,7 +104,7 @@ function formSaid(form: FormSaid | null): string[] {
   const none = empty.length === 0 ? "" : ` ${plural(empty.length, "field")} with no value: ${listed(empty.map((n) => `"${n}"`))}.`;
   const hidden = unplaced.map((u) => `"${u.name}" on page ${u.page} (${u.value})`);
   return [
-    `The Word file has no form fields${inIt}.${none}`,
+    `A Word file takes no form fields from a PDF${inIt}.${none}`,
     ...(hidden.length === 0 ? [] : [`Values of the form its pages do not show as words, not in the Word file: ${hidden.join(", ")}.`]),
   ];
 }

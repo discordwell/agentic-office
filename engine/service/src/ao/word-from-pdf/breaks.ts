@@ -15,7 +15,7 @@ export function columnEdge(page: PageModel, line: TextLine): number {
 }
 
 /** Whether `line` ends with room left for `next`'s first word and a space. */
-function roomFor(line: TextLine, next: TextLine, edge: number): boolean {
+export function roomFor(line: TextLine, next: TextLine, edge: number): boolean {
   const text = next.text.trim();
   const word = text.split(/\s/u)[0] ?? "";
   const each = (next.rect.x1 - next.rect.x0) / Math.max(1, text.length);

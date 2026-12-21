@@ -78,7 +78,7 @@ describe("a filled form", () => {
 
   it("says that the values are words now, and which field holds none", () => {
     expect(said).toContain(
-      'The Word file has no form fields: 4 values and 2 boxes to tick (\u2612 ticked, \u2610 not) are words in it, each where its field stood. 1 field with no value: "Day".',
+      'A Word file takes no form fields from a PDF: 4 values and 2 boxes to tick (\u2612 ticked, \u2610 not) are words in it, each where its field stood. 1 field with no value: "Day".',
     );
   });
 });

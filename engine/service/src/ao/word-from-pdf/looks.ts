@@ -7,6 +7,7 @@ import table from "../../core/fit/metrics.generated.json" with { type: "json" };
 import type { PdfModel, TextLine } from "../../core/pdf/read/index.ts";
 import { displaySize } from "../../core/pdf/read/pages.ts";
 import { PAPERS } from "../../folder/docx/render/sections.ts";
+import { roomFor } from "./breaks.ts";
 import type { Unit } from "./read.ts";
 import type { Face, FontSwap, Margins, PageSetup } from "./types.ts";
 
@@ -74,16 +75,47 @@ function roomy<A extends string, B extends string>(
   } as Record<A | B, number>;
 }
 
-/** Whether three lines or more end within a point of the rightmost, as justified or full lines do at the margin. */
-function flushRight(lines: readonly TextLine[]): boolean {
-  const x1 = Math.max(...lines.map((l) => l.rect.x1));
-  return lines.filter((l) => x1 - l.rect.x1 <= 1).length >= 3;
+/**
+ * Whether the body's lines wrap at `edge`, short of `far`, where the page's right margin would be as wide as its left:
+ * three lines or more go on in a next one whose first word had no room before `edge`, nearly all of them, and had room
+ * before `far`. Lines ended by hand and a table's prove no margin.
+ */
+function wrapsAt(edge: number, far: number, units: readonly Unit[]): boolean {
+  const pairs = units
+    .filter((u) => u.k === "text" || u.k === "item")
+    .flatMap((u) => u.lines.slice(1).map((next, k) => [u.lines[k] as TextLine, next] as const));
+  const full = pairs.filter(([line, next]) => !roomFor(line, next, edge));
+  return full.length >= 3 && full.length >= 0.9 * pairs.length && full.some(([line, next]) => roomFor(line, next, far));
+}
+
+/** Whether a paragraph goes on from a page to the next: the page was full, whatever room is left under it. */
+function runsOver(units: readonly Unit[], page: number): boolean {
+  const k = units.findLastIndex((u) => u.page === page);
+  const [end, start] = [units[k]?.lines.at(-1)?.text.trim() ?? "", units[k + 1]?.lines[0]?.text.trim() ?? ""];
+  return units[k]?.k === "text" && units[k + 1]?.k === "text" && !/[.!?:;]$/u.test(end) && /^\p{Ll}/u.test(start);
 }
 
 /**
- * The page set-up of the first page with body text, and its margins from where the body's lines stand. The bottom is
- * read on pages the body goes on from (a last page ends where its words do) and is the top's where none is.
+ * The bottom margin: where the fullest page the body goes on from ends, and the top's where that page may have ended
+ * early, two pages not ending there and no paragraph going on from it, or where every such page ends early (a packet of
+ * short pages): a bottom that would leave less than half the page to text is not read so.
  */
+function bottomOf(units: readonly Unit[], h: number, top: number, line: number): number {
+  const last = Math.max(...units.map((u) => u.page));
+  const gaps = new Map<number, number>();
+  for (const u of units) {
+    const gap = h - Math.max(...u.lines.map((l) => l.rect.bottom)) - 0.25 * sizeOf(u);
+    if (u.page < last) gaps.set(u.page, Math.min(gaps.get(u.page) ?? Infinity, gap));
+  }
+  const end = Math.max(0, Math.min(...gaps.values()));
+  if (gaps.size === 0 || h - top - end < h / 2) return top;
+  const there = [...gaps].filter(([, gap]) => gap <= end + line).map(([page]) => page);
+  return sideOf(end, top, line, there.length >= 2 || there.some((page) => runsOver(units, page)));
+}
+
+const sizeOf = (u: Unit): number => u.lines[0]?.spans[0]?.size ?? 10;
+
+/** The page set-up of the first page with body text, and its margins from where the body's lines stand. */
 export function setupOf(model: PdfModel, units: readonly Unit[]): PageSetup {
   const n = units[0]?.page ?? 1;
   const page = model.pages[n - 1] ?? model.pages[0];
@@ -96,22 +128,13 @@ export function setupOf(model: PdfModel, units: readonly Unit[]): PageSetup {
   const all = same.flatMap((u) => u.lines);
   if (all.length === 0)
     return { paper, landscape: w > h, metric, margins: { top: 72, right: 72, bottom: 72, left: 72 } };
-  const size = (u: Unit): number => u.lines[0]?.spans[0]?.size ?? 10;
-  const last = Math.max(...same.map((u) => u.page));
-  const top = Math.max(0, Math.min(...same.map((u) => Math.min(...u.lines.map((l) => l.rect.top)) - 0.25 * size(u))));
-  const ends = same
-    .filter((u) => u.page < last)
-    .map((u) => h - Math.max(...u.lines.map((l) => l.rect.bottom)) - 0.25 * size(u));
-  const line = 1.5 * Math.max(...same.map(size));
+  const top = Math.max(0, Math.min(...same.map((u) => Math.min(...u.lines.map((l) => l.rect.top)) - 0.25 * sizeOf(u))));
   // No glyph stands in the bottom margin: the gap under the lowest is as much as the margin can be.
   const low = Math.max(0, h - Math.max(...all.map((l) => l.rect.bottom)));
   const left = Math.min(...all.map((l) => l.rect.x0));
-  const right = sideOf(w - Math.max(...all.map((l) => l.rect.x1)), left, 6, flushRight(all));
-  // A page the text goes on from ends at its margin, unless every such page ends early (a packet of short pages):
-  // a bottom that would leave less than half the page to text is not read so.
-  const end = Math.max(0, Math.min(...ends));
-  const read = ends.length > 0 && h - top - end >= h / 2;
-  const bottom = Math.min(low, read ? sideOf(end, top, line, true) : top);
+  const edge = Math.max(...all.map((l) => l.rect.x1));
+  const right = sideOf(w - edge, left, 6, wrapsAt(edge, w - left, same));
+  const bottom = Math.min(low, bottomOf(same, h, top, 1.5 * Math.max(...same.map(sizeOf))));
   const margins: Margins = {
     ...roomy(top, bottom, h, "top", "bottom", metric),
     ...roomy(left, right, w, "left", "right", metric),
