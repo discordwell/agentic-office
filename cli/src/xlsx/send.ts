@@ -259,6 +259,29 @@ export function itemNamed(r: RefusalReason, items: readonly Item[]): number | nu
   return k < 0 ? null : k;
 }
 
+const TAB_VERBS = ["rename", "move", "delete", "hide", "unhide", "after"] as const;
+
+/**
+ * The sheet op a refusal of book.md's sheet ops is about, which it names by a sheet and no place: the last op that
+ * gives a name no sheet can take, the first that names a sheet the book lacks, the hide or delete of the last sheet
+ * shown; null for any other refusal. The call goes again without it, since the ops after it name sheets by what the
+ * ops before them in the same call gave.
+ */
+export function tabNamed(r: RefusalReason, items: readonly Item[]): number | null {
+  if (items.length === 1) return 0;
+  const is = (x: unknown, name: string): boolean =>
+    typeof x === "string" && x.toLowerCase() === name.toLowerCase();
+  const k =
+    r.code === "sheet_name_invalid"
+      ? items.findLastIndex((i) => is(i.wire["add"], r.name) || is(i.wire["to"], r.name))
+      : r.code === "sheet_not_found"
+        ? items.findIndex((i) => TAB_VERBS.some((v) => is(i.wire[v], r.sheet)))
+        : r.code === "last_visible_sheet"
+          ? items.findLastIndex((i) => is(i.wire["hide"], r.sheet) || is(i.wire["delete"], r.sheet))
+          : -1;
+  return k < 0 ? null : k;
+}
+
 /**
  * One call's answer: a write by the tools' wire input, or a batch of core ops at the folder's draft. A chart line's
  * legend and labels, which the wire lacks, go on the ops its call parses to.
@@ -323,7 +346,9 @@ export async function sendAll(
         unchanged ??
         (call.tool === "batch"
           ? opNamed(out.reason as RefusalReason & Record<string, unknown>, items.length)
-          : itemNamed(out.reason, items));
+          : call.tool === "sheet.tabs"
+            ? tabNamed(out.reason, items)
+            : itemNamed(out.reason, items));
       if (k !== null) {
         const gone = items[k];
         if (unchanged === null && gone !== undefined)
