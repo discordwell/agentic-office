@@ -52,13 +52,17 @@ function landedLines(landed: Landed | null, short: boolean, kept = ""): Line[] {
   return [drop(`  landed as: ${words}${kept}`, 2)];
 }
 
+/** A span's words before and now; words added beside none, as in an empty cell, as added. */
+const parted = (was: string, now: string): string =>
+  was === "" ? `added "${now}"` : `"${was}" → "${now}"`;
+
 function changeLines(c: ChangeLine, short: boolean): Line[] {
   if (c.k === "text") {
     const spans = c.spans
       .map((x) =>
         x.whole === true
           ? `struck "${x.was}" and typed "${x.now}", whole: one deletion and one insertion`
-          : `"${x.was}" → "${x.now}"`,
+          : parted(x.was, x.now),
       )
       .join(", ");
     const head = `${lineRef(c.at)} · {${c.anchor}}${short ? "" : where(c.where)}: ${spans}${objectsText(c.objects)}`;

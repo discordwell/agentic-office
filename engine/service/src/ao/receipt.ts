@@ -245,9 +245,10 @@ function noteLines(
 
 /**
  * A span's words before and now, both cut from a little before where they part when they open alike past what a
- * quote shows.
+ * quote shows; words added beside none, as in an empty cell, as added.
  */
 function parted(was: string, now: string): string {
+  if (was === "") return `added ${quoted(now)}`;
   let p = 0;
   while (p < was.length && p < now.length && was[p] === now[p]) p++;
   const from = p < QUOTE - 12 ? 0 : was.lastIndexOf(" ", p - 24) + 1;

@@ -25,22 +25,60 @@ const isWord = (t: { readonly text: string } | undefined): boolean =>
   t !== undefined && t.text.trim() !== "";
 const LETTER = /[\p{L}\p{N}]/u;
 
+type Side = (a: Alignment, g: Bounds) => Bounds;
+/** The bounds with the token before them, spaces passed over. */
+const oneBefore: Side = (a, { b0, n0, ...end }) => {
+  while (b0 > 0 && n0 > 0 && !isWord(a.base.tokens[b0 - 1])) [b0, n0] = [b0 - 1, n0 - 1];
+  return b0 > 0 && n0 > 0 ? { b0: b0 - 1, n0: n0 - 1, ...end } : { b0, n0, ...end };
+};
+/** The bounds with the token after them, spaces passed over. */
+const oneAfter: Side = (a, { b1, n1, ...start }) => {
+  const [bs, ns] = [a.base.tokens, a.now.tokens];
+  while (b1 < bs.length && n1 < ns.length && !isWord(bs[b1])) [b1, n1] = [b1 + 1, n1 + 1];
+  return b1 < bs.length && n1 < ns.length
+    ? { ...start, b1: b1 + 1, n1: n1 + 1 }
+    : { ...start, b1, n1 };
+};
+
+/** Whether the base's tokens from `from` to `to` hold a word, not only marks. */
+const worded = (a: Alignment, from: number, to: number): boolean =>
+  a.base.tokens.slice(from, to).some((t) => LETTER.test(t.text));
+
+/** The bounds widened on one side up to the next word, marks passed over; as they were where that side has none. */
+function toWord(a: Alignment, g: Bounds, side: Side): Bounds {
+  for (let [at, next] = [g, side(a, g)]; ; [at, next] = [next, side(a, next)]) {
+    if (worded(a, next.b0, g.b0) || worded(a, g.b1, next.b1)) return next;
+    if (next.b0 === at.b0 && next.b1 === at.b1) return g;
+  }
+}
+
+/**
+ * A change with a word on each side. Words added stand beside the nearest word before them, past a full stop or a
+ * comma, or after them where none is before: a mark alone names no place.
+ */
+function beside(a: Alignment, g: Bounds): Bounds {
+  if (g.b0 < g.b1) return oneAfter(a, oneBefore(a, g));
+  const left = toWord(a, g, oneBefore);
+  if (left.b0 === g.b0) return toWord(a, g, oneAfter);
+  // The bracket that opens before that word and closes after it: "(twice)", not "twice)".
+  const text = (k: number): string => a.base.tokens[k]?.text ?? "";
+  const closed = a.base.tokens.slice(left.b0, g.b0).some((t) => /^[)\]]/u.test(t.text));
+  return oneAfter(a, closed && /[([]$/u.test(text(left.b0 - 1)) ? oneBefore(a, left) : left);
+}
+
+// The words on each side are context, so their punctuation is not shown: "within 30 days", not "within 30 days.".
+// A bracket whose pair the words hold stays: "[x]" was shown as "[x".
+const bare = (s: string): string =>
+  s.replace(/^["'“‘]+|[.,;:!?"'”’]+$/gu, "").replace(/^[([](?!.*[)\]])|(?<![([].*)[)\]]$/gu, "");
+
 /** One change's words, widened by a word on each side when either side is short. */
 function widened(a: Alignment, g: Bounds): Excerpt {
-  let { b0, b1, n0, n1 } = g;
-  const short = (): boolean =>
-    words(a.base, b0, b1).length < SHORT || words(a.now, n0, n1).length < SHORT;
-  if (!short()) return { was: words(a.base, b0, b1), now: words(a.now, n0, n1) };
-  while (b0 > 0 && n0 > 0 && !isWord(a.base.tokens[b0 - 1])) [b0, n0] = [b0 - 1, n0 - 1];
-  if (b0 > 0 && n0 > 0) [b0, n0] = [b0 - 1, n0 - 1];
-  while (b1 < a.base.tokens.length && n1 < a.now.tokens.length && !isWord(a.base.tokens[b1]))
-    [b1, n1] = [b1 + 1, n1 + 1];
-  if (b1 < a.base.tokens.length && n1 < a.now.tokens.length) [b1, n1] = [b1 + 1, n1 + 1];
-  // The words on each side are context, so their punctuation is not shown: "within 30 days", not "within 30 days.".
-  // A bracket whose pair the words hold stays: "[x]" was shown as "[x".
-  const bare = (s: string): string =>
-    s.replace(/^["'“‘]+|[.,;:!?"'”’]+$/gu, "").replace(/^[([](?!.*[)\]])|(?<![([].*)[)\]]$/gu, "");
-  return { was: bare(words(a.base, b0, b1)), now: bare(words(a.now, n0, n1)) };
+  const own = { was: words(a.base, g.b0, g.b1), now: words(a.now, g.n0, g.n1) };
+  if (own.was.length >= SHORT && own.now.length >= SHORT) return own;
+  const { b0, b1, n0, n1 } = beside(a, g);
+  const [was, now] = [words(a.base, b0, b1), words(a.now, n0, n1)];
+  // A change of marks alone, as a full stop added, shows them.
+  return bare(was) === bare(now) ? { was, now } : { was: bare(was), now: bare(now) };
 }
 
 /** A paragraph break and a no-break space as the folder writes them. */
