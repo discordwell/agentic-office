@@ -4,13 +4,8 @@
 // Windows and LibreOffice draw them, narrower than on a Mac, so the lines keep within them in all three.
 import { columnLetters, formatA1 } from "@agentic-office/types";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
-import {
-  columnPoints,
-  holds,
-  NARROW_DIGIT_PX,
-  textPoints,
-  type PrintEstimate,
-} from "./estimate.ts";
+import type { PrintEstimate } from "./estimate.ts";
+import { columnPoints, holds, NARROW_DIGIT_PX, textPoints } from "./measure.ts";
 
 type Spill = NonNullable<PrintEstimate["spill"]>;
 

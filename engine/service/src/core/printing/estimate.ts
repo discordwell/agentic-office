@@ -5,9 +5,10 @@
 // measured with Calibri's advances; one page wide is the whole percent that fits; the paper is Letter unless the sheet
 // names another.
 import { MAX_COLS, type CellAt } from "@agentic-office/types";
-import { packFace } from "../fit/fonts.ts";
 import { shownText } from "../regions/shown.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
+import { extentOf, runsTo } from "./extent.ts";
+import { columnPoints, DIGIT_PX, holds, NARROW_DIGIT_PX } from "./measure.ts";
 
 /** Points, portrait, by ECMA-376 Part 1 18.3.1.63's paperSize. */
 const PAPERS: Readonly<
@@ -21,15 +22,6 @@ const PAPERS: Readonly<
   11: { name: "A5", w: 419.5, h: 595.3 },
 };
 const LETTER = { name: "Letter", w: 612, h: 792 };
-const DIGIT_PX = 8;
-/**
- * Excel on Windows' Calibri 11 digit, and about LibreOffice's: a sheet set one page wide shrinks less there, so its
- * rows print taller and can take a page more down.
- */
-export const NARROW_DIGIT_PX = 7;
-const PT_PER_PX = 0.75;
-/** Room Excel leaves around a cell's text, in points (fitted to the scales Excel prints at). */
-const TEXT_PAD = 2;
 /** A row prints 19 of the 20 pixels it shows (15 points prints 14.25). */
 const ROW_SHARE = 0.95;
 const ROW_PT = 15;
@@ -84,32 +76,6 @@ export interface PrintEstimate {
   }[];
 }
 
-export const columnPoints = (
-  sheet: SheetModel,
-  col: number,
-  digit: number = DIGIT_PX,
-): number => {
-  const c = sheet.cols.get(col);
-  if (c?.hidden === true) return 0;
-  const w = c?.size ?? sheet.defaultWidth;
-  return Math.trunc(((256 * w + Math.trunc(128 / digit)) / 256) * digit) * PT_PER_PX;
-};
-
-/** A text's width in points in its cell's font, with Calibri's advances for a face the pack lacks. */
-export function textPoints(model: WorkbookModel, c: CellModel, text: string): number {
-  const font = model.styles.classOf(c.xf)?.font;
-  const face = packFace(font?.name ?? "Calibri", font?.bold ?? false, font?.italic ?? false);
-  const m = (face ?? packFace("Calibri", false, false))?.metrics;
-  if (m === undefined) return 0;
-  let units = 0;
-  for (const ch of text) units += m.advance(ch.codePointAt(0) ?? 32) ?? m.advance(48) ?? 0;
-  return (units / m.unitsPerEm) * (font?.size ?? 11) + TEXT_PAD;
-}
-
-/** Whether a cell holds something: a value or a formula, its own or a spill's. */
-export const holds = (c: CellModel | undefined): boolean =>
-  c !== undefined && (c.input.kind !== "empty" || c.cached !== null);
-
 /** The last row up to `bottom` that prints something: a cell's shown text, fill or border, a merge or a chart. A
  * formula that gives "" prints nothing, though it sets how far the sheet prints; one with no value yet is counted as
  * printing, as Excel computes it when it opens the file; a recalculation cut off by its deadline can leave a list's
@@ -131,82 +97,10 @@ function lastShown(model: WorkbookModel, sheet: SheetModel, bottom: number): num
   return last;
 }
 
-/** How far right an unwrapped text runs over the empty cells after it; its own column when it does not. */
-function runsTo(model: WorkbookModel, sheet: SheetModel, c: CellModel): number {
-  const cls = model.styles.classOf(c.xf);
-  const align = cls?.align.horizontal ?? null;
-  if (cls?.align.wrap === true || (align !== null && align !== "left" && align !== "general"))
-    return c.at.col;
-  if (c.input.kind !== "text" && c.cached?.kind !== "text") return c.at.col;
-  if (
-    sheet.merges.some(
-      (m) => c.at.row >= m.top && c.at.row <= m.bottom && c.at.col >= m.left && c.at.col <= m.right,
-    )
-  )
-    return c.at.col;
-  const need = textPoints(model, c, shownText(c, model).shown);
-  let col = c.at.col;
-  let have = columnPoints(sheet, col);
-  while (have < need && col < MAX_COLS && !holds(sheet.cells.get(c.at.row, col + 1)))
-    have += columnPoints(sheet, ++col);
-  return col;
-}
-
 /** A page's rows, first to last. */
 interface Span {
   first: number;
   last: number;
-}
-
-interface Extent {
-  /** The first column printed: 1, or a print area's left. */
-  readonly left: number;
-  readonly right: number;
-  /** The last column printed if no text ran past its cell. */
-  readonly bare: number;
-  readonly bottom: number;
-  readonly spill: PrintEstimate["spill"];
-}
-
-/** The sheet's own print area (_xlnm.Print_Area), when it names one range; Excel prints only that. */
-function printArea(model: WorkbookModel, sheet: SheetModel): Extent | null {
-  const name = model.names.find((n) => n.builtin === "print_area" && n.scope === sheet.key);
-  const ref = name?.refs.length === 1 ? name.refs[0] : undefined;
-  if (ref === undefined || (ref.kind !== "range" && ref.kind !== "cell")) return null;
-  const { left, right, bottom } = ref.range;
-  return { left, right, bare: right, bottom, spill: null };
-}
-
-/** The last column and row printed: cells, merges and charts, and text as far as it runs; a print area wins. */
-function extentOf(model: WorkbookModel, sheet: SheetModel): Extent {
-  const area = printArea(model, sheet);
-  if (area !== null) return area;
-  let right = 1;
-  let bottom = 1;
-  let valued = 1;
-  let spill: { readonly at: CellAt; readonly to: number } | null = null;
-  for (const r of sheet.cells.rowNumbers())
-    for (const c of sheet.cells.row(r)) {
-      right = Math.max(right, c.at.col);
-      bottom = Math.max(bottom, r);
-      if (!holds(c)) continue;
-      valued = Math.max(valued, c.at.col);
-      const to = runsTo(model, sheet, c);
-      if (to > (spill?.to ?? c.at.col)) spill = { at: c.at, to };
-    }
-  for (const m of sheet.merges)
-    [right, bottom] = [Math.max(right, m.right), Math.max(bottom, m.bottom)];
-  for (const ch of sheet.charts)
-    if (ch.at !== null)
-      [right, bottom] = [Math.max(right, ch.at.right), Math.max(bottom, ch.at.bottom)];
-  const far = Math.max(right, spill?.to ?? 1);
-  return {
-    left: 1,
-    right: far,
-    bare: right,
-    bottom,
-    spill: spill !== null && spill.to > valued && spill.to === far ? { ...spill, within: right } : null,
-  };
 }
 
 /**

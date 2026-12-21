@@ -2,7 +2,8 @@
 import { FAINT, type PrintPages } from "@agentic-office/contracts";
 import { columnLetters, formatA1 } from "@agentic-office/types";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
-import { columnPoints, printEstimate } from "./estimate.ts";
+import { printEstimate } from "./estimate.ts";
+import { columnPoints } from "./measure.ts";
 import { splitOf, splitText } from "./split.ts";
 
 const span = (first: number, last: number): string =>

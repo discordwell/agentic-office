@@ -7,7 +7,8 @@
 // lies: its fills, borders and formats, and the rows and columns repeated on it, are not what it prints a page for.
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
 import { shownText } from "../regions/shown.ts";
-import { holds, printEstimate } from "./estimate.ts";
+import { printEstimate } from "./estimate.ts";
+import { holds } from "./measure.ts";
 
 export interface Band {
   readonly first: number;

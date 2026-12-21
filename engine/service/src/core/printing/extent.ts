@@ -1,0 +1,79 @@
+// How far a sheet prints: the last column and row with something on them, and the text that runs furthest past its own
+// column over the empty cells after it. A print area the sheet names wins.
+import { MAX_COLS, type CellAt } from "@agentic-office/types";
+import { shownText } from "../regions/shown.ts";
+import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
+import type { PrintEstimate } from "./estimate.ts";
+import { columnPoints, holds, textPoints } from "./measure.ts";
+
+/** How far right an unwrapped text runs over the empty cells after it; its own column when it does not. */
+export function runsTo(model: WorkbookModel, sheet: SheetModel, c: CellModel): number {
+  const cls = model.styles.classOf(c.xf);
+  const align = cls?.align.horizontal ?? null;
+  if (cls?.align.wrap === true || (align !== null && align !== "left" && align !== "general"))
+    return c.at.col;
+  if (c.input.kind !== "text" && c.cached?.kind !== "text") return c.at.col;
+  if (
+    sheet.merges.some(
+      (m) => c.at.row >= m.top && c.at.row <= m.bottom && c.at.col >= m.left && c.at.col <= m.right,
+    )
+  )
+    return c.at.col;
+  const need = textPoints(model, c, shownText(c, model).shown);
+  let col = c.at.col;
+  let have = columnPoints(sheet, col);
+  while (have < need && col < MAX_COLS && !holds(sheet.cells.get(c.at.row, col + 1)))
+    have += columnPoints(sheet, ++col);
+  return col;
+}
+
+export interface Extent {
+  /** The first column printed: 1, or a print area's left. */
+  readonly left: number;
+  readonly right: number;
+  /** The last column printed if no text ran past its cell. */
+  readonly bare: number;
+  readonly bottom: number;
+  readonly spill: PrintEstimate["spill"];
+}
+
+/** The sheet's own print area (_xlnm.Print_Area), when it names one range; Excel prints only that. */
+function printArea(model: WorkbookModel, sheet: SheetModel): Extent | null {
+  const name = model.names.find((n) => n.builtin === "print_area" && n.scope === sheet.key);
+  const ref = name?.refs.length === 1 ? name.refs[0] : undefined;
+  if (ref === undefined || (ref.kind !== "range" && ref.kind !== "cell")) return null;
+  const { left, right, bottom } = ref.range;
+  return { left, right, bare: right, bottom, spill: null };
+}
+
+/** The last column and row printed: cells, merges and charts, and text as far as it runs; a print area wins. */
+export function extentOf(model: WorkbookModel, sheet: SheetModel): Extent {
+  const area = printArea(model, sheet);
+  if (area !== null) return area;
+  let right = 1;
+  let bottom = 1;
+  let valued = 1;
+  let spill: { readonly at: CellAt; readonly to: number } | null = null;
+  for (const r of sheet.cells.rowNumbers())
+    for (const c of sheet.cells.row(r)) {
+      right = Math.max(right, c.at.col);
+      bottom = Math.max(bottom, r);
+      if (!holds(c)) continue;
+      valued = Math.max(valued, c.at.col);
+      const to = runsTo(model, sheet, c);
+      if (to > (spill?.to ?? c.at.col)) spill = { at: c.at, to };
+    }
+  for (const m of sheet.merges)
+    [right, bottom] = [Math.max(right, m.right), Math.max(bottom, m.bottom)];
+  for (const ch of sheet.charts)
+    if (ch.at !== null)
+      [right, bottom] = [Math.max(right, ch.at.right), Math.max(bottom, ch.at.bottom)];
+  const far = Math.max(right, spill?.to ?? 1);
+  return {
+    left: 1,
+    right: far,
+    bare: right,
+    bottom,
+    spill: spill !== null && spill.to > valued && spill.to === far ? { ...spill, within: right } : null,
+  };
+}
