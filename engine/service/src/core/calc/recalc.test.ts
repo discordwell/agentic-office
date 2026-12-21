@@ -109,28 +109,6 @@ describe("a batch's values and its receipt facts", () => {
     ]);
   });
 
-  test("a formula the batch reaches takes the engine's value though the engine worked its stored one out otherwise at open, and is named", async () => {
-    const b = sheet([
-      row(1, [
-        ["A1", "<v>1</v>"],
-        ["B1", "<f>A1+1</f><v>99</v>"],
-        ["C1", "<f>B1*2</f><v>198</v>"],
-      ]),
-    ]);
-    const engine = scripted({ "1!B1": num(2), "1!C1": num(4) });
-    const trust = (c: CellAt): Trust => (c.col === 2 ? "disagrees" : "agrees");
-    const r = await run(b, [at(1, 1, 1)], engine, trust);
-    const sheet1 = r.edits.find((e) => e.part === "/xl/worksheets/sheet1.xml");
-    const text = sheet1 !== undefined && "text" in sheet1 ? sheet1.text : "";
-    expect([
-      text.includes('<c r="B1"><f>A1+1</f><v>2</v></c>'),
-      text.includes('<c r="C1"><f>B1*2</f><v>4</v></c>'),
-      ran(r.facts).notComputed,
-      ran(r.facts).differed,
-      r.fullCalcOnLoad,
-    ]).toEqual([true, true, [], [{ at: "S!B1", stored: "99" }], true]);
-  });
-
   test("a spill the engine grew past its ref leaves the anchor and members not computed", async () => {
     const b = sheet([
       row(1, [

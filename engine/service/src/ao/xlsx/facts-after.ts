@@ -260,17 +260,6 @@ function regionLine(cells: readonly Regional[]): string | null {
   return `${named} ${one ? "reads" : "read"} "${first.text}", ${REGION[first.region]}: ${one ? "its value depends" : "their values depend"} on the reader's region, and ao shows what a US English Excel shows`;
 }
 
-type Differed = NonNullable<Extract<SheetApplied["recalc"], { ran: true }>["differed"]>[number];
-
-/** One line for the save: the formula cells that hold the engine's value where the file stored another at open. */
-function differedLine(cells: readonly Differed[]): string | null {
-  if (cells.length === 0) return null;
-  const one = cells.length === 1;
-  const named = cells.slice(0, 4).map((c) => `${c.at} (it stored ${c.stored})`);
-  const more = cells.length > 4 ? ` and ${cells.length - 4} more` : "";
-  return `${cells.length} formula ${one ? "cell holds" : "cells hold"} ao's own working, where the file's stored value and the engine's differed when the file opened: ${named.join(", ")}${more}. Excel works ${one ? "it" : "them"} out again when it opens the file.`;
-}
-
 export interface Facts {
   readonly moved: string[];
   readonly errors: string[];
@@ -285,8 +274,6 @@ export interface Facts {
   readonly follows: ReadonlySet<string>;
   /** Why a call's formulas were not worked out, when they were not. */
   readonly notRun: string[];
-  /** The line that names each formula cell holding the engine's value where the file stored another at open. */
-  readonly differed: string | null;
 }
 
 /**
@@ -307,7 +294,6 @@ export function factsAfter(
   const follows = new Set<string>();
   const notRun: string[] = [];
   const regional = new Map<string, Regional>();
-  const differed = new Map<string, Differed>();
   // Each cell's last writer among the calls, by its address.
   const wrote = new Map(applied.flatMap((a, k) => a.cells.map((c) => [c.at, k] as const)));
   for (const [k, a] of applied.entries()) {
@@ -327,8 +313,6 @@ export function factsAfter(
         else follows.delete(at);
       }
       for (const x of r.regional ?? []) regional.set(x.at, x);
-      // The value the file stored at open is the first call's: a later call sees the engine's own.
-      for (const x of r.differed ?? []) if (!differed.has(x.at)) differed.set(x.at, x);
     }
     const laid = layoutLines(a, after, printing, heights, looked.looks);
     readable.push(...laid.readable);
@@ -363,6 +347,5 @@ export function factsAfter(
     why,
     follows,
     notRun: once(notRun),
-    differed: differedLine([...differed.values()]),
   };
 }
