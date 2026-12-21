@@ -9,7 +9,16 @@ import { anchorOf, issue, lengthAt, need, type ParseKit } from "./parse-kit.ts";
 
 type Item = DeckTableInput["ops"][number];
 
-const VERBS = ["add", "addRow", "addColumn", "deleteRow", "deleteColumn", "moveRow", "table"] as const;
+const VERBS = [
+  "add",
+  "addRow",
+  "addColumn",
+  "deleteRow",
+  "deleteColumn",
+  "moveRow",
+  "colorCell",
+  "table",
+] as const;
 
 /** Rows of one width; a short row is refused rather than padded, so no cell lands in the wrong column. */
 export function rowsOf(rows: readonly (readonly string[])[], path: string): void {
@@ -110,13 +119,28 @@ function moveOp(k: ParseKit, o: Item, i: number): DeckOp {
   };
 }
 
+/** The cells a `like` or `colorsLike` names, one a cell of the op, or null for none sent. */
+function likes(k: ParseKit, o: Item, i: number, key: "like" | "colorsLike", n: number): (AnchorId | null)[] | null {
+  const sent = o[key];
+  if (sent === undefined) return null;
+  if (sent.length !== n) throw issue(`ops[${i}].${key}`, `${sent.length} looks`, `${n}, one per cell`);
+  return sent.map((a) => (a === null ? null : anchorOf(k, a)));
+}
+
+function colorOp(k: ParseKit, o: Item, i: number): DeckOp {
+  const like = likes(k, o, i, "like", 1);
+  if (like === null)
+    throw issue(`ops[${i}].like`, "no look", "[a cell whose fill and words' colour it takes], or [null] for none of its own");
+  const cell = { anchor: anchorOf(k, o.colorCell ?? ""), expect: expectOf(o, i) };
+  return { op: "edit_table", ...cell, edit: "color_cell", like: like[0] ?? null };
+}
+
 function addLineOp(k: ParseKit, o: Item, i: number, verb: "addRow" | "addColumn"): DeckOp {
   const beside = besideOf(o, i);
   const cells = o[verb] ?? [];
   if (cells.length === 0) throw issue(`ops[${i}].${verb}`, "no cells", "the new cells' text");
-  if (o.like !== undefined && o.like.length !== cells.length)
-    throw issue(`ops[${i}].like`, `${o.like.length} looks`, `${cells.length}, one per new cell`);
-  const like = o.like?.map((a) => (a === null ? null : anchorOf(k, a)));
+  const like = likes(k, o, i, "like", cells.length);
+  const colorsLike = likes(k, o, i, "colorsLike", cells.length);
   return {
     op: "edit_table",
     anchor: anchorOf(k, beside),
@@ -124,7 +148,8 @@ function addLineOp(k: ParseKit, o: Item, i: number, verb: "addRow" | "addColumn"
     edit: verb === "addRow" ? "add_row" : "add_column",
     where: o.after === undefined ? "before" : "after",
     cells,
-    ...(like === undefined ? {} : { like }),
+    ...(like === null ? {} : { like }),
+    ...(colorsLike === null ? {} : { colorsLike }),
   };
 }
 
@@ -221,12 +246,16 @@ function tableOp(k: ParseKit, o: Item, i: number): DeckOp {
       "alt text beside an op that makes no table",
       "alt with add, or deck.picture's alt for a table there is",
     );
-  if (o.like !== undefined && verb !== "addRow" && verb !== "addColumn")
+  const adds = verb === "addRow" || verb === "addColumn";
+  if (o.like !== undefined && !adds && verb !== "colorCell")
     throw issue(`ops[${i}].like`, "looks beside an op that adds no row or column", "like with addRow or addColumn");
+  if (o.colorsLike !== undefined && !adds)
+    throw issue(`ops[${i}].colorsLike`, "colours beside an op that adds no row or column", "colorsLike with addRow or addColumn");
   if (verb === "table") return sizeOp(k, o, i);
   if (verb === "add") return addOp(k, o, i);
   if (verb === "deleteRow" || verb === "deleteColumn") return deleteOp(k, o, i, verb);
   if (verb === "moveRow") return moveOp(k, o, i);
+  if (verb === "colorCell") return colorOp(k, o, i);
   return addLineOp(k, o, i, verb);
 }
 

@@ -12,6 +12,7 @@ import { rowAdds } from "./diff-row.ts";
 import { tableChanges, type CellBase } from "./diff-table.ts";
 import { tableBox, tableHeight, tableWidths } from "./diff-table-box.ts";
 import { withEmphasis } from "./emphasis.ts";
+import type { CodedColumn } from "./states.ts";
 import { putBacks, putsBack } from "./put-back.ts";
 import type { CopiedCells } from "./repeats.ts";
 import type { UsualBack } from "./usual-colours.ts";
@@ -31,6 +32,8 @@ export interface PieceCtx {
   readonly cellsNow: ReadonlyMap<string, string>;
   /** The cells a new row's or column's were copied from with their anchors (repeats.ts). */
   readonly copied: CopiedCells;
+  /** The columns of the base's tables whose cells' colours go with their words (states.ts). */
+  readonly coded: readonly CodedColumn[];
   /** deck.md's usual colours of a text piece, `words X on Y`, which a line that names none has. */
   readonly usual: string | null;
   /** What a line that names no colours asks of a piece whose line names some, by its anchor (usual-colours.ts). */

@@ -18,6 +18,7 @@ import { unitAt, type Unit } from "../units.ts";
 import type { DeckWork } from "../work.ts";
 import * as G from "./grid.ts";
 import { merged, rowMove } from "./move.ts";
+import { cellColoured } from "./recolour.ts";
 import { newCells } from "./new-cells.ts";
 import { asDrawn, gridSized, type Fit, type Sized } from "./fit.ts";
 import { gridOf, type Holder } from "./grid-read.ts";
@@ -246,16 +247,18 @@ export function planEditTable(
   const at = G.placeOf(h.grid, u.body.cell ?? [0, 0]);
   if (at === null)
     return { code: "batch_overlap", first: h.index, second: index, anchor: op.anchor };
+  if (op.edit === "color_cell") return cellColoured(w, h, op, at, index);
   return op.edit === "add_row" || op.edit === "delete_row" || op.edit === "move_row"
     ? rowEdit(w, h, op, at, index)
     : columnEdit(w, h, op, at, index);
 }
 
-const headerOnly = (h: Held): boolean =>
-  h.header !== null &&
+/** Only its header marked, as PowerPoint's own box for it does, or its cells' colours set: its sizes stay as drawn. */
+const looksOnly = (h: Held): boolean =>
   h.fit === null &&
   h.sizePt === null &&
   h.height === null &&
+  h.grid.rows.length === h.read.length &&
   h.grid.rows.every((r, i) => r.origin === i);
 
 /** Every cell of the grid at its new text size, each row then free to be as tall as its text at that size. */
@@ -311,8 +314,7 @@ export function finishTables(w: DeckWork): RefusalReason | null {
     const drawn = drawnWith(w, h.slide, first.xml, () => undefined, first);
     if (typeof drawn === "string")
       return { code: "core_fault", guard: "post_write_check", id: drawn };
-    // A header row marked alone leaves every row and column as drawn, as PowerPoint's Header Row box does.
-    const measured = headerOnly(h) ? asDrawn(h.grid) : gridSized(w, h, drawn);
+    const measured = looksOnly(h) ? asDrawn(h.grid) : gridSized(w, h, drawn);
     if ("code" in measured) return measured;
     const sized = heightTaken(w, h, drawn, measured);
     if ("code" in sized) return sized;

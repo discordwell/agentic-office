@@ -15,6 +15,8 @@ export interface Change {
   readonly at: At;
   /** The receipt's words for it when written: `{z7f1bp}: "Plan (slide 9)" → "Plan (slide 10)"`. */
   readonly what: string;
+  /** What the receipt says, under a written change's words, to write for what the change left open. */
+  readonly then?: string;
   readonly tool: DeckTool;
   /** One wire op: an edit, a target, an op, or a whole call's input for a tool that takes one op a call. */
   readonly op: Readonly<Record<string, unknown>>;

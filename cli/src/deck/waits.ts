@@ -57,6 +57,7 @@ function whyHeld(c: Change, held: readonly string[], holds: Holds): string {
     const line = at === undefined ? "the row's line" : `the row's line on ${where(at)}`;
     return `${line}, which moves {${held[0] ?? ""}} here, is not written, so its colour is not set either: fix that line, then save again`;
   }
+  if ("colorCell" in c.op) return "the cell's words are not written, so its colours stay too: fix that line, then save again";
   if (c.tool === "deck.slides" && "delete" in c.op) {
     const at = holds.get(held[0] ?? "");
     const line = at === undefined ? "another file" : where(at);

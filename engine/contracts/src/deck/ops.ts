@@ -180,7 +180,9 @@ const TableOpSchemas = [
     where: z.enum(["before", "after"]),
     cells: z.array(z.string()).min(1),
     like: opt(z.array(z.nullable(AnchorIdSchema))),
+    colorsLike: opt(z.array(z.nullable(AnchorIdSchema))),
   }),
+  z.strictObject({ ...EditTable, edit: z.literal("color_cell"), like: z.nullable(AnchorIdSchema) }),
   z.strictObject({
     ...EditTable,
     edit: z.enum(["delete_row", "delete_column"]),

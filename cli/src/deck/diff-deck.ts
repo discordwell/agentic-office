@@ -10,6 +10,7 @@ import {
 import { change, q, type Change, type Problem } from "./change.ts";
 import { keptInOrder } from "./diff-paras.ts";
 import { cellsOf, cellsUnder } from "./diff-table.ts";
+import { codedColumns } from "./states.ts";
 import { footerWords, footSet, footerSet, propChanges, readOnlyLines, sizeChange, withFooter } from "./diff-props.ts";
 import { themeChanges } from "./diff-theme.ts";
 import { parasOf, slideChanges, titleIn } from "./diff-slide.ts";
@@ -171,6 +172,10 @@ export function folderDiff(
   );
   const cells = cellsOf([...baseDocs].map(([file, d]) => ({ file, doc: d.doc })));
   const cellsNow = cellsUnder(read.map((x) => x.doc));
+  // A table deleted from a slide that stays is gone before the rows of others are written, a deleted slide's is not.
+  const coded = codedColumns([...baseDocs].map(([file, d]) => ({ file, doc: d.doc }))).filter((x) =>
+    x.cells.some((y) => piecesNow.has(y.of?.table ?? "") || deleted.has(baseDocs.get(y.of?.file ?? "")?.slide ?? "")),
+  );
   const paras = parasOf(baseDocs, known.bullets);
   const gone = new Set(
     [...paras.keys()].filter((a) => !present.has(a) && !deleted.has(paras.get(a)?.slide ?? "")),
@@ -208,6 +213,7 @@ export function folderDiff(
       cells,
       cellsNow,
       copied,
+      coded,
       piecesNow,
       onNew,
       homes,

@@ -160,7 +160,7 @@ export function deckReceipt(x: ReceiptOf): string {
   const head = headOf(x, refused.length);
   const written = sent.written
     .filter((c) => c.quiet !== true)
-    .map((c) => `- ${where(c.at)}: ${c.what}`);
+    .map((c) => `- ${where(c.at)}: ${c.what}${c.then === undefined ? "" : `\n  ${c.then}`}`);
   const shown =
     written.length > LISTED
       ? [

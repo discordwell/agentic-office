@@ -168,6 +168,10 @@ export const FILLS: readonly string[] = [
   "pattFill",
   "grpFill",
 ];
+/** CT_TableCellProperties' children in the schema's order. */
+export const TCPR_KIDS: readonly string[] = ["lnL", "lnR", "lnT", "lnB", "lnTlToBr", "lnBlToTr", "cell3D"]
+  .concat(FILLS)
+  .concat(["headers", "extLst"]);
 /** CT_TextParagraphProperties' attributes and children in the schema's order. */
 export const PPR_ATTRS: readonly string[] = [
   "marL",

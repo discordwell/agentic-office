@@ -2,53 +2,20 @@
 // its runs and its end mark, as PowerPoint writes a table's cells, so an empty one keeps it): the cell's it is put
 // beside, the cell's its `like` names, of the same table (one a batch's earlier op deleted too) or of another table of
 // the deck (a row moved here keeps its cells' looks), or, for a null there, the plain look, the cell beside's with no
-// fill and no words' colour of its own, which the table's style then gives.
+// fill and no words' colour of its own, which the table's style then gives. Its `colorsLike` names a cell of the deck
+// whose fill and words' colour alone it takes in place of that look's (cell-colours.ts).
 import type { Mark, RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, OpId, TableOp } from "@agentic-office/types";
-import { prefixFor } from "../../deck-refs/run-rels.ts";
-import { A, R } from "../../pml/xml.ts";
 import { attrOf } from "../el.ts";
 import { givenAt } from "../marks.ts";
 import { unitAt } from "../units.ts";
 import type { DeckWork } from "../work.ts";
 import { cellXml } from "./cells.ts";
 import type * as G from "./grid.ts";
-import { cellLookAt, plainLook, type CellLook } from "./look.ts";
+import { coloursOf, lookElsewhere, lookIn, PLAIN } from "./cell-colours.ts";
+import type { CellLook } from "./look.ts";
 
 type AddLine = Extract<TableOp, { op: "edit_table"; edit: "add_row" | "add_column" }>;
-
-const notCell = (path: string, like: AnchorId, why: string): RefusalReason => ({
-  code: "invalid_input",
-  issues: [
-    {
-      path,
-      problem: `{${like}} ${why}`,
-      expected: "a cell of a table of this deck, or null for the plain look",
-      didYouMean: null,
-    },
-  ],
-});
-
-/**
- * The look of a cell of another table of the deck, written in the DrawingML prefix `a` (with its colon) as the new
- * cell is; a look that names a part by relationship stays with its own slide.
- */
-function lookElsewhere(w: DeckWork, like: AnchorId, a: string, path: string): CellLook | RefusalReason {
-  const found = unitAt(w.bound, like);
-  if (!found.ok || found.value.kind !== "cell") return notCell(path, like, "is no table cell");
-  const u = found.value;
-  const [r, c] = u.body.cell ?? [0, 0];
-  const cell = u.piece.table?.rows[r]?.cells[c];
-  const t = w.plan.tokens(u.slide.part);
-  if (cell === undefined) return notCell(path, like, "is no table cell");
-  const look = cellLookAt(t, cell);
-  const rel = prefixFor(t, R);
-  const linked =
-    rel !== null && [look.tcPr, look.bodyPr, look.lstStyle].some((x) => x?.includes(` ${rel}:`) === true);
-  if (`${prefixFor(t, A) ?? ""}:` !== a || linked)
-    return notCell(path, like, "has a look written for its own slide alone, such as a picture fill");
-  return look;
-}
 
 /**
  * The look a new cell takes: the one `like` names, of a cell of the grid now or as the batch read it, or of another
@@ -62,9 +29,21 @@ function lookOf(
   at: { readonly a: string; readonly path: string },
 ): CellLook | null | RefusalReason {
   if (like === undefined) return beside?.look ?? null;
-  if (like === null) return beside?.look == null ? null : plainLook(beside.look);
+  if (like === null) return beside?.look == null ? null : lookIn(beside.look, PLAIN, at.a);
   const cell = rows.flatMap((r) => r.cells).find((x) => x.anchor === like);
   return cell === undefined ? lookElsewhere(w, like, at.a, at.path) : cell.look;
+}
+
+/** The look in the colours of the cell `like` names, or as it is for none. */
+function inColours(
+  w: DeckWork,
+  look: CellLook | null,
+  like: AnchorId | null | undefined,
+  at: { readonly a: string; readonly path: string },
+): CellLook | null | RefusalReason {
+  if (like == null || look === null) return look;
+  const from = lookElsewhere(w, like, at.a, at.path);
+  return "code" in from ? from : lookIn(look, coloursOf(from), at.a);
 }
 
 /** The marks the line of the cell `anchor` names leaves unprinted; null for no cell of the deck. */
@@ -103,7 +82,9 @@ export function newCells(
   const out: G.GridCell[] = [];
   const rows = [...g.rows, ...at.read];
   for (const [k, text] of op.cells.entries()) {
-    const look = lookOf(w, rows, op.like?.[k], beside[k], { a, path: `ops[${at.index}].like[${k}]` });
+    const base = lookOf(w, rows, op.like?.[k], beside[k], { a, path: `ops[${at.index}].like[${k}]` });
+    if (base !== null && "code" in base) return base;
+    const look = inColours(w, base, op.colorsLike?.[k], { a, path: `ops[${at.index}].colorsLike[${k}]` });
     if (look !== null && "code" in look) return look;
     // Its words with no mark keep the copied cell's unprinted marks only, not a lead-in's bold its line prints.
     const named = op.like?.[k];

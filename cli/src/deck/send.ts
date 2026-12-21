@@ -10,6 +10,7 @@ import { OPS_KEY, stepOf, TOOL_ORDER, type Change, type Step } from "./change.ts
 import type { DeckTool, DeckTurn } from "./engine.ts";
 import { pieceNames, resolvedText, slideNames } from "./made-names.ts";
 import { joinedWhy, reasonOf } from "./reasons.ts";
+import { rounds } from "./rounds.ts";
 import { andCarried, waited, type Holds } from "./waits.ts";
 
 /** Ops a call sends at most: a deck call holds up to 400. */
@@ -194,27 +195,6 @@ async function call(
       });
     left = left.filter((_, i) => i !== k);
   }
-}
-
-/**
- * Changes in rounds where no two name the same target, since a call refuses two ops on one unit; a change goes after
- * the last round that names one of its units, so a line moved after another that moves goes once that one has.
- */
-function rounds(changes: readonly Change[]): Change[][] {
-  const out: { changes: Change[]; targets: Set<string> }[] = [];
-  for (const c of changes) {
-    // Every unit an op names counts: a bullet moved after another and that other's level are two ops on it.
-    const names = c.anchors.filter((a) => a !== "");
-    const last = out.findLastIndex((x) => names.some((a) => x.targets.has(a)));
-    let r = out[last + 1];
-    if (r === undefined) {
-      r = { changes: [], targets: new Set() };
-      out.push(r);
-    }
-    r.changes.push(c);
-    for (const a of names) r.targets.add(a);
-  }
-  return out.map((r) => r.changes);
 }
 
 /**

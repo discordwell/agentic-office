@@ -38,6 +38,20 @@ export type TableOp =
        * beside's with no fill of its own. With none, each takes the look of the cell it is put beside.
        */
       readonly like?: readonly (AnchorId | null)[];
+      /**
+       * Per new cell, the cell of the deck whose fill and words' colour it takes in place of its look's, or null for
+       * its look's own.
+       */
+      readonly colorsLike?: readonly (AnchorId | null)[];
+    }
+  | {
+      readonly op: "edit_table";
+      /** The cell whose fill and words' colour are set, its words and all else of its look as they are. */
+      readonly anchor: AnchorId;
+      readonly expect: string;
+      readonly edit: "color_cell";
+      /** The cell of the deck whose fill and words' colour it takes, or null for none of its own. */
+      readonly like: AnchorId | null;
     }
   | {
       readonly op: "edit_table";

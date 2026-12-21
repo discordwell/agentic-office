@@ -17,7 +17,7 @@ export interface DeckFillTable {
   readonly alt?: string;
 }
 
-/** Exactly one verb field per op: add, addRow, addColumn, deleteRow, deleteColumn, moveRow or table. */
+/** Exactly one verb field per op: add, addRow, addColumn, deleteRow, deleteColumn, moveRow, colorCell or table. */
 export interface DeckTableInput {
   readonly doc?: string;
   readonly base: number;
@@ -40,12 +40,20 @@ export interface DeckTableInput {
     /**
      * With addRow or addColumn, per new cell, a cell of this table or another whose look (fill and all) it takes, or
      * null for the plain look, with no fill of its own; with none, each takes the look of the cell it is put beside.
+     * With colorCell, one: the cell whose fill and words' colour it takes, or null for none of its own.
      */
     readonly like?: readonly (string | null)[];
+    /**
+     * With addRow or addColumn, per new cell, a cell of the deck whose fill and words' colour it takes in place of its
+     * look's, or null for its look's own.
+     */
+    readonly colorsLike?: readonly (string | null)[];
     readonly deleteRow?: string;
     readonly deleteColumn?: string;
     /** A cell of a row to move beside the row of `after` or `before`, its cells as they are. */
     readonly moveRow?: string;
+    /** A cell whose fill and words' colour are set as `like` says, its words as they are. */
+    readonly colorCell?: string;
     readonly table?: string;
     readonly fit?: "content";
     readonly width?: Length;
@@ -82,9 +90,11 @@ export const DeckTableInputSchema: Schema<DeckTableInput> = z.strictObject({
       addRow: opt(z.array(z.string())),
       addColumn: opt(z.array(z.string())),
       like: opt(z.array(z.nullable(z.string()))),
+      colorsLike: opt(z.array(z.nullable(z.string()))),
       deleteRow: opt(z.string()),
       deleteColumn: opt(z.string()),
       moveRow: opt(z.string()),
+      colorCell: opt(z.string()),
       table: opt(z.string()),
       fit: opt(z.literal("content")),
       width: opt(length),

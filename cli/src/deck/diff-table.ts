@@ -16,7 +16,9 @@ import {
 import { beforeAfter, change, q, type At, type Change, type Problem } from "./change.ts";
 import { withEmphasis } from "./emphasis.ts";
 import { cellsKey, type CopiedCells } from "./repeats.ts";
-import { movedLook, rowLook } from "./row-look.ts";
+import { statesFollowed, type Reworded } from "./cell-look.ts";
+import { movedLook, rowLook, type Own } from "./row-look.ts";
+import type { CodedColumn } from "./states.ts";
 import { rowMoves } from "./row-order.ts";
 import { reordered } from "./column-order.ts";
 
@@ -72,6 +74,8 @@ interface TableCtx {
   readonly cellsNow: ReadonlyMap<string, string>;
   /** The cells a new row's or column's were copied from with their anchors (repeats.ts). */
   readonly copied: CopiedCells;
+  /** The columns of the deck's tables whose cells' colours go with their words. */
+  readonly coded: readonly CodedColumn[];
 }
 
 /** A row moved here from another table: its cells' anchors, each cell's own or null, and the table they are of. */
@@ -148,14 +152,15 @@ function ownCell(
   return own === null || present.has(own) ? null : own;
 }
 
-/** Each cell's changed words; a cell whose anchor is none of the table's is named, not written. */
+/** Each cell's changed words, those it writes returned; a cell whose anchor is none of the table's is named, not written. */
 function cellEdits(
   c: TableCtx,
   base: readonly RowNode[],
   now: readonly RowNode[],
   out: Change[],
   problems: Problem[],
-): void {
+): Reworded[] {
+  const reworded: Reworded[] = [];
   const old = new Map(base.flatMap((r) => r.cells.map((x) => [x.anchor ?? "", x.text] as const)));
   const present = new Set(
     now.flatMap((r) => r.cells.flatMap((x) => (x.anchor === null ? [] : [x.anchor]))),
@@ -174,19 +179,16 @@ function cellEdits(
       const anchor = x.anchor ?? ownCell(base, r, k, present);
       const before = anchor === null ? undefined : old.get(anchor);
       if (anchor === null || before === undefined || before === x.text) continue;
-      if (before === "")
-        out.push(
-          change(
-            at,
-            `{${anchor}}: ${q(x.text)}`,
-            "doc.insert",
-            { anchor, where: "start", blocks: [{ text: x.text }] },
-            [anchor],
-            c.slide,
-          ),
-        );
-      else out.push(...cellEdit(c, at, anchor, [before, x.text], problems));
+      const insert = { anchor, where: "start", blocks: [{ text: x.text }] };
+      const edits =
+        before === ""
+          ? [change(at, `{${anchor}}: ${q(x.text)}`, "doc.insert", insert, [anchor], c.slide)]
+          : cellEdit(c, at, anchor, [before, x.text], problems);
+      if (edits.length === 0) continue;
+      out.push(...edits.map((e) => ({ ...e, carries: [anchor] })));
+      reworded.push({ at, anchor, before, after: x.text });
     }
+  return reworded;
 }
 
 const PARA = " ¶ ";
@@ -331,19 +333,26 @@ function rowOps(
     const from = moved.get(r.line);
     const whence =
       from === undefined ? "" : `, moved from {${from.from.table}} in ${from.from.file}`;
-    const at = { where, stay: present };
-    const own = c.copied.get(cellsKey(c.file, r.line));
+    const at = { where, stay: present, others: c.coded };
+    // The cells this row's were moved or copied from, with their words there.
+    const cellsAs = (own: readonly (string | null)[]): Own[] =>
+      own.map((anchor) => ({ anchor, text: c.cells.get(anchor ?? "")?.text ?? "" }));
+    const copies = c.copied.get(cellsKey(c.file, r.line));
     const look =
-      from === undefined ? rowLook(c, near, cells, { ...at, copies: own }) : movedLook(c.piece, near, from.own, at);
+      from === undefined
+        ? rowLook(c, near, cells, { ...at, copies: copies === undefined ? undefined : cellsAs(copies) })
+        : movedLook(c, near, cells, cellsAs(from.own), at);
     const like = look.like === undefined ? {} : { like: look.like };
-    const added = change(
+    const colorsLike = look.colorsLike === undefined ? {} : { colorsLike: look.colorsLike };
+    const row = change(
       { file: c.file, line: r.line },
       `row added: ${q(cells.join(" | "))}${whence}${look.said === "" ? "" : `, ${look.said}`}`,
       "deck.table",
-      { addRow: cells, [where]: ref.anchor, expect: wordsOf(ref), ...like },
+      { addRow: cells, [where]: ref.anchor, expect: wordsOf(ref), ...like, ...colorsLike },
       [ref.anchor],
       c.slide,
     );
+    const added = look.then === "" ? row : { ...row, then: look.then };
     const ch = from === undefined ? added : { ...added, carries: from.anchors };
     if (where === "after") afters.unshift(ch);
     else out.push(ch);
@@ -371,7 +380,7 @@ export function tableChanges(
     moved.set(r.line, m);
     return { ...r, cells: r.cells.map((x) => ({ ...x, anchor: null })) };
   });
-  cellEdits(c, base, now, out, problems);
+  const reworded = cellEdits(c, base, now, out, problems);
   const col = columnChange(base, now);
   const width = base[0]?.cells.length ?? 0;
   const ragged = now.some(
@@ -383,6 +392,7 @@ export function tableChanges(
       at: { file: c.file, line: now.find((r) => r.cells.length !== width)?.line ?? null },
       why: `the rows of {${c.table}} no longer have ${width} cells each: add cells, or delete them, at the same places in every row, each place a column`,
     });
+  out.push(...statesFollowed({ ...c, others: c.coded }, reworded));
   rowOps(c, base, now, moved, out);
   return out;
 }

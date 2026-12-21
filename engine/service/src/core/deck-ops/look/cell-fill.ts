@@ -3,16 +3,12 @@
 // its text.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { OpId } from "@agentic-office/types";
-import { FILLS, readEl, withKid, writeEl } from "../../deck-write/el.ts";
+import { FILLS, readEl, TCPR_KIDS, withKid, writeEl } from "../../deck-write/el.ts";
 import type { Unit } from "../../deck-write/units.ts";
 import { A, kid } from "../../pml/xml.ts";
 import { elementRange, tagName } from "../../xml/access.ts";
 import { paintXml, type Paint } from "./sets.ts";
 import type { LookWork } from "./work.ts";
-
-const TCPR_KIDS = ["lnL", "lnR", "lnT", "lnB", "lnTlToBr", "lnBlToTr", "cell3D"]
-  .concat(FILLS)
-  .concat(["headers", "extLst"]);
 
 type Cell = Extract<Unit, { kind: "cell" }>;
 

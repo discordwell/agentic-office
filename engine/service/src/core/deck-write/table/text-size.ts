@@ -1,6 +1,7 @@
-// A table cell's text at one size, as PowerPoint writes a table whose text was set to one size: the a:rPr of every
-// run, line break and field and the a:endParaRPr of every paragraph state its sz (ECMA-376 Part 1, 21.1.2.3.9 and
-// 21.1.2.2.3), each made where the cell has none, so an empty cell's line is as tall as a written one's.
+// A property on all of a table cell's text, as PowerPoint writes a cell whose text was set whole: the a:rPr of every
+// run, line break and field and the a:endParaRPr of every paragraph state it (ECMA-376 Part 1, 21.1.2.3.9 and
+// 21.1.2.2.3), each made where the cell has none. Its size is one (sz), so an empty cell's line is as tall as a
+// written one's; its colour another (cell-colours.ts).
 import { A } from "../../pml/xml.ts";
 import { attributesOf, localName, namespaceOf, tagName } from "../../xml/access.ts";
 import { spliceXml, type XmlSplice } from "../../xml/patch.ts";
@@ -44,17 +45,27 @@ export function declarationsAt(t: XmlTokens, i: number): string {
 }
 
 /**
- * The a:tc's XML with every run's, break's and field's a:rPr and every paragraph's a:endParaRPr at `pt` points,
- * their other attributes and children as written. `a` is the slide's DrawingML prefix with its colon, "" for the
- * default namespace; `declarations` those in scope at the table (declarationsAt).
+ * An a:tc's XML with the splices `edits` finds in its tokens. `declarations` are the namespaces in scope at the table
+ * (declarationsAt).
  */
-export function cellAtSize(xml: string, a: string, declarations: string, pt: number): string {
-  const sz = String(Math.round(pt * 100));
+export function cellEdited(
+  xml: string,
+  declarations: string,
+  edits: (t: XmlTokens) => readonly XmlSplice[],
+): string {
   const open = `<cell${declarations}>`;
   const read = tokenizeXml(`${open}${xml}</cell>`);
   if (!read.ok) throw new RangeError(`a table cell does not read: ${read.fault.detail}`);
   const t = read.tokens;
-  const sized = (el: El): string => writeEl(withAttr(el, "sz", sz, RPR_ATTRS));
+  return spliceXml(t.source, [...edits(t)]).slice(open.length, -"</cell>".length);
+}
+
+/**
+ * Every run's, break's and field's a:rPr and every paragraph's a:endParaRPr of a cell's tokens as `set` gives it, one
+ * made where there is none and `set` puts something in it. `a` is the slide's DrawingML prefix with its colon, "" for
+ * the default namespace.
+ */
+export function onText(t: XmlTokens, a: string, set: (el: El) => El): XmlSplice[] {
   const out: XmlSplice[] = [];
   for (let i = 0; i < t.count; i++) {
     if (!isTag(t, i) || namespaceOf(t, i) !== A) continue;
@@ -63,11 +74,19 @@ export function cellAtSize(xml: string, a: string, declarations: string, pt: num
     if (local === null) continue;
     const own = childNamed(t, i, local);
     if (own < 0) {
-      out.push(holding(t, i, sized(newEl(`${a}${local}`)), local === "rPr" ? "first" : "last"));
+      const made = set(newEl(`${a}${local}`));
+      if (made.attrs.length + made.kids.length === 0) continue;
+      out.push(holding(t, i, writeEl(made), local === "rPr" ? "first" : "last"));
       continue;
     }
     const to = t.start[(t.pair[own] ?? own) + 1] ?? 0;
-    out.push({ from: t.start[own] ?? 0, to, text: sized(readEl(t, own)) });
+    out.push({ from: t.start[own] ?? 0, to, text: writeEl(set(readEl(t, own))) });
   }
-  return spliceXml(t.source, out).slice(open.length, -"</cell>".length);
+  return out;
+}
+
+/** The a:tc's XML with all its text at `pt` points, the other attributes and children of its properties as written. */
+export function cellAtSize(xml: string, a: string, declarations: string, pt: number): string {
+  const sz = String(Math.round(pt * 100));
+  return cellEdited(xml, declarations, (t) => onText(t, a, (el) => withAttr(el, "sz", sz, RPR_ATTRS)));
 }
