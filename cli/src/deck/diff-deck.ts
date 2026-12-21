@@ -11,7 +11,7 @@ import {
 import { change, q, unanchored, type Change, type Problem } from "./change.ts";
 import { keptInOrder } from "./diff-paras.ts";
 import { cellsOf, cellsUnder } from "./diff-table.ts";
-import { footerSet, propChanges, readOnlyLines, sizeChange, withFooter } from "./diff-props.ts";
+import { footerSet, footerWords, propChanges, readOnlyLines, sizeChange, withFooter } from "./diff-props.ts";
 import { themeChanges } from "./diff-theme.ts";
 import { parasOf, slideChanges, titleIn } from "./diff-slide.ts";
 import { knownOf, type DeckBase, type SlideBase } from "./folder.ts";
@@ -207,6 +207,7 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
   ];
   readOnlyLines(base.files["deck.md"] ?? "", files.get("deck.md"), problems);
   const footer = footerSet(deckMd, files.get("deck.md"));
+  const footerNow = footerWords(deckMd, files.get("deck.md"));
   const sides: Staying[] = [];
   for (const x of staying) {
     const s = x.slide;
@@ -228,6 +229,7 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
       held,
       usual: usual === undefined ? null : `words ${usual}`,
       behind: behindOf(deckMd),
+      footer: footerNow,
     };
     const was = footer === null ? b.doc : withFooter(b.doc, x.doc, footer);
     changes.push(...slideChanges(ctx, was, x.doc, problems));
@@ -293,7 +295,8 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
             : before === undefined
               ? ""
               : `, after the new slide ${q(before)}`;
-    const made = newSlide(x.file, x.doc, { ...base, gets, behind: behindOf(deckMd), held }, problems, where);
+    const placing = { ...base, gets, footer: footerNow, behind: behindOf(deckMd), held };
+    const made = newSlide(x.file, x.doc, placing, problems, where);
     // A row or paragraph moved onto a new slide is deleted where it was only with the slide's add.
     const onIt = [
       ...anchorsUnder(x.doc.pieces),

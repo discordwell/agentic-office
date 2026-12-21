@@ -116,7 +116,6 @@ function notNew(p: PieceNode, foreign: boolean, layout: string, base: Placing): 
   const { layouts } = base;
   const name = p.label.split(" · ")[0] ?? "";
   const anchor = `{${p.anchor ?? ""}}`;
-  if (COMES.has(name)) return comesWhy(name, layout, base);
   if (isPlace(name, layouts))
     return `${anchor} is ${foreign ? "no anchor of this deck" : "a piece of another slide"}, and ${noPlace(name, layout, layouts)}`;
   return foreign
@@ -144,12 +143,25 @@ function foreignSaid(lines: readonly Unanchored[]): string {
   return `; ${named} ${is} of this deck: ${read} read as new pieces without ${them}${placed}`;
 }
 
-/** A new slide's lines: its placeholders' fill, the pieces blocks that go with its content, its other new pieces. */
+/** The add's words for the number, date and footer lines that ask what the slide gets with its layout; "" for none. */
+function comesSaid(lines: readonly string[]): string {
+  const names = [...new Set(lines)];
+  if (names.length === 0) return "";
+  const one = names.length === 1;
+  const list = one ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
+  return `; its ${list} ${one ? "comes" : "come"} with the layout, ${one ? "its line" : "their lines"} now the slide's own`;
+}
+
+/**
+ * A new slide's lines: its placeholders' fill, the pieces blocks that go with its content, its other new pieces, and
+ * the number, date and footer it gets that its lines ask.
+ */
 interface Lines {
   readonly fill: Record<string, FillValue>;
   readonly pieces: PieceNode[];
   readonly others: PieceNode[];
   readonly unanchored: Unanchored[];
+  readonly comes: string[];
 }
 
 function linesOf(
@@ -161,12 +173,19 @@ function linesOf(
 ): Lines {
   const { layouts } = base;
   const places = layouts[layout] ?? [];
-  const out: Lines = { fill: {}, pieces: [], others: [], unanchored: [] };
+  const out: Lines = { fill: {}, pieces: [], others: [], unanchored: [], comes: [] };
   const foreign = new Set(doc.foreign);
   for (const s of doc.strays) problems.push({ at: { file, line: s.line }, why: s.why });
   // Pieces blocks right after the content's are one op with it, as a run of them is on a slide that exists.
   let run = false;
   for (const piece of doc.pieces) {
+    const name = piece.label.split(" · ")[0] ?? "";
+    if (COMES.has(name)) {
+      const why = comesWhy(name, layout, base, piece.text ?? "");
+      if (why === null) out.comes.push(name);
+      else problems.push({ at: { file, line: piece.line, lines: blockLines([piece]) }, why });
+      continue;
+    }
     const theirs = piece.anchor !== null && foreign.has(piece.anchor);
     const p = asNew(piece, places, theirs);
     if (p === null) {
@@ -191,9 +210,7 @@ function linesOf(
     if (!places.includes(p.label)) {
       problems.push({
         at: { file, line: p.line, lines: blockLines([p]) },
-        why: COMES.has(p.label)
-          ? comesWhy(p.label, layout, base)
-          : noPlace(p.label, layout, layouts, base.held?.get(p.label)),
+        why: noPlace(p.label, layout, layouts, base.held?.get(p.label)),
       });
       continue;
     }
@@ -231,14 +248,14 @@ export function newSlide(
     return { add: null, follow: [], title: "untitled" };
   }
   const token = newToken(file);
-  const { fill, pieces, others, unanchored } = linesOf(file, doc, layout, base, problems);
+  const { fill, pieces, others, unanchored, comes } = linesOf(file, doc, layout, base, problems);
   const notes = (doc.notes?.paras ?? []).map((x) => x.text).join("\n");
   const title = typeof fill.title === "string" ? fill.title : null;
   // Its section is set with the deck's others once every slide is in place (sections.ts).
   const named = title === null ? "" : `: ${q(title)}`;
   const add = change(
     at,
-    `slide added from layout "${layout}"${named}${where}${foreignSaid(unanchored)}`,
+    `slide added from layout "${layout}"${named}${where}${foreignSaid(unanchored)}${comesSaid(comes)}`,
     "deck.slides",
     { add: layout, fill, ...(notes === "" ? {} : { notes }) },
     [],

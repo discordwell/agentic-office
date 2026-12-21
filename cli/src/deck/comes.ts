@@ -1,7 +1,9 @@
 // A slide's number, date and footer: the placeholders a slide gets as a save adds it, which no line fills. A new slide
 // takes those the nearest slide of its layout shows, before it first; with none, those of its layout its master turns
 // on (the header's `comes`), the footer too once the same save sets deck.md's `footer:`, which turns footers on (the
-// engine's deck-ops/slides/add.ts and look/footer.ts). A save adds none to a slide that stands, whatever its layout.
+// engine's deck-ops/slides/add.ts and look/footer.ts). A new slide's line of one it gets, with the words it gets, asks
+// nothing a save does not do: the slide's own line takes its place. A save adds none to a slide that stands, whatever
+// its layout.
 import type { SlideDoc } from "@agentic-office/service/ao/deck";
 import { q } from "./change.ts";
 import type { DeckBase } from "./folder.ts";
@@ -14,6 +16,8 @@ type Layouts = Readonly<Record<string, readonly string[]>>;
 /** The base's layouts, and the number, date and footer the new slide gets (null: the base does not say). */
 export type Placing = Pick<DeckBase, "layouts" | "footers"> & {
   readonly gets: ReadonlySet<string> | null;
+  /** The words a new slide's footer shows: deck.md's `footer:` as this save leaves it. */
+  readonly footer: string;
   /** What deck.md says is behind a text piece with no fill of its own, which a new line's fill is told from. */
   readonly behind: string | null;
   /** The base's slides' files that hold a piece of each kind, by its name (kinds.ts). */
@@ -52,8 +56,12 @@ export function newSlideGets(
   return set;
 }
 
-const COMES_WITH =
-  "the slide's number, date and footer come with the slide, as its layout places them (the footer's words are deck.md's `footer:`): leave this line out, and once the slide is saved its own line moves one";
+/** Why a footer line asks other words than every footer shows: deck.md's `footer:` sets them. */
+export const otherFooter = (words: string): string =>
+  `the footer's words are deck.md's \`footer:\` line, now ${q(words)}: change them there, and delete this line`;
+
+/** A slide number's or date's words as a slide's own line shows them: a field, or none. */
+const FIELD = /^(?:⟦[^⟧]+⟧)?$/u;
 
 /** A line of a placeholder the layout has none of, with the layout's own. */
 const noneOn = (name: string, layout: string, layouts: Layouts): string =>
@@ -65,10 +73,16 @@ const FROM_NO_LINE =
 
 /**
  * Why a new slide's line of its number, date or footer is not written: whether the slide gets one, and why not; where
- * the base does not say, neither.
+ * the base does not say, neither. Null for a line of one the slide gets that asks the words it gets: deck.md's footer,
+ * or the field a slide number or date shows.
  */
-export function comesWhy(name: string, layout: string, base: Placing): string {
-  if (base.gets?.has(name) === true) return COMES_WITH;
+export function comesWhy(name: string, layout: string, base: Placing, words: string): string | null {
+  if (base.gets?.has(name) === true) {
+    if (name === "footer") return words === "" || words === base.footer ? null : otherFooter(base.footer);
+    return FIELD.test(words)
+      ? null
+      : `a new slide's ${name} shows its layout's: delete this line, and once the slide is saved write the words on its own ${name} line`;
+  }
   if (base.footers !== null && !(base.footers[layout] ?? []).includes(name))
     return `${noneOn(name, layout, base.layouts)}: leave this line out`;
   if (base.gets === null) return FROM_NO_LINE;

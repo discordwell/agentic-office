@@ -24,6 +24,8 @@ export interface SlideCtx extends PieceCtx {
   readonly footers: Readonly<Record<string, readonly string[]>> | null;
   /** The base's slides' files that hold a piece of each kind, by its name (placeholders.ts `kindsHeld`). */
   readonly held: ReadonlyMap<string, readonly string[]>;
+  /** The words deck.md's `footer:` gives every footer, as this save leaves it. */
+  readonly footer: string;
 }
 
 /**

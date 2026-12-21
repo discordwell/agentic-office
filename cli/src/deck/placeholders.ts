@@ -3,12 +3,13 @@
 // deck.slides as one placeholder op: the placeholder with no box or look of its own, so it takes the layout's place
 // and look, and the words; a text box goes in the same op, its place in the reading order the new placeholder's. A
 // line's bold or italic on every word is the box's own look, which goes with its box. A layout with no placeholder of
-// that name, or a slide that holds it already, names the line with why and what to write.
+// that name, or a slide that holds it already, names the line with why and what to write: a second footer line with
+// other words than every footer shows, where deck.md's `footer:` sets them, as a new slide's is told (comes.ts).
 import { dropOf, markedText, parseInline } from "@agentic-office/contracts/marks";
 import { allPieces, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { blockLines } from "./blocks.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
-import { COMES, STANDS } from "./comes.ts";
+import { COMES, otherFooter, STANDS } from "./comes.ts";
 import { TEXT_SIZE } from "./departs.ts";
 import { copyRoute } from "./kinds.ts";
 import { fillOf, type FillPara } from "./new-slide.ts";
@@ -19,6 +20,8 @@ export interface PlaceCtx {
   /** The slide's title in the base, null for none. */
   readonly title: string | null;
   readonly layouts: Readonly<Record<string, readonly string[]>>;
+  /** The words deck.md's `footer:` gives every footer, as this save leaves it. */
+  readonly footer: string;
 }
 
 const TEXT_BOX = "text box";
@@ -74,10 +77,12 @@ export function shapeWhy(
 export const holdsWhy = (name: string, anchor: string): string =>
   `this slide holds its ${name} already, {${anchor}}: write the words on that line, and delete this one`;
 
-/** Why the slide cannot take a new placeholder `name`, with what to write instead; null when it can. */
-function refusal(c: PlaceCtx, base: SlideDoc, name: string): string | null {
+/** Why the slide cannot take a new placeholder `name` with `words`, with what to write instead; null when it can. */
+function refusal(c: PlaceCtx, base: SlideDoc, name: string, words: string): string | null {
   const layout = base.head?.layout ?? "";
   const held = base.pieces.find((p) => nameOf(p) === name);
+  if (held !== undefined && name === "footer" && words !== "" && words !== c.footer)
+    return otherFooter(c.footer);
   if (held !== undefined) return holdsWhy(name, held.anchor ?? "");
   if ((c.layouts[layout] ?? []).includes(name)) return null;
   if (COMES.has(name)) return STANDS;
@@ -171,7 +176,7 @@ export function boxesMade(
     const name = nameOf(p);
     const why = relaid
       ? "the slide's layout changes in this save: change the head line or this word, not both in one save"
-      : refusal(c, base, name);
+      : refusal(c, base, name, p.text ?? "");
     const words = why === null ? wordsOf(c, p, true, problems) : null;
     if (why !== null) problems.push({ at, why });
     if (words === null || words.length === 0) return [];
@@ -201,7 +206,7 @@ export function placeholderMade(
   going: ReadonlySet<string>,
   problems: Problem[],
 ): Change | string | null {
-  const why = refusal(c, base, p.label);
+  const why = refusal(c, base, p.label, p.text ?? "");
   if (why !== null) return why;
   const words = wordsOf(c, p, false, problems);
   if (words === null || words.length === 0) return null;

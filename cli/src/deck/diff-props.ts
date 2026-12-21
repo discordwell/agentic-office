@@ -112,6 +112,10 @@ export function footerSet(base: string, now: string | undefined): string | null 
   return is === undefined || is === "" || is === was ? null : is;
 }
 
+/** The words a new slide's footer shows: what deck.md's line sets in this save, else what it says. */
+export const footerWords = (base: string, now: string | undefined): string =>
+  footerSet(base, now) ?? readProps(base).get(FOOTER_KEY) ?? "";
+
 /**
  * A slide as the save's word edits find it once deck.md's footer is written (its op goes before them): each footer of
  * one paragraph whose line the save changes holds the footer's words, so a line that says them is no change of its
