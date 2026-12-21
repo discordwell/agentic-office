@@ -30,7 +30,10 @@ export function unitsOf(tokens: readonly InlineToken[], link: string | null = nu
       }));
     }
     if (t.t === "link") return unitsOf(t.children, t.target);
-    if (t.t === "atom") return [{ ch: t.token, marks: [], link, atom: t.atom, kind: "atom" }];
+    if (t.t === "atom") {
+      const look = t.look === undefined ? {} : { look: t.look };
+      return [{ ch: t.token, marks: [], link, atom: t.atom, kind: "atom", ...look }];
+    }
     if (t.t === "tab")
       return [
         {

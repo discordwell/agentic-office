@@ -1,7 +1,7 @@
 // The inline notation read into the core's InlineToken. Emphasis pairs as CommonMark's "process emphasis" does, rule of
 // three included, except that a run's side is judged by whitespace alone and not by punctuation, so **(b)** marks
 // "(b)" as a reader expects. An unpaired * or ~ is literal; ~ pairs only as ~~.
-import type { InlineToken, Mark, RunLook } from "../projection.ts";
+import type { AtomKind, InlineToken, Mark, RunLook } from "../projection.ts";
 import { faceKey, readFace } from "./look.ts";
 import { scanInline, type Node, type Tag } from "./scan.ts";
 
@@ -137,6 +137,15 @@ function pushText(
   else out.push({ t: "text", text, marks, ...(look === null ? {} : { look }) });
 }
 
+/** The atoms whose runs take the face of the words around them, as Word's do, and show it: a field. */
+export const FACED: ReadonlySet<AtomKind> = new Set(["field"]);
+
+/** An atom node as a token, a field with the face of the look span it is in. */
+function atomOf(n: Extract<Node, { k: "atom" }>, face: RunLook | null): InlineToken {
+  const look = face !== null && FACED.has(n.atom) ? { look: face } : {};
+  return { t: "atom", atom: n.atom, token: n.token, ...look };
+}
+
 export interface InlineRead {
   readonly tokens: readonly InlineToken[];
   readonly unclosed: Unclosed | null;
@@ -182,7 +191,7 @@ function tokensOf(
     else if (n.k === "delim") pushText(out, n.ch.repeat(left.get(index)?.count ?? 0), marks, face);
     else if (n.k === "tab") out.push(tabOf(face, looks, marks));
     else if (n.k === "break") out.push({ t: "line_break" });
-    else if (n.k === "atom") out.push({ t: "atom", atom: n.atom, token: n.token });
+    else if (n.k === "atom") out.push(atomOf(n, face));
     else if (n.k === "link" || n.k === "look") {
       const inner = tokensOf(n.inner, marks, n.k === "look" ? lookOf(n, face) : face, looks);
       unclosed ??= inner.unclosed;

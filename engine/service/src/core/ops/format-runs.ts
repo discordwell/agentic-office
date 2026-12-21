@@ -1,6 +1,7 @@
 // format_runs resolved: the span `expect` names (the whole block when absent), matched as replace_text matches, the
 // runs inside it that need the format, and every reason the span may not take it. A field's runs and a note's
-// reference run take its marks, as Word's do; other atoms keep their runs as they were, and the receipt says so.
+// reference run take its marks and its face, as Word's do; other atoms keep their runs as they were, and the receipt
+// says so.
 import type { Mark, ReceiptNote, RefusalReason } from "@agentic-office/contracts";
 import { ownStamp, type FormatRuns } from "@agentic-office/types";
 import {
@@ -210,8 +211,9 @@ function theirFormat(c: Context, n: Named, run: number): boolean {
 }
 
 /**
- * Each atom of the span: its runs that need the marks, whole, or the atom's token when it keeps its runs. Only marks
- * reach an atom: a character style or a clear keeps every atom as it was.
+ * Each atom of the span: its runs that need the marks or the face, whole, or the atom's token when it keeps its runs.
+ * Marks and a face reach an atom, as Word gives a field's every run the look of the words around it: a character
+ * style or a clear keeps every atom as it was.
  */
 function atomsIn(
   c: Context,
@@ -220,15 +222,16 @@ function atomsIn(
   layout: Layout,
   span: { readonly from: number; readonly to: number },
   op: FormatRuns,
+  format: RunFormat,
 ): { readonly runs: RunsPlan["runs"]; readonly kept: string[] } {
   const marks = declaredMarks(op);
-  const marksOnly = op.characterStyle === undefined && op.clear !== true && !setsFace(op);
+  const reaches = op.characterStyle === undefined && op.clear !== true;
   const runs: { run: number; from: number; to: number; whole: true }[] = [];
   const kept: string[] = [];
   const sheet = c.wdoc.sheet;
   for (const s of layout.segments) {
     if (s.k !== "atom" || s.from >= span.to || s.to <= span.from) continue;
-    const reached = marksOnly ? reachedRuns(n, s) : null;
+    const reached = reaches ? reachedRuns(n, s) : null;
     if (reached === null || reached.some((run) => theirFormat(c, n, run))) {
       kept.push(s.token);
       continue;
@@ -241,7 +244,8 @@ function atomsIn(
         read.rStyle,
         read.props,
       );
-      if (!shows(props, marks)) runs.push({ run, from: s.from, to: s.to, whole: true });
+      if (!shows(props, marks) || !holdsFace(read.props, format, textSlot("")))
+        runs.push({ run, from: s.from, to: s.to, whole: true });
     }
   }
   return { runs, kept };
@@ -290,7 +294,7 @@ export function resolveRuns(
   if (foreign !== null) return refuse(foreign);
   const format = runFormatOf(op, style.value.id);
   const marks = declaredMarks(op);
-  const atoms = atomsIn(c, n, p, layout, span, op);
+  const atoms = atomsIn(c, n, p, layout, span, op, format);
   const runs = [...changing(n, layout, span.from, span.to, format, marks), ...atoms.runs].sort(
     (a, b) => a.from - b.from,
   );

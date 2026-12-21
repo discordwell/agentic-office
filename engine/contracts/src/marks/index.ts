@@ -48,6 +48,7 @@ export {
 } from "./para-look.ts";
 export { HEIGHT_FORMS, heightOf, heightWord } from "./row-height.ts";
 export {
+  FACED,
   MARK_ORDER,
   matchText,
   parseInline,

@@ -210,8 +210,16 @@ export type InlineToken =
   /** Rendered as ↵. */
   | { readonly t: "line_break" }
   | { readonly t: "link"; readonly target: string; readonly children: readonly InlineToken[] }
-  /** token is the whole "⟦fn 2⟧" text. */
-  | { readonly t: "atom"; readonly atom: AtomKind; readonly token: string };
+  /**
+   * token is the whole "⟦fn 2⟧" text. look: a field's face where faces show, as its result's runs draw it, or as its
+   * line writes it.
+   */
+  | {
+      readonly t: "atom";
+      readonly atom: AtomKind;
+      readonly token: string;
+      readonly look?: RunLook;
+    };
 export type AtomKind =
   | "note_ref"
   | "field"
@@ -301,7 +309,12 @@ export const InlineTokenSchema: Schema<InlineToken> = z.lazy(() =>
       target: z.string(),
       children: z.array(InlineTokenSchema),
     }),
-    z.strictObject({ t: z.literal("atom"), atom: AtomKindSchema, token: z.string() }),
+    z.strictObject({
+      t: z.literal("atom"),
+      atom: AtomKindSchema,
+      token: z.string(),
+      look: opt(RunLookSchema),
+    }),
   ]),
 );
 const blockBase = {

@@ -4,6 +4,7 @@
 // its words go back to the base's marks in the line to write.
 import type { InlineToken, Mark } from "@agentic-office/contracts";
 import { foldMap } from "@agentic-office/contracts/fold";
+import { FACED } from "@agentic-office/contracts/marks";
 import type { AnchorId, DocOp, FormatRuns, MarkSpan } from "@agentic-office/types";
 import { faceChange, type FaceFields } from "./face-change.ts";
 import { formatRefusal, linkRefusal, type Refusal } from "./problems.ts";
@@ -45,9 +46,12 @@ const NAMES: Readonly<Record<Mark, string>> = {
 };
 
 function deltaOf(k: Kept): Delta | null {
-  // A tab carries a face and its underline; its link is that of the words around it.
-  if (k.base.kind !== "text" && k.base.kind !== "tab") return null;
+  // A tab carries a face and its underline; its link is that of the words around it. A field carries a face only,
+  // which all its runs take (core ops/format-runs.ts).
+  const atom = k.base.kind === "atom" && FACED.has(k.base.atom ?? "control");
+  if (k.base.kind !== "text" && k.base.kind !== "tab" && !atom) return null;
   const face = faceChange(k.base.look, k.now.look);
+  if (atom) return face === null ? null : { add: [], remove: [], link: undefined, face };
   const faced = face === null ? {} : { face };
   if (k.fresh === true)
     return face === null ? null : { add: [], remove: [], link: undefined, ...faced };

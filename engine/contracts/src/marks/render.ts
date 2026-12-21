@@ -4,7 +4,7 @@
 // <sub> keep it, so an underlined blank prints as one.
 import type { InlineToken, Mark, RunLook } from "../projection.ts";
 import { readFace } from "./look.ts";
-import { MARK_ORDER, parseInline } from "./parse.ts";
+import { FACED, MARK_ORDER, parseInline } from "./parse.ts";
 import { ESCAPABLE, NBSP } from "./scan.ts";
 
 const MARKDOWN: Readonly<Record<Mark, string>> = {
@@ -34,6 +34,8 @@ interface Item {
    * that shows its highlight, and in <u> only when it is underlined itself.
    */
   readonly tab?: { readonly face: string; readonly highlight: string; readonly u: boolean };
+  /** A field where faces show: it prints in the span of its own face, as a word does, not in the one around it. */
+  readonly faced?: true;
 }
 
 /** The highlight a span's face words give, "none" for none. */
@@ -135,6 +137,9 @@ function itemsOf(tokens: readonly InlineToken[], drop: readonly Mark[], face?: F
         u: (t.marks ?? []).includes("u") && !drop.includes("u"),
       };
       out.push({ text: null, raw: "⇥", free: true, marks: [], face: "", tab });
+    } else if (t.t === "atom" && FACED.has(t.atom) && face !== undefined) {
+      const raw = atomText(t.token);
+      out.push({ text: null, raw, free: true, marks: [], face: face(t.look), faced: true });
     } else {
       const raw = t.t === "tab" ? "⇥" : t.t === "line_break" ? "↵" : atomText(t.token);
       out.push({ text: null, raw, free: true, marks: [], face: "" });
@@ -150,7 +155,7 @@ function itemsOf(tokens: readonly InlineToken[], drop: readonly Mark[], face?: F
  */
 function carryFaces(list: Item[]): void {
   const loose = (it: Item | undefined): boolean =>
-    it === undefined || it.free || (isWhite(it) && it.face === "");
+    it === undefined || (it.free && it.faced !== true) || (isWhite(it) && it.face === "");
   const near = (i: number, step: 1 | -1): string => {
     for (let k = i + step; k >= 0 && k < list.length; k += step)
       if (!loose(list[k])) return list[k]?.face ?? "";

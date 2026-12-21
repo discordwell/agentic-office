@@ -3,7 +3,13 @@
 // changed is set on its words, or taken off with null so their styles' shows.
 import type { InlineToken, RunLook } from "@agentic-office/contracts";
 import type { FolderLine, LineFaces } from "@agentic-office/contracts/folder";
-import { faceWord, isFaceWord, isParaLookWord, type FaceOf } from "@agentic-office/contracts/marks";
+import {
+  FACED,
+  faceWord,
+  isFaceWord,
+  isParaLookWord,
+  type FaceOf,
+} from "@agentic-office/contracts/marks";
 import type { AnchorId, DocOp } from "@agentic-office/types";
 import { plainFace, spanOf } from "../render/faces.ts";
 import { spanOps, type Kept } from "./marks.ts";
@@ -48,7 +54,18 @@ export const copied = (
 export const withoutFaces = (meta: readonly string[]): string[] =>
   meta.filter((m) => !isFaceWord(m) && !LIKE.test(m) && !isParaLookWord(m));
 
-/** Each text and tab with the face it will show: `own` under its span's words, its style's values taken off. */
+/** An atom whose runs take a face (FACED) with the face it will show, as a text has it; another as it is. */
+function facedAtom(
+  t: Extract<InlineToken, { t: "atom" }>,
+  own: RunLook,
+  style: RunLook,
+): InlineToken {
+  const { look: _drop, ...bare } = t;
+  const look = FACED.has(t.atom) ? plainFace({ ...own, ...t.look }, style) : undefined;
+  return look === undefined ? bare : { ...bare, look };
+}
+
+/** Each text, tab and field with the face it will show: `own` under its span's words, its style's taken off. */
 export function shownFaces(
   tokens: readonly InlineToken[],
   own: RunLook,
@@ -56,6 +73,7 @@ export function shownFaces(
 ): InlineToken[] {
   return tokens.map((t): InlineToken => {
     if (t.t === "link") return { ...t, children: shownFaces(t.children, own, style) };
+    if (t.t === "atom") return facedAtom(t, own, style);
     if (t.t !== "text" && t.t !== "tab") return t;
     const look = plainFace({ ...own, ...t.look }, style);
     const faced = look === undefined ? {} : { look };

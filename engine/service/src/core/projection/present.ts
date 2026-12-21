@@ -98,6 +98,12 @@ class Presenter {
     return runLook(p.props, this.styled.of(p.rStyle), p.k === "text" ? textSlot(p.text) : "val");
   }
 
+  /** A field's face where faces show: its result's first words', as Word draws its result. */
+  private resultLook(result: readonly Piece[]): RunLook | null {
+    const first = result.find((x): x is Extract<Piece, { k: "text" }> => x.k === "text");
+    return first === undefined ? null : this.lookOf(first);
+  }
+
   private append(token: InlineToken, shown: string): void {
     this.flushHidden();
     this.push(token, shown);
@@ -297,7 +303,8 @@ class Presenter {
       return;
     }
     this.visible = true;
-    this.append({ t: "atom", atom: "field", token }, token);
+    const look = this.resultLook(p.result);
+    this.append({ t: "atom", atom: "field", token, ...(look === null ? {} : { look }) }, token);
   }
 
   private link(target: string, kids: readonly Piece[]): void {
