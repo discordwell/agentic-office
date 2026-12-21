@@ -23,6 +23,7 @@ import type { CellChange } from "../sheet-write/index.ts";
 import { StyleWriter } from "../sheet-write/index.ts";
 import { addressAt, type CellWrite, type PlanContext } from "../sheet-ops/context.ts";
 import { planSet } from "../sheet-ops/set.ts";
+import { giveAgain, type Again } from "./one-formula.ts";
 import { between, newAt, oneFormAround, runBeside, type Between, type Source } from "./between.ts";
 import { invalid } from "./guards.ts";
 import type { HolderBook } from "./types.ts";
@@ -244,13 +245,15 @@ function headed(book: HolderBook, b: Block, out: Map<string, NewCell>): void {
 
 /**
  * The cells phase 5's first write places: style-only cells, the formula columns' fills, the formulas new rows take
- * between two of one form (between.ts), and a table's headers; with each column between two formulas.
+ * between two of one form (between.ts), and a table's headers; with each column between two formulas. `again`: the
+ * cells that get their column's formula again, a new row's where it is filled (one-formula.ts).
  */
 export function newLineCells(
   book: HolderBook,
   blocks: readonly Block[],
   styles: StyleWriter,
   classes: boolean,
+  again: readonly Again[],
 ): { readonly cells: NewCell[]; readonly between: Between[] } {
   const out = new Map<string, NewCell>();
   const cols: Between[] = [];
@@ -260,6 +263,7 @@ export function newLineCells(
     cols.push(...between(sheetOf(book, b), b, out, classes));
     headed(book, b, out);
   }
+  giveAgain(book, again, out);
   return { cells: [...out.values()], between: cols };
 }
 

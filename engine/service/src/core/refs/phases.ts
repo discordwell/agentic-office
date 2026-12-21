@@ -15,6 +15,7 @@ import { shiftStored, siteOf, type FormulaShift } from "./formulas.ts";
 import { deleteExpectProblem, insertProblem, lineSheet, splitProblem } from "./guards.ts";
 import { rewriteAll, type Rewritten } from "./holders.ts";
 import { looksLine } from "./looks-line.ts";
+import type { Again } from "./one-formula.ts";
 import { cellThrough, lineThrough, type Planned } from "./plan.ts";
 import { readersOf } from "./readers.ts";
 import type { Change } from "./span.ts";
@@ -211,6 +212,8 @@ interface Phase5 {
   readonly made: NewCell[];
   /** Each column of a rows insert between two formulas, filled or left empty (between.ts). */
   readonly between: Between[];
+  /** Rows the file had, right under new ones, given their column's formula again (one-formula.ts). */
+  readonly again: readonly Again[];
   /** Each rows insert whose new rows take their looks from the data below them, by its op: that row. */
   readonly looksBelow: ReadonlyMap<OpId, number>;
   readonly payload: CellWrite[];
@@ -245,16 +248,18 @@ function lineLooks(
 
 /**
  * Phase 5's writes: the new lines' styles and fills, their whole-line looks, then the payload planned on the draft
- * that holds them, so a value typed in a new line's empty cell takes the line's look.
+ * that holds them, so a value typed in a new line's empty cell takes the line's look. `again`: the cells that get
+ * their column's formula again.
  */
 export function phase5(
   book: HolderBook,
   blocks: readonly Block[],
   ctx: SheetOpsContext,
   notes: SheetReceiptNote[],
+  again: readonly Again[],
 ): Phase5 | LineOpsOutcome {
   const styles = new StyleWriter(book.doc, book.model);
-  const { cells: made, between } = newLineCells(book, blocks, styles, ctx.classes);
+  const { cells: made, between } = newLineCells(book, blocks, styles, ctx.classes, again);
   const lines = lineLooks(book.model, blocks, styles);
   const first = writeAll(
     book,
@@ -289,7 +294,7 @@ export function phase5(
   const looksBelow = new Map(
     blocks.flatMap((b) => (b.looks === null || b.looks === b.before ? [] : [[b.op, b.looks] as const])),
   );
-  return { book: second.book, edits, made, between, looksBelow, payload };
+  return { book: second.book, edits, made, between, again: again.filter((a) => !a.fresh), looksBelow, payload };
 }
 
 function writeAll(

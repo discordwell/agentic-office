@@ -19,6 +19,7 @@ import type {
 } from "@agentic-office/types";
 import { signerOf } from "../../core/comments/look.ts";
 import { declared, rewrittenCells } from "../../core/refs/apply.ts";
+import { oneFormula } from "../../core/refs/one-formula.ts";
 import { blocksOf, phase4, phase5, type LineOpsOutcome } from "../../core/refs/phases.ts";
 import { cellBefore, cellThrough, planLines, type LineOp } from "../../core/refs/plan.ts";
 import type { HolderChange } from "../../core/refs/types.ts";
@@ -104,7 +105,7 @@ function linePhase(
   const p4 = phase4(book, renumbered, ctx);
   if (!("done" in p4)) return failedOf(p4);
   notes.push(...p4.notes);
-  const p5 = phase5(p4.book, blocksOf(p4.book, p4.done), ctx, notes);
+  const p5 = phase5(p4.book, blocksOf(p4.book, p4.done), ctx, notes, oneFormula(book, p4.book, p4.done));
   if (!("made" in p5)) return failedOf(p5);
   return { p4, p5 };
 }

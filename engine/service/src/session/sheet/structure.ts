@@ -12,7 +12,9 @@ import {
 } from "@agentic-office/types";
 import { rowLabel } from "../../core/regions/find-hits.ts";
 import { regionsOf } from "../../core/regions/index.ts";
+import { shownFormula } from "../../core/formula/index.ts";
 import type { Between } from "../../core/refs/between.ts";
+import type { Again } from "../../core/refs/one-formula.ts";
 import { cellThrough } from "../../core/refs/plan.ts";
 import type { HolderChange } from "../../core/refs/types.ts";
 import type { Region, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
@@ -264,6 +266,18 @@ function betweenFacts(after: WorkbookModel, cols: readonly Between[]): string[] 
   return [...text.slice(0, BETWEEN), `and ${text.length - BETWEEN} more columns between formulas`];
 }
 
+/** Each cell under an insert's rows that goes on from them: "Sheet1!E6 goes on from the new row, =E5+C6, as its column does". */
+function againFacts(after: WorkbookModel, cells: readonly Again[]): string[] {
+  const text = cells.map((a) => {
+    const s = after.sheets.find((x) => x.key === a.at.sheet);
+    const area = { top: a.at.row, left: a.at.col, bottom: a.at.row, right: a.at.col };
+    return `${formatA1(area, s?.name ?? null)} goes on from the row above it, =${shownFormula(a.stored)}, as its column does`;
+  });
+  return text.length <= BETWEEN
+    ? text
+    : [...text.slice(0, BETWEEN), `and ${text.length - BETWEEN} more cells go on from the row above them`];
+}
+
 /** Line `n` of a change's axis as the changes leave it; null when one deletes it. */
 function through(c: HolderChange, n: number, changes: readonly HolderChange[]): number | null {
   const row = c.axis === "row";
@@ -370,6 +384,6 @@ export function structureOf(
     moved: total === null ? went : `${went}. The total row is ${total}`,
     rewrites: rewritesOf(before, after, facts.rewrites.get(s.op) ?? s.rewrites, c),
     removed: withNoteText(before, s.removed),
-    facts: [...classes, ...between, ...(lone === null ? [] : [lone])],
+    facts: [...classes, ...between, ...againFacts(after, facts.again.filter((a) => a.op === s.op)), ...(lone === null ? [] : [lone])],
   };
 }

@@ -12,6 +12,7 @@ import type {
 import type { CellAt, OpId, XfIndex } from "@agentic-office/types";
 import { factsOf } from "../../core/refs/apply.ts";
 import type { Between } from "../../core/refs/between.ts";
+import type { Again } from "../../core/refs/one-formula.ts";
 import type { Phase4, phase5 } from "../../core/refs/phases.ts";
 import type { HolderChange } from "../../core/refs/types.ts";
 import type { StyleTable } from "../../core/sml/index.ts";
@@ -29,6 +30,8 @@ export interface BatchFacts {
   readonly structure: readonly StructureFact[];
   /** Each column of an insert's new rows between two formulas, filled or left empty, where the batch leaves it. */
   readonly between: readonly Between[];
+  /** Rows the file had, right under new ones, given their column's formula again, where the batch leaves them. */
+  readonly again: readonly Again[];
   /** Each rows insert whose new rows take their looks from the data below them, by its op: that row. */
   readonly looksBelow: ReadonlyMap<OpId, number>;
   /** The batch's line changes in the order phase 4 ran them, on addresses of the draft before. */
@@ -110,6 +113,7 @@ export function factsOfBatch(
     departures: departureChanges(was, next.model, [...cellsNow.map((c) => c.at), ...made]),
     structure: [...(lines?.p4.done.map((d) => d.fact) ?? []), ...ph.tabs.structure],
     between: lines?.p5.between ?? [],
+    again: lines?.p5.again ?? [],
     looksBelow: lines?.p5.looksBelow ?? new Map(),
     changes: ph.changes,
     grown,

@@ -11,6 +11,7 @@ import { circularRefusal } from "../sheet-ops/circular.ts";
 import { departureChanges } from "../sheet-ops/departures.ts";
 import { settle } from "../sheet-ops/settle.ts";
 import type { NewCell } from "./fill.ts";
+import { oneFormula } from "./one-formula.ts";
 import { cellBefore, cellThrough, planLines, type LineOp } from "./plan.ts";
 import { blocksOf, phase4, phase5, refused, type Done, type LineOpsOutcome } from "./phases.ts";
 import type { Change } from "./span.ts";
@@ -114,7 +115,7 @@ export async function applyLineOps(
   if (!Array.isArray(planned)) return refused(planned, null);
   const p4 = phase4(draft, planned, ctx);
   if (!("done" in p4)) return p4;
-  const p5 = phase5(p4.book, blocksOf(p4.book, p4.done), ctx, p4.notes);
+  const p5 = phase5(p4.book, blocksOf(p4.book, p4.done), ctx, p4.notes, oneFormula(draft, p4.book, p4.done));
   if (!("made" in p5)) return p5;
   const formulas = [
     ...p5.made.filter((m) => m.change.content?.kind === "formula").map((m) => m.at),
