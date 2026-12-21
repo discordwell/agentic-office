@@ -52,12 +52,16 @@ export interface ParsedWrite<X extends Parts> {
   readonly w: WriteCall<X>;
 }
 
-/** A write tool's call: the input repaired and parsed, and its document opened, as write does before the write path. */
+/**
+ * A write tool's call: the input repaired and parsed, and its document opened, as write does before the write path.
+ * `opens` false: a trial's, which records no call or refusal and opens no draft.
+ */
 export async function parseWrite<X extends Parts>(
   s: KernelState<X>,
   tool: Tool,
   raw: unknown,
   call: CallId,
+  opens = true,
 ): Promise<ParsedWrite<X> | Refused> {
   const original = asInput(raw);
   const kind = kindOfTool(s, tool);
@@ -65,18 +69,23 @@ export async function parseWrite<X extends Parts>(
   if (closed !== null) {
     const named = await resolveDoc(s, docField(original), kind);
     const doc = named.ok ? (s.docs.get(named.file) ?? null) : null;
-    return refuse(s, doc, call, tool, closed, original);
+    return refuse(s, doc, call, tool, closed, original, opens);
   }
   const parsed = await wired(s, tool, raw, original);
   const named = await resolveDoc(s, parsed.ok ? parsed.value.doc : docField(original), kind);
-  const doc = named.ok ? await draftOf(s, named.file, named.name) : null;
+  const doc = !named.ok
+    ? null
+    : opens
+      ? await draftOf(s, named.file, named.name)
+      : (s.docs.get(named.file) ?? null);
   const unkeyed = (): void => {
     const key = `${tool}:${JSON.stringify(raw)}`;
-    s.calls.set(call, { seq: ++s.seq, tool, file: doc?.file ?? null, key });
+    if (opens) s.calls.set(call, { seq: ++s.seq, tool, file: doc?.file ?? null, key });
   };
   if (!parsed.ok) {
     unkeyed();
-    return refuse(s, doc, call, tool, { code: "invalid_input", issues: parsed.issues }, original);
+    const reason: RefusalReason = { code: "invalid_input", issues: parsed.issues };
+    return refuse(s, doc, call, tool, reason, original, opens);
   }
   if (!named.ok || doc === null)
     return refuse(
@@ -86,11 +95,12 @@ export async function parseWrite<X extends Parts>(
       tool,
       named.ok ? { code: "document_not_found", doc: "", candidates: [] } : named.reason,
       original,
+      opens,
     );
   const converted = doc.core.parse(tool, parsed.value, doc);
   if (!converted.ok) {
     unkeyed();
-    return refuse(s, doc, call, tool, converted.reason, parsed.value);
+    return refuse(s, doc, call, tool, converted.reason, parsed.value, opens);
   }
   const notes = [...parsed.notes, ...converted.notes];
   return { doc, batch: converted.batch, w: { call, tool, original: parsed.value, notes } };
@@ -213,5 +223,22 @@ export async function trial<X extends Parts>(
   await rebaseOnHead(s, copy);
   const out: (Applied<X> | Refused)[] = [];
   for (const batch of batches) out.push(await tryOne(s, copy, batch, call));
+  return out;
+}
+
+/**
+ * A write tool's call as the folder's trial tries a batch: parsed as write parses it, then through the write path's
+ * checks on a copy of its document's draft, which must be open already. Nothing is stored.
+ */
+export async function trialWrite<X extends Parts>(
+  s: KernelState<X>,
+  tool: Tool,
+  raw: unknown,
+  call: CallId,
+): Promise<Applied<X> | Refused> {
+  const p = await parseWrite(s, tool, raw, call, false);
+  if ("outcome" in p) return p;
+  const [out] = await trial(s, p.doc.file, [p.batch], call);
+  if (out === undefined) throw new Error("a trial of one batch gave no answer");
   return out;
 }

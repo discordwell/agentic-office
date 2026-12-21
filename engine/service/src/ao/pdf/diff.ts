@@ -5,7 +5,14 @@
 import type { PdfAnnotateItem, PdfFillValue } from "@agentic-office/contracts";
 import type { NoteInk } from "@agentic-office/types";
 import { wireValue, type FieldEntry } from "./fields.ts";
-import { inkWords, newNote, printedMarkWhy, type NoteEntry } from "./notes.ts";
+import {
+  inkWords,
+  newNote,
+  printedMarkOf,
+  printedMarkWhy,
+  type NoteEntry,
+  type PrintedMark,
+} from "./notes.ts";
 import { stampsDiff, type LaidStamps } from "./stamps.ts";
 
 export type FolderFile = "fields.md" | "notes.md";
@@ -214,7 +221,11 @@ function removals(
   return out;
 }
 
-/** notes.md against its layout: the notes, and the stamp lines after them (stamps.ts), which a save sends apart. */
+/**
+ * notes.md against its layout: the notes, and the stamp lines after them (stamps.ts), which a save sends apart. A line
+ * asking for a printed highlight or underline is a problem, and in `marks` with the two lines it stands for, whose
+ * advice a save words again once it has tried them (cli's pdf/send.ts).
+ */
 export function notesDiff(
   text: string,
   entries: readonly NoteEntry[],
@@ -223,12 +234,14 @@ export function notesDiff(
   readonly notes: NoteChange[];
   readonly stamps: NoteChange[];
   readonly problems: Problem[];
+  readonly marks: { readonly line: number; readonly mark: PrintedMark }[];
 } {
   const stampLines: { line: number; text: string }[] = [];
   const byAnchor = new Map(entries.map((e) => [e.anchor, e] as const));
   const seen = new Set<string>();
   const notes: NoteChange[] = [];
   const problems: Problem[] = [];
+  const marks: { line: number; mark: PrintedMark }[] = [];
   const problem = (line: number | null, name: string, why: string): void => {
     problems.push({ file: "notes.md", line, name, why });
   };
@@ -243,11 +256,13 @@ export function notesDiff(
     }
     if (anchor === undefined) {
       const item = newNote(line.trim());
+      const mark = item === null ? printedMarkOf(line.trim()) : null;
+      if (mark !== null) marks.push({ line: k, mark });
       if (item === null)
         problem(
           k,
           short(line),
-          printedMarkWhy(line.trim()) ??
+          (mark === null ? null : printedMarkWhy(mark, true)) ??
             'a new note is a line `on {anchor}: text`, `on page 3 "words": text` or `on page 3: text`, any one after `printed ` for text on the page, and quoted words after `highlight `, `underline ` or `icon ` too, each with an ink after it if you like (`printed in blue `: red, blue, green, purple, orange); a reply is `reply on {anchor}: text`',
         );
       else notes.push({ line: k, item, name: "new note", text: line, ...IN_NOTES });
@@ -309,5 +324,5 @@ export function notesDiff(
     });
   }
   const s = stampsDiff(stampLines, laid);
-  return { notes, stamps: s.stamps, problems: [...problems, ...s.problems] };
+  return { notes, stamps: s.stamps, problems: [...problems, ...s.problems], marks };
 }

@@ -20,7 +20,7 @@ import type {
   TurnId,
 } from "@agentic-office/types";
 import { closeTurn } from "./close.ts";
-import { applyTyped, parseWrite, trial, write } from "./doors.ts";
+import { applyTyped, parseWrite, trial, trialWrite, write } from "./doors.ts";
 import { finishOf, turnCheckOf } from "./finish.ts";
 import type { CoreOf, KernelState, Parts } from "./state.ts";
 import type { Applied, WriteCall } from "./write.ts";
@@ -44,6 +44,12 @@ export interface Kernel<X extends Parts> {
     batches: readonly X["batch"][],
     call: CallId,
   ): Promise<readonly (Applied<X> | Refused)[]>;
+  /** A write tool's call, parsed as write parses it, tried as trial tries a batch: nothing is stored. */
+  trialWrite(
+    tool: WriteCall<X>["tool"],
+    input: unknown,
+    call: CallId,
+  ): Promise<Applied<X> | Refused>;
   finish(input: unknown, call: CallId): Promise<FinishResult>;
   clientUnknown(call: CallId, cause: Parameters<DocSession["clientUnknown"]>[1]): Promise<void>;
   turnCheck(): Promise<DocTurnCheck>;
@@ -104,6 +110,7 @@ export function openKernel<X extends Parts>(
       }),
     apply: (doc, batch, call) => serial((k) => applyTyped(k, doc, batch, call)),
     trial: (doc, batches, call) => serial((k) => trial(k, doc, batches, call)),
+    trialWrite: (tool, input, call) => serial((k) => trialWrite(k, tool, input, call)),
     finish: (input, call) => serial((k) => finishOf(k, input, call)),
     clientUnknown: (call, cause) =>
       serial(async (k) => {

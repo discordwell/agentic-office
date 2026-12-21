@@ -45,6 +45,8 @@ export interface PdfSession {
   find(input: unknown, call: CallId, render: CallRenderer): Promise<PdfFound | Refused>;
   render(input: unknown, call: CallId): Promise<PdfRenderOutput | Refused>;
   write(tool: PdfTool, input: unknown, call: CallId): Promise<PdfApplied | Refused>;
+  /** What `write` would answer now, on a copy of the draft, which must be open: nothing is written or recorded. */
+  trial(tool: PdfTool, input: unknown, call: CallId): Promise<PdfApplied | Refused>;
   /** A batch already in the core's terms, at draft `batch.base`: the same one write path, as a scripted driver sends it. */
   apply(
     doc: FileId,
@@ -99,6 +101,7 @@ export function pdfDoors(
       });
       return shut ?? (await k.write(tool, input, call));
     },
+    trial: (tool, input, call) => k.trialWrite(tool, input, call),
     apply: (doc, batch, call) =>
       k.apply(doc, { tool: "pdf.fill", batch, revert: null, input: {} }, call),
     check: (input, call) => k.serial((s) => pdfCheckOf(s, input, call, checkDeps)),

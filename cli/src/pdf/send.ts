@@ -7,8 +7,12 @@ import type { PdfApplied, Refused, RefusalReason } from "@agentic-office/contrac
 import { renderRefusal } from "@agentic-office/contracts/results";
 import {
   lineNamed,
+  newNote,
+  printedMarkWhy,
   type Fill,
   type NoteChange,
+  type PrintedMark,
+  type Problem,
   type SentKey,
 } from "@agentic-office/service/ao/pdf";
 import type { PdfTurn } from "./engine.ts";
@@ -161,3 +165,36 @@ export const sendStamps = (
   stamps: readonly NoteChange[],
   draft: number,
 ): Promise<Sent<NoteChange>> => annotate(t, stamps, draft, true);
+
+/**
+ * Whether the printed note after the words has room beside them, tried with its mark on the draft as it stands: the
+ * engine refuses one that has none for its text (core/pdf/fill/apply.ts unplacedRefusal).
+ */
+async function roomFor(t: PdfTurn, m: PrintedMark, draft: number): Promise<boolean> {
+  const items = [newNote(m.mark), newNote(m.printed)];
+  if (items.some((i) => i === null)) return true;
+  const out = await t.s.trial("pdf.annotate", { base: draft, items }, t.call());
+  if (out.outcome === "applied") return true;
+  const issue = out.reason.code === "invalid_input" ? out.reason.issues[0] : undefined;
+  return !(issue?.path === "items[1].note" && issue.problem.startsWith("has no room"));
+}
+
+/**
+ * The problems with each printed mark's advice tried as the next save would write it, after this save's notes: where
+ * the printed note after its words has no room, the advice is the mark alone, and the line it names is taken.
+ */
+export async function triedMarks(
+  t: PdfTurn,
+  problems: readonly Problem[],
+  marks: readonly { readonly line: number; readonly mark: PrintedMark }[],
+  draft: number,
+): Promise<Problem[]> {
+  const out = [...problems];
+  for (const { line, mark } of marks) {
+    const k = out.findIndex((p) => p.file === "notes.md" && p.line === line);
+    const p = out[k];
+    if (p !== undefined && !(await roomFor(t, mark, draft)))
+      out[k] = { ...p, why: printedMarkWhy(mark, false) };
+  }
+  return out;
+}

@@ -50,7 +50,7 @@ import { drawPages } from "./look.ts";
 import { pageInk } from "./page-order.ts";
 import { broughtAfter, pageOrderNow, pagesSaved, pagesTurn, toSend } from "./page-save.ts";
 import { pdfReceipt } from "./receipt.ts";
-import { sendFills, sendNotes, sendStamps } from "./send.ts";
+import { sendFills, sendNotes, sendStamps, triedMarks } from "./send.ts";
 import { wroteAt } from "./sent-lines.ts";
 
 const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: lines.join("\n") });
@@ -258,6 +258,7 @@ async function saved(
     const notes = await sendNotes(t, [...fd.places, ...nd.notes], fills.draft);
     // Stamps go in a call of their own: a file a signature covers refuses them all, and its notes still go.
     const stamps = await sendStamps(t, nd.stamps, notes.draft);
+    const told = await triedMarks(t, problems, nd.marks, stamps.draft);
     await t.s.closeTurn("end_of_turn");
     // A page list writes the file whole, so it goes in a turn of its own on the file the first turn left.
     const paged = toSend(order) ? await pagesTurn(p, h, ports, order) : null;
@@ -276,7 +277,7 @@ async function saved(
     const pagesOut = paged?.sent.applied == null ? null : order;
     const from = pagesOut === null ? broughtOf(base) : broughtAfter(pagesOut, base.pages ?? []);
     const layout = layoutOf(p.name, after, x, { ink, from });
-    const kept = keptLines({ fieldsNow, notesNow, layout, problems, fills, notes, stamps });
+    const kept = keptLines({ fieldsNow, notesNow, layout, problems: told, fills, notes, stamps });
     // A page list not written stays as the agent wrote it, to fix.
     const orderNow = folderText(p, base, "page-order.md");
     if (order !== null && pagesOut === null && (paged !== null || !toSend(order)))
@@ -287,7 +288,7 @@ async function saved(
       fills,
       notes,
       stamps,
-      problems,
+      problems: told,
       gone: fd.gone,
       entries: base.fields,
       lineOf: kept.lineOf,
@@ -301,7 +302,7 @@ async function saved(
     writeLayout(p, layout, kept.texts);
     const refused = fills.refused.length + notes.refused.length + stamps.refused.length;
     const pageWrong = (order?.problems.length ?? 0) + (paged?.sent.refused == null ? 0 : 1);
-    const all = refused + problems.length + pageWrong === 0;
+    const all = refused + told.length + pageWrong === 0;
     const pageLines = order === null ? [] : pagesSaved(p.name, order, paged?.sent ?? null, base.pages ?? []);
     return said(
       all ? 0 : 1,

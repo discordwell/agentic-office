@@ -225,11 +225,17 @@ function quotedNote(
   };
 }
 
-/**
- * Why a new note's line that asks for printed text and marked words at once is refused, with the two lines that do
- * both; null for any other line.
- */
-export function printedMarkWhy(line: string): string | null {
+/** A new note's line that asks for printed text and marked words at once: the two lines that do both. */
+export interface PrintedMark {
+  readonly kind: "highlight" | "underline";
+  /** The mark at the words, its text on the mark. */
+  readonly mark: string;
+  /** A printed note after the same words. */
+  readonly printed: string;
+}
+
+/** The two lines a line asking for a printed highlight or underline stands for; null for any other line. */
+export function printedMarkOf(line: string): PrintedMark | null {
   const m =
     /^printed(?: in (red|blue|green|purple|orange))? (highlight|underline)(?: in (red|blue|green|purple|orange))? on page (\d+) (?:after )?"(.+?)"((?: #\d+)?):\s*(.+)$/u.exec(
       line,
@@ -238,6 +244,20 @@ export function printedMarkWhy(line: string): string | null {
   const [, first, mark = "", second, page = "", words = "", nth = "", text = ""] = m;
   const ink = first ?? second;
   const inked = ink === undefined ? "" : ` in ${ink}`;
-  const a = mark === "highlight" ? "a" : "an";
-  return `${a} ${mark}'s text shows on screen only and is not printed, so write two lines: the ${mark}, \`${mark}${inked} on page ${page} "${words}"${nth}: ${text}\`, and a printed note after the same words, \`printed${inked} on page ${page} after "${words}"${nth}: ${text}\``;
+  return {
+    kind: mark === "underline" ? "underline" : "highlight",
+    mark: `${mark}${inked} on page ${page} "${words}"${nth}: ${text}`,
+    printed: `printed${inked} on page ${page} after "${words}"${nth}: ${text}`,
+  };
+}
+
+/**
+ * Why a printed mark's line is refused, with what to write: the mark and a printed note after the same words, or,
+ * where such a note has no `room` beside them, the mark alone and a word in the reply.
+ */
+export function printedMarkWhy(m: PrintedMark, room: boolean): string {
+  const a = `${m.kind === "highlight" ? "a" : "an"} ${m.kind}'s text`;
+  return room
+    ? `${a} shows on screen only and is not printed, so write two lines: the ${m.kind}, \`${m.mark}\`, and a printed note after the same words, \`${m.printed}\``
+    : `${a} opens on screen only and is not printed, and a printed note has no room beside those words: write the ${m.kind} alone, \`${m.mark}\`, and if the page is to be read on paper, say in your reply that its text is not printed`;
 }
