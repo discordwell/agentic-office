@@ -13,6 +13,7 @@ import { relOfType } from "../sml/book-parts.ts";
 import { attributesOf, elementRange, escapeText, type XmlSplice } from "../xml/index.ts";
 import { textContent } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
+import { noteBox } from "./note-box.ts";
 import { cellPrefix } from "./rows.ts";
 
 const SML = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -85,13 +86,13 @@ const commentXml = (
 ): string =>
   `<${p}comment ref="${refOf(n)}" authorId="${author}"><${p}text>${bodyXml(p, n.text ?? "", runs)}</${p}text></${p}comment>`;
 
-function shapeXml(id: number, n: NoteWrite): string {
+function shapeXml(id: number, n: NoteWrite, sheet: SheetModel): string {
   const [r0, c0] = [n.row - 1, n.col - 1];
-  const anchor = `${c0 + 1}, 15, ${Math.max(r0 - 1, 0)}, 10, ${c0 + 3}, 15, ${r0 + 3}, 4`;
+  const box = noteBox(sheet, n.row, n.col, n.text ?? "");
   return (
-    `<v:shape id="_x0000_s${id}" type="#_x0000_t202" style="position:absolute;margin-left:59.25pt;margin-top:1.5pt;width:108pt;height:59.25pt;z-index:${id};visibility:hidden" fillcolor="#ffffe1" o:insetmode="auto">` +
+    `<v:shape id="_x0000_s${id}" type="#_x0000_t202" style="position:absolute;margin-left:59.25pt;margin-top:1.5pt;width:${box.widthPt}pt;height:${box.heightPt}pt;z-index:${id};visibility:hidden" fillcolor="#ffffe1" o:insetmode="auto">` +
     `<v:fill color2="#ffffe1"/><v:shadow on="t" color="black" obscured="t"/><v:path o:connecttype="none"/><v:textbox style="mso-direction-alt:auto"><div style="text-align:left"></div></v:textbox>` +
-    `<x:ClientData ObjectType="Note"><x:MoveWithCells/><x:SizeWithCells/><x:Anchor>${anchor}</x:Anchor><x:AutoFill>False</x:AutoFill><x:Row>${r0}</x:Row><x:Column>${c0}</x:Column></x:ClientData></v:shape>`
+    `<x:ClientData ObjectType="Note"><x:MoveWithCells/><x:SizeWithCells/><x:Anchor>${box.anchor.join(", ")}</x:Anchor><x:AutoFill>False</x:AutoFill><x:Row>${r0}</x:Row><x:Column>${c0}</x:Column></x:ClientData></v:shape>`
   );
 }
 
@@ -121,6 +122,7 @@ function vmlAfter(
   writes: readonly NoteWrite[],
   had: ReadonlySet<string>,
   first: number,
+  sheet: SheetModel,
 ): string {
   const at = (s: string) => {
     const row = /<(?:[\w.-]+:)?Row>(\d+)</u.exec(s)?.[1];
@@ -132,7 +134,7 @@ function vmlAfter(
   let id = Math.max(first, ...[...out.matchAll(/_x0000_s(\d+)/gu)].map((m) => Number(m[1])));
   const added = writes
     .filter((w) => w.text !== null && !had.has(`${w.row},${w.col}`))
-    .map((w) => shapeXml(++id, w))
+    .map((w) => shapeXml(++id, w, sheet))
     .join("");
   const end = out.lastIndexOf("</xml>");
   if (added !== "")
@@ -218,14 +220,14 @@ function freshParts(
   plan.relate(sheet.part, relType("comments"), { part: comments });
   const vml = relOfType(relationshipsOf(plan.doc, sheet.part), "vmlDrawing")?.part;
   if (vml != null) {
-    const text = vmlAfter(textOfPart(plan, vml), writes, new Set(), 1024);
+    const text = vmlAfter(textOfPart(plan, vml), writes, new Set(), 1024, sheet);
     plan.copy(vml, new TextEncoder().encode(text), null);
     return;
   }
   const name = nextPartName(plan.doc, "/xl/drawings/", "vmlDrawing", "vml", used);
   used.push(name);
   const block = nextBlock(plan);
-  plan.add(name, vmlText(block, vmlAfter("", writes, new Set(), block * 1024)), VML_TYPE);
+  plan.add(name, vmlText(block, vmlAfter("", writes, new Set(), block * 1024, sheet)), VML_TYPE);
   const rid = plan.relate(sheet.part, relType("vmlDrawing"), { part: name });
   const t = plan.tokens(sheet.part);
   const next = AFTER_LEGACY.map((n) => childNamed(t, t.root, n)).find((el) => el !== undefined);
@@ -257,7 +259,7 @@ export function writeNotes(
   commentsSplices(plan, comments, writes, author);
   const vml = relOfType(rels, "vmlDrawing")?.part;
   if (vml != null) {
-    const text = vmlAfter(textOfPart(plan, vml), writes, had, 1024);
+    const text = vmlAfter(textOfPart(plan, vml), writes, had, 1024, sheet);
     plan.copy(vml, new TextEncoder().encode(text), null);
   }
 }
