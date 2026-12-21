@@ -4,13 +4,11 @@
 import { NO_PDFIUM, type PdfEngine } from "@agentic-office/contracts";
 import type { OfficeConverter } from "@agentic-office/contracts/render";
 import type { PrintSettings } from "@agentic-office/types";
-import { DEFAULT_LIMITS, openPackage } from "../core/opc/index.ts";
 import { openObjects } from "../core/pdf/objects/index.ts";
 import { pageTree, resolve, textString } from "../core/pdf/read/index.ts";
 import { dictOf } from "../core/pdf/objects/index.ts";
 import type { DrawRefused, Drew } from "./convert.ts";
 import { drawDeck, type DeckDrawn } from "./deck.ts";
-import { faceSwaps, facesDrawn, facesNamed, type FaceSwap } from "./fonts.ts";
 import { drawWorkbook, type WorkbookDrawn } from "./sheet.ts";
 import { drawTools, type DrawTools } from "./tools.ts";
 import { drawWord, type WordDrawn } from "./word.ts";
@@ -22,7 +20,6 @@ export interface Drawn {
   readonly pages: number;
   /** The PDF's own producer, as "LibreOffice 24.2"; null when it names none. */
   readonly producer: string | null;
-  readonly faces: readonly FaceSwap[];
   readonly facts: KindDrawn;
 }
 
@@ -55,7 +52,5 @@ export async function drawSource(
   const info = dictOf(resolve(opened.doc, dictOf(opened.doc.trailer)?.get("Info")));
   const made = resolve(opened.doc, info?.get("Producer"));
   const producer = made?.t === "str" ? textString(made.v) : null;
-  const pkg = openPackage(source.bytes, DEFAULT_LIMITS, ["presentation", "spreadsheet", "wordprocessing"]);
-  const faces = pkg.ok ? faceSwaps(facesNamed(pkg.doc), facesDrawn(drew.pdf)) : [];
-  return { ok: true, drawn: { pdf: drew.pdf, pages, producer, faces, facts: drew.facts } };
+  return { ok: true, drawn: { pdf: drew.pdf, pages, producer, facts: drew.facts } };
 }

@@ -12,6 +12,7 @@ import { childNamed, childrenNamed, tokensOf } from "../core/refs/sheet-xml.ts";
 import type { PrintAsk } from "../core/sheet-write/print.ts";
 import { readWorkbook, type SheetModel, type WorkbookModel } from "../core/sml/index.ts";
 import { converted, type Drew, type DrawRefused } from "./convert.ts";
+import { faceSwaps, type FaceSwap } from "./fonts.ts";
 import type { Lacking } from "./held.ts";
 import { readPages } from "./pages-read.ts";
 import { cellName } from "./sheet-cells.ts";
@@ -21,7 +22,7 @@ import { sheetSpans, type SheetSpan } from "./sheet-pages.ts";
 import { drawnSize } from "./sheet-size.ts";
 import { storedCells } from "./sheet-values.ts";
 import { widened } from "./sheet-widths.ts";
-import { sheetLacks, type SheetDrawn } from "./sheet-words.ts";
+import { sheetFaces, sheetLacks, type SheetDrawn } from "./sheet-words.ts";
 import type { DrawTools } from "./tools.ts";
 
 export interface SheetPages {
@@ -66,6 +67,7 @@ export interface WorkbookDrawn {
   readonly wider: readonly { readonly sheet: string; readonly columns: readonly string[] }[];
   /** The cells with words the drawing lacks. */
   readonly lacks: readonly Lacking[];
+  readonly faces: readonly FaceSwap[];
 }
 
 /** Shrunk to this percent or more, a sheet reads as at its own size. */
@@ -261,6 +263,7 @@ export async function drawWorkbook(
       wrong: drawnWrong(drawn.faults),
       wider: widerOf(model, drawn),
       lacks: sheetLacks(model, drawn.sheets),
+      faces: faceSwaps(sheetFaces(model, drawn.sheets), drawn.sheets.flatMap((s) => s.pages)),
     },
   };
 }

@@ -13,7 +13,8 @@ import { openObjects } from "../core/pdf/objects/index.ts";
 import { pageTree } from "../core/pdf/read/index.ts";
 import { drawnDeck } from "../render/deck-copy.ts";
 import { converted, type Drew, type DrawRefused } from "./convert.ts";
-import { deckLacks } from "./deck-words.ts";
+import { deckFaces, deckLacks } from "./deck-words.ts";
+import { faceSwaps, type FaceSwap } from "./fonts.ts";
 import type { Lacking } from "./held.ts";
 import { drawNotes, type NotesDrawn } from "./notes.ts";
 import { readPages } from "./pages-read.ts";
@@ -39,6 +40,7 @@ export interface DeckDrawn {
   readonly rules: { readonly each: number; readonly at: "beside" | "under" } | null;
   /** The slides and notes with words the drawing lacks. */
   readonly lacks: readonly Lacking[];
+  readonly faces: readonly FaceSwap[];
 }
 
 /** Letter for a US or Canadian language, else A4. */
@@ -113,6 +115,7 @@ export async function drawDeck(
     smaller: pdf.smaller,
     language,
     lacks: pdf.pages === null ? [] : deckLacks(read.model, pdf.numbers, pdf.pages, p.as === "notes"),
+    faces: faceSwaps(deckFaces(read.model, pdf.numbers, p.as === "notes"), pdf.pages ?? []),
   };
   if (p.as !== "handout")
     return { ok: true, pdf: pdf.pdf, facts: { ...base, pages: p, paper: null, rules: null } };

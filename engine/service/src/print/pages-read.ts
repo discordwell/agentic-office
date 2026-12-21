@@ -34,6 +34,10 @@ export interface ReadPage {
   readonly lines: readonly ReadLine[];
   /** The letters and digits on the page in the order it draws them, which keeps two texts that overlap apart. */
   readonly drawn: string;
+  /** The font each letter of `drawn` is drawn in, as the PDF names it. */
+  readonly fonts: readonly string[];
+  /** The places in `drawn` where a text drawn as one starts. */
+  readonly starts: ReadonlySet<number>;
   /** Each text drawn on the page, in the order it draws them, with no space in it. */
   readonly pieces: readonly ReadPiece[];
 }
@@ -66,6 +70,19 @@ function piecesOf(chars: readonly PlacedChar[]): ReadPiece[] {
   return out;
 }
 
+/** The font of each letter the page draws, and where each text object starts among them. */
+function lettersDrawn(chars: readonly PlacedChar[]): Pick<ReadPage, "drawn" | "fonts" | "starts"> {
+  const fonts: string[] = [];
+  const starts = new Set<number>();
+  let object = Number.NaN;
+  for (const { c } of chars) {
+    if (c.obj !== object) starts.add(fonts.length);
+    object = c.obj;
+    for (let k = lettersOf(c.ch).length; k > 0; k--) fonts.push(c.font);
+  }
+  return { drawn: lettersOf(chars.map(({ c }) => c.ch).join("")), fonts, starts };
+}
+
 /** Each page's lines, or null when PDFium does not read the drawing. */
 export async function readPages(pdf: Uint8Array, engine: PdfEngine): Promise<ReadPage[] | null> {
   const opened = await openPdfFile(pdf, engine);
@@ -83,8 +100,8 @@ export async function readPages(pdf: Uint8Array, engine: PdfEngine): Promise<Rea
         order: l.chars.reduce((first, c) => Math.min(first, c.i), Number.POSITIVE_INFINITY),
       }));
       const on = placed.filter((p) => p.c.rect.top < h);
-      const drawn = lettersOf(on.map((p) => p.c.ch).join(""));
-      pages.push({ w, h, lines: lines.sort((a, b) => a.order - b.order), drawn, pieces: piecesOf(on) });
+      const ordered = lines.sort((a, b) => a.order - b.order);
+      pages.push({ w, h, lines: ordered, ...lettersDrawn(on), pieces: piecesOf(on) });
     }
     return pages;
   } finally {

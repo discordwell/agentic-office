@@ -6,10 +6,11 @@ import type { PrintSettings } from "@agentic-office/types";
 import { DEFAULT_LIMITS, openPackage } from "../core/opc/index.ts";
 import { reviewCount, type ReviewCount } from "../ao/track.ts";
 import { converted, type Drew } from "./convert.ts";
+import { faceSwaps, type FaceSwap } from "./fonts.ts";
 import type { Lacking } from "./held.ts";
 import { readPages } from "./pages-read.ts";
 import type { DrawTools } from "./tools.ts";
-import { wordLacks } from "./word-words.ts";
+import { wordFaces, wordLacks } from "./word-words.ts";
 import { wordLook } from "./word-look.ts";
 
 export interface WordDrawn {
@@ -19,6 +20,7 @@ export interface WordDrawn {
   readonly review: ReviewCount | null;
   /** The paragraphs and notes with words the drawing lacks. */
   readonly lacks: readonly Lacking[];
+  readonly faces: readonly FaceSwap[];
 }
 
 export async function drawWord(
@@ -37,6 +39,7 @@ export async function drawWord(
     withChanges: settings.withChanges,
     review: reviewCount(source.bytes),
     lacks: opened.ok && pages !== null ? wordLacks(opened.doc, pages) : [],
+    faces: opened.ok && pages !== null ? faceSwaps(wordFaces(opened.doc), pages) : [],
   };
   return { ok: true, pdf: pdf.pdf, facts };
 }

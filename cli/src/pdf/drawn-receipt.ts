@@ -220,10 +220,10 @@ function sheetLines(name: string, f: WorkbookDrawn): string[] {
 /** "Drawn by LibreOffice 24.2, not PowerPoint: Calibri drawn with Carlito (same widths)." */
 export function drawnBy(d: Drawn): string {
   const by = `Drawn by ${d.producer ?? "the converter"}, not ${PROGRAM[d.facts.kind]}`;
-  const faces = d.faces.map((s) =>
+  const faces = d.facts.faces.map((s) =>
     s.sameWidths
-      ? `${s.named} drawn with ${s.drawnWith ?? "another face"} (same widths)`
-      : `"${s.named}" is not installed here, drawn with ${s.drawnWith ?? "another face"}, so its lines may end elsewhere`,
+      ? `${s.named} drawn with ${s.drawnWith} (same widths)`
+      : `"${s.named}" is not installed here, drawn with ${s.drawnWith}, so its lines may end elsewhere`,
   );
   return faces.length === 0 ? `${by}.` : `${by}: ${faces.join("; ")}.`;
 }
