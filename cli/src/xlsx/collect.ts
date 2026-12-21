@@ -48,6 +48,23 @@ function asLaidOut(e: SheetEdit, renamed: ReadonlyMap<string, string>): SheetEdi
   return was === undefined ? e : { ...e, sheet: was };
 }
 
+/**
+ * format.md or charts.md with the heading of each sheet book.md renames under the name the layout holds, where the
+ * file no longer holds that name's heading: the lines under the new name are then the sheet's own, not new ones.
+ */
+function underLaidOut(text: string, renamed: ReadonlyMap<string, string>): string {
+  if (renamed.size === 0) return text;
+  const head = (l: string): string | null => /^## (.+)$/u.exec(l.trim())?.[1]?.trim() ?? null;
+  const lines = text.split("\n");
+  const held = new Set(lines.map(head));
+  return lines
+    .map((l) => {
+      const was = renamed.get(head(l) ?? "");
+      return was === undefined || held.has(was) ? l : `## ${was}`;
+    })
+    .join("\n");
+}
+
 export function collectEdits(
   layout: WorkbookLayout,
   changed: readonly string[],
@@ -94,8 +111,9 @@ export function collectEdits(
       take(book);
       waits.push(...book.waits);
     }
-    else if (path === "format.md") take(looksEdits(layout.looks, text, layout.model));
-    else if (path === "charts.md") take(chartsEdits(layout.charts, text));
+    else if (path === "format.md")
+      take(looksEdits(layout.looks, underLaidOut(text, renamed), layout.model));
+    else if (path === "charts.md") take(chartsEdits(layout.charts, underLaidOut(text, renamed)));
     else if (move !== undefined) {
       const name = move.base.name;
       take(sheetEdits(path, name, move.base, text, roundedOf(layout.model, name)));
