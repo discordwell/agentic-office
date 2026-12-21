@@ -149,10 +149,12 @@ export async function pdfNew(
     const what = d === null || d === undefined ? {} : { what: drawnWhat(s.name, d) };
     return { name: s.name, pages: made.counts[i] ?? 0, ...what };
   });
-  const told = sources.flatMap((s, i) => {
-    const d = drawn[i];
-    return d === null || d === undefined ? [] : drawnLines(s.name, d);
-  });
+  const told = new Set(
+    sources.flatMap((s, i) => {
+      const d = drawn[i];
+      return d === null || d === undefined ? [] : drawnLines(s.name, d);
+    }),
+  );
   return {
     exit: opened.exit,
     text: [...madeLines(basename(file), made.facts, runs), ...told, "", opened.text].join("\n"),

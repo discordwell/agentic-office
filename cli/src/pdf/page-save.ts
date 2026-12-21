@@ -211,7 +211,8 @@ export function pagesSaved(
       : [
           `Saved the pages of ${name} in the order page-order.md gives, with the file written whole.`,
           ...doneLines(order, entries),
-          ...[...order.drawn.values()].flatMap((d) => drawnLines(d.name, d.drawn)),
+          // Two drawings of one file say its hidden slides and what drew it once.
+          ...new Set([...order.drawn.values()].flatMap((d) => drawnLines(d.name, d.drawn))),
           ...carriedLines(facts, name),
         ]),
     ...(sent?.refused == null ? [] : [`Not saved: ${refusedWhy(name, sent.refused)}.`]),
