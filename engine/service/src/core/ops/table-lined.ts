@@ -9,7 +9,8 @@ import { wAt } from "../revisions/write/xml.ts";
 import { bordersText, SIDES, type Borders } from "../styles/index.ts";
 import { EDGES, TBLPR_ORDER } from "./table-format.ts";
 import { withGutter } from "./table-gutter.ts";
-import { noFirstRow, type NewLook } from "./table-look.ts";
+import { noFirstRow } from "./table-look.ts";
+import type { NewLook } from "./table-look-parts.ts";
 import type { Context, Target } from "./targets.ts";
 
 /** Each top-level element of tblPr markup, with its local name. */
@@ -68,6 +69,10 @@ export function lined(
         ? {}
         : { widths: asked.widths.map((p) => Math.round(p * 20)) }),
       ...(header ? {} : { head: null }),
+      // No lines takes off those the model's cells draw round themselves too.
+      ...(asked.lines === false && look.look.cells !== undefined
+        ? { cells: look.look.cells.map((r) => r.map((x) => ({ ...x, borders: "" }))) }
+        : {}),
     },
     note: noteOf(look.note, asked, header),
   };

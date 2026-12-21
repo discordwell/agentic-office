@@ -291,6 +291,7 @@ function written(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): N
     literal: ctx.policy.literalText === true,
     drops: ctx.policy.dropBlocks === true,
     ...(ctx.policy.ownLists === undefined ? {} : { ownLists: ctx.policy.ownLists }),
+    ...(ctx.policy.ownTable === undefined ? {} : { ownTable: ctx.policy.ownTable }),
     ...(ctx.words === undefined ? {} : { words: ctx.words }),
   };
   const planned = planBatch(c, ops, ctx);

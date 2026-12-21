@@ -45,6 +45,8 @@ export interface Context {
   readonly drops?: boolean;
   /** DocPolicy.ownLists: the lists of the file the document was made like, for a new list (list-beside.ts likeList). */
   readonly ownLists?: readonly OwnList[];
+  /** DocPolicy.ownTable: the table of the file the document was made like, for a new table (table-like.ts). */
+  readonly ownTable?: string;
   /** ApplyContext.words: a typed tool's call, whose refusals name tools and fields. */
   readonly words?: "tools";
   /** The batch's operations, which a heading style's first look reads together (first-look.ts). */

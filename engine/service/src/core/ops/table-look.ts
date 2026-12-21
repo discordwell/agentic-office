@@ -1,29 +1,22 @@
-// What a new table looks like and where it may go. With `like`, it takes that table's properties, its grid widths
-// (by content when its column count differs, fitted to the text width), its cells' look and whether its first row is
-// a header row. Otherwise it fits the document (table-fit.ts): the style and borders of the document's tables, their
-// cells' look, and widths across the text width from its content or as stated; with no table, a table style the
-// file defines and no table uses. Its first row is a header row, since an accessibility check asks a new table for
+// What a new table looks like and where it may go. With `like`, or with no table yet in a file made like another whose
+// tables it can follow, it looks as that table does (table-like.ts). Otherwise it fits the document (table-fit.ts): the
+// style and borders of the document's tables, their cells' look, and widths across the text width from its content or as
+// stated; with no table, a table style the file defines and no table uses. Its first row is a header row, since an accessibility check asks a new table for
 // one. Its cells follow the table it follows, column by column (table-follow.ts); one with nothing to follow is
 // finished as table-finish.ts says. A table that would touch another table or end its container gets a paragraph
 // beside it (newTablePlace).
-import type { RefusalReason, ReceiptNote } from "@agentic-office/contracts";
 import type { AnchorId, NewBlock } from "@agentic-office/types";
-import type { Definition } from "../styles/define.ts";
 import {
   bordersText,
-  displayName,
-  paragraphStyleName,
   readBorders,
   SIDES,
   styleBorders,
   type Borders,
   type StyleSheet,
 } from "../styles/index.ts";
-import type { TableLook } from "../revisions/write/index.ts";
 import { wAt } from "../revisions/write/xml.ts";
-import { child, children, gridWidths, type Named, type WTable } from "../wml/index.ts";
-import { intAttr } from "../wml/names.ts";
-import { elementRange, escapeAttribute } from "../xml/index.ts";
+import { child, children, type Named, type WTable } from "../wml/index.ts";
+import { escapeAttribute } from "../xml/index.ts";
 import {
   cellLookOf,
   contentWeights,
@@ -39,57 +32,24 @@ import {
 import { tableStyleOf } from "./table-format.ts";
 import { cellRoom, headerShade, shadeMarkup } from "./table-finish.ts";
 import { finishCells } from "./table-follow.ts";
-import { pendingIn, spanOf } from "./table-guard.ts";
-import { found, locateTarget, refuse, type Context, type Found, type Target } from "./targets.ts";
+import { likeLook, ownLook } from "./table-like.ts";
+import {
+  autoWidth,
+  fixedLayout,
+  lookNote,
+  source,
+  textWidth,
+  type NewLook,
+} from "./table-look-parts.ts";
+import { found, refuse, type Context, type Found, type Target } from "./targets.ts";
 import { usualLook } from "./usual.ts";
 
-/** US Letter less one-inch margins, in twentieths of a point: the text width when the section names none. */
-const TEXT_WIDTH = 9360;
 const BLOCKS = new Set(["w:p", "w:tbl", "w:sdt"]);
-
-const issue = (path: string, problem: string, expected: string): RefusalReason => ({
-  code: "invalid_input",
-  issues: [{ path, problem, expected, didYouMean: null }],
-});
-
-/** The body's text width: its last section's page width less its left and right margins. */
-function textWidth(c: Context): number {
-  const n = c.wdoc.stories.find((s) => s.scope === "body")?.named;
-  if (n === undefined) return TEXT_WIDTH;
-  const sects = [...Array(n.t.count).keys()].filter((i) => n.name[i] === "w:sectPr");
-  const sect = sects.at(-1);
-  if (sect === undefined) return TEXT_WIDTH;
-  const size = child(n, sect, "w:pgSz");
-  const margin = child(n, sect, "w:pgMar");
-  const page = size < 0 ? null : intAttr(n, size, "w", "w");
-  if (page === null) return TEXT_WIDTH;
-  const side = (k: string): number => (margin < 0 ? 0 : (intAttr(n, margin, "w", k) ?? 0));
-  const width = page - side("left") - side("right");
-  return width > 0 ? width : TEXT_WIDTH;
-}
-
-const source = (n: Named, el: number): string => {
-  const r = elementRange(n.t, el);
-  return n.t.source.slice(r.from, r.to);
-};
 
 /** Light single lines on every side: a new table's borders when the document has no table to follow. */
 const LIGHT: Borders = Object.fromEntries(
   SIDES.map((side) => [side, { val: "single", sz: 4, color: "BFBFBF" }]),
 );
-
-/** A model table's properties a new table does not copy: its change record, its place and its indent. */
-const OWN_PLACE = new Set(["w:tblPrChange", "w:tblpPr", "w:tblOverlap", "w:tblInd"]);
-
-/** A table as wide as its grid. */
-const autoWidth = (w: ReturnType<typeof wAt>): string =>
-  `<${w.el("tblW")} ${w.el("w")}="0" ${w.el("type")}="auto"/>`;
-
-/** A fixed layout: the widths hold, and a word longer than its column breaks, as Word lays a fixed table out. */
-const fixedLayout = (w: ReturnType<typeof wAt>): string =>
-  `<${w.el("tblLayout")} ${w.el("type")}="fixed"/>`;
-/** The tblPr children that follow w:tblLayout (ECMA-376 Part 1 17.4.60's order). */
-const AFTER_LAYOUT = new Set(["w:tblCellMar", "w:tblLook", "w:tblCaption", "w:tblDescription"]);
 
 /** A new table's own properties: a table style with Word's default look, then borders as markup; a fixed layout when
  * its words do not all fit; `room`, its cells' margins as markup. */
@@ -107,67 +67,6 @@ function ownProps(
   const named =
     style === null ? "" : `<${w.el("tblStyle")} ${w.el("val")}="${escapeAttribute(style)}"/>`;
   return `${named}${tblW}${borders}${fixed ? fixedLayout(w) : ""}${room}${style === null ? "" : look}`;
-}
-
-const lightMarkup = (w: ReturnType<typeof wAt>): string => {
-  const edge = (side: string): string =>
-    `<${w.el(side)} ${w.el("val")}="single" ${w.el("sz")}="4" ${w.el("space")}="0" ${w.el("color")}="BFBFBF"/>`;
-  return `<${w.el("tblBorders")}>${SIDES.map(edge).join("")}</${w.el("tblBorders")}>`;
-};
-
-/** The anchor of table `table` in the target's story. */
-function anchorOfTable(t: Target, table: WTable): AnchorId | null {
-  const k = t.story.story.blocks.findIndex(
-    (b) => b.source.k === "tbl" && b.source.table.at === table.at,
-  );
-  return t.story.anchors[k] ?? null;
-}
-
-/** What the receipt says of a new table's finish: its header row's fill, and the columns ao right-aligned as figures. */
-interface Finish {
-  readonly shade: string | null;
-  readonly right: readonly number[];
-  readonly header: boolean;
-}
-
-/** What the receipt says of a new table. */
-function lookNote(
-  sheet: StyleSheet,
-  t: Target,
-  where: "before" | "after",
-  style: string | null,
-  borders: Borders,
-  fit: FitLook,
-  model: WTable | null,
-  over: number,
-  finish: Finish,
-): ReceiptNote {
-  const like = model === null ? null : anchorOfTable(t, model);
-  const right = finish.right;
-  return {
-    note: "table_look",
-    anchor: t.anchor,
-    where,
-    style: style === null ? null : displayName(sheet, style, style),
-    borders: bordersText(borders),
-    cells: paragraphStyleName(sheet, fit.cell.style),
-    face: fit.face,
-    points: fit.points,
-    like,
-    ...(over > 0 ? { over: Math.ceil(over / 20) } : {}),
-    ...(finish.shade === null ? {} : { shade: finish.shade }),
-    ...(right.length === 0 ? {} : { right }),
-    header: finish.header,
-  };
-}
-
-/** A look and the receipt's note on it. */
-export interface NewLook {
-  readonly look: TableLook;
-  readonly note: ReceiptNote;
-  /** A built-in table style the new table names, added untracked, and its note. */
-  readonly defines?: readonly Definition[];
-  readonly added?: readonly ReceiptNote[];
 }
 
 /** The style a new table names, the sheet that defines it, and a built-in's definition and note to add. */
@@ -208,6 +107,12 @@ function aroundFace(c: Context, t: Target, look: FitLook, model: WTable | null):
   };
 }
 
+const lightMarkup = (w: ReturnType<typeof wAt>): string => {
+  const edge = (side: string): string =>
+    `<${w.el(side)} ${w.el("val")}="single" ${w.el("sz")}="4" ${w.el("space")}="0" ${w.el("color")}="BFBFBF"/>`;
+  return `<${w.el("tblBorders")}>${SIDES.map(edge).join("")}</${w.el("tblBorders")}>`;
+};
+
 /** How the new table looks: like the table `like` names, or fitted to the document; `widths` as stated. */
 export function lookOf(
   c: Context,
@@ -216,7 +121,10 @@ export function lookOf(
   like: AnchorId | undefined,
   rows: readonly (readonly string[])[],
   path: string,
-  asked: Pick<NewBlock, "widths" | "tableStyle" | "fills" | "layout" | "lined" | "parted"> = {},
+  asked: Pick<
+    NewBlock,
+    "widths" | "tableStyle" | "fills" | "layout" | "lined" | "parted" | "replaces"
+  > = {},
 ): Found<NewLook> {
   const story = c.wdoc.stories.find((s) => s.part === t.story.story.part);
   if (story === undefined)
@@ -232,6 +140,11 @@ export function lookOf(
   }
   if (like !== undefined && named.value.id === null)
     return likeLook(c, t, n, where, like, path, rows, asked);
+  const theirs =
+    modelTable(story.blocks, null) === null
+      ? ownLook(c, t, where, rows, named.value.id, asked)
+      : null;
+  if (theirs !== null) return found(theirs);
   const w = wAt(n.t, t.block.source.k === "p" ? t.block.source.para.at : n.t.root);
   const used = named.value.id ?? documentTableStyle(c.wdoc);
   const model = modelTable(story.blocks, used);
@@ -277,7 +190,7 @@ export function lookOf(
       head: fit.head,
       cells: finish.cells,
     },
-    note: lookNote(sheet, t, where, style, shown, fit, model, over, {
+    note: lookNote(sheet, t, where, style, bordersText(shown), fit, model, over, {
       shade: cells.head === null ? (shade ?? sameFill(fills)) : null,
       right: finish.right,
       header: true,
@@ -334,7 +247,7 @@ function layoutLook(
       t,
       where,
       style,
-      styleBorders(named.sheet, style),
+      bordersText(styleBorders(named.sheet, style)),
       fit,
       null,
       over,
@@ -365,85 +278,6 @@ function sameFill(fills: readonly (string | null | undefined)[]): string | null 
   const first = fills[0];
   if (first === null || first === undefined || first.toLowerCase() === "none") return null;
   return fills.every((f) => f?.toUpperCase() === first.toUpperCase()) ? first.toUpperCase() : null;
-}
-
-/**
- * The properties a new table takes from the model table `tblPr` (-1: none): all but its place, indent and width, which
- * can carry it past the margins (335 twips); fixed when `fixed`.
- */
-function likeProps(n: Named, tblPr: number, fixed: boolean): string {
-  if (tblPr < 0) return "";
-  const w = wAt(n.t, tblPr);
-  const kids = children(n, tblPr).filter((x) => !OWN_PLACE.has(n.name[x] ?? ""));
-  const laid = !fixed || kids.some((x) => n.name[x] === "w:tblLayout");
-  const out: string[] = [];
-  for (const x of kids) {
-    const name = n.name[x] ?? "";
-    if (!laid && AFTER_LAYOUT.has(name) && !out.includes(fixedLayout(w))) out.push(fixedLayout(w));
-    if (name === "w:tblLayout" && fixed) out.push(fixedLayout(w));
-    else out.push(name === "w:tblW" ? autoWidth(w) : source(n, x));
-  }
-  if (!laid && !out.includes(fixedLayout(w))) out.push(fixedLayout(w));
-  return out.join("");
-}
-
-/** A table like the one `like` names: its properties, its widths fitted to the text width, its cells' look. */
-function likeLook(
-  c: Context,
-  t: Target,
-  n: Named,
-  where: "before" | "after",
-  like: AnchorId,
-  path: string,
-  rows: readonly (readonly string[])[],
-  asked: Pick<NewBlock, "widths">,
-): Found<NewLook> {
-  const part = t.story.story.part;
-  const located = locateTarget(c, like);
-  if (!located.ok) return located;
-  const s = located.value.block.source;
-  if (s.k !== "tbl" || located.value.story.story.part !== part)
-    return refuse(issue(path, `{${like}} is not a table of this story`, "the anchor of a table"));
-  const tbl = s.table.at;
-  const tblPr = child(n, tbl, "w:tblPr");
-  const grid = child(n, tbl, "w:tblGrid");
-  const spans = [tblPr, grid].filter((x) => x >= 0).map((x) => spanOf(n, x));
-  const stop = pendingIn(c, part, spans, like);
-  if (stop !== null) return refuse(stop);
-  // A new table sits in the text, as wide as its grid: the model's width, indent and floating place, which can carry
-  // it past the margins (335 twips), stay with the model.
-  const columns = rows[0]?.length ?? 0;
-  const widths = gridWidths(n, tbl);
-  const text = textWidth(c);
-  const total = Math.min(widths.reduce((a, b) => a + b, 0) || text, text);
-  const fit = cellLookOf(c.wdoc.sheet, n, s.table, s.table.styleId);
-  // Another column count shares the width by content.
-  const weights = asked.widths ?? (widths.length === columns ? widths : contentWeights(rows));
-  const floors = wordFloors(rows, fit.points);
-  const within = asked.widths === undefined ? total : text;
-  const over = overBy(floors, within);
-  const props = likeProps(n, tblPr, over > 0);
-  const borders = {
-    ...styleBorders(c.wdoc.sheet, s.table.styleId),
-    ...readBorders(n, child(n, tblPr, "w:tblBorders")),
-  };
-  const header = s.table.rows[0]?.header === true;
-  const finish = finishCells(rows, header, { n, table: s.table }, true);
-  return found({
-    look: {
-      tblPr: props,
-      widths: fitted(weights, floors, within),
-      header,
-      cell: fit.cell,
-      head: fit.head,
-      cells: finish.cells,
-    },
-    note: lookNote(c.wdoc.sheet, t, where, s.table.styleId, borders, fit, s.table, over, {
-      shade: null,
-      right: finish.right,
-      header,
-    }),
-  });
 }
 
 /**

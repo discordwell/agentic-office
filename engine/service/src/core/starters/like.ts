@@ -21,6 +21,7 @@ import type { OpenDocument, OwnList } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { listsUsed } from "../styles/used-lists.ts";
 import { onlyLook, settled } from "./like-parts.ts";
+import { tableUsed } from "./like-table.ts";
 import {
   attr,
   child,
@@ -148,10 +149,15 @@ function editOf(
   return PROPERTIES.test(namespaceOf(t, t.root)) ? propertiesGone(t, shown) : null;
 }
 
-/** The new file's bytes and the lists the other file's body used, or why the other file cannot give them. */
-export function docxLike(
-  bytes: Uint8Array,
-): { readonly bytes: Uint8Array; readonly lists: readonly OwnList[] } | string {
+/** What a file made like another starts from: its bytes, the lists that file's body used and the look of its tables. */
+export interface MadeLike {
+  readonly bytes: Uint8Array;
+  readonly lists: readonly OwnList[];
+  readonly table: string | null;
+}
+
+/** What a file made like this one starts from, or why this one cannot give it. */
+export function docxLike(bytes: Uint8Array): MadeLike | string {
   const opened = openPackage(bytes, DEFAULT_LIMITS);
   if (!opened.ok) return opened.refusal.detail;
   const doc = opened.doc;
@@ -167,7 +173,7 @@ export function docxLike(
   }
   const cut = replaceParts(doc, edits);
   const made = cut.ok ? onlyLook(settled(cut.doc)) : cut;
-  return made.ok
-    ? { bytes: savePackage(made.doc), lists: listsUsed(readDocument(doc)) }
-    : made.refusal.detail;
+  if (!made.ok) return made.refusal.detail;
+  const wdoc = readDocument(doc);
+  return { bytes: savePackage(made.doc), lists: listsUsed(wdoc), table: tableUsed(wdoc) };
 }

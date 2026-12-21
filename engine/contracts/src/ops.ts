@@ -121,6 +121,7 @@ export const NewBlockSchema: Schema<NewBlock> = z.strictObject({
   cells: opt(z.array(z.string())),
   rows: opt(z.array(z.array(z.string()))),
   like: opt(AnchorIdSchema),
+  replaces: opt(z.literal(true)),
   links: opt(z.array(NewLinkSchema)),
   marks: opt(z.array(MarkSpanSchema)),
   cellMarks: opt(z.array(z.array(MarkSpanSchema))),

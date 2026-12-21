@@ -222,6 +222,8 @@ export type ReceiptNote =
       readonly points: number;
       /** The table whose look the new one follows. */
       readonly like: AnchorId | null;
+      /** Whose whole look it has: that table's, or a table's of the file the document was made like (`like` null). */
+      readonly whose?: "table" | "file";
       /** Points the columns' longest words need past the text width, which the widest columns break. */
       readonly over?: number;
       /** Its header row's fill, where it had no table of the document's to follow. */
@@ -412,6 +414,7 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     face: z.string().nullable(),
     points: z.number(),
     like: z.union([AnchorIdSchema, z.null()]),
+    whose: opt(z.enum(["table", "file"])),
     over: opt(z.number()),
     shade: opt(z.string()),
     right: opt(z.array(z.number())),

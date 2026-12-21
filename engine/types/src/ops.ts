@@ -86,6 +86,11 @@ export interface NewBlock {
    * that is no list item takes its style's usual look, not this block's own (core/ops/usual.ts).
    */
   readonly like?: AnchorId;
+  /**
+   * A new table takes the place of the table `like` names, which the batch deletes: its rows say their own heights, and
+   * it keeps that table's header flag and its title and description.
+   */
+  readonly replaces?: true;
   /** Links on words of this block's text. */
   readonly links?: readonly NewLink[];
   /** The spans of `text` the agent marked. */

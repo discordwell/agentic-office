@@ -13,7 +13,7 @@ import { cellOwnLook } from "./table-props.ts";
 type TextPiece = Extract<Piece, { readonly k: "text" }>;
 
 /** A cell's words, its paragraphs joined, spaces collapsed. */
-const wordsOf = (cell: WCell): string =>
+export const wordsOf = (cell: WCell): string =>
   cell.blocks
     .flatMap((b) => (b.k === "p" ? [b.pieces.filter((x): x is TextPiece => x.k === "text")] : []))
     .map((ps) => ps.map((x) => x.text).join(""))

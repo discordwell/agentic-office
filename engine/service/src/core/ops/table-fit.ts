@@ -32,7 +32,7 @@ const blocksOf = (b: WBlock): readonly WBlock[] =>
       ? b.blocks
       : [];
 
-function tablesIn(blocks: readonly WBlock[], out: WTable[]): WTable[] {
+export function tablesIn(blocks: readonly WBlock[], out: WTable[]): WTable[] {
   for (const b of blocks) {
     if (b.k === "tbl") out.push(b);
     tablesIn(blocksOf(b), out);
@@ -84,7 +84,7 @@ export function modelTable(blocks: readonly WBlock[], style: string | null): WTa
 /** The first paragraph of a body cell that holds text, header rows passed over, with that text's first piece. */
 type TextPiece = Extract<Piece, { readonly k: "text" }>;
 
-function modelText(table: WTable): { para: WPara; piece: TextPiece } | null {
+export function modelText(table: WTable): { para: WPara; piece: TextPiece } | null {
   const rows = [...table.rows.filter((r) => !r.header), ...table.rows.filter((r) => r.header)];
   for (const row of rows)
     for (const cell of row.cells)

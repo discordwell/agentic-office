@@ -93,7 +93,9 @@ export function replaceTable(
     c: "inserted",
     at,
     ...beside,
-    blocks: [{ ...tableFields(run.rows, made), like: table, ...keep, ...look.block }],
+    blocks: [
+      { ...tableFields(run.rows, made), like: table, replaces: true, ...keep, ...look.block },
+    ],
     ...(formats.length === 0 ? {} : { formats }),
   });
   // Its cells' paragraphs the new table copies go after the copies.

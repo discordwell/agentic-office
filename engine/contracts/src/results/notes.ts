@@ -53,11 +53,19 @@ function headerText(n: TableLook): string {
   return `; it lays out lines of the document, as its rows hold moved lines or its cells headings, styled lines, lists or more than one paragraph, so it has no lines and no header row${sized ? "" : ", its columns equal"} (on its line, [Table Grid · header row] makes it a ruled table with a header row)`;
 }
 
-/** "the new table after {x} has table style "Grid Table Light" and...; its cells are "Normal", Arial, 10 pt". */
+/** Whose look a new table has, ahead of what it is: a table's of the document, or those of the file it was made like. */
+function whoseText(n: TableLook): string {
+  if (n.whose === "table") return `has the look of table {${n.like}}: `;
+  if (n.whose === "file")
+    return "has the look of the tables of the file this one was made like: ";
+  return "has ";
+}
+
+/** "the new table after {x} has the look of table {y}: no table style and...; its cells are "Normal", Arial, 10 pt". */
 function tableLookText(n: TableLook): string {
   const style = n.style === null ? "no table style" : `table style "${n.style}"`;
   const face = n.face === null ? "" : `, ${n.face}`;
-  const like = n.like === null ? "" : `, as in table {${n.like}}`;
+  const like = n.like === null || n.whose !== undefined ? "" : `, as in table {${n.like}}`;
   const over =
     n.over === undefined
       ? ""
@@ -70,7 +78,7 @@ function tableLookText(n: TableLook): string {
     n.right === undefined
       ? ""
       : `; its figures are right-aligned, in column${n.right.length === 1 ? "" : "s"} ${andList(n.right.map(String))}`;
-  return `the new table ${n.where} {${n.anchor}} has ${style} and ${n.borders}; its cells are "${n.cells}"${face}, ${n.points} pt${like}${header}${shade}${right}${over}${taken}`;
+  return `the new table ${n.where} {${n.anchor}} ${whoseText(n)}${style} and ${n.borders}; its cells are "${n.cells}"${face}, ${n.points} pt${like}${header}${shade}${right}${over}${taken}`;
 }
 
 const fields = (p: ParaFacts): readonly (readonly [string, string])[] => [

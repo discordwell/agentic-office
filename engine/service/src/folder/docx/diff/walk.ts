@@ -273,8 +273,10 @@ class SeqWalk {
         this.out.notes.push({ note: "table_last", at: head.line.at });
       // A table of the document's own lines takes no look of a table to follow, and no keep of the engine's.
       const layout = laysOut(r.rows, made);
-      const like =
-        layout || line.tableStyle !== undefined ? null : tableLike(this.seq.entries, r.first);
+      const like = layout ? null : tableLike(this.seq.entries, r.first, line);
+      // The table it is like shows the style its line names, so it takes that with the rest of its look.
+      const { tableStyle, ...rest } = line;
+      const named = like !== null || tableStyle === undefined ? {} : { tableStyle };
       const parted = made.every((row) => row.some((cell) => cell.length > 1));
       const shaped = layout
         ? { layout: true as const, ...(parted ? { parted: true as const } : {}), ...apart }
@@ -297,7 +299,13 @@ class SeqWalk {
         at: r.rows.map((e) => e.line.at),
         ...where,
         blocks: [
-          { ...tableFields(r.rows, made), ...(like === null ? {} : { like }), ...shaped, ...line },
+          {
+            ...tableFields(r.rows, made),
+            ...(like === null ? {} : { like }),
+            ...shaped,
+            ...rest,
+            ...named,
+          },
         ],
         ...(formats.length === 0 ? {} : { formats }),
         ...(ends === null ? {} : { ends: ends.at }),

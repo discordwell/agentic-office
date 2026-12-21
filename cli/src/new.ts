@@ -1,11 +1,11 @@
 // ao new for a Word file or a workbook (a deck's is deck/new.ts): a Word file made where none is, from doc.create's
 // starter or in another file's look (core/starters/like.ts), or a workbook from doc.create's workbook starter, then
-// laid out as ao open lays out any file, so it is edited and saved as any other. The lists the other file used stay
-// with the session, for the new file's lists.
+// laid out as ao open lays out any file, so it is edited and saved as any other. The lists the other file used and the
+// look of its tables stay with the session, for the new file's own.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { docxLike, docxStarter, xlsxStarter } from "@agentic-office/service/core";
-import { keepOwnLists, pathsOf } from "@agentic-office/host/state";
+import { keepOwnLists, keepOwnTable, pathsOf } from "@agentic-office/host/state";
 import { aoOpen, type Asked, type Said } from "./verbs.ts";
 import { xlsxOpen } from "./xlsx/verbs.ts";
 
@@ -38,7 +38,7 @@ export async function aoNew(file: string, like: string | null, asked: Asked): Pr
   }
   const made =
     like === null
-      ? { bytes: docxStarter("letter"), lists: [] }
+      ? { bytes: docxStarter("letter"), lists: [], table: null }
       : docxLike(new Uint8Array(readFileSync(like)));
   if (typeof made === "string")
     return { exit: 2, text: `ao: ${like ?? file} cannot be read as a Word file: ${made}` };
@@ -48,6 +48,9 @@ export async function aoNew(file: string, like: string | null, asked: Asked): Pr
       ? "a new Word file"
       : `a new Word file in the styles, page set-up, header and footer of ${basename(like)}, with none of its text`;
   const opened = await aoOpen(file, asked);
-  if (opened.exit === 0) keepOwnLists(pathsOf(file), made.lists);
+  if (opened.exit === 0) {
+    keepOwnLists(pathsOf(file), made.lists);
+    keepOwnTable(pathsOf(file), made.table);
+  }
   return { exit: opened.exit, text: `Made ${basename(file)}, ${what}.\n${opened.text}` };
 }

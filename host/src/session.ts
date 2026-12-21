@@ -51,6 +51,7 @@ import {
   readKeptTables,
   readLayout,
   readOwnLists,
+  readOwnTable,
   readUndos,
   writeHost,
   writeLayout,
@@ -94,10 +95,14 @@ const SWITCHES: FolderSwitches = {
 };
 
 /**
- * Edits tracked or direct as `mode` says; no part is protected; the folder's texts are words (literalText). `lists`:
- * those of the file the document was made like.
+ * Edits tracked or direct as `mode` says; no part is protected; the folder's texts are words (literalText). `lists` and
+ * `table`: those of the file the document was made like.
  */
-const policyOf = (mode: ChangeMode, lists: readonly OwnList[]): DocPolicy => ({
+const policyOf = (
+  mode: ChangeMode,
+  lists: readonly OwnList[],
+  table: string | null,
+): DocPolicy => ({
   modeOf: () => mode,
   protectedParts: () => [],
   docArm: () => CONTROL_SWITCHES,
@@ -112,6 +117,7 @@ const policyOf = (mode: ChangeMode, lists: readonly OwnList[]): DocPolicy => ({
   literalText: true,
   dropBlocks: true,
   ...(lists.length === 0 ? {} : { ownLists: lists }),
+  ...(table === null ? {} : { ownTable: table }),
 });
 
 export interface Turn {
@@ -185,7 +191,11 @@ export async function openTurn(
       sidecar,
       entropy: ENTROPY,
       clock: CLOCK,
-      policy: policyOf(by === undefined ? "direct" : "tracked", readOwnLists(p)),
+      policy: policyOf(
+        by === undefined ? "direct" : "tracked",
+        readOwnLists(p),
+        readOwnTable(p),
+      ),
       limits: DEFAULT_LIMITS,
       regex: regexRunner,
       calculator: NO_CALCULATOR,

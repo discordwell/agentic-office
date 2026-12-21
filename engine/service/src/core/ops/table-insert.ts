@@ -272,7 +272,10 @@ function resolveTable(
   if (!place.ok) return place;
   const copied = copiesIn(c, t, op.blocks);
   if (!copied.ok) return copied;
-  const heights = b.heights === undefined ? {} : { heights: b.heights };
+  // Each row's height as its line gives it, else that of the table it is made like.
+  const theirs = look.look.heights;
+  const given = b.heights?.map((h, k) => h ?? theirs?.[k] ?? null) ?? theirs;
+  const heights = given === undefined ? {} : { heights: given };
   // A note kept with the table is about three lines more on its page.
   const kept =
     b.kept === true &&

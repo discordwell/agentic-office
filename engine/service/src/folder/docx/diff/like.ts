@@ -3,15 +3,18 @@
 // opens the run, else above, so it never joins an earlier, unrelated list but one its typed number goes on from; a
 // heading the nearest heading of its level; an equation alone on its line the nearest such
 // line, whole; a plain line the nearest plain block above with the same tag, else below. A new table copies the
-// nearest table above; a new row's model is row-model.ts's.
+// nearest table above, else below, or the nearest that shows the style its line names; a new row's model is
+// row-model.ts's.
 import type { InlineToken } from "@agentic-office/contracts";
 import { isEquation } from "@agentic-office/contracts/marks";
-import type { AnchorId } from "@agentic-office/types";
+import type { AnchorId, NewBlock } from "@agentic-office/types";
 import { FACTS, tagOf, type ListFields } from "./block.ts";
 import { LIKE } from "./faces.ts";
 import type { BlockParts } from "./line.ts";
 import { followsOn, kindOfLabel, sameForm, type ListKind } from "./lists.ts";
 import type { Entry } from "./seq.ts";
+import { tableTag } from "./table-tag.ts";
+import { TABLE_LOOK } from "../parse/table-words.ts";
 
 /** Entries' indexes from `index` outward: one direction, then the other. */
 function* outward(length: number, index: number, below: boolean): Generator<number> {
@@ -348,14 +351,35 @@ export const startFields = (
   ...(p.outline === undefined ? {} : { outline: p.outline }),
 });
 
-/** The nearest table above `index`, whose look a new table takes. */
-export function tableLike(seq: readonly Entry[], index: number): AnchorId | null {
-  for (let k = index - 1; k >= 0; k--) {
-    const b = seq[k]?.base?.block;
-    if (b?.kind === "table") return b.anchor;
-    if (b?.kind === "row") return b.table;
-  }
-  return null;
+/** The entries of the document's tables, by nearness to `index`: those above it, then those below. */
+const tablesFrom = (seq: readonly Entry[], index: number): Entry[] =>
+  [...outward(seq.length, index, false)].flatMap((k) => {
+    const e = seq[k];
+    return e?.base?.block.kind === "table" && e.base.line.kind === "fixed" ? [e] : [];
+  });
+
+/**
+ * The table whose look a new table at `index` takes: the nearest above, else below. One whose line names a table style
+ * takes the nearest table that shows that style, first one that shows lines, or none, as the line says, and a header
+ * row as it does, so a line copied from a table's own takes that table's look; null where no table shows the style.
+ */
+export function tableLike(
+  seq: readonly Entry[],
+  index: number,
+  asked: Pick<NewBlock, "tableStyle" | "lined"> = {},
+): AnchorId | null {
+  const near = tablesFrom(seq, index);
+  const { tableStyle: style, lined } = asked;
+  if (style === undefined) return near[0]?.base?.anchor ?? null;
+  const fit = (e: Entry): number => {
+    const line = e.base?.line.kind === "fixed" ? e.base.line : null;
+    const tag = line === null ? null : tableTag(line.raw);
+    if (tag?.rest.includes(style) !== true) return -1;
+    const bare = line?.meta?.includes(TABLE_LOOK.noLines) === true;
+    return (bare === (lined?.lines === false) ? 2 : 0) + (tag.header === (lined?.header === true) ? 1 : 0);
+  };
+  const best = Math.max(-1, ...near.map(fit));
+  return best < 0 ? null : (near.find((e) => fit(e) === best)?.base?.anchor ?? null);
 }
 
 /** The kinds a document's lines have, for no_model_block's sentence. */

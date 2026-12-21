@@ -182,6 +182,15 @@ export function keepOwnLists(p: Paths, lists: readonly OwnList[]): void {
   if (lists.length > 0) writeAtomic(ownListsPath(p), `${JSON.stringify(lists)}\n`);
 }
 
+/** The table that looks as the tables of that file do (DocPolicy.ownTable), which the new file's first table takes. */
+const ownTablePath = (p: Paths): string => join(p.state, "own-table.json");
+
+export const readOwnTable = (p: Paths): string | null => readJson(ownTablePath(p), z.string());
+
+export function keepOwnTable(p: Paths, table: string | null): void {
+  if (table !== null) writeAtomic(ownTablePath(p), `${JSON.stringify(table)}\n`);
+}
+
 /** A save ao undo can take back: the version on disk before it, and the one it wrote. */
 export interface Undo {
   readonly before: VersionId;

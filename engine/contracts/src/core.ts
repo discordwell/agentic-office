@@ -214,6 +214,11 @@ export interface DocPolicy {
    */
   readonly ownLists?: readonly OwnList[];
   /**
+   * The table that looks as most tables of the file the document was made like do, its words left out, alone in a main
+   * part's markup: the document's first table takes its look (core/starters/like-table.ts). Absent: none.
+   */
+  readonly ownTable?: string;
+  /**
    * A workbook batch widens a column where text it wrote is cut off by a filled neighbour. Absent: true. The agentic
    * office's folder gives false: its receipt names the cells and the width that shows them, and the model decides.
    */
