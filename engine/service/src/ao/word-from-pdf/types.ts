@@ -61,10 +61,14 @@ export type WordBlock = (
   readonly newPage?: boolean;
 };
 
-/** A cell of a table: its words, and its fill as six upper-case hex digits, or null for none. */
+/** How a cell's lines stand in their column. */
+export type CellAlign = "left" | "right" | "centre";
+
+/** A cell of a table: its words, its fill as six upper-case hex digits or null for none, and its lines' alignment. */
 export interface TableCell {
   readonly text: readonly InlineToken[];
   readonly fill: string | null;
+  readonly align: CellAlign;
 }
 
 /** A table's rows and look, as a PDF draws them. */

@@ -9,7 +9,7 @@
 import type { Drawn, PageModel, TextLine, TextSpan } from "../../core/pdf/read/index.ts";
 import { charXs, partTokens, type LinePart } from "./text.ts";
 import type { Face, TableCell, TableLook } from "./types.ts";
-import { tableWidths, type Span } from "./widths.ts";
+import { alignOf, cellAlign, tableWidths, type Span } from "./widths.ts";
 
 /** A word of a table's line: its characters in the line's text, and where it is drawn. */
 interface Word extends LinePart {
@@ -259,22 +259,25 @@ export function gridOf(
     if (columnsAt === null) return null;
     r.words.forEach((w, k) => at.set(w, columnsAt[k] ?? 0));
   }
+  // Each line's words in column j, where they stand; the column's lines, its words' span and how they stand.
+  const spanAt = (r: Row, j: number): Span[] => {
+    const mine = r.words.filter((w) => at.get(w) === j);
+    return mine.length === 0 ? [] : [{ x0: Math.min(...mine.map((w) => w.x0)), x1: Math.max(...mine.map((w) => w.x1)) }];
+  };
+  const byLine = columns.map((_, j) => rows.flatMap((r) => spanAt(r, j)));
+  const boxes = byLine.map((ls) => ({ x0: Math.min(...ls.map((l) => l.x0)), x1: Math.max(...ls.map((l) => l.x1)) }));
+  const stands = byLine.map(alignOf);
   const cells = rowGroups(rows, drawn.strokes, columns).map((group) => {
     const y = (Math.min(...group.map((r) => r.top)) + Math.max(...group.map((r) => r.bottom))) / 2;
     return columns.map(
       (c, j): TableCell => ({
         text: partTokens(partsOf(group.flatMap((r) => r.words.filter((w) => at.get(w) === j))), own, face),
         fill: fillAt(drawn.fills, (c.x0 + c.x1) / 2, y),
+        align: cellAlign(group.flatMap((r) => spanAt(r, j)), boxes[j] as Span, stands[j] ?? "left"),
       }),
     );
   });
-  // Each column's words on each line, and the sides of the fills drawn over the table, set its widths.
-  const byLine = columns.map((_, j) =>
-    rows.flatMap((r) => {
-      const own = r.words.filter((w) => at.get(w) === j);
-      return own.length === 0 ? [] : [{ x0: Math.min(...own.map((w) => w.x0)), x1: Math.max(...own.map((w) => w.x1)) }];
-    }),
-  );
+  // The columns' words on each line and the sides of the fills drawn over the table set its widths.
   const [top, bottom] = [Math.min(...rows.map((r) => r.top)), Math.max(...rows.map((r) => r.bottom))];
   const sides = drawn.fills
     .filter((f) => colourOf(f) !== null && f.bottom > top && f.top < bottom)

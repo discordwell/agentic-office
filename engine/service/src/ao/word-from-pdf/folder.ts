@@ -8,9 +8,11 @@ import { gutterWord, minimalEscapes, renderMarked, widthsWord } from "@agentic-o
 import { rowText } from "../../folder/docx/diff/line.ts";
 import { rowsOf, type Row } from "../../folder/docx/diff/styles.ts";
 import { END_LINE, readContent } from "../../folder/docx/parse/line.ts";
+import { figureColumns } from "../../core/ops/index.ts";
 import { inWord } from "./looks.ts";
+import { plainText } from "./text.ts";
 import { WORD_GUTTER } from "./widths.ts";
-import type { Face, PageSetup, StyleLook, TabAt, WordBlock } from "./types.ts";
+import type { Face, PageSetup, StyleLook, TabAt, TableCell, WordBlock } from "./types.ts";
 
 /** A new line's content, escaped as little as the folder's reading allows. */
 const escaped = (content: string): string =>
@@ -34,8 +36,9 @@ const tabs = (stops: readonly TabAt[], left: number): string[] =>
 /**
  * A table's lines: its ⟦table⟧ line, which says whether it draws rules (dark ones as Word's Table Grid, light ones as
  * a new table's own), its columns' widths, the room between its columns' words where it is not Word's own, and whether
- * its first row is its header row; then a line a row, each cell its fill. A header row the PDF fills with nothing is
- * "shaded none", which a new table's own header shade does not then take.
+ * its first row is its header row; then a line a row, each cell its fill and its alignment where ao would not give it
+ * (it sets figures right; there is no word for left). A header row the PDF fills with nothing is "shaded none", which a
+ * new table's own header shade does not then take.
  */
 function tableLines(b: Extract<WordBlock, { k: "table" }>): string[] {
   const words = [
@@ -45,9 +48,14 @@ function tableLines(b: Extract<WordBlock, { k: "table" }>): string[] {
     b.header ? "header row" : "no header row",
   ];
   const bare = b.header && b.rows[0]?.every((c) => c.fill === null) === true;
+  // ao sets a column of figures right by itself: a cell says only an alignment ao would not give it.
+  const figures = figureColumns(b.rows.map((r) => r.map((c) => plainText(c.text))), true);
+  const said = (c: TableCell, j: number): string[] =>
+    c.align === "centre" ? ["centered"] : c.align === "right" && figures[j] !== "right" ? ["right-aligned"] : [];
   const rows = b.rows.map((r, k) => {
     const fills = r.map((c) => c.fill ?? (k === 0 && bare ? "none" : null));
-    return rowText(null, r.map((c) => [c.text]), undefined, [], { fills });
+    const heads = r.map((c, j) => [{ id: null, look: said(c, j) }]);
+    return rowText(null, r.map((c) => [c.text]), undefined, heads, { fills });
   });
   return [`[${words.join(" · ")}] ${TABLE_LINE}`, ...rows];
 }

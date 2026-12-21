@@ -56,8 +56,11 @@ const WIDTHS: Readonly<Record<string, number>> = { ".": 278, C: 722, o: 611, u: 
 const width = (text: string, size: number): number =>
   [...text].reduce((a, c) => a + (/\d/u.test(c) ? 556 : (WIDTHS[c] ?? 556)), 0) * (size / 1000);
 
-/** A Letter page with a list of gear in a table, ruled in black or not: its figures and their heads set right. */
-function gear(ruled: boolean): Uint8Array {
+/**
+ * A Letter page with a list of gear in a table, ruled in black or not: its costs and their head set right, its counts
+ * and theirs set right too, or centred in their column.
+ */
+function gear(ruled: boolean, counts: "right" | "centred" = "right"): Uint8Array {
   const edges = [72, 230, 330, 430];
   const rows = [
     ["Gear", "Count", "Cost"],
@@ -73,7 +76,13 @@ function gear(ruled: boolean): Uint8Array {
     const bold = r === 0 || r === rows.length - 1;
     if (ruled) ops.push(`q 0.5 w 0 G 72 ${top - 18} 358 18 re S Q`);
     cells.forEach((text, c) => {
-      const x = c === 0 ? (edges[0] ?? 0) + 4 : (edges[c + 1] ?? 0) - 4 - width(text, 10);
+      const [left, right] = [edges[c] ?? 0, edges[c + 1] ?? 0];
+      const x =
+        c === 0
+          ? left + 4
+          : c === 1 && counts === "centred"
+            ? (left + right - width(text, 10)) / 2
+            : right - 4 - width(text, 10);
       ops.push(`BT /${bold ? "B" : "F"} 10 Tf ${x.toFixed(2)} ${top - 13} Td (${text}) Tj ET`);
     });
   });
@@ -116,5 +125,19 @@ describe("a table drawn by hand, its head row not filled", () => {
     const total = t.widths.reduce((a, b) => a + b, 0);
     expect(total, JSON.stringify(t.widths)).toBeGreaterThanOrEqual(355);
     expect(total, JSON.stringify(t.widths)).toBeLessThanOrEqual(366);
+  }, MS);
+});
+
+/** Each cell's alignment in the file's first table, row by row: its first paragraph's w:jc, or "" for none. */
+const aligns = (xml: string): string[][] =>
+  [...(/<w:tbl>[\s\S]*?<\/w:tbl>/u.exec(xml)?.[0] ?? "").matchAll(/<w:tr\b[\s\S]*?<\/w:tr>/gu)].map((r) =>
+    [...r[0].matchAll(/<w:tc>[\s\S]*?<\/w:tc>/gu)].map((c) => /<w:jc w:val="(\w+)"\/>/u.exec(c[0])?.[1] ?? ""),
+  );
+
+describe.each([true, false])("a table drawn by hand, ruled %s, its counts centred", (ruled) => {
+  it("centres the counts and their head, as the PDF does, and sets the costs right", async () => {
+    const pdf = written(`gear-${ruled ? "ruled" : "open"}-centred.pdf`, gear(ruled, "centred"));
+    const { xml } = await made(pdf, pdf.replace(/\.pdf$/u, ".docx"));
+    expect(aligns(xml)).toEqual(Array.from({ length: 6 }, () => ["", "center", "right"]));
   }, MS);
 });

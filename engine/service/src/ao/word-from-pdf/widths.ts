@@ -4,6 +4,7 @@
 // words of a column set right, a margin before those of a column set left, else midway between two columns' words.
 // The margin is the least room between a drawn side and the words beside it, no more than Word's own, and no more than
 // half the room between two columns' words where no side is drawn.
+import type { CellAlign } from "./types.ts";
 
 export interface Span {
   readonly x0: number;
@@ -17,10 +18,8 @@ const OUTER = 12;
 /** Points within which words' sides line up. */
 const LINED_UP = 1;
 
-type Align = "left" | "right" | "centre";
-
 /** How a column's lines stand: lined up on the left, or on the right where most lines are, else centred. */
-function alignOf(lines: readonly Span[]): Align {
+export function alignOf(lines: readonly Span[]): CellAlign {
   if (lines.length < 2) return "left";
   const x0 = Math.min(...lines.map((l) => l.x0));
   const x1 = Math.max(...lines.map((l) => l.x1));
@@ -28,6 +27,20 @@ function alignOf(lines: readonly Span[]): Align {
   const rights = lines.filter((l) => x1 - l.x1 <= LINED_UP).length;
   if (rights > lefts && rights >= 0.6 * lines.length) return "right";
   return lefts >= 0.6 * lines.length ? "left" : rights >= 0.6 * lines.length ? "right" : "centre";
+}
+
+/**
+ * How a cell's lines stand in their column, whose words span `box` and stand as `column`: against its left, its right
+ * or centred in it; as the column where they span it all, or stand neither way.
+ */
+export function cellAlign(lines: readonly Span[], box: Span, column: CellAlign): CellAlign {
+  if (lines.length === 0) return column;
+  const left = lines.every((l) => l.x0 - box.x0 <= LINED_UP);
+  const right = lines.every((l) => box.x1 - l.x1 <= LINED_UP);
+  const mid = (box.x0 + box.x1) / 2;
+  const centred = lines.every((l) => Math.abs((l.x0 + l.x1) / 2 - mid) <= LINED_UP);
+  if (left && right) return column;
+  return right ? "right" : left ? "left" : centred ? "centre" : column;
 }
 
 const half = (v: number): number => Math.round(v * 2) / 2;
