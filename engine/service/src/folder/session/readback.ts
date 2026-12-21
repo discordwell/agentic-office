@@ -227,7 +227,7 @@ function decidedDiffers(
   if (wrote.kind !== now.kind)
     return `a ${now.kind} line where the folder has a ${wrote.kind} line`;
   if (wrote.kind !== "block" || now.kind !== "block") return null;
-  if (plain(wrote.text, notes.wrote) !== compared(text.before, notes.now))
+  if (plain(wrote.text, notes.wrote) !== compared(text.before, notes.wrote))
     return "the text before the decision";
   return plain(now.text, notes.now) === compared(text.after, notes.now)
     ? null

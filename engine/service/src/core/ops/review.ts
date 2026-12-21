@@ -14,6 +14,7 @@ import type {
 import type { AnchorId, OpId, ReviewRevisions, RevisionKey } from "@agentic-office/types";
 import type { BoundDoc } from "../anchors/bind.ts";
 import { bindAnchors } from "../anchors/bind.ts";
+import { keyedNotes } from "../anchors/note-names.ts";
 import { signature } from "../guard/verify.ts";
 import { packageParts } from "../opc/index.ts";
 import type { StoryView, ViewBlock } from "../projection/model.ts";
@@ -128,10 +129,15 @@ function blocks(bound: BoundDoc): Map<AnchorId, { block: ViewBlock; prev: Anchor
 
 const textOf = (b: ViewBlock): string => (b.body.k === "text" ? b.body.text : "");
 
-/** What a review did to the blocks a reader sees, as the effect the guard checks. */
+/**
+ * What a review did to the blocks a reader sees, as the effect the guard checks. A note it takes out or brings back
+ * numbers the notes after it anew, so the texts name their notes as the guard does, not by number (anchors/note-names.ts).
+ */
 function effectOf(id: OpId, before: DocState, after: DocState): OpEffect {
-  const was = blocks(bindAnchors(viewOf(before.doc), before.anchors));
-  const now = blocks(bindAnchors(viewOf(after.doc), after.anchors));
+  const from = bindAnchors(viewOf(before.doc), before.anchors);
+  const to = bindAnchors(viewOf(after.doc), after.anchors);
+  const [wasKey, nowKey] = keyedNotes(from, to);
+  const [was, now] = [blocks(from), blocks(to)];
   const effect: {
     -readonly [K in keyof OpEffect]: OpEffect[K] extends readonly (infer E)[] ? E[] : OpEffect[K];
   } = {
@@ -146,13 +152,17 @@ function effectOf(id: OpId, before: DocState, after: DocState): OpEffect {
   };
   for (const [anchor, b] of was) {
     const a = now.get(anchor);
-    if (a === undefined) effect.deleted.push({ op: id, anchor, text: textOf(b.block) });
-    else if (textOf(a.block) !== textOf(b.block) || signature(a.block) !== signature(b.block))
-      effect.changed.push({ op: id, anchor, before: textOf(b.block), after: textOf(a.block) });
+    if (a === undefined) {
+      effect.deleted.push({ op: id, anchor, text: textOf(b.block) });
+      continue;
+    }
+    const [had, has] = [wasKey(textOf(b.block)), nowKey(textOf(a.block))];
+    if (had !== has || signature(a.block) !== signature(b.block))
+      effect.changed.push({ op: id, anchor, before: had, after: has });
   }
   for (const [anchor, a] of now)
     if (!was.has(anchor))
-      effect.inserted.push({ op: id, anchor, afterAnchor: a.prev, text: textOf(a.block) });
+      effect.inserted.push({ op: id, anchor, afterAnchor: a.prev, text: nowKey(textOf(a.block)) });
   const old = new Map(packageParts(before.doc).map((p) => [p.name, p.xml?.text]));
   for (const p of packageParts(after.doc))
     if (old.get(p.name) !== p.xml?.text) effect.parts.push(p.name);

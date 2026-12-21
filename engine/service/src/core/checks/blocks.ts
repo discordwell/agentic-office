@@ -92,6 +92,15 @@ export function keyedStories(
   return [keyed(b, keys[0]), keyed(a, keys[1])];
 }
 
+/** Two drafts' texts keyed so that a note token names its note alike in both; as they are when anchors do not fit. */
+export function noteKeys(
+  before: DocState,
+  after: DocState,
+): readonly [(text: string) => string, (text: string) => string] {
+  const [b, a] = [bindOrNull(before), bindOrNull(after)];
+  return b === null || a === null ? [(t) => t, (t) => t] : keyedNotes(b, a);
+}
+
 function bindOrNull(state: DocState): BoundDoc | null {
   try {
     return bindAnchors(viewOf(state.doc), state.anchors);

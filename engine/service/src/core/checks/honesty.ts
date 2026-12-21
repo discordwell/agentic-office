@@ -19,7 +19,7 @@ import { newRevisions, revisionsOf, sameChange } from "../revisions/registry/ind
 import { decideRevisions } from "../revisions/write/index.ts";
 import { bindAnchors } from "../anchors/bind.ts";
 import { viewOf } from "../projection/view.ts";
-import { byAnchor, keyedStories, shownStories, type Shown } from "./blocks.ts";
+import { byAnchor, keyedStories, noteKeys, shownStories, type Shown } from "./blocks.ts";
 import { constructStatements } from "./constructs.ts";
 import { commentFacts, struckMarks, type CommentFact } from "../comments/threads.ts";
 import { commentStatements, rootIn } from "./comments.ts";
@@ -191,10 +191,13 @@ function acceptDiffers(
   const now = byAnchor(stories);
   const taken = takenWithMark(draft);
   const cells = cellsTaken(draft, ctx);
+  // Accept takes a struck note, and Word numbers those after it anew: a mark is compared by its note.
+  const [asked, held] = noteKeys(draft, accepted);
   const out: CheckStatement[] = [];
   for (const [anchor, text] of want) {
     const got = now.get(anchor)?.text;
     if (text === null ? got === undefined : got === text) continue;
+    if (text !== null && got !== undefined && held(got) === asked(text)) continue;
     if (got === undefined && (taken.has(anchor) || cells.has(anchor))) continue;
     out.push({ kind: "honesty.accept_differs", anchor, receipt: text ?? "", got: got ?? "" });
   }
