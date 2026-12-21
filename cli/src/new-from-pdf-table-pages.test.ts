@@ -14,10 +14,14 @@ const MS = 120_000;
 
 afterAll(removeCopies);
 
+/** A row line's own height before its first "|", [height …], which is no cell's. */
+const HEIGHT_LEAD = /^\[height [^\]]*\] (?=\| )/u;
+
 /** A row line's cells' words, their look in [ ] and their bold marks left out. */
 const cellsOf = (line: string): string[] =>
   line
     .replace(/^\{[0-9a-z]{6}\} /u, "")
+    .replace(HEIGHT_LEAD, "")
     .replace(/^\| | \|$/gu, "")
     .split(" | ")
     .map((c) => c.replace(/^\[[^\]]*\] ?/u, "").replace(/\*\*/gu, "").trim());
@@ -35,7 +39,7 @@ describe.each(["ledger.pdf", "ledger-tagged.pdf"])("%s: a table over a page end"
     expect(out.text.split("\n")[0]).toBe(
       `${name.replace(".pdf", ".docx")}: made from ${name} (2 pages): a title, 2 headings, 4 paragraphs, no lists, 1 table.`,
     );
-    const body = bodyLines(docx).map((l) => l.replace(/^\{[0-9a-z]{6}\} /u, ""));
+    const body = bodyLines(docx).map((l) => l.replace(/^\{[0-9a-z]{6}\} /u, "").replace(HEIGHT_LEAD, ""));
     const tables = body.filter((l) => l.includes("⟦table"));
     expect(tables).toHaveLength(1);
     expect(tables[0]).toMatch(/⟦table · 38 rows × 4 columns · header row\b/u);

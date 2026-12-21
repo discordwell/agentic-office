@@ -16,10 +16,14 @@ const MS = 120_000;
 
 afterAll(removeCopies);
 
+/** A row line's own height before its first "|", [height …], which is no cell's. */
+const HEIGHT_LEAD = /^\[height [^\]]*\] (?=\| )/u;
+
 /** A row line's cells' words, their look in [ ] and their bold marks left out. */
 const cellsOf = (line: string): string[] =>
   line
     .replace(/^\{[0-9a-z]{6}\} /u, "")
+    .replace(HEIGHT_LEAD, "")
     .replace(/^\| | \|$/gu, "")
     .split(" | ")
     .map((c) => c.replace(/^\[[^\]]*\] ?/u, "").replace(/\*\*/gu, "").trim());
@@ -42,7 +46,7 @@ async function made(pdfName: string): Promise<{ text: string; exit: number; body
 function tablesOf(body: readonly string[]): { line: string; rows: string[][] }[] {
   const out: { line: string; rows: string[][] }[] = [];
   for (const l of body) {
-    const content = l.replace(/^\{[0-9a-z]{6}\} /u, "");
+    const content = l.replace(/^\{[0-9a-z]{6}\} /u, "").replace(HEIGHT_LEAD, "");
     if (content.includes("⟦table")) out.push({ line: content, rows: [] });
     else if (content.startsWith("| ")) out.at(-1)?.rows.push(cellsOf(content));
   }
