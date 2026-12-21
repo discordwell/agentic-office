@@ -136,3 +136,22 @@ it("sets figures typed into empty cells in the font and size the table's words s
     expect(r).toContain('<w:sz w:val="18"/>');
   }
 });
+
+it("sets a new row's figures under empty cells in the font and size the table's words share", async () => {
+  const file = wordFile("bells.docx", SET_FORM);
+  expect((await runAo(["open", file], {})).exit).toBe(0);
+  const md = join(`${file}.ao`, "body.md");
+  const had = readFileSync(md, "utf8").split("\n");
+  const at = had.findIndex((l) => l.includes("| together |"));
+  expect(at).toBeGreaterThan(0);
+  writeFileSync(md, [...had.slice(0, at + 1), "| spare rope | 40 | 30 |", ...had.slice(at + 1)].join("\n"));
+  const saved = await runAo(["save", file], {});
+  expect(saved.exit, saved.text).toBe(0);
+  const runs = [...mainXml(file).matchAll(/<w:r>(?:(?!<\/w:r>)[\s\S])*<\/w:r>/gu)].map((m) => m[0]);
+  for (const words of ["spare rope", "40", "30"]) {
+    const r = runs.find((x) => x.includes(`>${words}</w:t>`)) ?? "";
+    expect(r, words).toContain('w:ascii="Georgia"');
+    expect(r, words).toContain('<w:sz w:val="18"/>');
+  }
+  expect(colours(file, ["spare rope", "40", "30"])).toEqual(["none", "none", "none"]);
+});
