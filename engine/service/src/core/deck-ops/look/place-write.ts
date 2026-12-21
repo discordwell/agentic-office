@@ -96,6 +96,7 @@ export function placeWire(w: LookWork, op: PlaceOp): Record<string, unknown> & {
             w: len(op.copy.w),
             h: len(op.copy.h),
             ...(op.copy.text === null ? {} : { text: op.copy.text }),
+            ...(op.copy.over === undefined ? {} : { over: op.copy.over }),
           },
         }),
   };

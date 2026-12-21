@@ -143,6 +143,7 @@ export function placeOps(k: ParseKit, input: DeckPlaceInput): DeckOp[] {
               w: lengthAt(k, c.w, "copy.w"),
               h: lengthAt(k, c.h, "copy.h"),
               text: c.text ?? null,
+              ...(c.over === undefined ? {} : { over: anchorOf(k, c.over) }),
             },
           }),
     },

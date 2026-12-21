@@ -300,14 +300,15 @@ export function slideChanges(
   const fresh = now.pieces.filter((p) => p.anchor === null && p.kind !== "placeholder");
   const from = problems.length;
   // A line that names no placeholder is a copy of the shape of its kind above it (shape-copy.ts), or a shape a save
-  // does not add, refused here, holding what it replaces.
+  // does not add, refused here, holding what it replaces. The copies go last line first, as each is drawn right in
+  // front of the piece above its line.
   const copies: Change[] = [];
   const named = now.pieces.filter((p) => {
     if (p.anchor !== null || p.kind !== "placeholder") return false;
     const why = shapeWhy(c.layouts, p, c.held.get(nameOf(p)) ?? [], whole);
     if (why === null) return true;
     const copy = shapeCopy(c, now, p, problems);
-    if (copy !== null) copies.push(...copy);
+    if (copy !== null) copies.unshift(...copy);
     else problems.push({ at: { file: c.file, line: p.line, lines: blockLines([p]) }, why });
     return false;
   });

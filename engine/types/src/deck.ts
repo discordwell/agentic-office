@@ -190,8 +190,11 @@ export interface PlaceOp {
    * row and every piece inside its span is scaled along its line so the row keeps its span.
    */
   readonly row?: { readonly add: readonly string[] };
-  /** Alone, one target: its copy at this box on the slide, in its group, holding `text` (null: its own). */
-  readonly copy?: Box & { readonly text: string | null };
+  /**
+   * Alone, one target: its copy at this box on the slide, in its group, holding `text` (null: its own), drawn right in
+   * front of the piece `over` beside it (absent: of the target).
+   */
+  readonly copy?: Box & { readonly text: string | null; readonly over?: AnchorId };
 }
 /** image null: alt text only. */
 export interface PictureOp {

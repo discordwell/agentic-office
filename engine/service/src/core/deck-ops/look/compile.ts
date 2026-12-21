@@ -16,9 +16,10 @@ import {
   replaceParts,
 } from "../../opc/index.ts";
 import { appendToRoot } from "../../opc/edits.ts";
-import { R } from "../../pml/xml.ts";
+import { isEl, MC, R } from "../../pml/xml.ts";
 import { attribute, childElements, localName, tagName, elementRange } from "../../xml/access.ts";
 import { spliceXml, type XmlSplice } from "../../xml/patch.ts";
+import type { XmlTokens } from "../../xml/tokenize.ts";
 import type { Built } from "../../deck-write/parts.ts";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { isIdentity } from "./order.ts";
@@ -83,6 +84,13 @@ function named(text: string, rPfx: string | null): Set<string> {
   return new Set([...text.matchAll(re)].map((m) => m[1] ?? ""));
 }
 
+/** The element of the slide's tree or group that holds a piece: its own, or the mc:AlternateContent a branch of which it is in. */
+function inTree(t: XmlTokens, piece: number): number {
+  const branch = t.parent[piece] ?? -1;
+  const around = branch < 0 ? -1 : (t.parent[branch] ?? -1);
+  return around >= 0 && isEl(t, around, "AlternateContent", MC) ? around : piece;
+}
+
 function splicesOf(w: LookWork): Map<PartName, XmlSplice[]> | RefusalReason {
   const out = new Map<PartName, XmlSplice[]>();
   const add = (part: PartName, s: readonly XmlSplice[]): void => {
@@ -94,9 +102,10 @@ function splicesOf(w: LookWork): Map<PartName, XmlSplice[]> | RefusalReason {
   }
   for (const e of w.pieces.values())
     add(e.slide.part, pieceSplices(w.d.plan.tokens(e.slide.part), e));
-  // Copies of one piece share its end as their offset, where the splice writer keeps their order.
+  // Copies after one piece share its end as their offset, where the splice writer keeps their order.
   for (const a of w.added) {
-    const at = elementRange(w.d.plan.tokens(a.slide.part), a.after.src.token).to;
+    const t = w.d.plan.tokens(a.slide.part);
+    const at = elementRange(t, inTree(t, a.after.src.token)).to;
     add(a.slide.part, [{ from: at, to: at, text: a.xml }]);
   }
   const byPart = new Map<PartName, LevelEdit[]>();

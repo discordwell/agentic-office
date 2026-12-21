@@ -124,15 +124,23 @@ function copyXml(w: LookWork, t: XmlTokens, c: Copy, id: number): string {
   return spliceXml(t.source.slice(r.from, r.to), inner);
 }
 
-/** The copy written and recorded; its anchor, which the next copy of the same piece follows. */
-export function addCopy(w: LookWork, c: Copy, op: OpId, to: AnchorId): AnchorId {
+/**
+ * The copy written after `under` and recorded, its anchor after that one's; its anchor, which the next copy of the
+ * same piece follows.
+ */
+export function addCopy(
+  w: LookWork,
+  c: Copy,
+  op: OpId,
+  under: { readonly piece: PieceModel; readonly anchor: AnchorId },
+): AnchorId {
   const { slide, piece, kind, anchor: from } = c.of.u;
   const t = w.d.plan.tokens(slide.part);
   const anchor = w.d.mint(op);
   const xml = copyXml(w, t, c, w.d.shapeIds.next(slide.part, t));
   const box = forward(c.placed);
   const text = c.text === null ? null : c.text.text;
-  w.added.push({ op, slide, after: piece, xml, anchor, kind, to });
+  w.added.push({ op, slide, after: under.piece, xml, anchor, kind, to: under.anchor });
   const label = text ?? piece.name;
   w.d.facts.made.push({ op, anchor, kind, slide: w.slideNumber(slide), label, from });
   w.d.declare({ op, anchor, kind, text, box });

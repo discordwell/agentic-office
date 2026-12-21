@@ -240,6 +240,7 @@ const LookOpSchemas = [
         w: EmuSchema,
         h: EmuSchema,
         text: z.nullable(z.string()),
+        over: opt(AnchorIdSchema),
       }),
     ),
   }),

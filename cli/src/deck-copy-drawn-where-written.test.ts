@@ -1,10 +1,13 @@
 // A new line copying a shape is drawn where the line stands among the slide's lines, back to front: written after a
-// panel that the copy sits on, the copy is drawn in front of the panel, not behind it next to the piece it copies.
+// panel that the copy sits on, the copy is drawn in front of the panel, not behind it next to the piece it copies. So
+// it is with several pieces between, with several copies one after another, and after a piece that newer versions
+// draw and older ones do not.
 import { readFileSync } from "node:fs";
 import { box, writePptx } from "@agentic-office/bench/generator/pptx";
 import { DEFAULT_LIMITS, openPackage, partXml } from "@agentic-office/service/core";
 import { afterEach, expect, it } from "vitest";
-import { ao, edit } from "./testing/deck-folder.ts";
+import { ao, edit, pieceAdded } from "./testing/deck-folder.ts";
+import { partsRewritten } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
@@ -86,4 +89,50 @@ it("draws a copy written after a panel in front of the panel, behind the pieces 
   expect(out).not.toContain("Not written");
   expect(out).not.toMatch(/in front of rounded rectangle/u);
   expect(drawn(file)).toEqual(["Pugmill order", "sieve the marl", "Panel 3", "pug the marl", "two passes a batch"]);
+});
+
+it("draws copies written after several pieces in front of them all, one in front of another as their lines stand", async () => {
+  const file = written("Pugmill order.pptx", deck());
+  expect((await ao("open", file)).exit).toBe(0);
+  for (const [k, words] of ["pug the marl", "wedge the marl"].entries())
+    pieceAdded(file, 1, `rounded rectangle · x ${6 + 2 * k}.00 y 3.00 w 2.00 h 0.80 · text 12 pt: ${words}`);
+  const out = (await ao("save", file)).text;
+  expect(out).not.toContain("Not written");
+  expect(drawn(file)).toEqual([
+    "Pugmill order",
+    "sieve the marl",
+    "Panel 3",
+    "two passes a batch",
+    "pug the marl",
+    "wedge the marl",
+  ]);
+});
+
+it("writes a copy after the whole of an alternate content its line follows, not inside one of its branches", async () => {
+  const wrap = (xml: string): string =>
+    xml.replace(
+      /<p:sp>(?:(?!<p:sp>).)*?name="Panel 3".*?<\/p:sp>/su,
+      (panel) =>
+        `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" Requires="a14">${panel}</mc:Choice><mc:Fallback>${panel}</mc:Fallback></mc:AlternateContent>`,
+    );
+  const bytes = partsRewritten(
+    deck(),
+    (d) => [d.slides[0]?.part].filter((p) => p !== undefined),
+    wrap,
+  );
+  const file = written("Pugmill order.pptx", bytes);
+  expect((await ao("open", file)).exit).toBe(0);
+  const line = "rounded rectangle · x 6.00 y 3.00 w 2.00 h 0.80 · text 12 pt: pug the marl";
+  edit(file, 1, /^\{[a-z0-9]+\} rectangle · /u, (panel) => `${panel}\n${line}`);
+  const out = (await ao("save", file)).text;
+  expect(out).not.toContain("Not written");
+  // The panel is there once a branch, and the copy once, after both.
+  expect(drawn(file)).toEqual([
+    "Pugmill order",
+    "sieve the marl",
+    "Panel 3",
+    "Panel 3",
+    "pug the marl",
+    "two passes a batch",
+  ]);
 });

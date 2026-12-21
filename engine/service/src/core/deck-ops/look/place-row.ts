@@ -268,8 +268,8 @@ export function planRow(
   for (const i of moved) declarePlaced(w, i, id);
   let prev: { of: Item; anchor: AnchorId } | null = null;
   for (const c of copies) {
-    const to: AnchorId = prev !== null && prev.of === c.of ? prev.anchor : c.of.u.anchor;
-    prev = { of: c.of, anchor: addCopy(w, c, id, to) };
+    const anchor: AnchorId = prev !== null && prev.of === c.of ? prev.anchor : c.of.u.anchor;
+    prev = { of: c.of, anchor: addCopy(w, c, id, { piece: c.of.u.piece, anchor }) };
   }
   w.facts.said.push(told(row, texts.length, others.length, grids));
   return null;

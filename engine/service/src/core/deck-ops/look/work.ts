@@ -52,7 +52,7 @@ export interface PieceEdit {
   name?: string;
 }
 
-/** A copy a row op adds: written after the element of the piece it copies, its anchor after `to`. */
+/** A piece an op adds, as a copy of one: written after the element of `after`, its anchor after `to`. */
 export interface AddedPiece {
   readonly op: OpId;
   readonly slide: SlideModel;
@@ -60,7 +60,7 @@ export interface AddedPiece {
   readonly xml: string;
   readonly anchor: AnchorId;
   readonly kind: "piece" | "member";
-  /** The copied piece's anchor, or the copy's before it. */
+  /** The anchor of the piece it is written after, or of the copy before it there. */
   readonly to: AnchorId;
 }
 

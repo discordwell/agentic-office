@@ -52,13 +52,17 @@ export interface DeckPlaceInput {
   readonly distribute?: "horizontal" | "vertical";
   readonly order?: string;
   readonly row?: { readonly add: readonly string[] };
-  /** Alone, with one target: a copy of it at this box, in its group, holding `text`, else its own words. */
+  /**
+   * Alone, with one target: a copy of it at this box, in its group, holding `text`, else its own words, drawn right in
+   * front of the piece `over` names, else of the target.
+   */
   readonly copy?: {
     readonly x: Length;
     readonly y: Length;
     readonly w: Length;
     readonly h: Length;
     readonly text?: string;
+    readonly over?: string;
   };
   readonly note?: string;
 }
@@ -246,7 +250,14 @@ function placeSchema<T>(t: Schema<T>) {
     order: opt(z.enum(["front", "back", "forward", "backward"])),
     row: opt(z.strictObject({ add: z.array(z.string()) })),
     copy: opt(
-      z.strictObject({ x: length, y: length, w: length, h: length, text: opt(z.string()) }),
+      z.strictObject({
+        x: length,
+        y: length,
+        w: length,
+        h: length,
+        text: opt(z.string()),
+        over: opt(z.string()),
+      }),
     ),
     note,
   });

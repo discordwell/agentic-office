@@ -9,7 +9,7 @@ import { paragraphEdits, type PieceNode, type SlideDoc } from "@agentic-office/s
 import { blockLines } from "./blocks.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { nameOf } from "./kinds.ts";
-import { nameToken, pieceKey, pieceToken, SHOWN } from "./new-piece.ts";
+import { pieceKey, pieceToken, SHOWN } from "./new-piece.ts";
 
 interface CopyCtx {
   readonly file: string;
@@ -76,13 +76,19 @@ export function shapeCopy(c: CopyCtx, now: SlideDoc, p: PieceNode, problems: Pro
     return fail(`that piece's paragraph ${blank.paragraph + 1} is empty, and an edit changes words it holds: write it empty`);
   const key = pieceKey(c.file, p.line);
   const where = `x ${b.x.toFixed(2)} y ${b.y.toFixed(2)} w ${b.w.toFixed(2)} h ${b.h.toFixed(2)}`;
+  const under = drawnOver(now, src, p);
+  const drawn = under === null ? "" : `, drawn in front of {${under}}, where its line stands`;
   const copy = change(
     at,
-    `a ${name} added, a copy of {${from}} at ${where}: ${q(texts.join(" / "))}; nothing else moved`,
+    `a ${name} added, a copy of {${from}} at ${where}${drawn}: ${q(texts.join(" / "))}; nothing else moved`,
     "deck.place",
     {
       targets: [{ anchor: from, expect: c.names.get(from) ?? "" }],
-      copy: { x: b.x, y: b.y, w: b.w, h: b.h, ...(one === null ? {} : { text: one }) },
+      copy: {
+        ...{ x: b.x, y: b.y, w: b.w, h: b.h },
+        ...(one === null ? {} : { text: one }),
+        ...(under === null ? {} : { over: under }),
+      },
     },
     [from],
     c.slide,
@@ -104,27 +110,15 @@ export function shapeCopy(c: CopyCtx, now: SlideDoc, p: PieceNode, problems: Pro
       kept: `the copy holds {${from}}'s ${q(own[i] ?? "")} there`,
       quiet: true,
     })),
-    ...drawnWhereWritten({ ...c, at, key }, now, src, p),
   ];
 }
 
 /**
- * The copy is made right in front of the piece it copies; one place forward for each piece whose line stands between
- * that piece's and its own draws it where its line stands, back to front. The first step says so, the rest are quiet.
+ * The piece the copy is drawn right in front of, so that it stands where its line does, back to front: the nearest one
+ * whose line is above its own, where that is not the copied one, right in front of which a copy is drawn unasked; then
+ * null. Several copies above the same piece go last line first (diff-slide.ts), each in behind the one before it.
  */
-function drawnWhereWritten(
-  c: CopyCtx & { readonly at: Change["at"]; readonly key: string },
-  now: SlideDoc,
-  src: PieceNode,
-  p: PieceNode,
-): Change[] {
-  const between = now.pieces.filter((x) => x.anchor !== null && x.line > src.line && x.line < p.line);
-  const last = between.at(-1)?.anchor;
-  if (last == null) return [];
-  const target = { anchor: pieceToken(c.key), expect: nameToken(c.key) };
-  const what = `drawn in front of {${last}}, where its line stands`;
-  return between.map((_, k) => ({
-    ...change(c.at, what, "deck.place", { targets: [target], order: "forward" }, [target.anchor], c.slide, c.key),
-    ...(k === 0 ? {} : { quiet: true }),
-  }));
+function drawnOver(now: SlideDoc, src: PieceNode, p: PieceNode): string | null {
+  const above = now.pieces.filter((x) => x.anchor !== null && x.line < p.line).at(-1);
+  return above === undefined || above.anchor === src.anchor ? null : above.anchor;
 }
