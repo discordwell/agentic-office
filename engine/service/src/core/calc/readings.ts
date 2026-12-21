@@ -13,8 +13,8 @@ import type { SheetKey } from "@agentic-office/types";
 import type { CellModel, WorkbookModel } from "../sml/index.ts";
 import { allCells, keyOf } from "./cells.ts";
 import { bookFacts } from "./features.ts";
+import { leftForExcel } from "./left-for-excel.ts";
 import { decideLookups } from "./lookup-order.ts";
-import { unwritten } from "./number-text.ts";
 import { writeCalcPackage, type PackageEdits } from "./package.ts";
 import {
   decidePass,
@@ -250,7 +250,7 @@ export async function evaluateBook(
       told.ok ? told.values.get(sent.where.get(id) ?? "") : undefined;
     notComputed = decideLookups(b, outcome, probe).notComputed;
   }
-  const left = new Map([...unwritten(model, outcome), ...pkg.refused, ...notComputed]);
+  const left = new Map([...leftForExcel(model, outcome, pkg.leaves), ...pkg.refused, ...notComputed]);
   if (left.size === 0) return { outcome, texts };
   const unsupported = new Map([...outcome.unsupported, ...left]);
   return { outcome: { ...outcome, unsupported }, texts: texts.filter((t) => !unsupported.has(t.at)) };

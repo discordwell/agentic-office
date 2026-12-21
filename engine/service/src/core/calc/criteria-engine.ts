@@ -4,6 +4,7 @@
 import { MAX_COLS, MAX_ROWS, type RangeAt } from "@agentic-office/types";
 import type { FormulaNode } from "../formula/index.ts";
 import { criterionOf, type Criterion, type Ways } from "./criteria.ts";
+import { reference } from "./place-engine.ts";
 import type { Rewriting, Rule } from "./rewriting.ts";
 
 type Kind = "COUNT" | "SUM" | "AVERAGE" | "MAX" | "MIN";
@@ -49,13 +50,17 @@ function placed(n: FormulaNode, r: Rewriting): string {
 /** The range to sum as large as the one looked at, that one, and whether both are as the formula names them. */
 function ranges(looked: FormulaNode, summed: FormulaNode, r: Rewriting): readonly [string, string, boolean] {
   const [own, of] = [r.source(looked), r.source(summed)];
-  if (looked === summed || of?.kind !== "cells") return [placed(summed, r), placed(looked, r), true];
-  if (own?.kind === "cells") {
+  if (looked === summed) return [placed(summed, r), placed(looked, r), true];
+  if (own?.kind === "cells" && of?.kind === "cells") {
     const [range, like] = sized(of.range, own.range);
     return [r.area(range), r.area(like), sameSize(of.range, own.range)];
   }
-  const like = r.text(looked);
-  const first = r.area({ ...of.range, bottom: of.range.top, right: of.range.left });
+  const like = placed(looked, r);
+  const first =
+    of?.kind === "cells"
+      ? r.area({ ...of.range, bottom: of.range.top, right: of.range.left })
+      : reference(summed, r);
+  if (first === null) return [r.text(summed), like, true];
   return [`OFFSET(${first},0,0,ROWS(${like}),COLUMNS(${like}))`, like, false];
 }
 

@@ -14,6 +14,8 @@ export interface Rules {
   readonly calls: ReadonlyMap<string, Rule>;
   readonly operator: OperatorRule;
 }
+/** Stands in the engine's formula for a value left for Excel. */
+export const LEFT = "#NULL!";
 /** The operators that give TRUE or FALSE. */
 export const COMPARES: ReadonlySet<string> = new Set(["=", "<>", "<", ">", "<=", ">="]);
 
@@ -32,6 +34,7 @@ export class Rewriting {
   readonly #rules: Rules;
   #names = 0;
   #refused: string | null = null;
+  #leaves: string | null = null;
 
   constructor(
     places: Places,
@@ -83,6 +86,20 @@ export class Rewriting {
   refuse(why: string): null {
     this.#refused ??= why;
     return null;
+  }
+
+  /**
+   * The error a formula gives in place of a value the engine works out otherwise than Excel, where only the values it
+   * reads tell: a cell that holds it is left for Excel (readings.ts). No other formula ao hands the engine gives it.
+   */
+  leave(why: string): string {
+    this.#leaves ??= why;
+    return LEFT;
+  }
+
+  /** Why this formula's value is left for Excel where it is the error LEFT. */
+  get leaves(): string | null {
+    return this.#leaves;
   }
 
   /** The value written out or typed into the one cell an expression names; null for one worked out. */

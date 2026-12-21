@@ -159,6 +159,8 @@ function metadataOf(doc: OpenDocument): Uint8Array | null {
 /** The package, and the cells no form of the engine's gives Excel's value for, each with why. */
 export interface WrittenPackage extends CalcPackage {
   readonly refused: ReadonlyMap<string, string>;
+  /** The cells whose value is left for Excel where it is the error LEFT (rewriting.ts), each with why. */
+  readonly leaves: ReadonlyMap<string, string>;
 }
 
 export function writeCalcPackage(
@@ -206,5 +208,6 @@ export function writeCalcPackage(
     sheets: [...model.sheets, ...edits.probes].map((s) => ({ key: s.key, name: s.name })),
     formulaCells,
     refused: formulas.refused,
+    leaves: formulas.leaves,
   };
 }

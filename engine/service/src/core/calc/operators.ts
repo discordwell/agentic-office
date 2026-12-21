@@ -3,6 +3,7 @@
 // before %: 2+3% for (2+3)%. So what stands in such brackets is handed in a form that holds without them.
 import type { FormulaNode } from "../formula/index.ts";
 import { joined } from "./join-engine.ts";
+import { between } from "./place-engine.ts";
 import { COMPARES, type OperatorRule, type Rewriting } from "./rewriting.ts";
 import { inner } from "./sources.ts";
 
@@ -26,6 +27,7 @@ export const operator: OperatorRule = (n, r) => {
     return n.op === "%" && held ? `(${side(n.arg, r)}/100)` : null;
   }
   const { op, left, right } = n;
+  if (op === ":") return between(left, right, r);
   if (op === "&") return `${truth(left, r) ?? joined(left, r)}&${truth(right, r) ?? joined(right, r)}`;
   if (ARITHMETIC.has(op)) return `${side(left, r)}${op}${side(right, r)}`;
   if (!COMPARES.has(op)) return null;
