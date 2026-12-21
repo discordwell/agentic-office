@@ -140,6 +140,22 @@ it("draws a short value at the form's size again after a long one, written whole
   expect(lineOf(reopened.text, "Count")).toContain("text size set back to the form's 10.5 pt");
 });
 
+it("says the size a value it cuts off is drawn at as the size drawn, which a later value may go under", async () => {
+  const file = written("Count.pdf", countForm());
+  await runAo(["open", file], {});
+  // No size shows fifteen times the long value whole, so it is drawn at the least size a value starts from.
+  fill(file, { Count: Array.from({ length: 15 }, () => LONG).join(" ") });
+  const cut = lineOf((await runAo(["save", file], {})).text, "Count");
+  expect(cut).toMatch(/the box shows ".*" at [\d.]+ pt, the size drawn; ".*" is cut off/u);
+  const said = Number(/ at ([\d.]+) pt, the size drawn/u.exec(cut)?.[1]);
+
+  fill(file, { Count: `${LONG} ${LONG} ${LONG}` });
+  const later = lineOf((await runAo(["save", file], {})).text, "Count");
+  const drawn = Number(/drawn at ([\d.]+) pt to fit/u.exec(later)?.[1] ?? "0");
+  expect(drawn).toBeGreaterThan(0);
+  expect(drawn).toBeLessThan(said);
+});
+
 it("draws a box at the size its own /DA sets, under a larger one of the form or of a box beside it", async () => {
   // The form's /DA sets 12 pt, which Account holder takes; Reference and Account set their own 8 pt.
   const file = written(

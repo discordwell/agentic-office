@@ -203,7 +203,7 @@ function cutOf(
 ): string | null {
   const { size, runs } = placed;
   const said = (shown: string, cut: string): string =>
-    `the box shows ${JSON.stringify(shown)} at ${tenth(size)} pt, the smallest it is drawn at; ${JSON.stringify(cut)} is cut off`;
+    `the box shows ${JSON.stringify(shown)} at ${tenth(size)} pt, the size drawn; ${JSON.stringify(cut)} is cut off`;
   if (multiline) {
     const fits = (r: Placed): boolean => r.y + (font.descent * size) / 1000 >= PAD / 2 - 0.05;
     const shown = runs.filter(fits).map((r) => r.text);
@@ -213,7 +213,7 @@ function cutOf(
   const run = runs[0];
   if (run === undefined) return null;
   if (size > lineTall(font, box) + 0.05)
-    return `it is a box of one line too low for it at ${tenth(size)} pt, the smallest it is drawn at: ${JSON.stringify(run.text)} is cut through its top and foot`;
+    return `it is a box of one line too low for it at ${tenth(size)} pt, the size drawn: ${JSON.stringify(run.text)} is cut through its top and foot`;
   const room = box.w - 2 * PAD;
   if (textWidth(font, run.codes, size) <= room + 0.05) return null;
   // A line wider than its room starts at the left: the characters that end inside the room show.
