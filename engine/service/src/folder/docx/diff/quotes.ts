@@ -20,6 +20,8 @@ import { align, unitsOf } from "./units.ts";
 export interface QuoteKinds {
   readonly double: boolean;
   readonly single: boolean;
+  /** The straight characters of the kinds the document's text holds none of, curly or straight: Word's default. */
+  readonly unseen: ReadonlySet<string>;
 }
 
 const CODE_STYLE = /\bcode\b|preformatted|macro text|plain text/iu;
@@ -43,12 +45,15 @@ export function quoteKinds(base: FolderBase): QuoteKinds {
   return {
     double: count(text, '"') <= count(text, "“”"),
     single: count(text, "'") <= count(text, "‘’"),
+    unseen: new Set(['"', "'"].filter((q) => count(text, q === '"' ? '"“”' : "'‘’") === 0)),
   };
 }
 
 /** Typed quotes in tokens, unit by unit as units.ts counts them; `fresh` says which units are new words. */
 class Curl {
   count = 0;
+  /** Whether a quote it typed is of a kind the document holds none of. */
+  unseen = false;
   private i = 0;
   private before = "";
   private readonly fresh: (i: number) => boolean;
@@ -79,6 +84,7 @@ class Curl {
     for (const ch of s) {
       const c = code || !this.fresh(this.i) ? ch : this.typed(ch);
       if (c !== ch) this.count++;
+      if (c !== ch && this.kinds.unseen.has(ch)) this.unseen = true;
       out += c;
       this.before = c;
       this.i++;
@@ -108,16 +114,23 @@ function freshIn(
   return (i) => spans.some(([from, to]) => i >= from && i < to);
 }
 
+/** What one line's typing came to: whether a quote it typed is of a kind the document holds none of. */
+interface Said {
+  unseen: boolean;
+}
+
 /** A paragraph's new tokens, or null when it holds no typed quote to change: its text folds equal to `base`'s. */
 function typedIn(
   now: readonly InlineToken[],
   base: readonly InlineToken[] | null,
   kinds: QuoteKinds,
+  said: Said,
   code = false,
 ): InlineToken[] | null {
   if (base !== null && folded(base) === folded(now)) return null;
   const c = new Curl(base === null ? ALL : freshIn(base, now), kinds, code);
   const out = c.tokens(now);
+  said.unseen ||= c.unseen;
   return c.count === 0 ? null : out;
 }
 
@@ -135,7 +148,7 @@ function codeLine(view: BaseView, seq: Seq, k: number, line: BlockLine): boolean
 }
 
 /** A row line's cell paragraphs, each against the base row's in its place. */
-function typedRow(e: Entry, line: RowLine, kinds: QuoteKinds): RowLine | null {
+function typedRow(e: Entry, line: RowLine, kinds: QuoteKinds, said: Said): RowLine | null {
   const row = e.base?.line;
   const was = row?.kind === "row" ? row.cells : null;
   let changed = false;
@@ -143,7 +156,7 @@ function typedRow(e: Entry, line: RowLine, kinds: QuoteKinds): RowLine | null {
     place.map((para, j) => {
       const olds = was === null ? [] : (was[p] ?? []);
       if (olds.some((o) => folded(o) === folded(para))) return para;
-      const typed = typedIn(para, was === null ? null : (olds[j] ?? null), kinds);
+      const typed = typedIn(para, was === null ? null : (olds[j] ?? null), kinds, said);
       changed ||= typed !== null;
       return typed ?? para;
     }),
@@ -152,35 +165,42 @@ function typedRow(e: Entry, line: RowLine, kinds: QuoteKinds): RowLine | null {
 }
 
 /** A new comment's or reply's words, typed; its quoted words stay as written, since they name the document's. */
-function typedAttach(raw: string, kinds: QuoteKinds): string | null {
+function typedAttach(raw: string, kinds: QuoteKinds, said: Said): string | null {
   const fact = readAttach(raw);
   const fresh = fact.k === "new_comment" || (fact.k === "reply" && fact.author === null);
   if (!fresh || !raw.endsWith(fact.text)) return null;
-  const first = typedIn([{ t: "text", text: fact.text, marks: [] }], null, kinds)?.[0];
+  const first = typedIn([{ t: "text", text: fact.text, marks: [] }], null, kinds, said)?.[0];
   return first?.t === "text" ? `${raw.slice(0, raw.length - fact.text.length)}${first.text}` : null;
 }
 
-/** Each line of the sequence whose new words hold a straight quote, typed as the document's, with a note on it. */
+const noteOf = (said: Said) => (said.unseen ? "quotes_word" : "quotes_typed");
+
+/**
+ * Each line of the sequence whose new words hold a straight quote, typed as the document's, with a note on it that
+ * says whether a kind it typed is one the document holds none of, typed as Word does.
+ */
 export function typeQuotes(view: BaseView, seq: Seq, kinds: QuoteKinds, out: Sink): void {
   seq.entries.forEach((e, k) => {
     if (e.refused) return;
     const line = e.line;
+    const said = { unseen: false };
     let typed: Entry["line"] | null = null;
-    if (line.kind === "row") typed = typedRow(e, line, kinds);
+    if (line.kind === "row") typed = typedRow(e, line, kinds, said);
     else if (line.kind === "block") {
       const was = (e.base ?? e.from)?.line;
       const base = was?.kind === "block" ? was.text : null;
-      const text = typedIn(line.text, base, kinds, codeLine(view, seq, k, line));
+      const text = typedIn(line.text, base, kinds, said, codeLine(view, seq, k, line));
       typed = text === null ? null : { ...line, text };
     }
     if (typed === null) return;
     e.line = typed;
-    out.notes.push({ note: "quotes_typed", at: line.at });
+    out.notes.push({ note: noteOf(said), at: line.at });
   });
   seq.attach.forEach((a, i) => {
-    const raw = typedAttach(a.raw, kinds);
+    const said = { unseen: false };
+    const raw = typedAttach(a.raw, kinds, said);
     if (raw === null) return;
     seq.attach[i] = { ...a, raw };
-    out.notes.push({ note: "quotes_typed", at: a.at });
+    out.notes.push({ note: noteOf(said), at: a.at });
   });
 }

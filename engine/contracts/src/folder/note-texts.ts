@@ -31,6 +31,8 @@ export const OTHER_NOTES: {
   caption_kept: "the caption keeps with its table below it, as Word keeps one",
   table_face_kept: TABLE_FACE_KEPT,
   quotes_typed: "straight quotes in its new words were written curly, as the document's own are",
+  quotes_word:
+    "straight quotes in its new words were written curly, as Word types them where the document has none of that kind",
   table_apart:
     "the save wrote an empty paragraph between this table and the one beside it, since Word joins two tables that touch into one",
   table_last:

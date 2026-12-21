@@ -342,6 +342,8 @@ export type FolderNote =
         | "table_face_kept"
         /** The line's new words had straight quotes the save wrote curly (diff/quotes.ts). */
         | "quotes_typed"
+        /** As quotes_typed, with a kind the document holds none of, curly as Word types it (diff/quotes.ts). */
+        | "quotes_word"
         /** The save wrote the empty paragraph Word keeps between two tables, beside the new table of this line. */
         | "table_apart"
         /** The save wrote the empty paragraph Word ends a document with after the new table of this line. */
@@ -454,6 +456,7 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
       "caption_kept",
       "table_face_kept",
       "quotes_typed",
+      "quotes_word",
       "table_apart",
       "table_last",
       "apart_kept",

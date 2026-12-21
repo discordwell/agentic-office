@@ -55,12 +55,19 @@ function typedLines(r: Exclude<SaveReport, { outcome: "refused" }>): string[] {
         ]
       : [],
   );
-  const ats = r.notes.flatMap((n) =>
-    n.note === "quotes_typed" && !left.has(atKey(n.at)) ? [n.at] : [],
-  );
-  if (ats.length === 0) return [];
+  const lines = (kind: FolderNote["note"]): LineAt[] =>
+    r.notes.flatMap((n) => (n.note === kind && !left.has(atKey(n.at)) ? [n.at] : []));
+  const own = lines("quotes_typed");
+  const word = lines("quotes_word");
+  const said = [
+    ...(own.length === 0 ? [] : [`as the document has them, on ${where(own)}`]),
+    ...(word.length === 0
+      ? []
+      : [`as Word types them where the document had none of that kind, on ${where(word)}`]),
+  ];
+  if (said.length === 0) return [];
   return [
-    `- note: straight quotes and apostrophes in new words were written curly (“ ” ‘ ’), as the document has them, on ${where(ats)}; a line changed only in its quotes keeps them as you typed them.`,
+    `- note: straight quotes and apostrophes in new words were written curly (“ ” ‘ ’), ${said.join(", and ")}; a line changed only in its quotes keeps them as you typed them.`,
   ];
 }
 
