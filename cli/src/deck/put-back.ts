@@ -3,7 +3,8 @@
 // size, the size its class has: every run, end mark and row together (deck.table), its columns' alignment left alone.
 // Any other goes back as deck.style's match of the piece. A table whose line also sets a new size in the same save
 // takes that size, not its class's; one whose size fact went with the ⚑ line sets none, and goes back. A ⚑ line moved
-// under another line of the piece puts nothing back, and one written by hand sets nothing: each is named as not read.
+// under another line of the piece puts nothing back and is not named; one written by hand sets nothing and is named
+// as not read.
 import { PUT_BACK, type PieceNode } from "@agentic-office/service/ao/deck";
 import { change, type At, type Change, type Problem } from "./change.ts";
 import { TEXT_SIZE } from "./departs.ts";
@@ -79,34 +80,26 @@ function undoneOf(base: PieceNode, now: PieceNode): PieceNode["flags"] {
 const OWN_SIZE = /^⚑ (\d+(?:\.\d+)?) pt; class /u;
 
 /**
- * Why a ⚑ line a save does not read is not read: one that puts its piece back moved under another line still stands
- * where a save wrote it, which the layout after the save shows again, so its line is not kept (one that puts nothing
- * back says what the save shows again, and is not named); one written by hand under a paragraph of the piece's own
- * says nothing a save takes, with the line that does where it names a size, and stays as written. A ⚑ line left by
- * its deleted paragraph goes with it, and one under the piece's line or a paragraph another piece's line held came
- * with the lines moved there: none of these is named.
+ * Why a ⚑ line a save does not read is not read: one written by hand under a paragraph of the piece's own says
+ * nothing a save takes, with the line that does where it names a size, and stays as written. A ⚑ line a new line
+ * typed above it left under another line still stands where a save wrote it, which the layout after the save shows
+ * again: it puts nothing back and asks for nothing, so it is not named, and the save that wrote every line asked
+ * of it is no save that left one unwritten. A ⚑ line left by its deleted paragraph goes with it, and one under the
+ * piece's line or a paragraph another piece's line held came with the lines moved there: none of these is named.
  */
 function unread(at: At, a: string, base: PieceNode, now: PieceNode): Problem[] {
-  const { moved, written } = paired(base, now);
   const own = new Set(base.paras.map((x) => x.anchor));
-  const kept = new Set(now.paras.map((x) => x.anchor));
-  const line = (f: Flag): At => ({ file: at.file, line: f.line });
-  return [
-    ...moved
-      .filter(({ from }) => isUndoable(from.text) && (from.paragraph === null || kept.has(from.paragraph)))
-      .map(({ from, to }) => ({
-      at: { file: at.file, line: null },
-      why: `the ⚑ line at line ${to.line} is not read under another line: it stays {${from.paragraph ?? a}}'s, under which this save shows it again, and puts nothing back; to put {${a}} back, delete it there`,
-    })),
-    ...written
-      .filter((f) => f.paragraph !== null && own.has(f.paragraph))
-      .map((f) => {
-        const pt = OWN_SIZE.exec(wordsOf(f))?.[1];
-        const instead =
-          pt === undefined ? "delete it" : `write \`text ${pt} pt\` on {${a}}'s line to set that size`;
-        return { at: line(f), why: `a ⚑ line is what a save writes, and one written by hand is not read: ${instead}` };
-      }),
-  ];
+  return paired(base, now)
+    .written.filter((f) => f.paragraph !== null && own.has(f.paragraph))
+    .map((f) => {
+      const pt = OWN_SIZE.exec(wordsOf(f))?.[1];
+      const instead =
+        pt === undefined ? "delete it" : `write \`text ${pt} pt\` on {${a}}'s line to set that size`;
+      return {
+        at: { file: at.file, line: f.line },
+        why: `a ⚑ line is what a save writes, and one written by hand is not read: ${instead}`,
+      };
+    });
 }
 
 /** Whether `now` deletes a ⚑ line of the piece's own that puts it back, which a size fact deleted with it goes with. */
