@@ -101,3 +101,41 @@ it("offers no put back to the class's colour of words that were white before the
   expect(s.text).not.toContain("put back");
   expect(readFileSync(path, "utf8")).toMatch(/ words lt1 on accent1[^:]*: 4\.7 crates$/mu);
 });
+
+/** The three dark captions, then one whose words are red by hex: it departs from its class before any save. */
+const redCaption = (): Uint8Array => {
+  const last = caption("the west pit");
+  const box2 = last.pieces[1];
+  if (box2?.kind !== "shape") throw new Error("the caption is a shape");
+  const red: GPiece = {
+    ...box2,
+    body: { paras: [{ runs: [{ text: "Barrow count at the west pit", size: 28, color: { rgb: "B03A2E" } }] }] },
+  };
+  return writePptx({
+    title: "Tally",
+    theme: THEME,
+    sectionTitleSize: 40,
+    slides: [
+      caption("the north pit"),
+      caption("the east pit"),
+      caption("the south pit"),
+      { layout: "Title Only", pieces: [title("Sheet of the quartz tally, the west pit"), red] },
+    ],
+    charts: [],
+    media: [],
+  });
+};
+
+it("offers no put back on a piece a save changed that departed from its class before the save", async () => {
+  const file = written("Tally.pptx", redCaption());
+  expect((await ao("open", file)).exit).toBe(0);
+  const path = slidePath(file, 4);
+  const opened = readFileSync(path, "utf8");
+  expect(opened).toMatch(/^ {2}⚑ colour B03A2E, not a theme colour/mu);
+  writeFileSync(path, opened.replace(" words B03A2E on FFFFFF", " words accent2 on FFFFFF"));
+  expect((await ao("save", file)).exit).toBeLessThanOrEqual(1);
+  const flags = readFileSync(path, "utf8")
+    .split("\n")
+    .filter((l) => l.trim().startsWith("⚑ colour"));
+  expect(flags.map((l) => l.trim())).toEqual(["⚑ colour accent2; class text is colour tx1"]);
+});
