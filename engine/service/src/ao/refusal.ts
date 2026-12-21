@@ -3,7 +3,7 @@
 // ao's receipt; each reason the core gives a folder save keeps its whole data.
 import type { RefusalReason } from "@agentic-office/contracts";
 import { KIND_WORDS, pendingLine } from "@agentic-office/contracts/view";
-import { TABLE_TAKES } from "../folder/docx/parse/table-words.ts";
+import { fillGoes, shadeOf, TABLE_TAKES } from "../folder/docx/parse/table-words.ts";
 
 type Code = RefusalReason["code"];
 type Of<K extends Code> = Extract<RefusalReason, { readonly code: K }>;
@@ -14,6 +14,9 @@ const LEAVE = "leave the line as it was";
 const PART = `it is in a part of the document a save cannot change here: ${LEAVE}.`;
 /** What else a table's line takes than its style (folder/docx/parse/table-words.ts, diff/looks.ts, table-line.ts). */
 const TABLE_WORDS = `Name one of those or a built-in one, as [Table Grid]; the other words a table's line takes are its look: ${TABLE_TAKES.join(" · ")}, joined by " · ".`;
+/** A fill typed on an old table's line, which reads as its style's name (diff/looks.ts readLook): where it goes. */
+const filled = (word: string, fill: string): string =>
+  `[${word}] is no table style, and a table's line takes no fill: ${fillGoes(`| [shaded ${fill}] words | [shaded ${fill}] words |`)}, for each cell you mean.`;
 /** A style name that reads as a font and size, as "Arial 11 bold". */
 const FACE_LIKE = /^(?!heading |toc |list )\S.*\s\d+(?:\.\d+)?(?:\s(?:bold|italic|pt))*$/iu;
 // A save that runs found the file as the folder was laid out from it (else ao save refuses whole), so a paragraph or
@@ -117,7 +120,9 @@ const SAID: { readonly [K in Code]?: (r: Of<K>) => string | null } = {
   unsupported_in_v1: (r) =>
     `a save cannot do this yet (${words(r.capability)}): ${LEAVE}, or tell the user.`,
   style_not_found: (r) =>
-    `the document has no ${r.type} style "${r.style}"${r.candidates.length === 0 ? "" : `; it has ${r.candidates.map((c) => `"${c.name}"`).join(", ")}`}. ${r.type === "table" ? TABLE_WORDS : 'Name one of those, or a built-in style such as [Heading 2]; or, to write "[" as text, type \\[.'}${FACE_LIKE.test(r.style) ? " A line's own font and size go in its [ ] as [<font> N pt], and bold as **words**." : ""}`,
+    r.type === "table" && shadeOf(r.style) !== null
+      ? filled(r.style, shadeOf(r.style) ?? "")
+      : `the document has no ${r.type} style "${r.style}"${r.candidates.length === 0 ? "" : `; it has ${r.candidates.map((c) => `"${c.name}"`).join(", ")}`}. ${r.type === "table" ? TABLE_WORDS : 'Name one of those, or a built-in style such as [Heading 2]; or, to write "[" as text, type \\[.'}${FACE_LIKE.test(r.style) ? " A line's own font and size go in its [ ] as [<font> N pt], and bold as **words**." : ""}`,
   limit_exceeded: (r) =>
     `the change is too large (${words(r.limit)} ${r.got}, at most ${r.max}): save it in parts.`,
   ambiguous_occurrence: (r) => {

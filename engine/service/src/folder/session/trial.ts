@@ -64,8 +64,15 @@ export const targets = (op: DocOp): AnchorId[] =>
   op.op === "delete_blocks" ? op.targets.map((t) => t.anchor) : "anchor" in op ? [op.anchor] : [];
 
 /** The style an operation names. */
-const styleOf = (op: DocOp): string | null =>
-  op.op === "set_style" ? op.style : op.op === "set_table" ? (op.tableStyle ?? null) : null;
+/** The styles an operation names: a paragraph's, a table's, or a new table's. */
+const stylesOf = (op: DocOp): readonly (string | undefined)[] =>
+  op.op === "set_style"
+    ? [op.style]
+    : op.op === "set_table"
+      ? [op.tableStyle]
+      : op.op === "insert_blocks"
+        ? op.blocks.map((b) => b.tableStyle)
+        : [];
 
 /** The operation an input refusal's first issue names by its path, as "ops[2].text" names the third. */
 function pathIndex(reason: RefusalReason): number | null {
@@ -98,7 +105,7 @@ export function refusedOps(reason: RefusalReason, ops: readonly DocOp[]): number
   );
   if (rev !== null && chose >= 0) return [chose];
   if (reason.code === "style_not_found")
-    return ops.flatMap((op, k) => (styleOf(op) === reason.style ? [k] : []));
+    return ops.flatMap((op, k) => (stylesOf(op).includes(reason.style) ? [k] : []));
   const anchor = "anchor" in reason ? reason.anchor : null;
   if (typeof anchor !== "string") return [];
   const k = ops.findIndex((op) => targets(op).includes(anchor as AnchorId));
@@ -144,18 +151,22 @@ const rowOfCell = (base: FolderBase, cell: AnchorId): AnchorId | null =>
     ({ block: b }) => b.kind === "row" && b.grid.some((g) => g.anchor === cell),
   )?.block.anchor ?? null;
 
-/** Of new lines that go in together, the index of the one whose [ ] names the style refused, or -1. */
+/**
+ * Of new lines that go in together, the one whose [ ] names the style refused: a paragraph's own line, or a new
+ * table's ⟦table⟧ line, which stands right above its first row (diff/table-line.ts); undefined for none.
+ */
 function styledAt(
   change: Extract<FolderChange, { c: "inserted" }>,
   reason: RefusalReason,
-): number {
-  if (reason.code !== "style_not_found") return -1;
+): LineAt | undefined {
+  if (reason.code !== "style_not_found") return undefined;
   const self = (change.formats ?? []).flatMap((o) =>
     o.op === "set_style" && o.style === reason.style ? [o.anchor] : [],
   )[0];
   const k = /^@(\d+)$/u.exec(self ?? "")?.[1];
-  if (k !== undefined) return Number(k);
-  return change.blocks.findIndex((b) => b.tableStyle === reason.style);
+  if (k !== undefined) return change.at[Number(k)];
+  const row = change.at[change.blocks.findIndex((b) => b.tableStyle === reason.style)];
+  return row === undefined ? undefined : { ...row, line: row.line - 1 };
 }
 
 /**
@@ -172,13 +183,14 @@ function refusedLine(change: FolderChange, reason: RefusalReason): LineAt {
     if (at !== undefined) return at;
   }
   if (change.c === "inserted") {
-    const k =
+    const at =
       reason.code === "markup_in_text"
-        ? change.blocks.findIndex(
-            (b) => b.text !== undefined && markupIn(b.text, 0, "", true, "") !== null,
-          )
+        ? change.at[
+            change.blocks.findIndex(
+              (b) => b.text !== undefined && markupIn(b.text, 0, "", true, "") !== null,
+            )
+          ]
         : styledAt(change, reason);
-    const at = change.at[k];
     if (at !== undefined) return at;
   }
   return lineOf(change);

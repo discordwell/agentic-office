@@ -55,6 +55,13 @@ export const isTableLook = (w: string): boolean =>
   gutterOf(w) !== null ||
   isCellsWord(w);
 
+const SHADE = /(?:^|\s)shaded ([0-9A-Fa-f]{6})$/u;
+/** A fill typed on a table's line, as "header shaded D9E2F3": its colour, upper-case; null for any other word. */
+export const shadeOf = (w: string): string | null => SHADE.exec(w)?.[1]?.toUpperCase() ?? null;
+/** Where a fill typed on a table's line goes, `row` the row's line with its cells filled. */
+export const fillGoes = (row: string): string =>
+  `a cell's fill goes first in that cell, in its [ ] on its row's line, as ${row}`;
+
 /** A row line's [ ] of height words before its first "| ". */
 export const ROW_LEAD: RegExp = /^\[((?:height|rows)\b[^\]]*)\] (?=\| )/u;
 

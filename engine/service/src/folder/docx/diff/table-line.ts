@@ -5,8 +5,8 @@
 // its columns' words; cells 6 pt before and cells 6 pt after, every cell paragraph's space before and after, and cells
 // keep with next, every row kept with the next and the last with the line after; and rows not split and last rows
 // kept, which every new table has. A count the line carries, as ⟦table · 2 columns⟧, is the save's to write. Any other
-// word is refused, named, with the words it takes and the line less that word, and a ⟦table⟧ line with no new rows
-// under it with where its rows go.
+// word is refused, named, with the words it takes and the line less that word, a fill with where a cell's fill goes,
+// and a ⟦table⟧ line with no new rows under it with where its rows go.
 import type { NewBlock } from "@agentic-office/types";
 import {
   gutterOf,
@@ -15,9 +15,19 @@ import {
   tableWidthOf,
   widthsOf,
 } from "@agentic-office/contracts/marks";
-import { ALL, CELLS, isCellsWord, isTableLook, TABLE_LOOK, TABLE_TAKES } from "../parse/table-words.ts";
+import {
+  ALL,
+  CELLS,
+  fillGoes,
+  isCellsWord,
+  isTableLook,
+  shadeOf,
+  TABLE_LOOK,
+  TABLE_TAKES,
+} from "../parse/table-words.ts";
 import { isNewTableLine } from "./apart.ts";
 import type { Collect } from "./collect.ts";
+import { lineText } from "./line.ts";
 import { problem, tableShape } from "./problems.ts";
 import type { Entry } from "./seq.ts";
 
@@ -69,6 +79,15 @@ export function newTableLine(
       null,
     );
   const words = wordsOf(head);
+  const shaded = words.filter((w) => shadeOf(w) !== null);
+  if (shaded.length > 0 && first?.kind === "row") {
+    const fills = first.cells.map(() => shadeOf(shaded[0] ?? ""));
+    const kept = words.filter((w) => !shaded.includes(w));
+    return refuse(
+      `[${shaded.join(" · ")}] is not a word a table's line takes: ${fillGoes(lineText({ ...first, anchor: "new", fills }))}, its line ${first.at.line} for the first row.`,
+      `${kept.length === 0 ? "" : `[${kept.join(" · ")}] `}⟦table⟧`,
+    );
+  }
   const named = words.filter((w) => !isTableLook(w) && !untaken(w));
   const widths = words.map(widthsOf).find((x) => x !== null) ?? null;
   const odd = [...words.filter(untaken), ...(named.length > 1 ? named : [])];
