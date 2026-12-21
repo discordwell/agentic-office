@@ -43,16 +43,24 @@ const textsOf = (model: WorkbookModel, r: RangeAt): NewPoints<string> => ({
  */
 export function numbersOf(model: WorkbookModel, r: RangeAt): NewPoints<number | null> {
   const cells = cellsOf(model, r);
-  const points = cells.map((c) => {
-    const v = c === undefined ? null : valueOf(c);
-    return v?.kind === "number" ? v.n : null;
-  });
-  const unworked = (c: CellModel | undefined): boolean =>
-    c?.input.kind === "formula" && c.cached === null;
+  const points = cells.map(numberIn);
   const first = cells.find((c, i) => points[i] !== null || unworked(c));
   const code = first === undefined ? undefined : model.styles.classOf(first.xf)?.numberFormat.code;
   return { ref: refOf(model, r), points, ...(code === undefined ? {} : { formatCode: code }) };
 }
+
+function numberIn(c: CellModel | undefined): number | null {
+  const v = c === undefined ? null : valueOf(c);
+  return v?.kind === "number" ? v.n : null;
+}
+
+/** A formula the batch has not worked out yet: written in it, its value comes once the batch is applied. */
+const unworked = (c: CellModel | undefined): boolean =>
+  c?.input.kind === "formula" && c.cached === null;
+
+/** Whether the cells hold a number, or a formula the batch has not worked out yet, which is taken to give one. */
+export const holdsNumbers = (model: WorkbookModel, r: RangeAt): boolean =>
+  cellsOf(model, r).some((c) => numberIn(c) !== null || unworked(c));
 
 /**
  * What the series are drawn against: the cells' texts, or a scatter's x values as numbers; each with the number format

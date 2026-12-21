@@ -81,7 +81,9 @@ function blamed(
   for (const [k, p] of parts.entries()) {
     if (op !== null && op < first + p.ops.length) {
       const items = p.call.items;
-      if (p.call.tool === "batch") return { part: k, item: op - first };
+      // A batch's items, and a chart call's, are its ops one for one (withLooks): the op refused is its line.
+      if (p.call.tool === "batch" || p.call.tool === "sheet.chart")
+        return { part: k, item: op - first };
       return { part: k, item: items.length === 1 ? 0 : itemNamed(r, items) };
     }
     first += p.ops.length;

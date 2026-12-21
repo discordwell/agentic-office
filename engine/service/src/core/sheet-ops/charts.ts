@@ -32,7 +32,7 @@ import {
   type WorkbookModel,
 } from "../sml/index.ts";
 import { bad, finishProblem, markedOf, named, seriesProblem, type Failed } from "./chart-checks.ts";
-import { absolute, categoriesOf, numbersOf, rangeOfRef, refOf, seriesOf } from "./chart-points.ts";
+import { absolute, categoriesOf, holdsNumbers, rangeOfRef, refOf, seriesOf } from "./chart-points.ts";
 import { likeChart } from "./chart-like.ts";
 import { clearOf } from "./chart-room.ts";
 import { seesOf } from "./chart-sees.ts";
@@ -94,7 +94,7 @@ const describe = (
     values: s.values.ref,
   }));
 
-/** A scatter's x values are its categories: cells that hold numbers. */
+/** A scatter's x values are its categories: cells that hold numbers, or formulas of the same batch. */
 function xProblem(
   index: number,
   model: WorkbookModel,
@@ -104,7 +104,7 @@ function xProblem(
   const expected = "categories: the cells of the x values, numbers, such as A2:A40";
   if (op.categories === null)
     return bad(index, "categories", "a scatter needs its x values", expected);
-  return numbersOf(model, op.categories).points.some((v) => v !== null)
+  return holdsNumbers(model, op.categories)
     ? null
     : bad(index, "categories", `${refOf(model, op.categories)} holds no numbers`, expected);
 }
