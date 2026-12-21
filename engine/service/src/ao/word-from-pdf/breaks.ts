@@ -4,6 +4,7 @@
 // to its right, or on a later page, is where the reading turned to a new column or page.
 import type { PageModel, TextLine } from "../../core/pdf/read/index.ts";
 import type { Unit } from "./read.ts";
+import type { TabAt } from "./types.ts";
 
 const sizeOf = (l: TextLine): number => l.spans[0]?.size ?? 10;
 
@@ -79,22 +80,45 @@ export function cellsOf(line: TextLine): Cell[] {
   return cells.map((c) => ({ ...c, text: c.text.trim() })).filter((c) => c.text !== "");
 }
 
-/**
- * Tab stops for a table's rows, one for each column after the first: at its cells' left where they stand left, at
- * their right where their right ends line up more closely. None where the rows' cells do not number alike.
- */
-export function stopsOf(rows: readonly (readonly Cell[])[]): { at: number; right: boolean }[] {
-  const n = rows[0]?.length ?? 0;
-  if (n < 2 || rows.some((r) => r.length !== n)) return [];
+/** A column of a table's rows: how far its cells reach, and the tab stop that sets them where they stand. */
+interface Stand {
+  readonly x0: number;
+  readonly x1: number;
+  readonly stop: TabAt;
+}
+
+/** The columns of the rows whose cells number as most rows' do, two or more; the more cells of a tie. */
+function standsOf(rows: readonly (readonly Cell[])[]): Stand[] {
+  const counts = new Map<number, number>();
+  for (const r of rows) if (r.length > 1) counts.set(r.length, (counts.get(r.length) ?? 0) + 1);
+  const n = [...counts].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 0;
   const spread = (xs: number[]): number => Math.max(...xs) - Math.min(...xs);
-  return Array.from({ length: n - 1 }, (_, j) => {
-    const col = rows.map((r) => r[j + 1] ?? { text: "", x0: 0, x1: 0 });
-    const lefts = col.map((c) => c.x0);
-    const rights = col.map((c) => c.x1);
-    return spread(rights) < spread(lefts)
-      ? { at: Math.max(...rights), right: true }
-      : { at: Math.min(...lefts), right: false };
+  return Array.from({ length: n }, (_, j) => {
+    const col = rows.flatMap((r) => (r.length === n ? (r[j] ?? []) : []));
+    const [lefts, rights] = [col.map((c) => c.x0), col.map((c) => c.x1)];
+    const [x0, x1] = [Math.min(...lefts), Math.max(...rights)];
+    return { x0, x1, stop: spread(rights) < spread(lefts) ? { at: x1, right: true } : { at: x0, right: false } };
   });
+}
+
+/**
+ * A table's rows of cells as lines of words apart by tabs, and the tab stops that set them: one for each column after
+ * the first, at its cells' left where they stand left, at their right where their right ends line up more closely. A
+ * row of fewer cells has an empty one for each column it passes over, so its words stand in their own.
+ */
+export function tabbed(rows: readonly (readonly Cell[])[]): { rows: string[][]; stops: TabAt[] } {
+  const stands = standsOf(rows);
+  const place = (r: readonly Cell[]): string[] => {
+    if (r.length >= stands.length) return r.map((c) => c.text);
+    const out: string[] = [];
+    for (const c of r) {
+      const at = stands.findIndex((s, j) => j >= out.length && c.x0 < s.x1 && c.x1 > s.x0);
+      while (out.length < at) out.push("");
+      out.push(c.text);
+    }
+    return out;
+  };
+  return { rows: rows.map(place), stops: stands.slice(1).map((s) => s.stop) };
 }
 
 /** Whether `b` starts where the reading turned from `a`: a later page, or above `a`'s end and to its right. */

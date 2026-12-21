@@ -7,7 +7,7 @@ import type { InlineToken } from "@agentic-office/contracts";
 import type { OutlineItem } from "@agentic-office/contracts";
 import type { PdfModel, TextLine, TextSpan } from "../../core/pdf/read/index.ts";
 import { displaySize } from "../../core/pdf/read/pages.ts";
-import { cellsOf, columnEdge, linesApart, stopsOf, turned, type Cell } from "./breaks.ts";
+import { cellsOf, columnEdge, linesApart, tabbed, turned, type Cell } from "./breaks.ts";
 import { goneOn, gridOf, type Grid } from "./grid.ts";
 import type { Unit } from "./read.ts";
 import { aboveTable, belowTable, headingSpace, ownBefore, spacingOf } from "./spacing.ts";
@@ -238,10 +238,9 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
         }
         return;
       }
-      const rows = rowsOf(u.lines);
-      const stops = stopsOf(rows);
+      const { rows, stops } = tabbed(rowsOf(u.lines));
       tables.push({ page: u.page, rows: rows.length });
-      for (const r of rows) blocks.push({ k: "row", page: u.page, cells: r.map((c) => c.text), stops });
+      for (const cells of rows) blocks.push({ k: "row", page: u.page, cells, stops });
       return;
     }
     if (u.k === "item" && u.marker !== null) {
