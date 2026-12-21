@@ -88,7 +88,9 @@ export async function pdfLook(
       return { exit: 2, text: `ao look: ${p.name} cannot be drawn: ${read.reason.code}` };
     const x = read.projection;
     const count = x.facts.pageCount;
-    const asked = pages?.filter((n) => n <= count);
+    // The pages are drawn in the file's order, each once, whatever order they are asked in.
+    const inFile = pages?.filter((n) => n <= count).sort((a, b) => a - b);
+    const asked = inFile === undefined ? undefined : [...new Set(inFile)];
     const drawn = await drawPages(t, dir, count, limit, asked);
     if (typeof drawn === "string")
       return { exit: 2, text: `ao look: ${p.name} cannot be drawn: ${drawn}` };
