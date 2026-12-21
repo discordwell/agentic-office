@@ -135,6 +135,35 @@ describe("a sheet's filter buttons", () => {
     expect(filterDatabase(file)).toBeNull();
   });
 
+  it("left short by a column a save fills right beside them: the receipt names the column and the line, which then takes it in", async () => {
+    const file = plainBook();
+    await runAo(["open", file], NO_RENDERER);
+    edit(file, (t) => `${t.trimEnd()}\nD1: Twofold\nD2:D6: =C2*2\n`);
+    const first = await runAo(["save", file], NO_RENDERER);
+    expect(first.exit).toBe(0);
+    const named = first.text.split("\n").find((l) => l.includes("column D")) ?? "";
+    expect(named).toContain("not in the filter buttons' range A1:C6");
+    expect(named).toContain("`# filter buttons on A1:D6`");
+    expect(named).toContain("sheets/Results.md");
+    expect(named).toContain("of the `#` lines, a save writes this one alone");
+    edit(file, (t) => t.replace(/^# filter buttons on A1:C6$/mu, "# filter buttons on A1:D6"));
+    const second = await runAo(["save", file], NO_RENDERER);
+    expect({ exit: second.exit, text: second.text }).toMatchObject({ exit: 0 });
+    expect(attr(partOf(file, SHEET), "autoFilter", "ref")).toEqual(["A1:D6"]);
+  });
+
+  it("left short by a column on a sheet the same save renames: the line names the sheet's new file", async () => {
+    const file = plainBook();
+    await runAo(["open", file], NO_RENDERER);
+    const book = join(`${file}.ao`, "book.md");
+    writeFileSync(book, readFileSync(book, "utf8").replace(/^1\. Results\b/mu, "1. Standings"));
+    edit(file, (t) => `${t.trimEnd()}\nD1: Twofold\nD2:D6: =C2*2\n`);
+    const saved = await runAo(["save", file], NO_RENDERER);
+    expect(saved.exit).toBe(0);
+    const named = saved.text.split("\n").find((l) => l.includes("column D")) ?? "";
+    expect(named).toContain("`# filter buttons on A1:D6` in sheets/Standings.md");
+  });
+
   it("are not made by a filter line on a sheet that has none", async () => {
     const s = results();
     s.autoFilter = null;

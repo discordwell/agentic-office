@@ -30,7 +30,7 @@ import {
 } from "../verbs.ts";
 import { isScratch, withScratchNote } from "../working.ts";
 import { sendAgain } from "./again.ts";
-import { belowFilters } from "./below-filter.ts";
+import { filterShort } from "./filter-short.ts";
 import { collectEdits } from "./collect.ts";
 import { openSheetTurn } from "./engine.ts";
 import {
@@ -221,7 +221,7 @@ function answered(
     notes: [
       ...s.notes,
       ...wentInto(s.now, after.layout, written),
-      ...belowFilters(s.now.model, after.layout),
+      ...filterShort(s.now.model, after.layout),
       ...marksSaid(p.file, s.now.model, after.layout.model),
       ...goneSheets(p.file, s.now.model, written),
     ],
