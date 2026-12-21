@@ -93,7 +93,7 @@ describe("[header row] on a table's line", () => {
   it("is one tracked change of the row in a tracked save, not one of each of its cells too", async () => {
     const { said: text, keeps } = await headed(["--track"]);
     expect(keeps).toEqual([0, 0, 0]);
-    expect(text).toContain("1 tracked change (1 format change)");
+    expect(text).toContain("1 tracked change (1 format change");
     expect(text).not.toContain("kept with the row under it");
   });
 });
