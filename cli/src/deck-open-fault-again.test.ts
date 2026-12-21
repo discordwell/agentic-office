@@ -1,5 +1,6 @@
 // A fault the deck had when ao open laid it out is not called new by a later save: a chart's ⚑ that went with its
-// emptied points and came back with one of them, and an overflow ao open did not measure on a box a save only moved.
+// emptied points and came back with one of them, and an overflow onto nothing, which ao open gave no ⚑, on a box a
+// save only moved: it runs as far as it did, so it has no ⚑ after the save either.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -61,7 +62,7 @@ const para = (words: string): string =>
 /** A text box x 9.00 y 3.20 w 3.60 h 0.90 in with no insets and no autofit, its two paragraphs taller than it. */
 const tallBox = `<p:sp><p:nvSpPr><p:cNvPr id="970" name="Counts"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${9 * EMU}" y="${Math.round(3.2 * EMU)}"/><a:ext cx="${Math.round(3.6 * EMU)}" cy="${Math.round(0.9 * EMU)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t"><a:noAutofit/></a:bodyPr><a:lstStyle/>${para("Pits at the quarry rim held 412 nests over nine nights.")}${para("Sand martins doubled on the last count at the lower pits.")}</p:txBody></p:sp>`;
 
-it("does not call new an overflow of a box whose words and size are as at open after a save that moves it", async () => {
+it("gives no ⚑ to, and does not call new, an overflow onto nothing of a box whose words and size are as at open after a save that moves it", async () => {
   const file = written("Tump survey.pptx", new Uint8Array());
   rmSync(file);
   expect((await ao("new", file)).exit).toBe(0);
@@ -88,7 +89,7 @@ it("does not call new an overflow of a box whose words and size are as at open a
   const moved = await ao("save", file);
   expect(moved.text).toMatch(/moved to x 9\.00 y 3\.30/u);
   const overflow = /⚑ (?:overflows|may overflow)/u;
-  expect(readFileSync(slidePath(file, 1), "utf8")).toMatch(overflow);
+  expect(readFileSync(slidePath(file, 1), "utf8")).not.toMatch(overflow);
   expect({
     newFlag: listed(moved.text, "New ⚑ on the slides this save changed").filter((l) => overflow.test(l)),
     sinceOpen: listed(moved.text, "Faults new since ao open").filter((l) => overflow.test(l)),
