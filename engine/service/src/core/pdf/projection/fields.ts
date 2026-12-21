@@ -110,28 +110,29 @@ function andList(xs: readonly string[]): string {
   return xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`;
 }
 
+/** A field's name as a source: its label's item number, else its label; null without a label. */
+const wordOf = (f: FieldModel): string | null => {
+  const text = f.label.text;
+  return text === null ? null : (ITEM.exec(text)?.[1] ?? `"${text}"`);
+};
+
 /**
- * Each source's name: its label's item number, else its label; its anchor in plain, without a label, or when two
- * sources would read alike.
+ * Each source's name: its label's item number, else its label; its anchor in plain, without a label, or when another
+ * field of the form would read alike, so each name is one field's.
  */
 function sourceNames(
   of: readonly AnchorId[],
   byAnchor: ReadonlyMap<AnchorId, FieldModel>,
   arm: PdfViewSwitches,
 ): ReadonlyMap<AnchorId, string> {
-  const named = of.map((a) => {
-    const text = byAnchor.get(a)?.label.text ?? null;
-    return [
-      a,
-      arm.view === "plain" || text === null ? null : (ITEM.exec(text)?.[1] ?? `"${text}"`),
-    ] as const;
-  });
-  const words = named.map(([, w]) => w);
+  const fields = [...byAnchor.values()];
+  const shared = (w: string): boolean => fields.filter((f) => wordOf(f) === w).length > 1;
   return new Map(
-    named.map(
-      ([a, w]) =>
-        [a, w === null || words.indexOf(w) !== words.lastIndexOf(w) ? `{${a}}` : w] as const,
-    ),
+    of.map((a) => {
+      const f = byAnchor.get(a);
+      const w = arm.view === "plain" || f === undefined ? null : wordOf(f);
+      return [a, w === null || shared(w) ? `{${a}}` : w] as const;
+    }),
   );
 }
 
