@@ -150,49 +150,33 @@ function tableRows(blocks: readonly ProjectedBlock[], facts: StylesFacts): strin
   return [...counts].map(([look, n]) => `${pad("table")}${look} · ${plural(n, "table")}`);
 }
 
-/** The words of a block that print marks beyond their style's, as "words" and the marks they print. */
-function handSpans(
-  b: TextBlock,
-  style: readonly Mark[],
-): { readonly words: string; readonly marks: Mark[] }[] {
-  const spans: { words: string; marks: Mark[] }[] = [];
-  const walk = (tokens: TextBlock["inline"]): void => {
-    for (const t of tokens) {
-      if (t.t === "link") walk(t.children);
-      if (t.t !== "text") continue;
-      const marks = t.marks.filter((m) => !style.includes(m));
-      const last = spans.at(-1);
-      if (marks.length === 0) spans.push({ words: "", marks: [] });
-      else if (last !== undefined && last.marks.join() === marks.join()) last.words += t.text;
-      else spans.push({ words: t.text, marks });
-    }
-  };
-  walk(b.inline);
-  return spans
-    .filter((s) => s.marks.length > 0 && s.words.trim() !== "")
-    .map((s) => ({ ...s, words: s.words.trim() }));
+/** The marks a block's words print beyond its style's, each set of them once, in order; spaces alone print none. */
+function handMarks(b: TextBlock, style: readonly Mark[]): Mark[][] {
+  const texts = (tokens: TextBlock["inline"]): Extract<TextBlock["inline"][number], { t: "text" }>[] =>
+    tokens.flatMap((t) => (t.t === "link" ? texts(t.children) : t.t === "text" ? [t] : []));
+  return texts(b.inline)
+    .filter((t) => t.text.trim() !== "")
+    .map((t) => t.marks.filter((m) => !style.includes(m)))
+    .filter((marks) => marks.length > 0);
 }
 
+/**
+ * What a line's words print by hand: "line 4 has bold words; Normal is not bold". It quotes none of them: the body's
+ * line shows them in their marks, and a name taken out there would still be found here until the save.
+ */
 function handLine(blocks: readonly TextBlock[], where: string, facts: StylesFacts): string | null {
-  const spans = blocks.flatMap((b) => handSpans(b, facts.styleMarks.get(b.anchor) ?? []));
+  const sets = blocks.flatMap((b) => handMarks(b, facts.styleMarks.get(b.anchor) ?? []));
   const other = blocks.some((b) =>
     factsOf(b, facts.styleMarks.get(b.anchor) ?? [], facts.faced === true).includes(
       "other formatting",
     ),
   );
-  if (spans.length === 0) return other ? `${where} has other formatting` : null;
-  const marks = [...new Set(spans.flatMap((s) => s.marks))].map((m) => WORDS[m]);
-  const said = spans
-    .map(
-      (s) =>
-        `"${s.words}" is ${andList(
-          s.marks.map((m) => WORDS[m]),
-          "and",
-        )}`,
-    )
-    .join(", ");
+  if (sets.length === 0) return other ? `${where} has other formatting` : null;
+  const marks = [...new Set(sets.flat())].map((m) => WORDS[m]);
+  const kinds = new Set(sets.map((s) => andList(s.map((m) => WORDS[m]), "and")));
+  const said = [...kinds].map((k) => `${k} words`).join(", ");
   const style = blocks[0]?.style ?? "";
-  return `${where} ${said}; ${style} is not ${andList(marks, "or")}${other ? "; it has other formatting" : ""}`;
+  return `${where} has ${said}; ${style} is not ${andList(marks, "or")}${other ? "; it has other formatting" : ""}`;
 }
 
 /** Each body line with a word formatted beyond its style, in order. */
