@@ -14,6 +14,7 @@ import type { CellModel, WorkbookModel } from "../sml/index.ts";
 import { allCells, keyOf } from "./cells.ts";
 import { bookFacts } from "./features.ts";
 import { decideLookups } from "./lookup-order.ts";
+import { unwritten } from "./number-text.ts";
 import { writeCalcPackage, type PackageEdits } from "./package.ts";
 import {
   decidePass,
@@ -236,20 +237,21 @@ export async function evaluateBook(
   if (!outcome.ok) return { outcome, texts };
   const first = decideLookups(b, outcome, () => undefined);
   let { notComputed } = first;
-  const left = deadlineMs - (performance.now() - started);
-  if (first.needs.length > 0 && left > 0) {
+  const time = deadlineMs - (performance.now() - started);
+  if (first.needs.length > 0 && time > 0) {
     const probes = first.needs.map((n) => ({
       id: n.id,
       cell: n.cell,
       formula: probeFormula(b, n.cell, n.t, n.node, swaps),
     }));
     const { edits, sent } = packageOf(model, { swaps, probes });
-    const told = await calculator.evaluate(writeCalcPackage(doc, model, edits), left);
+    const told = await calculator.evaluate(writeCalcPackage(doc, model, edits), time);
     const probe = (id: string): EngineValue | undefined =>
       told.ok ? told.values.get(sent.where.get(id) ?? "") : undefined;
     notComputed = decideLookups(b, outcome, probe).notComputed;
   }
-  if (notComputed.size + pkg.refused.size === 0) return { outcome, texts };
-  const unsupported = new Map([...outcome.unsupported, ...pkg.refused, ...notComputed]);
+  const left = new Map([...unwritten(model, outcome), ...pkg.refused, ...notComputed]);
+  if (left.size === 0) return { outcome, texts };
+  const unsupported = new Map([...outcome.unsupported, ...left]);
   return { outcome: { ...outcome, unsupported }, texts: texts.filter((t) => !unsupported.has(t.at)) };
 }

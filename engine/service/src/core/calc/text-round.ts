@@ -8,6 +8,7 @@ import { callsOf, functionName, tokenizeFormula, type Tokens } from "../formula/
 import { literalOf, parseCode } from "../sml/numfmt-parse.ts";
 import { clockCode, clockText } from "./clock-text.ts";
 import { DATE_PART, earlyDate, FIRST_TRUE_SERIAL, quoted } from "./early-dates.ts";
+import { writtenNumber } from "./number-text.ts";
 
 /**
  * One section: zeros, "00" padding a number to two digits, or #,##0, then decimals of 0, then an optional percent sign.
@@ -82,7 +83,7 @@ function spansOf(t: Tokens): Span[] {
     const last = t.list[value[1] - 1];
     const close = t.list[call.close];
     const plain = text.replaceAll('""', '"');
-    if (!(workedOut(plain) || dateCode(plain))) continue;
+    if (!(workedOut(plain) || dateCode(plain) || plain === "@")) continue;
     if (first === undefined || last === undefined || close === undefined) continue;
     const arg = t.text.slice(first.start, last.end);
     out.push({ from: func.start, to: close.end, arg, code: text });
@@ -99,6 +100,8 @@ function numberText(x: string, code: string): string {
   if (dateCode(plain))
     return `IF(AND(${x}>=0,${x}<${FIRST_TRUE_SERIAL}),${earlyDate(`INT(${x})`, plain)},TEXT(${x},"${code}"))`;
   if (clockCode(plain)) return clockText(x, plain);
+  // IronCalc 0.9.1 rounds a number for "@" to 0 decimals, where Excel gives it as a text of its 15 digits.
+  if (plain === "@") return writtenNumber(x);
   const places = digitPlaces(plain);
   if (places !== null) return `TEXT(ROUND(${x},${places}),"${code};-${code}")`;
   const d = dressedCode(plain);
@@ -110,8 +113,8 @@ function numberText(x: string, code: string): string {
 /**
  * The formula the engine computes for this stored text: each outermost TEXT with a digit code, alone or dressed,
  * rounds a number first, one with a time code joins the time's parts, and one with a date code works out a day before
- * 1900-03-01 itself. Text and anything else that is not a number still go to TEXT as written, and a blank too but to a
- * date or a time code, day 0 at 00:00 there.
+ * 1900-03-01 itself. TRUE and FALSE are the texts of them for any code, where the engine hands the value itself on;
+ * a text and an error still go to TEXT as written, and a blank too but to a date or a time code, day 0 at 00:00 there.
  */
 export function engineText(stored: string): string {
   if (!/TEXT/iu.test(stored)) return stored;
@@ -123,7 +126,7 @@ export function engineText(stored: string): string {
     if (s.from < at) continue;
     const x = engineText(s.arg);
     const plain = s.code.replaceAll('""', '"');
-    const own = `TEXT(${x},"${s.code}")`;
+    const own = `IF(ISLOGICAL(${x}),IF(${x},"TRUE","FALSE"),TEXT(${x},"${s.code}"))`;
     const other =
       dateCode(plain) || clockCode(plain)
         ? `IF(ISBLANK(${x}),${numberText("0", s.code)},${own})`

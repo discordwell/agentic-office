@@ -55,6 +55,13 @@ const CASES: readonly (readonly [input: string, code: string, shown: string])[] 
   ["", "hh:mm", "00:00"],
   ["'by hand", "hh:mm", "by hand"],
   ["", "h:mm", "0:00"],
+  ["TRUE", "hh:mm", "TRUE"],
+  ["TRUE", "h:mm AM/PM", "TRUE"],
+  ["FALSE", "d mmm yyyy", "FALSE"],
+  ["FALSE", "0.00", "FALSE"],
+  ["TRUE", "@", "TRUE"],
+  ["12.5", "@", "12.5"],
+  ["=1/3", "@", "0.333333333333333"],
 ];
 
 describe("TEXT of a time", () => {
@@ -105,6 +112,18 @@ describe("TEXT of a time", () => {
       expect(text).toContain(`write TEXT(MOD(B1-A1,1),"${code}")`);
     },
   );
+
+  it('by "@" of a number Excel may write as 3.3E-05 is left for Excel, and so is what reads it', async () => {
+    const { value, text } = await saved(["A1: =1/30000", 'B1: =TEXT(A1,"@")', 'C1: =B1&"!"']);
+    expect([value(1, 2), value(1, 3)]).toEqual(["(none)", "(none)"]);
+    expect(text).toContain('write it by a code, as TEXT(A2,"#,##0") or TEXT(A2,"0.000000")');
+  });
+
+  it.each(["0.00E+00", "# ?/?"])("by %s is left for Excel, which ao does not work out", async (code) => {
+    const { value, text } = await saved(["A1: 1.5", `B1: =TEXT(A1,"${code}")`]);
+    expect(value(1, 2)).toBe("(none)");
+    expect(text).toContain(`TEXT with the format code "${code}", which ao does not work out`);
+  });
 
   it("by a code with tenths of a second is left for Excel, with what a time code may hold", async () => {
     const { value, text } = await saved(["A1: 09:05", 'B1: =TEXT(A1,"hh:mm:ss.0")']);

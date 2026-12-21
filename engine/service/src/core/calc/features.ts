@@ -89,8 +89,18 @@ const BUILTIN_CODES: ReadonlySet<string> = new Set(
   Array.from({ length: 50 }, (_, id) => formatCode(id, new Map()).toLowerCase()),
 );
 
-/** Built-in codes IronCalc 0.9.1 shows otherwise than Excel: "mm:ss" as the month and seconds, tenths of a second. */
-const UNTIMED: ReadonlySet<string> = new Set(["mm:ss", "mmss.0"]);
+/**
+ * Built-in codes IronCalc 0.9.1 shows otherwise than Excel: tenths of a second, 1 as 1.00E-00, and fractions, 1 1/2 as
+ * "  /2".
+ */
+const UNLIKE: ReadonlySet<string> = new Set([
+  "mm:ss",
+  "mmss.0",
+  "0.00e+00",
+  "##0.0e+0",
+  "# ?/?",
+  "# ??/??",
+]);
 
 function nameKey(scope: SheetKey | null, name: string): string {
   return `${scope === null ? "" : String(scope)}|${name.toLowerCase()}`;
@@ -156,7 +166,7 @@ function textFormat(t: Tokens, range: readonly [number, number] | undefined): st
   if (kind(t, i) !== "string") return "TEXT with a custom format code";
   const code = text(t, i).slice(1, -1).replaceAll('""', '"');
   const lc = code.toLowerCase();
-  if ((BUILTIN_CODES.has(lc) && !UNTIMED.has(lc)) || workedOut(code) || dateCode(code)) return null;
+  if ((BUILTIN_CODES.has(lc) && !UNLIKE.has(lc)) || workedOut(code) || dateCode(code)) return null;
   if (/[hs]/iu.test(bare(code)))
     return `TEXT with the time code "${code}", which ao does not work out: write h, hh, m, mm, s, ss, [h] or AM/PM, with a date's parts where wanted, between colons, spaces, points or dashes, as "hh:mm", "[h]:mm", "h:mm AM/PM" or "d mmm yyyy hh:mm"`;
   if (dateLike(code))
