@@ -102,7 +102,11 @@ function caretWhere(n: NoteLine, all: readonly NoteLine[]): string {
  */
 export function noteEntry(n: NoteLine, all: readonly NoteLine[]): NoteEntry {
   const mine = OWN_KINDS.has(n.kind) && n.ours;
-  const by = n.author === null ? "" : mine ? `, written by ao as ${n.author}` : `, by ${n.author}`;
+  const by = mine
+    ? n.author === null
+      ? ""
+      : `, written by ao as ${n.author}`
+    : `, by ${n.author ?? "no named author"}`;
   const date = n.date === null ? "" : `, ${n.date.slice(0, 10)}`;
   const head = `{${n.anchor}} page ${n.page}, ${KIND[n.kind] ?? n.kind}`;
   const inked = mine && INKED.has(n.kind) && n.replyTo === null;

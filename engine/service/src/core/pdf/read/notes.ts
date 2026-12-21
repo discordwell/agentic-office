@@ -74,6 +74,12 @@ function inkOf(doc: ObjectDoc, a: PdfValue, subtype: string): NoteInk | null {
   return inkOfDa(textAt(doc, a, "DA") ?? "");
 }
 
+/** The name a note is signed with, /T; null for a note with none, or with one of no characters but spaces. */
+function signedBy(doc: ObjectDoc, a: PdfValue): string | null {
+  const name = textAt(doc, a, "T");
+  return name === null || name.trim() === "" ? null : name;
+}
+
 /** The quads of a markup annotation, each as a display rectangle. */
 function quadsOf(doc: ObjectDoc, a: PdfValue, page: PageNode): Rect[] {
   const q = numbers(doc, at(doc, a, "QuadPoints")) ?? [];
@@ -212,7 +218,7 @@ export function readNotes(input: NoteInput, annots: readonly AnnotRef[]): NoteMo
         ref: a.ref,
         page: page.key,
         kind: KINDS[a.subtype] ?? "other",
-        author: textAt(doc, v, "T"),
+        author: signedBy(doc, v),
         text: textAt(doc, v, "Contents"),
         modified: m === null ? null : pdfDate(m),
         rect,
