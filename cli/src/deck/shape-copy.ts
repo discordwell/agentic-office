@@ -9,7 +9,7 @@ import { wordEdit, type PieceNode, type SlideDoc } from "@agentic-office/service
 import { blockLines } from "./blocks.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { nameOf } from "./kinds.ts";
-import { pieceKey, pieceToken, SHOWN } from "./new-piece.ts";
+import { nameToken, pieceKey, pieceToken, SHOWN } from "./new-piece.ts";
 
 interface CopyCtx {
   readonly file: string;
@@ -106,5 +106,27 @@ export function shapeCopy(c: CopyCtx, now: SlideDoc, p: PieceNode, problems: Pro
         kept,
       };
     }),
+    ...drawnWhereWritten({ ...c, at, key }, now, src, p),
   ];
+}
+
+/**
+ * The copy is made right in front of the piece it copies; one place forward for each piece whose line stands between
+ * that piece's and its own draws it where its line stands, back to front. The first step says so, the rest are quiet.
+ */
+function drawnWhereWritten(
+  c: CopyCtx & { readonly at: Change["at"]; readonly key: string },
+  now: SlideDoc,
+  src: PieceNode,
+  p: PieceNode,
+): Change[] {
+  const between = now.pieces.filter((x) => x.anchor !== null && x.line > src.line && x.line < p.line);
+  const last = between.at(-1)?.anchor;
+  if (last == null) return [];
+  const target = { anchor: pieceToken(c.key), expect: nameToken(c.key) };
+  const what = `drawn in front of {${last}}, where its line stands`;
+  return between.map((_, k) => ({
+    ...change(c.at, what, "deck.place", { targets: [target], order: "forward" }, [target.anchor], c.slide, c.key),
+    ...(k === 0 ? {} : { quiet: true }),
+  }));
 }
