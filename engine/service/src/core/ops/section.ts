@@ -3,7 +3,8 @@
 // takes out its own references, which no tracked change can record, so that alone is not tracked; a part no section
 // names any more leaves the view, its blocks deleted. Taking them as its own copies them (section-own.ts), each copy's
 // reference in place of one that names the part the section before shows; a kind it shows none of, or `make` asks,
-// is a new part (section-made.ts).
+// is a new part (section-made.ts). Where the section shows them through breaks that are pending insertions, the copy
+// goes to the break that names them and their reference to the section (handedBy), so Reject leaves it what it named.
 import type { OpEffect, ReceiptNote, RefusalReason } from "@agentic-office/contracts";
 import type {
   AnchorId,
@@ -57,6 +58,8 @@ export interface SectionPlan {
   readonly unlink: readonly number[];
   /** The headers and footers it takes as its own. */
   readonly copies: readonly OwnCopy[];
+  /** By copy: the pending break whose reference the section takes, the copy going to the break; null for none. */
+  readonly handed: readonly (Handed | null)[];
   /** The headers and footers it is given new (section-made.ts), and the styles they add. */
   readonly made: readonly MadeStory[];
   readonly defines: readonly Definition[];
@@ -75,6 +78,52 @@ const REFERENCE: Readonly<Record<string, HdrFtr>> = {
   "w:headerReference": "hdr",
   "w:footerReference": "ftr",
 };
+
+/** A reference a pending break holds, which a section after it takes in place of its copy. */
+interface Handed {
+  /** The break's w:sectPr. */
+  readonly holder: number;
+  /** The reference in it. */
+  readonly ref: number;
+  /** The break's section mark. */
+  readonly mark: AnchorId | null;
+}
+
+/** Whether section properties end a paragraph whose mark is a pending insertion: rejecting it takes them away. */
+function endsInserted(n: Named, sect: number): boolean {
+  const pPr = n.t.parent[sect] ?? -1;
+  const rPr = n.name[pPr] === "w:pPr" ? child(n, pPr, "w:rPr") : -1;
+  return rPr >= 0 && child(n, rPr, "w:ins") >= 0;
+}
+
+/**
+ * The reference a copy for section `sect` changes places with: the one of its kind the section shows through breaks
+ * that are all pending insertions. Word tracks no reference, and a rejected break hands its own on only to a section
+ * that has none of the kind (carry.ts), so a copy written in `sect` would stay after Reject and the reference it named
+ * before the breaks would be gone. With the copy in the break and the reference in `sect`, Reject takes the copy away
+ * with the break. Null where a break that stays is between them, or the reference follows the section before's.
+ */
+function handedBy(
+  c: Context,
+  n: Named,
+  follows: ReadonlySet<number>,
+  sect: number,
+  copy: OwnCopy,
+): Handed | null {
+  const all = sectionProps(n);
+  for (let k = all.indexOf(sect) - 1; k >= 0; k--) {
+    const holder = all[k] ?? -1;
+    if (!endsInserted(n, holder)) return null;
+    const ref = referencesOf(n, holder).find(
+      (r) =>
+        REFERENCE[n.name[r] ?? ""] === copy.which &&
+        (attr(n, r, "w", "type") ?? "default") === copy.kind,
+    );
+    if (ref !== undefined)
+      return follows.has(ref) ? null : { holder, ref, mark: markOf(c, holder) };
+  }
+  return null;
+}
 
 /** A refusal of op `index` in its own words: a section has no refusal code of its own. */
 export const sectionRefusal = (
@@ -293,6 +342,7 @@ export function resolveSection(
     numbers: tracked && renumbered ? { alone } : null,
     unlink,
     copies,
+    handed: copies.map((copy) => handedBy(c, at.n, follows, at.sect, copy)),
     made,
     defines,
     replaced,
@@ -411,11 +461,25 @@ function startTagEnd(text: string): number {
 export function writeSection(w: Writer, wdoc: WDoc, plan: SectionPlan): void {
   const part = partOf(w, wdoc, plan.part);
   const at = { n: part.n, sect: plan.sect, part: plan.part };
-  const copied = plan.copies.length === 0 ? "" : writeCopies(w, wdoc, plan.op, plan.copies, at);
+  const copied = plan.copies.length === 0 ? [] : writeCopies(w, wdoc, plan.op, plan.copies, at);
   const minted = plan.copies.reduce((k, x) => k + x.from.length, 0);
-  const refs = `${copied}${writeMade(w, plan.op, plan.made, at, minted)}`;
+  // A copy's reference, or the pending break's own in its place, the copy's then going to the break.
+  const breaks = new Map<number, { drop: number[]; refs: string; mark: AnchorId | null }>();
+  const own = copied.map((copy, k) => {
+    const h = plan.handed[k] ?? null;
+    if (h === null) return copy;
+    const b = breaks.get(h.holder) ?? { drop: [], refs: "", mark: h.mark };
+    breaks.set(h.holder, { ...b, drop: [...b.drop, h.ref], refs: `${b.refs}${copy}` });
+    return sourceOf(part.n, h.ref);
+  });
+  const refs = `${own.join("")}${writeMade(w, plan.op, plan.made, at, minted)}`;
   const drop = [...plan.unlink, ...plan.replaced];
   part.splices.push(sectionSplice(w, part.n, plan.sect, plan.props, drop, refs, plan.numbers));
+  for (const [holder, b] of breaks) {
+    part.splices.push(sectionSplice(w, part.n, holder, null, b.drop, b.refs));
+    if (b.mark !== null)
+      w.effect.changed.push({ op: plan.op, anchor: b.mark, before: "", after: "" });
+  }
   w.effect.deleted.push(...plan.gone);
   if (plan.mark !== null)
     w.effect.changed.push({ op: plan.op, anchor: plan.mark, before: "", after: "" });

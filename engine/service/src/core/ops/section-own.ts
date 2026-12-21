@@ -174,8 +174,8 @@ function copiedXml(n: Named, ids: RevisionIds, stamp: TurnStamp, vml: number): s
 
 /**
  * Each copy written as a new part beside its source, related from the main part, with the source's relationships
- * under their ids, so its pictures and links resolve; its blocks declared by their new anchors. The references the
- * section's properties gain, as markup beside `sect` of `n`.
+ * under their ids, so its pictures and links resolve; its blocks declared by their new anchors. Each copy's reference,
+ * as markup beside `sect` of `n`.
  */
 export function writeCopies(
   w: Writer,
@@ -183,15 +183,14 @@ export function writeCopies(
   op: OpId,
   copies: readonly OwnCopy[],
   at: { readonly n: Named; readonly sect: number; readonly part: PartName },
-): string {
+): string[] {
   const s = w.constructs;
   if (s === null) throw new RangeError("a copy needs the construct writer");
   const doc = s.host.state.doc;
   const m = markupAt(at.n, at.sect);
   const vml = vmlFloor(doc);
   let k = 0;
-  return copies
-    .map((copy) => {
+  return copies.map((copy) => {
       const source = wdoc.stories.find((x) => x.part === copy.source)?.named;
       if (source === undefined) throw new RangeError(`no story is written in ${copy.source}`);
       const dir = copy.source.slice(0, copy.source.lastIndexOf("/") + 1);
@@ -223,6 +222,5 @@ export function writeCopies(
         ],
         true,
       );
-    })
-    .join("");
+    });
 }
