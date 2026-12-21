@@ -1,11 +1,13 @@
 // A box its words leave half empty: a filled shape that is no placeholder, at least an inch tall, whose text and the
 // shapes inside it (a marker, an icon, bars) cover under half its height, the bare part on one side; or under a third
-// when they sit centred down it, which reads as meant (a process box's two lines). One flag a slide, on the emptiest
-// box, naming how many others are thin.
+// when they sit centred down it, which reads as meant (a process box's two lines); or under a sixth when they are one
+// centred line, a label (a flow's step, a tile's name). A box that holds no words is no box of words. One flag a
+// slide, on the emptiest box, naming how many others are thin.
 import type { Box } from "@agentic-office/types";
 import type { BodyFit } from "../fit/index.ts";
 import type { PieceModel, SlideModel } from "../pml/index.ts";
 import type { LookFlag } from "./look.ts";
+import { plainText } from "./text.ts";
 
 const IN = 914_400;
 /** A box shorter than this is a chip, a badge or a row of a list, whose emptiness a reader does not see. */
@@ -13,6 +15,8 @@ const TALL = IN;
 /** Under this share of its height a box reads as half empty; under THIRD when its words sit centred down it. */
 const HALF = 0.5;
 const THIRD = 1 / 3;
+/** A single centred line is a label: under this share of the height it reads as lost in its box. */
+const SIXTH = 1 / 6;
 /** Words this close to equal gaps above and below, as a share of the box's height, sit centred. */
 const CENTRED = 0.1;
 /** 0.02 in: a shape this far past a box's edge still sits inside it. */
@@ -37,7 +41,8 @@ function covers(
 ): number | null {
   const body = bodies.get(path.join("."));
   const c = body?.layout.covered;
-  if (body === undefined || c == null) return null;
+  const worded = (p.text?.paragraphs ?? []).filter((q) => plainText(q).trim() !== "");
+  if (body === undefined || c == null || worded.length === 0) return null;
   let top = body.box.y + c.y;
   let bottom = top + c.h;
   for (const o of siblings) {
@@ -48,7 +53,9 @@ function covers(
   const above = top - p.box.y;
   const below = p.box.y + p.box.h - bottom;
   const share = (bottom - top) / p.box.h;
-  return share < (Math.abs(above - below) <= CENTRED * p.box.h ? THIRD : HALF) ? share : null;
+  const centred = Math.abs(above - below) <= CENTRED * p.box.h;
+  const label = centred && body.layout.words.length === 1;
+  return share < (label ? SIXTH : centred ? THIRD : HALF) ? share : null;
 }
 
 /** The emptiest thin box on the slide, and how many others are thin; null when none is. */
