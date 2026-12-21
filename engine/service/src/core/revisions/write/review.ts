@@ -2,13 +2,15 @@
 // and doc.review decides other authors'. Every kind is decided, in every story: a first pass of splices per part
 // (decide.ts), then the paragraphs whose mark went, then each property rewrite in its own pass, then the links and
 // controls the decision emptied, the notes whose reference went and the comments whose reference or markers went
-// (notes.ts), and last the halves of a split revision that it left side by side (rejoin.ts).
+// (notes.ts), and last the halves of a split revision that it left side by side (rejoin.ts) and, where changes were
+// accepted, the runs of one look they parted (joined-runs.ts).
 import type { DocState, OpenDocument, RevisionShape } from "@agentic-office/contracts";
 import type { PartName, RevisionKey } from "@agentic-office/types";
 import { packagePart, replaceParts } from "../../opc/index.ts";
 import { revisionsOf, type RawEntry } from "../registry/index.ts";
 import { nameElements, type Named } from "../../wml/index.ts";
 import { spliceXml } from "../../xml/index.ts";
+import { joinedRuns, seamsOf, type Seams } from "./joined-runs.ts";
 import { decidePart, type ReviewChoice, type Target } from "./decide.ts";
 import { mergeParagraph, type Merge } from "./merges.ts";
 import { rejoinSplices } from "./rejoin.ts";
@@ -196,9 +198,24 @@ function rejoinPass(pass: Pass, entries: readonly RawEntry[]): void {
   }
 }
 
+/** Joins, in each paragraph with seams (by its order before the decision), the runs that the changes parted. */
+function joinPass(pass: Pass, seams: ReadonlyMap<PartName, ReadonlyMap<number, Seams>>): void {
+  for (const [part, by] of seams) {
+    if (by.size === 0) continue;
+    const n = named(pass.doc, part);
+    const at = new Map([...ordinals(n, "w:p")].map(([token, o]) => [o, token] as const));
+    const splices = [...by].flatMap(([old, s]) => {
+      const p = at.get(pass.survivors.get(part)?.now("w:p", old) ?? -1);
+      return p === undefined ? [] : joinedRuns(n, p, s);
+    });
+    if (splices.length > 0) pass.doc = write(pass.doc, part, spliceXml(n.t.source, splices));
+  }
+}
+
 /**
  * Decides the revisions these keys name, in every story. A key the document does not hold is left out. A revision
- * whose shape no decision may touch is refused, typed, and nothing is written.
+ * whose shape no decision may touch is refused, typed, and nothing is written. Runs of one look that accepted changes
+ * parted are one run again, so a direct save and a tracked one accepted are the same bytes.
  */
 export function decideRevisions(
   state: DocState,
@@ -224,6 +241,12 @@ export function decideRevisions(
   const refs = referencedNotes(state.doc);
   const comments = commentsBefore(state.doc);
   const emptiedBy = new Map<PartName, Emptied>();
+  const seams = new Map<PartName, ReadonlyMap<number, Seams>>();
+  for (const [part, targets] of choice === "accept" ? byPart : []) {
+    const n = raw.named.get(part);
+    const els = targets.map((x) => x.found.el);
+    if (n !== undefined) seams.set(part, seamsOf(n, els));
+  }
   for (const [part, targets] of byPart)
     rewrites.set(part, firstPass(pass, part, targets, emptiedBy));
   for (const [part, list] of rewrites) rewritesPass(pass, part, list);
@@ -234,6 +257,7 @@ export function decideRevisions(
     pass,
     raw.entries.filter((e) => !decided.includes(e)),
   );
+  joinPass(pass, seams);
   const label = `review:${choice}:${decided.map((e) => e.key).join(",")}`;
   const next = { doc: pass.doc, anchors: remap(state, pass.doc, pass.survivors, label) };
   return { ok: true, state: next, decided, taken: takenBy(state.doc, pass.doc, decided) };
