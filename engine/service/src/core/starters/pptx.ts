@@ -37,13 +37,24 @@ const SLIDE =
   empty(3, "Subtitle 2", 'type="subTitle" idx="1"') +
   "</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>";
 
+/**
+ * The look of a text box with none of its own, at each of its levels: PowerPoint takes it from here, not from the
+ * master's p:otherStyle, and draws a level that names no colour black, whatever the theme's text colour is.
+ */
+const DEFAULT_TEXT = Array.from(
+  { length: 9 },
+  (_, i) =>
+    `<a:lvl${i + 1}pPr><a:defRPr sz="1800"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill>` +
+    `<a:latin typeface="+mn-lt"/></a:defRPr></a:lvl${i + 1}pPr>`,
+).join("");
+
 const PRESENTATION =
   `<p:presentation ${PML_NS}>` +
   '<p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>' +
   '<p:notesMasterIdLst><p:notesMasterId r:id="rId3"/></p:notesMasterIdLst>' +
   '<p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst>' +
   `<p:sldSz cx="${SLIDE_W}" cy="${SLIDE_H}"/><p:notesSz cx="${SLIDE_H}" cy="9144000"/>` +
-  '<p:defaultTextStyle><a:lvl1pPr><a:defRPr sz="1800"><a:latin typeface="+mn-lt"/></a:defRPr></a:lvl1pPr></p:defaultTextStyle>' +
+  `<p:defaultTextStyle>${DEFAULT_TEXT}</p:defaultTextStyle>` +
   "</p:presentation>";
 
 function contentTypes(layouts: number): string {

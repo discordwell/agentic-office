@@ -1,17 +1,13 @@
 // PowerPoint draws a paragraph's text in the size, colour and bold its own a:pPr states (a:defRPr) where its runs state
 // none, over the shape's list style; a run's own size wins, and the paragraph's colour then still holds. So ao reads
 // such text, and what a save writes beside it or on it, as it reads the same words whose runs state that look.
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { ao, slidePath } from "./testing/deck-folder.ts";
-import { partsRewritten } from "./testing/decks.ts";
-import { copied, removeCopies, written } from "./testing/files.ts";
+import { copied, removeCopies } from "./testing/files.ts";
+import { box, ink, said, withShapes } from "./testing/planted-deck.ts";
 
 afterEach(removeCopies);
-
-const emu = (inches: number): number => Math.round(inches * 914_400);
-const ink = (rgb: string): string => `<a:solidFill><a:srgbClr val="${rgb}"/></a:solidFill>`;
 
 interface Look {
   readonly sz?: number;
@@ -35,37 +31,6 @@ function para(on: On, words: string, look: Look, own: Look = {}): string {
 }
 
 const LIST = `<a:lstStyle><a:lvl1pPr>${props("defRPr", { sz: 2800, rgb: "0A5C36" })}</a:lvl1pPr></a:lstStyle>`;
-/** A text box 5 in wide on a pale fill of its own, holding the paragraphs. */
-const box = (id: number, y: number, h: number, paras: string, list = "<a:lstStyle/>"): string =>
-  `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="Note ${id}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${emu(1)}" y="${emu(y)}"/><a:ext cx="${emu(5)}" cy="${emu(h)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${ink("F4EBDD")}</p:spPr><p:txBody><a:bodyPr wrap="square"><a:noAutofit/></a:bodyPr>${list}${paras}</p:txBody></p:sp>`;
-
-const TITLE_ONLY = '# slide · layout "Title Only"\ntitle: Evening round\n';
-
-/** A new deck whose second slide is `slide` with its XML rewritten by `to`, opened. */
-async function deckOf(to: (xml: string) => string, slide = TITLE_ONLY): Promise<string> {
-  const made = written("Round.pptx", new Uint8Array());
-  rmSync(made);
-  await ao("new", made);
-  writeFileSync(join(`${made}.ao`, "slides/01a.md"), slide);
-  if ((await ao("save", made)).exit !== 0) throw new Error("the slide was not added");
-  const bytes = partsRewritten(
-    new Uint8Array(readFileSync(made)),
-    (d) => (d.slides[1] === undefined ? [] : [d.slides[1].part]),
-    to,
-  );
-  const file = written("Round again.pptx", bytes);
-  if ((await ao("open", file)).exit !== 0) throw new Error("the deck does not open");
-  return file;
-}
-const withShapes = (shapes: string): Promise<string> =>
-  deckOf((xml) => xml.replace("</p:spTree>", `${shapes}</p:spTree>`));
-
-/** What the folder says of slide 2 and of the deck's usual colours, its anchors left out. */
-function said(file: string): string {
-  const usual = readFileSync(join(`${file}.ao`, "deck.md"), "utf8").match(/^A text piece's words .*$/mu);
-  const slide = readFileSync(slidePath(file, 2), "utf8");
-  return `${usual?.[0] ?? ""}\n${slide}`.replace(/\{\w+\}/gu, "{}");
-}
 
 /** What a copy of the deck opened afresh says once `change` rewrote slide 2's file and a save wrote it. */
 async function saidAfter(file: string, change: (text: string) => string): Promise<string> {

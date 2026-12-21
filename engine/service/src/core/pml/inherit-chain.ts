@@ -1,6 +1,7 @@
 // The levels a text body's look is taken from, most specific first, for one paragraph level: a placeholder's
 // chain through its layout and master placeholders and the master's title or body style; dates, footers, slide
-// numbers and headers through p:defaultTextStyle, as Impress does; a free shape through its p:style a:fontRef;
+// numbers and headers through p:defaultTextStyle, as Impress does; a free shape through its p:style a:fontRef and
+// p:defaultTextStyle, black where that names no colour, as PowerPoint draws it;
 // notes through the notes master. A table cell takes its table style's bands, a last column's after a first
 // row's, then the master's p:otherStyle, as Impress draws a cell.
 import type { PhType } from "@agentic-office/contracts";
@@ -77,6 +78,12 @@ export const APPLICATION: Level = {
     caps: "none",
     color: { slot: "tx1", mods: [] },
   },
+};
+
+/** A free shape's text where the presentation's text style stands and names no colour: PowerPoint draws it black. */
+const UNCOLOURED: Level = {
+  source: "presentation",
+  run: { color: { rgb: "000000", mods: [] } },
 };
 
 /** A list style's entries for a level: a:lvlNpPr, then a:defPPr. */
@@ -287,10 +294,11 @@ export function tailOf(
   }
   if (piece.placeholder !== null)
     return { ...base, missingStyle: null, tail: placeholderLevels(deck, slide, piece, level) };
+  const own = [...shapeStyleLevel(piece), ...listLevels("presentation", deck.defaultTextStyle, level)];
   return {
     ...base,
     missingStyle: null,
-    tail: [...shapeStyleLevel(piece), ...listLevels("presentation", deck.defaultTextStyle, level)],
+    tail: deck.defaultTextStyle === null ? own : [...own, UNCOLOURED],
   };
 }
 
