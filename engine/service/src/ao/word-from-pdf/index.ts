@@ -16,7 +16,7 @@ import { swapsOf, wordFont } from "./looks.ts";
 import { sectioned } from "./sections.ts";
 import type { NotCarried, PageSetup, StyleLook, UnseenText, WordBlock } from "./types.ts";
 
-export { bodyText, setupWords, stylesText } from "./folder.ts";
+export { bodyText, pageText, setupWords, stylesText } from "./folder.ts";
 export { pagesWords } from "./said.ts";
 export type { NotCarried, PageSetup, StyleLook, WordBlock } from "./types.ts";
 

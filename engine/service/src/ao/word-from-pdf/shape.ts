@@ -211,9 +211,8 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
       const whole = read === null || before === null ? null : goneOn(before, read);
       grid = whole ?? read;
       if (grid !== null) {
-        const rows = grid.rows.map((r) => r.map((c) => c.text));
-        if (whole !== null && last?.k === "table") blocks[blocks.length - 1] = { ...last, rows, header: grid.header };
-        else blocks.push({ k: "table", page: u.page, rows, header: grid.header });
+        if (whole !== null && last?.k === "table") blocks[blocks.length - 1] = { ...last, ...grid.look };
+        else blocks.push({ k: "table", page: u.page, ...grid.look });
         return;
       }
       const rows = rowsOf(u.lines);

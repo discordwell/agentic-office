@@ -1,13 +1,15 @@
 // A Word file's blocks as the body.md lines a new document's save takes, and its looks as the styles.md lines a
 // second save takes once the body holds a paragraph of each style. A heading is written by its style's tag, so a number
 // it starts with stays its words; an item is "- " and its number as the PDF prints it, or "•" for a bullet, two spaces
-// in per level below the first; a table is its ⟦table⟧ line and a row line a row, as the folder writes them, and a
-// table not read as a grid a paragraph a row, its cells with a tab between. Each line is escaped as the folder's own.
-import { minimalEscapes, renderMarked } from "@agentic-office/contracts/marks";
+// in per level below the first; a table is its ⟦table⟧ line, its look in the words a new table's line takes, and a row
+// line a row, as the folder writes them, and a table not read as a grid a paragraph a row, its cells with a tab
+// between. Each line is escaped as the folder's own.
+import { gutterWord, minimalEscapes, renderMarked, widthsWord } from "@agentic-office/contracts/marks";
 import { rowText } from "../../folder/docx/diff/line.ts";
 import { rowsOf, type Row } from "../../folder/docx/diff/styles.ts";
 import { END_LINE, readContent } from "../../folder/docx/parse/line.ts";
 import { inWord } from "./looks.ts";
+import { WORD_GUTTER } from "./widths.ts";
 import type { Face, PageSetup, StyleLook, TabAt, WordBlock } from "./types.ts";
 
 /** A new line's content, escaped as little as the folder's reading allows. */
@@ -29,10 +31,25 @@ const tabs = (stops: readonly TabAt[], left: number): string[] =>
     ? []
     : [`tabs ${stops.map((s) => `${Math.round(s.at - left)} pt${s.right ? " right" : ""}`).join(", ")}`];
 
-/** A table's lines: its ⟦table⟧ line, which says whether its first row is its header row, then a line a row. */
+/**
+ * A table's lines: its ⟦table⟧ line, which says whether it draws rules (dark ones as Word's Table Grid, light ones as
+ * a new table's own), its columns' widths, the room between its columns' words where it is not Word's own, and whether
+ * its first row is its header row; then a line a row, each cell its fill. A header row the PDF fills with nothing is
+ * "shaded none", which a new table's own header shade does not then take.
+ */
 function tableLines(b: Extract<WordBlock, { k: "table" }>): string[] {
-  const head = `[${b.header ? "header row" : "no header row"}] ${TABLE_LINE}`;
-  return [head, ...b.rows.map((r) => rowText(null, r.map((c) => [c])))];
+  const words = [
+    ...(b.lines === "none" ? ["no lines"] : b.lines === "dark" ? ["Table Grid"] : []),
+    widthsWord(b.widths),
+    ...(Math.abs(b.gutter - WORD_GUTTER) < 1 ? [] : [gutterWord(b.gutter)]),
+    b.header ? "header row" : "no header row",
+  ];
+  const bare = b.header && b.rows[0]?.every((c) => c.fill === null) === true;
+  const rows = b.rows.map((r, k) => {
+    const fills = r.map((c) => c.fill ?? (k === 0 && bare ? "none" : null));
+    return rowText(null, r.map((c) => [c.text]), undefined, [], { fills });
+  });
+  return [`[${words.join(" · ")}] ${TABLE_LINE}`, ...rows];
 }
 
 /** A block's body.md line; `left`: the left margin, from which a row's tab stops are set. */
@@ -68,6 +85,14 @@ export function setupWords(s: PageSetup): string {
     : `margins ${(["top", "right", "bottom", "left"] as const).map((k) => `${length(m[k], s.metric)} ${k}`).join(", ")}`;
   return `${s.paper} ${s.landscape ? "landscape" : "portrait"} · ${margins}`;
 }
+
+/**
+ * body.md as a new document's holds it, `first` its one line, the end line with the page set-up `setup`: a save of its
+ * own before the body's, since a save that changes the page fits the tables it makes to the new text width, which the
+ * widths a table's line gives then do not hold.
+ */
+export const pageText = (setup: PageSetup, first: string): string =>
+  `${first}\n[${setupWords(setup)}] ${END_LINE}\n`;
 
 /**
  * body.md's lines: the blocks, each section's rows' tab stops from its own left margin, an empty line between two

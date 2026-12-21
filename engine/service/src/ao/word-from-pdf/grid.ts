@@ -3,11 +3,13 @@
 // most of a letter), and each word goes in the column it stands in, so figures set close together still part. Its
 // lines are rows: where the page draws rules across most of them, the lines between two rules are one row; else a line
 // closer to the one above than lines are pitched is that row's, as a cell's wrapped line or figures centred beside a
-// label of two lines. A table whose words do not fall into columns is no grid.
-import type { InlineToken } from "@agentic-office/contracts";
+// label of two lines. A table whose words do not fall into columns is no grid. Its look is the PDF's: each cell's
+// fill, its first row its header row where it is set apart, its rules down the table dark, light or none, and its
+// columns' widths and the room beside their words (widths.ts).
 import type { Drawn, PageModel, TextLine, TextSpan } from "../../core/pdf/read/index.ts";
 import { charXs, partTokens, type LinePart } from "./text.ts";
-import type { Face } from "./types.ts";
+import type { Face, TableCell, TableLook } from "./types.ts";
+import { tableWidths, type Span } from "./widths.ts";
 
 /** A word of a table's line: its characters in the line's text, and where it is drawn. */
 interface Word extends LinePart {
@@ -25,25 +27,10 @@ interface Row {
   readonly words: readonly Word[];
 }
 
-interface Span {
-  readonly x0: number;
-  readonly x1: number;
-}
-
-/** A cell of a table: its words, and its fill as six upper-case hex digits, or null for none. */
-export interface Cell {
-  readonly text: readonly InlineToken[];
-  readonly fill: string | null;
-}
-
-/**
- * A table read as a grid: its rows of cells, where each column's words stand, and whether its first row is set apart as
- * its head row.
- */
+/** A table read as a grid: its rows of cells and its look, and where each column stands. */
 export interface Grid {
-  readonly rows: readonly (readonly Cell[])[];
+  readonly look: TableLook;
   readonly columns: readonly Span[];
-  readonly header: boolean;
 }
 
 /** A gap between words wider than this share of their size parts two cells; a word space is narrower (inferred). */
@@ -221,25 +208,31 @@ function partsOf(words: readonly Word[]): LinePart[] {
   return out;
 }
 
-/** The colour of the smallest fill under a point, six upper-case hex digits; null for none. */
+/** A fill's colour, six upper-case hex digits; null for white, as the paper is. */
+const colourOf = (f: Drawn): string | null => {
+  const hex = f.color.replace(/^#/u, "").toUpperCase();
+  return hex === "FFFFFF" ? null : hex;
+};
+
+/** The colour of the smallest fill under a point, but white; null for none. */
 function fillAt(fills: readonly Drawn[], x: number, y: number): string | null {
   const under = fills.filter((f) => f.x0 <= x && x <= f.x1 && f.top <= y && y <= f.bottom);
   const area = (f: Drawn): number => (f.x1 - f.x0) * (f.bottom - f.top);
   const [best] = under.sort((a, b) => area(a) - area(b));
-  return best === undefined ? null : best.color.replace(/^#/u, "").toUpperCase();
+  return best === undefined ? null : colourOf(best);
 }
 
 /** Whether a cell's words are all bold: it holds words, each marked bold. */
-const bold = (c: Cell): boolean =>
+const bold = (c: TableCell): boolean =>
   c.text.some((t) => t.t === "text" && t.text.trim() !== "") &&
   c.text.every((t) => t.t !== "text" || t.text.trim() === "" || t.marks.includes("b"));
 
 /** Whether a table's first row is set apart as its head: all bold, or filled, where the row under it is not so. */
-function headed(rows: readonly (readonly Cell[])[]): boolean {
+function headed(rows: readonly (readonly TableCell[])[]): boolean {
   const [head, next] = rows;
   if (head === undefined || next === undefined) return false;
-  const boldRow = (r: readonly Cell[]): boolean => r.some(bold) && r.every((c) => bold(c) || c.text.length === 0);
-  const fillOf = (r: readonly Cell[]): string => r.map((c) => c.fill ?? "").join();
+  const boldRow = (r: readonly TableCell[]): boolean => r.some(bold) && r.every((c) => bold(c) || c.text.length === 0);
+  const fillOf = (r: readonly TableCell[]): string => r.map((c) => c.fill ?? "").join();
   return (boldRow(head) && !boldRow(next)) || (head.some((c) => c.fill !== null) && fillOf(head) !== fillOf(next));
 }
 
@@ -257,7 +250,8 @@ export function gridOf(
   if (lines.some((l) => l.dir !== 0)) return null;
   const rows = baselines(lines);
   if (rows.length < 2) return null;
-  const columns = ruledColumns(rows, drawn.strokes) ?? textColumns(rows);
+  const ruled = ruledColumns(rows, drawn.strokes);
+  const columns = ruled ?? textColumns(rows);
   if (columns === null) return null;
   const at = new Map<Word, number>();
   for (const r of rows) {
@@ -268,17 +262,42 @@ export function gridOf(
   const cells = rowGroups(rows, drawn.strokes, columns).map((group) => {
     const y = (Math.min(...group.map((r) => r.top)) + Math.max(...group.map((r) => r.bottom))) / 2;
     return columns.map(
-      (c, j): Cell => ({
+      (c, j): TableCell => ({
         text: partTokens(partsOf(group.flatMap((r) => r.words.filter((w) => at.get(w) === j))), own, face),
         fill: fillAt(drawn.fills, (c.x0 + c.x1) / 2, y),
       }),
     );
   });
-  return { rows: cells, columns, header: headed(cells) };
+  // Each column's words on each line, and the sides of the fills drawn over the table, set its widths.
+  const byLine = columns.map((_, j) =>
+    rows.flatMap((r) => {
+      const own = r.words.filter((w) => at.get(w) === j);
+      return own.length === 0 ? [] : [{ x0: Math.min(...own.map((w) => w.x0)), x1: Math.max(...own.map((w) => w.x1)) }];
+    }),
+  );
+  const [top, bottom] = [Math.min(...rows.map((r) => r.top)), Math.max(...rows.map((r) => r.bottom))];
+  const sides = drawn.fills
+    .filter((f) => colourOf(f) !== null && f.bottom > top && f.top < bottom)
+    .flatMap((f) => [f.x0, f.x1]);
+  const { widths, gutter } = tableWidths(byLine, ruled, sides);
+  const downs = drawn.strokes.filter(
+    (s) => s.x1 - s.x0 <= 3 && s.bottom > top && s.top < bottom && s.x0 >= (columns[0]?.x0 ?? 0) - 1,
+  );
+  const rules = ruled === null ? "none" : darkest(downs) ? "dark" : "light";
+  return { look: { rows: cells, header: headed(cells), widths, gutter, lines: rules }, columns };
+}
+
+/** Whether rules are drawn dark: their commonest colour darker than a mid grey (#909090). */
+function darkest(rules: readonly Drawn[]): boolean {
+  const counts = new Map<string, number>();
+  for (const r of rules) counts.set(r.color, (counts.get(r.color) ?? 0) + 1);
+  const [color = "#000000"] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? [];
+  const rgb = [1, 3, 5].map((k) => Number.parseInt(color.slice(k, k + 2), 16) || 0);
+  return rgb.reduce((a, b) => a + b, 0) / 3 < 0x90;
 }
 
 /** A row's words, their marks left out. */
-const rowWords = (r: readonly Cell[]): string =>
+const rowWords = (r: readonly TableCell[]): string =>
   r.map((c) => c.text.map((t) => (t.t === "text" ? t.text : "")).join("").trim()).join("|");
 
 /**
@@ -288,13 +307,14 @@ const rowWords = (r: readonly Cell[]): string =>
  */
 export function goneOn(table: Grid, next: Grid): Grid | null {
   if (table.columns.length !== next.columns.length) return null;
-  const [head] = table.rows;
-  const [first, ...rest] = next.rows;
+  const [head] = table.look.rows;
+  const [first, ...rest] = next.look.rows;
   const repeated = head !== undefined && first !== undefined && rowWords(head) === rowWords(first);
   const over = table.columns.every((c, j) => {
     const o = next.columns[j];
     return o !== undefined && Math.min(c.x1, o.x1) > Math.max(c.x0, o.x0);
   });
   if (!repeated && !over) return null;
-  return { ...table, rows: [...table.rows, ...(repeated ? rest : next.rows)], header: table.header || repeated };
+  const rows = [...table.look.rows, ...(repeated ? rest : next.look.rows)];
+  return { ...table, look: { ...table.look, rows, header: table.look.header || repeated } };
 }

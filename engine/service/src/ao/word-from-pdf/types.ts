@@ -44,13 +44,8 @@ export type WordBlock = (
       readonly label: string;
       readonly text: readonly InlineToken[];
     }
-  /** A table: its rows of cells, each cell's words, and whether its first row is its header row. */
-  | {
-      readonly k: "table";
-      readonly page: number;
-      readonly rows: readonly (readonly (readonly InlineToken[])[])[];
-      readonly header: boolean;
-    }
+  /** A table: its rows of cells, and its look as the PDF draws it. */
+  | ({ readonly k: "table"; readonly page: number } & TableLook)
   /** A row of a table not read as a grid, its cells apart by tabs. */
   | {
       readonly k: "row";
@@ -65,6 +60,25 @@ export type WordBlock = (
   /** It starts a page, as in the PDF, where the page before ends well short of its foot. */
   readonly newPage?: boolean;
 };
+
+/** A cell of a table: its words, and its fill as six upper-case hex digits, or null for none. */
+export interface TableCell {
+  readonly text: readonly InlineToken[];
+  readonly fill: string | null;
+}
+
+/** A table's rows and look, as a PDF draws them. */
+export interface TableLook {
+  readonly rows: readonly (readonly TableCell[])[];
+  /** Its first row is set apart as its header row. */
+  readonly header: boolean;
+  /** Each column's width in points: its words and the room beside them. */
+  readonly widths: readonly number[];
+  /** The room between two columns' words, a cell's left and right margins together, in points. */
+  readonly gutter: number;
+  /** The rules it draws down between its columns: none, or light or dark ones. */
+  readonly lines: "none" | "light" | "dark";
+}
 
 /** A tab stop at a distance from the page's left edge, in points. */
 export interface TabAt {

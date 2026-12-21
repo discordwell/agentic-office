@@ -1,12 +1,12 @@
 // ao new <file.docx> --from <file.pdf>: a Word file made from a PDF's words. The PDF reader gives the text form
-// (service ao/word-from-pdf); a new document's body.md takes it in one save and its styles.md the PDF's look in a
-// second, so the Word writer of any save writes the file. The PDF is not changed. The file is whole or not made: a
+// (service ao/word-from-pdf); a new document's body.md takes its page set-up in one save, its words in a second, and
+// its styles.md the PDF's look in a third, so the Word writer of any save writes the file. The PDF is not changed. The file is whole or not made: a
 // save that does not write every line takes the file and its folder away, and says why.
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pdfiumEngine } from "@agentic-office/runtime/pdf";
-import { bodyText, stylesText, wordFromPdfBytes } from "@agentic-office/service/ao/word-from-pdf";
+import { bodyText, pageText, stylesText, wordFromPdfBytes } from "@agentic-office/service/ao/word-from-pdf";
 import { pathsOf } from "@agentic-office/host/state";
 import { aoNew } from "./new.ts";
 import { aoSave, laidOutLines, type Asked, type Said } from "./verbs.ts";
@@ -56,8 +56,11 @@ export async function newFromPdf(
   const made = await aoNew(file, null, asked);
   if (made.exit !== 0) return made;
   const p = pathsOf(file);
-  const first = /^\{[0-9a-z]{6}\}/u.exec(readFileSync(join(p.folder, "body.md"), "utf8"))?.[0] ?? "";
-  const body = await savedAs(file, "body.md", bodyText(read.blocks, read.setup, first), asked, env);
+  const starter = readFileSync(join(p.folder, "body.md"), "utf8");
+  const first = /^\{[0-9a-z]{6}\}/u.exec(starter)?.[0] ?? "";
+  const page = pageText(read.setup, first);
+  const laid = page === starter ? null : await savedAs(file, "body.md", page, asked, env);
+  const body = laid ?? (await savedAs(file, "body.md", bodyText(read.blocks, read.setup, first), asked, env));
   const looks = (): string => stylesText(readFileSync(join(p.folder, "styles.md"), "utf8"), read.looks);
   const styles = body ?? (await savedAs(file, "styles.md", looks(), asked, env));
   if (styles !== null) {

@@ -1,0 +1,94 @@
+// A table's columns' widths and the room beside their words, as a PDF draws them, so that Word sets each column's words
+// where the PDF does. A column's sides are the rules the page draws down the table, where it draws them; else the
+// sides of the fills its cells draw (a shaded head row's); else a side the words' alignment puts: a margin past the
+// words of a column set right, a margin before those of a column set left, else midway between two columns' words.
+// The margin is the least room between a drawn side and the words beside it, no more than Word's own, and no more than
+// half the room between two columns' words where no side is drawn.
+
+export interface Span {
+  readonly x0: number;
+  readonly x1: number;
+}
+
+/** Word's own cell margins, 5.4 pt a side: the room between two columns' words a table's line need not name. */
+export const WORD_GUTTER = 10.8;
+/** A drawn side counts as the table's outer side within this many points of its words. */
+const OUTER = 12;
+/** Points within which words' sides line up. */
+const LINED_UP = 1;
+
+type Align = "left" | "right" | "centre";
+
+/** How a column's lines stand: lined up on the left, or on the right where most lines are, else centred. */
+function alignOf(lines: readonly Span[]): Align {
+  if (lines.length < 2) return "left";
+  const x0 = Math.min(...lines.map((l) => l.x0));
+  const x1 = Math.max(...lines.map((l) => l.x1));
+  const lefts = lines.filter((l) => l.x0 - x0 <= LINED_UP).length;
+  const rights = lines.filter((l) => x1 - l.x1 <= LINED_UP).length;
+  if (rights > lefts && rights >= 0.6 * lines.length) return "right";
+  return lefts >= 0.6 * lines.length ? "left" : rights >= 0.6 * lines.length ? "right" : "centre";
+}
+
+const half = (v: number): number => Math.round(v * 2) / 2;
+
+/**
+ * The widths in points of a table's columns, each its lines' words' left and right (`lines`), and its gutter: the
+ * room a cell's margins make, both sides together. `ruled`: the columns between the rules the page draws down the
+ * table, else null; `sides`: where the fills drawn over the table start and end across the page.
+ */
+export function tableWidths(
+  lines: readonly (readonly Span[])[],
+  ruled: readonly Span[] | null,
+  sides: readonly number[],
+): { readonly widths: number[]; readonly gutter: number } {
+  const words = lines.map((ls, j): Span | null =>
+    ls.length === 0 ? (ruled?.[j] ?? null) : { x0: Math.min(...ls.map((l) => l.x0)), x1: Math.max(...ls.map((l) => l.x1)) },
+  );
+  if (ruled !== null) {
+    const room = ruled.flatMap((c, j) => {
+      const w = lines[j]?.length === 0 ? null : words[j];
+      return w === null || w === undefined ? [] : [w.x0 - c.x0, c.x1 - w.x1];
+    });
+    const margin = Math.max(0, Math.min(WORD_GUTTER / 2, ...room));
+    return { widths: ruled.map((c) => half(c.x1 - c.x0)), gutter: Math.round(4 * margin) / 2 };
+  }
+  const spans = words.map((w, j) => w ?? { x0: words[j - 1]?.x1 ?? 0, x1: words[j - 1]?.x1 ?? 0 });
+  const first = spans[0] as Span;
+  const last = spans.at(-1) as Span;
+  // The side drawn from `lo` to `hi` nearest `near`, or null: the table's left, between two columns, its right.
+  const drawn = (lo: number, hi: number, near: number): number | null =>
+    sides
+      .filter((s) => s >= lo - 0.5 && s <= hi + 0.5)
+      .sort((a, b) => Math.abs(a - near) - Math.abs(b - near))[0] ?? null;
+  const between = spans.slice(1).map((s, j) => {
+    const before = spans[j] as Span;
+    return drawn(before.x1, s.x0, (before.x1 + s.x0) / 2);
+  });
+  const left = drawn(first.x0 - OUTER, first.x0, first.x0);
+  const right = drawn(last.x1, last.x1 + OUTER, last.x1);
+  const room = [
+    ...(left === null ? [] : [first.x0 - left]),
+    ...between.flatMap((s, j) => (s === null ? [] : [s - (spans[j] as Span).x1, (spans[j + 1] as Span).x0 - s])),
+    ...(right === null ? [] : [right - last.x1]),
+  ];
+  const gaps = between.flatMap((s, j) => (s === null ? [((spans[j + 1] as Span).x0 - (spans[j] as Span).x1) / 2] : []));
+  const margin = Math.max(0, Math.min(WORD_GUTTER / 2, ...room, ...gaps));
+  const aligns = lines.map(alignOf);
+  const edges = [
+    left ?? first.x0 - margin,
+    ...between.map((s, j) => {
+      const [a, b] = [spans[j] as Span, spans[j + 1] as Span];
+      if (s !== null) return s;
+      const [rightSet, leftSet] = [aligns[j] === "right", aligns[j + 1] === "left"];
+      if (rightSet && !leftSet) return a.x1 + margin;
+      if (leftSet && !rightSet) return b.x0 - margin;
+      return (a.x1 + b.x0) / 2;
+    }),
+    right ?? last.x1 + margin,
+  ];
+  return {
+    widths: edges.slice(1).map((e, j) => half(e - (edges[j] ?? 0))),
+    gutter: Math.round(4 * margin) / 2,
+  };
+}
