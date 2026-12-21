@@ -39,12 +39,15 @@ const cellsNamed = (ranges: readonly string[]): string =>
     ? ranges.join(", ")
     : `${ranges.slice(0, 3).join(", ")} and ${ranges.length - 3} ranges more`;
 
+/** A cell's content as its line gives it: a formula without the value its line shows after it, any other text whole. */
+const content = (t: string): string => (t.startsWith("=") ? (t.split(" → ")[0] ?? "") : t);
+
 /** One edit as the receipt says it was written. */
 function writtenText(e: SheetEdit): string {
   const f = e.from;
   switch (e.kind) {
     case "set":
-      return `${e.at} ${e.under !== undefined ? `(new ${e.under.axis === "rows" ? "row" : "column"})` : f.before === "" ? "(empty)" : shortText(f.before.split(" → ")[0] ?? "")} → ${f.after === "" ? "(empty)" : shortText(f.after.split(" → ")[0] ?? "")}`;
+      return `${e.at} ${e.under !== undefined ? `(new ${e.under.axis === "rows" ? "row" : "column"})` : f.before === "" ? "(empty)" : shortText(content(f.before))} → ${f.after === "" ? "(empty)" : shortText(content(f.after))}`;
     case "fill":
       return `${e.range} filled with ${e.formula}`;
     case "note":
