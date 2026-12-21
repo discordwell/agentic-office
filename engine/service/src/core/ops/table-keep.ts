@@ -58,7 +58,8 @@ function linesOf(text: string, width: number, points: number): number {
 
 /**
  * Whether `rows` set in `look`, and `more` lines after them, fit on one page by this estimate: each line in the cells'
- * size and line spacing, each row its cells' margins and their paragraphs' space after, which a new table sets itself.
+ * size and line spacing, each row its cells' margins and their paragraphs' space after, and the space before its
+ * line asks, which a new table sets itself.
  */
 export function fitsOnPage(
   c: Context,
@@ -79,7 +80,7 @@ export function fitsOnPage(
           : (single * spacing.line) / 240;
   const room = /<w:tblCellMar>[\s\S]*?<w:top w:w="(\d+)"/u.exec(look.tblPr)?.[1];
   const pad = 2 * Number(room ?? 0);
-  const after = look.cellAfter ?? look.cell.after ?? spacing.after ?? 0;
+  const after = (look.cellAfter ?? look.cell.after ?? spacing.after ?? 0) + (look.cellBefore ?? 0);
   // A row of exact height is that high; one of at least a height, that high where its words take less.
   const tall = rows.reduce((h, r, i) => {
     const lines = Math.max(1, ...r.map((t, k) => linesOf(t, look.widths[k] ?? 0, points)));

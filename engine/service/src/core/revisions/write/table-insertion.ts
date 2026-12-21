@@ -17,12 +17,13 @@ export interface TableLook {
   readonly cell: CellLook;
   /** The header row's cells, when it has a look of its own: their look and fill (tcPr markup). */
   readonly head?: { readonly cell: CellLook; readonly props: string } | null;
-  /** Every row but the last kept with the next, and each cell's space after (NewBlock.kept, cellSpaceAfter). */
+  /** Every row but the last kept with the next, and each cell's space before and after (NewBlock.kept, cellSpace*). */
   readonly kept?: boolean;
   /** The last row kept with the next, kept or not: the paragraph after starts no page alone (NewBlock.withNext). */
   readonly withNext?: boolean;
   /** No row kept with the next by the rules below: its cells keep only as their paragraphs do (NewBlock.layout). */
   readonly ownKeeps?: boolean;
+  readonly cellBefore?: number;
   readonly cellAfter?: number;
   /** Each row's cells' own look, by row and cell (ops/table-follow.ts). */
   readonly cells?: readonly (readonly CellFinish[])[];
@@ -77,6 +78,7 @@ export function tableInsertion(
             : r < rows.length - 1
               ? look.kept === true || (r === rows.length - 2 && !labels) || header !== ""
               : look.withNext === true,
+        ...(look.cellBefore === undefined ? {} : { before: look.cellBefore }),
         ...(look.cellAfter === undefined ? {} : { after: look.cellAfter }),
       };
       const cells = texts

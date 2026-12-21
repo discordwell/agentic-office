@@ -105,6 +105,8 @@ export interface NewBlock {
   readonly kept?: true;
   /** A new table's last row kept with the next, kept or not, so the paragraph after it starts no page alone. */
   readonly withNext?: true;
+  /** A new table's cells' space before, in points. */
+  readonly cellSpaceBefore?: number;
   readonly cellSpaceAfter?: number;
   /**
    * A new table that lays out the document's own lines: no lines (the default table style unless `tableStyle` names

@@ -27,19 +27,19 @@ export function besideOf(view: BaseView, group: string, table: AnchorId): Beside
   return null;
 }
 
-/** The look a new table takes from its line: rows kept and cells' space after; `rest`, words it cannot take. */
+/** The look a new table takes from its line: rows kept and cells' space; `rest`, words it cannot take. */
 function carried(look: Entry["look"]): {
-  readonly block: { readonly kept?: true; readonly cellSpaceAfter?: number };
+  readonly block: Pick<NewBlock, "kept" | "cellSpaceBefore" | "cellSpaceAfter">;
   readonly rest: boolean;
 } {
-  const after = look?.cells?.spaceAfter;
-  const others = Object.keys(look?.cells ?? {}).some((k) => k !== "spaceAfter");
+  const { spaceBefore: before, spaceAfter: after, ...others } = look?.cells ?? {};
   return {
     block: {
       ...(look?.kept === true ? { kept: true as const } : {}),
+      ...(before === undefined ? {} : { cellSpaceBefore: before }),
       ...(after === undefined ? {} : { cellSpaceAfter: after }),
     },
-    rest: (look?.para ?? null) !== null || others,
+    rest: (look?.para ?? null) !== null || Object.keys(others).length > 0,
   };
 }
 

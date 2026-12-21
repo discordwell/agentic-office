@@ -293,6 +293,9 @@ function resolveTable(
       kept,
       withNext: b.withNext === true,
       ...(b.layout === true ? { ownKeeps: true } : {}),
+      ...(b.cellSpaceBefore === undefined
+        ? {}
+        : { cellBefore: Math.round(b.cellSpaceBefore * 20) }),
       ...(b.cellSpaceAfter === undefined ? {} : { cellAfter: Math.round(b.cellSpaceAfter * 20) }),
       ...heights,
     },

@@ -49,7 +49,8 @@ export interface CellLook {
   readonly flush: boolean;
   /** Kept with the next paragraph: a kept table's row but its last (NewBlock.kept). */
   readonly keepNext?: boolean;
-  /** Its space after, in twentieths of a point (NewBlock.cellSpaceAfter). */
+  /** Its space before and after, in twentieths of a point (NewBlock.cellSpaceBefore, cellSpaceAfter). */
+  readonly before?: number;
   readonly after?: number;
   /** Paragraph properties a new column's cell takes from its row (ops/table-cells.ts), as markup. */
   readonly para?: { readonly spacing: string; readonly jc: string };
@@ -87,10 +88,13 @@ export function newCell(
     ? `<${w.el("ind")} ${w.el("left")}="0" ${w.el("right")}="0" ${w.el("firstLine")}="0"/>`
     : "";
   const keep = look.keepNext === true ? `<${w.el("keepNext")}/>` : "";
+  // w:spacing's attributes in the schema's order (ECMA-376 17.3.1.33): before, then after.
+  const sides = [
+    ...(look.before === undefined ? [] : [`${w.el("before")}="${look.before}"`]),
+    ...(look.after === undefined ? [] : [`${w.el("after")}="${look.after}"`]),
+  ];
   const spacing =
-    look.after === undefined
-      ? (look.para?.spacing ?? "")
-      : `<${w.el("spacing")} ${w.el("after")}="${look.after}"/>`;
+    sides.length === 0 ? (look.para?.spacing ?? "") : `<${w.el("spacing")} ${sides.join(" ")}/>`;
   // Words the agent marked say their marks themselves: a new row's cell of them starts every run from its copied
   // paragraph mark's look, its marks off, so the bold or size of the copied first run reaches no other word.
   const marked = pieces.some((p) => p.format !== null) && look.mark !== undefined;

@@ -1,9 +1,9 @@
 // A table's look words on its line, read back from the document: the rows kept on one page, every row but the last kept
-// with the next, or its last rows kept, the row before the last kept with the last, the cells' space after, every cell
-// kept with the next, the last row too, its grid columns' widths, its whole width where it is a share of the text width
-// or other than its columns' sum, its columns fixed, and its gutter, where its own cell margins set one. A line that
-// hid them would be written again with them, and the save would refuse them as changing nothing (diff/looks.ts reads
-// them).
+// with the next, or its last rows kept, the row before the last kept with the last, the cells' space before and after,
+// every cell kept with the next, the last row too, its grid columns' widths, its whole width where it is a share of the
+// text width or other than its columns' sum, its columns fixed, and its gutter, where its own cell margins set one. A
+// line that hid them would be written again with them, and the save would refuse them as changing nothing
+// (diff/looks.ts reads them).
 import { gutterWord, tableWidthWord, widthsWord } from "@agentic-office/contracts/marks";
 import { tableGutter } from "../../../core/ops/table-gutter.ts";
 import {
@@ -62,13 +62,19 @@ export function tableLookWords(n: Named, t: WTable, widths: boolean): string[] {
   const pen = t.rows.at(-2);
   const last = !withNext && !kept && pen !== undefined && keeps(pen);
   const all = t.rows.flatMap(parasOf);
-  const after = all[0]?.para.after;
-  const spaced = after !== undefined && after > 0 && all.every((p) => p.para.after === after);
+  // The cells' space before and after, each where every cell paragraph states the same, more than none.
+  const spaced = (side: "before" | "after"): string[] => {
+    const x = all[0]?.para[side];
+    return x !== undefined && x > 0 && all.every((p) => p.para[side] === x)
+      ? [`cells ${points(x)} pt ${side}`]
+      : [];
+  };
   const grid = widths ? gridWidths(n, t.at) : [];
   return [
     ...(kept ? ["kept on one page"] : []),
     ...(last ? ["last rows kept"] : []),
-    ...(spaced ? [`cells ${points(after)} pt after`] : []),
+    ...spaced("before"),
+    ...spaced("after"),
     ...(withNext ? ["cells keep with next"] : []),
     ...(widths ? laidWords(n, t, grid) : []),
     ...(grid.length === 0 ? [] : [widthsWord(grid.map((x) => Math.round(x / 20)))]),
