@@ -1,7 +1,7 @@
 // Hand-set faces in the folder: a line's own face, the one most of its words show, goes in its [ ] in styles.md's
 // words; a word whose face differs prints in a span, [words]{colour FF0000}. A table's cells share one own face, shown
 // on its ⟦table⟧ line, since a row line has no [ ] per cell. A plain document's lines show none.
-import type { InlineToken, ProjectedBlock, RunLook } from "@agentic-office/contracts";
+import type { InlineToken, ProjectedBlock, RunLook, TextBlock } from "@agentic-office/contracts";
 import type { LineFaces } from "@agentic-office/contracts/folder";
 import { faceKey, faceWords, type FaceOf } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
@@ -44,7 +44,8 @@ const alike = (a: string | number | undefined, b: string | number | undefined): 
   typeof a === "string" && typeof b === "string" ? a.toLowerCase() === b.toLowerCase() : a === b;
 
 /** The fields an empty cell takes from the cells around it where its own mark states none: how its words are set. */
-const TAKEN: ReadonlySet<(typeof FIELDS)[number]> = new Set(["font", "size"]);
+const SET = ["font", "size"] as const;
+const TAKEN: ReadonlySet<(typeof FIELDS)[number]> = new Set(SET);
 
 /**
  * `face` less each field some of `marks` does not share, since a cell with no words shows no span to say so. A mark
@@ -60,10 +61,64 @@ function sharedBy(face: RunLook, marks: readonly RunLook[]): RunLook {
   return out;
 }
 
+/** The faces a text's words show, with its style's font and size where they set none of their own. */
+function setOf(tokens: readonly InlineToken[], style: RunLook): RunLook[] {
+  return tokens.flatMap((t): RunLook[] => {
+    if (t.t === "link") return setOf(t.children, style);
+    if (t.t !== "text" || t.text.trim() === "") return [];
+    const [font, size] = [t.look?.font ?? style.font, t.look?.size ?? style.size];
+    return [{ ...(font === undefined ? {} : { font }), ...(size === undefined ? {} : { size }) }];
+  });
+}
+
+/**
+ * The face words typed into an empty cell take: each of font and size its mark states none of is the one its row's
+ * words share, else the one its column's do, else the table's own.
+ */
+function emptyOwn(
+  table: RunLook,
+  mark: RunLook,
+  row: readonly RunLook[],
+  column: readonly RunLook[],
+): RunLook {
+  const agree = (k: (typeof SET)[number]): RunLook | undefined => {
+    const share = (w: readonly RunLook[]): boolean => w.every((l) => alike(l[k], w[0]?.[k]));
+    return mark[k] !== undefined ? undefined : [row, column].find((w) => w.length > 0 && share(w))?.[0];
+  };
+  const [font, size] = [agree("font") ?? table, agree("size") ?? table];
+  const { font: _f, size: _s, ...rest } = table;
+  return {
+    ...rest,
+    ...(font.font === undefined ? {} : { font: font.font }),
+    ...(size.size === undefined ? {} : { size: size.size }),
+  };
+}
+
+/** What each row's words and each column's below the first row, a head's, show; by the table and the number. */
+function wordsByLine(
+  blocks: readonly ProjectedBlock[],
+  styles: ReadonlyMap<AnchorId, RunLook>,
+): Map<string, RunLook[]> {
+  const out = new Map<string, RunLook[]>();
+  for (const b of blocks) {
+    if (!("text" in b) || b.inCell === null) continue;
+    const { row, column } = lineKeys(b.inCell);
+    const words = setOf(b.inline, styles.get(b.anchor) ?? {});
+    for (const key of b.inCell.row > 1 ? [row, column] : [row])
+      out.set(key, [...(out.get(key) ?? []), ...words]);
+  }
+  return out;
+}
+const lineKeys = (c: { readonly table: AnchorId; readonly row: number; readonly column: number }) => ({
+  row: `${c.table} row ${c.row}`,
+  column: `${c.table} column ${c.column}`,
+});
+
 /**
  * Each text block's faces, and each table's under its anchor: a line's own is its words' most common face, a cell's
  * its table's, less what an empty cell paragraph's mark does not have, which words typed into it take (`empty`, by
- * the paragraph's anchor). `styles`: each text block's paragraph style face (source.ts).
+ * the paragraph's anchor); an empty cell's own is its row's or column's where their words share one. `styles`: each
+ * text block's paragraph style face (source.ts).
  */
 export function facesOf(
   blocks: readonly ProjectedBlock[],
@@ -84,11 +139,20 @@ export function facesOf(
   const tables = new Map(
     [...cells].map(([t, texts]) => [t, sharedBy(mostOf(texts), marks.get(t) ?? [])]),
   );
+  const lines = empty.size === 0 ? new Map<string, RunLook[]>() : wordsByLine(blocks, styles);
+  const cellOwn = (b: TextBlock, c: NonNullable<TextBlock["inCell"]>): RunLook => {
+    const table = tables.get(c.table) ?? {};
+    const mark = empty.get(b.anchor);
+    const { row, column } = lineKeys(c);
+    return mark === undefined
+      ? table
+      : emptyOwn(table, mark, lines.get(row) ?? [], lines.get(column) ?? []);
+  };
   const out = new Map<AnchorId, LineFaces>();
   for (const [t, own] of tables) out.set(t, { style: first.get(t) ?? {}, own });
   for (const b of blocks) {
     if (!("text" in b)) continue;
-    const own = b.inCell === null ? mostOf([inline(b)]) : (tables.get(b.inCell.table) ?? {});
+    const own = b.inCell === null ? mostOf([inline(b)]) : cellOwn(b, b.inCell);
     out.set(b.anchor, { style: styles.get(b.anchor) ?? {}, own });
   }
   return out;

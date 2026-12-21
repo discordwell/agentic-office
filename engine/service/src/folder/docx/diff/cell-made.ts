@@ -21,18 +21,23 @@ export interface MadeAt {
   /**
    * The face of a table the document has, which words a new row's cell shows with no span take where the agent marked
    * words of its first paragraph: the insert then starts its runs from the copied paragraph mark's look, not its
-   * first run's (core/revisions/write/tables.ts newCell). They take it too where the cell copied has no words, whose
-   * mark may state no font or size though the table's words share them (render/faces.ts).
+   * first run's (core/revisions/write/tables.ts newCell). Where the cell copied has no words, they take the face words
+   * typed into that cell would (render/faces.ts).
    */
   readonly own?: RunLook;
 }
 
 /**
- * A first paragraph's words as they show: those of more than spaces, with no span of their own, in `own`. `bare`: the
- * cell it copies has no words.
+ * A first paragraph's words as they show: those of more than spaces, with no span of their own, in the table's face
+ * `table`, or in `bare`, that of the cell it copies where that has no words.
  */
-function ownFaced(part: MadePart, own: RunLook | undefined, bare: boolean): readonly InlineToken[] {
-  if (own === undefined || (part.marks.length === 0 && !bare)) return part.tokens;
+function ownFaced(
+  part: MadePart,
+  table: RunLook | undefined,
+  bare: RunLook | undefined,
+): readonly InlineToken[] {
+  const own = bare ?? table;
+  if (own === undefined || (part.marks.length === 0 && bare === undefined)) return part.tokens;
   return part.tokens.map((t) =>
     t.t === "text" && t.look === undefined && /\S/u.test(t.text) ? { ...t, look: own } : t,
   );
@@ -117,8 +122,9 @@ function cellOps(
     items.push(isItem(part) || (whole && item !== null));
     if (source !== null && !whole) out.copied.add(source);
     for (const a of usedBy(plan)) out.copied.add(a);
-    const tokens =
-      i === 0 ? ownFaced(part, at.own, textOf(view, made)?.text === "") : part.tokens;
+    const empty = made !== null && at.own !== undefined && textOf(view, made)?.text === "";
+    const bare = empty ? (view.base.faces?.get(made)?.own ?? at.own) : undefined;
+    const tokens = i === 0 ? ownFaced(part, at.own, bare) : part.tokens;
     out.formats.push(...plan.formats, ...(whole ? [] : facesOn(self, [], tokens)));
     // Its own alignment, indent and tab stops, written in its [ ], over those the row or table gives it.
     const own = whole || part.look.length === 0 ? {} : cellLookFields([], part.look, "left");

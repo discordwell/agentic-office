@@ -176,14 +176,14 @@ const rowNumber = (base: FolderBase, row: RowBlock): number =>
     .findIndex((b) => b.block.anchor === row.anchor) + 1;
 
 /**
- * ", as the cells around it" for the font or size words typed into a cell that had none took from its table's cells
- * (render/faces.ts): a look the line did not write, so the receipt says where it is from.
+ * ", as the cells around it" for the font or size words typed into a cell that had none took from its row, its column
+ * or its table (render/faces.ts): a look the line did not write, so the receipt says where it is from.
  */
 function asCells(base: FolderBase, op: DocOp): string {
   if (op.op !== "format_runs" || (op.font === undefined && op.size === undefined)) return "";
   const cell = base.blocks.get(op.anchor)?.block;
   if (cell === undefined || !("text" in cell) || cell.inCell === null || cell.text !== "") return "";
-  const own = base.faces?.get(cell.inCell.table)?.own ?? {};
+  const own = base.faces?.get(cell.anchor)?.own ?? {};
   const same = (a: string | number | null | undefined, b: string | number | undefined): boolean =>
     a === undefined || (typeof a === "string" && typeof b === "string" ? a.toLowerCase() === b.toLowerCase() : a === b);
   return same(op.font, own.font) && same(op.size, own.size) ? ", as the cells around it" : "";
