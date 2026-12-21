@@ -288,15 +288,15 @@ function headLine(f: SaveFacts, last: PdfApplied | undefined, asked: boolean): s
     ]
       .filter((x) => x !== "")
       .join(" and ") || "nothing new";
-  // A save that folds the earlier saves of ours keeps the file as it came in, not the file it started from; one that
-  // replaced or removed something writes it whole.
+  // A save that folds the earlier saves of ours keeps what stood before the first of them: the file as it came in, or as
+  // a save that replaced something or changed its pages wrote it whole, so the receipt speaks of the bytes alone.
   const where =
     f.now !== null
       ? "before the pages were put in the order above; the page numbers below are the file's as it is now"
       : last.write === "compacted"
         ? "with the file written whole from what it holds now, so no earlier value or note text that this save or an earlier one replaced or removed stays in it"
         : last.folded
-          ? "with your earlier saves in one revision after the file as it came in, which is unchanged"
+          ? "in one revision that takes in your earlier saves' own, with the bytes before it unchanged"
           : `in one revision added after the file's first ${last.written?.prefixBytes.toLocaleString("en-US") ?? "?"} bytes, which are unchanged`;
   return `Saved ${f.name}: ${what}, ${where}.`;
 }
