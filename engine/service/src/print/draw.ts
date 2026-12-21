@@ -7,11 +7,12 @@ import { DEFAULT_LIMITS, openPackage } from "../core/opc/index.ts";
 import { openObjects } from "../core/pdf/objects/index.ts";
 import { pageTree, resolve, textString } from "../core/pdf/read/index.ts";
 import { dictOf } from "../core/pdf/objects/index.ts";
-import type { DrawRefused } from "./convert.ts";
+import type { DrawRefused, Drew } from "./convert.ts";
 import { drawDeck, type DeckDrawn } from "./deck.ts";
 import { faceSwaps, facesDrawn, facesNamed, type FaceSwap } from "./fonts.ts";
+import { drawWorkbook, type WorkbookDrawn } from "./sheet.ts";
 
-export type KindDrawn = DeckDrawn;
+export type KindDrawn = DeckDrawn | WorkbookDrawn;
 
 export interface Drawn {
   readonly pdf: Uint8Array;
@@ -29,8 +30,9 @@ async function kindDrawn(
   settings: PrintSettings,
   converter: OfficeConverter,
   deadlineMs: number,
-) {
+): Promise<Drew<KindDrawn>> {
   if (settings.kind === "deck") return drawDeck(source, settings, converter, deadlineMs);
+  if (settings.kind === "workbook") return drawWorkbook(source, settings, converter, deadlineMs);
   return { ok: false as const, why: "refused" as const, detail: `ao does not draw a ${settings.kind} yet` };
 }
 

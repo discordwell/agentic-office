@@ -1,18 +1,23 @@
 // What a receipt says of a Word file, workbook or deck drawn as pages: what its pages hold in a reader's words, what
 // was left out and how to take it in, and what drew it, with each face drawn with another.
 import type { Brought } from "@agentic-office/service/ao/pdf";
-import type { Drawn } from "@agentic-office/service/print";
+import type { DeckDrawn, Drawn, WorkbookDrawn } from "@agentic-office/service/print";
 
 const plural = (n: number, one: string, many = `${one}s`): string =>
   `${n} ${n === 1 ? one : many}`;
 const and = (xs: readonly (string | number)[]): string =>
   xs.length <= 1 ? String(xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${String(xs.at(-1))}`;
 
+const quoted = (names: readonly string[]): string => and(names.map((n) => JSON.stringify(n)));
+
 const PROGRAM = { deck: "PowerPoint", workbook: "Excel", word: "Word" } as const;
 
 /** What the pages of a drawn file hold: `the 6 slides of "talk.pptx", 3 to a page, 9 ruled lines beside each`. */
 export function drawnWhat(name: string, d: Drawn): string {
-  const f = d.facts;
+  return d.facts.kind === "deck" ? deckWhat(name, d.facts) : sheetsWhat(name, d.facts);
+}
+
+function deckWhat(name: string, f: DeckDrawn): string {
   const n = f.hiddenDrawn ? f.slides : f.slides - f.hidden.length;
   const of = `the ${n === 1 ? "slide" : `${n} slides`} of "${name}"`;
   const p = f.pages;
@@ -23,13 +28,29 @@ export function drawnWhat(name: string, d: Drawn): string {
   return `${of}, ${p.perPage} to a page${rules}`;
 }
 
+/** `the 3 sheets of "budget.xlsx" in tab order: "Summary" 1 page, "Monthly" 2 pages and "Notes" 1 page`. */
+function sheetsWhat(name: string, f: WorkbookDrawn): string {
+  const n = f.sheets.length;
+  const of = f.picked
+    ? `the ${n === 1 ? "sheet" : "sheets"} asked of "${name}"`
+    : `the ${n === 1 ? "sheet" : `${n} sheets`} of "${name}"`;
+  const each = f.sheets.map((s) =>
+    s.pages === null ? JSON.stringify(s.name) : `${JSON.stringify(s.name)} ${plural(s.pages, "page")}`,
+  );
+  return `${of}${n === 1 ? "" : " in tab order"}: ${and(each)}`;
+}
+
 /** A handout's paper and why: "Letter portrait". */
 export const paperOf = (d: Drawn): string | null =>
-  d.facts.paper === null ? null : `${d.facts.paper} portrait`;
+  d.facts.kind !== "deck" || d.facts.paper === null ? null : `${d.facts.paper} portrait`;
 
 /** What else a reader of the receipt must know of the drawing, a line each. */
 export function drawnLines(name: string, d: Drawn): string[] {
-  const f = d.facts;
+  const own = d.facts.kind === "deck" ? deckLines(name, d.facts) : sheetLines(name, d.facts);
+  return [...own, drawnBy(d)];
+}
+
+function deckLines(name: string, f: DeckDrawn): string[] {
   const hidden = f.hidden;
   const slides = (xs: readonly number[]): string => `${xs.length === 1 ? "slide" : "slides"} ${and(xs)}`;
   const kept =
@@ -47,7 +68,37 @@ export function drawnLines(name: string, d: Drawn): string[] {
       : [
           `Paper: ${f.paper}, ${f.language === null ? "as the deck marks no language" : `by the deck's language, ${f.language}`}; \`· ${f.paper === "A4" ? "Letter" : "A4"}\` gives ${f.paper === "A4" ? "Letter" : "A4"}.`,
         ];
-  return [...kept, ...paper, drawnBy(d)];
+  return [...kept, ...paper];
+}
+
+/** "C3, C4, C9 and 12 more". */
+const cellsSaid = (cells: readonly string[]): string =>
+  cells.length <= 4 ? and(cells) : `${cells.slice(0, 3).join(", ")} and ${cells.length - 3} more`;
+
+function sheetLines(name: string, f: WorkbookDrawn): string[] {
+  const fitted = f.sheets.flatMap((s) => (s.fitted === null ? [] : [{ name: s.name, at: s.fitted }]));
+  const scaled =
+    fitted.length === 0
+      ? []
+      : [
+          `Scaled to one page wide, as ${fitted.length === 1 ? "its" : "their"} columns run past the page: ${and(fitted.map((s) => `"${s.name}" to about ${s.at}%${s.at < 60 ? ", which will be small on paper" : ""}`))} (\`· as set\` keeps the file's own scale and page breaks).`,
+        ];
+  const example = [...f.sheets.map((s) => s.name), f.hidden[0] ?? ""].map((n) => JSON.stringify(n)).join(", ");
+  const hidden =
+    f.hidden.length === 0
+      ? []
+      : [
+          `Left out: the hidden ${f.hidden.length === 1 ? "sheet" : "sheets"} ${quoted(f.hidden)} of "${name}" (\`· sheets ${example}\` after its name draws the sheets named, a hidden one too).`,
+        ];
+  const empty =
+    f.empty.length === 0
+      ? []
+      : [`No page: ${quoted(f.empty)} ${f.empty.length === 1 ? "holds" : "hold"} nothing to print.`];
+  const unstored = f.unstored.map((u) => {
+    const calls = u.functions.length === 0 ? "" : `, and a function it lacks (they call ${and(u.functions)}) shows as #NAME? on the page`;
+    return `"${u.sheet}" stores no value for ${plural(u.cells.length, "formula")} (${cellsSaid(u.cells)}): LibreOffice worked them out${calls}.`;
+  });
+  return [...scaled, ...hidden, ...empty, ...unstored];
 }
 
 /** "Drawn by LibreOffice 24.2, not PowerPoint: Calibri drawn with Carlito (same widths)." */
@@ -71,6 +122,7 @@ function slidesSaid(xs: readonly number[]): string {
 /** What each page of a drawn file holds of it, for page-order.md's `from` lines. */
 export function drawnFrom(name: string, d: Drawn): Brought[] {
   const f = d.facts;
+  if (f.kind === "workbook") return sheetsFrom(name, f, d.pages);
   const p = f.pages;
   const per = p.as === "handout" ? p.perPage : 1;
   return Array.from({ length: d.pages }, (_, k) => {
@@ -78,4 +130,18 @@ export function drawnFrom(name: string, d: Drawn): Brought[] {
     const what = on.length === 0 ? `page ${k + 1}` : `${slidesSaid(on)}${p.as === "notes" ? " with notes" : ""}`;
     return { file: name, page: k + 1, what };
   });
+}
+
+/** `sheet "Monthly" page 2` for each page, or `page 5` where the drawing marks no sheet's pages. */
+function sheetsFrom(name: string, f: WorkbookDrawn, pages: number): Brought[] {
+  const each = f.sheets.flatMap((s) =>
+    Array.from({ length: s.pages ?? 0 }, (_, k) =>
+      s.pages === 1 ? `sheet "${s.name}"` : `sheet "${s.name}" page ${k + 1}`,
+    ),
+  );
+  return Array.from({ length: pages }, (_, k) => ({
+    file: name,
+    page: k + 1,
+    what: each[k] ?? `page ${k + 1}`,
+  }));
 }

@@ -1,5 +1,7 @@
-// Made-up files to draw as PDF pages: a deck of seven slides with speaker notes, its fourth slide hidden.
+// Made-up files to draw as PDF pages: a deck of seven slides with speaker notes, its fourth slide hidden; a workbook
+// with a wide sheet, a hidden one, an empty one and formulas whose values it does not store.
 import { writePptx, type GPiece } from "@agentic-office/bench/generator/pptx";
+import { writeXlsx, XSheet } from "@agentic-office/bench/generator/xlsx";
 
 const TOPICS = [
   "Tide gauge survey",
@@ -54,3 +56,38 @@ export const gaugeDeck = (): Uint8Array =>
     charts: [],
     media: [],
   });
+
+/**
+ * Five sheets: "Tally", a small table; "Soundings", 15 columns too wide for a page and 100 rows, its heading row
+ * ("Gauge", "Week 1"… and "Last column here") printed atop each page; "Shim", hidden; "Grommets", empty; "Gaskets",
+ * whose C2 (an XLOOKUP) and C3 (a SUM) store no value.
+ */
+export function soundingsBook(): Uint8Array {
+  const tally = new XSheet("Tally");
+  tally.line(1, 1, [{ v: "Gauge" }, { v: "Floats" }]);
+  [3, 5, 2].forEach((n, i) => tally.line(i + 2, 1, [{ v: `Gauge ${i + 1}` }, { v: n }]));
+  tally.line(5, 1, [{ v: "All" }, { f: "SUM(B2:B4)", v: 10 }]);
+  const wide = new XSheet("Soundings");
+  const weeks = Array.from({ length: 13 }, (_, k) => ({ v: `Week ${k + 1}` }));
+  wide.line(1, 1, [{ v: "Gauge" }, ...weeks, { v: "Last column here" }]);
+  for (let r = 2; r <= 101; r++)
+    wide.line(r, 1, [
+      { v: `Gauge ${r - 1}` },
+      ...weeks.map((_, k) => ({ v: ((r * 37 + k * 11) % 90) / 10 })),
+      { v: `end of row ${r - 1}` },
+    ]);
+  wide.cols.push({ min: 1, max: 1, width: 16 }, { min: 2, max: 14, width: 9 }, { min: 15, max: 15, width: 18 });
+  const shim = new XSheet("Shim");
+  shim.state = "hidden";
+  shim.put(1, 1, { v: "kept back" });
+  const gaskets = new XSheet("Gaskets");
+  gaskets.line(1, 1, [{ v: "Part" }, { v: "Count" }, { v: "Found" }]);
+  gaskets.line(2, 1, [{ v: "spindle" }, { v: 40 }, { f: '_xlfn.XLOOKUP("spindle",A2:A3,B2:B3)' }]);
+  gaskets.line(3, 1, [{ v: "cotter" }, { v: 12 }, { f: "SUM(B2:B3)" }]);
+  return writeXlsx({
+    title: "Soundings",
+    sheets: [tally, wide, shim, new XSheet("Grommets"), gaskets],
+    names: [{ name: "_xlnm.Print_Titles", formula: "Soundings!$1:$1", local: 1 }],
+    date1904: false,
+  });
+}

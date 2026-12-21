@@ -80,6 +80,7 @@ async function drawnAll(
     if (transport === null)
       return `ao: drawing ${s.name} as pages needs LibreOffice (soffice), which is not installed here. Nothing was made. Install it, or export a PDF from ${PROGRAM[s.print.kind]} and give that PDF.`;
     const r = await drawSource(s, s.print, officeConverter(transport), limit.left());
+    if (!r.ok && r.why === "asked") return `ao: ${s.name} was not drawn as pages: ${r.detail}. Nothing was made.`;
     if (!r.ok) {
       const why =
         r.why === "late"
