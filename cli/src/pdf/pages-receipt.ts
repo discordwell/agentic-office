@@ -18,7 +18,9 @@ export const countLine = (name: string, count: number): string =>
 /** What came with one file's pages, or null when nothing did. */
 function cameWith(f: PagesFileFacts, of: string): string | null {
   const parts = [
-    f.fields === 0 ? "" : `${plural(f.fields, "form field")} with their values`,
+    f.fields === 0
+      ? ""
+      : `${plural(f.fields, "form field")} with ${f.fields === 1 ? "its value" : "their values"}`,
     f.notes === 0 ? "" : plural(f.notes, "note"),
     f.links === 0 ? "" : plural(f.links, "link"),
     f.bookmarks === 0 ? "" : plural(f.bookmarks, "bookmark"),
