@@ -54,14 +54,18 @@ function languagesNote(
   edit: Relanguage,
   tracked: boolean,
 ): LanguagesNote | null {
-  const { off, left } = markOutcome(c.state.doc, use, edit, c.stamp);
+  const { off, left, remarked } = markOutcome(c.state.doc, use, edit, c.stamp);
   const untracked = tracked && (edit.changes.length > 0 || off.some((m) => m.styles > 0));
-  if (off.length === 0 && (edit.changes.length === 0 || left.length === 0) && !untracked) return null;
+  const said = remarked.styles + remarked.runs + remarked.marks > 0;
+  if (off.length === 0 && (edit.changes.length === 0 || left.length === 0) && !untracked && !said)
+    return null;
+  const from = edit.changes.flatMap((x) => (x.from === "" ? [] : [x.from])).join(", ");
   return {
     note: "languages_marked",
     language: shownOf(withChanges(use.defaults, edit.changes), use.slots),
     off: [...off],
     left: [...left],
+    ...(said ? { from, remarked } : {}),
     ...(untracked ? { untracked: true as const } : {}),
   };
 }

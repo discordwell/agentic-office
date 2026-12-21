@@ -14,7 +14,7 @@ import {
 } from "../opc/index.ts";
 import { viewOf } from "../projection/view.ts";
 import { nextRunProps } from "../revisions/write/format.ts";
-import { changeProperties } from "../revisions/write/props.ts";
+import { changeProperties, current } from "../revisions/write/props.ts";
 import type { Relanguage } from "../styles/define.ts";
 import { carried, droppedSlots, relabelled } from "../styles/language.ts";
 import {
@@ -24,7 +24,7 @@ import {
   type XmlTokens,
 } from "../xml/index.ts";
 import type { ConstructState } from "./host.ts";
-import { langRuns } from "./marked.ts";
+import { langMarks, langRuns } from "./marked.ts";
 import type { PropertiesPlan } from "./properties.ts";
 
 /** The part's tokens, or a new part's as Word writes it empty; null for a part that does not read. */
@@ -37,28 +37,34 @@ function tokensOf(s: ConstructState, part: PartName): XmlTokens | null {
 /**
  * Each run of a text block or a block content control that carried an old language in a slot takes the new one, and
  * each that holds a language the change takes off runs loses it, as a format change of its properties, so tracked
- * mode records it as Word does; each such block is declared formatted, a control changed. Comments keep theirs, as
- * does a run under another author's pending change (langRuns).
+ * mode records it as Word does; so does each paragraph mark that carried an old language (its w:pPr/w:rPr). Each such
+ * block is declared formatted, a control changed. Comments keep theirs, as does a run or a mark under another
+ * author's pending change (langRuns, langMarks).
  */
 function relanguageRuns(s: ConstructState, plan: PropertiesPlan, change: Relanguage): void {
   if (change.changes.every((c) => c.from === "") && change.unmark === undefined) return;
   const host = s.host;
   const bound = bindAnchors(viewOf(host.state.doc), host.state.anchors);
   const touched = new Map<AnchorId, { readonly text: string; readonly control: boolean }>();
-  for (const r of langRuns(bound.view)) {
+  const runs = langRuns(bound.view).map((r) => ({ ...r, mark: false }));
+  const marks = langMarks(bound.view).map((r) => ({ ...r, mark: true }));
+  for (const r of [...runs, ...marks]) {
     const set = carried(r.n, r.lang, change.changes);
-    const drop = droppedSlots(r.n, r.lang, change.unmark, change.unmark?.runs);
+    const drop = r.mark
+      ? new Set<never>()
+      : droppedSlots(r.n, r.lang, change.unmark, change.unmark?.runs);
     const story = bound.stories[r.story];
     const block = story?.story.blocks[r.block];
     const anchor = story?.anchors[r.block];
     if (set.size + drop.size === 0 || story === undefined || block === undefined) continue;
     if (anchor === undefined) continue;
     const range = elementRange(r.n.t, r.lang);
-    const next = nextRunProps(r.n, r.run, {}).replace(
-      r.n.t.source.slice(range.from, range.to),
-      relabelled(r.n, r.lang, set, drop),
-    );
-    const written = changeProperties(r.n, r.run, "w:rPr", next, host.ids, host.ctx.stamp);
+    const props = r.n.t.parent[r.lang] ?? -1;
+    const now = r.mark ? current(r.n, props) : nextRunProps(r.n, r.run, {});
+    const lang = r.n.t.source.slice(range.from, range.to);
+    const next = now.replace(lang, relabelled(r.n, r.lang, set, drop));
+    const at = r.mark ? props : r.run;
+    const written = changeProperties(r.n, at, "w:rPr", next, host.ids, host.ctx.stamp);
     if (!written.ok) continue;
     host.part(story.story.part).splices.push(written.splice);
     const control = block.body.k === "opaque";

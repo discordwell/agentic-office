@@ -1,7 +1,7 @@
 // A change of a Word file's language as its receipt says it: the languages taken off styles and runs, and those left
 // marked in another language, whose words Word goes on checking in it, so "set to English" is never said of a file
 // Word will still flag.
-import type { MarkCount, ReceiptNote } from "../receipt-notes.ts";
+import type { MarkCount, ReceiptNote, Remarked } from "../receipt-notes.ts";
 import { andList } from "../pdf-view/words.ts";
 import { plural } from "../view/lines.ts";
 
@@ -20,9 +20,19 @@ const offText = (off: readonly MarkCount[]): string =>
 const leftText = (left: readonly MarkCount[]): string =>
   andList(left.map((m, k) => `${m.tag} ${k === 0 ? "stays on" : "on"} ${onWhat(m)}`));
 
+/** "the default, 2 styles, 3 runs and 3 paragraph marks that named de-DE now name en-GB". */
+const remarkedText = (r: Remarked, from: string, language: string): string =>
+  `${andList([
+    "the default",
+    ...(r.styles > 0 ? [plural(r.styles, "style")] : []),
+    ...(r.runs > 0 ? [plural(r.runs, "run")] : []),
+    ...(r.marks > 0 ? [plural(r.marks, "paragraph mark")] : []),
+  ])} that named ${from} now name ${language}`;
+
 export function languagesText(n: Extract<ReceiptNote, { note: "languages_marked" }>): string {
   const language = n.language === "" ? "the document's language" : n.language;
   const parts: string[] = [];
+  if (n.remarked !== undefined) parts.push(remarkedText(n.remarked, n.from ?? "", language));
   if (n.off.length > 0)
     parts.push(
       n.left.length === 0

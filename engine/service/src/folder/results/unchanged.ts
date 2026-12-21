@@ -1,6 +1,7 @@
 // What a save proves it left as it was, from v1's surface facts over every batch's receipt: a story or part is
 // unchanged only when every receipt proves it so. "Every other block" is said unless a table row or column came or
-// went, which changes its table, or a page change took a table with it, which changes its rows' cells: a block that
+// went, which changes its table, a page change took a table with it, which changes its rows' cells, or a receipt
+// formatted a block no line changed, as a change of the document's language does the runs it re-marks: a block that
 // came or went moves the lines after it, which `rewritten` names, and changes no other block. A comment is said only
 // when its block did not change, nor, in a cell, its row or its table.
 import type { Applied } from "@agentic-office/contracts";
@@ -62,7 +63,12 @@ export function unchangedOf(
           c.c !== "rows" &&
           c.c !== "column" &&
           (c.c !== "deleted" || c.anchors.every((a) => base.blocks.get(a)?.block.kind !== "row")),
-      ) && receipts.every((r) => r.notes.every((n) => n.note !== "table_refit")),
+      ) &&
+      receipts.every(
+        (r) =>
+          r.notes.every((n) => n.note !== "table_refit") &&
+          r.changed.every((u) => u.change !== "format" || changed.has(u.anchor)),
+      ),
     headersFooters: headers.length > 0 && headers.every((s) => proven(`story:${s}`)),
     footnotes: proven("story:fn") ? notes.footnotes : 0,
     endnotes: proven("story:en") ? notes.endnotes : 0,

@@ -14,6 +14,12 @@ export interface MarkCount {
   readonly styles: number;
   readonly runs: number;
 }
+/** How many styles, runs and paragraph marks that stated an old language of the document took the new one. */
+export interface Remarked {
+  readonly styles: number;
+  readonly runs: number;
+  readonly marks: number;
+}
 
 export type ReceiptNote =
   | {
@@ -167,14 +173,17 @@ export type ReceiptNote =
     }
   /**
    * A change of the document's language: the languages it took off styles and runs, those left marked in another
-   * language than `language`, the document's after it as the properties line shows it, and in a tracked save that
-   * the default's and the styles' were written directly, as Word tracks no change of them.
+   * language than `language`, the document's after it as the properties line shows it, the old languages it replaced
+   * (`from`) and on how many styles, runs and paragraph marks, and in a tracked save that the default's and the
+   * styles' were written directly, as Word tracks no change of them.
    */
   | {
       readonly note: "languages_marked";
       readonly language: string;
       readonly off: readonly MarkCount[];
       readonly left: readonly MarkCount[];
+      readonly from?: string;
+      readonly remarked?: Remarked;
       readonly untracked?: true;
     }
   /** A table a change of its section's text width took with it, each column keeping its share: its width in points. */
@@ -218,6 +227,11 @@ const MarkCountSchema: Schema<MarkCount> = z.strictObject({
   tag: z.string(),
   styles: count,
   runs: count,
+});
+const RemarkedSchema: Schema<Remarked> = z.strictObject({
+  styles: count,
+  runs: count,
+  marks: count,
 });
 
 export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
@@ -355,6 +369,8 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     language: z.string(),
     off: z.array(MarkCountSchema),
     left: z.array(MarkCountSchema),
+    from: opt(z.string()),
+    remarked: opt(RemarkedSchema),
     untracked: opt(z.literal(true)),
   }),
   z.strictObject({

@@ -4,7 +4,7 @@
 // document's text holds its script, as for the default the folder shows: Latin always, East Asian and complex script
 // where some text is in them. The runs are those a change of language rewrites (write-properties.ts): of text blocks
 // and block controls, in every story but the comments and those the document locks.
-import type { OpenDocument } from "@agentic-office/contracts";
+import type { OpenDocument, Remarked } from "@agentic-office/contracts";
 import { ownStamp, type TurnStamp } from "@agentic-office/types";
 import type { DocView, StoryView } from "../projection/model.ts";
 import { viewOf } from "../projection/view.ts";
@@ -49,7 +49,10 @@ export function slotsInUse(view: DocView): LanguageSlot[] {
   return LANGUAGE_SLOTS.filter((s) => s === "val" || texts.some((t) => SLOT_TEXT[s].test(t)));
 }
 
-/** A run whose own w:lang a change of language rewrites: its story and block by index in the view, and its tokens. */
+/**
+ * A run, or a paragraph's mark, whose own w:lang a change of language rewrites: its story and block by index in the
+ * view, its tokens, and its w:r or the mark's w:p.
+ */
 export interface LangRun {
   readonly story: number;
   readonly block: number;
@@ -75,8 +78,8 @@ function blocksOf(story: StoryView): Map<number, number> {
   return out;
 }
 
-/** Each run of the view's stories that a change of language rewrites and that has a w:lang of its own. */
-export function langRuns(view: DocView): LangRun[] {
+/** Each element named `name` of the stories a change of language rewrites whose run properties `rPrOf` hold w:lang. */
+function langsOf(view: DocView, name: string, rPrOf: (n: Named, el: number) => number): LangRun[] {
   const out: LangRun[] = [];
   view.stories.forEach((story, k) => {
     if (story.scope === "cmt" || story.lock !== null) return;
@@ -84,15 +87,26 @@ export function langRuns(view: DocView): LangRun[] {
     if (n === undefined) return;
     const blocks = blocksOf(story);
     for (let el = 0; el < n.t.count; el++) {
-      if (n.name[el] !== "w:r" || n.t.kind[el] !== TOKEN.start) continue;
-      const rPr = child(n, el, "w:rPr");
+      if (n.name[el] !== name || n.t.kind[el] !== TOKEN.start) continue;
+      const rPr = rPrOf(n, el);
       const lang = rPr < 0 ? -1 : child(n, rPr, "w:lang");
-      const block = lang < 0 ? undefined : blocks.get(paragraphOf(n, el));
+      const block = lang < 0 ? undefined : blocks.get(name === "w:p" ? el : paragraphOf(n, el));
       if (block !== undefined) out.push({ story: k, block, n, run: el, lang });
     }
   });
   return out;
 }
+
+/** Each run of the view's stories that a change of language rewrites and that has a w:lang of its own. */
+export const langRuns = (view: DocView): LangRun[] =>
+  langsOf(view, "w:r", (n, el) => child(n, el, "w:rPr"));
+
+/** Each paragraph mark of those stories with a w:lang of its own (w:pPr/w:rPr, ECMA-376 Part 1, 17.3.1.29). */
+export const langMarks = (view: DocView): LangRun[] =>
+  langsOf(view, "w:p", (n, el) => {
+    const pPr = child(n, el, "w:pPr");
+    return pPr < 0 ? -1 : child(n, pPr, "w:rPr");
+  });
 
 /** Where the document's languages are read: its default's, the slots its text uses, its styles' w:lang. */
 export interface LanguageUse {
@@ -126,10 +140,14 @@ export interface LanguageEdit {
   readonly unmark?: Unmark;
 }
 
-/** What a change of language does to the marks: the languages it takes off, and the other languages left. */
+/**
+ * What a change of language does to the marks: the languages it takes off, the other languages left, and how many
+ * styles, runs and paragraph marks that carried an old language take the new one.
+ */
 export interface MarkOutcome {
   readonly off: readonly MarkedLanguage[];
   readonly left: readonly MarkedLanguage[];
+  readonly remarked: Remarked;
 }
 
 /** The default's slots once these changes are made. */
@@ -138,9 +156,9 @@ export const withChanges = (defaults: Languages, changes: readonly LanguageChang
   ...Object.fromEntries(changes.map((c) => [c.slot, c.to])),
 });
 
-/** Whether run `run` holds a pending change of its properties that is not the turn's author's own. */
-function underAnother(n: Named, run: number, stamp: TurnStamp | undefined): boolean {
-  const rPr = child(n, run, "w:rPr");
+/** Whether the run properties that hold w:lang `lang` hold a pending change that is not the turn's author's own. */
+export function underAnother(n: Named, lang: number, stamp: TurnStamp | undefined): boolean {
+  const rPr = n.t.parent[lang] ?? -1;
   const change = rPr < 0 ? -1 : child(n, rPr, "w:rPrChange");
   if (change < 0 || stamp === undefined) return false;
   return !ownStamp(stamp, attr(n, change, "w", "author"), attr(n, change, "w", "date"));
@@ -192,10 +210,23 @@ export function markOutcome(
       place,
     );
   };
+  const remarked = { styles: 0, runs: 0, marks: 0 };
+  const carries = (n: Named, lang: number): boolean => carried(n, lang, edit.changes).size > 0;
   const styles = use.styles;
-  if (styles !== null) for (const s of styleLangs(styles)) count(styles, s.lang, "styles", false);
-  for (const r of langRuns(viewOf(doc))) count(r.n, r.lang, "runs", underAnother(r.n, r.run, stamp));
-  return { off: off.list, left: left.list };
+  if (styles !== null)
+    for (const s of styleLangs(styles)) {
+      count(styles, s.lang, "styles", false);
+      if (carries(styles, s.lang)) remarked.styles++;
+    }
+  const view = viewOf(doc);
+  for (const r of langRuns(view)) {
+    const kept = underAnother(r.n, r.lang, stamp);
+    count(r.n, r.lang, "runs", kept);
+    if (!kept && carries(r.n, r.lang)) remarked.runs++;
+  }
+  for (const m of langMarks(view))
+    if (!underAnother(m.n, m.lang, stamp) && carries(m.n, m.lang)) remarked.marks++;
+  return { off: off.list, left: left.list, remarked };
 }
 
 /**

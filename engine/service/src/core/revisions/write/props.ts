@@ -36,7 +36,7 @@ const source = (n: Named, el: number): string => {
 };
 
 /** The properties now in `props` (its children less the kept ones and its change), as markup. */
-function current(n: Named, props: number): string {
+export function current(n: Named, props: number): string {
   const spec = PROPERTIES[n.name[props] as PropertiesName];
   return children(n, props)
     .filter(
