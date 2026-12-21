@@ -2,7 +2,7 @@
 // pages across and down and the scale, and its pages that hold no value or past twenty (printed.ts). --sheet draws one sheet and --range one cell range of it, on a copy where the
 // other sheets are hidden and the range is the print area; --pages draws some pages; --zoom draws them larger, for
 // small print. No drawing holds a hidden sheet's print area, which LibreOffice draws and Excel does not print.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { printPagesText, type OpenDocument } from "@agentic-office/contracts";
 import { escapeText, partXml, replaceParts, savePackage } from "@agentic-office/service/core";
 import { printPagesOf } from "@agentic-office/service/core/printing";
@@ -158,6 +158,7 @@ export async function xlsxLook(
   limit: Limit = limitOf(env),
 ): Promise<Said> {
   const p = pathsOf(file);
+  if (!existsSync(p.file)) return { exit: 2, text: `ao: no file ${p.file}` };
   const opened = modelOf(new Uint8Array(readFileSync(p.file)));
   if (typeof opened === "string") return said(`${p.name} cannot be opened: ${opened}`);
   const { doc, model } = opened;
