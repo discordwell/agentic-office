@@ -73,10 +73,10 @@ describe("a look word the guide gives a table's line", () => {
   });
 
   it("a word a new table's line does not take is refused by name, the line to write keeping its widths", async () => {
-    const line = "[no lines · widths 150 pt, 250 pt · cells 4 pt before] ⟦table⟧";
+    const line = "[no lines · widths 150 pt, 250 pt · cells centered] ⟦table⟧";
     const { out } = await saved([line, ...ROWS]);
     expect(out.exit).toBe(1);
-    expect(out.text).toContain("[cells 4 pt before] is not a word a table's line takes");
+    expect(out.text).toContain("[cells centered] is not a word a table's line takes");
     expect(out.text).toContain("write instead: [no lines · widths 150 pt, 250 pt] ⟦table⟧");
   });
 });
