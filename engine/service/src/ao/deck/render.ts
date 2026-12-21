@@ -312,6 +312,9 @@ export function slideText(s: FolderSlide): string {
   ].join("\n")}\n`;
 }
 
+/** How many ⚑ lines a slide's file prints: the count deck.md gives for the slide is of these lines themselves. */
+export const flagCount = (s: FolderSlide): number => slideText(s).match(/^ *⚑/gmu)?.length ?? 0;
+
 /** The file a slide is laid out in: its number, then its anchor, so a stale path after a renumber finds nothing. */
 export const slidePath = (
   s: { readonly number: number; readonly anchor: string },

@@ -1,9 +1,9 @@
 // Words that run past their box onto nothing: the piece draws no fill or outline that shows the box, and what runs
-// past it meets no other piece's ink and stays on the slide. A viewer sees nothing wrong there, so on a piece no save
-// changed (the deck's author's, as at ao open) its overflow is no ⚑ to answer (departs.ts), nor on one a save changed
-// whose words run no farther past its box than they did at ao open. Nor, on any piece, is an overflow within ao's
-// measuring error whose words, drawn that much lower or higher, stay in the box or run onto nothing: the fit cannot
-// tell it from words that fit.
+// past it meets no other piece's ink and stays on the slide. A viewer sees nothing wrong there, so where the words run
+// no farther past their box than at ao open (the deck's author's) the overflow is no ⚑ to answer (departs.ts): the
+// piece's line says how far they run. One a save made keeps its ⚑ at every later save. Nor, on any piece, is an
+// overflow within ao's measuring error whose words, drawn that much lower or higher, stay in the box or run onto
+// nothing: the fit cannot tell it from words that fit.
 import type { FitFact, PieceView } from "@agentic-office/contracts";
 import { intersect, isBackground } from "@agentic-office/service/core/fit";
 import type { DeckModel, PieceModel } from "@agentic-office/service/core/pml";
@@ -28,20 +28,40 @@ export const hairOver = (fit: FitFact | null): boolean =>
 const overOf = (fit: FitFact | null): number =>
   fit === null || fit.needs === null ? 0 : Math.max(0, fit.needs - fit.has);
 
-/** How far past its box each of `pieces`' words run, by its anchor. */
-export const oversOf = (pieces: readonly PieceView[]): Map<string, number> =>
-  new Map(pieces.map((v) => [v.anchor, overOf(v.fit)]));
+/** How far past its box a piece's words ran at ao open, in EMU, and whether onto nothing, so with no ⚑. */
+export interface OverAtOpen {
+  readonly by: number;
+  readonly quiet: boolean;
+}
+/** Those of the pieces whose words did, by their anchors. */
+export type OversAtOpen = ReadonlyMap<string, OverAtOpen>;
+
+/** OverAtOpen of piece `v`. */
+export const overNow = (v: PieceView, quiet: boolean): OverAtOpen => ({ by: overOf(v.fit), quiet });
+
+const inch = (emu: number): string => (emu / 914_400).toFixed(2);
+
+/**
+ * What a piece's line says in place of `fits` where its words run past its box onto nothing: no fault to answer, but
+ * the words need more than the box holds. Null within ao's measuring error, or where the fit names no need.
+ */
+export const pastFact = (fit: FitFact | null): string | null =>
+  fit === null || fit.needs === null || fit.needs - fit.has < HAIR
+    ? null
+    : `${fit.status === "may_overflow" ? "may need" : "needs"} ${inch(fit.needs)} in, ${inch(fit.needs - fit.has)} in past its box onto empty slide`;
 
 /** A hundredth of an inch, the least a fault is said to have grown by (faults.ts). */
 const GROWN = 9_144;
 
 /**
- * Whether piece `v`'s words run no farther past its box than at ao open, where they then ran onto nothing: `atOpen`,
- * how far each such piece's words ran then, by its anchor.
+ * Whether piece `v`'s words run past its box as at ao open: no farther where they then ran onto nothing, and just as
+ * far where they had a ⚑, which goes with the piece they ran onto.
  */
-export const noFarther = (atOpen: ReadonlyMap<string, number> | undefined, v: PieceView): boolean => {
-  const was = atOpen?.get(v.anchor);
-  return was !== undefined && overOf(v.fit) - was < GROWN;
+export const asAtOpen = (atOpen: OversAtOpen, v: PieceView): boolean => {
+  const was = atOpen.get(v.anchor);
+  if (was === undefined) return false;
+  const more = overOf(v.fit) - was.by;
+  return more < GROWN && (was.quiet || more > -GROWN);
 };
 
 /** The parts of `text` above and below `box`. */

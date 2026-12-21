@@ -25,7 +25,7 @@ export interface NewPieceAt {
 }
 
 /** What a piece line shows of its fit and ink, which a save reads as nothing: `fits, 0.20 in free`, `words drawn at …`. */
-export const SHOWN: RegExp = /^(?:fits\b|words drawn at |drawn )/u;
+export const SHOWN: RegExp = /^(?:fits\b|(?:may need|needs) \d|words drawn at |drawn )/u;
 
 /** A new text box's `text N pt`: its text's size, set once the box is made; none without one. */
 export function boxSize(at: NewPieceAt, p: PieceNode, problems: Problem[]): Change[] {

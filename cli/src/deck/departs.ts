@@ -26,9 +26,9 @@ import {
   type FolderDeck,
   type FolderPiece,
 } from "@agentic-office/service/ao/deck";
-import { backsOf, changedBy } from "./backs.ts";
+import { backsOf } from "./backs.ts";
 import { q } from "./change.ts";
-import { hairOver, hairRoom, noFarther, ontoNothing, oversOf } from "./onto-nothing.ts";
+import { asAtOpen, hairOver, hairRoom, ontoNothing, overNow, pastFact, type OversAtOpen } from "./onto-nothing.ts";
 import { emptyBands } from "./bands.ts";
 import { colorFacts, nameOf, type BehindCtx, type WordsOn } from "./behind.ts";
 import { drawnFacts, inkSeen, slideFit } from "./drawn.ts";
@@ -193,8 +193,8 @@ export interface Departed {
   readonly deckLines: readonly string[];
   /** Each slide's bands of its content area with no ink, by its anchor (bands.ts). */
   readonly bands: ReadonlyMap<string, string>;
-  /** How far past its box each piece's words run onto nothing with no ⚑, by its anchor: ao open keeps it. */
-  readonly quiet: ReadonlyMap<string, number>;
+  /** How far past its box the words of each piece that overflows run, by its anchor: ao open keeps it. */
+  readonly overs: OversAtOpen;
   /** What a line that names no colours asks of a piece whose line names some, by its anchor (usual-colours.ts). */
   readonly usualBacks: ReadonlyMap<string, UsualBack>;
 }
@@ -204,7 +204,7 @@ const bare = (x: DeckProjection): Departed => ({
   x,
   deckLines: [],
   bands: new Map(),
-  quiet: new Map(),
+  overs: new Map(),
   usualBacks: new Map(),
 });
 
@@ -332,26 +332,27 @@ export function withDepartures(
   const hair = new Set(fits.flatMap((sf) => (sf === null ? [] : [...hairRoom(deck.model, sf)])));
   const models = new Map(pairs.map(([v, m]) => [v, m] as const));
   const seen = inkSeen(deck.model, pairs, ink, drawn);
-  // Words past an unseen box onto nothing are no fault a viewer sees: a ⚑ only where a save made the piece so or its
-  // words run farther. An overflow within ao's measuring error that a hair's more room holds is none on any piece.
-  const asWas = (v: PieceView): boolean => !changedBy(v, was) || noFarther(was?.quiet, v);
+  // Words past an unseen box onto nothing are no fault a viewer sees: a ⚑ only where a save since ao open made them
+  // run so far. An overflow within ao's measuring error that a hair's more room holds is none on any piece.
+  const own = (v: PieceView): boolean => was === null || asAtOpen(was.overs, v);
+  const still = new Set(pairs.filter(([v, m]) => nothing.has(m) && own(v)).map(([v]) => v));
+  const over = pairs.map(([v]) => v).filter((v) => still.has(v) || OVERFLOWS.has(v.fit?.status ?? ""));
   const quiet = (v: PieceView): boolean => {
     const m = models.get(v);
-    if (m === undefined) return false;
-    return (nothing.has(m) && asWas(v)) || (hair.has(m) && hairOver(v.fit));
+    return still.has(v) || (m !== undefined && hair.has(m) && hairOver(v.fit));
   };
-  const still = pairs.filter(([v, m]) => nothing.has(m) && asWas(v)).map(([v]) => v);
   const grown = (v: PieceView): FolderPiece => {
     const [title, look, lone] = [titles.get(v), looks.get(v), loneBy.get(v)];
     const m = models.get(v);
     const unseen = m === undefined ? null : (colors.get(m)?.flag ?? null);
     const backs = backsOf(v, was, x.header.places);
+    const past = still.has(v) ? pastFact(v.fit) : null;
     return {
       ...v,
-      // Its fit is what the folder prints as the overflow's ⚑ (render.ts): a quiet one prints none.
+      // Its fit is what the folder prints as the overflow's ⚑ (render.ts): a quiet one prints none, its line how far.
       ...(quiet(v) ? { fit: null } : {}),
       flags: v.flags.filter((f) => (!quiet(v) || !OVERFLOWS.has(f.flag)) && seen(v, f)),
-      facts: [...withStyle(v.facts, styles.get(v)), ...(facts.get(v) ?? [])],
+      facts: [...(past === null ? [] : [past]), ...withStyle(v.facts, styles.get(v)), ...(facts.get(v) ?? [])],
       children: v.children.map(grown),
       ...(title === undefined ? {} : { altTitle: title }),
       ...(look === undefined ? {} : { chartLook: look }),
@@ -370,7 +371,7 @@ export function withDepartures(
       return band === null || anchor === undefined ? [] : [[anchor, band] as const];
     }),
   );
-  // A slide's own ⚑ lines and those of words unseen are ao's too, and count among deck.md's ⚑ of its slide.
+  // A slide's own ⚑ lines are ao's too.
   const untitled = new Set([...titleless(deck.model)].map((i) => x.slides[i]?.anchor));
   const slides = x.slides.map((s) => ({
     ...s,
@@ -378,21 +379,8 @@ export function withDepartures(
     ...(untitled.has(s.anchor) ? { slideFlags: [NO_TITLE] } : {}),
     places: x.header.places,
   }));
-  const unseen = (ps: readonly FolderPiece[]): number =>
-    ps.reduce((n, p) => n + (p.unseen === undefined ? 0 : 1) + unseen(p.children), 0);
-  const unseenInk = (ps: readonly PieceView[]): number =>
-    ps.reduce((n, p) => n + p.flags.filter((f) => !seen(p, f)).length + unseenInk(p.children), 0);
-  const more = new Map(
-    x.slides.map(
-      (s, i) =>
-        [
-          s.anchor,
-          (untitled.has(s.anchor) ? 1 : 0) + unseen(slides[i]?.pieces ?? []) - unseenInk(s.pieces),
-        ] as const,
-    ),
-  );
-  const lines = x.lines.map((l) => ({ ...l, flags: l.flags + (more.get(l.anchor) ?? 0) }));
-  return { x: { ...x, slides, lines }, deckLines, bands, quiet: oversOf(still), usualBacks };
+  const overs = new Map(over.map((v) => [v.anchor, overNow(v, still.has(v))] as const));
+  return { x: { ...x, slides }, deckLines, bands, overs, usualBacks };
 }
 
 /** An image part, a PNG or a JPEG, read once a deck for its mean colours: a master's picture is behind every slide. */

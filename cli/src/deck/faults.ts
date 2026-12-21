@@ -11,6 +11,7 @@ import { z } from "zod";
 import { readJson, writeAtomic, type Paths } from "@agentic-office/host/state";
 import { allowanceFrom, fitsOf, PIECE, placesOf } from "./fit-facts.ts";
 import type { DeckBase } from "./folder.ts";
+import type { OverAtOpen, OversAtOpen } from "./onto-nothing.ts";
 import { largestByKey, overlapsIn, reachOf, type Overlap } from "./overlaps.ts";
 import { flagsOf } from "./receipt.ts";
 import { lineMoreIn } from "./unsure.ts";
@@ -181,8 +182,9 @@ const OpenedSchema = z.strictObject({
   fits: z.optional(z.array(z.tuple([z.string(), z.string()]))),
   /** Each piece's place, x and y in inches. */
   places: z.optional(z.array(z.tuple([z.string(), z.tuple([z.number(), z.number()])]))),
-  /** How far past its box each piece's words ran onto nothing, with no ⚑, in EMU (onto-nothing.ts). */
+  /** How far past its box each piece's words ran, in EMU (onto-nothing.ts): onto nothing with no ⚑, or with one. */
   quiet: z.optional(z.array(z.tuple([z.string(), z.number()]))),
+  flagged: z.optional(z.array(z.tuple([z.string(), z.number()]))),
 });
 const openedPath = (p: Paths): string => join(p.state, "deck-opened.json");
 
@@ -190,7 +192,7 @@ const openedPath = (p: Paths): string => join(p.state, "deck-opened.json");
 export function keepOpened(
   p: Paths,
   b: DeckBase,
-  quiet: ReadonlyMap<string, number> = new Map(),
+  overs: OversAtOpen = new Map(),
 ): void {
   if (existsSync(openedPath(p))) return;
   const flags = largestByKey(
@@ -205,13 +207,27 @@ export function keepOpened(
   const places = b.slides.flatMap((s) =>
     [...placesOf(b.files[s.file] ?? "")].map(([a, at]) => [a, [at.x, at.y]] as const),
   );
-  const record = { schema: 1, faults: [...sizesOf(b)], flags: [...flags], fits, places, quiet: [...quiet] };
+  const ran = (quiet: boolean) => [...overs].flatMap(([a, o]) => (o.quiet === quiet ? [[a, o.by] as const] : []));
+  const record = {
+    schema: 1,
+    faults: [...sizesOf(b)],
+    flags: [...flags],
+    fits,
+    places,
+    quiet: ran(true),
+    flagged: ran(false),
+  };
   writeAtomic(openedPath(p), `${JSON.stringify(record)}\n`);
 }
 
-/** How far past its box each piece's words ran onto nothing at ao open, by its anchor; none where no open kept it. */
-export const quietAtOpen = (p: Paths): Map<string, number> =>
-  new Map(readJson(openedPath(p), OpenedSchema)?.quiet ?? []);
+/** How far past its box each piece's words ran at ao open, by its anchor; none where no open kept it. */
+export function oversAtOpen(p: Paths): OversAtOpen {
+  const o = readJson(openedPath(p), OpenedSchema);
+  return new Map<string, OverAtOpen>([
+    ...(o?.flagged ?? []).map(([a, by]) => [a, { by, quiet: false }] as const),
+    ...(o?.quiet ?? []).map(([a, by]) => [a, { by, quiet: true }] as const),
+  ]);
+}
 
 /** Whether an overflow keyed by its piece's anchor is one ao open's deck had: the piece's words and box as then. */
 const overflowAtOpen = (fits: ReadonlyMap<string, string>, anchor: string, now: string): boolean =>

@@ -20,6 +20,7 @@ import { filesUnder } from "@agentic-office/host/store";
 import { isScratch } from "../working.ts";
 import { footFacts, type FootFacts } from "./foot-told.ts";
 import { deckGuide } from "./guide.ts";
+import type { OversAtOpen } from "./onto-nothing.ts";
 import type { UsualBack } from "./usual-colours.ts";
 
 export interface SlideBase {
@@ -129,8 +130,8 @@ export interface Layout {
   readonly bands: ReadonlyMap<string, string>;
   /** The footers and numbers the slides show, and the text boxes at their feet (foot-told.ts). */
   readonly foot: FootFacts;
-  /** How far past its box each piece's words run onto nothing with no ⚑, by its anchor (departs.ts). */
-  readonly quiet?: ReadonlyMap<string, number>;
+  /** How far past its box the words of each piece that overflows run, by its anchor (departs.ts). */
+  readonly overs?: OversAtOpen;
 }
 
 function chartsOf(ps: readonly PieceView[], out: Map<string, string>): Map<string, string> {

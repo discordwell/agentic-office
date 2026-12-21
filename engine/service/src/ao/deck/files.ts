@@ -4,7 +4,7 @@
 // layout with its placeholders.
 import type { DeckHeader, DeckProjection } from "@agentic-office/contracts";
 import { footLines } from "./foot.ts";
-import { oneLine, slidePath } from "./render.ts";
+import { flagCount, oneLine, slidePath, type FolderDeck } from "./render.ts";
 
 const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
 
@@ -27,7 +27,7 @@ function hiddenLine(h: DeckHeader["hidden"][number]): string {
   return `- ${what}${where}${h.anchor === null ? "" : ` {${h.anchor}}`}${h.detail === null ? "" : `: ${oneLine(h.detail)}`}`;
 }
 
-export function deckText(x: DeckProjection): string {
+export function deckText(x: FolderDeck): string {
   const h = x.header;
   const props = h.properties ?? { title: null, author: null, language: null };
   const of = x.slides.length;
@@ -48,7 +48,8 @@ export function deckText(x: DeckProjection): string {
     section = s.section;
     const line = x.lines.find((l) => l.anchor === s.anchor);
     const title = line?.title ?? null;
-    const flags = (line?.flags ?? 0) > 0 ? ` · ${line?.flags ?? 0} ⚑` : "";
+    const n = flagCount(s);
+    const flags = n > 0 ? ` · ${n} ⚑` : "";
     lines.push(
       `${slidePath(s, of)} · ${s.layout}${s.hidden ? " · hidden" : ""} · ${title === null ? "(no title)" : oneLine(title)}${flags}`,
     );
