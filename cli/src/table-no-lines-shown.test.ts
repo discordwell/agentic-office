@@ -76,12 +76,18 @@ describe("a table's line", () => {
     expect(words(file)).not.toContain("no lines");
   });
 
-  it("gives light lines where the word is taken off and the style draws none", async () => {
-    const file = await tabled("[Normal Table · no lines] ⟦table⟧");
-    retype(file, /no lines(?: · )?/u, "");
-    await run("save", file);
-    expect(drawn(file)).toContain('<w:insideH w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/>');
-  });
+  for (const [what, line] of [
+    ["the style draws none", "[Normal Table · no lines] ⟦table⟧"],
+    ["the table names no style", "[no lines] ⟦table⟧"],
+  ] as const)
+    it(`gives light lines where the word is taken off and ${what}`, async () => {
+      const file = await tabled(line);
+      retype(file, /no lines(?: · )?/u, "");
+      await run("save", file);
+      expect(drawn(file)).toContain(
+        '<w:insideH w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/>',
+      );
+    });
 
   it("keeps no lines beside a new style on it", async () => {
     const file = bare();

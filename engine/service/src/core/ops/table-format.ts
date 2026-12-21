@@ -217,8 +217,12 @@ function tableProps(
   const table = at.table;
   const shown = style?.value.id ?? table.styleId;
   const sheet = style?.value.sheet ?? c.wdoc.sheet;
-  // A table that shows lines again has its style's, or light ones, as a new table's, where its style draws none.
-  const plain = op.borders === "style" && bordersText(styleBorders(sheet, shown)) === "no borders";
+  // A table that shows lines again has its style's, or light ones, as a new table's, where its style draws none or it
+  // names no style: a default table style's lines are not drawn everywhere on a table that does not name it.
+  const named = style !== null || child(n, child(n, table.at, "w:tblPr"), "w:tblStyle") >= 0;
+  const plain =
+    op.borders === "style" &&
+    (!named || bordersText(styleBorders(sheet, shown)) === "no borders");
   const borders: Asked = plain ? "light" : op.borders;
   const next = nextProps(n, table.at, style?.value.id ?? null, borders, tblW, op);
   const before = children(n, child(n, table.at, "w:tblPr"))
