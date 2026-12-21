@@ -70,8 +70,11 @@ export const otherFooter = (words: string): string =>
 export const FIELD: RegExp = /^(?:⟦[^⟧]+⟧)?$/u;
 
 /** A line of a placeholder the layout has none of, with the layout's own. */
-const noneOn = (name: string, layout: string, layouts: Layouts): string =>
-  `${q(name)} is no placeholder of the layout "${layout}", whose placeholders are ${(layouts[layout] ?? []).join(", ")}`;
+function noneOn(name: string, layout: string, layouts: Layouts): string {
+  const own = layouts[layout] ?? [];
+  const holds = own.length === 0 ? "which has none" : `whose placeholders are ${own.join(", ")}`;
+  return `${q(name)} is no placeholder of the layout "${layout}", ${holds}`;
+}
 
 /** Where a folder an older ao laid out does not say what the new slide gets. */
 const FROM_NO_LINE =

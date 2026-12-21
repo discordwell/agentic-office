@@ -138,3 +138,20 @@ it("a slide's own number line written again without its anchor, its head naming 
     shown: [],
   });
 });
+
+it("a slide number line on a new slide whose layout has no placeholders is told the layout has none", async () => {
+  const file = written("Ketch.pptx", new Uint8Array());
+  rmSync(file);
+  await ao("new", file);
+  const blank = layoutWith(file, "no placeholders · ");
+  writeFileSync(
+    join(`${file}.ao`, "slides/01a.md"),
+    `# slide · layout "${blank}"\ntext box · x 1.00 y 1.00 w 8.00 h 0.60: ketch moorings\nslide number\n`,
+  );
+  const saved = await ao("save", file);
+  expect(notWritten(saved.text)).toEqual([
+    expect.stringMatching(
+      new RegExp(`: not written: "slide number" is no placeholder of the layout "${blank}", which has none: leave this line out$`, "u"),
+    ),
+  ]);
+});
