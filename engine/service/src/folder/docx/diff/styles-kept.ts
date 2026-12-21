@@ -3,7 +3,7 @@
 // whose style the save gave another marker goes on that style's line under the new marker, as a move the receipt
 // names, so that the next save writes it.
 import { pairParts } from "./cells.ts";
-import { ROW, rowsOf, type Row } from "./styles.ts";
+import { LIST_ITEM, ROW, rowsOf, type Row } from "./styles.ts";
 
 export interface KeptStyles {
   readonly text: string;
@@ -46,11 +46,16 @@ function standIns(base: string, agent: string, refused: readonly number[]): Map<
   );
 }
 
-/** The agent's style line `m` under the marker of the rendered line `r` of its style, its look words as it wrote them. */
+/**
+ * The agent's style line `m` under the marker of the rendered line `r` of its style, its look words as it wrote them,
+ * with the list's bullet or number `r` shows, which no save changes and the next save reads the line with.
+ */
 function rekeyed(m: Row, r: Row): string {
   const items = (ROW.exec(m.text)?.[2] ?? "").split(" · ");
-  const look = (items[0]?.trim() === m.style ? items.slice(1) : items).join(" · ");
+  const own = items[0]?.trim() === m.style ? items.slice(1) : items;
   const head = ROW.exec(r.text);
+  const list = (head?.[2] ?? "").split(" · ").filter((i) => LIST_ITEM.test(i) && !own.includes(i));
+  const look = (r.key === "-" ? [...list, ...own] : [...own, ...list]).join(" · ");
   const prefix = r.text.slice(0, r.text.length - (head?.[2]?.length ?? 0));
   return r.key.startsWith("[") ? `${prefix}${look}` : `${prefix}${m.style} · ${look}`;
 }

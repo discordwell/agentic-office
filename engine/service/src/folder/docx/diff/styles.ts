@@ -70,7 +70,7 @@ const FACE =
   /^(?:(.*\S) )?(\d+(?:\.\d+)?)((?: (?:bold|italic|underlined|struck through|superscript|subscript))*)$/u;
 const INK = /^colour ([0-9A-Fa-f]{6})$/u;
 /** The items of a list's line that are no look: its bullet or number. */
-const LIST_ITEM = /^(list|numbered)( ⟨.*⟩)?$/u;
+export const LIST_ITEM: RegExp = /^(list|numbered)( ⟨.*⟩)?$/u;
 
 function faceOf(item: string): Face | null {
   const m = FACE.exec(item);
