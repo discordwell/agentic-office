@@ -135,7 +135,7 @@ export function noteTaken(wrote: Shown, now: Shown, sink: FolderNote[] | undefin
   const tag = tagOf(now.meta);
   const said = new Set(wrote.meta.map(shownWord));
   const words = now.meta.filter((m) => m !== tag && !FACTS.has(m) && !said.has(m));
-  if (words.length > 0) sink?.push({ note: "look_taken", at: now.at, words });
+  if (words.length > 0) sink?.push({ note: "look_taken", at: now.at, words, wrote: wrote.at });
 }
 
 /**

@@ -35,21 +35,41 @@ export function where(ats: readonly LineAt[]): string {
     .join(", ");
 }
 
-/** One note line for the save's look_taken notes, none when there are none. */
-function takenLines(notes: readonly FolderNote[]): string[] {
+const atKey = (at: LineAt): string => `${at.file}:${at.line}`;
+const ABOVE = /^[\d.]+ pt before$/u;
+
+/** Each set of words with its lines: "[centered] on body.md lines 4-5". */
+function byWords(notes: readonly Taken[]): string[] {
   const by = new Map<string, LineAt[]>();
-  for (const n of notes.filter((x): x is Taken => x.note === "look_taken")) {
+  for (const n of notes) {
     const key = `[${n.words.join(" · ")}]`;
-    by.set(key, [...(by.get(key) ?? []), n.at]);
+    if (n.words.length > 0) by.set(key, [...(by.get(key) ?? []), n.at]);
   }
-  if (by.size === 0) return [];
-  const said = [...by].map(([words, ats]) => `${words} on ${where(ats)}`).join("; ");
-  return [
-    `- note: new lines took look words you did not write, from the lines beside them: ${said}. Delete a word from a line's [ ] to take it off.`,
-  ];
+  return [...by].map(([words, ats]) => `${words} on ${where(ats)}`);
 }
 
-const atKey = (at: LineAt): string => `${at.file}:${at.line}`;
+/** The note lines for the save's look_taken notes: the looks taken, and the space a line under a new table was given. */
+function takenLines(notes: readonly FolderNote[]): string[] {
+  const under = new Set(notes.flatMap((n) => (n.note === "table_spaced" ? [atKey(n.at)] : [])));
+  const all = notes.filter((x): x is Taken => x.note === "look_taken");
+  const spaced = (n: Taken): boolean => n.wrote !== undefined && under.has(atKey(n.wrote));
+  const taken = byWords(
+    all.map((n) => ({ ...n, words: n.words.filter((w) => !(spaced(n) && ABOVE.test(w))) })),
+  );
+  const space = byWords(
+    all.filter(spaced).map((n) => ({ ...n, words: n.words.filter((w) => ABOVE.test(w)) })),
+  );
+  return [
+    ...(taken.length === 0
+      ? []
+      : [
+          `- note: new lines took look words you did not write, from the lines beside them: ${taken.join("; ")}. Delete a word from a line's [ ] to take it off.`,
+        ]),
+    ...(space.length === 0
+      ? []
+      : [`- note: a new line under a new table was given space above it, to stand off the table: ${space.join("; ")}.`]),
+  ];
+}
 
 /** One note line for the lines whose straight quotes the save typed curly (diff/quotes.ts), of those it wrote. */
 function typedLines(r: Exclude<SaveReport, { outcome: "refused" }>): string[] {

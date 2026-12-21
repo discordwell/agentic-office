@@ -50,6 +50,10 @@ function needOf(chars: Iterable<Char>): { readonly word: number; readonly line: 
   return { word: Math.max(most, word), line: Math.max(longest, line) };
 }
 
+/** The width of `text` on one line in `props`, in whole twentieths of a point. */
+export const lineWidth = (text: string, props: RunProps): number =>
+  Math.ceil(needOf([...text].map((ch): Char => [ch, props])).line);
+
 /** The characters a reader sees in `pieces`: deleted, moved-away and hidden text left out. */
 function* piecesChars(pieces: readonly Piece[]): Generator<Char> {
   for (const p of pieces) {

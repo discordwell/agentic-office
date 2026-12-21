@@ -9,8 +9,7 @@ import { wAt } from "../revisions/write/xml.ts";
 import { bordersText, SIDES, type Borders } from "../styles/index.ts";
 import { EDGES, TBLPR_ORDER } from "./table-format.ts";
 import { withGutter } from "./table-gutter.ts";
-import { noFirstRow } from "./table-look.ts";
-import type { NewLook } from "./table-look-parts.ts";
+import { noFirstRow, type NewLook } from "./table-look-parts.ts";
 import type { Context, Target } from "./targets.ts";
 
 /** Each top-level element of tblPr markup, with its local name. */

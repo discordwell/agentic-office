@@ -232,6 +232,8 @@ export type ReceiptNote =
       readonly right?: readonly number[];
       /** Whether its first row is a header row, repeated on each page it runs onto. */
       readonly header?: boolean;
+      /** Why its first row is none: its rows are labels with blanks beside them to fill in, or it holds no words. */
+      readonly noHead?: "blanks" | "empty";
       /** The look words its ⟦table⟧ line wrote, which it took (NewBlock.lined). */
       readonly taken?: readonly string[];
     };
@@ -419,6 +421,7 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     shade: opt(z.string()),
     right: opt(z.array(z.number())),
     header: opt(z.boolean()),
+    noHead: opt(z.enum(["blanks", "empty"])),
     taken: opt(z.array(z.string())),
   }),
 ]);

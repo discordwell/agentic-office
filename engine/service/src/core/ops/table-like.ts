@@ -28,13 +28,17 @@ import {
 } from "../wml/index.ts";
 import { tokenizeXml } from "../xml/index.ts";
 import { cellLookOf, contentWeights, fitted, modelText, overBy, wordFloors } from "./table-fit.ts";
-import { finishCells } from "./table-follow.ts";
+import { CELL_ROOM } from "./table-finish.ts";
+import { finishCells, wordsOf } from "./table-follow.ts";
+import { formWidths, noHead } from "./table-form.ts";
 import { pendingIn, spanOf } from "./table-guard.ts";
+import { tableGutter } from "./table-gutter.ts";
 import {
   autoWidth,
   fixedLayout,
   issue,
   lookNote,
+  noFirstRow,
   source,
   textWidth,
   type NewLook,
@@ -47,7 +51,7 @@ interface Model {
   readonly table: WTable;
   readonly whose: "table" | "file";
 }
-type Asked = Pick<NewBlock, "widths" | "replaces">;
+type Asked = Pick<NewBlock, "widths" | "replaces" | "lined">;
 
 /** A model table's properties a new table does not copy: its change record, its place and its indent. */
 const OWN_PLACE = new Set(["w:tblPrChange", "w:tblpPr", "w:tblOverlap", "w:tblInd"]);
@@ -166,16 +170,24 @@ function modelLook(
   const fit = cellLookOf(sheet, n, table, table.styleId);
   // Another column count shares the width by content.
   const same = widths.length === (rows[0]?.length ?? 0);
-  const weights = asked.widths ?? (same ? widths : contentWeights(rows));
+  // A form of labels and blanks shares it by its labels, but like another form.
+  const none = replaces ? null : noHead(rows);
+  const form = noHead(table.rows.map((r) => r.cells.map(wordsOf))) === none;
+  const sides = Math.max(2 * CELL_ROOM.left, (tableGutter(n, table.at) ?? 0) * 20);
+  const own = (same && form) || replaces ? null : formWidths(rows, fit, sides, total);
+  const weights = asked.widths ?? own ?? (same ? widths : contentWeights(rows));
   const floors = wordFloors(rows, fit.points);
   const within = asked.widths === undefined ? total : text;
   const over = overBy(floors, within);
-  const header = replaces ? table.rows[0]?.header === true : headed(n, table);
+  const header = replaces ? table.rows[0]?.header === true : headed(n, table) && none === null;
   const finish = finishCells(rows, header, { n, table }, true);
   const heights = replaces ? undefined : rowHeights(table, rows.length, header);
+  const props = likeProps(n, child(n, table.at, "w:tblPr"), over > 0, replaces);
+  // The model's style may set its first row apart, which a form's first label is not.
+  const plain = none !== null && asked.lined?.header !== true;
   return {
     look: {
-      tblPr: likeProps(n, child(n, table.at, "w:tblPr"), over > 0, replaces),
+      tblPr: plain ? noFirstRow(props) : props,
       widths: fitted(weights, floors, within),
       header,
       cell: replaces ? fit.cell : spaced(n, table, fit.cell),
@@ -187,6 +199,7 @@ function modelLook(
       shade: null,
       right: finish.right,
       header,
+      ...(none === null ? {} : { noHead: none }),
       whose,
     }),
   };

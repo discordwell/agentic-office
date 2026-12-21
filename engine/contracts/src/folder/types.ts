@@ -386,6 +386,8 @@ export type FolderNote =
         | "table_apart"
         /** The save wrote the empty paragraph Word ends a document with after the new table of this line. */
         | "table_last"
+        /** The new line under a new table was given the space above that the table's foot would else lack. */
+        | "table_spaced"
         /** The empty paragraph between two tables, at its line in the base, stayed though its line was deleted. */
         | "apart_kept";
       readonly at: LineAt;
@@ -408,7 +410,13 @@ export type FolderNote =
       readonly items: readonly RenumberedItem[];
     }
   /** A new line's look words it shows and did not write, where it is now (session/read-lines.ts noteTaken). */
-  | { readonly note: "look_taken"; readonly at: LineAt; readonly words: readonly string[] };
+  | {
+      readonly note: "look_taken";
+      readonly at: LineAt;
+      readonly words: readonly string[];
+      /** The line as it was written, before the save laid the folder out. */
+      readonly wrote?: LineAt;
+    };
 /** Where an operation's line is. A list, not a map, because the result crosses the socket as JSON. */
 export interface OpLine {
   readonly op: OpId;
@@ -510,6 +518,7 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
       "quotes_word",
       "table_apart",
       "table_last",
+      "table_spaced",
       "apart_kept",
     ]),
     at: LineAtSchema,
@@ -541,7 +550,12 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
       }),
     ),
   }),
-  z.strictObject({ note: z.literal("look_taken"), at: LineAtSchema, words: z.array(z.string()) }),
+  z.strictObject({
+    note: z.literal("look_taken"),
+    at: LineAtSchema,
+    words: z.array(z.string()),
+    wrote: opt(LineAtSchema),
+  }),
 ]);
 export const SaveResultSchema: Schema<SaveResult> = z.union([
   z.strictObject({

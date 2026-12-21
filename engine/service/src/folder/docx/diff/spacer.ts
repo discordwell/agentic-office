@@ -17,7 +17,7 @@ const withWords = (e: Entry | undefined): BlockLine | null =>
     : null;
 
 /** The style of a line's paragraph: its tag's, its block's, else its marker's with no tag. */
-function styleOf(view: BaseView, line: BlockLine, heading: (level: number) => string): string {
+export function styleOf(view: BaseView, line: BlockLine, heading: (level: number) => string): string {
   const tag = tagOf(line.meta);
   if (tag !== null) return tag;
   const b = line.anchor === "new" ? undefined : view.entries.get(line.anchor)?.block;

@@ -1,8 +1,8 @@
 // What a new table looks like and where it may go. With `like`, or with no table yet in a file made like another whose
 // tables it can follow, it looks as that table does (table-like.ts). Otherwise it fits the document (table-fit.ts): the
 // style and borders of the document's tables, their cells' look, and widths across the text width from its content or as
-// stated; with no table, a table style the file defines and no table uses. Its first row is a header row, since an accessibility check asks a new table for
-// one. Its cells follow the table it follows, column by column (table-follow.ts); one with nothing to follow is
+// stated; with no table, a table style the file defines and no table uses. Its first row is a header row, since an
+// accessibility check asks a new table for one, but where it names no column (table-form.ts). Its cells follow the table it follows, column by column (table-follow.ts); one with nothing to follow is
 // finished as table-finish.ts says. A table that would touch another table or end its container gets a paragraph
 // beside it (newTablePlace).
 import type { AnchorId, NewBlock } from "@agentic-office/types";
@@ -30,13 +30,15 @@ import {
   type FitLook,
 } from "./table-fit.ts";
 import { tableStyleOf } from "./table-format.ts";
-import { cellRoom, headerShade, shadeMarkup } from "./table-finish.ts";
+import { CELL_ROOM, cellRoom, headerShade, shadeMarkup } from "./table-finish.ts";
 import { finishCells } from "./table-follow.ts";
+import { formWidths, noHead } from "./table-form.ts";
 import { likeLook, ownLook } from "./table-like.ts";
 import {
   autoWidth,
   fixedLayout,
   lookNote,
+  noFirstRow,
   source,
   textWidth,
   type NewLook,
@@ -175,25 +177,31 @@ export function lookOf(
     head: head === null ? null : { ...head, cell: tight(head.cell) },
   };
   const text = textWidth(c);
-  const weights = asked.widths ?? contentWeights(rows);
+  const weights =
+    asked.widths ?? formWidths(rows, fit, 2 * CELL_ROOM.left, text) ?? contentWeights(rows);
   const floors = wordFloors(rows, fit.points);
   const over = overBy(floors, text);
   // A style of the file's own with no table of it to follow is the look: ao's figure alignment stays out.
   const plain = style === null || follows || isWordTable(sheet, style);
-  const finish = finishCells(rows, true, follows ? { n, table: model } : null, plain);
+  const none = noHead(rows);
+  const header = none === null;
+  const finish = finishCells(rows, header, follows ? { n, table: model } : null, plain);
+  const says = header || asked.lined?.header === true;
+  const tblPr = ownProps(w, style, borders, over > 0, light ? cellRoom(w) : "");
   return found({
     look: {
-      tblPr: ownProps(w, style, borders, over > 0, light ? cellRoom(w) : ""),
+      tblPr: says ? tblPr : noFirstRow(tblPr),
       widths: fitted(weights, floors, text),
-      header: true,
+      header,
       cell: fit.cell,
       head: fit.head,
       cells: finish.cells,
     },
     note: lookNote(sheet, t, where, style, bordersText(shown), fit, model, over, {
-      shade: cells.head === null ? (shade ?? sameFill(fills)) : null,
+      shade: says && cells.head === null ? (shade ?? sameFill(fills)) : null,
       right: finish.right,
-      header: true,
+      header,
+      ...(none === null ? {} : { noHead: none }),
     }),
     ...named.value.added,
   });
@@ -259,18 +267,6 @@ function layoutLook(
     ),
     ...named.added,
   };
-}
-
-/** A table's properties with its style's first-row look off: tblLook's firstRow, and bit 0x0020 of its w:val. */
-export function noFirstRow(tblPr: string): string {
-  return tblPr.replace(/<((?:\w+:)?)tblLook\b[^>]*\/>/u, (look, ns: string) =>
-    look
-      .replace(new RegExp(`${ns}firstRow="[^"]*"`, "u"), `${ns}firstRow="0"`)
-      .replace(new RegExp(`${ns}val="([0-9A-Fa-f]{4})"`, "u"), (_, hex: string) => {
-        const bits = Number.parseInt(hex, 16) & ~0x0020;
-        return `${ns}val="${bits.toString(16).toUpperCase().padStart(4, "0")}"`;
-      }),
-  );
 }
 
 /** The fill every header cell the model shades holds, as the receipt says it; null where they differ or none does. */

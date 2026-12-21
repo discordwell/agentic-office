@@ -79,6 +79,10 @@ function fieldsOf(w: Written): LookFields | null {
   return Object.keys(out).length === 0 ? null : out;
 }
 
+/** What a text line's [ ] words ask of its paragraph's look; null for nothing. */
+export const metaLook = (meta: readonly string[]): LookFields | null =>
+  readLook(meta, false).look?.para ?? null;
+
 /** The meta of a line less its look words, and the look they ask for; null when it holds none. `table`: a table's line. */
 export function readLook(
   meta: readonly string[],
@@ -362,10 +366,14 @@ export function lookChange(
 
 /**
  * A new line's look on the block its insert makes, "@j": its paragraph's, its indent and tab words', then its words'
- * faces.
+ * faces; `under`: the space before that a table above it asks (after-table.ts), 0 for none.
  */
-export function newLookOps(e: Entry, j: number): DocOp[] {
-  const para = { ...e.look?.para, ...ownLookFields([], metaOf(e.line)) };
+export function newLookOps(e: Entry, j: number, under = 0): DocOp[] {
+  const para = {
+    ...(under > 0 ? { spaceBefore: under } : {}),
+    ...e.look?.para,
+    ...ownLookFields([], metaOf(e.line)),
+  };
   return [
     ...(Object.keys(para).length === 0 ? [] : [set(`@${j}` as AnchorId, para)]),
     ...(e.line.kind === "block" ? newFaceOps(e.line.meta, e.line.text, j) : []),

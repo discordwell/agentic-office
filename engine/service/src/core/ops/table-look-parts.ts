@@ -10,6 +10,7 @@ import { child, type Named, type WTable } from "../wml/index.ts";
 import { intAttr } from "../wml/names.ts";
 import { elementRange } from "../xml/index.ts";
 import type { FitLook } from "./table-fit.ts";
+import type { NoHead } from "./table-form.ts";
 import type { Context, Target } from "./targets.ts";
 
 /** US Letter less one-inch margins, in twentieths of a point: the text width when the section names none. */
@@ -51,6 +52,18 @@ export const autoWidth = (w: ReturnType<typeof wAt>): string =>
 export const fixedLayout = (w: ReturnType<typeof wAt>): string =>
   `<${w.el("tblLayout")} ${w.el("type")}="fixed"/>`;
 
+/** A table's properties with its style's first-row look off: tblLook's firstRow, and bit 0x0020 of its w:val. */
+export function noFirstRow(tblPr: string): string {
+  return tblPr.replace(/<((?:\w+:)?)tblLook\b[^>]*\/>/u, (look, ns: string) =>
+    look
+      .replace(new RegExp(`${ns}firstRow="[^"]*"`, "u"), `${ns}firstRow="0"`)
+      .replace(new RegExp(`${ns}val="([0-9A-Fa-f]{4})"`, "u"), (_, hex: string) => {
+        const bits = Number.parseInt(hex, 16) & ~0x0020;
+        return `${ns}val="${bits.toString(16).toUpperCase().padStart(4, "0")}"`;
+      }),
+  );
+}
+
 /** A look and the receipt's note on it. */
 export interface NewLook {
   readonly look: TableLook;
@@ -73,6 +86,8 @@ export interface Finish {
   readonly shade: string | null;
   readonly right: readonly number[];
   readonly header: boolean;
+  /** Why its first row is no header row, where its own words say so (table-form.ts). */
+  readonly noHead?: NoHead;
   /** Whose whole look it has: a table's of the document, or one's of the file the document was made like. */
   readonly whose?: "table" | "file";
 }
@@ -105,6 +120,7 @@ export function lookNote(
     ...(finish.shade === null ? {} : { shade: finish.shade }),
     ...(right.length === 0 ? {} : { right }),
     header: finish.header,
+    ...(finish.noHead === undefined ? {} : { noHead: finish.noHead }),
     ...(finish.whose === undefined ? {} : { whose: finish.whose }),
   };
 }

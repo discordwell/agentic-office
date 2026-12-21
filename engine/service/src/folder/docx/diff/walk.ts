@@ -28,6 +28,7 @@ import { keepOf, lastRowsKeep } from "./table-keep.ts";
 import { newTable, tableFields } from "./new-cells.ts";
 import { newTableLine } from "./table-line.ts";
 import { newTableCells } from "./moved-cells.ts";
+import { spaceUnder } from "./after-table.ts";
 import { apartOf, isTableLine, laysOut, partings, type Partings } from "./apart.ts";
 import { besideItem, placeOf } from "./place.ts";
 import { spacedLine } from "./spacer.ts";
@@ -51,6 +52,8 @@ class SeqWalk {
   private plan: SectionPlan = { links: new Map(), last: null };
   /** The end line's set_section, until the insert that makes the last part's first new block takes it. */
   private last: LastSetup | null = null;
+  /** The entry under the last new table of data, whose line stands off it (after-table.ts); -1: none. */
+  private under = -1;
   /** The empty lines that part two tables, and the tables' first lines after them (apart.ts). */
   private readonly parts: Partings;
 
@@ -278,6 +281,7 @@ class SeqWalk {
       const { tableStyle, ...rest } = line;
       const named = like !== null || tableStyle === undefined ? {} : { tableStyle };
       const parted = made.every((row) => row.some((cell) => cell.length > 1));
+      if (!layout) this.under = end;
       const shaped = layout
         ? { layout: true as const, ...(parted ? { parted: true as const } : {}), ...apart }
         : { ...keep, ...apart };
@@ -490,7 +494,9 @@ class SeqWalk {
       const text = made.block.text ?? "";
       const next = this.seq.entries[k + 1]?.line.at;
       const comments = carried(this.seq, e, blocks.length, text, this.sw.expressible, next);
-      formats.push(...made.formats, ...newLookOps(e, blocks.length), ...comments);
+      const under = this.under === k ? spaceUnder(this.view, this.seq.entries, k) : 0;
+      if (under > 0) this.out.notes.push({ note: "table_spaced", at: e.line.at });
+      formats.push(...made.formats, ...newLookOps(e, blocks.length, under), ...comments);
       blocks.push(made.block);
       slot.set(k, blocks.length - 1);
       at.push(e.line.at);
