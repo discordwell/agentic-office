@@ -56,16 +56,19 @@ const TELL = "say so in your reply";
 const READABLE = 6;
 
 /**
- * What the form made of one written field: a repair of the value, a cut, a smaller size. A field left `empty` draws
- * nothing, so no size or place of a drawn value is said of it.
+ * What the form made of one written field, shown as `after`: a repair of the value, a cut, a smaller size. A field
+ * left empty draws nothing, so no size or place of a drawn value is said of it.
  */
-function fieldNotes(a: PdfApplied, anchor: string, empty: boolean): string[] {
+function fieldNotes(a: PdfApplied, anchor: string, after: string): string[] {
+  const empty = after === '""';
+  // The value the file stores where it is not what was typed, and what was typed where the value shows otherwise.
   const repaired = a.notes.flatMap((n) =>
     "note" in n &&
     n.note === "pdf_repaired" &&
     RESHAPED.has(n.rule) &&
+    n.stored !== n.sent &&
     n.target.replace(/^\{|\}$/gu, "") === anchor
-      ? [`written as the form takes it, from "${n.sent}"`]
+      ? [`stored as "${n.stored}"${after === `"${short(n.sent)}"` ? "" : `, from "${n.sent}"`}`]
       : [],
   );
   const script = a.notes.some(
@@ -151,7 +154,7 @@ function fillLines(f: SaveFacts, a: PdfApplied): string[] {
   const out: string[] = [];
   for (const x of a.fields) {
     if (x.skipped) continue;
-    const notes = fieldNotes(a, x.anchor, shown(x.after) === '""');
+    const notes = fieldNotes(a, x.anchor, shown(x.after));
     out.push(
       `${named(f, x.anchor)}: ${shown(x.before)} → ${shown(x.after)}${notes.length === 0 ? "" : `; ${notes.join("; ")}`}`,
     );
