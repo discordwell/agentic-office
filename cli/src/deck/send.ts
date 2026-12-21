@@ -5,7 +5,7 @@
 // refused call drops the change its reason names and goes again; a reason that names none holds for every change of
 // the call. A deletion that waits for a line that takes what it deletes elsewhere is not sent once that line is
 // refused (waits.ts). A new text box refused beside an empty placeholder goes again after the new charts and pictures.
-import type { DeckApplied, RefusalReason } from "@agentic-office/contracts";
+import type { DeckApplied, PieceView, RefusalReason } from "@agentic-office/contracts";
 import { OPS_KEY, stepOf, TOOL_ORDER, type Change, type Step } from "./change.ts";
 import type { DeckTool, DeckTurn } from "./engine.ts";
 import { nameToken, pieceToken } from "./new-piece.ts";
@@ -162,7 +162,7 @@ async function call(
       st.written.push(...left);
       if (tool === "deck.slides") noteAdds(out, left, st.made);
       const add = left.length === 1 ? left[0] : undefined;
-      const piece = out.made.find((m) => m.kind === "piece");
+      const piece = out.made.find((m) => m.kind === "piece" || m.kind === "member");
       if (add?.makes !== undefined && add.at.line !== null && piece !== undefined)
         st.pieces.set(add.makes, {
           file: add.at.file,
@@ -307,6 +307,10 @@ interface PieceNames {
   readonly unknown: ReadonlyMap<string, string>;
 }
 
+/** A slide's pieces and the members inside them, at any depth. */
+const withMembers = (ps: readonly PieceView[]): PieceView[] =>
+  ps.flatMap((p) => [p, ...withMembers(p.children)]);
+
 /** The made pieces' anchors, and their names as a read of each one's slide gives them. */
 async function pieceNames(
   t: DeckTurn,
@@ -320,7 +324,7 @@ async function pieceNames(
       refused.set(n, `the read of its slide was refused: ${reasonOf(t, "deck.read", out)}`);
     else if ("projection" in out)
       for (const s of out.projection.slides)
-        for (const p of s.pieces) found.set(p.anchor, p.file.name);
+        for (const p of withMembers(s.pieces)) found.set(p.anchor, p.file.name);
   }
   const names = new Map<string, string>();
   const unknown = new Map<string, string>();

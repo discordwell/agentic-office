@@ -5,6 +5,7 @@ import type { PieceNode } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { noSize, TEXT_SIZE } from "./departs.ts";
 import { colourOf, TWO_WORDS, WORDS_ON } from "./diff-colours.ts";
+import { noColon } from "./last-words.ts";
 
 /** The key a new piece is known by until its add has made it: its line in the agent's file. */
 export const pieceKey = (file: string, line: number): string => `${line}@${file}`;
@@ -27,7 +28,7 @@ export interface NewPieceAt {
 export const SHOWN: RegExp = /^(?:fits\b|words drawn at |drawn )/u;
 
 /** A new text box's `text N pt`: its text's size, set once the box is made; none without one. */
-function boxSize(at: NewPieceAt, p: PieceNode, problems: Problem[]): Change[] {
+export function boxSize(at: NewPieceAt, p: PieceNode, problems: Problem[]): Change[] {
   const fact = p.facts.find((f) => /^text \d/u.test(f));
   if (fact === undefined) return [];
   const pt = TEXT_SIZE.exec(fact)?.[1];
@@ -101,6 +102,11 @@ export function boxFacts(
   problems: Problem[],
 ): Change[] | null {
   const where = { file: at.file, line: at.line, lines: at.lines };
+  const bare = p.paras.length === 0 ? noColon(p) : null;
+  if (bare !== null) {
+    problems.push({ at: where, why: bare });
+    return null;
+  }
   const other = p.facts.find((f) => !SHOWN.test(f) && !/^text \d/u.test(f) && !WORDS_ON.test(f));
   if (other !== undefined) {
     problems.push({

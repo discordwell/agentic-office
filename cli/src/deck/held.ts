@@ -74,9 +74,11 @@ interface Unmarked {
   readonly given: readonly Mark[];
 }
 const MARKED: Unmarked = { moved: [], given: [] };
-/** A line without the marks in `moved` that every one of its words carries, and without any `given` mark. */
+/**
+ * A line's words as a save writes them, however they are typed (`<b>Dogs</b>` as `**Dogs**`, `\\|` as `|`), without the
+ * marks in `moved` that every one of its words carries, and without any `given` mark.
+ */
 function bare(line: string, u: Unmarked): string {
-  if (u.moved.length === 0 && u.given.length === 0) return line;
   const { tokens } = parseInline(line);
   return markedText(tokens, [...new Set([...dropOf(tokens, u.moved), ...u.given])]);
 }

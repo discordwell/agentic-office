@@ -9,7 +9,8 @@ import { paragraphEdits, type PieceNode, type SlideDoc } from "@agentic-office/s
 import { blockLines } from "./blocks.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { nameOf } from "./kinds.ts";
-import { pieceKey, pieceToken, SHOWN } from "./new-piece.ts";
+import { noColon } from "./last-words.ts";
+import { nameToken, pieceKey, pieceToken, SHOWN } from "./new-piece.ts";
 
 interface CopyCtx {
   readonly file: string;
@@ -48,12 +49,14 @@ export function shapeCopy(c: CopyCtx, now: SlideDoc, p: PieceNode, problems: Pro
   };
   const b = p.box;
   if (b === null) return fail("give its line a box, `x … y … w … h …`");
+  const [texts, own] = [parasOf(p), parasOf(src)];
+  const bare = texts.length === 0 ? noColon(p) : null;
+  if (bare !== null) return fail(bare);
   const other = p.facts.filter((f) => !SHOWN.test(f) && !src.facts.includes(f));
   if (other.length > 0)
     return fail(
       `it takes that piece's look, so ${other.map(q).join(", ")} is no fact of its line; drop it, and change the copy's own line after this save`,
     );
-  const [texts, own] = [parasOf(p), parasOf(src)];
   const was = own.map(plain);
   const empty = texts.length === 0 && was.every((t) => t === "");
   if (!empty && (texts.length === 0 || (texts.length > 1 && texts.length !== was.length)))

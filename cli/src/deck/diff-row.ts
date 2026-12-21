@@ -2,15 +2,26 @@
 // adds that many pieces to the row the member ends, through the engine's row add (deck.place `row`): each new piece a
 // copy of the row's last a step on, the row keeping its span, and what is drawn against it in the group rescaled with
 // it. The row is the members of the member's size along its line. A line with a box of its own is a copy of the member
-// above it at that box, nothing else moved (deck.place `copy`).
-import { pieceHeadOf, type InchBox, type PieceNode } from "@agentic-office/service/ao/deck";
-import { change, q, sameInch, type Change, type Problem } from "./change.ts";
+// above it at that box, nothing else moved (deck.place `copy`), in that member's look but for the size and colours the
+// line gives, set once the copy is made. A line that gives no words after its `: `, or a fact no save writes, is
+// refused before anything is written.
+import { pieceHeadOf, type InchBox, type PieceHead, type PieceNode } from "@agentic-office/service/ao/deck";
+import { change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
+import { colourChanges } from "./diff-colours.ts";
+import { FACT, noColon } from "./last-words.ts";
+import { kindOf as factKind } from "./kept-line.ts";
+import { boxSize, nameToken, pieceKey, pieceToken, SHOWN } from "./new-piece.ts";
+import { boxText } from "./refits.ts";
 
 interface RowCtx {
   readonly file: string;
   readonly slide: string;
   /** Each piece's name in the file, by anchor. */
   readonly names: ReadonlyMap<string, string>;
+  /** deck.md's usual colours of a text piece, `words X on Y`, which a line that names none has. */
+  readonly usual: string | null;
+  /** What deck.md says is behind a text piece with no fill of its own. */
+  readonly behind: string | null;
 }
 
 /** The base's members of `m`'s size on its line, in order along it; empty when it has no neighbour so. */
@@ -56,6 +67,58 @@ function ownBox(text: string, members: readonly PieceNode[]): InchBox | null {
 
 const kindOf = (label: string): string => label.replace(/ ".*"$/u, "").trim();
 
+const holdsWords = (m: PieceNode): boolean =>
+  (m.text ?? "") !== "" || m.paras.some((x) => x.text !== "");
+
+/**
+ * Why a new line written as a piece's gives its piece no words: they stand after its last ` · `, with no colon, or
+ * nowhere, where the member it copies holds some. Null for a line of words alone, and for a copy of a wordless member.
+ */
+function wordless(head: PieceHead, above: PieceNode | undefined): string | null {
+  if (above === undefined || (head.box === null && kindOf(head.label) !== kindOf(above.label)))
+    return null;
+  const said = noColon(head);
+  if (said !== null || head.box === null || (head.text ?? "") !== "" || !holdsWords(above)) return said;
+  return `a new member is a copy of {${above.anchor ?? ""}}, the ${kindOf(above.label)} above it, which holds words, and this line gives none: write them after a colon, as \`… · ${boxText(head.box)}: words\``;
+}
+
+/**
+ * What a new member's line gives of its look that the member it copies does not have: its text's size, its words'
+ * colour and its fill, each set once the copy is made. Null where a fact is none a save writes, named in `problems`;
+ * a fact another member's line shows came with that line, and the copy keeps its own.
+ */
+function ownLook(
+  c: RowCtx,
+  at: At & { readonly line: number },
+  group: PieceNode,
+  above: PieceNode,
+  head: PieceHead,
+  problems: Problem[],
+): Change[] | null {
+  const own = head.facts.filter((f) => !SHOWN.test(f) && !above.facts.includes(f));
+  const [set, other] = [own.filter((f) => factKind(f) !== null), own.filter((f) => factKind(f) === null)];
+  const typed = other.filter((f) => !FACT.test(f) || !group.members.some((m) => m.facts.includes(f)));
+  if (typed.length > 0) {
+    problems.push({
+      at,
+      why: `a new member takes the look of {${above.anchor ?? ""}}, the ${kindOf(above.label)} above it, but for its own \`text N pt\` and \`words RRGGBB on RRGGBB\` (its words' colour and its fill), so ${typed.map(q).join(", ")} is no fact of its line: drop it`,
+    });
+    return null;
+  }
+  const key = pieceKey(c.file, at.line);
+  const target = { anchor: pieceToken(key), expect: nameToken(key), slide: c.slide };
+  const found: Problem[] = [];
+  const now = { ...above, facts: set };
+  const out = [
+    ...boxSize({ file: c.file, line: at.line, slide: c.slide, key }, now, found),
+    ...(set.some((f) => !/^text /u.test(f))
+      ? colourChanges(at, target, { base: above, now, usual: { words: c.usual, behind: c.behind } }, found)
+      : []),
+  ];
+  problems.push(...found);
+  return found.length > 0 ? null : out.map((x) => ({ ...x, after: key }));
+}
+
 /** Inside the box, to the hundredth of an inch the folder prints. */
 const within = (b: InchBox, g: InchBox): boolean =>
   b.x >= g.x - 0.005 &&
@@ -94,22 +157,22 @@ function boxedCopy(
     });
     return [];
   }
+  const look = ownLook(c, at, group, above, head, problems);
+  if (look === null) return [];
   const words = head.text ?? "";
-  const where = `x ${box.x.toFixed(2)} y ${box.y.toFixed(2)} w ${box.w.toFixed(2)} h ${box.h.toFixed(2)}`;
-  return [
-    change(
-      at,
-      `{${a}} takes a copy of {${from}} at ${where}${words === "" ? "" : `: ${q(words)}`}; nothing else moved`,
-      "deck.place",
-      {
-        targets: [{ anchor: from, expect: c.names.get(from) ?? "" }],
-        member: true,
-        copy: { x: box.x, y: box.y, w: box.w, h: box.h, ...(words === "" ? {} : { text: words }) },
-      },
-      [a, from],
-      c.slide,
-    ),
-  ];
+  const copy = change(
+    at,
+    `{${a}} takes a copy of {${from}} at ${boxText(box)}${words === "" ? "" : `: ${q(words)}`}; nothing else moved`,
+    "deck.place",
+    {
+      targets: [{ anchor: from, expect: c.names.get(from) ?? "" }],
+      member: true,
+      copy: { x: box.x, y: box.y, w: box.w, h: box.h, ...(words === "" ? {} : { text: words }) },
+    },
+    [a, from],
+    c.slide,
+  );
+  return [{ ...copy, makes: pieceKey(c.file, x.line) }, ...look];
 }
 
 export function rowAdds(c: RowCtx, base: PieceNode, now: PieceNode, problems: Problem[]): Change[] {
@@ -121,10 +184,26 @@ export function rowAdds(c: RowCtx, base: PieceNode, now: PieceNode, problems: Pr
       at: { file: c.file, line: x.line },
       why: `{${x.anchor ?? ""}} is no member of this group: leave the member's own anchor, or write a new line with none`,
     });
+  // The last new line with a box of its own, which a deeper line right under it is typed as a paragraph of.
+  let boxed: { readonly line: number; readonly level: number } | null = null;
   for (const x of now.paras.filter((p) => p.anchor === null)) {
+    if (boxed !== null && x.line === boxed.line + 1 && x.level > boxed.level) {
+      problems.push({
+        at: { file: c.file, line: x.line },
+        why: `a new member takes one paragraph, and this line stands under the new member on line ${boxed.line}: write its words on that line, after a \`↵\` for a line break, or, for a piece of its own, this line as far in as that one`,
+      });
+      continue;
+    }
+    boxed = null;
     const above = now.members.filter((m) => m.anchor !== null && m.line < x.line).at(-1);
+    const why = wordless(pieceHeadOf(x.text), above);
+    if (why !== null) {
+      problems.push({ at: { file: c.file, line: x.line }, why });
+      continue;
+    }
     const own = ownBox(x.text, now.members);
     if (own !== null) {
+      boxed = x;
       copies.push(...boxedCopy(c, now, above, x, own, problems));
       continue;
     }
