@@ -1,6 +1,8 @@
 // Lists written in body.md: "- " makes a bulleted item and "1. " a numbered one. A number or a bullet the agent typed
 // at the start of a line that becomes a real list item is dropped, since the document numbers the item, and the save
-// says so (label_dropped); a number typed in a form of its own, a) or (i), numbers its list in that form. A plain line
+// says so (label_dropped); a number typed in a form of its own, a) or (i), numbers its list in that form. A number typed
+// on a bulleted item, or a bullet on a numbered one, takes the item to a list of that kind (relist.ts has the other
+// ways to write it). A plain line
 // whose base starts with a typed number keeps the one it is written with as words: the document numbers by hand there.
 import type { InlineToken } from "@agentic-office/contracts";
 import { typedNumbers } from "../../../core/styles/typed-numbers.ts";
@@ -20,10 +22,11 @@ const HEADING_TAG = /^Heading [1-9]$/u;
 export const headingTagged = (line: { readonly meta: readonly string[] }): boolean =>
   line.meta.some((m) => HEADING_TAG.test(m));
 
-/** A list's kind as its computed label shows it; null for no label. */
+/** A list's kind as its computed label shows it, a lone "o" being Word's bullet one level in; null for no label. */
 export function kindOfLabel(label: string | null): ListKind | null {
   if (label === null || label.trim() === "") return null;
-  return /[0-9A-Za-z]/u.test(label) ? "number" : "bullet";
+  if (label === "o") return "bullet";
+  return /[\p{L}\p{N}]/u.test(label) ? "number" : "bullet";
 }
 
 /**
@@ -103,6 +106,18 @@ function retyped(line: BlockLine, base: BlockLine): ReturnType<typeof withoutTyp
   const typed = withoutTypedLabel(line.text);
   return typed === null || startOf(base.text).startsWith(typed.label) ? null : typed;
 }
+
+/** The label the item a line stands for shows, null for a line that is no item of the document. */
+export function shownLabel(e: Entry | undefined): string | null {
+  const b = e?.base?.block;
+  return b !== undefined && "list" in b ? (b.list?.label ?? null) : null;
+}
+
+/** Whether `kind` is another than that of the list an item of the document is in: it leaves that list for one of it. */
+export const turns = (e: Entry, kind: ListKind): boolean => {
+  const own = kindOfLabel(shownLabel(e));
+  return own !== null && own !== kind;
+};
 
 /** One letter and a dot, "J." or "e.": minutes and notes write it before a name or a word ("J. Patel", "E. coli"). */
 const LETTER_DOT = /^[A-Za-z]\.$/u;
@@ -185,9 +200,11 @@ function markOf(e: Entry): Mark | null {
   if (e.line.kind !== "block" || e.refused || e.line.marker?.m !== "item") return null;
   if (e.outline !== undefined) return null;
   const typed = typedOn(e);
-  const b = e.base?.block;
-  const shown = b !== undefined && "list" in b ? (b.list?.label ?? null) : null;
-  return { level: e.line.marker.level, label: typed?.label ?? shown, typed: typed !== null };
+  return {
+    level: e.line.marker.level,
+    label: typed?.label ?? shownLabel(e),
+    typed: typed !== null,
+  };
 }
 
 /** A new line's words without the spaces before them, which name no level where no marker or number follows them. */
@@ -203,7 +220,8 @@ function unindented(line: BlockLine): BlockLine {
  * Each line that becomes a list item, read as one: "1. " before a plain line's text makes it a numbered item, and a
  * typed number or bullet after "- " goes, since the document numbers the item. A number typed in place of an item's
  * ⟨1.⟩ goes too; typed in another form (a) for 1.), the item and those typed after it start a list in that form
- * (`reform`), as a new line typed so does. A lone letter and dot is words but in a run (inRun). Each is noted. A new
+ * (`reform`), as a new line typed so does; so do those typed with a number on a bulleted item, or with a bullet on a
+ * numbered one. A lone letter and dot is words but in a run (inRun). Each is noted. A new
  * plain line's spaces before its words are none of them (unindented).
  */
 export function readLists(seq: Seq, out: Sink): void {
@@ -212,7 +230,7 @@ export function readLists(seq: Seq, out: Sink): void {
     // A line an outline numbers was read already (outline.ts).
     if (e.line.kind !== "block" || e.refused || e.outline !== undefined) continue;
     const base = e.base?.line.kind === "block" ? e.base.line : null;
-    const numbered = numberedLine(e.line, base);
+    const numbered = base?.marker?.m === "item" ? null : numberedLine(e.line, base);
     if (numbered !== null) {
       const typed = withoutTypedLabel(e.line.text);
       e.line = numbered;
@@ -227,18 +245,18 @@ export function readLists(seq: Seq, out: Sink): void {
       continue;
     }
     // An item keeps its list's kind wherever its line goes; any other "- " line is bulleted.
-    const b = e.base?.block;
-    const own = b !== undefined && "list" in b ? (b.list?.label ?? null) : null;
+    const own = shownLabel(e);
     e.kind = kindOfLabel(own) ?? "bullet";
     const becomes = base === null || base.marker?.m !== "item";
     const typed = typedOn(e);
     if (typed === null || (LETTER_DOT.test(typed.label) && !inRun(marks, k))) continue;
     e.line = { ...e.line, text: typed.text };
     out.notes.push({ note: "label_dropped", at: e.line.at });
+    const turned = !becomes && turns(e, typed.kind);
     if (typed.kind === "number") e.typed = typed.label;
-    else if (becomes) e.bullet = true;
+    else if (becomes || turned) e.bullet = true;
     const form = typed.kind === "number" ? typedForm(typed.label) : undefined;
-    if (!becomes && (form === undefined || sameForm(form, own))) continue;
+    if (!becomes && !turned && (form === undefined || sameForm(form, own))) continue;
     e.kind = typed.kind;
     if (form !== undefined) e.numbers = form;
     if (!becomes) e.reform = true;

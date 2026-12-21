@@ -70,9 +70,12 @@ export function formPart(
   const anchor = p.ids[b] as AnchorId;
   const block = p.view.base.blocks.get(anchor)?.block;
   const shown = block !== undefined && "list" in block ? (block.list?.label ?? null) : null;
-  const ref: PartRef = { anchor, pending: null, form: now, number: typed ?? shown };
-  if (formKey(was) === formKey(now)) return ref;
-  const ops = formOps(p.view, anchor, { was, now }, { typed, before, run: p.runs[n] ?? null });
+  const turned = p.turned[n] ?? null;
+  const number = turned === "bullet" ? "•" : (typed ?? shown);
+  const ref: PartRef = { anchor, pending: null, form: now, number };
+  if (formKey(was) === formKey(now) && turned === null) return ref;
+  const item = { typed, before, run: p.runs[n] ?? null, turned };
+  const ops = formOps(p.view, anchor, { was, now }, item);
   if (ops.length > 0) out.change(key, { c: "format", anchor, at: p.at, ops });
   const joined = ops.flatMap((op) => (op.op === "set_list" ? [op.like ?? null] : []))[0] ?? null;
   return { ...ref, joined };

@@ -121,10 +121,11 @@ const plain = (tokens: readonly InlineToken[], notes: Notes): string =>
 
 /**
  * A row's cells as words, a cell's trailing empty paragraphs out: a last one taken out is emptied. A number typed
- * before a cell paragraph's words is no word on either side: typed, it makes a numbered item (diff/new-cells.ts).
+ * before a cell paragraph's words is no word on either side: typed, it makes a numbered item (diff/new-cells.ts), and
+ * so is a bullet, which makes a bulleted one (diff/cell-turned.ts).
  */
 const trimmed = (cell: string): string => cell.replace(/(?: ¶ )+$/u, "");
-const untyped = (words: string): string => words.replace(/^[0-9]{1,3}[.)] /u, "");
+const untyped = (words: string): string => words.replace(/^(?:[0-9]{1,3}[.)]|[•*]) /u, "");
 const cellsOf = (l: Extract<FolderLine, { kind: "row" }>, notes: Notes): string =>
   l.cells.map((c) => trimmed(c.map((p) => untyped(plain(p, notes))).join(" ¶ "))).join(" | ");
 

@@ -20,8 +20,10 @@ import {
   type Run,
 } from "./cell-new.ts";
 import { byHand, itemRuns, numberedParts, withNumber } from "./cell-numbers.ts";
+import { turnedParts } from "./cell-turned.ts";
 import type { CellPart, Collect } from "./collect.ts";
 import { printFace, shownFaces } from "./faces.ts";
+import type { ListKind } from "./lists.ts";
 import { cellLookFields } from "./own-look.ts";
 import type { PartHead } from "./line.ts";
 import type { Refusal } from "./problems.ts";
@@ -221,17 +223,26 @@ export interface CellPlace {
 /** A cell's place, each of the agent's paragraphs read with its typed number, an item's taken off (cell-numbers.ts). */
 export interface ReadCell extends CellPlace {
   readonly typed: readonly (string | null)[];
+  /** The kind of the list each item the cell has leaves its own for, null for one that stays (cell-turned.ts). */
+  readonly turned: readonly (ListKind | null)[];
   /** The run each stands in whose list a paragraph the cell has starts (cell-numbers.ts itemRuns). */
   readonly runs: readonly (ItemRun | null)[];
 }
 
-function readCell(p: CellPlace, pairs: readonly Pair[]): ReadCell {
-  const own = new Map(
-    pairs.flatMap(({ b, n }) => (b === null || n === null ? [] : [[n, p.ids[b] as AnchorId]])),
-  );
+function readCell(p: CellPlace, pairs: readonly Pair[], out: Collect): ReadCell {
+  const place = new Map(pairs.flatMap(({ b, n }) => (b === null || n === null ? [] : [[n, b]])));
+  const own = new Map([...place].map(([n, b]) => [n, p.ids[b] as AnchorId]));
   const ids = p.now.map((_, n) => own.get(n) ?? p.nowIds[n] ?? null);
+  const now = p.now.map((tokens, n) => ({ tokens, form: p.forms.now[n] ?? null }));
+  const had = p.now.map((_, n) => {
+    const b = place.get(n);
+    return b === undefined ? null : { tokens: p.base[b] ?? [], form: p.forms.base[b] ?? null };
+  });
+  const moved = p.nowIds.some((id, n) => id !== null && !own.has(n) && p.ids.includes(id));
+  const turned = turnedParts(now, had, moved);
+  if (turned.kept) out.notes.push({ note: "label_left_out", at: p.at });
   const read = numberedParts(
-    p.now.map((tokens, n) => ({ tokens, form: p.forms.now[n] ?? null })),
+    now.map((part, n) => turned.parts[n] ?? part),
     ids.map((id) => id !== null),
     byHand(p.view, ids),
   );
@@ -244,7 +255,8 @@ function readCell(p: CellPlace, pairs: readonly Pair[]): ReadCell {
     ...p,
     now: read.map((x) => x.tokens),
     forms: { base: p.forms.base, now: read.map((x) => x.form) },
-    typed: read.map((x) => x.typed),
+    typed: read.map((x, n) => turned.parts[n]?.typed ?? x.typed),
+    turned: p.now.map((_, n) => turned.parts[n]?.turned ?? null),
     runs: itemRuns(read, becomes, read.map((x, n) => ids[n] === null || (!own.has(n) && x.typed !== null))),
   };
 }
@@ -273,7 +285,7 @@ export function diffCell(
   };
   const was = p.base.map(tokensMatchText);
   const pairs = pairAnchored(p.ids, p.nowIds, was, p.now.map(tokensMatchText), text);
-  const read = readCell(p, pairs);
+  const read = readCell(p, pairs, out);
   for (const { b, n } of pairs) {
     if (n !== null) {
       const id = b === null ? null : (p.ids[b] ?? null);

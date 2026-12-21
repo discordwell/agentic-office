@@ -15,7 +15,7 @@ import { readRevision } from "../revisions/read/shape.ts";
 import { child, children, type Named, type Revision, type WPara } from "../wml/index.ts";
 import { toggleOn } from "../wml/names.ts";
 import { headLook, restyleTo, sheetWith, styleLines } from "./first-look.ts";
-import { itemStyle, joinStyle, newItemStyle } from "./item-style.ts";
+import { itemStyle, joinStyle, newItemStyle, turnedFrom } from "./item-style.ts";
 import { firstUse, withBuiltin } from "./first-use.ts";
 import { levelShown, likeList, listBeside, listsShown, styleList } from "./list-beside.ts";
 import { formatPlan, type FormatPlan } from "./format-plan.ts";
@@ -220,7 +220,9 @@ function resolveList(
   if (now !== null && now.listId === list.listId && now.level === level)
     return refuse(already(index));
   const source = like.value.block.source;
-  const style = joinStyle(sheet, p, source.k === "p" ? source.para.styleId : null);
+  const kind = kindAt(c.wdoc.numbering, sheet, list.listId, list.level);
+  const taken = source.k === "p" ? source.para.styleId : null;
+  const style = joinStyle(sheet, p, taken, turnedFrom(c, t, kind));
   return {
     ok: true,
     value: formatPlan(op, index, t, n, p, {

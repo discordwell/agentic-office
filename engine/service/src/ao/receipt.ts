@@ -179,6 +179,8 @@ const UNSAID = [
   "row_from_line",
   "header_row_gone",
   "label_dropped",
+  "label_left_out",
+  "list_tag_read",
   "table_replaced",
   "table_look_unset",
   "table_apart",
@@ -317,6 +319,15 @@ const listed = <T>(items: readonly T[], text: (x: T) => string, what: string): s
 /** A change line that says what the save did and no line asked: a table it widened, a paragraph it kept empty. */
 const unasked = (c: Shown): boolean =>
   (c.k === "op" && c.unasked === true) || (c.k === "deleted" && c.emptied === true);
+
+/** Why a save that read every edit wrote nothing. */
+function noneNeeded(notes: readonly FolderNote[]): string {
+  if (notes.some((n) => n.note === "label_left_out"))
+    return "nothing was written, since an item whose number is left out keeps it (below)";
+  return notes.some((n) => (OWN_LINES as readonly string[]).includes(n.note))
+    ? "nothing was written, since ao writes the lines you edited itself (below)"
+    : "no change was needed, since your edits are already as the file has them";
+}
 
 /** The first SHOWN change lines of what was asked, and every line of what no line asked; the rest counted. */
 function changeLines(lines: readonly Shown[]): string[] {
@@ -510,16 +521,13 @@ export function aoReceipt(
     ...unshownLines(r.unshown ?? []),
   ];
   const looks = [...noteLines(r.looks ?? [], lineOf, wasOf), ...said];
-  const own = r.notes.some((n) => (OWN_LINES as readonly string[]).includes(n.note));
+  const untold =
+    notWritten.length + putBack.length + moved.length === 0 &&
+    !r.notes.some((n) => n.note === "table_counted");
   const changed =
     r.changes === 0
       ? [
-          notWritten.length + putBack.length + moved.length === 0 &&
-          !r.notes.some((n) => n.note === "table_counted")
-            ? own
-              ? `${name}: nothing was written, since ao writes the lines you edited itself (below).`
-              : `${name}: no change was needed, since your edits are already as the file has them.`
-            : `${name}: nothing was written, since a save cannot write this save's edits (below).`,
+          `${name}: ${untold ? noneNeeded(r.notes) : "nothing was written, since a save cannot write this save's edits (below)"}.`,
           ...looks,
         ]
       : [

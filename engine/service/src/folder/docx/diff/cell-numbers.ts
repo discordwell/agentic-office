@@ -15,7 +15,7 @@ import type { Entry } from "./seq.ts";
 const NUMBER = /^[0-9]{1,3}[.)] /u;
 
 /** A paragraph of a cell as its line writes it. */
-interface Written {
+export interface Written {
   readonly tokens: readonly InlineToken[];
   readonly form: CellForm | null;
 }

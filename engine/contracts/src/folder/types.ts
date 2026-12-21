@@ -353,6 +353,10 @@ export type FolderNote =
         | "anchor_restored"
         | "anchor_twice_repaired"
         | "label_dropped"
+        /** A numbered item's line left its number out and said no more: the item keeps its list (diff/relist.ts). */
+        | "label_left_out"
+        /** A [List Number] or [List Bullet] the document has no such style for, read as an item (diff/relist.ts). */
+        | "list_tag_read"
         | "anchor_braces"
         | "moved_as_delete_insert"
         | "row_from_line"
@@ -485,6 +489,8 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
       "anchor_restored",
       "anchor_twice_repaired",
       "label_dropped",
+      "label_left_out",
+      "list_tag_read",
       "anchor_braces",
       "moved_as_delete_insert",
       "row_from_line",

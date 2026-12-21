@@ -22,6 +22,10 @@ export const OTHER_NOTES: {
   anchor_restored: "the retyped line took its anchor back",
   anchor_twice_repaired: "a copied anchor was taken off; the line is new",
   label_dropped: "the typed number was dropped; the document numbers the line",
+  label_left_out:
+    "the number left out was read as the list's own, so the item stays numbered: for a bullet write - • before its words",
+  list_tag_read:
+    "the document has no list style of that name, so the line was made an item of a list of that kind in the document's own look",
   anchor_braces: "the anchor was read as written",
   moved_as_delete_insert:
     "the moved line was saved as a deletion where it was and an insertion here",

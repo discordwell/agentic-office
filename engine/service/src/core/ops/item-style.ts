@@ -2,7 +2,13 @@
 // Paragraph for a Normal paragraph (itemStyle), the style of the items whose list it joins (joinStyle), or the look of
 // the document's own lists of the new list's kind and form (newItemStyle).
 import type { OwnList } from "@agentic-office/contracts";
-import { findStyle, headingLevel, paragraphStyleName, type StyleSheet } from "../styles/index.ts";
+import {
+  findStyle,
+  headingLevel,
+  paragraphStyleName,
+  styleNumbering,
+  type StyleSheet,
+} from "../styles/index.ts";
 import type { Definition } from "../styles/define.ts";
 import { builtinShown, builtinStyle, builtinXml } from "../styles/builtins.ts";
 import { formAt, kindAt, type ListKind } from "../styles/lists.ts";
@@ -38,13 +44,36 @@ export function itemStyle(sheet: StyleSheet, p: WPara): ItemStyle | null {
   return { id: built.id, shown: builtinShown(sheet, built), define, listParagraph: true };
 }
 
+/** Whether a style is one of lists, whichever their kind: List Paragraph, or one no heading's that numbers itself. */
+const ofLists = (sheet: StyleSheet, id: string | null): boolean =>
+  id !== null &&
+  headingLevel(sheet, id, null) === null &&
+  (paragraphStyleName(sheet, id) === "List Paragraph" ||
+    (styleNumbering(sheet, id)?.numId ?? null) !== null);
+
+/** Whether a paragraph is an item of a list of the other kind than `kind`, which it leaves for one of `kind`. */
+export function turnedFrom(c: Context, t: Target, kind: ListKind | null): boolean {
+  const list = t.block.body.k === "text" ? t.block.body.list : null;
+  if (list === null || kind === null) return false;
+  const now = kindAt(c.wdoc.numbering, c.wdoc.sheet, list.listId, list.level);
+  return now !== null && now !== kind;
+}
+
 /**
  * The style a Normal paragraph takes as it joins the list of an item of style `like`: that item's, so it looks like
- * the items it joins, unless that is the default or a heading's. Another style stays.
+ * the items it joins, unless that is the default or a heading's. Another style stays, but for one of lists on an item
+ * `turned` from the other kind.
  */
-export function joinStyle(sheet: StyleSheet, p: WPara, like: string | null): ItemStyle | null {
+export function joinStyle(
+  sheet: StyleSheet,
+  p: WPara,
+  like: string | null,
+  turned = false,
+): ItemStyle | null {
   const plain = sheet.defaultParagraph;
-  if ((p.styleId ?? plain) !== plain || like === null || like === plain) return null;
+  const id = p.styleId ?? plain;
+  if ((id !== plain && !(turned && ofLists(sheet, id))) || like === null) return null;
+  if (like === plain || like === id) return null;
   if (headingLevel(sheet, like, null) !== null) return null;
   return { id: like, shown: paragraphStyleName(sheet, like) };
 }
@@ -80,7 +109,8 @@ function itemsStyle(
  * has keep theirs (no style where theirs have none); with none of its kind, that of the items of `like`, the list of
  * the file the document was made like (list-beside.ts likeList), else the list style the file defines for it (List
  * Bullet, List Number); else none where the document's other items have none; else Word's
- * (itemStyle). Another style stays.
+ * (itemStyle). Another style stays, but for one of lists on an item turned from the other kind: it takes the style of
+ * the document's items of its new kind, or for a List Bullet with none, the file's List Number, else stays.
  */
 export function newItemStyle(
   c: Context,
@@ -92,16 +122,19 @@ export function newItemStyle(
 ): ItemStyle | null {
   const sheet = c.wdoc.sheet;
   const plain = sheet.defaultParagraph ?? "";
-  if ((p.styleId ?? plain) !== plain) return null;
+  const id = p.styleId ?? plain;
+  const listed = id !== plain && turnedFrom(c, t, kind) && ofLists(sheet, id);
+  if (id !== plain && !listed) return null;
   const own =
     (form === undefined ? undefined : itemsStyle(c, t, kind, form)) ??
     itemsStyle(c, t, kind) ??
     (like === null ? undefined : (like.style ?? plain));
   const word = itemStyle(sheet, p);
+  if (own === id) return null;
   if (own === undefined) {
-    const listed = findStyle(sheet, kind === "bullet" ? "List Bullet" : "List Number", "paragraph");
-    if (listed.ok)
-      return { id: listed.style.id, shown: paragraphStyleName(sheet, listed.style.id) };
+    if (listed && (styleNumbering(sheet, id)?.numId ?? null) === null) return null;
+    const style = findStyle(sheet, kind === "bullet" ? "List Bullet" : "List Number", "paragraph");
+    if (style.ok) return { id: style.style.id, shown: paragraphStyleName(sheet, style.style.id) };
     return itemsStyle(c, t, null) === plain ? null : word;
   }
   if (own === plain) return null;

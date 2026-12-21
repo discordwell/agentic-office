@@ -197,6 +197,23 @@ function listOf(
   return { kind, level: level - 1, ...(numbers === undefined ? {} : { numbers }) };
 }
 
+/** The list an item leaves its own for (cell-turned.ts): that of the paragraph before it, where it goes on, else its own. */
+function turnedList(
+  view: BaseView,
+  item: Pick<NewPart, "typed" | "before">,
+  kind: ListKind,
+  level: number,
+): Pick<SetList, "like" | "kind" | "level" | "numbers"> {
+  const { typed, before } = item;
+  const same = itemLevel(before?.form) === level && kindOfLabel(before?.number ?? null) === kind;
+  const goes = same && (kind === "bullet" || followsOn(before?.number ?? null, typed ?? ""));
+  const join = goes ? (before?.joined ?? before?.anchor ?? before?.pending ?? null) : null;
+  const like = join ?? (kind === "bullet" ? bulletOf(view, level) : null);
+  if (like !== null) return { like, level: level - 1 };
+  const numbers = kind === "number" && typed !== null ? typedForm(typed) : undefined;
+  return { kind, level: level - 1, ...(numbers === undefined ? {} : { numbers }) };
+}
+
 /** A paragraph's look a moved one keeps, as its line shows it: its spacing, keeps, alignment, indent and tabs. */
 function lookOps(view: BaseView, from: AnchorId, self: AnchorId): DocOp[] {
   const line = view.entries.get(from)?.line;
@@ -319,13 +336,16 @@ export function usedBy(plan: PartPlan): AnchorId[] {
 
 /**
  * A paired paragraph's form changed: its style, then its list, as a body line's (block.ts partOps). `item`: the number
- * typed before its words that makes it an item, the paragraph before it, and its run.
+ * typed before its words that makes it an item, the paragraph before it, its run, and the kind of the list it leaves
+ * its own for.
  */
 export function formOps(
   view: BaseView,
   anchor: AnchorId,
   forms: { readonly was: CellForm | null; readonly now: CellForm | null },
-  item: Pick<NewPart, "typed" | "before" | "run">,
+  { turned, ...item }: Pick<NewPart, "typed" | "before" | "run"> & {
+    readonly turned: ListKind | null;
+  },
 ): DocOp[] {
   const { was, now } = forms;
   const ops: DocOp[] = [];
@@ -346,7 +366,9 @@ export function formOps(
       ...item,
     };
     ops.push({ op: "set_list", anchor, ...listOf(view, part, isItem) });
-  } else if (wasItem !== null && isItem !== null && wasItem !== isItem)
+  } else if (wasItem !== null && isItem !== null && turned !== null)
+    ops.push({ op: "set_list", anchor, ...turnedList(view, item, turned, isItem) });
+  else if (wasItem !== null && isItem !== null && wasItem !== isItem)
     ops.push({ op: "set_list", anchor, level: isItem - 1 });
   return ops;
 }

@@ -3,6 +3,7 @@
 // items that stand one after another in one list both before the save and after it.
 import type { FolderBase, FolderNote, RenumberedItem } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
+import { kindOfLabel } from "../docx/diff/index.ts";
 
 interface Item {
   readonly anchor: AnchorId;
@@ -17,7 +18,7 @@ function numbered(base: FolderBase): Map<AnchorId, Item> {
   const out = new Map<AnchorId, Item>();
   for (const [anchor, { block }] of base.blocks) {
     const list = "text" in block ? block.list : null;
-    if (list === null || list.label === null || !/[\p{L}\p{N}]/u.test(list.label)) continue;
+    if (list === null || list.label === null || kindOfLabel(list.label) !== "number") continue;
     out.set(anchor, { anchor, label: list.label, list: list.listId, nth: out.size });
   }
   return out;

@@ -29,10 +29,11 @@ const blockOf = (e: Entry | undefined, moved: boolean) =>
 
 /**
  * Whether item line `e`, as written, joins a list whose item shows `label`: a "- " line any list, as it is how every
- * item reads; a numbered line only one numbered in its typed form, "1." for a bare number, so a typed number never
- * joins bullets or a list of another form.
+ * item reads, but for an item leaving a numbered list for bullets (`reform`); a numbered line only one numbered in its
+ * typed form, "1." for a bare number, so a typed number never joins bullets or a list of another form.
  */
 function fits(e: Entry | undefined, label: string | null): boolean {
+  if (e?.reform === true && e.kind === "bullet") return kindOfLabel(label) === "bullet";
   return (e?.kind ?? "bullet") === "bullet" || sameForm(e?.numbers ?? "1.", label);
 }
 
@@ -166,7 +167,7 @@ function bulletLike(
   moved: boolean,
 ): AnchorId | null {
   for (const k of outward(seq.length, index, false)) {
-    const b = blockOf(seq[k], moved);
+    const b = seq[k]?.reform === true ? undefined : blockOf(seq[k], moved);
     if (b?.kind !== "list_item" || b.inCell !== null || (b.list?.level ?? 0) !== level - 1)
       continue;
     if (kindOfLabel(b.list?.label ?? null) === "bullet") return b.anchor;
@@ -202,12 +203,22 @@ export function listPlan(
   if (own !== null) return { like: own };
   const bullet = kind === "bullet" ? bulletLike(seq, index, level, moved) : null;
   if (bullet !== null) return { like: bullet };
-  const run =
-    numbers === undefined ? itemRun(seq, index, level, moved) : formRun(seq, index, level, numbers);
+  const run = (
+    numbers === undefined ? itemRun(seq, index, level, moved) : formRun(seq, index, level, numbers)
+  ).filter((k) => k === index || turnsWith(seq[k], seq[index]));
   const first = run.find((k) => seq[k]?.base !== null) ?? run[0] ?? index;
   if (first !== index) return viaFirst(seq, first, index, moved);
   return numbers === undefined ? { start: kind } : { start: kind, numbers };
 }
+
+/**
+ * Whether an item that leaves its list for one of the other kind (`reform`) may start that list with line `e` of its
+ * run: not with an item that stays in its own list, as a numbered item over bullets made of the ones under it, nor with
+ * one of another kind. Any other line may.
+ */
+const turnsWith = (e: Entry | undefined, item: Entry | undefined): boolean =>
+  item?.reform !== true ||
+  (e?.kind === item.kind && (e?.reform === true || e?.base?.block.kind !== "list_item"));
 
 /** The kind a new item line was typed as: a number, a bullet sign, or null for a bare "- ", which any list takes. */
 const typedKind = (e: Entry | undefined): ListKind | null =>
@@ -289,6 +300,7 @@ function itemAbove(seq: readonly Entry[], index: number, level: number): number 
 /** The number an item line shows: the one typed on it, else its list's label in the document. */
 export function numberOf(e: Entry | undefined, moved: boolean): string | null {
   if (e?.typed !== undefined) return e.typed;
+  if (e?.reform === true && e.kind === "bullet") return "•";
   const b = blockOf(e, moved);
   return b?.kind === "list_item" ? (b.list?.label ?? null) : null;
 }

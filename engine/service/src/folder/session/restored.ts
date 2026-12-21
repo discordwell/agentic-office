@@ -150,6 +150,13 @@ export function labelsKept(d: ReadDoc): Set<string> {
   return new Set(kept.map(([at]) => at));
 }
 
-/** The notes a save's result says: a label_dropped one only where the saved line does not show the label typed. */
-export const saidNotes = (notes: readonly FolderNote[], shown: ReadonlySet<string>): FolderNote[] =>
-  notes.filter((n) => n.note !== "label_dropped" || !shown.has(key(n.at)));
+/**
+ * The notes a save's result says: a label_dropped one only where the saved line does not show the label typed, and
+ * none where a list style's tag gave the line its label (diff/relist.ts).
+ */
+export function saidNotes(notes: readonly FolderNote[], shown: ReadonlySet<string>): FolderNote[] {
+  const tagged = new Set(notes.flatMap((n) => (n.note === "list_tag_read" ? [key(n.at)] : [])));
+  return notes.filter(
+    (n) => n.note !== "label_dropped" || !(shown.has(key(n.at)) || tagged.has(key(n.at))),
+  );
+}
