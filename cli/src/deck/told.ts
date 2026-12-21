@@ -11,6 +11,7 @@ import type { Said } from "../verbs.ts";
 import { bandLines, spaceOnce } from "./bands.ts";
 import { chartFitLines } from "./chart-fit.ts";
 import type { FolderDiff } from "./diff-deck.ts";
+import { heldAtOpen } from "./faults.ts";
 import type { DeckBase, Layout } from "./folder.ts";
 import type { Already, Respelled } from "./held.ts";
 import { lookalikeLines } from "./lookalike.ts";
@@ -68,6 +69,7 @@ export function told(
           (s) => [s.anchor, { file: s.file, text: layout.files.get(s.file)?.text ?? "" }] as const,
         ),
     ),
+    heldAtOpen(p),
   );
   const once = spaceOnce(x.failed.length > 0 ? [] : flags, bands);
   const receipt = deckReceipt({

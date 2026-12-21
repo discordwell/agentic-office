@@ -11,6 +11,7 @@ import { z } from "zod";
 import { readJson, writeAtomic, type Paths } from "@agentic-office/host/state";
 import type { DeckBase } from "./folder.ts";
 import { largestByKey, overlapsIn, reachOf, type Overlap } from "./overlaps.ts";
+import { flagsOf } from "./receipt.ts";
 import { lineMoreIn } from "./unsure.ts";
 
 interface Found extends Overlap {
@@ -133,16 +134,90 @@ const faultsIn = (text: string): Found[] => [
 const sizesOf = (b: DeckBase): Map<string, number | null> =>
   largestByKey(b.slides.flatMap((s) => faultsIn(b.files[s.file] ?? "")));
 
+/** A box's size, its text's size, insets and autofit: with its words, what decides whether they fit it. */
+const FIT_FACT = /^(?:text \d|inset |autofit )/u;
+const BOX = /^x [\d.-]+ y [\d.-]+ (w [\d.]+ h [\d.]+)$/u;
+
+/**
+ * Each piece's words and the facts their fit turns on, by its anchor: an overflow of a piece whose these are as they
+ * were at open was the deck's own then, though ao open measured none.
+ */
+function fitsOf(text: string): Map<string, string> {
+  const out = new Map<string, string>();
+  let at: { readonly anchor: string; readonly depth: number; readonly parts: string[] } | null = null;
+  for (const l of [...text.split("\n"), ""]) {
+    const depth = l.length - l.trimStart().length;
+    const m = PIECE.exec(l);
+    if (m === null && at !== null && depth > at.depth) {
+      if (!l.trimStart().startsWith("⚑")) at.parts.push(l.trim());
+      continue;
+    }
+    if (at !== null) out.set(at.anchor, at.parts.join("\n"));
+    at = null;
+    if (m === null) continue;
+    const [head = "", ...words] = l.split(": ");
+    const facts = head
+      .split(" · ")
+      .flatMap((f) => [BOX.exec(f)?.[1] ?? (FIT_FACT.test(f) ? f : null)].filter((x) => x !== null));
+    at = { anchor: m[2] ?? "", depth, parts: [...facts, words.join(": ")] };
+  }
+  return out;
+}
+
+/** A ⚑ line, keyed `{anchor} label ⚑ words` as flagsOf keys it, as one fault: its words with each figure as #, and the inches it names first. */
+function flagFault(key: string): { readonly kind: string; readonly by: number | null } {
+  const at = Math.max(0, key.indexOf("⚑"));
+  const flag = key.slice(at);
+  const by = /(\d+\.\d\d) in\b/u.exec(flag)?.[1];
+  return { kind: `${key.slice(0, at)}${flag.replace(/\d[\d,.]*/gu, "#")}`, by: by === undefined ? null : Number(by) };
+}
+
+const Sized = z.array(z.tuple([z.string(), z.nullable(z.number())]));
 const OpenedSchema = z.strictObject({
   schema: z.literal(1),
-  faults: z.array(z.tuple([z.string(), z.nullable(z.number())])),
+  faults: Sized,
+  /** Each ⚑ by its slide's anchor and its kind on its piece (flagFault), with the inches it names. */
+  flags: z.optional(Sized),
+  /** Each piece's fitsOf. */
+  fits: z.optional(z.array(z.tuple([z.string(), z.string()]))),
 });
 const openedPath = (p: Paths): string => join(p.state, "deck-opened.json");
 
-/** The faults of the deck as ao open laid it out, kept until the folder is closed: the first open's stay. */
+/** The faults and ⚑ of the deck as ao open laid it out, kept until the folder is closed: the first open's stay. */
 export function keepOpened(p: Paths, b: DeckBase): void {
   if (existsSync(openedPath(p))) return;
-  writeAtomic(openedPath(p), `${JSON.stringify({ schema: 1, faults: [...sizesOf(b)] })}\n`);
+  const flags = largestByKey(
+    b.slides.flatMap((s) =>
+      [...flagsOf(b.files[s.file] ?? "").keys()].map((k) => {
+        const f = flagFault(k);
+        return { key: `${s.anchor} ${f.kind}`, size: f.by };
+      }),
+    ),
+  );
+  const fits = b.slides.flatMap((s) => [...fitsOf(b.files[s.file] ?? "")]);
+  writeAtomic(openedPath(p), `${JSON.stringify({ schema: 1, faults: [...sizesOf(b)], flags: [...flags], fits })}\n`);
+}
+
+/** Whether an overflow keyed by its piece's anchor is one ao open's deck had: the piece's words and box as then. */
+const overflowAtOpen = (fits: ReadonlyMap<string, string>, anchor: string, now: string): boolean =>
+  fits.has(anchor) && fits.get(anchor) === fitsOf(now).get(anchor);
+
+/**
+ * Whether a ⚑ line of a slide's file now (keyed as flagsOf keys it) is one the deck had at ao open: on that piece, of
+ * that kind and as far or less, or an overflow of a piece whose words and box are as they were then.
+ */
+export function heldAtOpen(p: Paths): (slide: string, key: string, now: string) => boolean {
+  const o = readJson(openedPath(p), OpenedSchema);
+  const flags = new Map(o?.flags ?? []);
+  const fits = new Map(o?.fits ?? []);
+  return (slide, key, now) => {
+    const f = flagFault(key);
+    const was = flags.get(`${slide} ${f.kind}`);
+    if (was !== undefined && (was === null || f.by === null || f.by - was < 0.01)) return true;
+    const anchor = /^\{([a-z0-9]+)\} /u.exec(key)?.[1];
+    const flag = key.slice(Math.max(0, key.indexOf("⚑")));
+    return anchor !== undefined && OVERFLOW.test(flag) && overflowAtOpen(fits, anchor, now);
+  };
 }
 
 /** The mark of a fault the file had at open: how much worse it is now, or null when it is not. */
@@ -169,10 +244,14 @@ export function stillOpen(
   lost: readonly string[],
 ): string[] {
   keepOpened(p, before);
-  const had = new Map(readJson(openedPath(p), OpenedSchema)?.faults ?? []);
+  const opened = readJson(openedPath(p), OpenedSchema);
+  const had = new Map(opened?.faults ?? []);
+  const fits = new Map(opened?.fits ?? []);
   const lines = now.slides.flatMap((s) =>
     faultsIn(now.files[s.file] ?? "").flatMap((f) => {
-      const was = had.get(f.key);
+      const [anchor = "", kind] = f.key.split(">");
+      const own = (kind === "overflows" || kind === "may overflow") && overflowAtOpen(fits, anchor, now.files[s.file] ?? "");
+      const was = had.has(f.key) ? (had.get(f.key) ?? null) : own ? f.size : undefined;
       const mark = was === undefined ? "" : worse(was, f.size);
       return mark === null ? [] : [`- ${s.file} line ${f.line} ${f.piece}: ${f.text}${mark}`];
     }),

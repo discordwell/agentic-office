@@ -11,7 +11,7 @@ const LISTED = 30;
 const where = (at: At): string => (at.line === null ? at.file : `${at.file} line ${at.line}`);
 
 /** The ⚑ lines of a slide file, with the piece line each sits under. */
-function flagsOf(text: string): Map<string, string> {
+export function flagsOf(text: string): Map<string, string> {
   const out = new Map<string, string>();
   let piece = "";
   text.split("\n").forEach((l, i) => {
@@ -25,18 +25,19 @@ function flagsOf(text: string): Map<string, string> {
 }
 
 /**
- * The ⚑ lines on the touched slides' new files that their files before the save did not hold; an overlap is named
- * with the others on its slide (overlaps.ts).
+ * The ⚑ lines on the touched slides' new files that their files before the save did not hold, nor the deck at ao open
+ * (`atOpen`, faults.ts); an overlap is named with the others on its slide (overlaps.ts).
  */
 export function newFlags(
   before: ReadonlyMap<string, string>,
   after: ReadonlyMap<string, { readonly file: string; readonly text: string }>,
+  atOpen: (slide: string, key: string, now: string) => boolean,
 ): SlideSaid[] {
   const out: SlideSaid[] = [];
   for (const [slide, now] of after) {
     const had = flagsOf(before.get(slide) ?? "");
     for (const [key, line] of flagsOf(now.text))
-      if (!had.has(key) && !line.includes(": ⚑ in front of "))
+      if (!had.has(key) && !line.includes(": ⚑ in front of ") && !atOpen(slide, key, now.text))
         out.push({ anchor: slide, line: `- ${now.file} ${line}` });
   }
   return out;
