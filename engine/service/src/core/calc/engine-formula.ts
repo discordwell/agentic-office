@@ -5,6 +5,7 @@ import { expressionOf, tokenizeFormula } from "../formula/index.ts";
 import type { WorkbookModel } from "../sml/index.ts";
 import { keyOf } from "./cells.ts";
 import { criteriaRules } from "./criteria-engine.ts";
+import { textRules } from "./join-engine.ts";
 import { LookupRules } from "./lookup-engine.ts";
 import { LookupReader } from "./lookups.ts";
 import { xlookup, xmatch } from "./next-lookup.ts";
@@ -12,7 +13,7 @@ import { operator } from "./operators.ts";
 import { Rewriting, type Rule, type Rules } from "./rewriting.ts";
 import { Places } from "./sources.ts";
 
-/** An operator that a bracket beside it may be handed otherwise for. */
+/** An operator that a bracket beside it, or a number it joins, may be handed otherwise for. */
 const OPERATORS = String.raw`[&%]|\)\s*[<>=]|[<>=]\s*\(`;
 
 export class EngineFormulas {
@@ -34,6 +35,7 @@ export class EngineFormulas {
       ["HLOOKUP", lookup],
       ["XMATCH", xmatch],
       ["XLOOKUP", xlookup],
+      ...textRules,
     ]);
     this.#rules = { calls, operator };
     this.#mayHold = new RegExp(`${OPERATORS}|\\b(?:${[...calls.keys()].join("|")})\\s*\\(`, "iu");

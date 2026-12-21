@@ -3,6 +3,7 @@
 // ">=m" and the other way round, reads no "50%", "$20" or "9:00" as a number, and matches a text of nothing with "=".
 // A criterion it works out otherwise than Excel is handed as others that it works out alike, each cell meeting one.
 import type { FormulaNode, Tokens } from "../formula/index.ts";
+import { fifteen } from "./number-text.ts";
 import type { Rewriting } from "./rewriting.ts";
 import { inner, literalValue } from "./sources.ts";
 import { readText, type ReadContext } from "./text-reading.ts";
@@ -85,8 +86,8 @@ const isWord = (v: string): string =>
 function comparison(op: Compare, value: string, name: () => string): Criterion {
   const v = name();
   const names = [v, value];
-  // A text of a number compares as the number, where the engine reads one.
-  const number = `IF(ISTEXT(${v}),IFERROR(VALUE(${v}),${v}),${v})`;
+  // A number compares by its 15 digits, and a text of a number as the number, where the engine reads one.
+  const number = `IF(ISNUMBER(${v}),${fifteen(v)},IF(ISTEXT(${v}),IFERROR(VALUE(${v}),${v}),${v}))`;
   const turned = TURNED[op];
   const sign = turned === undefined ? `"${op}"` : `IF(${isWord(v)}=1,"${turned}","${op}")`;
   const ways = [[`${sign}&${number}`]];
@@ -126,5 +127,5 @@ export function criterionOf(n: FormulaNode, r: Rewriting, cx: ReadContext): Crit
     return ways === null ? null : { ways, when: null, names: [] };
   }
   if (word !== null) return null;
-  return by.op === "<" || by.op === ">" ? null : comparison(by.op, r.text(by.value), () => r.name());
+  return comparison(by.op, r.text(by.value), () => r.name());
 }
