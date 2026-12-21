@@ -38,6 +38,7 @@ import {
   laidOutNow,
   nowText,
   readBase,
+  isOwnWrite,
   unsavedOf,
   writeLayout,
   type XlsxBase,
@@ -105,7 +106,9 @@ export async function xlsxOpen(
   } else {
     writeLayout(p, now.version, now.layout);
     if (base !== null)
-      first = `${p.name} changed on disk since the folder was laid out: the folder now holds the file as it is${edits.length === 0 ? "" : `, and your edits in ${edits.join(", ")} were not kept: make them again`}.`;
+      first = isOwnWrite(p, now.version)
+        ? `${p.name} was written by the save that was ended: the folder now holds the file as that save wrote it${edits.length === 0 ? "" : `, with your edits in ${edits.join(", ")}`}. An edit made after that save started is not in it.`
+        : `${p.name} changed on disk since the folder was laid out: the folder now holds the file as it is${edits.length === 0 ? "" : `, and your edits in ${edits.join(", ")} were not kept: make them again`}.`;
   }
   const head = [first, worked].filter((x) => x !== null);
   return said(0, ...head, ...openedLines(p, now.layout));

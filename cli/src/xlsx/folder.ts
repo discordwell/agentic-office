@@ -1,7 +1,7 @@
 // A workbook's folder on disk: the laid-out files, and as the base in the state folder the version they were laid
 // out from and each file's text, so a save knows what the agent changed. A save lays the base version out again for
 // each line's key: a layout is the same for the same bytes.
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { VersionIdSchema } from "@agentic-office/contracts";
 import type { VersionId } from "@agentic-office/types";
@@ -47,6 +47,29 @@ export function writeLayout(
   writeFiles(p.folder, layout.files, keep);
   const files = Object.fromEntries([...layout.files].map(([path, f]) => [path, f.text]));
   writeAtomic(basePath(p), `${JSON.stringify({ schema: 1, version, files })}\n`);
+}
+
+/**
+ * The version of the file that a save of this folder wrote when it was ended before it laid the folder out again: the
+ * file then holds the folder's edits, though it is no longer the file the folder was laid out from.
+ */
+const ownWritePath = (p: Paths): string => join(p.state, "own-write.json");
+const OwnWriteSchema = z.strictObject({ version: z.string() });
+
+export function noteOwnWrite(p: Paths, version: string): void {
+  writeAtomic(ownWritePath(p), `${JSON.stringify({ version })}\n`);
+}
+
+/** Whether the file at `version` is the one an ended save of this folder wrote; read once. */
+export function isOwnWrite(p: Paths, version: string): boolean {
+  let noted: string | null = null;
+  try {
+    noted = readJson(ownWritePath(p), OwnWriteSchema)?.version ?? null;
+  } catch {
+    // A note that does not parse says nothing.
+  }
+  rmSync(ownWritePath(p), { force: true });
+  return noted === version;
 }
 
 /** The files the agent changed or added since the layout. */

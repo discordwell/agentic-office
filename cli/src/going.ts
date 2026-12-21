@@ -43,7 +43,7 @@ import { versionAt } from "@agentic-office/host/door";
 import { LIMIT_VAR, type Limit } from "./limit.ts";
 import { pathsOf, writeAtomic } from "@agentic-office/host/state";
 import type { Said } from "./verbs.ts";
-import { readBase } from "./xlsx/folder.ts";
+import { noteOwnWrite, readBase } from "./xlsx/folder.ts";
 
 /** Set in a worker's environment to the folder its answer goes to. */
 export const WORKER_VAR = "AO_SAVE_WORKER";
@@ -217,6 +217,7 @@ async function lost(file: string, dir: string, run: Run | null): Promise<Said> {
   const whole = run !== null && !existsSync(join(dir, "answer.json"));
   const wrote = run !== null ? wroteSince(file, run) : (mark?.wrote ?? written(file));
   const laidOut = !written(file);
+  if (wrote && !laidOut) noteOwnWrite(p, versionAt(p.file));
   if (whole && !(wrote && laidOut)) return said(1, endedText(p.name, wrote, logOf(dir)));
   const start = whole
     ? `The save of ${p.name} was ended after it wrote the file and laid the folder out, before it gave its receipt`

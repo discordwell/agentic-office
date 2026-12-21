@@ -1,7 +1,8 @@
 // The record a workbook's going save keeps beside the workbook holds no later command: one a crash cut short, an empty
 // one or one of another shape is a save that ended, said in a sentence and removed, and the command does its work. A
 // record that names a process which is not the save is not waited on, and no answer names that process to stop. Two
-// commands that wait on one save both get its receipt. A save ended after it wrote the file is said so, once.
+// commands that wait on one save both get its receipt. A save ended after it wrote the file is said so, once, and the
+// folder laid out from the file is said to hold the edits that save took, not to have lost them.
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -198,7 +199,7 @@ it(
 );
 
 it(
-  "says once that a save ended after it wrote the file",
+  "says once that a save ended after it wrote the file, and ao open says the folder holds the edits that save took",
   async () => {
     const { file, call } = await longSave("1");
     const before = statSync(file).ino;
@@ -213,6 +214,10 @@ it(
     expect(out.text).toMatch(/^The save of Strata\.xlsx was ended after it wrote the file/mu);
     expect(out.text).not.toMatch(/before (it|that call) wrote anything/u);
     expect(out.text.match(/^(The save of Strata\.xlsx|ao) was ended/gmu)).toHaveLength(1);
+    expect(out.text).not.toMatch(/were not kept|make them again/u);
+    expect(out.text).toMatch(
+      /^Strata\.xlsx was written by the save that was ended: the folder now holds the file as that save wrote it, with your edits in /mu,
+    );
     expect(rowOf(file, "R6")).toBe(8);
     const again = await shell(["save", file], ENV);
     expect(inserts(again.text)).toBe(0);
