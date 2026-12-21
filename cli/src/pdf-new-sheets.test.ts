@@ -1,6 +1,6 @@
 // A workbook drawn as PDF pages, seen through a converter that keeps the copy it is handed and answers with pages
-// bookmarked a sheet each, as LibreOffice's are: the copy prints the visible sheets or the ones named, a wide sheet
-// one page wide unless asked as set; each sheet's pages are counted by its bookmark; hidden and empty sheets and
+// bookmarked a sheet each, as LibreOffice's are: the copy prints the visible sheets or the ones named, each one
+// page wide unless asked as set; each sheet's pages are counted by its bookmark; hidden and empty sheets and
 // formulas with no stored value are told; a sheet the workbook lacks is refused before anything is drawn.
 import { describe, expect, it } from "vitest";
 import type { ConvertInput, OfficeConverter } from "@agentic-office/contracts/render";
@@ -54,17 +54,17 @@ function copied(bytes: Uint8Array | undefined): Record<string, string> {
 }
 
 describe("a workbook drawn as pages", () => {
-  it("prints its visible sheets, the wide one fitted, and counts each sheet's pages by its bookmark", async () => {
+  it("prints its visible sheets, each one page wide, says the one that shrank to it, and counts each sheet's pages by its bookmark", async () => {
     const { converter, given } = keeping();
     const before = Uint8Array.from(book.bytes);
     const r = await drawSource(book, asked(null), converter, 5_000);
     if (!r.ok) throw new Error(r.detail);
     expect(copied(given[0]?.bytes)).toEqual({
-      Tally: "visible",
+      Tally: "visible, one page wide",
       Soundings: "visible, one page wide",
       Shim: "hidden",
-      Grommets: "visible",
-      Gaskets: "visible",
+      Grommets: "visible, one page wide",
+      Gaskets: "visible, one page wide",
     });
     const f = r.drawn.facts;
     if (f.kind !== "workbook") throw new Error(f.kind);
@@ -98,7 +98,7 @@ describe("a workbook drawn as pages", () => {
     expect(copied(given[0]?.bytes)).toEqual({
       Tally: "hidden",
       Soundings: "visible, one page wide",
-      Shim: "visible",
+      Shim: "visible, one page wide",
       Grommets: "hidden",
       Gaskets: "hidden",
     });
