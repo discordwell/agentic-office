@@ -17,7 +17,7 @@ import {
   type SheetOp,
 } from "@agentic-office/types";
 import type { SheetTurn } from "./engine.ts";
-import { inputOf, itemNamed, sendAll, SPLIT, type Sent } from "./send.ts";
+import { inputOf, itemNamed, sendAll, sheetNamed, SPLIT, type Sent } from "./send.ts";
 
 /** When a pass over the book may start, and its time. */
 export interface Pace {
@@ -89,14 +89,19 @@ function blamed(
     first += p.ops.length;
   }
   if (op !== null) return null;
-  // A refusal of the whole batch, a circular formula's: the line whose cell it names.
-  const all = parts.flatMap((p, k) => p.call.items.map((_, i) => ({ part: k, item: i })));
+  // A refusal of the whole batch, a circular formula's: the line whose cell it names, on the sheet it names.
+  const sheet = sheetNamed(r);
+  const all = parts.flatMap((p, k) =>
+    sheet !== null && p.call.sheet !== sheet
+      ? []
+      : p.call.items.map((of, i) => ({ part: k, item: i, of })),
+  );
   const n =
     all.length === 1
       ? 0
       : itemNamed(
           r,
-          parts.flatMap((p) => p.call.items),
+          all.map((x) => x.of),
         );
   return n === null ? null : (all[n] ?? null);
 }

@@ -214,8 +214,21 @@ export function inputOf(c: Call, base: number): Record<string, unknown> {
   return input;
 }
 
-const bare = (at: string): string =>
-  at.replace(/^(?:'(?:[^']|'')+'|[^!]+)!/u, "").replaceAll("$", "");
+const SHEET = /^(?:'((?:[^']|'')+)'|([^!]+))!/u;
+const bare = (at: string): string => at.replace(SHEET, "").replaceAll("$", "");
+
+/** The cell or range a refusal is about, as the core names it; null when it names none. */
+function about(r: RefusalReason): string | null {
+  if (r.code === "fill_would_overwrite") return r.cells[0]?.at ?? null;
+  if ("at" in r && typeof r.at === "string") return r.at;
+  return "range" in r && typeof r.range === "string" ? r.range : null;
+}
+
+/** The sheet of the cell a refusal is about, where it names one: `'Night shift'!C3` is on Night shift. */
+export function sheetNamed(r: RefusalReason): string | null {
+  const m = SHEET.exec(about(r) ?? "");
+  return m === null ? null : (m[1]?.replaceAll("''", "'") ?? m[2] ?? null);
+}
 
 /**
  * The item a refusal names, by its place in the call, by the cell it is about, or by the sheet its formula reads that
@@ -233,16 +246,9 @@ export function itemNamed(r: RefusalReason, items: readonly Item[]): number | nu
     const same = items.flatMap((x, k) => (x.field === m[1] ? [k] : []));
     return same[Number(m[2])] ?? null;
   }
-  const about =
-    r.code === "fill_would_overwrite"
-      ? (r.cells[0]?.at ?? null)
-      : "at" in r && typeof r.at === "string"
-        ? r.at
-        : "range" in r && typeof r.range === "string"
-          ? r.range
-          : null;
-  if (about === null) return null;
-  const cell = parseA1(bare(about).split(":")[0] ?? "");
+  const named = about(r);
+  if (named === null) return null;
+  const cell = parseA1(bare(named).split(":")[0] ?? "");
   if (!cell.ok) return null;
   const k = items.findIndex((x) => {
     const at = x.wire["at"] ?? x.wire["range"];
