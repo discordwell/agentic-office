@@ -1,6 +1,6 @@
 // A save's receipt line for a formula filled down a column says what its cells show once worked out, in short: all
 // of them where they show one result, so a formula that marks no row is seen at once; the count of each result
-// where there are few; else the first few results and how many others there are.
+// where there are few; else the first cells' results in their order, and how many cells and other results follow.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -39,10 +39,10 @@ it("counts each result where there are few", async () => {
   expect(line).toMatch(/, and 4 show "", 2 show "Again"$/u);
 });
 
-it("quotes the first results and counts the others where there are many", async () => {
+it("quotes the first cells' results in order and counts the others where there are many", async () => {
   const line = await filled(["K1", "K2", "K3", "K4", "K5", "K6"], "D2:D7: =B2*2");
   expect(line).toMatch(
-    /D2:D7 filled with =B2\*2, reading B "Hours", and they show "6", "12", "18" and 3 other results$/u,
+    /D2:D7 filled with =B2\*2, reading B "Hours", and D2 shows "6", D3 "12", D4 "18" and 3 more cells 3 other results$/u,
   );
 });
 
@@ -55,6 +55,6 @@ it("says one cell shows a result, and names each result where every cell shows i
     /D2:D4 filled with =B2\*2, reading B "Hours", and they show "6", "12" and "18"$/u,
   );
   expect(await filled(["K1", "K2", "K3", "K4", "K5", "K6"], "D2:D5: =B2*2")).toMatch(
-    /, and they show "6", "12", "18" and 1 other result$/u,
+    /, and D2 shows "6", D3 "12", D4 "18" and D5 "24"$/u,
   );
 });
