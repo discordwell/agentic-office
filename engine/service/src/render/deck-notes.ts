@@ -45,11 +45,14 @@ const outside = (d: DeckPiece["box"], b: DeckPiece["box"]): number =>
 /**
  * The lines a piece's text was found in, each only as far as its own words: a line may hold another piece's too.
  * Words the slide draws in more than one place (a key's "Done" a table's cell also holds) are taken where they are
- * drawn nearest the piece's box, not at the first place the drawing holds them.
+ * drawn nearest the piece's box, not at the first place the drawing holds them. A box wholly off the page draws none
+ * of its words: those found are another piece's.
  */
 function drawnText(r: SlideRead, p: DeckPiece): { lines: readonly Rect[] } | null {
   const at = r.placed.located.get(p.anchor);
-  if (at === undefined) return null;
+  const { box } = p;
+  const off = box.x1 <= 0 || box.bottom <= 0 || box.x0 >= r.page.w || box.top >= r.page.h;
+  if (at === undefined || off) return null;
   const { stream } = r.placed;
   const key = stream.slice(at.from, at.to);
   const spots = [at.from];
