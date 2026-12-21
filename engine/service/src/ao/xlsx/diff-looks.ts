@@ -3,7 +3,7 @@
 // word replaces the word of the same kind it stands for (a fill another fill), and a second line for a range adds its
 // words to the first's, each replacing the word of its kind. Words a target cannot set are named, but for those a line
 // states as its cells have them already. `plain` takes off every word a target sets but those its line states with
-// it; a cell's `plain` line removed gives the cell the look of the whole column or row it is in, as a cell with no
+// it, and the border and the indent its cells have or an earlier line gives them; a cell's `plain` line removed gives the cell the look of the whole column or row it is in, as a cell with no
 // line of its own reads.
 import { formatA1, parseA1, type Area, type LookPart } from "@agentic-office/types";
 import type { WorkbookModel } from "../../core/sml/index.ts";
@@ -169,6 +169,21 @@ const namesNumber = (words: readonly string[]): boolean =>
   words.some((w) => kindOf(w) === "number" || w === PLAIN);
 
 /** The part of a look each shown word names: a save sets it only from a cell that has it. */
+/**
+ * The shown words, a border among them, that a line new to say `plain` takes off with the rest: those its cells show
+ * and those an earlier line gives any of them, but for the kinds the line states.
+ */
+function plainTakes(r: Read, reads: readonly Read[], shown: ShownLooks): string[] {
+  const a = parseA1(r.range);
+  const under = reads.filter((o) => {
+    const b = o.sheet === r.sheet && o.line < r.line ? parseA1(o.range) : null;
+    return a.ok && b?.ok === true && minus(a.range, b.range)[0] !== a.range;
+  });
+  const words = [...shown.words(r.sheet, r.range), ...under.flatMap((o) => o.words)];
+  const stated = r.words.map(kindOf);
+  return [...new Set(words)].filter((w) => SHOWN_ONLY.test(w) && !stated.includes(kindOf(w)));
+}
+
 const PART: { readonly [kind: string]: LookPart } = {
   border: "border",
   underlined: "underline",
@@ -281,7 +296,8 @@ export function looksEdits(
     // A line that comes to give `like B12` gives the range that cell's whole look: the words it replaces are not taken
     // off after it, or `B13: like B12` over `B13: bold` would take off the bold B12 gives.
     const likeAdded = added.some((w) => kindOf(w) === "like");
-    const removed = likeAdded ? [] : was.filter((w) => !r.words.includes(w));
+    const off = added.includes(PLAIN) ? plainTakes(r, reads, shown) : [];
+    const removed = likeAdded ? [] : [...new Set([...was.filter((w) => !r.words.includes(w)), ...off])];
     const from = { file: PATH, lines: r.lines, before: was.join(" · "), after: r.words.join(" · ") };
     // A shown word the line adds that some cells lack gives those cells that part of the look of a cell with the
     // line's shown words, every one, and with it takes off the shown words the line states no more. Each cell keeps

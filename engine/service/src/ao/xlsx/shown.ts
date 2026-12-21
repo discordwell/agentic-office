@@ -41,6 +41,8 @@ const LOOKED = 10_000;
 export interface ShownLooks {
   /** Whether every cell of the range shows the word: a cell the file does not hold has the plain look. */
   every(sheet: string, range: string, word: string): boolean;
+  /** The words of SHOWN_ONLY that cells of the range show. */
+  words(sheet: string, range: string): readonly string[];
   /** A cell whose whole look is `asked`, of the sheet or else named with its own sheet; null when none has it. */
   like(sheet: string, asked: readonly string[]): string | null;
   /** Whether the cell `ref` names, of the sheet or of the sheet it is named with, has a number format of its own. */
@@ -170,6 +172,13 @@ export function shownLooks(model: WorkbookModel): ShownLooks {
         each.push({ from, parts: [w.part], to: to([w]) });
       }
       return each;
+    },
+    words(sheet, range) {
+      const s = sheetOf(sheet);
+      const p = parseA1(range);
+      if (s === undefined || !p.ok) return [];
+      const all = new Set([...cellsIn(s, p.range)].flatMap(wordsOf));
+      return [...all].filter((w) => SHOWN_ONLY.test(w));
     },
     every(sheet, range, word) {
       const s = sheetOf(sheet);
