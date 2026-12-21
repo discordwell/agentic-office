@@ -5,7 +5,7 @@
 import type { PdfAnnotateItem, PdfFillValue } from "@agentic-office/contracts";
 import type { NoteInk } from "@agentic-office/types";
 import { wireValue, type FieldEntry } from "./fields.ts";
-import { inkWords, newNote, type NoteEntry } from "./notes.ts";
+import { inkWords, newNote, printedMarkWhy, type NoteEntry } from "./notes.ts";
 import { stampsDiff, type LaidStamps } from "./stamps.ts";
 
 export type FolderFile = "fields.md" | "notes.md";
@@ -247,7 +247,8 @@ export function notesDiff(
         problem(
           k,
           short(line),
-          'a new note is a line `on {anchor}: text`, `on page 3 "words": text` or `on page 3: text`, any one after `printed ` for text on the page, and quoted words after `highlight `, `underline ` or `icon ` too, each with an ink after it if you like (`printed in blue `: red, blue, green, purple, orange); a reply is `reply on {anchor}: text`',
+          printedMarkWhy(line.trim()) ??
+            'a new note is a line `on {anchor}: text`, `on page 3 "words": text` or `on page 3: text`, any one after `printed ` for text on the page, and quoted words after `highlight `, `underline ` or `icon ` too, each with an ink after it if you like (`printed in blue `: red, blue, green, purple, orange); a reply is `reply on {anchor}: text`',
         );
       else notes.push({ line: k, item, name: "new note", text: line, ...IN_NOTES });
       continue;

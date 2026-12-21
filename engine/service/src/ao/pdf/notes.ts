@@ -224,3 +224,20 @@ function quotedNote(
     ...(mark === null ? {} : { mark }),
   };
 }
+
+/**
+ * Why a new note's line that asks for printed text and marked words at once is refused, with the two lines that do
+ * both; null for any other line.
+ */
+export function printedMarkWhy(line: string): string | null {
+  const m =
+    /^printed(?: in (red|blue|green|purple|orange))? (highlight|underline)(?: in (red|blue|green|purple|orange))? on page (\d+) (?:after )?"(.+?)"((?: #\d+)?):\s*(.+)$/u.exec(
+      line,
+    );
+  if (m === null) return null;
+  const [, first, mark = "", second, page = "", words = "", nth = "", text = ""] = m;
+  const ink = first ?? second;
+  const inked = ink === undefined ? "" : ` in ${ink}`;
+  const a = mark === "highlight" ? "a" : "an";
+  return `${a} ${mark}'s text shows on screen only and is not printed, so write two lines: the ${mark}, \`${mark}${inked} on page ${page} "${words}"${nth}: ${text}\`, and a printed note after the same words, \`printed${inked} on page ${page} after "${words}"${nth}: ${text}\``;
+}
