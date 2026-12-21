@@ -14,7 +14,13 @@ import type { TextRead } from "./reading-pass.ts";
 import type { ReadAs } from "./text-reading.ts";
 
 export type ValueDecision =
-  | { readonly kind: "write"; readonly value: CellValue; readonly volatile: boolean }
+  | {
+      readonly kind: "write";
+      readonly value: CellValue;
+      readonly volatile: boolean;
+      /** The engine worked the cell's stored value out otherwise when the file opened. */
+      readonly differed?: true;
+    }
   | { readonly kind: "blank"; readonly why: NotComputedWhy | "circular"; readonly detail: string };
 export interface Decided {
   readonly cell: CellModel;
@@ -116,6 +122,7 @@ export function recalcFacts(i: FactsInput): Extract<RecalcFacts, { ran: true }> 
   }[] = [];
   const newErrors: Extract<RecalcFacts, { ran: true }>["newErrors"][number][] = [];
   const notComputed: Extract<RecalcFacts, { ran: true }>["notComputed"][number][] = [];
+  const differed: { at: string; stored: string }[] = [];
   const ownSheets = new Set([...i.own].map((k) => k.split("!")[0]));
   let fixedErrors = 0;
   for (const { cell: c, decision: d } of i.decided) {
@@ -126,6 +133,7 @@ export function recalcFacts(i: FactsInput): Extract<RecalcFacts, { ran: true }> 
       else notComputed.push({ at, why: d.why, detail: d.detail });
       continue;
     }
+    if (d.differed === true) differed.push({ at, stored: shownValue(i.model, c, c.cached) });
     const before = errorOf(c.cached);
     const after = errorOf(d.value);
     if (after !== null && after !== before)
@@ -169,6 +177,7 @@ export function recalcFacts(i: FactsInput): Extract<RecalcFacts, { ran: true }> 
     fixedErrors,
     notComputed,
     ...(regional.length === 0 ? {} : { regional }),
+    ...(differed.length === 0 ? {} : { differed }),
   };
 }
 

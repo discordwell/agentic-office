@@ -106,6 +106,11 @@ export type RecalcFacts =
         readonly text: string;
         readonly region: TextRegion;
       }[];
+      /**
+       * Each formula cell that took the engine's value though the engine worked its stored value out otherwise when
+       * the file opened, with that stored value as the cell showed it. Absent when there is none.
+       */
+      readonly differed?: readonly { readonly at: string; readonly stored: string }[];
     }
   | {
       readonly ran: false;
@@ -279,6 +284,7 @@ export const RecalcFactsSchema: Schema<RecalcFacts> = z.union([
         }),
       ),
     ),
+    differed: opt(z.array(z.strictObject({ at: text, stored: text }))),
   }),
   z.strictObject({
     ran: z.literal(false),

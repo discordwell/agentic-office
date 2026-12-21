@@ -76,10 +76,6 @@ function untrusted(t: Trust, facts: ReturnType<typeof formulaFacts>): ValueDecis
         `it uses ${facts?.risky?.what ?? "a circular reference under iterative calculation"}`,
       );
     case "disagrees":
-      return blank(
-        "disagreed_at_open",
-        "the engine disagreed with Excel's saved value when the file opened",
-      );
     case "volatile_env":
     case "no_cache":
     case "agrees":
@@ -119,7 +115,10 @@ function formulaDecision(x: Context, c: CellModel): ValueDecision | "keep" {
     if (facts?.risky != null) return untrusted("risky_feature", facts) ?? "keep";
     return fromEngine(x, c, facts?.environment === true);
   }
-  return untrusted(base, facts) ?? fromEngine(x, c, base === "volatile_env");
+  const d = untrusted(base, facts) ?? fromEngine(x, c, base === "volatile_env");
+  // A stored value the engine worked out otherwise at open is no reason to store none: the cell takes the engine's
+  // value as any cell the batch reaches does, marked so the receipt names it and Excel works the file out on opening.
+  return base === "disagrees" && d !== "keep" && d.kind === "write" ? { ...d, differed: true } : d;
 }
 
 /** A spill keeps its size when the engine filled every member and nothing past its last row or column. */
@@ -231,8 +230,9 @@ function anyUncached(model: WorkbookModel, out: ReadonlyMap<string, Decided>): b
   return false;
 }
 
-function flagEdits(input: BatchInput, uncached: boolean): { edits: PartEdit[]; on: boolean } {
-  const on = input.baseFlag || uncached;
+/** `unsure`: the draft holds a formula with no value, or one whose value Excel may work out otherwise. */
+function flagEdits(input: BatchInput, unsure: boolean): { edits: PartEdit[]; on: boolean } {
+  const on = input.baseFlag || unsure;
   if (on === input.model.calc.fullCalcOnLoad) return { edits: [], on };
   const edit = calcFlagEdit(input.doc, on);
   return { edits: edit === null ? [] : [edit], on };
@@ -297,7 +297,8 @@ export async function recalculate(input: BatchInput): Promise<BatchRecalc> {
     cell: d.cell,
     value: d.decision.kind === "write" ? d.decision.value : null,
   }));
-  const flag = flagEdits(input, anyUncached(input.model, out));
+  const differed = decided.some((d) => d.decision.kind === "write" && d.decision.differed === true);
+  const flag = flagEdits(input, anyUncached(input.model, out) || differed);
   return {
     edits: [...valueEdits(input.doc, input.model, writes), ...flag.edits],
     facts: recalcFacts({
