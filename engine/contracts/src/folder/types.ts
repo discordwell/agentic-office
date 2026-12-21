@@ -270,6 +270,8 @@ export type FolderChange =
       readonly ops: readonly DocOp[];
       /** A table's cells' fills and merges: the row line of each cell its set_table names, in its order. */
       readonly cellsAt?: readonly LineAt[];
+      /** A table's look: its cells' paragraphs take it before the save's text, or after it (plan/cut.ts "spaced"). */
+      readonly cells?: "first" | "last";
       /**
        * The style a styles.md line changes through a paragraph this save gives it (diff/styles.ts), or the one a
        * paragraph has after the save that changes its own look, which it follows where that is taken off (looks.ts).

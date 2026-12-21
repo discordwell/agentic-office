@@ -132,7 +132,8 @@ export function addPart(
   const like = plan.like ?? near?.anchor ?? null;
   const words = p.looks.now[n] ?? [];
   const off = like === null || like.startsWith("@") ? NO_LOOK : styleOff(p, like);
-  const fields = words.length === 0 ? {} : cellLookFields(p.looks.base[0] ?? [], words, off);
+  const own = words.length === 0 ? {} : cellLookFields(p.looks.base[0] ?? [], words, off);
+  const fields = { ...p.ctx.cells, ...own };
   run.blocks.push({
     text: made.text,
     ...(like === null ? {} : { like }),

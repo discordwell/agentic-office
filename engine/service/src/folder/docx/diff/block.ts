@@ -22,6 +22,7 @@ import type { Makes } from "./copies.ts";
 import { LIKE, metaFace, printFace, restoredOps, shownFaces } from "./faces.ts";
 import { blockText, type BlockLine, type BlockParts } from "./line.ts";
 import { formatRefusal, problem, readOnly, type Refusal } from "./problems.ts";
+import type { LookFields } from "./looks.ts";
 import { spacingWord } from "./styles.ts";
 import { diffText, withTrail, type TextDiff } from "./text.ts";
 
@@ -56,6 +57,8 @@ export interface BlockContext {
   readonly typedMarks: boolean;
   /** A block's faces where the folder shows them (render/faces.ts). */
   readonly faces?: (anchor: AnchorId) => LineFaces | undefined;
+  /** What the save's words on the table's line give each cell's paragraph, one it adds too (looks.ts cellsLook). */
+  readonly cells?: LookFields;
 }
 export interface Outcome {
   readonly changes: FolderChange[];

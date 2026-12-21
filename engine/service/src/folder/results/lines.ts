@@ -30,7 +30,14 @@ import type {
 } from "@agentic-office/types";
 import { kindsSaid, setupSaid, startSaid } from "../docx/diff/section-words.ts";
 import { propertiesWords } from "../docx/render/properties.ts";
-import { spacingWords, styledWords, tableLookWords, tablePendingWords, tableWords } from "./spacing.ts";
+import {
+  lookAsSet,
+  spacingWords,
+  styledWords,
+  tableLookWords,
+  tablePendingWords,
+  tableWords,
+} from "./spacing.ts";
 import { atomText } from "@agentic-office/contracts/marks";
 import { cellLines } from "./cell-words.ts";
 import { commentWords, isCommentOp } from "./comment-words.ts";
@@ -446,6 +453,7 @@ function newLineOf(
     .asked(k)
     .flatMap((a) => a.receipt.changed)
     .findLast((u) => u.change === "format" && u.anchor === minted[i]);
+  const own = c.formats?.findLast((o) => o.op === "set_paragraph" && o.anchor === `@${i}`);
   // The language its line's [lang …] marks the whole new line with.
   const lang = c.formats?.find(
     (o) =>
@@ -469,7 +477,10 @@ function newLineOf(
             ? model.style
             : null,
     like,
-    look: set === undefined && took !== undefined && "look" in took ? (took.look ?? []) : [],
+    look:
+      set === undefined && took !== undefined && "look" in took
+        ? lookAsSet(took.look ?? [], own)
+        : [],
     ...(lang?.op === "format_runs" && typeof lang.language === "string"
       ? { language: lang.language }
       : {}),

@@ -3,11 +3,12 @@
 // the cell's further paragraphs as one insert after it, each made as a new cell paragraph is (cell-form.ts), its
 // blocks "@rRcC.N" (plan/pending.ts). A paragraph moved into a cell is copied, and deleted after its copies.
 import type { InlineToken, RunLook } from "@agentic-office/contracts";
-import type { AnchorId, DocOp, NewBlock } from "@agentic-office/types";
+import type { AnchorId, DocOp, NewBlock, SetParagraph } from "@agentic-office/types";
 import type { BaseView } from "./base.ts";
 import { nearOf, partPlan, usedBy, type Near, type PartRef } from "./cell-form.ts";
 import { facesOn } from "./faces.ts";
 import type { MadePart } from "./new-cells.ts";
+import type { LookFields } from "./looks.ts";
 import { cellLookFields, NO_LOOK } from "./own-look.ts";
 
 /** Where a new row's or table's cells start from. */
@@ -25,6 +26,8 @@ export interface MadeAt {
    * typed into that cell would (render/faces.ts).
    */
   readonly own?: RunLook;
+  /** What the save's words on the table's line give each cell's paragraph (looks.ts cellsLook). */
+  readonly cells?: LookFields;
 }
 
 /**
@@ -63,6 +66,20 @@ function blockOf(p: MadePart, like: AnchorId | null, copy: boolean): NewBlock {
     ...(p.marks.length === 0 ? {} : { marks: p.marks }),
     ...(p.fields === undefined ? {} : { fields: p.fields }),
   };
+}
+
+/** A new paragraph's operations with `look` over the look they give it, in one set_paragraph, as a batch takes one. */
+function withLook(
+  formats: readonly DocOp[],
+  self: AnchorId,
+  look: Omit<SetParagraph, "op" | "anchor">,
+): DocOp[] {
+  if (Object.keys(look).length === 0) return [...formats];
+  const at = formats.findIndex((op) => op.op === "set_paragraph" && op.anchor === self);
+  const had = formats[at];
+  if (had?.op !== "set_paragraph")
+    return [...formats, { op: "set_paragraph", anchor: self, ...look }];
+  return formats.with(at, { ...had, ...look });
 }
 
 /** A new cell's ends: whether its first paragraph is a list item, and its last paragraph's reference if it is one. */
@@ -125,10 +142,12 @@ function cellOps(
     const empty = made !== null && at.own !== undefined && textOf(view, made)?.text === "";
     const bare = empty ? (view.base.faces?.get(made)?.own ?? at.own) : undefined;
     const tokens = i === 0 ? ownFaced(part, at.own, bare) : part.tokens;
-    out.formats.push(...plan.formats, ...(whole ? [] : facesOn(self, [], tokens)));
     // Its own alignment, space, indent and tab stops, written in its [ ], over those the row or table gives it.
-    const own = whole || part.look.length === 0 ? {} : cellLookFields([], part.look, NO_LOOK);
-    if (Object.keys(own).length > 0) out.formats.push({ op: "set_paragraph", anchor: self, ...own });
+    const words = whole || part.look.length === 0 ? {} : cellLookFields([], part.look, NO_LOOK);
+    out.formats.push(
+      ...withLook(plan.formats, self, { ...at.cells, ...words }),
+      ...(whole ? [] : facesOn(self, [], tokens)),
+    );
     if (i > 0) blocks.push(blockOf(part, plan.like, plan.copy));
     const src = source === null ? null : (view.base.blocks.get(source)?.block ?? null);
     const shown = src !== null && "list" in src ? (src.list?.label ?? null) : null;

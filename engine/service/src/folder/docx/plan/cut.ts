@@ -21,12 +21,14 @@ export type Cut =
   | "make"
   | "uncomment"
   | "decide"
+  | "spaced"
   | "text"
   | "columns"
   | "join"
   | "into"
   | "style"
   | "start"
+  | "spacedLast"
   | "format"
   | "keep"
   | "cells"
@@ -58,19 +60,25 @@ export type Cut =
  * A set_section that makes a header or footer goes before the text, whose words go into it, each in a batch of its
  * own, since two set_section operations of one section in one batch would each rewrite its properties.
  * A table's columns edited at several places go one a batch after the text, since the core lets a batch edit a
- * table's columns once.
+ * table's columns once. A table's look on its cells' paragraphs, [cells 6 pt after], goes in a batch of its own, since
+ * a cell paragraph's own words are a format of the same paragraph and go over it: before the text, so a row or column
+ * the save adds copies a cell that has it and one the save deletes is still there to take it; where changes are
+ * tracked, after it, since a paragraph added at a cell's end takes over the last one's properties, a tracked change of
+ * them not (diff/looks.ts).
  */
 export const CUTS: readonly Cut[] = [
   "revert",
   "make",
   "uncomment",
   "decide",
+  "spaced",
   "text",
   "columns",
   "join",
   "into",
   "style",
   "start",
+  "spacedLast",
   "format",
   "keep",
   "cells",
@@ -138,7 +146,8 @@ const ALONE: ReadonlySet<Cut> = new Set(["revert", "make", "columns"]);
 /**
  * The ops cut into batches in CUTS' order, each on the draft the batches before it leave, and where each input op
  * went, as its index in the batches flattened. `late`: the indexes of deletions of paragraphs moved into new cells;
- * `columns`: of a table's column edits at several places; `first`: of decisions written before the text (decided.ts);
+ * `columns`: of a table's column edits at several places; `spaced`: of a table's look on its cells' paragraphs, each
+ * with its cut; `first`: of decisions written before the text (decided.ts);
  * `restored`: of comments written after the reviews (restored.ts).
  */
 export function cutBatches(
@@ -146,6 +155,7 @@ export function cutBatches(
   draft: DraftRev,
   late: ReadonlySet<number>,
   columns: ReadonlySet<number>,
+  spaced: ReadonlyMap<number, Cut>,
   first: ReadonlySet<number>,
   restored: ReadonlySet<number>,
 ): { readonly batches: readonly OpBatch[]; readonly placed: readonly number[] } {
@@ -164,9 +174,7 @@ export function cutBatches(
           ? "away"
           : columns.has(i)
             ? "columns"
-            : styled(op)
-              ? "style"
-              : cutOf(op);
+            : (spaced.get(i) ?? (styled(op) ? "style" : cutOf(op)));
   let flat = 0;
   for (const cut of CUTS) {
     const mine = ops.flatMap((op, i) => (cutAt(op, i) === cut ? [i] : []));

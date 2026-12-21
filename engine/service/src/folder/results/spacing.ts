@@ -40,6 +40,23 @@ function ownWords(op: SetParagraph): string[] {
   return [...indent, ...tabs, ...none, ...paraLookWords(op.indent ?? null, op.tabs ?? [])];
 }
 
+/** The space words of a look, each with the field of a set_paragraph that writes it. */
+const SPACE_WORDS = [
+  { word: / pt before$/u, field: "spaceBefore", said: (v: number) => `${v} pt before` },
+  { word: / pt after$/u, field: "spaceAfter", said: (v: number) => `${v} pt after` },
+  { word: /^line /u, field: "lineSpacing", said: (v: number) => `line ${v}` },
+] as const;
+
+/** The look words a new line has from the line it copies, its space as `op`, which the save writes on it, sets it. */
+export function lookAsSet(look: readonly string[], op: DocOp | undefined): string[] {
+  if (op?.op !== "set_paragraph") return [...look];
+  return look.map((w) => {
+    const space = SPACE_WORDS.find((s) => s.word.test(w));
+    const v = space === undefined ? undefined : op[space.field];
+    return space === undefined || typeof v !== "number" ? w : space.said(v);
+  });
+}
+
 /** Each look of a paragraph's own a save may take off, as a result line names it. */
 const OWN_LOOKS = {
   spaceBefore: "space before",

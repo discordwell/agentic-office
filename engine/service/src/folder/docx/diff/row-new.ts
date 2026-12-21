@@ -83,6 +83,7 @@ export function freshRow(
       },
       // The face of a table that is its header alone is the header's, which a body row does not take.
       ...face(model?.body === true ? undefined : view.base.faces?.get(table)?.own),
+      ...(ctx.cells === undefined ? {} : { cells: ctx.cells }),
     },
     out.copied,
   );

@@ -8,7 +8,7 @@ import type { OpBatch } from "@agentic-office/contracts";
 import type { FolderBase, FolderChange, FolderSwitches } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp } from "@agentic-office/types";
 import type { TableKeep } from "../diff/table-keep.ts";
-import { cutBatches } from "./cut.ts";
+import { cutBatches, type Cut } from "./cut.ts";
 import { decidedFirst } from "./decided.ts";
 import { opsOf, widthsKept, type Saved } from "./ops.ts";
 import { restoredComments } from "./restored.ts";
@@ -67,6 +67,7 @@ export function planFolder(
   for (const c of changes)
     if (c.c === "column") columns.set(c.table, (columns.get(c.table) ?? 0) + 1);
   const alone = new Set<number>();
+  const spaced = new Map<number, Cut>();
   changes.forEach((c, k) => {
     const keep = keptAt.get(k);
     const own = opsOf(decided.base, decided.changes[k] ?? c, saved, revertable, k, keep?.row === c);
@@ -77,6 +78,8 @@ export function planFolder(
       if (done(k, op)) continue;
       if (c.c === "deleted" && c.copied === true) late.add(ops.length);
       if (c.c === "column" && (columns.get(c.table) ?? 0) > 1) alone.add(ops.length);
+      const cells = c.c === "format" && op.op === "set_paragraph" && op.rule !== true && c.cells;
+      if (cells) spaced.set(ops.length, cells === "first" ? "spaced" : "spacedLast");
       if (decided.first.has(k)) early.add(ops.length);
       ops.push(op);
       from.push(k);
@@ -84,7 +87,7 @@ export function planFolder(
   });
   const restored = restoredComments(ops, decided.base);
   const sent = widthsKept(ops, changes);
-  const { batches, placed } = cutBatches(sent, base.draft, late, alone, early, restored);
+  const { batches, placed } = cutBatches(sent, base.draft, late, alone, spaced, early, restored);
   const byChange = changes.map((_, k) =>
     from.flatMap((c, i) => (c === k ? [placed[i] ?? -1] : [])),
   );

@@ -196,6 +196,10 @@ function added(e: Entry, look: LineLook): LineLook | null {
   return readLook([...look.words.filter((w) => !shown.includes(w)), ...style], true).look;
 }
 
+/** What this save's words on a table's line give each of its cells' paragraphs, [cells 6 pt after]; null for none. */
+export const cellsLook = (e: Entry | undefined): LookFields | null =>
+  e?.look === undefined ? null : (added(e, e.look)?.cells ?? null);
+
 const metaOf = (line: Entry["line"] | undefined): readonly string[] =>
   line?.kind === "block" ? line.meta : [];
 
@@ -345,7 +349,8 @@ export function lookChange(
         ]
       : [];
   const ops: DocOp[] = [...styled, ...tableOps(view, b.anchor, fresh, was, now)];
-  return ops.length === 0 ? null : { c: "format", anchor: b.anchor, at: e.line.at, ops };
+  const cells = view.tracked === true ? "last" : "first";
+  return ops.length === 0 ? null : { c: "format", anchor: b.anchor, at: e.line.at, ops, cells };
 }
 
 /**
