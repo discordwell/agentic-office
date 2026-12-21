@@ -40,14 +40,9 @@ function unseenSaid(unseen: readonly UnseenText[]): string[] {
   return kinds.length === 0 ? [] : [`Left out, as the PDF does not show it: ${listed(kinds)}.`];
 }
 
-/** The lists among the blocks: runs of items. */
-function listCount(blocks: readonly WordBlock[]): number {
-  let n = 0;
-  blocks.forEach((b, k) => {
-    if (b.k === "item" && blocks[k - 1]?.k !== "item") n++;
-  });
-  return n;
-}
+/** The lists among the blocks: those with an item of the first level, one that goes on after a paragraph counted once. */
+const listCount = (blocks: readonly WordBlock[]): number =>
+  new Set(blocks.flatMap((b) => (b.k === "item" && b.level === 0 ? [b.list] : []))).size;
 
 const fontSaid = (s: FontSwap): string =>
   s.sameWidths

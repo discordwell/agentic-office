@@ -2,22 +2,11 @@
 // but for the words of other letters among them (w:rtl, with the bold and italic of such text), and in a file mostly
 // of such words the Normal style, the tables' columns (w:bidiVisual) and the sections, so that a paragraph typed next
 // runs so too. The folder's lines have no word for a direction, so this is done to the parts the Word writer wrote,
-// whose shape is the writer's own: one w: prefix, a text's runs directly in its paragraph.
-import { DEFAULT_LIMITS, mainDocumentPart, openPackage, packageParts, partXml, replaceParts, savePackage } from "../../core/opc/index.ts";
+// whose shape is the writer's own (markup.ts).
 import { runsLeft } from "../../core/pdf/read/lines.ts";
 import { letterCounts } from "./bidi.ts";
 import { leftward } from "./direction.ts";
-
-/** What stands after w:bidi in a paragraph's properties, after w:rtl in a run's, after w:bidi in a section's. */
-const AFTER_BIDI = /<w:(?:adjustRightInd|snapToGrid|spacing|ind|contextualSpacing|mirrorIndents|suppressOverlap|jc|textDirection|textAlignment|textboxTightWrap|outlineLvl|divId|cnfStyle|rPr|sectPr|pPrChange)\b/u;
-const AFTER_RTL = /<w:(?:cs|em|lang|eastAsianLayout|specVanish|oMath|rPrChange)\b/u;
-const AFTER_SECTION_BIDI = /<w:(?:rtlGutter|docGrid|printerSettings|sectPrChange)\b/u;
-
-/** `xml` put into an element's content before the first of what the schema has after it. */
-function placed(content: string, xml: string, after: RegExp): string {
-  const at = after.exec(content)?.index ?? content.length;
-  return `${content.slice(0, at)}${xml}${content.slice(at)}`;
-}
+import { AFTER_BIDI, AFTER_RTL, AFTER_SECTION_BIDI, inProperties, placed } from "./markup.ts";
 
 /** Run properties with the bold and italic of letters that run left beside those of others. */
 const bothScripts = (rPr: string): string =>
@@ -48,7 +37,7 @@ const charOf = (raw: string): string => (raw.length > 1 && raw.startsWith("&") ?
 /** The characters of a part's text, an entity counted as one. */
 const charsIn = (text: string): string[] => text.match(/&[^;]+;|[\ud800-\udbff][\udc00-\udfff]|[\s\S]/gu) ?? [];
 
-const textOf = (xml: string): string => [...xml.matchAll(TEXT)].flatMap((m) => charsIn(m[1] ?? "").map(charOf)).join("");
+export const textOf = (xml: string): string => [...xml.matchAll(TEXT)].flatMap((m) => charsIn(m[1] ?? "").map(charOf)).join("");
 
 /** A paragraph's runs, each cut where its words change direction; `other`: what a run of other words says of its own. */
 function runsSet(p: string, whole: boolean, other: string): string {
@@ -88,17 +77,14 @@ function runsSet(p: string, whole: boolean, other: string): string {
 }
 
 /** A paragraph with `bidi` in its properties, and its mark set to run left where it does. */
-function withBidi(p: string, bidi: string, mark: boolean): string {
-  const m = /^(<w:p(?: [^>]*)?>)(?:<w:pPr>([\s\S]*?)<\/w:pPr>)?/u.exec(p);
-  if (m === null) return p;
-  let inner = placed(m[2] ?? "", bidi, AFTER_BIDI);
-  if (mark) {
-    const own = /<w:rPr>([\s\S]*?)<\/w:rPr>/u.exec(inner);
-    const set = `<w:rPr>${ofLeft(own?.[1] ?? "")}</w:rPr>`;
-    inner = own === null ? placed(inner, set, /<w:(?:sectPr|pPrChange)\b/u) : inner.replace(own[0], () => set);
-  }
-  return `${m[1]}${inner === "" ? "" : `<w:pPr>${inner}</w:pPr>`}${p.slice(m[0].length)}`;
-}
+const withBidi = (p: string, bidi: string, mark: boolean): string =>
+  inProperties(p, (own) => {
+    const inner = placed(own, bidi, AFTER_BIDI);
+    if (!mark) return inner;
+    const rPr = /<w:rPr>([\s\S]*?)<\/w:rPr>/u.exec(inner);
+    const set = `<w:rPr>${ofLeft(rPr?.[1] ?? "")}</w:rPr>`;
+    return rPr === null ? placed(inner, set, /<w:(?:sectPr|pPrChange)\b/u) : inner.replace(rPr[0], () => set);
+  });
 
 /** One paragraph, in a table's cell or not, of a file mostly of words that run left (`most`) or not. */
 function paragraphSet(p: string, cell: boolean, most: boolean): string {
@@ -116,7 +102,7 @@ function paragraphSet(p: string, cell: boolean, most: boolean): string {
 }
 
 /** A story part's paragraphs, tables and sections. */
-function storySet(xml: string, most: boolean): string {
+export function storySet(xml: string, most: boolean): string {
   let depth = 0;
   const out = xml.replace(/<w:tbl>|<\/w:tbl>|<w:p(?: [^>]*)?>[\s\S]*?<\/w:p>/gu, (part) => {
     if (part === "<w:tbl>") depth++;
@@ -138,7 +124,7 @@ function inElement(style: string, name: string, xml: string, after: RegExp, next
 }
 
 /** The styles: bold and italic for both kinds of letters, the language checked, and Normal's direction. */
-function stylesSet(xml: string, most: boolean, hebrew: boolean): string {
+export function stylesSet(xml: string, most: boolean, hebrew: boolean): string {
   const both = xml.replace(/<w:rPr>([\s\S]*?)<\/w:rPr>/gu, (_, inner: string) => `<w:rPr>${bothScripts(inner)}</w:rPr>`);
   const language = hebrew ? both.replace(/(<w:lang [^>]*w:bidi=")ar-SA"/u, '$1he-IL"') : both;
   if (!most) return language;
@@ -146,29 +132,4 @@ function stylesSet(xml: string, most: boolean, hebrew: boolean): string {
     const paragraph = inElement(style, "pPr", "<w:bidi/>", AFTER_BIDI, /<w:rPr>|<\/w:style>/u);
     return inElement(paragraph, "rPr", "<w:rtl/>", AFTER_RTL, /<\/w:style>/u);
   });
-}
-
-const STORY = /(?:^|\/)(?:document|header\d*|footer\d*|footnotes|endnotes)\.xml$/u;
-
-/**
- * A finished Word file with its Hebrew and Arabic set to run right to left; null where it has none. `most`: most of its words
- * run so, and its columns, margins and tabs were written from the right.
- */
-export function setRightToLeft(bytes: Uint8Array, most: boolean): Uint8Array | null {
-  const opened = openPackage(bytes, DEFAULT_LIMITS);
-  if (!opened.ok) return null;
-  const parts = packageParts(opened.doc).flatMap((p) => {
-    const read = p.xml === null ? undefined : partXml(opened.doc, p.name);
-    return read?.ok === true ? [{ part: p.name, text: read.xml.text }] : [];
-  });
-  const main = parts.find((p) => p.part === mainDocumentPart(opened.doc));
-  const words = parts.filter((p) => STORY.test(p.part)).map((p) => textOf(p.text)).join(" ");
-  if (main === undefined || letterCounts(words).left === 0) return null;
-  const hebrew = (words.match(/\p{Script=Hebrew}/gu) ?? []).length > (words.match(/\p{Script=Arabic}/gu) ?? []).length;
-  const edits = parts.flatMap(({ part, text }) => {
-    const next = STORY.test(part) ? storySet(text, most) : /\/styles\.xml$/u.test(part) ? stylesSet(text, most, hebrew) : text;
-    return next === text ? [] : [{ part, text: next }];
-  });
-  const made = replaceParts(opened.doc, edits);
-  return made.ok ? savePackage(made.doc) : null;
 }

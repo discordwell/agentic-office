@@ -1,7 +1,7 @@
 // The units of a PDF's pages (read.ts) as the blocks of a Word file. A heading's level is its tag's where the file is
 // tagged (H1 to H6, deeper than 3 as 3), else its bookmark's depth, else its face's place among the headings' faces;
-// a first heading larger than every other, with no bookmark, is the title. An item's level is its marker's place among
-// the markers of its run of items, left to right. A paragraph a page's or a column's end cuts goes on into the next
+// a first heading larger than every other, with no bookmark, is the title. An item's list and level are lists.ts's. A
+// paragraph or an item a page's or a column's end cuts goes on into the next
 // page's or column's first; a text unit's lines ended short by hand part into paragraphs of their own (breaks.ts).
 import type { InlineToken } from "@agentic-office/contracts";
 import type { OutlineItem } from "@agentic-office/contracts";
@@ -10,12 +10,16 @@ import { displaySize } from "../../core/pdf/read/pages.ts";
 import { cellsOf, columnEdge, endsBefore, linesApart, tabbed, turned, type Cell } from "./breaks.ts";
 import { goneOn, gridOf, repeatsHead, type Grid } from "./grid.ts";
 import type { Unit } from "./read.ts";
-import { aboveTable, belowTable, headingSpace, ownBefore, spacingOf } from "./spacing.ts";
+import { listsOf } from "./lists.ts";
+import { aboveTable, belowTable, headingSpace, median, ownBefore, spacingOf } from "./spacing.ts";
 import { faceReader, joined, mainFace, plainText, unitTokens } from "./text.ts";
-import type { Face, HeadingLevel, WordBlock } from "./types.ts";
+import type { Face, HeadingLevel, WordBlock, WordList } from "./types.ts";
 
 /** The blocks that take a space after of their own above a table. */
 const SPACED: ReadonlySet<WordBlock["k"]> = new Set(["title", "subtitle", "heading", "paragraph"]);
+
+/** A new file's own space after a paragraph, in points, which stays where the PDF shows none (core/starters/docx.ts). */
+const STARTER_AFTER = 8;
 
 export interface Shaped {
   readonly blocks: readonly WordBlock[];
@@ -31,6 +35,8 @@ export interface Shaped {
   readonly space: ReadonlyMap<HeadingLevel | "title" | "subtitle", { before: number | null; after: number | null }>;
   /** The tables not read as grids, written a row a paragraph, by page and row count. */
   readonly tables: readonly { readonly page: number; readonly rows: number }[];
+  /** The lists its items make, each item's block naming its own by its place here. */
+  readonly lists: readonly WordList[];
   /** The head rows a table repeats on its later pages, their words and pages: Word repeats the first. */
   readonly repeated: readonly { readonly page: number; readonly text: string }[];
 }
@@ -104,28 +110,6 @@ function headingLevels(
   return out;
 }
 
-/** Each item unit's level: its marker's place, left to right, among its run's markers (4 pt apart or more). */
-function itemLevels(units: readonly Unit[]): Map<Unit, number> {
-  const out = new Map<Unit, number>();
-  let run: Unit[] = [];
-  const close = (): void => {
-    const xs: number[] = [];
-    for (const x of run.map((u) => u.marker?.x0 ?? 0).sort((a, b) => a - b))
-      if (xs.length === 0 || x - (xs.at(-1) ?? 0) > 4) xs.push(x);
-    for (const u of run) {
-      const x = u.marker?.x0 ?? 0;
-      out.set(u, Math.min(9, xs.findLastIndex((p) => x >= p - 4) + 1));
-    }
-    run = [];
-  };
-  for (const u of units) {
-    if (u.k === "item") run.push(u);
-    else close();
-  }
-  close();
-  return out;
-}
-
 /** A table unit's rows: its lines grouped by baseline, each row's cells left to right. */
 function rowsOf(lines: readonly TextLine[]): Cell[][] {
   const rows: TextLine[][] = [];
@@ -178,8 +162,9 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
     face,
   );
   const levels = headingLevels(units, model, face);
-  const items = itemLevels(units);
+  const { lists, of: items } = listsOf(units);
   const spacing = spacingOf(units, body);
+  const gapBetween = median(units.flatMap((u, k) => (u.k === "item" && units[k - 1]?.k === "item" ? (spacing.gaps.get(u) ?? []) : [])));
   const space = headingSpace(units, levels, spacing);
   /** A line of body text, in points, as a table's words stand in its rows. */
   const words = (spacing.pitch ?? 1.2) * (body?.size ?? 10);
@@ -254,8 +239,9 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
     }
     if (u.k === "item" && u.marker !== null) {
       const text = unitTokens(u.lines, u.marker.cut, body ?? own, face);
-      const level = items.get(u) ?? 1;
-      blocks.push({ k: "item", page: u.page, list: u.marker.kind, level, label: u.marker.text, text });
+      const place = items.get(u) ?? { list: 0, level: 0 };
+      const bullet = u.marker.mark.k === "bullet";
+      blocks.push({ k: "item", page: u.page, ...place, label: u.marker.text, bullet, text, gap: itemGap(u, units[k + 1]) });
       return;
     }
     const page = model.pages[u.page - 1];
@@ -267,6 +253,7 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
         page: u.page,
         text: unitTokens(p.lines, 0, body ?? own, face),
         ...(p.tight ? { tight: true as const } : {}),
+        ...(u.under === null ? {} : { from: u.under.at }),
       }),
     );
     const [head, ...rest] = pieces;
@@ -277,10 +264,22 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
     const room = under
       ? belowTable(u, spacing, grid?.look.height ?? null, words)
       : ownBefore(u, before, spacing);
-    if (head !== undefined && cut && goesOn(last, head))
+    const item = last?.k === "item" && before !== undefined && u.under !== null && cutBy(before, u);
+    if (head !== undefined && item && goesOn({ ...head, text: last.text }, head))
+      blocks[blocks.length - 1] = { ...last, text: joined(last.text, head.text) };
+    else if (head !== undefined && cut && goesOn(last, head))
       blocks[blocks.length - 1] = { ...head, page: last.page, text: joined(last.text, head.text) };
     else if (head !== undefined) blocks.push(room === null ? head : { ...head, before: room });
     blocks.push(...rest);
+  }
+  /** The space an item leaves before the next where its style gives another: a list's items of one style stand close. */
+  function itemGap(u: Unit, next: Unit | undefined): number | null {
+    if (next?.k !== "item") return null;
+    const alike = next.marker?.mark.k === u.marker?.mark.k;
+    const own = next.page === u.page ? spacing.gaps.get(next) : undefined;
+    // Items a drawing sets a point or two apart from each other's step are set alike.
+    const usual = own !== undefined && (gapBetween === null || Math.abs(own - gapBetween) > 2) ? own : gapBetween;
+    return usual === null || Math.abs(usual - (alike ? 0 : (spacing.after ?? STARTER_AFTER))) <= 1.5 ? null : Math.max(0, Math.round(usual * 2) / 2);
   }
   /** Whether the turn of a page or column may cut a paragraph in two: one type each side of it, no room left before it. */
   function cutBy(a: Unit, b: Unit): boolean {
@@ -290,5 +289,5 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
     return turned(a, b) && alike && page !== undefined && !endsBefore(a, page, b);
   }
   const { pitch, after } = spacing;
-  return { blocks, body, title, subtitle, headings, pitch, after, space, tables, repeated };
+  return { blocks, body, title, subtitle, headings, pitch, after, space, tables, lists, repeated };
 }

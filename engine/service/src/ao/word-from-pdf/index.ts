@@ -10,6 +10,8 @@ import { readForm } from "../../core/pdf/form/index.ts";
 import { openPdfFile } from "../../core/pdf/objects/index.ts";
 import { readPdf, type PdfModel } from "../../core/pdf/read/index.ts";
 import { upright } from "./aslant.ts";
+import type { Finish } from "./finish.ts";
+import { itemized } from "./items.ts";
 import { printedWords, type Count, type OnPage } from "./count.ts";
 import { inReadingOrder } from "./direction.ts";
 import { withValues } from "./fields.ts";
@@ -18,13 +20,13 @@ import { runningOf, type Running } from "./running.ts";
 import { saidOf } from "./said.ts";
 import { shapeUnits } from "./shape.ts";
 import { swapsOf, wordFont } from "./looks.ts";
-import { sectioned } from "./sections.ts";
+import { sectioned, type Section } from "./sections.ts";
 import { withoutRepeatedHeads, withRowsOver } from "./table-ends.ts";
-import type { NotCarried, PageSetup, StyleLook, UnseenText, WordBlock } from "./types.ts";
+import type { NotCarried, PageSetup, StyleLook, UnseenText, WordBlock, WordList } from "./types.ts";
 
 export { bodyText, pageText, setupWords, stylesText } from "./folder.ts";
 export { lostWords } from "./count.ts";
-export { setRightToLeft } from "./right-to-left.ts";
+export { finishedFile, type Finish } from "./finish.ts";
 export { lostSaid, pagesWords } from "./said.ts";
 export type { NotCarried, PageSetup, StyleLook, WordBlock } from "./types.ts";
 
@@ -40,8 +42,8 @@ export type FromPdf =
       readonly said: readonly string[];
       /** What lostWords holds the finished file against. */
       readonly count: Count;
-      /** Most of its words run right to left, and its blocks are measured from the right (setRightToLeft's `most`). */
-      readonly mirrored: boolean;
+      /** What finishedFile writes into the Word writer's file. */
+      readonly finish: Finish;
     };
 
 /**
@@ -111,7 +113,7 @@ export function wordFromPdf(
   const { units: headed, repeated } = withoutRepeatedHeads(
     model.pages.flatMap((p, k) => (p.text === "scanned" ? [] : pageUnits(p, k + 1, running.lines))),
   );
-  const units = withRowsOver(headed);
+  const units = itemized(withRowsOver(headed));
   const pages = model.pages.length;
   if (units.length === 0) return { ok: false, why: noWords(names.source, pages, scans.length) };
   const shaped = shapeUnits(units, model);
@@ -150,9 +152,18 @@ export function wordFromPdf(
   const count: Count = {
     printed: [...words, ...(form?.words ?? [])],
     named: [...namedIn(running, not, said), ...repeated, ...shaped.repeated],
-    bullets: blocks.flatMap((b) => (b.k === "item" && b.list === "bullet" ? [b.label] : [])),
+    bullets: blocks.flatMap((b) => (b.k === "item" && b.bullet ? [b.label] : [])),
   };
-  return { ok: true, blocks, setup, looks, said, count, mirrored };
+  return { ok: true, blocks, setup, looks, said, count, finish: { lists: listsPlaced(shaped.lists, blocks, sections), mirrored } };
+}
+
+/** The lists with where the text of their first item's page starts. */
+function listsPlaced(lists: readonly WordList[], blocks: readonly WordBlock[], sections: readonly Section[]): Finish["lists"] {
+  return lists.map((levels, k) => {
+    const page = blocks.find((b) => b.k === "item" && b.list === k)?.page;
+    const section = sections.find((s) => page !== undefined && s.pages.includes(page)) ?? sections[0];
+    return { levels, left: section?.setup.margins.left ?? 72 };
+  });
 }
 
 /** The running heads and feet the receipt names, each as it stands on each of its pages. */

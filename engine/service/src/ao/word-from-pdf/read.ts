@@ -1,127 +1,43 @@
-// A PDF's pages as units for a Word file, in the reader's reading order (core/pdf/read): headings, runs of text, list
-// items and tables. Running heads and page numbers (running.ts) stay out; a bullet the PDF draws
-// apart from its words, as Word's "o" in another font, is paired with the line on its baseline, so each item is one
-// unit whatever block the reader put its lines in.
-import type { PageModel, TextBlock, TextLine } from "../../core/pdf/read/index.ts";
-import { LIST_MARKER } from "../../core/pdf/read/kinds.ts";
-import type { ListKind } from "./types.ts";
-
-/** An item's marker: the words it prints, where it starts, its kind, and how much of its line's text it takes. */
-export interface Marker {
-  readonly text: string;
-  readonly x0: number;
-  readonly kind: ListKind;
-  readonly cut: number;
-}
+// A PDF's pages as units for a Word file, in the reader's reading order (core/pdf/read): headings, runs of text and
+// tables, the running heads and page numbers (running.ts) left out. A bullet drawn apart from its words, as Word's "o"
+// in another font or a browser's round one, goes with the line it stands beside, so each item is read from its own
+// lines whatever block the reader put them in (items.ts).
+import type { PageModel, TextLine } from "../../core/pdf/read/index.ts";
+import { apartOf, type Apart, type Marker } from "./markers.ts";
 
 export interface Unit {
   readonly k: "heading" | "text" | "item" | "table";
   /** From 1. */
   readonly page: number;
   readonly lines: readonly TextLine[];
+  /** An item's. */
   readonly marker: Marker | null;
+  /** The marker of the item a text is a further paragraph of. */
+  readonly under: Marker | null;
   /** The structure element's type where the file is tagged: "H1", "P", "LI". */
   readonly tag: string | null;
 }
 
-/** Signs a list's bullet is drawn with; "o" and "§" only drawn apart, as Word's second and third bullets are. */
-const BULLET = /^[•◦▪▫‣⁃●○■□►▸➢➤✓✔∙·\-–—*\uF000-\uF0FF]$/u;
-const APART = /^[o§]$/u;
-/** A number, a letter or a roman numeral with "." or ")" or in parentheses: an item's number alone on its line. */
-const NUMBER_ONLY = /^(?:\(?(?:\d{1,3}|[a-zA-Z]|[ivxlcIVXLC]{1,5})[.)]|\((?:\d{1,3}|[a-zA-Z]|[ivxlcIVXLC]{1,5})\))$/u;
-
-const kindOf = (marker: string): ListKind =>
-  BULLET.test(marker) || APART.test(marker) ? "bullet" : "number";
-
-/** A line that is only an item's marker, drawn apart from its words. */
-function markerOnly(line: TextLine): boolean {
-  const t = line.text.trim();
-  return BULLET.test(t) || APART.test(t) || NUMBER_ONLY.test(t);
-}
-
-/** Each text line by the marker-only line on its baseline just left of it. */
-function pairs(lines: readonly TextLine[]): Map<TextLine, TextLine> {
-  const out = new Map<TextLine, TextLine>();
-  for (const m of lines.filter(markerOnly)) {
-    const size = m.spans[0]?.size ?? 10;
-    let best: TextLine | null = null;
-    for (const t of lines) {
-      if (markerOnly(t) || out.has(t) || Math.abs(t.base - m.base) > 0.4 * size) continue;
-      const gap = t.rect.x0 - m.rect.x1;
-      if (gap < -1 || gap > 6 * size) continue;
-      if (best === null || t.rect.x0 < best.rect.x0) best = t;
-    }
-    if (best !== null) out.set(best, m);
-  }
-  return out;
-}
-
-/** The marker a line starts with, when it is drawn in the line: "1.", "•", or a lone "o" in a font of its own. */
-function inlineMarker(line: TextLine): Marker | null {
-  const text = line.text;
-  const m = LIST_MARKER.exec(`${text} `);
-  const [first, second] = line.spans;
-  const apart =
-    first !== undefined &&
-    second !== undefined &&
-    APART.test(first.text.trim()) &&
-    first.font !== second.font;
-  const mark = m?.[0].trim() ?? (apart ? (first?.text.trim() ?? "") : null);
-  if (mark === null || mark === "") return null;
-  const lead = text.length - text.trimStart().length;
-  const after = text.slice(lead + mark.length);
-  return {
-    text: mark,
-    x0: line.rect.x0,
-    kind: kindOf(mark),
-    cut: lead + mark.length + (after.length - after.trimStart().length),
-  };
+/** A block of a page before its items are told apart: what the reader took it for, and the markers beside its lines. */
+export interface RawUnit extends Pick<Unit, "page" | "lines" | "tag"> {
+  readonly k: "heading" | "text" | "table";
+  readonly kind: string;
+  readonly apart: ReadonlyMap<TextLine, Apart>;
 }
 
 /** A page's units in reading order, without the lines of its running heads and feet; a scanned page has none. */
-export function pageUnits(page: PageModel, n: number, running: ReadonlySet<TextLine>): Unit[] {
-  const blocks = page.blocks;
-  const lineOf = (i: number): TextLine | undefined => {
-    const line = page.lines[i];
-    return line === undefined || running.has(line) ? undefined : line;
-  };
-  const all = blocks.flatMap((b) => b.lines.flatMap((i) => lineOf(i) ?? []));
-  const paired = pairs(all);
-  const used = new Set(paired.values());
-  const units: Unit[] = [];
-  for (const b of blocks) {
-    const lines = b.lines.flatMap((i) => lineOf(i) ?? []).filter((l) => !used.has(l));
-    if (lines.length === 0) continue;
-    if (b.kind === "heading" || b.kind === "table") {
-      units.push({ k: b.kind, page: n, lines, marker: null, tag: b.tag });
-      continue;
-    }
-    units.push(...itemsOf(lines, paired, b, n));
-  }
-  return units;
-}
-
-/** A block's lines cut where an item's marker starts one: a block the reader made of several items gives each. A
- * marker counts on a block's first line, in a list item's block, and after an item, never inside a run of text. */
-function itemsOf(
-  lines: readonly TextLine[],
-  paired: ReadonlyMap<TextLine, TextLine>,
-  b: TextBlock,
-  n: number,
-): Unit[] {
-  const out: { k: Unit["k"]; lines: TextLine[]; marker: Marker | null }[] = [];
-  lines.forEach((line, j) => {
-    const m = paired.get(line);
-    const cur = out.at(-1);
-    const marker: Marker | null =
-      m !== undefined
-        ? { text: m.text.trim(), x0: m.rect.x0, kind: kindOf(m.text.trim()), cut: 0 }
-        : j === 0 || b.kind === "list_item" || cur?.k === "item"
-          ? inlineMarker(line)
-          : null;
-    if (marker !== null || cur === undefined)
-      out.push({ k: marker === null ? "text" : "item", lines: [line], marker });
-    else cur.lines.push(line);
+export function pageUnits(page: PageModel, n: number, running: ReadonlySet<TextLine>): RawUnit[] {
+  const linesOf = (of: readonly number[]): TextLine[] =>
+    of.flatMap((i) => {
+      const line = page.lines[i];
+      return line === undefined || running.has(line) ? [] : [line];
+    });
+  // A table's lines have their own columns to stand in.
+  const texts = page.blocks.filter((b) => b.kind !== "table" && b.kind !== "heading").flatMap((b) => linesOf(b.lines));
+  const { of: apart, used } = apartOf(page, texts);
+  return page.blocks.flatMap((b): RawUnit[] => {
+    const lines = linesOf(b.lines).filter((l) => !used.has(l));
+    const k = b.kind === "heading" || b.kind === "table" ? b.kind : "text";
+    return lines.length === 0 ? [] : [{ k, kind: b.kind, page: n, lines, tag: b.tag, apart }];
   });
-  return out.map((u) => ({ ...u, page: n, tag: b.tag }));
 }

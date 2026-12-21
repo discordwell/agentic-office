@@ -1,7 +1,7 @@
 // A Word file's blocks as the body.md lines a new document's save takes, and its looks as the styles.md lines a
 // second save takes once the body holds a paragraph of each style. A heading is written by its style's tag, so a number
-// it starts with stays its words; an item is "- " and its number as the PDF prints it, or "•" for a bullet, two spaces
-// in per level below the first; a table is its ⟦table⟧ line, its look in the words a new table's line takes, and a row
+// it starts with stays its words; an item is a paragraph with a mark of its list (numbering.ts), as the folder has no
+// words for a list as a PDF sets it, and words that only look like a typed number carry a guard; a table is its ⟦table⟧ line, its look in the words a new table's line takes, and a row
 // line a row, as the folder writes them, and a table not read as a grid a paragraph a row, its cells with a tab
 // between. Each line is escaped as the folder's own.
 import { gutterWord, heightWord, minimalEscapes, renderMarked, widthsWord } from "@agentic-office/contracts/marks";
@@ -10,6 +10,7 @@ import { rowsOf, type Row } from "../../folder/docx/diff/styles.ts";
 import { END_LINE, readContent } from "../../folder/docx/parse/line.ts";
 import { CELL_ROOM, figureColumns } from "../../core/ops/index.ts";
 import { inWord } from "./looks.ts";
+import { guard, itemMark } from "./numbering.ts";
 import { plainText } from "./text.ts";
 import { WORD_GUTTER } from "./widths.ts";
 import type { Face, PageSetup, StyleLook, TabAt, TableCell, WordBlock } from "./types.ts";
@@ -17,9 +18,6 @@ import type { Face, PageSetup, StyleLook, TabAt, TableCell, WordBlock } from "./
 /** A new line's content, escaped as little as the folder's reading allows. */
 const escaped = (content: string): string =>
   minimalEscapes(content, (c) => JSON.stringify(readContent(c, false)));
-
-/** "1." or "a)" as the PDF prints an item's number; a bullet of any sign as "•". */
-const labelOf = (b: Extract<WordBlock, { k: "item" }>): string => (b.list === "bullet" ? "•" : b.label);
 
 /** A line's own look words in its [ ], or nothing. */
 const look = (words: readonly string[]): string => (words.length === 0 ? "" : `[${words.join(" · ")}] `);
@@ -32,6 +30,12 @@ const tabs = (stops: readonly TabAt[], left: number): string[] =>
   stops.length === 0
     ? []
     : [`tabs ${stops.map((s) => `${Math.round(s.at - left)} pt${s.right ? " right" : ""}`).join(", ")}`];
+
+/** A cell's words, with a guard where they look like an item's. */
+function guardedCell(c: TableCell): TableCell["text"] {
+  const sign = guard(plainText(c.text), true);
+  return sign === "" ? c.text : [{ t: "text", text: sign, marks: [] }, ...c.text];
+}
 
 /**
  * A table's lines: its ⟦table⟧ line, which says whether it draws rules (dark ones as Word's Table Grid, light ones as
@@ -62,7 +66,7 @@ function tableLines(b: Extract<WordBlock, { k: "table" }>): string[] {
   const rows = b.rows.map((r, k) => {
     const fills = r.map((c) => c.fill ?? (k === 0 && bare ? "none" : null));
     const heads = r.map((c, j) => [{ id: null, look: said(c, j) }]);
-    return rowText(null, r.map((c) => [c.text]), undefined, heads, { fills });
+    return rowText(null, r.map((c) => [guardedCell(c)]), undefined, heads, { fills });
   });
   return [`[${words.join(" · ")}] ${TABLE_LINE}`, ...rows];
 }
@@ -73,7 +77,7 @@ function lineOf(b: Exclude<WordBlock, { k: "table" }>, left: number): string {
   const page = b.newPage === true ? ["page break before"] : [];
   if (b.k === "row") {
     const cells = b.cells.map((c) => renderMarked([{ t: "text", text: c, marks: [] }], [])).join("⇥");
-    return escaped(`${look([...tabs(b.stops, left), ...page])}${cells}`);
+    return escaped(`${look([...tabs(b.stops, left), ...page])}${guard(b.cells.join(" "))}${cells}`);
   }
   const text = renderMarked(b.text, []);
   const after = b.after === undefined ? [] : [`${b.after} pt after`];
@@ -83,9 +87,10 @@ function lineOf(b: Exclude<WordBlock, { k: "table" }>, left: number): string {
   if (b.k === "paragraph") {
     const tight = b.tight && b.after === undefined ? ["0 pt after"] : [];
     const space = [...(b.before === undefined ? [] : [`${b.before} pt before`]), ...after, ...tight];
-    return escaped(`${look([...space, ...page])}${text}`);
+    const under = b.from === undefined ? [] : [`indent ${Math.max(0, Math.round((b.from - left) * 2) / 2)} pt`];
+    return escaped(`${look([...under, ...space, ...page])}${guard(plainText(b.text))}${text}`);
   }
-  return `${look(page)}${"  ".repeat(b.level - 1)}${escaped(`- ${labelOf(b)} ${text}`)}`;
+  return `${look(page)}${itemMark(b.list, b.level, b.gap)}${escaped(text)}`;
 }
 
 const length = (pt: number, metric: boolean): string =>

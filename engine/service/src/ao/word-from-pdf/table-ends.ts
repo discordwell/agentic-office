@@ -3,13 +3,13 @@
 // table in them, are the table's where their words stand in its columns.
 import type { TextLine } from "../../core/pdf/read/index.ts";
 import { cellsOf, type Cell } from "./breaks.ts";
-import type { Unit } from "./read.ts";
+import type { RawUnit } from "./read.ts";
 
 /** A unit's words, its lines' text split at spaces. */
-const unitWords = (u: Unit): string[] => u.lines.flatMap((l) => l.text.split(/\s+/u)).filter((w) => w !== "");
+const unitWords = (u: RawUnit): string[] => u.lines.flatMap((l) => l.text.split(/\s+/u)).filter((w) => w !== "");
 
 /** A table unit's first line of words: those on its top baseline, left to right. */
-function headWords(u: Unit): string[] {
+function headWords(u: RawUnit): string[] {
   const top = Math.min(...u.lines.map((l) => l.base));
   const first = u.lines.filter((l) => l.base - top <= 2).sort((a, b) => a.rect.x0 - b.rect.x0);
   return first.flatMap((l) => l.text.split(/\s+/u)).filter((w) => w !== "");
@@ -20,11 +20,11 @@ function headWords(u: Unit): string[] {
  * the table (a tagged file marks it as a page's artifact): the lines on the next page, above the table that goes on
  * there and nothing else between, whose words are the table's first line's. `repeated`: the lines left out, on their pages.
  */
-export function withoutRepeatedHeads(units: readonly Unit[]): { units: Unit[]; repeated: { page: number; text: string }[] } {
-  const out: Unit[] = [];
+export function withoutRepeatedHeads(units: readonly RawUnit[]): { units: RawUnit[]; repeated: { page: number; text: string }[] } {
+  const out: RawUnit[] = [];
   const repeated: { page: number; text: string }[] = [];
   for (let k = 0; k < units.length; k++) {
-    const u = units[k] as Unit;
+    const u = units[k] as RawUnit;
     out.push(u);
     if (u.k !== "table") continue;
     let j = k + 1;
@@ -51,7 +51,7 @@ function inColumns(cells: readonly Cell[], table: readonly Cell[]): boolean {
 }
 
 /** The lines at the top of a page that are rows of `table`, or a row's cell going on, down to the first that is none. */
-function rowsAtTop(lines: readonly TextLine[], table: Unit): TextLine[] {
+function rowsAtTop(lines: readonly TextLine[], table: RawUnit): TextLine[] {
   const cells = table.lines.flatMap(cellsOf);
   const size = sizeOf(table.lines.at(-1));
   const out: TextLine[] = [];
@@ -69,8 +69,8 @@ function rowsAtTop(lines: readonly TextLine[], table: Unit): TextLine[] {
 }
 
 /** The units with the rows a table leaves for the top of the next page as a table's unit there, after it. */
-export function withRowsOver(units: readonly Unit[]): Unit[] {
-  const out: Unit[] = [];
+export function withRowsOver(units: readonly RawUnit[]): RawUnit[] {
+  const out: RawUnit[] = [];
   let taken = new Set<TextLine>();
   units.forEach((u, k) => {
     const lines = u.lines.filter((l) => !taken.has(l));
@@ -84,7 +84,7 @@ export function withRowsOver(units: readonly Unit[]): Unit[] {
     const rows = rowsAtTop(before.flatMap((o) => o.lines), u);
     if (rows.length === 0) return;
     taken = new Set([...taken, ...rows]);
-    out.push({ k: "table", page: next.page, lines: rows, marker: null, tag: null });
+    out.push({ k: "table", kind: "table", page: next.page, lines: rows, tag: null, apart: new Map() });
   });
   return out;
 }

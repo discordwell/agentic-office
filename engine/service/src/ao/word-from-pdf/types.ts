@@ -2,7 +2,27 @@
 // reading (read.ts, shape.ts) gives the blocks; folder.ts writes them as the body.md and styles.md lines a save takes.
 import type { InlineToken, PdfHiddenFact } from "@agentic-office/contracts";
 
-export type ListKind = "bullet" | "number";
+export type NumberStyle = "decimal" | "lowerLetter" | "upperLetter" | "lowerRoman" | "upperRoman";
+
+/** How one level of a list marks its items, as Word writes it. */
+export type LevelMark =
+  | { readonly k: "bullet"; readonly sign: string }
+  | { readonly k: "number"; readonly style: NumberStyle; readonly before: string; readonly after: string; readonly start: number };
+
+/** One level of a Word list, its places in points from the page's left edge. */
+export interface ListLevel {
+  readonly mark: LevelMark;
+  /** Where its markers start, and where its items' words and the lines under them do. */
+  readonly x0: number;
+  readonly at: number;
+  /** Where its markers end, when its numbers stand flush there and not where they start. */
+  readonly flush: number | null;
+  /** Its items' further lines go back to where the marker starts. */
+  readonly loose: boolean;
+}
+
+/** A Word list: the levels its items use, by level from 0. */
+export type WordList = ReadonlyMap<number, ListLevel>;
 export type HeadingLevel = 1 | 2 | 3;
 
 /** A run's face as the PDF draws it: its font as the PDF names it, size in points, weight, slant and colour. */
@@ -33,16 +53,21 @@ export type WordBlock = (
       readonly tight?: true;
       /** Its own space before, in points, where the PDF sets it further down than body text's usual gap. */
       readonly before?: number;
+      /** Where it starts from the page's left edge, in points, for one that stands under an item's words. */
+      readonly from?: number;
     }
   | {
       readonly k: "item";
       readonly page: number;
-      readonly list: ListKind;
-      /** From 1. */
+      /** Its list, by its place among the file's, and its level there, from 0. */
+      readonly list: number;
       readonly level: number;
-      /** The number or bullet the PDF prints before it. */
+      /** The sign or number the PDF prints before it; "" for a shape. */
       readonly label: string;
+      readonly bullet: boolean;
       readonly text: readonly InlineToken[];
+      /** The space after it, in points, where the PDF leaves another than its style gives; null for the style's. */
+      readonly gap: number | null;
     }
   /** A table: its rows of cells, and its look as the PDF draws it. */
   | ({ readonly k: "table"; readonly page: number } & TableLook)

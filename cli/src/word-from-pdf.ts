@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pdfiumEngine } from "@agentic-office/runtime/pdf";
-import { bodyText, lostSaid, lostWords, pageText, setRightToLeft, stylesText, wordFromPdfBytes } from "@agentic-office/service/ao/word-from-pdf";
+import { bodyText, finishedFile, lostSaid, lostWords, pageText, stylesText, wordFromPdfBytes } from "@agentic-office/service/ao/word-from-pdf";
 import { pathsOf } from "@agentic-office/host/state";
 import { aoNew } from "./new.ts";
 import { aoOpen, aoSave, laidOutLines, type Asked, type Said } from "./verbs.ts";
@@ -79,11 +79,11 @@ export async function newFromPdf(
       text: `ao: ${basename(file)} was not made: the Word writer did not take every line read from ${basename(source)}, so no file is left. Its words:\n${styles}`,
     };
   }
-  // Hebrew and Arabic run to the left by their paragraphs' and runs' own properties, which no line of the folder says.
-  const turned = setRightToLeft(new Uint8Array(readFileSync(p.file)), read.mirrored);
-  if (turned !== null) {
+  // What no line of the folder says, as a list's levels, is put into the file itself, and the folder laid out from it.
+  const finished = finishedFile(new Uint8Array(readFileSync(p.file)), read.finish);
+  if (finished !== null) {
     rmSync(p.folder, { recursive: true, force: true });
-    writeFileSync(p.file, turned);
+    writeFileSync(p.file, finished);
     const opened = await aoOpen(file, asked);
     if (opened.exit !== 0) return opened;
   }
