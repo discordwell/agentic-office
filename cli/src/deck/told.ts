@@ -90,7 +90,11 @@ export function told(
     copies: x.copies,
     earlier: earlierSaves(p),
     already: x.already.map((a) => ({ ...a, at: a.change.at, what: a.change.what })),
-    noted: x.noted,
+    noted: x.noted.map((n) => {
+      const made = n.adds === true ? sent.made.get(n.at.file) : undefined;
+      const is = layout.base.slides.some((s) => s.anchor === made);
+      return is ? { ...n, note: `${n.note}, now {${made ?? ""}}` } : n;
+    }),
   });
   // A slide file the agent renamed whose move is not written is back under its own name: the list says where.
   const named = new Set(layout.base.slides.map((s) => s.file));

@@ -65,6 +65,8 @@ export interface Problem {
 export interface Noted {
   readonly at: At;
   readonly note: string;
+  /** Its file is read as a new slide, whose anchor the receipt gives once it is added. */
+  readonly adds?: true;
 }
 
 /** Each tool's array of ops in its wire input; null for a tool that takes one op a call. */

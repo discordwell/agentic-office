@@ -1,7 +1,7 @@
 // The agent's slide files as the save reads them, in name order, which is the deck's: each with the slide its head line
 // names, or a new slide's, or a second file of a slide, which is a copy of it (copy.ts).
 import { parseSlide, type SlideDoc } from "@agentic-office/service/ao/deck";
-import { unanchored, type Problem } from "./change.ts";
+import type { Problem } from "./change.ts";
 import { knownOf, type DeckBase, type SlideBase } from "./folder.ts";
 import { namedFor } from "./heads.ts";
 import { comesBack } from "./placeholders.ts";
@@ -51,16 +51,12 @@ export function slidesNow(
     const back = own === null ? text : comesBack(text, read, own, base.footers);
     const doc = back === text ? read : parseSlide(back, known, base.layouts);
     const mixed = refused.get(file);
-    const madeUp = a !== null && slide === null;
-    if (mixed !== undefined || madeUp) {
-      const why =
-        mixed ??
-        `{${a ?? ""}} is no slide of this deck: a new slide's head line has no anchor: ${unanchored(a ?? "")}`;
+    if (mixed !== undefined) {
       // A slide whose own file this is stays too (diff-deck.ts).
       const named = namedFor(base, file);
       problems.push({
-        at: { file, line: mixed === undefined ? 1 : null },
-        why,
+        at: { file, line: null },
+        why: mixed,
         holds: [...unitsOf(doc), ...(named === undefined ? [] : [named.anchor])],
       });
     }
@@ -73,7 +69,7 @@ export function slidesNow(
       doc: mixed === undefined || own === null ? doc : { ...doc, head: own.head },
       slide: copy ? null : slide,
       copyOf: copy ? slide : null,
-      refused: mixed !== undefined || madeUp,
+      refused: mixed !== undefined,
     });
   }
   return out;

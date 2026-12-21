@@ -5,7 +5,8 @@
 // drop what no new slide takes (a group, a picture), and the receipt says how it was read. A number, date or footer
 // line the file lacks is put back too, as a file written like a new slide's leaves it to the layout. A file named for
 // a slide whose lines are of two slides is refused whole: nothing says which is meant. A file with no line of the
-// deck's is a new slide's, whatever its name: its slide goes once the new one is added (diff-deck.ts).
+// deck's is a new slide's, whatever its name: its slide goes once the new one is added (diff-deck.ts). A new slide's
+// head line with an anchor made up, as its pieces' lines may have theirs, is read without it.
 import { parseSlide, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import type { Noted } from "./change.ts";
 import { COMES } from "./comes.ts";
@@ -64,6 +65,9 @@ function withHead(text: string, doc: SlideDoc, base: DeckBase, s: SlideBase): st
   return text.replace(/^(\s*)#\s*(?:\{[^}\n]*\}[^\S\n]*)?/u, `$1# {${s.anchor}} `);
 }
 
+/** `text`, a new slide's, with no anchor on its head line. */
+const withoutAnchor = (text: string): string => text.replace(/^(\s*#\s*)\{[^}\n]*\}[^\S\n]*/u, "$1");
+
 /** How the file was read, as the receipt says it. */
 function noteOf(doc: SlideDoc, s: SlideBase, kept: readonly string[]): string {
   const a = doc.head?.anchor ?? null;
@@ -102,11 +106,17 @@ export function headed(base: DeckBase, files: ReadonlyMap<string, string>): Head
   for (const { file, text, doc } of lost) {
     const own = ownLines(doc);
     const all = [...new Set(unitsOf(own).flatMap((a) => owners.get(a) ?? []))];
-    if (all.length === 0) continue;
     const named = namedFor(base, file);
     const whole = own.pieces.length > 0 && own.pieces.every((p) => known.pieces.has(p.anchor ?? ""));
-    const mine = named ?? (whole && all.length === 1 && !has.has(all[0]?.anchor) ? all[0] : undefined);
-    if (mine === undefined) continue;
+    const only = whole && all.length === 1 && !has.has(all[0]?.anchor) ? all[0] : undefined;
+    const mine = all.length === 0 ? undefined : (named ?? only);
+    if (mine === undefined) {
+      const a = doc.head?.anchor ?? null;
+      if (a === null) continue;
+      out.set(file, withoutAnchor(text));
+      noted.push({ at: { file, line: 1 }, note: `{${a}} is no slide of this deck: read as a new slide`, adds: true });
+      continue;
+    }
     has.add(mine.anchor);
     const others = all.filter((s) => s !== mine);
     if (others.length > 0) {
