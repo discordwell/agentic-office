@@ -1,7 +1,7 @@
 // What a receipt says of a Word file, workbook or deck drawn as pages: what its pages hold in a reader's words, what
 // was left out and how to take it in, and what drew it, with each face drawn with another.
 import type { Brought } from "@agentic-office/service/ao/pdf";
-import type { DeckDrawn, Drawn, Lacking, WordDrawn, WorkbookDrawn } from "@agentic-office/service/print";
+import type { DeckDrawn, Drawn, Lacking, SheetPages, WordDrawn, WorkbookDrawn } from "@agentic-office/service/print";
 
 const plural = (n: number, one: string, many = `${one}s`): string =>
   `${n} ${n === 1 ? one : many}`;
@@ -176,14 +176,29 @@ function wrongLines(f: WorkbookDrawn): string[] {
   ];
 }
 
+/** The least size that reads on paper, in points; where the drawing's words were not read, the percent it goes by. */
+const READS_PT = 7;
+const READS_PERCENT = 60;
+const tooSmall = (s: SheetPages): boolean =>
+  s.pt === null ? s.fitted !== null && s.fitted < READS_PERCENT : s.pt < READS_PT;
+const sizeSaid = (s: SheetPages): string =>
+  `${s.pt === null ? "its words" : `most of its words at ${Math.round(s.pt * 10) / 10} pt`}, too small to read on paper`;
+
 function sheetLines(name: string, f: WorkbookDrawn): string[] {
-  const fitted = f.sheets.flatMap((s) => (s.fitted === null ? [] : [{ name: s.name, at: s.fitted }]));
+  const fitted = f.sheets.flatMap((s) =>
+    s.fitted === null ? [] : [`"${s.name}" to about ${s.fitted}%${tooSmall(s) ? `, ${sizeSaid(s)}` : ""}`],
+  );
   const scaled =
     fitted.length === 0
       ? []
       : [
-          `Scaled to one page wide, as ${fitted.length === 1 ? "its" : "their"} columns run past the page: ${and(fitted.map((s) => `"${s.name}" to about ${s.at}%${s.at < 60 ? ", which will be small on paper" : ""}`))} (\`· as set\` keeps the file's own scale and page breaks).`,
+          `Scaled to one page wide, as ${fitted.length === 1 ? "its" : "their"} columns run past the page: ${fitted.join("; ")} (\`· as set\` keeps the file's own scale and page breaks).`,
         ];
+  const own = f.sheets.filter((s) => s.fitted === null && tooSmall(s));
+  const small =
+    own.length === 0
+      ? []
+      : [`As the file sets ${own.length === 1 ? "it" : "them"}: ${own.map((s) => `"${s.name}" has ${sizeSaid(s)}`).join("; ")}.`];
   const example = [...f.sheets.map((s) => s.name), f.hidden[0] ?? ""].map((n) => JSON.stringify(n)).join(", ");
   const hidden =
     f.hidden.length === 0
@@ -199,7 +214,7 @@ function sheetLines(name: string, f: WorkbookDrawn): string[] {
     (u) =>
       `"${u.sheet}" stores no value for ${plural(u.cells.length, "formula")} (${cellsSaid(u.cells)}): LibreOffice worked ${u.cells.length === 1 ? "it" : "them"} out.`,
   );
-  return [...wrongLines(f), ...scaled, ...hidden, ...empty, ...unstored];
+  return [...wrongLines(f), ...scaled, ...small, ...hidden, ...empty, ...unstored];
 }
 
 /** "Drawn by LibreOffice 24.2, not PowerPoint: Calibri drawn with Carlito (same widths)." */

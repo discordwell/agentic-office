@@ -1,13 +1,14 @@
 // A workbook drawn as PDF pages. LibreOffice draws its visible sheets in tab order, each with the print area, page
 // breaks, direction, paper, headers, footers and repeated rows the file sets, from a copy ao writes first: only the
-// sheets that print are visible, and each whose columns run past the page prints one page wide unless asked `as set`
-// (the page set-up written by ao's own workbook writer). LibreOffice marks each sheet's first page with a bookmark
+// sheets that print are visible, and each prints one page wide unless asked `as set` or it has a column break of its
+// own (the page set-up written by ao's own workbook writer). LibreOffice marks each sheet's first page with a bookmark
 // titled with its name, which gives each sheet's pages. A formula's cell shows the value the file stores (sheet-values.ts);
 // LibreOffice works out those with none stored, and each it shows as an error is named.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { columnLetters, type PrintSettings } from "@agentic-office/types";
 import { DEFAULT_LIMITS, openPackage } from "../core/opc/index.ts";
 import { printEstimate } from "../core/printing/index.ts";
+import { childNamed, childrenNamed, tokensOf } from "../core/refs/sheet-xml.ts";
 import type { PrintAsk } from "../core/sheet-write/print.ts";
 import { readWorkbook, type SheetModel, type WorkbookModel } from "../core/sml/index.ts";
 import { converted, type Drew, type DrawRefused } from "./convert.ts";
@@ -17,6 +18,7 @@ import { cellName } from "./sheet-cells.ts";
 import { sheetCopy, type CopyAsk } from "./sheet-copy.ts";
 import { faultsOf, isHashes, type Fault } from "./sheet-faults.ts";
 import { sheetSpans, type SheetSpan } from "./sheet-pages.ts";
+import { drawnSize } from "./sheet-size.ts";
 import { storedCells } from "./sheet-values.ts";
 import { widened } from "./sheet-widths.ts";
 import { sheetLacks, type SheetDrawn } from "./sheet-words.ts";
@@ -26,8 +28,10 @@ export interface SheetPages {
   readonly name: string;
   /** Its pages in the drawing; null when the drawing marks no sheet's first page. */
   readonly pages: number | null;
-  /** The percent it prints at, one page wide, where ao fitted its columns to the page; null at the file's own. */
+  /** The percent it prints at, one page wide, where ao shrank its columns to the page; null at the file's own. */
   readonly fitted: number | null;
+  /** The size most of its words are drawn at, in points; null when the drawing's words were not read. */
+  readonly pt: number | null;
 }
 
 /** One sheet's formulas whose value the file does not store: their cells, "C3", and the functions they call. */
@@ -64,6 +68,9 @@ export interface WorkbookDrawn {
   readonly lacks: readonly Lacking[];
 }
 
+/** Shrunk to this percent or more, a sheet reads as at its own size. */
+const WHOLE = 97;
+
 const quoted = (names: readonly string[]): string => names.map((n) => JSON.stringify(n)).join(", ");
 
 /** The places of the sheets that print, in tab order: the visible ones, or the ones named; or why a name is none. */
@@ -77,14 +84,22 @@ function printingOf(model: WorkbookModel, named: readonly string[] | null): numb
   return all.filter(({ s }) => named.some((n) => key(n) === key(s.name))).map(({ i }) => i);
 }
 
-/** A sheet whose columns run past the page, set to print one page wide, and the percent that comes to. */
-function fitOf(model: WorkbookModel, index: number): { ask: PrintAsk; scale: number } | null {
+/**
+ * A sheet set to print one page wide, and the percent that is expected to come to. LibreOffice shrinks what it draws to
+ * fit and never enlarges it, and its columns are as wide as the faces here make them, so a sheet that would just fit
+ * its page is set so too. One with a column break of its own, or a scale it fits its page at, prints as the file sets it.
+ */
+function fitOf(doc: OpenDocument, model: WorkbookModel, index: number): { ask: PrintAsk; expected: number } | null {
   const sheet = model.sheets[index];
-  if (sheet?.kind !== "worksheet" || sheet.print.fitWidth) return null;
-  if (printEstimate(model, sheet).across.length <= 1) return null;
+  if (sheet?.kind !== "worksheet" || sheet.part === null || sheet.print.fitWidth) return null;
+  const wide = printEstimate(model, sheet).across.length > 1;
+  if (!wide && (sheet.paper.scale ?? 100) !== 100) return null;
+  const t = tokensOf(doc, sheet.part);
+  const breaks = childNamed(t, t.root, "colBreaks");
+  if (breaks !== undefined && childrenNamed(t, breaks, "brk").length > 0) return null;
   const to = { ...sheet.print, fitWidth: true };
   const fitted: SheetModel = { ...sheet, print: to };
-  return { ask: { sheet, index, to }, scale: printEstimate(model, fitted).scale };
+  return { ask: { sheet, index, to }, expected: wide ? printEstimate(model, fitted).scale : 100 };
 }
 
 /** The formulas of the sheets that print whose value the file does not store. */
@@ -209,7 +224,7 @@ export async function drawWorkbook(
   if (printing.length === 0) return { ok: false, why: "no_pages", detail: "every sheet is hidden" };
   const fits = new Map(
     (settings.asSet ? [] : printing).flatMap((i) => {
-      const fit = fitOf(model, i);
+      const fit = fitOf(opened.doc, model, i);
       return fit === null ? [] : [[i, fit] as const];
     }),
   );
@@ -221,11 +236,17 @@ export async function drawWorkbook(
   };
   const drawn = await rounds({ ...source, doc: opened.doc, model }, ask, tools);
   if (!drawn.ok) return drawn;
-  const sheets = printing.map((i, k) => ({
-    name: model.sheets[i]?.name ?? "",
-    pages: drawn.spans?.[k]?.count ?? null,
-    fitted: fits.get(i)?.scale ?? null,
-  }));
+  const sheets = printing.map((i, k) => {
+    const sheet = drawn.sheets.find((s) => s.sheet === model.sheets[i]);
+    const size = sheet === undefined ? null : drawnSize(model, sheet);
+    const percent = Math.round(size?.percent ?? fits.get(i)?.expected ?? 100);
+    return {
+      name: model.sheets[i]?.name ?? "",
+      pages: drawn.spans?.[k]?.count ?? null,
+      fitted: fits.has(i) && percent < WHOLE ? percent : null,
+      pt: size?.pt ?? null,
+    };
+  });
   return {
     ok: true,
     pdf: drawn.pdf,

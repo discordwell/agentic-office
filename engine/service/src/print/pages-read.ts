@@ -22,6 +22,8 @@ export interface ReadLine {
 /** A text as one drawing operation shows it: a workbook's cell, or a line of it. */
 export interface ReadPiece {
   readonly text: string;
+  /** Its size in points. */
+  readonly pt: number;
   readonly rect: Rect;
 }
 
@@ -45,11 +47,11 @@ export const lettersOf = (text: string): string =>
 
 /** The characters of each text object together. */
 function piecesOf(chars: readonly PlacedChar[]): ReadPiece[] {
-  const out: { text: string; rect: Rect }[] = [];
+  const out: { text: string; pt: number; rect: Rect }[] = [];
   let object = Number.NaN;
   for (const { c } of chars) {
     const last = out.at(-1);
-    if (last === undefined || c.obj !== object) out.push({ text: c.ch, rect: c.rect });
+    if (last === undefined || c.obj !== object) out.push({ text: c.ch, pt: c.size, rect: c.rect });
     else {
       last.text += c.ch;
       last.rect = {
