@@ -1,5 +1,5 @@
 // The units of a PDF's pages (read.ts) as the blocks of a Word file. A heading's level is its tag's where the file is
-// tagged (H1 to H6, deeper than 3 as 3), else its bookmark's depth, else its face's rank among the headings' faces;
+// tagged (H1 to H6, deeper than 3 as 3), else its bookmark's depth, else its face's place among the headings' faces;
 // a first heading larger than every other, with no bookmark, is the title. An item's level is its marker's place among
 // the markers of its run of items, left to right. A paragraph a page's or a column's end cuts goes on into the next
 // page's or column's first; a text unit's lines ended short by hand part into paragraphs of their own (breaks.ts).
@@ -63,18 +63,21 @@ function headingLevels(
     const others = heads.filter((u) => u !== first).map(sizeOf);
     if (others.every((s) => s < sizeOf(first))) out.set(first, "title");
   }
-  // The rest by face: one a leveled heading shares, else its rank among the faces left, largest first.
+  // The rest by face, largest first: a face a leveled heading has keeps that level, and each other face goes one
+  // level under the face before it, so a heading set larger than a tagged one is never placed below it.
   const known = new Map<string, HeadingLevel>();
   for (const [u, l] of out) if (l !== "title" && !known.has(faceKey(faceOf(u)))) known.set(faceKey(faceOf(u)), l);
   const left = heads.filter((u) => !out.has(u));
-  const ranks = [...new Set(left.map((u) => faceKey(faceOf(u))))]
-    .filter((k) => !known.has(k))
-    .sort((a, b) => Number(b.split("|")[0]) - Number(a.split("|")[0]) || (b > a ? 1 : -1));
-  const shift = known.size === 0 ? 0 : Math.max(...known.values());
-  for (const u of left) {
-    const k = faceKey(faceOf(u));
-    out.set(u, known.get(k) ?? capped(shift + ranks.indexOf(k) + 1));
+  const faces = [...new Set([...known.keys(), ...left.map((u) => faceKey(faceOf(u)))])].sort(
+    (a, b) => Number(b.split("|")[0]) - Number(a.split("|")[0]) || (b > a ? 1 : -1),
+  );
+  const byFace = new Map<string, HeadingLevel>();
+  let at = 0;
+  for (const k of faces) {
+    at = known.get(k) ?? at + 1;
+    byFace.set(k, capped(at));
   }
+  for (const u of left) out.set(u, byFace.get(faceKey(faceOf(u))) ?? 1);
   return out;
 }
 
