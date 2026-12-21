@@ -1,6 +1,6 @@
 // Words that run a little past a box a viewer does not see, onto no other piece and still on the slide, are no ⚑ on a
 // deck as it was opened: nothing there looks wrong. Words that run onto another piece are, and so are words a save
-// made run past their box.
+// made run farther past their box; a save that changes the words and leaves them running as far names none.
 import { readFileSync, writeFileSync } from "node:fs";
 import { box, writePptx, type GPiece } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it } from "vitest";
@@ -80,13 +80,25 @@ it("names no overflow on a deck as opened where the words run past their box ont
   }).toEqual({ open: 0, crowded: 1 });
 });
 
-it("names the overflow a save made, onto nothing too", async () => {
+it("names the overflow a save made longer, onto nothing too", async () => {
   const file = written("Towpath.pptx", towpath());
   await ao("open", file);
   const path = slidePath(file, 1);
   const text = readFileSync(path, "utf8");
   expect(text).toContain("} Second reading\n");
-  writeFileSync(path, text.replace("} Second reading\n", "} Second reading, with the harbour figures\n"));
+  const longer = "Second reading, with the harbour figures and the count of barges through each of the gates";
+  writeFileSync(path, text.replace("} Second reading\n", `} ${longer}\n`));
   await ao("save", file);
   expect(overflowsUnder(readFileSync(path, "utf8"), LINES[0] ?? "").length).toBe(1);
+});
+
+it("names no overflow at a save that changes the words and leaves them running as far as at ao open", async () => {
+  const file = written("Towpath.pptx", towpath());
+  await ao("open", file);
+  const path = slidePath(file, 1);
+  const text = readFileSync(path, "utf8");
+  writeFileSync(path, text.replace("} Second reading\n", "} Second reading, with figures\n"));
+  const s = await ao("save", file);
+  expect(s.text).toContain("1 change written");
+  expect(overflowsUnder(readFileSync(path, "utf8"), LINES[0] ?? "").length).toBe(0);
 });
