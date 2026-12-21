@@ -50,10 +50,13 @@ export function mainFace(lines: readonly TextLine[], face: (s: TextSpan) => Face
   return [...counts.values()].sort((a, b) => b.n - a.n)[0]?.face ?? null;
 }
 
-/** Text tokens with marks, a run of one marking kept as one token. */
+/** Text tokens with marks, a run of one marking kept as one token, with the spaces between its words. */
 class Tokens {
   readonly out: InlineToken[] = [];
   push(text: string, marks: readonly Mark[]): void {
+    const [prior, space] = this.out.slice(-2);
+    if (space?.t === "text" && prior?.t === "text" && space.text.trim() === "" && prior.marks.join() === marks.join())
+      this.out.splice(-2, 2, { ...prior, text: prior.text + space.text });
     const last = this.out.at(-1);
     if (last?.t === "text" && last.marks.join() === marks.join())
       this.out[this.out.length - 1] = { ...last, text: last.text + text };
