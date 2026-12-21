@@ -167,6 +167,7 @@ export function diffFolder(
     out.notes.push(...(d.notes ?? []));
     for (const c of d.changes) out.change(out.key(c.at), c);
     withFormats(out, d.formats ?? []);
+    for (const f of d.formats ?? []) places.ride(f.at, f.insert.at[0] ?? f.at);
   }
   for (const [p, a] of out.pinned) places.pinned.set(p, a);
   for (const ats of out.joined) places.join(ats);
@@ -214,12 +215,16 @@ function givenStyles(base: FolderBase, changes: readonly FolderChange[]): Map<st
   return out;
 }
 
-/** Each insert with the style ops that name its new blocks after its own. */
+/** Each insert with the style ops that name its new blocks after its own, and the styles.md lines they are of. */
 function withFormats(out: Collect, formats: readonly Into[]): void {
-  const by = new Map<Into["insert"], DocOp[]>();
-  for (const f of formats) by.set(f.insert, [...(by.get(f.insert) ?? []), f.op]);
-  for (const [insert, ops] of by)
-    out.swap(insert, { ...insert, formats: [...(insert.formats ?? []), ...ops] });
+  const by = new Map<Into["insert"], Into[]>();
+  for (const f of formats) by.set(f.insert, [...(by.get(f.insert) ?? []), f]);
+  for (const [insert, into] of by)
+    out.swap(insert, {
+      ...insert,
+      formats: [...(insert.formats ?? []), ...into.map((f) => f.op)],
+      rows: [...(insert.rows ?? []), ...into.map((f) => f.at)],
+    });
 }
 
 /** The blocks the body's changes delete, restyle or put in a list or out of one. */

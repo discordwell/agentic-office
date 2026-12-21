@@ -127,6 +127,11 @@ export class Places {
     for (const at of rest) this.union(this.line(first), this.line(at));
   }
 
+  /** A styles.md line whose style is written through the new lines at `withLine`: it saves with them or waits. */
+  ride(row: LineAt, withLine: LineAt): void {
+    this.ofLine.set(lineKey(row), this.line(withLine));
+  }
+
   private line(at: LineAt): string {
     return this.find(this.ofLine.get(lineKey(at)) ?? `?${lineKey(at)}`);
   }

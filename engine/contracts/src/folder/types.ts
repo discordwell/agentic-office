@@ -202,6 +202,11 @@ export type FolderChange =
        */
       readonly formats?: readonly DocOp[];
       /**
+       * The styles.md lines whose style's change `formats` holds, written through a new block: each is written with
+       * the insert or waits with it, as typed.
+       */
+      readonly rows?: readonly LineAt[];
+      /**
        * The ⟦end of the document⟧ line, when `formats` holds its set_section, on the first new block of the last
        * section: its receipt line stands there.
        */

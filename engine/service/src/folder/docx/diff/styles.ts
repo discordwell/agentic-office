@@ -4,7 +4,13 @@
 // file properties become a set_properties, and its languages another (properties.ts). Any other change is refused and
 // the file put back.
 import type { TextBlock } from "@agentic-office/contracts";
-import type { FolderBase, FolderChange, FolderNote, FolderProblem } from "@agentic-office/contracts/folder";
+import type {
+  FolderBase,
+  FolderChange,
+  FolderNote,
+  FolderProblem,
+  LineAt,
+} from "@agentic-office/contracts/folder";
 import { isLangWord } from "@agentic-office/contracts/marks";
 import type { AnchorId, ParagraphBorder, SetParagraph } from "@agentic-office/types";
 import { inMargin } from "../render/styles.ts";
@@ -182,10 +188,11 @@ export interface Given {
   readonly anchor: AnchorId;
   readonly insert?: Inserted;
 }
-/** A style's op that goes with the insert whose new block it names. */
+/** A style's op that goes with the insert whose new block it names; `at`: the style's line in styles.md. */
 export interface Into {
   readonly insert: Inserted;
   readonly op: SetParagraph;
+  readonly at: LineAt;
 }
 
 const lookKey = (r: Row): string => JSON.stringify([r.spacing, r.face, r.ink, languagesOf(r, r)]);
@@ -253,7 +260,7 @@ function through(res: FormatChange, given: Given, style: string, out: Added): vo
   if (given.insert === undefined) out.changes.push({ ...res, style });
   else
     for (const op of res.ops)
-      if (op.op === "set_paragraph") out.formats.push({ insert: given.insert, op });
+      if (op.op === "set_paragraph") out.formats.push({ insert: given.insert, op, at: res.at });
 }
 
 /**

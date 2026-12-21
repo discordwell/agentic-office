@@ -49,7 +49,7 @@ interface KeptFolder {
 
 /**
  * The new draft's rendering, which the next save compares with, the agent's unsaved lines kept as it wrote them; in
- * styles.md, the lines its problems name, since no place holds a styles.md line (diff/places.ts).
+ * styles.md, the lines its problems name and those that wait with a held new line of the body (diff/places.ts ride).
  */
 function keptFolder(
   w: Written,
@@ -72,7 +72,13 @@ function keptFolder(
     const mine = d.agent.get(f.path);
     const base = w.before.files.find((x) => x.path === f.path)?.text;
     if (f.path !== STYLES_FILE || mine === undefined || base === undefined) return f;
-    const unsaved = new Set(problems.flatMap((p) => (p.at?.file === f.path ? [p.at.line] : [])));
+    const rode = [...lines].flatMap((k) =>
+      k.startsWith(`${f.path}:`) ? [Number(k.slice(f.path.length + 1))] : [],
+    );
+    const unsaved = new Set([
+      ...problems.flatMap((p) => (p.at?.file === f.path ? [p.at.line] : [])),
+      ...rode,
+    ]);
     const s = keptStyles(f.text, mine, base, unsaved);
     for (const [n, now] of s.at) {
       at.set(`${f.path}:${n}`, now);
