@@ -27,7 +27,7 @@ async function filled(weeks: number, fill: string): Promise<string> {
 
 it("names the first cells' results in order where the commonest result comes later", async () => {
   const line = await filled(8, "B2:B9: =IF(A2>4,0,A2*10)");
-  expect(line).toMatch(/, and B2 shows "10", B3 "20", B4 "30" and 5 more cells 2 other results$/u);
+  expect(line).toMatch(/, and B2 shows "10", B3 "20", B4 "30" and 5 more cells show 2 other results$/u);
 });
 
 it("names the one cell after the first three by itself", async () => {

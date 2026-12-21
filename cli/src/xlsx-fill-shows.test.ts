@@ -42,7 +42,7 @@ it("counts each result where there are few", async () => {
 it("quotes the first cells' results in order and counts the others where there are many", async () => {
   const line = await filled(["K1", "K2", "K3", "K4", "K5", "K6"], "D2:D7: =B2*2");
   expect(line).toMatch(
-    /D2:D7 filled with =B2\*2, reading B "Hours", and D2 shows "6", D3 "12", D4 "18" and 3 more cells 3 other results$/u,
+    /D2:D7 filled with =B2\*2, reading B "Hours", and D2 shows "6", D3 "12", D4 "18" and 3 more cells show 3 other results$/u,
   );
 });
 
