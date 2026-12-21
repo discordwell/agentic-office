@@ -28,7 +28,7 @@ const TYPED_MOST = 255;
 /** Cells of a list named one by one in the receipt; past this many the rest are counted. */
 const NAMED = 6;
 
-const LINE = /^takes one of: (.*?)(?: \(from ([^()]+)\))?$/u;
+const LINE = /^takes one of:(?: (.*?))??(?: \(from ([^()]+)\))?$/u;
 const sameRef = (a: string, b: string): boolean =>
   a.replaceAll("$", "").toLowerCase() === b.replaceAll("$", "").toLowerCase();
 const sameChoices = (a: readonly string[], b: readonly string[] | null): boolean =>
@@ -97,7 +97,10 @@ export function listChange(base: ListOf, words: string): ListChange | null {
   if (m === null) return null;
   const [text, from] = [m[1] ?? "", m[2]?.trim().replace(/^=/u, "")];
   if (from === undefined) return typedList(base, text);
-  if (!sameRef(from, base.formula)) return { kind: "write", formula: from };
+  if (!sameRef(from, base.formula))
+    return { kind: "write", formula: text === "" ? absolute(from) : from };
+  // The cells alone, with no choices before them, ask for what they hold.
+  if (text === "") return { kind: "same" };
   const choices = text.split(",").map((c) => c.trim());
   if (sameChoices(choices, base.choices) || base.typed) return { kind: "same" };
   if (base.named !== undefined) return refused(namedList(from, base.named));

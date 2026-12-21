@@ -23,6 +23,8 @@ export interface RuleLine {
 }
 
 const PATH = "format.md";
+/** What a drop-down list's line says before its choices. */
+const LIST = "takes one of: ";
 const a1 = (a: Area): string => formatA1(a, null);
 export const ruleText = (r: Omit<RuleLine, "line" | "sheet">): string =>
   `${r.kind} ${r.areas.map(a1).join(" ")}: ${r.words}`;
@@ -81,7 +83,10 @@ export function readRule(sheet: string, line: number, text: string): RuleLine | 
   if (areas.length === 0)
     return "a rule line names its ranges before the colon: remove the line to remove the rule";
   const kind = (m[1] ?? "").toLowerCase() as RuleKind;
-  return { sheet, kind, areas, words: rest.slice(colon + 2).trim(), line };
+  const said = rest.slice(colon + 2).trim();
+  // A list's cells alone, `(from D2:D9)`, say the list: the line reads as laid out, with what it is before them.
+  const words = kind === "validation" && /^\(from [^()]+\)$/iu.test(said) ? `${LIST}${said}` : said;
+  return { sheet, kind, areas, words, line };
 }
 
 const keyOf = (r: Pick<RuleLine, "sheet" | "kind" | "words">): string =>
