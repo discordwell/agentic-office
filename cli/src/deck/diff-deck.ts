@@ -169,6 +169,17 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
     }),
     deleted,
   );
+  // Another slide's pieces whose lines stand on a new or a copied slide's file.
+  const onNew = new Set(
+    now.flatMap((x) =>
+      x.slide !== null
+        ? []
+        : allPieces(x.doc.pieces).flatMap((p) => {
+            const home = p.anchor === null ? undefined : homes.get(p.anchor);
+            return p.anchor === null || home === undefined || home.slide.anchor === x.copyOf?.anchor ? [] : [p.anchor];
+          }),
+    ),
+  );
   const piecesNow = new Map(
     staying.flatMap((x) =>
       allPieces(x.doc.pieces).flatMap((p) =>
@@ -231,6 +242,7 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
       cells,
       cellsNow,
       piecesNow,
+      onNew,
       homes,
       title: s.title,
       layouts: base.layouts,
@@ -245,10 +257,9 @@ export function folderDiff(base: DeckBase, files: ReadonlyMap<string, string>): 
     sides.push({ file: x.file, base: was, now: x.doc });
   }
   // A deleted slide's piece whose line stands on another file is not written there (elsewhere.ts): the slide waits.
-  const standing = new Set(now.flatMap((x) => allPieces(x.doc.pieces).map((p) => p.anchor)));
   for (const s of base.slides.filter((x) => deleted.has(x.anchor))) {
     const away = allPieces(baseDocs.get(s.file)?.doc.pieces ?? []).flatMap((p) =>
-      p.anchor !== null && standing.has(p.anchor) ? [p.anchor] : [],
+      p.anchor !== null && (piecesNow.has(p.anchor) || onNew.has(p.anchor)) ? [p.anchor] : [],
     );
     changes.push({
       ...change(

@@ -19,6 +19,8 @@ import { elsewhere, type Homes } from "./elsewhere.ts";
 export interface SlideCtx extends PieceCtx {
   /** Where each piece is now, by anchor: the file it is in. */
   readonly piecesNow: ReadonlyMap<string, string>;
+  /** The pieces whose lines stand on a new or a copied slide's file, by anchor. */
+  readonly onNew: ReadonlySet<string>;
   /** Each base piece's slide, by anchor. */
   readonly homes: Homes;
   readonly title: string | null;
@@ -34,7 +36,8 @@ export interface SlideCtx extends PieceCtx {
 /**
  * Each piece on no line of the folder now; a group's members go with it, so only a staying group's are named. A piece
  * whose paragraphs moved to another goes after the slides' other ops, since its delete takes its paragraphs with it.
- * A piece whose line is on another slide's file stays: that line is refused there (elsewhere.ts).
+ * A piece whose line is on another slide's file stays: that line is refused there (elsewhere.ts). One whose line, or a
+ * member's, is on a new slide's file waits for that line, which a new slide may take or refuse.
  */
 function deletions(c: SlideCtx, base: SlideDoc): Change[] {
   const out: Change[] = [];
@@ -51,6 +54,7 @@ function deletions(c: SlideCtx, base: SlideDoc): Change[] {
         ),
         ...(x === p || x.anchor === null || c.piecesNow.get(x.anchor) !== c.file ? [] : [x.anchor]),
       ]);
+      const waits = [...moved, ...allPieces([p]).flatMap((x) => (c.onNew.has(x.anchor ?? "") ? [x.anchor ?? ""] : []))];
       if (where === undefined)
         out.push({
           ...change(
@@ -62,7 +66,7 @@ function deletions(c: SlideCtx, base: SlideDoc): Change[] {
             c.slide,
             moved.length > 0 ? "" : null,
           ),
-          ...(moved.length > 0 ? { waits: moved } : {}),
+          ...(waits.length > 0 ? { waits } : {}),
         });
       else visit(p.members);
     }

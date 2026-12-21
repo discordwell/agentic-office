@@ -194,6 +194,23 @@ describe("a piece's lines written on another slide's file", () => {
     expect(slideCount(file)).toBe(4);
   });
 
+  it("keeps a picture on its slide while a new slide's file, which takes none, holds its line", async () => {
+    const file = await deck();
+    const [slides, title] = [join(`${file}.ao`, "slides"), `# slide · layout "${layoutWith(file, "title")}"`];
+    writeFileSync(join(`${file}.ao`, "..", "dot.png"), DOT);
+    writeFileSync(
+      join(slides, "03a.md"),
+      [title, "title: Tessel tally", "picture · x 7.00 y 1.85 w 2.00 h 2.00: dot.png", "  alt: Hopper", ""].join("\n"),
+    );
+    expect((await ao("save", file)).exit).toBe(0);
+    const picture = cut(file, 4, / picture "/u);
+    writeFileSync(join(slides, "04a.md"), [title, "title: Quern tally", ...picture.lines, ""].join("\n"));
+    const s = await ao("save", file);
+    expect(s.text).toMatch(new RegExp(`^- slides/04a\\.md line 3: not written: \\{${picture.anchor}\\} `, "mu"));
+    expect(s.text).not.toMatch(new RegExp(`\\{${picture.anchor}\\} picture "[^"]*" deleted$`, "mu"));
+    expect(await reread(file, 4)).toMatch(/ picture "[^"]*" · x 7\.00 y 1\.85 /u);
+  });
+
   it("keeps a text box's slide, whose file is deleted, while the box's line stands on another slide's file", async () => {
     const file = await deck();
     const box = cut(file, 3, / text box · /u);
