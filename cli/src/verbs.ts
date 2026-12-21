@@ -37,6 +37,8 @@ import { heldIn } from "./held-files.ts";
 import { laidOutAgain, lostLines, mergeEdits } from "./layout.ts";
 import { limitOf, type Limit } from "./limit.ts";
 import { pageChangeSplits } from "./page-change.ts";
+import { folderLines } from "./page-lines.ts";
+import { savedWide } from "./wide-tables.ts";
 import { pageCountPass } from "./page-count.ts";
 import { givenTexts } from "./dates-given.ts";
 import { addedLines, unsourcedDates, unsourcedSection } from "./dates-said.ts";
@@ -486,6 +488,9 @@ async function saved(
   const unchecked = closed.unconfirmed ?? [];
   const splits =
     after === before ? [] : await pageChangeSplits(p, was, t.base, lineOfAnchor(p), env, limit);
+  const bytes = after === before ? null : new Uint8Array(readFileSync(p.file));
+  const wide =
+    bytes === null ? [] : savedWide(was, bytes, folderLines(p.folder), lineOfAnchor(p));
   const dates =
     result.outcome === "refused"
       ? []
@@ -499,12 +504,13 @@ async function saved(
       report,
       lineOfAnchor(p),
       lineIn(t.base),
-      after === before ? null : reviewCount(new Uint8Array(readFileSync(p.file))),
+      bytes === null ? null : reviewCount(bytes),
     ),
     ...unsourcedSection(dates),
     ...(report.outcome === "refused" ? [] : staleProperties(t.base, now, report)),
     ...uncheckedLines(unchecked, lineOfAnchor(p)),
     ...drawnLines(closed.documents[0]?.card.drawn, lineOfAnchor(p)),
+    ...wide,
     ...splits,
     ...(result.outcome === "refused" ? [] : handHeadings(t.base, now)),
     ...(result.outcome === "refused" ? [] : staleEquations(t.base, now)),

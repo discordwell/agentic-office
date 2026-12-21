@@ -61,7 +61,7 @@ const fixedWidth = (n: Named, el: number): boolean =>
  * Word sizes the table itself, so it keeps its widths: its width is a share of the page, or its layout is AutoFit and
  * neither it nor a cell has a fixed width, so Word fits the columns to their words.
  */
-function wordSized(n: Named, table: WTable): boolean {
+export function wordSized(n: Named, table: WTable): boolean {
   const tblPr = child(n, table.at, "w:tblPr");
   const tblW = tblPr < 0 ? -1 : child(n, tblPr, "w:tblW");
   if (tblW >= 0 && attr(n, tblW, "w", "type") === "pct") return true;

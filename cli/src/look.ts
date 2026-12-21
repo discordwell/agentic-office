@@ -29,6 +29,7 @@ import {
 } from "./page-lines.ts";
 import { unshownOnPages } from "./unshown.ts";
 import { writtenTableNotes } from "./written-tables.ts";
+import { lookWide } from "./wide-tables.ts";
 import type { Said } from "./verbs.ts";
 import { LATE, limitOf, undrawn, type Limit } from "./limit.ts";
 import { wordLook } from "@agentic-office/service/print";
@@ -202,7 +203,13 @@ export async function aoLook(
     const changed = word
       ? changedPages(p.state, body, view.pages === null && late.length === 0)
       : [];
-    const tables = word ? writtenTableNotes(seed?.bytes ?? null, bytes, folderLines(p.folder)) : [];
+    const first = seed?.bytes ?? null;
+    const tables = word
+      ? [
+          ...lookWide(first, bytes, folderLines(p.folder)),
+          ...writtenTableNotes(first, bytes, folderLines(p.folder)),
+        ]
+      : [];
     const unshown = word ? unshownOnPages(body, folderLines(p.folder), bodyTexts(p.folder)) : [];
     const pages = drawn.value.pages.map((page, i) => {
       const at = anchors[i] === undefined || anchors[i] === "" ? "" : ` · ${anchors[i]}`;
