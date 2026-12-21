@@ -18,6 +18,7 @@ import {
   same,
   type Ctx,
 } from "./diff-ctx.ts";
+import { FORMS_LINE } from "./column-forms.ts";
 import { onNote, type Note } from "./diff-note.ts";
 import { expectOf, type Collected, type SheetEdit } from "./edits.ts";
 import { factRefusal } from "./facts.ts";
@@ -277,9 +278,9 @@ const keyOf = (p: Parsed): string | null => (keyed(p) ? lineKey(p) : null);
 const LAYOUT_HEAD =
   /^(?:# [^:]+: (?:empty|[A-Z]+\d+(?::[A-Z]+\d+)?, \d+ cells? with content)|## [A-Z]+\d+:[A-Z]+\d+: a row a line\b.*)$/u;
 
-/** A layout's own `#` line: one it holds, its head, or one it put under a kept line. */
+/** A layout's own `#` line: one it holds, its head, a column's formulas, or one it put under a kept line. */
 const ownFact = (text: string, heads: ReadonlySet<string>): boolean =>
-  heads.has(text) || LAYOUT_HEAD.test(text) || STILL_LINE.test(text);
+  heads.has(text) || LAYOUT_HEAD.test(text) || FORMS_LINE.test(text) || STILL_LINE.test(text);
 
 /** One line that is not a row's or a new row's. */
 function onLine(c: Ctx, p: Parsed, text: string, heads: ReadonlySet<string>): void {

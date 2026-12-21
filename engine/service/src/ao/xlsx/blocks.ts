@@ -1,31 +1,29 @@
 // Where a sheet's folder file reads a row a line: the rows of each data region the workbook engine finds
 // (core/regions), a table or a header over typed columns, joined where they share rows and widened to every column
-// those rows fill, so a row line holds its whole row. Each column's formula that two or more data rows in a row share
-// is written once for each such run of rows, as a range line, and its cells read `→ value`; a range line never covers
-// a cell that does not hold its formula. Everything else is a cell a line.
+// those rows fill, so a row line holds its whole row. Each formula that two or more data rows in a row share down a
+// column is written once for each such run of rows, as a range line, and its cells read `→ value`, whichever of the
+// column's formulas it is; a range line never covers a cell that does not hold its formula. Everything else is a cell
+// a line.
 import { regionsOf } from "../../core/regions/index.ts";
 import { startXf } from "../../core/sheet-ops/index.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 
-/** A column's formula, shared by data rows of a block: the runs of rows its range lines cover. */
-export interface ColumnFormula {
+/** Two or more data rows in a row of a block whose cells in one column hold one formula: a range line's area. */
+export interface ColumnRun {
   readonly col: number;
-  /** Each run of two or more rows in a row that hold it, first and last. */
-  readonly runs: readonly (readonly [number, number])[];
-  /** The R1C1 form the cells share, and the rows of the runs. */
-  readonly relative: string;
-  readonly rows: ReadonlySet<number>;
+  readonly first: number;
+  readonly last: number;
 }
 
-/** The runs of two or more consecutive rows among `rows`, which are in order. */
-function runsOf(rows: readonly number[]): [number, number][] {
+/** The runs of consecutive rows among `rows`, which are in order. */
+export function runsIn(rows: readonly number[]): [number, number][] {
   const out: [number, number][] = [];
   for (const row of rows) {
     const last = out.at(-1);
     if (last !== undefined && last[1] + 1 === row) last[1] = row;
     else out.push([row, row]);
   }
-  return out.filter(([a, z]) => z > a);
+  return out;
 }
 
 export interface Block {
@@ -35,9 +33,12 @@ export interface Block {
   readonly right: number;
   /** The header row, when a region names one; its line is a row line too. */
   readonly header: number | null;
+  /** Its data rows, first and last: neither its header nor its total rows. */
+  readonly data: { readonly first: number; readonly last: number };
   /** The table that covers the block, by name. */
   readonly table: string | null;
-  readonly formulas: readonly ColumnFormula[];
+  /** The runs its range lines cover, by column, then top to bottom. */
+  readonly formulas: readonly ColumnRun[];
   /**
    * The columns whose cell right under the block has no look of its own while the block's last row's has one, which a
    * row line written there takes (row-below.ts); none under a total row.
@@ -85,24 +86,31 @@ function spansOf(sheet: SheetModel, model: WorkbookModel): Span[] {
   return spans;
 }
 
-/** The formula most data rows of the column share, over the runs of two or more rows in a row that hold it. */
-function columnFormula(sheet: SheetModel, col: number, span: Span): ColumnFormula | null {
-  const byForm = new Map<string, CellModel[]>();
+/** The runs of two or more data rows in a row whose cells in the column hold one formula, each formula of the column. */
+function columnRuns(sheet: SheetModel, col: number, span: Span): ColumnRun[] {
+  const out: ColumnRun[] = [];
+  let run: { first: number; last: number; relative: string } | null = null;
+  const close = (): void => {
+    if (run !== null && run.last > run.first) out.push({ col, first: run.first, last: run.last });
+    run = null;
+  };
   for (let row = span.data.first; row <= span.data.last; row++) {
-    const c = sheet.cells.get(row, col);
-    const f = c?.formula;
-    if (c === undefined || f === null || f === undefined || c.role !== "own") continue;
-    if (f.storage === "array" || f.storage === "dynamic_array" || f.storage === "data_table")
-      continue;
-    const cells = byForm.get(f.relative);
-    if (cells === undefined) byForm.set(f.relative, [c]);
-    else cells.push(c);
+    const relative = ownForm(sheet.cells.get(row, col));
+    if (run !== null && run.relative === relative) run.last = row;
+    else {
+      close();
+      if (relative !== null) run = { first: row, last: row, relative };
+    }
   }
-  const [relative, cells] = [...byForm].toSorted((a, b) => b[1].length - a[1].length)[0] ?? [];
-  const runs = runsOf((cells ?? []).map((c) => c.at.row));
-  if (relative === undefined || runs.length === 0) return null;
-  const rows = new Set(runs.flatMap(([a, z]) => Array.from({ length: z - a + 1 }, (_, k) => a + k)));
-  return { col, runs, relative, rows };
+  close();
+  return out;
+}
+
+/** The relative form of a cell's own formula, one a fill writes; null for none, and for an array's or a data table's. */
+function ownForm(c: CellModel | undefined): string | null {
+  const f = c?.formula;
+  if (c === undefined || f == null || c.role !== "own") return null;
+  return f.storage === "array" || f.storage === "dynamic_array" || f.storage === "data_table" ? null : f.relative;
 }
 
 /** The block's columns that a row right under it takes the look of the row above in. */
@@ -163,11 +171,8 @@ export function blocksOf(sheet: SheetModel, model: WorkbookModel): Block[] {
       for (const c of sheet.cells.row(row))
         if (filled(c)) [left, right] = [Math.min(left, c.at.col), Math.max(right, c.at.col)];
     if (right === 0) return [];
-    const formulas: ColumnFormula[] = [];
-    for (let col = left; col <= right; col++) {
-      const f = columnFormula(sheet, col, span);
-      if (f !== null) formulas.push(f);
-    }
+    const formulas: ColumnRun[] = [];
+    for (let col = left; col <= right; col++) formulas.push(...columnRuns(sheet, col, span));
     return [
       {
         top: span.top,
@@ -175,6 +180,7 @@ export function blocksOf(sheet: SheetModel, model: WorkbookModel): Block[] {
         left,
         right,
         header: span.header,
+        data: span.data,
         table: span.table,
         formulas,
         below: belowOf(sheet, span, left, right),

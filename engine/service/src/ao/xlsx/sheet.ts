@@ -6,6 +6,7 @@
 import { columnLetters, formatA1, type Area } from "@agentic-office/types";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { blocksOf, filled, looseLooks, type Block } from "./blocks.ts";
+import { formLines } from "./column-forms.ts";
 import { factLines } from "./facts.ts";
 import { ARROW, cellText, escaped } from "./text.ts";
 
@@ -90,7 +91,14 @@ function noteLines(o: Out, sheet: SheetModel, row: number, cols: readonly number
     }
 }
 
-function blockLines(o: Out, model: WorkbookModel, sheet: SheetModel, b: Block): void {
+/** A block's lines; `after` is the rows laid out between it and the next block, which its header may head too. */
+function blockLines(
+  o: Out,
+  model: WorkbookModel,
+  sheet: SheetModel,
+  b: Block,
+  after: readonly number[],
+): void {
   const span = a1({ top: b.top, left: b.left, bottom: b.bottom, right: b.right });
   const facts = [
     ...(b.table === null ? [] : [`table ${b.table}`]),
@@ -101,24 +109,23 @@ function blockLines(o: Out, model: WorkbookModel, sheet: SheetModel, b: Block): 
     `## ${span}: a row a line, its cells in columns ${columnLetters(b.left)} to ${columnLetters(b.right)}${facts.map((f) => ` · ${f}`).join("")}`,
     null,
   );
-  const byCol = new Map(b.formulas.map((f) => [f.col, f] as const));
+  const lined = new Set(b.formulas.flatMap((f) => range(f.first, f.last).map((row) => cellKey(row, f.col))));
   const formulaLines = (): void => {
-    for (const f of b.formulas)
-      for (const [top, bottom] of f.runs) {
-        const area = { top, left: f.col, bottom, right: f.col };
-        const input = sheet.cells.get(top, f.col)?.input;
-        const formula = escaped(input?.kind === "formula" ? input.text : "");
-        put(o, `${a1(area)}: ${formula}`, { kind: "range", area, formula, column: true }, a1(area));
-      }
+    for (const { col, first, last } of b.formulas) {
+      const area = { top: first, left: col, bottom: last, right: col };
+      const input = sheet.cells.get(first, col)?.input;
+      const formula = escaped(input?.kind === "formula" ? input.text : "");
+      put(o, `${a1(area)}: ${formula}`, { kind: "range", area, formula, column: true }, a1(area));
+    }
+    for (const line of formLines(sheet, b, after)) put(o, line, null);
   };
   if (b.header === null) formulaLines();
   for (let row = b.top; row <= b.bottom; row++) {
     const cells: string[] = [];
     for (let col = b.left; col <= b.right; col++) {
       const c = sheet.cells.get(row, col);
-      const f = byCol.get(col);
       if (c === undefined || !filled(c)) cells.push("");
-      else if (f?.rows.has(row) === true && c.formula?.relative === f.relative)
+      else if (lined.has(cellKey(row, col)))
         cells.push(`→ ${barred(cellText(c, model).split(ARROW).slice(1).join(ARROW))}`.trimEnd());
       else cells.push(barred(textOf(c, model)));
     }
@@ -147,12 +154,20 @@ const groupable = (c: CellModel): boolean =>
   c.formula !== null &&
   (c.formula.storage === "plain" || c.formula.storage.startsWith("shared"));
 
-/** Runs of one formula along a row, then down a column for the cells left, among the cells outside blocks. */
+/**
+ * Runs of one formula among the cells outside blocks, each along a row or down a column: down a column in which the
+ * block above has a range line of its own, so the rows under one header read alike, but for a run along at least half
+ * that block's row, a series of its own; else the way that takes fewer lines for the cells around that hold the
+ * formula, along the row where both take as many.
+ */
 function runsOf(
   sheet: SheetModel,
   inRows: ReadonlySet<number>,
   rows: readonly number[],
+  above: Block | undefined,
 ): Map<string, Area> {
+  const lined = new Set(above?.formulas.map((f) => f.col));
+  const half = above === undefined ? 0 : (above.right - above.left + 1) / 2;
   const runs = new Map<string, Area>();
   const taken = new Set<string>();
   const same = (a: CellModel, row: number, col: number): boolean => {
@@ -167,12 +182,15 @@ function runsOf(
   for (const row of rows)
     for (const c of sheet.cells.row(row)) {
       if (!groupable(c) || taken.has(cellKey(row, c.at.col))) continue;
-      let right = c.at.col;
+      let [right, bottom] = [c.at.col, row];
       while (same(c, row, right + 1)) right++;
-      let bottom = row;
-      if (right === c.at.col)
-        while (inRows.has(bottom + 1) && same(c, bottom + 1, c.at.col)) bottom++;
+      while (inRows.has(bottom + 1) && same(c, bottom + 1, c.at.col)) bottom++;
       if (right === c.at.col && bottom === row) continue;
+      const along = right - c.at.col + 1;
+      const headed = lined.has(c.at.col) && along < half;
+      const down = bottom > row && (headed || bottom - row + 1 > along);
+      if (down) right = c.at.col;
+      else bottom = row;
       for (let r = row; r <= bottom; r++)
         for (let k = c.at.col; k <= right; k++) taken.add(cellKey(r, k));
       runs.set(cellKey(row, c.at.col), { top: row, left: c.at.col, bottom, right });
@@ -185,8 +203,9 @@ function looseLines(
   model: WorkbookModel,
   sheet: SheetModel,
   rows: readonly number[],
+  above: Block | undefined,
 ): void {
-  const runs = runsOf(sheet, new Set(rows), rows);
+  const runs = runsOf(sheet, new Set(rows), rows, above);
   const inRun = new Set<string>();
   for (const a of runs.values())
     for (let r = a.top; r <= a.bottom; r++)
@@ -250,20 +269,21 @@ export function sheetLayout(
   const all = [...new Set([...rows, ...noteRows])].toSorted((a, b) => a - b);
   let loose: number[] = [];
   const outside: number[] = [];
-  const flush = (): void => {
-    looseLines(o, model, sheet, loose);
+  const flush = (above: Block | undefined): void => {
+    looseLines(o, model, sheet, loose, above);
     outside.push(...loose);
     loose = [];
   };
   let k = 0;
-  for (const b of blocks) {
+  for (const [n, b] of blocks.entries()) {
     while (k < all.length && (all[k] ?? 0) < b.top) loose.push(all[k++] ?? 0);
-    flush();
-    blockLines(o, model, sheet, b);
+    flush(blocks[n - 1]);
+    const next = blocks[n + 1]?.top ?? Infinity;
+    blockLines(o, model, sheet, b, all.filter((row) => row > b.bottom && row < next));
     while (k < all.length && (all[k] ?? 0) <= b.bottom) k++;
   }
   loose.push(...all.slice(k));
-  flush();
+  flush(blocks.at(-1));
   return {
     name: sheet.name,
     text: `${o.lines.join("\n")}\n`,
