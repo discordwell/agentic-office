@@ -26,11 +26,16 @@ export function besides(files: Readonly<Record<string, Uint8Array>>): Record<str
   );
 }
 
-/** One page: its size in points and the lines it prints, top down; `keys` adds to its dictionary. */
+/**
+ * One page: its size in points and the lines it prints, top down; `keys` adds to its dictionary, `draw` to its content
+ * before the lines, and `resources` to its resources.
+ */
 export interface TextPage {
   readonly lines: readonly string[];
   readonly size?: readonly [number, number];
   readonly keys?: string;
+  readonly draw?: string;
+  readonly resources?: string;
 }
 
 const drawn = (lines: readonly string[], h: number): string =>
@@ -53,13 +58,30 @@ export function textPdf(
     `<< /Type /Pages /Kids [${kids}] /Count ${n} >>`,
     ...pages.map(
       (p, k) =>
-        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${(p.size ?? [612, 792]).join(" ")}] /Contents ${3 + n + k} 0 R /Resources << /Font << /F1 ${font} 0 R >> >>${p.keys ?? ""} >>`,
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${(p.size ?? [612, 792]).join(" ")}] /Contents ${3 + n + k} 0 R /Resources << /Font << /F1 ${font} 0 R >>${p.resources ?? ""} >>${p.keys ?? ""} >>`,
     ),
-    ...pages.map((p) => stream("", drawn(p.lines, (p.size ?? [612, 792])[1]))),
+    ...pages.map((p) =>
+      stream("", `${p.draw === undefined ? "" : `${p.draw}\n`}${drawn(p.lines, (p.size ?? [612, 792])[1])}`),
+    ),
     HELVETICA,
     ...more,
   ]);
 }
+
+/**
+ * A scanned page's image: `side` pixels square of grey paper, dark in the first `dark` pixels of each of its first
+ * `dark` rows; drawn over the whole page by `scanDraw`.
+ */
+export const scanImage = (side: number, dark: number): string =>
+  stream(
+    `/Type /XObject /Subtype /Image /Width ${side} /Height ${side} /ColorSpace /DeviceGray /BitsPerComponent 8`,
+    Array.from({ length: side * side }, (_, i) =>
+      String.fromCharCode(i % side < dark && Math.floor(i / side) < dark ? 20 : 236),
+    ).join(""),
+  );
+
+/** The content that draws the image named /Scan over a page of `w` by `h` points. */
+export const scanDraw = (w: number, h: number): string => `q ${w} 0 0 ${h} 0 0 cm /Scan Do Q`;
 
 /** A page's text file in the folder. */
 export const pageMd = (file: string, n: number): string =>

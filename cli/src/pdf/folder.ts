@@ -1,5 +1,5 @@
-// A PDF's folder on disk: README.md, fields.md, notes.md and pages/NN.md laid out from the projection, each written
-// under a temporary name and renamed, the read-only ones with mode 0444. The layout is kept as the base in the state
+// A PDF's folder on disk: README.md, fields.md, notes.md, page-order.md and pages/NN.md laid out from the projection,
+// each written under a temporary name and renamed, the read-only ones with mode 0444. The layout is kept as the base in the state
 // folder: the version it was laid out from, each field and note entry, and each file's text, so a save knows what
 // the agent changed and an open after a person's change knows what to carry over.
 import { join } from "node:path";
@@ -8,10 +8,13 @@ import { marked } from "@agentic-office/contracts/pdf-view";
 import {
   fieldsFile,
   notesFile,
+  pageOrderFile,
   pdfGuide,
+  type Brought,
   type FieldEntry,
   type LaidStamps,
   type NoteEntry,
+  type PageEntry,
 } from "@agentic-office/service/ao/pdf";
 import { NOTE_INKS, STAMP_PLACES } from "@agentic-office/types";
 import { z } from "zod";
@@ -26,6 +29,8 @@ export interface PdfBase {
   readonly fields: readonly FieldEntry[];
   readonly notes: readonly NoteEntry[];
   readonly stamps?: LaidStamps;
+  /** page-order.md's lines; none for a folder laid out before it was. */
+  readonly pages?: readonly PageEntry[];
   /** Each laid-out file's text, by path. */
   readonly files: Readonly<Record<string, string>>;
 }
@@ -61,6 +66,13 @@ const StampEntrySchema = z.strictObject({
   numbered: z.boolean(),
   size: z.number(),
 });
+const BroughtSchema = z.strictObject({ file: z.string(), page: z.number() });
+const PageEntrySchema = z.strictObject({
+  anchor: z.string(),
+  page: z.number(),
+  from: z.nullable(BroughtSchema),
+  found: z.string(),
+});
 const BaseSchema = z.strictObject({
   schema: z.literal(1),
   version: z.string(),
@@ -68,6 +80,7 @@ const BaseSchema = z.strictObject({
   notes: z.array(NoteEntrySchema),
   // A folder laid out before stamps were read has none.
   stamps: z.exactOptional(z.strictObject({ entries: z.array(StampEntrySchema), of: z.number() })),
+  pages: z.exactOptional(z.array(PageEntrySchema)),
   files: z.record(z.string(), z.string()),
 });
 
@@ -119,13 +132,26 @@ export interface Layout {
   readonly files: ReadonlyMap<string, { readonly text: string; readonly editable: boolean }>;
 }
 
-export function layoutOf(name: string, version: string, x: PdfProjection): Layout {
+/** What page-order.md says beyond the projection: each wordless page's ink, and where pages were brought from. */
+export interface PageFacts {
+  readonly ink: ReadonlyMap<number, number>;
+  readonly from: readonly (Brought | null)[];
+}
+
+export function layoutOf(
+  name: string,
+  version: string,
+  x: PdfProjection,
+  facts: PageFacts,
+): Layout {
   const fields = fieldsFile(name, x);
   const notes = notesFile(name, x);
+  const order = pageOrderFile(x, version, facts.ink, facts.from);
   const files = new Map<string, { text: string; editable: boolean }>([
     ["README.md", { text: `${pdfGuide(x)}\n`, editable: false }],
     ["fields.md", { text: fields.text, editable: true }],
     ["notes.md", { text: notes.text, editable: true }],
+    ["page-order.md", { text: order.text, editable: false }],
     ...x.pages.map(
       (pg) =>
         [
@@ -136,7 +162,14 @@ export function layoutOf(name: string, version: string, x: PdfProjection): Layou
   ]);
   const texts = Object.fromEntries([...files].map(([path, f]) => [path, f.text]));
   const stamps = { entries: notes.stamps, of: x.facts.pageCount };
-  const base = { version, fields: fields.entries, notes: notes.entries, stamps, files: texts };
+  const base = {
+    version,
+    fields: fields.entries,
+    notes: notes.entries,
+    stamps,
+    pages: order.entries,
+    files: texts,
+  };
   return { base, files };
 }
 
@@ -166,6 +199,10 @@ export const editedPages = (p: Paths, base: PdfBase): string[] =>
 /** An editable file as the agent left it; the base's text when it is gone. */
 export const folderText = (p: Paths, base: PdfBase, path: (typeof EDITABLE)[number]): string =>
   textIn(p.folder, path) ?? base.files[path] ?? "";
+
+/** Where each page was brought from, as the base's page-order.md said; none for a folder laid out before it. */
+export const broughtOf = (base: PdfBase): (Brought | null)[] =>
+  (base.pages ?? []).map((e) => e.from);
 
 /** The stamps the layout listed; none for a folder laid out before stamps were read. */
 export const laidStamps = (base: PdfBase): LaidStamps => base.stamps ?? { entries: [], of: 0 };

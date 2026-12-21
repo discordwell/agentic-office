@@ -1,6 +1,6 @@
 // What a PDF's open prints, and the agent's lines a new layout keeps. Open prints the guide and, when they are
-// short, fields.md and notes.md with their line numbers, so one read is the whole start; a long fields.md gets its
-// headings. A save's layout keeps each line it did not write as the agent wrote it, and an open after a person's
+// short, fields.md, notes.md and page-order.md with their line numbers, so one read is the whole start; a long
+// fields.md gets its headings, a long page-order.md its count. A save's layout keeps each line it did not write as the agent wrote it, and an open after a person's
 // change carries each field edit over by the field's full name where the person left that field.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -19,6 +19,8 @@ import type { Sent } from "./send.ts";
 
 /** Claude Code shows a command's output whole up to about 30,000 characters; open prints at most this many. */
 const PRINTED = 28_000;
+/** page-order.md is printed whole up to this many characters, a page a line. */
+const ORDER = 9_000;
 
 const numbered = (text: string): string =>
   text
@@ -47,10 +49,14 @@ const size = (lines: readonly string[]): number => lines.reduce((n, l) => n + l.
  */
 export function openedLines(p: Paths, layout: Layout): string[] {
   const text = (path: string): string => readFileSync(join(p.folder, path), "utf8");
-  const [fields, notes] = [text("fields.md"), text("notes.md")];
+  const [fields, notes, order] = [text("fields.md"), text("notes.md"), text("page-order.md")];
   const guide = ["", text("README.md").trimEnd(), ""];
   const paths = [...layout.files.keys()].filter((path) => path.startsWith("pages/"));
-  const notesPart = ["notes.md:", numbered(notes)];
+  const orderPart =
+    order.length <= ORDER
+      ? ["", "page-order.md:", numbered(order)]
+      : ["", `page-order.md has a line for each of its ${paths.length} pages, too many to print here.`];
+  const notesPart = ["notes.md:", numbered(notes), ...orderPart];
   const form = ["fields.md:", numbered(fields), "", ...notesPart];
   const pagesWhole = paths.flatMap((path) => ["", `${path}:`, numbered(text(path))]);
   const listed = [
@@ -68,9 +74,9 @@ export function openedLines(p: Paths, layout: Layout): string[] {
   ];
   const fits = (lines: readonly string[]): boolean => size([...guide, ...lines]) <= PRINTED;
   const [body, printed] = fits([...form, ...pagesWhole])
-    ? [[...form, ...pagesWhole], "fields.md, notes.md and the pages' text"]
+    ? [[...form, ...pagesWhole], "fields.md, notes.md, page-order.md and the pages' text"]
     : fits([...form, ...listed])
-      ? [[...form, ...listed], "fields.md and notes.md"]
+      ? [[...form, ...listed], "fields.md, notes.md and page-order.md"]
       : [[...headings, ...listed], null];
   return [
     `${p.folder}/ holds the PDF as text. Its guide, README.md, follows${printed === null ? "" : `, then ${printed}`}.`,

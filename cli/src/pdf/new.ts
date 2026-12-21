@@ -5,6 +5,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, extname } from "node:path";
 import { pdfFrom } from "@agentic-office/service/core/pdf/pages";
+import { limitOf } from "../limit.ts";
 import type { Asked, Said } from "../verbs.ts";
 import { madeLines } from "./pages-receipt.ts";
 import { pdfOpen } from "./verbs.ts";
@@ -70,7 +71,10 @@ export async function pdfNew(
     };
   }
   writeFileSync(file, made.bytes, { flag: "wx" });
-  const opened = await pdfOpen(file, asked.author, false, env);
+  const brought = sources.flatMap((s, i) =>
+    Array.from({ length: made.counts[i] ?? 0 }, (_, k) => ({ file: s.name, page: k + 1 })),
+  );
+  const opened = await pdfOpen(file, asked.author, false, env, limitOf(env), brought);
   return {
     exit: opened.exit,
     text: [

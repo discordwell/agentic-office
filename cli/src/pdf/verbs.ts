@@ -6,7 +6,7 @@
 // no pages, and the folder goes once every line is written.
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { fieldsDiff, notesDiff } from "@agentic-office/service/ao/pdf";
+import { fieldsDiff, notesDiff, type Brought } from "@agentic-office/service/ao/pdf";
 import { limitOf, undrawn, type Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
 import { newHost } from "@agentic-office/host/session";
@@ -32,6 +32,7 @@ import { putBack, textIn } from "../laid.ts";
 import { withScratchNote } from "../working.ts";
 import { noteAuthor, openPdfTurn, PdfUnreadable, wholeProjection, type PdfTurn } from "./engine.ts";
 import {
+  broughtOf,
   editedPages,
   folderText,
   laidStamps,
@@ -44,6 +45,7 @@ import {
 } from "./folder.ts";
 import { carriedOver, drawnLines, keptLines, openedLines } from "./lines.ts";
 import { drawPages } from "./look.ts";
+import { pageInk } from "./page-order.ts";
 import { pdfReceipt } from "./receipt.ts";
 import { sendFills, sendNotes, sendStamps } from "./send.ts";
 import { wroteAt } from "./sent-lines.ts";
@@ -71,12 +73,16 @@ async function drawnBy(t: PdfTurn, p: Paths, pageCount: number, limit: Limit): P
   ];
 }
 
-/** The file laid out as it is on disk now, from the projection whole, and its pages drawn when few. */
+/**
+ * The file laid out as it is on disk now, from the projection whole, and its pages drawn when few. `from`: where each
+ * page was brought from, for the version `from.version` of the file; a file not of that version has none.
+ */
 async function laidOut(
   p: Paths,
   host: HostRecord,
   env: NodeJS.ProcessEnv,
   limit: Limit,
+  from: { readonly version: string | null; readonly pages: readonly (Brought | null)[] },
 ): Promise<{ readonly layout: Layout; readonly drawn: string[] }> {
   const ports = aoPorts(env, null, limit);
   try {
@@ -84,19 +90,23 @@ async function laidOut(
     const version = t.door.onDisk().version;
     const x = await wholeProjection(t);
     await t.close();
+    const ink = await pageInk(t, x, limit);
     const drawn = await drawnBy(t, p, x.facts.pageCount, limit);
-    return { layout: layoutOf(p.name, version, x), drawn };
+    const brought = from.version === null || from.version === version ? from.pages : [];
+    return { layout: layoutOf(p.name, version, x, { ink, from: brought }), drawn };
   } finally {
     await ports.close();
   }
 }
 
+/** `brought`: where each page of a file ao new just made came from. */
 export async function pdfOpen(
   file: string,
   author: string | null,
   fresh: boolean,
   env: NodeJS.ProcessEnv,
   limit: Limit = limitOf(env),
+  brought: readonly (Brought | null)[] | null = null,
 ): Promise<Said> {
   const p = pathsOf(file);
   if (!existsSync(p.file)) return said(2, `ao: no file ${p.file}`);
@@ -112,7 +122,11 @@ export async function pdfOpen(
   let layout: Layout;
   let drawn: string[];
   try {
-    ({ layout, drawn } = await laidOut(p, h, env, limit));
+    const from =
+      brought !== null
+        ? { version: null, pages: brought }
+        : { version: base?.version ?? null, pages: base === null ? [] : broughtOf(base) };
+    ({ layout, drawn } = await laidOut(p, h, env, limit, from));
   } catch (error) {
     if (error instanceof PdfUnreadable)
       return said(2, `ao: ${p.name} cannot be opened: ${error.message}`);
@@ -233,11 +247,12 @@ async function saved(
     if (after !== before) writeUndos(p, [...readUndos(p), { before, after }]);
     const x = await wholeProjection(t);
     await t.close([before]);
+    const ink = close ? new Map<number, number>() : await pageInk(t, x, limit);
     const drawn =
       close || [fills, notes, stamps].every((s) => s.applied === null)
         ? []
         : await drawnBy(t, p, x.facts.pageCount, limit);
-    const layout = layoutOf(p.name, t.door.onDisk().version, x);
+    const layout = layoutOf(p.name, t.door.onDisk().version, x, { ink, from: broughtOf(base) });
     const kept = keptLines({ fieldsNow, notesNow, layout, problems, fills, notes, stamps });
     // The receipt names each line where the save leaves it, as the new layout moves the lines it did not write.
     const facts = {
