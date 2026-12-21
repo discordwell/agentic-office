@@ -330,6 +330,7 @@ export function sheetEdits(
     seen: new Set(),
     ranges,
     rows: rowLines(parsed, nl.fills),
+    aboveRun: new Map(),
     // Of two lines for one cell the first is read, so it is the one kept.
     named: new Map(
       parsed

@@ -13,11 +13,9 @@ import { columnLetters, formatA1, parseA1, type Area } from "@agentic-office/typ
 import { anchored } from "./changed.ts";
 import { newLine, type SheetEdit } from "./edits.ts";
 import { reachOf, type Reach } from "./format-calls.ts";
+import { linesMoved } from "./lines-moved.ts";
 
 type Axis = "rows" | "cols";
-
-const movesOf = (edits: readonly SheetEdit[], sheet: string): SheetEdit[] =>
-  edits.filter((m) => (m.kind === "insert" || m.kind === "delete") && m.sheet === sheet);
 
 /**
  * The lines an insert adds, by the numbers the sheet file writes them with: from the line after which they go, plus
@@ -93,10 +91,8 @@ function pastRows(
   model: WorkbookModel,
 ): [number, number] | null {
   if (wholeAxis(r) !== null || !("sheet" in e)) return null;
-  const all = movesOf(edits, e.sheet);
-  const moves = all.filter(
-    (m) => (m.kind === "insert" || m.kind === "delete") && m.axis === "rows",
-  );
+  const all = linesMoved(edits, e.sheet);
+  const moves = all.filter((m) => m.axis === "rows");
   // Its letters must name the columns as laid out, whose cells say where the rows end.
   const across = all.some(
     (m) =>
@@ -152,6 +148,15 @@ const newLook = (e: SheetEdit): e is Extract<SheetEdit, { kind: "look" }> =>
  * deletes or inserts above it.
  */
 export function lateLooks(edits: readonly SheetEdit[], model: WorkbookModel): SheetEdit[] {
+  const reaches = new Map<string, Reach>();
+  const reachIn = (sheet: string): Reach => {
+    const known = reaches.get(sheet);
+    if (known !== undefined) return known;
+    const own = edits.filter((x) => x.kind !== "tab" && x.sheet === sheet && !newLine(x));
+    const reach = reachOf(model, sheet, own, false);
+    reaches.set(sheet, reach);
+    return reach;
+  };
   return edits.map((e) => {
     if (e.kind !== "look" || e.from.after === "" || e.target.width !== undefined) return e;
     const p = parseA1(e.target.range);
@@ -163,9 +168,8 @@ export function lateLooks(edits: readonly SheetEdit[], model: WorkbookModel): Sh
       return { ...e, late: true, past: true, named: e.target.range, target };
     }
     if (!newLook(e)) return e;
-    const moves = movesOf(edits, e.sheet);
-    const own = edits.filter((x) => x.kind !== "tab" && x.sheet === e.sheet && !newLine(x));
-    const read = readings(p.range, moves, reachOf(model, e.sheet, own, false));
+    const moves = linesMoved(edits, e.sheet);
+    const read = readings(p.range, moves, reachIn(e.sheet));
     if (read.rows === "laid" && read.cols === "laid") return e;
     const now = grown(p.range, moves, read);
     // Lines the folder shows that the save deletes: the look goes on them before the deletes, so on no cell, and never
@@ -271,7 +275,7 @@ function renumbered(named: string | undefined, r: Area, axis: Axis): boolean {
 export function lookPlace(e: SheetEdit, written: readonly SheetEdit[]): string {
   if (e.kind !== "look" || e.from.after === "" || e.target.width !== undefined) return "";
   const p = parseA1(e.target.range);
-  const moves = movesOf(written, e.sheet);
+  const moves = linesMoved(written, e.sheet);
   if (!p.ok || moves.length === 0) return "";
   const r = p.range;
   const axis = e.late === true ? inserted(r, moves) : null;
@@ -294,7 +298,7 @@ export function areaNow(e: SheetEdit, written: readonly SheetEdit[]): Area | nul
   if (e.kind !== "look" && e.kind !== "fill") return null;
   const p = parseA1(e.kind === "look" ? e.target.range : e.range);
   if (!p.ok) return null;
-  const moves = movesOf(written, e.sheet);
+  const moves = linesMoved(written, e.sheet);
   if ((e.kind === "look" && e.late === true) || moves.length === 0) return p.range;
   return e.kind === "look" ? (earlyPlace(p.range, moves)?.now ?? null) : grown(p.range, moves);
 }

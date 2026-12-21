@@ -1,6 +1,7 @@
 // A workbook save's receipt lines for the lines it wrote, each in the folder's words and grouped by its file and line,
 // and for the lines it did not write, each with its whole reason.
 import {
+  linesMoved,
   lookPlace,
   mapped,
   whyNot,
@@ -94,9 +95,7 @@ function writtenText(e: SheetEdit): string {
  * inserted inside it, which take its formula; null where a delete took its first or last line.
  */
 function fillNow(e: { readonly sheet: string; readonly range: string }, written: readonly SheetEdit[]): Area | null {
-  const moves = written.filter(
-    (x) => (x.kind === "insert" || x.kind === "delete") && x.sheet === e.sheet,
-  );
+  const moves = linesMoved(written, e.sheet);
   const p = parseA1(e.range);
   if (!p.ok) return null;
   const r = p.range;

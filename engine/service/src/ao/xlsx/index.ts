@@ -36,6 +36,7 @@ export { keptAt, STILL_LINE, stillLine } from "./kept-at.ts";
 export { keyed, newLinesOf } from "./new-lines.ts";
 export { lateLooks, lookedCells, lookPlace } from "./new-looks.ts";
 export { lineOp, opNamed } from "./line-ops.ts";
+export { linesMoved } from "./lines-moved.ts";
 export { looksLayout, wordsOfClass, type LooksLayout } from "./looks.ts";
 export { looksNotHeld } from "./looks-held.ts";
 export { parseSheet, type Parsed } from "./parse.ts";

@@ -27,6 +27,8 @@ export interface Ctx {
   }[];
   /** The file's row lines now: each row's cells, from its block's left column. */
   readonly rows: ReadonlyMap<number, readonly string[]>;
+  /** The row right above the run of new row lines each row ends or follows, as found so far (row-below.ts). */
+  readonly aboveRun: Map<number, number>;
   /** The cells the file names on cell lines of their own: each one's line number and text. */
   readonly named: ReadonlyMap<string, { readonly line: number; readonly text: string }>;
   /** The rows the file inserts, as laid out. */

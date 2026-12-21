@@ -87,10 +87,11 @@ export function unsourcedLines(
 ): string[] {
   const words = writtenWords(edits, nowNamed(before, after));
   const lines = unsourcedDates(words, bookTexts(before));
-  const own = (at: string): string[] => lines.filter((l) => l.startsWith(`${at}: "`));
+  // Each line by the place it begins with.
+  const byPlace = Map.groupBy(lines, (l) => l.slice(0, l.indexOf(': "')));
   const cells = words.flatMap((w) => {
     const p = PLACE.exec(w.at);
-    const mine = own(w.at);
+    const mine = byPlace.get(w.at) ?? [];
     return p === null || mine.length !== 1
       ? []
       : [{ at: w.at, sheet: p[1] ?? "", col: p[2] ?? "", row: Number(p[3]), line: mine[0] ?? "" }];

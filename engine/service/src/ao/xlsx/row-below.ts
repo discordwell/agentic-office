@@ -20,7 +20,9 @@ export function blockAbove(c: Ctx, row: number): Block | undefined {
   const shown = (n: number): boolean => c.base.entries.has(rowKey(n));
   if (shown(row)) return undefined;
   let last = row - 1;
-  while (c.rows.has(last) && !shown(last)) last--;
+  // A row above in the same run has found the run's end before: a sheet of new rows is read from its top down.
+  while (c.rows.has(last) && !shown(last)) last = c.aboveRun.get(last) ?? last - 1;
+  c.aboveRun.set(row, last);
   return c.base.blocks.find((b) => b.bottom === last);
 }
 
