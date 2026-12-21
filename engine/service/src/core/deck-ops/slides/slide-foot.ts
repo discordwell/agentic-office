@@ -1,7 +1,7 @@
-// add_placeholder of a slide's own footer or slide number: the place its layout has, or gains from its master
+// add_placeholder of a slide's own date, footer or slide number: the place its layout has, or gains from its master
 // (footer-places.ts), made on the slide as a new slide's is, the number a field that counts itself. A title slide takes
 // one as any other, since the op names it. Refused where the slide shows one of other words already, where words are
-// given for a number, or where neither its layout nor its master holds the place.
+// given for a number or none for a date, or where neither its layout nor its master holds the place.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { OpId, SlideOp } from "@agentic-office/types";
 import { issuedBy, mintForOp } from "../../anchors/mint.ts";
@@ -17,9 +17,9 @@ import { invalid } from "./resolve.ts";
 
 type AddPlaceholder = Extract<SlideOp, { op: "add_placeholder" }>;
 
-const TYPES: Readonly<Record<string, FootType>> = { footer: "ftr", "slide number": "sldNum" };
+const TYPES: Readonly<Record<string, FootType>> = { date: "dt", footer: "ftr", "slide number": "sldNum" };
 
-/** The deck-wide place an add_placeholder names, or null for one of the layout's own. */
+/** The date's or deck-wide place an add_placeholder names, or null for one of the layout's own. */
 export const footTypeOf = (name: string): FootType | null => TYPES[name.trim().toLowerCase()] ?? null;
 
 /** The layout with the place, gained from its master where it lacks it; or why it has none. */
@@ -65,6 +65,8 @@ export function addFoot(
   const said = op.paragraphs.map((p) => p.text).join(" ");
   if (type === "sldNum" && said !== "")
     return invalid("fill", "a slide number is a field that counts itself", "no words for it");
+  if (type === "dt" && said === "")
+    return invalid("fill", "a date's line needs the day it shows", "the date's words");
   const held = slide.pieces.findIndex((p) => p.placeholder?.type === type);
   const has = (slide.pieces[held]?.text?.paragraphs ?? []).map(plainText).join(" ");
   if (held >= 0 && (said === "" || said === has))

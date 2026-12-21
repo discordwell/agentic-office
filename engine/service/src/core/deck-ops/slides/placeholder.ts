@@ -3,8 +3,8 @@
 // `before` names, or of every piece, then its paragraphs written through core/deck-write's insert_paragraphs, which
 // gives them its class's look. `replaces` names a text box of the slide that goes first: a title a deck keeps in a
 // text box, where the layout's title was deleted, becomes the layout's title, read where the box was read. A layout
-// with no placeholder of the name, or a slide that holds it already, refuses. A slide's footer or number goes through
-// slide-foot.ts.
+// with no placeholder of the name, or a slide that holds it already, refuses. A slide's date, footer or number goes
+// through slide-foot.ts.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, OpId, SlideKey, SlideOp } from "@agentic-office/types";
 import { issuedBy, mintForOp } from "../../anchors/mint.ts";

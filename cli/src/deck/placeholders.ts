@@ -11,19 +11,14 @@ import { dropOf, markedText, parseInline } from "@agentic-office/contracts/marks
 import { allPieces, plainOf, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { blockLines } from "./blocks.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
-import { COMES, FIELD, FOOT, NUMBER_WORDS, otherFooter, standsWhy } from "./comes.ts";
+import { COMES, FIELD, FOOT, footMade, NUMBER_WORDS, otherFooter, standsWhy, type FootCtx } from "./comes.ts";
 import { TEXT_SIZE } from "./departs.ts";
 import { copyRoute } from "./kinds.ts";
 import { fillOf, type FillPara } from "./new-slide.ts";
 
-export interface PlaceCtx {
-  readonly file: string;
-  readonly slide: string;
-  /** The slide's title in the base, null for none. */
-  readonly title: string | null;
+/** The slide, its title the base's, and the words deck.md's `footer:` gives every footer, as this save leaves it. */
+export interface PlaceCtx extends FootCtx {
   readonly layouts: Readonly<Record<string, readonly string[]>>;
-  /** The words deck.md's `footer:` gives every footer, as this save leaves it. */
-  readonly footer: string;
 }
 
 const TEXT_BOX = "text box";
@@ -199,24 +194,6 @@ export function boxesMade(
     ];
   });
   return { changes, done };
-}
-
-/** A slide's own footer or number from its line: the deck's footer words where the line writes none. */
-function footMade(c: PlaceCtx, p: PieceNode): Change {
-  const words = p.label === "footer" ? [p.text ?? "", c.footer].find((w) => w !== "") : undefined;
-  const said = words === undefined ? "the slide's number, a field that counts itself" : q(words);
-  return change(
-    { file: c.file, line: p.line, lines: blockLines([p]) },
-    `${p.label} added: ${said}, in its layout's place and look`,
-    "deck.slides",
-    {
-      placeholder: c.slide,
-      expect: c.title ?? "untitled",
-      fill: { [p.label]: words === undefined ? [] : [plainOf(words)] },
-    },
-    [c.slide],
-    c.slide,
-  );
 }
 
 /**

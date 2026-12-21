@@ -34,7 +34,7 @@ import { invalid, masterLabelled } from "./resolve.ts";
 
 type SetFooters = Extract<SlideOp, { op: "set_footers" }>;
 
-const NAME: Readonly<Record<FootType, string>> = { ftr: "footer", sldNum: "slide number" };
+const NAME: Readonly<Record<FootType, string>> = { dt: "date", ftr: "footer", sldNum: "slide number" };
 
 const langOf = (t: XmlTokens): string => /\slang="([^"]+)"/u.exec(t.source)?.[1] ?? "en-US";
 

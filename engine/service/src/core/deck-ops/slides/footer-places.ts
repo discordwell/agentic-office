@@ -15,11 +15,16 @@ import { placeInk } from "./footer-ink.ts";
 import { frontOf } from "./layout-write.ts";
 import { SLIDENUM_ID } from "./new-slide.ts";
 
-/** A deck-wide place: the footer's, or the slide number's. */
-export type FootType = "ftr" | "sldNum";
+/** A deck-wide place, the footer's or the slide number's, or the date's, which a save gives one slide at a time. */
+export type FootType = "dt" | "ftr" | "sldNum";
 
 /** The idx PowerPoint gives each place on a layout. */
-const IDX: Readonly<Record<FootType, number>> = { ftr: 11, sldNum: 12 };
+const IDX: Readonly<Record<FootType, number>> = { dt: 10, ftr: 11, sldNum: 12 };
+const STEMS: Readonly<Record<FootType, string>> = {
+  dt: "Date Placeholder",
+  ftr: "Footer Placeholder",
+  sldNum: "Slide Number Placeholder",
+};
 
 export const placeOf = (
   x: { readonly placeholders: readonly PlaceholderModel[] },
@@ -60,7 +65,7 @@ function placeXml(
       : x.words === ""
         ? ""
         : `<a:r><a:rPr lang="${lang}"/><a:t>${escapeText(x.words)}</a:t></a:r>`;
-  const stem = name === "" ? (x.type === "ftr" ? "Footer Placeholder" : "Slide Number Placeholder") : name;
+  const stem = name === "" ? STEMS[x.type] : name;
   return (
     `<p:sp><p:nvSpPr><p:cNvPr id="${x.id}" name="${stem} ${x.id - 1}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr>` +
     `<p:nvPr><p:ph type="${x.type}" sz="${size}" idx="${x.idx}"/></p:nvPr></p:nvSpPr><p:spPr/>` +

@@ -1,7 +1,8 @@
 // A piece's facts typed where its words go: after its line's colon (`content: · text 18 pt`), or alone on a line of
 // their own between the piece's line and its first paragraph. A folder shows them on the piece's line and nowhere else,
 // so they are read there, before anything else reads the file, and the receipt says so. Only a whole fact in the form
-// a folder shows is one: a paragraph that merely starts like one, `text 18 pt is too small`, is words.
+// a folder shows is one: a paragraph that merely starts like one, `text 18 pt is too small`, is words. A figure typed
+// on a new slide number's line, `slide number: 9`, is no words either: the number is a field that counts itself.
 import { allPieces, parseSlide, pieceHeadOf, wordsAt } from "@agentic-office/service/ao/deck";
 import type { Noted } from "./change.ts";
 import { colourOf, WORDS_ON } from "./diff-colours.ts";
@@ -113,10 +114,21 @@ function pieceLines(base: DeckBase, file: string, text: string): Map<number, str
   return out;
 }
 
+/** The lines of new slide numbers with a figure typed after the colon, by index. */
+const figured = (base: DeckBase, text: string): number[] =>
+  parseSlide(text, knownOf(base), base.layouts)
+    .pieces.filter((p) => p.anchor === null && p.label === "slide number" && /^\d{1,4}$/u.test(p.text ?? ""))
+    .map((p) => p.line - 1);
+
 /** One slide's file with such facts on their pieces' lines, and what was read so. */
 function onLines(base: DeckBase, file: string, text: string): { readonly text: string; readonly noted: Noted[] } {
   const lines = text.split("\n");
   const noted: Noted[] = [];
+  for (const k of figured(base, text)) {
+    const typed = (lines[k] ?? "").trim();
+    lines[k] = (lines[k] ?? "").replace(/\s*:\s*\d+\s*$/u, "");
+    noted.push({ at: { file, line: k + 1 }, note: `\`${typed}\` is read as \`slide number\`, a field that counts itself` });
+  }
   const pieces = pieceLines(base, file, text);
   for (const [k, shown] of pieces) {
     const tail = tailOf(lines[k] ?? "");

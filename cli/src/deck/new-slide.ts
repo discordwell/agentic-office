@@ -4,7 +4,7 @@
 import { newKind, plainOf, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { blockLines, newBlocks, shapesOps, tableFacts } from "./blocks.ts";
-import { COMES, comesAsked, shownWith, type Placing, type Shown } from "./comes.ts";
+import { COMES, comesAsked, footMade, shownWith, type Placing, type Shown } from "./comes.ts";
 import { bulletAsked } from "./diff-paras.ts";
 import { copyRoute } from "./kinds.ts";
 import { chartFill, chartLook, chartUnsent } from "./new-chart.ts";
@@ -173,6 +173,8 @@ interface Lines {
   readonly others: PieceNode[];
   readonly unanchored: Unanchored[];
   readonly comes: string[];
+  /** The lines of a number, date or footer that no neighbour or master gives the slide: made on it once it is added. */
+  readonly foot: PieceNode[];
 }
 
 function linesOf(
@@ -184,7 +186,7 @@ function linesOf(
 ): Lines {
   const { layouts } = base;
   const places = layouts[layout] ?? [];
-  const out: Lines = { fill: {}, worded: [], charted: [], pieces: [], others: [], unanchored: [], comes: [] };
+  const out: Lines = { fill: {}, worded: [], charted: [], pieces: [], others: [], unanchored: [], comes: [], foot: [] };
   const foreign = new Set(doc.foreign);
   for (const s of doc.strays)
     problems.push({
@@ -199,6 +201,7 @@ function linesOf(
     if (COMES.has(name)) {
       const asks = comesAsked(name, layout, base, piece.text ?? "");
       if (asks === "comes") out.comes.push(name);
+      else if (asks === "own") out.foot.push(piece);
       else if ("words" in asks) out.fill[name] = plainOf(asks.words);
       else problems.push({ at: { file, line: piece.line, lines: blockLines([piece]) }, why: asks.why });
       continue;
@@ -309,7 +312,7 @@ export function newSlide(
     return { add: null, follow: [], title: "untitled", shows: base.gets };
   }
   const token = newToken(file);
-  const { fill, worded, charted, pieces, others, unanchored, comes } = linesOf(file, doc, layout, base, problems);
+  const { fill, worded, charted, pieces, others, unanchored, comes, foot } = linesOf(file, doc, layout, base, problems);
   const notes = (doc.notes?.paras ?? []).map((x) => x.text).join("\n");
   const title = typeof fill.title === "string" ? fill.title : null;
   // Its section is set with the deck's others once every slide is in place (sections.ts).
@@ -348,6 +351,7 @@ export function newSlide(
   return {
     add,
     follow: [
+      ...foot.map((p) => footMade({ file, slide: token, title, footer: base.footer }, p, file)),
       ...filled.flatMap((x) => x.changes),
       ...shapes,
       ...newBlocks(ctx, others, problems),

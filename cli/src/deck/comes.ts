@@ -4,9 +4,11 @@
 // added (the engine's deck-ops/slides/add.ts and footers.ts). A new slide's line of one it gets, with the words it gets,
 // asks nothing a save does not do: the slide's own line takes its place. A date line of other words is written, as the
 // date is typed on each slide, and so is a footer line of deck.md's words where the slide would get another slide's own.
-// On a slide that stands, a `slide number` or `footer` line adds the slide's own (placeholders.ts); a save adds no date.
-import type { PieceNode, SlideDoc } from "@agentic-office/service/ao/deck";
-import { q } from "./change.ts";
+// One the slide does not get, on a layout that places it, is made on the slide once it is added. On a slide that stands,
+// a `slide number` or `footer` line adds the slide's own (placeholders.ts); a save adds no date.
+import { plainOf, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
+import { blockLines } from "./blocks.ts";
+import { change, q, type Change } from "./change.ts";
 import type { DeckBase, SlideBase } from "./folder.ts";
 
 /** The placeholders every new slide gets as its layout has them, which no line fills. */
@@ -142,15 +144,18 @@ const dateField = (its: string): string =>
 const FROM_NO_LINE =
   "a new slide's number, date and footer come from the nearest slide of its layout, or with none as the deck's master turns them on, never from a line: leave this line out; once the slide is saved, its file shows those it got";
 
-/** What a new slide's line of its number, date or footer asks: what comes with it, other words in it, or why neither. */
-export type Asked = "comes" | { readonly words: string } | { readonly why: string };
+/**
+ * What a new slide's line of its number, date or footer asks: what comes with it, other words in it, one of its own that
+ * none comes for, or why none of these.
+ */
+export type Asked = "comes" | "own" | { readonly words: string } | { readonly why: string };
 
 /**
  * What a new slide's line of its number, date or footer asks. One the slide gets, in the words it gets (a copied
  * slide line's, a field) or none, comes with it; a date typed on the slides is written in the line's own words, a
  * field's stays the field; a footer in deck.md's words is written where the slide gets other words, or words the base
- * does not say. Else why it is not written: whether the slide gets one, and why not; where the base does not say,
- * neither.
+ * does not say. One it does not get is its own, where its layout places one and the line has its words or needs none.
+ * Else why it is not written; where the base does not say what a new slide gets, neither.
  */
 export function comesAsked(name: string, layout: string, base: Placing, words: string): Asked {
   const its = base.gets?.get(name);
@@ -166,9 +171,44 @@ export function comesAsked(name: string, layout: string, base: Placing, words: s
   if (base.footers !== null && !(base.footers[layout] ?? []).includes(name))
     return { why: `${noneOn(name, layout, base.layouts)}: leave this line out` };
   if (base.gets === null) return { why: FROM_NO_LINE };
+  if (name === "slide number") return FIELD.test(words) ? "own" : { why: NUMBER_WORDS };
+  if (!FIELD.test(words) || (name === "footer" && base.footer !== "")) return "own";
+  const line = name === "date" ? "date: 4 May 2034" : "footer: words";
   return {
-    why: `a new slide of the layout "${layout}" gets no ${name} here: it takes its number, date and footer from the nearest slide of that layout, or with none as the deck's master turns them on, and neither gives a ${name}: leave this line out`,
+    why: `a new slide of the layout "${layout}" gets no ${name} here, so its line needs the words it shows: write \`${line}\`, or leave this line out`,
   };
+}
+
+/** The slide a line's number, date or footer is made on: its file, its anchor and title, and the deck's footer words. */
+export interface FootCtx {
+  readonly file: string;
+  readonly slide: string;
+  readonly title: string | null;
+  readonly footer: string;
+}
+
+/**
+ * A slide's own number, date or footer from its line: the deck's footer words where the line writes none. `after`: a new
+ * slide's file, whose add goes first.
+ */
+export function footMade(c: FootCtx, p: PieceNode, after: string | null = null): Change {
+  const name = nameOf(p);
+  const own = FIELD.test(p.text ?? "") ? "" : (p.text ?? "");
+  const words = name === "slide number" ? "" : name === "footer" && own === "" ? c.footer : own;
+  const said = words === "" ? "the slide's number, a field that counts itself" : q(words);
+  return change(
+    { file: c.file, line: p.line, lines: blockLines([p]) },
+    `${name} added: ${said}, in its layout's place and look`,
+    "deck.slides",
+    {
+      placeholder: c.slide,
+      expect: c.title ?? "untitled",
+      fill: { [name]: words === "" ? [] : [plainOf(words)] },
+    },
+    [c.slide],
+    c.slide,
+    after,
+  );
 }
 
 /** The placeholders of COMES a line adds to a slide that stands: a deck-wide footer or number, on this slide too. */
