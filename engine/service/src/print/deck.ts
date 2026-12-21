@@ -99,7 +99,8 @@ export async function drawDeck(
   const slides = read.model.slides;
   const hidden = slides.flatMap((s, i) => (s.hidden ? [i + 1] : []));
   const shown = slides.flatMap((s, i) => (s.hidden && !settings.hidden ? [] : [i + 1]));
-  if (shown.length === 0) return { ok: false, why: "no_pages", detail: "every slide is hidden" };
+  if (shown.length === 0)
+    return { ok: false, why: "asked", detail: "every slide of it is hidden (`· hidden slides too` after its name draws them)" };
   const copy = drawnDeck(opened.doc, read.model);
   const drawn = { name: source.name, bytes: copy === opened.doc ? source.bytes : savePackage(copy) };
   const pdf = await pagesOf(drawn, copy, read.model, shown, settings, tools);

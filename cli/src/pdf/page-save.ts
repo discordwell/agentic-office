@@ -61,6 +61,8 @@ async function sourceRead(
       refused: `drawing "${name}" as pages needs LibreOffice (soffice), which is not installed here: nothing was brought in from it. Install it, or export a PDF from ${program}, put it beside this file and bring that PDF in`,
     };
   const r = await drawSource({ name, bytes }, print, drawer.converter, drawer.limit.left(), drawer.engine);
+  if (!r.ok && r.why === "asked")
+    return { refused: `"${name}" was not drawn as pages: ${r.detail}; nothing was brought in from it` };
   if (!r.ok)
     return {
       refused: `"${name}" was not drawn as pages (${r.why === "late" ? `LibreOffice did not draw it within ao's ${drawer.limit.seconds} s` : r.detail}): nothing was brought in from it. Export a PDF from ${program} and bring that PDF in`,

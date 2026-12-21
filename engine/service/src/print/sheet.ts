@@ -223,7 +223,10 @@ export async function drawWorkbook(
   const model = read.model;
   const printing = printingOf(model, settings.sheets);
   if (typeof printing === "string") return { ok: false, why: "asked", detail: printing };
-  if (printing.length === 0) return { ok: false, why: "no_pages", detail: "every sheet is hidden" };
+  if (printing.length === 0) {
+    const all = model.sheets.map((s) => JSON.stringify(s.name)).join(", ");
+    return { ok: false, why: "asked", detail: `every sheet of it is hidden (\`· sheets ${all}\` after its name draws them)` };
+  }
   const fits = new Map(
     (settings.asSet ? [] : printing).flatMap((i) => {
       const fit = fitOf(opened.doc, model, i);

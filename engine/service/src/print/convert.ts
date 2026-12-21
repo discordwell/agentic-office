@@ -2,7 +2,10 @@
 // converter service), and the refusals a drawing can end in, each with LibreOffice's or the converter's reason.
 import type { ConvertTarget, OfficeConverter } from "@agentic-office/contracts/render";
 
-/** Why a file was not drawn: nothing is made of it. asked: the settings name what the file does not hold. */
+/**
+ * Why a file was not drawn: nothing is made of it. asked: the settings name what the file does not hold, or
+ * leave out all of it, and the detail says what to ask for instead.
+ */
 export interface DrawRefused {
   readonly ok: false;
   readonly why: "unreadable" | "no_pages" | "refused" | "late" | "asked";
