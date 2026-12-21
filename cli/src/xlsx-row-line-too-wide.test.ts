@@ -99,4 +99,12 @@ describe("a row line its block has room for", () => {
     expect(saved.exit, saved.text).toBe(0);
     expect(filled(file, 6)).toEqual(["B6 H4", "C6 Bex", "D6 8", "E6 11"]);
   });
+
+  it("is written as a new table's where rows stand empty between it and the block, under a heading of its own", async () => {
+    const { file, sheet } = await opened();
+    appendFileSync(sheet, "\n## B9:F10: a row a line\n9 | Hive | Minder | May | June | July\n10 | H1 | Odo | 3 | 4 | 5\n");
+    const saved = await runAo(["save", file], NO_RENDERER);
+    expect(saved.exit, saved.text).toBe(0);
+    expect(filled(file, 6)).toEqual(["B9 Hive", "C9 Minder", "D9 May", "E9 June", "F9 July", "B10 H1", "C10 Odo", "D10 3", "E10 4", "F10 5"]);
+  });
 });

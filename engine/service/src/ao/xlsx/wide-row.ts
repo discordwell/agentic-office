@@ -15,17 +15,9 @@ type RowLine = Extract<Parsed, { kind: "row" | "new_row" }>;
 const countOf = (cells: readonly string[]): number =>
   cells.findLastIndex((t) => t.trim() !== "") + 1;
 
-/** The block a row line at `row` belongs to: the one its row is in, that its heading names, or right above it. */
-function blockAt(c: Ctx, row: number): Block | undefined {
-  const left = c.under.get(row);
-  return (
-    blockOf(c.base.blocks, row) ??
-    (left === undefined
-      ? undefined
-      : c.base.blocks.findLast((b) => b.bottom < row && b.left === left)) ??
-    blockAbove(c, row)
-  );
-}
+/** The block a row line at `row` belongs to: the one its row is in, or right above it. One further up is another table. */
+const blockAt = (c: Ctx, row: number): Block | undefined =>
+  blockOf(c.base.blocks, row) ?? blockAbove(c, row);
 
 /** Whether all the line holds past the block's last column are formulas, and that column has none in the row next to it. */
 function formulasBeside(c: Ctx, p: RowLine, row: number, b: Block): boolean {
