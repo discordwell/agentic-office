@@ -60,11 +60,11 @@ function mergesHold(file: string): string[] {
 
 const lineWith = (lines: readonly string[], words: string): string =>
   lines.find((l) => l.includes(words)) ?? "";
-/** Each w:tc of the main part whose words hold `words`, else the cells of the row that does, by place. */
+/** The cells, by place, of the main part's row that holds a run of text `words`: a change's time is no such run. */
 const cellsOf = (file: string, words: string): string[] => {
   const tr = mainXml(file)
     .split("</w:tr>")
-    .find((r) => r.includes(words));
+    .find((r) => r.includes(`>${words}<`));
   return (tr ?? "").split("</w:tc>").slice(0, -1);
 };
 const readme = (file: string): string => readFileSync(join(`${file}.ao`, "README.md"), "utf8");
