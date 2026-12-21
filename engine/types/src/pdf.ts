@@ -2,7 +2,7 @@
 // types. Every type a PdfOp names lives here; the schemas are in engine/contracts/src/pdf/ops.ts. The deck owns the
 // name Box, so a PDF's stored rectangle is PdfBox, and a page place PagePlace.
 import type { Brand } from "@agentic-office/ids";
-import type { AnchorId, DraftRev, FileId } from "./ids.ts";
+import type { AnchorId, FileId } from "./ids.ts";
 
 /** "o12": the page dictionary's object number in the version the session opened; "n3": a page this turn inserted. Never on the wire. */
 export type PageKey = Brand<string, "PageKey">;
@@ -98,12 +98,12 @@ export interface CharRun {
   readonly first: number;
   readonly count: number;
 }
-/** Where moved or inserted pages go, named by base pages. */
-export type PagePlace =
-  | { readonly before: PageKey }
-  | { readonly after: PageKey }
-  | "start"
-  | "end";
+/** A clockwise turn of a page as a reader sees it, on top of the turn it has. */
+export type PageTurn = 0 | 90 | 180 | 270;
+/** One page of a page list: a page of the file by its key, or of an attached file by its number there. */
+export type ListedPage =
+  | { readonly own: PageKey; readonly turn: PageTurn }
+  | { readonly file: FileId; readonly page: number; readonly turn: PageTurn };
 export type MarkTarget =
   | { readonly text: readonly CharRun[]; readonly quoted: string }
   | { readonly area: { readonly page: PageKey; readonly rect: Rect } }
@@ -232,20 +232,8 @@ export type PdfOp =
       readonly text: string | null;
       readonly was: string | null;
     }
-  | { readonly op: "rotate"; readonly pages: readonly PageKey[]; readonly by: 90 | 180 | 270 }
-  | { readonly op: "move"; readonly pages: readonly PageKey[]; readonly place: PagePlace }
-  | {
-      readonly op: "delete_pages";
-      readonly pages: readonly { readonly key: PageKey; readonly expect: string }[];
-    }
-  | {
-      readonly op: "insert";
-      readonly from: FileId;
-      readonly fromDraft: DraftRev;
-      readonly pages: readonly PageSpan[] | "all";
-      readonly place: PagePlace;
-      readonly prefix: string | null;
-    }
+  /** The whole list of the file's pages after the op, in order: the same list sent twice changes nothing. */
+  | { readonly op: "pages"; readonly pages: readonly ListedPage[] }
   | {
       readonly op: "bookmark";
       readonly change:
@@ -256,13 +244,3 @@ export type PdfOp =
   | { readonly op: "mark"; readonly target: MarkTarget; readonly reason: string | null }
   | { readonly op: "withdraw_mark"; readonly mark: AnchorId }
   | { readonly op: "fix_text"; readonly at: CharRun; readonly to: string };
-
-export interface AssembleRequest {
-  readonly to: string;
-  readonly from: readonly {
-    readonly file: FileId;
-    readonly draft: DraftRev;
-    readonly pages: readonly PageSpan[] | "all";
-    readonly prefix: string | null;
-  }[];
-}

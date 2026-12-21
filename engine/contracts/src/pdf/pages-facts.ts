@@ -1,0 +1,59 @@
+// What a page list (the `pages` op, and a new PDF made from other PDFs' pages) carried with its pages and what it
+// could not, by the file the pages came from, so a receipt names each thing left out and never implies it.
+import { z } from "zod";
+import type { Schema } from "@agentic-office/tools";
+
+/** One file's part of the result: what went with its pages and what did not. */
+export interface PagesFileFacts {
+  /** The attached file's name; null for the file the pages are written into. */
+  readonly file: string | null;
+  /** Form fields that came with their values, notes and marks, links and bookmarks carried. */
+  readonly fields: number;
+  readonly notes: number;
+  readonly links: number;
+  readonly bookmarks: number;
+  /** A field renamed because another file of the result has a field of that name. */
+  readonly renamed: readonly { readonly was: string; readonly now: string }[];
+  /** Signature fields left out: a signature covers its own file only. */
+  readonly signatures: readonly { readonly field: string; readonly signer: string | null }[];
+  /** The titles of bookmarks whose page was taken out. */
+  readonly droppedBookmarks: readonly string[];
+  /** Links to a page that was taken out. */
+  readonly droppedLinks: number;
+  /** The file's own scripts, which run on opening or on its document, were not carried. */
+  readonly scripts: boolean;
+  /** Files attached to the file, not carried. */
+  readonly attachments: number;
+  /** The second layer of its form (XFA), left out: it describes the pages as they were. */
+  readonly secondLayer: boolean;
+}
+
+export interface PagesFacts {
+  /** The pages of the result. */
+  readonly count: number;
+  /** In the order of each file's first page in the result. */
+  readonly files: readonly PagesFileFacts[];
+  /** "dropped": a file had tags that the result cannot keep, so it has none. */
+  readonly tags: "kept" | "dropped" | "none";
+}
+
+const n = z.number().int().min(0);
+const PagesFileFactsSchema: Schema<PagesFileFacts> = z.strictObject({
+  file: z.nullable(z.string()),
+  fields: n,
+  notes: n,
+  links: n,
+  bookmarks: n,
+  renamed: z.array(z.strictObject({ was: z.string(), now: z.string() })),
+  signatures: z.array(z.strictObject({ field: z.string(), signer: z.nullable(z.string()) })),
+  droppedBookmarks: z.array(z.string()),
+  droppedLinks: n,
+  scripts: z.boolean(),
+  attachments: n,
+  secondLayer: z.boolean(),
+});
+export const PagesFactsSchema: Schema<PagesFacts> = z.strictObject({
+  count: z.number().int().min(1),
+  files: z.array(PagesFileFactsSchema),
+  tags: z.enum(["kept", "dropped", "none"]),
+});

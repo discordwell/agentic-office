@@ -16,6 +16,7 @@ import { RefusedSchema, type AppliedEnvelope, type Refused } from "../receipt.ts
 import { AnchorIdSchema, DraftRevSchema, IdempotencyKeySchema, OpIdSchema } from "../schemas.ts";
 import { SignatureKindSchema, type SignatureKind } from "./model-facts.ts";
 import { SigKeySchema } from "./model-values.ts";
+import { PagesFactsSchema, type PagesFacts } from "./pages-facts.ts";
 import { PdfNoteSchema, type PdfNote } from "./receipt-notes.ts";
 import { OpFamilySchema, type OpFamily } from "./rights.ts";
 import { StampFactSchema, type StampFact } from "./stamp-view.ts";
@@ -132,16 +133,8 @@ export interface PdfApplied extends AppliedEnvelope<PdfNote> {
     readonly text: string;
     readonly laid: string | null;
   }[];
-  readonly pages: {
-    readonly order: readonly {
-      readonly now: number;
-      readonly was: number | null;
-      readonly from: string | null;
-    }[];
-    readonly rotated: readonly number[];
-    readonly removed: readonly number[];
-    readonly movedWith: readonly string[];
-  } | null;
+  /** What a page list carried with its pages and what it could not; null for any other write. */
+  readonly pages: PagesFacts | null;
   readonly marks: readonly { readonly anchor: AnchorId; readonly target: string }[];
   readonly marksElsewhere: readonly string[];
   /** Any miss refuses the call as core_fault. */
@@ -238,10 +231,7 @@ const PDF_ASKED_KINDS = [
   "stamp",
   "unstamp",
   "answer",
-  "rotate",
-  "move",
-  "delete_pages",
-  "insert",
+  "pages",
   "bookmark",
   "mark",
   "withdraw_mark",
@@ -356,16 +346,7 @@ export const PdfAppliedSchema: Schema<PdfApplied> = z.strictObject({
       laid: z.nullable(z.string()),
     }),
   ),
-  pages: z.nullable(
-    z.strictObject({
-      order: z.array(
-        z.strictObject({ now: page, was: z.nullable(page), from: z.nullable(z.string()) }),
-      ),
-      rotated: z.array(page),
-      removed: z.array(page),
-      movedWith: z.array(z.string()),
-    }),
-  ),
+  pages: z.nullable(PagesFactsSchema),
   marks: z.array(z.strictObject({ anchor: AnchorIdSchema, target: z.string() })),
   marksElsewhere: z.array(z.string()),
   readBack: z.strictObject({ pdfium: n, pdfjs: n, of: n }),

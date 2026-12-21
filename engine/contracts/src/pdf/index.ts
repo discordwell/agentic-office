@@ -15,6 +15,7 @@ export type * from "./refusal.ts";
 export * from "./refusal-schema.ts";
 export * from "./receipt-notes.ts";
 export * from "./receipt.ts";
+export * from "./pages-facts.ts";
 export * from "./checks.ts";
 export * from "./card.ts";
 export type {

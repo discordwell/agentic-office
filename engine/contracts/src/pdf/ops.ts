@@ -7,19 +7,17 @@ import {
   STAMP_PLACES,
   type CharRun,
   type FillValue,
+  type ListedPage,
   type MarkTarget,
-  type PageSpan,
-  type PagePlace,
   type PdfOp,
   type StampAt,
   type StampSpec,
 } from "@agentic-office/types";
-import { AnchorIdSchema, DraftRevSchema, FileIdSchema, opt, PageKeySchema } from "../schemas.ts";
+import { AnchorIdSchema, FileIdSchema, opt, PageKeySchema } from "../schemas.ts";
 import { RectSchema } from "./model-values.ts";
 
 const index = z.number().int().min(0);
 const position = z.number().int().min(1);
-export const PageSpanSchema: Schema<PageSpan> = z.strictObject({ first: position, last: position });
 export const CharRunSchema: Schema<CharRun> = z.strictObject({
   page: PageKeySchema,
   first: index,
@@ -31,11 +29,10 @@ export const FillValueSchema: Schema<FillValue> = z.union([
   z.strictObject({ t: z.literal("choose"), exports: z.array(z.string()) }),
   z.strictObject({ t: z.literal("clear") }),
 ]);
-export const PagePlaceSchema: Schema<PagePlace> = z.union([
-  z.strictObject({ before: PageKeySchema }),
-  z.strictObject({ after: PageKeySchema }),
-  z.literal("start"),
-  z.literal("end"),
+const turn = z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]);
+export const ListedPageSchema: Schema<ListedPage> = z.union([
+  z.strictObject({ own: PageKeySchema, turn }),
+  z.strictObject({ file: FileIdSchema, page: position, turn }),
 ]);
 export const MarkTargetSchema: Schema<MarkTarget> = z.union([
   z.strictObject({ text: z.array(CharRunSchema).min(1), quoted: z.string().min(1) }),
@@ -47,7 +44,6 @@ export const MarkTargetSchema: Schema<MarkTarget> = z.union([
   z.strictObject({ attachment: z.string().min(1) }),
 ]);
 const pages = z.array(PageKeySchema).min(1);
-const spans = z.union([z.array(PageSpanSchema).min(1), z.literal("all")]);
 export const StampAtSchema: Schema<StampAt> = z.enum(STAMP_PLACES);
 const StampSpecSchema: Schema<StampSpec> = z.strictObject({
   pages,
@@ -116,24 +112,7 @@ export const PdfOpSchema: Schema<PdfOp> = z.union([
     text: z.nullable(z.string().min(1)),
     was: z.nullable(z.string()),
   }),
-  z.strictObject({
-    op: z.literal("rotate"),
-    pages,
-    by: z.union([z.literal(90), z.literal(180), z.literal(270)]),
-  }),
-  z.strictObject({ op: z.literal("move"), pages, place: PagePlaceSchema }),
-  z.strictObject({
-    op: z.literal("delete_pages"),
-    pages: z.array(z.strictObject({ key: PageKeySchema, expect: z.string() })).min(1),
-  }),
-  z.strictObject({
-    op: z.literal("insert"),
-    from: FileIdSchema,
-    fromDraft: DraftRevSchema,
-    pages: spans,
-    place: PagePlaceSchema,
-    prefix: z.nullable(z.string().min(1)),
-  }),
+  z.strictObject({ op: z.literal("pages"), pages: z.array(ListedPageSchema).min(1) }),
   z.strictObject({ op: z.literal("bookmark"), change: bookmark }),
   z.strictObject({
     op: z.literal("mark"),
