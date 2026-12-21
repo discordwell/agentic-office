@@ -149,14 +149,21 @@ export interface PrintedLayout {
   readonly base: number;
 }
 
+/** How far below its box's top a printed note's first baseline lies at `size`. */
+export const baseOf = (size: number): number => size * ABOVE + PRINT_PAD;
+
+/** The height of a printed note's box of so many lines at `size`. */
+export const heightOf = (size: number, lines: number): number =>
+  size * (ABOVE + BELOW + LEADING * (lines - 1)) + 2 * PRINT_PAD;
+
 export const laidOf = (font: DrawFont, lines: string[], size: number, ink: Ink): PrintedLayout => ({
   lines,
   size,
   ink,
   centred: ink === "white",
   w: Math.max(...lines.map((l) => wide(font, l, size))) + 2 * PRINT_PAD,
-  h: size * (ABOVE + BELOW + LEADING * (lines.length - 1)) + 2 * PRINT_PAD,
-  base: size * ABOVE + PRINT_PAD,
+  h: heightOf(size, lines.length),
+  base: baseOf(size),
 });
 
 /**

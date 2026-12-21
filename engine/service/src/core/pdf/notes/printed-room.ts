@@ -10,6 +10,7 @@
 import type { Rect } from "@agentic-office/types";
 import type { DrawFont } from "../fill/fonts.ts";
 import { segmentsOf, SLACK, type PageModel, type Seg } from "../read/index.ts";
+import { freeAcross } from "./across.ts";
 import {
   balanced,
   laidOf,
@@ -255,15 +256,8 @@ export function inRoom(
   let best: RoomPlace | null = null;
   for (const laid of layoutsFor(font, text, size, inner.x1 - inner.x0)) {
     for (let top = inner.top; top + laid.h <= inner.bottom; top += STEP) {
-      const band = near
-        .filter((r) => r.top < top + laid.h - 0.01 && r.bottom > top + 0.01)
-        .map((r) => [r.x0, r.x1] as const)
-        .sort((a, b) => a[0] - b[0]);
-      // The free stretches of this band, and in each the place nearest what the note marks.
-      let at = inner.x0;
-      for (const [a, b] of [...band, [inner.x1, inner.x1] as const]) {
-        const [from, to] = [at, Math.min(a, inner.x1)];
-        at = Math.max(at, b);
+      // In each free stretch of this band, the place nearest what the note marks.
+      for (const [from, to] of freeAcross(near, { ...inner, top, bottom: top + laid.h })) {
         if (to - from < laid.w) continue;
         const ideal = (target.x0 + target.x1 - laid.w) / 2;
         const x0 = Math.min(Math.max(ideal, from), to - laid.w);

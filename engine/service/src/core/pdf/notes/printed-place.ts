@@ -3,7 +3,9 @@
 // notes take one margin, the one with more room: a note an earlier one keeps from its line there goes below that note,
 // still beside its line or a later one of its paragraph, and takes the other margin only where it has no place in this
 // one. Where its text does not fit there it wraps to more lines and is set smaller, down to LEAST_SIZE, and only then
-// shifts up or down within that span, never further than a line's height. A label for a black box goes inside it, in
+// shifts up or down within that span, never further than a line's height. Where its lines meet what lies over or under
+// the span's end beside what it marks, it goes further along the span, to the nearest place free at its own height, if
+// no margin holds it on as few lines. A label for a black box goes inside it, in
 // white, where the box holds it and no other note; a note about what a room of ruled lines holds, as a drawing's room
 // holds its name, goes inside that room where it has room (printed-room.ts), else beside its line as any note, at the
 // best place there that lies inside no other room, so a shorter text or a smaller size never loses the place a longer
@@ -17,13 +19,17 @@ import type { PageKey, Rect } from "@agentic-office/types";
 import type { DrawFont } from "../fill/fonts.ts";
 import type { ObjectDoc } from "../objects/index.ts";
 import type { PageModel, PdfModel, TextLine } from "../read/index.ts";
+import { freeAcross } from "./across.ts";
 import { othersBeside, rowsOf, type Row } from "./level.ts";
 import { bounds, contentOn, drawnNote, FOOT } from "./place.ts";
 import { inAnother, inRoom, roomsAround } from "./printed-room.ts";
 import {
+  baseOf,
   CLEAR,
   edgesOf,
+  heightOf,
   layoutsIn,
+  MOST_LINES,
   ownContent,
   PRINT_PAD,
   printedFont,
@@ -217,21 +223,9 @@ function wideSide(page: PageModel, { left, right }: Sides): Side {
 
 /** The free stretches of the line's band, nearest what the note marks first, the side after it first among equals. */
 function spansOf(ask: PrintAsk, line: Line, ink: readonly Rect[], sides: Sides): Span[] {
-  const area = bounds(ask.page);
-  const cuts = ink
-    .filter((r) => r.top < line.bottom && r.bottom > line.top)
-    .map((r) => [Math.max(area.x0, r.x0), Math.min(area.x1, r.x1)] as const)
-    .sort((a, b) => a[0] - b[0]);
-  const free: [number, number][] = [];
-  let at = area.x0;
-  for (const [a, b] of cuts) {
-    if (a > at) free.push([at, a]);
-    at = Math.max(at, b);
-  }
-  if (area.x1 > at) free.push([at, area.x1]);
   const { left, right } = sides;
   const t = ask.target;
-  const spans = free
+  const spans = freeAcross(ink, { ...bounds(ask.page), top: line.top, bottom: line.bottom })
     .map(([x0, x1]): Span => ({
       x0,
       x1,
@@ -313,7 +307,8 @@ function roomOf(model: PdfModel, doc: ObjectDoc, ask: PrintAsk, taken: readonly 
  * fewest other rows, as a box beside a table's row that runs down beside the rows under it reads as about them too;
  * then starting beside the line it marks rather than a later line of its paragraph (`down`, how many lines later); then
  * the nearer span, by its own distance; then on the line's baseline rather than shifted. The save's size keeps each
- * note's best of these (`classWorse`); among places of one size, the fewer lines then wins.
+ * note's best of these (`classWorse`), to which two places further along one span are as near, so that a size a few
+ * points nearer sets no save smaller; among places of one size, the nearer and then the fewer lines win.
  */
 interface Rank {
   readonly outside: boolean;
@@ -322,14 +317,17 @@ interface Rank {
   readonly beside: number;
   readonly lines: number;
   readonly down: number;
+  /** The span it lies further along than right beside what it marks (`alongSpan`). */
+  readonly along?: number;
 }
+const rowsWorse = (a: Rank, b: Rank): number =>
+  Number(a.outside) - Number(b.outside) || a.beside - b.beside || a.down - b.down;
 const classWorse = (a: Rank, b: Rank): number =>
-  Number(a.outside) - Number(b.outside) ||
-  a.beside - b.beside ||
-  a.down - b.down ||
-  a.d - b.d ||
+  rowsWorse(a, b) ||
+  (a.along !== undefined && a.along === b.along ? 0 : a.d - b.d) ||
   Number(a.shifted) - Number(b.shifted);
-const worse = (a: Rank, b: Rank): number => classWorse(a, b) || a.lines - b.lines;
+const worse = (a: Rank, b: Rank): number =>
+  rowsWorse(a, b) || a.d - b.d || Number(a.shifted) - Number(b.shifted) || a.lines - b.lines;
 /**
  * Between two places in one margin, as where the page's notes part it, the one that holds the note on fewer lines, the
  * nearer among equals. The line's gaps nearer what it marks still come first.
@@ -373,18 +371,16 @@ function inBox(room: Room, size: number): PrintPlace | null {
   };
 }
 
-/** The top that sets a layout's first line on the line's baseline, or its middle level with the band's. */
-const levelTop = (line: Line, laid: PrintedLayout): number =>
-  line.base === null
-    ? (line.top + line.bottom) / 2 - laid.base + laid.size * 0.35
-    : line.base - laid.base;
+/** The top that sets a note's first line at `size` on the line's baseline, or its middle level with the band's. */
+const levelTop = (line: Line, size: number): number =>
+  (line.base ?? (line.top + line.bottom) / 2 + size * 0.35) - baseOf(size);
 
 /**
  * The shifts of a box `h` high from the level top `at`, the least first: whole points to the line's height, and the
  * shifts that set it just under or just over what lies across the span, which a whole point can miss in a tight row.
  */
-function shifts(room: Room, s: Span, at: number, h: number): number[] {
-  const across = room.ink.filter((r) => r.x0 < s.x1 && r.x1 > s.x0);
+function shifts(room: Room, s: Span, at: number, h: number, ink = room.ink): number[] {
+  const across = ink.filter((r) => r.x0 < s.x1 && r.x1 > s.x0);
   const flush = across.flatMap((r) => [r.bottom + 0.02 - at, r.top - 0.02 - h - at]);
   const whole = Array.from(
     { length: 2 * Math.floor(room.line.pitch) + 1 },
@@ -397,6 +393,49 @@ function shifts(room: Room, s: Span, at: number, h: number): number[] {
 
 type Found = { readonly place: PrintPlace; readonly rank: Rank };
 
+/** Where a layout is tried: its left, how far it is shifted from its line's level, and how far off that counts. */
+interface Spot {
+  readonly x0: number;
+  readonly shift: number;
+  readonly d: number;
+}
+
+/** `laid` at a free spot of span `s`, with how well that keeps to what it marks; null where it lies in another room. */
+function foundAt(room: Room, s: Span, laid: PrintedLayout, { x0, shift, d }: Spot): Found | null {
+  const top = levelTop(room.line, laid.size) + shift;
+  const box = { x0, top, x1: x0 + laid.w, bottom: top + laid.h };
+  // Outside the room that holds what it marks, a place inside another room reads as about what that room holds.
+  if (room.rooms.length > 0 && inAnother(room.ask.page, box, room.rooms, bounds(room.ask.page)))
+    return null;
+  const shifted = Math.abs(shift) > 0.01;
+  const lines = laid.lines.length;
+  return {
+    place: {
+      box,
+      laid,
+      where: s.margin === null ? "beside" : "margin",
+      shift: Math.round(shift * 10) / 10,
+      held: boxHeld(room),
+      outside: false,
+      holds: null,
+    },
+    rank: { outside: false, d, shifted, beside: besideOf(room, box), lines, down: 0 },
+  };
+}
+
+/** The left of a box `w` wide at the end of a free stretch nearest what the note marks, GAP off where it has room. */
+function leftIn([x0, x1]: readonly [number, number], w: number, after: boolean): number {
+  const gap = Math.min(GAP, x1 - x0 - w);
+  return after ? x0 + gap : x1 - gap - w;
+}
+
+/** Whether a box from `top` to `bottom` is still level with its line. */
+const levelWith = (line: Line, top: number, bottom: number): boolean =>
+  top < line.bottom && bottom > line.top;
+
+const bestOf = (found: readonly (Found | null)[]): Found | null =>
+  found.reduce((b, x) => (x !== null && (b === null || worse(x.rank, b.rank) < 0) ? x : b), null);
+
 /**
  * The best place in span `k` at `size`: each layout at the least shift that frees it, on the baseline best, a shifted
  * box still level with the line; then the fewest rows beside, the fewest lines.
@@ -405,34 +444,62 @@ function inSpan(room: Room, k: number, size: number): Found | null {
   const s = room.spans[k];
   if (s === undefined) return null;
   const after = s.x0 >= room.ask.target.x1;
-  const { top: lineTop, bottom: lineBottom } = room.line;
-  let best: Found | null = null;
-  for (const laid of layoutsIn(room.font, room.ask.text, size, s.x1 - s.x0, "red")) {
-    const gap = Math.min(GAP, s.x1 - s.x0 - laid.w);
-    const x0 = after ? s.x0 + gap : s.x1 - gap - laid.w;
-    const at = levelTop(room.line, laid);
-    const d = shifts(room, s, at, laid.h).find((d) => {
-      const box = { x0, top: at + d, x1: x0 + laid.w, bottom: at + d + laid.h };
-      const level = box.top < lineBottom && box.bottom > lineTop;
-      return level && !room.ink.some((r) => overlaps(r, box));
-    });
-    if (d === undefined) continue;
-    const box = { x0, top: at + d, x1: x0 + laid.w, bottom: at + d + laid.h };
-    // Outside the room that holds what it marks, a place inside another room reads as about what that room holds.
-    if (room.rooms.length > 0 && inAnother(room.ask.page, box, room.rooms, bounds(room.ask.page)))
-      continue;
-    const beside = besideOf(room, box);
-    const shifted = Math.abs(d) > 0.01;
-    const rank = { outside: false, d: s.d, shifted, beside, lines: laid.lines.length, down: 0 };
-    const where = s.margin === null ? "beside" : "margin";
-    const shift = Math.round(d * 10) / 10;
-    if (best === null || worse(rank, best.rank) < 0)
-      best = {
-        place: { box, laid, where, shift, held: boxHeld(room), outside: false, holds: null },
-        rank,
-      };
-  }
-  return best;
+  const at = levelTop(room.line, size);
+  const layouts = layoutsIn(room.font, room.ask.text, size, s.x1 - s.x0, "red");
+  return bestOf(
+    layouts.map((laid) => {
+      const x0 = leftIn([s.x0, s.x1], laid.w, after);
+      const shift = shifts(room, s, at, laid.h).find((d) => {
+        const box = { x0, top: at + d, x1: x0 + laid.w, bottom: at + d + laid.h };
+        return levelWith(room.line, box.top, box.bottom) && !room.ink.some((r) => overlaps(r, box));
+      });
+      return shift === undefined ? null : foundAt(room, s, laid, { x0, shift, d: s.d });
+    }),
+  );
+}
+
+/**
+ * The best place at `size` further along span `k`, for a text whose lines have no room right beside what it marks: two
+ * lines after a key's words meet the picture under it, and past the picture they are free. For each number of lines it
+ * is the nearest stretch free at that height that holds the text on no more, at the least shift that has one. The
+ * margin's part of a span is none of it: `under` searches that.
+ */
+function alongSpan(room: Room, k: number, size: number): Found | null {
+  const s = room.spans[k];
+  if (s === undefined || s.margin !== null) return null;
+  const { target, text } = room.ask;
+  const after = s.x0 >= target.x1;
+  const at = levelTop(room.line, size);
+  const known = new Map<number, readonly PrintedLayout[]>();
+  const layouts = (width: number): readonly PrintedLayout[] => {
+    const laid = known.get(width) ?? layoutsIn(room.font, text, size, width, "red");
+    known.set(width, laid);
+    return laid;
+  };
+  // Most of a dense page's gaps hold no word of the note, and none holds it on fewer lines than the whole span would.
+  const fewest = layouts(s.x1 - s.x0)[0]?.lines.length;
+  if (fewest === undefined) return null;
+  const [lo, hi] = [at - room.line.pitch, at + room.line.pitch + heightOf(size, MOST_LINES)];
+  const ink = room.ink.filter((r) => r.x0 < s.x1 && r.x1 > s.x0 && r.bottom > lo && r.top < hi);
+  const inMargin = (x0: number, w: number): boolean =>
+    after ? x0 >= room.sides.right - 1 : x0 + w <= room.sides.left + 1;
+  const onLines = (n: number): Found | null => {
+    const h = heightOf(size, n);
+    for (const shift of new Set(shifts(room, s, at, h, ink))) {
+      const [top, bottom] = [at + shift, at + shift + h];
+      if (!levelWith(room.line, top, bottom)) continue;
+      const free = freeAcross(ink, { x0: s.x0, top, x1: s.x1, bottom });
+      for (const f of after ? free : free.reverse()) {
+        const laid = layouts(f[1] - f[0]).find((l) => l.lines.length <= n);
+        if (laid === undefined || inMargin(leftIn(f, laid.w, after), laid.w)) continue;
+        const d = after ? f[0] - target.x1 : target.x0 - f[1];
+        const found = foundAt(room, s, laid, { x0: leftIn(f, laid.w, after), shift, d });
+        if (found !== null) return { ...found, rank: { ...found.rank, along: k } };
+      }
+    }
+    return null;
+  };
+  return bestOf(Array.from({ length: MOST_LINES + 1 - fewest }, (_, i) => onLines(fewest + i)));
 }
 
 /**
@@ -512,10 +579,25 @@ function insideRoom(room: Room, size: number): Found | null {
 }
 
 /**
- * The note's best place beside its line at `size`. Of the two margins it takes the page's wider one, level with its
- * line or else below an earlier note there (`under`), and the other only where it has no place in that one.
+ * The note's best place beside its line at `size`: right beside what it marks or in a margin (`atSides`); further along
+ * its line (`alongSpan`) where it has neither, or only a margin that takes it on more lines, as one a few words wide
+ * does. That place then ranks as the margin's, so it moves no other note to another size.
  */
 function besideLine(room: Room, size: number): Found | null {
+  const found = atSides(room, size);
+  if (found !== null && found.place.where !== "margin") return found;
+  const along = bestOf(room.spans.map((_, k) => alongSpan(room, k, size)));
+  if (found === null || along === null) return found ?? along;
+  const fewer = along.rank.lines < found.rank.lines && along.rank.beside <= found.rank.beside;
+  return fewer ? { place: along.place, rank: found.rank } : found;
+}
+
+/**
+ * The note's best place right beside what it marks, in a gap of its line, or in a margin. Of the two margins it takes
+ * the page's wider one, level with its line or else below an earlier note there (`under`), and the other only where it
+ * has no place in that one.
+ */
+function atSides(room: Room, size: number): Found | null {
   let best: Found | null = null;
   const margins = new Map<Side, Found>();
   for (const [k, s] of room.spans.entries()) {
