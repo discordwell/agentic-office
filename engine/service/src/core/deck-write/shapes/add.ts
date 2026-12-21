@@ -302,9 +302,13 @@ function itemsOf(c: Ctx): Laid | RefusalReason {
   return cardsOf(c, items, gap);
 }
 
+/** The first language a slide's part names, as planned; undefined when it names none. */
+export const langNamed = (w: DeckWork, part: Placed["slide"]["slide"]["part"]): string | undefined =>
+  /\slang="([^"]+)"/u.exec(w.plan.tokens(part).source)?.[1];
+
 /** The language new words on a slide are marked in: the first the slide's part names, else en-US. */
 export function slideLang(w: DeckWork, part: Placed["slide"]["slide"]["part"]): string {
-  return /\slang="([^"]+)"/u.exec(w.plan.tokens(part).source)?.[1] ?? "en-US";
+  return langNamed(w, part) ?? "en-US";
 }
 
 export function planAddShapes(

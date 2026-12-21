@@ -6,10 +6,13 @@ import type { RefusalReason } from "@agentic-office/contracts";
 import type { InsertParagraphs, OpId, PartName } from "@agentic-office/types";
 import { nextPartName } from "../opc/edits.ts";
 import { markupIn } from "../ops/text.ts";
+import { coreProps } from "../pml/core-props.ts";
+import { newEl, RPR_ATTRS, withAttr } from "./el.ts";
 import { written } from "./marks.ts";
 import { newParagraph } from "./newpara.ts";
-import { paraText, writePara } from "./para.ts";
+import { emptyPara, paraText, writePara } from "./para.ts";
 import { relType } from "./parts.ts";
+import { langNamed } from "./shapes/add.ts";
 import type { Unit } from "./units.ts";
 import type { DeckWork, NewNotes } from "./work.ts";
 
@@ -69,6 +72,10 @@ export function addNotes(
   };
   const xml: string[] = [...had.paragraphs];
   const anchors = [...had.anchors];
+  // In the language of the slide's words, else the file's, as PowerPoint marks every run it writes; else unmarked.
+  const lang = langNamed(w, u.slide.part) ?? coreProps(w.state.doc)?.language ?? null;
+  const end = lang === null ? null : withAttr(newEl("a:endParaRPr"), "lang", lang, RPR_ATTRS);
+  const marked = end === null ? null : emptyPara("a:", null, end);
   for (const [j, np] of op.paragraphs.entries()) {
     const level = np.level ?? 1;
     if (!Number.isInteger(level) || level < 1 || level > 9)
@@ -78,10 +85,7 @@ export function addNotes(
     if (markup !== null) return markup;
     const nw = written(np.text, path, null);
     if (!nw.ok) return nw.reason;
-    const para = newParagraph(w, "a:", nw.value.text, nw.value.marks, level, {
-      kind: "copy",
-      para: null,
-    });
+    const para = newParagraph(w, "a:", nw.value.text, nw.value.marks, level, { kind: "copy", para: marked });
     xml.push(writePara(para));
     const anchor = w.mint(id);
     anchors.push(anchor);
