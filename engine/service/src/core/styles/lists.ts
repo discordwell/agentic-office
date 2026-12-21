@@ -1,6 +1,7 @@
 // A new list, as the Bullets and Numbering buttons make one: a w:num over a definition of the asked kind. A bulleted
-// list reuses the all-bullet definition of a list the document shows; a numbered one copies such a numbered definition
-// in its own form (1. for one typed so, not R1) into a new one, because lists over one definition share its counter, so
+// list reuses the all-bullet definition of a list the document shows, where it has all nine levels, else copies it; a
+// numbered one copies such a numbered definition in its own form (1. for one typed so, not R1) into a new one,
+// because lists over one definition share its counter, so
 // a reused one would number on from the old list; one typed in a form of its own copies the list beside it, and one in
 // a list style takes that style's own
 // (ops/list-beside.ts). Without one of its kind the document gains Word's plain nine levels, Word's default bullet
@@ -71,9 +72,12 @@ export function outlineOf(numbering: Numbering, shown: ReadonlySet<string>): str
   return null;
 }
 
+/** The levels Word's lists have, 0 to 8. */
+const LEVELS = 9;
+
 /** Word's plain nine levels of a kind, under the w prefix, each one's markup by level. */
 export function levelsOfKind(kind: ListKind): string[] {
-  return Array.from({ length: 9 }, (_, k) => {
+  return Array.from({ length: LEVELS }, (_, k) => {
     const indent = (hanging: number): string =>
       `<w:pPr><w:ind w:left="${720 * (k + 1)}" w:hanging="${hanging}"/></w:pPr>`;
     if (kind === "bullet") {
@@ -93,6 +97,13 @@ export function levelsOfKind(kind: ListKind): string[] {
 }
 
 const highest = (ids: Iterable<number>): number => Math.max(0, ...ids);
+
+/** Whether a definition has each of the levels Word's lists have. */
+function everyLevel(numbering: Numbering, abstract: string): boolean {
+  const levels = numbering.abstracts.get(abstract);
+  for (let k = 0; k < LEVELS; k++) if (levels?.has(k) !== true) return false;
+  return true;
+}
 
 /** The level a list numbers at: its override's, else its definition's; undefined when it has no such level. */
 function levelAt(
@@ -192,7 +203,9 @@ export function newList(
   const fresh = String(
     highest([...numbering.abstracts.keys()].map((id) => Number.parseInt(id, 10) || 0)) + 1,
   );
-  if (own !== null && kind === "bullet")
+  // A bulleted list shares a definition of all of Word's levels; one of fewer, as a List Bullet's of one, is copied
+  // with Word's levels below it, so an item typed one level in has a level to join.
+  if (own !== null && kind === "bullet" && everyLevel(numbering, own))
     return { k: "list", kind, numId, abstract: own, from: { how: "reuse", abstract: own } };
   return {
     k: "list",
