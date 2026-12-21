@@ -6,8 +6,9 @@
 // A hex where the class uses a slot, and draws another colour, is off_theme_color instead; a face that is neither a
 // theme font nor the class's is font_not_in_theme. A placeholder off its place class by more than K4 is place_differs;
 // a shrink-fit body drawn smaller than its class's usual scale is shrunk; a text box at the top in the title's size or
-// larger over the layout's empty title is title_in_text_box. A free text box or shape departs in no size: captions,
-// labels and big figures share its class, so the size most of them take is no guide to any one. A table whose runs
+// larger over the layout's empty title is title_in_text_box. A free text box or shape departs in no size, colour,
+// alignment or emphasis: captions, labels and big figures share its class, so the look most of them take is no guide
+// to any one (a colour outside the theme is still named). A table whose runs
 // state one size departs from its body's class once, as a piece, and a column of figures from no class's alignment
 // (table-looks.ts). A departure names its unit by slide and path here; the projection gives it its anchor.
 import type { ColorRef, DeckDeparture, ThemeSlot } from "@agentic-office/contracts";
@@ -93,6 +94,9 @@ export function shownValue(prop: LookProp, look: Look, classSide: ClassInfo | nu
   return look.face ?? "";
 }
 
+/** What a free text box's words set for themselves, which its class, all the deck's free text boxes, does not judge. */
+const OWN_OF_FREE_TEXT: ReadonlySet<LookProp> = new Set(["sizePt", "bold", "italic", "color", "align"]);
+
 function memberDepartures(
   m: Member,
   klass: ClassInfo,
@@ -119,7 +123,7 @@ function memberDepartures(
     if (want === undefined || look[prop] === undefined) continue;
     if (card && (prop === "align" || (prop === "color" && themed(look[prop].rgb, klass)))) continue;
     if ((prop === "bold" || prop === "italic") && look[prop] === true && !title) continue;
-    if (prop === "sizePt" && m.role === "text") continue;
+    const own = m.role === "text" && OWN_OF_FREE_TEXT.has(prop);
     if (prop === "color") {
       const c = look.color;
       const k = klass.value.color;
@@ -134,7 +138,7 @@ function memberDepartures(
         continue;
       }
       const same = k.ref === null || c.ref === null ? c.rgb === k.rgb : c.ref === k.ref;
-      if (!same)
+      if (!same && !own)
         diffs.push({
           prop,
           value: shownValue(prop, look, null),
@@ -142,7 +146,7 @@ function memberDepartures(
         });
       continue;
     }
-    if (valueKey(prop, look) === valueKey(prop, klass.value)) continue;
+    if (own || valueKey(prop, look) === valueKey(prop, klass.value)) continue;
     if (prop === "face" && look.face !== undefined && !faces.has(look.face.toLowerCase())) {
       out.push({ ...base, departure: { kind: "font_not_in_theme", face: look.face } });
       continue;
