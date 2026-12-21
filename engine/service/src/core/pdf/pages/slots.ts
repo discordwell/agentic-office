@@ -1,13 +1,15 @@
 // Where each listed page of a page list is written from: the file itself, or an attached file; and for each such source
 // the pages of its file with the page of the result each one gives.
 import type { FileId, ListedPage, ObjRef, PageTurn } from "@agentic-office/types";
-import type { ObjectDoc } from "../objects/index.ts";
+import type { FormOwn, ObjectDoc } from "../objects/index.ts";
 import { pageTree, type PageNode } from "../read/index.ts";
 
 export interface PagesSource {
   /** The name a receipt gives it: the file's name. */
   readonly name: string;
   readonly doc: ObjectDoc;
+  /** What its form itself sets each box (read/form-own.ts); absent, its boxes are as the form sets them. */
+  readonly form?: FormOwn;
 }
 
 export interface PagesInput {

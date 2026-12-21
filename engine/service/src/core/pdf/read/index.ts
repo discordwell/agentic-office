@@ -4,6 +4,7 @@
 export { cellsOf, segmentsOf, SLACK, type Seg } from "./cells.ts";
 export { tableCells } from "./table-cells.ts";
 export { terminalFields } from "./fields.ts";
+export { formOwnOf } from "./form-own.ts";
 export { fontFact, fsTypeOf } from "./fonts.ts";
 export { xfaPackets } from "./kept.ts";
 export { isGenerated, type EngineChar } from "./lines.ts";

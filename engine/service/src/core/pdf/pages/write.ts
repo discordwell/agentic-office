@@ -15,6 +15,7 @@ import {
   refParts,
   wholeFile,
   withKey,
+  type FormOwn,
   type ObjectDoc,
   type PdfDict,
   type PdfValue,
@@ -24,6 +25,7 @@ import { aboutOf, infoOf, type About } from "./about.ts";
 import { catalogLeft, formOf, langOf, newCatalog, ownCatalog } from "./catalog.ts";
 import { copier, numbersFrom, type Copier, type Numbers, type Written } from "./copy.ts";
 import { layerFacts, layersOf, type LayerPart } from "./layers.ts";
+import { formOfResult } from "./form-own.ts";
 import { entriesNow, scriptNow, scriptsOn } from "./names.ts";
 import { fieldTree, hasXfa, inTree, keptFields, type KeptFields } from "./fields.ts";
 import { noNames, type TakenNames } from "./result-names.ts";
@@ -32,7 +34,13 @@ import { annotsOf, keptAnnots, linkInstead, pageDict, treeNodes, type PageCount 
 import { partOf, placePages, slotsOf, type Key, type PagesInput, type PagesRefusal, type Part, type Slot } from "./slots.ts";
 
 export type PagesWritten =
-  | { readonly ok: true; readonly bytes: Uint8Array; readonly facts: PagesFacts }
+  | {
+      readonly ok: true;
+      readonly bytes: Uint8Array;
+      readonly facts: PagesFacts;
+      /** What the sources' forms themselves set the result's boxes, to write it with (notes/history.ts fitsKept). */
+      readonly form: FormOwn;
+    }
   | { readonly ok: false; readonly refusal: PagesRefusal };
 
 interface Built {
@@ -303,5 +311,6 @@ export function writePages(input: PagesInput): PagesWritten {
   const files = each(run, told(run), (part, b) => factsOf(part, b, run.same, run.names));
   const anyTags = [...run.parts.values()].some((p) => hasTags(p.src.doc));
   const tags = run.tagged ? "kept" : anyTags ? "dropped" : "none";
-  return { ok: true, bytes, facts: { count: run.slots.length, files, tags, about } };
+  const own = formOfResult(each(run, run.order, (part, b) => ({ form: part.src.form, copy: b.copy })));
+  return { ok: true, bytes, facts: { count: run.slots.length, files, tags, about }, form: own };
 }

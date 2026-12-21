@@ -249,8 +249,8 @@ export async function wholeOf(
 }
 
 /**
- * `doc`, a file a page list wrote whole from one whose form is `form`, with each box a fit changed written as the form
- * has it and then as drawn, as wholeOf writes them; `doc` itself where no fit changed one, or where that does not read
+ * `doc`, a file a page list wrote whole from files whose forms set its boxes `form`, with each box a fit changed written
+ * as its form has it and then as drawn, as wholeOf writes them; `doc` itself where no fit changed one, or where that does not read
  * back.
  */
 export async function fitsKept(doc: ObjectDoc, form: FormOwn): Promise<ObjectDoc> {

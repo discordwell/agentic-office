@@ -307,6 +307,7 @@ function recordDrawn(
     readonly resized: Resized | null;
     readonly printed: number | null;
     readonly viewed: number;
+    readonly automatic: boolean;
     readonly box: { readonly w: number; readonly h: number };
   },
 ): void {
@@ -319,7 +320,8 @@ function recordDrawn(
   if (d.resized !== null && !drawn.resized.has(anchor)) drawn.resized.set(anchor, d.resized);
   if (d.printed !== null && !drawn.belowPrinted.has(anchor)) {
     const { w: width, h: height } = d.box;
-    drawn.belowPrinted.set(anchor, { size: d.viewed, printed: d.printed, width, height });
+    const { viewed: size, automatic, printed } = d;
+    drawn.belowPrinted.set(anchor, { size, automatic, printed, width, height });
   }
 }
 
@@ -373,6 +375,7 @@ function drawEdits(
       resized,
       printed: printedBeside(model, as, viewed),
       viewed,
+      automatic: kept <= 0,
       box,
     });
     drawn.looks.add(widget.ref);

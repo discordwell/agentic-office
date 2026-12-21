@@ -105,7 +105,9 @@ function fieldNotes(a: PdfApplied, anchor: string, after: string, grownTogether:
   const formSize =
     beside === undefined || resized.length > 0
       ? []
-      : [`drawn at ${beside.size} pt as the form sets it${level}`];
+      : [
+          `drawn at ${beside.size} pt${beside.automatic ? " (the form's size is automatic)" : " as the form sets it"}${level}`,
+        ];
   const wrapped = a.wrapped
     .filter((r) => r.anchor === anchor)
     .map(

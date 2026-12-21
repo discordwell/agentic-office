@@ -2,8 +2,9 @@
 // file of its own. A file that does not read as a PDF, or is encrypted, is named and nothing is made.
 import type { PagesFacts } from "@agentic-office/contracts";
 import type { FileId, ListedPage } from "@agentic-office/types";
-import { openObjects } from "../objects/index.ts";
-import { pageTree } from "../read/index.ts";
+import { fitsKept } from "../notes/index.ts";
+import { openObjects, type FormOwn } from "../objects/index.ts";
+import { formOwnOf, pageTree } from "../read/index.ts";
 import type { PagesSource } from "./slots.ts";
 import { writePages } from "./write.ts";
 
@@ -40,12 +41,19 @@ export async function pdfFrom(
     if (count === 0) return { ok: false, file: s.name, why: "no_pages", detail: "" };
     counts.push(count);
     const file = `source:${i}` as FileId;
-    attached.set(file, { name: s.name, doc: opened.doc });
+    attached.set(file, { name: s.name, doc: opened.doc, form: await formOwnOf(opened.doc, null) });
     for (let page = 1; page <= count; page++) pages.push({ file, page, turn: 0 });
   }
   const r = writePages({ own: null, attached, pages });
   if (!r.ok) throw new Error(`the pages of ${sources.length} files did not write: ${r.refusal.why}`);
-  return { ...r, counts };
+  return { ok: true, bytes: await fitted(r.bytes, r.form), facts: r.facts, counts };
+}
+
+/** `bytes` with each box a save of ours fitted a value in written as its form sets it, then as drawn. */
+async function fitted(bytes: Uint8Array, form: FormOwn): Promise<Uint8Array> {
+  if (form.flags.size === 0) return bytes;
+  const opened = await openObjects(bytes);
+  return opened.ok ? (await fitsKept(opened.doc, form)).bytes : bytes;
 }
 
 /** A file's page count, as a page list that brings its pages in reads it, or why it cannot give them. */

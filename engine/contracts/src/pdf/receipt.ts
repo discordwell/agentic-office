@@ -205,11 +205,12 @@ export interface PdfApplied extends AppliedEnvelope<PdfNote> {
   }[];
   /**
    * Each value drawn a point or more under the text printed level with its box: the size drawn, the printed size, and
-   * the box it was drawn in.
+   * the box it was drawn in. `automatic`: the form sets no size, so the size drawn is the one ao gave it.
    */
   readonly belowPrinted: readonly {
     readonly anchor: AnchorId;
     readonly size: number;
+    readonly automatic: boolean;
     readonly printed: number;
     readonly width: number;
     readonly height: number;
@@ -407,6 +408,7 @@ export const PdfAppliedSchema: Schema<PdfApplied> = z.strictObject({
     z.strictObject({
       anchor: AnchorIdSchema,
       size: z.number().positive(),
+      automatic: z.boolean(),
       printed: z.number().positive(),
       width: z.number().positive(),
       height: z.number().positive(),

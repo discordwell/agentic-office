@@ -27,7 +27,7 @@ import { forbiddenFor } from "../../core/pdf/fill/plan.ts";
 import { fitsKept } from "../../core/pdf/notes/index.ts";
 import { openObjects } from "../../core/pdf/objects/index.ts";
 import { writePages, type PagesRefusal, type PagesSource } from "../../core/pdf/pages/index.ts";
-import { pageTree, type PageNode, type PdfModel } from "../../core/pdf/read/index.ts";
+import { formOwnOf, pageTree, type PageNode, type PdfModel } from "../../core/pdf/read/index.ts";
 import { drawSource, printKind, printWords } from "../../print/index.ts";
 import type { Paged, PdfCall, PdfDraft, PdfView, WriteFacts } from "./types.ts";
 
@@ -185,7 +185,7 @@ async function attachedOf(listed: readonly ListedPage[], sources: PageSources): 
           : { code: "unsupported_in_v1", capability: "encrypted_pdf", anchor: null },
         i,
       );
-    out.set(drawnId(l), { name, doc: opened.doc });
+    out.set(drawnId(l), { name, doc: opened.doc, form: await formOwnOf(opened.doc, null) });
   }
   const pages = listed.map((l) =>
     "file" in l ? { file: drawnId(l), page: l.page, turn: l.turn } : l,
@@ -283,7 +283,7 @@ export async function applyPages(
   const joined = await attachedOf(op.pages, sources);
   if (!("attached" in joined)) return joined;
   const { attached, pages } = joined;
-  const r = writePages({ own: { name: view.name, doc: s.doc }, attached, pages });
+  const r = writePages({ own: { name: view.name, doc: s.doc, form: s.model.formOwn }, attached, pages });
   if (!r.ok) return refused(whyRefused(r.refusal), "at" in r.refusal ? r.refusal.at : null);
   const reopened = await openObjects(r.bytes);
   if (!reopened.ok)
@@ -292,7 +292,7 @@ export async function applyPages(
       guard: "post_write_check",
       id: `the written bytes do not read: ${reopened.refusal.reason}`,
     });
-  const doc = await fitsKept(reopened.doc, s.model.formOwn);
+  const doc = await fitsKept(reopened.doc, r.form);
   const written = pageTree(doc);
   const paged: Paged = { facts: r.facts, pages: expected(pages, s.model, attached) };
   const effect: PdfEffect = {
