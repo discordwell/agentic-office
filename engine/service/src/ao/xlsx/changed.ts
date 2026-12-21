@@ -33,6 +33,18 @@ export function mapped(n: number, axis: "rows" | "cols", edits: readonly Moving[
   return to;
 }
 
+/** The line of the save's base that is line `now` after its inserts and deletes; null for a new one. */
+export function origin(now: number, axis: "rows" | "cols", moves: readonly Moving[]): number | null {
+  let [added, taken] = [0, 0];
+  for (const m of moves) {
+    if (m.kind === "insert") added += m.count;
+    if (m.kind === "delete") taken += m.last - m.first + 1;
+  }
+  for (let n = Math.max(1, now - added); n <= now + taken; n++)
+    if (mapped(n, axis, moves) === now) return n;
+  return null;
+}
+
 /**
  * Where the save leaves line `after` of an insert, which its new lines go under: a line the save deletes is where the
  * last line it keeps above it is, so the new lines take the deleted line's place.

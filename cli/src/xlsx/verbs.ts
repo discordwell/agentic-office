@@ -277,7 +277,7 @@ function answered(
     notes: [
       ...s.notes,
       ...wentInto(s.now, after.layout, written),
-      ...filterShort(s.now.model, after.layout),
+      ...filterShort(s.now.model, after.layout, written),
       ...marksSaid(p.file, s.now.model, after.layout.model),
       ...goneSheets(p.file, s.now.model, written),
     ],

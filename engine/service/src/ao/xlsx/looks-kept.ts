@@ -4,25 +4,13 @@
 import type { XfIndex } from "@agentic-office/types";
 import { isFilled } from "../../core/regions/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
-import { mapped } from "./changed.ts";
+import { origin } from "./changed.ts";
 import type { SheetEdit } from "./edits.ts";
 import { linesMoved } from "./lines-moved.ts";
 import { wordsOfClass } from "./looks.ts";
 
 /** Whether a cell of the saved workbook, by its sheet's name and address there, has the look it had before the save. */
 export type LooksKept = (sheet: string, row: number, col: number) => boolean;
-
-/** The line of the save's base that is line `now` after its inserts and deletes; null for a new one. */
-function origin(now: number, axis: "rows" | "cols", moves: readonly SheetEdit[]): number | null {
-  let [added, taken] = [0, 0];
-  for (const m of moves) {
-    if (m.kind === "insert") added += m.count;
-    if (m.kind === "delete") taken += m.last - m.first + 1;
-  }
-  for (let n = Math.max(1, now - added); n <= now + taken; n++)
-    if (mapped(n, axis, moves) === now) return n;
-  return null;
-}
 
 export function looksKept(
   before: WorkbookModel,
