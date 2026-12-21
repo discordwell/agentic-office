@@ -1,6 +1,6 @@
-// A workbook save from the command line, in a process of its own. A save can run for many minutes, and the kernel's
-// work holds the process's one thread, so neither the limit's timer nor a signal handler would run. So the command
-// starts the save as a worker and waits for it until the call's limit. A save that ends by
+// A workbook save from the command line or ao mcp, in a process of its own. A save can run for many minutes, and the
+// kernel's work holds the process's one thread, so neither the limit's timer nor a signal handler would run. So the
+// command starts the save as a worker and waits for it until the call's limit. A save that ends by
 // then answers with its receipt; one that does not goes on, the answer names its process, and the next ao call on the
 // file waits for it, again until its own limit, and gives its receipt first. The worker's own limit is CAP_S, so its
 // later batches and its evaluations finish. It writes the file by rename and has no signal handler, so a kill ends it
@@ -28,7 +28,14 @@ const GRACE_S = 60;
 const MARGIN_MS = 300;
 const POLL_MS = 100;
 const SIGNALS = ["SIGTERM", "SIGINT", "SIGHUP"] as const;
-const VERBS = new Set(["open", "save", "undo", "look", "close"]);
+/** A workbook's verbs that wait for a save an earlier call left going, and give its receipt first. */
+export const WAITS_FOR_SAVE: ReadonlySet<string> = new Set([
+  "open",
+  "save",
+  "undo",
+  "look",
+  "close",
+]);
 
 const AnswerSchema = z.strictObject({
   exit: z.union([z.literal(0), z.literal(1), z.literal(2)]),
@@ -41,7 +48,7 @@ const dirOf = (file: string): string =>
   join(tmpdir(), "ao-saves", createHash("sha256").update(resolve(file)).digest("hex").slice(0, 16));
 
 /** This program as a command: the single executable, or Node with its script. */
-const self = (): string[] =>
+export const self = (): string[] =>
   isSea() ? [process.execPath] : [process.execPath, ...process.execArgv, process.argv[1] ?? ""];
 
 export function alive(pid: number): boolean {
@@ -122,7 +129,7 @@ function stillSaving(file: string, pid: number, limit: Limit): Said {
 }
 
 /** A save an earlier call left going: its answer, waited for until the limit, or that it still goes on; null: none. */
-async function earlier(
+export async function earlier(
   file: string,
   limit: Limit,
 ): Promise<{ readonly said: Said; readonly going: boolean } | null> {
@@ -140,12 +147,13 @@ async function earlier(
     : { said: done, going: false };
 }
 
-/** The save in a worker of its own, waited for until the limit. */
-async function goingSave(
+/** The save in a worker of its own, started by `command` with the save's `args`, waited for until the limit. */
+export async function goingSave(
   args: readonly string[],
   file: string,
   env: NodeJS.ProcessEnv,
   limit: Limit,
+  command: readonly string[] = self(),
 ): Promise<Said> {
   const dir = dirOf(file);
   mkdirSync(join(dir, ".."), { recursive: true });
@@ -156,8 +164,8 @@ async function goingSave(
     return (await earlier(file, limit))?.said ?? said(2, `ao: ${dir} is in use`);
   }
   const log = openSync(join(dir, "worker.log"), "w");
-  const [command = "", ...first] = self();
-  const child = spawn(command, [...first, ...args], {
+  const [program = "", ...first] = command;
+  const child = spawn(program, [...first, ...args], {
     detached: true,
     stdio: ["ignore", log, log],
     env: { ...env, [WORKER_VAR]: dir, [LIMIT_VAR]: String(Math.max(CAP_S, limit.seconds)) },
@@ -195,18 +203,19 @@ export async function aoCommand(
   limit: Limit,
 ): Promise<Said> {
   const [verb = "", file] = args;
-  if (file === undefined || !VERBS.has(verb) || !/\.xls[xm]$/iu.test(file))
+  if (file === undefined || !WAITS_FOR_SAVE.has(verb) || !/\.xls[xm]$/iu.test(file))
     return runAo(args, env, limit);
   const before = await earlier(file, limit);
   if (before?.going === true) return before.said;
   const now =
     verb === "save" ? await goingSave(args, file, env, limit) : await runAo(args, env, limit);
   if (before === null) return now;
-  return said(
-    Math.max(before.said.exit, now.exit) as Said["exit"],
-    `The save that went on after its call ended:\n${before.said.text}\n\n${now.text}`,
-  );
+  return said(Math.max(before.said.exit, now.exit) as Said["exit"], wentOn(before.said, now.text));
 }
+
+/** A call's answer after the receipt of the save an earlier call left going, which ended in this call. */
+export const wentOn = (before: Said, now: string): string =>
+  `The save that went on after its call ended:\n${before.text}\n\n${now}`;
 
 /** Ends this process GRACE_S past its limit, unless it ended first: a watchdog whose input this process holds open. */
 function watchdog(seconds: number): void {

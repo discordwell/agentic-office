@@ -1,7 +1,8 @@
 // ao mcp: a stdio MCP server over the files a client names, in one process. new, open, save, undo, look and close
 // serve a Word file's, a workbook's, a deck's and a PDF's folder as the command line does, with its switches, find
 // searches a deck, and bring brings other copies' changes into a Word file; look and a deck's save answer with their drawings as images (carried.ts). Opening a file adds no
-// tool: the list is fixed.
+// tool: the list is fixed. A workbook's save runs in a process of its own, as on the command line (going.ts): a call
+// answers by its limit, the save goes on, and the next call on the workbook waits for it and gives its receipt first.
 import { toJsonSchema } from "@agentic-office/tools";
 import { serveMcp, type McpAnswer, type McpService, type McpTool } from "@agentic-office/tools/mcp";
 import { z } from "zod";
@@ -15,7 +16,8 @@ import { newIn, withStore } from "./cli.ts";
 import { deckUndo } from "./deck/undo.ts";
 import { deckClose, deckOpen, deckSave } from "./deck/verbs.ts";
 import { endedCall } from "./ended.ts";
-import { settled } from "./limit.ts";
+import { earlier, goingSave, self, WAITS_FOR_SAVE, wentOn } from "./going.ts";
+import { limitOf, settled, type Limit } from "./limit.ts";
 import { aoLook, WHOLE } from "./look.ts";
 import { endConversions } from "@agentic-office/host/soffice";
 import { documentOf } from "@agentic-office/host/state";
@@ -148,7 +150,14 @@ export interface AoServer {
   close(): Promise<void>;
 }
 
-export function aoServer(env: NodeJS.ProcessEnv): AoServer {
+/**
+ * `command`: ao as a command, which runs a workbook's save in a process of its own, as `ao mcp` does; null, as for a
+ * server in a test's own process, saves a workbook in this process.
+ */
+export function aoServer(
+  env: NodeJS.ProcessEnv,
+  command: readonly string[] | null = null,
+): AoServer {
   const openFile = async (o: z.infer<typeof OpenInput>): Promise<McpAnswer> => {
     const { path, fresh = false } = o;
     const asked = askedOf(o);
@@ -221,6 +230,53 @@ export function aoServer(env: NodeJS.ProcessEnv): AoServer {
     if (given === null || given === "") return verbCall(name, args);
     // A document's folder, `<file>.ao`, given as the path stands for its document.
     const path = documentOf(given);
+    if (command !== null && isBook(path) && WAITS_FOR_SAVE.has(name))
+      return bookCall(name, path, args, command);
+    return stored(name, path, args);
+  };
+  /**
+   * A workbook's verb once the save an earlier call left going has ended, its receipt first, or that it still goes on;
+   * a save in a process of its own, which goes on past the call's limit.
+   */
+  const bookCall = async (
+    name: Exclude<FileVerb, "find" | "new">,
+    path: string,
+    args: Readonly<Record<string, unknown>>,
+    command: readonly string[],
+  ): Promise<McpAnswer> => {
+    const limit = limitOf(env);
+    const before = await earlier(path, limit);
+    if (before?.going === true) return said(before.said);
+    const now =
+      name === "save"
+        ? await savedApart({ ...args, path }, limit, command)
+        : await stored(name, path, args);
+    if (before === null) return now;
+    const isError = now.isError || before.said.exit === 2;
+    return { ...now, text: wentOn(before.said, now.text), isError };
+  };
+  const savedApart = async (
+    args: Readonly<Record<string, unknown>>,
+    limit: Limit,
+    command: readonly string[],
+  ): Promise<McpAnswer> => {
+    const saving = z.safeParse(SaveInput, args);
+    if (!saving.success)
+      return answer("ao: save takes path, and close, track or author if you choose");
+    const { path, close = false, track = false, author } = saving.data;
+    const flags = [
+      ...(close ? ["--close"] : []),
+      ...(track ? ["--track"] : []),
+      ...(author === undefined ? [] : ["--author", author]),
+    ];
+    return said(await goingSave(["save", path, ...flags], path, env, limit, command));
+  };
+  /** A verb on a file in this process, within a host's store (withStore). */
+  const stored = async (
+    name: Exclude<FileVerb, "find" | "new">,
+    path: string,
+    args: Readonly<Record<string, unknown>>,
+  ): Promise<McpAnswer> => {
     const box: { answer?: McpAnswer } = {};
     const s = await withStore(
       name,
@@ -316,7 +372,7 @@ function findIn(args: Readonly<Record<string, unknown>>): McpAnswer {
  */
 export async function serveAo(env: NodeJS.ProcessEnv): Promise<void> {
   process.on("exit", endConversions);
-  const ao = aoServer(env);
+  const ao = aoServer(env, self());
   await serveMcp(ao.service);
   let ending = false;
   const end = async (): Promise<void> => {

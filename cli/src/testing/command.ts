@@ -7,6 +7,9 @@ import { join } from "node:path";
 
 const MAIN = join(import.meta.dirname, "..", "main.ts");
 
+/** ao as a command, as a server's save starts it in a process of its own. */
+export const AO_COMMAND: readonly string[] = [process.execPath, MAIN];
+
 /** No renderer, and an answer within 30 s. */
 export const COMMAND_ENV = { PATH: "", AO_LIMIT_S: "30" };
 
