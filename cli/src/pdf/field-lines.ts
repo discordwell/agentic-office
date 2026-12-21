@@ -31,11 +31,26 @@ const TELL = "say so in your reply";
 /** The least text size a filled value reads well at in print: a default, inferred from common fine-print floors. */
 const READABLE = 6;
 
+/** How a box grew within its printed cell: "widened" where it is wider, else "grown", and from what to what. */
+function grownOf(r: PdfApplied["widened"][number]): { readonly word: string; readonly how: string } {
+  const wide =
+    r.to > r.from + 0.05 ? `from ${r.from.toFixed(1)} to ${r.to.toFixed(1)} pt wide` : "";
+  const tall =
+    r.toHeight > r.fromHeight + 0.05
+      ? `from ${r.fromHeight.toFixed(1)} to ${r.toHeight.toFixed(1)} pt tall`
+      : "";
+  return {
+    word: wide === "" ? "grown" : "widened",
+    how: [wide, tall].filter((x) => x !== "").join(" and "),
+  };
+}
+
 /**
  * What the form made of one written field, shown as `after`: a repair of the value, a cut, a smaller size. A field
- * left empty draws nothing, so no size or place of a drawn value is said of it.
+ * left empty draws nothing, so no size or place of a drawn value is said of it. `grownTogether`: the save grew more
+ * boxes than this one, which one line after the fields tells of (grownLine).
  */
-function fieldNotes(a: PdfApplied, anchor: string, after: string): string[] {
+function fieldNotes(a: PdfApplied, anchor: string, after: string, grownTogether: boolean): string[] {
   const empty = after === '""';
   // The value the file stores where it is not what was typed, and what was typed where the value shows otherwise.
   const repaired = a.notes.flatMap((n) =>
@@ -91,14 +106,11 @@ function fieldNotes(a: PdfApplied, anchor: string, after: string): string[] {
   const widened = a.widened
     .filter((r) => r.anchor === anchor)
     .map((r) => {
-      const wide =
-        r.to > r.from + 0.05 ? `from ${r.from.toFixed(1)} to ${r.to.toFixed(1)} pt wide` : "";
-      const tall =
-        r.toHeight > r.fromHeight + 0.05
-          ? `from ${r.fromHeight.toFixed(1)} to ${r.toHeight.toFixed(1)} pt tall`
-          : "";
-      const how = [wide, tall].filter((x) => x !== "").join(" and ");
-      return `its box ${wide === "" ? "grown" : "widened"} within the printed cell it sits in, ${how}, so it shows${every === "" ? " more of it" : every}, a change to the form itself: ${TELL}`;
+      const { word, how } = grownOf(r);
+      const shows = `so it shows${every === "" ? " more of it" : every}`;
+      return grownTogether
+        ? `its box ${word} ${how}, ${shows}`
+        : `its box ${word} within the printed cell it sits in, ${how}, ${shows}, a change to the form itself: ${TELL}`;
     });
   // PDFKit (Preview) lays a several-line value out itself from the box's top, whatever the appearance draws; only a
   // value that starts with a line break starts below the words there.
@@ -126,11 +138,25 @@ function fieldNotes(a: PdfApplied, anchor: string, after: string): string[] {
   ];
 }
 
+/**
+ * The boxes of the written fields grown within their printed cells, said once with their count where there are several,
+ * as each field's line says only how its box grew; none where there is one, whose line says it all.
+ */
+const grownLine = (grown: readonly string[]): string[] =>
+  grown.length < 2
+    ? []
+    : [
+        `${grown.length} boxes grown within the printed cells they sit in, as their lines say, a change to the form itself: ${TELL}`,
+      ];
+
 export function fillLines(f: SaveFacts, a: PdfApplied): string[] {
   const out: string[] = [];
+  const grown = a.fields.flatMap((x) =>
+    !x.skipped && a.widened.some((w) => w.anchor === x.anchor) ? [x.anchor] : [],
+  );
   for (const x of a.fields) {
     if (x.skipped) continue;
-    const notes = fieldNotes(a, x.anchor, shown(x.after));
+    const notes = fieldNotes(a, x.anchor, shown(x.after), grown.length > 1);
     out.push(
       `${named(f, x.anchor)}: ${shown(x.before)} → ${shown(x.after)}${notes.length === 0 ? "" : `; ${notes.join("; ")}`}`,
     );
@@ -142,6 +168,7 @@ export function fillLines(f: SaveFacts, a: PdfApplied): string[] {
         out.push(`  with it, ${named(f, s.anchor)} is now ${after}`);
     }
   }
+  out.push(...grownLine(grown));
   for (const c of a.computed)
     out.push(`${named(f, c.anchor)}, computed again: ${c.before} → ${c.after}`);
   for (const c of a.notComputed)

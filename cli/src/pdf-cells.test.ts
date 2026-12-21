@@ -103,4 +103,34 @@ describe("a date in a one-line box too narrow for it", () => {
       /drawn at [\d.]+ pt to fit/u,
     );
   });
+
+  it("says once, with their count, that boxes grew within their printed cells", async () => {
+    const file = written("Dates.pdf", form());
+    expect((await runAo(["open", file], {})).exit).toBe(0);
+    const text = readFileSync(fieldsPath(file), "utf8");
+    const filled = text
+      .split("\n")
+      .map((l) => (l.startsWith("{") && /(Sample|Check) date/u.test(l) ? `${l} 04/08/2026` : l));
+    writeFileSync(fieldsPath(file), filled.join("\n"));
+    const said = await runAo(["save", file], {});
+    const lines = said.text.split("\n");
+    const line = (label: string): string => lines.find((l) => l.includes(label)) ?? "";
+    expect({
+      exit: said.exit,
+      told: lines.filter((l) => l.includes("a change to the form itself")),
+      sample: /its box widened from 21\.8 to [\d.]+ pt wide, so it shows in every viewer$/u.test(
+        line("Sample date"),
+      ),
+      check: /its box widened from 21\.8 to [\d.]+ pt wide, so it shows in every viewer$/u.test(
+        line("Check date"),
+      ),
+    }).toEqual({
+      exit: 0,
+      told: [
+        "2 boxes grown within the printed cells they sit in, as their lines say, a change to the form itself: say so in your reply",
+      ],
+      sample: true,
+      check: true,
+    });
+  });
 });
