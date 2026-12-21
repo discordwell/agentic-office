@@ -149,7 +149,7 @@ async function renderOne(
   drawMarks(pixels, { clip, scale }, marks);
   return {
     page: index + 1,
-    png: encodePng(pixels),
+    png: marks.length === 0 ? png : encodePng(pixels),
     px: { w: pixels.width, h: pixels.height },
     imageTokens: imageTokens(pixels.width, pixels.height),
     marks,

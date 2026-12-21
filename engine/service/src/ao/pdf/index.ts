@@ -9,15 +9,19 @@ export {
   type NoteEntry,
   type PrintedMark,
 } from "./notes.ts";
+export { LOOK_PX } from "./marks-look.ts";
 export { pageList, type LaidStamps, type StampEntry } from "./stamps.ts";
 export { lineNamed, reasonWords, type SentKey } from "./refusals.ts";
 export {
   finding,
   inkShare,
+  lookOf,
+  looksClose,
   pageOrderFile,
   pageWords,
   type Brought,
   type PageEntry,
+  type PageInk,
 } from "./pages.ts";
 export {
   namedFiles,

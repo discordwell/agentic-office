@@ -24,6 +24,11 @@ function unfilter(raw: Uint8Array, height: number, stride: number, bpp: number):
   const out = new Uint8Array(height * stride);
   for (let y = 0; y < height; y++) {
     const type = raw[y * (stride + 1)] ?? 0;
+    // A row with no filter, as the runtime writes every one, is its bytes: a page drawn large has millions.
+    if (type === 0) {
+      out.set(raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1)), y * stride);
+      continue;
+    }
     for (let x = 0; x < stride; x++) {
       const v = raw[y * (stride + 1) + 1 + x] ?? 0;
       const a = x >= bpp ? (out[y * stride + x - bpp] ?? 0) : 0;
