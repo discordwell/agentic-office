@@ -1,5 +1,5 @@
 // Append-only styles: a new xf goes at the end of cellXfs, a new number format gets an id of at least 164 and above
-// every id in use, a new font or fill is appended when a format needs one, and each count moves. No existing entry
+// every id in use, a new font, fill or border is appended when a format needs one, and each count moves. No existing entry
 // changes, so every cell that shares an xf keeps sharing it. cellStyleXfs and dxfs are untouched. An entry
 // equal to the one a format asks for is reused, so a format applied twice adds nothing.
 import type { OpenDocument } from "@agentic-office/contracts";
@@ -82,6 +82,7 @@ export class StyleWriter {
   private readonly styleXfs: List;
   private readonly fonts: List;
   private readonly fills: List;
+  private readonly borders: List;
   private readonly numFmts: Map<number, string>;
   private readonly addedFmts: [number, string][] = [];
 
@@ -96,6 +97,7 @@ export class StyleWriter {
     this.styleXfs = t === null ? empty() : listOf(t, "cellStyleXfs", "xf");
     this.fonts = t === null ? empty() : listOf(t, "fonts", "font");
     this.fills = t === null ? empty() : listOf(t, "fills", "fill");
+    this.borders = t === null ? empty() : listOf(t, "borders", "border");
     this.numFmts = new Map(model.styles.numFmts);
   }
 
@@ -154,6 +156,14 @@ export class StyleWriter {
     return this.index(this.fills, el("fill", {}, [pattern]));
   }
 
+  /** A thin line on each edge in the automatic colour: index 64, the system foreground (ECMA-376 Part 1, 18.8.27). */
+  private thinBorder(): number {
+    const edge = (side: string): El =>
+      el(side, { style: "thin" }, [el("color", { indexed: "64" })]);
+    const sides = ["left", "right", "top", "bottom"].map(edge);
+    return this.index(this.borders, el("border", {}, [...sides, el("diagonal")]));
+  }
+
   private aligned(x: El, props: FormatProps): El {
     if (props.align === undefined && props.wrap === undefined && props.indent === undefined) return x;
     let a = x.kids.find((k) => k.name === "alignment") ?? el("alignment");
@@ -183,6 +193,7 @@ export class StyleWriter {
     if (FONT_PROPS.some((k) => props[k] !== undefined))
       set("fontId", "applyFont", this.fontWith(Number(x.attrs.get("fontId") ?? "0"), props));
     if (props.fill !== undefined) set("fillId", "applyFill", this.fillWith(props.fill));
+    if (props.border !== undefined) set("borderId", "applyBorder", this.thinBorder());
     x = this.aligned(x, props);
     return this.index(this.xfs, x) as XfIndex;
   }
@@ -292,12 +303,15 @@ export class StyleWriter {
   /** The styles part with every appended entry and moved count, or null when nothing was appended. */
   edit(): PartEdit | null {
     const t = this.tokens;
-    const grew = [this.xfs, this.fonts, this.fills].some((l) => l.items.length > l.base);
+    const grew = [this.xfs, this.fonts, this.fills, this.borders].some(
+      (l) => l.items.length > l.base,
+    );
     if (t === null || this.part === null || (!grew && this.addedFmts.length === 0)) return null;
     const name = tagName(t, t.root);
     const p = name.slice(0, name.length - localName(name).length);
     const splices: XmlSplice[] = [];
-    for (const l of [this.fonts, this.fills, this.xfs]) splices.push(...appended(t, l, p));
+    for (const l of [this.fonts, this.fills, this.borders, this.xfs])
+      splices.push(...appended(t, l, p));
     splices.push(...this.formats(t, p));
     return { part: this.part, text: spliceXml(t.source, splices) };
   }

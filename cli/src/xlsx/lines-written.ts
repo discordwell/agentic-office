@@ -55,11 +55,16 @@ function writtenText(e: SheetEdit): string {
       return `${e.axis === "rows" ? "row" : "column"}${e.last === e.first ? "" : "s"} ${span} deleted`;
     }
     case "look": {
-      // A format.md line's shown words set from another cell that has them name that cell.
+      // A format.md line's shown words set from another cell that has them name that cell; a border no cell had to
+      // copy says what was drawn.
       const c = e.copied;
       const how =
         c === undefined ? "" : `, ${c.words.join(" · ")} on ${cellsNamed(c.to)} copied from ${c.from}`;
-      return shortText(f.after === "" ? `${f.before} removed` : f.after) + how;
+      const drawn =
+        e.target.border === true
+          ? `, border drawn on ${e.target.range} as a thin line in the automatic colour on each edge, as no cell had one to copy`
+          : "";
+      return shortText(f.after === "" ? `${f.before} removed` : f.after) + how + drawn;
     }
     case "chart": {
       const was = / · at ([^ ·]+)/u.exec(f.before)?.[1];

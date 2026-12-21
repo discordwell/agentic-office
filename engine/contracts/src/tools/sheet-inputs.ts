@@ -298,6 +298,7 @@ const props = {
   wrap: opt(z.boolean()),
   size: opt(z.number().min(1).max(409)),
   indent: opt(z.number().int().min(0).max(250)),
+  border: opt(z.literal(true)),
 };
 /** The widest column a width target sets, in characters, as Excel's widest column. */
 export const WIDEST_COLUMN = 255;

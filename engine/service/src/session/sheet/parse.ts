@@ -148,7 +148,18 @@ export function fillOp(view: SheetView, input: SheetFillInput): OpsParsed {
   return { ok: true, ops: [{ op: "fill", fills }], sent: [sentOf(texts, guard, base)], notes };
 }
 
-const PROPS = ["numberFormat", "bold", "italic", "fill", "color", "align", "wrap", "size", "indent"] as const;
+const PROPS = [
+  "numberFormat",
+  "bold",
+  "italic",
+  "fill",
+  "color",
+  "align",
+  "wrap",
+  "size",
+  "indent",
+  "border",
+] as const;
 
 function propsOf(t: FormatTargetInput): FormatProps | null {
   const out: Record<string, unknown> = {};

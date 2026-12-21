@@ -5,52 +5,16 @@
 // states as its cells have them already. `plain` takes off every word a target sets but those its line states with
 // it; a cell's `plain` line removed gives the cell the look of the whole column or row it is in, as a cell with no
 // line of its own reads.
-import type { FormatTargetInput } from "@agentic-office/contracts";
 import { formatA1, parseA1, type Area, type LookPart } from "@agentic-office/types";
 import type { WorkbookModel } from "../../core/sml/index.ts";
 import type { From, Problem, SheetEdit } from "./edits.ts";
+import { AS_WRITTEN, madeProp, propOf, type Props } from "./look-props.ts";
 import { PLAIN, type LookLine, type LooksLayout } from "./looks.ts";
 import { readRule, ruleEdits, type RuleLine } from "./rules.ts";
 import { widthEdits } from "./diff-widths.ts";
 import { kindOf, SHOWN_ONLY, shownLooks, type ShownLooks } from "./shown.ts";
 
 const PATH = "format.md";
-const HEX = /^[0-9A-Fa-f]{6}$/u;
-
-type Props = { -readonly [K in keyof FormatTargetInput]?: FormatTargetInput[K] };
-
-/** A word's prop as set, or as taken off; a string says why the word sets none. Shown words are the caller's. */
-function propOf(word: string, on: boolean, props: Props): string | null {
-  const [head = "", ...rest] = word.split(" ");
-  const value = rest.join(" ");
-  if (word === PLAIN && on) {
-    props.numberFormat ??= "General";
-    for (const k of ["bold", "italic", "wrap"] as const) props[k] ??= false;
-    for (const k of ["color", "fill"] as const) props[k] ??= null;
-  } else if (word === PLAIN) return null;
-  else if (word === "bold" || word === "italic" || word === "wrap") props[word] = on;
-  else if (head === "number") props.numberFormat = on ? value : "General";
-  else if (head === "color" || head === "fill") {
-    if (on && !HEX.test(value)) return `"${word}" needs a colour as six hex digits, ${head} RRGGBB`;
-    props[head] = on ? value.toUpperCase() : null;
-  } else if (head === "align") {
-    if (!on)
-      return "an alignment is changed to another (align left, center or right), not taken off";
-    props.align = value as "left" | "center" | "right";
-  } else if (head === "like" && on) props.like = value;
-  else if (head === "table" && on) props.table = tableOf(rest);
-  else if (head === "table")
-    return `a save makes a table but neither removes nor moves one: write \`${word}\` back on its line`;
-  else
-    return `"${word}" is no word of a look: number, bold, italic, color, fill, align, wrap, plain, like, table`;
-  return null;
-}
-
-/** `table` alone, or `table <name> [<style>]`. */
-const tableOf = (rest: readonly string[]): NonNullable<Props["table"]> =>
-  rest.join(" ") === ""
-    ? true
-    : { name: rest[0] ?? "", ...(rest[1] === undefined ? {} : { style: rest[1] }) };
 
 interface Read {
   readonly sheet: string;
@@ -168,14 +132,8 @@ function wordsAsProps(
   const props: Props = {};
   const why: string[] = [];
   for (const w of made) {
-    const n = Number(w.split(" ")[1]);
-    if (kindOf(w) === "indent") {
-      if (r.words.includes("align center"))
-        why.push(`"${w}" is from a side: write it with align left or align right, not align center`);
-      else if (Number.isInteger(n) && n >= 0 && n <= 250) props.indent = n;
-      else why.push(`"${w}" is no indent Excel takes: an indent is a whole number of steps, as \`indent 2\``);
-    } else if (n >= 1 && n <= 409) props.size = n;
-    else why.push(`"${w}" is no size Excel takes: a size is from 1 to 409, as \`size 14\``);
+    const y = madeProp(w, r.words, props);
+    if (y !== null) why.push(y);
   }
   const turned = (list: readonly string[], on: boolean): void => {
     // An indent the line states no more is taken off as it stands: no cell is needed to copy its absence from.
@@ -228,8 +186,6 @@ const KINDS: { readonly [P in LookPart]: readonly string[] } = {
   indent: ["indent", "align"],
   align: ["align"],
 };
-/** The kinds of shown word that say their whole value, so a save writes one no cell has to copy. */
-const AS_WRITTEN: readonly string[] = ["size", "indent"];
 const partsOf = (words: readonly string[]): LookPart[] => [
   ...new Set(words.filter((w) => SHOWN_ONLY.test(w)).flatMap((w) => PART[kindOf(w)] ?? [])),
 ];
@@ -331,8 +287,8 @@ export function looksEdits(
     const unset = added.filter((w) => SHOWN_ONLY.test(w) && !shown.every(r.sheet, r.range, w));
     const dropped = removed.filter((w) => SHOWN_ONLY.test(w));
     let copies = unset.length > 0 ? copiedEdits(r, { unset, dropped }, shown, from) : [];
-    // A size or an indent is said whole by its word: one that no cell has for a save to copy is written as it stands,
-    // and the line's other shown words are copied without it.
+    // A size, an indent or a border is said whole by its word: one that no cell has for a save to copy is written as
+    // it stands, a border as a thin line on each edge, and the line's other shown words are copied without it.
     const made = copies.length === 0 ? unset.filter((w) => AS_WRITTEN.includes(kindOf(w))) : [];
     const rest = unset.filter((w) => !made.includes(w));
     // The dropped words the copies take off: an indent the retried copy leaves is taken off as it stands.

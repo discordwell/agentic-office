@@ -1,0 +1,64 @@
+// A format.md look line's words as the props of a sheet.format target: a word of a look sets its prop or takes it
+// off, and a shown word that says its whole value, a size, an indent or a border, is set as its line states it where
+// no cell has it for a save to copy. A border so set is a thin line in the automatic colour on each edge.
+import type { FormatTargetInput } from "@agentic-office/contracts";
+import { PLAIN } from "./looks.ts";
+import { kindOf } from "./shown.ts";
+
+export type Props = { -readonly [K in keyof FormatTargetInput]?: FormatTargetInput[K] };
+
+const HEX = /^[0-9A-Fa-f]{6}$/u;
+
+/** The kinds of shown word that say their whole value, so a save writes one no cell has to copy. */
+export const AS_WRITTEN: readonly string[] = ["size", "indent", "border"];
+
+/** `table` alone, or `table <name> [<style>]`. */
+const tableOf = (rest: readonly string[]): NonNullable<Props["table"]> =>
+  rest.join(" ") === ""
+    ? true
+    : { name: rest[0] ?? "", ...(rest[1] === undefined ? {} : { style: rest[1] }) };
+
+/** A word's prop as set, or as taken off; a string says why the word sets none. Shown words are the caller's. */
+export function propOf(word: string, on: boolean, props: Props): string | null {
+  const [head = "", ...rest] = word.split(" ");
+  const value = rest.join(" ");
+  if (word === PLAIN && on) {
+    props.numberFormat ??= "General";
+    for (const k of ["bold", "italic", "wrap"] as const) props[k] ??= false;
+    for (const k of ["color", "fill"] as const) props[k] ??= null;
+  } else if (word === PLAIN) return null;
+  else if (word === "bold" || word === "italic" || word === "wrap") props[word] = on;
+  else if (head === "number") props.numberFormat = on ? value : "General";
+  else if (head === "color" || head === "fill") {
+    if (on && !HEX.test(value)) return `"${word}" needs a colour as six hex digits, ${head} RRGGBB`;
+    props[head] = on ? value.toUpperCase() : null;
+  } else if (head === "align") {
+    if (!on)
+      return "an alignment is changed to another (align left, center or right), not taken off";
+    props.align = value as "left" | "center" | "right";
+  } else if (head === "like" && on) props.like = value;
+  else if (head === "table" && on) props.table = tableOf(rest);
+  else if (head === "table")
+    return `a save makes a table but neither removes nor moves one: write \`${word}\` back on its line`;
+  else
+    return `"${word}" is no word of a look: number, bold, italic, color, fill, align, wrap, plain, like, table`;
+  return null;
+}
+
+/**
+ * A shown word of AS_WRITTEN that no cell has, set as its line states it; a string says why it sets none. `words`:
+ * the line's, as an indent is from the side they align to.
+ */
+export function madeProp(word: string, words: readonly string[], props: Props): string | null {
+  const n = Number(word.split(" ")[1]);
+  if (kindOf(word) === "border") props.border = true;
+  else if (kindOf(word) === "indent") {
+    if (words.includes("align center"))
+      return `"${word}" is from a side: write it with align left or align right, not align center`;
+    if (!Number.isInteger(n) || n < 0 || n > 250)
+      return `"${word}" is no indent Excel takes: an indent is a whole number of steps, as \`indent 2\``;
+    props.indent = n;
+  } else if (n >= 1 && n <= 409) props.size = n;
+  else return `"${word}" is no size Excel takes: a size is from 1 to 409, as \`size 14\``;
+  return null;
+}

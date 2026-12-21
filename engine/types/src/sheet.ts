@@ -272,6 +272,8 @@ export interface FormatProps {
   readonly size?: number;
   /** The indent from the side the text is aligned to, 3 spaces a step; 0 takes it off. */
   readonly indent?: number;
+  /** A thin line in the automatic colour on each edge of each cell. */
+  readonly border?: true;
 }
 /** A column width in Excel's unit, characters of the default font's digit; "fit": as wide as the range's cells show. */
 export type ColumnWidth = number | "fit";
