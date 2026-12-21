@@ -213,6 +213,8 @@ export interface TextSpan {
    * font's widths; a space the read put between words spans the gap between them.
    */
   readonly xs: readonly number[];
+  /** How far its baseline is over its line's, in points: a superscript's is over it, a subscript's under, below 0. */
+  readonly rise: number;
 }
 export interface TextLine {
   readonly rect: Rect;

@@ -5,6 +5,7 @@ import type { EngineDoc } from "@agentic-office/contracts";
 import type { ObjRef, Rect } from "@agentic-office/types";
 import { fontNamed } from "./fonts.ts";
 import type { TextLine, TextSpan } from "./model.ts";
+import { scriptOf, withScripts } from "./raised.ts";
 
 export type EngineChar = Awaited<ReturnType<EngineDoc["chars"]>>[number];
 type Dir = TextLine["dir"];
@@ -144,7 +145,9 @@ function baselineGroups(chars: readonly PlacedChar[]): PlacedChar[][] {
  */
 function spaced(a: PlacedChar, b: PlacedChar, all: readonly EngineChar[]): boolean {
   const step = b.i - a.i;
-  if (step >= 1 && step <= 3) {
+  // PDFium ends a line where a script leaves the baseline or the words go back to it: no space.
+  const script = scriptOf(a, b) || scriptOf(b, a);
+  if (step >= 1 && step <= 3 && !(script && all.slice(a.i + 1, b.i).every((c) => /^[\r\n]$/u.test(c.ch)))) {
     for (let k = a.i + 1; k < b.i; k++) if (isSpace(all[k]?.ch ?? "x")) return true;
     return b.from - a.to > 0.8 * Math.max(a.c.size, b.c.size);
   }
@@ -278,11 +281,19 @@ const union = (rects: readonly Rect[]): Rect => ({
 const spanKey = (p: PlacedChar): string =>
   `${p.c.font}|${Math.round(p.c.size * 10)}|${p.bold ? 1 : 0}|${p.c.color}`;
 
+/** A line's baseline: that of its characters of its own size, a script's left out. */
+function baseOf(run: readonly PlacedChar[]): number {
+  const size = lineSize(run);
+  const own = run.filter((p) => p.c.size >= 0.9 * size);
+  return own.reduce((n, p) => n + p.base, 0) / own.length;
+}
+
 function spansOf(
   run: readonly PlacedChar[],
   all: readonly EngineChar[],
   fonts: ReadonlyMap<ObjRef, string>,
 ): TextSpan[] {
+  const base = baseOf(run);
   const spans: TextSpan[] = [];
   let cur: PlacedChar[] = [];
   let text = "";
@@ -301,6 +312,7 @@ function spansOf(
       rect: union(cur.map((p) => p.c.rect)),
       chars: { first, count: Math.max(...idx) - first + 1 },
       xs,
+      rise: (head.dir === 0 || head.dir === 270 ? 1 : -1) * (base - head.base),
     });
     cur = [];
     text = "";
@@ -329,7 +341,7 @@ export function linesOf(
   placed: readonly PlacedChar[],
   fonts: ReadonlyMap<ObjRef, string>,
 ): LineInfo[] {
-  const groups = baselineGroups(placed);
+  const groups = withScripts(baselineGroups(placed));
   return groups.flatMap((group) =>
     splitAtGaps(group, chars, neighbours(group, groups)).map((run): LineInfo => {
       const spans = spansOf(run, chars, fonts);
@@ -343,7 +355,7 @@ export function linesOf(
         text: words(run, chars).join(" "),
         // What a box covers needs the page's drawing order: read.ts gives each line its covered spans.
         covered: [],
-        base: run.reduce((n, p) => n + p.base, 0) / run.length,
+        base: baseOf(run),
         size: lineSize(run),
         // Bold only when every letter is: a body line that sets a term in bold capitals stays a body line.
         bold:

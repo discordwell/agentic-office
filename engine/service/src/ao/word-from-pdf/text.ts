@@ -64,6 +64,12 @@ class Tokens {
   }
 }
 
+/** The mark of a span set smaller than its line's words and off their baseline: a superscript's or a subscript's. */
+function scriptMark(span: TextSpan, size: number): readonly Mark[] {
+  if (span.size > 0.9 * size || Math.abs(span.rise) < 0.08 * size) return [];
+  return span.rise > 0 ? ["sup"] : ["sub"];
+}
+
 /**
  * A line's words from character `cut` to before `end`, each span's against `own`: bold or italic where the unit's own
  * face is not. The line's text spaces its words; the spans hold its characters in the same order. The characters a box
@@ -94,11 +100,13 @@ function lineTokens(
     return !hidden(k);
   };
   let i = 0;
+  const size = Math.max(...line.spans.map((s) => s.size));
   for (const span of line.spans) {
     const f = face(span);
     const marks: Mark[] = [
       ...(f.bold && !own.bold ? (["b"] as const) : []),
       ...(f.italic && !own.italic ? (["i"] as const) : []),
+      ...scriptMark(span, size),
     ];
     for (const ch of span.text) {
       while (i < text.length && text[i] !== ch && /\s/u.test(text[i] ?? "")) {
