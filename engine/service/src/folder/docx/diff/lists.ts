@@ -236,6 +236,7 @@ export function readLists(seq: Seq, out: Sink): void {
     e.line = { ...e.line, text: typed.text };
     out.notes.push({ note: "label_dropped", at: e.line.at });
     if (typed.kind === "number") e.typed = typed.label;
+    else if (becomes) e.bullet = true;
     const form = typed.kind === "number" ? typedForm(typed.label) : undefined;
     if (!becomes && (form === undefined || sameForm(form, own))) continue;
     e.kind = typed.kind;

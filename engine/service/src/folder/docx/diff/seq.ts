@@ -37,6 +37,8 @@ export interface Entry {
   typed?: string;
   /** An item whose line typed a number in another form than its list's: it leaves that list for one in its form. */
   reform?: boolean;
+  /** A new item line typed with a bullet sign after "- ": it lists as bullets, under a numbered item too (like.ts). */
+  bullet?: true;
   /** A moved line the save refused: its block stays where the base has it, not where this line stands. */
   away?: boolean;
   /** The look words read off the line (looks.ts). */

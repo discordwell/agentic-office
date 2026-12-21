@@ -199,8 +199,29 @@ export function listPlan(
   const run =
     numbers === undefined ? itemRun(seq, index, level, moved) : formRun(seq, index, level, numbers);
   const first = run.find((k) => seq[k]?.base !== null) ?? run[0] ?? index;
-  if (first !== index) return { after: first };
+  if (first !== index) return viaFirst(seq, first, index, moved);
   return numbers === undefined ? { start: kind } : { start: kind, numbers };
+}
+
+/** The kind a new item line was typed as: a number, a bullet sign, or null for a bare "- ", which any list takes. */
+const typedKind = (e: Entry | undefined): ListKind | null =>
+  e?.kind === "number" ? "number" : e?.bullet === true ? "bullet" : null;
+
+/**
+ * How the item line at `index` joins a list through its run's first line `first`. Under a new line typed as another
+ * kind, a bullet under a number or a number under a bullet, it starts a list of its own kind, numbered as typed ("1."
+ * one level in too, where Word's list would letter it); under a new line that joins the list another new line starts,
+ * it joins that one.
+ */
+function viaFirst(seq: readonly Entry[], first: number, index: number, moved: boolean): ListPlan {
+  const head = seq[first];
+  if (head?.base !== null) return { after: first };
+  const kind = typedKind(seq[index]);
+  if (kind === "bullet" && head?.kind === "number") return { start: kind };
+  if (kind === "number" && head?.kind !== "number")
+    return { start: kind, numbers: seq[index]?.numbers ?? seq[index]?.typed ?? "1." };
+  const up = listPlan(seq, first, levelOf(head), moved);
+  return "after" in up ? up : { after: first };
 }
 
 /**
