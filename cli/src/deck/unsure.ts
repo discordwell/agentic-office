@@ -16,6 +16,7 @@ import { geometryWord } from "@agentic-office/service/core/pieces";
 import type { DeckModel, PieceModel, SlideModel } from "@agentic-office/service/core/pml";
 import type { DeckBase, Layout } from "./folder.ts";
 import { clears, factFor, overFacts, type Drawing } from "./over.ts";
+import { moveAllowance } from "./fit-facts.ts";
 import { reachByKey, sinceSave, type Overlap } from "./overlaps.ts";
 
 /** A quarter inch, as drawn.ts names a piece near an edge. */
@@ -164,9 +165,12 @@ export function lineMoreLines(
     .filter((s) => touched.has(s.anchor))
     .flatMap((s) => {
       const was = base.slides.find((b) => b.anchor === s.anchor)?.file;
-      const had = reachByKey(lineMoreIn(was === undefined ? "" : (base.files[was] ?? "")));
-      return lineMoreIn(layout.files.get(s.file)?.text ?? "").map(
-        (f) => `- ${s.file} ${f.piece}: ${f.text}${sinceSave(had.get(f.key), f.text)}`,
+      const before = was === undefined ? "" : (base.files[was] ?? "");
+      const now = layout.files.get(s.file)?.text ?? "";
+      const had = reachByKey(lineMoreIn(before));
+      const allow = moveAllowance(before, now);
+      return lineMoreIn(now).map(
+        (f) => `- ${s.file} ${f.piece}: ${f.text}${sinceSave(had.get(f.key), f.text, allow(f.key, f.text))}`,
       );
     });
 }

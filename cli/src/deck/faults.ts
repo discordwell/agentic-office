@@ -9,6 +9,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { readJson, writeAtomic, type Paths } from "@agentic-office/host/state";
+import { allowanceFrom, fitsOf, PIECE, placesOf } from "./fit-facts.ts";
 import type { DeckBase } from "./folder.ts";
 import { largestByKey, overlapsIn, reachOf, type Overlap } from "./overlaps.ts";
 import { flagsOf } from "./receipt.ts";
@@ -19,7 +20,6 @@ interface Found extends Overlap {
   readonly size: number | null;
 }
 
-const PIECE = /^ *(\{([a-z0-9]+)\} .*?) · x [\d.-]+ y /u;
 const OVERFLOW = /^ *⚑ (?:overflows by (\d+\.\d\d) in|may overflow(?: by (\d+\.\d\d) in)?)/u;
 const PAST = /(\d+\.\d\d) in past the (?:left|top|right|bottom) edge/gu;
 /** Words that run past the foot of the band they are drawn on (drawn.ts). */
@@ -150,36 +150,6 @@ const faultsIn = (text: string): Found[] => [
 const sizesOf = (b: DeckBase): Map<string, number | null> =>
   largestByKey(b.slides.flatMap((s) => faultsIn(b.files[s.file] ?? "")));
 
-/** A box's size, its text's size, insets and autofit: with its words, what decides whether they fit it. */
-const FIT_FACT = /^(?:text \d|inset |autofit )/u;
-const BOX = /^x [\d.-]+ y [\d.-]+ (w [\d.]+ h [\d.]+)$/u;
-
-/**
- * Each piece's words and the facts their fit turns on, by its anchor: an overflow of a piece whose these are as they
- * were at open was the deck's own then, though ao open measured none.
- */
-function fitsOf(text: string): Map<string, string> {
-  const out = new Map<string, string>();
-  let at: { readonly anchor: string; readonly depth: number; readonly parts: string[] } | null = null;
-  for (const l of [...text.split("\n"), ""]) {
-    const depth = l.length - l.trimStart().length;
-    const m = PIECE.exec(l);
-    if (m === null && at !== null && depth > at.depth) {
-      if (!l.trimStart().startsWith("⚑")) at.parts.push(l.trim());
-      continue;
-    }
-    if (at !== null) out.set(at.anchor, at.parts.join("\n"));
-    at = null;
-    if (m === null) continue;
-    const [head = "", ...words] = l.split(": ");
-    const facts = head
-      .split(" · ")
-      .flatMap((f) => [BOX.exec(f)?.[1] ?? (FIT_FACT.test(f) ? f : null)].filter((x) => x !== null));
-    at = { anchor: m[2] ?? "", depth, parts: [...facts, words.join(": ")] };
-  }
-  return out;
-}
-
 /** A ⚑ line, keyed `{anchor} label ⚑ words` as flagsOf keys it, as one fault: its words with each figure as #, and the inches it names first. */
 function flagFault(key: string): { readonly kind: string; readonly by: number | null } {
   const at = Math.max(0, key.indexOf("⚑"));
@@ -196,6 +166,8 @@ const OpenedSchema = z.strictObject({
   flags: z.optional(Sized),
   /** Each piece's fitsOf. */
   fits: z.optional(z.array(z.tuple([z.string(), z.string()]))),
+  /** Each piece's place, x and y in inches. */
+  places: z.optional(z.array(z.tuple([z.string(), z.tuple([z.number(), z.number()])]))),
 });
 const openedPath = (p: Paths): string => join(p.state, "deck-opened.json");
 
@@ -211,7 +183,11 @@ export function keepOpened(p: Paths, b: DeckBase): void {
     ),
   );
   const fits = b.slides.flatMap((s) => [...fitsOf(b.files[s.file] ?? "")]);
-  writeAtomic(openedPath(p), `${JSON.stringify({ schema: 1, faults: [...sizesOf(b)], flags: [...flags], fits })}\n`);
+  const places = b.slides.flatMap((s) =>
+    [...placesOf(b.files[s.file] ?? "")].map(([a, at]) => [a, [at.x, at.y]] as const),
+  );
+  const record = { schema: 1, faults: [...sizesOf(b)], flags: [...flags], fits, places };
+  writeAtomic(openedPath(p), `${JSON.stringify(record)}\n`);
 }
 
 /** Whether an overflow keyed by its piece's anchor is one ao open's deck had: the piece's words and box as then. */
@@ -236,10 +212,14 @@ export function heldAtOpen(p: Paths): (slide: string, key: string, now: string) 
   };
 }
 
-/** The mark of a fault the file had at open: how much worse it is now, or null when it is not. */
-function worse(was: number | null, now: number | null): string | null {
-  if (was === null || now === null || now - was < 0.01) return null;
-  return ` (${(now - was).toFixed(2)} in worse than at ao open)`;
+/**
+ * The mark of a fault the file had at open: how much worse it is now, or null when it is not. `allow`: the most it can
+ * have grown by (allowanceFrom), null for no bound.
+ */
+function worse(was: number | null, now: number | null, allow: number | null): string | null {
+  if (was === null || now === null) return null;
+  const by = allow === null ? now - was : Math.min(now - was, allow);
+  return by < 0.01 ? null : ` (${by.toFixed(2)} in worse than at ao open)`;
 }
 
 /** The words and places a save took out of the file that the folder still holds (lost.ts), each a line of its own. */
@@ -263,15 +243,17 @@ export function stillOpen(
   const opened = readJson(openedPath(p), OpenedSchema);
   const had = new Map(opened?.faults ?? []);
   const fits = new Map(opened?.fits ?? []);
-  const lines = now.slides.flatMap((s) =>
-    faultsIn(now.files[s.file] ?? "").flatMap((f) => {
+  const places = new Map((opened?.places ?? []).map(([a, [x, y]]) => [a, { x, y }] as const));
+  const lines = now.slides.flatMap((s) => {
+    const allow = allowanceFrom(fits, places, now.files[s.file] ?? "");
+    return faultsIn(now.files[s.file] ?? "").flatMap((f) => {
       const [anchor = "", kind] = f.key.split(">");
       const own = (kind === "overflows" || kind === "may overflow") && overflowAtOpen(fits, anchor, now.files[s.file] ?? "");
       const was = had.has(f.key) ? (had.get(f.key) ?? null) : own ? f.size : undefined;
-      const mark = was === undefined ? "" : worse(was, f.size);
+      const mark = was === undefined ? "" : worse(was, f.size, allow(f.key, f.text));
       return mark === null ? [] : [`- ${s.file} line ${f.line} ${f.piece}: ${f.text}${mark}`];
-    }),
-  );
+    });
+  });
   const out = (faults: readonly string[]): string[] =>
     lost.length === 0 ? [...faults] : [...faults, LOST, ...lost];
   if (lines.length > 0)

@@ -3,6 +3,7 @@
 // under a piece in front of them (under.ts), with the move or size that clears it. Each is a fault to clear, one the file had before the save too: only a new one
 // is marked, since "already so" reads as leave it, and one the save made worse, with how much. Words just above a
 // drawing's ink are the same fault as words over it, keyed by the drawing alone.
+import { moveAllowance } from "./fit-facts.ts";
 import type { DeckBase, Layout } from "./folder.ts";
 
 interface Box {
@@ -37,13 +38,16 @@ export const reachOf = (text: string): number | null => {
 
 /**
  * A fault's mark in a receipt, against the move that cleared it before the save (`was`, undefined when the file did
- * not have it): new with this save, worse with it by how much, or none when the save left it as it was.
+ * not have it): new with this save, worse with it by how much, or none when the save left it as it was. `allow`: the
+ * most it can have grown by (moveAllowance), null for no bound.
  */
-export function sinceSave(was: number | null | undefined, text: string): string {
+export function sinceSave(was: number | null | undefined, text: string, allow: number | null = null): string {
   if (was === undefined) return " (new with this save)";
   const now = reachOf(text);
-  if (was === null || now === null || now - was < 0.01) return "";
-  return ` (this save made it ${(now - was).toFixed(2)} in worse: ${was.toFixed(2)} in cleared it before)`;
+  if (was === null || now === null) return "";
+  const by = allow === null ? now - was : Math.min(now - was, allow);
+  if (by < 0.01) return "";
+  return ` (this save made it ${by.toFixed(2)} in worse: ${was.toFixed(2)} in cleared it before)`;
 }
 
 /**
@@ -126,9 +130,12 @@ export function overlapLines(
     .filter((s) => touched.has(s.anchor))
     .flatMap((s) => {
       const was = base.slides.find((b) => b.anchor === s.anchor)?.file;
-      const had = reachByKey(overlapsIn(was === undefined ? "" : (base.files[was] ?? "")));
-      return overlapsIn(layout.files.get(s.file)?.text ?? "").map(
-        (o) => `- ${s.file} ${o.piece}: ${o.text}${sinceSave(had.get(o.key), o.text)}`,
+      const before = was === undefined ? "" : (base.files[was] ?? "");
+      const now = layout.files.get(s.file)?.text ?? "";
+      const had = reachByKey(overlapsIn(before));
+      const allow = moveAllowance(before, now);
+      return overlapsIn(now).map(
+        (o) => `- ${s.file} ${o.piece}: ${o.text}${sinceSave(had.get(o.key), o.text, allow(o.key, o.text))}`,
       );
     });
 }
