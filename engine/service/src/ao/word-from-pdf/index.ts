@@ -5,9 +5,11 @@
 import { PDF_ENCRYPTED_WORDS, type PdfEngine } from "@agentic-office/contracts";
 import type { Entropy } from "@agentic-office/types";
 import { mintPdfAnchors } from "../../core/anchors/index.ts";
+import { hasWidthsOf } from "../../core/fit/index.ts";
 import table from "../../core/fit/metrics.generated.json" with { type: "json" };
 import { readForm } from "../../core/pdf/form/index.ts";
-import { openPdfFile } from "../../core/pdf/objects/index.ts";
+import { fontFrom } from "../../core/pdf/fill/fonts.ts";
+import { openPdfFile, type ObjectDoc } from "../../core/pdf/objects/index.ts";
 import { readPdf, type PdfModel } from "../../core/pdf/read/index.ts";
 import { upright } from "./aslant.ts";
 import type { Finish } from "./finish.ts";
@@ -19,9 +21,10 @@ import { pageUnits, type Unit } from "./read.ts";
 import { runningOf, type Running } from "./running.ts";
 import { saidOf } from "./said.ts";
 import { shapeUnits } from "./shape.ts";
-import { swapsOf, wordFont } from "./looks.ts";
+import { swapsOf, wordFont, type WidthsOf } from "./looks.ts";
 import { sectioned, type Section } from "./sections.ts";
 import { withoutRepeatedHeads, withRowsOver } from "./table-ends.ts";
+import { familyOf } from "./text.ts";
 import type { NotCarried, PageSetup, StyleLook, UnseenText, WordBlock, WordList } from "./types.ts";
 
 export { bodyText, pageText, setupWords, stylesText } from "./folder.ts";
@@ -100,9 +103,23 @@ function noWords(source: string, pages: number, scans: number): string {
   return `${source} ${why}. Nothing was made.`;
 }
 
+const widthsIn =
+  (doc: ObjectDoc, model: PdfModel): WidthsOf =>
+  (family, named) => {
+    const fonts = [...model.fonts.values()].filter((f) => familyOf(f.baseFont) === family);
+    return (
+      fonts.length > 0 &&
+      fonts.every((f) => {
+        const font = fontFrom(doc, f.baseFont, { t: "ref", v: f.ref });
+        return font !== null && hasWidthsOf(font, named);
+      })
+    );
+  };
+
 export function wordFromPdf(
   read: PdfModel,
   names: { readonly file: string; readonly source: string },
+  widthsOf: WidthsOf,
   words: readonly OnPage[] = [],
   aslant: readonly OnPage[] = [],
 ): FromPdf {
@@ -141,7 +158,7 @@ export function wordFromPdf(
     pictures: model.pages.flatMap((p, k) =>
       p.text !== "scanned" && p.text !== "ocr_layer" && p.images.length > 0 ? [k + 1] : [],
     ),
-    fonts: swapsOf([shaped.body, shaped.title, shaped.subtitle, ...shaped.headings.values()]),
+    fonts: swapsOf([shaped.body, shaped.title, shaped.subtitle, ...shaped.headings.values()], widthsOf),
     unseen: model.hidden.filter((h): h is UnseenText => "page" in h),
     notes: model.notes.map((n) => model.pages.findIndex((p) => p.key === n.page) + 1),
     attachments: model.attachments.map((a) => a.name),
@@ -195,7 +212,7 @@ export async function wordFromPdfBytes(
   try {
     const { engine: pages, aslant } = await upright(opened.engine);
     const model = await readPdf({ ...opened, engine: pages }, { anchors: mintPdfAnchors(entropy), form: readForm });
-    return wordFromPdf(model, names, await printedWords(pages, model), aslant);
+    return wordFromPdf(model, names, widthsIn(opened.doc, model), await printedWords(pages, model), aslant);
   } finally {
     opened.engine.close();
   }

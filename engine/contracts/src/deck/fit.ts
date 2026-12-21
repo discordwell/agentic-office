@@ -8,6 +8,11 @@ import { EmuSchema } from "./model-values.ts";
 
 /** How a face is drawn. exact needs a licensed copy of the face itself. */
 export type DrawStatus = "exact" | "embedded" | "same_widths" | "substitute";
+/**
+ * Whether installed copies of a clone differ in their widths, so that its name does not say the face's: Caladea 1.002
+ * has Cambria's, and the 1.001 that Debian and Ubuntu install is narrower.
+ */
+export const widthsVary = (drawnWith: string): boolean => /^Caladea\b/u.test(drawnWith);
 /** A face as a result names it: "Georgia", drawn here with "Liberation Serif", a substitute. */
 export interface FontShown {
   readonly name: string;

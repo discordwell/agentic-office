@@ -3,10 +3,12 @@
 // it falls. A text is compared by its letters and digits alone: spacing, case, hyphens and marks differ between a file
 // and its drawing.
 import type { PdfEngine } from "@agentic-office/contracts";
-import type { Rect } from "@agentic-office/types";
-import { openPdfFile } from "../core/pdf/objects/index.ts";
+import type { ObjRef, Rect } from "@agentic-office/types";
+import { fontFrom, type DrawFont } from "../core/pdf/fill/fonts.ts";
+import { openPdfFile, type ObjectDoc } from "../core/pdf/objects/index.ts";
+import { fontRefs } from "../core/pdf/read/fonts.ts";
 import { linesOf, placedChars, type PlacedChar } from "../core/pdf/read/lines.ts";
-import { displaySize, pageTree } from "../core/pdf/read/pages.ts";
+import { displaySize, pageTree, type PageNode } from "../core/pdf/read/pages.ts";
 
 export interface ReadLine {
   /** As it reads. */
@@ -38,6 +40,8 @@ export interface ReadPage {
   readonly fonts: readonly string[];
   /** The places in `drawn` where a text drawn as one starts. */
   readonly starts: ReadonlySet<number>;
+  /** The fonts the page may draw with. */
+  readonly held: readonly DrawFont[];
   /** Each text drawn on the page, in the order it draws them, with no space in it. */
   readonly pieces: readonly ReadPiece[];
 }
@@ -83,12 +87,23 @@ function lettersDrawn(chars: readonly PlacedChar[]): Pick<ReadPage, "drawn" | "f
   return { drawn: lettersOf(chars.map(({ c }) => c.ch).join("")), fonts, starts };
 }
 
+/** The fonts each page's resources name, each read once for the file. */
+function fontsHeld(doc: ObjectDoc): (page: PageNode) => DrawFont[] {
+  const read = new Map<ObjRef, DrawFont | null>();
+  return ({ resources }) =>
+    [...fontRefs(doc, resources)].flatMap(([ref, name]) => {
+      if (!read.has(ref)) read.set(ref, fontFrom(doc, name, { t: "ref", v: ref }));
+      return read.get(ref) ?? [];
+    });
+}
+
 /** Each page's lines, or null when PDFium does not read the drawing. */
 export async function readPages(pdf: Uint8Array, engine: PdfEngine): Promise<ReadPage[] | null> {
   const opened = await openPdfFile(pdf, engine);
   if (!opened.ok) return null;
   try {
     const pages: ReadPage[] = [];
+    const held = fontsHeld(opened.doc);
     for (const [i, node] of pageTree(opened.doc).entries()) {
       const { w, h } = displaySize(node);
       const chars = await opened.engine.chars(i);
@@ -101,7 +116,7 @@ export async function readPages(pdf: Uint8Array, engine: PdfEngine): Promise<Rea
       }));
       const on = placed.filter((p) => p.c.rect.top < h);
       const ordered = lines.sort((a, b) => a.order - b.order);
-      pages.push({ w, h, lines: ordered, ...lettersDrawn(on), pieces: piecesOf(on) });
+      pages.push({ w, h, lines: ordered, ...lettersDrawn(on), held: held(node), pieces: piecesOf(on) });
     }
     return pages;
   } finally {

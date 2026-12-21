@@ -1,6 +1,7 @@
 // What a piece's runs and text body set that the folder showed nowhere: a font named on the runs that is not the
 // theme's, with what draws it here; letter spacing; the line spacing an autofit took off; and body text set by hand
 // under the size its placeholder gives it. Without them a reader has to look for each in the package's XML.
+import { widthsVary, type DrawStatus } from "@agentic-office/contracts";
 import { layoutBody, packMetrics } from "../../core/fit/index.ts";
 import { lastParas } from "../../core/pieces/body-ways.ts";
 import { deckDepartures } from "../../core/pieces/departures.ts";
@@ -17,13 +18,17 @@ const runsOf = (p: PieceModel): Runs => p.text?.paragraphs.flatMap((x) => x.runs
 // A table's cells' runs are not read here: a cell's look is the table's (departs.ts cellFacts).
 const plural = (xs: readonly unknown[], one: string): string => (xs.length > 1 ? `${one}s` : one);
 
+/** What a stand-in's widths are against its face's: "same widths". */
+export const widthsSaid = (status: DrawStatus, by: string): string =>
+  status !== "same_widths" ? "other widths" : widthsVary(by) ? "whose widths may differ" : "same widths";
+
 /** A face as theme.md names it: what draws it here, and whether its widths are the face's. */
 function drawn(name: string): string {
   const a = packMetrics().face(name, false, false, null);
   if (a.status === "exact" || a.status === "embedded") return name;
   const by = a.drawnWith.replace(/\s+[\d.]+$/u, "");
   if (by === name) return name;
-  return `${name} (drawn here with ${by}, ${a.status === "same_widths" ? "same" : "other"} widths)`;
+  return `${name} (drawn here with ${by}, ${widthsSaid(a.status, by)})`;
 }
 
 function factsOf(p: PieceModel, theme: ReadonlySet<string>): string[] {

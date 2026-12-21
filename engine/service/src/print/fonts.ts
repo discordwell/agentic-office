@@ -2,6 +2,7 @@
 // words themselves: they are looked for among the letters the drawing holds, and the font those are drawn in is what
 // drew the face. A face no drawn word is set in, a theme's or an unused style's, is not named. Only Latin, Greek and
 // Cyrillic letters and digits are judged: another script is drawn with a face of its own whatever the file names.
+import { hasWidthsOf } from "../core/fit/index.ts";
 import { lettersOf, type ReadPage } from "./pages-read.ts";
 
 export interface FaceSwap {
@@ -9,7 +10,7 @@ export interface FaceSwap {
   readonly named: string;
   /** The face that drew it. */
   readonly drawnWith: string;
-  /** The face that drew it has the named face's widths: lines end where they would. */
+  /** The font that drew it has the named face's widths, as read from the PDF: lines end where they would. */
   readonly sameWidths: boolean;
 }
 
@@ -18,17 +19,6 @@ export interface FaceText {
   readonly face: string;
   readonly text: string;
 }
-
-/** The clones made to a Microsoft face's widths, by the face's lower-case name. */
-const SAME_WIDTHS: ReadonlyMap<string, string> = new Map([
-  ["calibri", "carlito"],
-  ["cambria", "caladea"],
-  ["arial", "liberation sans"],
-  ["helvetica", "liberation sans"],
-  ["arial narrow", "liberation sans narrow"],
-  ["times new roman", "liberation serif"],
-  ["courier new", "liberation mono"],
-]);
 
 const JUDGED = /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}0-9]/u;
 /** The words looked for together: few enough that some stand on one page, enough to stand in one place. */
@@ -116,7 +106,8 @@ export function faceSwaps(used: readonly FaceText[], pages: readonly ReadPage[])
     }
     const by = most(weights);
     if (by === undefined || by === "" || key(by) === key(named)) return [];
-    const clone = SAME_WIDTHS.get(named.trim().toLowerCase());
-    return [{ named, drawnWith: shown(by), sameWidths: clone !== undefined && key(clone) === key(by) }];
+    const fonts = new Set(pages.flatMap((p) => p.held.filter((f) => plain(f.baseFont) === by)));
+    const sameWidths = fonts.size > 0 && [...fonts].every((f) => hasWidthsOf(f, named));
+    return [{ named, drawnWith: shown(by), sameWidths }];
   });
 }

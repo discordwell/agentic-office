@@ -1,8 +1,21 @@
 // A drawn page of texts, each in a font of a name given, as LibreOffice's PDF names the faces it drew with.
+import { packFace } from "@agentic-office/service/core/fit";
 import { pdfBytes, stream } from "./pdf-bytes.ts";
 
-/** One page that prints each text on a line of its own, top down, in the font named with it. */
-export function facedPdf(texts: readonly (readonly [font: string, text: string])[]): Uint8Array {
+/** The widths of codes 32 to 126, per 1,000 em: a clone's own in the table of measured faces, else 600 each. */
+function widthsOf(font: string, share: number): string {
+  const family = font.replace(/^[A-Z]{6}\+|-\w+$/gu, "").replace(/([a-z])([A-Z])/gu, "$1 $2");
+  const face = packFace(family, /Bold/u.test(font), /Italic/u.test(font))?.metrics;
+  const width = (code: number): number =>
+    face === undefined ? 600 : (1000 * (face.advance(code) ?? 0)) / face.unitsPerEm;
+  return Array.from({ length: 95 }, (_, k) => Math.round(share * width(32 + k))).join(" ");
+}
+
+/**
+ * One page that prints each text on a line of its own, top down, in the font named with it, whose characters are as
+ * wide as the clone of that name, or `share` of it.
+ */
+export function facedPdf(texts: readonly (readonly [font: string, text: string])[], share = 1): Uint8Array {
   const fonts = [...new Set(texts.map(([font]) => font))];
   const named = fonts.map((_, i) => `/F${i} ${5 + i} 0 R`).join(" ");
   const drawn = texts
@@ -13,6 +26,9 @@ export function facedPdf(texts: readonly (readonly [font: string, text: string])
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
     `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << ${named} >> >> >>`,
     stream("", drawn),
-    ...fonts.map((f) => `<< /Type /Font /Subtype /Type1 /BaseFont /${f} /Encoding /WinAnsiEncoding >>`),
+    ...fonts.map(
+      (f) =>
+        `<< /Type /Font /Subtype /TrueType /BaseFont /${f} /Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 126 /Widths [${widthsOf(f, share)}] >>`,
+    ),
   ]);
 }

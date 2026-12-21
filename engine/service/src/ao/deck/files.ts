@@ -5,6 +5,7 @@
 import type { DeckHeader, DeckProjection } from "@agentic-office/contracts";
 import { footLines } from "./foot.ts";
 import { flagCount, oneLine, slidePath, type FolderDeck } from "./render.ts";
+import { widthsSaid } from "./runs.ts";
 
 const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
 
@@ -63,7 +64,7 @@ export function deckText(x: FolderDeck): string {
 const face = (f: DeckHeader["themes"][number]["heading"]): string =>
   f.status === "exact" || f.status === "embedded" || f.drawnWith === f.name
     ? f.name
-    : `${f.name} (drawn here with ${f.drawnWith}${f.status === "same_widths" ? ", same widths" : ", other widths"})`;
+    : `${f.name} (drawn here with ${f.drawnWith}, ${widthsSaid(f.status, f.drawnWith)})`;
 
 export function themeText(x: DeckProjection): string {
   const h = x.header;

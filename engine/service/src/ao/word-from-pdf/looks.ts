@@ -33,7 +33,7 @@ const BASE14: ReadonlyMap<string, string> = new Map([
   ["courier", BY_CLASS.mono],
 ]);
 
-/** The font a Word file names for a PDF's family, and whether it is a swap. */
+/** The font a Word file names for a PDF's family, and whether it is a swap; `sameWidths` as the clone's name says. */
 export function wordFont(family: string): FontSwap {
   const low = family.toLowerCase();
   if (WORD_HAS.has(low) || low === "") return { from: family, to: family, sameWidths: true };
@@ -148,13 +148,16 @@ export function setupOf(model: PdfModel, units: readonly Unit[]): PageSetup {
 /** A face with its font as the Word file names it. */
 export const inWord = (f: Face): Face => ({ ...f, font: wordFont(f.font).to });
 
+/** Whether the PDF's fonts of a family have the widths of the face named, as its own widths say. */
+export type WidthsOf = (family: string, named: string) => boolean;
+
 /** The fonts the faces name that the Word file names otherwise, each once. */
-export function swapsOf(faces: readonly (Face | null)[]): FontSwap[] {
+export function swapsOf(faces: readonly (Face | null)[], widthsOf: WidthsOf): FontSwap[] {
   const out = new Map<string, FontSwap>();
   for (const f of faces) {
     if (f === null) continue;
     const s = wordFont(f.font);
-    if (s.to !== s.from) out.set(s.from, s);
+    if (s.to !== s.from) out.set(s.from, { ...s, sameWidths: s.sameWidths && widthsOf(s.from, s.to) });
   }
   return [...out.values()];
 }

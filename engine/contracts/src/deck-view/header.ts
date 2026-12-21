@@ -3,7 +3,7 @@
 // and place habits in P-A, what is kept as is, hidden facts, the flags, and one line per slide. A count of ⚑ is
 // the one the arm prints: with classes off, departures are not shown and not counted.
 import type { CallRenderer } from "@agentic-office/tools";
-import type { FontShown } from "../deck/fit.ts";
+import { widthsVary, type FontShown } from "../deck/fit.ts";
 import type {
   DeckHeader,
   DeckProjection,
@@ -17,7 +17,10 @@ import { boxText, DATA_NOTICE, plural, slidesWords } from "./words.ts";
 function drawn(f: FontShown): string {
   if (f.status === "substitute")
     return "drawn here with a substitute whose widths differ, so its fits are approximate";
-  if (f.status === "same_widths") return `drawn with ${f.drawnWith}: same widths and heights`;
+  if (f.status === "same_widths")
+    return widthsVary(f.drawnWith)
+      ? `drawn here with a Caladea whose widths may differ; its fits are measured with ${f.name}'s own`
+      : `drawn with ${f.drawnWith}: same widths and heights`;
   if (f.status === "embedded") return "embedded in the deck";
   return "drawn with the face itself";
 }

@@ -4,7 +4,7 @@
 // show would, so page n is the n-th slide not hidden. The fonts it substitutes come from the fonts the drawn pages'
 // text uses, against the deck's names and the measured faces' names: the conversion route returns no fonts_missing
 // report (inferred from its answer being the PDF).
-import type { FontMetricsSource, SlideRenderer } from "@agentic-office/contracts";
+import { widthsVary, type FontMetricsSource, type SlideRenderer } from "@agentic-office/contracts";
 import type { OfficeConverter } from "@agentic-office/service";
 import { strFromU8, unzipSync } from "fflate";
 import { pdfiumHost, type PdfiumJob, type PdfiumReply } from "../pdf/pdfium.ts";
@@ -150,7 +150,7 @@ function substitutions(
       out.push({
         font: name,
         drawnWith: answer.drawnWith.replace(/\s+[\d.]+$/u, ""),
-        widthsEqual: answer.widthsEqual,
+        widthsEqual: answer.widthsEqual && !widthsVary(answer.drawnWith),
       });
     } else unmatched.push(name);
   }

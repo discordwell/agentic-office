@@ -1,6 +1,6 @@
 // The engine's FontMetricsSource, over the packs' generated table. A Microsoft name of a pack is drawn with its
-// clone, same widths; the clone's own name is drawn exactly; Calibri Light is drawn with Carlito Regular, whose
-// widths differ; any other face is measured with the class fallback, a substitute. Pack 2's faces are measured with
+// clone, same widths (Cambria's are Caladea 1.002's; an older copy of it is narrower); the clone's own name is drawn
+// exactly; Calibri Light is drawn with Carlito Regular, whose widths differ; any other face is measured with the class fallback, a substitute. Pack 2's faces are measured with
 // their clones, though a renderer that lacks them draws them with other faces.
 import type { FaceAnswer, FaceMetrics, FontMetricsSource } from "@agentic-office/contracts";
 import type { Sha256 } from "@agentic-office/types";
