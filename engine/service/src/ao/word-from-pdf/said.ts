@@ -102,7 +102,7 @@ export function saidOf(
   not: NotCarried,
 ): string[] {
   const count = (k: WordBlock["k"]): number => blocks.filter((b) => b.k === k).length;
-  const title = count("title") > 0 ? "a title, " : "";
+  const title = count("title") === 0 ? "" : count("subtitle") > 0 ? "a title and subtitle, " : "a title, ";
   const ocr = "reading them needs OCR, which ao does not do.";
   return [
     `${names.file}: made from ${names.source} (${plural(names.pages, "page")}): ${title}${plural(count("heading"), "heading")}, ${plural(count("paragraph"), "paragraph")}, ${plural(listCount(blocks), "list")}.`,

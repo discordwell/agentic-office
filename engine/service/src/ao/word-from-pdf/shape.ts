@@ -17,12 +17,14 @@ export interface Shaped {
   readonly blocks: readonly WordBlock[];
   readonly body: Face | null;
   readonly title: Face | null;
+  /** The face of the line under the title that heads nothing; null where there is none. */
+  readonly subtitle: Face | null;
   readonly headings: ReadonlyMap<HeadingLevel, Face>;
   /** Body text's baseline pitch over its size, and the space between its paragraphs in points; null unmeasured. */
   readonly pitch: number | null;
   readonly after: number | null;
   /** The space before and after the title and each heading level, in points; null unmeasured. */
-  readonly space: ReadonlyMap<HeadingLevel | "title", { before: number | null; after: number | null }>;
+  readonly space: ReadonlyMap<HeadingLevel | "title" | "subtitle", { before: number | null; after: number | null }>;
   readonly tables: readonly { readonly page: number; readonly rows: number }[];
 }
 
@@ -40,16 +42,19 @@ function bookmarkDepths(items: readonly OutlineItem[], depth = 1, out = new Map<
 const capped = (n: number): HeadingLevel => (n <= 1 ? 1 : n === 2 ? 2 : 3);
 const faceKey = (f: Face | null): string => (f === null ? "" : `${f.size}|${f.bold}`);
 
-/** Each heading unit's level, or "title"; by tag, bookmark, then face. */
+/** What a heading unit is: the title, the line under it that heads nothing, or a heading of a level. */
+type Rank = HeadingLevel | "title" | "subtitle";
+
+/** Each heading unit's level, or "title" or "subtitle"; by tag, bookmark, then face. */
 function headingLevels(
   units: readonly Unit[],
   model: PdfModel,
   face: (s: TextSpan) => Face,
-): Map<Unit, HeadingLevel | "title"> {
+): Map<Unit, Rank> {
   const depths = bookmarkDepths(model.outline);
   const heads = units.filter((u) => u.k === "heading");
   const faceOf = (u: Unit): Face | null => mainFace(u.lines, face);
-  const out = new Map<Unit, HeadingLevel | "title">();
+  const out = new Map<Unit, Rank>();
   for (const u of heads) {
     const tag = /^H([1-6])$/u.exec(u.tag ?? "")?.[1];
     const depth = depths.get(norm(u.lines.map((l) => l.text).join(" ")));
@@ -63,10 +68,21 @@ function headingLevels(
     const others = heads.filter((u) => u !== first).map(sizeOf);
     if (others.every((s) => s < sizeOf(first))) out.set(first, "title");
   }
+  // The line under the title is its subtitle where the heading after it is set larger: a heading heads no larger one.
+  const [, under, after] = units;
+  if (
+    out.get(first as Unit) === "title" &&
+    under?.k === "heading" &&
+    after?.k === "heading" &&
+    !out.has(under) &&
+    sizeOf(under) < sizeOf(after)
+  )
+    out.set(under, "subtitle");
   // The rest by face, largest first: a face a leveled heading has keeps that level, and each other face goes one
   // level under the face before it, so a heading set larger than a tagged one is never placed below it.
   const known = new Map<string, HeadingLevel>();
-  for (const [u, l] of out) if (l !== "title" && !known.has(faceKey(faceOf(u)))) known.set(faceKey(faceOf(u)), l);
+  for (const [u, l] of out)
+    if (typeof l === "number" && !known.has(faceKey(faceOf(u)))) known.set(faceKey(faceOf(u)), l);
   const left = heads.filter((u) => !out.has(u));
   const faces = [...new Set([...known.keys(), ...left.map((u) => faceKey(faceOf(u)))])].sort(
     (a, b) => Number(b.split("|")[0]) - Number(a.split("|")[0]) || (b > a ? 1 : -1),
@@ -160,6 +176,7 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
   const blocks: WordBlock[] = [];
   const headings = new Map<HeadingLevel, Face>();
   let title: Face | null = null;
+  let subtitle: Face | null = null;
   const tables: { page: number; rows: number }[] = [];
   const breaks = pageBreaks(units, body, model);
   units.forEach((u, k) => {
@@ -175,8 +192,9 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
       const level = levels.get(u) ?? 1;
       const text = unitTokens(u.lines, 0, own, face);
       if (level === "title") title ??= own;
+      else if (level === "subtitle") subtitle ??= own;
       else if (!headings.has(level)) headings.set(level, own);
-      blocks.push(level === "title" ? { k: "title", page: u.page, text } : { k: "heading", page: u.page, level, text });
+      blocks.push(typeof level === "number" ? { k: "heading", page: u.page, level, text } : { k: level, page: u.page, text });
       return;
     }
     if (u.k === "table") {
@@ -215,5 +233,5 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
   }
   const { pitch, after } = spacing;
   const space = headingSpace(units, levels, spacing);
-  return { blocks, body, title, headings, pitch, after, space, tables };
+  return { blocks, body, title, subtitle, headings, pitch, after, space, tables };
 }

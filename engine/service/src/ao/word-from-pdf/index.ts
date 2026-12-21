@@ -133,6 +133,7 @@ export function wordFromPdf(
       after: shaped.after,
     });
   if (shaped.title !== null) looks.set("Title", { face: shaped.title, ...shaped.space.get("title") });
+  if (shaped.subtitle !== null) looks.set("Subtitle", { face: shaped.subtitle, ...shaped.space.get("subtitle") });
   for (const [level, face] of shaped.headings) looks.set(`Heading ${level}`, { face, ...shaped.space.get(level) });
   const not: NotCarried = {
     scans,
@@ -144,7 +145,7 @@ export function wordFromPdf(
     pictures: model.pages.flatMap((p, k) =>
       p.text !== "scanned" && p.text !== "ocr_layer" && p.images.length > 0 ? [k + 1] : [],
     ),
-    fonts: swapsOf([shaped.body, shaped.title, ...shaped.headings.values()]),
+    fonts: swapsOf([shaped.body, shaped.title, shaped.subtitle, ...shaped.headings.values()]),
     unseen: model.hidden.filter((h): h is UnseenText => "page" in h),
     notes: model.notes.map((n) => model.pages.findIndex((p) => p.key === n.page) + 1),
     attachments: model.attachments.map((a) => a.name),

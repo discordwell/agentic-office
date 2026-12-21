@@ -18,6 +18,7 @@ export interface Face {
 /** One block of the Word file, with the PDF page it starts on, from 1. */
 export type WordBlock = (
   | { readonly k: "title"; readonly page: number; readonly text: readonly InlineToken[] }
+  | { readonly k: "subtitle"; readonly page: number; readonly text: readonly InlineToken[] }
   | {
       readonly k: "heading";
       readonly page: number;

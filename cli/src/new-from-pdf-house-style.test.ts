@@ -2,6 +2,8 @@
 // orchard.pdf, its lines in orchard.txt): the report's section headings are in a style of its own, which the PDF
 // tags as plain paragraphs, and only its subsections are tagged headings (H2). A section heading, set larger than
 // its subsections, comes out above them, and the line under the title that heads nothing is the subtitle.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, removeCopies } from "./testing/files.ts";
@@ -40,6 +42,18 @@ describe("a Word file from a PDF that tags only its second-level headings", () =
     ]);
     const styles = wordFactsOf(docx).paragraphs.flatMap((p) => (NAMED.test(p.text) ? [p.style] : []));
     expect(styles).toEqual(["Heading1", "Heading2", "Heading2", "Heading1", "Heading2", "Heading1"]);
+  });
+
+  it("writes the line under the title, which heads nothing, as the subtitle in the PDF's look", () => {
+    expect(heads().slice(0, 3)).toEqual([
+      "[Title] Halewick Orchard: the season",
+      "[Subtitle] Notes for the growers’ evening",
+      "# Picking",
+    ]);
+    expect(made.text.split("\n")[0]).toBe(
+      "orchard.docx: made from orchard.pdf (1 page): a title and subtitle, 6 headings, 6 paragraphs, no lists.",
+    );
+    expect(readFileSync(join(`${docx}.ao`, "styles.md"), "utf8")).toMatch(/^\[Subtitle\] +Calibri 14 · colour 595959/mu);
   });
 
   it("holds the report's words once, in order", () => {

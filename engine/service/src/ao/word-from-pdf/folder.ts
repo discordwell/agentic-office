@@ -36,7 +36,8 @@ function lineOf(b: WordBlock, left: number): string {
     return escaped(`${look([...tabs(b.stops, left), ...page])}${cells}`);
   }
   const text = renderMarked(b.text, []);
-  if (b.k === "title") return escaped(`${look(["Title", ...page])}${text}`);
+  if (b.k === "title" || b.k === "subtitle")
+    return escaped(`${look([b.k === "title" ? "Title" : "Subtitle", ...page])}${text}`);
   if (b.k === "heading") return escaped(`${look([`Heading ${b.level}`, ...page])}${text}`);
   if (b.k === "paragraph") {
     const space = [...(b.before === undefined ? [] : [`${b.before} pt before`]), ...(b.tight ? ["0 pt after"] : [])];
