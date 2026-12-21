@@ -151,6 +151,18 @@ const hangsUnder = (below: Found | null): boolean =>
 const wordsAfter = (places: PagePlaces, w: PlaceWidget): boolean =>
   !itemOnly(places.right(w)?.text ?? "");
 
+/** Own words that reach within this many ems of the box start a label of their own after a sentence above ends. */
+const OWN_REACH_EM = 3;
+/**
+ * Own words that open with a capital and reach the box, under a line above that ends its sentence: a label on the
+ * box's own line ("Tick if the bales are kept dry"), not the end of the paragraph above it.
+ */
+const ownLine = (own: Found, above: Found | null): boolean =>
+  above !== null &&
+  touches(own, OWN_REACH_EM) &&
+  /[.!?]["')]?$/u.test(above.text.trim()) &&
+  /^\p{Lu}/u.test(own.text.trim());
+
 /** The order among a widget's own words, the line above and the caption below, with the captions first. */
 function chooseNear(kind: FieldKind, places: PagePlaces, w: PlaceWidget, near: Near): Found | null {
   const { own, above, below } = near;
@@ -158,7 +170,10 @@ function chooseNear(kind: FieldKind, places: PagePlaces, w: PlaceWidget, near: N
   if (caption !== null) return caption;
   // A list's line ("a Gross distribution...") names its box though its item's line touches the box from above.
   const listed = own !== null && own.pieces.length === 1 && ITEM.test(own.text);
-  if (own !== null && (listed || !(touches(above, ABOVE_TOUCH_EM) && !touches(own, OWN_TOUCH_EM))))
+  if (
+    own !== null &&
+    (listed || ownLine(own, above) || !(touches(above, ABOVE_TOUCH_EM) && !touches(own, OWN_TOUCH_EM)))
+  )
     return own;
   // A caption set right under its line beats the caption of the line above it.
   const under = below !== null && touches(below, ABOVE_TOUCH_EM) && !touches(above, ABOVE_TOUCH_EM);
