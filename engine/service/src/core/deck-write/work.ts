@@ -187,8 +187,11 @@ export class DeckWork {
     PartName,
     { readonly anchor: AnchorId; readonly cells: BookCell[]; readonly moves: BlockMove[] }
   > = new Map();
-  /** Which op wrote each paragraph and piece, for batch_overlap. */
-  readonly claims: Map<string, { readonly op: number; readonly anchor: AnchorId }> = new Map();
+  /** Which op wrote each paragraph and piece, for batch_overlap; `covered`: deleted as a new piece's box covers it. */
+  readonly claims: Map<
+    string,
+    { readonly op: number; readonly anchor: AnchorId; readonly covered?: boolean }
+  > = new Map();
   /** The passages several ops took in one paragraph or chart text, by its claim key (passages.ts). */
   readonly passages: Map<string, Passages> = new Map();
   /** Each chart text's splices by its claim key, put in the plan after every op: a later op on it replaces them. */

@@ -1,6 +1,7 @@
 // What two items of one batch may not share: one paragraph written twice, a move and a delete of one paragraph, a
 // paragraph written or moved into a piece the batch deletes, two moves to one place. A body claims its piece path; a
-// piece delete claims the piece, and either refuses when the other's path lies under it.
+// piece delete claims the piece, and either refuses when the other's path lies under it. New pieces whose boxes cover
+// one empty placeholder share its delete.
 import type { AnchorId } from "@agentic-office/types";
 import type { SlideModel } from "../pml/index.ts";
 import type { BodyLoc } from "./units.ts";
@@ -28,23 +29,28 @@ export function claimBody(
   return null;
 }
 
-/** A piece an op deletes: refused when another op writes into a body under it, or deletes it too. */
+/**
+ * A piece an op deletes: refused when another op writes into a body under it, or deletes it too, but for an empty
+ * placeholder several new pieces' boxes cover (`covered`), which goes once.
+ */
 export function claimDelete(
   w: DeckWork,
   slide: SlideModel,
   path: readonly number[],
   index: number,
   anchor: AnchorId,
+  covered = false,
 ): Overlap | null {
   const own = `del:${slide.key}:${path.join(".")}`;
   for (const [key, c] of w.claims) {
     if (c.op === index) continue;
-    if (key === own) return { code: "batch_overlap", first: c.op, second: index, anchor };
+    if (key === own && !(covered && c.covered === true))
+      return { code: "batch_overlap", first: c.op, second: index, anchor };
     if (!key.startsWith(`body:${slide.key}:`)) continue;
     const body = key.slice(`body:${slide.key}:`.length).split(":")[0]?.split(".").map(Number) ?? [];
     if (body[0] !== -1 && under(body, path))
       return { code: "batch_overlap", first: c.op, second: index, anchor };
   }
-  w.claims.set(own, { op: index, anchor });
+  w.claims.set(own, { op: index, anchor, covered });
   return null;
 }

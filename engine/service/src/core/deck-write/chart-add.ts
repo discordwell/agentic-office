@@ -335,12 +335,13 @@ export function planAddChart(
   const xml = frameXml(w, part, place, { id: shapeId, rid, alt });
   if (xml === null)
     return { code: "core_fault", guard: "post_write_check", id: `prefixes of ${part}` };
-  const clears = place.ph !== null && place.ph.i >= 0 ? place.ph.i : place.under;
+  const taken = place.ph !== null && place.ph.i >= 0 ? place.ph.i : null;
+  const clears = taken ?? place.under;
   if (clears !== null) {
     const a = w.bound.anchorOf(slide.slide.key, "piece", [clears]);
     const ph = a === null ? null : unitAt(w.bound, a);
     if (ph?.ok === true && ph.value.kind === "piece") {
-      const gone = deletePiece(w, ph.value, index, id);
+      const gone = deletePiece(w, ph.value, index, id, taken === null);
       if (gone !== null) return gone;
     }
   }

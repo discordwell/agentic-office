@@ -68,13 +68,15 @@ function deleteParagraphs(
   return null;
 }
 
+/** The piece deleted by op `index`; `covered`: an empty placeholder a new piece's box covers (claimDelete). */
 export function deletePiece(
   w: DeckWork,
   u: Extract<Unit, { kind: "piece" | "member" }>,
   index: number,
   id: OpId,
+  covered = false,
 ): RefusalReason | null {
-  const clash = claimDelete(w, u.slide, u.path, index, u.anchor);
+  const clash = claimDelete(w, u.slide, u.path, index, u.anchor, covered);
   if (clash !== null) return clash;
   const list = w.deleted.get(u.slide.key) ?? [];
   if (list.some((d) => d.anchor === u.anchor)) return null;
