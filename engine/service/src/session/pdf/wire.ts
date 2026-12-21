@@ -5,6 +5,7 @@ import {
   PdfAnnotateInputSchema,
   PdfFillInputByLabelSchema,
   PdfFillInputSchema,
+  PdfPagesInputSchema,
   RevertInputSchema,
   type PdfArmSwitches,
   type PdfViewSwitches,
@@ -33,11 +34,13 @@ export const PDF_FIELDS: FieldTable = {
     "": ["doc", "base", "items", "note"],
     "items[]": ["note", "field", "at", "change", "remove", "expect"],
   },
+  "pdf.pages": { "": ["doc", "base", "pages", "note"], "pages[]": ["page", "file", "turn"] },
 };
 
 function writeSchema(tool: string, s: PdfSwitches): WireSchema<unknown> {
   if (tool === "doc.revert") return RevertInputSchema;
   if (tool === "pdf.annotate") return PdfAnnotateInputSchema;
+  if (tool === "pdf.pages") return PdfPagesInputSchema;
   if (tool === "pdf.fill")
     return s.arm.targets === "anchor_or_label" ? PdfFillInputByLabelSchema : PdfFillInputSchema;
   throw new TypeError(`${tool} is not a PDF write tool`);

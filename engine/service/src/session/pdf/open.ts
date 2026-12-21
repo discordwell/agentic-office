@@ -15,7 +15,12 @@ import type {
   PdfAnchorEntry,
   VersionId,
 } from "@agentic-office/types";
-import { bindPdfAnchors, mintPdfAnchors, type PdfAnchorBook } from "../../core/anchors/index.ts";
+import {
+  bindPdfAnchors,
+  carryPdfAnchors,
+  mintPdfAnchors,
+  type PdfAnchorBook,
+} from "../../core/anchors/index.ts";
 import { AnchorMapMismatch } from "../../core/anchors/bind.ts";
 import { readForm } from "../../core/pdf/form/index.ts";
 import { openPdfFile, type ObjectDoc } from "../../core/pdf/objects/index.ts";
@@ -62,6 +67,7 @@ export async function openWith(
         effect: null,
         facts: null,
         folded: null,
+        paged: null,
       },
     };
   } finally {
@@ -98,19 +104,26 @@ export async function openVersion(
   return r;
 }
 
-/** A draft the core wrote, read again cold with its own anchors: what the effect guard and the reads see. */
-export async function reopenDraft(next: PdfDraft, engine: PdfEngine): Promise<DraftOpened> {
+/**
+ * A draft the core wrote, read again cold with its own anchors: what the effect guard and the reads see. A file a page
+ * list wrote whole keeps the anchors of what it kept and draws new ones from `entropy` for what it brought in.
+ */
+export async function reopenDraft(
+  next: PdfDraft,
+  engine: PdfEngine,
+  entropy: Entropy | null = null,
+): Promise<DraftOpened> {
   try {
-    const r = await openWith(
-      next.doc.bytes,
-      engine,
-      bindPdfAnchors(next.anchors),
-      next.origin?.doc ?? null,
-    );
+    const book =
+      next.paged !== null && entropy !== null
+        ? carryPdfAnchors(next.anchors, entropy)
+        : bindPdfAnchors(next.anchors);
+    const r = await openWith(next.doc.bytes, engine, book, next.origin?.doc ?? null);
     if (!r.ok) return r;
+    const whole = next.paged === null ? {} : { anchors: r.state.anchors, pdfium: r.state.pdfium };
     return {
       ok: true,
-      state: { ...next, doc: r.state.doc, model: r.state.model, pdfium: next.pdfium },
+      state: { ...next, doc: r.state.doc, model: r.state.model, pdfium: next.pdfium, ...whole },
     };
   } catch (e) {
     if (!(e instanceof AnchorMapMismatch)) throw e;

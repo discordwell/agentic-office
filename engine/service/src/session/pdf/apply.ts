@@ -23,6 +23,7 @@ import {
 import { foldedOurs, isNoteOp, wholeOf, type NoteStep } from "../../core/pdf/notes/index.ts";
 import { openObjects, type ObjectDoc } from "../../core/pdf/objects/index.ts";
 import type { PdfModel } from "../../core/pdf/read/index.ts";
+import { ONLY_WRITE } from "./pages.ts";
 import { writeFacts } from "./receipt.ts";
 import type { PdfCall, PdfDraft, PdfView } from "./types.ts";
 
@@ -183,6 +184,7 @@ export async function applyPdf(
   callId: CallId,
   arm: PdfViewSwitches,
 ): Promise<FormatApply<PdfDraft, "pdf">> {
+  if (view.state.paged !== null) return { ok: false, reason: ONLY_WRITE, index: null };
   const base = fillBaseOf(view);
   const steps: FillStep[] = call.batch.ops.flatMap((o, k) =>
     o.op === "fill" ? [{ op: (ctx.firstOp + k) as OpId, fill: o }] : [],

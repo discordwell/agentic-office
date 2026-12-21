@@ -88,6 +88,7 @@ export const PDF_RUNS: Readonly<Record<string, PdfRun>> = {
   },
   "pdf.fill": writer("pdf.fill"),
   "pdf.annotate": writer("pdf.annotate"),
+  "pdf.pages": writer("pdf.pages"),
   "doc.revert": writer("doc.revert"),
   "doc.check": async (s, input, ctx) => {
     const view = await s.viewOf(input);

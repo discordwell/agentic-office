@@ -192,6 +192,12 @@ export async function rebasePdf(r: RebaseInput, d: ReplayDeps): Promise<PdfRebas
   const entries: PdfProposalEntry[] = [];
   for (const e of r.entries) {
     const note = noteOf(e);
+    // A page list was written from the file as it was: on the person's version it is displaced, never redone.
+    if (e.state === "live" && e.source.pdf.op === "pages") {
+      displaced.push({ op: e.op, anchor: "" as AnchorId, yours: "the page list", theirs: "", actor: r.by });
+      entries.push({ ...e, state: "displaced" as const });
+      continue;
+    }
     if (e.state === "live" && note !== null) {
       displaced.push(displacedNote(e, note, r.by));
       entries.push({ ...e, state: "displaced" as const });

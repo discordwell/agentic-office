@@ -4,12 +4,20 @@
 // corrected call starts from.
 import type {
   DraftView,
+  PagesFacts,
   PdfApplied,
   PdfBatch,
   PdfEffect,
   PdfReceiptNote,
 } from "@agentic-office/contracts";
-import type { AnchorMap, ObjRef, OpId, PdfAnchorEntry } from "@agentic-office/types";
+import type {
+  AnchorMap,
+  ObjRef,
+  OpId,
+  PageTurn,
+  PdfAnchorEntry,
+  PdfBox,
+} from "@agentic-office/types";
 import type { FillApplied, FillBase, FillStep, PdfFillFacts } from "../../core/pdf/fill/index.ts";
 import type { MarkSaid, NoteStep } from "../../core/pdf/notes/index.ts";
 import type { ObjectDoc } from "../../core/pdf/objects/index.ts";
@@ -29,6 +37,14 @@ export interface WriteFacts {
   /** Each stamp the write printed or took out, and where it went. */
   readonly stamped: FillApplied["stamped"];
   readonly answered: FillApplied["answered"];
+  /** What a page list carried and could not; none for any other write. */
+  readonly pages?: PagesFacts;
+}
+
+/** What a page list wrote: its facts, and each page in order as the cold read must find it. */
+export interface Paged {
+  readonly facts: PagesFacts;
+  readonly pages: readonly { readonly crop: PdfBox; readonly rotate: PageTurn }[];
 }
 
 export interface PdfDraft {
@@ -54,10 +70,12 @@ export interface PdfDraft {
    * (core/pdf/notes/history.ts); null when it saves `doc.bytes`.
    */
   readonly folded: Uint8Array | null;
+  /** The page list this draft's file was written whole from; null for any other draft. */
+  readonly paged: Paged | null;
 }
 
-/** The tools a PDF call is sent as: the two writes and doc.revert. */
-export type PdfTool = "pdf.fill" | "pdf.annotate" | "doc.revert";
+/** The tools a PDF call is sent as: the three writes and doc.revert. */
+export type PdfTool = "pdf.fill" | "pdf.annotate" | "pdf.pages" | "doc.revert";
 
 export interface PdfCall {
   readonly tool: PdfTool;

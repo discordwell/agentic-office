@@ -197,7 +197,7 @@ export function writeFacts(
 }
 
 export function pdfApplied(
-  facts: Pick<WriteFacts, "asked" | "fill">,
+  facts: Pick<WriteFacts, "asked" | "fill" | "pages">,
   shared: PdfApplied["shared"],
   readBack: ReadBack,
   envelope: AppliedEnvelope<PdfNote>,
@@ -215,7 +215,7 @@ export function pdfApplied(
     annotations,
     stamps,
     answers,
-    pages: null,
+    pages: facts.pages ?? null,
     marks: [],
     marksElsewhere: [],
     readBack,

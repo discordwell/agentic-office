@@ -1,4 +1,4 @@
-// The five PDF tools as the engine's table holds them, and the PDF forms of the shared doc.revert, doc.check and
+// The six PDF tools as the engine's table holds them, and the PDF forms of the shared doc.revert, doc.check and
 // doc.finish. A session holds them only when a PDF is attached.
 import { z } from "zod";
 import type { Schema, ToolManifest } from "@agentic-office/tools";
@@ -17,6 +17,7 @@ import {
   PdfAnnotateInputSchema,
   PdfFillInputSchema,
   PdfFindInputSchema,
+  PdfPagesInputSchema,
   PdfReadInputSchema,
   PdfRenderInputSchema,
 } from "./pdf-inputs.ts";
@@ -58,6 +59,7 @@ export const pdfAnnotate: ToolManifest = pdfTool(
   write,
   "write",
 );
+export const pdfPages: ToolManifest = pdfTool("pdf.pages", PdfPagesInputSchema, write, "write");
 
 /** In this fixed order. */
 export const PDF_TOOLS: readonly ToolManifest[] = [
@@ -66,6 +68,7 @@ export const PDF_TOOLS: readonly ToolManifest[] = [
   pdfRender,
   pdfFill,
   pdfAnnotate,
+  pdfPages,
 ];
 
 /** doc.revert and doc.check in a session that holds a PDF and no Word file, with the outputs a PDF returns. */

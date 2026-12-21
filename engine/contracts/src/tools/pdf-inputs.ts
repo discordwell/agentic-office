@@ -1,4 +1,4 @@
-// The five PDF tools' wire schemas: each one flat object at the root with no root combinator, so every model API
+// The six PDF tools' wire schemas: each one flat object at the root with no root combinator, so every model API
 // accepts it. Unknown fields are refused here. A field's arm variants are named for their arm: pdf-label's
 // fill takes `label`, and pdf-plain's find has no `label` query.
 import { z } from "zod";
@@ -121,6 +121,22 @@ export interface PdfAnnotateInput {
   readonly items: readonly PdfAnnotateItem[];
 }
 
+/**
+ * One page of a page list's result, in order: page `page` of the file, or with `file` of the attached file of that
+ * name, turned clockwise by `turn` degrees on top of the turn it has.
+ */
+export interface PdfPagesItem {
+  readonly page: number;
+  readonly file?: string;
+  readonly turn?: 0 | 90 | 180 | 270;
+}
+/** pdf.pages: the whole list of the file's pages after the write, in order; the file is written whole. */
+export interface PdfPagesInput {
+  readonly doc?: string;
+  readonly base: number;
+  readonly pages: readonly PdfPagesItem[];
+  readonly note?: string;
+}
 const doc = opt(z.string());
 const base = z.number().int().min(0);
 const note = opt(z.string());
@@ -232,6 +248,20 @@ export const PdfAnnotateInputSchema: Schema<PdfAnnotateInput> = z.strictObject({
         expect: opt(z.string()),
         stamp: stampInput,
         unstamp: stampInput,
+      }),
+    )
+    .min(1),
+});
+export const PdfPagesInputSchema: Schema<PdfPagesInput> = z.strictObject({
+  doc,
+  base,
+  note,
+  pages: z
+    .array(
+      z.strictObject({
+        page: z.number().int().min(1),
+        file: opt(z.string().min(1)),
+        turn: opt(z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)])),
       }),
     )
     .min(1),

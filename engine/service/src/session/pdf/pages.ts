@@ -1,0 +1,281 @@
+// pdf.pages under the turn kernel: the whole list of the file's pages after the write, each the file's own page or an
+// attached file's, written whole by core/pdf/pages, read again cold and held to the list: that many pages in that
+// order, each with its source's crop box and its turn. A page list is its turn's only write: a turn's update is
+// rebuilt from the turn's base, which a file written whole no longer extends.
+import type {
+  ApplyContext,
+  FormatApply,
+  Parsed,
+  PdfEffect,
+  PdfPagesInput,
+  RefusalReason,
+  SessionAttachments,
+} from "@agentic-office/contracts";
+import type {
+  CallId,
+  DraftRev,
+  FileId,
+  ListedPage,
+  OpId,
+  PageTurn,
+} from "@agentic-office/types";
+import { forbiddenFor } from "../../core/pdf/fill/plan.ts";
+import { openObjects } from "../../core/pdf/objects/index.ts";
+import { writePages, type PagesRefusal, type PagesSource } from "../../core/pdf/pages/index.ts";
+import { pageTree, type PageNode, type PdfModel } from "../../core/pdf/read/index.ts";
+import type { Paged, PdfCall, PdfDraft, PdfView, WriteFacts } from "./types.ts";
+
+type Applied = FormatApply<PdfDraft, "pdf">;
+
+const issue = (path: string, problem: string, expected: string): RefusalReason => ({
+  code: "invalid_input",
+  issues: [{ path, problem, expected, didYouMean: null }],
+});
+
+/** Refused before any byte is written: the call holds the whole list or nothing. */
+const refused = (reason: RefusalReason, index: number | null = null): Applied => ({
+  ok: false,
+  reason,
+  index,
+});
+
+/** The reason another write of the turn gives, and a page list after one: each goes in a turn of its own. */
+export const ONLY_WRITE: RefusalReason = issue(
+  "pages",
+  "a page list writes the file whole, so it is the only write of its turn",
+  "pdf.pages in a turn with no other write, sent after the turn that writes the rest has ended",
+);
+
+/** pdf.pages's wire input as one pages op: each own page by its key, each attached file by its id. */
+export function parsePages(
+  raw: Readonly<Record<string, unknown>>,
+  view: PdfView,
+  attached: SessionAttachments,
+): Parsed<PdfCall, "pdf"> {
+  const input = raw as unknown as PdfPagesInput;
+  const pages = view.state.model.pages;
+  const files = attached.list();
+  const listed: ListedPage[] = [];
+  const seen = new Map<number, number>();
+  for (const [i, item] of input.pages.entries()) {
+    const turn: PageTurn = item.turn ?? 0;
+    if (item.file === undefined) {
+      const key = pages[item.page - 1]?.key;
+      if (key === undefined)
+        return {
+          ok: false,
+          reason: {
+            code: "page_not_found",
+            given: String(item.page),
+            pages: pages.length,
+            didYouMean: null,
+          },
+        };
+      const first = seen.get(item.page);
+      if (first !== undefined)
+        return {
+          ok: false,
+          reason: issue(
+            `pages[${i}]`,
+            `page ${item.page} is listed at pages[${first}] too`,
+            "each page of the file once",
+          ),
+        };
+      seen.set(item.page, i);
+      listed.push({ own: key, turn });
+      continue;
+    }
+    const file = files.find((f) => f.name === item.file)?.file;
+    if (file === undefined)
+      return {
+        ok: false,
+        reason: { code: "document_not_found", doc: item.file, candidates: files.map((f) => f.name) },
+      };
+    listed.push({ file, page: item.page, turn });
+  }
+  const base = input.base as DraftRev;
+  const note = input.note === undefined ? {} : { note: input.note };
+  return {
+    ok: true,
+    batch: {
+      tool: "pdf.pages",
+      batch: { base, ops: [{ op: "pages", pages: listed }], ...note },
+      revert: null,
+      input: raw,
+    },
+    notes: [],
+  };
+}
+
+/** Each attached file the list names, read and opened, or why it cannot give its pages. */
+async function attachedOf(
+  listed: readonly ListedPage[],
+  attached: SessionAttachments,
+): Promise<Map<FileId, PagesSource> | Applied> {
+  const out = new Map<FileId, PagesSource>();
+  const names = new Map(attached.list().map((a) => [a.file, a.name]));
+  for (const [i, l] of listed.entries()) {
+    if (!("file" in l) || out.has(l.file)) continue;
+    const name = names.get(l.file) ?? "";
+    const read = await attached.read(name);
+    if (read === null)
+      return refused({ code: "document_not_found", doc: name, candidates: [...names.values()] }, i);
+    const opened = await openObjects(read.bytes);
+    if (!opened.ok || opened.doc.encryption !== null)
+      return refused(
+        !opened.ok && opened.refusal.reason !== "encrypted"
+          ? issue(`pages[${i}].file`, `${name} does not read as a PDF`, "a PDF file")
+          : { code: "unsupported_in_v1", capability: "encrypted_pdf", anchor: null },
+        i,
+      );
+    out.set(l.file, { name, doc: opened.doc });
+  }
+  return out;
+}
+
+function whyRefused(r: PagesRefusal): RefusalReason {
+  switch (r.why) {
+    case "empty":
+      return issue("pages", "the list is empty", "one page at least");
+    case "no_file":
+      return { code: "document_not_found", doc: r.file, candidates: [] };
+    case "no_page":
+      return {
+        code: "page_not_found",
+        given: r.file === null ? r.page : `${r.page} of ${r.file}`,
+        pages: r.count,
+        didYouMean: null,
+      };
+    case "twice":
+      return issue(`pages[${r.at}]`, `the page is listed at pages[${r.first}] too`, "each page once");
+  }
+}
+
+/** Each listed page as the cold read must find it: its source's crop box, and its turn on top of the one it has. */
+function expected(
+  listed: readonly ListedPage[],
+  own: PdfModel,
+  attached: ReadonlyMap<FileId, PagesSource>,
+): Paged["pages"] {
+  const trees = new Map<FileId, PageNode[]>(
+    [...attached].map(([id, s]) => [id, pageTree(s.doc)] as const),
+  );
+  return listed.map((l) => {
+    const node =
+      "own" in l
+        ? own.pages.find((p) => p.key === l.own)
+        : trees.get(l.file)?.[l.page - 1];
+    const rotate = (((node?.rotate ?? 0) + l.turn) % 360) as PageTurn;
+    return { crop: node?.boxes.crop ?? [0, 0, 0, 0], rotate };
+  });
+}
+
+/** A page list's receipt facts: no field, note or stamp of a fill, the file written whole. */
+function factsOf(op: OpId, count: number, paged: Paged): WriteFacts {
+  return {
+    asked: [{ op, kind: "pages", target: `${count} ${count === 1 ? "page" : "pages"}` }],
+    fill: {
+      fields: [],
+      computed: [],
+      notComputed: [],
+      secondLayer: { state: "none", fields: 0 },
+      written: null,
+      signatures: [],
+      drawnIn: [],
+      cut: [],
+      resized: [],
+      wrapped: [],
+      widened: [],
+      belowPrinted: [],
+      underPrint: [],
+      overRules: [],
+      withdrawn: null,
+      replaced: [],
+      folded: false,
+      write: "compacted",
+      surfaces: [],
+    },
+    notes: [],
+    sentNotes: [],
+    noted: [],
+    moved: [],
+    stamped: [],
+    answered: [],
+    pages: paged.facts,
+  };
+}
+
+export async function applyPages(
+  view: PdfView,
+  call: PdfCall,
+  ctx: ApplyContext,
+  callId: CallId,
+  attachedFiles: SessionAttachments,
+): Promise<Applied> {
+  const op = call.batch.ops[0];
+  if (op?.op !== "pages" || call.batch.ops.length !== 1) return refused(ONLY_WRITE);
+  const s = view.state;
+  if (s.live.length > 0 || s.notes.length > 0 || s.paged !== null) return refused(ONLY_WRITE);
+  if (!s.model.writable.ok) return refused({ code: "file_read_only", why: s.model.writable.why });
+  const forbidden = forbiddenFor(s.model, "pages");
+  if (forbidden !== null) return refused(forbidden);
+  const attached = await attachedOf(op.pages, attachedFiles);
+  if (!(attached instanceof Map)) return attached;
+  const r = writePages({ own: { name: view.name, doc: s.doc }, attached, pages: op.pages });
+  if (!r.ok) return refused(whyRefused(r.refusal), "at" in r.refusal ? r.refusal.at : null);
+  const reopened = await openObjects(r.bytes);
+  if (!reopened.ok)
+    return refused({
+      code: "core_fault",
+      guard: "post_write_check",
+      id: `the written bytes do not read: ${reopened.refusal.reason}`,
+    });
+  const doc = reopened.doc;
+  const written = pageTree(doc);
+  const paged: Paged = { facts: r.facts, pages: expected(op.pages, s.model, attached) };
+  const effect: PdfEffect = {
+    format: "pdf",
+    prefixBytes: 0,
+    objects: [],
+    fields: [],
+    nodes: [],
+    notes: [],
+    pageOrder: written.map((p) => p.key),
+    rotations: written.map((p, i) => ({ page: p.key, rotate: paged.pages[i]?.rotate ?? 0 })),
+  };
+  const next: PdfDraft = {
+    ...s,
+    doc,
+    origin: null,
+    live: [],
+    notes: [],
+    effect: null,
+    facts: factsOf(ctx.firstOp, written.length, paged),
+    folded: null,
+    paged,
+  };
+  const entry = {
+    op: ctx.firstOp,
+    call: callId,
+    source: { pdf: op, base: call.batch.base },
+    state: "live" as const,
+  };
+  return { ok: true, next, effect, notes: [], entries: [entry] };
+}
+
+/** Whether the cold read of a page list's file holds its pages in order, each with its crop box and its turn. */
+export function pagesFault(paged: Paged, model: PdfModel, effect: PdfEffect): string | null {
+  if (model.pages.length !== paged.pages.length)
+    return `pages: the list has ${paged.pages.length}, the file read back has ${model.pages.length}`;
+  for (const [i, page] of model.pages.entries()) {
+    const want = paged.pages[i];
+    if (want === undefined) continue;
+    if (page.key !== effect.pageOrder[i])
+      return `pages: page ${i + 1} reads back as ${page.key}, written as ${effect.pageOrder[i]}`;
+    if (page.rotate !== want.rotate)
+      return `pages: page ${i + 1} turns ${page.rotate}, the list asks ${want.rotate}`;
+    if (page.boxes.crop.some((v, k) => Math.abs(v - (want.crop[k] ?? 0)) > 0.01))
+      return `pages: page ${i + 1}'s crop box reads back as [${page.boxes.crop.join(" ")}], its source's is [${want.crop.join(" ")}]`;
+  }
+  return null;
+}

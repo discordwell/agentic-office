@@ -321,6 +321,8 @@ export function landPdfWrite(w: WriteLanding): Landing<PdfDraft, string, "pdf"> 
     receipt: (envelope) => {
       const facts = after.facts;
       if (facts === null) throw new Error("a PDF write landed with no facts for its receipt");
+      // A page list's receipt is its pages' facts: its notes, fields and stamps went with their pages.
+      if (after.paged !== null) return pdfApplied(facts, [], w.readBack, envelope);
       const fields = shownFields(w.prev, after.model, facts.fill.fields, w.arm);
       const shared = sharedFields(after.model, fields, w.arm);
       return pdfApplied(

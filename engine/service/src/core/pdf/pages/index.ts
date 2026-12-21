@@ -6,4 +6,4 @@ export {
   type PagesSource,
   type PagesWritten,
 } from "./write.ts";
-export { pdfFrom, type PdfMade } from "./made.ts";
+export { pageCountOf, pdfFrom, type PdfMade } from "./made.ts";

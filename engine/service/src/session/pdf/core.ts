@@ -22,6 +22,7 @@ import { judgePdfClaim, pdfLineText, pdfNetChanges } from "./claims.ts";
 import { pdfUnverified } from "./fix.ts";
 import { landPdfRevert, landPdfWrite } from "./land.ts";
 import { asPackage, openVersion, reopenDraft } from "./open.ts";
+import { applyPages, pagesFault } from "./pages.ts";
 import { parsePdfCall } from "./parse.ts";
 import { pdfRefusalFacts, quoteTarget } from "./refusal.ts";
 import { keptNotes, keptSteps, markReverted, rebasePdf, rebuild, type Rebuilt } from "./replay.ts";
@@ -32,7 +33,7 @@ import { pdfWire, type PdfSwitches } from "./wire.ts";
 export type PdfCore = FormatCore<PdfDraft, PdfCall, string, "pdf">;
 
 /** The write tools whose refusals open in the ledger and whose lost answers stay unknown until resent. */
-export const PDF_WRITES: readonly string[] = ["pdf.fill", "pdf.annotate", "doc.revert"];
+export const PDF_WRITES: readonly string[] = ["pdf.fill", "pdf.annotate", "pdf.pages", "doc.revert"];
 
 type ReadBack = PdfApplied["readBack"];
 
@@ -74,12 +75,18 @@ export function pdfCore(deps: DocSessionDeps): PdfCore {
     save: (state) => state.folded ?? state.doc.bytes,
     saved: (version, state) => deps.sidecar.putAnchorMap(version, state.anchors),
     async reopen(next) {
-      const r = await reopenDraft(next, deps.pdfium);
+      const r = await reopenDraft(next, deps.pdfium, deps.entropy);
       return r.ok ? r : { ok: false, refusal: asPackage(r.refusal) };
     },
     wire: (tool, raw, file) => pdfWire(tool, raw, async () => switches(await file())),
     parse: (tool, input, view) =>
-      parsePdfCall(tool, input, view, { view: viewOf(view), targets: armOf(view).targets }),
+      parsePdfCall(
+        tool,
+        input,
+        view,
+        { view: viewOf(view), targets: armOf(view).targets },
+        deps.attachments,
+      ),
     key: (proposal, call) =>
       call.revert === null
         ? derivePdfIdempotencyKey(proposal, call.batch)
@@ -94,14 +101,22 @@ export function pdfCore(deps: DocSessionDeps): PdfCore {
         if (o.op === "reply") return [o.to];
         if (o.op === "stamp" || o.op === "unstamp") return o.stamp.pages.map((p) => `page ${p}`);
         if (o.op === "answer") return [`page ${o.page}`];
+        if (o.op === "pages") return ["pages"];
         return o.op === "edit_note" || o.op === "remove_note" ? [o.note] : [];
       }),
       ...(call.revert ?? []).map((n) => `op:${n}`),
     ],
     reverts: (call) => call.revert,
     resolve: (view, call) => resolvePdf(view, call, viewOf(view)),
-    apply: (view, call, ctx, callId) => applyPdf(view, call, ctx, callId, viewOf(view)),
+    apply: (view, call, ctx, callId) =>
+      call.tool === "pdf.pages"
+        ? applyPages(view, call, ctx, callId, deps.attachments)
+        : applyPdf(view, call, ctx, callId, viewOf(view)),
     async verify(before, reopened, effect) {
+      if (reopened.paged !== null) {
+        shown.set(reopened, { pdfium: 0, pdfjs: 0, of: 0 });
+        return pagesFault(reopened.paged, reopened.model, effect);
+      }
       const v = await verifyPdfEffect(baseOf(before), reopened.doc.bytes, effect, readers);
       shown.set(reopened, v.readBack);
       return v.diff === null

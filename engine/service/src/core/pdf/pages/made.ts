@@ -46,3 +46,14 @@ export async function pdfFrom(
   if (!r.ok) throw new Error(`the pages of ${sources.length} files did not write: ${r.refusal.why}`);
   return { ...r, counts };
 }
+
+/** A file's page count, as a page list that brings its pages in reads it, or why it cannot give them. */
+export async function pageCountOf(
+  bytes: Uint8Array,
+): Promise<{ readonly count: number } | "encrypted" | "unreadable"> {
+  const opened = await openObjects(bytes);
+  if (!opened.ok) return opened.refusal.reason === "encrypted" ? "encrypted" : "unreadable";
+  if (opened.doc.encryption !== null) return "encrypted";
+  const count = pageTree(opened.doc).length;
+  return count === 0 ? "unreadable" : { count };
+}

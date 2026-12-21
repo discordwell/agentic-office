@@ -93,3 +93,36 @@ export function bindPdfAnchors(map: AnchorMap<PdfAnchorEntry>): PdfAnchorBook {
     map: () => map,
   };
 }
+
+/**
+ * The book of a file a page list wrote whole: the file's own fields, notes, bookmarks and pages keep their object
+ * numbers, so each key `map` holds keeps its anchor; a key it lacks, an attached file's, draws a fresh one. Its map
+ * holds the keys the read asked for, so what the list left out is gone from it.
+ */
+export function carryPdfAnchors(map: AnchorMap<PdfAnchorEntry>, entropy: Entropy): PdfAnchorBook {
+  const had = new Map<string, PdfAnchorEntry>();
+  for (const e of map.entries) {
+    const k = entryKey(e);
+    if (k !== null) had.set(k, e);
+  }
+  const issued = new Set<AnchorId>([
+    ...map.entries.map((e) => e.anchor),
+    ...map.retired.map((r) => r.anchor),
+  ]);
+  const asked = new Map<string, PdfAnchorEntry>();
+  return {
+    anchorOf(key: PdfAnchorKey): AnchorId {
+      const k = keyText(key);
+      const known = asked.get(k) ?? had.get(k);
+      if (known !== undefined) {
+        asked.set(k, known);
+        return known.anchor;
+      }
+      const anchor = drawAnchor(entropy, issued);
+      issued.add(anchor);
+      asked.set(k, pdfEntryOf(key, anchor));
+      return anchor;
+    },
+    map: () => ({ entries: [...asked.values()], retired: map.retired }),
+  };
+}
