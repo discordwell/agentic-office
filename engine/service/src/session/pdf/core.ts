@@ -16,7 +16,7 @@ import {
 } from "@agentic-office/contracts";
 import type { FileId, IdempotencyKey, OpId } from "@agentic-office/types";
 import { verifyPdfEffect } from "../../core/pdf/fill/index.ts";
-import { applyPdf } from "./apply.ts";
+import { applyPdf, signedStamp } from "./apply.ts";
 import { pdfChecks, pdfStatement, PDF_COVERS, type CheckDeps } from "./checks.ts";
 import { judgePdfClaim, pdfLineText, pdfNetChanges } from "./claims.ts";
 import { pdfUnverified } from "./fix.ts";
@@ -136,7 +136,7 @@ export function pdfCore(deps: DocSessionDeps): PdfCore {
       const r = await rebuild(
         view.base,
         keptSteps(view.entries, reverting),
-        keptNotes(view.entries, reverting, view.state.notes, ctx.stamp),
+        keptNotes(view.entries, reverting, view.state.notes, signedStamp(ctx)),
         replayDeps(view),
         ctx,
       );

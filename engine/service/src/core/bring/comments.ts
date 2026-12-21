@@ -15,6 +15,7 @@ import {
   type WDoc,
 } from "../wml/index.ts";
 import { elementRange } from "../xml/index.ts";
+import { initialsOf } from "../comments/look.ts";
 import type { MarkedComment, NewComment } from "../comments/parts.ts";
 import { DURABLE_LIMIT, HexIds, PARA_LIMIT, usedIds } from "../comments/ids.ts";
 import type { CommentKey } from "./slots.ts";
@@ -145,6 +146,7 @@ export function commentWork(
     added.push({
       id: b.id,
       author: b.from.author,
+      initials: "",
       date: b.from.date,
       text: b.text,
       paraId: written.paraId,
@@ -157,6 +159,7 @@ export function commentWork(
   for (const m of made)
     added.push({
       ...m,
+      initials: initialsOf({ kind: "person", author: m.author }),
       paraId: para.next(`made:${m.id}`),
       durableId: durable.next(`made:${m.id}`),
       parent: null,

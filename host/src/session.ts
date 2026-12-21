@@ -43,7 +43,7 @@ import type {
 import { newId, type Clock, type Entropy, type ToolActor } from "@agentic-office/ids";
 import { regexRunner } from "@agentic-office/tools/regex";
 import { DiskVersionDoor } from "./door.ts";
-import { aoHost } from "./host.ts";
+import { AO_AUTHOR, aoHost } from "./host.ts";
 import {
   readKeptTables,
   readLayout,
@@ -55,8 +55,7 @@ import {
 } from "./state.ts";
 import { DiskFolderStore } from "./store.ts";
 
-/** The name the agent's tracked changes carry when --author names none. */
-export const AO_AUTHOR = "Agent";
+export { AO_AUTHOR };
 /** The agent as the typed tools' sessions name it. */
 export const AO_ACTOR: ToolActor = { principal: "local", kind: "agent", author: AO_AUTHOR };
 const CLOCK: Clock = { now: () => new Date() };

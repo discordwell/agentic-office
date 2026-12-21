@@ -17,7 +17,7 @@ import type {
   SetNotes,
   SheetOp,
 } from "@agentic-office/types";
-import { personOf } from "../../core/comments/look.ts";
+import { signerOf } from "../../core/comments/look.ts";
 import { declared, rewrittenCells } from "../../core/refs/apply.ts";
 import { blocksOf, phase4, phase5, type LineOpsOutcome } from "../../core/refs/phases.ts";
 import { cellBefore, cellThrough, planLines, type LineOp } from "../../core/refs/plan.ts";
@@ -206,7 +206,7 @@ function notesPhase(
   const notes = pick(ops, ctx.firstOp, isNotes);
   if (notes.length === 0) return { book, parts: [], facts: [], declared: [] };
   // A note is the person's: Excel shows its author atop it, so it names the person, not the agent.
-  const done = applyNotes(book, notes, personOf(ctx.actor.author));
+  const done = applyNotes(book, notes, signerOf(ctx.actor));
   return "reason" in done ? refused(done.reason, done.index) : done;
 }
 

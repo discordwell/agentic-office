@@ -33,7 +33,6 @@ import {
 } from "../objects/index.ts";
 import { latin1Bytes } from "../objects/syntax.ts";
 import { at, OURS, type PageModel, type PdfModel } from "../read/index.ts";
-import { personOf } from "../../comments/look.ts";
 import { textBytes } from "../fill/text-bytes.ts";
 import {
   changedOrRemoved,
@@ -106,7 +105,7 @@ const text = (t: string): PdfValue => pdfStr(textBytes(t));
 const dateOf = (s: NoteStep): PdfValue => pdfStr(latin1Bytes(pdfDate(s.by.date)));
 /** The note's author, /T: the session's author, as a Word comment carries it; none when that is empty. */
 function signed(s: NoteStep): [string, PdfValue][] {
-  const who = personOf(s.by.author).trim();
+  const who = s.by.author.trim();
   return who === "" ? [] : [["T", text(who)]];
 }
 const quads = (where: Where): [string, PdfValue][] =>

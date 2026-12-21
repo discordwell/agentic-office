@@ -2,6 +2,7 @@
 // reference mark in its "annotation reference" character style, as Word writes a comment, each added as Word's
 // built-in when the styles part lacks it; and its author's initials, which Word labels the comment with.
 import type { OpenDocument } from "@agentic-office/contracts";
+import type { ToolActor } from "@agentic-office/types";
 import { mainDocumentPart, relationshipsOf } from "../opc/index.ts";
 import { builtinStyle, builtinXml } from "../styles/builtins.ts";
 import type { Definition } from "../styles/define.ts";
@@ -44,14 +45,25 @@ export function commentLook(
   return { look: { text, ref }, defs };
 }
 
-export const personOf = (author: string): string => /\(([^()]+)\)\s*$/u.exec(author)?.[1] ?? author;
+type Signer = Pick<ToolActor, "kind" | "author">;
 
 /**
- * The initials Word labels an author's comments with: each word's first letter, as "Mara Holtby" gives "MH". An agent's
- * author takes its person's initials.
+ * The name an actor signs a note with: a person's own as it is given, brackets and all; an agent's, given as
+ * "label (person)" by a host that names whom it acts for, the person's.
  */
-export function initialsOf(author: string): string {
-  return personOf(author)
+export const signerOf = (actor: Signer): string =>
+  actor.kind === "person"
+    ? actor.author
+    : (/\(([^()]+)\)\s*$/u.exec(actor.author)?.[1] ?? actor.author);
+
+/**
+ * The initials Word labels an actor's comments with: each word's first letter, as "Mara Holtby" gives "MH", from the
+ * words before the first bracket where there are any.
+ */
+export function initialsOf(actor: Signer): string {
+  const name = signerOf(actor);
+  const bare = name.split("(")[0] ?? "";
+  return (/\p{L}/u.test(bare) ? bare : name)
     .split(/\s+/u)
     .map((w) => /\p{L}/u.exec(w)?.[0] ?? "")
     .join("")

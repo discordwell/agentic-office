@@ -2,7 +2,7 @@
 // reached by its doors and not by the tools' texts. One command is one turn: the folder reads the projection whole,
 // and a save sends the fills and notes the typed tools take, then closes the turn, which writes.
 import type { PdfProjection, PdfReadInput } from "@agentic-office/contracts";
-import { personOf } from "@agentic-office/service/core/comments";
+import { signerOf } from "@agentic-office/service/core/comments";
 import type { Ports } from "../ports.ts";
 import { aoHost } from "@agentic-office/host/host";
 import type { HostRecord, Paths } from "@agentic-office/host/state";
@@ -13,10 +13,10 @@ export type PdfTurn = TypedTurn<PdfSession>;
 
 /**
  * The name a PDF's new notes carry: the session's author, as a Word file's tracked changes and comments carry it (on
- * disk, the one `--author` named, else "Agent"); the person when the host's actor names one.
+ * disk, the one `--author` named as it was typed, else "Agent"); the person an agent's host names.
  */
 export const noteAuthor = (host: HostRecord): string =>
-  personOf(aoHost().actor(host.author).author).trim();
+  signerOf(aoHost().actor(host.author)).trim();
 
 /** Reads past this many windows mean the projection does not end. */
 const WINDOWS = 400;

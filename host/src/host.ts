@@ -7,6 +7,9 @@ import { DiskSidecarStore } from "./sidecar.ts";
 import { sofficeOf, sofficeTransport } from "./soffice.ts";
 import { pathsOf } from "./state.ts";
 
+/** The name the agent's changes carry when no --author names one. */
+export const AO_AUTHOR = "Agent";
+
 export const diskHost: AoHost = {
   ready: () => Promise.resolve(),
   made: () => Promise.resolve(null),
@@ -14,7 +17,12 @@ export const diskHost: AoHost = {
     process.platform === "darwin"
       ? "no renderer found (no soffice on the PATH or in LibreOffice.app, and SOFFICE is not set)"
       : "no renderer found (no soffice on the PATH, and SOFFICE is not set)",
-  actor: (asked): ToolActor => ({ principal: "local", kind: "agent", author: asked }),
+  // The author a command names is a person, whose name is theirs as it was typed; ao's own is the agent's.
+  actor: (asked): ToolActor => ({
+    principal: "local",
+    kind: asked === AO_AUTHOR ? "agent" : "person",
+    author: asked,
+  }),
   store: () => null,
   sidecar: (path) => new DiskSidecarStore(pathsOf(path)),
   converter(env, limit) {

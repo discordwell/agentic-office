@@ -12,7 +12,7 @@ import type {
   PdfViewSwitches,
   RefusalReason,
 } from "@agentic-office/contracts";
-import type { AnchorId, AnchorMap, CallId, OpId, PdfAnchorEntry } from "@agentic-office/types";
+import type { AnchorId, AnchorMap, CallId, OpId, PdfAnchorEntry, TurnStamp } from "@agentic-office/types";
 import { inheritPdfAnchors, issuedBy, mintForOp, pdfEntryOf } from "../../core/anchors/index.ts";
 import {
   fillPdf,
@@ -21,6 +21,7 @@ import {
   type FillStep,
 } from "../../core/pdf/fill/index.ts";
 import { foldedOurs, isNoteOp, wholeOf, type NoteStep } from "../../core/pdf/notes/index.ts";
+import { signerOf } from "../../core/comments/index.ts";
 import { openObjects, type ObjectDoc } from "../../core/pdf/objects/index.ts";
 import type { PdfModel } from "../../core/pdf/read/index.ts";
 import { ONLY_WRITE } from "./pages.ts";
@@ -177,6 +178,12 @@ export const liveAfter = (start: PdfDraft, applied: FillApplied): FillStep[] => 
   ...applied.plan.items.filter((p) => !p.skipped).map((p) => p.step),
 ];
 
+/** The stamp a turn's notes carry: its date, and the name its actor signs with. */
+export const signedStamp = (ctx: Pick<ApplyContext, "actor" | "stamp">): TurnStamp => ({
+  ...ctx.stamp,
+  author: signerOf(ctx.actor),
+});
+
 export async function applyPdf(
   view: PdfView,
   call: PdfCall,
@@ -190,7 +197,7 @@ export async function applyPdf(
     o.op === "fill" ? [{ op: (ctx.firstOp + k) as OpId, fill: o }] : [],
   );
   const sent: NoteStep[] = call.batch.ops.flatMap((o, k) =>
-    isNoteOp(o) ? [{ op: (ctx.firstOp + k) as OpId, note: o, by: ctx.stamp }] : [],
+    isNoteOp(o) ? [{ op: (ctx.firstOp + k) as OpId, note: o, by: signedStamp(ctx) }] : [],
   );
   const notes = [...view.state.notes, ...sent];
   const applied = fillPdf(

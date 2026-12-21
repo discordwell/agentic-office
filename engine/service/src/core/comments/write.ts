@@ -23,7 +23,7 @@ import { elementRange, spliceXml, tokenizeXml, type XmlSplice } from "../xml/ind
 import { definitionEdits } from "../styles/define.ts";
 import { endsAfterDeletion } from "./end-after.ts";
 import { DURABLE_LIMIT, HexIds, PARA_LIMIT, usedIds } from "./ids.ts";
-import { commentLook } from "./look.ts";
+import { commentLook, initialsOf } from "./look.ts";
 import { keptStart, type KeptStart } from "./visible.ts";
 import { NS } from "./names.ts";
 import { commentPartEdits, type MarkedComment, type NewComment, type PartText } from "./parts.ts";
@@ -106,6 +106,7 @@ function newComment(w: Writer, plan: AddPlan | ReplyPlan, parent: string | null,
   const c: NewComment = {
     id,
     author: w.ctx.stamp.author,
+    initials: initialsOf(w.ctx.actor),
     date: w.ctx.stamp.date,
     text: plan.text,
     paraId: w.para.next(`${seed}:para`),

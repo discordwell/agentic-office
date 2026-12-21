@@ -32,11 +32,13 @@ import {
   type CommentPart,
   type Prefix,
 } from "./names.ts";
-import { initialsOf, type CommentLook } from "./look.ts";
+import type { CommentLook } from "./look.ts";
 
 export interface NewComment {
   readonly id: string;
   readonly author: string;
+  /** The author's initials, "" for none. */
+  readonly initials: string;
   readonly date: string;
   readonly text: string;
   readonly paraId: string;
@@ -96,10 +98,9 @@ function commentXml(c: NewComment, ns: ReturnType<typeof prefixes>, look: Commen
     look.ref === null
       ? ""
       : `<${el("rPr")}><${el("rStyle")} ${el("val")}=${q(look.ref)}/></${el("rPr")}>`;
-  const initials = initialsOf(c.author);
   return (
     `<${el("comment")}${w.decl}${w14.decl} ${el("id")}=${q(c.id)} ${el("author")}=${q(c.author)} ${el("date")}=${q(c.date)}` +
-    `${initials === "" ? "" : ` ${el("initials")}=${q(initials)}`}>` +
+    `${c.initials === "" ? "" : ` ${el("initials")}=${q(c.initials)}`}>` +
     `<${el("p")} ${w14.p}:paraId=${q(c.paraId)}>${pPr}<${el("r")}>${rPr}<${el("annotationRef")}/></${el("r")}>${runs}</${el("p")}>` +
     `</${el("comment")}>`
   );
