@@ -102,8 +102,8 @@ function hides(now: readonly Now[], wasOf: WasOf): Change[] {
 }
 
 const sorted = (problems: readonly Problem[]): Pick<FolderDiff, "problems" | "stays"> => ({
-  problems: problems.filter((q) => q.stays !== true),
-  stays: problems.filter((q) => q.stays === true),
+  problems: problems.filter((q) => q.kept !== true),
+  stays: problems.filter((q) => q.kept === true),
 });
 
 /** `refused`: why each file refused whole is (heads.ts). */

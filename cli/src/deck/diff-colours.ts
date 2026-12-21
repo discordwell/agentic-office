@@ -163,5 +163,5 @@ export const TWO_WORDS = "two `words … on …` on one line: keep one";
 export const coloursStay = (at: At, a: string, base: PieceNode): Problem => ({
   at,
   why: `{${a}} ${factOf(base, WORDS_ON)?.[0] ?? ""}`,
-  stays: true,
+  kept: true,
 });

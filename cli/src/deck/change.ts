@@ -58,7 +58,7 @@ export interface Problem {
   /** A table's frame height the line asks, in inches, which no save writes: no fault where its rows take it after. */
   readonly height?: { readonly table: string; readonly h: number };
   /** No fault: colours the line leaves out, `why` names them, that the piece keeps (diff-colours.ts). */
-  readonly stays?: true;
+  readonly kept?: true;
 }
 
 /** Lines the save read otherwise than typed, which the receipt says. */
