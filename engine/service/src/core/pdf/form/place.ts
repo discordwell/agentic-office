@@ -152,11 +152,16 @@ export class PagePlaces {
     };
     return this.widgets.every((o) => !onBand(o.rect, p.rect) || blank(o));
   }
-  /** The nearest widget before `w` on its band. */
+  /**
+   * The nearest widget before `w` on its band. It starts left of `w`: of two at one place with no width, as a form's
+   * hidden fields, each ends within 2 pt of the other's start, and neither is before the other.
+   */
   previous(w: PlaceWidget): PlaceWidget | null {
     let best: PlaceWidget | null = null;
-    for (const o of this.band(w))
-      if (o.rect.x1 <= w.rect.x0 + 2 && (best === null || o.rect.x1 > best.rect.x1)) best = o;
+    for (const o of this.band(w)) {
+      const before = o.rect.x0 < w.rect.x0 && o.rect.x1 <= w.rect.x0 + 2;
+      if (before && (best === null || o.rect.x1 > best.rect.x1)) best = o;
+    }
     return best;
   }
   /** The parts of the split box `w` belongs to, left to right: same height, each close after the one before. */
