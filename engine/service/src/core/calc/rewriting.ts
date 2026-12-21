@@ -3,7 +3,7 @@
 import type { CellValue } from "@agentic-office/contracts";
 import { columnLetters, quoteSheet, type CellAt, type RangeAt } from "@agentic-office/types";
 import { functionName, type FormulaNode, type Tokens } from "../formula/index.ts";
-import { childrenOf, Places, type CallNode, type Source } from "./sources.ts";
+import { childrenOf, literalValue, Places, type CallNode, type Source } from "./sources.ts";
 
 /** A call as the engine is handed it, or null for the call as it stands. */
 export type Rule = (call: CallNode, r: Rewriting) => string | null;
@@ -18,13 +18,23 @@ export class Rewriting {
   readonly places: Places;
   readonly t: Tokens;
   readonly at: CellAt;
+  /** Whether the formula is a dynamic array, in which a function of one value takes each of several. */
+  readonly array: boolean;
   readonly #rules: ReadonlyMap<string, Rule>;
   #names = 0;
+  #refused: string | null = null;
 
-  constructor(places: Places, t: Tokens, at: CellAt, rules: ReadonlyMap<string, Rule>) {
+  constructor(
+    places: Places,
+    t: Tokens,
+    at: CellAt,
+    array: boolean,
+    rules: ReadonlyMap<string, Rule>,
+  ) {
     this.places = places;
     this.t = t;
     this.at = at;
+    this.array = array;
     this.#rules = rules;
   }
 
@@ -47,6 +57,28 @@ export class Rewriting {
 
   #end(n: FormulaNode): number {
     return this.t.list[n.to - 1]?.end ?? 0;
+  }
+
+  /** Why this formula's value is left for Excel, or null. */
+  get refused(): string | null {
+    return this.#refused;
+  }
+
+  /** The call as it stands, in a formula whose value is left for Excel: no form of the engine's gives it. */
+  refuse(why: string): null {
+    this.#refused ??= why;
+    return null;
+  }
+
+  /** The value written out or typed into the one cell an expression names; null for one worked out. */
+  typed(n: FormulaNode): CellValue | null {
+    const written = literalValue(n, this.t);
+    if (written !== null) return written;
+    const s = this.source(n);
+    if (s?.kind !== "cells" || s.range.top !== s.range.bottom || s.range.left !== s.range.right) return null;
+    const c = this.places.cell(s.range);
+    if (c === null) return { kind: "text", s: "" };
+    return c.role === "own" && c.formula === null ? (c.cached ?? { kind: "text", s: "" }) : null;
   }
 
   /** The cells or the braces an expression of this formula names. */

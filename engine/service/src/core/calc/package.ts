@@ -78,7 +78,8 @@ function formulaCell(
       : "";
   const value = v === null ? "" : `<v>${v.v}</v>`;
   const stored = edits.formulas.get(keyOf(c.at)) ?? f.stored;
-  const text = engineTime(array === "" ? engineText(formulas.formula(stored, c.at)) : stored);
+  const worked = formulas.formula(stored, c.at, array !== "");
+  const text = engineTime(array === "" ? engineText(worked) : worked);
   return `<c r="${ref}"${attrs}${t}${cm}><f${array}>${escapeText(text)}</f>${value}</c>`;
 }
 
@@ -155,11 +156,16 @@ function metadataOf(doc: OpenDocument): Uint8Array | null {
   return b?.ok === true ? b.bytes : null;
 }
 
+/** The package, and the cells no form of the engine's gives Excel's value for, each with why. */
+export interface WrittenPackage extends CalcPackage {
+  readonly refused: ReadonlyMap<string, string>;
+}
+
 export function writeCalcPackage(
   doc: OpenDocument,
   model: WorkbookModel,
   edits: PackageEdits = NO_EDITS,
-): CalcPackage {
+): WrittenPackage {
   const strings = new StringTable();
   const formulas = new EngineFormulas(model);
   const files: Record<string, Uint8Array> = {};
@@ -199,5 +205,6 @@ export function writeCalcPackage(
     bytes: zipSync(files, { level: 0 }),
     sheets: [...model.sheets, ...edits.probes].map((s) => ({ key: s.key, name: s.name })),
     formulaCells,
+    refused: formulas.refused,
   };
 }

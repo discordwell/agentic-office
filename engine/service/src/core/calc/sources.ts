@@ -4,7 +4,7 @@ import type { CellValue } from "@agentic-office/contracts";
 import type { CellAt, RangeAt } from "@agentic-office/types";
 import type { FormulaNode, SheetNames, Tokens } from "../formula/index.ts";
 import { refOf } from "../formula/read.ts";
-import type { WorkbookModel } from "../sml/index.ts";
+import type { CellModel, WorkbookModel } from "../sml/index.ts";
 import { sheetNamesOf } from "./affected.ts";
 import { rangeOf } from "./ranges.ts";
 
@@ -130,6 +130,11 @@ export class Places {
     const k = x.kind === "leaf" ? t.list[x.from] : undefined;
     const ref = k?.kind === "ref" ? refOf(k, this.#names) : null;
     return ref === null || ref === "unread" ? null : rangeOf(this.model, this.#names, ref, at);
+  }
+
+  /** The first cell of a range as the workbook holds it, null for one it holds none of. */
+  cell(r: RangeAt): CellModel | null {
+    return this.model.sheets.find((s) => s.key === r.sheet)?.cells.get(r.top, r.left) ?? null;
   }
 
   /** Whether the expression is several cells, or works with several outside a call of its own. */

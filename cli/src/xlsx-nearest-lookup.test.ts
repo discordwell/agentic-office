@@ -3,12 +3,13 @@
 // a cell of another kind, takes the last of equal values and reads an empty cell it looks for as 0; and in a list out
 // of order what it gives depends on where its search lands, so such a cell stores no value and the receipt names it.
 import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bookFile } from "./testing/books.ts";
-import { removeCopies, written } from "./testing/files.ts";
+import { removeCopies } from "./testing/files.ts";
+import { typedFormulas } from "./testing/typed-formulas.ts";
 import { modelOf } from "./xlsx/layout.ts";
 
 afterEach(removeCopies);
@@ -53,24 +54,6 @@ const TABLE = [
   "O5: 100",
 ];
 
-/** What each formula, typed into column E of a new workbook that holds the table, stores; null for no value. */
-async function typed(formulas: readonly string[]): Promise<{ values: unknown[]; receipt: string }> {
-  const file = join(dirname(written("seed.txt", new Uint8Array())), "Postage.xlsx");
-  expect((await runAo(["new", file], NO_RENDERER)).exit).toBe(0);
-  const lines = [...TABLE, ...formulas.map((f, i) => `E${i + 1}: =${f}`)];
-  writeFileSync(join(`${file}.ao`, "sheets/Sheet1.md"), `# Sheet1\n${lines.join("\n")}\n`);
-  const saved = await runAo(["save", file], NO_RENDERER);
-  expect(saved.exit, saved.text).toBe(0);
-  const m = modelOf(new Uint8Array(readFileSync(file)));
-  if (typeof m === "string") throw new Error(m);
-  const values = formulas.map((_, i) => {
-    const v = m.model.sheets[0]?.cells.get(i + 1, 5)?.cached ?? null;
-    if (v === null) return null;
-    return v.kind === "number" ? v.n : v.kind === "text" ? v.s : v.kind === "bool" ? v.b : v.e;
-  });
-  return { values, receipt: saved.text };
-}
-
 describe("a lookup of the nearest value typed new", () => {
   it.each<readonly [string, string, number | string]>([
     ["VLOOKUP over whole columns", "VLOOKUP(350,A:B,2,TRUE)", 1.9],
@@ -92,12 +75,12 @@ describe("a lookup of the nearest value typed new", () => {
     ["the last number of a column out of order", "LOOKUP(9.99E+307,O:O)", 100],
     ["a value every row out of order is past", "MATCH(-5,O2:O5,1)", "#N/A"],
   ])("%s", async (_, formula, value) => {
-    const { values, receipt } = await typed([formula]);
+    const { values, receipt } = await typedFormulas(TABLE, [formula]);
     expect(values, receipt).toEqual([value]);
   });
 
   it("stores none over a list out of order, by name, but in a branch IF does not take", async () => {
-    const { values, receipt } = await typed([
+    const { values, receipt } = await typedFormulas(TABLE, [
       "MATCH(300,O2:O5,1)",
       'IF(Z1="","none",MATCH(300,O2:O5,1))',
       "MATCH(300,O2:O5,0)",

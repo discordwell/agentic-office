@@ -2,7 +2,13 @@
 // IronCalc may read otherwise than Excel (reading-pass.ts), the engine evaluates it again with Excel's reading of each
 // such text written in place of the conversion, until the texts settle or the deadline passes. The open check, a
 // save's recalculation, the work-out of a file changed outside the tools and the session's check all evaluate here.
-import type { CalcOutcome, Calculator, EngineValue, OpenDocument } from "@agentic-office/contracts";
+import type {
+  CalcOutcome,
+  CalcPackage,
+  Calculator,
+  EngineValue,
+  OpenDocument,
+} from "@agentic-office/contracts";
 import type { SheetKey } from "@agentic-office/types";
 import type { CellModel, WorkbookModel } from "../sml/index.ts";
 import { allCells, keyOf } from "./cells.ts";
@@ -174,11 +180,12 @@ async function withTexts(
   calculator: Calculator,
   doc: OpenDocument,
   b: BookReading,
+  first: CalcPackage,
   deadlineMs: number,
 ): Promise<Worked> {
   const started = performance.now();
   const { model } = b;
-  let outcome = await calculator.evaluate(writeCalcPackage(doc, model), deadlineMs);
+  let outcome = await calculator.evaluate(first, deadlineMs);
   if (!outcome.ok) return { outcome, texts: [], swaps: new Map() };
   let sent = NOTHING_SENT;
   for (let more = 0; ; more++) {
@@ -224,7 +231,8 @@ export async function evaluateBook(
 ): Promise<BookEvaluation> {
   const started = performance.now();
   const b = readingOf(model);
-  const { outcome, texts, swaps } = await withTexts(calculator, doc, b, deadlineMs);
+  const pkg = writeCalcPackage(doc, model);
+  const { outcome, texts, swaps } = await withTexts(calculator, doc, b, pkg, deadlineMs);
   if (!outcome.ok) return { outcome, texts };
   const first = decideLookups(b, outcome, () => undefined);
   let { notComputed } = first;
@@ -241,9 +249,7 @@ export async function evaluateBook(
       told.ok ? told.values.get(sent.where.get(id) ?? "") : undefined;
     notComputed = decideLookups(b, outcome, probe).notComputed;
   }
-  if (notComputed.size === 0) return { outcome, texts };
-  return {
-    outcome: { ...outcome, unsupported: new Map([...outcome.unsupported, ...notComputed]) },
-    texts: texts.filter((t) => !notComputed.has(t.at)),
-  };
+  if (notComputed.size + pkg.refused.size === 0) return { outcome, texts };
+  const unsupported = new Map([...outcome.unsupported, ...pkg.refused, ...notComputed]);
+  return { outcome: { ...outcome, unsupported }, texts: texts.filter((t) => !unsupported.has(t.at)) };
 }
