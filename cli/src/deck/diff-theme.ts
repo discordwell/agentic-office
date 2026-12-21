@@ -10,7 +10,7 @@ export interface ThemeColours {
   readonly colours: ReadonlyMap<string, string>;
 }
 
-const THEME = /^theme ".*?"(?:\(master "(.*)", \d+ slides?\))?: /u;
+const THEME = /^theme ".*?"(?: \(master "(.*)", \d+ slides?\))?: /u;
 const COLOURS = /^colours: (.*)$/u;
 const HEX = /^#?([0-9A-Fa-f]{6})$/u;
 
