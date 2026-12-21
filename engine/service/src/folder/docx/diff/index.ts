@@ -10,6 +10,7 @@ import type {
   FolderNote,
   FolderProblem,
   FolderSwitches,
+  LineAt,
 } from "@agentic-office/contracts/folder";
 
 import { baseView, type BaseView } from "./base.ts";
@@ -132,7 +133,7 @@ export function diffFolder(
   fence(view, now, out, new Set(spaced ? [STYLES_FILE] : []));
   const first = out.problems.length;
   const notes = readNotes(view, now, sw.notes === "edit" && sw.expressible.has("insert_note"));
-  const used = new Set<string>();
+  const used = new Map<string, LineAt>();
   const outlinedLines: Outlined = new Map();
   const elsewhere = heldAtoms(view, now);
   const quotes = sw.voice === "ao" ? quoteKinds(base) : null;
@@ -159,6 +160,11 @@ export function diffFolder(
     if (into !== out) passNotes(view, into, now, out, notes.dropped);
   }
   unreferenced(notes, used, out);
+  // A new note's notes.md lines save with the line that holds its [^N], or wait with it.
+  for (const [token, note] of notes.fresh) {
+    const on = used.get(token);
+    if (on !== undefined) for (const at of note.at) places.ride(at, on);
+  }
   ownMade(view, out);
   holdSources(view, now, out);
   if (spaced) {

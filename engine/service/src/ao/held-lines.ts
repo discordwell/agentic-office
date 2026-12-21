@@ -91,9 +91,18 @@ export function heldLines(
       : [
           `- also left as you wrote them, since they go in with a line named above: ${where.join("; ")}`,
         ]),
+    ...remarkedNotes(r.marks ?? []),
     ...keptDeletions(r.held, wasOf),
   ];
 }
+
+/** The note marks of the lines left as written that a note of the saved file took the number of, as they read now. */
+const remarkedNotes = (marks: NonNullable<Partial["marks"]>): string[] =>
+  marks.length === 0
+    ? []
+    : [
+        `- in those lines ${marks.map((m) => `${m.was} is now ${m.reads}`).join(", ")}, as the saved file's notes took the old numbers`,
+      ];
 
 /**
  * The lines the agent took out that a held place kept in the document, by the file they were in (and the receipt

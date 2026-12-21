@@ -13,6 +13,7 @@ import type {
 } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
 import { END_LINE, readContent } from "../docx/parse/line.ts";
+import { remarked } from "../docx/note-marks.ts";
 import { withText } from "./file.ts";
 import { fileText, groupsOf, type Group } from "./groups.ts";
 
@@ -74,9 +75,14 @@ export function renumbered(before: FolderBase, after: FolderBase): Map<string, s
   return out;
 }
 
-/** A group's ↳ lines with each thread number in `numbers` given its new number. */
-const renamed = (g: Group, numbers: ReadonlyMap<string, string>): Group => ({
+/** A group's ↳ lines with each thread number in `numbers` given its new number, its own lines each note mark in `marks`. */
+const renamed = (
+  g: Group,
+  numbers: ReadonlyMap<string, string>,
+  marks: ReadonlyMap<string, string>,
+): Group => ({
   ...g,
+  lines: g.lines.map((l) => remarked(l, marks)),
   attach: g.attach.map((l) =>
     l.replace(/^(\s*↳ [a-z]+ #)(\d+)(?= |:)/u, (all, head: string, n: string) => {
       const now = numbers.get(n);
@@ -143,7 +149,7 @@ function keptAt(file: string, out: readonly Group[], mine: ReadonlySet<Group>): 
  * `rendered`: the draft's folder after the save. `agent`: each file as the agent left it. `lines`: the agent's lines
  * the save did not write, as "file:line". `held`: the blocks those lines stand for, which leave the rendering.
  * `made`: the block each saved line with no anchor stands for (madeBlocks, and the diff's pairings). `numbers`: each
- * thread's new number (renumbered).
+ * thread's new number (renumbered). `marks`: each note mark's that reads otherwise now (held-notes.ts).
  */
 export function keepUnsaved(
   rendered: readonly FolderFile[],
@@ -152,6 +158,7 @@ export function keepUnsaved(
   held: ReadonlySet<AnchorId>,
   made: ReadonlyMap<string, AnchorId> = new Map(),
   numbers: ReadonlyMap<string, string> = new Map(),
+  marks: ReadonlyMap<string, string> = new Map(),
 ): Kept {
   const at = new Map<string, number>();
   const files = rendered.map((f) => {
@@ -161,7 +168,7 @@ export function keepUnsaved(
     const drawn = new Set(groups.flatMap((g) => (g.anchor === null ? [] : [g.anchor])));
     const unsaved = unsavedOf(mine, f.path, lines, held, drawn, made).map((p) => ({
       ...p,
-      group: renamed(p.group, numbers),
+      group: renamed(p.group, numbers, marks),
     }));
     if (unsaved.length === 0 && !groups.some((g) => g.anchor !== null && held.has(g.anchor)))
       return f;

@@ -21,6 +21,7 @@ import {
 import { foldMap } from "@agentic-office/contracts/fold";
 import { builtBody, differLine, openText, recordedAs } from "@agentic-office/contracts/results";
 import type { AnchorId, ChangeMode } from "@agentic-office/types";
+import { remarked } from "../docx/note-marks.ts";
 import { lineOf } from "../docx/plan/lines.ts";
 import { unshownOf, wholeSpans } from "./after.ts";
 import { changeLines, decidedLines, refitLines, type LineFacts } from "./lines.ts";
@@ -47,6 +48,10 @@ export interface SaveFacts {
   readonly keptAt?: ReadonlyMap<string, number>;
   /** After a partial save: its refused lines kept on another line, under their style's new marker. */
   readonly moved?: readonly MovedLine[];
+  /** After a partial save: each note mark of the lines it kept that reads otherwise now, by the mark as written. */
+  readonly marks?: ReadonlyMap<string, string>;
+  /** After a partial save: the notes.md lines of the new notes that wait with the line that holds their mark. */
+  readonly waiting?: readonly LineAt[];
   /** The committed version as the agent reads it, "2" for a document's second version; the door knows it. */
   readonly version: string | null;
   /** How the session writes, from the document's view: what a save with no receipt is tracked as. */
@@ -316,13 +321,17 @@ function saidNow(said: string, file: string, now: (at: LineAt) => LineAt): strin
 
 /**
  * A partial save's problems and held lines at the lines the folder now holds them on (keptAt), with the lines their
- * words name; a refused deletion's problem names the base's line, which the folder no longer shows, and stays.
+ * words name and its note marks as they read there; a refused deletion's problem names the base's line, which the folder
+ * no longer shows, and stays.
  */
 function nowAt(f: SaveFacts, r: Extract<SaveResult, { outcome: "partial" }>) {
   const now = (at: LineAt): LineAt => {
     const line = f.keptAt?.get(`${at.file}:${at.line}`);
     return line === undefined ? at : { ...at, line };
   };
+  const marks = f.marks ?? new Map<string, string>();
+  const read = (text: string): string => remarked(text, marks);
+  const waiting = f.waiting ?? [];
   const deletions = new Set(
     r.changes.flatMap((o) =>
       o.state === "refused" && f.changes[o.change]?.c === "deleted" ? [o.problem] : [],
@@ -332,9 +341,18 @@ function nowAt(f: SaveFacts, r: Extract<SaveResult, { outcome: "partial" }>) {
     problems: r.problems.map((p, k) =>
       p.at === null || deletions.has(k)
         ? p
-        : { ...p, at: now(p.at), said: saidNow(p.said, p.at.file, now) },
+        : {
+            ...p,
+            at: now(p.at),
+            said: read(saidNow(p.said, p.at.file, now)),
+            wrote: p.wrote === null ? null : read(p.wrote),
+            instead: p.instead === null ? null : read(p.instead),
+          },
     ),
-    held: heldOf(f, r.changes).map((h) => ("lines" in h ? { lines: h.lines.map(now) } : h)),
+    held: [...heldOf(f, r.changes), ...(waiting.length === 0 ? [] : [{ lines: waiting }])].map(
+      (h) => ("lines" in h ? { lines: h.lines.map(now) } : h),
+    ),
+    ...(marks.size === 0 ? {} : { marks: [...marks].map(([was, reads]) => ({ was, reads })) }),
   };
 }
 

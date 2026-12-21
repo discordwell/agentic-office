@@ -127,7 +127,10 @@ export class Places {
     for (const at of rest) this.union(this.line(first), this.line(at));
   }
 
-  /** A styles.md line whose style is written through the new lines at `withLine`: it saves with them or waits. */
+  /**
+   * A line written through the line at `withLine`, a style's styles.md line through its new lines or a new note's
+   * notes.md line through the line that holds its [^N]: it saves with it or waits.
+   */
   ride(row: LineAt, withLine: LineAt): void {
     this.ofLine.set(lineKey(row), this.line(withLine));
   }

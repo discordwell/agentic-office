@@ -67,6 +67,7 @@ export async function readFolder(st: SessionState, d: DocFolder): Promise<ReadDo
   if (made !== undefined && notes && !lines.has(NOTES_FILE)) {
     const r = readFolderFile(folderFile(NOTES_FILE, "", null), made.text);
     lines.set(NOTES_FILE, r.lines);
+    agent.set(NOTES_FILE, made.text);
     parsed.push(...r.problems);
   }
   const tracked = d.header.mode === "tracked";

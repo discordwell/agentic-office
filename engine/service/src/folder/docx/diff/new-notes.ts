@@ -131,9 +131,14 @@ const unread = (said: string): Refusal => ({
 /**
  * Each body line's new notes read off it, in its entry's `notes`, and the [^n] of each note deleted in notes.md
  * taken out of the line that holds it. A line whose new note cannot be written is refused whole. `used`: the new notes a
- * line refers to, a refused line's too, which unreferenced() then leaves alone.
+ * line refers to and that line, a refused line's too, which unreferenced() then leaves alone.
  */
-export function readNoteRefs(seq: Seq, read: NotesRead, used: Set<string>, out: Sink): void {
+export function readNoteRefs(
+  seq: Seq,
+  read: NotesRead,
+  used: Map<string, LineAt>,
+  out: Sink,
+): void {
   if (seq.group === NOTES_FILE) {
     const kept = seq.entries.filter((e) => !read.lines.has(lineKey(e.line.at)));
     seq.entries.splice(0, seq.entries.length, ...kept);
@@ -144,8 +149,9 @@ export function readNoteRefs(seq: Seq, read: NotesRead, used: Set<string>, out: 
   const fresh = new Set(read.fresh.keys());
   for (const e of seq.entries) {
     const tokens = e.line.kind === "block" ? e.line.text.filter((t) => isNote(t, fresh)) : [];
-    const seen = new Set(used);
-    for (const t of tokens) if (t.t === "atom") used.add(t.token);
+    const seen = new Set(used.keys());
+    for (const t of tokens)
+      if (t.t === "atom" && !used.has(t.token)) used.set(t.token, e.line.at);
     if (e.refused) continue;
     dropRefs(e, read.dropped);
     if (e.line.kind !== "block" || tokens.length === 0) continue;
@@ -211,7 +217,11 @@ export const noteOps = (refs: readonly NoteRef[] | undefined, anchor: AnchorId):
   }));
 
 /** Each new note no body line refers to, and each whose words cannot be written: told on its first line in notes.md. */
-export function unreferenced(read: NotesRead, used: ReadonlySet<string>, out: Sink): void {
+export function unreferenced(
+  read: NotesRead,
+  used: ReadonlyMap<string, LineAt>,
+  out: Sink,
+): void {
   for (const [token, note] of read.fresh) {
     const mark = atomText(token);
     const said = used.has(token)

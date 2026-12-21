@@ -17,7 +17,9 @@ import { lineOf, opLines, type FolderPlan } from "../docx/plan/index.ts";
 import type { SaveFacts } from "../results/index.ts";
 import type { AppliedDoc } from "./apply.ts";
 import { keptStyles, STYLES_FILE } from "../docx/diff/index.ts";
+import { NOTES_FILE } from "../docx/parse/file.ts";
 import { withText } from "./file.ts";
+import { heldMarks } from "./held-notes.ts";
 import { keepUnsaved, madeBlocks, renumbered } from "./keep.ts";
 import { keyOf } from "./key.ts";
 import { leftPointing } from "./pointing.ts";
@@ -45,6 +47,8 @@ interface KeptFolder {
   readonly files: readonly FolderFile[];
   readonly at: ReadonlyMap<string, number>;
   readonly moved: readonly MovedLine[];
+  /** Each note mark of the kept lines that reads otherwise now, by the mark as written. */
+  readonly marks: ReadonlyMap<string, string>;
 }
 
 /**
@@ -58,6 +62,7 @@ function keptFolder(
   anchors: ReadonlySet<AnchorId>,
   problems: readonly FolderProblem[],
 ): KeptFolder {
+  const marks = heldMarks(d.agent, lines, w.before, w.rendered.base);
   const kept = keepUnsaved(
     w.rendered.files,
     d.agent,
@@ -65,6 +70,7 @@ function keptFolder(
     anchors,
     new Map([...d.places.kept, ...madeBlocks(w.read.changes, w.plan.byChange, w.applied.receipts)]),
     renumbered(w.before, w.rendered.base),
+    marks,
   );
   const at = new Map(kept.at);
   const moved: MovedLine[] = [];
@@ -87,8 +93,15 @@ function keptFolder(
     }
     return withText(f, s.text);
   });
-  return { files, at, moved };
+  return { files, at, moved, marks };
 }
+
+/** The notes.md lines of new notes the save did not write. */
+const noteLinesIn = (d: ReadDoc, held: ReadonlySet<string>): LineAt[] =>
+  (d.lines.get(NOTES_FILE) ?? []).flatMap((l) => {
+    const key = `${l.at.file}:${l.at.line}`;
+    return d.newNotes.lines.has(key) && held.has(key) ? [l.at] : [];
+  });
 
 /** One document the save wrote to. */
 interface Written {
@@ -178,6 +191,8 @@ export async function partialLanded(
       files,
       at: kept?.at ?? new Map<string, number>(),
       moved: kept?.moved ?? [],
+      marks: kept?.marks ?? new Map<string, string>(),
+      waiting: noteLinesIn(d, part.lines[i] ?? new Set()),
       kept: part.kept[i] ?? [],
       problems,
     };
@@ -240,6 +255,8 @@ export async function partialLanded(
       agent: x.d.agent,
       keptAt: x.at,
       moved: x.moved,
+      marks: x.marks,
+      waiting: x.waiting,
       version: null,
       mode: x.d.doc.header.mode,
       author: x.d.doc.header.editAuthor,

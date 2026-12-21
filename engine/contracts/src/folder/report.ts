@@ -178,6 +178,8 @@ export type SaveReport =
       readonly held: readonly Held[];
       /** The refused lines the folder holds on their style's line, under another marker than the agent wrote. */
       readonly moved?: readonly MovedLine[];
+      /** The note marks on the lines not written that read otherwise in the folder now: "[^3]" is "[^5]". */
+      readonly marks?: readonly { readonly was: string; readonly reads: string }[];
       /** The tables whose last two rows the save kept together, by its own rule and not as a change. */
       readonly kept?: readonly AnchorId[];
       readonly unshown?: readonly Unshown[];
