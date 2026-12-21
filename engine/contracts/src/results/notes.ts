@@ -198,7 +198,11 @@ function lookText(n: LookNote): string {
         n.own === undefined || n.own === 0
           ? "except where one sets its own"
           : `except the ${plural(n.own, "paragraph")} that set a font or size of their own, which keep it (doc.format "run" with \`clear\` takes it off)`;
-      return `note: style "${n.style}": ${changes}; its ${plural(n.paragraphs, "paragraph")} in the body follow, ${own}. Word has no tracked form for a style, so this was written directly`;
+      const body = `${plural(n.paragraphs, "paragraph")} in the body`;
+      const some = n.paragraphs > 0 ? `${n.margins}` : plural(n.margins ?? 0, "paragraph");
+      const margins = n.margins === undefined ? [] : [`${some} in the headers and footers`];
+      const where = [...(n.paragraphs > 0 || n.margins === undefined ? [body] : []), ...margins];
+      return `note: style "${n.style}": ${changes}; its ${where.join(" and ")} follow, ${own}. Word has no tracked form for a style, so this was written directly`;
     }
     case "style_first_use":
       return firstUseText(

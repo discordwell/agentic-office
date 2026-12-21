@@ -1,5 +1,6 @@
-// styles.md: the paragraph styles the body's lines and its cells' paragraphs have, each with its look and count; the
-// style a line with no tag has, per marker; the tables' styles; and every line formatted by hand.
+// styles.md: the paragraph styles the body's lines, its cells' paragraphs and the headers' and footers' paragraphs
+// have, each with its look and count; the style a line with no tag has, per marker; the tables' styles; and every line
+// formatted by hand.
 import type { Mark, ProjectedBlock, TextBlock } from "@agentic-office/contracts";
 import type { LineAt } from "@agentic-office/contracts/folder";
 import { plural } from "@agentic-office/contracts/view";
@@ -98,6 +99,25 @@ function tagRows(lines: readonly TextBlock[], facts: StylesFacts): string[] {
   const styles = [...new Set(tagged.map((b) => b.style))];
   return styles.map((style) => {
     const n = tagged.filter((b) => b.style === style).length;
+    const look = lookWords(facts.looks.get(style), facts.voice === "ao");
+    return `${pad(`[${style}]`)}${[...look, plural(n, "line")].join(" · ")}`;
+  });
+}
+
+/** A header's or footer's paragraph: its style is the file's as a body line's is, and a save spaces it so. */
+export const inMargin = (b: ProjectedBlock): boolean =>
+  b.scope.startsWith("hdr") || b.scope.startsWith("ftr");
+
+/** A row for each style the headers' and footers' paragraphs have that no body line shows, by its tag. */
+function marginRows(
+  blocks: readonly ProjectedBlock[],
+  shown: ReadonlySet<string>,
+  facts: StylesFacts,
+): string[] {
+  const texts = blocks.filter((b): b is TextBlock => "text" in b && inMargin(b));
+  const styles = [...new Set(texts.map((b) => b.style))].filter((s) => !shown.has(s));
+  return styles.map((style) => {
+    const n = texts.filter((b) => b.style === style).length;
     const look = lookWords(facts.looks.get(style), facts.voice === "ao");
     return `${pad(`[${style}]`)}${[...look, plural(n, "line")].join(" · ")}`;
   });
@@ -204,6 +224,7 @@ export function renderStyles(facts: StylesFacts): string {
     facts.voice === "ao" ? LOOK_LINE_AO : LOOK_LINE,
     ...defaultRows(lines, facts),
     ...tagRows(lines, facts),
+    ...marginRows(facts.blocks, new Set(lines.map((b) => b.style)), facts),
     ...tableRows(body, facts),
     ...((facts.unused ?? []).length === 0
       ? []

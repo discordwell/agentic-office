@@ -127,6 +127,8 @@ export type ReceiptNote =
       readonly after: ParaFacts;
       /** The paragraphs of the style in the body. */
       readonly paragraphs: number;
+      /** Those in the headers and footers, where there are any. */
+      readonly margins?: number;
       /**
        * Its face before and after, as "Calibri 11 pt", when the format set one; and how many of its paragraphs keep a
        * font or size of their own (one font).
@@ -336,6 +338,7 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     before: ParaFactsSchema,
     after: ParaFactsSchema,
     paragraphs: z.number().int().min(0),
+    margins: opt(z.number().int().min(1)),
     face: opt(z.strictObject({ before: z.string(), after: z.string() })),
     own: opt(z.number().int().min(0)),
   }),

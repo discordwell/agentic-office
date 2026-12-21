@@ -14,6 +14,7 @@ import {
 } from "@agentic-office/types";
 import { languageSlot, type LanguageSlot } from "../../../core/styles/slots.ts";
 import { isPropertiesLine } from "../render/properties.ts";
+import { inMargin } from "../render/styles.ts";
 import { BORDER_WORDS } from "../render/look-words.ts";
 import { BY_HAND, byHandEdited } from "./by-hand.ts";
 import { problem, readOnly } from "./problems.ts";
@@ -251,6 +252,9 @@ const KEPT_BY_NONE = (style: string): string =>
 const TWO_LINES = (style: string, line: number): string =>
   `styles.md line ${line} spaces ${style} too, otherwise: a style's lines take one spacing, so write it the same on both.`;
 
+const SHOWN = (style: string, line: number): string =>
+  `styles.md line ${line} is the style ${style}'s: write its new look there, and delete this one.`;
+
 type FormatChange = Extract<FolderChange, { c: "format" }>;
 
 const lookKey = (r: Row): string => JSON.stringify([r.spacing, r.face, r.ink, languagesOf(r, r)]);
@@ -260,6 +264,9 @@ export interface StylesDiff {
   readonly problems: readonly FolderProblem[];
   readonly notes?: readonly FolderNote[];
 }
+
+/** A body line's paragraph before a cell's, a cell's before a header's or footer's: the one a style's op names. */
+const rank = (b: TextBlock): number => (inMargin(b) ? 2 : b.inCell !== null ? 1 : 0);
 
 /** The first paragraph of `style` no body change touches; null when every one is touched, undefined with none. */
 function heldOf(
@@ -301,6 +308,28 @@ function rowOutcome(
 }
 
 /**
+ * The lines no line of the file's styles.md stands for, each refused: one for a style another line shows names that
+ * line, which takes its look; one for a style no line shows waits, as its style has no paragraph the file had.
+ */
+function addedRows(had: readonly Row[], now: readonly Row[]): FolderProblem[] {
+  const left = [...had];
+  return now.flatMap((r) => {
+    const k = left.findIndex((h) => h.key === r.key && h.style === r.style);
+    if (k >= 0) {
+      left.splice(k, 1);
+      return [];
+    }
+    const at = { file: STYLES_FILE, line: r.line };
+    if (!had.some((h) => h.style === r.style))
+      return [problem(readOnly(KEPT_BY_NONE(r.style)), at, r.text, null)];
+    // A style whose own line went: diffStyles refuses that line.
+    const shown = now.find((n) => n !== r && n.style === r.style);
+    if (shown === undefined) return [];
+    return [problem(readOnly(SHOWN(r.style, shown.line)), at, r.text, null)];
+  });
+}
+
+/**
  * The style changes styles.md asks for against the base's, or the problems that refuse it. `touched`: the paragraphs
  * this save's body changes delete, restyle or list, which cannot name their style's spacing: the op would land on the
  * style they take, or on no block. A style shows on one line per marker, as Normal on "no marker" and on "-": one op
@@ -318,9 +347,12 @@ export function diffStyles(
   const spaced = new Map<string, Row>();
   const problems: FolderProblem[] = [];
   const texts = [...base.blocks.values()]
-    .flatMap(({ block }) => ("text" in block && block.scope === "body" ? [block] : []))
-    .sort((a, b) => Number(a.inCell !== null) - Number(b.inCell !== null));
-  for (const row of rowsOf(was)) {
+    .flatMap(({ block }) =>
+      "text" in block && (block.scope === "body" || inMargin(block)) ? [block] : [],
+    )
+    .sort((a, b) => rank(a) - rank(b));
+  const had = rowsOf(was);
+  for (const row of had) {
     const now = nowRows.find((r) => r.key === row.key && r.style === row.style);
     if (now?.text === row.text) continue;
     const out = rowOutcome(row, now, heldOf(texts, row.style, touched), spaced.get(row.style));
@@ -330,13 +362,7 @@ export function diffStyles(
       changes.push(out);
     } else problems.push(out);
   }
-  // A line for a style the file's lines showed no line of: its style has no paragraph the file had, so it waits.
-  const had = rowsOf(was);
-  for (const row of nowRows)
-    if (!had.some((r) => r.style === row.style))
-      problems.push(
-        problem(readOnly(KEPT_BY_NONE(row.style)), { file: STYLES_FILE, line: row.line }, row.text, null),
-      );
+  problems.push(...addedRows(had, nowRows));
   const props = propertiesOutcome(STYLES_FILE, was, text, texts[0]?.anchor);
   if (props !== null && "c" in props) changes.push(props);
   else if (props !== null) problems.push(props);

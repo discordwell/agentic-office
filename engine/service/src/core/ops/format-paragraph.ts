@@ -325,6 +325,9 @@ export function resolveParagraph(
   };
   const base = sheet.byId.get(style)?.basedOn ?? null;
   const body = c.wdoc.stories.find((s) => s.scope === "body")?.blocks ?? [];
+  const margins = c.wdoc.stories
+    .filter((s) => s.scope.startsWith("hdr") || s.scope.startsWith("ftr"))
+    .reduce((k, s) => k + count(s.blocks, style, sheet), 0);
   return {
     ok: true,
     value: formatPlan(op, index, t, n, p, {
@@ -336,6 +339,7 @@ export function resolveParagraph(
           before: paraFacts(styled),
           after: paraFacts(applied(styled, set)),
           paragraphs: count(body, style, sheet),
+          ...(margins === 0 ? {} : { margins }),
           ...(said.length === 0
             ? {}
             : {
