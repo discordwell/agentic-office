@@ -15,8 +15,10 @@ import {
   parseSlide,
   SIZE_KEY,
   sizeOf,
+  unnumbered,
   widthsFact,
   type InchBox,
+  type ParaNode,
   type PieceNode,
   type SlideDoc,
 } from "@agentic-office/service/ao/deck";
@@ -27,7 +29,8 @@ import { wordsOf as lineWords } from "./diff-row.ts";
 import { chartLookUnheld, formatUnheld, isChartLook } from "./held-look.ts";
 import { asWritten } from "./placeholders.ts";
 import { formLine } from "./placeholder-form.ts";
-import { BULLET, bulletGiven, bulletTaken } from "./diff-paras.ts";
+import { BULLET, bulletGiven } from "./diff-paras.ts";
+import { bulletHeld } from "./held-bullet.ts";
 
 /** Where the save's lines are read: the agent's files, the base they were laid out from, the file laid out now. */
 export interface ReadBack {
@@ -130,12 +133,7 @@ const boxText = (b: InchBox | null): string =>
     ? "no box"
     : `x ${b.x.toFixed(2)} y ${b.y.toFixed(2)} w ${b.w.toFixed(2)} h ${b.h.toFixed(2)}`;
 
-interface Para {
-  readonly box: string | null;
-  readonly anchor: string | null;
-  readonly text: string;
-  readonly level: number;
-}
+type Para = ParaNode & { readonly box: string | null };
 
 /** Every paragraph of a slide, with the box it sits in: a piece's anchor or the notes'. */
 const parasOf = (doc: SlideDoc): Para[] => [
@@ -230,8 +228,12 @@ function paraHeld(s: Sides, box: string | null, x: Para): Found {
   const all = parasOf(s.disk);
   if (x.anchor === null) {
     const fresh = all.filter((y) => isNew(s, y.anchor) && (box === null || y.box === box));
-    const hit = fresh.find((y) => words(x.text, y.text, s.unmarked).holds);
-    return hit === undefined ? not(null) : words(x.text, hit.text, s.unmarked);
+    // A number typed before the words is the line's number where its place draws one, its words elsewhere.
+    for (const said of new Set([x.text, unnumbered(x)])) {
+      const hit = fresh.find((y) => words(said, y.text, s.unmarked).holds);
+      if (hit !== undefined) return words(said, hit.text, s.unmarked);
+    }
+    return not(null);
   }
   const d = all.find((y) => y.anchor === x.anchor);
   if (d === undefined) return not(null);
@@ -456,10 +458,8 @@ function heldOne(
   if (c.tool === "deck.slides" && "move" in c.op) return movedHeld(r, c);
   // A deleted ⚑ line's change names the base's line, where the agent's file holds another unit.
   if (c.at.line === null || "match" in c.op) return HELD;
-  const bullet = bulletGiven(c);
-  if (bullet !== null) return is(knownOf(r.disk.base).bullets.has(bullet), "no bullet");
-  const taken = bulletTaken(c);
-  if (taken !== null) return is(!knownOf(r.disk.base).bullets.has(taken), "its bullet");
+  const bullet = bulletHeld(c, knownOf(r.disk.base).bullets);
+  if (bullet !== null) return is(bullet.holds, bullet.now);
   if (c.at.file === "deck.md") return propsHeld(r, c.at.line);
   if (c.at.file === "theme.md") return themeHeld(r, c);
   const text = r.agent.get(c.at.file);

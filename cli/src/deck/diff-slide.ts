@@ -4,7 +4,7 @@
 import { allPieces, type PieceNode, type SlideDoc, type Stray } from "@agentic-office/service/ao/deck";
 import { change, q, unanchored, type Change, type Problem } from "./change.ts";
 import { blockLines, newBlocks } from "./blocks.ts";
-import { boxChanges, keptInOrder, type ParaBase } from "./diff-paras.ts";
+import { boxChanges, bulletAsked, keptInOrder, type ParaBase } from "./diff-paras.ts";
 import { pieceChanges, type PieceCtx } from "./diff-piece.ts";
 import { COMES, FOOT, relaidWhy, standsWhy } from "./comes.ts";
 import { misplaced } from "./misplaced.ts";
@@ -243,7 +243,7 @@ function placeholderFill(
   }
   const blocks = [
     ...(p.text === null || p.text === "" ? [] : [{ text: p.text, level: 1 }]),
-    ...p.paras.map((x) => ({ text: x.text, level: x.level })),
+    ...p.paras.map((x) => ({ text: x.text, level: x.level, ...bulletAsked(x, c.paras) })),
   ];
   return [
     change(
@@ -388,6 +388,7 @@ export function parasOf(
             level: x.level,
             index,
             drawn: bullets.has(x.anchor),
+            number: x.number,
           });
       });
     for (const p of allPieces(doc.pieces)) add(p.anchor ?? "", p.paras);

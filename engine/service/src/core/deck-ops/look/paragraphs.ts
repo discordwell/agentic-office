@@ -4,10 +4,11 @@
 // do, or a dropped one would still show. Proofing marks go from the runs a write rewrites, as deck-write's
 // writes drop them.
 import type { AnchorId, DeckNodeKind, OpId } from "@agentic-office/types";
-import { bulletIndents } from "../../deck-write/bullet-off.ts";
+import { bulletIndents, numberedIndents } from "../../deck-write/bullet-off.ts";
 import { attrOf, newEl, RPR_ATTRS, withAttr, writeEl, type El } from "../../deck-write/el.ts";
 import type { Item, Para } from "../../deck-write/para.ts";
 import { levelOf } from "../../deck-write/para.ts";
+import { numberingOf } from "../../deck-write/numbering.ts";
 import { paragraphAnchor, type BodyLoc } from "../../deck-write/units.ts";
 import { proofed } from "../../deck-write/words.ts";
 import { setPara, setRun, type LookSet } from "./sets.ts";
@@ -111,12 +112,18 @@ export function writeParagraph(
 ): boolean {
   const body = w.d.body(loc);
   const slot = body.at(p);
-  // A bullet the set takes off, or the indents of one it gives, its own or its class's (null): bullet-off.ts.
+  // A bullet the set takes off, or the indents of one or of a number it gives, its own or its class's (null).
   const b = set.para.bullet;
   const { pPr, pfx } = slot.para;
   const level = levelOf(slot.para);
+  const { deck } = w.d.state;
+  const list = typeof b === "string" ? numberingOf(b) : null;
   const indented =
-    b === undefined ? pPr : bulletIndents(w.d.state.deck, loc, level, pPr, pfx, b === "none");
+    b === undefined
+      ? pPr
+      : list !== null
+        ? numberedIndents(deck, loc, level, slot.para, list)
+        : bulletIndents(deck, loc, level, pPr, pfx, b === "none");
   const start = indented === pPr ? slot.para : { ...slot.para, pPr: indented };
   const next = withSet(start, set) ?? (start === slot.para ? null : start);
   if (next === null) return false;

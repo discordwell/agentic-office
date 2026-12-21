@@ -4,7 +4,7 @@
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
 import { HexColorSchema, ParagraphBorderSchema, ScriptSchema, ShadeSchema } from "../ops.ts";
-import { opt } from "../schemas.ts";
+import { NewBulletSchema, opt } from "../schemas.ts";
 import type { Length } from "./deck-inputs.ts";
 import type { FormatItem } from "./format.ts";
 import type { EditItem, InsertItem, SearchQuery } from "./inputs.ts";
@@ -22,8 +22,8 @@ export interface DeckEditInput {
 }
 export interface DeckInsertItem extends InsertItem {
   readonly level?: number;
-  /** "none": no bullet where its level draws one. */
-  readonly bullet?: "none";
+  /** "none": no bullet where its level draws one; "1.", "1)", "a." or "a)": numbered from there. */
+  readonly bullet?: string;
 }
 export interface DeckInsertInput {
   readonly doc?: string;
@@ -103,7 +103,7 @@ export const DeckInsertInputSchema: Schema<DeckInsertInput> = z.strictObject({
       text: opt(z.string()),
       level: opt(level),
       like: opt(z.string()),
-      bullet: opt(z.literal("none")),
+      bullet: opt(NewBulletSchema),
     }),
   ),
   box: opt(boxSchema),
@@ -124,7 +124,7 @@ export const MixedInsertInputSchema: Schema<DeckInsertInput> = z.strictObject({
       widths: opt(z.array(z.number().positive())),
       tableStyle: opt(z.string()),
       level: opt(level),
-      bullet: opt(z.literal("none")),
+      bullet: opt(NewBulletSchema),
     }),
   ),
   box: opt(boxSchema),

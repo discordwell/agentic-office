@@ -285,6 +285,12 @@ export function levelPara(
   return t === null ? null : paraFrom([...bodyLevels(t.body, level), ...t.tail]);
 }
 
+/** The size in points of text at `level` of the body at `at` that states none of its own. */
+export function levelSize(deck: DeckModel, slide: SlideModel, at: TextAt, level: number): number | null {
+  const t = tailOf(deck, slide, at, level);
+  return t === null ? null : runFrom([...bodyLevels(t.body, level), ...t.tail], t).sizePt;
+}
+
 /** declaredRun's paragraph facts: alignment, indents, spacing and bullet with slide and shape overrides removed. */
 export function declaredPara(
   deck: DeckModel,

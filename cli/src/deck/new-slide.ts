@@ -5,6 +5,7 @@ import { newKind, plainOf, type PieceNode, type SlideDoc } from "@agentic-office
 import { change, q, type Change, type Problem } from "./change.ts";
 import { blockLines, newBlocks, shapesOps, tableFacts } from "./blocks.ts";
 import { COMES, comesAsked, shownWith, type Placing, type Shown } from "./comes.ts";
+import { bulletAsked } from "./diff-paras.ts";
 import { copyRoute } from "./kinds.ts";
 import { chartFill, chartLook, chartUnsent } from "./new-chart.ts";
 import { misplaced } from "./misplaced.ts";
@@ -25,18 +26,14 @@ export interface NewSlide {
   readonly shows: Shown | null;
 }
 
-export type FillPara = string | { text: string; level?: number; bullet?: "none" };
+export type FillPara = string | { text: string; level?: number; bullet?: string };
 type FillValue = string | FillPara[] | Record<string, unknown>;
 
-/** A new slide's line as its placeholder's fill: its words, its level past the first, no bullet where it has none. */
-const fillPara = (x: PieceNode["paras"][number]): FillPara =>
-  x.level === 1 && !x.unbulleted
-    ? x.text
-    : {
-        text: x.text,
-        ...(x.level > 1 ? { level: x.level } : {}),
-        ...(x.unbulleted ? { bullet: "none" as const } : {}),
-      };
+/** A new slide's line as its placeholder's fill: its words, its level past the first, no bullet or its list's number. */
+const fillPara = (x: PieceNode["paras"][number]): FillPara => {
+  const more = { ...(x.level > 1 ? { level: x.level } : {}), ...bulletAsked(x) };
+  return Object.keys(more).length === 0 ? x.text : { text: x.text, ...more };
+};
 
 /** A placeholder's fill, or a pieces block that follows the add. */
 export function fillOf(

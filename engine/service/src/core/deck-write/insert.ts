@@ -1,23 +1,24 @@
 // insert_paragraphs: new paragraphs before or after a paragraph, or at the start or end of a box, a cell or the notes,
 // which also fills an empty placeholder or empty notes. A title or one-paragraph cell named where a paragraph is wanted
 // is repaired to its paragraph, a slide with one content placeholder to that placeholder, and a bullet character typed
-// into a level that draws one is stripped; a paragraph with `bullet: "none"` draws none (bullet-off.ts). With `box`, a
-// new text box.
+// into a level that draws one is stripped; a paragraph with `bullet: "none"` draws none, and one with the number its
+// list starts with is numbered where it would draw a bullet, the number typed before its words off them (bullet-off.ts).
+// With `box`, a new text box.
 import type { DeckNote, Mark, RefusalReason } from "@agentic-office/contracts";
-import type { AnchorId, InsertParagraphs, NewParagraph, OpId } from "@agentic-office/types";
+import type { AnchorId, InsertParagraphs, MarkSpan, NewParagraph, OpId } from "@agentic-office/types";
 import { markupIn } from "../ops/text.ts";
 import { effectivePara, type PieceModel } from "../pml/index.ts";
 import { carryRelationships } from "../deck-refs/run-rels.ts";
 import { agreedLook } from "./agreed-look.ts";
 import { classFor, whereOf } from "./class-look.ts";
-import { bulletIndents } from "./bullet-off.ts";
+import { bulletIndents, numberedFrom } from "./bullet-off.ts";
 import { claimBody } from "./claims.ts";
 import type { Slot } from "./body.ts";
 import { givenAt, written } from "./marks.ts";
 import { newParagraph, type LookSource } from "./newpara.ts";
 import { addNotes } from "./notes.ts";
-import type { Item } from "./para.ts";
-import { levelOf, onRuns, paraText, readPara, writePara, type Para } from "./para.ts";
+import { cutStart, withoutNumber, type Words } from "./numbering.ts";
+import { levelOf, onRuns, paraText, readPara, writePara, type Item, type Para } from "./para.ts";
 import { wrongUnit } from "./target.ts";
 import { planTextBox } from "./textbox.ts";
 import {
@@ -229,8 +230,7 @@ export function madeSlot(
   if (markup !== null) return no(markup);
   const nw = written(np.text, `${path}.text`, null);
   if (!nw.ok) return nw;
-  let text = nw.value.text;
-  let marks = nw.value.marks;
+  let { text, marks }: Words = nw.value;
   const strip = BULLET_CHAR.exec(text);
   if (strip !== null && drawsBullet(w, loc, level)) {
     w.facts.notes.push({
@@ -241,14 +241,7 @@ export function madeSlot(
       to: text.slice(strip[0].length),
       anchor: null,
     });
-    text = text.slice(strip[0].length);
-    marks = marks
-      .map((m) => ({
-        ...m,
-        from: Math.max(0, m.from - strip[0].length),
-        to: Math.max(0, m.to - strip[0].length),
-      }))
-      .filter((m) => m.to > m.from);
+    ({ text, marks } = cutStart({ text, marks }, strip[0].length));
   }
   const free = loc.cell !== null || (loc.piece !== null && loc.piece.placeholder === null);
   let src: LookSource = w.ctx.classes
@@ -267,9 +260,18 @@ export function madeSlot(
     src = { kind: "like", para: like.value.para };
     likePart = like.value.part;
   }
-  const para = newParagraph(w, w.body(loc).prefix, text, marks, level, src, given);
-  const pPr = np.bullet === "none" ? bulletIndents(w.state.deck, loc, level, para.pPr, para.pfx, true) : para.pPr;
-  return ok(slotOf(w, loc, pPr === para.pPr ? para : { ...para, pPr }, likePart, id));
+  const made = (t: string, m: readonly MarkSpan[]): Para =>
+    newParagraph(w, w.body(loc).prefix, t, m, level, src, given);
+  const para = made(text, marks);
+  const { deck } = w.state;
+  if (np.bullet === "none") {
+    const pPr = bulletIndents(deck, loc, level, para.pPr, para.pfx, true);
+    return ok(slotOf(w, loc, { ...para, pPr }, likePart, id));
+  }
+  const list = np.bullet === undefined ? null : numberedFrom(deck, loc, level, para, np.bullet);
+  if (list === null) return ok(slotOf(w, loc, para, likePart, id));
+  const words = withoutNumber({ text, marks });
+  return ok(slotOf(w, loc, { ...made(words.text, words.marks), pPr: list.pPr }, likePart, id));
 }
 
 function slotOf(

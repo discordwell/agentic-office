@@ -14,7 +14,7 @@ import {
 } from "@agentic-office/types";
 import { keyOfNormalized } from "../idempotency.ts";
 import { ScriptSchema } from "../ops.ts";
-import { AnchorIdSchema, DraftRevSchema, FileIdSchema, opt, OpIdSchema } from "../schemas.ts";
+import { AnchorIdSchema, DraftRevSchema, FileIdSchema, NewBulletSchema, opt, OpIdSchema } from "../schemas.ts";
 import { AddChartSchema, chartFill, ChartDataSchema, ChartLookSchema } from "./chart-ops.ts";
 import { ShapesOpSchema } from "./compose-ops.ts";
 import { ClassIdSchema, EmuSchema } from "./model-values.ts";
@@ -81,7 +81,7 @@ const NewParagraphSchema: Schema<NewParagraph> = z.strictObject({
   text: z.string(),
   level: opt(level),
   like: opt(AnchorIdSchema),
-  bullet: opt(z.literal("none")),
+  bullet: opt(NewBulletSchema),
 });
 const swap = z.strictObject({ expect: z.string(), to: z.string() });
 const lookProps = z.strictObject({

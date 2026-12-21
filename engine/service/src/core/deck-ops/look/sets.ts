@@ -16,6 +16,7 @@ import {
   writeEl,
   type El,
 } from "../../deck-write/el.ts";
+import { numbered, numberingOf, unnumbered } from "../../deck-write/numbering.ts";
 
 /** A colour as it is written: a theme slot or mapped name, or six hex digits. */
 export type Paint = { readonly ref: string } | { readonly rgb: string };
@@ -33,7 +34,7 @@ export interface RunSet {
 export interface ParaSet {
   /** "l", "ctr", "r", "just". */
   readonly algn?: string | null;
-  /** "none", or the character drawn. */
+  /** "none", the character drawn, or the number the paragraph's list starts with ("1.", "a)"). */
   readonly bullet?: string | null;
 }
 export interface LookSet {
@@ -98,9 +99,11 @@ function bulletKid(pfx: string, b: string): { local: string; xml: string } {
 export function setPara(pPr: El, s: ParaSet, pfx: string): El {
   let out = pPr;
   if (s.algn !== undefined) out = withAttr(out, "algn", s.algn, PPR_ATTRS);
-  if (s.bullet !== undefined)
-    out = withKid(out, BULLETS, A, s.bullet === null ? null : bulletKid(pfx, s.bullet), PPR_KIDS);
-  return out;
+  if (s.bullet === undefined) return out;
+  const list = s.bullet === null ? null : numberingOf(s.bullet);
+  return list !== null
+    ? numbered(out, list, pfx)
+    : withKid(unnumbered(out), BULLETS, A, s.bullet === null ? null : bulletKid(pfx, s.bullet), PPR_KIDS);
 }
 
 /** A list level's element with a set applied: its own attributes and bullet, and its a:defRPr's run values. */

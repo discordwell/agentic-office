@@ -4,6 +4,7 @@
 // a set equal to a class's look departs from nothing.
 import type { ClassLook, RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, ColorRef, LookProps } from "@agentic-office/types";
+import { numberingOf } from "../../deck-write/numbering.ts";
 import type { Look } from "../../pieces/looks.ts";
 import type { SlideModel } from "../../pml/index.ts";
 import { resolveColour, resolveFont, type Resolved } from "./resolve.ts";
@@ -114,7 +115,10 @@ export function setValues(set: LookSet): Partial<Record<keyof ClassLook, string>
   if (typeof r.i === "boolean") out.italic = String(r.i);
   if (r.color != null) out.color = "ref" in r.color ? r.color.ref : r.color.rgb.toUpperCase();
   if (typeof p.algn === "string") out.align = p.algn;
-  if (typeof p.bullet === "string") out.bullet = p.bullet === "none" ? "none" : `char:${p.bullet}`;
+  if (typeof p.bullet === "string") {
+    const list = numberingOf(p.bullet);
+    out.bullet = list !== null ? `auto:${list.scheme}` : p.bullet === "none" ? "none" : `char:${p.bullet}`;
+  }
   return out;
 }
 

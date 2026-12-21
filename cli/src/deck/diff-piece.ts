@@ -66,7 +66,7 @@ function oneLine(c: PieceCtx, base: PieceNode, now: PieceNode): PieceNode {
   return {
     ...now,
     text: null,
-    paras: [{ ...para, text: now.text, line: now.line, unbulleted: false }],
+    paras: [{ ...para, text: now.text, line: now.line, unbulleted: false, number: null }],
   };
 }
 

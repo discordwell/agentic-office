@@ -4,7 +4,7 @@
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
 import { DECK_NUMBERS, type DeckNumbers } from "@agentic-office/types";
-import { opt } from "../schemas.ts";
+import { NewBulletSchema, opt } from "../schemas.ts";
 import { ChartFillSchema, type DeckChartFill } from "./deck-chart-inputs.ts";
 import { DeckFillTableSchema, type DeckFillTable } from "./deck-table-inputs.ts";
 
@@ -73,7 +73,7 @@ export type DeckFill = Readonly<
     | string
     | readonly (
         | string
-        | { readonly text: string; readonly level?: number; readonly bullet?: "none" }
+        | { readonly text: string; readonly level?: number; readonly bullet?: string }
       )[]
     | DeckFillTable
     | DeckChartFill
@@ -275,7 +275,7 @@ export const DeckPlaceInputExpectOptionalSchema: Schema<
 > = placeSchema(looseTarget);
 const fillItem = z.union([
   z.string(),
-  z.strictObject({ text: z.string(), level: opt(level), bullet: opt(z.literal("none")) }),
+  z.strictObject({ text: z.string(), level: opt(level), bullet: opt(NewBulletSchema) }),
 ]);
 export const DeckSlidesInputSchema: Schema<DeckSlidesInput> = z.strictObject({
   doc,

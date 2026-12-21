@@ -12,6 +12,7 @@ export {
   effectiveRun,
   faceOf,
   levelPara,
+  levelSize,
   pieceAt,
   writtenColor,
   type DeclaredFrom,

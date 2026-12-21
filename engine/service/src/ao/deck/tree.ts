@@ -29,6 +29,20 @@ export interface ParaNode {
    * line draws none.
    */
   readonly unbulleted: boolean;
+  /**
+   * Its number, where it is a line of a numbered list; null for any other. Its words hold the number typed before them
+   * only on a new line of a box the deck numbers no line in, where the place it goes to may draw no bullet (marks.ts).
+   */
+  readonly number: ListNumber | null;
+}
+
+/** A line's place in a numbered list. */
+export interface ListNumber {
+  /** The number it is written with, `3.`; null on a new line written with none in a list the deck numbers. */
+  readonly mark: string | null;
+  /** The number the list's first line is written with, and that line's anchor. */
+  readonly first: string;
+  readonly led: string | null;
 }
 
 export interface CellNode {

@@ -2,9 +2,10 @@
 // (doc.format), a changed indent (deck.bullets level), a line moved within the box or in from another (deck.bullets
 // move), new lines (doc.insert, one call a run of them) and lines gone from the whole folder (doc.delete). The bullet
 // the folder writes, typed at the start of a line whose words did not start with it, is the line's bullet: a line that
-// drew none is given it (deck.style), as a new line written so is drawn with it; a line written with no bullet where
-// its deck draws one (ParaNode.unbulleted) has it taken off, and a new one is written with none.
-import { wordEdit, type ParaNode } from "@agentic-office/service/ao/deck";
+// drew none or a number is given it (deck.style), as a new line written so is drawn with it; a line written with no
+// bullet where its deck draws one (ParaNode.unbulleted) has it taken off, and a new one is written with none. A line of
+// a numbered list (ParaNode.number) that draws no number, or one of a list that starts otherwise, is given it.
+import { wordEdit, type ListNumber, type ParaNode } from "@agentic-office/service/ao/deck";
 import { beforeAfter, change, q, type Change, type Problem } from "./change.ts";
 import { withEmphasis } from "./emphasis.ts";
 
@@ -17,6 +18,8 @@ export interface ParaBase {
   readonly index: number;
   /** Whether it draws a bullet. */
   readonly drawn: boolean;
+  /** Its number, where the deck draws one. */
+  readonly number: ListNumber | null;
 }
 
 export interface BoxCtx {
@@ -52,6 +55,41 @@ export const bulletGiven = (c: Change): string | null => bulletSet(c, BULLET);
 
 /** The line a change takes its bullet off, by its anchor; null for any other change. */
 export const bulletTaken = (c: Change): string | null => bulletSet(c, "none");
+
+/** A number a write can ask a list to start with: figures or a letter; `i.` starts a roman list, which none can. */
+const STARTS = /^(?:[1-9]\d{0,2}|[a-hj-z])[.)]$/u;
+
+/** The number a change starts its line's list with, and that line's anchor; null for any other change. */
+export function numberGiven(c: Change): { readonly anchor: string; readonly first: string } | null {
+  const first = (c.op["set"] as Readonly<Record<string, unknown>> | undefined)?.["bullet"];
+  if (typeof first !== "string" || !STARTS.test(first)) return null;
+  const anchor = bulletSet(c, first);
+  return anchor === null ? null : { anchor, first };
+}
+
+/**
+ * The number a line's list starts with: the one its first line is written with, or, where that line still shows the
+ * number the deck drew for it, the one the deck starts that list with, so a list that lost its first line starts as it did.
+ */
+function startOf(n: ListNumber, paras: BoxCtx["paras"]): string {
+  const led = n.led === null ? undefined : paras.get(n.led)?.number;
+  return led != null && led.mark === n.first ? led.first : n.first;
+}
+
+/** What a new line asks its bullet to be, beside its words: none, or its list's number; nothing for its level's own. */
+export function bulletAsked(x: ParaNode, paras: BoxCtx["paras"] = new Map()): { readonly bullet?: string } {
+  if (x.unbulleted) return { bullet: "none" };
+  const first = x.number === null ? "" : startOf(x.number, paras);
+  return STARTS.test(first) ? { bullet: first } : {};
+}
+
+/** What the save sets a standing line's bullet to; null where it stays. `typed`: the folder's bullet typed on it. */
+function bulletTo(c: BoxCtx, x: ParaNode, b: ParaBase, typed: boolean): string | null {
+  if (typed) return b.drawn && b.number === null ? null : BULLET;
+  if (x.number === null) return x.unbulleted && b.drawn ? "none" : null;
+  const first = startOf(x.number, c.paras);
+  return first === b.number?.first || !STARTS.test(first) ? null : first;
+}
 
 /** Whether a line's words start with the bullet the folder writes where its words before the save did not. */
 const marked = (x: ParaNode, b: ParaBase | undefined): boolean =>
@@ -122,23 +160,25 @@ function wordsAndLevel(c: BoxCtx, x: ParaNode, b: ParaBase, bullet: boolean, out
         },
       ]),
     );
-  // A bullet, a level and a move run after the save's word edits, so they expect the words as the line leaves them.
-  const to = bullet && !b.drawn ? BULLET : x.unbulleted && b.drawn ? "none" : null;
+  // A bullet goes before the save's word edits (TOOL_ORDER), so it expects the words the line had; a level and a move
+  // go after them, and expect the words as the line leaves them.
+  const to = bulletTo(c, x, b, bullet);
   if (to !== null)
     out.push({
       ...change(
         at,
-        to === BULLET ? `{${a}} given its bullet` : `{${a}} drawn with no bullet`,
+        to === "none"
+          ? `{${a}} drawn with no bullet`
+          : `{${a}} given its ${to === BULLET ? "bullet" : `number, ${x.number?.mark ?? to}`}`,
         "deck.style",
         {
           set: { bullet: to },
-          targets: [{ anchor: a, expect: first(x.text) }],
+          targets: [{ anchor: a, expect: first(b.text) }],
           departure: true,
         },
         [a],
         c.slide,
       ),
-      waits: [a],
     });
   if (x.level !== b.level)
     out.push({
@@ -193,11 +233,11 @@ function inserts(c: BoxCtx, now: readonly ParaNode[], out: Change[]): void {
     const blocks = run.map((x) => ({
       text: x.text,
       level: x.level,
-      ...(x.unbulleted && !c.notes ? { bullet: "none" } : {}),
+      ...(c.notes ? {} : bulletAsked(x, c.paras)),
     }));
     const line = run[0]?.line ?? null;
     const lines = run.map((x) => x.line);
-    const bare = blocks.filter((b) => "bullet" in b).length;
+    const bare = blocks.filter((b) => b.bullet === "none").length;
     const unmarked =
       bare === 0
         ? ""

@@ -13,6 +13,7 @@ export {
   titleSlides,
   type Foot,
 } from "./foot.ts";
+export { unnumbered } from "./marks.ts";
 export {
   axisRangeOf,
   CENTRE,
@@ -46,6 +47,7 @@ export {
   type InchBox,
   type ItemNode,
   type Known,
+  type ListNumber,
   type ParaNode,
   type PieceNode,
   type RowNode,

@@ -122,8 +122,12 @@ export interface NewParagraph {
   readonly text: string;
   readonly level?: number;
   readonly like?: AnchorId;
-  /** "none": no bullet where its level draws one, its first line where the bullet stood. */
-  readonly bullet?: "none";
+  /**
+   * "none": no bullet where its level draws one, its first line where the bullet stood. The number its list starts with,
+   * "1.", "1)", "a." or "a)": numbered from there where its level draws a bullet, the number typed before its words off
+   * them; elsewhere the paragraph and that number stay its words.
+   */
+  readonly bullet?: string;
 }
 export interface InsertParagraphs {
   readonly op: "insert_paragraphs";
@@ -235,7 +239,7 @@ export interface LookProps {
   readonly color?: string;
   readonly fill?: string | null;
   readonly align?: "left" | "center" | "right" | "justify";
-  /** A bullet character, or "none". */
+  /** A bullet character, "none", or the number the paragraph's list starts with: "1.", "1)", "a." or "a)". */
   readonly bullet?: string;
 }
 export type StyleOp =

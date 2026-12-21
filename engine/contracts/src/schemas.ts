@@ -37,6 +37,9 @@ export function opt<T>(schema: Schema<T>): z.ZodExactOptional<Schema<T>> {
   return z.exactOptional(schema);
 }
 
+/** What a new deck paragraph has for its bullet: "none", or the number its list starts with ("1.", "1)", "a.", "a)"). */
+export const NewBulletSchema: Schema<string> = z.string().regex(/^(?:none|(?:[1-9]\d{0,2}|[a-z])[.)])$/u);
+
 // The shape only. The check character is checked where a model's text becomes an anchor, so a typo gets its own refusal.
 export const AnchorIdSchema: Schema<AnchorId> = brandedString<AnchorId>(/^[0-9a-hjkmnp-tv-z]{6}$/);
 /** A workbook result names its cells, lines and sheets as a claim names them, so no shape is held but text. */
