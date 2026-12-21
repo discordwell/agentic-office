@@ -9,7 +9,7 @@ import { readFace, tokensMatchText, type FaceOf } from "@agentic-office/contract
 import type { AnchorId, MarkSpan } from "@agentic-office/types";
 import type { BaseView } from "./base.ts";
 import type { BlockContext } from "./block.ts";
-import { formKey, formStyle, type PartRef } from "./cell-form.ts";
+import { formKey, formStyle, itemLevel, type ItemRun, type PartRef } from "./cell-form.ts";
 import {
   addPart,
   flushRun,
@@ -19,7 +19,7 @@ import {
   type PartMaker,
   type Run,
 } from "./cell-new.ts";
-import { numberedParts, withNumber } from "./cell-numbers.ts";
+import { byHand, itemRuns, numberedParts, withNumber } from "./cell-numbers.ts";
 import type { CellPart, Collect } from "./collect.ts";
 import { printFace, shownFaces } from "./faces.ts";
 import { cellLookFields } from "./own-look.ts";
@@ -221,24 +221,31 @@ export interface CellPlace {
 /** A cell's place, each of the agent's paragraphs read with its typed number, an item's taken off (cell-numbers.ts). */
 export interface ReadCell extends CellPlace {
   readonly typed: readonly (string | null)[];
+  /** The run each stands in whose list a paragraph the cell has starts (cell-numbers.ts itemRuns). */
+  readonly runs: readonly (ItemRun | null)[];
 }
 
 function readCell(p: CellPlace, pairs: readonly Pair[]): ReadCell {
-  const from = new Map(pairs.flatMap(({ b, n }) => (b === null || n === null ? [] : [[n, b]])));
+  const own = new Map(
+    pairs.flatMap(({ b, n }) => (b === null || n === null ? [] : [[n, p.ids[b] as AnchorId]])),
+  );
+  const ids = p.now.map((_, n) => own.get(n) ?? p.nowIds[n] ?? null);
   const read = numberedParts(
     p.now.map((tokens, n) => ({ tokens, form: p.forms.now[n] ?? null })),
-    p.now.map((_, n) => {
-      const b = from.get(n);
-      return b === undefined
-        ? undefined
-        : { tokens: p.base[b] ?? [], form: p.forms.base[b] ?? null };
-    }),
+    ids.map((id) => id !== null),
+    byHand(p.view, ids),
   );
+  const wasItem = (a: AnchorId): boolean => p.view.base.blocks.get(a)?.block.kind === "list_item";
+  const becomes = read.map(({ form }, n) => {
+    const a = own.get(n);
+    return a !== undefined && itemLevel(form) !== null && !wasItem(a) ? a : null;
+  });
   return {
     ...p,
     now: read.map((x) => x.tokens),
     forms: { base: p.forms.base, now: read.map((x) => x.form) },
     typed: read.map((x) => x.typed),
+    runs: itemRuns(read, becomes, read.map((x, n) => ids[n] === null || (!own.has(n) && x.typed !== null))),
   };
 }
 

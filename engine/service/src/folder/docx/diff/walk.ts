@@ -264,7 +264,7 @@ class SeqWalk {
       }
       const line = newTableLine(head, r.rows, this.out);
       if (line === null) continue;
-      const made = newTable(r.rows, this.out, this.copies);
+      const made = newTable(this.view, r.rows, this.out, this.copies);
       if (made === null) continue;
       // Word ends the body with a paragraph: the core writes an empty one after a new table no line follows.
       if (this.seq.group === "body" && end === this.seq.entries.length && head !== undefined)

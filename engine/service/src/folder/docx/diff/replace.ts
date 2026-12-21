@@ -78,7 +78,7 @@ export function replaceTable(
   keep: Pick<NewBlock, "kept" | "withNext">,
 ): void {
   const table = run.table;
-  const made = newTable(run.rows, out, copies);
+  const made = newTable(view, run.rows, out, copies);
   const at = run.rows.map((e) => e.line.at);
   const line = head?.line.at ?? at[0];
   if (table === null || made === null || line === undefined) return;

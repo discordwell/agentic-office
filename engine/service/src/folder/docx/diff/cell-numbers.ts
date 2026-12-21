@@ -1,11 +1,18 @@
-// The numbers typed before the words of an existing cell's paragraphs, "1. … ¶ 2. … ¶ 3. …": a new paragraph with one
-// is a numbered item, as on a body line (lists.ts), and one of the cell's own is an item with them: beside a new one, or
-// where the number of the paragraph before or after it goes on by one. A number alone in its cell is the cell's words. A
-// paragraph the document numbers by hand keeps its number as words, and so does each new one that goes on from it.
+// The numbers typed before the words of a table cell's paragraphs, "1. … ¶ 2. … ¶ 3. …". Each is a numbered item, as on
+// a body line (lists.ts), one the cell had as well as a new one, so a cell never holds typed numbers beside a list of
+// the rest; but a number alone in its cell, on a paragraph the cell had, is the cell's words. Where the document
+// numbers a cell's paragraphs by hand, as typed words, each number typed there is words too, and so is one in a moved
+// row, or on a paragraph moved into a cell, that the document types.
 import type { InlineToken } from "@agentic-office/contracts";
 import type { CellForm } from "@agentic-office/contracts/folder";
-import { followsOn, kindOfLabel } from "./lists.ts";
-import { typedOf } from "./new-cells.ts";
+import type { AnchorId } from "@agentic-office/types";
+import type { BaseView } from "./base.ts";
+import { goesOn, itemLevel, type ItemRun } from "./cell-form.ts";
+import { headingTagged, kindOfLabel, withoutTypedLabel } from "./lists.ts";
+import type { Entry } from "./seq.ts";
+
+/** "1. " at the start of a cell paragraph's words. */
+const NUMBER = /^[0-9]{1,3}[.)] /u;
 
 /** A paragraph of a cell as its line writes it. */
 interface Written {
@@ -19,67 +26,82 @@ export interface NumberedPart extends Written {
   readonly typed: string | null;
 }
 
-/** A paragraph's typed number as it could be read: an item's, or words the document numbers by hand. */
-interface Reading extends NumberedPart {
-  readonly fresh: boolean;
-  hand: boolean;
+/**
+ * "1. " before a plain paragraph's words: a numbered item, the number taken off, as on a body line (lists.ts), where a
+ * paragraph tagged with a heading style keeps it.
+ */
+export function typedOf(
+  tokens: readonly InlineToken[],
+  form: CellForm | null,
+): {
+  readonly typed: string | null;
+  readonly tokens: readonly InlineToken[];
+} {
+  const first = tokens[0];
+  if (form?.marker !== undefined || headingTagged({ meta: form?.tag === undefined ? [] : [form.tag] }))
+    return { typed: null, tokens };
+  if (first?.t !== "text" || !NUMBER.test(first.text)) return { typed: null, tokens };
+  const t = withoutTypedLabel(tokens);
+  return t === null ? { typed: null, tokens } : { typed: t.label, tokens: t.text };
 }
 
-/** Whether the number of one of two paragraphs goes on from the other's, `a` before `b`. */
-const goOn = (a: string | null, b: string | null): boolean => b !== null && followsOn(a, b);
+/** Whether the document numbers one of these paragraphs by hand: a plain one whose words start with a number. */
+export const byHand = (view: BaseView, anchors: readonly (AnchorId | null)[]): boolean =>
+  anchors.some((a) => {
+    const b = a === null ? undefined : view.base.blocks.get(a)?.block;
+    return b?.kind === "paragraph" && NUMBER.test(b.text);
+  });
 
-/** The words of each paragraph numbered by hand reach the new ones whose numbers go on from it, up and down. */
-function spread(parts: readonly Reading[]): void {
-  const pass = (at: number, by: number): void => {
-    const [p, q] = [parts[at], parts[at - by]];
-    if (p === undefined || q === undefined || !p.fresh || !q.hand) return;
-    if (by > 0 ? goOn(q.typed, p.typed) : goOn(p.typed, q.typed)) p.hand = true;
-  };
-  for (let n = 1; n < parts.length; n++) pass(n, 1);
-  for (let n = parts.length - 2; n >= 0; n--) pass(n, -1);
+/** Whether a new row line's cells hold paragraphs numbered by hand: its own, where it is moved, or ones moved there. */
+export function rowByHand(view: BaseView, e: Entry): boolean {
+  const { anchor } = e.line;
+  const ids = e.line.kind === "row" ? (e.line.ids ?? []) : [];
+  const own = [...(e.base?.cells ?? []), ...(e.from?.cells ?? [])];
+  return byHand(view, [anchor === "new" ? null : anchor, ...ids.flat(), ...own.flat()]);
 }
-
-/** The number a paragraph has as an item: the one typed, or its ⟨1.⟩. */
-const numberOf = (p: Reading | undefined): string | null => {
-  if (p === undefined || p.hand) return null;
-  const label = p.typed ?? p.form?.label ?? null;
-  return kindOfLabel(label) === "number" ? label : null;
-};
-
-const newItem = (p: Reading | undefined): boolean =>
-  p !== undefined && p.fresh && !p.hand && p.typed !== null;
 
 /**
- * A cell's paragraphs, `now`, each with the base paragraph it is paired with in `was`, undefined for a new one, read
- * with their typed numbers.
+ * A cell's paragraphs read with their typed numbers. `had`: whether each is one the document has; `hand`: whether it
+ * numbers one of them by hand.
  */
 export function numberedParts(
-  now: readonly Written[],
-  was: readonly (Written | undefined)[],
+  parts: readonly Written[],
+  had: readonly boolean[],
+  hand: boolean,
 ): NumberedPart[] {
-  const parts = now.map(({ tokens, form }, n): Reading => {
-    const own = was[n];
-    const { typed } = typedOf(tokens, form);
-    const hand = typed !== null && own !== undefined && typedOf(own.tokens, own.form).typed !== null;
-    return { tokens, form, typed, fresh: own === undefined, hand };
+  const read = parts.map(({ tokens, form }) => ({ form, ...typedOf(tokens, form) }));
+  const numbers = read.filter(
+    (p) => p.typed !== null || kindOfLabel(p.form?.label ?? null) === "number",
+  ).length;
+  return read.map((p, n): NumberedPart => {
+    if (p.typed === null || hand || (numbers === 1 && had[n] === true))
+      return { tokens: parts[n]?.tokens ?? [], form: p.form, typed: null };
+    return { ...p, form: { ...(p.form ?? {}), marker: { m: "item", level: 1 } } };
   });
-  spread(parts);
-  return parts.map((p, n): NumberedPart => {
-    const words = { tokens: p.tokens, form: p.form, typed: null };
-    if (p.typed === null || p.hand) return words;
-    const [above, below] = [parts[n - 1], parts[n + 1]];
-    const beside =
-      newItem(above) ||
-      newItem(below) ||
-      goOn(numberOf(above), p.typed) ||
-      goOn(p.typed, numberOf(below));
-    if (!p.fresh && !beside) return words;
-    return {
-      tokens: typedOf(p.tokens, p.form).tokens,
-      form: { ...(p.form ?? {}), marker: { m: "item", level: 1 } },
-      typed: p.typed,
-    };
+}
+
+/**
+ * The run each new item above a paragraph the save makes an item stands in, that one the last of it, by place: the
+ * list starts at that one, which each names by its anchor, where a new one could name only its own insert's blocks.
+ * `becomes`: the anchor of each paragraph the save makes an item; `fresh`: whether each is a new one.
+ */
+export function itemRuns(
+  parts: readonly NumberedPart[],
+  becomes: readonly (AnchorId | null)[],
+  fresh: readonly boolean[],
+): (ItemRun | null)[] {
+  const runs: (ItemRun | null)[] = parts.map(() => null);
+  const label = (n: number): string | null => parts[n]?.typed ?? parts[n]?.form?.label ?? null;
+  let from = 0;
+  parts.forEach(({ form }, n) => {
+    const above = { form: parts[n - 1]?.form ?? null, number: label(n - 1) };
+    if (!goesOn(above, itemLevel(form), label(n))) from = n;
+    if (fresh[n] === true) return;
+    const starter = becomes[n] ?? null;
+    if (starter !== null) runs.fill({ starter, label: label(from) }, from, n + 1);
+    from = n + 1;
   });
+  return runs;
 }
 
 /** An item's words with its typed number before them again, as its line writes it. */

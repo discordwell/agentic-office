@@ -56,7 +56,7 @@ export function freshRow(
   seq?: Seq,
 ): void {
   const line = e.line as RowLine;
-  const made = newCells(line, width, out, ctx.copies);
+  const made = newCells(view, e, width, out, ctx.copies);
   if (made === null) return;
   const rows = rowsOfTable(view.base, table);
   const own = e.from?.block.kind === "row" ? (e.from.block as RowBlock) : null;

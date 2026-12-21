@@ -7,10 +7,11 @@ import type { InlineToken } from "@agentic-office/contracts";
 import type { CellForm } from "@agentic-office/contracts/folder";
 import type { AnchorId, MarkSpan, RowHeight } from "@agentic-office/types";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
+import type { BaseView } from "./base.ts";
+import { rowByHand, typedOf } from "./cell-numbers.ts";
 import type { Collect } from "./collect.ts";
 import type { Makes } from "./copies.ts";
 import { lineText, rowText, type RowLine } from "./line.ts";
-import { headingTagged, withoutTypedLabel } from "./lists.ts";
 import { atomRefusal, formatRefusal, problem, tableShape, type Refusal } from "./problems.ts";
 import type { Entry } from "./seq.ts";
 import { markSpans } from "./marks.ts";
@@ -84,35 +85,20 @@ export function newPlace(p: Place, copies: Makes, what: NewWhat): Made {
 }
 
 /**
- * "1. " before a plain paragraph's words: a numbered item, the number taken off, as on a body line (lists.ts), where a
- * paragraph tagged with a heading style keeps it.
+ * A new row's or table's cell's paragraphs, or the first refusal and the place to write instead. `hand`: a number typed
+ * before their words is words (cell-numbers.ts rowByHand).
  */
-export function typedOf(
-  tokens: readonly InlineToken[],
-  form: CellForm | null,
-): {
-  readonly typed: string | null;
-  readonly tokens: readonly InlineToken[];
-} {
-  const first = tokens[0];
-  if (form?.marker !== undefined || headingTagged({ meta: form?.tag === undefined ? [] : [form.tag] }))
-    return { typed: null, tokens };
-  if (first?.t !== "text" || !/^[0-9]{1,3}[.)] /u.test(first.text)) return { typed: null, tokens };
-  const t = withoutTypedLabel(tokens);
-  return t === null ? { typed: null, tokens } : { typed: t.label, tokens: t.text };
-}
-
-/** A new row's or table's cell's paragraphs, or the first refusal and the place to write instead. */
 function newParts(
   p: Place,
   heads: { readonly forms: readonly (CellForm | null)[]; readonly ids: readonly (AnchorId | null)[] },
   looks: readonly (readonly string[])[],
   copies: Makes,
+  hand: boolean,
 ): MadePart[] | { readonly refused: Refusal; readonly instead: Place } {
   const parts = p.length === 0 ? [[]] : p;
   const made = parts.map((tokens, i) => {
     const form = heads.forms[i] ?? null;
-    const typed = typedOf(tokens, form);
+    const typed = hand ? { typed: null, tokens } : typedOf(tokens, form);
     const one = onePart(typed.tokens, copies, "A new row's cell");
     if ("refused" in one) return one;
     const own = { form, id: heads.ids[i] ?? null, typed: typed.typed, tokens: typed.tokens, look: looks[i] ?? [] };
@@ -125,19 +111,22 @@ function newParts(
 
 /** A new row line's cells, each its paragraphs, or its problems. */
 export function newCells(
-  line: RowLine,
+  view: BaseView,
+  e: Entry,
   width: number,
   out: Collect,
   copies: Makes,
 ): MadePart[][] | null {
+  const line = rowLine(e);
   const wrote = lineText(line);
   if (line.cells.length !== width) {
     const said = `This row has ${line.cells.length} cells and the table ${width} columns: write one cell per column, | | for an empty one.`;
     out.problems.push(problem(tableShape(said), line.at, wrote, null));
     return null;
   }
+  const hand = rowByHand(view, e);
   const made = line.cells.map((p, k) =>
-    newParts(p, { forms: line.forms?.[k] ?? [], ids: line.ids?.[k] ?? [] }, line.looks?.[k] ?? [], copies),
+    newParts(p, { forms: line.forms?.[k] ?? [], ids: line.ids?.[k] ?? [] }, line.looks?.[k] ?? [], copies, hand),
   );
   const cells = made.flatMap((c) => ("refused" in c ? [] : [c]));
   if (cells.length === made.length) return cells;
@@ -201,12 +190,13 @@ export function newColumn(
 
 /** The rows of a new table, each cell its paragraphs, or null when one cannot be built. */
 export function newTable(
+  view: BaseView,
   lines: readonly Entry[],
   out: Collect,
   copies: Makes,
 ): MadePart[][][] | null {
   const width = rowLine(lines[0] as Entry).cells.length;
-  const rows = lines.map((e) => newCells(rowLine(e), width, out, copies));
+  const rows = lines.map((e) => newCells(view, e, width, out, copies));
   if (rows.every((r) => r !== null)) return rows;
   // A new table goes in whole, so each row it holds back with a refused one is named too.
   const said =

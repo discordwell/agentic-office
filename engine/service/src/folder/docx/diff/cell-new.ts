@@ -72,7 +72,7 @@ export function formPart(
   const shown = block !== undefined && "list" in block ? (block.list?.label ?? null) : null;
   const ref: PartRef = { anchor, pending: null, form: now, number: typed ?? shown };
   if (formKey(was) === formKey(now)) return ref;
-  const ops = formOps(p.view, anchor, { was, now }, typed, before);
+  const ops = formOps(p.view, anchor, { was, now }, { typed, before, run: p.runs[n] ?? null });
   if (ops.length > 0) out.change(key, { c: "format", anchor, at: p.at, ops });
   const joined = ops.flatMap((op) => (op.op === "set_list" ? [op.like ?? null] : []))[0] ?? null;
   return { ...ref, joined };
@@ -116,14 +116,16 @@ export function addPart(
   const self = `@${run.blocks.length}` as AnchorId;
   const source = sourceOf(p, n);
   const near = nearIn(p);
+  // A paragraph moved here is copied whole, but one a typed number makes an item is made as a new item is.
   const plan = partPlan(p.view, {
     form,
-    source,
+    source: typed === null ? source : null,
     self,
     near,
     made: false,
     before,
     typed,
+    run: p.runs[n] ?? null,
   });
   if (source !== null) out.follows.push([source, p.at]);
   for (const a of usedBy(plan)) out.copied.add(a);
@@ -150,6 +152,6 @@ export function addPart(
     part: withNumber(typed, tokens),
     refused: null,
     placed: { formats: run.formats, self },
-    ref: { anchor: source, pending: self, form, number, joined: plan.joined },
+    ref: { anchor: typed === null ? source : null, pending: self, form, number, joined: plan.joined },
   };
 }

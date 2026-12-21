@@ -29,6 +29,12 @@ export interface PartRef {
   readonly joined?: AnchorId | null;
 }
 
+/** New items above a paragraph the save makes one, which starts their list: that one, and the first one's label. */
+export interface ItemRun {
+  readonly starter: AnchorId;
+  readonly label: string | null;
+}
+
 /** How a new cell paragraph is made: the paragraph its insert copies and whether whole, and its operations once made. */
 export interface PartPlan {
   readonly like: AnchorId | null;
@@ -62,6 +68,8 @@ export interface NewPart {
   readonly before: PartRef | null;
   /** A number typed before its words, "1.", which makes a numbered item. */
   readonly typed: string | null;
+  /** The run it stands in whose list a paragraph the document has starts, itself or one below it (cell-numbers.ts). */
+  readonly run?: ItemRun | null;
   /** The first bulleted item of each level, from 0, that its new table starts a list on, which its others join. */
   readonly bullets?: ReadonlyMap<number, AnchorId>;
 }
@@ -150,23 +158,36 @@ export function lineForm(view: BaseView, a: AnchorId): CellForm | null {
   return Object.keys(form).length === 0 ? null : form;
 }
 
+/** An item's level, from 1; null for a paragraph that is no item. */
+export const itemLevel = (form: CellForm | null | undefined): number | null =>
+  form?.marker?.m === "item" ? form.marker.level : null;
+
+/** Whether an item goes on in the list of the paragraph before it: an item of its level its own number follows. */
+export const goesOn = (
+  before: Pick<PartRef, "form" | "number"> | null,
+  level: number | null,
+  label: string | null,
+): boolean =>
+  level !== null &&
+  itemLevel(before?.form) === level &&
+  (kindOfLabel(label) !== "number" || followsOn(before?.number ?? null, label ?? ""));
+
 /** The list a new item at `level` joins, or the new one it starts, as set_list's fields. */
 function listOf(
   view: BaseView,
   p: NewPart,
   level: number,
 ): Pick<SetList, "like" | "kind" | "level" | "numbers"> {
-  const typed = p.typed ?? p.form?.label ?? null;
-  const kind: ListKind =
-    p.typed !== null ? "number" : (kindOfLabel(p.form?.label ?? null) ?? "bullet");
-  const b = p.before;
-  const prior = b?.form?.marker?.m === "item" && b.form.marker.level === level ? b : null;
-  const goesOn = typed === null || kind === "bullet" || followsOn(prior?.number ?? null, typed);
+  const own = p.typed ?? p.form?.label ?? null;
+  const prior = goesOn(p.before, level, own) ? p.before : null;
   const join = prior?.joined ?? prior?.anchor ?? prior?.pending ?? null;
-  if (join !== null && goesOn) return { like: join, level: level - 1 };
+  if (join !== null && join !== p.self) return { like: join, level: level - 1 };
+  const typed = p.run ? p.run.label : own;
+  const kind: ListKind = kindOfLabel(typed) ?? "bullet";
   const bullet =
     kind === "bullet" ? (bulletOf(view, level) ?? p.bullets?.get(level - 1) ?? null) : null;
   if (bullet !== null) return { like: bullet, level: level - 1 };
+  if (p.run && p.run.starter !== p.self) return { like: p.run.starter, level: level - 1 };
   // A paragraph already numbered (a new row's cell copies its row's) starts a new list only in a typed form, 1. too.
   const already = p.made && p.near?.item === true;
   const numbers =
@@ -259,7 +280,7 @@ export function partPlan(view: BaseView, p: NewPart): PartPlan {
     return p.made
       ? { like: null, copy: false, formats: copiedOps(view, from, p), joined: fromItem }
       : { like: from, copy: true, formats: [], joined: fromItem };
-  const level = p.typed !== null ? 1 : p.form?.marker?.m === "item" ? p.form.marker.level : null;
+  const level = p.typed !== null ? 1 : itemLevel(p.form);
   const list = level === null ? null : listOf(view, p, level);
   const own = p.made ? null : (p.near?.anchor ?? null);
   if (list !== null) {
@@ -297,21 +318,19 @@ export function usedBy(plan: PartPlan): AnchorId[] {
 }
 
 /**
- * A paired paragraph's form changed: its style, then its list, as a body line's (block.ts partOps). `typed`: the number
- * typed before its words that makes it an item.
+ * A paired paragraph's form changed: its style, then its list, as a body line's (block.ts partOps). `item`: the number
+ * typed before its words that makes it an item, the paragraph before it, and its run.
  */
 export function formOps(
   view: BaseView,
   anchor: AnchorId,
   forms: { readonly was: CellForm | null; readonly now: CellForm | null },
-  typed: string | null,
-  before: PartRef | null,
+  item: Pick<NewPart, "typed" | "before" | "run">,
 ): DocOp[] {
   const { was, now } = forms;
   const ops: DocOp[] = [];
   const style = formStyle(view, now);
-  const wasItem = was?.marker?.m === "item" ? was.marker.level : null;
-  const isItem = now?.marker?.m === "item" ? now.marker.level : null;
+  const [wasItem, isItem] = [itemLevel(was), itemLevel(now)];
   // A paragraph made an item with no tag takes the look set_list gives it, as Word's list buttons do.
   const listLook = wasItem === null && isItem !== null && now?.tag === undefined;
   if (style !== undefined && style !== formStyle(view, was) && !listLook)
@@ -324,8 +343,7 @@ export function formOps(
       self: anchor,
       made: true,
       near: null,
-      before,
-      typed,
+      ...item,
     };
     ops.push({ op: "set_list", anchor, ...listOf(view, part, isItem) });
   } else if (wasItem !== null && isItem !== null && wasItem !== isItem)
