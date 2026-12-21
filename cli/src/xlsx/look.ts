@@ -20,7 +20,7 @@ import { printPagesOf } from "@agentic-office/service/core/printing";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1, parseA1 } from "@agentic-office/types";
 import { limitOf, type Limit } from "../limit.ts";
-import { aoLook, type LookView } from "../look.ts";
+import { aoLook, seedOf, type LookView } from "../look.ts";
 import { pathsOf } from "@agentic-office/host/state";
 import type { Said } from "../verbs.ts";
 import { modelOf } from "./layout.ts";
@@ -50,14 +50,14 @@ export function pagesOf(text: string): number[] | null {
 }
 
 /**
- * A copy of the workbook with only `sheet` printing, the others hidden, and `range` as its print area when given; with
- * no sheet, its visible sheets. Either way no sheet that does not print keeps its print area. null when that copy is
- * the file as it is.
+ * A copy of the workbook with only `only` printing, the others hidden, and `range` as the first one's print area when
+ * given; with none named, its visible sheets. Either way no sheet that does not print keeps its print area. null when
+ * that copy is the file as it is.
  */
 function printingOnly(
   doc: OpenDocument,
   model: WorkbookModel,
-  sheet: SheetModel | null,
+  only: readonly SheetModel[] | null,
   range: string | null,
 ): Uint8Array | null {
   const read = partXml(doc, model.part);
@@ -72,12 +72,13 @@ function printingOnly(
     const at = t.nameEnd[el] ?? 0;
     return { from: at, to: at, text: ` ${name}="${value}"` };
   };
-  const index = sheet === null ? -1 : model.sheets.indexOf(sheet);
+  const printed = new Set((only ?? []).map((s) => String(model.sheets.indexOf(s))));
+  const index = only?.[0] === undefined ? -1 : model.sheets.indexOf(only[0]);
   const splices: XmlSplice[] = [];
   const sheets = kids(t.root, "sheets")[0] ?? -1;
-  if (sheet !== null) {
+  if (only !== null) {
     kids(sheets, "sheet").forEach((el, k) => {
-      if (k === index) splices.push(set(el, "state", "visible"));
+      if (printed.has(String(k))) splices.push(set(el, "state", "visible"));
       else if (attr(el, "state")?.raw !== "veryHidden") splices.push(set(el, "state", "hidden"));
     });
     const views = kids(t.root, "bookViews")[0];
@@ -102,7 +103,7 @@ function printingOnly(
   const prints = (el: number): boolean => {
     const k = attr(el, "localSheetId")?.raw;
     return (
-      k === undefined || (sheet === null ? model.sheets[Number(k)]?.state === "visible" : own(el))
+      k === undefined || (only === null ? model.sheets[Number(k)]?.state === "visible" : printed.has(k))
     );
   };
   // LibreOffice draws a hidden sheet's print area.
@@ -130,9 +131,7 @@ function printingOnly(
  * the notes on its pages that hold no value or that it prints more than twenty (printed.ts).
  */
 function estimates(model: WorkbookModel, only: SheetModel | null): string[] {
-  const sheets = model.sheets
-    .filter((s) => s.kind === "worksheet" && s.state === "visible" && s.cells.count > 0)
-    .filter((s) => only === null || s === only);
+  const sheets = printing(model).filter((s) => only === null || s === only);
   return [
     ...sheets.map(
       (s) => `sheet ${JSON.stringify(s.name)} ${printPagesText(printPagesOf(model, s))}`,
@@ -140,6 +139,29 @@ function estimates(model: WorkbookModel, only: SheetModel | null): string[] {
     ...sheets.flatMap((s) => printedNote(model, s) ?? []),
     ...sheets.flatMap((s) => unstoredNote(s) ?? []),
   ];
+}
+
+const printing = (model: WorkbookModel): SheetModel[] =>
+  model.sheets.filter((s) => s.kind === "worksheet" && s.state === "visible" && s.cells.count > 0);
+
+/**
+ * The printing sheets this session's saves changed, where the book prints past the first pages and they are not all of
+ * it: each one whose part differs from the file as the session first laid it out, or that file did not hold. A look
+ * asked for no sheet and no pages draws them alone, so the pages it draws are the ones a save just wrote.
+ */
+function changedAlone(doc: OpenDocument, model: WorkbookModel, seed: Uint8Array | null): SheetModel[] {
+  const was = seed === null ? null : modelOf(seed);
+  if (was === null || typeof was === "string") return [];
+  const text = (d: OpenDocument, s: SheetModel | undefined): string | null => {
+    const r = s?.part === null || s === undefined ? undefined : partXml(d, s.part);
+    return r?.ok === true ? r.xml.tokens.source : null;
+  };
+  const all = printing(model);
+  const pages = all.map((s) => printPagesOf(model, s)).reduce((n, e) => n + e.wide * e.tall, 0);
+  const changed = all.filter(
+    (s) => text(doc, s) !== text(was.doc, was.model.sheets.find((x) => x.name === s.name)),
+  );
+  return pages <= FIRST_PAGES || changed.length === all.length ? [] : changed;
 }
 
 /** Addresses named one by one in a note; past this many the rest are counted. */
@@ -215,13 +237,24 @@ export async function xlsxLook(
     return said(`--pages ${ask.pages}: write pages as 3, 3-5 or 1,4`);
   const zoom = Number(ask.zoom ?? 1);
   if (!Number.isInteger(zoom) || zoom < 1 || zoom > 4) return said("--zoom takes 1, 2, 3 or 4");
-  const alone = range ?? (sheet === null ? null : `sheet ${JSON.stringify(sheet.name)}`);
+  // Asked for no sheet and no pages, a book that prints past its first pages draws the sheets the session changed.
+  const asked = ask.sheet !== undefined || ask.range !== undefined || ask.pages !== undefined;
+  const changed = asked ? [] : changedAlone(doc, model, seedOf(p)?.bytes ?? null);
+  const only = changed.length > 0 ? changed : sheet === null ? null : [sheet];
+  const names = `${only?.length === 1 ? "sheet" : "sheets"} ${(only ?? []).map((s) => JSON.stringify(s.name)).join(", ")}`;
+  const alone = range ?? (only === null ? null : names);
+  const why =
+    changed.length === 0
+      ? []
+      : [
+          `The book prints more than ${FIRST_PAGES} pages, and a look that names no sheet and no pages draws those this session's saves changed: --pages 1-${FIRST_PAGES} draws the book from its first page.`,
+        ];
   const view: LookView = {
-    bytes: printingOnly(doc, model, sheet, range === null ? null : printArea(range)),
+    bytes: printingOnly(doc, model, only, range === null ? null : printArea(range)),
     pages,
     zoom,
-    of: alone === null ? "" : ` (${alone} alone)`,
-    after: estimates(model, sheet),
+    of: alone === null ? "" : ` (${alone} alone${changed.length === 0 ? "" : ", which this session's saves changed"})`,
+    after: [...estimates(model, sheet), ...why],
   };
   return aoLook(file, out, env, view, limit);
 }

@@ -83,7 +83,7 @@ type Draw = (bytes: Uint8Array, pages: readonly number[] | null) => ReturnType<t
 type Seed = ReturnType<DiskVersionDoor["seed"]>;
 
 /** The file as the session first laid it out; null when no session has or the version is no longer kept. */
-function seedOf(p: Paths): Seed {
+export function seedOf(p: Paths): Seed {
   const host = readHost(p);
   return host === null ? null : new DiskVersionDoor(p, host.file, null).seed();
 }
