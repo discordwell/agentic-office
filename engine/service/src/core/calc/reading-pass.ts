@@ -7,9 +7,10 @@
 import type { CalcOutcome, EngineValue, TextRegion } from "@agentic-office/contracts";
 import { formatA1, type CellAt, type RangeAt, type SheetKey } from "@agentic-office/types";
 import { functionName, type FormulaNode, type FormulaRef, type Tokens } from "../formula/index.ts";
-import type { CellModel, DefinedName, TableModel, WorkbookModel } from "../sml/index.ts";
+import type { CellModel, TableModel, WorkbookModel } from "../sml/index.ts";
 import { allCells, keyOf } from "./cells.ts";
 import { formulaFacts, type BookFacts } from "./features.ts";
+import { nameOf } from "./named.ts";
 import { engineFormula, literalOf } from "./package.ts";
 import { READABLE, TOTALS } from "./reading-functions.ts";
 import { buildsText, planOf, type Plan, type Site, type SiteAs } from "./reading-sites.ts";
@@ -153,7 +154,7 @@ function touches(r: FormulaRef, own: CellAt, b: BookReading, holders: Holders): 
       right: r.last,
     });
   if (r.kind === "name") {
-    const n = nameOf(b, r.name, r.sheet ?? own.sheet);
+    const n = nameOf(b.model, r.name, r.sheet ?? own.sheet);
     const at = { ...own, sheet: n?.scope ?? own.sheet };
     return n === undefined || n.refs.some((x) => touches(x, at, b, holders));
   }
@@ -162,12 +163,6 @@ function touches(r: FormulaRef, own: CellAt, b: BookReading, holders: Holders): 
     return t === undefined || within(holders, t.range.sheet, t.range);
   }
   return true;
-}
-
-function nameOf(b: BookReading, name: string, sheet: SheetKey): DefinedName | undefined {
-  const key = name.toLowerCase();
-  const all = b.model.names.filter((n) => n.name.toLowerCase() === key);
-  return all.find((n) => n.scope === sheet) ?? all.find((n) => n.scope === null);
 }
 
 /** The table a structured reference names; a table's own formula names its own. */
@@ -189,7 +184,7 @@ function oneCell(b: BookReading, r: FormulaRef, c: CellModel): CellAt | null {
   if (r.kind === "cell")
     return { sheet: r.sheet ?? c.at.sheet, row: r.range.top, col: r.range.left };
   if (r.kind === "name") {
-    const n = nameOf(b, r.name, r.sheet ?? c.at.sheet);
+    const n = nameOf(b.model, r.name, r.sheet ?? c.at.sheet);
     const only = n?.refs.length === 1 ? n.refs[0] : undefined;
     return only?.kind === "cell"
       ? { sheet: only.sheet ?? n?.scope ?? c.at.sheet, row: only.range.top, col: only.range.left }
@@ -282,7 +277,7 @@ function probeable(b: BookReading, c: CellModel, t: Tokens, n: FormulaNode): boo
     if (k?.kind !== "ref" || k.prefix !== null) continue;
     const g = k.target;
     if (g.kind === "structured" && (g.table === "" || /@|#this row/iu.test(g.body))) return false;
-    if (g.kind === "name" && nameOf(b, g.name, c.at.sheet)?.scope !== null) return false;
+    if (g.kind === "name" && nameOf(b.model, g.name, c.at.sheet)?.scope !== null) return false;
   }
   return true;
 }

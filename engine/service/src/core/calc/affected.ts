@@ -12,7 +12,7 @@ import {
 import type { TableModel, WorkbookModel } from "../sml/index.ts";
 import { allCells } from "./cells.ts";
 
-function sheetNamesOf(model: WorkbookModel): SheetNames {
+export function sheetNamesOf(model: WorkbookModel): SheetNames {
   const keys = new Map(model.sheets.map((s) => [s.name.toLowerCase(), s.key] as const));
   return { key: (name) => keys.get(name.toLowerCase()) ?? null };
 }
