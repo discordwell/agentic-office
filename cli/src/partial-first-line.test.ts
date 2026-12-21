@@ -34,7 +34,7 @@ describe("the first line of a save's receipt", () => {
     const [first] = out.text.split("\n");
     expect(first).toBe(`Saved Pantry.docx: 1 change, made directly as "Agent". ${REST}`);
     expect(out.text).toMatch(/^- body\.md line 4: ⟦table⟧ is a new table's line/mu);
-    expect(mainXml(file)).toMatch(/>big </u);
+    expect(mainXml(file).replace(/<[^>]+>/gu, "")).toContain("Bring a big flask.");
   });
 
   it("of a save that wrote every line says only what it saved", async () => {
