@@ -6,7 +6,7 @@ import { shownText, valueOf } from "@agentic-office/service/core/regions";
 import { formatKind, type WorkbookModel } from "@agentic-office/service/core/sml";
 import { cellText, nowNamed, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { parseA1, type ValueInput } from "@agentic-office/types";
-import { unsourcedDates } from "../dates-said.ts";
+import { dateLines, unsourcedDates, type Placed } from "../dates-said.ts";
 
 const wordsOf = (v: ValueInput): string =>
   typeof v === "string"
@@ -76,7 +76,7 @@ function runKind(n: number, texts: number): string {
 }
 
 /**
- * The receipt's lines for the dates a save wrote that the workbook gave nowhere (dates-said.ts), a cell a line: a run
+ * The receipt's lines for the dates a save wrote that the workbook gave nowhere (dates-said.ts), a date a line: a run
  * of cells one under another, each giving one such date, is one line with its count and its first and last date, as a
  * column of new rows' dates comes from one request.
  */
@@ -86,15 +86,14 @@ export function unsourcedLines(
   after: WorkbookModel,
 ): string[] {
   const words = writtenWords(edits, nowNamed(before, after));
-  const lines = unsourcedDates(words, bookTexts(before));
-  // Each line by the place it begins with.
-  const byPlace = Map.groupBy(lines, (l) => l.slice(0, l.indexOf(': "')));
+  const found = unsourcedDates(words, bookTexts(before));
+  const byPlace = Map.groupBy(found, (f) => f.at);
   const cells = words.flatMap((w) => {
     const p = PLACE.exec(w.at);
-    const mine = byPlace.get(w.at) ?? [];
-    return p === null || mine.length !== 1
+    const [date, ...others] = byPlace.get(w.at) ?? [];
+    return p === null || date === undefined || others.length > 0
       ? []
-      : [{ at: w.at, sheet: p[1] ?? "", col: p[2] ?? "", row: Number(p[3]), line: mine[0] ?? "" }];
+      : [{ date, sheet: p[1] ?? "", col: p[2] ?? "", row: Number(p[3]) }];
   });
   const runs: (typeof cells)[] = [];
   for (const c of cells.toSorted(
@@ -104,17 +103,16 @@ export function unsourcedLines(
     if (last?.sheet === c.sheet && last.col === c.col && last.row + 1 === c.row) runs.at(-1)?.push(c);
     else runs.push([c]);
   }
-  const said = new Map<string, string>();
+  const said = new Map<Placed, string>();
   for (const run of runs.filter((r) => r.length >= RUN)) {
     const [first, last] = [run[0], run.at(-1)];
     if (first === undefined || last === undefined) continue;
-    const date = (c: typeof first): string => c.line.slice(c.at.length + 2);
     const texts = run.filter((c) => !storedDate(after, c.sheet, `${c.col}${c.row}`)).length;
-    const text = `${first.at}:${last.col}${last.row}: ${runKind(run.length, texts)}, ${date(first)} to ${date(last)}`;
-    run.forEach((c, k) => said.set(c.line, k === 0 ? text : ""));
+    const dates = run.every((c) => c.date.text === first.date.text)
+      ? `each "${first.date.text}"`
+      : `"${first.date.text}" to "${last.date.text}"`;
+    const text = `${first.date.at}:${last.col}${last.row}: ${runKind(run.length, texts)}, ${dates}`;
+    run.forEach((c, k) => said.set(c.date, k === 0 ? text : ""));
   }
-  return lines.flatMap((l) => {
-    const s = said.get(l);
-    return s === undefined ? [l] : s === "" ? [] : [s];
-  });
+  return dateLines(found.map((f) => said.get(f) ?? f).filter((f) => f !== ""));
 }

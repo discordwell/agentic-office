@@ -94,20 +94,58 @@ const given = (x: Day, file: readonly Day[]): boolean =>
       f.m === x.m && (x.d === null || f.d === x.d) && (x.y === null || f.y === null || f.y === x.y),
   );
 
+/** Words, or a date in them, at a place of the file: "body.md line 4", "Orders!C2". */
+export interface Placed {
+  readonly at: string;
+  readonly text: string;
+}
+
 /**
- * Each date the save's words give that the file before it gives nowhere, as `where: "date"`, once a place: `added` is
- * each place's new words, `file` every text the file held before the save.
+ * Each date the save's words give that the file before it gives nowhere, once a place: `added` is each place's new
+ * words, `file` every text the file held before the save.
  */
-export function unsourcedDates(
-  added: readonly { readonly at: string; readonly text: string }[],
-  file: readonly string[],
-): string[] {
+export function unsourcedDates(added: readonly Placed[], file: readonly string[]): Placed[] {
   const known = file.flatMap((t) => datesIn(t).flatMap((x) => x.days));
-  const out = new Set<string>();
-  for (const a of added)
-    for (const x of datesIn(a.text))
-      if (!x.days.some((d) => given(d, known))) out.add(`${a.at}: "${x.text}"`);
-  return [...out];
+  const out = new Map<string, Placed>();
+  for (const { at, text } of added)
+    for (const x of datesIn(text))
+      if (!x.days.some((d) => given(d, known))) out.set(`${at}: ${x.text}`, { at, text: x.text });
+  return [...out.values()];
+}
+
+/** At most this many places of one date are named; the rest are counted. */
+const PLACES = 3;
+
+/** The first places, a file's lines together, and how many more: "body.md lines 4, 9, 15 and 18 more". */
+function placesText(ats: readonly string[]): string {
+  const files = new Map<string, string[]>();
+  for (const at of ats.slice(0, PLACES)) {
+    const [, file = at, line] = /^(.+) line (\d+)$/u.exec(at) ?? [];
+    files.set(file, [...(files.get(file) ?? []), ...(line === undefined ? [] : [line])]);
+  }
+  const named = [...files].map(([file, lines]) =>
+    lines.length === 0 ? file : `${file} line${lines.length === 1 ? "" : "s"} ${lines.join(", ")}`,
+  );
+  const more = ats.length - PLACES;
+  return `${named.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+}
+
+/**
+ * The receipt's line for each date, in order: `body.md line 4: "9 May 2027"`, and one written in several places once,
+ * with how many and the first of them, as it is one thing to check. A line given as text stays as it is.
+ */
+export function dateLines(found: readonly (Placed | string)[]): string[] {
+  const at = new Map<string, string[]>();
+  for (const f of found)
+    if (typeof f !== "string") at.set(f.text, [...(at.get(f.text) ?? []), f.at]);
+  return found.flatMap((f) => {
+    if (typeof f === "string") return [f];
+    const ats = at.get(f.text) ?? [];
+    if (ats[0] !== f.at) return [];
+    return ats.length === 1
+      ? [`${f.at}: "${f.text}"`]
+      : [`"${f.text}" in ${ats.length} places: ${placesText(ats)}`];
+  });
 }
 
 /**
@@ -117,7 +155,7 @@ export function unsourcedDates(
 export function addedLines(
   base: ReadonlyMap<string, string>,
   now: ReadonlyMap<string, string>,
-): { at: string; text: string }[] {
+): Placed[] {
   return [...now].flatMap(([path, text]) => {
     const had = new Set((base.get(path) ?? "").split("\n"));
     return text
@@ -129,5 +167,5 @@ export function addedLines(
 /** The receipt's heading over those lines, and the lines under it; none where there are none. */
 export const UNSOURCED =
   "Dates this save wrote that the file gives nowhere, each to check against the request:";
-export const unsourcedSection = (lines: readonly string[]): string[] =>
-  lines.length === 0 ? [] : [UNSOURCED, ...lines.map((l) => `- ${l}`)];
+export const unsourcedSection = (found: readonly Placed[]): string[] =>
+  found.length === 0 ? [] : [UNSOURCED, ...dateLines(found).map((l) => `- ${l}`)];

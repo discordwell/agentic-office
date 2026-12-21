@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { versionAt } from "@agentic-office/host/door";
 import { readUndos, type Paths } from "@agentic-office/host/state";
-import { UNSOURCED, unsourcedDates } from "../dates-said.ts";
+import { unsourcedDates, unsourcedSection } from "../dates-said.ts";
 import type { Said } from "../verbs.ts";
 import { bandLines, spaceOnce } from "./bands.ts";
 import type { Noted } from "./change.ts";
@@ -131,8 +131,7 @@ export function told(
       "Words a line more would put past an edge or over another piece, where the line breaks are unsure here, each a fault to clear:",
       more,
     ),
-    ...section(
-      UNSOURCED,
+    ...unsourcedSection(
       x.failed.length > 0
         ? []
         : unsourcedDates(
@@ -140,7 +139,7 @@ export function told(
               .filter((s) => x.touched.has(s.anchor))
               .map((s) => ({ at: s.file, text: layout.files.get(s.file)?.text ?? "" })),
             Object.values(base.files),
-          ).map((l) => `- ${l}`),
+          ),
     ),
     ...section(
       FINER,
