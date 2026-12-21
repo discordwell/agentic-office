@@ -1,18 +1,21 @@
-// pdf-word-measure.ts <file.pdf> <made.docx> [<source.docx>] [--leave <regex>]...: how a Word file made from a PDF
-// holds the PDF (cli/src/testing/pdf-word.ts). The PDF's words are poppler's pdftotext's, a reading apart from ao's;
-// a line of its text that matches a --leave pattern (a running head the receipt names as left out) is not counted.
+// pdf-word-measure.ts <file.pdf> <made.docx> [<source.docx>] [--leave <regex>]... [--raw]: how a Word file made from a
+// PDF holds the PDF (cli/src/testing/pdf-word.ts). The PDF's words are poppler's pdftotext's, a reading apart from
+// ao's, in its reading order, or with --raw in the order the page's content draws them (which a page in columns may
+// need: poppler's order can run across them); a line that matches a --leave pattern (a running head the receipt names
+// as left out) is not counted.
 // <source.docx>: the Word file the PDF was drawn from, whose paragraphs, headings and list levels are the truth.
 import { execFileSync } from "node:child_process";
 import { measured, wordFactsOf, wordsOf } from "../cli/src/testing/pdf-word.ts";
 
-const args = process.argv.slice(2);
+const args = process.argv.slice(2).filter((a) => a !== "--raw");
+const raw = process.argv.includes("--raw") ? ["-raw"] : [];
 const leave = args.flatMap((a, i) => (args[i - 1] === "--leave" ? [new RegExp(a, "u")] : []));
 const [pdf, made, source] = args.filter((a, i) => a !== "--leave" && args[i - 1] !== "--leave");
 if (pdf === undefined || made === undefined) {
-  console.error("usage: pdf-word-measure.ts <file.pdf> <made.docx> [<source.docx>] [--leave <regex>]...");
+  console.error("usage: pdf-word-measure.ts <file.pdf> <made.docx> [<source.docx>] [--leave <regex>]... [--raw]");
   process.exit(2);
 }
-const text = execFileSync("pdftotext", ["-enc", "UTF-8", pdf, "-"], { encoding: "utf8" });
+const text = execFileSync("pdftotext", [...raw, "-enc", "UTF-8", pdf, "-"], { encoding: "utf8" });
 const lines = text.split(/\n|\f/u).filter((l) => !leave.some((r) => r.test(l.trim())));
 const m = measured(wordsOf(lines.join("\n")), wordFactsOf(made), source === undefined ? null : wordFactsOf(source));
 const pct = (x: number): string => `${(x * 100).toFixed(1)}%`;
