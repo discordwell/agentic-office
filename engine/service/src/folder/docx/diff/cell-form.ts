@@ -80,6 +80,10 @@ const textOf = (view: BaseView, a: AnchorId | null): TextBlock | null => {
   return b !== undefined && "text" in b ? b : null;
 };
 
+/** The item the document has that a new one joins the list of; null for one the save makes an item. */
+const itemOf = (view: BaseView, like: AnchorId | undefined): AnchorId | null =>
+  like !== undefined && textOf(view, like)?.kind === "list_item" ? like : null;
+
 /** A cell paragraph's tag and marker: what a copy of a paragraph keeps, its label aside. */
 export const formKey = (f: CellForm | null | undefined): string =>
   JSON.stringify([f?.tag ?? null, f?.marker ?? null]);
@@ -158,7 +162,7 @@ function listOf(
   const b = p.before;
   const prior = b?.form?.marker?.m === "item" && b.form.marker.level === level ? b : null;
   const goesOn = typed === null || kind === "bullet" || followsOn(prior?.number ?? null, typed);
-  const join = prior?.anchor ?? prior?.joined ?? prior?.pending ?? null;
+  const join = prior?.joined ?? prior?.anchor ?? prior?.pending ?? null;
   if (join !== null && goesOn) return { like: join, level: level - 1 };
   const bullet =
     kind === "bullet" ? (bulletOf(view, level) ?? p.bullets?.get(level - 1) ?? null) : null;
@@ -229,7 +233,7 @@ function styleOps(
   const near = p.near;
   const named = p.form?.tag !== undefined || p.form?.marker?.m === "heading";
   const fromPlain = near === null || near.plain;
-  const joins = list?.like === undefined || list.like.startsWith("@") ? null : list.like;
+  const joins = itemOf(view, list?.like);
   const kind: ListKind =
     p.typed !== null ? "number" : (kindOfLabel(p.form?.label ?? null) ?? "bullet");
   const item =
@@ -259,7 +263,7 @@ export function partPlan(view: BaseView, p: NewPart): PartPlan {
   const list = level === null ? null : listOf(view, p, level);
   const own = p.made ? null : (p.near?.anchor ?? null);
   if (list !== null) {
-    const joined = list.like !== undefined && !list.like.startsWith("@") ? list.like : null;
+    const joined = itemOf(view, list.like);
     const set: DocOp = { op: "set_list", anchor: p.self, ...list };
     // An item that joins a list the document has copies one of its items, in its list, as a new item line does.
     if (!p.made && joined !== null) {
@@ -292,14 +296,18 @@ export function usedBy(plan: PartPlan): AnchorId[] {
   );
 }
 
-/** A paired paragraph's form changed: its style, then its list, as a body line's (block.ts partOps). */
+/**
+ * A paired paragraph's form changed: its style, then its list, as a body line's (block.ts partOps). `typed`: the number
+ * typed before its words that makes it an item.
+ */
 export function formOps(
   view: BaseView,
   anchor: AnchorId,
-  was: CellForm | null,
-  now: CellForm | null,
+  forms: { readonly was: CellForm | null; readonly now: CellForm | null },
+  typed: string | null,
   before: PartRef | null,
 ): DocOp[] {
+  const { was, now } = forms;
   const ops: DocOp[] = [];
   const style = formStyle(view, now);
   const wasItem = was?.marker?.m === "item" ? was.marker.level : null;
@@ -317,7 +325,7 @@ export function formOps(
       made: true,
       near: null,
       before,
-      typed: null,
+      typed,
     };
     ops.push({ op: "set_list", anchor, ...listOf(view, part, isItem) });
   } else if (wasItem !== null && isItem !== null && wasItem !== isItem)

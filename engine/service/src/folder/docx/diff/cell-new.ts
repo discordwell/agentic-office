@@ -13,10 +13,10 @@ import {
   type Near,
   type PartRef,
 } from "./cell-form.ts";
-import type { CellPlace, NewCell } from "./cells.ts";
+import { withNumber } from "./cell-numbers.ts";
+import type { CellPlace, NewCell, ReadCell } from "./cells.ts";
 import type { CellPart, Collect } from "./collect.ts";
 import { facesOn } from "./faces.ts";
-import { typedOf } from "./new-cells.ts";
 import { cellLookFields } from "./own-look.ts";
 import type { Refusal } from "./problems.ts";
 import { styleSpacing } from "./styles.ts";
@@ -52,29 +52,30 @@ export function styleAlign(p: CellPlace, anchor: AnchorId): NonNullable<SetParag
   return (style === null ? null : styleSpacing(p.view.base, style)?.align) ?? "left";
 }
 
-/** A paired paragraph as the paragraphs after it read it, for a list they join. */
-export function refOf(p: CellPlace, b: number, n: number): PartRef {
-  const anchor = p.ids[b] as AnchorId;
-  const block = p.view.base.blocks.get(anchor)?.block;
-  const number = block !== undefined && "list" in block ? (block.list?.label ?? null) : null;
-  return { anchor, pending: null, form: p.forms.now[n] ?? null, number };
-}
-
-/** A paired paragraph whose tag or marker changed: its style and list, as a body line's. */
+/**
+ * A paired paragraph whose tag or marker changed: its style and list, as a body line's. Returns it as the paragraphs
+ * after it read it, for a list they join.
+ */
 export function formPart(
-  p: CellPlace,
+  p: ReadCell,
   b: number,
   n: number,
   key: number,
   out: Collect,
   before: PartRef | null,
-): void {
+): PartRef {
   const was = p.forms.base[b] ?? null;
   const now = p.forms.now[n] ?? null;
-  if (formKey(was) === formKey(now)) return;
+  const typed = p.typed[n] ?? null;
   const anchor = p.ids[b] as AnchorId;
-  const ops = formOps(p.view, anchor, was, now, before);
+  const block = p.view.base.blocks.get(anchor)?.block;
+  const shown = block !== undefined && "list" in block ? (block.list?.label ?? null) : null;
+  const ref: PartRef = { anchor, pending: null, form: now, number: typed ?? shown };
+  if (formKey(was) === formKey(now)) return ref;
+  const ops = formOps(p.view, anchor, { was, now }, typed, before);
   if (ops.length > 0) out.change(key, { c: "format", anchor, at: p.at, ops });
+  const joined = ops.flatMap((op) => (op.op === "set_list" ? [op.like ?? null] : []))[0] ?? null;
+  return { ...ref, joined };
 }
 
 /** The cell's paragraph a new plain one copies: its first plain one, else its first. */
@@ -92,7 +93,7 @@ function sourceOf(p: CellPlace, n: number): AnchorId | null {
 
 /** One new paragraph of the run: the words written, its refusal if any, where it went, and its reference. */
 export function addPart(
-  p: CellPlace,
+  p: ReadCell,
   n: number,
   run: Run,
   before: PartRef | null,
@@ -105,11 +106,13 @@ export function addPart(
   readonly ref: PartRef | null;
 } {
   const form = p.forms.now[n] ?? null;
-  const written = p.now[n] ?? [];
-  const typed = typedOf(written, form);
-  const made = newPart(typed.tokens);
-  if ("refused" in made)
-    return { part: made.instead, refused: made.refused, placed: null, ref: before };
+  const tokens = p.now[n] ?? [];
+  const typed = p.typed[n] ?? null;
+  const made = newPart(tokens);
+  if ("refused" in made) {
+    const part = withNumber(typed, made.instead);
+    return { part, refused: made.refused, placed: null, ref: before };
+  }
   const self = `@${run.blocks.length}` as AnchorId;
   const source = sourceOf(p, n);
   const near = nearIn(p);
@@ -120,7 +123,7 @@ export function addPart(
     near,
     made: false,
     before,
-    typed: typed.typed,
+    typed,
   });
   if (source !== null) out.follows.push([source, p.at]);
   for (const a of usedBy(plan)) out.copied.add(a);
@@ -140,15 +143,13 @@ export function addPart(
     ...(Object.keys(fields).length === 0
       ? []
       : [{ op: "set_paragraph" as const, anchor: self, ...fields }]),
-    ...facesOn(self, [], typed.tokens),
+    ...facesOn(self, [], tokens),
   );
-  const item =
-    typed.typed !== null ? { ...(form ?? {}), marker: { m: "item" as const, level: 1 } } : form;
-  const number = typed.typed ?? form?.label ?? null;
+  const number = typed ?? form?.label ?? null;
   return {
-    part: written,
+    part: withNumber(typed, tokens),
     refused: null,
     placed: { formats: run.formats, self },
-    ref: { anchor: source, pending: self, form: item, number, joined: plan.joined },
+    ref: { anchor: source, pending: self, form, number, joined: plan.joined },
   };
 }

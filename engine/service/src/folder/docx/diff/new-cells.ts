@@ -10,7 +10,7 @@ import { tokensMatchText } from "@agentic-office/contracts/marks";
 import type { Collect } from "./collect.ts";
 import type { Makes } from "./copies.ts";
 import { lineText, rowText, type RowLine } from "./line.ts";
-import { withoutTypedLabel } from "./lists.ts";
+import { headingTagged, withoutTypedLabel } from "./lists.ts";
 import { atomRefusal, formatRefusal, problem, tableShape, type Refusal } from "./problems.ts";
 import type { Entry } from "./seq.ts";
 import { markSpans } from "./marks.ts";
@@ -83,7 +83,10 @@ export function newPlace(p: Place, copies: Makes, what: NewWhat): Made {
   return onePart(p[0] ?? [], copies, what);
 }
 
-/** "1. " before a plain paragraph's words: a numbered item, the number taken off, as on a body line (lists.ts). */
+/**
+ * "1. " before a plain paragraph's words: a numbered item, the number taken off, as on a body line (lists.ts), where a
+ * paragraph tagged with a heading style keeps it.
+ */
 export function typedOf(
   tokens: readonly InlineToken[],
   form: CellForm | null,
@@ -92,8 +95,9 @@ export function typedOf(
   readonly tokens: readonly InlineToken[];
 } {
   const first = tokens[0];
-  if (form?.marker !== undefined || first?.t !== "text" || !/^[0-9]{1,3}[.)] /u.test(first.text))
+  if (form?.marker !== undefined || headingTagged({ meta: form?.tag === undefined ? [] : [form.tag] }))
     return { typed: null, tokens };
+  if (first?.t !== "text" || !/^[0-9]{1,3}[.)] /u.test(first.text)) return { typed: null, tokens };
   const t = withoutTypedLabel(tokens);
   return t === null ? { typed: null, tokens } : { typed: t.label, tokens: t.text };
 }

@@ -15,11 +15,11 @@ import {
   flushRun,
   formPart,
   newRun,
-  refOf,
   styleAlign,
   type PartMaker,
   type Run,
 } from "./cell-new.ts";
+import { numberedParts, withNumber } from "./cell-numbers.ts";
 import type { CellPart, Collect } from "./collect.ts";
 import { printFace, shownFaces } from "./faces.ts";
 import { cellLookFields } from "./own-look.ts";
@@ -218,6 +218,30 @@ export interface CellPlace {
   readonly ctx: BlockContext;
 }
 
+/** A cell's place, each of the agent's paragraphs read with its typed number, an item's taken off (cell-numbers.ts). */
+export interface ReadCell extends CellPlace {
+  readonly typed: readonly (string | null)[];
+}
+
+function readCell(p: CellPlace, pairs: readonly Pair[]): ReadCell {
+  const from = new Map(pairs.flatMap(({ b, n }) => (b === null || n === null ? [] : [[n, b]])));
+  const read = numberedParts(
+    p.now.map((tokens, n) => ({ tokens, form: p.forms.now[n] ?? null })),
+    p.now.map((_, n) => {
+      const b = from.get(n);
+      return b === undefined
+        ? undefined
+        : { tokens: p.base[b] ?? [], form: p.forms.base[b] ?? null };
+    }),
+  );
+  return {
+    ...p,
+    now: read.map((x) => x.tokens),
+    forms: { base: p.forms.base, now: read.map((x) => x.form) },
+    typed: read.map((x) => x.typed),
+  };
+}
+
 /**
  * What one cell's paragraphs write: text edits, form changes, deletions and runs of new paragraphs (cell-new.ts); the
  * place as it can be written; and where each of the agent's paragraphs went, which a comment on its words follows.
@@ -241,7 +265,9 @@ export function diffCell(
     return x !== undefined && "text" in x;
   };
   const was = p.base.map(tokensMatchText);
-  for (const { b, n } of pairAnchored(p.ids, p.nowIds, was, p.now.map(tokensMatchText), text)) {
+  const pairs = pairAnchored(p.ids, p.nowIds, was, p.now.map(tokensMatchText), text);
+  const read = readCell(p, pairs);
+  for (const { b, n } of pairs) {
     if (n !== null) {
       const id = b === null ? null : (p.ids[b] ?? null);
       heads.push({ id, look: p.looks.now[n] ?? [], form: p.forms.now[n] ?? null });
@@ -251,14 +277,13 @@ export function diffCell(
       run = null;
       paired = b;
       placed[n] = { anchor: p.ids[b] as AnchorId };
-      parts.push(editPart(p, b, n, key, out, refused));
+      parts.push(withNumber(read.typed[n] ?? null, editPart(read, b, n, key, out, refused)));
       lookPart(p, b, n, key, out);
-      formPart(p, b, n, key, out, before);
-      before = refOf(p, b, n);
+      before = formPart(read, b, n, key, out, before);
     } else if (b !== null) gone.push(b);
     else if (n !== null) {
       run ??= newRun(p, paired);
-      const made = addPart(p, n, run, before, out, newPart);
+      const made = addPart(read, n, run, before, out, newPart);
       parts.push(made.part);
       if (made.refused !== null) refused.push(made.refused);
       placed[n] = made.placed;

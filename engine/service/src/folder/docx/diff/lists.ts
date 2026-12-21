@@ -17,7 +17,7 @@ const NUMBERED = /^((?: {2})*)[0-9]{1,3}[.)] /u;
 const HEADING_TAG = /^Heading [1-9]$/u;
 
 /** Whether a line's [ ] names a heading style, whose typed number numbers its section by hand. */
-export const headingTagged = (line: BlockLine): boolean =>
+export const headingTagged = (line: { readonly meta: readonly string[] }): boolean =>
   line.meta.some((m) => HEADING_TAG.test(m));
 
 /** A list's kind as its computed label shows it; null for no label. */
