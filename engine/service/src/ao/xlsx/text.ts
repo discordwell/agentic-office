@@ -5,6 +5,7 @@
 import type { CellValue } from "@agentic-office/contracts";
 import { parseA1, type ValueInput } from "@agentic-office/types";
 import {
+  formatCode,
   formatKind,
   renderNumber,
   type CellModel,
@@ -279,7 +280,8 @@ export function typed(text: string, at = "this cell"): Typed {
 
 /**
  * The number format a number typed in a form keeps, which a cell with no number format takes, as Excel gives one:
- * 12.5% is 0.0%, 07:30 is h:mm and 18:15:20 is h:mm:ss (ECMA-376's built-in formats 20 and 21). Null for a bare number.
+ * 12.5% is 0.0%, 07:30 is h:mm and 18:15:20 is h:mm:ss (ECMA-376's built-in formats 20 and 21), and money and
+ * thousands take the built-in format of their form (moneyForm). Null for a bare number.
  */
 function formOf(s: string): string | null {
   if (s.endsWith("%")) {
@@ -287,7 +289,23 @@ function formOf(s: string): string | null {
     return decimals === 0 ? "0%" : `0.${"0".repeat(decimals)}%`;
   }
   const clock = CLOCK.exec(s);
-  return clock === null ? null : clock[3] === undefined ? "h:mm" : "h:mm:ss";
+  return clock === null ? moneyForm(s) : clock[3] === undefined ? "h:mm" : "h:mm:ss";
+}
+
+const NO_FORMATS: ReadonlyMap<number, string> = new Map();
+
+/**
+ * ECMA-376's built-in format a number typed with a dollar sign, in brackets or with thousands separators takes, its
+ * cents or none: $1,500.00 is 7, $1,500 is 5, (1,200) is 37 or 39, 1,500 is 3, 1,500.50 is 4. Null for none of
+ * these, and for another currency's sign, which no built-in format shows.
+ */
+function moneyForm(s: string): string | null {
+  const t = s.replace(/\s/gu, "");
+  const [dollar, bracket, thousands] = [t.includes("$"), /^\(.*\)$/u.test(t), /\d,\d{3}/u.test(t)];
+  if (/[£€¥]/u.test(t) || !(dollar || bracket || thousands)) return null;
+  const cents = decimalsOf(t) > 0;
+  const id = dollar ? (cents ? 7 : 5) : bracket ? (cents ? 39 : 37) : cents ? 4 : 3;
+  return formatCode(id, NO_FORMATS);
 }
 
 function validDate(iso: string): boolean {
