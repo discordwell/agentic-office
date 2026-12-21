@@ -11,4 +11,5 @@ export {
   overflowWays,
   pastPlaceText,
   titleWrapsText,
+  type SizeLine,
 } from "./words.ts";

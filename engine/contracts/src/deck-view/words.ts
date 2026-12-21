@@ -174,31 +174,79 @@ export function flagText(
 }
 
 /**
- * A table past its place, and what keeps it inside: a text size, its last rows on another slide, or both; `size`: where
- * the size is written, after it.
+ * Where a piece's text size goes in the folder: its line, by the words it starts with up to its box (`{a} content ·`),
+ * the text size that line already holds, null for none, and whether the line ends with the piece's words after `: `.
  */
-export function pastPlaceText(f: Extract<DeckFlag, { flag: "past_place" }>, size = ""): string {
+export interface SizeLine {
+  readonly head: string;
+  readonly size: string | null;
+  readonly words: boolean;
+}
+
+/** "its last paragraph", "its last 3 rows": the last of a box's units, `n` of them. */
+const lastOf = (n: number, one: string): string => `its last ${n === 1 ? one : `${n} ${one}s`}`;
+
+/** The way a text size takes in the folder: what to write on the piece's line. */
+const sizeWay = (pt: number, line: SizeLine): string =>
+  line.size !== null
+    ? `write \`text ${pt} pt\` for \`${line.size}\` on the \`${line.head}\` line`
+    : line.words
+      ? `add \`· text ${pt} pt\` to the \`${line.head}\` line, before the \`: \` of its words`
+      : `add \`· text ${pt} pt\` to the end of the \`${line.head}\` line`;
+
+/**
+ * What keeps a box inside, as the tools say it (the ways, then the verb, agreeing with the nearer way) or, given the
+ * piece's `line`, as the folder says it: what to write on that line, or what to move.
+ */
+function keeps(
+  pt: number | null,
+  last: { readonly n: number; readonly one: string } | null,
+  none: string,
+  what: string,
+  line: SizeLine | null,
+): string {
+  if (line !== null) {
+    const ways = [
+      ...(pt === null ? [] : [sizeWay(pt, line)]),
+      ...(last === null ? [] : [`move ${lastOf(last.n, last.one)} to another slide`]),
+    ];
+    return `${ways.length === 0 ? none : ways.join(", or ")}${ways.length > 1 ? "," : ""} to keep ${what} inside`;
+  }
   const ways = [
-    ...(f.pt === null ? [] : [`\`text ${f.pt} pt\`${size}`]),
-    ...(f.rows === null ? [] : [`its last ${plural(f.rows, "row")} on another slide`]),
+    ...(pt === null ? [] : [`\`text ${pt} pt\``]),
+    ...(last === null ? [] : [`${lastOf(last.n, last.one)} on another slide`]),
   ];
-  const keeps =
-    ways.length === 0 ? "half its rows on another slide" : ways.join(", or ");
-  return `⚑ its foot runs ${inch(f.by)} in past ${f.slide ? "the slide's foot" : "its placeholder's"}, at y ${inch(f.foot)} in: ${keeps}, keeps it inside`;
+  const many = last !== null ? last.n > 1 : pt === null;
+  return `${ways.length === 0 ? none : ways.join(", or ")}${ways.length > 1 ? "," : ""} ${many ? "keep" : "keeps"} ${what} inside`;
+}
+
+/**
+ * A table past its place, and what keeps it inside: a text size, its last rows on another slide, or both; half its
+ * rows where neither does. `line`: the table's line, where the folder says what to write.
+ */
+export function pastPlaceText(
+  f: Extract<DeckFlag, { flag: "past_place" }>,
+  line: SizeLine | null = null,
+): string {
+  const rows = f.rows === null ? null : { n: f.rows, one: "row" };
+  const half = line === null ? "half its rows on another slide" : "move half its rows to another slide";
+  return `⚑ its foot runs ${inch(f.by)} in past ${f.slide ? "the slide's foot" : "its placeholder's"}, at y ${inch(f.foot)} in: ${keeps(f.pt, rows, half, "it", line)}`;
 }
 
 /**
  * What keeps an overflowing body's words inside, after its overflow: a text size, its last paragraphs on another slide,
- * or fewer words where neither does; nothing where not measured. `size`: where the size is written, after it.
+ * or fewer words where neither does; nothing where not measured. `line`: the body's line, where the folder says what
+ * to write.
  */
-export function overflowWays(f: Extract<DeckFlag, { flag: "overflows" }>, size = ""): string {
+export function overflowWays(
+  f: Extract<DeckFlag, { flag: "overflows" }>,
+  line: SizeLine | null = null,
+): string {
   if (f.pt === undefined && f.paras === undefined) return "";
-  const ways = [
-    ...(f.pt == null ? [] : [`\`text ${f.pt} pt\`${size}`]),
-    ...(f.paras == null ? [] : [`its last ${plural(f.paras, "paragraph")} on another slide`]),
-  ];
+  const paras = f.paras == null ? null : { n: f.paras, one: "paragraph" };
   const none = f.pt === null ? `no text size down to ${LEAST_PT} pt fits; ` : "";
-  return `: ${none}${ways.length === 0 ? "fewer words" : ways.join(", or ")}, keeps its words inside`;
+  const fewer = line === null ? "fewer words" : "write fewer words";
+  return `: ${none}${keeps(f.pt ?? null, paras, fewer, "its words", line)}`;
 }
 
 /** A value axis that starts above zero, the start of its flag's words for the tools and the folder alike. */

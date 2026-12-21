@@ -174,7 +174,10 @@ export function slideGeometry(
         flags.push(
           ...fitFlags(fact).map((f) =>
             f.flag === "overflows" && body !== undefined && p.text !== null
-              ? { ...f, ...bodyWays(deck, slide, path, p.text, body.box, fonts) }
+              ? {
+                  ...f,
+                  ...bodyWays(deck, slide, path, p.text, body.box, fonts, p.placeholder?.type ?? null),
+                }
               : f,
           ),
         );

@@ -18,6 +18,7 @@ import {
   overflowWays,
   pastPlaceText,
   titleWrapsText,
+  type SizeLine,
 } from "@agentic-office/contracts/deck-view";
 import type { ChartLook } from "./chart-look.ts";
 import { AXIS_KEY, EMPTY_POINT, FORMAT_KEY, SIZES_KEY } from "./parse-line.ts";
@@ -101,6 +102,7 @@ export function flagLine(
   pieces: ReadonlyMap<string, PieceView>,
   backs: ReadonlySet<string> = NO_BACKS,
   places: readonly PlaceClass[] = [],
+  line: SizeLine | null = null,
 ): string {
   if (f.flag === "shrunk_small")
     return `⚑ shrunk to ${f.pct}%, so its smallest words are drawn at ${f.pt} pt: delete this line to draw it at full size`;
@@ -114,7 +116,7 @@ export function flagLine(
     const words = flagText(f, pieces, places);
     return backs.has(words) ? `${words} ${PUT_BACK}` : words;
   }
-  if (f.flag === "past_place") return pastPlaceText(f, " on its line");
+  if (f.flag === "past_place") return pastPlaceText(f, line);
   if (f.flag === "title_wraps")
     return titleWrapsText({ ...f, words: oneLine(f.words) }, (t) => `"${oneLine(t)}" (↵ a line break)`);
   if (f.flag === "title_break") {
@@ -138,6 +140,13 @@ function fitWords(p: PieceView): string | null {
   return paras > 1 && f.needs !== null ? `fits, ${inch(f.has - f.needs)} in free` : "fits";
 }
 
+/** The piece's line as a flag names it, up to its box (`{a} content ·`), with the text size it states, if one. */
+const sizeLine = (p: PieceView): SizeLine => ({
+  head: `{${p.anchor}} ${labelOf(p)} ·`,
+  size: p.facts.find((f) => /^text [\d.–]+ pt$/u.test(f)) ?? null,
+  words: ownWords(p) !== null,
+});
+
 /** A fit that is not plain "fits", as a ⚑ line. */
 function fitFlag(p: PieceView): string | null {
   const f = p.fit;
@@ -145,7 +154,7 @@ function fitFlag(p: PieceView): string | null {
   const over = f.needs === null ? null : f.needs - f.has;
   if (f.status === "overflows" && f.needs !== null && over !== null) {
     const flag = p.flags.find((x) => x.flag === "overflows");
-    const ways = flag?.flag === "overflows" ? overflowWays(flag, " on its line") : "";
+    const ways = flag?.flag === "overflows" ? overflowWays(flag, sizeLine(p)) : "";
     return `⚑ overflows by ${inch(over)} in (needs ${inch(f.needs)} in)${ways}`;
   }
   if (f.status === "may_overflow")
@@ -254,7 +263,7 @@ export function pieceLines(
     ...(fit === null ? [] : [`${pad(depth + 1)}${fit}`]),
     ...p.flags
       .filter((f) => p.fit === null || (f.flag !== "overflows" && f.flag !== "may_overflow"))
-      .map((f) => `${pad(depth + 1)}${flagLine(f, pieces, p.backs, places)}`),
+      .map((f) => `${pad(depth + 1)}${flagLine(f, pieces, p.backs, places, sizeLine(p))}`),
     ...(p.loneWords ?? []).map((l) => `${pad(depth + 1)}${l}`),
     ...(p.unseen === undefined ? [] : [`${pad(depth + 1)}${p.unseen}`]),
     ...(p.chart === null ? [] : chartLines(p.chart, depth + 1, p.chartLook ?? null)),

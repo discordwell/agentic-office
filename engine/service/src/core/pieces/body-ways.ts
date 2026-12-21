@@ -43,7 +43,13 @@ export function lastParas(
   return null;
 }
 
-/** `pt`: the largest size under the body's own at which it fits; `paras`: its fewest last paragraphs to move. */
+/** A title's, a cover title's and a subtitle's words stay on their slide: no paragraph of theirs is offered another. */
+const STAYS: ReadonlySet<string> = new Set(["title", "ctrTitle", "subTitle"]);
+
+/**
+ * `pt`: the largest size under the body's own at which it fits; `paras`: its fewest last paragraphs to move, none for
+ * a title's or a subtitle's (`role`: its placeholder's type, null for none).
+ */
 export function bodyWays(
   deck: DeckModel,
   slide: SlideModel,
@@ -51,6 +57,7 @@ export function bodyWays(
   body: Body,
   box: Box,
   fonts: FontMetricsSource,
+  role: string | null,
 ): { readonly pt: number | null; readonly paras: number | null } {
   const own = largest(deck, slide, path, body);
   let pt: number | null = null;
@@ -59,5 +66,6 @@ export function bodyWays(
       pt = n;
       break;
     }
-  return { pt, paras: lastParas(deck, slide, path, body, box, fonts) };
+  const stays = STAYS.has(role ?? "");
+  return { pt, paras: stays ? null : lastParas(deck, slide, path, body, box, fonts) };
 }

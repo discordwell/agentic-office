@@ -48,17 +48,30 @@ function pastOf(
 
 /** A body's text set by hand under its body's size, as ao/deck runs.ts names it on the piece's line. */
 const UNDER =
-  /^(\d+(?:\.\d+)?) pt under its placeholder's (\d+(?:\.\d+)?) pt(?:, (its last (?:\d+ paragraphs|paragraph) on another slide) keep that size)?$/u;
+  /^(\d+(?:\.\d+)?) pt under its placeholder's (\d+(?:\.\d+)?) pt(?:, (its last (?:\d+ paragraphs|paragraph) on another slide) keeps? that size|, (at which its words fit))?$/u;
 
-/** The size a piece line's fact says its body text is set at by hand, under its body's; null when none is. */
-function underBody(
-  line: string,
-): { readonly set: number; readonly body: number; readonly move: string | null } | null {
+/**
+ * The size a piece line's fact says its body text is set at by hand, under its body's, with its last paragraphs that
+ * another slide takes at its body's size, or whether its words fit at that size; null when none is.
+ */
+function underBody(line: string): {
+  readonly set: number;
+  readonly body: number;
+  readonly move: string | null;
+  readonly fits: boolean;
+} | null {
   const facts = (line.split(": ")[0] ?? "").split(" · ");
   const m = facts.map((f) => UNDER.exec(f)).find((x) => x !== null);
   return m === undefined || m === null
     ? null
-    : { set: Number(m[1]), body: Number(m[2]), move: m[3] ?? null };
+    : { set: Number(m[1]), body: Number(m[2]), move: m[3] ?? null, fits: m[4] !== undefined };
+}
+
+/** What a body's text set under its body's size answers to: deleting its size where its words fit, else fewer words. */
+function underText(u: NonNullable<ReturnType<typeof underBody>>): string {
+  const sizes = `text ${u.set} pt, under the ${u.body} pt of its placeholder's body`;
+  if (u.fits) return `${sizes}, at which its words fit: delete \`text ${u.set} pt\` from its line`;
+  return `${sizes}: ${u.move === null ? "" : `${u.move}, or `}fewer words${u.move === null ? "" : ","} keep that size`;
 }
 
 /**
@@ -95,7 +108,7 @@ function ownOf(text: string): Found[] {
         out.push({
           piece: piece.head,
           key: `${piece.anchor}>text under its body size`,
-          text: `text ${small.set} pt, under the ${small.body} pt of its placeholder's body: ${small.move === null ? "" : `${small.move}, or `}fewer words${small.move === null ? "" : ","} keep that size`,
+          text: underText(small),
           line: i + 1,
           size: null,
         });
