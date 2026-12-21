@@ -5,6 +5,10 @@ import type { FolderNote } from "./types.ts";
 export const TABLE_FACE_KEPT =
   "a table line's font, size, colour and language show its cells' own and are not set there, so the rest of the line was written: fonts change on the cells' words, as [words]{<font> N pt}, and so do languages, as [words]{lang es-ES}";
 
+/** Where what a line of styles.md that is no style's line asks for goes: its refusal says it, and a table line's note. */
+export const STYLE_LINES_ONLY =
+  "Only a style's line here takes a change. A table's style and look go on its ⟦table⟧ line in the body, as [Table Grid · kept on one page], and words' font, size and colour on their own line, as [words]{<font> N pt}.";
+
 export const OTHER_NOTES: {
   readonly [K in Exclude<FolderNote["note"], "folded" | "marks_given" | "attach_restored">]: string;
 } = {
@@ -20,6 +24,8 @@ export const OTHER_NOTES: {
   last_kept: "the body's last paragraph stays, empty, since a document ends with one",
   by_hand_kept:
     'the "Set by hand:" line is ao\'s own list of the body\'s words formatted apart from their style, written anew by each save: an edit of it changes nothing, and a word\'s look goes on its body line',
+  own_line_kept: "ao's own line, written anew by each save: put back as the file has it now",
+  table_line_kept: `${STYLE_LINES_ONLY} The line is ao's own list of the tables, put back as the file has them now`,
   link_reads_other:
     "the link's words now read as another web address than the one it opens, written in its ( ), which a save cannot change here: put back words that match it, or tell the person the address to set in Word",
   end_kept:

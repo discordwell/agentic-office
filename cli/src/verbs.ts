@@ -39,7 +39,7 @@ import { pageChangeSplits } from "./page-change.ts";
 import { pageCountPass } from "./page-count.ts";
 import { givenTexts } from "./dates-given.ts";
 import { addedLines, unsourcedDates, unsourcedSection } from "./dates-said.ts";
-import { newHost, openTurn, unsaved, type Turn } from "@agentic-office/host/session";
+import { asking, newHost, openTurn, unsaved, type Turn } from "@agentic-office/host/session";
 import {
   forgetLayout,
   keepTables,
@@ -580,7 +580,7 @@ export async function aoClose(file: string, discard: boolean): Promise<Said> {
 export async function wordEdits(p: Paths, host: HostRecord): Promise<string[]> {
   const t = await openTurn(p, host);
   const added = filesUnder(p.folder).filter((path) => !t.base.has(path));
-  const edits = [...(await unsaved(t)), ...added];
+  const edits = [...(await asking(t)), ...added];
   await t.close();
   return edits;
 }

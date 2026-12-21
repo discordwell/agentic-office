@@ -346,6 +346,10 @@ export type FolderNote =
         | "end_kept"
         /** styles.md's "Set by hand:" line, edited, is ao's own and is written anew from the body (render/styles.ts). */
         | "by_hand_kept"
+        /** styles.md's help line or its list of styles on no line, edited: ao's own, written anew (own-lines.ts). */
+        | "own_line_kept"
+        /** A table's line of styles.md, edited or taken out: ao's own too, and a table's look goes in the body. */
+        | "table_line_kept"
         /** A link's new words read as a web address other than the one it opens (diff/link-reads.ts). */
         | "link_reads_other"
         | "table_replaced"
@@ -462,6 +466,8 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
       "last_kept",
       "end_kept",
       "by_hand_kept",
+      "own_line_kept",
+      "table_line_kept",
       "link_reads_other",
       "table_replaced",
       "table_look_unset",

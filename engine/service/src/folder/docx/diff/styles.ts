@@ -15,8 +15,8 @@ import { isLangWord } from "@agentic-office/contracts/marks";
 import type { AnchorId, ParagraphBorder, SetParagraph } from "@agentic-office/types";
 import { inMargin } from "../render/styles.ts";
 import { BORDER_WORDS } from "../render/look-words.ts";
-import { byHandEdited } from "./by-hand.ts";
 import { otherLines } from "./other-lines.ts";
+import { ownLines } from "./own-lines.ts";
 import { problem, readOnly } from "./problems.ts";
 import { propertiesOutcome } from "./properties.ts";
 import { changeOf, faceChange, langSlip, languagesOf } from "./style-change.ts";
@@ -364,7 +364,7 @@ export function diffStyles(
   return {
     changes: out.changes,
     problems: [...out.problems, ...otherLines(was, text, had, nowRows)],
-    notes: byHandEdited(was, text),
+    notes: ownLines(was, text).notes,
     formats: out.formats,
   };
 }

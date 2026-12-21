@@ -3,7 +3,7 @@
 // refused save, it says what it would take back and does nothing.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { openTurn, unsaved } from "@agentic-office/host/session";
+import { asking, openTurn } from "@agentic-office/host/session";
 import { forgetKept, pathsOf, readHost, readUndos, writeUndos } from "@agentic-office/host/state";
 import { aoOpen, numbered, type Said } from "./verbs.ts";
 
@@ -24,7 +24,7 @@ export async function aoUndo(file: string): Promise<Said> {
   if (last === undefined)
     return { exit: 0, text: `Nothing to undo: no save of ${p.name} through its folder is kept.` };
   const t = await openTurn(p, host);
-  const edits = await unsaved(t);
+  const edits = await asking(t);
   // An undo would drop the edits no save took with the save before them: the agent whose last save was refused
   // asks only to drop those edits, which ao open --fresh does.
   if (edits.length > 0) {

@@ -10,5 +10,7 @@ export {
 export type { Layout } from "./docx/render/index.ts";
 export { readCommentLine, readCommentWords } from "./docx/render/attach.ts";
 export { NOTE_WORDS } from "./docx/diff/table-keep.ts";
+export { onlyOwnLines } from "./docx/diff/own-lines.ts";
+export { STYLES_FILE } from "./docx/diff/styles.ts";
 export { placesOf } from "./docx/diff/rejected-words.ts";
 export { PAPERS } from "./docx/render/sections.ts";

@@ -223,6 +223,8 @@ const LOOK_LINE =
 const LOOK_LINE_AO =
   "To change a style's look, edit its line: its font, size, bold and italic, as <font> N bold · colour RRGGBB · lang xx-XX · N pt before · N pt after · line N · keep with next · keep lines together · page break before · centered, right-aligned or justified · boxed, top rule, bottom rule or left bar, as top rule in RRGGBB · shaded RRGGBB";
 
+/** The start of the file's first line. */
+export const HEADING = "Styles in use";
 const UNUSED = "Defined, on no line yet:";
 
 /** The start of the ao help line `l` is, which each layout writes anew from the file; null for any other line. */
@@ -243,7 +245,7 @@ export function renderStyles(facts: StylesFacts): string {
   const hand = byHand(texts, facts);
   const props = facts.properties === undefined ? null : propertiesLine(facts.properties);
   return [
-    `Styles in use · a line with no [tag] has the style its marker gives${props === null ? "" : PROPERTIES_HINT}`,
+    `${HEADING} · a line with no [tag] has the style its marker gives${props === null ? "" : PROPERTIES_HINT}`,
     facts.voice === "ao" ? LOOK_LINE_AO : LOOK_LINE,
     ...defaultRows(lines, facts),
     ...tagRows(lines, facts),

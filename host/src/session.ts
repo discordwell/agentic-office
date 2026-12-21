@@ -27,7 +27,9 @@ import { expressibleOver, type FolderSwitches } from "@agentic-office/contracts/
 import { fileTracks } from "@agentic-office/service/ao";
 import { DEFAULT_LIMITS } from "@agentic-office/service/core";
 import {
+  onlyOwnLines,
   openFolderSession,
+  STYLES_FILE,
   type Layout,
   type OpenedFolderSession,
 } from "@agentic-office/service/folder";
@@ -242,4 +244,12 @@ export async function unsaved(t: Turn): Promise<string[]> {
   return [...t.base]
     .filter(([path, text]) => t.store.mayChange(path) && now.get(path) !== text)
     .map(([path]) => path);
+}
+
+/** Those of the unsaved files whose edits ask something of the file: not styles.md changed in ao's own lines alone. */
+export async function asking(t: Turn): Promise<string[]> {
+  const now = new Map((await t.store.read(t.file)).map((f) => [f.path, f.text] as const));
+  const own = (path: string): boolean =>
+    path === STYLES_FILE && onlyOwnLines(t.base.get(path) ?? "", now.get(path) ?? "");
+  return (await unsaved(t)).filter((path) => !own(path));
 }

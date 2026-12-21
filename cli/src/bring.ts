@@ -12,7 +12,7 @@ import {
   savePackage,
   type CopyFile,
 } from "@agentic-office/service/core";
-import { AO_AUTHOR, openTurn, unsaved } from "@agentic-office/host/session";
+import { AO_AUTHOR, asking, openTurn } from "@agentic-office/host/session";
 import { dateNow } from "@agentic-office/host/sidecar";
 import { pathsOf, readHost } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
@@ -42,7 +42,7 @@ async function edits(file: string): Promise<string[]> {
   const host = readHost(p);
   if (host === null || filesUnder(p.folder).length === 0) return [];
   const t = await openTurn(p, host);
-  const out = await unsaved(t);
+  const out = await asking(t);
   await t.close();
   return out;
 }

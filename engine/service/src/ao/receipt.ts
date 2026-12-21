@@ -166,12 +166,15 @@ function noteText(n: ReceiptNote, lineOf: LineOfAnchor, wasOf: LineOfAnchor): st
   return fields.length === 0 ? null : folderLookText({ ...n, fields });
 }
 
+/** The notes on styles.md's lines that ao writes itself, which no edit changes. */
+const OWN_LINES = ["by_hand_kept", "own_line_kept", "table_line_kept"] as const;
+
 /** The folder's notes of what a save did to lines that no line asked for, and no other line of the receipt says. */
 const UNSAID = [
   "read_only_restored",
   "last_kept",
   "end_kept",
-  "by_hand_kept",
+  ...OWN_LINES,
   "link_reads_other",
   "row_from_line",
   "label_dropped",
@@ -483,11 +486,14 @@ export function aoReceipt(
     ...unshownLines(r.unshown ?? []),
   ];
   const looks = [...noteLines(r.looks ?? [], lineOf, wasOf), ...said];
+  const own = r.notes.some((n) => (OWN_LINES as readonly string[]).includes(n.note));
   const changed =
     r.changes === 0
       ? [
           notWritten.length + putBack.length + moved.length === 0
-            ? `${name}: no change was needed, since your edits are already as the file has them.`
+            ? own
+              ? `${name}: nothing was written, since ao writes the lines you edited itself (below).`
+              : `${name}: no change was needed, since your edits are already as the file has them.`
             : `${name}: nothing was written, since a save cannot write this save's edits (below).`,
           ...looks,
         ]
