@@ -38,6 +38,7 @@ import {
   numberFromAbove,
   rangeFromAbove,
 } from "./row-below.ts";
+import { rowForm } from "./row-form.ts";
 import { removed } from "./removed.ts";
 import { renumberedBack } from "./renumbered.ts";
 import { wordsTaken, writtenWhole } from "./whole.ts";
@@ -54,7 +55,7 @@ function setCell(c: Ctx, p: Parsed, at: string, before: string, given: string): 
   if (same(before, after) || arrowSame(c, at, before, after)) return;
   if (after.startsWith("→")) return arrowed(c, p, at, before, after);
   const t = typed(after, at);
-  if (t.kind === "problem") return problem(c, p, `${at}: ${after}`, t.why);
+  if (t.kind === "problem") return problem(c, p, `${at}: ${after}`, `${t.why}${rowForm(c, t.lines)}`);
   const value: ValueInput = t.value;
   const n = numberIn(value);
   if (n !== null && keepsDigits(c, at, before, after, n)) return;

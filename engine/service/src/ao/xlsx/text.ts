@@ -164,15 +164,16 @@ function linesIn(text: string): string[] {
 const listed = (xs: readonly string[]): string =>
   xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`;
 
-/** The refusal of a line that holds cells' lines after bars, naming each line to write. */
-function oneCellALine(at: string, parts: readonly string[]): string {
+/** The refusal of a line that holds cells' lines after bars, naming each line to write; `lines` are those, bare. */
+function oneCellALine(at: string, parts: readonly string[]): Extract<Typed, { readonly kind: "problem" }> {
   const [first = "", ...rest] = parts;
   const later = rest.map((p) => {
     const colon = p.indexOf(":", p.search(/\d/u));
     return `${p.slice(0, colon).toUpperCase()}: ${writtenPart(p.slice(colon + 1).trim())}`;
   });
-  const lines = [`${at}: ${first}`, ...later].map((l) => `"${l.trimEnd()}"`);
-  return `a line holds one cell, so write each on a line of its own: ${listed(lines)}. To keep the bar as text, start the text with '`;
+  const lines = [`${at}: ${first}`, ...later].map((l) => l.trimEnd());
+  const why = `a line holds one cell, so write each on a line of its own: ${listed(lines.map((l) => `"${l}"`))}. To keep the bar as text, start the text with '`;
+  return { kind: "problem", why, lines };
 }
 
 export const escaped = (s: string): string =>
@@ -207,7 +208,7 @@ export function shownText(c: CellModel, model: WorkbookModel): string {
 export type Typed =
   | { readonly kind: "value"; readonly value: ValueInput }
   | { readonly kind: "text"; readonly value: string }
-  | { readonly kind: "problem"; readonly why: string };
+  | { readonly kind: "problem"; readonly why: string; readonly lines?: readonly string[] };
 
 const ISO = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}(?::\d{2})?))?$/u;
 const CLOCK = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/u;
@@ -242,7 +243,7 @@ export function typed(text: string, at = "this cell"): Typed {
   const s = unescaped(text);
   if (s.trim() === "") return { kind: "value", value: null };
   const parts = s.startsWith("'") ? [] : linesIn(text);
-  if (parts.length > 1) return { kind: "problem", why: oneCellALine(at, parts) };
+  if (parts.length > 1) return oneCellALine(at, parts);
   if (s.startsWith("=")) {
     const f = formulaPart(s);
     return f.length > 1
