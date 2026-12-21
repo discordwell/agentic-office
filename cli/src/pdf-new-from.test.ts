@@ -55,12 +55,12 @@ it("says what to add to a new PDF named with no source, and makes nothing", asyn
   expect(existsSync(made)).toBe(false);
 });
 
-it("refuses a deck as a source in words that send for its PDF, and makes nothing", async () => {
+it("refuses a deck as a source with no LibreOffice to draw it, in words that send for its PDF, and makes nothing", async () => {
   const f = besides({ "tarrow.pdf": tarrow, "ostrel.pptx": new Uint8Array([0x50, 0x4b, 3, 4]) });
   const made = nextTo(f["tarrow.pdf"], "quire.pdf");
   const said = await runAo(["new", made, "--from", f["tarrow.pdf"] ?? "", f["ostrel.pptx"] ?? ""], {});
   expect(said.exit).toBe(2);
-  expect(said.text).toContain("--from takes PDFs, and ostrel.pptx is a deck");
-  expect(said.text).toContain("Save it as a PDF from the program that made it, and give that PDF.");
+  expect(said.text).toContain("drawing ostrel.pptx as pages needs LibreOffice (soffice), which is not installed here");
+  expect(said.text).toContain("export a PDF from PowerPoint and give that PDF.");
   expect(existsSync(made)).toBe(false);
 });
