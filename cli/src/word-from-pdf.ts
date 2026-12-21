@@ -7,10 +7,10 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pdfiumEngine } from "@agentic-office/runtime/pdf";
-import { bodyText, lostSaid, lostWords, pageText, stylesText, wordFromPdfBytes } from "@agentic-office/service/ao/word-from-pdf";
+import { bodyText, lostSaid, lostWords, pageText, setRightToLeft, stylesText, wordFromPdfBytes } from "@agentic-office/service/ao/word-from-pdf";
 import { pathsOf } from "@agentic-office/host/state";
 import { aoNew } from "./new.ts";
-import { aoSave, laidOutLines, type Asked, type Said } from "./verbs.ts";
+import { aoOpen, aoSave, laidOutLines, type Asked, type Said } from "./verbs.ts";
 
 const refused = (text: string): Said => ({ exit: 2, text: `ao: ${text}` });
 
@@ -78,6 +78,14 @@ export async function newFromPdf(
       exit: 1,
       text: `ao: ${basename(file)} was not made: the Word writer did not take every line read from ${basename(source)}, so no file is left. Its words:\n${styles}`,
     };
+  }
+  // Hebrew and Arabic run to the left by their paragraphs' and runs' own properties, which no line of the folder says.
+  const turned = setRightToLeft(new Uint8Array(readFileSync(p.file)), read.mirrored);
+  if (turned !== null) {
+    rmSync(p.folder, { recursive: true, force: true });
+    writeFileSync(p.file, turned);
+    const opened = await aoOpen(file, asked);
+    if (opened.exit !== 0) return opened;
   }
   // The proof that nothing is lost without a word: the PDF's words against the finished file's and the receipt's.
   const lost = lostSaid(lostWords(read.count, new Uint8Array(readFileSync(p.file)), listNumbers(p.folder)));

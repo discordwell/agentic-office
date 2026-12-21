@@ -30,9 +30,11 @@ export function sectioned(
   model: PdfModel,
   units: readonly Unit[],
   blocks: readonly WordBlock[],
+  mirrored: boolean,
 ): { readonly blocks: readonly WordBlock[]; readonly sections: readonly [Section, ...Section[]] } {
   const runs = runsOf(model, units);
-  const sections = runs.map((r): Section => ({ pages: [...new Set(r.map((u) => u.page))], setup: setupOf(model, r) }));
+  const setup = (us: readonly Unit[]): PageSetup => ({ ...setupOf(model, us), ...(mirrored ? { mirrored } : {}) });
+  const sections = runs.map((r): Section => ({ pages: [...new Set(r.map((u) => u.page))], setup: setup(r) }));
   const runOf = new Map(runs.flatMap((r, k) => r.map((u) => [u.page, k] as const)));
   const out: WordBlock[] = [];
   blocks.forEach((b, k) => {
@@ -46,5 +48,5 @@ export function sectioned(
     out.push({ k: "section", page: prev.page, setup: ended.setup }, { ...b, newPage: false });
   });
   const [head, ...rest] = sections;
-  return { blocks: out, sections: [head ?? { pages: [], setup: setupOf(model, units) }, ...rest] };
+  return { blocks: out, sections: [head ?? { pages: [], setup: setup(units) }, ...rest] };
 }

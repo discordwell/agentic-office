@@ -5,6 +5,7 @@ import type { FieldModel, WidgetModel } from "@agentic-office/contracts";
 import type { Rect } from "@agentic-office/types";
 import { drawnValue } from "../../core/pdf/projection/shown.ts";
 import type { PageModel, PdfModel, TextBlock, TextLine, TextSpan } from "../../core/pdf/read/index.ts";
+import { leftward, turnedWords } from "./direction.ts";
 import { charXs } from "./text.ts";
 import type { FormSaid } from "./types.ts";
 
@@ -18,7 +19,7 @@ interface PageEdit {
 }
 
 const isBox = (f: FieldModel): boolean => f.kind === "checkbox" || f.kind === "radio";
-const nameOf = (f: FieldModel): string => (f.label.text ?? f.tooltip ?? f.fullName).replace(/\s*:$/u, "");
+const nameOf = (f: FieldModel): string => (f.label.text === null ? (f.tooltip ?? f.fullName) : turnedWords(f.label.text)).replace(/\s*:$/u, "");
 
 /** The words a field shows in one of its places; null for none, as an empty field or a button. */
 function shownIn(f: FieldModel, w: WidgetModel): string | null {
@@ -48,13 +49,15 @@ function rowLine(page: PageEdit, f: FieldModel, row: Rect, labels: ReadonlySet<T
   const near = [...lines].sort((a, b) => gap(a) - gap(b));
   const own = near.find((l) => labels.has(l));
   if (own !== undefined) return own;
-  const left = (l: TextLine): boolean => l.rect.x0 < row.x0;
+  // A label stands where its line starts from: at the right where its words run left.
+  const left = (l: TextLine): boolean => (leftward(l.text, false) ? l.rect.x1 > row.x1 : l.rect.x0 < row.x0);
   const side = near.filter((l) => gap(l) <= 3 * sizeOf(l) && (isBox(f) || left(l)));
   return (isBox(f) ? side.find((l) => !left(l)) : undefined) ?? side[0] ?? null;
 }
 
-/** A value as a span of its box, set in the type of the words beside it. */
-function spanOf(text: string, r: Rect, by: TextSpan | undefined): TextSpan {
+/** A value as a span of its box, set in the type of the words beside it and in the order a page draws it. */
+function spanOf(value: string, r: Rect, by: TextSpan | undefined): TextSpan {
+  const text = turnedWords(value);
   const size = by?.size ?? 10;
   const each = Math.min(0.5 * size, Math.max(1, r.x1 - r.x0 - 4) / text.length);
   const xs = Array.from({ length: text.length }, (_, k) => [r.x0 + 2 + k * each, r.x0 + 2 + (k + 1) * each]).flat();

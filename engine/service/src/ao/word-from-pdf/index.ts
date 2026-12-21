@@ -10,6 +10,7 @@ import { readForm } from "../../core/pdf/form/index.ts";
 import { openPdfFile } from "../../core/pdf/objects/index.ts";
 import { readPdf, type PdfModel } from "../../core/pdf/read/index.ts";
 import { printedWords, type Count, type OnPage } from "./count.ts";
+import { inReadingOrder } from "./direction.ts";
 import { withValues } from "./fields.ts";
 import { pageUnits, type Unit } from "./read.ts";
 import { runningOf, type Running } from "./running.ts";
@@ -22,6 +23,7 @@ import type { NotCarried, PageSetup, StyleLook, UnseenText, WordBlock } from "./
 
 export { bodyText, pageText, setupWords, stylesText } from "./folder.ts";
 export { lostWords } from "./count.ts";
+export { setRightToLeft } from "./right-to-left.ts";
 export { lostSaid, pagesWords } from "./said.ts";
 export type { NotCarried, PageSetup, StyleLook, WordBlock } from "./types.ts";
 
@@ -37,6 +39,8 @@ export type FromPdf =
       readonly said: readonly string[];
       /** What lostWords holds the finished file against. */
       readonly count: Count;
+      /** Most of its words run right to left, and its blocks are measured from the right (setRightToLeft's `most`). */
+      readonly mirrored: boolean;
     };
 
 /**
@@ -96,7 +100,8 @@ export function wordFromPdf(
   names: { readonly file: string; readonly source: string },
   words: readonly OnPage[] = [],
 ): FromPdf {
-  const { model, form } = withValues(read);
+  const { model: filled, form } = withValues(read);
+  const { model, mirrored } = inReadingOrder(filled);
   const running = runningOf(model);
   const scans = model.pages.flatMap((p, k) => (p.text === "scanned" ? [k + 1] : []));
   const { units: headed, repeated } = withoutRepeatedHeads(
@@ -106,7 +111,7 @@ export function wordFromPdf(
   const pages = model.pages.length;
   if (units.length === 0) return { ok: false, why: noWords(names.source, pages, scans.length) };
   const shaped = shapeUnits(units, model);
-  const { blocks, sections } = sectioned(model, units, shaped.blocks);
+  const { blocks, sections } = sectioned(model, units, shaped.blocks, mirrored);
   const setup = sections.at(-1)?.setup ?? sections[0].setup;
   const looks = new Map<string, StyleLook>();
   if (shaped.body !== null)
@@ -142,7 +147,7 @@ export function wordFromPdf(
     named: [...namedIn(running, not, said), ...repeated, ...shaped.repeated],
     bullets: blocks.flatMap((b) => (b.k === "item" && b.list === "bullet" ? [b.label] : [])),
   };
-  return { ok: true, blocks, setup, looks, said, count };
+  return { ok: true, blocks, setup, looks, said, count, mirrored };
 }
 
 /** The running heads and feet the receipt names, each as it stands on each of its pages. */

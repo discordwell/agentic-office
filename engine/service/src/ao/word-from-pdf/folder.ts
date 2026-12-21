@@ -95,7 +95,7 @@ const length = (pt: number, metric: boolean): string =>
 
 /** The page set-up as an end line's words: "A4 portrait · margins 20 mm", each side named where they differ. */
 export function setupWords(s: PageSetup): string {
-  const m = s.margins;
+  const m = s.mirrored === true ? { ...s.margins, left: s.margins.right, right: s.margins.left } : s.margins;
   const sides = [m.top, m.right, m.bottom, m.left];
   const margins = sides.every((v) => v === m.top)
     ? `margins ${length(m.top, s.metric)}`

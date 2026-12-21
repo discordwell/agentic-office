@@ -109,6 +109,8 @@ export interface PageSetup {
   readonly margins: Margins;
   /** A paper of ISO 216, whose lengths are said in millimetres. */
   readonly metric: boolean;
+  /** Its lines start at the right: the left margin here is the one they start from (direction.ts). */
+  readonly mirrored?: true;
 }
 
 /** A style's look as the PDF draws it: its face, and for body text its line spacing and space after, in points. */

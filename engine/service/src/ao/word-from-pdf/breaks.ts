@@ -69,14 +69,22 @@ export function cellsOf(line: TextLine): Cell[] {
     else cells[cells.length - 1] = { ...cell, text: cell.text + ch, x1 };
     open = true;
   };
+  let i = 0;
   for (const span of line.spans) {
     const wide = 0.8 * span.size;
     if (right !== null && span.rect.x0 - right > wide) open = false;
-    for (let i = 0; i < span.text.length; i++) {
-      const ch = span.text[i] ?? "";
-      const [x0 = 0, x1 = 0] = [span.xs[2 * i], span.xs[2 * i + 1]];
+    for (let k = 0; k < span.text.length; k++) {
+      const ch = span.text[k] ?? "";
+      const [x0 = 0, x1 = 0] = [span.xs[2 * k], span.xs[2 * k + 1]];
+      // A space the line's text has between two words and no span draws.
+      while (i < line.text.length && line.text[i] !== ch && /\s/u.test(line.text[i] ?? "")) {
+        if (open) put(" ", right ?? x0, x0);
+        i++;
+      }
+      if (line.text[i] === ch) i++;
       if (/\s/u.test(ch) && x1 - x0 > wide) open = false;
       else if (open || !/\s/u.test(ch)) put(ch, x0, x1);
+      right = x1;
     }
     right = span.rect.x1;
   }

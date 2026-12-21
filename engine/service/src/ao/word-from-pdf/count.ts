@@ -5,7 +5,7 @@ import type { EngineDoc } from "@agentic-office/contracts";
 import { DEFAULT_LIMITS, openPackage, packageParts, partXml } from "../../core/opc/index.ts";
 import { coveredChars, hasScan, unseen } from "../../core/pdf/read/hidden.ts";
 import type { PdfModel } from "../../core/pdf/read/index.ts";
-import { placedChars, type PlacedChar } from "../../core/pdf/read/lines.ts";
+import { placedChars, runsLeft, type PlacedChar } from "../../core/pdf/read/lines.ts";
 import { displaySize } from "../../core/pdf/read/pages.ts";
 
 /** Words on a page of the PDF, from 1. */
@@ -27,7 +27,9 @@ export interface Count {
 /** Whether a character starts a word after the last: a blank or a line's end between, or a gap. */
 function starts(last: PlacedChar, p: PlacedChar): boolean {
   const size = Math.max(last.c.size, p.c.size);
-  return p.i !== last.i + 1 || p.dir !== last.dir || Math.abs(p.from - last.to) > 0.8 * size || Math.abs(p.base - last.base) > size;
+  // A word of Hebrew or Arabic goes on to the left of its last letter.
+  const gap = Math.min(Math.abs(p.from - last.to), runsLeft(p.c.ch) || runsLeft(last.c.ch) ? Math.abs(last.from - p.to) : Infinity);
+  return p.i !== last.i + 1 || p.dir !== last.dir || gap > 0.8 * size || Math.abs(p.base - last.base) > size;
 }
 
 /** The words a person sees on each page: none that is invisible, white on white, under a box or off the page. */
@@ -65,6 +67,13 @@ const plain = (s: string): string =>
     .replace(/[\u2018\u2019\u201a\u2032]/gu, "'")
     .replace(/[\u201c\u201d\u201e\u2033]/gu, '"');
 
+/** What a word is known by: a bracket's side, the order of letters that run left and a stop's side of a number among them are a PDF's maker's own. */
+const key = (w: string): string => {
+  const sideless = w.replace(/[()[\]{}<>]/gu, "|");
+  if ([...w].some(runsLeft)) return [...sideless].sort().join("");
+  return sideless.replace(/^([.,:;!?|]+)(\P{L}*)$/u, "$2$1");
+};
+
 const wordsIn = (s: string): string[] => plain(s).split(/\s+/u).filter((w) => w !== "");
 
 const ENTITIES: Readonly<Record<string, string>> = { lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" };
@@ -98,10 +107,10 @@ function fileWords(bytes: Uint8Array): string[] {
 /** `words` without one of each of `taken`, a word that stands there twice taken twice. */
 function without(words: readonly string[], taken: readonly string[]): string[] {
   const left = new Map<string, number>();
-  for (const w of taken) left.set(w, (left.get(w) ?? 0) + 1);
+  for (const w of taken) left.set(key(w), (left.get(key(w)) ?? 0) + 1);
   return words.filter((w) => {
-    const n = left.get(w) ?? 0;
-    if (n > 0) left.set(w, n - 1);
+    const n = left.get(key(w)) ?? 0;
+    if (n > 0) left.set(key(w), n - 1);
     return n === 0;
   });
 }
