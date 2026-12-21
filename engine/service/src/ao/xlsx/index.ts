@@ -46,6 +46,7 @@ export { whyNot } from "./refusals.ts";
 export { namesHandedOn, type SheetFiles } from "./sheet-names.ts";
 export { cellKey, noteKey, rowKey, sheetLayout, type SheetLayout } from "./sheet.ts";
 export { cellText, roundedOf } from "./text.ts";
+export { typedSaid } from "./typed-said.ts";
 export { unfilledLines } from "./unfilled.ts";
 export { unvalued } from "./unvalued.ts";
 export { waitingEdits, type Waiting } from "./waiting.ts";

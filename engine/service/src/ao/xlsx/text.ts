@@ -11,6 +11,8 @@ import {
   type CellModel,
   type WorkbookModel,
 } from "../../core/sml/index.ts";
+import { moneyOf } from "./money.ts";
+import { plainNumber } from "./typed-number.ts";
 
 export const ARROW = " → ";
 const DAY_MS = 86_400_000;
@@ -78,8 +80,9 @@ export function typedNumberText(n: number, code: string, date1904: boolean): str
   const x = excel(Math.abs(n) * (shown.trimEnd().endsWith("%") ? 100 : 1));
   if (excel(Number(run[0].replaceAll(",", ""))) === x) return shown;
   const dressed = `${shown.slice(0, run.index)}${whole(x, run[0].includes(","))}${shown.slice(run.index + run[0].length)}`;
-  const back = typedValue(dressed);
-  return back.kind === "value" && typeof back.value === "number" && excel(back.value) === excel(n)
+  const t = typedValue(dressed);
+  const back = t.kind === "value" ? numberIn(t.value) : null;
+  return back !== null && excel(back) === excel(n)
     ? dressed
     : String(excel(n));
 }
@@ -208,33 +211,8 @@ export type Typed =
 
 const ISO = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}(?::\d{2})?))?$/u;
 const CLOCK = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/u;
-const DIGITS = /^(?:\d{1,3}(?:,\d{3})+|\d*)(?:\.\d+)?(?:[eE][-+]?\d+)?$/u;
 
-/** "1,250", "$1,250.50", "(1,200)", "12.5%", "-£40": the number it reads as, or null. */
-function numberOf(text: string): number | null {
-  let t = text.replace(/\s/gu, "");
-  let sign = 1;
-  if (/^\(.*\)$/u.test(t)) [t, sign] = [t.slice(1, -1), -1];
-  const percent = t.endsWith("%");
-  if (percent) t = t.slice(0, -1);
-  t = t.replace(/^([-+]?)[$£€¥]/u, "$1").replace(/[$£€¥]$/u, "");
-  if (t.startsWith("-")) [t, sign] = [t.slice(1), -sign];
-  else if (t.startsWith("+")) t = t.slice(1);
-  if (!DIGITS.test(t) || !/\d/u.test(t)) return null;
-  const n = sign * (percent ? hundredth(t.replaceAll(",", "")) : Number(t.replaceAll(",", "")));
-  return Number.isFinite(n) ? n : null;
-}
-
-/**
- * The hundredth of a typed number, read from its digits with the point moved two places, as Excel stores a typed
- * percentage: "24.6" is 0.246, where 24.6 / 100 is 0.24600000000000002.
- */
-function hundredth(digits: string): number {
-  const [mantissa = digits, power = "0"] = digits.split(/[eE]/u);
-  return Number(`${mantissa}e${Number(power) - 2}`);
-}
-
-/** Text with no ' read as Excel's typing reads it: a number, a date, a time, a truth value, else text. */
+/** Text with no ' read as Excel's typing reads it: a number, money, a date, a time, a truth value, else text. */
 function typedValue(s: string): Typed {
   const t = s.trim();
   if (/^(true|false)$/iu.test(t)) return { kind: "value", value: t.toUpperCase() === "TRUE" };
@@ -252,8 +230,7 @@ function typedValue(s: string): Typed {
     if (h < 24 && m < 60 && sec < 60)
       return { kind: "value", value: (h * 3600 + m * 60 + sec) / 86_400 };
   }
-  if (/^0\d/u.test(t)) return { kind: "text", value: s };
-  const n = numberOf(t);
+  const n = moneyOf(t) ?? plainNumber(t);
   return n === null ? { kind: "text", value: s } : { kind: "value", value: n };
 }
 
@@ -287,8 +264,8 @@ export function typed(text: string, at = "this cell"): Typed {
 
 /**
  * The number format a number typed in a form keeps, which a cell with no number format takes, as Excel gives one:
- * 12.5% is 0.0%, 07:30 is h:mm and 18:15:20 is h:mm:ss (ECMA-376's built-in formats 20 and 21), and money and
- * thousands take the built-in format of their form (moneyForm). Null for a bare number.
+ * 12.5% is 0.0%, 07:30 is h:mm and 18:15:20 is h:mm:ss (ECMA-376's built-in formats 20 and 21), and brackets and
+ * thousands take the built-in format of their form (groupedForm). Null for a bare number; money has its own (money.ts).
  */
 function formOf(s: string): string | null {
   if (s.endsWith("%")) {
@@ -296,23 +273,20 @@ function formOf(s: string): string | null {
     return decimals === 0 ? "0%" : `0.${"0".repeat(decimals)}%`;
   }
   const clock = CLOCK.exec(s);
-  return clock === null ? moneyForm(s) : clock[3] === undefined ? "h:mm" : "h:mm:ss";
+  return clock === null ? groupedForm(s) : clock[3] === undefined ? "h:mm" : "h:mm:ss";
 }
 
 const NO_FORMATS: ReadonlyMap<number, string> = new Map();
 
 /**
- * ECMA-376's built-in format a number typed with a dollar sign, in brackets or with thousands separators takes, its
- * cents or none: $1,500.00 is 7, $1,500 is 5, (1,200) is 37 or 39, 1,500 is 3, 1,500.50 is 4. Null for none of
- * these, and for another currency's sign, which no built-in format shows.
+ * ECMA-376's built-in format a number typed in brackets or with thousands separators takes, its decimals or none:
+ * (1,200) is 37 or 39, 1,500 is 3, 1,500.50 is 4. Null for neither.
  */
-function moneyForm(s: string): string | null {
-  const t = s.replace(/\s/gu, "");
-  const [dollar, bracket, thousands] = [t.includes("$"), /^\(.*\)$/u.test(t), /\d,\d{3}/u.test(t)];
-  if (/[£€¥]/u.test(t) || !(dollar || bracket || thousands)) return null;
-  const cents = decimalsOf(t) > 0;
-  const id = dollar ? (cents ? 7 : 5) : bracket ? (cents ? 39 : 37) : cents ? 4 : 3;
-  return formatCode(id, NO_FORMATS);
+function groupedForm(s: string): string | null {
+  const [bracket, thousands] = [/^\(.*\)$/u.test(s), /\d,\d{3}/u.test(s)];
+  if (!bracket && !thousands) return null;
+  const decimals = decimalsOf(s) > 0;
+  return formatCode(bracket ? (decimals ? 39 : 37) : decimals ? 4 : 3, NO_FORMATS);
 }
 
 function validDate(iso: string): boolean {

@@ -5,36 +5,12 @@
 import { WIDEST_COLUMN } from "@agentic-office/contracts";
 import { cutOf, widthFor } from "../../core/regions/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
-import { columnLetters, columnNumber, parseA1 } from "@agentic-office/types";
-import { anchored, mapped, placed } from "./changed.ts";
+import { columnLetters } from "@agentic-office/types";
 import type { SheetEdit } from "./edits.ts";
+import { writtenCells } from "./written-cells.ts";
 
 /** Cells named one by one; past this many they are counted. */
 const NAMED = 3;
-
-/** The cells of one sheet the save wrote or inserted with values, where the save leaves them, as [row, col]. */
-function writtenAfter(edits: readonly SheetEdit[]): [number, number][] {
-  const lines = edits.filter((e) => e.kind === "insert" || e.kind === "delete");
-  const out = new Map<string, [number, number]>();
-  const put = (row: number | null, col: number | null): void => {
-    if (row !== null && col !== null) out.set(`${row}:${col}`, [row, col]);
-  };
-  for (const e of edits) {
-    if (e.kind === "insert" && e.axis === "rows")
-      e.values?.forEach((v, k) => {
-        const top = anchored(e.after, "rows", lines);
-        for (const letters of Object.keys(v))
-          put(top + k + 1, mapped(columnNumber(letters), "cols", lines));
-      });
-    const at = e.kind === "set" ? e.at : e.kind === "fill" ? e.range : null;
-    const p = at === null ? null : parseA1(at);
-    if (p?.ok !== true) continue;
-    for (let row = p.range.top; row <= p.range.bottom; row++)
-      for (let col = p.range.left; col <= p.range.right; col++)
-        put(placed(row, "rows", e, lines), placed(col, "cols", e, lines));
-  }
-  return [...out.values()];
-}
 
 /** A column's cells the save wrote that the next cell cuts off, by row, and the width their widest needs. */
 export interface CutColumn {
@@ -72,7 +48,7 @@ export function cutWritten(after: WorkbookModel, edits: readonly SheetEdit[]): C
   return after.sheets.flatMap((s) => {
     if (s.kind !== "worksheet") return [];
     const cut = new Map<number, { rows: number[]; need: number; further: number[] }>();
-    for (const [row, col] of writtenAfter(
+    for (const { row, col } of writtenCells(
       edits.filter((e) => "sheet" in e && e.sheet === s.name),
     )) {
       const c = s.cells.get(row, col);

@@ -20,6 +20,7 @@ import {
   nothingRead,
   nowNamed,
   offListLines,
+  typedSaid,
   unfilledLines,
   unvalued,
   valuesChanged,
@@ -222,6 +223,11 @@ function sections(x: ReceiptInput, facts: Facts, none: string | null): string[] 
         ),
         ...x.sent.said,
         ...offListLines(
+          x.after,
+          x.sent.applied.flatMap((a) => a.edits),
+          nowNamed(x.before, x.after),
+        ),
+        ...typedSaid(
           x.after,
           x.sent.applied.flatMap((a) => a.edits),
           nowNamed(x.before, x.after),
