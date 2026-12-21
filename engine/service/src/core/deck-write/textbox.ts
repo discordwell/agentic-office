@@ -184,7 +184,7 @@ function lookOf(w: DeckWork, slide: Slide, like: Like | null, a: string): LookSo
     at: { piece: [slide.slide.pieces.length] },
     role: "text" as const,
   };
-  return { kind: "class", where, free: false, neighbour: null };
+  return { kind: "class", where, free: false, neighbour: null, sized: null };
 }
 
 interface Shape {

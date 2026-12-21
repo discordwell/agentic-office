@@ -32,6 +32,8 @@ export type LookSource =
       /** A free text box or table cell, which takes its own box's look where its class keeps no habit. */
       readonly free: boolean;
       readonly neighbour: Para | null;
+      /** The `sz` every worded line of its level in a placeholder's body states: the body's size, a new line's too. */
+      readonly sized: string | null;
     }
   | { readonly kind: "like"; readonly para: Para }
   | { readonly kind: "copy"; readonly para: Para | null };
@@ -110,11 +112,15 @@ function fromClass(
   const look = own === null ? habits(cls) : unstated(habits(cls), own);
   const lang = langOf(src.neighbour);
   const bare = newEl(`${pfx}rPr`);
-  const rPr = stateRun(
+  const stated = stateRun(
     own?.rPr ?? (lang === undefined ? bare : withAttr(bare, "lang", lang, RPR_ATTRS)),
     look,
     pfx,
   );
+  const rPr =
+    src.sized === null || states(stated, "sz")
+      ? stated
+      : withAttr(stated, "sz", src.sized, RPR_ATTRS);
   const pPr = statePara(own?.pPr ?? newEl(`${pfx}pPr`), look, pfx);
   // The marks the run shows: its own bold or italic (the neighbour's, in a free box), else its class's.
   const shows = (attr: string, by: boolean | undefined): boolean =>

@@ -11,6 +11,7 @@ import { classFor, whereOf } from "./class-look.ts";
 import { claimBody } from "./claims.ts";
 import type { Slot } from "./body.ts";
 import { givenAt, written } from "./marks.ts";
+import { attrOf } from "./el.ts";
 import { newParagraph, type LookSource } from "./newpara.ts";
 import { addNotes } from "./notes.ts";
 import { levelOf, paraText, readPara, writePara, type Para } from "./para.ts";
@@ -201,6 +202,21 @@ function likeOf(w: DeckWork, anchor: AnchorId): Resolved<{ para: Para; part: Bod
   return ok({ para: readPara(w.plan.tokens(loc.part), model.src.token), part: loc.part });
 }
 
+/** The `sz` each run of every worded paragraph at `level` of the body states, where it is one size; else null. */
+function sizeOfAll(w: DeckWork, loc: BodyLoc, level: number): string | null {
+  let size: string | null = null;
+  for (const s of w.body(loc).slots) {
+    if (s.gone !== null || levelOf(s.para) !== level) continue;
+    for (const x of s.para.items) {
+      if (x.kind !== "run") continue;
+      const sz = x.rPr === null ? undefined : attrOf(x.rPr, "sz");
+      if (sz === undefined || (size !== null && sz !== size)) return null;
+      size = sz;
+    }
+  }
+  return size;
+}
+
 /** One new paragraph's slot, or the refusal its text or level earns. */
 export function madeSlot(
   w: DeckWork,
@@ -242,7 +258,13 @@ export function madeSlot(
   }
   const free = loc.cell !== null || (loc.piece !== null && loc.piece.placeholder === null);
   let src: LookSource = w.ctx.classes
-    ? { kind: "class", where: whereOf(loc), free, neighbour }
+    ? {
+        kind: "class",
+        where: whereOf(loc),
+        free,
+        neighbour,
+        sized: free ? null : sizeOfAll(w, loc, level),
+      }
     : { kind: "copy", para: neighbour };
   let likePart: BodyLoc["part"] | null = null;
   if (np.like !== undefined) {
