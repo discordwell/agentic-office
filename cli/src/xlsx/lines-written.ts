@@ -8,7 +8,9 @@ import {
   type Problem,
   type SheetEdit,
 } from "@agentic-office/service/ao/xlsx";
-import { columnLetters, formatA1, parseA1 } from "@agentic-office/types";
+import type { WorkbookModel } from "@agentic-office/service/core/sml";
+import { columnLetters, formatA1, parseA1, type Area } from "@agentic-office/types";
+import { fillShows } from "./fill-shows.ts";
 import { goneLine, type Folders } from "./lines-now.ts";
 import type { Sent } from "./send.ts";
 
@@ -82,34 +84,55 @@ function writtenText(e: SheetEdit): string {
   }
 }
 
+type Fill = Extract<SheetEdit, { kind: "fill" }>;
+
 /**
- * Where a fill the save wrote is, as the file now numbers its lines, on a sheet whose lines the save inserted or
- * deleted: grown by the lines inserted inside it, which take its formula; "" where its address stays.
+ * Where a fill the save wrote is, as the file now numbers its lines: grown by the lines the save inserted inside it,
+ * which take its formula; null where a delete took its first or last line.
  */
-function fillPlace(e: SheetEdit, written: readonly SheetEdit[]): string {
-  if (e.kind !== "fill") return "";
+function fillNow(e: Fill, written: readonly SheetEdit[]): Area | null {
   const moves = written.filter(
     (x) => (x.kind === "insert" || x.kind === "delete") && x.sheet === e.sheet,
   );
   const p = parseA1(e.range);
-  if (!p.ok || moves.length === 0) return "";
+  if (!p.ok) return null;
   const r = p.range;
   const [top, bottom] = [mapped(r.top, "rows", moves), mapped(r.bottom, "rows", moves)];
   const [left, right] = [mapped(r.left, "cols", moves), mapped(r.right, "cols", moves)];
-  if (top === null || bottom === null || left === null || right === null) return "";
-  const now = formatA1({ top, bottom, left, right }, null);
-  return now === formatA1(r, null) ? "" : `, on ${now} as the file now numbers it`;
+  if (top === null || bottom === null || left === null || right === null) return null;
+  return { top, bottom, left, right };
+}
+
+/**
+ * A fill's place where the save's inserts or deletes moved it, ", on D3:D9 as the file now numbers it", and what its
+ * cells show once worked out (fill-shows.ts); else "".
+ */
+function fillPlace(e: SheetEdit, written: readonly SheetEdit[], after: WorkbookModel): string {
+  if (e.kind !== "fill") return "";
+  const now = fillNow(e, written);
+  if (now === null) return "";
+  const at = formatA1(now, null);
+  const p = parseA1(e.range);
+  const moved = p.ok && at === formatA1(p.range, null) ? "" : `, on ${at} as the file now numbers it`;
+  return moved + fillShows(after, e.sheet, now);
 }
 
 const lines = (n: number, axis: "rows" | "cols"): string =>
   `${n} ${axis === "rows" ? "row" : "column"}${n === 1 ? "" : "s"}`;
 
-/** Written edits grouped by file and line, so a row line's cells read as one; `many`, of a workbook of two sheets or more. */
-export function writtenLines(edits: readonly SheetEdit[], many = false): string[] {
+/**
+ * Written edits grouped by file and line, so a row line's cells read as one, in the saved book `after`; `many`, of a
+ * workbook of two sheets or more.
+ */
+export function writtenLines(
+  edits: readonly SheetEdit[],
+  after: WorkbookModel,
+  many = false,
+): string[] {
   const byLine = new Map<string, string[]>();
   for (const e of edits) {
     const key = where(e.from);
-    const place = lookPlace(e, edits) + fillPlace(e, edits) + onSheet(e, many);
+    const place = lookPlace(e, edits) + fillPlace(e, edits, after) + onSheet(e, many);
     byLine.set(key, [...(byLine.get(key) ?? []), writtenText(e) + place]);
   }
   // A line two edits wrote, a new sheet and its view, says its words once.
