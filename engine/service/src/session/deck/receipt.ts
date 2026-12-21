@@ -68,7 +68,7 @@ const opLabel = (op: DeckOp): string =>
     ? `"${op.layout}"`
     : op.op === "set_theme"
       ? "the theme"
-      : op.op === "set_file"
+      : op.op === "set_file" || op.op === "set_footers"
         ? "the file"
         : op.op === "match"
           ? "the deck"

@@ -43,6 +43,8 @@ export interface NewSlideInput {
   readonly carried: readonly { readonly piece: PieceModel; readonly t: XmlTokens }[];
   /** The layout's footer and slide-number placeholders to make when no neighbour carries them, and the slide's number. */
   readonly made: readonly PlaceholderModel[];
+  /** Their places on the layout's master, whose look each takes where the layout states none. */
+  readonly from?: (ph: PlaceholderModel) => PlaceFrom | null;
   /** A made footer's words, where they are not the layout's. */
   readonly footer?: string | null;
   readonly number: number;
@@ -103,27 +105,55 @@ function carriedXml(c: NewSlideInput["carried"][number], id: number, number: num
 }
 
 /** A slidenum field's id when the layout's gives none: any GUID serves, PowerPoint writes its own. */
-const SLIDENUM_ID = "{2B7E4D1A-6C3F-4E9B-8A52-1F0D9C3E7B44}";
+export const SLIDENUM_ID = "{2B7E4D1A-6C3F-4E9B-8A52-1F0D9C3E7B44}";
+
+/** The first level's look a placeholder's own list style states: its alignment, its run's attributes and children. */
+interface FirstLevel {
+  readonly algn: string | undefined;
+  readonly attrs: ReadonlyMap<string, string>;
+  readonly fill: string;
+}
+
+function firstLevel(t: XmlTokens, ph: PlaceholderModel): FirstLevel {
+  const lvl = /<a:lvl1pPr\b([^>]*)>([\s\S]*?)<\/a:lvl1pPr>/u.exec(t.source.slice(ph.src.from, ph.src.to));
+  const def = /<a:defRPr\b([^>]*?)(?:\/>|>([\s\S]*?)<\/a:defRPr>)/u.exec(lvl?.[2] ?? "");
+  const attrs = [...(def?.[1] ?? "").matchAll(/\s([\w:]+)="([^"]*)"/gu)]
+    .map((m) => [m[1] ?? "", m[2] ?? ""] as const)
+    .filter(([name]) => name !== "kern" && name !== "lang");
+  return {
+    algn: /\balgn="(\w+)"/u.exec(lvl?.[1] ?? "")?.[1],
+    attrs: new Map(attrs),
+    fill: def?.[2] ?? "",
+  };
+}
+
+/** The master's place a layout's takes what it does not state from, with its part's tokens. */
+export interface PlaceFrom {
+  readonly t: XmlTokens;
+  readonly ph: PlaceholderModel;
+}
 
 /**
  * A footer or slide-number placeholder made from its layout's, in the a: and p: prefixes: `words` (escaped), else the
- * layout's footer text, or the slidenum field, with the layout's first-level look written on the run and its alignment
- * on the paragraph. LibreOffice draws a slide's footer text in its own serif, centred, when the look is only
- * inherited. Null for a footer with no text.
+ * layout's footer text, or the slidenum field, with the layout's first-level look, then its master's, written on the
+ * run and its alignment on the paragraph. LibreOffice draws a slide's footer text in its own serif, centred, when the
+ * look is only inherited. Null for a footer with no text.
  */
 export function madeXml(
   i: Pick<NewSlideInput, "layoutTokens" | "lang" | "number">,
   ph: PlaceholderModel,
   id: number,
   words: string | null = null,
+  from: PlaceFrom | null = null,
 ): string | null {
   const src = i.layoutTokens.source.slice(ph.src.from, ph.src.to);
-  const lvl = /<a:lvl1pPr\b([^>]*)>([\s\S]*?)<\/a:lvl1pPr>/u.exec(src);
-  const algn = /\balgn="(\w+)"/u.exec(lvl?.[1] ?? "")?.[1];
-  const def = /<a:defRPr\b([^>]*?)(?:\/>|>([\s\S]*?)<\/a:defRPr>)/u.exec(lvl?.[2] ?? "");
-  const attrs = (def?.[1] ?? "").replace(/\s(?:kern|lang)="[^"]*"/gu, "");
+  const level = firstLevel(i.layoutTokens, ph);
+  const its = from === null ? level : firstLevel(from.t, from.ph);
+  const algn = level.algn ?? its.algn;
+  const attrs = [...new Map([...its.attrs, ...level.attrs])].map(([k, v]) => ` ${k}="${v}"`).join("");
+  const fill = level.fill === "" ? its.fill : level.fill;
   const lang = escapeAttribute(i.lang, '"');
-  const rPr = `<a:rPr lang="${lang}"${attrs}${def?.[2] === undefined ? "/>" : `>${def[2]}</a:rPr>`}`;
+  const rPr = `<a:rPr lang="${lang}"${attrs}${fill === "" ? "/>" : `>${fill}</a:rPr>`}`;
   const pPr = algn === undefined ? "" : `<a:pPr algn="${algn}"/>`;
   const text = words ?? [...src.matchAll(/<a:t>([^<]*)<\/a:t>/gu)].map((m) => m[1] ?? "").join("");
   const fld = /<a:fld\b[^>]*\bid="(\{[^"]+\})"/u.exec(src)?.[1] ?? SLIDENUM_ID;
@@ -151,7 +181,7 @@ export function newSlideXml(i: NewSlideInput): string {
   for (const c of i.carried) pieces.push(carriedXml(c, id++, i.number));
   for (const ph of i.made) {
     const words = ph.type === "ftr" && typeof i.footer === "string" ? escapeText(i.footer) : null;
-    const xml = madeXml(i, ph, id, words);
+    const xml = madeXml(i, ph, id, words, i.from?.(ph) ?? null);
     if (xml !== null) {
       pieces.push(xml);
       id++;

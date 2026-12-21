@@ -2,6 +2,7 @@
 // deck's own; any other changed line is named, since a save reads no other.
 import {
   FOOTER_KEY,
+  footerSaid,
   lineTail,
   plainOf,
   PROPS,
@@ -92,16 +93,31 @@ export function propChanges(base: string, now: string | undefined, problems: Pro
             null,
           ),
         ];
-  // The footer is an op of its own, so a deck with no place for one refuses its line alone.
-  const footer = changed(FOOTER_KEY);
-  const at = { file: "deck.md", line: lineOf(FOOTER_KEY) };
+  out.push(...footChanges(b, n, lineOf, problems));
+  return out;
+}
+
+/** The footer's line, an op of its own, so a deck with no place for one refuses it alone. */
+function footChanges(
+  b: ReadonlyMap<string, string>,
+  n: ReadonlyMap<string, string>,
+  lineOf: (k: string) => number,
+  problems: Problem[],
+): Change[] {
+  const out: Change[] = [];
+  const asks = (k: string): string | undefined => (n.get(k) === (b.get(k) ?? "") ? undefined : n.get(k));
+  const line = (k: string): { file: string; line: number } => ({ file: "deck.md", line: lineOf(k) });
+  const footer = asks(FOOTER_KEY);
   if (footer === "")
     problems.push({
-      at,
+      at: line(FOOTER_KEY),
       why: "a save writes a footer's words, and takes none away: delete a slide's footer line in its file to take its footer out",
     });
-  else if (footer !== undefined)
-    out.push(change(at, `footer set to "${footer}"`, "deck.style", { file: { footer } }, [], null));
+  else if (footer !== undefined) {
+    const words = plainOf(footerSaid(footer));
+    const op = { footers: { footer: words } };
+    out.push(change(line(FOOTER_KEY), `footer set to "${words}"`, "deck.style", op, [], null));
+  }
   return out;
 }
 
@@ -109,12 +125,12 @@ export function propChanges(base: string, now: string | undefined, problems: Pro
 export function footerSet(base: string, now: string | undefined): string | null {
   const is = now === undefined ? undefined : readProps(now).get(FOOTER_KEY);
   const was = readProps(base).get(FOOTER_KEY) ?? "";
-  return is === undefined || is === "" || is === was ? null : is;
+  return is === undefined || is === "" || is === was ? null : footerSaid(is);
 }
 
 /** The words a new slide's footer shows: what deck.md's line sets in this save, else what it says. */
 export const footerWords = (base: string, now: string | undefined): string =>
-  footerSet(base, now) ?? readProps(base).get(FOOTER_KEY) ?? "";
+  footerSet(base, now) ?? footerSaid(readProps(base).get(FOOTER_KEY) ?? "");
 
 /**
  * A slide as the save's word edits find it once deck.md's footer is written (its op goes before them): each footer of

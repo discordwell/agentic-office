@@ -51,6 +51,7 @@ function lookOrSlideNamed(op: Extract<DeckOp, StyleOp | SlideOp>): Named[] {
       return op.scope === "deck" ? [] : op.scope.map((a) => pair(a, undefined));
     case "set_theme":
     case "set_file":
+    case "set_footers":
     case "add_slide":
     case "section_rename":
     case "section_delete":

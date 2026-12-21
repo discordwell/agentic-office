@@ -127,8 +127,9 @@ function slideTitleFixed(
 const isPictureAdd = (c: Change): boolean =>
   c.tool === "deck.picture" && "image" in c.op && "slide" in c.op;
 
-/** deck.style's file op, which the engine takes only in a call of its own, beside no op that changes text. */
-const isFileOp = (c: Change): boolean => c.tool === "deck.style" && "file" in c.op;
+/** deck.style's file and footers ops, which the engine takes only in a call of its own, beside no op that changes text. */
+const isFileOp = (c: Change): boolean =>
+  c.tool === "deck.style" && ("file" in c.op || "footers" in c.op);
 /** A theme op goes first, so a piece's colour written as the theme's new one is held as that theme colour. */
 const isThemeOp = (c: Change): boolean => c.tool === "deck.style" && "theme" in c.op;
 /**

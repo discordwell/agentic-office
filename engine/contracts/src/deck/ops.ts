@@ -2,14 +2,15 @@
 // call is one batch, applied all or none, in fixed phases.
 import { z } from "zod";
 import { CallIdSchema, type Schema } from "@agentic-office/tools";
-import type {
-  CallId,
-  DeckOp,
-  DraftRev,
-  IdempotencyKey,
-  NewParagraph,
-  OpId,
-  ProposalId,
+import {
+  DECK_NUMBERS,
+  type CallId,
+  type DeckOp,
+  type DraftRev,
+  type IdempotencyKey,
+  type NewParagraph,
+  type OpId,
+  type ProposalId,
 } from "@agentic-office/types";
 import { keyOfNormalized } from "../idempotency.ts";
 import { ScriptSchema } from "../ops.ts";
@@ -285,10 +286,15 @@ const LookOpSchemas = [
     author: opt(z.string()),
     language: opt(z.string()),
     size: opt(z.strictObject({ cx: z.number().int(), cy: z.number().int() })),
-    footer: opt(z.string().min(1)),
   }),
 ] as const;
 const SlideOpSchemas = [
+  z.strictObject({
+    op: z.literal("set_footers"),
+    footer: opt(z.string().min(1)),
+    numbers: opt(z.enum(DECK_NUMBERS)),
+    master: opt(z.string()),
+  }),
   z.strictObject({
     op: z.literal("add_slide"),
     layout: z.string(),

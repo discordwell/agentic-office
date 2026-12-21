@@ -10,7 +10,7 @@ import type {
   PieceSlots,
   ShapeRow,
 } from "./deck-compose.ts";
-import type { ChartLookOp, SetFile } from "./deck-access.ts";
+import type { ChartLookOp, SetFile, SetFooters } from "./deck-access.ts";
 import type { NewTable, TableOp } from "./deck-table.ts";
 import type { FormatRuns } from "./ops.ts";
 import type { ChartStack } from "./sheet.ts";
@@ -304,6 +304,7 @@ export type DeckChartOp =
     }
   | ChartLookOp;
 export type SlideOp =
+  | SetFooters
   | {
       readonly op: "add_slide";
       readonly layout: string;

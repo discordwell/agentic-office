@@ -1,6 +1,7 @@
 // The deck header: size; one theme per master in use with its heading and body faces as they are drawn here and its
 // colour slots; the layouts in use with their placeholders; sections; the classes, each with where its look comes from
-// and how far it reaches; the place habits; what is kept as is; hidden facts; the flags; and the layouts' footer words.
+// and how far it reaches; the place habits; what is kept as is; hidden facts; the flags; the layouts' footer words; and
+// the title slides, with what a slide added later gets of the deck's footer and slide number.
 import type {
   DeckHeader,
   FontMetricsSource,
@@ -20,7 +21,7 @@ import type {
 import type { ClassInfo, ClassSet } from "./classes.ts";
 import { USES as STARTER_USES } from "../starters/pptx-layouts.ts";
 import { isStarter } from "../starters/pptx-themes.ts";
-import { footersOn } from "./footers-on.ts";
+import { footersOn, isTitleLayout } from "./footers-on.ts";
 import { faceShown } from "./geometry.ts";
 import { plainText } from "./text.ts";
 import { hasText } from "./members.ts";
@@ -124,14 +125,28 @@ function shownClasses(set: ClassSet, shapes: readonly ShapeClass[]): DeckHeader[
   ];
 }
 
-/** The words a starter's layouts' footer placeholders hold, which a slide made from them shows. */
+/** What LibreOffice writes in a footer placeholder that holds no words: its own prompts. */
+const PROMPTS: ReadonlySet<string> = new Set(["<footer>", "Footer"]);
+
+/** The words the layouts' footer placeholders hold, else the masters', which a slide made from them shows. */
 function layoutFooter(masters: readonly MasterModel[]): { footer?: string } {
-  for (const l of masters.filter(isStarter).flatMap((m) => m.layouts)) {
-    const ph = l.placeholders.find((p) => p.type === "ftr");
+  for (const x of [...masters.flatMap((m) => m.layouts), ...masters]) {
+    const ph = x.placeholders.find((p) => p.type === "ftr");
     const words = (ph?.text?.paragraphs ?? []).map(plainText).join(" ").trim();
-    if (words !== "") return { footer: words };
+    if (words !== "" && !PROMPTS.has(words)) return { footer: words };
   }
   return {};
+}
+
+function footOf(deck: DeckModel, masters: readonly MasterModel[]): Pick<DeckHeader, "foot"> {
+  const title = new Set(masters.flatMap((m) => m.layouts.filter(isTitleLayout).map((l) => l.part)));
+  const titles = deck.slides.flatMap((s, i) => (title.has(s.layout) ? [i + 1] : []));
+  const on = masters.map((m) => footersOn(deck, m));
+  const next = [
+    ...(on.some((h) => h?.ftr === true) ? (["footer"] as const) : []),
+    ...(on.some((h) => h?.sldNum === true) ? (["slide number"] as const) : []),
+  ];
+  return titles.length + next.length === 0 ? {} : { foot: { titles, next } };
 }
 
 function layoutsOf(deck: DeckModel, masters: readonly MasterModel[], all: boolean) {
@@ -298,5 +313,6 @@ export function deckHeader(h: HeaderInput, ctx: DeckViewContext): DeckHeader {
     attachments: ctx.attachments,
     properties: h.properties,
     ...layoutFooter(masters),
+    ...footOf(deck, masters),
   };
 }

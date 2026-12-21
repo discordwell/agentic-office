@@ -3,6 +3,7 @@
 // here.
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
+import { DECK_NUMBERS, type DeckNumbers } from "@agentic-office/types";
 import { opt } from "../schemas.ts";
 import { ChartFillSchema, type DeckChartFill } from "./deck-chart-inputs.ts";
 import { DeckFillTableSchema, type DeckFillTable } from "./deck-table-inputs.ts";
@@ -177,9 +178,12 @@ export interface DeckStyleInput {
       readonly language?: string;
       /** The slides' width and height. */
       readonly size?: { readonly w: Length; readonly h: Length };
-      /** The words every slide's footer shows, where its layout has a footer placeholder. */
-      readonly footer?: string;
     };
+    /**
+     * The deck's footer words, and which slides show their number: "on" (title slides none), "off" or "on, title
+     * slides too"; with `master`, that master's slides alone.
+     */
+    readonly footers?: { readonly footer?: string; readonly numbers?: DeckNumbers };
   }[];
   readonly note?: string;
 }
@@ -384,7 +388,10 @@ const fileKeys = z.strictObject({
   author: opt(z.string()),
   language: opt(z.string()),
   size: opt(z.strictObject({ w: length, h: length })),
+});
+const footerKeys = z.strictObject({
   footer: opt(z.string().min(1)),
+  numbers: opt(z.enum(DECK_NUMBERS)),
 });
 export const DeckStyleInputSchema: Schema<DeckStyleInput> = z.strictObject({
   doc,
@@ -401,6 +408,7 @@ export const DeckStyleInputSchema: Schema<DeckStyleInput> = z.strictObject({
       asSaid: opt(z.boolean()),
       master: opt(z.string()),
       file: opt(fileKeys),
+      footers: opt(footerKeys),
     }),
   ),
   note,

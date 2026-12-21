@@ -1,8 +1,8 @@
 // The slide phase of a deck batch: every slide and `expect` checked against the draft the batch names, the overlaps
-// among slide ops refused (overlap.ts), then the ops in phase order: layout changes and new placeholders, then adds
-// and duplicates in list order, then moves, hides and deletes; then docProps/app.xml. Each op runs on the draft the
-// one before left (chain.ts), so a refusal anywhere writes nothing. FormatCore runs this after core/deck-write's and
-// core/deck-ops/look's phases and owns the save, the reopen and the receipt text.
+// among slide ops refused (overlap.ts), then the ops in phase order: the deck's footers, layout changes and new
+// placeholders, then adds and duplicates in list order, then moves, hides and deletes; then docProps/app.xml. Each op
+// runs on the draft the one before left (chain.ts), so a refusal anywhere writes nothing. FormatCore runs this after
+// core/deck-write's and core/deck-ops/look's phases and owns the save, the reopen and the receipt text.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, OpId, SlideOp } from "@agentic-office/types";
 import { bindDeckAnchors } from "../../anchors/deck-bind.ts";
@@ -14,6 +14,7 @@ import { SlideChain } from "./chain.ts";
 import { deleteSlide } from "./delete.ts";
 import { duplicateSlide } from "./duplicate.ts";
 import { finish, type SlideOpsOutcome } from "./finish.ts";
+import { setFooters } from "./footers.ts";
 import { hideSlide } from "./hide.ts";
 import { applyLayout } from "./layout.ts";
 import { moveSlide } from "./move.ts";
@@ -25,8 +26,9 @@ import { editSection, sectionLines } from "./sections.ts";
 /** A deck call holds up to 400 ops: a deck-wide rename is often more than 100 edits. */
 const MAX_OPS = 400;
 
-/** The slide ops' order: layout changes and new placeholders, then adds and duplicates, moves, hides and deletes. */
+/** The slide ops' order: footers, layout changes and new placeholders, then adds and duplicates, moves, hides, deletes. */
 const PHASE: Readonly<Record<SlideOp["op"], number>> = {
+  set_footers: 0,
   apply_layout: 0,
   add_placeholder: 0,
   add_slide: 1,
@@ -67,6 +69,8 @@ function resolved(
 
 function run(chain: SlideChain, op: SlideOp, index: number, id: OpId): RefusalReason | null {
   switch (op.op) {
+    case "set_footers":
+      return setFooters(chain, op, index, id);
     case "apply_layout":
       return applyLayout(chain, op, index, id);
     case "add_placeholder":

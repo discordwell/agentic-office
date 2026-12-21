@@ -54,6 +54,7 @@ const PHASE_OF: Readonly<Record<DeckOp["op"], Phase>> = {
   set_theme: "look",
   set_file: "look",
   place: "look",
+  set_footers: "slides",
   add_slide: "slides",
   duplicate_slide: "slides",
   move_slide: "slides",

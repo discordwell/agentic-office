@@ -32,8 +32,7 @@ export interface MarkHeader {
 
 /**
  * The file's title, author and language in docProps/core.xml; the language also tags every run. `size`: the slides'
- * size in EMU, which the masters and layouts follow (deck-ops/look/slide-size.ts). `footer`: the words every slide
- * whose layout has a footer placeholder shows (deck-ops/look/footer.ts). Absent: as it is.
+ * size in EMU, which the masters and layouts follow (deck-ops/look/slide-size.ts). Absent: as it is.
  */
 export interface SetFile {
   readonly op: "set_file";
@@ -41,5 +40,20 @@ export interface SetFile {
   readonly author?: string;
   readonly language?: string;
   readonly size?: { readonly cx: number; readonly cy: number };
+}
+
+/** Which slides show their number, in deck.md's words: all but title slides, none, or every slide. */
+export const DECK_NUMBERS = ["on", "off", "on, title slides too"] as const;
+export type DeckNumbers = (typeof DECK_NUMBERS)[number];
+
+/**
+ * The deck's footer and slide numbers through its own places (deck-ops/slides/footers.ts): the words every slide's
+ * footer shows, and which slides show their number, each a field. Absent: as it is. `master`: a master's label;
+ * absent: every master's slides.
+ */
+export interface SetFooters {
+  readonly op: "set_footers";
   readonly footer?: string;
+  readonly numbers?: DeckNumbers;
+  readonly master?: string;
 }

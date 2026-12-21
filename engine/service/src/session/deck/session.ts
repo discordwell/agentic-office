@@ -87,6 +87,7 @@ const TOOL_OF: Readonly<Partial<Record<DeckBatch["ops"][number]["op"], DeckTool>
   match: "deck.style",
   set_theme: "deck.style",
   set_file: "deck.style",
+  set_footers: "deck.style",
   set_level: "deck.bullets",
   move_bullets: "deck.bullets",
   insert_paragraphs: "doc.insert",

@@ -1,7 +1,15 @@
 // @agentic-office/service/ao/deck: a deck's folder files read and written, with no Node.
 export { cellFacts, colorIn, widthsFact } from "./cells.ts";
 export { chartLookOf, type ChartLook } from "./chart-look.ts";
-export { deckText, FOOTER_KEY, PROPS, SIZE_KEY, sizeOf, themeText } from "./files.ts";
+export { deckText, PROPS, SIZE_KEY, sizeOf, themeText } from "./files.ts";
+export {
+  FOOTER_KEY,
+  footerSaid,
+  footLines,
+  footOf,
+  ranges,
+  type Foot,
+} from "./foot.ts";
 export {
   axisRangeOf,
   EMPTY_POINT,

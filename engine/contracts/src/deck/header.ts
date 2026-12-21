@@ -71,8 +71,20 @@ export interface DeckHeader {
   /** The session's other files, by name: what deck_picture's `image` takes. */
   readonly attachments: readonly string[];
   readonly properties: DeckFileProps | null;
-  /** The words a starter's layouts' footer placeholders hold, which a slide made from them shows; absent for none. */
+  /**
+   * The words the layouts' or the masters' footer placeholders hold, which a slide made from them shows; absent for
+   * none.
+   */
   readonly footer?: string;
+  /**
+   * titles: the title slides, by number, which the deck's footer and slide numbers leave out unless asked. next: which
+   * of its footer and slide number a master of the deck turns on for a slide added where no slide of its layout is there
+   * to copy. Absent for neither.
+   */
+  readonly foot?: {
+    readonly titles: readonly number[];
+    readonly next: readonly ("footer" | "slide number")[];
+  };
 }
 /** The projection maps a SlideKey and an spTree path to these. */
 export interface HiddenFactView {
@@ -143,4 +155,10 @@ export const DeckHeaderSchema: Schema<DeckHeader> = z.strictObject({
   attachments: z.array(z.string()),
   properties: z.nullable(DeckFilePropsSchema),
   footer: opt(z.string()),
+  foot: opt(
+    z.strictObject({
+      titles: z.array(slideNumber),
+      next: z.array(z.enum(["footer", "slide number"])),
+    }),
+  ),
 });

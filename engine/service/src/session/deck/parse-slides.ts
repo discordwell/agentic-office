@@ -47,14 +47,15 @@ function themeOf(o: StyleItem, i: number): Pick<SetTheme, "colors" | "fonts"> {
 }
 
 function styleOp(k: ParseKit, o: StyleItem, i: number): DeckOp {
-  const verbs = [o.match, o.set, o.theme, o.file].filter((v) => v !== undefined).length;
+  const verbs = [o.match, o.set, o.theme, o.file, o.footers].filter((v) => v !== undefined).length;
   if (verbs !== 1)
     throw issue(
       `ops[${i}]`,
-      "an op is exactly one of match, set, theme and file",
-      '{"match":…}, {"set":…,"targets":[…]}, {"theme":…,"expect":…} or {"file":{"title":…}}',
+      "an op is exactly one of match, set, theme, file and footers",
+      '{"match":…}, {"set":…,"targets":[…]}, {"theme":…,"expect":…}, {"file":{"title":…}} or {"footers":{"footer":…,"numbers":"on"}}',
     );
   if (o.file !== undefined) return fileOp(k, o.file, i);
+  if (o.footers !== undefined) return footersOp(o.footers, o.master, i);
   if (o.match !== undefined)
     return {
       op: "match",
@@ -97,7 +98,7 @@ function fileOp(k: ParseKit, f: NonNullable<StyleItem["file"]>, i: number): Styl
     throw issue(
       `ops[${i}].file`,
       "nothing to set",
-      "`title`, `author`, `language`, `size` or `footer`",
+      "`title`, `author`, `language` or `size`",
     );
   if (f.language !== undefined && !LANGUAGE.test(f.language))
     throw issue(`ops[${i}].file.language`, f.language, 'a language tag such as "fr-CA"');
@@ -109,6 +110,12 @@ function fileOp(k: ParseKit, f: NonNullable<StyleItem["file"]>, i: number): Styl
     return e;
   };
   return { op: "set_file", ...props, size: { cx: side(size.w, "w"), cy: side(size.h, "h") } };
+}
+
+function footersOp(f: NonNullable<StyleItem["footers"]>, master: string | undefined, i: number): DeckOp {
+  if (f.footer === undefined && f.numbers === undefined)
+    throw issue(`ops[${i}].footers`, "nothing to set", "`footer` or `numbers`");
+  return { op: "set_footers", ...f, ...(master === undefined ? {} : { master }) };
 }
 
 export const styleOps = (k: ParseKit, input: DeckStyleInput): DeckOp[] =>

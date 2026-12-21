@@ -34,6 +34,7 @@ import { A, P, R } from "../../pml/xml.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
 import { fault, type SlideChain } from "./chain.ts";
 import { creationIdFor } from "./duplicate.ts";
+import { placeFrom } from "./footers.ts";
 import { FOOTERS, newSlideRels, newSlideXml, SLIDE_TYPE } from "./new-slide.ts";
 import { landedAt, landingAfter, type Landing } from "./place.ts";
 import { insertSlideEntry, newSlideId } from "./pres.ts";
@@ -229,6 +230,7 @@ export function addSlide(chain: SlideChain, op: Add, id: OpId): RefusalReason | 
     habit,
     carried: carried(chain, n),
     made: madeFooters(chain, master, layout, n),
+    from: (ph) => placeFrom(plan, master, ph.type),
     // A master with no p:hf: a made footer says what the nearest footer says, as the layout's may say nothing.
     footer: master.hf === null ? footerWords(near) : null,
     number: l.prev === null ? 1 : deck.slides.findIndex((s) => s.key === l.prev) + 2,
