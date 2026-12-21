@@ -83,7 +83,7 @@ describe("a printed note after a room's name", () => {
       inside: true,
       over: true,
     });
-    expect(said).toContain("inside the box of ruled lines that holds it, over those words, at ");
+    expect(said).toContain("inside the box of ruled lines that holds it, above those words, at ");
   });
 
   it("prints outside a room that cannot hold it, and says how many characters the room holds", async () => {

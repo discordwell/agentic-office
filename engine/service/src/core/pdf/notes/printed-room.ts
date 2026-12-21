@@ -202,7 +202,7 @@ export interface RoomPlace {
   readonly d: number;
   /** Its first line is level with the line it marks, within that line's height. */
   readonly level: boolean;
-  /** Under or over the words' line; null where it is beside it. */
+  /** Under or above the words' line; null where it is beside it. */
   readonly side: RoomSide;
 }
 
@@ -212,9 +212,9 @@ export interface RoomAbout {
   readonly line: Rect;
 }
 
-export type RoomSide = "under" | "over" | null;
+export type RoomSide = "under" | "above" | null;
 export const sideOf = (box: Rect, line: Rect): RoomSide =>
-  box.top >= line.bottom - 1 ? "under" : box.bottom <= line.top + 1 ? "over" : null;
+  box.top >= line.bottom - 1 ? "under" : box.bottom <= line.top + 1 ? "above" : null;
 
 /**
  * Whether place `a` is better than `b`: level with its line first, then not over it, as a reader looks for more about
@@ -223,7 +223,7 @@ export const sideOf = (box: Rect, line: Rect): RoomSide =>
 function better(a: RoomPlace, b: RoomPlace | null): boolean {
   if (b === null) return true;
   if (a.level !== b.level) return a.level;
-  if ((a.side === "over") !== (b.side === "over")) return b.side === "over";
+  if ((a.side === "above") !== (b.side === "above")) return b.side === "above";
   if (Math.abs(a.d - b.d) > 0.01) return a.d < b.d;
   return a.laid.lines.length < b.laid.lines.length;
 }
