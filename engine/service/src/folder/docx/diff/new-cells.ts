@@ -22,14 +22,16 @@ type Made = NewCell | { readonly refused: Refusal; readonly instead: Place };
 type NewWhat = "A new row's cell" | "A new column's cell" | "A cell's new paragraph";
 
 /**
- * A new cell paragraph: its words, its form, the paragraph its {anchor} names, a number typed before its words, and
- * its words as written, whose [words]{…} faces it takes once made (cell-made.ts).
+ * A new cell paragraph: its words, its form, the paragraph its {anchor} names, a number typed before its words, its
+ * words as written, whose [words]{…} faces it takes once made, and its own look words, its alignment, indent and tab
+ * stops (cell-made.ts).
  */
 export interface MadePart extends NewCell {
   readonly form: CellForm | null;
   readonly id: AnchorId | null;
   readonly typed: string | null;
   readonly tokens: readonly InlineToken[];
+  readonly look: readonly string[];
 }
 
 const rowLine = (e: Entry): RowLine => e.line as RowLine;
@@ -99,17 +101,18 @@ export function typedOf(
 /** A new row's or table's cell's paragraphs, or the first refusal and the place to write instead. */
 function newParts(
   p: Place,
-  forms: readonly (CellForm | null)[],
-  ids: readonly (AnchorId | null)[],
+  heads: { readonly forms: readonly (CellForm | null)[]; readonly ids: readonly (AnchorId | null)[] },
+  looks: readonly (readonly string[])[],
   copies: Makes,
 ): MadePart[] | { readonly refused: Refusal; readonly instead: Place } {
   const parts = p.length === 0 ? [[]] : p;
   const made = parts.map((tokens, i) => {
-    const form = forms[i] ?? null;
+    const form = heads.forms[i] ?? null;
     const typed = typedOf(tokens, form);
     const one = onePart(typed.tokens, copies, "A new row's cell");
     if ("refused" in one) return one;
-    return { ...one, form, id: ids[i] ?? null, typed: typed.typed, tokens: typed.tokens };
+    const own = { form, id: heads.ids[i] ?? null, typed: typed.typed, tokens: typed.tokens, look: looks[i] ?? [] };
+    return { ...one, ...own };
   });
   const refused = made.find((m) => "refused" in m);
   if (refused === undefined || !("refused" in refused)) return made as MadePart[];
@@ -130,7 +133,7 @@ export function newCells(
     return null;
   }
   const made = line.cells.map((p, k) =>
-    newParts(p, line.forms?.[k] ?? [], line.ids?.[k] ?? [], copies),
+    newParts(p, { forms: line.forms?.[k] ?? [], ids: line.ids?.[k] ?? [] }, line.looks?.[k] ?? [], copies),
   );
   const cells = made.flatMap((c) => ("refused" in c ? [] : [c]));
   if (cells.length === made.length) return cells;
