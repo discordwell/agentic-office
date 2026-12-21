@@ -1,5 +1,5 @@
 // The tab stops a line shows are the line's stops: written on a line of a style with stops of its own, as Word's
-// Footer has a centre and a right one, they stand in place of the style's, which the paragraph clears (ECMA-376
+// footer style has a centre and a right one, they stand in place of the style's, which the paragraph clears (ECMA-376
 // 17.3.1.37), so the words after its tab stand where the line says. And a footer whose right stop falls short of a
 // wider section's text is named by the save that makes that section, with the line that sets it there.
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
@@ -14,13 +14,13 @@ afterEach(removeCopies);
 const SETUP =
   '<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/>';
 const FOOTER_STYLE =
-  '<w:style w:type="paragraph" w:styleId="Footer"><w:name w:val="footer"/><w:basedOn w:val="Normal"/><w:pPr><w:tabs><w:tab w:val="center" w:pos="4513"/><w:tab w:val="right" w:pos="9026"/></w:tabs></w:pPr></w:style>';
+  '<w:style w:type="paragraph" w:styleId="Foot"><w:name w:val="footer"/><w:basedOn w:val="Normal"/><w:pPr><w:tabs><w:tab w:val="center" w:pos="4513"/><w:tab w:val="right" w:pos="9026"/></w:tabs></w:pPr></w:style>';
 const para = (text: string): string =>
   `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
 const TAB = "<w:r><w:tab/></w:r>";
-/** A footer paragraph in the Footer style, its words parted by tabs, with these paragraph properties of its own. */
+/** A paragraph in the footer style, its words parted by tabs, with these paragraph properties of its own. */
 const footerLine = (words: readonly string[], own = ""): string =>
-  `<w:p><w:pPr><w:pStyle w:val="Footer"/>${own}</w:pPr>${words.map((t) => `<w:r><w:t>${t}</w:t></w:r>`).join(TAB)}</w:p>`;
+  `<w:p><w:pPr><w:pStyle w:val="Foot"/>${own}</w:pPr>${words.map((t) => `<w:r><w:t>${t}</w:t></w:r>`).join(TAB)}</w:p>`;
 
 function fileWith(...footers: string[]): string {
   const parts: StoryPart[] = [
@@ -50,10 +50,10 @@ const stopsIn = (xml: string): [string, string][] =>
   [...(/<w:tabs>([\s\S]*?)<\/w:tabs>/u.exec(xml)?.[1] ?? "").matchAll(/<w:tab [^>]*>/gu)].map(
     ([t]) => [/w:pos="(\d+)"/u.exec(t)?.[1] ?? "", /w:val="(\w+)"/u.exec(t)?.[1] ?? ""],
   );
-/** The stops the paragraph shows, "9026 right": its Footer style's, less those it clears, and its own. */
+/** The stops the paragraph shows, "9026 right": its footer style's, less those it clears, and its own. */
 function shownStops(file: string, paragraph: string): string[] {
   const styles = mainXml(file, "/word/styles.xml");
-  const style = /<w:style [^>]*w:styleId="Footer"[\s\S]*?<\/w:style>/u.exec(styles)?.[0] ?? "";
+  const style = /<w:style [^>]*w:styleId="Foot"[\s\S]*?<\/w:style>/u.exec(styles)?.[0] ?? "";
   const now = new Map([...stopsIn(style), ...stopsIn(paragraph.replace(/<w:pPrChange[\s\S]*?<\/w:pPrChange>/u, ""))]);
   return [...now]
     .filter(([, val]) => val !== "clear")
