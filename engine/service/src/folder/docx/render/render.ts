@@ -202,6 +202,7 @@ export function renderFolder(
   const copies = src.copies === undefined || src.copies.length === 0 ? {} : { copies: src.copies };
   const equations = src.equations === undefined ? {} : { equations: src.equations };
   const indents = src.listIndents === undefined ? {} : { listIndents: src.listIndents };
+  const listed = src.styleListed === undefined ? {} : { styleListed: src.styleListed };
   return {
     files,
     base: {
@@ -213,6 +214,7 @@ export function renderFolder(
       ...copies,
       ...equations,
       ...indents,
+      ...listed,
     },
   };
 }

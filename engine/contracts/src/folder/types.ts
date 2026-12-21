@@ -104,6 +104,8 @@ export interface FolderBase {
   readonly ownPages?: OwnPages;
   /** Each body list item's indent as look words, which its line does not show: the list sets it (ao). */
   readonly listIndents?: ReadonlyMap<AnchorId, readonly string[]>;
+  /** The body's list items their paragraph style alone numbers, as List Bullet does: a line naming it is one (ao). */
+  readonly styleListed?: ReadonlySet<AnchorId>;
   /** The page count the file keeps (docProps/app.xml), a new NUMPAGES field's stored result where none is typed. */
   readonly pageCount?: number;
 }

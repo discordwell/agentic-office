@@ -22,6 +22,9 @@ export interface ReadSides {
   readonly indents: ReadonlyMap<AnchorId, readonly string[]> | undefined;
 }
 
+/** A look word of a line's left or first-line indent, which the items' indent replaces on the line that works. */
+const INDENT = /^(?:indent|first line|hanging) /u;
+
 /** The line's words with no {anchor}. */
 const content = (l: Shown): string =>
   l.kind === "block" ? blockContent(l) : lineText(l).replace(/^\{[0-9a-z]{6}\} /u, "");
@@ -46,7 +49,8 @@ function joined(at: LineAt | null, a: Block, r: Block, s: ReadSides): FolderProb
     ? "one of its items"
     : `its item "${label}"${next === null || next.was === next.now ? "" : `, and the list's "${next.was}" would become "${next.now}"`}`;
   const indent = r.anchor === "new" ? undefined : s.indents?.get(r.anchor);
-  const meta = [...(indent ?? []), ...a.meta.filter((m) => !LIKE.test(m))];
+  const own = a.meta.filter((m) => !LIKE.test(m) && (indent === undefined || !INDENT.test(m)));
+  const meta = [...(indent ?? []), ...own];
   const instead = blockContent({ ...a, meta, marker: null, label: null });
   return coreFault(at, `readback: joins the list of {${r.anchor}}`, lineText(a), {
     reads,

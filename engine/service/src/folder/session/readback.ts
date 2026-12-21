@@ -142,6 +142,8 @@ interface Styles {
   readonly like?: string | null;
   /** The rendered block's style's own marks. */
   readonly marks?: readonly Mark[];
+  /** The rendered block is an item its style alone numbers: a line naming the style with no marker makes one. */
+  readonly listed?: boolean;
 }
 const factsIn = (meta: readonly string[]): string => meta.filter((m) => FACTS.has(m)).join("·");
 /** The styles a line made a list item takes with no tag of its own, by name in lower case. */
@@ -151,7 +153,8 @@ const itemLevel = (l: BlockShown): number | null =>
 
 /**
  * The agent's tag against the rendering's line: a tag that names the style the block now has reads as written, though
- * the rendering shows a heading style as its "#" and a marker's own style as no tag.
+ * the rendering shows a heading style as its "#", a marker's own style as no tag, and a style that numbers its
+ * paragraphs, as List Bullet does, as an item.
  */
 function tagDiffers(wrote: BlockShown, now: BlockShown, style: Styles): string | null {
   const tag = tagOf(wrote.meta);
@@ -176,6 +179,7 @@ function tagDiffers(wrote: BlockShown, now: BlockShown, style: Styles): string |
       now.meta.filter((m) => FACTS.has(m)),
       wrote.meta.filter((m) => FACTS.has(m)),
     );
+  if (wrote.marker === null && style.listed === true) return null;
   return itemLevel(wrote) === itemLevel(now) ? null : KIND;
 }
 
@@ -359,6 +363,7 @@ export function readsAsFolder(
     now: styleIn(rendered, l),
     was: styleIn(before, l),
     marks: rendered.styleMarks?.get(l.anchor as AnchorId) ?? [],
+    listed: rendered.styleListed?.has(l.anchor as AnchorId) === true,
   });
   const problems: FolderProblem[] = [];
   for (let i = 0; i < Math.max(wrote.length, lines.length); i++) {

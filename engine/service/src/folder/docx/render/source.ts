@@ -108,6 +108,8 @@ export interface FolderSource {
   readonly rowHeights?: ReadonlyMap<AnchorId, string>;
   /** Each body list item's indent as look words, where faces show (core/projection/describe.ts listIndent). */
   readonly listIndents?: ReadonlyMap<AnchorId, readonly string[]>;
+  /** Each body list item its paragraph style alone numbers, where faces show (core/styles styleNumbering). */
+  readonly styleListed?: ReadonlySet<AnchorId>;
   /** The body's lines that point at nothing, where faces show (pointing.ts). */
   readonly pointing?: readonly Pointing[];
   /** The body's fields over more than one paragraph, where faces show (pointing.ts). */
@@ -252,6 +254,7 @@ export function folderSource(
   const bodyPart = view.wdoc.stories.find((s) => s.scope === "body")?.named;
   const metric = bodyPart !== undefined && metricPage(bodyPart);
   const listIndents = new Map<AnchorId, readonly string[]>();
+  const styleListed = new Set<AnchorId>();
   const cells = new Map<AnchorId, TextBlock>();
   const equations = new Map<AnchorId, (readonly EquationPart[] | null)[]>();
   let pointing: Pointing[] = [];
@@ -307,8 +310,10 @@ export function folderSource(
         cells.set(b.anchor, own);
         styleLook(looks, sheet, own.style, id, slots);
       }
-      if (withFaces && b.kind === "list_item" && b.inCell === null)
+      if (withFaces && b.kind === "list_item" && b.inCell === null) {
         listIndents.set(b.anchor, indentWords(listIndent(view.wdoc, source.para, id)));
+        if ((source.para.numPr?.numId ?? null) === null) styleListed.add(b.anchor);
+      }
       const style = b.inCell === null ? styleLook(looks, sheet, b.style, id, slots) : undefined;
       const face = withFaces ? faced(b, source.para, view.wdoc) : null;
       if (face !== null) {
@@ -352,6 +357,7 @@ export function folderSource(
           paraLooks,
           cellFills,
           listIndents,
+          styleListed,
           pointing,
           spans,
           copies,
