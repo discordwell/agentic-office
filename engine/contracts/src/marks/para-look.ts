@@ -25,6 +25,11 @@ const TAB = new RegExp(
   "u",
 );
 
+/** A number with no unit, as "72" in "tabs 72, 144 pt": it takes the unit the list's last item says. */
+const BARE = new RegExp(`^${NUMBER}$`, "u");
+/** The list's last item says its unit, as `form` reads it. */
+const unitLast = (items: readonly string[], form: RegExp): boolean => form.test(items.at(-1) ?? "");
+
 function tabOf(text: string): TabStop | null {
   const m = TAB.exec(text.trim());
   if (m === null) return null;
@@ -50,7 +55,8 @@ export function paraLookWord(word: string, out: ParaLook): boolean {
     return true;
   }
   if (!word.startsWith("tabs ")) return false;
-  const tabs = word.slice(5).split(",").map(tabOf);
+  const stops = word.slice(5).split(",").map((x) => x.trim());
+  const tabs = stops.map((x) => tabOf(BARE.test(x) && unitLast(stops, TAB) ? `${x} pt` : x));
   if (tabs.some((t) => t === null)) return false;
   out.tabs = tabs.filter((t): t is TabStop => t !== null);
   return true;
@@ -92,13 +98,14 @@ export function paraLookWords(indent: ParaIndent | null, tabs: readonly TabStop[
 
 const WIDTH = /^(\d+(?:\.\d+)?) pt$/u;
 
-/** A table line's "widths 120 pt, 216 pt" as points, its grid columns left to right; null for any other word. */
+/**
+ * A table line's "widths 120 pt, 216 pt" as points, its grid columns left to right, a width with no unit taking the
+ * last's, as "widths 120, 216 pt"; null for any other word.
+ */
 export function widthsOf(word: string): number[] | null {
   if (!word.startsWith("widths ")) return null;
-  const all = word
-    .slice(7)
-    .split(",")
-    .map((x) => WIDTH.exec(x.trim()));
+  const items = word.slice(7).split(",").map((x) => x.trim());
+  const all = items.map((x) => WIDTH.exec(BARE.test(x) && unitLast(items, WIDTH) ? `${x} pt` : x));
   return all.every((m) => m !== null) ? all.map((m) => Number(m?.[1])) : null;
 }
 
@@ -116,6 +123,15 @@ export const tableWidthWord = (w: { points: number } | { percent: number }): str
 /** A table's grid column widths in points as its line's word. */
 export const widthsWord = (points: readonly number[]): string =>
   `widths ${points.map(pt).join(", ")}`;
+
+/** A look word as the folder shows it: "tabs 72, 144 pt" and "widths 150, 110 pt" with each one's unit. */
+export function shownWord(word: string): string {
+  const widths = widthsOf(word);
+  if (widths !== null) return widthsWord(widths);
+  const look: ParaLook = {};
+  if (!word.startsWith("tabs ") || !paraLookWord(word, look)) return word;
+  return paraLookWords(null, look.tabs ?? [])[0] ?? word;
+}
 
 /** A table line's "gutter 24 pt": the room between its columns' words, as set_table's gutter; null for any other word. */
 export function gutterOf(word: string): number | null {

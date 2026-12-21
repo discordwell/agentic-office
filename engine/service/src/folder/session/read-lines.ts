@@ -3,6 +3,7 @@
 // where a fault is told and which anchor each line must have; the look words a new line took and did not write; a
 // number typed on a line that its saved line shows all the same.
 import type { FolderBase, FolderLine, FolderNote, LineAt } from "@agentic-office/contracts/folder";
+import { shownWord } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
 import { counted, FACTS, LIKE, readLook, tagOf } from "../docx/diff/index.ts";
 import { HEADER_FOOTER_FILE } from "../docx/parse/file.ts";
@@ -106,7 +107,8 @@ export function noteTaken(wrote: Shown, now: Shown, sink: FolderNote[] | undefin
   if (wrote.kind !== "block" || now.kind !== "block" || wrote.anchor !== "new") return;
   if (wrote.meta.some((m) => LIKE.test(m))) return;
   const tag = tagOf(now.meta);
-  const words = now.meta.filter((m) => m !== tag && !FACTS.has(m) && !wrote.meta.includes(m));
+  const said = new Set(wrote.meta.map(shownWord));
+  const words = now.meta.filter((m) => m !== tag && !FACTS.has(m) && !said.has(m));
   if (words.length > 0) sink?.push({ note: "look_taken", at: now.at, words });
 }
 

@@ -39,6 +39,7 @@ export {
   PARA_LOOK_FORMS,
   paraLookWord,
   paraLookWords,
+  shownWord,
   unreadParaWord,
   tableWidthOf,
   tableWidthWord,
