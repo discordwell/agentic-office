@@ -157,7 +157,7 @@ export const withChanges = (defaults: Languages, changes: readonly LanguageChang
 });
 
 /** Whether the run properties that hold w:lang `lang` hold a pending change that is not the turn's author's own. */
-export function underAnother(n: Named, lang: number, stamp: TurnStamp | undefined): boolean {
+function underAnother(n: Named, lang: number, stamp: TurnStamp | undefined): boolean {
   const rPr = n.t.parent[lang] ?? -1;
   const change = rPr < 0 ? -1 : child(n, rPr, "w:rPrChange");
   if (change < 0 || stamp === undefined) return false;
