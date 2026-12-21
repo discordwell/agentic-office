@@ -1,6 +1,6 @@
 // A look line removed whose shown word a save cannot take off alone is told to copy a cell whose whole look is the
 // one its cells read as once the line is gone: the words the file's other lines still state over them, not the plain
-// look. Followed, the advice gives the cells that look: the border goes, the number format stays.
+// look. Followed, the advice gives the cells that look: the size goes, the number format stays.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -13,25 +13,25 @@ afterEach(removeCopies);
 const NO_RENDERER = { PATH: "" };
 const MONEY = "#,##0.00";
 
-/** Sheet "Hods": a plain header, three loads of bricks in money, their total with a border. */
+/** Sheet "Hods": a plain header, three loads of bricks in money, their total in a larger size. */
 function hods(): Uint8Array {
   const s = new XSheet("Hods");
   s.line(1, 1, [{ v: "Load" }, { v: "Cost" }]);
   [120.5, 80.25, 64].forEach((v, k) => {
     s.line(k + 2, 1, [{ v: `load ${String(k + 1)}` }, { v, s: { numFmt: MONEY } }]);
   });
-  const total = { numFmt: MONEY, border: "thin" } as const;
+  const total = { numFmt: MONEY, font: { size: 14 } } as const;
   s.line(5, 1, [{ v: "Total" }, { f: "SUM(B2:B4)", v: 264.75, s: total }]);
   return writeXlsx({ title: "Hods", sheets: [s], names: [], date1904: false });
 }
 
-it("names a cell of the look the line leaves, and following it takes off the border alone", async () => {
+it("names a cell of the look the line leaves, and following it takes off the size alone", async () => {
   const file = written("Hods.xlsx", hods());
   expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
   const format = join(`${file}.ao`, "format.md");
   const was = readFileSync(format, "utf8");
   const total = /^B5: (.*)$/mu.exec(was)?.[1] ?? "";
-  expect(total.split(" · ").toSorted()).toEqual(["border", `number ${MONEY}`]);
+  expect(total.split(" · ").toSorted()).toEqual([`number ${MONEY}`, "size 14"]);
   const loads = /^B2:B4: (.*)$/mu.exec(was)?.[1];
   expect(loads).toBe(`number ${MONEY}`);
   writeFileSync(format, was.replace(/^B5: .*$/mu, `B5:B6: number ${MONEY}`));
