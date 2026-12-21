@@ -27,6 +27,7 @@ import type {
 } from "@agentic-office/types";
 import type { FormOwn, ObjectDoc, PdfValue, RevisionSpan, XrefForm } from "../objects/index.ts";
 import type { PlaceFound } from "./places.ts";
+import type { Stored } from "./stored.ts";
 
 export interface PdfModel {
   /** "%PDF-1.7"; the catalog's /Version wins when later. */
@@ -134,6 +135,8 @@ export interface PageModel {
   readonly text: PdfTextKind;
   /** Nothing drawn inside the crop box but white fills. */
   readonly blank: boolean;
+  /** What its drawing takes in the file, for a page with no words; null for one with words. */
+  readonly stored: Stored | null;
   readonly lines: readonly TextLine[];
   readonly blocks: readonly TextBlock[];
   readonly images: readonly PageImage[];

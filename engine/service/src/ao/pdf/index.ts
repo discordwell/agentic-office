@@ -14,12 +14,13 @@ export { pageList, type LaidStamps, type StampEntry } from "./stamps.ts";
 export { lineNamed, reasonWords, type SentKey } from "./refusals.ts";
 export {
   finding,
-  inkShare,
-  lookOf,
+  inkIn,
+  isFull,
   looksClose,
   pageOrderFile,
   pageWords,
   type Brought,
+  type Ink,
   type PageEntry,
   type PageInk,
 } from "./pages.ts";

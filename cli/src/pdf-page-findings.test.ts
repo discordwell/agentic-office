@@ -3,6 +3,7 @@
 // form field, a signature's place or a note says so, and the receipt of a save that takes the page out says it again.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { deflateSync } from "node:zlib";
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { stream } from "./testing/pdf-bytes.ts";
@@ -31,10 +32,10 @@ const dust: Dot = (x, y) => x % 53 === 7 && y === (x * 5) % 760;
 /** A page's picture, a point a pixel, dark where `dot` says. */
 const scan = (dot: Dot): string =>
   stream(
-    "/Type /XObject /Subtype /Image /Width 612 /Height 792 /ColorSpace /DeviceGray /BitsPerComponent 8",
-    Array.from({ length: 612 * 792 }, (_, i) =>
-      String.fromCharCode(dot(i % 612, Math.floor(i / 612)) ? 30 : 246),
-    ).join(""),
+    "/Type /XObject /Subtype /Image /Width 612 /Height 792 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode",
+    deflateSync(
+      Uint8Array.from({ length: 612 * 792 }, (_, i) => (dot(i % 612, Math.floor(i / 612)) ? 30 : 246)),
+    ).toString("latin1"),
   );
 
 const widget = (rest: string): string =>
@@ -95,4 +96,30 @@ it("says in the receipt what each page it takes out held", async () => {
   expect(said.exit).toBe(0);
   const out = [1, 5, 6, 7].map((n) => `its page ${n}, ${FOUND[n - 1] ?? ""}`);
   expect(said.text).toContain(`Taken out: ${out.join("; ")}.`);
+});
+
+/** A page of letters of 7 points, `n` telling its order of them from another page's. */
+const full =
+  (n: number): Dot =>
+  (x, y) => {
+    const [column, row] = [Math.floor(x / 7), Math.floor(y / 11)];
+    const row7 = LETTERS[(column * column + row * n + (column * n) % 7) % 4]?.[y % 11] ?? 0;
+    return x > 60 && x < 550 && y > 60 && y < 700 && (row7 & (16 >> (x % 7))) !== 0;
+  };
+
+it("finds the empty page and the page of one line in a long scan without drawing every full one", async () => {
+  const pages = [...Array.from({ length: 6 }, (_, k) => full(k)), held, ...Array.from({ length: 6 }, (_, k) => full(k + 6)), dust];
+  const long = textPdf(
+    pages.map((_, k) => ({ ...scanned(0), resources: ` /XObject << /Scan ${4 + 2 * pages.length + k} 0 R >>` })),
+    "",
+    pages.map(scan),
+  );
+  const f = besides({ "skein.pdf": long })["skein.pdf"] ?? "";
+  expect((await runAo(["open", f], {})).exit).toBe(0);
+  const found = folderLines(f, "page-order.md")
+    .filter((l) => l.startsWith("{"))
+    .map((l) => l.split(" · ").slice(2).join(" · "));
+  const drawn = found.filter((l) => /^no words: a scan, ink on /u.test(l));
+  const left = found.filter((l) => l === "no words: a scan, not looked at");
+  expect([found[6], found[13], drawn.length, left.length]).toEqual([FOUND[0], FOUND[2], 10, 2]);
 });

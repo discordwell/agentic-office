@@ -178,6 +178,7 @@ export function pageView(
     size: page.size,
     text: page.text,
     blank: page.blank,
+    ...(page.stored === null ? {} : { stored: page.stored }),
     tagged: model.tags !== null && page.blocks.some((b) => b.tag !== null),
     fields: page.widgets.length,
     notes: page.notes.length,

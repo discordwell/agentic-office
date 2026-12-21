@@ -12,6 +12,7 @@ import { contentStreams, displaySize, type PageNode } from "./pages.ts";
 import { answersOf } from "../answer/read.ts";
 import { stampsOf } from "../stamp/read.ts";
 import { sectionsOf } from "../stamp/walk.ts";
+import { storedOf, type Stored } from "./stored.ts";
 import { coverOf, imagesOf, isBlank, isWhite, textKind } from "./text-kind.ts";
 
 type PageObject = Awaited<ReturnType<EngineDoc["objects"]>>[number];
@@ -30,6 +31,8 @@ export interface PageRead {
   readonly images: readonly PageImage[];
   readonly text: PdfTextKind;
   readonly blank: boolean;
+  /** What its drawing takes in the file, for a page with no words; null for one with words. */
+  readonly stored: Stored | null;
   readonly hidden: readonly PdfHiddenFact[];
   /** The characters a later opaque fill or image hides, by index into `chars`. */
   readonly covered: ReadonlySet<number>;
@@ -142,6 +145,7 @@ export async function readPage(
     images,
     text: textKind(placed, images),
     blank: isBlank(placed, objects, w, h),
+    stored: placed.length === 0 ? storedOf(doc, node) : null,
     hidden: pageTextFacts({ page: index + 1, chars, objects, w, h }),
     covered: coveredChars({ page: index + 1, chars, objects, w, h }),
     boxes: darkBoxes({ page: index + 1, chars, objects, w, h }),

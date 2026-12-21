@@ -6,7 +6,7 @@
 // no pages, and the folder goes once every line is written.
 import { existsSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fieldsDiff, notesDiff, type Brought, type PageInk } from "@agentic-office/service/ao/pdf";
+import { fieldsDiff, notesDiff, type Brought, type Ink } from "@agentic-office/service/ao/pdf";
 import { limitOf, undrawn, type Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
 import { aoHost } from "@agentic-office/host/host";
@@ -269,7 +269,7 @@ async function saved(
     const x = await wholeProjection(last);
     await t.close([before]);
     await paged?.t.close([before]);
-    const ink = close ? new Map<number, PageInk>() : await pageInk(last, x, limit);
+    const ink = close ? new Map<number, Ink>() : await pageInk(last, x, limit);
     const drawn =
       close || [fills.applied, notes.applied, stamps.applied, paged?.sent.applied].every((a) => a == null)
         ? []

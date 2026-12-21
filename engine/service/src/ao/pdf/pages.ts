@@ -41,19 +41,21 @@ export interface PageInk {
   readonly look: Look | null;
 }
 
-/** The share of a drawn page's pixels that are ink. */
-export function inkShare(png: Uint8Array): number {
-  const { width, height, rgb } = decodePng(png);
-  let ink = 0;
-  for (let i = 0; i + 2 < rgb.length; i += 3) {
-    const y = 0.299 * (rgb[i] ?? 255) + 0.587 * (rgb[i + 1] ?? 255) + 0.114 * (rgb[i + 2] ?? 255);
-    if (y <= INK) ink++;
-  }
-  return width * height === 0 ? 0 : ink / (width * height);
-}
+/** A wordless page's ink; "left" for one not drawn because lighter ones, stored alike, are full pages. */
+export type Ink = PageInk | "left";
 
-/** What the marks of a page drawn LOOK_PX on its long side are. */
-export const lookOf = (png: Uint8Array): Look => lookAt(decodePng(png));
+/** What a page drawn LOOK_PX on its long side holds; its marks are looked at where `close` says so of its share of ink. */
+export function inkIn(png: Uint8Array, close: (share: number) => boolean): PageInk {
+  const pixels = decodePng(png);
+  const { width, height, rgb } = pixels;
+  let ink = 0;
+  for (let i = 0; i < width * height; i++) {
+    const [r, g, b] = [rgb[i * 3] ?? 255, rgb[i * 3 + 1] ?? 255, rgb[i * 3 + 2] ?? 255];
+    if (0.299 * r + 0.587 * g + 0.114 * b < INK) ink++;
+  }
+  const share = width * height === 0 ? 0 : ink / (width * height);
+  return { share, look: close(share) ? lookAt(pixels) : null };
+}
 
 /** The words a page's text blocks hold, in reading order; a form's area holds its titles, then its count of fields. */
 export const pageWords = (page: PdfProjection["pages"][number]): string[] =>
@@ -133,12 +135,15 @@ function drawnWords(page: Page, ink: PageInk): string {
 /** Whether a page's own content draws nothing, by the engine's read; a scan always draws. */
 const drawsNothing = (page: Page): boolean => page.blank && page.text !== "scanned";
 
+/** Whether a page with this share of ink is one of text or pictures, not one with a few marks on it. */
+export const isFull = (share: number): boolean => share >= FEW;
+
 /** Whether a wordless page's marks are worth a closer look: it has little ink, and nothing else that keeps it. */
 export const looksClose = (page: Page, x: PdfProjection, share: number): boolean =>
-  share < FEW && !(share === 0 && drawsNothing(page)) && heldOn(page, x, false).length === 0;
+  !isFull(share) && !(share === 0 && drawsNothing(page)) && heldOn(page, x, false).length === 0;
 
 /** ao's finding on a page: its words, or what its drawing is, `ink` null when it was not drawn; then what it holds. */
-export function finding(page: Page, x: PdfProjection, ink: PageInk | null): string {
+export function finding(page: Page, x: PdfProjection, ink: Ink | null): string {
   const words = pageWords(page);
   const held = heldOn(page, x, words.length === 0).map((h) => `, ${h}`).join("");
   if (words.length > 0) {
@@ -149,9 +154,11 @@ export function finding(page: Page, x: PdfProjection, ink: PageInk | null): stri
   if (drawsNothing(page) && held !== "") return `no printed words${held}`;
   if (drawsNothing(page) && stamps.length > 0) return `nothing but the stamp ${stamps.join(" and ")}`;
   if (ink === null) return `no words; not drawn, so not known to be blank${held}`;
+  const what = page.text === "scanned" ? "a scan" : "a picture or drawing";
+  if (ink === "left") return `no words: ${what}, not looked at${held}`;
   if (ink.share === 0 && drawsNothing(page)) return "blank";
   // A field's value and a note are in the drawing too, so its marks say nothing of the page itself.
-  if (held !== "") return `no words: ${page.text === "scanned" ? "a scan" : "a picture or drawing"}, ink on ${percent(ink.share)} of it${held}`;
+  if (held !== "") return `no words: ${what}, ink on ${percent(ink.share)} of it${held}`;
   return drawnWords(page, ink);
 }
 
@@ -185,6 +192,10 @@ const HEAD = [
   "# blank: nothing on it. `look at it`: see the page by ao look before you take it out. A page with words shows how many and its first ones.",
 ];
 
+/** The head's line for a long scan, some of whose pages are not drawn. */
+const LEFT =
+  "# not looked at: a page ao did not draw, as pages here stored the same way in fewer bytes are full ones. ao look draws it.";
+
 export const pageLine = (e: PageEntry, size: string): string =>
   `{${e.anchor}} page ${e.page} · ${size}${e.from === null ? "" : ` · from "${e.from.file}" ${e.from.what ?? `page ${e.from.page}`}`} · ${e.found}`;
 
@@ -195,7 +206,7 @@ export const pageLine = (e: PageEntry, size: string): string =>
 export function pageOrderFile(
   x: PdfProjection,
   version: string,
-  ink: ReadonlyMap<number, PageInk>,
+  ink: ReadonlyMap<number, Ink>,
   from: readonly (Brought | null)[],
 ): { readonly text: string; readonly entries: PageEntry[] } {
   const taken = new Set<string>();
@@ -206,5 +217,6 @@ export function pageOrderFile(
     found: finding(p, x, ink.get(p.page) ?? null),
   }));
   const lines = entries.map((e, i) => pageLine(e, x.pages[i]?.size ?? ""));
-  return { text: `${[...HEAD, ...lines].join("\n")}\n`, entries };
+  const head = [...ink.values()].includes("left") ? [...HEAD, LEFT] : HEAD;
+  return { text: `${[...head, ...lines].join("\n")}\n`, entries };
 }

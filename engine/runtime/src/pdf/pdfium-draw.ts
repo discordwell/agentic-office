@@ -33,6 +33,9 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
   return out;
 }
 
+/** How hard the PNG's pixels are packed: a third of the time of the usual 6 for a file about an eighth larger. */
+const LEVEL = 3;
+
 /** An 8-bit RGB PNG of BGRx pixels with the given row stride. */
 export function encodePng(
   bgrx: Uint8Array,
@@ -59,7 +62,7 @@ export function encodePng(
   const parts = [
     new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", header),
-    chunk("IDAT", zlibSync(raw)),
+    chunk("IDAT", zlibSync(raw, { level: LEVEL })),
     chunk("IEND", new Uint8Array(0)),
   ];
   const png = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));

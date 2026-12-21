@@ -15,7 +15,7 @@ import {
   type LaidStamps,
   type NoteEntry,
   type PageEntry,
-  type PageInk,
+  type Ink,
 } from "@agentic-office/service/ao/pdf";
 import { NOTE_INKS, STAMP_PLACES } from "@agentic-office/types";
 import { z } from "zod";
@@ -139,7 +139,7 @@ export interface Layout {
 
 /** What page-order.md says beyond the projection: each wordless page's ink, and where pages were brought from. */
 export interface PageFacts {
-  readonly ink: ReadonlyMap<number, PageInk>;
+  readonly ink: ReadonlyMap<number, Ink>;
   readonly from: readonly (Brought | null)[];
 }
 

@@ -125,6 +125,11 @@ export interface PageView {
   readonly size: string;
   readonly text: PdfTextKind;
   readonly blank: boolean;
+  /**
+   * On a page with no words, the bytes its drawing takes in the file and the filters its pictures are stored with:
+   * of pages stored alike, one with less on it takes fewer. Absent on a page with words.
+   */
+  readonly stored?: { readonly bytes: number; readonly as: string };
   readonly tagged: boolean;
   readonly fields: number;
   readonly notes: number;
@@ -317,6 +322,7 @@ const PageViewSchema: Schema<PageView> = z.strictObject({
   size: z.string(),
   text: PdfTextKindSchema,
   blank: z.boolean(),
+  stored: opt(z.strictObject({ bytes: n, as: z.string() })),
   tagged: z.boolean(),
   fields: n,
   notes: n,

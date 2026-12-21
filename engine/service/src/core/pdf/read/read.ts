@@ -210,6 +210,7 @@ export async function readPdf(
     size: sizeName(r.node),
     text: r.text,
     blank: r.blank,
+    stored: r.stored,
     ...textOf(r, named[i] ?? [], anchors, labelMap(form, i)),
     images: r.images,
     // Given with their anchors once every other anchor is drawn, below.
