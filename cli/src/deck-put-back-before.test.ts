@@ -3,7 +3,7 @@
 // to its class's dark words (words on their own fill are judged against it, so no ⚑ names that colour at all), and
 // deleting ⚑ lines leaves the words as the save set them.
 import { readFileSync, writeFileSync } from "node:fs";
-import { box, writePptx, type GPiece, type GSlide } from "@agentic-office/bench/generator/pptx";
+import { box, writePptx, type GColor, type GPiece, type GSlide } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it } from "vitest";
 import { ao, slidePath } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
@@ -102,32 +102,38 @@ it("offers no put back to the class's colour of words that were white before the
   expect(readFileSync(path, "utf8")).toMatch(/ words lt1 on accent1[^:]*: 4\.7 crates$/mu);
 });
 
-/** The three dark captions, then one whose words are red by hex: it departs from its class before any save. */
-const redCaption = (): Uint8Array => {
-  const last = caption("the west pit");
-  const box2 = last.pieces[1];
-  if (box2?.kind !== "shape") throw new Error("the caption is a shape");
-  const red: GPiece = {
-    ...box2,
-    body: { paras: [{ runs: [{ text: "Barrow count at the west pit", size: 28, color: { rgb: "B03A2E" } }] }] },
-  };
-  return writePptx({
+/** A slide whose content placeholder holds one line in `color`, or in its own colour. */
+const line = (text: string, color?: GColor): GSlide => ({
+  layout: "Title and Content",
+  pieces: [
+    title(`Sheet of the quartz tally, ${text}`),
+    {
+      kind: "shape",
+      name: "Content 2",
+      ph: { type: "obj", idx: 1 },
+      body: { paras: [{ runs: [{ text: `Barrow count at ${text}`, ...(color === undefined ? {} : { color }) }] }] },
+    },
+  ],
+});
+
+/** Three slides of dark lines, then one whose line is red by hex: it departs from its class before any save. */
+const redLine = (): Uint8Array =>
+  writePptx({
     title: "Tally",
     theme: THEME,
     sectionTitleSize: 40,
     slides: [
-      caption("the north pit"),
-      caption("the east pit"),
-      caption("the south pit"),
-      { layout: "Title Only", pieces: [title("Sheet of the quartz tally, the west pit"), red] },
+      line("the north pit"),
+      line("the east pit"),
+      line("the south pit"),
+      line("the west pit", { rgb: "B03A2E" }),
     ],
     charts: [],
     media: [],
   });
-};
 
 it("offers no put back on a piece a save changed that departed from its class before the save", async () => {
-  const file = written("Tally.pptx", redCaption());
+  const file = written("Tally.pptx", redLine());
   expect((await ao("open", file)).exit).toBe(0);
   const path = slidePath(file, 4);
   const opened = readFileSync(path, "utf8");
@@ -137,5 +143,5 @@ it("offers no put back on a piece a save changed that departed from its class be
   const flags = readFileSync(path, "utf8")
     .split("\n")
     .filter((l) => l.trim().startsWith("⚑ colour"));
-  expect(flags.map((l) => l.trim())).toEqual(["⚑ colour accent2; class text is colour tx1"]);
+  expect(flags.map((l) => l.trim())).toEqual(["⚑ colour accent2; class body.1 is colour tx1"]);
 });
