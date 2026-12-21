@@ -26,14 +26,29 @@ export interface Paths {
 }
 
 /**
+ * The document a bare name names from inside that document's folder, `<name>.ao` or a folder under it: the file
+ * beside the folder. Null where the name is a file here, or this is no folder of a document so named.
+ */
+function fromInside(name: string): string | null {
+  if (basename(name) !== name || existsSync(name)) return null;
+  for (let dir = process.cwd(); dirname(dir) !== dir; dir = dirname(dir)) {
+    if (basename(dir) !== `${name}.ao`) continue;
+    const file = dir.slice(0, -3);
+    return existsSync(file) ? file : null;
+  }
+  return null;
+}
+
+/**
  * The document a path names: the path itself, or, where it names a document's folder, `<file>.ao`, the file the folder
- * stands for, so a command given the folder works on its document.
+ * stands for, so a command given the folder works on its document; or, from a shell that stands inside that folder,
+ * the document its bare name names.
  */
 export function documentOf(path: string): string {
   const bare = path.replace(/[\\/]+$/u, "");
   return bare.endsWith(".ao") && statSync(bare, { throwIfNoEntry: false })?.isDirectory() === true
     ? bare.slice(0, -3)
-    : path;
+    : (fromInside(path) ?? path);
 }
 
 export function pathsOf(file: string): Paths {
