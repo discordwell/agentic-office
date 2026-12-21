@@ -1,6 +1,6 @@
 // A `slide number` or `footer` line written on a slide that stands adds the slide's own, a title slide's too, whose
 // layout gains the place from its master: the number a field, the footer the line's words or the deck's. The line
-// deleted takes it off again, and a line with a number typed as words is told what to write. The line is read wherever
+// deleted takes it off again; a figure typed on a number's line is read as the number, and words are told what to write. The line is read wherever
 // it stands in the file, under a new slide's text box and under a slide's notes too.
 import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
@@ -71,9 +71,21 @@ it("a slide number line alone under a new slide's text box or a slide's notes is
   }).toEqual({ box: true, said: [], numbers: ["field", "field"] });
 });
 
-it("a slide number line with a number typed on it is told the line to write", async () => {
+it("a slide number line with a figure typed on it is the slide's number, and says so", async () => {
   const file = await deck();
   pieceAdded(file, 1, "slide number: 1");
+  const saved = await ao("save", file);
+  expect({ exit: saved.exit, said: notWritten(saved.text), number: footOf(file)[0]?.number }).toEqual({
+    exit: 0,
+    said: [],
+    number: "field",
+  });
+  expect(saved.text).toMatch(/line \d+: `slide number: 1` is read as `slide number`, a field that counts itself$/mu);
+});
+
+it("a slide number line with words typed on it is told the line to write", async () => {
+  const file = await deck();
+  pieceAdded(file, 1, "slide number: Page 1");
   const saved = await ao("save", file);
   expect({ said: notWritten(saved.text), number: footOf(file)[0]?.number }).toEqual({
     said: [

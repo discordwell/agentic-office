@@ -1,9 +1,8 @@
 // A line of a slide's number, date or footer that a save does not write is answered with advice that works when
-// followed: a new slide gets those the nearest slide of its layout shows or, with none, those its master turns on, so
-// a line of one it does not get is told it does not come, with no other layout to name, since a new layout adds none
-// to the slide the save adds; a slide that stands is told a save adds no date, whatever layout its head names, and that
-// its own number goes with a new layout that places none, and which line adds one later. Each answer, followed by
-// leaving the line out, saves.
+// followed: a new slide gets those the nearest slide of its layout shows or, with none, those its master turns on, and
+// a line of one it does not get is the slide's own, told to give its words where it has none; a slide that stands is
+// told a save adds no date, whatever layout its head names, and that its own number goes with a new layout that places
+// none, and which line adds one later. Each answer, followed by leaving the line out, saves.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -38,7 +37,7 @@ function leftOut(file: string, n: number, names: readonly string[]): void {
   writeFileSync(path, kept.join("\n"));
 }
 
-it("a new slide's date and footer lines, on a layout that places both but whose master turns neither on, are told neither comes", async () => {
+it("a new slide's date line that names a field, where its layout places a date no slide shows, is told to give its words, and its footer line is written", async () => {
   const file = written("Ketch.pptx", new Uint8Array());
   rmSync(file);
   await ao("new", file);
@@ -55,21 +54,18 @@ it("a new slide's date and footer lines, on a layout that places both but whose 
     ].join("\n"),
   );
   const saved = await ao("save", file);
-  const gets = (name: string): string =>
-    `a new slide of the layout "${content}" gets no ${name} here: it takes its number, date and footer from the nearest slide of that layout, or with none as the deck's master turns them on, and neither gives a ${name}: leave this line out`;
   expect({ said: notWritten(saved.text), shown: shown(file, 2) }).toEqual({
     said: [
-      `- slides/01a.md line 3: not written: ${gets("date")}`,
-      `- slides/01a.md line 4: not written: ${gets("footer")}`,
+      `- slides/01a.md line 3: not written: a new slide of the layout "${content}" gets no date here, so its line needs the words it shows: write \`date: 4 May 2034\`, or leave this line out`,
     ],
-    shown: ["slide number"],
+    shown: ["slide number", "footer"],
   });
-  leftOut(file, 2, ["date", "footer", "slide number"]);
+  leftOut(file, 2, ["date", "slide number"]);
   const again = await ao("save", file);
   expect({ said: notWritten(again.text), exit: again.exit, shown: shown(file, 2) }).toEqual({
     said: [],
     exit: 0,
-    shown: ["slide number"],
+    shown: ["slide number", "footer"],
   });
 });
 
