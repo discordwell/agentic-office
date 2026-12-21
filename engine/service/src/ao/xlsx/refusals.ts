@@ -7,8 +7,9 @@ type Of<K extends RefusalReason["code"]> = Extract<RefusalReason, { readonly cod
 
 const shown = (c: { readonly formula: string | null; readonly shown: string }): string =>
   c.formula === null ? `"${c.shown}"` : `${c.formula} (${c.shown})`;
-const MOVED =
-  "the workbook changed under this line since the folder was laid out: run ao open to bring the change in";
+// A save refuses a file that changed since the folder was laid out before it reads a line, so no line is refused for that.
+const READ_AGAIN =
+  "read the cell in the folder, laid out anew from the file, and write the line again";
 
 const WORDS: { readonly [K in RefusalReason["code"]]?: (r: Of<K>) => string } = {
   formula_invalid: (r) =>
@@ -31,12 +32,11 @@ const WORDS: { readonly [K in RefusalReason["code"]]?: (r: Of<K>) => string } = 
   circular_reference: (r) =>
     `${r.at} would read itself: ${r.cycle.join(" → ")}; write the formula so it reads other cells`,
   expected_value_mismatch: (r) =>
-    `${r.at} holds ${shown(r.now)} now, not what the folder showed: ${MOVED}`,
-  // Nothing else writes the book during a save (its version is checked first): an op of its own changed the cell.
+    `${r.at} holds ${shown(r.now)}, not the value the line was read against: ${READ_AGAIN}`,
   stale_cell: (r) =>
     r.by.kind === "your_op"
       ? `${r.at} holds ${shown(r.now)} now, as an earlier write of this save left it, and the line was read against the folder as laid out: save again to write it`
-      : `${r.at} holds ${shown(r.now)} now: ${MOVED}`,
+      : `${r.at} holds ${shown(r.now)}, not the value the line was read against: ${READ_AGAIN}`,
   fill_would_overwrite: (r) =>
     `the range holds other content, which a formula over it would replace: ${r.cells
       .slice(0, 5)

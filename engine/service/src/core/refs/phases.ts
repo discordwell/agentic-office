@@ -68,10 +68,13 @@ function one(
   if ("code" in sheet) return sheet;
   const landing = p.insert === null ? null : landingOf(book.model, sheet, p.insert, ctx.classes);
   const c: HolderChange = { ...p.change, grow: landing?.grow ?? null };
+  // A whole save's deletes name the lines of the version it began from, and its own writes may have changed their labels.
   const problem =
     p.insert !== null
       ? insertProblem(sheet, c)
-      : deleteExpectProblem(book.model, sheet, c, p.expect ?? []);
+      : ctx.wholeSave === true
+        ? null
+        : deleteExpectProblem(book.model, sheet, c, p.expect ?? []);
   if (problem !== null) return problem;
   const split = splitProblem(sheet, c);
   if (split !== null) return split;
