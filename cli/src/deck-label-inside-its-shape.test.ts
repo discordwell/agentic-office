@@ -17,11 +17,8 @@ const newBerths = async (...shapes: readonly string[]): ReturnType<typeof newDec
   newDeck(
     ['# slide · layout "Title Only"', "title: Berths", 'drawing "Berths" · x 1.00 y 2.00 w 8.00 h 4.00', ...shapes, "  alt: Berths"].join("\n"),
   );
-const newFlags = (saved: string): string[] => {
-  const told = saved.split("\n");
-  const again = told.findIndex((l) => l.startsWith("Faults new since"));
-  return told.slice(0, again < 0 ? told.length : again).filter((l) => l.includes("overflow") && l.includes("⚑"));
-};
+const newFlags = (saved: string): string[] =>
+  saved.split("\n").filter((l) => l.includes("overflow") && l.includes("⚑"));
 
 it("gets no ⚑ where its letters stay inside", async () => {
   const { saved } = await newBerths(mark(40, 9, 12, "B"), mark(140, 12, 16, "E"), mark(240, 18, 24, "7"), bar(300, 14, 12, "12"), bar(400, 26, 24, "16"));
