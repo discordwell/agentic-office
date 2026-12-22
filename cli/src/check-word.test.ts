@@ -112,6 +112,7 @@ describe("ao check on a Word file against the file as it was", () => {
       expect(await findings(file([1, 2, 3], PAGE_BREAK), old)).toEqual([]);
       expect(await findings(file([1, 1, 1], ""), old)).toEqual([]);
       expect(await findings(file([1, 3, 2], PAGE_BREAK), old)).toEqual([expect.stringContaining('it gives page 2 for "Water", which comes after "Fences" on page 3')]);
+      expect(await findings(file([3, 1, 1], PAGE_BREAK), old)).toEqual([expect.stringContaining('it gives page 1 for "Fences" and "Water", which come after "Rent" on page 3')]);
       expect(await findings(file([1, 1, 1], PAGE_BREAK), file([1, 1, 1], PAGE_BREAK))).toEqual([]);
     }
   });

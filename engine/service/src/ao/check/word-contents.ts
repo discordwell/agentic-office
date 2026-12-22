@@ -7,7 +7,7 @@ import { contentsListed, type ContentsListed, type ListedEntry } from "../../cor
 import { words as plainWords } from "../../core/contents/parted.ts";
 import { attr, child, sectionProps, type WPara } from "../../core/index.ts";
 import { withoutError } from "./error-texts.ts";
-import { cut, listed as inWords, type Finding } from "./things.ts";
+import { cut, listed as inWords, some, type Finding } from "./things.ts";
 import { wordRead, type TextPara, type WordRead } from "./word-read.ts";
 import { keptWords } from "./word-words.ts";
 
@@ -143,10 +143,11 @@ function wrongPages(r: WordRead, list: readonly Entry[]): string | null {
   if (list.every((e) => e.page === first.page)) return spread(r, list) ? `each of its ${list.length} entries gives page ${first.page}, and they stand on several` : null;
   if (restarts(r)) return null;
   const back = list.findIndex((e, k) => k > 0 && e.page < (list[k - 1]?.page ?? 0));
-  const [before, after] = [list[back - 1], list[back]];
-  return before === undefined || after === undefined
-    ? null
-    : `it gives page ${after.page} for "${cut(after.words, 40)}", which comes after "${cut(before.words, 40)}" on page ${before.page}`;
+  const before = list[back - 1];
+  if (before === undefined) return null;
+  const behind = list.slice(back).filter((e) => e.page < before.page);
+  const pages = [...Map.groupBy(behind, (e) => e.page)].map(([page, all]) => `page ${page} for ${some(all.map((e) => `"${cut(e.words, 40)}"`))}`);
+  return `it gives ${inWords(pages)}, which come${behind.length === 1 ? "s" : ""} after "${cut(before.words, 40)}" on page ${before.page}`;
 }
 
 export function contentsFindings(was: WordRead | null, now: WordRead): Finding[] {
