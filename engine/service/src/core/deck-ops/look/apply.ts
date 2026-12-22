@@ -37,6 +37,7 @@ import type { Facts } from "../../deck-write/work.ts";
 import { classLook } from "./class-write.ts";
 import { compileLook } from "./compile.ts";
 import { planConnect } from "./connect.ts";
+import { growGroups } from "./grow.ts";
 import { leadConnectors } from "./lead.ts";
 import { classLines, departures, matchLeftovers, missedLook, reach } from "./facts.ts";
 import { planMatch } from "./match.ts";
@@ -270,6 +271,7 @@ function applyAt(
     ledOr(leadConnectors(w)) ??
     planned(w, connects);
   if (no !== null) return no;
+  growGroups(w);
   const c = compileLook(w);
   if (!c.ok) return refused(c.reason, null);
   // Every value the batch sets is already the file's: the ops wrote the bytes that were there.

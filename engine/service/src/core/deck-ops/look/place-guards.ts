@@ -1,5 +1,6 @@
-// What a place op must leave true: no piece wholly off the slide, and a member inside its group's box. The connectors
-// glued to what it moves follow once the batch is planned (lead.ts).
+// What a place op must leave true: no piece wholly off the slide. The connectors glued to what it moves follow, and a
+// group grows round a member moved out of it, once the batch is planned (lead.ts, grow.ts); a copy and a row's new piece
+// stay inside their group's box.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { Box, Emu } from "@agentic-office/types";
 import { inches } from "@agentic-office/types";
@@ -75,5 +76,6 @@ export function copyGuards(
   return offSlide(w, [item]) ?? (grown === null ? outsideGroup(w, [item]) : null);
 }
 
+/** A row's guards (place-row.ts): on the slide, and inside its group. */
 export const placeGuards = (w: LookWork, moved: readonly Item[]): RefusalReason | null =>
   offSlide(w, moved) ?? outsideGroup(w, moved);

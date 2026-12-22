@@ -2,7 +2,8 @@
 // before left, or a row added to, alone (place-row.ts); a lone picture sized with no x is centred across its content
 // area (pieces/aside.ts). Work is in slide space; each box is written back as the piece's own a:off and a:ext through
 // the inverse of its groups' transforms (frame.ts). A group member is placed only with member: true; a bullet group
-// shares its box and is never placed; guards run on the final boxes (place-guards.ts).
+// shares its box and is never placed; guards run on the final boxes (place-guards.ts), and its group grows to hold a
+// member moved out of it (grow.ts).
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { Box, Emu, OpId, PlaceOp } from "@agentic-office/types";
 import { inches } from "@agentic-office/types";
@@ -20,7 +21,7 @@ import {
   type Placed,
 } from "./frame.ts";
 import { wrongUnit } from "../../deck-write/target.ts";
-import { placeGuards } from "./place-guards.ts";
+import { offSlide } from "./place-guards.ts";
 import { declarePlaced, placeWire } from "./place-write.ts";
 import { planCopy } from "./place-copy.ts";
 import { planRow } from "./place-row.ts";
@@ -325,7 +326,7 @@ export function planPlace(w: LookWork, op: PlaceOp, index: number, id: OpId): Re
   alignStep(w, op, items);
   distributeStep(op, items);
   const moved = items.filter((i) => !sameBox(boxOf(i), i.box0) || i.resized);
-  const guard = placeGuards(w, moved);
+  const guard = offSlide(w, moved);
   if (guard !== null) return guard;
   const restacked = op.order === undefined ? false : restack(w, op.order, items, id);
   if (typeof restacked !== "boolean") return restacked;

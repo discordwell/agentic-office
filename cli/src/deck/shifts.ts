@@ -1,8 +1,9 @@
 // A line that moves what stands past a place, `everything below y 5.00 moves down 1.30`: the room a person makes for a
 // lane, a row or a step. A save reads it as the boxes it gives the slide's pieces: each whole past the place goes, but
 // the title, the footer's pieces and one whose own line types another box; a panel that reaches over the place and
-// holds what goes, or reaches to the end of all that goes, grows by the step. The connectors follow what they join.
-import { parseSlide, type InchBox, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
+// holds what goes, or reaches to the end of all that goes, grows by the step, and of a flow chart in a group its members
+// go as a slide's do. The connectors follow what they join.
+import { allPieces, parseSlide, type InchBox, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { joinedBy } from "./arrows.ts";
 import { sameBox, type Problem } from "./change.ts";
 import { COMES } from "./comes.ts";
@@ -49,9 +50,17 @@ const goes = (p: PieceNode): boolean => {
 /** Whether a piece may grow with what it holds: a shape or a line, no picture, table, chart or group. */
 const grows = (p: PieceNode): boolean => p.members.length === 0 && !/\b(?:picture|table|chart|group)\b/u.test(p.label);
 
+/** The pieces a shift takes one by one: a slide's, and of a drawing in a group that reaches over the place, its members. */
+const apart = (s: Shift, ps: readonly PieceNode[]): PieceNode[] =>
+  ps.flatMap((p) =>
+    p.box !== null && !past(p.box, s) && allPieces(p.members).some((m) => joinedBy(m.label).length > 0)
+      ? apart(s, p.members)
+      : [p],
+  );
+
 /** The boxes a shift gives the pieces it is asked for, by anchor. */
 function shifted(s: Shift, was: readonly PieceNode[]): Map<string, InchBox> {
-  const boxed = was.flatMap((p) => (p.anchor === null || p.box === null || !goes(p) ? [] : [{ p, a: p.anchor, b: p.box }]));
+  const boxed = apart(s, was).flatMap((p) => (p.anchor === null || p.box === null || !goes(p) ? [] : [{ p, a: p.anchor, b: p.box }]));
   const out = new Map<string, InchBox>();
   const moved = boxed.filter(({ b }) => past(b, s));
   for (const { a, b } of moved) out.set(a, { ...b, x: b.x + s.step.x, y: b.y + s.step.y });
@@ -93,7 +102,7 @@ export function shiftsRead(base: DeckBase, files: ReadonlyMap<string, string>): 
         boxes.set(a, first === undefined || own == null ? b : added(first, b, own));
       }
     });
-    for (const p of parseSlide(text, knownOf(base), base.layouts).pieces) {
+    for (const p of allPieces(parseSlide(text, knownOf(base), base.layouts).pieces)) {
       const [to, own] = [boxes.get(p.anchor ?? ""), was.get(p.anchor ?? "")?.box];
       if (to === undefined || own == null || p.box === null || !sameBox(p.box, own)) continue;
       lines[p.line - 1] = (lines[p.line - 1] ?? "").replace(BOX, boxText(to));
