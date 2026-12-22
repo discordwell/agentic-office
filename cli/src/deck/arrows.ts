@@ -1,6 +1,6 @@
 // A connector as its line names it: `arrow from {a} right to {b} left`, the pieces it is glued to in the way its
 // arrowhead points and the side of each it leaves or meets, or `line` with no head and `double arrow` with two; an end
-// glued to nothing is left out, and one glued to nothing at all is a `connector`. An elbow or a curve is a fact, and so
+// glued to nothing is left out, and one glued to nothing at all is an `arrow` or a `line` in its box (arrow-points.ts). An elbow or a curve is a fact, and so
 // is a dashed or a dotted line, and a piece it runs through; its width and colour are its outline's (ao/deck
 // outline.ts). The words beside one say so, `beside {anchor}`.
 import { arrowOf } from "@agentic-office/service/ao/deck";
@@ -16,9 +16,10 @@ import {
   type Tie,
 } from "@agentic-office/service/core/connect";
 import type { PieceModel, SlideModel } from "@agentic-office/service/core/pml";
+import { wayShown } from "./arrow-points.ts";
 
-/** Whether a piece's label is a connector's. */
-export const isConnector = (label: string): boolean => label === "connector" || arrowOf(label) !== null;
+/** Whether a piece's label is a connector's, an older folder's `connector` too. */
+export const isConnector = (label: string): boolean => arrowOf(label) !== null;
 
 /** The anchors of the pieces a connector's label says it joins. */
 export const joinedBy = (label: string): string[] => {
@@ -78,12 +79,15 @@ export function arrowsShown(
     const ends = `${said("from", back ? line.end : line.start)}${said("to", back ? line.start : line.end)}`;
     const word = heads.start && heads.end ? "double arrow" : heads.start || heads.end ? "arrow" : "line";
     const kind = kindOf(piece.geometry);
+    const points = back ? line.path.toReversed() : line.path;
+    const [first, end] = [points[0], points.at(-1)];
     const facts = [
+      ...(ends !== "" || first === undefined || end === undefined ? [] : wayShown(first, end, word === "arrow")),
       ...(kind === "straight" ? [] : [kind]),
       ...dashOf(piece.connector?.dash),
       ...(over.get(line) ?? []).flatMap((x) => throughFact(line, x, anchorOf)),
     ];
-    out.set(piece, { label: ends === "" ? "connector" : `${word}${ends}`, facts });
+    out.set(piece, { label: `${word}${ends}`, facts });
   }
   for (const [s, line] of words) {
     const at = anchorOf(line.c.piece);

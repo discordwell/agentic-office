@@ -150,7 +150,7 @@ describe("a save's receipt of pieces another tool drew", () => {
     );
     const drawn = written("Drawn.pptx", levelRuleOn(cards, 4));
     await ao("open", drawn);
-    const [group, rule] = [/^\{[a-z0-9]+\} group "Cards" · x/u, /^\{[a-z0-9]+\} connector · x/u];
+    const [group, rule] = [/^\{[a-z0-9]+\} group "Cards" · x/u, /^\{[a-z0-9]+\} line · x/u];
     // Each slide copied to the deck's end, so the save makes a slide with its pieces.
     for (const [n, to] of [
       [2, "05a.md"],

@@ -141,10 +141,10 @@ it("copies a box of two paragraphs with each new paragraph in the look of its ow
   );
 });
 
-it("still refuses a new connector line on a slide that shows a box", async () => {
+it("draws a new line by its box on a slide that shows a box, and copies none", async () => {
   const file = await opened();
   pieceAdded(file, 1, "connector · x 2.60 y 2.70 w 1.40 h 0.00");
   const out = (await ao("save", file)).text;
-  expect(out).toContain("a save adds no connector by a new line");
+  expect(out).toContain("a line added at x 2.60 y 2.70 w 1.40 h 0.00");
   expect(out).not.toContain("a copy of");
 });

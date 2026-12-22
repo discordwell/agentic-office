@@ -1,6 +1,6 @@
-// A new line in the form of a shape a slide shows is a copy of that shape (deck-shape-copy.test.ts), and a new connector
-// line is refused with what a save adds instead: no connector, and for words in a box of their own the text box line.
-// It never tells the agent to write the words on another piece's line.
+// A new line in the form of a shape a slide shows is a copy of that shape (deck-shape-copy.test.ts), and a line typed by
+// its box from one shape to another joins the two; a shape PowerPoint has by no such name is refused with the text box
+// line that holds its words.
 import { readFileSync, writeFileSync } from "node:fs";
 import { box, writePptx } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it } from "vitest";
@@ -72,9 +72,8 @@ const stages = (): Uint8Array =>
   });
 
 const SHAPE = "rounded rectangle · x 7.00 y 2.30 w 1.60 h 0.80 · text 12 pt: knead the slab";
-const FORM = "text box · x 7.00 y 2.30 w 1.60 h 0.80 · text 12 pt: knead the slab";
 
-it("copies a new rounded rectangle and refuses a new connector with the forms a save adds", async () => {
+it("copies a new rounded rectangle and joins it to the shape a line typed by its box runs from", async () => {
   const file = written("Bisque stages.pptx", stages());
   await ao("open", file);
   const path = slidePath(file, 1);
@@ -82,21 +81,10 @@ it("copies a new rounded rectangle and refuses a new connector with the forms a 
   expect(opened).toMatch(/^\{[a-z0-9]+\} rounded rectangle · /mu);
   expect(opened).toMatch(/^\{[a-z0-9]+\} arrow from |^\{[a-z0-9]+\} line from /mu);
   writeFileSync(path, `${opened.trimEnd()}\n${SHAPE}\nconnector · x 5.60 y 2.70 w 1.40 h 0.00\n`);
-  const first = await ao("save", file);
-  expect({
-    exit: first.exit,
-    shape: first.text.includes("a rounded rectangle added, a copy of"),
-    connector: first.text.includes("not written: a save adds no connector"),
-    overwrite: first.text.includes("write the words on that line"),
-  }).toEqual({ exit: 1, shape: true, connector: true, overwrite: false });
-  // A text box line written in place of the connector's adds the words.
-  const kept = readFileSync(path, "utf8")
-    .split("\n")
-    .flatMap((l) => (l.startsWith("connector · ") ? [FORM.replace("y 2.30", "y 3.50")] : [l]));
-  writeFileSync(path, kept.join("\n"));
-  const second = await ao("save", file);
-  const added = second.text.includes('a text box added: "knead the slab"');
-  expect({ exit: second.exit, added }).toEqual({ exit: 0, added: true });
+  const { exit, text } = await ao("save", file);
+  expect(text).toContain("a rounded rectangle added, a copy of");
+  expect(exit).toBe(0);
+  expect(readFileSync(path, "utf8")).toMatch(/^\{\w+\} line from \{\w+\} right to \{\w+\} left · x 5\.60 y 2\.70 w 1\.40 h 0\.00/mu);
 });
 
 it("names a text box line a save takes where the refused shape's line holds a range of sizes", async () => {

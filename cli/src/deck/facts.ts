@@ -4,6 +4,7 @@
 // A fact ao works out (a fit, where words are drawn) asks nothing, and is named only where the line asks nothing else,
 // as it comes with a line copied or typed from an older layout.
 import type { PieceNode } from "@agentic-office/service/ao/deck";
+import { IS_WAY } from "./arrow-points.ts";
 import { isConnector } from "./arrows.ts";
 import { q, type At, type Problem } from "./change.ts";
 import { coloursGone, coloursStay } from "./diff-colours.ts";
@@ -72,6 +73,7 @@ const FACTS: readonly FactKind[] = [
   { kind: "build", is: /^(?:builds |animated$)/u, instead: "a save keeps a slide's animations as they are" },
   { kind: "run", is: /^(?:elbow|curved|straight)$/u, on: ["connector"], form: "elbow", instead: "" },
   { kind: "dash", is: /^(?:dashed|dotted|solid)$/u, on: ["connector"], form: "dashed", instead: LINES_OF },
+  { kind: "way", is: IS_WAY, on: ["connector"], form: "points left", instead: "" },
   { kind: "turn", is: /^turned -?\d/u, instead: "a save turns no piece" },
   { kind: "hidden piece", is: /^hidden$/u, instead: "a save hides no piece and shows none: delete its line, or hide the slide with `· hidden` on the slide's first line" },
   { kind: "kept", is: /^(?:kept as is\b|read only$|linked, not embedded$|cropped to |WordArt$|vertical text$)/u, instead: "it says what the file holds, and no save changes it" },

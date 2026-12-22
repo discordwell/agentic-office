@@ -7,7 +7,6 @@
 // other words than every footer shows, where deck.md's `footer:` sets them, as a new slide's is told (comes.ts). A line
 // `slide number` or `footer` adds the slide's own, a title slide's too: the number a field, the footer the line's words
 // or the deck's.
-import { isConnector } from "./arrows.ts";
 import { dropOf, markedText, parseInline } from "@agentic-office/contracts/marks";
 import { allPieces, plainOf, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { blockLines } from "./blocks.ts";
@@ -44,8 +43,7 @@ function deckRoutes(name: string, held: readonly string[], slide: SlideDoc): str
     .join("");
 }
 
-const JOINS = /\bconnector\b|^(?:arrow|line)$/u;
-const joins = (name: string): boolean => JOINS.test(name) || isConnector(name);
+const joins = (name: string): boolean => /\bconnector\b/u.test(name);
 
 /** The problem of a new line that `shapeWhy` refuses, `held` the slides' files with each kind: with a box, and of a name the deck has nowhere, it is of no form at all. */
 export const notTaken = (at: At, p: PieceNode, held: ReadonlyMap<string, readonly string[]>, why: string): Problem =>
@@ -68,7 +66,7 @@ export function shapeWhy(
   const forms = "a new piece is a text box, a shape by its name, as rectangle or diamond, a table, a chart, a picture or pieces";
   const routes = deckRoutes(name, held, slide);
   if (joins(name))
-    return "a save adds no connector by a new line that gives its box: write `arrow from {…} to {…}` in its place, with the anchors of the two pieces it joins (`line from` for one with no head), and it is drawn between them";
+    return `${q(name)} is no form of a connector: write \`arrow from {…} to {…}\`, with the anchors of the two pieces it joins (\`line from\` for one with no head), or for one that joins nothing \`line\` or \`arrow\` and its box, \`line · x 1.00 y 2.00 w 5.00 h 0.00\``;
   const b = p.box;
   const at = (v: number): string => v.toFixed(2);
   const box =

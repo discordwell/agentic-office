@@ -1,6 +1,7 @@
 // A connector's words on its line: `arrow from {a} right to {b} left`, the pieces it joins in the way its arrowhead
 // points, each by its anchor, or a new piece of the same save by its words in quotes, and the side of each it leaves
-// or meets; `line` with no head, `double arrow` with two. An end glued to nothing is left out.
+// or meets; `line` with no head, `double arrow` with two. An end glued to nothing is left out, and one that joins
+// nothing at all is its kind alone, `arrow`, in the box after it.
 export type ArrowSide =
   | "top"
   | "right"
@@ -36,8 +37,18 @@ const endOf = (anchor?: string, words?: string, side?: string): ArrowEnd | null 
     ? null
     : { anchor: anchor ?? null, words: words ?? null, side: (side ?? null) as ArrowSide | null };
 
-/** What the words that name a connector by its ends say; null for any others. */
+/** A connector that joins nothing by its name alone; an older folder's `connector` says no more than a line. */
+const BARE: Readonly<Record<string, ArrowName["kind"]>> = {
+  arrow: "arrow",
+  "double arrow": "double arrow",
+  line: "line",
+  connector: "line",
+};
+
+/** What the words that name a connector say, by its ends or alone; null for any others. */
 export function arrowOf(label: string): ArrowName | null {
+  const bare = Object.hasOwn(BARE, label) ? BARE[label] : undefined;
+  if (bare !== undefined) return { kind: bare, from: null, to: null };
   const m = NAMED.exec(label);
   if (m === null || m[0] !== label) return null;
   return { kind: m[1] as ArrowName["kind"], from: endOf(m[2], m[3], m[4]), to: endOf(m[5], m[6], m[7]) };
@@ -46,5 +57,6 @@ export function arrowOf(label: string): ArrowName | null {
 /** How much of a piece's line, its anchor off, names a connector by its ends; 0 for any other. */
 export const arrowLead = (line: string): number => NAMED.exec(line)?.[0].length ?? 0;
 
-/** Whether a line starts as a connector's does that names its ends, well or not. */
-export const isArrowLine = (label: string): boolean => /^(?:arrow|double arrow|line) (?:from|to)\b/u.test(label);
+/** Whether a line is a connector's by its name alone, or starts as one that names its ends, well or not. */
+export const isArrowLine = (label: string): boolean =>
+  /^(?:arrow|double arrow|line) (?:from|to)\b/u.test(label) || Object.hasOwn(BARE, label);

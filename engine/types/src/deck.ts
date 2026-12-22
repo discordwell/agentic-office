@@ -246,6 +246,11 @@ export interface ConnectEnd {
   readonly anchor: AnchorId;
   readonly side: ConnectSide | null;
 }
+/** A place on a slide, from its top left. */
+export interface SlidePoint {
+  readonly x: Emu;
+  readonly y: Emu;
+}
 /**
  * A new connector between two pieces of a slide in the look of the slide's others, or one that stands, `connector`, led
  * to others or drawn otherwise: what is null stays, or is as the others are.
@@ -257,6 +262,8 @@ export interface ConnectOp {
   /** In the way its arrowhead points; null only for one that stands, whose end stays. */
   readonly from: ConnectEnd | null;
   readonly to: ConnectEnd | null;
+  /** The ends of one that joins nothing, a new one's or a standing one's, in the way its arrowhead points. */
+  readonly points?: { readonly from: SlidePoint; readonly to: SlidePoint };
   readonly run: "straight" | "elbow" | "curved" | null;
   /** Its arrowheads, where it comes from and where it goes. */
   readonly heads: { readonly from: boolean; readonly to: boolean } | null;

@@ -14,7 +14,7 @@ import { drawingChange } from "./new-drawing.ts";
 import { untaken } from "./untaken.ts";
 import { pictureChange } from "./new-picture.ts";
 import { linesOf, newBullets } from "./new-bullets.ts";
-import { boxFacts, centredDown, isFramed, newLink, pieceKey } from "./new-piece.ts";
+import { boxFacts, centredDown, isFramed, pieceKey } from "./new-piece.ts";
 import { newShape } from "./new-shape.ts";
 import { tableColours, tableFacts } from "./new-table.ts";
 import type { ShapeLooks } from "./shape-looks.ts";
@@ -344,7 +344,8 @@ export function newBlocks(
     out.push(...shapesOps(c, run, problems));
     run = [];
   };
-  for (const b of blocks) {
+  // An arrow goes in after the boxes it may run between, wherever its line stands.
+  for (const b of [...blocks.filter((x) => x.kind !== "arrow"), ...blocks.filter((x) => x.kind === "arrow")]) {
     if (b.kind === "pieces") run.push(b);
     else {
       flush();

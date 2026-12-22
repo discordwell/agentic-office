@@ -245,12 +245,14 @@ const DrawingAddSchema = z.strictObject({
 const connectEnd = z.nullable(
   z.strictObject({ anchor: AnchorIdSchema, side: z.nullable(z.enum(CONNECT_SIDES)) }),
 );
+const point = z.strictObject({ x: EmuSchema, y: EmuSchema });
 const ConnectOpSchema = z.strictObject({
   op: z.literal("connect"),
   slide: AnchorIdSchema,
   connector: z.nullable(z.strictObject({ anchor: AnchorIdSchema, expect: z.string() })),
   from: connectEnd,
   to: connectEnd,
+  points: opt(z.strictObject({ from: point, to: point })),
   run: z.nullable(z.enum(["straight", "elbow", "curved"])),
   heads: z.nullable(z.strictObject({ from: z.boolean(), to: z.boolean() })),
   color: z.nullable(z.string()),

@@ -58,7 +58,7 @@ const FORMS: readonly GuideLine[] = [
   fact("New pieces are lines with no anchor:"),
   fact("- `text box · x 1.00 y 6.40 w 11.00 h 0.50: words`"),
   fact(
-    "- `rectangle · x 1.00 y 2.00 w 2.50 h 1.00: words` (`rounded rectangle`, `oval`, `diamond` …), in the deck's look",
+    "- `rectangle · x 1.00 y 2.00 w 2.50 h 1.00: words` (`oval`, `diamond`, `line`, `arrow` …), in the deck's look",
   ),
   fact("- `table`, then its rows `| Name | Cost |`, the first the header"),
   fact(

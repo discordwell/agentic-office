@@ -4,6 +4,7 @@
 import type {
   DeckConnectorEnd,
   DeckConnectorInput,
+  DeckPointInput,
   DeckShapeInput,
   DeckShapesInput,
 } from "@agentic-office/contracts";
@@ -15,6 +16,7 @@ import type {
   NewShape,
   ShapeGeometry,
   ShapeParagraph,
+  SlidePoint,
 } from "@agentic-office/types";
 import { composed, rowsOf, slotsOf, wordsIn } from "./parse-compose.ts";
 import { anchorOf, issue, lengthAt, need, type ParseKit } from "./parse-kit.ts";
@@ -168,14 +170,21 @@ function connectOp(k: ParseKit, slide: string, c: DeckConnectorInput, i: number)
   const path = `ops[${i}].connector`;
   if (c.width !== undefined && (c.width < 0.25 || c.width > 6))
     throw issue(`${path}.width`, `${c.width} pt`, "a line from 0.25 to 6 points wide");
-  if (c.of === undefined && (c.from === undefined || c.to === undefined))
+  if (c.points !== undefined && (c.from !== undefined || c.to !== undefined))
+    throw issue(`${path}.points`, "beside an end that joins a piece", "from and to, the two pieces it joins, or the two points alone");
+  if (c.of === undefined && c.points === undefined && (c.from === undefined || c.to === undefined))
     throw issue(path, "a new connector with one end", "from and to, the two pieces it joins");
+  const point = (p: DeckPointInput, name: string): SlidePoint => ({
+    x: lengthAt(k, p.x, `${path}.points.${name}.x`),
+    y: lengthAt(k, p.y, `${path}.points.${name}.y`),
+  });
   return {
     op: "connect",
     slide: anchorOf(k, slide),
     connector: c.of === undefined ? null : { anchor: anchorOf(k, c.of.anchor), expect: c.of.expect },
     from: end(c.from),
     to: end(c.to),
+    ...(c.points === undefined ? {} : { points: { from: point(c.points.from, "from"), to: point(c.points.to, "to") } }),
     run: c.run ?? null,
     heads: c.heads === undefined ? null : { from: c.heads === "both", to: c.heads !== "none" },
     color: c.color ?? null,

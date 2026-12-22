@@ -111,19 +111,14 @@ it("names what a save sets on no shape on a new band's line", async () => {
   expect(text).toContain('"cell fills row 1 F6E7D2" is no fact of its line');
 });
 
-it("names a place nothing stands past, a line it cannot read so, and the line an arrow is made by", async () => {
+it("names a place nothing stands past and a line it cannot read so", async () => {
   const file = await lanes();
   const before = deckPart(file, "/ppt/slides/slide1.xml");
-  pieceAdded(
-    file,
-    1,
-    "everything below y 7.00 moves down 1.30\neverything below the first lane goes down\nconnector · x 3.60 y 2.80 w 1.40 h 0.00",
-  );
+  pieceAdded(file, 1, "everything below y 7.00 moves down 1.30\neverything below the first lane goes down");
   const { exit, text } = await ao("save", file);
   expect(exit).toBe(1);
   expect(text).toContain("no piece of this slide stands whole below y 7.00, so nothing moves");
   expect(text).toContain("is read as `everything below y 5.00 moves down 1.30`");
-  expect(text).toContain("write `arrow from {…} to {…}` in its place, with the anchors of the two pieces it joins");
   expect(deckPart(file, "/ppt/slides/slide1.xml")).toBe(before);
 });
 

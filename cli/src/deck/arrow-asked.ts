@@ -3,6 +3,7 @@
 // and colour go with any shape's (diff-outline.ts). An end whose piece changes takes the side its line newly writes, else
 // the one a person would choose.
 import { arrowOf, type ArrowEnd, type PieceNode } from "@agentic-office/service/ao/deck";
+import { IS_WAY, pointsIn, wayAsked } from "./arrow-points.ts";
 import { allDrawnAs, headsOf } from "./arrow-words.ts";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
 import { sameKind } from "./facts.ts";
@@ -59,7 +60,12 @@ export function arrowAsked(c: AskedCtx, base: PieceNode, now: PieceNode, problem
   const drawn = allDrawnAs(looks);
   if (typeof drawn === "string") return no(drawn);
   const words = now.text?.trim() ?? "";
+  const loose = is.from === null && is.to === null && was?.from === null && was.to === null;
+  const [had, way] = [wayAsked(base.facts), wayAsked(now.facts)];
+  const turns = loose && (had.left !== way.left || had.up !== way.up) ? (now.box ?? base.box) : null;
+  if (loose && words !== "") return no(`a ${is.kind} that joins nothing holds no words: write ${q(words)} as a \`text box\` of its own beside it`);
   const connector = {
+    ...(turns === null ? {} : { points: pointsIn(turns, way) }),
     ...(from === null ? {} : { from: from.wire }),
     ...(to === null ? {} : { to: to.wire }),
     ...(was?.kind === is.kind ? {} : { heads: headsOf(is.kind) }),
@@ -71,8 +77,9 @@ export function arrowAsked(c: AskedCtx, base: PieceNode, now: PieceNode, problem
     `${word} ${e === null ? `{${stays?.anchor ?? ""}}` : e.said}`;
   const led = from === null && to === null && was?.kind === is.kind
     ? []
-    : [`${is.kind} ${end("from", from, is.from)} ${end("to", to, is.to)}`];
-  const said = [...led, ...looks, ...(words === "" ? [] : [`${q(words)} beside it`])].join(", ");
+    : [loose ? (is.kind === "arrow" ? "an arrow" : `a ${is.kind}`) : `${is.kind} ${end("from", from, is.from)} ${end("to", to, is.to)}`];
+  const turned = turns === null ? [] : [now.facts.find((f) => IS_WAY.test(f)) ?? "drawn to the right and down"];
+  const said = [...led, ...turned, ...looks, ...(words === "" ? [] : [`${q(words)} beside it`])].join(", ");
   const op = { add: c.slide, connector: { of: { anchor: a, expect: c.names.get(a) ?? "" }, ...connector } };
   const anchors = [a, ...[from, to].flatMap((e) => (e === null ? [] : [e.wire.anchor]))];
   return [change(at, `{${a}} is now ${said}`, "deck.shapes", op, anchors, c.slide, from?.key ?? to?.key ?? null)];

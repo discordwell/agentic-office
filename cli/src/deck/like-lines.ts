@@ -21,7 +21,7 @@ export const boxOn = (line: string): InchBox | null => pieceHeadOf(bare(line)).b
 const bare = (line: string): string => HEAD.exec(line)?.[2] ?? line;
 
 /** A connector's name, `arrow from {a} right to {b} left`, which says what it joins and not what it is. */
-const JOINS = /^(?:arrow|double arrow|line) (?:from|to) .*$/u;
+const JOINS = /^(?:arrow|double arrow|line)(?: (?:from|to) .*)?$/u;
 
 /** A line's facts, each that is one of `own`'s but for the anchors in it, a table's cells or a connector's ends, as own's. */
 function factsAs(words: string, own: string): string {

@@ -93,8 +93,13 @@ function mostOf(t: XmlTokens, cs: readonly PieceModel[], heads: LineSet["heads"]
     const h = c.connector?.heads;
     return h?.start === heads?.start && h?.end === heads?.end;
   });
+  return commonest(t, headed.length > 0 ? headed : all);
+}
+
+/** The look most of these connectors have; null for none. */
+function commonest(t: XmlTokens, cs: readonly PieceModel[]): LineLook | null {
   const counts = new Map<string, { n: number; look: LineLook }>();
-  for (const c of headed.length > 0 ? headed : all) {
+  for (const c of cs) {
     const look = lookOf(t, c);
     const key = `${look.ln === null ? "" : writeEl(look.ln)}${look.style}`;
     counts.set(key, { n: (counts.get(key)?.n ?? 0) + 1, look });
@@ -102,8 +107,14 @@ function mostOf(t: XmlTokens, cs: readonly PieceModel[], heads: LineSet["heads"]
   return [...counts.values()].sort((a, b) => b.n - a.n)[0]?.look ?? null;
 }
 
-/** The look a new connector of the slide in `part` takes from the deck's own, with what the op sets. */
-export function newLine(w: LookWork, part: PartName, set: LineSet): { readonly ln: string; readonly style: string } {
+/** The look most of the deck's rules have among `cs`, lines that join nothing and point nowhere; null for none. */
+const mostRules = (t: XmlTokens, cs: readonly PieceModel[]): LineLook | null => {
+  const rules = cs.filter(({ connector: c }) => c?.start == null && c?.end == null && c?.heads.start !== true && c?.heads.end !== true);
+  return rules.length === 0 ? null : commonest(t, rules);
+};
+
+/** The look a new connector of the slide in `part`, or a new rule, takes from the deck's own, with what the op sets. */
+export function newLine(w: LookWork, part: PartName, set: LineSet, isRule = false): { readonly ln: string; readonly style: string } {
   const t = w.d.plan.tokens(part);
   const [a, p] = [`${prefixFor(t, A) ?? "a"}:`, `${prefixFor(t, P) ?? "p"}:`];
   const own = w.state.deck.slides.findIndex((s) => s.part === part);
@@ -116,7 +127,7 @@ export function newLine(w: LookWork, part: PartName, set: LineSet): { readonly l
     const from = w.d.plan.tokens(s.part);
     // Its XML is taken as it stands, so its names must mean the same there.
     if (prefixFor(from, A) !== prefixFor(t, A) || prefixFor(from, P) !== prefixFor(t, P)) continue;
-    const found = mostOf(from, connectorsIn(s.pieces), heads);
+    const found = isRule ? mostRules(from, connectorsIn(s.pieces)) : mostOf(from, connectorsIn(s.pieces), heads);
     if (found === null) continue;
     look = found;
     break;

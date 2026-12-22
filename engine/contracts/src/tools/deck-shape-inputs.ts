@@ -82,11 +82,20 @@ export interface DeckConnectorEnd {
   readonly anchor: string;
   readonly side?: ConnectSide;
 }
-/** A connector between two pieces of the slide `add` names, or one that stands, `of`, led to others. */
+/** A place on the slide, from its top left. */
+export interface DeckPointInput {
+  readonly x: Length;
+  readonly y: Length;
+}
+/**
+ * A connector between two pieces of the slide `add` names, or one that stands, `of`, led to others; or a line that
+ * joins nothing, between two `points`, in the way its arrowhead points.
+ */
 export interface DeckConnectorInput {
   readonly of?: { readonly anchor: string; readonly expect: string };
   readonly from?: DeckConnectorEnd;
   readonly to?: DeckConnectorEnd;
+  readonly points?: { readonly from: DeckPointInput; readonly to: DeckPointInput };
   readonly run?: "straight" | "elbow" | "curved";
   readonly heads?: "to" | "both" | "none";
   readonly color?: string;
@@ -199,10 +208,12 @@ export const CONNECT_SIDES: readonly [ConnectSide, ...ConnectSide[]] = [
   "bottom right",
 ];
 const end = opt(z.strictObject({ anchor: z.string(), side: opt(z.enum(CONNECT_SIDES)) }));
+const point = z.strictObject({ x: length, y: length });
 const connector = z.strictObject({
   of: opt(z.strictObject({ anchor: z.string(), expect: z.string() })),
   from: end,
   to: end,
+  points: opt(z.strictObject({ from: point, to: point })),
   run: opt(z.enum(["straight", "elbow", "curved"])),
   heads: opt(z.enum(["to", "both", "none"])),
   color: opt(z.string()),
