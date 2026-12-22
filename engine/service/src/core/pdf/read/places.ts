@@ -2,8 +2,10 @@
 // character each, and a tick square, each named by the printed words that ask for it. A box is a closed region with no
 // text in a column empty but for one heading, as a form's answer column; a table of figures has text in more of the
 // column, so its blank cells are not places. A square is a small closed square, or a box character printed in the
-// text. Without them, a form with no fields could take its answers only as notes beside its labels.
+// text. Without them, a form with no fields could take its answers only as notes beside its labels. A box that stands
+// by itself is a place only where it stands as a form's does (asked.ts): a plan's buildings are boxes too.
 import type { Rect } from "@agentic-office/types";
+import { askedBoxes, type LoneBox } from "./asked.ts";
 import { cellsOf, SLACK } from "./cells.ts";
 import type { LineInfo, PlacedChar } from "./lines.ts";
 import type { Drawn } from "./model.ts";
@@ -138,7 +140,7 @@ function squareSized(r: Rect): boolean {
 }
 
 /** The nearest printed words left of `r` on its band: a filled cell's, or a line's words that no cell holds. */
-function rowWords(pg: Page, r: Rect): Named | null {
+function rowWords(pg: Page, r: Rect): (Named & { readonly end: number }) | null {
   const mid = (r.top + r.bottom) / 2;
   const cell = pg.cells
     .filter((c) => c.x1 <= r.x0 + SLACK && c.top < mid && c.bottom > mid && pg.text.get(c) !== "")
@@ -155,13 +157,14 @@ function rowWords(pg: Page, r: Rect): Named | null {
     .sort((a, b) => (b.chars.at(-1)?.c.rect.x1 ?? 0) - (a.chars.at(-1)?.c.rect.x1 ?? 0))[0];
   const freeEnd = free?.chars.at(-1)?.c.rect.x1 ?? -1e9;
   if (cell !== undefined && cell.x1 >= freeEnd - SLACK)
-    return { label: pg.text.get(cell) ?? "", size: sizeIn(pg, cell), level: firstBase(pg, cell) };
+    return { label: pg.text.get(cell) ?? "", size: sizeIn(pg, cell), level: firstBase(pg, cell), end: cell.x1 };
   return free === undefined
     ? null
     : {
         label: wordsOf(free.chars),
         size: free.l.size,
         level: free.l.dir === 0 ? free.l.base : null,
+        end: freeEnd,
       };
 }
 
@@ -184,7 +187,16 @@ const lineAbove = (pg: Page, r: Rect): LineInfo | undefined =>
     )
     .sort((a, b) => b.rect.bottom - a.rect.bottom)[0];
 
-/** A box named by its row's words and its column's heading, else by the line printed just above it. */
+/** The nearest line that ends left of `r` and is level with some of it, as words beside the top of a high box. */
+const lineBeside = (pg: Page, r: Rect): LineInfo | undefined =>
+  pg.lines
+    .filter((l) => {
+      const mid = (l.rect.top + l.rect.bottom) / 2;
+      return l.dir === 0 && l.rect.x1 <= r.x0 + SLACK && mid > r.top && mid < r.bottom;
+    })
+    .sort((a, b) => b.rect.x1 - a.rect.x1 || a.rect.top - b.rect.top)[0];
+
+/** A box named by its row's words and its column's heading, else by the line printed just above it or beside it. */
 function boxLabel(pg: Page, r: Rect): Named {
   const row = rowWords(pg, r);
   const col = columnWords(pg, r);
@@ -195,8 +207,8 @@ function boxLabel(pg: Page, r: Rect): Named {
       level: row.level,
     };
   if (col !== null) return { label: col, size: sizeIn(pg, r), level: null };
-  const above = lineAbove(pg, r);
-  return { label: above?.text ?? "", size: above?.size ?? pg.body, level: null };
+  const by = lineAbove(pg, r) ?? lineBeside(pg, r);
+  return { label: by?.text ?? "", size: by?.size ?? pg.body, level: null };
 }
 
 /** Runs of ROW_LEAST or more narrow boxes of one width side by side on one band, each headed by a character or two. */
@@ -264,6 +276,22 @@ function squareLabel(pg: Page, sq: Rect, squares: readonly Rect[]): Named {
   };
 }
 
+/** `c` shares a side with another cell, as a table's or a grid's cells do. */
+const joined = (pg: Page, c: Rect): boolean =>
+  columnOf(pg, c).length > 1 ||
+  pg.cells.some((o) => near(o.top, c.top) && near(o.bottom, c.bottom) && (near(o.x1, c.x0) || near(o.x0, c.x1)));
+
+/** The words beside a box that stands by itself, and the line just above it. */
+function words(pg: Page, r: Rect): Pick<LoneBox, "beside" | "above"> {
+  const row = rowWords(pg, r);
+  const [above, side] = [lineAbove(pg, r), lineBeside(pg, r)];
+  const beside = row ?? (side === undefined ? null : { label: side.text, size: side.size, end: side.rect.x1 });
+  return {
+    beside: beside === null ? null : { text: beside.label, size: beside.size, end: beside.end },
+    above: above === undefined ? null : { text: above.text, size: above.size, start: above.rect.x0 },
+  };
+}
+
 /** The printed box characters of the page's lines, by their glyph's box. */
 const glyphSquares = (lines: readonly LineInfo[]): Rect[] =>
   lines.flatMap((l) => l.chars.filter(isSquare).map((c) => c.c.rect));
@@ -298,9 +326,12 @@ export function placesOf(
     ...drawnSquares,
     ...glyphSquares(lines).filter((g) => !drawnSquares.some((d) => meets(d, g))),
   ];
+  const roomy = boxes.filter((b) => !inRow.has(b) && Math.min(b.x1 - b.x0, b.bottom - b.top) >= BOX_LEAST);
+  const lone = roomy.flatMap((b): LoneBox[] => (joined(pg, b) ? [] : [{ rect: b, ...words(pg, b) }]));
+  const asked = askedBoxes(lone, squares.length + rows.length + roomy.length - lone.length);
   const out: PlaceFound[] = [
-    ...boxes
-      .filter((b) => !inRow.has(b) && Math.min(b.x1 - b.x0, b.bottom - b.top) >= BOX_LEAST)
+    ...roomy
+      .filter((b) => asked.has(b) || !lone.some((l) => l.rect === b))
       .map((rect) => ({ kind: "box" as const, rect, cells: [], ...named(boxLabel(pg, rect)) })),
     ...rows.map((r) => rowPlace(pg, r)),
     ...squares.map((rect) => ({
