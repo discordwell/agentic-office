@@ -22,10 +22,6 @@ interface CopyCtx {
   readonly names: ReadonlyMap<string, string>;
 }
 
-/** The nearest top-level piece of `p`'s kind on a line above it, or undefined. */
-export const copiedFor = (now: SlideDoc, p: PieceNode): PieceNode | undefined =>
-  now.pieces.filter((x) => x.anchor !== null && x.line < p.line && nameOf(x) === nameOf(p)).at(-1);
-
 /** A paragraph's words as an edit expects them: no bold or italic marks, and ↵ ⇥ ⍽ as a paragraph's own edit sends them. */
 const plain = (words: string): string =>
   words.replace(/\*\*(.+?)\*\*/gu, "$1").replace(/\*(.+?)\*/gu, "$1");
@@ -33,6 +29,16 @@ const plain = (words: string): string =>
 /** A piece line's paragraphs: its words on its line, else the lines under it. */
 const parasOf = (p: PieceNode): string[] =>
   p.text !== null && p.text !== "" ? [p.text, ...p.paras.map((x) => x.text)] : p.paras.map((x) => x.text);
+
+/**
+ * The nearest top-level piece of `p`'s kind on a line above it, of those that hold words where it gives some and none
+ * where it gives none: a lane's band is a copy of a band, not of the head that stands on it. Undefined for no piece.
+ */
+export function copiedFor(now: SlideDoc, p: PieceNode): PieceNode | undefined {
+  const worded = (x: PieceNode): boolean => parasOf(x).some((t) => t !== "");
+  const all = now.pieces.filter((x) => x.anchor !== null && x.line < p.line && nameOf(x) === nameOf(p));
+  return all.findLast((x) => worded(x) === worded(p)) ?? all.at(-1);
+}
 
 /**
  * The copy `p`'s line asks for, or a problem naming what to write; null where no piece of its kind is above it. One

@@ -4,6 +4,7 @@ import type { DeckApplied } from "@agentic-office/contracts";
 import { PUT_BACK } from "@agentic-office/service/ao/deck";
 import type { SlideSaid } from "./bands.ts";
 import { isDeletion, q, type At, type Noted, type Problem } from "./change.ts";
+import { movedAlike } from "./moved-alike.ts";
 import type { Sent } from "./send.ts";
 import type { Idle } from "./unprinted.ts";
 
@@ -204,9 +205,9 @@ export function deckReceipt(x: ReceiptOf): string {
   ];
   const [left, noted] = [x.noted.filter((n) => n.left !== undefined), x.noted.filter((n) => n.left === undefined)];
   const head = headOf(x, refused.length + back.length + left.length);
-  const written = sent.written
-    .filter((c) => c.quiet !== true)
-    .map((c) => `- ${where(c.at)}: ${c.what}${c.then === undefined ? "" : `\n  ${c.then}`}`);
+  const written = movedAlike(sent.written.filter((c) => c.quiet !== true)).map((c) =>
+    "file" in c ? `- ${c.file}: ${c.what}` : `- ${where(c.at)}: ${c.what}${c.then === undefined ? "" : `\n  ${c.then}`}`,
+  );
   const shown =
     written.length > LISTED
       ? [

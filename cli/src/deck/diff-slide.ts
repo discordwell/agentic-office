@@ -13,6 +13,7 @@ import { isConnector } from "./arrows.ts";
 import { boxesMade, holdsWhy, placeholderMade, shapeWhy } from "./placeholders.ts";
 import { formFill, isEmpty } from "./placeholder-form.ts";
 import { nameOf } from "./kinds.ts";
+import { shiftsRefused } from "./shifts.ts";
 import { labelWhys, layoutNow } from "./line-says.ts";
 import { shapeCopy } from "./shape-copy.ts";
 import { heldBack, waitingForNew } from "./replaces.ts";
@@ -294,7 +295,7 @@ export function slideChanges(
   problems: Problem[],
 ): Change[] {
   const taken = wholeCopies(c, elsewhere(c.file, c.slide, folder, c.homes, problems));
-  const mine = misplaced(c.file, whole, taken.now, problems);
+  const mine = shiftsRefused(c.file, misplaced(c.file, whole, taken.now, problems), problems);
   // A placeholder whose line this save deletes holds no place and takes no words: a box or a new line may take its place.
   const stays = new Set(mine.pieces.map((p) => p.anchor));
   const kept = { ...whole, pieces: whole.pieces.filter((p) => stays.has(p.anchor)) };

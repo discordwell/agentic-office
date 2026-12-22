@@ -1,6 +1,6 @@
 // The guide of a deck's folder, README.md: what the folder holds, each line form, the forms of new pieces and
 // slides, and the save. ao open prints it whole, so a model reads it once.
-import type { DeckProjection } from "@agentic-office/contracts";
+import type { DeckProjection, PieceView } from "@agentic-office/contracts";
 import {
   advice,
   BLANK,
@@ -12,6 +12,7 @@ import {
   type GuideLine,
 } from "@agentic-office/contracts/folder";
 import { slidePath } from "@agentic-office/service/ao/deck";
+import { joinedBy } from "./arrows.ts";
 import { deckFull } from "./guide-full.ts";
 import { slidePng } from "./look-at.ts";
 
@@ -84,6 +85,13 @@ const FORMS: readonly GuideLine[] = [
     'A new slide file: `# slide · layout "Title and Content" · section "Plan"`, then a line a placeholder: `title: words`, `content:` with its bullets or a table\'s rows under it, or `content: chart column`, `content: drawing` or `content: pieces · row` with their lines; then `notes:` and its notes.',
   ),
 ];
+
+/** For a deck with a drawing of boxes and arrows alone. */
+const JOINED = fact(
+  "An arrow goes where the pieces it joins go: move those. `everything below y 5.00 moves down 1.30`, a line of its own in a slide's file, makes room for a row or a lane (`right of x 8.00 moves right 1.90`: for a step).",
+);
+const holdsJoined = (ps: readonly PieceView[]): boolean =>
+  ps.some((p) => joinedBy(p.label).length > 0 || holdsJoined(p.children));
 
 const CLOSING: readonly GuideLine[] = [
   both(
@@ -162,6 +170,7 @@ export function deckGuide(x: DeckProjection, form?: GuideForm): string {
     ),
     BLANK,
     ...FORMS,
+    ...(x.slides.some((s) => holdsJoined(s.pieces)) ? [JOINED] : []),
     BLANK,
     verbs,
     drawings(h.doc, example),
