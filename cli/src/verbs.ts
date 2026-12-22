@@ -40,12 +40,13 @@ import { setAsides } from "@agentic-office/service/core";
 import { inFolderOrder } from "@agentic-office/service/folder";
 import type { CallId } from "@agentic-office/types";
 import { aoHost } from "@agentic-office/host/host";
+import { withAstray } from "./astray.ts";
 import { contentsPass, showsContents } from "./contents.ts";
 import { closeHeld } from "./hand-over.ts";
 import { heldIn } from "./held-files.ts";
 import { undosKept } from "./kept-undo.ts";
 import { laidPages } from "./laid-pages.ts";
-import { goneLine, laidOutAgain, lostLines, mergeEdits } from "./layout.ts";
+import { goneLine, laidOutAgain, lostLines, mergeEdits, withFiles } from "./layout.ts";
 import { noteLeft } from "./left.ts";
 import { leftUntrue, wordFound, wordUntrue } from "./left-untrue.ts";
 import { overEmptyLine } from "./first-line.ts";
@@ -443,7 +444,7 @@ export async function aoSave(
   env: NodeJS.ProcessEnv = process.env,
   limit: Limit = limitOf(env),
 ): Promise<Said> {
-  const s = withScratchNote(file, await saved(file, asked, env, limit));
+  const s = withScratchNote(file, withAstray(file, await saved(file, asked, env, limit)));
   return close ? closedAfter(file, s, env) : s;
 }
 
@@ -612,14 +613,19 @@ async function saved(
     cited.every((c) => c.k === "cited") &&
     !leftOut(report, lineOfAnchor(p)) &&
     (result.outcome === "applied" ? result.finish.accepted : result.problems.length === 0);
-  return said(
-    ok ? 0 : 1,
+  const files = withFiles(
     withReadAsBefore(
       withHeld(withLinesNow(provenBut(receipt, { count: counted.laid !== null, contents: wrote }), texts, end), turned),
       t.base,
       now,
       end,
     ),
+    gone,
+    filesUnder(p.folder),
+  );
+  return said(
+    ok ? 0 : 1,
+    files.receipt,
     ...(bytes === null ? [] : protectedSaid(bytes)),
     ...(bytes === null ? [] : signedSaid(was, bytes, withAsked(host, asked).author, AO_AUTHOR)),
     ...(bytes === null ? [] : trackingSaid(was, bytes, withAsked(host, asked).author)),
@@ -630,7 +636,7 @@ async function saved(
     ...(pages?.lines ?? []),
     ...(untrue?.lines ?? []),
     ...readAgain([...new Set([...guide, ...written])]),
-    ...goneLine(gone, filesUnder(p.folder)),
+    ...files.rest,
     ...(dropped.length === 0
       ? []
       : [

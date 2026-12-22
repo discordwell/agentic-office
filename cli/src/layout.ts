@@ -12,11 +12,11 @@ import { inFolderOrder } from "@agentic-office/service/folder";
 import { openTurn } from "@agentic-office/host/session";
 import { readHost, writeAtomic, type Paths } from "@agentic-office/host/state";
 
-const isBody = (path: string): boolean => path === "body.md" || path.startsWith("body/");
+export const isBody = (path: string): boolean => path === "body.md" || path.startsWith("body/");
 
 /** At most this many of the body's files are listed by name. */
 const LISTED = 8;
-const listed = (paths: readonly string[]): string =>
+export const listed = (paths: readonly string[]): string =>
   paths.length <= LISTED
     ? paths.join(", ")
     : `${paths[0] ?? ""} to ${paths.at(-1) ?? ""} (${paths.length} files)`;
@@ -36,6 +36,20 @@ export function goneLine(gone: readonly string[], now: readonly string[]): strin
       ? "The text fits one file, and is in"
       : "The text is now in";
   return [`${said} ${why} ${listed(body)}.`];
+}
+
+/**
+ * A save's receipt with that line in its first where the body's files are among those gone, since the agent's next edit
+ * goes to one of them; and the line, for the end, where other files alone are.
+ */
+export function withFiles(
+  receipt: string,
+  gone: readonly string[],
+  now: readonly string[],
+): { readonly receipt: string; readonly rest: readonly string[] } {
+  const line = goneLine(gone, now);
+  if (!gone.some(isBody)) return { receipt, rest: line };
+  return { receipt: receipt.replace(/$/mu, () => ` ${line.join(" ")}`), rest: [] };
 }
 
 /**
