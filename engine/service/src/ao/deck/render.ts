@@ -21,6 +21,7 @@ import {
   type SizeLine,
 } from "@agentic-office/contracts/deck-view";
 import type { ChartLook } from "./chart-look.ts";
+import { departureWords } from "./flag-words.ts";
 import { AXIS_KEY, EMPTY_POINT, FORMAT_KEY, SIZES_KEY } from "./parse-line.ts";
 
 /** A piece as its folder file shows it: the projection's view and what ao's read of the file adds to it (departs.ts). */
@@ -120,7 +121,7 @@ export function flagLine(
   if (f.flag === "wide_column")
     return `⚑ column ${f.column}${f.header === "" ? "" : ` ("${cellText(f.header)}")`} is ${inch(f.w)} in wide for text ${inch(f.text)} in wide, the others about ${inch(f.others)} in`;
   if (f.flag === "departs") {
-    const words = flagText(f, pieces, places);
+    const words = departureWords(f.departure, places);
     return backs.has(words) ? `${words} ${PUT_BACK}` : words;
   }
   if (f.flag === "past_place") return pastPlaceText(f, line);
@@ -194,7 +195,7 @@ function pieceHead(p: PieceView): string {
 }
 
 /** A paragraph drawn with no bullet, or a number, in a class that draws one: what stands before its words says so. */
-const bulletShown = (f: DeckFlag): boolean =>
+export const bulletShown = (f: DeckFlag): boolean =>
   f.flag === "departs" &&
   f.departure.kind === "look_differs" &&
   f.departure.diffs.every((d) => d.prop === "bullet" && ["no bullet", "numbered"].includes(d.value));

@@ -14,9 +14,9 @@ import { TEXT_SIZE } from "./text-size.ts";
 const isUndoable = (flag: string): boolean =>
   flag.endsWith(PUT_BACK) || /^⚑ shrunk to \d+%/u.test(flag);
 
-/** A table's own size departing from its class: `⚑ 14 pt; class table.body is 18 pt (…)`. */
+/** A table's own size unlike the deck's others: `⚑ 14 pt where the deck's other tables are 18 pt (…)`. */
 const TABLE_SIZE =
-  /^⚑ (\d+(?:\.\d+)?) pt; class table\.(?:header|body)\S* is (\d+(?:\.\d+)?) pt \(delete this line to put it back\)$/u;
+  /^⚑ (\d+(?:\.\d+)?) pt where the deck's other table(?:s| header rows)(?: on ".*")? are (\d+(?:\.\d+)?) pt \(delete this line to put it back\)$/u;
 
 interface Target {
   readonly anchor: string;
@@ -80,8 +80,8 @@ function undoneOf(base: PieceNode, now: PieceNode): PieceNode["flags"] {
   );
 }
 
-/** A departure's own size, `⚑ 16 pt; class body.1 is 24 pt`: the size a piece's line sets. */
-const OWN_SIZE = /^⚑ (\d+(?:\.\d+)?) pt; class /u;
+/** A departure's own size, `⚑ 16 pt where the deck's body text is 24 pt`: the size a piece's line sets. */
+const OWN_SIZE = /^⚑ (\d+(?:\.\d+)?) pt where the deck's /u;
 
 /**
  * Why a ⚑ line a save does not read is not read: one written by hand under a paragraph of the piece's own says

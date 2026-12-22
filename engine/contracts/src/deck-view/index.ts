@@ -7,6 +7,7 @@ export { renderDeckSearch } from "./search.ts";
 export {
   aboveZero,
   boxText,
+  departureText,
   flagText,
   overflowWays,
   pastPlaceText,

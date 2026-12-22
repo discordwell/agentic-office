@@ -1,7 +1,8 @@
 // A deck's folder as the deck folder's tests read and edit it: ao with no renderer, a slide's file, one line of it
-// rewritten, the file read anew through a copy, and the speaker notes.
+// rewritten, the file read anew through a copy, the folder of a deck this session made, and the speaker notes.
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { writePptx } from "@agentic-office/bench/generator/pptx";
 import { runAo } from "../cli.ts";
 import { copied } from "./files.ts";
 
@@ -41,6 +42,52 @@ export function pieceAdded(file: string, n: number, line: string): void {
 export async function reread(file: string, n: number): Promise<string> {
   const copy = copied(file, "Copy.pptx");
   await ao("open", copy);
+  return readFileSync(slidePath(copy, n), "utf8");
+}
+
+const EMPTY = {
+  title: "Empty",
+  theme: {
+    name: "Office",
+    colors: {
+      dk1: "000000",
+      lt1: "FFFFFF",
+      dk2: "44546A",
+      lt2: "E7E6E6",
+      accent1: "4472C4",
+      accent2: "ED7D31",
+      accent3: "A5A5A5",
+      accent4: "FFC000",
+      accent5: "5B9BD5",
+      accent6: "70AD47",
+      hlink: "0563C1",
+      folHlink: "954F72",
+    },
+    major: "Calibri",
+    minor: "Calibri",
+  },
+  sectionTitleSize: 40,
+  slides: [{ layout: "Title Only", pieces: [] }],
+  charts: [],
+  media: [],
+} as const;
+
+/**
+ * `file` with its folder as this session's own work: an empty deck is opened, then the file's bytes put in its place
+ * and opened, so every piece is one made since the first open and has every ⚑, none being a habit the deck came with.
+ */
+export async function openedAsMade(file: string): Promise<{ exit: number; text: string }> {
+  const made = readFileSync(file);
+  writeFileSync(file, writePptx(EMPTY));
+  await ao("open", file);
+  writeFileSync(file, made);
+  return ao("open", file);
+}
+
+/** Slide n's file in a copy of the deck opened as this session's own work. */
+export async function rereadAsMade(file: string, n: number): Promise<string> {
+  const copy = copied(file, "Copy.pptx");
+  await openedAsMade(copy);
   return readFileSync(slidePath(copy, n), "utf8");
 }
 

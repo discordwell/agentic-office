@@ -6,8 +6,7 @@
 // class's look is not the one it had, so "back" would give it a look it never had (white words on a dark tile made
 // dark). Nor is a place offered that gives the piece's words less room than they need: back there, they would run over.
 import type { DeckDeparture, PieceView, PlaceClass } from "@agentic-office/contracts";
-import { flagText } from "@agentic-office/contracts/deck-view";
-import { PUT_BACK } from "@agentic-office/service/ao/deck";
+import { departureWords, PUT_BACK } from "@agentic-office/service/ao/deck";
 import type { Before } from "./lone-words.ts";
 
 const NONE: ReadonlySet<string> = new Set();
@@ -34,12 +33,12 @@ function cramped(v: PieceView, d: DeckDeparture): boolean {
  */
 const departures = (v: PieceView, places: readonly PlaceClass[]): string[] =>
   [...v.flags, ...v.units.flatMap((u) => u.paragraphs.flatMap((x) => x.flags))].flatMap((f) =>
-    f.flag !== "departs" || cramped(v, f.departure) ? [] : [flagText(f, new Map(), places)],
+    f.flag !== "departs" || cramped(v, f.departure) ? [] : [departureWords(f.departure, places)],
   );
 
-/** A departure's ⚑ line as the folder writes it (departureText): a look or place unlike its class's, an off-theme one. */
+/** A departure's ⚑ line as the folder writes it (departureWords): a look or place unlike its class's, an off-theme one. */
 const DEPARTED =
-  /^⚑ .*(?:; class .+ is |, not a theme (?:colour|font)|its place \(|; its class is drawn at |typed in a text box)/u;
+  /^⚑ .*(?: where the deck's |, not a theme (?:colour|font)|its place \(|typed in a text box)/u;
 
 /** Whether a save made piece `v` or changed it: it is new since the folder before (`was`), or its changes name it. */
 export const changedBy = (v: PieceView, was: Before | null): boolean =>
