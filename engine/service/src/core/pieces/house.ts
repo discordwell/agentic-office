@@ -56,10 +56,16 @@ export function houseTone(deck: DeckModel): PieceTone | null {
 }
 
 const floors = new WeakMap<DeckModel, number>();
+/** The height of a slide on which SMALLEST_BODY_PT reads from the back of a room, 7.5 in. */
+const FULL_HEIGHT = 6_858_000;
+
+/** SMALLEST_BODY_PT on this deck's slides: 14 pt, and on one less high as much less, as it is shown as large. */
+const smallestBody = (deck: DeckModel): number =>
+  Math.round(SMALLEST_BODY_PT * Math.min(1, deck.size.cy / FULL_HEIGHT) * 2) / 2;
 
 /**
  * The least size new cards' words take, in points: the smallest the deck's own cards (houseTone's) set their words
- * at, or SMALLEST_BODY_PT, which reads from the back of a room, on a deck with no cards of its own.
+ * at, or, on a deck with no cards of its own, the smallest that reads from the back of a room (smallestBody).
  */
 export function houseFloor(deck: DeckModel): number {
   const known = floors.get(deck);
@@ -76,7 +82,7 @@ export function houseFloor(deck: DeckModel): number {
         ),
       ),
     );
-  const floor = tone === null || sizes.length === 0 ? SMALLEST_BODY_PT : Math.min(...sizes);
+  const floor = tone === null || sizes.length === 0 ? smallestBody(deck) : Math.min(...sizes);
   floors.set(deck, floor);
   return floor;
 }

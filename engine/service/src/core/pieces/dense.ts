@@ -4,7 +4,7 @@
 import type { PieceModel, SlideModel } from "../pml/index.ts";
 import type { LookFlag } from "./look.ts";
 
-/** In points: composed text under this reads small on a slide. */
+/** In points: composed text under this reads small on a slide 7.5 in high (house.ts gives the deck its own). */
 export const SMALLEST_BODY_PT = 14;
 /** The groups deck.shapes names: our own composed pieces. */
 export const COMPOSED: ReadonlySet<string> = new Set(["Pieces", "Timeline"]);

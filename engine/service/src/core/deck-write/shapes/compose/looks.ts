@@ -55,7 +55,8 @@ export function topScale(w: DeckWork, at: Placed): number {
 
 /**
  * The scales an op takes on its place, largest first: up to topScale, down to the last whose text is at the deck's
- * floor or over (pieces/house.ts: 14 pt, or the least the deck's own cards take), the top's own at least.
+ * floor or over (pieces/house.ts: 14 pt, less on a slide less high, or the least the deck's own cards take), the top's
+ * own at least.
  */
 export function scalesFor(w: DeckWork, at: Placed): readonly number[] {
   const top = topScale(w, at);
