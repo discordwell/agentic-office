@@ -1,7 +1,8 @@
 // A new slide's title, subtitle or other placeholder written with nothing after its name holds nothing else of the
 // slide back: everything typed is made, and the slide has no placeholder there for a viewer to find empty. So it is
-// with a title or subtitle no line names, on the title slide ao new gives a deck, and on a copied slide whose title is
-// cleared. The slides made with no title are named once, in one line at the save's end.
+// with a title or subtitle no line names, with any place no line names beside a text box, on the title slide ao new
+// gives a deck, and on a copied slide whose title is cleared. The slides made with no title are named once, in one line
+// at the save's end.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -13,6 +14,7 @@ import { framedSquarePng } from "./testing/png.ts";
 afterEach(removeCopies);
 
 const BOX = "text box · x 6.00 y 2.00 w 5.00 h 1.00: Loaded at the north quay";
+const LOW = "text box · x 0.60 y 6.20 w 5.00 h 0.40 · text 14 pt: Tide at six";
 const PICTURE = "picture · x 1.00 y 2.00 w 4.00 h 3.00: barge.png\n  alt: The barge at the lock";
 
 const FOOT = ["sldNum", "ftr", "dt"];
@@ -43,10 +45,18 @@ describe("a new slide", () => {
     ["right side", '# slide · layout "Two Content"\ntitle: Quays\nleft:\n  • North\nright:', { full: ["title", "obj"], others: [], words: "Quays | North" }],
     ["title no line names", `# slide · layout "Title Only"\n${BOX}`, { full: [], others: ["text"], words: "Loaded at the north quay" }],
     ["content", `# slide · layout "Title and Content"\ntitle: Quays\ncontent:\n${BOX}`, { full: ["title"], others: ["text"], words: "Quays | Loaded at the north quay" }],
+    ["content no line names", `# slide · layout "Title and Content"\ntitle: Quays\n${BOX}\n${LOW}`, { full: ["title"], others: ["text", "text"], words: "Quays | Loaded at the north quay | Tide at six" }],
+    ["side no line names", `# slide · layout "Two Content"\ntitle: Quays\nleft:\n  • North\n${BOX}`, { full: ["title", "obj"], others: ["text"], words: "Quays | North | Loaded at the north quay" }],
+    ["side beside a table that takes the other", `# slide · layout "Two Content"\ntitle: Quays\ntable\n  | Quay | Depth |\n  | North | 2.1 m |\n${LOW}`, { full: ["title", "obj"], others: ["text"], words: "Quays | Tide at six" }],
   ])("with an empty %s is made with the rest, and without that placeholder", async (_, slide, now) => {
     const { file, saved } = await newDeck(slide);
     expect(saved).not.toMatch(/ot written/u);
     expect(held(file, 2)).toEqual({ ...now, empty: 0 });
+  });
+
+  it("with words for its title alone keeps its content's place for a later save", async () => {
+    const { file } = await newDeck('# slide · layout "Title and Content"\ntitle: Quays');
+    expect(held(file, 2)).toEqual({ full: ["title"], empty: 1, others: [], words: "Quays" });
   });
 
   it("with an empty title keeps its cards, its table and its picture, and can be hidden", async () => {
