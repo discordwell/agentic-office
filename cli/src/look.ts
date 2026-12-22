@@ -15,6 +15,7 @@ import {
   officeConverter,
   renderPages,
   type ConvertTransport,
+  type DrawAsk,
 } from "@agentic-office/service/render";
 import { drawerOf, drawnAfterAll, type Drawer } from "./drawer.ts";
 import { DiskVersionDoor } from "@agentic-office/host/door";
@@ -76,7 +77,11 @@ const firstWords = (lines: readonly string[]): string => {
 
 const PagesSchema = z.strictObject({ version: z.string(), pages: z.number().int().min(0) });
 
-type Draw = (bytes: Uint8Array, pages: readonly number[] | null) => ReturnType<typeof renderPages>;
+type Draw = (
+  bytes: Uint8Array,
+  pages: readonly number[] | null,
+  lined?: DrawAsk["lined"],
+) => ReturnType<typeof renderPages>;
 
 type Seed = ReturnType<DiskVersionDoor["seed"]>;
 
@@ -200,10 +205,15 @@ export async function aoLook(
     const clean = wordLook(bytes, "clean");
     return typeof clean === "string" ? bytes : clean;
   };
-  const draw: Draw = (bytes, pages) =>
+  const draw: Draw = (bytes, pages, lined) =>
     renderPages(
       { name: p.name, bytes },
-      { pages, longSidePx: longSidePx(view.zoom), goOn: () => limit.left() > 0 },
+      {
+        pages,
+        longSidePx: longSidePx(view.zoom),
+        goOn: () => limit.left() > 0,
+        ...(lined === undefined ? {} : { lined }),
+      },
       { converter, engine },
       limit.left(),
     );
@@ -216,7 +226,7 @@ export async function aoLook(
     const word = docx && own === null;
     const shown = drawable(bytes);
     const reading = word ? pagesRead({ name: p.name, bytes: shown }, converter, limit.left()) : null;
-    const drawn = await draw(shown, view.pages);
+    const drawn = await draw(shown, view.pages, reading?.then((r) => (typeof r === "string" ? null : r.pages)));
     if (!drawn.ok && own !== null && drawnAfterAll(drawn.refusal.code, env, limit)) {
       const stuck = drawn.refusal.detail;
       return await (view.again?.(stuck) ?? aoLook(file, out, env, { ...view, stuck }, limit));

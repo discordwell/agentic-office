@@ -167,38 +167,45 @@ export async function linesOfPages(
   }
 }
 
+export interface DrawAsk {
+  /** From 1; null: every page. */
+  readonly pages: readonly number[] | null;
+  readonly longSidePx: number;
+  readonly goOn?: () => boolean;
+  /** Every page's lines, where the caller reads them beside the drawing (linesOfPages); null: it could not. */
+  readonly lined?: Promise<readonly Omit<PageImage, "png" | "width" | "height">[] | null>;
+}
+
 /**
  * Some or all pages as RenderedPages: each asked page's PNG with its text lines. Only the pages drawn are read, so a
  * long file costs only the pages asked, and the drawing stops before a page once `goOn` says no, with the pages drawn
- * so far.
+ * so far. A page's characters take as long to read as its picture to draw, so no page is read twice.
  */
 export async function renderPages(
   file: ConvertInput,
-  ask: {
-    readonly pages: readonly number[] | null;
-    readonly longSidePx: number;
-    readonly goOn?: () => boolean;
-  },
+  ask: DrawAsk,
   deps: DrawDeps,
   deadlineMs: number,
 ): Promise<Drawn<RenderedPages>> {
   const opened = await openedPdf(file, deps, deadlineMs);
   if (!opened.ok) return opened;
   const o = opened.value;
+  const goOn = ask.goOn ?? (() => true);
+  const linesOf = (page: number): Promise<LinedPage> => linedPage(o.doc, o.nodes[page - 1] as PageNode, page - 1);
   try {
-    const pages: PageImage[] = [];
+    const drawn: { readonly png: DrawnPng; readonly lined: LinedPage | null }[] = [];
     for (const page of ask.pages ?? o.nodes.map((_, i) => i + 1)) {
-      const node = o.nodes[page - 1];
-      if (node === undefined) continue;
-      if (ask.goOn?.() === false) break;
-      const facts = await drawnPage(o.doc, node, page - 1);
-      const img = await pngOf(o, page, ask.longSidePx);
-      pages.push({
-        ...img,
-        lines: facts.lines.map((l) => l.text),
-        feet: facts.lines.map((l) => l.rect.bottom / facts.h),
-        tops: facts.lines.map((l) => l.rect.top / facts.h),
-      });
+      if (o.nodes[page - 1] === undefined) continue;
+      if (!goOn()) break;
+      const lined = ask.lined === undefined ? await linesOf(page) : null;
+      drawn.push({ png: await pngOf(o, page, ask.longSidePx), lined });
+    }
+    const beside = new Map((await ask.lined)?.map((l) => [l.page, l]));
+    const pages: PageImage[] = [];
+    for (const { png, lined } of drawn) {
+      const known = lined ?? beside.get(png.page);
+      if (known === undefined && !goOn()) break;
+      pages.push({ ...(known ?? (await linesOf(png.page))), ...png });
     }
     return { ok: true, value: { pageCount: o.nodes.length, pages, engine: o.engine } };
   } finally {

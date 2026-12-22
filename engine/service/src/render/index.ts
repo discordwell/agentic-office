@@ -4,7 +4,7 @@
 export { cachedConverter } from "./cache.ts";
 export { officeConverter, ROUTE, type ConvertInput, type OfficeConverter } from "./convert.ts";
 export { drawnDeck } from "./deck-copy.ts";
-export { linesOfPages, openDrawing, renderPages, type DrawDeps, type LinedFile } from "./draw.ts";
+export { linesOfPages, openDrawing, renderPages, type DrawAsk, type DrawDeps, type LinedFile } from "./draw.ts";
 export { ooxmlConverter, ooxmlWhenFree, type OoxmlConverter, type OoxmlResult } from "./ooxml.ts";
 export {
   comparePages,
