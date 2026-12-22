@@ -22,7 +22,7 @@ const opOf = (n: FormulaNode): string => {
 };
 
 /** A side of arithmetic: two texts joined in brackets as the number they make. */
-const side = (n: FormulaNode, r: Rewriting): string =>
+export const side = (n: FormulaNode, r: Rewriting): string =>
   opOf(n) === "&" ? `(--(${r.text(bare(n))}))` : r.text(n);
 
 /** A side that is a comparison in brackets as the TRUE or FALSE it gives. */

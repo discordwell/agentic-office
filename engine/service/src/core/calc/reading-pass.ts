@@ -67,6 +67,8 @@ export interface BookReading {
   readonly places: Places;
   /** Whether a sheet more in the package changes no formula's value: none counts sheets. */
   readonly probing: boolean;
+  /** The cells whose last operation leaves a crumb (last-sum.ts), as an evaluation before told. */
+  readonly crumbs: ReadonlySet<string>;
 }
 
 type Ok = Extract<CalcOutcome, { ok: true }>;

@@ -17,7 +17,7 @@ import type { CellModel, WorkbookModel } from "../sml/index.ts";
 import { graphOf } from "./affected.ts";
 import { allCells, asCellValue, keyOf, sameValue } from "./cells.ts";
 import { bookFacts, formulaFacts, type BookFacts } from "./features.ts";
-import { evaluateBook } from "./readings.ts";
+import { evaluateBook, stores, type BookEvaluation } from "./readings.ts";
 import { valueEdits } from "./splice.ts";
 
 export interface Book {
@@ -108,14 +108,14 @@ export async function staleWorkedOut(
   const none = (notRun: string): StaleWorked => ({ edits: [], written: [], notRun });
   const { outcome } = await evaluateBook(calculator, now.doc, now.model, deadlineMs);
   if (!outcome.ok) return none(outcome.detail);
-  const held: { before: CalcOutcome | null } = { before: null };
+  const held: { before: BookEvaluation | null } = { before: null };
   const agreed = async (old: CellModel): Promise<boolean> => {
-    held.before ??= (await evaluateBook(calculator, was.doc, was.model, deadlineMs)).outcome;
-    return held.before.ok && sameValue(held.before.values.get(keyOf(old.at)), old.cached);
+    held.before ??= await evaluateBook(calculator, was.doc, was.model, deadlineMs);
+    return stores(old, held.before);
   };
   const stale = await staleOf(now, was, outcome, agreed);
-  const before = held.before;
-  if (before !== null && !before.ok) return none(before.detail);
+  const before = held.before?.outcome;
+  if (before?.ok === false) return none(before.detail);
   spread(now.model, outcome, stale);
   const writes = [...stale.values()];
   return {

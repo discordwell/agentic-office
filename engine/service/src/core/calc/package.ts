@@ -59,8 +59,10 @@ export interface PackageEdits {
       readonly formula: string;
     }[];
   }[];
+  /** The cells whose last operation leaves a crumb (last-sum.ts), by cell key. */
+  readonly crumbs: ReadonlySet<string>;
 }
-const NO_EDITS: PackageEdits = { formulas: new Map(), probes: [] };
+export const NO_EDITS: PackageEdits = { formulas: new Map(), probes: [], crumbs: new Set() };
 
 function formulaCell(
   c: CellModel,
@@ -83,7 +85,7 @@ function formulaCell(
   const value = v === null ? "" : `<v>${v.v}</v>`;
   const cuts = formulaFacts(c, book)?.cuts ?? [];
   const stored = edits.formulas.get(keyOf(c.at)) ?? writtenOver(f.stored, cuts);
-  const worked = formulas.formula(stored, c.at, array !== "");
+  const worked = formulas.formula(stored, c.at, array !== "", edits.crumbs.has(keyOf(c.at)));
   if (cuts[0] !== undefined) formulas.leaves.set(keyOf(c.at), cuts[0].why);
   const text = engineTime(array === "" ? engineText(worked) : worked);
   return `<c r="${ref}"${attrs}${t}${cm}><f${array}>${escapeText(text)}</f>${value}</c>`;

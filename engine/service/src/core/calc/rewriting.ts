@@ -20,6 +20,8 @@ export type OperatorRule = (n: OperatorNode, r: Rewriting) => string | null;
 export interface Rules {
   readonly calls: ReadonlyMap<string, Rule>;
   readonly operator: OperatorRule;
+  /** The formula's last operation, in a cell where it leaves a crumb. */
+  readonly last: OperatorRule;
 }
 /** Stands in the engine's formula for a value left for Excel. */
 export const LEFT = "#NULL!";
@@ -69,10 +71,14 @@ export class Rewriting {
     this.#rules = rules;
   }
 
-  /** The formula's text as the engine is handed it, at a place that takes `at` of several values. */
-  whole(root: FormulaNode, at: Takes): string {
+  /**
+   * The formula's text as the engine is handed it, at a place that takes `at` of several values; `crumb`: its last
+   * operation leaves one (last-sum.ts).
+   */
+  whole(root: FormulaNode, at: Takes, crumb = false): string {
     this.#lifts = liftsOf(root, this, at);
-    return this.text(root);
+    const last = crumb && root.kind === "binary" ? this.#rules.last(root, this) : null;
+    return last ?? this.text(root);
   }
 
   /** Another formula's text as the engine is handed it, in place of a call of this one. */

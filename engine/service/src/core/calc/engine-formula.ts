@@ -11,6 +11,7 @@ import { DEEP, deepFormula } from "./features.ts";
 import { finiteRules } from "./finite-engine.ts";
 import { hiddenRules } from "./hidden-errors.ts";
 import { textRules } from "./join-engine.ts";
+import { lastSum } from "./last-sum.ts";
 import { WHOLE } from "./lift-engine.ts";
 import type { HiddenRows } from "./hidden-rows.ts";
 import { listRules } from "./list-engine.ts";
@@ -61,30 +62,33 @@ export class EngineFormulas {
       ["SUBTOTAL", subtotalRule(model, hidden)],
       ...hiddenRules,
     ]);
-    this.#rules = { calls, operator };
+    this.#rules = { calls, operator, last: lastSum };
     const names = [...calls.keys(), ...WHOLE, "INDEX", "CHOOSE"].filter((fn) => !HIDES.has(fn)).join("|");
     // A function that hides an error is read for the error LEFT alone, which stands in the text or comes of another rule.
     const hides = `(?=.*${LEFT})(?:.*\\b(?:${[...HIDES].join("|")})\\s*\\()`;
     this.#mayHold = new RegExp(`${OPERATORS}|\\b(?:${names})\\s*\\(|^${hides}`, "isu");
   }
 
-  /** The formula the engine computes for this one, which stands at `at`, as a dynamic array or as one value. */
-  formula(given: string, at: CellAt, array = false): string {
+  /**
+   * The formula the engine computes for this one, which stands at `at`, as a dynamic array or as one value; `crumb`: its
+   * last operation left one when the book was worked out before.
+   */
+  formula(given: string, at: CellAt, array = false, crumb = false): string {
     if (deepFormula(given)) {
       this.refused.set(keyOf(at), DEEP);
       return "NA()";
     }
-    return this.columns.formula(this.#worked(withoutChosenTables(given, this.#places, at), at, array));
+    return this.columns.formula(this.#worked(withoutChosenTables(given, this.#places, at), at, array, crumb));
   }
 
   /** The formula with what the rules give for its functions and operators. */
-  #worked(stored: string, at: CellAt, array: boolean): string {
-    if (!this.#mayHold.test(stored)) return stored;
+  #worked(stored: string, at: CellAt, array: boolean, crumb: boolean): string {
+    if (!crumb && !this.#mayHold.test(stored)) return stored;
     const tokenized = tokenizeFormula(stored);
     const root = tokenized.ok ? expressionOf(tokenized.tokens) : null;
     if (!tokenized.ok || root === null) return stored;
     const r = new Rewriting(this.#places, tokenized.tokens, at, array, this.#rules);
-    const text = r.whole(root, array ? "spill" : "one");
+    const text = r.whole(root, array ? "spill" : "one", crumb);
     if (r.refused !== null) this.refused.set(keyOf(at), r.refused);
     if (r.leaves !== null) this.leaves.set(keyOf(at), r.leaves);
     return text;

@@ -11,9 +11,9 @@ import {
   type TrustMap,
 } from "@agentic-office/contracts";
 import type { CellModel, WorkbookModel } from "../sml/index.ts";
-import { allCells, keyOf, sameValue } from "./cells.ts";
+import { allCells, keyOf } from "./cells.ts";
 import { bookFacts, formulaFacts, type BookFacts } from "./features.ts";
-import { evaluateBook, type BookEvaluation } from "./readings.ts";
+import { evaluateBook, stores, type BookEvaluation } from "./readings.ts";
 import { LEFT } from "./rewriting.ts";
 
 export interface TrustCheck {
@@ -42,7 +42,7 @@ function trustOfCell(
   c: CellModel,
   book: BookFacts,
   outcome: Extract<CalcOutcome, { ok: true }>,
-  left: ReadonlySet<string>,
+  worked: Pick<BookEvaluation, "outcome" | "left" | "crumbed">,
   circular: ReadonlySet<string>,
 ): Trust {
   const facts = formulaFacts(c, book);
@@ -54,7 +54,7 @@ function trustOfCell(
     engine?.kind === "error" &&
     engine.e === "#NAME?" &&
     !(c.cached?.kind === "error" && c.cached.e === "#NAME?");
-  if (facts.lacks === null && left.has(key)) return "left_for_excel";
+  if (facts.lacks === null && worked.left.has(key)) return "left_for_excel";
   if (facts.lacks !== null || outcome.unsupported.has(key) || unknownName) return "unsupported";
   if (facts.risky !== null) return "risky_feature";
   if (book.model.calc.iterate && circular.has(key)) return "risky_feature";
@@ -62,24 +62,23 @@ function trustOfCell(
   // It reads a cell left for Excel.
   if (engine?.kind === "error" && engine.e === LEFT) return "left_for_excel";
   if (c.cached === null) return "no_cache";
-  if (!sameValue(engine, c.cached)) return "disagrees";
-  for (const m of membersOf(book.model, c))
-    if (m.cached !== null && !sameValue(outcome.values.get(keyOf(m.at)), m.cached))
-      return "disagrees";
+  if (!stores(c, worked)) return "disagrees";
+  for (const m of membersOf(book.model, c)) if (m.cached !== null && !stores(m, worked)) return "disagrees";
   return "agrees";
 }
 
 /** The trust of every formula cell of the model, given how the workbook works out. */
 export function trustMap(
   model: WorkbookModel,
-  { outcome, left }: Pick<BookEvaluation, "outcome" | "left">,
+  worked: Pick<BookEvaluation, "outcome" | "left" | "crumbed">,
 ): TrustMap {
   const out = new Map<string, Trust>();
+  const { outcome } = worked;
   const book = bookFacts(model);
   const circular = new Set(outcome.ok ? outcome.circular : []);
   for (const c of allCells(model)) {
     if (c.formula === null) continue;
-    out.set(keyOf(c.at), outcome.ok ? trustOfCell(c, book, outcome, left, circular) : "not_checked");
+    out.set(keyOf(c.at), outcome.ok ? trustOfCell(c, book, outcome, worked, circular) : "not_checked");
   }
   return out;
 }

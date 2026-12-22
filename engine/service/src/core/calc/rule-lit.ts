@@ -7,6 +7,7 @@ import { parseA1, quoteSheet, type CellAt, type RangeAt, type RuleTest, type She
 import { printWith, refText, tokenizeFormula, translateFormula } from "../formula/index.ts";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
 import { keyOf } from "./cells.ts";
+import { crumbsOf } from "./last-sum.ts";
 import { writeCalcPackage } from "./package.ts";
 import { heldCell, readsWhole, testFormula } from "./rule-tests.ts";
 
@@ -96,6 +97,7 @@ export async function rulesLit(
   const asked = rules.map(probesOf);
   const none = rules.map(() => null);
   if (deadlineMs <= 0 || asked.every((p) => p === null)) return none;
+  const started = performance.now();
   const top = model.sheets.reduce((n, s) => Math.max(n, Number(s.key)), 0);
   const keyAt = (k: number): SheetKey => (top + k + 1) as SheetKey;
   const probes = asked.map((cells, k) => ({
@@ -103,14 +105,22 @@ export async function rulesLit(
     key: keyAt(k),
     cells: (cells ?? []).map((c) => ({ row: c.at.row, col: c.at.col, formula: c.formula })),
   }));
-  const pkg = writeCalcPackage(doc, model, { formulas: new Map(), probes });
-  const worked = await calculator.evaluate(pkg, deadlineMs);
+  const evaluated = (crumbs: ReadonlySet<string>): ReturnType<Calculator["evaluate"]> => {
+    const pkg = writeCalcPackage(doc, model, { formulas: new Map(), probes, crumbs });
+    return calculator.evaluate(pkg, deadlineMs - (performance.now() - started));
+  };
+  let worked = await evaluated(new Set());
   if (!worked.ok) return none;
+  // A test reads the 0 the cell holds, not the crumb its sum leaves.
+  const crumbs = new Set(crumbsOf(model, worked.values));
+  if (crumbs.size > 0) worked = await evaluated(crumbs);
+  if (!worked.ok) return none;
+  const { values } = worked;
   return rules.map((r, k): RuleLit | null => {
     const cells = asked[k];
     if (cells === null || cells === undefined) return null;
     const lit = cells.filter((p) => {
-      const v = worked.values.get(keyOf({ ...p.at, sheet: keyAt(k) }));
+      const v = values.get(keyOf({ ...p.at, sheet: keyAt(k) }));
       return (v?.kind === "bool" && v.b) || (v?.kind === "number" && v.n !== 0);
     });
     const empty = lit.filter((p) => isEmpty(r.sheet, p.held)).length;

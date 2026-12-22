@@ -1,6 +1,7 @@
 // The one way core/calc works a workbook out: the engine evaluates it once, and where a formula converts a text that
 // IronCalc may read otherwise than Excel (reading-pass.ts), the engine evaluates it again with Excel's reading of each
-// such text written in place of the conversion, until the texts settle or the deadline passes. The open check, a
+// such text written in place of the conversion, until the texts settle or the deadline passes. A book in which a sum
+// leaves a crumb Excel makes 0 is worked out again with that 0 (last-sum.ts). The open check, a
 // save's recalculation, the work-out of a file changed outside the tools and the session's check all evaluate here.
 import type {
   CalcOutcome,
@@ -12,11 +13,12 @@ import type {
 import type { SheetKey } from "@agentic-office/types";
 import type { CellModel, WorkbookModel } from "../sml/index.ts";
 import { writtenOver } from "./branches.ts";
-import { allCells, keyOf } from "./cells.ts";
+import { allCells, keyOf, sameValue } from "./cells.ts";
 import { bookFacts, formulaFacts } from "./features.ts";
+import { crumbsOf } from "./last-sum.ts";
 import { leftForExcel } from "./left-for-excel.ts";
 import { decideLookups } from "./lookup-order.ts";
-import { writeCalcPackage, type PackageEdits } from "./package.ts";
+import { NO_EDITS, writeCalcPackage, type PackageEdits } from "./package.ts";
 import {
   decidePass,
   probeFormula,
@@ -36,7 +38,14 @@ export interface BookEvaluation {
   readonly texts: readonly TextRead[];
   /** Those among unsupported that ao, not the engine, leaves for Excel, most by the values they read. */
   readonly left: ReadonlySet<string>;
+  /** The values with the crumbs of sums kept (last-sum.ts), as another program stores them; null where no sum left one. */
+  readonly crumbed: ReadonlyMap<string, EngineValue> | null;
 }
+
+/** Whether a cell stores the value the book is worked out to, or the one a program that keeps crumbs gives it. */
+export const stores = (c: CellModel, { outcome, crumbed }: Pick<BookEvaluation, "outcome" | "crumbed">): boolean =>
+  outcome.ok &&
+  (sameValue(outcome.values.get(keyOf(c.at)), c.cached) || sameValue(crumbed?.get(keyOf(c.at)), c.cached));
 
 /** Evaluations after the first, at most: each settles one more link of a chain of texts made from texts. */
 const MORE = 3;
@@ -61,7 +70,7 @@ const NOTHING_SENT: Sent = {
 };
 
 function packageOf(
-  { model, book }: BookReading,
+  { model, book, crumbs }: BookReading,
   d: Pick<PassDecision, "swaps" | "probes">,
 ): { readonly edits: PackageEdits; readonly sent: Sent } {
   const byCell = new Map<string, { cell: CellModel; swaps: Swap[] }>();
@@ -97,7 +106,7 @@ function packageOf(
   }
   const probeSheets = new Set(probes.map((p) => String(p.key)));
   return {
-    edits: { formulas, probes },
+    edits: { formulas, probes, crumbs },
     sent: { swaps: d.swaps, probes: d.probes, where, probeSheets },
   };
 }
@@ -150,11 +159,12 @@ function finish(
     texts: d.texts.filter((t) => !unsupported.has(t.at)),
     swaps: sent.swaps,
     left: new Set(left.keys()),
+    crumbed: null,
   };
 }
 
 /** What the texts of a book need read: its facts, the year a date reads in, and the plans read so far. */
-function readingOf(model: WorkbookModel): BookReading {
+function readingOf(model: WorkbookModel, crumbs: ReadonlySet<string>): BookReading {
   let probing = true;
   for (const c of allCells(model))
     if (c.formula?.functions.some((f) => COUNTS_SHEETS.has(f))) probing = false;
@@ -166,10 +176,11 @@ function readingOf(model: WorkbookModel): BookReading {
     forms: new Map(),
     places: new Places(model),
     probing,
+    crumbs,
   };
 }
 
-const NOTHING_READ: Omit<Worked, "outcome"> = { texts: [], swaps: new Map(), left: new Set() };
+const NOTHING_READ: Omit<Worked, "outcome"> = { texts: [], swaps: new Map(), left: new Set(), crumbed: null };
 const NO_DECISION: PassDecision = {
   swaps: new Map(),
   probes: [],
@@ -226,9 +237,8 @@ async function withTexts(
 }
 
 /**
- * The workbook worked out as Excel does, within `deadlineMs` in all: its texts read as Excel reads them, and each
- * lookup of the nearest value whose list does not settle the answer left out, one evaluation more telling where that
- * hangs on a value or a condition the formula works out.
+ * The workbook worked out as Excel does, within `deadlineMs` in all; where the time does not reach to working it out
+ * again without the crumbs of its sums, with them.
  */
 export async function evaluateBook(
   calculator: Calculator,
@@ -237,8 +247,36 @@ export async function evaluateBook(
   deadlineMs: number,
 ): Promise<BookEvaluation> {
   const started = performance.now();
-  const b = readingOf(model);
-  const pkg = writeCalcPackage(doc, model, undefined, b.book);
+  const crumbs = new Set<string>();
+  let worked = await evaluated(calculator, doc, model, crumbs, deadlineMs);
+  const crumbed = worked.outcome.ok ? worked.outcome.values : null;
+  for (let more = 0; more < MORE && worked.outcome.ok; more++) {
+    const found = crumbsOf(model, worked.outcome.values).filter((k) => !crumbs.has(k));
+    const time = deadlineMs - (performance.now() - started);
+    if (found.length === 0 || time <= 0) return worked;
+    for (const k of found) crumbs.add(k);
+    const again = await evaluated(calculator, doc, model, crumbs, time);
+    if (!again.outcome.ok) return worked;
+    worked = { ...again, crumbed };
+  }
+  return worked;
+}
+
+/**
+ * One working out, with 0 for the crumb of each cell of `crumbs`: its texts read as Excel reads them, and each lookup of
+ * the nearest value whose list does not settle the answer left out, one evaluation more telling where that hangs on a
+ * value or a condition the formula works out.
+ */
+async function evaluated(
+  calculator: Calculator,
+  doc: OpenDocument,
+  model: WorkbookModel,
+  crumbs: ReadonlySet<string>,
+  deadlineMs: number,
+): Promise<BookEvaluation> {
+  const started = performance.now();
+  const b = readingOf(model, crumbs);
+  const pkg = writeCalcPackage(doc, model, { ...NO_EDITS, crumbs }, b.book);
   const worked = await withTexts(calculator, doc, b, pkg, deadlineMs);
   const { outcome, texts, swaps } = worked;
   if (!outcome.ok) return worked;
@@ -264,5 +302,6 @@ export async function evaluateBook(
     outcome: { ...outcome, unsupported },
     texts: texts.filter((t) => !unsupported.has(t.at)),
     left: new Set([...worked.left, ...more.keys()]),
+    crumbed: null,
   };
 }
