@@ -254,12 +254,12 @@ export interface WordsOn {
 }
 
 /** The ⚑ of words in nearly the colour of a fill or background behind them, naming tx1 or bg1, whichever shows. */
-function unseen(ink: Ink, on: Paint, colors: ColorContext, fact: string): string | null {
+function unseen(ink: Ink, on: Paint, colors: ColorContext): string | null {
   if (on.rgb === null || on.from !== null || contrast(ink.rgb, on.rgb) >= UNSEEN) return null;
   const rgb = on.rgb;
   const drawn = (slot: "tx1" | "bg1"): string => drawColor({ slot, mods: [] }, colors).rgb;
   const shows = contrast(drawn("bg1"), rgb) > contrast(drawn("tx1"), rgb) ? "bg1" : "tx1";
-  return `⚑ ${fact}, too close for a viewer to read: write words ${shows} on ${shownOf(on)} in its line`;
+  return `⚑ a viewer can hardly read these words, in nearly the colour behind them: write \`words ${shows} on ${shownOf(on)}\` in its line`;
 }
 
 /**
@@ -284,7 +284,7 @@ export function colorFacts(
     const below = under(c, sf.slide, all, at, area, colors);
     const on = mine ?? below;
     const fact = `words ${words.inks.map((w) => w.said).join(", ")} on ${shownOf(on)}`;
-    const flag = unseen(main, on, colors, fact);
+    const flag = unseen(main, on, colors);
     const filled = mine !== null && p.fill !== "inherited";
     out.set(p, { fact, own: mine !== null, flag, words, on, under: below, filled });
   });

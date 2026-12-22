@@ -235,7 +235,7 @@ export function pastPlaceText(
   const rows = f.rows === null ? null : { n: f.rows, one: "row" };
   const half = line === null ? "half its rows on another slide" : "move half its rows to another slide";
   const size = sizeWords(f);
-  return `⚑ its foot runs ${inch(f.by)} in past ${f.slide ? "the slide's foot" : "its placeholder's"}, at y ${inch(f.foot)} in: ${keeps(size, rows, half, "it", line)}`;
+  return `⚑ the table's foot runs ${inch(f.by)} in past ${f.slide ? "the slide's foot" : "the foot of its place"}, at y ${inch(f.foot)} in: ${keeps(size, rows, half, "it", line)}`;
 }
 
 /**
@@ -257,9 +257,9 @@ export function overflowWays(
   return `: ${none}${keeps(size, paras, fewer, "its words", line)}`;
 }
 
-/** A value axis that starts above zero, the start of its flag's words for the tools and the folder alike. */
+/** A value axis that starts above zero, as a sentence of its own: how each reader mends it comes after. */
 export const aboveZero = (starts: string | null): string =>
-  `⚑ its value axis starts ${starts === null ? "above zero, as its bars are close in value" : `at ${starts}, not zero`}, so its bars' lengths overstate their differences`;
+  `⚑ the chart's scale starts ${starts === null ? "above zero, as its bars are close in value" : `at ${starts}, not at zero`}, so its bars look further apart than their numbers are`;
 
 /** A look flag's words. */
 function lookText(f: LookFlag): string {
@@ -283,7 +283,7 @@ function lookText(f: LookFlag): string {
     case "dense_pieces":
       return `⚑ its pieces' words are ${f.pt} pt, under the ${f.floor} pt a card's words take at the least: split the slide in two, or drop a row of pieces`;
     case "bare_axis":
-      return `⚑ its value axis shows bare numbers such as ${f.shows}: deck.chart's numberFormat on it gives them separators and a currency sign`;
+      return `⚑ the chart's scale shows bare numbers such as ${f.shows}: deck.chart's numberFormat on it gives them separators and a currency sign`;
     case "axis_above_zero":
       return `${aboveZero(f.starts)}: deck.chart's valueAxis {"min":0,"max":null} starts it at zero`;
     case "off_layout":

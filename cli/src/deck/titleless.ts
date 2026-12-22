@@ -5,7 +5,7 @@
 import { layoutOf, type DeckModel } from "@agentic-office/service/core/pml";
 
 export const NO_TITLE =
-  "⚑ no title: the outline, a list of the slides and a screen reader find none here; change `text box` to `title` on the line of the box that holds it, or write `title: words`";
+  "⚑ this slide has no title, so the outline, a list of the slides and a screen reader find none: change `text box` to `title` on the line of the box that holds it, or write `title: words`";
 
 const isTitle = (type: string | undefined): boolean => type === "title" || type === "ctrTitle";
 

@@ -36,11 +36,11 @@ const PAST = /(\d+\.\d\d) in past the (?:left|top|right|bottom) edge/gu;
 /** Words that run past the foot of the band they are drawn on (drawn.ts). */
 const PAST_BAND = /^words run (\d+\.\d\d) in past the foot of the band they are drawn on, /u;
 /** A table whose foot runs past its placeholder's or the slide's. */
-const PAST_PLACE = /^ *⚑ its foot runs (\d+\.\d\d) in past /u;
+const PAST_PLACE = /^ *⚑ the table's foot runs (\d+\.\d\d) in past /u;
 /** A placeholder that holds nothing, which a viewer sees as a gap or, in an editor, as its prompt. */
 const EMPTY = /^ *⚑ empty placeholder\b/u;
 /** Words drawn in nearly the colour behind them (behind.ts). */
-const UNSEEN = /^ *⚑ words .+, too close for a viewer to read: /u;
+const UNSEEN = /^ *⚑ a viewer can hardly read these words, /u;
 
 /** A picture on the slide masters past the slide's edge, or a slide's title or body running into it (master-met.ts). */
 const ON_MASTER = /^ *⚑ (?:it runs (\d+\.\d\d) in past the slide's|the words of .+ run into it: )/u;

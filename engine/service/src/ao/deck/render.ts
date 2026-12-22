@@ -115,9 +115,9 @@ export function flagLine(
   if (f.flag === "shrunk_small")
     return `⚑ shrunk to ${f.pct}%, so its smallest words are drawn at ${f.pt} pt: delete this line to draw it at full size`;
   if (f.flag === "bare_axis")
-    return `⚑ its value axis shows bare numbers such as ${f.shows}: write the values with separators and their sign`;
+    return `⚑ the chart's scale shows bare numbers such as ${f.shows}: write the values with separators and their sign`;
   if (f.flag === "axis_above_zero")
-    return `${aboveZero(f.starts)}: \`${AXIS_KEY}: 0 to auto\` under it starts it at zero`;
+    return `${aboveZero(f.starts)}: write \`${AXIS_KEY}: 0 to auto\` under it to start it at zero`;
   if (f.flag === "wide_column")
     return `⚑ column ${f.column}${f.header === "" ? "" : ` ("${cellText(f.header)}")`} is ${inch(f.w)} in wide for text ${inch(f.text)} in wide, the others about ${inch(f.others)} in`;
   if (f.flag === "departs") {
