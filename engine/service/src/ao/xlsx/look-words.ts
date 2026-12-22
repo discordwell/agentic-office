@@ -37,6 +37,8 @@ const SAME: readonly Form[] = [
   [like(`(?:${UPRIGHT}|align(?:ed)?) top|top[ -]aligned`), "vertical top"],
   [like(`${UPRIGHT} (?:middle|cent(?:er|re)(?:ed|d)?)|align(?:ed)? middle|middle[ -]aligned`), "vertical center"],
   [like(`(?:${UPRIGHT}|align(?:ed)?) bottom|bottom[ -]aligned`), "vertical bottom"],
+  [like(String.raw`(?:text )?(?:rotat(?:e|ed|ion)|turn(?:ed)?)(?: text)?:? (-?\d+)(?: ?°| ?deg(?:rees)?)?`), (m) => `rotate ${m[1] ?? ""}`],
+  [like("rotated? (?:text )?(up|down)(?:wards?)?"), (m) => (/up/iu.test(m[1] ?? "") ? "rotate 90" : "rotate -90")],
   [like("align(?:ed)? cent(?:er|re)(?:ed|d)?"), "align center"],
   [like("align(?:ed)? (left|right)"), (m) => `align ${m[1]?.toLowerCase() ?? ""}`],
   [like("(left|right)[ -]aligned"), (m) => `align ${m[1]?.toLowerCase() ?? ""}`],
@@ -70,7 +72,7 @@ const OFFICE =
 const faced = (m: RegExpExecArray): string[] => [`font ${m[1] ?? ""}`, ...(m[2] === undefined ? [] : [`size ${m[2]}`])];
 /** The words of format.md that stand as they are typed. */
 const SHOWN =
-  /^(?:bold|italic|underlined|struck through|wrap|plain|align (?:left|center|right)|(?:color|fill) [0-9a-f]{6}|(?:size|indent) \d+(?:\.\d+)?|no \w+(?: \w+)?|.*\bborders?\b.*)$/iu;
+  /^(?:bold|italic|underlined|struck through|wrap|plain|rotate -?\d+|align (?:left|center|right)|(?:color|fill) [0-9a-f]{6}|(?:size|indent) \d+(?:\.\d+)?|no \w+(?: \w+)?|.*\bborders?\b.*)$/iu;
 
 const read = (forms: readonly Form[], word: string): string[] | null => {
   for (const [form, shown] of forms) {

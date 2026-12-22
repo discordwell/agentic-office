@@ -163,6 +163,7 @@ const PROPS = [
   "strike",
   "font",
   "vertical",
+  "rotate",
 ] as const;
 
 function propsOf(t: FormatTargetInput): FormatProps | null {

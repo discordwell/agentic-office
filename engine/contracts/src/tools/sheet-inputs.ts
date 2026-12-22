@@ -304,6 +304,7 @@ const props = {
   strike: opt(z.boolean()),
   font: opt(z.string().min(1).max(31)),
   vertical: opt(z.enum(["top", "center", "bottom"])),
+  rotate: opt(z.number().int().min(-90).max(90)),
 };
 /** The widest column a width target sets, in characters, as Excel's widest column. */
 export const WIDEST_COLUMN = 255;

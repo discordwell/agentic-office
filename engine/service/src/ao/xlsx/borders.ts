@@ -52,7 +52,7 @@ export function borderTyped(word: string): string[] {
   const weights = parts.filter(isWeight);
   const colors = parts.map((p) => p.toUpperCase()).filter((p) => HEX.test(p));
   const known = sides.length + weights.length + colors.length + 1;
-  const filler = parts.filter((p) => ["and", "color"].includes(p)).length;
+  const filler = parts.filter((p) => ["and", "color", "all", "line", "lines"].includes(p)).length;
   if (known + filler !== parts.length || weights.length > 1 || colors.length > 1) return [word];
   const tail = suffix(weights[0] ?? "thin", colors[0] ?? null);
   return sides.length === 0 ? [`border${tail}`] : [...new Set(sides)].map((s) => `${s} border${tail}`);

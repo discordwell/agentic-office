@@ -247,6 +247,7 @@ const propsSchema = z.strictObject({
   strike: opt(z.boolean()),
   font: opt(z.string().min(1).max(31)),
   vertical: opt(z.enum(["top", "center", "bottom"])),
+  rotate: opt(z.number().int().min(-90).max(90)),
 });
 const widthSchema = z.union([z.number().min(1).max(255), z.literal("fit")]);
 const seriesSchema = z.strictObject({

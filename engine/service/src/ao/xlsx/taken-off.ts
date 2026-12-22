@@ -16,6 +16,8 @@ const NONE: { readonly [word: string]: string } = {
   strike: "struck",
   strikethrough: "struck",
   vertical: "vertical",
+  rotate: "rotate",
+  rotation: "rotate",
   "struck through": "struck",
   border: "border",
   borders: "border",
@@ -29,7 +31,7 @@ const NONE: { readonly [word: string]: string } = {
   "number format": "number",
 };
 /** The kinds a save takes off by the word alone, whatever the cells show. */
-const BY_WORD: readonly string[] = ["border", "bold", "italic", "underlined", "struck", "wrap", "color", "fill", "number", "vertical"];
+const BY_WORD: readonly string[] = ["border", "bold", "italic", "underlined", "struck", "wrap", "color", "fill", "number", "vertical", "rotate"];
 
 /** A kind as the word a look line has for it. */
 const wordOf = (kind: string): string => (kind === "struck" ? "struck through" : kind);

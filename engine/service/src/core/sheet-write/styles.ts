@@ -178,11 +178,14 @@ export class StyleWriter {
   }
 
   private aligned(x: El, props: FormatProps): El {
-    if ([props.align, props.wrap, props.indent, props.vertical].every((v) => v === undefined)) return x;
+    if ([props.align, props.wrap, props.indent, props.vertical, props.rotate].every((v) => v === undefined)) return x;
     let a = x.kids.find((k) => k.name === "alignment") ?? el("alignment");
     if (props.align !== undefined) a = withAttr(a, "horizontal", props.align);
     if (props.wrap !== undefined) a = withAttr(a, "wrapText", props.wrap ? "1" : null);
     if (props.vertical !== undefined) a = withAttr(a, "vertical", props.vertical === "bottom" ? null : props.vertical);
+    // ECMA-376 Part 1, 18.8.1: 0 to 90 turns the text up, and 91 to 180 turns it down by 90 less.
+    if (props.rotate !== undefined)
+      a = withAttr(a, "textRotation", props.rotate === 0 ? null : String(props.rotate > 0 ? props.rotate : 90 - props.rotate));
     if (props.indent !== undefined) {
       a = withAttr(a, "indent", props.indent > 0 ? String(props.indent) : null);
       // An indent is from a side: text aligned to neither is aligned left with it, as Excel's Increase Indent does.

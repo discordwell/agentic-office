@@ -28,7 +28,7 @@ const WIDTH =
 const PLAINLY =
   /^(?:(?:fill|color) [0-9A-F]{6}|align (?:left|center|right)|vertical (?:top|center|middle)|like (?:\S+!)?[A-Z]{1,3}\d+|number \S*[#0@%]\S*|(?:top|bottom) border.*|border (?:thin|medium|thick|double).*)$/iu;
 /** Words of a look that no save of a range writes as text: they are refused in format.md where it takes none. */
-const NEAR = /^(?:merged?|unmerged?|hidden|filter(?: buttons)?|autofilter|(?:height|width|rotate) \S+)$/iu;
+const NEAR = /^(?:merged?|unmerged?|hidden|filter(?: buttons)?|autofilter|(?:height|width) \S+|shrink to fit|(?:super|sub)script|double underlined?|align(?:ed)? justif(?:y|ied)|merge across)$/iu;
 
 const partsOf = (words: string): string[] => words.split(" · ").map((w) => w.trim());
 const isLook = (word: string): boolean =>

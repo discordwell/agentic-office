@@ -24,7 +24,7 @@ export const kindOf = (word: string): string => borderKind(word) ?? word.split("
 
 /** The words a save takes off only by their name: those of SHOWN_ONLY, a border's and an alignment. */
 export const byName = (word: string): boolean =>
-  SHOWN_ONLY.test(word) || isBorder(word) || kindOf(word) === "align" || kindOf(word) === "vertical";
+  SHOWN_ONLY.test(word) || isBorder(word) || kindOf(word) === "align" || kindOf(word) === "vertical" || kindOf(word) === "rotate";
 
 /** Whether a look's words hold `word`; `border` alone is any line on every side, whatever its weight and colour. */
 const shows = (words: readonly string[], word: string): boolean =>

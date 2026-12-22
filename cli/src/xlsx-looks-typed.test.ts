@@ -49,6 +49,7 @@ function lookOfB2(file: string): Record<string, unknown> {
     across: align.horizontal,
     upright: align.vertical,
     wrap: align.wrap,
+    turned: align.rotation,
   };
 }
 
@@ -59,6 +60,9 @@ const CASES: readonly (readonly [string, Record<string, unknown>, string])[] = [
   ["strikethrough", { struck: true }, "struck through"],
   ["vertical top", { upright: "top" }, "vertical top"],
   ["align middle", { upright: "center" }, "vertical center"],
+  ["rotated 90 degrees", { turned: 90 }, "rotate 90"],
+  ["rotate -45", { turned: 135 }, "rotate -45"],
+  ["all borders", {}, "border"],
   ["font size 14", { size: 14 }, "size 14"],
   ["bold, centered", { bold: true, across: "center" }, "bold · align center"],
   ["bold and italic", { bold: true, italic: true }, "bold · italic"],
@@ -84,7 +88,7 @@ describe("a look line of format.md", () => {
   it("takes a font, a line under and a place in the row off again as their words go", async () => {
     const file = await ledger();
     const plain = lookOfB2(file);
-    expect((await looked(file, "B1:B3: font Georgia · underlined · struck through · vertical top · bold")).exit).toBe(0);
+    expect((await looked(file, "B1:B3: font Georgia · underlined · struck through · vertical top · rotate 90 · bold")).exit).toBe(0);
     const text = readFileSync(formatFile(file), "utf8");
     writeFileSync(formatFile(file), text.replace(/^B1:B3: .*$/mu, "B1:B3: bold"));
     const s = await runAo(["save", file], NO_RENDERER);

@@ -332,6 +332,8 @@ export interface FormatProps {
   readonly font?: string;
   /** Where the text stands in a row taller than it; "bottom" is Excel's own. */
   readonly vertical?: "top" | "center" | "bottom";
+  /** The degrees the text is turned up from level, down below 0; 0 is level. */
+  readonly rotate?: number;
 }
 /** A column width in Excel's unit, characters of the default font's digit; "fit": as wide as the range's cells show. */
 export type ColumnWidth = number | "fit";

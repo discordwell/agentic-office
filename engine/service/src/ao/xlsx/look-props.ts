@@ -17,7 +17,7 @@ export const AS_WRITTEN: readonly string[] = ["size", "indent", "border", "under
 
 /** Every word a look line takes, as a refusal lists them. */
 const WORDS =
-  "number, bold, italic, underlined, struck through, color, fill, align, vertical, wrap, size, font, indent, border, top border, bottom border, plain, like, table";
+  "number, bold, italic, underlined, struck through, color, fill, align, vertical, rotate, wrap, size, font, indent, border, top border, bottom border, plain, like, table";
 
 const noIndent = (word: string): string =>
   `"${word}" is no indent Excel takes: an indent is a whole number of steps, as \`indent 2\``;
@@ -54,7 +54,10 @@ export function propOf(word: string, on: boolean, props: Props): string | null {
     if (on && !/^(?:top|center|bottom)$/u.test(value)) return `"${word}" is no place in a row: write vertical top, center or bottom`;
     props.vertical = on ? (value as "top" | "center" | "bottom") : "bottom";
   }
-  else if (head === "color" || head === "fill") {
+  else if (head === "rotate") {
+    if (on && !(/^-?\d+$/u.test(value) && Math.abs(Number(value)) <= 90)) return `"${word}" is no turn Excel gives a text: write rotate 90 for up, rotate -90 for down, or the degrees between`;
+    props.rotate = on ? Number(value) : 0;
+  } else if (head === "color" || head === "fill") {
     if (on && !HEX.test(value)) return `"${word}" needs a colour as six hex digits, ${head} RRGGBB`;
     props[head] = on ? value.toUpperCase() : null;
   } else if (head === "align") {
