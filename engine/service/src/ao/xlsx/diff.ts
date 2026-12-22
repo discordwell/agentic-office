@@ -33,7 +33,7 @@ import { headedLefts, headings, parseSheet, type Parsed } from "./parse.ts";
 import { rowDoubt, rowNumbers } from "./row-numbers.ts";
 import { pastInserts, readAsNew, rowInserts } from "./past-inserts.ts";
 import { underNoInsert } from "./no-insert.ts";
-import { onNewRows, type NewRow } from "./plus-rows.ts";
+import { newRowsNote, onNewRows, type NewRow } from "./plus-rows.ts";
 import {
   blockAbove,
   lineLeft,
@@ -282,8 +282,7 @@ export function sheetEdits(
       run.push(p);
       continue;
     }
-    // A note under a `+ |` line is that new row's, unless it names the row above, whose notes it may have pushed down.
-    if (p.kind === "note" && run.length > 0 && p.row !== lastRow) {
+    if (p.kind === "note" && run.length > 0 && newRowsNote(p.row, lastRow, run.length, base)) {
       held.push([p, run.length]);
       continue;
     }

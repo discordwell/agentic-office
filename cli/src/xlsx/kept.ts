@@ -156,7 +156,7 @@ function sheetKept(x: {
   const [lines, parsed] = [x.now.replace(/\n$/u, "").split("\n"), parseSheet(x.now)];
   const { fills } = newLinesOf(parsed, was, lines);
   const made = moves(x.sent, was.name);
-  const wrote: Wrote = { path, sheet: was.name, lines, parsed, fills, keep, made, problems, refused: x.sent.refused, laid };
+  const wrote: Wrote = { path, sheet: was.name, lines, parsed, fills, keep, made, problems, refused: x.sent.refused, was, laid };
   const news = newKept(wrote);
   const { agent, kept } = agentLines(wrote, news.notes);
   for (const [key, text] of news.cells) if (!agent.has(key)) agent.set(key, text);

@@ -6,11 +6,22 @@ import { blockOf } from "./blocks.ts";
 import { problem, type Ctx } from "./diff-ctx.ts";
 import type { PlusRun, SheetEdit, TypedCell } from "./edits.ts";
 import type { Parsed } from "./parse.ts";
-import { cellKey } from "./sheet.ts";
+import { cellKey, type SheetLayout } from "./sheet.ts";
 import { typed } from "./text.ts";
 
 export type NewRow = Extract<Parsed, { kind: "new_row" }>;
 type NewCell = Extract<SheetEdit, { kind: "set" }>;
+
+/**
+ * Whether a note line under `count` `+ |` lines below row `after` is a new row's. One that names the row above is that
+ * row's, whose notes the lines may have pushed down, and one that names any other row the folder shows is that row's,
+ * as at the end of a file that ends in new rows; but a number the new rows take is the new row's.
+ */
+export function newRowsNote(row: number, after: number | null, count: number, base: SheetLayout): boolean {
+  if (row === after) return false;
+  const own = after !== null && row > after && row <= after + count;
+  return own || (blockOf(base.blocks, row) === undefined && !base.loose.has(row));
+}
 
 /** The rows of `run`, the lines of a run of `+ |` lines, `all`, that fit their block, below row `after`; false when it inserts none. */
 export function onNewRows(c: Ctx, run: readonly NewRow[], after: number | null, all: readonly NewRow[]): boolean {

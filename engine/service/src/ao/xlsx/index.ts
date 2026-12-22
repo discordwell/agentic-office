@@ -54,6 +54,7 @@ export { writtenCells } from "./written-cells.ts";
 export { plusFormulas, runCell, runOf } from "./plus-formulas.ts";
 export { countLooks } from "./count-looks.ts";
 export { saidAgain } from "./said-again.ts";
+export { newRowsNote } from "./plus-rows.ts";
 export { aboveYields } from "./row-below.ts";
 export { addressed, insertAt, keptAt, newCellAt, newRowAt, STILL_LINE, stillLine } from "./kept-at.ts";
 export { keyed, newLinesOf, type NewLines } from "./new-lines.ts";

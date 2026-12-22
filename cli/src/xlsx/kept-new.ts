@@ -12,6 +12,7 @@ import {
   mapped,
   newCellAt,
   newRowAt,
+  newRowsNote,
   noteKey,
   rowKey,
   type NewLines,
@@ -40,7 +41,8 @@ export interface Wrote {
   readonly made: readonly SheetEdit[];
   readonly problems: readonly Problem[];
   readonly refused: Sent["refused"];
-  /** The sheet as the save left it. */
+  /** The sheet as it was laid out, and as the save left it. */
+  readonly was: SheetLayout;
   readonly laid: SheetLayout;
 }
 
@@ -102,7 +104,7 @@ function runsOf(w: Wrote): Run[] {
       if (run === null) out.push((run = { after: last, rows: [] }));
       run.rows.push({ p, notes: [] });
     } else if (p.kind === "note" && run !== null) {
-      if (p.row !== last) run.rows.at(-1)?.notes.push(p);
+      if (newRowsNote(p.row, last, run.rows.length, w.was)) run.rows.at(-1)?.notes.push(p);
     } else run = null;
     if (p.kind === "row" && !w.fills.has(p.line)) last = Math.max(last ?? 0, p.row);
   }
