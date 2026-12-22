@@ -55,15 +55,15 @@ describe("a line refused in another file of the folder", () => {
       /\{\w{6}\} is a paragraph of body\.md, and a save moves none to another file: write this line with \[section 1 · header\] and no anchor\./u,
     );
     expect(first.text).toContain(`write instead: [section 1 · header] ${text}`);
-    // The folder is as the agent left it. Without its anchor the line is refused for its tag, and still not lost.
+    // The folder is as the agent left it. Without its anchor the line is refused for its style, and still not lost.
     const typed = readFileSync(head, "utf8");
-    writeFileSync(head, typed.replace(new RegExp(`^\\{\\w+\\} (?=${text})`, "mu"), ""));
+    writeFileSync(head, typed.replace(new RegExp(`^\\{\\w+\\} (?=${text})`, "mu"), "[Quay Notice] "));
     const second = await runAo(["save", file], {});
-    expect(second.text).toContain("the line's tag would read");
+    expect(second.text).toContain("[Quay Notice] is no word a header's or footer's line takes");
     expect(words(file)).toEqual([...WORDS, "Bring your best cup."]);
     // Once the line can be saved, its paragraph goes, though the agent took it out two saves before.
     expect(bodyLines(file).join("\n")).not.toContain(text);
-    writeFileSync(head, readFileSync(head, "utf8").replace(new RegExp(`^(?=${text})`, "mu"), PLACE));
+    writeFileSync(head, readFileSync(head, "utf8").replace(new RegExp(`^\\[Quay Notice\\] (?=${text})`, "mu"), PLACE));
     const third = await runAo(["save", file], {});
     expect(third.exit, third.text).toBe(0);
     expect(words(file, HEAD)).toEqual(["Page head", text]);
