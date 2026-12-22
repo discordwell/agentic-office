@@ -1,8 +1,9 @@
 // Bold and italic added to or taken from words a line keeps, the `**` and `*` it gains or loses on them, as
 // doc.format calls on the base's words. They go before the line's word edit, which then finds its kept words marked
-// as it gives them. The words kept are the line's head and tail that read as before.
+// as it gives them.
 import type { InlineToken, Mark } from "@agentic-office/contracts";
 import { escapeAll, parseInline, tokensMatchText } from "@agentic-office/contracts/marks";
+import { wordDiff } from "@agentic-office/service/core/ops";
 import { change, q, type At, type Change } from "./change.ts";
 
 interface Units {
@@ -28,16 +29,16 @@ interface Run {
   readonly on: boolean;
 }
 
+/** Where each unit of the text `a` stands in `z`, for the words an edit from one to the other keeps (core/ops). */
+function keptIn(a: string, z: string): ReadonlyMap<number, number> {
+  const { kept } = wordDiff(a, 0, z, true);
+  return new Map(kept.flatMap((k) => [...k.docText.split("").keys()].map((c) => [k.doc + c, k.given + c] as const)));
+}
+
 /** The runs of the base's kept units whose `mark` the line turns on or off, each with what it turns it to. */
-function runsOf(before: Units, after: Units, mark: Mark): Run[] {
-  const [a, z] = [before.text, after.text];
-  let head = 0;
-  while (head < a.length && head < z.length && a[head] === z[head]) head++;
-  let tail = 0;
-  while (tail < Math.min(a.length, z.length) - head && a.at(-1 - tail) === z.at(-1 - tail)) tail++;
+function runsOf(before: Units, after: Units, kept: ReadonlyMap<number, number>, mark: Mark): Run[] {
   const out: Run[] = [];
-  for (let k = 0; k < a.length; k++) {
-    const j = k < head ? k : k >= a.length - tail ? k + z.length - a.length : -1;
+  for (const [k, j] of kept) {
     const was = before.marks[k];
     const now = after.marks[j];
     if (was == null || now == null || was.includes(mark) === now.includes(mark)) continue;
@@ -75,7 +76,8 @@ function emphasisChanges(
   [before, after]: readonly [string, string],
 ): Change[] {
   const [b, n] = [unitsOf(before), unitsOf(after)];
-  const runs = (["b", "i"] as const).flatMap((m) => runsOf(b, n, m).map((r) => ({ ...r, m })));
+  const kept = keptIn(b.text, n.text);
+  const runs = (["b", "i"] as const).flatMap((m) => runsOf(b, n, kept, m).map((r) => ({ ...r, m })));
   if (runs.some((r) => cuts(b.text, r))) return [];
   return runs.map(({ from, to, on, m }) => {
     const words = b.text.slice(from, to);

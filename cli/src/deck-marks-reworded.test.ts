@@ -1,11 +1,11 @@
 // A line's words changed together with its bold or italic marks: words reworded inside a mark stay one run, as if typed
-// over in PowerPoint; and a mark typed on words their style makes bold already is written as the words alone, the
-// receipt saying the mark changes nothing.
+// over in PowerPoint; a line reworded and marked in one save takes both, whichever of its words stay; and a mark typed
+// on words their style makes bold already is written as the words alone, the receipt saying the mark changes nothing.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { DEFAULT_LIMITS, openPackage, partXml } from "@agentic-office/service/core";
-import { ao, edit, slidePath } from "./testing/deck-folder.ts";
+import { ao, edit, reread, slidePath } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
@@ -84,4 +84,15 @@ it("writes the words of a line whose style is bold already, and says its bold ma
   // The folder's lines are the file's, so the next save has nothing to write.
   expect(readFileSync(slidePath(file, 2), "utf8")).toContain("} High tides at the quay");
   expect((await ao("save", file)).text).toMatch(/^Nothing to save: /u);
+});
+
+it("writes a line reworded and marked in one save, a kept word among the changed ones too", async () => {
+  const file = await quay("Quay both.pptx");
+  const on = await reworded(file, "The harbour opens at nine", "**Our harbour opens by nine**");
+  expect([on.exit, on.runs.includes("Our harbour opens by nine|b")]).toEqual([0, true]);
+  const off = await reworded(file, "**Low water falls at noon**", "High water falls by noon");
+  expect([off.exit, off.runs.includes("High water falls by noon|")]).toEqual([0, true]);
+  const now = await reread(file, 2);
+  expect(now).toMatch(/• \*\*Our harbour opens by nine\*\*$/mu);
+  expect(now).toMatch(/• High water falls by noon$/mu);
 });
