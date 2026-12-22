@@ -1,16 +1,11 @@
-// A slide or a master read once for as long as every part it is read from stays as it was. A write makes a new draft
-// that shares each part it did not touch with the one before, so a deck read again after it reads what changed alone.
+// A slide, a master or a sheet read once for as long as every part it is read from stays as it was. A write makes a new
+// draft that shares each part it did not touch with the one before, so a file read again after it reads what changed alone.
 import type { OpenDocument, PackageRefusal } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
-import {
-  packagePart,
-  partKey,
-  relationshipsOf,
-  transitionalType,
-  type PackagePart,
-  type Relationship,
-} from "../opc/index.ts";
-import { lastSegment } from "../sml/kept-kinds.ts";
+import { transitionalType } from "./kind.ts";
+import { packagePart, relationshipsOf, type PackagePart } from "./package.ts";
+import { partKey } from "./part-name.ts";
+import type { Relationship } from "./relationships.ts";
 
 type Read<T> =
   | { readonly ok: true; readonly value: T }
@@ -37,13 +32,15 @@ const heldIn = (doc: OpenDocument, name: PartName): Held => ({
   rels: relationshipsOf(doc, name),
 });
 
+const typeOf = (r: Relationship): string => transitionalType(r.type).replace(/^.*\//u, "");
+
 /** `part` and every part its relationships lead to, but by those of the types in `past`. */
 function reached(doc: OpenDocument, part: PartName, past: ReadonlySet<string>): Held[] {
   const seen = new Set([partKey(part)]);
   const out = [heldIn(doc, part)];
   for (const h of out)
     for (const r of h.rels) {
-      if (r.part === null || past.has(lastSegment(transitionalType(r.type)))) continue;
+      if (r.part === null || past.has(typeOf(r))) continue;
       if (seen.has(partKey(r.part))) continue;
       seen.add(partKey(r.part));
       out.push(heldIn(doc, r.part));

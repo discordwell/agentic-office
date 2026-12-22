@@ -11,6 +11,7 @@ import {
   partBytes,
   partKey,
   partXml,
+  readOnce,
   relationshipsOf,
   transitionalType,
 } from "../opc/index.ts";
@@ -34,7 +35,6 @@ import {
 import type { DeckModel, ListStyle, MasterModel, SlideModel } from "./model.ts";
 import { readPieces } from "./pieces.ts";
 import { readPresentation, type PresentationRead } from "./presentation.ts";
-import { readOnce } from "./read-once.ts";
 import { readSlide } from "./slides.ts";
 import { readTableStyles } from "./table.ts";
 import { listStyle } from "./text.ts";

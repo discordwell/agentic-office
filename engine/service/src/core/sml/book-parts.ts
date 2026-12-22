@@ -11,6 +11,7 @@ import { lastSegment } from "./kept-kinds.ts";
 import { CM_IS_DYNAMIC, dynamicTest, type DynamicTest } from "./metadata.ts";
 import type { SharedStrings } from "./model.ts";
 import { readPersons } from "./notes.ts";
+import { once } from "./once.ts";
 import { NO_STRINGS, readSharedStrings } from "./strings.ts";
 import { dxfFacts, readStyles, type DxfFacts, type StylesRead } from "./styles.ts";
 import { kid } from "./xml.ts";
@@ -74,6 +75,13 @@ function savedByOf(doc: OpenDocument, meter: WorkMeter): BookParts["savedBy"] {
   return { app: text("Application"), version: text("AppVersion") };
 }
 
+const NOBODY: ReadonlyMap<string, string> = new Map();
+
+function looksOf(styles: XmlTokens | null, theme: XmlTokens | null): Pick<BookParts, "styles" | "dxfs"> {
+  const palette = paletteOf(styles, theme === null ? [] : themeColors(theme));
+  return { styles: readStyles(styles, palette), dxfs: dxfFacts(styles, palette) };
+}
+
 export function readBookParts(
   doc: OpenDocument,
   main: PartName,
@@ -87,11 +95,8 @@ export function readBookParts(
   const strings = tokensOf(doc, stringsPart, meter);
   if (!strings.ok) return strings;
   const theme = optional(doc, relOfType(rels, "theme")?.part, meter);
-  const palette = paletteOf(styles.value, theme === null ? [] : themeColors(theme));
-  const sst =
-    strings.value === null || stringsPart === null
-      ? NO_STRINGS
-      : readSharedStrings(strings.value, stringsPart);
+  const [t, sheet] = [strings.value, styles.value];
+  const sst = t === null || stringsPart === null ? NO_STRINGS : once(t, "strings", [stringsPart], () => readSharedStrings(t, stringsPart));
   if (typeof sst === "string")
     return { ok: false, refusal: { reason: "xml_malformed", detail: sst } };
   const metadata = optional(doc, relOfType(rels, "sheetMetadata")?.part, meter);
@@ -99,11 +104,10 @@ export function readBookParts(
   return {
     ok: true,
     value: {
-      styles: readStyles(styles.value, palette),
-      dxfs: dxfFacts(styles.value, palette),
+      ...(sheet === null ? looksOf(sheet, theme) : once(sheet, "looks", [theme], () => looksOf(sheet, theme))),
       strings: sst,
-      dynamic: metadata === null ? CM_IS_DYNAMIC : dynamicTest(metadata),
-      persons: persons === null ? new Map() : readPersons(persons),
+      dynamic: metadata === null ? CM_IS_DYNAMIC : once(metadata, "dynamic", [], () => dynamicTest(metadata)),
+      persons: persons === null ? NOBODY : once(persons, "persons", [], () => readPersons(persons)),
       savedBy: savedByOf(doc, meter),
       modeled: [stylesPart, stringsPart].filter((p): p is PartName => p !== null),
     },

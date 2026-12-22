@@ -162,10 +162,18 @@ function layoutWords(l: SheetDiff["layout"][number]): string[] {
 }
 
 type Insert = Extract<SheetDiff["structure"][number]["op"], { op: "insert" }>;
-const insertsOf = (d: SheetDiff): { readonly op: Insert; readonly first: number }[] =>
-  d.structure.flatMap((s) =>
-    s.op.op === "insert" && s.first !== null ? [{ op: s.op, first: s.first }] : [],
-  );
+interface Inserted {
+  readonly op: Insert;
+  readonly first: number;
+}
+const INSERTS = new WeakMap<SheetDiff, readonly Inserted[]>();
+function insertsOf(d: SheetDiff): readonly Inserted[] {
+  const had = INSERTS.get(d);
+  if (had !== undefined) return had;
+  const all = d.structure.flatMap((s) => (s.op.op === "insert" && s.first !== null ? [{ op: s.op, first: s.first }] : []));
+  INSERTS.set(d, all);
+  return all;
+}
 
 function onInserted(d: SheetDiff, at: CellAt): boolean {
   return insertsOf(d).some(({ op, first }) => {
@@ -174,14 +182,14 @@ function onInserted(d: SheetDiff, at: CellAt): boolean {
   });
 }
 
-/** Each inserted line as one card value: what was typed into it, a number after its column's header. */
-function insertedValues(view: SheetView, d: SheetDiff): SheetCard["values"][number][] {
+/** The first `room` inserted lines, each as one card value: what was typed into it, a number after its column's header. */
+function insertedValues(view: SheetView, d: SheetDiff, room: number): SheetCard["values"][number][] {
   const m = view.state.model;
   const out: SheetCard["values"][number][] = [];
   for (const { op, first } of insertsOf(d)) {
     const sheet = sheetOf(m, op.sheet);
     if (sheet === undefined) continue;
-    for (let n = first; n < first + op.count; n++) {
+    for (let n = first; n < first + op.count && out.length < room; n++) {
       const typed = d.cells
         .filter(
           (c: CellChange) =>
@@ -233,9 +241,10 @@ function valuesOf(view: SheetView, d: SheetDiff): SheetCard["values"][number][] 
         why: c.why === "set" ? "set" : total ? "total" : "recalculated",
       } as const;
     });
+  const set = own.filter((v) => v.why === "set");
   return [
-    ...own.filter((v) => v.why === "set"),
-    ...insertedValues(view, d),
+    ...set,
+    ...insertedValues(view, d, VALUES - set.length),
     ...own.filter((v) => v.why !== "set"),
   ].slice(0, VALUES);
 }

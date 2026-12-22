@@ -8,6 +8,7 @@ import {
   packageConformance,
   packageKind,
   partKey,
+  readOnce,
   relationshipsOf,
   transitionalType,
 } from "../opc/index.ts";
@@ -30,6 +31,7 @@ import type {
   WorkbookModel,
 } from "./model.ts";
 import { definedNames, sheetNames } from "./names.ts";
+import { once } from "./once.ts";
 import { mergeNotes, readComments, readThreaded } from "./notes.ts";
 import { areaOf } from "./page-settings.ts";
 import { NO_PRINT, pageOf, paperOf, titleColsOf, titleRowsOf } from "./print.ts";
@@ -100,6 +102,25 @@ function readOne(
       page: NO_PRINT,
     };
   if (typeof at === "string") return { reason: "missing_part", detail: at };
+  const beside = [entry.key, at.kind, book.strings, book.dxfs, book.persons, date1904];
+  const body = readOnce(doc, at.part, NONE_PAST, beside, () => {
+    const r = bodyOf(doc, at, entry.key, book, date1904, meter);
+    return "reason" in r ? { ok: false, refusal: r } : { ok: true, value: r };
+  });
+  return body.ok ? { entry, ...body.value } : body.refusal;
+}
+
+/** A sheet links to charts, tables and notes, and what it is read from is all of them. */
+const NONE_PAST: ReadonlySet<string> = new Set();
+
+function bodyOf(
+  doc: OpenDocument,
+  at: { readonly part: PartName; readonly kind: SheetKind },
+  key: SheetKey,
+  book: BookParts,
+  date1904: boolean,
+  meter: WorkMeter,
+): Omit<SheetRead, "entry"> | PackageRefusal {
   const t = tokensOf(doc, at.part, meter);
   if (!t.ok) return t.refusal;
   if (t.value === null)
@@ -107,7 +128,7 @@ function readOne(
   const rels = relationshipsOf(doc, at.part);
   const rel = (id: string) => rels.find((r) => r.id === id);
   const draft = readSheet(t.value, {
-    key: entry.key,
+    key,
     strings: book.strings,
     date1904,
     dxfs: book.dxfs,
@@ -121,7 +142,7 @@ function readOne(
     const table =
       tt.value === null || part == null
         ? null
-        : readTable(tt.value, part, entry.key, queryOf(doc, part, meter));
+        : readTable(tt.value, part, key, queryOf(doc, part, meter));
     if (typeof table === "string") return { reason: "xml_malformed", detail: table };
     if (table !== null) tables.push(table);
   }
@@ -130,12 +151,11 @@ function readOne(
     const x = r?.part == null ? null : tokensOf(doc, r.part, meter);
     return x?.ok === true && x.value !== null && r?.part != null ? read(x.value, r.part) : [];
   };
-  const legacy = notesOf("comments", (x, p) => readComments(x, p, entry.key));
+  const legacy = notesOf("comments", (x, p) => readComments(x, p, key));
   const threaded = notesOf("threadedComment", (x, p) =>
-    readThreaded(x, p, entry.key, book.persons),
+    readThreaded(x, p, key, book.persons),
   );
   return {
-    entry,
     part: at.part,
     kind: at.kind,
     draft,
@@ -189,6 +209,7 @@ export function readWorkbook(doc: OpenDocument, meter: WorkMeter = workMeter()):
     sheets.push(s);
   }
   const names = sheetNames(book.sheets);
+  const named = JSON.stringify(book.sheets.map((s) => [s.name, s.key]));
   const defined = definedNames(book.names, book.sheets, names);
   const tables = sheets.flatMap((s) => s.tables);
   const world: RefWorld = { names, order: book.sheets.map((s) => s.key), defined, tables };
@@ -216,7 +237,9 @@ export function readWorkbook(doc: OpenDocument, meter: WorkMeter = workMeter()):
     const pivots = kept
       .filter((k) => k.kind === "pivot_table")
       .flatMap((k) => k.occupies.filter((o) => o.sheet === s.entry.key).map((o) => o.range));
-    const built = buildCells(s.entry.key, s.draft.raw, names, parts.value.dynamic, pivots);
+    const built = once(s.draft, "cells", [parts.value.dynamic, named, JSON.stringify(pivots)], () =>
+      buildCells(s.entry.key, s.draft.raw, names, parts.value.dynamic, pivots),
+    );
     const d = s.draft;
     return {
       key: s.entry.key,
