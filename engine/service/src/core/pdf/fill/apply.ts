@@ -230,8 +230,8 @@ function overflowing(cx: FillContext, sent: readonly NoteStep[]): FillRefused | 
 /**
  * A printed note with no place on the line it marks, or none in the room of ruled lines that holds what it marks nor
  * beside it outside another such box: refused with how much of its text has room there, named by its item in the
- * batch, else by the batch's first. It offers the note on screen with its whole text first, fewer words only where they
- * lose nothing the note says, and the height of the page where a note that must be printed has room for all of it.
+ * batch, else by the batch's first. It offers what keeps the whole text first: the height of the page where it has room
+ * printed, as it was asked for, then the note on screen; fewer words last, only where they lose nothing the note says.
  */
 function unplacedRefusal(u: Unplaced["unplaced"], sent: readonly NoteStep[]): FillRefused {
   const where = u.room
@@ -246,7 +246,7 @@ function unplacedRefusal(u: Unplaced["unplaced"], sent: readonly NoteStep[]): Fi
   const spot =
     u.spot === null
       ? ""
-      : `; or, for a page read on paper, its whole text where the page has room, \`printed${ink} on page ${u.spot.page}, ${u.spot.percent}% down: ...\``;
+      : `its whole text where the page has room, begun with what it is about, \`printed${ink} on page ${u.spot.page}, ${u.spot.percent}% down: ...\`; or, for a page read on screen, `;
   return refused(
     {
       code: "invalid_input",
@@ -255,7 +255,7 @@ function unplacedRefusal(u: Unplaced["unplaced"], sent: readonly NoteStep[]): Fi
           path: `items[${i}].note`,
           problem: `has no room ${where}: about ${u.fits} of its ${u.of} characters fit there`,
           expected:
-            `the note without printed, as an icon whose whole text opens on screen; or, only where fewer words keep every date, amount and name it gives, its text in those fewer words${spot}`,
+            `${spot}the note without printed, as an icon whose whole text opens on screen; or, only where fewer words keep every date, amount and name it gives, its text in those fewer words`,
           didYouMean: null,
         },
       ],

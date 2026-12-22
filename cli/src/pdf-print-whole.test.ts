@@ -3,6 +3,8 @@
 // keep its whole text before fewer words, those only where they keep every date, amount and name. A page's printed
 // notes take its wider margin, below an earlier note there while they still start beside a line of their paragraph,
 // and the other margin only where a note has no place in the wider one.
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { removeCopies, written } from "./testing/files.ts";
@@ -50,6 +52,26 @@ describe("a printed note that has room on its line only under 8 pt", () => {
     expect(said).toMatch(
       /the note without printed, as an icon whose whole text opens on screen; .*only where fewer words keep every date, amount and name it gives/u,
     );
+  });
+});
+
+describe("a printed note with no room beside its line, on a page with room lower down", () => {
+  // Thirty lines run from edge to edge, and the page is empty under them.
+  const lines = Array.from({ length: 30 }, (_, k) => text(20, 740 - 14 * k, k === 12 ? `Gudgeon${"W".repeat(53)}` : "W".repeat(57)));
+  const words = "The 4 March list has 12 crews and no names: ask each for one by 9 April.";
+
+  it("is offered its whole text printed there first, then on screen, then fewer words, and the first is taken as offered", async () => {
+    const { file, said } = await saved(letterPage(lines), [`printed in green on page 1 "Gudgeon": ${words}`]);
+    expect(printedNotes(file)).toEqual([]);
+    const height =
+      /write its whole text where the page has room, begun with what it is about, `(printed in green on page 1, \d+% down: )\.\.\.`; or, for a page read on screen, the note without printed, as an icon whose whole text opens on screen; or, only where fewer words keep every date, amount and name it gives, its text in those fewer words instead/u.exec(
+        said,
+      )?.[1];
+    expect(height).toBeDefined();
+    const notes = join(`${file}.ao`, "notes.md");
+    writeFileSync(notes, readFileSync(notes, "utf8").replace('printed in green on page 1 "Gudgeon": ', height ?? ""));
+    expect((await runAo(["save", file], {})).text).not.toMatch(/Not written/u);
+    expect(printedNotes(file).map((n) => n.text)).toEqual([words]);
   });
 });
 
