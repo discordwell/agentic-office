@@ -5,6 +5,7 @@ export {
   changedSinceLines,
   commentLine,
   DATA_NOTICE,
+  everyPendingLine,
   headerLines,
   KIND_WORDS,
   metaItems,
@@ -18,6 +19,7 @@ export {
   textLine,
   turnLine,
   underLines,
+  type AuthorChanges,
 } from "./lines.ts";
 export { countsLine, headingLine, renderOutline } from "./outline.ts";
 export { partChangedLine, placeWords, storyAt } from "./places.ts";

@@ -123,7 +123,8 @@ function leaveOne(
   stamp: Stamp,
 ): { doc: OpenDocument; left: Omit<Left, "where">; unit: number; covers: readonly string[] } | string {
   const kind = KINDS[ask.kind];
-  const named = `${ask.author}'s pending ${ask.kind} "${firstWords(ask.text)}"`;
+  const quote = ask.text === "" ? "" : ` "${firstWords(ask.text)}"`;
+  const named = `${ask.author}'s pending ${ask.kind}${quote}`;
   if (kind === undefined)
     return `${named} cannot become a comment: only a pending insertion or deletion of words does; accept or reject it instead`;
   const all = revisionsOf(doc).entries;

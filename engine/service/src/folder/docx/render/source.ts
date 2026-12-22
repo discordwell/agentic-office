@@ -7,6 +7,7 @@ import type {
   InlineToken,
   Mark,
   OpenDocument,
+  PendingChange,
   ProjectedBlock,
   Projection,
   ProjectionHeader,
@@ -20,6 +21,7 @@ import { heightWord, type EquationPart } from "@agentic-office/contracts/marks";
 import {
   bordersText,
   cellFill,
+  changeCount,
   child,
   effectiveProps,
   contentsShown,
@@ -41,9 +43,11 @@ import {
   type WPara,
 } from "../../../core/index.ts";
 import { dateForms, slotsInUse, type DateForm } from "../../../core/constructs/index.ts";
+import type { AuthorChanges } from "@agentic-office/contracts/view";
 import { styleMarksOf } from "../../../core/marks/index.ts";
 import { fieldCopies } from "../../../core/ops/field-copy.ts";
 import { markLook } from "../../../core/projection/looks.ts";
+import { everyChange, type ShownStory } from "./changes.ts";
 import { equationShapes } from "./equations.ts";
 import type { SharedSpace } from "./look-words.ts";
 import { indentWords, ownLooksInto } from "./own-para.ts";
@@ -59,6 +63,10 @@ export interface FolderSource {
   readonly header: ProjectionHeader;
   /** Every block of every story, each story whole: the body, the headers and footers, the notes. */
   readonly blocks: readonly ProjectedBlock[];
+  /** The last section's changes, which no block lists. */
+  readonly end: readonly PendingChange[];
+  /** The file's tracked changes, each author's count, as a save's receipt counts them. */
+  readonly changes: readonly AuthorChanges[];
   /** Each paragraph's style's own marks, by the paragraph's anchor: the folder prints only marks beyond them. */
   readonly styleMarks: ReadonlyMap<AnchorId, readonly Mark[]>;
   /** The look of each paragraph style a body line has, by the name the projection gives it. */
@@ -186,6 +194,7 @@ export function folderSource(
   const styleListed = new Set<AnchorId>();
   const cells = new Map<AnchorId, TextBlock>();
   const equations = new Map<AnchorId, (readonly EquationPart[] | null)[]>();
+  const shownStories: ShownStory[] = [];
   let pointing: Pointing[] = [];
   let spans: FieldSpan[] = [];
   let copies: string[] = [];
@@ -196,11 +205,18 @@ export function folderSource(
       view.stories.find((s) => s.scope === scope)?.blocks.filter((b) => b.kind !== "cell") ?? [];
     if (shown.length !== p.blocks.length || !p.footer.complete)
       throw new Error(`the ${scope ?? "empty"} projection is not its story whole`);
-    const named = view.wdoc.stories.find((s) => s.scope === scope)?.named;
+    const story = view.wdoc.stories.find((s) => s.scope === scope);
+    const named = story?.named;
+    if (story !== undefined)
+      shownStories.push({
+        part: story.part,
+        named: story.named,
+        blocks: p.blocks,
+        sources: shown.map((s) => s.source),
+      });
     if (withFaces && scope === "body" && named !== undefined) {
       pointing = pointingOf(view.wdoc, named, p.blocks, shown);
       spans = spansOf(named, p.blocks, shown);
-      const story = view.wdoc.stories.find((s) => s.scope === scope);
       copies = story === undefined ? [] : [...fieldCopies(story, view.wdoc).keys()];
       const marks = p.blocks.flatMap((b, i) => {
         const s = shown[i]?.source;
@@ -259,6 +275,7 @@ export function folderSource(
   }
   const header = stories[0]?.header;
   if (header === undefined) throw new Error("a folder needs the body's projection");
+  const every = everyChange(shownStories, view.wdoc, header.editAuthor);
   const blocks = stories.flatMap((p) => p.blocks);
   // A style no line uses has its look read too: a row typed for it changes the style from that (diff/styles.ts).
   if (withFaces)
@@ -269,10 +286,18 @@ export function folderSource(
   const pageCount = storedPages(doc);
   return {
     header,
-    blocks:
-      inlines.size === 0 && cells.size === 0
-        ? blocks
-        : blocks.map((b) => withInline(cells.get(b.anchor) ?? b, inlines.get(b.anchor))),
+    blocks: blocks.map((b) =>
+      withChanges(
+        withInline(cells.get(b.anchor) ?? b, inlines.get(b.anchor)),
+        every.more.get(b.anchor),
+      ),
+    ),
+    end: every.end,
+    changes: [...changeCount(doc).authors].map(([author, n]) => ({
+      author,
+      n,
+      yours: author === header.editAuthor,
+    })),
     styleMarks,
     looks,
     tableBorders,
@@ -308,6 +333,13 @@ export function folderSource(
     ...(pageCount === null ? {} : { pageCount }),
   };
 }
+
+/** A block with the changes its line lists beside the projection's own. */
+const withChanges = (
+  b: ProjectedBlock,
+  more: readonly PendingChange[] | undefined,
+): ProjectedBlock =>
+  more === undefined || b.kind === "cell" ? b : { ...b, pending: [...(b.pending ?? []), ...more] };
 
 const withInline = (
   b: ProjectedBlock,

@@ -20,7 +20,7 @@ import type { FormatPlan } from "./format-plan.ts";
 import { resolveReplace, type ReplacePlan } from "./replace.ts";
 import { tableClash, tableTouches } from "./table-clash.ts";
 import type { TableInsertPlan } from "./table-insert.ts";
-import type { Context } from "./targets.ts";
+import { ownBy, type Context } from "./targets.ts";
 
 export type Plan =
   | ReplacePlan
@@ -328,14 +328,19 @@ export function planBatch(c: Context, ops: readonly Numbered[], ctx: ApplyContex
   return placedGaps(c, carried.plans, ctx, whole);
 }
 
+/** A break the turn itself put in and nobody has accepted: a tracked deletion takes it out whole, as Reject does. */
+const ownBreak = (t: DeletePlan["targets"][number], ctx: ApplyContext): boolean =>
+  t.para.pieces.length === 0 && t.para.mark?.kind === "ins" && ownBy(ctx.stamp)(t.para.mark);
+
 /**
  * A deleted break's header and footer references pass each later break the batch deletes too (drop.ts). Tracked, a
- * break that has to pass them on is refused: Word tracks no change of a section's header references.
+ * break that has to pass them on is refused, but the turn's own: Word tracks no change of a section's header
+ * references.
  */
 function carriedOn(c: Context, plans: readonly Plan[], ctx: ApplyContext): Planned {
   for (const p of plans)
     for (const t of p.k === "delete" && ctx.mode === "tracked" ? p.targets : [])
-      if (t.carry !== undefined)
+      if (t.carry !== undefined && !ownBreak(t, ctx))
         return {
           ok: false,
           reason: { code: "protected_part", anchor: t.target.anchor, part: "header" },

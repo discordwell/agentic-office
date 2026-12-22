@@ -14,7 +14,7 @@ import { HEADER_FOOTER_FILE, NOTES_FILE } from "../parse/file.ts";
 import { numberedComments } from "./attach.ts";
 import { bodyUnits, cellDefaults, markerDefaults, nestedTables } from "./body.ts";
 import { facesOf } from "./faces.ts";
-import { pendingOf } from "./holds.ts";
+import { manyOf, pendingOf } from "./holds.ts";
 import { factsOf, rowContent, type LineContext } from "./lines.ts";
 import { drawnParts, noteCounts, renderHeaderFooter, renderNotes } from "./notes.ts";
 import type { Properties } from "./properties.ts";
@@ -144,7 +144,8 @@ export function renderFolder(
     closing: sw.closing,
     voice: sw.voice,
     trackedBy: sw.trackedBy,
-    changes: pendingOf([...blocks.values()].map((b) => b.block)),
+    changes: [...pendingOf([...blocks.values()].map((b) => b.block)), ...src.end],
+    counted: src.changes,
     cites: sw.cites === true,
     dates: src.dates ?? [],
     sections: src.sections !== undefined,
@@ -195,6 +196,7 @@ export function renderFolder(
     shape: sw.shape,
     files,
     blocks,
+    ...(src.end.length === 0 ? {} : { end: src.end }),
     ownPages: src.ownPages,
     styleMarks: src.styleMarks,
     ...(src.pageCount === undefined ? {} : { pageCount: src.pageCount }),
@@ -235,6 +237,8 @@ function contextOf(src: FolderSource): LineContext {
     ...(src.rowHeights === undefined ? {} : { rowHeights: src.rowHeights }),
     nested: nestedTables(src.blocks.filter((b) => b.scope === "body")),
     ...(src.sections === undefined ? {} : { sections: src.sections }),
+    end: src.end,
+    many: src.changes.filter(manyOf),
   };
   return src.faces === undefined
     ? ctx

@@ -10,7 +10,7 @@ import type {
   TextBlock,
 } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
-import { rowAttach, rowKeys, textAttach } from "./attach.ts";
+import { endAttach, fixedAttach, rowAttach, rowKeys, textAttach } from "./attach.ts";
 import { ownWords } from "./faces.ts";
 import { END_LINE } from "../parse/line.ts";
 import {
@@ -162,13 +162,13 @@ export function bodyUnits(blocks: readonly ProjectedBlock[], ctx: LineContext): 
     }
     if (b.kind === "table" && table !== null && indent !== "") {
       table.placed.push({ anchor: b.anchor, offset: table.lines.length, block: b, cells: null });
-      table.lines.push(`{${b.anchor}} ${indent}${tableHead(b, ctx)}`);
+      table.lines.push(`{${b.anchor}} ${indent}${tableHead(b, ctx)}`, ...fixedAttach(b));
       continue;
     }
     table = null;
     if (b.kind === "table") {
       table = {
-        lines: [`{${b.anchor}} ${tableHead(b, ctx)}`],
+        lines: [`{${b.anchor}} ${tableHead(b, ctx)}`, ...fixedAttach(b)],
         placed: [],
         heading: null,
         table: true,
@@ -185,7 +185,7 @@ export function bodyUnits(blocks: readonly ProjectedBlock[], ctx: LineContext): 
       });
     } else if (b.kind === "opaque" || b.kind === "section_mark") {
       units.push({
-        lines: [fixedLine(b, ctx)],
+        lines: [fixedLine(b, ctx), ...fixedAttach(b)],
         placed: [{ anchor: b.anchor, offset: 0, block: b, cells: null }],
         heading: null,
         table: false,
@@ -210,17 +210,12 @@ function fixedLine(b: OpaqueBlock | SectionMark, ctx: LineContext): string {
     : `{${b.anchor}} [${section.words.join(" · ")}] ⟦section break · ${section.start}⟧`;
 }
 
-/** The last section ends with the body: its page setup goes on a line that holds no block. */
+/** The last section ends with the body: its page setup goes on a line that holds no block, its changes under it. */
 function endUnits(ctx: LineContext): Unit[] {
   const last = ctx.sections?.last;
-  return last === undefined
-    ? []
-    : [
-        {
-          lines: [`[${last.words.join(" · ")}] ${END_LINE}`],
-          placed: [],
-          heading: null,
-          table: false,
-        },
-      ];
+  const lines = [
+    ...(last === undefined ? [] : [`[${last.words.join(" · ")}] ${END_LINE}`]),
+    ...endAttach(ctx.end ?? [], ctx.many ?? []),
+  ];
+  return lines.length === 0 ? [] : [{ lines, placed: [], heading: null, table: false }];
 }

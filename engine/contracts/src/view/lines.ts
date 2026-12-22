@@ -124,8 +124,22 @@ export function pendingLine(p: PendingChange): string {
   const what = p.yours
     ? `your pending ${KIND_WORDS[p.kind]}, ${day(p.date)}`
     : `pending ${KIND_WORDS[p.kind]} by ${p.author === "" ? "no author" : p.author}, ${day(p.date)}`;
-  return p.text === "" ? `↳ ${what}` : `↳ ${what}: "${p.text}"`;
+  const says = [p.text === "" ? "" : `"${p.text}"`, p.what ?? ""].filter((s) => s !== "");
+  return says.length === 0 ? `↳ ${what}` : `↳ ${what}: ${says.join(" · ")}`;
 }
+
+/** How many tracked changes of one author a file holds. */
+export interface AuthorChanges {
+  readonly author: string;
+  readonly yours: boolean;
+  readonly n: number;
+}
+
+/** The line that stands for every ↳ line of one author, which one word on it accepts or rejects. */
+export const everyPendingLine = (a: AuthorChanges): string =>
+  a.yours
+    ? `↳ your pending: all ${a.n} changes`
+    : `↳ pending: all ${a.n} changes by ${a.author === "" ? "no author" : a.author}`;
 
 /** A thread on deleted words only: Word does not show it. */
 export const NOT_SHOWN = "on deleted words only, which Word does not show";

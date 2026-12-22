@@ -7,9 +7,9 @@
 export const identity = (raw: string): string =>
   raw
     .replace(/^(resolved|pending|accept) #/u, "comment #")
-    .replace(/^(accept|reject) /u, "pending ")
+    .replace(/^(accept|reject)(?=:? )/u, "pending")
     .replace(/^comment (?!#|on ")/u, "pending ")
-    .replace(/^your (accept|reject) /u, "your pending ");
+    .replace(/^your (accept|reject)(?=:? )/u, "your pending");
 
 /**
  * A pending change's ↳ line with no word of whose it is: "your pending deletion" and "pending deletion by Ann Lee" are
@@ -18,7 +18,8 @@ export const identity = (raw: string): string =>
  */
 export const authorless = (raw: string): string =>
   identity(raw)
-    .replace(/^your pending /u, "pending ")
+    .replace(/^your pending(?=:? )/u, "pending")
+    .replace(/^pending: all (\d+) changes by .+$/u, "pending: all $1 changes")
     .replace(/^pending ([^,:]+?) by .+?, (\d{4}-\d\d-\d\d|no date)(?=:|$)/u, "pending $1, $2");
 
 /**
@@ -26,4 +27,4 @@ export const authorless = (raw: string): string =>
  * line turned to "pending #" is not left as it was.
  */
 export const untouched = (now: string, base: string): boolean =>
-  now === base || (/^(your )?pending (?!#)/u.test(now) && authorless(now) === authorless(base));
+  now === base || (/^(your )?pending:? (?!#)/u.test(now) && authorless(now) === authorless(base));

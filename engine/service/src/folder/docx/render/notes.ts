@@ -12,7 +12,7 @@ import {
   parseInline,
   renderMarked,
 } from "@agentic-office/contracts/marks";
-import { textAttach } from "./attach.ts";
+import { fixedAttach, rowAttach, rowKeys, textAttach } from "./attach.ts";
 import {
   anchoredLines,
   blockContent,
@@ -114,7 +114,7 @@ export function renderHeaderFooter(
   const editable = parts.some((b) => "text" in b && b.editable.edit);
   const lines = editable ? [] : ["Headers and footers · read only: protected in this document"];
   const at = new Map<AnchorId, LineAt>();
-  const listed = new Set<never>();
+  const listed = rowKeys(parts);
   for (const b of parts) {
     const where = placeOf(b.scope, placement);
     if (editable && "text" in b && b.inCell === null) {
@@ -130,6 +130,8 @@ export function renderHeaderFooter(
     at.set(b.anchor, { file: "header-footer.md", line: lines.length + 1 });
     lines.push(editable ? `{${b.anchor}} ${content}` : `${where}: ${content}`);
     if ("text" in b) lines.push(...textAttach(b, listed));
+    else if (b.kind === "row") lines.push(...rowAttach(b, ctx.byAnchor, listed));
+    else if (b.kind !== "cell") lines.push(...fixedAttach(b));
   }
   return { text: lines.map((l) => `${l}\n`).join(""), at, editable };
 }

@@ -1,8 +1,9 @@
-// README.md's Holds line: what the body holds that is not plain text, each kind counted, and its pending changes
-// by author; and the counts the guide's other sentences are told by.
+// README.md's Holds line: what the body holds that is not plain text, each kind counted, and the file's pending
+// changes by author, as a save's receipt counts them; and the counts the guide's other sentences are told by.
 import type { PendingChange, ProjectedBlock, TextBlock } from "@agentic-office/contracts";
 import { boxState, equationForm, isEquation } from "@agentic-office/contracts/marks";
-import { plural } from "@agentic-office/contracts/view";
+import { plural, type AuthorChanges } from "@agentic-office/contracts/view";
+import { ownChanges } from "./changes.ts";
 
 const tokensOf = (b: ProjectedBlock): TextBlock["inline"] => ("text" in b ? b.inline : []);
 export const atoms = (blocks: readonly ProjectedBlock[], kind: string): number =>
@@ -37,33 +38,30 @@ const count = <B extends ProjectedBlock>(blocks: readonly B[], test: (b: B) => b
   blocks.filter(test).length;
 const construct = (c: string) => (b: ProjectedBlock) => b.kind === "opaque" && b.construct === c;
 
-/** Every pending change the blocks list, once each: text blocks', rows' and cells', by key. */
-export function pendingOf(body: readonly ProjectedBlock[]): PendingChange[] {
-  const all = body.flatMap((b): readonly PendingChange[] => {
-    if ("text" in b) return b.pending;
-    if (b.kind !== "row") return [];
-    const cells = b.grid.flatMap((c) => (c.pending === null ? [] : [c.pending]));
-    return [...b.pending, ...(b.after ?? []), ...cells];
-  });
-  return [...new Map(all.map((p) => [p.key, p])).values()];
+/** Every pending change the blocks list, once each: text blocks', rows' and cells', objects' and tables', by key. */
+export function pendingOf(blocks: readonly ProjectedBlock[]): PendingChange[] {
+  return [...new Map(blocks.flatMap(ownChanges).map((p) => [p.key, p])).values()];
 }
 
-function pendingWords(body: readonly ProjectedBlock[]): string[] {
-  const byAuthor = new Map<string, number>();
-  let yours = 0;
-  for (const p of pendingOf(body)) {
-    const who = p.author === "" ? "no author" : p.author;
-    if (p.yours) yours++;
-    else byAuthor.set(who, (byAuthor.get(who) ?? 0) + 1);
-  }
-  const words = [...byAuthor].map(([who, n]) => `${plural(n, "pending change")} by ${who}`);
-  return yours === 0 ? words : [...words, `${plural(yours, "pending change")} of yours`];
+/** So many changes of one author get one line that decides them all (body.ts endUnits). */
+export const manyOf = (a: AuthorChanges): boolean => a.n >= 5;
+
+/** The file's tracked changes, each author's count, the reader's own last. */
+function pendingWords(changes: readonly AuthorChanges[]): string[] {
+  return [...changes]
+    .sort((a, b) => Number(a.yours) - Number(b.yours))
+    .map((a) =>
+      a.yours
+        ? `${plural(a.n, "pending change")} of yours`
+        : `${plural(a.n, "pending change")} by ${a.author === "" ? "no author" : a.author}`,
+    );
 }
 
 /** What the body holds that is not plain text, each kind counted. */
 export function holdsLine(
   blocks: readonly ProjectedBlock[],
   notes: { readonly footnotes: number; readonly endnotes: number } | null,
+  changes: readonly AuthorChanges[],
 ): string {
   const body = blocks.filter((b) => b.scope === "body");
   const texts = body.filter((b): b is TextBlock => "text" in b);
@@ -97,7 +95,7 @@ export function holdsLine(
   ];
   const words = [
     ...items.filter(([n]) => n > 0).map(([n, one, many]) => plural(n, one, many)),
-    ...pendingWords(body),
+    ...pendingWords(changes),
   ];
   return `Holds: ${words.length === 0 ? "text only" : words.join(" · ")}`;
 }

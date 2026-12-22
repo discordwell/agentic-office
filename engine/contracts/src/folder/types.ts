@@ -25,6 +25,7 @@ import {
   type ProjectedBlock,
   type RunLook,
 } from "../projection.ts";
+import type { PendingChange } from "../pending.ts";
 import { AppliedSchema, type Applied } from "../receipt.ts";
 import {
   CapabilitySchema,
@@ -89,6 +90,8 @@ export interface FolderBase {
   readonly shape: FolderShape;
   readonly files: readonly FolderFile[];
   readonly blocks: ReadonlyMap<AnchorId, FolderBaseBlock>;
+  /** The changes the body's end lists, under no block: the last section's. */
+  readonly end?: readonly PendingChange[];
   /** Each block's content controls by tag, in order, where a save can fill one (fill_slot expressible). */
   readonly slots?: ReadonlyMap<AnchorId, readonly string[]>;
   /** Each caption directly above a table that does not keep with it, for a save that keeps it (ao, diff/captions.ts). */

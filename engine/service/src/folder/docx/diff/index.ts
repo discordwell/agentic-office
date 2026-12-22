@@ -15,6 +15,7 @@ import type {
 
 import { baseView, type BaseView } from "./base.ts";
 import { diffAttach } from "./attach.ts";
+import { readEvery } from "./attach-every.ts";
 import { keepCaptions } from "./captions.ts";
 import { Collect } from "./collect.ts";
 import { repairAnchors } from "./repair.ts";
@@ -140,7 +141,7 @@ export function diffFolder(
   const moved = movedLooks(base, styles);
   const view = { ...baseView(base), tracked, keptBefore, keptNow, movedLooks: moved };
   const editable = sw.notes === "edit" && sw.expressible.has("insert_note");
-  const names = nameNotes(view, typed, parsed, editable);
+  const names = nameNotes(view, readEvery(view, typed), parsed, editable);
   const out = new Collect(base.files.map((f) => f.path));
   const lists = sw.expressible.has("set_list");
   const now = lists ? listForms(view, names.lines, out.notes) : names.lines;

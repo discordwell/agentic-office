@@ -75,7 +75,9 @@ function reviewOp(
   const reads = (x: PendingChange): boolean => authorless(pendingLine(x).slice(2)) === words;
   const listed = listedUnder(view.base);
   const owner = base.owner === null ? undefined : view.base.blocks.get(base.owner)?.block;
-  const placed = owner === undefined ? [] : listed(owner).filter(reads);
+  // The body's last ↳ lines stand under its end's line, which is no block: the last section's changes.
+  const under = base.owner === null ? view.base.end : owner === undefined ? [] : listed(owner);
+  const placed = (under ?? []).filter(reads);
   const at = placed[nth];
   if (at !== undefined) return reviewOf(at, choice);
   if (placed.length > 0) return null;
@@ -101,6 +103,8 @@ function resolveOp(view: BaseView, id: string): DocOp | null {
  */
 function turned(view: BaseView, line: AttachLine, base: AttachEntry, nth: number): Asked {
   const fact = readAttach(line.raw);
+  // Told on each line of that author's (attach-every.ts).
+  if (fact.k === "every") return { k: "rides" };
   // A comment made the change it says is a save of its own (cli/src/take.ts), as it is written under its author.
   if (fact.k === "take" && base.raw.startsWith("comment #"))
     return cannotBuild(

@@ -1,9 +1,10 @@
 // What a save proves it left as it was, from v1's surface facts over every batch's receipt: a story or part is
-// unchanged only when every receipt proves it so. "Every other block" is said unless a table row or column came or
-// went, which changes its table, a page change took a table with it, which changes its rows' cells, or a receipt
-// formatted a block the document had that no line changed, as a new language of the document does the runs it re-marks:
-// a block that came or went moves the lines after it, which `rewritten` names, and changes no other block. A comment is
-// said only when its block did not change, nor, in a cell, its row or its table.
+// unchanged only when every receipt proves its bytes so, since a decided format change leaves a story's blocks alike.
+// "Every other block" is said unless a table row or column came or went, which changes its table, a page change took a
+// table with it, which changes its rows' cells, or a receipt formatted a block the document had that no line changed,
+// as a new language of the document does the runs it re-marks: a block that came or went moves the lines after it,
+// which `rewritten` names, and changes no other block. A comment is said only when its block did not change, nor, in a
+// cell, its row or its table.
 import type { Applied } from "@agentic-office/contracts";
 import type { FolderBase, FolderChange, Unchanged } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
@@ -34,7 +35,7 @@ export function unchangedOf(
   const facts = receipts.flatMap((r) => r.surfaces);
   const proven = (key: string): boolean =>
     facts.some((f) => surfaceKey(f.surface) === key) &&
-    facts.every((f) => surfaceKey(f.surface) !== key || f.state === "proven_unchanged");
+    facts.every((f) => surfaceKey(f.surface) !== key || (f.state === "proven_unchanged" && f.proof === "bytes_equal"));
   const stories = [
     ...new Set(facts.flatMap((f) => ("story" in f.surface ? [f.surface.story] : []))),
   ];

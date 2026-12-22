@@ -24,6 +24,8 @@ export interface PendingChange {
    * rest of the paragraph are known apart. Unset where they are not shown there as they stand.
    */
   readonly at?: number;
+  /** What a format change changes, as "left → centered · 11 pt → 14 pt". */
+  readonly what?: string;
 }
 export interface ProjectedComment {
   readonly key: CommentKey;
@@ -54,6 +56,7 @@ export const PendingChangeSchema: Schema<PendingChange> = z.strictObject({
   parts: opt(z.array(RevisionKeySchema)),
   carried: opt(z.literal(true)),
   at: opt(z.number().int().min(0)),
+  what: opt(z.string()),
 });
 export const ProjectedCommentSchema: Schema<ProjectedComment> = z.strictObject({
   key: CommentKeySchema,

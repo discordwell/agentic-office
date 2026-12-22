@@ -99,24 +99,11 @@ function readBack(r: Of<"core_fault">, back: string): string {
   return `once saved, ${read} (${back}), which is the save's fault and not the line's: put the line back as the file has it, or take it out if it is new, and tell the user what the save could not write.`;
 }
 
-/** The changes of a look, which the folder shows on no ↳ line: no save decides them. */
-const UNSHOWN: ReadonlySet<string> = new Set([
-  "format",
-  "paragraph_format",
-  "table_format",
-  "row_format",
-  "cell_format",
-  "grid_format",
-  "section_format",
-]);
-
 /** Another author's pending change in what the line rewrites, and the ↳ line that decides it, if one does. */
 function theirs(r: Of<"overlaps_foreign_revision">): string {
   const p = r.revision;
-  if (UNSHOWN.has(p.kind))
-    return `it would rewrite ${who(p.author)}'s pending ${KIND_WORDS[p.kind]}, which stays theirs and shows on no ↳ line, so no save can accept or reject it: ${LEAVE}, and tell the user it waits for them to decide in Word.`;
   if (p.kind !== "insertion")
-    return `it would rewrite a pending ${words(p.kind)} by ${who(p.author)}${p.text === "" ? "" : ` ("${p.text}")`}, which stays theirs: accept or reject that change on its ↳ line first, or ${LEAVE}.`;
+    return `it would rewrite a pending ${KIND_WORDS[p.kind]} by ${who(p.author)}${p.text === "" ? "" : ` ("${p.text}")`}, which stays theirs: accept or reject that change on its ↳ line first, or ${LEAVE}.`;
   const reject = pendingLine(p).replace(/^↳ pending /u, "↳ reject ");
   return `the words hold ${who(p.author)}'s pending insertion; to clear them too, reject it on its ↳ line in this save (or accept it, then the words are yours to delete): write ${reject}; or ${LEAVE}.`;
 }

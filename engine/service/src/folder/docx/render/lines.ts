@@ -6,13 +6,14 @@ import type {
   InlineToken,
   Mark,
   OpaqueBlock,
+  PendingChange,
   ProjectedBlock,
   RowBlock,
   SectionMark,
   TableBlock,
   TextBlock,
 } from "@agentic-office/contracts";
-import { plural } from "@agentic-office/contracts/view";
+import { plural, type AuthorChanges } from "@agentic-office/contracts/view";
 import type { AnchorId } from "@agentic-office/types";
 import type { CellForm, LineFaces } from "@agentic-office/contracts/folder";
 import { MERGED_ABOVE, readContent, readPlaced } from "../parse/line.ts";
@@ -47,6 +48,10 @@ export interface LineContext {
   readonly sections?: SectionLines;
   /** The style a cell paragraph of each marker key has with no tag (body.ts cellDefaults). */
   readonly cellDefaults?: ReadonlyMap<string, string>;
+  /** The last section's changes, listed at the body's end (changes.ts). */
+  readonly end?: readonly PendingChange[];
+  /** Each author of many changes, all of which one line there decides. */
+  readonly many?: readonly AuthorChanges[];
   /** The tables in a cell whose lines follow their row (body.ts nestedTables), and their rows. */
   readonly nested?: ReadonlySet<AnchorId>;
 }

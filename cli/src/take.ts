@@ -26,7 +26,7 @@ const COMMENT = /^(\s*↳ )comment (#\S+ by [\s\S]*)$/u;
 const TURNED = /^(\s*↳ )(pending|accept) (#\S+ by [\s\S]*)$/u;
 /** Another author's pending change's line, its kind, author, day and words, with "pending" or "comment". */
 const PENDING =
-  /^(\s*↳ )(pending|comment) ((?!#)\S.*?) by (.+), (\d{4}-\d{2}-\d{2}|no date)(?:: "([\s\S]*)")?$/u;
+  /^(\s*↳ )(pending|comment) ((?!#)\S.*?) by (.+), (\d{4}-\d{2}-\d{2}|no date)(?:: (?:"([\s\S]*)"|[\s\S]*))?$/u;
 
 /** A set-aside comment's ↳ line deleted beside a comment made its change: its number and words. */
 interface Dropped {

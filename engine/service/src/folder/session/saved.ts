@@ -151,7 +151,7 @@ async function readBack(
     const moved = rendered.header.draft !== a.receipts.at(-1)?.draft.after;
     // A person who committed after the apply moved the draft again: levelling answers for the blocks they changed,
     // and every other line is read back.
-    const decided = decidedOf(a.receipts, (x) => lineOfBlock(read.doc, rendered, x));
+    const decided = decidedOf(a.receipts, (x) => lineOfBlock(read.doc, rendered, x), read.doc.base);
     const person = moved ? personLines(read.doc, rendered) : new Set<string>();
     const blame = blameOf(read, plan, a.receipts, rendered);
     const taken: FolderNote[] = [];

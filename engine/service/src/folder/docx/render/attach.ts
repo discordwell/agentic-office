@@ -2,14 +2,17 @@
 // "comment" turned to "resolved", or a new "reply #3:" line, can name the thread. A row lists its own and its cells'
 // changes, then its cells' paragraphs' lines, as v1's grid read does.
 import type {
+  OpaqueBlock,
   PendingChange,
   ProjectedBlock,
   ProjectedComment,
   RowBlock,
+  SectionMark,
+  TableBlock,
   TextBlock,
 } from "@agentic-office/contracts";
 import type { FolderBase } from "@agentic-office/contracts/folder";
-import { NOT_SHOWN, pendingLine, struckSaid } from "@agentic-office/contracts/view";
+import { everyPendingLine, NOT_SHOWN, pendingLine, struckSaid, type AuthorChanges } from "@agentic-office/contracts/view";
 import type { CommentKey, RevisionKey } from "@agentic-office/types";
 import { readAside, readAsides } from "../../../core/bring/aside.ts";
 
@@ -219,6 +222,9 @@ const textUnder = (b: TextBlock, listed: ReadonlySet<RevisionKey>): Under[] => [
   ...b.comments,
 ];
 
+/** A table's own, a section break's or an object's: the changes the folder's source put on it (changes.ts). */
+const fixedUnder = (b: TableBlock | SectionMark | OpaqueBlock): readonly PendingChange[] => b.pending ?? [];
+
 /** A row's: rows left out before it, its own and its cells' changes, its paragraphs', rows left out after it. */
 function rowUnder(
   row: RowBlock,
@@ -229,7 +235,9 @@ function rowUnder(
   const paras = row.cells
     .flat()
     .map((a) => byAnchor.get(a))
-    .flatMap((b) => (b !== undefined && "text" in b ? textUnder(b, listed) : []));
+    .flatMap((b): readonly Under[] =>
+      b === undefined ? [] : "text" in b ? textUnder(b, listed) : b.kind === "opaque" ? fixedUnder(b) : [],
+    );
   return [
     ...row.pending.filter((p) => !own.has(p.key)),
     ...gridChanges(row),
@@ -252,6 +260,16 @@ export function rowAttach(
   return rowUnder(row, byAnchor, listed).map(attachLine);
 }
 
+/** The ↳ lines of a table's line, a section break's or an object's. */
+export const fixedAttach = (b: TableBlock | SectionMark | OpaqueBlock): string[] =>
+  fixedUnder(b).map(attachLine);
+
+/** The ↳ lines of the body's end: the last section's changes, then one line for all of each author's `many`. */
+export const endAttach = (end: readonly PendingChange[], many: readonly AuthorChanges[]): string[] => [
+  ...end.map(attachLine),
+  ...many.map((a) => ATTACH + everyPendingLine(a)),
+];
+
 const listings = new WeakMap<FolderBase, (b: ProjectedBlock) => PendingChange[]>();
 
 /**
@@ -270,7 +288,9 @@ export function listedUnder(base: FolderBase): (b: ProjectedBlock) => PendingCha
       ? textUnder(b, listed)
       : b.kind === "row"
         ? rowUnder(b, byAnchor, listed)
-        : []
+        : b.kind === "cell"
+          ? []
+          : [...fixedUnder(b)]
     ).filter(isPending);
   listings.set(base, of);
   return of;

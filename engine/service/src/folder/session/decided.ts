@@ -2,9 +2,12 @@
 // A reject changes its line, which the agent left as it was, so such a line reads back as the decision's text; a row
 // whose cell it changed, and a block it added or took out, are left out. A decision the save's text follows on its
 // line (plan/decided.ts) leaves the line as the agent wrote it, which reads back so; a comment written after the
-// decisions (plan/restored.ts) leaves the line's text as they left it.
-import type { Applied } from "@agentic-office/contracts";
-import type { AnchorId } from "@agentic-office/types";
+// decisions (plan/restored.ts) leaves the line's text as they left it. The reject of a format change leaves the text and
+// takes the look back, which the receipt's changed blocks do not name: its line is the one the base lists it under.
+import type { Applied, ProjectedBlock } from "@agentic-office/contracts";
+import type { FolderBase } from "@agentic-office/contracts/folder";
+import type { AnchorId, RevisionKey } from "@agentic-office/types";
+import { ownChanges } from "../docx/render/changes.ts";
 
 /** A decided block's match text before its decisions and after them. */
 export interface DecidedText {
@@ -19,16 +22,32 @@ export interface Decided {
   readonly lines: ReadonlySet<string>;
 }
 
+/** The block of the base each change the folder lists stands under, by the change's key. */
+function listing(base: FolderBase): Map<RevisionKey, ProjectedBlock> {
+  const out = new Map<RevisionKey, ProjectedBlock>();
+  for (const { block } of base.blocks.values()) for (const p of ownChanges(block)) out.set(p.key, block);
+  return out;
+}
+
 /** `lineOf`: the anchor of the line a block shows on, a cell's paragraph by its row's. */
 export function decidedOf(
   receipts: readonly Applied[],
   lineOf: (anchor: AnchorId) => AnchorId,
+  base: FolderBase,
 ): Decided {
   const texts = new Map<string, DecidedText>();
   const lines = new Set<string>();
   const edited = new Set<string>();
+  const under = listing(base);
   for (const r of receipts) {
     const review = r.asked.some((a) => a.kind === "review_revisions");
+    for (const d of r.decisions) {
+      const block = d.choice === "reject" ? under.get(d.key) : undefined;
+      if (block === undefined) continue;
+      const line = lineOf(block.anchor);
+      if (line !== block.anchor || !("text" in block)) lines.add(line);
+      else if (!texts.has(line)) texts.set(line, { before: block.text, after: block.text });
+    }
     for (const u of r.changed) {
       const line = lineOf(u.anchor);
       if (!review) {

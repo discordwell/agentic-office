@@ -9,7 +9,14 @@ export type AttachFact =
       readonly kind: string;
       readonly author: string | null;
       readonly date: string;
+      /** The words it is on; null where it names none, and for a format change, whose line ends in what it changes. */
       readonly text: string | null;
+    }
+  /** Every pending change of one author at once (body.ts endUnits); `author` null: the reader's own. */
+  | {
+      readonly k: "every";
+      readonly verb: "pending" | "accept" | "reject";
+      readonly author: string | null;
     }
   | {
       readonly k: "comment";
@@ -49,6 +56,18 @@ type Groups = readonly (string | undefined)[];
 
 const FORMS: readonly (readonly [RegExp, (g: Groups) => AttachFact])[] = [
   [
+    /^(your )?(pending|accept|reject): all \d+ changes(?: by (.+))?$/u,
+    (g) => ({ k: "every", verb: (g[2] ?? "pending") as Verb, author: g[1] === undefined ? (g[3] ?? "") : null }),
+  ],
+  [
+    /^(pending|accept|reject) ([a-z ]+ change) by (.+?), (\d{4}-\d{2}-\d{2}|no date)(?:: [\s\S]*)?$/u,
+    (g) => pending((g[1] ?? "pending") as Verb, false, g[2], g[3] ?? null, g[4], undefined),
+  ],
+  [
+    /^your (pending|accept|reject) ([a-z ]+ change), (\d{4}-\d{2}-\d{2}|no date)(?:: [\s\S]*)?$/u,
+    (g) => pending((g[1] ?? "pending") as Verb, true, g[2], null, g[3], undefined),
+  ],
+  [
     /^(pending|accept|reject) (.+?) by (.+), (\d{4}-\d{2}-\d{2}|no date)(?:: "([\s\S]*)")?$/u,
     (g) => pending((g[1] ?? "pending") as Verb, false, g[2], g[3] ?? null, g[4], g[5]),
   ],
@@ -70,6 +89,10 @@ const FORMS: readonly (readonly [RegExp, (g: Groups) => AttachFact])[] = [
       quote: g[4] ?? null,
       text: g[5] ?? "",
     }),
+  ],
+  [
+    /^comment ([a-z ]+ change) by (.+?), (\d{4}-\d{2}-\d{2}|no date)(?:: [\s\S]*)?$/u,
+    (g) => ({ k: "leave", kind: g[1] ?? "", author: g[2] ?? "", date: g[3] ?? "", text: null }),
   ],
   [
     /^comment ((?!#|on ")\S.*?) by (.+), (\d{4}-\d{2}-\d{2}|no date)(?:: "([\s\S]*)")?$/u,

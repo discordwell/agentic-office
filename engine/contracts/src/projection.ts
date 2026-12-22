@@ -128,6 +128,8 @@ export interface TableBlock extends BlockBase {
   readonly headerRow: boolean;
   readonly merged: boolean;
   readonly style: string;
+  /** The changes of its own look, where the folder lists them under its line. */
+  readonly pending?: readonly PendingChange[];
 }
 /** cells: each cell's paragraph anchors, in column order; grid: each cell's own anchor and place on the grid; pending:
  * its own insertion or format change, and each row the accepted view leaves out just before it, as its row_deletion
@@ -170,10 +172,14 @@ export interface OpaqueBlock extends BlockBase {
   readonly altText: "present" | "absent" | "n/a";
   /** A text box's words, a paragraph each, in reading order. */
   readonly words?: readonly string[];
+  /** The changes pending inside it, where the folder lists them under its line. */
+  readonly pending?: readonly PendingChange[];
 }
 export interface SectionMark extends BlockBase {
   readonly kind: "section_mark";
   readonly facts: string;
+  /** The changes of its section's setup and of the break itself, where the folder lists them under its line. */
+  readonly pending?: readonly PendingChange[];
 }
 export type Editability =
   | { readonly edit: true }
@@ -360,6 +366,7 @@ export const TableBlockSchema: Schema<TableBlock> = z.strictObject({
   headerRow: z.boolean(),
   merged: z.boolean(),
   style: z.string(),
+  pending: opt(z.array(PendingChangeSchema)),
 });
 const gridCell = {
   column: z.number().int().min(1),
@@ -395,11 +402,13 @@ export const OpaqueBlockSchema: Schema<OpaqueBlock> = z.strictObject({
   description: z.string(),
   altText: z.enum(["present", "absent", "n/a"]),
   words: opt(z.array(z.string())),
+  pending: opt(z.array(PendingChangeSchema)),
 });
 export const SectionMarkSchema: Schema<SectionMark> = z.strictObject({
   ...blockBase,
   kind: z.literal("section_mark"),
   facts: z.string(),
+  pending: opt(z.array(PendingChangeSchema)),
 });
 export const ProjectedBlockSchema: Schema<ProjectedBlock> = z.union([
   TextBlockSchema,

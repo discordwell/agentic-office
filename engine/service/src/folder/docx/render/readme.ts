@@ -8,11 +8,11 @@ import type {
   TextBlock,
   ViewContext,
 } from "@agentic-office/contracts";
-import { pendingLine, plural } from "@agentic-office/contracts/view";
+import { pendingLine, plural, type AuthorChanges } from "@agentic-office/contracts/view";
 import type { DocOp } from "@agentic-office/types";
 import type { ContentsShown } from "../../../core/index.ts";
 import { editLines } from "./edit-lines.ts";
-import { atoms, boxes, equations, fieldCodes, holdsLine } from "./holds.ts";
+import { atoms, boxes, equations, fieldCodes, holdsLine, manyOf } from "./holds.ts";
 import {
   AO_SAVE,
   aoModeLine,
@@ -69,6 +69,8 @@ export interface ReadmeFacts {
   readonly trackedBy: "file" | "asked" | undefined;
   /** The pending changes the folder's ↳ lines show, in the body, notes.md and header-footer.md. */
   readonly changes: readonly PendingChange[];
+  /** The file's tracked changes, each author's count. */
+  readonly counted: readonly AuthorChanges[];
   /** styles.md shows the file's properties (render/properties.ts). */
   readonly properties?: boolean;
   /** A save turns citation markers into footnotes (FolderSwitches.cites). */
@@ -253,6 +255,8 @@ function addOrDelete(has: (op: DocOp["op"]) => boolean): string[] {
   return [`${add && del ? "add or delete" : add ? "add" : "delete"} ${UNITS}`];
 }
 
+/** Told beside the review's form where a person's changes are many (body.ts endUnits). */
+const MANY = "the body's last line decides all of a person's at once";
 /** How a thread is deleted, told where a save can delete one (diff/attach.ts). */
 const UNTHREAD = "To delete a comment and its replies, delete its ↳ comment line.";
 
@@ -296,7 +300,7 @@ function attachLines(facts: ReadmeFacts, tracked: boolean): string[] {
   const forms = [
     ...(has("review_revisions") && pending !== undefined
       ? [
-          `To accept or reject a pending change, change "pending" to "accept" or "reject" (a reject edits the line above): ${pending.replace(/^↳ (your )?pending /u, "↳ $1accept ")}`,
+          `To accept or reject a pending change, change "pending" to "accept" or "reject" (a reject edits the line above): ${pending.replace(/^↳ (your )?pending /u, "↳ $1accept ")}${facts.counted.some(manyOf) ? `; ${MANY}` : ""}`,
         ]
       : []),
     ...(has("add_comment")
@@ -410,7 +414,7 @@ export function renderReadme(facts: ReadmeFacts): string {
           : null,
     }),
     ...readOnlyLine(facts),
-    holdsLine(facts.blocks, facts.notes),
+    holdsLine(facts.blocks, facts.notes, facts.counted),
     ...(ao ? SIGNS_AO : SIGNS),
     ...(fieldCodes(facts.blocks) ? [`${CODES}${facts.copies === true ? COPIES : ""}.`] : []),
     ...(facts.cites === true ? [CITES] : []),
