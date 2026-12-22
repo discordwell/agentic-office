@@ -1,6 +1,7 @@
 // The operations' schemas.
 import { z } from "zod";
 import { CallIdSchema, type Schema } from "@agentic-office/tools";
+import { bookmarkNameSaid } from "./bookmark-name.ts";
 import { LANGUAGE_TAG } from "./marks/look.ts";
 import type {
   AddBookmark,
@@ -46,12 +47,7 @@ import type {
   SetTable,
   UpdateToc,
 } from "@agentic-office/types";
-import {
-  BOOKMARK_NAME,
-  BOOKMARK_NAME_RULE,
-  HIGHLIGHTS,
-  LANGUAGE_TAGS,
-} from "@agentic-office/types";
+import { BOOKMARK_NAME, HIGHLIGHTS, LANGUAGE_TAGS } from "@agentic-office/types";
 import { RevisionKindSchema, type RevisionKind } from "./revisions.ts";
 import { PageLayoutSchema, SetSectionSchema } from "./section-ops.ts";
 import {
@@ -307,7 +303,7 @@ export const SetControlSchema: Schema<SetControl> = z.strictObject({
 export const AddBookmarkSchema: Schema<AddBookmark> = z.strictObject({
   op: z.literal("add_bookmark"),
   ...span,
-  name: z.string().regex(BOOKMARK_NAME, BOOKMARK_NAME_RULE),
+  name: z.string().regex(BOOKMARK_NAME, { error: (i) => bookmarkNameSaid(String(i.input)) }),
 });
 export const SetCustomXmlSchema: Schema<SetCustomXml> = z.strictObject({
   op: z.literal("set_custom_xml"),

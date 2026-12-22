@@ -10,6 +10,7 @@ export * from "./ledger.ts";
 export * from "./refusal.ts";
 export * from "./ops.ts";
 export { opIssues } from "./op-issues.ts";
+export { bookmarkNameFault, freeBookmarkName } from "./bookmark-name.ts";
 export * from "./receipt.ts";
 export * from "./receipt-notes.ts";
 export * from "./para-facts.ts";

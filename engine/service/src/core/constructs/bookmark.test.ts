@@ -117,4 +117,39 @@ describe("add_bookmark", () => {
       "ops[0].name",
     );
   });
+
+  const LONG = "conditions_that_every_clinic_of_the_region_reports";
+  it.each([
+    ["a sign", "class-a", ['has "-" in it'], "class_a"],
+    ["a space", "class a", ["has a space in it"], "class_a"],
+    ["two signs", "class a: rules", ["has a space", '":"'], "class_a_rules"],
+    ["a digit first", "2nd rule", ["has a space in it", 'starts with "2"'], "b_2nd_rule"],
+    ["a _ first", "_rules_a", ['starts with "_"'], "rules_a"],
+    ["41 characters or more", LONG, [`is ${LONG.length} characters long`], LONG.slice(0, 40)],
+    ["no character", "", ["is empty"], "b"],
+  ])("refuses a name with %s by saying so, with a name like it that is taken", (_, name, faults, like) => {
+    const out = applyIn(base, [mark(name)], "direct", OPEN_POLICY);
+    const [issue] = !out.ok && out.reason.code === "invalid_input" ? out.reason.issues : [];
+    expect(issue?.path).toBe("ops[0].name");
+    expect(issue?.problem).toContain(`the bookmark name "${name}"`);
+    for (const fault of faults) expect(issue?.problem).toContain(fault);
+    expect(issue?.expected).toContain("a letter, then letters, digits and underscores, 40 characters at most");
+    expect(issue?.didYouMean).toBe(like);
+    expect(applyIn(base, [mark(like)], "direct", OPEN_POLICY).ok).toBe(true);
+  });
+
+  it("offers a free name where a bookmark of the file has the one asked for", () => {
+    const out = applyIn(base, [mark("RULES")], "direct", OPEN_POLICY);
+    const like = !out.ok && out.reason.code === "invalid_input" ? out.reason.issues[0]?.didYouMean : null;
+    expect(like).toBe("RULES_2");
+    expect(applyIn(base, [mark(like ?? "")], "direct", OPEN_POLICY).ok).toBe(true);
+  });
+
+  it("refuses a colour that is a word by naming it and what a colour is written as", () => {
+    const red: DocOp = { op: "format_runs", anchor: rule, expect: "Class A conditions", color: "red" };
+    const out = applyIn(base, [red], "direct", OPEN_POLICY);
+    const [issue] = !out.ok && out.reason.code === "invalid_input" ? out.reason.issues : [];
+    expect(issue?.problem).toContain('"red" as a color');
+    expect(issue?.expected).toContain("six hex digits");
+  });
 });

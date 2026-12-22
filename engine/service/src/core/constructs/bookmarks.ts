@@ -1,12 +1,7 @@
 // The file's bookmarks: the w:name of every bookmark start in the body, which a link may target, hidden ones (a leading
 // "_", as Word's own _Toc and _Ref names) included; and add_bookmark resolved, a new name around the words.
-import type { ReceiptNote } from "@agentic-office/contracts";
-import {
-  BOOKMARK_NAME,
-  BOOKMARK_NAME_RULE,
-  type AddBookmark,
-  type OpId,
-} from "@agentic-office/types";
+import { bookmarkNameFault, freeBookmarkName, type ReceiptNote } from "@agentic-office/contracts";
+import type { AddBookmark, OpId } from "@agentic-office/types";
 import { found, ownBy, refuse, type Context, type Found } from "../ops/targets.ts";
 import { attr, type Named, type WDoc } from "../wml/index.ts";
 import { edgesOf, type Edge } from "./edges.ts";
@@ -77,10 +72,9 @@ export function resolveBookmark(
   index: number,
   id: OpId,
 ): Found<BookmarkPlan> {
-  if (!BOOKMARK_NAME.test(op.name))
-    return refuse(
-      issue(`ops[${index}].name`, BOOKMARK_NAME_RULE, "a name Word keeps for a bookmark"),
-    );
+  const fault = bookmarkNameFault(op.name);
+  if (fault !== null)
+    return refuse(issue(`ops[${index}].name`, fault.problem, fault.expected, fault.didYouMean));
   return bookmarkAround(c, op, index, id);
 }
 
@@ -102,6 +96,7 @@ export function bookmarkAround(
         `${path}.name`,
         `the document has a bookmark named "${op.name}" already`,
         "a name no bookmark of the document has",
+        freeBookmarkName(op.name, names),
       ),
     );
   const edges = edgesOf({ words: w, own: ownBy(c.stamp), path });
