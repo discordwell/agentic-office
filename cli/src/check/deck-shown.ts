@@ -6,6 +6,7 @@ import type { DeckRead } from "@agentic-office/service/ao/check";
 import type { Limit } from "../limit.ts";
 import { chapterInside } from "./deck-chapter-inside.ts";
 import { outOfSections } from "./deck-out-of-sections.ts";
+import { picturesMet } from "./deck-pictures-met.ts";
 import { sectionsAstray } from "./deck-sections-astray.ts";
 import { smallWords } from "./deck-small-words.ts";
 import { standIns } from "./deck-stand-ins.ts";
@@ -17,7 +18,7 @@ import { wordsCrossed } from "./deck-words-crossed.ts";
 import { foundBy, type DeckLook, type Finder } from "./parts.ts";
 import { findingLines } from "./say.ts";
 
-export const SHOWN: readonly Finder<DeckLook>[] = [unseenWords, wordsCrossed, wordsBeside, smallWords, tableHeads, tableTurns, standIns, outOfSections, chapterInside, sectionsAstray];
+export const SHOWN: readonly Finder<DeckLook>[] = [unseenWords, wordsCrossed, wordsBeside, smallWords, tableHeads, tableTurns, standIns, outOfSections, chapterInside, sectionsAstray, picturesMet];
 
 /** The deck, or why it does not read. */
 export function readOf(bytes: Uint8Array): DeckRead | string {

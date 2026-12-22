@@ -29,13 +29,13 @@ function textOf(doc: Parameters<typeof partXml>[0], part: PartName): string {
   return r.xml.text;
 }
 
-/** The deck's first master drawing `png` as a picture at x 0 y 6.50 in, 13.33 × 1.00 in, behind every slide. */
-export function masterPictureOn(bytes: Uint8Array, png: Uint8Array): Uint8Array {
+/** The deck's first master drawing `png` as a picture behind every slide, in inches at the slide's foot unless told. */
+export function masterPictureOn(bytes: Uint8Array, png: Uint8Array, { x, y, w, h }: { readonly x: number; readonly y: number; readonly w: number; readonly h: number } = { x: 0, y: 6.5, w: 13.33, h: 1 }): Uint8Array {
   const { doc, deck } = opened(bytes);
   const master = deck.masters[0]?.part;
   if (master === undefined) throw new Error("the deck has no master");
   const rels = relationshipsPartOf(master);
-  const pic = `<p:pic><p:nvPicPr><p:cNvPr id="995" name="Band picture"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId995"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="0" y="${emu(6.5)}"/><a:ext cx="${emu(13.33)}" cy="${EMU}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
+  const pic = `<p:pic><p:nvPicPr><p:cNvPr id="995" name="Band picture"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId995"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="${emu(x)}" y="${emu(y)}"/><a:ext cx="${emu(w)}" cy="${emu(h)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
   const r = replaceParts(doc, [
     { part: "/ppt/media/band-5l.png" as PartName, bytes: png },
     { part: master, text: textOf(doc, master).replace("</p:spTree>", `${pic}</p:spTree>`) },
