@@ -57,3 +57,10 @@ describe("a formula that reads a table", () => {
     expect([cellD(named.file, 1), cellD(unnamed.file, 1)]).toEqual(["10", "10"]);
   });
 });
+
+it("is written beside a formula that spills, which alone is refused, in the save that makes the table", async () => {
+  const s = await saved("D1: =SORT(A2:A3)\nD2: =SUM(Girths[Girth])\n", "table Girths");
+  expect(s.text).toContain("D1 (empty) → =SORT(A2:A3): not written, since ao writes no formula that spills");
+  expect(s.text).not.toContain("the workbook has no table or name");
+  expect([cellD(s.file, 1), cellD(s.file, 2)]).toEqual(["no formula", "10"]);
+});

@@ -145,6 +145,8 @@ export type RefusalReason =
       readonly code: "unsupported_in_v1";
       readonly capability: Capability;
       readonly anchor: AnchorId | null;
+      /** The workbook cell a formula was typed for. */
+      readonly at?: string;
     }
   | { readonly code: "invalid_input"; readonly issues: readonly InputIssue[] }
   | {
@@ -347,6 +349,7 @@ const WordReasonSchema = z.discriminatedUnion("code", [
     code: z.literal("unsupported_in_v1"),
     capability: CapabilitySchema,
     anchor: z.nullable(AnchorIdSchema),
+    at: opt(z.string()),
   }),
   z.strictObject({ code: z.literal("invalid_input"), issues: z.array(InputIssueSchema) }),
   z.strictObject({

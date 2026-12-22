@@ -308,7 +308,7 @@ export function checkFormula(
   if (dynamic !== undefined)
     return {
       ok: false,
-      reason: { code: "unsupported_in_v1", capability: "dynamic_array_write", anchor: null },
+      reason: { code: "unsupported_in_v1", capability: "dynamic_array_write", anchor: null, at: address },
     };
   const many = (k: Token): boolean => multiCell(k, model);
   const invalid = (k: Token, problem: string): CheckedFormula => ({
