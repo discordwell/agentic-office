@@ -37,6 +37,8 @@ export interface PrintEstimate {
   readonly mac?: { readonly scale: number; readonly down: number };
   /** The rows of each page down, first to last; a later page prints the repeated rows above its own. */
   readonly rowsDown: readonly { readonly first: number; readonly last: number }[];
+  /** The rows of each page down as Excel for Mac lays them, and as programs whose columns print narrower do. */
+  readonly laidDown: readonly PrintEstimate["rowsDown"][];
   /** Rows on the last page down, and the last row printed. */
   readonly lastRows: number;
   readonly bottom: number;
@@ -295,6 +297,7 @@ export function printEstimate(model: WorkbookModel, sheet: SheetModel): PrintEst
     down,
     ...(taller ? { mac: { scale: wide.scale, down: macDown.length } } : {}),
     rowsDown,
+    laidDown: [macDown, narrowDown],
     lastRows,
     bottom: ext.bottom,
     blank,

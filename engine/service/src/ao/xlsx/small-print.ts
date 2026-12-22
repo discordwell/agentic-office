@@ -1,7 +1,8 @@
 // A sheet one page wide that prints too small to read, in a receipt's words: what sets its width, and the lines that
 // make it print larger, with the scale the sheet comes to once they are written. Where one text cut into lines down its
 // column does it, the sheet's print line has said so (core/printing splitText), and the flag leads there. Else, in this
-// order, as far as each is needed: text that runs past the last column wraps in its own, made as wide as the page has
+// order, as far as each is needed: a chart that widens the page goes under the cells (chart-room.ts, which also keeps
+// each other step from cutting a chart); text that runs past the last column wraps in its own, made as wide as the page has
 // room for; the widest columns are capped at one width, their longer texts wrapped; the page is turned; and where that is
 // still faint, as in a sheet of many columns, it prints several pages across with its first columns on each. Where the
 // pages down it is fitted to set its size, those come first: the page turned, else as many pages down as it takes.
@@ -11,6 +12,7 @@ import { columnPoints, pageSaid, printEstimate, splitOf, textPoints, type PrintE
 import { isFilled } from "../../core/regions/index.ts";
 import { shownText } from "../../core/regions/shown.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import { chartsPast, chartsWhole, chartWords } from "./chart-room.ts";
 import { lookOf } from "./looks.ts";
 
 /** Below this percent of its size, or with its text under so many points, those of 11 at FAINT, a print is too small to read. */
@@ -179,20 +181,62 @@ function lookLines(model: WorkbookModel, s: SheetModel, sheet: SheetModel, texts
   return [...(set.length === 0 ? [] : [`\`widths: ${widths}\``]), ...wrapLines(model, long)];
 }
 
-/** The lines to write and the scale they come to. */
-function wayOut(model: WorkbookModel, s: SheetModel, e: PrintEstimate): string {
+/** What sets the width, the charts past the last column named: alone where the cells without them print large enough. */
+function widthCause(model: WorkbookModel, s: SheetModel, e: PrintEstimate): string {
+  const past = chartsPast(model, s);
+  if (past.length === 0) return causeOf(s, e);
+  const named = past.map((c) => `chart ${c.chart} at ${formatA1(c.at, null)}`);
+  const some = named.length <= NAMED ? listed(named) : `${named.slice(0, NAMED).join(", ")} and ${named.length - NAMED} more`;
+  const cells = { ...s, charts: [] };
+  const one = named.length === 1 ? "s" : "";
+  const where = s.cells.count === 0 ? "" : `, past the last column of its cells, ${columnLetters(printEstimate(model, cells).bare.last)},`;
+  return printsSmall(model, cells) === null
+    ? `${some}${where} set${one} its width`
+    : `${causeOf(cells, printEstimate(model, cells))}, and ${some} add${one} to it`;
+}
+
+/** The words that take the set-up of `s` in book.md to that of `to`, on the sheet's line. */
+export function bookLine(s: SheetModel, to: SheetModel): string[] {
+  const [was, now] = [s.print, to.print];
+  const keys = now.titleCols?.last ?? 1;
+  const words = [
+    ...(now.fitWidth || !was.fitWidth ? [] : [`prints ${keys === 1 ? "column A" : `columns A to ${columnLetters(keys)}`} at the left of each page`]),
+    ...(now.fitWidth && !was.fitWidth ? ["one page wide"] : []),
+    ...(now.landscape && !was.landscape ? ["landscape"] : []),
+    ...(now.page.tall === 1 && was.page.tall === null ? ["one page tall"] : []),
+  ];
+  const off = [
+    ...(was.fitWidth && !now.fitWidth ? ["one page wide"] : []),
+    ...(was.page.tall !== null && now.page.tall === null ? [pageSaid(was.page).get("tall") ?? ""] : []),
+  ];
+  const written = (xs: readonly string[]): string => `\` · ${xs.join(" · ")}\``;
+  if (words.length === 0) return off.length === 0 ? [] : [`${written(off)} taken off its line in book.md`];
+  return [`${written(words)}${off.length === 0 ? "" : ` in place of ${written(off)}`} on its line in book.md`];
+}
+
+/** The lines to write and the scale they come to, each chart printing whole. */
+function wayOut(model: WorkbookModel, given: SheetModel, was: PrintEstimate): string {
+  const s = chartsWhole(model, given);
+  const e = s === given ? was : printEstimate(model, s);
   const spilled = e.spill === null ? [] : [e.spill.at, ...e.spill.others].flatMap((x) => s.cells.get(x.row, x.col) ?? []);
   const needs = needsOf(model, s, spilled);
-  const said = (sheet: SheetModel, line: string | null, across = ""): string => {
-    const looks = lookLines(model, s, sheet, needs);
-    const under = looks.length === 0 ? [] : [`${listed(looks)} under ## ${s.name} in format.md`];
-    const how = [...under, ...(line === null ? [] : [`${line} on its line in book.md`])];
-    return `with ${listed(how)}, it prints ${across}at about ${printEstimate(model, sheet).bare.scale}%`;
+  const said = (sheet: SheetModel): string => {
+    const to = chartsWhole(model, { ...sheet, charts: given.charts });
+    const looks = lookLines(model, given, to, needs);
+    const charts = chartWords(given, to);
+    const how = [
+      ...(charts === "" ? [] : [charts]),
+      ...(looks.length === 0 ? [] : [`${listed(looks)} under ## ${s.name} in format.md`]),
+      ...bookLine(given, to),
+    ];
+    const { bare, fitWidth } = printEstimate(model, to);
+    return `with ${listed(how)}, it prints ${fitWidth ? "" : `${bare.wide} pages across `}at about ${bare.scale}%`;
   };
+  if (s !== given && printsSmall(model, s) === null) return said(s);
   if (e.spill !== null && e.bare.scale >= FAINT)
     for (const [scale, least] of [[100, UPRIGHT], [READABLE, TURNED]] as const) {
       const { sheet, share } = roomy(model, s, needs, scale);
-      if (share >= least) return said(sheet, null);
+      if (share >= least) return said(sheet);
     }
   const wide = resized(s, needs);
   for (const landscape of s.print.landscape ? [true] : [false, true]) {
@@ -202,28 +246,34 @@ function wayOut(model: WorkbookModel, s: SheetModel, e: PrintEstimate): string {
     if (cap < (landscape ? TURNED : UPRIGHT)) continue;
     const sheet = capped(model, page, now.bare.last, cap);
     if (printEstimate(model, sheet).bare.scale < FAINT) continue;
-    return said(sheet, landscape && !s.print.landscape ? "` · landscape`" : null);
+    return said(sheet);
   }
   const keys = Math.max(1, s.frozen?.cols ?? 0);
-  const key = keys === 1 ? "column A" : `columns A to ${columnLetters(keys)}`;
   const print = { ...s.print, fitWidth: false, titleCols: { first: 1, last: keys } };
-  const sheet = { ...resized(s, new Map([...needs].map(([c, n]) => [c, Math.max(widthOf(s, c), Math.min(n, UPRIGHT))] as const))), print };
-  const { wide: pages } = printEstimate(model, sheet).bare;
-  return said(sheet, `\` · prints ${key} at the left of each page\` in place of \` · one page wide\``, `${pages} pages across `);
+  return said({ ...resized(s, new Map([...needs].map(([c, n]) => [c, Math.max(widthOf(s, c), Math.min(n, UPRIGHT))] as const))), print });
 }
 
 /** What sets the size of a sheet its pages down hold small, and the change to its line in book.md that lets it print larger. */
 function tallWayOut(model: WorkbookModel, s: SheetModel, e: PrintEstimate): string {
   const tall = pageSaid(s.print.page).get("tall") ?? "";
   const turned = { ...s, print: { ...s.print, landscape: !s.print.landscape } };
-  const t = printEstimate(model, turned);
+  const whole = chartsWhole(model, turned);
+  const t = printEstimate(model, whole);
   const cause = `its ${e.bottom} rows on ${tall.replace(/ tall$/u, " down")} set its size`;
   if (t.scale >= FAINT)
-    return `${cause}; with \` · landscape\` ${s.print.landscape ? "taken off" : "added to"} its line in book.md, it prints at about ${t.scale}%`;
+    return `${cause}; with \` · landscape\` ${s.print.landscape ? "taken off" : "added to"} its line in book.md${chartsToo(s, whole)}, it prints at about ${t.scale}%`;
   const free = { ...s, print: { ...s.print, page: { ...s.print.page, tall: null } } };
-  const f = printEstimate(model, free);
-  const then = printsSmall(model, free) === "flag" ? `. Then ${causeOf(free, f)}; ${wayOut(model, free, f)}` : "";
-  return `${cause}; with \` · ${tall}\` taken off its line in book.md, it prints ${f.down} pages tall at about ${f.scale}%${then}`;
+  const small = printsSmall(model, free) === "flag";
+  const to = small ? free : chartsWhole(model, free);
+  const f = printEstimate(model, to);
+  const then = small ? `. Then ${widthCause(model, free, f)}; ${wayOut(model, free, f)}` : "";
+  return `${cause}; with \` · ${tall}\` taken off its line in book.md${chartsToo(s, to)}, it prints ${f.down} pages tall at about ${f.scale}%${then}`;
+}
+
+/** " and `at A38:E56` on chart 1's line in charts.md", for charts another set-up would cut; "" for none. */
+function chartsToo(s: SheetModel, to: SheetModel): string {
+  const words = chartWords(s, to);
+  return words === "" ? "" : ` and ${words}`;
 }
 
 /**
@@ -239,5 +289,5 @@ export function smallPrint(model: WorkbookModel, s: SheetModel, was: number | nu
   if (e.heldDown !== null) return `${small}. As it is, ${tallWayOut(model, s, e)}`;
   return e.spill !== null && printsSmall(model, s) === "split"
     ? `${small}; ${a1(e.spill.at)}'s text written in lines, as said above, makes it readable`
-    : `${small}. As it is, ${causeOf(s, e)}; ${wayOut(model, s, e)}`;
+    : `${small}. As it is, ${widthCause(model, s, e)}; ${wayOut(model, s, e)}`;
 }

@@ -78,7 +78,8 @@ export {
   setInSaid,
   touchingSaid,
 } from "./set-in.ts";
-export { printsSmall, smallPrint, withoutCause } from "./small-print.ts";
+export { chartsWhole, chartWords } from "./chart-room.ts";
+export { bookLine, printsSmall, smallPrint, withoutCause } from "./small-print.ts";
 export { headedLefts, headedRows, parseSheet, rowCells, type Headed, type Parsed } from "./parse.ts";
 export { whyNot } from "./refusals.ts";
 export { withRows } from "./row-numbers.ts";

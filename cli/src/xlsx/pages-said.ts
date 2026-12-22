@@ -12,7 +12,7 @@ import {
   type PrintEstimate,
 } from "@agentic-office/service/core/printing";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
-import { nowNamed, printsSmall, repeatWords, smallPrint, withoutCause } from "@agentic-office/service/ao/xlsx";
+import { bookLine, chartsWhole, chartWords, nowNamed, printsSmall, repeatWords, smallPrint, withoutCause } from "@agentic-office/service/ao/xlsx";
 import { columnLetters, formatA1 } from "@agentic-office/types";
 import type { ReceiptInput } from "./receipt.ts";
 
@@ -48,6 +48,23 @@ function runsText(
   return `${at}'s text runs to column ${columnLetters(spill.to)} and sets that width: ${keep}, so the sheet prints ${pages} across`;
 }
 
+/** ", each chart whole with `at A38:E56` on chart 1's line in charts.md", for charts the set-up of `to` would cut; "" for none. */
+function chartsKept(s: SheetModel, to: SheetModel): string {
+  const words = chartWords(s, to);
+  return words === "" ? "" : `, each chart whole with ${words}`;
+}
+
+/** One page wide with the charts that widen it moved under its cells, where it then reads; null where it does not. */
+function oneWideUnder(after: WorkbookModel, s: SheetModel): string | null {
+  for (const landscape of s.print.landscape ? [true] : [false, true]) {
+    const to = chartsWhole(after, { ...s, print: { ...s.print, fitWidth: true, landscape } });
+    const [words, { scale }] = [chartWords(s, to), printEstimate(after, to)];
+    if (words !== "" && scale >= READABLE)
+      return `${bookLine(s, to).join("")} and ${words} print it one page across at about ${scale}%`;
+  }
+  return null;
+}
+
 /**
  * The one fix that makes a sheet read on paper, where it prints more than one page across with no column repeated at
  * the left of the pages after the first, by what lies past its first page: to set without asking on a sheet the save
@@ -62,15 +79,17 @@ function readableLine(after: WorkbookModel, s: SheetModel, now: PrintPages, made
   if (now.wide === 1 || now.left !== undefined) return null;
   const e = printEstimate(after, s);
   const runs = e.spill === null ? null : runsText(after, s, e.spill, e.bare.wide);
-  const fit = (landscape: boolean): number => {
-    const f = printEstimate(after, { ...s, print: { ...s.print, fitWidth: true, landscape } });
+  const fitted = (landscape: boolean): SheetModel => ({ ...s, print: { ...s.print, fitWidth: true, landscape } });
+  const fit = (sheet: SheetModel): number => {
+    const f = printEstimate(after, sheet);
     return runs === null ? f.scale : f.bare.scale;
   };
-  const one = fit(s.print.landscape);
-  const turned = !s.print.landscape && one < FAINT ? fit(true) : null;
+  const one = fit(fitted(s.print.landscape));
+  const turned = !s.print.landscape && one < FAINT ? fit(fitted(true)) : null;
   const wide = turned === null ? "` · one page wide`" : "` · one page wide · landscape`";
   const scale = turned ?? one;
-  const oneWide = `${wide} on its line in book.md prints it one page across at about ${scale}%`;
+  const whole = chartsKept(s, chartsWhole(after, fitted(s.print.landscape || turned !== null), false));
+  const oneWide = `${wide} on its line in book.md prints it one page across at about ${scale}%${whole}`;
   const set = (fix: string): string =>
     `${made ? "set it without asking:" : "if the person wants it on paper,"} ${runs === null ? fix : `${runs}; after that, ${fix}`}`;
   const past = pastFirstPage(after, s, keyCount(s));
@@ -91,7 +110,9 @@ function readableLine(after: WorkbookModel, s: SheetModel, now: PrintPages, made
       ? ""
       : `, though it cuts ${formatA1({ top: cut.row, left: cut.col, bottom: cut.row, right: cut.col }, null)}'s text, which runs past ${key}, at ${key === "column A" ? "its" : "their"} edge on the pages after the first`;
   const repeat = `\` · prints ${key} at the left of each page\` repeats ${key} on each page${cuts}`;
-  const fix = scale < READABLE ? repeat : oneWide;
+  const moved = scale < READABLE ? oneWideUnder(after, s) : null;
+  const split = { ...s, print: { ...s.print, titleCols: { first: 1, last: keyCount(s) } } };
+  const fix = scale >= READABLE ? oneWide : (moved ?? `${repeat}${chartsKept(s, chartsWhole(after, split))}`);
   const also = charts.length === 0 ? "" : `, with ${listed(charts)}`;
   return `${s.name} prints its rows across ${now.wide} pages${also}, and only the first shows ${key}; ${set(fix)}`;
 }

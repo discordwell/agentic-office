@@ -46,7 +46,7 @@ export interface Extent {
 }
 
 /** The sheet's own print area (_xlnm.Print_Area), when it names one range; Excel prints only that. */
-function printArea(model: WorkbookModel, sheet: SheetModel): Extent | null {
+export function printArea(model: WorkbookModel, sheet: SheetModel): Extent | null {
   const name = model.names.find((n) => n.builtin === "print_area" && n.scope === sheet.key);
   const ref = name?.refs.length === 1 ? name.refs[0] : undefined;
   if (ref === undefined || (ref.kind !== "range" && ref.kind !== "cell")) return null;
