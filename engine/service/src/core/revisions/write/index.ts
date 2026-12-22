@@ -22,6 +22,7 @@ export {
   type RunFormat,
   type RunRewrite,
 } from "./format.ts";
+export { markFormat } from "./mark-format.ts";
 export { rewriteFormattedRun } from "./format-runs.ts";
 export {
   changeProperties,

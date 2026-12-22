@@ -33,6 +33,8 @@ export interface FormatPlan {
   readonly n: Named;
   readonly paragraph: ParagraphFormat | null;
   readonly runs: RunsPlan | null;
+  /** The face of the paragraph's own mark (format-mark.ts); null where the operation sets none. */
+  readonly mark: RunFormat | null;
   /** What the effect guard finds after the write, less the op and the anchor. */
   readonly declared: Omit<FormatEffect, "op" | "anchor">;
   readonly notes: readonly ReceiptNote[];
@@ -47,7 +49,7 @@ export function formatPlan(
   n: Named,
   p: WPara,
   rest: Pick<FormatPlan, "declared"> &
-    Partial<Pick<FormatPlan, "paragraph" | "runs" | "notes" | "defines">>,
+    Partial<Pick<FormatPlan, "paragraph" | "runs" | "mark" | "notes" | "defines">>,
 ): FormatPlan {
   return {
     k: "format",
@@ -58,6 +60,7 @@ export function formatPlan(
     n,
     paragraph: rest.paragraph ?? null,
     runs: rest.runs ?? null,
+    mark: rest.mark ?? null,
     declared: rest.declared,
     notes: rest.notes ?? [],
     ...(rest.defines === undefined ? {} : { defines: rest.defines }),

@@ -136,6 +136,10 @@ export function propertyChange(
   return { ok: true, splice: propertiesSplice(n, props, next, change) };
 }
 
+/** Properties element `props` with the properties `next` and no change: on an element of the author's own insertion. */
+export const untrackedProperties = (n: Named, props: number, next: string): XmlSplice =>
+  propertiesSplice(n, props, next, "");
+
 /** Properties element `props` written anew: the properties `next`, the children it keeps, and `change` last. */
 function propertiesSplice(n: Named, props: number, next: string, change: string): XmlSplice {
   const name = n.name[props] as PropertiesName;

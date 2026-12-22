@@ -66,7 +66,7 @@ const setsFace = (f: RunFormat): boolean => FACE_FIELDS.some((k) => f[k] !== und
  * Whether a run's own properties already hold the face the format asks: a value, or none where it asks null. `slot`:
  * the w:lang slot that checks the run's text, which a language taken off takes.
  */
-function holdsFace(direct: RunProps, f: RunFormat, slot: LanguageSlot): boolean {
+export function holdsFace(direct: RunProps, f: RunFormat, slot: LanguageSlot): boolean {
   const same = (want: string | null | undefined, have: string | undefined): boolean =>
     want === undefined ||
     (want === null ? have === undefined : have?.toLowerCase() === want.toLowerCase());
@@ -252,7 +252,7 @@ function atomsIn(
 }
 
 /** The run format an op asks for, its character style by id. */
-function runFormatOf(op: FormatRuns, characterStyle: string | null | undefined): RunFormat {
+export function runFormatOf(op: FormatRuns, characterStyle: string | null | undefined): RunFormat {
   const out: { -readonly [K in keyof RunFormat]: RunFormat[K] } = {};
   if (op.bold !== undefined) out.bold = op.bold;
   if (op.italic !== undefined) out.italic = op.italic;

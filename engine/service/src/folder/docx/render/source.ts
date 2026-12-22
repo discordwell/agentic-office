@@ -77,7 +77,7 @@ export interface FolderSource {
   readonly captions?: readonly AnchorId[];
   /** Each text block's paragraph style face, where its texts carry their own faces. */
   readonly faces?: ReadonlyMap<AnchorId, RunLook>;
-  /** Each table cell's empty paragraph's mark face, which words typed into it take, where faces show. */
+  /** Each empty paragraph's mark face, which gives it its height and words typed into it take, where faces show. */
   readonly emptyFaces?: ReadonlyMap<AnchorId, RunLook>;
   /** The file's own properties and its language, each absent when the file has no part to keep it. */
   readonly properties?: Properties;
@@ -247,7 +247,7 @@ export function folderSource(
       if (face !== null) {
         inlines.set(b.anchor, face.inline);
         faces.set(b.anchor, face.style);
-        if (b.inCell !== null && b.text === "") emptyFaces.set(b.anchor, face.mark);
+        if (b.text === "") emptyFaces.set(b.anchor, face.mark);
         const cell = { cell: lookOf(sheet, id), shared: shared.get(source.para) };
         ownLooksInto(paraLooks, b.anchor, named, source.para, style ?? cell);
       }

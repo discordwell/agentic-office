@@ -24,6 +24,7 @@ import { blockText, type BlockLine, type BlockParts } from "./line.ts";
 import { formatRefusal, problem, readOnly, type Refusal } from "./problems.ts";
 import type { LookFields } from "./looks.ts";
 import { spacingWord } from "./styles.ts";
+import { markOps, wordless } from "./mark-look.ts";
 import { diffText, withTrail, type TextDiff } from "./text.ts";
 
 /** What set_list is told beside its anchor: a list to join, or a new list's kind and typed numbers, at a level. */
@@ -135,7 +136,11 @@ export function diffBlock(
   ctx: BlockContext,
 ): Outcome {
   const a = b.anchor;
-  const clears = clearsLook(was, now) && ctx.expressible.has("format_runs");
+  // A line with no words has no runs to clear: its mark's own look goes with the words taken off (mark-look.ts).
+  const clears =
+    clearsLook(was, now) &&
+    !(wordless(was) && wordless(now)) &&
+    ctx.expressible.has("format_runs");
   const { refused, fix, typed } = partChecks(was, now, clears);
   const asked = partOps(a, was, { ...now, meta: fix.meta }, ctx);
   let ops = asked ?? [];
@@ -176,10 +181,14 @@ export function diffBlock(
       ...(text.marks.length === 0 ? {} : { marks: text.marks }),
       ...(text.fields.length === 0 ? {} : { fields: text.fields }),
     });
-  const all =
-    clears || dropsOnHeading(ops, text.ops)
+  const all = [
+    ...(clears || dropsOnHeading(ops, text.ops)
       ? [...clearOps(a, ops, now, clears), ...text.ops.filter((o) => o.op !== "format_runs")]
-      : [...ops, ...text.ops];
+      : [...ops, ...text.ops]),
+    ...(ctx.expressible.has("format_runs")
+      ? markOps(a, was, now, ctx.faces?.(a)?.style ?? {})
+      : []),
+  ];
   if (all.length > 0) changes.push({ c: "format", anchor: a, at: now.at, ops: all });
   const computed: FolderNote[] =
     typed === null ? [] : [{ note: "label_computed", at: now.at, typed, now: was.label }];

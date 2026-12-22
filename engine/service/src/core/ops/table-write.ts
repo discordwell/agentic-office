@@ -7,6 +7,7 @@ import type { AnchorId, BlockKind, MarkSpan, OpId } from "@agentic-office/types"
 import { mintForOp } from "../anchors/mint.ts";
 import {
   cellInsertion,
+  endsContainer,
   newParagraphs,
   rowInsertion,
   savedProperties,
@@ -15,8 +16,8 @@ import {
   type PropertiesName,
   type PropertyWrite,
 } from "../revisions/write/index.ts";
-import type { MarkedPieces } from "../revisions/write/blocks.ts";
-import { wAt } from "../revisions/write/xml.ts";
+import type { MarkedPieces, ParagraphLike } from "../revisions/write/blocks.ts";
+import { wAt, type W } from "../revisions/write/xml.ts";
 import type { Named, WDoc } from "../wml/index.ts";
 import { escapeAttribute, type XmlSplice } from "../xml/index.ts";
 import { alignOf, columnAligns } from "./table-follow.ts";
@@ -234,6 +235,27 @@ function writeColumns(w: Writer, n: Named, splices: XmlSplice[], plan: ColumnsPl
   reshape(w, plan.op, plan.t.grid.anchor);
 }
 
+const endsBody = (n: Named, p: number): boolean =>
+  n.name[n.t.parent[p] ?? -1] === "w:body" && endsContainer(n, p);
+
+/**
+ * The empty paragraph Word ends the body with, under a new table that is its last: 1 pt high with no space around it, so
+ * that it starts no page of its own where the table fills one. Rows each of an exact height, as a sheet of labels has,
+ * can leave less than that, so there its mark is hidden, which takes no room.
+ */
+function closing(w: W, plan: TablePlan): ParagraphLike {
+  const tight = plan.look.heights?.every((h) => h?.rule === "exact") === true;
+  const val = (local: string, v: string): string => `<${w.el(local)} ${w.el("val")}="${v}"/>`;
+  const none = `${w.el("before")}="0" ${w.el("after")}="0"`;
+  const pPr = `<${w.el("spacing")} ${none} ${w.el("line")}="240" ${w.el("lineRule")}="auto"/>`;
+  const run = [
+    ...(tight ? [{ name: "w:vanish", xml: `<${w.el("vanish")}/>` }] : []),
+    { name: "w:sz", xml: val("sz", "2") },
+    { name: "w:szCs", xml: val("szCs", "2") },
+  ];
+  return { style: null, look: { pPr, run } };
+}
+
 /** A new table, with the paragraph its gap asks for (table-look.ts newTablePlace) beside it. */
 function writeTable(w: Writer, n: Named, splices: XmlSplice[], plan: TablePlan): void {
   const mint = minter(w, plan.op);
@@ -257,9 +279,10 @@ function writeTable(w: Writer, n: Named, splices: XmlSplice[], plan: TablePlan):
   const asked = (side: "before" | "after"): boolean => plan.apart === side || plan.apart === "both";
   const empty = (): string => newParagraphs(n, at, [null], [""], w.ids, w.ctx.stamp);
   const lead = plan.gap === "lead" || asked("before") ? empty() : "";
+  const last = endsBody(n, at) ? closing(wAt(n.t, at), plan) : at;
   const split =
     plan.gap === "split"
-      ? newParagraphs(n, at, [at], [""], w.ids, w.ctx.stamp, at)
+      ? newParagraphs(n, at, [last], [""], w.ids, w.ctx.stamp, at)
       : plan.gap === "trail" || asked("after")
         ? empty()
         : "";

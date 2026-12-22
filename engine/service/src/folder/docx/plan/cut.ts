@@ -30,6 +30,7 @@ export type Cut =
   | "start"
   | "spacedLast"
   | "format"
+  | "mark"
   | "keep"
   | "cells"
   | "away"
@@ -47,7 +48,7 @@ export type Cut =
  * a table's cells set to 0 pt after in a save that spaces Normal), go in the next. A join across a paragraph break
  * (cells.ts) goes after the text batch, which deletes the paragraphs between the two it joins. The engine's keep of a
  * table's row before the last (SetParagraph.rule) follows the formats, since a line's own look on a cell of that row is
- * a format of the same paragraph, which one batch refuses beside it (formatOverlap). So does a line numbered by hand
+ * a format of the same paragraph, which one batch refuses beside it (formatOverlap). So does an empty paragraph's mark. So does a line numbered by hand
  * leaving the list a format of the batch before joined it to (diff/lettered.ts). A table's cells' fills and merges
  * follow its own look, since two set_table operations on one table in one batch overlap. The language
  * rewrites runs the batch's links and fills may rewrite too, so it goes after them. A set_section that gives a section
@@ -80,6 +81,7 @@ export const CUTS: readonly Cut[] = [
   "start",
   "spacedLast",
   "format",
+  "mark",
   "keep",
   "cells",
   "away",
@@ -128,6 +130,7 @@ export function cutOf(op: DocOp): Cut {
     (op.op === "format_runs" && op.clear === true && op.expect === undefined) ||
     (op.op === "set_paragraph" && op.toStyle === true);
   if (op.op === "set_table" && op.cells !== undefined) return "cells";
+  if (op.op === "format_runs" && op.mark === true) return "mark";
   if (op.op === "set_paragraph" && op.rule === true) return "keep";
   if (op.op === "set_list" && op.keepIndent === true) return "keep";
   if (op.op === "set_section" && op.make !== undefined) return "make";

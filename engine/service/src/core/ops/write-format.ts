@@ -6,6 +6,7 @@ import type { OpId, PartName, RevisionKey } from "@agentic-office/types";
 import { styleNumbering, type StyleSheet } from "../styles/index.ts";
 import {
   formattedRunProps,
+  markFormat,
   paragraphFormat,
   rewriteFormattedRun,
   type ParagraphFormat,
@@ -90,6 +91,13 @@ function writeParagraph(
   // An atom's run is formatted whole, once, with every plan's format that reaches it (format-runs.ts).
   const whole = new Map<number, { format: RunFormat; ops: OpId[] }>();
   for (const p of plans) {
+    if (p.mark !== null) {
+      const before = w.ids.keys.length;
+      const r = markFormat(n, p.para.at, p.mark, w.ids, w.ctx.stamp, direct);
+      if (!r.ok) return { ok: false, id: `mark format ${p.target.anchor}: ${r.why}` };
+      out.push(r.splice);
+      credit(w, [p.op], before);
+    }
     if (p.runs === null) continue;
     for (const s of p.runs.layout.segments)
       if (s.k === "text" || s.k === "char") segs.set(s.leaf.el, s);

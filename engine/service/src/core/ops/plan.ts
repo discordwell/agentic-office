@@ -165,6 +165,8 @@ function formatOverlap(plans: readonly Plan[]): RefusalReason | null {
       if (p.k === "insert") return f.paragraph !== null && p.target.anchor === a;
       if (isConstruct(p)) return constructTouches(p).includes(a);
       if (p.k !== "format" || p.target.anchor !== a) return false;
+      // A mark's look is in its paragraph's properties, which any other format of the paragraph writes whole.
+      if (p.mark !== null || f.mark !== null) return true;
       if (p.declared.what !== f.declared.what) return false;
       const x = f.runs;
       const y = p.runs;

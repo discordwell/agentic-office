@@ -334,6 +334,7 @@ export const FormatRunsSchema: Schema<FormatRuns> = z.strictObject({
   font: opt(z.string().min(1).max(31).nullable()),
   size: opt(z.number().min(1).max(1638).nullable()),
   language: opt(z.string().regex(LANGUAGE_TAG).nullable()),
+  mark: opt(z.boolean()),
 });
 /** A paragraph border's kinds. */
 export const ParagraphBorderSchema: Schema<ParagraphBorder> = z.enum([

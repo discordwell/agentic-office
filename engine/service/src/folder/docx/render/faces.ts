@@ -45,6 +45,11 @@ const alike = (a: string | number | undefined, b: string | number | undefined): 
 
 /** The fields an empty cell takes from the cells around it where its own mark states none: how its words are set. */
 const SET = ["font", "size"] as const;
+/** A face's font and size alone. */
+export const setBy = (f: RunLook): RunLook => ({
+  ...(f.font === undefined ? {} : { font: f.font }),
+  ...(f.size === undefined ? {} : { size: f.size }),
+});
 const TAKEN: ReadonlySet<(typeof FIELDS)[number]> = new Set(SET);
 
 /**
@@ -193,12 +198,18 @@ export function facesOf(
       ? table
       : emptyOwn(table, mark, lines.get(row) ?? [], lines.get(column) ?? []);
   };
+  // An empty line's own is its mark's font and size, which set its height: no other look of it shows.
+  const lineOwn = (b: TextBlock, style: RunLook): RunLook => {
+    const mark = empty.get(b.anchor);
+    return mark === undefined ? mostOf([inline(b)]) : (plainFace(setBy(mark), style) ?? {});
+  };
   const out = new Map<AnchorId, LineFaces>();
   for (const [t, own] of tables) out.set(t, { style: first.get(t) ?? {}, own });
   for (const b of blocks) {
     if (!("text" in b)) continue;
-    const own = b.inCell === null ? mostOf([inline(b)]) : cellOwn(b, b.inCell);
-    out.set(b.anchor, { style: styles.get(b.anchor) ?? {}, own });
+    const style = styles.get(b.anchor) ?? {};
+    const own = b.inCell === null ? lineOwn(b, style) : cellOwn(b, b.inCell);
+    out.set(b.anchor, { style, own });
   }
   return out;
 }

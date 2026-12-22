@@ -20,6 +20,7 @@ import { firstUse, withBuiltin } from "./first-use.ts";
 import { levelShown, likeList, listBeside, listsShown, styleList } from "./list-beside.ts";
 import { formatPlan, type FormatPlan } from "./format-plan.ts";
 import { resolveParagraph } from "./format-paragraph.ts";
+import { resolveMark } from "./format-mark.ts";
 import { resolveRuns } from "./format-runs.ts";
 import {
   locateTarget,
@@ -377,6 +378,8 @@ export function resolveFormat(
         ? resolveList(c, op, index, t, n, para.value)
         : op.op === "set_paragraph"
           ? resolveParagraph(c, op, index, t, n, para.value)
-          : resolveRuns(c, op, index, t, n, para.value);
+          : op.mark === true
+            ? resolveMark(c, op, index, t, n, para.value)
+            : resolveRuns(c, op, index, t, n, para.value);
   return r.ok ? { ok: true, value: { ...r.value, op: id } } : r;
 }
