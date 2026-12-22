@@ -24,27 +24,27 @@ function factLine(name: string, model: WorkbookModel): string {
 
 const FILES: readonly GuideLine[] = [
   fact(
-    "book.md: rename, move or remove a line to do so to its sheet, add ` · hidden` to hide it; a new line `May` adds a sheet, `May · copy of April` a copy of one, `May · copy of April, figures empty` one without its typed numbers. ` · frozen at A5` keeps rows 1 to 4 in view; ` · prints row 4 atop each page · A4 · one page wide · landscape` sets printing, and so do `one page tall`, `margins 0.5 in`, `prints only A1:F40` and `footer \"&CPage &P of &N\"`.",
+    "book.md: rename, move or remove a line to do so to its sheet; ` · hidden` hides it; a new line `May` adds a sheet, `May · copy of April` a copy of one, `May · copy of April, figures empty` one without typed numbers. ` · frozen at A5` keeps rows 1-4 in view; ` · prints row 4 atop each page · A4 · landscape · one page wide · margins 0.5 in · prints only A1:F40 · footer \"&CPage &P of &N\"` sets printing; so does `one page tall`.",
   ),
-  fact("In sheets/<sheet>.md, `#` lines are facts (lists, merges, rules, tables)."),
+  fact("In sheets/<sheet>.md, `#` lines are facts."),
   fact(
-    "- `B7: =SUM(B2:B6) → 1,200` is a cell: its formula, then the value it shows; a constant is `B3: 1,500`. Nothing after the colon, or no line, empties a cell; a new line fills one.",
+    "- `B7: =SUM(B2:B6) → 1,200` is a cell, its formula and value; a constant is `B3: 1,500`. Nothing after the colon, or no line, empties a cell; a new line fills one.",
   ),
   fact(
     "- `C5:N5: =B5*2 → 1,400 | 1,600` is a formula filled along a row or column, and its values; a new line can fill a block, `C5:N9: =B5*2`.",
   ),
   fact(
-    "- After a `## A4:H59: a row a line …` heading, a row is its sheet row, then its cells: `12 | desk | 2026-01-05 | 4,500 | → 5,400`. `→ 5,400` is its column's formula, on the range line above; `=D12*2 → 90` is a cell's own. A line `+ | …` inserts a row where it stands, a note line under it that row's; under a list's last row it joins the names and tables that end there; a line with a new number does not. Removing a row's line deletes the row.",
+    "- After a `## A4:H59: a row a line …` heading, a row is its sheet row, then its cells: `12 | desk | 2026-01-05 | 4,500 | → 5,400`. `→ 5,400` is its column's formula, on the line above; `=D12*2 → 90` is a cell's own. A line `+ | …` inserts a row where it stands, a note line under it that row's; under a list's last row it joins the names and tables ending there; a new number does not. Removing its line deletes a row.",
   ),
   fact("- `  note on C12 by <author>: text` is a cell's note; `  note on C13: text` adds one."),
   fact(
     '- `insert 2 rows after 14`, `delete rows 15 to 16`, `delete column D`, `insert 1 column after C`, which may take ` · header "Total" · formula =C5+D5 · number $#,##0`.',
   ),
   fact(
-    "- `sort by Boat` sorts a list by that column, its rows whole and its total last; so do `sort by Net, largest first, then Boat` and `sort rows 5 to 12 by Boat`.",
+    "- `sort by Net, largest first, then Boat` sorts a list, its total last; `sort rows 5 to 12 by Boat` a part.",
   ),
   fact(
-    "format.md holds looks, widths and rules, charts.md the charts, names.md the names and tables, each its forms at its top.",
+    "format.md holds looks, widths and rules, charts.md charts, names.md names and tables, each its forms at its top.",
   ),
 ];
 
@@ -53,7 +53,7 @@ const VALUES: readonly GuideLine[] = [
     "Type a value as in Excel: 1,500, $1,500.00, 7.5%, (1,200), 2026-01-05; a leading ' keeps text as text, end spaces too. In a cell a line break is \\n, a no-break space ⍽, a bar in a row line \\|.",
   ),
   fact(
-    "Write addresses and references as the folder shows the cells, below inserted rows too; an inserted row or column by its new number or letter, right under its insert line: `insert 1 row after 5`, the new row's lines as row 6, then the old row 6's, still row 6.",
+    "Write addresses and references as the folder shows the cells, below inserted rows too; an inserted row or column by its new number or letter, right under its insert line: `insert 1 row after 5`, the new row 6's lines, then the old row 6's, still row 6.",
   ),
 ];
 
