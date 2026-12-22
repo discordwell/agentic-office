@@ -1,14 +1,15 @@
 // doc.format's paragraph action: a paragraph's space before and after, line spacing, keep with next and alignment,
 // its border and fill, written tracked on its own properties; or, with toStyle, on its paragraph style, with its face
 // and own languages (style-language.ts), which every paragraph of the style follows. Word has no tracked form for a
-// style's definition, so that one is written directly and noted ("Some changes have no revision form"). A block or
-// style that already has every value is no_change.
+// style's definition, so that one is written directly and noted ("Some changes have no revision form"); `ofStyle` names
+// another style than the block's. A block or style that already has every value is no_change.
 import type { ParaSetEffect, RefusalReason } from "@agentic-office/contracts";
 import type { SetParagraph } from "@agentic-office/types";
 import type { Inherited, ParaSet } from "../revisions/write/para.ts";
 import {
   borderOf,
   cellParaProps,
+  findStyle,
   holds,
   mergePara,
   normalLeftOut,
@@ -210,11 +211,13 @@ export function resolveParagraph(
 ): Found<FormatPlan> {
   const sheet = c.wdoc.sheet;
   const set = paraSet(op);
-  const style = paragraphStyleId(sheet, p.styleId);
+  const named = op.ofStyle === undefined ? null : findStyle(sheet, op.ofStyle, "paragraph");
+  const style = named?.ok === true ? named.style.id : (op.ofStyle ?? paragraphStyleId(sheet, p.styleId));
   const styled = styleParaProps(sheet, style);
   const declared = (toStyle: boolean): ParaSetEffect => ({
     ...set,
     ...(toStyle ? { toStyle: true as const } : {}),
+    ...(op.ofStyle === undefined ? {} : { ofStyle: style }),
   });
   if (op.borderColor !== undefined && (op.border ?? "none") === "none")
     return { ok: false, reason: colorWithoutBorder(index) };

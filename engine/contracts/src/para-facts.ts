@@ -66,6 +66,8 @@ export interface ParaSetEffect {
       }[]
     | null;
   readonly toStyle?: true;
+  /** The id of the style they are, where it is another than the block's (SetParagraph.ofStyle). */
+  readonly ofStyle?: string;
 }
 
 /** "space before 0 pt · after 8 pt · line spacing 1.15 lines · keep with next · left", then a border and fill it has. */

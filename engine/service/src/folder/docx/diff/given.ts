@@ -59,6 +59,29 @@ function givenStyles(
 }
 
 /**
+ * A paragraph of the body as saved, through which a style is changed by its name: one the file has that the save keeps,
+ * else the first the save writes.
+ */
+function anyLine(
+  base: FolderBase,
+  changes: readonly FolderChange[],
+  held: (c: FolderChange) => boolean,
+): Given | undefined {
+  const gone = new Set(changes.flatMap((c) => (c.c === "deleted" ? c.anchors : [])));
+  const kept = [...base.blocks.values()].find(
+    ({ block }) => "text" in block && block.scope === "body" && !gone.has(block.anchor),
+  );
+  if (kept !== undefined) return { anchor: kept.block.anchor, at: kept.at };
+  const made = changes.flatMap((c) => {
+    if (c.c !== "inserted" || held(c)) return [];
+    const k = c.blocks.findIndex((b) => b.text !== undefined);
+    const anchor = k >= 0 ? `@${k}` : c.blocks[0]?.rows === undefined ? null : "@r0c0";
+    return anchor === null ? [] : [{ anchor: anchor as AnchorId, at: c.at[0] ?? { file: "", line: 0 }, insert: c }];
+  });
+  return made[0];
+}
+
+/**
  * Every style a change of the body may give a paragraph: an item of a list takes one of Word's three list styles,
  * whichever the file has (core/ops/item-style.ts).
  */
@@ -126,7 +149,8 @@ export function readStyles(
   const taken = takenStyles(body);
   const read = (held: ReadonlySet<string>): StylesDiff => {
     const late = (c: FolderChange): boolean => held.has(places.ofChange(c));
-    const d = diffStyles(base, styles, touched, givenStyles(base, body, late), taken);
+    const given = givenStyles(base, body, late);
+    const d = diffStyles(base, styles, touched, given, taken, anyLine(base, body, late));
     for (const r of d.rides ?? []) places.ride(r.at, r.on);
     return d;
   };

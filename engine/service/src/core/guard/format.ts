@@ -27,7 +27,7 @@ function tokenAt(inline: readonly InlineToken[], path: readonly number[]): Inlin
 function spacingProblem(f: FormatEffect, b: ViewBlock, sheet: StyleSheet): string | null {
   if (f.paragraph === undefined || b.source.k !== "p") return null;
   const para = b.source.para;
-  const styled = styleParaProps(sheet, para.styleId);
+  const styled = styleParaProps(sheet, f.paragraph.ofStyle ?? para.styleId);
   const own = f.paragraph.toStyle === true ? null : para.para;
   const now = own === null ? styled : mergePara(styled, own);
   return holds(now, f.paragraph) && (own === null || !ownLeft(own, f.paragraph))

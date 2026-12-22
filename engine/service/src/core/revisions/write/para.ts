@@ -8,7 +8,7 @@ import { attributesOf, escapeAttribute } from "../../xml/index.ts";
 import type { W } from "./xml.ts";
 
 /** In twentieths of a point; `line` in 240ths of a line, rule auto. */
-export type ParaSet = Omit<ParaSetEffect, "toStyle">;
+export type ParaSet = Omit<ParaSetEffect, "toStyle" | "ofStyle">;
 
 /** What the style under the properties gives, which turning a property off must override: Word reads each on its own. */
 export interface Inherited {
