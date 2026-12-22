@@ -21,6 +21,7 @@ import {
   type PdfValue,
 } from "../objects/index.ts";
 import { at, catalogOf, resolve } from "../read/index.ts";
+import { headerOf } from "../read/meta.ts";
 import { aboutOf, infoOf, type About } from "./about.ts";
 import { catalogLeft, formOf, langOf, newCatalog, ownCatalog } from "./catalog.ts";
 import { copier, numbersFrom, type Copier, type Numbers, type Written } from "./copy.ts";
@@ -59,8 +60,8 @@ const put = (out: Map<number, Written>, ref: ObjRef, value: PdfValue): void => {
 };
 const rootRef = (doc: ObjectDoc): ObjRef | null => refOf(dictOf(doc.trailer)?.get("Root") ?? null);
 const hasTags = (doc: ObjectDoc): boolean => at(doc, catalogOf(doc), "StructTreeRoot") !== null;
-const headerOf = (doc: ObjectDoc): number =>
-  Number(/^%PDF-(\d\.\d)/u.exec(String.fromCharCode(...doc.bytes.subarray(0, 16)))?.[1] ?? "1.7");
+/** The version a file says it is, in its header or later in its catalog. */
+const versionOf = (doc: ObjectDoc): number => Number(headerOf(doc).slice("%PDF-".length));
 
 /** A part's fields, signatures and copier, its fields renamed where `taken` has their names. */
 function build(
@@ -253,7 +254,7 @@ function encryptOf(run: Run): PdfValue | null {
 }
 
 /**
- * The whole file: the highest header of its parts, every object, its /Info, and the file's own /ID. The pages of an
+ * The whole file: the highest version of its parts, every object, its /Info, and the file's own /ID. The pages of an
  * encrypted file, and those brought into it, are stored under its key, so what it asks of a reader stays.
  */
 function bytesOf(run: Run, catalog: ObjRef, about: About | null): Uint8Array {
@@ -261,7 +262,7 @@ function bytesOf(run: Run, catalog: ObjRef, about: About | null): Uint8Array {
   const encrypt = encryptOf(run);
   const sealed = run.own?.src.doc.sealed ?? null;
   const id = run.own === null ? undefined : dictOf(run.own.src.doc.trailer)?.get("ID");
-  const version = Math.max(...[...run.parts.values()].map((p) => headerOf(p.src.doc)));
+  const version = Math.max(...[...run.parts.values()].map((p) => versionOf(p.src.doc)));
   const head = Uint8Array.from(`%PDF-${version.toFixed(1)}`, (c) => c.charCodeAt(0));
   const objects = [...run.out.values()].map((o) => (sealed === null ? o : { ...o, value: sealed(o) }));
   return wholeFile(head, objects, [
