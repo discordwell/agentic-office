@@ -9,14 +9,14 @@
 // their lines (typed-facts.ts), the pieces a line moves together at their new boxes (shifts.ts), a joined connector's
 // box as the folder showed it (arrows-led.ts), each anchor on one line (repeats.ts), another slide's number, date and
 // footer as the slide's own (foot-lines.ts), words put into a slide's first notes as typed there (first-notes.ts), a
-// piece's or a paragraph's line typed again under its anchor (typed-again.ts), a table typed again whole under its
-// rows' anchors (rows-again.ts), a copied slide in the section it stands in (copied-sections.ts) and a section
-// deck.md's list names anew on its slides' heads (sections-listed.ts); a new slide's lines read as another place than
-// they name are said (new-places.ts), as are a chart's line that a later one takes the place of (set-once.ts) and a
-// fact no block takes (block-facts.ts). A save's later pass, which writes the copied slides' other lines (copies.ts)
-// and what the lines of the pieces it copied still ask (copy-lines.ts), reads those lines' files alone: a line of
-// another file an earlier pass did not write was answered there, so it stays as it is in the folder, and is neither
-// sent again nor said twice.
+// piece's or a paragraph's line typed again under its anchor (typed-again.ts), the line of a piece whose own lines were
+// left under the title's back over them (line-lost.ts), a table typed again whole under its rows' anchors
+// (rows-again.ts), a copied slide in the section it stands in (copied-sections.ts) and a section deck.md's list names
+// anew on its slides' heads (sections-listed.ts); a new slide's lines read as another place than they name are said
+// (new-places.ts), as are a chart's line that a later one takes the place of (set-once.ts) and a fact no block takes
+// (block-facts.ts). A save's later pass, which writes the copied slides' other lines (copies.ts) and what the lines of
+// the pieces it copied still ask (copy-lines.ts), reads those lines' files alone: a line of another file an earlier
+// pass did not write was answered there, so it stays as it is in the folder, and is neither sent again nor said twice.
 import { arrowsLed } from "./arrows-led.ts";
 import { barRows } from "./bar-rows.ts";
 import { blockFacts } from "./block-facts.ts";
@@ -30,6 +30,7 @@ import { headed } from "./heads.ts";
 import { keysTwice } from "./keys-twice.ts";
 import { kindsChanged } from "./kind-changed.ts";
 import { layoutsGiven, layoutsRead } from "./layout-name.ts";
+import { linesLost } from "./line-lost.ts";
 import { looksRead } from "./line-looks.ts";
 import { linksRead } from "./links.ts";
 import { anchorsMeant } from "./made-up.ts";
@@ -94,7 +95,8 @@ export function asRead(
   const noteLines = firstNotes(base, feet.files, whole);
   const relaid = placesKept(base, noteLines, whole);
   const typedOver = typedAgain(base, relaid, whole);
-  const again = rowsAgain(base, typedOver.files, whole);
+  const lost = linesLost(base, typedOver.files, whole);
+  const again = rowsAgain(base, lost.files, whole);
   const placed = copiedSections(base, again.files, whole);
   const mine = new Map(sectionsListed(base.files["deck.md"] ?? "", placed.files));
   if (only !== null) {
@@ -128,6 +130,7 @@ export function asRead(
       ...read.noted,
       ...feet.noted,
       ...typedOver.noted,
+      ...lost.noted,
       ...again.noted,
       ...placed.noted,
     ].filter(

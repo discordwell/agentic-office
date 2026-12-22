@@ -1,6 +1,7 @@
 // Lines read under a piece that takes no such line are not written, and stay as the agent wrote them: a table's rows
 // under a piece that is no table (its table line deleted), and a new piece's own line indented under another piece,
-// whose words it would be. The receipt names each; a table whose rows are left under another piece stays.
+// whose words it would be. The receipt names each; a table whose rows are left under another piece stays, and so does
+// a piece whose own line alone is deleted, with its paragraphs left under the title's.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -73,6 +74,16 @@ it("keeps a table whose line is deleted while its rows are left under another pi
   expect(s.text).toMatch(/is no table/u);
   expect(await reread(file, 2)).toMatch(/^\{[a-z0-9]+\} table [^\n]*\n {2}\| \{[a-z0-9]+\} Shingle \|/mu);
   expect(s.exit).toBe(1);
+});
+
+it("keeps the words of a piece whose own line alone is deleted in it, and not in the title", async () => {
+  const file = await slide(["content:", "  Plover nests", "  Curlew calls"]);
+  const was = await reread(file, 2);
+  edited(file, (ls) => ls.filter((l) => !/^\{[a-z0-9]+\} content /u.test(l)).map((l) => l.replace("Curlew calls", "Curlew calls at dusk")));
+  const s = await ao("save", file);
+  expect(await reread(file, 2)).toBe(was.replace("Curlew calls", "Curlew calls at dusk"));
+  expect(s.text).toMatch(/^- slides\/\S+ line \d+: the line of \{[a-z0-9]+\} content was taken out/mu);
+  expect(s.exit).toBe(0);
 });
 
 it("does not write a new piece's line under a new slide's title line as the title's words", async () => {
