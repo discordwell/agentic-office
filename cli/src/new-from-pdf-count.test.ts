@@ -61,3 +61,14 @@ it("a word of the PDF that is in neither the file nor the receipt is named with 
   ]);
   expect(lostSaid([])).toEqual([]);
 }, MS);
+
+it("a word whose letters are in the file in pieces, blanks between, is named with its page", async () => {
+  const pdf = written("sown.pdf", drawnPdf(pages(["fro s t", "140"])));
+  const docx = pdf.replace(/\.pdf$/u, ".docx");
+  expect((await runAo(["new", docx, "--from", pdf], { PATH: "" })).exit).toBe(0);
+  const read = await readBytes(drawnPdf(pages(["frost", "140"])));
+  if (!read.ok) throw new Error(read.why);
+  expect(lostSaid(lostWords(read.count, new Uint8Array(readFileSync(docx)), []))).toEqual([
+    "Parted by blanks: 1 word of the PDF stands in pieces in the Word file, by a fault of ao's own: page 2 \"fro s t\". Take the blanks out of it.",
+  ]);
+}, MS);

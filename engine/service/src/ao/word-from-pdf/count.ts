@@ -14,6 +14,12 @@ export interface OnPage {
   readonly text: string;
 }
 
+/** A word of the PDF the finished file does not have as it stands there. */
+export interface LostWord extends OnPage {
+  /** The words the file has it as, blanks between, given where it has all its letters. */
+  readonly parted?: string;
+}
+
 /** What the count holds the finished file against. */
 export interface Count {
   /** Every word the pages show, in the order the file draws them. */
@@ -121,6 +127,28 @@ function without(words: readonly string[], taken: readonly string[]): string[] {
   });
 }
 
+/** The words of `words` that stand in `body` as two words or more, one after another, and what they stand there as. */
+function partedIn(words: readonly string[], body: readonly string[]): Map<string, string> {
+  const places = new Map<string, number[]>();
+  for (const [i, w] of body.entries()) places.set(w, [...(places.get(w) ?? []), i]);
+  const from = (w: string, i: number): string | null => {
+    let end = i;
+    for (let left = w; left !== ""; end++) {
+      const piece = body[end];
+      if (piece === undefined || !left.startsWith(piece)) return null;
+      left = left.slice(piece.length);
+    }
+    return body.slice(i, end).join(" ");
+  };
+  return new Map(
+    [...new Set(words)].flatMap((w) => {
+      const starts = [...w].slice(0, -1).flatMap((_, n, all) => places.get(all.slice(0, n + 1).join("")) ?? []);
+      const as = starts.flatMap((i) => from(w, i) ?? [])[0];
+      return as === undefined ? [] : [[w, as] as const];
+    }),
+  );
+}
+
 /** Where a word that is there fewer times than printed is lost: the places whose neighbours the file does not have beside it. */
 function lostPlaces(printed: readonly OnPage[], file: readonly string[], lost: readonly string[]): number[] {
   const pairs = new Set(file.map((w, k) => `${w} ${file[k + 1] ?? ""}`));
@@ -139,10 +167,11 @@ function lostPlaces(printed: readonly OnPage[], file: readonly string[], lost: r
 }
 
 /**
- * The PDF's words that are neither in the Word file nor named in the receipt, by page, in the order it draws them.
+ * The PDF's words that are neither in the Word file nor named in the receipt, or that blanks part there, by page, in the
+ * order it draws them.
  * `numbers`: the numbers and letters Word writes before the file's list items, as the file numbers them.
  */
-export function lostWords(count: Count, file: Uint8Array, numbers: readonly string[]): OnPage[] {
+export function lostWords(count: Count, file: Uint8Array, numbers: readonly string[]): LostWord[] {
   const inFile = fileWords(file);
   const headed = count.heads.filter((h) => inFile.heads.some((text) => text.includes(wordsIn(h.shape).join(" "))));
   const printed = count.printed.flatMap((p) => wordsIn(p.text).map((text) => ({ page: p.page, text })));
@@ -155,14 +184,21 @@ export function lostWords(count: Count, file: Uint8Array, numbers: readonly stri
   });
   const words = asked.map((p) => p.text);
   const held = [...inFile.body, ...[...count.bullets, ...numbers].flatMap(wordsIn)];
+  const missing = without(words, held);
+  const parted = partedIn(missing, inFile.body);
   // One word on the page may be two in the file, or two one: a word a line's end cuts, a figure and its raised mark.
   let spare = without(held, words).join("");
-  const lost = without(words, held)
+  const lost = missing
     .sort((a, b) => b.length - a.length)
     .filter((w) => {
+      if (parted.has(w)) return true;
       const at = spare.indexOf(w);
       if (at >= 0) spare = `${spare.slice(0, at)}\u0000${spare.slice(at + w.length)}`;
       return at < 0;
     });
-  return lostPlaces(asked, held, lost).flatMap((k) => asked[k] ?? []);
+  return lostPlaces(asked, held, lost).flatMap((k) => {
+    const word = asked[k];
+    const as = parted.get(word?.text ?? "");
+    return word === undefined ? [] : [{ ...word, ...(as === undefined ? {} : { parted: as }) }];
+  });
 }

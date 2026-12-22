@@ -1,6 +1,7 @@
 // The receipt of a Word file made from a PDF, in a reader's words: what it holds, then, each only when true, what it
 // does not carry as the PDF has it, by page, so nothing is missing without a word.
 import type { HeadsSaid } from "./carried.ts";
+import type { LostWord, OnPage } from "./count.ts";
 import { setupWords } from "./folder.ts";
 import type { Section } from "./sections.ts";
 import type { FontSwap, FormSaid, NotCarried, UnseenText, WordBlock } from "./types.ts";
@@ -136,17 +137,32 @@ function formSaid(form: FormSaid | null): string[] {
 /** At most this many lost words are named one by one. */
 const NAMED = 60;
 
-/** The PDF's words that neither the Word file nor the receipt has, by page; none where there are none. */
-export function lostSaid(lost: readonly { readonly page: number; readonly text: string }[]): string[] {
-  if (lost.length === 0) return [];
-  const shown = lost.slice(0, NAMED);
+/** Words by page, each quoted, and where the ones past NAMED stand. */
+function placesSaid(words: readonly OnPage[]): string {
+  const shown = words.slice(0, NAMED);
   const pages = [...new Set(shown.map((l) => l.page))].map(
     (page) => `page ${page} ${listed(shown.filter((l) => l.page === page).map((l) => `"${l.text}"`))}`,
   );
-  const more = lost.length - shown.length;
-  const rest = more === 0 ? "" : `; and ${more} more on ${pagesWords(lost.slice(NAMED).map((l) => l.page))}`;
+  const more = words.length - shown.length;
+  return pages.join("; ") + (more === 0 ? "" : `; and ${more} more on ${pagesWords(words.slice(NAMED).map((l) => l.page))}`);
+}
+
+/** The PDF's words that neither the Word file nor the receipt has, and those blanks part there, by page; none where there are none. */
+export function lostSaid(words: readonly LostWord[]): string[] {
+  const lost = words.filter((w) => w.parted === undefined);
+  const parted = words.flatMap((w) => (w.parted === undefined ? [] : [{ page: w.page, text: w.parted }]));
+  const [one, single] = [lost.length === 1, parted.length === 1];
   return [
-    `Lost: ${plural(lost.length, "word")} of the PDF ${lost.length === 1 ? "is" : "are"} not in the Word file, and ao left ${lost.length === 1 ? "it" : "them"} out by a fault of its own: ${pages.join("; ")}${rest}. Read ${lost.length === 1 ? "that place" : "those places"} in the PDF and put the words in.`,
+    ...(lost.length === 0
+      ? []
+      : [
+          `Lost: ${plural(lost.length, "word")} of the PDF ${one ? "is" : "are"} not in the Word file, and ao left ${one ? "it" : "them"} out by a fault of its own: ${placesSaid(lost)}. Read ${one ? "that place" : "those places"} in the PDF and put the words in.`,
+        ]),
+    ...(parted.length === 0
+      ? []
+      : [
+          `Parted by blanks: ${plural(parted.length, "word")} of the PDF ${single ? "stands" : "stand"} in pieces in the Word file, by a fault of ao's own: ${placesSaid(parted)}. Take the blanks out of ${single ? "it" : "each"}.`,
+        ]),
   ];
 }
 
