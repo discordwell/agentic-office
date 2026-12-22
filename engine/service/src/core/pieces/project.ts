@@ -67,16 +67,15 @@ export function readDeckView(
   const render = (v: DeckProjection): string =>
     renderDeckProjection(v, ctx.switches, Number.MAX_SAFE_INTEGER, ctx.render);
   const views: SlideView[] = [];
-  let text = render(value(views));
+  const bounded = Number.isFinite(ctx.budgetChars);
   for (const i of wanted) {
     const slide = deck.slides[i];
     if (slide === undefined) continue;
     const v = slideView(frame.env, slide, i + 1, frame.geometry(i));
     const next = [...views, input.flagged === true ? flaggedOnly(v) : v];
-    const t = render(value(next));
-    if (views.length > 0 && t.length > ctx.budgetChars) break;
+    if (bounded && views.length > 0 && render(value(next)).length > ctx.budgetChars) break;
     views.push(...next.slice(views.length));
-    text = t;
   }
-  return { ok: true, projection: value(views), text };
+  const projection = value(views);
+  return { ok: true, projection, text: render(projection) };
 }

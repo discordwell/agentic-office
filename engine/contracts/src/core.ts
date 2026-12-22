@@ -243,6 +243,11 @@ export interface DocPolicy {
    */
   readonly wholeSave?: boolean;
   /**
+   * A deck's read gives every slide it is asked for, however many. Absent: false, and a read stops at its budget and
+   * names the call that reads the rest. The agentic office's folder gives true: it lays out the whole deck.
+   */
+  readonly wholeRead?: boolean;
+  /**
    * A deck's read gives every look flag. Absent: false, and a read carries the first few (LOOK_CAP). The agentic
    * office's folder gives true: it says the deck's own together, by how many there are.
    */

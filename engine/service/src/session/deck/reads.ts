@@ -92,7 +92,7 @@ export function viewContext(s: K, doc: Draft<DeckParts>, render: CallRenderer): 
     everyLook: s.deps.policy.everyLook === true,
     changedSinceBase: doc.changedSinceBase,
     attachments: s.deps.attachments.list().map((a) => a.name),
-    budgetChars: DECK_BUDGET,
+    budgetChars: s.deps.policy.wholeRead === true ? Number.POSITIVE_INFINITY : DECK_BUDGET,
     render,
   };
 }
