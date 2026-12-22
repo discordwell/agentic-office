@@ -80,7 +80,7 @@ describe("a workbook save as one batch", () => {
       bold: /^B7: bold$/mu.test(readFileSync(f.format, "utf8")),
     }).toEqual({
       exit: 1,
-      head: "Saved Log.xlsx: 3 changes written, 1 not.",
+      head: "Saved Log.xlsx: 3 changes written, 1 not. Its pages are not drawn.",
       why: true,
       d2: null,
       b7: { kind: "number", n: 250 },

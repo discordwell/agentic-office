@@ -14,7 +14,7 @@ import { modelOf } from "./xlsx/layout.ts";
 
 const ROWS = 3000;
 const LAST = ROWS + 1;
-const RECEIPT = /^The save that went on after its call ended:\nSaved Strata\.xlsx: \d+ changes written\.$/mu;
+const RECEIPT = /^The save that went on after its call ended:\nSaved Strata\.xlsx: \d+ changes written\. Its pages are not drawn\.$/mu;
 const servers: AoServer[] = [];
 afterEach(async () => {
   for (const s of servers.splice(0)) await s.close();

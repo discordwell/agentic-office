@@ -51,7 +51,7 @@ it("writes a sheet's cell and its look where another sheet's cell at that addres
     look: /^C2:C4: number 0\.00$/mu.test(readFileSync(format, "utf8")),
   }).toEqual({
     exit: 1,
-    head: "Saved Garden.xlsx: 2 changes written, 1 not.",
+    head: "Saved Garden.xlsx: 2 changes written, 1 not. Its pages are not drawn.",
     refused: ["sheets/Seeds.md"],
     formula: "B3*2",
     look: true,

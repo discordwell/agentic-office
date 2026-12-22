@@ -17,7 +17,7 @@ const ROWS = 3000;
 const LAST = ROWS + 1;
 const WAIT_S = String(SAVE_MS / 2000);
 const RECEIPT =
-  /^The save that went on after its call ended:\nSaved Strata\.xlsx: \d+ changes written\.$/mu;
+  /^The save that went on after its call ended:\nSaved Strata\.xlsx: \d+ changes written\. Its pages are not drawn\.$/mu;
 const servers: ChildProcessWithoutNullStreams[] = [];
 afterEach(() => {
   for (const s of servers.splice(0)) s.kill();

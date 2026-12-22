@@ -126,7 +126,7 @@ describe("a sheet of row lines written back as cell lines", () => {
       C12: "=B12/8",
       A14: "Counted at dusk.",
     });
-    expect(receipt).toMatch(/^Saved Larder\.xlsx: 2 changes written\.\n.*B5 7 → 8\n.*B11 5 → 6\n/u);
+    expect(receipt).toMatch(/^Saved Larder\.xlsx: 2 changes written\. Its pages are not drawn\.\n.*B5 7 → 8\n.*B11 5 → 6\n/u);
     expect(receipt).not.toContain("Not written");
     expect(exit).toBe(0);
   });

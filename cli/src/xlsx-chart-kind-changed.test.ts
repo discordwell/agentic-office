@@ -85,7 +85,7 @@ describe("a chart line's kind, changed", () => {
     const s = await changed(file, (l) => l.replace(": column ", ": bar "));
     expect({ exit: s.exit, first: s.text.split("\n")[0] }).toEqual({
       exit: 0,
-      first: "Saved Kilned.xlsx: 1 change written.",
+      first: "Saved Kilned.xlsx: 1 change written. Its pages are not drawn.",
     });
     expect(drawn(file)).toEqual(LYING);
     expect(drawn(await charted("bar"))).toEqual(LYING);

@@ -53,7 +53,7 @@ it(
       last: grid?.cells.get(ROWS, COLS)?.cached,
     }).toEqual({
       exit: 0,
-      first: "Saved Sieve.xlsx: 132001 changes written.",
+      first: "Saved Sieve.xlsx: 132001 changes written. Its pages are not drawn.",
       last: { kind: "number", n: (ROWS * COLS) % 997 },
     });
   },

@@ -58,7 +58,7 @@ for (const by of ["shell", "server"] as const)
       expect(first).toMatch(/^Still saving: ao answers within 1 s, .* goes on in process \d+;/u);
       const next = await shell(["save", file], env(temp, beside, Number(ENDS_S)));
       expect(next.text).toMatch(
-        /^The save that went on after its call ended:\nSaved Strata\.xlsx: 9 changes written\.$/mu,
+        /^The save that went on after its call ended:\nSaved Strata\.xlsx: 9 changes written\. Its pages are not drawn\.$/mu,
       );
       expect(inserts(next.text)).toBe(1);
       expect(rowOf(file, "R6")).toBe(8);
@@ -74,7 +74,7 @@ it(
   async () => {
     const { file, temp } = await edited();
     const { text, exit } = await shell(["save", file], env(temp, "/", 1));
-    expect(text).toMatch(/^Saved Strata\.xlsx: 9 changes written\.$/mu);
+    expect(text).toMatch(/^Saved Strata\.xlsx: 9 changes written\. Its pages are not drawn\.$/mu);
     expect(text).not.toMatch(/time ran out|not written/u);
     expect(exit).toBe(0);
     expect(rowOf(file, "R6")).toBe(8);
