@@ -194,12 +194,23 @@ export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
       e.base === null || e.refused ? [] : [[e.base.order, k]],
     )
     .sort((x, y) => x[0] - y[0]);
-  // A line that cannot move, such as one that holds a note mark, which no new line can hold: the spine keeps it if it can.
+  // Where each section break's line is now, by the ordinal of the paragraph that holds it.
+  const breaks = new Map(
+    seq.entries.flatMap((e, k) =>
+      e.base?.block.kind === "section_mark" && e.base.block.scope === "body"
+        ? [[e.base.block.ordinal, k] as const]
+        : [],
+    ),
+  );
+  // A line that cannot move, such as one that holds a note mark, which no new line can hold, or the section break under
+  // it, which no save moves: the spine keeps it if it can, and the lines around it move.
   const fixed = (k: number): boolean => {
     const e = seq.entries[k];
     const b = e?.base?.block;
-    const line = b !== undefined && "text" in b && b.inCell === null && e?.line.kind === "block";
-    return line && rebuildable(view, e) !== null;
+    if (b === undefined || !("text" in b) || b.inCell !== null || e?.line.kind !== "block")
+      return false;
+    const holds = b.scope === "body" && (breaks.get(b.ordinal) ?? -1) > k;
+    return holds || rebuildable(view, e) !== null;
   };
   const spine = new Set(spineOf(pairs, fixed).map(([, k]) => k));
   const tables = movedTables(seq, spine);

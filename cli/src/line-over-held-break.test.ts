@@ -104,6 +104,23 @@ describe.each([["directly"], ["with changes tracked", "--track"]])("a save made 
       expect(paragraphs(decided(file, "reject"))).toEqual([OPENS, `${SHUT}|`, WHEEL]);
   });
 
+  it("moves the paragraph over two lines of its section, which go between it and the break", async () => {
+    const [LATCH, HINGE] = ["The latch is lifted.", "The hinge is oiled."];
+    const { file, text, lines } = await saved(
+      p(r(LATCH)) + p(r(HINGE)) + body(),
+      (ls) => {
+        const at = ls.findIndex((l) => l.includes(SHUT));
+        return [ls[at] ?? "", ...ls.toSpliced(at, 1)];
+      },
+      ...flags,
+    );
+    expect(lines.slice(0, 4)).toEqual([SHUT, LATCH, HINGE, OPENS]);
+    expect(lines[4]).toMatch(/⟦section break/u);
+    expect(text).toContain(`moved "${LATCH}" here from line 1`);
+    if (flags.length > 0)
+      expect(paragraphs(decided(file, "reject"))).toEqual([LATCH, HINGE, OPENS, `${SHUT}|`, WHEEL]);
+  });
+
   it("keeps lines typed over the break and under it on their sides", async () => {
     const { lines } = await saved(
       body(),
