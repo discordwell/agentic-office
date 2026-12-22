@@ -19,14 +19,19 @@ const FORMS: readonly (readonly [RegExp, (m: readonly string[], named: Named) =>
   [/^write its line as `[^`]*elbow`, which goes round$/iu, () => "Lead it round the words, as an elbow connector"],
   [/^move its line above \{(\w+)\}'s, which draws it behind$/iu, ([, a = ""], named) => `Send it behind ${named(a)}`],
   [/^delete `[^`]*` from its line$/iu, () => "Take the size set on it off, so it takes its placeholder's"],
+  [/^write `words \S+` /iu, () => "Give its words a colour that shows on what is behind them"],
+  [/^write `([wh]) (\S+)` for `[wh] (\S+)`, which keeps it whole/iu, ([, side = "", to, was]) => `Set its ${SIDES[side] ?? side} at ${to} in, not ${was} in, which keeps the word whole, or its text smaller`],
   [/^write its words, or delete the line$/iu, () => "Write its words, or delete it"],
 ];
 
 /** A place in a file of the folder, whose names are in letters, figures and hyphens. */
 const IN_FOLDER = /^In (?:deck|names|slides\/\S+)\.md (?:lines? [\d, and]+ )?/u;
 
-/** What any fix comes to where its words name the folder's lines still. */
+/** What any other fix comes to where its words name the folder's lines still. */
 const ELSE = "Give its words more room, or a smaller size";
+const WHOLE = "Make its box or its column wider, or its text smaller, until the word stands whole";
+/** A piece that is words: made smaller, it holds them no better. */
+const WORDED = /, (?:text box|title|subtitle|content|body|text)\b/u;
 
 export function deckSaid(f: StillFault, named: Named): Finding {
   const out = findingOf({ ...f, fix: f.fix.replace(IN_FOLDER, "") });
@@ -35,6 +40,8 @@ export function deckSaid(f: StillFault, named: Named): Finding {
     return m === null ? [] : [say(m, named)];
   })[0];
   const plain = (t: string): string => t.replace(/\{(\w+)\}/gu, (_, a: string) => named(a));
-  const fix = plain(form ?? out.fix);
-  return { ...out, at: plain(out.at), seen: plain(out.seen), fix: /`|\bline\b/u.test(fix) ? ELSE : fix };
+  const [at, seen, said] = [plain(out.at), plain(out.seen), plain(form ?? out.fix)];
+  const whole = /^its word ".*" is broken/u.test(seen) ? WHOLE : ELSE;
+  const fix = /`|\bline\b/u.test(said) ? whole : said;
+  return { ...out, at, seen, fix: WORDED.test(at) ? fix.replace(/, or make it smaller$/u, "") : fix };
 }

@@ -54,6 +54,17 @@ describe("the answer of ao check", () => {
     expect(said.join("\n")).not.toMatch(/fewer|shorten|shorter|less high|cut (?:it|its|the|some)/u);
   });
 
+  it("gives words nobody sees a colour, and a word broken in a narrow box a wider one", async () => {
+    const words = (name: string, at: readonly [number, number, number], text: string, rgb: string): GPiece => ({
+      ...{ kind: "shape", name, textBox: true, box: box(at[0], at[1], at[2], 0.8) },
+      body: { paras: [{ runs: [{ text, size: 18, color: { rgb } }] }], anchor: "t" },
+    });
+    const pieces = [titleOf("The wall in winter"), words("Pale", [1, 3, 6], "The ropes are in the loft", "FDFDFD"), words("Thin", [9, 3, 0.8], "Harbourmaster", "14304A")];
+    const said = await lines(written("Wall.pptx", smallDeck("Wall", [{ layout: "Title Only", pieces }])));
+    expect(said).toContainEqual(expect.stringMatching(/"The ropes are in the loft": a viewer can hardly read its words.*\. Give its words a colour that shows on what is behind them\.$/u));
+    expect(said).toContainEqual(expect.stringMatching(/"Harbourmaster": its word "Harbourmaster" is broken over two lines\. (?:Set its width at [\d.]+ in, not 0\.80 in, which keeps the word whole, or its text smaller|Make its box or its column wider)/u));
+  });
+
   it("does not call a file right that is held against its own path", async () => {
     const file = boats(["Berth", "Boat"], ["Slip", "Curlew"]);
     expect(await lines(file, "--against", file)).toEqual([
