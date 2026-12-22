@@ -37,6 +37,12 @@ export function iconGeometry(a: string, name: string): string | null {
   );
 }
 
+/** The icon's outline on Lucide's 24 grid as one SVG path of absolute moves, which a stroke draws. */
+export function iconPath(name: string): string | null {
+  const row = iconIndex().byName.get(name);
+  return row === undefined ? null : row.paths.flatMap((d) => parsePathData(d)).map((s) => s.join(" ")).join(" ");
+}
+
 /** The line width of an icon drawn `size` EMU wide: its stroke as Lucide draws it. */
 export function iconStroke(size: number): number {
   // Lucide strokes 2 on its 24 grid.

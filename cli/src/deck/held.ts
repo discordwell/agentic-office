@@ -219,8 +219,8 @@ function pieceHeld(s: Sides, p: PieceNode): Found {
     const form = p.kind === "placeholder" && formLine(p) !== null;
     const fills = p.kind === "placeholder" && !form;
     const fresh = disk.filter((x) => (fills ? nameOf(x) === p.label : isNew(s, x.anchor)));
-    // A picture's line names its image file, a form's its form: the file shows neither as words.
-    const said = p.kind === "picture" || form ? "" : (p.text ?? "");
+    // A picture's line names its image file, a drawing's may hold its SVG, a form's its form: the file shows none as words.
+    const said = p.kind === "picture" || p.kind === "drawing" || form ? "" : (p.text ?? "");
     const hit =
       said === "" || fresh.some((x) => lineWords(s, unbulleted(said, wordsOf(x)), wordsOf(x), x.anchor).holds);
     return is(fresh.length > 0 && hit, null);
@@ -244,8 +244,8 @@ function pieceHeld(s: Sides, p: PieceNode): Found {
   if (left !== undefined) return not(left);
   // A place or fact is what its own change sets: words refused beside it are another's. A table's line holds none.
   if (s.fact !== undefined || s.off !== undefined || Object.keys(s.place).length > 0 || d.rows.length > 0) return HELD;
-  // A picture's line names its image file, and a new piece's line may name its form (`content: chart column`): no words of it.
-  const form = /^picture\b/u.test(p.label) || (isNew(s, p.anchor) && formLine(p) !== null);
+  // A picture's line names its image file, a drawing's its SVG, and a new piece's line may name its form (`content: chart column`): no words of it.
+  const form = /^(?:picture|drawing)\b/u.test(p.label) || (isNew(s, p.anchor) && formLine(p) !== null);
   if (p.text === null || p.text === "" || form) return HELD;
   return lineWords(s, unbulleted(p.text, wordsOf(d)), wordsOf(d), d.anchor);
 }

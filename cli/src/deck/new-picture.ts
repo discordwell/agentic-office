@@ -5,6 +5,11 @@ import { centredSaid } from "./centred.ts";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
 import { isMeasured, kindOf } from "./facts.ts";
 import { newLink, pieceKey } from "./new-piece.ts";
+import { clausesOf } from "./stray.ts";
+
+/** What a picture's line says it shows, `picture · alt "The quay" · x …`, where no line under it does. */
+const altOn = (p: PieceNode): string | null =>
+  clausesOf(p).map((x) => /^alt(?: text)?:? "(.*)"$/u.exec(x)?.[1]).find((x) => x !== undefined) ?? null;
 
 /** A new picture from an image file: `picture · x … y … w … h …: <file>`, with its `alt:` under it. */
 export function pictureChange(
@@ -22,7 +27,7 @@ export function pictureChange(
     });
     return [];
   }
-  const other = p.facts.find((f) => !isMeasured(f) && kindOf(f) !== "link");
+  const other = p.facts.find((f) => !isMeasured(f) && kindOf(f) !== "link" && !/^alt\b/u.test(f));
   if (other !== undefined) {
     problems.push({
       at,
@@ -30,7 +35,7 @@ export function pictureChange(
     });
     return [];
   }
-  const alt = plainOf(p.alt?.text ?? "").trim();
+  const alt = plainOf(p.alt?.text ?? altOn(p) ?? "").trim();
   if (alt === "") {
     problems.push({
       at,
