@@ -273,15 +273,14 @@ export async function sendAgain(
   const draft = sent.applied.at(-1)?.result.draft.after;
   const was = {
     ...sent,
-    applied: sent.applied.map((a, k) => (k === sent.applied.length - 1 ? { ...a, edits: [...a.edits, ...fresh.held] } : a)),
     refused: [...sent.refused, ...fresh.refused, ...late.refused],
-    same: [...sent.same, ...late.same],
+    same: [...sent.same, ...fresh.held, ...late.same],
   };
   if (calls.length === 0 || draft === undefined) return together(given(was));
   const more = await sendWhole(t, file, draft, calls, ALWAYS);
   return together(given({
     applied: [
-      ...was.applied,
+      ...sent.applied,
       ...more.sent.applied.map((a) => ({ edits: a.edits.filter(goesLate), result: a.result })),
     ],
     refused: [...was.refused, ...more.sent.refused],
