@@ -14,6 +14,7 @@ import { arrowsNamed } from "./people-arrows.ts";
 import { notesLine, notesSaid } from "./notes-line.ts";
 import { factsRead } from "./people-facts.ts";
 import { fileLast } from "./people-pictures.ts";
+import { blocksTyped, boxTyped, itemsKeyed } from "./typed-boxes.ts";
 
 /** The words that name a piece of a kind where its line gives a box; with none they are words of the slide. */
 const KINDS: ReadonlyMap<string, string> = new Map(
@@ -24,6 +25,7 @@ const KINDS: ReadonlyMap<string, string> = new Map(
     rectangle: ["box", "rect", "square", "shape", "panel", "banner", "band"],
     "rounded rectangle": ["rounded box", "rounded rect", "round rectangle", "rounded square"],
     "rounded callout": ["callout", "speech bubble"],
+    line: ["divider", "separator", "rule", "horizontal line", "horizontal rule"],
   }).flatMap(([kind, words]) => words.map((w) => [w, kind] as const)),
 );
 
@@ -159,13 +161,13 @@ export function peopleLines(
       if (notes !== null) noted.push({ at: { file, line: k + 1 }, note: notesSaid(l) });
       return notes ?? (/^```\w*\s*$/u.test(l) ? "" : l);
     });
-    const { lines, groups } = ungrouped(named, known);
+    const { lines, groups } = ungrouped(itemsKeyed(blocksTyped(named, places)), known);
     noted.push(...groups.map((k) => ({ at: { file, line: k + 1 }, note: UNGROUPED })));
     const now = withDrawings(groundRead(lines, headOf(base.files[file]?.split("\n", 1)[0] ?? "").background)).map((l) => {
       const [, name, rest = ""] = /^(?:\{([a-z0-9]+)\} )?([A-Za-z!].*)$/u.exec(l) ?? [];
       if (rest === "" || shown.has(l)) return l;
       if (name !== undefined && anchors?.has(name) !== false) return factsRead(`{${name}} ${fileLast(rest, there, false)}`);
-      return factsRead(`${name === undefined ? "" : `{${name}} `}${lineOf(fileLast(rest, there, true), places)}`);
+      return factsRead(`${name === undefined ? "" : `{${name}} `}${lineOf(fileLast(boxTyped(rest), there, true), places)}`);
     });
     return [file, arrowsNamed(now.join("\n"), deck)] as const;
   });

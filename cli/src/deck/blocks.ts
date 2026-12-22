@@ -115,6 +115,19 @@ function shapeOf(it: ItemNode): Shape {
 const PIECES_TAKE =
   "it takes `row`, `column`, `grid 3` or `timeline`, `join arrow`, `share 2`, `beside` and `title Words`, a heading over them; a piece's own words go on its `- ` item under the line";
 
+/** The options in other words: `columns` stand in a row, `3 columns` in a grid of three. */
+const WAYS: readonly (readonly [RegExp, string])[] = [
+  [/^(?:columns|horizontal(?:ly)?|side by side|in a row)$/iu, "row"],
+  [/^(?:rows|vertical(?:ly)?|stacked|list|in a column)$/iu, "column"],
+  [/^(?:grid (?:of )?)?(\d+) (?:columns|across)$|^grid (\d+) ?[x×] ?\d+$/iu, "grid"],
+  [/^(?:with )?(?:arrows|join arrows|joined by arrows)$/iu, "join arrow"],
+];
+function optionOf(typed: string): string {
+  const way = WAYS.find(([form]) => form.test(typed));
+  const n = way?.[0].exec(typed)?.slice(1).find((x) => x !== undefined);
+  return way === undefined ? typed : n === undefined ? way[1] : `${way[1]} ${n}`;
+}
+
 type Part = { readonly part: Record<string, unknown> } | { readonly why: string };
 
 /** A pieces block's options, `pieces · timeline · join arrow · grid 3 · share 2 · title Words`, or why its line has another. */
@@ -122,7 +135,7 @@ function partOf(p: PieceNode): Part {
   const words = strayWords(p, "pieces");
   if (words !== null) return { why: words };
   const part: Record<string, unknown> = {};
-  for (const o of clausesOf(p)) {
+  for (const o of clausesOf(p).map(optionOf)) {
     const grid = /^grid(?: (\d+))?$/u.exec(o);
     if (grid !== null) {
       part.arrange = "grid";
