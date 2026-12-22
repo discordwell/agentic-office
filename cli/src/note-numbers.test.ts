@@ -185,7 +185,7 @@ describe("a mark whose note a save cannot tell", () => {
     expect(read(file)).toContain("High water came at noon.<Tide table, March.>");
   });
 
-  it("waits with its note's line when that line's anchor is none of the file's", async () => {
+  it("goes with its note's line when that line's anchor is none of the file's", async () => {
     const file = lock();
     await runAo(["open", file], {});
     editBody(file, change(swap(["in winter.", "in winter.[^2]"], ["one penny.[^2]", "one penny.[^5]"])));
@@ -197,13 +197,8 @@ describe("a mark whose note a save cannot tell", () => {
       ),
     );
     const out = await save(file);
-    expect(out.exit).not.toBe(0);
-    expect(bodyLines(file).some((l) => l.endsWith("The lock is shut in winter.[^2]"))).toBe(true);
-    const lines = [...out.text.matchAll(/write instead: (\[\^\d\]: .*)/gu)].map((m) => m[1] ?? "");
-    expect(lines).toEqual(["[^2]: Ice from December.", "[^5]: Toll book, leaf 5."]);
-    editNotes(file, (ls) => ls.map((l) => l.replace(/^\{(?:zz9zz9|yy8yy8)\} /u, "")));
-    const again = await save(file);
-    expect(again.exit, again.text).toBe(0);
+    expect(out.exit, out.text).toBe(0);
+    expect(out.text).toContain("{zz9zz9} and 1 more are no anchors of this document");
     expect(read(file)).toBe(
       WHOLE.join("\n").replace("in winter.", "in winter.<Ice from December.>"),
     );
@@ -216,9 +211,9 @@ describe("a mark whose note a save cannot tell", () => {
     const typed = `{${own[1] === "9" ? "8" : "9"}${own.slice(2)}`;
     editNotes(file, (ls) => ls.map((l) => (l === own ? typed.replace("leaf 5", "leaf 6") : l)));
     const out = await save(file);
-    expect(out.exit).not.toBe(0);
-    expect(out.text).toContain(`write instead: ${own.replace("leaf 5", "leaf 6")}`);
-    expect(bodyLines(file).some((l) => l.includes("one penny.[^2]"))).toBe(true);
+    expect(out.exit, out.text).toBe(0);
+    expect(out.text).toContain(`${typed.slice(0, 8)} is no anchor of this document: read as ${own.slice(0, 8)}`);
+    expect(read(file)).toBe(WHOLE.join("\n").replace("leaf 5", "leaf 6"));
   });
 });
 
