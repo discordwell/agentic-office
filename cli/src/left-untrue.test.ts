@@ -46,7 +46,7 @@ describe("a value a save changed in some places and left in others", () => {
     ]);
   });
 
-  it("names a picture's alt text no line of the folder holds, and what to do about it", async () => {
+  it("names a picture's alt text that still says it, by its line", async () => {
     const file = wordFile(
       "Yard rules.docx",
       [
@@ -55,8 +55,10 @@ describe("a value a save changed in some places and left in others", () => {
         picture("The gate, with Ulvar Brisk beside it"),
       ].join(""),
     );
-    expect(await left(file, put("Ulvar Brisk", "Ysolt Fenn"))).toEqual([
-      `"Ulvar Brisk", changed to "Ysolt Fenn" in 2 places, still stands in a picture's alt text (word/document.xml) ("The gate, with Ulvar Brisk beside it"). No line of the folder holds it: change it in the saved file's XML, or say in your reply that it stays.`,
+    const words = (lines: string[]): string[] =>
+      lines.map((l) => (l.includes("⟦picture") ? l : l.replace("Ulvar Brisk", "Ysolt Fenn")));
+    expect(await left(file, words)).toEqual([
+      `"Ulvar Brisk", changed to "Ysolt Fenn" in 2 places, still stands in a picture's alt text (body.md line 3) ("The gate, with Ulvar Brisk beside it"). Write "Ysolt Fenn" there, unless it means another name.`,
     ]);
   });
 

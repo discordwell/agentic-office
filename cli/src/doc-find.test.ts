@@ -1,6 +1,6 @@
 // ao find on a Word file names every place that holds the words: each line of the folder, a text box's, a comment's
-// and a tracked change's too, then what no line shows (a header no page prints, alt text, a watermark, a field's
-// code, another part). With no folder it reads the file itself.
+// and a tracked change's too, a picture's alt text on its line, then what no line shows (a header no page prints, a
+// watermark, a field's code, another part). With no folder it reads the file itself.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { removeCopies } from "./testing/files.ts";
@@ -61,7 +61,6 @@ const find = async (file: string, words: string): Promise<string[]> => {
   return said.text.split("\n");
 };
 const UNSHOWN = [
-  `- a picture's or shape's alt text (word/document.xml): "The badge of Skelby"`,
   `- a field's code (word/document.xml): "DOCPROPERTY Skelby"`,
   `- the words of WordArt or a watermark (word/header1.xml): "Skelby draft"`,
   `- a header or footer no page prints (word/header2.xml): "Skelby, first page"`,
@@ -73,22 +72,23 @@ describe("ao find on a Word file", () => {
     expect((await runAo(["open", file], {})).exit).toBe(0);
     const lines = await find(file, "skelby");
     expect(lines[0]).toBe('"skelby" in Slipway guide.docx: 8 places');
-    const shown = lines.slice(1, 5).map((l) => l.replace(/ \{[0-9a-z]{6}\}/gu, ""));
+    const shown = lines.slice(1, 6).map((l) => l.replace(/ \{[0-9a-z]{6}\}/gu, ""));
     expect(shown).toEqual([
       expect.stringMatching(/^- body\.md line 1: ⟦text box: "Skelby Boat Club"/u),
+      '- body.md line 2: The slipway opens in April.⟦picture, alt text "The badge of Skelby"⟧',
       expect.stringMatching(/^- body\.md line \d+: .*Does Skelby agree\?/u),
       expect.stringMatching(/^- body\.md line \d+: .*by Skelby/u),
       expect.stringMatching(/^- styles\.md line \d+: .*Skelby slipway guide/u),
     ]);
-    expect(lines.slice(5)).toEqual(UNSHOWN);
+    expect(lines.slice(6)).toEqual(UNSHOWN);
   });
 
   it("reads the file itself with no folder, its deleted words, comments, authors and title too", async () => {
     const file = guide();
     const lines = await find(file, "Skelby");
     expect(lines).toEqual([
-      '"Skelby" in Slipway guide.docx: 8 places',
-      '- the body (word/document.xml): "Skelby Boat Club"',
+      '"Skelby" in Slipway guide.docx: 7 places',
+      '- the body (word/document.xml): "Skelby Boat Club"; "The slipway opens in April.⟦picture, alt text \\"The badge of Skelby\\"⟧"',
       '- a comment (word/comments.xml): "Does Skelby agree?"',
       '- words a tracked change deletes (word/document.xml): "by Skelby"',
       ...UNSHOWN,
