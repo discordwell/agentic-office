@@ -205,6 +205,7 @@ const OpenedSchema = z.strictObject({
   signs: z.optional(z.array(z.tuple([z.string(), z.string()]))),
   /** The looks many of its pieces had, by their keys (uneven.ts). */
   habits: z.optional(z.array(z.string())),
+  faint: z.optional(z.array(z.string())),
 });
 const openedPath = (p: Paths): string => join(p.state, "deck-opened.json");
 
@@ -224,7 +225,7 @@ export function keepOpened(
   p: Paths,
   b: DeckBase,
   overs: OversAtOpen = new Map(),
-  own: OwnAtOpen = { signs: new Map(), habits: new Set() },
+  own: OwnAtOpen = { signs: new Map(), habits: new Set(), faint: null },
 ): void {
   const ran = (quiet: boolean) => [...overs].flatMap(([a, o]) => (o.quiet === quiet ? [[a, o.by] as const] : []));
   if (existsSync(openedPath(p))) {
@@ -257,6 +258,7 @@ export function keepOpened(
     flagged: ran(false),
     signs: [...own.signs],
     habits: [...own.habits],
+    ...(own.faint === null ? {} : { faint: [...own.faint] }),
   };
   writeJson(openedPath(p), record);
 }
@@ -273,7 +275,9 @@ export function oversAtOpen(p: Paths): OversAtOpen {
 /** What was the deck's own at ao open; null where no open kept it yet, so its deck is all its own. */
 export function ownAtOpen(p: Paths): OwnAtOpen | null {
   const o = readJson(openedPath(p), OpenedSchema);
-  return o === null ? null : { signs: new Map(o.signs ?? []), habits: new Set(o.habits ?? []) };
+  if (o === null) return null;
+  const faint = o.faint === undefined ? null : new Set(o.faint);
+  return { signs: new Map(o.signs ?? []), habits: new Set(o.habits ?? []), faint };
 }
 
 /** Whether an overflow keyed by its piece's anchor is one ao open's deck had: the piece's words and box as then. */

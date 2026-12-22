@@ -18,6 +18,7 @@ import {
   matchPlaceholder,
   type ColorContext,
   type DeckModel,
+  type ParagraphModel,
   type PieceModel,
   type SlideModel,
 } from "@agentic-office/service/core/pml";
@@ -41,6 +42,8 @@ export interface Paint {
   readonly rgb: string | null;
   readonly from: string | null;
   readonly name?: string;
+  /** The slide draws it, by a piece or its own background, where its layout or master does not. */
+  readonly here?: boolean;
 }
 
 const WHITE: Paint = { rgb: "FFFFFF", from: null };
@@ -175,7 +178,7 @@ function under(
       const prompt = q.placeholder !== null && whose !== "the slide's";
       if (q.hidden || q.kind === "group" || prompt || !holds(box, x, y)) continue;
       const paint = paintOf(c, s, q, box, area, colors, whose);
-      if (paint !== null) return paint;
+      if (paint !== null) return { ...paint, here: whose === "the slide's" };
     }
   for (const [part, whose] of [
     [s.part, "the slide's"],
@@ -183,7 +186,7 @@ function under(
     [s.master, "the master's"],
   ] as const) {
     const paint = backgroundOf(c, part, area, colors, whose);
-    if (paint !== null) return paint;
+    if (paint !== null) return { ...paint, here: whose === "the slide's" };
   }
   return WHITE;
 }
@@ -267,10 +270,36 @@ export interface WordsOn {
 /** The ⚑ of words in nearly the colour of a fill or background behind them, naming tx1 or bg1, whichever shows. */
 function unseen(ink: Ink, on: Paint, colors: ColorContext): string | null {
   if (on.rgb === null || on.from !== null || contrast(ink.rgb, on.rgb) >= UNSEEN) return null;
-  const rgb = on.rgb;
-  const drawn = (slot: "tx1" | "bg1"): string => drawColor({ slot, mods: [] }, colors).rgb;
-  const shows = contrast(drawn("bg1"), rgb) > contrast(drawn("tx1"), rgb) ? "bg1" : "tx1";
-  return `⚑ a viewer can hardly read these words, in nearly the colour behind them: write \`words ${shows} on ${shownOf(on)}\` in its line`;
+  return `⚑ a viewer can hardly read these words, in nearly the colour behind them: write \`words ${showing(on.rgb, colors).slot} on ${shownOf(on)}\` in its line`;
+}
+
+/** The theme's text or background colour, whichever shows more on `rgb`, and its contrast there. */
+export function showing(rgb: string, colors: ColorContext): { readonly slot: "tx1" | "bg1"; readonly ratio: number } {
+  const on = (slot: "tx1" | "bg1"): number => contrast(drawColor({ slot, mods: [] }, colors).rgb, rgb);
+  const [light, dark] = [on("bg1"), on("tx1")];
+  return light > dark ? { slot: "bg1", ratio: light } : { slot: "tx1", ratio: dark };
+}
+
+/** What is drawn behind the middle of a piece's words, by its own fill or below it. */
+export type Ground = Pick<WordsOn, "own" | "on" | "under" | "filled">;
+
+const isDrawn = (r: ParagraphModel["runs"][number]): boolean =>
+  r.kind === "field" || (r.kind === "text" && r.text.trim() !== "");
+
+/** The ground of each text piece of a slide that draws words or a field, members included. */
+export function groundsOf(c: BehindCtx, sf: SlideFit, colors: ColorContext): Map<PieceModel, Ground> {
+  const out = new Map<PieceModel, Ground>();
+  const all: Framed[] = sf.all.map(([p, , e]) => [p, e?.box ?? p.box]);
+  sf.all.forEach(([p, , e], at) => {
+    if (p.hidden || p.kind === "group" || p.text === null || e === undefined) return;
+    if (!p.text.paragraphs.some((x) => x.runs.some(isDrawn))) return;
+    const area = union(e.words) ?? e.text ?? e.box;
+    const mine = paintOf(c, sf.slide, p, e.box, area, colors, "its own");
+    const below = under(c, sf.slide, all, at, area, colors);
+    const filled = mine !== null && p.fill !== "inherited";
+    out.set(p, { own: mine !== null, on: mine === null ? below : { ...mine, here: filled }, under: below, filled });
+  });
+  return out;
 }
 
 /**
@@ -280,24 +309,17 @@ function unseen(ink: Ink, on: Paint, colors: ColorContext): string | null {
 export function colorFacts(
   c: BehindCtx,
   sf: SlideFit,
-  colors: ColorContext | null,
+  colors: ColorContext,
+  grounds: ReadonlyMap<PieceModel, Ground>,
 ): Map<PieceModel, WordsOn> {
   const out = new Map<PieceModel, WordsOn>();
-  if (colors === null) return out;
-  const all: Framed[] = sf.all.map(([p, , e]) => [p, e?.box ?? p.box]);
-  sf.all.forEach(([p, path, e], at) => {
-    if (p.hidden || p.kind === "group" || p.text === null || e === undefined) return;
-    const words = wordColors(c.deck, sf.slide, path, p);
-    const area = union(e.words) ?? e.text ?? e.box;
-    const [main] = words.inks;
-    if (main === undefined) return;
-    const mine = paintOf(c, sf.slide, p, e.box, area, colors, "its own");
-    const below = under(c, sf.slide, all, at, area, colors);
-    const on = mine ?? below;
-    const fact = `words ${words.inks.map((w) => w.said).join(", ")} on ${shownOf(on)}`;
-    const flag = unseen(main, on, colors);
-    const filled = mine !== null && p.fill !== "inherited";
-    out.set(p, { fact, own: mine !== null, flag, words, on, under: below, filled });
-  });
+  for (const [p, path] of sf.all) {
+    const ground = grounds.get(p);
+    const words = ground === undefined ? null : wordColors(c.deck, sf.slide, path, p);
+    const main = words?.inks[0];
+    if (ground === undefined || words === null || main === undefined) continue;
+    const fact = `words ${words.inks.map((w) => w.said).join(", ")} on ${shownOf(ground.on)}`;
+    out.set(p, { ...ground, fact, flag: unseen(main, ground.on, colors), words });
+  }
   return out;
 }

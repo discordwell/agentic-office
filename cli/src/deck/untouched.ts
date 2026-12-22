@@ -12,6 +12,8 @@ export type Signs = ReadonlyMap<string, string>;
 export interface OwnAtOpen {
   readonly signs: Signs;
   readonly habits: ReadonlySet<string>;
+  /** The colours its words were hard to read in, by their keys (faint.ts); null where no open kept them. */
+  readonly faint: ReadonlySet<string> | null;
 }
 
 interface Src {

@@ -15,6 +15,7 @@ import { bandLines, spaceOnce } from "./bands.ts";
 import type { Noted } from "./change.ts";
 import { chartFitLines } from "./chart-fit.ts";
 import type { FolderDiff } from "./diff-deck.ts";
+import { faintByTheme } from "./faint.ts";
 import { flagFiles, heldAtOpen } from "./faults.ts";
 import type { DeckBase, Layout } from "./folder.ts";
 import { footToldLines } from "./foot-told.ts";
@@ -74,7 +75,7 @@ export function told(
   const sent = { ...x.sent, written: languagesTold(p.file, ownTold(figuresTold(x.sent.written, base, layout), layout)) };
   const settled = new Set([...x.touched].filter((a) => !x.filling.has(a)));
   const bands = x.failed.length > 0 ? [] : bandLines(base, layout, settled);
-  const flags = newFlags(
+  const onPieces = newFlags(
     new Map(flagFiles(base).map((s) => [s.anchor, base.files[s.file] ?? ""] as const)),
     new Map(
       flagFiles(layout.base)
@@ -85,7 +86,7 @@ export function told(
     ),
     heldAtOpen(p),
   );
-  const once = spaceOnce(x.failed.length > 0 ? [] : flags, bands);
+  const once = spaceOnce(x.failed.length > 0 ? [] : [...faintByTheme(base, layout), ...onPieces], bands);
   const receipt = deckReceipt({
     name: p.name,
     sent,

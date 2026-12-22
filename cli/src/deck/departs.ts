@@ -30,8 +30,9 @@ import { backsOf } from "./backs.ts";
 import { q } from "./change.ts";
 import { asAtOpen, hairOver, hairRoom, ontoNothing, overNow, pastFact, type OversAtOpen } from "./onto-nothing.ts";
 import { emptyBands } from "./bands.ts";
-import { colorFacts, nameOf, type BehindCtx, type WordsOn } from "./behind.ts";
+import { colorFacts, groundsOf, nameOf, type BehindCtx, type WordsOn } from "./behind.ts";
 import { drawnFacts, inkSeen, slideFit } from "./drawn.ts";
+import { faintLine, faintOn, type Faint } from "./faint.ts";
 import { loneOf, type Before } from "./lone-words.ts";
 import type { LaidWith } from "./folder.ts";
 import { facesLine } from "./own-faces.ts";
@@ -157,6 +158,8 @@ export interface Departed extends Omit<LaidWith, "quiet" | "advised"> {
   readonly paras: ReadonlyMap<string, readonly string[]>;
   /** What the file holds of each piece, as a sign by its anchor (untouched.ts). */
   readonly signs: Signs;
+  /** The words that are hard to read by their colour (faint.ts). */
+  readonly faint: readonly Faint[];
 }
 
 /** The projection alone, of a file whose model does not read. */
@@ -171,6 +174,7 @@ const bare = (x: DeckProjection): Departed => ({
   unprinted: new Map(),
   masters: NO_MASTERS,
   signs: new Map(),
+  faint: [],
 });
 
 interface LineCtx {
@@ -256,14 +260,20 @@ export function withDepartures(
     ),
   );
   const behind: BehindCtx = { deck: deck.model, doc: opened.doc, xml, pixels };
-  const colors = new Map(
-    fits.flatMap((sf, i) =>
-      sf === null ? [] : [...colorFacts(behind, sf, colorsOf(deck.model, i))],
-    ),
-  );
+  const views = new Map(pairs.map(([v, m]) => [m, v] as const));
+  const inked = fits.map((sf, i) => {
+    const theme = colorsOf(deck.model, i);
+    if (sf === null || theme === null) return { colors: [], faint: [] };
+    const grounds = groundsOf(behind, sf, theme);
+    return {
+      colors: [...colorFacts(behind, sf, theme, grounds)],
+      faint: faintOn(deck.model, x.slides[i]?.number ?? i + 1, sf, theme, grounds, (m) => views.get(m)),
+    };
+  });
+  const colors = new Map(inked.flatMap((s) => s.colors));
+  const faint = inked.flatMap((s) => s.faint);
   const most = usualOf(colors);
   const usual = most?.colours.fact ?? null;
-  const views = new Map(pairs.map(([v, m]) => [m, v] as const));
   const lone =
     was === null
       ? new Map<PieceModel, string[]>()
@@ -343,7 +353,7 @@ export function withDepartures(
     };
   };
   const instead = oneFigures(deck.model, (m) => views.get(m) ?? null);
-  const deckLines = [languagesLine(deck.model, xml), ...facesLine(deck.model), ...(most === null ? [] : [usualLine(most)])];
+  const deckLines = [languagesLine(deck.model, xml), ...facesLine(deck.model), ...(most === null ? [] : [usualLine(most)]), ...faintLine(faint)];
   const bands = new Map(
     fits.flatMap((sf, i) => {
       const [band, anchor] = [sf === null ? null : emptyBands(deck.model, sf), x.slides[i]?.anchor];
@@ -374,5 +384,6 @@ export function withDepartures(
     unprinted,
     masters,
     signs,
+    faint,
   };
 }

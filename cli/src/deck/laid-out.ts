@@ -7,6 +7,7 @@ import { aoPorts, type Ports } from "../ports.ts";
 import { advisedIn, followed, saidFollowed } from "./advised.ts";
 import { withDepartures } from "./departs.ts";
 import { openDeckTurn, wholeProjection } from "./engine.ts";
+import { faintLooks, withFaint } from "./faint.ts";
 import { overflowing, ownAtOpen } from "./faults.ts";
 import { layoutOf, readBase, type DeckBase, type Layout } from "./folder.ts";
 import type { Before } from "./lone-words.ts";
@@ -27,7 +28,8 @@ export async function laidOut(
   await t.close(keep);
   const before = readBase(p)?.advised ?? {};
   const d = withDepartures(followed(x, before), new Uint8Array(readFileSync(p.file)), was, flagged);
-  const s = settled(saidFollowed(d.x, before), d.signs, ownAtOpen(p));
+  const own = ownAtOpen(p);
+  const s = settled(withFaint(saidFollowed(d.x, before), d.faint, own?.faint ?? null), d.signs, own);
   const laid = {
     ...d,
     deckLines: [...d.deckLines, ...s.lines],
@@ -40,7 +42,7 @@ export async function laidOut(
     overs: d.overs,
     sizes: d.sizes,
     paras: d.paras,
-    own: { signs: d.signs, habits: s.habits },
+    own: { signs: d.signs, habits: s.habits, faint: new Set(faintLooks(d.faint)) },
   };
 }
 
