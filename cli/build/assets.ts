@@ -8,6 +8,9 @@ import { join } from "node:path";
 import { getAsset, getAssetKeys, getRawAsset, isSea } from "node:sea";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+/** An empty file in each folder ao keeps its files in, by which a command with another choice knows it as ao's. */
+export const AO_MARK = ".ao-folder";
+
 /** The asset that names the build: its folder's name inside ao's folder. */
 export const BUILD_ID = "build-id";
 
@@ -31,7 +34,7 @@ function usable(dir: string): boolean {
     if (uid !== undefined && statSync(dir).uid !== uid) return false;
     const probe = join(dir, `.ao-probe.${process.pid}`);
     writeFileSync(probe, "");
-    rmSync(probe);
+    renameSync(probe, join(dir, AO_MARK));
     return true;
   } catch {
     return false;

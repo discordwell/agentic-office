@@ -1,24 +1,22 @@
 // What of an agent's scratch files ao knows as such: scripts and what running them leaves, pictures ao drew, copies of
 // the document and unpacked ones. A close takes those away; any other file may be one a person wants (scratch.ts).
-import { closeSync, existsSync, openSync, readdirSync, readSync, type Dirent } from "node:fs";
+import { closeSync, existsSync, openSync, readSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { keptVersions, versionAt } from "@agentic-office/host/door";
 import type { Paths } from "@agentic-office/host/state";
 import type { VersionId } from "@agentic-office/types";
+import { aosOwn, entriesOf, type Own } from "./own-folder.ts";
 import { drawnByAo } from "./picture-shows.ts";
 import { drawnOut, stampOf } from "./scratch-drawn.ts";
 
-/** Every file under `dir`, by its path there, a link as itself; none of a folder ao may not read. */
-export function listed(dir: string, under = ""): string[] {
-  let held: Dirent[];
-  try {
-    held = readdirSync(join(dir, under), { withFileTypes: true });
-  } catch {
-    return [];
-  }
-  return held.flatMap((e) => {
+/** Every file under `dir`, by its path there, a link as itself; none of a folder ao may not read, nor of ao's own. */
+export function listed(dir: string, own: Own = aosOwn(), under = ""): string[] {
+  const at = join(dir, under);
+  if (own(at)) return [];
+  return entriesOf(at).flatMap((e) => {
     const path = under === "" ? e.name : `${under}/${e.name}`;
-    return e.isDirectory() ? listed(dir, path) : [path];
+    if (e.isDirectory()) return listed(dir, own, path);
+    return e.isSymbolicLink() && own(join(dir, path)) ? [] : [path];
   });
 }
 
