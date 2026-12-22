@@ -111,7 +111,7 @@ export async function deckOpen(
       return said(2, `ao: ${p.name} cannot be opened: ${error.message}`);
     throw error;
   }
-  keepOpened(p, layout.base, layout.overs, layout.signs);
+  keepOpened(p, layout.base, layout.overs, layout.own);
   if (base === null) {
     writeLayout(p, layout);
     const first = fresh

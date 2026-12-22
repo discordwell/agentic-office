@@ -27,7 +27,7 @@ import type { MastersBase } from "./diff-master.ts";
 import { withHidden, type MasterFacts } from "./master-facts.ts";
 import { MASTER_MD, masterText } from "./master-text.ts";
 import type { OversAtOpen } from "./onto-nothing.ts";
-import type { Signs } from "./untouched.ts";
+import type { OwnAtOpen } from "./untouched.ts";
 import type { UsualBack } from "./usual-colours.ts";
 
 export interface SlideBase {
@@ -166,8 +166,8 @@ export interface Layout {
   readonly overs?: OversAtOpen;
   /** The sizes the words of a piece that sets none have from its layout, by its anchor (own-looks.ts). */
   readonly sizes?: ReadonlyMap<string, readonly number[]>;
-  /** What the file holds of each piece, as a sign by its anchor (untouched.ts). */
-  readonly signs?: Signs;
+  /** What is the deck's own, for ao open to keep (untouched.ts). */
+  readonly own?: OwnAtOpen;
 }
 
 function chartsOf(ps: readonly PieceView[], out: Map<string, string>): Map<string, string> {

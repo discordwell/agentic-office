@@ -18,7 +18,7 @@ import { largestByKey, overlapsIn, reachOf, type Overlap } from "./overlaps.ts";
 import { flagFault, flagsOf, noFarther } from "./receipt.ts";
 import { sizeFact } from "./text-size.ts";
 import { lineMoreIn } from "./unsure.ts";
-import type { Signs } from "./untouched.ts";
+import type { OwnAtOpen } from "./untouched.ts";
 
 /** The files that hold a ⚑: each slide's, by its anchor, and what the masters draw under them, by its own name. */
 export const flagFiles = (b: DeckBase): { readonly anchor: string; readonly file: string }[] => [
@@ -203,6 +203,8 @@ const OpenedSchema = z.strictObject({
   flagged: z.optional(z.array(z.tuple([z.string(), z.number()]))),
   /** What the file held of each piece (untouched.ts). */
   signs: z.optional(z.array(z.tuple([z.string(), z.string()]))),
+  /** The looks many of its pieces had, by their keys (uneven.ts). */
+  habits: z.optional(z.array(z.string())),
 });
 const openedPath = (p: Paths): string => join(p.state, "deck-opened.json");
 
@@ -222,15 +224,15 @@ export function keepOpened(
   p: Paths,
   b: DeckBase,
   overs: OversAtOpen = new Map(),
-  signs: Signs = new Map(),
+  own: OwnAtOpen = { signs: new Map(), habits: new Set() },
 ): void {
   const ran = (quiet: boolean) => [...overs].flatMap(([a, o]) => (o.quiet === quiet ? [[a, o.by] as const] : []));
   if (existsSync(openedPath(p))) {
     const kept = readJson(openedPath(p), OpenedSchema);
-    const own = new Map(kept?.quiet ?? []);
-    const more = ran(true).filter(([a, by]) => by > (own.get(a) ?? -1));
+    const had = new Map(kept?.quiet ?? []);
+    const more = ran(true).filter(([a, by]) => by > (had.get(a) ?? -1));
     if (kept === null || more.length === 0) return;
-    writeJson(openedPath(p), { ...kept, quiet: [...new Map([...own, ...more])] });
+    writeJson(openedPath(p), { ...kept, quiet: [...new Map([...had, ...more])] });
     return;
   }
   const flags = largestByKey(
@@ -253,7 +255,8 @@ export function keepOpened(
     places,
     quiet: ran(true),
     flagged: ran(false),
-    signs: [...signs],
+    signs: [...own.signs],
+    habits: [...own.habits],
   };
   writeJson(openedPath(p), record);
 }
@@ -267,10 +270,10 @@ export function oversAtOpen(p: Paths): OversAtOpen {
   ]);
 }
 
-/** What the file held of each piece at ao open; null where no open kept it yet, so its deck is all its own. */
-export function signsAtOpen(p: Paths): Signs | null {
+/** What was the deck's own at ao open; null where no open kept it yet, so its deck is all its own. */
+export function ownAtOpen(p: Paths): OwnAtOpen | null {
   const o = readJson(openedPath(p), OpenedSchema);
-  return o === null ? null : new Map(o.signs ?? []);
+  return o === null ? null : { signs: new Map(o.signs ?? []), habits: new Set(o.habits ?? []) };
 }
 
 /** Whether an overflow keyed by its piece's anchor is one ao open's deck had: the piece's words and box as then. */

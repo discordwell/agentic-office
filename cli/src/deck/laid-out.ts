@@ -6,7 +6,7 @@ import type { HostRecord, Paths } from "@agentic-office/host/state";
 import { aoPorts, type Ports } from "../ports.ts";
 import { withDepartures } from "./departs.ts";
 import { openDeckTurn, wholeProjection } from "./engine.ts";
-import { overflowing, signsAtOpen } from "./faults.ts";
+import { overflowing, ownAtOpen } from "./faults.ts";
 import { layoutOf, type DeckBase, type Layout } from "./folder.ts";
 import type { Before } from "./lone-words.ts";
 import { settled } from "./uneven.ts";
@@ -25,9 +25,9 @@ export async function laidOut(
   const x = await wholeProjection(t);
   await t.close(keep);
   const d = withDepartures(x, new Uint8Array(readFileSync(p.file)), was, flagged);
-  const s = settled(d.x, d.signs, signsAtOpen(p));
+  const s = settled(d.x, d.signs, ownAtOpen(p));
   const laid = { ...d, deckLines: [...d.deckLines, ...s.lines], quiet: s.quiet };
-  return { ...layoutOf(version, s.x, laid), overs: d.overs, sizes: d.sizes, signs: d.signs };
+  return { ...layoutOf(version, s.x, laid), overs: d.overs, sizes: d.sizes, own: { signs: d.signs, habits: s.habits } };
 }
 
 export async function laidOutNow(

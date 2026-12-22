@@ -4,9 +4,10 @@
 // every ⚑.
 import { copyFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { box, writePptx, type GPiece, type GSlide } from "@agentic-office/bench/generator/pptx";
+import { box, writePptx, type GPiece, type GRun, type GSlide } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it } from "vitest";
 import { ao, edit, pieceAdded, slidePath } from "./testing/deck-folder.ts";
+import { partsRewritten } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
@@ -157,4 +158,66 @@ it("copies a slide with its habits as they are, though the copy's pieces have th
   expect(titles).toEqual(["x 0.92 y 0.05", "x 0.92 y 0.05"]);
   expect(flagsOn(file, 4)).toEqual([]);
   expect(flagsOn(file, 5)[0]).toMatch(/^⚑ 0\.35 in above its place/u);
+});
+
+/** Eight slides of a title, plain words and a table; `title` and `words` are the look slide n's title and words have. */
+const looks = (
+  look: (n: number) => { readonly title?: Omit<GRun, "text">; readonly words?: Omit<GRun, "text"> },
+): Uint8Array =>
+  writePptx({
+    title: "Wherry",
+    theme: THEME,
+    sectionTitleSize: 40,
+    slides: Array.from({ length: 8 }, (_, i): GSlide => {
+      const { title: t, words } = look(i + 1);
+      const run = (text: string, l: Omit<GRun, "text"> = {}): GRun => ({ text, ...l });
+      return {
+        layout: "Title Only",
+        pieces: [
+          { kind: "shape", name: "Title 1", ph: { type: "title", idx: 0 }, body: { paras: [{ runs: [run(`Wherry ${i + 1}`, t)] }] } },
+          {
+            kind: "shape",
+            name: "TextBox 2",
+            textBox: true,
+            box: box(0.92, 2.1, 6, 0.9),
+            body: { paras: ["Two punts went out", "Both came back full"].map((w) => ({ runs: [run(w, { size: 18, ...words })] })) },
+          },
+          { kind: "table", name: "Table 3", box: box(0.92, 3.4, 11.5, 3), rows: [["Punt", "Bundles"], ["First", "40"], ["Second", "44"]] },
+        ],
+      };
+    }),
+    charts: [],
+    media: [],
+  });
+
+const LILAC = { color: { slot: "accent5" } } as const;
+const APART = "⚑ in colour accent5 where the deck's titles are in colour tx2";
+
+it("flags a colour, a typeface or a size that one or two pieces have on the piece, untouched too, none as a save's", async () => {
+  const made = looks((n) => (n === 3 || n === 5 ? { title: LILAC } : n === 6 ? { words: { font: "Candara" } } : {}));
+  const small = partsRewritten(
+    made,
+    (d) => d.slides.slice(7).map((s) => s.part),
+    (xml) => xml.replace(/<a:rPr lang="en-US" dirty="0"\/>(?=<a:t>(?:Punt|Bundles|First|Second|4\d)<)/gu, '<a:rPr lang="en-US" sz="1400" dirty="0"/>'),
+  );
+  const file = written("Wherry.pptx", small);
+  expect((await ao("open", file)).exit).toBe(0);
+  expect([1, 2, 3, 4, 5].map((n) => flagsOn(file, n))).toEqual([[], [], [APART], [], [APART]]);
+  const face = "⚑ font Candara, not a theme font";
+  expect(flagsOn(file, 6)).toEqual([face, face]);
+  expect(flagsOn(file, 8)).toEqual(["⚑ 14 pt where the deck's other tables are 18 pt"]);
+  expect(habits(file)).toEqual([]);
+  edit(file, 5, /title · /u, (l) => l.replace("Wherry 5", "Wherry in May"));
+  expect((await ao("save", file)).text).not.toContain("New ⚑");
+});
+
+it("keeps a look three pieces came with as a habit, though a save leaves it on two", async () => {
+  const file = written("Wherry.pptx", looks((n) => (n > 5 ? { title: LILAC } : {})));
+  const line = (times: string): string => `- in colour accent5 where the deck's titles are in colour tx2: ${times}`;
+  expect((await ao("open", file)).exit).toBe(0);
+  expect(habits(file)).toEqual([line("3 times, on slides 6 to 8")]);
+  edit(file, 7, /title · /u, (l) => l.replace("words accent5 on", "words tx2 on"));
+  expect((await ao("save", file)).exit).toBe(0);
+  expect([6, 7, 8].map((n) => flagsOn(file, n))).toEqual([[], [], []]);
+  expect(habits(file)).toEqual([line("twice, on slides 6 and 8")]);
 });

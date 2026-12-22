@@ -2,8 +2,10 @@
 // a box half empty: on a piece no save has changed since ao open they are its author's, and a ⚑ on each would ask for
 // changes nobody asked for. So the slide's file has no ⚑ of them, and deck.md says each kind once, with how often and
 // on which slides. A ⚑ stays on any piece for what a viewer sees as broken: words cut, or over other words or an edge,
-// words too small or too faint to read, a stretched image, an axis that misleads. A piece a save added or changed has
-// every ⚑, and so has a paragraph or a cell, but one it has as the untouched ones beside it do.
+// words too small or too faint to read, a stretched image, an axis that misleads; and for a colour, a typeface, a size,
+// a weight or a side that one or two pieces have and the deck's others like them do not, which stands apart and is no
+// habit. A piece a save added or changed has every ⚑, and so has a paragraph or a cell, but one it has as the untouched
+// ones beside it do.
 import type { DeckFlag, ParagraphView } from "@agentic-office/contracts";
 import {
   bulletShown,
@@ -17,7 +19,7 @@ import {
 } from "@agentic-office/service/ao/deck";
 import { isLook, LOOK_CAP } from "@agentic-office/service/core/pieces";
 import { flagsOf } from "./receipt.ts";
-import type { Signs } from "./untouched.ts";
+import type { OwnAtOpen, Signs } from "./untouched.ts";
 
 type Of<K extends DeckFlag["flag"]> = Extract<DeckFlag, { flag: K }>;
 type Departure = Of<"departs">["departure"];
@@ -49,6 +51,15 @@ type Quiet = keyof typeof LOOKS | "off_layout" | "departs";
 const QUIET: ReadonlySet<string> = new Set<Quiet>(["departs", "off_layout", ...(Object.keys(LOOKS) as (keyof typeof LOOKS)[])]);
 /** Whether a ⚑ names a habit or a small unevenness, nothing a viewer sees as broken. */
 const isHabit = (f: DeckFlag): f is Extract<DeckFlag, { flag: Quiet }> => QUIET.has(f.flag);
+
+/** A look that stands apart on at most this many pieces is none of the deck's habits. */
+const APART = 2;
+/** Whether a ⚑ is of a look that stands apart where few pieces have it; a list's bullets are its author's on any. */
+const standsApart = (f: DeckFlag): boolean =>
+  f.flag === "departs" &&
+  (f.departure.kind === "off_theme_color" ||
+    f.departure.kind === "font_not_in_theme" ||
+    (f.departure.kind === "look_differs" && f.departure.diffs.some((d) => d.prop !== "bullet")));
 
 /** The ⚑ that deck.md says together, by one key. */
 function keyOf(f: DeckFlag): string {
@@ -147,11 +158,15 @@ export interface Settled {
   readonly lines: readonly string[];
   /** The ⚑ the slides' files do not show, by the slide's anchor, each keyed as flagsOf keys a line. */
   readonly quiet: Readonly<Record<string, readonly string[]>>;
+  /** The looks that are the deck's habits, by their keys. */
+  readonly habits: ReadonlySet<string>;
 }
 
 interface Ctx {
   /** Whether the file still holds what an anchor names as ao open found it; null for an anchor with no sign. */
   readonly own: (anchor: string) => boolean | null;
+  /** The looks that are the deck's habits, by their keys. */
+  readonly habits: ReadonlySet<string>;
   readonly found: Found[];
   /** How many more look flags the files show (LOOK_CAP). */
   left: number;
@@ -160,18 +175,39 @@ interface Ctx {
 const wordsOf = (f: DeckFlag): string => flagLine(f, new Map());
 const parasOf = (v: FolderPiece): ParagraphView[] => v.units.flatMap((u) => u.paragraphs);
 
+/** What a ⚑ of piece `v` is on: the piece, or a paragraph or a cell of it. */
+const atOf = (v: FolderPiece, f: DeckFlag): string => (f.flag === "departs" ? f.departure.at : v.anchor);
+/** Whether a ⚑ of piece `v` is of a habit or small unevenness on what no save has changed. */
+const isOwn = (own: Ctx["own"], v: FolderPiece, f: DeckFlag): boolean =>
+  isHabit(f) && (own(atOf(v, f)) ?? own(v.anchor) === true);
+const flagsIn = (v: FolderPiece): DeckFlag[] => [...v.flags, ...parasOf(v).flatMap((x) => x.flags)];
+
+/** The keys of the looks more than APART untouched pieces have, and those that were habits before. */
+function habitsOf(x: FolderDeck, own: Ctx["own"], before: ReadonlySet<string>): ReadonlySet<string> {
+  const on = new Map<string, Set<string>>();
+  const count = (v: FolderPiece): void => {
+    for (const f of flagsIn(v))
+      if (standsApart(f) && isOwn(own, v, f)) on.set(keyOf(f), (on.get(keyOf(f)) ?? new Set()).add(v.anchor));
+    v.children.forEach(count);
+  };
+  for (const s of x.slides) s.pieces.forEach(count);
+  return new Set([...before, ...[...on].flatMap(([key, pieces]) => (pieces.size > APART ? [key] : []))]);
+}
+
 function settlePiece(c: Ctx, slide: number, v: FolderPiece): FolderPiece {
-  const piece = c.own(v.anchor) === true;
-  const at = (f: DeckFlag): string => (f.flag === "departs" ? f.departure.at : v.anchor);
-  const own = (f: DeckFlag): boolean => isHabit(f) && (c.own(at(f)) ?? piece);
+  const at = (f: DeckFlag): string => atOf(v, f);
+  const own = (f: DeckFlag): boolean => isOwn(c.own, v, f);
+  const quiet = (f: DeckFlag): boolean => own(f) && (!standsApart(f) || c.habits.has(keyOf(f)));
   // A new line in a list, or a new cell, that departs just as the untouched ones beside it do follows them.
   const beside = new Set(
-    [...v.flags, ...parasOf(v).flatMap((x) => x.flags)].filter((f) => at(f) !== v.anchor && own(f)).map(wordsOf),
+    flagsIn(v)
+      .filter((f) => at(f) !== v.anchor && own(f))
+      .map(wordsOf),
   );
   const shown = (f: DeckFlag): boolean => {
     if (bulletShown(f)) return true;
-    if (own(f)) c.found.push({ slide, piece: v.anchor, flag: f });
-    if (own(f) || (isHabit(f) && at(f) !== v.anchor && beside.has(wordsOf(f)))) return false;
+    if (quiet(f)) c.found.push({ slide, piece: v.anchor, flag: f });
+    if (quiet(f) || (!own(f) && isHabit(f) && at(f) !== v.anchor && beside.has(wordsOf(f)))) return false;
     if (!isLook(f)) return true;
     c.left -= 1;
     return c.left >= 0;
@@ -187,13 +223,14 @@ function settlePiece(c: Ctx, slide: number, v: FolderPiece): FolderPiece {
   };
 }
 
-/** `now`: the signs of the file laid out; `atOpen`: those ao open kept, null at the first open, whose deck is its own. */
-export function settled(x: FolderDeck, now: Signs, atOpen: Signs | null): Settled {
+/** `now`: the signs of the file laid out; `atOpen`: what ao open kept, null at the first open, whose deck is its own. */
+export function settled(x: FolderDeck, now: Signs, atOpen: OwnAtOpen | null): Settled {
   const own = (a: string): boolean | null => {
     const sign = now.get(a);
-    return sign === undefined ? null : atOpen === null || atOpen.get(a) === sign;
+    return sign === undefined ? null : atOpen === null || atOpen.signs.get(a) === sign;
   };
-  const c: Ctx = { own, found: [], left: LOOK_CAP };
+  const habits = habitsOf(x, own, atOpen?.habits ?? new Set());
+  const c: Ctx = { own, habits, found: [], left: LOOK_CAP };
   const slides = x.slides.map((s) => ({ ...s, pieces: s.pieces.map((p) => settlePiece(c, s.number, p)) }));
   const quiet = Object.fromEntries(
     slides.flatMap((s, i) => {
@@ -204,5 +241,5 @@ export function settled(x: FolderDeck, now: Signs, atOpen: Signs | null): Settle
       return keys.length === 0 ? [] : [[s.anchor, keys] as const];
     }),
   );
-  return { x: { ...x, slides }, lines: linesOf(c.found), quiet };
+  return { x: { ...x, slides }, lines: linesOf(c.found), quiet, habits };
 }

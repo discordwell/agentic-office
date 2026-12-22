@@ -8,6 +8,12 @@ import type { DeckModel, PieceModel } from "@agentic-office/service/core/pml";
 
 export type Signs = ReadonlyMap<string, string>;
 
+/** What is the deck's own from ao open on: its signs, and the looks many of its pieces have, by their keys (uneven.ts). */
+export interface OwnAtOpen {
+  readonly signs: Signs;
+  readonly habits: ReadonlySet<string>;
+}
+
 interface Src {
   readonly part: string;
   readonly from: number;
