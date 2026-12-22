@@ -45,6 +45,8 @@ export const OTHER_NOTES: {
   list_tag_read:
     "the document has no list style of that name, so the line was made an item of a list of that kind in the document's own look",
   anchor_braces: "the anchor was read as written",
+  line_apart:
+    "read as a line of its own, since the line break before it was lost: it stood on the end of the line above it",
   moved_as_delete_insert:
     "the moved line was saved as a deletion where it was and an insertion here",
   row_from_line:

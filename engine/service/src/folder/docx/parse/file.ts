@@ -21,6 +21,7 @@ import {
   type Content,
   type Slip,
 } from "./line.ts";
+import { RunOns } from "./joined.ts";
 import { spansJoined } from "./spans.ts";
 import { tagsJoined } from "./tag-alone.ts";
 import { isTableLook, ROW_LEAD } from "./table-words.ts";
@@ -59,11 +60,11 @@ function anchorInside(
   return null;
 }
 
-const insideSlip = (anchor: AnchorId): Slip => ({
-  code: "line_unparsed",
-  said: `{${anchor}} stands inside this line's words, so two lines ran into one: put {${anchor}} and the words after it on a line of their own.`,
-  instead: null,
-});
+const twoLines = (said: string): Slip => ({ code: "line_unparsed", said, instead: null });
+const insideSlip = (anchor: AnchorId): Slip =>
+  twoLines(
+    `{${anchor}} stands inside this line's words, so two lines ran into one: put {${anchor}} and the words after it on a line of their own.`,
+  );
 
 function problem(slip: Slip, at: LineAt, wrote: string): FolderProblem {
   return {
@@ -102,22 +103,30 @@ class Reader {
     this.read = read;
   }
 
-  run(text: string, issued: ReadonlySet<AnchorId>): FolderParse {
+  /** `was`: the file as ao wrote it. */
+  run(text: string, was: string): FolderParse {
+    const issued = anchorsIn(was);
+    const runOns = new RunOns(was, text);
     const physical = text.split("\n");
     if (physical.at(-1) === "") physical.pop();
-    physical.forEach((raw, i) => this.line(raw, { file: this.path, line: i + 1 }, issued));
+    physical.forEach((raw, i) => this.line(raw, { file: this.path, line: i + 1 }, issued, runOns));
     this.settle();
     return { lines: this.lines, problems: this.problems, notes: this.notes };
   }
 
-  private line(raw: string, at: LineAt, issued: ReadonlySet<AnchorId>): void {
+  private line(raw: string, at: LineAt, issued: ReadonlySet<AnchorId>, runOns: RunOns): void {
     const { form, slip: read, braces } = lineForm(raw, issued);
     const inside = form?.k === "line" ? anchorInside(form.content, form.anchor, issued) : null;
-    const slip = read ?? (inside === null ? null : insideSlip(inside));
+    const ranOn = runOns.find(raw);
+    const two = inside !== null ? insideSlip(inside) : ranOn === null ? null : twoLines(ranOn.said);
+    const slip = read ?? two;
     if (braces) this.notes.push({ note: "anchor_braces", at });
     if (slip !== null || form === null) {
       this.settle();
       if (slip !== null) this.problems.push(problem(slip, at, raw));
+      // Its ↳ lines are still there, so no comment or change of theirs is taken for deleted (diff/attach.ts).
+      for (const held of ranOn?.held ?? [])
+        this.lines.push({ kind: "attach", at, owner: this.owner, raw: held });
       return;
     }
     if (form.k === "blank") return;
@@ -300,10 +309,10 @@ export function parseFolderFile(file: FolderFile, text: string): FolderParse {
   if (DESCRIPTIONS.has(file.path)) return { lines: [], problems: [], notes: [] };
   if (file.path === HEADER_FOOTER_FILE && !file.editable) return readProtected(file, text);
   if (file.path === NOTES_FILE)
-    return new Reader(file.path, readNote).run(text, anchorsIn(file.text));
+    return new Reader(file.path, readNote).run(text, file.text);
   if (file.path === HEADER_FOOTER_FILE)
-    return new Reader(file.path, readPlaced).run(tagsJoined(text), anchorsIn(file.text));
-  const issued = anchorsIn(file.text);
-  const read = new Reader(file.path, readContent).run(spansJoined(text, issued), issued);
+    return new Reader(file.path, readPlaced).run(tagsJoined(text), file.text);
+  const spans = spansJoined(text, anchorsIn(file.text));
+  const read = new Reader(file.path, readContent).run(spans, file.text);
   return { ...read, lines: read.lines.map((l, i) => tableHead(l, read.lines[i + 1])) };
 }

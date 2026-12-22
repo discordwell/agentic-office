@@ -265,6 +265,9 @@ export function carried(
   });
 }
 
+const refused = (seq: Seq, n: { readonly at: LineAt }): boolean =>
+  seq.refusedAt.has(`${n.at.file}:${n.at.line}`);
+
 /** The ↳ lines of one sequence against the base's: turned and new ones as operations, every other change put back. */
 export function diffAttach(
   view: BaseView,
@@ -289,13 +292,14 @@ export function diffAttach(
       gone.push(b);
       continue;
     }
-    if (untouched(n.raw, b.raw)) continue;
+    if (untouched(n.raw, b.raw) || refused(seq, n)) continue;
     const asked = turned(view, n, b, nth);
     if (asked.k === "op") ops.push(asked.op);
     if (!rejectBesideEdit(asked, owners.get(b.owner ?? ""), sw, out)) emit(asked, n, b, sw, out);
   }
   const rejected = rejectedKeys(ops);
   for (const n of left) {
+    if (refused(seq, n)) continue;
     if (n.owner !== null && out.replaced.has(n.owner)) {
       out.problems.push(problem(REPLACED_ROW, n.at, `  ↳ ${n.raw}`, null));
       continue;

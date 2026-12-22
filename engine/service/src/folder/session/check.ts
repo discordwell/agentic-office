@@ -15,7 +15,7 @@ import { lineOf } from "../docx/plan/index.ts";
 import { excerpts, renderSave } from "../results/index.ts";
 import { failedEditText, type LedgerEntry } from "./ledger.ts";
 import { STOP_CLAIM, stopped } from "./problems.ts";
-import { readFolder, type ReadDoc } from "./read.ts";
+import { readFolders, type ReadDoc } from "./read.ts";
 import type { SessionState } from "./types.ts";
 
 export const FOLDER_CHECKER = "documents.folder";
@@ -221,8 +221,7 @@ export async function folderCheck(st: SessionState): Promise<DocTurnCheck> {
     notChecked: [],
     end,
   });
-  const docs: ReadDoc[] = [];
-  for (const d of st.docs) docs.push(await readFolder(st, d));
+  const docs = await readFolders(st);
   if (st.closed && st.unwritten) return report([], afterFault(docs));
   const findings: DocTurnFinding[] = [];
   const u = unsaved(st, docs);

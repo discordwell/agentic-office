@@ -6,7 +6,7 @@ import type { SaveResult } from "@agentic-office/contracts/folder";
 import type { CallId } from "@agentic-office/types";
 import { keyOf } from "./key.ts";
 import { sessionFacts } from "./facts.ts";
-import { readFolder, type ReadDoc } from "./read.ts";
+import { readFolders } from "./read.ts";
 import { refuse } from "./refused.ts";
 import { claimOnly } from "./saved.ts";
 import { syncAll } from "./sync.ts";
@@ -30,8 +30,7 @@ async function replay(st: SessionState, stored: Stored, call: CallId): Promise<S
 export async function save(st: SessionState, input: unknown, call: CallId): Promise<SaveResult> {
   if (!st.closed) await syncAll(st);
   st.told = st.since.splice(0);
-  const docs: ReadDoc[] = [];
-  for (const d of st.docs) docs.push(await readFolder(st, d));
+  const docs = await readFolders(st);
   const key = keyOf(input, docs);
   const stored = st.stored.find((x) => x.key === key);
   if (stored !== undefined) return replay(st, stored, call);

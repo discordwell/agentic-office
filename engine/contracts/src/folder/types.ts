@@ -363,6 +363,8 @@ export type FolderNote =
         /** A [List Number] or [List Bullet] the document has no such style for, read as an item (diff/relist.ts). */
         | "list_tag_read"
         | "anchor_braces"
+        /** A line that ran into the one before it at a ↳ line, read as a line of its own (parse/joined.ts). */
+        | "line_apart"
         | "moved_as_delete_insert"
         | "row_from_line"
         | "read_only_restored"
@@ -525,6 +527,7 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
       "label_left_out",
       "list_tag_read",
       "anchor_braces",
+      "line_apart",
       "moved_as_delete_insert",
       "row_from_line",
       "read_only_restored",

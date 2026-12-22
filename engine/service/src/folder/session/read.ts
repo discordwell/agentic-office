@@ -10,6 +10,7 @@ import type {
 } from "@agentic-office/contracts/folder";
 import {
   diffFolder,
+  normalizedText,
   readFolderFile,
   STYLES_FILE,
   typedPages,
@@ -18,6 +19,7 @@ import {
   type TableKeep,
 } from "../docx/diff/index.ts";
 import { HEADER_FOOTER_FILE, NOTES_FILE } from "../docx/parse/file.ts";
+import { linesApart } from "../docx/parse/joined.ts";
 import { folderFile } from "./file.ts";
 import type { DocFolder, DocSave, SessionState } from "./types.ts";
 
@@ -41,7 +43,29 @@ export interface ReadDoc extends DocSave {
   readonly lettered: FolderDiff["lettered"];
 }
 
-export async function readFolder(st: SessionState, d: DocFolder): Promise<ReadDoc> {
+/**
+ * Every folder as the save reads it, with the line breaks put back that were lost beside a ↳ line, where the read then
+ * finds no problem; else each folder as its files stand, so that a refusal's line numbers are theirs.
+ */
+export async function readFolders(st: SessionState): Promise<ReadDoc[]> {
+  const read = async (apart: boolean): Promise<ReadDoc[]> => {
+    const docs: ReadDoc[] = [];
+    for (const d of st.docs) docs.push(await readFolder(st, d, apart));
+    return docs;
+  };
+  const docs = await read(true);
+  const put = docs.some((d) => d.notes.some((n) => n.note === "line_apart"));
+  return put && docs.some((d) => d.problems.length > 0) ? read(false) : docs;
+}
+
+/** A file's text with its lost line breaks put back, or as it is where none was; each put back noted. */
+function broken(f: FolderFile, text: string, noted: FolderNote[]): string {
+  const r = linesApart(normalizedText(f.text), normalizedText(text));
+  for (const line of r.at) noted.push({ note: "line_apart", at: { file: f.path, line } });
+  return r.at.length === 0 ? text : r.text;
+}
+
+async function readFolder(st: SessionState, d: DocFolder, apart: boolean): Promise<ReadDoc> {
   const read = new Map((await st.store.read(d.file)).map((f) => [f.path, f] as const));
   const agent = new Map<string, string>();
   const lines = new Map<string, readonly FolderLine[]>();
@@ -50,7 +74,8 @@ export async function readFolder(st: SessionState, d: DocFolder): Promise<ReadDo
   const restore: FolderFile[] = [];
   for (const f of d.base.files) {
     const now = read.get(f.path);
-    const text = now?.text ?? f.text;
+    const wrote = now?.text ?? f.text;
+    const text = apart && f.editable ? broken(f, wrote, noted) : wrote;
     agent.set(f.path, text);
     // A writable file, styles.md when a save can space a style, is read on its own (docx/diff/styles.ts).
     const fenced = !f.editable && f.writable !== true;

@@ -86,6 +86,8 @@ export interface Seq {
   readonly movedAway: Set<AnchorId>;
   /** Base blocks a refused line is or names: a mistyped anchor's nearest, each anchor a line the parser refused holds. */
   readonly spared: Set<AnchorId>;
+  /** The lines the parser refused, by "file:line": a ↳ line of one is there still, and does nothing. */
+  readonly refusedAt: ReadonlySet<string>;
   /** The ↳ lines, as "file:line", that a moved line's insert writes (attach.ts carried). */
   readonly carried: Set<string>;
   /** The body's last line, ⟦end of the document⟧, which holds the last section's page setup and no block. */
@@ -134,6 +136,7 @@ export function seqOf(
     attach,
     movedAway: new Set<AnchorId>(),
     spared,
+    refusedAt,
     carried: new Set<string>(),
   };
   return end === undefined ? seq : { ...seq, end };
