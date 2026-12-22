@@ -265,6 +265,8 @@ describe("ao check on a Word file against the file as it was", () => {
     const footed = wordFileWithParts("Lettings.docx", `${body}<w:sectPr><w:footerReference w:type="default" r:id="rIdF1"/><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>`, [foot]);
     expect(await findings(wordFile("Lettings.docx", body, para("Lettings, for the orchard committee")), footed)).toEqual([]);
     expect(await findings(wordFile("Lettings.docx", body), footed)).toEqual([expect.stringContaining('the footer "Draft 3 of the lettings" is gone')]);
+    const numbered = { ...foot, blocks: p(begin(" PAGE "), fld("end")) };
+    expect(await findings(wordFileWithParts("Lettings.docx", `${body}<w:sectPr><w:footerReference w:type="default" r:id="rIdF1"/><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>`, [numbered]), footed)).toEqual([]);
     const sized = (size: number): string => {
       const file = wordFile("Lettings.docx", body);
       editStyles(file, (xml) => xml.replace('<w:sz w:val="22"/>', `<w:sz w:val="${size}"/>`));
@@ -272,6 +274,13 @@ describe("ao check on a Word file against the file as it was", () => {
     };
     expect(await findings(sized(36), sized(22))).toEqual([]);
     expect(await findings(sized(18), sized(22))).toEqual([expect.stringContaining("(Calibri 11 before, Calibri 9 now)")]);
+  });
+
+  it("says nothing of the typeface of a new cover, and names the same words with no page of their own", async () => {
+    const title = p(look("Lettings of the orchard", '<w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/><w:sz w:val="68"/>'));
+    const old = wordFile("Lettings.docx", OPENING + CLOSING);
+    expect(await findings(wordFile("Lettings.docx", title + PAGE_BREAK + OPENING + CLOSING), old)).toEqual([]);
+    expect(await findings(wordFile("Lettings.docx", title + OPENING + CLOSING), old)).toEqual([expect.stringContaining("a new paragraph shows in Georgia 34")]);
   });
 
   it("names a style changed under paragraphs nobody wrote anew", async () => {

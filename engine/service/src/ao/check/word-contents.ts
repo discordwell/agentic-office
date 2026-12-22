@@ -8,7 +8,7 @@ import { words as plainWords } from "../../core/contents/parted.ts";
 import { attr, child, sectionProps, type WPara } from "../../core/index.ts";
 import { withoutError } from "./error-texts.ts";
 import { cut, listed as inWords, some, type Finding } from "./things.ts";
-import { wordRead, type TextPara, type WordRead } from "./word-read.ts";
+import { breaks, wordRead, type TextPara, type WordRead } from "./word-read.ts";
 import { keptWords } from "./word-words.ts";
 
 const NAMED = 3;
@@ -118,7 +118,6 @@ export const PAGE = 700;
 
 export const wordsIn = (p: TextPara): number => p.words.split(" ").filter((w) => w !== "").length;
 
-const breaks = (p: WPara): boolean => p.para.pageBreak === true || p.sect >= 0 || p.pieces.some((x) => x.k === "object" && x.construct === "break.page");
 
 /** Whether the headings a list names stand on two pages at least: a break between them, or more words than a page holds. */
 export function spread(r: WordRead, list: readonly Pick<Entry, "words">[]): boolean {

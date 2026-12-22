@@ -192,6 +192,17 @@ function marginsIn(read: WordRead): Thing[] {
     return words === "" ? [] : [{ kind, home: "the file", same: words, words, place: "", beside: [] }];
   });
 }
+/** Headers and footers that a page shows with no words of their own, a page's number or a picture alone. */
+const wordless = (read: WordRead, kind: "hdr" | "ftr"): number =>
+  read.view.wdoc.stories.filter(
+    (s) => s.scope.startsWith(kind) && (s.shows ?? []).length > 0 && ["w:instrText", "w:fldSimple", "w:drawing", "w:pict"].some((n) => outermost(s.named, s.named.t.root, n).length > 0) && outermost(s.named, s.named.t.root, "w:p").every((p) => spaced(textOf(s.named, p)) === ""),
+  ).length;
+/** One of them that the old file had none of stands in the place of one with words. */
+const newMargins = (was: WordRead, now: WordRead): Thing[] =>
+  (["header", "footer"] as const).flatMap((kind) => {
+    const scope = kind === "header" ? "hdr" : "ftr";
+    return Array.from({ length: Math.max(0, wordless(now, scope) - wordless(was, scope)) }, (): Thing => ({ kind, home: "the file", same: "", words: "", place: "", beside: [] }));
+  });
 /** Words new in the text stand in for a header or a footer of the same words: a letter's sender moved over its address. */
 const asMargin = ({ words }: TextPara): Thing[] =>
   (["header", "footer"] as const).map((kind) => ({ kind, home: "the file", same: words, words, place: "", beside: [] }));
@@ -235,7 +246,7 @@ export function wordHolding(read: WordRead, old: { readonly was: WordRead; reado
       ...marginsIn(read),
       ...settingsIn(read, body),
     ],
-    also: old === null ? [] : old.pairs.fresh.flatMap(asMargin),
+    also: old === null ? [] : [...newMargins(old.was, read), ...old.pairs.fresh.flatMap(asMargin)],
     stands: (beside) => (beside.startsWith("the ") ? homes.has(beside) : !cutAt.has(beside)),
   };
 }

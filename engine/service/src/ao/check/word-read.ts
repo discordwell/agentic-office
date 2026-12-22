@@ -55,6 +55,9 @@ export function wordRead(doc: OpenDocument): WordRead {
   return { doc, view, paras, at: new Map(paras.map((p) => [p.para.at, p] as const)) };
 }
 
+/** Whether a page ends in the paragraph, or before it. */
+export const breaks = (p: WPara): boolean => p.para.pageBreak === true || p.sect >= 0 || p.pieces.some((x) => x.k === "object" && x.construct === "break.page");
+
 export type ParaPairs = Pairs<TextPara>;
 const spoken = (r: WordRead): TextPara[] => r.paras.filter((p) => p.words !== "");
 export const pairedParas = (was: WordRead, now: WordRead): ParaPairs => paired(spoken(was), spoken(now), (p) => p.words);

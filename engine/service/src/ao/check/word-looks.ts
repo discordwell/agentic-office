@@ -3,7 +3,7 @@
 // paragraphs nobody touched; a heading or a list item that is plain text now.
 import { effectiveProps, paragraphStyleName, styledProps, type StyleSheet } from "../../core/index.ts";
 import { cut, listed, type Finding } from "./things.ts";
-import type { TextPara, ParaPairs, WordRead } from "./word-read.ts";
+import { breaks, type TextPara, type ParaPairs, type WordRead } from "./word-read.ts";
 import { passedOver, restyled, styledAnew } from "./word-whole.ts";
 import { keptWords, lookOf, wordsOf, type Look, type Word } from "./word-words.ts";
 
@@ -128,11 +128,20 @@ const role = (p: TextPara): string => `${p.heading === null ? "text" : `heading 
 /** Up to this size, in points, words are small print, as a sender's line over an address: nobody sets it by the way. */
 const SMALL = 8;
 
+/** Where the text begins that stood before: past a new cover, new words with a page's end after them, which has a look of its own. */
+function coverEnds(now: WordRead, pairs: ParaPairs): number {
+  const first = Math.min(...[...pairs.to.values()].map((p) => p.index));
+  if (!Number.isFinite(first)) return 0;
+  const before = now.paras.slice(0, first);
+  return before.some((p) => breaks(p.para)) || now.paras[first]?.para.para.pageBreak === true ? first : 0;
+}
+
 /** New paragraphs in a typeface or size that no other one of their kind shows, now or before. */
-function strangeParas(was: WordRead, pairs: ParaPairs): Finding[] {
+function strangeParas(was: WordRead, now: WordRead, pairs: ParaPairs): Finding[] {
+  const cover = coverEnds(now, pairs);
   const seen = Map.groupBy([...was.paras.filter((p) => p.words !== ""), ...pairs.to.values()], role);
   const known = new Map([...seen].map(([r, ps]) => [r, new Set(ps.flatMap((p) => wordsOf(p).map((w) => typeOf(w.look))))] as const));
-  const odd = pairs.fresh.flatMap((p) => {
+  const odd = pairs.fresh.filter((p) => p.index >= cover).flatMap((p) => {
     const types = known.get(role(p));
     const is = typeface(wordsOf(p));
     if (wordsOf(p).every((w) => w.look.size <= SMALL)) return [];
@@ -223,6 +232,6 @@ export function lookFindings(was: WordRead, now: WordRead, pairs: ParaPairs, who
   const same = all.filter((s) => s.from.words === s.to.words && s.from.para.styleId === s.to.para.styleId);
   const own = [...plainNow(pairs), ...lostMarks(all)];
   if (whole) return own;
-  const typefaces = styledAnew(was, now, pairs) ? [] : [...strangeParas(was, pairs), ...changedStyles(was, now, same)];
+  const typefaces = styledAnew(was, now, pairs) ? [] : [...strangeParas(was, now, pairs), ...changedStyles(was, now, same)];
   return [...own, ...strangeWords(all), ...typefaces, ...passedOver(same)];
 }
