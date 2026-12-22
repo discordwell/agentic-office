@@ -1,7 +1,8 @@
 // The space above a new plain line or list item under a new table, which would else sit tight against the table's foot:
 // as much as the line under the nearest of the document's other tables has, else as much as the line's own style leaves
 // after its paragraphs. A line that gives its own space before, or whose style has some, keeps that; one of another
-// style, as a caption or a heading, stands as its style has it, and one with no words is itself the space.
+// style, as a caption or a heading, stands as its style has it, and one with no words is itself the space. A line whose
+// [ ] names the style it would have without, as [Normal], is plain.
 import type { BaseEntry, BaseView } from "./base.ts";
 import { tagOf } from "./block.ts";
 import { metaLook } from "./looks.ts";
@@ -34,7 +35,9 @@ function theirs(view: BaseView, order: number): number | null {
 export function spaceUnder(view: BaseView, entries: readonly Entry[], k: number): number {
   const line = entries[k]?.line;
   if (line?.kind !== "block" || wordless(line)) return 0;
-  if (tagOf(line.meta) !== null || line.marker?.m === "heading") return 0;
+  const tag = tagOf(line.meta);
+  const plain = view.defaults.get(line.marker === null ? "" : "-") ?? "Normal";
+  if ((tag !== null && tag !== plain) || line.marker?.m === "heading") return 0;
   if (metaLook(line.meta)?.spaceBefore !== undefined || before(view, line) > 0) return 0;
   const gap = view.base.gaps?.get(styleOf(view, line, NO_HEADING))?.after ?? 0;
   const order = entries.slice(0, k).findLast((e) => e.base !== null)?.base?.order ?? -1;
