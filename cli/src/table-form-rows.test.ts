@@ -53,6 +53,25 @@ describe("a new table of labels with blanks to fill in", () => {
     expect(mainXml(path).includes(`w:color="77A08C"`)).toBe(before !== "");
   });
 
+  it("is one too with a form field in each blank's place, and not where its first row names the column of them", async () => {
+    const path = wordFile("booking.docx", `${para("Fill in every box.")}${para("And tick:")}${para("Thank you.")}`);
+    await saved(path, (lines) =>
+      inserted("And tick:", "| Job | Done |", "| Sweep the floor | ⟦check box ☐⟧ |")(
+        inserted(
+          "Fill in every box.",
+          '| Name of the group | ⟦control "Its full name"⟧ |',
+          '| Day | ⟦control "Pick the day" · date⟧ |',
+          "| Keys | ⟦check box ☐⟧ Yes ⟦check box ☐⟧ No |",
+        )(lines),
+      ),
+    );
+    const [form = "", jobs = ""] = mainXml(path).match(/<w:tbl>[\s\S]*?<\/w:tbl>/gu) ?? [];
+    expect(facts(form)).toMatchObject({ header: false, shaded: false });
+    const [label = 0, answer = 0] = facts(form).widths;
+    expect(answer).toBeGreaterThan(2 * label);
+    expect(facts(jobs)).toMatchObject({ header: true, shaded: true });
+  });
+
   it("is one too with two labels a row, and keeps a header row its line asks for", async () => {
     const path = wordFile("booking.docx", `${para("Fill in every box.")}${para("And sign:")}${para("Thank you.")}`);
     await saved(path, inserted("Fill in every box.", "| Group | | Contact | |", "| Days wanted | | Paid | |"));

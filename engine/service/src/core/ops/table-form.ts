@@ -1,4 +1,4 @@
-// A new table that is a form: its rows are labels with blanks beside them to fill in. Its first row names no column, so
+// A new table that is a form: its rows are labels with blanks or form fields beside them to fill in. Its first row names no column, so
 // it is no header row, and neither is a first row of empty cells; its label columns are as wide as their longest label,
 // and the blanks share the rest.
 import { lineWidth } from "./column-needs.ts";
@@ -7,7 +7,9 @@ import type { FitLook } from "./table-fit.ts";
 /** Why a new table's first row is no header row: its rows are labels with blanks beside them, or it holds no words. */
 export type NoHead = "blanks" | "empty";
 
-const blank = (text: string | undefined): boolean => (text ?? "").trim() === "";
+/** A cell to fill in: with no words, or with a form field among them, as "☐ Yes ☐ No" (contracts marks/form-new.ts). */
+const blank = (text: string | undefined): boolean =>
+  (text ?? "").trim() === "" || /⟦(?:control|check box|field FORM)/u.test(text ?? "");
 
 /**
  * The columns of blanks beside a form's labels: each but the first that is blank in every row, its first row's too,
@@ -20,7 +22,7 @@ function blankColumns(rows: readonly (readonly string[])[]): number[] {
 }
 
 export function noHead(rows: readonly (readonly string[])[]): NoHead | null {
-  if ((rows[0] ?? []).every(blank)) return "empty";
+  if ((rows[0] ?? []).every((c) => c.trim() === "")) return "empty";
   return blankColumns(rows).length > 0 ? "blanks" : null;
 }
 
