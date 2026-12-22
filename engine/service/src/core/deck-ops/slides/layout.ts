@@ -13,6 +13,7 @@ import { relType } from "../../deck-write/parts.ts";
 import { relationshipsOf } from "../../opc/index.ts";
 import {
   masterOf,
+  matchPlaceholder,
   type LayoutModel,
   type MasterModel,
   type PieceModel,
@@ -23,6 +24,7 @@ import { fault, type SlideChain } from "./chain.ts";
 import { recolour } from "./foot-colour.ts";
 import { mapLayout, placeBox, type LayoutMap, type Mapped } from "./layout-map.ts";
 import { relayoutSplices, type Remap } from "./layout-write.ts";
+import { looseSplices } from "./loose.ts";
 import { layoutNamed, layoutNotFound, slideAt } from "./resolve.ts";
 
 type Relayout = Extract<SlideOp, { op: "apply_layout" }>;
@@ -106,9 +108,10 @@ export function applyLayout(
     box: newBox(layout, master, x),
     colour: recolour(chain.plan(), master, [was, layout], x.piece.placeholder?.type),
   }));
-  const no = connected(chain, slide, remaps);
+  const no = connected(chain, slide, remaps) ?? unwritten(chain, slide, layout, m);
   if (no !== null) return no;
   const bound = chain.bound();
+  const loose = m.loose.flatMap((x) => bound.anchorOf(slide.key, "piece", [x.i]) ?? []);
   const keep = m.mapped.map((x) => ({
     anchor: bound.anchorOf(slide.key, "piece", [x.i]),
     r: remaps[m.mapped.indexOf(x)],
@@ -121,19 +124,37 @@ export function applyLayout(
     const r = chain.write([{ op: "delete_units", targets: drops }], id);
     if (r !== null) return r;
   }
-  return relayout(chain, op, id, slide.key, layout, m, keep);
+  return relayout(chain, op, id, slide.key, { layout, was: was ?? null, master }, m, { keep, loose });
 }
 
-type Kept = { readonly anchor: AnchorId | null; readonly r: Remap | undefined }[];
+/** A piece the new layout has no place for, in a part whose elements have other prefixes than PowerPoint's. */
+function unwritten(chain: SlideChain, slide: SlideModel, layout: LayoutModel, m: LayoutMap): RefusalReason | null {
+  const t = chain.plan().tokens(slide.part);
+  const [first] = m.loose;
+  const anchor = first === undefined ? null : chain.bound().anchorOf(slide.key, "piece", [first.i]);
+  if (anchor === null || (prefixFor(t, P) === "p" && prefixFor(t, A) === "a")) return null;
+  return { code: "placeholder_unmapped", anchor, layout: layout.name, free: m.added.map((p) => p.name) };
+}
+
+interface Kept {
+  readonly keep: readonly { readonly anchor: AnchorId | null; readonly r: Remap | undefined }[];
+  /** The pieces that stay where they stand, in no placeholder of the new layout. */
+  readonly loose: readonly AnchorId[];
+}
+interface Between {
+  readonly was: LayoutModel | null;
+  readonly layout: LayoutModel;
+  readonly master: MasterModel;
+}
 
 function relayout(
   chain: SlideChain,
   op: Relayout,
   id: OpId,
   key: SlideKey,
-  layout: LayoutModel,
+  { was, layout, master }: Between,
   m: LayoutMap,
-  keep: Kept,
+  { keep, loose }: Kept,
 ): RefusalReason | null {
   const bound = chain.bound();
   const slide = chain.state.deck.slides.find((s) => s.key === key);
@@ -145,6 +166,11 @@ function relayout(
       ? []
       : [{ ...k.r, piece, anchor: k.anchor }];
   });
+  const stay = loose.flatMap((anchor) => {
+    const piece = slide.pieces[bound.nodeOf(anchor)?.path[0] ?? -1];
+    if (piece?.placeholder == null) return [];
+    return [{ anchor, piece, was: matchPlaceholder(was, master, piece.placeholder).layout }];
+  });
   const plan = chain.plan();
   const t = plan.tokens(slide.part);
   const fits = prefixFor(t, P) === "p" && prefixFor(t, A) === "a";
@@ -152,6 +178,7 @@ function relayout(
   const lang = /\slang="([^"]+)"/u.exec(t.source)?.[1] ?? "en-US";
   for (const s of relayoutSplices(t, plan.tokens(layout.part), remaps, added, lang))
     plan.splice(slide.part, s);
+  if (was !== null) for (const s of looseSplices(t, plan.tokens(was.part), stay)) plan.splice(slide.part, s);
   const rel = relationshipsOf(chain.state.doc, slide.part).find((r) =>
     r.type.endsWith("/slideLayout"),
   );
@@ -170,7 +197,23 @@ function relayout(
     removed: [],
   }));
   if (!s.ok) return s.reason;
-  return declared(chain, op, id, key, layout, remaps, made);
+  for (const x of stay)
+    chain.said.push(`{${x.anchor}} has no place in the layout "${layout.name}": it stays where it stands, with the look it had`);
+  return declared(chain, op, id, key, layout, remaps, made) ?? standing(chain, key, stay);
+}
+
+/** Checks that each piece the new layout has no place for is where it was. */
+function standing(
+  chain: SlideChain,
+  key: SlideKey,
+  stay: readonly { readonly anchor: AnchorId; readonly piece: PieceModel }[],
+): RefusalReason | null {
+  const slide = chain.state.deck.slides.find((s) => s.key === key);
+  const moved = stay.find((x) => {
+    const now = slide?.pieces[chain.bound().nodeOf(x.anchor)?.path[0] ?? -1];
+    return now === undefined || !sameBox(now.box, x.piece.box);
+  });
+  return moved === undefined ? null : fault(`{${moved.anchor}} is not where it stood`);
 }
 
 /** The relayout checked against what it meant, then its units named: the slide, and every unit on it. */

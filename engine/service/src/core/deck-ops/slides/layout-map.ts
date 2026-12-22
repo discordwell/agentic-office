@@ -1,9 +1,8 @@
 // Which placeholder of the new layout each of the slide's placeholders goes to: the one `put` names, else the one of
 // the same name, else the one of the same kind, left to right; dates, footers and slide numbers by their type. A filled
-// placeholder with no counterpart refuses with placeholder_unmapped, so no content is left floating; an empty one goes,
-// and each placeholder of the new layout that nothing maps to is added empty, as PowerPoint does on a layout change
-// (inferred). A date, footer or slide number the new layout lacks goes too (inferred: the layout's header and footer
-// settings draw them).
+// placeholder with no counterpart stays where it stands (loose.ts); an empty one goes, and each placeholder of the new
+// layout that nothing maps to is added empty, as PowerPoint does on a layout change (inferred). A date, footer or slide
+// number the new layout lacks goes too (inferred: the layout's header and footer settings draw them).
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import type { BoundDeck } from "../../anchors/deck-bind.ts";
@@ -30,6 +29,8 @@ export interface LayoutMap {
   readonly mapped: readonly Mapped[];
   /** Empty placeholders with no counterpart, and footers the new layout lacks: they go. */
   readonly dropped: readonly { readonly i: number; readonly piece: PieceModel }[];
+  /** Filled placeholders with no counterpart, which stay as they are. */
+  readonly loose: readonly { readonly i: number; readonly piece: PieceModel }[];
   /** New layout placeholders nothing maps to, to add empty. */
   readonly added: readonly PlaceholderModel[];
 }
@@ -146,22 +147,11 @@ export function mapLayout(
     if (hit !== undefined) map.set(o.i, hit);
   }
   const lost = own.filter((o) => !map.has(o.i));
-  const stuck = lost.find((o) => filled(o.piece) && !FOOTERS.has(o.piece.placeholder?.type ?? ""));
-  if (stuck !== undefined) {
-    const anchor = bound.anchorOf(slide.key, "piece", [stuck.i]);
-    if (anchor !== null)
-      return {
-        code: "placeholder_unmapped",
-        anchor,
-        layout: layout.name,
-        free: free()
-          .filter((p) => !FOOTERS.has(p.type))
-          .map((p) => p.name),
-      };
-  }
+  const loose = lost.filter((o) => filled(o.piece) && !FOOTERS.has(o.piece.placeholder?.type ?? ""));
   return {
     mapped: [...map].map(([i, to]) => ({ i, piece: slide.pieces[i] as PieceModel, to })),
-    dropped: lost,
+    dropped: lost.filter((o) => !loose.includes(o)),
+    loose,
     added: free().filter((p) => !FOOTERS.has(p.type)),
   };
 }

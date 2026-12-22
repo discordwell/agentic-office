@@ -1,6 +1,8 @@
 // The agent's files as a pass of a save reads them: each slide's file with no spaces beside a ↵ it typed
-// (typed-breaks.ts), its new lines by the folder's names (people-lines.ts), with the links a save writes (links.ts), its head line's anchor (heads.ts), an anchor mistyped or made up
-// (made-up.ts), its blocks' lines under them (flush.ts), its pieces' facts on their lines (typed-facts.ts), the pieces a line moves together at their new
+// (typed-breaks.ts), its new lines by the folder's names (people-lines.ts), its layout's name as the deck has it
+// (layout-name.ts), with the links a save writes (links.ts), its head line's anchor (heads.ts), an anchor mistyped or
+// made up (made-up.ts), its blocks' lines under them (flush.ts), its pieces' facts on their lines (typed-facts.ts),
+// the pieces a line moves together at their new
 // boxes (shifts.ts), a joined connector's box as the folder showed it (arrows-led.ts), each anchor on one line
 // (repeats.ts), a piece's or a paragraph's line typed again under its anchor (typed-again.ts), a table typed again whole
 // under its rows' anchors (rows-again.ts) and a section deck.md's list names anew on its slides' heads
@@ -15,6 +17,7 @@ import type { Noted } from "./change.ts";
 import { flushed } from "./flush.ts";
 import type { DeckBase } from "./folder.ts";
 import { headed } from "./heads.ts";
+import { layoutsRead } from "./layout-name.ts";
 import { linksRead } from "./links.ts";
 import { anchorsMeant } from "./made-up.ts";
 import { chartsRead, placesRead } from "./new-places.ts";
@@ -49,7 +52,7 @@ export function asRead(
   cut: ReadonlySet<string> = new Set(),
 ): AsRead {
   const people = peopleLines(base, closedBreaks(base, typed));
-  const links = linksRead(base, people.files);
+  const links = linksRead(base, layoutsRead(base.layouts, people.files));
   const heads = headed(base, links.files);
   const meant = anchorsMeant(base, heads.files);
   const lines = flushed(base, meant.files);

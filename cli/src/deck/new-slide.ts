@@ -8,6 +8,7 @@ import { COMES, comesAsked, footMade, shownWith, type Placing, type Shown } from
 import { BULLET, bulletAsked, typedBullet } from "./diff-paras.ts";
 import { kindOf } from "./facts.ts";
 import { chartFill, chartLook, chartUnsent } from "./new-chart.ts";
+import { noLayout } from "./layout-name.ts";
 import { unknownParts } from "./line-says.ts";
 import { misplaced } from "./misplaced.ts";
 import { untaken } from "./untaken.ts";
@@ -271,7 +272,7 @@ export function newSlide(
   }
   const places = layouts[layout];
   if (places === undefined) {
-    problems.push({ at, why: `no layout is named "${layout}": theme.md lists the layouts` });
+    problems.push({ at, why: noLayout(layouts, layout) });
     return { add: null, follow: [], title: "untitled", shows: base.gets };
   }
   const token = newToken(file);

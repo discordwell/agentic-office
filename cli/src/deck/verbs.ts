@@ -73,6 +73,7 @@ import { withMadeTables } from "./made-table.ts";
 import { withMadeSizes } from "./made-size.ts";
 import { cutFrom } from "./repeats.ts";
 import type { Sent } from "./send.ts";
+import { withStays } from "./stays.ts";
 import { writes } from "./writes.ts";
 import { askedOf, touchedOf } from "./touched.ts";
 import type { InkBefore } from "./bands.ts";
@@ -285,7 +286,7 @@ async function saved(
     const { layout, agent, after, wrote, respelled, already } = read;
     const { sent, failed, notSaved, unconfirmed: said } = read.turned;
     const touched = read.putBack ? new Set<string>() : touchedOf(sent, diff.deleted, base, layout);
-    const done = withMadeSizes(withMadeTables(withMadeDrawings(read.done), layout), base, layout);
+    const done = withStays(withMadeSizes(withMadeTables(withMadeDrawings(read.done), layout), base, layout), base, layout);
     const { files: kept, moved } = keptFiles(
       agent,
       base,

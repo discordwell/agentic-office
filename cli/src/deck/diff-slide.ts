@@ -14,6 +14,7 @@ import { boxesMade, holdsWhy, notTaken, placeholderMade, shapeWhy } from "./plac
 import { formFill, isEmpty } from "./placeholder-form.ts";
 import { nameOf } from "./kinds.ts";
 import { shiftsRefused } from "./shifts.ts";
+import { noLayout } from "./layout-name.ts";
 import { labelWhys, layoutNow } from "./line-says.ts";
 import { namesShape } from "./new-shape.ts";
 import { shapeCopy } from "./shape-copy.ts";
@@ -152,7 +153,7 @@ function relayout(c: SlideCtx, base: SlideDoc, now: SlideDoc, problems: Problem[
   const at = { file: c.file, line: 1 };
   const places = c.layouts[to];
   if (places === undefined) {
-    problems.push({ at, why: `no layout is named "${to}": theme.md lists the layouts` });
+    problems.push({ at, why: noLayout(c.layouts, to) });
     return [];
   }
   const put: Record<string, string> = {};
