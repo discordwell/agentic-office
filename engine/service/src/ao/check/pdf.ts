@@ -103,9 +103,9 @@ const SHORT = 12;
 /** A page that shows nothing now, or whose words are a picture of words. `known`: the file as it was is. */
 function emptied(now: PdfModel, p: PageModel, old: PageModel | undefined, known: boolean): Finding[] {
   const at = pageName(now, p);
-  if (p.blank && old?.blank !== true && (known || now.pages.length <= SHORT)) return [{ key: `blank ${at}`, at, seen: "it is empty", fix: "Take the page out, or put back what stood on it", rank: 2 }];
+  if (p.blank && old?.blank !== true && (known || now.pages.length <= SHORT)) return [{ key: `blank ${at}`, at, seen: "it is empty", fix: "Take the page out, or say in your reply why it is empty", rank: 2 }];
   if (old !== undefined && wordsOn(old) !== "" && !SCANS.has(old.text) && SCANS.has(p.text) && !p.blank)
-    return [{ key: `picture ${at}`, at, seen: "its words are a picture now, which nobody can search, copy or have read out", fix: "Write the page from the file as it was, not from a drawing of it", rank: 1 }];
+    return [{ key: `picture ${at}`, at, seen: "its words are a picture now, which nobody can search, copy or have read out", fix: "Write the page's words as text, not as a drawing of them", rank: 1 }];
   return [];
 }
 

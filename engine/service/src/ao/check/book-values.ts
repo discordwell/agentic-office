@@ -54,7 +54,7 @@ function typedOver(s: SheetModel, all: readonly Pair[]): Finding[] {
       key: `typed over ${s.name}`,
       at: `sheet "${s.name}", ${inAreas(typed.map((p) => p.now))}`,
       seen: `${n === 1 ? "a typed number stands" : `${n} typed numbers stand`} where ${n === 1 ? "the formula" : "formulas like"} \`=${first.old.formula?.stored ?? ""}\` ${n === 1 ? "was" : "were"}: ${n === 1 ? "it stays" : "they stay"} as ${n === 1 ? "it is" : "they are"} when the figures behind ${n === 1 ? "it" : "them"} change`,
-      fix: `Write the ${n === 1 ? "formula" : "formulas"} again, or say in your reply why ${n === 1 ? "it is a number" : "they are numbers"} now`,
+      fix: `Have ${n === 1 ? "a formula reckon it" : "formulas reckon them"}, or say in your reply why ${n === 1 ? "it is a number" : "they are numbers"} now`,
       rank: 1,
     },
   ];

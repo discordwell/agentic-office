@@ -90,7 +90,7 @@ export function lostLooks(old: DeckModel, now: DeckModel, before: (s: SlideModel
       key: `look lost ${l.at} ${ls.map((x) => x.words.slice(0, 40)).join("|")}`,
       at: l.at,
       seen: `${some(ls.map((x) => `"${cut(x.words, 32)}"`))} ${one ? "shows" : "show"} in ${l.now}, where the words before ${one ? "it" : "them"} showed in ${l.was}`,
-      fix: `Give ${one ? "it" : "them"} that look again: write new words into the run that is there, not over the whole text`,
+      fix: `Give ${one ? "it" : "them"} that look: write new words into the run that is there, not over the whole text`,
       rank: 2,
     }];
   });

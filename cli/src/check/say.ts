@@ -10,12 +10,15 @@ export const unopened = (program: string, why: string): Finding => ({
   key: "does not open",
   at: "the file",
   seen: `it does not open as it should in ${program}: ${why}`,
-  fix: "Write it again from the file as it was",
+  fix: "Write it so that it opens there",
   rank: 1,
 });
 
 /** A fault as a save's checks give it, as a finding. */
 export const findingOf = (f: StillFault): Finding => ({ key: f.key, at: f.at, seen: f.seen, fix: upper(f.fix), rank: rankOf(f.rank) });
+
+/** Said once after all that differs from the file as it was: ao cannot know who changed what, as any program may write it. */
+export const MAYBE_OTHERS = "Some of this may be somebody else's change: leave that as it is.";
 
 /** Findings said one by one; past this many the rest are counted. */
 const SAID = 12;
@@ -31,7 +34,7 @@ const placeOf = (f: Finding): string => /^(?:slide|page) \d+/u.exec(f.at)?.[0] ?
 function lineOf(fs: readonly Finding[]): string {
   const [f, ...rest] = fs;
   if (f === undefined) return "";
-  const line = `- ${f.at}: ${f.seen}. ${f.fix}.`;
+  const line = `- ${f.at}: ${f.seen}.${f.fix === "" ? "" : ` ${f.fix}.`}`;
   const places = [...new Set(rest.map(placeOf))];
   const more = places.length - PLACES;
   return rest.length === 0 ? line : `${line} ${rest.length} more like it: ${places.slice(0, PLACES).join(", ")}${more > 0 ? ` and ${more} more` : ""}.`;

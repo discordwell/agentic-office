@@ -15,10 +15,7 @@ const isGone = (f: Finding): boolean => f.key.startsWith("gone ");
 /** Where a finding stands that is the whole document. */
 const WHOLE = /^the (?:file|text|workbook|deck)$/u;
 
-const under = (name: string) => (f: Finding): Finding => ({
-  ...{ key: `${f.key} in ${name}`, at: WHOLE.test(f.at) ? name : `${name}, ${f.at}`, seen: f.seen, rank: f.rank },
-  fix: f.fix.replace("the file as it was", name),
-});
+const under = (name: string) => (f: Finding): Finding => ({ ...f, key: `${f.key} in ${name}`, at: WHOLE.test(f.at) ? name : `${name}, ${f.at}` });
 
 /** What the checks of one document against `olds`, those it was joined from, find together: `each`, in their order; null where one came to no end. */
 export function together(olds: readonly Old[], each: readonly (readonly Finding[] | null)[]): Finding[] | null {

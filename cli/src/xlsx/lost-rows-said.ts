@@ -49,7 +49,7 @@ function keysSaid(all: readonly Lost[], where: Where): string {
     ...(without.length === 0
       ? []
       : [
-          `${written.length === 0 ? "No row of that name stayed" : "No row of the name stayed"} for ${without.join(", ")}${more(gone.length)}: put the row back, or have the formula show words there, as =IFNA(…, "not on the list")`,
+          `${written.length === 0 ? "No row of that name stayed" : "No row of the name stayed"} for ${without.join(", ")}${more(gone.length)}: have the formula show words there, as =IFNA(…, "not on the list")`,
         ]),
   ].join(". ");
 }

@@ -7,7 +7,7 @@ import { plural } from "@agentic-office/contracts/view";
 import type { Paths } from "@agentic-office/host/state";
 import { isTold } from "@agentic-office/service/ao/check";
 import { checkDue, noteChecked, NOTHING, type Due } from "./check/due.ts";
-import { findingLines } from "./check/say.ts";
+import { findingLines, MAYBE_OTHERS } from "./check/say.ts";
 import { sessionId } from "./sessions.ts";
 import { faultsDue, type StillFault } from "./still-faults.ts";
 import type { Limit } from "./limit.ts";
@@ -79,6 +79,7 @@ function foundText(name: string, { found, old }: Due, also: boolean): string[] {
   return [
     also ? "And against the file as this work first opened it:" : `${name} against the file as this work first opened it:`,
     ...findingLines(found, SHOWN),
+    MAYBE_OTHERS,
     ...(old === null ? [] : [`The file as it was is ${old} until ao closes it.`]),
   ];
 }

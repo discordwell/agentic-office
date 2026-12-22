@@ -29,7 +29,7 @@ export function mostGone(was: WordRead, now: WordRead, pairs: ParaPairs): Findin
       key: "most words gone",
       at: "the text",
       seen: `it holds ${has} words and held ${had}: ${quotes((parts.length > 0 ? parts : cuts).map((p) => p.said))} are gone`,
-      fix: "Put back what nobody asked to have taken out",
+      fix: "",
       rank: 1,
     },
   ];

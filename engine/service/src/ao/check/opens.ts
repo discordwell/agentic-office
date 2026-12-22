@@ -28,10 +28,10 @@ export function packageFaults(doc: OpenDocument): string[] {
 }
 
 /** What a person does about a file that no longer opens cleanly. */
-export const AGAIN = "Write it again from the file as it was, keeping what each part names";
+export const MENDED = "Mend these parts in the file as it is now";
 
 /** `was`: the faults of the old file, or null for none known. `fix`: what puts them right, given those that are new. */
-export function openFindings(program: string, was: readonly string[] | null, now: readonly string[], fix: (faults: readonly string[]) => string = () => AGAIN): Finding[] {
+export function openFindings(program: string, was: readonly string[] | null, now: readonly string[], fix: (faults: readonly string[]) => string = () => MENDED): Finding[] {
   const had = new Set(was ?? []);
   const all = [...new Set(now)].filter((f) => !had.has(f));
   if (all.length === 0) return [];

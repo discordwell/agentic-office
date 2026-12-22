@@ -15,7 +15,7 @@ import { together, type Old } from "./joined.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
 import { PARTS, type Done, type FileKind, type Part } from "./parts.ts";
 import { pdfParts } from "./pdf.ts";
-import { findingLines } from "./say.ts";
+import { findingLines, MAYBE_OTHERS } from "./say.ts";
 import { valuesStored } from "./values.ts";
 import { wordParts } from "./word.ts";
 
@@ -56,7 +56,7 @@ export function answerOf(name: string, against: string | null, kind: FileKind, d
   const missed = PARTS[kind].filter((_, i) => !ended.has(i));
   const late = missed.length === 0 ? [] : [`Not checked within ao's ${seconds} s: ${missed.join("; ")}. Look at ${missed.length === 1 ? "that" : "those"} yourself, or give the check longer: AO_LIMIT_S=${seconds * 5} before the command.`];
   const file = `${name}${against === null ? "" : ` against ${against}`}`;
-  if (found.length > 0) return said(1, ...stored, `${file}, the worst first:`, ...findingLines(found), ...late);
+  if (found.length > 0) return said(1, ...stored, `${file}, the worst first:`, ...findingLines(found), ...(against === null ? [] : [MAYBE_OTHERS]), ...late);
   if (missed.length > 0) return said(1, ...stored, `${file}: nothing to mend found in what was checked.`, ...late);
   return said(0, ...stored, `${file}: nothing to mend found.`);
 }
