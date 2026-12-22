@@ -1,6 +1,6 @@
 // A look typed round words as Word's folder writes one, [words]{colour 808080}, on a slide's line or in a workbook's
 // cell, which take none, is refused with where the look goes, so its signs never stand on the slide or in the cell;
-// kept as signs, it is text.
+// kept as signs, it is text. So is a look in a [ ] before a slide's words.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -55,6 +55,28 @@ describe("a look typed on a slide", () => {
     const { exit, text } = await slides(...SLIDE.map((l) => l.replace("the gates", `[the gates]${GREY}`)));
     expect(exit).toBe(1);
     expect(text).toContain(`so ${GREY} would stand on the slide`);
+  });
+
+  it.each([
+    ["[bold 40 pt]", ["write its words between `**…**`", "and `text 40 pt` on the line of its piece"]],
+    ["[centered · size 14]", ["write `centered` and `text 14 pt` on the line of its piece"]],
+  ])("is refused before a paragraph's words, with what sets it: %s", async (typed, ways) => {
+    const { file } = await slides(...SLIDE);
+    const before = readFileSync(file);
+    edit(file, 2, /each gate/u, (l) => l.replace("each gate", `${typed} each gate`));
+    const { exit, text } = await ao("save", file);
+    expect(exit).toBe(1);
+    expect(text).toContain(`${typed} would stand on the slide`);
+    for (const way of ways) expect(text).toContain(way);
+    expect(readFileSync(file).equals(before)).toBe(true);
+  });
+
+  it.each(["[3] each gate", "[north gate] each gate", "\\[bold] each gate"])("is none in %s, which is text", async (typed) => {
+    const { file } = await slides(...SLIDE);
+    edit(file, 2, /each gate/u, (l) => l.replace("each gate", typed));
+    const { exit, text } = await ao("save", file);
+    expect(exit, text).toBe(0);
+    expect(await reread(file, 2)).toContain(`${typed.replace("\\", "")} is read twice`);
   });
 
   it("is text where its signs are kept, and stays text in a line edited", async () => {

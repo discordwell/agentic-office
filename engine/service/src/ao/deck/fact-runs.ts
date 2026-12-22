@@ -45,6 +45,14 @@ export function factsIn(part: string, stray: boolean): readonly string[] {
   return facts === null ? [part] : [...(box === null ? [] : [box[1] ?? ""]), ...facts];
 }
 
+const LED = /^\s*\[([^[\]]+)\]\s+(?=\S)/mu;
+/** The look typed in a [ ] before a paragraph's words, as a Word file's folder takes one, and its facts; null for words. */
+export function bracketedLook(text: string): { readonly typed: string; readonly facts: readonly string[] } | null {
+  const typed = LED.exec(text)?.[1] ?? "";
+  const facts = typed.split(" · ").map((w) => runTogether(w, factSaid));
+  return facts.some((f) => f === null || f.length === 0) ? null : { typed: `[${typed}]`, facts: facts.flatMap((f) => f ?? []) };
+}
+
 const MARKS: Readonly<Record<string, string>> = { bold: "**", italic: "*" };
 /** Words between the marks, those of their own that say the same left out; words of nothing but spaces take none. */
 const marked = (text: string, mark: string): string =>
