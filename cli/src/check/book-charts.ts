@@ -12,6 +12,7 @@ import { formatA1, parseA1, type Area } from "@agentic-office/types";
 import { modelOf } from "../xlsx/layout.ts";
 import { brought, type ChartFault } from "./chart-faults.ts";
 import { DRAWS_NOTHING, drawsNothing, SERIES_NOTHING } from "./chart-cells.ts";
+import { readsHeading } from "./chart-heading.ts";
 import { labelsOver } from "./chart-labels.ts";
 import { unlikeCells } from "./chart-stored.ts";
 import { legendOver, takenAsOn, unsaidSaid } from "./chart-unsaid.ts";
@@ -88,6 +89,7 @@ function faultsOn(doc: OpenDocument, model: WorkbookModel, sheet: SheetModel): C
     const none = x === null ? null : drawsNothing(x.t, x.read, model);
     const said: (Said | null)[] = [
       none,
+      x === null || none !== null ? null : readsHeading(x.read, model),
       d === undefined ? null : lyingOver(sheet, d, drawn),
       x === null ? null : legendOver(unsaidIn(x.t, x.read), "openpyxl: `legend.overlay = False`"),
       x === null || !on ? null : unsaidSaid(unsaidIn(x.t, x.read)),

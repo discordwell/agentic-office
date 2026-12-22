@@ -139,3 +139,28 @@ describe("ao check of a workbook's chart whose stored figures are old", () => {
     expect(storedPoints(summed, "Jars")[1]).toEqual(["14", "12", "21"]);
   });
 });
+
+describe("ao check of a workbook's chart that reads its table one row off", () => {
+  const labels = (from: string): Edit => (b) => withChartXml(b, (x) => x.replace("$A$2:$A$4", from));
+  const [TOP, ALL] = ["$A$1:$A$4", "Jars!$B$1:$B$4"];
+
+  it("names labels that begin at the heading, or values that do, with whose value stands under whose name", async () => {
+    expect(await said(jars({ edits: [unstored, labels(TOP)] }))).toEqual([
+      `${CHART}its labels stand one place off its values: the value of "Damson" (B2) stands under "Jam". Read its labels from A2:A4, without the heading.`,
+    ]);
+    expect(await said(jars({ values: ALL, edits: [unstored] }))).toEqual([
+      `${CHART}its labels stand one place off its values: the value of "Damson" (B2) stands under "Quince". Read its values from B2:B4, without the heading.`,
+    ]);
+  });
+
+  it("names a heading taken for the first value", async () => {
+    expect(await said(jars({ values: ALL, edits: [unstored, labels(TOP)] }))).toEqual([
+      `${CHART}it takes the heading "Sold" (B1) for its first value, a place with nothing in it. Read its values from B2:B4 and its labels from A2:A4.`,
+    ]);
+  });
+
+  it("is silent where the first cell is a figure that is missing, and where words stand among the figures", async () => {
+    expect(await said(jars({ sold: [{ v: "none left" }, { v: 9 }, { v: 21 }], edits: [unstored] }))).toEqual([]);
+    expect(await said(jars({ sold: [{ v: 14 }, { v: "none left" }, { v: 21 }], values: ALL, edits: [unstored, labels(TOP)] }))).toEqual([]);
+  });
+});
