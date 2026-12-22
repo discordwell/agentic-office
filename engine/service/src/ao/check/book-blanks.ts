@@ -18,14 +18,19 @@ const holds = (s: SheetModel, r: number, c: number): boolean => {
 };
 const colsIn = (s: SheetModel, r: number): number[] => s.cells.row(r).flatMap((c) => (holds(s, r, c.at.col) ? [c.at.col] : []));
 
-/** The rows of the list next to `r` that the old sheet had, each way until an empty one. */
-function round(s: SheetModel, r: number, old: ReadonlySet<number>): number[] {
-  const side = (step: number): number[] => {
-    const out: number[] = [];
-    for (let at = r + step; out.length < ROUND && colsIn(s, at).length >= HELD; at += step) if (old.has(at)) out.push(at);
-    return out;
-  };
-  return [...side(-1), ...side(1)];
+/** For each row of `rows`, which are gone through in that order, the last rows before it that the old sheet had, the nearest first, back to an empty one. */
+function passed(rows: readonly number[], step: 1 | -1, isRow: (r: number) => boolean, old: ReadonlySet<number>): Map<number, readonly number[]> {
+  const out = new Map<number, readonly number[]>();
+  let run: readonly number[] = [];
+  let last = rows[0] ?? 0;
+  for (const r of rows) {
+    if (r !== last && r !== last + step) run = [];
+    out.set(r, run);
+    if (!isRow(r)) run = [];
+    else if (old.has(r)) run = [r, ...run].slice(0, ROUND);
+    last = r;
+  }
+  return out;
 }
 
 /** Whether a row counts or sums up those round it instead of being one of them: a formula of its own where they hold another, or none. */
@@ -48,13 +53,17 @@ function ownBlock(every: readonly number[], own: readonly number[]): number[] {
 
 export function blankFindings(s: SheetModel, rows: RowMap): Finding[] {
   const old = new Set(rows.now.values());
+  const all = s.cells.rowNumbers();
+  const isRow = (r: number): boolean => colsIn(s, r).length >= HELD;
+  const anew = all.filter((r) => !old.has(r) && isRow(r));
+  if (anew.length === 0) return [];
+  const [above, below] = [passed(all, 1, isRow, old), passed(all.toReversed(), -1, isRow, old)];
   // A cell with a note says itself what is open.
   const noted = new Set(s.notes.map((n) => cellKey(n.at.row, n.at.col)));
   const merged = (r: number, c: number): boolean => s.merges.some((m) => r >= m.top && r <= m.bottom && c >= m.left && c <= m.right);
-  const blank = s.cells.rowNumbers().flatMap((r) => {
+  const blank = anew.flatMap((r) => {
     const own = colsIn(s, r);
-    if (old.has(r) || own.length < HELD) return [];
-    const beside = round(s, r, old);
+    const beside = [...(above.get(r) ?? []), ...(below.get(r) ?? [])];
     if (beside.length < LEAST) return [];
     if (another(s, r, beside)) return [];
     const every = ownBlock(colsIn(s, beside[0] ?? r).filter((c) => beside.every((b) => holds(s, b, c))), own);
