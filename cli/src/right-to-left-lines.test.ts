@@ -208,6 +208,14 @@ describe("a file whose lines run from right to left", () => {
     expect(back).not.toMatch(/<w:(?:pPr|tblPr)Change/u);
   });
 
+  it("a table typed over in the other language in two saves turns with the last", async () => {
+    const { file, xml } = await save(TABLE, (all) => all.map((l) => l.replace("פריט", "Item of ours").replace("מחיר", "Price each")));
+    expect(xml).toContain("<w:bidiVisual/>");
+    editBody(file, instead("חבל", "Rope"));
+    expect((await runAo(["save", file], {})).exit).toBe(0);
+    expect(mainXml(file)).not.toContain("<w:bidiVisual/>");
+  });
+
   it("a new line of such words is not said to stand at the left", async () => {
     const { text } = await save(TABLE, (all) => all.map((l) => l.replace("| 340 |", "| 340 ¶ ליום |")));
     expect(text).toContain('new line "ליום"');

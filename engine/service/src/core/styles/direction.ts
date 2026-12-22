@@ -48,16 +48,20 @@ export function turnsRight(before: string, now: string): boolean {
   return words(now).some((w) => !had.has(w));
 }
 
+/** Whether two in three of the letters of `texts` run to the left. */
+function mostLeft(texts: readonly string[]): boolean {
+  const { left, right } = letterCounts(texts.join(" "));
+  return left > 0 && left >= MOST * (left + right);
+}
+
 /**
  * Whether a table whose first column stands at the right (`right`), or at the left, changes sides with the words of its
- * paragraphs, most of which ran its way before: to the left where none runs so any more, to the right where most run
- * the other way now, for a name or two is left in its own letters.
+ * paragraphs: to the left where the last that ran so are gone from it, to the right where most run so now and did not
+ * before, for a name or two is left in its own letters. So one written over in several goes turns with the last.
  */
 export function tableTurns(right: boolean, before: readonly string[], now: readonly string[]): boolean {
-  if (runsToLeft(before.join(" ")) !== right) return false;
-  if (right) return now.some((t) => runsToLeft(t) === false) && !now.some(holdsLeft);
-  const { left, right: others } = letterCounts(now.join(" "));
-  return left > 0 && left >= MOST * (left + others);
+  if (!right) return mostLeft(now) && !mostLeft(before);
+  return before.some(holdsLeft) && !now.some(holdsLeft) && now.some((t) => runsToLeft(t) === false);
 }
 
 /** A part of a text whose words run one way, by its offsets. */
