@@ -1,13 +1,15 @@
-// A connector's line: the look a new one takes from the slide's other connectors, else from the deck's, else the one
-// PowerPoint draws a new arrow in, and what an op sets on it: colour, width, dash and arrowheads (ECMA-376 20.1.2.2.24
+// A connector's line: the look a new one takes from the slide's other connectors, else from the deck's, else a
+// plain one of its own, and what an op sets on it: colour, width, dash and arrowheads (ECMA-376 20.1.2.2.24
 // a:ln, its children in the schema's order).
 import type { PartName } from "@agentic-office/types";
 import { A, kid, P } from "../../pml/xml.ts";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { newEl, readEl, withAttr, withKid, writeEl, type El } from "../../deck-write/el.ts";
 import { elementRange } from "../../xml/access.ts";
-import type { XmlTokens } from "../../xml/tokenize.ts";
-import type { PieceModel } from "../../pml/index.ts";
+import { tokenizeXml, type XmlTokens } from "../../xml/tokenize.ts";
+import type { PieceModel, SlideModel } from "../../pml/index.ts";
+import { firstColor } from "../../pml/color.ts";
+import { onDark, readsOnSlide, textOn } from "../../deck-write/shapes/paint.ts";
 import { paintXml, type Paint } from "./sets.ts";
 import type { LookWork } from "./work.ts";
 
@@ -60,13 +62,32 @@ export interface LineLook {
   readonly style: string;
 }
 
-/** PowerPoint's own look of a new arrow: a hairline in accent 1 by the theme's first line style, a triangle at its end. */
-const newLook = (a: string, p: string): LineLook => {
+/** The width of a deck's first line, in EMU: 2 pt, which shows beside words at a slide's size, its arrowhead too. */
+const WIDTH = 25_400;
+
+/** The look of a deck's first line: 2 pt in accent 1, by the theme's first line style. */
+const firstLook = (a: string, p: string): LineLook => {
   const ref = (name: string, idx: string, slot: string): string =>
     `<${a}${name} idx="${idx}"><${a}schemeClr val="${slot}"/></${a}${name}>`;
   const refs = [ref("lnRef", "1", "accent1"), ref("fillRef", "0", "accent1"), ref("effectRef", "0", "accent1")];
-  return { ln: newEl(`${a}ln`), style: `<${p}style>${refs.join("")}${ref("fontRef", "minor", "tx1")}</${p}style>` };
+  const ln = withAttr(newEl(`${a}ln`), "w", String(WIDTH), LN_ATTRS);
+  return { ln, style: `<${p}style>${refs.join("")}${ref("fontRef", "minor", "tx1")}</${p}style>` };
 };
+
+/** The least contrast a drawn mark needs to show on what is behind it (WCAG 2), that of words of this many points. */
+const LARGE = 18;
+
+/** The ink of the slide where a look's own colour does not show on it; null where it does, or draws no one colour. */
+function inkFor(w: LookWork, slide: SlideModel, look: LineLook): Paint | null {
+  const own = look.ln?.kids.find((k) => k.ns === A && FILLS.includes(k.local));
+  const xml = own?.xml ?? /<(?:\w+:)?lnRef\b[^]*?<\/(?:\w+:)?lnRef>/u.exec(look.style)?.[0];
+  if (xml === undefined || (own !== undefined && own.local !== "solidFill")) return null;
+  const r = tokenizeXml(xml.replace(/^<((\w+):)?\w+/u, (tag, _, pfx?: string) => `${tag} xmlns${pfx === undefined ? "" : `:${pfx}`}="${A}"`));
+  const c = r.ok ? firstColor(r.tokens, r.tokens.root) : null;
+  if (c === null || readsOnSlide(w.d, slide, c, LARGE, false)) return null;
+  const ink = textOn(w.d, slide, "none");
+  return ink === "none" ? null : ink;
+}
 
 function lookOf(t: XmlTokens, c: PieceModel): LineLook {
   const el = c.src.token;
@@ -122,16 +143,21 @@ export function newLine(w: LookWork, part: PartName, set: LineSet, isRule = fals
     .map((s, i) => ({ s, away: Math.abs(i - own) }))
     .sort((x, y) => x.away - y.away);
   const heads = set.heads ?? { start: false, end: true };
-  let look = newLook(a, p);
+  let [look, like]: [LineLook, SlideModel | null] = [firstLook(a, p), null];
   for (const { s } of near) {
     const from = w.d.plan.tokens(s.part);
     // Its XML is taken as it stands, so its names must mean the same there.
     if (prefixFor(from, A) !== prefixFor(t, A) || prefixFor(from, P) !== prefixFor(t, P)) continue;
     const found = isRule ? mostRules(from, connectorsIn(s.pieces)) : mostOf(from, connectorsIn(s.pieces), heads);
     if (found === null) continue;
-    look = found;
+    [look, like] = [found, s];
     break;
   }
+  const slide = w.state.deck.slides[own];
+  // A look of the deck's own is kept faint on a slide as light or as dark as the one it is from.
+  const suits = slide === undefined || (like !== null && onDark(w.d, like) === onDark(w.d, slide));
+  const ink = suits || set.color !== undefined ? null : inkFor(w, slide, look);
+  if (ink !== null) look = { ...look, ln: lineWith(look.ln ?? newEl(`${a}ln`), a, { color: ink }) };
   return { ln: writeEl(lineWith(look.ln ?? newEl(`${a}ln`), a, { ...set, heads })), style: look.style };
 }
 

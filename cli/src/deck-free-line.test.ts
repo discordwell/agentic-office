@@ -62,6 +62,30 @@ it("draws them on a new slide", async () => {
   expect(linesIn(file, 2)).toEqual(DRAWN);
 });
 
+it("draws a deck's first line, arrow and joined arrow 2 points wide, in the accent or in the ink where that does not show", async () => {
+  const file = await chartOpened([]);
+  const body = [
+    "rectangle · x 1.00 y 2.00 w 2.00 h 0.80: Card the wool",
+    "rectangle · x 5.00 y 2.00 w 2.00 h 0.80: Wet the felt",
+    "arrow from Card the wool to Wet the felt",
+    "line · x 1.00 y 4.00 w 6.00 h 0.00",
+    "arrow · x 1.00 y 5.00 w 3.00 h 0.00",
+    "line · x 1.00 y 6.00 w 6.00 h 0.00 · outline 0.5 pt 808080",
+  ].join("\n");
+  for (const [name, ground] of [["02a", ""], ["02b", " · background 0C2340"]] as const)
+    writeFileSync(join(`${file}.ao`, "slides", `${name}.md`), `# slide · layout "Title Only"${ground}\ntitle: How felt is made\n${body}\n`);
+  const { exit, text } = await ao("save", file);
+  expect(text).not.toMatch(/not written/iu);
+  expect(exit).toBe(0);
+  const looks = [2, 3].map((n) =>
+    (deckPart(file, `/ppt/slides/slide${n}.xml`).match(/<p:cxnSp>[^]*?<\/p:cxnSp>/gu) ?? []).map((x) =>
+      [/<a:ln [^>]*w="(\d+)"/u, /<a:(tailEnd) type="triangle"/u, /<a:ln(?:Ref)? [^]*?<a:s(?:chemeClr|rgbClr) val="(\w+)"/u].map((re) => re.exec(x)?.[1] ?? "").filter((v) => v !== "").join(" "),
+    ),
+  );
+  const drawn = (colour: string): string[] => [`25400 ${colour}`, `25400 tailEnd ${colour}`, "6350 808080", `25400 tailEnd ${colour}`];
+  expect(looks.map((l) => l.toSorted())).toEqual([drawn("accent1").toSorted(), drawn("bg1").toSorted()]);
+});
+
 it("turns one that stands, moves it and gives it a head, from its own line", async () => {
   const file = await chartOpened([]);
   pieceAdded(file, 1, "line · x 1.00 y 2.00 w 3.00 h 1.00 · outline 1 pt 404040");
