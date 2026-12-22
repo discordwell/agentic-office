@@ -18,8 +18,23 @@ import type { DeckBase, Layout } from "./folder.ts";
 
 const lineOf = (text: string): number => text.split("\n").findIndex((l) => l.startsWith(`${LOOK_KEY}:`)) + 1;
 
-/** A changed look line: the starter deck's colours, title slide picture and fonts. */
-export function lookChange(base: string, now: string | undefined, problems: Problem[]): Change[] {
+/** theme.md's colours the same save sets, by slot: they stand, and accent1 and accent2 are the look's main and second one. */
+function themedOf(themed: readonly Change[]): Pick<DeckLook, "keeps"> & Partial<DeckLook> {
+  const to: unknown = themed[0]?.op.theme;
+  const set = new Map<string, string>(typeof to === "object" && to !== null ? Object.entries(to) : []);
+  const [main, second] = [set.get("accent1"), set.get("accent2")];
+  return {
+    ...(main === undefined ? {} : { main }),
+    ...(second === undefined ? {} : { second }),
+    ...(set.size === 0 ? {} : { keeps: [...set.keys()] }),
+  };
+}
+
+/**
+ * A changed look line: the starter deck's colours, title slide picture and fonts. `themed`: the save's changes of
+ * theme.md's colours, sent before it, each of which stands over the look's own.
+ */
+export function lookChange(base: string, now: string | undefined, themed: readonly Change[], problems: Problem[]): Change[] {
   const [was, is] = [readProps(base).get(LOOK_KEY), readProps(now ?? "").get(LOOK_KEY)];
   if (now === undefined || is === undefined || is === was) return [];
   const at = { file: "deck.md", line: lineOf(now) };
@@ -39,7 +54,9 @@ export function lookChange(base: string, now: string | undefined, problems: Prob
     });
     return [];
   }
-  const { look, darker, lost } = asked;
+  const own = themedOf(themed);
+  const look = { ...asked.look, ...own };
+  const [darker, lost] = [own.main === undefined ? asked.darker : null, own.second === undefined ? asked.lost : null];
   const said = lookSaid(look);
   if (said === was) return [];
   const drawn = darker === null ? "" : `; ${look.main} is drawn as ${darker}, on which the title slide's white words can be read`;

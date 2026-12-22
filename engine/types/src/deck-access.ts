@@ -55,6 +55,8 @@ export interface DeckLook {
   readonly motif: string;
   readonly heading: string;
   readonly body: string;
+  /** Theme slots whose colour was just set by itself, which a look written leaves as it is. */
+  readonly keeps?: readonly string[];
 }
 
 /** Which slides show their number, in deck.md's words: all but title slides, none, or every slide. */

@@ -29,9 +29,12 @@ export function planLook(w: LookWork, to: DeckLook, index: number): RefusalReaso
   if (face !== undefined) return invalid(at, face, listed(LOOK_FACES));
 
   const theme = w.theme(master.theme.part);
-  const recoloured = to.main !== was.main || to.second !== was.second;
+  // Where the look comes with colours just set by themselves, the main one may be among them, so every other slot follows.
+  const kept: ReadonlySet<string> = new Set(to.keeps);
+  const mainNew = to.main !== was.main || kept.size > 0;
   for (const [slot, hex] of colours.colours)
-    if (recoloured && (to.main !== was.main || !OF_MAIN.has(slot))) theme.colors.set(slot as ThemeSlot, hex);
+    if ((mainNew || (to.second !== was.second && !OF_MAIN.has(slot))) && !kept.has(slot))
+      theme.colors.set(slot as ThemeSlot, hex);
   if (to.heading !== was.heading) theme.major = to.heading;
   if (to.body !== was.body) theme.minor = to.body;
   if (motif !== was.motif)

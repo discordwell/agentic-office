@@ -22,4 +22,5 @@ export const DeckLookSchema: Schema<DeckLook> = z.strictObject({
   motif: z.string(),
   heading: z.string(),
   body: z.string(),
+  keeps: z.exactOptional(z.array(z.string())),
 });

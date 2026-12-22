@@ -69,6 +69,16 @@ describe("the look of a new deck", () => {
     expect(lookOf(file)).toBe("navy and orange · tiles · Cambria and Calibri");
   });
 
+  it("takes theme.md's colours changed in the same save over its own", async () => {
+    const { file } = await newDeck(SLIDE);
+    const theme = join(`${file}.ao`, "theme.md");
+    const typed = readFileSync(theme, "utf8").replace(/accent1 \w+/u, "accent1 3A6A4B").replace(/accent4 \w+/u, "accent4 A33B20");
+    writeFileSync(theme, typed);
+    const { exit } = await looked(file, "green and gold · leaves");
+    expect([exit, lookOf(file)]).toEqual([0, "3A6A4B and gold · leaves · Cambria and Calibri"]);
+    expect(["accent1", "accent2", "accent4"].map((s) => slot(file, s))).toEqual(["3A6A4B", "E9B13B", "A33B20"]);
+  });
+
   it("names a second colour the title slide's small words cannot be read in, with one that can", async () => {
     const { file } = await newDeck(SLIDE);
     const { text } = await looked(file, "navy and 8A1538");

@@ -202,11 +202,12 @@ export function folderDiff(
   const deckMd = base.files["deck.md"] ?? "";
   const usual = USUAL.exec(deckMd)?.[1];
   const masterMd = base.files[MASTER_MD] ?? "";
+  const themed = themeChanges(base.files["theme.md"] ?? "", files.get("theme.md"), masterMd, problems);
   const changes: Change[] = [
     ...propChanges(deckMd, files.get("deck.md"), problems),
     ...sizeChange(deckMd, files.get("deck.md"), problems),
-    ...lookChange(deckMd, files.get("deck.md"), problems),
-    ...themeChanges(base.files["theme.md"] ?? "", files.get("theme.md"), masterMd, problems),
+    ...lookChange(deckMd, files.get("deck.md"), themed, problems),
+    ...themed,
     ...masterChanges(base.masters, masterMd, files.get(MASTER_MD), known.size, problems),
   ];
   const titled = staying.flatMap(({ slide: s, doc }) =>
