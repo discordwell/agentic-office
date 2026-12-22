@@ -221,7 +221,7 @@ function block(b: NewBlock): unknown[] {
   const cells = (b.cellMarks ?? []).some((m) => m.length > 0)
     ? [(b.cellMarks ?? []).map(marked)]
     : [];
-  const copy = b.copy === true ? ["copy"] : [];
+  const copy = b.copy === true ? [b.moved === true ? "moved" : "copy"] : [];
   const fills = b.fills === undefined ? [] : [["fills", ...b.fills]];
   const section =
     b.section === undefined

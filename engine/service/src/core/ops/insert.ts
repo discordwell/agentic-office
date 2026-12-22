@@ -5,7 +5,8 @@ import type { ReceiptNote, RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, InsertBlocks, NewBlock, OpId, PartName } from "@agentic-office/types";
 import { styleMarksOf } from "../marks/index.ts";
 import { editabilityOf, storyPart } from "../projection/policy.ts";
-import type { RunFormat } from "../revisions/write/format.ts";
+import type { NewRuns } from "../revisions/write/blocks.ts";
+import { heldByRuns } from "../revisions/write/own-runs.ts";
 import {
   effectiveProps,
   marksOf,
@@ -17,6 +18,7 @@ import {
 import { child, type WPara } from "../wml/index.ts";
 import { formatFor, runsOf } from "./marked.ts";
 import {
+  blockText,
   found,
   locateTarget,
   noteMark,
@@ -42,8 +44,11 @@ export interface NewParagraph {
   /** Set when the paragraph takes this style (null: the default style) with its usual look, not `like`'s properties. */
   readonly style?: string | null;
   readonly look?: UsualLook;
-  /** `text` as the pieces the agent marked, each with what it sets on the like block's mark properties. */
-  readonly runs?: readonly { readonly text: string; readonly format: RunFormat | null }[];
+  /**
+   * `text` as the pieces the agent marked, each with what it sets on the like block's mark properties; "own" for a
+   * paragraph moved here (NewBlock.moved).
+   */
+  readonly runs?: NewRuns;
   /** A section break's (NewBlock.section): the paragraph is empty and ends a section (section-breaks.ts). */
   readonly section?: NonNullable<NewBlock["section"]>;
   /** The markup of a copy of each field `text` names (NewBlock.fields, field-copy.ts). */
@@ -221,7 +226,7 @@ function markProps(c: Context, t: Target, like: Like): RunProps {
   return effectiveProps(c.wdoc.sheet, style, read?.rStyle ?? null, read?.props ?? {});
 }
 
-/** A new paragraph's marked pieces, or none when the agent marked nothing. */
+/** A new paragraph's marked pieces, none when the agent marked nothing, or its own runs where it is moved here. */
 function markedRuns(
   c: Context,
   t: Target,
@@ -229,6 +234,7 @@ function markedRuns(
   b: InsertBlocks["blocks"][number],
   like: Like,
 ): Pick<NewParagraph, "runs"> {
+  if (b.moved === true) return { runs: "own" };
   const sheet = c.wdoc.sheet;
   const style =
     like.next === undefined
@@ -242,6 +248,24 @@ function markedRuns(
       text: r.text,
       format: r.marks === null ? null : formatFor(r.marks, have),
     })),
+  };
+}
+
+/** Why a block is not the paragraph `like` names, moved: other words than it shows, or some that no run holds. */
+function movedProblem(c: Context, like: Like, text: string, path: string): RefusalReason | null {
+  const at = like.anchor === null ? null : locateTarget(c, like.anchor);
+  const shown = at?.ok === true ? blockText(at.value.block) : null;
+  if (like.like !== null && shown === text && heldByRuns(like.like)) return null;
+  return {
+    code: "invalid_input",
+    issues: [
+      {
+        path,
+        problem: "not the words of the paragraph `like` names, or an object among them",
+        expected: "a paragraph moved with its words as they are, and changed after it",
+        didYouMean: null,
+      },
+    ],
   };
 }
 
@@ -296,6 +320,8 @@ function newBlocks(
       });
     const like = likeOf(c, t, b, index, k, op.where, spot);
     if (!like.ok) return like;
+    const unlike = b.moved === true ? movedProblem(c, like.value, text, path) : null;
+    if (unlike !== null) return refuse(unlike);
     const { next } = like.value;
     const tabs =
       like.value.look !== undefined && text.includes("⇥")

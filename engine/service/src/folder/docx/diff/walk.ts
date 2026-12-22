@@ -23,6 +23,7 @@ import { newItem, type ItemsIn } from "./new-item.ts";
 import { newProblems, refusedNew } from "./new-refusal.ts";
 import { noteOps } from "./new-notes.ts";
 import { computes, newTokens } from "./new-text.ts";
+import { movedLine, movedWhole } from "./moved-line.ts";
 import { problem, spacer, tableShape, type Refusal } from "./problems.ts";
 import { replacements, replaceTable, type Beside } from "./replace.ts";
 import { diffTable } from "./rows.ts";
@@ -343,7 +344,7 @@ class SeqWalk {
 
   /**
    * One new text line as a block, and the operations its block takes once made, by "@j", its index `j` in the insert;
-   * null when it is refused (its problems told).
+   * null when it is refused (its problems told). `under`: the space a table above it asks, 0 for none.
    */
   private newBlock(
     k: number,
@@ -351,6 +352,7 @@ class SeqWalk {
     slot: ReadonlyMap<number, number>,
     j: number,
     item: boolean,
+    under: number,
   ): { readonly block: NewBlock; readonly formats: readonly DocOp[] } | null {
     const self = `@${j}` as AnchorId;
     if (line.text.every((t) => t.t === "text" && t.text.trim() === "")) {
@@ -360,6 +362,9 @@ class SeqWalk {
     }
     const refused = newProblems(line, this.copies);
     const moved = this.keptFrom(k, line);
+    const e = this.seq.entries[k] as Entry;
+    const from = moved === null || refused.length > 0 ? null : movedWhole(e);
+    if (from !== null) return this.movedBlock(k, e, from, j, under);
     const list =
       moved === null && line.marker?.m === "item"
         ? newItem(this.items, k, line, line.marker.level, slot)
@@ -397,7 +402,26 @@ class SeqWalk {
       this.refuseNew(line, refused, like === null && formats.length === 0);
       return null;
     }
-    return { block: this.made(k, line, like, moved), formats };
+    const looks = newLookOps(e, j, under);
+    return { block: this.made(k, line, like, moved), formats: [...formats, ...looks] };
+  }
+
+  /** A line moved whole, and its new notes; null when an edit of it is refused. */
+  private movedBlock(
+    k: number,
+    e: Entry,
+    from: BaseEntry,
+    j: number,
+    under: number,
+  ): { readonly block: NewBlock; readonly formats: readonly DocOp[] } | null {
+    const { reform: _none, ...ctx } = this.ctx(k);
+    const made = movedLine(this.view, e, from, j, ctx, under);
+    if (made === null) return null;
+    this.out.problems.push(...made.problems);
+    this.out.notes.push(...made.notes);
+    if (made.problems.length > 0) return null;
+    const notes = noteOps(e.notes, `@${j}` as AnchorId);
+    return { block: made.block, formats: [...made.formats, ...notes] };
   }
 
   /** A new line's block, copying `like`; a moved one keeps its block's trailing spaces (read.ts drops them). */
@@ -458,14 +482,14 @@ class SeqWalk {
         continue;
       }
       if (e.line.kind !== "block") continue;
-      const made = this.newBlock(k, e.line, slot, blocks.length, item);
+      const under = this.under === k ? spaceUnder(this.view, this.seq.entries, k) : 0;
+      const made = this.newBlock(k, e.line, slot, blocks.length, item, under);
       if (made === null) continue;
       const text = made.block.text ?? "";
       const next = this.seq.entries[k + 1]?.line.at;
       const comments = carried(this.seq, e, blocks.length, text, this.sw.expressible, next);
-      const under = this.under === k ? spaceUnder(this.view, this.seq.entries, k) : 0;
       if (under > 0) this.out.notes.push({ note: "table_spaced", at: e.line.at });
-      formats.push(...made.formats, ...newLookOps(e, blocks.length, under), ...comments);
+      formats.push(...made.formats, ...comments);
       blocks.push(made.block);
       slot.set(k, blocks.length - 1);
       at.push(e.line.at);

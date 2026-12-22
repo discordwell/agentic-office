@@ -149,6 +149,11 @@ export interface NewBlock {
    */
   readonly copy?: true;
   /**
+   * With `copy`: the paragraph `like` names, moved here, `text` its words as they are. Its own runs hold them, so each
+   * word keeps its look, one no line shows too.
+   */
+  readonly moved?: true;
+  /**
    * A section break: an empty paragraph whose section properties end the section it goes into, which so splits in
    * two. Both halves start from that section's page setup; the half above takes `setup`, and the half below starts as
    * `start` says. The half below follows the half above's headers and footers. No text, cells or rows.

@@ -176,6 +176,7 @@ export const NewBlockSchema: Schema<NewBlock> = z.strictObject({
   heights: opt(z.array(z.nullable(RowHeightSchema))),
   apart: opt(z.enum(["before", "after", "both"])),
   copy: opt(z.literal(true)),
+  moved: opt(z.literal(true)),
   section: opt(
     z.strictObject({
       start: z.enum(["nextPage", "continuous", "evenPage", "oddPage"]),

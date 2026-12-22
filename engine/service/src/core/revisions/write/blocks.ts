@@ -15,6 +15,7 @@ import {
   type XmlSplice,
 } from "../../xml/index.ts";
 import type { RevisionIds } from "./ids.ts";
+import { ownRuns } from "./own-runs.ts";
 import {
   closeRevision,
   markRevision,
@@ -99,6 +100,8 @@ function copiedProps(n: Named, like: ParagraphLike, w: W): Copied {
 
 /** A new paragraph's text as the pieces the agent marked: what each sets on the mark's properties, null for none. */
 export type MarkedPieces = readonly { readonly text: string; readonly format: RunFormat | null }[];
+/** How a new paragraph's runs are written: its marked pieces, or "own", the runs of the paragraph it copies, moved. */
+export type NewRuns = MarkedPieces | "own";
 
 /**
  * The properties of a new last paragraph, which holds the old last paragraph's mark: `now`, with a w:rPrChange and a
@@ -153,10 +156,11 @@ function runsWith(
 /**
  * New paragraphs placed beside element `at`, each taking the paragraph properties of `like` (a w:p, a style alone, or
  * null for none) and the run properties of its mark, as tracked insertions; a piece of `marked` takes them with its
- * format applied. With `endOf` (the last w:p of a container, which the new paragraphs follow), the last new paragraph
- * keeps that paragraph's mark unmarked, with its own properties recorded (endProps), and the writer marks the old
- * paragraph's mark inserted instead: Word cannot reject an inserted mark that ends a cell or a story, so a new last
- * paragraph is written as the old one split. A paragraph's `copies` are fields its text names by their tokens
+ * format applied, and one whose `marked` is "own" is `like` moved, its words in its own runs (own-runs.ts). With
+ * `endOf` (the last w:p of a container, which the new paragraphs follow), the last new paragraph keeps that
+ * paragraph's mark unmarked, with its own properties recorded (endProps), and the writer marks the old paragraph's
+ * mark inserted instead: Word cannot reject an inserted mark that ends a cell or a story, so a new last paragraph is
+ * written as the old one split. A paragraph's `copies` are fields its text names by their tokens
  * (ops/field-copy.ts).
  */
 export function newParagraphs(
@@ -167,7 +171,7 @@ export function newParagraphs(
   ids: RevisionIds,
   stamp: TurnStamp,
   endOf: number | null = null,
-  marked: readonly (MarkedPieces | undefined)[] = [],
+  marked: readonly (NewRuns | undefined)[] = [],
   copies: readonly (ReadonlyMap<string, FieldCopy> | undefined)[] = [],
 ): string {
   const w = wAt(n.t, at);
@@ -193,7 +197,9 @@ export function newParagraphs(
             ? child(n, like, "w:pPr")
             : like;
       const styled = like !== null && typeof like === "object" ? (like.look?.run ?? []) : null;
-      const runs = (marked[k] ?? [{ text, format: null }]).map((piece) => {
+      const mine = marked[k] ?? [{ text, format: null }];
+      const moved = mine === "own" && typeof like === "number" ? ownRuns(n, like) : null;
+      const runs = (mine === "own" ? [] : mine).map((piece) => {
         const write = (props: string): string =>
           withCopies(piece.text, copies[k], (words) => runOf(props, words, piece.format));
         if (piece.format === null) return write(rPr);
@@ -206,7 +212,7 @@ export function newParagraphs(
       const run =
         text === ""
           ? ""
-          : `${openRevision(w, "ins", ids, stamp)}${runs.join("")}${closeRevision(w, "ins")}`;
+          : `${openRevision(w, "ins", ids, stamp)}${moved ?? runs.join("")}${closeRevision(w, "ins")}`;
       return `<${w.el("p")}>${pPr}${run}</${w.el("p")}>`;
     })
     .join("");

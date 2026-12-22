@@ -23,6 +23,7 @@ export type Cut =
   | "decide"
   | "spaced"
   | "text"
+  | "words"
   | "columns"
   | "join"
   | "into"
@@ -58,6 +59,8 @@ export type Cut =
  * (ops/first-look.ts); one that joins, starts or leaves a list takes it in the format batch, since its list change
  * reads its style, but for a heading's, which its list keeps. An insert beside a cell paragraph a new row or table makes names it pending, so it follows the text
  * batch that makes it. A paragraph moved into a new cell is deleted after the formats that copy its style and list.
+ * The words the agent changed in a paragraph it moved, or gave a header the save makes, go after the batch that puts
+ * the paragraph there.
  * A set_section that makes a header or footer goes before the text, whose words go into it, each in a batch of its
  * own, since two set_section operations of one section in one batch would each rewrite its properties.
  * A table's columns edited at several places go one a batch after the text, since the core lets a batch edit a
@@ -74,6 +77,7 @@ export const CUTS: readonly Cut[] = [
   "decide",
   "spaced",
   "text",
+  "words",
   "columns",
   "join",
   "into",
@@ -124,6 +128,7 @@ const CUT_OF: { readonly [K in DocOp["op"]]: Cut } = {
 };
 
 export function cutOf(op: DocOp): Cut {
+  if (op.op === "replace_text" && isPending(op.anchor)) return "words";
   if (op.op === "replace_text" && op.expect.includes(PARAGRAPH_BREAK)) return "join";
   if (op.op === "insert_blocks" && isPending(op.anchor)) return "into";
   const start =

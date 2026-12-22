@@ -38,6 +38,12 @@ export function rowsOfTable(base: FolderBase, table: AnchorId): RowBlock[] {
   );
 }
 
+/** A block's words as the folder's base has them. */
+function textIn(base: FolderBase, anchor: AnchorId | undefined): string {
+  const b = anchor === undefined ? undefined : base.blocks.get(anchor)?.block;
+  return b !== undefined && "text" in b ? b.text : "";
+}
+
 /** What delete_blocks expects of a block: a paragraph's first words; a row's or a table's cells' first words. */
 export function expectOf(base: FolderBase, anchor: AnchorId): string {
   const b = base.blocks.get(anchor)?.block;
@@ -200,7 +206,8 @@ export function opsOf(
           op: "insert_blocks",
           where: c.after === null ? "before" : "after",
           anchor,
-          blocks: c.blocks,
+          // A moved paragraph goes in with the words it has; its line's edits follow, by its pending anchor.
+          blocks: c.blocks.map((b) => (b.moved === true ? { ...b, text: textIn(base, b.like) } : b)),
         },
         ...(c.formats ?? []).map((op) => pendingIn(op, index)),
       ];
