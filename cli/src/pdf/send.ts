@@ -7,12 +7,8 @@ import type { PdfApplied, Refused, RefusalReason } from "@agentic-office/contrac
 import { renderRefusal } from "@agentic-office/contracts/results";
 import {
   lineNamed,
-  newNote,
-  printedMarkWhy,
   type Fill,
   type NoteChange,
-  type PrintedMark,
-  type Problem,
   type SentKey,
 } from "@agentic-office/service/ao/pdf";
 import type { PdfTurn } from "./engine.ts";
@@ -36,7 +32,7 @@ export interface Sent<T> {
 type Tool = "pdf.fill" | "pdf.annotate" | "pdf.pages";
 
 const keyOfFill = (f: Fill): SentKey => ({ field: f.entry.anchor, note: null, quote: null });
-const keyOfNote = (n: NoteChange): SentKey => ({
+export const keyOfNote = (n: Pick<NoteChange, "item" | "place">): SentKey => ({
   field: n.item.field ?? n.place,
   note: n.item.change ?? n.item.remove ?? n.item.reply ?? null,
   quote: n.item.at?.text ?? null,
@@ -165,44 +161,3 @@ export const sendStamps = (
   stamps: readonly NoteChange[],
   draft: number,
 ): Promise<Sent<NoteChange>> => annotate(t, stamps, draft, true);
-
-/**
- * Why the printed note after the words has no room beside them, tried with its mark on the draft as it stands, or null
- * where it has: the engine refuses one that has none for its text, and names where on the page it has, `spot`
- * (core/pdf/fill/apply.ts unplacedRefusal).
- */
-async function noRoomFor(
-  t: PdfTurn,
-  m: PrintedMark,
-  draft: number,
-): Promise<{ readonly spot: string | null } | null> {
-  const items = [newNote(m.mark), newNote(m.printed)];
-  if (items.some((i) => i === null)) return null;
-  const out = await t.s.trial("pdf.annotate", { base: draft, items }, t.call());
-  if (out.outcome === "applied") return null;
-  const issue = out.reason.code === "invalid_input" ? out.reason.issues[0] : undefined;
-  if (issue?.path !== "items[1].note" || !issue.problem.startsWith("has no room")) return null;
-  return { spot: /`(printed [^`]*% down:)/u.exec(issue.expected)?.[1] ?? null };
-}
-
-/**
- * The problems with each printed mark's advice tried as the next save would write it, after this save's notes: where
- * the printed note after its words has no room, the advice is the mark alone and where on the page its text has room,
- * and the line it names is taken.
- */
-export async function triedMarks(
-  t: PdfTurn,
-  problems: readonly Problem[],
-  marks: readonly { readonly line: number; readonly mark: PrintedMark }[],
-  draft: number,
-): Promise<Problem[]> {
-  const out = [...problems];
-  for (const { line, mark } of marks) {
-    const k = out.findIndex((p) => p.file === "notes.md" && p.line === line);
-    const p = out[k];
-    const none = p === undefined ? null : await noRoomFor(t, mark, draft);
-    if (p !== undefined && none !== null)
-      out[k] = { ...p, why: printedMarkWhy(mark, false, none.spot) };
-  }
-  return out;
-}

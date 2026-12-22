@@ -4,7 +4,7 @@ export { fieldsDiff, notesDiff, type Fill, type NoteChange, type Problem } from 
 export { fieldsFile, lineOf, type FieldEntry } from "./fields.ts";
 export { pdfGuide } from "./guide.ts";
 export { newNote } from "./new-note.ts";
-export { notesFile, printedMarkWhy, type NoteEntry, type PrintedMark } from "./notes.ts";
+export { notesFile, printedMarkWhy, type MarkAdvice, type NoteEntry, type PrintedMark } from "./notes.ts";
 export { LOOK_PX } from "./marks-look.ts";
 export { pageList, type LaidStamps, type StampEntry } from "./stamps.ts";
 export { lineNamed, reasonWords, type SentKey } from "./refusals.ts";

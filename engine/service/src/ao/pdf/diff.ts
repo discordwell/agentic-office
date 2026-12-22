@@ -230,7 +230,7 @@ function removals(
 /**
  * notes.md against its layout: the notes, and the stamp lines after them (stamps.ts), which a save sends apart. A line
  * asking for a printed highlight or underline is a problem, and in `marks` with the two lines it stands for, whose
- * advice a save words again once it has tried them (cli's pdf/send.ts).
+ * advice a save words again once it has tried them (cli's pdf/printed-marks.ts).
  */
 export function notesDiff(
   text: string,
@@ -268,7 +268,7 @@ export function notesDiff(
         problem(
           k,
           short(line),
-          (mark === null ? null : printedMarkWhy(mark, true)) ??
+          (mark === null ? null : printedMarkWhy(mark, { how: "both" })) ??
             'a new note is a line `on {anchor}: text`, `on page 3 "words": text`, `on page 3 level with "words": text` or `on page 3, 40% down: text`, any one after `printed ` for text on the page or `icon `, and quoted words after `highlight ` or `underline ` too, each with an ink after it if you like (`icon in blue `: red, blue, green, purple, orange); a reply is `reply on {anchor}: text`',
         );
       else notes.push({ line: k, item, name: "new note", text: line, ...IN_NOTES });

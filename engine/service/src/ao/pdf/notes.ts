@@ -182,6 +182,8 @@ export interface PrintedMark {
   /** A printed note after the same words. */
   readonly printed: string;
   readonly text: string;
+  /** The two lines with their words left open. */
+  readonly open: { readonly mark: string; readonly printed: string };
 }
 
 /** The two lines a line asking for a printed highlight or underline stands for; null for any other line. */
@@ -194,26 +196,32 @@ export function printedMarkOf(line: string): PrintedMark | null {
   const [, first, mark = "", second, page = "", words = "", nth = "", text = ""] = m;
   const ink = first ?? second;
   const inked = ink === undefined ? "" : ` in ${ink}`;
-  return {
-    kind: mark === "underline" ? "underline" : "highlight",
-    mark: `${mark}${inked} on page ${page} "${words}"${nth}: ${text}`,
-    printed: `printed${inked} on page ${page} after "${words}"${nth}: ${text}`,
-    text,
-  };
+  const linesFor = (at: string): { mark: string; printed: string } => ({
+    mark: `${mark}${inked} on page ${page} ${at}: ${text}`,
+    printed: `printed${inked} on page ${page} after ${at}: ${text}`,
+  });
+  const kind = mark === "underline" ? "underline" : "highlight";
+  return { kind, text, ...linesFor(`"${words}"${nth}`), open: linesFor('"..."') };
 }
 
-/**
- * Why a printed mark's line is refused, with what to write: the mark and a printed note after the same words, or,
- * where such a note has no `room` beside them, the mark alone, with the note at `spot`, the start of a line that prints
- * it where its page has room, or a word in the reply.
- */
-export function printedMarkWhy(
-  m: PrintedMark,
-  room: boolean,
-  spot: string | null = null,
-): string {
+/** What a refused printed mark's line is told to write, as a save has tried it (cli's pdf/printed-marks.ts). */
+export type MarkAdvice =
+  /** The mark and a printed note after the same words. */
+  | { readonly how: "both" }
+  /** The mark alone, no printed note having room beside the words; `spot` starts a line that prints it on its page. */
+  | { readonly how: "alone"; readonly spot: string | null }
+  /** The words named are not where the line says, for `reason`, so no line of them can be written yet. */
+  | { readonly how: "reworded"; readonly reason: string };
+
+/** Why a printed mark's line is refused, with what to write; the words it names wrong come first. */
+export function printedMarkWhy(m: PrintedMark, advice: MarkAdvice): string {
   const a = `${m.kind === "highlight" ? "a" : "an"} ${m.kind}'s text`;
-  return room
-    ? `${a} shows on screen only and is not printed, so write two lines: the ${m.kind}, \`${m.mark}\`, and a printed note after the same words, \`${m.printed}\``
-    : `${a} opens on screen only and is not printed, and a printed note has no room beside those words: write the ${m.kind} alone, \`${m.mark}\`, and if the page is to be read on paper, ${spot === null ? "" : `print its text where the page has room, \`${spot} ${m.text}\`, or `}say in your reply that its text is not printed`;
+  switch (advice.how) {
+    case "both":
+      return `${a} shows on screen only and is not printed, so write two lines: the ${m.kind}, \`${m.mark}\`, and a printed note after the same words, \`${m.printed}\``;
+    case "alone":
+      return `${a} opens on screen only and is not printed, and a printed note has no room beside those words: write the ${m.kind} alone, \`${m.mark}\`, and if the page is to be read on paper, ${advice.spot === null ? "" : `print its text where the page has room, \`${advice.spot} ${m.text}\`, or `}say in your reply that its text is not printed`;
+    case "reworded":
+      return `${advice.reason}; ${a} shows on screen only and is not printed, so once the words are right write two lines: the ${m.kind}, \`${m.open.mark}\`, and a printed note after the same words, \`${m.open.printed}\``;
+  }
 }

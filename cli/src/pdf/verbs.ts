@@ -51,7 +51,8 @@ import { pageInk } from "./page-order.ts";
 import { pagesNow } from "./pages-now.ts";
 import { broughtAfter, pageOrderNow, pagesSaved, pagesTurn, toSend } from "./page-save.ts";
 import { pdfReceipt } from "./receipt.ts";
-import { sendFills, sendNotes, sendStamps, triedMarks } from "./send.ts";
+import { triedAdvice } from "./printed-marks.ts";
+import { sendFills, sendNotes, sendStamps } from "./send.ts";
 import { wroteAt } from "./sent-lines.ts";
 
 const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: lines.join("\n") });
@@ -256,10 +257,9 @@ async function saved(
     if ("outcome" in read)
       throw new Error(`the save could not read ${p.name}: ${read.reason.code}`);
     const fills = await sendFills(t, fd.fills, read.projection.facts.draft);
-    const notes = await sendNotes(t, [...fd.places, ...nd.notes], fills.draft);
+    const wrote = await sendNotes(t, [...fd.places, ...nd.notes], fills.draft);
     // Stamps go in a call of their own: a file a signature covers refuses them all, and its notes still go.
-    const stamps = await sendStamps(t, nd.stamps, notes.draft);
-    const told = await triedMarks(t, problems, nd.marks, stamps.draft);
+    const stamps = await sendStamps(t, nd.stamps, wrote.draft);
     await t.s.closeTurn("end_of_turn");
     // A page list writes the file whole, so it goes in a turn of its own on the file the first turn left.
     const paged = toSend(order) ? await pagesTurn(p, h, ports, order) : null;
@@ -270,6 +270,13 @@ async function saved(
     const x = await wholeProjection(last);
     await t.close([before]);
     await paged?.t.close([before]);
+    const { problems: told, notes } = await triedAdvice(
+      () => openPdfTurn(p, h, ports),
+      problems,
+      nd.marks,
+      wrote,
+      limit,
+    );
     const ink = close ? new Map<number, Ink>() : await pageInk(last, x, limit);
     const drawn =
       close || [fills.applied, notes.applied, stamps.applied, paged?.sent.applied].every((a) => a == null)
