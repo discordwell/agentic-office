@@ -1,6 +1,6 @@
-// A caption put in or taken out: the save counts the captions of its series on, as Word counts them, tracked where the
-// save is, and the references to them follow. A series whose numbers were not as Word counts them before the save is
-// left as it is.
+// A caption put in or taken out: the save counts the captions of its series on, as Word
+// counts them, tracked where the save is, and the references to them and the list of figures follow. A series whose
+// numbers were not as Word counts them before the save is left as it is.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
@@ -16,6 +16,16 @@ const mention = (k: number, shown = `${k}`): string =>
   `<w:p>${run("It is the one in ")}${begin(` REF _Ref700${k} \\h `)}${run(`Figure ${shown}`)}${fld("end")}${run(".")}</w:p>`;
 const BOATS = ["The quay", "The slip", "The boat house"];
 const figures = (of: readonly string[] = BOATS): string => of.map((words, k) => caption(k + 1, words) + mention(k + 1)).join("");
+
+const entry = (words: string, page: string): string => `${run(words)}<w:r><w:tab/></w:r>${run(page)}`;
+/** A list of these figures as Word makes one, on its own field code. */
+const listOf = (of: readonly string[]): string =>
+  of
+    .map(
+      (words, k) =>
+        `<w:p><w:pPr><w:pStyle w:val="TableofFigures"/></w:pPr>${k === 0 ? begin(' TOC \\h \\z \\c "Figure" ') : ""}${entry(`Figure ${k + 1}: ${words}`, "1")}${k === of.length - 1 ? fld("end") : ""}</w:p>`,
+    )
+    .join("");
 
 /** The lines of the folder's body, each as the page has it. */
 const lines = (file: string): string[] =>
@@ -96,5 +106,36 @@ describe("a save that changes the captions", () => {
     const boxed = wordFile("Boats.docx", caption(1, "The quay") + caption(2, "The slip") + box);
     await saved(boxed, under("The quay"));
     expect(numbered(boxed)).toEqual(["Figure 1: The quay", "Figure 2: The ferry at low water", "Figure 2: The slip"]);
+  });
+});
+
+describe("the list of figures", () => {
+  const LIST = ["Figure 1: The quay⇥1", "Figure 2: The ferry at low water⇥1", "Figure 3: The slip⇥1", "Figure 4: The boat house⇥1"];
+  const listed = (file: string): string[] => lines(file).filter((l) => l.includes("⇥"));
+
+  it("has the new caption and the numbers of the others, its other lines as they were", async () => {
+    const file = wordFile("Boats.docx", listOf(BOATS) + figures());
+    const text = await saved(file, under("in ⟦field REF: \"Figure 1\"⟧"));
+    expect(text).toContain("The list of captions was updated to the captions; its page numbers were not checked, as no LibreOffice was found.");
+    expect(listed(file)).toEqual(LIST);
+    const styles = [...mainXml(file).matchAll(/<w:p>(?:(?!<\/w:p>).)*?w:val="TableofFigures"/gsu)];
+    expect(styles).toHaveLength(4);
+  });
+
+  it("has one inserted line and the numbers struck where the save is tracked", async () => {
+    const file = wordFile("Boats.docx", listOf(BOATS) + figures());
+    await saved(file, under("in ⟦field REF: \"Figure 1\"⟧"), "--track");
+    expect(listed(file)).toEqual(LIST);
+    const list = mainXml(file).split('w:val="Caption"')[0] ?? "";
+    expect([...list.matchAll(/<w:delText[^>]*>([^<]*)</gu)].map((m) => m[1])).toEqual(["2", "3"]);
+  });
+
+  it("is named by ao check where it was left behind its captions", async () => {
+    const before = wordFile("Boats.docx", listOf(BOATS) + figures());
+    const now = wordFile("Boats.docx", listOf(BOATS) + figures(["The quay", "The bell", "The slip", "The boat house"]));
+    const { text } = await runAo(["check", now, "--against", before], { PATH: "" });
+    expect(text.split("\n").filter((l) => l.startsWith("- "))).toEqual([
+      '- the list of each figure: it lacks "The bell" and numbers "The slip" 2, not 3, "The boat house" 3, not 4. Write its entries again from the captions, each with its page.',
+    ]);
   });
 });

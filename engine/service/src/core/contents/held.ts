@@ -159,7 +159,7 @@ function listedUnder(f: TocField, sheet: StyleSheet, all: readonly Candidate[]):
 /** What the table `f` of the body holds, the file's own state being the one before the save. */
 function heldBy(f: TocField, sheet: StyleSheet, blocks: readonly ViewBlock[]): ContentsHeld {
   const none = { ...NOTHING_HELD, instr: f.instr };
-  if (f.unsupported !== null) return none;
+  if (f.unsupported !== null || f.switches.captions !== null) return none;
   const own = new Set(f.paras.map((p) => p.at));
   const all = candidates(blocks).filter((c) => !own.has(c.para.at) && words(c.text) !== "");
   if (listedUnder(f, sheet, all)) return { ...none, off: LISTED_UNDER };

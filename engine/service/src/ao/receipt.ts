@@ -607,17 +607,18 @@ export function aoReceipt(
 
 /**
  * The receipt with what the save wrote after its own lines taken out of what it proved unchanged: the page count in
- * the headers and footers (`count`), the entries of the tables of contents (`contents`).
+ * the headers and footers (`count`), the entries of the tables of contents, as `contents` names them.
  */
 export const provenBut = (
   receipt: string,
-  wrote: { readonly count: boolean; readonly contents: boolean },
+  wrote: { readonly count: boolean; readonly contents: string | null },
 ): string =>
   receipt.replace(/^Proven unchanged: .*$/mu, (line) => {
-    const but = wrote.contents
-      ? line.replace(/every other block(?: but for those numbers)?/u, (all) =>
-          all.endsWith("block") ? `${all} but for the table of contents` : `${all} and the table of contents`,
-        )
-      : line;
+    const but =
+      wrote.contents === null
+        ? line
+        : line.replace(/every other block(?: but for those numbers)?/u, (all) =>
+            all.endsWith("block") ? `${all} but for the ${wrote.contents}` : `${all} and the ${wrote.contents}`,
+          );
     return wrote.count ? but.replace("headers and footers", "$& but for the page count") : but;
   });

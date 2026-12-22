@@ -1,5 +1,5 @@
 // The paragraphs a table of contents may collect, and which of them its switches name: a style \t gives at its level,
-// a heading of \o's levels, a paragraph's own outline level where \u asks for it.
+// a heading of \o's levels, a paragraph's own outline level where \u asks for it, or a caption of \c's series.
 import type { ViewBlock } from "../projection/model.ts";
 import {
   headingLevel,
@@ -8,13 +8,16 @@ import {
   type StyleSheet,
 } from "../styles/index.ts";
 import type { WPara } from "../wml/index.ts";
+import { countsIn, seriesOf } from "./captions.ts";
 import type { TocField, TocSwitches } from "./fields.ts";
 
 /**
  * The level `f` collects a paragraph at: a style \t names at its level; with \u, the paragraph's own outline level
- * where it has one; else, within \o's levels, the level its style gives. Null when it is not collected.
+ * where it has one; else, within \o's levels, the level its style gives. A list of captions is all of one level. Null
+ * when it is not collected.
  */
 export function levelOf(sw: TocSwitches, sheet: StyleSheet, p: WPara): number | null {
+  if (sw.captions !== null) return countsIn(p).some((f) => seriesOf(f.instr) === sw.captions) ? 1 : null;
   const styled = sw.styles.get(paragraphStyleName(sheet, p.styleId).toLowerCase());
   if (styled !== undefined) return styled;
   const pStyle = p.styleId ?? sheet.defaultParagraph;

@@ -46,8 +46,9 @@ export interface ContentsPlan {
   readonly defines?: readonly Definition[];
 }
 
-/** Word's words when a table of contents collects no heading. */
+/** Word's words when a table of contents collects no heading, and when a list of captions collects none. */
 const NONE = "No table of contents entries found.";
+const NO_CAPTION = "No table of figures entries found.";
 
 /** An element's markup. */
 const source = (n: Named, el: number): string =>
@@ -63,11 +64,11 @@ function kept(n: Named, el: number, gone: readonly string[]): string {
         .join("");
 }
 
-/** The id of the style the document names "toc <level>", or the new one a definition adds. */
-function tocStyle(c: Context, level: number, defines: Definition[]): string {
-  const name = `toc ${level}`;
+/** The id of the style the document names "toc <level>", or the new one a definition adds; "table of figures" of a list of captions. */
+function tocStyle(c: Context, f: TocField, level: number, defines: Definition[]): string {
+  const name = f.switches.captions === null ? `toc ${level}` : "table of figures";
   for (const [id, s] of c.wdoc.sheet.byId) if (s.name?.toLowerCase() === name) return id;
-  const id = `TOC${level}`;
+  const id = f.switches.captions === null ? `TOC${level}` : "TableofFigures";
   if (!defines.some((d) => d.k === "style" && d.id === id)) {
     const normal = c.wdoc.sheet.defaultParagraph;
     const base = normal === null ? "" : `<w:basedOn w:val="${normal}"/><w:next w:val="${normal}"/>`;
@@ -99,7 +100,7 @@ function lookOf(
   let props = kept(n, pPr, ["w:pStyle", "w:rPr", "w:pPrChange", "w:sectPr"]);
   if (same !== null) props = `${own < 0 ? "" : source(n, own)}${props}`;
   else
-    props = `<${w.el("pStyle")} ${w.el("val")}="${tocStyle(c, level, defines)}"/>${props}`;
+    props = `<${w.el("pStyle")} ${w.el("val")}="${tocStyle(c, f, level, defines)}"/>${props}`;
   const run = any === null ? -1 : firstRun(n, any.para.at);
   const words = kept(n, run < 0 ? -1 : child(n, run, "w:rPr"), ["w:rPrChange"]);
   const tabs = (any === null ? [] : tabRunLooks(n, any.para.at)).map((look) =>
@@ -188,7 +189,7 @@ function rebuilt(
   if (lines !== null) return { lines, paras: [], marks };
   marks.length = 0;
   const begin = `${f.before}${opened(w, f.instr)}`;
-  const none = { level: 1, words: NONE, page: "", heading: -1 };
+  const none = { level: 1, words: f.switches.captions === null ? NONE : NO_CAPTION, page: "", heading: -1 };
   const entries = want.entries.length === 0 ? [none] : want.entries;
   const out = entries.map((e, k): NewPara => {
     const made = make(e);

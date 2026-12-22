@@ -13,7 +13,7 @@ import { tocFields, type TocField } from "./fields.ts";
 import { candidates, levelOf, titles } from "./headings.ts";
 import { contentsHeld, contentsIn, heldFor, LISTED_UNDER, levelHeld, NOTHING_HELD, numberShown } from "./held.ts";
 import { keptPages } from "./kept-pages.ts";
-import { parted, words } from "./parted.ts";
+import { parted, unnumbered as withoutNumber, words } from "./parted.ts";
 
 export interface Entry {
   readonly level: number;
@@ -55,6 +55,8 @@ export function wantedEntries(
 ): Wanted {
   const own = new Set(f.paras.map((p) => p.at));
   const old = f.entries.map((e) => ({ text: words(e.words), page: e.page }));
+  // A caption's number stands in its words, and is another where one was put in before it.
+  const same = f.switches.captions === null ? words : withoutNumber;
   const listed = candidates(blocks).flatMap((c) => {
     if (own.has(c.para.at)) return [];
     const text = words(c.text);
@@ -67,7 +69,7 @@ export function wantedEntries(
   const kept =
     held.pages.length > 0
       ? keptPages(held.pages, listed.map((x) => x.text))
-      : keptPages(old, listed.map((x) => x.key));
+      : keptPages(old.map((e) => ({ ...e, text: same(e.text) })), listed.map((x) => same(x.key)));
   let inControl = 0;
   let unnumbered = 0;
   const out = listed.map(({ c, text, level, label }, k): Entry => {
@@ -156,14 +158,22 @@ export interface ListedEntry {
 export interface ContentsListed {
   readonly shows: readonly ListedEntry[];
   readonly wants: readonly ListedEntry[];
+  /** The captions it lists, "figure", in place of headings; null for a list of headings. */
+  readonly captions: string | null;
 }
 /** `before`: what the tables held in the file as it was, which a table of that file's still goes by. */
 export function contentsListed(doc: OpenDocument, before: readonly ContentsHeld[]): ContentsListed[] {
   const held = [...before, ...contentsHeld(doc).filter((h) => before.every((b) => b.instr !== h.instr))];
   const listed = (e: ListedEntry): ListedEntry => ({ level: e.level, words: words(e.words), page: e.page });
   return contentsOf(doc, held).flatMap(({ f, entries }) =>
-    f.unsupported === null ? [{ shows: f.entries.map(listed), wants: entries.map(listed) }] : [],
+    f.unsupported === null ? [{ shows: f.entries.map(listed), wants: entries.map(listed), captions: f.switches.captions }] : [],
   );
+}
+
+/** What the tables of contents a save keeps collect: headings, captions, or each in a table of its own. */
+export function contentsCollect(doc: OpenDocument): ("headings" | "captions")[] {
+  const kept = contentsOf(doc, contentsHeld(doc)).filter(({ f }) => f.unsupported === null);
+  return [...new Set(kept.map(({ f }) => (f.switches.captions === null ? "headings" : "captions")))].sort().reverse();
 }
 
 /** The entries of the tables a save keeps that show no page number, where others of the table do and its \n names none. */

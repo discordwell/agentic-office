@@ -639,7 +639,7 @@ async function saved(
   const listed = after !== before || result.notes.some((n) => n.note === "contents_typed");
   const { laid, line, wrote } =
     !listed || !showsContents(t.base)
-      ? { laid: await lay(), line: null, wrote: false }
+      ? { laid: await lay(), line: null, wrote: null }
       : await contentsPass(p, { version: before, bytes: was, base: t.base }, lay, env, limit);
   const counted =
     after === before
@@ -695,7 +695,7 @@ async function saved(
     cited.every((c) => c.k === "cited") &&
     !leftOut(report, lineOfAnchor(p)) &&
     (result.outcome === "applied" ? result.finish.accepted : result.problems.length === 0);
-  const counts = wrote ? recounted(receipt, review, reviewCount(new Uint8Array(readFileSync(p.file)))) : receipt;
+  const counts = wrote !== null ? recounted(receipt, review, reviewCount(new Uint8Array(readFileSync(p.file)))) : receipt;
   const files = withFiles(
     withReadAsBefore(
       withHeld(withLinesNow(provenBut(counts, { count: counted.laid !== null, contents: wrote }), texts, end), turned),

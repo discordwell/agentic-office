@@ -1,12 +1,14 @@
 // The tables of contents of a story: each TOC field, the paragraphs its result stands in, the switches that say
 // which headings it collects, and the entries it shows now. Word's own TOC switches: \o "1-3" the heading levels,
 // \t "Style,1,Other,2" styles at levels, \u a paragraph's own outline level, \n "2-3" levels shown without a page
-// number, \h entries as links, \z and \w and \x for the web and tabs. Any other switch builds a list a save does not
-// make (of figures, of TC entries, of a bookmark's part), so such a field is left as it is. Words and breaks beside
+// number, \h entries as links, \z and \w and \x for the web and tabs, \c "Figure" a list of figures: the paragraphs
+// that a SEQ field of that name numbers, in place of headings. Any other switch builds a list a save does not make (of
+// TC entries, of a bookmark's part), so such a field is left as it is. Words and breaks beside
 // the field in its first or last paragraph, a page break after its end among them, are kept as they are.
-import type { Named, WBlock, WPara } from "../wml/index.ts";
+import { allPieces, type Named, type WBlock, type WPara } from "../wml/index.ts";
 import { attr, children, fieldName } from "../wml/index.ts";
 import { elementRange, textContent, TOKEN } from "../xml/index.ts";
+import { isCaption, seriesIn } from "./captions.ts";
 import { deleted } from "./struck.ts";
 
 export interface TocSwitches {
@@ -18,6 +20,8 @@ export interface TocSwitches {
   readonly noPages: readonly [number, number] | null;
   /** \u: a paragraph's own outline level collects it. */
   readonly outline: boolean;
+  /** \c: the series of captions collected, by its SEQ fields' name in small letters; null for a list of headings. */
+  readonly captions: string | null;
 }
 
 /** One entry as the field shows it now: its level, from its TOC style (held.ts tells one in another), and its words, page number apart. */
@@ -47,7 +51,7 @@ export interface TocField {
   readonly unsupported: string | null;
 }
 
-const BUILT = new Set(["o", "t", "u", "n", "h", "z", "w", "x"]);
+const BUILT = new Set(["o", "t", "u", "n", "h", "z", "w", "x", "c"]);
 
 /** A switch's quoted or bare argument after `at` in the instruction's words. */
 const argOf = (words: readonly string[], at: number): string =>
@@ -65,11 +69,13 @@ export function tocSwitches(instr: string): TocSwitches | string {
   let noPages: readonly [number, number] | null = null;
   const styles = new Map<string, number>();
   let outline = false;
+  let captions: string | null = null;
   for (const [k, w] of words.entries()) {
     const s = /^\\(\w)$/u.exec(w)?.[1]?.toLowerCase();
     if (s === undefined) continue;
     if (!BUILT.has(s)) return `its \\${s} switch builds a list a save does not make`;
     if (s === "u") outline = true;
+    if (s === "c") captions = argOf(words, k).toLowerCase();
     if (s === "o") levels = range(argOf(words, k)) ?? [1, 9];
     if (s === "n") noPages = range(argOf(words, k)) ?? [1, 9];
     if (s === "t") {
@@ -78,8 +84,12 @@ export function tocSwitches(instr: string): TocSwitches | string {
         styles.set((parts[i] ?? "").trim().toLowerCase(), Number(parts[i + 1]));
     }
   }
+  if (captions !== null)
+    return captions === "" || outline || levels !== null || styles.size > 0
+      ? "its \\c switch stands beside another way to pick its lines"
+      : { levels, styles, noPages, outline, captions };
   if (levels === null && styles.size === 0) levels = [1, 9];
-  return { levels, styles, noPages, outline };
+  return { levels, styles, noPages, outline, captions };
 }
 
 /** The paragraph that holds token `i`, or -1. */
@@ -181,9 +191,13 @@ export function tocFields(
     }
   }
   const held = new Set(out.flatMap((f) => f.paras.map((p) => p.at)));
+  const loose = (series: string | null): boolean =>
+    series !== null && seriesIn(n).get(series) !== [...allPieces(blocks)].filter((p) => isCaption(p, series)).length;
   return out.map((f) => {
+    const unsupported = f.unsupported ?? (loose(f.switches.captions) ? "a caption of it stands in a text box" : null);
     const last = f.paras.at(-1)?.at;
-    return { ...f, under: last === undefined ? [] : linesUnder(n, paras, last, held, styleName) };
+    const none = last === undefined || f.switches.captions !== null;
+    return { ...f, unsupported, under: none ? [] : linesUnder(n, paras, last, held, styleName) };
   });
 }
 
@@ -216,8 +230,11 @@ function field(
   const switches = tocSwitches(f.instr);
   const start = (p: WPara): number => (p.at === first ? Math.max(f.separate, f.begin) : p.at);
   const stop = (p: WPara): number => (p.at === last ? end : (n.t.pair[p.at] ?? p.at));
+  const captions = typeof switches === "string" ? null : switches.captions;
   const entries = list
     .map((p) => oldEntry(n, p, start(p), stop(p), styleName(p)))
+    // The entries of a list of captions stand side by side, in "Table of Figures" or any other style.
+    .map((e) => (captions === null ? e : { ...e, level: 1 }))
     .filter((e) => e.words !== "");
   return {
     begin: f.begin,
@@ -227,7 +244,7 @@ function field(
     paras: list,
     switches:
       typeof switches === "string"
-        ? { levels: null, styles: new Map(), noPages: null, outline: false }
+        ? { levels: null, styles: new Map(), noPages: null, outline: false, captions: null }
         : switches,
     entries,
     before: before ?? "",

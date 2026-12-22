@@ -11,9 +11,11 @@ import type { AnchorId, CallId, VersionId } from "@agentic-office/types";
 import { pagesUncheckedText } from "@agentic-office/contracts/results";
 import {
   contentsBefore,
+  contentsNamed,
   contentsUnpaged,
   updateContents,
   type ContentsBefore,
+  type ContentsNamed,
   type ContentsOutcome,
   type Unchecked,
 } from "@agentic-office/service/ao";
@@ -50,7 +52,7 @@ interface Turned {
   readonly unchecked: Unchecked | null;
   /** The folder as the file laid it out before the turn wrote: what the files a save kept were laid out from. */
   readonly base?: ReadonlyMap<string, string>;
-  /** The turn's edits are tracked: the old entries struck, the new ones inserted. */
+  /** The turn's edits are tracked. */
   readonly tracked?: boolean;
 }
 
@@ -183,7 +185,7 @@ type Laid = Awaited<ReturnType<typeof laidOutAgain>>;
  * After a save's own turn wrote the file: its tables of contents brought to the headings, then, as any edit can move
  * a heading to another page, given the pages of a layout; the folder laid out again by `lay`, from the layout each
  * turn opened on, so a file the save kept for its refused lines takes the new entries too; the line the receipt adds;
- * whether either turn wrote an entry.
+ * what the receipt names the tables that either turn wrote an entry of, null where none did.
  */
 export async function contentsPass(
   p: Paths,
@@ -191,17 +193,18 @@ export async function contentsPass(
   lay: (since?: ReadonlyMap<string, string>) => Promise<Laid>,
   env: NodeJS.ProcessEnv,
   limit: Limit,
-): Promise<{ readonly laid: Laid; readonly line: string | null; readonly wrote: boolean }> {
+): Promise<{ readonly laid: Laid; readonly line: string | null; readonly wrote: string | null }> {
   const { version: before } = file;
   const was = contentsBefore(file.bytes);
   const toc = await contentsTurn(p, was.held, null, before);
   const updated = toc.outcome === "updated";
   const laid = await lay(toc.base);
+  const named = contentsNamed(file.bytes);
   if (toc.outcome === "refused")
     return {
       laid,
-      line: "The table of contents was not updated: it is as it was before this save.",
-      wrote: false,
+      line: `The ${named.list} was not updated: it is as it was before this save.`,
+      wrote: null,
     };
   const { pages, since } = await pagesPass(p, file, was.held, toc, env, limit);
   const again = pages.k === "checked" && pages.wrote ? await lay(since) : null;
@@ -209,10 +212,10 @@ export async function contentsPass(
   const lost = [...laid.lost, ...(again?.lost ?? [])];
   return {
     laid: { ...laid, written, lost },
-    line: [contentsLine(updated, pages, toc.tracked === true), unpagedLine(p, pages.k !== "faceless"), ...behindLines(was, p)]
+    line: [contentsLine(updated, pages, toc.tracked === true, named), unpagedLine(p, pages.k !== "faceless"), ...behindLines(was, p)]
       .filter((l) => l !== null)
       .join("\n") || null,
-    wrote: updated || (pages.k === "checked" && pages.wrote),
+    wrote: updated || (pages.k === "checked" && pages.wrote) ? named.list.replace(/,$/u, "") : null,
   };
 }
 
@@ -242,23 +245,23 @@ const behindLines = (was: ContentsBefore, p: Paths): string[] =>
  * page numbers, and that the change is tracked where the save's are; nothing where neither changed nor could be checked
  * for want of LibreOffice.
  */
-function contentsLine(entries: boolean, pages: PagesOutcome, tracked: boolean): string | null {
-  const line = updateLine(entries, pages);
+function contentsLine(entries: boolean, pages: PagesOutcome, tracked: boolean, named: ContentsNamed): string | null {
+  const line = updateLine(entries, pages, named);
   const wrote = entries || (pages.k === "checked" && pages.wrote);
   return line === null || !wrote || !tracked
     ? line
     : `${line} That is tracked too, each entry on its own.`;
 }
 
-function updateLine(entries: boolean, pages: PagesOutcome): string | null {
+function updateLine(entries: boolean, pages: PagesOutcome, { list, of, pages: numbers }: ContentsNamed): string | null {
   if (pages.k === "faceless") {
     const faces = and(pages.off.map((f) => `"${f}"`));
     const are = pages.off.length === 1 ? "is" : "are";
     const why = `${faces} ${are} not installed here, so ao cannot tell where its pages end: ${REFRESH}.`;
     return entries
-      ? `The table of contents was updated to the headings, each with the page number it had. ${why}`
+      ? `The ${list} was updated to the ${of}, each with the page number it had. ${why}`
       : pages.moved
-        ? `The table of contents keeps the page numbers it had, though headings may stand on other pages now. ${why}`
+        ? `The ${list} keeps the page numbers it had, though ${of} may stand on other pages now. ${why}`
         : null;
   }
   const why =
@@ -276,10 +279,10 @@ function updateLine(entries: boolean, pages: PagesOutcome): string | null {
   const by = pages.k === "checked" ? pages.by : LIBRE;
   if (entries)
     return why === null
-      ? `The table of contents was updated to the headings, with their pages as ${by} lays them out${but}.`
-      : `The table of contents was updated to the headings; its page numbers were not checked, as ${why}.`;
+      ? `The ${list} was updated to the ${of}, with their pages as ${by} lays them out${but}.`
+      : `The ${list} was updated to the ${of}; its page numbers were not checked, as ${why}.`;
   if (pages.k === "none" || (pages.k === "checked" && !pages.wrote)) return null;
   return why === null
-    ? `The table of contents' page numbers were brought to the pages as ${by} lays them out${but}.`
-    : `The table of contents' page numbers were not checked, as ${why}.`;
+    ? `The ${numbers} were brought to the pages as ${by} lays them out${but}.`
+    : `The ${numbers} were not checked, as ${why}.`;
 }

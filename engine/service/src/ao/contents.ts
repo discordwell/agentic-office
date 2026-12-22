@@ -4,6 +4,7 @@ import type { DocSession, ReceiptNote } from "@agentic-office/contracts";
 import type { AnchorId, CallId, ContentsHeld, FileId } from "@agentic-office/types";
 import {
   contentsBehind,
+  contentsCollect,
   contentsHeld,
   DEFAULT_LIMITS,
   entriesUnpaged,
@@ -39,6 +40,27 @@ export function contentsBefore(bytes: Uint8Array): ContentsBefore {
 export function contentsUnpaged(bytes: Uint8Array): string[] {
   const r = openPackage(bytes, DEFAULT_LIMITS);
   return r.ok ? entriesUnpaged(r.doc) : [];
+}
+
+/** A file's tables of contents as a receipt names them, and what they are brought to. */
+export interface ContentsNamed {
+  readonly list: string;
+  readonly of: string;
+  /** Their page numbers. */
+  readonly pages: string;
+}
+
+export function contentsNamed(bytes: Uint8Array): ContentsNamed {
+  const r = openPackage(bytes, DEFAULT_LIMITS);
+  const kinds = r.ok ? contentsCollect(r.doc) : [];
+  if (!kinds.includes("captions")) return { list: "table of contents", of: "headings", pages: "table of contents' page numbers" };
+  return kinds.length === 1
+    ? { list: "list of captions", of: "captions", pages: "list of captions' page numbers" }
+    : {
+        list: "table of contents, with the list of captions,",
+        of: "headings and captions",
+        pages: "page numbers in the table of contents and the list of captions",
+      };
 }
 
 export async function updateContents(
