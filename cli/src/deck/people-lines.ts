@@ -1,8 +1,8 @@
 // A new piece's line as people write it, given as the folder writes it, before anything else reads it: its kind by
 // another word (`image`, `textbox`, `rect`), a shape's name in quotes, a picture in Markdown, an icon by its name, SVG
-// with no `drawing` line over it, an arrow by the bare words of the pieces it joins, and the pieces of a new group,
-// which a save puts on the slide one by one. The file keeps its count of lines. A line the folder shows, one under an
-// anchor of the deck, and one that names a placeholder of its slide's layout are as typed.
+// with no `drawing` line over it, an arrow by the bare words of the pieces it joins, the notes (notes-line.ts), and the
+// pieces of a new group, which a save puts on the slide one by one. The file keeps its count of lines. A line the folder
+// shows, one under an anchor of the deck, and one that names a placeholder of its slide's layout are as typed.
 import { headOf, holdsBox, newKind } from "@agentic-office/service/ao/deck";
 import { iconPath, resolveIcon } from "@agentic-office/service/core/icons";
 import { presetNamed } from "@agentic-office/service/core/pieces";
@@ -10,6 +10,7 @@ import type { Noted } from "./change.ts";
 import { knownOf, type DeckBase } from "./folder.ts";
 import { groundRead } from "./ground.ts";
 import { arrowsNamed } from "./people-arrows.ts";
+import { notesLine, notesSaid } from "./notes-line.ts";
 
 /** The words that name a piece of a kind where its line gives a box; with none they are words of the slide. */
 const KINDS: ReadonlyMap<string, string> = new Map(
@@ -145,7 +146,12 @@ export function peopleLines(
     const all = text.split("\n");
     const head = all.find((l) => l.trim() !== "") ?? "";
     const places = base.layouts[(head.startsWith("#") ? headOf(head).layout : null) ?? ""] ?? [];
-    const { lines, groups } = ungrouped(all.map((l) => (/^```\w*\s*$/u.test(l) ? "" : l)), known);
+    const named = all.map((l, k) => {
+      const notes = places.some((p) => /\bnotes$/iu.test(p)) ? null : notesLine(l);
+      if (notes !== null) noted.push({ at: { file, line: k + 1 }, note: notesSaid(l) });
+      return notes ?? (/^```\w*\s*$/u.test(l) ? "" : l);
+    });
+    const { lines, groups } = ungrouped(named, known);
     noted.push(...groups.map((k) => ({ at: { file, line: k + 1 }, note: UNGROUPED })));
     const now = withDrawings(groundRead(lines, headOf(base.files[file]?.split("\n", 1)[0] ?? "").background)).map((l) => {
       const [, name, rest = ""] = /^(?:\{([a-z0-9]+)\} )?([A-Za-z!].*)$/u.exec(l) ?? [];

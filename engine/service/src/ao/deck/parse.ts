@@ -231,7 +231,7 @@ function pieceOf(block: readonly Line[], known: Known): PieceNode {
   };
 }
 
-function notesOf(block: readonly Line[], known: Known): SlideDoc["notes"] {
+function notesOf(block: readonly Line[], known: Known): Notes {
   const [first, ...rest] = block;
   const anchor = /^notes \{([a-z0-9]+)\}/u.exec(first?.s ?? "")?.[1] ?? null;
   const draft: Draft = {
@@ -257,6 +257,10 @@ function notesOf(block: readonly Line[], known: Known): SlideDoc["notes"] {
         ];
   return { anchor, paras };
 }
+
+type Notes = NonNullable<SlideDoc["notes"]>;
+const joinedNotes = (first: Notes | null, second: Notes): Notes =>
+  first === null ? second : { anchor: first.anchor ?? second.anchor, paras: [...first.paras, ...second.paras] };
 
 /**
  * The lines of a piece and its members whose box is none: a new piece's whole, which then is not read as one; a line of
@@ -320,7 +324,8 @@ export function parseSlide(
       continue;
     }
     last = null;
-    if (/^notes(?: \{[a-z0-9]+\})?:/u.test(l.s)) notes = notesOf(block, known);
+    // A second notes line, typed under notes that stand, adds its lines to theirs.
+    if (/^notes(?: \{[a-z0-9]+\})?:/u.test(l.s)) notes = joinedNotes(notes, notesOf(block, known));
     // The slide's own ⚑ lines under its head say what a viewer sees.
     else if (l.depth > 0 && l.s.startsWith("⚑") && pieces.length === 0 && notes === null)
       flags.push({ text: l.s, line: l.n, paragraph: null });
