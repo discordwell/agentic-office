@@ -43,3 +43,15 @@ it("answers a changed line of the slide list as the slide list", async () => {
   expect(s.text).toMatch(new RegExp(`^- deck\\.md line ${s.line}: not written: deck\\.md's slide list is read only: `, "mu"));
   expect(s.now).toBe(s.was);
 });
+
+it("lists it apart from the lines that stay as they were written, which a setting ao does not read is", async () => {
+  const STAY = "Not written, to fix and save again (a line you wrote stays as you wrote it; a line you deleted is back):";
+  const BACK = "Not written and not kept, as a save reads none of these lines (the file is back as ao writes it there):";
+  const own = await changed("Plum crates three.pptx", /^The text's languages:/u, (l) => `${l} and the notes of slide 1`);
+  expect(own.text).toContain(`${BACK}\n- deck.md line ${own.line}: `);
+  expect(own.text).not.toContain(STAY);
+  const set = await changed("Plum crates four.pptx", /^slide numbers:/u, () => "slide numbers: here and there");
+  expect(set.text).toContain(`${STAY}\n- deck.md line ${set.line}: `);
+  expect(set.text).not.toContain(BACK);
+  expect(set.now).toBe("slide numbers: here and there");
+});

@@ -154,6 +154,7 @@ function readOnly(c: Ctx, was: MasterDoc, now: MasterDoc): void {
   c.problems.push({
     at: { file: MASTER_MD, line: line.line },
     why: `this line is ao's own, or no form master.md takes, and is back as ao writes it: a new picture is a line \`${exampleIn(c.base)}\``,
+    back: true,
   });
 }
 

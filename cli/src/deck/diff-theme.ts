@@ -42,12 +42,13 @@ function otherLines(base: string, now: string, master: string, problems: Problem
   const lines = now.split("\n");
   const changed = (l: string): boolean => !COLOURS.test(l) && !had.has(l);
   const picture = pictureTyped(lines, changed, master);
-  if (picture !== null) problems.push({ at: { file: "theme.md", line: picture.line }, why: picture.why });
+  if (picture !== null) problems.push({ at: { file: "theme.md", line: picture.line }, why: picture.why, back: true });
   const line = lines.findIndex((l, i) => changed(l) && !(picture?.lines.includes(i + 1) ?? false));
   if (line >= 0)
     problems.push({
       at: { file: "theme.md", line: line + 1 },
       why: "theme.md is read only but for each theme's colours line: change a theme's colour there, a piece's own colours on its line",
+      back: true,
     });
 }
 

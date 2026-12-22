@@ -75,6 +75,8 @@ export interface Problem {
   readonly holds?: readonly string[];
   /** The piece that stays though its line is deleted, as this line was to replace it: `{a1b2c3} text box`. */
   readonly stays?: string;
+  /** A line of deck.md, theme.md or master.md that no save reads: its file is back as ao writes it there. */
+  readonly back?: true;
   /** No fault: colours the line leaves out, `why` names them, that the piece keeps (diff-colours.ts). */
   readonly kept?: true;
   /**

@@ -186,17 +186,18 @@ export function deckReceipt(x: ReceiptOf): string {
   // Two refusals that say the same of one line, as a cell's fill and its text colour may, are one entry.
   // A copy that is not made is named once, with all its words: its paragraphs' steps say nothing more.
   const unmade = new Set(sent.refused.map((r) => r.change.makes));
+  const back = x.problems.filter((p) => p.back === true).map((p) => `- ${where(p.at)}: not written: ${p.why}`);
   const refused = [
     ...new Set([
       ...sent.refused.filter((r) => r.change.copied === undefined || !unmade.has(r.change.after ?? undefined)).map(
         (r) =>
           `- ${where(r.change.at)}: ${r.change.what}. Not written${r.change.copied === undefined ? "" : `, so ${r.change.copied.holds}`}: ${r.why}`,
       ),
-      ...x.problems.map((p) => `- ${where(p.at)}: not written: ${p.why}`),
+      ...x.problems.filter((p) => p.back !== true).map((p) => `- ${where(p.at)}: not written: ${p.why}`),
     ]),
   ];
   const [left, noted] = [x.noted.filter((n) => n.left === true), x.noted.filter((n) => n.left !== true)];
-  const head = headOf(x, refused.length + left.length);
+  const head = headOf(x, refused.length + back.length + left.length);
   const written = sent.written
     .filter((c) => c.quiet !== true)
     .map((c) => `- ${where(c.at)}: ${c.what}${c.then === undefined ? "" : `\n  ${c.then}`}`);
@@ -244,6 +245,9 @@ export function deckReceipt(x: ReceiptOf): string {
           "Not written, to fix and save again (a line you wrote stays as you wrote it; a line you deleted is back):",
           ...refused,
         ]),
+    ...(back.length === 0
+      ? []
+      : ["Not written and not kept, as a save reads none of these lines (the file is back as ao writes it there):", ...back]),
     ...(x.respelled.length === 0
       ? []
       : [

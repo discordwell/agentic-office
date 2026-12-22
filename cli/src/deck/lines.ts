@@ -109,7 +109,7 @@ function asMade(run: readonly string[], places: ReadonlySet<string>): string[] {
 }
 
 /** A setting line of deck.md or theme.md: a property, the slide size, the footer, or a theme's colours. */
-const SETTING = /^(title|author|language|slide size|footer|colours):/u;
+const SETTING = /^(title|author|language|slide size|footer|slide numbers|colours):/u;
 
 /**
  * deck.md or theme.md laid out fresh, with each setting line of the agent's that was not written in place of the fresh

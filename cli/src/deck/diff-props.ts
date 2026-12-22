@@ -63,7 +63,7 @@ export function readOnlyLines(
   const astray = sectionsAstray(base, now, heads);
   const changed = (l: string): boolean => !PROP_LINE.test(l) && !isSection(l) && !had.has(l);
   const picture = pictureTyped(lines, changed, master);
-  if (picture !== null) problems.push({ at: { file: "deck.md", line: picture.line }, why: picture.why });
+  if (picture !== null) problems.push({ at: { file: "deck.md", line: picture.line }, why: picture.why, back: true });
   const line = lines.findIndex(
     (l, i) => astray.has(i) || (changed(l) && !(picture?.lines.includes(i + 1) ?? false)),
   );
@@ -75,6 +75,7 @@ export function readOnlyLines(
       list >= 0 && line > list
         ? "deck.md's slide list is read only: it is back as the slides' files have it; change a slide in its own file in slides/, move it by renaming that file, and its section on its file's first line"
         : "this line is ao's own and is back as ao writes it: a save reads only deck.md's slide size, title, author, language, footer and slide numbers lines",
+    back: true,
   });
 }
 
