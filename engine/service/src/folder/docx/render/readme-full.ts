@@ -88,7 +88,6 @@ export function docxFull(
     page: "page",
     check: [
       "No words cut off, over other words or past the page's edge.",
-      "No heading alone at a page's foot, no last page of a line or two.",
       "Each new line, row or table looks like its neighbours.",
     ],
   };

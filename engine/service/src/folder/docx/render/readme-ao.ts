@@ -127,17 +127,12 @@ export const MOVES_AO: GuideLine = fact(
   "To move a line or table, cut it, anchors and ⟦table⟧ line too, paste it where it goes, a cell too.",
 );
 /**
- * A length is met by cutting what matters least, the look kept. Pages are as LibreOffice lays them
- * out, and Word sets the same text a little longer, so a page count or number in a reply is not exact. A fault ao
- * look flags names the setting that fixes it: fixed before the reply, it is no point left for the user.
+ * A length is met by cutting what matters least, the look kept. Where each page ends, and that Word can end it
+ * elsewhere, stands in the body and under what an open or a save prints, so the guide says neither. A fault ao look
+ * flags names the setting that fixes it: fixed before the reply, it is no point left for the user.
  */
-export const REWRITE_AO: GuideLine = both(
-  advice("To meet a length, cut or condense what matters least before margins, spacing or type size, and say what you cut. "),
-  fact("Pages are ao look's"),
-  advice(": fix what it flags before you reply, or say why not"),
-  fact(". Word may run longer"),
-  advice(": say about or name the section"),
-  fact("."),
+export const REWRITE_AO: GuideLine = advice(
+  "To meet a length, cut or condense what matters least before margins, spacing or type size, and say what you cut. After ao look, fix what it flags before you reply, or say why not.",
 );
 /**
  * The comment form line in the tracked state (ruling 2026-12-14 in readme.ts): a comment may quote words a tracked

@@ -14,8 +14,8 @@ import { wordFileWithParts } from "./testing/word.ts";
 afterEach(removeCopies);
 
 /** The guide's cap, in characters, and its short form's. */
-const CAP = 4732;
-const SHORT_CAP = 3200;
+const CAP = 4606;
+const SHORT_CAP = 3156;
 
 const run = (text: string, props = ""): string =>
   `<w:r>${props === "" ? "" : `<w:rPr>${props}</w:rPr>`}<w:t xml:space="preserve">${text}</w:t></w:r>`;
