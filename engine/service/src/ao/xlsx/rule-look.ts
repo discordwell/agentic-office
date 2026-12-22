@@ -34,7 +34,8 @@ const WORD = {
 };
 
 /** What one part of a look's words sets; null for one that is none. */
-function partOf(part: string): Partial<RuleLook> | null {
+function partOf(typed: string): Partial<RuleLook> | null {
+  const part = typed.replace(/^highlight(?:ed)?(?: in)? /iu, "");
   const word = part.toLowerCase();
   if (word === "bold" || word === "italic") return { [word]: true };
   const ready = READY[plain(part)];

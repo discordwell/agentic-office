@@ -51,6 +51,8 @@ function widthTyped(t: string): string | null {
   return `${cols.toUpperCase()} ${n.toLowerCase()}`;
 }
 
+/** `header: bold` outside book.md may be said of the first row, not of the page's own header. */
+const HEADED = /^(?:header|footer):/iu;
 const HEIGHTS = /^(?:row )?heights?:? (?=(?:rows? )?\d+(?:(?: to |[:-])\d+)? (?:fit|\d))/iu;
 
 /** A widths line of format.md, from the ways one is typed; null for a line of another kind. */
@@ -63,9 +65,29 @@ function widthsTyped(t: string): string | null {
 /** A range line's words that are a rule's without its first word: `red when value > 100`, `takes one of: Yes, No`. */
 function ruleTyped(range: string, words: string): string | null {
   if (/^takes one of: \S/iu.test(words)) return `validation ${range}: ${words}`;
-  return / when /iu.test(words) && "rule" in ruleOfWords(words, new Set(), new Map())
+  return / (?:when|if|where) |^(?:colou?r scale|data bars?)\b/iu.test(words) && "rule" in ruleOfWords(words, new Set(), new Map())
     ? `conditional ${range}: ${words}`
     : null;
+}
+
+/** A drop-down list's choices as they are said otherwise: `one of Yes, No`, `list: Yes, No`, `dropdown (from D2:D9)`. */
+const CHOICES = /^(?:(?:takes |is |must be |only )?one of|(?:data )?validation(?: list)?|(?:drop-?down|pick ?list)(?: list)?(?: of)?|list(?: of)?)(:)? (?=\S)/iu;
+/** What format.md's own line says of a range that is a rule's, its first word left out. */
+function ruleSaid(range: string, words: string): string | null {
+  const m = CHOICES.exec(words);
+  if (m === null) return ruleTyped(range, words);
+  const said = words.slice(m[0].length).trim();
+  // `one of North, South or East`, as a sentence ends its list; after a colon each choice stands as typed.
+  const choices = m[1] === undefined ? said.replace(/,? or (?=[^,]+$)/iu, ", ") : said;
+  return /,|^\(from /iu.test(choices) ? `validation ${range}: takes one of: ${choices}` : null;
+}
+const RULE_NAMED = /^(conditional(?: format(?:ting)?)?|(?:data )?validation)(?: on| for)? (\$?[A-Z]{1,3}\$?\d.*?): (\S.*)$/iu;
+/** A rule's line as the file has it, from the ways its first word and a list's choices are typed; null for another line. */
+function ruleLine(t: string): string | null {
+  const [, head = "", ranges = "", words = ""] = RULE_NAMED.exec(t) ?? [];
+  if (head !== "") return /^c/iu.test(head) ? `conditional ${ranges}: ${words}` : (CHOICES.test(words) ? ruleSaid(ranges, words) : null) ?? `validation ${ranges}: ${words}`;
+  const m = ADDRESS.exec(t);
+  return m === null ? null : ruleSaid((m[1] ?? "").replaceAll("$", "").toUpperCase(), m[2] ?? "");
 }
 
 /** An addressed line's look, or null where its words may be what its cells are to say. */
@@ -101,7 +123,7 @@ export function fromSheetFile(line: string): Elsewhere | null {
   if (look !== null) return inFormat(look);
   // Whole columns and rows are no address of a sheet's file, so what is said of them is a look, known or not.
   if (m !== null && /^(?:[A-Z]+:[A-Z]+|\d+:\d+)$/iu.test(m[1] ?? "")) return inFormat(t);
-  const book = m === null ? bookWords(t) : null;
+  const book = m === null && !HEADED.test(t) ? bookWords(t) : null;
   return book === null ? null : { place: "book.md", text: book };
 }
 
@@ -114,6 +136,8 @@ export function fromFormatFile(line: string): Elsewhere | null {
   if (isMergeAsk(t) || isFilterAsk(t)) return { place: "sheet", text: t };
   const widths = widthsTyped(t) ?? (HEIGHTS.test(t) ? `heights: ${t.replace(HEIGHTS, "")}` : null);
   if (widths !== null) return inFormat(widths);
-  const book = ADDRESS.test(t) ? null : bookWords(t);
-  return book === null ? null : { place: "book.md", text: book };
+  const book = ADDRESS.test(t) || HEADED.test(t) ? null : bookWords(t);
+  if (book !== null) return { place: "book.md", text: book };
+  const rule = ruleLine(t);
+  return rule === null || rule === t ? null : inFormat(rule);
 }
