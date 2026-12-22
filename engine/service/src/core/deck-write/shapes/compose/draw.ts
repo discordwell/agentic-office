@@ -7,7 +7,7 @@ import type { Item } from "../told.ts";
 import { cxnXml, spXml, type SpSpec } from "../xml.ts";
 import { inkOn, onDark, textOn, type Paint } from "../paint.ts";
 import { asideOf, cardSpec, chipOnly, openingOf, SIDE_GAP, sideSpec, type Frame, type Look } from "./card.ts";
-import { chip, decorOf, type DecorKit } from "./decor.ts";
+import { chip, decorOf, markerTop, type DecorKit } from "./decor.ts";
 import { box, cellsOf, gapOf, shapeOf } from "./grid.ts";
 import { BASE, GAP, IN, labelPt, pt } from "./looks.ts";
 import type { Sized } from "./needs.ts";
@@ -73,10 +73,11 @@ function kitOf(pen: Pen, icon: string | null, slots: PieceSlots | null): DecorKi
   };
 }
 
-/** Operators or arrows in the joins' slots between a row's cards. */
+/** Operators or arrows in the joins' slots between a row's cards, an arrow at the middle of the marker it leaves. */
 function joins(
   pen: Pen,
   s: Sized,
+  pieces: readonly Piece[],
   slots: readonly ReturnType<typeof box>[],
   cells: readonly ReturnType<typeof box>[],
 ): void {
@@ -87,9 +88,13 @@ function joins(
     if (j === "arrow") {
       const f = s.frames[i] as Frame;
       const cell = cells[i] ?? b;
+      const look = s.looks[i] as Look;
+      const q = pieces[s.part.pieces[i] ?? -1];
+      const inner = lowered(f, cell, spareOf(s, i, cell)).inner;
+      const opening = (q === undefined ? null : openingOf(q.s, q.slots)) ?? "heading";
       const y =
-        f.marker > 0 && !(s.looks[i] as Look).markerLeft
-          ? cell.y + f.vpad + f.marker / 2
+        f.marker > 0 && !look.markerLeft
+          ? markerTop(inner, f, look, opening) + f.marker / 2
           : cell.y + cell.h / 2;
       const at = box(b.x + 0.08 * IN, y, b.w - 0.16 * IN, 0);
       const line = { ...at, h: 0 as Emu };
@@ -127,6 +132,13 @@ function joins(
   }
 }
 
+/**
+ * How far down its cell card i's words start: the share squared of half the room, so the words, sized to clear the fit's
+ * band, still clear it.
+ */
+const spareOf = (s: Sized, i: number, cell: Box): number =>
+  (s.share * s.share * (cell.h - (s.beside[i] ?? s.card))) / 2;
+
 /** A card's words and decor centred down it, `d` from its top and bottom: its frame and the box they sit in. */
 function lowered(
   frame: Frame,
@@ -160,7 +172,7 @@ function cards(pen: Pen, s: Sized, pieces: readonly Piece[], y: number, h: numbe
     const cell = laid.cells[i];
     if (cell !== undefined) card(pen, s, i, pieces[j] as Piece, cell);
   }
-  joins(pen, s, laid.joins, laid.cells);
+  joins(pen, s, pieces, laid.joins, laid.cells);
   const scale = s.looks[0]?.k ?? pen.k;
   const size = scale === pen.k ? "" : ` at ${pt(BASE.text, scale)} pt`;
   const how = cellH > s.card ? `, its words${size} centred down it` : size;
@@ -191,9 +203,7 @@ function card(pen: Pen, s: Sized, i: number, q: Piece, cell: Box): void {
     return;
   }
   const after = s.after[i] ?? [];
-  // Lowered by the share squared of half the room, so the words, sized to clear the fit's band, still clear it.
-  const d = (s.share * s.share * (cell.h - (s.beside[i] ?? s.card))) / 2;
-  const { frame, inner } = lowered(s.frames[i] as Frame, cell, d);
+  const { frame, inner } = lowered(s.frames[i] as Frame, cell, spareOf(s, i, cell));
   const sp0 = cardSpec(q.s, q.slots, look, { id: pen.id(), box: cell, frame });
   const sp = {
     ...sp0,

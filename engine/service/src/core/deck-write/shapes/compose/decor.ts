@@ -67,11 +67,14 @@ const item = (k: Pick<DecorKit, "x">, sp: SpSpec, label: string, texts: readonly
 const onFirstLine = (card: Box, f: Frame, look: Look, opening: Word["part"], h: number): number =>
   card.y + f.top + (openingPt(opening, look) * 1.2 * 12_700 - h) / 2;
 
-/** The marker at the frame's place: top left inside the padding, or beside the first line of a tight card. */
+/** Where the marker's top is: inside the padding, or beside the first line of a tight card. */
+export const markerTop = (card: Box, f: Frame, look: Look, opening: Word["part"]): number =>
+  f.lead > 0 ? onFirstLine(card, f, look, opening, f.marker) : card.y + f.vpad;
+
+/** The marker at the frame's place: at the left inside the padding. */
 function marker(k: DecorKit, slots: PieceSlots, look: Look, card: Box, f: Frame, opening: Word["part"]): Item[] {
   if (f.marker === 0) return [];
-  const y = f.lead > 0 ? onFirstLine(card, f, look, opening, f.marker) : card.y + f.vpad;
-  const at = box(card.x + f.pad, y, f.marker, f.marker);
+  const at = box(card.x + f.pad, markerTop(card, f, look, opening), f.marker, f.marker);
   const circle = item(k, filled(k.id(), "Oval", at, look.tone.marker), "circle");
   if (k.icon !== null) {
     const size = Math.round(f.marker * 0.56);

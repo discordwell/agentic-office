@@ -108,6 +108,21 @@ describe("cards that do not fit their place as asked", () => {
     expect(lines.flatMap((l) => / text box · .*: \*\*([1-5])\*\*$/u.exec(l)?.[1] ?? [])).toEqual(["1", "2", "3", "4", "5"]);
   });
 
+  it("have an arrow from the middle of one circle to the next, wherever their words stand in them", async () => {
+    const steps = cards(3, 12, (i) => ({ icon: ICONS[i] ?? "sun" }));
+    steps[1] = { ...(steps[1] as Card), words: said(30, 1) };
+    const { file } = await newDeck(textOf({ place: "wide", arrange: "row · join arrow", cards: steps }));
+    const middles = (kind: RegExp): number[] =>
+      slide(file, 2).split("\n").flatMap((l) => {
+        const m = kind.test(l) ? / y ([\d.]+) w [\d.]+ h ([\d.]+)/u.exec(l) : null;
+        return m === null ? [] : [Number(m[1]) + Number(m[2]) / 2];
+      });
+    const circles = middles(/ oval · /u);
+    const arrows = middles(/ arrow · /u);
+    expect([circles.length, arrows.length]).toEqual([3, 2]);
+    for (const y of arrows) expect(Math.abs(y - (circles[0] ?? 0))).toBeLessThan(0.03);
+  });
+
   it("take the room under a low box before their words are smaller", async () => {
     const { file, saved } = await newDeck(textOf({ place: "in a low box", arrange: "row · join arrow", cards: cards(4, 50) }));
     expect(saved).not.toContain("Not written");
