@@ -63,6 +63,7 @@ export {
   faceKey,
   faceWord,
   faceWords,
+  holdsRuleWidth,
   isFaceWord,
   isLangWord,
   countried,

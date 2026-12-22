@@ -13,6 +13,10 @@ const FACE = /^(?:font )?(.+\S) (\d+(?:\.\d+)?) pt$/u;
 const SIZE = /^(\d+(?:\.\d+)?) pt$/u;
 /** A paragraph's rule or box typed with a width, "top rule 1 pt": no typeface has such a name. */
 const RULED = /^(?:boxed|border|(?:top|bottom|left|right) (?:rule|border)|rule (?:above|below))\b/iu;
+/** Such a rule or box with its width after it among other look words, "centered boxed 1 pt": the width is no size of the words'. */
+const RULE_WIDTH =
+  /(?:^| )(?:boxed|border|(?:top|bottom|left|right) (?:rule|border|bar)|rule (?:above|below))(?: in [0-9A-F]{6})? \d+(?:\.\d+)? ?pt\b(?! (?:before|after)\b)/iu;
+export const holdsRuleWidth = (words: string): boolean => RULE_WIDTH.test(words);
 const FONT = /^font (.+\S)$/u;
 const SCRIPT_FONT = /^(Latin|East Asian|complex script) font (.+?\S)(?: (\d+(?:\.\d+)?) pt)?$/iu;
 /** Each script as a look word names its typeface. */
@@ -42,6 +46,7 @@ export function faceWord(
   // its rows' height, nor a line spacing or a height in a form no save reads, nor a rule with a width.
   if (
     RULED.test(item) ||
+    holdsRuleWidth(item) ||
     isParaLookWord(item) ||
     unreadHeightWord(item) ||
     heightOf(item, "rows") !== null ||

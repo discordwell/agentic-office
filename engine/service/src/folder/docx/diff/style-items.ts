@@ -1,6 +1,6 @@
 // The items of a style's line of styles.md, parted by " · " as the folder writes them, or by the commas or spaces they were
 // typed with, and the face that several of them write together: "Georgia 20", "bold".
-import { isLangWord, runTogether } from "@agentic-office/contracts/marks";
+import { holdsRuleWidth, isLangWord, runTogether } from "@agentic-office/contracts/marks";
 import { atCommas } from "./commas.ts";
 import { bothOf, FACE, faceOf, facePart, markedFace, scriptFace, type Face } from "./style-face.ts";
 import { COUNT, INK, LIST_ITEM, spacingWord } from "./styles.ts";
@@ -32,7 +32,7 @@ export const itemsOf = (words: string, named: boolean): string[] =>
     named && k === 0
       ? [w]
       : atCommas(w, itemWord).flatMap((x) =>
-          itemWord(x) && !MIXED.test(x) ? [x] : (runTogether(x, itemSaid) ?? [x]),
+          (itemWord(x) && !MIXED.test(x)) || holdsRuleWidth(x) ? [x] : (runTogether(x, itemSaid) ?? [x]),
         ),
   );
 

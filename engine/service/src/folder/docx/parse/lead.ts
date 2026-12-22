@@ -1,5 +1,5 @@
 // The [ ] a line, or a cell's paragraph, starts with: its look words and its style tag.
-import { bracketEnd, isFaceWord, isParaLookWord, runTogether, tableWidthOf } from "@agentic-office/contracts/marks";
+import { bracketEnd, holdsRuleWidth, isFaceWord, isParaLookWord, runTogether, tableWidthOf } from "@agentic-office/contracts/marks";
 import { atCommas } from "../diff/commas.ts";
 import { mayBeFont } from "../diff/style-face.ts";
 import { spacingWord } from "../diff/styles.ts";
@@ -54,7 +54,7 @@ export const leadWords = (words: string): string[] =>
   words
     .split(" · ")
     .flatMap((w) => atCommas(w, isLook))
-    .flatMap((w) => (isLook(w) ? [w] : (runTogether(w, lookSaid) ?? [w])));
+    .flatMap((w) => (isLook(w) || holdsRuleWidth(w) ? [w] : (runTogether(w, lookSaid) ?? [w])));
 const isTableWord = (w: string): boolean => isTableLook(w) || tableWidthOf(w) !== null;
 /** The words of a table line's [ ], parted so; its widths hold commas of their own. */
 export const tableWords = (words: string): string[] =>
