@@ -102,7 +102,7 @@ function notesGone(now: Lines, drawn: ReadonlySet<string>): string[] {
   });
 }
 
-const REF = /⟦field (?:REF|SEQ(?: [^⟦⟧]*?)?): "[^"⟧]*"⟧/gu;
+const REF = /⟦field (?:REF|(?:SEQ|STYLEREF)(?: [^⟦⟧]*?)?): "[^"⟧]*"⟧/gu;
 const REFERENCE = "⟦field REF⟧";
 
 /** A text with these words, outside its tokens, as references. */

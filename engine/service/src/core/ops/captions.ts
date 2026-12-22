@@ -1,16 +1,17 @@
 // The numbers of captions kept in step, as Word counts its SEQ fields: "Figure 3" put in before another Figure 3 makes
 // that one Figure 4, written as a tracked replacement of its result, and the references to it follow (refs.ts). A
 // series, of figures or of tables, is counted where the file's own numbers were as Word counts them before the write;
-// one with a field in a text box or a header, or with a switch this does not count by, is left as it is.
+// one with a field in a text box or a header, or with a switch this does not count by, is left as it is. The chapter's
+// number in "Figure 2-1", a STYLEREF field's, is that of the last heading of its style before it, and is kept so too.
 import type { DocState } from "@agentic-office/contracts";
 import type { PartName, TurnStamp } from "@agentic-office/types";
 import type { ViewBlock } from "../projection/model.ts";
 import { viewOf } from "../projection/view.ts";
 import type { RevisionIds } from "../revisions/write/index.ts";
-import { formatNumber, headingLevel } from "../styles/index.ts";
+import { formatNumber, headingLevel, paragraphStyleName, type StyleSheet } from "../styles/index.ts";
 import type { WBlock, WPara } from "../wml/index.ts";
 import type { XmlSplice } from "../xml/index.ts";
-import { countsIn, seriesIn, seriesOf } from "../contents/captions.ts";
+import { chaptersIn, countsIn, seriesIn, seriesOf } from "../contents/captions.ts";
 import { resultSplices, shown, type Field } from "./ref-written.ts";
 
 /** What a SEQ field's code asks for. */
@@ -68,7 +69,18 @@ function codeOf(instr: string): Code | null {
   return { of, fmt, reset, under, again, hidden };
 }
 
-/** One SEQ field of the body with the number Word gives it. */
+/** The name, in small letters, of the style whose last paragraph's number a STYLEREF field shows; null for one that shows more. */
+function chapterOf(instr: string): string | null {
+  const code = /^\s*STYLEREF\s+(?:"([^"]+)"|([^\s"\\]+))\s*\\s(?:\s*\\\*\s*(?:MERGEFORMAT|CHARFORMAT))?\s*$/iu.exec(instr);
+  const name = (code?.[1] ?? code?.[2] ?? "").toLowerCase();
+  return name === "" ? null : /^[1-9]$/u.test(name) ? `heading ${name}` : name;
+}
+
+/** A label's number without its words and the stop at its end, "2" of "Chapter 2."; null for none. */
+const bareNumber = (label: string | null): string | null =>
+  /(?:^|\s)((?:\d+|\p{Lu})(?:[.-]\d+)*)[.):]*$/u.exec((label ?? "").trim())?.[1] ?? null;
+
+/** One SEQ or STYLEREF field of the body with the number Word gives it. */
 interface Numbered {
   readonly f: Field;
   readonly source: ViewBlock["source"];
@@ -83,7 +95,23 @@ export function parasIn(source: ViewBlock["source"]): readonly WPara[] {
   return source.k === "sdt" ? inside(source.sdt.blocks) : [];
 }
 
-/** Each series of the body, its fields in reading order; none for one this cannot count. */
+/** What the numbers of chapters stand under among the series, whose names are never empty. */
+const CHAPTERS = "";
+
+/** Reads the body a paragraph after another: the STYLEREF fields of each, with the number of the chapter it stands in. */
+function chapterReader(sheet: StyleSheet): (b: ViewBlock, p: WPara) => Numbered[] {
+  const last = new Map<string, string | null>();
+  return ({ source, body }, p) => {
+    if (body.k === "text" && body.text.trim() !== "")
+      last.set(paragraphStyleName(sheet, p.styleId).toLowerCase(), bareNumber(body.list?.label ?? null));
+    return chaptersIn(p).flatMap((f) => {
+      const want = last.get(chapterOf(f.instr) ?? "") ?? null;
+      return want === null ? [] : [{ f, source, want }];
+    });
+  };
+}
+
+/** Each series of the body and its captions' chapters, the fields in reading order; none for a series this cannot count. */
 function bodySeries(state: DocState): ReadonlyMap<string, readonly Numbered[]> {
   const view = viewOf(state.doc);
   const story = view.wdoc.stories.find((s) => s.scope === "body");
@@ -92,10 +120,14 @@ function bodySeries(state: DocState): ReadonlyMap<string, readonly Numbered[]> {
   const last = new Map<string, number>();
   const under = new Map<string, number>();
   const off = new Set<string>();
-  for (const { source } of view.stories.find((s) => s.scope === "body")?.blocks ?? [])
-    for (const p of parasIn(source)) {
+  const chapters = chapterReader(view.wdoc.sheet);
+  const add = (of: string, x: Numbered): unknown => out.set(of, [...(out.get(of) ?? []), x]);
+  for (const block of view.stories.find((s) => s.scope === "body")?.blocks ?? [])
+    for (const p of parasIn(block.source)) {
+      const { source } = block;
       const level = headingLevel(view.wdoc.sheet, p.styleId, p.outlineLvl);
       if (level !== null) for (const [of, to] of under) if (level <= to) last.set(of, 0);
+      for (const x of chapters(block, p)) add(CHAPTERS, x);
       for (const f of countsIn(p)) {
         const code = codeOf(f.instr);
         if (code === null) {
@@ -108,11 +140,12 @@ function bodySeries(state: DocState): ReadonlyMap<string, readonly Numbered[]> {
         last.set(of, count);
         const want = hidden ? "" : formatNumber(code.fmt, count, null);
         if (want === null) off.add(of);
-        else out.set(of, [...(out.get(of) ?? []), { f, source, want }]);
+        else add(of, { f, source, want });
       }
     }
   const held = seriesIn(story.named);
-  for (const [of, all] of out) if (off.has(of) || held.get(of) !== all.length) out.delete(of);
+  for (const [of, all] of out)
+    if (of !== CHAPTERS && (off.has(of) || held.get(of) !== all.length)) out.delete(of);
   return out;
 }
 

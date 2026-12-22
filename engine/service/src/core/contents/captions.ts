@@ -21,6 +21,10 @@ export const isCaption = (p: Piece, series?: string): p is Field =>
 /** The SEQ fields of a paragraph that no pending change takes away. */
 export const countsIn = (p: WPara): Field[] => [...allPieces([p])].filter((x) => isCaption(x));
 
+/** The STYLEREF fields of a paragraph that no pending change takes away: one shows the chapter of "Figure 2-1". */
+export const chaptersIn = (p: WPara): Field[] =>
+  [...allPieces([p])].filter((x): x is Field => x.k === "field" && fieldName(x.instr) === "STYLEREF" && !removes(x.revs));
+
 /** How many SEQ fields a part holds of each series, wherever they stand: in a text box too, which no paragraph shows. */
 export function seriesIn(n: Named): ReadonlyMap<string, number> {
   const out = new Map<string, number>();

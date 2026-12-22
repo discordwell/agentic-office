@@ -37,10 +37,12 @@ export const pageShown = (token: string): string | null =>
 
 /** The tokens of the numbers of captions in a text, each with its field, "SEQ" or its whole code, and what it shows. */
 export const CAPTION_NUMBERS: RegExp = /⟦field (SEQ(?: [^⟦⟧]*?)?): "([^"⟦⟧]*)"⟧/gu;
+/** The same of the chapter's number before it, the "2" of "Figure 2-1". */
+export const CHAPTER_NUMBERS: RegExp = /⟦field (STYLEREF(?: [^⟦⟧]*?)?): "((?:\d+|\p{Lu})(?:[.-]\d+)*)"⟧/gu;
 
-/** The field and the number of a caption's number's token; null for any other token. */
+/** The field and the number of the token of a caption's number, or of its chapter's; null for any other token. */
 export function captionNumber(token: string): { readonly field: string; readonly shown: string } | null {
-  const [m, ...others] = token.matchAll(CAPTION_NUMBERS);
+  const [m, ...others] = [...token.matchAll(CAPTION_NUMBERS), ...token.matchAll(CHAPTER_NUMBERS)];
   return m === undefined || others.length > 0 || m[0] !== token ? null : { field: m[1] ?? "", shown: m[2] ?? "" };
 }
 
