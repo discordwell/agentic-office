@@ -4,7 +4,6 @@
 import type { AoHost } from "@agentic-office/runtime/ao";
 import type { ToolActor } from "@agentic-office/ids";
 import { DiskSidecarStore } from "./sidecar.ts";
-import { programOf } from "./programs.ts";
 import { sofficeOf, sofficeTransport } from "./soffice.ts";
 import { pathsOf } from "./state.ts";
 
@@ -30,7 +29,6 @@ export const diskHost: AoHost = {
     const soffice = sofficeOf(env);
     return soffice === null ? null : sofficeTransport(soffice, limit);
   },
-  program: (path, env) => programOf(path, env),
   // A file on disk is its own head: no store keeps a copy of it.
   twin: () => Promise.resolve(null),
   // A file on disk has no session whose sources a marker could name: a marker is the line's own text.
