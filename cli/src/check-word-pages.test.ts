@@ -120,6 +120,8 @@ describe("ao check on a Word file's pages", () => {
     ]);
     expect(await findings(file(sums), old, whole, [["Tilbud."]])).toEqual([]);
     expect(await findings(file(sums), file(`${sums} `), cut, cut)).toEqual([]);
+    const pounds = findings(file("The fair cost 13 720 £ less."), old, drawn("The fair cost 13", "720 £ less."), [["Tilbud."]]);
+    expect(await pounds).toEqual([expect.stringContaining('a number is cut in two at the end of a line: "13 720" after "13" on page 1.')]);
   });
 
   it("names a § that a line's end parts from its number, and none of a file that writes them so", async () => {

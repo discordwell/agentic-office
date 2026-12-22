@@ -56,14 +56,16 @@ function drawnOf({ pages, placing }: Laid): Map<number, Drawn[]> {
 
 export function cutNumbers(laid: Laid): CutNumber[] {
   const drawn = drawnOf(laid);
-  return laid.lines.flatMap((l, at): CutNumber[] =>
-    [...Map.groupBy(numbersIn(l.words), (n) => n)].flatMap(([number, all]) => {
-      const own = drawn.get(at) ?? [];
+  return laid.lines.flatMap((l, at): CutNumber[] => {
+    const own = drawn.get(at) ?? [];
+    // A row's drawn lines hold its cells side by side; the folder's words of any line leave out signs, "€" with them.
+    const words = l.row === undefined ? own.map((d) => d.text).join(" ") : l.words;
+    return [...Map.groupBy(numbersIn(words), (n) => n)].flatMap(([number, all]) => {
       const whole = own.reduce((n, d) => n + d.text.split(number).length - 1, 0);
       const cut = whole < all.length ? cutIn(number, own) : null;
       return cut === null ? [] : [cut];
-    }),
-  );
+    });
+  });
 }
 
 /** The numbers a line starts with whose § ends the line before; a row's cells stand side by side, so none in a table. */
