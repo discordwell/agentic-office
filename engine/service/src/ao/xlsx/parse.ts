@@ -90,8 +90,12 @@ const RANGE = /^([A-Za-z]{1,3}\d{1,7}:[A-Za-z]{1,3}\d{1,7}):(?: (.*))?$/u;
 const ROW = /^(\d{1,7}) ?\|(.*)$/u;
 const NEW_ROW = /^\+ ?\|(.*)$/u;
 const NOTE = /^\s+note on ([A-Za-z]{1,3})(\d{1,7})(?: by (.*?))?: (.*)$/u;
-const INSERT_ROWS = /^insert (?:(\d+) )?rows? (after|before) (\d+)$/iu;
-const INSERT_COLS = /^insert (?:(\d+) )?columns? (after|before) ([A-Za-z]{1,3})((?: · .*)?)$/iu;
+const INSERT_ROWS = /^insert (?:(\d+|an?) )?rows? (after|below|before|above) (?:row )?(\d+)$/iu;
+const INSERT_COLS =
+  /^insert (?:(\d+|an?) )?columns? (after|before) (?:column )?([A-Za-z]{1,3})((?: · .*)?)$/iu;
+/** How many lines an insert line adds: its number, or one. */
+const countOf = (word: string | undefined): number => (/^\d+$/u.test(word ?? "") ? Number(word) : 1);
+const goesAfter = (word: string | undefined): boolean => /^(?:after|below)$/iu.test(word ?? "");
 const DELETE_ROWS = /^delete rows? (\d+)(?: to (\d+))?$/iu;
 const DELETE_COLS = /^delete columns? ([A-Za-z]{1,3})(?: to ([A-Za-z]{1,3}))?$/iu;
 
@@ -117,12 +121,12 @@ function structureOf(t: string, line: number): Parsed | null {
   const ir = INSERT_ROWS.exec(t);
   if (ir !== null) {
     const at = Number(ir[3]);
-    const after = ir[2]?.toLowerCase() === "after" ? at : at - 1;
+    const after = goesAfter(ir[2]) ? at : at - 1;
     const op: Insert = {
       verb: "insert",
       axis: "rows",
       after,
-      count: Number(ir[1] ?? 1),
+      count: countOf(ir[1]),
       header: null,
       formula: null,
       numberFormat: null,
@@ -134,11 +138,11 @@ function structureOf(t: string, line: number): Parsed | null {
     const at = columnNumber((ic[3] ?? "A").toUpperCase());
     const parts = columnParts(ic[4] ?? "");
     if (typeof parts === "string") return { kind: "unknown", line, text: t, why: parts };
-    const after = ic[2]?.toLowerCase() === "after" ? at : at - 1;
+    const after = goesAfter(ic[2]) ? at : at - 1;
     return {
       kind: "structure",
       line,
-      op: { verb: "insert", axis: "cols", after, count: Number(ic[1] ?? 1), ...parts },
+      op: { verb: "insert", axis: "cols", after, count: countOf(ic[1]), ...parts },
     };
   }
   const dr = DELETE_ROWS.exec(t);

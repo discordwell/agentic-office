@@ -32,6 +32,7 @@ import { inDeletedLines } from "./in-deleted.ts";
 import { headedLefts, headings, parseSheet, type Parsed } from "./parse.ts";
 import { rowDoubt, rowNumbers } from "./row-numbers.ts";
 import { pastInserts, readAsNew, rowInserts } from "./past-inserts.ts";
+import { underNoInsert } from "./no-insert.ts";
 import { onNewRows, type NewRow } from "./plus-rows.ts";
 import {
   blockAbove,
@@ -223,7 +224,8 @@ export function sheetEdits(
   const read = parseSheet(text);
   const { doubt } = rowNumbers(read, base);
   const unread = new Set<Parsed>(doubt.flatMap((run) => run.lines.map((l) => l.p)));
-  const back = readBack(path, sheet, headRead(read.filter((p) => !unread.has(p)), base, sheet), base);
+  const under = underNoInsert(path, headRead(read.filter((p) => !unread.has(p)), base, sheet), base, lines);
+  const back = readBack(path, sheet, under.parsed, base);
   const { parsed, nl, problems } = namedTwice(path, sheet, back.parsed, base, lines);
   const ranges = parsed.flatMap((p) => {
     if (p.kind !== "range" || nl.fills.has(p.line)) return [];
@@ -236,7 +238,7 @@ export function sheetEdits(
     sheet,
     base,
     edits: [...back.edits],
-    problems: [...doubt.map((run) => rowDoubt(path, run)), ...back.problems, ...problems],
+    problems: [...doubt.map((run) => rowDoubt(path, run)), ...under.problems, ...back.problems, ...problems],
     notes: [...back.notes, ...nl.stays.map((s) => stayNote(path, s, nl))],
     rounded,
     seen: new Set(),

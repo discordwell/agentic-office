@@ -14,7 +14,7 @@ import type { Placed, SheetLayout } from "./sheet.ts";
 import { writtenPart } from "./text.ts";
 
 /** The layout's line as the file holds it unchanged. */
-function asLaidOut(e: Placed): Parsed {
+export function asLaidOut(e: Placed): Parsed {
   if (e.kind === "cell") return { kind: "cell", line: 0, key: e.key, row: e.row, col: e.col, text: e.text };
   if (e.kind === "row") return { kind: "row", line: 0, row: e.row, cells: [...e.cells] };
   if (e.kind === "range") return { kind: "range", line: 0, key: e.key, area: e.area, text: e.formula };
