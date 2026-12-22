@@ -14,7 +14,7 @@ import type { Entry, Seq } from "./seq.ts";
 import { diffCell } from "./cells.ts";
 import type { PartRef } from "./cell-form.ts";
 import { cellsOf, newColumn, newPlace, type Place } from "./new-cells.ts";
-import { addedRuns, aligned, keptOnly, type Aligned } from "./columns.ts";
+import { addedRuns, aligned, keptOnly, narrow, type Aligned } from "./columns.ts";
 import type { NewCell } from "./cells.ts";
 import { cellLooks, unmergeable } from "./cell-looks.ts";
 import { freshRow, rowAbove } from "./row-new.ts";
@@ -189,14 +189,8 @@ function column(rows: readonly Entry[]): Column | null {
 }
 
 /** A row line without grid place `p`, as a column's change leaves it. */
-const narrowed = (r: RowLine, p: number): RowLine => ({
-  ...r,
-  cells: without(r.cells, p),
-  ...(r.looks === undefined ? {} : { looks: without(r.looks, p) }),
-  ...(r.ids === undefined ? {} : { ids: without(r.ids, p) }),
-  ...(r.fills === undefined ? {} : { fills: without(r.fills, p) }),
-  ...(r.above === undefined ? {} : { above: without(r.above, p) }),
-});
+const narrowed = (r: RowLine, p: number): RowLine =>
+  narrow(r, without([...r.cells.keys()], p));
 
 /** A paired row with the column's place taken out of its longer side, so its other cells compare place by place. */
 function besideColumn(e: Entry, col: Column): Entry {

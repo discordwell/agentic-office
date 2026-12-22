@@ -109,21 +109,24 @@ export function addedRuns(a: Aligned): {
   });
 }
 
+const pick = <T>(xs: readonly T[] | undefined, places: readonly number[]): T[] | undefined =>
+  xs === undefined ? undefined : places.flatMap((p) => (p < xs.length ? [xs[p] as T] : []));
+
+/** A row line with the cells at `places` alone, each with all its line says of it. */
+export function narrow(r: RowLine, places: readonly number[]): RowLine {
+  const out: { -readonly [K in keyof RowLine]: RowLine[K] } = {
+    ...r,
+    cells: pick(r.cells, places) ?? [],
+  };
+  for (const k of ["looks", "ids", "fills", "above", "forms"] as const) {
+    const v = pick(r[k] as readonly unknown[] | undefined, places);
+    if (v !== undefined) Object.assign(out, { [k]: v });
+  }
+  return out;
+}
+
 /** A paired row with only its kept columns, base and now, so the rest compare place by place (rows.ts diffRow). */
 export function keptOnly(e: Entry, a: Aligned): Entry {
-  const pick = <T>(xs: readonly T[] | undefined, places: readonly number[]): T[] | undefined =>
-    xs === undefined ? undefined : places.flatMap((p) => (p < xs.length ? [xs[p] as T] : []));
-  const narrow = (r: RowLine, places: readonly number[]): RowLine => {
-    const out: { -readonly [K in keyof RowLine]: RowLine[K] } = {
-      ...r,
-      cells: pick(r.cells, places) ?? [],
-    };
-    for (const k of ["looks", "ids", "fills", "above", "forms"] as const) {
-      const v = pick(r[k] as readonly unknown[] | undefined, places);
-      if (v !== undefined) Object.assign(out, { [k]: v });
-    }
-    return out;
-  };
   const base = e.base;
   if (base === null) return e;
   const keptBase = a.kept.map(([i]) => i);
