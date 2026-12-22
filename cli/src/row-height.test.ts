@@ -134,7 +134,7 @@ describe("a row's height on its line", () => {
     expect(rows(file).map(heightIn)).toEqual(
       Array(3).fill('<w:trHeight w:val="1134" w:hRule="atLeast"/>'),
     );
-    for (const name of ["Name", "Ana", "Ben"])
+    for (const name of ["\\*\\*Name\\*\\*", "Ana", "Ben"])
       expect(lineOf(file, name)).toMatch(/\[height at least 56\.7 pt\] \| /u);
   });
 
