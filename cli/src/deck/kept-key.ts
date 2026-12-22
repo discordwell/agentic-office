@@ -23,9 +23,15 @@ function aboveIn(agent: readonly string[], n: number): string[] {
   return out;
 }
 
+/** Whether the agent's line n stands under a new piece's line, which has no anchor: it sets nothing of the piece above that. */
+function underNew(agent: readonly string[], n: number): boolean {
+  const head = agent.slice(0, n - 1).findLast((l) => l.trim() !== "" && !/^\s/u.test(l));
+  return head !== undefined && !/^(?:notes )?\{/u.test(head);
+}
+
 /**
  * Agent's line n, `l`, put back among the lines of its piece, out's from `k` up to `end`: where it went; null for a
- * line that sets nothing, or a thing no fresh line of the piece sets.
+ * line that sets nothing, one of a new piece, or a thing no fresh line of the piece sets.
  */
 export function keyedBack(
   out: string[],
@@ -35,7 +41,7 @@ export function keyedBack(
   l: string,
 ): number | null {
   const key = keyOf(l);
-  if (key === null) return null;
+  if (key === null || underNew(agent, n)) return null;
   const fresh = out.flatMap((x, i) => (i > k && i < end && keyOf(x) === key ? [i] : []));
   if (fresh.length === 0) return null;
   const above = aboveIn(agent, n);
