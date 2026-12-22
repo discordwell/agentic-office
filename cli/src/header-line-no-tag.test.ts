@@ -27,3 +27,43 @@ for (const track of [[], ["--track"]] as const)
       expect(xml.includes('<w:jc w:val="right"/>')).toBe(typed.includes("right-aligned"));
       expect(readFileSync(path, "utf8")).toMatch(/^\{\w{6}\} \[section 1 · header[^\]]*\] For members only$/mu);
     });
+
+/** The words of the file's header and of its footer, a field as its name, and where each stands. */
+function shown(file: string): Record<string, string> {
+  return Object.fromEntries(
+    ["header1", "footer1", "header2", "footer2"].flatMap((name) => {
+      const xml = mainXml(file, `/word/${name}.xml`);
+      const said = [...xml.matchAll(/<w:t(?: [^>]*)?>([^<]*)<|<w:instrText[^>]*>\s*(\w+)/gu)].map((m) => m[1] ?? `<${m[2]}>`).join("");
+      return xml === "" ? [] : [[name, `${/<w:jc w:val="(\w+)"/u.exec(xml)?.[1] ?? "left"}: ${said}`]];
+    }),
+  );
+}
+
+it.each([
+  ["[header] Quay rules", "[footer · centered] Page ⟦field PAGE⟧"],
+  ["header: Quay rules", "footer: [centered] Page ⟦field PAGE⟧"],
+  ["## header", "Quay rules", "", "## footer", "[centered] Page ⟦field PAGE⟧"],
+])("a file with no header takes its first ones typed by their kind alone, as %s", async (...typed) => {
+  const file = wordFile("Slip rules.docx", para("Boats are tied at both ends."));
+  expect((await runAo(["open", file], {})).exit).toBe(0);
+  writeFileSync(`${file}.ao/header-footer.md`, `${typed.join("\n")}\n`);
+  const r = await runAo(["save", file], {});
+  expect(r.exit, r.text).toBe(0);
+  expect(shown(file)).toEqual({ header1: "left: Quay rules", footer1: "center: Page <PAGE>1" });
+});
+
+it.each([
+  ["Quay rules", { header1: "left: Quay rules" }],
+  ["Page ⟦field PAGE⟧", { footer1: "left: Page <PAGE>1" }],
+])("words that name no kind in a file with no header get a line that can be saved, as %s", async (typed, now) => {
+  const file = wordFile("Slip rules.docx", para("Boats are tied at both ends."));
+  expect((await runAo(["open", file], {})).exit).toBe(0);
+  writeFileSync(`${file}.ao/header-footer.md`, `${typed}\n`);
+  const refused = await runAo(["save", file], {});
+  expect(refused.exit, refused.text).not.toBe(0);
+  const instead = /write instead: (.+)/u.exec(refused.text)?.[1];
+  writeFileSync(`${file}.ao/header-footer.md`, `${instead}\n`);
+  const r = await runAo(["save", file], {});
+  expect(r.exit, r.text).toBe(0);
+  expect(shown(file)).toEqual(now);
+});

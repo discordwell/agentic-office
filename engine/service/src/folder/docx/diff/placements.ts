@@ -161,6 +161,14 @@ function wordRefused(e: Entry, out: Sink): boolean {
   return true;
 }
 
+const NO_PLACE = refusal("The file has no header or footer yet, so a line here says which it is and of what section.");
+
+/** The line as the footer's where it holds a page's number, else the header's. */
+function placedAs(line: FolderLine & { readonly kind: "block" }): string {
+  const paged = line.text.some((t) => t.t === "atom" && /^⟦field (?:PAGE|NUMPAGES)\b/u.test(t.token));
+  return lineText({ ...line, meta: ["section 1", paged ? "footer" : "header", ...line.meta] });
+}
+
 /**
  * Each new line whose placement is not that of the lines it stands among: a header or footer its section draws none
  * of, or asks its own of in this save (`owning`), is made (made.ts), any other line refused (see above), as is a line
@@ -176,6 +184,10 @@ export function readPlacements(
   seq.entries.forEach((e, k) => {
     if (e.refused || e.line.kind !== "block" || wordRefused(e, out) || e.base !== null) return;
     const place = placementOf(e.line.meta);
+    if (place === null && among(seq, k) === null) {
+      out.problems.push(problem(NO_PLACE, e.line.at, lineText(e.line), placedAs(e.line)));
+      e.refused = true;
+    }
     if (place === null || place === among(seq, k)) return;
     const last = seq.entries.findLast((x) => baseOf(x) === place)?.base?.anchor;
     const made = last === undefined ? newPlace(view, seq, place, owning) : null;
