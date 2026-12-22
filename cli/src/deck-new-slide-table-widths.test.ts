@@ -58,12 +58,12 @@ it("keeps a new table's rows under its line when its size is refused", async () 
   const lines = [
     '# slide · layout "Title Only"',
     "title: Reedmere grebes",
-    "table · text 12",
+    "table · text 12 tall",
     ...ROWS,
   ];
   const { text, slide } = await saved("Reedmere grebes.pptx", lines);
   expect({
-    told: text.includes('"text 12" is no text size'),
-    kept: slide.includes(`table · text 12\n${ROWS.join("\n")}\n`),
+    told: text.includes('"text 12 tall" is no text size'),
+    kept: slide.includes(`table · text 12 tall\n${ROWS.join("\n")}\n`),
   }).toEqual({ told: true, kept: true });
 });
