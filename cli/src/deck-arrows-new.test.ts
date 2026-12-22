@@ -155,3 +155,22 @@ it("names an end it cannot join, once, with the words to write", async () => {
   expect(connectorsIn(file)).toHaveLength(0);
   expect(readFileSync(slidePath(file, 1), "utf8")).toContain('arrow from "comb it" to');
 });
+
+it("draws arrows that chain new boxes in the save that makes the boxes, each box named by its words", async () => {
+  const file = await chartOpened([step("card the wool", 1, 2)]);
+  pieceAdded(
+    file,
+    1,
+    [
+      "rounded rectangle · x 4.00 y 2.00 w 1.60 h 0.80: lay the batt",
+      "rounded rectangle · x 7.00 y 2.00 w 1.60 h 0.80: wet the felt",
+      'arrow from "card the wool" to "lay the batt"',
+      'arrow from "lay the batt" to "wet the felt": by noon',
+    ].join("\n"),
+  );
+  const { exit, text } = await ao("save", file);
+  expect(text).toContain('an arrow added from "lay the batt" to "wet the felt", with "by noon" beside it');
+  expect(text).not.toMatch(/Not written|@piece/u);
+  expect(exit).toBe(0);
+  expect(connectorsIn(file)).toHaveLength(2);
+});

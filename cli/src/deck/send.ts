@@ -9,7 +9,7 @@ import type { DeckApplied, RefusalReason } from "@agentic-office/contracts";
 import { isMasterOp } from "./diff-master.ts";
 import { OPS_KEY, stepOf, TOOL_ORDER, type Change, type Step } from "./change.ts";
 import type { DeckTool, DeckTurn } from "./engine.ts";
-import { pieceNames, resolvedText, slideNames } from "./made-names.ts";
+import { pieceNames, resolvedText, saidText, slideNames } from "./made-names.ts";
 import { joinedWhy, reasonOf } from "./reasons.ts";
 import { lookWhy } from "./typed-look.ts";
 import { rounds } from "./rounds.ts";
@@ -277,7 +277,7 @@ function resolved(
     const op = resolvedText(JSON.stringify(c.op), names);
     const put = {
       ...c,
-      what: resolvedText(c.what, names) ?? c.what,
+      what: saidText(c.what, names),
       anchors: c.anchors.map((a) => resolvedText(a, names) ?? a),
       slide: c.slide === null ? null : (resolvedText(c.slide, names) ?? c.slide),
       from: c.from ?? c,
@@ -372,8 +372,9 @@ async function sendChanges(
     const slide = st.made.get(c.at.file);
     return slide === undefined ? [] : (c.fills ?? []).map((f) => ({ ...f, slide: `{${slide}}` }));
   });
-  const named = new Set(facts.map((c) => c.after));
-  const made = await pieceNames(t, new Map([...st.pieces].filter(([key]) => named.has(key))), fills);
+  // A new arrow names the new pieces at both its ends, and goes after one of them.
+  const asked = facts.map((c) => JSON.stringify(c.op)).join("\n");
+  const made = await pieceNames(t, new Map([...st.pieces].filter(([key]) => asked.includes(`:${key}`))), fills);
   const names = new Map([...slideNames(st.made), ...made.names]);
   const gone = (c: Change): string => {
     const unknown = made.unknown.get(c.after ?? "");

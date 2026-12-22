@@ -1,7 +1,7 @@
 // A new connector written as a line with no anchor, `arrow from {a} to {b}`, `line from {a} bottom to {b} · dashed: Yes`:
 // drawn between the two pieces, glued to both (deck.shapes `connector`), its words beside it. A piece is named by its
 // anchor, or by its words in quotes, as a new one of the same save is, whose anchor the save gives once it is made.
-import { allPieces, arrowOf, type ArrowEnd, type PieceNode } from "@agentic-office/service/ao/deck";
+import { allPieces, arrowOf, plainOf, type ArrowEnd, type PieceNode } from "@agentic-office/service/ao/deck";
 import { allDrawnAs, headsOf } from "./arrow-words.ts";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
 import { isMeasured } from "./facts.ts";
@@ -51,7 +51,7 @@ export function endAsked(c: Pick<ArrowCtx, "file" | "pieces">, e: ArrowEnd): End
   const side = e.side === null ? {} : { side: e.side };
   if (p.anchor !== null) return { wire: { anchor: p.anchor, ...side }, key: null, said: `{${p.anchor}}` };
   const key = pieceKey(c.file, p.line);
-  return { wire: { anchor: pieceToken(key), ...side }, key, said: `{${pieceToken(key)}}` };
+  return { wire: { anchor: pieceToken(key), ...side }, key, said: q(plainOf(p.text ?? p.paras[0]?.text ?? "")) };
 }
 
 const FORM = "write `arrow from {a1b2c3} to {d4e5f6}`, each piece by its anchor, or a new one by its words in quotes";

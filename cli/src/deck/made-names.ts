@@ -14,6 +14,10 @@ export function resolvedText(text: string, names: ReadonlyMap<string, string>): 
   return /@(?:new|piece|name|cell):/u.test(out) ? null : out;
 }
 
+/** What a change says, each token put to what it stands for; a piece whose add made none is called what it is. */
+export const saidText = (what: string, names: ReadonlyMap<string, string>): string =>
+  resolvedText(what, names) ?? what.replace(/\{?@(?:new|piece|name|cell):[^\s}]+\}?/gu, "the new piece");
+
 /** Each new slide's token, to the anchor its add gave. */
 export const slideNames = (made: ReadonlyMap<string, string>): Map<string, string> =>
   new Map([...made].map(([file, anchor]) => [newToken(file), anchor]));
