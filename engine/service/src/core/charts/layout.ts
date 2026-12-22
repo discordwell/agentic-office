@@ -3,9 +3,10 @@
 // side. A change lays the block out again from its first cell, so its references follow and the cells it left are
 // cleared; any other shape of references is not a block, and its data is not rewritten.
 import { columnLetters, parseA1, quoteSheet, type Area } from "@agentic-office/types";
-import type { WorkbookModel } from "../sml/index.ts";
+import type { CellModel, WorkbookModel } from "../sml/index.ts";
 import type { BookCell } from "./book-write.ts";
 import type { BlockMove } from "./book-tables.ts";
+import { cellPoint } from "./data.ts";
 import type { ChartRead } from "./model.ts";
 
 export interface Block {
@@ -157,6 +158,21 @@ function xfAt(
   return s?.cells.get(c.row, c.col)?.xf;
 }
 
+/** A series as the block is laid out for it. */
+interface Laid {
+  /** null: what the cell at its head holds stays, and goes along with it. */
+  readonly name: string | null;
+  readonly values: readonly (number | null)[];
+  /** What its cells hold stays, and goes along with it, whatever the chart draws of it. */
+  readonly stays?: true;
+  /** The old series it is, from 0, whose cells' styles it keeps; null for a new one, which takes the first's. */
+  readonly from: number | null;
+}
+
+/** How many points the block then has: a series that stays keeps every cell it had. */
+export const pointsAfter = (b: Block, categories: readonly unknown[] | null, series: readonly Laid[]): number =>
+  series.reduce((n, s) => Math.max(n, s.values.length, s.stays === true ? b.count : 0), categories?.length ?? 0) || b.count;
+
 export interface BlockWrite {
   readonly cells: BookCell[];
   readonly moves: BlockMove[];
@@ -165,21 +181,16 @@ export interface BlockWrite {
 /**
  * The cells of the block laid out again: each category, each series' name and values, and an empty cell where the old
  * block held something the new one does not. A table over the old block takes the new one's range. Where none are
- * given, the cells of the categories stay as they are.
+ * given, the cells of the categories stay as they are, as do those of a series that stays on its line; one that takes
+ * another line brings what its cells hold.
  */
 export function blockCells(
   b: Block,
   book: WorkbookModel | null,
   categories: readonly (string | number)[] | null,
-  series: readonly {
-    /** null: the cell at its head stays as it is. */
-    readonly name: string | null;
-    readonly values: readonly (number | null)[];
-    /** The old series it is, from 0, whose cells' styles it keeps; null for a new one, which takes the first's. */
-    readonly from: number | null;
-  }[],
+  series: readonly Laid[],
 ): BlockWrite {
-  const n = series.reduce((most, s) => Math.max(most, s.values.length), categories?.length ?? 0);
+  const n = pointsAfter(b, categories, series);
   const first = firstLine(b);
   const out = new Map<string, BookCell>();
   const put = (
@@ -202,18 +213,37 @@ export function blockCells(
     if (!out.has(`${c.row}|${c.col}`))
       out.set(`${c.row}|${c.col}`, { ref: at(b, line, along), index: 0, value: null });
   };
-  // What the old block held, cleared first; the new block's cells then take their places.
-  for (const line of [...(b.cats === null || categories === null ? [] : [b.cats]), ...b.lines])
-    for (let j = 0; j < b.count; j++) blank(line, b.start + j);
-  const headed = series.flatMap((s, i) => (s.name === null && s.from !== null && b.lines[s.from] === first + i ? [first + i] : []));
-  if (b.head !== null) for (const line of b.lines) if (!headed.includes(line)) blank(line, b.head);
+  const cells = book?.sheets.find((x) => x.name.toLowerCase() === b.sheet.toLowerCase())?.cells;
+  const inCell = (line: number, along: number): CellModel | undefined => {
+    const c = cell(b, line, along);
+    return cells?.get(c.row, c.col);
+  };
+  const held = (line: number, along: number): string | number | null => {
+    const c = inCell(line, along);
+    return c?.cached?.kind === "error" ? null : cellPoint(c);
+  };
+  const still = (line: number): Laid | undefined => {
+    const s = series[line - first];
+    return s !== undefined && s.from !== null && b.lines[s.from] === line ? s : undefined;
+  };
+  // What the old block held, cleared first; the new block's cells then take their places. A formula, which may count
+  // what changes, is cleared too, and so the save refused.
+  if (b.cats !== null && categories !== null) for (let j = 0; j < b.count; j++) blank(b.cats, b.start + j);
+  for (const line of b.lines) {
+    for (let j = 0; j < b.count; j++)
+      if (still(line)?.stays !== true || inCell(line, b.start + j)?.formula != null) blank(line, b.start + j);
+    if (b.head !== null && still(line)?.name !== null) blank(line, b.head);
+  }
   const firstOld = b.lines[0] ?? first;
   if (b.cats !== null)
     categories?.forEach((c, j) => put(b.cats ?? 0, b.start + j, c, cell(b, b.cats ?? 0, b.start)));
   series.forEach((s, i) => {
     const old = b.lines[s.from ?? 0] ?? firstOld;
-    if (b.head !== null && s.name !== null) put(first + i, b.head, s.name, cell(b, old, b.head));
-    s.values.forEach((v, j) => put(first + i, b.start + j, v, cell(b, old, b.start)));
+    const stands = still(first + i) !== undefined;
+    if (b.head !== null && !(stands && s.name === null)) put(first + i, b.head, s.name ?? held(old, b.head), cell(b, old, b.head));
+    if (stands && s.stays === true) return;
+    for (let j = 0; j < (s.stays === true ? n : s.values.length); j++)
+      put(first + i, b.start + j, s.stays === true ? held(old, b.start + j) : (s.values[j] ?? null), cell(b, old, b.start));
   });
   const bounds = (count: number, lines: number): Area => {
     const top = b.head ?? b.start;

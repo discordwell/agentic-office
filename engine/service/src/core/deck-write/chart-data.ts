@@ -16,6 +16,7 @@ import {
   openEmbedded,
   paletteOf,
   placesOf,
+  pointsAfter,
   refsAfter,
   tickLabelsAt,
   tickLabelSplice,
@@ -26,7 +27,7 @@ import {
 } from "../charts/index.ts";
 import { groundOf } from "./chart-ink.ts";
 import { drawable } from "./chart-look.ts";
-import { countOf, invalid, tableAfter, type DataOp, type Table } from "./chart-table.ts";
+import { invalid, tableAfter, type DataOp, type Table } from "./chart-table.ts";
 import { chartClash, chartOf, chartUnit } from "./chart-words.ts";
 import { mismatch, pieceExpectOk, pieceLabels } from "./expect.ts";
 import { wrongUnit } from "./target.ts";
@@ -132,6 +133,7 @@ function dataOut(op: DataOp, read: ChartRead, table: Table, refs: Refs | null): 
         name: s.name,
         nameRef: refs?.series[i]?.name ?? was?.name?.ref ?? null,
         values: s.values,
+        ...(s.stays === undefined ? {} : { stays: s.stays }),
         format: s.format,
         valuesRef: refs?.series[i]?.values ?? was?.values.ref ?? null,
       };
@@ -193,7 +195,7 @@ export function planChartData(
   const at = blockFor(w, op, part, read);
   if ("code" in at) return at;
   const refs =
-    at.block === null ? null : refsAfter(at.block, countOf(table) || at.block.count, table.series.length);
+    at.block === null ? null : refsAfter(at.block, pointsAfter(at.block, table.categories, table.series), table.series.length);
   const tokens = w.plan.tokens(part);
   const odd = op.series.find((s) => s.format !== undefined && !drawable(s.format));
   if (odd !== undefined) return invalid(`ops[${index}].series`, `"${odd.format ?? ""}"`, 'an Excel code: "0%" or "0.0%"');

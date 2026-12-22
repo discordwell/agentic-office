@@ -14,6 +14,8 @@ export type Table = {
 interface Row extends Omit<DeckChartSeriesIn, "name"> {
   /** null: the series keeps what it says of its name, or says none, as it did. */
   readonly name: string | null;
+  /** The op gives it no values: its points, and its cells, stay as they are, and `values` counts them. */
+  readonly stays?: true;
   /** The chart's series it is, from 0; null for a new one. */
   readonly from: number | null;
 }
@@ -28,7 +30,7 @@ const pointText = (v: string | number | null): string =>
   v === null ? "" : typeof v === "number" ? generalText(v) : v;
 
 /** How many points the table draws: one for each category given, else those of its longest series. */
-export const countOf = (t: Table): number => t.series.reduce((n, s) => Math.max(n, s.values.length), t.categories?.length ?? 0);
+const countOf = (t: Table): number => t.series.reduce((n, s) => Math.max(n, s.values.length), t.categories?.length ?? 0);
 
 /** The table with an empty point for each that a series has fewer than the longest. */
 function levelled(t: Table): Table {
@@ -52,8 +54,8 @@ function ordered(table: Table, order: readonly string[], at: string): Table | Re
       );
 }
 
-/** The values the chart's series at a place keeps under the categories of the op, or the refusal for a new category. */
-type Stays = (i: number) => (number | null)[] | RefusalReason;
+/** The chart's series at a place as it stands under the categories of the op, or the refusal for a new category. */
+type Stays = (i: number) => Row | RefusalReason;
 
 /** A series' values as the op gives them, a kept point the number the chart holds it at in `keptOf`, else in `own`. */
 function valuesOf(read: ChartRead, s: DeckChartSeriesAgain, own: number): (number | null)[] {
@@ -101,9 +103,9 @@ function listed(op: DataOp, after: readonly (number | string)[], read: ChartRead
     const s = given.get(x);
     given.delete(x);
     if (!free.delete(x)) continue;
-    const values = s === undefined ? stays(x) : valuesOf(read, s, x);
-    if ("code" in values) return values;
-    series.push({ ...(s ?? { name: nameOf(read, x) }), values, from: x });
+    const held = s === undefined ? stays(x) : { ...s, values: valuesOf(read, s, x), from: x };
+    if ("code" in held) return held;
+    series.push(held);
   }
   const whole = series.length === after.length && fresh.length + given.size + op.remove.length === 0 && op.order === undefined;
   return whole
@@ -126,9 +128,8 @@ export function tableAfter(op: DataOp, read: ChartRead, index: number): Table | 
   const table = tableOf(op, read, index);
   if ("code" in table) return table;
   const same = (s: Row): boolean => {
-    const was = s.from === null ? undefined : read.series[s.from];
-    if (was === undefined || (was.name !== null && was.name.from !== "rich")) return false;
-    return s.name === nameOf(read, s.from ?? 0) || (was.name === null && s.name === "");
+    if (s.from === null) return false;
+    return s.name === nameOf(read, s.from) || s.name === (read.series[s.from]?.name?.text ?? "");
   };
   return { ...table, series: table.series.map((s) => (same(s) ? { ...s, name: null } : s)) };
 }
@@ -159,8 +160,10 @@ function tableOf(op: DataOp, read: ChartRead, index: number): Table | RefusalRea
   const stays: Stays = (i) => {
     const fresh = places.indexOf(-1);
     const held = places.map((j) => read.series[i]?.values.points[j] ?? null);
+    const values = held.map((v) => (typeof v === "number" ? v : null));
+    const as = op.categories === undefined ? { stays: true as const } : {};
     return fresh < 0
-      ? held.map((v) => (typeof v === "number" ? v : null))
+      ? { name: nameOf(read, i), values, from: i, ...as }
       : invalid(
           `${at}.series`,
           `"${nameOf(read, i)}" has no value for the new category "${op.categories?.[fresh] ?? ""}"`,
@@ -180,9 +183,9 @@ function tableOf(op: DataOp, read: ChartRead, index: number): Table | RefusalRea
       series.push({ ...given, values: valuesOf(read, given, i), from: i });
       continue;
     }
-    const values = stays(i);
-    if ("code" in values) return values;
-    series.push({ name, values, from: i });
+    const held = stays(i);
+    if ("code" in held) return held;
+    series.push(held);
   }
   for (const s of op.series) if (!names.includes(s.name)) series.push({ ...s, from: null });
   const table = levelled({ categories: points, series });

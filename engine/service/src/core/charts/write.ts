@@ -3,11 +3,11 @@
 // taken out is cut; a new one copies the look of the series it takes the place of, else of a kept one. Which colour
 // each then draws in is series-look.ts's, and series in another order go there whole (series-order.ts). The caches
 // are what PowerPoint and LibreOffice draw, so they always hold the points the workbook holds.
-import { childElements, elementRange, localName, tagName } from "../xml/access.ts";
-import { escapeText } from "../xml/escape.ts";
+import { attributesOf, childElements, elementRange, localName, tagName, textContent } from "../xml/access.ts";
+import { escapeAttribute, escapeText } from "../xml/escape.ts";
 import { spliceXml, type XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
-import { kid } from "../sml/xml.ts";
+import { kid, kids } from "../sml/xml.ts";
 import { boundPrefix, type Palette } from "./colours.ts";
 import { placesOf } from "./combine.ts";
 import { labelFormatSplices } from "./format.ts";
@@ -28,10 +28,12 @@ import { asKept, inNewOrder } from "./series-order.ts";
 export interface SeriesOut {
   /** The series it rewrites, from 0 in ChartRead.series; null for a new one. */
   readonly from: number | null;
-  /** null: a kept series says of its name what it said, or says none. */
+  /** null: a kept series says of its name what it said, or none, but for the cell it names. */
   readonly name: string | null;
   readonly nameRef: string | null;
   readonly values: readonly (number | null)[];
+  /** A kept series' points stay as the part has them, with what no number says of one; `values` counts them. */
+  readonly stays?: true;
   readonly valuesRef: string | null;
   /** The format its own values are drawn in; absent: the one it has, a new one the chart's. */
   readonly format?: string | undefined;
@@ -95,7 +97,7 @@ function parts(p: string, read: ChartRead, out: DataOut, s: SeriesOut, fc: strin
   return {
     tx: name === null ? null : `<${p}tx>${name}</${p}tx>`,
     cat: catData(p, read, out),
-    val: `<${p}val>${numData(p, s.valuesRef, fc, s.values)}</${p}val>`,
+    val: s.stays === true ? null : `<${p}val>${numData(p, s.valuesRef, fc, s.values)}</${p}val>`,
   };
 }
 
@@ -120,12 +122,46 @@ const BEFORE: Readonly<Record<string, readonly string[]>> = {
   cat: ["val", "smooth", "shape", "extLst"],
 };
 
+/** The text of an element set, where it is another. */
+const worded = (t: XmlTokens, el: number | undefined, text: string | null): XmlSplice[] =>
+  el === undefined || text === null || textContent(t, el).trim() === text
+    ? []
+    : [{ ...elementRange(t, el), text: `<${tagName(t, el)}>${x(text)}</${tagName(t, el)}>` }];
+
+/** An attribute's value set, where the element has it. */
+const valued = (t: XmlTokens, el: number | undefined, name: string, text: string): XmlSplice[] =>
+  (el === undefined ? [] : attributesOf(t, el))
+    .filter((a) => a.name === name)
+    .map((a) => ({ from: a.valueStart, to: a.valueEnd, text: escapeAttribute(text, '"') }));
+
+/** The cells a series' name or its values are read from, where they are others now. */
+function cellsAt(t: XmlTokens, el: number, local: "tx" | "val", ref: string | null): XmlSplice[] {
+  const of = kid(t, el, local, CHART);
+  const from = of === undefined ? undefined : childElements(t, of)[0];
+  return from === undefined ? [] : worded(t, kid(t, from, "f", CHART), ref);
+}
+
+/** What is written of a series whose points stay: the cells they are read from, their format, and how many there are. */
+function stayed(t: XmlTokens, el: number, s: SeriesOut, fc: string, formatted: boolean): XmlSplice[] {
+  const val = kid(t, el, "val", CHART);
+  const holder = val === undefined ? undefined : childElements(t, val)[0];
+  const cache = holder === undefined ? undefined : (kid(t, holder, "numCache", CHART) ?? holder);
+  const points = cache === undefined ? [] : kids(t, cache, "pt", CHART);
+  return [
+    ...cellsAt(t, el, "val", s.valuesRef),
+    ...(cache === undefined || !formatted ? [] : worded(t, kid(t, cache, "formatCode", CHART), fc)),
+    ...(formatted ? points.flatMap((k) => valued(t, k, "formatCode", fc)) : []),
+    ...(cache === undefined || s.values.length === 0 ? [] : valued(t, kid(t, cache, "ptCount", CHART), "val", String(s.values.length))),
+  ];
+}
+
 function rewriteKept(
   t: XmlTokens,
   el: number,
   p: string,
   part: ReturnType<typeof parts>,
   order: number,
+  { s, fc, formatted }: { readonly s: SeriesOut; readonly fc: string; readonly formatted: boolean },
 ): XmlSplice[] {
   const kids = childElements(t, el);
   const out: XmlSplice[] = [];
@@ -139,9 +175,11 @@ function rewriteKept(
     const at = next === undefined ? (t.start[t.pair[el] ?? el] ?? 0) : elementRange(t, next).from;
     out.push({ from: at, to: at, text });
   };
-  if (part.tx !== null) put("tx", part.tx);
+  if (part.tx === null) out.push(...cellsAt(t, el, "tx", s.nameRef));
+  else put("tx", part.tx);
   if (part.cat !== null) put("cat", part.cat);
-  put("val", part.val);
+  if (part.val === null) out.push(...stayed(t, el, s, fc, formatted));
+  else put("val", part.val);
   const o = kid(t, el, "order", CHART);
   if (o !== undefined) out.push({ ...elementRange(t, o), text: `<${p}order val="${order}"/>` });
   return out;
@@ -216,7 +254,7 @@ function newSeries(
     newLook(t, n, x),
     ...before,
     part.cat ?? raw(t, kid(t, tpl, "cat", CHART)),
-    part.val,
+    part.val ?? "",
     ...after,
     `</${p}ser>`,
   ].join("");
@@ -256,10 +294,11 @@ export function dataSplices(
   const now: (number | string)[] = [];
   const fresh: { readonly text: string; readonly tpl: number }[] = [];
   out.series.forEach((s, order) => {
-    const part = parts(x.p, read, out, s, s.format ?? read.series[s.from ?? -1]?.values.formatCode ?? fc);
+    const code = s.format ?? read.series[s.from ?? -1]?.values.formatCode ?? fc;
+    const part = parts(x.p, read, out, s, code);
     const el = s.from === null ? undefined : read.series[s.from]?.el;
     const n = el === undefined ? looks.shift() : undefined;
-    if (el !== undefined) splices.push(...rewriteKept(t, el, x.p, part, order));
+    if (el !== undefined) splices.push(...rewriteKept(t, el, x.p, part, order, { s, fc: code, formatted: out.labelFormat !== undefined }));
     if (el !== undefined) now.push(el);
     if (n === undefined) return;
     // The labels it copies may be fixed in a format its neighbour has of its own.

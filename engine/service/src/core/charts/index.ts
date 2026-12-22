@@ -27,6 +27,7 @@ export { type BlockMove } from "./book-tables.ts";
 export {
   blockCells,
   blockOf,
+  pointsAfter,
   refsAfter,
   type Block,
   type BlockWrite,

@@ -177,6 +177,19 @@ describe("series taken out, put in and renamed", () => {
       expect(sers(file)).toEqual([silt, marl]);
       expect(rows(file).slice(1)).toEqual(["May 2 3", "June 5 1", "July 6 8"]);
     });
+
+    it("leave a point that is no number, and a cell that holds another number than its point, as they are", async () => {
+      const odd = (xml: string): string => xml.replace("<c:v>5</c:v>", "<c:v>#N/A</c:v>").replace("<c:v>8</c:v>", "<c:v>88</c:v>");
+      const file = written("Bog cells.pptx", withChartXml(new Uint8Array(readFileSync(await charted())), odd));
+      const [silt, marl] = [SILTS.replace("2 5 6", "2 #N/A 6"), MARLS.replace("3 1 8", "3 1 88")];
+      await ao("open", file);
+      await saved(file, ([p = "", ...rest]) => [p.replace("4 · 7 · 9", "4 · 7 · 8"), ...rest]);
+      expect(sers(file)).toEqual([PEATS.replace("4 7 9", "4 7 8"), silt, marl]);
+      expect(rows(file).slice(1)).toEqual(["May 4 2 3", "June 7 5 1", "July 8 6 8"]);
+      await saved(file, (l) => l.slice(1));
+      expect(sers(file)).toEqual([silt, marl]);
+      expect(rows(file).slice(1)).toEqual(["May 2 3", "June 5 1", "July 6 8"]);
+    });
   });
 });
 
