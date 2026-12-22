@@ -53,6 +53,7 @@ export { idxOf, keptColour, perPoint } from "./series-look.ts";
 export { legendSplices, LEGEND_WORDS, legendWords } from "./legend.ts";
 export { GROUPING, stackSplices } from "./stack.ts";
 export { categoryAxis, tickLabelsAt, tickLabelSplice } from "./tick-labels.ts";
+export { hourAxisSplices } from "./time-axis.ts";
 export { groundSplices, valueLabelSplices } from "./value-labels.ts";
 export { chartTextSizes, textSizeSplices, type ChartTextSize } from "./text-sizes.ts";
 export { titleWords } from "./title-words.ts";

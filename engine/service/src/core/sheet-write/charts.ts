@@ -16,6 +16,7 @@ import type {
 } from "@agentic-office/types";
 import {
   groundSplices,
+  hourAxisSplices,
   labelFormatSplices,
   legendSplices,
   newChartXml,
@@ -258,5 +259,6 @@ export function editChart(
   ];
   for (const s of seriesSplices(t, { plot, sers, from }, e, { kind, themed, labels }, plotted))
     plan.splice(chart.part, s);
+  if (e.categories?.hours === true) for (const s of hourAxisSplices(t, read)) plan.splice(chart.part, s);
   if (e.legend !== undefined) for (const s of legendSplices(t, e.legend)) plan.splice(chart.part, s);
 }

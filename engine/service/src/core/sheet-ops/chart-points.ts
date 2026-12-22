@@ -12,7 +12,7 @@ import {
 import type { NewCategories, NewPoints, NewSeries } from "../charts/index.ts";
 import { valueOf } from "../regions/grid.ts";
 import { shownText } from "../regions/shown.ts";
-import type { CellModel, WorkbookModel } from "../sml/index.ts";
+import { showsHours, type CellModel, type WorkbookModel } from "../sml/index.ts";
 import { sheetOf } from "./context.ts";
 
 export const absolute = (a: Area): string => {
@@ -71,7 +71,17 @@ export function categoriesOf(model: WorkbookModel, kind: ChartKind, r: RangeAt):
   const numbers = numbersOf(model, r);
   if (kind === "scatter") return numbers;
   const code = numbers.formatCode;
-  return { ...textsOf(model, r), ...(code === undefined ? {} : { formatCode: code }) };
+  return {
+    ...textsOf(model, r),
+    ...(code === undefined ? {} : { formatCode: code }),
+    ...(holdHours(model, r, numbers) ? { hours: true } : {}),
+  };
+}
+
+/** Whether the cells hold a part of a day, or formulas not worked out yet in a format that shows one. */
+function holdHours(model: WorkbookModel, r: RangeAt, n: NewPoints<number | null>): boolean {
+  if (n.points.some((p) => p !== null && !Number.isInteger(p))) return true;
+  return showsHours(n.formatCode ?? "General") && cellsOf(model, r).some(unworked);
 }
 
 export function seriesOf(model: WorkbookModel, s: ChartSeriesIn): NewSeries {

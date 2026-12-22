@@ -174,6 +174,12 @@ export function formatKind(code: string): NumberFormatKind {
   return toks.some((t) => t.k === "at") ? "text" : "other";
 }
 
+/** Whether a code shows a part of a day: an hour, a second, or an elapsed time. */
+export const showsHours = (code: string): boolean =>
+  (sectionsOf(code)[0]?.toks ?? []).some(
+    (t) => t.k === "elapsed" || (t.k === "date" && (t.unit === "h" || t.unit === "s")),
+  );
+
 export function renderNumber(value: CellValue, code: string, date1904: boolean): Rendered {
   switch (value.kind) {
     case "bool":
