@@ -5,9 +5,9 @@
 // or carries what the whole file is. A row beside a changed row is another thing with the same figure, a record of
 // versions says what was so then, and a line that holds the new value too tells of the change.
 import { grownIn, sameValue, type Change, type Pair, type Value } from "./changed.ts";
-import { DAY_NAMES, datesIn, dateLike, sameDate } from "./dates.ts";
+import { DAY_NAMES, datesIn, dateLike, sameDate, type DateIn } from "./dates.ts";
 import { isField, oneFact } from "./fields.ts";
-import { figureLike, figuresIn, sameFigure, stem, telling, tells } from "./figures.ts";
+import { figureLike, figuresIn, sameFigure, stem, telling, tells, type FigureIn } from "./figures.ts";
 import { holdsName, namesIn, wordsOf } from "./names.ts";
 import { labelOf, sentenceAt, type Place } from "./places.ts";
 import { quotedIn, versionRecords } from "./records.ts";
@@ -77,18 +77,59 @@ type Found = { readonly at: number; readonly text: string; readonly now: string 
 /** The old value in a place's words, in any form, with the new one in that form; null where the place lacks it. */
 type Finder = (p: Place) => Found;
 
+const FIGURES = new WeakMap<Place, readonly FigureIn[]>();
+/** A place's figures, read once: a change of many cells asks for them for each value it changed. */
+function figuresOf(p: Place): readonly FigureIn[] {
+  const read = FIGURES.get(p) ?? figuresIn(p.text);
+  FIGURES.set(p, read);
+  return read;
+}
+const DATES = new WeakMap<Place, readonly DateIn[]>();
+function datesOf(p: Place): readonly DateIn[] {
+  const read = DATES.get(p) ?? datesIn(p.text);
+  DATES.set(p, read);
+  return read;
+}
+
+/**
+ * What two values that are the same share whatever their form: a figure's number, a date's month and day; none for a
+ * name or a version, nor for a short figure with no words about it, which is the same as no other (sameFigure).
+ */
+const sharedBy = (v: Value): readonly string[] =>
+  v.k === "figure" ? (telling(v) || v.of.length > 0 ? [v.n] : []) : v.k === "date" ? v.days.map((d) => `${d.m}.${d.d ?? ""}`) : [];
+
+/** Those of `places` that can hold a change's old value, in their order: all, where it is a name or a version. */
+function holdersIn(places: readonly Place[]): (c: Change) => readonly Place[] {
+  let by: Map<string, number[]> | null = null;
+  const index = (): Map<string, number[]> => {
+    const made = new Map<string, number[]>();
+    places.forEach((p, i) => {
+      for (const k of new Set([...figuresOf(p), ...datesOf(p)].flatMap(sharedBy))) made.set(k, [...(made.get(k) ?? []), i]);
+    });
+    return made;
+  };
+  return (c) => {
+    if (c.was.k !== "figure" && c.was.k !== "date") return places;
+    by ??= index();
+    const at = new Set([c.was, ...c.pairs.map((p) => p.was)].flatMap(sharedBy).flatMap((k) => by?.get(k) ?? []));
+    return [...at].sort((a, b) => a - b).flatMap((i) => places[i] ?? []);
+  };
+}
+
 function finderOf(c: Change, before: readonly Place[]): Finder {
   const { was, now } = c;
   if (was.k === "date" && now.k === "date")
     return (p) => {
-      const d = datesIn(p.text).find((x) => sameDate(x, was));
+      const d = datesOf(p).find((x) => sameDate(x, was));
       return d === undefined ? null : { at: d.at, text: d.text, now: dateLike(now, d, was) ?? now.text };
     };
-  if (was.k === "figure" && now.k === "figure")
+  if (was.k === "figure" && now.k === "figure") {
+    const olds = new Map(c.pairs.flatMap((q) => (q.was.k === "figure" ? [[JSON.stringify([q.was.n, q.was.unit, q.was.over, q.was.of]), q.was] as const] : [])));
     return (p) => {
-      const f = figuresIn(p.text).find((x) => c.pairs.some((q) => q.was.k === "figure" && sameFigure(x, q.was)));
+      const f = figuresOf(p).find((x) => [...olds.values()].some((o) => sameFigure(x, o)));
       return f === undefined ? null : { at: f.at, text: f.text, now: figureLike(now, f) };
     };
+  }
   if (was.k === "version")
     return (p) => {
       const v = versionIn(p);
@@ -128,9 +169,9 @@ const caseLike = (now: string, form: string): string => (form === form.toUpperCa
 
 const holdsNow = (c: Change, p: Place): boolean =>
   c.now.k === "date"
-    ? datesIn(p.text).some((d) => c.now.k === "date" && sameDate(d, c.now))
+    ? datesOf(p).some((d) => c.now.k === "date" && sameDate(d, c.now))
     : c.now.k === "figure"
-      ? figuresIn(p.text).some((f) => c.now.k === "figure" && f.n === c.now.n)
+      ? figuresOf(p).some((f) => c.now.k === "figure" && f.n === c.now.n)
       : c.now.k === "version"
         ? versionIn(p)?.text === c.now.text
         : holdsName(p.text, c.now.text, "\u0000") !== null;
@@ -208,15 +249,15 @@ export function standingIn(
   const had = new Map(before.map((p) => [p.id, p]));
   const recorded = new Set([...kept, ...keeps].flatMap((r) => [...r.ids]));
   const quoted = quotedIn(after, keeps);
-  const others = unseen();
+  const [among, amongAll] = [holdersIn(after), holdersIn([...after, ...unseen()])];
   return all.flatMap((c): Standing[] => {
     if (c.row === undefined && c.pairs.every((p) => recorded.has(p.before.id))) return [];
     const find = finderOf(c, before);
-    const rivals = after.flatMap((p): Rival[] => {
+    const rivals = among(c).flatMap((p): Rival[] => {
       const at = p.kind === "row" && !recorded.has(p.id) ? find(p) : null;
       return at === null ? [] : [{ place: p, about: subjects(p, at.at, at.text) }];
     });
-    const left = [...after, ...others].flatMap((p): Left[] => {
+    const left = amongAll(c).flatMap((p): Left[] => {
       const was = p.id.startsWith("unseen") ? p : had.get(p.id);
       if (was === undefined || recorded.has(p.id) || p.computed === true) return [];
       const [stood, at] = [find(was), find(p)];
