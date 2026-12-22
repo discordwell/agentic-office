@@ -17,7 +17,7 @@ import { pieceBody, unitAt, type BodyLoc, type Unit } from "../../deck-write/uni
 import { writeCellFill } from "./cell-fill.ts";
 import { listDropped, states, type PropKey } from "./class-sites.ts";
 import { askedLook, departsFrom, setValues, type Asked } from "./look-props.ts";
-import { paragraphUnit, writeParagraph } from "./paragraphs.ts";
+import { paragraphUnit, shownBy, writeParagraph } from "./paragraphs.ts";
 import { drawnOn } from "./resolve.ts";
 import type { LookSet, Paint } from "./sets.ts";
 import { sizedSets } from "./together.ts";
@@ -323,7 +323,7 @@ export function anchorLook(
     const set = op.asSaid ? bodyDrawn(w, classed, loc, p) : classed;
     if (writeParagraph(w, loc, p, set, id, runs)) wrote = true;
     if (takenOff(w, loc, p, own)) wrote = true;
-    const look = setValues(op.asSaid ? set : own);
+    const look = setValues(shownBy(op.asSaid ? set : own, w.d.body(loc).at(p).para.items));
     if (Object.keys(look).length > 0) w.wants.push({ op: id, anchor: unit.anchor, look });
   }
   const filled =

@@ -90,8 +90,10 @@ const NewParagraphSchema: Schema<NewParagraph> = z.strictObject({
   keep: opt(z.number().int().min(1)),
 });
 const swap = z.strictObject({ expect: z.string(), to: z.string() });
+const face = opt(z.nullable(z.string().min(1)));
 const lookProps = z.strictObject({
   font: opt(z.string().min(1)),
+  fonts: opt(z.strictObject({ latin: face, eastAsia: face, complex: face })),
   sizePt: opt(z.number().positive()),
   bold: opt(z.boolean()),
   italic: opt(z.boolean()),

@@ -2,6 +2,7 @@
 // theme's, with what draws it here; letter spacing; the line spacing an autofit took off; and body text set by hand
 // under the size its placeholder gives it. Without them a reader has to look for each in the package's XML.
 import { widthsVary, type DrawStatus } from "@agentic-office/contracts";
+import { lettersIn, scriptFont, scriptsShown, type Script } from "@agentic-office/contracts/marks";
 import { layoutBody, packMetrics } from "../../core/fit/index.ts";
 import { lastParas } from "../../core/pieces/body-ways.ts";
 import { deckDepartures } from "../../core/pieces/departures.ts";
@@ -11,6 +12,7 @@ import {
   pieceAt,
   type DeckModel,
   type PieceModel,
+  type ThemeModel,
 } from "../../core/pml/index.ts";
 
 type Runs = NonNullable<PieceModel["text"]>["paragraphs"][number]["runs"];
@@ -31,15 +33,49 @@ function drawn(name: string): string {
   return `${name} (drawn here with ${by}, ${widthsSaid(a.status, by)})`;
 }
 
-function factsOf(p: PieceModel, theme: ReadonlySet<string>): string[] {
+/** Each script's face as a run holds it, and as a theme does. */
+const SLOTS: Readonly<Record<Script, readonly [run: "font" | "ea" | "cs", theme: "latin" | "ea" | "cs"]>> = {
+  latin: ["font", "latin"],
+  eastAsia: ["ea", "ea"],
+  complex: ["cs", "cs"],
+};
+type ThemeFaces = Readonly<Record<Script, ReadonlySet<string>>>;
+
+/** The theme's heading and body face for each script. */
+function themeFaces(theme: ThemeModel | undefined): ThemeFaces {
+  const of = (s: Script): ReadonlySet<string> =>
+    new Set([theme?.fonts.major, theme?.fonts.minor].flatMap((f) => f?.[SLOTS[s][1]] ?? []));
+  return { latin: of("latin"), eastAsia: of("eastAsia"), complex: of("complex") };
+}
+
+const textOf = (r: Runs[number]): string => (r.kind === "text" || r.kind === "field" ? r.text : "");
+
+/** The faces, none of the theme's, that the runs name for the letters of a script they hold. */
+function facesFor(p: PieceModel, script: Script, theme: ThemeFaces, every: boolean): string[] {
+  const names = runsOf(p).flatMap((r) => {
+    if (r.kind === "math" || (!every && lettersIn(textOf(r), script) === 0)) return [];
+    const f = r.props[SLOTS[script][0]];
+    return f !== undefined && "name" in f && !theme[script].has(f.name) ? [f.name] : [];
+  });
+  return [...new Set(names)].sort();
+}
+
+/** `font X`, the face the words are drawn in where the runs name one; for words in two scripts, each script's own. */
+function fontFacts(p: PieceModel, theme: ThemeFaces): string[] {
+  const written = scriptsShown(runsOf(p).map(textOf).join(""));
+  const scripts: readonly Script[] = written.length === 0 ? ["latin"] : written;
+  const faces = scripts.map((s) => facesFor(p, s, theme, written.length === 0));
+  const said = (names: readonly string[], s: Script): string => `${plural(names, "font")} ${names.map((n) => (s === "latin" ? drawn(n) : n)).join(", ")}`;
+  const [first = []] = faces;
+  if (faces.every((f) => f.join("|") === first.join("|"))) return first.length === 0 ? [] : [said(first, scripts[0] ?? "latin")];
+  return scripts.flatMap((s, i) => {
+    const names = faces[i] ?? [];
+    return names.length === 0 ? [] : [`${scriptFont(s).replace(/font$/u, "")}${said(names, s)}`];
+  });
+}
+
+function factsOf(p: PieceModel, theme: ThemeFaces): string[] {
   const props = runsOf(p).flatMap((r) => (r.kind === "math" ? [] : [r.props]));
-  const named = [
-    ...new Set(
-      props.flatMap((x) =>
-        x.font !== undefined && "name" in x.font && !theme.has(x.font.name) ? [x.font.name] : [],
-      ),
-    ),
-  ].sort();
   const spaced = [
     ...new Set(
       props.flatMap((x) => (x.spacing === undefined || x.spacing === 0 ? [] : [x.spacing / 100])),
@@ -48,7 +84,7 @@ function factsOf(p: PieceModel, theme: ReadonlySet<string>): string[] {
   const fit = p.text?.bodyPr.autofit;
   const cut = fit?.kind === "shrink" ? (fit.lnSpcReduction ?? 0) : 0;
   return [
-    ...(named.length === 0 ? [] : [`${plural(named, "font")} ${named.map(drawn).join(", ")}`]),
+    ...fontFacts(p, theme),
     ...(spaced.length === 0 ? [] : [`letter spacing ${spaced.join(", ")} pt`]),
     ...(cut > 0 ? [`line spacing cut ${cut}% to fit`] : []),
   ];
@@ -113,10 +149,7 @@ export function runFacts(deck: DeckModel, i: number): Map<PieceModel, string[]> 
   const out = new Map<PieceModel, string[]>();
   const slide = deck.slides[i];
   if (slide === undefined) return out;
-  const fonts = masterOf(deck, slide)?.theme.fonts;
-  const theme = new Set(
-    [fonts?.major.latin ?? "", fonts?.minor.latin ?? ""].filter((x) => x !== ""),
-  );
+  const theme = themeFaces(masterOf(deck, slide)?.theme);
   const under = underBody(deck, i);
   const visit = (ps: readonly PieceModel[]): void => {
     for (const p of ps) {

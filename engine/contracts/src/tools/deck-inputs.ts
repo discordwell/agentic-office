@@ -136,6 +136,8 @@ export interface DeckSlidesInput {
  */
 export interface DeckLookInput {
   readonly font?: string | null;
+  /** The typeface of one script's letters alone: Latin ones, East Asian ones, complex scripts' as Arabic. */
+  readonly fonts?: { readonly latin?: string | null; readonly eastAsia?: string | null; readonly complex?: string | null };
   readonly size?: number | null;
   readonly bold?: boolean;
   readonly italic?: boolean;
@@ -340,8 +342,10 @@ const themeKeys = z.strictObject({
   heading: opt(z.string()),
   body: opt(z.string()),
 });
+const face = opt(z.nullable(z.string()));
 const look = z.strictObject({
-  font: opt(z.nullable(z.string())),
+  font: face,
+  fonts: opt(z.strictObject({ latin: face, eastAsia: face, complex: face })),
   size: opt(z.nullable(z.number())),
   bold: opt(z.boolean()),
   italic: opt(z.boolean()),

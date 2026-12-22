@@ -17,6 +17,7 @@ import type {
   PieceModel,
   PlaceholderModel,
   SlideModel,
+  ThemeModel,
 } from "../pml/index.ts";
 import type { ClassInfo, ClassSet } from "./classes.ts";
 import { USES as STARTER_USES } from "../starters/pptx-layouts.ts";
@@ -273,6 +274,13 @@ export interface HeaderInput {
   readonly properties: DeckHeader["properties"];
 }
 
+/** The theme's faces for East Asian letters, where it names one. */
+function eastAsianOf({ fonts }: ThemeModel): Pick<DeckHeader["themes"][number], "eastAsia"> {
+  const [heading, body] = [fonts.major.ea, fonts.minor.ea];
+  if (heading === null && body === null) return {};
+  return { eastAsia: { ...(heading === null ? {} : { heading }), ...(body === null ? {} : { body }) } };
+}
+
 export function deckHeader(h: HeaderInput, ctx: DeckViewContext): DeckHeader {
   const { deck } = h;
   // A deck with no slide yet can take one of any master.
@@ -284,6 +292,7 @@ export function deckHeader(h: HeaderInput, ctx: DeckViewContext): DeckHeader {
     name: m.theme.name,
     heading: fontShown(m.theme.fonts.major.latin ?? "", ctx.fonts),
     body: fontShown(m.theme.fonts.minor.latin ?? "", ctx.fonts),
+    ...eastAsianOf(m.theme),
     colors: SLOTS.map((slot) => ({ slot, rgb: m.theme.colors[slot] })),
     slides: deck.slides.filter((s) => s.master === m.part).length,
   }));

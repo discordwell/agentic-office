@@ -5,6 +5,7 @@
 // body face is written as +mj-lt or +mn-lt; a face the deck does not use is font_not_in_deck unless fontAsked is
 // true, and then the receipt says what draws it here.
 import type { FontShown, RefusalReason } from "@agentic-office/contracts";
+import { sameFace, type Script } from "@agentic-office/contracts/marks";
 import type { AnchorId, ColorRef, ThemeSlot } from "@agentic-office/types";
 import { declaredFaces } from "../../pieces/faces.ts";
 import { drawColor, layoutOf, masterOf, type SlideModel } from "../../pml/index.ts";
@@ -130,6 +131,9 @@ export function resolveColour(w: LookWork, a: ColourAsk): Resolved<Paint> {
 /** Every face the deck names or draws text in, lower case. */
 export function deckFaces(w: LookWork): ReadonlySet<string> {
   const out = new Set(declaredFaces(w.state.deck));
+  for (const { theme } of w.state.deck.masters)
+    for (const f of [theme.fonts.major.ea, theme.fonts.minor.ea, theme.fonts.major.cs, theme.fonts.minor.cs])
+      if (f !== null && f !== "") out.add(f.toLowerCase());
   for (const look of w.d.classes.looks.values())
     if (look.face !== undefined) out.add(look.face.toLowerCase());
   return out;
@@ -137,6 +141,8 @@ export function deckFaces(w: LookWork): ReadonlySet<string> {
 
 export interface FontAsk {
   readonly sent: string;
+  /** Whose letters take the face; absent: Latin ones. */
+  readonly script?: Script;
   readonly field: string;
   readonly slide: SlideModel;
   readonly anchor: AnchorId | null;
@@ -145,18 +151,31 @@ export interface FontAsk {
   readonly call: (face: string | null) => CorrectedCall;
 }
 
+/** Each script's face as a theme holds it and as a run names the theme's. */
+const THEMED: Readonly<Record<Script, readonly [slot: "latin" | "ea" | "cs", suffix: string]>> = {
+  latin: ["latin", "lt"],
+  eastAsia: ["ea", "ea"],
+  complex: ["cs", "cs"],
+};
+
+/** The theme's own of a face for a script's letters, +mj-ea or +mn-ea say; null where the theme names another. */
+function themeFace(w: LookWork, slide: SlideModel, name: string, script: Script): string | null {
+  const fonts = masterOf(w.state.deck, slide)?.theme.fonts;
+  const [slot, suffix] = THEMED[script];
+  if (sameFace(fonts?.major[slot] ?? "", name)) return `+mj-${suffix}`;
+  return sameFace(fonts?.minor[slot] ?? "", name) ? `+mn-${suffix}` : null;
+}
+
+/** What letters of `script` take where `latin` is the face set for all: the theme's for the theme's, else that face. */
+export const besideLatin = (w: LookWork, slide: SlideModel, latin: string, script: Script): string =>
+  latin.startsWith("+") ? latin.replace(/lt$/u, THEMED[script][1]) : (themeFace(w, slide, latin, script) ?? latin);
+
 /** The face as written: +mj-lt or +mn-lt for the theme's, else the name. */
 export function resolveFont(w: LookWork, a: FontAsk): Resolved<string> {
-  if (a.sent === "+heading") return { ok: true, value: "+mj-lt" };
-  if (a.sent === "+body") return { ok: true, value: "+mn-lt" };
-  const fonts = masterOf(w.state.deck, a.slide)?.theme.fonts;
-  const lower = a.sent.toLowerCase();
-  const theme =
-    fonts?.major.latin?.toLowerCase() === lower
-      ? "+mj-lt"
-      : fonts?.minor.latin?.toLowerCase() === lower
-        ? "+mn-lt"
-        : null;
+  const script = a.script ?? "latin";
+  if (a.sent === "+heading") return { ok: true, value: `+mj-${THEMED[script][1]}` };
+  if (a.sent === "+body") return { ok: true, value: `+mn-${THEMED[script][1]}` };
+  const theme = themeFace(w, a.slide, a.sent, script);
   if (theme !== null && w.ctx.classes) {
     w.facts.notes.push({
       note: "deck_repaired",

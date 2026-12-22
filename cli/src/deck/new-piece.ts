@@ -6,12 +6,12 @@ import { change, q, type Change, type Problem } from "./change.ts";
 import { noSize, TEXT_SIZE } from "./text-size.ts";
 import { colourOf, fillIn, fillNamed, INK, namesColours, namesInk, noColour, TWO_WORDS, WORDS_ON } from "./diff-colours.ts";
 import { outlineChanges } from "./diff-outline.ts";
-import { isMeasured, newFactWhy } from "./facts.ts";
+import { FONT_KINDS, isMeasured, newFactWhy } from "./facts.ts";
 import { noColon } from "./last-words.ts";
 import { untaken } from "./untaken.ts";
 import { asksPara, PARA_KEYS, PARA_LOOKS } from "./para-looks.ts";
 import { linkChanges, linkIn } from "./piece-link.ts";
-import { fontSet, fontTyped, isFont } from "./piece-font.ts";
+import { fontSet, fontsTyped, isFont, pieceWords } from "./piece-font.ts";
 
 /** The key a new piece is known by until its add has made it: its line in the agent's file. */
 export const pieceKey = (file: string, line: number): string => `${line}@${file}`;
@@ -89,10 +89,9 @@ export const newLink = (at: NewPieceAt, line: Change["at"], p: PieceNode, had = 
   );
 
 /** A new piece's `font X`, set once it is made, `of` its name; none without one. */
-export function newFont(at: NewPieceAt, line: Change["at"], facts: readonly string[], problems: Problem[], of = "its"): Change[] {
-  const fact = fontTyped(facts);
-  const to = { anchor: pieceToken(at.key), expect: nameToken(at.key), slide: at.slide, after: at.key, of };
-  return fact === undefined ? [] : fontSet(line, to, fact, problems);
+export function newFont(at: NewPieceAt, line: Change["at"], p: PieceNode, problems: Problem[], of = "its"): Change[] {
+  const to = { anchor: pieceToken(at.key), expect: nameToken(at.key), slide: at.slide, after: at.key, of, words: pieceWords(p) };
+  return fontsTyped(p.facts).flatMap((f) => fontSet(line, to, f, problems));
 }
 
 /** A new piece's alignment and spacing, set once it is made, `of` its name; none without one. */
@@ -211,7 +210,7 @@ function boxedAt(at: NewPieceAt, line: Change["at"], b: InchBox, of: string): Ch
 }
 
 /** The kinds of fact a new line of words takes (facts.ts). */
-const NEW_WORDS = ["size", "font", "words", "alignment", "line spacing", "space before", "space after"];
+const NEW_WORDS = ["size", ...FONT_KINDS, "words", "alignment", "line spacing", "space before", "space after"];
 
 /**
  * What a placeholder's new line gives it beside its words, set once a new slide's add has written them: its size, its
@@ -235,7 +234,7 @@ export function placeFacts(
   const box = p.box === null ? [] : boxedAt(at, line, p.box, p.label);
   if (empty || whys.includes(TWO_WORDS)) return box;
   const set = boxColours(worded, behind, line, problems);
-  return [...boxSize(at, p, problems, p.label), ...newFont(at, line, p.facts, problems, p.label), ...newParas(at, line, p.facts, problems, p.label), ...(set === null ? [] : coloured(at, line, set, p.label)), ...box];
+  return [...boxSize(at, p, problems, p.label), ...newFont(at, line, p, problems, p.label), ...newParas(at, line, p.facts, problems, p.label), ...(set === null ? [] : coloured(at, line, set, p.label)), ...box];
 }
 
 /**
@@ -282,7 +281,7 @@ export function boxFacts(
   const outline = outlineChanges(where, target, { ...p, facts: [] }, p, found).map((x) => ({ ...x, after: at.key }));
   problems.push(...found);
   if (found.length > 0) return null;
-  return [...boxSize(at, p, problems), ...newFont(at, where, p.facts, problems), ...newParas(at, where, p.facts, problems), ...coloured(at, where, set, "its"), ...outline, ...newLink(at, where, p)];
+  return [...boxSize(at, p, problems), ...newFont(at, where, p, problems), ...newParas(at, where, p.facts, problems), ...coloured(at, where, set, "its"), ...outline, ...newLink(at, where, p)];
 }
 
 /**

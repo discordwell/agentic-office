@@ -18,7 +18,7 @@ const SIZE = new RegExp(`^text ${N}(?: ?[–-] ?${N})? pt$`, "u");
 const SHOWN: readonly RegExp[] = [
   new RegExp(`^fits(?:, ${N} in free)?$`, "u"),
   new RegExp(`^inset(?:(?: [ltrb] ${N})+| 0) in$`, "u"),
-  new RegExp(`^fonts? ${FACE}(?:, ${FACE})*$`, "u"),
+  new RegExp(`^(?:(?:Latin|East Asian|complex script) )?fonts? ${FACE}(?:, ${FACE})*$`, "u"),
   new RegExp(`^letter spacing -?${N}(?:, -?${N})* pt$`, "u"),
   /^autofit off$/u,
 ];

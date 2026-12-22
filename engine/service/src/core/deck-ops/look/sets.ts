@@ -2,6 +2,7 @@
 // so the chain gives it. One set applies to a run's a:rPr or a:endParaRPr, a list level's a:defRPr, and a paragraph's
 // a:pPr or a list level's a:lvlNpPr, each rewritten with every attribute and child it does not set kept, a new one
 // where the schema's order puts it.
+import type { Script } from "@agentic-office/contracts/marks";
 import { A } from "../../pml/xml.ts";
 import {
   BULLETS,
@@ -30,6 +31,9 @@ export interface RunSet {
   readonly color?: Paint | null;
   /** A face name, or +mj-lt and +mn-lt. */
   readonly latin?: string | null;
+  /** The face of East Asian letters and of complex scripts' ones, written only on words that hold such letters. */
+  readonly ea?: string | null;
+  readonly cs?: string | null;
 }
 export interface ParaSet {
   /** "l", "ctr", "r", "just". */
@@ -65,18 +69,37 @@ export function paintXml(pfx: string, c: Paint): string {
 
 const FACES = ["ea", "cs", "sym"] as const;
 
+const faceIn = (rPr: El, local: string): string | undefined =>
+  /\btypeface="([^"]*)"/u.exec(rPr.kids.find((x) => x.local === local)?.xml ?? "")?.[1];
+
 /** The faces a run gives other scripts that are its a:latin's. */
 function alikeFaces(rPr: El): string[] {
-  const face = (local: string): string | undefined =>
-    /\btypeface="([^"]*)"/u.exec(rPr.kids.find((x) => x.local === local)?.xml ?? "")?.[1];
-  const own = face("latin");
-  return own === undefined ? [] : FACES.filter((s) => face(s) === own);
+  const own = faceIn(rPr, "latin");
+  return own === undefined ? [] : FACES.filter((s) => faceIn(rPr, s) === own);
 }
+
+/** Whether a run whose words hold no Latin letter has a face of its own for them, which a face set on its words leaves. */
+const latinApart = (rPr: El, scripts: readonly Script[]): boolean =>
+  !scripts.includes("latin") &&
+  faceIn(rPr, "latin") !== undefined &&
+  SLOTS.every(([local, script]) => !scripts.includes(script) || faceIn(rPr, local) !== faceIn(rPr, "latin"));
 
 const flag = (v: boolean): string => (v ? "1" : "0");
 
-/** A run's properties, or a list level's a:defRPr, with the set's run values stated or dropped. */
-export function setRun(rPr: El, s: RunSet, pfx: string): El {
+/** The slots a set gives a face beside a:latin, and the script whose letters each draws. */
+const SLOTS = [
+  ["ea", "eastAsia"],
+  ["cs", "complex"],
+] as const;
+
+const faceKid = (pfx: string, local: string, name: string | null): { local: string; xml: string } | null =>
+  name === null ? null : { local, xml: `<${pfx}${local} typeface="${name.replace(/"/gu, "&quot;")}"/>` };
+
+/**
+ * A run's properties, or a list level's a:defRPr, with the set's run values stated or dropped. `scripts`: those its
+ * words are written in, each drawn in a face of its own.
+ */
+export function setRun(rPr: El, s: RunSet, pfx: string, scripts: readonly Script[] = ["latin"]): El {
   let out = rPr;
   if (s.sz !== undefined) out = withAttr(out, "sz", s.sz === null ? null : String(s.sz), RPR_ATTRS);
   if (s.b !== undefined) out = withAttr(out, "b", s.b === null ? null : flag(s.b), RPR_ATTRS);
@@ -92,16 +115,18 @@ export function setRun(rPr: El, s: RunSet, pfx: string): El {
       RPR_KIDS,
     );
   // A face taken off goes from every script the run gives it, as an editor writes one face for all.
-  if (s.latin !== undefined)
+  if (s.latin !== undefined && !latinApart(out, scripts))
     out = withKid(
       out,
       s.latin === null ? ["latin", ...alikeFaces(out)] : ["latin"],
       A,
-      s.latin === null
-        ? null
-        : { local: "latin", xml: `<${pfx}latin typeface="${s.latin.replace(/"/gu, "&quot;")}"/>` },
+      faceKid(pfx, "latin", s.latin),
       RPR_KIDS,
     );
+  for (const [local, script] of SLOTS) {
+    const name = s[local];
+    if (name !== undefined && scripts.includes(script)) out = withKid(out, [local], A, faceKid(pfx, local, name), RPR_KIDS);
+  }
   return out;
 }
 

@@ -13,6 +13,7 @@
 // figures from no class's alignment (table-looks.ts). A departure names its unit by slide and path here; the
 // projection gives it its anchor.
 import type { ColorRef, DeckDeparture, ThemeSlot } from "@agentic-office/contracts";
+import { scriptsShown } from "@agentic-office/contracts/marks";
 import type { AnchorId, SlideKey } from "@agentic-office/types";
 import type { DeckModel, PieceModel, SlideModel } from "../pml/index.ts";
 import { onOwnFill, textClasses, type ClassInfo, type ClassSet } from "./classes.ts";
@@ -20,7 +21,7 @@ import { declaredFaces } from "./faces.ts";
 import { houseFaces, type HouseFaces } from "./house-faces.ts";
 import { alignWord, bulletWord } from "./labels.ts";
 import { LOOK_PROPS, valueKey, type Look, type LookProp } from "./looks.ts";
-import { hasText, type Member } from "./members.ts";
+import { hasText, paragraphText, type Member } from "./members.ts";
 import { departsFrom, placeClasses } from "./places.ts";
 import { departingLook, tableDeparts } from "./table-looks.ts";
 import { HABIT_MIN_SLIDES, HABIT_SHARE } from "./thresholds.ts";
@@ -123,9 +124,12 @@ function memberDepartures(
   // Words on their own piece's fill are coloured and set for that fill, as a card's are: they are judged against it
   // (a contrast too low to read is the folder's ⚑), not against the class's colour and alignment.
   const card = onOwnFill(m);
+  // The face compared is that of Latin letters, which draws no word of another script.
+  const scripts = scriptsShown(paragraphText(m.para));
+  const faced = scripts.length === 0 || scripts.includes("latin");
   for (const prop of LOOK_PROPS) {
     const want = klass.value[prop];
-    if (want === undefined || look[prop] === undefined) continue;
+    if (want === undefined || look[prop] === undefined || (prop === "face" && !faced)) continue;
     if (card && (prop === "align" || (prop === "color" && themed(look[prop].rgb, klass)))) continue;
     if ((prop === "bold" || prop === "italic") && look[prop] === true && !title) continue;
     const own = m.role === "text" && OWN_OF_FREE_TEXT.has(prop);

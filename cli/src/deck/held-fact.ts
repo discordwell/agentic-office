@@ -4,7 +4,7 @@ import { isLines, widthsFact } from "@agentic-office/service/ao/deck";
 import type { Change } from "./change.ts";
 import { linesSet } from "./diff-table-lines.ts";
 import { PARA_LOOKS, type ParaLook } from "./para-looks.ts";
-import { faceSet, isFont, showsFace } from "./piece-font.ts";
+import { draws, fontOf, isFont, showsFont } from "./piece-font.ts";
 import { linkSet } from "./piece-link.ts";
 import { sizesIn, sizeText } from "./text-size.ts";
 
@@ -44,8 +44,8 @@ const sizeSet = (pt: number, upTo: unknown): FactSet =>
 /** The fact a size, a typeface, an alignment, a spacing, a table's widths or a link sets, as the piece's line shows it. */
 export function factSet(c: Change): FactSet | undefined {
   const link = linkSet(c);
-  const face = faceSet(c);
-  if (face !== null) return { key: "font", is: isFont, shows: (fact) => isFont(fact) && showsFace(fact, face) };
+  const font = fontOf(c);
+  if (font !== null) return { key: "font", is: (fact) => draws(fact, font.whose), shows: (fact) => isFont(fact) && showsFont(fact, font) };
   if (link !== null) return link === "" ? undefined : exactly(`link ${link}`);
   const { set, widths, size, upTo } = c.op;
   if (c.tool === "deck.style" && typeof set === "object" && set !== null && "size" in set && set.size !== null) {

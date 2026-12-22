@@ -329,8 +329,10 @@ export interface AddDrawing {
 /** Colours are a ColorRef, written as sent, or six hex digits. */
 /** A font, size, colour or alignment of null takes the unit's own off, so its layout's shows again. */
 export interface LookProps {
-  /** "+heading", "+body", or a face the deck uses. */
+  /** "+heading", "+body", or a face the deck uses: that of every letter the words hold (FormatRuns.fonts). */
   readonly font?: string | null;
+  /** The face of the letters of one script alone, over `font`. */
+  readonly fonts?: { readonly latin?: string | null; readonly eastAsia?: string | null; readonly complex?: string | null };
   readonly sizePt?: number | null;
   readonly bold?: boolean;
   readonly italic?: boolean;

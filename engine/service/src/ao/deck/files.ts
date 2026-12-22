@@ -112,6 +112,12 @@ content: chart column
 const unbulleted = (places: readonly string[] = []): string =>
   places.length === 0 ? "" : ` · no bullets in its ${places.join(", ")}`;
 
+/** The theme's fonts for East Asian letters after its others, where it names one. */
+const eastAsian = (f: { readonly heading?: string; readonly body?: string } = {}): string =>
+  [["heading", f.heading] as const, ["body", f.body] as const]
+    .flatMap(([k, name]) => (name === undefined ? [] : [` · East Asian ${k} font ${name}`]))
+    .join("");
+
 export function themeText(x: FolderDeck): string {
   const h = x.header;
   const lines: string[] = [
@@ -122,7 +128,7 @@ export function themeText(x: FolderDeck): string {
       h.themes.length > 1 ? ` (master "${t.master}", ${plural(t.slides, "slide")})` : "";
     lines.push(
       "",
-      `theme "${t.name}"${master}: heading font ${face(t.heading)} · body font ${face(t.body)}`,
+      `theme "${t.name}"${master}: heading font ${face(t.heading)} · body font ${face(t.body)}${eastAsian(t.eastAsia)}`,
       `colours: ${t.colors.map((c) => `${c.slot} ${c.rgb}`).join(" · ")}`,
     );
   }

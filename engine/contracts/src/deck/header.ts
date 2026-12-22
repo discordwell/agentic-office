@@ -29,6 +29,8 @@ export interface DeckHeader {
     readonly name: string;
     readonly heading: FontShown;
     readonly body: FontShown;
+    /** The theme's faces for East Asian letters, where it names one. */
+    readonly eastAsia?: { readonly heading?: string; readonly body?: string };
     readonly colors: readonly { readonly slot: ThemeSlot; readonly rgb: string }[];
     readonly slides: number;
   }[];
@@ -123,6 +125,7 @@ export const DeckHeaderSchema: Schema<DeckHeader> = z.strictObject({
       name: z.string(),
       heading: FontShownSchema,
       body: FontShownSchema,
+      eastAsia: z.exactOptional(z.strictObject({ heading: z.exactOptional(z.string()), body: z.exactOptional(z.string()) })),
       colors: z.array(z.strictObject({ slot: ThemeSlotSchema, rgb: z.string() })),
       slides: n,
     }),

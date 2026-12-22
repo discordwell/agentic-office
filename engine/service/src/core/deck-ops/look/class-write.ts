@@ -36,7 +36,7 @@ const PROP: Readonly<Record<PropKey | "u", LookProp | null>> = {
   spcAft: null,
   u: null,
 };
-const RUN_KEYS = new Set(["latin", "sz", "b", "i", "u", "color"]);
+const RUN_KEYS = new Set(["latin", "ea", "cs", "sz", "b", "i", "u", "color"]);
 
 const one = (key: string, value: unknown): LookSet =>
   RUN_KEYS.has(key) ? { run: { [key]: value }, para: {} } : { run: {}, para: { [key]: value } };

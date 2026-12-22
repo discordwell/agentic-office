@@ -3,11 +3,12 @@
 // class compares the set by its own values: a colour by its reference, a face by its theme reference or its name, so
 // a set equal to a class's look departs from nothing. A value of null takes the unit's own off.
 import type { ClassLook, RefusalReason } from "@agentic-office/contracts";
+import { SCRIPTS, type Script } from "@agentic-office/contracts/marks";
 import type { AnchorId, ColorRef, LookProps } from "@agentic-office/types";
 import { numberingOf } from "../../deck-write/numbering.ts";
 import type { Look } from "../../pieces/looks.ts";
 import type { SlideModel } from "../../pml/index.ts";
-import { resolveColour, resolveFont, type Resolved } from "./resolve.ts";
+import { besideLatin, resolveColour, resolveFont, type Resolved } from "./resolve.ts";
 import type { LookSet, Paint, ParaSet, RunSet } from "./sets.ts";
 import type { LookWork } from "./work.ts";
 
@@ -56,22 +57,45 @@ export interface Where {
   readonly call: (change: Record<string, unknown>) => CorrectedCall;
 }
 
-export function askedLook(w: LookWork, props: LookProps, at: Where): Resolved<Asked> {
-  const run: { -readonly [K in keyof RunSet]: RunSet[K] } = {};
-  const para: { -readonly [K in keyof ParaSet]: ParaSet[K] } = {};
-  if (props.font === null) run.latin = null;
-  else if (props.font !== undefined) {
-    const f = resolveFont(w, {
-      sent: props.font,
-      field: `${at.field}.font`,
+const SLOT_OF: Readonly<Record<Script, "latin" | "ea" | "cs">> = { latin: "latin", eastAsia: "ea", complex: "cs" };
+
+/** The face each slot takes: `font` that of every script's letters, `fonts` that of one's over it. */
+function facesAsked(w: LookWork, props: LookProps, at: Where): Resolved<Pick<RunSet, "latin" | "ea" | "cs">> {
+  const out: { latin?: string | null; ea?: string | null; cs?: string | null } = {};
+  const ask = (sent: string, script: Script, field: string, change: (face: string) => Record<string, unknown>): Resolved<string> =>
+    resolveFont(w, {
+      sent,
+      script,
+      field: `${at.field}.${field}`,
       slide: at.slide,
       anchor: at.anchor,
       fontAsked: at.fontAsked,
-      call: (face) => at.call(face === null ? { fontAsked: true } : { font: face }),
+      call: (face) => at.call(face === null ? { fontAsked: true } : change(face)),
     });
+  if (props.font === null) Object.assign(out, { latin: null, ea: null, cs: null });
+  else if (props.font !== undefined) {
+    const f = ask(props.font, "latin", "font", (face) => ({ font: face }));
     if (!f.ok) return f;
-    run.latin = f.value;
+    out.latin = f.value;
+    for (const script of ["eastAsia", "complex"] as const) out[SLOT_OF[script]] = besideLatin(w, at.slide, f.value, script);
   }
+  for (const script of SCRIPTS) {
+    const sent = props.fonts?.[script];
+    if (sent === undefined) continue;
+    const f: Resolved<string | null> =
+      sent === null ? { ok: true, value: null } : ask(sent, script, `fonts.${script}`, (face) => ({ fonts: { ...props.fonts, [script]: face } }));
+    if (!f.ok) return f;
+    out[SLOT_OF[script]] = f.value;
+  }
+  return { ok: true, value: out };
+}
+
+export function askedLook(w: LookWork, props: LookProps, at: Where): Resolved<Asked> {
+  const run: { -readonly [K in keyof RunSet]: RunSet[K] } = {};
+  const para: { -readonly [K in keyof ParaSet]: ParaSet[K] } = {};
+  const faces = facesAsked(w, props, at);
+  if (!faces.ok) return faces;
+  Object.assign(run, faces.value);
   if (props.sizePt !== undefined) run.sz = props.sizePt === null ? null : Math.round(props.sizePt * 100);
   if (props.bold !== undefined) run.b = props.bold;
   if (props.italic !== undefined) run.i = props.italic;

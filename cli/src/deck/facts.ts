@@ -3,6 +3,7 @@
 // to what writes it or is refused by name, and one no row here knows is refused too, so none is passed over in silence.
 // A fact ao works out (a fit, where words are drawn) asks nothing, and is named only where the line asks nothing else,
 // as it comes with a line copied or typed from an older layout.
+import { scriptFont, SCRIPTS } from "@agentic-office/contracts/marks";
 import type { PieceNode } from "@agentic-office/service/ao/deck";
 import { IS_WAY } from "./arrow-points.ts";
 import { isConnector } from "./arrows.ts";
@@ -38,6 +39,9 @@ const PARAS = {
 const LINES_OF = "a save changes no other piece's outline";
 const OWN_LINES = "each piece of a group has a line of its own under it: write it there";
 
+/** A typeface of all the words, or of one script's letters. */
+const FONTS = { on: ["words"], instead: "", table: "whose words keep the typeface they have: take it off the line" } as const;
+
 const FACTS: readonly FactKind[] = [
   // Where ink lies, before the colours: `words over …` and `words drawn at …` name no colour.
   { kind: "ink", is: /^(?:words (?:drawn|over|under|run|\d+\.\d+ in above) |drawn |with a line more, |line breaks unsure here)/u, ...MEASURED },
@@ -65,7 +69,8 @@ const FACTS: readonly FactKind[] = [
   { kind: "table style", is: /^(?:table style |no table style$)/u, instead: "a save keeps a table's style: give its cells their look with `cell fills row 1 accent1` and `cell text row 1 RRGGBB`" },
   { kind: "merged cells", is: /^merged cells /u, instead: "a save merges no cells and parts none" },
   { kind: "inset", is: /^inset [lrtb\d]/u, instead: "a save does not change a box's inset. For more room write a larger w on its line, a smaller `text N pt`, or fewer words" },
-  { kind: "font", is: /^fonts? /u, on: ["words"], form: "font …", instead: "", table: "whose words keep the typeface they have: take it off the line" },
+  { kind: "font", is: /^fonts? /iu, form: "font …", ...FONTS },
+  ...SCRIPTS.map((s) => ({ kind: scriptFont(s), is: new RegExp(`^${scriptFont(s)}s? `, "iu"), form: `${scriptFont(s)} …`, ...FONTS })),
   { kind: "letter spacing", is: /^letter spacing /u, instead: "a save does not change the space between letters" },
   { kind: "line spacing cut", is: /^line spacing cut /u, instead: "it goes with the shrink a `⚑ shrunk to` line names" },
   { kind: "autofit", is: /^(?:autofit off$|shrinks text to fit)/u, instead: "a save does not change how a box fits its text: write a `text N pt` or an h that holds the words" },
@@ -79,6 +84,9 @@ const FACTS: readonly FactKind[] = [
   { kind: "kept", is: /^(?:kept as is\b|read only$|linked, not embedded$|cropped to |WordArt$|vertical text$)/u, instead: "it says what the file holds, and no save changes it" },
   { kind: "unseen", is: /^(?:draws nothing\b|wholly off the slide\b|text under \d+ pt$|text in its own fill colour$)/u, ...MEASURED },
 ];
+
+/** The kinds that name a typeface: of all the words, and of one script's letters. */
+export const FONT_KINDS: readonly string[] = ["font", ...SCRIPTS.map((s) => scriptFont(s))];
 
 /** The kinds of fact a save writes. */
 export const WRITTEN: readonly string[] = FACTS.filter((k) => k.on !== undefined).map((k) => k.kind);
@@ -129,7 +137,7 @@ function whyOf(f: string, k: FactKind | null, holder: Holder, shown: boolean): s
     return k.table !== undefined
       ? `${q(f)} is not a table's, ${k.table}`
       : `${q(f)} is not a table's, whose colours are its cells': write \`cell text row 2 RRGGBB\` and \`cell fills row 2 accent1\` on its line, or a cell's by its anchor`;
-  if (k.kind === "font") return `${q(f)} is set on a line of words, a text box's or a placeholder's: take it off this one`;
+  if (FONT_KINDS.includes(k.kind)) return `${q(f)} is set on a line of words, a text box's or a placeholder's: take it off this one`;
   if (holder !== "words" || k.instead === "") return `${q(f)} is nothing a ${holder} has: take it off the line`;
   return `${q(f)} is ${k.on.includes("connector") ? "an arrow" : "a table"}'s: ${k.instead}`;
 }

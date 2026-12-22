@@ -15,7 +15,8 @@ export function ownFacts(facts: readonly string[], above: PieceNode): { readonly
   return { set: own.filter((f) => isWrittenOn(f, above)), other: own.filter((f) => !isWrittenOn(f, above)) };
 }
 
-/** The steps that set `set`, of a line's `facts`, on the copy of `above` made at `p`; null where one names no value. */
+/** The steps that set `set`, of a line's `facts`, on the copy of `above` made at `p`; null where one names no value.
+ *  `words`: the piece as typed, whose own words a typeface is set on. */
 export function ownLook(
   p: NewPieceAt,
   at: At,
@@ -23,6 +24,7 @@ export function ownLook(
   above: PieceNode,
   facts: readonly string[],
   problems: Problem[],
+  words: PieceNode = above,
 ): Change[] | null {
   const { set } = ownFacts(facts, above);
   const target = { anchor: pieceToken(p.key), expect: nameToken(p.key), slide: p.slide };
@@ -30,7 +32,7 @@ export function ownLook(
   const now = { ...above, facts: set };
   const out = [
     ...boxSize(p, now, found),
-    ...newFont(p, at, set, found),
+    ...newFont(p, at, { ...words, facts: set }, found),
     ...newParas(p, at, set, found),
     ...newLink(p, at, { ...above, facts }, linkIn(above.facts)),
     ...(set.some(namesColours)

@@ -3,6 +3,7 @@
 // paragraph takes its class's value from the chain; the look its a:pPr states for its text takes the value as its runs
 // do, or a dropped one would still show. Proofing marks go from the runs a write rewrites, as deck-write's
 // writes drop them.
+import { scriptsIn, type Script } from "@agentic-office/contracts/marks";
 import type { AnchorId, DeckNodeKind, OpId } from "@agentic-office/types";
 import { bulletIndents, numberedIndents } from "../../deck-write/bullet-off.ts";
 import { attrOf, newEl, RPR_ATTRS, withAttr, writeEl, type El } from "../../deck-write/el.ts";
@@ -13,6 +14,14 @@ import { paragraphAnchor, type BodyLoc } from "../../deck-write/units.ts";
 import { proofed } from "../../deck-write/words.ts";
 import { setPara, setRun, type LookSet, type RunSet } from "./sets.ts";
 import type { LookWork } from "./work.ts";
+
+const scriptsOf = (items: readonly Item[]): Script[] => scriptsIn(items.map((x) => x.text).join(""));
+
+/** The set less the face of Latin letters where the words hold none, as nothing then shows it. */
+export function shownBy(set: LookSet, items: readonly Item[]): LookSet {
+  const { latin: _latin, ...run } = set.run;
+  return scriptsOf(items).includes("latin") ? set : { ...set, run };
+}
 
 /** A new end mark for a paragraph of these items that states none, in the language of its last run naming one. */
 function endOf(items: readonly Item[], pfx: string): El {
@@ -25,9 +34,9 @@ function endOf(items: readonly Item[], pfx: string): El {
 }
 
 /** The look a paragraph's a:pPr states for its text with the set's run values; `def` itself where it stays as it was. */
-function defWith(def: El | null, set: LookSet, pfx: string): El | null {
+function defWith(def: El | null, set: LookSet, pfx: string, scripts: readonly Script[]): El | null {
   if (def === null) return null;
-  const now = setRun(def, set.run, pfx);
+  const now = setRun(def, set.run, pfx, scripts);
   if (writeEl(now) === writeEl(def)) return def;
   return now.attrs.length === 0 && now.kids.length === 0 ? null : now;
 }
@@ -38,6 +47,7 @@ function defWith(def: El | null, set: LookSet, pfx: string): El | null {
  */
 export function withSet(para: Para, set: LookSet, sizes: readonly number[] | null = null): Para | null {
   const pfx = para.pfx;
+  const scripts = scriptsOf(para.items);
   let changed = false;
   const last = sizes?.at(-1);
   const runAt = (k: number | null): RunSet => {
@@ -51,14 +61,14 @@ export function withSet(para: Para, set: LookSet, sizes: readonly number[] | nul
     if (x.kind === "atom") {
       if (x.props === undefined) return x;
       const was = x.props.rPr ?? newEl(`${pfx}rPr`);
-      const now = setRun(was, run, pfx);
+      const now = setRun(was, run, pfx, scripts);
       if (writeEl(now) === writeEl(was)) return x;
       changed = true;
       const raw = `${x.props.before}${writeEl(now)}${x.props.after}`;
       return { ...x, raw, props: { ...x.props, rPr: now } };
     }
     const before = x.rPr ?? newEl(`${pfx}rPr`);
-    const after = setRun(before, run, pfx);
+    const after = setRun(before, run, pfx, scriptsIn(x.text));
     if (writeEl(after) === writeEl(before)) return x;
     changed = true;
     const rPr = proofed(after);
@@ -73,13 +83,13 @@ export function withSet(para: Para, set: LookSet, sizes: readonly number[] | nul
   const atEnd = runAt(null);
   let end = para.end ?? (typeof atEnd.sz === "number" ? endOf(para.items, pfx) : null);
   if (end !== null && Object.keys(atEnd).length > 0) {
-    const now = setRun(end, atEnd, pfx);
+    const now = setRun(end, atEnd, pfx, scripts);
     if (para.end === null || writeEl(now) !== writeEl(end)) {
       changed = true;
       end = now;
     }
   }
-  const def = defWith(para.def, set, pfx);
+  const def = defWith(para.def, set, pfx, scripts);
   if (def !== para.def) changed = true;
   let pPr = para.pPr;
   if (Object.keys(set.para).length > 0) {

@@ -12,7 +12,7 @@ import type { SlideFit } from "./drawn.ts";
 import { isMeasured } from "./facts.ts";
 import { PARA_KEYS, PARA_LOOKS, paraFact, type ParaLook } from "./para-looks.ts";
 import type { Layout } from "./folder.ts";
-import { faceSet, showsFace, themeFonts } from "./piece-font.ts";
+import { fontOf, showsFont, themeFonts } from "./piece-font.ts";
 import { linkSet } from "./piece-link.ts";
 import { putsBack } from "./put-back.ts";
 
@@ -20,7 +20,7 @@ import { putsBack } from "./put-back.ts";
 export type Own = "size" | "font" | ParaLook;
 const OWN: Readonly<Record<Own, RegExp>> = {
   size: /^text \d/u,
-  font: /^fonts? /u,
+  font: /^(?:(?:Latin|East Asian|complex script) )?fonts? /iu,
   align: PARA_LOOKS.align.is,
   lineSpacing: PARA_LOOKS.lineSpacing.is,
   spaceBefore: PARA_LOOKS.spaceBefore.is,
@@ -116,6 +116,9 @@ function paraTold(c: Change, disk: Pick<Layout, "paras">): Change | undefined {
   return same ? { ...c, what: `${c.what}, as its layout has it, so its line states none` } : c;
 }
 
+/** Whether a set takes one script's typeface off. */
+const takesOff = (fonts: unknown): boolean => typeof fonts === "object" && fonts !== null && Object.values(fonts).includes(null);
+
 /** Written changes of a piece's own look, each told with what its layout gives the piece now that it states none. */
 export function ownTold(written: readonly Change[], disk: Pick<Layout, "sizes" | "paras" | "files">): readonly Change[] {
   const theme = themeFonts(disk.files.get("theme.md")?.text ?? "");
@@ -123,9 +126,9 @@ export function ownTold(written: readonly Change[], disk: Pick<Layout, "sizes" |
     const para = paraTold(c, disk);
     if (para !== undefined) return para;
     const [set, given] = [setOf(c), givenSize(disk, c.anchors[0])];
-    const face = faceSet(c);
-    if (face !== null && theme.some((f) => showsFace(f, face))) return { ...c, what: `${c.what}, the theme's, so its line states none` };
-    if (set.font === null) return { ...c, what: `${c.what}: the font the deck gives it holds now` };
+    const font = fontOf(c);
+    if (font !== null && theme.some((f) => showsFont(f, font))) return { ...c, what: `${c.what}, the theme's, so its line states none` };
+    if (set.font === null || takesOff(set.fonts)) return { ...c, what: `${c.what}: the font the deck gives it holds now` };
     if (set.size === null)
       return { ...c, what: `${c.what}: its layout's ${given === null ? "sizes hold" : `${given} pt holds`} now` };
     if (given === null || set.size !== given) return c;
