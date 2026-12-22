@@ -50,6 +50,6 @@ describe("a drop-down list that reads a name's cells", () => {
     const cells = "takes one of: Lichen, Clubmoss, Reeds (from Spores!A2:A5)";
     writeFileSync(path, text.replace(was, cells));
     expect((await savedByCommand(file)).exit).toBe(0);
-    expect(listOf(file)).toBe("Spores!A2:A5");
+    expect(listOf(file)).toBe("Spores!$A$2:$A$5");
   });
 });
