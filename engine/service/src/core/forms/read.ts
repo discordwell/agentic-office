@@ -34,18 +34,29 @@ const digits = /^[^\p{L}]*\d{1,3}(?:\s*\/\s*\d{1,3})?[^\p{L}\d]*$/u;
 const letters = (s: Seen): number => (s.look?.words.match(/\p{L}/gu) ?? []).length;
 const DATE = /^\W*(?:\d{1,2}[./ -])?(?:\p{L}{3,12}\.? |\d{1,2}[./-])(?:\d{1,2},? )?\d{4}\W*$/u;
 
+/**
+ * Whether what a slide says where its content stands is said there again, not drawn by the deck: the two ways weighed on
+ * three slides, one of them lit on each, or an agenda shown once a part. The deck's own words there, a draft's mark, are
+ * on most of its slides and in one look. `same`: the pieces of those words in that place, on any slide.
+ */
+function isSaid(cy: number, slides: number, s: Seen, same: readonly Seen[]): boolean {
+  const middle = s.box.y + s.box.h / 2;
+  if (!/[\p{L}\p{N}]/u.test(wordsIn(s.piece)) || middle < cy * 0.16 || middle > cy * 0.86) return false;
+  const on = new Set(same.map((o) => o.index)).size;
+  return on < Math.max(3, slides / 2) || same.some((o) => o.draws !== s.draws || o.look?.rgb !== s.look?.rgb);
+}
+
 /** The pieces that stand with the same drawing, words and box on two slides or more, or whose picture two slides show. */
-function repeated(all: readonly (readonly Seen[])[]): ReadonlySet<Seen> {
+function repeated(cy: number, all: readonly (readonly Seen[])[]): ReadonlySet<Seen> {
   const groups = new Map<string, Seen[]>();
-  for (const s of all.flat()) {
-    const key = `${s.draws}|${wordsIn(s.piece)}`;
-    groups.set(key, [...(groups.get(key) ?? []), s]);
-  }
+  for (const s of all.flat()) groups.set(wordsIn(s.piece), [...(groups.get(wordsIn(s.piece)) ?? []), s]);
   const out = new Set<Seen>();
   for (const g of groups.values())
     for (const s of g) {
       const logo = s.piece.picture !== null && s.piece.picture.media !== null;
-      if (g.some((o) => o.index !== s.index && (sameBox(o.box, s.box) || logo))) out.add(s);
+      const same = g.filter((o) => sameBox(o.box, s.box));
+      const again = g.some((o) => o.index !== s.index && o.draws === s.draws && (logo || same.includes(o)));
+      if (again && !isSaid(cy, all.length, s, same)) out.add(s);
     }
   return out;
 }
@@ -183,6 +194,6 @@ function readSlide(d: Deck, ps: readonly Seen[], slide: SlideModel, index: numbe
 /** Every slide of the deck, read. */
 export function readSlides(deck: DeckModel): Read[] {
   const slides = deck.slides.map((s, i) => seenOn(deck, s, i));
-  const d: Deck = { deck, slides, again: repeated(slides), titleAt: titlePlace(deck, slides) };
+  const d: Deck = { deck, slides, again: repeated(deck.size.cy, slides), titleAt: titlePlace(deck, slides) };
   return deck.slides.map((s, i) => readSlide(d, slides[i] ?? [], s, i));
 }

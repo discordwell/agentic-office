@@ -77,10 +77,11 @@ function stillDrawn(now: DeckModel): string[] {
       ];
 }
 
+type Form = MadeLikeDeck["forms"]["forms"][number];
 const PARTS: Readonly<Record<string, string>> = { count: "a number", stat: "stat", heading: "heading", text: "text" };
 
 /** The kinds of slide the old deck has, each a layout now, and what the cards of those with some hold. */
-function forms({ forms: f, cards }: MadeLikeDeck): string[] {
+function forms({ forms: f, cards }: MadeLikeDeck, dimmed: ReadonlySet<number>): string[] {
   const made = f.forms.filter((x) => f.made.has(x.name));
   if (made.length === 0) return [];
   const names = made.map((x) => `${q(x.name)} (${x.slides.map((i) => i + 1).join(", ")})`);
@@ -88,10 +89,14 @@ function forms({ forms: f, cards }: MadeLikeDeck): string[] {
     const c = cards.get(x.name);
     return c === undefined ? [] : [`${q(x.name)} ${c.count} of ${listed(c.parts.map((r) => PARTS[r] ?? r))}${c.column ? ", one under the other" : ""}`];
   });
+  // Cards whose words are in two colours on a slide that dims some of its pieces.
+  const twoInks = (u: Form["read"]["units"]): boolean => u?.units[0]?.some((s, k) => new Set(u.units.map((x) => x[k]?.look?.rgb ?? s.look?.rgb)).size > 1) === true;
+  const dims = made.filter((x) => dimmed.has(x.read.index) && twoInks(x.read.units)).map((x) => q(x.name));
   const kinds = [...(made.some((x) => x.read.tables.length > 0) ? ["table"] : []), ...(made.some((x) => x.read.charts.length > 0) ? ["chart"] : [])];
   return [
     `Its look stood on its slides, so each kind of slide it has is a layout here (its slides in brackets): ${names.join(" · ")}.`,
     ...(pieces.length === 0 ? [] : [`\`content: pieces\` on these comes out drawn as its own cards, in any number: ${pieces.join(" · ")}.`]),
+    ...(dims.length === 0 ? [] : [`On ${listed(dims)} it lights the one a slide is about and dims the rest: \`tone: accent\` on that one does the same here, and with no tone all are lit.`]),
     ...(kinds.length === 0 ? [] : [`A new ${kinds.join(" or ")} takes the look of its own.`]),
   ];
 }
@@ -107,14 +112,17 @@ function small({ forms: f }: MadeLikeDeck): string[] {
   return [`Not taken, as a logo or a mark of its subject may be: the picture${each.length === 1 ? "" : "s"} ${each.join(", ")}.`];
 }
 
-/** `turned`: how many of the pictures it took were in print colours and are in screen colours in the new deck. */
-export function likeTold(name: string, like: string, made: MadeLikeDeck, turned: number): string {
+/**
+ * `turned`: how many of the pictures it took were in print colours and are in screen colours in the new deck; `dimmed`:
+ * its slides, from 0, that dim some of their pieces.
+ */
+export function likeTold(name: string, like: string, made: MadeLikeDeck, { turned, dimmed }: { readonly turned: number; readonly dimmed: ReadonlySet<number> }): string {
   const foot = oldFooter(made);
   return [
     `Made ${name}, a new deck in the look of ${like}, with no slide yet: each file you write in slides/ makes one.`,
     `Taken from ${like}: ${taken(made.now)}. Left out: ${left(made.was)}.`,
     ...(turned === 0 ? [] : [`${turned === 1 ? "One of those pictures was" : `${turned} of those pictures were`} in print colours (CMYK), which programs show differently: here ${turned === 1 ? "it is" : "they are"} in the screen colours of ${turned === 1 ? "its" : "their"} own profile.`]),
-    ...forms(made),
+    ...forms(made, dimmed),
     ...lone(made, like),
     ...small(made),
     ...(foot === "" ? [] : [`Its slides' footer said ${q(foot)}: write the new one on deck.md's \`footer:\` line.`]),

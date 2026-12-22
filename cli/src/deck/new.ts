@@ -12,7 +12,7 @@ import { above } from "../open-print.ts";
 import type { Asked, Said } from "../verbs.ts";
 import { colorsOf } from "./departs.ts";
 import { likePath } from "./engine.ts";
-import { faintPairs } from "./faint-pairs.ts";
+import { faintPairs, type FaintShown } from "./faint-pairs.ts";
 import { alsoFaint } from "./faults.ts";
 import { likeTold } from "./like-told.ts";
 import { deckOpen } from "./verbs.ts";
@@ -32,12 +32,17 @@ function notLike(like: string): string | null {
     : `--like takes a deck (.pptx or .potx) for a new deck, and ${like} is not one`;
 }
 
-/** Keeps beside the new deck what of the other's look no layout holds, and the colours that are of that look. */
-function keepLike(p: Paths, made: MadeLikeDeck): void {
-  if (made.forms.source !== null) writeFileSync(likePath(p), made.forms.source);
+/** The words of the other deck that are hard to read by their colour, which is its look. */
+function faintIn(made: MadeLikeDeck): FaintShown {
   const texts = new Map(packageParts(made.of).map((part) => [part.name as string, part.xml?.text ?? ""] as const));
   const c = { deck: made.was, doc: made.of, xml: (part: string) => texts.get(part) ?? "", pixels: () => null };
-  alsoFaint(p, faintPairs(made.was, c, (i) => colorsOf(made.was, i)));
+  return faintPairs(made.was, c, (i) => colorsOf(made.was, i));
+}
+
+/** Keeps beside the new deck what of the other's look no layout holds, and the colours that are of that look. */
+function keepLike(p: Paths, made: MadeLikeDeck, faint: FaintShown): void {
+  if (made.forms.source !== null) writeFileSync(likePath(p), made.forms.source);
+  alsoFaint(p, faint.pairs);
 }
 
 /** The most time turning a new deck's pictures to screen colours takes: one not turned by then stays as it was. */
@@ -64,10 +69,11 @@ export async function deckNew(
   writeFileSync(file, shown?.bytes ?? pptxStarter(), { flag: "wx" });
   const opened = await deckOpen(file, asked, false, env);
   const p = pathsOf(file);
-  if (made !== null && existsSync(p.state)) keepLike(p, made);
+  const faint = made === null ? null : faintIn(made);
+  if (made !== null && faint !== null && existsSync(p.state)) keepLike(p, made, faint);
   const what =
-    made === null
+    made === null || faint === null
       ? `Made ${basename(file)}, a new deck of one empty title slide on a master of ten layouts.`
-      : likeTold(basename(file), basename(like ?? ""), made, shown?.turned ?? 0);
+      : likeTold(basename(file), basename(like ?? ""), made, { turned: shown?.turned ?? 0, dimmed: faint.dimmed });
   return above([what], opened);
 }

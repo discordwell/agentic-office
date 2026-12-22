@@ -1,8 +1,9 @@
 // New cards drawn as the deck draws its own (add_shapes). In a deck made in another's look, the old deck's cards, figures,
 // steps or numbered lines give the drawing: their shapes, colours, corners and type, any number of them, in the room
 // they had. The set taken is the one that stood where the new cards go, else the nearest one whose parts hold the new
-// cards' lines. A badge stands on its card's top edge, and a tone that sets a card apart is a frame round it (mark.ts). A
-// call that asks what no card of the deck has, a bar or a join, is composed as any (compose/).
+// cards' lines. A badge stands on its card's top edge, and a tone that sets a card apart is a frame round it (mark.ts),
+// or dims the others where the deck does that (lit.ts). A call that asks what no card of the deck has, a bar or a join,
+// is composed as any (compose/).
 import type { AddShapes, Box, NewShape } from "@agentic-office/types";
 import { iconGeometry, iconStroke, resolveIcon } from "../../icons/index.ts";
 import type { Placed } from "../content-area.ts";
@@ -86,7 +87,7 @@ function written(c: Ctx, x: Px, t: Taken, { parts: drawn, boxes }: DrawnCards, s
   });
   const badges = boxes.map((b, i) => (b === null ? [] : badgeOn(c, x, i, cardOf(t, i), b, t.units.way === "column")));
   if (!badges.every((b): b is Item[] => b !== null)) return null;
-  const framed = toned(c.op).size === 0 ? "" : boxes.includes(null) ? "; the deck's own have no box, so no tone is drawn" : "; its tone is a frame round a card";
+  const framed = toned(c.op).size === 0 ? "" : t.dims ? "; those without the tone are dimmed, as its own are" : boxes.includes(null) ? "; the deck's own have no box, so no tone is drawn" : "; its tone is a frame round a card";
   const iconless = c.op.shapes.some((s) => s.slots?.icon != null) && !drawn.some((d) => d.icon !== null) ? "; the deck's own have no icon, so none is drawn" : "";
   const size = scale === 1 ? "" : `, their words at ${Math.round(scale * 100)}% of its size`;
   return { items: [...items, ...badges.flat()], lined: `  drawn as the cards of the deck it is like${size}${framed}${iconless}` };

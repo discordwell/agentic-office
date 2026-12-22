@@ -1,5 +1,6 @@
 // One part of the deck's own card written again: its markup as the deck drew it, at a new box, with new words in the look
 // of its own. What it leads to, its id, its name and its alt text are the old card's and do not come.
+import type { ColorValue } from "@agentic-office/contracts";
 import type { Box, MarkSpan, ShapeWords } from "@agentic-office/types";
 import { near, wordsIn } from "../../forms/seen.ts";
 import type { PieceModel } from "../../pml/index.ts";
@@ -21,6 +22,8 @@ export interface Leaf {
   readonly round: boolean;
   readonly sizePt: number;
   readonly bold: boolean;
+  /** The colour its first words set; null where they set none. */
+  readonly ink: ColorValue | null;
   readonly label: string;
   readonly name: string;
 }
@@ -33,8 +36,8 @@ const NAMES: Readonly<Record<string, readonly [string, string]>> = {
   chevron: ["chevron", "Chevron"],
 };
 
-/** The size and weight a piece's words show. */
-export type TypeOf = (p: PieceModel) => { readonly sizePt: number; readonly bold: boolean };
+/** The size and weight a piece's words show, and the colour they set. */
+export type TypeOf = (p: PieceModel) => Pick<Leaf, "sizePt" | "bold" | "ink">;
 
 /** The pieces a card is made of, its groups opened. */
 export function leavesOf(t: XmlTokens, p: PieceModel, typeOf: TypeOf): Leaf[] {
@@ -44,7 +47,7 @@ export function leavesOf(t: XmlTokens, p: PieceModel, typeOf: TypeOf): Leaf[] {
   const words = said !== "";
   const filled = (p.fill !== "none" && p.fill !== "inherited") || p.outline;
   const [label, name] = p.kind === "connector" ? ["line", "Straight Connector"] : words && !filled ? ["text box", "TextBox"] : (NAMES[p.geometry ?? ""] ?? ["shape", "Shape"]);
-  const type = words ? typeOf(p) : { sizePt: 0, bold: false };
+  const type = words ? typeOf(p) : { sizePt: 0, bold: false, ink: null };
   return [{ xml, box: p.box, words, said, filled, fill: p.fill, picture: p.picture !== null, round: p.geometry === "ellipse" && near(p.box.w, p.box.h, 0.05), ...type, label, name }];
 }
 

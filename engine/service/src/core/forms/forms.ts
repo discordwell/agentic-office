@@ -88,7 +88,7 @@ function unitsName(r: Read): string {
   if (u.way === "column") return "list";
   const counted = u.units.every((x, i) => x.some((s) => s.look !== null && s.look.sizePt === biggest?.look?.sizePt && Number.parseInt(s.look.words, 10) === i + 1));
   if (!counted && biggest?.look !== undefined && biggest?.look !== null && /^\W*[\d.,]+/u.test(biggest.look.words) && biggest.look.sizePt >= 20 && biggest.look.words.length <= 9) return "figures";
-  return !boxed ? "steps" : u.units.length === 2 ? "two panels" : "cards";
+  return u.units.length === 2 ? "two panels" : boxed ? "cards" : "steps";
 }
 
 function nameOf(r: Read, last: number): string {

@@ -53,7 +53,7 @@ const LINE = 0.6;
 /** A face measured by another's widths may be this much wider. */
 const UNSURE = 0.82;
 
-export const cardOf = (t: Taken, i: number): Card => t.cards[i % t.cards.length] as Card;
+export const cardOf = (t: Taken, i: number): Card => t.drawn[i] as Card;
 
 function asksOf(c: Ctx, t: Taken, laid: readonly (readonly Box[])[]): Ask[] {
   const count = new Map(t.slots.filter((s) => s.role === "count").map((s) => [s.k, counting(t.cards.map((x) => x.leaves[s.k]?.said ?? ""))] as const));
@@ -138,7 +138,7 @@ export function drawnAt(c: Ctx, t: Taken, across: number, scale: number): DrawnC
   if (m === null || m.burst) return null;
   const out: Drawn[] = [];
   const cards: (Box | null)[] = [];
-  const framed = toned(c.op);
+  const framed = t.dims ? new Set<number>() : toned(c.op);
   let y = grid.y;
   for (let r = 0; r < grid.down; r++) {
     const row = Array.from({ length: Math.min(across, n - r * across) }, (_, i) => r * across + i);
