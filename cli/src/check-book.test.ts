@@ -247,4 +247,19 @@ describe("ao check on a workbook against the workbook as it was", () => {
     expect(await findings(list(...rows.slice(0, 3), ["Ash", 12, 8, "C"], ...rows.slice(3)), old)).toEqual([]);
     expect(await findings(list(...rows.slice(0, 3), ["Fired in the new kiln:", null, null, null], ...rows.slice(3)), old)).toEqual([]);
   });
+
+  it("leaves cells empty that a new row has no use for: a credit's debit, a total's code, one whose note says what is open", async () => {
+    const till = (...rows: XCell[][]): string => {
+      const s = new XSheet("Till");
+      s.line(1, 1, ["Code", "What", "In", "Out", "Net"].map((v) => ({ v })));
+      for (const [k, row] of rows.entries()) s.line(k + 2, 1, [...row, { f: `C${k + 2}-D${k + 2}`, v: Number(row[2]?.v ?? 0) - Number(row[3]?.v ?? 0) }].slice(0, 5));
+      if (rows.length === 7) s.put(9, 5, { f: "SUM(E2:E8)", v: 88 });
+      if (rows.length === 7) s.notes.push({ ref: "A7", author: "Till", text: "Code still to come from the bank" });
+      return book(s);
+    };
+    const row = (code: string | undefined, what: string, paid?: number, out?: number): XCell[] => [{ ...(code === undefined ? {} : { v: code }) }, { v: what }, paid === undefined ? {} : { v: paid }, out === undefined ? {} : { v: out }];
+    const rows = ["Bowls", "Cups", "Jugs", "Tiles", "Lids"].map((what, k) => row(`K${k + 1}`, what, 20 + k));
+    const more = [...rows.slice(0, 4), row("K6", "Clay", undefined, 22), row(undefined, "Glaze", 0), ...rows.slice(4)];
+    expect(await findings(till(...more), till(...rows))).toEqual([]);
+  });
 });

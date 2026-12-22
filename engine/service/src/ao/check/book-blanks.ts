@@ -28,16 +28,39 @@ function round(s: SheetModel, r: number, old: ReadonlySet<number>): number[] {
   return [...side(-1), ...side(1)];
 }
 
+/** Whether a row counts or sums up those round it instead of being one of them: a formula of its own where they hold another, or none. */
+const another = (s: SheetModel, r: number, beside: readonly number[]): boolean =>
+  s.cells.row(r).some(({ at, formula }) => {
+    const theirs = beside.flatMap((b) => s.cells.get(b, at.col) ?? []);
+    return formula !== null && theirs.length > 0 && !theirs.some((c) => c.formula?.relative === formula.relative);
+  });
+
+/** The columns of the list that a row has a part in: those of a table that stands beside it on the same rows are not its own. */
+function ownBlock(every: readonly number[], own: readonly number[]): number[] {
+  const blocks: number[][] = [];
+  for (const c of every) {
+    const last = blocks.at(-1);
+    if (last !== undefined && last.at(-1) === c - 1) last.push(c);
+    else blocks.push([c]);
+  }
+  return blocks.filter((b) => b.some((c) => own.includes(c))).flat();
+}
+
 export function blankFindings(s: SheetModel, rows: RowMap): Finding[] {
   const old = new Set(rows.now.values());
+  // A cell with a note says itself what is open.
+  const noted = new Set(s.notes.map((n) => cellKey(n.at.row, n.at.col)));
   const merged = (r: number, c: number): boolean => s.merges.some((m) => r >= m.top && r <= m.bottom && c >= m.left && c <= m.right);
   const blank = s.cells.rowNumbers().flatMap((r) => {
     const own = colsIn(s, r);
     if (old.has(r) || own.length < HELD) return [];
     const beside = round(s, r, old);
     if (beside.length < LEAST) return [];
-    const every = colsIn(s, beside[0] ?? r).filter((c) => beside.every((b) => holds(s, b, c)));
-    const cols = every.filter((c) => !own.includes(c) && !merged(r, c));
+    if (another(s, r, beside)) return [];
+    const every = ownBlock(colsIn(s, beside[0] ?? r).filter((c) => beside.every((b) => holds(s, b, c))), own);
+    // What stands in the column next to it, which the others leave empty, is this row's: a credit among debits.
+    const instead = (c: number): boolean => [c - 1, c + 1].some((d) => own.includes(d) && beside.filter((b) => holds(s, b, d)).length * 2 < beside.length);
+    const cols = every.filter((c) => !own.includes(c) && !merged(r, c) && !noted.has(cellKey(r, c)) && !instead(c));
     // A row that shares less than half of what the others hold is a heading or a note between them.
     return cols.length === 0 || cols.length * 2 > every.length ? [] : [{ r, cols, words: s.cells.row(r).flatMap((c) => (c.input.kind === "text" ? [c.input.s] : []))[0] ?? "" }];
   });
