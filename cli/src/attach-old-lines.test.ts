@@ -1,10 +1,13 @@
 // A ↳ line typed in place of the document's is one of those only where its number or its words say so, or the change
 // it says is the one a comment holds: which of them it stands in place of says nothing, and a save that went by that
 // deleted the comment the line was about and put back two others.
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
 import { withComments, wordFile } from "./testing/word.ts";
+import { noteRef, wordMadeFile } from "./testing/word-notes.ts";
 
 afterEach(removeCopies);
 
@@ -86,5 +89,17 @@ describe("a ↳ line typed in place of the document's", () => {
     const saved = await runAo(["save", file], {});
     expect(under(file)).toEqual([]);
     expect(saved.text).toContain('this ↳ line is not saved, as a "pending" ↳ line lists a tracked change');
+  });
+
+  it("is in the document still where its line stands in another file", async () => {
+    const file = wordMadeFile("Slipway.docx", `<w:p>${OPEN}${r("The slipway")}${SHUT}${noteRef("footnote", 1)}</w:p>`, { footnotes: ["Set in May."] });
+    withComments(file, said(0, "Which slipway?") + said(1, "Ask the treasurer."));
+    await runAo(["open", file], {});
+    const notes = join(`${file}.ao`, "notes.md");
+    writeFileSync(notes, `${readFileSync(notes, "utf8").trimEnd()}\n${under(file)[1] ?? ""}\n`);
+    editBody(file, (ls) => ls.filter((l) => !l.includes("Ask the treasurer.")));
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit, saved.text).toBe(1);
+    expect(under(file).join("\n")).toContain("Ask the treasurer.");
   });
 });

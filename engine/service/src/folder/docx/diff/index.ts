@@ -211,7 +211,7 @@ export function diffFolder(
     if (quotes !== null) typeQuotes(view, seq, quotes, into);
     readNoteRefs(seq, notes, used, into);
     walkSeq(view, seq, deleted, sw, atoms, into);
-    diffAttach(view, seq, sw.expressible, into);
+    diffAttach(view, seq, sw.expressible, into, now);
     if (sw.voice === "ao") keepCaptions(view, seq, into);
     if (into !== out) passNotes(view, into, now, out, notes);
   }

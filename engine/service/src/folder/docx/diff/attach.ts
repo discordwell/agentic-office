@@ -267,12 +267,16 @@ export function carried(
 const refused = (seq: Seq, n: { readonly at: LineAt }): boolean =>
   seq.refusedAt.has(`${n.at.file}:${n.at.line}`);
 
-/** The ↳ lines of one sequence against the base's: turned and new ones as operations, every other change put back. */
+/**
+ * The ↳ lines of one sequence against the base's: turned and new ones as operations, every other change put back.
+ * `now`: the lines of every file.
+ */
 export function diffAttach(
   view: BaseView,
   seq: Seq,
   sw: ReadonlySet<DocOp["op"]>,
   out: Collect,
+  now: ReadonlyMap<string, readonly FolderLine[]>,
 ): void {
   const left = seq.attach.filter((a) => !seq.carried.has(`${a.at.file}:${a.at.line}`));
   const base = view.attach.get(seq.group) ?? [];
@@ -314,10 +318,20 @@ export function diffAttach(
     if (old !== null) gone.splice(gone.indexOf(old), 1);
     emit(asked, n, old, sw, out);
   }
-  restoreGone(view, seq, gone, owners, sw, out);
+  const threads = [...now.values()].flat().flatMap((l) => (l.kind === "attach" ? [readAttach(l.raw)] : []));
+  const elsewhere = new Set(threads.flatMap((f) => (f.k === "comment" ? [f.id] : [])));
+  restoreGone(view, seq, gone, owners, sw, out, elsewhere);
 }
 
-/** The base ↳ lines the agent took out: put back, but a deleted thread's (delete_comment) and a replaced table's. */
+const numberOf = (b: AttachEntry): string | null => {
+  const fact = readAttach(b.raw);
+  return fact.k === "comment" ? fact.id : null;
+};
+
+/**
+ * The base ↳ lines the agent took out: put back, but a deleted thread's (delete_comment) and a replaced table's.
+ * `elsewhere`: the comments whose line stands in some file still, as one moved to another file, which are not deleted.
+ */
 function restoreGone(
   view: BaseView,
   seq: Seq,
@@ -325,9 +339,10 @@ function restoreGone(
   owners: ReadonlyMap<string, Entry>,
   sw: ReadonlySet<DocOp["op"]>,
   out: Collect,
+  elsewhere: ReadonlySet<string>,
 ): void {
   const unthreaded = sw.has("delete_comment")
-    ? deleted(view, seq, gone, owners, out)
+    ? deleted(view, seq, gone.filter((b) => !elsewhere.has(numberOf(b) ?? "")), owners, out)
     : new Set<string>();
   for (const b of gone) {
     // A replaced table's cells and their comments are gone with it (replace.ts): nothing is put back.
