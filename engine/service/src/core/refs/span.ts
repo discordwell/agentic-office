@@ -11,6 +11,10 @@ import type { LineChange } from "../formula/index.ts";
 export interface Grow {
   readonly first: number;
   readonly last: number;
+  /** The header row right above `first`: a span from it to `last` grows as one of the data rows does. */
+  readonly header?: number;
+  /** The columns the rows are written in: a span that shares none of them stays. */
+  readonly cols?: readonly [number, number];
 }
 /** One line change with rule 6's span when it applies. */
 export interface Change extends LineChange {
@@ -26,12 +30,25 @@ export function isDeleted(c: LineChange, line: number): boolean {
   return c.delta < 0 && line >= c.at && line < c.at - c.delta;
 }
 
+/** Rows already there join the list above them (join.ts): the change is at the line past the sheet's last, where it
+ * moves none, and grows the spans of `grow` alone. */
+export const inPlace = (c: LineChange): boolean => c.delta > 0 && c.at > maxOf(c);
+/** Where a change that moves no line is. */
+export const NOWHERE: number = MAX_ROWS + 1;
+
 /** Whether rule 6 grows the span a..b of the line before the change: "end" for an insert right after it, "top" for
  * one at its first line. */
 export function grownBy(a: number, b: number, c: Change): "end" | "top" | null {
-  if (c.grow === null || c.delta <= 0 || a !== c.grow.first || b !== c.grow.last) return null;
-  return c.at === b + 1 ? "end" : c.at === a ? "top" : null;
+  if (c.grow === null || c.delta <= 0 || b !== c.grow.last) return null;
+  if (a !== c.grow.first) return a === c.grow.header && (inPlace(c) || c.at === b + 1) ? "end" : null;
+  return inPlace(c) || c.at === b + 1 ? "end" : c.at === a ? "top" : null;
 }
+
+/** Whether the columns a..b are of those the change grows spans in: all of them, unless it names some. */
+export const growsIn = (a: number, b: number, c: Change): boolean => {
+  const cols = c.grow?.cols;
+  return cols === undefined || (Math.min(a, b) <= cols[1] && Math.max(a, b) >= cols[0]);
+};
 
 /** A span of lines after the change, or null when a delete takes every line of it. */
 export function shiftSpan(a: number, b: number, c: Change): readonly [number, number] | null {
@@ -62,7 +79,7 @@ export function keptLine(n: number, c: LineChange): number {
 /** An area of the changed sheet after the change, or null when a delete takes all of it. */
 export function shiftArea<A extends Area>(a: A, c: Change): A | null {
   if (c.axis === "row") {
-    const s = shiftSpan(a.top, a.bottom, c);
+    const s = shiftSpan(a.top, a.bottom, growsIn(a.left, a.right, c) ? c : { ...c, grow: null });
     return s === null ? null : { ...a, top: s[0], bottom: s[1] };
   }
   const s = shiftSpan(a.left, a.right, c);

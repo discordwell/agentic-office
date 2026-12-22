@@ -73,6 +73,8 @@ export interface HolderChange extends Change {
   readonly index: number;
   /** A column insert's header, which names the first new column of a table it lands in. */
   readonly header?: string;
+  /** Formula cells that stay as they are, by "sheet!row,col": the batch before wrote them as they are to read. */
+  readonly keep?: ReadonlySet<string>;
 }
 
 export interface PartSplices {

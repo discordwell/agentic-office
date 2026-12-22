@@ -197,6 +197,7 @@ export type SheetOp =
   | FillFormula
   | InsertLines
   | DeleteLines
+  | JoinRows
   | FormatCells
   | TabOp
   | ChartOp
@@ -270,6 +271,21 @@ export interface InsertLines {
   readonly header?: string;
   readonly formula?: string;
   readonly numberFormat?: string;
+}
+/**
+ * Rows that stand right under a list's last row made rows of it, as an insert there makes its new ones: each table,
+ * name, formula, rule and chart that spans exactly the list's rows takes them too. No line moves.
+ */
+export interface JoinRows {
+  readonly op: "join_rows";
+  readonly sheet: SheetKey;
+  /** The list's data rows over the columns the new rows are written in. */
+  readonly list: RangeAt;
+  /** The row right above them is its header: a span from it to the last of them takes the rows too. */
+  readonly headed: boolean;
+  readonly count: number;
+  /** Formula cells that stay as they read. */
+  readonly keep?: readonly CellAt[];
 }
 export interface DeleteLines {
   readonly op: "delete";

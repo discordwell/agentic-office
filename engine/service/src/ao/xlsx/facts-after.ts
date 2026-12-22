@@ -55,7 +55,9 @@ function structureLines(a: SheetApplied, call: number, wrote: ReadonlyMap<string
       ),
       ...counted(r.keptParts, "chart or other part", "charts and other parts"),
     ];
-    const widened = s.widened.map((w) => `${w.at} to ${w.to}`);
+    const widened = s.widened.map(
+      (w) => `${w.at.replace(/^name _xlnm\.Print_Area$/u, "the print area")} to ${w.to}`,
+    );
     return [
       `${s.what}: ${s.moved}`,
       ...(moved.length === 0 ? [] : [`moved with it: ${moved.join(", ")}`]),

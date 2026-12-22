@@ -1,7 +1,7 @@
 // The cells a batch wrote, where its line and tab items leave them: recalculation's seeds, and what the effect
 // declares of each for the guard.
 import type { CellInput, SheetEffect } from "@agentic-office/contracts";
-import type { CellAt, XfIndex } from "@agentic-office/types";
+import type { CellAt, OpId, XfIndex } from "@agentic-office/types";
 import { declared } from "../../core/refs/apply.ts";
 import { sheetOf, type CellWrite } from "../../core/sheet-ops/context.ts";
 import type { SheetDraft } from "../../core/sheet-ops/index.ts";
@@ -41,11 +41,17 @@ export function writesOf(cellsNow: CellsNow, lines: LinePhase | null): CellWrite
   ];
 }
 
+/** The batch's line phase, and the formula cells its joined rows grew, each with the op that grew it. */
+interface Grown {
+  readonly lines: LinePhase | null;
+  readonly joined: readonly { readonly op: OpId; readonly at: CellAt }[];
+}
+
 /** Each written cell once, a later phase's word over an earlier one's, with the xf of a format its formula took. */
 export function declaredCells(
   next: SheetDraft,
   cellsNow: CellsNow,
-  lines: LinePhase | null,
+  { lines, joined }: Grown,
   grown: readonly CellAt[],
   later: boolean,
   taken: ReadonlyMap<string, XfIndex> | undefined,
@@ -62,5 +68,9 @@ export function declaredCells(
       lines.p4.done,
     ))
       out.set(cellKey(d.at), d);
+  for (const { op, at } of joined) {
+    const c = sheetOf(next.model, at.sheet)?.cells.get(at.row, at.col);
+    if (c !== undefined) out.set(cellKey(at), { op, at, input: c.input, xf: c.xf });
+  }
   return [...out.values()].map((c) => ({ ...c, xf: taken?.get(cellKey(c.at)) ?? c.xf }));
 }

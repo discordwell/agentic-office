@@ -54,6 +54,7 @@ interface Phases {
   readonly lines: LinePhase | null;
   readonly notes: readonly SheetReceiptNote[];
   readonly changes: readonly HolderChange[];
+  readonly joins: { readonly structure: readonly StructureFact[] };
   readonly tabs: { readonly structure: readonly StructureFact[] };
   readonly charts: readonly SheetChartFact[];
   readonly cellNotes: readonly SheetNoteFact[];
@@ -111,7 +112,11 @@ export function factsOfBatch(
     cells: [...cellFacts, ...lineFacts],
     recalc,
     departures: departureChanges(was, next.model, [...cellsNow.map((c) => c.at), ...made]),
-    structure: [...(lines?.p4.done.map((d) => d.fact) ?? []), ...ph.tabs.structure],
+    structure: [
+      ...(lines?.p4.done.map((d) => d.fact) ?? []),
+      ...ph.joins.structure,
+      ...ph.tabs.structure,
+    ],
     between: lines?.p5.between ?? [],
     again: lines?.p5.again ?? [],
     looksBelow: lines?.p5.looksBelow ?? new Map(),

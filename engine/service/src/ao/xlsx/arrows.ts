@@ -1,15 +1,30 @@
 // The folder's `→` on a cell's line: at its start, a cell a range line's formula fills; after a formula, the value it
 // shows. Words a line ends with ` →` and nothing after it are a formula's line whose formula was replaced by them: the
 // mark is the folder's, not the cell's.
+import { parseA1 } from "@agentic-office/types";
 import { coverOf, movedTo, problem, type Ctx } from "./diff-ctx.ts";
 import type { Parsed } from "./parse.ts";
 
+/** The range line whose column an empty cell right under its last row goes on with, or one under such rows, each with its `→`. */
+function endedAbove(c: Ctx, at: string): Ctx["ranges"][number] | undefined {
+  const p = parseA1(at);
+  if (!p.ok) return undefined;
+  const { top, left } = p.range;
+  const last = c.ranges
+    .filter((r) => r.area.bottom < top && left >= r.area.left && left <= r.area.right)
+    .toSorted((a, b) => b.area.bottom - a.area.bottom)[0];
+  if (last === undefined || last.area.bottom === top - 1) return last;
+  const above = c.rows.get(top - 1)?.[left - (c.under.get(top - 1) ?? left)];
+  return above?.trimStart().startsWith("→") === true ? last : undefined;
+}
+
 /**
- * `→` marks a cell a range line fills. A changed or new range line writes it; under an unchanged one, the cell takes
- * that line's formula alone.
+ * `→` marks a cell a range line fills, and a row typed under the line's last row takes its formula. A changed or new
+ * range line writes it; under an unchanged one, the cell takes that line's formula alone.
  */
 export function arrowed(c: Ctx, p: Parsed, at: string, before: string, after: string): void {
-  const cover = coverOf(c, at);
+  const within = coverOf(c, at);
+  const cover = within ?? (before.trim() === "" ? endedAbove(c, at) : undefined);
   if (cover === undefined) {
     problem(
       c,
@@ -19,7 +34,7 @@ export function arrowed(c: Ctx, p: Parsed, at: string, before: string, after: st
     );
     return;
   }
-  if (cover.changed) return;
+  if (within?.changed === true) return;
   c.edits.push({
     kind: "fill",
     sheet: c.sheet,

@@ -35,7 +35,7 @@ const FILES: readonly GuideLine[] = [
     "- `C5:N5: =B5*2 → 1,400 | 1,600` is a formula filled along a row or column, and its values; a new line can fill a block, `C5:N9: =B5*2`.",
   ),
   fact(
-    "- After a `## A4:H59: a row a line …` heading, a row is its sheet row, then its cells: `12 | desk | 2026-01-05 | 4,500 | → 5,400`. `→ 5,400` is its column's formula, on the line above; `=D12*2 → 90` is a cell's own. A line `+ | …` inserts a row where it stands, a note line under it its note; under a list's last row it joins the names and tables that end there; a line with a new number does not. Removing its line deletes a row.",
+    "- After a `## A4:H59: a row a line …` heading, a row is its sheet row, then its cells: `12 | desk | 2026-01-05 | 4,500 | → 5,400`. `→ 5,400` is its column's formula, on the line above; `=D12*2 → 90` is a cell's own. A line `+ | …` inserts a row where it stands, a note line under it its note; under a list's last row it joins the names and tables that end there, as a line with the next number does. Removing its line deletes a row.",
   ),
   fact("- `  note on C12 by <author>: text` is a cell's note; `  note on C13: text` adds one."),
   fact(

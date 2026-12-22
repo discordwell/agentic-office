@@ -349,6 +349,7 @@ const OP_KINDS = [
   "fill",
   "insert",
   "delete",
+  "join_rows",
   "format",
   "add_sheet",
   "rename_sheet",

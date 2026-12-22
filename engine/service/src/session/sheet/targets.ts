@@ -43,6 +43,9 @@ function opTargets(nameOf: (k: SheetKey) => string, op: SheetOp, out: string[]):
     case "delete":
       lineTargets(nameOf(op.sheet), op, out);
       return;
+    case "join_rows":
+      for (let n = 1; n <= op.count && out.length < MAX; n++) out.push(`${nameOf(op.sheet)}!row ${op.list.bottom + n}`);
+      return;
     case "add_sheet":
       out.push(`sheet ${op.name}`);
       return;

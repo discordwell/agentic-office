@@ -30,6 +30,7 @@ import {
   dimensionHolder,
   viewsHolder,
 } from "./sheet-ranges.ts";
+import { inPlace } from "./span.ts";
 import {
   opOf,
   type AnyChange,
@@ -109,7 +110,7 @@ export function rewriteAll(
   book: HolderBook,
   c: AnyChange,
 ): Rewritten | { readonly refused: RefusalReason } {
-  const kept = keptGuard(book, c);
+  const kept = !("kind" in c) && inPlace(c) ? null : keptGuard(book, c);
   if (kept !== null) return { refused: kept };
   const op = opOf(c);
   const byPart = new Map<PartName, XmlSplice[]>();

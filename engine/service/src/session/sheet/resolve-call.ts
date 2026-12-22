@@ -215,6 +215,10 @@ function resolveOp(m: Mapping, sent: Sent, op: SheetOp): SheetOp | RefusalReason
     }
     case "delete":
       return resolveDelete(m, op);
+    case "join_rows": {
+      const list = mapRange(m, op.list);
+      return "code" in list ? list : { ...op, list };
+    }
     case "add_sheet":
       return op;
     case "rename_sheet":

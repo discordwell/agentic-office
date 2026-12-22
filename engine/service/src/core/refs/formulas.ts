@@ -16,7 +16,7 @@ import {
   type Target,
 } from "../formula/index.ts";
 import type { WorkbookModel } from "../sml/index.ts";
-import { grownBy, type Change } from "./span.ts";
+import { grownBy, growsIn, type Change } from "./span.ts";
 
 export type FormulaShift =
   | {
@@ -65,13 +65,14 @@ function grownRows(a: Corner, b: Corner, c: Change): readonly [Corner, Corner] |
     const back: Corner = { n: lo.n - c.delta, abs: lo.abs };
     return a.n <= b.n ? [back, b] : [a, back];
   }
-  if (lo.n !== g.first || hi.n !== g.last) return null;
+  if (grownBy(lo.n, hi.n, c) !== "end") return null;
   const up: Corner = { n: hi.n + c.delta, abs: hi.abs };
   return a.n <= b.n ? [a, up] : [up, b];
 }
 
 function grownTarget(t: Target, c: Change): Target | null {
   if (t.kind === "area") {
+    if (!growsIn(t.a.col.n, t.b.col.n, c)) return null;
     const rows = grownRows(t.a.row, t.b.row, c);
     return rows === null
       ? null

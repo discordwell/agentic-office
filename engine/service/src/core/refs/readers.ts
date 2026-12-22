@@ -4,7 +4,7 @@
 // Read on the draft before the change, so a deleted cell's readers are still found.
 import { MAX_COLS, MAX_ROWS, type CellAt, type RangeAt } from "@agentic-office/types";
 import { graphOf } from "../calc/index.ts";
-import { crosses, deletedSpan, grownBy, spanOf, type Change } from "./span.ts";
+import { crosses, deletedSpan, grownBy, inPlace, spanOf, type Change } from "./span.ts";
 import type { HolderBook } from "./types.ts";
 
 function reached(r: RangeAt, c: Change): boolean {
@@ -14,8 +14,8 @@ function reached(r: RangeAt, c: Change): boolean {
     const [first, last] = deletedSpan(c);
     return first <= hi && last >= lo;
   }
-  // A whole line never moves, so every insert moves cells inside it.
-  if (lo === 1 && hi === (c.axis === "row" ? MAX_ROWS : MAX_COLS)) return true;
+  // A whole line never moves, so every insert moves cells inside it, but one that moves none.
+  if (lo === 1 && hi === (c.axis === "row" ? MAX_ROWS : MAX_COLS)) return !inPlace(c);
   return grownBy(lo, hi, c) !== null || crosses(r, c);
 }
 

@@ -19,7 +19,7 @@ import {
   sqrefAreas,
   tokensOf,
 } from "./sheet-xml.ts";
-import { shiftArea } from "./span.ts";
+import { inPlace, shiftArea } from "./span.ts";
 import {
   EditsBuilder,
   NO_EDITS,
@@ -52,7 +52,9 @@ function moved(t: XmlTokens, el: number, spec: ListSpec, c: HolderChange): Moved
   if (v === undefined) return "same";
   const areas = sqrefAreas(v);
   if (areas === null) return "unread";
-  const next = areas.flatMap((a) => shiftArea(a, c) ?? []);
+  // Rows there already hold cells of their own, which a merge grown over them would hide.
+  const by = spec.single && inPlace(c) ? { ...c, grow: null } : c;
+  const next = areas.flatMap((a) => shiftArea(a, by) ?? []);
   if (next.length === 0 || (spec.single && next.every(oneCell))) return "gone";
   const text = next.map(areaText).join(" ");
   return text === v ? "same" : { text };

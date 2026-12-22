@@ -9,6 +9,7 @@ import { sendAgain } from "./again.ts";
 import { cutEdits, NONE_CUT, type Cut } from "./cut-lines.ts";
 import { openSheetTurn } from "./engine.ts";
 import { laidOutNow, type XlsxBase } from "./folder.ts";
+import { sendJoined } from "./joined.ts";
 import type { WorkbookLayout } from "./layout.ts";
 import { rulesSaid } from "./rules-said.ts";
 import { callsOf, type Sent } from "./send.ts";
@@ -77,7 +78,8 @@ async function attempt(
     const again = await sendAgain(t, h.file, now.model, inTime, within.sent);
     const held = heldOf(again, cut);
     if (held.edits.size > 0) return { sent: again, cut, held, after: null, rules: [] };
-    const sent = await sendSetIn(t, h.file, now.model, again, limit);
+    const joined = await sendJoined(t, h.file, now.model, again);
+    const sent = await sendSetIn(t, h.file, now.model, joined, limit);
     // The close keeps the version the folder was laid out from, which ao undo puts back.
     await t.close([base.version]);
     // The undo record goes with the write, before the read back.

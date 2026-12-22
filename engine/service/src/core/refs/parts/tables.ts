@@ -28,7 +28,7 @@ import {
   textSplice,
   tokensOf,
 } from "../sheet-xml.ts";
-import { deletedSpan, sameArea, shiftArea, shiftLine } from "../span.ts";
+import { deletedSpan, growsIn, inPlace, sameArea, shiftArea, shiftLine } from "../span.ts";
 import {
   EditsBuilder,
   type AnyChange,
@@ -55,6 +55,10 @@ const dataOf = (x: TableModel): { first: number; last: number } => ({
   last: x.range.bottom - (x.totals ? 1 : 0),
 });
 
+/** Rows inserted right under the table, or those there already that join it. */
+const underIt = (x: TableModel, c: HolderChange): boolean =>
+  c.at === x.range.bottom + 1 || (inPlace(c) && growsIn(x.range.left, x.range.right, c));
+
 function rowsMoved(x: TableModel, c: HolderChange): Moved {
   const r = x.range;
   const data = dataOf(x);
@@ -64,7 +68,7 @@ function rowsMoved(x: TableModel, c: HolderChange): Moved {
     const g = c.grow;
     const grows =
       !x.totals &&
-      c.at === r.bottom + 1 &&
+      underIt(x, c) &&
       g !== null &&
       g.first === data.first &&
       g.last === data.last;
@@ -134,7 +138,7 @@ function lines(p: TablePass, c: HolderChange): RefusalReason | null {
   if (!sameArea(m.range, x.range)) {
     p.out.splice(x.part, attrSplice(p.t, p.t.root, "ref", areaText(m.range)));
     p.out.rewrites.push({ at, holder: "tables", now: areaText(m.range), where: null });
-    if (c.delta > 0 && c.axis === "row" && c.at === x.range.bottom + 1)
+    if (c.delta > 0 && c.axis === "row" && underIt(x, c))
       p.out.widened.push({ at, from: areaText(x.range), to: areaText(m.range) });
   }
   autoFilter(p, c, m.range);

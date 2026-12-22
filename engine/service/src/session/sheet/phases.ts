@@ -11,6 +11,7 @@ import type {
   CellAt,
   ChartOp,
   FormatCells,
+  JoinRows,
   OpId,
   PartName,
   SetNotes,
@@ -38,6 +39,7 @@ import { factsOfBatch, type BatchFacts, type LinePhase } from "./batch-facts.ts"
 import { declaredCells, writesOf } from "./batch-cells.ts";
 import { cellPhase, cellsWritten, isCellOp } from "./phase-cells.ts";
 import { formsPhase } from "./phase-forms.ts";
+import { joinPhase, withPrintAreas, type JoinPhase } from "./phase-join.ts";
 import { layoutPhase, tablesFirst, type FormatAt } from "./phase-layout.ts";
 import { changedCells, takesDefaultOf, tabsPhase, withHeld, type TabPhaseOut } from "./phase-tabs.ts";
 
@@ -59,6 +61,7 @@ const isLine = (op: SheetOp): op is LineOp => op.op === "insert" || op.op === "d
 const isFormat = (op: SheetOp): op is FormatCells => op.op === "format";
 const isChart = (op: SheetOp): op is ChartOp =>
   op.op === "add_chart" || op.op === "edit_chart" || op.op === "delete_chart";
+const isJoin = (op: SheetOp): op is JoinRows => op.op === "join_rows";
 const isNotes = (op: SheetOp): op is SetNotes => op.op === "set_notes";
 
 interface Numbered<T> {
@@ -145,6 +148,7 @@ interface Phases {
   readonly cellParts: readonly PartName[];
   readonly changes: readonly HolderChange[];
   readonly lines: LinePhase | null;
+  readonly joins: JoinPhase;
   readonly tabs: TabPhaseOut;
   readonly notes: SheetReceiptNote[];
   /** The numbering of the classes the model read: the next draft keeps its ids. */
@@ -197,7 +201,9 @@ export async function composeBatch(
   const lost = writesDeleted(draft, cells.writes, changes);
   if (lost !== null) return lost;
   notes.push(...cells.beside.flatMap((b) => besideNote(book.model, b, changes)));
-  const tabs = tabsPhase(book, ops, ctx.firstOp);
+  const joins = joinPhase(book, pick(ops, ctx.firstOp, isJoin));
+  if ("reason" in joins) return refused(joins.reason, joins.index);
+  const tabs = tabsPhase(joins.book, ops, ctx.firstOp);
   if ("reason" in tabs) return refused(tabs.reason, tabs.index);
   const charts = chartPhase(tabs.book, ops, ctx.firstOp);
   if ("reason" in charts) return charts;
@@ -215,6 +221,7 @@ export async function composeBatch(
       cellParts,
       changes,
       lines,
+      joins,
       tabs,
       charts: charts.facts,
       chartParts: charts.parts,
@@ -236,8 +243,8 @@ async function settled(
   ph: Phases,
   ctx: SheetOpsContext,
 ): Promise<Composed> {
-  const { changes, lines, tabs } = ph;
-  const later = changes.length > 0 || tabs.renames.length > 0 || tabs.removed.length > 0;
+  const { changes, lines, joins, tabs } = ph;
+  const later = [changes, joins.grown, tabs.renames, tabs.removed].some((x) => x.length > 0);
   const cellsNow = ph.cells.flatMap((w) => {
     const at = cellThrough(w.at, changes);
     return at === null ? [] : [{ w, at }];
@@ -256,6 +263,7 @@ async function settled(
   if ("reason" in tabled) return refused(tabled.reason, tabled.index);
   const s = await settle({ ...ctx, trustAt }, draft, tabled.book, writes, [
     ...re.all,
+    ...joins.seeds,
     ...tabs.seeds,
   ]);
   if ("code" in s) return refused(s, null);
@@ -279,6 +287,7 @@ async function settled(
     ...ph.cellParts,
     ...(lines?.p4.done.flatMap((d) => d.edits.map((e) => e.part)) ?? []),
     ...(lines?.p5.edits.map((e) => e.part) ?? []),
+    ...joins.parts,
     ...tabs.parts,
     ...s.edits.map((e) => e.part),
     ...s.removed,
@@ -288,9 +297,10 @@ async function settled(
     ...ph.noteParts,
     ...cached.parts,
   ]);
+  const layout = joins.structure.length === 0 ? laid.effect : withPrintAreas(laid.effect, draft, joins.book);
   const own: SheetEffect = {
     format: "xlsx",
-    cells: declaredCells(next, cellsNow, lines, re.grown, later, formed?.xfs),
+    cells: declaredCells(next, cellsNow, { lines, joined: joins.grown }, re.grown, later, formed?.xfs),
     coordinates: {
       draft: ctx.draft,
       shifts: changes.map((c) => ({
@@ -307,11 +317,12 @@ async function settled(
     },
     recalculated: s.recalculated,
     parts: [...parts],
-    ...(laid.effect.length === 0 ? {} : { layout: laid.effect }),
+    ...(layout.length === 0 ? {} : { layout }),
     ...(laid.tables.length === 0 ? {} : { tables: laid.tables }),
     ...(ph.chartsDeclared.length === 0 ? {} : { charts: ph.chartsDeclared }),
     ...(ph.notesDeclared.length === 0 ? {} : { notes: ph.notesDeclared }),
   };
-  const facts = factsOfBatch(draft, next, ph, cellsNow, s.facts, re.grown, laid.facts);
+  const grown = [...re.grown, ...joins.grown.map((g) => g.at)];
+  const facts = factsOfBatch(draft, next, ph, cellsNow, s.facts, grown, laid.facts);
   return { ok: true, next, effect: withHeld(own, tabs), engine: s.engine, facts };
 }

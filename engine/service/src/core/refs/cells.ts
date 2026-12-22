@@ -69,6 +69,7 @@ function formula(p: SheetPass, cell: CellEl, now: CellAt): string | null {
   const body = textOf(p.t, f);
   if (body === null || body.text === "") return follower(p, cell, now);
   const at: CellAt = { sheet: p.sheet.key, row: cell.row, col: cell.col };
+  if (p.c.keep?.has(`${String(at.sheet)}!${at.row},${at.col}`) === true) return null;
   const r = shiftStored(body.text, siteOf(p.book.model, p.sheet.key), p.c);
   const where = addressAt(p.book.model, at);
   if (!r.ok) {

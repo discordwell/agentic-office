@@ -202,6 +202,11 @@ function moveOp(m: Mover, op: SheetOp): SheetOp | null {
         (r) => rangeOf(m, r),
         (x): x is null => x === null,
       );
+    case "join_rows": {
+      const list = rangeOf(m, op.list);
+      const keep = op.keep?.flatMap((k) => cellOf(m, k) ?? []);
+      return list === null ? null : { ...op, list, ...(keep === undefined ? {} : { keep }) };
+    }
     case "add_sheet":
     case "rename_sheet":
     case "move_sheet":

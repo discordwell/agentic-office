@@ -83,6 +83,8 @@ function normalize(op: SheetOp): unknown[] {
         op.formula ?? null,
         op.numberFormat ?? null,
       ];
+    case "join_rows":
+      return [op.op, op.sheet, range(op.list), op.headed, op.count, (op.keep ?? []).map(cell)];
     case "delete":
       return [op.op, op.sheet, op.axis, op.spans.map((s) => [s.first, s.last, [...s.expect]])];
     case "format":
@@ -298,6 +300,14 @@ export const SheetOpSchema: Schema<SheetOp> = z.discriminatedUnion("op", [
     header: opt(z.string()),
     formula: opt(z.string()),
     numberFormat: opt(z.string()),
+  }),
+  z.strictObject({
+    op: z.literal("join_rows"),
+    sheet: SheetKeySchema,
+    list: RangeAtSchema,
+    headed: z.boolean(),
+    count: z.number().int().min(1).max(1_048_575),
+    keep: opt(z.array(CellAtSchema)),
   }),
   z.strictObject({
     op: z.literal("delete"),

@@ -169,6 +169,8 @@ function opInput(m: Mapping, f: Forward, input: Input, op: SheetOp): Input {
       return insert(m, f, input, op);
     case "delete":
       return remove(m, input, op);
+    // A join is an op of a save's, which no call of a tool sends.
+    case "join_rows":
     case "add_sheet":
     case "rename_sheet":
     case "move_sheet":

@@ -8,6 +8,7 @@ import type { CellModel, FormulaInfo, Region, SheetModel, WorkbookModel } from "
 import { columnLetters, formatA1, quoteSheet, type Area } from "@agentic-office/types";
 import { origin } from "./changed.ts";
 import type { SheetEdit } from "./edits.ts";
+import { labelsTotal } from "./joins-why.ts";
 import { writtenCells } from "./written-cells.ts";
 
 /** Formulas named one by one for a run of rows; past this many the rest are counted. */
@@ -136,7 +137,9 @@ function windowed(r: Reads, on: SheetModel, first: number, last: number): boolea
 function besides(r: Reads, side: "under" | "above", added: Added, on: SheetModel, lists: readonly Region[]): LeftOut | null {
   const step = side === "under" ? 1 : -1;
   const next = side === "under" ? r.area.bottom + 1 : r.area.top - 1;
-  const holds = (row: number): boolean => added.figures(row, r) && totalAbove(on, row) === null;
+  const list = lists.find((g) => overlap(g.range, r.area));
+  const holds = (row: number): boolean =>
+    added.figures(row, r) && totalAbove(on, row) === null && !labelsTotal(on, row, list?.range ?? r.area);
   let end = next;
   while (holds(end)) end += step;
   if (end === next) {
@@ -148,7 +151,6 @@ function besides(r: Reads, side: "under" | "above", added: Added, on: SheetModel
   const [first, last] = side === "under" ? [next, end - 1] : [end + 1, next];
   if (windowed(r, on, first, last)) return null;
   // Cells typed in a sheet's own rows are of the range's list only where they read as one more row of it.
-  const list = lists.find((g) => overlap(g.range, r.area));
   const joined = list !== undefined && inRows(list.range, r.area.top) && inRows(list.range, next);
   const edge = side === "under" ? r.area.bottom : r.area.top;
   return added.inserted(next) || joined || alike(on, r.area, edge, next) ? { reads: r, side, first, last } : null;

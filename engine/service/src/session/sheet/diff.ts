@@ -60,6 +60,7 @@ function shown(m: WorkbookModel, at: CellAt): ShownCell | null {
 const STRUCTURE = new Set([
   "insert",
   "delete",
+  "join_rows",
   "add_sheet",
   "rename_sheet",
   "move_sheet",
