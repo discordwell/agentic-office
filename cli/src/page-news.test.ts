@@ -218,6 +218,29 @@ describe("the end of the text over a page", () => {
     expect(said.text).toContain("since ao open (1 then, 2 now)");
   });
 
+  it("is named before a page break too, in a list whose every line ends in a number, with up to five lines", async () => {
+    const jars = (shelf: string, n: number): string[] =>
+      Array.from({ length: n }, (_, k) => [`${shelf} jar ${k + 1}`, `Plum jam, 2 lids, tray ${k + 1}`]).flat();
+    const chapter = (h: string): string =>
+      `<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:pageBreakBefore/></w:pPr>${run(h)}</w:p>`;
+    const [upper, lower, cellar] = [jars("Upper", 4), jars("Lower", 7), jars("Cellar", 4)];
+    const file = wordFile(
+      "Pantry.docx",
+      paras(TIDES.slice(0, 3)) + chapter("Upper shelf") + paras(upper) + chapter("Lower shelf") + paras(lower) + chapter("Cellar") + paras(cellar),
+    );
+    const first = withNew(TIDES.slice(0, 3));
+    const [up, down] = [["Upper shelf", ...upper], ["Cellar", ...cellar]];
+    const said = await told(
+      file,
+      [first, up, ["Lower shelf", ...lower.slice(0, 10)], lower.slice(10), down],
+      [TIDES.slice(0, 3), up, ["Lower shelf", ...lower], down],
+    );
+    expect(said.news).toHaveLength(1);
+    expect(said.news[0]).toContain(
+      `page 4: it holds only 4 lines, from {${anchorOf(file, "Lower jar 6")}} "Lower jar 6", and is empty under them, as {${anchorOf(file, "# Cellar")}} starts a new page. Where`,
+    );
+  });
+
   it("is named where a file of one page now runs onto a second with more, and not where it had two", async () => {
     const text = [...TIDES.slice(0, 20)];
     const file = (): string => wordFile("Mill.docx", paras(text));

@@ -8,8 +8,9 @@ import type { BodyLine } from "./page-lines.ts";
 import { asked, empties, isShort, nameOf, quoted, type Laid, type PageNote } from "./page-note.ts";
 import { typedFeet } from "./typed-foot.ts";
 
-/** At most this many lines are alone on a page that the text before runs onto. */
+/** At most this many lines are alone on the last page, and on one the next heading leaves the rest of empty. */
 const FEW = 3;
+const FEW_BEFORE = 5;
 /** At most this many lines to sign, as a block of names and dates runs. */
 const SIGNED = 12;
 
@@ -20,6 +21,10 @@ interface Tail {
   readonly key: string;
   readonly before: PageEnd;
   readonly count: number;
+  /** At most this many lines are a few there. */
+  readonly few: number;
+  /** The line that starts the page after it, by index; none at the file's end. */
+  readonly then: number | undefined;
   /** The folder's lines on it that draw words, by index. */
   readonly on: readonly number[];
 }
@@ -37,8 +42,9 @@ function tails({ pages, lines, placing }: Laid): Tail[] {
     const on = [...new Set(of.filter((x) => x >= 0))].sort((a, b) => a - b);
     const to = end?.last ?? lines.length - 1;
     if (on.length === 0 || lines.slice(before.next, to + 1).some((l) => l.draws.object)) return [];
-    const key = at === pages.length - 1 ? "alone at the end" : `alone before ${nameOf(lines, to)}`;
-    return [{ at, key, before, count: linesDown(p, body), on }];
+    const last = at === pages.length - 1;
+    const key = last ? "alone at the end" : `alone before ${nameOf(lines, to)}`;
+    return [{ at, key, before, count: linesDown(p, body), few: last ? FEW : FEW_BEFORE, then: last ? undefined : end?.next, on }];
   });
 }
 
@@ -161,14 +167,14 @@ function company({ lines, placing }: Laid, t: Tail): number[] {
   const top = Math.min(...drawn.filter((k) => k >= 0));
   const chain: number[] = [];
   let [high, k] = [t.count, t.before.next - 1];
-  for (; high <= FEW && k > top; k--) {
+  for (; high <= t.few && k > top; k--) {
     const l = lines[k];
     if (l === undefined || isFixed(l)) return [];
     if (lines[k - 1]?.anchor === l.anchor) continue;
     chain.unshift(k);
     high += drawn.filter((x) => x === k).length;
   }
-  const short = high <= FEW || high - t.count > MOVED;
+  const short = high <= t.few || high - t.count > MOVED;
   return short || chain.every((x) => lines[x]?.keeps === true) ? [] : chain;
 }
 
@@ -219,7 +225,7 @@ function fewNote(laid: Laid, t: Tail): PageNote {
     key: t.key,
     page,
     at: `page ${page}${t.at === pages.length - 1 ? ", the last" : ""}`,
-    seen: `it holds only ${plural(t.count, "line")}, ${t.count === 1 ? "" : "from "}${nameOf(lines, t.on[0] ?? 0)} ${quoted(laid, t.at, t.on[0] ?? 0)}`,
+    seen: `it holds only ${plural(t.count, "line")}, ${t.count === 1 ? "" : "from "}${nameOf(lines, t.on[0] ?? 0)} ${quoted(laid, t.at, t.on[0] ?? 0)}${t.then === undefined ? "" : `, and is empty under ${t.count === 1 ? "it" : "them"}, as ${nameOf(lines, t.then)} starts a new page`}`,
     fix: `${backTo(laid, t.at, t.count)}${gained(laid, t)}${along}`,
   };
 }
@@ -237,7 +243,7 @@ export function tailNotes(laid: Laid): PageNote[] {
       const said = signNote(laid, t, signing);
       return said === null ? [] : [said];
     }
-    if (t.count > FEW || t.on.every((k) => laid.lines[k]?.row !== undefined)) return [];
+    if (t.count > t.few || t.on.every((k) => laid.lines[k]?.row !== undefined)) return [];
     return [fewNote(laid, t)];
   });
 }

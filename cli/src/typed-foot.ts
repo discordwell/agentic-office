@@ -57,12 +57,22 @@ function endings(lines: readonly BodyLine[]): Foot[] {
   return out;
 }
 
-/** The typed page numbers, and the footer lines: those that end two pages at least with the same words but numbers. */
+/**
+ * The typed page numbers, and the footer lines: those that end two pages at least with the same words but numbers. A
+ * line whose words stand as often where no page ends is one of a list, "Plum jam, 2 lids, tray 15".
+ */
 export function typedFeet(lines: readonly BodyLine[]): Foot[] {
   const all = endings(lines);
   const count = new Map<string, number>();
   for (const f of all) count.set(shape(f.words), (count.get(shape(f.words)) ?? 0) + 1);
-  return all.filter((f) => f.number || (count.get(shape(f.words)) ?? 0) > 1);
+  const inside = new Map<string, number>();
+  const ends = new Set(all.map((f) => f.at));
+  for (const [at, l] of lines.entries())
+    if (!ends.has(at) && l.words !== "") inside.set(shape(l.words), (inside.get(shape(l.words)) ?? 0) + 1);
+  return all.filter((f) => {
+    const n = count.get(shape(f.words)) ?? 0;
+    return f.number || (n > 1 && (inside.get(shape(f.words)) ?? 0) < n);
+  });
 }
 
 /** A page that ends with a typed foot after a few lines: its number, how many, the last one's words and the foot. */
