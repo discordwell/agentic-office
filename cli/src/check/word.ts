@@ -6,10 +6,13 @@ import { today } from "../left-untrue.ts";
 import { foundBy, type Finder, type Part, type WordLook } from "./parts.ts";
 import type { Limit } from "../limit.ts";
 import { unopened } from "./say.ts";
+import { errorTextFindings } from "./word-error-text.ts";
 import { wordPages } from "./word-laid.ts";
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<WordLook>[] = [];
+const FINDERS: readonly Finder<WordLook>[] = [
+  errorTextFindings,
+];
 
 /** The parts of a Word file's check. `old`: the file as it was, null where none is known. */
 export function wordParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Part[] {

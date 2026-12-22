@@ -6,6 +6,7 @@ import { contentsHeld } from "../../core/contents/held.ts";
 import { contentsListed, type ListedEntry } from "../../core/contents/entries.ts";
 import { words as plainWords } from "../../core/contents/parted.ts";
 import { attr, child, sectionProps, type WPara } from "../../core/index.ts";
+import { withoutError } from "./error-texts.ts";
 import { cut, listed as inWords, type Finding } from "./things.ts";
 import { wordRead, type TextPara, type WordRead } from "./word-read.ts";
 import { keptWords } from "./word-words.ts";
@@ -54,7 +55,7 @@ function unlike(shows: readonly Parted[], wants: readonly Parted[]): Map<string,
 
 function contentsStale(was: WordRead | null, now: WordRead): Finding[] {
   const held = was === null ? [] : contentsHeld(was.doc);
-  const faults = (r: WordRead): Map<string, string>[] => contentsListed(r.doc, held).map((c) => unlike(c.shows.map(apart), c.wants.map(apart)));
+  const faults = (r: WordRead): Map<string, string>[] => contentsListed(r.doc, held).map((c) => unlike(c.shows.map((e) => apart({ ...e, words: withoutError(e.words) })), c.wants.map(apart)));
   // A list that was wrong in one way before is its owner's to put right, and with none to go by a number may be one this
   // program counts otherwise than Word.
   const had = new Set(was === null ? ["number"] : faults(was).flatMap((f) => [...f.keys()]));

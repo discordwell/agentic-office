@@ -2,6 +2,7 @@
 // (word-contents.ts), a reference that shows a number its target has no more, captions counted wrong, a field or a link
 // that leads nowhere.
 import { attr, outermost, type Named } from "../../core/index.ts";
+import { errorOf } from "./error-texts.ts";
 import { bookmarkOf, fieldsIn, type Field } from "./word-fields.ts";
 import { cut, type Finding } from "./things.ts";
 import { contentsFindings } from "./word-contents.ts";
@@ -70,10 +71,10 @@ function references(was: WordRead, now: WordRead, a: Reading, b: Reading): Findi
   ];
 }
 
-/** References and links to a place of the document that is not there, but those the old file held. */
+/** References and links to a place of the document that is not there, but those the old file held, and those that print an error already (error-texts.ts). */
 function nowhere(now: WordRead, a: Reading | null, b: Reading): Finding[] {
   const targets = (x: Reading): { name: string; at: number }[] => [
-    ...x.refs.map((f) => ({ name: bookmarkOf(f) ?? "", at: f.at })),
+    ...x.refs.filter((f) => errorOf(f, true) === null).map((f) => ({ name: bookmarkOf(f) ?? "", at: f.at })),
     ...outermost(x.n, x.n.t.root, "w:hyperlink").map((at) => ({ name: attr(x.n, at, "w", "anchor") ?? "", at })),
   ];
   const lost = (x: Reading) => targets(x).filter((t) => t.name !== "" && t.name !== "_top" && !x.marks.has(t.name));
