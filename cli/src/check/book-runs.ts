@@ -52,5 +52,5 @@ export function runFinding({ model, sheet, mac, office }: Laid): Finding[] {
   const under = table > 0 && cells.every((c) => c.row > table);
   const off = under ? `, or set the print area to ${formatA1({ top: 1, left: 1, bottom: table, right: last }, null)}, which leaves ${one ? "it" : "them"} off the paper` : "";
   const runs = `${one ? "the text runs on" : "the texts run on"} over the empty cells${one ? "" : ", the longest"} to column ${columnLetters(mac.spill.to)}`;
-  return [{ key: `printrun ${sheet.name} ${a1(first)}`, at: cellsOn(sheet.name, cells), seen: `${runs}, so the sheet prints ${across({ mac, office })} pages across and not ${mac.bare.wide}`, fix: `${wrap.charAt(0).toUpperCase()}${wrap.slice(1)}${off}`, rank: 2 }];
+  return [{ key: `printrun ${sheet.name} ${a1(first)}`, at: cellsOn(sheet.name, cells), seen: `${runs}, so the sheet prints ${across({ model, mac, office })} pages across and not ${mac.bare.wide}`, fix: `${wrap.charAt(0).toUpperCase()}${wrap.slice(1)}${off}`, rank: 2 }];
 }

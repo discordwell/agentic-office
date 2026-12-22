@@ -5,7 +5,8 @@ import type { BookRead } from "@agentic-office/service/ao/check";
 import { atWidths } from "@agentic-office/service/ao/xlsx";
 import { frameArea, printArea, printEstimate, type PrintEstimate } from "@agentic-office/service/core/printing";
 import { DEFAULT_WIDTH, pictureFrames, type ChartModel, type SheetModel, type WorkbookModel } from "@agentic-office/service/core/sml";
-import type { Area, PartName } from "@agentic-office/types";
+import { standInOf } from "@agentic-office/service/core/regions";
+import type { Area, PartName, XfIndex } from "@agentic-office/types";
 
 /** The pixels of a digit: as the estimate counts it, Excel for Mac's; LibreOffice's, by its own pages; Excel for Windows'. */
 const DIGIT = { mac: 8, office: 7.4, windows: 7 };
@@ -53,5 +54,9 @@ export function laid({ doc, model }: BookRead, sheet: SheetModel): Laid {
 
 export const both = (l: Laid, is: (e: PrintEstimate) => boolean): boolean => is(l.mac) && is(l.office);
 
-/** Its pages across, "2", or "several" where programs differ. */
-export const across = (l: Pick<Laid, "mac" | "office">): string => (l.office.across.length === l.mac.across.length ? String(l.mac.across.length) : "several");
+/** Whether ao measures the workbook's own face, whose digits every column's width counts, and not another in its place. */
+export const facesKnown = (model: WorkbookModel): boolean => standInOf(model, 0 as XfIndex) === null;
+
+/** Its pages across, "2", or "several" where programs differ or nobody knows how wide its columns are. */
+export const across = (l: Pick<Laid, "model" | "mac" | "office">): string =>
+  l.office.across.length === l.mac.across.length && facesKnown(l.model) ? String(l.mac.across.length) : "several";

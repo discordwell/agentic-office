@@ -14,7 +14,7 @@ import { isFilled, regionsOf } from "@agentic-office/service/core/regions";
 import { fitsPages, type SheetModel, type WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1 } from "@agentic-office/types";
 import { cureOf, cutIn, type Cure } from "./book-cure.ts";
-import { across, both, isPicture, laid, type Laid } from "./book-laid.ts";
+import { across, both, facesKnown, isPicture, laid, type Laid } from "./book-laid.ts";
 import { listed } from "./book-places.ts";
 import { rowNamesFinding } from "./book-row-names.ts";
 import { runFinding, runsWide } from "./book-runs.ts";
@@ -53,7 +53,7 @@ function columnsPast({ model, sheet, mac, office, windows }: Laid): string | nul
   if (mac.across.length === 1 || office.across.length === 1 || !pastFirstPage(model, sheet, 1).cells) return null;
   const [first, last] = [office.across[1]?.first ?? 1, Math.max(office.across[1]?.first ?? 1, office.bare.last)];
   const pages = mac.across.length === 2 ? "a page" : "pages";
-  if (![mac, windows].every((e) => e.across[1] === undefined || e.across[1].first === first)) return `its last columns on ${pages} of their own`;
+  if (!facesKnown(model) || ![mac, windows].every((e) => e.across[1] === undefined || e.across[1].first === first)) return `its last columns on ${pages} of their own`;
   return first === last ? `column ${columnLetters(last)} on a page of its own` : `columns ${columnLetters(first)} to ${columnLetters(last)} on ${pages} of their own`;
 }
 
