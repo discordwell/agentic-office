@@ -64,7 +64,7 @@ function list(inner: string, thisRow: boolean): StructuredReading | null {
     const special = SPECIALS[p.text.toLowerCase()];
     if (special !== undefined) items.push(special);
     else {
-      if (p.sep === ":" && columns.length !== 1) return null;
+      if (p.sep === ":" ? columns.length !== 1 : columns.length > 0) return null;
       columns.push(unescape(p.text));
       escaped ||= p.text.includes("'");
     }
@@ -94,10 +94,24 @@ export function readStructured(body: string): StructuredReading | null {
   return { item: "data", column: unescape(inner), toColumn: null, escaped: inner.includes("'") };
 }
 
-/** Brackets that start with "@", as only Excel's screen shows them, in the file's words: [@Rate], [[#This Row],[Rate]]. */
-export function longBody(body: string): string {
-  if (!body.startsWith("[@")) return body;
-  const rest = body.slice(2, -1).trim();
-  if (rest === "") return "[#This Row]";
-  return `[[#This Row],${rest.startsWith("[") ? rest : `[${rest}]`}]`;
+const ITEMS: Readonly<Record<StructuredItem, string>> = {
+  all: "[#All]",
+  data: "[#Data]",
+  headers: "[#Headers]",
+  totals: "[#Totals]",
+  this_row: "[#This Row]",
+  headers_data: "[#Headers],[#Data]",
+  data_totals: "[#Data],[#Totals]",
+};
+
+/** A column name inside brackets: ', [, ] and # are escaped with '. */
+export const escapedName = (name: string): string => name.replace(/['[\]#]/gu, "'$&");
+
+/** The brackets as a file holds them: [@Rate], which only Excel's screen shows, is [[#This Row],[Rate]]. */
+export function printStructured({ item, column, toColumn }: Omit<StructuredReading, "escaped">): string {
+  if (column === null) return ITEMS[item].includes(",") ? `[${ITEMS[item]}]` : ITEMS[item];
+  const one = `[${escapedName(column)}]`;
+  const columns = toColumn === null ? one : `${one}:[${escapedName(toColumn)}]`;
+  if (item === "data") return toColumn === null ? one : `[${columns}]`;
+  return `[${ITEMS[item]},${columns}]`;
 }

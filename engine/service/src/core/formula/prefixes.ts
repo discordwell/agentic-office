@@ -3,7 +3,6 @@
 // added on write from FUNCTION_CATALOG only, and stripped on read.
 import { FUNCTION_CATALOG } from "@agentic-office/contracts";
 import { callsOf, soleToken, type Call } from "./calls.ts";
-import { longBody } from "./structured.ts";
 import type { Target, Token, Tokens } from "./syntax.ts";
 import { tokenizeFormula } from "./tokens.ts";
 
@@ -37,13 +36,6 @@ function walkOf(tokens: Tokens): Walk {
 
 const raw = (w: Walk, t: Token): string => w.tokens.text.slice(t.start, t.end);
 
-/** A token as the file holds it: this row of a table, Prices[@Rate] as Excel shows it, is Prices[[#This Row],[Rate]]. */
-function longForm(w: Walk, t: Token): string {
-  const text = raw(w, t);
-  if (t.kind !== "ref" || t.target.kind !== "structured") return text;
-  const { body } = t.target;
-  return text.slice(0, text.length - body.length) + longBody(body);
-}
 
 type NameToken = Extract<Token, { kind: "ref" }> & {
   readonly target: Extract<Target, { kind: "name" }>;
@@ -146,14 +138,14 @@ function storedRange(w: Walk, params: ReadonlySet<number>, from: number, to: num
     } else if (t.kind === "func") {
       const entry = FUNCTION_CATALOG.functions.get(functionName(t.name));
       out += entry === undefined ? t.name : `${entry.prefix ?? ""}${t.name.replace(PREFIX, "")}`;
-    } else out += params.has(i) ? `_xlpm.${raw(w, t)}` : longForm(w, t);
+    } else out += params.has(i) ? `_xlpm.${raw(w, t)}` : raw(w, t);
   }
   return out;
 }
 
 /**
  * The formula as the file holds it: each function of the catalog under the prefix it names, or under none, whichever was
- * typed, and this row of a table in its long form. Text the tokenizer cannot read stays.
+ * typed. Text the tokenizer cannot read stays.
  */
 export function storedFormula(shown: string): string {
   const t = tokenizeFormula(shown);

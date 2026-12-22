@@ -3,6 +3,7 @@
 // leaves the new row out, and a check built on the same range does not catch it. The write stands.
 import type { SheetReceiptNote } from "@agentic-office/contracts";
 import type { Tokens } from "../formula/index.ts";
+import { escapedName } from "../formula/structured.ts";
 import type { SheetModel, TableModel, WorkbookModel } from "../sml/index.ts";
 
 type TableNote = Extract<SheetReceiptNote, { note: "table_reference" }>;
@@ -12,9 +13,6 @@ interface Box {
   readonly bottom: number;
   readonly right: number;
 }
-
-/** A column name inside a structured reference: ', [, ] and # are escaped with '. */
-const escaped = (name: string): string => name.replace(/['[\]#]/gu, "'$&");
 
 /** The structured reference that names `b` on table `t`, or null when `b` is not its data, its columns' or the whole. */
 function structured(t: TableModel, b: Box): string | null {
@@ -26,7 +24,7 @@ function structured(t: TableModel, b: Box): string | null {
   const last = r.bottom - (t.totals ? 1 : 0);
   if (b.top !== first || b.bottom !== last) return null;
   if (whole) return t.name;
-  const name = (col: number): string => escaped(t.columns[col - r.left]?.name ?? "");
+  const name = (col: number): string => escapedName(t.columns[col - r.left]?.name ?? "");
   return b.left === b.right
     ? `${t.name}[${name(b.left)}]`
     : `${t.name}[[${name(b.left)}]:[${name(b.right)}]]`;

@@ -5,10 +5,12 @@
 import type { RefusalReason, SheetEffect, SheetLayoutFact } from "@agentic-office/contracts";
 import {
   formatA1,
+  type CellAt,
   type FormatCells,
   type PartName,
   type RangeAt,
   type TableIn,
+  type ValueInput,
 } from "@agentic-office/types";
 import { PartPlan } from "../deck-write/parts.ts";
 import { partXml } from "../opc/index.ts";
@@ -17,7 +19,7 @@ import { addTable } from "../sheet-write/tables.ts";
 import { readWorkbook, type SheetModel, type TableModel, type WorkbookModel } from "../sml/index.ts";
 import { attr } from "../sml/xml.ts";
 import { writableSheet } from "./context.ts";
-import type { TablesComing } from "./own-table.ts";
+import type { NamedTable, TablesComing } from "./own-table.ts";
 import type { SheetDraft } from "./types.ts";
 
 type Declared = NonNullable<SheetEffect["tables"]>[number];
@@ -115,20 +117,34 @@ function freeName(names: ReadonlySet<string>): string {
   for (let n = 1; ; n++) if (!names.has(`table${n}`)) return `Table${n}`;
 }
 
+/** The text of a header cell once the batch has written it; null where it is not known before. */
+function comingHeader(model: WorkbookModel, at: CellAt, typed: ValueInput | undefined): string | null {
+  if (typeof typed === "string") return typed.startsWith("=") ? null : typed.trim();
+  if (typeof typed === "object" && typed !== null && "text" in typed) return typed.text.trim();
+  if (typed !== undefined && typed !== null) return null;
+  const c = typed === null ? undefined : model.sheets.find((s) => s.key === at.sheet)?.cells.get(at.row, at.col);
+  return c === undefined ? "" : shownText(c, model).shown.trim();
+}
+
 /**
- * The tables `asked` for by the name each takes, folded, in the order sent: the one given, or the first free one; with
- * the range each is made on.
+ * The tables `asked` for by the name each takes, folded, in the order sent: the one given, or the first free one.
+ * `typed`: what the batch writes in a cell.
  */
 export function tablesComing(
   model: WorkbookModel,
   asked: readonly { readonly table: TableIn; readonly range: RangeAt }[],
+  typed: (at: CellAt) => ValueInput | undefined,
 ): TablesComing {
   const names = namesTaken(model);
-  const coming = new Map<string, { readonly name: string; readonly range: RangeAt }>();
+  const coming = new Map<string, NamedTable>();
   for (const { table, range } of asked) {
     const name = table.name ?? freeName(names);
     names.add(name.toLowerCase());
-    coming.set(name.toLowerCase(), { name, range });
+    const columns = Array.from({ length: range.right - range.left + 1 }, (_, k) => {
+      const at = { sheet: range.sheet, row: range.top, col: range.left + k };
+      return comingHeader(model, at, typed(at));
+    });
+    coming.set(name.toLowerCase(), { name, range, data: [range.top + 1, range.bottom], columns });
   }
   return coming;
 }

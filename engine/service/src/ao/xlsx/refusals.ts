@@ -31,6 +31,10 @@ const ARRAY_FORMS: Readonly<Record<string, string>> = {
 const TABLE_FORMS: Readonly<Record<string, string>> = {
   column_of_no_table:
     "names a column with no table before it, which Excel reads in a table's own cells alone: write the table's name first, as Prices[Rate]",
+  part_of_a_table:
+    "names a part of a table in a form Excel does not read: a column is Prices[Rate], columns side by side Prices[[Rate]:[Total]], this row's Prices[@Rate]",
+  table_in_a_rule:
+    "names a table, which no colour rule of Excel takes: write its cells, as $C$2:$C$9",
   row_the_table_has_not:
     "reads this row of a table in a row the table has no data in, where Excel shows #VALUE!: write it in the table's rows or beside them, or name the cell it is to read",
 };
@@ -111,7 +115,7 @@ const WORDS: { readonly [K in RefusalReason["code"]]?: (r: Of<K>) => string } = 
       ? `column ${r.column} holds codes kept as text: write the value with a leading ', and the line gave ${r.sent}`
       : `column ${r.column} holds numbers, and the line gave ${r.sent}: write a number, or the text with a leading ' to keep it as text`,
   column_not_found: (r) =>
-    `no column ${r.key}${r.headers.length === 0 ? "" : `; its headers are ${r.headers.join(", ")}`}`,
+    `no column ${r.key}${r.headers.length === 0 ? "" : `; its headers are ${r.headers.slice(0, 12).join(", ")}${r.headers.length > 12 ? ` and ${r.headers.length - 12} more` : ""}`}`,
   duplicate_header: (r) =>
     `table ${r.table} already has a column "${r.header}": give the new one another header`,
   address_malformed: (r) =>

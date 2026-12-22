@@ -22,7 +22,7 @@ import {
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
 import { pastLimit } from "./formula-limits.ts";
 import { lookupsOf } from "./lookup-shape.ts";
-import { nameless, offItsRows, withOwnTable, type TablesComing } from "./own-table.ts";
+import { Tables, type TablesComing } from "./own-table.ts";
 import { conditionOverRange, reckonedRange } from "./reckoned-range.ts";
 import { tableReferences } from "./table-refs.ts";
 
@@ -106,6 +106,7 @@ function refusedToken(
   host: SheetModel,
   at: string,
   coming: TablesComing,
+  ofTable: (k: Token) => RefusalReason | null,
 ): RefusalReason | null {
   const binds = t.list.some((k) => k.kind === "func" && BINDERS.has(functionName(k.name)));
   for (const k of t.list) {
@@ -123,10 +124,6 @@ function refusedToken(
         position: k.start,
         problem: "another workbook's reference",
       };
-    if (nameless(k)) {
-      const problem = "column_of_no_table";
-      return { code: "formula_invalid", at, formula: `=${t.text}`, position: k.start + 1, problem };
-    }
     const first = k.prefix?.first ?? null;
     for (const name of [first, k.prefix?.last ?? null])
       if (name !== null && sheetOf(model, name) === undefined)
@@ -142,6 +139,8 @@ function refusedToken(
       const nearest = byNearness(lacked, [...names, ...tablesOf(model)]).slice(0, 3);
       return { code: "name_unknown", at, name: lacked, nearest };
     }
+    const part = ofTable(k);
+    if (part !== null) return part;
   }
   return null;
 }
@@ -246,7 +245,9 @@ export function checkTest(
   if (!first.ok) return bad(first.at + 1, first.why);
   const t = tokenizeFormula(plainFunctions(first.tokens));
   if (!t.ok) return bad(t.at + 1, t.why);
-  const refused = refusedToken(t.tokens, model, host, address, NONE);
+  const table = t.tokens.list.find((k) => k.kind === "ref" && k.target.kind === "structured");
+  if (table !== undefined) return bad(table.start + 1, "table_in_a_rule");
+  const refused = refusedToken(t.tokens, model, host, address, NONE, () => null);
   if (refused !== null) return { ok: false, reason: refused };
   const away = t.tokens.list.find((k) => k.kind === "ref" && k.prefix !== null);
   if (away !== undefined) return bad(away.start + 1, "another_sheet");
@@ -287,7 +288,8 @@ export function checkFormula(
   if (upper !== quoted)
     notes.push({ note: "function_case", field: address, from: quoted, to: upper });
   const cased = tokenizeFormula(upper);
-  const t = cased.ok ? tokenizeFormula(withOwnTable(cased.tokens, model, at, coming)) : cased;
+  const tables = new Tables(model, coming);
+  const t = cased.ok ? tokenizeFormula(tables.spelled(cased.tokens, at)) : cased;
   if (!t.ok) throw new RangeError("a formula that tokenized stops tokenizing in upper case");
   const formula = `=${t.tokens.text}`;
   const past = pastLimit(t.tokens);
@@ -296,7 +298,9 @@ export function checkFormula(
       ok: false,
       reason: { code: "formula_invalid", at: address, formula, position: past.at + 1, problem: past.problem },
     };
-  const refused = refusedToken(t.tokens, model, host, address, coming);
+  const refused = refusedToken(t.tokens, model, host, address, coming, (k) =>
+    tables.refused(k, formula, at, last, address),
+  );
   if (refused !== null) return { ok: false, reason: refused };
   const lookups = lookupsOf(t.tokens, model, at);
   const dynamic = t.tokens.list.find(
@@ -315,8 +319,6 @@ export function checkFormula(
     ok: false,
     reason: { code: "formula_invalid", at: address, formula, position: k.start + 1, problem },
   });
-  const off = offItsRows(t.tokens, model, [at.row, last], coming);
-  if (off !== null) return invalid(off, "row_the_table_has_not");
   if (lookups.refused !== null) return invalid(lookups.refused.at, lookups.refused.problem);
   const one = intersected(t.tokens, model, lookups.calls) ?? reckonedRange(t.tokens, many);
   if (one !== null) return invalid(one, "implicit_intersection");

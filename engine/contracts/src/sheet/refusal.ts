@@ -8,7 +8,7 @@ import {
   type Schema,
 } from "@agentic-office/tools";
 import type { DraftRev, Expect, OpId, PartName, ToolActor } from "@agentic-office/types";
-import { DraftRevSchema, OpIdSchema, PartNameSchema } from "../schemas.ts";
+import { DraftRevSchema, OpIdSchema, opt, PartNameSchema } from "../schemas.ts";
 import { ExpectSchema } from "../tools/sheet-inputs.ts";
 import { KeptKindSchema, type KeptKind } from "./model-values.ts";
 import { ShownCellSchema, type ShownCell } from "./projection.ts";
@@ -152,7 +152,13 @@ export type SheetRefusal =
       readonly op: number;
       readonly formulas: readonly string[];
     }
-  | { readonly code: "column_not_found"; readonly key: string; readonly headers: readonly string[] }
+  | {
+      readonly code: "column_not_found";
+      readonly key: string;
+      readonly headers: readonly string[];
+      /** The cell whose formula names the column. */
+      readonly at?: string;
+    }
   | {
       readonly code: "sheet_name_invalid";
       readonly name: string;
@@ -299,7 +305,12 @@ const OPTIONS = [
   }),
   z.strictObject({ code: z.literal("would_split_array"), op, array: z.string() }),
   z.strictObject({ code: z.literal("three_d_reference"), op, formulas: names }),
-  z.strictObject({ code: z.literal("column_not_found"), key: z.string(), headers: names }),
+  z.strictObject({
+    code: z.literal("column_not_found"),
+    key: z.string(),
+    headers: names,
+    at: opt(z.string()),
+  }),
   z.strictObject({
     code: z.literal("sheet_name_invalid"),
     name: z.string(),

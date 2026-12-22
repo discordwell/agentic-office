@@ -19,13 +19,18 @@ const add = (file: string, path: string, lines: string): void =>
 const save = (file: string): ReturnType<typeof runAo> => runAo(["save", file], NO_RENDERER);
 
 /** A new workbook with the table Cones on A1:D3, its last column empty; `cells` are typed in the save that makes it. */
-async function cones(cells = ""): Promise<string> {
+async function made(cells: string): Promise<{ file: string; exit: number; text: string }> {
   const file = written("Cones.xlsx", new Uint8Array());
   rmSync(file);
   await runAo(["new", file], NO_RENDERER);
   add(file, SHEET, CONES + cells);
   add(file, "format.md", "## Sheet1\nA1:D3: table Cones\n");
-  expect((await save(file)).exit).toBe(0);
+  return { file, ...(await save(file)) };
+}
+
+async function cones(cells = ""): Promise<string> {
+  const { file, exit } = await made(cells);
+  expect(exit).toBe(0);
   return file;
 }
 
@@ -84,5 +89,38 @@ describe("a formula that reads its own row of a table", () => {
     const text = (await save(file)).text;
     expect(text.match(/reads this row of a table in a row the table has no data in/gu)).toHaveLength(2);
     expect(formulas(file).map((f) => f.slice(0, 2))).toEqual(["H2", "H3"]);
+  });
+});
+
+describe("a formula that names a table's columns", () => {
+  it("is written with each as its header spells it", async () => {
+    const file = await cones();
+    add(file, SHEET, "F1: =SUM(cones[WEIGHT])\nF2: =SUM(Cones[[glaze]:[ Weight ]])\nF3: =ROWS(Cones[])\n");
+    expect((await save(file)).exit).toBe(0);
+    expect(formulas(file)).toEqual([
+      "F1 SUM(Cones[Weight]) = 10",
+      "F2 SUM(Cones[[Glaze]:[Weight]]) = 18",
+      "F3 ROWS(Cones[#Data]) = 2",
+    ]);
+  });
+
+  it("is refused with the table's headers where it has no such column, also in the save that makes it", async () => {
+    const lines = "F1: =SUM(Cones[Tint])\nF2: =SUM(Cones[Weight])\nF3: =SUM(Cones[[Glaze],[Weight]])\n";
+    const file = await cones();
+    add(file, SHEET, lines);
+    const { exit, text } = await save(file);
+    expect(exit).toBe(1);
+    expect(text).toContain("not written, since no column Cones[Tint]; its headers are Cone, Glaze, Weight, Sum");
+    expect(text).toContain("=SUM(Cones[[Glaze],[Weight]]) names a part of a table in a form Excel does not read");
+    expect(formulas(file)).toEqual(["F2 SUM(Cones[Weight]) = 10"]);
+    const fresh = await made(lines);
+    expect(fresh.text).toContain("no column Cones[Tint]; its headers are Cone, Glaze, Weight, Sum");
+    expect(formulas(fresh.file)).toEqual(["F2 SUM(Cones[Weight]) = 10"]);
+  });
+
+  it("is refused in a colour rule", async () => {
+    const file = await cones();
+    add(file, "format.md", "conditional B2:B3: red when SUM(Cones[Weight])>4\n");
+    expect((await save(file)).text).toContain("names a table, which no colour rule of Excel takes");
   });
 });

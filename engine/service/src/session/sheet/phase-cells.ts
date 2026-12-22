@@ -11,6 +11,7 @@ import type {
   SetCells,
   SheetKey,
   SheetOp,
+  ValueInput,
 } from "@agentic-office/types";
 import { replaceParts, type PartEdit } from "../../core/opc/index.ts";
 import {
@@ -121,6 +122,16 @@ function itemsAt(op: CellOp, at: CellAt): string[] {
   );
 }
 
+/** What the batch's set_cells ops write in a cell. */
+function typedAt(ops: readonly { readonly op: CellOp }[], at: CellAt): ValueInput | undefined {
+  const items = ops.flatMap(({ op }) => (op.op === "set_cells" ? op.items : []));
+  const own = items.find(
+    ({ at: r }) =>
+      r.sheet === at.sheet && at.row >= r.top && at.row <= r.bottom && at.col >= r.left && at.col <= r.right,
+  );
+  return own?.values === undefined ? own?.value : own.values[at.row - own.at.top]?.[at.col - own.at.left];
+}
+
 type Owner = { readonly op: CellOp; readonly index: number };
 
 /** A cell two items write, named by both items; two ops of one batch, by their places in it. */
@@ -206,6 +217,7 @@ export function cellPhase(
           ? op.targets.flatMap(({ table, range }) => (table === undefined ? [] : [{ table, range }]))
           : [],
       ),
+      (c) => typedAt(ops, c),
     ),
   };
   const total = ops.reduce((n, o) => n + cellCount(o.op), 0);
