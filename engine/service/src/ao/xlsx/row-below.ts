@@ -64,19 +64,31 @@ export function looksFromAbove(c: Ctx, p: Extract<Parsed, { kind: "row" }>, b: B
  */
 export function looksFromCells(c: Ctx, p: Extract<Parsed, { kind: "row" }>): void {
   if (p.cells.every((t) => t === "") || c.base.loose.has(p.row)) return;
+  const row = looseAbove(c).get(p.row - 1);
+  if (row === undefined) return;
   const left = lineLeft(c, p.row);
-  for (let row = p.row - 1; c.rows.has(row); row--) {
-    const cols = c.base.loose.get(row);
-    if (cols === undefined) continue;
-    for (const col of cols.filter((k) => k >= left && k < left + p.cells.length))
-      c.edits.push({
-        kind: "look",
-        sheet: c.sheet,
-        target: { range: cellKey(p.row, col), like: cellKey(row, col) },
-        from: { file: c.path, lines: [p.line], before: "", after: `looks from row ${row}` },
-      });
-    return;
-  }
+  for (const col of (c.base.loose.get(row) ?? []).filter((k) => k >= left && k < left + p.cells.length))
+    c.edits.push({
+      kind: "look",
+      sheet: c.sheet,
+      target: { range: cellKey(p.row, col), like: cellKey(row, col) },
+      from: { file: c.path, lines: [p.line], before: "", after: `looks from row ${row}` },
+    });
+}
+
+/** The nearest row the folder showed a cell a line, at or above each row of a run of the file's row lines: found once a file. */
+const looseRows = new WeakMap<Ctx["rows"], ReadonlyMap<number, number>>();
+function looseAbove({ rows, base }: Ctx): ReadonlyMap<number, number> {
+  const known = looseRows.get(rows);
+  if (known !== undefined) return known;
+  const found = new Map<number, number>();
+  if (base.loose.size > 0)
+    for (const row of [...rows.keys()].sort((a, b) => a - b)) {
+      const at = base.loose.has(row) ? row : found.get(row - 1);
+      if (at !== undefined) found.set(row, at);
+    }
+  looseRows.set(rows, found);
+  return found;
 }
 
 /**

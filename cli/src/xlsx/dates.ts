@@ -40,16 +40,20 @@ export function writtenWords(
   });
 }
 
-/** Every text the workbook holds: its sheets' names, each cell as the folder and as Excel show it, and its notes. */
-export function bookTexts(model: WorkbookModel): string[] {
-  return model.sheets.flatMap((s) => [
-    s.name,
-    ...s.cells
-      .rowNumbers()
-      .flatMap((r) => s.cells.row(r))
-      .flatMap((c) => [cellText(c, model), shownText(c, model).shown]),
-    ...s.notes.map((n) => n.text),
-  ]);
+/**
+ * Every text the workbook holds: its sheets' names, each cell as the folder and as Excel show it, and its notes; read
+ * as they are asked for, since a save that writes no date asks for none.
+ */
+export function* bookTexts(model: WorkbookModel): Generator<string> {
+  for (const s of model.sheets) {
+    yield s.name;
+    for (const r of s.cells.rowNumbers())
+      for (const c of s.cells.row(r)) {
+        yield cellText(c, model);
+        yield shownText(c, model).shown;
+      }
+    for (const n of s.notes) yield n.text;
+  }
 }
 
 /** Dates down one column, or of rows put in together, that take one line. */

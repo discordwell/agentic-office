@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type * as Package from "../../engine/service/src/core/opc/package.ts";
 import { runAo } from "./cli.ts";
+import { unsourcedDates } from "./dates-said.ts";
 import { editBody, removeCopies } from "./testing/files.ts";
 import { para } from "./testing/untrue.ts";
 import { wordFile } from "./testing/word.ts";
@@ -90,4 +91,21 @@ it("a save that writes a date no file gives reads the other files once in the se
   await ao("long", "save", market);
   await ao("long", "close", market);
   expect((await saved("long", file, "The warp is wet since 6 April 2031.")).text).not.toContain('"6 April 2031"');
+});
+
+it.each([
+  ["none for words that give no date", "Warp 12, weft 30", 0, []],
+  ["all of them for a date", "Oiled on 9 May 2031", 2, ["9 May 2031"]],
+])("the texts a file held before a save are read, %s", (_, words, read, named) => {
+  let count = 0;
+  const texts = {
+    *[Symbol.iterator](): Generator<string> {
+      for (const t of ["Loom", "Oiled on 4 May 2032"]) {
+        count++;
+        yield t;
+      }
+    },
+  };
+  const found = unsourcedDates([{ at: "Loom!B2", text: words }], texts);
+  expect({ read: count, named: found.map((f) => f.text) }).toEqual({ read, named });
 });

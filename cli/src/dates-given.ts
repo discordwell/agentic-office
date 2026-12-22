@@ -35,7 +35,7 @@ function closedWords(file: string, self: string | null): string[] {
   if (/\.pptx$/iu.test(file)) return deckWords(bytes);
   if (!/\.xls[xm]$/iu.test(file)) return [];
   const read = modelOf(bytes);
-  return typeof read === "string" ? [] : bookTexts(read.model);
+  return typeof read === "string" ? [] : [...bookTexts(read.model)];
 }
 
 /** The folder of a file that is open, whose texts are read there; null for a closed one and for a Word file, read itself. */

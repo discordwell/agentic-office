@@ -118,14 +118,15 @@ export interface Placed {
 
 /**
  * Each date the save's words give that the file before it gives nowhere, once a place: `added` is each place's new
- * words, `file` every text the file held before the save.
+ * words, `file` every text the file held before the save, not read where the words give no date.
  */
-export function unsourcedDates(added: readonly Placed[], file: readonly string[]): Placed[] {
-  const known = file.flatMap((t) => datesIn(t).flatMap((x) => x.days));
+export function unsourcedDates(added: readonly Placed[], file: Iterable<string>): Placed[] {
+  const dates = added.flatMap(({ at, text }) => datesIn(text).map((x) => ({ at, ...x })));
+  if (dates.length === 0) return [];
+  const known = [...file].flatMap((t) => datesIn(t).flatMap((x) => x.days));
   const out = new Map<string, Placed>();
-  for (const { at, text } of added)
-    for (const x of datesIn(text))
-      if (!x.days.some((d) => given(d, known))) out.set(`${at}: ${x.text}`, { at, text: x.text });
+  for (const { at, text, days } of dates)
+    if (!days.some((d) => given(d, known))) out.set(`${at}: ${text}`, { at, text });
   return [...out.values()];
 }
 
