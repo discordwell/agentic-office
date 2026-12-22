@@ -9,7 +9,7 @@ import type { NoteMarks } from "./merge.ts";
 const esc = (s: string): string => escapeAttribute(s, '"');
 
 /** A left-out change's comment marks: its start at `at.from`, its end and reference at `at.to`, as ao writes them. */
-export function noteMarks(id: string, at: Noted, look: CommentLook): NoteMarks {
+export function noteMarks(id: string, at: Pick<Noted, "from" | "to">, look: CommentLook): NoteMarks {
   const mark = (kind: "start" | "end", el: string): Atom => ({
     k: "mark",
     kind,

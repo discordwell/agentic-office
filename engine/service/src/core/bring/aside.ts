@@ -37,16 +37,21 @@ export interface Said {
   readonly beside?: { readonly words: string; readonly before: boolean };
 }
 
-/** The words of a set-aside change's comment. */
-export function asideText(reviewer: string, s: Said): string {
+/** The words of a set-aside change's comment; `against`: whose change of the same words it clashes with, where one does. */
+export function asideText(reviewer: string, s: Said, against?: string): string {
   const what =
     s.deleted === ""
       ? `insert "${s.inserted}" ${s.beside?.before === true ? "before" : "after"} "${s.beside?.words ?? ""}"`
       : s.inserted === ""
         ? `delete "${s.deleted}"`
         : `replace "${s.deleted}" with "${s.inserted}"`;
-  return `${reviewer} suggested: ${what}`;
+  const clash = against === undefined ? "" : `. This clashes with ${against}'s change of the same words.`;
+  return `${reviewer} suggested: ${what}${clash}`;
 }
+
+/** A set-aside comment's words with no word of the clash, as a comment of a bring before said them too. */
+export const withoutClash = (text: string): string =>
+  text.replace(/^([\s\S]*")\. This clashes with [\s\S]+'s change of the same words\.$/u, "$1");
 
 /** What a comment's words say, from the verb on: replace, delete or insert. */
 function saidOf(text: string): Said | null {
@@ -72,7 +77,7 @@ const SUGGESTED = " suggested: ";
 export function readAsides(text: string): { readonly reviewer: string; readonly said: Said }[] {
   const out: { readonly reviewer: string; readonly said: Said }[] = [];
   for (let k = text.indexOf(SUGGESTED); k >= 0; k = text.indexOf(SUGGESTED, k + 1)) {
-    const said = k === 0 ? null : saidOf(text.slice(k + SUGGESTED.length));
+    const said = k === 0 ? null : saidOf(withoutClash(text.slice(k + SUGGESTED.length)));
     if (said !== null) out.push({ reviewer: text.slice(0, k), said });
   }
   return out;

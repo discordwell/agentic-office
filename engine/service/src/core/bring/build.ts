@@ -11,7 +11,7 @@ import { commentText } from "../projection/blocks.ts";
 import { maxPackageId } from "../revisions/write/ids.ts";
 import { readDocument, type WDoc } from "../wml/index.ts";
 import { spliceXml, type XmlSplice } from "../xml/index.ts";
-import { asideText, type AsideDate, type Stamp } from "./aside.ts";
+import { asideText, withoutClash, type AsideDate, type Stamp } from "./aside.ts";
 import type { Body } from "./blocks.ts";
 import type { Change } from "./changes.ts";
 import { checked } from "./check.ts";
@@ -66,9 +66,12 @@ export interface Note {
   readonly at: Noted;
 }
 
-/** What a left-out change did, as its comment says it: in the words a later save turns back into the change. */
-const noteText = (c: Change): string =>
-  asideText(c.author, { deleted: c.deleted, inserted: c.inserted });
+/**
+ * What a left-out change did, as its comment says it: in the words a later save turns back into the change; `by`: whose
+ * change it clashes with, which the comment says after them.
+ */
+const noteText = (c: Change, by?: string): string =>
+  asideText(c.author, { deleted: c.deleted, inserted: c.inserted }, by);
 /** The same, as ao wrote it before under the change's own author and date. */
 const olderText = (c: Change): string =>
   c.inserted === "" ? `Delete "${c.deleted}"` : `Replace "${c.deleted}" with "${c.inserted}"`;
@@ -137,7 +140,7 @@ export function built(base: Base, leave: Leave): Built {
   const had = new Set(
     [...base.fileW.comments.values()].flatMap((c) => {
       const text = commentText(base.fileW, c.id);
-      return [text, who(c.author, c.date, text)];
+      return [withoutClash(text), who(c.author, c.date, text)];
     }),
   );
   const made = base.notes
@@ -228,7 +231,7 @@ export function built(base: Base, leave: Leave): Built {
       id: x.id,
       author: base.stamp.author,
       date: base.stamp.date,
-      text: noteText(x.change),
+      text: noteText(x.change, x.at.by),
     })),
     // With --only, a done flag a copy set on the file's own comment comes when that comment's words are asked for.
     (c) => asked === null || asked.holds(commentText(base.fileW, c.id)),
@@ -293,7 +296,8 @@ export function built(base: Base, leave: Leave): Built {
     const added = work.added.find((a) => a.id === x.id);
     if (added === undefined) return [];
     const { durableId, paraId } = added;
-    return [{ durableId, paraId, date: x.change.date, reviewer: x.change.author, words: noteText(x.change) }];
+    const words = noteText(x.change, x.at.by);
+    return [{ durableId, paraId, date: x.change.date, reviewer: x.change.author, words }];
   });
   const result = (doc: OpenDocument | null, counts: Count[], problem: string | null): Built => ({
     doc,

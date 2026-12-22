@@ -13,10 +13,11 @@ import { deletionOf, type Laid } from "./slots.ts";
 /** whole: written; insertion: its insertion written beside another's same deletion; none: left out. */
 export type Fate = "whole" | "insertion" | "none";
 
-/** The places, from and to, around the words a left-out change's comment sits on. */
+/** The places, from and to, around the words a left-out change's comment sits on, and whose change it clashes with. */
 export interface Noted {
   readonly from: number;
   readonly to: number;
+  readonly by: string;
 }
 
 export interface Clash {
@@ -37,8 +38,11 @@ const plain = (c: Change): boolean => c.links.size === 0;
 /** Words a comment can say and a later save can write back as characters: no tab, break, note or field. */
 const SAYABLE = /^[^\t\n\u2011\u00ad⟦⟧¶]*$/u;
 
-/** Where a left-out change's comment sits, or null when its words cannot be said in one. */
-function notedOf(x: Change, file: Laid, around: readonly Change[]): Noted | null {
+/**
+ * Where the comment of a change left out beside `y` sits, or beside the file's own deletion of its words (null), or
+ * null when its words cannot be said in one.
+ */
+function notedOf(x: Change, file: Laid, y: Change | null): Noted | null {
   const n = file.r.length;
   if (!plain(x) || !deletes(x) || x.to > n || !SAYABLE.test(x.deleted) || !SAYABLE.test(x.inserted))
     return null;
@@ -46,13 +50,15 @@ function notedOf(x: Change, file: Laid, around: readonly Change[]): Noted | null
     const a = file.r[i];
     if (a?.k !== "char" || a.code || a.result === true) return null;
   }
-  let from = Math.min(x.from, ...around.map((c) => c.from));
-  let to = Math.max(x.to, ...around.map((c) => Math.min(c.to, n)));
+  let from = Math.min(x.from, y?.from ?? n);
+  let to = Math.max(x.to, Math.min(y?.to ?? 0, n));
   // The file's own deletion the change meets, whole.
   const fileDeletes = (a: Atom | undefined): boolean => a !== undefined && deletionOf(a) !== null;
   while (from > 0 && fileDeletes(file.r[from - 1])) from--;
   while (to < n && fileDeletes(file.r[to])) to++;
-  return { from, to };
+  const struck = file.r.slice(x.from, x.to).find(fileDeletes);
+  const by = y?.author ?? (struck === undefined ? undefined : deletionOf(struck)?.rev?.author);
+  return by === undefined ? null : { from, to, by };
 }
 
 /** How a change meets the file's own pending change: deletes words it deletes, sits inside it, or neither. */
@@ -113,7 +119,7 @@ export function resolve(
     const withFile = meetsFile(x, file);
     if (withFile === "overlap" || withFile === "split") {
       fates.set(x, "none");
-      const noted = withFile === "overlap" ? notedOf(x, file, []) : null;
+      const noted = withFile === "overlap" ? notedOf(x, file, null) : null;
       clashes.push({ k: "pending", change: x, other: null, noted });
       continue;
     }
@@ -123,7 +129,7 @@ export function resolve(
       if (y.copy === x.copy) continue;
       const m = meet(x, y);
       if (m === null) continue;
-      const noted = m.k === "clash" ? notedOf(x, file, [y]) : null;
+      const noted = m.k === "clash" ? notedOf(x, file, y) : null;
       clashes.push({ k: m.k, change: x, other: y, noted });
       fate = m.fate;
       if (fate !== "whole") break;
