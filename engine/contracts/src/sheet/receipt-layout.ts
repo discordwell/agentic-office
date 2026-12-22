@@ -124,6 +124,8 @@ export interface SheetChartFact {
   readonly labels?: boolean;
   /** What of the ranges given it does not draw as points: the rest of whole columns, a heading, its series' name. */
   readonly read?: readonly ("whole" | "heading")[];
+  /** Its bars' value labels print over each other at the least size: the cells it would take, null where none do. */
+  readonly crowd?: { readonly at: string | null };
 }
 const count = z.number().int().min(0);
 const text = z.string();
@@ -208,6 +210,7 @@ export const SheetChartFactSchema: Schema<SheetChartFact> = z.strictObject({
   marked: opt(z.array(z.string())),
   labels: opt(z.boolean()),
   read: opt(z.array(z.enum(["whole", "heading"]))),
+  crowd: opt(z.strictObject({ at: z.nullable(text) })),
 });
 
 /** A sheet whose widths, panes or print set-up a batch changed, as the effect guard checks it (SheetEffect.layout). */

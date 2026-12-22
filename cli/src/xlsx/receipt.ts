@@ -51,7 +51,7 @@ import type { NewName } from "@agentic-office/service/ao";
 import { UNSOURCED, type Placed } from "../dates-said.ts";
 import { wrongDayLine } from "../wrong-weekday.ts";
 import { chartsCut } from "./charts-cut.ts";
-import { chartCellsRead, chartLooks, chartsPastValues } from "./charts-looks.ts";
+import { chartCellsRead, chartLooks, chartsCrowded, chartsPastValues } from "./charts-looks.ts";
 import { chartsOver } from "./charts-over.ts";
 import { bookTexts, unsourcedLines, writtenWords } from "./dates.ts";
 import { frozenTall } from "./frozen-tall.ts";
@@ -279,6 +279,7 @@ function sections(x: ReceiptInput, facts: Facts, none: string | null, values: st
         ...x.sent.said,
         ...chartLooks(x.sent),
         ...chartCellsRead(x.sent),
+        ...chartsCrowded(x.sent),
         ...chartsPastValues(x.sent, x.after),
         ...newColumns({ before: x.before, after: x.after, edits, named: nowNamed(x.before, x.after) }),
         ...bracketsSaid(x.before, edits),

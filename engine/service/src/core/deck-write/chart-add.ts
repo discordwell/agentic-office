@@ -16,6 +16,7 @@ import {
   type PartName,
 } from "@agentic-office/types";
 import {
+  labelsFitted,
   newChartXml,
   newRefs,
   placeSeries,
@@ -35,6 +36,7 @@ import { A, P } from "../pml/xml.ts";
 import { readWorkbook } from "../sml/index.ts";
 import { xlsxStarter } from "../starters/xlsx.ts";
 import { escapeAttribute } from "../xml/escape.ts";
+import { inPoints, sayCrowded } from "./chart-crowd.ts";
 import { darkLook, groundOf, readable } from "./chart-ink.ts";
 import { likeChart, type LikeChart } from "./chart-like.ts";
 import { chartLook, drawable, type ChartLook } from "./chart-look.ts";
@@ -263,7 +265,7 @@ function chartXml(
     faces: like === null ? faces : { eastAsia: faces.eastAsia },
   });
   const places = placesIn(op);
-  return places === null ? xml : placeSeries(xml, places);
+  return labelsFitted(places === null ? xml : placeSeries(xml, places), inPoints({ w: width, h: height }));
 }
 
 /** Each series' place where the op draws one otherwise than its kind; null where it draws none so. */
@@ -392,9 +394,11 @@ export function planAddChart(
     ground: groundOf(w, slide.slide),
     faces: facesOn(w.state.deck, slide.slide),
   };
-  w.plan.add(chartPart, chartXml(op, look, place.box, bookRid, like, on), CHART_TYPE);
+  const made = chartXml(op, look, place.box, bookRid, like, on);
+  w.plan.add(chartPart, made, CHART_TYPE);
   w.plan.copy(bookPart, book, BOOK_TYPE);
   const anchor = w.mint(id);
+  sayCrowded(w, anchor, made, place.box);
   w.pieces.push({ op: id, slide: slide.slide, xml, anchor, paragraphs: [], id: shapeId });
   w.facts.made.push({
     op: id,

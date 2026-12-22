@@ -37,6 +37,7 @@ export { axisTitleXml } from "./new-text.ts";
 export { axisTitleSplices, sideOf } from "./axis-title.ts";
 export { firstAtOf, firstAtSplices } from "./first-at.ts";
 export { dressed, endsSplices, gridlinesOf, type DressIn } from "./dress.ts";
+export { EMU_PT, labelRoom, labelsFitted, type Frame, type LabelRoom } from "./label-room.ts";
 export { labelledSeries } from "./series-labels.ts";
 export { inkSplices, seriesInked } from "./series-ink.ts";
 export { categoryPoints } from "./category-values.ts";

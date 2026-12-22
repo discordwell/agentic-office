@@ -14,12 +14,14 @@ import {
 import { PartPlan } from "../deck-write/parts.ts";
 import { pagesAcross } from "../printing/index.ts";
 import { kindOfPlaces, type NewCategories, type NewSeries } from "../charts/index.ts";
-import { mainDocumentPart, relationshipsOf } from "../opc/index.ts";
+import { mainDocumentPart, partXml, relationshipsOf } from "../opc/index.ts";
 import { deleteChart, describeChart, moveChart } from "../sheet-write/chart-frames.ts";
 import { bookGround } from "../sheet-write/chart-ground.ts";
 import {
   addChart,
+  chartXml,
   editChart,
+  frameOf,
   writeDrawings,
   type ChartEdit,
   type ChartRoom,
@@ -37,7 +39,7 @@ import { bad, finishProblem, markedOf, named, seriesProblem, type Failed } from 
 import { absolute, categoriesOf, holdsNumbers, rangeOfRef, refOf, seriesOf } from "./chart-points.ts";
 import { cellsMeant, wholeCut, type ChartCells } from "./chart-cells.ts";
 import { likeChart } from "./chart-like.ts";
-import { clearOf } from "./chart-room.ts";
+import { crowdOf, movedTo, placed, roomFor } from "./chart-place.ts";
 import { seesOf } from "./chart-sees.ts";
 import { writableSheet } from "./context.ts";
 import type { SheetDraft } from "./types.ts";
@@ -53,38 +55,6 @@ interface Numbered {
   readonly op: ChartOp;
   readonly id: OpId;
   readonly index: number;
-}
-
-/**
- * Where a chart with no `at` goes, 8 columns by 15 rows: two columns right of the sheet's content, or below it when
- * beside it would print across a page edge and below would not; each moved down past the charts and filled cells it
- * would cover, so it sits clear.
- */
-function placed(model: WorkbookModel, sheet: SheetModel, at: RangeAt | null): Area {
-  if (at !== null && (at.top !== at.bottom || at.left !== at.right)) return at;
-  const box = (top: number, left: number): Area => ({
-    top,
-    left,
-    bottom: top + 14,
-    right: left + 7,
-  });
-  if (at !== null) return box(at.top, at.left);
-  const beside = clearOf(sheet, box(sheet.used?.top ?? 1, (sheet.used?.right ?? 0) + 2));
-  const below = clearOf(sheet, box((sheet.used?.bottom ?? 0) + 2, sheet.used?.left ?? 1));
-  const one = (a: Area): boolean => pagesAcross(model, sheet, a.left, a.right).length === 1;
-  return one(beside) || !one(below) ? beside : below;
-}
-
-/** Where an edit's `at` puts a chart: over its cells, or from its one cell at the size the chart has now. */
-function movedTo(model: WorkbookModel, sheet: SheetModel, chart: ChartModel, at: RangeAt): Area {
-  const was = chart.at;
-  if (was === null || at.top !== at.bottom || at.left !== at.right) return placed(model, sheet, at);
-  return {
-    top: at.top,
-    left: at.left,
-    bottom: at.top + was.bottom - was.top,
-    right: at.left + was.right - was.left,
-  };
 }
 
 const describe = (
@@ -133,8 +103,8 @@ function addOne(
   const texts = points.map((p) => (typeof p === "string" ? p : ""));
   const marked = markedOf(o.index, op, texts);
   if (!Array.isArray(marked)) return marked;
-  const at = placed(model, sheet, op.at);
-  const like = likeChart(plan, model, sheet, at);
+  const first = placed(model, sheet, op.at);
+  const like = likeChart(plan, model, sheet, first);
   const labels = op.labels ?? like?.labels === true;
   const spec: ChartSpec = {
     kind: op.kind,
@@ -154,6 +124,8 @@ function addOne(
     ...(like === null ? {} : { like }),
   };
   const kind = op.places === undefined ? op.kind : kindOfPlaces(op.places);
+  // A chart given no cells of its own is made as large as its labels need.
+  const at = op.at === null ? roomFor(sheet, first, (a) => chartXml(spec, frameOf(sheet, a), room)) : first;
   const across = pagesAcross(model, sheet, at.left, at.right);
   const part = addChart(plan, sheet, spec, at, room);
   const series = describe(model, spec);
@@ -179,7 +151,7 @@ function addOne(
     title: op.title,
     series,
   };
-  return { fact, declared };
+  return { fact, declared, labelled: at };
 }
 
 const givenIn = (op: Given): Given => ({
@@ -260,7 +232,8 @@ function editOne(
       `chart ${chart.n} is anchored to one cell or to the page, which a save does not move`,
       "its line deleted and added again with the `at`",
     );
-  const looks = editChart(plan, chart, kind, editOf(op, cats, series), room);
+  const over = moved ?? chart.at;
+  const looks = editChart(plan, chart, kind, { ...editOf(op, cats, series), frame: over === null ? null : frameOf(sheet, over) }, room);
   if (op.alt !== undefined) describeChart(plan, chart, op.alt);
   const title = op.title === undefined ? chart.title : op.title;
   const now: SheetChartFact["series"] =
@@ -277,7 +250,7 @@ function editOne(
     did: "changed",
     kind: drawn,
     title,
-    at: cells(moved ?? chart.at),
+    at: cells(over),
     ...(moved === null || was === null ? {} : { from: was }),
     series: now,
     ...(looks === null ? {} : { looks }),
@@ -291,7 +264,8 @@ function editOne(
     title,
     series: now,
   };
-  return { fact, declared };
+  const labelled = op.labels === true || op.seriesLabels?.includes(true) === true || op.series !== undefined || moved !== null;
+  return { fact, declared, labelled: labelled ? over : null };
 }
 
 /** Every chart op of the batch on `draft`, in the order sent, then the package written and read again. */
@@ -303,6 +277,8 @@ export function applyCharts(draft: SheetDraft, ops: readonly Numbered[]): Charts
   const room: ChartRoom = { used: [], drawings: new Map(), themed, ground: bookGround(draft.doc) };
   const facts: SheetChartFact[] = [];
   const declared: Declared[] = [];
+  /** The cells of each chart whose labels are looked at for room, by its place among the facts. */
+  const labelled = new Map<number, { readonly sheet: SheetModel; readonly at: Area }>();
   const seen = new Set<string>();
   for (const o of ops) {
     const sheet = writableSheet(model, o.op.sheet);
@@ -311,6 +287,7 @@ export function applyCharts(draft: SheetDraft, ops: readonly Numbered[]): Charts
       const added = facts.filter((f) => f.sheet === sheet.name && f.did === "added").length;
       const r = addOne(plan, model, sheet, o, room, sheet.charts.length + added + 1);
       if ("reason" in r) return r;
+      labelled.set(facts.length, { sheet, at: r.labelled });
       facts.push(r.fact);
       declared.push(r.declared);
       continue;
@@ -349,6 +326,7 @@ export function applyCharts(draft: SheetDraft, ops: readonly Numbered[]): Charts
     }
     const r = editOne(plan, model, sheet, o, chart, room);
     if ("reason" in r) return r;
+    if (r.labelled !== null) labelled.set(facts.length, { sheet, at: r.labelled });
     facts.push(r.fact);
     declared.push(r.declared);
   }
@@ -375,8 +353,10 @@ export function applyCharts(draft: SheetDraft, ops: readonly Numbered[]): Charts
     };
   const shown = facts.map((f, i) => {
     const part = declared[i]?.part;
-    const sees = f.did === "deleted" || part === undefined ? null : seesOf(built.doc, part);
-    return sees === null ? f : { ...f, sees };
+    const x = f.did === "deleted" || part === undefined ? undefined : partXml(built.doc, part);
+    if (x?.ok !== true) return f;
+    const over = labelled.get(i);
+    return { ...f, sees: seesOf(x.xml.tokens), ...(over === undefined ? {} : crowdOf(over.sheet, over.at, x.xml.tokens)) };
   });
   return {
     book: { doc: built.doc, model: read.model },

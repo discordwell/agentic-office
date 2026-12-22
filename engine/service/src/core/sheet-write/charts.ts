@@ -17,9 +17,11 @@ import type {
 } from "@agentic-office/types";
 import {
   axisFormatSplice,
+  EMU_PT,
   groundSplices,
   hourAxisSplices,
   labelFormatSplices,
+  labelsFitted,
   dressed,
   legendSplices,
   newChartXml,
@@ -37,6 +39,7 @@ import {
   paletteOf,
   readChart,
   type ChartRead,
+  type Frame,
   type Ground,
   type NewCategories,
   type NewChart,
@@ -47,6 +50,7 @@ import {
 import { relType, type PartPlan } from "../deck-write/parts.ts";
 import { appendToRoot, nextPartName, XML_DECLARATION } from "../opc/edits.ts";
 import { relationshipsOf } from "../opc/index.ts";
+import { columnPoints } from "../printing/measure.ts";
 import { childNamed } from "../refs/sheet-xml.ts";
 import type { ChartModel, SheetModel } from "../sml/index.ts";
 import { relOfType } from "../sml/book-parts.ts";
@@ -111,6 +115,11 @@ function give(plan: PartPlan, part: PartName, { places, seriesColours, seriesLab
   plan.reshape(part, (xml) => dressed(xml, all, { paint: paintOf(themed), themed }));
 }
 
+/** New value labels drawn no larger than their bars leave room for in the frame (charts/label-room.ts). */
+function fitLabels(plan: PartPlan, part: PartName, { labels, seriesLabels }: Pick<ChartLookIn, "labels" | "seriesLabels">, frame: Frame | null): void {
+  if (frame !== null && (labels === true || seriesLabels?.includes(true) === true)) plan.reshape(part, (xml) => labelsFitted(xml, frame));
+}
+
 /** Where a batch's new charts go: the part names earlier ops took, the drawings it makes, and the book's theme. */
 export interface ChartRoom {
   readonly used: string[];
@@ -118,8 +127,8 @@ export interface ChartRoom {
   readonly themed: boolean;
   readonly ground: Ground;
 }
-/** A worksheet row's height when the sheet states none: 15 points. */
-const ROW_EMU = 190_500;
+/** A worksheet row's height, in points, when the sheet states none. */
+const ROW_PT = 15;
 
 /** The largest cNvPr id of a drawing, so a new frame takes the next. */
 function topId(t: XmlTokens): number {
@@ -190,6 +199,22 @@ function drawingOf(plan: PartPlan, part: PartName, { used, drawings }: ChartRoom
   return d;
 }
 
+/** The frame over the cells of `at`, in points. */
+export function frameOf(sheet: SheetModel, at: Area): Frame {
+  let [w, h] = [0, 0];
+  for (let col = at.left; col <= at.right; col++) w += columnPoints(sheet, col);
+  for (let row = at.top; row <= at.bottom; row++) h += sheet.rows.get(row)?.hidden === true ? 0 : (sheet.rows.get(row)?.size ?? ROW_PT);
+  return { w, h };
+}
+
+/** A new chart's part, in `frame`, before its series' places, colours and labels are given (`give`). */
+export function chartXml(spec: ChartSpec, frame: Frame, room: Pick<ChartRoom, "themed" | "ground">): string {
+  const { legend, alt: _, given: __, ...rest } = spec;
+  const legendAt = legend === undefined ? {} : { legendAt: legend };
+  const xml = newChartXml({ ...rest, ...legendAt, height: frame.h * EMU_PT, book: null, themed: room.themed, ground: room.ground });
+  return labelsFitted(xml, frame);
+}
+
 /** A new chart on `sheet` over the cells of `at`; `used` holds the part names earlier ops took. Its part. */
 export function addChart(
   plan: PartPlan,
@@ -205,15 +230,10 @@ export function addChart(
   const d = drawingOf(plan, sheet.part, room);
   const rid = plan.relate(d.name, relType("chart"), { part });
   d.frames.push(anchorXml(at, d.top + d.frames.length + 1, rid, spec.alt));
-  const height = (at.bottom - at.top + 1) * ROW_EMU;
-  const { legend, alt: _, given, ...rest } = spec;
-  const legendAt = legend === undefined ? {} : { legendAt: legend };
-  plan.add(
-    part,
-    newChartXml({ ...rest, ...legendAt, height, book: null, themed: room.themed, ground: room.ground }),
-    CHART_TYPE,
-  );
-  give(plan, part, given, room.themed);
+  const frame = frameOf(sheet, at);
+  plan.add(part, chartXml(spec, frame, room), CHART_TYPE);
+  give(plan, part, spec.given, room.themed);
+  fitLabels(plan, part, spec.given, frame);
   return part;
 }
 
@@ -224,6 +244,8 @@ export interface ChartEdit extends ChartLookIn {
   readonly series?: readonly NewSeries[];
   readonly axes?: { readonly categories?: string | null; readonly values?: string | null };
   readonly numberFormat?: string | null;
+  /** Its frame after the edit; null where no cells hold it. */
+  readonly frame?: Frame | null;
 }
 const titleXml = (p: string, title: string): string => {
   const a = prefixBeside(p, "a");
@@ -309,5 +331,6 @@ export function editChart(
   if (e.categories?.hours === true) for (const s of hourAxisSplices(t, read)) plan.splice(chart.part, s);
   if (e.legend !== undefined) for (const s of legendSplices(t, e.legend)) plan.splice(chart.part, s);
   give(plan, chart.part, e, themed);
+  fitLabels(plan, chart.part, e, e.frame ?? null);
   return looks;
 }

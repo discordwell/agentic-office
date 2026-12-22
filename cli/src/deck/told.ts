@@ -20,6 +20,7 @@ import { bandLines, spaceOnce, type InkBefore } from "./bands.ts";
 import { saysUntitled } from "./blank-fields.ts";
 import { boxesNoted, ledBy, ledLines, withLoosened } from "./arrows-led.ts";
 import type { Noted } from "./change.ts";
+import { crowdedLines } from "./chart-crowd.ts";
 import { chartFitLines } from "./chart-fit.ts";
 import type { FolderDiff } from "./diff-deck.ts";
 import { faintByTheme } from "./faint.ts";
@@ -204,6 +205,7 @@ export function told(
       "A chart's text that fit and no longer fits at its new size (from its font's widths), to size or move on its line:",
       x.failed.length > 0 ? [] : chartFitLines(base, layout, sent.written),
     ),
+    ...section("Labels of a chart's bars with too little room:", crowdedLines(sent, layout)),
     ...section("The charts' data:", books),
     ...section("The arrows of the pieces it moved or sized:", x.failed.length > 0 ? [] : ledLines(sent.applied, layout)),
     ...section("Refit by the save, though no line moved or sized them:", refits),

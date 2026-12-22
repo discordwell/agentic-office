@@ -1,11 +1,9 @@
 // What a reader sees of a chart a batch added or changed, read back from its part as written: its axis titles, the
 // value axis's number format, its first categories in the order it draws them, how many values fall below zero, and
 // whether the category labels sit at the bottom, clear of bars that go down.
-import type { ChartSees, OpenDocument } from "@agentic-office/contracts";
-import type { PartName } from "@agentic-office/types";
+import type { ChartSees } from "@agentic-office/contracts";
 import type { ChartRead } from "../charts/model.ts";
 import { readChart } from "../charts/read.ts";
-import { partXml } from "../opc/index.ts";
 import { CHART } from "../sml/strict.ts";
 import { attr, kid } from "../sml/xml.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
@@ -37,10 +35,7 @@ const belowZero = (read: ChartRead): number =>
     0,
   );
 
-export function seesOf(doc: OpenDocument, part: PartName): ChartSees | null {
-  const x = partXml(doc, part);
-  if (x === undefined || !x.ok) return null;
-  const t = x.xml.tokens;
+export function seesOf(t: XmlTokens): ChartSees {
   const read = readChart(t);
   const cats = (read.series[0]?.categories.points ?? []).map((p) => (p === null ? "" : String(p)));
   const cat = read.axes.find((a) => a.kind === "category" || a.kind === "date");

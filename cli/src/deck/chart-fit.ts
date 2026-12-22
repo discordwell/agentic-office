@@ -182,8 +182,10 @@ export function chartFitLines(base: DeckBase, disk: Layout, written: readonly Ch
     if (now === undefined || after === null) return [];
     const had = before === null ? new Map<string, string>() : misfits(m, before);
     const line = after.chart.sizes?.line ?? c.at.line ?? 0;
+    // Labels new to a chart are looked at by the save that draws them (chart-crowd.ts).
+    const fresh = "labels" in c.op;
     return [...misfits(m, after)]
-      .filter(([part]) => !had.has(part))
+      .filter(([part]) => !had.has(part) && !(fresh && part === "data labels"))
       .map(([part, why]) => `- ${now.file} line ${line} {${anchor}} ${part}: ${why}`);
   });
 }

@@ -46,6 +46,19 @@ export function chartCellsRead(sent: Sent): string[] {
   );
 }
 
+/** The receipt's line for each chart whose bars' value labels print over each other: the cells that give them room. */
+export function chartsCrowded(sent: Sent): string[] {
+  const calls = sent.applied.map((a) => a.result.charts);
+  return calls.flatMap((facts, k) =>
+    facts.flatMap((f) => {
+      const n = savedNumber(calls, k, f);
+      if (f.crowd === undefined || n === null) return [];
+      const put = f.crowd.at === null ? "leave `data labels` out, or label one series" : `\`at ${f.crowd.at}\` on its line gives them room`;
+      return [`${f.sheet} chart ${n}${f.title === null ? "" : ` "${f.title}"`}: its value labels print over each other, at 8 points too, in ${f.at ?? "its cells"}: ${put}`];
+    }),
+  );
+}
+
 /** The fewest points past a series' last value that leave its chart mostly empty. */
 const TRAILING = 6;
 

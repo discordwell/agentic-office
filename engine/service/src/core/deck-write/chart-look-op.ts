@@ -34,6 +34,7 @@ import {
 } from "../charts/index.ts";
 import type { XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
+import { fitLabels } from "./chart-crowd.ts";
 import { darkLook } from "./chart-ink.ts";
 import { chartClash, chartOf, chartUnit } from "./chart-words.ts";
 import { mismatch, pieceExpectOk, pieceLabels } from "./expect.ts";
@@ -249,6 +250,7 @@ export function planChartLook(
   if (dress !== null) {
     const paint = paintOf(true, "a:", darkLook(w, u.slide) ?? undefined);
     w.plan.reshape(chart.part, (xml) => inInk(xml, (x) => dressed(x, dress, { paint, themed: true })));
+    if (dress.labels?.includes(true) === true) fitLabels(w, op, chart.part, u.piece.box);
   }
   if (ink !== undefined) w.plan.reshape(chart.part, (xml) => inked(xml, ink));
   w.declare({ op: id, anchor: u.anchor, kind: u.kind, text: null, box: null });
