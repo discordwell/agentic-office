@@ -94,7 +94,7 @@ const yours = ({ at: _place, ...p }: RawPending, viewer: ToolActor): PendingChan
 
 /**
  * A text block's pending changes, each that is part of another's tracked change naming it, as Word's pane does; a
- * move once, at its words where they land. Its own insertions keep their place in its text; one carried from a
+ * move once, at its words where they land. Its own insertions and deletions keep their place in its text; one carried from a
  * paragraph deleted before it has none here.
  */
 function pendingOf(body: ViewText, viewer: ToolActor, wdoc: WDoc): PendingChange[] {

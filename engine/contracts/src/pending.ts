@@ -21,7 +21,8 @@ export interface PendingChange {
   readonly carried?: true;
   /**
    * A text block's own insertion: the offset in the block's text its words start at, so that words it shares with the
-   * rest of the paragraph are known apart. Unset where they are not shown there as they stand.
+   * rest of the paragraph are known apart. Unset where they are not shown there as they stand. A deletion: the offset
+   * its words stood at, which the text goes on from without them.
    */
   readonly at?: number;
   /** What a format change changes, as "left → centered · 11 pt → 14 pt". */

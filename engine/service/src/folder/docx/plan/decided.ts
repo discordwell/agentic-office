@@ -3,12 +3,13 @@
 // change would delete their words inside their insertion, which a direct save then accepts, taking them before the
 // decision (core/ops/foreign-kept.ts refuses that), and a tracked one leaves for the decision to settle. Accepted,
 // their words are the save's to delete or edit; rejected, they are gone, and the block's change is written on the text
-// the reject leaves, so the line reads as the agent wrote it, one that moves too. Every other decision goes after the text, which leaves
-// the words it decides as the line showed them (diff/reject-edit.ts).
+// the reject leaves, so the line reads as the agent wrote it, one that moves too. So does the reject of a deletion whose
+// words the line has back at their place (diff/reject-reading.ts). Every other decision goes after the text, which
+// leaves the words it decides as the line showed them (diff/reject-edit.ts).
 import type { PendingChange } from "@agentic-office/contracts";
 import type { FolderBase, FolderChange } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp } from "@agentic-office/types";
-import { insertionFate, placeOf } from "../diff/reject-edit.ts";
+import { insertionFate, leftBy, readRejects } from "../diff/reject-reading.ts";
 
 export interface Decided {
   /** The changes, by index, whose decision goes before the text. */
@@ -29,8 +30,8 @@ interface Decision {
 const LOOKS: ReadonlySet<PendingChange["kind"]> = new Set(["format", "paragraph_format", "numbering"]);
 
 /**
- * The pending insertion, change of a look, or accepted move or deletion that a change's one review decides, with its
- * block. A rejected move or deletion puts words back that the save's text does not know, so it follows the text.
+ * The pending insertion, deletion, change of a look, or accepted move that a change's one review decides, with its
+ * block. A rejected move puts words back that the save's text does not know, so it follows the text.
  */
 function decisionOf(base: FolderBase, c: FolderChange): Decision | null {
   const op: DocOp | undefined = c.c === "format" && c.ops.length === 1 ? c.ops[0] : undefined;
@@ -40,8 +41,9 @@ function decisionOf(base: FolderBase, c: FolderChange): Decision | null {
     const pending = "text" in block ? block.pending.find((p) => p.key === key) : undefined;
     if (pending !== undefined)
       return pending.kind === "insertion" ||
+        pending.kind === "deletion" ||
         LOOKS.has(pending.kind) ||
-        (op.choice === "accept" && (pending.kind === "move" || pending.kind === "deletion"))
+        (op.choice === "accept" && pending.kind === "move")
         ? { anchor, pending, choice: op.choice }
         : null;
   }
@@ -83,12 +85,22 @@ const edits = (base: FolderBase, changes: readonly FolderChange[], anchor: Ancho
 const COMMENTS: ReadonlySet<DocOp["op"]> = new Set(["add_comment", "reply_comment", "resolve_comment"]);
 
 /**
- * Whether the save's change of the decision's block, if any, takes the insertion's words out or touches them, or, of
- * one of the save's own, moves its line. A decision of a look goes before any change of its block, whose new words
- * would split it into changes of their own, and an accepted deletion only before its row moves.
+ * Whether the save's change of the decision's block, if any, takes the insertion's words out or touches them, types a
+ * rejected deletion's back, or, of one of the save's own, moves its line. A decision of a look goes before any change of
+ * its block, whose new words would split it into changes of their own, and an accepted deletion only before its row
+ * moves. `rejected`: the changes of the block the save rejects.
  */
-function goesFirst(base: FolderBase, changes: readonly FolderChange[], d: Decision): boolean {
+function goesFirst(
+  base: FolderBase,
+  changes: readonly FolderChange[],
+  d: Decision,
+  rejected: readonly PendingChange[],
+): boolean {
   if (LOOKS.has(d.pending.kind)) return edits(base, changes, d.anchor);
+  const text = changes.find((x) => x.c === "text" && x.anchor === d.anchor);
+  const typedSo = (): boolean =>
+    text?.c === "text" && readRejects(text.before, text.after, rejected, text.exact).first.has(d.pending.key);
+  if (d.pending.kind === "deletion" && d.choice === "reject") return typedSo();
   if (d.pending.yours && moves(changes, d.anchor)) return true;
   const edit = changes.find(
     (x) =>
@@ -98,19 +110,9 @@ function goesFirst(base: FolderBase, changes: readonly FolderChange[], d: Decisi
   if (d.pending.kind === "deletion") return rowMoves(base, changes, d.anchor);
   if (edit?.c === "deleted") return true;
   if (edit?.c !== "text") return false;
+  if (d.choice === "reject") return typedSo();
   const fate = insertionFate(edit.before, edit.after, d.pending, edit.exact);
-  return fate === "taken" || (fate === "touched" && d.choice === "accept");
-}
-
-/** A text without the words of each rejected insertion, each at its place: the last first, so the others' hold. */
-function without(text: string, rejected: readonly PendingChange[]): string {
-  const places = rejected.flatMap((p) => {
-    const at = placeOf(text, p) ?? text.indexOf(p.text);
-    return at < 0 ? [] : [{ at, to: at + p.text.length }];
-  });
-  return places
-    .sort((x, y) => y.at - x.at)
-    .reduce((t, { at, to }) => `${t.slice(0, at)}${t.slice(to)}`, text);
+  return fate === "taken" || fate === "touched";
 }
 
 /**
@@ -144,16 +146,19 @@ function movedWithout(
 
 export function decidedFirst(changes: readonly FolderChange[], base: FolderBase): Decided {
   const first = new Set<number>();
+  const rejected = new Map<AnchorId, PendingChange[]>();
   const gone = new Map<AnchorId, PendingChange[]>();
-  changes.forEach((c, k) => {
-    const d = decisionOf(base, c);
-    if (d === null || !goesFirst(base, changes, d)) return;
+  const add = (to: Map<AnchorId, PendingChange[]>, d: Decision): unknown =>
+    to.set(d.anchor, [...(to.get(d.anchor) ?? []), d.pending]);
+  const decisions = changes.map((c) => decisionOf(base, c));
+  for (const d of decisions) if (d?.choice === "reject") add(rejected, d);
+  decisions.forEach((d, k) => {
+    if (d === null || !goesFirst(base, changes, d, rejected.get(d.anchor) ?? [])) return;
     first.add(k);
-    if (d.choice === "reject" && d.pending.kind === "insertion")
-      gone.set(d.anchor, [...(gone.get(d.anchor) ?? []), d.pending]);
+    if (d.choice === "reject" && !LOOKS.has(d.pending.kind)) add(gone, d);
   });
   if (gone.size === 0) return { first, changes, base };
-  const left = (anchor: AnchorId, text: string): string => without(text, gone.get(anchor) ?? []);
+  const left = (anchor: AnchorId, text: string): string => leftBy(text, gone.get(anchor) ?? []).text;
   const blocks = new Map(
     [...base.blocks].map(([a, b]) =>
       gone.has(a) && "text" in b.block

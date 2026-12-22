@@ -27,8 +27,8 @@ export interface RawPending {
   readonly parts?: readonly RevisionKey[];
   /** PendingChange.carried. */
   readonly carried?: true;
-  /** PendingChange.at, set on an insertion of the paragraph's own words. */
-  readonly at?: number;
+  /** PendingChange.at, set on an insertion or a deletion of the paragraph's own words. */
+  at?: number;
 }
 export interface Presented {
   readonly inline: readonly InlineToken[];
@@ -134,7 +134,7 @@ class Presenter {
     this.push({ t: "atom", atom: "hidden", token }, token);
   }
 
-  /** `place`: where `shown` starts in the text, for a leaf's own words that the text shows next. */
+  /** `place`: where `shown` starts in the text, for a leaf's own words, which the text shows next or left out there. */
   private record(revs: readonly Revision[], shown: string, place: number | null = null): void {
     for (const r of revs) {
       // The halves of one revision split in two are one change, as in Word.
@@ -142,9 +142,14 @@ class Presenter {
       const p = this.pending.get(at);
       if (p === undefined) {
         const made = pendingOf(r, shown);
-        this.pending.set(at, r.kind === "ins" && place !== null ? { ...made, at: place } : made);
+        const placed = (r.kind === "ins" || r.kind === "del") && place !== null;
+        this.pending.set(at, placed ? { ...made, at: place } : made);
         this.halves.set(`${r.kind}:${r.change}`, at);
-      } else p.text += shown;
+      } else {
+        p.text += shown;
+        // Deleted words with kept or new ones between them have no one place.
+        if (r.kind === "del" && p.at !== place) delete p.at;
+      }
     }
   }
 

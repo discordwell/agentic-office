@@ -11,7 +11,8 @@ import type { BaseEntry, BaseView } from "./base.ts";
 import { lineText } from "./line.ts";
 import { goesWhole } from "./moved-line.ts";
 import { readAttach } from "../parse/attach.ts";
-import { insertionFate, placeOf, wordsOut } from "./reject-edit.ts";
+import { wordsOut } from "./reject-edit.ts";
+import { insertionFate, placeOf } from "./reject-reading.ts";
 import type { Entry, Seq } from "./seq.ts";
 
 /** Why a save cannot move a line, what else to do, and the line that saves where there is one. */

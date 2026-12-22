@@ -213,6 +213,7 @@ function rejectBesideEdit(
   view: BaseView,
   asked: Asked,
   owner: Entry | undefined,
+  rejected: ReadonlySet<RevisionKey>,
   sw: ReadonlySet<DocOp["op"]>,
   out: Collect,
 ): boolean {
@@ -223,9 +224,10 @@ function rejectBesideEdit(
   const key = op.select.by === "keys" ? op.select.keys[0] : undefined;
   const line = owner.line;
   const held = heldIn(view, owner, key, out.cellParts.get(`${line.at.file}:${line.at.line}`));
-  const touch = held === null ? null : rejectTouch(held.was, held.now, held.pending);
+  const touch = held === null ? null : rejectTouch(held, rejected);
   if (held === null || touch === null) return false;
-  const instead = lineText(touch.text === null ? owner.base.line : held.put(touch.text));
+  const { text } = touch;
+  const instead = text === null ? null : lineText(text === "as it was" ? owner.base.line : held.put(text));
   out.problems.push(problem(touch.refusal, line.at, lineText(line), instead));
   return true;
 }
@@ -277,7 +279,7 @@ export function diffAttach(
   const owners = new Map(seq.entries.map((e) => [e.base?.anchor ?? "", e] as const));
   const gone: AttachEntry[] = [];
   const seen = new Map<string, number>();
-  const ops: DocOp[] = [];
+  const turns: { readonly asked: Asked; readonly n: AttachLine; readonly b: AttachEntry }[] = [];
   for (const b of base) {
     const same = `${b.owner ?? ""}\u0000${authorless(b.raw)}`;
     const nth = seen.get(same) ?? 0;
@@ -290,11 +292,11 @@ export function diffAttach(
       continue;
     }
     if (untouched(n.raw, b.raw) || refused(seq, n)) continue;
-    const asked = turned(view, n, b, nth);
-    if (asked.k === "op") ops.push(asked.op);
-    if (!rejectBesideEdit(view, asked, owners.get(b.owner ?? ""), sw, out)) emit(asked, n, b, sw, out);
+    turns.push({ asked: turned(view, n, b, nth), n, b });
   }
-  const rejected = rejectedKeys(ops);
+  const rejected = rejectedKeys(turns.flatMap(({ asked }) => (asked.k === "op" ? [asked.op] : [])));
+  for (const { asked, n, b } of turns)
+    if (!rejectBesideEdit(view, asked, owners.get(b.owner ?? ""), rejected, sw, out)) emit(asked, n, b, sw, out);
   for (const n of left) {
     if (refused(seq, n)) continue;
     if (n.owner !== null && out.replaced.has(n.owner)) {

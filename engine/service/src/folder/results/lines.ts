@@ -669,7 +669,7 @@ const faceNoted = (styled: string, receipt: Applied | undefined): { readonly not
 function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLine[] {
   switch (c.c) {
     case "text":
-      return [textLine(f, c, k)];
+      return c.before === c.after ? [] : [textLine(f, c, k)];
     case "inserted":
       return insertedLines(f, c, k);
     case "deleted": {
