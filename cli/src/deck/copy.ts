@@ -1,7 +1,9 @@
 // A copied slide file: a second file whose head names a slide that stays is a copy of it, written as deck.slides
 // duplicate, which keeps every piece, picture and group of the slide. The words changed on the copy's lines go with
-// the duplicate as its replacements; its other changes follow in the same save (copies.ts).
+// the duplicate as its replacements, each inside one paragraph; its other changes, those of a table's cell of several
+// paragraphs among them, follow in the same save (copies.ts).
 import { allPieces, type SlideDoc } from "@agentic-office/service/ao/deck";
+import { parasOf } from "./cell-paras.ts";
 import { change, q, type Change } from "./change.ts";
 import { newToken } from "./new-slide.ts";
 
@@ -18,6 +20,10 @@ function wordsOf(doc: SlideDoc): Map<string, string> {
   return out;
 }
 
+/** Whether the duplicate's replacements write new words `is` for `was`: words that were, in one paragraph and now in one. */
+const replaces = (was: string, is: string): boolean =>
+  was.trim() !== "" && parasOf(was).length === 1 && parasOf(is).length === 1;
+
 /** A slide doc as its lines read without their words or line numbers. */
 const shapeOf = (doc: SlideDoc): string =>
   JSON.stringify(doc, function (this: Record<string, unknown>, k: string, v: unknown) {
@@ -25,15 +31,12 @@ const shapeOf = (doc: SlideDoc): string =>
     return k === "text" && "anchor" in this ? undefined : v;
   });
 
-/**
- * Whether a copy asks only what its duplicate writes: its lines the original's, words changed on lines whose words
- * were not blank.
- */
+/** Whether a copy asks only what its duplicate writes: its lines the original's, words changed on lines it replaces. */
 export function onlyWords(original: SlideDoc, copy: SlideDoc): boolean {
   const was = wordsOf(original);
   return (
     shapeOf(original) === shapeOf(copy) &&
-    [...wordsOf(copy)].every(([a, t]) => was.get(a) === t || (was.get(a) ?? "").trim() !== "")
+    [...wordsOf(copy)].every(([a, t]) => was.get(a) === t || replaces(was.get(a) ?? "", t))
   );
 }
 
@@ -47,10 +50,10 @@ export function copyChange(
   const replace: { expect: string; replace: string }[] = [];
   for (const [a, text] of after) {
     const was = before.get(a);
-    if (was !== undefined && was !== text && was.trim() !== "")
+    if (was !== undefined && was !== text && replaces(was, text))
       replace.push({ expect: was, replace: text });
   }
-  // Lines added or deleted on the copy are written once the slide is copied (copies.ts).
+  // Lines added or deleted on the copy, and cells of several paragraphs, are written once the slide is copied (copies.ts).
   return change(
     { file, line: 1 },
     `slide {${of.anchor}} copied${replace.length === 0 ? "" : `, with ${replace.map((r) => `${q(r.expect)} → ${q(r.replace)}`).join(", ")}`}`,
