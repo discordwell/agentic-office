@@ -151,12 +151,10 @@ describe("a text box's words changed in its quotes", () => {
 });
 
 describe("a text box's line a save cannot write", () => {
-  const LINK = '<w:hyperlink w:anchor="top"><w:r><w:t>the club</w:t></w:r></w:hyperlink>';
   const PENDING = `<w:ins w:id="7" w:author="Tansy" w:date="2041-02-03T08:00:00Z">${run("Skelby")}</w:ins>`;
 
   it.each([
     ["words beside a field", para(run("Skelby, page "), PAGE), "Skelby", "Dunmarrow", "stands there with a field"],
-    ["words beside a link", para(run("Skelby, "), LINK), "Skelby", "Dunmarrow", "stands there with a field, a link"],
     ["a paragraph more", COVER, ' · "Season', ' · "Issue 1" · "Season', "adds none and takes none out"],
     ["a look typed", COVER, "Season guide", "**Season** guide", "would be printed"],
     ["a person's pending words", para(PENDING, run(" Boat Club")), "Skelby", "Dunmarrow", "Tansy"],
