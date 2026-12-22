@@ -20,7 +20,7 @@ export { titleOfSlide } from "./deck-refs/app-props.ts";
 export { contentsShown, keptContents, type ContentsShown } from "./contents/entries.ts";
 export { docxStarter } from "./starters/docx.ts";
 export { dateNames, type DateNames } from "./constructs/date.ts";
-export { LANGUAGES, languageOfProse, languageOfWords, leansTo } from "./starters/language.ts";
+export { LANGUAGES, languageOfProse, languageOfWords, leansTo, SMALL_WORDS } from "./starters/language.ts";
 export { otherScript, paperOfLanguage } from "./starters/paper.ts";
 export { pptxStarter } from "./starters/pptx.ts";
 export { docxLike } from "./starters/like.ts";

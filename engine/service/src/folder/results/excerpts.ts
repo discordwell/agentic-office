@@ -135,3 +135,20 @@ function changesOf(before: string, after: string): { a: Alignment; groups: Bound
   }
   return { a, groups };
 }
+
+/** Where each change stands in the two texts, by their characters: from and to in the old one, and in the new one. */
+export function spansOf(
+  before: string,
+  after: string,
+): { readonly was: readonly [number, number]; readonly now: readonly [number, number] }[] {
+  const { a, groups } = changesOf(before, after);
+  const at = (w: Alignment["base"], text: string, k: number): number => w.tokens[k]?.at ?? text.length;
+  const end = (w: Alignment["base"], from: number, to: number): number => {
+    const last = w.tokens[to - 1];
+    return to <= from || last === undefined ? at(w, w === a.base ? before : after, from) : last.at + last.text.length;
+  };
+  return groups.map((g) => ({
+    was: [at(a.base, before, g.b0), end(a.base, g.b0, g.b1)],
+    now: [at(a.now, after, g.n0), end(a.now, g.n0, g.n1)],
+  }));
+}

@@ -1,0 +1,190 @@
+// An old value still standing where a save changed the same value elsewhere: a date moved in six places and left in a
+// footnote, a name changed in the text and not in a picture's alt text, a figure of a table that a sentence still
+// quotes. Two places with one value need not speak of one thing, so a value is named only where the file shows they do:
+// the save changed it in two places or more, or one place that defines it, and the place left speaks of the same thing
+// or carries what the whole file is. A row beside a changed row is another thing with the same figure, a record of
+// versions says what was so then, and a line that holds the new value too tells of the change.
+import { changesOf, type Change, type Pair, type Value } from "./changed.ts";
+import { DAY_NAMES, datesIn, dateLike, sameDate } from "./dates.ts";
+import { figureLike, figuresIn, sameFigure, stem, telling, tells } from "./figures.ts";
+import { holdsName, namesIn, wordsOf } from "./names.ts";
+import { labelOf, type Place } from "./places.ts";
+import { ofWhole, recordTables } from "./records.ts";
+
+export interface Left {
+  readonly place: Place;
+  /** The old value as it stands there, and the new one in its form. */
+  readonly text: string;
+  readonly at: number;
+  readonly now: string;
+}
+export interface Standing {
+  readonly was: string;
+  readonly now: string;
+  readonly kind: Value["k"];
+  /** The places the save changed it in. */
+  readonly changed: readonly Place[];
+  readonly left: readonly Left[];
+}
+
+/** Words that tell of what was so before: the old value is right there. */
+const BEFORE =
+  /(?<!\p{L})(?:former|previous|original|earlier|instead of|rather than|replac|supersed|postpon|(?:moved|changed|brought forward|put back) from|no longer|ursprünglich|früher|bisher|ehemal|statt |verschoben|ersetzt|auparavant|ancien|au lieu de|remplac|report[ée]|initialement|anterior|antes|en lugar de|en vez de|sustitu|aplazad|em vez de|substitu|precedent|invece di|sostitu|originari|voorheen|eerder|in plaats van|oorspronkelijk|vervang|tidigare|tidligere|i stället för|i stedet for|istedet|ersätt|erstatt|opprinnelig|oprindelig|ursprung|poprzedni|zamiast|wcześniej)/iu;
+const QUOTED = /[“„«"]([^“”„«»"]*)[”“»"]/gu;
+
+/** The sentence, or the row, that holds the character at `at`. */
+export function sentenceAt(text: string, at: number): string {
+  let from = 0;
+  for (const m of text.matchAll(/(?<=[^.\s]{3}[.!?])\s+(?=\p{Lu})|\n/gu)) {
+    if (m.index >= at) return text.slice(from, m.index);
+    from = m.index + m[0].length;
+  }
+  return text.slice(from);
+}
+
+/** What the words round a value speak of, as stems: no value of theirs, no day's or month's name, no figure's unit. */
+function subjects(p: Place, at: number, own: string): Set<string> {
+  const said = p.kind === "row" ? `${p.text} | ${p.under ?? ""}` : sentenceAt(p.text, at);
+  const units = new Set(figuresIn(said).flatMap((f) => f.of.slice(0, 1)));
+  const words = said.replaceAll(own, " ").match(/\p{L}{3,}/gu) ?? [];
+  return new Set(
+    words.filter((w) => tells(w) && !DAY_NAMES.has(w.toLowerCase())).map(stem).filter((w) => !units.has(w)),
+  );
+}
+
+/** Whether the value stands in quoted words, several of them: what somebody said or wrote stays as said. */
+const inQuotes = (text: string, at: number): boolean =>
+  [...text.matchAll(QUOTED)].some(
+    (m) => m.index < at && at < m.index + m[0].length && (m[1] ?? "").trim().split(/\s+/u).length > 4,
+  );
+
+const TITLES = /^(?:Mr|Mrs|Ms|Miss|Mx|Dr|Prof|Sir|Herr|Frau|Hr|Mme|Mlle|M|Sr|Sra|Dña|Sig|Dhr|Mevr|Fru|Pan|Pani)\.?$/u;
+
+/** The one name of `text` at `at`, whole, less a title before it. */
+function nameAt(text: string, at: number): string[] {
+  const n = namesIn(text).find((x) => x.at <= at && at < x.at + x.text.length);
+  const words = n === undefined ? [] : wordsOf(n.text);
+  return TITLES.test(words[0] ?? "") ? words.slice(1) : words;
+}
+
+/** Whether every name of the file that holds `word` is `full`, or that one word with a title or an initial. */
+function onlyOf(word: string, full: readonly string[], places: readonly Place[]): boolean {
+  return places.every((p) =>
+    namesIn(p.text).every((n) => {
+      const words = wordsOf(n.text).filter((w) => !TITLES.test(w) && !/^\p{Lu}\.?$/u.test(w));
+      return !words.includes(word) || words.length === 1 || full.every((w) => words.includes(w));
+    }),
+  );
+}
+
+type Found = { readonly at: number; readonly text: string; readonly now: string } | null;
+
+/** The old value in a place's words, in any form, with the new one in that form; null where the place lacks it. */
+type Finder = (p: Place) => Found;
+
+function finderOf(c: Change, before: readonly Place[]): Finder {
+  const { was, now } = c;
+  if (was.k === "date" && now.k === "date")
+    return (p) => {
+      const d = datesIn(p.text).find((x) => sameDate(x, was));
+      return d === undefined ? null : { at: d.at, text: d.text, now: dateLike(now, d, was) ?? now.text };
+    };
+  if (was.k === "figure" && now.k === "figure")
+    return (p) => {
+      const f = figuresIn(p.text).find((x) => c.pairs.some((q) => q.was.k === "figure" && sameFigure(x, q.was)));
+      return f === undefined ? null : { at: f.at, text: f.text, now: figureLike(now, f) };
+    };
+  const wholes = new Set(c.pairs.flatMap((p) => (p.whole === undefined ? [] : [p.whole])));
+  const words = wordsOf(was.text);
+  const person = words.length >= 2 && words.length <= 3 && words.every((w) => /^\p{Lu}[\p{L}’'-]+$/u.test(w));
+  const parts = person
+    ? [words[0] ?? "", words.at(-1) ?? ""].filter((w) => w.length >= 3 && !now.text.includes(w) && onlyOf(w, words, before))
+    : [];
+  return (p) => {
+    const full = holdsName(p.text, was.text, now.text);
+    if (full !== null) {
+      const own = nameAt(p.text, full.at).join(" ");
+      if (words.length > 1 || own === was.text || wholes.has(own)) return { ...full, now: caseLike(now.text, full.text) };
+    }
+    for (const w of parts) {
+      const m = holdsName(p.text, w, now.text);
+      if (m !== null) return { ...m, now: now.text };
+    }
+    return null;
+  };
+}
+
+const caseLike = (now: string, form: string): string => (form === form.toUpperCase() ? now.toUpperCase() : now);
+
+const holdsNow = (c: Change, p: Place): boolean =>
+  c.now.k === "date"
+    ? datesIn(p.text).some((d) => c.now.k === "date" && sameDate(d, c.now))
+    : c.now.k === "figure"
+      ? figuresIn(p.text).some((f) => c.now.k === "figure" && f.n === c.now.n)
+      : holdsName(p.text, c.now.text, "\u0000") !== null;
+
+const sameTable = (a: Place, b: Place): boolean => a.table !== undefined && a.table === b.table;
+const wide = (p: Place): boolean => p.kind === "running" || p.kind === "unseen" || p.kind === "head";
+const strong = (v: Value): boolean =>
+  v.k === "date"
+    ? (v.days[0]?.y ?? null) !== null && (v.days[0]?.d ?? null) !== null
+    : v.k === "figure"
+      ? telling(v)
+      : wordsOf(v.text).length > 1;
+
+/** Whether the file shows that the place left speaks of what the save changed. */
+function sameThing(c: Change, left: Place, at: Found): boolean {
+  if (at === null) return false;
+  const about = subjects(left, at.at, at.text);
+  const kin = (p: Pair): boolean => [...subjects(p.before, p.was.at, p.was.text)].some((w) => about.has(w));
+  const [label, labels] = [labelOf(left), c.pairs.map((p) => labelOf(p.before))];
+  // Two sections' headers, two rows or two labelled lines name two things, until the words say it is one.
+  const beside =
+    c.pairs.some((p) => sameTable(p.before, left)) ||
+    (left.kind === "running" && c.pairs.every((p) => p.before.kind === "running")) ||
+    (!wide(left) && label !== null && labels.some((l) => l !== null));
+  if (beside) return c.pairs.length > 1 && c.was.k !== "figure" && c.pairs.some(kin);
+  if (c.pairs.length > 1) return strong(c.was) || c.pairs.some(kin);
+  const [only] = c.pairs;
+  if (only === undefined) return false;
+  const from = only.before;
+  if (c.was.k === "figure") {
+    const quotes = (from.kind === "row") !== (left.kind === "row");
+    return strong(c.was) && (quotes || wide(left) || wide(from)) && (kin(only) || c.was.n.replace(/\D|0+$/gu, "").length > 3);
+  }
+  // One place alone defines the value when a title or what every page repeats holds it, or a labelled line.
+  const [whole, of] = [wide(from), labelOf(from)];
+  if ((!whole && of === null) || !strong(c.was)) return false;
+  return kin(only) || (wide(left) && (whole || ofWhole(of ?? "")));
+}
+
+/**
+ * Each value the save changed that still stands in a place it left, `before` and `after` the file's places on either
+ * side of the save; `unseen`: those of the saved file no line shows.
+ */
+export function standingIn(
+  before: readonly Place[],
+  after: readonly Place[],
+  unseen: () => readonly Place[],
+): Standing[] {
+  const changes = changesOf(before, after);
+  if (changes.length === 0) return [];
+  const had = new Map(before.map((p) => [p.id, p]));
+  const records = new Set(recordTables(after).map((r) => r.table));
+  const others = unseen();
+  return changes.flatMap((c): Standing[] => {
+    if (c.pairs.every((p) => p.before.table !== undefined && records.has(p.before.table))) return [];
+    const find = finderOf(c, before);
+    const left = [...after, ...others].flatMap((p): Left[] => {
+      const was = p.id.startsWith("unseen") ? p : had.get(p.id);
+      if (was === undefined || (p.table !== undefined && records.has(p.table))) return [];
+      const at = find(p);
+      if (at === null || find(was) === null || holdsNow(c, p)) return [];
+      if (BEFORE.test(sentenceAt(p.text, at.at)) || inQuotes(p.text, at.at)) return [];
+      return sameThing(c, p, at) ? [{ place: p, ...at }] : [];
+    });
+    return left.length === 0 || left.length > c.pairs.length * 3
+      ? []
+      : [{ was: c.was.text, now: c.now.text, kind: c.was.k, changed: c.pairs.map((p) => p.after), left }];
+  });
+}

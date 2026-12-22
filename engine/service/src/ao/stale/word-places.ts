@@ -1,0 +1,122 @@
+// The places of a Word file, read from its folder's lines: a paragraph, heading, list item or table row by its anchor,
+// its look words, marks and objects taken off; and what no line shows, a picture's alt text, a chart's words and the
+// properties the folder leaves out (unseen.ts).
+import type { OpenDocument } from "@agentic-office/contracts";
+import { isPropertiesLine, readProperties, WORDS } from "../../folder/docx/render/properties.ts";
+import { wordsOutside } from "../unseen.ts";
+import type { Place, PlaceKind } from "./places.ts";
+
+const LINE = /^\{([0-9a-z]{6})\}(\+?) ?(.*)$/u;
+/** A look's words before a line's or a cell's text, not a link's or a run's words. */
+const LOOKS = /^(?:\[(?!\^)[^\]\n]*\](?![({]) ?)+/u;
+const RUN = /\[([^\]\n]*)\](?:\{[^}\n]*\}|\([^)\s]*\))/gu;
+const OBJECT = /⟦[^⟧]*⟧|\[\^e?[0-9N]+\]:?/gu;
+const MARKS = /\*+|~~|<\/?(?:u|sup|sub)>/gu;
+/** An escaped sign, kept out of the way of the marks' patterns by a character no text has. */
+const ESCAPED = /\\([^\s\p{L}\p{N}])/gu;
+const FIRST_PRIVATE = 0xe000;
+
+const hidden = (s: string): string =>
+  s.replace(ESCAPED, (_, c: string) => String.fromCharCode(FIRST_PRIVATE + c.charCodeAt(0)));
+const back = (s: string): string =>
+  s.replace(/[\ue000-\ue0ff]/gu, (c) => String.fromCharCode(c.charCodeAt(0) - FIRST_PRIVATE));
+
+/** A line's or a cell's words as a reader sees them; a tab, a line break and a cell's paragraph part them. */
+const wordsOf = (raw: string): string =>
+  back(
+    raw
+      .replace(LOOKS, "")
+      .replace(RUN, "$1")
+      .replace(OBJECT, " ")
+      .replace(MARKS, "")
+      .replace(/⟨[^⟩]*⟩ ?/gu, "")
+      .replace(/⍽/gu, "\u00a0")
+      .replace(/[⇥]/gu, "\t")
+      .replace(/ ?[↵¶] ?/gu, "\n"),
+  ).trim();
+
+const kindIn = (path: string): PlaceKind | null =>
+  path === "body.md" || path.startsWith("body/")
+    ? "line"
+    : path === "header-footer.md"
+      ? "running"
+      : path === "notes.md"
+        ? "aside"
+        : null;
+
+function lineAt(kind: PlaceKind, id: string, at: string, raw: string, table: string): Place {
+  const text = hidden(raw);
+  const looks = LOOKS.exec(text)?.[0] ?? "";
+  const rest = text.slice(looks.length);
+  if (/^\|.*\|\s*$/u.test(rest)) {
+    const cells = rest.trim().slice(1, -1).split("|").map((c) => wordsOf(c.trim()));
+    return { id, at, text: cells.join(" | "), kind: "row", cells, table };
+  }
+  const head = kind === "line" && (/^#{1,6} /u.test(rest) || /\bTitle\b/u.test(looks));
+  return {
+    id,
+    at,
+    text: wordsOf(rest.replace(/^\s*(?:#{1,6}|-) /u, "")),
+    kind: head ? "head" : kind,
+  };
+}
+
+/** The places the folder's files show, `files` by path; no ↳ line, whose words are a comment's or a change's. */
+export function wordPlaces(files: ReadonlyMap<string, string>): Place[] {
+  const out: Place[] = [];
+  for (const [path, text] of files) {
+    const kind = kindIn(path);
+    if (kind === null) continue;
+    let [table, under] = ["", ""];
+    const more = new Map<string, number>();
+    text.split("\n").forEach((line, k) => {
+      const m = LINE.exec(line);
+      if (m === null) return;
+      const [, anchor = "", plus, raw = ""] = m;
+      if (raw.includes("⟦table")) {
+        [table, under] = [anchor, ""];
+        return;
+      }
+      const n = plus === "" ? 0 : (more.get(anchor) ?? 0) + 1;
+      more.set(anchor, n);
+      const p = lineAt(kind, n === 0 ? anchor : `${anchor}+${n}`, `${path} line ${k + 1}`, raw, table);
+      if (p.kind === "row" && under === "") under = p.text;
+      out.push(p.kind === "row" ? { ...p, under } : p);
+    });
+  }
+  return [...out, ...propertyPlaces(files.get("styles.md") ?? "")];
+}
+
+function propertyPlaces(styles: string): Place[] {
+  const lines = styles.split("\n");
+  const k = lines.findIndex(isPropertiesLine);
+  const props = k < 0 ? null : readProperties(lines[k] ?? "");
+  if (props === null) return [];
+  return (["title", "subject"] as const).flatMap((name): Place[] => {
+    const text = props[name] ?? "";
+    return text === ""
+      ? []
+      : [{ id: `property ${name}`, at: `the file's ${WORDS[name]} (styles.md line ${k + 1})`, text, kind: "unseen" }];
+  });
+}
+
+const STAMP = /^\d{4}-\d{2}-\d{2}T/u;
+/** The places no line of the folder shows, each a thing a reader or a search meets. */
+export function unseenPlaces(doc: OpenDocument): Place[] {
+  return wordsOutside(doc).flatMap(({ where, text }, k): Place[] => {
+    const kind = /alt text/u.test(where)
+      ? "a picture's alt text"
+      : /WordArt/u.test(where)
+        ? "WordArt or a watermark"
+        : /^word\/charts?\//u.test(where)
+          ? "a chart's words"
+          : /^word\/diagrams?\//u.test(where)
+            ? "a diagram's words"
+            : /^docProps\/(?:core|custom)/u.test(where)
+              ? "a property of the file"
+              : null;
+    return kind === null || STAMP.test(text)
+      ? []
+      : [{ id: `unseen ${k}`, at: `${kind} (${where.replace(/^.*\(|\)$|,.*$/gu, "")})`, text, kind: "unseen", lineless: true }];
+  });
+}

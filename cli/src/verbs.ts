@@ -47,6 +47,7 @@ import { heldIn } from "./held-files.ts";
 import { undosKept } from "./kept-undo.ts";
 import { goneLine, laidOutAgain, lostLines, mergeEdits } from "./layout.ts";
 import { noteLeft } from "./left.ts";
+import { leftUntrue, wordFound, wordUntrue } from "./left-untrue.ts";
 import { overEmptyLine } from "./first-line.ts";
 import { limitOf, type Limit } from "./limit.ts";
 import { languageOfSave, languageSaid } from "./new-language.ts";
@@ -628,6 +629,14 @@ async function saved(
     ...(counted.line === null ? [] : [counted.line]),
     ...lostLines(lost),
     ...ending,
+    ...(after === before
+      ? []
+      : leftUntrue(
+          p,
+          { version: before, found: () => wordFound(t.base, was) },
+          env,
+          wordUntrue(p, textsNow(p), receipt),
+        )),
     ...readAgain([...new Set([...guide, ...written])]),
     ...goneLine(gone, filesUnder(p.folder)),
     ...(dropped.length === 0

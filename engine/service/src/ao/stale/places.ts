@@ -1,0 +1,35 @@
+// The places of a file that hold words, as each format's reader gives them to the checks of what a save left untrue:
+// where each is, its words as a reader sees them, and what kind of place it is.
+
+/**
+ * `line`: a paragraph or a text cell. `head`: a title or a heading. `row`: a table's row, or a cell of a labelled
+ * figure. `running`: what every page repeats, a header, a footer or a print title. `aside`: a note under or beside the
+ * text. `unseen`: what no page shows and others find, a property, a picture's alt text.
+ */
+export type PlaceKind = "line" | "head" | "row" | "running" | "aside" | "unseen";
+
+export interface Place {
+  /** What names the place across a save: a line's anchor, a cell's address. */
+  readonly id: string;
+  /** Where the agent finds it: "body.md line 14". */
+  readonly at: string;
+  readonly text: string;
+  readonly kind: PlaceKind;
+  /** A row's cells, in order, and what names its table. */
+  readonly cells?: readonly string[];
+  readonly table?: string;
+  /** What its words are about beside themselves: the labels over a table's columns. */
+  readonly under?: string;
+  /** No line of the folder writes it. */
+  readonly lineless?: true;
+}
+
+/** The label and the value of a place that gives one: a row's first cell and its rest, "Closing date: 14 May 2027". */
+export function labelOf(p: Place): string | null {
+  if (p.cells !== undefined) {
+    const [first = "", ...rest] = p.cells.filter((c) => c.trim() !== "");
+    return rest.length > 0 && /\p{L}/u.test(first) ? first : null;
+  }
+  const m = /^\s*(\p{L}[^:.!?]{1,40}):\s+(\S.{0,60})$/u.exec(p.text);
+  return m === null ? null : (m[1] ?? null);
+}
