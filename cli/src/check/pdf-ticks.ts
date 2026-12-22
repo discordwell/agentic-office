@@ -1,0 +1,82 @@
+// The ticks of a PDF's form that its boxes do not show. A viewer draws a tick box or a round button by the name of its
+// state (/AS), out of the drawings the box has of its own (/AP); the answer (/V) is held beside them. A script that
+// writes the answer alone, or under a name none of the box's drawings has, leaves the page as it was.
+import type { FieldModel, WidgetModel } from "@agentic-office/contracts";
+import { cut, fieldName, some, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
+import { PAINTS, opsOf } from "@agentic-office/service/core/pdf/form";
+import { dictOf, refOf, type ObjectDoc } from "@agentic-office/service/core/pdf/objects";
+import { at, textString } from "@agentic-office/service/core/pdf/read";
+import type { PdfLook } from "./parts.ts";
+
+/** The name of the answer a button holds, "" for none. The format asks for a name; a script's string is a tick its writer meant. */
+function heldBy(doc: ObjectDoc, f: FieldModel): string {
+  const own = at(doc, { t: "ref", v: f.ref }, "V");
+  const name = own?.t === "str" ? textString(own.v).replace(/^\//u, "").trim() : f.value.v === "state" && f.value.on ? f.value.state.slice(1) : "";
+  return /^(?:off|no|false|0)$/iu.test(name) && !f.widgets.some((w) => w.onState === `/${name}`) ? "" : name;
+}
+
+/** The state a box shows, by name; null for none, or one it has no drawing of. */
+function shownBy(doc: ObjectDoc, w: WidgetModel): string | null {
+  const box = { t: "ref", v: w.ref } as const;
+  const state = at(doc, box, "AS");
+  const look = state?.t === "name" && state.v !== "Off" ? refOf(dictOf(at(doc, at(doc, box, "AP"), "N"))?.get(state.v) ?? null) : null;
+  if (state?.t !== "name" || look === null) return null;
+  const data = doc.decoded(look);
+  return data instanceof Uint8Array && !PAINTS.test(opsOf(data)) ? null : state.v;
+}
+
+/** What a tick or a group's choice is told by; null where the page shows what the file holds. */
+interface Unlike {
+  readonly field: FieldModel;
+  /** The choices of a group that the page shows ticked in its place, by their words; none for no tick at all. */
+  readonly shows: readonly string[];
+}
+
+function unlike({ doc, model }: PdfRead): Unlike[] {
+  return (model.form?.fields ?? []).flatMap((field): Unlike[] => {
+    if (field.kind !== "checkbox" && field.kind !== "radio") return [];
+    const boxes = field.widgets.filter((w) => w.visible === "yes");
+    const [held, shown] = [heldBy(doc, field), new Set(boxes.flatMap((w) => shownBy(doc, w) ?? []))];
+    if (boxes.length === 0 || held === "" || shown.has(held)) return [];
+    if (shown.size === 0) return [{ field, shows: [] }];
+    // Another name on a box that is ticked is a tick all the same; a group's other button is another answer.
+    if (field.kind === "checkbox" || !boxes.some((w) => w.onState === `/${held}`)) return [];
+    return [{ field, shows: [...shown].map((s) => wordsOf(field, s)) }];
+  });
+}
+const wordsOf = (f: FieldModel, state: string): string => f.choices.find((c) => c.export.replace(/^\//u, "") === state)?.shown ?? state;
+const quoted = (t: string): string => `"${cut(t, 32)}"`;
+const keyOf = ({ field, shows }: Unlike): string => `${field.fullName} ${shows.join(" ")}`;
+
+/** The boxes that hold a tick and show none, in one line. */
+function noTick(bare: readonly Unlike[]): Finding[] {
+  if (bare.length === 0) return [];
+  const one = bare.length === 1;
+  const names = [...new Set(bare.flatMap(({ field }) => field.widgets.flatMap((w) => w.onState ?? [])))];
+  return [
+    {
+      key: `ticks unshown ${bare.map(keyOf).join("|")}`,
+      at: "the form",
+      seen: `${some(bare.map(({ field }) => quoted(fieldName(field))))} ${one ? "holds a tick, and its box shows" : "hold a tick, and their boxes show"} none in many viewers`,
+      fix:
+        names.length === 0
+          ? `Give ${one ? "the box" : "each box"} a drawing of its tick (/AP), and set its state (/AS) to that drawing's name`
+          : `Set the value (/V) and the box's state (/AS) both to the name of the box's own drawing of a tick, here ${names.slice(0, 3).join(", ")}`,
+      rank: 1,
+    },
+  ];
+}
+
+const otherTick = ({ field, shows }: Unlike): Finding => ({
+  key: `ticks other ${field.fullName}`,
+  at: "the form",
+  seen: `${quoted(fieldName(field))} holds the answer ${quoted(wordsOf(field, field.value.v === "state" ? field.value.state.slice(1) : ""))} and shows ${some(shows.map(quoted))} ticked`,
+  fix: "Set the state (/AS) of the chosen button to its own name, and of each other one to /Off",
+  rank: 1,
+});
+
+export function undrawnTicks({ was, now }: PdfLook): Finding[] {
+  const had = new Set((was === null ? [] : unlike(was)).map(keyOf));
+  const found = unlike(now).filter((u) => !had.has(keyOf(u)));
+  return [...noTick(found.filter((u) => u.shows.length === 0)), ...found.filter((u) => u.shows.length > 0).map(otherTick)];
+}

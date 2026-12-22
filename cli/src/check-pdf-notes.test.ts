@@ -1,0 +1,63 @@
+// ao check on what a script sets on a PDF's page as notes and fields: a text box no viewer has to draw, one whose words
+// stand on the printed ones, and a ground, drawn by its own look alone, that hides them.
+import { afterEach, describe, expect, it } from "vitest";
+import { runAo } from "./cli.ts";
+import { words } from "./testing/drawn-pdf.ts";
+import { removeCopies, written } from "./testing/files.ts";
+import { pdfBytes, stream } from "./testing/pdf-bytes.ts";
+
+afterEach(removeCopies);
+
+const DAY = words(72, 100, "The mooring is free from 4 May 2027.");
+const FEE = words(72, 130, "The fee is 85 pounds a season.");
+const FONT = "<< /Type /Font /Sub#74ype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
+
+/** One page of two lines, with an annotation, or a field of a form, as object 6 and the look it has as object 7. */
+function page(annot = "", look = "", field = false): Uint8Array {
+  return pdfBytes([
+    `<< /Type /Catalog /Pages 2 0 R${field ? " /AcroForm << /Fields [6 0 R] /DR << /Font << /F 5 0 R >> >> >>" : ""} >>`,
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F 5 0 R >> >> /Annots [${annot === "" ? "" : "6 0 R"}] >>`,
+    stream("", `${DAY}\n${FEE}`),
+    FONT,
+    ...(annot === "" ? [] : [annot]),
+    ...(look === "" ? [] : [stream("/Type /XObject /Sub#74ype /Form /BBox [0 0 230 20] /Resources << /Font << /F 5 0 R >> /ExtGState << /Half << /ca 0.5 >> >> >>", look)]),
+  ]);
+}
+const LETTER = page();
+/** A text box over the line at `y`, and what draws words in it. */
+const box = (y: number, look: boolean): string =>
+  `<< /Type /Annot /Sub#74ype /FreeText /P 3 0 R /Re#63t [70 ${y} 300 ${y + 20}] /F 4 /DA (/F 10 Tf 0 g) /Contents (Paid in April)${look ? " /AP << /N 7 0 R >>" : ""} >>`;
+const field = (y: number): string =>
+  `<< /Type /Annot /Sub#74ype /Widget /P 3 0 R /FT /Tx /T (fee) /V (90 pounds) /DA (/F 10 Tf 0 g) /Re#63t [70 ${y} 300 ${y + 20}] /F 4 /AP << /N 7 0 R >> >>`;
+const PAID = "BT /F 10 Tf 2 6 Td (Paid in April) Tj ET";
+const WHITE = "1 g 0 0 230 20 re f";
+
+async function findings(now: Uint8Array, old: Uint8Array | null = LETTER): Promise<string[]> {
+  const against = old === null ? [] : ["--against", written("Mooring, as it was.pdf", old)];
+  const { text } = await runAo(["check", written("Mooring.pdf", now), ...against], { PATH: "" });
+  return text.split("\n").filter((l) => l.startsWith("- "));
+}
+
+describe("ao check on text boxes and fields a script sets on a PDF's page", () => {
+  it("names a text box with no look of its own, and none that has one and stands clear of the print", async () => {
+    const said = '- page 1: the text box "Paid in April" has no look of its own (/AP), and some viewers, Chrome among them, show nothing there. Print these words on the page itself, or write their look too.';
+    expect(await findings(page(box(400, false)))).toEqual([said]);
+    expect(await findings(page(box(400, false)), null)).toEqual([said]);
+    expect(await findings(page(box(400, false)), page(box(400, false)))).toEqual([]);
+    expect(await findings(page(box(400, true), PAID))).toEqual([]);
+  });
+
+  it("names the words of a text box or an answer that stand on the printed ones", async () => {
+    expect(await findings(page(box(656, true), PAID))).toEqual([expect.stringContaining('"Paid in April" is printed over "The fee is')]);
+    expect(await findings(page(field(656), "/Tx BMC BT /F 10 Tf 2 6 Td (90 pounds) Tj ET EMC", true))).toEqual([expect.stringContaining('"90 pounds" is printed over "The fee')]);
+    expect(await findings(page(field(400), "/Tx BMC BT /F 10 Tf 2 6 Td (90 pounds) Tj ET EMC", true))).toEqual([]);
+  });
+
+  it("names the words under a ground that only the look of a text box or a new field draws, and none under one that lets them through", async () => {
+    expect(await findings(page(box(656, true), `${WHITE} ${PAID}`))).toContainEqual(expect.stringContaining('"The fee is 85 pounds a season." lies under a filled box set on the page as a note'));
+    expect(await findings(page(field(656), `${WHITE}`, true))).toContainEqual(expect.stringContaining('"The fee is 85 pounds a season." lies under the new field'));
+    expect(await findings(page(box(656, true), `/Half gs ${WHITE}`))).toEqual([]);
+    expect(await findings(page(box(656, true), "1 0 0 RG 0 0 230 20 re S"))).toEqual([]);
+  });
+});

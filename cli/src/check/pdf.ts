@@ -6,6 +6,9 @@ import { today } from "../left-untrue.ts";
 import type { Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
 import { foundBy, once, type Finder, type Part, type PdfLook } from "./parts.ts";
+import { setOverPage } from "./pdf-notes.ts";
+import { pagesAskew } from "./pdf-pages.ts";
+import { undrawnTicks } from "./pdf-ticks.ts";
 import { unopened } from "./say.ts";
 
 /** The answers of the form, each under the words printed beside it. */
@@ -24,7 +27,11 @@ const unread = (why: string): Finding => ({
 });
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<PdfLook>[] = [];
+const FINDERS: readonly Finder<PdfLook>[] = [
+  undrawnTicks,
+  pagesAskew,
+  setOverPage,
+];
 
 /** The parts of a PDF's check. `old`: the PDF as it was, null where none is known. */
 export function pdfParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Part[] {

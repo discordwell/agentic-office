@@ -1,0 +1,86 @@
+// ao check on a PDF's tick boxes and round buttons that a script filled: a tick the file holds and no box draws, and a
+// group that shows another choice than the one it holds.
+import { afterEach, describe, expect, it } from "vitest";
+import { runAo } from "./cli.ts";
+import { removeCopies, written } from "./testing/files.ts";
+import { pdfBytes, stream } from "./testing/pdf-bytes.ts";
+
+afterEach(removeCopies);
+
+/** What ao check says of `now`, against `old` where one is given, a line a finding. */
+async function findings(now: Uint8Array, old: Uint8Array | null = null): Promise<string[]> {
+  const against = old === null ? [] : ["--against", written("Yard hire, as it was.pdf", old)];
+  const { text } = await runAo(["check", written("Yard hire.pdf", now), ...against], { PATH: "" });
+  return text.split("\n").filter((l) => l.startsWith("- "));
+}
+
+const page = (words: string, boxes: string): string[] => [
+  `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> /Annots [${boxes}] >>`,
+  stream("", words),
+  "<< /Type /Font /Sub#74ype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+];
+const line = (y: number, text: string): string => `BT /F1 11 Tf 100 ${y} Td (${text}) Tj ET`;
+const BOX = "/Type /XObject /Sub#74ype /Form /BBox [0 0 12 12]";
+/** 6 a box that is ticked, 7 one that is not. */
+const LOOKS = [stream(BOX, "0 0 12 12 re S 2 2 m 10 10 l 2 10 m 10 2 l S"), stream(BOX, "0 0 12 12 re S")];
+
+/** A form of two tick boxes, each with what is written of its value and its state. */
+function ticks(tea: string, ferry: string, looks = "/AP << /N << /1 6 0 R /Off 7 0 R >> >>"): Uint8Array {
+  const box = (name: string, y: number, set: string): string =>
+    `<< /Type /Annot /Sub#74ype /Widget /P 3 0 R /FT /Btn /T (${name.toLowerCase()}) /F 4 /Re#63t [72 ${y - 2} 84 ${y + 10}] ${looks} ${set} >>`;
+  return pdfBytes([
+    "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [8 0 R 9 0 R] >> >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    ...page(`${line(700, "Tea at the yard")}\n${line(670, "Ferry back")}`, "8 0 R 9 0 R"),
+    ...LOOKS,
+    box("Tea", 700, tea),
+    box("Ferry", 670, ferry),
+  ]);
+}
+const OFF = "/V /Off /AS /Off";
+const ON = "/V /1 /AS /1";
+
+/** A group of two round buttons that holds `value`, with the state each button shows. */
+function days(value: string, sat: string, sun: string): Uint8Array {
+  const button = (name: string, y: number, state: string): string =>
+    `<< /Type /Annot /Sub#74ype /Widget /P 3 0 R /Parent 8 0 R /F 4 /Re#63t [72 ${y - 2} 84 ${y + 10}] /AP << /N << /${name} 6 0 R /Off 7 0 R >> >> /AS /${state} >>`;
+  return pdfBytes([
+    "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [8 0 R] >> >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    ...page(`${line(700, "Saturday")}\n${line(670, "Sunday")}`, "9 0 R 10 0 R"),
+    ...LOOKS,
+    `<< /FT /Btn /Ff 49152 /T (day) /TU (Day) /V /${value} /Kids [9 0 R 10 0 R] >>`,
+    button("sat", 700, sat),
+    button("sun", 670, sun),
+  ]);
+}
+
+describe("ao check on the ticks of a PDF's form", () => {
+  it("names a tick the file holds and its box does not show, whatever name it was written by", async () => {
+    const said = `- the form: "Tea at the yard" holds a tick, and its box shows none in many viewers. Set the value (/V) and the box's state (/AS) both to the name of the box's own drawing of a tick, here /1.`;
+    for (const tea of ["/V /1 /AS /Off", "/V /1", "/V /Yes /AS /Yes", "/V (Yes) /AS /Off"]) {
+      expect(await findings(ticks(tea, OFF), ticks(OFF, OFF))).toEqual([said]);
+      expect(await findings(ticks(tea, OFF))).toEqual([said]);
+    }
+    expect(await findings(ticks("/V /Yes /AS /Yes", "/V /Yes"), ticks(OFF, OFF))).toEqual([
+      `- the form: "Tea at the yard" and "Ferry back" hold a tick, and their boxes show none in many viewers. Set the value (/V) and the box's state (/AS) both to the name of the box's own drawing of a tick, here /1.`,
+    ]);
+    expect(await findings(ticks(ON, OFF, ""), ticks(OFF, OFF, ""))).toEqual([
+      `- the form: "Tea at the yard" holds a tick, and its box shows none in many viewers. Give the box a drawing of its tick (/AP), and set its state (/AS) to that drawing's name.`,
+    ]);
+  });
+
+  it("says nothing of ticks that show, of boxes left empty, and of what stood so before", async () => {
+    expect(await findings(ticks(ON, OFF), ticks(OFF, OFF))).toEqual([]);
+    expect(await findings(ticks(OFF, OFF), ticks(OFF, OFF))).toEqual([]);
+    expect(await findings(ticks("/V (Off) /AS /Off", "/AS /1"))).toEqual([]);
+    expect(await findings(ticks("/V /Yes /AS /Off", ON), ticks("/V /Yes /AS /Off", OFF))).toEqual([]);
+  });
+
+  it("names a group whose buttons show another choice than it holds", async () => {
+    expect(await findings(days("sun", "Off", "sun"), days("sat", "sat", "Off"))).toEqual([]);
+    expect(await findings(days("sun", "sat", "Off"), days("sat", "sat", "Off"))).toEqual([
+      '- the form: "Day" holds the answer "Sunday" and shows "Saturday" ticked. Set the state (/AS) of the chosen button to its own name, and of each other one to /Off.',
+    ]);
+  });
+});
