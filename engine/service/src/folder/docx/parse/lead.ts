@@ -7,7 +7,7 @@ import { isTableLook } from "./table-words.ts";
 import { isMarkWord, MARK_WORDS } from "./word-look.ts";
 
 const LINE = /^\[([^\]^][^\]]*)\](?= |$)/u;
-const CELL = /^\[([^\]]+)\](?: |$)/u;
+const CELL = /^\[([^\]^][^\]]*)\](?: |$)/u;
 
 /** `m`, unless the text's first [ opens a span whose words hold brackets, as in [\[Issue\] \[Date\]]{colour 808080}. */
 function unlessSpan(m: RegExpExecArray | null): RegExpExecArray | null {

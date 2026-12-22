@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { editBody, removeCopies } from "./testing/files.ts";
 import { partText } from "./testing/word-notes.ts";
-import { mainXml, wordFile } from "./testing/word.ts";
+import { mainXml, wordFile, wordFileWithNotes } from "./testing/word.ts";
 
 afterEach(removeCopies);
 
@@ -109,3 +109,17 @@ for (const tracked of [false, true])
       expect(saved.rows[1]?.endsWith("North(By the door.)")).toBe(true);
     });
   });
+
+it("a mark alone in a cell stays with an edit beside it, and a new one is asked for after words", async () => {
+  const lone = cell("X").replace("<w:t>X</w:t>", '<w:footnoteReference w:id="1"/>');
+  const body = `${table(["Seed", "Sacks", "Bin"], ["Barley", "X", "North"]).replace(cell("X"), lone)}<w:p/>`;
+  const file = wordFileWithNotes("Seed store.docx", body, ["Not counted yet."]);
+  await runAo(["open", file], {});
+  editBody(file, (ls) => ls.map((l) => l.replace("North", "South")));
+  const kept = await runAo(["save", file], {});
+  expect(kept.exit, kept.text).toBe(0);
+  expect(rows(file)[1]).toMatch(/^Barley \| \(.*\) \| South$/u);
+  const typed = await save((l) => l.replace("| 14 |", "| [^1] |"), ["[^1]: Not counted yet."], false);
+  expect(typed.text).toContain("A note's [^N] goes right after the words it is on, not at a line's start.");
+  expect(typed.text).not.toContain("paragraph style");
+});
