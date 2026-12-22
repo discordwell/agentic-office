@@ -214,7 +214,7 @@ const WORDED: ReadonlySet<DocOp["op"]> = new Set([
 ]);
 
 /** A format, link or review operation as its receipt line says it; any other by its kind. */
-function opWords(op: DocOp, receipt: Applied | undefined, style?: string): string {
+function opWords(f: LineFacts, op: DocOp, receipt: Applied | undefined, style?: string): string {
   if (op.op === "review_revisions") {
     const mine = op.select.by === "keys" ? new Set<string>(op.select.keys) : null; // reviews share a batch
     const own = (receipt?.decisions ?? []).filter((d) => mine === null || mine.has(d.key));
@@ -242,7 +242,7 @@ function opWords(op: DocOp, receipt: Applied | undefined, style?: string): strin
   if (op.op === "set_properties") return propertiesWords(op);
   if (op.op === "set_section") return sectionWords(op);
   if (op.op === "insert_note") return noteWords(op);
-  return WORDED.has(op.op) ? `${wordsOf(op as Worded)}${left}` : op.op;
+  return WORDED.has(op.op) ? `${wordsOf(f, op as Worded)}${left}` : op.op;
 }
 
 /** A new note as its receipt line says it: its kind, the words its mark follows, and its words. */
@@ -284,7 +284,13 @@ const LINK_ONLY: ReadonlySet<string> = new Set([
 /** Whether a run format changes a look beside a link's own. */
 const looksOf = (op: FormatRuns): boolean => Object.keys(op).some((k) => !LINK_ONLY.has(k));
 
-function wordsOf(op: Worded): string {
+/** The list item a line joined: by its anchor where a line of the folder starts with it, else, as in a cell, by its words. */
+function itemSaid(f: LineFacts, item: AnchorId): string {
+  const words = f.after(item) === null ? textWas(f.base, item) : "";
+  return words === "" ? `{${item}}` : `"${shortWords(words)}"`;
+}
+
+function wordsOf(f: LineFacts, op: Worded): string {
   switch (op.op) {
     case "set_style":
       return `style set to ${op.style}${op.clear === true ? ", its hand-set paragraph formatting cleared" : ""}`;
@@ -294,7 +300,7 @@ function wordsOf(op: Worded): string {
         : op.kind !== undefined
           ? `made the first item of a new ${op.kind === "number" ? "numbered" : "bulleted"} list`
           : op.like !== undefined
-            ? `joined the list of {${op.like}}`
+            ? `joined the list of ${itemSaid(f, op.like)}`
             : `list level set to ${(op.level ?? 0) + 1}`;
     case "format_runs": {
       if (op.clear === true && op.expect === undefined)
@@ -453,7 +459,7 @@ function insertedLines(
   const noted = (i: number): ChangeLine[] =>
     (c.formats ?? []).flatMap((op): ChangeLine[] =>
       "anchor" in op && op.anchor === `@${i}` && told(i, op)
-        ? [{ k: "op", at: at(i), anchor: minted[i] ?? null, words: opWords(op, mode), landed: null }]
+        ? [{ k: "op", at: at(i), anchor: minted[i] ?? null, words: opWords(f, op, mode), landed: null }]
         : [],
     );
   const each = c.blocks.map((b, i): ChangeLine[] =>
@@ -544,7 +550,8 @@ function newLineOf(
   };
 }
 
-function deletedText(base: FolderBase, a: AnchorId): string {
+/** The words the block had before the save, as its lines quote it. */
+function textWas(base: FolderBase, a: AnchorId): string {
   const b = base.blocks.get(a)?.block;
   if (b === undefined) return "";
   if ("text" in b) return b.text;
@@ -604,7 +611,7 @@ function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLine[] {
           ),
       );
       return c.anchors.map((anchor, i) => {
-        const text = deletedText(f.base, anchor);
+        const text = textWas(f.base, anchor);
         const at = c.was[i] ?? c.was[0] ?? { file: "", line: 1 };
         const block = f.base.blocks.get(anchor)?.block;
         const kept = {
@@ -660,7 +667,7 @@ function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLine[] {
             k: "op",
             at: c.at,
             anchor: "anchor" in op ? op.anchor : c.anchor,
-            words: `${isCommentOp(op) ? commentWords(f.base, op) : numberWords(f.base, op) || opWords(op, asked?.receipt, c.style)}${asCells(f.base, op)}${now.map((l) => ` · now: ${l}`).join("")}`,
+            words: `${isCommentOp(op) ? commentWords(f.base, op) : numberWords(f.base, op) || opWords(f, op, asked?.receipt, c.style)}${asCells(f.base, op)}${now.map((l) => ` · now: ${l}`).join("")}`,
             landed: landed !== null && landed.deleted + landed.inserted > 0 ? landed : null,
           },
         ];

@@ -37,6 +37,8 @@ const SHOWN = 12;
 
 const cut = (t: string): string => (t.length <= QUOTE ? t : `${t.slice(0, QUOTE - 1).trimEnd()}…`);
 const quoted = (t: string): string => `"${cut(t)}"`;
+/** A whole paragraph's words, quoted; one with none by what it is. */
+const paragraph = (t: string): string => (t === "" ? "an empty paragraph" : quoted(t));
 const lineRef = (at: LineAt): string => `${at.file} line ${at.line}`;
 
 const OURS: readonly (readonly [RegExp, string])[] = [
@@ -324,19 +326,20 @@ function changeText(c: Shown): string {
       c.emptied === true
         ? `, its empty paragraph kept${c.unlisted === true ? " with no bullet or number" : ""}, as Word ends the body, a cell and a note with one`
         : "";
-    return `${c.at.file}, was line ${c.at.line}: deleted ${quoted(c.text)}${gone}${kept}`;
+    return `${c.at.file}, was line ${c.at.line}: deleted ${paragraph(c.text)}${gone}${kept}`;
   }
   if (c.k === "moved") {
     const now = c.text === c.was ? "" : `, now ${quoted(c.text)}`;
-    return `${lineRef(c.at)}: moved ${quoted(c.was)} here from line ${c.from}${now}`;
+    return `${lineRef(c.at)}: moved ${paragraph(c.was)} here from line ${c.from}${now}`;
   }
   if (c.k === "inserted") {
-    const said = [
+    const looks = [
       ...(c.style === null ? [] : [c.style]),
       ...(c.own ?? lookSaid(c.look)),
       ...(c.language === undefined ? [] : [`lang ${c.language}`]),
     ];
-    return `${lineRef(c.at)}: new line ${quoted(c.text)}${said.length === 0 ? "" : ` (${said.join(" · ")})`}`;
+    const what = c.text === "" ? "new empty paragraph" : `new line ${quoted(c.text)}`;
+    return `${lineRef(c.at)}: ${what}${looks.length === 0 ? "" : ` (${looks.join(" · ")})`}`;
   }
   return `${lineRef(c.at)}: ${c.words}`;
 }
