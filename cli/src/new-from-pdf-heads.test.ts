@@ -171,3 +171,29 @@ it("the lines three copies of a letter share near their foot, and one page's hea
   expect(m.text.match(/There will be soup\./gu)).toHaveLength(3);
   for (const who of ["Dorrin", "Tansley", "Marrable"]) expect(m.text).toContain(`For ${who}`);
 }, MS);
+
+it("a head close over a table that goes on from page to page is a header, and the table is one", async () => {
+  const XS = [72, 192, 312, 432];
+  const page = (p: number): string[] => {
+    const rows = Array.from({ length: 41 }, (_, k) => [k % 2 === 0 ? "Lower bank" : "Upper bank", String(41 * p + k + 1), "the miller"]);
+    return [
+      words(76, 46, "The boards by number", "F 11"),
+      ...Array.from({ length: rows.length + 1 }, (_, k) => rule(72, 73 + 16 * k, 432, 73 + 16 * k)),
+      ...XS.map((x) => rule(x, 73, x, 73 + 16 * rows.length)),
+      ...rows.flatMap((r, k) => r.map((t, j) => words((XS[j] ?? 0) + 4, 84 + 16 * k, t, "F 11"))),
+    ];
+  };
+  const m = await made([page(0), page(1), page(2)]);
+  expect(m.heads).toEqual(["[section 1 · header] The boards by number"]);
+  expect(m.text).not.toContain("The boards by number");
+  expect(m.text.match(/⟦table · \d+ rows/gu)).toEqual(["⟦table · 123 rows"]);
+}, MS);
+
+it("a small line where the other pages have their head is the first page's own header", async () => {
+  const m = await made([
+    [words(72, 40, "The mill, by the lower bank", "F 8"), words(72, 90, "The landing in winter", "B 20"), ...body(1, 130, 13)],
+    ...[2, 3].map((p) => [words(72, 40, "The landing in winter", "F 8"), ...body(p, 90, 14)]),
+  ]);
+  expect(m.heads).toEqual(["[section 1 · header] The landing in winter", "[section 1 · first-page header] The mill, by the lower bank"]);
+  expect(m.text).not.toContain("The mill, by the lower bank");
+}, MS);

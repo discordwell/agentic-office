@@ -52,6 +52,10 @@ const LEVEL = 3;
 const FAR = 0.2;
 /** Lines this many times their type size apart or less may be one text's (inferred). */
 const CLOSE = 3.5;
+/** A first page's own head stands this many times its type size or more from the page's text (inferred). */
+const APART = 2;
+/** Type no larger than this share of the body's is small print (inferred). */
+const SMALL = 0.92;
 /** Type this much larger than the body's is a heading's. */
 const LARGE = 1.15;
 
@@ -225,10 +229,10 @@ function likeIt(p: Piece, l: TextLine): boolean {
 
 /**
  * Whether a group's words are the body's though the pages repeat them: on most of its pages the line next to them,
- * towards the middle of the page, is drawn as they are, close by, and is one and the same too. The pages are copies of
- * one another there, as the letters of a mailing are.
+ * towards the middle of the page, is drawn as they are, close by, and is one and the same from end to end too, and no
+ * head row a table repeats (`heads`). The pages are copies of one another there, as the letters of a mailing are.
  */
-function goesOnAlike(group: readonly Piece[], model: PdfModel, running: ReadonlySet<TextLine>): boolean {
+function goesOnAlike(group: readonly Piece[], model: PdfModel, running: ReadonlySet<TextLine>, heads: ReadonlySet<string>): boolean {
   const next = group.flatMap((p) => {
     if (p.side === "edge") return [];
     const page = model.pages[p.page - 1];
@@ -236,7 +240,11 @@ function goesOnAlike(group: readonly Piece[], model: PdfModel, running: Readonly
     const off = (l: TextLine): number => (p.side === "foot" ? h - l.base : l.base);
     const inner = (page?.lines ?? []).filter((l) => l.dir === 0 && l !== p.line && !running.has(l) && off(l) > p.off + 0.5 * p.size);
     const [near] = inner.sort((a, b) => off(a) - off(b) || a.rect.x0 - b.rect.x0);
-    return near === undefined || off(near) - p.off > CLOSE * p.size || !likeIt(p, near) ? [] : [plain(near.text)];
+    if (near === undefined || off(near) - p.off > CLOSE * p.size || !likeIt(p, near)) return [];
+    // Two rows of a table have a cell or more in common.
+    const level = inner.filter((l) => off(l) - off(near) <= 0.3 * p.size).sort((a, b) => a.rect.x0 - b.rect.x0);
+    const text = plain(level.map((l) => l.text).join(" "));
+    return heads.has(text) ? [] : [text];
   });
   const most = Math.max(0, ...next.map((k) => next.filter((o) => o === k).length));
   return most >= 2 && 2 * most > group.length;
@@ -269,6 +277,23 @@ function namesOf(rest: readonly Piece[], same: ReadonlySet<readonly Piece[]>, mo
   });
   const sure = [...[...same].filter((g) => g[0]?.side !== "edge"), ...run];
   return names.filter((g) => run.includes(g) || (sure.some((h) => beside(g, h)) && (g.length >= 2 || (said.get(g[0]?.text ?? "") ?? 0) >= 2)));
+}
+
+/**
+ * The first page's own head or foot, as a letterhead is: words set smaller than the body's where the running ones of
+ * other pages stand, which this page has none of, and well apart from its text.
+ */
+function firstOwn(rest: readonly Piece[], running: ReadonlySet<Piece>, model: PdfModel, body: number): Piece[] {
+  const [page] = model.pages;
+  const own = rest.filter((p) => p.page === 1 && p.side !== "edge" && p.line !== null && p.number === null && p.size <= SMALL * body);
+  if (page === undefined) return [];
+  const h = displaySize(page).h;
+  return own.filter((p) => {
+    const others = [...running].filter((r) => r.side === p.side && Math.abs(r.off - p.off) <= LEVEL);
+    if (new Set(others.map((r) => r.page)).size < 2 || others.some((r) => r.page === 1)) return false;
+    const off = (l: TextLine): number => (p.side === "foot" ? h - l.base : l.base);
+    return page.lines.every((l) => l.dir !== 0 || Math.abs(off(l) - p.off) <= 0.5 * p.size || off(l) - p.off > APART * p.size);
+  });
 }
 
 /** Whether most of a group's pages hold running lines and nothing else, no picture either: its words are all they say. */
@@ -336,13 +361,14 @@ export function runningOf(model: PdfModel): Running {
     more = false;
     for (const g of same) {
       const lines = new Set([...running].flatMap((p) => (p.line === null ? [] : [p.line])));
-      const own = 2 * blocked(g, (o) => !running.has(o), at) >= g.length || goesOnAlike(g, model, lines) || headsNothing(g, model, lines);
+      const own = 2 * blocked(g, (o) => !running.has(o), at) >= g.length || goesOnAlike(g, model, lines, heads) || headsNothing(g, model, lines);
       if (g.some((p) => p.line === null) || !own) continue;
       for (const p of g) running.delete(p);
       same.delete(g);
       more = true;
     }
   }
+  for (const p of firstOwn(rest, running, model, seen.body)) running.add(p);
   // A line goes whole: one with words that stay keeps its running ones.
   const kept = new Set(pieces.flatMap((p) => (p.line !== null && !running.has(p) ? [p.line] : [])));
   const gone = (p: Piece): boolean => running.has(p) && (p.line === null || !kept.has(p.line));
