@@ -1,0 +1,87 @@
+// The answers of a PDF's form that no longer read as they did: emptied, or held in the file while the field shows
+// nothing or another answer. A viewer draws a field from its look (/AP), which a script that writes the value alone
+// (/V) leaves as it was.
+import type { FieldModel } from "@agentic-office/contracts";
+import { refOf, type ObjectDoc } from "../../core/pdf/objects/index.ts";
+import { PAINTS, opsOf } from "../../core/pdf/form/widgets.ts";
+import { at } from "../../core/pdf/read/index.ts";
+import { answerOf, fieldName, type PdfRead } from "./pdf-things.ts";
+import { cut, some, type Finding } from "./things.ts";
+
+/** Fields with one and the same answer from which it is the form's own prompt, "Type here", which an empty one takes away. */
+const PROMPT = 3;
+const TEXT: ReadonlySet<FieldModel["kind"]> = new Set(["text", "combo"]);
+
+/** A look's drawing; null for none, or for one that does not decode. */
+function lookOf(doc: ObjectDoc, w: FieldModel["widgets"][number]): Uint8Array | null {
+  const ref = refOf(at(doc, { t: "ref", v: w.ref }, "AP")?.t === "dict" ? (dictAt(doc, w) ?? null) : null);
+  const data = ref === null ? null : doc.decoded(ref);
+  return data instanceof Uint8Array ? data : null;
+}
+const dictAt = (doc: ObjectDoc, w: FieldModel["widgets"][number]): ReturnType<typeof at> => {
+  const ap = at(doc, { t: "ref", v: w.ref }, "AP");
+  return ap?.t === "dict" ? (ap.v.get("N") ?? null) : null;
+};
+
+const letters = (t: string): string => t.replace(/[^\p{L}\p{N}]+/gu, "").toLowerCase();
+/** The words a look writes with plain letters, "" for none or for letters coded in another way. */
+const drawnIn = (data: Uint8Array): string =>
+  [...new TextDecoder("latin1").decode(data).matchAll(/\(((?:\\[\s\S]|[^\\)])*)\)/gu)].map((m) => (m[1] ?? "").replace(/\\([\\()])/gu, "$1")).join("");
+
+/** What a field shows in place of its answer: "" for nothing; null where it shows it, or nobody can tell. */
+function showsElse(doc: ObjectDoc, f: FieldModel): string | null {
+  const answer = answerOf(f);
+  if (answer === "" || f.flags.password || !TEXT.has(f.kind)) return null;
+  const seen = f.widgets.filter((w) => w.visible === "yes");
+  if (seen.some((w) => w.appearance === "missing")) return "";
+  const looks = seen.map((w) => lookOf(doc, w));
+  for (const look of looks) {
+    if (look === null) continue;
+    if (!PAINTS.test(opsOf(look).replace(/(?:^|\s)(?:f\*?|F|S|s|B\*?|b\*?)(?=\s|$)/gu, " "))) return "";
+    const drawn = drawnIn(look);
+    if (letters(drawn) !== "" && f.kind === "text" && /^[\x20-\x7e]*$/u.test(answer + drawn) && !letters(drawn).includes(letters(answer)) && !letters(answer).includes(letters(drawn))) return drawn;
+  }
+  return null;
+}
+
+const named = (fs: readonly FieldModel[]): string => some(fs.map((f) => `"${cut(fieldName(f), 32)}"`));
+const keyOf = (fs: readonly FieldModel[]): string => fs.map((f) => f.fullName).join("|");
+
+export function answers(was: PdfRead | null, now: PdfRead): Finding[] {
+  const had = new Map((was?.model.form?.fields ?? []).map((f) => [f.fullName, f] as const));
+  const fields = now.model.form?.fields ?? [];
+  const same = Map.groupBy([...had.values()], answerOf);
+  const answered = (f: FieldModel | undefined): boolean => f !== undefined && answerOf(f) !== "" && (same.get(answerOf(f))?.length ?? 0) < PROMPT;
+  const emptied = fields.filter((f) => answerOf(f) === "" && f.kind !== "checkbox" && f.kind !== "radio" && answered(had.get(f.fullName)));
+  const unshown = fields.filter((f) => {
+    const old = had.get(f.fullName);
+    return showsElse(now.doc, f) !== null && (was === null || old === undefined || answerOf(old) !== answerOf(f) || showsElse(was.doc, old) === null);
+  });
+  const [it, was1] = emptied.length === 1 ? ["it", "it was"] : ["them", "they were"];
+  const [first] = unshown;
+  const shows = first === undefined ? "" : (showsElse(now.doc, first) ?? "");
+  const what = shows === "" ? "nothing" : `"${cut(shows, 32)}"`;
+  return [
+    ...(emptied.length === 0
+      ? []
+      : [{
+          key: `answers emptied ${keyOf(emptied)}`,
+          at: "the form",
+          seen: `${named(emptied)} ${emptied.length === 1 ? "is" : "are"} empty, where the file held ${some(emptied.map((f) => `"${cut(answerOf(had.get(f.fullName) ?? f), 32)}"`))}`,
+          fix: `Write ${it} again, or say in your reply that ${was1} emptied`,
+          rank: 1 as const,
+        }]),
+    ...(first === undefined
+      ? []
+      : [{
+          key: `answers unshown ${keyOf(unshown)}`,
+          at: "the form",
+          seen:
+            unshown.length === 1
+              ? `"${cut(fieldName(first), 32)}" holds "${cut(answerOf(first), 32)}" and shows ${what} in many viewers`
+              : `${unshown.length} fields (${named(unshown)}) hold an answer that many viewers do not show: "${cut(fieldName(first), 32)}" holds "${cut(answerOf(first), 32)}" and shows ${what}`,
+          fix: "Write each field's look (/AP) with its value, not the value alone",
+          rank: 1 as const,
+        }]),
+  ];
+}

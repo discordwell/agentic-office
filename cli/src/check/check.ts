@@ -9,6 +9,7 @@ import type { Limit } from "../limit.ts";
 import type { Said } from "../verbs.ts";
 import { bookFound } from "./book.ts";
 import { deckFound } from "./deck.ts";
+import { pdfFound } from "./pdf.ts";
 import { findingLines } from "./say.ts";
 import { valuesStored } from "./values.ts";
 import { wordFound } from "./word.ts";
@@ -29,7 +30,8 @@ export async function findingsOf(name: string, old: Uint8Array | null, bytes: Ui
   const kind = kindOf(name);
   if (kind === "workbook") return bookFound(old, bytes, env, limit);
   if (kind === "pptx") return deckFound(old, bytes, env);
-  return kind === "docx" ? wordFound(old, bytes) : [];
+  if (kind === "pdf") return pdfFound(old, bytes, env, limit);
+  return wordFound(old, bytes);
 }
 
 export async function aoCheck(file: string, { against, values }: CheckAsk, env: NodeJS.ProcessEnv, limit: Limit): Promise<Said> {
