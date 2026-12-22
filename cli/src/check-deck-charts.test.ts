@@ -83,6 +83,25 @@ describe("ao check of a deck's chart", () => {
     expect(await said(labelled(8), old)).toEqual([]);
   });
 
+  it("is silent of bars laid over each other where a row has one value alone, as one bar in another colour is drawn, or two far apart", async () => {
+    const quays = ["Slip", "Mole", "Dock", "Weir", "Lock"];
+    const old = await nets("bar", quays, { Spring: [41, 12, 37, 29, 18], Autumn: [40, 38, 36, 28, 17] });
+    // The second series keeps its value for "Mole", and those `both` names; the first has none there, unless named.
+    const laid = (both: readonly number[]) => (x: string): string => {
+      let k = -1;
+      const own = relabelled(x, 20).replace(/<c:val>.*?<\/c:val>/gsu, (v) => {
+        k++;
+        return v.replace(/<c:pt idx="(\d+)">.*?<\/c:pt>/gsu, (pt, i: string) => ((k === 0) !== (i === "1") || both.includes(Number(i)) ? pt : ""));
+      });
+      return own.replace(/<c:overlap val="[^"]*"\/>/u, "").replace(/(<c:gapWidth val="\d+"\/>)/u, '$1<c:overlap val="100"/>');
+    };
+    // Its data sheet keeps every figure, which is named of its own.
+    const over = async (both: readonly number[]): Promise<string[]> => (await said(scripted(old, laid(both)))).filter((l) => l.includes("print over"));
+    expect(await over([])).toEqual([]);
+    expect(await over([1])).toEqual([]);
+    expect(await over([0])).toEqual([expect.stringContaining("the values on its bars print over each other, at 20 pt. ")]);
+  });
+
   it("is silent of columns whose values are high and near each other, which stand apart on the scale a viewer cuts for them", async () => {
     const quays = ["Slip", "Mole", "Dock", "Weir", "Lock", "Ford"];
     const high = await nets("column", quays, { Spring: [1250, 1290, 1210, 1280, 1220, 1270], Autumn: [1200, 1240, 1260, 1230, 1275, 1215] });
