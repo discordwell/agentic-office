@@ -4,6 +4,7 @@
 // its own kind, kept as it is. A legend, the category labels' place, each point's value and the alternative text are
 // parts in Excel's words: sheet.chart's wire has none of them for a chart it changes, so a save lays them on the parsed
 // op (diff-charts.ts, edits.ts).
+import { advice, fact, guideText, type GuideLine } from "@agentic-office/contracts/folder";
 import {
   formatA1,
   type ChartFirstAt,
@@ -54,16 +55,32 @@ export interface ChartsLayout {
   readonly lines: ReadonlyMap<string, ChartLine>;
 }
 
-export const CHARTS_HEAD: readonly string[] = [
-  "# The charts of each sheet, a chart a line, under its sheet's ## heading. Change a line's parts to change its chart,",
-  '# remove the line to delete it, or add `chart: column "Title" · at H2:N18 · categories A2:A9 · series B2:B9 named B1`',
-  "# (kinds: column, bar, line, pie, area, and scatter, whose categories are its x values) to add one. Other parts:",
-  '# `axes "Month" / "Sales"` (`none` for an axis with no title), `values as $#,##0` (the code its value axis and data labels draw in),',
-  "# `data labels` (each point's value written at it), `alt \"Sales fell in May\"` (what it says, for a reader who cannot see it),",
-  "# `legend bottom` (top, left, right, top right, none), `labels low` (the category axis's labels: low, high, none, next to axis),",
-  "# `stacked` or `100% stacked` (a column, bar or area chart's series one on another, so each stack is their total), `first at top` or `first at bottom` (the end a bar chart draws its first category's bar at; a new one, the top).",
-  "# A chart made to answer a question plots the measure the answer is about (the total or the rate quoted), not only",
-  "# its parts, and its title gives the basis.",
+export const CHARTS_HEAD: readonly GuideLine[] = [
+  fact(
+    "# The charts of each sheet, a chart a line, under its sheet's ## heading. Change a line's parts to change its chart,",
+  ),
+  fact(
+    '# remove the line to delete it, or add `chart: column "Title" · at H2:N18 · categories A2:A9 · series B2:B9 named B1`',
+  ),
+  fact(
+    "# (kinds: column, bar, line, pie, area, and scatter, whose categories are its x values) to add one. Other parts:",
+  ),
+  fact(
+    '# `axes "Month" / "Sales"` (`none` for an axis with no title), `values as $#,##0` (the code its value axis and data labels draw in),',
+  ),
+  fact(
+    "# `data labels` (each point's value written at it), `alt \"Sales fell in May\"` (what it says, for a reader who cannot see it),",
+  ),
+  fact(
+    "# `legend bottom` (top, left, right, top right, none), `labels low` (the category axis's labels: low, high, none, next to axis),",
+  ),
+  fact(
+    "# `stacked` or `100% stacked` (a column, bar or area chart's series one on another, so each stack is their total), `first at top` or `first at bottom` (the end a bar chart draws its first category's bar at; a new one, the top).",
+  ),
+  advice(
+    "# A chart made to answer a question plots the measure the answer is about (the total or the rate quoted), not only",
+  ),
+  advice("# its parts, and its title gives the basis."),
 ];
 
 /** Excel's words for an axis's label position, by the values the file holds. */
@@ -136,7 +153,7 @@ function partsOf(c: ChartModel): ChartParts | null {
 }
 
 export function chartsLayout(model: WorkbookModel): ChartsLayout {
-  const lines: string[] = [...CHARTS_HEAD];
+  const lines: string[] = guideText(CHARTS_HEAD);
   const entries: ChartLine[] = [];
   for (const sheet of model.sheets) {
     if (sheet.charts.length === 0) continue;

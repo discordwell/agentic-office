@@ -1,5 +1,6 @@
 // README.md's Edit lines: each body file with its line count and headings, and in ao's voice its numbered items
 // and how to read a body split in files, and the other files the agent may edit.
+import { advice, both, fact, type GuideLine } from "@agentic-office/contracts/folder";
 import { plural } from "@agentic-office/contracts/view";
 import type { DocOp } from "@agentic-office/types";
 import type { BodyFile } from "./split.ts";
@@ -53,10 +54,14 @@ function fileLine(f: BodyFile, top: number, ao: boolean): string {
 }
 
 /** How ao's agent reads a body split in files, which open does not print. */
-const SPLIT_AO =
-  "The body is too long to print here. To change words throughout it, such as dates or a name, grep -n them over body/ and edit the lines found; to work on one part, read only its file. Read styles.md, notes.md or header-footer.md only to change them.";
+const SPLIT_AO = both(
+  fact("The body is too long to print here."),
+  advice(
+    " To change words throughout it, such as dates or a name, grep -n them over body/ and edit the lines found; to work on one part, read only its file. Read styles.md, notes.md or header-footer.md only to change them.",
+  ),
+);
 
-export function editLines(facts: EditFacts): string[] {
+export function editLines(facts: EditFacts): GuideLine[] {
   const levels = facts.body.flatMap((f) =>
     f.units.flatMap((u) => (u.heading === null ? [] : [u.heading.level])),
   );
@@ -80,16 +85,16 @@ export function editLines(facts: EditFacts): string[] {
         ]
       : []),
   ];
-  const also = others.length === 0 ? [] : [`Edit also: ${others.join(" · ")}`];
+  const also = others.length === 0 ? [] : [fact(`Edit also: ${others.join(" · ")}`)];
   const [only] = facts.body;
   if (facts.body.length === 1 && only !== undefined)
-    return [`Edit: ${fileLine(only, top, false)}`, ...also];
-  const listed = facts.body.slice(0, README_FILES).map((f) => fileLine(f, top, ao));
+    return [fact(`Edit: ${fileLine(only, top, false)}`), ...also];
+  const listed = facts.body.slice(0, README_FILES).map((f) => fact(fileLine(f, top, ao)));
   const more = facts.body.length - README_FILES;
   return [
-    `Edit: ${facts.body.length} files in body/, in order:`,
+    fact(`Edit: ${facts.body.length} files in body/, in order:`),
     ...listed,
-    ...(more > 0 ? [`and ${more} more: their headings are on their first lines`] : []),
+    ...(more > 0 ? [fact(`and ${more} more: their headings are on their first lines`)] : []),
     ...(ao ? [SPLIT_AO] : []),
     ...also,
   ];

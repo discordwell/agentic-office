@@ -5,6 +5,7 @@
 // (core/wml/sections.ts); where it restarts its page numbers, the number its first page shows. A break says how the
 // section after it starts.
 import type { StoryPlace } from "@agentic-office/contracts";
+import { advice, both, fact, type GuideLine } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
 import {
   sectionProps,
@@ -141,7 +142,17 @@ export function sectionLines(
  * (diff/sections.ts), that a placement line there makes one a section lacks (diff/made.ts), and the page fields it may
  * type (diff/copies.ts). The guide has a length cap, so the second is the first with words cut to pay for it.
  */
-export const sectionsSaid = (ownable: boolean): string =>
+export const sectionsSaid = (ownable: boolean): GuideLine =>
   ownable
-    ? "A section's page setup is in the [ ] of its ⟦section break⟧ or ⟦end of the document⟧ line: landscape turns its margins. A new ⟦section break · next page⟧ line ends a section, same header and footer; own footer or own header copies it to header-footer.md if asked, where [section 1 · header] makes one, ⟦field PAGE⟧ of ⟦field NUMPAGES⟧ its numbers."
-    : "A section's page setup is in the [ ] of its ⟦section break⟧ or ⟦end of the document⟧ line: landscape turns its margins. A new ⟦section break · next page⟧ line ends a section, same header and footer. Deleting one joins the two.";
+    ? both(
+        fact(
+          "A section's page setup is in the [ ] of its ⟦section break⟧ or ⟦end of the document⟧ line: landscape turns its margins. A new ⟦section break · next page⟧ line ends a section, same header and footer; own footer or own header copies it to header-footer.md",
+        ),
+        advice(" if asked"),
+        fact(
+          ", where [section 1 · header] makes one, ⟦field PAGE⟧ of ⟦field NUMPAGES⟧ its numbers.",
+        ),
+      )
+    : fact(
+        "A section's page setup is in the [ ] of its ⟦section break⟧ or ⟦end of the document⟧ line: landscape turns its margins. A new ⟦section break · next page⟧ line ends a section, same header and footer. Deleting one joins the two.",
+      );

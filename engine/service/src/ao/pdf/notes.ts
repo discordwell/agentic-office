@@ -6,6 +6,7 @@
 // its note finds; a note of ours shows its ink after its kind, where a line changes it. `reply on` answers a note in
 // its thread. A `stamp` line, after the notes, is text printed on pages as part of them (stamps.ts).
 import type { NoteLine, PdfProjection } from "@agentic-office/contracts";
+import { advice, both, fact, guideText, type GuideLine } from "@agentic-office/contracts/folder";
 import type { NoteInk } from "@agentic-office/types";
 import { stampEntries, type StampEntry } from "./stamps.ts";
 
@@ -126,34 +127,76 @@ export function noteEntry(n: NoteLine, all: readonly NoteLine[]): NoteEntry {
   };
 }
 
-export const NOTE_FORMS: readonly string[] = [
-  "# Add a note: `on {anchor}: text` puts an icon on that field, black box or note;",
+export const NOTE_FORMS: readonly GuideLine[] = [
+  fact("# Add a note: `on {anchor}: text` puts an icon on that field, black box or note;"),
   // A note about particular words marks them, so a reader on screen sees which; an icon alone is for an area.
-  '# `on page 3 "words": text` highlights those words of pages/03.md, its text on the mark; `underline on ...`',
-  '# underlines them; for an area, `icon on ...` puts an icon by them, `on page 3 level with "words"` one in the margin.',
-  '# `on page 3 after "words": text` marks the place after them, where words went out or go in;',
-  "# `on page 3: text` at the top of a page with no words, `icon in blue on page 3, 40% down: text` lower.",
+  fact(
+    '# `on page 3 "words": text` highlights those words of pages/03.md, its text on the mark; `underline on ...`',
+  ),
+  fact(
+    '# underlines them; for an area, `icon on ...` puts an icon by them, `on page 3 level with "words"` one in the margin.',
+  ),
+  fact(
+    '# `on page 3 after "words": text` marks the place after them, where words went out or go in;',
+  ),
+  fact(
+    "# `on page 3: text` at the top of a page with no words, `icon in blue on page 3, 40% down: text` lower.",
+  ),
   // A pop-up prints nowhere, so what a reader of the paper must see is printed; and one who finds some of a review's
   // notes on the paper takes them for all of it. A note copied into a calendar or a list is read without its page, so it
   // carries what each entry needs.
-  "# Print all of a review's notes or none: on a form or contract, `printed ` before a note prints it",
-  "# beside what it marks, for pages read on paper, its text never cut to fit. A highlight's or icon's text pops up",
-  "# on screen only. A note's dates or actions to copy each carry their amount and condition; leave out what does not apply.",
+  both(
+    fact("# "),
+    advice("Print all of a review's notes or none: on a form or contract, "),
+    fact("`printed ` before a note prints it"),
+  ),
+  both(
+    fact("# beside what it marks"),
+    advice(", for pages read on paper"),
+    fact(", its text never cut to fit. A highlight's or icon's text pops up"),
+  ),
+  both(
+    fact("# on screen only."),
+    advice(
+      " A note's dates or actions to copy each carry their amount and condition; leave out what does not apply.",
+    ),
+  ),
   // General advice: a reader finds a finding's notes, or their own, by their colour; red reads as a warning.
-  "# An ink after the first word (`highlight in green `; red, blue, purple, orange) says what",
-  "# it finds or whom it is for; red warns; printed's own is blue. A note about a figure marks that figure,",
-  "# not its row's label; one about a sum or a group marks each part, a line each.",
+  fact(
+    "# An ink after the first word (`highlight in green `; red, blue, purple, orange) says what",
+  ),
+  both(
+    fact("# it finds or whom it is for"),
+    advice("; red warns"),
+    fact("; printed's own is blue."),
+    advice(" A note about a figure marks that figure,"),
+  ),
+  advice("# not its row's label; one about a sum or a group marks each part, a line each."),
   // General advice: a note read in a list of comments, away from its page, still says what to change.
-  "# A note asking for a change stands alone: names the section, quotes the words, gives the new text.",
+  advice(
+    "# A note asking for a change stands alone: names the section, quotes the words, gives the new text.",
+  ),
   // The words the user gave are the note; what ao adds only frames them.
-  "# Words the request gives for a note go in it whole; yours may come before them, never in their place.",
-  "# Change a note of yours by its text, its ink after its kind as its finding changes; delete its line to",
-  "# remove it. (read only) marks another's, which `remove {anchor}` or `remove notes by \"Name\"` removes;",
-  "# `reply on {anchor}: text` answers one.",
-  '# A save\'s `--author "<name>"` signs new notes as the person you work for.',
-  "# `stamp on pages 7-10, bottom left: TEXT` prints TEXT as part of those pages, at a corner, an edge's middle or the",
-  "# centre; `, N pt` sets its size, `, numbered` counts up the number TEXT ends with. Edit or delete its line to",
-  "# change or remove it.",
+  advice(
+    "# Words the request gives for a note go in it whole; yours may come before them, never in their place.",
+  ),
+  both(
+    fact("# Change a note of yours by its text, its ink after its kind"),
+    advice(" as its finding changes"),
+    fact("; delete its line to"),
+  ),
+  fact(
+    "# remove it. (read only) marks another's, which `remove {anchor}` or `remove notes by \"Name\"` removes;",
+  ),
+  fact("# `reply on {anchor}: text` answers one."),
+  fact('# A save\'s `--author "<name>"` signs new notes as the person you work for.'),
+  fact(
+    "# `stamp on pages 7-10, bottom left: TEXT` prints TEXT as part of those pages, at a corner, an edge's middle or the",
+  ),
+  fact(
+    "# centre; `, N pt` sets its size, `, numbered` counts up the number TEXT ends with. Edit or delete its line to",
+  ),
+  fact("# change or remove it."),
 ];
 
 /**
@@ -171,7 +214,7 @@ export function notesFile(
   const stamps = stampEntries(x);
   const none = entries.length + stamps.length === 0;
   const head = `# The notes and marks of ${name}, one a line${none ? ": none yet" : ""}.`;
-  const lines = [head, ...NOTE_FORMS, ...entries.map(noteLine), ...stamps.map((s) => s.line)];
+  const lines = [head, ...guideText(NOTE_FORMS), ...entries.map(noteLine), ...stamps.map((s) => s.line)];
   return { text: `${lines.join("\n")}\n`, entries, stamps };
 }
 
