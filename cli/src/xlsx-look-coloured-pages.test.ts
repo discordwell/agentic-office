@@ -20,7 +20,7 @@ afterEach(() => {
 
 /** The look's words, and the addresses LibreOffice is handed something in. */
 async function looked(file: string, ...args: readonly string[]) {
-  const office = cannedSoffice([textPdf([{ lines: ["Bed"] }])]);
+  const office = cannedSoffice([textPdf([{ lines: ["Trellis"] }])]);
   const was = readFileSync(file);
   const said = await runAo(["look", file, ...args], office.env);
   expect(said.exit, said.text).toBe(0);
@@ -37,7 +37,7 @@ async function looked(file: string, ...args: readonly string[]) {
 
 /** A new workbook with these lines in its sheet's file and under its heading in format.md. */
 async function book(lines: readonly string[], looks: readonly string[]): Promise<string> {
-  const file = join(dirname(written("seed.txt", new Uint8Array())), "Beds.xlsx");
+  const file = join(dirname(written("seed.txt", new Uint8Array())), "Trellises.xlsx");
   expect((await runAo(["new", file], { PATH: "" })).exit).toBe(0);
   writeFileSync(join(`${file}.ao`, "sheets/Sheet1.md"), `${lines.join("\n")}\n`);
   const format = join(`${file}.ao`, "format.md");
@@ -69,7 +69,7 @@ describe.each(["rule", "fills"] as const)("a plan's bars drawn by %s", (by) => {
 });
 
 it("says which pages of a range it leaves out", async () => {
-  const file = await book(["A1: Bed", "A60: Shed", "A130: Barn"], []);
+  const file = await book(["A1: Trellis", "A60: Cloche", "A130: Trug"], []);
   const { text } = await looked(file, "--range", "A1:C140");
   expect(text).not.toContain("not drawn");
 
@@ -80,7 +80,7 @@ it("says which pages of a range it leaves out", async () => {
 });
 
 it("counts a range's pages from its own first row, and says where it draws none of them", async () => {
-  const file = await book(["A1: Bed", "A130: Barn"], ["B70: fill FFC000"]);
+  const file = await book(["A1: Trellis", "A130: Trug"], ["B70: fill FFC000"]);
   const { text } = await looked(file, "--range", "A60:C90");
   expect(text).toMatch(
     /^Sheet1!A60:C90 takes 1 page, not drawn here, as LibreOffice leaves out a page with no value or formula on it: the page drawn is an empty one\.$/mu,
@@ -88,7 +88,7 @@ it("counts a range's pages from its own first row, and says where it draws none 
 });
 
 it("does not say a page with a border on it is left out", async () => {
-  const file = await book(["A1: Bed"], ["B70: border thin"]);
+  const file = await book(["A1: Trellis"], ["B70: border thin"]);
   const { text } = await looked(file);
   expect(text).toContain('sheet "Sheet1" prints 2 pages; page 2 holds no value');
   expect(text).not.toContain("not drawn here");

@@ -27,7 +27,7 @@ export interface EmptyPages {
   readonly empty: readonly number[];
   /** The pages of `empty` that LibreOffice leaves out: no cell of them holds a value, a formula or a border. */
   readonly undrawn: readonly number[];
-  /** Coloured cells of each page that shows a colour of the sheet's grid and nothing LibreOffice prints a page for. */
+  /** Cells of each page that shows a colour of the sheet's grid and nothing LibreOffice prints a page for. */
   readonly shaded: readonly CellAt[];
   /** Rows with no value that make whole pages down empty, by number. */
   readonly rows: readonly Band[];

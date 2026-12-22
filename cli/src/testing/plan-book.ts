@@ -1,12 +1,12 @@
-// A made-up plan of sixty beds over eighteen weeks: each bed's dates in A to C, a week a column from D, and a bar in
-// the weeks a bed is in use, which no cell holds a value for. It prints three pages across and two down.
+// A made-up plan of sixty trellises over eighteen weeks: each trellis's dates in A to C, a week a column from D, and a bar in
+// the weeks a trellis is in use, which no cell holds a value for. It prints three pages across and two down.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { columnLetters } from "@agentic-office/types";
 import { runAo } from "../cli.ts";
 import { written } from "./files.ts";
 
-const BEDS = 60;
+const TRELLISES = 60;
 const WEEKS = 18;
 const day = (n: number): string => new Date(Date.UTC(2031, 2, 3 + n)).toISOString().slice(0, 10);
 
@@ -19,20 +19,20 @@ export async function plan(by: "rule" | "fills"): Promise<string> {
   };
   await run("new", file);
   const weeks = Array.from({ length: WEEKS }, (_, w) => w);
-  const beds = Array.from({ length: BEDS - 1 }, (_, k) => ({ row: k + 2, week: (k * 5) % (WEEKS - 2) }));
+  const rows = Array.from({ length: TRELLISES - 1 }, (_, k) => ({ row: k + 2, week: (k * 5) % (WEEKS - 2) }));
   const lines = [
-    `1 | Bed | From | To | ${weeks.map((w) => day(7 * w)).join(" | ")}`,
-    ...beds.map((b) => `${b.row} | Bed ${b.row - 1} | ${day(7 * b.week)} | ${day(7 * b.week + 20)}`),
+    `1 | Trellis | From | To | ${weeks.map((w) => day(7 * w)).join(" | ")}`,
+    ...rows.map((b) => `${b.row} | Trellis ${b.row - 1} | ${day(7 * b.week)} | ${day(7 * b.week + 20)}`),
   ];
   writeFileSync(join(`${file}.ao`, "sheets/Sheet1.md"), `${lines.join("\n")}\n`);
   const last = columnLetters(WEEKS + 3);
-  const bars = beds.map((b) => {
+  const bars = rows.map((b) => {
     const [from, to] = [columnLetters(b.week + 4), columnLetters(b.week + 6)];
     return `${from}${b.row}:${to}${b.row}: fill 5B9BD5`;
   });
   const format = join(`${file}.ao`, "format.md");
   const looks =
-    by === "rule" ? [`conditional D2:${last}${BEDS}: fill 5B9BD5 when AND($B2<=D$1+6,$C2>=D$1)`] : bars;
+    by === "rule" ? [`conditional D2:${last}${TRELLISES}: fill 5B9BD5 when AND($B2<=D$1+6,$C2>=D$1)`] : bars;
   writeFileSync(format, `${readFileSync(format, "utf8").trimEnd()}\nwidths: B:${last} 11\n${looks.join("\n")}\n`);
   await run("save", file);
   // A new sheet this wide is set to print one page wide; the plan prints as wide as it is.
