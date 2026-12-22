@@ -32,6 +32,8 @@ export interface FolderPiece extends PieceView {
   readonly chartLook?: ChartLook;
   /** The ⚑ lines of words a box a save made or narrowed leaves alone on a line (lone-words.ts). */
   readonly loneWords?: readonly string[];
+  /** What an overflow's ⚑ line asks for in place of a text size: a figure alone (one-figure.ts). */
+  readonly instead?: string;
   /** The ⚑ line of words drawn in nearly the colour behind them, which a viewer cannot read (behind.ts). */
   readonly unseen?: string;
   /**
@@ -161,13 +163,13 @@ const sizeLine = (p: PieceView): SizeLine => ({
 });
 
 /** A fit that is not plain "fits", as a ⚑ line. */
-function fitFlag(p: PieceView): string | null {
+function fitFlag(p: FolderPiece): string | null {
   const f = p.fit;
   if (f === null) return null;
   const over = f.needs === null ? null : f.needs - f.has;
   if (f.status === "overflows" && f.needs !== null && over !== null) {
     const flag = p.flags.find((x) => x.flag === "overflows");
-    const ways = flag?.flag === "overflows" ? overflowWays(flag, sizeLine(p)) : "";
+    const ways = p.instead ?? (flag?.flag === "overflows" ? overflowWays(flag, sizeLine(p)) : "");
     return `⚑ overflows by ${inch(over)} in (needs ${inch(f.needs)} in)${ways}`;
   }
   if (f.status === "may_overflow")

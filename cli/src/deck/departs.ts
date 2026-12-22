@@ -39,6 +39,7 @@ import { langsOf, languagesLine } from "./languages.ts";
 import { masterFacts, NO_MASTERS } from "./master-facts.ts";
 import { sizeFacts } from "./text-size.ts";
 import { NO_TITLE, titleless } from "./titleless.ts";
+import { oneFigures } from "./one-figure.ts";
 import { sizesGiven } from "./own-looks.ts";
 import { unprintedMarks } from "./unprinted.ts";
 import { signsOf, type Signs } from "./untouched.ts";
@@ -324,9 +325,11 @@ export function withDepartures(
       ...(look === undefined ? {} : { chartLook: look }),
       ...(lone === undefined ? {} : { loneWords: lone }),
       ...(unseen === null ? {} : { unseen }),
+      ...(instead.has(v) ? { instead: instead.get(v) ?? "" } : {}),
       ...(backs.size === 0 ? {} : { backs }),
     };
   };
+  const instead = oneFigures(deck.model, (m) => views.get(m) ?? null);
   const deckLines = [languagesLine(deck.model, xml), ...facesLine(deck.model), ...(most === null ? [] : [usualLine(most)])];
   const bands = new Map(
     fits.flatMap((sf, i) => {
