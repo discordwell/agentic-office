@@ -3,7 +3,7 @@
 // share, up to the point where a last column of words takes the rest (MOST_SHARE); else the narrowest at their natural
 // width, each other at its least, a little over its longest word, and the rest shared by what wrapping costs it
 // (wrapped), else each its least width scaled down, which breaks words.
-import type { Emu } from "@agentic-office/types";
+import { wholeEmu, type Emu } from "@agentic-office/types";
 import { median, type Measured } from "./columns.ts";
 
 const sum = (xs: readonly number[]): number => xs.reduce((s, x) => s + x, 0);
@@ -25,7 +25,7 @@ function rounded(xs: readonly number[], total: number): Emu[] {
   const out = xs.map((x) => Math.max(1, Math.floor(x)));
   const last = out.length - 1;
   if (last >= 0) out[last] = Math.max(1, total - sum(out.slice(0, last)));
-  return out as Emu[];
+  return out.map(wholeEmu);
 }
 
 /**
