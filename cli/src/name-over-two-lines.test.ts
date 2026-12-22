@@ -19,7 +19,7 @@ const LAST = para(run("The pear tree is old."));
 const file = (name: string, inner: string, title?: string): string =>
   wordFile(name, `${inner}${LAST}`, undefined, title);
 const dated = 'w:date="2025-03-04T09:15:00Z"';
-const GATE = '<w:sdt><w:sdtPr><w:alias w:val="Gate&#10;name"/><w:tag w:val="gate&#10;tag"/><w:text/></w:sdtPr>';
+const GATE = '<w:sdt><w:sdtPr><w:alias w:val="Gate&#10;name"/><w:tag w:val="gate&#10;tag"/></w:sdtPr>';
 
 const FILES: readonly (readonly [string, () => string, string, string])[] = [
   [
@@ -61,7 +61,7 @@ const FILES: readonly (readonly [string, () => string, string, string])[] = [
   ],
   [
     "a content control",
-    () => file("control.docx", `${GATE}<w:sdtContent>${para(run("The gate."))}</w:sdtContent></w:sdt>`),
+    () => file("control.docx", `${GATE}<w:sdtContent>${para(run("The gate."))}${para(run("It is shut."))}</w:sdtContent></w:sdt>`),
     'content control "gate tag"',
     'w:val="gate&#10;tag"',
   ],
