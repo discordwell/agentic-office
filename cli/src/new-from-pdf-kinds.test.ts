@@ -121,7 +121,7 @@ describe("pages with no words", () => {
     const m = await made("scan.pdf");
     expect(m.out).toEqual({
       exit: 2,
-      text: "ao: scan.pdf has no words: its one page is a picture of a page (a scan), and reading a scan's words needs OCR, which ao does not do. Nothing was made.",
+      text: "ao: scan.pdf has no words: its one page is a picture of a page (a scan), and reading a scan's words needs OCR, which ao does not do. Nothing was made. To have its words, run a text recognition (OCR) tool over the PDF first, then ao new --from the PDF it gives.",
     });
     expect(m.there).toBe(false);
   });
