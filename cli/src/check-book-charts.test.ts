@@ -164,3 +164,30 @@ describe("ao check of a workbook's chart that reads its table one row off", () =
     expect(await said(jars({ sold: [{ v: 14 }, { v: "none left" }, { v: 21 }], values: ALL, edits: [unstored, labels(TOP)] }))).toEqual([]);
   });
 });
+
+describe("ao check of a workbook's chart whose scale was given its ends", () => {
+  /** The value axis of its chart, which begins and ends where it is told. */
+  const scale = (ends: string): Edit => (b) => withChartXml(b, (x) => x.replace(/(<c:valAx>.*?)<\/c:scaling>/su, `$1${ends}</c:scaling>`));
+  const [TO_20, TO_25, FROM_10] = ['<c:max val="20"/>', '<c:max val="25"/>', '<c:min val="10"/>'];
+
+  it("names the figure that a table's new row or value sends past its end, and not one it holds", async () => {
+    const old = jars({ edits: [scale(TO_25)] });
+    expect(await said(old)).toEqual([]);
+    expect(await said(jars({ sold: [{ v: 14 }, { v: 9 }, { v: 38 }], edits: [unstored, scale(TO_25)] }), old)).toEqual([
+      `${CHART}its scale ends at 25, and 38 for "Medlar" lies above it, cut off there. Let its scale end above 38, or take the end set by hand off.`,
+    ]);
+    expect(await said(jars({ sold: [{ v: 31 }, { v: 9 }, { v: 38 }], edits: [unstored, scale(TO_25)] }))).toEqual([
+      `${CHART}its scale ends at 25, and 2 of its values lie above it, cut off there, the highest 38 for "Medlar". Let its scale end above 38, or take the end set by hand off.`,
+    ]);
+  });
+
+  it("names one below its beginning, and is silent of a hair's breadth and of what was cut off before", async () => {
+    expect(await said(jars({ edits: [scale(FROM_10)] }))).toEqual([
+      `${CHART}its scale begins at 10, and 9 for "Quince" lies below it, cut off there. Let its scale begin below 9, or take the end set by hand off.`,
+    ]);
+    expect(await said(jars({ sold: [{ v: 14 }, { v: 9 }, { v: 20.1 }], edits: [unstored, scale(TO_20)] }))).toEqual([]);
+    const cut = jars({ edits: [scale('<c:max val="18"/>')] });
+    expect(await said(cut)).toHaveLength(1);
+    expect(await said(cut, cut)).toEqual([]);
+  });
+});

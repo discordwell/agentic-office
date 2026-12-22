@@ -7,6 +7,7 @@ import { partXml } from "@agentic-office/service/core/opc";
 import type { PieceModel } from "@agentic-office/service/core/pml";
 import type { XmlTokens } from "@agentic-office/service/core/xml";
 import type { PartName } from "@agentic-office/types";
+import { cutOff } from "./chart-ends.ts";
 import { brought, type ChartFault } from "./chart-faults.ts";
 import { labelsOver } from "./chart-labels.ts";
 import { unlikeCells } from "./chart-stored.ts";
@@ -42,7 +43,7 @@ function faultsOf(deck: DeckRead, p: PieceModel, slide: string, alone: boolean):
     if (x?.ok !== true || read === null || read.ex || read.plots.length === 0) return [];
     const t = x.xml.tokens;
     const none = nothing(read);
-    const said = none !== null ? [none] : [unlikeSheet(deck, part, t, read), legendOver(unsaidIn(t, read), "python-pptx: `legend.include_in_layout = False`"), labelsOver(t, read, { w: p.box.w / EMU_PT, h: p.box.h / EMU_PT })];
+    const said = none !== null ? [none] : [unlikeSheet(deck, part, t, read), legendOver(unsaidIn(t, read), "python-pptx: `legend.include_in_layout = False`"), labelsOver(t, read, { w: p.box.w / EMU_PT, h: p.box.h / EMU_PT }), ...cutOff(t, read, (p) => p.points)];
     const title = read.title?.text.trim() ?? "";
     const at = `${slide}, the chart${title !== "" ? ` "${cut(title)}"` : alone ? "" : ` "${cut(p.name)}"`}`;
     const signs = [`${title} ${read.series.map((s) => s.name?.text ?? "").join(" ")}`, part];

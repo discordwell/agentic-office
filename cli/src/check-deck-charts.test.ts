@@ -72,6 +72,16 @@ describe("ao check of a deck's chart", () => {
     expect(await said(labelled(18), old)).toEqual([expect.stringMatching(/^- slide 1, the chart "Nets mended": the values on its bars print over each other, at 18 pt\. Set them at (?:8|9|1\d)(?:\.5)? pt, where each stands clear\.$/u)]);
     expect(await said(labelled(8), old)).toEqual([]);
   });
+
+  it("names a figure past the end its scale was given, and what a stack comes to past it", async () => {
+    const old = await nets();
+    const to = (max: number, edit = (x: string): string => x): string =>
+      scripted(old, (x) => edit(x.replace(/<c:max val="[^"]*"\/>/gu, "").replace(/(<c:valAx>.*?)<\/c:scaling>/su, `$1<c:max val="${max}"/></c:scaling>`)));
+    expect(await said(to(60), old)).toEqual([]);
+    expect(await said(to(44), old)).toEqual([`${CHART}its scale ends at 44, and 47 for "Dock" lies above it, cut off there. Let its scale end above 47, or take the end set by hand off.`]);
+    const stacked = (x: string): string => x.replace(/<c:grouping val="\w+"\/>/u, '<c:grouping val="stacked"/>');
+    expect(await said(to(60, stacked), old)).toEqual([expect.stringMatching(/^- slide 1, the chart "Nets mended": its scale ends at 60, and \d of its stacks lie above it, cut off there, the highest \d\d for "\w+"\. Let its scale end above \d\d, or take the end set by hand off\.$/u)]);
+  });
 });
 
 it("ao check of a deck saved as it was says nothing of its charts", async () => {

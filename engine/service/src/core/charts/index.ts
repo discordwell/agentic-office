@@ -39,6 +39,7 @@ export { firstAtOf, firstAtSplices } from "./first-at.ts";
 export { dressed, endsSplices, gridlinesOf, type DressIn } from "./dress.ts";
 export { EMU_PT, labelRoom, labelsFitted, type Frame, type LabelRoom } from "./label-room.ts";
 export { heldBy, leavesHidden, type HeldBy } from "./held-by.ts";
+export { pastEnds, type PastEnd } from "./past-ends.ts";
 export { labelledSeries } from "./series-labels.ts";
 export { unsaidIn, type Unsaid } from "./unsaid.ts";
 export { inkSplices, seriesInked } from "./series-ink.ts";

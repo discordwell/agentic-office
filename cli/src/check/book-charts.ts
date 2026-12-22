@@ -12,6 +12,7 @@ import { formatA1, parseA1, type Area } from "@agentic-office/types";
 import { modelOf } from "../xlsx/layout.ts";
 import { brought, type ChartFault } from "./chart-faults.ts";
 import { DRAWS_NOTHING, drawsNothing, SERIES_NOTHING } from "./chart-cells.ts";
+import { cutOff, heldIn } from "./chart-ends.ts";
 import { readsHeading } from "./chart-heading.ts";
 import { labelsOver } from "./chart-labels.ts";
 import { unlikeCells } from "./chart-stored.ts";
@@ -95,6 +96,7 @@ function faultsOn(doc: OpenDocument, model: WorkbookModel, sheet: SheetModel): C
       x === null || !on ? null : unsaidSaid(unsaidIn(x.t, x.read)),
       x === null || d === undefined ? null : labelsOver(x.t, x.read, { w: d.x.to - d.x.from, h: d.y.to - d.y.from }),
       x === null || none !== null ? null : storedOld(x.t, x.read, model),
+      ...(x === null ? [] : cutOff(x.t, x.read, heldIn(model))),
     ];
     const cells = c.series.map((s) => s.values ?? "").join(" ");
     const cell = d === undefined ? "" : ` at ${cellOf(d.over)}`;
