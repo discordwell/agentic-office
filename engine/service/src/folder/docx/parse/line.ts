@@ -22,6 +22,7 @@ import {
 } from "@agentic-office/contracts/marks";
 import type { CellForm } from "@agentic-office/contracts/folder";
 import { spacingWord } from "../diff/styles.ts";
+import { formed } from "./attach.ts";
 import { cellOf, isAlignWord, isAnchor, LABEL, splitOutside, unread } from "./cell.ts";
 import { leadWords, lineLead, tableWords } from "./lead.ts";
 import { NESTED, nestedRead } from "./nested.ts";
@@ -101,7 +102,7 @@ export function lineForm(
   if (line.trim() === "") return { form: { k: "blank" }, slip: null, braces: false };
   const attach = /^\s*↳ ?(.*)$/u.exec(line);
   if (attach !== null)
-    return { form: { k: "attach", raw: attach[1] ?? "" }, slip: null, braces: false };
+    return { form: { k: "attach", raw: formed(attach[1] ?? "") }, slip: null, braces: false };
   if (line.startsWith("{+}")) {
     const content = line.slice(3).replace(/^ /u, "");
     return { form: { k: "line", anchor: "new", content }, slip: null, braces: true };

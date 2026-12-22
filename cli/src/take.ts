@@ -25,7 +25,7 @@ import {
 } from "@agentic-office/service/core";
 import type { PendingChange } from "@agentic-office/contracts";
 import { pendingLine } from "@agentic-office/contracts/view";
-import { readCommentLine } from "@agentic-office/service/folder";
+import { formedLine, readCommentLine } from "@agentic-office/service/folder";
 import type { AnchorId } from "@agentic-office/types";
 
 const COMMENT = /^(\s*↳ )comment (#\S+ by [\s\S]*)$/u;
@@ -59,7 +59,8 @@ export interface Turned {
 }
 
 /** One changed line: a comment line turned, or a pending line turned, as an ask; null for any other change. */
-function turnedLine(was: string, now: string): TakeAsk | Omit<LeaveAsk, "key"> | null {
+function turnedLine(was: string, typed: string): TakeAsk | Omit<LeaveAsk, "key"> | null {
+  const now = formedLine(typed);
   const [p, q] = [PENDING.exec(was), PENDING.exec(now)];
   if (p !== null && q !== null && p[2] === "pending" && q[2] === "comment")
     return was.replace("↳ pending ", "↳ comment ") === now
@@ -83,7 +84,8 @@ function droppedLine(was: string, asides: readonly SetAside[]): Dropped | null {
 }
 
 /** The line a turned ↳ line was before the agent turned it; null for a line that is not one turned. */
-export function unturned(now: string): string | null {
+export function unturned(typed: string): string | null {
+  const now = formedLine(typed);
   const b = TURNED.exec(now);
   const was =
     b !== null

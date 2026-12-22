@@ -22,7 +22,7 @@ import { modelOf } from "./xlsx/layout.ts";
  * "↳ your pending insertion, 2027-01-20": the stamp of a change of the session's own, as pendingLine writes it, its
  * decision word turned or not.
  */
-const OWN_STAMP = /(↳ your (?:pending|accept|reject) [^,:\n]+), (?:\d{4}-\d{2}-\d{2}|no date)/gu;
+const OWN_STAMP = /(↳ your (?:pending|(?:accept|reject)(?:ed)?) [^,:\n]+), (?:\d{4}-\d{2}-\d{2}|no date)/giu;
 /** A folder file's text without those stamps, which are the session's clock and no words of the agent's or the file's. */
 export const unstamped = (text: string): string => text.replace(OWN_STAMP, "$1");
 /** ao's guide, whose example dates no file gives. */

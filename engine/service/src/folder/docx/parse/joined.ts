@@ -3,7 +3,7 @@
 // goes back where it can only have stood: one of the two is, word for word, a line ao wrote that stands on no line of
 // its own now. Where both changed, the line is refused and named (file.ts).
 import type { AnchorId } from "@agentic-office/types";
-import { readAttach } from "./attach.ts";
+import { formed, readAttach } from "./attach.ts";
 
 /** Where a second line can start inside a line: at an anchor, at a ↳ and the spaces before it, at the end's line. */
 const STARTS = /(?<!\\)\{[0-9a-z]{6}\}(?= |$)| +↳ |(?:\[[^\]]*\] )?⟦end of the document⟧$/gu;
@@ -18,7 +18,7 @@ export const leadingAnchors = (text: string): Set<AnchorId> =>
     ),
   );
 
-const words = (line: string): string => line.replace(/^\s*↳ ?/u, "");
+const words = (line: string): string => formed(line.replace(/^\s*↳ ?/u, ""));
 const isAttach = (line: string): boolean =>
   ARROW.test(line) && readAttach(words(line)).k !== "other";
 

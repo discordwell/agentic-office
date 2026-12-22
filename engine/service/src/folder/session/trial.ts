@@ -242,7 +242,7 @@ function problemOf(f: Lines, reason: RefusalReason, c: number, refused?: DocOp):
   const ends = wrote?.endsWith(END_LINE) === true;
   const was = added ? null : ends ? lastLine(f.base) : baseLine(f.base, anchor);
   const instead = review
-    ? (wrote?.trim().replace(/^(↳ (?:your )?)(?:accept|reject) /u, "$1pending ") ?? null)
+    ? (wrote?.trim().replace(/^(↳ (?:your )?)(?:accept|reject)(?:ed)? /iu, "$1pending ") ?? null)
     : at?.file === STYLES_FILE || under
       ? null
       : (styleAsText(wrote, was, reason) ?? was);

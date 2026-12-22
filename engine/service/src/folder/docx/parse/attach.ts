@@ -150,6 +150,22 @@ function pending(
   };
 }
 
+/** The first word of a line's form as a person may write it: "Accepted", "REJECT", "resolve". */
+const WORD = /^(your )?(pending|comment|reply|accept(?:ed)?|reject(?:ed)?|resolved?)(?=:? )/iu;
+
+/** The words after "↳ " with the first one as the forms have it: "Rejected deletion by …" as "reject deletion by …". */
+export function formed(raw: string): string {
+  const own = raw.replace(WORD, (_, your: string | undefined, word: string) => {
+    const one = word.toLowerCase().replace(/^(accept|reject)ed$/u, "$1");
+    return `${your === undefined ? "" : "your "}${one === "resolve" ? "resolved" : one}`;
+  });
+  return own === raw || readAttach(own).k === "other" ? raw : own;
+}
+
+/** A line of a file, its first word after "↳ " so (formed); any other line as it is. */
+export const formedLine = (line: string): string =>
+  line.replace(/^(\s*↳ )(.*)$/u, (_, arrow: string, raw: string) => arrow + formed(raw));
+
 /** The words after "↳ " as a fact. A line that matches no form is "other", and the diff compares it whole. */
 export function readAttach(raw: string): AttachFact {
   for (const [form, fact] of FORMS) {

@@ -22,6 +22,7 @@ import {
   type Read,
   type Slip,
 } from "./line.ts";
+import { formed } from "./attach.ts";
 import { RunOns } from "./joined.ts";
 import { leadWords } from "./lead.ts";
 import { alignedRow, ruledTables, type RuledTables } from "./ruled-table.ts";
@@ -299,7 +300,7 @@ function readProtected(file: FolderFile, text: string): FolderParse {
       if (raw.trim() === "") return;
       const attach = /^\s*↳ ?(.*)$/u.exec(raw);
       if (attach !== null) {
-        lines.push({ kind: "attach", at, owner: null, raw: attach[1] ?? "" });
+        lines.push({ kind: "attach", at, owner: null, raw: formed(attach[1] ?? "") });
         return;
       }
       const cut = raw.indexOf(": ");

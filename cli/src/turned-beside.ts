@@ -6,7 +6,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { writeAtomic } from "@agentic-office/host/state";
-import { placesOf, readCommentWords } from "@agentic-office/service/folder";
+import { formedLine, placesOf, readCommentWords } from "@agentic-office/service/folder";
 import { unturned } from "./take.ts";
 
 const ANCHOR = /^\{([0-9a-z]{6})\}/u;
@@ -110,12 +110,13 @@ export function turnedBeside(
       if (owner === null || back === null || kept.has(line) || !kept.has(back)) return line;
       const [then, edited] = [wordsOf(before, owner.anchor), wordsOf(lines, owner.anchor)];
       if (then === null || edited === null || then === edited) return line;
-      const words = turnedOn(line)?.quote ?? INSERTED.exec(line)?.[1] ?? "";
+      const read = formedLine(line);
+      const words = turnedOn(read)?.quote ?? INSERTED.exec(read)?.[1] ?? "";
       const span = differing(then, edited);
       // An edit that rewrites the words, though they stand elsewhere in the line too, leaves the take nothing to find.
       const moved = placesOf(then, words).length !== placesOf(edited, words).length;
       if (moved || (words !== "" && span[0].includes(words))) {
-        refused.push(`${path} ${blocked(i + 1, line, words, owner.at, span)}`);
+        refused.push(`${path} ${blocked(i + 1, read, words, owner.at, span)}`);
         return line;
       }
       held.push({ path, was: back, now: line, owner: owner.anchor });
