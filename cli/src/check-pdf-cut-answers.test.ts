@@ -1,0 +1,69 @@
+// ao check on a filled form whose field cuts an answer off at its end: named with what its box has room for, several
+// lines of the same letters where it is high enough, and smaller letters where it holds one line.
+import { afterEach, expect, it } from "vitest";
+import { runAo } from "./cli.ts";
+import { words } from "./testing/drawn-pdf.ts";
+import { removeCopies, written } from "./testing/files.ts";
+import { pdfBytes, stream } from "./testing/pdf-bytes.ts";
+
+afterEach(removeCopies);
+
+const LONG = "Moor at the north quay after four and ask for the harbour hand";
+
+interface Field {
+  readonly name: string;
+  readonly high: number;
+  readonly answer: string;
+  readonly several?: boolean;
+}
+
+/** A form of these fields, 150 points wide, each with its answer drawn on one line in letters of 10 points. */
+function form(...fields: readonly Field[]): string {
+  const at = (i: number): string => `${6 + 2 * i} 0 R`;
+  const all = fields.map((_, i) => at(i)).join(" ");
+  return written(
+    "Berth.pdf",
+    pdfBytes([
+      `<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [${all}] /DR << /Font << /F 5 0 R >> >> >> >>`,
+      "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F 5 0 R >> >> /Annots [${all}] >>`,
+      stream("", words(72, 60, "Berth form")),
+      "<< /Type /Font /Sub#74ype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+      ...fields.flatMap(({ name, high, answer, several = false }, i) => {
+        const y = 600 - 100 * i;
+        return [
+          `<< /Type /Annot /Sub#74ype /Widget /P 3 0 R /FT /Tx /T (${name}) /TU (${name}) /V (${answer}) /Ff ${several ? 4096 : 0} /DA (/F 10 Tf 0 g) /Re#63t [200 ${y} 350 ${y + high}] /F 4 /AP << /N ${7 + 2 * i} 0 R >> >>`,
+          stream(`/Type /XObject /Sub#74ype /Form /BBox [0 0 150 ${high}] /Resources << /Font << /F 5 0 R >> >>`, `/Tx BMC BT /F 10 Tf 2 ${high - 12} Td (${answer}) Tj ET EMC`),
+        ];
+      }),
+    ]),
+  );
+}
+
+async function findings(file: string): Promise<string[]> {
+  return (await runAo(["check", file], { PATH: "" })).text.split("\n").filter((l) => l.startsWith("- "));
+}
+
+const CUT = `- the form: the end of "Moor at the north quay after fo…" is cut off in its field`;
+
+it("lets a cut answer run on several lines at its size where the box is high enough", async () => {
+  expect(await findings(form({ name: "Remarks", high: 52, answer: LONG }))).toEqual([
+    `${CUT} "Remarks". Let it run on several lines in letters of this size, as its box is high enough (a field runs on several lines once its multiline flag is set, 4096 in /Ff).`,
+  ]);
+  const [set] = await findings(form({ name: "Remarks", high: 52, answer: LONG, several: true }));
+  expect(set).not.toContain("flag");
+});
+
+it("asks for smaller letters only where the box is one line high, or holds too few lines", async () => {
+  expect(await findings(form({ name: "Remarks", high: 16, answer: LONG }))).toEqual([`${CUT} "Remarks". Let it stand in smaller letters, as its box is one line high.`]);
+  const [few] = await findings(form({ name: "Remarks", high: 30, answer: `${LONG} or for the warden` }));
+  expect(few).toContain("Let it run on several lines, in letters small enough for them (");
+});
+
+it("tells the boxes of several cut answers apart, and says nothing of one that shows whole", async () => {
+  const [said, ...more] = await findings(form({ name: "Remarks", high: 52, answer: LONG }, { name: "Skipper", high: 16, answer: LONG }, { name: "Boat", high: 16, answer: "Tern" }));
+  expect(more).toEqual([]);
+  expect(said).toContain('2 answers are cut off at the end of their fields ("Remarks" and "Skipper")');
+  expect(said).toContain('Let "Remarks" run on several lines in letters of this size, as its box is high enough (a field runs on several lines once its multiline flag is set, 4096 in /Ff); "Skipper" stand in smaller letters, as its box is one line high.');
+  expect(await findings(form({ name: "Boat", high: 16, answer: "Tern" }))).toEqual([]);
+});

@@ -93,6 +93,9 @@ const STANDS = 0.7;
 export interface DrawnWords {
   /** The part of the run that shows: a look is cut at its own box. */
   readonly rect: Rect;
+  /** The room its letters take, shown or not, and their size, in points of the page. */
+  readonly wide: number;
+  readonly size: number;
   /** How many letters' widths of it lie past the box's right side. */
   readonly past: number;
 }
@@ -112,7 +115,7 @@ export function wordsDrawn(doc: ObjectDoc, annot: ObjRef, page: PageModel): Draw
       const [a, b] = [point(m, 0, 0), point(m, width, STANDS * state.size)];
       const r = toDisplay(page, [Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y)]);
       const rect = { x0: Math.max(r.x0, inside.x0), top: Math.max(r.top, inside.top), x1: Math.min(r.x1, inside.x1), bottom: Math.min(r.bottom, inside.bottom) };
-      if (rect.x1 > rect.x0 && rect.bottom > rect.top) runs.push({ rect, past: ((r.x1 - inside.x1) * glyphs.length) / (r.x1 - r.x0) });
+      if (rect.x1 > rect.x0 && rect.bottom > rect.top) runs.push({ rect, wide: r.x1 - r.x0, size: (r.bottom - r.top) / STANDS, past: ((r.x1 - inside.x1) * glyphs.length) / (r.x1 - r.x0) });
     },
     mark: () => {},
     paint: () => {},
