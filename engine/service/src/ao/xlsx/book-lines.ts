@@ -5,6 +5,7 @@ import { columnNumber, parseA1 } from "@agentic-office/types";
 import { pageRead, pagesRead } from "../../core/printing/index.ts";
 import { NO_PRINT } from "../../core/sml/index.ts";
 import { bookLine, type SheetLine } from "./book.ts";
+import { bookTyped } from "./typed-book.ts";
 import type { Problem, SheetEdit } from "./edits.ts";
 
 export type Look = Omit<SheetLine, "n" | "name">;
@@ -68,7 +69,7 @@ function lookOf(words: readonly string[]): Look | { readonly why: string } {
     landscape: false,
     page: NO_PRINT.page,
   };
-  for (const w of words) {
+  for (const w of words.map(bookTyped)) {
     const titles = TITLES.exec(w);
     const left = LEFT.exec(w);
     const page = pageRead(w);
@@ -99,6 +100,32 @@ function lookOf(words: readonly string[]): Look | { readonly why: string } {
       why: `a sheet prints at a scale or fitted to a number of pages, not both: take out \`scale ${scale}%\`, or the words that fit it to pages`,
     };
   return look;
+}
+
+/** Words of a sheet's line as the folder writes them; null for text that is none. */
+export function bookWords(text: string): string | null {
+  const words = parted(text).map(bookTyped);
+  return "why" in lookOf(words) ? null : words.join(" · ");
+}
+
+/** What a word of a sheet's line sets: its freeze, its paper, how many pages tall it prints. */
+function setBy(word: string): string[] {
+  if (/^(?:portrait|landscape)$/u.test(word)) return ["landscape"];
+  const [none, look] = [lookOf([]), lookOf([bookTyped(word)])];
+  if ("why" in look || "why" in none) return [];
+  const { page, ...rest } = look;
+  const { page: noPage, ...noRest } = none;
+  const set = (a: object, b: object): string[] =>
+    Object.entries(a).flatMap(([k, v]) => (JSON.stringify(v) === JSON.stringify(Reflect.get(b, k)) ? [] : [k]));
+  return [...set(rest, noRest), ...set(page, noPage)].map((k) => (k === "fitWidth" ? "wide" : k));
+}
+
+/** A sheet's line with `words` in it, each in place of what set the same before. */
+export function withBookWords(line: string, words: string): string {
+  const [name = "", ...had] = parted(line);
+  const given = parted(words);
+  const sets = new Set(given.flatMap(setBy));
+  return [name, ...had.filter((w) => !setBy(w).some((k) => sets.has(k))), ...given].join(" · ");
 }
 
 /** The file's sheet lines; `held` takes each line refused, whose sheet stays as it is. */

@@ -98,7 +98,7 @@ const RANGE = /^([A-Za-z]{1,3}\d{1,7}:[A-Za-z]{1,3}\d{1,7}):(?: (.*))?$/u;
 const ROW = /^(\d{1,7}) ?\|(.*)$/u;
 const NEW_ROW = /^\+ ?\|(.*)$/u;
 // A name that holds ": " stands in quotes, as the words after a name's first ": " are the note's.
-const NOTE = /^\s+note on ([A-Za-z]{1,3})(\d{1,7})(?: by (?:"(.*?)"|(.*?)))?: (.*)$/u;
+const NOTE = /^\s*note on ([A-Za-z]{1,3})(\d{1,7})(?: by (?:"(.*?)"|(.*?)))?: (.*)$/u;
 const INSERT_ROWS = /^insert (?:(\d+|an?) )?rows? (after|below|before|above) (?:row )?(\d+)$/iu;
 const INSERT_COLS =
   /^insert (?:(\d+|an?) )?columns? (after|before) (?:column )?([A-Za-z]{1,3})((?: · .*)?)$/iu;

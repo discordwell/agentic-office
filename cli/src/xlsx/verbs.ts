@@ -69,6 +69,7 @@ import { marksSaid } from "./marks-said.ts";
 import { namedInText } from "./named-in-text.ts";
 import { xlsxReceipt } from "./receipt.ts";
 import { filesKept, renamesFirst } from "./renames-first.ts";
+import { linesPut } from "./lines-put.ts";
 import { rowsPut } from "./rows-put.ts";
 import type { Sent } from "./send.ts";
 import { workedOutAgain } from "./stale.ts";
@@ -170,17 +171,19 @@ async function saved(
   const base = readBase(p);
   if (host === null || base === null)
     return said(2, `ao: no folder for ${p.name}: run ao open first`);
-  const changed = unsavedOf(p, base);
-  if (changed.length === 0 && before === null)
+  const typed = unsavedOf(p, base);
+  if (typed.length === 0 && before === null)
     return said(0, `Nothing to save: no file of ${p.folder}/ differs from ${p.name}.`);
-  const seen = new Map(changed.map((path) => [path, nowText(p, path)] as const));
   const h = withAuthor(host, author);
   const started = performance.now();
   const now = laidOutNow(p, h);
   const layoutMs = performance.now() - started;
   if (typeof now === "string") return said(2, `ao: ${p.name} cannot be opened: ${now}`);
   if (now.version !== base.version) return said(1, CHANGED(p.name));
-  const rows = [...(before?.notes ?? []), ...rowsPut(p, now.layout, seen)];
+  const put = before === null ? linesPut(p, now.layout, typed) : [];
+  const changed = unsavedOf(p, base);
+  const seen = new Map(changed.map((path) => [path, nowText(p, path)] as const));
+  const rows = [...(before?.notes ?? []), ...put, ...rowsPut(p, now.layout, seen)];
   const text = (path: string): string | null => nowText(p, path);
   const turn: Turn = { p, h, base, now: now.layout, wrote: text, env, limit, layoutMs };
   const s: Saving = { p, env, base, first: before?.base ?? base, now: now.layout, changed, seen, notes: rows };
