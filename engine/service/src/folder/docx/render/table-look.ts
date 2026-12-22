@@ -85,6 +85,12 @@ function noLines(n: Named, t: WTable, style: Borders): boolean {
   return bordersText({ ...style, ...readBorders(n, own) }) === "no borders";
 }
 
+/** Whether every paragraph of a row keeps with the next by its own properties. */
+export function keeps(r: WRow): boolean {
+  const ps = parasOf(r);
+  return ps.length > 0 && ps.every((p) => p.para.keepNext === true);
+}
+
 /**
  * `widths`: the line shows its columns' widths, its whole width, fixed columns and no lines, where lines show faces
  * (ao); `style`: the borders its style draws.
@@ -95,10 +101,6 @@ export function tableLookWords(
   widths: boolean,
   style: Borders = {},
 ): string[] {
-  const keeps = (r: WRow): boolean => {
-    const ps = parasOf(r);
-    return ps.length > 0 && ps.every((p) => p.para.keepNext === true);
-  };
   // Every row kept, the last too, keeps the table with the paragraph after it: its cells' keep with next.
   const withNext = t.rows.length > 0 && t.rows.every(keeps);
   const kept = !withNext && t.rows.length > 1 && t.rows.slice(0, -1).every(keeps);

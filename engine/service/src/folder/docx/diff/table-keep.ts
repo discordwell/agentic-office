@@ -5,8 +5,9 @@
 // the table fits on a page (core/ops/table-keep.ts), and keeps a new table's row before the last with the last. A table
 // the save adds a row to keeps its row before the last with the last too, so it runs onto no page with one row there:
 // that keep is the engine's (TableKeep), not a change of the agent's. A save that only changes a table's words, widths
-// or a row's look, or deletes a row, leaves its keeps as the file had them.
-import type { FolderChange } from "@agentic-office/contracts/folder";
+// or a row's look leaves its keeps as the file had them; one that deletes the last row, or the row before it, takes
+// them to the rows the table has now (keepsLeft).
+import type { FolderChange, KeptRows } from "@agentic-office/contracts/folder";
 import type { AnchorId, NewBlock, SetParagraph } from "@agentic-office/types";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
 import { pendingLine } from "@agentic-office/contracts/view";
@@ -14,7 +15,7 @@ import { keptWhole } from "../../../core/ops/table-keep.ts";
 import { readAttach } from "../parse/attach.ts";
 import { listedUnder } from "../render/attach.ts";
 import { authorless } from "./attach-lines.ts";
-import type { BaseView } from "./base.ts";
+import type { BaseEntry, BaseView } from "./base.ts";
 import { HEADING_TAG, tagOf } from "./block.ts";
 import { ALL, KEPT, LAST, readLook } from "./looks.ts";
 import { rowsOf, type TableRun } from "./rows.ts";
@@ -99,13 +100,12 @@ const isLabelSheet = (run: TableRun): boolean =>
   run.rows.every((e) => rowHeight(e)?.rule === "exact");
 
 /**
- * Whether the row before the last keeps its paragraphs through the save, and every row of the table its cells: a
- * paragraph the save takes out, or a column, takes no keep with it.
+ * Whether the row before the last, or `pen`, keeps its paragraphs through the save, and every row of the table its
+ * cells: a paragraph the save takes out, or a column, takes no keep with it.
  */
-function sameParagraphs(run: TableRun): boolean {
+function sameParagraphs(run: TableRun, pen: Entry | undefined = penOf(run)): boolean {
   const shape = (l: Entry["line"] | undefined): readonly number[] | null =>
     l?.kind === "row" && !(l.above ?? []).some((x) => x) ? l.cells.map((c) => c.length) : null;
-  const pen = penOf(run);
   const now = shape(pen?.line);
   const was = shape(pen?.base?.line);
   const cells = run.rows.every((e) => {
@@ -127,12 +127,103 @@ function sameParagraphs(run: TableRun): boolean {
  */
 export interface TableKeep {
   readonly table: AnchorId;
+  readonly how: KeptRows["how"];
   /** The table, its rows and their cells' paragraphs as the base has them: the blocks a change of it names. */
   readonly blocks: ReadonlySet<AnchorId>;
-  /** Keep with next on the paragraphs of the row the table has there (SetParagraph.rule). */
+  /** Keep with next, on or off, on the paragraphs of the rows the table has there (SetParagraph.rule). */
   readonly ops: readonly SetParagraph[];
   /** The new row the save adds there, written kept with the next (NewBlock.kept); null where the table has it. */
   readonly row: Extract<FolderChange, { c: "rows" | "column" }> | null;
+}
+
+/** The table, its rows and their cells' paragraphs. */
+const blocksOf = (table: AnchorId, rows: readonly BaseEntry[]): ReadonlySet<AnchorId> =>
+  new Set([table, ...rows.flatMap((b) => [b.anchor, ...(b.cells ?? []).flat()])]);
+
+/** The engine's keep, on or off, on the paragraphs of a row's cells, not on a table a cell holds. */
+const setOn = (view: BaseView, row: BaseEntry, keepWithNext: true | null): SetParagraph[] =>
+  (row.cells ?? [])
+    .flat()
+    .flatMap((anchor): SetParagraph[] =>
+      textAt(view, anchor) === null
+        ? []
+        : [{ op: "set_paragraph", anchor, keepWithNext, rule: true }],
+    );
+
+/** The words of a table's line that keep its rows, as the file has the line and as the agent left it. */
+function keepWords(head: Entry | undefined): { readonly was: string[]; readonly now: string[] } {
+  const line = head?.base?.block.kind === "table" ? head : undefined;
+  const shown = line?.base?.line;
+  const all = shown?.kind === "fixed" ? (readLook(shown.meta ?? [], true).look?.words ?? []) : [];
+  const keeps = (words: readonly string[]): string[] =>
+    [KEPT, LAST, ALL].filter((w) => words.includes(w));
+  return { was: keeps(all), now: keeps(line?.look?.words ?? []) };
+}
+
+/** A row the session's own tracked save added, still to be accepted: what the save writes in it goes with it. */
+const isOwnNew = (row: BaseEntry): boolean =>
+  row.block.kind === "row" &&
+  row.block.pending.some((p) => p.kind === "row_insertion" && p.yours && p.carried !== true);
+
+/**
+ * What becomes of the keeps of a table that held its last two rows together where the save deletes one of the two.
+ * The row now last is no longer kept with the line after the table, unless the row deleted from under it was. The
+ * keep an earlier save gave the table by its rule goes with the last row it was for ("freed"); a table that keeps by
+ * its own line holds the last two rows it has now ("held"). Null where nothing changes, or the line's keep words do.
+ * A tracked deletion leaves its row in the file, whose keeps Reject needs: only new rows of the session's own change.
+ */
+function keepsLeft(
+  view: BaseView,
+  run: TableRun,
+  head: Entry | undefined,
+  base: readonly BaseEntry[],
+  grew: boolean,
+): Pick<TableKeep, "how" | "ops"> | null {
+  const keeps = (b: BaseEntry | undefined): boolean =>
+    b !== undefined && view.base.rowKeeps?.has(b.anchor) === true;
+  const rows = run.rows.filter((e) => !e.refused);
+  const [pen, last] = [rows.at(-2), rows.at(-1)];
+  const [oldPen, oldLast] = [base.at(-2), base.at(-1)];
+  const stays = (b: BaseEntry | undefined): boolean => rows.some((e) => e.base?.anchor === b?.anchor);
+  const words = keepWords(head);
+  if (!last?.base || !keeps(oldPen) || (stays(oldPen) && stays(oldLast))) return null;
+  if (words.was.join() !== words.now.join() || isLabelSheet(run)) return null;
+  const tracked = view.tracked === true;
+  if (tracked && !base.slice(base.indexOf(last.base)).every(isOwnNew)) return null;
+  const off =
+    !stays(oldLast) && !keeps(oldLast) && keeps(last.base) && sameParagraphs(run, last);
+  const ops = off ? setOn(view, last.base, null) : [];
+  if (view.keptBefore?.has(run.table ?? ("" as AnchorId)) === true && !stays(oldLast) && !grew)
+    return { how: "freed", ops };
+  const own = pen?.base ?? null;
+  const on = own !== null && !keeps(own) && sameParagraphs(run, pen) && (!tracked || isOwnNew(own));
+  const all = on ? [...ops, ...setOn(view, own, true)] : ops;
+  return all.length === 0 ? null : { how: "held", ops: all };
+}
+
+/**
+ * The keeps the engine's rule sets on a table the save changes: those a new row brings (lastRowsKeep), and those of
+ * the rows left where one is deleted (keepsLeft).
+ */
+export function rowsKeep(
+  view: BaseView,
+  group: string,
+  run: TableRun,
+  head: Entry | undefined,
+  made: readonly FolderChange[],
+  attach: Seq["attach"],
+): TableKeep | null {
+  if (run.table === null) return null;
+  const base = rowsOf(view, group, run.table);
+  const kept = lastRowsKeep(view, group, run, head, made, attach);
+  const grew = made.some((c) => c.c === "rows" && c.change === "added" && c.like === undefined);
+  const left = keepsLeft(view, run, head, base, grew);
+  if (left === null) return kept;
+  if (kept !== null) {
+    const had = new Set(left.ops.map((op) => op.anchor));
+    return { ...kept, ops: [...left.ops, ...kept.ops.filter((op) => !had.has(op.anchor))] };
+  }
+  return { table: run.table, blocks: blocksOf(run.table, base), row: null, ...left };
 }
 
 /**
@@ -144,7 +235,7 @@ export interface TableKeep {
  * Reject of the save's changes leaves. A save that accepts a row the session's own tracked save added (`attach`)
  * keeps the table as the direct save of that row does. A sheet of labels takes none (isLabelSheet).
  */
-export function lastRowsKeep(
+function lastRowsKeep(
   view: BaseView,
   group: string,
   run: TableRun,
@@ -157,10 +248,8 @@ export function lastRowsKeep(
     return null;
   if (isLabelSheet(run)) return null;
   const base = rowsOf(view, group, run.table);
-  const blocks = new Set([
-    run.table,
-    ...base.flatMap((b) => [b.anchor, ...(b.cells ?? []).flat()]),
-  ]);
+  const blocks = blocksOf(run.table, base);
+  const how = "kept" as const;
   const own = pen.base;
   if (own === null) {
     // A row moved within the table (its change's `like`) grows nothing: it keeps as its own row did.
@@ -168,28 +257,20 @@ export function lastRowsKeep(
       (c): c is Extract<FolderChange, { c: "rows" | "column" }> =>
         c.c === "rows" && c.at === pen.line.at && c.like === undefined,
     );
-    return row === undefined ? null : { table: run.table, blocks, ops: [], row };
+    return row === undefined ? null : { table: run.table, how, blocks, ops: [], row };
   }
   const accepts = acceptsOwnRow(view, attach, blocks);
   if (view.tracked === true && !accepts) return null;
   const grew = made.some((c) => c.c === "rows" && c.change === "added" && c.like === undefined);
   if (!grew && !accepts) return null;
-  const line = head?.base?.block.kind === "table" ? head : undefined;
-  const shown = line?.base?.line;
-  const was = shown?.kind === "fixed" ? (readLook(shown.meta ?? [], true).look?.words ?? []) : [];
-  if ([KEPT, LAST, ALL].some((w) => line?.look?.words.includes(w) === true && !was.includes(w)))
-    return null;
+  const { was, now } = keepWords(head);
+  if (now.some((w) => !was.includes(w))) return null;
   const at = base.findIndex((b) => b.anchor === own.anchor);
   const keeps =
     was.includes(ALL) ||
     (was.includes(KEPT) && at < base.length - 1) ||
     (was.includes(LAST) && at === base.length - 2);
   if (keeps || !sameParagraphs(run)) return null;
-  // A cell's paragraphs, not a table its cell holds.
-  const ops = (own.cells ?? []).flat().flatMap((anchor): SetParagraph[] =>
-    textAt(view, anchor) === null
-      ? []
-      : [{ op: "set_paragraph", anchor, keepWithNext: true, rule: true }],
-  );
-  return ops.length === 0 ? null : { table: run.table, blocks, ops, row: null };
+  const ops = setOn(view, own, true);
+  return ops.length === 0 ? null : { table: run.table, how, blocks, ops, row: null };
 }

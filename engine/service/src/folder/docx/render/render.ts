@@ -202,6 +202,7 @@ export function renderFolder(
     ...(src.end.length === 0 ? {} : { end: src.end }),
     ownPages: src.ownPages,
     styleMarks: src.styleMarks,
+    ...(src.rowKeeps === undefined ? {} : { rowKeeps: src.rowKeeps }),
     ...(src.pageCount === undefined ? {} : { pageCount: src.pageCount }),
     ...(src.bookmarks === undefined ? {} : { bookmarks: src.bookmarks }),
     ...(src.bookmarked === undefined ? {} : { bookmarked: src.bookmarked }),

@@ -214,10 +214,10 @@ function takeDrafts(st: SessionState, landed: readonly Landed[]): void {
     savedOps(l.read.doc, l.read.changes, asked);
     threadsWritten(l.read.doc, l.read.changes, l.read.lines);
     stylesSpaced(l.read.doc, l.read.changes, l.before);
-    for (const table of l.plan.kept) {
-      l.read.doc.kept.add(table);
-      l.read.doc.keptNow.add(table);
-    }
+    for (const { table, how } of l.plan.kept)
+      for (const kept of [l.read.doc.kept, l.read.doc.keptNow])
+        if (how === "kept") kept.add(table);
+        else if (how === "freed") kept.delete(table);
   }
 }
 

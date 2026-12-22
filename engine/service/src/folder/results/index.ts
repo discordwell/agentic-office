@@ -12,6 +12,7 @@ import {
   type FolderFile,
   type FolderNote,
   type Held,
+  type KeptRows,
   type LineAt,
   type MovedLine,
   type Rewritten,
@@ -38,8 +39,8 @@ export interface SaveFacts {
   readonly changes: readonly FolderChange[];
   readonly notes: readonly FolderNote[];
   readonly byChange: readonly (readonly number[])[];
-  /** The tables this save wrote the engine's keep on (diff/table-keep.ts), said once and counted as no change. */
-  readonly kept?: readonly AnchorId[];
+  /** The tables whose rows' keeps this save set by the engine's rule (diff/table-keep.ts), counted as no change. */
+  readonly kept?: readonly KeptRows[];
   /** The claim the save carried, as parseClaim read it. */
   readonly claim: FinishInput | null;
   /** The folder the save left, which the rewritten lines are read from, and each file as the agent left it. */

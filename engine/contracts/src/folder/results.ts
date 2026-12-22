@@ -9,7 +9,7 @@ import { drop, fit, keep, type Line } from "../results/text.ts";
 import { writtenAs } from "../results/write.ts";
 import { plural } from "../view/lines.ts";
 import { builtEnd, claimLines, leftOf, listed } from "./claim-lines.ts";
-import type { ChangeLine, Landed, Rewritten, SaveReport, Unchanged, Where } from "./report.ts";
+import type { ChangeLine, KeptRows, Landed, Rewritten, SaveReport, Unchanged, Where } from "./report.ts";
 import { heldParts, heldText, openParts, pagesLines } from "./held.ts";
 import {
   labelComputedText,
@@ -163,8 +163,13 @@ const lookLines = (looks: readonly ReceiptNote[]): Line[] =>
   looks.map((n) => keep(folderLookText(n)));
 
 /** The engine's keep of each table a save changed, said once: no change of the agent's, so no line of its own. */
-const keptLines = (kept: readonly string[] | undefined): Line[] =>
-  (kept ?? []).map((a) => keep(`note: table {${a}} keeps its last two rows together`));
+const KEPT: { readonly [K in KeptRows["how"]]: string } = {
+  kept: "keeps its last two rows together",
+  freed: "no longer keeps its last two rows together: the row they were kept for is deleted",
+  held: "keeps the rows it has now as it kept them before",
+};
+const keptLines = (kept: readonly KeptRows[] | undefined): Line[] =>
+  (kept ?? []).map((k) => keep(`note: table {${k.table}} ${KEPT[k.how]}`));
 
 /** What a save proved unchanged, in words; null when it proved nothing. */
 export function unchangedText(u: Unchanged): string | null {

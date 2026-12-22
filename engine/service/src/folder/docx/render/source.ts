@@ -59,7 +59,7 @@ import { pointingOf, spansOf } from "./pointing.ts";
 import { shownLanguages, shownMarks, type Properties } from "./properties.ts";
 import { metricPage, sectionLines, type SectionLines } from "./sections.ts";
 import { lookOf, styleFace, styleLook, type StyleLook } from "./style-look.ts";
-import { sharedSpaces, tableLookWords } from "./table-look.ts";
+import { keeps, sharedSpaces, tableLookWords } from "./table-look.ts";
 import { styleGaps, unseenLooks, unusedStyles } from "./unused-styles.ts";
 
 export interface FolderSource {
@@ -78,6 +78,8 @@ export interface FolderSource {
   readonly tableBorders: ReadonlyMap<AnchorId, string>;
   /** Each table's look words its line shows (table-look.ts); a table with none is absent. */
   readonly tableLooks: ReadonlyMap<AnchorId, readonly string[]>;
+  /** The table rows whose every paragraph keeps with the next, by the row's anchor. */
+  readonly rowKeeps?: ReadonlySet<AnchorId>;
   /** "section 1 · header": what each header and footer story serves. */
   readonly placement: ReadonlyMap<StoryScope, string>;
   /** Which sections' first pages, and whether even pages, draw their own header and footer. */
@@ -191,6 +193,7 @@ export function folderSource(
   const looks = new Map<string, StyleLook>();
   const tableBorders = new Map<AnchorId, string>();
   const tableLooks = new Map<AnchorId, readonly string[]>();
+  const rowKeeps = new Set<AnchorId>();
   const captions: AnchorId[] = [];
   const bookmarked = new Set<AnchorId>();
   const faces = new Map<AnchorId, RunLook>();
@@ -247,6 +250,7 @@ export function folderSource(
         const words = tableLookWords(named, source.table, withFaces, drawn);
         if (words.length > 0) tableLooks.set(b.anchor, words);
       }
+      if (b.kind === "row" && source?.k === "row" && keeps(source.row)) rowKeeps.add(b.anchor);
       if (b.kind === "row" && source?.k === "row" && source.row.height !== null)
         rowHeights.set(b.anchor, heightWord(source.row.height, metric));
       // A row's grid names its cells in the order its w:tr holds them (projection/table-view.ts).
@@ -312,6 +316,7 @@ export function folderSource(
     looks,
     tableBorders,
     tableLooks,
+    rowKeeps,
     ...(rowHeights.size === 0 ? {} : { rowHeights }),
     placement: placementOf(doc),
     ownPages: ownPagesOf(doc),

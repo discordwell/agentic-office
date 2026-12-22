@@ -5,7 +5,12 @@
 // writes with the first change it writes to each table, so a change held back holds its keep and a revert of that
 // change takes it; a plan of the changes alone has none.
 import type { OpBatch } from "@agentic-office/contracts";
-import type { FolderBase, FolderChange, FolderSwitches } from "@agentic-office/contracts/folder";
+import type {
+  FolderBase,
+  FolderChange,
+  FolderSwitches,
+  KeptRows,
+} from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp } from "@agentic-office/types";
 import type { TableKeep } from "../diff/table-keep.ts";
 import { cutBatches, type Cut } from "./cut.ts";
@@ -21,8 +26,8 @@ export { hasPending, mintedOf, resolved } from "./pending.ts";
 export interface FolderPlan {
   readonly batches: readonly OpBatch[];
   readonly byChange: readonly (readonly number[])[];
-  /** The tables the plan writes the engine's keep on. */
-  readonly kept: readonly AnchorId[];
+  /** The tables whose rows' keeps the plan sets by the engine's rule. */
+  readonly kept: readonly KeptRows[];
 }
 
 /** Whether a change writes to a keep's table: its row, a cell's paragraph, the table's look, or its rows. */
@@ -58,7 +63,7 @@ export function planFolder(
   const keptAt = keptBy(changes, keeps);
   const decided = decidedFirst(changes, base);
   const early = new Set<number>();
-  const kept: AnchorId[] = [];
+  const kept: KeptRows[] = [];
   const ops: DocOp[] = [];
   const from: number[] = [];
   const late = new Set<number>();
@@ -80,8 +85,10 @@ export function planFolder(
     const keep = keptAt.get(k);
     const own = opsOf(decided.base, decided.changes[k] ?? c, saved, revertable, k, keep?.row === c);
     // A line put back reverts what the turn wrote to it: no keep goes with that.
-    const rule = own.some((op) => op.op === "revert_ops") ? [] : (keep?.ops ?? []);
-    if (keep !== undefined && (keep.row === c || rule.length > 0)) kept.push(keep.table);
+    const back = own.some((op) => op.op === "revert_ops");
+    const rule = back ? [] : (keep?.ops ?? []);
+    if (keep !== undefined && (keep.row === c || rule.length > 0 || (keep.how === "freed" && !back)))
+      kept.push({ table: keep.table, how: keep.how });
     for (const op of [...own, ...rule]) {
       if (done(k, op)) continue;
       if (c.c === "deleted" && c.copied === true) late.add(ops.length);

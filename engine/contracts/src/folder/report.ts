@@ -11,6 +11,14 @@ export type Where =
   | { readonly under: string }
   | { readonly row: number; readonly column: number }
   | null;
+/**
+ * What a save did by its own rule to the keep with next of a table's rows: kept its last two together; took that off
+ * again, as the row they were kept for is deleted; or held what the table's line says to the rows it has now.
+ */
+export interface KeptRows {
+  readonly table: AnchorId;
+  readonly how: "kept" | "freed" | "held";
+}
 export type ChangeLine =
   | {
       readonly k: "text";
@@ -157,8 +165,8 @@ export type SaveReport =
       readonly notes: readonly FolderNote[];
       /** What the core noted of a new table's look, a style's spacing and removed spacer lines. */
       readonly looks?: readonly ReceiptNote[];
-      /** The tables whose last two rows the save kept together, by its own rule and not as a change. */
-      readonly kept?: readonly AnchorId[];
+      /** The tables whose rows' keeps the save set by its own rule and not as a change. */
+      readonly kept?: readonly KeptRows[];
       readonly unshown?: readonly Unshown[];
       readonly claim: ClaimReport;
       readonly rewritten: readonly Rewritten[];
@@ -192,8 +200,8 @@ export type SaveReport =
       readonly moved?: readonly MovedLine[];
       /** The note marks on the lines not written that read otherwise in the folder now: "[^3]" is "[^5]". */
       readonly marks?: readonly { readonly was: string; readonly reads: string }[];
-      /** The tables whose last two rows the save kept together, by its own rule and not as a change. */
-      readonly kept?: readonly AnchorId[];
+      /** The tables whose rows' keeps the save set by its own rule and not as a change. */
+      readonly kept?: readonly KeptRows[];
       readonly unshown?: readonly Unshown[];
       /** pages.md's notes this turn made, which held a save with no refused line open. */
       readonly pages?: readonly string[];

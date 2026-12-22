@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { FileIdSchema, VersionIdSchema, type OwnList } from "@agentic-office/contracts";
-import { GUIDE_FORMS, type GuideForm } from "@agentic-office/contracts/folder";
+import { GUIDE_FORMS, type GuideForm, type KeptRows } from "@agentic-office/contracts/folder";
 import type { Layout } from "@agentic-office/service/folder";
 import type { AnchorId, FileId, SessionId, VersionId } from "@agentic-office/types";
 import { SessionIdSchema, type Schema } from "@agentic-office/tools";
@@ -187,10 +187,14 @@ const keptOf = (p: Paths): Record<string, VersionId> => readJson(keptPath(p), Ke
 
 export const readKeptTables = (p: Paths): AnchorId[] => Object.keys(keptOf(p)) as AnchorId[];
 
-export function keepTables(p: Paths, tables: readonly AnchorId[], save: VersionId): void {
-  if (tables.length === 0) return;
-  const all = { ...Object.fromEntries(tables.map((t) => [t, save])), ...keptOf(p) };
-  writeJson(keptPath(p), all);
+/** The save that wrote `save` kept these tables so, or took that keep off again: a later one may keep those anew. */
+export function keepTables(p: Paths, tables: readonly KeptRows[], save: VersionId): void {
+  const of = (how: KeptRows["how"]): AnchorId[] =>
+    tables.flatMap((t) => (t.how === how ? [t.table] : []));
+  const [kept, freed] = [of("kept"), new Set<string>(of("freed"))];
+  if (kept.length + freed.size === 0) return;
+  const all = { ...Object.fromEntries(kept.map((t) => [t, save])), ...keptOf(p) };
+  writeJson(keptPath(p), Object.fromEntries(Object.entries(all).filter(([t]) => !freed.has(t))));
 }
 
 /** The tables the save that wrote `save` kept, forgotten as ao undo takes that save back. */

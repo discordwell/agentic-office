@@ -96,6 +96,8 @@ export interface FolderBase {
   readonly slots?: ReadonlyMap<AnchorId, readonly string[]>;
   /** Each caption directly above a table that does not keep with it, for a save that keeps it (ao, diff/captions.ts). */
   readonly captions?: readonly AnchorId[];
+  /** The table rows whose every paragraph keeps with the next, by the row's anchor. */
+  readonly rowKeeps?: ReadonlySet<AnchorId>;
   /** Each text block's and table's faces, where the folder shows hand-set faces (ao). */
   readonly faces?: ReadonlyMap<AnchorId, LineFaces>;
   /** Each paragraph's style's own marks, by its anchor: its line prints only marks beyond them. */

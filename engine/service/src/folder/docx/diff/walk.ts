@@ -28,7 +28,7 @@ import { problem, spacer, tableShape, type Refusal } from "./problems.ts";
 import { replacements, replaceTable, type Beside } from "./replace.ts";
 import { diffTable } from "./rows.ts";
 import { diffNested, isNested, nestedLines, tableRuns, type RunAt } from "./nested.ts";
-import { keepOf, lastRowsKeep } from "./table-keep.ts";
+import { keepOf, rowsKeep } from "./table-keep.ts";
 import { newTable, tableFields } from "./new-cells.ts";
 import { newTableLine } from "./table-line.ts";
 import { newTableCells } from "./moved-cells.ts";
@@ -240,7 +240,7 @@ class SeqWalk {
         const before = this.out.size;
         diffTable(this.view, this.seq.group, r, this.ctx(r.first), this.out, this.seq);
         const changed = this.out.since(before);
-        const kept = lastRowsKeep(this.view, this.seq.group, r, head, changed, this.seq.attach);
+        const kept = rowsKeep(this.view, this.seq.group, r, head, changed, this.seq.attach);
         if (kept !== null) this.out.keeps.push(kept);
         continue;
       }

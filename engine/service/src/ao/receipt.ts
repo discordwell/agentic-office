@@ -13,6 +13,7 @@ import {
   type ChangeLine,
   type FolderNote,
   type FolderProblem,
+  type KeptRows,
   type LineAt,
   type SaveReport,
   type Unshown,
@@ -118,20 +119,29 @@ function captionsKept(
   };
 }
 
+/** What each rule of a table's keeps did, as the note says it of one table or of each. */
+const ROWS_KEPT: { readonly [K in KeptRows["how"]]: string } = {
+  kept: "now keeps its last two rows together, so no page starts with its last row alone; take [last rows kept] or [kept on one page] off its line to undo it.",
+  freed:
+    "no longer keeps its last two rows together: an earlier save had kept them so for the row now deleted, and left there it would hold the row now last to the line after the table; [last rows kept] on its line keeps them.",
+  held: "still keeps as its line says, [last rows kept] or [kept on one page], with the rows it has now.",
+};
+
 /**
- * The tables whose last two rows the save kept together by its own rule (diff/table-keep.ts), in one line: no line
- * of the agent's asked it, and its line now shows the keep, which the agent may take off.
+ * The tables whose rows' keeps the save set by its own rule (diff/table-keep.ts), in one line a rule: no line of the
+ * agent's asked it, and its line now shows the keep, which the agent may take off.
  */
 function rowsKept(r: Exclude<SaveReport, { outcome: "refused" }>, lineOf: LineOfAnchor): string[] {
-  const at = (r.kept ?? []).flatMap((a) => {
-    const line = lineOf(a);
-    return line === null ? [] : [lineRef(line)];
+  return (["kept", "freed", "held"] as const).flatMap((how) => {
+    const at = (r.kept ?? []).flatMap((k) => {
+      const line = k.how === how ? lineOf(k.table) : null;
+      return line === null ? [] : [lineRef(line)];
+    });
+    if (at.length === 0) return [];
+    return [
+      `- note: ${at.join(", ")}: ${at.length === 1 ? "the table" : "each table"} ${ROWS_KEPT[how]}`,
+    ];
   });
-  return at.length === 0
-    ? []
-    : [
-        `- note: ${at.join(", ")}: ${at.length === 1 ? "the table" : "each table"} now keeps its last two rows together, so no page starts with its last row alone; take [last rows kept] or [kept on one page] off its line to undo it.`,
-      ];
 }
 
 /** The table lines whose font words a save read and left as their cells have them, in one line. */
