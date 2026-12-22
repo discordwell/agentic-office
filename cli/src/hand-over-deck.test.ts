@@ -64,6 +64,6 @@ it("says where words run over what the master draws, and the place or the size t
   const seen = 'text box "Words near the foot": its words run over the master\'s shape, at x 1.10 y 6.60.';
   expect(said.map((l) => l.replace(/0([12])-[a-z0-9]+\.md line \d+/u, "0$1.md"))).toEqual([
     `- slide 1, ${seen} In slides/01.md write \`y 6.22\` for \`y 6.40\`.`,
-    `- slide 2, ${seen} In slides/02.md set its text smaller.`,
+    `- slide 2, ${seen} In slides/02.md give it fewer words, or set its text smaller.`,
   ]);
 });

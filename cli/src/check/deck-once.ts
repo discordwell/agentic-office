@@ -57,7 +57,7 @@ function gathered(s: Slide | null, own: string, fs: readonly StillFault[]): Stil
     key: `${own}>many`,
     at: `${fs[0] === undefined ? "" : placeOf(fs[0])}, {${own}}`,
     seen: `it runs into ${others.length} other pieces: {${a}}, {${b}} and ${others.length - 2} more`,
-    fix: worded ? "set its words smaller until it clears them, or move it where nothing stands" : "make it smaller until it clears them, or move it where nothing stands",
+    fix: `move it where nothing stands, or ${worded ? "give it fewer words" : "make it smaller"}`,
     rank: 1,
     named: true,
   };

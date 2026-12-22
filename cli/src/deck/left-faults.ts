@@ -131,7 +131,7 @@ function overTold(f: Standing, lines: readonly string[], foot: number | null): T
   const [, what = "", x = "", y = "", side = "", by = "", less = ""] = m;
   const own = lines[lineOfPiece(lines, pieceOf(f))] ?? "";
   const up = /^(\w+ [\d.]+ in) and /u.exec(less)?.[1];
-  const room = `${up === undefined ? "" : `move it ${up} and `}set its text smaller`;
+  const room = `${up === undefined ? "" : `move it ${up} and `}give it fewer words, or set its text smaller`;
   const fix = less !== "" ? room : (moveText(own, side, Number(by), foot) ?? `move it ${side} ${by} in`);
   return { seen: `its words run over ${what}, at x ${x} y ${y}`, fix, rank: 1 };
 }

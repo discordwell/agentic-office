@@ -2,19 +2,21 @@
 // a deck changed by a script has none of, so each names the piece by its words, and its place in inches.
 import type { Finding } from "@agentic-office/service/ao/check";
 import type { StillFault } from "../still-faults.ts";
-import { findingOf } from "./say.ts";
+import { findingOf, upper } from "./say.ts";
 
 /** What a piece is called by its anchor: `the rectangle "Team"`. */
 export type Named = (anchor: string) => string;
 
 const SIDES: Readonly<Record<string, string>> = { x: "left edge", y: "top", h: "height", w: "width" };
 
-/** Each form of a fix of left-faults.ts with what it asks for, in words that hold without the folder. */
+/** Each form of a fix of left-faults.ts with what it asks for, in words that hold without the folder: smaller words last. */
 const FORMS: readonly (readonly [RegExp, (m: readonly string[], named: Named) => string])[] = [
   [/^write `([xy]) (\S+)` for `[xy] (\S+)`(?: and `h (\S+)` for `h (\S+)`)?/iu, ([, side = "", to, was, h, wasH]) =>
     `Set its ${SIDES[side] ?? side} at ${to} in, not ${was} in${h === undefined ? "" : `, and its height at ${h} in, not ${wasH} in`}`],
-  [/^write `text (\S+) pt` for `text (\S+) pt` on the `[^`]*` line, or (.*)$/iu, ([, to, was, or]) => `Set its text at ${to} pt, not ${was} pt, or ${or}`],
-  [/^add `· text (\S+) pt` at its end, or (.*)$/iu, ([, to, or]) => `Set its text at ${to} pt, or ${or}`],
+  [/^write `text (\S+) pt` for `text (\S+) pt` on the `[^`]*` line, or (.*), (to keep .*)$/iu, ([, to, was, or = "", keep]) => `${upper(or)}, or set its text at ${to} pt, not ${was} pt, ${keep}`],
+  [/^add `· text (\S+) pt` at its end, or (.*), (to keep .*)$/iu, ([, to, or = "", keep]) => `${upper(or)}, or set its text at ${to} pt, ${keep}`],
+  [/^a smaller size keeps them on it, (as .*)$/iu, ([, as]) => `Give it fewer words, or a smaller size, ${as}`],
+  [/^set its words smaller there, (as .*)$/iu, ([, as]) => `Give it fewer words there, or a smaller size, ${as}`],
   [/^set its columns to `widths (.+?) in` on the `[^`]*` line (.*)$/iu, ([, widths, rest]) => `Set its column widths to ${widths} in ${rest}`],
   [/^write its line as `[^`]*elbow`, which goes round$/iu, () => "Lead it round the words, as an elbow connector"],
   [/^move its line above \{(\w+)\}'s, which draws it behind$/iu, ([, a = ""], named) => `Send it behind ${named(a)}`],

@@ -44,7 +44,7 @@ const onPanel = (geom: string, pieces: readonly GPiece[], fill = '<a:solidFill><
 describe("ao check on pieces that stand on one another", () => {
   it("leaves words on a card with a heading of its own, and names them where they run over the heading or off the card", async () => {
     const on = (y: number): Promise<string[]> => findings(deck([card("Morning", 2, 1.5, "Morning"), words("Times", [1.2, y, 3], "Six, eight and ten")]));
-    expect(await on(2.7)).toEqual([]);
+    expect(await on(2.6)).toEqual([]);
     expect(await on(2.1)).toEqual([expect.stringMatching(/^- slide 1, text box "Six, eight and ten": it runs over the rectangle "Morning"/u)]);
     expect(await on(3.3)).toEqual([expect.stringMatching(/^- slide 1, text box "Six, eight and ten": it runs over the rectangle "Morning"/u)]);
   });
@@ -101,7 +101,7 @@ describe("ao check on pieces that stand on one another", () => {
     };
     expect(await findings(deck([...quays, long]))).toEqual([
       expect.stringMatching(
-        /^- slide 1, the text box "The first crossing leaves at six[^"]*": it runs into 4 other pieces: the text box "North quay", the text box "South quay" and 2 more\. Set its words smaller until it clears them, or move it where nothing stands\.$/u,
+        /^- slide 1, the text box "The first crossing leaves at six[^"]*": it runs into 4 other pieces: the text box "North quay", the text box "South quay" and 2 more\. Move it where nothing stands, or give it fewer words\.$/u,
       ),
     ]);
   });

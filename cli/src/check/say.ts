@@ -2,7 +2,7 @@
 import type { Finding } from "@agentic-office/service/ao/check";
 import type { StillFault } from "../still-faults.ts";
 
-const upper = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
+export const upper = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
 const rankOf = (n: number): Finding["rank"] => (n <= 1 ? 1 : n === 2 ? 2 : 3);
 
 /** A file that its program, or ao, cannot read. */
