@@ -5,7 +5,8 @@
 // numbers them by default, down then across. A run of pages down that is empty on every page across is a band of rows
 // with no value, from the value above it to the value below it or the sheet's last printed row; columns likewise.
 // LibreOffice leaves out of print a page on which no cell holds a value, a formula or a border and no chart lies: its
-// fills and formats, and the rows and columns repeated on it, are not what it prints a page for. The copy it is handed
+// fills and formats, and the rows and columns repeated on it, are not what it prints a page for, and nor are borders
+// further down than it looks (ruled.ts). The copy it is handed
 // (print/sheet-shaded.ts) makes it print the ones whose grid is coloured.
 import type { CellAt } from "@agentic-office/types";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
@@ -13,6 +14,7 @@ import { shownText } from "../regions/shown.ts";
 import { printEstimate } from "./estimate.ts";
 import { runsTo } from "./extent.ts";
 import { holds } from "./measure.ts";
+import { printsTo } from "./ruled.ts";
 import { shadedOn } from "./shaded.ts";
 
 export interface Band {
@@ -25,7 +27,7 @@ export interface EmptyPages {
   readonly total: number;
   /** The pages that hold no value, by number. */
   readonly empty: readonly number[];
-  /** The pages of `empty` that LibreOffice leaves out: no cell of them holds a value, a formula or a border. */
+  /** The pages of `empty` that LibreOffice leaves out: no cell of them holds a value, a formula or a border it prints. */
   readonly undrawn: readonly number[];
   /** Cells of each page that shows a colour of the sheet's grid and nothing LibreOffice prints a page for. */
   readonly shaded: readonly CellAt[];
@@ -87,6 +89,7 @@ export function emptyPages(model: WorkbookModel, sheet: SheetModel): EmptyPages 
   // The pages LibreOffice draws: a cell of them holds something, a formula that shows nothing too, or a chart is on it.
   const drawn = new Set<number>();
   const [rows, cols] = [new Set<number>(), new Set<number>()];
+  const ruled = printsTo(model, sheet);
   const hold = (top: number, left: number, bottom: number, rightmost: number): void => {
     for (let a = 0; a < across.length; a++)
       for (let d = 0; d < down.length; d++) {
@@ -104,7 +107,7 @@ export function emptyPages(model: WorkbookModel, sheet: SheetModel): EmptyPages 
       const col = c.at.col;
       if (sheet.cols.get(col)?.hidden === true || indexOf(across, col) < 0) continue;
       const page = indexOf(across, col) * down.length + indexOf(down, r) + 1;
-      if (holds(c) || model.styles.classOf(c.xf)?.border === true) drawn.add(page);
+      if (holds(c) || (r <= ruled && model.styles.classOf(c.xf)?.border === true)) drawn.add(page);
       const shows =
         (c.input.kind === "formula" && c.cached === null) ||
         shownText(c, model).shown.trim() !== "";
