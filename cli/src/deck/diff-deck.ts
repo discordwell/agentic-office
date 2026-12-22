@@ -32,6 +32,7 @@ import { groundChange, mediaIn } from "./ground.ts";
 import { shapeLooks } from "./shape-looks.ts";
 import { lookChange } from "./starter-look.ts";
 import { standsAfter } from "./stands-after.ts";
+import { headsOf, stillTyped } from "./still-typed.ts";
 import { rowsUnread } from "./chart-said.ts";
 import { copiesLater, sourcesOf } from "./whole-copy.ts";
 
@@ -175,21 +176,23 @@ export function folderDiff(
           }),
     ),
   );
-  const piecesNow = new Map(
-    staying.flatMap((x) =>
-      allPieces(x.doc.pieces).flatMap((p) =>
-        p.anchor === null ? [] : [[p.anchor, x.file] as const],
-      ),
+  const baseHeads = headsOf(Object.values(base.files));
+  const typed = staying.map((x) => [x.file, stillTyped(baseHeads, files.get(x.file) ?? "", x.doc)] as const);
+  const piecesNow = new Map([
+    ...typed.flatMap(([file, as]) => as.map((a) => [a, file] as const)),
+    ...staying.flatMap((x) =>
+      allPieces(x.doc.pieces).flatMap((p) => (p.anchor === null ? [] : [[p.anchor, x.file] as const])),
     ),
-  );
+  ]);
   // A piece's line not read keeps the paragraphs it holds, its own anchor's too: its refusal names them (diff-slide.ts).
   // A paragraph's line under a new piece's line is moved there: it is gone where it was, and its deletion waits for the
   // new piece, which holds its words (replaces.ts). A new placeholder's line is not a move: a slide's title written
   // again over its old paragraph line is named as the slide's own (placeholders.ts).
   const isNew = (p: PieceNode): boolean =>
     p.kind !== "placeholder" && (p.anchor === null || !known.pieces.has(p.anchor));
-  const present = new Set(
-    staying.flatMap((x) => {
+  const present = new Set([
+    ...typed.flatMap(([, as]) => as),
+    ...staying.flatMap((x) => {
       const strays = x.doc.strays.flatMap((s) => (s.piece === undefined ? [] : [s.piece]));
       return [
         ...allPieces(x.doc.pieces).flatMap((p) => (isNew(p) ? [] : p.paras)),
@@ -198,7 +201,7 @@ export function folderDiff(
         ...(x.doc.notes?.paras ?? []),
       ].flatMap((p) => (p.anchor === null ? [] : [p.anchor]));
     }),
-  );
+  ]);
   const cells = cellsOf([...baseDocs].map(([file, d]) => ({ file, doc: d.doc })));
   const cellsNow = cellsUnder(read.map((x) => x.doc));
   // A table deleted from a slide that stays is gone before the rows of others are written, a deleted slide's is not.
