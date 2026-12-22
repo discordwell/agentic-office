@@ -29,7 +29,7 @@ import type { DeckBase } from "./folder.ts";
 import { headed } from "./heads.ts";
 import { keysTwice } from "./keys-twice.ts";
 import { kindsChanged } from "./kind-changed.ts";
-import { layoutsRead } from "./layout-name.ts";
+import { layoutsGiven, layoutsRead } from "./layout-name.ts";
 import { looksRead } from "./line-looks.ts";
 import { linksRead } from "./links.ts";
 import { anchorsMeant } from "./made-up.ts";
@@ -77,7 +77,8 @@ export function asRead(
   const looks = looksRead(base, signs.files);
   const rows = barRows(base, looks.files);
   const people = peopleLines(base, closedBreaks(base, parasTyped(base, rows.files)), there);
-  const links = linksRead(base, layoutsRead(base.layouts, people.files));
+  const layouts = layoutsGiven(base, layoutsRead(base.layouts, people.files));
+  const links = linksRead(base, layouts.files);
   const heads = headed(base, links.files);
   const anew = typedAnew(base, heads.files, heads.refused);
   const whole = new Set(anew.refused.keys());
@@ -110,6 +111,7 @@ export function asRead(
       ...looks.noted,
       ...rows.noted,
       ...people.noted,
+      ...layouts.noted,
       ...links.noted,
       ...heads.noted,
       ...anew.noted,
