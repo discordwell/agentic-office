@@ -24,6 +24,7 @@ export {
 } from "./codec.ts";
 export { decodeAttribute, decodeText, escapeAttribute, escapeText } from "./escape.ts";
 export { workMeter, type WorkMeter } from "./meter.ts";
+export { OFFICE_PREFIXES } from "./office-prefixes.ts";
 export { lastChild, replaceTokens, spliceXml, type XmlSplice } from "./patch.ts";
 export {
   TOKEN,

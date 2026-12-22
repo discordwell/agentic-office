@@ -143,6 +143,9 @@ const SAVES: Readonly<Record<string, Save>> = {
       body("comment #1", "resolved #1"),
     ],
   },
+  "a change of a reviewer's set aside in a comment": {
+    edits: [body(/↳ pending( [^\n]*uncut)/u, "↳ comment$1")],
+  },
   "a section, its header and page, a style and the title": {
     edits: [
       under("in June.", "⟦section break · next page⟧"),
@@ -202,6 +205,29 @@ async function saved({ edits, flags = [] }: Save, naming: Naming | null): Promis
   return parts(file);
 }
 
+/** The parts of a letter once two copies are brought into it: words changed and added, a comment, a clash. */
+async function brought(naming: Naming | null): Promise<Record<string, string>> {
+  const change = (who: string, was: string, now: string): string => {
+    const by = `w:author="${who}" w:date="2026-12-01T09:00:00Z"`;
+    return `<w:del w:id="71" ${by}><w:r><w:delText xml:space="preserve">${was}</w:delText></w:r></w:del><w:ins w:id="72" ${by}>${run(now)}</w:ins>`;
+  };
+  const gate = run("The gate is shared.");
+  const letter = (name: string, rent: string, shared: string, at: string): string =>
+    wordFile(name, para(run("The rent is due in "), rent, run(".")) + para(shared) + para(run(`Signed at the ${at}.`)));
+  const file = letter("Letter.docx", run("spring"), gate, "farm");
+  const asked = `<w:commentRangeStart w:id="0"/>${gate}<w:commentRangeEnd w:id="0"/><w:r><w:commentReference w:id="0"/></w:r>`;
+  const one = letter("Letter (Wenna).docx", change("Wenna Polglaze", "spring", "autumn"), asked, "farm");
+  withComments(
+    one,
+    `<w:comment w:id="0" w:author="Wenna Polglaze" w:date="2026-12-03T14:15:00Z" w:initials="WP">${para(run("With whom?"))}</w:comment>`,
+  );
+  const two = letter("Letter (Corwen).docx", change("Corwen Varrick", "spring", "May"), gate, "mill");
+  if (naming !== null) for (const f of [file, one]) renamePrefixes(f, naming);
+  await ran("bring", file, one, two);
+  expect(undeclared(file)).toEqual([]);
+  return parts(file);
+}
+
 /** Two joins' parts: the lease first and another file after it, and the other way round. */
 async function joined(naming: Naming | null): Promise<Record<string, string>[]> {
   const file = lease();
@@ -245,6 +271,12 @@ describe("a Word file whose parts name their namespaces another way", () => {
     };
     const plain = await twice(null);
     for (const naming of NAMINGS) expect(await twice(naming), naming).toEqual(plain);
+  });
+
+  it("takes in the changes and comments of its copies as one in Office's own prefixes does", async () => {
+    const plain = await brought(null);
+    expect(Object.keys(plain)).toContain("/word/comments.xml");
+    for (const naming of NAMINGS) expect(await brought(naming), naming).toEqual(plain);
   });
 
   it("joins with another as one in Office's own prefixes does, before it and after it", async () => {

@@ -7,7 +7,7 @@ import { workMeter, type WorkMeter } from "../xml/meter.ts";
 import { hasOfficeNames, underOfficeNames } from "../xml/office-names.ts";
 import { prologDoctype } from "../xml/prolog.ts";
 import { tokenizeXml, type XmlTokens } from "../xml/tokenize.ts";
-import { bareWord, withWordPrefix } from "./word-prefix.ts";
+import { namedOtherwise, underWordNames } from "./word-names.ts";
 
 export interface XmlPart {
   readonly text: string;
@@ -84,11 +84,11 @@ export type LazyRead =
   | { readonly ok: true; readonly xml: LazyXml }
   | { readonly ok: false; readonly refusal: PackageRefusal };
 
-/** The text with a prefix on its WordprocessingML elements where they have none; one not well formed as it is. */
-function prefixed(text: string, meter: WorkMeter): string {
-  if (!bareWord(text)) return text;
+/** A Word part's text under Office's own prefixes (word-names.ts); one not well formed, or no Word part, as it is. */
+function officeNamed(text: string, meter: WorkMeter): string {
+  if (!namedOtherwise(text)) return text;
   const t = tokenizeXml(text, meter);
-  return t.ok ? withWordPrefix(t.tokens) : text;
+  return t.ok ? underWordNames(t.tokens) : text;
 }
 
 /** Decodes the part and scans its prolog. Bytes that are not their encoding, or a DTD, refuse it now. */
@@ -108,7 +108,7 @@ export function decodePart(name: PartName, bytes: Uint8Array, meter: WorkMeter):
         detail: `${name}: a document type declaration at character ${doctype + 1}`,
       },
     };
-  return { ok: true, xml: new LazyXml(name, prefixed(decoded.text, meter), decoded.encoding) };
+  return { ok: true, xml: new LazyXml(name, officeNamed(decoded.text, meter), decoded.encoding) };
 }
 
 /** Decodes and tokenizes now: a part that the open or the edit itself must read. */
