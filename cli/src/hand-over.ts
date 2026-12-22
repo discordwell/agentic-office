@@ -1,13 +1,13 @@
 // What is said once of a file before its work is called done, before a turn ends (ao pending, which the plugin's Stop
-// hook asks) and before ao close closes: the faults a session's saves left in it, what ao check finds in it against the
-// file as the session first opened it (check/due.ts), and the pages of a file it made that nobody looked at (unseen.ts).
+// hook asks) and before ao close closes: the faults a session's saves left in it, what ao check finds in what
+// they made of it (check/due.ts), and the pages of a file it made that nobody looked at (unseen.ts).
 // A receipt names a fault in the middle of a long answer two saves ago; here it stands alone, with its place, what a
 // person sees and what to write.
 import { plural } from "@agentic-office/contracts/view";
 import type { Paths } from "@agentic-office/host/state";
 import { isTold } from "@agentic-office/service/ao/check";
 import { checkDue, noteChecked, NOTHING, type Due } from "./check/due.ts";
-import { findingLines, MAYBE_OTHERS } from "./check/say.ts";
+import { findingLines, LATER } from "./check/say.ts";
 import { sessionId } from "./sessions.ts";
 import { faultsDue, type StillFault } from "./still-faults.ts";
 import type { Limit } from "./limit.ts";
@@ -74,12 +74,11 @@ function faultsText(name: string, due: readonly StillFault[], receipt: string): 
 }
 
 /** What a check finds in one file, as lines; none where it finds nothing. `also`: faults stand above. */
-function foundText(name: string, { found, old }: Due, also: boolean): string[] {
+function foundText(name: string, { found, old, later }: Due, also: boolean): string[] {
   if (found.length === 0) return [];
   return [
-    also ? "And against the file as this work first opened it:" : `${name} against the file as this work first opened it:`,
+    `${also ? "And" : name} against ${later ? LATER : "the file as this work first opened it"}:`,
     ...findingLines(found, SHOWN),
-    MAYBE_OTHERS,
     ...(old === null ? [] : [`The file as it was is ${old} until ao closes it.`]),
   ];
 }

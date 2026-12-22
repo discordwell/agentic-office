@@ -17,6 +17,9 @@ export const unopened = (program: string, why: string): Finding => ({
 /** A fault as a save's checks give it, as a finding. */
 export const findingOf = (f: StillFault): Finding => ({ key: f.key, at: f.at, seen: f.seen, fix: upper(f.fix), rank: rankOf(f.rank) });
 
+/** What a file is held against where a person, or a program other than ao, saved it while its folder was open. */
+export const LATER = "the file as somebody else last saved it";
+
 /** Said once after all that differs from the file as it was: ao cannot know who changed what, as any program may write it. */
 export const MAYBE_OTHERS = "Some of this may be somebody else's change: leave that as it is.";
 

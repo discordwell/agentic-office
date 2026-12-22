@@ -68,7 +68,7 @@ export async function checkApart(args: readonly string[], { file, against }: { r
   const { said, done } = await ranApart(args, env, limit, command, Infinity);
   if (said !== null) return said;
   const kind = kindOf(file);
-  return kind === null ? { exit: 2, text: `ao check: the check of ${file} was ended before it came to anything` } : answerOf(nameIn(file), against === null ? null : nameIn(against), kind, done, [], limit.seconds);
+  return kind === null ? { exit: 2, text: `ao check: the check of ${file} was ended before it came to anything` } : answerOf(nameIn(file), against === null ? null : { said: nameIn(against), own: false }, kind, done, [], limit.seconds);
 }
 
 /** This program as a command, once it runs as one: null in a process that only calls ao's functions. */
