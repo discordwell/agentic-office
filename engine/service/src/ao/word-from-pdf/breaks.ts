@@ -4,6 +4,7 @@
 // to its right, or on a later page, is where the reading turned to a new column or page.
 import type { PageModel, TextLine } from "../../core/pdf/read/index.ts";
 import type { Unit } from "./read.ts";
+import { seamOf } from "./seams.ts";
 import type { TabAt } from "./types.ts";
 
 const sizeOf = (l: TextLine): number => l.spans[0]?.size ?? 10;
@@ -22,8 +23,9 @@ export function roomFor(line: TextLine, next: TextLine, edge: number): boolean {
   return line.rect.x1 + 0.3 * sizeOf(line) + word.length * each < edge - 0.5 * sizeOf(line);
 }
 
-/** Whether a line under another at its left was started by hand: the one above had room for its first word. */
+/** Whether a line under another at its left was started by hand: the one above, no word parted at its end, had room for its first word. */
 const endedShort = (line: TextLine, next: TextLine, edge: number): boolean =>
+  seamOf(line.text.trimEnd(), next.text.trimStart()) !== "open" &&
   Math.abs(line.rect.x0 - next.rect.x0) <= 2 && roomFor(line, next, edge);
 
 /** The baseline step most of the lines take one to the next; null for one line. */

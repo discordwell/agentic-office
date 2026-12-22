@@ -11,6 +11,7 @@ import { cellsOf, columnEdge, endsBefore, linesApart, tabbed, turned, type Cell 
 import { goneOn, gridOf, repeatsHead, type Grid } from "./grid.ts";
 import type { Unit } from "./read.ts";
 import { listsOf } from "./lists.ts";
+import { seamOf } from "./seams.ts";
 import { aboveTable, belowTable, headingSpace, median, ownBefore, spacingOf } from "./spacing.ts";
 import { faceReader, joined, mainFace, plainText, unitTokens } from "./text.ts";
 import type { Face, HeadingLevel, WordBlock, WordList } from "./types.ts";
@@ -123,6 +124,18 @@ function rowsOf(lines: readonly TextLine[]): Cell[][] {
 }
 
 type Paragraph = Extract<WordBlock, { k: "paragraph" }>;
+type Item = Extract<WordBlock, { k: "item" }>;
+
+/** Whether `a` ends in a hyphen that parts a word `b` goes on with, wherever the reader took the second half to stand. */
+const partsWord = (a: Paragraph | Item, b: Paragraph): boolean => seamOf(plainText(a.text), plainText(b.text)) === "open";
+
+/** `a` with the words of `b` after its own, and the next line as close under it as under `b`. */
+function runOn(a: Paragraph | Item, b: Paragraph): WordBlock {
+  const text = joined(a.text, b.text);
+  if (a.k === "item") return { ...a, text };
+  const { tight: _, ...own } = a;
+  return { ...own, text, ...(b.tight === true ? { tight: true } : {}) };
+}
 
 /**
  * The units a page starts that the page before did not run into: that page ends well above the deepest page foot,
@@ -270,8 +283,10 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
       ? belowTable(u, spacing, grid.look.height, words(grid))
       : ownBefore(u, before, spacing);
     const item = last?.k === "item" && before !== undefined && u.under !== null && cutBy(before, u);
-    if (head !== undefined && item && goesOn({ ...head, text: last.text }, head))
-      blocks[blocks.length - 1] = { ...last, text: joined(last.text, head.text) };
+    if (head !== undefined && (last?.k === "paragraph" || last?.k === "item") && partsWord(last, head))
+      blocks[blocks.length - 1] = runOn(last, head);
+    else if (head !== undefined && item && goesOn({ ...head, text: last.text }, head))
+      blocks[blocks.length - 1] = runOn(last, head);
     else if (head !== undefined && cut && goesOn(last, head))
       blocks[blocks.length - 1] = { ...head, page: last.page, text: joined(last.text, head.text) };
     else if (head !== undefined) blocks.push(room === null ? head : { ...head, before: room });

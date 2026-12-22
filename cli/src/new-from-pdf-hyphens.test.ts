@@ -96,3 +96,24 @@ it("counts no half of a word as lost where another word of the page starts as it
     "The old charts give the depth in feet, and to con|vert them the office has a table. The conver|sion is right to the inch.",
   ]);
 }, MS);
+
+it("joins the halves of a word though a wide gap in its line stands before the first", async () => {
+  const first = "The bylaws were read in May.";
+  const pdf = written(
+    "bylaws.pdf",
+    drawnPdf([
+      [
+        inAny(72, 90, first),
+        inAny(72 + widthInAny(first) + 20, 90, "They are kept at the har-"),
+        ...paragraph(104, ["bour office, where they may be read on any day of the week but Sunday."]),
+        ...paragraph(132, ["The office opens at nine and shuts at four, and at noon on Saturday."]),
+      ],
+    ]),
+  );
+  const docx = pdf.replace(/\.pdf$/u, ".docx");
+  const made = await runAo(["new", docx, "--from", pdf], { PATH: "" });
+  expect(made.exit, made.text).toBe(0);
+  expect(paragraphs(docx).join(" ")).toBe(
+    "The bylaws were read in May. They are kept at the har|bour office, where they may be read on any day of the week but Sunday. The office opens at nine and shuts at four, and at noon on Saturday.",
+  );
+}, MS);
