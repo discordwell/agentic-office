@@ -29,12 +29,12 @@ function tally(t: Tally, kind: Kind, author: string): void {
   t.authors.set(author, (t.authors.get(author) ?? 0) + 1);
 }
 
-/** The insertions and deletions around `el` in its own paragraph, the innermost first; and that paragraph. */
+/** The insertions and deletions around `el` in its own paragraph, the outermost first; and that paragraph. */
 function around(n: Named, el: number): { readonly revs: readonly number[]; readonly para: number } {
   const revs: number[] = [];
   let at = n.t.parent[el] ?? -1;
   for (; at >= 0 && n.name[at] !== "w:p"; at = n.t.parent[at] ?? -1)
-    if (REVISIONS[n.name[at] ?? ""] !== undefined) revs.push(at);
+    if (REVISIONS[n.name[at] ?? ""] !== undefined) revs.unshift(at);
   return { revs, para: at };
 }
 
