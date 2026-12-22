@@ -18,6 +18,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { unsealedText } from "@agentic-office/host/sealed";
 import { pathsOf } from "@agentic-office/host/state";
 import { runAo } from "./cli.ts";
 import { edit } from "./testing/deck-folder.ts";
@@ -121,7 +122,7 @@ describe("a save of the session's killed part way", () => {
     const mark = join(pathsOf(file).state, "call.json");
     writeFileSync(
       mark,
-      JSON.stringify({ ...JSON.parse(readFileSync(mark, "utf8")), pid: other.pid }),
+      JSON.stringify({ ...JSON.parse(unsealedText(readFileSync(mark))), pid: other.pid }),
     );
     const after = stop("session-three", true);
     const opened = await runAo(["open", file], envOf("session-three"));

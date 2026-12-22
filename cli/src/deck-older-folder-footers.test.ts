@@ -4,6 +4,7 @@
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
+import { unsealedText } from "@agentic-office/host/sealed";
 import { ao, slidePath } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
@@ -14,7 +15,7 @@ it("a new slide's number line in a folder whose state names no layout's footers 
   rmSync(file);
   await ao("new", file);
   const state = join(`${file}.ao`, ".state", "deck-base.json");
-  const { footers: _f, comes: _c, ...older } = JSON.parse(readFileSync(state, "utf8")) as Record<string, unknown>;
+  const { footers: _f, comes: _c, ...older } = JSON.parse(unsealedText(readFileSync(state))) as Record<string, unknown>;
   writeFileSync(state, `${JSON.stringify(older)}\n`);
   const theme = readFileSync(join(`${file}.ao`, "theme.md"), "utf8");
   const content = /^- "([^"]+)": title, content · [^·]* · one idea/mu.exec(theme)?.[1] ?? "";
