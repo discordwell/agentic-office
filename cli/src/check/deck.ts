@@ -4,11 +4,13 @@ import { pairedPlaces, untrueIn } from "@agentic-office/service/ao";
 import { untrueFindings, cut, deckAlone, deckChange, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import { readDeck } from "@agentic-office/service/core/pml";
+import { isAnother } from "../deck/another-deck.ts";
+import { deckSaid } from "../deck/deck-said.ts";
 import { DeckUnreadable } from "../deck/engine.ts";
 import { deckPlacesOf } from "../deck/left-untrue.ts";
 import { today } from "../left-untrue.ts";
 import { deckLaid, type DeckLaid } from "./deck-laid.ts";
-import { deckSaid, type Named } from "./deck-said.ts";
+import { deckSaid as faultSaid, type Named } from "./deck-said.ts";
 import { once, type Part } from "./parts.ts";
 import { unopened } from "./say.ts";
 
@@ -40,6 +42,16 @@ function namedIn({ files }: DeckLaid["now"]): Named {
   };
 }
 
+/** What a change left unlike the old deck's own; of a deck written over a copy of one about something else, nothing is. */
+const OF_THE_OLD = /^(?:gone|look lost|unlike|unlike others|unjoined) /u;
+
+function ownNow(old: Uint8Array, bytes: Uint8Array, found: readonly Finding[]): Finding[] {
+  const own = found.filter((f) => !OF_THE_OLD.test(f.key));
+  if (own.length === found.length) return own;
+  const [was, now] = [deckSaid(old), deckSaid(bytes)];
+  return was !== null && now !== null && isAnother(was, now) ? own : [...found];
+}
+
 /** The parts of a deck's check. `old`: the deck as it was, null where none is known. */
 export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv): Part[] {
   const now = readOf(bytes);
@@ -55,10 +67,10 @@ export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
     }
   });
   return [
-    () => (was === null ? deckAlone(now) : deckChange(was, now)),
+    () => (was === null || old === null ? deckAlone(now) : ownNow(old, bytes, deckChange(was, now))),
     async () => {
       const shown = await laid();
-      return shown instanceof DeckUnreadable ? [unopened("PowerPoint", shown.message)] : shown.faults.map((f) => deckSaid(f, namedIn(shown.now)));
+      return shown instanceof DeckUnreadable ? [unopened("PowerPoint", shown.message)] : shown.faults.map((f) => faultSaid(f, namedIn(shown.now)));
     },
     async () => {
       const shown = await laid();

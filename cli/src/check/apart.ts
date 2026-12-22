@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { writeSync } from "node:fs";
 import { LIMIT_VAR, type Limit } from "../limit.ts";
 import type { Said } from "../verbs.ts";
-import { answerOf, kindOf } from "./check.ts";
+import { answerOf, bytesOf, checked, kindOf } from "./check.ts";
 import type { Done } from "./parts.ts";
 
 /** Set in the environment of a check's own process, which writes its parts to PARTS_FD. */
@@ -19,9 +19,14 @@ const SIGNALS = ["SIGTERM", "SIGINT", "SIGHUP"] as const;
 export const partTold = (env: NodeJS.ProcessEnv): ((done: Done) => void) =>
   env[CHECK_VAR] === undefined ? () => undefined : (done) => void writeSync(PARTS_FD, `${JSON.stringify(done)}\n`);
 
-/** Runs `command` with a check's `args`, which name `file` and the file it was, until `limit`. */
-export async function checkApart(args: readonly string[], { file, against }: { readonly file: string; readonly against: string | null }, env: NodeJS.ProcessEnv, limit: Limit, command: readonly string[]): Promise<Said> {
-  const kind = kindOf(file);
+/** What a check's process wrote until it ended, or was stopped: its answer, null where it gave none, and its parts. */
+interface Ran {
+  readonly said: Said | null;
+  readonly done: readonly Done[];
+}
+
+/** Runs `command` with a check's `args` until `limit`, or until it came to its first `most` parts. */
+async function ranApart(args: readonly string[], env: NodeJS.ProcessEnv, limit: Limit, command: readonly string[], most: number): Promise<Ran> {
   const [program = "", ...first] = command;
   const child = spawn(program, [...first, ...args], {
     stdio: ["ignore", "pipe", "inherit", "pipe"],
@@ -31,6 +36,10 @@ export async function checkApart(args: readonly string[], { file, against }: { r
     const got: Buffer[] = [];
     stream?.on("data", (b: Buffer) => got.push(b));
     return (): string => Buffer.concat(got).toString("utf8");
+  });
+  const done = (): Done[] => (parts?.() ?? "").split("\n").slice(0, -1).map((l) => JSON.parse(l) as Done);
+  child.stdio[PARTS_FD]?.on("data", () => {
+    if (done().length >= most) child.kill("SIGKILL");
   });
   // A command that is stopped takes its check with it.
   const stop = (): void => {
@@ -47,7 +56,30 @@ export async function checkApart(args: readonly string[], { file, against }: { r
     });
   });
   for (const s of SIGNALS) process.off(s, stop);
-  if ((exit === 0 || exit === 1 || exit === 2) && text?.() !== "") return { exit, text: (text?.() ?? "").trimEnd() };
-  const done = (parts?.() ?? "").split("\n").slice(0, -1).map((l) => JSON.parse(l) as Done);
+  const answered = (exit === 0 || exit === 1 || exit === 2) && text?.() !== "";
+  return { said: answered ? { exit, text: (text?.() ?? "").trimEnd() } : null, done: done() };
+}
+
+/** A check's answer, run by `command` with its `args`, which name `file` and the file it was, until `limit`. */
+export async function checkApart(args: readonly string[], { file, against }: { readonly file: string; readonly against: string | null }, env: NodeJS.ProcessEnv, limit: Limit, command: readonly string[]): Promise<Said> {
+  const { said, done } = await ranApart(args, env, limit, command, Infinity);
+  if (said !== null) return said;
+  const kind = kindOf(file);
   return kind === null ? { exit: 2, text: `ao check: the check of ${file} was ended before it came to anything` } : answerOf(file.split(/[\\/]/u).at(-1) ?? file, against, kind, done, [], limit.seconds);
+}
+
+/** This program as a command, once it runs as one: null in a process that only calls ao's functions. */
+let program: readonly string[] | null = null;
+export const runsAs = (command: readonly string[]): void => {
+  program = command;
+};
+
+/** The first `most` parts of the check of `file` against `old`, those it comes to by `limit`. */
+export async function firstParts(file: string, old: string, most: number, env: NodeJS.ProcessEnv, limit: Limit): Promise<readonly Done[]> {
+  if (program !== null) return (await ranApart(["check", file, "--against", old], env, limit, program, most)).done.slice(0, most);
+  const kind = kindOf(file);
+  const done: Done[] = [];
+  if (kind !== null)
+    for await (const part of checked(kind, bytesOf(old), bytesOf(file), env, limit)) if (done.push(part) >= most) break;
+  return done;
 }

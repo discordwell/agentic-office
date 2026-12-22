@@ -56,6 +56,12 @@ const knownAt = (p: Paths): Known[] => readJson(join(p.versions, "versions.json"
 /** Every version of the document its state keeps. */
 export const keptVersions = (p: Paths): VersionId[] => knownAt(p).map((k) => k.version);
 
+/** Whether nothing but a save wrote `version` and every kept version after the first. */
+export function onlySaved(p: Paths, version: VersionId): boolean {
+  const known = knownAt(p);
+  return known.every((k) => k.via !== "person") && known.some((k) => k.version === version && k.via === "tool");
+}
+
 /** Kept versions copied from one state to another, where each counts as one a save wrote: no person's change. */
 export function versionsCopied(from: Paths, to: Paths, versions: readonly VersionId[]): void {
   const known = knownAt(to);

@@ -7,6 +7,7 @@
 // (going.ts). No signal handler is installed: a handler waits for the event loop, which the kernel's work can hold for
 // minutes, while the default action ends the process at once, and each conversion ends with it.
 import { heard } from "@agentic-office/service/ao";
+import { runsAs } from "./check/apart.ts";
 import { namedBy, pathsIn } from "./cli.ts";
 import { aoCommand, saveWorker, self, WORKER_VAR } from "./going.ts";
 import { limitOf } from "./limit.ts";
@@ -26,6 +27,7 @@ export async function runCommand(given: readonly string[]): Promise<void> {
   if (stands.k === "not") return answer(`${stands.said.text}\n`, stands.said.exit);
   const { args, after } = stands;
   process.on("exit", endConversions);
+  runsAs(self());
   const limit = limitOf(process.env, 0);
   const worker = process.env[WORKER_VAR];
   try {
@@ -46,5 +48,6 @@ export async function runCommand(given: readonly string[]): Promise<void> {
 /** The server of ao mcp, whose saves of a workbook run as commands of this program. */
 export function served(env: NodeJS.ProcessEnv): AoServer {
   process.on("exit", endConversions);
+  runsAs(self());
   return aoServer(env, self());
 }

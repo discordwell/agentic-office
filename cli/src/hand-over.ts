@@ -1,9 +1,12 @@
 // What is said once of a file before its work is called done, before a turn ends (ao pending, which the plugin's Stop
-// hook asks) and before ao close closes: the faults a session's saves left in it, and the pages of a file it made that
-// nobody looked at (unseen.ts). A receipt names a fault in the middle of a long answer two saves ago; here it stands
-// alone, with its place, what a person sees and what to write.
+// hook asks) and before ao close closes: the faults a session's saves left in it, what ao check finds in it against the
+// file as the session first opened it (check/due.ts), and the pages of a file it made that nobody looked at (unseen.ts).
+// A receipt names a fault in the middle of a long answer two saves ago; here it stands alone, with its place, what a
+// person sees and what to write.
 import { plural } from "@agentic-office/contracts/view";
 import type { Paths } from "@agentic-office/host/state";
+import { checkDue, noteChecked, NOTHING, type Due } from "./check/due.ts";
+import { findingLines } from "./check/say.ts";
 import { sessionId } from "./sessions.ts";
 import { faultsDue, type StillFault } from "./still-faults.ts";
 import type { Limit } from "./limit.ts";
@@ -15,11 +18,11 @@ const SHOWN = 5;
 
 const NAMED = ["A receipt named it.", "A receipt named both.", "Receipts named them all."] as const;
 
-/** Which of the faults a receipt named before. */
-function namedText(faults: readonly StillFault[]): string[] {
+/** Which of the faults a receipt named before, of `all` that is said. */
+function namedText(faults: readonly StillFault[], all: number): string[] {
   const n = faults.filter((f) => f.named).length;
   if (n === 0) return [];
-  return n === faults.length ? [NAMED[Math.min(n, 3) - 1] ?? ""] : [`Receipts named ${n} of them.`];
+  return n === all ? [NAMED[Math.min(n, 3) - 1] ?? ""] : [`Receipts named ${n} of them.`];
 }
 
 /** The heading `receipt` names a fault under, "" for none; null where it does not name it. */
@@ -55,19 +58,48 @@ interface Say {
 }
 
 /** The faults due of one file, as lines; none where none is. */
-function faultsText(p: Paths, name: string, session: string | null, { first, end, receipt = "" }: Say): string[] {
-  const due = faultsDue(p, session);
+function faultsText(name: string, due: readonly StillFault[], receipt: string): string[] {
   if (due.length === 0) return [];
-  const one = due.length === 1;
   const { above = [], full = [] } = Object.groupBy(due, (f) => (headingIn(receipt, f) === null ? "full" : "above"));
   const more = full.length - SHOWN;
   return [
-    `${first}${name} still has ${plural(due.length, "fault")} that saves of this work left in it:`,
+    `${name} still has ${plural(due.length, "fault")} that saves of this work left in it:`,
     ...aboveText(Map.groupBy(above, (f) => headingIn(receipt, f) ?? "")),
     ...full.slice(0, SHOWN).map((f) => `- ${f.at}: ${f.seen}. ${f.fix}.`),
     ...(more > 0 ? [`- and ${more} more`] : []),
-    [...(above.length > 0 ? [] : namedText(due)), `Mend ${one ? "it" : "them"} and save, or ${end(one)}.`].join(" "),
   ];
+}
+
+/** What a check finds in one file, as lines; none where it finds nothing. `also`: faults stand above. */
+function foundText(name: string, { found, old }: Due, also: boolean): string[] {
+  if (found.length === 0) return [];
+  const things = `${plural(found.length, also ? "more thing" : "thing")} a person would mind`;
+  return [
+    also ? `Against the file as this work first opened it, ${things}:` : `${name}, against the file as this work first opened it, has ${things}:`,
+    ...findingLines(found, SHOWN),
+    ...(old === null ? [] : [`The file as it was is ${old} until ao closes it.`]),
+  ];
+}
+
+/** What is due of one file but its pages, as lines, and how the work goes on; none where nothing is. */
+async function dueText(p: Paths, name: string, session: string | null, { first, end, receipt = "", edited = false }: Say, at: At): Promise<string[]> {
+  const faults = faultsDue(p, session);
+  // Edits no save took make another file of it, which its save's hand-over looks at. A check that fails says nothing.
+  const check = edited ? NOTHING : await checkDue(p, at.env, at.limit).catch(() => NOTHING);
+  const known = new Set(faults.map((f) => f.key));
+  const due = { ...check, found: check.found.filter((f) => !known.has(f.key)) };
+  const all = faults.length + due.found.length;
+  if (all === 0) return [];
+  const above = faults.some((f) => headingIn(receipt, f) !== null);
+  const [start = "", ...rest] = [...faultsText(name, faults, receipt), ...foundText(name, due, faults.length > 0)];
+  const last = `Mend ${all === 1 ? "it" : "them"} and save, or ${end(all === 1)}.`;
+  return [`${first}${start}`, ...rest, [...(above ? [] : namedText(faults, all)), last].join(" ")];
+}
+
+/** What the work of a hand-over runs by. `limit`: the drawings'. */
+interface At {
+  readonly env: NodeJS.ProcessEnv;
+  readonly limit: Limit;
 }
 
 /** What is due of one file, as lines, with the drawings they name; no line where nothing is. */
@@ -76,17 +108,19 @@ export interface Handed {
   readonly drawn: Drawings | null;
 }
 
-/** What is due of one file `session` worked on, from now on said. `limit`: the drawings'. */
+/** What is due of one file `session` worked on, from now on said. */
 export async function handedOver(
   p: Paths,
   name: string,
   session: string | null,
   say: Say,
-  { env, limit }: { readonly env: NodeJS.ProcessEnv; readonly limit: Limit },
+  at: At,
 ): Promise<Handed> {
-  const faults = faultsText(p, name, session, say);
   // A look that fails says nothing of the work: it goes on as where nothing can draw.
-  const pages = say.edited === true ? null : await unseenPages(p, session, env, limit).catch(() => null);
+  const [faults, pages] = await Promise.all([
+    dueText(p, name, session, say, at),
+    say.edited === true ? null : unseenPages(p, session, at.env, at.limit).catch(() => null),
+  ]);
   if (pages === null) return { lines: faults, drawn: null };
   const { unit, text, drawn } = pages;
   const [first, goesOn] = faults.length === 0 ? [say.first, say.shown] : ["", " too."];
@@ -104,6 +138,7 @@ export async function handedOver(
 /** Counts what is due of a file as said, where its turn is let go. */
 export function letGo(p: Paths, session: string | null): void {
   faultsDue(p, session);
+  noteChecked(p);
   seen(p);
 }
 

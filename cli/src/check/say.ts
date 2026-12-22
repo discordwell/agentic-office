@@ -37,9 +37,9 @@ function lineOf(fs: readonly Finding[]): string {
   return rest.length === 0 ? line : `${line} ${rest.length} more like it: ${places.slice(0, PLACES).join(", ")}${more > 0 ? ` and ${more} more` : ""}.`;
 }
 
-/** A line a finding, the worst first, those alike in one. */
-export function findingLines(all: readonly Finding[]): string[] {
+/** A line a finding, the worst first, those alike in one; at most `most` lines, the rest counted. */
+export function findingLines(all: readonly Finding[], most: number = SAID): string[] {
   const lines = [...Map.groupBy(all.toSorted((a, b) => a.rank - b.rank), alike).values()].map(lineOf);
-  const more = lines.length - SAID;
-  return [...lines.slice(0, SAID), ...(more > 0 ? [`- and ${more} more, less in the way`] : [])];
+  const more = lines.length - most;
+  return [...lines.slice(0, most), ...(more > 0 ? [`- and ${more} more, less in the way`] : [])];
 }

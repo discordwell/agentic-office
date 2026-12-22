@@ -24,7 +24,7 @@ export interface CheckAsk {
 }
 
 const said = (exit: Said["exit"], ...lines: readonly string[]): Said => ({ exit, text: lines.join("\n") });
-const bytesOf = (path: string): Uint8Array => new Uint8Array(readFileSync(path));
+export const bytesOf = (path: string): Uint8Array => new Uint8Array(readFileSync(path));
 
 /** What a file is by its name; null for one no check takes. */
 export const kindOf = (path: string): FileKind | null =>
