@@ -64,19 +64,24 @@ const distinct = (values: readonly number[]): number[] => {
 };
 
 /**
- * Vertical rule lines at one place that meet end to end as one: a table drawn as a box a row, each with its own column
- * rules, has columns that run its whole height.
+ * Rule lines at one place that meet end to end as one: a table drawn as a box a row, or with a line for each edge of
+ * each cell, has column rules that run its whole height and row rules that run its whole width.
  */
 function joined(rs: readonly RuleLine[]): RuleLine[] {
-  const out: RuleLine[] = rs.filter((r) => r.horizontal);
-  const vs = rs.filter((r) => !r.horizontal).sort((a, b) => a.at - b.at || a.from - b.from);
-  for (const v of vs) {
-    const k = out.findIndex(
-      (w) => !w.horizontal && Math.abs(w.at - v.at) <= ALIGN && v.from <= w.to + ALIGN && v.to >= w.from - ALIGN,
-    );
-    const w = out[k];
-    if (w === undefined) out.push(v);
-    else out[k] = { ...w, from: Math.min(w.from, v.from), to: Math.max(w.to, v.to) };
+  const out: RuleLine[] = [];
+  const meets = (w: RuleLine, r: RuleLine): boolean =>
+    w.horizontal === r.horizontal && r.from <= w.to + ALIGN && r.to >= w.from - ALIGN;
+  for (const r of [...rs].sort((a, b) => a.at - b.at || a.from - b.from)) {
+    // Those at its place are the last of `out`: a drawing of thousands of lines is not gone through for each.
+    const met: number[] = [];
+    for (let j = out.length - 1; j >= 0 && r.at - (out[j]?.at ?? 0) <= ALIGN; j--) if (meets(out[j] as RuleLine, r)) met.unshift(j);
+    const parts = met.flatMap((j) => out[j] ?? []);
+    const [first] = parts;
+    if (first === undefined) out.push(r);
+    else {
+      for (const j of met.slice(1).reverse()) out.splice(j, 1);
+      out[met[0] ?? 0] = { ...first, from: Math.min(r.from, ...parts.map((w) => w.from)), to: Math.max(r.to, ...parts.map((w) => w.to)) };
+    }
   }
   return out;
 }
