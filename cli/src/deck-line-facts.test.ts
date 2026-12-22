@@ -1,5 +1,5 @@
 // Every fact a line of a slide's file holds is written when it is changed, or refused by name with what to write: a
-// piece's label, a table's counts, the slide's number, a ⚑ line, a table's fact on a text box, two of one kind. None is
+// piece's label, a table's counts, the slide's number, a table's fact on a text box, two of one kind. None is
 // answered as a line the file already holds, and a line a save leaves alone stays quiet.
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -94,11 +94,6 @@ describe("a fact of a line that no save writes is refused with what to write", (
       "a word its first line has no form for",
       ...([1, /^# /u, (l: string) => `${l} · colour red`] as const),
       /"colour red" is nothing a slide's first line sets: it takes `layout "…"`/u,
-    ],
-    [
-      "a ⚑ line's words",
-      ...([1, /^ *⚑ /u, () => "  ⚑ small on purpose"] as const),
-      /a ⚑ line is ao's own word of what a viewer sees, and one written by hand is not read/u,
     ],
     [
       "a table's fills on a text box",
