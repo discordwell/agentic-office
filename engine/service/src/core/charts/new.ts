@@ -12,6 +12,7 @@ import { facesXml, OFFICE_GROUND, paintOf, type Faces, type OnDark, type Paint }
 import { shadesFor, type Ground, type SeriesInk } from "./shades.ts";
 import { axesXml, strokeXml } from "./new-axes.ts";
 import { chartTitleXml, lookXml as statedText, takenTitleXml, textPrXml, textXml } from "./new-text.ts";
+import { roomSizes } from "./room-size.ts";
 import { A, CHART } from "./read.ts";
 import { GROUPING } from "./stack.ts";
 import { onColour, valueLabelsXml } from "./value-labels.ts";
@@ -318,7 +319,7 @@ function frameLine(c: NewChart, paint: Paint): string {
 /** The chart part's text. */
 export function newChartXml(c: NewChart): string {
   const paint = paintOf(c.themed, "a:", c.dark, c.faces);
-  const sz = sizes(c.height, c.width);
+  const sz = roomSizes(c) ?? sizes(c.height, c.width);
   const { like, faces = {} } = c;
   const answer: Answer =
     c.onLabels === true && like?.labels !== true
