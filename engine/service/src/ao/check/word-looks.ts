@@ -165,7 +165,7 @@ function strangeParas(was: WordRead, now: WordRead, pairs: ParaPairs): Finding[]
       {
         key: `strange paragraphs ${os.map((x) => x.words.slice(0, 40)).join("|")}`,
         at: "the text",
-        seen: `${os.length === 1 ? "a new paragraph shows" : `${os.length} new paragraphs show`} in ${o.is}, where the document's others show in ${like}: ${quotes(os)}`,
+        seen: `${os.length === 1 ? "a new paragraph shows" : `${os.length} new paragraphs show`} in ${o.is}, where the document's ${o.p.cell ? "other table cells" : "others"} show in ${like}: ${quotes(os)}`,
         fix: "Give them the style and the look of the paragraphs beside them",
         rank: 2,
       },
