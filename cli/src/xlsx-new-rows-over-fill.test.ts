@@ -54,11 +54,11 @@ it.each([
   expect(r.text).toContain("grown to take the rows: Kiln!B8 to =SUM(B2:B7), Kiln!C8 to =SUM(C2:C7)");
 });
 
-it("a cell line in a new row that types the formula its column fills is written, not said to be no change", async () => {
+it("a cell line in a new row that types the formula its column fills is said to be the one the row took with the insert", async () => {
   const b = await kiln();
   const r = await b.save((t) => `${t}insert 1 row after 5\nA6: N2\nB6: 60\nC6: =B6*2\n`);
   expect(r.exit).toBe(0);
   expect(b.formula("C6")).toBe("B6*2");
-  expect(r.text).toMatch(/line \d+: C6 \(new row\) → =B6\*2$/mu);
-  expect(r.text).not.toMatch(/no change|as laid out/u);
+  expect(r.text).toMatch(/line \d+: the formulas in column C are those of the rows beside, which the new rows took with the insert/u);
+  expect(r.text).not.toMatch(/=B6\*2|as laid out/u);
 });
