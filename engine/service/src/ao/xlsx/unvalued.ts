@@ -6,20 +6,22 @@ import { areasOf } from "./areas.ts";
 
 export interface Unvalued {
   readonly count: number;
+  /** Every formula cell of the workbook, those with a value too. */
+  readonly of: number;
   /** "Items!J413:S1641", in sheet order, then by row and column. */
   readonly areas: readonly string[];
 }
 
 export function unvalued(model: WorkbookModel): Unvalued {
   const areas: string[] = [];
-  let count = 0;
+  let [count, of] = [0, 0];
   for (const s of model.sheets) {
     if (s.kind !== "worksheet") continue;
-    const cells = s.cells
-      .rowNumbers()
-      .flatMap((row) => s.cells.row(row).filter((c) => c.formula !== null && c.cached === null));
+    const formulas = s.cells.rowNumbers().flatMap((row) => s.cells.row(row).filter((c) => c.formula !== null));
+    const cells = formulas.filter((c) => c.cached === null);
+    of += formulas.length;
     count += cells.length;
     for (const a of areasOf(cells.map((c) => c.at))) areas.push(formatA1(a, s.name));
   }
-  return { count, areas };
+  return { count, of, areas };
 }

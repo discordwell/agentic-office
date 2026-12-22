@@ -195,7 +195,26 @@ function noValueLine(x: ReceiptInput, facts: Facts): string | null {
       : why.length > 0
         ? ` (${why.join("; ")})`
         : "";
-  return `${now.count} formula ${now.count === 1 ? "cell holds" : "cells hold"} no stored value now: ${areas}${because}. Excel works them out when it opens the file; a viewer that does not recalculate shows them empty.`;
+  const others = notRun.length === 0 && now.of > now.count ? ` Every other formula ${REACHED} ${WORKED_OUT}.` : "";
+  return `${now.count} formula ${now.count === 1 ? "cell holds" : "cells hold"} no stored value now: ${areas}${because}. Excel works them out when it opens the file; a viewer that does not recalculate shows them empty.${others}`;
+}
+
+/** The formulas a save works out: a value that stood stale in the file, which nothing of the save reaches, stays. */
+const REACHED = "this save wrote or changed";
+const WORKED_OUT = "is worked out, its value stored in the file";
+
+/**
+ * That the formulas are worked out and their values in the file, after a save that wrote a formula or a value one reads
+ * (`changed`), and the cells an earlier save or another program left without; so nobody is told to recalculate it.
+ */
+function storedLine(x: ReceiptInput, written: readonly SheetEdit[], facts: Facts, changed: boolean): string | null {
+  const formula = (e: SheetEdit): boolean =>
+    e.kind === "fill" || (e.kind === "set" && typeof e.value === "string" && e.value.startsWith("="));
+  if (facts.notRun.length > 0 || !(changed || written.some(formula))) return null;
+  const { count, of, areas } = unvalued(x.after);
+  if (of === count) return null;
+  const left = count === 0 ? "" : `; ${some(areas)} ${count === 1 ? "is" : "are"} left for Excel to work out when it opens the file, as before`;
+  return `Every formula ${REACHED} ${WORKED_OUT}${left}.`;
 }
 
 /** A heading and its lines, or nothing when it has none: every line under a heading is of that heading. */
@@ -214,9 +233,8 @@ function notesKept(x: ReceiptInput): string[] {
 }
 
 /** What the save did besides the lines it wrote, each under its own heading. */
-function sections(x: ReceiptInput, facts: Facts, none: string | null): string[] {
+function sections(x: ReceiptInput, facts: Facts, none: string | null, values: string | null): string[] {
   const edits = x.sent.applied.flatMap((a) => a.edits);
-  const values = valuesChanged(x.before, x.after, edits);
   const left = none === null ? reasons(facts, x.after) : [];
   return [
     ...section(
@@ -291,6 +309,8 @@ export function xlsxReceipt(x: ReceiptInput): string {
   const errors = errorsNow(facts.errors, x.after);
   const shows = appeared(x.before, x.after, written);
   const none = noValueLine(x, facts);
+  const values = valuesChanged(x.before, x.after, x.sent.applied.flatMap((a) => a.edits));
+  const stored = none === null ? storedLine(x, written, facts, values !== null) : null;
   const rest = [
     ...section("Sheets copied:", [...facts.copied, ...(x.copies ?? [])]),
     ...section("Moved with the rows and columns:", facts.moved),
@@ -319,7 +339,7 @@ export function xlsxReceipt(x: ReceiptInput): string {
       "Text Excel draws too faint to read, each a fault to clear:",
       faintLines(x.before, x.after, written),
     ),
-    ...sections(x, facts, none),
+    ...sections(x, facts, none, values),
   ];
   // "As it was" only when the receipt names nothing else the save changed.
   const was =
@@ -328,5 +348,5 @@ export function xlsxReceipt(x: ReceiptInput): string {
   const n = new Set(written.map((e) => (e.kind === "look" ? e.from : e))).size;
   const head = `Saved ${x.name}: ${n} ${n === 1 ? "change" : "changes"} written${refused.length === 0 ? "" : `, ${refused.length} not`}.${was}`;
   const lines = writtenLines(written, x.after, many, named, x.problems);
-  return [head, ...(none === null ? [] : [none]), ...lines, ...rest].join("\n");
+  return [head, ...(none === null ? [] : [none]), ...lines, ...(stored === null ? [] : [stored]), ...rest].join("\n");
 }
