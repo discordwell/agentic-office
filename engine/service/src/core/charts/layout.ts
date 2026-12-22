@@ -164,7 +164,8 @@ export interface BlockWrite {
 
 /**
  * The cells of the block laid out again: each category, each series' name and values, and an empty cell where the old
- * block held something the new one does not. A table over the old block takes the new one's range.
+ * block held something the new one does not. A table over the old block takes the new one's range. With no category
+ * given, their cells stay as they are.
  */
 export function blockCells(
   b: Block,
@@ -177,7 +178,7 @@ export function blockCells(
     readonly from: number | null;
   }[],
 ): BlockWrite {
-  const n = categories.length;
+  const n = series.reduce((most, s) => Math.max(most, s.values.length), categories.length);
   const first = firstLine(b);
   const out = new Map<string, BookCell>();
   const put = (
@@ -201,7 +202,7 @@ export function blockCells(
       out.set(`${c.row}|${c.col}`, { ref: at(b, line, along), index: 0, value: null });
   };
   // What the old block held, cleared first; the new block's cells then take their places.
-  for (const line of [...(b.cats === null ? [] : [b.cats]), ...b.lines])
+  for (const line of [...(b.cats === null || categories.length === 0 ? [] : [b.cats]), ...b.lines])
     for (let j = 0; j < b.count; j++) blank(line, b.start + j);
   if (b.head !== null) for (const line of b.lines) blank(line, b.head);
   const firstOld = b.lines[0] ?? first;

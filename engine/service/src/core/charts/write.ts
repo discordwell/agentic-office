@@ -36,7 +36,7 @@ export interface SeriesOut {
   readonly format?: string | undefined;
 }
 export interface DataOut {
-  /** All numbers, dates among them, or all text. */
+  /** All numbers, dates among them, or all text; none: the chart states none, and what its series say of them stays. */
   readonly categories: readonly number[] | readonly string[];
   readonly categoriesRef: string | null;
   /** In the order the chart draws them. */
@@ -82,6 +82,7 @@ function numData(
 const numbered = (cs: DataOut["categories"]): cs is readonly number[] => typeof cs[0] === "number";
 
 function catData(p: string, read: ChartRead, { categories, categoriesRef }: DataOut): string {
+  if (categories.length === 0) return "";
   const inner = numbered(categories)
     ? numData(p, categoriesRef, read.series[0]?.categories.formatCode ?? "General", categories)
     : strData(p, categoriesRef, categories);
@@ -141,7 +142,7 @@ function rewriteKept(
     out.push({ from: at, to: at, text });
   };
   put("tx", part.tx);
-  put("cat", part.cat);
+  if (part.cat !== "") put("cat", part.cat);
   put("val", part.val);
   const o = kid(t, el, "order", CHART);
   if (o !== undefined) out.push({ ...elementRange(t, o), text: `<${p}order val="${order}"/>` });
@@ -244,7 +245,7 @@ export function dataSplices(
   const stays = from.flatMap((i) => (i === null ? [] : (read.series[i]?.el ?? [])));
   const first = onFirst(t, read);
   const splices = labelsIn(t, [...read.plots.map((q) => q.el), ...stays].filter((el) => first.has(el)), out.labelFormat);
-  if (read.series[0]?.categories.kind === "number" && !numbered(out.categories)) splices.push(...namesAxisSplices(t, read));
+  if (read.series[0]?.categories.kind === "number" && typeof out.categories[0] === "string") splices.push(...namesAxisSplices(t, read));
   const plan = colourPlan(t, read, from, palette, { ...x, by: out.colours }, ground);
   const looks = [...(plan?.fresh ?? [])];
   const now: (number | string)[] = [];

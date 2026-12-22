@@ -72,6 +72,15 @@ const nameOf = (r: ChartRead, i: number): string => r.series[i]?.name?.text ?? `
 const pointText = (v: string | number | null): string =>
   v === null ? "" : typeof v === "number" ? generalText(v) : v;
 
+/** How many points the table draws: one for each category, or in a chart that states none, those of its longest series. */
+const countOf = (t: Table): number => t.series.reduce((n, s) => Math.max(n, s.values.length), t.categories.length);
+
+/** The table with an empty point for each that a series has fewer than the longest. */
+function levelled(t: Table): Table {
+  const n = countOf(t);
+  return { ...t, series: t.series.map((s) => ({ ...s, values: Array.from({ length: n }, (_, k) => s.values[k] ?? null) })) };
+}
+
 /** The table with its series in the order the op names them, or the refusal where that is not each of them once. */
 function ordered(table: Table, order: readonly string[], at: string): Table | RefusalReason {
   const left = [...table.series];
@@ -102,13 +111,13 @@ function valuesOf(read: ChartRead, s: DeckChartSeriesAgain, own: number): (numbe
 function inPlaces(op: DataOp, read: ChartRead, categories: Table["categories"], at: string): Table | RefusalReason {
   const names = read.series.map((_, i) => nameOf(read, i));
   return op.series.length === names.length && op.remove.length === 0 && op.order === undefined
-    ? {
+    ? levelled({
         categories,
         series: op.series.map((s, i) => {
           const same = names.indexOf(s.name);
           return { name: s.name, values: valuesOf(read, s, same < 0 ? i : same), from: i };
         }),
-      }
+      })
     : invalid(
         `${at}.inPlace`,
         `${op.series.length} series for the ${names.length} of the chart, or a remove or an order beside them`,
@@ -116,11 +125,15 @@ function inPlaces(op: DataOp, read: ChartRead, categories: Table["categories"], 
       );
 }
 
-/** The chart's table after the op, or the refusal: in the op's order, else kept series in theirs, then new ones. */
+/**
+ * The chart's table after the op, or the refusal: in the op's order, else kept series in theirs, then new ones. A chart
+ * that states no categories draws its points as 1, 2, 3, so each series keeps the points it has or is given.
+ */
 function tableAfter(op: DataOp, read: ChartRead, index: number): Table | RefusalReason {
   const had = read.series[0]?.categories;
   const was = (had?.points ?? []).map(pointText);
   const cats = op.categories ?? was;
+  const bare = was.length === 0 && cats.length === 0;
   const at = `ops[${index}]`;
   const names = read.series.map((_, i) => nameOf(read, i));
   const unknown = op.remove.filter((n) => !names.includes(n));
@@ -132,7 +145,7 @@ function tableAfter(op: DataOp, read: ChartRead, index: number): Table | Refusal
     );
   const sent = new Map(op.series.map((s) => [s.name, s]));
   for (const s of op.series)
-    if (s.values.length !== cats.length)
+    if (!bare && s.values.length !== cats.length)
       return invalid(
         `${at}.series`,
         `"${s.name}" has ${s.values.length} values for ${cats.length} categories`,
@@ -149,7 +162,7 @@ function tableAfter(op: DataOp, read: ChartRead, index: number): Table | Refusal
       continue;
     }
     const old = read.series[i]?.values.points ?? [];
-    const values: (number | null)[] = [];
+    const values: (number | null)[] = bare ? old.map((v) => (typeof v === "number" ? v : null)) : [];
     for (const c of cats) {
       const j = was.indexOf(c);
       if (j < 0)
@@ -164,7 +177,7 @@ function tableAfter(op: DataOp, read: ChartRead, index: number): Table | Refusal
     series.push({ name, values, from: i });
   }
   for (const s of op.series) if (!names.includes(s.name)) series.push({ ...s, from: null });
-  const table = { categories: points, series };
+  const table = levelled({ categories: points, series });
   return op.order === undefined ? table : ordered(table, op.order, at);
 }
 
@@ -305,7 +318,7 @@ export function planChartData(
   const at = blockFor(w, op, part, read);
   if ("code" in at) return at;
   const refs =
-    at.block === null ? null : refsAfter(at.block, table.categories.length, table.series.length);
+    at.block === null ? null : refsAfter(at.block, countOf(table) || at.block.count, table.series.length);
   const tokens = w.plan.tokens(part);
   const odd = op.series.find((s) => s.format !== undefined && !drawable(s.format));
   if (odd !== undefined) return invalid(`ops[${index}].series`, `"${odd.format ?? ""}"`, 'an Excel code: "0%" or "0.0%"');

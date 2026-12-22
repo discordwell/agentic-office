@@ -126,6 +126,24 @@ describe("series taken out, put in and renamed", () => {
       expect(labels.map((l) => /formatCode="0\.0"/u.test(l))).toEqual([true, true, true, true]);
       expect(labels.map((l) => l.includes("<c:dLbl>"))).toEqual([true, true, true, false]);
     });
+
+    const LOAMS = expect.stringMatching(/^Loam · .* · 5 5 5$/u) as string;
+
+    it.each<[string, (lines: string[]) => string[], string[]]>([
+      ["one is deleted", (l) => l.slice(1), [SILTS, MARLS]],
+      ["they change places", ([p = "", s = "", m = ""]) => [m, p, s], [MARLS, PEATS, SILTS]],
+      ["a value of one changes", ([p = "", ...rest]) => [p.replace("4 · 7 · 9", "4 · 7 · 8"), ...rest], [PEATS.replace("9", "8"), SILTS, MARLS]],
+      ["one is put on", (l) => [...l, '  series "Loam": 5 · 5 · 5'], [PEATS, SILTS, MARLS, LOAMS]],
+      ["they are drawn in another number format", (l) => l, [PEATS, SILTS, MARLS]],
+    ])("keep every value of a chart that states no categories when %s", async (what, to, now) => {
+      const file = written("Bog bare.pptx", withChartXml(new Uint8Array(readFileSync(await charted())), (xml) => xml.replace(/<c:cat>.*?<\/c:cat>/gsu, "")));
+      await ao("open", file);
+      if (what.endsWith("format")) edit(file, 2, /^ {2}number format: /u, () => "  number format: 0.0");
+      await saved(file, to);
+      expect(sers(file)).toEqual(now);
+      expect(chartXmlOf(file)).not.toContain("<c:cat>");
+      expect(rows(file).map((r) => r.replace(/^(?:May|June|July) /u, "").split(" ").length)).toEqual([1, 2, 3, 4].map(() => now.length));
+    });
   });
 });
 
