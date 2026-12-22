@@ -112,7 +112,7 @@ function standingUntrue(group: readonly Standing[]): Untrue {
   const was = listed(group.map((s) => `"${s.was}"`));
   const still = all.length === 1 ? "it still says" : "they still say";
   return {
-    key: `standing ${was} ${all.map((l) => l.place.id).join(" ")}`,
+    key: `${group.every((s) => s.quoted === true) ? "quoted" : "standing"} ${was} ${all.map((l) => l.place.id).join(" ")}`,
     at,
     seen: `${still} ${was}, where ${listed(group.map(saysOf))}`,
     fix,

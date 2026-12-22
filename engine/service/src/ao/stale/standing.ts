@@ -29,12 +29,23 @@ export interface Standing {
   readonly left: readonly Left[];
   /** The new row of the record of versions that gives the new value (Change). */
   readonly row?: Place;
+  /** Only formulas gave the old value, none does now, and the words name no day it was of: they quote what is gone. */
+  readonly quoted?: true;
 }
 
 /** Words that tell of what was so before: the old value is right there. */
 const BEFORE =
   /(?<!\p{L})(?:former|previous|original|earlier|instead of|rather than|replac|supersed|postpon|(?:moved|changed|brought forward|put back) from|no longer|ursprünglich|früher|bisher|ehemal|statt |verschoben|ersetzt|auparavant|ancien|au lieu de|remplac|report[ée]|initialement|anterior|antes|en lugar de|en vez de|sustitu|aplazad|em vez de|substitu|precedent|invece di|sostitu|originari|voorheen|eerder|in plaats van|oorspronkelijk|vervang|tidigare|tidligere|i stället för|i stedet for|istedet|ersätt|erstatt|opprinnelig|oprindelig|ursprung|poprzedni|zamiast|wcześniej)/iu;
 const QUOTED = /[“„«"]([^“”„«»"]*)[”“»"]/gu;
+
+/** Words of a figure that need not be the workbook's as it is now: a plan, a limit, or the state on some day. */
+const FIXED = /(?<!\p{L})(?:budget|plan|target|limit|forecast|estimate|approved|agreed|signed|as (?:at|of)|then|was|were|last|at the time)(?!\p{L})/iu;
+
+/** Whether the words quote what a cell comes to, with no day, month or plan that the figure is of. */
+const quotesCell = (p: Place, at: number): boolean => {
+  const said = sentenceAt(p.text, at);
+  return !FIXED.test(said) && datesIn(said).length === 0 && !(said.match(/\p{L}+/gu) ?? []).some((w) => DAY_NAMES.has(w.toLowerCase()));
+};
 
 /** What the words round a value speak of, as stems: no value of theirs, no day's or month's name, no figure's unit. */
 function subjects(p: Place, at: number, own: string): Set<string> {
@@ -248,7 +259,7 @@ export function standingIn(
   if (all.length === 0) return [];
   const had = new Map(before.map((p) => [p.id, p]));
   const recorded = new Set([...kept, ...keeps].flatMap((r) => [...r.ids]));
-  const quoted = quotedIn(after, keeps);
+  const inFile = quotedIn(after, keeps);
   const [among, amongAll] = [holdersIn(after), holdersIn([...after, ...unseen()])];
   return all.flatMap((c): Standing[] => {
     if (c.row === undefined && c.pairs.every((p) => recorded.has(p.before.id))) return [];
@@ -263,11 +274,12 @@ export function standingIn(
       const [stood, at] = [find(was), find(p)];
       if (at === null || stood === null || holdsNow(c, p) || saidAnew(was.text, stood, p.text, at)) return [];
       // A version, and what a record's new row says, is of one document: the file, or one quoted in it.
-      if ((c.was.k === "version" || c.row !== undefined) && !c.pairs.some((x) => quoted(x.after) === quoted(p))) return [];
+      if ((c.was.k === "version" || c.row !== undefined) && !c.pairs.some((x) => inFile(x.after) === inFile(p))) return [];
       if (BEFORE.test(sentenceAt(p.text, at.at)) || inQuotes(p.text, at.at)) return [];
       return sameThing(c, p, at, rivals) ? [{ place: p, ...at }] : [];
     });
     if (left.length === 0 || left.length > c.pairs.length * MOST) return [];
+    const quoted = c.was.k === "figure" && rivals.length === 0 && c.pairs.every((x) => x.before.computed === true) && left.every((l) => quotesCell(l.place, l.at));
     return [
       {
         was: c.was.text,
@@ -276,6 +288,7 @@ export function standingIn(
         changed: c.pairs.map((p) => p.after),
         left,
         ...(c.row === undefined ? {} : { row: c.row }),
+        ...(quoted ? { quoted } : {}),
       },
     ];
   });
