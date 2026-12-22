@@ -6,25 +6,25 @@ import { afterAll, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { drawnPdf, words } from "./testing/drawn-pdf.ts";
 import { bodyLines, removeCopies, written } from "./testing/files.ts";
-import { flowedPdf, type Box, type Para } from "./testing/flowed-pdf.ts";
+import { flowedPdf, type Box, type FlowText } from "./testing/flowed-pdf.ts";
 
 afterAll(removeCopies);
 const MS = 120_000;
 
 const TITLE = "The path by the water";
-const LEAD: Para[] = [
+const LEAD: FlowText[] = [
   { head: true, text: "What was found" },
   { text: "The lower path was under water for nine days in the spring, and the boards by the second gate were carried as far as the mill before anyone could reach them with a rope." },
   { text: "Nobody was hurt, yet the walkers who had asked for a place that week were sent round by the road, which is longer and has no shelter at all from the wind." },
   { text: "The posts on the inside of the bend held well, but two of them lean and will have to be set again before the summer, when the grass is cut and the ground is firm enough." },
 ];
-const ITEMS: Para[] = [
+const ITEMS: FlowText[] = [
   { mark: "1.", text: "gloves that keep the wet out, and a coat you can wash" },
   { mark: "2.", text: "a spade with a clean edge, where you have one" },
   { mark: "3.", text: "something to eat, as the shop by the bridge is shut" },
   { mark: "4.", text: "the key to the shed, if you were the last to lock it" },
 ];
-const CLOSE: Para[] = [
+const CLOSE: FlowText[] = [
   { head: true, text: "Before the summer comes" },
   { text: "Four people are needed on the first dry morning of the month, and tea is made on the spot. The work is over by noon, so nobody has to stay for the afternoon unless they wish to." },
   { text: "Send word to the lock before the end of the week, so that there are tools for all who come and nobody stands about with empty hands while the others dig." },
@@ -50,7 +50,7 @@ async function made(bytes: Uint8Array): Promise<{ docx: string; text: string; li
   return { docx, text: out.text, lines: plain(docx) };
 }
 
-const said = (paras: readonly Para[]): string[] => paras.map((p) => p.text);
+const said = (paras: readonly FlowText[]): string[] => paras.map((p) => p.text);
 
 describe("ao new --from: a page in two columns under a title", () => {
   const boxes: Box[] = [

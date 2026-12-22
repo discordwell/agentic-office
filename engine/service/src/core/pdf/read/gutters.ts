@@ -12,16 +12,18 @@ export interface Gutter {
 }
 
 interface Strip extends Gutter {
-  /** The letters each baseline it parts has left and right of it. */
-  readonly sides: readonly (readonly [number, number])[];
-  /** How many lines of one column alone end at it or start at it, and the last baseline that leaves it empty. */
+  /** How many baselines it parts, and how many lines of one column alone end at it or start at it. */
+  readonly parted: number;
   readonly beside: number;
+  /** The letters of those lines left of it, and right of it. */
+  readonly letters: readonly [readonly number[], readonly number[]];
+  /** The last baseline that leaves it empty. */
   readonly seen: number;
 }
 
 /**
  * The least width in type sizes; the least proof, two for a baseline it parts and one for a line of one column that
- * runs up to it, as the lines under a short last column do; and the letters beside it on most baselines.
+ * runs up to it, as the lines under a short last column do; and the letters of most of them on each side.
  */
 const WIDTH = 0.8;
 const PROOF = 8;
@@ -53,14 +55,17 @@ function goneOn(strip: Strip, group: readonly PlacedChar[], base: number): Strip
     .sort((a, b) => b.to - b.from - (a.to - a.from))[0];
   if (left === undefined || base - strip.seen > APART * sizeOf(group)) return null;
   const before = group.filter((p) => p.to <= left.from + 0.1).length;
-  const sides = [before, group.length - before] as const;
-  if (before > 0 && before < group.length) return { ...strip, ...left, seen: base, last: base, sides: [...strip.sides, sides] };
+  const on = { ...strip, ...left, seen: base };
   const near = before === 0 ? (group[0]?.from ?? Infinity) - strip.to : strip.from - Math.max(...group.map((p) => p.to));
-  return { ...strip, ...left, seen: base, beside: strip.beside + (near <= 1.5 * sizeOf(group) ? 1 : 0) };
+  const both = before > 0 && before < group.length;
+  if (!both && near > 1.5 * sizeOf(group)) return on;
+  const [more, less] = strip.letters;
+  const letters = [before > 0 ? [...more, before] : more, before < group.length ? [...less, group.length - before] : less] as const;
+  return both ? { ...on, last: base, parted: strip.parted + 1, letters } : { ...on, beside: strip.beside + 1, letters };
 }
 
 const parts = (s: Strip): boolean =>
-  2 * s.sides.length + s.beside >= PROOF && [0, 1].every((k) => median(s.sides.map((n) => n[k as 0 | 1])) >= LETTERS);
+  s.parted > 0 && 2 * s.parted + s.beside >= PROOF && s.letters.every((n) => median(n) >= LETTERS);
 
 /** The gutters between a page's columns. `groups`: its baselines' characters, each in order along its line. */
 export function guttersOf(groups: readonly (readonly PlacedChar[])[]): Gutter[] {
@@ -75,7 +80,7 @@ export function guttersOf(groups: readonly (readonly PlacedChar[])[]): Gutter[] 
     const fresh = whites(g).filter(
       (w) => Number.isFinite(w.from) && Number.isFinite(w.to) && w.to - w.from >= WIDTH * sizeOf(g) && !next.some((s) => s.from < w.to && s.to > w.from),
     );
-    const begun = fresh.flatMap((w) => goneOn({ ...w, first: base, last: base, seen: base, sides: [], beside: 0 }, g, base) ?? []);
+    const begun = fresh.flatMap((w) => goneOn({ ...w, first: base, last: base, seen: base, parted: 0, beside: 0, letters: [[], []] }, g, base) ?? []);
     open = [...next, ...begun];
   }
   return [...out, ...open].filter(parts);

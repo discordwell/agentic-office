@@ -45,9 +45,9 @@ const small = (w: Word): boolean => /^\p{Ll}{3,}/u.test(w.text);
 
 /**
  * The characters after which a line goes on over a wide gap: two or more gaps of one width follow one another there,
- * and not every word after them stands where a cell of the lines beside does, or two start small; or one gap parts two words that start
- * and end where a line of text beside them does. `beside`: the lines above and below, as close as a paragraph's; with
- * none there is nothing to tell text from cells by, and a wide gap parts.
+ * and not every word after them stands where a cell of the lines beside does, or two start small; or one gap parts two words
+ * that start and end where a line of text beside them does. `beside`: the lines above and below, as close as a
+ * paragraph's; with none there is nothing to tell text from cells by, and a wide gap parts.
  */
 export function stretched(group: readonly PlacedChar[], beside: readonly (readonly PlacedChar[])[]): ReadonlySet<number> {
   if (beside.length === 0) return new Set();

@@ -3,7 +3,7 @@
 // of known widths, so a line ends where the next word has no room.
 import { drawnPdf, inAny, widthInAny, words } from "./drawn-pdf.ts";
 
-export interface Para {
+export interface FlowText {
   readonly text: string;
   /** A heading, in bold capitals and small; else text. */
   readonly head?: true;
@@ -19,7 +19,7 @@ export interface Box {
   readonly to: number;
 }
 
-export interface Set {
+export interface Setting {
   readonly width: number;
   readonly size: number;
   /** Every line but a paragraph's last drawn out to both edges. */
@@ -52,7 +52,7 @@ function spread(x: number, down: number, line: string, width: number, size: numb
 }
 
 /** The pages' drawing of `paras` poured into `boxes`, after what `over` draws on each page. */
-export function flowed(paras: readonly Para[], boxes: readonly Box[], { width, size, even = false }: Set, over: readonly (readonly string[])[] = []): string[][] {
+export function flowed(paras: readonly FlowText[], boxes: readonly Box[], { width, size, even = false }: Setting, over: readonly (readonly string[])[] = []): string[][] {
   const pages: string[][] = Array.from({ length: Math.max(...boxes.map((b) => b.page)) + 1 }, (_, k) => [...(over[k] ?? [])]);
   const pitch = 1.2 * size;
   let [box, down] = [0, boxes[0]?.from ?? 0];

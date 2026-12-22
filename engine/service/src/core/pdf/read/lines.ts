@@ -239,28 +239,24 @@ const markerOnly = (left: readonly string[]): boolean =>
 const across = (a: PlacedChar, b: PlacedChar, gutters: readonly Gutter[]): boolean =>
   gutters.some((g) => a.to <= g.from + 0.1 && b.from >= g.to - 0.1 && b.base >= g.first - 1 && b.base <= g.last + 1);
 
-/** One baseline group cut at each wide gap that is a gutter, unless what is left of the gap is a list marker. */
-function splitAtGaps(
-  group: readonly PlacedChar[],
-  all: readonly EngineChar[],
-  near: readonly (readonly PlacedChar[])[],
-  gutters: readonly Gutter[],
-): PlacedChar[][] {
+/** A run cut before each character `apart` tells from the one before it, but not after a list marker alone. */
+function cutAt(run: readonly PlacedChar[], all: readonly EngineChar[], apart: (a: PlacedChar, b: PlacedChar) => boolean): PlacedChar[][] {
   const out: PlacedChar[][] = [];
-  let run: PlacedChar[] = [];
-  const goes = stretched(group, near);
-  for (const p of group) {
-    const last = run.at(-1);
-    const apart = (l: PlacedChar): boolean => wide(l, p) && !goes.has(l.i) && gutter(l.to, p.from, near, 0.6 * p.c.size);
-    const cut = last !== undefined && (across(last, p, gutters) || apart(last));
-    if (cut && !markerOnly(words(run, all))) {
-      out.push(run);
-      run = [];
-    }
-    run.push(p);
+  for (const p of run) {
+    const cur = out.at(-1);
+    const last = cur?.at(-1);
+    if (cur === undefined || (last !== undefined && apart(last, p) && !markerOnly(words(cur, all)))) out.push([p]);
+    else cur.push(p);
   }
-  if (run.length > 0) out.push(run);
   return out;
+}
+
+/** One baseline group cut at the gutters between columns, then at each wide gap that is a gutter to the lines beside. */
+function splitAtGaps(group: readonly PlacedChar[], all: readonly EngineChar[], near: readonly (readonly PlacedChar[])[], gutters: readonly Gutter[]): PlacedChar[][] {
+  return cutAt(group, all, (a, b) => across(a, b, gutters)).flatMap((part) => {
+    const goes = stretched(part, near);
+    return cutAt(part, all, (a, b) => wide(a, b) && !goes.has(a.i) && gutter(a.to, b.from, near, 0.6 * b.c.size));
+  });
 }
 
 /** A line's largest size: small capitals and superscripts do not shrink their line. */

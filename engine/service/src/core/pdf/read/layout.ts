@@ -71,7 +71,19 @@ function readingOrder(items: readonly Item[], body: number, depth = 0): Item[] {
   if (columns.length > 1) return columns.flatMap((c) => readingOrder(c, body, depth + 1));
   const bands = cut(items, BAND_EM * body, false);
   if (bands.length > 1) return bands.flatMap((b) => readingOrder(b, body, depth + 1));
-  return [...items].sort((a, b) => a.rect.top - b.rect.top || a.rect.x0 - b.rect.x0);
+  return byRow(items, body);
+}
+
+/** Items top to bottom, and those on one baseline in the order they are read: tall letters do not put a word first. */
+function byRow(items: readonly Item[], body: number): Item[] {
+  const at = ({ rect, lines: [line] }: Item): number => (line === undefined || line.dir !== 0 ? rect.top + 0.8 * body : line.base);
+  const rows: Item[][] = [];
+  for (const i of [...items].sort((a, b) => at(a) - at(b))) {
+    const row = rows.at(-1);
+    if (row?.[0] !== undefined && at(i) - at(row[0]) <= 0.1 * body) row.push(i);
+    else rows.push([i]);
+  }
+  return rows.flatMap((r) => r.sort((a, b) => (leftward(r) ? b.rect.x1 - a.rect.x1 : a.rect.x0 - b.rect.x0)));
 }
 
 /**
