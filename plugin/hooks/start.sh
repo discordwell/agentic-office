@@ -5,7 +5,7 @@
 # has ao look at those that changed. What the person changed after the last turn came to its end is printed, which
 # Claude Code puts beside the request. The copies of a session that ended or crashed go at the next request of any other;
 # where its last turn came to its end they stay three days, those of ten such sessions, as it may be taken up again. None
-# is over 50 MB, no more than 100 are kept a session, 10 of them over 5 MB, and AO_COPIES=no keeps none. The hook
+# is over 50 MB, no more than 100 are kept a session, those written last, 10 of them over 5 MB, and AO_COPIES=no keeps none. The hook
 # downloads nothing and holds nothing back.
 . "${0%/*}/documents.sh"
 umask 077
@@ -78,11 +78,14 @@ esac
 # What the last turn's end looked at is from now on as it stands. A turn still runs, or was cut off, where none did: then
 # the copies stay, and a document written since the request came is the work's own, which no copy is made of.
 own=
+did=
 if [ -e "$copies/looked" ]; then
+  did=$(cd "$copies/end" 2> /dev/null && find . -type f | cut -c 2-)
   documents -cnewer "$copies/at" | while IFS= read -r file; do [ ! -e "$copies/was$file" ] || rm -f "$copies/was$file"; done
   rm -rf "$copies/looked" "$copies/at" "$copies/end"
 fi
-if [ -e "$copies/at" ]; then own=$(documents -newer "$copies/at"); else
+going=
+if [ -e "$copies/at" ]; then going=yes own=$(documents -newer "$copies/at"); else
   echo > "$copies/at"
   rm -f "$copies/asked"
   while IFS= read -r at; do
@@ -90,23 +93,41 @@ if [ -e "$copies/at" ]; then own=$(documents -newer "$copies/at"); else
   done 2> /dev/null < "$copies/in" > "$copies/stood"
 fi
 printf '%s\n' "$input" >> "$copies/asked"
-: > "$copies/left"
-kept=0
-large=$(find "$copies/was" -type f -size +10240 2> /dev/null | wc -l)
-over5=$(documents -size +10240)
-over50=${over5:+$(documents -size +102400)}
-documents | while IFS= read -r file; do
-  to=$copies/was$file
-  if [ -e "$to" ]; then kept=$((kept + 1)); continue; fi
-  if [ "$kept" -ge 100 ]; then printf '%s\n' "$file" >> "$copies/left"; continue; fi
-  names "$own" "$file" && continue
-  if names "$over5" "$file"; then
-    large=$((large + 1))
-    if [ "$large" -gt 10 ] || names "$over50" "$file"; then printf '%s\n' "$file" >> "$copies/left"; continue; fi
+(
+  cd "$copies" || exit 0
+  mkdir -p was
+  kept() { (cd was && find . -type f | cut -c 2-); }
+  # The lines of the input that are in the file $1, or with $2 those that are not, each once.
+  those() { awk -v out="$2" 'FILENAME == ARGV[1] { had[$0]; next } (out == "" ? $0 in had : !($0 in had)) && !said[$0]++' "$1" -; }
+  documents | awk '!said[$0]++' > all
+  if [ "$(wc -l < all)" -le 100 ]; then cp all first; else
+    # Of many, those the request names by path, those the last turn changed and those written last.
+    case $(uname) in Darwin) set -- -f '%m %N' ;; *) set -- -c '%Y %n' ;; esac
+    {
+      while IFS= read -r at; do [ ! -f "$at" ] || printf '%s\n' "$at"; done < in
+      printf '%s\n' "$did"
+      tr '\n' '\0' < all | xargs -0 stat "$@" 2> /dev/null | sort -rn | cut -d ' ' -f 2-
+    } | those all | head -n 100 > first
+    [ -n "$going" ] || kept | those first not | sed 's/^/./' | tr '\n' '\0' | (cd was && xargs -0 rm -f)
   fi
-  [ -d "${to%/*}" ] || mkdir -p "${to%/*}"
-  if cp $clone "$file" "$to" 2> /dev/null; then kept=$((kept + 1)); else rm -f "$to"; printf '%s\n' "$file" >> "$copies/left"; fi
-done
+  have=$(kept | those all | wc -l)
+  large=$(find was -type f -size +10240 | wc -l)
+  over5=$(documents -size +10240)
+  over50=${over5:+$(documents -size +102400)}
+  while IFS= read -r file; do
+    to=$copies/was$file
+    if [ -e "$to" ] || [ "$have" -ge 100 ] || names "$own" "$file"; then continue; fi
+    if names "$over5" "$file"; then
+      large=$((large + 1))
+      if [ "$large" -gt 10 ] || names "$over50" "$file"; then continue; fi
+    fi
+    [ -d "${to%/*}" ] || mkdir -p "${to%/*}"
+    if cp $clone "$file" "$to" 2> /dev/null; then have=$((have + 1)); else rm -f "$to"; fi
+  done < first
+  { kept; printf '%s\n' "$own"; } > first
+  those first not < all > left
+  rm -f all first
+)
 rm -f "$copies/busy"
 [ -z "$since" ] || told
 exit 0

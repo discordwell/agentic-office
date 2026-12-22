@@ -4,7 +4,7 @@
 import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
@@ -292,15 +292,19 @@ describe("what the person changes after a turn's end", () => {
     expect(request("Good.")).toEqual(QUIET);
   }, SLOW);
 
-  it("is found, as is what the work changed, among many documents that another program only touched", () => {
-    const others = Array.from({ length: 60 }, (_, k) => join(work, `Bed ${k}.docx`));
-    for (const path of others) write(path, DOGS);
+  it("is found, as is what the work changed, among hundreds that another program only touched and that were written before", () => {
+    const [far, others, late] = [join(root, "home/Rates.docx"), ...[300, 5].map((n) => Array.from({ length: n }, (_, k) => join(work, `Bed ${n} ${k}.docx`)))] as [string, string[], string[]];
+    for (const path of [far, ...others, ...late]) writeFileSync(path, "beds");
+    for (const path of [far, ...others]) utimesSync(path, 1e9, 1e9);
     const touch = (): void => others.forEach((path) => chmodSync(path, 0o600));
-    request();
+    request('Take the rates from "~/Rates.docx".');
     expect(stop()).toEqual(QUIET);
     touch();
     write(file, FIRST + RISEN + LAST);
-    expect(request("Thanks.").text).toContain('"Lettings.docx" was changed after your last turn');
+    const old = others.slice(100, 101);
+    for (const path of [far, ...late, ...old]) writeFileSync(path, "more beds");
+    const told = request("Thanks.").text;
+    for (const path of [file, ...late, ...old].map((p) => basename(p)).concat(far)) expect(told).toContain(`"${path}" was changed after your last turn`);
     touch();
     write(file, FIRST + LAST);
     expect(stop().text).toMatch(/the table "Plot Rent North 265" .* is gone/u);

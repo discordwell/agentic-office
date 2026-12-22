@@ -25,6 +25,10 @@ if [ -e "$copies/ended" ]; then
     rm -f "$copies/hand.old/b$file"
     printf '%s\n' "$file"
   done > "$copies/hand/changed"
+  # One of many that no copy was kept of is named where it was written since.
+  documents -newer "$copies/ended" | sort -u | while IFS= read -r file; do
+    if [ ! -e "$copies/end$file" ] && [ ! -e "$copies/was$file" ] && ! names "$new" "$file"; then printf '%s\n' "$file"; fi
+  done > "$copies/hand/written"
   rm -f "$copies/ended" "$copies/there"
 fi
 
@@ -40,6 +44,7 @@ each() {
 
 # What Claude is told of it. ao says what changed inside a document; a document it has no answer for in time is named.
 told() {
+  changed='was changed after your last turn, by the person or a program of theirs.'
   if [ -s "$copies/hand/changed" ]; then
     {
       AO_FETCH=no sh "${0%/*}/../skills/office/scripts/ao" pending --session "$session" --changed < /dev/null > "$copies/hand/told" &
@@ -51,9 +56,10 @@ told() {
     while [ ! -s "$copies/hand/exit" ] && [ "$n" -lt 60 ]; do sleep 0.1; n=$((n + 1)); done
     if [ "$(cat "$copies/hand/exit" 2> /dev/null)" = 0 ]; then grep . "$copies/hand/told"; else
       [ -s "$copies/hand/exit" ] || kill "$(cat "$copies/hand/pid")" 2> /dev/null
-      each changed 'was changed after your last turn, by the person or a program of theirs.'
+      each changed "$changed"
     fi
   fi
+  each written "$changed"
   each gone 'is gone since your last turn.'
   each new 'is new since your last turn.'
 }
