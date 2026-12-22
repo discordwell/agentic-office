@@ -28,7 +28,7 @@ export function asRead(
   only: ReadonlySet<string> | null,
 ): AsRead {
   const heads = headed(base, typed);
-  const lines = flushed(heads.files);
+  const lines = flushed(base, heads.files);
   const others = [...typed].filter(([f]) => only !== null && f.startsWith("slides/") && !only.has(f));
   const facts = factsOnLines(base, lines.files);
   const read = onceEach(base, facts.files, new Set(heads.refused.keys()));

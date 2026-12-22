@@ -323,22 +323,6 @@ function underBlocks(lines: readonly Line[], places: ReadonlySet<string>): Line[
 }
 
 /**
- * Why a line at the left edge under a slide's notes is not read, when it reads as no slide form: words with no box, no
- * name before a colon, and not a table's row or a piece's `- ` item, which keep their own refusals. Such a line was
- * meant as the notes, yet may be a piece written in no form, so it is not taken.
- */
-function notesWhy(block: readonly Line[], notes: SlideDoc["notes"], known: Known): string | null {
-  const first = block[0];
-  if (first === undefined || notes === null || ROW.test(first.s) || first.s.startsWith("- "))
-    return null;
-  const p = pieceOf(block, known);
-  if (p.kind !== null && (p.kind !== "placeholder" || p.text !== null || p.box !== null)) return null;
-  const head = notes.anchor === null ? "notes:" : `notes {${notes.anchor}}:`;
-  const form = `lines of a slide's notes take two spaces before them, under \`${head}\``;
-  return `"${first.s}" is no form a slide takes here: ${form}`;
-}
-
-/**
  * The lines of a piece and its members whose box is none: a new piece's whole, which then is not read as one; a line of
  * the deck's own alone, whose piece stays where it is.
  */
@@ -365,8 +349,6 @@ export function parseSlide(
   let notes: SlideDoc["notes"] = null;
   // The block just read when it is a piece's, which a table row written at the left edge under its rows joins.
   let last: readonly Line[] | null = null;
-  // On a slide the deck has, whether the blocks since its notes line are the notes and lines refused under them.
-  let underNotes = false;
   for (let k = 0; k < body.length;) {
     const end = blockEnd(body, k);
     const block = body.slice(k, end);
@@ -380,14 +362,7 @@ export function parseSlide(
       continue;
     }
     last = null;
-    const said: string | null =
-      underNotes && l.depth === 0 && !startsBlock(l.s, places) ? notesWhy(block, notes, known) : null;
-    underNotes = said !== null;
-    if (said !== null) strays.push({ line: l.n, why: said });
-    else if (/^notes(?: \{[a-z0-9]+\})?:/u.test(l.s)) {
-      notes = notesOf(block, known);
-      underNotes = head?.anchor != null;
-    }
+    if (/^notes(?: \{[a-z0-9]+\})?:/u.test(l.s)) notes = notesOf(block, known);
     // The slide's own ⚑ lines under its head say what a viewer sees; a save reads them as nothing.
     else if (l.depth > 0 && l.s.startsWith("⚑") && pieces.length === 0 && notes === null) continue;
     else if (l.depth > 0)
