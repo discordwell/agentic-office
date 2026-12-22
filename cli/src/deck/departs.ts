@@ -33,6 +33,7 @@ import { emptyBands } from "./bands.ts";
 import { colorFacts, nameOf, type BehindCtx, type WordsOn } from "./behind.ts";
 import { drawnFacts, inkSeen, slideFit } from "./drawn.ts";
 import { loneOf, type Before } from "./lone-words.ts";
+import { facesLine } from "./own-faces.ts";
 import { inkColumns, pixelsOf, type Columns, type MeanColour } from "./ink.ts";
 import { jpegMeans } from "./jpeg.ts";
 import { langsOf, languagesLine } from "./languages.ts";
@@ -365,6 +366,7 @@ export function withDepartures(
   };
   const deckLines = [
     languagesLine(deck.model, xml),
+    ...facesLine(deck.model),
     ...(most === null ? [] : [usualLine(most)]),
   ];
   const bands = new Map(

@@ -2,6 +2,7 @@
 // anchor names, the projection with its three switches, deck.read's filters, and doc.search over decks.
 export { textClasses, type ClassInfo, type ClassSet } from "./classes.ts";
 export { deckDepartures, withAnchors, type DepartureAt } from "./departures.ts";
+export { houseFaces, themeFaces, type FaceKind, type HouseFace } from "./house-faces.ts";
 export { deckFrame, viewEnv, type Frame } from "./frame.ts";
 export { slideGeometry, type PieceGeometry } from "./geometry.ts";
 export {

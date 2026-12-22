@@ -4,18 +4,20 @@
 // puts a look back keeps it (as Word's clear of a line's hand-set look puts its marks back). A member set plain where
 // its class draws bold or italic departs, and so does a title's emphasis either way: titles follow the deck's look.
 // A hex where the class uses a slot, and draws another colour, is off_theme_color instead; a face that is neither a
-// theme font nor the class's is font_not_in_theme. A placeholder off its place class by more than K4 is place_differs;
-// a shrink-fit body drawn smaller than its class's usual scale is shrunk; a text box at the top in the title's size or
-// larger over the layout's empty title is title_in_text_box. A free text box or shape departs in no size, colour,
-// alignment or emphasis: captions, labels and big figures share its class, so the look most of them take is no guide
-// to any one (a colour outside the theme is still named). A table whose runs
-// state one size departs from its body's class once, as a piece, and a column of figures from no class's alignment
-// (table-looks.ts). A departure names its unit by slide and path here; the projection gives it its anchor.
+// theme font nor the class's is font_not_in_theme; one of the deck's own typefaces (house-faces.ts) is no departure.
+// A placeholder off its place class by more than K4 is place_differs; a shrink-fit body drawn smaller than its class's
+// usual scale is shrunk; a text box at the top in the title's size or larger over the layout's empty title is
+// title_in_text_box. A free text box or shape departs in no size, colour, alignment or emphasis: captions, labels and
+// big figures share its class, so the look most of them take is no guide to any one (a colour outside the theme is
+// still named). A table whose runs state one size departs from its body's class once, as a piece, and a column of
+// figures from no class's alignment (table-looks.ts). A departure names its unit by slide and path here; the
+// projection gives it its anchor.
 import type { ColorRef, DeckDeparture, ThemeSlot } from "@agentic-office/contracts";
 import type { AnchorId, SlideKey } from "@agentic-office/types";
 import type { DeckModel, PieceModel, SlideModel } from "../pml/index.ts";
 import { onOwnFill, textClasses, type ClassInfo, type ClassSet } from "./classes.ts";
 import { declaredFaces } from "./faces.ts";
+import { houseFaces, type HouseFaces } from "./house-faces.ts";
 import { alignWord, bulletWord } from "./labels.ts";
 import { LOOK_PROPS, valueKey, type Look, type LookProp } from "./looks.ts";
 import { hasText, type Member } from "./members.ts";
@@ -102,6 +104,7 @@ function memberDepartures(
   klass: ClassInfo,
   look: Look,
   faces: ReadonlySet<string>,
+  house: HouseFaces,
 ): DepartureAt[] {
   const base = {
     slideIndex: m.slideIndex,
@@ -147,6 +150,7 @@ function memberDepartures(
       continue;
     }
     if (own || valueKey(prop, look) === valueKey(prop, klass.value)) continue;
+    if (prop === "face" && look.face !== undefined && house.has(m, look.face)) continue;
     if (prop === "face" && look.face !== undefined && !faces.has(look.face.toLowerCase())) {
       out.push({ ...base, departure: { kind: "font_not_in_theme", face: look.face } });
       continue;
@@ -302,6 +306,7 @@ export function deckDepartures(deck: DeckModel): readonly DepartureAt[] {
   if (hit !== undefined) return hit;
   const set = textClasses(deck);
   const faces = declaredFaces(deck);
+  const house = houseFaces(deck);
   const out: DepartureAt[] = [];
   for (const m of set.members) {
     const k = set.of.get(m);
@@ -311,7 +316,7 @@ export function deckDepartures(deck: DeckModel): readonly DepartureAt[] {
     const grouped = m.cell === null && m.path.length > 1;
     if (k === undefined || look === undefined || m.role === "notes" || set.quiet.has(m) || grouped)
       continue;
-    out.push(...memberDepartures(m, k, departingLook(m, look), faces));
+    out.push(...memberDepartures(m, k, departingLook(m, look), faces, house));
   }
   out.push(...tableSizeDepartures(set), ...placeDepartures(deck, set), ...shrunkDepartures(set));
   deck.slides.forEach((s, i) => out.push(...titleInTextBox(set, s, i)));
