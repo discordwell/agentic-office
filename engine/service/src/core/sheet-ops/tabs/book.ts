@@ -80,7 +80,8 @@ export function renamedBook(
   const el = b.sheets[position(model, key)];
   const a = el === undefined ? null : attr(b.t, el, (n) => n === "name");
   if (a === null) throw new RangeError(`no <sheet> for sheet ${String(key)}`);
-  const text = spliceXml(b.t.source, [{ from: a.from, to: a.to, text: escapeAttribute(to, '"') }]);
+  const quote = b.t.source.charAt(a.from - 1) === "'" ? "'" : '"';
+  const text = spliceXml(b.t.source, [{ from: a.from, to: a.to, text: escapeAttribute(to, quote) }]);
   const after = model.sheets.map((s) => (s.key === key ? { ...s, name: to } : s));
   const app = titles(doc, model, after);
   return [{ part: model.part, text }, ...(app === null ? [] : [app])];

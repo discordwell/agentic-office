@@ -16,6 +16,7 @@ import {
   childElements,
   decodeAttribute,
   elementRange,
+  escapeAttribute,
   escapeText,
   localName,
   tagName,
@@ -54,15 +55,15 @@ export function attrAt(t: XmlTokens, el: number, name: string): AttrAt | null {
     : { value: decodeAttribute(a.raw), from: a.valueStart, to: a.valueEnd };
 }
 
-const escapeAttr = (s: string): string =>
-  s.replace(/[&<"]/gu, (c) => (c === "&" ? "&amp;" : c === "<" ? "&lt;" : "&quot;"));
-
-/** The attribute set to `value`: its value replaced, or the attribute written after the tag name. */
+/** The attribute set to `value`: its value replaced in the quotes it has, or it is written after the tag name. */
 export function attrSplice(t: XmlTokens, el: number, name: string, value: string): XmlSplice {
   const a = attrAt(t, el, name);
-  if (a !== null) return { from: a.from, to: a.to, text: escapeAttr(value) };
+  if (a !== null) {
+    const quote = t.source.charAt(a.from - 1) === "'" ? "'" : '"';
+    return { from: a.from, to: a.to, text: escapeAttribute(value, quote) };
+  }
   const at = t.nameEnd[el] ?? 0;
-  return { from: at, to: at, text: ` ${name}="${escapeAttr(value)}"` };
+  return { from: at, to: at, text: ` ${name}="${escapeAttribute(value)}"` };
 }
 
 /** The attribute and the space before it removed; null when the element has none. */
