@@ -19,6 +19,7 @@ describe("a printed sum that does not work out", () => {
     ["She got 12/15 = 85% of them right", "12/15 = 80%, not 85%"],
     ["£120 − 10% = £110", "£120 − 10% = £108, not £110"],
     ["£1.2m × 3 = £3.9m", "£1.2m × 3 = £3.6, not £3.9"],
+    ["Margin. A 10% margin on the £77,100 total is £7,420.", "10% margin on the £77,100 total = £7,710, not £7,420"],
     ["= 3 x 45 = 145", "3 x 45 = 135, not 145"],
   ])("%s", (text, wrong) => {
     expect(said(text)).toEqual([wrong]);
@@ -36,6 +37,7 @@ describe("no sum that is wrong", () => {
     ["names things by number: Phases 1 + 2 = 12 weeks; Level 3 + 4 = 40 points"],
     ["is a formula or a code: 2a + 3 = 7; y = 2x + 3 = 7; x + 3 × 4 = 20; A4 + 3 = 9; v1.2 + 3 = 5; 1/2 = 13 mm; 1/31/12 = 2; √16 + 2 = 6"],
     ["is a clock's: 9.45 + 0.30 = 10.15; 3 + 4 May = 2 days"],
+    ["tells the figure with its share or less it, or another thing: a 10% rise on £400 is £440; a 25% discount on £400 is £300; a 2% fee on £400 is £25 at least"],
     ["goes on: 2 + 3 = 5 × 4 = 20; 17 ÷ 5 = 3 r 2; 2 x 4 = 38 × 89 mm; 1 + 1 = 3"],
   ])("%s", (text) => {
     expect(said(text)).toEqual([]);

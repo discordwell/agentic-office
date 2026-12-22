@@ -26,6 +26,8 @@ export interface SumIn {
   /** What stands before it and after it. */
   readonly before: string;
   readonly after: string;
+  /** "A 10% margin on £400 is £40": the result may be the share, or the figure with it or less it. */
+  readonly on: boolean;
 }
 
 const S = "[ \\u00a0\\u202f\\u2009]";
@@ -44,6 +46,12 @@ const RESULT = `(?<result>[-−]?${FIGURE})${END}`;
 const SUM = new RegExp(`(?<sum>\\(*${TERM}\\)*(?:${SIGN}\\(*${TERM}\\)*)+)${S}*=${S}*${RESULT}`, "gu");
 const SHARE = new RegExp(
   `(?<sum>(?<share>${DIGITS}${S}?%)${S}(?:of|von|de|di|van|av|af|z)${S}(?:the${S})?(?<of>${TERM}))${S}*(?:=|(?:is|are|ist|sind|est|es|è|är|er)(?!\\p{L}))${S}*${RESULT}`,
+  "gu",
+);
+
+/** "A 10% margin on the £77,100 total is £7,710". */
+const SHARE_ON = new RegExp(
+  `(?<sum>(?<share>${DIGITS}${S}?%)(?:${S}\\p{L}+){1,2}${S}(?:on|auf|sur|sobre|su|på|op|na)${S}(?:the${S})?(?<of>${TERM}))${S}*(?:=|(?:is|are|equals|comes to|amounts to|would be|ist|sind|est|es|è|är|er)(?!\\p{L}))${S}*${RESULT}`,
   "gu",
 );
 
@@ -123,16 +131,18 @@ function closed(sum: string): string {
 /** Each sum the text prints with its result. */
 export function sumsIn(text: string): SumIn[] {
   if (!/\d/u.test(text) || !/[=%]/u.test(text)) return [];
-  const found = (m: RegExpExecArray, parts: (sum: string) => Part[] | null): SumIn[] => {
+  const found = (m: RegExpExecArray, parts: (sum: string) => Part[] | null, on = false): SumIn[] => {
     const [written = "", result = ""] = [m.groups?.["sum"], m.groups?.["result"]];
     const sum = closed(written);
     const [at, after] = [m.index + written.length - sum.length, text.slice(m.index + m[0].length)];
     const read = parts(sum);
     const words = /^(?:[ \u00a0]?\p{L}[\p{L}²³/]*)?/u.exec(after)?.[0] ?? "";
-    return read === null ? [] : [{ at, sum: sum.trim(), result: result.trim(), parts: read, shows: termOf(result, words), before: text.slice(0, at), after }];
+    return read === null ? [] : [{ at, sum: sum.trim(), result: result.trim(), parts: read, shows: termOf(result, words), before: text.slice(0, at), after, on }];
   };
+  const share = (m: RegExpExecArray): Part[] => [termOf(m.groups?.["share"] ?? ""), "×", termOf(m.groups?.["of"] ?? "")];
   return [
     ...[...text.matchAll(SUM)].flatMap((m) => found(m, partsOf)),
-    ...[...text.matchAll(SHARE)].flatMap((m) => found(m, () => [termOf(m.groups?.["share"] ?? ""), "×", termOf(m.groups?.["of"] ?? "")])),
+    ...[...text.matchAll(SHARE)].flatMap((m) => found(m, () => share(m))),
+    ...[...text.matchAll(SHARE_ON)].flatMap((m) => found(m, () => share(m), true)),
   ];
 }

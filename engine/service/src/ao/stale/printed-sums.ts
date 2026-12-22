@@ -61,6 +61,8 @@ const picksOf = (terms: readonly Term[]): Map<Term, Way>[] =>
   );
 
 const HAIR = 1e-9;
+/** A result further off than this share is no slip in reckoning: the words mean something else. */
+const NEAR = 0.25;
 /** How far off, as a share of it, a result may be that comes of rounded figures, and one that ends in noughts. */
 const [OF_ROUNDED, ROUND] = [0.01, 0.005];
 
@@ -153,6 +155,13 @@ function inForm(made: number, { result, shows, sum }: SumIn): string {
 /** A figure that can hold a raised digit set flat: 102 for 10², 1.12 for a square under a root whose sign is lost. */
 const mayBePower = (t: Term): boolean => t.money === "" && t.unit.length < 3 && /\d[.,]?\d*[23]$|^10\d$/u.test(t.digits);
 
+/** Whether "a 10% margin on £400 is …" tells the share after all: near what it makes, and not the £400 with it or less it. */
+function toldShare({ parts, shows }: SumIn, made: number): boolean {
+  const base = termsOf(parts)[1]?.ways[0]?.v ?? 0;
+  const near = Math.abs((shows.ways[0]?.v ?? 0) / made - 1) < NEAR;
+  return near && ![base + made, base - made].some((v) => fits(shows, v, 0));
+}
+
 /** Each printed sum of the text that does not work out; `flat`: its raised digits are set like any other. */
 export function wrongSumsIn(text: string, flat = false): Wrong[] {
   return sumsIn(text).flatMap((s): Wrong[] => {
@@ -165,7 +174,7 @@ export function wrongSumsIn(text: string, flat = false): Wrong[] {
       return v === null || !Number.isFinite(v) || (pick !== undefined && fits(s.shows, v, spread(s.parts, pick, v))) || turned(s, terms, v);
     });
     const [first] = made;
-    return right || first === undefined || first === null
+    return right || first === undefined || first === null || (s.on && !toldShare(s, first))
       ? []
       : [{ at: s.at, sum: s.sum, shows: s.result, makes: inForm(first, s) }];
   });
