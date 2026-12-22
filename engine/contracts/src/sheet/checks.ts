@@ -247,7 +247,7 @@ export function sheetStatementText(s: SheetStatement): string {
 function packageText(s: PackageStatement): string {
   switch (s.kind) {
     case "package.cell_order":
-      return `${s.part}: the cell ${s.at} is out of row or column order`;
+      return `${s.part}: ${s.at.startsWith("row") ? s.at : `the cell ${s.at}`} is out of row or column order`;
     case "package.index_out_of_range":
       return `${s.part}: ${s.at} names ${s.index} index ${s.value}, which the workbook does not define`;
     case "package.shared_formula_orphan":

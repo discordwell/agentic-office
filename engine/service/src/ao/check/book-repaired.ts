@@ -19,7 +19,7 @@ const some = (xs: readonly string[]): string => {
   return more > 0 ? `${last.join(", ")} and ${more} more` : last.length < 2 ? last.join("") : `${last.slice(0, -1).join(", ")} and ${last.at(-1) ?? ""}`;
 };
 const on = (s: SheetModel, cells: readonly string[]): string => `sheet "${s.name}", ${some(cells)}`;
-const finding = (key: string, at: string, seen: string, fix: string): Finding => ({ key: `repaired ${key}`, at, seen, fix, rank: 1 });
+const finding = (key: string, at: string, seen: string, fix: string): Finding => ({ key: `repaired ${key}`, at, seen, fix, rank: 0 });
 const crossed = (a: Area, b: Area): Area | null => {
   const [top, bottom] = [Math.max(a.top, b.top), Math.min(a.bottom, b.bottom)];
   const [left, right] = [Math.max(a.left, b.left), Math.min(a.right, b.right)];
@@ -155,15 +155,18 @@ function formulas(s: SheetModel): Finding[] {
 const LONGEST = 31;
 function sheetNamed(s: SheetModel): Finding[] {
   const marks = /[[\]:*?/\\]/u.exec(s.name)?.[0] ?? (/^'|'$/u.test(s.name) ? "'" : null);
-  const why = s.name.length > LONGEST ? `has ${s.name.length} characters, and Excel takes ${LONGEST}` : marks === null ? null : `has a ${marks} in it, which Excel takes in no sheet's name`;
+  const why = s.name.trim() === "" ? "is empty" : s.name.length > LONGEST ? `has ${s.name.length} characters, and Excel takes ${LONGEST}` : marks === null ? null : `has a ${marks} in it, which Excel takes in no sheet's name`;
   return why === null ? [] : [finding(`sheet ${s.name}`, `sheet "${s.name}"`, `its name ${why}, so it is renamed as the file opens`, "Give it another name, in the formulas that name it too")];
 }
 
+/** What Excel takes for a name: a letter, _ or \\ first, then letters, figures, dots and _. */
+const NAME = /^[\p{L}_\\][\p{L}\p{M}\p{N}._\\?]*$/u;
+
 function named(m: WorkbookModel): Finding[] {
   const tables = m.sheets.flatMap((s) => s.tables.filter((t) => asCell(t.name)).map((t) => ({ at: on(s, [a1(t.range)]), what: "the table", name: t.name })));
-  const names = m.names.flatMap((n) => (n.builtin === null && !n.hidden && (/\s|^\d/u.test(n.name) || asCell(n.name)) ? [{ at: "the workbook's names", what: "the name", name: n.name }] : []));
+  const names = m.names.flatMap((n) => (n.builtin === null && !n.hidden && (!NAME.test(n.name) || asCell(n.name)) ? [{ at: "the workbook's names", what: "the name", name: n.name }] : []));
   return [...tables, ...names].map(({ at, what, name }) =>
-    finding(`name ${name}`, at, `${what} "${name}" ${asCell(name) ? "reads as a cell" : "holds a space or starts with a digit"}, and Excel repairs the file over it`, `Call it ${asCell(name) ? `${name}_` : name.trim().replace(/\s+/gu, "_").replace(/^(?=\d)/u, "_")} or the like, in the formulas that name it too`),
+    finding(`name ${name}`, at, `${what} "${name}" ${asCell(name) ? "reads as a cell" : /\s|^\d/u.test(name) ? "holds a space or starts with a digit" : "holds a mark that no name may"}, and Excel repairs the file over it`, `Call it ${asCell(name) ? `${name}_` : name.trim().replace(/[^\p{L}\p{M}\p{N}._]+/gu, "_").replace(/^(?=[\d.])/u, "_")} or the like, in the formulas that name it too`),
   );
 }
 
