@@ -1,6 +1,7 @@
 // A block off the spine is moved: a delete and an insert when an insert can rebuild it, else refused.
 import type { ProjectedBlock } from "@agentic-office/contracts";
 import { atomText } from "@agentic-office/contracts/marks";
+import { increasing } from "../../../core/compare/align.ts";
 import type { AnchorId } from "@agentic-office/types";
 import type { Anchored, BaseEntry, BaseView } from "./base.ts";
 import { FACTS } from "./block.ts";
@@ -137,6 +138,29 @@ function unmoved(view: BaseView, seq: Seq, k: number, e: Entry, b: BaseEntry): U
 /** Whether a line's block is a table cell's paragraph, taken out of its row (seq.ts outOfCell). */
 const ofCell = (b: BaseEntry): boolean => "text" in b.block && b.block.inCell !== null;
 
+function goes(seq: Seq, e: Entry, b: BaseEntry, out: Sink): void {
+  e.base = null;
+  e.moved = true;
+  e.from = b;
+  seq.movedAway.add(b.anchor);
+  out.notes.push({ note: "moved_as_delete_insert", at: e.line.at });
+}
+
+/**
+ * Of the lines given their blocks between two others' (repair.ts), in file order, those whose blocks stand in another
+ * order there: each moves as a line with its anchor does, or is a new line where no save can move it.
+ */
+export function moveCrossed(view: BaseView, seq: Seq, given: readonly Entry[], out: Sink): void {
+  const order = given.flatMap((e, k): [number, number][] => (e.base === null ? [] : [[k, e.base.order]]));
+  const kept = new Set(increasing(order).map(([k]) => k));
+  given.forEach((e, k) => {
+    const b = e.base;
+    if (b === null || kept.has(k)) return;
+    if (unmoved(view, seq, seq.entries.indexOf(e), e, b) === null) goes(seq, e, b, out);
+    else e.base = null;
+  });
+}
+
 /** The spine check: blocks off the longest run in order moved, rebuilt as a delete and an insert, or refused. */
 export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
   const pairs = seq.entries
@@ -184,11 +208,12 @@ export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
     const b = e.base;
     const no = unmoved(view, seq, k, e, b);
     if (no === null) {
+      goes(seq, e, b, out);
+      return;
+    }
+    // One that is the block's by its words alone is a new line instead, and the block's own is gone.
+    if (e.again === true) {
       e.base = null;
-      e.moved = true;
-      e.from = b;
-      seq.movedAway.add(b.anchor);
-      out.notes.push({ note: "moved_as_delete_insert", at: e.line.at });
       return;
     }
     e.refused = true;

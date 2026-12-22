@@ -47,6 +47,8 @@ export interface ReadDoc extends DocSave {
   readonly lettered: FolderDiff["lettered"];
   /** The new headings whose typed number is their list's (diff/heading-number.ts). */
   readonly headed: FolderDiff["headed"];
+  /** The blocks of the lines with no anchor that are read as them (diff/typed-again.ts, repair.ts). */
+  readonly given: FolderDiff["given"];
 }
 
 /**
@@ -142,5 +144,6 @@ async function readFolder(st: SessionState, d: DocFolder, apart: boolean): Promi
     outlined: diff.outlined,
     lettered: diff.lettered,
     headed: diff.headed,
+    given: diff.given,
   };
 }

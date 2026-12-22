@@ -450,7 +450,9 @@ export type FolderNote =
         /** The new line under a new table was given the space above that the table's foot would else lack. */
         | "table_spaced"
         /** The empty paragraph between two tables, at its line in the base, stayed though its line was deleted. */
-        | "apart_kept";
+        | "apart_kept"
+        /** A table's own line, at its line in the base, stayed though the agent left it out, since rows of it stay. */
+        | "table_line_back";
       readonly at: LineAt;
     }
   /** New words took the core's marks. */
@@ -629,6 +631,7 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
       "table_last",
       "table_spaced",
       "apart_kept",
+      "table_line_back",
     ]),
     at: LineAtSchema,
   }),

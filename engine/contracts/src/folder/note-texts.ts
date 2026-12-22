@@ -99,6 +99,8 @@ export const OTHER_NOTES: {
   table_spaced: "the new line under the new table has space above it, to stand off the table",
   apart_kept:
     "the empty paragraph between two tables stays, since Word joins two tables that touch into one",
+  table_line_back:
+    "the table's own ⟦table⟧ line, left out, stays with its look, since rows of the table stay: to delete a table, leave out its rows with it",
   renumbered: "this save changed the number of this item, and of any that follow it in its list",
   look_taken: "the new line took look words its line did not write, from the lines beside it",
   left_pointing:

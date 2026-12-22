@@ -64,12 +64,12 @@ export const replacedTables = (read: ReadDoc): AnchorId[] =>
   });
 
 /**
- * The body's empty last paragraph, and the empty one between two tables, that the agent deleted and the save kept
- * (last_kept, apart_kept), whose lines the agent lacks.
+ * The body's empty last paragraph, the empty one between two tables, and a table's own line, that the agent left out and
+ * the save kept (last_kept, apart_kept, table_line_back), whose lines the agent lacks.
  */
 export const keptLast = (read: ReadDoc): string[] =>
   read.notes.flatMap((n) =>
-    n.note !== "last_kept" && n.note !== "apart_kept"
+    n.note !== "last_kept" && n.note !== "apart_kept" && n.note !== "table_line_back"
       ? []
       : [...read.doc.base.blocks.values()].flatMap((b) =>
           b.at.file === n.at.file && b.at.line === n.at.line ? [b.block.anchor] : [],

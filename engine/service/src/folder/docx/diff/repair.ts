@@ -9,8 +9,10 @@ import { tokensMatchText } from "@agentic-office/contracts/marks";
 import type { Anchored, BaseEntry, BaseView } from "./base.ts";
 import { isNewTableLine } from "./apart.ts";
 import { lineText } from "./line.ts";
+import { moveCrossed } from "./moves.ts";
 import { problem } from "./problems.ts";
 import type { Entry, Seq, Sink } from "./seq.ts";
+import { dressed } from "./typed-again.ts";
 
 /** How alike a retyped line must be to get its anchor back: a guess, not a measured bar. */
 export const RESTORE_AT = 0.5;
@@ -125,6 +127,7 @@ function pairGap(gap: Gap, out: Sink): AnchorId[] {
       taken.add(line);
       taken.add(s.block);
       line.base = s.block;
+      line.line = dressed(line.line, s.block.line);
       out.notes.push({ note: "anchor_restored", at: line.line.at });
       continue;
     }
@@ -158,7 +161,9 @@ export function repairAnchors(view: BaseView, seq: Seq, out: Sink): BaseEntry[] 
     ...seq.spared,
     ...seq.entries.flatMap((e) => (e.base === null ? [] : [e.base.anchor])),
   ]);
+  const unnamed = seq.entries.filter((e) => e.base === null);
   const spared = gapsOf(view, seq, present).flatMap((gap) => pairGap(gap, out));
+  moveCrossed(view, seq, unnamed.filter((e) => e.base !== null), out);
   const kept = new Set([
     ...spared,
     ...seq.spared,

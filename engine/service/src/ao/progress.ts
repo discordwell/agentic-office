@@ -62,24 +62,29 @@ export const LONG_SAVE_LINES = 1500;
 const ANCHORED = /^\{([0-9a-z]{6})\}/u;
 const isBody = (path: string): boolean => path === "body.md" || path.startsWith("body/");
 
+/** A line without its anchor and the look words in [ ], so that one typed again is known by its words. */
+const bare = (line: string): string =>
+  line
+    .replace(ANCHORED, "")
+    .replace(/(^\s*|\| )(?:\[[^\]]*\] ?)+(?!\()/gu, "$1")
+    .trim();
+
 /**
- * True when the folder's body files now hold under half of the anchored lines they were laid out with: the source's
- * files were emptied, not edited.
+ * True when the folder's body files now hold under half of the anchored lines they were laid out with, by their anchors
+ * or by their words: the source's files were emptied, not edited nor typed again.
  */
 export function mostTaken(
   base: ReadonlyMap<string, string>,
   now: ReadonlyMap<string, string>,
 ): boolean {
-  const anchors = (files: ReadonlyMap<string, string>): Set<string> =>
-    new Set(
-      [...files]
-        .filter(([path]) => isBody(path))
-        .flatMap(([, text]) => text.split("\n").flatMap((l) => ANCHORED.exec(l)?.[1] ?? [])),
-    );
-  const had = anchors(base);
-  const left = anchors(now);
-  const kept = [...had].filter((a) => left.has(a)).length;
-  return had.size >= 8 && kept * 2 < had.size;
+  const lines = (files: ReadonlyMap<string, string>): string[] =>
+    [...files].filter(([path]) => isBody(path)).flatMap(([, text]) => text.split("\n"));
+  const anchorOf = (line: string): string => ANCHORED.exec(line)?.[1] ?? "";
+  const had = lines(base).filter((l) => anchorOf(l) !== "");
+  const left = lines(now);
+  const [anchors, words] = [new Set(left.map(anchorOf)), new Set(left.map(bare))];
+  const kept = had.filter((l) => anchors.has(anchorOf(l)) || (bare(l) !== "" && words.has(bare(l))));
+  return had.length >= 8 && kept.length * 2 < had.length;
 }
 
 /** The lines that differ between the folder's files as laid out and as they are now, edited files only. */

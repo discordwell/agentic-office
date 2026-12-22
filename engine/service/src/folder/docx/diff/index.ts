@@ -34,7 +34,8 @@ import { checkedLinks } from "./link-check.ts";
 import { readHeadingNumbers, type Headed } from "./heading-number.ts";
 import { readLists } from "./lists.ts";
 import { checkSpine } from "./moves.ts";
-import { checkAnchors, seqOf, type Seq } from "./seq.ts";
+import { tableLinesBack } from "./table-lines-back.ts";
+import { checkAnchors, seqOf, type Entry, type Seq } from "./seq.ts";
 import { holdSources } from "./sources.ts";
 import { readStyles } from "./given.ts";
 import { movedLooks, readLooks } from "./looks.ts";
@@ -48,6 +49,7 @@ import { readOutlines, type Outlined } from "./outline.ts";
 import { quoteKinds, typeQuotes } from "./quotes.ts";
 import { HEADER_FOOTER_FILE, NOTES_FILE } from "../parse/file.ts";
 import type { TableKeep } from "./table-keep.ts";
+import { typedAgain } from "./typed-again.ts";
 import { closeBreaks } from "./typed-breaks.ts";
 import { walkSeq } from "./walk.ts";
 
@@ -93,6 +95,8 @@ export interface FolderDiff {
   readonly lettered: ReadonlyMap<string, readonly InlineToken[]>;
   /** The new headings whose typed number is read as their list's, by "file:line" (heading-number.ts). */
   readonly headed: Headed;
+  /** The blocks of the lines typed with no anchor that are read as them, moved ones too, by "file:line". */
+  readonly given: ReadonlyMap<string, AnchorId>;
 }
 
 /**
@@ -173,6 +177,8 @@ export function diffFolder(
     const seq = seqOf(view, group, now, parsed);
     seqs.push(seq);
     checkAnchors(view, seq, into);
+    if (group === "body") typedAgain(view, seq, into);
+    tableLinesBack(view, seq, into);
     readPlacements(view, seq, into, owning);
     if (lists) readHandNumbered(seq, lettered);
     if (lists) readHeadingNumbers(seq, "words", headed);
@@ -184,7 +190,12 @@ export function diffFolder(
     if (sw.expressible.has("set_box")) boxLines(seq, into);
     if (sw.expressible.has("set_alt")) altLines(seq, into);
     checkSpine(view, seq, into);
-    const deleted = repairAnchors(view, seq, into);
+    const unread = seq.entries.filter((e) => e.base === null);
+    const missing = repairAnchors(view, seq, into);
+    // The rows whose anchors the line above gave back may be of a table whose line the agent left out too.
+    const back = tableLinesBack(view, seq, into);
+    readLooks({ ...seq, entries: [...back, ...unread.filter((e) => e.base !== null)] });
+    const deleted = missing.filter((b) => !back.some((e) => e.base === b));
     if (lists) readKinds(seq, into);
     places.add(view, seq, parsed);
     if (quotes !== null) typeQuotes(view, seq, quotes, into);
@@ -236,5 +247,13 @@ export function diffFolder(
     outlined: outlinedLines,
     lettered,
     headed,
+    given: new Map(seqs.flatMap((seq) => seq.entries.flatMap(givenBack))),
   };
 }
+
+const givenBack = ({ line, base, from, refused }: Entry): [string, AnchorId][] => {
+  const b = base ?? from;
+  return line.anchor !== "new" || b === undefined || refused
+    ? []
+    : [[`${line.at.file}:${line.at.line}`, b.anchor]];
+};

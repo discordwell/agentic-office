@@ -221,6 +221,7 @@ const UNSAID = [
   "table_apart",
   "table_last",
   "apart_kept",
+  "table_line_back",
 ] as const;
 
 /** One line for each kind of those notes, naming its lines; a moved line's is tracked only in a tracked save. */

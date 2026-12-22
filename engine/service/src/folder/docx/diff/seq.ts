@@ -29,6 +29,8 @@ export interface Entry {
   refused: boolean;
   /** A moved line turned into a new one, which no dropped anchor is paired with. */
   moved: boolean;
+  /** The line is `base`'s by its words alone: it was typed again with no anchor (typed-again.ts). */
+  again?: true;
   /** A moved line's block, whose list and look its new block takes (walk.ts). */
   from?: BaseEntry;
   /** An item line's kind as written: "1. " or a typed number is a numbered item, any other a bulleted one. */
