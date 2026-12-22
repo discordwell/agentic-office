@@ -90,7 +90,7 @@ export async function pdfReadOf(
     draft: o.doc.draft,
     changedSinceBase: o.doc.changedSinceBase,
     arm: armOf(s, o.doc),
-    budgetChars: PDF_BUDGET,
+    budgetChars: s.deps.policy.wholeRead === true ? Number.POSITIVE_INFINITY : PDF_BUDGET,
     render,
   });
   if (!r.ok) return refuse(s, o.doc, call, "pdf.read", r.refusal, { ...o.value });

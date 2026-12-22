@@ -92,7 +92,9 @@ export function fit(
 ): Window {
   const whole = (k: number): PdfProjection =>
     w.make(w.pages.slice(0, k), skip, null, w.after(w.pages.slice(k)));
-  const best = search(w.min, w.pages.length, whole, ctx);
+  // Without a budget every page fits, and no smaller window is tried.
+  const least = Number.isFinite(ctx.budgetChars) ? w.min : w.pages.length;
+  const best = search(least, w.pages.length, whole, ctx);
   if (best !== null) return best;
   const first = w.pages[0];
   const units =

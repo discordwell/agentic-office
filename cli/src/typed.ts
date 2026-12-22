@@ -110,7 +110,7 @@ export interface TypedTurn<S> {
  * A folder's turn: the format's session over the file's door and side store. Its close keeps the file's version, the
  * one the next turn goes on from, the seed (ao look counts its pages beside the file's), and each version ao undo can
  * go back to. `folder`: a workbook folder's own policy, the command's time for each evaluation, no widening of text
- * columns, and a save as one batch; a deck folder's, every slide and look flag in one read.
+ * columns, and a save as one batch; a deck folder's, every slide and look flag in one read, and a PDF folder's, every page.
  */
 export function openTypedTurn<S extends { closeTurn(why: "end_of_turn"): Promise<unknown> }>(
   p: Paths,
