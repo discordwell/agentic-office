@@ -8,6 +8,7 @@ import {
   lineTail,
   noBoxWhy,
   pieceHeadOf,
+  plainOf,
   SIZES_KEY,
   splitList,
   STACK_LINES,
@@ -59,11 +60,12 @@ export function headOf(s: string): HeadNode {
     const v = part.slice(key.length + 1).trim();
     return /^".*"$/u.test(v) ? v.slice(1, -1) : v;
   };
+  const section = quoted("section");
   return {
     anchor,
     number: number === undefined ? null : Number(number),
     layout: quoted("layout"),
-    section: quoted("section"),
+    section: section === null ? null : plainOf(lineTail(section)),
     hidden: parts.some((x) => x.trim() === "hidden"),
     others: parts
       .slice(1)

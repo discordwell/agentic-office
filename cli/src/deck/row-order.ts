@@ -2,6 +2,7 @@
 // the row above it in its new order, or before the first row that keeps its place, so the others keep theirs. A moved
 // row keeps its cells, their words, fills and all, as the engine moves the row whole; only a table's marked header is a
 // place, whose look the row now first takes, and the receipt says which row that is.
+import { matchText } from "@agentic-office/contracts/marks";
 import type { CellNode, PieceNode, RowNode } from "@agentic-office/service/ao/deck";
 import { change, q, type Change } from "./change.ts";
 import { kindOf } from "./facts.ts";
@@ -72,7 +73,7 @@ export function rowMoves(c: OrderCtx, base: readonly RowNode[], now: readonly Ro
         { file: c.file, line: row.line },
         `row moved ${where} the row of ${q(ref.text)}: ${words(row)}${i === saidBy ? crowned : ""}`,
         "deck.table",
-        { moveRow: cell.anchor, [where]: ref.anchor, expect: cell.text.split(" ¶ ").join(" ") },
+        { moveRow: cell.anchor, [where]: ref.anchor, expect: matchText(cell.text.split(" ¶ ").join(" ")) },
         [cell.anchor],
         c.slide,
       ),

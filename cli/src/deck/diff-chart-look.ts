@@ -9,7 +9,7 @@ import {
   axisRangeOf,
   LEGEND_WORDS,
   legendWords,
-  nbsp,
+  plainOf,
   STACK_LINES,
   type ChartNode,
   type SeriesNode,
@@ -109,7 +109,7 @@ function colourAsks(
       });
       return [];
     }
-    return [{ series: nbsp(s.name), colour, line: s.line }];
+    return [{ series: plainOf(s.name), colour, line: s.line }];
   });
 }
 

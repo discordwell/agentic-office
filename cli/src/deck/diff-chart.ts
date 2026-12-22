@@ -7,6 +7,8 @@ import {
   EMPTY_POINT,
   formatsOf,
   nbsp,
+  oneLine,
+  plainOf,
   type ChartNode,
   type SeriesNode,
 } from "@agentic-office/service/ao/deck";
@@ -305,19 +307,19 @@ function seriesOps(
         at: { file: c.file, line: s.line },
         why: `${q(n.bad)} is not a number: write each value as a number, with its sign or separators if you like`,
       });
-    else sent.push({ name: nbsp(s.name), values: n.values });
+    else sent.push({ name: plainOf(s.name), values: n.values });
   });
   const kept = new Set(now.series.map((s, i) => pairOf(base, now, s, i)?.name));
-  const remove = base.series.filter((b) => !kept.has(b.name)).map((b) => nbsp(b.name));
+  const remove = base.series.filter((b) => !kept.has(b.name)).map((b) => plainOf(b.name));
   if (sent.length === 0 && remove.length === 0 && format === null) return;
-  const categories = catsChanged ? { categories: now.categories?.list ?? [] } : {};
+  const categories = catsChanged ? { categories: (now.categories?.list ?? []).map(plainOf) } : {};
   const what = [
     ...(catsChanged ? [`categories set to ${(now.categories?.list ?? []).join(" · ")}`] : []),
     ...sent.map(
       (s) =>
-        `series "${s.name}" set to ${s.values.map((v) => (v === null ? "(empty)" : String(v))).join(" · ")}`,
+        `series "${oneLine(s.name)}" set to ${s.values.map((v) => (v === null ? "(empty)" : String(v))).join(" · ")}`,
     ),
-    ...remove.map((r) => `series "${r}" removed`),
+    ...remove.map((r) => `series "${oneLine(r)}" removed`),
     ...(format === null ? [] : [`number format set to ${format}`]),
   ].join("; ");
   const data = sent.length > 0 || remove.length > 0;

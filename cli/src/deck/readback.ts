@@ -5,7 +5,8 @@
 // number format and the line that sets it.
 import {
   allPieces,
-  nbsp,
+  oneLine,
+  plainOf,
   parseSlide,
   type ChartNode,
   type SlideDoc,
@@ -87,10 +88,10 @@ export function chartReadback(
     // A format the same save set is the agent's own: a sign it adds is not named, a sign written and not drawn is.
     const asked = "numberFormat" in c.op;
     for (const sent of series as { name: string; values: (number | null)[] }[]) {
-      const drawn = chart?.series.find((x) => nbsp(x.name) === sent.name);
+      const drawn = chart?.series.find((x) => plainOf(x.name) === sent.name);
       if (chart === null || drawn === undefined) continue;
       const pct = hundredths(chart, drawn);
-      const typed = wrote?.series.find((x) => nbsp(x.name) === sent.name)?.values ?? [];
+      const typed = wrote?.series.find((x) => plainOf(x.name) === sent.name)?.values ?? [];
       // Each value as written, read in the code the chart now draws in, as a reader of both lines reads them.
       const meant =
         typed.length === sent.values.length ? typed.map((v) => valueOf(v, pct)) : sent.values;
@@ -102,7 +103,7 @@ export function chartReadback(
       const signed = typed.every(kept);
       if (!same || !signed)
         out.push(
-          `- ${s.file} {${c.op.chart}} series "${sent.name}": written as ${sent.values.map((v) => (v === null ? "(empty)" : String(v))).join(" · ")}, drawn as ${drawn.values.join(" · ")} ${formatWords(s.file, chart)}`,
+          `- ${s.file} {${c.op.chart}} series "${oneLine(sent.name)}": written as ${sent.values.map((v) => (v === null ? "(empty)" : String(v))).join(" · ")}, drawn as ${drawn.values.join(" · ")} ${formatWords(s.file, chart)}`,
         );
     }
   }

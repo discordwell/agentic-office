@@ -307,7 +307,7 @@ export function slideHeadLine(s: FolderSlide): string {
   return [
     `# {${s.anchor}} slide ${s.number}`,
     `layout "${s.layout}"`,
-    ...(s.section === null ? [] : [`section "${s.section}"`]),
+    ...(s.section === null ? [] : [`section "${oneLine(s.section)}"`]),
     ...(s.hidden ? ["hidden"] : []),
     ...(s.transition === null ? [] : [`transition ${s.transition}`]),
     ...(s.hidesMaster === true ? [HIDES_MASTER] : []),

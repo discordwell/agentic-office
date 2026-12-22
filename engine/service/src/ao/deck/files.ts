@@ -45,7 +45,7 @@ export function deckText(x: FolderDeck): string {
   ];
   let section: string | null = null;
   for (const s of x.slides) {
-    if (s.section !== null && s.section !== section) lines.push(`## section "${s.section}"`);
+    if (s.section !== null && s.section !== section) lines.push(`## section "${oneLine(s.section)}"`);
     section = s.section;
     const line = x.lines.find((l) => l.anchor === s.anchor);
     const title = line?.title ?? null;

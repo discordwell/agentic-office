@@ -5,6 +5,7 @@ import {
   allPieces,
   axisRangeOf,
   legendWords,
+  plainOf,
   STACK_LINES,
   type SlideDoc,
 } from "@agentic-office/service/ao/deck";
@@ -37,7 +38,7 @@ export function chartLookUnheld(disk: SlideDoc, c: Change): string | null {
     return has.some((v) => typeof pt !== "number" || v === undefined || Math.abs(v - pt) > 0.005);
   });
   const offColour = listOf(c.op.seriesColours).some((s) => {
-    const series = chart.series.find((x) => x.name === field(s, "series"));
+    const series = chart.series.find((x) => plainOf(x.name) === field(s, "series"));
     return series?.colour?.toUpperCase() !== String(field(s, "colour")).toUpperCase();
   });
   const axis: unknown = c.op.valueAxis;
