@@ -2,7 +2,8 @@
 // pieces that take one another's place by clicks, a line whose letters stay clear of a bar; and the same pieces where
 // they do run over one another. A part of customXml holds whatever XML its program wrote.
 import { afterEach, describe, expect, it } from "vitest";
-import { box, type GAnim, type GPiece } from "@agentic-office/bench/generator/pptx";
+import { box, type GAnim, type GPiece, type GSlide } from "@agentic-office/bench/generator/pptx";
+import type { DeckModel } from "@agentic-office/service/core/pml";
 import type { PartName } from "@agentic-office/types";
 import { runAo } from "./cli.ts";
 import { partsRewritten } from "./testing/decks.ts";
@@ -33,6 +34,13 @@ const card = (name: string, y: number, h: number, heading: string): GPiece => ({
 const deck = (pieces: readonly GPiece[], animate: readonly GAnim[] = []): Uint8Array =>
   smallDeck("Ferry", [{ layout: "Title Only", pieces: [titleOf("Crossings"), ...pieces], animate }]);
 
+/** The pieces on a slide whose layout draws a grey shape of this geometry at x 1, y 3, 4 in wide and 1.5 in high. */
+const onPanel = (geom: string, pieces: readonly GPiece[], fill = '<a:solidFill><a:srgbClr val="E7E6E6"/></a:solidFill>'): Uint8Array => {
+  const panel = `<p:sp><p:nvSpPr><p:cNvPr id="880" name="Panel"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="914400" y="2743200"/><a:ext cx="3657600" cy="1371600"/></a:xfrm><a:prstGeom prst="${geom}"><a:avLst/></a:prstGeom>${fill}</p:spPr></p:sp>`;
+  const own = (d: DeckModel): PartName[] => d.masters.flatMap((m) => m.layouts.filter((l) => l.name === "Title Only").map((l) => l.part));
+  return partsRewritten(deck(pieces), own, (xml) => xml.replace("</p:spTree>", `${panel}</p:spTree>`));
+};
+
 describe("ao check on pieces that stand on one another", () => {
   it("leaves words on a card with a heading of its own, and names them where they run over the heading or off the card", async () => {
     const on = (y: number): Promise<string[]> => findings(deck([card("Morning", 2, 1.5, "Morning"), words("Times", [1.2, y, 3], "Six, eight and ten")]));
@@ -50,13 +58,39 @@ describe("ao check on pieces that stand on one another", () => {
   });
 
   it("leaves words on a panel of the layout, and names a line that runs off it", async () => {
-    const panel = `<p:sp><p:nvSpPr><p:cNvPr id="880" name="Panel"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="914400" y="2743200"/><a:ext cx="3657600" cy="1371600"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="E7E6E6"/></a:solidFill></p:spPr></p:sp>`;
-    const on = (at: readonly [number, number, number], text: string): Promise<string[]> =>
-      findings(partsRewritten(deck([words("Times", at, text, FILL)]), (d) => d.masters.flatMap((m) => m.layouts.filter((l) => l.name === "Title Only").map((l) => l.part)), (xml) => xml.replace("</p:spTree>", `${panel}</p:spTree>`)));
+    const on = (at: readonly [number, number, number], text: string): Promise<string[]> => findings(onPanel("rect", [words("Times", at, text, FILL)]));
     expect(await on([1.2, 3.4, 3], "Six, eight and ten")).toEqual([]);
     expect(await on([3.4, 3.4, 6], "Six, eight and ten from the north quay")).toEqual([
       expect.stringMatching(/^- slide 1, text box "Six, eight and ten from the north quay": its words run over the layout's shape/u),
     ]);
+  });
+
+  it("leaves words beside the slant of a layout's corner, and names them where they run over it", async () => {
+    const on = (x: number, y: number): Promise<string[]> => findings(onPanel("rtTriangle", [words("Times", [x, y, 3], "Six, eight and ten", FILL)]));
+    expect(await on(3.4, 3)).toEqual([]);
+    expect(await on(3, 4)).toEqual([expect.stringMatching(/^- slide 1, text box "Six, eight and ten": its words run over the layout's shape/u)]);
+  });
+
+  it("leaves words that run over a layout's shape where a filled piece of the slide covers it", async () => {
+    const long = words("Times", [3.4, 3.4, 6], "Six, eight and ten from the north quay");
+    expect(await findings(onPanel("rect", [{ ...card("Band", 2.9, 1.8, ""), box: box(0.8, 2.9, 9, 1.8) }, long]))).toEqual([]);
+  });
+
+  it("leaves words over a layout's shape that has no edge to run over: one that fades out, or that lets the ground through", async () => {
+    const long = words("Times", [3.4, 3.4, 6], "Six, eight and ten from the north quay", FILL);
+    const fades = '<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="E7E6E6"/></a:gs><a:gs pos="100000"><a:srgbClr val="FFFFFF"/></a:gs></a:gsLst><a:lin ang="0"/></a:gradFill>';
+    const sheer = '<a:solidFill><a:srgbClr val="E7E6E6"><a:alpha val="40000"/></a:srgbClr></a:solidFill>';
+    expect(await Promise.all([fades, sheer].map((fill) => findings(onPanel("rect", [long], fill))))).toEqual([[], []]);
+  });
+
+  it("leaves words set in the room of a chart or of SmartArt", async () => {
+    const chart: GPiece = { kind: "chart", name: "Trips", box: box(1, 2, 7, 4), chart: 0, alt: "Trips by quay" };
+    const slides = (x: number): GSlide[] => [{ layout: "Title Only" as const, pieces: [titleOf("Crossings"), chart, words("Note", [x, 2.6, 3], "The bridge opened", FILL)] }];
+    const on = (x: number): Promise<string[]> => findings(smallDeck("Ferry", slides(x), [], [{ title: "", categories: ["North", "South"], series: [{ name: "Trips", values: [96, 60] }] }]));
+    expect([await on(2), await on(0.2)]).toEqual([[], []]);
+    const smart = `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="90" name="Steps" descr="Three steps"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="914400" y="1828800"/><a:ext cx="6400800" cy="3657600"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/diagram"><dgm:relIds xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:dm="" r:lo="" r:qs="" r:cs=""/></a:graphicData></a:graphic></p:graphicFrame>`;
+    const under = partsRewritten(deck([words("Note", [2, 1.9, 3], "The bridge opened", FILL)]), (d) => d.slides.map((x) => x.part), (xml) => xml.replace(/<p:sp>(?=<p:nvSpPr><p:cNvPr [^>]*name="Note")/u, (sp) => `${smart}${sp}`));
+    expect(await findings(under)).toEqual([]);
   });
 
   it("names once a piece whose words run into many others", async () => {

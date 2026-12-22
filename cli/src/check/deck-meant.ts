@@ -1,14 +1,16 @@
 // Pieces of a slide that stand on one another as they were meant to, which a layout's faults name and nobody would
 // mind: words whole on a card or a panel, with none of its own words under them; words whose line only, and none of
-// their letters, reaches into what is beside them; and pieces of a slide that works by clicks, which are not all seen at
-// once. A fault is told where letters meet letters, where a filled piece hides letters, and where some of a piece's
-// words stand on a card and some do not, or run over its edge.
+// their letters, reaches into what is beside them; words in the room of a chart or of SmartArt, whose ink nobody knows
+// here; and pieces of a slide that works by clicks, which are not all seen at once. A fault is told where letters meet
+// letters, where a filled piece hides letters, and where some of a piece's words stand on a card and some do not, or run
+// over its edge.
 import type { Box } from "@agentic-office/types";
-import { intersect } from "@agentic-office/service/core/fit";
+import { boundsIn, filledOf, holdsLine, intersect, type Drawn } from "@agentic-office/service/core/fit";
+import { coverOf, type PieceModel } from "@agentic-office/service/core/pml";
 import type { DrawnDeck } from "../deck/drawn.ts";
 import type { Standing } from "../deck/faults.ts";
 import { inkOf, wordsIn } from "../deck/onto-nothing.ts";
-import { drawingsBehind } from "../deck/over.ts";
+import { drawingsBehind, type Behind } from "../deck/over.ts";
 import { leaves, type Piece, type Slide } from "./drawn-slide.ts";
 
 /** Letters that meet by less than this, 0.03 in, are not seen to. */
@@ -31,9 +33,16 @@ const crosses = (lines: readonly Box[], box: Box): boolean =>
 /** What a viewer sees the edge of: a filled piece's box, or one with an outline. */
 const edgeOf = ({ model, extent }: Piece): Box | null => (extent.opaque || model.outline ? extent.box : null);
 
+/** Frames of which only the program that draws them knows where their ink lies. */
+const UNREAD: ReadonlySet<string> = new Set(["chart", "smartart", "ole"]);
+/** Whether two pieces meet in such a frame's room, as words set in it do: a chart in front of words may hide them. */
+const inUnread = (front: Piece, back: Piece): boolean =>
+  (UNREAD.has(back.model.kind) && !front.extent.opaque) || (UNREAD.has(front.model.kind) && front.model.kind !== "chart");
+
 /** Whether a viewer sees a fault where the two meet; null where only what they draw could say, as for a turned piece. */
 function seen(front: Piece, back: Piece): boolean | null {
   const [f, b] = [front.extent, back.extent];
+  if (inUnread(front, back)) return false;
   if (f.content || b.content || f.turned || b.turned || f.drawn() !== null || b.drawn() !== null) return null;
   const [over, under] = [letters(front), letters(back)];
   if (over.some((l) => under.some((u) => meet(l, u)))) return true;
@@ -57,12 +66,38 @@ function pairMeant(s: Slide, front: string, back: string): boolean {
   return leaves(s.fit, f).every((x) => leaves(s.fit, b).every((y) => seen(x, y) === false));
 }
 
+/** What a layout's shape fills of its box, as a wedge does in a corner; null where that is all of it, or not known. */
+const wedgeOf = (p: PieceModel): Drawn | null =>
+  filledOf(p, { x: 0, y: 0, w: p.box.w, h: p.box.h }, { a: 1, b: 0, c: 0, d: 1, e: p.box.x, f: p.box.y });
+
+/** Whether a filled piece of the slide's own covers the place, which nothing of the layout then shows through. */
+const covered = (place: Box, pieces: readonly Piece[]): boolean =>
+  pieces.some(({ extent }) => {
+    if (!extent.opaque || extent.content) return false;
+    const drawn = extent.drawn();
+    return drawn === null ? inside(place, extent.box) : holdsLine(drawn, place);
+  });
+
+/** Whether a drawing has no edge that words could run over: it fades out, or what is behind it shows through. */
+const isSheer = ({ fill }: PieceModel): boolean => fill === "gradient" || (typeof fill === "object" && coverOf(fill) < 1);
+
+/** Whether some of the lines reach onto what the layout's or the master's drawing shows there, and not all stand on it. */
+function crossesDrawing(lines: readonly Box[], { box, piece }: Behind, own: readonly Piece[]): boolean {
+  if (isSheer(piece)) return false;
+  if (piece.kind === "picture" || piece.rotation !== 0 || piece.flipH || piece.flipV) return crosses(lines, box);
+  const wedge = wedgeOf(piece);
+  const shown = lines.map((l) => (wedge === null ? intersect(l, box) : boundsIn(wedge, l)));
+  const meets = shown.some((i) => i !== null && i.w > TOUCH && i.h > TOUCH && !covered(i, own));
+  return meets && !lines.every((l) => (wedge === null ? inside(l, box) : holdsLine(wedge, l)));
+}
+
 /** Whether a piece's words stand clear of each such drawing of the layout or the master, or whole on it. */
 function panelMeant(d: DrawnDeck, s: Slide, own: string, what: string): boolean {
   const path = s.at.get(own);
   if (path === undefined) return false;
   const lines = leaves(s.fit, path).flatMap(letters);
-  return lines.length > 0 && drawingsBehind(d.deck, s.fit.slide, d.ink).every((x) => x.what !== what || !crosses(lines, x.box));
+  const pieces = leaves(s.fit, []);
+  return lines.length > 0 && drawingsBehind(d.deck, s.fit.slide, d.ink).every((x) => x.what !== what || !crossesDrawing(lines, x, pieces));
 }
 
 /** Whether a fault of the laid-out deck is one that its slide was meant to show. */

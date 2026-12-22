@@ -144,21 +144,27 @@ function columnsMeet(
   return { x0: Math.max(x0, xa), x1: Math.min(x1, xz), top, bottom };
 }
 
+/** One that a layout or a master draws, with the piece it is there. */
+export interface Behind extends Drawing {
+  readonly piece: PieceModel;
+}
+
 /** What the slide's layout and master draw behind its pieces, a background over most of the slide left out. */
 export function drawingsBehind(
   deck: DeckModel,
   slide: SlideModel,
   ink: (part: string) => Columns | null,
-): Drawing[] {
+): Behind[] {
   if (!slide.showMasterShapes) return [];
   const [master, layout] = [masterOf(deck, slide), layoutOf(deck, slide)];
   const area = deck.size.cx * deck.size.cy;
-  const of = (ps: readonly PieceModel[], whose: string): Drawing[] =>
+  const of = (ps: readonly PieceModel[], whose: string): Behind[] =>
     ps
       .filter((p) => !p.hidden && inked(p) && p.box.w > 0 && p.box.h > 0)
       .filter((p) => p.box.w * p.box.h <= BACKGROUND_SHARE * area)
       .map((p) => ({
         box: p.box,
+        piece: p,
         what: `the ${whose}'s ${p.kind === "picture" ? "picture" : "shape"}`,
         ...inkWhere(p, ink),
       }));

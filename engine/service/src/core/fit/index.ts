@@ -27,7 +27,7 @@ export {
   type Point,
 } from "./geometry.ts";
 export { fitShare, layoutBody, roomShare, type BodyLayout, type LayoutOptions } from "./layout.ts";
-export { boundsIn, drawsAt, filledOf, type Drawn } from "./outline.ts";
+export { boundsIn, drawsAt, filledOf, holdsLine, type Drawn } from "./outline.ts";
 export { ENDLESS_PT, leastLength } from "./least.ts";
 export { hasWidthsOf } from "./pdf-widths.ts";
 export {
