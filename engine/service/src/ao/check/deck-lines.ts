@@ -93,18 +93,21 @@ export function editedOn(was: SlideModel | undefined, now: SlideModel | undefine
 /**
  * What is gone of a thing the deck has no more: nothing where all its lines stand, of notes in other notes, the thing
  * itself where none does, else each line that does not, but of one that was `edited`. Lines that say too little to be
- * told apart, as "Yes" or "6.8%", stand where the deck has as many of them as it had.
+ * told apart, as "Yes" or "6.8%", stand where the deck has as many of them as it had. Notes that stand `at` the slide
+ * and that no slide had are the old ones written anew, also where they say what another slide's said, as "Next is …".
  */
-export function goneOf(was: DeckModel, now: DeckModel): (t: Thing, edited: (t: Thing) => boolean) => readonly Thing[] {
+export function goneOf(was: DeckModel, now: DeckModel): (t: Thing, edited: (t: Thing) => boolean, at: SlideModel | undefined) => readonly Thing[] {
   const [anywhere, inNotes, missed] = [standsIn(now.slides.flatMap(slideLines)), standsIn(now.slides.flatMap(notesOf)), missedIn(now)];
   const [had, has] = [countOf(was), countOf(now)];
-  return (t, edited) => {
+  const notesIn = (s: SlideModel | undefined): string => bodyWords(s?.notes?.body ?? null);
+  const old = new Set(["", ...was.slides.map(notesIn)]);
+  return (t, edited, at) => {
     const { lines, ...rest } = t;
     if (lines === undefined) return [t];
     if (!lines.some(telling)) return lines.length > 0 && lines.every((l) => has(l) >= had(l)) ? [] : [t];
     const is = t.kind === "speaker notes" ? inNotes : anywhere;
     const gone = lines.filter((l) => !is(l));
-    if (gone.length === lines.length || (t.kind === "table" && gone.length >= lines.length * TABLE_GONE)) return [t];
+    if (gone.length === lines.length || (t.kind === "table" && gone.length >= lines.length * TABLE_GONE)) return t.kind === "speaker notes" && !old.has(notesIn(at)) ? [] : [t];
     if (edited(t)) return [];
     return gone.filter(missed).map((line) => ({ ...rest, kind: "line", same: line, words: line, place: IN[t.kind] ?? "" }));
   };

@@ -124,7 +124,7 @@ export function deckChange(was: DeckRead, now: DeckRead, joined = false): Findin
     const s = slides.get(home);
     const at = s === undefined ? undefined : pairs.to.get(s);
     const [meant, edited] = [put(ts, s, at), editedOn(s, at)];
-    return ts.filter((t) => !meant(t)).flatMap((t) => left(t, edited));
+    return ts.filter((t) => !meant(t)).flatMap((t) => left(t, edited, at));
   });
   const dropped = droppedInMerging(was.deck, now.deck, pairs);
   return [...opensIn(was, now), ...goneSaid([...gone, ...dropped], joined), ...(joined ? [] : rebuiltFindings(was, now, pairs)), ...chartFindings(was.doc, now.doc), ...looseEnds(now, (s) => before.get(s)), ...besideFindings(now.deck, (s) => before.get(s)), ...lostLooks(was.deck, now.deck, (s) => before.get(s)), ...deckFonts(was, now)];

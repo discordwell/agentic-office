@@ -42,6 +42,14 @@ describe("ao check on a deck against the deck as it was", () => {
     ]);
   });
 
+  it("takes notes that lead to the next slide for written anew where slides change their order, and not notes set on the wrong slide", async () => {
+    const deck = (...notes: readonly [string, string, string]): Uint8Array =>
+      smallDeck("Hives", ["Honey", "Wax", "Frames"].map((title, i) => slide(title, [boxOf(title, 2 + i, `${title} from the hives by the lane`)], notes[i])));
+    const old = deck("Next is fire and smoke.", "Next: your first hive.", "Ask who keeps the ladder.");
+    expect(await findings(deck("Next is your first hive.", "Next: the frames.", "Ask who keeps the ladder."), old)).toEqual([]);
+    expect(await findings(deck("Next: your first hive.", "Ask who keeps the ladder.", ""), old)).toEqual(['- slide 1 "Honey": the speaker notes "Next is fire and smoke." are gone.']);
+  });
+
   it("takes words that stand in another piece of the slide now, and dots, for moved on purpose", async () => {
     const dot = (name: string, y: number): GPiece => ({ kind: "shape", name, geom: "ellipse", box: box(1, y, 0.3, 0.3) });
     const old = smallDeck("Hives", [slide("Honey", [boxOf("Ready", 3, "Ready for sale"), dot("One", 4), dot("Two", 5), dot("Three", 6)])]);
