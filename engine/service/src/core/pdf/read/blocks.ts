@@ -26,13 +26,30 @@ const join = (lines: readonly LineInfo[]): string =>
     .filter((t) => t !== "")
     .join(" ");
 
-/** The most common font size of the visible text, by characters: a document's, so a page of fine print reads true. */
-export function bodySize(lines: readonly LineInfo[]): number {
-  const visible = lines.filter((l) => !l.invisible);
+/** The most common font size of some lines, by characters; null for none. */
+function commonSize(lines: readonly LineInfo[]): number | null {
   const counts = new Map<number, number>();
-  for (const l of visible.length > 0 ? visible : lines)
-    counts.set(l.size, (counts.get(l.size) ?? 0) + l.text.length);
-  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 10;
+  for (const l of lines) counts.set(l.size, (counts.get(l.size) ?? 0) + l.text.length);
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+
+/** Lines of one size that are text and no headings: one of them ends a sentence, or there are more than a title has. */
+const reads = (lines: readonly LineInfo[]): boolean =>
+  lines.length >= 4 || lines.some((l) => /\p{Ll}[.]["'”’)]*$/u.test(l.text.trim()));
+
+/**
+ * The most common font size of the visible text, by characters: a document's, so a page of fine print reads true. Text
+ * set larger than the tables that hold most of its letters is the body all the same, and no heading of theirs.
+ */
+export function bodySize(pages: readonly TabledPage[]): number {
+  const seen = (lines: readonly LineInfo[]): readonly LineInfo[] => {
+    const visible = lines.filter((l) => !l.invisible);
+    return visible.length > 0 ? visible : lines;
+  };
+  const all = commonSize(seen(pages.flatMap((p) => p.page.lines))) ?? 10;
+  const free = seen(pages.flatMap((p) => p.page.lines.filter((l) => !p.inTable.has(l))));
+  const own = commonSize(free);
+  return own !== null && own > all && reads(free.filter((l) => l.size === own)) ? own : all;
 }
 
 const box = (ls: readonly LineInfo[]): Item["rect"] => ({
@@ -71,8 +88,8 @@ function geometric(
   lines: readonly LineInfo[],
   objects: readonly PageObject[],
   layout: PageLayout,
+  tables: readonly (readonly LineInfo[])[],
 ): RawBlock[] {
-  const tables = tablesOf(lines, objects);
   const inTable = new Set(tables.flat());
   const free = lines.filter((l) => !inTable.has(l));
   const sealed = stamps(free, objects, layout.body);
@@ -234,15 +251,31 @@ export interface RawPage {
   readonly height: number;
 }
 
+/** A page with its tables found: by its tags where they cover it, else as its lines stand. */
+export interface TabledPage {
+  readonly page: PageText;
+  /** Each line's element, for a page read by its tags; null for another. */
+  readonly byLine: ReadonlyMap<LineInfo, number | null> | null;
+  /** The tables no tag names, each its lines: the whole page's, or its artifacts'. */
+  readonly tables: readonly (readonly LineInfo[])[];
+  readonly inTable: ReadonlySet<LineInfo>;
+}
+
+export function tabled(page: PageText, tree: StructTree | null): TabledPage {
+  const tags = tree === null ? null : taggedLines(page.lines, tree, page.ref);
+  const byLine = tags !== null && [...tags.values()].some((e) => e !== null) ? tags : null;
+  const tables = tablesOf(byLine === null ? page.lines : page.lines.filter((l) => byLine.get(l) === null), page.objects);
+  const isTable = (l: LineInfo): boolean => {
+    const e = byLine?.get(l);
+    return e !== null && e !== undefined && kindOfTag(tree?.elements[e]?.type ?? "") === "table";
+  };
+  return { page, byLine, tables, inTable: new Set([...tables.flat(), ...page.lines.filter(isTable)]) };
+}
+
 /** The page's blocks in reading order, before headers and footers are named; `body` is the document's size. */
-export function rawBlocks(page: PageText, tree: StructTree | null, body: number): RawPage {
+export function rawBlocks({ page, byLine, tables }: TabledPage, tree: StructTree | null, body: number): RawPage {
   const layout = layoutOf(page.lines, body);
-  const geo = (ls: readonly LineInfo[]): RawBlock[] => geometric(ls, page.objects, layout);
-  const byLine = tree === null ? null : taggedLines(page.lines, tree, page.ref);
-  const { height } = page;
-  const blocks =
-    tree !== null && byLine !== null && [...byLine.values()].some((e) => e !== null)
-      ? tagged(page.lines, byLine, tree, layout, geo)
-      : geo(page.lines);
-  return { blocks: underHeadings(blocks), layout, height };
+  const geo = (ls: readonly LineInfo[]): RawBlock[] => geometric(ls, page.objects, layout, tables);
+  const blocks = tree !== null && byLine !== null ? tagged(page.lines, byLine, tree, layout, geo) : geo(page.lines);
+  return { blocks: underHeadings(blocks), layout, height: page.height };
 }
