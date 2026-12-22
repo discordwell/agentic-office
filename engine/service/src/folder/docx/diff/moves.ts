@@ -24,8 +24,6 @@ function unmovable(b: ProjectedBlock, line: Anchored, links: boolean): string | 
     return "it is not a paragraph";
   if (b.facts.includes("all_hidden") || line.meta.includes("all hidden"))
     return "a hidden paragraph cannot be written again";
-  if (line.meta.includes("other formatting"))
-    return "its hand-set fonts cannot be written again; take [other formatting] off the line to move it without them";
   const atoms = line.text.flatMap((t) => (t.t === "atom" ? [atomText(t.token)] : []));
   if (atoms.length > 0) return `it holds ${atoms.join(" and ")}, which a new line cannot hold`;
   if (!links && line.text.some((t) => t.t === "link"))

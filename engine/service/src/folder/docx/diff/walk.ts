@@ -22,7 +22,7 @@ import { newItem, type ItemsIn } from "./new-item.ts";
 import { newProblems, refusedNew } from "./new-refusal.ts";
 import { noteOps } from "./new-notes.ts";
 import { computes, newTokens } from "./new-text.ts";
-import { movedLine, movedWhole } from "./moved-line.ts";
+import { movedLine, movedWhole, unfactedAs } from "./moved-line.ts";
 import { problem, spacer, tableShape, type Refusal } from "./problems.ts";
 import { replacements, replaceTable, type Beside } from "./replace.ts";
 import { diffTable } from "./rows.ts";
@@ -357,11 +357,11 @@ class SeqWalk {
       this.out.problems.push(problem(spacer(beside), line.at, blockText(null, line), null));
       return null;
     }
-    const refused = newProblems(line, this.copies);
     const moved = this.keptFrom(k, line);
     const e = this.seq.entries[k] as Entry;
-    const from = moved === null || refused.length > 0 ? null : movedWhole(e);
-    if (from !== null) return this.movedBlock(k, e, from, j, under);
+    const from = moved === null ? null : movedWhole(e);
+    const refused = newProblems(from === null ? line : unfactedAs(line, from), this.copies);
+    if (from !== null && refused.length === 0) return this.movedBlock(k, e, from, j, under);
     const list =
       moved === null && line.marker?.m === "item"
         ? newItem(this.items, k, line, line.marker.level, slot)

@@ -17,6 +17,12 @@ export function movedWhole(e: Entry | undefined): BaseEntry | null {
   return from.line.text.every((t) => t.t !== "atom" && t.t !== "link") ? from : null;
 }
 
+/** The line without the [ ] words its paragraph's own line has, which its runs carry with them. */
+export function unfactedAs(line: BlockLine, from: BaseEntry): BlockLine {
+  const was = from.line.kind === "block" ? from.line.meta : [];
+  return { ...line, meta: line.meta.filter((m) => !was.includes(m)) };
+}
+
 /** An operation on block `a` as one on the new block "@j". */
 const on = (op: DocOp, a: AnchorId, self: AnchorId): DocOp =>
   "anchor" in op && op.anchor === a ? { ...op, anchor: self } : op;

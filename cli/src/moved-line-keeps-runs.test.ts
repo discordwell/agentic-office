@@ -153,6 +153,25 @@ describe.each([
   });
 });
 
+it.each([
+  ["direct", false],
+  ["tracked", true],
+] as const)("a line of [other formatting] moves with it, %s", async (_, tracked) => {
+  // A heading whose words are not all in the bold its style gives.
+  const file = wordFile(
+    "Hall.docx",
+    p(`${r("Dues.", '<w:b w:val="0"/>')}${r(" Four a month.", TEAL)}`, '<w:pStyle w:val="Heading2"/>') +
+      REST,
+  );
+  let line = "";
+  await moved(file, tracked, (l) => (line = l));
+  expect(line).toContain("other formatting");
+  expect(runsOf(mainXml(file), "Dues.")).toEqual([
+    ['<w:b w:val="0"/>', "Dues."],
+    [TEAL, " Four a month."],
+  ]);
+});
+
 it("a paragraph with another author's pending deletion keeps its other words' looks when moved", async () => {
   const hers = 'w:author="Ilvara Quennet" w:date="2026-12-01T09:00:00Z"';
   const gone = `<w:del w:id="90" ${hers}><w:r><w:delText xml:space="preserve"> old</w:delText></w:r></w:del>`;
