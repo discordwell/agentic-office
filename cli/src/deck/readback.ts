@@ -2,9 +2,11 @@
 // value written as `84%` may be drawn otherwise when the chart keeps whole numbers, and one written bare may be drawn
 // with a sign. Each written series whose drawn values do not read as the values written, both read in the chart's
 // code, or carry other signs than the agent wrote (a format the save sets may add one), is named with the chart's
-// number format and the line that sets it.
+// number format and the line that sets it; so is a new chart's, and a series whose bare figures a format of hundredths
+// draws a hundredfold.
 import {
   allPieces,
+  chartNumber,
   EMPTY_POINT,
   formatsOf,
   oneLine,
@@ -12,11 +14,12 @@ import {
   parseSlide,
   type ChartNode,
   rowsOf,
+  type PieceNode,
   type SlideDoc,
 } from "@agentic-office/service/ao/deck";
 import { CHART_POINTS } from "@agentic-office/contracts";
 import type { Change } from "./change.ts";
-import { hundredths, valueIn } from "./chart-points.ts";
+import { hundredths, isPercent, valueIn } from "./chart-points.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
 
 const near = (a: number | null | undefined, b: number | null | undefined): boolean =>
@@ -90,6 +93,56 @@ function formatWords(file: string, chart: ChartNode): string {
     : `in the chart's number format ${f.text}: its \`number format:\` line, ${file} line ${f.line}, sets it`;
 }
 
+/** A chart as the agent's lines have it beside the chart the file now holds. */
+interface Beside {
+  readonly file: string;
+  readonly anchor: string;
+  readonly now: ChartNode;
+  readonly typed: ChartNode | null;
+  /** Its number format is the agent's own, or a new chart's: a sign it adds is not named, a sign written and not drawn is. */
+  readonly asked: boolean;
+}
+
+/** A bare figure in a format of hundredths: `40` is drawn 4000%, where 2 may well be 200%. */
+const HUNDREDFOLD = 2;
+const stretched = (v: string, code: string | null): boolean => {
+  const n = code !== null && isPercent(code) ? chartNumber(v) : null;
+  return n != null && !n.percent && Math.abs(n.n) > HUNDREDFOLD;
+};
+
+/**
+ * What a series' values, `typed`, are drawn as where that does not read as what was typed, each read in the code the
+ * chart now draws in, as a reader of both lines reads them; null where every one does. A point that keeps its number
+ * was not written, and one past those a line shows is not read here. Of a long series, its first few points that differ.
+ */
+function drawnOtherwise(b: Beside, name: string, typed: readonly string[], kept: readonly (number | null)[] = []): string | null {
+  const drawn = b.now.series.find((x) => plainOf(x.name) === name);
+  if (drawn === undefined) return null;
+  const pct = hundredths(b.now, drawn);
+  const code = b.now.numberFormat === null ? null : formatsOf(b.now.numberFormat.text).own;
+  const large = (v: string, i: number): boolean => stretched(v, code) && (drawn.values[i] ?? "").includes("%");
+  const holds = (v: string, i: number): boolean => {
+    const now = drawn.values[i] ?? "";
+    if (v === now || (kept[i] ?? null) !== null) return true;
+    const signed = b.asked ? [...signs(v)].every((x) => signs(now).includes(x)) : signs(v) === signs(now);
+    return signed && !large(v, i) && near(valueIn(code, now, pct), valueIn(code, v, pct));
+  };
+  const off = typed.flatMap((v, i) => (holds(v, i) ? [] : [i]));
+  if (off.length === 0) return null;
+  const long = typed.length > CHART_POINTS;
+  const said = long ? off.slice(0, 3) : [...typed.keys()];
+  const list = (xs: readonly string[]): string => said.map((i) => xs[i] ?? "").join(" · ");
+  const where = long ? ` at ${said.map((i) => b.now.categories?.list[i] ?? "").join(", ")}` : "";
+  const hundredfold = typed.some(large) ? "; in a % format a value is written with its %, as `40%`" : "";
+  return `- ${b.file} {${b.anchor}} series "${oneLine(name)}"${where}: written as ${list(typed)}, drawn as ${list(drawn.values)} ${formatWords(b.file, b.now)}${hundredfold}`;
+}
+
+interface SentSeries {
+  readonly name: string;
+  readonly values: readonly (number | null)[];
+  readonly kept?: readonly (number | null)[];
+}
+
 /** `mine`: the agent's files as the save read them, which hold the values as written. */
 export function chartReadback(
   written: readonly Change[],
@@ -97,49 +150,58 @@ export function chartReadback(
   mine: ReadonlyMap<string, string>,
   base: DeckBase,
 ): string[] {
-  const out: string[] = [];
   const known = knownOf(layout.base);
   const knownMine = knownOf(base, undefined, mine);
   // A long chart's points stand in a file of their own, and its other lines on its slide's.
   const fileOf = (c: Change): string =>
     rowsOf(c.at.file) === null ? c.at.file : (base.slides.find((x) => x.anchor === c.slide)?.file ?? "");
-  for (const c of written) {
-    const series = c.op.series;
-    if (c.tool !== "deck.chart" || typeof c.op.chart !== "string" || !Array.isArray(series))
-      continue;
+  return written.flatMap((c) => {
+    const sent = c.op.series;
+    if (c.tool !== "deck.chart" || typeof c.op.chart !== "string" || !Array.isArray(sent)) return [];
     const s = layout.base.slides.find((x) => x.anchor === c.slide);
-    const text = s === undefined ? undefined : layout.files.get(s.file)?.text;
-    if (s === undefined || text === undefined) continue;
-    const chart = chartIn(parseSlide(text, known), c.op.chart);
-    const mineOf = chartIn(parseSlide(mine.get(fileOf(c)) ?? "", knownMine), c.op.chart);
-    // A format the same save set is the agent's own: a sign it adds is not named, a sign written and not drawn is.
-    const asked = "numberFormat" in c.op;
-    for (const sent of series as { name: string; values: (number | null)[]; kept?: (number | null)[] }[]) {
-      const drawn = chart?.series.find((x) => plainOf(x.name) === sent.name);
-      if (chart === null || drawn === undefined) continue;
-      const pct = hundredths(chart, drawn);
-      const code = chart.numberFormat === null ? null : formatsOf(chart.numberFormat.text).own;
-      const wrote = mineOf?.series.find((x) => plainOf(x.name) === sent.name)?.values ?? [];
-      const typed =
-        wrote.length === sent.values.length ? wrote : sent.values.map((v) => (v === null ? EMPTY_POINT : String(v)));
-      // Each value as written, read in the code the chart now draws in, as a reader of both lines reads them; a point
-      // that keeps its number was not written.
-      const holds = (v: string, i: number): boolean => {
-        const now = drawn.values[i] ?? "";
-        if (v === now || (sent.kept?.[i] ?? null) !== null) return true;
-        const signed = asked ? [...signs(v)].every((x) => signs(now).includes(x)) : signs(v) === signs(now);
-        return signed && near(valueIn(code, now, pct), valueIn(code, v, pct));
-      };
-      const off = typed.flatMap((v, i) => (holds(v, i) ? [] : [i]));
-      if (off.length === 0) continue;
-      // Of a long series, its first few points that differ.
-      const said = typed.length > CHART_POINTS ? off.slice(0, 3) : [...typed.keys()];
-      const list = (xs: readonly string[]): string => said.map((i) => xs[i] ?? "").join(" · ");
-      const where = typed.length > CHART_POINTS ? ` at ${said.map((i) => chart.categories?.list[i] ?? "").join(", ")}` : "";
-      out.push(
-        `- ${s.file} {${c.op.chart}} series "${oneLine(sent.name)}"${where}: written as ${list(typed)}, drawn as ${list(drawn.values)} ${formatWords(s.file, chart)}`,
-      );
-    }
-  }
-  return out;
+    const now = chartIn(parseSlide(layout.files.get(s?.file ?? "")?.text ?? "", known), c.op.chart);
+    if (s === undefined || now === null) return [];
+    const typed = chartIn(parseSlide(mine.get(fileOf(c)) ?? "", knownMine), c.op.chart);
+    const beside = { file: s.file, anchor: c.op.chart, now, typed, asked: "numberFormat" in c.op };
+    const code = now.numberFormat === null ? null : formatsOf(now.numberFormat.text).own;
+    const own = (sent as SentSeries[]).map((x) => {
+      const wrote = typed?.series.find((y) => plainOf(y.name) === x.name)?.values ?? [];
+      const values = wrote.length === x.values.length ? wrote : x.values.map((v) => (v === null ? EMPTY_POINT : String(v)));
+      return drawnOtherwise(beside, x.name, values, x.kept);
+    });
+    // A number format set over series the save wrote no value of: named where it draws their bare figures a hundredfold.
+    const others = (beside.asked ? (typed?.series ?? []) : []).filter(
+      (x) => !(sent as SentSeries[]).some((y) => y.name === plainOf(x.name)) && x.values.some((v) => stretched(v, code)),
+    );
+    return [...own, ...others.map((x) => drawnOtherwise(beside, plainOf(x.name), x.values))].filter((x) => x !== null);
+  });
 }
+
+/** Each new chart of the agent's lines beside the one the save made of it: on its slide, of its series' names, once. */
+function madeCharts(base: DeckBase, layout: Layout, mine: ReadonlyMap<string, string>, made: ReadonlyMap<string, string>): Beside[] {
+  const known = knownOf(layout.base);
+  const held = new Set(base.pieces);
+  const names = (x: ChartNode): string => x.series.map((s) => plainOf(s.name)).join("\n");
+  const charts = (text: string): PieceNode[] => allPieces(parseSlide(text, known).pieces).filter((p) => (p.chart?.series.length ?? 0) > 0);
+  return [...mine].flatMap(([file, text]) => {
+    const anchor = made.get(file) ?? base.slides.find((x) => x.file === file)?.anchor;
+    const s = layout.base.slides.find((x) => x.anchor === anchor);
+    if (s === undefined || text === base.files[file] || !/\bchart\b/u.test(text)) return [];
+    const fresh = charts(layout.files.get(s.file)?.text ?? "").filter((p) => p.anchor !== null && !held.has(p.anchor));
+    return charts(text).flatMap(({ anchor: old, chart: typed }): Beside[] => {
+      const at = old !== null || typed === null ? -1 : fresh.findIndex((p) => p.chart !== null && names(p.chart) === names(typed));
+      const [is] = at < 0 ? [] : fresh.splice(at, 1);
+      return is?.anchor == null || is.chart === null ? [] : [{ file: s.file, anchor: is.anchor, now: is.chart, typed, asked: true }];
+    });
+  });
+}
+
+/** The series of the save's new charts that are drawn otherwise than typed, as chartReadback says a standing one's. */
+export const newChartReadback = (...at: Parameters<typeof madeCharts>): string[] =>
+  madeCharts(...at)
+    .flatMap((b) => (b.typed?.series ?? []).map((s) => drawnOtherwise(b, plainOf(s.name), s.values.slice(0, shown(b.now, s)))))
+    .filter((x) => x !== null);
+
+/** How many of a series' values the chart's line shows. */
+const shown = (now: ChartNode, s: ChartNode["series"][number]): number =>
+  now.series.find((x) => plainOf(x.name) === plainOf(s.name))?.values.length ?? 0;

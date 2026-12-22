@@ -6,8 +6,10 @@ import type { NewChartKind } from "@agentic-office/types";
 import { renderNumber } from "../sml/index.ts";
 
 export interface ChartLook {
-  /** The values' format code, which the value axis, the labels and the caches show. */
+  /** The format code of the values with none of their own, which their labels and caches show. */
   readonly format: string;
+  /** The value axis's: the one its series share, else `format`. */
+  readonly axis: string;
   /** Each bar labelled with its value, with no value axis and no gridlines. */
   readonly labelled: boolean;
   /** The title, without a unit the labels and the axis now show. */
@@ -24,7 +26,7 @@ interface ChartIn {
   }[];
   readonly numberFormat: string | null;
   /** Series drawn as another kind, or on a second axis, whose labels would stand among the bars'. */
-  readonly places?: readonly unknown[];
+  readonly places?: readonly { readonly series: string; readonly second: boolean }[];
   /** Its value axis and gridlines are asked for. */
   readonly axes?: true;
 }
@@ -74,6 +76,13 @@ function formatOf(c: ChartIn): string {
   return unit === null ? digits : `"${unit}"${digits}`;
 }
 
+/** The one code of the series on the first value axis, `format` for those with none of their own and where they differ. */
+function axisCode(c: ChartIn, format: string): string {
+  const second = new Set((c.places ?? []).filter((x) => x.second).map((x) => x.series));
+  const [code = format, other] = new Set(c.series.filter((s) => !second.has(s.name)).map((s) => s.format ?? format));
+  return other === undefined ? code : format;
+}
+
 /** A format code the reads can draw, so the read shows the chart's values as a viewer sees them. */
 export const drawable = (code: string): boolean =>
   "shown" in renderNumber({ kind: "number", n: -1234.5 }, code, false);
@@ -90,5 +99,5 @@ export function chartLook(c: ChartIn): ChartLook {
   const shows = /[$€£¥%]/u.test(format.replaceAll(/\[[^\]]*\]/gu, ""));
   const cut = c.title?.replace(UNIT, "") ?? null;
   const title = shows && cut !== null && cut !== "" ? cut : c.title;
-  return { format, labelled, title };
+  return { format, axis: axisCode(c, format), labelled, title };
 }

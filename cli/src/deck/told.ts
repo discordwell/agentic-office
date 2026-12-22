@@ -36,7 +36,7 @@ import { notesTold } from "./notes-told.ts";
 import { onePairByTheme } from "./one-pair.ts";
 import { drawingsPlaced } from "./made-drawing.ts";
 import { placedLines, placedPieces } from "./placed.ts";
-import { chartBooks, chartReadback, namesMoved } from "./readback.ts";
+import { chartBooks, chartReadback, namesMoved, newChartReadback } from "./readback.ts";
 import { deckReceipt, newFlags } from "./receipt.ts";
 import { drawnNow, refitsOf } from "./refits.ts";
 import { FINER, finerFigures } from "./rounding.ts";
@@ -160,7 +160,7 @@ export function told(
       : files.length > NAMED
         ? [`The slides' files now: ${files.length}, ${files[0] ?? ""} to ${files.at(-1) ?? ""}, each named by its slide's place and anchor.`]
         : ["The slides' files now:", ...files.map((f) => `  ${f}`)];
-  const back = chartReadback(sent.written, layout, x.mine, base);
+  const back = [...chartReadback(sent.written, layout, x.mine, base), ...newChartReadback(base, layout, x.mine, sent.made)];
   const books = [...chartBooks(sent.written, layout), ...namesMoved(sent.written, layout, x.mine)];
   const refits =
     x.failed.length > 0 || sized.length > 0 ? [] : refitsOf(base, layout, sent.written, x.touched, led);

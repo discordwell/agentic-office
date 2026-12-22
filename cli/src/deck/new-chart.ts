@@ -7,7 +7,7 @@ import type { ChartStack } from "@agentic-office/types";
 import type { BlockCtx } from "./blocks.ts";
 import { centredSaid } from "./centred.ts";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
-import { isPercent, numbersOf, percentCode } from "./chart-points.ts";
+import { isPercent, numbersOf } from "./chart-points.ts";
 import { chartParas } from "./chart-strays.ts";
 import { asksAxes, titleWordsOf } from "./diff-chart-dress.ts";
 import { chartKindOf, chartLookChanges } from "./diff-chart-look.ts";
@@ -15,6 +15,7 @@ import { CHART_INK, isMeasured, kindOf } from "./facts.ts";
 import { nameToken, pieceKey, pieceToken, type NewPieceAt } from "./new-piece.ts";
 import { clausesOf, strayWords } from "./stray.ts";
 import { TEXT_SIZE } from "./text-size.ts";
+import { typedFormat } from "./typed-format.ts";
 
 const KINDS = ["bar", "column", "line", "pie"] as const;
 
@@ -56,8 +57,8 @@ function chartStray(p: ChartLine): string | null {
 
 /**
  * A new chart's kind, title, categories, series, number format and stacking from its lines, or why they cannot be
- * written. With no `number format:` line, the engine takes one from the chart's words, and a value's `%` is a
- * hundredth.
+ * written. With no `number format:` line, the values' own signs and decimals give one (typed-format.ts), else the
+ * engine takes one from the chart's words.
  */
 export function chartFill(
   p: ChartLine & Pick<PieceNode, "chart">,
@@ -82,14 +83,14 @@ export function chartFill(
     return {
       why: "a new chart takes one number format: write one code, as `number format: #,##0`",
     };
-  const read = { percent: format === null || isPercent(format.own), code: format?.own ?? null, kept: [] };
+  const code = format?.own ?? typedFormat(c.series);
+  const read = { percent: code === null || isPercent(code), code: format?.own ?? null, kept: [] };
   const series: { name: string; values: (number | null)[]; format?: string }[] = [];
-  // Rates beside sums are drawn in per cent, each series in the form it was typed in.
-  const mixed = format === null && new Set(c.series.map((s) => percentCode(s) === null)).size === 2;
   for (const s of c.series) {
     const n = numbersOf(s, read);
     if ("why" in n) return { why: `series "${s.name}": ${n.why}` };
-    const own = mixed ? percentCode(s) : null;
+    // Rates beside sums, or money beside counts: each series in the form it was typed in.
+    const own = code === null ? typedFormat([s]) : null;
     series.push({ name: plainOf(s.name), values: n.values, ...(own === null ? {} : { format: own }) });
   }
   const stack = c.stack?.stack ?? stackOn(p);
@@ -105,7 +106,7 @@ export function chartFill(
       ...(title === null ? {} : { title: plainOf(title) }),
       categories: c.categories.list.map(plainOf),
       series,
-      ...(format === null ? {} : { numberFormat: format.own }),
+      ...(code === null ? {} : { numberFormat: code }),
       ...(stack === null ? {} : { stack }),
       ...(apart.length === 0 ? {} : { seriesPlaces: apart }),
       ...(asksAxes(c) ? { axes: true } : {}),

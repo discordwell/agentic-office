@@ -168,6 +168,7 @@ export function dressed(xml: string, d: DressIn, { paint, themed }: { readonly p
   );
   const first = onFirst(t, read);
   const f = valueFormatsOf(t, read);
+  const apart = themed ? formedApart(read, first) : new Set<number>();
   return spliceXml(xml, [
     ...ends,
     ...drawnAgain(t, read, axes, d),
@@ -178,11 +179,18 @@ export function dressed(xml: string, d: DressIn, { paint, themed }: { readonly p
     ...(d.labels === undefined
       ? []
       : seriesLabelSplices(t, read, d.labels, (ser) => ({
-          code: first.has(ser) ? (f.axis ?? f.labels) : null,
+          code: first.has(ser) && !apart.has(ser) ? (f.axis ?? f.labels) : null,
           inside: insideOf(t, read, ser),
           themed,
         }))),
   ]);
+}
+
+/** The series of the first axis with a format of their own beside others: money beside counts is labelled as money. */
+function formedApart(read: ChartRead, first: ReadonlySet<number>): ReadonlySet<number> {
+  const codes = read.series.flatMap((s) => (first.has(s.el) ? [{ el: s.el, code: s.values.formatCode ?? "General" }] : []));
+  const mixed = new Set(codes.map((x) => x.code)).size > 1;
+  return new Set(codes.flatMap((x) => (mixed && x.code !== "General" ? [x.el] : [])));
 }
 
 /** Whether a series' labels sit on its own colour: an area's, or a stacked bar's. */

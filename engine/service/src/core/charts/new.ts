@@ -31,6 +31,8 @@ export interface NewSeries {
   /** The cell that names it with its text, or a typed name (ref null); null for none. */
   readonly name: { readonly ref: string | null; readonly text: string } | null;
   readonly values: NewPoints<number | null>;
+  /** The code its labels draw in, where that is not the chart's numberFormat. */
+  readonly labelCode?: string;
 }
 /** What the series are drawn against: category texts, or a scatter's x values. */
 export type NewCategories = NewPoints<string> | NewPoints<number | null>;
@@ -249,7 +251,7 @@ export function seriesXml(
     `<${p}ser${paint.a === null ? ` xmlns:a="${A}"` : ""}><${p}idx val="${i}"/><${p}order val="${at.order}"/>`,
     nameXml(p, s.name),
     look,
-    answerXml(kind, answer, i, drawn, p, a),
+    answerXml(kind, s.labelCode === undefined ? answer : { ...answer, numberFormat: s.labelCode }, i, drawn, p, a),
     kind === "scatter"
       ? `${xValXml(p, categories)}${yValXml(p, s.values)}`
       : `${catXml(p, categories)}${valXml(p, s.values)}`,
