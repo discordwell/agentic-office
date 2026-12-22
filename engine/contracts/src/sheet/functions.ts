@@ -114,7 +114,7 @@ export const FUNCTION_CATALOG: FunctionCatalog = {
     },
     {
       feature: "range_as_one_value",
-      what: "a function of one value given cells of a range inside SUMPRODUCT, which the engine works out as one value",
+      what: "LOOKUP over a list the formula works out, whose errors Excel passes over and the engine does not",
     },
     {
       feature: "range_from_if",

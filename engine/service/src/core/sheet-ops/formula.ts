@@ -19,7 +19,7 @@ import {
   type Tokens,
 } from "../formula/index.ts";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
-import { reckonedRange } from "./reckoned-range.ts";
+import { conditionOverRange, reckonedRange } from "./reckoned-range.ts";
 import { tableReferences } from "./table-refs.ts";
 
 export type CheckedFormula =
@@ -166,7 +166,7 @@ function placeOf(
 
 /**
  * Functions whose arguments Excel evaluates as arrays, whatever sits inside them: a value-class argument nested in
- * one, ISNUMBER(range) inside SUMPRODUCT, takes the whole range.
+ * one, ISNUMBER(range) inside SUMPRODUCT, takes the whole range. INDEX does so with its first, INDEX(ISBLANK(range),0).
  */
 const ARRAY_CONTEXT: ReadonlySet<string> = new Set(["SUMPRODUCT", "MMULT", "MDETERM", "MINVERSE"]);
 
@@ -176,11 +176,9 @@ function intersected(t: Tokens, model: WorkbookModel): Token | null {
   const takesOne = (i: number): boolean => {
     const arrayed = calls.some((c) => {
       const f = t.list[c.func];
-      return (
-        f?.kind === "func" &&
-        ARRAY_CONTEXT.has(functionName(f.name)) &&
-        c.args.some(([a, b]) => i >= a && i < b)
-      );
+      const name = f?.kind === "func" ? functionName(f.name) : "";
+      const taken = ARRAY_CONTEXT.has(name) ? c.args : name === "INDEX" ? c.args.slice(0, 1) : [];
+      return taken.some(([a, b]) => i >= a && i < b);
     });
     if (arrayed) return false;
     const p = placeOf(calls, i);
@@ -238,18 +236,15 @@ export function checkFormula(
       ok: false,
       reason: { code: "unsupported_in_v1", capability: "dynamic_array_write", anchor: null },
     };
-  const one = intersected(t.tokens, model) ?? reckonedRange(t.tokens, (k) => multiCell(k, model));
-  if (one !== null)
-    return {
-      ok: false,
-      reason: {
-        code: "formula_invalid",
-        at: address,
-        formula: `=${upper}`,
-        position: one.start + 1,
-        problem: "implicit_intersection",
-      },
-    };
+  const many = (k: Token): boolean => multiCell(k, model);
+  const invalid = (k: Token, problem: string): CheckedFormula => ({
+    ok: false,
+    reason: { code: "formula_invalid", at: address, formula: `=${upper}`, position: k.start + 1, problem },
+  });
+  const one = intersected(t.tokens, model) ?? reckonedRange(t.tokens, many);
+  if (one !== null) return invalid(one, "implicit_intersection");
+  const condition = conditionOverRange(t.tokens, many);
+  if (condition !== null) return invalid(condition, "if_over_a_range");
   notes.push(...tableReferences(t.tokens, model, host, address));
   return { ok: true, stored: storedFormula(upper), notes };
 }

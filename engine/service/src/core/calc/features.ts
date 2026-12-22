@@ -13,7 +13,7 @@ import {
   type Tokens,
 } from "../formula/index.ts";
 import { formatCode, type CellModel, type FormulaInfo, type WorkbookModel } from "../sml/index.ts";
-import { listAsOne, lookupWorkedOut, rangeAsOne, rangeFromIf, type Wide } from "./array-args.ts";
+import { lookupWorkedOut, rangeFromIf, type Wide } from "./array-args.ts";
 import { dateCode, workedOut } from "./text-round.ts";
 
 export interface FormulaFacts {
@@ -204,11 +204,7 @@ const wideOf =
 function callFeature(t: Tokens, model: WorkbookModel): FormulaFacts["risky"] {
   const calls = callsOf(t.list);
   const wide = wideOf(model);
-  const one =
-    rangeAsOne(t, calls, wide) ??
-    rangeFromIf(t, calls, wide) ??
-    listAsOne(t, calls) ??
-    lookupWorkedOut(t, calls);
+  const one = rangeFromIf(t, calls, wide) ?? lookupWorkedOut(t, calls);
   if (one !== null) return one;
   for (const call of calls) {
     const tok = t.list[call.func];
@@ -231,7 +227,10 @@ function callFeature(t: Tokens, model: WorkbookModel): FormulaFacts["risky"] {
   return null;
 }
 
-/** The union operator (a comma inside parentheses that are not a call's) or the intersection operator (a space). */
+/**
+ * The union operator (a comma inside parentheses that are not a call's, nor in a list in braces) or the intersection
+ * operator (a space).
+ */
 function operators(t: Tokens): boolean {
   const stack: boolean[] = [];
   const list = t.list;
@@ -244,7 +243,8 @@ function operators(t: Tokens): boolean {
     const tok = list[i];
     if (tok === undefined) continue;
     if (tok.kind === "open") stack.push(list[i - 1]?.kind === "func");
-    else if (tok.kind === "close") stack.pop();
+    else if (tok.kind === "brace_open") stack.push(true);
+    else if (tok.kind === "close" || tok.kind === "brace_close") stack.pop();
     else if (tok.kind === "comma" && stack.length > 0 && stack.at(-1) === false) return true;
     else if (tok.kind === "space") {
       const before = near(i - 1, -1);

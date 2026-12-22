@@ -9,7 +9,7 @@ import {
   type FormulaNode,
   type Tokens,
 } from "../formula/index.ts";
-import { lifted, liftsOf } from "./lift-engine.ts";
+import { lifted, liftsOf, type Lifts, type Takes } from "./lift-engine.ts";
 import { childrenOf, literalValue, Places, type CallNode, type Source } from "./sources.ts";
 
 /** A call as the engine is handed it, or null for the call as it stands. */
@@ -42,7 +42,7 @@ export class Rewriting {
   #names = 0;
   readonly #prefix: string;
   /** The calls that take several values one by one. */
-  #lifts: ReadonlyMap<CallNode, readonly FormulaNode[]> = new Map();
+  #lifts: Lifts = { calls: new Map(), lists: new Set() };
   #refused: string | null = null;
   #leaves: string | null = null;
 
@@ -62,19 +62,19 @@ export class Rewriting {
     this.#rules = rules;
   }
 
-  /** The formula's text as the engine is handed it; `arrays` where it stands in a function that takes arrays. */
-  whole(root: FormulaNode, arrays = false): string {
-    this.#lifts = liftsOf(root, this, arrays);
+  /** The formula's text as the engine is handed it, at a place that takes `at` of several values. */
+  whole(root: FormulaNode, at: Takes): string {
+    this.#lifts = liftsOf(root, this, at);
     return this.text(root);
   }
 
-  /** Another formula's text as the engine is handed it, in place of a call of this one that takes arrays. */
-  #again(text: string): string {
+  /** Another formula's text as the engine is handed it, in place of a call of this one. */
+  #again(text: string, at: Takes): string {
     const tokenized = tokenizeFormula(text);
     const root = tokenized.ok ? expressionOf(tokenized.tokens) : null;
     if (!tokenized.ok || root === null) return text;
     const r = new Rewriting(this.places, tokenized.tokens, this.at, this.array, this.#rules, `${this.name()}_`);
-    const out = r.whole(root, true);
+    const out = r.whole(root, at);
     this.#refused ??= r.refused;
     this.#leaves ??= r.leaves;
     return out;
@@ -107,8 +107,9 @@ export class Rewriting {
   }
 
   #own(n: FormulaNode): string | null | undefined {
-    const each = n.kind === "call" ? this.#lifts.get(n) : undefined;
-    if (n.kind === "call" && each !== undefined) return lifted(n, each, this, (text) => this.#again(text));
+    const lift = n.kind === "call" ? this.#lifts.calls.get(n) : undefined;
+    if (n.kind === "call" && lift !== undefined)
+      return lifted(n, lift, this, (text) => this.#again(text, lift.takes));
     if (n.kind === "call") return this.#rules.calls.get(functionName(n.name))?.(n, this);
     const operator = n.kind === "binary" || n.kind === "postfix" || n.kind === "prefix";
     return operator ? this.#rules.operator(n, this) : null;
@@ -166,6 +167,11 @@ export class Rewriting {
   /** Whether an expression of this formula is several values. */
   many(n: FormulaNode): boolean {
     return this.places.many(n, this.t, this.at);
+  }
+
+  /** Whether an argument of a call is several values the formula works out, or a list in braces, taken as several. */
+  listed(arg: FormulaNode): boolean {
+    return this.#lifts.lists.has(arg);
   }
 
   /** A list as the engine is handed it: its cells, or its values in braces. */

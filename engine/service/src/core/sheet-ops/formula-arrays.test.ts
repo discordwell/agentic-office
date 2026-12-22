@@ -42,9 +42,19 @@ describe("ranges where one value is taken", () => {
   });
 
   test.each([
+    "=SUMPRODUCT(IF(A2:A5>2,B2:B5,0))",
+    "=SUMPRODUCT(IF(ISNUMBER(C2:C5),1,0)*B2:B5)",
+  ])("inside SUMPRODUCT, IF takes a range cell by cell only in an array formula, so %s is refused", (text) => {
+    expect(problem(text)).toBe("if_over_a_range");
+  });
+
+  test.each([
+    "=SUMPRODUCT(IF(A2>2,B2:B5,C2:C5))",
+    "=SUMPRODUCT(IF(SUM(A2:A5)>2,1,0)*B2:B5)",
     "=SUMPRODUCT((A2:A5>2)*B2:B5)",
     "=SUMPRODUCT(MAX((A2:A5>2)*B2:B5))",
     "=MATCH(1,INDEX((A2:A5=3)*(B2:B5=30),0),0)",
+    "=MATCH(TRUE,INDEX(ISBLANK(A2:A5),0),0)",
     "=SUM(A2:A5,B2:B5)*2",
     "=SUM(A2:INDEX(A2:A5,2))",
     "=SUM(A2:A2*3)",

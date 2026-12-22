@@ -9,6 +9,7 @@ import { dateRules } from "./date-engine.ts";
 import { textRules } from "./join-engine.ts";
 import { WHOLE } from "./lift-engine.ts";
 import type { HiddenRows } from "./hidden-rows.ts";
+import { listRules } from "./list-engine.ts";
 import { LookupRules } from "./lookup-engine.ts";
 import { LookupReader } from "./lookups.ts";
 import { xlookup, xmatch } from "./next-lookup.ts";
@@ -19,8 +20,8 @@ import { Rewriting, type Rule, type Rules } from "./rewriting.ts";
 import { Places } from "./sources.ts";
 import { subtotalRule } from "./subtotal-engine.ts";
 
-/** An operator that a bracket beside it, or a number it joins, may be handed otherwise for. */
-const OPERATORS = String.raw`[&%]|(?:^|[-+*/^=<>&(,;])\s*-[+\s]*\(|\)\s*:|:\s*[A-Z.]+\(|\)\s*[<>=]|[<>=][+\s]*\(`;
+/** An operator that a bracket beside it, or a number it joins, may be handed otherwise for, and a list in braces. */
+const OPERATORS = String.raw`[&%{]|(?:^|[-+*/^=<>&(,;])\s*-[+\s]*\(|\)\s*:|:\s*[A-Z.]+\(|\)\s*[<>=]|[<>=][+\s]*\(`;
 
 export class EngineFormulas {
   readonly #places: Places;
@@ -47,6 +48,7 @@ export class EngineFormulas {
       ...placeRules,
       ...dateRules,
       ...pairRules,
+      ...listRules,
       ["SUBTOTAL", subtotalRule(model, hidden)],
     ]);
     this.#rules = { calls, operator };
@@ -61,7 +63,7 @@ export class EngineFormulas {
     const root = tokenized.ok ? expressionOf(tokenized.tokens) : null;
     if (!tokenized.ok || root === null) return stored;
     const r = new Rewriting(this.#places, tokenized.tokens, at, array, this.#rules);
-    const text = r.whole(root);
+    const text = r.whole(root, array ? "spill" : "one");
     if (r.refused !== null) this.refused.set(keyOf(at), r.refused);
     if (r.leaves !== null) this.leaves.set(keyOf(at), r.leaves);
     return text;

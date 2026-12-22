@@ -101,6 +101,10 @@ function settled<T>(
   return double.some((v) => compare(v, key) === 0) ? "no" : "yes";
 }
 
+/** Whether a list's cells settle the nearest value whatever is looked for. */
+const inOrder = (f: Facts, way: "below" | "above"): boolean =>
+  !f.truths && settled(f.numbers, way, null, byNumber) === "yes" && settled(f.texts, way, null, byText) === "yes";
+
 const NUMERIC_OP: ReadonlySet<string> = new Set(["+", "-", "*", "/", "^"]);
 /** Arithmetic, or a function of numbers, which gives a number or an error. */
 function givesNumber(n: FormulaNode): boolean {
@@ -142,7 +146,7 @@ class Decider {
   #unsettled(c: CellModel, t: Tokens, l: Lookup, id: string): string | null {
     if (l.way === "exact") return null;
     const spills = c.formula?.storage === "dynamic_array" || c.formula?.storage === "array";
-    if (l.many || spills) return severalAtOnce(l);
+    if (spills || (l.many && !l.each)) return severalAtOnce(l);
     if (l.way === null && l.fn === "MATCH") return WORKED_OUT_TYPE;
     if (l.line === null || (l.line.kind === "cells" && this.#grown.has(l.line.range.sheet)))
       return unseen(l);
@@ -150,6 +154,7 @@ class Decider {
     if (lengthOf(l.line) === 1) return unseen(l);
     const way = l.way ?? "below";
     const facts = this.#factsOf(l.line);
+    if (l.many) return inOrder(facts, way) ? null : severalAtOnce(l);
     const key = this.#key(c, t, l, id);
     const asks = (row: "yes" | "no" | "key"): boolean => {
       if (row === "key") this.#ask({ id: `${id}k`, cell: c, t, node: l.key });
@@ -241,7 +246,7 @@ const itself = (l: Lookup): string =>
 const unseen = (l: Lookup): string =>
   `${l.fn} of the nearest value over a list the formula works out, or one cell, whose order ao does not see: name the list's cells, as A2:A9, or ${itself(l)}`;
 const severalAtOnce = (l: Lookup): string =>
-  `${l.fn} of the nearest value for several values at once, which ao does not work out as Excel does: write one ${l.fn} a row, for one cell's value`;
+  `${l.fn} of the nearest value for several values at once, which ao works out only inside SUMPRODUCT and over a list in order: write one ${l.fn} a row, for one cell's value`;
 const WORKED_OUT_TYPE =
   "MATCH whose last argument the formula works out: write 1 for the nearest value below, -1 for the nearest above or 0 for the value itself";
 const NO_ANSWERS =

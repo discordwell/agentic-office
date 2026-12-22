@@ -11,11 +11,13 @@ import {
   type Tokens,
 } from "../formula/index.ts";
 import type { WorkbookModel } from "../sml/index.ts";
+import { takes, type Takes } from "./lift-engine.ts";
 import type { Guard } from "./reading-sites.ts";
 import {
   childrenOf,
   edgeOf,
   heightOf,
+  inner,
   isLine,
   lengthOf,
   literalValue,
@@ -36,6 +38,10 @@ export interface Lookup {
   readonly key: FormulaNode;
   /** The value to look for is several cells, which Excel reads as the one in the formula's own row or column. */
   readonly many: boolean;
+  /** It stands in SUMPRODUCT or another function that has Excel take each of them (lift-engine.ts). */
+  readonly each: boolean;
+  /** It is a list in braces. */
+  readonly listed: boolean;
   /** null where a last argument the formula works out says it. */
   readonly way: Way | null;
   /** The table or list named, whole; null for one the formula works out, or that ao cannot place. */
@@ -84,18 +90,20 @@ export class LookupReader {
     const root = tokenized.ok ? expressionOf(tokenized.tokens) : null;
     if (!tokenized.ok || root === null) return null;
     const lookups: Lookup[] = [];
-    const walk = (n: FormulaNode, guards: readonly Guard[]): void => {
+    const walk = (n: FormulaNode, guards: readonly Guard[], here: Takes): void => {
       const name = n.kind === "call" ? functionName(n.name) : "";
       if (n.kind === "call" && FUNCTIONS.has(name)) {
         const found = this.lookup(n, name as LookupFunction, tokenized.tokens, at, guards);
-        if (found !== null) lookups.push(found);
+        if (found !== null) lookups.push({ ...found, each: here === "whole" || (here === "lists" && found.listed) });
       }
       const test = n.kind === "call" && name === "IF" ? (n.args[0] ?? null) : null;
       const taken = n.kind === "call" ? (n.args[1] ?? null) : null;
-      for (const c of childrenOf(n))
-        walk(c, test === null || c === test ? guards : [...guards, { node: test, want: c === taken }]);
+      for (const c of childrenOf(n)) {
+        const held = test === null || c === test ? guards : [...guards, { node: test, want: c === taken }];
+        walk(c, held, n.kind === "call" ? takes(n, c, here) : here);
+      }
     };
-    walk(root, []);
+    walk(root, [], "one");
     return lookups.length === 0 ? null : { tokens: tokenized.tokens, root, lookups };
   }
 
@@ -129,6 +137,8 @@ export class LookupReader {
       fn,
       key,
       many: this.#places.many(key, t, at),
+      each: false,
+      listed: inner(key).kind === "array",
       way: wayOf(fn, table2 ? fourth : fn === "MATCH" ? third : undefined, t),
       source,
       axis,

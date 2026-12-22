@@ -1,23 +1,58 @@
 // A function of one value handed several inside SUMPRODUCT or another function that works its arguments out as arrays,
 // as MOD(ROW(B2:B9),2) or COUNTIF(A2:A9,A2:A9). Excel works it out for each; IronCalc 0.9.1 takes one of them, or 0. So
-// it is handed MAP over the several values, the call of one of them inside. A function handed cells of a range by
-// themselves is left with no value (array-args.ts).
+// it is handed MAP over the several values, the call of one of them inside, cells of a range by themselves too, as
+// LEN(B2:B9).
 import { argKind, FUNCTION_CATALOG } from "@agentic-office/contracts";
 import { functionName, type FormulaNode } from "../formula/index.ts";
 import type { Rewriting } from "./rewriting.ts";
 import { childrenOf, inner, literalValue, type CallNode } from "./sources.ts";
 
-/** Functions that work every argument out as arrays, and INDEX its first. */
+/** Functions that work every argument out as arrays. */
 export const WHOLE: ReadonlySet<string> = new Set(["SUMPRODUCT", "MMULT", "MDETERM", "MINVERSE"]);
+/** Functions that give one of their arguments, which is taken as they are. */
+const GIVES: ReadonlySet<string> = new Set(["IF", "CHOOSE"]);
+/**
+ * What a place of a formula takes of several values: all, of cells and of lists in braces ("whole"), all of a list in
+ * braces but one cell of a range ("lists"), as in SUM, one alone ("one"), as a cell does, or what a formula that
+ * spills gives, which is the engine's to work out ("spill").
+ */
+export type Takes = "whole" | "lists" | "one" | "spill";
+
+/** What a call's argument takes, in a call at a place that takes `outside`. */
+export function takes(call: CallNode, arg: FormulaNode, outside: Takes): Takes {
+  const fn = functionName(call.name);
+  if (outside === "whole" || WHOLE.has(fn) || (fn === "INDEX" && call.args[0] === arg)) return "whole";
+  const entry = FUNCTION_CATALOG.functions.get(fn);
+  if (entry === undefined || GIVES.has(fn)) return outside;
+  const i = call.args.indexOf(arg);
+  return argKind(entry, i) === "array" && NTH[fn] !== i ? "lists" : outside;
+}
 /** Functions the engine works out over several values itself, and IF, which takes one cell of a range in Excel too. */
 const OWN: ReadonlySet<string> = new Set(
-  "INT MONTH YEAR DAY WEEKDAY EXP IF IFERROR INDEX OFFSET INDIRECT ROW COLUMN".split(" "),
+  "MONTH YEAR DAY WEEKDAY IF INDEX OFFSET INDIRECT ROW COLUMN".split(" "),
 );
 /** Functions of several values that no source shows Excel's answer of there, and the engine gives #VALUE! for. */
-const UNSHOWN: ReadonlySet<string> = new Set(["N", "T", "CHOOSE", "IFS", "SWITCH", "IFNA"]);
+const UNSHOWN: ReadonlySet<string> = new Set(["N", "T", "TYPE", "ISFORMULA", "CHOOSE", "IFS", "SWITCH"]);
 /** Functions that take each of the places OFFSET gives for several rows. */
 const PLACES: ReadonlySet<string> = new Set(["SUBTOTAL", "COUNTIF", "SUMIF", "COUNTBLANK", "AVERAGEIF"]);
 
+/**
+ * Functions of the old Analysis ToolPak, which take no cells of a range where they take one value: Excel gives #VALUE!
+ * for them there, and works out a list made of them, +B2:B9 (exceljet.net/articles/why-some-excel-functions-wont-spill).
+ */
+const NO_RANGE: ReadonlySet<string> = new Set(
+  `ACCRINT ACCRINTM AMORDEGRC AMORLINC COUPDAYBS COUPDAYS COUPDAYSNC COUPNCD COUPNUM COUPPCD CUMPRINC DISC DOLLARDE
+  DOLLARFR DURATION EFFECT FVSCHEDULE INTRATE MDURATION NOMINAL ODDFPRICE ODDFYIELD ODDLPRICE ODDLYIELD PRICE PRICEDISC
+  PRICEMAT RECEIVED TBILLEQ TBILLPRICE TBILLYIELD XNPV YIELD YIELDDISC YIELDMAT BESSELI BESSELJ BESSELK BESSELY BIN2DEC
+  BIN2HEX BIN2OCT COMPLEX CONVERT DEC2BIN DEC2HEX DEC2OCT DELTA ERF ERFC GESTEP HEX2BIN HEX2DEC HEX2OCT IMABS IMAGINARY
+  IMARGUMENT IMCONJUGATE IMCOS IMDIV IMEXP IMLN IMLOG10 IMLOG2 IMPOWER IMREAL IMSIN IMSQRT IMSUB OCT2BIN OCT2DEC OCT2HEX
+  FACTDOUBLE MROUND QUOTIENT RANDBETWEEN SERIESSUM SQRTPI EDATE EOMONTH NETWORKDAYS WEEKNUM WORKDAY YEARFRAC ISEVEN ISODD
+  ASC WORKDAY.INTL NETWORKDAYS.INTL ERF.PRECISE ERFC.PRECISE`.split(/\s+/u),
+);
+
+/** Excel has IF take a range's cells one by one in an array formula alone (exceljet.net/formulas/sumproduct-with-if). */
+const IF_BY_CELL =
+  'IF over the cells of a range inside SUMPRODUCT, which Excel works out one by one only in an array formula: multiply by the condition in its place, as =SUMPRODUCT((A2:A9="x")*B2:B9)';
 const ROWS = "work the rows out in a column of their own";
 
 type Shape = readonly [number, number];
@@ -27,17 +62,25 @@ type Several = Shape | "unknown" | null;
 const same = (a: Several, b: Several): boolean =>
   a !== null && b !== null && a !== "unknown" && b !== "unknown" && a[0] === b[0] && a[1] === b[1];
 
-function joint(all: readonly Several[]): Several {
-  const many = all.filter((s) => s !== null);
-  const [first] = many;
-  if (first === undefined) return null;
-  return many.every((s) => same(s, first)) || many.length === 1 ? first : "unknown";
+/** The shape two are worked out together in: a single row or column of one goes along every one of the other. */
+function together(a: Several, b: Several): Several {
+  if (a === null || b === null) return a ?? b;
+  if (a === "unknown" || b === "unknown") return "unknown";
+  const along = (x: number, y: number): number => (x === 1 ? y : y === 1 || x === y ? x : 0);
+  const [height, width] = [along(a[0], b[0]), along(a[1], b[1])];
+  return height * width === 0 ? "unknown" : [height, width];
 }
 
+const joint = (all: readonly Several[]): Several => all.reduce(together, null);
+
+/** The column or row number a lookup gives, one value though the catalog has it a list. */
+const NTH: Readonly<Record<string, number>> = { VLOOKUP: 2, HLOOKUP: 2 };
+
 const valueArgs = (call: CallNode): readonly FormulaNode[] => {
-  const entry = FUNCTION_CATALOG.functions.get(functionName(call.name));
+  const fn = functionName(call.name);
+  const entry = FUNCTION_CATALOG.functions.get(fn);
   if (entry === undefined) return [];
-  return call.args.filter((a, i) => a !== null && argKind(entry, i) === "value") as FormulaNode[];
+  return call.args.filter((a, i) => a !== null && (argKind(entry, i) === "value" || NTH[fn] === i)) as FormulaNode[];
 };
 
 const isZero = (n: FormulaNode | null | undefined, r: Rewriting): boolean => {
@@ -45,70 +88,99 @@ const isZero = (n: FormulaNode | null | undefined, r: Rewriting): boolean => {
   return n === null || (v?.kind === "number" && v.n === 0);
 };
 
-function severalOfCall(call: CallNode, r: Rewriting): Several {
+function severalOfCall(call: CallNode, r: Rewriting, cells: boolean): Several {
   const fn = functionName(call.name);
   if (fn === "ROW" || fn === "COLUMN") {
-    const of = call.args[0] == null ? null : severalOf(call.args[0], r);
+    const of = call.args[0] == null ? null : severalOf(call.args[0], r, cells);
     if (of === null || of === "unknown") return of;
     return fn === "ROW" ? [of[0], 1] : [1, of[1]];
   }
   if (fn === "INDEX") return isZero(call.args[1], r) || isZero(call.args[2], r) ? "unknown" : null;
-  if (FUNCTION_CATALOG.functions.get(fn)?.result === "array") return "unknown";
-  return joint(valueArgs(call).map((a) => severalOf(a, r)));
+  if (FUNCTION_CATALOG.functions.get(fn)?.result === "array") return cells ? "unknown" : null;
+  return joint(valueArgs(call).map((a) => severalOf(a, r, cells)));
 }
 
-function severalOf(n: FormulaNode, r: Rewriting): Several {
+/** How many values an expression is; cells of a range are one where `cells` is false. */
+function severalOf(n: FormulaNode, r: Rewriting, cells: boolean): Several {
   const x = inner(n);
-  if (x.kind === "call") return severalOfCall(x, r);
+  if (x.kind === "call") return severalOfCall(x, r, cells);
   const s = r.source(x);
   if (s?.kind === "cells") {
+    if (!cells) return null;
     const shape: Shape = [s.range.bottom - s.range.top + 1, s.range.right - s.range.left + 1];
     return shape[0] * shape[1] === 1 ? null : shape;
   }
   if (s?.kind === "braces") return [s.rows.length, s.rows[0]?.length ?? 0];
-  if (x.kind === "array" || (x.kind === "binary" && x.op === ":")) return "unknown";
-  return joint(childrenOf(x).map((c) => severalOf(c, r)));
+  if (x.kind === "array" || (cells && x.kind === "binary" && x.op === ":")) return "unknown";
+  return joint(childrenOf(x).map((c) => severalOf(c, r, cells)));
 }
 
 /** The expressions of several values a call takes one of: its own arguments, or those of an OFFSET it looks at. */
-function takenOneByOne(call: CallNode, r: Rewriting): readonly FormulaNode[] {
+function takenOneByOne(call: CallNode, r: Rewriting, cells: boolean): readonly FormulaNode[] {
   const fn = functionName(call.name);
+  const several = (a: FormulaNode | null | undefined): a is FormulaNode => a != null && severalOf(a, r, cells) !== null;
+  if (fn === "IF" && several(call.args[0]) && severalOf(call.args[0], r, false) === null) r.refuse(IF_BY_CELL);
   if (OWN.has(fn)) return [];
   if (UNSHOWN.has(fn)) {
-    const [first] = call.args;
-    if (first != null && severalOf(first, r) !== null) r.refuse(`${fn} of several values at once: ${ROWS}`);
+    if (cells && several(call.args[0])) r.refuse(`${fn} of several values at once: ${ROWS}`);
     return [];
   }
-  const own = valueArgs(call).filter((a) => severalOf(a, r) !== null);
+  const own = valueArgs(call).filter(several);
+  const range = cells && NO_RANGE.has(fn) ? own.find((a) => r.source(a)?.kind === "cells") : undefined;
+  if (range !== undefined) {
+    const text = r.written(range, new Map());
+    r.refuse(`${fn} of cells of a range, for which Excel gives #VALUE!: write +${text} there, which makes a list of them`);
+    return [];
+  }
   if (!PLACES.has(fn)) return own;
   const offsets = call.args.flatMap((a) => {
     const x = a === null ? null : inner(a);
     return x?.kind === "call" && functionName(x.name) === "OFFSET" ? x.args.slice(1) : [];
   });
-  return [...own, ...offsets.flatMap((a) => (a !== null && severalOf(a, r) !== null ? [a] : []))];
+  return [...own, ...offsets.filter(several)];
 }
 
-/** Each call of a formula that takes several values one by one, with those values' expressions. */
-export function liftsOf(
-  root: FormulaNode,
-  r: Rewriting,
-  arrays: boolean,
-): ReadonlyMap<CallNode, readonly FormulaNode[]> {
-  const out = new Map<CallNode, readonly FormulaNode[]>();
-  const walk = (n: FormulaNode, whole: boolean): void => {
+/** A call that takes several values one by one. */
+export interface Lift {
+  /** Those values' expressions, and how many values each is. */
+  readonly each: readonly FormulaNode[];
+  readonly shapes: readonly Several[];
+  /** What the place the call stands at takes. */
+  readonly takes: Takes;
+}
+
+const alone = (of: CallNode | null): string =>
+  `${of === null ? "a list in braces" : `${functionName(of.name)} with a list in braces`}, of which Excel shows the first item's answer alone in one cell: put SUM, MAX, OR or another function that takes a list around it, or write the formula for one item`;
+
+/** The calls of a formula that take several values one by one, and the arguments of any that are several, no cells. */
+export interface Lifts {
+  readonly calls: ReadonlyMap<CallNode, Lift>;
+  readonly lists: ReadonlySet<FormulaNode>;
+}
+
+/** Those of a formula whose root stands at a place that takes `at`. */
+export function liftsOf(root: FormulaNode, r: Rewriting, at: Takes): Lifts {
+  const calls = new Map<CallNode, Lift>();
+  const lists = new Set<FormulaNode>();
+  const walk = (n: FormulaNode, here: Takes, of: CallNode | null): void => {
+    if (n.kind === "array" && here === "one") r.refuse(alone(of));
     if (n.kind !== "call") {
-      for (const c of childrenOf(n)) walk(c, whole);
+      for (const c of childrenOf(n)) walk(c, here, of);
       return;
     }
-    const fn = functionName(n.name);
-    const each = whole ? takenOneByOne(n, r) : [];
-    if (each.length > 0) out.set(n, each);
-    n.args.forEach((a, i) => {
-      if (a !== null) walk(a, whole || WHOLE.has(fn) || (fn === "INDEX" && i === 0));
-    });
+    const cells = here === "whole";
+    const each = cells || here === "lists" ? takenOneByOne(n, r, cells) : [];
+    if (each.length > 0) calls.set(n, { each, shapes: each.map((a) => severalOf(a, r, cells)), takes: here });
+    for (const a of n.args) {
+      if (a === null) continue;
+      const taken = takes(n, a, here);
+      const several = (taken === "whole" || taken === "lists") && severalOf(a, r, taken === "whole") !== null;
+      if (several && r.source(a)?.kind !== "cells") lists.add(a);
+      walk(a, taken, n);
+    }
   };
-  walk(root, arrays);
-  return out;
+  walk(root, at, null);
+  return { calls, lists };
 }
 
 const UNEVEN = `a function of one value for several at once whose counts ao does not tell to be alike: ${ROWS}`;
@@ -116,13 +188,24 @@ const UNEVEN = `a function of one value for several at once whose counts ao does
 /** A call worked out for each of the values, by a name for the one at hand; `write` hands on the call by its text. */
 export function lifted(
   call: CallNode,
-  each: readonly FormulaNode[],
+  { each, shapes }: Lift,
   r: Rewriting,
   write: (text: string) => string,
 ): string | null {
-  if (each.length > 1 && joint(each.map((n) => severalOf(n, r))) === "unknown") return r.refuse(UNEVEN);
+  const shape = joint(shapes);
+  if (each.length > 1 && shape === "unknown") return r.refuse(UNEVEN);
   const names = each.map(() => r.name());
-  const one = r.written(call, new Map(each.map((n, i) => [n, names[i] ?? ""])));
-  const over = each.map((n) => r.text(n)).join(",");
-  return `_xlfn.MAP(${over},_xlfn.LAMBDA(${names.join(",")},${write(one)}))`;
+  const one = write(r.written(call, new Map(each.map((n, i) => [n, names[i] ?? ""]))));
+  const lists = each.map((n) => r.text(n));
+  if (shape === null || shape === "unknown" || shapes.every((s) => same(s, shape)))
+    return `_xlfn.MAP(${lists.join(",")},_xlfn.LAMBDA(${names.join(",")},${one}))`;
+  // MAP takes lists of one shape alone: a row beside a column is taken place by place.
+  const [row, col] = [r.name(), r.name()];
+  const whole = lists.map((text) => [r.name(), text] as const);
+  const items = names.map((name, i) => {
+    const [height, width] = shapes[i] as Shape;
+    return `${name},INDEX(${whole[i]?.[0]},${height === 1 ? 1 : row},${width === 1 ? 1 : col})`;
+  });
+  const item = `_xlfn.LAMBDA(${row},${col},_xlfn.LET(${items.join(",")},${one}))`;
+  return `_xlfn.LET(${whole.flat().join(",")},_xlfn.MAKEARRAY(${shape.join(",")},${item}))`;
 }

@@ -11,10 +11,18 @@ const shown = (c: { readonly formula: string | null; readonly shown: string }): 
 const READ_AGAIN =
   "read the cell in the folder, laid out anew from the file, and write the line again";
 
+/** What to write where a formula of ranges is one Excel works out only as an array formula. */
+const ARRAY_FORMS: Readonly<Record<string, string>> = {
+  implicit_intersection:
+    "reads a range where one value is taken, and ao writes no array formula: SUMPRODUCT takes ranges whole, or work the rows out in a column of their own",
+  if_over_a_range:
+    'has IF take a range cell by cell inside SUMPRODUCT, which Excel does only in an array formula, and ao writes none: multiply by the condition in its place, as =SUMPRODUCT((A2:A9="x")*B2:B9)',
+};
+
 const WORDS: { readonly [K in RefusalReason["code"]]?: (r: Of<K>) => string } = {
   formula_invalid: (r) =>
-    r.problem === "implicit_intersection"
-      ? `${r.formula} reads a range where one value is taken, and ao writes no array formula: SUMPRODUCT takes ranges whole, or work the rows out in a column of their own`
+    ARRAY_FORMS[r.problem] !== undefined
+      ? `${r.formula} ${ARRAY_FORMS[r.problem]}`
       : `${r.formula} is no formula Excel reads (${r.problem.replaceAll("_", " ")} at character ${r.position})`,
   function_unknown: (r) =>
     `Excel has no function ${r.name}${r.nearest.length === 0 ? "" : `: did you mean ${r.nearest.join(", ")}`}`,

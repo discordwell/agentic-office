@@ -86,14 +86,14 @@ function each(before: string, arg: string, r: Rewriting, onto: (all: string, v: 
   return `_xlfn.REDUCE(${before},${arg},_xlfn.LAMBDA(${all},${v},${onto(all, v)}))`;
 }
 
-const several = (n: FormulaNode, r: Rewriting): boolean => r.many(n) && r.source(n)?.kind !== "cells";
+const several = (n: FormulaNode, r: Rewriting): boolean => r.many(n) || r.listed(n);
 
-/** CONCAT, each range in it joined value by value. */
+/** CONCAT, each range or list in it joined value by value. */
 const concat: Rule = (call, r) => {
   const args = call.args.filter((a) => a !== null);
-  if (args.length === 0 || args.some((a) => several(a, r))) return null;
+  if (args.length === 0) return null;
   const parts = args.map((a) =>
-    r.many(a) ? each('""', r.text(a), r, (all, v) => `${all}&${inText(v)}`) : joined(a, r),
+    several(a, r) ? each('""', r.text(a), r, (all, v) => `${all}&${inText(v)}`) : joined(a, r),
   );
   const all = r.name();
   return `_xlfn.LET(${all},${parts.join("&")}&"",${all})`;
@@ -105,7 +105,7 @@ const textjoin: Rule = (call: CallNode, r) => {
   const passes = over == null ? null : literalValue(over, r.t);
   const skip = passes?.kind === "bool" ? passes.b : passes?.kind === "number" ? passes.n !== 0 : null;
   if (between == null || skip === null || values.length === 0 || r.many(between)) return null;
-  if (values.some((v) => v === null || several(v, r))) return null;
+  if (values.includes(null)) return null;
   const mark = r.name();
   const onto = (all: string, v: string): string => {
     const on = `${all}&${mark}&${inText(v)}`;
@@ -116,7 +116,7 @@ const textjoin: Rule = (call: CallNode, r) => {
   for (const v of values) {
     if (v === null) continue;
     const next = r.name();
-    if (r.many(v)) names.push(next, each(last, r.text(v), r, onto));
+    if (several(v, r)) names.push(next, each(last, r.text(v), r, onto));
     else {
       const one = r.name();
       names.push(one, r.text(v), next, onto(last, one));

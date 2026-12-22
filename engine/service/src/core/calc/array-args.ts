@@ -1,21 +1,10 @@
-// A function of one value handed cells of a range inside SUMPRODUCT. Excel works it out cell by cell there; IronCalc
-// 0.9.1 reads one cell of a bare range (LEN(A7:A10) gives 2 for 7, the cell of the formula's own row), and ISNUMBER,
-// NOT, ROUND and VALUE do not take an array, so SUMPRODUCT((A>=x)*ISNUMBER(B)) gives 0. IF and ABS over an expression
-// of a range agree with Excel, so they are not counted. A table's column, Log[Notes], and a name of a range are cells
-// of a range as an area is. And IF giving a range whole, which IronCalc does not (rangeFromIf), and a list in braces
-// where COUNTIFS, SUMIFS or a lookup takes the value to match, which it matches as one value (listAsOne).
+// What IronCalc 0.9.1 works out otherwise than Excel where a function takes a range or a list: LOOKUP over a list the
+// formula works out (lookupWorkedOut), and IF giving a range whole (rangeFromIf). A table's column, Log[Notes], and a
+// name of a range are cells of a range as an area is.
 import { FUNCTION_CATALOG, type RiskyFeature } from "@agentic-office/contracts";
 import { soleToken } from "../formula/calls.ts";
 import { functionName, type Call, type Token, type Tokens } from "../formula/index.ts";
 import { readStructured } from "../formula/structured.ts";
-
-const LIFTS: ReadonlySet<string> = new Set(["SUMPRODUCT", "IF", "ABS"]);
-
-/** A form IronCalc works out right for what such a function is most often there for, by the function's name. */
-const FORMS: Readonly<Record<string, string>> = {
-  SEARCH:
-    '; to count the rows whose text holds a word, or sum a column over them, write COUNTIFS or SUMIFS with the criterion "*word*", as =COUNTIFS(B2:B9,"*kite*"), which it works out',
-};
 
 /** Whether a defined name or a table, by its name, holds more than one cell. */
 export type Wide = (name: string) => boolean;
@@ -37,19 +26,6 @@ function manyCells(tok: Token | undefined, wide: Wide): boolean {
   return g.kind === "area" && (g.a.row.n !== g.b.row.n || g.a.col.n !== g.b.col.n);
 }
 
-/** The argument's own tokens hold such a reference; one inside a call nested in it is that call's to judge. */
-function holdsMany(
-  t: Tokens,
-  calls: readonly Call[],
-  [from, to]: readonly [number, number],
-  wide: Wide,
-): boolean {
-  const nested = calls.filter((n) => n.func >= from && n.close < to);
-  for (let i = from; i < to; i++)
-    if (!nested.some((n) => i >= n.func && i <= n.close) && manyCells(t.list[i], wide)) return true;
-  return false;
-}
-
 function argKind(fn: string, i: number): "value" | "array" | null {
   const entry = FUNCTION_CATALOG.functions.get(fn);
   if (entry === undefined) return null;
@@ -66,21 +42,6 @@ const nameOf = (t: Tokens, c: Call): string => {
 
 type Risk = { readonly feature: RiskyFeature; readonly what: string } | null;
 
-export function rangeAsOne(t: Tokens, calls: readonly Call[], wide: Wide): Risk {
-  const name = (c: Call): string => nameOf(t, c);
-  const sums = calls.filter((c) => name(c) === "SUMPRODUCT");
-  for (const c of calls) {
-    const fn = name(c);
-    if (LIFTS.has(fn) || !sums.some((s) => c.func > s.open && c.close < s.close)) continue;
-    if (c.args.some((arg, i) => argKind(fn, i) === "value" && holdsMany(t, calls, arg, wide)))
-      return {
-        feature: "range_as_one_value",
-        what: `${fn} of cells of a range inside SUMPRODUCT, which IronCalc works out as one value${FORMS[fn] ?? ""}`,
-      };
-  }
-  return null;
-}
-
 /** Functions whose arguments that take a range take a reference there, even to one cell, as OFFSET's start. */
 const REFS: ReadonlySet<string> = new Set([
   "INDEX",
@@ -94,50 +55,6 @@ const REFS: ReadonlySet<string> = new Set([
   "MAXIFS",
   "MINIFS",
 ]);
-
-/** Where each function takes the value to match: a list in braces there is matched item by item in Excel. */
-const MATCHED: Readonly<Record<string, (i: number) => boolean>> = {
-  COUNTIF: (i) => i === 1,
-  SUMIF: (i) => i === 1,
-  AVERAGEIF: (i) => i === 1,
-  COUNTIFS: (i) => i % 2 === 1,
-  SUMIFS: (i) => i >= 2 && i % 2 === 0,
-  AVERAGEIFS: (i) => i >= 2 && i % 2 === 0,
-  MAXIFS: (i) => i >= 2 && i % 2 === 0,
-  MINIFS: (i) => i >= 2 && i % 2 === 0,
-  MATCH: (i) => i === 0,
-  XMATCH: (i) => i === 0,
-  VLOOKUP: (i) => i === 0,
-  HLOOKUP: (i) => i === 0,
-  LOOKUP: (i) => i === 0,
-  XLOOKUP: (i) => i === 0,
-};
-
-/**
- * A list in braces where a function takes the value to match, as SUM(COUNTIFS(A2:A9,{"a","b"},B2:B9,"x")): Excel
- * matches each item and gives a list, where IronCalc 0.9.1 matches the list as one value (0, #N/A or #DIV/0!). A list
- * inside a call nested there is that call's: INDEX({"a","b"},2) gives one value.
- */
-export function listAsOne(t: Tokens, calls: readonly Call[]): Risk {
-  for (const c of calls) {
-    const fn = nameOf(t, c);
-    const at = MATCHED[fn];
-    if (at === undefined) continue;
-    const nested = calls.filter((n) => n.func > c.func && n.close < c.close);
-    const listed = ([from, to]: readonly [number, number]): boolean => {
-      for (let i = from; i < to; i++)
-        if (t.list[i]?.kind === "brace_open" && !nested.some((n) => i >= n.func && i <= n.close))
-          return true;
-      return false;
-    };
-    if (c.args.some((arg, i) => at(i) && listed(arg)))
-      return {
-        feature: "range_as_one_value",
-        what: `${fn} with a list in braces where it takes the value to match, which IronCalc works out as one value: write one ${fn} for each item of the list, joined as the formula joins their results, as =${fn}(…,"a",…)+${fn}(…,"b",…) for a SUM, which it works out`,
-      };
-  }
-  return null;
-}
 
 /**
  * LOOKUP whose list to search is worked out, as LOOKUP(2,1/(A2:A9="x"),B2:B9): Excel passes over that list's errors
