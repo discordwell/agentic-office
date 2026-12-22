@@ -1,6 +1,7 @@
 // ao check on small files that parse, with one thing in each that Excel opens nothing of, as Excel for Mac showed, or that
 // a reader misses, as LibreOffice shows; and on what is against the schemas and nobody saw a program stop at.
 import { writeFileSync } from "node:fs";
+import { box } from "@agentic-office/bench/generator/pptx";
 import { writeXlsx, XSheet } from "@agentic-office/bench/generator/xlsx";
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
@@ -29,7 +30,7 @@ function book(): Uint8Array {
 const deck = (): Uint8Array =>
   smallDeck("Orchard", [
     { layout: "Title Only", pieces: [titleOf("Baskets by tree"), boxOf("Note", 2, "Picked in September")] },
-    { layout: "Title Only", pieces: [titleOf("Prices")] },
+    { layout: "Title Only", pieces: [titleOf("Prices"), { kind: "table", name: "By tree", box: box(1, 2, 8, 1), rows: [["Tree", "Price"], ["Pear", "4"]] }] },
   ]);
 
 const SHEET = "xl/worksheets/sheet1.xml";
@@ -92,6 +93,8 @@ it.each<[string, "xlsx" | "pptx", Edit, RegExp]>([
   ["a formula with semicolons", "xlsx", [SHEET, "<f>SUM(B2:B4)</f>", "<f>SUM(B2;B4)</f>"], /B6: .*`=SUM\(B2;B4\)`.*Err:508/u],
   ["a name of a sheet that is not there", "xlsx", ["xl/workbook.xml", 'name="Picked"', 'name="Picked" localSheetId="2"'], /names: LibreOffice does not open this file .*"Picked"/u],
   ["two slides of one id", "pptx", ["ppt/presentation.xml", 'id="257"', 'id="256"'], /the file: two of its slides have one id, 256/u],
+  ["a theme that is gone", "pptx", ["ppt/slideMasters/_rels/slideMaster1.xml.rels", "theme1.xml", "theme7.xml"], /the slide master: its theme is not in the file, and LibreOffice draws/u],
+  ["a table with no column widths", "pptx", ["ppt/slides/slide2.xml", /<a:gridCol\b[^>]*?(?:\/>|>.*?<\/a:gridCol>)/gsu, ""], /slide 2 "Prices": the table "By tree" states no column widths, and LibreOffice draws/u],
 ])("names %s for what shows of it, and not for what its program may do", async (_, format, edit, fault) => {
   const line = await saysOf(format, edit, true);
   expect(line).toMatch(fault);

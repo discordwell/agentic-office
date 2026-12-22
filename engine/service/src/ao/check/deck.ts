@@ -1,9 +1,11 @@
 // A deck as it is now against the deck as it was: what is gone from the slides that stand. A slide taken out whole is
 // what people ask for and see.
 import type { PartName } from "@agentic-office/types";
-import { relationshipsOf } from "../../core/index.ts";
+import { partXml, relationshipsOf } from "../../core/index.ts";
 import type { SlideModel } from "../../core/pml/index.ts";
 import { statedSlideIds } from "../../core/pml/presentation.ts";
+import { statedWidths } from "../../core/pml/table.ts";
+import { A, descendants } from "../../core/pml/xml.ts";
 import { chartFindings } from "./charts-drawn.ts";
 import { besideFindings } from "./deck-beside.ts";
 import { deckFonts } from "./deck-fonts.ts";
@@ -23,6 +25,27 @@ const homes = ({ doc, deck }: DeckRead): Homes => ({
   ]),
 });
 
+/** A master whose theme the file does not hold. */
+const themeless = (deck: DeckRead["deck"]): Finding[] => {
+  const seen = "its theme is not in the file, and LibreOffice draws the slides without the words of their titles and their text, and black what takes a colour of the theme";
+  return deck.masters.some((m) => m.theme.part === null) ? [{ key: "no theme", at: "the slide master", seen, fix: "Put the theme back from an older copy of the deck", rank: 1 }] : [];
+};
+
+/** Tables that state fewer column widths than a row has cells. */
+const narrowed = ({ doc, deck }: DeckRead): Finding[] =>
+  deck.slides.flatMap((s) => {
+    const x = partXml(doc, s.part);
+    if (x?.ok !== true) return [];
+    const t = x.xml.tokens;
+    return every(s.pieces).flatMap((p) => {
+      const tbl = p.table === null ? undefined : descendants(t, p.src.token, "tbl", A)[0];
+      const [states, has] = [tbl === undefined ? 0 : statedWidths(t, tbl).length, p.table?.cols.length ?? 0];
+      if (tbl === undefined || states >= has) return [];
+      const seen = `the table "${p.name}" states ${states === 0 ? "no column widths" : `${states} column width${states === 1 ? "" : "s"} for ${has} columns`}, and LibreOffice draws it in the slide's top left corner without the other columns`;
+      return [{ key: `table widths ${p.name} ${slideWords(s)}`, at: slideName(deck, s), seen, fix: "Change the `widths` on its line in the folder: the save then states one for each column", rank: 1 as const }];
+    });
+  });
+
 /** What a deck lists and does not hold, by the ids of its slides, and slides drawn without their words for want of a layout. */
 function standing({ doc, deck }: DeckRead): Finding[] {
   const [ids, stated] = [deck.slides.map((s) => s.key), statedSlideIds(doc, deck.part)];
@@ -35,6 +58,8 @@ function standing({ doc, deck }: DeckRead): Finding[] {
   });
   return [
     ...(twice === undefined ? [] : [{ key: "slide id twice", at: "the file", seen: `two of its slides have one id, ${twice}`, fix: "Give each slide in ppt/presentation.xml an id of its own, as `ao save` does once a slide is added, moved or deleted", rank: 0 as const }]),
+    ...themeless(deck),
+    ...narrowed({ doc, deck }),
     ...bare.map(({ s, seen, fix }) => ({ key: `no layout ${slideWords(s)}`, at: slideName(deck, s), seen: `${seen}, and LibreOffice draws it without the words of its title and its text`, fix, rank: 1 as const })),
     ...deck.sections.flatMap((x) => {
       const gone = x.slides.filter((id) => !ids.includes(id));
