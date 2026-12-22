@@ -1,12 +1,14 @@
 // Where a sheet's folder file reads a row a line: the rows of each data region the workbook engine finds
 // (core/regions), a table or a header over typed columns, joined where they share rows and widened to every column
-// those rows fill, so a row line holds its whole row. Each formula that two or more data rows in a row share down a
+// those rows fill, so a row line holds its whole row, and carried on past the empty rows that end a region where the
+// list goes on under them (carried-on.ts). Each formula that two or more data rows in a row share down a
 // column is written once for each such run of rows, as a range line, and its cells read `→ value`, whichever of the
 // column's formulas it is; a range line never covers a cell that does not hold its formula. Everything else is a cell
 // a line.
 import { regionsOf } from "../../core/regions/index.ts";
 import { startXf } from "../../core/sheet-ops/index.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import { endOf } from "./carried-on.ts";
 
 /** Two or more data rows in a row of a block whose cells in one column hold one formula: a range line's area. */
 export interface ColumnRun {
@@ -82,6 +84,12 @@ function spansOf(sheet: SheetModel, model: WorkbookModel): Span[] {
       last.data.last = Math.max(last.data.last, r.data.last);
       last.table ??= table;
     } else spans.push({ top, bottom, header: r.headerRow, data: { ...r.data }, table });
+  }
+  for (const [k, s] of spans.entries()) {
+    if (s.table !== null) continue;
+    const to = endOf(sheet, model, s.data.first, { bottom: s.bottom, data: s.data.last }, spans[k + 1]?.top ?? Infinity);
+    s.bottom = to.bottom;
+    s.data.last = to.data;
   }
   return spans;
 }
