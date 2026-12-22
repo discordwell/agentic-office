@@ -97,6 +97,13 @@ export const SHEET_LINES: { readonly [K in SheetRefusal["code"]]: (r: Of<K>) => 
     ...(r.argument === undefined
       ? []
       : [keep(`Argument ${r.argument.number} of ${r.argument.of}, ${r.argument.given || "left out"}, is no range of cells.`)]),
+    ...(r.count === undefined
+      ? []
+      : [
+          keep(
+            `${r.count.of} is sent ${r.count.sent} arguments and takes ${r.count.least}${r.count.most === null ? " or more" : r.count.most === r.count.least ? "" : ` to ${r.count.most}`}${r.count.together === null ? "" : `, the further ones ${r.count.together} together`}.`,
+          ),
+        ]),
     ...(r.problem === "implicit_intersection"
       ? [
           keep(

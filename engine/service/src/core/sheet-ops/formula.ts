@@ -20,6 +20,7 @@ import {
   type Tokens,
 } from "../formula/index.ts";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
+import { miscounted } from "./argument-counts.ts";
 import { pastLimit } from "./formula-limits.ts";
 import { lookupsOf } from "./lookup-shape.ts";
 import { Tables, type TablesComing } from "./own-table.ts";
@@ -250,9 +251,23 @@ export function checkTest(
   if (table !== undefined) return bad(table.start + 1, "table_in_a_rule");
   const refused = refusedToken(t.tokens, model, host, address, NONE, () => null);
   if (refused !== null) return { ok: false, reason: refused };
+  const wrong = argumentsWrong(t.tokens, address, text);
+  if (wrong !== null) return { ok: false, reason: wrong };
   const away = t.tokens.list.find((k) => k.kind === "ref" && k.prefix !== null);
   if (away !== undefined) return bad(away.start + 1, "another_sheet");
   return { ok: true, stored: storedFormula(t.tokens.text), notes: [] };
+}
+
+/** A call with no range where one goes, or with more or fewer arguments than its function takes. */
+function argumentsWrong(t: Tokens, at: string, formula: string): RefusalReason | null {
+  const none = noRange(t);
+  if (none !== null) {
+    const [position, problem] = [none.start + 1, "no_range_for_a_test"];
+    return { code: "formula_invalid", at, formula, position, problem, argument: none.argument };
+  }
+  const n = miscounted(t);
+  if (n === null) return null;
+  return { code: "formula_invalid", at, formula, position: n.start + 1, problem: "argument_count", count: n.count };
 }
 
 /**
@@ -321,14 +336,8 @@ export function checkFormula(
     reason: { code: "formula_invalid", at: address, formula, position: k.start + 1, problem },
   });
   if (lookups.refused !== null) return invalid(lookups.refused.at, lookups.refused.problem);
-  const none = noRange(t.tokens);
-  if (none !== null) {
-    const [position, problem] = [none.start + 1, "no_range_for_a_test"];
-    return {
-      ok: false,
-      reason: { code: "formula_invalid", at: address, formula, position, problem, argument: none.argument },
-    };
-  }
+  const wrong = argumentsWrong(t.tokens, address, formula);
+  if (wrong !== null) return { ok: false, reason: wrong };
   const one = intersected(t.tokens, model, lookups.calls) ?? reckonedRange(t.tokens, many);
   if (one !== null) return invalid(one, "implicit_intersection");
   const condition = conditionOverRange(t.tokens, many);

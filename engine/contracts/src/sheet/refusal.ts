@@ -85,6 +85,17 @@ export type SheetRefusal =
       readonly problem: string;
       /** The argument the problem is with: its function, its number from 1 and its text, empty where nothing stands. */
       readonly argument?: { readonly of: string; readonly number: number; readonly given: string };
+      /**
+       * A function given more or fewer arguments than it takes: how many, and how many it takes, `most` null for any
+       * number; `together`: how many of the last belong together, a range and its test, where one of them is left out.
+       */
+      readonly count?: {
+        readonly of: string;
+        readonly sent: number;
+        readonly least: number;
+        readonly most: number | null;
+        readonly together: number | null;
+      };
     }
   | {
       readonly code: "function_unknown";
@@ -256,6 +267,9 @@ const OPTIONS = [
     position: op,
     problem: z.string(),
     argument: opt(z.strictObject({ of: z.string(), number: op, given: z.string() })),
+    count: opt(
+      z.strictObject({ of: z.string(), sent: op, least: op, most: op.nullable(), together: op.nullable() }),
+    ),
   }),
   z.strictObject({ code: z.literal("function_unknown"), at, name: z.string(), nearest: names }),
   z.strictObject({ code: z.literal("name_unknown"), at, name: z.string(), nearest: names }),

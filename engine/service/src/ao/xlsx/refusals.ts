@@ -47,7 +47,7 @@ const LIMITS: Readonly<Record<string, string>> = {
   too_long_a_text: "holds a text in quotes longer than the 255 characters Excel takes in a formula",
 };
 
-/** How a function that tests rows is written: what goes before the first test, where that is no range of it. */
+/** How a function whose arguments go two by two is written, what goes before the first two with them. */
 const TESTED: Readonly<Record<string, string>> = {
   COUNTIF: "range, test",
   COUNTIFS: "range, test, range, test",
@@ -57,15 +57,28 @@ const TESTED: Readonly<Record<string, string>> = {
   AVERAGEIFS: "cells to average, range, test, range, test",
   MAXIFS: "cells to look in, range, test, range, test",
   MINIFS: "cells to look in, range, test, range, test",
+  IFS: "condition, value, condition, value",
 };
 
 const noRange = (formula: string, a: NonNullable<Of<"formula_invalid">["argument"]>): string =>
   `${formula} gives ${a.of} ${a.given === "" ? "nothing" : a.given} as its argument ${a.number}, where a range of cells goes: write it as ${a.of}(${TESTED[a.of] ?? "range, test"})`;
 
+const argumentsOf = (n: number): string => (n === 0 ? "none" : n === 1 ? "1 argument" : `${n} arguments`);
+
+function miscounted(formula: string, c: NonNullable<Of<"formula_invalid">["count"]>): string {
+  const gives = `${formula} gives ${c.of} ${c.sent === 0 ? "no argument" : argumentsOf(c.sent)}`;
+  if (c.together !== null)
+    return `${gives}, the last without the one that goes with it: write it as ${c.of}(${TESTED[c.of] ?? ""})`;
+  const takes =
+    c.most === null ? `at least ${argumentsOf(c.least)}` : c.most === c.least ? argumentsOf(c.least) : `${c.least} to ${c.most}`;
+  return `${gives}, where it takes ${takes}`;
+}
+
 const start = (formula: string): string => (formula.length > 70 ? `${formula.slice(0, 67)}…` : formula);
 
 function invalidFormula(r: Of<"formula_invalid">): string {
   if (r.argument !== undefined) return noRange(r.formula, r.argument);
+  if (r.count !== undefined) return miscounted(r.formula, r.count);
   if (r.problem === "another_sheet")
     return `${r.formula} reads another sheet, which a colour rule written here cannot: bring the value into a cell of this sheet, =${r.formula.replace(/^=/u, "")} beside the rows, and test that cell`;
   const form = ARRAY_FORMS[r.problem] ?? TABLE_FORMS[r.problem];
