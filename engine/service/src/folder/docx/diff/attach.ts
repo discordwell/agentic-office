@@ -10,6 +10,7 @@ import { readAttach, type AttachFact } from "../parse/attach.ts";
 import { listedUnder } from "../render/attach.ts";
 import { matchText } from "@agentic-office/contracts/marks";
 import { authorless, identity, untouched } from "./attach-lines.ts";
+import { rewrittenOf } from "./attach-old.ts";
 import type { AttachEntry, BaseView } from "./base.ts";
 import { commentCell, type Parts } from "./cells.ts";
 import type { Collect } from "./collect.ts";
@@ -370,8 +371,10 @@ export function diffAttach(
     const kept = new Set(owners.keys());
     const asked = written(view, kept, n, base, rejected, owner, sw.has("add_comment") ? parts : undefined);
     // A document's ↳ line rewritten in no form a save writes, as a replace_all does, is one put-back on its line.
-    const k = asked.k === "restored" ? gone.findIndex((b) => b.owner === n.owner) : -1;
-    emit(asked, n, k < 0 ? null : (gone.splice(k, 1)[0] ?? null), sw, out);
+    const here = asked.k === "restored" ? gone.filter((b) => b.owner === n.owner) : [];
+    const old = here[rewrittenOf(n.raw, here.map((b) => b.raw))] ?? null;
+    if (old !== null) gone.splice(gone.indexOf(old), 1);
+    emit(asked, n, old, sw, out);
   }
   restoreGone(view, gone, owners, sw, out);
 }

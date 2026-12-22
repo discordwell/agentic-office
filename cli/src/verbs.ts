@@ -17,6 +17,7 @@ import {
   citesIn,
   drawnLines,
   handHeadings,
+  linesNow,
   LONG_SAVE_LINES,
   mostTaken,
   progress,
@@ -236,6 +237,10 @@ const lineOfAnchor =
     }
     return null;
   };
+
+/** The folder's files as they are now, by path. */
+const textsNow = (p: Paths): ReadonlyMap<string, string> =>
+  new Map(filesUnder(p.folder).map((f) => [f, readFileSync(join(p.folder, f), "utf8")] as const));
 
 /** The line that starts with an anchor in a folder's files given by path, as the turn's base holds them. */
 const lineIn =
@@ -494,6 +499,7 @@ async function saved(
       lineOfAnchor(p),
       lineIn(t.base),
       bytes === null ? null : reviewCount(bytes),
+      linesNow(textsNow(p)),
     ),
     ...unsourcedSection(dates),
     ...(report.outcome === "refused" ? [] : staleProperties(t.base, now, report)),

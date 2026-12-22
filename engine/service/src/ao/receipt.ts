@@ -20,6 +20,7 @@ import { plural } from "@agentic-office/contracts/view";
 import { folderReason } from "./refusal.ts";
 import { numbersMoved, saidOnce, where } from "./taken.ts";
 import { heldLines, movedApart, placed, restored, type LineOfAnchor } from "./held-lines.ts";
+import type { NowOf } from "./lines-now.ts";
 import { movedOff, type MovedOff } from "./split-lines.ts";
 import type { ReviewCount } from "./track.ts";
 
@@ -482,7 +483,7 @@ const PART =
 /** The receipt of one document's save. */
 /**
  * `wasOf`: where an anchor's line was in the folder the save read, for the lines it took out. `held`: the saved
- * file's tracked changes and comments.
+ * file's tracked changes and comments. `nowOf`: a ↳ line of before the save, as the folder now has it.
  */
 export function aoReceipt(
   name: string,
@@ -490,6 +491,7 @@ export function aoReceipt(
   lineOf: LineOfAnchor,
   wasOf: LineOfAnchor = () => null,
   held: ReviewCount | null = null,
+  nowOf: NowOf = () => null,
 ): string {
   if (r.outcome === "refused") {
     const lines = refusedLines([...r.problems], lineOf);
@@ -506,7 +508,7 @@ export function aoReceipt(
   const apart = r.outcome === "partial" ? movedApart(r) : { left: [], moved: [] };
   const notWritten = refusedLines(apart.left, lineOf);
   // A ↳ line a save puts back is laid out as the document has it, not left as the agent wrote it.
-  const putBack = refusedLines(restored(r.notes, lineOf), lineOf);
+  const putBack = refusedLines(restored(r.notes, lineOf, nowOf), lineOf);
   const moved = apart.moved.flatMap((m) => [
     ...refusedLines(m.problems, lineOf),
     `  you wrote: ${m.wrote}`,

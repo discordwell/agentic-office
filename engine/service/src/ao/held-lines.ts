@@ -11,6 +11,7 @@ import {
   type SaveReport,
 } from "@agentic-office/contracts/folder";
 import { plural } from "@agentic-office/contracts/view";
+import type { NowOf } from "./lines-now.ts";
 
 /** Where an anchor's line is in the folder now, for a problem the save could not place on a line. */
 export type LineOfAnchor = (anchor: string) => LineAt | null;
@@ -46,24 +47,29 @@ export function placed(p: FolderProblem, lineOf: LineOfAnchor): LineAt | null {
 
 /**
  * A ↳ line the save put back: an edit that did not reach the document. One under a line the agent deleted went with
- * its block, which the folder the save left lacks; it is put back only where the save kept that block.
+ * its block, which the folder the save left lacks; it is put back only where the save kept that block. Each is named as
+ * the folder now has it, so that what the line says to write can be written.
  */
-export const restored = (notes: readonly FolderNote[], lineOf: LineOfAnchor): FolderProblem[] =>
-  notes.flatMap((n) =>
-    n.note === "attach_restored" && (n.gone === undefined || lineOf(n.gone) !== null)
-      ? [
-          {
-            code: "folder_unchanged",
-            at: n.at,
-            reason: null,
-            capability: null,
-            said: restoredText(n.was, n.wrote),
-            wrote: null,
-            instead: null,
-          },
-        ]
-      : [],
-  );
+export const restored = (
+  notes: readonly FolderNote[],
+  lineOf: LineOfAnchor,
+  nowOf: NowOf,
+): FolderProblem[] =>
+  notes.flatMap((n) => {
+    if (n.note !== "attach_restored" || (n.gone !== undefined && lineOf(n.gone) === null)) return [];
+    const now = n.was === null ? null : nowOf(n.was);
+    return [
+      {
+        code: "folder_unchanged",
+        at: now?.at ?? n.at,
+        reason: null,
+        capability: null,
+        said: restoredText(n.was, n.wrote, now?.line),
+        wrote: null,
+        instead: null,
+      },
+    ];
+  });
 
 /** The lines a partial save held back with a refused one, which no problem names: they go in together. */
 export function heldLines(

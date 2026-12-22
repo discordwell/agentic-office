@@ -22,23 +22,36 @@ function changedWords(was: string, wrote: string): string | null {
     return `"${text}${run.length > 6 ? " …" : ""}"`;
   };
   if (head === a.length && head === b.length) return null;
+  // A line of another shape is no rewording of this one: what differs is all of it, and says nothing.
+  if ((head + tail) * 2 < Math.min(a.length, b.length)) return null;
   const mine = b.length - tail > head ? span(b) : "nothing";
   const theirs = a.length - tail > head ? span(a) : "nothing";
   return `your line has ${mine} where the document has ${theirs}`;
 }
 
-/** null: a ↳ line the agent wrote in no form a save writes. `wrote`: the agent's line, where it changed one. */
-export function restoredText(was: string | null, wrote?: string): string {
-  if (was === null)
+/** A ↳ line typed as a pending change's, and what to write in its place. */
+const TYPED_CHANGE = /^↳ (?:your )?(?:pending|accept|reject) (?!#)/u;
+const MAKES_NONE =
+  'a "pending" ↳ line lists a tracked change and makes none: to make the change, edit the words of the line it is about in a tracked save.';
+
+/**
+ * `was`: the document's line, null for a ↳ line the agent wrote in no form a save writes. `wrote`: the agent's line,
+ * where it changed one. `now`: the document's line as the folder shows it after the save, where that is known.
+ */
+export function restoredText(was: string | null, wrote?: string, now: string | null = was): string {
+  const typed = wrote !== undefined && TYPED_CHANGE.test(wrote);
+  if (was === null && typed) return `this ↳ line is not saved, as ${MAKES_NONE}`;
+  if (was === null || now === null)
     return "a save does not write this ↳ line, so it is not saved. README.md shows the forms it writes.";
   const changed = wrote === undefined ? null : changedWords(was, wrote);
-  const said = `a save puts back a ↳ line you remove or change, so the document keeps ${was}${changed === null ? "" : `: ${changed}, and only its decision word may change`}`;
+  const said = `a save puts back a ↳ line you remove or change, so the document keeps ${now}${changed === null ? "" : `: ${changed}, and only its decision word may change`}`;
   const kept = /[.!?]$/u.test(said) ? said : `${said}.`;
-  const accept = was.replace(/^↳ (your )?pending /u, "↳ $1accept ");
-  if (accept !== was)
+  const accept = now.replace(/^↳ (your )?pending /u, "↳ $1accept ");
+  if (accept !== now)
     return `${kept} To accept the change, write ${accept}; to reject it, the same with "reject".`;
-  const comment = /^↳ comment #(\S+) /u.exec(was)?.[1];
+  const comment = /^↳ comment #(\S+) /u.exec(now)?.[1];
+  if (comment !== undefined && typed) return `${kept} A${MAKES_NONE.slice(1)}`;
   if (comment !== undefined)
-    return `${kept} To resolve it, write ${was.replace("↳ comment #", "↳ resolved #")}; to reply, add ↳ reply #${comment}: your reply.`;
+    return `${kept} To resolve it, write ${now.replace("↳ comment #", "↳ resolved #")}; to reply, add ↳ reply #${comment}: your reply.`;
   return kept;
 }
