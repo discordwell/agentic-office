@@ -1,6 +1,7 @@
-// A new table whose cells hold a heading, a list item or more than one paragraph lays out the document's lines, in
-// whatever row they stand and wherever the table goes: after a table of data it takes none of that table's look. It
-// has no lines, no header row and equal columns, and the receipt says so and names the line that rules it.
+// A new table whose cells hold a heading lays out the document's lines, in whatever row it stands and wherever the
+// table goes: after a table of data it takes none of that table's look. It has no lines, no header row and equal
+// columns, and the receipt says so and names the line that rules it. So does one whose first row holds list items or
+// more than one paragraph a cell; under a row of labels those are data's, and the table is ruled as any other.
 import { rmSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
@@ -77,20 +78,21 @@ describe("a new table of headings, lists or paragraphs lays them out", () => {
       expect(out.text).not.toMatch(/as in table \{/u);
     });
 
-  it("lays out a table whose later cell holds two paragraphs", async () => {
-    const file = await made(["Ponds.", "| Pond | Water |", "| Toad pond | Deep ¶ Cold all year |"]);
+  it.each([
+    ["two paragraphs", "| Deep ¶ Cold all year | Muddy |"],
+    ["a list item", "| - a net | - a lamp |"],
+  ])("lays out a table whose first row holds %s a cell", async (_what, first) => {
+    const file = await made(["Ponds.", first, "| Toad pond | Fern bank |"]);
     const [table] = tables(file);
     expectLayout(table ?? "");
   });
 
-  it("lays out a table whose later cell holds a list item", async () => {
-    const file = await made(["Kit.", "| Pond | Kit |", "| Toad pond | - a net |"]);
-    const [table] = tables(file);
-    expectLayout(table ?? "");
-  });
-
-  it("keeps a table of one plain paragraph a cell a table of data", async () => {
-    const file = await made(["Ponds.", "| Pond | Water |", "| Toad pond | Deep |"]);
+  it.each([
+    ["one plain paragraph", "Deep"],
+    ["two paragraphs", "Deep ¶ Cold all year"],
+    ["a list item", "- a net"],
+  ])("keeps a table of labels over a cell of %s a table of data", async (_what, cell) => {
+    const file = await made(["Ponds.", "| Pond | Water |", `| Toad pond | ${cell} |`]);
     const [table] = tables(file);
     expect(table).toContain("<w:tblHeader/>");
     expect(table).toContain("<w:tblBorders>");
