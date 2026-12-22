@@ -46,6 +46,7 @@ export const USAGE: string = [
   "       ao new <file.docx> [--like <other.docx>]              make a new Word file, plain or in the other's styles, page set-up, header and footer with none of its text, and lay it out as open does",
   "       ao new <file.docx> --from <file.pdf>                  make a Word file of a PDF's words, headings, lists, tables and page set-up, and lay it out as open does; it says what it did not carry, a scanned page's words too (no OCR)",
   "       ao new <file.docx> --from <old.doc>                   make a Word file of a .doc, .rtf or .odt, a workbook of an .xls or .ods, a deck of a .ppt or .odp, through LibreOffice, and say what stands in one and not in the other; the old file stays as it is",
+  "       ao new <file.xlsx> --from <file.pdf>                  make a workbook of a PDF's tables, a sheet each, one over several pages whole, numbers and dates as values shown as printed, and lay it out as open does; it names each cell it is not sure of and the pages with no table",
   '       ao new <file.xlsx> --from <list.csv> <list.tsv>...    make a workbook of lists in text files, a sheet each, numbers as numbers and codes and unclear dates as the words they are; settings after a ·, "list.csv · dates day first"',
   '       ao new <list.csv> --from "<file.xlsx> · sheet <name>"  make a .csv or .tsv of one sheet, its values in full, or "as shown", and say what a list cannot hold',
   "       ao new <file.xlsx>                                    make a new workbook of one empty sheet, and lay it out as open does",

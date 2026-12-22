@@ -36,7 +36,7 @@ function wordsOf(line: TextLine): Word[] {
 }
 
 /** The table's lines grouped by baseline, top down, each one's words left to right. */
-function baselines(lines: readonly TextLine[]): Row[] {
+export function baselines(lines: readonly TextLine[]): Row[] {
   const out: { base: number; lines: TextLine[] }[] = [];
   for (const l of [...lines].sort((a, b) => a.base - b.base)) {
     const row = out.at(-1);
@@ -86,7 +86,7 @@ function reachOf(words: Span, top: number, bottom: number, strokes: readonly Dra
  * Columns where the page draws rules down the table across at least half its height: the room between each two rules,
  * an empty column too. Null where it draws fewer than two, or a word stands across one or outside them.
  */
-function ruledColumns(rows: readonly Row[], strokes: readonly Drawn[]): Span[] | null {
+export function ruledColumns(rows: readonly Row[], strokes: readonly Drawn[]): Span[] | null {
   const words = rows.flatMap((r) => r.words);
   const top = Math.min(...rows.map((r) => r.top));
   const bottom = Math.max(...rows.map((r) => r.bottom));
@@ -136,7 +136,7 @@ function columnsBy(rows: readonly Row[], n: number): Span[] | null {
 }
 
 /** Columns from the lines that part their words into the most common number of cells; null where fewer than two lines do. */
-function textColumns(rows: readonly Row[]): Span[] | null {
+export function textColumns(rows: readonly Row[]): Span[] | null {
   const [n, lines] = [...cellCounts(rows)].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0] ?? [0, 0];
   return lines < 2 ? null : columnsBy(rows, n);
 }
@@ -197,7 +197,7 @@ function standingOf(rows: readonly Row[], strokes: readonly Drawn[]): Standing |
  * with the word beside it in its cell (closer than CELL_GAP), the one before it first, else with the nearest column.
  * Null where a word stands across two columns, or words a word space apart fall in two, as a sentence run across them.
  */
-function placed(words: readonly Word[], spans: readonly Span[]): number[] | null {
+export function placed(words: readonly Word[], spans: readonly Span[]): number[] | null {
   const overlaps = words.map((w) => spans.map((s) => Math.min(s.x1, w.x1) - Math.max(s.x0, w.x0)));
   const across = (w: Word, k: number): boolean =>
     (overlaps[k] ?? []).filter((o) => o > 0.25 * Math.max(1, w.x1 - w.x0)).length > 1;
@@ -223,7 +223,7 @@ const runsOn = (a: Word, b: Word): boolean => {
 };
 
 /** A cell's words as parts of their lines, a part a run of one line's words. */
-function partsOf(words: readonly Word[]): LinePart[] {
+export function partsOf(words: readonly Word[]): LinePart[] {
   const out: LinePart[] = [];
   for (const w of words) {
     const last = out.at(-1);

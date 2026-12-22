@@ -36,6 +36,7 @@ cannot be written whole; any other save adds one revision.
 | `ao new <file.pdf> --from "<talk.pptx> · <settings>"` | Draws a Word file, workbook or deck as PDF pages through LibreOffice, with print settings after `·`: a handout of 1 to 9 slides a page, notes pages, a workbook's sheets with wide ones fitted a page wide, a Word file with its changes accepted or marked. |
 | `ao new <file.docx> --from <file.pdf>`              | Makes a Word file of a PDF's words, headings, lists, tables and page set-up, and says what it did not carry. |
 | `ao new <file.docx> --from <old.doc>`               | Makes a Word file of a `.doc`, `.rtf` or `.odt`, a workbook of an `.xls` or `.ods`, a deck of a `.ppt` or `.odp`, through LibreOffice, counts what stands in both files and names what differs. |
+| `ao new <file.xlsx> --from <file.pdf>`              | Makes a workbook of a PDF's tables, a sheet each, with numbers and dates as values shown as printed, and names each cell it is not sure of. |
 | `ao new <file.xlsx> --from <list.csv>...`           | Makes a workbook of `.csv` or `.tsv` lists, a sheet each: numbers and plain dates as such, codes and dates that read two ways as the words they are. |
 | `ao new <list.csv> --from "<file.xlsx> · sheet <name>"` | Makes a `.csv` or `.tsv` of one sheet, its values in full or `as shown`, and names what a list cannot hold. |
 | `ao undo <file>`                                    | Puts the file back as it was before the last save, up to a day after its folder was closed.                 |

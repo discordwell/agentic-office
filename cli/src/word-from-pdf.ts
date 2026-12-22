@@ -31,7 +31,7 @@ const refused = (text: string): Said => ({ exit: 2, text: `ao: ${text}` });
 /** Why `file` cannot be made from `from`, or null when it can. */
 function cannotMake(file: string, from: readonly string[], like: string | null): string | null {
   if (!/\.docx$/iu.test(file))
-    return `--from makes a Word file (.docx) from a PDF, .doc, .rtf or .odt, a workbook (.xlsx) from an .xls, .ods, .csv or .tsv, a deck (.pptx) from a .ppt or .odp, a list (.csv) from a workbook's sheet, or a PDF (.pdf) from PDFs, pictures, Word files, workbooks and decks: ${file} from ${from.join(", ")} is none of these`;
+    return `--from makes a Word file (.docx) from a PDF, .doc, .rtf or .odt, a workbook (.xlsx) from a PDF's tables, an .xls, .ods, .csv or .tsv, a deck (.pptx) from a .ppt or .odp, a list (.csv) from a workbook's sheet, or a PDF (.pdf) from PDFs, pictures, Word files, workbooks and decks: ${file} from ${from.join(", ")} is none of these`;
   if (like !== null) return "--from and --like do not go together: a Word file made from a PDF takes the PDF's look";
   if (from.length !== 1) return "--from takes one PDF for a Word file";
   if (existsSync(file)) return `${file} is there already: ao open opens it`;

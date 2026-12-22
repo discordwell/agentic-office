@@ -11,6 +11,8 @@ export interface StructElement {
   readonly parent: number;
   /** Depth-first order in the tree: the reading order. */
   readonly order: number;
+  /** How many columns and rows a table's cell takes. */
+  readonly spans?: { readonly cols: number; readonly rows: number };
 }
 export interface StructTree {
   readonly facts: TagFacts;
@@ -27,6 +29,21 @@ function roleMapped(doc: ObjectDoc, roleMap: PdfDict | null, type: string): stri
     t = next.v;
   }
   return t;
+}
+
+/** A cell's ColSpan and RowSpan, from its attributes (ISO 32000-2 14.8.5.7): one where it names none. */
+function spansOf(doc: ObjectDoc, cell: PdfDict): NonNullable<StructElement["spans"]> {
+  const a = resolve(doc, cell.get("A"));
+  const dicts = (a?.t === "array" ? a.v : a === null ? [] : [a]).map((v) => dictOf(resolve(doc, v)));
+  const most = (key: string): number =>
+    Math.max(
+      1,
+      ...dicts.map((d) => {
+        const n = resolve(doc, d?.get(key));
+        return n?.t === "num" && Number.isInteger(n.v) ? n.v : 1;
+      }),
+    );
+  return { cols: most("ColSpan"), rows: most("RowSpan") };
 }
 
 export function readStructTree(doc: ObjectDoc): StructTree | null {
@@ -67,7 +84,9 @@ export function readStructTree(doc: ObjectDoc): StructTree | null {
     const s = resolve(doc, d.get("S"));
     if (s?.t !== "name") return;
     const index = elements.length;
-    elements.push({ type: roleMapped(doc, roleMap, s.v), parent, order: index });
+    const role = roleMapped(doc, roleMap, s.v);
+    const cell = role === "TD" || role === "TH";
+    elements.push({ type: role, parent, order: index, ...(cell ? { spans: spansOf(doc, d) } : {}) });
     const k = resolve(doc, d.get("K"));
     const pg = refOf(d.get("Pg")) ?? page;
     for (const v of k?.t === "array" ? k.v : k === null ? [] : [d.get("K") as PdfValue])

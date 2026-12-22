@@ -30,10 +30,10 @@ export interface TableSheet {
 
 const LEAST_WIDTH = 9;
 /** What a column has beside its widest value, so that no two columns run into one another. */
-const AIR = 1.5;
+export const AIR = 1.5;
 
 /** A text's width in digits of the workbook's font, its longest line's. */
-function widthOf(text: string, bold: boolean): number {
+export function widthOf(text: string, bold: boolean): number {
   const face = packFace("Calibri", bold, false)?.metrics;
   const zero = packFace("Calibri", false, false)?.metrics.advance(48) ?? 0;
   const line = (s: string): number => {
