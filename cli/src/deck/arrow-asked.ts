@@ -1,7 +1,7 @@
 // The line of a connector that stands, written otherwise: led to other pieces or other sides of them, given an arrowhead
 // or none, or drawn as an elbow or dashed. One op of deck.shapes (`connector` with `of`) asks it all; its outline's width
-// and colour go with any shape's (diff-outline.ts). An end whose piece changes takes the side its line newly writes, else
-// the one a person would choose.
+// and colour go with any shape's (diff-outline.ts). An end whose piece changes takes the side its line writes, and
+// where it writes none the one a person would choose.
 import { arrowOf, type ArrowEnd, type PieceNode } from "@agentic-office/service/ao/deck";
 import { IS_WAY, pointsIn, wayAsked } from "./arrow-points.ts";
 import { allDrawnAs, headsOf } from "./arrow-words.ts";
@@ -36,8 +36,7 @@ const LOOKS = ["elbow", "dashed"];
 function endNow(c: AskedCtx, was: ArrowEnd | null, is: ArrowEnd | null): EndAsked | string | null {
   if (is === null) return was === null ? null : "an arrow joins two pieces: write both, or delete the arrow's line";
   if (was !== null && was.anchor === is.anchor && was.side === is.side) return null;
-  const moved = was === null || was.anchor !== is.anchor;
-  return endAsked(c, moved && was?.side === is.side ? { ...is, side: null } : is);
+  return endAsked(c, is);
 }
 
 /** The op a connector's line asks past its box, or none; a line it cannot read is named. */
