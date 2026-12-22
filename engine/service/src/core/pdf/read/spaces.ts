@@ -1,13 +1,10 @@
 // Where a blank stands between two characters of a line: one the file draws, one PDFium puts between words the file sets
 // apart, or a gap as wide as one.
 import type { EngineChar, PlacedChar } from "./lines.ts";
+import { runsLeft } from "../../styles/direction.ts";
 import { scriptOf } from "./raised.ts";
 
 const SPACE_GAP_EM = 0.22;
-
-/** A letter of a script written to the left, as Hebrew's and Arabic's are. */
-export const runsLeft = (ch: string): boolean =>
-  /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u.test(ch) && /\p{L}/u.test(ch);
 
 export const isSpace = (ch: string): boolean => /^\s*$/u.test(ch);
 /** PDFium's own characters between lines carry no object and no render mode. */

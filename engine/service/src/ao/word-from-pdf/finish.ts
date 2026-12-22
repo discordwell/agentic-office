@@ -3,7 +3,7 @@
 // footers (head-parts.ts), its tables' type where it is not body text's (cells.ts), and the direction of its Hebrew
 // and Arabic (right-to-left.ts). A file with none of them is left as it is.
 import { DEFAULT_LIMITS, openPackage, packageParts, partXml, replaceParts, savePackage } from "../../core/opc/index.ts";
-import { letterCounts } from "./bidi.ts";
+import { letterCounts } from "../../core/styles/direction.ts";
 import { celled, withCellStyles, type CellFace } from "./cells.ts";
 import type { SectionHeads } from "./head-lines.ts";
 import { withHeads } from "./head-parts.ts";

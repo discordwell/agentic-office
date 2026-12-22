@@ -18,7 +18,7 @@ import { pageTree, type PdfModel } from "../read/index.ts";
 import { runOn, typedOn, type RunAnswer } from "../running/page.ts";
 import type { RunPage } from "../running/plan.ts";
 import { TypedRuns } from "../running/typed.ts";
-import { runsLeft } from "../read/spaces.ts";
+import { runsLeft } from "../../styles/direction.ts";
 import type { Attached } from "./attached.ts";
 import { trimmed, wordEdits, type Edit } from "./diff.ts";
 import { addLine, changedShows, unsaidMarks, type Edits } from "./edits.ts";

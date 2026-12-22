@@ -7,7 +7,7 @@ import type { Rect } from "@agentic-office/types";
 import { columnSets, type ColumnItem, type Columns } from "./columns.ts";
 import { isCaps, LIST_MARKER, unquoted } from "./kinds.ts";
 import type { LineInfo } from "./lines.ts";
-import { runsLeft } from "./spaces.ts";
+import { runsLeft } from "../../styles/direction.ts";
 
 /** A line, or a table or stamp placed and kept as one block. */
 export interface Item {

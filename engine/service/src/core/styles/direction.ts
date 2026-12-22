@@ -1,0 +1,97 @@
+// Which way words run. Hebrew and Arabic letters, and those of a few scripts more, run from right to left; Word draws a
+// paragraph of them so, from its right edge with its full stop at the left, only where the paragraph says it (w:bidi)
+// and its words' runs do (w:rtl), and checks them in the language of w:lang's w:bidi.
+import { languageSlot } from "./slots.ts";
+
+/** A letter of a script written to the left, as Hebrew's and Arabic's are. */
+export const runsLeft = (ch: string): boolean =>
+  /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u.test(ch) &&
+  /\p{L}/u.test(ch);
+const LETTER = /\p{L}/u;
+
+/** How many letters of a text run to the left, and how many to the right. */
+export function letterCounts(text: string): { readonly left: number; readonly right: number } {
+  let [left, right] = [0, 0];
+  for (const ch of text) {
+    if (!LETTER.test(ch)) continue;
+    if (runsLeft(ch)) left++;
+    else right++;
+  }
+  return { left, right };
+}
+
+/** This share of a text's letters is most of them. */
+const MOST = 2 / 3;
+
+/**
+ * Whether a paragraph of these words runs to the left: most of its letters do, or, where they are mixed, its first.
+ * Null where it has no letter, as a time or a sum, which stands as the words round it do.
+ */
+export function runsToLeft(text: string): boolean | null {
+  const { left, right } = letterCounts(text);
+  const all = left + right;
+  if (all === 0) return null;
+  if (left >= MOST * all || right >= MOST * all) return left > right;
+  return runsLeft([...text].find((ch) => LETTER.test(ch)) ?? "");
+}
+
+/** A part of a text whose words run one way, by its offsets. */
+export interface Stretch {
+  readonly from: number;
+  readonly to: number;
+  readonly left: boolean;
+}
+
+/**
+ * A paragraph's text cut where its words change direction. `whole`: the paragraph runs to the left, and all of it does
+ * but the words of other letters, each with the figures after it; else only the words that run left do.
+ */
+export function stretches(text: string, whole: boolean): Stretch[] {
+  const out: Stretch[] = [];
+  const put = (to: number, left: boolean): void => {
+    const from = out.at(-1)?.to ?? 0;
+    if (to > from) out.push({ from, to, left });
+  };
+  const chars = [...text.matchAll(/[\s\S]/gu)].map((m) => ({ ch: m[0], at: m.index }));
+  const other = (ch: string): boolean => LETTER.test(ch) && runsLeft(ch) !== whole;
+  const same = (ch: string): boolean => LETTER.test(ch) && runsLeft(ch) === whole;
+  for (let k = 0; k < chars.length; k++) {
+    const first = chars[k];
+    if (first === undefined || !other(first.ch)) continue;
+    let end = k;
+    for (let j = k; j < chars.length && !same(chars[j]?.ch ?? ""); j++)
+      if (other(chars[j]?.ch ?? "") || (whole && /\p{Nd}/u.test(chars[j]?.ch ?? ""))) end = j;
+    // A point or a vowel sign goes with the letter before it.
+    while (/\p{M}/u.test(chars[end + 1]?.ch ?? "")) end++;
+    const last = chars[end] ?? first;
+    put(first.at, whole);
+    put(last.at + last.ch.length, !whole);
+    k = end;
+  }
+  put(text.length, whole);
+  return out;
+}
+
+const LANGUAGES: readonly (readonly [RegExp, string])[] = [
+  [/\p{Script=Hebrew}/u, "he-IL"],
+  [/\p{Script=Syriac}/u, "syr-SY"],
+  [/\p{Script=Thaana}/u, "dv-MV"],
+  [/[ٹڈڑںےۓ]/u, "ur-PK"],
+  [/[پچژگ]/u, "fa-IR"],
+  [/\p{Script=Arabic}/u, "ar-SA"],
+];
+/** The languages written in Arabic letters. */
+const ARABIC = new Set(["ar", "fa", "ur", "ps", "sd", "ug", "ckb", "prs"]);
+const spoken = (tag: string): string => tag.toLowerCase().split("-")[0] ?? "";
+
+/**
+ * The language to check words that run to the left in, by their letters; null where `now`, the one they are checked in,
+ * is written in those letters, or where no language is known by them.
+ */
+export function leftLanguage(text: string, now: string | undefined): string | null {
+  const tag = LANGUAGES.find(([letters]) => letters.test(text))?.[1];
+  if (tag === undefined) return null;
+  if (now === undefined || now === "" || languageSlot(now) !== "bidi") return tag;
+  const alike = tag === "ar-SA" ? ARABIC.has(spoken(now)) : spoken(now) === spoken(tag);
+  return alike || (tag === "he-IL" && spoken(now) === "yi") ? null : tag;
+}

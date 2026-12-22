@@ -6,7 +6,7 @@ import { DEFAULT_LIMITS, openPackage, packageParts, partXml } from "../../core/o
 import { coveredChars, hasScan, unseen } from "../../core/pdf/read/hidden.ts";
 import type { PdfModel } from "../../core/pdf/read/index.ts";
 import { placedChars, type PlacedChar } from "../../core/pdf/read/lines.ts";
-import { runsLeft } from "../../core/pdf/read/spaces.ts";
+import { runsLeft } from "../../core/styles/direction.ts";
 import { displaySize } from "../../core/pdf/read/pages.ts";
 import { withShown } from "../../core/pdf/read/white.ts";
 

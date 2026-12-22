@@ -2,7 +2,7 @@
 // run to the left, and words of other letters and every number among them run to the right (the Unicode Bidirectional
 // Algorithm, UAX 9, taken backwards: a PDF holds what it gave, not what went in). Where one drawing comes from two
 // orders ("Club 18" in a Hebrew line is also "18 Club"), a number goes with the words it follows.
-import { runsLeft } from "../../core/pdf/read/spaces.ts";
+import { runsLeft } from "../../core/styles/direction.ts";
 
 /** A character with where it is drawn, its left and its right. */
 export interface Drawn {
@@ -18,17 +18,6 @@ const LAM_ALEF = /^\u0644[\u0622\u0623\u0625\u0627]$/u;
 /** Signs that part a number's figures and stay in it, and signs beside it that go with it. */
 const IN_NUMBER = /[.,:/\u2010\u2011-]/u;
 const BY_NUMBER = /[%\u2030$\u20ac\u00a3\u20aa\u00b0]/u;
-
-/** How many letters of a text run to the left, and how many to the right. */
-export function letterCounts(text: string): { readonly left: number; readonly right: number } {
-  let [left, right] = [0, 0];
-  for (const ch of text) {
-    if (!LETTER.test(ch)) continue;
-    if (runsLeft(ch)) left++;
-    else right++;
-  }
-  return { left, right };
-}
 
 /** A letter with its points and vowel signs, or the letters one glyph draws, in the order they are read. */
 type Cluster<T extends Drawn> = { readonly glyphs: readonly T[]; readonly kind: "left" | "right" | "digit" | "other" };

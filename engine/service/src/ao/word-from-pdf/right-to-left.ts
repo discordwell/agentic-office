@@ -3,8 +3,7 @@
 // of such words the Normal style, the tables' columns (w:bidiVisual) and the sections, so that a paragraph typed next
 // runs so too. The folder's lines have no word for a direction, so this is done to the parts the Word writer wrote,
 // whose shape is the writer's own (markup.ts).
-import { runsLeft } from "../../core/pdf/read/spaces.ts";
-import { letterCounts } from "./bidi.ts";
+import { letterCounts, stretches } from "../../core/styles/direction.ts";
 import { leftward } from "./direction.ts";
 import { AFTER_BIDI, AFTER_RTL, AFTER_SECTION_BIDI, inProperties, placed } from "./markup.ts";
 
@@ -14,22 +13,9 @@ const bothScripts = (rPr: string): string =>
 
 const ofLeft = (rPr: string): string => placed(bothScripts(rPr), "<w:rtl/>", AFTER_RTL);
 
-/** Which of a paragraph's characters are set to run left: all but other words, or only the words that do. */
-function setLeft(text: string, whole: boolean): boolean[] {
-  const out = [...text].map(() => whole);
-  const chars = [...text];
-  const starts = (ch: string): boolean => /\p{L}/u.test(ch) && runsLeft(ch) !== whole;
-  const not = (ch: string): boolean => /\p{L}/u.test(ch) && runsLeft(ch) === whole;
-  for (let k = 0; k < chars.length; k++) {
-    if (!starts(chars[k] ?? "")) continue;
-    let end = k;
-    for (let j = k; j < chars.length && !not(chars[j] ?? ""); j++)
-      if (starts(chars[j] ?? "") || (whole && /\p{Nd}/u.test(chars[j] ?? ""))) end = j;
-    out.fill(!whole, k, end + 1);
-    k = end;
-  }
-  return out;
-}
+/** Which of a paragraph's characters are set to run left. */
+const setLeft = (text: string, whole: boolean): boolean[] =>
+  stretches(text, whole).flatMap((s) => [...text.slice(s.from, s.to)].map(() => s.left));
 
 const RUN = /<w:r>(?:<w:rPr>([\s\S]*?)<\/w:rPr>)?([\s\S]*?)<\/w:r>/gu;
 const TEXT = /<w:t(?: [^>]*)?>([^<]*)<\/w:t>/gu;

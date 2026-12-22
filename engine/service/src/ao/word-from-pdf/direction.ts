@@ -6,7 +6,8 @@
 import type { Rect } from "@agentic-office/types";
 import type { PageModel, PdfModel, TextLine, TextSpan } from "../../core/pdf/read/index.ts";
 import { displaySize } from "../../core/pdf/read/pages.ts";
-import { inOrder, letterCounts, type Drawn } from "./bidi.ts";
+import { letterCounts } from "../../core/styles/direction.ts";
+import { inOrder, type Drawn } from "./bidi.ts";
 
 export interface Directed {
   readonly model: PdfModel;
