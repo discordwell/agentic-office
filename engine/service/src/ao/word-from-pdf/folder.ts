@@ -42,12 +42,14 @@ function guardedCell(c: TableCell): TableCell["text"] {
   return sign === "" ? c.text : [{ t: "text", text: sign, marks: [] }, ...c.text];
 }
 
+const ALIGNMENT: Readonly<Record<TableCell["align"], string>> = { left: "left-aligned", centre: "centered", right: "right-aligned" };
+
 /**
  * A table's lines: its ⟦table⟧ line, which says whether it draws rules (dark ones as Word's Table Grid, light ones as
  * a new table's own), its columns' widths, the room between its columns' words where it is not Word's own, its rows'
  * least height, by which its rows of one line stand as high as the PDF's, and whether its first row is its header row;
- * then a line a row, each cell its fill and its alignment where ao would not give it (it sets figures right; there is
- * no word for left). A header row the PDF fills with nothing is "shaded none", which a
+ * then a line a row, each cell its fill and its alignment where ao would not give it (it sets figures and their head
+ * right). A header row the PDF fills with nothing is "shaded none", which a
  * new table's own header shade does not then take.
  */
 function tableLines(b: Extract<WordBlock, { k: "table" }>): string[] {
@@ -66,8 +68,10 @@ function tableLines(b: Extract<WordBlock, { k: "table" }>): string[] {
   const bare = b.header && b.rows[0]?.every((c) => c.fill === null) === true;
   // ao sets a column of figures right by itself: a cell says only an alignment ao would not give it.
   const figures = figureColumns(b.rows.map((r) => r.map((c) => plainText(c.text))), true);
-  const said = (c: TableCell, j: number): string[] =>
-    c.align === "centre" ? ["centered"] : c.align === "right" && figures[j] !== "right" ? ["right-aligned"] : [];
+  const said = (c: TableCell, j: number): string[] => {
+    const own = figures[j] === "right" ? "right" : "left";
+    return c.align === own || c.text.length === 0 ? [] : [ALIGNMENT[c.align]];
+  };
   const rows = b.rows.map((r, k) => {
     const fills = r.map((c) => c.fill ?? (k === 0 && bare ? "none" : null));
     const heads = r.map((c, j) => [{ id: null, look: said(c, j) }]);

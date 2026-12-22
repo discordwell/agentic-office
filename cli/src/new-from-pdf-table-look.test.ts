@@ -63,9 +63,9 @@ const width = (text: string, size: number): number =>
 
 /**
  * A Letter page with a list of gear in a table, ruled in black or not: its costs and their head set right, its counts
- * and theirs set right too, or centred in their column.
+ * and theirs set right too, or centred in their column; or both columns left, their heads alone or all of their cells.
  */
-function gear(ruled: boolean, counts: "right" | "centred" = "right"): Uint8Array {
+function gear(ruled: boolean, counts: "right" | "centred" | "left" | "heads left" = "right"): Uint8Array {
   const edges = [72, 230, 330, 430];
   const rows = [
     ["Gear", "Count", "Cost"],
@@ -83,7 +83,7 @@ function gear(ruled: boolean, counts: "right" | "centred" = "right"): Uint8Array
     cells.forEach((text, c) => {
       const [left, right] = [edges[c] ?? 0, edges[c + 1] ?? 0];
       const x =
-        c === 0
+        c === 0 || counts === "left" || (counts === "heads left" && r === 0)
           ? left + 4
           : c === 1 && counts === "centred"
             ? (left + right - width(text, 10)) / 2
@@ -144,6 +144,21 @@ describe.each([true, false])("a table drawn by hand, ruled %s, its counts centre
     const pdf = written(`gear-${ruled ? "ruled" : "open"}-centred.pdf`, gear(ruled, "centred"));
     const { xml } = await made(pdf, pdf.replace(/\.pdf$/u, ".docx"));
     expect(aligns(xml)).toEqual(Array.from({ length: 6 }, () => ["", "center", "right"]));
+  }, MS);
+});
+
+describe("a table drawn by hand, with figures", () => {
+  it.each([
+    ["left", true, ["", "", ""], ["", "", ""]],
+    ["left", false, ["", "", ""], ["", "", ""]],
+    ["heads left", true, ["", "", ""], ["", "right", "right"]],
+    ["right", true, ["", "right", "right"], ["", "right", "right"]],
+    ["right", false, ["", "right", "right"], ["", "right", "right"]],
+  ] as const)("%s, ruled %s: each cell on the side the PDF sets it", async (how, ruled, head, row) => {
+    const pdf = written(`gear-${ruled ? "ruled" : "open"}-sides.pdf`, gear(ruled, how));
+    const { xml } = await made(pdf, pdf.replace(/\.pdf$/u, ".docx"));
+    // Left is said by "left", or by nothing.
+    expect(aligns(xml).map((r) => r.map((a) => (a === "left" ? "" : a)))).toEqual([head, ...Array.from({ length: 5 }, () => row)]);
   }, MS);
 });
 
