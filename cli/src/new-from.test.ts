@@ -28,7 +28,7 @@ it("a refusal says what a new file of that name is made of", async () => {
   const made = (name: string): string => join(dirname(words), name);
   expect(await runAo(["new", made("a.xlsx"), "--from", words], ENV)).toEqual({
     exit: 2,
-    text: `ao: --from makes a Word file (.docx) from a PDF, .doc, .rtf or .odt, a workbook (.xlsx) from a PDF's tables, an .xls, .ods, .csv or .tsv, a deck (.pptx) from a .ppt or .odp, a list (.csv) from a workbook's sheet, or a PDF (.pdf) from PDFs, pictures, Word files, workbooks and decks: ${made("a.xlsx")} from ${words} is none of these`,
+    text: `ao: --from makes a Word file (.docx) from Word files, a PDF, .doc, .rtf or .odt, a workbook (.xlsx) from a PDF's tables, an .xls, .ods, .csv or .tsv, a deck (.pptx) from a .ppt or .odp, a list (.csv) from a workbook's sheet, or a PDF (.pdf) from PDFs, pictures, Word files, workbooks and decks: ${made("a.xlsx")} from ${words} is none of these`,
   });
   expect(await runAo(["new", made("a.csv")], ENV)).toEqual({
     exit: 2,
