@@ -4,7 +4,9 @@
 // revisions. Printed in every header.
 import type { EngineDoc, PdfHiddenFact } from "@agentic-office/contracts";
 import type { Rect } from "@agentic-office/types";
+import { quoted } from "./layers-off.ts";
 import { isGenerated, outsideCrop, type EngineChar, type PlacedChar } from "./lines.ts";
+import type { UnseenWords } from "./model.ts";
 import { COVERING, coverOf, coveredBy, isWhite } from "./text-kind.ts";
 
 type PageObject = Awaited<ReturnType<EngineDoc["objects"]>>[number];
@@ -16,15 +18,17 @@ export interface PageHiddenInput {
   readonly objects: readonly PageObject[];
   readonly w: number;
   readonly h: number;
+  /** The white characters its drawing shows on a ground the objects do not tell (white.ts). */
+  readonly shown?: ReadonlySet<EngineChar>;
 }
 
-const holds = (outer: Rect, inner: Rect, slack = 0.5): boolean =>
+export const holds = (outer: Rect, inner: Rect, slack = 0.5): boolean =>
   inner.x0 >= outer.x0 - slack &&
   inner.x1 <= outer.x1 + slack &&
   inner.top >= outer.top - slack &&
   inner.bottom <= outer.bottom + slack;
 
-const centre = (r: Rect): Rect => {
+export const centre = (r: Rect): Rect => {
   const x = (r.x0 + r.x1) / 2;
   const y = (r.top + r.bottom) / 2;
   return { x0: x, x1: x, top: y, bottom: y };
@@ -43,15 +47,18 @@ export const hasScan = (objects: readonly PageObject[], w: number, h: number): b
 
 const invisible = (c: EngineChar): boolean => c.mode === 3 || c.mode === 7 || c.alpha === 0;
 
-/** White on no darker paint drawn before it. */
-const whiteChar = (c: EngineChar, objects: readonly PageObject[]): boolean =>
+/** White on no darker paint drawn before it, as far as the page's objects tell. */
+export const whiteOnWhite = (c: EngineChar, objects: readonly PageObject[]): boolean =>
   !invisible(c) &&
   isWhite(c.color) &&
   !objects.some((o) => o.index < c.obj && darkUnder(o) && holds(o.rect, centre(c.rect)));
 
+const whiteChar = (c: EngineChar, p: PageHiddenInput): boolean =>
+  whiteOnWhite(c, p.objects) && p.shown?.has(c) !== true;
+
 /** A character no person sees on the page: white on white, or invisible with no scan under it. */
-export const unseen = (c: PlacedChar, objects: readonly PageObject[], scan: boolean): boolean =>
-  (c.invisible && !scan) || whiteChar(c.c, objects);
+export const unseen = (c: PlacedChar, p: PageHiddenInput, scan: boolean): boolean =>
+  (c.invisible && !scan) || whiteChar(c.c, p);
 
 /** A fill a person reads as black: each channel at most a fifth of full. */
 const dark = (rgb: string | null): boolean =>
@@ -185,11 +192,10 @@ export function coveredChars(p: PageHiddenInput): Set<number> {
   return out;
 }
 
-/**
- * The text facts of one page, counting every character the file draws, blanks between words included. A fact of
- * blanks alone is not reported: a template's invisible spacers hide nothing a reader could act on.
- */
-export function pageTextFacts(p: PageHiddenInput): PdfHiddenFact[] {
+type TextFact = Extract<PdfHiddenFact, { readonly chars: number; readonly page: number }>["fact"];
+
+/** The characters of one page no person sees, by why; a fact of blanks alone is none, as a template's spacers are. */
+function textFacts(p: PageHiddenInput): (readonly [TextFact, readonly EngineChar[]])[] {
   const scan = hasScan(p.objects, p.w, p.h);
   const drawn = p.chars.filter((c) => !isGenerated(c));
   const inside = drawn.filter((c) => !outsideCrop(c.rect, p.w, p.h));
@@ -198,11 +204,24 @@ export function pageTextFacts(p: PageHiddenInput): PdfHiddenFact[] {
   const covered = p.chars.filter((_, i) => hidden.has(i));
   const facts = [
     ["invisible_text", scan ? [] : inside.filter((c) => invisible(c))],
-    ["white_text", visible.filter((c) => whiteChar(c, p.objects))],
+    ["white_text", visible.filter((c) => whiteChar(c, p))],
     ["text_outside_crop", drawn.filter((c) => outsideCrop(c.rect, p.w, p.h))],
     ["covered_text", covered],
   ] as const;
-  return facts.flatMap(([fact, cs]) =>
-    cs.some((c) => c.ch.trim() !== "") ? [{ fact, page: p.page, chars: cs.length }] : [],
-  );
+  return facts.filter(([, cs]) => cs.some((c) => c.ch.trim() !== ""));
 }
+
+/** The text facts of one page, counting every character the file draws, blanks between words included. */
+export const pageTextFacts = (p: PageHiddenInput): PdfHiddenFact[] =>
+  textFacts(p).map(([fact, cs]) => ({ fact, page: p.page, chars: cs.length }));
+
+/** Two letters or figures: a lone one past an edge, or a mark, is no words. */
+const WORDS = /[\p{L}\p{N}].*[\p{L}\p{N}]/u;
+
+/** The first words of each text fact of one page, but those a box covers, which the page's text names where they stand. */
+export const unseenWords = (p: PageHiddenInput): UnseenWords[] =>
+  textFacts(p).flatMap(([fact, cs]) => {
+    const own = new Set(cs);
+    const text = quoted(p.chars, (c) => own.has(c));
+    return fact === "covered_text" || !WORDS.test(text) ? [] : [{ fact, text }];
+  });

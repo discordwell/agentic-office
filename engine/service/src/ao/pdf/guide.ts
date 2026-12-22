@@ -1,6 +1,6 @@
 // The guide of a PDF's folder, README.md: what the file is and allows, the four files' line forms, and the save. ao
 // open prints it whole, so a model reads it once; it holds the forms and no advice that only a longer task needs.
-import type { PdfHiddenFact, PdfProjection } from "@agentic-office/contracts";
+import type { PdfFacts, PdfHiddenFact, PdfProjection } from "@agentic-office/contracts";
 import {
   advice,
   BLANK,
@@ -48,6 +48,7 @@ function factLines(x: PdfProjection): string[] {
     `Page size${f.sizes.includes(";") ? "s" : ""}: ${f.sizes}.`,
     `Also in the file: ${f.also.join("; ")}.`,
     ...offLines(f.hidden),
+    ...unseenLines(f.unseen ?? []),
     ...signed,
     write,
   ];
@@ -65,6 +66,28 @@ function offLines(hidden: readonly PdfHiddenFact[]): string[] {
   const bare = off.filter((h) => h.on.length === 0).map((h) => `"${h.layer}"`);
   return [
     `Switched off: ${said.join("; ")}. What such a layer holds does not show or print, but it is in the file, and anyone can switch it on in a viewer's list of layers. Its words are not in pages/${bare.length === 0 ? "" : `, but ao could not tell which are those of ${bare.join(", ")}: pages/ may have them`}.`,
+  ];
+}
+
+const UNSEEN: Readonly<Record<NonNullable<PdfFacts["unseen"]>[number]["fact"], string>> = {
+  white_text: "words in white",
+  invisible_text: "words drawn invisible",
+  text_outside_crop: "words past its edge",
+};
+/** Pages whose unseen words are quoted; past these, counted. */
+const QUOTED_PAGES = 3;
+
+/** The words pages hold that no person sees on them, with the first of each; none where no page holds any. */
+function unseenLines(unseen: NonNullable<PdfFacts["unseen"]>): string[] {
+  const pages = [...new Set(unseen.map((u) => u.page))];
+  if (pages.length === 0) return [];
+  const said = pages.slice(0, QUOTED_PAGES).map((page) => {
+    const kinds = unseen.filter((u) => u.page === page).map((u) => `${UNSEEN[u.fact]} ("${u.text}")`);
+    return `page ${page} holds ${kinds.length < 2 ? (kinds[0] ?? "") : `${kinds.slice(0, -1).join(", ")} and ${kinds.at(-1) ?? ""}`}`;
+  });
+  const more = pages.length - QUOTED_PAGES;
+  return [
+    `Not seen by a reader: ${said.join("; ")}${more > 0 ? `; ${plural(more, "more page")} too` : ""}. A search or a copy finds such words, and pages/ leaves out a line of them.`,
   ];
 }
 

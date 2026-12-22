@@ -7,6 +7,7 @@ import { coveredChars, hasScan, unseen } from "../../core/pdf/read/hidden.ts";
 import type { PdfModel } from "../../core/pdf/read/index.ts";
 import { placedChars, runsLeft, type PlacedChar } from "../../core/pdf/read/lines.ts";
 import { displaySize } from "../../core/pdf/read/pages.ts";
+import { withShown } from "../../core/pdf/read/white.ts";
 
 /** Words on a page of the PDF, from 1. */
 export interface OnPage {
@@ -51,7 +52,8 @@ export async function printedWords(engine: EngineDoc, model: PdfModel): Promise<
     const [chars, objects] = [await engine.chars(k), await engine.objects(k)];
     const { w, h } = displaySize(page);
     const scan = hasScan(objects, w, h);
-    const covered = coveredChars({ page: k + 1, chars, objects, w, h });
+    const shown = await withShown({ page: k + 1, chars, objects, w, h }, engine);
+    const covered = coveredChars(shown);
     let word = "";
     let last: PlacedChar | null = null;
     const end = (): void => {
@@ -59,7 +61,7 @@ export async function printedWords(engine: EngineDoc, model: PdfModel): Promise<
       word = "";
     };
     for (const p of placedChars(chars, { w, h, rotate: page.rotate })) {
-      if (covered.has(p.i) || unseen(p, objects, scan)) continue;
+      if (covered.has(p.i) || unseen(p, shown, scan)) continue;
       if (last !== null && starts(last, p)) end();
       word += p.c.ch;
       last = p;

@@ -46,7 +46,7 @@ function markName(doc: ObjectDoc, group: ObjRef): string | null {
 }
 
 /** The words of characters that stand apart where others are drawn between them, cut to what a fact quotes. */
-function quoted(chars: readonly EngineChar[], of: (c: EngineChar) => boolean): string {
+export function quoted(chars: readonly EngineChar[], of: (c: EngineChar) => boolean): string {
   const text = chars.map((c) => (of(c) ? c.ch : " ")).join("").replace(/\s+/gu, " ").trim();
   if (text.length <= QUOTED) return text;
   const cut = text.slice(0, QUOTED + 1);

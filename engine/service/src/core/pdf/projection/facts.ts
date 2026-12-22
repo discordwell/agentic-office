@@ -151,6 +151,7 @@ const READ_ONLY_WHY = {
 /** `quoted`: whether the also line quotes the bookmark titles and the properties (alsoItems). */
 export function pdfFacts(m: PdfModel, ctx: FactsContext, quoted: boolean): PdfFacts {
   const w = m.writable;
+  const unseen = m.pages.flatMap((p, i) => p.unseen.map((u) => ({ page: i + 1, ...u })));
   return {
     doc: ctx.doc,
     file: ctx.file,
@@ -165,6 +166,7 @@ export function pdfFacts(m: PdfModel, ctx: FactsContext, quoted: boolean): PdfFa
     form: formFacts(m),
     also: alsoItems(m, quoted),
     hidden: m.hidden,
+    ...(unseen.length === 0 ? {} : { unseen }),
     // The XFA template is the second layer's, which the form line names.
     kept: m.kept.filter((k) => k.kind !== "xfa_template").map((k) => k.description),
     changedSinceBase: ctx.changedSinceBase,

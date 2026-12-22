@@ -122,6 +122,11 @@ export interface Drawn {
   /** The space strokes that draw no box take, or a side of it, as round an arrow's head: no line stands there. */
   readonly open?: true;
 }
+/** Words a page holds that no person sees on it, by why, the first of them. */
+export interface UnseenWords {
+  readonly fact: "white_text" | "invisible_text" | "text_outside_crop";
+  readonly text: string;
+}
 export interface PageModel {
   readonly key: PageKey;
   readonly ref: ObjRef;
@@ -137,6 +142,7 @@ export interface PageModel {
   readonly text: PdfTextKind;
   /** Nothing drawn inside the crop box but white fills. */
   readonly blank: boolean;
+  readonly unseen: readonly UnseenWords[];
   /** What its drawing takes in the file, for a page with no words; null for one with words. */
   readonly stored: Stored | null;
   readonly lines: readonly TextLine[];

@@ -89,6 +89,12 @@ export interface PdfFacts {
   /** Notes, bookmarks, attachments, tags, encryption, scripts, earlier revisions, linearized, PDF/A. */
   readonly also: readonly string[];
   readonly hidden: readonly PdfHiddenFact[];
+  /** The first words a page holds in white, drawn invisible or past its edge; not given where no page holds any. */
+  readonly unseen?: readonly {
+    readonly page: number;
+    readonly fact: "white_text" | "invisible_text" | "text_outside_crop";
+    readonly text: string;
+  }[];
   readonly kept: readonly string[];
   readonly changedSinceBase: readonly PersonChangeNote[];
 }
@@ -319,6 +325,15 @@ const PdfFactsSchema: Schema<PdfFacts> = z.strictObject({
   ),
   also: z.array(z.string()),
   hidden: z.array(PdfHiddenFactSchema),
+  unseen: opt(
+    z.array(
+      z.strictObject({
+        page,
+        fact: z.enum(["white_text", "invisible_text", "text_outside_crop"]),
+        text: z.string(),
+      }),
+    ),
+  ),
   kept: z.array(z.string()),
   changedSinceBase: z.array(PersonChangeNoteSchema),
 });

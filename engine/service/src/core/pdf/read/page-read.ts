@@ -1,16 +1,17 @@
 // One page as PDFium reads it: its characters into lines, its images, text kind, blankness and hidden text. Pages
-// are read one at a time, in order, each in two calls to the engine. Blocks wait for every page, since a document's
-// body size and its running heads are read across pages.
+// are read one at a time, in order, each in two calls to the engine, and a third that draws it where white words need
+// it. Blocks wait for every page, since a document's body size and its running heads are read across pages.
 import type { EngineDoc, PdfHiddenFact, PdfTextKind } from "@agentic-office/contracts";
 import type { ObjRef, Rect } from "@agentic-office/types";
 import type { ObjectDoc } from "../objects/index.ts";
 import { fontNamed, fontRefs } from "./fonts.ts";
-import { coveredChars, darkBoxes, hasScan, pageTextFacts, unseen } from "./hidden.ts";
+import { coveredChars, darkBoxes, hasScan, pageTextFacts, unseen, unseenWords } from "./hidden.ts";
 import type { LayerWords, ShownDoc } from "./layers-off.ts";
 import { linesDrawnApart } from "./drawn-apart.ts";
 import { placedChars, type EngineChar, type LineInfo } from "./lines.ts";
-import type { Drawn, PageAnswer, PageImage, PageStamp } from "./model.ts";
+import type { Drawn, PageAnswer, PageImage, PageStamp, UnseenWords } from "./model.ts";
 import { contentStreams, displaySize, type PageNode } from "./pages.ts";
+import { withShown } from "./white.ts";
 import { answersOf } from "../answer/read.ts";
 import { stampsOf } from "../stamp/read.ts";
 import { sectionsOf } from "../stamp/walk.ts";
@@ -36,6 +37,7 @@ export interface PageRead {
   /** What its drawing takes in the file, for a page with no words; null for one with words. */
   readonly stored: Stored | null;
   readonly hidden: readonly PdfHiddenFact[];
+  readonly unseen: readonly UnseenWords[];
   /** The words its switched-off layers hold, which none of the rest has. */
   readonly offLayers: readonly LayerWords[];
   /** The characters a later opaque fill or image hides, by index into `chars`. */
@@ -140,7 +142,8 @@ export async function readPage(
     (c.artifact && stamps.some((s) => holds(s.rect, c.rect))) ||
     answers.some((a) => holds(a.ink, c.rect) && a.drawn.includes(c.ch));
   const placed = all.filter((p) => !ours(p.c));
-  const covered = coveredChars({ page: index + 1, chars, objects, w, h });
+  const page = await withShown({ page: index + 1, chars, objects, w, h }, engine);
+  const covered = coveredChars(page);
   // Words typed anew over a box that hides the old ones stand at the old ones' height: each is a line of its own.
   const lines = linesDrawnApart(chars, placed, fonts, (l) => l.chars.some((p) => covered.has(p.i)));
   const images = imagesOf(objects, w, h);
@@ -152,15 +155,16 @@ export async function readPage(
     answers,
     objects,
     lines,
-    seen: lines.filter((l) => !l.chars.every((p) => unseen(p, objects, scan))),
+    seen: lines.filter((l) => !l.chars.every((p) => unseen(p, page, scan))),
     images,
     text: textKind(placed, scan),
     blank: isBlank(placed, objects, w, h),
     stored: placed.length === 0 ? storedOf(doc, node) : null,
-    hidden: pageTextFacts({ page: index + 1, chars, objects, w, h }),
+    hidden: pageTextFacts(page),
+    unseen: unseenWords(page),
     offLayers: inEngine ? ((await engine.offLayers?.(index)) ?? []) : [],
     covered,
-    boxes: darkBoxes({ page: index + 1, chars, objects, w, h }),
+    boxes: darkBoxes(page),
     rules: objects
       .filter(
         (o) => o.kind === "path" && o.rect.bottom - o.rect.top < 2 && o.rect.x1 - o.rect.x0 >= 20,
