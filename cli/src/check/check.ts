@@ -1,6 +1,6 @@
 // ao check: a file as it is now against the file as it was, whoever changed it. Nothing is written but the values a
 // workbook's formulas come to, and those only when asked.
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { basename } from "node:path";
 import type { Finding } from "@agentic-office/service/ao/check";
 import { brought } from "@agentic-office/host/door";
@@ -9,8 +9,9 @@ import type { Limit } from "../limit.ts";
 import { seedOf } from "../look.ts";
 import type { Said } from "../verbs.ts";
 import { bookParts } from "./book.ts";
-import { copyBytes } from "./copy-of.ts";
+import { copyFor } from "./copy-of.ts";
 import { deckParts } from "./deck.ts";
+import { bytesOf, kindOf } from "./kinds.ts";
 import { PARTS, type Done, type FileKind, type Part } from "./parts.ts";
 import { pdfParts } from "./pdf.ts";
 import { findingLines } from "./say.ts";
@@ -25,11 +26,6 @@ export interface CheckAsk {
 }
 
 const said = (exit: Said["exit"], ...lines: readonly string[]): Said => ({ exit, text: lines.join("\n") });
-export const bytesOf = (path: string): Uint8Array => new Uint8Array(readFileSync(path));
-
-/** What a file is by its name; null for one no check takes. */
-export const kindOf = (path: string): FileKind | null =>
-  /\.xls[xm]$/iu.test(path) ? "workbook" : ((/\.(docx|pptx|pdf)$/iu.exec(path)?.[1]?.toLowerCase() as FileKind | undefined) ?? null);
 
 function partsOf(kind: FileKind, old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): readonly Part[] {
   if (kind === "workbook") return bookParts(old, bytes, env, limit);
@@ -58,12 +54,13 @@ export function answerOf(name: string, against: string | null, kind: FileKind, d
 const byExcel = (f: Finding): Finding =>
   f.key === "no stored values" ? { ...f, fix: "Open it in Excel and save it, or say in your reply that Excel fills them when it opens the file" } : f;
 
-/** The file as it was where no command names it, and what an answer calls it: as its folder keeps it, or a copy. */
-function asItWas(p: Paths, env: NodeJS.ProcessEnv): { readonly bytes: Uint8Array; readonly said: string } | null {
+/** The file as it was where no command names it, and what an answer calls it: as its folder keeps it, or a copy, which
+ *  for a new file is that of the document it was made from. */
+async function asItWas(p: Paths, env: NodeJS.ProcessEnv): Promise<{ readonly bytes: Uint8Array; readonly said: string } | null> {
   const opened = seedOf(p);
   if (opened !== null) return { bytes: opened.bytes, said: "the file as ao open found it" };
-  const copy = copyBytes(p, env);
-  return copy === null ? null : { bytes: copy, said: "the file as it was when this request came" };
+  const copy = await copyFor(p.file, env);
+  return copy === null ? null : { bytes: bytesOf(copy.path), said: copy.said };
 }
 
 /** `told`: called with each part as it ends. */
@@ -79,7 +76,7 @@ export async function aoCheck(file: string, { against, values }: CheckAsk, env: 
   const given = against === null ? null : bytesOf(against);
   // A file written over in place and held against its own path shows nothing of what the change took from it.
   const itself = against !== null && realpathSync(against) === realpathSync(p.file);
-  const known = given === null || itself ? asItWas(p, env) : null;
+  const known = given === null || itself ? await asItWas(p, env) : null;
   const old = known?.bytes ?? (itself ? null : given);
   const alone = itself && known === null ? [`${p.name} is that very file, not the file as it was: nothing says what the change took from it. Name a copy from before the change, if there is one.`] : [];
   const stored = [...alone, ...(values ? [await valuesStored(p, old, env, limit)] : [])];

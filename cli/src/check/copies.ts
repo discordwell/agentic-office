@@ -2,7 +2,7 @@
 // works on it (plugin-check/hooks/start.sh, which says what stands where), and its Stop hook names those that differ
 // when the turn ends: what ao check finds in one is said once. One the work made is held against the document it was
 // made from, where that is plain, else read by itself. One that stands as ao left it was looked at by ao's own hand-over.
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { extname, join } from "node:path";
 import { z } from "zod";
 import { versionAt } from "@agentic-office/host/door";
@@ -11,9 +11,8 @@ import { isTold, type Finding } from "@agentic-office/service/ao/check";
 import { asClosed } from "../kept-undo.ts";
 import { limitOf, LIMIT_VAR } from "../limit.ts";
 import { firstParts } from "./apart.ts";
-import { kindOf } from "./check.ts";
-import { copiesOf, linesIn } from "./copy-of.ts";
-import { madeFrom } from "./made-from.ts";
+import { AS_IT_CAME, copiesOf, copyIn, keptIn, linesIn } from "./copy-of.ts";
+import { kindOf } from "./kinds.ts";
 import { findingLines } from "./say.ts";
 
 /** What the check may take of a turn's end, a document, in seconds, where AO_LIMIT_S sets nothing, and the documents looked at. */
@@ -25,15 +24,6 @@ const TOGETHER = 4;
 const USUAL = 3;
 
 const SaidSchema = z.record(z.string(), z.strictObject({ version: z.string(), said: z.array(z.string()) }));
-
-/** Every copy in the session's folder, by the path of the document it is of. */
-const keptIn = (dir: string): Map<string, string> =>
-  new Map(
-    readdirSync(join(dir, "was"), { recursive: true, withFileTypes: true })
-      .filter((e) => e.isFile())
-      .map((e) => join(e.parentPath, e.name))
-      .map((at) => [at.slice(join(dir, "was").length), at]),
-  );
 
 /** Whether a PDF is the print of an office file beside it, which is the one looked at. */
 const isPrint = (file: string): boolean =>
@@ -50,18 +40,16 @@ interface Looked {
 async function lookedAt(file: string, kept: ReadonlyMap<string, string>, nameOf: (file: string) => string, env: NodeJS.ProcessEnv): Promise<Looked> {
   const findings = async (now: string, old: string | null): Promise<Finding[]> =>
     (await firstParts(now, old, Infinity, env, limitOf({ [LIMIT_VAR]: env[LIMIT_VAR] ?? String(CHECK_S) }))).flatMap((d) => d.found ?? []);
-  const own = kept.get(file);
-  if (own !== undefined) return { found: await findings(file, own), old: { said: "the file as it was when this request came", path: own } };
-  const like = [...kept].filter(([was]) => kindOf(was) === kindOf(file));
-  const from = await madeFrom(file, like.map(([, at]) => at), env);
-  if (from !== null) {
-    const was = like.find(([, at]) => at === from)?.[0] ?? from;
-    const stands = existsSync(was) && versionAt(was) === versionAt(from);
-    return { found: await findings(file, from), old: { said: nameOf(was), path: stands ? was : from } };
+  const copy = await copyIn(kept, file, env);
+  if (copy?.was === file) return { found: await findings(file, copy.path), old: { said: AS_IT_CAME, path: copy.path } };
+  if (copy !== null) {
+    const stands = existsSync(copy.was) && versionAt(copy.was) === versionAt(copy.path);
+    return { found: await findings(file, copy.path), old: { said: nameOf(copy.was), path: stands ? copy.was : copy.path } };
   }
   const found = await findings(file, null);
   // What the documents of its kind that were there say of themselves is how this person's documents are.
-  const usual = found.length === 0 ? [] : await Promise.all(like.slice(0, USUAL).map(([, at]) => findings(at, null)));
+  const like = [...kept].filter(([was]) => kindOf(was) === kindOf(file)).slice(0, USUAL);
+  const usual = found.length === 0 ? [] : await Promise.all(like.map(([, at]) => findings(at, null)));
   const theirs = new Set(usual.flat().map((f) => f.key));
   return { found: found.filter((f) => !theirs.has(f.key)), old: null };
 }

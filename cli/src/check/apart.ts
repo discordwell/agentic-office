@@ -5,7 +5,8 @@ import { spawn } from "node:child_process";
 import { writeSync } from "node:fs";
 import { LIMIT_VAR, type Limit } from "../limit.ts";
 import type { Said } from "../verbs.ts";
-import { answerOf, bytesOf, checked, kindOf } from "./check.ts";
+import { answerOf, checked } from "./check.ts";
+import { bytesOf, kindOf } from "./kinds.ts";
 import type { Done } from "./parts.ts";
 
 /** Set in the environment of a check's own process, which writes its parts to PARTS_FD. */

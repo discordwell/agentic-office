@@ -53,9 +53,10 @@ const STOP = {
     one ? "say in your reply why it stays: it is not listed again" : "say in your reply why one stays: they are not listed again",
   shown: ": they are not shown again.",
 };
-/** What a turn's end says of documents that ao check looked at by itself. */
-const WEIGH =
-  "Weigh each line: mend what is wrong, leave what was meant; none is said again. Your next reply may be the only one the person reads: write it whole, on the finished files, with no word of this check.";
+/** How a turn goes on that the plugin's second form held (plugin-check/hooks/stop.sh says the same where ao is not there). */
+const DECIDE = "Mend what is wrong and leave what was meant: you decide.";
+const WHOLE =
+  "The person has seen neither this nor your last answer: end with your whole reply to them, on the finished files and without a word about this check. What you leave, tell them as a fact about the file.";
 /** A turn held once has its reply written already, and a run that prints its last reply alone prints the next one. */
 const WHOLE_REPLY = "Your next reply may be the only one the person reads: say in it all that changed and what stays.";
 
@@ -132,7 +133,8 @@ export async function aoPending(
     lines.push(...left.lines);
   }
   const changed = asked === "check" ? await copiesDue(session, reply, nameOf, env) : [];
-  if (changed.length > 0) lines.push(...changed, WEIGH);
+  if (changed.length > 0) lines.push(...changed, DECIDE);
+  if (asked === "check" && lines.length > 0) lines.push(WHOLE);
   else if (due) lines.push(WHOLE_REPLY);
   return lines.length === 0
     ? {

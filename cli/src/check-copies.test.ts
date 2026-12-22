@@ -45,6 +45,7 @@ function hook(name: string, event: Readonly<Record<string, unknown>>, env: NodeJ
 }
 const request = (prompt = "Tidy the lettings.", env: NodeJS.ProcessEnv = {}): Ran => hook("start.sh", { hook_event_name: "UserPromptSubmit", prompt }, env);
 const stop = (reply = "Done.", active = false): Ran => hook("stop.sh", { hook_event_name: "Stop", stop_hook_active: active, last_assistant_message: reply });
+const WHOLE = "The person has seen neither this nor your last answer: end with your whole reply to them, on the finished files and without a word about this check. What you leave, tell them as a fact about the file.";
 const QUIET = { exit: 0, text: "" };
 const TABLE_GONE = `- the text: the table "Plot Rent North 240" after "The orchard is let by the season to one grower,…" is gone. Put it back from the file as it was, or say in your reply that it went.`;
 const HEAD_GONE = `- the file: the header "Plots to let" is gone. Put it back from the file as it was, or say in your reply that it went.`;
@@ -85,6 +86,7 @@ describe("a request's documents, held against their copies when its turn ends", 
       TABLE_GONE,
       `The file as it was is ${join(copies, "was", file)}.`,
     ]);
+    expect(held.text.split("\n").slice(3)).toEqual(["Mend what is wrong and leave what was meant: you decide.", WHOLE]);
     expect(readFileSync(join(copies, "was", file)).equals(was)).toBe(true);
     expect([join(root, "data/copies"), copies].map((d) => statSync(d).mode & 0o077)).toEqual([0, 0]);
     expect(stop("Done.", true)).toEqual(QUIET);
@@ -169,7 +171,7 @@ describe("a request's documents, held against their copies when its turn ends", 
     write(join(work, "Note.docx"), DOGS);
     const held = stop();
     expect(held.exit).toBe(2);
-    expect(held.text.split("\n").slice(1)).toEqual([`ao check "${file}" --against "${join(copies, "was", file)}"`, `ao check "${join(work, "Note.docx")}"`]);
+    expect(held.text.split("\n").slice(1)).toEqual([`ao check "${file}" --against "${join(copies, "was", file)}"`, `ao check "${join(work, "Note.docx")}"`, `Mend what is wrong and leave what was meant: you decide. ${WHOLE}`]);
     expect(stop("Done.", true)).toEqual(QUIET);
   });
 
@@ -180,7 +182,23 @@ describe("a request's documents, held against their copies when its turn ends", 
     const said = { exit: 1, text: `Lettings.docx against the file as it was when this request came, the worst first:\n${TABLE_GONE}` };
     expect(await runAo(["check", file], env)).toEqual(said);
     expect(await runAo(["check", file, "--against", file], env)).toEqual(said);
-  });
+    const made = join(work, "Lettings to send.docx");
+    write(made, FIRST + LAST + DOGS);
+    expect(await runAo(["check", made], env)).toEqual({ exit: 1, text: `Lettings to send.docx against Lettings.docx, the worst first:\n${TABLE_GONE}` });
+  }, SLOW);
+
+  it("are looked at by themselves by ao check where they stand as they came, and where the request found none", async () => {
+    const env = { ...envOf(), CLAUDE_CODE_SESSION_ID: "orchard" };
+    const open = FIRST + ["Let from", "Rent due", "Keys back"].map((what) => para(`${what}: Error! Bookmark not defined.`)).join("");
+    write(file, open);
+    request();
+    expect((await runAo(["check", file], env)).text).toMatch(/^Lettings\.docx, the worst first:\n- .*Error! Bookmark not defined/u);
+    rmSync(file);
+    hook("start.sh", { hook_event_name: "SessionEnd" });
+    request();
+    write(file, open);
+    expect(stop().text).toMatch(/^Lettings\.docx:\n- .*Error! Bookmark not defined/u);
+  }, SLOW);
 });
 
 describe("the copies a request's hook keeps", () => {

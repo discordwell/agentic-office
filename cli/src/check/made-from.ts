@@ -6,7 +6,7 @@ import { pdfRead } from "@agentic-office/service/ao/check";
 import { DEFAULT_LIMITS, openPackage, packageParts, partXml } from "@agentic-office/service/core";
 import { limitOf } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
-import { bytesOf, kindOf } from "./check.ts";
+import { bytesOf, kindOf } from "./kinds.ts";
 
 /** What a document holds, each thing with how often. */
 type Held = ReadonlyMap<string, number>;
