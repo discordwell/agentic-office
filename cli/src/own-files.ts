@@ -105,36 +105,54 @@ export const ownFilesRead = (p: Paths, base: ReadonlyMap<string, string>): reado
   ...runningRead(p),
 ];
 
+/** What a save says of the laid-out files gone from the folder, their text read as taken out where others stand. */
+function goneSaid(gone: readonly string[], others: boolean): string[] {
+  if (gone.length === 0) return [];
+  if (others)
+    return [
+      `Gone from the folder, so the text of ${gone.length === 1 ? "it" : "each"} is taken out, but for what stands in another file: ${listed(gone)}.`,
+    ];
+  return [
+    `Gone from the folder with no other file of the text in its place, so put back as the document has it: ${listed(gone)}. To delete text, delete its lines.`,
+  ];
+}
+
 function bodyRead(p: Paths, base: ReadonlyMap<string, string>): readonly string[] {
   const laid = [...base.keys()].filter(isBody).sort(inFolderOrder);
   const own = ownOf(p, laid);
-  if (own.length === 0 || laid.length === 0) return [];
+  const read = (path: string): string | null =>
+    existsSync(join(p.folder, path)) ? folderText(join(p.folder, path)) : null;
+  const texts = new Map([...laid, ...own].map((path) => [path, read(path)] as const));
+  const gone = laid.filter((path) => texts.get(path) === null);
+  const whole = gone.length === laid.length;
+  if (own.length === 0 && (gone.length === 0 || whole)) return goneSaid(gone, false);
+  if (laid.length === 0) return [];
   const of = new Map<string, number>();
   laid.forEach((path, k) => {
     for (const m of (base.get(path) ?? "").matchAll(/^\{([0-9a-z]{6})\}/gmu)) of.set(m[1] ?? "", k);
   });
-  const read = (path: string): string | null =>
-    existsSync(join(p.folder, path)) ? folderText(join(p.folder, path)) : null;
-  const texts = new Map([...laid, ...own].map((path) => [path, read(path)] as const));
   const typed = own.map((path) => texts.get(path) ?? "").join("\n");
-  // A file gone whose blocks no new file holds is one the agent removed, unless all are.
-  const whole = laid.every((path) => texts.get(path) === null);
-  const gone = laid.filter(
-    (path, k) => texts.get(path) === null && !whole && ![...of].some(([a, f]) => f === k && typed.includes(`{${a}}`)),
-  );
   const runs = [...laid, ...own].sort(inFolderOrder).flatMap((path) => {
     const text = texts.get(path) ?? "";
     return text.trim() === "" ? [] : runsOf(text, of, own.includes(path) ? null : laid.indexOf(path));
   });
-  const all = gone.includes(laid.at(-1) ?? "") ? runs : endLast(runs, base.get(laid.at(-1) ?? "") ?? "");
-  placed(all, laid.length).forEach((text, k) => {
+  placed(endLast(runs, base.get(laid.at(-1) ?? "") ?? ""), laid.length).forEach((text, k) => {
     const path = laid[k] ?? "";
-    if (!gone.includes(path) && texts.get(path) !== text) writeAtomic(join(p.folder, path), text);
+    if (texts.get(path) !== text) writeAtomic(join(p.folder, path), text);
   });
   for (const path of own) rmSync(join(p.folder, path));
-  return [
-    whole
-      ? `Read as the whole text: ${listed(own)}, in place of ${listed(laid)}.`
-      : `Read where ${own.length === 1 ? "its name stands" : "their names stand"} among the files of the text: ${listed(own)}.`,
-  ];
+  if (whole) return [`Read as the whole text: ${listed(own)}, in place of ${listed(laid)}.`];
+  // One whose blocks a new file holds is that file under another name.
+  const taken = gone.filter((path) => {
+    const k = laid.indexOf(path);
+    return ![...of].some(([a, f]) => f === k && typed.includes(`{${a}}`));
+  });
+  return [...ownSaid(own), ...goneSaid(taken, true)];
 }
+
+const ownSaid = (own: readonly string[]): string[] =>
+  own.length === 0
+    ? []
+    : [
+        `Read where ${own.length === 1 ? "its name stands" : "their names stand"} among the files of the text: ${listed(own)}.`,
+      ];
