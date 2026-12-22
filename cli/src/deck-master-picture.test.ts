@@ -59,7 +59,7 @@ describe("a picture line in master.md", () => {
     expect(deck.slides.flatMap((s) => s.pieces.filter((p) => p.kind === "picture"))).toEqual([]);
     // The piece's own line now stands there with its anchor and box, above the first ##.
     expect(read(file).split("\n## ")[0]).toMatch(
-      /^\{[a-z0-9]{6}\} picture "Picture \d+" · x 12\.15 y 0\.10 w 0\.30 h 0\.30\n {2}alt: Depot logo$/mu,
+      /^\{[a-z0-9]{6}\} picture "logo\.png" · x 12\.15 y 0\.10 w 0\.30 h 0\.30\n {2}alt: Depot logo$/mu,
     );
   });
 

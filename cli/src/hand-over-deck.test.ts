@@ -34,14 +34,14 @@ async function handed(pieces: readonly string[], later = ""): Promise<string[]> 
 
 it("names a picture over a title by the picture's name, with the place to write for it", async () => {
   expect(await handed(["picture · x 1.00 y 0.90 w 2.00 h 2.00: crest.png", "  alt: Harl Trust crest"])).toEqual([
-    '- slide 2, picture "Picture 3": it hides words of the title "Backers of the spring count", 2.00 × 0.11 in of it. In slides/02.md line 5 write `y 1.01` for `y 0.90`.',
+    '- slide 2, picture "crest.png": it hides words of the title "Backers of the spring count", 2.00 × 0.11 in of it. In slides/02.md line 5 write `y 1.01` for `y 0.90`.',
   ]);
 });
 
 it("sends a photo that hides the caption on it behind, by its line", async () => {
   const [said = ""] = await handed(["text box · x 1.20 y 4.90 w 2.00 h 0.40: Harl Trust", "picture · x 1.00 y 2.50 w 3.00 h 3.00: crest.png", "  alt: Harl Trust crest"]);
   expect(said).toMatch(
-    /^- slide 2, picture "Picture \d": it hides words of the text box "Harl Trust", .* move its line above \{[a-z0-9]+\}'s, which draws it behind\.$/u,
+    /^- slide 2, picture "crest\.png": it hides words of the text box "Harl Trust", .* move its line above \{[a-z0-9]+\}'s, which draws it behind\.$/u,
   );
 });
 

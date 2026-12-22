@@ -80,7 +80,7 @@ it("puts another image in a picture's place by its path", async () => {
   const file = await deckBeside({ "slip.png": framedSquarePng(80, 20, 60), "photos/buoy.png": framedSquarePng(80, 10, 70) });
   pieceAdded(file, 1, picture(0, "slip.png"));
   await ao("save", file);
-  edit(file, 1, /picture "Picture/u, (l) => `${l}: photos/buoy.png`);
+  edit(file, 1, /picture "slip\.png"/u, (l) => `${l}: photos/buoy.png`);
   const said = await ao("save", file);
   expect(said.text).toContain("photos/buoy.png in its place");
   expect(said.exit).toBe(0);
