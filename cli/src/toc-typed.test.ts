@@ -5,9 +5,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
-import { begin, fld, para, run, withTocStyles, writtenEntries } from "./testing/toc.ts";
+import { begin, fld, para, run, toc, withTocStyles, writtenEntries } from "./testing/toc.ts";
 import { wordMadeFile } from "./testing/word-notes.ts";
-import { mainXml, withStyles } from "./testing/word.ts";
+import { mainXml, withStyles, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
 
@@ -113,6 +113,31 @@ it("a sentence typed among a list's lines stands after the list", async () => {
   expect(lines[k - 1]).toMatch(/⟦field TOC⟧$/u);
   expect(lines[k + 1]).toMatch(/⟩ Supply$/u);
   expect(writtenEntries(file)).toEqual(["1 1. Supply⇥1", "1 2. Price⇥1", "1 3. Ending⇥1"]);
+});
+
+it("a paragraph typed under a list whose entries are set in a text style is kept", async () => {
+  const file = withTocStyles(
+    wordFile(
+      "Plain.docx",
+      [
+        para("Contents"),
+        toc([
+          [1, "Summary", "1"],
+          [1, "Costs", "1"],
+        ]).replaceAll('w:val="TOC1"', 'w:val="ClearText"'),
+        para("Summary", "Heading1"),
+        para("Words."),
+        para("Costs", "Heading1"),
+      ].join(""),
+    ),
+  );
+  withStyles(
+    file,
+    '<w:style w:type="paragraph" w:styleId="ClearText"><w:name w:val="Clear Text"/><w:basedOn w:val="Normal"/></w:style>',
+  );
+  const save = await saved(file, (l) => l.toSpliced(at(l, "Costs⇥1") + 1, 0, "[Clear Text] The figures are in pounds."));
+  expect(save.exit, save.text).toBe(0);
+  expect(bodyLines(file).some((l) => l.endsWith("The figures are in pounds."))).toBe(true);
 });
 
 it("a list taken out whole goes", async () => {

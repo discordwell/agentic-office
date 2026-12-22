@@ -31,11 +31,18 @@ interface Read {
   readonly typed: readonly LineAt[];
 }
 
-/** Whether a line is typed as an entry of the list `base`: it shows the field, or stands in its entries' style. */
+/** Word's own styles of a list's entries, which no other line is set in. */
+const ENTRY_STYLE = /^toc \d$/iu;
+
+/**
+ * Whether a line is typed as an entry of the list `base`: it shows the field, or stands in its entries' style, ending
+ * in a page number where that style is one the text may have too.
+ */
 function entryOf(base: readonly Held[]): (h: Held | undefined) => boolean {
   const styles = new Set(base.map(styleOf).filter((s) => s !== ""));
-  return (h) =>
-    h !== undefined && anchorOf(h) === "new" && (wordsOf(h).includes(FIELD) || styles.has(styleOf(h)));
+  const styled = (h: Held): boolean =>
+    styles.has(styleOf(h)) && (ENTRY_STYLE.test(styleOf(h)) || PAGED.test(wordsOf(h)));
+  return (h) => h !== undefined && anchorOf(h) === "new" && (wordsOf(h).includes(FIELD) || styled(h));
 }
 
 /** The lines `from` to `to` of `now` that stand where the list `base` stood, null for a list taken out whole. */
