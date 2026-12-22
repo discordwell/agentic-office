@@ -13,7 +13,7 @@ import { allowanceFrom, fitsOf, PIECE, placesOf } from "./fit-facts.ts";
 import type { DeckBase } from "./folder.ts";
 import type { OverAtOpen, OversAtOpen } from "./onto-nothing.ts";
 import { largestByKey, overlapsIn, reachOf, type Overlap } from "./overlaps.ts";
-import { flagsOf } from "./receipt.ts";
+import { flagFault, flagsOf, noFarther } from "./receipt.ts";
 import { lineMoreIn } from "./unsure.ts";
 
 interface Found extends Overlap {
@@ -164,14 +164,6 @@ const faultsIn = (text: string): Found[] => [
 const sizesOf = (b: DeckBase): Map<string, number | null> =>
   largestByKey(b.slides.flatMap((s) => faultsIn(b.files[s.file] ?? "")));
 
-/** A ⚑ line, keyed `{anchor} label ⚑ words` as flagsOf keys it, as one fault: its words with each figure as #, and the inches it names first. */
-function flagFault(key: string): { readonly kind: string; readonly by: number | null } {
-  const at = Math.max(0, key.indexOf("⚑"));
-  const flag = key.slice(at);
-  const by = /(\d+\.\d\d) in\b/u.exec(flag)?.[1];
-  return { kind: `${key.slice(0, at)}${flag.replace(/\d[\d,.]*/gu, "#")}`, by: by === undefined ? null : Number(by) };
-}
-
 const Sized = z.array(z.tuple([z.string(), z.nullable(z.number())]));
 const OpenedSchema = z.strictObject({
   schema: z.literal(1),
@@ -262,7 +254,7 @@ export function heldAtOpen(p: Paths): (slide: string, key: string, now: string) 
   return (slide, key, now) => {
     const f = flagFault(key);
     const was = flags.get(`${slide} ${f.kind}`);
-    if (was !== undefined && (was === null || f.by === null || f.by - was < 0.01)) return true;
+    if (was !== undefined && noFarther(was, f.by)) return true;
     const anchor = /^\{([a-z0-9]+)\} /u.exec(key)?.[1];
     const flag = key.slice(Math.max(0, key.indexOf("⚑")));
     return anchor !== undefined && OVERFLOW.test(flag) && overflowAtOpen(fits, anchor, now);

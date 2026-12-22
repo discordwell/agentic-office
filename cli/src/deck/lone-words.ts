@@ -166,6 +166,10 @@ function withWords(text: TextBody, i: number, words: string): TextBody {
   return { ...text, paragraphs: text.paragraphs.map((x, k) => (k === i ? one : x)) };
 }
 
+/** The line breaks typed in a text: its own, and those between its paragraphs. */
+const typedBreaks = (paras: readonly ParagraphModel[]): number =>
+  paras.length - 1 + paras.reduce((n, x) => n + x.runs.filter((run) => run.kind === "break").length, 0);
+
 interface LineCtx {
   readonly deck: DeckModel;
   readonly slide: SlideModel;
@@ -174,8 +178,9 @@ interface LineCtx {
 }
 
 /**
- * The ⚑ lines of a text piece's paragraphs the save wrote anew that take more lines than one, where every other
- * paragraph of the box takes one and the paragraph's words before the save, in the same box, took one.
+ * The ⚑ lines of a text piece's paragraphs the save wrote anew that wrap onto another line than the breaks typed in
+ * them make, where every other paragraph of the box takes one line and the paragraph's words before the save, in the
+ * same box, took one.
  */
 function longerLines(
   c: LineCtx,
@@ -189,6 +194,7 @@ function longerLines(
   const paras = text.paragraphs.map((para, i) => ({
     text: plainText(para),
     n: (body.layout.counts[i] ?? []).length,
+    typed: typedBreaks([para]),
   }));
   if (paras.length < 2) return [];
   /** Whether paragraph i's words before the save took more than one line in this box. */
@@ -212,7 +218,7 @@ function longerLines(
     return stayOr(one, "box", (w) => `w ${((p.box.w + w - body.box.w) / IN).toFixed(2)}`);
   };
   return paras.flatMap((x, i) =>
-    x.n > 1 &&
+    x.n > 1 + x.typed &&
     x.text.trim() !== "" &&
     (before === null || !heldBefore(x.text, before)) &&
     paras.every((y, j) => j === i || y.n <= 1) &&
@@ -240,7 +246,7 @@ function widened(p: PieceModel, line: string | undefined): (k: number) => number
 }
 
 /**
- * The ⚑ lines of a table's cells that take more lines than one where every other cell of the column takes one, and
+ * The ⚑ lines of a table's cells that wrap past the lines typed in them where every other cell of the column takes one, and
  * whose words or column the save changed while the cell's words before the save, at its column's width then, took
  * one; `cells` are the table's cell fits.
  */
@@ -289,12 +295,13 @@ function longerCells(
       const cell = row[k];
       const fit = fits.get(`${r},${k}`);
       const n = fit === undefined ? 1 : linesIn(fit.layout.counts);
-      return cell === undefined ? [] : [{ ...cell, r, n }];
+      const typed = typedBreaks(p.table?.rows[r]?.cells[k]?.text?.paragraphs ?? []);
+      return cell === undefined ? [] : [{ ...cell, r, n, typed }];
     });
     if (column.length < 2) continue;
     for (const x of column)
       if (
-        x.n > 1 &&
+        x.n > 1 + Math.max(0, x.typed) &&
         (before.cells.get(x.anchor) !== cellText(x.text) || wider(k) !== 0) &&
         column.every((y) => y === x || y.n <= 1) &&
         !wrapped(x.anchor, x.r, k)

@@ -1,6 +1,7 @@
 // A deck save's receipt in the folder's words: each line written, each line not written with the engine's whole
 // reason, the ⚑ lines new on the slides the save changed, and what the engine proved unchanged.
 import type { DeckApplied } from "@agentic-office/contracts";
+import { PUT_BACK } from "@agentic-office/service/ao/deck";
 import type { SlideSaid } from "./bands.ts";
 import { isDeletion, type At, type Noted, type Problem } from "./change.ts";
 import type { Sent } from "./send.ts";
@@ -24,9 +25,43 @@ export function flagsOf(text: string): Map<string, string> {
   return out;
 }
 
+/** A flag of a slide's empty part: the inches it names say where the content ends, which is no distance past anything. */
+const EMPTY_PART = /^⚑ content ends /u;
+
 /**
- * The ⚑ lines on the touched slides' new files that their files before the save did not hold, nor the deck at ao open
- * (`atOpen`, faults.ts); an overlap is named with the others on its slide (overlaps.ts).
+ * A ⚑ line, keyed as flagsOf keys it, as one fault: its words with each figure outside a quotation as # and without what
+ * deleting it does, and the inches it names first as how far the fault goes, null for a flag of no distance.
+ */
+export function flagFault(key: string): { readonly kind: string; readonly by: number | null } {
+  const at = Math.max(0, key.indexOf("⚑"));
+  const flag = key.slice(at).replace(` ${PUT_BACK}`, "");
+  const by = EMPTY_PART.test(flag) ? undefined : /(\d+\.\d\d) in\b/u.exec(flag)?.[1];
+  const words = flag.split(/("[^"]*")/u).map((s, i) => (i % 2 === 1 ? s : s.replace(/\d[\d,.]*/gu, "#")));
+  return { kind: `${key.slice(0, at)}${words.join("")}`, by: by === undefined ? null : Number(by) };
+}
+
+/** Whether a fault that went `was` inches goes no farther `now`; so does one of no distance. */
+export const noFarther = (was: number | null, now: number | null): boolean =>
+  was === null || now === null || now - was < 0.01;
+
+/**
+ * The flags of a slide's file that its file before the save did not hold: one whose figures alone changed is the one
+ * it was, unless it now goes farther, where that one is gone; beside it, it is another.
+ */
+function flagsAdded(before: ReadonlySet<string>, now: ReadonlyMap<string, string>): (readonly [string, string])[] {
+  const gone = [...before].filter((k) => !now.has(k)).map(flagFault);
+  return [...now].filter(([key]) => {
+    if (before.has(key)) return false;
+    const f = flagFault(key);
+    const was = gone.findIndex((g) => g.kind === f.kind && noFarther(g.by, f.by));
+    if (was >= 0) gone.splice(was, 1);
+    return was < 0;
+  });
+}
+
+/**
+ * The ⚑ lines on the touched slides' new files that their files before the save did not hold (flagsAdded), nor the deck
+ * at ao open (`atOpen`, faults.ts); an overlap is named with the others on its slide (overlaps.ts).
  */
 export function newFlags(
   before: ReadonlyMap<string, string>,
@@ -35,9 +70,9 @@ export function newFlags(
 ): SlideSaid[] {
   const out: SlideSaid[] = [];
   for (const [slide, now] of after) {
-    const had = flagsOf(before.get(slide) ?? "");
-    for (const [key, line] of flagsOf(now.text))
-      if (!had.has(key) && !line.includes(": ⚑ in front of ") && !atOpen(slide, key, now.text))
+    const had = new Set(flagsOf(before.get(slide) ?? "").keys());
+    for (const [key, line] of flagsAdded(had, flagsOf(now.text)))
+      if (!line.includes(": ⚑ in front of ") && !atOpen(slide, key, now.text))
         out.push({ anchor: slide, line: `- ${now.file} ${line}` });
   }
   return out;
