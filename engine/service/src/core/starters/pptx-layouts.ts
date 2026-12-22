@@ -11,6 +11,8 @@ import {
   fill,
   BODY_PROMPT,
   box,
+  CONTENT_H,
+  CONTENT_Y,
   footerPhs,
   FULL,
   IN,
@@ -95,13 +97,17 @@ const textPh = (
   text: TEXT_PROMPT,
 });
 
+/** The short rule over a title, and the title that stands on a rule as wide as the slide's content. */
+const RULE = inches(0.6, 0.36, 0.6, 0.06);
+const ON_RULE: StarterBox = { ...TITLE, y: Math.round(0.3 * IN) };
+
 /** The mark beside every content slide's title. */
 function markArt(t: DeckThemeSpec): string {
   const shapes: Readonly<Record<TitleMark, readonly [StarterBox, string]>> = {
-    rule: [inches(0.6, 0.27, 0.6, 0.06), "accent2"],
+    rule: [RULE, "accent2"],
     topbar: [box(0, 0, SLIDE_W, 0.12), "tx2"],
-    sidebar: [inches(0.4, 0.52, 0.07, 0.55), "accent1"],
-    underline: [box(0.6, 1.72, FULL, 0.02), "accent1"],
+    sidebar: [inches(0.4, 0.58, 0.07, 0.48), "accent1"],
+    underline: [box(0.6, 1.45, FULL, 0.02), "accent1"],
   };
   const [b, slot] = shapes[t.mark];
   return artXml(20, "Title Mark", b, slot);
@@ -283,7 +289,7 @@ const content = (
   background: null,
   art: [markArt(t)],
   pieces: [
-    titlePh(TITLE, "", 'type="title"', t.mark === "underline" ? "b" : "t"),
+    t.mark === "underline" ? titlePh(ON_RULE, "", 'type="title"', "b") : titlePh(),
     ...pieces,
     ...footerPhs(10, footer),
   ],
@@ -311,7 +317,7 @@ const closing = (t: DeckThemeSpec, footer: string | null): StarterLayout => ({
   name: "Closing",
   type: "cust",
   background: "tx2",
-  art: [artXml(20, "Title Mark", inches(0.6, 0.27, 0.6, 0.06), "accent2")],
+  art: [artXml(20, "Title Mark", RULE, "accent2")],
   pieces: [
     titlePh(TITLE, light(1)),
     { ...contentPh(3, 1, BODY), lst: light(9, darkMark(t)) },
@@ -324,18 +330,18 @@ const takeaway = (at: StarterBox, look: RunLook): StarterPh =>
 
 /** The nine layouts, in the master's order. Their names are the ones deck.slides' `add` takes. */
 export function layoutsOf(t: DeckThemeSpec, footer: string | null): StarterLayout[] {
-  const right = { ...box(0.6, 1.85, HALF, 4.7), x: SIDE + HALF + Math.round(0.4 * IN) };
+  const right = { ...box(0.6, CONTENT_Y, HALF, CONTENT_H), x: SIDE + HALF + Math.round(0.4 * IN) };
   const figure = plain({ size: 8800, slot: "accent1", font: "+mj", bold: true });
   return [
     coverLayout(t, false),
     content(t, footer, "Title and Content", "obj", [contentPh(3, 1, BODY)]),
     coverLayout(t, true),
     content(t, footer, "Two Content", "twoObj", [
-      contentPh(3, 1, box(0.6, 1.85, HALF, 4.7), 'sz="half" idx="1"'),
+      contentPh(3, 1, box(0.6, CONTENT_Y, HALF, CONTENT_H), 'sz="half" idx="1"'),
       contentPh(4, 2, right, 'sz="half" idx="2"'),
     ]),
     content(t, footer, "Content and Takeaway", "objOverTx", [
-      contentPh(3, 1, box(0.6, 1.85, FULL, 3.75)),
+      contentPh(3, 1, box(0.6, CONTENT_Y, FULL, 3.85)),
       {
         ...takeaway(box(0.6, 5.7, FULL, 0.85), {
           size: 2000,
@@ -348,8 +354,8 @@ export function layoutsOf(t: DeckThemeSpec, footer: string | null): StarterLayou
       },
     ]),
     content(t, footer, "Big Number", "cust", [
-      textPh(3, 'type="body" idx="1"', box(0.6, 2.1, FULL, 2.4), figure, "b"),
-      takeaway(box(0.6, 4.6, FULL, 1.1), { size: 2400, slot: "tx1", font: "+mn" }),
+      textPh(3, 'type="body" idx="1"', box(0.6, 1.8, FULL, 2.4), figure, "b"),
+      takeaway(box(0.6, 4.3, FULL, 1.1), { size: 2400, slot: "tx1", font: "+mn" }),
     ]),
     content(t, footer, "Title Only", "titleOnly", []),
     { name: "Blank", type: "blank", background: null, art: [], pieces: [] },

@@ -55,7 +55,7 @@ export function inkLefts(file: string, n: number): number[] {
   );
 }
 
-function slideOf(file: string, n: number): { readonly model: DeckModel; readonly slide: SlideModel } {
+export function slideOf(file: string, n: number): { readonly model: DeckModel; readonly slide: SlideModel } {
   const opened = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS, ["presentation"]);
   const read = opened.ok ? readDeck(opened.doc) : null;
   if (read?.ok !== true) throw new Error("the deck does not read");

@@ -1,6 +1,6 @@
 // The deck starter's theme, master and notes master, for one of the themes of pptx-themes.ts. The master holds the
 // title, text, date, footer and slide-number placeholders and the text styles: titles in the theme's heading face
-// at 36 pt in dk2, text in Calibri at 24, 20, 18 and 16 pt with accent1 bullets. Every box is a whole number of EMU
+// at 32 pt in dk2, text in Calibri at 24, 20, 18 and 16 pt with accent1 bullets. Every box is a whole number of EMU
 // on a 0.6 in side margin of the 13.33 × 7.50 in slide. Its p:hf turns the slide number on, and the footer when the
 // deck has one: a new slide takes them from its layout.
 import { escapeText } from "../xml/escape.ts";
@@ -35,9 +35,14 @@ export const box = (x: number, y: number, w: number, h: number): StarterBox => (
 export const inches = (x: number, y: number, w: number, h: number): StarterBox =>
   box(x, y, Math.round(w * IN), h);
 
-/** A content slide's title, two lines of 36 pt, top-anchored so every title starts on one line. */
-export const TITLE: StarterBox = box(0.6, 0.42, FULL, 1.25);
-export const BODY: StarterBox = box(0.6, 1.85, FULL, 4.7);
+/**
+ * A content slide's title, two lines of 32 pt, top-anchored so every title starts on one line; the content starts
+ * right under the second, so that a title of one line leaves no wide gap over it.
+ */
+export const TITLE: StarterBox = box(0.6, 0.48, FULL, 1.12);
+export const CONTENT_Y = 1.65;
+export const CONTENT_H = 4.9;
+export const BODY: StarterBox = box(0.6, CONTENT_Y, FULL, CONTENT_H);
 const FOOTER_Y = 6.88;
 export const FOOTERS: Readonly<Record<"dt" | "ftr" | "sldNum", StarterBox>> = {
   dt: inches(8.93, FOOTER_Y, 2.4, 0.35),
@@ -78,7 +83,7 @@ function bodyLevels(): string {
     const size = [2400, 2000, 1800][i] ?? 1600;
     const char = i % 2 === 0 ? "•" : "–";
     return (
-      `<a:lvl${i + 1}pPr marL="${228_600 + i * 457_200}" indent="-228600" algn="l">${before(i === 0 ? 12 : 6)}` +
+      `<a:lvl${i + 1}pPr marL="${228_600 + i * 457_200}" indent="-228600" algn="l">${before(i === 0 ? 14 : 7)}` +
       `${markClr("accent1")}<a:buFont typeface="Arial"/><a:buChar char="${char}"/>` +
       `${run({ size, slot: "tx1", font: "+mn" })}</a:lvl${i + 1}pPr>`
     );
@@ -86,7 +91,7 @@ function bodyLevels(): string {
 }
 
 function txStyles(t: DeckThemeSpec): string {
-  const title = run({ size: 3600, slot: "tx2", font: "+mj", bold: t.bold });
+  const title = run({ size: 3200, slot: "tx2", font: "+mj", bold: t.bold });
   return [
     "<p:txStyles>",
     `<p:titleStyle><a:lvl1pPr algn="l">${LINES}${before(0)}<a:buNone/>${title}</a:lvl1pPr></p:titleStyle>`,
