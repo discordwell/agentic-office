@@ -20,7 +20,7 @@ async function deckWith(name: string, lines: readonly string[]): Promise<string>
   return file;
 }
 
-it("names a group's member line written under an anchor the deck lacks", async () => {
+it("reads a group's member line written under an anchor the deck lacks as the member it stands for", async () => {
   const file = await deckWith("Moor walks.pptx", [
     '# slide · layout "Title and Content"',
     "title: Three walks",
@@ -36,9 +36,12 @@ it("names a group's member line written under an anchor the deck lacks", async (
     l.replace(/\{[a-z0-9]+\}/u, "{qq0008}"),
   );
   const saved = await ao("save", file);
-  expect(saved.text).toMatch(
-    /Not written[\s\S]*\{qq0008\} is no member of this group: leave the member's own anchor/u,
-  );
+  expect(saved.text).not.toContain("Not written");
+  expect(saved.text).toMatch(/\{qq0008\} is no anchor of this deck and is left out/u);
+  expect(saved.text).toMatch(/this line is read as the one it stands for, \{[a-z0-9]+\}/u);
+  const lines = (await reread(file, 2)).split("\n").filter((l) => l.includes("rounded rectangle · "));
+  expect(lines).toHaveLength(3);
+  expect(lines.join("\n")).not.toContain("qq0008");
 });
 
 it("writes a fill given on the line of a shape that draws nothing", async () => {
