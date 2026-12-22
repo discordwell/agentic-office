@@ -1,6 +1,8 @@
 // The no-break space (U+00A0) of a workbook in its folder: ⍽, as a document's and a deck's folder show it, so that words
 // quoted from a line are the words the file holds. The files on disk and what ao prints have the sign; everything
 // between reads and writes the character, so the sign never goes into a workbook. A sign the file itself holds is \⍽.
+// The sign for a line break in those folders, ↵, is read as one here too, though a sheet's file writes \n; one the file
+// itself holds is \↵.
 // On a sheet full of them, as an export is, those between two words show as plain spaces, which its facts say, but
 // where they are all that tells two of the sheet's texts apart: that is why a lookup finds no match.
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
@@ -10,13 +12,24 @@ const SIGNS = 200;
 
 /** Text as the folder's files show it. */
 export const withSigns = (text: string): string =>
-  text.replace(/(\\*)([\u00a0⍽])/gu, (_, bars: string, c: string) => `${bars}${bars}${c === "⍽" ? "\\" : ""}⍽`);
+  text.replace(/(\\*)([\u00a0⍽↵])/gu, (_, bars: string, c: string) =>
+    c === "\u00a0" ? `${bars}${bars}⍽` : `${bars}${bars}\\${c}`,
+  );
 
-/** The folder's text with each sign as the character it stands for. */
-export const withoutSigns = (text: string): string =>
-  text.replace(/(\\*)⍽/gu, (_, bars: string) => {
-    const own = bars.slice(0, Math.floor(bars.length / 2));
-    return `${own}${bars.length % 2 === 1 ? "⍽" : "\u00a0"}`;
+/** What a ↵ typed in one of the folder's files is read as: a sheet's line break, a space in a chart's line of words. */
+const breakIn = (path: string): string => (path.startsWith("sheets/") ? "\\n" : path === "charts.md" ? " " : "↵");
+
+/**
+ * The text of the folder's file `path` with each sign as the character it stands for. The spaces typed to set a ↵ apart,
+ * " ↵ ", go with it; several after it set the next line in.
+ */
+export const withoutSigns = (text: string, path: string): string =>
+  text.replace(/(\\*)⍽|( *)(\\*)↵( (?! ))?/gu, (all, bars: string | undefined, left = "", own = "", right = "") => {
+    const kept = (s: string): string => s.slice(0, Math.floor(s.length / 2));
+    if (bars !== undefined) return `${kept(bars)}${bars.length % 2 === 1 ? "⍽" : "\u00a0"}`;
+    if (own.length % 2 === 1) return `${left}${kept(own)}↵${right}`;
+    const sign = breakIn(path);
+    return sign === "↵" ? all : `${own === "" ? "" : left}${kept(own)}${sign}`;
   });
 
 /** What ao says of a workbook, each no-break space as its sign, but in `name`, the file's own. */

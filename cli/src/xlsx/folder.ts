@@ -1,7 +1,7 @@
 // A workbook's folder on disk: the laid-out files, and as the base in the state folder the version they were laid
 // out from and each file's text, so a save knows what the agent changed. A save lays the base version out again for
 // each line's key: a layout is the same for the same bytes. Only here do a file's words meet the disk, where a no-break
-// space is ⍽ (ao/xlsx/spaces.ts): the base holds each text as it stands there.
+// space is ⍽ and a line break may be ↵ (ao/xlsx/spaces.ts): the base holds each text as it stands there.
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { VersionIdSchema } from "@agentic-office/contracts";
@@ -79,13 +79,13 @@ export function isOwnWrite(p: Paths, version: string): boolean {
 export const unsavedOf = (p: Paths, base: XlsxBase): string[] =>
   changedFiles(p.folder, base.files, isEditable);
 
-const read = (text: string | null): string | null => (text === null ? null : withoutSigns(text));
+const read = (path: string, text: string | null): string | null => (text === null ? null : withoutSigns(text, path));
 
-/** A file as the agent left it, each sign as the no-break space it stands for, or null when it is gone. */
-export const nowText = (p: Paths, path: string): string | null => read(textIn(p.folder, path));
+/** A file as the agent left it, each sign as the character it stands for, or null when it is gone. */
+export const nowText = (p: Paths, path: string): string | null => read(path, textIn(p.folder, path));
 
 /** A file as the folder was laid out, read alike; null for one it did not hold. */
-export const laidText = (base: XlsxBase, path: string): string | null => read(base.files[path] ?? null);
+export const laidText = (base: XlsxBase, path: string): string | null => read(path, base.files[path] ?? null);
 
 /**
  * The files whose text is not what the save read at its start (`seen`, else the layout's): edits made while a save
