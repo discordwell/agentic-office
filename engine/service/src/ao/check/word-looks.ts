@@ -136,6 +136,16 @@ function coverEnds(now: WordRead, pairs: ParaPairs): number {
   return before.some((p) => breaks(p.para)) || now.paras[first]?.para.para.pageBreak === true ? first : 0;
 }
 
+/**
+ * Whether a new paragraph is set apart on purpose, as a letterhead's line or a note is: in the typeface of the text and
+ * all in a colour that most of the text has not.
+ */
+function setApart(p: TextPara, text: readonly Word[]): boolean {
+  const most = <K>(of: (w: Word) => K): K | undefined => [...Map.groupBy(text, of)].toSorted((a, b) => b[1].length - a[1].length)[0]?.[0];
+  const [colour, font] = [most((w) => w.look.colour), most((w) => w.look.font)];
+  return wordsOf(p).every((w) => has(w.look, "colour") && w.look.colour !== colour && w.look.font === font);
+}
+
 /** New paragraphs in a typeface or size that no other one of their kind shows, now or before. */
 function strangeParas(was: WordRead, now: WordRead, pairs: ParaPairs): Finding[] {
   const cover = coverEnds(now, pairs);
@@ -144,7 +154,7 @@ function strangeParas(was: WordRead, now: WordRead, pairs: ParaPairs): Finding[]
   const odd = pairs.fresh.filter((p) => p.index >= cover).flatMap((p) => {
     const types = known.get(role(p));
     const is = typeface(wordsOf(p));
-    if (wordsOf(p).every((w) => w.look.size <= SMALL)) return [];
+    if (wordsOf(p).every((w) => w.look.size <= SMALL) || setApart(p, (seen.get(role(p)) ?? []).flatMap(wordsOf))) return [];
     return types === undefined || is === "" || isSign(p.words) || types.has(is) ? [] : [{ words: p.words, said: p.said, is, p }];
   });
   return [...Map.groupBy(odd, (o) => `${o.is} ${role(o.p)}`).values()].flatMap((os): Finding[] => {
