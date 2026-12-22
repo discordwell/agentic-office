@@ -10,6 +10,7 @@ import {
   guideText,
   type GuideForm,
 } from "@agentic-office/contracts/folder";
+import { pdfFull } from "./guide-full.ts";
 
 const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
 const LOOSE: ReadonlySet<string> = new Set(["shape", "ink", "stamp"]);
@@ -126,5 +127,5 @@ export function pdfGuide(x: PdfProjection, form?: GuideForm): string {
       "Your reply is about the document, not the folder or the save. Ask only when no reasonable reading of the request can be acted on. Otherwise act on the most reasonable reading, and say in the reply what you assumed.",
     ),
   ];
-  return guideText(lines, form).join("\n");
+  return guideText(lines, form, () => pdfFull(x)).join("\n");
 }

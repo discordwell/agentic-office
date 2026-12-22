@@ -26,7 +26,7 @@ const change = (file: string, path: string, edit: (text: string) => string): voi
 
 async function ran(...args: string[]): Promise<string> {
   const out = await runAo(args, {});
-  expect(out.text).not.toMatch(/Not saved|Not written/u);
+  expect(out.text).not.toMatch(/^Not (?:saved|written)/mu);
   expect(out.exit).toBe(0);
   return out.text;
 }

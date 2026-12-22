@@ -11,6 +11,7 @@ import {
   type GuideLine,
 } from "@agentic-office/contracts/folder";
 import type { WorkbookModel } from "../../core/sml/index.ts";
+import { xlsxFull } from "./guide-full.ts";
 
 const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
 
@@ -103,5 +104,5 @@ export function xlsxGuide(name: string, model: WorkbookModel, form?: GuideForm):
     BLANK,
     ...SAVE,
   ];
-  return guideText(lines, form).join("\n");
+  return guideText(lines, form, () => xlsxFull(model)).join("\n");
 }

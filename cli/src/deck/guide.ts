@@ -12,6 +12,7 @@ import {
   type GuideLine,
 } from "@agentic-office/contracts/folder";
 import { slidePath } from "@agentic-office/service/ao/deck";
+import { deckFull } from "./guide-full.ts";
 import { slidePng } from "./look-at.ts";
 
 const FORMS: readonly GuideLine[] = [
@@ -161,5 +162,5 @@ export function deckGuide(x: DeckProjection, form?: GuideForm): string {
     near,
     ...rest,
   ];
-  return guideText(lines, form).join("\n");
+  return guideText(lines, form, () => deckFull(x)).join("\n");
 }

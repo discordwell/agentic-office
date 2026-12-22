@@ -52,6 +52,7 @@ import {
 } from "./readme-ao.ts";
 import { nestedTables } from "./body.ts";
 import { protectionGuide } from "./protection.ts";
+import { docxFull } from "./readme-full.ts";
 import { sectionsSaid } from "./sections.ts";
 import type { BodyFile } from "./split.ts";
 
@@ -500,7 +501,7 @@ export function renderReadme(facts: ReadmeFacts): string {
     // The built closing says it too.
     ...(ao ? AO_SAVE : [advice(facts.closing === "built" ? CLOSING : REPLY)]),
   ];
-  return guideText(lines, facts.guide)
+  return guideText(lines, facts.guide, () => docxFull(facts.body, facts.expressible))
     .map((l) => `${l}\n`)
     .join("");
 }

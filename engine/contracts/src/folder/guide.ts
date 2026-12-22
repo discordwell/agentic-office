@@ -2,6 +2,7 @@
 // reader can know without the folder: the forms its lines take, what a save refuses or does by itself, what this file
 // holds. Advice is taste and care: what to keep, how long, what to say and where. Every format's guide is made of these
 // lines, and so is the head of a folder's file that holds advice; a head left plain text holds facts alone.
+import { fullLines, type GuideFull } from "./guide-full.ts";
 
 /**
  * The forms a guide can be asked for in: "short", its facts alone; "full", all of it, with a worked example of this file
@@ -53,9 +54,14 @@ function factsOf(l: GuideLine): string | null {
 
 /**
  * The lines' texts in the form asked for: "short", each line's facts in their own words and no line of advice, its
- * empty lines one at a time; else every line whole.
+ * empty lines one at a time; "full", every line whole, then what `full` adds; neither, every line whole.
  */
-export function guideText(lines: readonly GuideLine[], form?: GuideForm): string[] {
+export function guideText(
+  lines: readonly GuideLine[],
+  form?: GuideForm,
+  full?: () => GuideFull,
+): string[] {
+  if (form === "full" && full !== undefined) return [...lines.map(whole), ...fullLines(full())];
   if (form !== "short") return lines.map(whole);
   const facts = lines.flatMap((l) => factsOf(l) ?? []);
   return facts.filter((l, i) => l !== "" || facts[i - 1] !== "");

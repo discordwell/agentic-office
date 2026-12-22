@@ -33,6 +33,7 @@ export { fillWires } from "./fills.ts";
 export { formatCalls } from "./format-calls.ts";
 export { offListLines } from "./lists.ts";
 export { xlsxGuide } from "./guide.ts";
+export { sheetPath } from "./sheet-path.ts";
 export { writtenAgain } from "./inserted.ts";
 export { newLineFormula, type NewCell, type Place } from "./new-formula.ts";
 export { nothingRead } from "./nothing-read.ts";

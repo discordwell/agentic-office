@@ -2,6 +2,7 @@
 export * from "./types.ts";
 export * from "./failed-edit.ts";
 export * from "./guide.ts";
+export * from "./guide-full.ts";
 export * from "./pointing.ts";
 export * from "./session.ts";
 export type * from "./store.ts";
