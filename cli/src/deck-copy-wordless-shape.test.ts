@@ -1,11 +1,10 @@
 // A new line naming a kind of shape whose nearest piece above it holds no words, a lane's filled rectangle with no
-// text body, copies it holding the line's words, centred in it; two paragraphs under such a line are named with the
-// one-paragraph form, kept as written, and that form then saves.
-import { readFileSync, writeFileSync } from "node:fs";
+// text body, copies it holding the line's words, centred in it, one paragraph of them or two.
+import { readFileSync } from "node:fs";
 import { box, writePptx } from "@agentic-office/bench/generator/pptx";
 import { DEFAULT_LIMITS, openPackage, partXml } from "@agentic-office/service/core";
 import { afterEach, expect, it } from "vitest";
-import { ao, pieceAdded, reread, slidePath } from "./testing/deck-folder.ts";
+import { ao, pieceAdded, reread } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
@@ -82,16 +81,12 @@ it("copies a rectangle with no words holding the words on its new line", async (
   expect(await reread(file, 1)).toMatch(/^\{[a-z0-9]+\} rectangle · x 0\.80 y 3\.50 w 11\.50 h 1\.20 · .*: Slip lane$/mu);
 });
 
-it("names the one-paragraph form for two paragraphs under it, keeps them, and saves that form", async () => {
+it("holds both paragraphs typed under its line, each centred", async () => {
   const file = await opened();
   pieceAdded(file, 1, "rectangle · x 0.80 y 3.50 w 11.50 h 1.20\n  Slip lane\n  Dip tank");
-  const out = (await ao("save", file)).text;
-  expect(out).toContain("write its words on its line after `: `, one paragraph");
-  expect(readFileSync(slidePath(file, 1), "utf8")).toContain("h 1.20\n  Slip lane\n  Dip tank\n");
-  const path = slidePath(file, 1);
-  const two = "h 1.20\n  Slip lane\n  Dip tank\n";
-  writeFileSync(path, readFileSync(path, "utf8").replace(two, "h 1.20: Slip lane↵Dip tank\n"));
-  const again = (await ao("save", file)).text;
-  expect(again).not.toContain("Not written");
-  expect(shapeOf(file, "Slip lane")).toBe("rect fill DCE6F0: Slip laneDip tank");
+  const { exit, text } = await ao("save", file);
+  expect(text).not.toContain("Not written");
+  expect(exit).toBe(0);
+  expect(shapeOf(file, "Slip lane")).toBe("rect fill DCE6F0: Slip lane / Dip tank");
+  expect(await reread(file, 1)).toMatch(/h 1\.20 · .*centered.*\n(?: +⚑.*\n)* +(?:\{\w+\} )?Slip lane\n +(?:\{\w+\} )?Dip tank$/mu);
 });
