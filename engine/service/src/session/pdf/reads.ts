@@ -23,7 +23,7 @@ import type { PdfReadContext } from "../../core/pdf/projection/index.ts";
 export type CallRenderer = PdfReadContext["render"];
 import type { CallId } from "@agentic-office/types";
 import { findPdf, projectPdf, renderPdfPages } from "../../core/pdf/projection/index.ts";
-import { byOwnPages } from "../../core/pdf/read/index.ts";
+import { shownDoc } from "../../core/pdf/read/index.ts";
 import { draftOf, resolveDoc } from "../kernel/docs.ts";
 import { parseInput, type WireSchema } from "../kernel/input.ts";
 import { refuse } from "../kernel/refuse.ts";
@@ -140,7 +140,7 @@ export async function pdfRenderOf(
       { ...o.value },
     );
   try {
-    const r = await renderPdfPages(byOwnPages(o.doc.state.doc, engine), o.doc.state.model, o.value, {
+    const r = await renderPdfPages(shownDoc(o.doc.state.doc, engine), o.doc.state.model, o.value, {
       doc: o.doc.name,
       draft: o.doc.draft,
       arm: armOf(s, o.doc),

@@ -31,7 +31,7 @@ export type {
   TextLine,
   TextSpan,
 } from "./model.ts";
-export { byOwnPages, openPdf } from "./open.ts";
+export { openPdf, shownDoc } from "./open.ts";
 export { boxOf, displaySize, pageListing, pageTree, toDisplay, toDisplayPoint, type PageNode } from "./pages.ts";
 export { readPdf, type PdfReadParts } from "./read.ts";
 export { OURS, textUnder } from "./notes.ts";

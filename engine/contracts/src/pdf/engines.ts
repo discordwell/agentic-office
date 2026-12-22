@@ -17,7 +17,8 @@ export interface EngineDoc {
    * the object that draws it, the form XObject's for text inside one. size: points as drawn, the text matrix applied.
    * mode: the text render mode (3: invisible).
    * color and alpha: the fill. angle: degrees in user space. origin: the glyph origin, on the baseline. mcid: the
-   * marked-content id, -1 for none; artifact: inside an /Artifact mark.
+   * marked-content id, -1 for none; artifact: inside an /Artifact mark. layers: the layers (optional content
+   * groups) whose marks hold it, given where one does, each by its /Name's bytes, a character a byte.
    */
   chars(page: number): Promise<
     readonly {
@@ -34,6 +35,7 @@ export interface EngineDoc {
       readonly origin: { readonly x: number; readonly y: number };
       readonly mcid: number;
       readonly artifact: boolean;
+      readonly layers?: readonly string[];
     }[]
   >;
   /**
@@ -41,7 +43,7 @@ export interface EngineDoc {
    * stroke: a path's colours, "#rrggbb", when it fills or strokes. px: an image's size in pixels.
    * outline: how much of each side of a stroked path's box its straight lines draw, 0 to 1,
    * whether a part of it with a curve closes, and line, that all of it lies on one line across or
-   * down; none where the reader does not say.
+   * down; none where the reader does not say. layers: as a character's.
    */
   objects(page: number): Promise<
     readonly {
@@ -57,6 +59,7 @@ export interface EngineDoc {
         readonly closedCurve: boolean;
         readonly line: "across" | "down" | null;
       };
+      readonly layers?: readonly string[];
     }[]
   >;
   /** PDFium's own form layer. */
@@ -160,6 +163,7 @@ export const PDFIUM_CALLS: readonly string[] = [
   "FPDFFormObj_GetObject",
   "FPDFImageObj_GetImagePixelSize",
   "FPDFPageObjMark_GetName",
+  "FPDFPageObjMark_GetParamBlobValue",
   "FPDFPageObj_CountMarks",
   "FPDFPageObj_GetFillColor",
   "FPDFPageObj_GetMark",

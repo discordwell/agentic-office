@@ -203,7 +203,10 @@ export interface TagFacts {
   readonly widgetsTagged: number;
   readonly roleMap: boolean;
 }
-/** Printed in every header. covered_text: glyph boxes under a later opaque fill or image. */
+/**
+ * Printed in every header. covered_text: glyph boxes under a later opaque fill or image. layer_off: a layer that is
+ * switched off, with the characters its marks hold on each page, which are none of the page's, and the first of them.
+ */
 export type PdfHiddenFact =
   | { readonly fact: "hidden_field"; readonly field: AnchorId }
   | {
@@ -217,7 +220,11 @@ export type PdfHiddenFact =
       readonly where: "open_action" | "document" | "field" | "page";
       readonly count: number;
     }
-  | { readonly fact: "layer_off"; readonly layer: string }
+  | {
+      readonly fact: "layer_off";
+      readonly layer: string;
+      readonly on: readonly { readonly page: number; readonly chars: number; readonly text: string }[];
+    }
   | { readonly fact: "earlier_revisions"; readonly count: number };
 /** Carried as bytes, never written. */
 export interface KeptObject {
@@ -278,7 +285,11 @@ export const PdfHiddenFactSchema: Schema<PdfHiddenFact> = z.union([
     where: z.enum(["open_action", "document", "field", "page"]),
     count,
   }),
-  z.strictObject({ fact: z.literal("layer_off"), layer: z.string() }),
+  z.strictObject({
+    fact: z.literal("layer_off"),
+    layer: z.string(),
+    on: z.array(z.strictObject({ page: count, chars: count, text: z.string() })),
+  }),
   z.strictObject({ fact: z.literal("earlier_revisions"), count }),
 ]);
 export const PdfOpenRefusalSchema: Schema<PdfOpenRefusal> = z.union([

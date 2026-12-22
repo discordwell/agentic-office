@@ -4,6 +4,7 @@
 import type { WrappedPdfiumModule } from "@embedpdf/pdfium";
 import type { Rect } from "@agentic-office/types";
 import type { AnnotsAnswer, CharsAnswer, FieldsAnswer, ObjectsAnswer } from "./pdfium-jobs.ts";
+import { layersOf, objectIndex, utf16, utf8 } from "./pdfium-marks.ts";
 import { outlineOf } from "./pdfium-path.ts";
 
 /** One open document in the worker: the bytes PDFium reads from stay allocated until it closes. */
@@ -63,76 +64,6 @@ export function withPage<T>(
   } finally {
     l.FPDF_ClosePage(page);
   }
-}
-
-function utf8(l: WrappedPdfiumModule, read: (buffer: number, size: number) => number): string {
-  const size = 512;
-  const buffer = l.pdfium.wasmExports.malloc(size);
-  try {
-    return read(buffer, size) > 0 ? l.pdfium.UTF8ToString(buffer) : "";
-  } finally {
-    l.pdfium.wasmExports.free(buffer);
-  }
-}
-
-/** A UTF-16LE string PDFium writes after it says how many bytes it needs. */
-function utf16(l: WrappedPdfiumModule, read: (buffer: number, size: number) => number): string {
-  const size = read(0, 0);
-  if (size <= 2) return "";
-  const buffer = l.pdfium.wasmExports.malloc(size);
-  try {
-    read(buffer, size);
-    return l.pdfium.UTF16ToString(buffer);
-  } finally {
-    l.pdfium.wasmExports.free(buffer);
-  }
-}
-
-interface ObjectInfo {
-  readonly index: number;
-  readonly mcid: number;
-  readonly artifact: boolean;
-}
-
-function marked(l: WrappedPdfiumModule, obj: number, name: string): boolean {
-  for (let i = 0; i < l.FPDFPageObj_CountMarks(obj); i++) {
-    const mark = l.FPDFPageObj_GetMark(obj, i);
-    if (mark === 0) continue;
-    const got = utf16(l, (b, n) => {
-      const size = l.pdfium.wasmExports.malloc(4);
-      try {
-        l.FPDFPageObjMark_GetName(mark, b, n, size);
-        return l.pdfium.getValue(size, "i32") as number;
-      } finally {
-        l.pdfium.wasmExports.free(size);
-      }
-    });
-    if (got === name) return true;
-  }
-  return false;
-}
-
-/**
- * Each page object's handle, those inside form XObjects included, with the page-order index of the top-level object
- * that draws it, its marked-content id (the drawing form's when it has none) and whether an Artifact mark holds it.
- */
-function objectIndex(l: WrappedPdfiumModule, page: number): Map<number, ObjectInfo> {
-  const out = new Map<number, ObjectInfo>();
-  const visit = (obj: number, outer: ObjectInfo | null, index: number, depth: number): void => {
-    const own = l.FPDFPageObj_GetMarkedContentID(obj);
-    const info = {
-      index: outer?.index ?? index,
-      mcid: own >= 0 ? own : (outer?.mcid ?? -1),
-      artifact: (outer?.artifact ?? false) || marked(l, obj, "Artifact"),
-    };
-    out.set(obj, info);
-    if (l.FPDFPageObj_GetType(obj) !== 5 || depth > 8) return;
-    for (let k = 0; k < l.FPDFFormObj_CountObjects(obj); k++)
-      visit(l.FPDFFormObj_GetObject(obj, k), info, index, depth + 1);
-  };
-  for (let i = 0; i < l.FPDFPage_CountObjects(page); i++)
-    visit(l.FPDFPage_GetObject(page, i), null, i, 0);
-  return out;
 }
 
 const hex = (n: number): string => n.toString(16).padStart(2, "0");
@@ -199,6 +130,7 @@ export function chars(l: WrappedPdfiumModule, page: number): CharsAnswer {
         origin,
         mcid: info?.mcid ?? -1,
         artifact: info?.artifact ?? false,
+        ...(info === undefined || info.layers.length === 0 ? {} : { layers: info.layers }),
       });
     }
     return out;
@@ -265,6 +197,7 @@ export function objects(l: WrappedPdfiumModule, page: number): ObjectsAnswer {
       );
       const paint = kind === "path" ? pathPaint(l, obj) : { fill: null, stroke: null };
       const outline = paint.stroke === null ? null : outlineOf(l, obj, map);
+      const layers = layersOf(l, obj);
       out.push({
         index: i,
         kind,
@@ -273,6 +206,7 @@ export function objects(l: WrappedPdfiumModule, page: number): ObjectsAnswer {
         ...(outline === null ? {} : { outline }),
         opaque: !l.FPDFPageObj_HasTransparency(obj),
         px: kind === "image" ? imagePx(l, obj) : null,
+        ...(layers.length === 0 ? {} : { layers }),
       });
     }
     return out;

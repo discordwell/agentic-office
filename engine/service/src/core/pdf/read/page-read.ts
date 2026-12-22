@@ -6,6 +6,7 @@ import type { ObjRef, Rect } from "@agentic-office/types";
 import type { ObjectDoc } from "../objects/index.ts";
 import { fontNamed, fontRefs } from "./fonts.ts";
 import { coveredChars, darkBoxes, hasScan, pageTextFacts, unseen } from "./hidden.ts";
+import type { LayerWords, ShownDoc } from "./layers-off.ts";
 import { linesOf, placedChars, type EngineChar, type LineInfo } from "./lines.ts";
 import type { Drawn, PageAnswer, PageImage, PageStamp } from "./model.ts";
 import { contentStreams, displaySize, type PageNode } from "./pages.ts";
@@ -34,6 +35,8 @@ export interface PageRead {
   /** What its drawing takes in the file, for a page with no words; null for one with words. */
   readonly stored: Stored | null;
   readonly hidden: readonly PdfHiddenFact[];
+  /** The words its switched-off layers hold, which none of the rest has. */
+  readonly offLayers: readonly LayerWords[];
   /** The characters a later opaque fill or image hides, by index into `chars`. */
   readonly covered: ReadonlySet<number>;
   /** The black boxes the content draws. */
@@ -111,7 +114,7 @@ function strokesOf(o: PageObject): Drawn[] {
 
 export async function readPage(
   doc: ObjectDoc,
-  engine: EngineDoc,
+  engine: ShownDoc,
   node: PageNode,
   index: number,
 ): Promise<PageRead> {
@@ -152,6 +155,7 @@ export async function readPage(
     blank: isBlank(placed, objects, w, h),
     stored: placed.length === 0 ? storedOf(doc, node) : null,
     hidden: pageTextFacts({ page: index + 1, chars, objects, w, h }),
+    offLayers: inEngine ? ((await engine.offLayers?.(index)) ?? []) : [],
     covered: coveredChars({ page: index + 1, chars, objects, w, h }),
     boxes: darkBoxes({ page: index + 1, chars, objects, w, h }),
     rules: objects

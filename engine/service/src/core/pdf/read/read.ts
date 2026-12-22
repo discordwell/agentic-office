@@ -11,7 +11,7 @@ import { bodySize, rawBlocks, type RawBlock } from "./blocks.ts";
 import { terminalFields } from "./fields.ts";
 import { fontFact } from "./fonts.ts";
 import { formOwnOf } from "./form-own.ts";
-import { layersOff } from "./hidden.ts";
+import { layersOff, type ShownDoc } from "./layers-off.ts";
 import { coveredSpans } from "./lines.ts";
 import { readKept } from "./kept.ts";
 import { pageLabels } from "./labels.ts";
@@ -170,7 +170,7 @@ function servedFrom(engine: EngineDoc, reads: readonly PageRead[]): EngineDoc {
 }
 
 export async function readPdf(
-  opened: { readonly doc: ObjectDoc; readonly engine: EngineDoc },
+  opened: { readonly doc: ObjectDoc; readonly engine: ShownDoc },
   parts: PdfReadParts,
 ): Promise<PdfModel> {
   const { doc, engine } = opened;
@@ -275,7 +275,7 @@ export async function readPdf(
     ...reads.flatMap((r) => r.hidden),
     ...notes.filter((n) => n.hidden).map((n) => ({ fact: "hidden_note" as const, note: n.anchor })),
     ...scripts.hidden,
-    ...layersOff(doc),
+    ...layersOff(doc, reads.map((r) => r.offLayers)),
     ...(revisions.length > 1
       ? [{ fact: "earlier_revisions" as const, count: revisions.length - 1 }]
       : []),

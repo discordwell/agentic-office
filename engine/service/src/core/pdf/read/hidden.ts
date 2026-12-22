@@ -3,11 +3,9 @@
 // fill or image (the drawn-box "redaction"); hidden fields and notes; scripts; layers that start off; and earlier
 // revisions. Printed in every header.
 import type { EngineDoc, PdfHiddenFact } from "@agentic-office/contracts";
-import type { ObjRef, Rect } from "@agentic-office/types";
-import type { ObjectDoc, PdfValue } from "../objects/index.ts";
+import type { Rect } from "@agentic-office/types";
 import { isGenerated, outsideCrop, type EngineChar, type PlacedChar } from "./lines.ts";
 import { COVERING, coverOf, coveredBy, isWhite } from "./text-kind.ts";
-import { arrayAt, at, catalogOf, dictAt, nameAt, textAt } from "./values.ts";
 
 type PageObject = Awaited<ReturnType<EngineDoc["objects"]>>[number];
 
@@ -207,23 +205,4 @@ export function pageTextFacts(p: PageHiddenInput): PdfHiddenFact[] {
   return facts.flatMap(([fact, cs]) =>
     cs.some((c) => c.ch.trim() !== "") ? [{ fact, page: p.page, chars: cs.length }] : [],
   );
-}
-
-/** Optional content groups that start off: the default configuration's /OFF list, or all not /ON under /BaseState /OFF. */
-export function layersOff(doc: ObjectDoc): PdfHiddenFact[] {
-  const props = dictAt(doc, catalogOf(doc), "OCProperties");
-  if (props === null) return [];
-  const value: PdfValue = { t: "dict", v: props };
-  const d = at(doc, value, "D");
-  const refs = (list: readonly PdfValue[]): ObjRef[] =>
-    list.flatMap((v) => (v.t === "ref" ? [v.v] : []));
-  const on = new Set(refs(arrayAt(doc, d, "ON")));
-  const off =
-    nameAt(doc, d, "BaseState") === "OFF"
-      ? refs(arrayAt(doc, value, "OCGs")).filter((r) => !on.has(r))
-      : refs(arrayAt(doc, d, "OFF"));
-  return [...new Set(off)].map((ref) => ({
-    fact: "layer_off" as const,
-    layer: textAt(doc, { t: "ref", v: ref }, "Name") ?? ref,
-  }));
 }

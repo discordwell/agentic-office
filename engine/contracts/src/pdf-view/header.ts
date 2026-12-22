@@ -96,7 +96,9 @@ export function hiddenText(h: PdfHiddenFact): string | null {
     case "hidden_note":
       return `hidden note {${h.note}}`;
     case "layer_off":
-      return `layer "${h.layer}" is off`;
+      return `layer "${h.layer}" is off${h.on
+        .map((p) => `, ${plural(p.chars, "character")} on page ${p.page}`)
+        .join("")}${h.on.length === 0 ? "" : ", none among the pages' words"}`;
     case "script":
     case "earlier_revisions":
       return null;

@@ -201,9 +201,16 @@ export interface NotCarried {
   /** The pages of the PDF's notes, one a note, and the names of the files it holds attached: neither is carried. */
   readonly notes: readonly number[];
   readonly attachments: readonly string[];
-  /** Text on the pages that no reader of them sees, which the Word file leaves out: white, invisible, under a box. */
+  /**
+   * Text on the pages that no reader of them sees, which the Word file leaves out: white, invisible, under a box, on a
+   * layer that is switched off.
+   */
   readonly unseen: readonly UnseenText[];
 }
 
 /** Characters of a page the PDF does not show, by kind. */
-export type UnseenText = Extract<PdfHiddenFact, { readonly page: number }>;
+export interface UnseenText {
+  readonly fact: Extract<PdfHiddenFact, { readonly page: number }>["fact"] | "layer_off";
+  readonly page: number;
+  readonly chars: number;
+}

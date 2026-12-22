@@ -1,6 +1,6 @@
 // The guide of a PDF's folder, README.md: what the file is and allows, the four files' line forms, and the save. ao
 // open prints it whole, so a model reads it once; it holds the forms and no advice that only a longer task needs.
-import type { PdfProjection } from "@agentic-office/contracts";
+import type { PdfHiddenFact, PdfProjection } from "@agentic-office/contracts";
 
 const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
 const LOOSE: ReadonlySet<string> = new Set(["shape", "ink", "stamp"]);
@@ -37,8 +37,24 @@ function factLines(x: PdfProjection): string[] {
     `${f.doc}: ${plural(f.pageCount, "page")}, ${form}, ${notes}.`,
     `Page size${f.sizes.includes(";") ? "s" : ""}: ${f.sizes}.`,
     `Also in the file: ${f.also.join("; ")}.`,
+    ...offLines(f.hidden),
     ...signed,
     write,
+  ];
+}
+
+/** The layers switched off, each with the pages and the words it holds there; none where no layer is. */
+function offLines(hidden: readonly PdfHiddenFact[]): string[] {
+  const off = hidden.flatMap((h) => (h.fact === "layer_off" ? [h] : []));
+  if (off.length === 0) return [];
+  const said = off.map(({ layer, on }) => {
+    const pages = on.slice(0, 3).map((p) => `page ${p.page} ("${p.text}")`);
+    const more = on.length > 3 ? ` and ${plural(on.length - 3, "more page")}` : "";
+    return `the layer "${layer}"${on.length === 0 ? "" : ` on ${pages.join(", ")}${more}`}`;
+  });
+  const bare = off.filter((h) => h.on.length === 0).map((h) => `"${h.layer}"`);
+  return [
+    `Switched off: ${said.join("; ")}. What such a layer holds does not show or print, but it is in the file, and anyone can switch it on in a viewer's list of layers. Its words are not in pages/${bare.length === 0 ? "" : `, but ao could not tell which are those of ${bare.join(", ")}: pages/ may have them`}.`,
   ];
 }
 

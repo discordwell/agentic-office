@@ -29,6 +29,7 @@ const UNSEEN: Readonly<Record<UnseenText["fact"], string>> = {
   white_text: "white text",
   invisible_text: "invisible text",
   text_outside_crop: "text outside the page's edges",
+  layer_off: "text on a layer that is switched off",
 };
 
 /** The text the PDF does not show, by kind, its pages and how many characters: none of it is in the Word file. */

@@ -156,7 +156,13 @@ export function wordFromPdf(
       p.text !== "ocr_layer" && p.images.length > 0 && ![...scans, ...pictured.written].includes(k + 1) ? [k + 1] : [],
     ),
     fonts: swapsOf([shaped.body, shaped.title, shaped.subtitle, ...shaped.headings.values(), ...strands.map((s) => s.face)], widthsOf),
-    unseen: model.hidden.filter((h): h is UnseenText => "page" in h),
+    unseen: model.hidden.flatMap((h): UnseenText[] =>
+      h.fact === "layer_off"
+        ? h.on.map(({ page, chars }) => ({ fact: h.fact, page, chars }))
+        : "page" in h
+          ? [h]
+          : [],
+    ),
     notes: model.notes.map((n) => model.pages.findIndex((p) => p.key === n.page) + 1),
     attachments: model.attachments.map((a) => a.name),
   };
