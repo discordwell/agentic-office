@@ -42,4 +42,12 @@ describe("a new table after one that opens with a column of figures", () => {
       next: ["Bags", "14", "30"],
     });
   });
+
+  it("has its figures on the right after a table that holds none", async () => {
+    const { file } = await newDeck(
+      slide("Three kilns", WORDS),
+      slide("What they burn", ["Kiln | Bags", "Low kiln | 14", "Old kiln | 30"]),
+    );
+    expect({ words: rightIn(file, 2), next: rightIn(file, 3) }).toEqual({ words: [], next: ["Bags", "14", "30"] });
+  });
 });

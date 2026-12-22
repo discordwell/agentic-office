@@ -111,9 +111,11 @@ function columnOf(body: Body, figures: boolean): number | undefined {
   return c < 0 ? undefined : c;
 }
 
-/** Whether the deck's table aligns its figures right: its first column of figures' first cell, else its first cell. */
-const figuresRight = (body: Body): boolean =>
-  body[0]?.cells[columnOf(body, true) ?? 0]?.text.paragraphs[0]?.props.align === "r";
+/** Whether a new table aligns its figures right: as the deck's table does its first column of them, else yes. */
+function figuresRight(body: Body): boolean {
+  const c = columnOf(body, true);
+  return c === undefined || body[0]?.cells[c]?.text.paragraphs[0]?.props.align === "r";
+}
 
 /** A column of figures' look taken by one of words: not aligned right. */
 const wordsLook = (l: CellLook): CellLook =>
