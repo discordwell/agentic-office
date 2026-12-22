@@ -9,6 +9,9 @@ import type { ChartNode, Known } from "./tree.ts";
 const CHART_KEY =
   /^(title|categories|legend|text size|number format|value axis|(?:category|value|date|series) axis title): ?(.*)$/u;
 
+/** Where a chart's categories' names stand; any other `labels` line is none of its. */
+const LABELS = /^labels:? *(low|high|none|next to axis)$/u;
+
 interface Typed {
   readonly typed: string;
   readonly line: number;
@@ -25,6 +28,7 @@ export interface ChartDraft {
   sizes: ChartNode["sizes"];
   numberFormat: ChartNode["numberFormat"];
   valueAxis: ChartNode["valueAxis"];
+  tickLabels: ChartNode["tickLabels"];
   stack: ChartNode["stack"];
 }
 
@@ -38,6 +42,7 @@ export const chartDraft = (): ChartDraft => ({
   sizes: null,
   numberFormat: null,
   valueAxis: null,
+  tickLabels: null,
   stack: null,
 });
 
@@ -60,6 +65,11 @@ export function chartLine(chart: ChartDraft, l: Line): boolean {
   if (label !== null) {
     const [name, point, text] = [label[1] ?? "", Number(label[2]), label[3] ?? ""];
     chart.labels.push({ series: lineTail(name), point, text: lineTail(text), line: l.n });
+    return true;
+  }
+  const names = LABELS.exec(l.s.trim());
+  if (names !== null) {
+    chart.tickLabels = { text: names[1] ?? "", line: l.n };
     return true;
   }
   const m = CHART_KEY.exec(l.s);

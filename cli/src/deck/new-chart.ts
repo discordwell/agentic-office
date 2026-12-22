@@ -112,7 +112,7 @@ export function chartUnsent(file: string, p: PieceNode, problems: Problem[]): vo
  */
 export function chartLook(at: NewPieceAt, label: string, chart: ChartNode, problems: Problem[]): Change[] {
   const series = chart.series.map((s) => ({ ...s, colour: null }));
-  const made = { ...chart, series, sizes: null, valueAxis: null, legend: null };
+  const made = { ...chart, series, sizes: null, valueAxis: null, tickLabels: null, legend: null };
   const ctx = {
     file: at.file,
     slide: at.slide,

@@ -1,7 +1,8 @@
 // A chart's look on its lines: its `text size:` line, each of its texts' size in points by part (title, an axis, an
 // axis title, data labels, legend), a size with no part every text's not named beside it, and a series line's `· colour X`, a theme colour such as accent1 or six hex
 // digits, its `value axis:` line, its start and end, each a number or auto, and its `stacked` or `100% stacked` line,
-// none for side by side, and its `legend:` line, the side it stands at, none with no such line. A changed size, colour,
+// none for side by side, its `labels:` line, where its
+// categories' names stand, next to the axis with no such line, and its `legend:` line, the side it stands at, none with no such line. A changed size, colour,
 // end, stack or side goes as deck.chart's look op, which PowerPoint's own font size, series fill, axis bounds, chart type
 // and legend options write. A new slide size leaves a chart's text at its size: only this
 // line sets it.
@@ -142,6 +143,26 @@ function legendAsk(c: ChartCtx, base: ChartNode, now: ChartNode, problems: Probl
   return undefined;
 }
 
+/** Where each word of a `labels:` line puts the categories' names, as the look op takes it, and as the receipt says it. */
+const NAMES_AT: Readonly<Record<string, readonly [at: string, said: string]>> = {
+  low: ["low", "at the low end"],
+  high: ["high", "at the high end"],
+  "next to axis": ["nextTo", "next to the axis"],
+};
+
+/** Where the chart's `labels:` line asks its categories' names to stand; null where it asks nothing new, or is named. */
+function namesAsk(c: ChartCtx, base: ChartNode, now: ChartNode, problems: Problem[]): readonly [string, string] | null {
+  const [was, is] = [base.tickLabels?.text ?? null, now.tickLabels?.text ?? null];
+  if (was === is) return null;
+  const to = NAMES_AT[is ?? "next to axis"];
+  if (to !== undefined) return to;
+  problems.push({
+    at: { file: c.file, line: now.tickLabels?.line ?? null },
+    why: `\`labels: ${is ?? ""}\` would take the categories' names off the chart: write \`labels: low\`, high or next to axis`,
+  });
+  return null;
+}
+
 const legendSaid = (base: ChartNode, at: string | null): string =>
   at !== null ? `legend set at the ${legendWords(at)}` : base.legend === null ? "no legend" : "legend taken out";
 
@@ -187,6 +208,8 @@ export function chartLookChanges(
     send(now.valueAxis?.line, `value axis set: ${axis.min ?? "auto"} to ${axis.max ?? "auto"}`, { valueAxis: axis });
   if (was !== is)
     send((now.stack ?? base.stack)?.line, is === null ? "series set side by side" : `series ${STACK_LINES[is]}`, { stack: is });
+  const names = namesAsk(c, base, now, problems);
+  if (names !== null) send((now.tickLabels ?? base.tickLabels)?.line, `categories' names set ${names[1]}`, { tickLabels: names[0] });
   if (legend !== undefined) send((now.legend ?? base.legend)?.line, legendSaid(base, legend), { legend });
   const sure = fresh === null ? () => true : surelyDrawn(now, fresh.pie);
   const together = sizes.filter((s) => sure(s.part));

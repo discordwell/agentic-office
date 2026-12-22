@@ -1,6 +1,6 @@
 // A chart's look the save wrote, against its lines in the file read back: each size the op set, to the hundredth of
 // a point, each series' colour, as the chart's lines name them now, its value axis's ends, its stacking, its
-// legend's side, and the number format a data op set.
+// legend's side, where its categories' names stand, and the number format a data op set.
 import {
   allPieces,
   axisRangeOf,
@@ -53,7 +53,9 @@ export function chartLookUnheld(disk: SlideDoc, c: Change): string | null {
   const legend: unknown = c.op.legend;
   const offLegend =
     legend !== undefined && (typeof legend === "string" ? legendWords(legend) : null) !== (chart.legend?.text ?? null);
-  if (!offSize && !offColour && !offAxis && !offStack && !offLegend) return null;
+  const names: unknown = c.op.tickLabels;
+  const offNames = names !== undefined && names !== (chart.tickLabels?.text ?? "nextTo");
+  if (!offSize && !offColour && !offAxis && !offStack && !offLegend && !offNames) return null;
   return [
     `text size: ${chart.sizes?.text ?? ""}`,
     ...chart.series.map((x) => `series "${x.name}" · colour ${x.colour ?? "none named"}`),
@@ -61,6 +63,7 @@ export function chartLookUnheld(disk: SlideDoc, c: Change): string | null {
     ...(stack === undefined
       ? []
       : [chart.stack === null ? "side by side" : STACK_LINES[chart.stack.stack]]),
+    ...(names === undefined ? [] : [`labels: ${chart.tickLabels?.text ?? "next to axis"}`]),
     ...(legend === undefined ? [] : [`legend: ${chart.legend?.text ?? "none"}`]),
   ].join("; ");
 }

@@ -253,6 +253,7 @@ export function chartLines(c: ChartView, depth: number, look: ChartLook | null =
     ...(look === null || look.format === "" ? [] : [`${inner}${FORMAT_KEY}: ${look.format}`]),
     ...(look === null || look.axis === "" ? [] : [`${inner}${AXIS_KEY}: ${look.axis}`]),
     ...(look === null || look.stack === "" ? [] : [`${inner}${look.stack}`]),
+    ...(look === null || look.labels === "" ? [] : [`${inner}labels: ${look.labels}`]),
     ...(c.legend === null ? [] : [`${inner}legend: ${c.legend}`]),
     ...(look === null || look.sizes === "" ? [] : [`${inner}${SIZES_KEY}: ${look.sizes}`]),
     ...(c.readOnly === null ? [] : [`${inner}⚑ its points cannot be changed here: ${c.readOnly}`]),

@@ -1,4 +1,5 @@
-// chart_look: a chart's text sizes, its series' colours, its value axis's ends, its stacking and its legend's place,
+// chart_look: a chart's text sizes, its series' colours, its value axis's ends, its stacking, its legend's place
+// and where its categories' names stand,
 // written in the chart's own part as PowerPoint writes them: a size on each element of its part (core/charts/text-sizes.ts), a series'
 // colour as its own fill, a line's in its a:ln, a theme colour as a scheme colour so it follows the theme, an end as
 // c:min or c:max in the axis's c:scaling, a stack as its plot's c:grouping (core/charts/stack.ts). A part the chart does
@@ -9,6 +10,7 @@ import type { ChartTextPart, DeckChartOp, OpId } from "@agentic-office/types";
 import {
   A,
   boundPrefix,
+  categoryAxis,
   CHART,
   chartTextSizes,
   keptColour,
@@ -17,6 +19,8 @@ import {
   perPoint,
   stackSplices,
   textSizeSplices,
+  tickLabelsAt,
+  tickLabelSplice,
   type ChartRead,
 } from "../charts/index.ts";
 import type { XmlSplice } from "../xml/patch.ts";
@@ -176,6 +180,15 @@ function legendOf(t: XmlTokens, read: ChartRead, op: LookOp): XmlSplice[] {
   return legendSplices(t, op.legend, pt === undefined ? null : Math.round(pt * 100));
 }
 
+/** The names of its categories where the op puts them; nothing where they stand so now. */
+function namesOf(t: XmlTokens, read: ChartRead, op: LookOp, index: number): XmlSplice[] | RefusalReason {
+  if (op.tickLabels === undefined) return [];
+  const axis = categoryAxis(read);
+  if (axis === undefined)
+    return invalid(`ops[${index}].tickLabels`, "the chart draws no category axis", "a chart with one");
+  return tickLabelsAt(t, axis.el) === op.tickLabels ? [] : [tickLabelSplice(t, axis.el, op.tickLabels)];
+}
+
 export function planChartLook(
   w: DeckWork,
   op: LookOp,
@@ -205,7 +218,9 @@ export function planChartLook(
   if (!Array.isArray(axis)) return axis;
   const stack = stackOf(t, chart.read, op, index);
   if (!Array.isArray(stack)) return stack;
-  const all = [...sizes, ...colours, ...axis, ...stack, ...legendOf(t, chart.read, op)];
+  const names = namesOf(t, chart.read, op, index);
+  if (!Array.isArray(names)) return names;
+  const all = [...sizes, ...colours, ...axis, ...stack, ...names, ...legendOf(t, chart.read, op)];
   if (all.length === 0)
     return { code: "no_change", index, why: "already_formatted" };
   const clash = chartClash(w, chart.part, "look", index, op.anchor);

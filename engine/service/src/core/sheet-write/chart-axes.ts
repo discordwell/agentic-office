@@ -2,7 +2,7 @@
 // written into its part in place. The axis across is the category or date axis, or a scatter's value axis at the bottom
 // or top; the axis up is the other value axis.
 import type { ChartFirstAt, ChartLookIn, ChartTickLabels, PartName } from "@agentic-office/types";
-import { axisFormatSplice, axisTitleXml, paintOf } from "../charts/index.ts";
+import { axisFormatSplice, axisTitleXml, paintOf, tickLabelSplice } from "../charts/index.ts";
 import type { PartPlan } from "../deck-write/parts.ts";
 import { childNamed } from "../refs/sheet-xml.ts";
 import { CHART } from "../sml/strict.ts";
@@ -35,29 +35,6 @@ export interface AxesEdit {
 type BarsRun = NonNullable<ChartLookIn["turn"]>;
 /** The sides a new chart's category axis and value axis stand at, by the way its bars run. */
 const SIDES: Readonly<Record<BarsRun, readonly ["l" | "b", "l" | "b"]>> = { bar: ["l", "b"], column: ["b", "l"] };
-/** An axis's children after its c:tickLblPos (ECMA-376 Part 1): crossAx is always there. */
-const AFTER_LABELS = ["spPr", "txPr", "crossAx"];
-
-/** The axis's c:tickLblPos set to `at`, its other children kept. */
-function setTickLabels(
-  plan: PartPlan,
-  part: PartName,
-  t: XmlTokens,
-  ax: number,
-  at: ChartTickLabels,
-): void {
-  const text = `<c:tickLblPos xmlns:c="${CHART}" val="${at}"/>`;
-  const old = childNamed(t, ax, "tickLblPos");
-  const val = old === undefined ? undefined : attributesOf(t, old).find((a) => a.name === "val");
-  if (val !== undefined) plan.splice(part, { from: val.valueStart, to: val.valueEnd, text: at });
-  else if (old !== undefined) plan.splice(part, { ...elementRange(t, old), text });
-  else {
-    const next = childElements(t, ax).find((k) => AFTER_LABELS.includes(localName(tagName(t, k))));
-    const from = next === undefined ? (t.start[t.pair[ax] ?? ax] ?? 0) : elementRange(t, next).from;
-    plan.splice(part, { from, to: from, text });
-  }
-}
-
 /** The `val` of `el`'s child `local` set to `val`, where the child is there with one; false where it is not. */
 function setVal(plan: PartPlan, part: PartName, t: XmlTokens, el: number, local: string, val: string): boolean {
   const k = childNamed(t, el, local);
@@ -208,7 +185,7 @@ export function setAxes(
   if (up !== undefined && e.numberFormat !== undefined)
     plan.splice(part, axisFormatSplice(t, up, e.numberFormat));
   if (across !== undefined && e.tickLabels !== undefined)
-    setTickLabels(plan, part, t, across, e.tickLabels);
+    plan.splice(part, tickLabelSplice(t, across, e.tickLabels));
   if (e.turn !== undefined) turnBars(plan, part, t, area, sets, e.turn);
   // Bars turned start where a new chart's do, unless the edit says the end.
   const first = e.firstAt ?? (e.turn === undefined ? undefined : e.turn === "bar" ? "top" : "bottom");

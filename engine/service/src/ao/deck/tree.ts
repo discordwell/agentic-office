@@ -95,6 +95,8 @@ export interface ChartNode {
   readonly numberFormat: { readonly text: string; readonly line: number } | null;
   /** The `value axis:` line's value, `0 to auto`; null with no such line, where the application sets both ends. */
   readonly valueAxis: { readonly text: string; readonly line: number } | null;
+  /** Where its categories' names stand, as its `labels:` line says; null with no such line: next to the axis. */
+  readonly tickLabels: { readonly text: string; readonly line: number } | null;
   /** How its series stack, as its `stacked` or `100% stacked` line says; null with no such line: side by side. */
   readonly stack: { readonly stack: ChartStack; readonly line: number } | null;
 }

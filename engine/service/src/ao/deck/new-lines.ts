@@ -35,7 +35,7 @@ const COMMON: ReadonlySet<string> = new Set(["text", "body", "bullets", "content
 /** The places that hold no words, or the slide's title. */
 const NO_WORDS = /^(?:title|picture|chart|table|clip art|diagram|media|date|footer|slide number|header|slide image)(?: \d+)?$/u;
 /** The lines a piece's block holds at the left edge, a chart's and a picture's. */
-const PIECE_KEY = /^(?:alt|alt title|categories|legend|text size|number format|value axis|series|\w+ axis title)$/u;
+const PIECE_KEY = /^(?:alt|alt title|categories|legend|labels|text size|number format|value axis|series|\w+ axis title)$/u;
 
 /** Whether a line starts with a name written as a layout writes a place's: one or two words in small letters, or numbered. */
 export function namesPlace(s: string): boolean {

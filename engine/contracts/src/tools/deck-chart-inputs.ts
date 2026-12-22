@@ -2,7 +2,7 @@
 // One flat object at the root; unknown fields are refused.
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
-import type { ChartLegendAt, ChartSizePart, ChartStack, ChartTextPart } from "@agentic-office/types";
+import type { ChartLegendAt, ChartSizePart, ChartStack, ChartTextPart, ChartTickLabels } from "@agentic-office/types";
 import { opt } from "../schemas.ts";
 
 /** The chart texts a size is set on, as ChartTextPart names them. */
@@ -23,6 +23,9 @@ export const CHART_TEXT_PARTS: readonly ChartTextPart[] = [
 export const CHART_SIZE_PARTS: readonly ChartSizePart[] = [...CHART_TEXT_PARTS, "all"];
 /** Where a chart's legend sits, as ChartLegendAt names it. */
 export const CHART_LEGENDS: readonly ChartLegendAt[] = ["r", "t", "l", "b", "tr"];
+
+/** Where the names of a chart's categories stand, as ChartTickLabels names it. */
+export const CHART_TICK_LABELS: readonly ChartTickLabels[] = ["nextTo", "low", "high", "none"];
 
 /** A number is inches; "2.5cm", "72pt" and "1.5in" are converted. */
 type Length = number | string;
@@ -52,8 +55,8 @@ export interface DeckChartFill {
   readonly alt?: string;
 }
 /**
- * One of: `chart` with `expect` to change a chart's data, or with `sizes`, `seriesColours`, `valueAxis`, `stack`
- * and `legend` its look;
+ * One of: `chart` with `expect` to change a chart's data, or with `sizes`, `seriesColours`, `valueAxis`, `stack`,
+ * `legend` and `tickLabels` its look;
  * `add` with `slide` to make a new chart. A category sent as a number is taken as its text; a scatter's categories are
  * its x values.
  */
@@ -94,6 +97,8 @@ export interface DeckChartInput {
     readonly stack?: ChartStack | null;
     /** Where the legend sits, as c:legendPos holds it: r, t, l, b or tr; null: none. */
     readonly legend?: ChartLegendAt | null;
+    /** Where the names of its categories stand: next to the axis, or at the low or high end of the values. */
+    readonly tickLabels?: ChartTickLabels;
   }[];
   readonly note?: string;
 }
@@ -133,6 +138,7 @@ export const DeckChartInputSchema: Schema<DeckChartInput> = z.strictObject({
       valueAxis: opt(z.strictObject({ min: z.nullable(z.number()), max: z.nullable(z.number()) })),
       stack: opt(z.nullable(z.enum(["stacked", "percent"]))),
       legend: opt(z.nullable(z.enum(CHART_LEGENDS))),
+      tickLabels: opt(z.enum(CHART_TICK_LABELS)),
     }),
   ),
   note: opt(z.string()),

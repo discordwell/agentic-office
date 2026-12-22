@@ -59,6 +59,24 @@ export function chartBooks(written: readonly Change[], layout: Layout): string[]
   });
 }
 
+/**
+ * Each chart whose categories' names the save put at the low end, as its values first went below zero, where the
+ * agent's lines name no place for them.
+ */
+export function namesMoved(written: readonly Change[], layout: Layout, mine: ReadonlyMap<string, string>): string[] {
+  const known = knownOf(layout.base);
+  return written.flatMap((c) => {
+    const s = layout.base.slides.find((x) => x.anchor === c.slide);
+    if (c.tool !== "deck.chart" || typeof c.op.chart !== "string" || !Array.isArray(c.op.series) || s === undefined) return [];
+    const [now, typed] = [layout.files.get(s.file)?.text, mine.get(c.at.file)].map((t) =>
+      chartIn(parseSlide(t ?? "", known), String(c.op.chart)),
+    );
+    return now?.tickLabels?.text === "low" && typed != null && typed.tickLabels === null
+      ? [`- {${c.op.chart}}: with a value below zero, its categories' names now stand at the low end, clear of its bars: \`labels: low\``]
+      : [];
+  });
+}
+
 const chartIn = (doc: SlideDoc, anchor: string): ChartNode | null =>
   allPieces(doc.pieces).find((p) => p.anchor === anchor)?.chart ?? null;
 

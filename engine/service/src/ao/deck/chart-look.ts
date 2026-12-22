@@ -2,9 +2,10 @@
 // `text size:` line, each series' colour on its series line where it is one colour the folder can name: a theme
 // colour (with "darker" or "lighter" where shaded) or six hex digits, and its number format on its `number format:`
 // line, where its value axis starts and ends on its `value axis:` line where the file sets either, and its `stacked`
-// or `100% stacked` line where its series stack. A save writes each.
+// or `100% stacked` line where its series stack, and where its categories' names stand on its `labels:` line where that is
+// not next to the axis. A save writes each.
 import type { OpenDocument } from "@agentic-office/contracts";
-import { chartTextSizes, readChart, valueFormatsOf } from "../../core/charts/index.ts";
+import { categoryAxis, chartTextSizes, readChart, tickLabelsAt, valueFormatsOf } from "../../core/charts/index.ts";
 import { partXml } from "../../core/opc/index.ts";
 import { chartColours } from "../../core/pieces/chart.ts";
 import type { PieceModel } from "../../core/pml/index.ts";
@@ -24,6 +25,8 @@ export interface ChartLook {
   readonly axis: string;
   /** Its `stacked` or `100% stacked` line; "" where its series stand side by side. */
   readonly stack: string;
+  /** The `labels:` line's value, `low`; "" where its categories' names stand next to the axis, or it draws none. */
+  readonly labels: string;
 }
 
 const NAMED =
@@ -56,5 +59,8 @@ export function chartLookOf(doc: OpenDocument, p: PieceModel): ChartLook | null 
       : axisText(value.min, value.max);
   const [only, more] = read.plots;
   const stack = more === undefined && only?.stack != null ? STACK_LINES[only.stack] : "";
-  return { sizes, colours, format: format === "General" ? "" : format, axis, stack };
+  const across = categoryAxis(read);
+  const at = across === undefined ? "nextTo" : tickLabelsAt(x.xml.tokens, across.el);
+  const labels = at === "nextTo" ? "" : at;
+  return { sizes, colours, format: format === "General" ? "" : format, axis, stack, labels };
 }

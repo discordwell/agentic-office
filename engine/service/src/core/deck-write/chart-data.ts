@@ -2,18 +2,21 @@
 // workbook through the workbook core and to the chart part's references and caches, so PowerPoint and LibreOffice
 // draw the same points as the workbook holds. A chart whose data is a workbook outside the file that the application
 // reloads is refused; one with no workbook, or a linked one it does not reload, is edited in its caches, which is
-// all a viewer reads. A numberFormat sets the caches', the value axis's and the format of the labels that draw values.
+// all a viewer reads. A first value below zero moves the categories' names to the low end, as a new chart's are. A numberFormat sets the caches', the value axis's and the format of the labels that draw values.
 import type { ChartKeptWhy, RefusalReason } from "@agentic-office/contracts";
 import type { DeckChartOp, DeckChartSeriesIn, OpId, PartName } from "@agentic-office/types";
 import {
   axisFormatSplice,
   blockCells,
   blockOf,
+  categoryAxis,
   chartSource,
   dataSplices,
   openEmbedded,
   paletteOf,
   refsAfter,
+  tickLabelsAt,
+  tickLabelSplice,
   type Block,
   type ChartRead,
   type DataOut,
@@ -26,6 +29,8 @@ import { mismatch, pieceExpectOk, pieceLabels } from "./expect.ts";
 import { wrongUnit } from "./target.ts";
 import { unitAt } from "./units.ts";
 import type { DeckWork } from "./work.ts";
+import type { XmlSplice } from "../xml/patch.ts";
+import type { XmlTokens } from "../xml/tokenize.ts";
 
 type DataOp = Extract<DeckChartOp, { op: "chart_data" }>;
 type Table = {
@@ -229,6 +234,19 @@ function writeBook(
   w.chartBook(at.to, op.anchor, cells.cells, cells.moves);
 }
 
+type Points = readonly (string | number | null)[];
+const goesBelow = (values: readonly Points[]): boolean =>
+  values.some((v) => v.some((x) => typeof x === "number" && x < 0));
+
+/** The categories' names put at the low end where a value first goes below zero: at the axis a bar runs over them. */
+function namesClear(tokens: XmlTokens, read: ChartRead, table: Table): XmlSplice[] {
+  const axis = categoryAxis(read);
+  const first = goesBelow(table.series.map((s) => s.values)) && !goesBelow(read.series.map((s) => s.values.points));
+  return axis !== undefined && first && tickLabelsAt(tokens, axis.el) === "nextTo"
+    ? [tickLabelSplice(tokens, axis.el, "low")]
+    : [];
+}
+
 export function planChartData(
   w: DeckWork,
   op: DataOp,
@@ -264,7 +282,7 @@ export function planChartData(
   const clash = chartClash(w, part, "data", index, op.anchor);
   if (clash !== null) return clash;
   writeBook(w, op, at, table);
-  for (const s of splices) w.plan.splice(part, s);
+  for (const s of [...splices, ...namesClear(tokens, read, table)]) w.plan.splice(part, s);
   const axis = read.axes.find((a) => a.kind === "value");
   if (fmt !== undefined && axis !== undefined)
     w.plan.splice(part, axisFormatSplice(tokens, axis.el, fmt));

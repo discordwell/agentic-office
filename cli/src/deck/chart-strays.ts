@@ -17,11 +17,13 @@ const partOf = (words: string): string | undefined =>
 const SETTING =
   /^(?=[^:]*\b(?:grid ?lines?|ax[ei]s|ticks?|labels?|markers?|colou?rs?|gap|overlap|smooth|style|border|background|font|plot)\b)[a-z][a-z -]*:/iu;
 const TAKES =
-  "`title:`, `categories:`, `series \"Name\":` with its `· colour accent1`, `text size:`, `legend:`, `number format:`, `value axis:`, `stacked` and `alt:`";
+  "`title:`, `categories:`, `series \"Name\":` with its `· colour accent1`, `text size:`, `legend:`, `number format:`, `value axis:`, `labels:`, `stacked` and `alt:`";
 
 function why(text: string): string {
   const m = SIZE.exec(text);
   const pt = m?.[1] ?? m?.[2];
+  if (pt === undefined && /^labels:/u.test(text))
+    return `${q(text)} is no place for the categories' names: write \`labels: low\`, clear of bars below zero, high or next to axis`;
   if (pt === undefined && SETTING.test(text))
     return `${q(text)} is no line a chart takes: it takes ${TAKES}, and a save sets nothing else of a chart, so delete the line`;
   if (pt === undefined)

@@ -32,7 +32,7 @@ import { mastersTold } from "./master-told.ts";
 import { MAY_STAY } from "./one-line.ts";
 import { drawingsPlaced } from "./made-drawing.ts";
 import { placedLines, placedPieces } from "./placed.ts";
-import { chartBooks, chartReadback } from "./readback.ts";
+import { chartBooks, chartReadback, namesMoved } from "./readback.ts";
 import { deckReceipt, newFlags } from "./receipt.ts";
 import { drawnNow, refitsOf } from "./refits.ts";
 import { FINER, finerFigures } from "./rounding.ts";
@@ -133,7 +133,7 @@ export function told(
       ? ["The slides' files now:", ...layout.base.slides.map((s) => `  ${s.file}`)]
       : [];
   const back = chartReadback(sent.written, layout, x.mine);
-  const books = chartBooks(sent.written, layout);
+  const books = [...chartBooks(sent.written, layout), ...namesMoved(sent.written, layout, x.mine)];
   const refits =
     x.failed.length > 0 || sized.length > 0 ? [] : refitsOf(base, layout, sent.written, x.touched, led);
   const near = drawnNow(layout, sent.written);
