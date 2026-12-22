@@ -1,6 +1,7 @@
 // The agent's look and rule lines a save's new format.md keeps: a line the save did not write, or wrote only some words
 // of, goes back in as written, so the next save names it again and takes it once fixed: in place of the fresh line of
-// its cells that the agent's file holds no more, else at the end of its sheet's lines. The `widths` line does not, as the save may have widened a column it
+// its cells that the agent's file holds no more, else at the end of its sheet's lines, as does one of two lines for the
+// same cells whose other line the save wrote. The `widths` line does not, as the save may have widened a column it
 // names, and nor does a line of a sheet whose rows or columns the save moved, which may name other cells now.
 import { sheetAbove } from "./kept-charts.ts";
 
@@ -36,9 +37,10 @@ export function keptLooks(
     }
     let end = head + 1;
     while (end < out.length && !(out[end] ?? "").startsWith("## ")) end++;
-    const own = out.findIndex(
-      (l, j) => j > head && j < end && aboutOf(l) === about && !held.has(l.trim()),
-    );
+    const other = mine.some((l, j) => aboutOf(l) === about && !keep.has(j + 1) && sheetAbove(mine, j) === wrote);
+    const own = other
+      ? -1
+      : out.findIndex((l, j) => j > head && j < end && aboutOf(l) === about && !held.has(l.trim()));
     if (own >= 0) out[own] = text;
     else out.splice(end, 0, text);
   }

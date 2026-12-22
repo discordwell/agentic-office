@@ -30,6 +30,8 @@ interface Read {
   /** Its words that take a kind of word off, `no size`. */
   readonly none: readonly string[];
   readonly text: string;
+  /** Each word a later line for the range gives, by the line it stands on. */
+  readonly later?: ReadonlyMap<string, { readonly line: number; readonly text: string }>;
   /** The agent removed the line. */
   readonly gone?: true;
 }
@@ -85,7 +87,13 @@ function linesOf(text: string, problems: Problem[], rules: RuleLine[], many: Man
     const first = byKey.get(`${sheet}!${range}`);
     const was = first === undefined ? undefined : out[first];
     if (first !== undefined && was !== undefined)
-      out[first] = { ...was, lines: [...was.lines, k + 1], words: over(without(was.words, none), words), none: [...was.none, ...none] };
+      out[first] = {
+        ...was,
+        lines: [...was.lines, k + 1],
+        words: over(without(was.words, none), words),
+        none: [...was.none, ...none],
+        later: new Map([...(was.later ?? []), ...typed.map((w) => [w, { line: k + 1, text: t }] as const)]),
+      };
     else {
       byKey.set(`${sheet}!${range}`, out.length);
       out.push({ sheet, line: k + 1, lines: [k + 1], range, words, none, text: t });
@@ -174,7 +182,8 @@ function wordsAsProps(
   else if (border !== null) props.border = drawn.join() === "border" ? true : border;
   // A removed line is in the file no more: its number is the layout's.
   const place = { file: PATH, line: r.line, text: r.text, ...(r.gone === true ? { anew: true as const } : {}) };
-  for (const y of why) problems.push({ ...place, why: y.text, words: y.words });
+  for (const y of why)
+    problems.push({ ...place, ...y.words.map((w) => r.later?.get(w)).find((l) => l !== undefined), why: y.text, words: y.words });
   return props;
 }
 
