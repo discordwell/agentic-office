@@ -226,6 +226,9 @@ function wordsAndLevel(c: BoxCtx, x: ParaNode, b: ParaBase, bullet: boolean, out
     });
 }
 
+/** Whether a line draws a bullet, and no number. */
+const dotted = (b: ParaBase | undefined): boolean => b?.drawn === true && b.number === null;
+
 function moves(c: BoxCtx, now: readonly ParaNode[], out: Change[]): void {
   const own = now
     .map((x, k) => ({ x, k, b: x.anchor === null ? undefined : c.paras.get(x.anchor) }))
@@ -237,6 +240,7 @@ function moves(c: BoxCtx, now: readonly ParaNode[], out: Change[]): void {
     const a = now[j]?.anchor;
     return a != null && c.paras.get(a)?.box === c.box && !ownMoved.has(j);
   };
+  const joined = new Set<string>();
   now.forEach((x, k) => {
     const b = x.anchor === null ? undefined : c.paras.get(x.anchor);
     if (b === undefined || (b.box === c.box && !ownMoved.has(k))) return;
@@ -244,7 +248,11 @@ function moves(c: BoxCtx, now: readonly ParaNode[], out: Change[]): void {
     const p = placeOf(now, k, c.box, settled);
     // A line is its paragraph alone: the deeper lines under it have their own places in the file.
     const op = { move: [a], expect: [firstWords(x.text)], [p.where]: p.to, alone: true };
-    const where = p.where === "into" ? "into its box" : `${p.where} {${p.to}}`;
+    const by = c.paras.get(p.to);
+    // A plain line takes the bullet of the lines it is moved among, which its own line does not show.
+    const joins = b.box !== c.box && !c.notes && !b.drawn && x.bulleted !== true && (joined.has(p.to) || (by?.box === c.box && dotted(by)));
+    if (joins) joined.add(a);
+    const where = `${p.where === "into" ? "into its box" : `${p.where} {${p.to}}`}${joins ? ", with a bullet as the lines there have" : ""}`;
     out.push({
       ...change({ file: c.file, line: x.line }, `{${a}} moved ${where}`, "deck.bullets", op, [a, p.to], c.slide),
       waits: [a],

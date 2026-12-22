@@ -1,21 +1,23 @@
 // move_bullets: bullets moved before or after a bullet, or to the end of another box, on this slide or another. They
-// keep their words, order, levels and anchors and take their sub-bullets unless they go alone; moved to another box they drop the explicit
-// look their old class gave them and take that of the line beside them in a free box, or else the habits of the class they join; moved to another slide, each relationship
-// they name is re-created there. A box anchor means all its bullets. A move lands where its target stood in the draft
-// before the batch, and an empty placeholder it fills gives up its empty line.
+// keep their words, order, levels and anchors and take their sub-bullets unless they go alone. Moved to another box they
+// drop the explicit look their old class gave them, but for the bullet they draw, and take that of the line beside them
+// in a free box, or else the habits of the class they join; moved to another slide, each relationship they name is
+// re-created there. A box anchor means all its bullets. A move lands where its target stood in the draft before the
+// batch, and an empty placeholder it fills gives up its empty line.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, BulletsOp, OpId } from "@agentic-office/types";
 import { carryRelationships } from "../deck-refs/run-rels.ts";
-import type { PieceModel } from "../pml/index.ts";
+import { effectivePara, type PieceModel } from "../pml/index.ts";
 import { plainText } from "../pieces/text.ts";
 import { lineBeside, takeBeside } from "./beside-look.ts";
 import { classFor, classOfParagraph, dropClassValues, habits, takeHabits } from "./class-look.ts";
 import { claimBody } from "./claims.ts";
 import type { Slot } from "./body.ts";
+import { bulletOn } from "./bullet-off.ts";
 import { withSubpoints } from "./delete.ts";
 import { fillEmpty } from "./insert.ts";
 import { holdsRun, joined, mismatch, pieceExpectOk, pieceLabels, stops } from "./expect.ts";
-import { takesLevels } from "./levels.ts";
+import { isTitle, takesLevels } from "./levels.ts";
 import { levelOf, onRuns, writePara } from "./para.ts";
 import { wrongUnit } from "./target.ts";
 import {
@@ -151,6 +153,12 @@ function sourceOf(w: DeckWork, item: Move["items"][number], alone: boolean): Res
   );
 }
 
+/** The character a paragraph has for its bullet, its own or its level's; null for one that draws none, or a number. */
+function dotOf(w: DeckWork, loc: BodyLoc, p: number): string | null {
+  const b = effectivePara(w.state.deck, loc.slide, loc.at, p).bullet;
+  return b.kind === "char" ? b.char : null;
+}
+
 /**
  * A moved paragraph as it lands: across bodies it states its look on its runs, drops its old class's values and takes
  * the look of the line beside it in a free box, or else the new class's habits, and its relationships are carried across slides.
@@ -165,6 +173,9 @@ function landed(w: DeckWork, src: Source, p: number, dest: Dest, id: OpId): Slot
     if (old !== null) para = dropClassValues(para, old.look);
     const near = lineBeside(w, dest.loc, paragraphAt(dest));
     para = near === null ? takeHabits(para, habits(classFor(w, dest.loc, levelOf(para)))) : takeBeside(para, near);
+    // A line that drew a bullet draws one among lines that have none too, but in a title or the notes.
+    const dot = isTitle(dest.loc) || "notes" in dest.loc.at ? null : dotOf(w, src.loc, p);
+    if (dot !== null) para = { ...para, pPr: bulletOn(w.state.deck, dest.loc, levelOf(para), para, dot) };
   }
   const xml = para === from.para && from.raw !== null ? from.raw : writePara(para);
   const carried = carryRelationships(
