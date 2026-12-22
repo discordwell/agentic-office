@@ -3,19 +3,21 @@
 // rules and shades across it and from how lines are pitched, its heading rows from heads.ts. A place the words alone
 // cannot settle is a doubt, by cell; a table most of whose lines do not fall into its columns is not read.
 import type { PageModel, TextLine } from "../../core/pdf/read/index.ts";
-import { placed, ruledColumns, textColumns } from "../word-from-pdf/grid.ts";
+import { placed, standingOf, textColumns } from "../word-from-pdf/grid.ts";
 import { acrossOf, FIGURE, rowGroups, type Row, type Word } from "../word-from-pdf/rows.ts";
 import type { Span } from "../word-from-pdf/widths.ts";
-import { beside, gutterColumns, inGutters } from "./gutters.ts";
+import { cellRows } from "./cell-rows.ts";
+import { cutInTwo } from "./cut.ts";
+import { beside, besideRows, gutterColumns, inGutters } from "./gutters.ts";
 import { headCells } from "./heads.ts";
 import { beforeSection, headsOverFigures, MOST_HEADS, rowsWithout, runTexts, valuesTogether, wordsText } from "./kinds.ts";
-import { cutInTwo, isBold, shadeAt, type FaceOf } from "./look.ts";
+import { isBold, shadeAt, type FaceOf } from "./look.ts";
 import { isTable, type RawCell, type RawTable } from "./raw.ts";
 
 interface Columns {
   readonly spans: Span[];
-  /** Parted by rules, by wide gaps between cells, or by strips as narrow as a space. */
-  readonly by: "rules" | "gaps" | "strips";
+  /** Parted by rules; by rules or a frame and wide gaps in the room between two; by wide gaps between cells; or by strips as narrow as a space. */
+  readonly by: "rules" | "rooms" | "gaps" | "strips";
 }
 
 /** The columns with one of signs alone, "+" or "$" set at a cell's left side, as part of the figures' beside it. */
@@ -34,14 +36,14 @@ function withSigns(spans: readonly Span[] | null, body: readonly Row[]): Span[] 
   return out;
 }
 
-/** The columns of a table's lines: those it had on the page before, else between its rules, those under its first few lines where a heading over several crosses one, else as its words stand. */
+/** The columns of a table's lines: those it had on the page before, else between its rules or in the rooms they make, those under its first few lines where a heading over several crosses one, else as its words stand. */
 function columnsOf(rows: readonly Row[], page: PageModel, heads: number, before: readonly Span[] | null): Columns | null {
   if (before !== null) return { spans: [...before], by: "strips" };
   for (let skip = 0; skip <= 3 && rows.length - skip >= 2; skip++) {
-    const ruled = ruledColumns(rows.slice(skip), page.strokes);
-    if (ruled !== null) return { spans: ruled, by: "rules" };
+    const ruled = standingOf(rows.slice(skip), page.strokes);
+    if (ruled !== null && (ruled.ruled || ruled.rules.length > 0) && ruled.columns.length > 1) return { spans: [...ruled.columns], by: ruled.ruled ? "rules" : "rooms" };
   }
-  const close = gutterColumns(rows.slice(heads).filter((r) => r.words.length > 1), rows.slice(0, heads));
+  const close = gutterColumns(besideRows(rows.slice(heads)).filter((r) => r.words.length > 1), rows.slice(0, heads));
   const wide = withSigns(textColumns(rows), rows.slice(heads));
   if (close !== null && close.length > (wide?.length ?? 0)) return { spans: close, by: "strips" };
   return wide === null ? null : { spans: wide, by: "gaps" };
@@ -219,7 +221,9 @@ export function columnedTable(lines: readonly TextLine[], page: PageModel, n: nu
   // Rules under few of the lines part groups of rows, not each: how lines are pitched is then `wrapped`'s to say.
   const edges = whole.filter((r, k) => k > 0 && across.some((y) => y > (whole[k - 1]?.base ?? 0) && y <= r.top + 1)).length;
   const single = whole.map((r): BodyRow => ({ lines: [r], cells: byColumn([r]), doubt: null }));
-  const groups = ruled || edges >= 0.3 * (whole.length - 1) || pitchOf(single, spans.length) === null ? rowGroups(whole, across, { spans, ruled, at }) : whole.map((r) => [r]);
+  const parted = ruled || edges >= 0.3 * (whole.length - 1);
+  const cellwise = parted ? null : cellRows(whole, spans, at);
+  const groups = cellwise ?? (parted || pitchOf(single, spans.length) === null ? rowGroups(whole, across, { spans, ruled, at }) : whole.map((r) => [r]));
   const read = [
     ...groups.map((ls): BodyRow => ({ lines: [...ls], cells: byColumn(ls), doubt: null })),
     ...[...crossing].map((r): BodyRow => {
@@ -227,7 +231,7 @@ export function columnedTable(lines: readonly TextLine[], page: PageModel, n: nu
       return { lines: [r], cells, doubt: cells.size === 1 ? null : `"${wordsText(r.words)}" runs over the columns` };
     }),
   ].sort((a, b) => (a.lines[0]?.base ?? 0) - (b.lines[0]?.base ?? 0));
-  const joined = ruled && !read.some((r) => r.lines.length > 1 && stacked(r)) ? read : wrapped(besideOne(ruled ? read.flatMap((r) => (stacked(r) ? linesOf(r) : [r])) : read), spans);
+  const joined = cellwise !== null || (ruled && !read.some((r) => r.lines.length > 1 && stacked(r))) ? read : wrapped(besideOne(ruled ? read.flatMap((r) => (stacked(r) ? linesOf(r) : [r])) : read), spans);
   const crowded = joined.filter((r) => [...r.cells.values()].some((ws) => valuesTogether(ws) > 1));
   if (crowded.length > 0.25 * joined.length) return null;
   const head = heads === 0 ? { rows: 0, cells: [] } : headCells(rows.slice(0, heads), spans, page.strokes);
@@ -245,5 +249,5 @@ export function columnedTable(lines: readonly TextLine[], page: PageModel, n: nu
       return [...(r.doubt === null ? [] : [{ row: head.rows + k, col: first, why: r.doubt }]), ...two];
     }),
   ];
-  return { page: n, last: n, rows: head.rows + joined.length, cols: spans.length, cells, head: heads === 0 ? null : head.rows, caption: "", lines: new Set(lines), doubts };
+  return { page: n, last: n, rows: head.rows + joined.length, cols: spans.length, cells, head: heads === 0 ? null : head.rows, caption: "", lines: new Set(lines), doubts, across: crossing.size > 0, ruled };
 }

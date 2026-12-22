@@ -3,6 +3,8 @@
 import type { PageModel } from "../../core/pdf/read/index.ts";
 import { FIGURE } from "../word-from-pdf/rows.ts";
 import type { Span } from "../word-from-pdf/widths.ts";
+import { cutInTwo } from "./cut.ts";
+import { dayOf } from "./day.ts";
 import { beforeSection, headsOverFigures } from "./kinds.ts";
 import { isBold, shadeAt, textOf, type FaceOf } from "./look.ts";
 import type { RawCell, RawTable } from "./raw.ts";
@@ -59,13 +61,13 @@ function columnsIn(table: RawTable, next: RawTable): number[] | null {
   return at.every((k, j) => k >= 0 && (j === 0 || k > (at[j - 1] ?? -1))) ? at : null;
 }
 
-const rowsText = (t: RawTable, rows: number, face: FaceOf): string =>
-  t.cells
-    .filter((c) => c.row < rows)
-    .sort((x, y) => x.row - y.row || x.col - y.col)
-    .map((c) => textOf(c.words, face).text)
-    .filter((s) => s !== "")
-    .join(" ");
+/** How many of two tables' first rows say the same, cell by cell. */
+function alikeRows(a: RawTable, b: RawTable, face: FaceOf): number {
+  const said = (t: RawTable, row: number): string => JSON.stringify(filledIn(t, row).sort((x, y) => x.col - y.col).map((c) => textOf(c.words, face).text));
+  let k = 0;
+  while (k < Math.min(MOST, a.rows, b.rows) && filledIn(a, k).length > 0 && said(a, k) === said(b, k)) k++;
+  return k;
+}
 
 /** Whether a page's first row may be the rest of the row the page before ends with: it fills half the columns or fewer, and is no total's, a word with its figure. */
 function restOfRow(table: RawTable, first: readonly RawCell[], face: FaceOf): boolean {
@@ -75,36 +77,79 @@ function restOfRow(table: RawTable, first: readonly RawCell[], face: FaceOf): bo
   return !(first.some((c) => c.col === 0) && /\p{L}/u.test(label ?? "") && others.some((o) => FIGURE.test(o)));
 }
 
-/**
- * `table` with the rows of `next`, the first of the page after its last, below its own; null where `next` is another
- * table: it has other heading rows, or its words stand in other columns.
- */
-export function goneOn(table: RawTable, next: RawTable, pages: readonly PageModel[], face: FaceOf): RawTable | null {
-  const [head, again] = [headOf(table, pages, face), headOf(next, pages, face)];
-  const same = head > 0 && again > 0 && rowsText(table, head, face) === rowsText(next, again, face);
-  if (again > 0 && !same) return null;
-  const at = columnsIn(table, next) ?? (same && table.cols === next.cols ? Array.from({ length: next.cols }, (_, j) => j) : null);
+/** Whether a cell's words stop within a number, a date or a word that the next page's go on with. */
+const cutWithin = (a: string, b: string): boolean =>
+  cutInTwo(a, b) || (/[\p{L}\p{N}]-$/u.test(a) && /^[\p{Ll}\p{N}]/u.test(b)) || (dayOf(a) === null && dayOf(`${a} ${b}`) !== null);
+
+/** Whether a cell's words stop within a sentence that the next page's go on with. */
+const runsOn = (a: string, b: string): boolean => /[\p{L}\p{N},]$/u.test(a) && /\s/u.test(a) && /^\p{Ll}/u.test(b);
+
+/** Whether a page's first row is the rest of the row the page before ends with, and whether that is sure: it has words for fewer of its cells, and they go on within a figure or, each of them, within a sentence. */
+function restIn(table: RawTable, first: readonly RawCell[], face: FaceOf): Joint["rest"] {
+  const above = new Map(filledIn(table, table.rows - 1).map((c) => [c.col, textOf(c.words, face).text] as const));
+  const pairs = first.map((c) => [above.get(c.col) ?? "", textOf(c.words, face).text] as const);
+  const under = first.length > 0 && first.length < above.size && first.every((c) => above.has(c.col));
+  if (under && (pairs.some(([a, b]) => cutWithin(a, b)) || pairs.every(([a, b]) => runsOn(a, b)))) return "sure";
+  return restOfRow(table, first, face) ? "maybe" : "none";
+}
+
+/** How the rows of a table go on in another's columns. */
+export interface Joint {
+  /** How many heading rows the table they go on from has. */
+  readonly head: number;
+  /** How many of its first rows are the other's heading rows, printed again. */
+  readonly again: number;
+  /** The column of the other that each of its own is. */
+  readonly at: readonly number[];
+  /** Whether its first row under those goes on with the other's last, which the page's end cuts. */
+  readonly rest: "sure" | "maybe" | "none";
+}
+
+/** The rows that head both tables, printed again over the second; a first row of several cells said twice is one, whatever the readers made of it. */
+function headsOfBoth(table: RawTable, next: RawTable, heads: readonly [number, number], face: FaceOf): number {
+  const alike = alikeRows(table, next, face);
+  const other = heads[0] === heads[1] && heads[0] > 0;
+  return heads.find((h) => h > 0 && h <= alike) ?? (alike > 0 && !other && filledIn(table, 0).length > 1 ? 1 : 0);
+}
+
+/** How `next`, the first table of the page after `table`'s last, goes on in it; null where it is another: it has other heading rows, or its words stand in other columns. */
+export function jointOf(table: RawTable, next: RawTable, pages: readonly PageModel[], face: FaceOf): Joint | null {
+  const heads = [headOf(table, pages, face), headOf(next, pages, face)] as const;
+  const again = headsOfBoth(table, next, heads, face);
+  if (again === 0 && heads[1] > 0) return null;
+  const at = columnsIn(table, next) ?? (again > 0 && table.cols === next.cols ? Array.from({ length: next.cols }, (_, j) => j) : null);
   if (at === null) return null;
-  const down = table.rows - again;
-  const cells = next.cells.flatMap((c): RawCell[] => {
+  const first = filledIn(next, again).map((c) => ({ ...c, col: at[c.col] ?? 0 }));
+  return { head: again > 0 ? again : heads[0], again, at, rest: next.page > table.last ? restIn(table, first, face) : "none" };
+}
+
+/** `table` with the rows of `next`, the first of the page after its last, below its own; null where `next` is another table. */
+export function goneOn(table: RawTable, next: RawTable, pages: readonly PageModel[], face: FaceOf): RawTable | null {
+  const joint = jointOf(table, next, pages, face);
+  if (joint === null) return null;
+  const { head, again, at, rest } = joint;
+  const sure = rest === "sure";
+  const down = table.rows - again - (sure ? 1 : 0);
+  const under = next.cells.flatMap((c): RawCell[] => {
     const to = at[c.col + c.cols - 1] ?? 0;
     const col = at[c.col] ?? 0;
     return c.row < again ? [] : [{ ...c, row: c.row + down, col, cols: to - col + 1 }];
   });
-  const at0 = cells.filter((c) => c.row === table.rows && c.words.length > 0);
-  const start = Math.min(...at0.map((c) => c.col));
-  const cut = next.page > table.last && restOfRow(table, at0, face);
+  const gone = new Map(under.flatMap((c) => (sure && c.row === table.rows - 1 ? [[c.col, c.words] as const] : [])));
+  const cells = table.cells.map((c) => (c.row === table.rows - 1 && gone.has(c.col) ? { ...c, words: [...c.words, ...(gone.get(c.col) ?? [])] } : c));
+  const start = Math.min(...under.filter((c) => c.row === table.rows && c.words.length > 0).map((c) => c.col));
   return {
     ...table,
     last: next.last,
-    rows: table.rows + next.rows - again,
-    cells: [...table.cells, ...cells],
+    rows: down + next.rows,
+    cells: [...cells, ...under.filter((c) => !sure || c.row >= table.rows)],
     head: head === 0 ? null : head,
     lines: new Set([...table.lines, ...next.lines]),
+    across: table.across || next.across,
     doubts: [
       ...table.doubts,
       ...next.doubts.filter((d) => d.row >= again).map((d) => ({ ...d, row: d.row + down, col: at[d.col] ?? 0 })),
-      ...(cut ? [{ row: table.rows, col: start, why: `the row may be the rest of the one above, cut by the end of page ${table.last}` }] : []),
+      ...(rest === "maybe" ? [{ row: table.rows, col: start, why: `the row may be the rest of the one above, cut by the end of page ${table.last}` }] : []),
     ],
   };
 }

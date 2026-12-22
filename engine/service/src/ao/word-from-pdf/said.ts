@@ -241,6 +241,17 @@ function columnsSaid(blocks: readonly WordBlock[]): string[] {
   return each.length === 0 ? [] : [`Its text is set ${listed(each)}, as in the PDF: a section of the Word file for each run of it, whose words flow from column to column.`];
 }
 
+/** Most cells of tables the receipt names; the rest are counted. */
+const MOST = 8;
+
+/** The cells of tables that were not read with confidence, a line each. */
+function unsureSaid(unsure: NotCarried["unsure"]): string[] {
+  if (unsure.length === 0) return [];
+  const named = unsure.slice(0, MOST).map((u) => `  the table on page ${u.page}, row ${u.row}: ${u.why}`);
+  const more = unsure.length > MOST ? [`  ${unsure.length - MOST} more cells of these kinds`] : [];
+  return [`Not sure of ${plural(unsure.length, "cell")} of its tables, so look at ${unsure.length === 1 ? "it" : "them"} beside the PDF:`, ...named, ...more];
+}
+
 /** The receipt's lines. */
 export function saidOf(
   names: { readonly file: string; readonly source: string; readonly pages: number },
@@ -266,6 +277,7 @@ export function saidOf(
       (t) =>
         `The table on page ${t.page} (${plural(t.rows, "row")}) is not a table in the Word file: its words do not line up into columns ao can read with confidence, so it is written as paragraphs, a row a paragraph, its cells apart by tabs.`,
     ),
+    ...unsureSaid(not.unsure),
     ...columnsSaid(blocks),
     ...aboutPages(
       not.columns,

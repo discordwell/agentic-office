@@ -198,6 +198,8 @@ export interface NotCarried {
   readonly drawn: readonly number[];
   /** Tables whose words do not fall into columns, each written as paragraphs, a row a paragraph, by page and rows. */
   readonly tables: readonly { readonly page: number; readonly rows: number }[];
+  /** Cells of its tables not read with confidence: the page a table starts on, the row of it from 1, and why. */
+  readonly unsure: readonly { readonly page: number; readonly row: number; readonly why: string }[];
   /** Pages set in columns of different widths, read down each column and laid as one. */
   readonly columns: readonly number[];
   /** Running headers and footers left out, each with an example of its words. */

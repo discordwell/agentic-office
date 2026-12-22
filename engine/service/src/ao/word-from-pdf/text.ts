@@ -3,7 +3,8 @@
 // face keep that mark.
 import type { InlineToken, Mark } from "@agentic-office/contracts";
 import type { PdfModel, TextLine, TextSpan } from "../../core/pdf/read/index.ts";
-import { leftOpen, seamOf } from "./seams.ts";
+import { cutInTwo } from "../book-from-pdf/cut.ts";
+import { leftOpen, seamOf, type Seam } from "./seams.ts";
 import type { Face } from "./types.ts";
 
 const ITALIC = /italic|oblique/iu;
@@ -130,14 +131,14 @@ export function plainText(tokens: readonly InlineToken[]): string {
 }
 
 /** Tokens `b` after `a` as one paragraph's words: a space between, or none after a hyphen or a dash (seams.ts). */
-export function joined(a: readonly InlineToken[], b: readonly InlineToken[]): InlineToken[] {
+export function joined(a: readonly InlineToken[], b: readonly InlineToken[], how?: Seam): InlineToken[] {
   const head = trimmed(a);
   const tail = trimmed(b);
   const end = plainText(head);
   const next = plainText(tail);
   if (end === "") return tail;
   if (next === "") return head;
-  const seam = seamOf(end, next);
+  const seam = how ?? seamOf(end, next);
   const out = new Tokens();
   for (const t of seam === "open" ? leftOpen(head) : head) if (t.t === "text") out.push(t.text, t.marks);
   if (seam === "apart") out.push(" ", []);
@@ -166,10 +167,25 @@ export interface LinePart {
   readonly to: number;
 }
 
-/** Parts of lines as one paragraph's tokens, as unitTokens joins whole lines. */
+/** A cell's words as parts of their lines, a part a run of one line's words. */
+export function partsOf(words: readonly LinePart[]): LinePart[] {
+  const out: LinePart[] = [];
+  for (const w of words) {
+    const last = out.at(-1);
+    if (last !== undefined && last.line === w.line && last.to <= w.from) out[out.length - 1] = { ...last, to: w.to };
+    else out.push({ line: w.line, from: w.from, to: w.to });
+  }
+  return out;
+}
+
+/** A cell's words and those of its next line: a figure its cell was too narrow for is one again. */
+export const goingOn = (a: readonly InlineToken[], b: readonly InlineToken[]): InlineToken[] =>
+  cutInTwo(plainText(a).trim(), plainText(b).trim()) ? joined(a, b, "on") : joined(a, b);
+
+/** The parts of lines a table's cell holds as one paragraph's tokens, as unitTokens joins whole lines. */
 export function partTokens(parts: readonly LinePart[], own: Face, face: (s: TextSpan) => Face): InlineToken[] {
   let out: InlineToken[] = [];
-  for (const p of parts) out = joined(out, lineTokens(p.line, p.from, own, face, p.to).out);
+  for (const p of parts) out = goingOn(out, lineTokens(p.line, p.from, own, face, p.to).out);
   return trimmed(out);
 }
 

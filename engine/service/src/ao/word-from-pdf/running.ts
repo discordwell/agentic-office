@@ -6,6 +6,7 @@
 // above it.
 import type { PageModel, PdfModel, TextLine } from "../../core/pdf/read/index.ts";
 import { displaySize } from "../../core/pdf/read/pages.ts";
+import { plain, tableHeads, ZONE } from "./head-rows.ts";
 import { numberForm, type NumberForm } from "./page-number.ts";
 import { charXs, type Drawn } from "./text.ts";
 
@@ -44,8 +45,6 @@ export interface Running {
   readonly parts: readonly RunningPart[];
 }
 
-/** The share of a page's height at its top and at its foot where running heads and feet stand (inferred). */
-const ZONE = 0.15;
 /** A running head stands at one height on every page, within this many points. */
 const LEVEL = 3;
 /** Pieces of a line this share of the page's width apart or more are no label and its value (inferred). */
@@ -58,8 +57,6 @@ const APART = 2;
 const SMALL = 0.92;
 /** Type this much larger than the body's is a heading's. */
 const LARGE = 1.15;
-
-const plain = (s: string): string => s.normalize("NFKC").replace(/\s+/gu, " ").trim();
 
 /** A line's words where wide gaps part it. */
 export function partsOf(line: TextLine): { text: string; x0: number; x1: number }[] {
@@ -310,19 +307,6 @@ interface PageEdge {
   readonly pieces: readonly Piece[];
   readonly width: number;
 }
-
-/** The first line of words of each table of the file, which it may repeat above the table on the next page. */
-const tableHeads = (model: PdfModel): Set<string> =>
-  new Set(
-    model.pages.flatMap((p) =>
-      p.blocks.flatMap((b) => {
-        const ls = b.kind === "table" ? b.lines.flatMap((i) => p.lines[i] ?? []) : [];
-        const top = Math.min(...ls.map((l) => l.base));
-        const first = ls.filter((l) => l.base - top <= 2).sort((x, y) => x.rect.x0 - y.rect.x0);
-        return ls.length === 0 ? [] : [plain(first.map((l) => l.text).join(" ")), ...first.map((l) => plain(l.text))];
-      }),
-    ),
-  );
 
 /** The type size most of the pages' characters are set in. */
 function bodySize(model: PdfModel): number {

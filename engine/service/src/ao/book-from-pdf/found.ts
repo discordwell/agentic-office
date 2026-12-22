@@ -4,6 +4,7 @@
 import type { PdfModel, TextLine } from "../../core/pdf/read/index.ts";
 import type { EngineChar } from "../../core/pdf/read/lines.ts";
 import type { StructTree } from "../../core/pdf/read/tagged.ts";
+import { linesInColumns } from "../word-from-pdf/lanes.ts";
 import { pageUnits, type RawUnit } from "../word-from-pdf/read.ts";
 import { withoutRepeatedHeads, withRowsOver } from "../word-from-pdf/table-ends.ts";
 import { dayOf } from "./day.ts";
@@ -24,6 +25,8 @@ export interface Unread {
   readonly page: number;
   readonly rows: number;
   readonly words: string;
+  /** The lines of those that part alike. */
+  readonly lines: readonly TextLine[];
 }
 
 export interface Found {
@@ -31,7 +34,7 @@ export interface Found {
   readonly unread: readonly Unread[];
 }
 
-type Entry = { readonly k: "table"; readonly table: RawTable } | { readonly k: "words"; readonly unit: RawUnit };
+export type Entry<T = RawTable> = { readonly k: "table"; readonly table: T } | { readonly k: "words"; readonly unit: RawUnit };
 
 const wordsOf = (u: RawUnit): string => u.lines.map((l) => l.text).join(" ").replace(/\s+/gu, " ").trim();
 const topOf = (lines: Iterable<TextLine>): number => Math.min(...[...lines].map((l) => l.rect.top));
@@ -57,7 +60,14 @@ function beforeOf(table: RawTable, model: PdfModel, face: FaceOf): Before | null
 }
 
 /** The tables of the pages the file's tags name none on, with what of the pages is set as one and is not read. */
-function untagged(units: readonly RawUnit[], tagged: readonly RawTable[], used: ReadonlySet<TextLine>, model: PdfModel, running: ReadonlySet<TextLine>, face: FaceOf) {
+export function untagged(
+  units: readonly RawUnit[],
+  tagged: readonly RawTable[],
+  used: ReadonlySet<TextLine>,
+  model: PdfModel,
+  running: ReadonlySet<TextLine>,
+  face: FaceOf,
+): { readonly tables: readonly RawTable[]; readonly unread: readonly Unread[] } {
   const taken = new Set([...used, ...tagged.flatMap((t) => [...t.lines])]);
   const unit = new Map(units.flatMap((u) => u.lines.map((l) => [l, u] as const)));
   const is = (beside: readonly TextLine[]) => (l: TextLine): ReturnType<LineIs> => {
@@ -68,6 +78,7 @@ function untagged(units: readonly RawUnit[], tagged: readonly RawTable[], used: 
     const item = u.kind === "list_item" && !beside.some((o) => o.rect.x1 < l.rect.x0 && Math.abs(o.base - l.base) < 0.85 * (l.spans[0]?.size ?? 10));
     return u.k === "heading" ? "heading" : item ? "stop" : null;
   };
+  const columns = linesInColumns(units, model.pages);
   const tables: RawTable[] = [];
   const unread: Unread[] = [];
   let last: RawTable | null = null;
@@ -77,7 +88,7 @@ function untagged(units: readonly RawUnit[], tagged: readonly RawTable[], used: 
     const named: RawTable | undefined = tagged.findLast((t) => t.last === k);
     const prior: RawTable | null = last?.last === k ? last : (named ?? null);
     const before = prior === null ? null : beforeOf(prior, model, face);
-    const found = sidesOf(lines, units).map((part, j) => tablesOn(page, k + 1, part, is(part), face, j === 0 ? before : null));
+    const found = sidesOf(lines, units, columns).map((part, j) => tablesOn(page, k + 1, part, is(part), face, j === 0 ? before : null));
     const here = found.flatMap((f) => f.tables);
     const [first] = here;
     const whole = prior === null || first === undefined || here.length > 1 ? null : goneOn(prior, first, model.pages, face);
@@ -89,11 +100,11 @@ function untagged(units: readonly RawUnit[], tagged: readonly RawTable[], used: 
 }
 
 /** The pages' units with each table where the first of its lines stands among them. */
-function entriesOf(units: readonly RawUnit[], tables: readonly RawTable[], used: ReadonlySet<TextLine>): Entry[] {
-  const of = new Map<TextLine, RawTable>(tables.flatMap((t) => [...t.lines].map((l) => [l, t] as const)));
-  const placed = new Set<RawTable>();
-  return units.flatMap((unit): Entry[] => {
-    const out: Entry[] = [];
+export function entriesOf<T extends { readonly lines: Iterable<TextLine> }>(units: readonly RawUnit[], tables: readonly T[], used: ReadonlySet<TextLine>): Entry<T>[] {
+  const of = new Map<TextLine, T>(tables.flatMap((t) => [...t.lines].map((l) => [l, t] as const)));
+  const placed = new Set<T>();
+  return units.flatMap((unit): Entry<T>[] => {
+    const out: Entry<T>[] = [];
     let words: TextLine[] = [];
     const end = (): void => {
       if (words.length > 0) out.push({ k: "words", unit: words.length === unit.lines.length ? unit : { ...unit, k: unit.k === "table" ? "text" : unit.k, lines: words } });

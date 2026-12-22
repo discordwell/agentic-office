@@ -4,7 +4,7 @@
 import type { Rect } from "@agentic-office/types";
 import { cellsOf } from "../../core/pdf/read/cells.ts";
 import type { PageModel, TextLine } from "../../core/pdf/read/index.ts";
-import { baselines } from "../word-from-pdf/grid.ts";
+import { baselines, standingOf } from "../word-from-pdf/grid.ts";
 import { FIGURE, type Word } from "../word-from-pdf/rows.ts";
 import { isTable, withoutBlanks, type RawTable } from "./raw.ts";
 
@@ -53,12 +53,23 @@ function stacked(words: readonly { readonly word: Word; readonly base: number }[
   return [...lines.values()].filter((t) => FIGURE.test(t)).length > 1;
 }
 
-/** The lines of a page's table as its ruled boxes hold them; null where a word among them stands in none. */
+/** Whether words of a line are a sentence's that runs on over a rule: no further apart than its others, and not both figures. */
+const runsOn = (a: Word | undefined, b: Word): boolean => {
+  if (a === undefined || a.line.base !== b.line.base || b.x0 - a.x1 > 0.33 * b.size || b.x0 < a.x1) return false;
+  return !(FIGURE.test(a.line.text.slice(a.from, a.to)) || FIGURE.test(b.line.text.slice(b.from, b.to)));
+};
+
+/** The lines of a page's table as its ruled boxes hold them; null where a word among them stands in none, or words run on from one into the next. */
 export function boxedTable(lines: readonly TextLine[], page: PageModel, n: number): RawTable | null {
   if (lines.some((l) => l.dir !== 0)) return null;
-  const words = baselines(lines).flatMap((r) => r.words.map((word) => ({ word, base: word.line.base })));
+  const rows = baselines(lines);
+  // A box may hold columns no rule parts.
+  const standing = standingOf(rows, page.strokes);
+  if (standing !== null && !standing.ruled && standing.rules.length > 0) return null;
+  const words = rows.flatMap((r) => r.words.map((word) => ({ word, base: word.line.base })));
   const boxes = cellsOf(page.strokes);
   const boxOf = new Map(words.map((w) => [w, boxes.find((b) => inside(w.word, w.base, b))]));
+  if (words.some((w, k) => k > 0 && boxOf.get(w) !== boxOf.get(words[k - 1] as (typeof words)[number]) && runsOn(words[k - 1]?.word, w.word))) return null;
   const holding = [...new Set(words.flatMap((w) => boxOf.get(w) ?? []))];
   if (holding.length < 4) return null;
   const all = touching([holding[0] as Rect], boxes);
@@ -90,5 +101,7 @@ export function boxedTable(lines: readonly TextLine[], page: PageModel, n: numbe
     caption: "",
     lines: new Set(its.map((w) => w.word.line)),
     doubts: [],
+    across: false,
+    ruled: true,
   });
 }

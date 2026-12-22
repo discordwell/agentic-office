@@ -3,6 +3,7 @@
 // in another font or a browser's round one, goes with the line it stands beside, so each item is read from its own
 // lines whatever block the reader put them in (items.ts).
 import type { PageModel, TextLine } from "../../core/pdf/read/index.ts";
+import type { RawTable } from "../book-from-pdf/raw.ts";
 import type { Lane } from "./lanes.ts";
 import { apartOf, type Apart, type Marker } from "./markers.ts";
 
@@ -17,6 +18,8 @@ export interface Unit {
   readonly under: Marker | null;
   /** The structure element's type where the file is tagged: "H1", "P", "LI". */
   readonly tag: string | null;
+  /** A table's cells as the reader of a page's tables has them, or that it has none; null for one read from its lines alone (grid.ts). */
+  readonly table: RawTable | "no cells" | null;
   /** The column of its page it stands in, its lines where the first column's are; null for one across the page. */
   readonly lane: Lane | null;
   /** The lines that stand under one another with its own: its columns', or those of the page across them. */
@@ -24,7 +27,7 @@ export interface Unit {
 }
 
 /** A block of a page before its items are told apart: what the reader took it for, and the markers beside its lines. */
-export interface RawUnit extends Pick<Unit, "page" | "lines" | "tag"> {
+export interface RawUnit extends Pick<Unit, "page" | "lines" | "tag" | "table"> {
   readonly k: "heading" | "text" | "table";
   readonly kind: string;
   readonly apart: ReadonlyMap<TextLine, Apart>;
@@ -48,6 +51,6 @@ export function pageUnits(page: PageModel, n: number, running: ReadonlySet<TextL
     const k = b.kind === "heading" || b.kind === "table" ? b.kind : "text";
     // A hidden cell of a table keeps its place, empty.
     const lines = linesOf(b.lines).filter((l) => !used.has(l) && (k === "table" || !hidden(l)));
-    return lines.length === 0 ? [] : [{ k, kind: b.kind, page: n, lines, tag: b.tag, apart }];
+    return lines.length === 0 ? [] : [{ k, kind: b.kind, page: n, lines, tag: b.tag, table: null, apart }];
   });
 }

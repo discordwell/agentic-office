@@ -8,7 +8,7 @@ import type { Span } from "../word-from-pdf/widths.ts";
 import { boxedTable, touching } from "./boxed.ts";
 import { columnedTable } from "./columned.ts";
 import { dayOf } from "./day.ts";
-import { beside } from "./gutters.ts";
+import { besideRows } from "./gutters.ts";
 import { rowsWithout, runsOf, wordsText } from "./kinds.ts";
 import { isBold, type FaceOf } from "./look.ts";
 import type { RawTable } from "./raw.ts";
@@ -33,18 +33,21 @@ type Reader = (rows: readonly Seen[], columns: readonly Span[] | null) => RawTab
 export const GOES_ON: RegExp = /\b(?:continued|cont(?:['\u2019]?d)?)\b\.?/iu;
 
 const figures = (words: readonly Word[]): number => words.filter((w) => FIGURE.test(wordsText([w]))).length;
-const LABEL = /^(?:[-\u2022\u25cf\u25aa*]|\(?(?:\d{1,3}|[a-z]{1,3})[.)])$/iu;
+const LABEL = /^(?:[-\u2013\u2022\u2023\u25a0\u25a1\u25aa\u25cb\u25cf\u25e6*o]|\(?(?:\d{1,3}|[a-z]{1,3})[.)])$/iu;
 
-/** The page's rows: lines that stand beside one another are one, a cell of two lines beside a cell of one. */
-function pageRows(lines: readonly TextLine[]): { readonly rows: Row[]; readonly led: ReadonlySet<Row> } {
-  const out: Row[] = [];
-  const { rows, led } = rowsWithout(lines);
-  for (const r of rows) {
-    const last = out.at(-1);
-    if (last === undefined || !beside(last.base, r)) out.push(r);
-    else out[out.length - 1] = { ...last, base: r.base, bottom: Math.max(last.bottom, r.bottom), words: [...last.words, ...r.words] };
+/** How many cells a row's words part into. */
+const cellsIn = (r: Row): number => runsOf(r).length;
+
+/** The longest run of rows that part their words into as many cells, three or more, where it is three rows or more: a table among lines that are none of it. */
+function alike(group: readonly Seen[]): Seen[] {
+  const runs: Seen[][] = [];
+  for (const r of group) {
+    const last = runs.at(-1);
+    if (last !== undefined && cellsIn(last[0] as Seen) === cellsIn(r)) last.push(r);
+    else runs.push([r]);
   }
-  return { rows: out, led };
+  const best = runs.filter((g) => g.length >= 3 && cellsIn(g[0] as Seen) >= 3).sort((a, b) => b.length - a.length)[0];
+  return best ?? [];
 }
 
 function seen(row: Row, is: LineIs, led: boolean): Seen {
@@ -65,7 +68,29 @@ function seen(row: Row, is: LineIs, led: boolean): Seen {
   };
 }
 
-const gap = (a: Row, b: Row): number => (b.top - a.bottom) / b.size;
+/** The white between two rows in sizes of the lower's type, as if letters of each reached below its line. */
+const gap = (a: Row, b: Row): number => (b.top - Math.max(a.bottom, a.base + 0.2 * a.size)) / b.size;
+
+/** Whether a line of running words is one of a cell's in the rows over it: close under them, between where their cells start. */
+function inCell(r: Seen, group: readonly Seen[]): boolean {
+  const last = group.at(-1);
+  const [x0, x1] = [r.words[0]?.x0 ?? 0, r.words.at(-1)?.x1 ?? 0];
+  const starts = group.flatMap((g) => (g.tab ? runsOf(g).map((run) => run[0]?.x0 ?? 0) : []));
+  const beyond = starts.filter((x) => x > x0 + 1.5);
+  const narrow = beyond.length > 0 ? x1 < Math.min(...beyond) : starts.some((x) => x < x0 - 1.5);
+  return last !== undefined && gap(last, r) <= 0.45 && narrow && starts.some((x) => Math.abs(x - x0) <= 1.5);
+}
+
+/** The rows with the last line of a paragraph as running words too, however few they are and whatever figures stand in it. */
+function withLastLines(rows: readonly Seen[]): Seen[] {
+  const out: Seen[] = [];
+  for (const r of rows) {
+    const last = out.at(-1);
+    const ends = last !== undefined && last.prose && !last.tab && cellsIn(r) === 1 && gap(last, r) <= 0.45 && Math.abs((r.words[0]?.x0 ?? 0) - (last.words[0]?.x0 ?? 0)) <= 1.5;
+    out.push(ends ? { ...r, tab: false, prose: true } : r);
+  }
+  return out;
+}
 
 /** The rows of each table: tab rows near one another, what stands between two of them, and all that rules between their columns hold together (`ruled`). */
 function groupsOf(rows: readonly Seen[], bold: (r: Row) => boolean, ruled: (group: readonly Row[], b: Row) => boolean): Seen[][] {
@@ -79,7 +104,7 @@ function groupsOf(rows: readonly Seen[], bold: (r: Row) => boolean, ruled: (grou
       between = [];
       continue;
     }
-    if (open !== null && last !== undefined && r.is !== "stop" && !(r.prose && !r.tab)) {
+    if (open !== null && last !== undefined && r.is !== "stop" && (!r.prose || r.tab || inCell(r, [...open, ...between]))) {
       const near = gap(last, r) <= (r.tab ? 2.2 : 1.2) && Math.abs(r.size - last.size) <= 0.25 * last.size;
       // A row in bold under one that ends the last heads a table of its own.
       const anew = r.tab && between.some((b) => b.is === "heading") && bold(r) && bold(open[0] as Row);
@@ -103,6 +128,9 @@ function groupsOf(rows: readonly Seen[], bold: (r: Row) => boolean, ruled: (grou
 /** The rows with the lines right over and under them that are one of their cells' first or last, set as close as its lines. */
 function withEnds(group: readonly Seen[], rows: readonly Seen[], bold: (r: Row) => boolean): Seen[] {
   const out = [...group];
+  // As far apart as a cell's lines are set within it, and no further than single-spaced ones where it shows none.
+  const inside = group.flatMap((r, k) => (k > 0 && !r.tab ? [gap(group[k - 1] as Seen, r)] : []));
+  const close = inside.length === 0 ? 0.45 : Math.max(0.45, Math.min(0.8, ...inside) + 0.03);
   const fits = (r: Seen, by: Seen): boolean => {
     const wide = Math.max(...out.flatMap((o) => runsOf(o).map((run) => (run.at(-1)?.x1 ?? 0) - (run[0]?.x0 ?? 0))));
     const [x0, x1] = [r.words[0]?.x0 ?? 0, r.words.at(-1)?.x1 ?? 0];
@@ -111,12 +139,12 @@ function withEnds(group: readonly Seen[], rows: readonly Seen[], bold: (r: Row) 
   };
   for (let k = rows.indexOf(group[0] as Seen) - 1; k >= 0; k--) {
     const [r, first] = [rows[k] as Seen, out[0] as Seen];
-    if (gap(r, first) > 0.45 || !fits(r, first)) break;
+    if (gap(r, first) > close || !fits(r, first)) break;
     out.unshift(r);
   }
   for (let k = rows.indexOf(group.at(-1) as Seen) + 1; k < rows.length; k++) {
     const [r, last] = [rows[k] as Seen, out.at(-1) as Seen];
-    if (gap(last, r) > 0.45 || !fits(r, last)) break;
+    if (gap(last, r) > close || !fits(r, last)) break;
     out.push(r);
   }
   return out;
@@ -132,8 +160,20 @@ function headed(over: Seen | undefined, rows: readonly Seen[], read: Reader): Ra
   return t !== null && t.head !== null && t.head >= 1 && names >= Math.max(2, t.cols - 1) ? t : null;
 }
 
-/** Whether a table no reader but this one sees is one: three rows or more, of three columns or with a column of figures. */
+/** Whether the lines of a table are a paragraph's, set to both edges of a narrow column: the gaps of each but the last are of one width. */
+function drawnOut(t: RawTable): boolean {
+  const rows = Array.from({ length: t.rows }, (_, k) => t.cells.flatMap((c) => (c.row === k ? c.words : [])).sort((a, b) => a.x0 - b.x0));
+  return rows.slice(0, -1).every((ws) => {
+    const gaps = ws.slice(1).map((w, k) => w.x0 - (ws[k]?.x1 ?? 0));
+    return gaps.length > 1 && Math.max(...gaps) - Math.min(...gaps) <= 0.3 * (ws[0]?.size ?? 10);
+  });
+}
+
+/** Whether a table no reader but this one sees is one: three rows or more, of three columns or with a column of figures, most with words in two of them. */
 function likely(t: RawTable): boolean {
+  if (drawnOut(t)) return false;
+  const filled = Array.from({ length: t.rows }, (_, k) => t.cells.filter((c) => c.row === k && c.words.length > 0).length);
+  if (filled.filter((n) => n > 1).length < 0.5 * t.rows) return false;
   const value = (words: readonly Word[]): boolean => FIGURE.test(wordsText(words).replace(/\s/gu, "")) || dayOf(wordsText(words)) !== null;
   const under = t.cells.filter((c) => c.words.length > 0 && c.row >= (t.head ?? 0));
   const column = (j: number): boolean => {
@@ -146,7 +186,12 @@ function likely(t: RawTable): boolean {
 export interface OnPage {
   readonly tables: readonly RawTable[];
   /** Rows that part into cells and fall into no columns. */
-  readonly unread: readonly { readonly rows: number; readonly words: string }[];
+  readonly unread: readonly {
+    readonly rows: number;
+    readonly words: string;
+    /** The lines of those among them that part alike, a table's as a person sees it; none where none do. */
+    readonly lines: readonly TextLine[];
+  }[];
 }
 
 /** A table of the page before that may go on: its columns, and whether a table read on this page is its rest. */
@@ -204,9 +249,10 @@ export function tablesOn(page: PageModel, n: number, lines: readonly TextLine[],
     if (t !== null) take(t);
   }
   const bold = (r: Row): boolean => isBold(r.words.map((w) => ({ ...w, page: n })), face);
-  const read: Reader = (of, columns) => columnedTable([...new Set(of.flatMap((r) => r.words.map((w) => w.line)))], page, n, face, columns);
-  const { rows: lined, led } = pageRows(left);
-  const rows = lined.map((r) => seen(r, is, led.has(r)));
+  const linesOf = (of: readonly Row[]): TextLine[] => [...new Set(of.flatMap((r) => r.words.map((w) => w.line)))];
+  const read: Reader = (of, columns) => columnedTable(linesOf(of), page, n, face, columns);
+  const { rows: lined, led } = rowsWithout(left);
+  const rows = withLastLines(besideRows(lined).map((r) => seen(r, is, led.has(r))));
   const downs = page.strokes.filter((s) => s.x1 - s.x0 <= 3 && s.bottom - s.top > 6);
   const ruled = (group: readonly Row[], b: Row): boolean => {
     const last = group.at(-1) as Row;
@@ -214,7 +260,7 @@ export function tablesOn(page: PageModel, n: number, lines: readonly TextLine[],
     const [y, foot, x0, x1] = [(last.base + b.top) / 2, b.base - 0.3 * b.size, Math.min(...words.map((w) => w.x0)), Math.max(...words.map((w) => w.x1))];
     return new Set(downs.filter((s) => s.top < y && s.bottom > foot && s.x0 > x0 && s.x1 < x1).map((s) => Math.round(s.x0))).size >= 2;
   };
-  const unread: { rows: number; words: string }[] = [];
+  const unread: { rows: number; words: string; lines: TextLine[] }[] = [];
   let prior: Read | null = null;
   groupsOf(rows, bold, ruled).forEach((group, k) => {
     const rest = k === 0 && tables.every((t) => topOf(t) > (group[0]?.top ?? 0)) ? restOf(before, group, rows, read) : null;
@@ -230,11 +276,16 @@ export function tablesOn(page: PageModel, n: number, lines: readonly TextLine[],
     }
     const known = group.length > 1 && group.some((r) => r.is === "table");
     const full = group.filter((r) => figures(r.words) >= 2).length;
+    const core = alike(group);
+    const within = core.length === 0 || (t !== null && (known || likely(t))) ? null : read(core, null);
     if (t !== null && (known || likely(t))) {
       prior = { rows: all, table: t };
       take(t);
+    } else if (within !== null && likely(within)) {
+      prior = { rows: core, table: within };
+      take(within);
     } else if (known || (t === null && (full >= 2 || group.some((r) => figures(r.words) >= 4))))
-      unread.push({ rows: group.length, words: wordsText(group[0]?.words ?? []).split(" ").slice(0, 6).join(" ") });
+      unread.push({ rows: group.length, words: wordsText(group[0]?.words ?? []).split(" ").slice(0, 6).join(" "), lines: linesOf(core) });
   });
   return { tables: tables.sort((a, b) => topOf(a) - topOf(b)), unread };
 }

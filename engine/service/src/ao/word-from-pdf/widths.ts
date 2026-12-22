@@ -56,6 +56,30 @@ function gutterOf(margin: number, widths: readonly number[], lines: readonly (re
   return Math.max(0, Math.min(Math.round(4 * margin) / 2, Math.floor(2 * (Math.min(...room) - SPARE)) / 2));
 }
 
+/** How wide a column with no words is taken to be at a table's side, in points. */
+const EMPTY = 36;
+
+/** Where a column with no words stands: the middle of its share of the room between the columns with words beside it. */
+function emptyAt(words: readonly (Span | null)[], j: number): Span {
+  const from = words.slice(0, j).findLastIndex((w) => w !== null);
+  const next = words.findIndex((w, k) => k > j && w !== null);
+  const empty = (next < 0 ? words.length : next) - from - 1;
+  const [left, right] = [words[from]?.x1, words[next]?.x0];
+  const start = left ?? (right ?? empty * EMPTY) - empty * EMPTY;
+  const room = ((right ?? start + empty * EMPTY) - start) / empty;
+  const at = start + (j - from - 1) * room;
+  return { x0: at + room / 3, x1: at + (2 * room) / 3 };
+}
+
+const across = (ls: readonly Span[]): Span | null =>
+  ls.length === 0 ? null : { x0: Math.min(...ls.map((l) => l.x0)), x1: Math.max(...ls.map((l) => l.x1)) };
+
+/** Where the words of each column stand, and a column of none. */
+export function placesOf(columns: readonly (readonly Span[])[]): Span[] {
+  const words = columns.map(across);
+  return words.map((w, j) => w ?? emptyAt(words, j));
+}
+
 /**
  * The widths in points of a table's columns, each its lines' words' left and right (`lines`), and its gutter: the
  * room a cell's margins make, both sides together. `ruled`: the columns between the rules the page draws down the
@@ -68,19 +92,16 @@ export function tableWidths(
   sides: readonly number[],
   frame: Span | null = null,
 ): { readonly widths: number[]; readonly gutter: number } {
-  const words = lines.map((ls, j): Span | null =>
-    ls.length === 0 ? (ruled?.[j] ?? null) : { x0: Math.min(...ls.map((l) => l.x0)), x1: Math.max(...ls.map((l) => l.x1)) },
-  );
   if (ruled !== null) {
     const room = ruled.flatMap((c, j) => {
-      const w = lines[j]?.length === 0 ? null : words[j];
-      return w === null || w === undefined ? [] : [w.x0 - c.x0, c.x1 - w.x1];
+      const words = across(lines[j] ?? []);
+      return words === null ? [] : [words.x0 - c.x0, c.x1 - words.x1];
     });
     const margin = Math.max(0, Math.min(WORD_GUTTER / 2, ...room));
     const widths = ruled.map((c) => half(c.x1 - c.x0));
     return { widths, gutter: gutterOf(margin, widths, lines) };
   }
-  const spans = words.map((w, j) => w ?? { x0: words[j - 1]?.x1 ?? 0, x1: words[j - 1]?.x1 ?? 0 });
+  const spans = placesOf(lines);
   const first = spans[0] as Span;
   const last = spans.at(-1) as Span;
   // The side drawn from `lo` to `hi` nearest `near`, or null: the table's left, between two columns, its right.
@@ -114,6 +135,6 @@ export function tableWidths(
     }),
     right ?? last.x1 + margin,
   ];
-  const widths = edges.slice(1).map((e, j) => half(e - (edges[j] ?? 0)));
+  const widths = edges.slice(1).map((e, j) => Math.max(1, half(e - (edges[j] ?? 0))));
   return { widths, gutter: gutterOf(margin, widths, lines) };
 }

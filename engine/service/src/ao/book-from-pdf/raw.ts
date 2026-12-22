@@ -33,6 +33,10 @@ export interface RawTable {
   readonly lines: ReadonlySet<TextLine>;
   /** Cells its reader placed without being sure, by row and column. */
   readonly doubts: readonly { readonly row: number; readonly col: number; readonly why: string }[];
+  /** The words of a row under its heading run over its columns. */
+  readonly across: boolean;
+  /** Rules drawn on the page part its columns, as its reader saw. */
+  readonly ruled: boolean;
 }
 
 /** The table without the rows and columns no word stands in; the rows of `kept` stay. */

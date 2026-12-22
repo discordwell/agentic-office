@@ -158,6 +158,31 @@ export function laned(units: readonly RawUnit[], pages: readonly PageModel[]): L
   return pages.flatMap((page, k) => pageLaned(own[k] ?? [], page, body, known));
 }
 
+/** The least words most lines of a text in columns have; a table's cells have fewer. */
+const WORDS = 4;
+
+/** Whether most lines of one column stand beside none of another's, as a table's cells do. */
+function unlevel(columns: readonly (readonly Piece[])[]): boolean {
+  const bases = columns.map((c) => c.flatMap((p) => ("k" in p.of ? p.of.lines : [p.of]).map((l) => l.base)));
+  const [least, ...others] = [...bases].sort((a, b) => a.length - b.length);
+  const level = (least ?? []).filter((y) => others.some((o) => o.some((z) => Math.abs(y - z) <= 1.5)));
+  return (least?.length ?? 0) >= 8 && level.length < 0.5 * (least?.length ?? 0);
+}
+
+/** The column each line stands in, a number for each column of the pages, where a page's text is set in columns; the columns of a table are none. */
+export function linesInColumns(units: readonly RawUnit[], pages: readonly PageModel[]): ReadonlyMap<TextLine, number> {
+  const body = bodySize(units);
+  const own = pages.map((_p, k) => piecesOf(units.filter((u) => u.page === k + 1)));
+  const known = columnsOf(own, body);
+  const sets = own.flatMap((pieces) => columnSets(pieces, body, known));
+  const text = sets.filter((s) => {
+    const words = s.columns.flat().flatMap((p) => (p.text === null ? [] : [p.text.trim().split(/\s+/u).length]));
+    return (words.sort((a, b) => a - b)[Math.floor(words.length / 2)] ?? 0) >= WORDS || unlevel(s.columns);
+  });
+  const columns = text.flatMap((s) => s.columns);
+  return new Map(columns.flatMap((c, j) => c.flatMap((p) => ("k" in p.of ? p.of.lines : [p.of]).map((line) => [line, j] as const))));
+}
+
 /** The lowest baseline in each column of a set. */
 export function endsOf(units: readonly Unit[], set: Lanes): number[] {
   const bases = (j: number): number[] => units.flatMap((u) => (u.lane?.of === set && u.lane.index === j ? u.lines.map((l) => l.base) : []));

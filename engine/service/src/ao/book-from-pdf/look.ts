@@ -2,12 +2,13 @@
 // page wraps them and a raised mark kept raised.
 import type { InlineToken } from "@agentic-office/contracts";
 import type { Drawn, PageModel, TextLine, TextSpan } from "../../core/pdf/read/index.ts";
-import { baselines, partsOf } from "../word-from-pdf/grid.ts";
-import { partTokens } from "../word-from-pdf/text.ts";
+import { baselines } from "../word-from-pdf/grid.ts";
+import { partsOf, partTokens } from "../word-from-pdf/text.ts";
 import type { Face } from "../word-from-pdf/types.ts";
-import { dayOf } from "./day.ts";
-import { figureOf } from "./figure.ts";
+import { cutInTwo, isFigure } from "./cut.ts";
 import type { PrintedWord } from "./raw.ts";
+
+export { cutInTwo } from "./cut.ts";
 
 export type FaceOf = (s: TextSpan) => Face;
 
@@ -40,12 +41,6 @@ const NOTE = /\s?(?:[⁰¹²³⁴-⁹ᵃ-ᶻⁱⁿʰʲˡʳˢʷˣʸ]+(?:[,⁽⁾ 
 
 const raisedOf = (t: InlineToken & { readonly t: "text" }): string =>
   t.marks.includes("sup") && !ORDINAL.test(t.text) ? [...t.text].map((c) => RAISED[c] ?? c).join("") : t.text;
-
-const isFigure = (s: string): boolean => figureOf(s) !== null || dayOf(s) !== null;
-
-/** Whether two lines are one figure or date its cell was too narrow for: "104." over "6". */
-export const cutInTwo = (a: string, b: string): boolean =>
-  /[\d/.,-]$/u.test(a) && /^[\d)]/u.test(b) && !isFigure(a) && (/\D$/u.test(a) || !isFigure(`${a} ${b}`)) && isFigure(`${a}${b}`);
 
 /** Two lines of a cell as one text: no space after a hyphen, nor inside a figure or a date its cell was too narrow for. */
 function joined(a: string, b: string): string {

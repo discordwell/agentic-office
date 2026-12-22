@@ -21,6 +21,7 @@ import { inReadingOrder } from "./direction.ts";
 import { withValues } from "./fields.ts";
 import { headsOf } from "./head-lines.ts";
 import { settled } from "./hyphens.ts";
+import { withTables } from "./page-tables.ts";
 import { picturePages, placesOf } from "./pictures.ts";
 import { laned } from "./lanes.ts";
 import { lettered } from "./letterless.ts";
@@ -33,7 +34,7 @@ import { swapsOf, wordFont, type WidthsOf } from "./looks.ts";
 import { sectioned, setupIn, type Section } from "./sections.ts";
 import { strandsOf } from "./strands.ts";
 import { withoutRepeatedHeads, withRowsOver } from "./table-ends.ts";
-import { familyOf } from "./text.ts";
+import { faceReader, familyOf } from "./text.ts";
 import type { Face, NotCarried, PageSetup, StyleLook, UnseenText, WordBlock, WordList } from "./types.ts";
 
 export { bodyText, pageText, setupWords, stylesText } from "./folder.ts";
@@ -137,7 +138,8 @@ export function wordFromPdf(
   const { units: headed, repeated } = withoutRepeatedHeads(
     model.pages.flatMap((p, k) => (p.text === "scanned" ? [] : pageUnits(p, k + 1, running.lines))),
   );
-  const units = itemized(laned(withRowsOver(headed), model.pages));
+  const tabled = withTables(withRowsOver(headed), model, running.lines, faceReader(model));
+  const units = itemized(laned(tabled, model.pages));
   const pages = model.pages.length;
   if (units.length === 0) return { ok: false, why: noWords(names.source, pages, scans.length, boxes.unplaced) };
   const shaped = shapeUnits(units, model);
@@ -161,6 +163,7 @@ export function wordFromPdf(
     ...pictured,
     stood: placesOf(scans, units),
     tables: shaped.tables,
+    unsure: shaped.unsure,
     columns: columnPages(units),
     ...carried.left,
     form,

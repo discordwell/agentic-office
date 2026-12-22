@@ -4,8 +4,11 @@
 import type { InlineToken } from "@agentic-office/contracts";
 import type { PdfModel, TextLine, TextSpan } from "../../core/pdf/read/index.ts";
 import { displaySize } from "../../core/pdf/read/pages.ts";
+import type { RawTable } from "../book-from-pdf/raw.ts";
 import { cellsOf, columnEdge, endsBefore, linesApart, tabbed, turned, type Cell } from "./breaks.ts";
-import { goneOn, gridOf, repeatsHead, type Grid } from "./grid.ts";
+import { gridFrom, joinedOn, unsureOf, type Unsure } from "./cell-grid.ts";
+import type { Grid } from "./grid-look.ts";
+import { gridOf } from "./grid.ts";
 import { headed } from "./headings.ts";
 import type { Unit } from "./read.ts";
 import { listsOf } from "./lists.ts";
@@ -34,6 +37,8 @@ export interface Shaped {
   readonly space: ReadonlyMap<HeadingLevel | "title" | "subtitle", { before: number | null; after: number | null }>;
   /** The tables not read as grids, written a row a paragraph, by page and row count. */
   readonly tables: readonly { readonly page: number; readonly rows: number }[];
+  /** The cells of its tables that are not sure. */
+  readonly unsure: readonly Unsure[];
   /** The lists its items make, each item's block naming its own by its place here. */
   readonly lists: readonly WordList[];
   /** The head rows a table repeats on its later pages, their words and pages: Word repeats the first. */
@@ -136,6 +141,8 @@ export function shapeUnits(read: readonly Unit[], model: PdfModel): Shaped {
   let subtitle: Face | null = null;
   const tables: { page: number; rows: number }[] = [];
   const repeated: { page: number; text: string }[] = [];
+  // The cells of each table read into them, by its block.
+  const cells = new Map<number, RawTable>();
   const breaks = pageBreaks(units, body, model);
   // The last table read as a grid, which one on the next page may go on.
   let grid: Grid | null = null;
@@ -170,11 +177,10 @@ export function shapeUnits(read: readonly Unit[], model: PdfModel): Shaped {
       // A table that goes on from the page before, nothing between, is one table with it.
       const over = prior?.k === "table" && (prior.page === u.page - 1 || prior === headAlone);
       const before = over && last?.k === "table" ? grid : null;
-      const read = page === undefined ? null : gridOf(u.lines, page, body ?? own, face, before);
-      const whole = read === null || before === null ? null : goneOn(before, read);
-      grid = whole ?? read;
-      if (whole !== null && read !== null && repeatsHead(before, read))
-        repeated.push({ page: u.page, text: (read.look.rows[0] ?? []).map((c) => plainText(c.text)).join(" ") });
+      const read = page === undefined || u.table === "no cells" ? null : u.table === null ? gridOf(u.lines, page, body ?? own, face, before) : gridFrom(u.table, model.pages, body ?? own, face);
+      const whole = read === null || before === null ? null : joinedOn(before, read, model.pages, face);
+      grid = whole?.grid ?? read;
+      for (const row of whole?.again ?? []) repeated.push({ page: u.page, text: row.map((c) => plainText(c.text)).join(" ") });
       headAlone = whole !== null && read?.look.rows.length === 1 ? u : null;
       if (grid !== null) {
         if (whole !== null && last?.k === "table") blocks[blocks.length - 1] = { ...last, ...grid.look };
@@ -187,6 +193,7 @@ export function shapeUnits(read: readonly Unit[], model: PdfModel): Shaped {
           if (last !== undefined && above !== null) blocks[blocks.length - 1] = { ...last, after: above };
           blocks.push({ k: "table", page: u.page, ...grid.look });
         }
+        if (grid.cells !== null) cells.set(blocks.length - 1, grid.cells);
         return;
       }
       const { rows, stops } = tabbed(rowsOf(u.lines));
@@ -246,5 +253,6 @@ export function shapeUnits(read: readonly Unit[], model: PdfModel): Shaped {
     return turned(a, b) && alike && !endsBefore(a, b);
   }
   const { pitch, after } = spacing;
-  return { blocks, body, title, subtitle, headings, pitch, after, space, tables, lists, repeated };
+  const unsure = [...cells.values()].flatMap((t) => unsureOf(t, face));
+  return { blocks, body, title, subtitle, headings, pitch, after, space, tables, unsure, lists, repeated };
 }

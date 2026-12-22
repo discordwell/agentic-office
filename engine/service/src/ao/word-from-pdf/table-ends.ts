@@ -84,7 +84,7 @@ export function withRowsOver(units: readonly RawUnit[]): RawUnit[] {
     const rows = rowsAtTop(before.flatMap((o) => o.lines), u);
     if (rows.length === 0) return;
     taken = new Set([...taken, ...rows]);
-    out.push({ k: "table", kind: "table", page: next.page, lines: rows, tag: null, apart: new Map() });
+    out.push({ k: "table", kind: "table", page: next.page, lines: rows, tag: null, table: null, apart: new Map() });
   });
   return out;
 }

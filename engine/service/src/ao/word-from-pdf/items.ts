@@ -119,7 +119,7 @@ function cutUnit(u: LanedUnit, markers: ReadonlyMap<TextLine, Marker>, among: re
     else if (cur === undefined || back) out.push({ k: "text", lines: [line], marker: null });
     else cur.lines.push(line);
   });
-  return out.map((o) => ({ ...o, page: u.page, tag: u.tag, lane: u.lane, among: u.among, under: null }));
+  return out.map((o) => ({ ...o, page: u.page, tag: u.tag, table: u.table, lane: u.lane, among: u.among, under: null }));
 }
 
 /**
@@ -149,7 +149,7 @@ export function itemized(raw: readonly LanedUnit[]): Unit[] {
     for (const c of cut) {
       const start = c.lines[0]?.rect.x0 ?? 0;
       const under = c.k === "text" && item !== null && item.at - item.x0 > 4 && near(start, item.at) ? item : null;
-      out.push({ k: c.k, page: c.page, lines: c.lines, marker: c.marker, tag: c.tag, lane: c.lane, among: c.among, under });
+      out.push({ k: c.k, page: c.page, lines: c.lines, marker: c.marker, tag: c.tag, table: c.table, lane: c.lane, among: c.among, under });
       if (c.k === "item") item = c.marker;
       else if (under === null) item = null;
     }

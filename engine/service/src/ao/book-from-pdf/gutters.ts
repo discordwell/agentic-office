@@ -12,6 +12,17 @@ const isValue = (text: string): boolean => FIGURE.test(text.replace(/\s/gu, ""))
 /** Whether a line stands beside one with this baseline, not under it: nearer than two lines of one cell are set. */
 export const beside = (base: number, line: Pick<Row, "base" | "size">): boolean => line.base - base < 0.85 * line.size;
 
+/** Rows with those that stand beside one another as one: a cell of two lines beside a cell of one. */
+export function besideRows(rows: readonly Row[]): Row[] {
+  const out: Row[] = [];
+  for (const r of rows) {
+    const last = out.at(-1);
+    if (last === undefined || !beside(last.base, r)) out.push(r);
+    else out[out.length - 1] = { ...last, base: r.base, bottom: Math.max(last.bottom, r.bottom), words: [...last.words, ...r.words] };
+  }
+  return out;
+}
+
 /** The strips of a table that more than `few` rows' words stand in, left to right. */
 function strips(rows: readonly Row[], few: number): Span[] {
   const ends = rows.flatMap((r) => r.words.flatMap((w) => [{ x: w.x0, by: 1 }, { x: w.x1, by: -1 }])).sort((a, b) => a.x - b.x || b.by - a.by);
@@ -53,6 +64,9 @@ function apart(a: Span, b: Span, strip: readonly Span[], body: readonly Row[], h
   // A date's day and its month, a sign and its figure are one cell's words however far they stand.
   if (both.length > 0 && most((l, r) => dayOf(`${l} ${r}`) !== null || !/[\p{L}\p{N}]/u.test(l) || !/[\p{L}\p{N}]/u.test(r))) return false;
   if (b.x0 - a.x1 >= 0.8 * size) return true;
+  // The last word of one long cell stands alone beside a strip as well.
+  const held = (s: Span): number => body.filter((r) => within(r, s).length > 0).length;
+  if (Math.min(held(a), held(b)) < Math.min(2, body.length)) return false;
   const headed = (s: Span): boolean =>
     heads.some((r) =>
       r.words.some((w) => {

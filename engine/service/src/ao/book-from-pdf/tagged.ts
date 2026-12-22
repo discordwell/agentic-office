@@ -145,6 +145,8 @@ export function taggedTables(model: PdfModel, tree: StructTree | null, chars: re
         caption: (captions.get(table) ?? []).join(" "),
         lines: of,
         doubts,
+        across: false,
+        ruled: false,
       }),
     ];
   });

@@ -31,13 +31,21 @@ function gutterBy(unit: RawUnit, lines: readonly TextLine[]): number | null {
   return null;
 }
 
-/** A page's lines in parts read each by itself, top down and left to right: whole where the page is not set in columns. */
-export function sidesOf(lines: readonly TextLine[], units: readonly RawUnit[]): TextLine[][] {
+/** A page's lines in parts read each by itself: what runs across it, then each column of its text (`columns`: the one a line stands in), and each side of a paragraph that has other lines beside it. */
+export function sidesOf(lines: readonly TextLine[], units: readonly RawUnit[], columns: ReadonlyMap<TextLine, number>): TextLine[][] {
+  const at = [...new Set(lines.map((l) => columns.get(l) ?? -1))].sort((a, b) => a - b);
+  return at.map((c) => lines.filter((l) => (columns.get(l) ?? -1) === c)).flatMap((p) => parted(p, units));
+}
+
+/** Lines in parts, top down and left to right: whole where no paragraph has others beside it. */
+function parted(lines: readonly TextLine[], units: readonly RawUnit[]): TextLine[][] {
   for (const unit of units.filter(isProse)) {
     if (!unit.lines.every((l) => lines.includes(l))) continue;
     const x = gutterBy(unit, lines);
     if (x === null) continue;
-    const crosses = (l: TextLine): boolean => l.rect.x0 < x - 1 && l.rect.x1 > x + 1;
+    const over = (of: readonly TextLine[]): boolean => Math.min(...of.map((l) => l.rect.x0)) < x - 1 && Math.max(...of.map((l) => l.rect.x1)) > x + 1;
+    const across = new Set(units.flatMap((u) => (u.k === "table" && over(u.lines) ? u.lines : [])));
+    const crosses = (l: TextLine): boolean => across.has(l) || over([l]);
     const [top, bottom] = [Math.min(...unit.lines.map((l) => l.base)), Math.max(...unit.lines.map((l) => l.base))];
     const above = Math.max(-Infinity, ...lines.filter((l) => crosses(l) && l.base < top).map((l) => l.base));
     const below = Math.min(Infinity, ...lines.filter((l) => crosses(l) && l.base > bottom).map((l) => l.base));
@@ -48,7 +56,7 @@ export function sidesOf(lines: readonly TextLine[], units: readonly RawUnit[]): 
       beside.filter((l) => (l.rect.x0 + l.rect.x1) / 2 >= x),
       lines.filter((l) => l.base >= below),
     ];
-    if (parts.filter((p) => p.length > 0).length > 1) return parts.filter((p) => p.length > 0).flatMap((p) => sidesOf(p, units));
+    if (parts.filter((p) => p.length > 0).length > 1) return parts.filter((p) => p.length > 0).flatMap((p) => parted(p, units));
   }
   return [[...lines]];
 }
