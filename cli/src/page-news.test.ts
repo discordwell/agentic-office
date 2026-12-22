@@ -123,6 +123,23 @@ describe("a heading left at a page's foot", () => {
     }
   });
 
+  it("is named with the empty line under it that parts it from its text, without which it keeps with that text", async () => {
+    // Out goes the empty line, and the page may have the room for the heading and its first lines: none is sent over.
+    for (const [head, fix] of [
+      [para("Upkeep of the race", "Heading1"), "Without the empty line {empty} under it, the heading keeps with its text."],
+      [heading("Upkeep of the race"), "[keep with next] on {head}, without the empty line {empty} under it, keeps the heading with its text."],
+    ] as const) {
+      const file = wordFile("Mill.docx", `${paras(A)}${head}<w:p/>${paras(B)}`);
+      const said = await told(file, [[...withNew(A), "Upkeep of the race"], B], [A, ["Upkeep of the race", ...B]]);
+      const own = anchorOf(file, "Upkeep of the race");
+      const lines = bodyLines(file);
+      const empty = lines[lines.findIndex((l) => l.includes(own)) + 1]?.slice(1, 7) ?? "";
+      expect(said.news).toEqual([
+        `page 1: its last line is the heading {${own}} "Upkeep of the race", and the text under it starts page 2. ${fix.replace("{head}", `{${own}}`).replace("{empty}", `{${empty}}`)}`,
+      ]);
+    }
+  });
+
   it("is not named where the one short line under it is all its text, before the next heading", async () => {
     const parts = [1, 2, 3, 4, 5, 6].map((k) => [`Place ${k}`, `Loft ${10 * k}`]);
     const file = wordFile("Mill.docx", paras(A) + parts.map(([h = "", t = ""]) => heading(h) + paras([t])).join(""));

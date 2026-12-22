@@ -85,13 +85,17 @@ function footSaid(laid: Laid, e: PageEnd, i: number, foot: Foot, next: boolean):
   const [are, it, its] = one ? ["line is", "it", "its"] : ["lines are", "them", "their"];
   const starts = next ? `the next heading, ${named(laid, i + 1, e.next)},` : `the text under ${it}`;
   const empty = `the empty ${under.length === 1 ? "line" : "lines"} ${under.map((k) => nameOf(lines, k)).join(", ")} under ${it}`;
-  const there = `there with ${next ? "it" : `${its} text`}`;
+  const [text, them] = [next ? "it" : `${its} text`, one ? "the heading" : "them"];
+  const keep = `[keep with next] on ${loose.join(", ")}`;
   return {
     seen: `its last ${are} ${footNamed(laid, i, foot)}, and ${starts} starts page ${e.page + 1}`,
+    // An empty line taken out leaves room, in which the text may come to the heading: it is not said to go over.
     fix:
-      loose.length === 0
-        ? `Without ${empty}, ${one ? "the heading goes" : "they go"} ${there}`
-        : `[keep with next] on ${loose.join(", ")}${under.length === 0 ? "" : `, without ${empty},`} takes ${one ? "the heading" : "them"} ${there}`,
+      under.length === 0
+        ? `${keep} takes ${them} there with ${text}`
+        : loose.length === 0
+          ? `Without ${empty}, ${one ? "the heading keeps" : "they keep"} with ${text}`
+          : `${keep}, without ${empty}, keeps ${them} with ${text}`,
   };
 }
 
