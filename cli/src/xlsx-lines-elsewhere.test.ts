@@ -75,9 +75,9 @@ describe("a line typed in a sheet's file that goes elsewhere", () => {
     expect(now(file, "sheets/Punts.md")).toMatch(/^1 \| Punt \| Thwarts \| Strakes$/mu);
   });
 
-  it("says that cells between bars after one cell's address are that cell's text", async () => {
-    const { text } = await typed("sheets/Punts.md", "A6: Dory | 3 | 15");
-    expect(text).toContain("cells side by side are a row's line, `6 | Dory | 3 | 15`");
+  it("says that cells between bars after a ' are one cell's text", async () => {
+    const { text } = await typed("sheets/Punts.md", "A6: 'Dory | 3 | 15");
+    expect(text).toContain("cells side by side are a row's line, `6 | 'Dory | 3 | 15`");
   });
 });
 
