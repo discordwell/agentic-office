@@ -122,7 +122,7 @@ const sorted = (problems: readonly Problem[], asks: boolean): Pick<FolderDiff, "
 /**
  * `refused`: why each file refused whole is (heads.ts); `copied`: the cells its new cells copy, `pieces` the pieces
  * its new pieces' lines are copied from (repeats.ts); `later`: a save's later pass, which goes on from what the one
- * before it wrote.
+ * before it wrote, `copies` the slides that one copied.
  */
 export function folderDiff(
   base: DeckBase,
@@ -131,6 +131,7 @@ export function folderDiff(
   copied: CopiedCells = new Map(),
   later = false,
   pieces: CopiedPieces = new Map(),
+  copies?: ReadonlySet<string>,
 ): FolderDiff {
   const problems: Problem[] = [];
   const known = knownOf(base, files.get("deck.md"));
@@ -140,7 +141,7 @@ export function folderDiff(
         [s.file, { slide: s.anchor, doc: parseSlide(base.files[s.file] ?? "", known) }] as const,
     ),
   );
-  const read = slidesNow(base, files, refused, problems);
+  const read = slidesNow(base, files, refused, problems, copies);
   // A refused file of no slide's makes none; what stands on it still stands.
   const now = read.filter((x) => x.slide !== null || !x.refused);
   const kept = new Set(now.flatMap((x) => (x.slide === null ? [] : [x.slide.anchor])));

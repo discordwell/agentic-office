@@ -16,6 +16,7 @@ import { firstLookLines } from "./starter-look.ts";
 import { figuresTold } from "./box-move.ts";
 import { ownTold } from "./own-looks.ts";
 import { bandLines, spaceOnce } from "./bands.ts";
+import { saysUntitled } from "./blank-fields.ts";
 import { boxesNoted, ledBy, ledLines } from "./arrows-led.ts";
 import type { Noted } from "./change.ts";
 import { chartFitLines } from "./chart-fit.ts";
@@ -77,6 +78,8 @@ export function told(
     readonly touched: ReadonlySet<string>;
     /** The new slides whose copied pieces a later pass puts there: their empty space is not told yet. */
     readonly filling: ReadonlySet<string>;
+    /** The slides no person has seen yet, whose missing titles the save's last line says. */
+    readonly fresh: ReadonlySet<string>;
     readonly respelled: readonly Respelled[];
     /** The agent's files as the save read them. */
     readonly mine: ReadonlyMap<string, string>;
@@ -103,7 +106,8 @@ export function told(
     ),
     heldAtOpen(p),
   );
-  const once = spaceOnce(x.failed.length > 0 ? [] : [...faintByTheme(base, layout), ...onPieces], bands);
+  const said = onPieces.filter((f) => !saysUntitled(f.line, layout.base, x.fresh));
+  const once = spaceOnce(x.failed.length > 0 ? [] : [...faintByTheme(base, layout), ...said], bands);
   // After a new slide size, the pieces the layouts refit are the size's lines' to name.
   const sized = x.failed.length > 0 ? [] : sizedLines(base, layout, sent.written);
   const now = (f: string): string => textIn(p, f);

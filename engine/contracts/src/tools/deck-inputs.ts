@@ -112,6 +112,8 @@ export interface DeckSlidesInput {
     readonly links?: "remove";
     readonly master?: string;
     readonly fill?: DeckFill;
+    /** The layout's placeholders an added slide is made without, by name. */
+    readonly leave?: readonly string[];
     readonly replace?: readonly { readonly expect: string; readonly replace: string }[];
     readonly put?: Readonly<Record<string, string>>;
     /**
@@ -309,6 +311,7 @@ export const DeckSlidesInputSchema: Schema<DeckSlidesInput> = z.strictObject({
           z.union([z.string(), z.array(fillItem), DeckFillTableSchema, ChartFillSchema]),
         ),
       ),
+      leave: opt(z.array(z.string())),
       replace: opt(z.array(z.strictObject({ expect: z.string(), replace: z.string() }))),
       put: opt(z.record(z.string(), z.string())),
       placeholder: opt(z.string()),

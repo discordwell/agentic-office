@@ -374,6 +374,7 @@ const SlideOpSchemas = [
     ),
     notes: z.nullable(z.string()),
     section: opt(z.string()),
+    leave: opt(z.array(z.string())),
   }),
   z.strictObject({
     op: z.literal("duplicate_slide"),

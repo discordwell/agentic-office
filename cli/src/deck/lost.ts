@@ -1,12 +1,14 @@
 // What a save took out of the file that the agent's folder still holds: words a paragraph, a one-line piece or a cell
 // held in the file before the save and holds nowhere in it after, whatever their marks, and a placeholder that held
-// something on a slide before and is gone after, each where a line of the folder still holds or names it (an empty
-// one, which new pieces may take the place of, holds nothing to lose). Such a save wrote one part of an edit and not
-// another (a deletion beside a refused line that was to hold its words): its receipt names each, never that no fault
-// is left. A footer's line whose words deck.md's `footer:` changed in the save is no such line: the file laid out anew
-// gives it the new words. Nor is a slide number's that deck.md's `slide numbers: off` takes away.
+// something on a slide before and is gone after, each where a line of the folder still holds or names it. An empty one,
+// which new pieces may take the place of, holds nothing to lose, and a line left empty asks for no place of its own.
+// Such a save wrote one part of an edit and not another (a deletion beside a refused line that was to hold its words):
+// its receipt names each, never that no fault is left. A footer's line whose words deck.md's `footer:` changed in the
+// save is no such line: the file laid out anew gives it the new words. Nor is a slide number's that deck.md's
+// `slide numbers: off` takes away.
 import { matchText } from "@agentic-office/contracts/marks";
 import { allPieces, parseSlide, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
+import { isBlank } from "./blank-fields.ts";
 import { q } from "./change.ts";
 import { footerWords, numbersSet } from "./diff-props.ts";
 import { knownOf, type DeckBase } from "./folder.ts";
@@ -93,7 +95,7 @@ export function lostIn(
           .filter((w) => was.has(plain(w.text)) && !is.has(plain(w.text)))
           .map((w) => `- ${file} line ${w.line}: ${q(w.text)}`),
         ...doc.pieces
-          .filter((p) => p.anchor !== null && held.has(nameOf(p.label)) && !holds.has(nameOf(p.label)))
+          .filter((p) => p.anchor !== null && !isBlank(p, [...places]) && held.has(nameOf(p.label)) && !holds.has(nameOf(p.label)))
           .map((p) => `- ${file} line ${p.line}: the slide's ${nameOf(p.label)} placeholder`),
       ];
     });

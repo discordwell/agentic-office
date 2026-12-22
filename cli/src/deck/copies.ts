@@ -3,6 +3,9 @@
 // is laid onto the new slide's (copy-asks.ts): the duplicate keeps every unit in order, so the original's anchors map
 // one for one onto the new slide's, and a second pass of the same save writes what the copy still asks. The original
 // may show a piece's one paragraph on a line of its own where the new slide shows its words on the piece's line.
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { Paths } from "@agentic-office/host/state";
 import { parseSlide, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { copyAsks } from "./copy-asks.ts";
 import { onlyWords } from "./copy.ts";
@@ -112,6 +115,19 @@ export function copiedOnto(
     answered.add(file);
   }
   return { texts, answered, unmapped };
+}
+
+/** Each copied slide's file laid onto its new slide's, written into the folder for the save's second pass. */
+export function layCopies(
+  p: Paths,
+  mine: ReadonlyMap<string, string>,
+  base: DeckBase,
+  layout: Layout,
+  made: ReadonlyMap<string, string>,
+): CopiedOnto {
+  const onto = copiedOnto(mine, base, layout, made);
+  for (const [path, text] of onto.texts) writeFileSync(join(p.folder, path), text);
+  return onto;
 }
 
 /** What a save's next pass writes: the files it reads alone, the copied slides' among them, and its receipt's head. */

@@ -424,6 +424,8 @@ export type SlideOp =
       >;
       readonly notes: string | null;
       readonly section?: string;
+      /** The placeholders of the layout the slide is made without, by name. */
+      readonly leave?: readonly string[];
     }
   | {
       readonly op: "duplicate_slide";

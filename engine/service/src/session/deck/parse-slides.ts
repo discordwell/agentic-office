@@ -196,6 +196,7 @@ function slideOp(k: ParseKit, o: SlideItem, i: number, prior: AnchorId | "start"
       ),
       notes: o.notes ?? null,
       ...(o.section === undefined ? {} : { section: o.section }),
+      ...(o.leave === undefined ? {} : { leave: o.leave }),
     };
   return namedSlideOp(k, o, i, verb);
 }

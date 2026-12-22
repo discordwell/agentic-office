@@ -1,6 +1,7 @@
 // The agent's slide files as the save reads them, in name order, which is the deck's: each with the slide its head line
 // names, or a new slide's, or a second file of a slide, which is a copy of it (copy.ts).
 import { parseSlide, type SlideDoc } from "@agentic-office/service/ao/deck";
+import { withoutBlank } from "./blank-fields.ts";
 import type { Problem } from "./change.ts";
 import { knownOf, type DeckBase, type SlideBase } from "./folder.ts";
 import { namedFor } from "./heads.ts";
@@ -18,12 +19,13 @@ export interface Now {
   readonly refused: boolean;
 }
 
-/** The slide files now, in name order, each with the base slide its head names. */
+/** The slide files now, in name order, each with the base slide its head names; `copies`: those a pass before copied. */
 export function slidesNow(
   base: DeckBase,
   files: ReadonlyMap<string, string>,
   refused: ReadonlyMap<string, string>,
   problems: Problem[],
+  copies: ReadonlySet<string> = new Set(),
 ): Now[] {
   const known = knownOf(base, files.get("deck.md"));
   const byAnchor = new Map(base.slides.map((s) => [s.anchor, s] as const));
@@ -49,7 +51,8 @@ export function slidesNow(
     // The slide's number, date or footer written again with no anchor is its own (placeholders.ts comesBack).
     const own = slide === null ? null : parseSlide(base.files[slide.file] ?? "", known);
     const back = own === null ? text : comesBack(text, read, own, base.footers);
-    const doc = back === text ? read : parseSlide(back, known, base.layouts);
+    const typed = back === text ? read : parseSlide(back, known, base.layouts);
+    const doc = own === null || seen.has(a ?? "") ? typed : withoutBlank(own, typed, base.layouts[slide?.layout ?? ""] ?? [], copies.has(file));
     const mixed = refused.get(file);
     if (mixed !== undefined) {
       // A slide whose own file this is stays too (diff-deck.ts).

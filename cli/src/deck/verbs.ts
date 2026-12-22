@@ -37,7 +37,8 @@ import { withStrays } from "../astray.ts";
 import { withScratchNote } from "../working.ts";
 import { asRead } from "./as-read.ts";
 import type { At } from "./change.ts";
-import { copiedOnto, nextOf, NO_COPIES, type CopiedOnto, type Next } from "./copies.ts";
+import { freshSlides, untitledLine } from "./blank-fields.ts";
+import { layCopies, nextOf, NO_COPIES, type Next } from "./copies.ts";
 import { copyLines } from "./copy-lines.ts";
 import { folderDiff, type FolderDiff } from "./diff-deck.ts";
 import { goneSlides } from "./gone.ts";
@@ -95,6 +96,8 @@ type Pass = Said & {
   readonly cut?: ReadonlySet<string>;
   /** Each line this pass or one before it left out, with why. */
   readonly told?: ReadonlySet<string>;
+  /** The slides the save made, or was the first to fill (blank-fields.ts). */
+  readonly fresh?: ReadonlySet<string>;
 };
 const once = (exit: Said["exit"], text: string): Pass => ({
   exit,
@@ -238,7 +241,7 @@ async function saved(
     return once(0, `Nothing to save: no file of ${p.folder}/ differs from ${p.name}.`);
   const cut = prev?.cut ?? cutFrom(base, folderNow(p));
   const { mine, noted, refused, whole, copied: cells, pieces } = asRead(base, folderNow(p), only, cut);
-  const diff = folderDiff(base, mine, refused, cells, only !== null, pieces);
+  const diff = folderDiff(base, mine, refused, cells, only !== null, pieces, prev?.again?.slides);
   const holds = heldBy(diff.problems);
   const ports = aoPorts(env, foldersOf(p), limit, undefined, p);
   try {
@@ -319,6 +322,7 @@ async function saved(
       (only?.has(at.file) ?? true) && prev?.told?.has(`${lineAt(at)}|${why}`) !== true;
     const leftOut = [...diff.problems.filter((q) => !later.includes(q)), ...done.refused.map((r) => ({ at: r.change.at, why: r.why }))];
     const standing = standingIn(p, base, layout.base);
+    const fresh = freshSlides(base, layout.base, prev?.fresh);
     const receipt = told(p, base, layout, { ...diff, problems: problems.filter((q) => own(q.at, q.why)) }, {
       sent: { ...done, refused: done.refused.filter((r) => own(r.change.at, r.why)) },
       env,
@@ -326,6 +330,7 @@ async function saved(
       unconfirmed,
       touched,
       filling,
+      fresh,
       respelled,
       mine,
       copies: prev?.again?.slides ?? null,
@@ -364,7 +369,8 @@ async function saved(
       text,
       drawn: drawn.drawn,
       again: nextOf(onto, copied.again, laid.again, new Set([...filling].flatMap(fileOf))),
-      open: stillOpen(last, receipt.flagged, lostIn(base, mine, layout.base)),
+      open: [...stillOpen(last, receipt.flagged, lostIn(base, mine, layout.base)), ...untitledLine(layout, fresh)],
+      fresh,
       left: deckLeft(last, layout.base),
       wrote,
       cut,
@@ -373,19 +379,6 @@ async function saved(
   } finally {
     await ports.close();
   }
-}
-
-/** Each copied slide's file laid onto its new slide's, written into the folder for the save's second pass. */
-function layCopies(
-  p: Paths,
-  mine: ReadonlyMap<string, string>,
-  base: DeckBase,
-  layout: Layout,
-  made: ReadonlyMap<string, string>,
-): CopiedOnto {
-  const onto = copiedOnto(mine, base, layout, made);
-  for (const [path, text] of onto.texts) writeFileSync(join(p.folder, path), text);
-  return onto;
 }
 
 export async function deckClose(

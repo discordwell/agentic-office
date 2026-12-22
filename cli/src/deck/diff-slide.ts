@@ -69,7 +69,8 @@ function deletions(c: SlideCtx, base: SlideDoc): Change[] {
         out.push({
           ...change(
             { file: c.file, line: p.line },
-            `{${a}} ${p.label} deleted`,
+            // A line still there with nothing after it is a place left empty (blank-fields.ts).
+            `{${a}} ${p.label} ${c.lines.some((l) => l.startsWith(`{${a}} `)) ? "left out, as it is empty" : "deleted"}`,
             "doc.delete",
             { anchor: a, expect: c.names.get(a) ?? p.label },
             [a],

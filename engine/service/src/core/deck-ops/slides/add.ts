@@ -130,7 +130,7 @@ function footFill(op: Add, types: readonly (string | undefined)[]): { readonly o
   return { op: { ...op, fill: Object.fromEntries(fill) }, words };
 }
 
-/** The fill's keys checked against the layout's placeholder names. */
+/** The fill's keys, and the names of the placeholders the slide is made without, checked against the layout's placeholder names. */
 function fillProblem(
   op: Add,
   layout: { name: string; placeholders: readonly PlaceholderModel[] },
@@ -138,7 +138,7 @@ function fillProblem(
   const names = layout.placeholders
     .filter((p) => !FOOTERS.has(p.type))
     .map((p) => p.name as string);
-  for (const key of Object.keys(op.fill))
+  for (const key of [...Object.keys(op.fill), ...(op.leave ?? [])])
     if (!names.some((n) => fold(n) === fold(key)))
       return { code: "placeholder_not_found", layout: layout.name, name: key, placeholders: names };
   return null;
@@ -252,9 +252,11 @@ export function addSlide(chain: SlideChain, op: Add, id: OpId): RefusalReason | 
         p.source === "habit",
     )?.box ?? null;
   const part = nextPartName(chain.state.doc, "/ppt/slides/", "slide", "xml", chain.used());
+  const left = new Set((op.leave ?? []).map(fold));
   const xml = newSlideXml({
     layoutTokens: plan.tokens(layout.part),
     layout,
+    leaves: (ph) => left.has(fold(ph.name)),
     lang: langOf(chain, n ?? prev),
     habit,
     carried: from,

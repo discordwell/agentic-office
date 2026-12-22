@@ -1,6 +1,7 @@
 // A new slide's file: its head names a layout, each top-level line a placeholder of it, and the notes follow. It maps to
 // one deck.slides add with its fill; pieces, shapes and blocks that are no placeholder's follow once it has its anchor.
 import { plainOf, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
+import { isBlank, leftOut } from "./blank-fields.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { blockLines, newBlocks, shapesOps } from "./blocks.ts";
 import { COMES, comesAsked, footMade, shownWith, type Placing, type Shown } from "./comes.ts";
@@ -12,6 +13,7 @@ import { unknownParts } from "./line-says.ts";
 import { misplaced } from "./misplaced.ts";
 import { behindAt, pieceKey, placeFacts, withFacts, type Grounded } from "./new-piece.ts";
 import { kindNamed, namesShape } from "./new-shape.ts";
+import { comesSaid, foreignSaid, leftOutSaid, wordsSaid, type Unanchored } from "./new-slide-said.ts";
 import { tableColours, tableFacts } from "./new-table.ts";
 import { formLine, wordsAlone } from "./placeholder-form.ts";
 import { inLineOrder } from "./stacking.ts";
@@ -142,41 +144,6 @@ function notNew(p: PieceNode, foreign: boolean, layout: string, base: Placing): 
     : `${anchor} is a piece of another slide: a new slide takes its placeholders' words and new pieces, not a copy of a chart or of another slide's placeholder`;
 }
 
-/** A line whose anchor the deck does not have, read as new: its anchor, and whether its box gave way to its layout's. */
-interface Unanchored {
-  readonly anchor: string;
-  readonly placed: boolean;
-}
-
-/** The add's words for the lines whose anchors the deck does not have, read as new pieces without them; "" for none. */
-function foreignSaid(lines: readonly Unanchored[]): string {
-  if (lines.length === 0) return "";
-  const list = lines.map((x) => `{${x.anchor}}`);
-  const named =
-    list.length === 1 ? list[0] : `${list.slice(0, -1).join(", ")} and ${list.at(-1) ?? ""}`;
-  const [is, read, them] =
-    list.length === 1
-      ? ["is no anchor", "its line is", "it"]
-      : ["are no anchors", "their lines are", "them"];
-  const placed = lines.some((x) => x.placed) ? ", a placeholder in its layout's place" : "";
-  return `; ${named} ${is} of this deck: ${read} read as new pieces without ${them}${placed}`;
-}
-
-/** The add's words for the number, date and footer lines that ask what the slide gets with its layout; "" for none. */
-function comesSaid(lines: readonly string[]): string {
-  const names = [...new Set(lines)];
-  if (names.length === 0) return "";
-  const one = names.length === 1;
-  const list = one ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
-  return `; its ${list} ${one ? "comes" : "come"} with the layout, ${one ? "its line" : "their lines"} now the slide's own`;
-}
-
-/** The add's words for the date and footer whose words its lines give; "" for none. */
-const wordsSaid = (fill: Readonly<Record<string, FillValue>>): string =>
-  ["date", "footer"]
-    .flatMap((n) => (typeof fill[n] === "string" ? [`; its ${n} ${q(fill[n])}`] : []))
-    .join("");
-
 /**
  * A new slide's lines: its placeholders' fill, the pieces blocks that go with its content, its other new pieces, and
  * the number, date and footer it gets that its lines ask.
@@ -260,6 +227,7 @@ function linesOf(
       });
       continue;
     }
+    if (isBlank(p, places)) continue;
     const f = fillOf(p, file, problems);
     if (f !== null && "pieces" in f) {
       out.pieces.push(f.pieces);
@@ -351,6 +319,7 @@ export function newSlide(
   const { fill, worded, charted, coloured, pieces, others, unanchored, comes, foot } = linesOf(file, doc, layout, base, problems);
   const notes = (doc.notes?.paras ?? []).map((x) => x.text).join("\n");
   const title = typeof fill.title === "string" ? fill.title : null;
+  const leave = leftOut(doc, places);
   // Its section is set with the deck's others once every slide is in place (sections.ts).
   const named = title === null ? "" : `: ${q(title)}`;
   const filled = [
@@ -361,9 +330,9 @@ export function newSlide(
   const fills = filled.flatMap((x) => x.fills);
   const added = change(
     at,
-    `slide added from layout "${layout}"${named}${where}${foreignSaid(unanchored)}${comesSaid(comes)}${wordsSaid(fill)}`,
+    `slide added from layout "${layout}"${named}${where}${foreignSaid(unanchored)}${comesSaid(comes)}${wordsSaid(fill)}${leftOutSaid(leave)}`,
     "deck.slides",
-    { add: layout, fill, ...(notes === "" ? {} : { notes }) },
+    { add: layout, fill, ...(leave.length === 0 ? {} : { leave }), ...(notes === "" ? {} : { notes }) },
     [],
     token,
   );

@@ -42,6 +42,8 @@ export interface NewSlideInput {
   /** The layout's part tokens, for its placeholders' names and p:ph attributes. */
   readonly layoutTokens: XmlTokens;
   readonly layout: LayoutModel;
+  /** Whether the slide is made without this placeholder of the layout. */
+  readonly leaves?: (ph: PlaceholderModel) => boolean;
   readonly lang: string;
   /** A habit's box for a placeholder, else null. */
   readonly habit: (ph: PlaceholderModel) => Box | null;
@@ -209,7 +211,7 @@ export function newSlideXml(i: NewSlideInput): string {
   let id = 2;
   const pieces: string[] = [];
   for (const ph of i.layout.placeholders)
-    if (!FOOTERS.has(ph.type)) pieces.push(placeholderXml(i, ph, id++));
+    if (!FOOTERS.has(ph.type) && i.leaves?.(ph) !== true) pieces.push(placeholderXml(i, ph, id++));
   for (const c of i.carried) pieces.push(carriedXml(c, id++, i));
   for (const ph of i.made) {
     const words = ph.type === "ftr" && typeof i.footer === "string" ? escapeText(i.footer) : null;
