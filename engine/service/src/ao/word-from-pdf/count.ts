@@ -192,15 +192,16 @@ export function lostWords(count: Count, file: Uint8Array, numbers: readonly stri
   const held = [...inFile.body, ...[...count.bullets, ...numbers].flatMap(wordsIn)];
   const missing = without(words, held);
   const parted = partedIn(missing, inFile.body);
-  // One word on the page may be two in the file, or two one: a word a line's end cuts, a figure and its raised mark.
+  // One word on the page may be two in the file, or two one: a word a line's end cuts, its hyphen there or not, a figure
+  // and its raised mark.
   let spare = without(held, words).join("");
   const lost = missing
     .sort((a, b) => b.length - a.length)
     .filter((w) => {
       if (parted.has(w)) return true;
-      const at = spare.indexOf(w);
-      if (at >= 0) spare = `${spare.slice(0, at)}\u0000${spare.slice(at + w.length)}`;
-      return at < 0;
+      const as = [w, w.replace(/(\p{L})-$/u, "$1")].find((x) => spare.includes(x));
+      if (as !== undefined) spare = spare.replace(as, () => "\u0000");
+      return as === undefined;
     });
   return lostPlaces(asked, held, lost).flatMap((k) => {
     const word = asked[k];

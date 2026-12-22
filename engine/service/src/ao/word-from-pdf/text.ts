@@ -1,13 +1,12 @@
-// A unit's words as inline tokens, and the faces its spans are drawn in. A paragraph's lines join with one space; a
-// line that ends in a hyphen before a word in lower case joins it with no space, the hyphen kept (a hard one is the
-// word's own: "north-east"), and one the PDF draws as a soft hyphen is taken off. Words set bold or italic against
-// their unit's own face keep that mark.
+// A unit's words as inline tokens, and the faces its spans are drawn in. A paragraph's lines join with one space, or
+// with none after a hyphen or a dash at a line's end (seams.ts). Words set bold or italic against their unit's own
+// face keep that mark.
 import type { InlineToken, Mark } from "@agentic-office/contracts";
 import type { PdfModel, TextLine, TextSpan } from "../../core/pdf/read/index.ts";
+import { leftOpen, seamOf } from "./seams.ts";
 import type { Face } from "./types.ts";
 
 const ITALIC = /italic|oblique/iu;
-const SOFT_HYPHEN = "\u00ad";
 
 /** A font's family from its PDF name, its subset prefix and its weight or slant after "-" or "," left out. */
 export function familyOf(baseFont: string): string {
@@ -130,7 +129,7 @@ export function plainText(tokens: readonly InlineToken[]): string {
   return tokens.map((t) => (t.t === "text" ? t.text : "")).join("");
 }
 
-/** Tokens `b` after `a` as one paragraph's words: a space between, or none after a hyphen that breaks a word. */
+/** Tokens `b` after `a` as one paragraph's words: a space between, or none after a hyphen or a dash (seams.ts). */
 export function joined(a: readonly InlineToken[], b: readonly InlineToken[]): InlineToken[] {
   const head = trimmed(a);
   const tail = trimmed(b);
@@ -138,13 +137,10 @@ export function joined(a: readonly InlineToken[], b: readonly InlineToken[]): In
   const next = plainText(tail);
   if (end === "") return tail;
   if (next === "") return head;
+  const seam = seamOf(end, next);
   const out = new Tokens();
-  for (const t of head) if (t.t === "text") out.push(t.text, t.marks);
-  const last = out.out.at(-1);
-  const lower = /^\p{Ll}/u.test(next);
-  if (last?.t === "text" && last.text.endsWith(SOFT_HYPHEN) && lower)
-    out.out[out.out.length - 1] = { ...last, text: last.text.slice(0, -1) };
-  else if (!(/\p{L}-$/u.test(end) && lower)) out.push(" ", []);
+  for (const t of seam === "open" ? leftOpen(head) : head) if (t.t === "text") out.push(t.text, t.marks);
+  if (seam === "apart") out.push(" ", []);
   for (const t of tail) if (t.t === "text") out.push(t.text, t.marks);
   return out.out;
 }

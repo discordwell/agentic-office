@@ -164,6 +164,15 @@ function typedSaid({ words, unplaced }: NotCarried["typed"]): string[] {
   ];
 }
 
+/** Words a line's end parts whose hyphen the PDF does not settle. */
+function hyphenedSaid(words: NotCarried["hyphened"]): string[] {
+  if (words.length === 0) return [];
+  const one = words.length === 1;
+  return [
+    `${plural(words.length, "word")} that a line's end parts in the PDF ${one ? "stands" : "stand"} nowhere else in it to show whether the hyphen there is the word's own. The Word file has ${one ? "it" : "them"} so, by ao's judgement, for you to check: ${placesSaid(words)}.`,
+  ];
+}
+
 /** Words by page, each quoted, and where the ones past NAMED stand. */
 export function placesSaid(words: readonly OnPage[]): string {
   const shown = words.slice(0, NAMED);
@@ -258,6 +267,7 @@ export function saidOf(
     ...runningSaid(not),
     ...aslantSaid(not.aslant),
     ...letterlessSaid(not.letterless),
+    ...hyphenedSaid(not.hyphened),
     ...unseenSaid(not.unseen),
     ...besideSaid(not.notes, not.attachments),
     ...(not.pictures.length === 0 ? [] : [`The pictures on ${pagesWords(not.pictures)} are not in the Word file.`]),

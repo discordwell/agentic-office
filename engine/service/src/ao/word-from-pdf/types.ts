@@ -198,6 +198,8 @@ export interface NotCarried {
   readonly aslant: readonly { readonly page: number; readonly text: string }[];
   /** Where a page draws signs it gives no letter for, by the words before them ("" for none). */
   readonly letterless: readonly { readonly page: number; readonly text: string }[];
+  /** Words a line's end parts that stand nowhere else in the PDF, as the file has them: whole, or with their hyphen. */
+  readonly hyphened: readonly { readonly page: number; readonly text: string }[];
   /** Pages with nothing on them, which the Word file has no page for. */
   readonly blank: readonly number[];
   /** Pages that are scans with a text layer under them, whose words are the layer's. */

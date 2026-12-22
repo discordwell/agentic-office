@@ -20,6 +20,7 @@ import { printedWords, type Count, type OnPage } from "./count.ts";
 import { inReadingOrder } from "./direction.ts";
 import { withValues } from "./fields.ts";
 import { headsOf } from "./head-lines.ts";
+import { settled } from "./hyphens.ts";
 import { picturePages, placesOf } from "./pictures.ts";
 import { lettered } from "./letterless.ts";
 import { pageUnits, type Unit } from "./read.ts";
@@ -134,8 +135,9 @@ export function wordFromPdf(
   const pages = model.pages.length;
   if (units.length === 0) return { ok: false, why: noWords(names.source, pages, scans.length, boxes.unplaced) };
   const shaped = shapeUnits(units, model);
+  const whole = settled(shaped.blocks);
   const strands = strandsOf(running, model);
-  const { blocks, sections } = sectioned(model, units, shaped.blocks, strands, mirrored);
+  const { blocks, sections } = sectioned(model, units, whole.blocks, strands, mirrored);
   const carried = carriedIn(running, strands, sections, pages);
   const setup = sections.at(-1)?.setup ?? sections[0].setup;
   const looks = new Map<string, StyleLook>();
@@ -156,6 +158,7 @@ export function wordFromPdf(
     ...carried.left,
     form,
     ...apart,
+    hyphened: whole.judged,
     typed: boxes,
     blank: model.pages.flatMap((p, k) => (p.blank ? [k + 1] : [])),
     layered: model.pages.flatMap((p, k) => (p.text === "ocr_layer" ? [k + 1] : [])),
