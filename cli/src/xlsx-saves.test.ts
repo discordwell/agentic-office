@@ -131,7 +131,7 @@ describe("a workbook folder's save", () => {
     ]);
     const saved = await runAo(["save", file], NO_RENDERER);
     expect(saved.exit).toBe(1);
-    expect(saved.text).toMatch(/E2 \(empty\) → =SORT\(B2:B4\): not written, since .*spills/u);
+    expect(saved.text).toMatch(/E2 \(empty\) → =SORT\(B2:B4\): not written, since its answer fills several cells/u);
     expect(saved.text).not.toMatch(/E1 \(empty\) → Checked: not written/u);
     const again = await reopened(file, "sheets/Assumptions.md");
     expect(again).toContain("E1: Checked");

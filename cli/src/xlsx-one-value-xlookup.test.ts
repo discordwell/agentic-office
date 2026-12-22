@@ -1,6 +1,6 @@
 // An XLOOKUP or XMATCH that gives one value is written as any other formula, with the prefix Excel's files have and the
-// value Excel shows; one that gives several cells, or that searches a list it works out, is refused with the form of
-// INDEX to write in its place, which is written.
+// value Excel shows, one that searches a list it works out as an array formula; one that gives several cells is refused
+// with the form of INDEX to write in its place, which is written.
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -82,7 +82,6 @@ describe("a lookup of several values, or in a list it works out", () => {
     ["several columns to another lookup", 'XLOOKUP("plot",B1:C1,XLOOKUP("maple",A2:A5,B2:C5))', "XLOOKUP give several cells"],
     ["a range from one to another", 'SUM(XLOOKUP("beech",A2:A5,B2:B5):XLOOKUP("maple",A2:A5,B2:B5))', "XLOOKUP give several cells"],
     ["several values looked for", "XLOOKUP(D2:D3,A2:A5,B2:B5)", "several values at once"],
-    ["a list worked out", 'XLOOKUP(1,(A2:A5="beech")*(B2:B5>40),C2:C5)', "a list that is no range of cells"],
     ["ranges of two lengths", 'XLOOKUP("maple",A2:A5,B2:B9)', "not as long as the one it searches"],
     ["a list of two columns", 'XMATCH("maple",A2:B5)', "more than one column"],
   ])("is refused, and named with what to write: %s", async (_, formula, why) => {
@@ -92,6 +91,11 @@ describe("a lookup of several values, or in a list it works out", () => {
     expect(line).toContain(why);
     expect(line).toMatch(/XLOOKUP/u);
     expect(line).toMatch(/=(?:INDEX|XLOOKUP)\(/u);
+  });
+
+  it("is written with its value where the list it works out is as long as the one it gives from", async () => {
+    const { values, receipt } = await typedFormulas(WOODS, ['XLOOKUP(1,(A2:A5="beech")*(B2:B5>40),C2:C5)']);
+    expect(values, receipt).toEqual(["south"]);
   });
 
   it("the forms of INDEX named there are written with their values", async () => {

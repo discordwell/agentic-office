@@ -66,7 +66,7 @@ describe("a formula naming a sheet the book lacks", () => {
     writeFileSync(formatPath(file), `${readFileSync(formatPath(file), "utf8")}C3:D4: number #,##0.0\n`);
     const text = (await runAo(["save", file], NO_RENDERER)).text;
     expect(text).not.toMatch(/changed under this line|an earlier write of this save/u);
-    expect(text).toMatch(/C3 \(empty\) → =SEQUENCE\(2\): not written, since ao writes no formula that spills/u);
+    expect(text).toMatch(/C3 \(empty\) → =SEQUENCE\(2\): not written, since its answer fills several cells/u);
     expect(text).toMatch(/D3 \(empty\) → =NOSUCHFN\(1\): not written, since Excel has no function NOSUCHFN/u);
     expect(saved(file, ["C3", "C4", "D3", "D4"])).toEqual([
       " [#,##0.0]",
