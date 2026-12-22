@@ -24,7 +24,7 @@ export const cellLead = (text: string): RegExpExecArray | null => unlessSpan(CEL
 const OWN = [...MARK_WORDS, "size", "centered", "justified", "left-aligned", "right-aligned"].join("|");
 /** A font's name with a look word in it, "bold" of "bold 14 pt" and "Georgia bold" of "Georgia bold 14 pt", is no font's. */
 const MIXED = new RegExp(`(?:^|\\s)(?:${OWN})(?=\\s)`, "u");
-const isLook = (w: string): boolean =>
+export const isLook = (w: string): boolean =>
   isMarkWord(w) || isParaLookWord(w) || spacingWord(w, {}) || (isFaceWord(w) && !MIXED.test(w));
 
 const MARKED = new RegExp(`^(\\S.*?)((?: (?:${MARK_WORDS.join("|")}|size))+) (\\d+(?:\\.\\d+)?)(?: pt)?$`, "u");
@@ -32,7 +32,7 @@ const SIZE = /^(?:(?:font|text) )?size (\d+(?:\.\d+)?)(?: ?pt)?$/u;
 /** A colour alone, a figure among its six signs, so no word of six letters is one. */
 const HEX = /^#?(?=[0-9A-F]*\d)([0-9A-F]{6})$/iu;
 /** The look words a part of a [ ] says: itself, or as the folder writes "size 14", "1F4E79" and "Georgia bold size 14". */
-function lookSaid(part: string): readonly string[] | null {
+export function lookSaid(part: string): readonly string[] | null {
   if (isLook(part)) return [part];
   const size = SIZE.exec(part)?.[1];
   if (size !== undefined) return [`${size} pt`];

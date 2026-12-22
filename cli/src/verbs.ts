@@ -66,6 +66,7 @@ import { anchorsMeant, withAnchorsRead } from "./made-up-anchors.ts";
 import { languageOfSave, languageSaid } from "./new-language.ts";
 import { ownFilesRead } from "./own-files.ts";
 import { wordRowsRead } from "./word-rows.ts";
+import { wordLooksRead } from "./word-looks.ts";
 import { wordSignsRead } from "./word-signs.ts";
 import { paperOfSave, paperSaid } from "./new-paper.ts";
 import type { Opened } from "./open-print.ts";
@@ -502,7 +503,7 @@ async function saved(
     return said(2, `ao: no folder for ${p.name}: run ao open first`);
   const t = await openTurn(p, withAsked(host, asked));
   const guide = guideAgain(p, t) ? ["README.md"] : [];
-  const own = [...ownFilesRead(p, t.base), ...wordSignsRead(p, t.base), ...wordRowsRead(p, t.base)];
+  const own = [...ownFilesRead(p, t.base), ...wordSignsRead(p, t.base), ...wordLooksRead(p, t.base), ...wordRowsRead(p, t.base)];
   const edits = await unsaved(t);
   const moved = t.door.onDisk().version !== t.laidOut;
   if (edits.length === 0) {

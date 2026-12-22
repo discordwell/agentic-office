@@ -18,7 +18,7 @@ const FORM: SignForm = { lineBreak: "↵", noBreak: "⍽", words: (c) => (ESCAPA
 const LEAD = String.raw`(?:\{[0-9a-z]{6}\} )?(?:\[[^\]]*\] )?`;
 const ITEM = new RegExp(String.raw`^(${LEAD})( *)([•◦▪*+]) +(?=\S)`, "u");
 /** A row of underscores is a line to write on (typed-rules), no rule. */
-const RULE = /^\s*(?:-{3,}|\*{3,}|(?:\* ){2,}\*|(?:- ){2,}-)\s*$/u;
+const RULE = /^\s*(?:-{3,}|\*{3,}|(?:\* ){2,}\*|(?:- ){2,}-|\[(?:hr|rule|divider|horizontal (?:rule|line))\]|<hr ?\/?>)\s*$/iu;
 const QUOTE = /^((?:\{[0-9a-z]{6}\} )?)> ?/u;
 const FENCE = /^\s*```[\w+-]*\s*$/u;
 /** A line that asks for a new page and has no words: the folder's, or a break's sign typed for one. */

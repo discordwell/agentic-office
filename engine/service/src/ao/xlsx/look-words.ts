@@ -1,28 +1,8 @@
 // A word of a look as it is typed another way, made the word format.md shows: `strikethrough`, `vertical middle`,
 // `font size 14`, `background yellow`, `0.0%`, and one that says several, `Georgia 12` or `bold, centered`. A border's
 // are borders.ts's.
+import { colourNamed } from "@agentic-office/contracts/marks";
 import { borderTyped } from "./borders.ts";
-
-/** The colours the colour button of Excel and Word names. */
-const COLOURS: Readonly<Record<string, string>> = {
-  black: "000000",
-  white: "FFFFFF",
-  "dark red": "C00000",
-  red: "FF0000",
-  orange: "FFC000",
-  yellow: "FFFF00",
-  "light green": "92D050",
-  green: "00B050",
-  "light blue": "00B0F0",
-  blue: "0070C0",
-  "dark blue": "002060",
-  navy: "002060",
-  purple: "7030A0",
-  "light gray": "D9D9D9",
-  gray: "808080",
-  "dark gray": "404040",
-};
-const colourOf = (name: string): string | undefined => COLOURS[name.toLowerCase().replace("grey", "gray")];
 
 const UPRIGHT = String.raw`(?:v(?:ertical(?:ly)?|align)(?: align(?:ed|ment)?)?:?)`;
 const like = (form: string): RegExp => new RegExp(`^(?:${form})$`, "iu");
@@ -70,7 +50,7 @@ const INKED = /^(background|bg|fill|shading|text|font|(?:text |font )?colou?r)(?
 /** `white text` and `yellow background`, the colour first. */
 const COLOURED = /^([a-z]+(?: [a-z]+)?) (text|font|background|bg|fill|shading)$/iu;
 const inkOf = (part: string, name: string): string[] | null => {
-  const colour = colourOf(name);
+  const colour = colourNamed(name);
   return colour === undefined ? null : [`${/^(?:text|font)|colou?r$/iu.test(part) ? "color" : "fill"} ${colour}`];
 };
 /** `font Georgia 12`: a face and a size; or a face Office has, alone. */
