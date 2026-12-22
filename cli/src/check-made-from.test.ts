@@ -53,6 +53,14 @@ it("holds a new workbook and a new deck against the one each was made from", asy
   expect((await checked("Plots for June.pptx")).slice(0, 2)).toEqual(["Plots for June.pptx against Plots.pptx, the worst first:", expect.stringContaining('the speaker notes "Say who holds the key." are gone')]);
 });
 
+it("leaves the places of a new deck empty that a deck given with it leaves so too", async () => {
+  const deck = (title: string): Uint8Array => smallDeck("Plots", [{ layout: "Title and Content", pieces: [titleOf(title), contentOf([""])] }]);
+  writeFileSync(at("Plots.pptx"), deck("Plot and season"));
+  request();
+  writeFileSync(at("Boats.pptx"), deck("Boats to let"));
+  expect(await checked("Boats.pptx")).toEqual(["Boats.pptx: nothing to mend found."]);
+});
+
 /** A PDF of a page a text, an empty one for "", with a bookmark to each page that `titles` names. */
 function pdf(texts: readonly string[], titles: readonly string[]): Uint8Array {
   const page = (i: number): number => 5 + 2 * i;

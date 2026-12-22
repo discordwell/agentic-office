@@ -8,6 +8,7 @@ import { aoFolders } from "../../build/assets.ts";
 import { sessionId } from "../sessions.ts";
 import { kindOf } from "./kinds.ts";
 import { holdsMore, madeFrom, Reader } from "./made-from.ts";
+import type { FileKind } from "./parts.ts";
 
 /** The session's folder of copies, whole: none while they are made, or after a hook that was cut off. */
 export function copiesOf(id: string, env: NodeJS.ProcessEnv): string | null {
@@ -50,6 +51,12 @@ export interface Copy {
 
 /** Others of its kind among which those put into a document that was there are looked for: each is read whole. */
 const OTHERS = 10;
+
+/** The documents of a kind that lay there when this session's request came, as they were, the first of many. */
+export function givenLike(kind: FileKind, env: NodeJS.ProcessEnv): readonly string[] {
+  const dir = ownCopies(env);
+  return dir === null ? [] : [...keptIn(dir)].flatMap(([was, at]) => (kindOf(was) === kind ? [at] : [])).slice(0, OTHERS);
+}
 
 /** The copies to hold a document against: its own, with those of the documents joined into it, or for a new one those of
  *  the documents it was made from. */

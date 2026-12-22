@@ -8,13 +8,16 @@ import { DeckUnreadable } from "../deck/engine.ts";
 import { deckPlacesOf } from "../deck/left-untrue.ts";
 import { today } from "../left-untrue.ts";
 import type { Limit } from "../limit.ts";
+import { givenLike } from "./copy-of.ts";
 import { deckCharts } from "./deck-charts.ts";
-import { deckLaid, type DeckLaid } from "./deck-laid.ts";
+import { leftToFill } from "./deck-empty-places.ts";
 import { hanging } from "./deck-hanging.ts";
+import { deckLaid, type DeckLaid } from "./deck-laid.ts";
 import { narrowLayouts } from "./deck-narrow-layouts.ts";
 import { deckSaid as faultSaid, type Named } from "./deck-said.ts";
 import { readOf, SHOWN } from "./deck-shown.ts";
 import { twoMarks } from "./deck-two-marks.ts";
+import { bytesOf } from "./kinds.ts";
 import { foundBy, once, type DeckLook, type Finder, type Part } from "./parts.ts";
 import { unopened } from "./say.ts";
 
@@ -53,6 +56,16 @@ function ownNow(old: Uint8Array, bytes: Uint8Array, found: readonly Finding[]): 
 /** The finders in files of their own, a line each. */
 const FINDERS: readonly Finder<DeckLook>[] = [...SHOWN, narrowLayouts, twoMarks, hanging, deckCharts];
 
+/** The faults a laid-out deck shows, less the places that it leaves empty as the deck it was, or one that was given, does. */
+function shownFaults(shown: DeckLaid, was: DeckRead | null, env: NodeJS.ProcessEnv): Finding[] {
+  const given = givenLike("pptx", env).map((path) => () => {
+    const read = readOf(bytesOf(path));
+    return typeof read === "string" ? null : read;
+  });
+  const isMeant = leftToFill(shown, [() => was, ...given]);
+  return shown.faults.filter((f) => !isMeant(f)).map((f) => faultSaid(f, namedIn(shown.now)));
+}
+
 /** The parts of a deck's check. `old`: the deck as it was, null where none is known. */
 export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false): Part[] {
   const now = readOf(bytes);
@@ -79,7 +92,7 @@ export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
       }),
     async () => {
       const shown = await laid();
-      return shown instanceof DeckUnreadable ? [unopened("PowerPoint", shown.message)] : shown.faults.map((f) => faultSaid(f, namedIn(shown.now)));
+      return shown instanceof DeckUnreadable ? [unopened("PowerPoint", shown.message)] : shownFaults(shown, was, env);
     },
     async () => {
       const shown = await laid();

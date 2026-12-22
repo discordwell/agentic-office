@@ -146,4 +146,11 @@ describe("ao check on a deck against the deck as it was", () => {
       "- slide 1, content: an empty placeholder, which a viewer sees as a gap. Fill it, or say in your reply that it waits to be filled.",
     ]);
   });
+
+  it("leaves the places a pattern keeps empty for others on every slide made from it, and names one that the change emptied", async () => {
+    const page = (title: string, words = ""): GSlide => ({ layout: "Title and Content", pieces: [titleOf(title), contentOf([words])] });
+    const pattern = smallDeck("Hives", [page("Hive and year"), slide("How to weigh", [HONEY])]);
+    expect(await findings(smallDeck("Hives", [page("North hive, 2027"), page("South hive, 2027"), slide("How to weigh", [HONEY])]), pattern)).toEqual([]);
+    expect(await findings(smallDeck("Hives", [page("North hive")]), smallDeck("Hives", [page("North hive", "Nine jars")]))).toContainEqual(expect.stringMatching(/^- slide 1, content: an empty placeholder/u));
+  });
 });

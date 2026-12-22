@@ -12,7 +12,7 @@ import { z } from "zod";
 import { readJson, writeJson, type Paths } from "@agentic-office/host/state";
 import { arrowFaults, leftLoose, throughOnce, withJoins } from "./arrow-faults.ts";
 import { brokenIn } from "./broken-words.ts";
-import { allowanceFrom, fitsOf, PIECE, placesOf } from "./fit-facts.ts";
+import { allowanceFrom, fitsOf, PIECE, placesOf, type Place } from "./fit-facts.ts";
 import { slideSizeIn, type DeckBase } from "./folder.ts";
 import { MASTER_MD } from "./master-text.ts";
 import type { OverAtOpen, OversAtOpen } from "./onto-nothing.ts";
@@ -362,6 +362,13 @@ export interface Standing extends Found {
   readonly flag: string;
 }
 
+/** A deck's places left empty at ao open, for others to fill: one like them on a slide copied since is no fault either. */
+function leftToFill(had: ReadonlyMap<string, unknown>, places: ReadonlyMap<string, Place>): (key: string, at: ReadonlyMap<string, Place>) => boolean {
+  const placeOf = (key: string, at: ReadonlyMap<string, Place>): string => (key.endsWith(">empty placeholder") ? JSON.stringify(at.get(key.split(">")[0] ?? "")) : "");
+  const left = new Set([...had.keys()].map((key) => placeOf(key, places)).filter((x) => x !== ""));
+  return (key, at) => left.has(placeOf(key, at));
+}
+
 /**
  * Those faults, on every slide, two pieces on one another once. `before`: the base the save started from, which stands
  * for the open in a folder whose state holds no open's faults.
@@ -373,16 +380,16 @@ export function standingIn(p: Paths, before: DeckBase, now: DeckBase): Standing[
   const had = new Map(opened?.faults ?? []);
   const fits = new Map(opened?.fits ?? []);
   const places = new Map((opened?.places ?? []).map(([a, [x, y]]) => [a, { x, y }] as const));
-  const stood = pairsIn(had.keys());
+  const [stood, isLeft] = [pairsIn(had.keys()), leftToFill(had, places)];
   const height = slideSizeIn(now.files["deck.md"])?.h ?? null;
   return flagFiles(now).flatMap((s) => {
     const text = now.files[s.file] ?? "";
-    const allow = allowanceFrom(fits, places, text);
+    const [allow, at] = [allowanceFrom(fits, places, text), placesOf(text)];
     const loose = leftLoose(text, opened).map((f) => ({ ...f, anchor: s.anchor, file: s.file, mark: "", flag: f.text }));
     const own = faultsIn(text).flatMap((f) => {
       const [anchor = "", kind] = f.key.split(">");
       const kept = (kind === "overflows" || kind === "may overflow") && overflowAtOpen(fits, anchor, text);
-      const was = had.has(f.key) ? (had.get(f.key) ?? null) : kept || stood(f.key) ? f.size : undefined;
+      const was = had.has(f.key) ? (had.get(f.key) ?? null) : kept || stood(f.key) || isLeft(f.key, at) ? f.size : undefined;
       const mark = was === undefined ? "" : worse(was, f.size, allow(f.key, f.text));
       return mark === null ? [] : [{ ...f, text: withTaller(f.text, anchor, text, height), anchor: s.anchor, file: s.file, mark, flag: f.text }];
     });
