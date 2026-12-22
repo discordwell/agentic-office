@@ -351,7 +351,10 @@ export interface FormatRuns {
    * run's own off, so its styles' shows.
    */
   readonly language?: string | null;
-  /** The face of the paragraph's own mark, which gives a paragraph with no words its height; it names no words. */
+  /**
+   * The face of the paragraph's own mark, which gives a paragraph with no words its height and draws the number before
+   * the words of a list's; it names no words.
+   */
   readonly mark?: boolean;
 }
 /**

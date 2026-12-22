@@ -1,7 +1,7 @@
 export { commentText, projectedBlock, textBlockOf } from "./blocks.ts";
 export { atomKindOf, levelOf, UNSEARCHED } from "./coverage.ts";
 export { constructCounts } from "./counts.ts";
-export { listIndent } from "./describe.ts";
+export { listIndent, numberDrawn } from "./describe.ts";
 export { storyEditability } from "./flatten.ts";
 export { applyParts, editabilityOf, viewParts } from "./policy.ts";
 export {

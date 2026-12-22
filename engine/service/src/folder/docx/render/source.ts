@@ -30,6 +30,7 @@ import {
   storedPages,
   headingLevel,
   listIndent,
+  numberDrawn,
   paragraphStyleName,
   present,
   project,
@@ -53,6 +54,7 @@ import { markLook } from "../../../core/projection/looks.ts";
 import { everyChange, type ShownStory } from "./changes.ts";
 import { equationShapes } from "./equations.ts";
 import type { SharedSpace } from "./look-words.ts";
+import type { MarkFace } from "./faces.ts";
 import { indentWords, ownLooksInto } from "./own-para.ts";
 import { ownPagesOf, placementOf } from "./placement.ts";
 import { pointingOf, spansOf } from "./pointing.ts";
@@ -90,8 +92,8 @@ export interface FolderSource {
   readonly captions?: readonly AnchorId[];
   /** Each text block's paragraph style face, where its texts carry their own faces. */
   readonly faces?: ReadonlyMap<AnchorId, RunLook>;
-  /** Each empty paragraph's mark face, which gives it its height and words typed into it take, where faces show. */
-  readonly emptyFaces?: ReadonlyMap<AnchorId, RunLook>;
+  /** Each text block's paragraph mark's face, where faces show. */
+  readonly markFaces?: ReadonlyMap<AnchorId, MarkFace>;
   /** The file's own properties and its language, each absent when the file has no part to keep it. */
   readonly properties?: Properties;
   /** Each table of contents of the body: current, out of date or left as it is, where lines show their faces. */
@@ -160,18 +162,24 @@ export function storiesOf(state: DocState, view: ViewContext): Projection[] {
 
 /**
  * A text block's words with their own faces, its style's face, and its paragraph mark's own face, which words typed
- * into it take, when the read matches the block.
+ * into it take, when the read matches the block. `theirs`: another author's change of the mark's face is pending.
  */
 function faced(
   b: ProjectedBlock,
   para: WPara,
   wdoc: WDoc,
-): { readonly inline: readonly InlineToken[]; readonly style: RunLook; readonly mark: RunLook } | null {
+  theirs: boolean,
+): { readonly inline: readonly InlineToken[]; readonly style: RunLook; readonly mark: MarkFace } | null {
   if (!("text" in b)) return null;
   const pStyle = para.styleId ?? wdoc.sheet.defaultParagraph;
   const read = present(para.pieces, wdoc, { sheet: wdoc.sheet, pStyle });
   const styled = effectiveProps(wdoc.sheet, pStyle, null, {});
-  const mark = markLook(para.markProps, effectiveProps(wdoc.sheet, pStyle, null, para.markProps), styled);
+  const own = para.markProps;
+  const mark = {
+    look: markLook(own, effectiveProps(wdoc.sheet, pStyle, null, own), styled),
+    states: !theirs && Object.keys(own).length > 0,
+    number: numberDrawn(wdoc, para, pStyle),
+  };
   return read.text === b.text
     ? { inline: read.inline, style: styleFace(wdoc.sheet, pStyle), mark }
     : null;
@@ -197,7 +205,7 @@ export function folderSource(
   const captions: AnchorId[] = [];
   const bookmarked = new Set<AnchorId>();
   const faces = new Map<AnchorId, RunLook>();
-  const emptyFaces = new Map<AnchorId, RunLook>();
+  const markFaces = new Map<AnchorId, MarkFace>();
   const inlines = new Map<AnchorId, readonly InlineToken[]>();
   const paraLooks = new Map<AnchorId, readonly string[]>();
   const shared = new Map<WPara, SharedSpace>();
@@ -276,11 +284,13 @@ export function folderSource(
         if ((source.para.numPr?.numId ?? null) === null) styleListed.add(b.anchor);
       }
       const style = b.inCell === null ? styleLook(looks, sheet, b.style, id, slots) : undefined;
-      const face = withFaces ? faced(b, source.para, view.wdoc) : null;
+      const face = withFaces
+        ? faced(b, source.para, view.wdoc, markPending(named, source.para, stories[0]?.header.editAuthor))
+        : null;
       if (face !== null) {
         inlines.set(b.anchor, face.inline);
         faces.set(b.anchor, face.style);
-        if (b.text === "") emptyFaces.set(b.anchor, face.mark);
+        markFaces.set(b.anchor, face.mark);
         const cell = { cell: lookOf(sheet, id), shared: shared.get(source.para) };
         ownLooksInto(paraLooks, b.anchor, named, source.para, style ?? cell);
       }
@@ -326,7 +336,7 @@ export function folderSource(
     ...(withFaces
       ? {
           faces,
-          emptyFaces,
+          markFaces,
           paraLooks,
           cellFills,
           listIndents,
@@ -351,6 +361,13 @@ export function folderSource(
     ...(bookmarks.length === 0 ? {} : { bookmarks }),
     ...(bookmarked.size === 0 ? {} : { bookmarked }),
   };
+}
+
+/** Whether a change of the face of paragraph `p`'s mark by another than `author` is pending. */
+function markPending(n: Named | undefined, p: WPara, author: string | undefined): boolean {
+  if (n === undefined) return false;
+  const change = child(n, child(n, child(n, p.at, "w:pPr"), "w:rPr"), "w:rPrChange");
+  return change >= 0 && attr(n, change, "w", "author") !== author;
 }
 
 /** Whether paragraph `p` holds an end of a bookmark but the place of the last edit, which Word marks itself. */

@@ -70,6 +70,10 @@ export interface FolderBaseBlock {
 export interface LineFaces {
   readonly style: RunLook;
   readonly own: RunLook;
+  /** What its paragraph's mark, which draws a number before the words, states of its own; absent where it states nothing. */
+  readonly mark?: RunLook;
+  /** The points its number is drawn in where the mark states another size than the words have: its [ ] shows it. */
+  readonly number?: number;
 }
 /** The page kinds a header-footer.md line may name, as the document sets them (core/wml/sections.ts). */
 export interface OwnPages {

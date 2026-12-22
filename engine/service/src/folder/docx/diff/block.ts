@@ -182,13 +182,12 @@ export function diffBlock(
       ...(text.marks.length === 0 ? {} : { marks: text.marks }),
       ...(text.fields.length === 0 ? {} : { fields: text.fields }),
     });
+  const cleared = clears || dropsOnHeading(ops, text.ops);
   const all = [
-    ...(clears || dropsOnHeading(ops, text.ops)
+    ...(cleared
       ? [...clearOps(a, ops, now, clears), ...text.ops.flatMap(besideClear)]
       : [...ops, ...text.ops]),
-    ...(ctx.expressible.has("format_runs")
-      ? markOps(a, was, now, ctx.faces?.(a)?.style ?? {})
-      : []),
+    ...(ctx.expressible.has("format_runs") ? markOps(a, was, now, ctx.faces?.(a), cleared) : []),
   ];
   if (all.length > 0) changes.push({ c: "format", anchor: a, at: now.at, ops: all });
   const computed: FolderNote[] =

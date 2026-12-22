@@ -54,6 +54,17 @@ export function listIndent(
   return { ...(left === undefined ? {} : { left }), ...(first === undefined ? {} : { first }) };
 }
 
+/**
+ * The size in points a paragraph's number is drawn in by a size its mark states of its own; null where the mark states
+ * none, the list level sets one, or no number is drawn.
+ */
+export function numberDrawn(wdoc: WDoc, p: WPara, pStyle: string | null): number | null {
+  const size = Number(p.markProps.sz ?? NaN) / 2;
+  const num = Number.isFinite(size) ? numberingOf(wdoc, p, pStyle) : null;
+  const level = num === null ? undefined : listLevel(wdoc.numbering, wdoc.sheet, num.numId, num.ilvl);
+  return level === undefined || level.sized || ["bullet", "none"].includes(level.fmt) ? null : size;
+}
+
 /** The language of a paragraph's mark, which its list label is written in: its own, its style's, the defaults'. */
 function markLang(wdoc: WDoc, p: WPara, pStyle: string | null): string | null {
   return effectiveProps(wdoc.sheet, pStyle, null, p.markProps).lang ?? null;

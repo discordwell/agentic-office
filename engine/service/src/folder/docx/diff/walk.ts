@@ -4,7 +4,7 @@ import type { FolderSwitches } from "@agentic-office/contracts/folder";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
 import { carried } from "./attach.ts";
 import { deletions } from "./deletions.ts";
-import { cellsLook, lookChange, newLookOps } from "./looks.ts";
+import { cellsLook, likeFaces, lookChange, newLookOps } from "./looks.ts";
 import type { BaseEntry, BaseView } from "./base.ts";
 import { diffBlock, styleTaken, tagOf, type BlockContext, type ListFields } from "./block.ts";
 import { copied } from "./faces.ts";
@@ -400,7 +400,7 @@ class SeqWalk {
       this.refuseNew(line, refused, like === null && formats.length === 0);
       return null;
     }
-    const looks = newLookOps(e, j, under);
+    const looks = newLookOps(e, j, under, likeFaces(this.view, like));
     return { block: this.made(k, line, like, moved), formats: [...formats, ...looks] };
   }
 

@@ -88,13 +88,15 @@ export function shownFaces(
 /**
  * The formats a new line's block takes once made, by "@j": each stretch of its words whose face, its own face words
  * under its spans', is not plain. A line that names no face keeps the one its insert copies from the line it is like.
- * A face the block already has is the core's no_change, which a save leaves out.
+ * A face the block already has is the core's no_change, which a save leaves out. `words`: what its copy gives the words
+ * and what they take in its place (mark-look.ts likeWords).
  */
 export const newFaceOps = (
   meta: readonly string[],
   tokens: readonly InlineToken[],
   j: number,
-): DocOp[] => facesOn(`@${j}` as AnchorId, meta, tokens);
+  words: { readonly from: RunLook; readonly to: RunLook } = { from: {}, to: {} },
+): DocOp[] => facesOn(`@${j}` as AnchorId, meta, tokens, words.to, words.from);
 
 /** Whether a unit of a line shows a face: a text, a tab, and a field, whose runs take that of the words around it. */
 const takesFace = (u: Unit): boolean =>
@@ -102,16 +104,18 @@ const takesFace = (u: Unit): boolean =>
 
 /**
  * The formats of newFaceOps on a block a save makes, by its pending anchor: a new cell paragraph's too. `has`: the face
- * its insert writes its words in, a new table's line's (table-line.ts), which only a span over it changes.
+ * its insert writes its words in, a new table's line's (table-line.ts), which only a span over it changes; `from`, where
+ * the insert writes them in another than they are to have.
  */
 export function facesOn(
   anchor: AnchorId,
   meta: readonly string[],
   tokens: readonly InlineToken[],
   has: RunLook = {},
+  from: RunLook = has,
 ): DocOp[] {
   const units = unitsOf(shownFaces(tokens, { ...has, ...metaFace(meta) }, {}));
-  const look = plainFace(has, {});
+  const look = plainFace(from, {});
   if (units.every((u) => faceKey(u.look) === faceKey(look) && u.link === null)) return [];
   const kept: Kept[] = units.flatMap((u, i) => {
     if (!takesFace(u)) return [];

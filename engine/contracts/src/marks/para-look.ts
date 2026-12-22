@@ -3,6 +3,7 @@
 // read them from the file's XML.
 import type { ParaIndent, TabStop } from "@agentic-office/types";
 import { POINTS_IN } from "./length.ts";
+import { numberSize } from "./number-look.ts";
 import { HEIGHT_FORMS, heightOf } from "./row-height.ts";
 
 /** What look words say of a paragraph's own indent and tab stops; a field absent was not said. */
@@ -82,7 +83,9 @@ export const heightForm = (word: string): string =>
     ? "a paragraph's line spacing as line 1.15, in lines from 0.06 to 132, and not as a height in points"
     : `the height of a table's rows as [rows 143.5 mm] or [rows at least 20 mm] on its ⟦table⟧ line, or a row's ${HEIGHT_FORMS} before its first |, each at most 1584 pt`;
 
-export const isParaLookWord = (word: string): boolean => paraLookWord(word, {});
+/** A word of a paragraph's own look beside its face: its indent, its tab stops, or the size of its number. */
+export const isParaLookWord = (word: string): boolean =>
+  paraLookWord(word, {}) || numberSize(word) !== null;
 
 /**
  * A word that starts as an indent or tab stops do and reads as neither. Read as nothing, a guessed word would take a

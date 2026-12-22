@@ -4,9 +4,19 @@
 // an answer typed over them is not taken for grey. A plain document's lines show none.
 import type { InlineToken, ProjectedBlock, RunLook, TextBlock } from "@agentic-office/contracts";
 import type { LineFaces } from "@agentic-office/contracts/folder";
-import { faceKey, faceWords, type FaceOf } from "@agentic-office/contracts/marks";
+import { faceKey, faceWords, numberWord, type FaceOf } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
 import { isGuidanceInk, textInk, type Inked } from "../../../core/styles/guidance.ts";
+
+/** A paragraph's mark, which draws its number, and gives a paragraph with no words its height and words typed there. */
+export interface MarkFace {
+  /** The font, size, colour and highlight it states of its own. */
+  readonly look: RunLook;
+  /** Whether it states any property of its own, as bold beside a face. */
+  readonly states: boolean;
+  /** The points it draws a number in by a size of its own (core/projection/describe.ts numberDrawn); null for none. */
+  readonly number: number | null;
+}
 
 type Face = { -readonly [K in keyof RunLook]: RunLook[K] };
 const FIELDS = ["font", "size", "color", "highlight", "lang"] as const;
@@ -180,15 +190,20 @@ function inkOf(blocks: readonly ProjectedBlock[], styles: ReadonlyMap<AnchorId, 
 
 /**
  * Each text block's faces, and each table's under its anchor: a line's own is its words' most common face, a cell's
- * its table's, less what an empty cell paragraph's mark does not have, which words typed into it take (`empty`, by
- * the paragraph's anchor), and less guidance's colour where no empty cell has it too; an empty cell's own is its row's or column's where their words share one. `styles`: each
- * text block's paragraph style face (source.ts).
+ * its table's, less what an empty cell paragraph's mark does not have, which words typed into it take, and less
+ * guidance's colour where no empty cell has it too; an empty cell's own is its row's or column's where their words share
+ * one. `styles`: each text block's paragraph style face; `faces`: its mark's (source.ts).
  */
 export function facesOf(
   blocks: readonly ProjectedBlock[],
   styles: ReadonlyMap<AnchorId, RunLook>,
-  empty: ReadonlyMap<AnchorId, RunLook> = new Map(),
+  faces: ReadonlyMap<AnchorId, MarkFace> = new Map(),
 ): Map<AnchorId, LineFaces> {
+  const empty = new Map<AnchorId, RunLook>();
+  for (const b of blocks) {
+    const mark = "text" in b && b.text === "" ? faces.get(b.anchor) : undefined;
+    if (mark !== undefined) empty.set(b.anchor, mark.look);
+  }
   const cells = new Map<AnchorId, (readonly InlineToken[])[]>();
   const marks = new Map<AnchorId, RunLook[]>();
   const first = new Map<AnchorId, RunLook>();
@@ -231,9 +246,16 @@ export function facesOf(
     if (!("text" in b)) continue;
     const style = styles.get(b.anchor) ?? {};
     const own = b.inCell === null ? lineOwn(b, style) : cellOwn(b, b.inCell);
-    out.set(b.anchor, { style, own });
+    out.set(b.anchor, { style, own, ...(b.inCell === null ? marked(faces.get(b.anchor), style, own) : {}) });
   }
   return out;
+}
+
+/** What a line's mark adds to its faces: what it states of its own, and its number's size where the words have another. */
+function marked(m: MarkFace | undefined, style: RunLook, own: RunLook): Pick<LineFaces, "mark" | "number"> {
+  if (m === undefined || !m.states) return {};
+  const other = m.number !== null && m.number !== (own.size ?? style.size);
+  return { mark: m.look, ...(other ? { number: m.number } : {}) };
 }
 
 /**
@@ -243,8 +265,11 @@ export function facesOf(
 const styleValue = (f: LineFaces, k: (typeof FIELDS)[number]): string | number | undefined =>
   k === "color" ? (f.style.color ?? "auto") : k === "highlight" ? "none" : f.style[k];
 
-/** A line's own face words for its [ ], its font with a size. */
-export const ownWords = (f: LineFaces): string[] => faceWords(f.own, f.style);
+/** A line's own face words for its [ ], its font with a size, and its number's size where it is another. */
+export const ownWords = (f: LineFaces): string[] => [
+  ...faceWords(f.own, f.style),
+  ...(f.number === undefined ? [] : [numberWord(f.number)]),
+];
 
 /** The words a text's face prints in its span: each field where it differs from its line's own. */
 export function spanOf(f: LineFaces): FaceOf {

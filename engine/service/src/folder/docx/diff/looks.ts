@@ -4,7 +4,7 @@
 // kept with the last alone, "rows not split", "header row", its first row repeated on each page, "no lines", no border
 // whatever its style draws, "rows 143.5 mm", every row's height, and "cells …" words, every cell's paragraph spaced, so
 // a table can be kept whole or end on two rows, and spaced from the text around it (parse/table-words.ts).
-import type { FolderBase, FolderChange } from "@agentic-office/contracts/folder";
+import type { FolderBase, FolderChange, LineFaces } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp, RowHeight, SetParagraph, SetTable } from "@agentic-office/types";
 import {
   gutterOf,
@@ -18,6 +18,7 @@ import { ownLookFields } from "./own-look.ts";
 import { isNewTableLine } from "./apart.ts";
 import type { BaseView } from "./base.ts";
 import { newFaceOps } from "./faces.ts";
+import { likeWords, newMarkOps } from "./mark-look.ts";
 import { rowsOfTable } from "../plan/ops.ts";
 import { SECTION_LINE } from "../parse/line.ts";
 import type { StyleTaken } from "./block.ts";
@@ -364,11 +365,24 @@ export function lookChange(
   return ops.length === 0 ? null : { c: "format", anchor: b.anchor, at: e.line.at, ops, cells };
 }
 
+/** The faces of the line a new block copies, and whether a number stands before its words. */
+interface LikeFaces {
+  readonly faces?: LineFaces | undefined;
+  readonly numbered?: boolean;
+}
+export function likeFaces(view: BaseView, like: AnchorId | null): LikeFaces {
+  if (like === null) return {};
+  const block = view.entries.get(like)?.block;
+  const numbered = block !== undefined && "list" in block && (block.list?.label ?? null) !== null;
+  return { faces: view.base.faces?.get(like), numbered };
+}
+
 /**
  * A new line's look on the block its insert makes, "@j": its paragraph's, its indent and tab words', then its words'
- * faces; `under`: the space before that a table above it asks (after-table.ts), 0 for none.
+ * faces and its number's; `under`: the space before that a table above it asks (after-table.ts), 0 for none; `like`: the
+ * faces of the line its block copies, and whether that one draws a number.
  */
-export function newLookOps(e: Entry, j: number, under = 0): DocOp[] {
+export function newLookOps(e: Entry, j: number, under = 0, like: LikeFaces = {}): DocOp[] {
   const para = {
     ...(under > 0 ? { spaceBefore: under } : {}),
     ...e.look?.para,
@@ -376,6 +390,11 @@ export function newLookOps(e: Entry, j: number, under = 0): DocOp[] {
   };
   return [
     ...(Object.keys(para).length === 0 ? [] : [set(`@${j}` as AnchorId, para)]),
-    ...(e.line.kind === "block" ? newFaceOps(e.line.meta, e.line.text, j) : []),
+    ...(e.line.kind === "block"
+      ? newFaceOps(e.line.meta, e.line.text, j, likeWords(like.faces))
+      : []),
+    ...(e.line.kind === "block" && (like.numbered === true || e.line.marker?.m === "item")
+      ? newMarkOps(`@${j}` as AnchorId, e.line, like.faces)
+      : []),
   ];
 }

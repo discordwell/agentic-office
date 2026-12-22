@@ -420,6 +420,18 @@ const LOOKS: ReadonlySet<DocOp["op"]> = new Set([
 const linkLook = (op: DocOp): boolean =>
   op.op === "format_runs" && op.link !== undefined && !looksOf(op);
 
+/** A line's mark takes the look its words take in the same save (diff/mark-look.ts), and their line says it. */
+const followsWords = (ops: readonly DocOp[], op: DocOp): boolean =>
+  op.op === "format_runs" &&
+  op.mark === true &&
+  ops.some((o) => o.op === "format_runs" && o.mark !== true);
+
+/** The look given to the mark of a line with words, whose number alone shows it; "" for any other operation. */
+function numberWords(base: FolderBase, op: DocOp): string {
+  const block = op.op === "format_runs" && op.mark === true ? base.blocks.get(op.anchor)?.block : undefined;
+  return block !== undefined && "text" in block && block.text !== "" ? `its number ${madeWords(op)}` : "";
+}
+
 function insertedLines(
   f: LineFacts,
   c: Extract<FolderChange, { c: "inserted" }>,
@@ -632,7 +644,7 @@ function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLine[] {
       if (table !== null)
         return [{ k: "op", at: c.at, anchor: c.anchor, words: table, landed: null }];
       return c.ops.flatMap((op, i): ChangeLine[] => {
-        if (linkLook(op)) return [];
+        if (linkLook(op) || followsWords(c.ops, op)) return [];
         const asked = f.asked(k)[i];
         const now = decidedLines(asked?.receipt, f.after, asked?.asked.anchors).map((l) =>
           l.anchor === c.anchor ? l.now : `{${l.anchor}} ${l.now}`,
@@ -648,7 +660,7 @@ function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLine[] {
             k: "op",
             at: c.at,
             anchor: "anchor" in op ? op.anchor : c.anchor,
-            words: `${isCommentOp(op) ? commentWords(f.base, op) : opWords(op, asked?.receipt, c.style)}${asCells(f.base, op)}${now.map((l) => ` · now: ${l}`).join("")}`,
+            words: `${isCommentOp(op) ? commentWords(f.base, op) : numberWords(f.base, op) || opWords(op, asked?.receipt, c.style)}${asCells(f.base, op)}${now.map((l) => ` · now: ${l}`).join("")}`,
             landed: landed !== null && landed.deleted + landed.inserted > 0 ? landed : null,
           },
         ];

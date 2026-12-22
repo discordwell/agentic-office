@@ -17,6 +17,8 @@ export interface LevelDef {
   readonly restart: number | null;
   /** The level's own w:ind, which its items take where they set none. */
   readonly indent: Pick<ParaProps, "left" | "first">;
+  /** The level's numbers have a size of its own, whatever their paragraphs' marks state. */
+  readonly sized: boolean;
 }
 interface NumDef {
   readonly abstract: string;
@@ -52,6 +54,7 @@ function readLevel(n: Named, lvl: number): LevelDef {
     text: v("w:lvlText") ?? "",
     pStyle: v("w:pStyle") ?? null,
     legal: legal >= 0 && (wVal(n, legal) ?? "1") !== "0",
+    sized: child(n, child(n, lvl, "w:rPr"), "w:sz") >= 0,
   };
 }
 
