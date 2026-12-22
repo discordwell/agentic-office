@@ -64,7 +64,7 @@ async function look(args: string[]): Promise<{ pages: number; firsts: string[] }
   });
   expect(said.exit).toBe(0);
   return {
-    pages: Number(/^(\d+) pages in all/mu.exec(said.text)?.[1] ?? 0),
+    pages: Number(/^(\d+) pages? in all/mu.exec(said.text)?.[1] ?? 0),
     firsts: [...said.text.matchAll(/^page \d+: (\S+)/gmu)].map((m) => m[1] ?? ""),
   };
 }

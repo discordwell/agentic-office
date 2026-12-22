@@ -192,9 +192,10 @@ export async function aoLook(
     const late = asked.filter((n) => n <= pageCount && !done.has(n));
     const seed = seedOf(p);
     const before = view.bytes === null ? await pagesBefore(p, seed, draw) : null;
+    const counted = pageCount === 1 ? "1 page" : `${pageCount} pages`;
     const as =
       !pdf && holdsRevisions(bytes) ? ", as it reads with its tracked changes accepted" : "";
-    const count = `${pageCount} pages of ${p.name}${view.of}${as}${beforeText(before, limit)}:`;
+    const count = `${counted} of ${p.name}${view.of}${as}${beforeText(before, limit)}:`;
     const marked = as === "" ? [] : pendingLeftOut(bytes);
     const word = /\.docx$/iu.test(p.name);
     const body = word ? bodyLinesOf(drawn.value.pages) : drawn.value.pages.map((g) => g.lines);
@@ -236,7 +237,7 @@ export async function aoLook(
         : [];
     const cut = late.length === 0 ? [] : [undrawn("page", late, p.file)];
     // The count again at the end, so a run cut to its tail keeps it.
-    const again = `${pageCount} pages in all${beforeText(before, limit)}.`;
+    const again = `${counted} in all${beforeText(before, limit)}.`;
     const all = [
       count,
       ...marked,
