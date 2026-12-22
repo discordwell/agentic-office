@@ -34,8 +34,9 @@ function headings(lines: readonly BodyLine[]): Set<number> {
 /** The lines that end a page and head what the next starts with: headings one under the other, and a few words under them. */
 interface Foot {
   readonly heads: readonly number[];
-  /** The short lines under them, a date, a name; none where a heading ends the page. */
+  /** The short lines under them, a date, a name, or the line that leads into the table or the list on the next page. */
   readonly shorts: readonly number[];
+  readonly leads?: true;
 }
 
 /** A heading with this many short lines under it at a page's foot still stands there without its text. */
@@ -47,30 +48,39 @@ const isShortOn = ({ lines, placing }: Laid, i: number, at: number): boolean => 
   return l !== undefined && l.item !== true && isShort(l) && (placing.of[i] ?? []).filter((k) => k === at).length === 1;
 };
 
+/** Whether the one line at `at` that ends page `i`, two with a colon, leads into the table or the list that the next page starts with. */
+function leadsInto({ lines, placing }: Laid, i: number, at: number, next: number): boolean {
+  const [l, to] = [lines[at], lines[next]];
+  if (l === undefined || l.row !== undefined || l.item === true || l.draws.words.length === 0) return false;
+  if (to?.item !== true && (to?.row === undefined || to.row.layout)) return false;
+  return (placing.of[i] ?? []).filter((k) => k === at).length <= (l.words.endsWith(":") ? 2 : 1);
+}
+
 /** Whether the next page's first line goes on with what the heading `head` starts, and is no heading beside or over it. */
 const isUnder = (lines: readonly BodyLine[], head: number, next: number, heads: ReadonlySet<number>): boolean =>
   !heads.has(next) || (lines[next]?.heading ?? 0) > (lines[head]?.heading ?? Infinity);
 
 function footOf(laid: Laid, e: PageEnd, i: number, heads: ReadonlySet<number>): Foot | null {
   const { lines, placing } = laid;
-  const shorts: number[] = [];
-  let k = e.last;
-  for (; !heads.has(k) && shorts.length < SHORTS && isShortOn(laid, i, k); k--) shorts.unshift(k);
+  const leads = !heads.has(e.last) && heads.has(e.last - 1) && leadsInto(laid, i, e.last, e.next);
+  const shorts: number[] = leads ? [e.last] : [];
+  let k = leads ? e.last - 1 : e.last;
+  for (; !leads && !heads.has(k) && shorts.length < SHORTS && isShortOn(laid, i, k); k--) shorts.unshift(k);
   // Short lines before a heading beside or over theirs are all the text it has: the page ends where it should.
   if (shorts.length > 0 && (lines[e.next] === undefined || !isUnder(lines, k, e.next, heads))) return null;
   const out: number[] = [];
   for (; heads.has(k); k--) out.unshift(k);
   if (out.length === 0 || (out[0] ?? 0) <= (placing.ends[i - 1]?.next ?? 0)) return null;
-  return { heads: out, shorts };
+  return { heads: out, shorts, ...(leads ? { leads } : {}) };
 }
 
 const named = (laid: Laid, i: number, at: number): string => `${nameOf(laid.lines, at)} ${quoted(laid, i, at)}`;
 
 /** The headings and the short lines under them, by name. */
-function footNamed(laid: Laid, i: number, { heads, shorts }: Foot): string {
+function footNamed(laid: Laid, i: number, { heads, shorts, leads }: Foot): string {
   const all = (at: readonly number[]): string => at.map((k) => named(laid, i, k)).join(" and ");
   const [headings, them] = heads.length === 1 ? ["heading", "it"] : ["headings", "them"];
-  const lines = shorts.length === 1 ? "one short line" : "two short lines";
+  const lines = leads === true ? "line" : shorts.length === 1 ? "one short line" : "two short lines";
   return `the ${headings} ${all(heads)}${shorts.length === 0 ? "" : ` and the ${lines} under ${them}, ${all(shorts)}`}`;
 }
 

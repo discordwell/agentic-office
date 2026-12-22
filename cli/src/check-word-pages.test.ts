@@ -55,12 +55,33 @@ describe("ao check on a Word file's pages", () => {
     const text = (from: number, to: number): string => lines.slice(from, to).map((l) => para(l)).join("");
     const old = lettings(text(0, 26));
     expect(await findings(lettings(text(0, 32)), old, [lines.slice(0, 28), lines.slice(28)], [lines.slice(0, 26)])).toEqual([
-      '- page 2, as LibreOffice ends the pages: the file was one page when it was opened, and its last 4 lines, from "term 29 of the orchard is …" on, now stand on a second. If it should stay one page, gain the room from empty lines, the space between paragraphs or the margins.',
+      '- page 2, as LibreOffice ends the pages: the file was one page when it was opened, and its last 4 lines, from "Term 29 of the orchard is …" on, now stand on a second. If it should stay one page, gain the room from empty lines, the space between paragraphs or the margins.',
     ]);
     const part = (start: string): string => lettings(text(0, 28) + start + text(28, 32));
     const pages = [lines.slice(0, 28), ["Gates", ...lines.slice(28)]];
     expect(await findings(part(para("Gates", "Heading1")), old, pages, [lines.slice(0, 26)])).toEqual([]);
     expect(await findings(part(PAGE_BREAK + para("Gates")), old, pages, [lines.slice(0, 26)])).toEqual([]);
+  });
+
+  it("names the headings left at a page's foot with the line that leads into the table or the list on the next, all as one", async () => {
+    const row = (...cells: readonly string[]): string => `<w:tr>${cells.map((c) => `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${para(c)}</w:tc>`).join("")}</w:tr>`;
+    const grid = (...rows: readonly (readonly string[])[]): string => `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="8000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid>${rows.map((r) => row(...r)).join("")}</w:tbl>`;
+    const roster = [["Day", "On duty"], ["Monday", "Marta Lind"], ["Tuesday", "Berta Dahl"]];
+    const ring = [["Contact", "Phone"], ["Pump house", "To fill in"], ["Night watch", "To fill in"]];
+    const terms = Array.from({ length: 40 }, (_, k) => `Term ${k + 1} of the orchard is kept.`);
+    const [lead, fill] = ["Times are the same every week, and the roster hangs by the door.", "Fill in the phone numbers before this manual goes out."];
+    const text = (from: number, to: number): string => terms.slice(from, to).map((l) => para(l)).join("");
+    const last = Array.from({ length: 6 }, (_, k) => `Number ${k + 1} is read once a season.`);
+    const book = (second: string): string => lettings(text(0, 25) + para("Duty roster", "Heading1") + para(lead) + grid(...roster) + text(25, 40) + para("Who to ring", "Heading1") + para(fill) + second);
+    const pages = (...end: readonly string[]): Pages => [[...terms.slice(0, 25), "Duty roster", lead], [...roster.map((r) => r.join("\t")), ...terms.slice(25), "Who to ring", fill], end];
+    const old = lettings(text(0, 3));
+    expect(await findings(book(grid(...ring)), old, pages(...ring.map((r) => r.join("\t"))), [terms.slice(0, 3)])).toEqual([
+      '- pages 1 and 2, as LibreOffice ends the pages: each ends with a heading and a line, and what it heads starts the next page: "Duty roster" and "Who to ring". Set "keep with next" (w:keepNext) on each heading and on what stands under it there.',
+    ]);
+    // Where the text itself goes on, a line of it stands under its heading.
+    expect(await findings(book(last.map((l) => para(l)).join("")), old, pages(...last), [terms.slice(0, 3)])).toEqual([
+      `- page 1, as LibreOffice ends the pages: its last lines are the heading "Duty roster" and the line under it "Times are the same every week, …", and the text under them starts page 2. Set "keep with next" (w:keepNext) on the heading and on what stands under it there.`,
+    ]);
   });
 
   it("names a table's row a page's end cuts in two, with a mend that leaves no header row alone", async () => {

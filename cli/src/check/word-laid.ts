@@ -20,7 +20,7 @@ import { saveNotes } from "../page-notes.ts";
 import { spillNote } from "../page-news.ts";
 import { pushedFeet } from "../typed-foot.ts";
 import { listedAstray, listedSaid } from "./word-listed.ts";
-import { emptyPages, pageSaid, sameNote } from "./word-said.ts";
+import { emptyPages, pageSaid, pagesSaid, sameNote } from "./word-said.ts";
 
 interface Drawn {
   readonly p: Paths;
@@ -70,7 +70,7 @@ export async function wordPages(old: Uint8Array | null, bytes: Uint8Array, env: 
     // A page of a few lines is one thing, however many of them it is.
     const each = fresh.filter((n, k) => fresh.findIndex((x) => x.page === n.page) === k);
     const listed = listedSaid(astray, old === null || was === "none" ? null : paged(old, was.laid));
-    return [...listed, ...pushed, ...each.map((n) => pageSaid(n, laid))];
+    return [...listed, ...pushed, ...pagesSaid(each, laid)];
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

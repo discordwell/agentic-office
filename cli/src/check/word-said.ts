@@ -1,32 +1,41 @@
 // What is said of a Word file's pages in words for a file whatever wrote it: a save's notes name the lines of its folder
 // and the words those lines take, which a file changed by a script has none of.
-import type { Finding } from "@agentic-office/service/ao/check";
+import { listed, type Finding } from "@agentic-office/service/ao/check";
 import type { BodyLine } from "../page-lines.ts";
-import type { Laid, PageNote } from "../page-note.ts";
+import { quoted, type Laid, type PageNote } from "../page-note.ts";
 
 /** Words of a line that name it. */
 const QUOTED = 6;
 
-/** A line's first words by its anchor, a table's those of its first row. */
+/** The line of an anchor that holds words, a table's first such row, by index; -1 for none. */
+const lineOf = (lines: readonly BodyLine[], anchor: string): number =>
+  lines.findIndex((l) => (l.anchor === anchor || l.row?.table === anchor) && l.draws.words.length > 0);
+
+/** A line's first words by its anchor, in small letters. */
 function wordsAt(lines: readonly BodyLine[], anchor: string): string {
-  const at = lines.findIndex((l) => l.anchor === anchor || l.row?.table === anchor);
-  const own = lines.slice(Math.max(0, at)).find((l) => (l.anchor === anchor || l.row?.table === anchor) && l.draws.words.length > 0);
-  const words = at < 0 || own === undefined ? [] : own.draws.words;
+  const words = lines[lineOf(lines, anchor)]?.draws.words ?? [];
   return `"${words.slice(0, QUOTED).join(" ")}${words.length > QUOTED ? " …" : ""}"`;
 }
 
-const plain = (text: string, lines: readonly BodyLine[]): string =>
+/** The same as a page draws them. */
+function drawnAt(laid: Laid, anchor: string): string {
+  const at = lineOf(laid.lines, anchor);
+  const page = laid.placing.of.findIndex((of) => at >= 0 && of.includes(at));
+  return page < 0 ? wordsAt(laid.lines, anchor) : quoted(laid, page, at);
+}
+
+const plain = (text: string, laid: Laid): string =>
   text
+    .replace(/(?<=the next heading), \{[0-9a-z]{6}\}( "[^"]*"),/gu, "$1")
     .replace(/, \{[0-9a-z]{6}\}(?= "|(?= ")|,|$)/gu, "")
     .replace(/\{[0-9a-z]{6}\} (?=")/gu, "")
-    .replace(/\{([0-9a-z]{6})\}/gu, (_, a: string) => wordsAt(lines, a));
+    .replace(/\{([0-9a-z]{6})\}/gu, (_, a: string) => drawnAt(laid, a));
 
 /** The kind of a note, its key less the line it is of. */
 const kindOf = (n: PageNote): string => n.key.replace(/ (?:before )?\{.*$/u, "").replace(/ \d+$/u, "");
 
 /** What puts each kind right, as Word and its file name it. */
 const FIXES: readonly (readonly [RegExp, string])[] = [
-  [/^heading/u, 'Set "keep with next" (w:keepNext) on the heading'],
   // Rows kept whole can go over the page and leave the table's first one at its foot.
   [/^row/u, "Keep each row of the table on one page (w:cantSplit), and its first row with the one under it (w:keepNext in its paragraphs)"],
   [/^table split/u, 'Set "keep with next" (w:keepNext) on the paragraphs of its rows, but not the last row\'s'],
@@ -57,10 +66,37 @@ const BROKEN = /^(?:foot|empty page)/u;
 export const pageSaid = (n: PageNote, laid: Laid): Finding => ({
   key: `page ${sameNote(n, laid)}`,
   at: `${n.at}, as LibreOffice ends the pages`,
-  seen: plain(n.seen, laid.lines).replace(/ by this session's (?:changes|lines? .*)$/u, " by what stands before it now"),
+  seen: plain(n.seen, laid).replace(/ by this session's (?:changes|lines? .*)$/u, " by what stands before it now"),
   fix: fixOf(n),
   rank: BROKEN.test(n.key) ? 1 : 2,
 });
+
+const isHeading = (n: PageNote): boolean => n.key.startsWith("heading ");
+/** Whether a line or two stand between the heading and the page's foot. */
+const hasUnder = (n: PageNote): boolean => /\blines? under (?:it|them), /u.test(n.seen);
+
+/** The headings that end a page, all as one: one mend serves them. */
+function headingsSaid(all: readonly PageNote[], laid: Laid): Finding[] {
+  const [first] = all;
+  if (first === undefined) return [];
+  const fix = `Set "keep with next" (w:keepNext) on ${all.length === 1 ? "the heading" : "each heading"}${all.some(hasUnder) ? " and on what stands under it there" : ""}`;
+  if (all.length === 1) return [{ ...pageSaid(first, laid), fix }];
+  const names = all.map((n) => /\{[0-9a-z]{6}\} ("[^"]+")/u.exec(n.seen)?.[1] ?? "");
+  return [
+    {
+      key: `page headings ${names.join("|")}`,
+      at: `pages ${listed(all.map((n) => String(n.page)))}, as LibreOffice ends the pages`,
+      seen: `each ends with a heading${all.every(hasUnder) ? " and a line" : ""}, and what it heads starts the next page: ${listed(names)}`,
+      fix,
+      rank: 2,
+    },
+  ];
+}
+
+export const pagesSaid = (notes: readonly PageNote[], laid: Laid): Finding[] => [
+  ...notes.filter((n) => !isHeading(n)).map((n) => pageSaid(n, laid)),
+  ...headingsSaid(notes.filter(isHeading), laid),
+];
 
 /** Pages between others with nothing on them but what each page repeats, which no line of the text asks for twice. */
 export function emptyPages({ pages, lines, placing }: Laid): PageNote[] {
