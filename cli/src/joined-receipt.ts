@@ -1,8 +1,9 @@
 // The receipt of Word files joined into one: where each file starts in the folder's body, and what to write there for
 // what a join leaves as each file had it, a new page before each, its own page numbers, its own header and footer.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { folderText } from "@agentic-office/host/page-marks";
+import { bodyUnder } from "@agentic-office/host/store";
 import { shownEditing } from "@agentic-office/service/ao";
 import type { Behind } from "@agentic-office/service/core";
 
@@ -14,9 +15,7 @@ interface BodyLine {
 
 /** The lines of the folder's body: one body.md, or a long document's parts in body/. */
 function bodyLines(folder: string): BodyLine[] {
-  const parts = join(folder, "body");
-  const files = existsSync(parts) ? readdirSync(parts).sort().map((f) => `body/${f}`) : ["body.md"];
-  return files.flatMap((file) =>
+  return bodyUnder(folder).flatMap((file) =>
     folderText(join(folder, file))
       .split("\n")
       .map((text, k) => ({ file, at: k + 1, text })),

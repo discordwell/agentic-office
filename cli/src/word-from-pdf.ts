@@ -4,7 +4,7 @@
 // save that does not write every line takes the file and its folder away, and says why. The PDF's words are then counted
 // against the finished file's: one that is in neither the file nor the receipt is named, and the command ends as a fault does.
 import { randomBytes } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pdfiumEngine } from "@agentic-office/runtime/pdf";
 import {
@@ -22,6 +22,7 @@ import {
 } from "@agentic-office/service/ao/word-from-pdf";
 import { folderText } from "@agentic-office/host/page-marks";
 import { pathsOf } from "@agentic-office/host/state";
+import { bodyUnder } from "@agentic-office/host/store";
 import { partFirst } from "./from-arg.ts";
 import { aoNew } from "./new.ts";
 import { above } from "./open-print.ts";
@@ -58,9 +59,7 @@ async function savedAs(file: string, name: string, text: string, asked: Asked, e
 
 /** The numbers the file's list items have in Word, as its folder shows them: one body.md, or a long file's parts in body/. */
 function listNumbers(folder: string): string[] {
-  const parts = join(folder, "body");
-  const files = existsSync(parts) ? readdirSync(parts).map((f) => join(parts, f)) : [join(folder, "body.md")];
-  return files.flatMap((f) => [...folderText(f).matchAll(/\u27e8([^\u27e9]*)\u27e9/gu)].map((m) => m[1] ?? ""));
+  return bodyUnder(folder).flatMap((f) => [...folderText(join(folder, f)).matchAll(/\u27e8([^\u27e9]*)\u27e9/gu)].map((m) => m[1] ?? ""));
 }
 
 /** A PDF's blocks written into the new file in its three saves; null when they wrote every line, else what the first to fail said. */

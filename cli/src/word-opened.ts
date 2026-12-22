@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Paths } from "@agentic-office/host/state";
-import { filesUnder } from "@agentic-office/host/store";
+import { bodyUnder } from "@agentic-office/host/store";
 import { textsNow } from "./layout.ts";
 import { wordSums } from "./left-untrue.ts";
 import { numbered, openedSaid, readOn, size, within, type Shown } from "./open-print.ts";
@@ -12,9 +12,7 @@ import type { Said } from "./verbs.ts";
 import { workingLine } from "./working.ts";
 
 function shownIn(p: Paths, room: number): Shown {
-  const paths = filesUnder(p.folder)
-    .filter((path) => path === "body.md" || path.startsWith("body/"))
-    .sort();
+  const paths = bodyUnder(p.folder);
   const parts = paths.map((path, k) => [
     ...(k === 0 ? marksSaid(p) : []),
     `${path}:`,

@@ -2,13 +2,14 @@
 // seconds for, or the one a save makes for its receipt, kept with the version they are of, and written again wherever
 // the folder is laid out anew. A page whose end is not known gets no mark, nor does a file whose words were drawn in
 // other widths than their faces have, as its pages end elsewhere for whoever opens it.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { VersionIdSchema } from "@agentic-office/contracts";
 import { versionAt } from "@agentic-office/host/door";
 import { marked, type PageMark } from "@agentic-office/host/page-marks";
 import { readJson, writeAtomic, writeJson, type Paths } from "@agentic-office/host/state";
+import { bodyUnder } from "@agentic-office/host/store";
 import type { Limit } from "./limit.ts";
 import { LIBRE } from "./page-drawer.ts";
 import type { Laid } from "./page-note.ts";
@@ -51,17 +52,10 @@ export function endMarks({ pages, lines, placing }: Laid): PageMark[] {
   });
 }
 
-const bodyPaths = (folder: string): string[] => [
-  ...(existsSync(join(folder, "body.md")) ? ["body.md"] : []),
-  ...(existsSync(join(folder, "body"))
-    ? readdirSync(join(folder, "body")).filter((f) => f.endsWith(".md")).map((f) => `body/${f}`)
-    : []),
-];
-
 /** The body's files brought to the marks known of the file on disk, and to none where none are; those it changed. */
 export function marksWritten(p: Paths): string[] {
   const marks = endsKept(p)?.marks ?? [];
-  return bodyPaths(p.folder).filter((path) => {
+  return bodyUnder(p.folder).filter((path) => {
     const at = join(p.folder, path);
     const was = readFileSync(at, "utf8");
     const now = marked(was, marks);

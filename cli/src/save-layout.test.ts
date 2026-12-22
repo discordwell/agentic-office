@@ -26,8 +26,6 @@ const ROTA = [
   ...[...Array(8).keys()].map((k) => para(words(500 + k))),
 ].join("");
 const FILES = ["body/01-rota.md", "body/01-rota.2.md", "body/01-rota.3.md", "body/02-tools.md"];
-/** The files as a listing of the folder gives them. */
-const LISTED = [...FILES].sort();
 /** Longer than any line of the rota, so the first file cannot take it and keep its last block. */
 const NEW =
   "A new entry: the shed is locked at dusk, the key hangs by the back door, and whoever finds it open says so at the next meeting.";
@@ -70,7 +68,7 @@ describe("the folder after a save", () => {
   it("is the folder an open of the saved file lays out, though a new line moves a split point", async () => {
     const file = wordFile("Rota.docx", ROTA);
     await runAo(["open", file], {});
-    expect(bodyFiles(file)).toEqual(LISTED);
+    expect(bodyFiles(file)).toEqual(FILES);
     const last = (linesOf(file, FILES[0] ?? "").at(-1) ?? "").replace(/^\{\w+\} /u, "");
     edited(file, FILES[0] ?? "", inserted(words(20), NEW));
     expect((await runAo(["save", file], {})).exit).toBe(0);
@@ -109,7 +107,7 @@ describe("the folder after a save", () => {
       held: textOf(file, FILES[2] ?? ""),
       once: new Set(after).size === after.length,
       kept: before.every((a) => after.includes(a)),
-    }).toEqual({ files: LISTED, held, once: true, kept: true });
+    }).toEqual({ files: FILES, held, once: true, kept: true });
     edited(file, FILES[2] ?? "", (lines) => lines.map((l) => l.replace(" ⟦page break⟧", "")));
     edited(file, FILES[3] ?? "", added(words(503), " Gloves are in the box."));
     expect((await runAo(["save", file], {})).exit).toBe(0);

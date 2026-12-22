@@ -22,15 +22,22 @@ import { STATE_DIR } from "./state.ts";
 const TEMP = ".ao-";
 let temps = 0;
 
-/** Every file under `dir` by its path inside it, with "/" between parts; none when `dir` is not there. */
+/**
+ * Every file under `dir` by its path inside it, with "/" between parts, a long document's parts in the document's order;
+ * none when `dir` is not there.
+ */
 export function filesUnder(dir: string): string[] {
   if (!existsSync(dir)) return [];
   return readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((e) => e.isFile() && !e.name.startsWith(TEMP))
     .map((e) => relative(dir, join(e.parentPath, e.name)).split(sep).join("/"))
     .filter((path) => path.split("/")[0] !== STATE_DIR)
-    .sort();
+    .sort(inFolderOrder);
 }
+
+/** The files of a Word file's body under `dir`, in the document's order: body.md, or a long one's parts in body/. */
+export const bodyUnder = (dir: string): string[] =>
+  filesUnder(dir).filter((path) => path === "body.md" || (path.startsWith("body/") && path.endsWith(".md")));
 
 export class DiskFolderStore implements FolderStore {
   readonly #file: FileId;
@@ -88,7 +95,7 @@ export class DiskFolderStore implements FolderStore {
   read(doc: FileId): Promise<readonly FolderFile[]> {
     this.#mine(doc);
     const out: FolderFile[] = [];
-    for (const path of filesUnder(this.#dir).sort(inFolderOrder)) {
+    for (const path of filesUnder(this.#dir)) {
       const text = this.#over?.get(path) ?? folderText(join(this.#dir, path));
       const why = this.#why.has(path)
         ? (this.#why.get(path) ?? null)
