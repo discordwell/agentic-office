@@ -1,5 +1,5 @@
-// A cell's leading [ ] of look words a cell does not take, a face among them, is refused with the form that writes
-// each, and never written into the cell as its text.
+// A cell's leading [ ] of look words a cell does not take is told with the form that writes them, and never written into
+// the cell as its text.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { editBody, inserted, removeCopies } from "./testing/files.ts";
@@ -32,24 +32,15 @@ async function newRow(cell: string): Promise<{ exit: number; text: string; xml: 
 }
 
 describe("a new row's cell that opens with a [ ] a cell does not take", () => {
-  it("is refused for a face and a space, naming where each goes, and its words are not written as text", async () => {
-    const out = await newRow("[Arial 20 pt · 6 pt before] Plot 8");
-    expect({
-      exit: out.exit,
-      said: [
-        "[Arial 20 pt · 6 pt before] in a cell is not written",
-        "A face goes on the words it marks, as [words]{Arial 20 pt}.",
-        "write [cells 6 pt before] on the table's ⟦table⟧ line",
-      ].every((s) => out.text.includes(s)),
-      literal: out.xml.includes("Arial 20 pt"),
-    }).toEqual({ exit: 1, said: true, literal: false });
-  });
-
-  it("is refused for a face alone, naming the form", async () => {
-    const out = await newRow("[Arial 20 pt] Plot 8");
-    expect({
-      said: out.text.includes("A face goes on the words it marks, as [words]{Arial 20 pt}."),
-      literal: out.xml.includes("Arial 20 pt"),
-    }).toEqual({ said: true, literal: false });
-  });
+  it.each(["keep with next", "top rule"])(
+    "is told where [%s] goes, and its words are not written as text",
+    async (word) => {
+      const out = await newRow(`[${word}] Plot 8`);
+      expect({
+        exit: out.exit,
+        said: out.text.includes(`[${word}]`) && out.text.includes(`write [cells ${word}] on`),
+        literal: out.xml.includes(word),
+      }).toEqual({ exit: 1, said: true, literal: false });
+    },
+  );
 });
