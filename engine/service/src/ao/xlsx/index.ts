@@ -58,6 +58,7 @@ export { otherHeading } from "./other-heading.ts";
 export { newLineFormula, type NewCell, type Place } from "./new-formula.ts";
 export { nothingRead } from "./nothing-read.ts";
 export { nowNamed } from "./now-named.ts";
+export { areasOf } from "./areas.ts";
 export { writtenCells } from "./written-cells.ts";
 export { plusFormulas, runCell, runOf } from "./plus-formulas.ts";
 export { countLooks } from "./count-looks.ts";
