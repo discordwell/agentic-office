@@ -1,6 +1,5 @@
-// A fill typed on a table's line, as "header shaded D9E2F3", is no table style's name: the refusal says on the table's
-// own line that a cell's fill goes in its [ ] on its row's line; and a new table's line naming a style the document
-// lacks is refused on that line alone, not on every line of the save.
+// A fill typed on a table's line, as "header shaded D9E2F3", is no table style's name: on a new table's line it fills
+// the header row's cells; on an old one's, the refusal says that a cell's fill goes in its [ ] on its row's line.
 import { rmSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
@@ -33,24 +32,11 @@ const problemLines = (text: string): string[] =>
     .split("\n")
     .filter((l) => /^- body\.md line \d+: /u.test(l));
 
-it("a header shade on a new table's line is refused there, with where a cell's fill goes", async () => {
+it("a header shade on a new table's line fills its header row's cells", async () => {
   const file = await gnatLog("[widths 120 pt, 80 pt · header shaded D9E2F3] ⟦table⟧");
   const saved = await runAo(["save", file], {});
-  expect(saved.exit).toBe(1);
-  const problems = problemLines(saved.text);
-  expect(problems, saved.text).toHaveLength(1);
-  expect(problems[0]).toMatch(/^- body\.md line 2: \[header shaded D9E2F3\]/u);
-  expect(problems[0]).toContain("| [shaded D9E2F3] Insect | [shaded D9E2F3] Count |");
-  expect(saved.text).toContain("write instead: [widths 120 pt, 80 pt] ⟦table⟧");
-});
-
-it("a new table's line naming a style the document lacks is refused on that line alone", async () => {
-  const file = await gnatLog("[Fancy Grid] ⟦table⟧");
-  const saved = await runAo(["save", file], {});
-  expect(saved.exit).toBe(1);
-  const problems = problemLines(saved.text);
-  expect(problems, saved.text).toHaveLength(1);
-  expect(problems[0]).toContain('body.md line 2: the document has no table style "Fancy Grid"');
+  expect(saved.exit, saved.text).toBe(0);
+  expect(mainXml(file).match(/<w:shd [^>]*w:fill="D9E2F3"\/>/gu)).toHaveLength(2);
 });
 
 it("a shade on an old table's line is refused with where a cell's fill goes", async () => {

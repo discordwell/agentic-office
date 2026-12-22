@@ -1,7 +1,7 @@
 // Every look word the guide gives a table's line is taken on a new table's line and on an old one, none read as a
 // table style's name: no lines, widths, rows N mm, gutter, kept on one page, last rows kept, rows not split, cells
-// N pt after, header row, no header row and fixed columns. A word a new table's line does not take is refused by name,
-// with the line to write keeping the words it takes.
+// N pt after, header row, no header row and fixed columns. A word a new table's line does not take is left out and
+// named, and the table takes the others.
 import { rmSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
@@ -72,11 +72,11 @@ describe("a look word the guide gives a table's line", () => {
     for (const p of paras) expect(p).toMatch(/<w:spacing [^>]*w:after="120"/u);
   });
 
-  it("a word a new table's line does not take is refused by name, the line to write keeping its widths", async () => {
+  it("a word a new table's line does not take is left out and named, and the table has its widths", async () => {
     const line = "[no lines · widths 150 pt, 250 pt · cells centered] ⟦table⟧";
-    const { out } = await saved([line, ...ROWS]);
-    expect(out.exit).toBe(1);
-    expect(out.text).toContain("[cells centered] is not a word a table's line takes");
-    expect(out.text).toContain("write instead: [no lines · widths 150 pt, 250 pt] ⟦table⟧");
+    const { file, out } = await saved([line, ...ROWS]);
+    expect(out.exit, out.text).toBe(0);
+    expect(out.text).toContain(', without "cells centered" (no word of a table\'s look),');
+    expect(table(file)).toContain('<w:gridCol w:w="3000"/><w:gridCol w:w="5000"/>');
   });
 });

@@ -1,7 +1,7 @@
 // A ⟦table⟧ line written with no anchor directly above new rows is that new table's own line: the save takes its look
 // in the save that makes the table, in the words an old table's line shows (a table style's name, widths, fixed
 // columns, header row or no header row) and no lines, ignores a count it carries, and the receipt says what it took.
-// A word it does not take is refused with the words it takes; a ⟦table⟧ line with no rows under it, with where they go.
+// A word it does not take is left out and named; a ⟦table⟧ line with no rows under it is refused with where they go.
 import { rmSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
@@ -84,21 +84,24 @@ describe("a new table's own line above its new rows", () => {
     expect(table(file)).toMatch(/<w:tblStyle w:val="TableGrid"\/>/u);
   });
 
-  it("refuses a table style the document lacks, naming the other words a table's line takes", async () => {
-    const { out } = await savedNew(["Stalls.", "[Quillet Grid] ⟦table⟧", ...ROWS], false);
-    expect(out.exit).toBe(1);
+  it("leaves out a table style the document lacks, and names it", async () => {
+    const { file, out } = await savedNew(["Stalls.", "[Quillet Grid] ⟦table⟧", ...ROWS], false);
+    expect(out.exit, out.text).toBe(0);
+    expect(table(file)).toMatch(/w:val="single"/u);
     expect(out.text).toContain(
-      "the other words a table's line takes are its look: widths N pt, N pt · fixed columns · no lines · header row · no header row · kept on one page · last rows kept · rows not split · cells N pt after · cells keep with next · rows 143.5 mm · gutter 24 pt, joined by",
+      ', without "Quillet Grid" (no table style of this document or of Word\'s own),',
     );
   });
 
-  it("refuses a word it does not take, naming the words it takes", async () => {
-    const { out } = await savedNew(["Stalls.", "[cells centered · no lines] ⟦table⟧", ...ROWS], false);
-    expect(out.exit).toBe(1);
-    expect(out.text).toContain(
-      "[cells centered] is not a word a table's line takes: a new table's line takes a table style's name, as [Table Grid], its words' look, as Cambria 10 pt · colour 1F3864, and widths N pt, N pt · fixed columns · no lines · header row · no header row · kept on one page",
+  it("leaves out a word it does not take, and names it", async () => {
+    const { file, out } = await savedNew(
+      ["Stalls.", "[cells centered · no lines] ⟦table⟧", ...ROWS],
+      false,
     );
-    expect(out.text).toMatch(/write instead: \[no lines\] ⟦table⟧/u);
+    expect(out.exit, out.text).toBe(0);
+    expect(table(file)).not.toMatch(/w:val="single"/u);
+    expect(out.text).toContain(', without "cells centered" (no word of a table\'s look),');
+    expect(out.text).toContain("it took from its ⟦table⟧ line: no lines");
   });
 
   it("refuses a ⟦table⟧ typed after words, saying it goes alone on its line above its rows", async () => {
