@@ -103,7 +103,7 @@ machine from this repository's release of the plugin's version, about 50 MB, and
 executable's SHA-256 against the table that the plugin itself carries (`plugin/skills/office/scripts/release.txt`),
 never against one it downloads, and runs nothing whose SHA-256 differs. It keeps the executable in the plugin's data
 folder, else in `~/.cache/agentic-office`, else in a folder of its own under the temporary folder, whichever it can
-write.
+write, and takes away those of older versions but for the last two.
 
 ### In Claude Desktop
 

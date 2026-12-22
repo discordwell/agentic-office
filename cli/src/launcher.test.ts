@@ -12,6 +12,7 @@ import {
   readdirSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -41,9 +42,11 @@ function launch(
   bytes: Uint8Array,
   sha: string,
   path?: (root: string) => string,
+  before?: (data: string) => void,
 ): Run {
   root = mkdtempSync(join(tmpdir(), "ao-launcher-"));
   const data = join(root, "data");
+  before?.(data);
   mkdirSync(join(root, "scripts"));
   copyFileSync(LAUNCHER, join(root, "scripts/ao"));
   writeFileSync(join(root, name), bytes);
@@ -111,6 +114,20 @@ describe("the launcher's first run", () => {
       err: "ao: the program is unpacked with gzip, which is not on the PATH: install gzip and run ao again\n",
       kept: [],
     });
+  });
+
+  it("takes the programs of older versions and their parts away, but for the last two, and nothing else of ao's folder", () => {
+    const [programs, parts] = [64, 16].map((n) => ["a", "b", "c", "d"].map((x) => x.repeat(n))) as [string[], string[]];
+    const own = ["copies", "sessions", "deadbeef"];
+    const { out } = launch("ao", PROGRAM, sha256(PROGRAM), undefined, (data) => {
+      for (const [k, name] of [...programs, ...parts, ...own].entries()) {
+        mkdirSync(join(data, name), { recursive: true });
+        writeFileSync(join(data, name, "ao"), "");
+        utimesSync(join(data, name), 1_000_000 + k, 1_000_000 + k);
+      }
+    });
+    expect(out).toBe("heron wades\n");
+    expect(readdirSync(join(root, "data")).toSorted()).toEqual([sha256(PROGRAM), ...programs.slice(2), ...parts.slice(1), ...own].toSorted());
   });
 
   it("runs a plain file as it is, with no gzip on the PATH", () => {

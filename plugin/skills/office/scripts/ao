@@ -79,6 +79,12 @@ if [ ! -x "$exe" ]; then
   fi
   chmod 755 "$tmp"
   mv "$tmp" "$exe"
+  # The programs of older versions and the parts each unpacked, some 200 MB a version, go, but for the last two, which
+  # a session started before may still run.
+  for long in 64 16; do
+    (cd "$data" && ls -1dt */ | awk -v n="$long" 'length($0) == n + 1 && $0 !~ /[^0-9a-f\/]/ && ++k > 3' \
+      | while IFS= read -r old; do rm -rf "./$old"; done) 2> /dev/null || :
+  done
 fi
 AO_DATA=$data
 export AO_DATA
