@@ -1,8 +1,8 @@
 // A chart part's data written again (ECMA-376 Part 1): each series it keeps has its name, categories and values
 // rewritten in place with their references and caches, every other child (its look, its labels) kept; a series
-// taken out is cut; a new one copies the look of the series it takes the place of, else of a kept one, and every
-// series draws in the colour of its place (series-look.ts). The caches are what PowerPoint and LibreOffice draw, so
-// they always hold the points the workbook holds.
+// taken out is cut; a new one copies the look of the series it takes the place of, else of a kept one. Which colour
+// each then draws in is series-look.ts's, and series in another order go there whole (series-order.ts). The caches
+// are what PowerPoint and LibreOffice draw, so they always hold the points the workbook holds.
 import { childElements, elementRange, localName, tagName } from "../xml/access.ts";
 import { escapeText } from "../xml/escape.ts";
 import type { XmlSplice } from "../xml/patch.ts";
@@ -19,6 +19,7 @@ import {
   type Prefixes,
   type SeriesColours,
 } from "./series-look.ts";
+import { asKept, inNewOrder } from "./series-order.ts";
 
 export interface SeriesOut {
   /** The series it rewrites, from 0 in ChartRead.series; null for a new one. */
@@ -183,13 +184,15 @@ function newSeries(
 
 /**
  * The splices that make the chart draw `out`, or why they cannot: a chart of one plot only. `palette` is the colours
- * its series draw with by c:idx (colours.ts), which a series that comes or goes leaves on the series that had them.
+ * its series draw with by c:idx (colours.ts), which a series that comes or goes leaves on the series that had them;
+ * `also` is what else the op writes in the plot, such as its labels' format, which goes with a series that moves.
  */
 export function dataSplices(
   t: XmlTokens,
   read: ChartRead,
   out: DataOut,
   palette: Palette,
+  also: readonly XmlSplice[] = [],
 ): XmlSplice[] | string {
   const plot = read.plots[0];
   if (plot === undefined || read.plots.length !== 1) return "it combines chart types";
@@ -201,30 +204,26 @@ export function dataSplices(
     line: LINE_PLOTS.has(plot.local),
   };
   const fc = read.series[0]?.values.formatCode ?? "General";
-  const splices: XmlSplice[] = [];
-  const kept = new Set(out.series.flatMap((s) => (s.from === null ? [] : [s.from])));
-  read.series.forEach((s, i) => {
-    if (!kept.has(i)) splices.push({ ...elementRange(t, s.el), text: "" });
-  });
-  const plan = colourPlan(
-    t,
-    read,
-    out.series.map((s) => s.from),
-    palette,
-    { ...x, by: out.colours },
-  );
+  const splices: XmlSplice[] = [...also];
+  const from = out.series.map((s) => s.from);
+  const plan = colourPlan(t, read, from, palette, { ...x, by: out.colours });
   const looks = [...(plan?.fresh ?? [])];
-  const fresh: string[] = [];
+  const now: (number | string)[] = [];
   out.series.forEach((s, order) => {
     const part = parts(x.p, read, out, s, read.series[s.from ?? -1]?.values.formatCode ?? fc);
     const el = s.from === null ? undefined : read.series[s.from]?.el;
     const n = el === undefined ? looks.shift() : undefined;
     if (el !== undefined) splices.push(...rewriteKept(t, el, x.p, part, order));
-    else if (n !== undefined) fresh.push(newSeries(t, n, part, order, x));
+    if (el !== undefined) now.push(el);
+    else if (n !== undefined) now.push(newSeries(t, n, part, order, x));
   });
   splices.push(...(plan?.kept ?? []));
+  const was = read.series.map((s) => s.el);
+  if (!asKept(from)) return inNewOrder(t, was, now, splices);
+  for (const el of was) if (!now.includes(el)) splices.push({ ...elementRange(t, el), text: "" });
+  const fresh = now.filter((n) => typeof n === "string");
   if (fresh.length > 0) {
-    const last = read.series.at(-1)?.el;
+    const last = was.at(-1);
     if (last === undefined) return "it has no series to copy a new one's look from";
     const at = elementRange(t, last).to;
     splices.push({ from: at, to: at, text: fresh.join("") });

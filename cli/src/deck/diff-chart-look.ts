@@ -15,6 +15,7 @@ import {
   type SeriesNode,
 } from "@agentic-office/service/ao/deck";
 import { CHART_SIZE_PARTS } from "@agentic-office/contracts/deck";
+import { seriesPairs } from "./chart-series.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { colourOf } from "./diff-colours.ts";
 
@@ -85,13 +86,6 @@ function sizeAsks(
   });
 }
 
-/** The base's series a line stands for: by place when the count is the same, else by name. */
-function pairOf(base: ChartNode, now: ChartNode, s: SeriesNode, i: number): SeriesNode | undefined {
-  return base.series.length === now.series.length
-    ? base.series[i]
-    : base.series.find((b) => b.name === s.name);
-}
-
 /** Each series whose line names a new colour, or why one is not written. */
 function colourAsks(
   c: ChartCtx,
@@ -99,8 +93,9 @@ function colourAsks(
   now: ChartNode,
   problems: Problem[],
 ): { series: string; colour: string; line: number }[] {
+  const pairs = seriesPairs(base, now);
   return now.series.flatMap((s, i) => {
-    if (s.colour === null || s.colour === (pairOf(base, now, s, i)?.colour ?? null)) return [];
+    if (s.colour === null || s.colour === (pairs[i]?.colour ?? null)) return [];
     const colour = colourOf(s.colour);
     if (colour === null) {
       problems.push({

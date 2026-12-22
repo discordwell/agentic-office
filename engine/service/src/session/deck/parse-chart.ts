@@ -24,6 +24,8 @@ function addOp(k: ParseKit, o: Item, i: number, kind: NonNullable<Item["add"]>):
   const box = boxOf(k, o, i);
   if (o.colours !== undefined)
     throw issue(`ops[${i}].colours`, "colours with add", "a new chart takes the deck's colours");
+  if (o.order !== undefined)
+    throw issue(`ops[${i}].order`, "order with add", "the series in the order to draw them");
   if (o.valueAxis !== undefined)
     throw issue(`ops[${i}].valueAxis`, "valueAxis with add", "valueAxis on the chart once made");
   if (o.legend !== undefined)
@@ -71,7 +73,7 @@ function lookOp(k: ParseKit, o: Item, i: number, chart: string): DeckChartOp {
   const stray = (
     ["slide", "into", "x", "y", "w", "h", "title", "alt", "categories", "series", "remove"] as const
   ).find((f) => o[f] !== undefined);
-  if (stray !== undefined || o.colours !== undefined || o.numberFormat !== undefined)
+  if (stray !== undefined || o.colours !== undefined || o.order !== undefined || o.numberFormat !== undefined)
     throw issue(
       `ops[${i}].${stray ?? (o.colours === undefined ? "numberFormat" : "colours")}`,
       "a chart's data beside its look",
@@ -121,9 +123,10 @@ function dataOp(k: ParseKit, o: Item, i: number, chart: string): DeckChartOp {
     o.categories === undefined &&
     o.series === undefined &&
     o.remove === undefined &&
+    o.order === undefined &&
     o.numberFormat === undefined
   )
-    throw issue(`ops[${i}]`, "nothing to change", "series, categories, remove or numberFormat");
+    throw issue(`ops[${i}]`, "nothing to change", "series, categories, remove, order or numberFormat");
   return {
     op: "chart_data",
     anchor: anchorOf(k, chart),
@@ -132,6 +135,7 @@ function dataOp(k: ParseKit, o: Item, i: number, chart: string): DeckChartOp {
     series: o.series ?? [],
     remove: o.remove ?? [],
     ...(o.colours === undefined ? {} : { colours: o.colours }),
+    ...(o.order === undefined ? {} : { order: o.order }),
     ...(o.numberFormat === undefined ? {} : { numberFormat: o.numberFormat }),
   };
 }

@@ -64,7 +64,23 @@ const nameOf = (r: ChartRead, i: number): string => r.series[i]?.name?.text ?? `
 const pointText = (v: string | number | null): string =>
   v === null ? "" : typeof v === "number" ? generalText(v) : v;
 
-/** The chart's table after the op, or the refusal: kept series first in their order, then new ones as sent. */
+/** The table with its series in the order the op names them, or the refusal where that is not each of them once. */
+function ordered(table: Table, order: readonly string[], at: string): Table | RefusalReason {
+  const left = [...table.series];
+  const series = order.flatMap((n) => {
+    const i = left.findIndex((s) => s.name === n);
+    return i < 0 ? [] : left.splice(i, 1);
+  });
+  return series.length === order.length && left.length === 0
+    ? { ...table, series }
+    : invalid(
+        `${at}.order`,
+        `it names "${order.join('", "')}"`,
+        `each series once: "${table.series.map((s) => s.name).join('", "')}"`,
+      );
+}
+
+/** The chart's table after the op, or the refusal: in the op's order, else kept series in theirs, then new ones. */
 function tableAfter(op: DataOp, read: ChartRead, index: number): Table | RefusalReason {
   const was = (read.series[0]?.categories.points ?? []).map(pointText);
   const cats = op.categories ?? was;
@@ -109,7 +125,8 @@ function tableAfter(op: DataOp, read: ChartRead, index: number): Table | Refusal
     series.push({ name, values, from: i });
   }
   for (const s of op.series) if (!names.includes(s.name)) series.push({ ...s, from: null });
-  return { categories: cats, series };
+  const table = { categories: cats, series };
+  return op.order === undefined ? table : ordered(table, op.order, at);
 }
 
 type Booked =
@@ -200,7 +217,8 @@ function writeBook(
   at: Exclude<Booked, RefusalReason>,
   table: Table,
 ): void {
-  if (op.series.length === 0 && op.remove.length === 0 && op.categories === undefined) return;
+  const same = op.series.length === 0 && op.remove.length === 0 && op.categories === undefined;
+  if (same && op.order === undefined) return;
   if (at.block === null || at.to === null) return;
   const cells = blockCells(at.block, at.book, table.categories, table.series);
   w.chartBook(at.to, op.anchor, cells.cells, cells.moves);
@@ -236,7 +254,15 @@ export function planChartData(
     at.block === null ? null : refsAfter(at.block, table.categories.length, table.series.length);
   const tokens = w.plan.tokens(part);
   const palette = paletteOf(w.state.doc, part, tokens);
-  const splices = dataSplices(tokens, inFormat(read, fmt), dataOut(op, read, table, refs), palette);
+  // A series taken out is cut whole, its labels with it.
+  const stays = table.series.flatMap((s) => {
+    const el = s.from === null ? undefined : read.series[s.from]?.el;
+    return el === undefined ? [] : [el];
+  });
+  const holders = [...read.plots.map((x) => x.el), ...stays];
+  const labels = fmt === undefined ? [] : labelFormatSplices(tokens, holders, fmt);
+  const data = dataOut(op, read, table, refs);
+  const splices = dataSplices(tokens, inFormat(read, fmt), data, palette, labels);
   if (typeof splices === "string") return kept(op.anchor, "plots", splices);
   const clash = chartClash(w, part, "data", index, op.anchor);
   if (clash !== null) return clash;
@@ -245,15 +271,6 @@ export function planChartData(
   const axis = read.axes.find((a) => a.kind === "value");
   if (fmt !== undefined && axis !== undefined)
     w.plan.splice(part, axisFormatSplice(tokens, axis.el, fmt));
-  if (fmt !== undefined) {
-    // A series taken out is cut whole, its labels with it.
-    const stays = table.series.flatMap((s) => {
-      const el = s.from === null ? undefined : read.series[s.from]?.el;
-      return el === undefined ? [] : [el];
-    });
-    const holders = [...read.plots.map((x) => x.el), ...stays];
-    for (const x of labelFormatSplices(tokens, holders, fmt)) w.plan.splice(part, x);
-  }
   w.declare({ op: id, anchor: u.anchor, kind: u.kind, text: null, box: null });
   return null;
 }

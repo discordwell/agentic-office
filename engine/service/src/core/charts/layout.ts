@@ -147,7 +147,7 @@ export function refsAfter(b: Block, n: number, k: number): Refs {
   };
 }
 
-/** The style a new cell of a role takes: the first old cell of that role's. */
+/** The style a new cell takes: that of the old cell it stands for. */
 function xfAt(
   book: WorkbookModel | null,
   b: Block,
@@ -170,7 +170,12 @@ export function blockCells(
   b: Block,
   book: WorkbookModel | null,
   categories: readonly string[],
-  series: readonly { readonly name: string; readonly values: readonly (number | null)[] }[],
+  series: readonly {
+    readonly name: string;
+    readonly values: readonly (number | null)[];
+    /** The old series it is, from 0, whose cells' styles it keeps; null for a new one, which takes the first's. */
+    readonly from: number | null;
+  }[],
 ): BlockWrite {
   const n = categories.length;
   const first = firstLine(b);
@@ -203,8 +208,9 @@ export function blockCells(
   if (b.cats !== null)
     categories.forEach((c, j) => put(b.cats ?? 0, b.start + j, c, cell(b, b.cats ?? 0, b.start)));
   series.forEach((s, i) => {
-    if (b.head !== null) put(first + i, b.head, s.name, cell(b, firstOld, b.head));
-    s.values.forEach((v, j) => put(first + i, b.start + j, v, cell(b, firstOld, b.start)));
+    const old = b.lines[s.from ?? 0] ?? firstOld;
+    if (b.head !== null) put(first + i, b.head, s.name, cell(b, old, b.head));
+    s.values.forEach((v, j) => put(first + i, b.start + j, v, cell(b, old, b.start)));
   });
   const bounds = (count: number, lines: number): Area => {
     const top = b.head ?? b.start;

@@ -308,6 +308,8 @@ export type DeckChartOp =
        * kept series keeps its own colour and a new one takes a removed one's.
        */
       readonly colours?: "position" | "series";
+      /** Every series the chart holds after the op, by name, in the order it draws them; absent: new ones last. */
+      readonly order?: readonly string[];
       /** The value axis's format code, and its points'. */
       readonly numberFormat?: string;
     }

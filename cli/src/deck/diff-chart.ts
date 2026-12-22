@@ -1,8 +1,8 @@
 // A chart's lines compared with the base: its words (title, an axis title, a category, a series' name) are
 // doc.edit on the chart, as the typed tools change them; its values are deck.chart, each changed series sent
-// whole, a series gone removed, a new one added, and a new `number format:` in the same op. A category more or fewer,
-// moved, or renamed in a save that changes values sends the list whole with every series, so names and values are
-// written together or not at all.
+// whole, a series gone removed, a new one added, their lines' new order, and a new `number format:` in the same op; a
+// series that stays keeps its look (chart-series.ts). A category more or fewer, moved, or renamed in a save that
+// changes values sends the list whole with every series, so names and values are written together or not at all.
 import {
   EMPTY_POINT,
   formatsOf,
@@ -13,6 +13,7 @@ import {
   type SeriesNode,
 } from "@agentic-office/service/ao/deck";
 import { formatKind } from "@agentic-office/service/core/sml";
+import { seriesMoved, seriesPairs } from "./chart-series.ts";
 import { beforeAfter, change, q, type Change, type Problem } from "./change.ts";
 
 interface ChartCtx {
@@ -195,7 +196,8 @@ function labelWords(
   problems: Problem[],
 ): void {
   // A label line names its series as the lines name it now: a series renamed in the same save is the base's.
-  const was = new Map(now.series.map((s, i) => [s.name, pairOf(base, now, s, i)?.name] as const));
+  const pairs = seriesPairs(base, now);
+  const was = new Map(now.series.map((s, i) => [s.name, pairs[i]?.name] as const));
   const key = (l: ChartNode["labels"][number], renamed: boolean): string =>
     `${(renamed ? was.get(l.series) : undefined) ?? l.series}\u0000${l.point}`;
   const had = new Map(base.labels.map((l, i) => [key(l, false), { l, i }] as const));
@@ -240,13 +242,6 @@ function numbers(
   return { values };
 }
 
-/** The base's series a series line stands for: by place when the count is the same, else by name. */
-function pairOf(base: ChartNode, now: ChartNode, s: SeriesNode, i: number): SeriesNode | undefined {
-  return base.series.length === now.series.length
-    ? base.series[i]
-    : base.series.find((b) => b.name === s.name);
-}
-
 /**
  * Whether the categories go as one list with the series' values, in one op that writes both or neither: where their
  * number changes, where a name moves to another place (a reorder, which renames one at a time would collide on), and
@@ -258,8 +253,9 @@ function catsWhole(base: ChartNode, now: ChartNode): boolean {
   if (bc.length !== nc.length) return true;
   if (bc.every((x, i) => nc[i] === x)) return false;
   const moved = nc.some((y, i) => y !== bc[i] && bc.includes(y));
+  const pairs = seriesPairs(base, now);
   const values = now.series.some((s, i) => {
-    const b = pairOf(base, now, s, i);
+    const b = pairs[i];
     return b === undefined || b.values.join("\u0000") !== s.values.join("\u0000");
   });
   return moved || values;
@@ -272,14 +268,20 @@ function seriesOps(
   out: Change[],
   problems: Problem[],
 ): void {
+  if (now.series.length === 0 && base.series.length > 0) {
+    const why = "a chart holds one series at least: to take the chart out, delete all its lines";
+    problems.push({ at: { file: c.file, line: now.categories?.line ?? null }, why });
+    return;
+  }
   const catsChanged = catsWhole(base, now);
+  const pairs = seriesPairs(base, now);
   const sent: { name: string; values: (number | null)[] }[] = [];
   const format = formatAsk(c, base, now, problems);
   // Values are read in the code they will be drawn in: the one this save sets, else the chart's own.
   const scales = (s: SeriesNode): boolean =>
     format === null ? hundredths(base, s) : formatKind(format) === "percent";
   now.series.forEach((s, i) => {
-    const b = pairOf(base, now, s, i);
+    const b = pairs[i];
     if (b !== undefined && b.name !== s.name)
       out.push(
         wordEdit(
@@ -309,9 +311,13 @@ function seriesOps(
       });
     else sent.push({ name: plainOf(s.name), values: n.values });
   });
-  const kept = new Set(now.series.map((s, i) => pairOf(base, now, s, i)?.name));
-  const remove = base.series.filter((b) => !kept.has(b.name)).map((b) => plainOf(b.name));
-  if (sent.length === 0 && remove.length === 0 && format === null) return;
+  const remove = base.series.filter((b) => !pairs.includes(b)).map((b) => plainOf(b.name));
+  // A new series whose line is refused stands nowhere in the order.
+  const drawn = now.series.filter((s, i) => pairs[i] !== undefined || sent.some((x) => x.name === plainOf(s.name)));
+  const moved = seriesMoved(base, drawn.map((s) => pairs[now.series.indexOf(s)]));
+  const order = moved ? drawn.map((s) => plainOf(s.name)) : [];
+  const data = sent.length > 0 || remove.length > 0 || order.length > 0;
+  if (!data && format === null) return;
   const categories = catsChanged ? { categories: (now.categories?.list ?? []).map(plainOf) } : {};
   const what = [
     ...(catsChanged ? [`categories set to ${(now.categories?.list ?? []).join(" · ")}`] : []),
@@ -320,9 +326,9 @@ function seriesOps(
         `series "${oneLine(s.name)}" set to ${s.values.map((v) => (v === null ? "(empty)" : String(v))).join(" · ")}`,
     ),
     ...remove.map((r) => `series "${oneLine(r)}" removed`),
+    ...(order.length === 0 ? [] : [`series put in the order ${order.map((x) => `"${oneLine(x)}"`).join(", ")}`]),
     ...(format === null ? [] : [`number format set to ${format}`]),
   ].join("; ");
-  const data = sent.length > 0 || remove.length > 0;
   const line = data ? (now.series[0]?.line ?? now.categories?.line) : (now.numberFormat ?? now.series[0])?.line;
   out.push(
     change(
@@ -334,6 +340,8 @@ function seriesOps(
         expect: c.expect,
         series: sent,
         remove,
+        colours: "series",
+        ...(order.length === 0 ? {} : { order }),
         ...categories,
         ...(format === null ? {} : { numberFormat: format }),
       },
