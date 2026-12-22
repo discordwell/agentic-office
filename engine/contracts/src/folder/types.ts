@@ -259,9 +259,9 @@ export type FolderChange =
       readonly cells: readonly string[];
       /** A new row's marked spans, cell by cell, as NewBlock.cellMarks. */
       readonly marks?: readonly (readonly MarkSpan[])[];
-      /** A new row's cells' fills, as NewBlock.fills. */
+      /** A new row's or column's cells' fills, as NewBlock.fills. */
       readonly fills?: readonly (string | null)[];
-      /** The rows whose words' looks a new row's cells take, as NewBlock.cellsLike. */
+      /** The rows whose words' looks the new cells take, as NewBlock.cellsLike. */
       readonly cellsLike?: readonly (AnchorId | "plain" | null)[];
       /** A new row's height its line writes, as NewBlock.heights; absent: the row it copies'. */
       readonly heights?: readonly (RowHeight | null)[];

@@ -8,6 +8,8 @@
 // are changed as cell changes beside them. The core lets one column edit a table a batch (core/ops/table-clash.ts), so
 // each goes in a batch of its own (plan/cut.ts "columns").
 import { tokensMatchText } from "@agentic-office/contracts/marks";
+import { shownGrid } from "../render/lines.ts";
+import type { BaseEntry } from "./base.ts";
 import type { RowLine } from "./line.ts";
 import type { Place } from "./new-cells.ts";
 import type { Entry } from "./seq.ts";
@@ -154,22 +156,29 @@ export function basePlaces(a: Aligned): (number | null)[] {
   return [...Array(a.kept.length + a.added.length).keys()].map((j) => base.get(j) ?? null);
 }
 
-/** A row's entry with its base cells where the columns now have them, an added column's empty. */
-export function inPlaces(e: Entry, places: readonly (number | null)[]): Entry {
-  if (e.base?.line.kind !== "row") return e;
+/** A base row with its cells where the columns now have them, an added column's empty. */
+export function baseInPlaces(b: BaseEntry, places: readonly (number | null)[]): BaseEntry {
+  if (b.line.kind !== "row") return b;
   const at = <T>(xs: readonly T[] | undefined, none: T): T[] | undefined =>
     xs === undefined ? undefined : places.map((p) => (p === null ? none : (xs[p] ?? none)));
-  const { line, cells } = e.base;
-  const forms = at(line.forms, []);
+  const { line, cells } = b;
+  const [forms, fills, above] = [at(line.forms, []), at(line.fills, null), at(line.above, false)];
   return {
-    ...e,
-    base: {
-      ...e.base,
-      line: { ...line, cells: at(line.cells, []) ?? [], ...(forms === undefined ? {} : { forms }) },
-      cells: cells === null ? null : (at(cells, []) ?? null),
+    ...b,
+    line: {
+      ...line,
+      cells: at(line.cells, []) ?? [],
+      ...(forms === undefined ? {} : { forms }),
+      ...(fills === undefined ? {} : { fills }),
+      ...(above === undefined ? {} : { above }),
     },
+    cells: cells === null ? null : (at(cells, []) ?? null),
   };
 }
+
+/** A row's entry with its base cells where the columns now have them (baseInPlaces). */
+export const inPlaces = (e: Entry, places: readonly (number | null)[]): Entry =>
+  e.base === null ? e : { ...e, base: baseInPlaces(e.base, places) };
 
 /**
  * Where each run of added columns goes and in what order its columns are sent: after the kept column before it, the
@@ -211,18 +220,31 @@ export function narrow(r: RowLine, places: readonly number[]): RowLine {
   return out;
 }
 
+/** A base row with the grid places `places` alone, its line, its cells' paragraphs and its grid alike. */
+export function narrowBase(b: BaseEntry, places: readonly number[]): BaseEntry {
+  const cells = b.cells === null ? null : (pick(b.cells, places) ?? null);
+  const line = narrow(b.line as RowLine, places);
+  if (b.block.kind !== "row") return { ...b, line, cells };
+  const grid = shownGrid(b.block).flatMap((g) => {
+    const span = places.filter((p) => g.column <= p + 1 && p + 1 < g.column + g.span).length;
+    return span === 0 ? [] : [{ ...g, span }];
+  });
+  return { ...b, line, cells, block: { ...b.block, grid } };
+}
+
 /** A paired row with only its kept columns, base and now, so the rest compare place by place (rows.ts diffRow). */
 export function keptOnly(e: Entry, a: Aligned): Entry {
   const base = e.base;
   if (base === null) return e;
-  const keptBase = a.kept.map(([i]) => i);
-  const cells = base.cells === null ? null : (pick(base.cells, keptBase) ?? null);
   return {
     ...e,
     line: narrow(
       now(e),
       a.kept.map(([, j]) => j),
     ),
-    base: { ...base, line: narrow(was(e), keptBase), cells },
+    base: narrowBase(
+      base,
+      a.kept.map(([i]) => i),
+    ),
   };
 }

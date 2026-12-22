@@ -24,7 +24,7 @@ import type { Entry } from "./seq.ts";
 type Tokens = readonly InlineToken[];
 
 /** A table's body rows in the base, and what each column's looks go with. */
-interface States {
+export interface States {
   readonly rows: readonly BaseEntry[];
   /** The lines of those the save keeps, as it writes them. */
   readonly now: ReadonlyMap<AnchorId, RowLine>;
@@ -32,9 +32,9 @@ interface States {
 }
 
 const lineOf = (b: BaseEntry): RowLine => b.line as RowLine;
-const textAt = (r: RowLine | null, k: number): string =>
+export const textAt = (r: RowLine | null, k: number): string =>
   (r?.cells[k] ?? []).map(tokensMatchText).join(" ¶ ");
-const fillAt = (r: RowLine | null, k: number): string | null => {
+export const fillAt = (r: RowLine | null, k: number): string | null => {
   const fill = r?.fills?.[k] ?? null;
   return fill === "none" ? null : fill;
 };
@@ -58,14 +58,23 @@ function cellAt(r: RowLine, k: number): StateCell | null {
   };
 }
 
+/** 1 where the first row is a header by its fill alone: one fill on all its cells that no row below has, else 0. */
+function shadedHead(base: readonly BaseEntry[]): number {
+  const [first, ...body] = base.map((b) => lineOf(b).cells.map((_, k) => fillAt(lineOf(b), k)));
+  const fill = first?.[0] ?? null;
+  const one = (row: readonly (string | null)[]): boolean => row.every((f) => f !== null && f === row[0]);
+  const alone = fill !== null && first !== undefined && one(first) && !body.some((r) => r.includes(fill));
+  return alone && !body.every(one) ? 1 : 0;
+}
+
 /** What the looks of table `base` go with, or null where they go with no words. */
-function statesOf(
+export function statesOf(
   view: BaseView,
   base: readonly BaseEntry[],
   now: ReadonlyMap<AnchorId, RowLine>,
 ): States | null {
   const blocks = base.flatMap((b) => (b.block.kind === "row" ? [b.block] : []));
-  const rows = base.slice(headRows(view, blocks));
+  const rows = base.slice(headRows(view, blocks) || shadedHead(base));
   const columns = stateColumns(rows.map((b) => lineOf(b).cells.map((_, k) => cellAt(lineOf(b), k))));
   return columns.some((c) => c !== null) ? { rows, now, columns } : null;
 }
@@ -77,7 +86,7 @@ const dressed = (now: Tokens, was: Tokens): boolean => {
 };
 
 /** The words of a cell in the look of the cell `as` with the same word: its own texts, or its one look on all of them. */
-function inLookOf(now: Tokens, as: Tokens): Tokens {
+export function inLookOf(now: Tokens, as: Tokens): Tokens {
   if (tokensMatchText(now) === tokensMatchText(as)) return as;
   const [first, ...more] = as.filter((t) => t.t === "text" && t.text.trim() !== "");
   if (first?.t !== "text" || more.some((t) => lookKey(t) !== lookKey(first))) return now;

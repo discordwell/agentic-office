@@ -1,6 +1,7 @@
 // Cell and grid properties a column edit writes, as markup in the part's own prefix and in the order of CT_TcPr
 // (cnfStyle, tcW, gridSpan, hMerge, vMerge, then the rest): a new column's cell, a cell given a new width or span,
 // a new table's cell in the place of a cell, and a grid of column widths.
+import { shdMarkup } from "../revisions/write/tables.ts";
 import { wAt } from "../revisions/write/xml.ts";
 import { attr, children, type Named, type WidthUnit } from "../wml/index.ts";
 import { elementRange } from "../xml/index.ts";
@@ -20,15 +21,17 @@ function kept(n: Named, tc: number): number[] {
   return tcPr === undefined ? [] : children(n, tcPr).filter((c) => !MARKS.has(n.name[c] ?? ""));
 }
 
-/** The cell's properties with its width, span and merge as given, in schema order. */
-function withSize(n: Named, tc: number, size: string): string {
-  const kids = kept(n, tc);
+/** The cell's properties with its width, span and merge as given, in schema order; `shd`: its fill, its own for null. */
+function withSize(n: Named, tc: number, size: string, shd: string | null = null): string {
+  const kids = kept(n, tc).filter((c) => shd === null || n.name[c] !== "w:shd");
   const of = (pick: (name: string) => boolean): string =>
     kids
       .filter((c) => pick(n.name[c] ?? ""))
       .map((c) => source(n, c))
       .join("");
-  return `${of((x) => FIRST.includes(x))}${size}${of((x) => !FIRST.includes(x) && !SIZE.has(x))}`;
+  const rest = (x: string): boolean => !FIRST.includes(x) && !SIZE.has(x);
+  const edges = of((x) => x === "w:tcBorders");
+  return `${of((x) => FIRST.includes(x))}${size}${edges}${shd ?? ""}${of((x) => rest(x) && x !== "w:tcBorders")}`;
 }
 
 /**
@@ -58,8 +61,8 @@ export function widthMarkup(n: Named, el: number, unit: WidthUnit, value: number
 }
 
 /** A new column's cell, shaped like cell `tc`: one grid column, no merge, its width the w:tcW `tcW`. */
-export function cellProps(n: Named, tc: number, tcW: string): string {
-  return withSize(n, tc, tcW);
+export function cellProps(n: Named, tc: number, tcW: string, fill: string | null = null): string {
+  return withSize(n, tc, tcW, fill === null ? null : shdMarkup(n, tc, fill));
 }
 
 /**

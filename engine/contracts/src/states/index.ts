@@ -135,3 +135,26 @@ export function renamed(states: readonly (readonly [string, string])[], was: str
   const had = states.filter(([w]) => w === was);
   return had.length > 1 && had.every(([, now]) => now === word);
 }
+
+/** What a new column beside one whose cells' looks go with a state takes in place of its neighbour's looks. */
+export interface BesideState {
+  /** The neighbour's: a new cell with a word of it takes that word's look. */
+  readonly own: StateColumn;
+  /** The nearest column whose cells' looks go with no words, whose fill the other new cells take; null where none is. */
+  readonly plain: number | null;
+}
+
+/**
+ * What a new column beside column `k`, on its side `side`, takes; null where it takes its neighbour's looks: they go
+ * with no words, or the new column goes in among cells that all show the one state of their row.
+ */
+export function besideState(columns: readonly (StateColumn | null)[], k: number, side: 1 | -1): BesideState | null {
+  const own = columns[k] ?? null;
+  if (own === null) return null;
+  const next = columns[k + side];
+  const across = next === undefined ? columns.every((c) => c?.by === own.by) : next?.by === own.by;
+  if (across) return null;
+  const far = (c: number): number => Math.abs(c - k) - (Math.sign(c - k) === side ? 0.5 : 0);
+  const plain = [...columns.keys()].filter((c) => columns[c] === null).sort((a, b) => far(a) - far(b));
+  return { own, plain: plain[0] ?? null };
+}

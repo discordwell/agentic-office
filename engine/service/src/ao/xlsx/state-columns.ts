@@ -17,6 +17,8 @@ export interface Dress {
   readonly italic: boolean;
 }
 
+export const PLAIN: Dress = { fill: null, color: null, bold: false, italic: false };
+
 /** A block as the folder laid it out, and what each of its columns' looks go with. */
 export interface States {
   readonly block: Block;

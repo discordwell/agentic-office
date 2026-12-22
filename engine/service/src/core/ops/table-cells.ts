@@ -135,6 +135,20 @@ export function wordsLike(
   });
 }
 
+/** The words' look a new cell beside `cell` of `row` takes: that of the cell in its place of `like`, or a plain one. */
+export function wordsIn(
+  n: Named,
+  row: GridRow,
+  cell: GridSlot,
+  like: GridRow | "plain",
+  sheet: StyleSheet,
+): Pick<CellLook, "run" | "mark"> {
+  const from = like === "plain" ? row : like;
+  const k = from.cells.findIndex((s) => s.column === cell.column);
+  const { run, mark } = cellLooks(n, from.w.at, false, like === "plain" ? sheet : null)[k] ?? { run: [] };
+  return { run, ...(mark === undefined ? {} : { mark }) };
+}
+
 /** Paragraph `p`'s own w:keepNext where it keeps it with the next, else -1. */
 function keepOf(n: Named, p: number): number {
   const pPr = child(n, p, "w:pPr");

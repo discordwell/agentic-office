@@ -15,6 +15,7 @@ import type { Entry, Seq } from "./seq.ts";
 import { diffCell } from "./cells.ts";
 import type { PartRef } from "./cell-form.ts";
 import { cellsOf, newColumn, newPlace, type Place } from "./new-cells.ts";
+import { besideOne, columnLooks, inStates } from "./column-looks.ts";
 import {
   addedRuns,
   aligned,
@@ -25,6 +26,7 @@ import {
   keptOnly,
   lost,
   narrow,
+  narrowBase,
   without,
   type Aligned,
   type Column,
@@ -170,9 +172,7 @@ function besideColumn(e: Entry, col: Column): Entry {
   if (col.change === "added") return { ...e, line: narrowed(rowLine(e), col.at) };
   const base = e.base;
   if (base === null) return e;
-  const at = lost(e, col.at);
-  const cells = base.cells === null ? null : without(base.cells, at);
-  return { ...e, base: { ...base, line: narrowed(baseRow(e), at), cells } };
+  return { ...e, base: narrowBase(base, without([...baseRow(e).cells.keys()], lost(e, col.at))) };
 }
 
 /** Whether every new row line has as many cells as the table's own rows have now. */
@@ -239,9 +239,34 @@ function columnChange(
     index: col.at,
     ...(made === null
       ? { cells: wordsAt(base, col.at) }
-      : cellsOf(cellEach(base, paired, made))),
+      : { ...cellsOf(cellEach(base, paired, made)), ...columnLooks(view, base, paired, col.at, besideOne(col.at)) }),
   });
-  for (const e of paired) diffRow(view, besideColumn(e, col), ctx, out);
+  keptCells(view, table, paired.map((e) => besideColumn(e, col)), ctx, out);
+}
+
+/** The cells of the columns a table keeps, their words row by row and then their looks. */
+function keptCells(view: BaseView, table: AnchorId, rows: readonly Entry[], ctx: BlockContext, out: Collect): void {
+  const held = new Set(rows.filter((e) => diffRow(view, e, ctx, out)));
+  looksChange(table, rows, rows.flatMap((e) => e.base ?? []), held, out);
+}
+
+/** The cells' fills and merges the row lines change (cell-looks.ts). */
+function looksChange(
+  table: AnchorId,
+  rows: readonly Entry[],
+  base: readonly BaseEntry[],
+  held: ReadonlySet<Entry>,
+  out: Collect,
+): void {
+  for (const looks of cellLooks(table, rows, base, held)) {
+    out.change(out.key(looks.at), looks);
+    // A row merged into the cell above has its words emptied by a text change: it saves with the merge or not at all.
+    const op = looks.ops[0];
+    const merged = (op?.op === "set_table" ? (op.cells ?? []) : []).flatMap((x, i) =>
+      x.merge === "continue" ? [looks.cellsAt?.[i] ?? looks.at] : [],
+    );
+    if (merged.length > 0) out.joined.push([looks.at, ...merged]);
+  }
 }
 
 /** Columns added and deleted at several places (columns.ts), each its own change, then each row's kept cells. */
@@ -272,6 +297,7 @@ function columnsChange(
         index: j,
         beside: run.beside,
         ...cellsOf(made.get(j) ?? []),
+        ...columnLooks(view, base, paired, j, run.beside),
       });
   for (const i of a.deleted)
     out.change(key, {
@@ -282,7 +308,7 @@ function columnsChange(
       index: i,
       cells: wordsAt(base, i),
     });
-  for (const e of paired) diffRow(view, keptOnly(e, a), ctx, out);
+  keptCells(view, table, paired.map((e) => keptOnly(e, a)), ctx, out);
 }
 
 /** The new row lines of a table, each as a row in it; `places`: the base places of its columns, where they change. */
@@ -317,7 +343,6 @@ export function diffTable(
 ): void {
   if (run.table === null) return;
   const base = rowsOf(view, group, run.table);
-  dressStates(view, run.rows, base, out);
   const width = (base[0]?.line as RowLine | undefined)?.cells.length ?? 0;
   const paired = run.rows.filter((e) => e.base !== null && !e.refused);
   const fresh = run.rows.filter((e) => e.base === null && !e.refused);
@@ -325,8 +350,9 @@ export function diffTable(
   const col = fits ? column(paired) : null;
   const many = col === null ? aligned(paired, fits) : asAligned(col, width);
   if (many !== null) {
-    if (col !== null) columnChange(view, run.table, base, paired, col, ctx, out);
-    else columnsChange(view, run.table, base, paired, many, ctx, out);
+    const kept = inStates(view, run.rows, base, many, out).filter((e) => e.base !== null);
+    if (col !== null) columnChange(view, run.table, base, kept, col, ctx, out);
+    else columnsChange(view, run.table, base, kept, many, ctx, out);
     const places = basePlaces(many);
     freshRows(view, run.table, run, base, places.length, ctx, out, seq, places);
     // A new row is as wide as the columns make the table, and a deleted one is named without theirs: they go together.
@@ -336,6 +362,7 @@ export function diffTable(
     for (const b of base) if (!stay.has(b.anchor)) out.follows.push([b.anchor, first]);
     return;
   }
+  dressStates(view, run.rows, base, out);
   const held = new Set<Entry>();
   const unmerged = unmergeable(run.rows);
   for (const e of paired) {
@@ -355,13 +382,5 @@ export function diffTable(
   }
   for (const e of paired) if (!held.has(e)) heightChange(e, out);
   freshRows(view, run.table, run, base, width, ctx, out, seq);
-  for (const looks of cellLooks(run.table, run.rows, base, held)) {
-    out.change(out.key(looks.at), looks);
-    // A row merged into the cell above has its words emptied by a text change: it saves with the merge or not at all.
-    const op = looks.ops[0];
-    const merged = (op?.op === "set_table" ? (op.cells ?? []) : []).flatMap((x, i) =>
-      x.merge === "continue" ? [looks.cellsAt?.[i] ?? looks.at] : [],
-    );
-    if (merged.length > 0) out.joined.push([looks.at, ...merged]);
-  }
+  looksChange(run.table, run.rows, base, held, out);
 }

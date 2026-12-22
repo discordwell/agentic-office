@@ -151,6 +151,8 @@ function rowsOps(
         {
           cells: c.cells,
           ...(c.marks === undefined ? {} : { cellMarks: c.marks }),
+          ...(c.fills === undefined ? {} : { fills: c.fills }),
+          ...(c.cellsLike === undefined ? {} : { cellsLike: c.cellsLike }),
           ...(c.fields === undefined ? {} : { fields: c.fields }),
         },
       ],

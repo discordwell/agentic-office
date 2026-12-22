@@ -106,11 +106,12 @@ export interface NewBlock {
   readonly marks?: readonly MarkSpan[];
   /** Each new cell's marked spans, in the order of `cells`, or of `rows` row by row. */
   readonly cellMarks?: readonly (readonly MarkSpan[])[];
-  /** A new row's cells' fills, six hex digits or "none", in the order of `cells`; null takes the copied cell's. */
+  /** A new row's or column's cells' fills, six hex digits or "none", in the order of `cells`; null takes the copied cell's. */
   readonly fills?: readonly (string | null)[];
   /**
    * A new row's cells whose words take the look of the cell in their place of another row of the table, by its anchor,
-   * or none ("plain": not bold, in no colour of their own); null: the look of the row it copies.
+   * or none ("plain": not bold, in no colour of their own); null: the look of the row it copies. A new column's: the
+   * cell of that row in the place of the column it goes beside; null: what its own row's cells agree on.
    */
   readonly cellsLike?: readonly (AnchorId | "plain" | null)[];
   /**

@@ -44,6 +44,8 @@ export interface ColumnsPlan extends Base {
   readonly columns: readonly (readonly string[])[];
   /** Each new column's texts' marked spans, by row from the top. */
   readonly marks?: readonly (readonly (readonly MarkSpan[])[] | undefined)[];
+  /** Each new column's cells' fills and words' looks, as NewBlock.fills and cellsLike, by row from the top. */
+  readonly looks: readonly (Pick<NewBlock, "fills"> & Pick<PlannedRow, "cellsLike">)[];
   /** The grid's widths after the edit, the new columns' among them (table-widths.ts). */
   readonly grid: readonly number[];
 }
@@ -113,7 +115,7 @@ function rowNamed(c: Context, t: TableTarget, like: AnchorId, path: string): Fou
     : found(row);
 }
 
-/** The rows whose cells give a new row's words their looks (NewBlock.cellsLike). */
+/** The rows whose cells give a new row's or column's words their looks (NewBlock.cellsLike). */
 function cellRows(
   c: Context,
   t: TableTarget,
@@ -206,11 +208,15 @@ function resolveColumns(
   if (cell === null) return refuse(issue(`ops[${index}].anchor`, "no cell", "a cell anchor"));
   const at = op.where === "after" ? cell.column + cell.span : cell.column;
   const columns: string[][] = [];
+  const looks: ColumnsPlan["looks"][number][] = [];
   const marks = op.blocks.map((b) => b.cellMarks);
   for (const [k, b] of op.blocks.entries()) {
     const texts = columnTexts(tt.value, at, b.cells ?? [], `ops[${index}].blocks[${k}].cells`);
     if (!texts.ok) return texts;
     columns.push(texts.value);
+    const words = cellRows(c, tt.value, b, `ops[${index}].blocks[${k}]`);
+    if (!words.ok) return words;
+    looks.push({ ...words.value, ...(b.fills === undefined ? {} : { fills: b.fills }) });
   }
   const problem = columnProblem(c, tt.value, { from: at, to: at - 1 });
   if (problem !== null) return refuse(problem);
@@ -226,6 +232,7 @@ function resolveColumns(
     at,
     columns,
     ...(marks.some((m) => m !== undefined) ? { marks } : {}),
+    looks,
     grid: newGrid(c, tt.value, at, columns, marks),
     ...copied.value,
   });

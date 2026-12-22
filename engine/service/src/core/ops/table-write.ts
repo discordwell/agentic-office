@@ -18,6 +18,7 @@ import {
 } from "../revisions/write/index.ts";
 import type { MarkedPieces, ParagraphLike } from "../revisions/write/blocks.ts";
 import { wAt, type W } from "../revisions/write/xml.ts";
+import type { StyleSheet } from "../styles/index.ts";
 import type { Named, WDoc } from "../wml/index.ts";
 import { escapeAttribute, type XmlSplice } from "../xml/index.ts";
 import { alignOf, columnAligns } from "./table-follow.ts";
@@ -28,7 +29,7 @@ import type { GridRow } from "./table-grid.ts";
 import { cellProps, gridMarkup } from "./table-props.ts";
 import type { TableFormatPlan } from "./table-format.ts";
 import type { ColumnsPlan, RowsPlan, TableInsertPlan, TablePlan } from "./table-insert.ts";
-import { cellLooks, rowCellLook, wordsLike } from "./table-cells.ts";
+import { cellLooks, rowCellLook, wordsIn, wordsLike } from "./table-cells.ts";
 import { newWidth, resized, sized, type Placed, type Sized } from "./table-widths.ts";
 import { markFor, partOf, type Writer } from "./writer.ts";
 
@@ -158,7 +159,7 @@ export function writeWidths(
   }
 }
 
-function writeColumns(w: Writer, n: Named, splices: XmlSplice[], plan: ColumnsPlan): void {
+function writeColumns(w: Writer, n: Named, splices: XmlSplice[], plan: ColumnsPlan, sheet: StyleSheet): void {
   const mint = minter(w, plan.op);
   const added = plan.grid
     .slice(plan.at - 1, plan.at - 1 + plan.columns.length)
@@ -183,9 +184,11 @@ function writeColumns(w: Writer, n: Named, splices: XmlSplice[], plan: ColumnsPl
     // A new column aligns as the table's columns of its kind do, where it has one; else as its row agrees.
     const kind = (c: number): CellLook => {
       const jc = k < 0 ? undefined : aligns[c]?.[k];
-      if (jc === undefined) return look;
+      const like = plan.looks[c]?.cellsLike?.[k] ?? null;
+      const theirs = like === null ? {} : wordsIn(n, row, slot.cell, like, sheet);
+      if (jc === undefined) return { ...look, ...theirs };
       const markup = jc === null ? "" : `<${x.el("jc")} ${x.el("val")}="${escapeAttribute(jc)}"/>`;
-      return { ...look, para: { spacing: look.para?.spacing ?? "", jc: markup } };
+      return { ...look, ...theirs, para: { spacing: look.para?.spacing ?? "", jc: markup } };
     };
     const where = slot.k === "after" ? "after" : "before";
     const prior = row.cells[row.cells.indexOf(slot.cell) - 1]?.anchor ?? null;
@@ -203,6 +206,7 @@ function writeColumns(w: Writer, n: Named, splices: XmlSplice[], plan: ColumnsPl
         n,
         slot.cell.w.at,
         size === undefined ? "" : newWidth(n, slot.cell.w.at, size),
+        plan.looks[c]?.fills?.[k] ?? null,
       );
       const made = cellInsertion(
         n,
@@ -340,6 +344,6 @@ export function writeTableInsert(w: Writer, wdoc: WDoc, plan: TableInsertPlan): 
     return;
   }
   const part = partOf(w, wdoc, plan.part);
-  if (plan.k === "columns") writeColumns(w, part.n, part.splices, plan);
+  if (plan.k === "columns") writeColumns(w, part.n, part.splices, plan, wdoc.sheet);
   else writeTable(w, part.n, part.splices, plan);
 }

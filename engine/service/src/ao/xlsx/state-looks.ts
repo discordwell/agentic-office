@@ -4,26 +4,21 @@
 // cells a colour rule fills has no fills of its own, so its cells are left to the rule. A look line of format.md over
 // the cell names its look, and stands.
 import { wordOf, type StateColumn } from "@agentic-office/contracts/states";
-import { formatA1, parseA1, type Area, type ValueInput } from "@agentic-office/types";
-import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import { formatA1, parseA1, type Area } from "@agentic-office/types";
+import type { WorkbookModel } from "../../core/sml/index.ts";
 import { blockOf, type Block } from "./blocks.ts";
 import type { From, SheetEdit } from "./edits.ts";
 import { linesMoved } from "./lines-moved.ts";
 import { grown } from "./new-looks.ts";
 import { cellKey, type SheetLayout } from "./sheet.ts";
-import { statesOf, type Dress, type States, type Typed, type Written } from "./state-columns.ts";
+import { PLAIN, statesOf, type Dress, type States, type Typed, type Written } from "./state-columns.ts";
+import { columnLooks } from "./state-new-columns.ts";
 import { statesGiven, type StateGiven } from "./state-stands.ts";
+import { wordsOf } from "./typed-words.ts";
 
 type Look = Extract<SheetEdit, { kind: "look" }>;
 type Insert = Extract<SheetEdit, { kind: "insert" }>;
 type SetCell = Extract<SheetEdit, { kind: "set" }>;
-
-/** The words a typed value shows; null for a formula, whose words are not known until it is worked out. */
-function wordsOf(v: ValueInput): string | null {
-  if (typeof v === "string") return v.startsWith("=") ? null : v;
-  if (v === null || typeof v !== "object") return v === null ? "" : String(v);
-  return "text" in v ? v.text : "date" in v ? v.date : String(v.number);
-}
 
 /** A sheet's edits as its blocks ask for them, read once. */
 interface Own {
@@ -126,7 +121,7 @@ function dressed(s: States, w: Written, k: number): { readonly dress: Dress; rea
   }
   if (!isNew || !col.sure) return null;
   return {
-    dress: { fill: null, color: null, bold: false, italic: false },
+    dress: PLAIN,
     said:
       typed.trim() === ""
         ? "as its state is empty"
@@ -190,7 +185,8 @@ export function stateLooks(
   for (const base of layouts) {
     const sheet = model.sheets.find((x) => x.name === base.name);
     const own = ownOf(bySheet.get(base.name) ?? []);
-    if (sheet === undefined || own.sets.length + own.inserts.length === 0) continue;
+    const wider = own.edits.some((e) => e.kind === "insert" && e.axis === "cols");
+    if (sheet === undefined || (own.sets.length + own.inserts.length === 0 && !wider)) continue;
     for (const block of base.blocks) {
       const written = typedRows(own, block);
       const added = own.inserts
@@ -202,8 +198,9 @@ export function stateLooks(
         const text = own.gone.has(row) ? null : words.get(row)?.get(k);
         return typeof text === "string" ? wordOf(text) : text;
       };
-      const states = rows.length === 0 ? null : statesOf(model, sheet, base, block, typed);
+      const states = rows.length === 0 && !wider ? null : statesOf(model, sheet, base, block, typed);
       if (states === null) continue;
+      looks.push(...columnLooks(states, own.edits));
       for (const w of rows) {
         looks.push(...looksOf(states, w, own, typed));
         given.push(...statesGiven(states, w, sheet, own.edits));
