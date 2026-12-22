@@ -60,6 +60,42 @@ const isSpace = (ch: string): boolean => /^\s*$/u.test(ch);
 /** A glyph whose box passes the page's edge by less than this, in points, is not cut. */
 const EDGE = 1;
 
+type Chars = Awaited<ReturnType<EngineDoc["chars"]>>;
+
+/** The visible lines of a page's characters, in the order the converter wrote them. */
+function visibleLines(chars: Chars, node: PageNode) {
+  const placed = placedChars(chars, { ...displaySize(node), rotate: node.rotate });
+  return linesDrawnApart(chars, placed, new Map())
+    .filter((l) => !l.invisible && l.text.trim() !== "")
+    .map((l) => ({ l, first: l.chars.toSorted(asDrawn)[0] }))
+    .sort((a, b) => (a.first === undefined || b.first === undefined ? 0 : asDrawn(a.first, b.first)))
+    .map(({ l }) => l);
+}
+
+/** A page's visible lines alone, as drawnPage gives them: their words, and where each stands as a share of its height. */
+export interface LinedPage {
+  /** From 1. */
+  readonly page: number;
+  readonly lines: readonly string[];
+  readonly feet: readonly number[];
+  readonly tops: readonly number[];
+}
+
+export async function linedPage(
+  engine: EngineDoc,
+  node: PageNode,
+  index: number,
+): Promise<LinedPage> {
+  const { h } = displaySize(node);
+  const lines = visibleLines(await engine.chars(index), node);
+  return {
+    page: index + 1,
+    lines: lines.map((l) => l.text.trim()),
+    feet: lines.map((l) => l.rect.bottom / h),
+    tops: lines.map((l) => l.rect.top / h),
+  };
+}
+
 /** One page's facts. */
 export async function drawnPage(
   engine: EngineDoc,
@@ -69,23 +105,18 @@ export async function drawnPage(
   const { w, h } = displaySize(node);
   const chars = await engine.chars(index);
   const objects = await engine.objects(index);
-  const placed = placedChars(chars, { w, h, rotate: node.rotate });
-  const lines = linesDrawnApart(chars, placed, new Map())
-    .filter((l) => !l.invisible && l.text.trim() !== "")
-    .map((l) => ({ l, first: l.chars.toSorted(asDrawn)[0] }))
-    .sort((a, b) => (a.first === undefined || b.first === undefined ? 0 : asDrawn(a.first, b.first)))
-    .map(({ l }, order) => ({
-      text: l.text.trim(),
-      rect: l.rect,
-      base: l.base,
-      order,
-      size: l.size,
-      xs: Float32Array.from(
-        l.chars.flatMap((p) =>
-          Array.from({ length: normal(p.c.ch).length }, () => [p.c.rect.x0, p.c.rect.x1]).flat(),
-        ),
+  const lines = visibleLines(chars, node).map((l, order) => ({
+    text: l.text.trim(),
+    rect: l.rect,
+    base: l.base,
+    order,
+    size: l.size,
+    xs: Float32Array.from(
+      l.chars.flatMap((p) =>
+        Array.from({ length: normal(p.c.ch).length }, () => [p.c.rect.x0, p.c.rect.x1]).flat(),
       ),
-    }));
+    ),
+  }));
   const cut = chars
     .filter((c) => !isGenerated(c) && !isSpace(c.ch) && c.mode !== 3)
     .filter((c) => c.rect.x0 < -EDGE || c.rect.x1 > w + EDGE)

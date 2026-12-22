@@ -12,7 +12,7 @@ import { plural } from "@agentic-office/contracts/view";
 import type { AnchorId, CallId, DocOp, VersionId } from "@agentic-office/types";
 import { openTurn } from "@agentic-office/host/session";
 import { readHost, readUndos, writeUndos, type Paths } from "@agentic-office/host/state";
-import { laidPages } from "./laid-pages.ts";
+import { laidPages, laysOutAs } from "./laid-pages.ts";
 import type { laidOutAgain } from "./layout.ts";
 import type { Limit } from "./limit.ts";
 
@@ -153,6 +153,7 @@ export async function pageCountPass(
   const off = fields.filter((f) => f.token !== `⟦field NUMPAGES: "${count}"⟧`);
   const said = `⟦field NUMPAGES⟧ holds ${count}, the pages of the file as LibreOffice lays it out; Word counts them again as it opens the file.`;
   if (off.length === 0) return { laid: null, line: fields.some((f) => f.typed) ? said : null };
+  const laid = new Uint8Array(readFileSync(p.file));
   const own = await countTurn(
     p,
     off.filter((f) => f.own),
@@ -168,6 +169,7 @@ export async function pageCountPass(
     true,
   );
   const since = own ?? plain;
+  laysOutAs(new Uint8Array(readFileSync(p.file)), laid, env);
   if (since === null) return { laid: null, line: null };
   const was = off.every((f) => f.typed)
     ? null

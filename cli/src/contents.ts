@@ -7,17 +7,14 @@
 import { readFileSync } from "node:fs";
 import type { AnchorId, CallId, VersionId } from "@agentic-office/types";
 import { pagesUncheckedText } from "@agentic-office/contracts/results";
-import { pdfiumEngine } from "@agentic-office/runtime/pdf";
 import { updateContents, type ContentsOutcome, type Unchecked } from "@agentic-office/service/ao";
-import { officeConverter, openDrawing } from "@agentic-office/service/render";
-import { aoHost } from "@agentic-office/host/host";
 import { openTurn } from "@agentic-office/host/session";
 import { readHost, readUndos, writeUndos, type Paths } from "@agentic-office/host/state";
+import { laidOut, laysOutAs } from "./laid-pages.ts";
 import type { laidOutAgain } from "./layout.ts";
 import type { Limit } from "./limit.ts";
 import { bodyLinesOf, folderLines, pageSpans, withoutEntries } from "./page-lines.ts";
 import { inFolderOrder } from "@agentic-office/service/folder";
-import { wordLook } from "@agentic-office/service/print";
 
 /** Whether the folder's body shows a table of contents: a save of a file with none opens no turn for one. */
 export const showsContents = (base: ReadonlyMap<string, string>): boolean =>
@@ -73,40 +70,21 @@ type Drawn =
 
 /** Each folder line's page in the file on disk as the converter lays it out, counted from 1. */
 async function linePages(p: Paths, env: NodeJS.ProcessEnv, limit: Limit): Promise<Drawn> {
-  const transport = aoHost().converter(env, limit);
-  if (transport === null) return { k: "none" };
-  const engine = pdfiumEngine();
-  try {
-    const bytes = new Uint8Array(readFileSync(p.file));
-    const clean = wordLook(bytes, "clean");
-    const drawn = await openDrawing(
-      { name: p.name, bytes: typeof clean === "string" ? bytes : clean },
-      { converter: officeConverter(transport), engine },
-      limit.left(),
-    );
-    if (!drawn.ok) return { k: "failed", why: drawn.refusal.code };
-    const pages = drawn.value.pages.map((g) => ({
-      page: g.page,
-      lines: g.lines.map((l) => l.text),
-    }));
-    drawn.value.close();
-    const lines = folderLines(p.folder);
-    const spans = pageSpans(bodyLinesOf(withoutEntries(pages, lines)), lines);
-    const out = new Map<AnchorId, number>();
-    spans.forEach((s, k) => {
-      if (s === null) return;
-      const next = spans.slice(k + 1).find((x) => x !== null)?.first ?? lines.length;
-      for (let i = s.first; i < Math.max(next, s.last + 1); i++) {
-        const anchor = lines[i]?.anchor as AnchorId | undefined;
-        if (anchor !== undefined && !out.has(anchor)) out.set(anchor, pages[k]?.page ?? 0);
-      }
-    });
-    return { k: "pages", pages: out };
-  } catch (error) {
-    return { k: "failed", why: error instanceof Error ? error.message : String(error) };
-  } finally {
-    await engine.close();
-  }
+  const drawn = await laidOut(p.name, new Uint8Array(readFileSync(p.file)), env, limit);
+  if (!drawn.ok) return drawn.why === null ? { k: "none" } : { k: "failed", why: drawn.why };
+  const pages = drawn.pages.map(({ page, lines }) => ({ page, lines }));
+  const lines = folderLines(p.folder);
+  const spans = pageSpans(bodyLinesOf(withoutEntries(pages, lines)), lines);
+  const out = new Map<AnchorId, number>();
+  spans.forEach((s, k) => {
+    if (s === null) return;
+    const next = spans.slice(k + 1).find((x) => x !== null)?.first ?? lines.length;
+    for (let i = s.first; i < Math.max(next, s.last + 1); i++) {
+      const anchor = lines[i]?.anchor as AnchorId | undefined;
+      if (anchor !== undefined && !out.has(anchor)) out.set(anchor, pages[k]?.page ?? 0);
+    }
+  });
+  return { k: "pages", pages: out };
 }
 
 /** What became of the page numbers of the tables of contents after a save: laid out, written or not, or why not. */
@@ -144,7 +122,9 @@ export async function contentsPass(
   let since: ReadonlyMap<string, string> | undefined;
   if (drawn.k === "pages")
     try {
+      const was = new Uint8Array(readFileSync(p.file));
       const paged = await contentsTurn(p, drawn.pages, before);
+      laysOutAs(new Uint8Array(readFileSync(p.file)), was, env);
       const wrote = paged.outcome === "updated";
       since = paged.base;
       // An update that changed no number says nothing of the entries no layout checks: the first one did.

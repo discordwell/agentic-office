@@ -10,9 +10,10 @@ import type {
   RenderRefusal,
 } from "@agentic-office/contracts/render";
 import type { EngineDoc, PdfEngine } from "@agentic-office/contracts";
-import { openPdf } from "../core/pdf/read/open.ts";
+import type { ObjectDoc } from "../core/pdf/objects/index.ts";
+import { openPdf, shownDoc } from "../core/pdf/read/open.ts";
 import { pageTree, type PageNode } from "../core/pdf/read/pages.ts";
-import { drawnPage, type DrawnPage } from "./facts.ts";
+import { drawnPage, linedPage, type DrawnPage, type LinedPage } from "./facts.ts";
 
 export interface DrawDeps {
   readonly converter: OfficeConverter;
@@ -49,6 +50,8 @@ function pngSize(png: Uint8Array): { width: number; height: number } {
 }
 
 interface OpenedPdf {
+  readonly bytes: Uint8Array;
+  readonly objects: ObjectDoc;
   readonly doc: EngineDoc;
   readonly nodes: readonly PageNode[];
   readonly engine: RenderEngine;
@@ -78,6 +81,8 @@ async function openedPdf(
   return {
     ok: true,
     value: {
+      bytes: pdf.pdf,
+      objects: opened.doc,
       doc,
       nodes: pageTree(opened.doc).slice(0, doc.pageCount),
       engine: { image: isPdf ? null : "office conversion", rasterizer: "PDFium" },
@@ -115,6 +120,40 @@ export async function openDrawing(
   } catch (error) {
     doc.close();
     throw error;
+  }
+}
+
+/** At most this many engines read a long file's pages side by side, one for each so many of its pages. */
+const READERS = 4;
+const PAGES_EACH = 12;
+
+/**
+ * Every page's visible lines, with none of its objects: a long file's pages are read by several engines at once, each
+ * a program of its own. `engine`: the k-th of them, from 0; whoever makes them ends them.
+ */
+export async function linesOfPages(
+  file: ConvertInput,
+  deps: { readonly converter: OfficeConverter; readonly engine: (k: number) => PdfEngine },
+  deadlineMs: number,
+): Promise<Drawn<readonly LinedPage[]>> {
+  const opened = await openedPdf(file, { ...deps, engine: deps.engine(0) }, deadlineMs);
+  if (!opened.ok) return opened;
+  const { bytes, doc, nodes, objects } = opened.value;
+  const count = Math.min(READERS, Math.ceil(nodes.length / PAGES_EACH));
+  const beside = await Promise.all(
+    Array.from({ length: Math.max(0, count - 1) }, (_, k) => deps.engine(k + 1).open(bytes, deadlineMs)),
+  );
+  const docs = [doc, ...beside.flatMap((d) => ("refused" in d ? [] : [shownDoc(objects, d)]))];
+  try {
+    const read = docs.map(async (d, k) => {
+      const own: LinedPage[] = [];
+      for (let i = k; i < nodes.length; i += docs.length) own.push(await linedPage(d, nodes[i] as PageNode, i));
+      return own;
+    });
+    const pages = (await Promise.all(read)).flat();
+    return { ok: true, value: pages.sort((a, b) => a.page - b.page) };
+  } finally {
+    for (const d of docs) d.close();
   }
 }
 
