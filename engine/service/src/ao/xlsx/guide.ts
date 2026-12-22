@@ -80,7 +80,7 @@ const JUDGMENT: readonly GuideLine[] = [
   // A cell's note does not print, so what a figure rests on is written where a printout shows it; and a note nobody
   // asked for goes out with the file under the name of whoever sends it.
   advice(
-    "A choice the request left open and a doubt about the data go in your reply, what a reader must see to trust a figure as text on the sheet, never in a number cell; a note on a cell only if asked or in a file for review. A reply on removed private content says the saved file holds none of it, as the receipt checks.",
+    "A choice the request left open and a doubt about the data go in your reply, what a reader must see to trust a figure as text on the sheet, never in a number cell; a note on a cell only if asked or in a file for review.",
   ),
   advice(
     "Asked why a figure changed, break the data down by its other columns; a percent change is measured from the old value.",
