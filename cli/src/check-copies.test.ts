@@ -226,3 +226,19 @@ describe("the copies a request's hook keeps", () => {
     expect(readFileSync(join(copies, "was", file)).equals(readFileSync(file))).toBe(true);
   });
 });
+
+it("the pages ao look drew beside a document go as the turn ends, but where the reply names them or they were there", async () => {
+  const [pdf, env] = [join(work, "Rents.pdf"), { ...envOf(), CLAUDE_CODE_SESSION_ID: "orchard" }];
+  const pages = `${pdf}.pages`;
+  writeFileSync(pdf, formOf([{ name: "Plot", value: "North", drawn: "North" }]));
+  const turn = async (reply: string): Promise<boolean> => {
+    request();
+    expect((await runAo(["look", pdf], env)).exit).toBe(0);
+    expect(existsSync(pages)).toBe(true);
+    expect(stop(reply)).toEqual(QUIET);
+    return existsSync(pages);
+  };
+  expect(await turn("Done.")).toBe(false);
+  expect(await turn("The page is drawn in Rents.pdf.pages/.")).toBe(true);
+  expect(await turn("Done.")).toBe(true);
+}, SLOW);

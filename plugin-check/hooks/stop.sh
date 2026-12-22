@@ -27,19 +27,24 @@ if [ -n "$copies" ] && [ -z "$active" ]; then
   printf '%s\n' "$changed" > "$copies/changed"
 fi
 [ -z "$copies" ] || echo > "$copies/looked"
-[ -n "$open$changed" ] || exit 0
+# The turn ends.
+over() {
+  [ -z "$copies" ] || undrawn "$copies"
+  exit 0
+}
+[ -n "$open$changed" ] || over
 only=--check
 [ -z "$active" ] || only=--saving
 out=$(printf '%s' "$input" | AO_FETCH=no sh "${0%/*}/../skills/office/scripts/ao" pending --session "$session" $only 2> /dev/null)
 case $? in
   1) ;;
   3)
-    [ -n "$changed" ] || exit 0
+    [ -n "$changed" ] || over
     out="Nothing has checked the documents this request changed. Run each of these, mend what is wrong and leave what was meant, then write your whole reply again, as the person may read only that one:
 $(printf '%s\n' "$changed" | head -n 4 | while IFS= read -r file; do
       if [ -e "$copies/was$file" ]; then printf 'ao check "%s" --against "%s"\n' "$file" "$copies/was$file"; else printf 'ao check "%s"\n' "$file"; fi
     done)" ;;
-  *) exit 0 ;;
+  *) over ;;
 esac
 printf '%s\n' "$out" >&2
 exit 2

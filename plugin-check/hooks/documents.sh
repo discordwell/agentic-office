@@ -1,7 +1,8 @@
 # Read by start.sh and stop.sh: the hook's input, the session's folder of copies, and its documents.
 # <ao's folder>/copies/<session>/ holds: in, the folders and files looked in, a line each; was/<path>, each document as
 # it was; left, the paths of those not copied; at, whose time is the request's; looked, once a turn's end looked at what
-# changed since; busy, while copies are made; pid, Claude's process.
+# changed since; busy, while copies are made; drawn, the documents whose pages ao look drew beside them (copy-of.ts); pid,
+# Claude's process.
 input=$(cat)
 # A text of the input by its key: `value` holds it, "" for none.
 field() {
@@ -38,4 +39,14 @@ documents() {
         -o -type f \( -iname '*.docx' -o -iname '*.xlsx' -o -iname '*.xlsm' -o -iname '*.pptx' -o -iname '*.pdf' \) ! -name '~$*' ! -name '.*' "$@" -print
     done < "$copies/in"
   ) 2> /dev/null
+}
+
+# The pages that ao look drew beside documents of the session's folder $1 go, but where the document's folder is open,
+# which a close takes with it, or the reply names them, as what was asked for.
+undrawn() {
+  while IFS= read -r file; do
+    case $input in *"${file##*/}.pages"*) continue ;; esac
+    [ -d "$file.ao" ] || rm -rf "$file.pages"
+  done 2> /dev/null < "$1/drawn"
+  rm -f "$1/drawn"
 }

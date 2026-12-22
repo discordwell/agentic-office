@@ -19,7 +19,9 @@ for d in "${AO_DATA:-}" "${cache:+$cache/agentic-office}" "${TMPDIR:-/tmp}/agent
     read -r pid 2> /dev/null < "$one/pid"
     if [ "${one##*/}" != "$session" ]; then
       kill -0 "${pid:-none}" 2> /dev/null || rm -rf "$one"
-    elif [ "$event" = SessionEnd ]; then rm -rf "$one"
+    elif [ "$event" = SessionEnd ]; then
+      undrawn "$one"
+      rm -rf "$one"
     else copies=$one; fi
   done
 done

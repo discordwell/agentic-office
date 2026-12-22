@@ -28,6 +28,7 @@ import { pdfClose, pdfOpen, pdfSave } from "./pdf/verbs.ts";
 import { aoBring } from "./bring.ts";
 import { partTold } from "./check/apart.ts";
 import { aoCheck } from "./check/check.ts";
+import { besideNoted } from "./check/copy-of.ts";
 import { aoNew } from "./new.ts";
 import { withAccess } from "./no-access.ts";
 import { aoPending } from "./pending.ts";
@@ -269,7 +270,7 @@ export async function runAo(
       : null;
   const run = (): Promise<Said> => byFormat(call, parsed.values, env, limit);
   if (twin !== null) return twin;
-  const ran = await withStore(verb, file, run, env, { anew: verb === "open" && fresh, original });
+  const ran = await withStore(verb, file, verb === "look" ? () => besideNoted(file, env, run) : run, env, { anew: verb === "open" && fresh, original });
   return withDrawnOut(file, verb === "look" ? out : null, ran);
 }
 
