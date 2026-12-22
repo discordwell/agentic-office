@@ -32,6 +32,11 @@ const childrenOf = (n: Named, el: number, names: readonly string[]): string[] =>
 const agreed = (values: readonly string[]): string =>
   values.length > 0 && values.every((v) => v === values[0]) ? (values[0] ?? "") : "";
 
+/** A new cell's typeface and size are those most of its row's words have: words the save has just typed in one may have none yet. */
+const SHARED = new Set(["w:rFonts", "w:sz", "w:szCs"]);
+const mostOf = (values: readonly string[]): string =>
+  values.find((v) => values.filter((x) => x === v).length * 2 > values.length) ?? "";
+
 const NOT_PARA = new Set(["w:rPr", "w:sectPr", "w:pPrChange"]);
 const NOT_RUN = new Set(["w:ins", "w:del", "w:moveFrom", "w:moveTo", "w:rPrChange"]);
 
@@ -183,7 +188,7 @@ export function rowCellLook(n: Named, cells: readonly GridSlot[]): CellLook {
   return {
     style: style === "" ? null : style,
     run: RUN.flatMap((name, k) => {
-      const xml = agreed(runs.map((r) => r[k] ?? ""));
+      const xml = (SHARED.has(name) ? mostOf : agreed)(runs.map((r) => r[k] ?? ""));
       return xml === "" ? [] : [{ name, xml }];
     }),
     flush: false,
