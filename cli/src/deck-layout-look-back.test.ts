@@ -1,8 +1,9 @@
 // A placeholder's own text size or typeface goes where its line's fact is deleted, and its layout's shows again: the
 // runs', the paragraph ends' and the shape's list style's. A size typed that is the layout's own is taken, and the
 // line then states none; the receipt says which size holds. A free text box has no layout to give it a size.
+import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
-import { ao, edit, reread } from "./testing/deck-folder.ts";
+import { ao, edit, reread, slidePath } from "./testing/deck-folder.ts";
 import { partsRewritten } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { boxOf, contentOf, deckPart, smallDeck, titleOf } from "./testing/small-deck.ts";
@@ -67,6 +68,23 @@ describe("a placeholder's own look taken off its line gives its layout's back", 
     expect(exit).toBe(0);
     expect(line).not.toMatch(SIZE);
     expect(line).not.toMatch(FONT);
+  });
+
+  it("a size so large that its words overflow, with the ⚑ line under it, as one change and none left out", async () => {
+    const file = written("kite notes.pptx", deck());
+    expect((await ao("open", file)).exit).toBe(0);
+    edit(file, 2, CONTENT, (l) => l.replace(SIZE, " · text 96 pt"));
+    expect((await ao("save", file)).text).toMatch(/⚑ (?:may overflow|overflows) by /u);
+    const path = slidePath(file, 2);
+    const flagged = readFileSync(path, "utf8");
+    const plain = flagged.replace(/^ *⚑ (?:may overflow|overflows) .*\n/mu, "").replace(" · text 96 pt", "");
+    expect(plain.split("\n").length).toBe(flagged.split("\n").length - 1);
+    writeFileSync(path, plain);
+    const { exit, text } = await ao("save", file);
+    expect(text).toMatch(/^Saved kite notes\.pptx: 1 change written\.$/mu);
+    expect(text).not.toContain("stays text");
+    expect(exit).toBe(0);
+    expect(await reread(file, 2)).not.toContain("text 96 pt");
   });
 
   it("a size its own list style gives too", async () => {
