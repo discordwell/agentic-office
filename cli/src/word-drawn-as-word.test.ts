@@ -48,3 +48,11 @@ it("gives equal columns the widths that the cells ask for, and leaves other tabl
   await given(plain);
   expect(readFileSync(plain).equals(was)).toBe(true);
 });
+
+it("parts two tables that stand right under each other where LibreOffice would give both the last one's width or place", async () => {
+  const [wide, narrow] = [table([1200, 4800], cells(1200, 4800)), table([1000, 1200], cells(1000, 1200))];
+  const right = narrow.replace("<w:tblPr/>", '<w:tblPr><w:jc w:val="right"/></w:tblPr>');
+  const parted = async (body: string): Promise<number> => (await given(wordFile("Boats.docx", body))).split('w:line="20" w:lineRule="exact"').length - 1;
+  expect(await parted(wide + narrow + para("Oars.") + narrow + right)).toBe(2);
+  expect(await parted(narrow + narrow + para("Oars.") + wide)).toBe(0);
+});
