@@ -214,6 +214,8 @@ function columnOps(
   ];
   // A column not written keeps the cell typed in every row, so each row's line stays as written.
   const rows: At = { ...at, lines: kept.flatMap((r) => (r === null ? [] : [r.line])) };
+  // The words of a cell the column goes beside are the ones this save has written there by then.
+  const words = new Map(now.flatMap((r) => r.cells.map((x) => [x.anchor, x] as const)));
   const named = inOp(kept.map((r) => (r === null ? {} : asked(now.indexOf(r), null))));
   for (const { k, where, beside } of ordered) {
     if (beside?.anchor == null) continue;
@@ -228,7 +230,7 @@ function columnOps(
         rows,
         `column added ${where} {${beside.anchor}}: ${q(cells.join(" / "))}`,
         "deck.table",
-        { addColumn: cells, [where]: beside.anchor, expect: wordsOf(beside), ...like, ...named },
+        { addColumn: cells, [where]: beside.anchor, expect: wordsOf(words.get(beside.anchor) ?? beside), ...like, ...named },
         [beside.anchor],
         c.slide,
       ),

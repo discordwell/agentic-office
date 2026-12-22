@@ -41,3 +41,13 @@ it("takes the first column off with a row of it, and moves another", async () =>
   expect(s.exit, s.text).toBe(0);
   expect(bodyRows(file, 2)).toEqual(["lock | 13", "mill | 12"]);
 });
+
+it("adds a column beside a heading whose words change too", async () => {
+  const file = await stateDeck([QUAYS], {});
+  const text = readFileSync(slidePath(file, 2), "utf8").replace(/\} boats \|/u, "} vessels | berth |");
+  writeFileSync(slidePath(file, 2), text.replace(/^( {2}\| .*\} 1(\d) \|)$/gmu, "$1 b$2 |"));
+  const s = await ao("save", file);
+  expect(s.exit, s.text).toBe(0);
+  expect(readFileSync(slidePath(file, 2), "utf8")).toMatch(/\} vessels \| \{\w+\} berth \|$/mu);
+  expect(bodyRows(file, 2)).toEqual(["north | 11 | b1", "mill | 12 | b2", "lock | 13 | b3", "pier | 14 | b4"]);
+});
