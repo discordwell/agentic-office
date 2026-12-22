@@ -5,10 +5,11 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { XSheet } from "@agentic-office/bench/generator/xlsx";
+import { writeXlsx, XSheet } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
 import { bookFile } from "./testing/books.ts";
-import { removeCopies } from "./testing/files.ts";
+import { removeCopies, written } from "./testing/files.ts";
+import { packageOf, textOf } from "./testing/parts-read.ts";
 
 afterEach(removeCopies);
 
@@ -61,5 +62,41 @@ describe("a sheet's line in book.md beside rows and columns put in or taken out"
   it("says in the receipt where the words went", async () => {
     const { text } = await saved("prints only A1:C9 · frozen at A2", also("insert 2 rows after 0", "A1: Looms at work"));
     expect(text).toContain("as the file now numbers it: prints only A1:C11 · frozen at A4");
+  });
+});
+
+describe("rows taken out that a sheet repeats or prints", () => {
+  /** What a save of `edit` prints and leaves of the name `name`, whose text is `formula`, on a sheet of nine rows. */
+  async function without(name: string, formula: string, edit: string, tab = "Looms"): Promise<{ exit: number; text: string; left: string | null }> {
+    const s = new XSheet(tab);
+    for (let row = 1; row <= 9; row++) s.line(row, 1, [{ v: `Loom ${row}` }, { v: row * 3 }]);
+    const file = written("Looms.xlsx", writeXlsx({ title: "Looms", sheets: [s], names: [{ name, formula, local: 0 }], date1904: false }));
+    await runAo(["open", file], NO_RENDERER);
+    const sheet = join(`${file}.ao`, "sheets", `${tab}.md`);
+    writeFileSync(sheet, `${readFileSync(sheet, "utf8").trimEnd()}\n${edit}\n`);
+    const { exit, text } = await runAo(["save", file], NO_RENDERER);
+    return { exit, text, left: />([^<]*)<\/definedName>/u.exec(textOf(packageOf(file), "/xl/workbook.xml"))?.[1] ?? null };
+  }
+
+  it.each<[string, string, string, string, string | null, string]>([
+    ["the header repeated atop each page", "_xlnm.Print_Titles", "Looms!$1:$1", "delete row 1", null, "gone with it: repeated in print Looms!1:1"],
+    ["the header, and keeps the column repeated beside it", "_xlnm.Print_Titles", "Looms!$A:$A,Looms!$1:$1", "delete row 1", "Looms!$A:$A", "repeated in print Looms!1:1"],
+    ["one area of two that print", "_xlnm.Print_Area", "Looms!$A$1:$B$3,Looms!$A$6:$B$9", "delete rows 6 to 9", "Looms!$A$1:$B$3", "print area Looms!A6:B9"],
+    ["all the cells that print", "_xlnm.Print_Area", "Looms!$A$1:$B$3", "delete rows 1 to 3", null, "print area Looms!A1:B3"],
+  ])("goes with %s", async (_, name, formula, edit, left, said) => {
+    const done = await without(name, formula, edit);
+    expect(done).toMatchObject({ exit: 0, left });
+    expect(done.text).toContain(said);
+  });
+
+  it("goes with an area of a sheet whose name has a comma and brackets", async () => {
+    const done = await without("_xlnm.Print_Area", "'Looms, old (2)'!$A$1:$B$3,'Looms, old (2)'!$A$6:$B$9", "delete rows 6 to 9", "Looms, old (2)");
+    expect(done).toMatchObject({ exit: 0, left: "'Looms, old (2)'!$A$1:$B$3" });
+  });
+
+  it("is refused where a formula works out the cells that print", async () => {
+    const done = await without("_xlnm.Print_Area", "OFFSET(Looms!$A$1,0,0,3,2)", "delete row 1");
+    expect(done).toMatchObject({ exit: 1, left: "OFFSET(Looms!$A$1,0,0,3,2)" });
+    expect(done.text).toContain("_xlnm.Print_Area");
   });
 });
