@@ -81,7 +81,7 @@ function build(
   const root = rootRef(doc);
   const pagesRoot = dictOf(catalogOf(doc))?.get("Pages") ?? null;
   const cut = new Set([...treeNodes(doc, pagesRoot), ...kept.cut, ...(root === null ? [] : [root])]);
-  const instead = (r: ObjRef): PdfValue | null => kept.instead(r) ?? linkInstead(doc, r);
+  const instead = (r: ObjRef): PdfValue | null => kept.instead(r) ?? linkInstead(doc, pdfRef(r));
   const entries = (d: PdfDict): PdfDict => entriesNow(doc, d, kept.renames);
   const own = part.key === "own";
   const copy = copier({ doc, own, pages: part.reach, cut, instead, entries }, ctx.numbers, ctx.out);

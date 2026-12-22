@@ -39,10 +39,12 @@ export function annotsOf(doc: ObjectDoc, node: PageNode): readonly PdfValue[] {
   return list?.t === "array" ? list.v : [];
 }
 
-/** A link written with its destination explicit, where the file names it or sends it through a GoTo action. */
-export function linkInstead(doc: ObjectDoc, ref: ObjRef): PdfValue | null {
-  const value = doc.get(ref);
-  const d = dictOf(value);
+/**
+ * A link, by its reference or as the page's /Annots holds it, written with its destination explicit, where the file
+ * names it or sends it through a GoTo action.
+ */
+export function linkInstead(doc: ObjectDoc, link: PdfValue): PdfValue | null {
+  const d = dictOf(resolve(doc, link));
   if (d === null || nameOf(resolve(doc, d.get("Subtype"))) !== "Link") return null;
   const dest = destOf(doc, d);
   if (dest === null) return null;
@@ -80,7 +82,8 @@ export function keptAnnots(
     const sub = nameOf(resolve(plan.doc, dictOf(resolve(plan.doc, entry))?.get("Subtype")));
     if (sub === "Link") count.links++;
     else if (sub !== null && !NOT_NOTES.has(sub)) count.notes++;
-    out.push(copy.value(entry));
+    // An annotation with a reference is written by the copier, which asks for its link itself (write.ts).
+    out.push(copy.value(refOf(entry) === null ? (linkInstead(plan.doc, entry) ?? entry) : entry));
   }
   return out;
 }
