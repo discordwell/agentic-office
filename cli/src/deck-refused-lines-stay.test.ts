@@ -1,6 +1,6 @@
 // A line a save does not write stays in the folder as the agent wrote it, with every line under it: a placeholder's
-// line with a new form or its words under it, and a run of new paragraph lines. A form a slide that stands takes as a
-// piece of its own is named so.
+// line with its words under it, and a run of new paragraph lines. A form written over the slide's own content goes in,
+// in that one's place.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -40,24 +40,22 @@ function holds(file: string, lines: readonly string[]): boolean {
   return readFileSync(slidePath(file, 2), "utf8").includes(lines.join("\n"));
 }
 
-it("keeps the items under a refused `content: pieces · row`, and names the line a slide that stands takes", async () => {
+it.each([
+  ["pieces · row", ["  - stat: 41", "    heading: Shag ledges", "  - stat: 12", "    heading: Brent geese"], /^\{[a-z0-9]+\} group "Pieces" · (x [^·\n]*)/mu],
+  ["table", ["  | Ledge | Shags |", "  | Low | 41 |"], /^\{[a-z0-9]+\} (?:content · )?table 2 × 2 · (x [^·\n]*)/mu],
+])("writes `content: %s` over the slide's content, where a new slide has it", async (form, under, built) => {
+  const block = [`content: ${form}`, ...under];
   const file = await slide(["content:", "  Plover nests"]);
-  const more = edited(
-    file,
-    [
-      "content: pieces · row",
-      "  - stat: 41",
-      "    heading: Shag ledges",
-      "  - stat: 12",
-      "    heading: Brent geese",
-    ],
-    /^\{[a-z0-9]+\} slide number · /u,
-    /^\{[a-z0-9]+\} content · |^ {2}\{[a-z0-9]+\} • Plover nests$/u,
-  );
+  const [head = ""] = readFileSync(slidePath(file, 2), "utf8").split("\n");
+  writeFileSync(join(`${file}.ao`, "slides/09.md"), [`# slide · ${/layout "[^"]+"/u.exec(head)?.[0] ?? ""}`, "title: Eider count", ...block, ""].join("\n"));
+  edited(file, block, /^\{[a-z0-9]+\} slide number · /u, /^\{[a-z0-9]+\} content · |^ {2}\{[a-z0-9]+\} • Plover nests$/u);
   const s = await ao("save", file);
-  expect(s.text).toMatch(/not written: .*write `pieces · row` with no `content:`/u);
-  expect(holds(file, more)).toBe(true);
-  expect(s.exit).toBe(1);
+  const [now, fresh] = [2, 3].map((n) => readFileSync(slidePath(file, n), "utf8"));
+  expect(s.text).not.toContain("ot written");
+  expect(s.exit).toBe(0);
+  expect(now).not.toMatch(/Plover nests|\} content · x/u);
+  expect(built.exec(now ?? "")?.[1]).toBeDefined();
+  expect(built.exec(now ?? "")?.[1]).toBe(built.exec(fresh ?? "")?.[1]);
 });
 
 it("keeps the words under a placeholder's line a slide that holds that placeholder refuses", async () => {
