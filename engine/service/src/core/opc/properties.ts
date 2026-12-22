@@ -1,5 +1,5 @@
-// The file's own properties Word shows in File > Info that name a work, a person or an organisation: the title,
-// author, last editor and subject are the package's core properties, the company and manager extended properties. Each
+// The file's own properties Word shows in File > Info: the title, author, last editor, subject, keywords (Word's Tags),
+// description (its Comments) and category are the package's core properties, the company and manager extended ones. Each
 // part is the one the package's relationship reaches, whatever its name (ECMA-376 Part 2): Word calls them
 // docProps/core.xml and docProps/app.xml, .NET's packaging package/services/metadata/core-properties/<id>.psmdcp.
 import type { OpenDocument } from "@agentic-office/contracts";
@@ -33,8 +33,15 @@ export const FILE_PROPERTIES = [
   "company",
   "subject",
   "manager",
+  "keywords",
+  "description",
+  "category",
 ] as const;
 export type FileProperty = (typeof FILE_PROPERTIES)[number];
+
+/** Those a line shows only where the file has words for them, few enough for a line. */
+const WHERE_HELD: readonly FileProperty[] = ["keywords", "description", "category"];
+const LINE_HOLDS = 300;
 
 const DC = "http://purl.org/dc/elements/1.1/";
 const CP = "http://schemas.openxmlformats.org/package/2006/metadata/core-properties";
@@ -69,6 +76,9 @@ const PROPERTY_AT: Readonly<
   lastModifiedBy: { in: "core", ns: CP, local: "lastModifiedBy" },
   manager: { in: "extended", ns: null, local: "Manager" },
   company: { in: "extended", ns: null, local: "Company" },
+  keywords: { in: "core", ns: CP, local: "keywords" },
+  description: { in: "core", ns: DC, local: "description" },
+  category: { in: "core", ns: CP, local: "category" },
 };
 
 /** The part of the file that holds this property. */
@@ -83,19 +93,31 @@ const childNamed = (t: XmlTokens, ns: string | null, local: string): number | un
 const elementOf = (t: XmlTokens, name: FileProperty): number | undefined =>
   childNamed(t, PROPERTY_AT[name].ns, PROPERTY_AT[name].local);
 
-/**
- * Each property's text on one line, a line break in it a space, "" when its part has no element for it or the file has no such part (a write makes it);
- * absent when its part does not read as XML.
- */
+/** A property's text, "" when its part has no element for it or the file has no such part (a write makes it); undefined when the part does not read as XML. */
+function textOf(doc: OpenDocument, name: FileProperty): string | undefined {
+  const read = partXml(doc, propertyPart(doc, name));
+  if (read === undefined) return "";
+  if (!read.ok) return undefined;
+  const el = elementOf(read.xml.tokens, name);
+  return el === undefined ? "" : textContent(read.xml.tokens, el);
+}
+
+/** Each property's text on one line, a line break in it a space; absent when its part does not read as XML. */
 export function fileProperties(doc: OpenDocument): Partial<Record<FileProperty, string>> {
   const out: Partial<Record<FileProperty, string>> = {};
   for (const name of FILE_PROPERTIES) {
-    const read = partXml(doc, propertyPart(doc, name));
-    if (read === undefined) out[name] = "";
-    if (read === undefined || !read.ok) continue;
-    const el = elementOf(read.xml.tokens, name);
-    const text = el === undefined ? "" : textContent(read.xml.tokens, el);
-    out[name] = text.replace(/\s*[\n\r]+\s*/gu, " ");
+    const text = textOf(doc, name);
+    if (text !== undefined) out[name] = text.replace(/\s*[\n\r]+\s*/gu, " ");
+  }
+  return out;
+}
+
+/** The properties a line of the folder shows: no empty one of WHERE_HELD, nor one that is long or of several lines. */
+export function shownProperties(doc: OpenDocument): Partial<Record<FileProperty, string>> {
+  const out = fileProperties(doc);
+  for (const name of WHERE_HELD) {
+    const text = (textOf(doc, name) ?? "").trim();
+    if (text === "" || text.length > LINE_HOLDS || /[\n\r]/u.test(text)) delete out[name];
   }
   return out;
 }

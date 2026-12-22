@@ -141,7 +141,7 @@ export function propertiesOutcome(
   const op: { -readonly [K in keyof SetProperties]: SetProperties[K] } = { op: "set_properties" };
   for (const n of FILE_PROPERTIES) {
     const text = after[n];
-    if (before[n] !== undefined && text !== undefined && text !== before[n]) op[n] = text;
+    if (text !== undefined && text !== (before[n] ?? "")) op[n] = text;
   }
   const languages: SetProperties = {
     op: "set_properties",

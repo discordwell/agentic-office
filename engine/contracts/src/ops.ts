@@ -348,6 +348,9 @@ export const SetPropertiesSchema: Schema<SetProperties> = z.strictObject({
   lastModifiedBy: opt(z.string()),
   manager: opt(z.string()),
   company: opt(z.string()),
+  keywords: opt(z.string()),
+  description: opt(z.string()),
+  category: opt(z.string()),
   language: opt(z.string().regex(LANGUAGE_TAGS)),
   unmark: opt(
     z.array(

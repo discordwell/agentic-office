@@ -107,12 +107,15 @@ export function wordPlaces(files: ReadonlyMap<string, string>): Place[] {
   return [...out, ...propertyPlaces(files.get("styles.md") ?? "")];
 }
 
+/** What the file's properties line may hold besides who made the file. */
+const SAYING = ["title", "subject", "keywords", "description", "category"] as const;
+
 function propertyPlaces(styles: string): Place[] {
   const lines = styles.split("\n");
   const k = lines.findIndex(isPropertiesLine);
   const props = k < 0 ? null : readProperties(lines[k] ?? "");
   if (props === null) return [];
-  return (["title", "subject"] as const).flatMap((name): Place[] => {
+  return SAYING.flatMap((name): Place[] => {
     const text = props[name] ?? "";
     return text === ""
       ? []
@@ -120,7 +123,7 @@ function propertyPlaces(styles: string): Place[] {
   });
 }
 
-/** A property no line shows, by its element in docProps/core.xml; who wrote the file last or first stays so. */
+/** A property the line may leave out, by its element in docProps/core.xml; who wrote the file last or first stays so. */
 const CORE = /<(?:\w+:)?(description|keywords|category)\b[^>/]*>([^<]+)/gu;
 /** A property somebody added: its name, and its words. */
 const CUSTOM = /<(?:\w+:)?property\b[^>]*\sname="([^"]*)"[^>]*>\s*<(?:\w+:)?(?:lpwstr|lpstr|bstr)>([^<]+)/gu;

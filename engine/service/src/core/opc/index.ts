@@ -54,6 +54,7 @@ export {
   propertiesPart,
   propertyPart,
   propertySplice,
+  shownProperties,
   storedPages,
   type FileProperty,
 } from "./properties.ts";

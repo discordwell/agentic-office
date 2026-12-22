@@ -73,11 +73,11 @@ describe("a value a save changed in some places and left in others", () => {
       (xml) =>
         xml.replace(
           "</cp:coreProperties>",
-          "<cp:keywords/><dc:description>Changes go to Ulvar Brisk</dc:description><cp:category/></cp:coreProperties>",
+          "<cp:keywords/><dc:description>Kept in the hut.\nChanges go to Ulvar Brisk</dc:description><cp:category/></cp:coreProperties>",
         ),
     );
     expect(await left(file, put("Ulvar Brisk", "Ysolt Fenn"))).toEqual([
-      `"Ulvar Brisk", changed to "Ysolt Fenn" in 2 places, still stands in the file's description (docProps/core.xml) ("Changes go to Ulvar Brisk"). No line of the folder holds it: change it in the saved file's XML, or say in your reply that it stays.`,
+      `"Ulvar Brisk", changed to "Ysolt Fenn" in 2 places, still stands in the file's description (docProps/core.xml) ("Kept in the hut. Changes go to Ulvar Brisk"). No line of the folder holds it: change it in the saved file's XML, or say in your reply that it stays.`,
     ]);
   });
 

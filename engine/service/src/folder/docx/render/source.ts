@@ -25,7 +25,7 @@ import {
   changeCount,
   child,
   contentsShown,
-  fileProperties,
+  shownProperties,
   storedPages,
   headingLevel,
   listIndent,
@@ -333,7 +333,7 @@ export function folderSource(
         }
       : {}),
     properties: {
-      ...fileProperties(doc),
+      ...shownProperties(doc),
       ...(language === undefined ? {} : { language }),
       ...(marked === undefined ? {} : { marked }),
       ...(protection !== null || holdsFields(blocks) ? { editing: shownEditing(protection) } : {}),

@@ -591,8 +591,8 @@ export interface BoxWords {
   readonly text: string;
 }
 /**
- * The file's own properties Word shows in File > Info: the title, subject, author and last editor in docProps/core.xml,
- * the manager and company in docProps/app.xml. A field left out stays as it is; "" empties it. Not a revision, as Word
+ * The file's own properties Word shows in File > Info: the title, subject, author, last editor, keywords (its Tags),
+ * description (its Comments) and category in docProps/core.xml, the manager and company in docProps/app.xml. A field left out stays as it is; "" empties it. Not a revision, as Word
  * tracks none.
  * `language`, a language tag such as "en-US", or up to three comma-separated: the document's proofing languages, as
  * Word's Set Proofing Language for the whole document sets them. Word keeps one for Latin text (w:val), one for East
@@ -614,6 +614,9 @@ export interface SetProperties {
   readonly lastModifiedBy?: string;
   readonly manager?: string;
   readonly company?: string;
+  readonly keywords?: string;
+  readonly description?: string;
+  readonly category?: string;
   readonly language?: string;
   readonly unmark?: readonly LanguageMark[];
   readonly editing?: EditingLeft;
