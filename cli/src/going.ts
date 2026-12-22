@@ -94,23 +94,31 @@ export function endedText(name: string, wrote: boolean, log: string): string {
   return `The save of ${name} was ended before it wrote anything: the file is as it was, and the folder's lines stay as you wrote them.`;
 }
 
+/** An ended save's result: its answer, or what became of it; `stale`: its record was cut short and does not say which save. */
+export interface Ended {
+  readonly said: Said;
+  readonly stale: boolean;
+}
+
 /**
  * What became of a save whose process is gone and whose record holds no answer: the record's own version says whether
  * it wrote the file. Where the record does not say (it was cut short), the mark of the save's call does, and where
  * there is none, the folder: a file it was not laid out from was written since. The call's mark is cleared here, so
  * what became of the save is said once. null: the record was gone before this command read it.
  */
-async function lost(file: string, w: Waited): Promise<Said | null> {
+async function lost(file: string, w: Waited): Promise<Ended | null> {
   const left = leftIn(w);
   const run = w.run;
-  if (left === null) return run === null ? null : givenElsewhere(file, run);
+  if (left === null)
+    return run === null ? null : { said: givenElsewhere(file, run), stale: false };
   const p = pathsOf(file);
   const mark = await endedMark(file);
   const whole = run !== null && !left.cut;
   const wrote = run !== null ? wroteSince(file, run) : (mark?.wrote ?? written(file));
   const laidOut = !written(file);
   if (wrote && !laidOut) noteOwnWrite(p, versionAt(p.file));
-  if (whole && !(wrote && laidOut)) return said(1, endedText(p.name, wrote, left.log));
+  if (whole && !(wrote && laidOut))
+    return { said: said(1, endedText(p.name, wrote, left.log)), stale: false };
   const start = whole
     ? `The save of ${p.name} was ended after it wrote the file and laid the folder out, before it gave its receipt`
     : `The save of ${p.name} that was going when ao was last stopped left no result`;
@@ -121,7 +129,7 @@ async function lost(file: string, w: Waited): Promise<Said | null> {
     : run === null && mark === null
       ? "the file is as the folder was laid out from it."
       : "the file is as it was, and the folder's lines stay as you wrote them.";
-  return said(1, `${start}: ${holds}`);
+  return { said: said(1, `${start}: ${holds}`), stale: !whole };
 }
 
 /** What a command says whose record was taken away as it waited: another command was given the save's result. */
@@ -136,7 +144,7 @@ function givenElsewhere(file: string, run: Run): Said {
 
 /** What a wait on a save came to: its result, or that it still goes on at the limit, in the process named. */
 type Outcome =
-  | { readonly going: false; readonly said: Said }
+  | ({ readonly going: false } & Ended)
   | { readonly going: true; readonly pid: number | undefined };
 
 /**
@@ -153,14 +161,15 @@ async function outcome(file: string, w: Waited, limit: Limit): Promise<Outcome |
     await new Promise((r) => setTimeout(r, Math.min(POLL_MS, limit.left() - MARGIN_MS)));
   }
   // A process that answered and then ended, between the two looks, left its answer.
-  const result = answerIn(w) ?? (await lost(file, w));
-  if (result === null) {
+  const answer = answerIn(w);
+  const ended = answer === null ? await lost(file, w) : { said: answer, stale: false };
+  if (ended === null) {
     leave(w);
     sweep(w.dir);
     return null;
   }
-  finish(w, result);
-  return { going: false, said: result };
+  finish(w, ended.said);
+  return { going: false, ...ended };
 }
 
 /** That the save goes on past this call's limit; its process is named only as the record proves it the save's. */
@@ -178,15 +187,14 @@ function stillSaving(file: string, run: Run | null, pid: number | undefined, lim
 }
 
 /** What a command was told of a save: its result, or that it still goes on. */
-export interface Told {
-  readonly said: Said;
+export interface Told extends Ended {
   readonly going: boolean;
 }
 
 const told = (file: string, w: Waited, o: Outcome, limit: Limit): Told =>
   o.going
-    ? { said: stillSaving(file, w.run, o.pid, limit), going: true }
-    : { said: o.said, going: false };
+    ? { said: stillSaving(file, w.run, o.pid, limit), stale: false, going: true }
+    : o;
 
 /**
  * A save an earlier call left going: its answer, waited for until the limit, or that it still goes on; null: none. Its
@@ -280,7 +288,9 @@ export async function aoCommand(
       ? await goingSave(args, file, env, limit)
       : await runAo(args, env, limit);
   if (before === null) return now;
-  return said(Math.max(before.said.exit, now.exit) as Said["exit"], wentOn(before.said, now.text));
+  // A record cut short tells of a save long gone: a save answers for it, and any other verb for its own work alone.
+  const exit = before.stale && verb !== "save" ? now.exit : Math.max(before.said.exit, now.exit);
+  return said(exit as Said["exit"], wentOn(before.said, now.text));
 }
 
 /** A call's answer after the receipt of the save an earlier call left going, which ended in this call. */

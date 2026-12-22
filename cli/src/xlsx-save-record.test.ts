@@ -55,6 +55,12 @@ function record(file: string, files: Readonly<Record<string, string>>): void {
   for (const [name, text] of Object.entries(files)) writeFileSync(join(recordOf(file), name), text);
 }
 
+/** A whole record of a save whose process is gone and that gave no answer. */
+function wholeRecord(file: string, run: { readonly version: string; readonly pid: number }): void {
+  record(file, { "run.json": `${JSON.stringify({ id: "0a1b2c3d4e5f", ...run })}\n`, "worker.log": "" });
+  execFileSync("/usr/bin/mkfifo", [join(recordOf(file), "live"), join(recordOf(file), "waiting")]);
+}
+
 const NO_STACK = /SyntaxError|\n\s+at .*:\d+:\d+\)?/u;
 
 describe("a record that does not parse is a save that ended", () => {
@@ -83,7 +89,7 @@ describe("a record that does not parse is a save that ended", () => {
   }
 
   it(
-    "ao open, ao look and ao close each say so and do their work",
+    "ao open, ao look and ao close each say so, do their work and exit with its code alone",
     async () => {
       const file = await opened();
       for (const verb of ["open", "look", "close"]) {
@@ -91,7 +97,7 @@ describe("a record that does not parse is a save that ended", () => {
         const out = await shell(verb === "close" ? [verb, file, "--discard"] : [verb, file], ENV);
         expect(out.text, verb).not.toMatch(NO_STACK);
         expect(out.text, verb).toMatch(/that was going when ao was last stopped left no result/u);
-        expect(out.exit, verb).not.toBe(2);
+        expect(out.exit, verb).toBe(0);
         expect(existsSync(recordOf(file)), verb).toBe(false);
       }
       expect(existsSync(`${file}.ao`)).toBe(false);
@@ -152,9 +158,7 @@ describe("a record that names a process which is not the save", () => {
     async () => {
       const file = await opened();
       const pid = sleeper();
-      mkdirSync(recordOf(file));
-      execFileSync("/usr/bin/mkfifo", [join(recordOf(file), "live"), join(recordOf(file), "waiting")]);
-      record2(file, { id: "0a1b2c3d4e5f", version: versionAt(file), pid });
+      wholeRecord(file, { version: versionAt(file), pid });
       const out = await shell(["save", file], ENV);
       expect(out.text).toMatch(
         /^The save of Tally\.xlsx was ended before it wrote anything: the file is as it was, and the folder's lines stay as you wrote them\.$/mu,
@@ -167,12 +171,24 @@ describe("a record that names a process which is not the save", () => {
     },
     SAVE_MS,
   );
-
-  function record2(file: string, run: object): void {
-    writeFileSync(join(recordOf(file), "run.json"), `${JSON.stringify(run)}\n`);
-    writeFileSync(join(recordOf(file), "worker.log"), "");
-  }
 });
+
+it(
+  "says from the file, not the folder, that a save ended before its receipt wrote what the folder holds too",
+  async () => {
+    const file = await opened();
+    const version = versionAt(file);
+    expect((await shell(["save", file], ENV)).exit).toBe(0);
+    wholeRecord(file, { version, pid: 999999999 });
+    const out = await shell(["save", file], ENV);
+    expect(out.text).toMatch(
+      /^The save of Tally\.xlsx was ended after it wrote the file and laid the folder out, before it gave its receipt: the file holds what it wrote, and so does the folder\.$/mu,
+    );
+    expect(out.text).not.toMatch(/before it wrote anything/u);
+    expect(existsSync(recordOf(file))).toBe(false);
+  },
+  SAVE_MS,
+);
 
 /** A workbook whose save takes seconds, opened through a server with this limit and edited. */
 async function longSave(limit: string): Promise<{ file: string; call: Awaited<ReturnType<typeof server>> }> {
