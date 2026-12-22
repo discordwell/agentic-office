@@ -49,6 +49,8 @@ export interface PdfModel {
     | { readonly ok: false; readonly why: "portfolio" | "xfa_dynamic" | "repaired_signed" };
   /** Page-tree order. */
   readonly pages: readonly PageModel[];
+  /** The pages its tree lists again, from 1, one for each time: a viewer counts each, and the core only once. */
+  readonly listedAgain: readonly number[];
   readonly fonts: ReadonlyMap<ObjRef, FontFact>;
   readonly form: FormModel | null;
   /** What the form itself sets each box, under what a save of ours stored to fit a value (form-own.ts). */

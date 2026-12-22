@@ -20,7 +20,7 @@ import {
   type PdfDict,
   type PdfValue,
 } from "../objects/index.ts";
-import { at, catalogOf, resolve } from "../read/index.ts";
+import { at, catalogOf, pageListing, resolve } from "../read/index.ts";
 import { pageLabels } from "../read/labels.ts";
 import { headerOf } from "../read/meta.ts";
 import { aboutOf, infoOf, type About } from "./about.ts";
@@ -136,13 +136,21 @@ interface Run {
  */
 function labelsLost(run: Run, part: Part): PagesFileFacts["labels"] {
   if (part.key === "own" && run.same) return null;
-  const all = pageLabels(part.src.doc, part.nodes.length);
+  const { at, again } = pageListing(part.src.doc);
+  const all = pageLabels(part.src.doc, part.nodes.length + again.length);
   const here = run.slots.flatMap((s, i) =>
-    s.key === part.key ? [{ label: all[part.nodes.indexOf(s.node)] ?? null, number: String(i + 1) }] : [],
+    s.key === part.key ? [{ label: all[at[part.nodes.indexOf(s.node)] ?? 0] ?? null, number: String(i + 1) }] : [],
   );
   const [first, last] = [here[0]?.label ?? null, here.at(-1)?.label ?? null];
   if (first === null || last === null || here.every((p) => p.label === p.number)) return null;
   return { first, last };
+}
+
+/** The part's pages in the result that its file lists again, from 1. */
+function againOf(run: Run, part: Part): number[] {
+  const again = new Set(pageListing(part.src.doc).again);
+  const here = run.slots.flatMap((s) => (s.key === part.key ? [part.nodes.indexOf(s.node)] : []));
+  return here.filter((i) => again.has(i)).map((i) => i + 1);
 }
 
 function factsOf(run: Run, part: Part, b: Built): PagesFileFacts {
@@ -167,6 +175,7 @@ function factsOf(run: Run, part: Part, b: Built): PagesFileFacts {
     droppedBookmarks: b.marks?.dropped ?? [],
     actingBookmarks: b.marks?.acting ?? [],
     labels: labelsLost(run, part),
+    listedAgain: againOf(run, part),
     droppedLinks: b.count.droppedLinks,
     scripts: left.scripts,
     attachments: left.attachments,

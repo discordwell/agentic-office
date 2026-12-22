@@ -1,6 +1,7 @@
 // The page tree: each page in tree order with its boxes, rotation and the attributes it inherits. A page that inherits
 // /MediaBox, /CropBox, /Rotate or /Resources says so, because a writer must never copy them down. Display space is the
 // crop box with /Rotate applied, origin top left, y down: what PDFium's boxes use.
+import { PDF_OPEN_LIMITS } from "@agentic-office/contracts";
 import type { ObjRef, PageKey, PdfBox, Rect } from "@agentic-office/types";
 import { dictOf, refParts, type ObjectDoc, type PdfDict, type PdfValue } from "../objects/index.ts";
 import type { Inherited, PageBoxes } from "./model.ts";
@@ -79,21 +80,39 @@ function leaf(doc: ObjectDoc, ref: ObjRef, dict: PdfDict, from: Inheritance): Pa
   };
 }
 
-/** Every page in tree order. A node seen twice, a loop or a kid that is no dictionary, is skipped. */
-export function pageTree(doc: ObjectDoc): PageNode[] {
-  const out: PageNode[] = [];
-  const seen = new Set<string>();
-  const walk = (value: PdfValue | null, from: Inheritance, depth: number): void => {
+/** The pages a file lists, in tree order. */
+export interface PageListing {
+  /** Each page once. */
+  readonly nodes: PageNode[];
+  /** Where each stands among the pages a viewer counts, from 0: a page the tree lists twice counts twice there. */
+  readonly at: readonly number[];
+  /** The pages listed again, by their place in `nodes`, one for each time. */
+  readonly again: readonly number[];
+}
+
+/** Every page in tree order. A loop, or a kid that is no dictionary, is skipped. */
+export function pageListing(doc: ObjectDoc): PageListing {
+  const nodes: PageNode[] = [];
+  const at: number[] = [];
+  const again: number[] = [];
+  const known = new Map<ObjRef, number>();
+  const walk = (value: PdfValue | null, from: Inheritance, above: ReadonlySet<ObjRef>): void => {
     const ref = value?.t === "ref" ? value.v : null;
-    if (ref === null || seen.has(ref) || depth > 64) return;
-    seen.add(ref);
+    if (ref === null || above.has(ref) || above.size > 64 || again.length > PDF_OPEN_LIMITS.pages) return;
+    const seen = known.get(ref);
+    if (seen !== undefined) {
+      again.push(seen);
+      return;
+    }
     const dict = dictOf(resolve(doc, value));
     if (dict === null) return;
     const kids = arrayAt(doc, { t: "dict", v: dict }, "Kids");
     const type = resolve(doc, dict.get("Type"));
     const isPage = type?.t === "name" ? type.v === "Page" : kids.length === 0;
     if (isPage) {
-      out.push(leaf(doc, ref, dict, from));
+      known.set(ref, nodes.length);
+      at.push(nodes.length + again.length);
+      nodes.push(leaf(doc, ref, dict, from));
       return;
     }
     const values = new Map(from.values);
@@ -101,12 +120,16 @@ export function pageTree(doc: ObjectDoc): PageNode[] {
       const v = resolve(doc, dict.get(k));
       if (v !== null) values.set(k, v);
     }
-    for (const kid of kids) walk(kid, { values }, depth + 1);
+    const under = new Set([...above, ref]);
+    for (const kid of kids) walk(kid, { values }, under);
   };
   const catalog = dictOf(catalogOf(doc));
-  walk(catalog?.get("Pages") ?? null, { values: new Map() }, 0);
-  return out;
+  walk(catalog?.get("Pages") ?? null, { values: new Map() }, new Set());
+  return { nodes, at, again };
 }
+
+/** Every page in tree order, each once. */
+export const pageTree = (doc: ObjectDoc): PageNode[] => pageListing(doc).nodes;
 
 /** The crop box's width and height as displayed, after /Rotate. */
 export function displaySize(page: Pick<PageNode, "boxes" | "rotate">): { w: number; h: number } {

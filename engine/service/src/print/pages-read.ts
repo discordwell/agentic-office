@@ -5,9 +5,10 @@
 import type { PdfEngine } from "@agentic-office/contracts";
 import type { ObjRef, Rect } from "@agentic-office/types";
 import { fontFrom, type DrawFont } from "../core/pdf/fill/fonts.ts";
-import { openPdfFile, type ObjectDoc } from "../core/pdf/objects/index.ts";
+import type { ObjectDoc } from "../core/pdf/objects/index.ts";
 import { fontRefs } from "../core/pdf/read/fonts.ts";
 import { linesOf, placedChars, type PlacedChar } from "../core/pdf/read/lines.ts";
+import { openPdf } from "../core/pdf/read/open.ts";
 import { displaySize, pageTree, type PageNode } from "../core/pdf/read/pages.ts";
 
 export interface ReadLine {
@@ -99,7 +100,7 @@ function fontsHeld(doc: ObjectDoc): (page: PageNode) => DrawFont[] {
 
 /** Each page's lines, or null when PDFium does not read the drawing. */
 export async function readPages(pdf: Uint8Array, engine: PdfEngine): Promise<ReadPage[] | null> {
-  const opened = await openPdfFile(pdf, engine);
+  const opened = await openPdf(pdf, engine);
   if (!opened.ok) return null;
   try {
     const pages: ReadPage[] = [];

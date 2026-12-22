@@ -10,7 +10,7 @@ import type {
   RenderRefusal,
 } from "@agentic-office/contracts/render";
 import type { EngineDoc, PdfEngine } from "@agentic-office/contracts";
-import { openPdfFile } from "../core/pdf/objects/index.ts";
+import { openPdf } from "../core/pdf/read/open.ts";
 import { pageTree, type PageNode } from "../core/pdf/read/pages.ts";
 import { drawnPage, type DrawnPage } from "./facts.ts";
 
@@ -67,7 +67,7 @@ async function openedPdf(
     ? { ok: true as const, pdf: file.bytes }
     : await deps.converter.convert(file, "pdf", deadlineMs);
   if (!pdf.ok) return pdf;
-  const opened = await openPdfFile(pdf.pdf, deps.engine);
+  const opened = await openPdf(pdf.pdf, deps.engine);
   if (!opened.ok) {
     const { refusal } = opened;
     const why = refusal.reason === "encrypted" ? "it is encrypted" : refusal.detail;

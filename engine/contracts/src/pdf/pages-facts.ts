@@ -52,6 +52,8 @@ export interface PagesFileFacts {
    * where it does, or where they are its page numbers there too.
    */
   readonly labels: { readonly first: string; readonly last: string } | null;
+  /** Its pages in the result, from 1, that it lists again, which come once each. */
+  readonly listedAgain: readonly number[];
   /** Links to a page that was taken out. */
   readonly droppedLinks: number;
   /** The file's own scripts, which run on opening or on its document, were not carried. */
@@ -98,6 +100,7 @@ const PagesFileFactsSchema: Schema<PagesFileFacts> = z.strictObject({
   droppedBookmarks: z.array(z.string()),
   actingBookmarks: z.array(z.strictObject({ title: z.string(), file: z.nullable(z.string()) })),
   labels: z.nullable(z.strictObject({ first: z.string(), last: z.string() })),
+  listedAgain: z.array(z.number().int().min(1)),
   droppedLinks: n,
   scripts: z.boolean(),
   attachments: n,

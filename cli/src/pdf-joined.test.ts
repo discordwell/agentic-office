@@ -18,14 +18,16 @@ interface Source {
   readonly catalog?: string;
   /** Each page's lines, and more keys of its dictionary. */
   readonly pages: readonly { readonly lines: readonly string[]; readonly more?: string }[];
+  /** The pages as its page tree lists them, from 0; each once unless given. */
+  readonly listed?: readonly number[];
   /** Objects from `4 + 2 * pages.length` on: a page is object 4, 6, ... and its content the one after. */
   readonly more?: readonly string[];
 }
 
-const pdf = ({ catalog = "", pages, more = [] }: Source): Uint8Array =>
+const pdf = ({ catalog = "", pages, listed = pages.map((_, i) => i), more = [] }: Source): Uint8Array =>
   pdfBytes([
     `<< /Type /Catalog /Pages 2 0 R ${catalog} >>`,
-    `<< /Type /Pages /Kids [${pages.map((_, i) => `${4 + 2 * i} 0 R`).join(" ")}] /Count ${pages.length} >>`,
+    `<< /Type /Pages /Kids [${listed.map((i) => `${4 + 2 * i} 0 R`).join(" ")}] /Count ${listed.length} >>`,
     FONT,
     ...pages.flatMap((p, i) => [
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${5 + 2 * i} 0 R /Resources << /Font << /F1 3 0 R >> >> ${p.more ?? ""} >>`,
@@ -186,3 +188,24 @@ it("names the page labels a file's pages lose, and none that only number them as
     'Not carried: the page labels of own.pdf, by which a viewer called its pages here "ii" to "iii": a viewer numbers the pages of own.pdf from 1.',
   );
 });
+
+it("reads, marks and joins the pages after one its file lists twice by their own words", async () => {
+  const pages = [{ lines: ["Harbour logo"] }, { lines: ["Moorings"] }];
+  const file = written("logo.pdf", pdf({ pages, listed: [0, 0, 1] }));
+  await runAo(["open", file], {});
+  const text = (f: string, name: string): string => readFileSync(join(`${f}.ao`, name), "utf8");
+  expect(text(file, "pages/02.md")).toContain("Moorings");
+  expect(text(file, "README.md")).toContain(
+    "page 1 listed again, so a viewer counts 3 pages, and each is counted once here",
+  );
+  writeFileSync(join(`${file}.ao`, "notes.md"), `${text(file, "notes.md")}on page 2 "Moorings": Which?\n`);
+  expect((await runAo(["save", file], {})).exit).toBe(0);
+  const saved = readFileSync(file, "latin1");
+  expect(saved.slice(saved.lastIndexOf("6 0 obj"))).toMatch(/^6 0 obj[^>]*\/Type \/Page[\s\S]*?\/Annots/u);
+
+  const made = join(dirname(file), "whole.pdf");
+  const said = (await runAo(["new", made, "--from", file], {})).text;
+  expect(said).toContain('Not carried: page 1 of "logo.pdf" the second time that file lists it.');
+  expect(text(made, "pages/02.md")).toContain("Moorings");
+});
+

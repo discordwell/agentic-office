@@ -86,6 +86,16 @@ function encryptionText(e: PdfEncryption): string {
   return `encrypted (${cipher}); opens without a password; ${permits}`;
 }
 
+/** "page 1 listed again, so a viewer counts 3 pages where these count each once": none where no page is. */
+function againText({ pages, listedAgain }: PdfModel): string[] {
+  if (listedAgain.length === 0) return [];
+  const which = [...new Set(listedAgain)].sort((a, b) => a - b);
+  const said = `${which.length === 1 ? "page" : "pages"} ${which.length === 1 ? "" : `${which.slice(0, -1).join(", ")} and `}${which.at(-1) ?? ""}`;
+  return [
+    `${said} listed again, so a viewer counts ${pages.length + listedAgain.length} pages, and each is counted once here`,
+  ];
+}
+
 /**
  * `quoted`: false in a window that reads on `from` a unit, which counts the bookmarks and leaves out the properties
  * the read's first window quoted; a header repeated in every window would leave a small budget no room for one unit.
@@ -109,6 +119,7 @@ export function alsoItems(m: PdfModel, quoted: boolean): string[] {
       ? "not tagged"
       : `tagged, ${plural(m.tags.elements, "element")}${m.tags.lang === null ? "" : `, ${m.tags.lang}`}`,
     ...(m.encryption === null ? [] : [encryptionText(m.encryption)]),
+    ...againText(m),
     scriptsText(m),
     ...(earlier > 0 ? [`${plural(earlier, "earlier revision")} inside the file`] : []),
     ...(m.xref.linearized ? ["linearized"] : []),

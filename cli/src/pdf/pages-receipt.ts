@@ -46,6 +46,7 @@ function leftOut(f: PagesFileFacts, of: string, result: string): string[] {
     ...(f.file === null ? f.droppedBookmarks : []).map(
       (t) => `the bookmark "${t}" ${of}, whose page is not in ${result}`,
     ),
+    ...f.listedAgain.map((n) => `page ${n} ${of} the second time that file lists it`),
     ...(f.labels === null ? [] : [labelsSaid(f.labels, of, result)]),
     ...(f.droppedLinks === 0
       ? []

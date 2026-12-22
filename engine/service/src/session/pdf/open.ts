@@ -23,8 +23,8 @@ import {
 } from "../../core/anchors/index.ts";
 import { AnchorMapMismatch } from "../../core/anchors/bind.ts";
 import { readForm } from "../../core/pdf/form/index.ts";
-import { openPdfFile, type ObjectDoc } from "../../core/pdf/objects/index.ts";
-import { readPdf } from "../../core/pdf/read/index.ts";
+import type { ObjectDoc } from "../../core/pdf/objects/index.ts";
+import { openPdf, readPdf } from "../../core/pdf/read/index.ts";
 import type { PdfDraft } from "./types.ts";
 
 export type DraftOpened =
@@ -49,7 +49,7 @@ export async function openWith(
   book: PdfAnchorBook,
   earlier: ObjectDoc | null = null,
 ): Promise<DraftOpened> {
-  const opened = await openPdfFile(bytes, engine);
+  const opened = await openPdf(bytes, engine);
   if (!opened.ok) return opened;
   try {
     const model = await readPdf(opened, { anchors: book, form: readForm, earlier });

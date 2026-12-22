@@ -9,8 +9,8 @@ import { hasWidthsOf } from "../../core/fit/index.ts";
 import table from "../../core/fit/metrics.generated.json" with { type: "json" };
 import { readForm } from "../../core/pdf/form/index.ts";
 import { fontFrom } from "../../core/pdf/fill/fonts.ts";
-import { openPdfFile, type ObjectDoc } from "../../core/pdf/objects/index.ts";
-import { readPdf, type PdfModel } from "../../core/pdf/read/index.ts";
+import type { ObjectDoc } from "../../core/pdf/objects/index.ts";
+import { openPdf, readPdf, type PdfModel } from "../../core/pdf/read/index.ts";
 import { upright } from "./aslant.ts";
 import type { Finish } from "./finish.ts";
 import { itemized } from "./items.ts";
@@ -195,7 +195,7 @@ export async function wordFromPdfBytes(
   entropy: Entropy,
   names: { readonly file: string; readonly source: string },
 ): Promise<FromPdf> {
-  const opened = await openPdfFile(bytes, engine);
+  const opened = await openPdf(bytes, engine);
   if (!opened.ok) {
     const r = opened.refusal;
     return {

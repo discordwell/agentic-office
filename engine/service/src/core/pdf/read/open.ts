@@ -1,0 +1,32 @@
+// A PDF opened for reading: the object layer's document, and PDFium's as the core's page numbers name it. Where the page
+// tree lists a page twice a viewer counts it twice, as PDFium does, and the core once: without this every page after it
+// would be read, drawn and marked as the one before.
+import type { EngineDoc, PdfEngine } from "@agentic-office/contracts";
+import { openPdfFile, type ObjectDoc, type PdfOpened, type PdfOpenLimits } from "../objects/index.ts";
+import { pageListing } from "./pages.ts";
+
+/** PDFium's document with each page of the core's by its own number. */
+export function byOwnPages(doc: ObjectDoc, engine: EngineDoc): EngineDoc {
+  const { at, again } = pageListing(doc);
+  if (again.length === 0) return engine;
+  const place = (page: number): number => at[page] ?? page;
+  return {
+    pageCount: at.filter((p) => p < engine.pageCount).length,
+    chars: (i) => engine.chars(place(i)),
+    objects: (i) => engine.objects(place(i)),
+    formFields: () => engine.formFields(),
+    annots: (i) => engine.annots(place(i)),
+    render: (i, o) => engine.render(place(i), o),
+    close: () => engine.close(),
+  };
+}
+
+/** The one way a PDF is opened to be read or drawn (objects/open.ts), its pages by the core's numbers. */
+export async function openPdf(
+  bytes: Uint8Array,
+  engine: PdfEngine,
+  limits?: PdfOpenLimits,
+): Promise<PdfOpened> {
+  const opened = await openPdfFile(bytes, engine, limits);
+  return opened.ok ? { ...opened, engine: byOwnPages(opened.doc, opened.engine) } : opened;
+}

@@ -33,7 +33,7 @@ import {
   contentStreams,
   displaySize,
   formXObjects,
-  pageTree,
+  pageListing,
   sizeName,
   type PageNode,
 } from "./pages.ts";
@@ -175,7 +175,7 @@ export async function readPdf(
 ): Promise<PdfModel> {
   const { doc, engine } = opened;
   const { anchors } = parts;
-  const nodes = pageTree(doc);
+  const { nodes, at: placeOf, again } = pageListing(doc);
   const fields = terminalFields(doc);
   const signatures = readSignatures(doc, fields);
   const tree = readStructTree(doc);
@@ -197,12 +197,12 @@ export async function readPdf(
   const annots = annotsOf(doc, nodes);
   const notes = readNotes({ doc, pages: nodes, chars: reads.map((r) => r.chars), anchors }, annots);
   const widgets = placeWidgets(doc, nodes, fields, annots, anchors);
-  const labels = pageLabels(doc, nodes.length);
+  const labels = pageLabels(doc, nodes.length + again.length);
   const shared = sharedForms(doc, nodes);
   const pageModel = (r: PageRead, i: number, form: FormRead | null): PageModel => ({
     key: r.node.key,
     ref: r.node.ref,
-    label: labels[i] ?? null,
+    label: labels[placeOf[i] ?? i] ?? null,
     boxes: r.node.boxes,
     inherited: r.node.inherited,
     rotate: r.node.rotate,
@@ -290,6 +290,7 @@ export async function readPdf(
     encryption: doc.encryption,
     writable: writableOf(doc, kind, signatures),
     pages,
+    listedAgain: again.map((i) => i + 1),
     fonts: fontsOf(doc, reads),
     form: form?.form ?? null,
     formOwn: await formOwnOf(doc, parts.earlier ?? null),
