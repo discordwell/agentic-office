@@ -1,9 +1,10 @@
 // xl/styles.xml (ECMA-376 Part 1): number formats, fonts, fills, borders, cellXfs with their alignment and
 // protection, and the named cell styles. classes.ts groups the entries into classes.
+import type { BorderSide } from "@agentic-office/types";
 import { attributesOf, childElements, elementRange } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { colorOf, type Palette } from "./colors.ts";
-import type { AlignFacts, FontFacts } from "./model.ts";
+import type { AlignFacts, BorderFacts, FontFacts } from "./model.ts";
 import { formatCode } from "./numfmt-builtin.ts";
 import { attr, bool, int, kid, kids, num } from "./xml.ts";
 
@@ -14,6 +15,7 @@ export interface XfFacts {
   readonly font: FontFacts;
   readonly fill: string | null;
   readonly border: boolean;
+  readonly sides: BorderFacts;
   readonly align: AlignFacts;
   readonly protection: { readonly locked: boolean; readonly hidden: boolean };
   /** The cellStyleXfs entry it derives from. */
@@ -88,6 +90,18 @@ function fillOf(t: XmlTokens, f: number, palette: Palette): string | null {
 
 function borderOf(t: XmlTokens, b: number): boolean {
   return childElements(t, b).some((side) => (attr(t, side, "style") ?? "none") !== "none");
+}
+
+export const NO_SIDES: BorderFacts = { left: null, right: null, top: null, bottom: null };
+
+/** The line on each side of a cell that has the border. */
+function sidesOf(t: XmlTokens, b: number, palette: Palette): BorderFacts {
+  const line = (side: BorderSide): BorderFacts[BorderSide] => {
+    const e = kid(t, b, side);
+    const style = e === undefined ? "none" : (attr(t, e, "style") ?? "none");
+    return e === undefined || style === "none" ? null : { style, color: colorOf(t, kid(t, e, "color"), palette) };
+  };
+  return { left: line("left"), right: line("right"), top: line("top"), bottom: line("bottom") };
 }
 
 function alignOf(t: XmlTokens, xf: number): AlignFacts {
@@ -178,17 +192,22 @@ export function readStyles(t: XmlTokens | null, palette: Palette): StylesRead {
   const numFmts = numFmtsOf(t);
   const fonts = list(t, "fonts", "font").map((f) => fontOf(t, f, palette));
   const fills = list(t, "fills", "fill").map((f) => fillOf(t, f, palette));
-  const borders = list(t, "borders", "border").map((b) => borderOf(t, b));
+  const borders = list(t, "borders", "border").map((b) => ({
+    any: borderOf(t, b),
+    sides: sidesOf(t, b, palette),
+  }));
   const entries = list(t, "cellXfs", "xf");
   const own = ownOf(t, entries);
   const xfs = entries.map((x, k): XfFacts => {
     const numFmtId = int(attr(t, x, "numFmtId")) ?? 0;
+    const border = borders[int(attr(t, x, "borderId")) ?? 0];
     return {
       numFmtId,
       code: formatCode(numFmtId, numFmts),
       font: fonts[int(attr(t, x, "fontId")) ?? 0] ?? DEFAULT_FONT,
       fill: fills[int(attr(t, x, "fillId")) ?? 0] ?? null,
-      border: borders[int(attr(t, x, "borderId")) ?? 0] ?? false,
+      border: border?.any ?? false,
+      sides: border?.sides ?? NO_SIDES,
       align: alignOf(t, x),
       protection: protectionOf(t, x),
       xfId: int(attr(t, x, "xfId")) ?? 0,

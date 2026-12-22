@@ -3,7 +3,14 @@
 // changes, so every cell that shares an xf keeps sharing it. cellStyleXfs and dxfs are untouched. An entry
 // equal to the one a format asks for is reused, so a format applied twice adds nothing.
 import type { OpenDocument } from "@agentic-office/contracts";
-import type { FormatProps, LookPart, PartName, XfIndex } from "@agentic-office/types";
+import {
+  BORDER_SIDES,
+  type BorderLines,
+  type FormatProps,
+  type LookPart,
+  type PartName,
+  type XfIndex,
+} from "@agentic-office/types";
 import { partXml, relationshipsOf, type PartEdit } from "../opc/index.ts";
 import { formatCode, type WorkbookModel } from "../sml/index.ts";
 import {
@@ -164,6 +171,24 @@ export class StyleWriter {
     return this.index(this.borders, el("border", {}, [...sides, el("diagonal")]));
   }
 
+  /** Border `id` with the lines of the sides `lines` names, each set or taken off; an automatic colour is index 64. */
+  private linesOn(id: number, lines: BorderLines): number {
+    let b = this.borders.items[id] ?? el("border");
+    for (const [k, side] of BORDER_SIDES.entries()) {
+      const line = lines[side];
+      if (line === undefined) continue;
+      const color = line === null || line.color === null ? null : argbOf(line.color);
+      const drawn =
+        line === null
+          ? el(side)
+          : el(side, { style: line.weight }, [
+              el("color", color === null ? { indexed: "64" } : { rgb: color }),
+            ]);
+      b = withKid(b, side, drawn, [...BORDER_SIDES.slice(k + 1), "diagonal", "vertical", "horizontal"]);
+    }
+    return this.index(this.borders, b);
+  }
+
   /** No line on any edge, as the workbook's first border is by Excel's convention; one is appended where it is not. */
   private noBorder(): number {
     const sides = ["left", "right", "top", "bottom", "diagonal"].map((side) => el(side));
@@ -199,8 +224,11 @@ export class StyleWriter {
     if (FONT_PROPS.some((k) => props[k] !== undefined))
       set("fontId", "applyFont", this.fontWith(Number(x.attrs.get("fontId") ?? "0"), props));
     if (props.fill !== undefined) set("fillId", "applyFill", this.fillWith(props.fill));
-    if (props.border !== undefined)
-      set("borderId", "applyBorder", props.border ? this.thinBorder() : this.noBorder());
+    const { border } = props;
+    if (typeof border === "boolean")
+      set("borderId", "applyBorder", border ? this.thinBorder() : this.noBorder());
+    else if (border !== undefined)
+      set("borderId", "applyBorder", this.linesOn(Number(x.attrs.get("borderId") ?? "0"), border));
     x = this.aligned(x, props);
     return this.index(this.xfs, x) as XfIndex;
   }

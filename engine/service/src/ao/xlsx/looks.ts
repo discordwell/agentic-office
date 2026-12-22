@@ -3,7 +3,7 @@
 // columns and rows with a look of their own read `B:C: italic` and `4:4: bold`, and a cell with its line's look is
 // left out, as are cells of the workbook's default look but under such a line, where Excel draws them plain: those
 // read `B5: plain`. A save writes a changed or added line as a sheet.format target; words a format target cannot set
-// (border, underlined, size, font) are shown and named when changed.
+// (underlined, font) are shown and named when changed.
 import {
   columnLetters,
   formatA1,
@@ -12,7 +12,8 @@ import {
   type Area,
   type XfIndex,
 } from "@agentic-office/types";
-import type { SheetModel, StyleClass, WorkbookModel } from "../../core/sml/index.ts";
+import type { SheetModel, StyleClass, StyleTable, WorkbookModel } from "../../core/sml/index.ts";
+import { borderWords } from "./borders.ts";
 import { manyLines, type ManyRules } from "./many-rules.ts";
 import { ruleGroups } from "./rule-groups.ts";
 import { ruleText, sheetRules, type RuleLine } from "./rules.ts";
@@ -44,14 +45,18 @@ export const PLAIN = "plain";
 
 export const HEAD: readonly string[] = [
   "# The look of each sheet's cells, a range a line. Change a line's words, or add a line, to give a range a look:",
-  "# number <format code> · bold · italic · color RRGGBB · fill RRGGBB · align left|center|right · wrap, plain (none of them, under a whole column's or row's look), or like B5 (B5's look, and its number format if it has one; like Sheet2!B5 for another sheet's cell).",
+  "# number <format code> · bold · italic · color RRGGBB · fill RRGGBB · align left|center|right · wrap · border, top border or bottom border, thin and black or as `top border medium 1F4E78` (thick, double); plain (none of them, under a whole column's or row's look), or like B5 (B5's look, and its number format if it has one; like Sheet2!B5 for another sheet's cell).",
   "# `widths: A 24 · B:D 12 · E fit` sets columns' widths in characters, or fits them to their cells; `table` (or `table Name`) makes the range an Excel table.",
-  "# border, underlined, struck through and font are copied from a cell that has them; a size or an indent too, or set as written (an indent aligns left a cell aligned to neither side): a line that adds one changes nothing else of its cells.",
+  "# underlined, struck through and font are copied from a cell that has them; a `border` alone, a size or an indent too, or set as written (an indent aligns left a cell aligned to neither side): a line that adds one changes nothing else of its cells.",
   "# `conditional Q2:Q412: …` and `validation B2:B40: …` are rules: change the range to move one, add ranges to grow it, remove its line to remove it; change a list's choices, or the range in its `(from …)`, to change what it offers. A new rule is only a list, `validation B2:B40: takes one of: Yes, No` or `(from D2:D9)`.",
 ];
 
-/** The class's look in words, against the workbook's default font. */
-export function wordsOfClass(c: StyleClass, base: StyleClass | undefined): string[] {
+/** The class's look in words, against the workbook's default font; `border`: its cells' border in words. */
+export function wordsOfClass(
+  c: StyleClass,
+  base: StyleClass | undefined,
+  border: readonly string[] = c.border ? ["border"] : [],
+): string[] {
   const f = c.font;
   const h = c.align.horizontal;
   return [
@@ -62,7 +67,7 @@ export function wordsOfClass(c: StyleClass, base: StyleClass | undefined): strin
     ...(f.strike ? ["struck through"] : []),
     ...(f.color === null || f.color === "000000" ? [] : [`color ${f.color}`]),
     ...(c.fill === null ? [] : [`fill ${c.fill}`]),
-    ...(c.border ? ["border"] : []),
+    ...border,
     ...(h === null || h === "general" ? [] : [`align ${h}`]),
     ...(c.align.wrap ? ["wrap"] : []),
     ...(c.align.indent > 0 ? [`indent ${c.align.indent}`] : []),
@@ -71,21 +76,48 @@ export function wordsOfClass(c: StyleClass, base: StyleClass | undefined): strin
   ];
 }
 
+/** A cell's look: its words, and an id that cells of one look share. */
+export interface CellLook {
+  readonly id: string;
+  readonly words: readonly string[];
+}
+
+const LOOKS = new WeakMap<StyleTable, Map<number, CellLook>>();
+
+/** The look of a cell style index: its class's, with its border by side, which a class tells only as one or none. */
+export function lookOf(styles: StyleTable, xf: XfIndex): CellLook | undefined {
+  const known = LOOKS.get(styles) ?? new Map<number, CellLook>();
+  LOOKS.set(styles, known);
+  const hit = known.get(xf);
+  const c = hit === undefined ? styles.classOf(xf) : undefined;
+  if (hit !== undefined || c === undefined) return hit;
+  const x = styles.xf(xf);
+  const border = x === undefined ? [] : borderWords(x.sides, c.border);
+  const look = {
+    id: `${String(c.id)}|${border.join("|")}`,
+    words: wordsOfClass(c, styles.classOf(0 as XfIndex), border),
+  };
+  known.set(xf, look);
+  return look;
+}
+
 interface Block {
   readonly id: string;
+  readonly words: readonly string[];
   area: Area;
 }
 
 /** Whole columns, then whole rows, with a look of their own but the default's: neighbours of one look joined. */
 function wholeLines(sheet: SheetModel, model: WorkbookModel): Block[] {
-  const plain = model.styles.classOf(0 as XfIndex)?.id;
+  const plain = lookOf(model.styles, 0 as XfIndex)?.id;
   const out: Block[] = [];
   for (const axis of ["cols", "rows"] as const) {
     const lines = [...(axis === "cols" ? sheet.cols : sheet.rows)].toSorted((a, b) => a[0] - b[0]);
     let last: Block | undefined;
     for (const [n, p] of lines) {
-      const id = p.xf === null ? undefined : model.styles.classOf(p.xf)?.id;
-      if (id === undefined || id === plain) continue;
+      const look = p.xf === null ? undefined : lookOf(model.styles, p.xf);
+      if (look === undefined || look.id === plain) continue;
+      const { id, words } = look;
       const at = axis === "cols" ? last?.area.right : last?.area.bottom;
       if (last?.id === id && at === n - 1) {
         last.area = axis === "cols" ? { ...last.area, right: n } : { ...last.area, bottom: n };
@@ -93,8 +125,8 @@ function wholeLines(sheet: SheetModel, model: WorkbookModel): Block[] {
       }
       last =
         axis === "cols"
-          ? { id, area: { top: 1, left: n, bottom: MAX_ROWS, right: n } }
-          : { id, area: { top: n, left: 1, bottom: n, right: MAX_COLS } };
+          ? { id, words, area: { top: 1, left: n, bottom: MAX_ROWS, right: n } }
+          : { id, words, area: { top: n, left: 1, bottom: n, right: MAX_COLS } };
       out.push(last);
     }
   }
@@ -107,22 +139,26 @@ function wholeLines(sheet: SheetModel, model: WorkbookModel): Block[] {
  * look under no such line has none.
  */
 function rectangles(sheet: SheetModel, model: WorkbookModel): Block[] {
-  const plain = model.styles.classOf(0 as XfIndex)?.id;
+  const plain = lookOf(model.styles, 0 as XfIndex)?.id;
   const lineOf = (row: number, col: number): string | undefined => {
     const xf = sheet.rows.get(row)?.xf ?? sheet.cols.get(col)?.xf ?? null;
-    return xf === null ? undefined : model.styles.classOf(xf)?.id;
+    return xf === null ? undefined : lookOf(model.styles, xf)?.id;
   };
   const done: Block[] = [];
   let open = new Map<string, Block>();
   for (const row of sheet.cells.rowNumbers()) {
     const runs: Block[] = [];
     for (const c of sheet.cells.row(row)) {
-      const [id, line] = [model.styles.classOf(c.xf)?.id, lineOf(row, c.at.col)];
-      if (id === undefined || id === line || (id === plain && line === undefined)) continue;
+      const [look, line] = [lookOf(model.styles, c.xf), lineOf(row, c.at.col)];
+      const id = look?.id;
+      if (look === undefined || id === undefined || id === line || (id === plain && line === undefined)) continue;
       const last = runs.at(-1);
       if (last?.id === id && last.area.right === c.at.col - 1)
         last.area = { ...last.area, right: c.at.col };
-      else runs.push({ id, area: { top: row, left: c.at.col, bottom: row, right: c.at.col } });
+      else {
+        const area = { top: row, left: c.at.col, bottom: row, right: c.at.col };
+        runs.push({ id, words: look.words, area });
+      }
     }
     const next = new Map<string, Block>();
     for (const r of runs) {
@@ -130,7 +166,7 @@ function rectangles(sheet: SheetModel, model: WorkbookModel): Block[] {
       const above = open.get(key);
       if (above?.area.bottom === row - 1) {
         open.delete(key);
-        next.set(key, { id: r.id, area: { ...above.area, bottom: row } });
+        next.set(key, { ...r, area: { ...above.area, bottom: row } });
       } else next.set(key, r);
     }
     done.push(...open.values());
@@ -164,8 +200,7 @@ export function looksLayout(model: WorkbookModel): LooksLayout {
   const entries: LookLine[] = [];
   const rules: RuleLine[] = [];
   const many: ManyRules[] = [];
-  const base = model.styles.classOf(0 as XfIndex);
-  const byId = new Map(model.styles.classes.map((c) => [String(c.id), c] as const));
+  const base = lookOf(model.styles, 0 as XfIndex)?.id;
   for (const sheet of model.sheets) {
     if (sheet.kind !== "worksheet") continue;
     lines.push(`## ${sheet.name}`);
@@ -203,10 +238,7 @@ export function looksLayout(model: WorkbookModel): LooksLayout {
         words,
       });
     };
-    const wordsOf = (r: Block): string[] => {
-      const c = byId.get(r.id);
-      return c === undefined ? [] : r.id === base?.id ? [PLAIN] : wordsOfClass(c, base);
-    };
+    const wordsOf = (r: Block): string[] => (r.id === base ? [PLAIN] : [...r.words]);
     const all = [...wholeLines(sheet, model), ...rectangles(sheet, model)];
     // A table's line takes the look of cells over exactly its range, so a range keys one line.
     const tables = new Map(sheet.tables.map((t) => [formatA1(t.range, null), t.name] as const));

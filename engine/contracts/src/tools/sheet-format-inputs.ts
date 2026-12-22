@@ -2,7 +2,7 @@
 // them.
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
-import type { PageSettings } from "@agentic-office/types";
+import { BORDER_WEIGHTS, type BorderLines, type PageSettings } from "@agentic-office/types";
 import { opt } from "../schemas.ts";
 import { PageChangesSchema } from "../sheet/page-settings.ts";
 
@@ -49,3 +49,18 @@ export const NotesInputSchema: Schema<readonly NoteInput[]> = z
   )
   .min(1)
   .max(100);
+/** A border's lines by side, as FormatProps takes them. */
+const borderLine = opt(
+  z.nullable(
+    z.strictObject({
+      weight: z.enum(BORDER_WEIGHTS),
+      color: z.nullable(z.string().regex(/^[0-9A-Fa-f]{6}$/u)),
+    }),
+  ),
+);
+export const BorderLinesSchema: Schema<BorderLines> = z.strictObject({
+  left: borderLine,
+  right: borderLine,
+  top: borderLine,
+  bottom: borderLine,
+});

@@ -5,7 +5,7 @@ import type { StyleClassId, XfIndex } from "@agentic-office/types";
 import { colorName } from "./colors.ts";
 import type { StyleClass, StyleTable, XfModel } from "./model.ts";
 import { formatKind } from "./numfmt.ts";
-import { DEFAULT_FONT, type StylesRead, type XfFacts } from "./styles.ts";
+import { DEFAULT_FONT, NO_SIDES, type StylesRead, type XfFacts } from "./styles.ts";
 
 const DEFAULT_XF: XfFacts = {
   numFmtId: 0,
@@ -13,6 +13,7 @@ const DEFAULT_XF: XfFacts = {
   font: DEFAULT_FONT,
   fill: null,
   border: false,
+  sides: NO_SIDES,
   align: { horizontal: null, vertical: null, indent: 0, rotation: 0, wrap: false },
   protection: { locked: true, hidden: false },
   xfId: 0,
@@ -117,6 +118,7 @@ export function styleTable(read: StylesRead, used: Iterable<XfIndex>): StyleTabl
     numFmtId: x.numFmtId,
     code: x.code,
     protection: x.protection,
+    sides: x.sides,
     style: read.styleNames.get(x.xfId) ?? null,
     own: x.own,
   }));

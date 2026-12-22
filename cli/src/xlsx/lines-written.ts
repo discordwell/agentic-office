@@ -53,6 +53,20 @@ function lookWritten(f: From, refused: readonly string[]): string {
   return wrote.length > 0 ? wrote.join(" · ") : `${was.filter((w) => !now.includes(w)).join(" · ")} removed`;
 }
 
+/**
+ * After a `top border` or a `bottom border` over several rows, that each row has its line: a person who draws one over
+ * a selection has it on the first row or the last alone.
+ */
+function ruledRows(t: Extract<SheetEdit, { kind: "look" }>["target"]): string {
+  const p = parseA1(t.range);
+  const b = typeof t.border === "object" ? t.border : {};
+  const [over, under] = [b.top != null && b.left == null, b.bottom != null && b.left == null];
+  const rows = p.ok ? p.range.bottom - p.range.top + 1 : 1;
+  if (rows === 1 || !(over || under)) return "";
+  const side = over && under ? "over and under" : over ? "over" : "under";
+  return `, a line ${side} each of its ${rows} rows`;
+}
+
 /** One edit as the receipt says it was written, but for the words of its look line `refused` names. */
 function writtenText(e: SheetEdit, refused: readonly string[] = []): string {
   const f = e.from;
@@ -83,7 +97,7 @@ function writtenText(e: SheetEdit, refused: readonly string[] = []): string {
       const drawn =
         e.target.border === true
           ? `, border drawn on ${e.target.range} as a thin line in the automatic colour on each edge, as no cell had one to copy`
-          : "";
+          : ruledRows(e.target);
       return shortText(lookWritten(f, refused)) + how + drawn;
     }
     case "chart": {

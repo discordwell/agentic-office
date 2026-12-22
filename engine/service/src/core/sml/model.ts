@@ -13,6 +13,7 @@ import type {
 } from "@agentic-office/contracts";
 import type {
   Area,
+  BorderSide,
   CellAt,
   PageSettings,
   PartName,
@@ -253,6 +254,10 @@ export interface StyleClass {
   readonly cells: number;
 }
 /** One cellXfs entry, by its index: a write lands an exact xf. */
+/** Each side's line, by the style the file gives it and its colour, null for the automatic one; null for no line. */
+export type BorderFacts = {
+  readonly [S in BorderSide]: { readonly style: string; readonly color: string | null } | null;
+};
 export interface XfModel {
   readonly index: XfIndex;
   readonly class: StyleClassId;
@@ -262,6 +267,8 @@ export interface XfModel {
   readonly protection: { readonly locked: boolean; readonly hidden: boolean };
   /** The named cell style it derives from, or null. */
   readonly style: string | null;
+  /** The line on each side of its cell, which a class tells only as a border or none. */
+  readonly sides: BorderFacts;
   /** Its font colour and fill written in another form than its cell style's (sml/styles.ts XfFacts.own). */
   readonly own: { readonly color: boolean; readonly fill: boolean };
 }

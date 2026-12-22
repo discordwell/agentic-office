@@ -18,6 +18,7 @@ import type {
 import { LOOK_PARTS } from "@agentic-office/types";
 import { keyOfNormalized } from "../idempotency.ts";
 import { DraftRevSchema, opt, OpIdSchema } from "../schemas.ts";
+import { BorderLinesSchema } from "../tools/sheet-format-inputs.ts";
 import { ExpectSchema, ValueInputSchema } from "../tools/sheet-inputs.ts";
 import { CellAtSchema, RangeAtSchema, SheetKeySchema, StyleClassIdSchema } from "./model-values.ts";
 import { PageChangesSchema } from "./page-settings.ts";
@@ -231,7 +232,7 @@ const propsSchema = z.strictObject({
   wrap: opt(z.boolean()),
   size: opt(z.number().min(1).max(409)),
   indent: opt(z.number().int().min(0).max(250)),
-  border: opt(z.boolean()),
+  border: opt(z.union([z.boolean(), BorderLinesSchema])),
 });
 const widthSchema = z.union([z.number().min(1).max(255), z.literal("fit")]);
 const seriesSchema = z.strictObject({

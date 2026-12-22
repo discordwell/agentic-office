@@ -8,17 +8,21 @@ import {
   parseA1,
   quoteSheet,
   type Area,
-  type XfIndex,
 } from "@agentic-office/types";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
-import { wordsOfClass } from "./looks.ts";
+import { borderKind, isBorder } from "./borders.ts";
+import { lookOf } from "./looks.ts";
 
 /** The words format.md shows that a save sets only from a cell that has them. */
 export const SHOWN_ONLY: RegExp =
   /^(border|underlined|struck through|size \S+|font .+|indent \d+|align (?!left$|center$|right$)\S+)$/u;
 
-/** A word's kind, its first word: `size 12` is a size. */
-export const kindOf = (word: string): string => word.split(" ")[0] ?? word;
+/** A word's kind, its first word: `size 12` is a size; a border's with its side: `top border thick` is a `top border`. */
+export const kindOf = (word: string): string => borderKind(word) ?? word.split(" ")[0] ?? word;
+
+/** Whether a look's words hold `word`; `border` alone is any line on every side, whatever its weight and colour. */
+const shows = (words: readonly string[], word: string): boolean =>
+  words.includes(word) || (word === "border" && words.some((w) => kindOf(w) === "border"));
 
 /** A part of a look a line changes, and the kinds of word that say what the part is. */
 export interface Wanted<K extends string> {
@@ -41,7 +45,7 @@ const LOOKED = 10_000;
 export interface ShownLooks {
   /** Whether every cell of the range shows the word: a cell the file does not hold has the plain look. */
   every(sheet: string, range: string, word: string): boolean;
-  /** The words of SHOWN_ONLY that cells of the range show. */
+  /** The words of SHOWN_ONLY that cells of the range show, and those of their borders. */
   words(sheet: string, range: string): readonly string[];
   /** A cell whose whole look is `asked`, of the sheet or else named with its own sheet; null when none has it. */
   like(sheet: string, asked: readonly string[]): string | null;
@@ -71,12 +75,7 @@ export interface ShownLooks {
 const sorted = (words: readonly string[]): string => JSON.stringify(words.toSorted());
 
 export function shownLooks(model: WorkbookModel): ShownLooks {
-  const base = model.styles.classOf(0 as XfIndex);
-  const byClass = new Map(model.styles.classes.map((c) => [c.id, wordsOfClass(c, base)] as const));
-  const wordsOf = (c: CellModel): readonly string[] => {
-    const id = model.styles.classOf(c.xf)?.id;
-    return (id === undefined ? undefined : byClass.get(id)) ?? [];
-  };
+  const wordsOf = (c: CellModel): readonly string[] => lookOf(model.styles, c.xf)?.words ?? [];
   const sheetOf = (name: string): SheetModel | undefined =>
     model.sheets.find((s) => s.name === name);
   const cellsIn = function* (s: SheetModel, a: Area | null): Generator<CellModel> {
@@ -107,7 +106,7 @@ export function shownLooks(model: WorkbookModel): ShownLooks {
       for (let col = a.left; col <= a.right; col++) {
         const c = s.cells.get(row, col);
         const words = c === undefined ? [] : wordsOf(c);
-        if (shown.every((w) => words.includes(w))) continue;
+        if (shown.every((w) => shows(words, w))) continue;
         const last = runs.at(-1);
         if (last?.top === row && last.right === col - 1)
           runs[runs.length - 1] = { ...last, right: col };
@@ -143,7 +142,11 @@ export function shownLooks(model: WorkbookModel): ShownLooks {
       const of = (list: readonly string[], kinds: readonly string[]): string =>
         sorted(list.filter((w) => kinds.includes(kindOf(w))));
       const has = (c: CellModel, parts: readonly (typeof wanted)[number][]): boolean =>
-        parts.every((w) => of(wordsOf(c), w.kinds) === of(words, w.kinds));
+        parts.every(
+          (w) =>
+            of(wordsOf(c), w.kinds) === of(words, w.kinds) ||
+            (w.kinds.includes("border") && words.includes("border") && shows(wordsOf(c), "border")),
+        );
       const pick = (parts: readonly (typeof wanted)[number][]): string | null => {
         const first = (x: SheetModel, b: Area | null): CellModel | undefined =>
           cellsIn(x, b).find((c) => has(c, parts));
@@ -178,7 +181,7 @@ export function shownLooks(model: WorkbookModel): ShownLooks {
       const p = parseA1(range);
       if (s === undefined || !p.ok) return [];
       const all = new Set([...cellsIn(s, p.range)].flatMap(wordsOf));
-      return [...all].filter((w) => SHOWN_ONLY.test(w));
+      return [...all].filter((w) => SHOWN_ONLY.test(w) || isBorder(w));
     },
     every(sheet, range, word) {
       const s = sheetOf(sheet);
@@ -187,7 +190,7 @@ export function shownLooks(model: WorkbookModel): ShownLooks {
       const a = p.range;
       let n = 0;
       for (const c of cellsIn(s, a)) {
-        if (!wordsOf(c).includes(word)) return false;
+        if (!shows(wordsOf(c), word)) return false;
         n++;
       }
       return n === (a.bottom - a.top + 1) * (a.right - a.left + 1);

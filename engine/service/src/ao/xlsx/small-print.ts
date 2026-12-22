@@ -11,7 +11,7 @@ import { columnPoints, pageSaid, printEstimate, splitOf, textPoints, type PrintE
 import { isFilled } from "../../core/regions/index.ts";
 import { shownText } from "../../core/regions/shown.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
-import { wordsOfClass } from "./looks.ts";
+import { lookOf } from "./looks.ts";
 
 /** Below this percent of its size, or with its text under so many points, those of 11 at FAINT, a print is too small to read. */
 const SMALL = 50;
@@ -135,12 +135,10 @@ function longTexts(model: WorkbookModel, s: SheetModel, cols: readonly number[])
 
 /** The format.md lines that wrap `cells` and keep their looks: "`C4:C6: bold · wrap`", or in words for many. */
 function wrapLines(model: WorkbookModel, cells: readonly CellModel[]): string[] {
-  const base = model.styles.classOf(0 as XfIndex);
   const runs: { at: CellAt; last: number; words: string }[] = [];
   if (cells.length === 0) return [];
   for (const c of cells.toSorted((x, y) => x.at.col - y.at.col || x.at.row - y.at.row)) {
-    const k = model.styles.classOf(c.xf);
-    const words = [...(k === undefined ? [] : wordsOfClass(k, base)), "wrap"].join(" · ");
+    const words = [...(lookOf(model.styles, c.xf)?.words ?? []), "wrap"].join(" · ");
     const up = runs.at(-1);
     if (up !== undefined && up.at.col === c.at.col && up.last + 1 === c.at.row && up.words === words) up.last = c.at.row;
     else runs.push({ at: c.at, last: c.at.row, words });

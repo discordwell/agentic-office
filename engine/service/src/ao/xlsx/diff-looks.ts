@@ -7,6 +7,7 @@
 // line of its own reads.
 import { formatA1, parseA1, type Area, type LookPart } from "@agentic-office/types";
 import type { WorkbookModel } from "../../core/sml/index.ts";
+import { bordersOf, borderTyped, isBorder } from "./borders.ts";
 import type { From, Problem, SheetEdit } from "./edits.ts";
 import { AS_WRITTEN, madeProp, propOf, type Props } from "./look-props.ts";
 import { PLAIN, type LookLine, type LooksLayout } from "./looks.ts";
@@ -74,7 +75,8 @@ function linesOf(text: string, problems: Problem[], rules: RuleLine[], many: Man
     const words = (m[2] ?? "")
       .split(" · ")
       .map((w) => w.trim())
-      .filter((w) => w !== "");
+      .filter((w) => w !== "")
+      .flatMap(borderTyped);
     const first = byKey.get(`${sheet}!${range}`);
     const was = first === undefined ? undefined : out[first];
     if (first !== undefined && was !== undefined)
@@ -142,12 +144,10 @@ function wordsAsProps(
   const refused = (text: string | null, of: readonly string[]): void => {
     if (text !== null) why.push({ text, words: of });
   };
-  for (const w of made) refused(madeProp(w, r.words, props), [w]);
+  for (const w of made) if (!isBorder(w)) refused(madeProp(w, r.words, props), [w]);
   const turned = (list: readonly string[], on: boolean): void => {
-    // An indent or a border the line states no more is taken off as it stands: no cell is needed to copy its
-    // absence from.
+    // An indent the line states no more is taken off as it stands: no cell is needed to copy its absence from.
     if (!on && list.some((w) => kindOf(w) === "indent")) props.indent = 0;
-    if (!on && list.some((w) => kindOf(w) === "border")) props.border = false;
     const unset = list.filter(
       (w) =>
         SHOWN_ONLY.test(w) &&
@@ -155,13 +155,18 @@ function wordsAsProps(
         (on ? !shown.every(r.sheet, r.range, w) : !["indent", "border"].includes(kindOf(w))),
     );
     if (unset.length > 0) refused(shown.why(r.sheet, r.range, unset, r.words, on), unset);
-    for (const w of list.filter((x) => !SHOWN_ONLY.test(x))) refused(propOf(w, on, props), [w]);
+    for (const w of list.filter((x) => !SHOWN_ONLY.test(x) && !isBorder(x)))
+      refused(propOf(w, on, props), [w]);
   };
+  const off = words.removed.filter((w) => !words.added.some((x) => kindOf(x) === kindOf(w)));
   turned(words.added, true);
-  turned(
-    words.removed.filter((w) => !words.added.some((x) => kindOf(x) === kindOf(w))),
-    false,
-  );
+  turned(off, false);
+  // `border` alone is copied from a cell that has one (copiedEdits) but where the save makes it.
+  const drawn = words.added.filter((w) => isBorder(w) && (w !== "border" || made.includes(w)));
+  const copied = r.words.includes("border") && !made.includes("border");
+  const border = bordersOf(drawn, copied ? [] : off);
+  if (typeof border === "string") refused(border, drawn);
+  else if (border !== null) props.border = drawn.join() === "border" ? true : border;
   // A removed line is in the file no more: its number is the layout's.
   const place = { file: PATH, line: r.line, text: r.text, ...(r.gone === true ? { anew: true as const } : {}) };
   for (const y of why) problems.push({ ...place, why: y.text, words: y.words });
@@ -187,7 +192,9 @@ function plainTakes(r: Read, reads: readonly Read[], shown: ShownLooks): string[
   });
   const words = [...shown.words(r.sheet, r.range), ...under.flatMap((o) => o.words)];
   const stated = r.words.map(kindOf);
-  return [...new Set(words)].filter((w) => SHOWN_ONLY.test(w) && !stated.includes(kindOf(w)));
+  return [...new Set(words)].filter(
+    (w) => (SHOWN_ONLY.test(w) || isBorder(w)) && !stated.includes(kindOf(w)),
+  );
 }
 
 /** The part of a look each shown word names: a save sets it only from a cell that has it. */
@@ -202,7 +209,7 @@ const PART: { readonly [kind: string]: LookPart } = {
 };
 /** An indent is written with the side its text is aligned to, so a cell gives one with the other. */
 const KINDS: { readonly [P in LookPart]: readonly string[] } = {
-  border: ["border"],
+  border: ["border", "top border", "bottom border"],
   underline: ["underlined"],
   strike: ["struck"],
   size: ["size"],
@@ -314,7 +321,7 @@ export function looksEdits(
     const dropped = removed.filter((w) => SHOWN_ONLY.test(w));
     let copies = unset.length > 0 ? copiedEdits(r, { unset, dropped }, shown, from) : [];
     // A size, an indent or a border is said whole by its word: one that no cell has for a save to copy is written as
-    // it stands, a border as a thin line on each edge, and the line's other shown words are copied without it.
+    // it stands, `border` as a thin line on each edge, and the line's other shown words are copied without it.
     const made = copies.length === 0 ? unset.filter((w) => AS_WRITTEN.includes(kindOf(w))) : [];
     const rest = unset.filter((w) => !made.includes(w));
     // The dropped words the copies take off: an indent the retried copy leaves is taken off as it stands.

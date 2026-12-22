@@ -2,11 +2,11 @@
 // gave it is named with its line, so the receipt never says a look was written that the file does not show. Of two
 // lines on one cell the later one's word stands, as a format call lays them.
 import type { FormatTargetInput } from "@agentic-office/contracts";
-import { formatA1, type Area, type XfIndex } from "@agentic-office/types";
+import { formatA1, type Area } from "@agentic-office/types";
 import { isFilled } from "../../core/regions/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import type { SheetEdit } from "./edits.ts";
-import { wordsOfClass } from "./looks.ts";
+import { lookOf } from "./looks.ts";
 import { areaNow, givesLook } from "./new-looks.ts";
 
 type Look = Extract<SheetEdit, { kind: "look" }>;
@@ -66,7 +66,6 @@ export function looksNotHeld(
   written: readonly SheetEdit[],
   named: (sheet: string) => string,
 ): string[] {
-  const base = after.styles.classOf(0 as XfIndex);
   const off = new Map<Look, string[]>();
   for (const s of after.sheets) {
     const mine = written.filter(
@@ -80,8 +79,7 @@ export function looksNotHeld(
     for (const [key, words] of expected(s, looks, written)) {
       const [row = 0, col = 0] = key.split(":").map(Number);
       const c = s.cells.get(row, col);
-      const look = c === undefined ? undefined : after.styles.classOf(c.xf);
-      const held = look === undefined ? [] : wordsOfClass(look, base);
+      const held = c === undefined ? [] : (lookOf(after.styles, c.xf)?.words ?? []);
       for (const [kind, [e, word]] of words) {
         const has = held.find((w) => w.split(" ")[0] === kind) ?? "";
         if (e.from.file !== "format.md" || has.toUpperCase() === word.toUpperCase()) continue;

@@ -7,7 +7,7 @@ import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { origin } from "./changed.ts";
 import type { SheetEdit } from "./edits.ts";
 import { linesMoved } from "./lines-moved.ts";
-import { wordsOfClass } from "./looks.ts";
+import { lookOf } from "./looks.ts";
 
 /** Whether a cell of the saved workbook, by its sheet's name and address there, has the look it had before the save. */
 export type LooksKept = (sheet: string, row: number, col: number) => boolean;
@@ -18,10 +18,8 @@ export function looksKept(
   written: readonly SheetEdit[],
   named: (sheet: string) => string,
 ): LooksKept {
-  const look = (m: WorkbookModel, xf: XfIndex): string => {
-    const c = m.styles.classOf(xf);
-    return c === undefined ? "" : wordsOfClass(c, m.styles.classOf(0 as XfIndex)).join(" · ");
-  };
+  const look = (m: WorkbookModel, xf: XfIndex): string =>
+    lookOf(m.styles, xf)?.words.join(" · ") ?? "";
   const was = new Map<string, SheetModel>(before.sheets.map((s) => [named(s.name), s]));
   return (sheet, row, col) => {
     const s = was.get(sheet);
