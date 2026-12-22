@@ -95,13 +95,16 @@ describe("a group's member placed at the group's edge", () => {
     });
   });
 
-  it("is refused past the group's edge with how far past and the place that keeps it inside", async () => {
+  it("grows the group where it goes past that edge, as PowerPoint does", async () => {
     // The row spans x 1.00 to 7.00 in; "Three", 1.50 in wide, moved to x 5.70 ends 0.20 in past it.
     const file = written("Deck.pptx", rowGroupOn(generatedDeck("briefing.6"), 2));
     await ao("open", file);
     edit(file, 2, /: Three$/u, (l) => l.replace(/ x [\d.]+ /u, " x 5.70 "));
     const save = await ao("save", file);
-    expect(save.text).toContain("0.2 in past its right edge (x 5.5 at most keeps it inside)");
+    expect({ exit: save.exit, head: head(save.text) }).toEqual({ exit: 0, head: "Saved Deck.pptx: 1 change written." });
+    const now = await reread(file, 2);
+    expect(now).toMatch(/^\{[a-z0-9]+\} group\b[^\n]* · x 1\.00 y [\d.]+ w 6\.20 h /mu);
+    expect(now).toMatch(/ x 5\.70 [^\n]*: Three$/mu);
   });
 });
 
