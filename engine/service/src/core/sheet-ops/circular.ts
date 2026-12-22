@@ -56,10 +56,13 @@ interface Frame {
 class Walk {
   private readonly index = new Map<string, number>();
   private readonly low = new Map<string, number>();
-  private readonly stack: string[] = [];
+  private readonly stack: CellAt[] = [];
   private readonly open = new Set<string>();
+  private readonly selves = new Set<string>();
   /** The cells on a cycle: a strongly connected set of two or more, or a cell reading itself for more than its place. */
   readonly cyclic = new Set<string>();
+  /** The cells of each cycle. */
+  readonly circles: CellAt[][] = [];
   private readonly graph: DependencyGraph;
   private readonly selfOk: (at: CellAt) => boolean;
 
@@ -80,7 +83,7 @@ class Walk {
       }
       const k = keyOf(n);
       if (k === f.key) {
-        if (!this.selfOk(f.at)) this.cyclic.add(k);
+        if (!this.selfOk(f.at)) this.selves.add(k);
       } else if (!this.index.has(k)) frames.push(this.enter(n));
       else if (this.open.has(k)) this.lower(f.key, this.index.get(k));
     }
@@ -91,7 +94,7 @@ class Walk {
     const n = this.index.size;
     this.index.set(key, n);
     this.low.set(key, n);
-    this.stack.push(key);
+    this.stack.push(at);
     this.open.add(key);
     return { at, key, readers: readersOf(this.graph, at), next: 0 };
   }
@@ -103,13 +106,15 @@ class Walk {
   private leave(f: Frame, parent: Frame | undefined): void {
     if (parent !== undefined) this.lower(parent.key, this.low.get(f.key));
     if (this.low.get(f.key) !== this.index.get(f.key)) return;
-    const set: string[] = [];
-    for (let k = this.stack.pop(); k !== undefined; k = this.stack.pop()) {
-      this.open.delete(k);
-      set.push(k);
-      if (k === f.key) break;
+    const set: CellAt[] = [];
+    for (let at = this.stack.pop(); at !== undefined; at = this.stack.pop()) {
+      this.open.delete(keyOf(at));
+      set.push(at);
+      if (keyOf(at) === f.key) break;
     }
-    if (set.length > 1) for (const k of set) this.cyclic.add(k);
+    if (set.length === 1 && !this.selves.has(f.key)) return;
+    this.circles.push(set);
+    for (const at of set) this.cyclic.add(keyOf(at));
   }
 }
 
@@ -158,4 +163,13 @@ export function circularRefusal(
     if (r !== null) return r;
   }
   return null;
+}
+
+/** The circles of formulas in a workbook that does not calculate iteratively: the cells of each, that read one another. */
+export function circlesIn(model: WorkbookModel): readonly (readonly CellAt[])[] {
+  if (model.calc.iterate) return [];
+  const walk = new Walk(graphOf(model), (at) => namesItselfOnlyForPosition(model, at));
+  for (const s of model.sheets)
+    for (const r of s.cells.rowNumbers()) for (const c of s.cells.row(r)) if (c.formula !== null) walk.from(c.at);
+  return walk.circles;
 }

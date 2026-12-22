@@ -192,6 +192,12 @@ function chartsStuck(x: Sheets, s: SheetModel, to: SheetModel, read: (ref: strin
   });
 }
 
+/** The formulas left as they were while the cells they read moved. */
+export function stuckFormulas(x: Sheets): Set<CellModel> {
+  const where = whereStands(x);
+  return new Set([...x.now].flatMap(([s, to]) => stuckIn(x, s, to, where).map((k) => k.cell)));
+}
+
 export function shiftedIn(x: Sheets, read: (ref: string) => { readonly on: SheetModel; readonly area: Area } | null): Finding[] {
   const where = whereStands(x);
   return [...x.now].flatMap(([s, to]): Finding[] => {

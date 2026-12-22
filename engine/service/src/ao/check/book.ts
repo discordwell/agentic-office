@@ -2,7 +2,7 @@
 // a person would expect, and, with none to go by, what is wrong in itself.
 import { sheetStatementText } from "@agentic-office/contracts";
 import { parseA1, type Area } from "@agentic-office/types";
-import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { sheetPackageStatements } from "../../core/checks/sheet-package.ts";
 import { repairedLists } from "../../core/opc/index.ts";
 import { mends } from "../../core/sheet-write/mend.ts";
@@ -10,7 +10,7 @@ import type { SheetEdit } from "../xlsx/edits.ts";
 import { blankFindings } from "./book-blanks.ts";
 import { editsOf } from "./book-edits.ts";
 import { colsNow, rowsNow, type RowMap } from "./book-rows.ts";
-import { shiftedIn, type Sheets } from "./book-shifted.ts";
+import { shiftedIn, stuckFormulas, type Sheets } from "./book-shifted.ts";
 import { bookHolding, sheetsNow, type BookRead } from "./book-things.ts";
 import { cellFindings, staleFindings, valueless, type Worked } from "./book-values.ts";
 import { faintFindings } from "./book-faint.ts";
@@ -73,8 +73,8 @@ const unseen = (was: WorkbookModel | null, now: WorkbookModel, old: (s: SheetMod
     return s.kind === "worksheet" && s.state === "visible" ? faintFindings(was === null || sheet === undefined ? null : { model: was, sheet }, now, s) : [];
   });
 
-/** `was`: the workbook as it was; `joined`: one of several that `now` was joined from. */
-export function bookChange(was: BookRead, now: BookRead, joined = false): BookChange {
+/** The old workbook's sheets, rows and columns, each with where it is now. */
+function placesNow(was: BookRead, now: BookRead): Sheets {
   const still = sheetsNow(was.model, now.model);
   const each = (find: (s: SheetModel, to: SheetModel) => RowMap): ((s: SheetModel) => RowMap) => {
     const maps = new Map<SheetModel, RowMap>();
@@ -86,7 +86,16 @@ export function bookChange(was: BookRead, now: BookRead, joined = false): BookCh
   };
   const rows = each(rowsNow);
   const cols = each((s, to) => colsNow(s, to, rows(s)));
-  const x: Sheets = { was: was.model, now: still, rows, cols };
+  return { was: was.model, now: still, rows, cols };
+}
+
+/** The formulas that stayed as they were while the cells they read moved. */
+export const stuckCells = (was: BookRead, now: BookRead): ReadonlySet<CellModel> => stuckFormulas(placesNow(was, now));
+
+/** `was`: the workbook as it was; `joined`: one of several that `now` was joined from. */
+export function bookChange(was: BookRead, now: BookRead, joined = false): BookChange {
+  const x = placesNow(was, now);
+  const { now: still, rows, cols } = x;
   const stayed = new Set(still.values());
   const before = new Map([...still].map(([a, b]) => [b, a] as const));
   return {

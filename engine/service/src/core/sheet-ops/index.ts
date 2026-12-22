@@ -3,6 +3,7 @@
 // the operations of core/refs and tabs/ (session/sheet/phases.ts), and the kernel calls verifySheetEffect
 // (core/sheet-write) on the reopened draft.
 export { applySheetOps, type CellFact, type SheetOpsOutcome } from "./apply.ts";
+export { circlesIn } from "./circular.ts";
 export { columnXf, startXf } from "./classes.ts";
 export { departuresAt } from "./departures.ts";
 export { dateSerial, numberFromText } from "./values.ts";
