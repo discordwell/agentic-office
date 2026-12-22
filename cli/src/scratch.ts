@@ -24,6 +24,7 @@ import { plural } from "@agentic-office/contracts/view";
 import { aoHost } from "@agentic-office/host/host";
 import { pathsOf, readJson, writeJson, type Paths } from "@agentic-office/host/state";
 import { z } from "zod";
+import { aosOwn, besidesOwn, holdsOwn } from "./own-folder.ts";
 import { drawnOut, stampOf } from "./scratch-drawn.ts";
 import { knownAsScratch, listed } from "./scratch-files.ts";
 import { removedAll, shellInside } from "./shell-folder.ts";
@@ -123,7 +124,7 @@ function removedUp(dir: string, top: string): void {
 
 /** The scratch ao knows taken out of `dir`, and the folder where nothing else is in it: whether it is gone. */
 function emptied(dir: string, { known, other }: Sorted): boolean {
-  if (other.length === 0) {
+  if (other.length === 0 && !holdsOwn(dir, aosOwn())) {
     removedAll([dir]);
     return !existsSync(dir);
   }
@@ -236,7 +237,7 @@ export function scratchEnd(p: Paths, others: boolean): ScratchEnd {
  */
 function besideEnd(p: Paths, dir: string, others: boolean): End {
   const own = lstatSync(dir, { throwIfNoEntry: false })?.isDirectory() === true;
-  if (others || !own) return left(dir);
+  if (others || !own || holdsOwn(dir, aosOwn())) return left(dir);
   const drawn = drawnOut(p);
   try {
     const files = allUnder(dir);
@@ -275,14 +276,15 @@ function removedEmpty(dir: string): void {
   rmdirSync(dir);
 }
 
-/** A folder for scratch files left as it is, named while it holds files. */
+/** A folder for scratch files left as it is, named while it holds files, and what removes them but for what is ao's own. */
 function left(dir: string): End {
   const n = listed(dir).length;
+  const goes = n === 0 ? [] : besidesOwn(dir, aosOwn()).map((path) => `"${path}"`);
   return {
     said:
       n === 0
         ? null
-        : `Left: ${dir}/ holds ${plural(n, "file")}. Scripts and scratch files you wrote for this work are no part of what was asked for, and sit beside the files to send: remove them before you finish, rm -r "${dir}" where nothing in it was there before or is part of the result. A close removes none of them, as a folder of that name may be a person's own.`,
+        : `Left: ${dir}/ holds ${plural(n, "file")}. Scripts and scratch files you wrote for this work are no part of what was asked for, and sit beside the files to send: remove them before you finish, rm -r ${goes.join(" ")} where nothing in it was there before or is part of the result. A close removes none of them, as a folder of that name may be a person's own.`,
     gone: [],
   };
 }
