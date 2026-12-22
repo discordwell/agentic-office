@@ -234,18 +234,22 @@ function runFrom(
   return { end, rows: n };
 }
 
+/** Whether the first cells of a run of rows are bullets alone, as Word's "o": a list, and no table. */
+const bulleted = (firsts: readonly LineInfo[]): boolean => firsts.every((l) => /^(?:o|[^\p{L}\p{N}\s])$/u.test(l.text.trim()));
+
 /**
  * Runs of three rows or more whose cells start, or end, at the same places, two cells a row or more, of few words
  * each; a label's wrapped lines and figures centred beside them go with their row. Rows set wide apart still follow
  * one another where a rule line parts each from the next, as a table with a rule under every row is drawn.
  */
-function alignedTables(lines: readonly LineInfo[], rules: readonly RuleLine[]): Rect[] {
+function alignedAt(lines: readonly LineInfo[], rules: readonly RuleLine[]): Rect[] {
   const out: Rect[] = [];
   const all = rows(lines);
   for (let i = 0; i < all.length;) {
     const { end: j, rows: n } = runFrom(all, i, rules);
     const cells = all.slice(i, j).flat();
-    if (n >= MIN_ROWS && wordsPerCell(cells) <= MAX_WORDS_PER_CELL) {
+    const marks = all.slice(i, j).flatMap((r) => (r.length > 1 ? r.slice(0, 1) : []));
+    if (n >= MIN_ROWS && !bulleted(marks) && wordsPerCell(cells) <= MAX_WORDS_PER_CELL) {
       out.push({
         x0: Math.min(...cells.map((l) => l.rect.x0)),
         top: Math.min(...cells.map((l) => l.rect.top)),
@@ -264,21 +268,24 @@ const inside = (l: LineInfo, r: Rect): boolean => {
   return cx >= r.x0 - 1 && cx <= r.x1 + 1 && cy >= r.top - 1 && cy <= r.bottom + 1;
 };
 
-/** Each table's lines, from ruled grids first, then aligned text. A grid that holds no line is no table. */
-export function tablesOf(lines: readonly LineInfo[], objects: readonly PageObject[]): LineInfo[][] {
+/** The lines of each ruled grid. A grid that holds no line is no table. */
+export function ruledTables(lines: readonly LineInfo[], objects: readonly PageObject[]): LineInfo[][] {
   const out: LineInfo[][] = [];
   const taken = new Set<LineInfo>();
-  const rules = ruleLines(objects);
-  for (const grid of ruledGrids(joined(rules))) {
+  for (const grid of ruledGrids(joined(ruleLines(objects)))) {
     const held = lines.filter((l) => !taken.has(l) && inside(l, grid));
     if (held.length < MIN_ROWS) continue;
     held.forEach((l) => taken.add(l));
     out.push(held);
   }
-  for (const r of alignedTables(
-    lines.filter((l) => !taken.has(l)),
-    [...rules, ...bandEdges(objects)],
-  )) {
+  return out;
+}
+
+/** The lines of each table of aligned text, among lines no grid holds. */
+export function alignedTables(lines: readonly LineInfo[], objects: readonly PageObject[]): LineInfo[][] {
+  const out: LineInfo[][] = [];
+  const taken = new Set<LineInfo>();
+  for (const r of alignedAt(lines, [...ruleLines(objects), ...bandEdges(objects)])) {
     const held = lines.filter((l) => !taken.has(l) && inside(l, r));
     held.forEach((l) => taken.add(l));
     out.push(held);

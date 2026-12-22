@@ -1,10 +1,12 @@
-// Reading order and paragraphs on an untagged page: columns split at vertical white channels, bands at horizontal
-// gaps, recursively, so the page reads column by column, top to bottom; inside, lines join a block until a gap above
+// Reading order and paragraphs on an untagged page: the text it sets in columns (columns.ts) reads down each column in
+// turn, after what stands over it and before what stands under it; elsewhere columns split at vertical white channels,
+// bands at horizontal gaps, recursively, top to bottom; inside, lines join a block until a gap above
 // 1.2 line heights, a change of size or weight, an indent, or a list marker starts the next. Tables and stamps arrive
 // as whole items. Inferred rules.
 import type { Rect } from "@agentic-office/types";
+import { columnSets, type ColumnItem, type Columns } from "./columns.ts";
 import { isCaps, LIST_MARKER, unquoted } from "./kinds.ts";
-import type { LineInfo } from "./lines.ts";
+import { runsLeft, type LineInfo } from "./lines.ts";
 
 /** A line, or a table or stamp placed and kept as one block. */
 export interface Item {
@@ -32,8 +34,38 @@ function cut(items: readonly Item[], gap: number, vertical: boolean): Item[][] {
   return groups;
 }
 
+/** Most of a page's letters run to the left, as Hebrew's do: its first column is the right one. */
+function leftward(items: readonly Item[]): boolean {
+  const letters = items.flatMap((i) => i.lines).flatMap((l) => [...l.text]).filter((ch) => /\p{L}/u.test(ch));
+  return letters.filter(runsLeft).length > letters.length / 2;
+}
+
+/** What the search for columns needs of a page's items; a page that runs to the left turned over, its first column left. */
+export function placedIn(items: readonly Item[], body: number): (ColumnItem & { readonly of: Item })[] {
+  const turned = leftward(items);
+  return items.map((of) => {
+    const [first] = of.lines;
+    const rect = turned ? { ...of.rect, x0: -of.rect.x1, x1: -of.rect.x0 } : of.rect;
+    return { of, rect, text: of.whole ? null : (first?.text ?? ""), size: first?.size ?? body, bold: first?.bold === true };
+  });
+}
+
+/** The items in reading order, in parts that no paragraph runs across: each column its own, and what is between sets. */
+export function readingParts(items: readonly Item[], body: number, known: readonly Columns[]): Item[][] {
+  const sets = columnSets(placedIn(items, body), body, known);
+  const placed = new Set(sets.flatMap((s) => s.columns.flat().map((f) => f.of)));
+  let rest = items.filter((i) => !placed.has(i));
+  const parts: Item[][] = [];
+  for (const set of sets) {
+    const over = rest.filter((i) => (i.rect.top + i.rect.bottom) / 2 < set.top);
+    parts.push(over, ...set.columns.map((c) => c.map((f) => f.of)));
+    rest = rest.filter((i) => !over.includes(i));
+  }
+  return [...parts, rest].filter((p) => p.length > 0).map((p) => readingOrder(p, body));
+}
+
 /** Recursive XY-cut: columns first, then bands; a region that splits neither way reads top to bottom. */
-export function readingOrder(items: readonly Item[], body: number, depth = 0): Item[] {
+function readingOrder(items: readonly Item[], body: number, depth = 0): Item[] {
   if (items.length <= 1 || depth > 24) return [...items];
   const columns = cut(items, GUTTER_EM * body, true);
   if (columns.length > 1) return columns.flatMap((c) => readingOrder(c, body, depth + 1));
@@ -84,6 +116,10 @@ const ends = (prev: LineInfo, right: number): boolean =>
   /(?:[.;:!?)"”’—–]|[;,] (?:and|or))$/u.test(prev.text.trim()) ||
   prev.rect.x1 < right - 2 * prev.size;
 
+/** A line that fills its block and stops within a sentence, the next going on small: bold words may fill either. */
+const within = (prev: LineInfo, cur: LineInfo, right: number): boolean =>
+  /[\p{L}\p{N},]$/u.test(prev.text.trim()) && /^\p{Ll}/u.test(cur.text.trim()) && prev.rect.x1 >= right - 4 * prev.size;
+
 /** The page's body column: its width and its usual size. */
 export interface Column {
   readonly width: number;
@@ -106,11 +142,8 @@ function startsNewBlock(
   column: Column,
 ): boolean {
   if (prev.dir !== cur.dir || prev.invisible !== cur.invisible) return true;
-  if (
-    Math.max(prev.size, cur.size) > 1.12 * Math.min(prev.size, cur.size) ||
-    prev.bold !== cur.bold
-  )
-    return true;
+  if (Math.max(prev.size, cur.size) > 1.12 * Math.min(prev.size, cur.size)) return true;
+  if (prev.bold !== cur.bold && !within(prev, cur, right)) return true;
   const em = 0.5 * cur.size;
   // Lines centred on one axis, a title's or a margin note's ("Aug. 7, 2023" over "[H.R. 4004]"), start no block by
   // where they start, and stack a little apart.

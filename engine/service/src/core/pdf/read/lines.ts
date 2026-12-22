@@ -1,9 +1,12 @@
 // Characters into lines: PDFium's characters grouped by direction, visibility and baseline, ordered along the line, and
-// split where a gap is wider than a column gap. A line's spans share a font, size, weight and fill. Characters wholly
+// split where a gap is wider than a column gap, or stands in the gutter of two columns set closer (gutters.ts), but
+// not where it is set to both edges (justified.ts). A line's spans share a font, size, weight and fill. Characters
 // outside the crop box are left out: no person sees them, and hidden.ts counts them.
 import type { EngineDoc } from "@agentic-office/contracts";
 import type { ObjRef, Rect } from "@agentic-office/types";
 import { fontNamed } from "./fonts.ts";
+import { guttersOf, type Gutter } from "./gutters.ts";
+import { stretched } from "./justified.ts";
 import type { TextLine, TextSpan } from "./model.ts";
 import { scriptOf, withScripts } from "./raised.ts";
 
@@ -232,18 +235,24 @@ function gutter(
 const markerOnly = (left: readonly string[]): boolean =>
   left.length === 1 && MARKER.test((left[0] ?? "").replace(/^[‘’“”„‚'"«»]+/u, ""));
 
+/** Whether two neighbours stand on the two sides of a gutter between columns. */
+const across = (a: PlacedChar, b: PlacedChar, gutters: readonly Gutter[]): boolean =>
+  gutters.some((g) => a.to <= g.from + 0.1 && b.from >= g.to - 0.1 && b.base >= g.first - 1 && b.base <= g.last + 1);
+
 /** One baseline group cut at each wide gap that is a gutter, unless what is left of the gap is a list marker. */
 function splitAtGaps(
   group: readonly PlacedChar[],
   all: readonly EngineChar[],
   near: readonly (readonly PlacedChar[])[],
+  gutters: readonly Gutter[],
 ): PlacedChar[][] {
   const out: PlacedChar[][] = [];
   let run: PlacedChar[] = [];
+  const goes = stretched(group, near);
   for (const p of group) {
     const last = run.at(-1);
-    const cut =
-      last !== undefined && wide(last, p) && gutter(last.to, p.from, near, 0.6 * p.c.size);
+    const apart = (l: PlacedChar): boolean => wide(l, p) && !goes.has(l.i) && gutter(l.to, p.from, near, 0.6 * p.c.size);
+    const cut = last !== undefined && (across(last, p, gutters) || apart(last));
     if (cut && !markerOnly(words(run, all))) {
       out.push(run);
       run = [];
@@ -364,8 +373,9 @@ export function linesOf(
   fonts: ReadonlyMap<ObjRef, string>,
 ): LineInfo[] {
   const groups = withScripts(baselineGroups(placed));
+  const gutters = guttersOf(groups);
   return groups.flatMap((group) =>
-    splitAtGaps(group, chars, neighbours(group, groups)).map((run): LineInfo => {
+    splitAtGaps(group, chars, neighbours(group, groups), gutters).map((run): LineInfo => {
       const spans = spansOf(run, chars, fonts);
       const head = run[0] as PlacedChar;
       return {

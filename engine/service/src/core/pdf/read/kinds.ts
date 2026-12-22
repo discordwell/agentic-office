@@ -10,7 +10,8 @@ export const LIST_MARKER: RegExp =
   /^(?:[•◦▪▫‣⁃●○■□\-–—*]|\(?\d{1,3}[.)]|\(?[a-zA-Z][.)]|\((?:[ivxlc]+|[IVXLC]+|\d{1,3}|[a-zA-Z])\))\s/u;
 /** A text with the quotation marks an amending text opens with left off: its marker may follow them. */
 export const unquoted = (text: string): string => text.replace(/^[‘’“”„‚'"«»]+/u, "");
-const CAPTION = /^(?:figure|fig\.|table|exhibit|chart|map|photo|plate)\s+[\dIVXivx]/iu;
+/** A caption's first words: "Table 2", "Fig. 4". */
+export const CAPTION: RegExp = /^(?:figure|fig\.|table|exhibit|chart|map|photo|plate)\s+[\dIVXivx]/iu;
 // A section's number and the page's within it, "3-4" or "A-3", is a page number too.
 const PAGE_NUMBER =
   /^(?:page\s+)?(?:\d{1,4}|[ivxlcIVXLC]{1,7})(?:\s*(?:\/|of)\s*\d{1,4})?$|^[-–—]\s*\d{1,4}\s*[-–—]$|^(?:\d{1,3}|[A-Z])[-–.]\d{1,4}$/iu;

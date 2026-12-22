@@ -7,7 +7,7 @@ import { fileKind, type ObjectDoc } from "../objects/index.ts";
 import { readSignatures } from "../sig/signatures.ts";
 import { permissionsOf, rightsOf } from "../sig/rights.ts";
 import { readAttachments } from "./attachments.ts";
-import { bodySize, rawBlocks, tabled, type RawBlock } from "./blocks.ts";
+import { bodySize, columnsIn, rawBlocks, tabled, type RawBlock } from "./blocks.ts";
 import { terminalFields } from "./fields.ts";
 import { fontFact } from "./fonts.ts";
 import { formOwnOf } from "./form-own.ts";
@@ -184,11 +184,12 @@ export async function readPdf(
   for (const [i, node] of nodes.entries())
     reads.push(earlier(node, i) ?? (await readPage(doc, engine, node, i)));
   keepReads(doc, reads);
+  const known = columnsIn(reads.map((r) => r.seen));
   const found = reads.map((r) =>
-    tabled({ lines: r.seen, objects: r.objects, ref: r.node.ref, height: displaySize(r.node).h }, tree),
+    tabled({ lines: r.seen, objects: r.objects, ref: r.node.ref, height: displaySize(r.node).h }, tree, known),
   );
   const body = bodySize(found);
-  const named = nameRepeats(found.map((p) => rawBlocks(p, tree, body)));
+  const named = nameRepeats(found.map((p) => rawBlocks(p, tree, { body, known })));
   const annots = annotsOf(doc, nodes);
   const notes = readNotes({ doc, pages: nodes, chars: reads.map((r) => r.chars), anchors }, annots);
   const widgets = placeWidgets(doc, nodes, fields, annots, anchors);

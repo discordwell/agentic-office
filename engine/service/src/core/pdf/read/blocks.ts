@@ -4,11 +4,12 @@
 // and block index.
 import type { EngineDoc, PdfBlockKind } from "@agentic-office/contracts";
 import type { ObjRef } from "@agentic-office/types";
+import { columnSets, columnsOf, type Columns } from "./columns.ts";
 import { kindOf, layoutOf, LIST_MARKER, SMALL_RATIO, type PageLayout } from "./kinds.ts";
-import { paragraphs, pitches, readingOrder, type Item } from "./layout.ts";
+import { paragraphs, pitches, placedIn, readingParts, type Item } from "./layout.ts";
 import type { LineInfo } from "./lines.ts";
 import { blockElement, kindOfTag, type StructTree } from "./tagged.ts";
-import { rowOrder, tablesOf } from "./tables.ts";
+import { alignedTables, rowOrder, ruledTables } from "./tables.ts";
 
 type PageObject = Awaited<ReturnType<EngineDoc["objects"]>>[number];
 
@@ -84,24 +85,27 @@ function stamps(
   );
 }
 
+/** Lines, each an item, after what is placed `whole`. */
+const itemsOf = (lines: readonly LineInfo[], whole: readonly (readonly LineInfo[])[]): Item[] => [
+  ...whole.map((ls) => ({ rect: box(ls), lines: ls, whole: true })),
+  ...lines.map((l) => ({ rect: l.rect, lines: [l], whole: false })),
+];
+
 function geometric(
   lines: readonly LineInfo[],
   objects: readonly PageObject[],
   layout: PageLayout,
   tables: readonly (readonly LineInfo[])[],
+  known: readonly Columns[],
 ): RawBlock[] {
   const inTable = new Set(tables.flat());
   const free = lines.filter((l) => !inTable.has(l));
   const sealed = stamps(free, objects, layout.body);
   const inStamp = new Set(sealed.flat());
-  const items: Item[] = [
-    ...tables.map((t) => ({ rect: box(t), lines: rowOrder(t), whole: true })),
-    ...sealed.map((s) => ({ rect: box(s), lines: s, whole: true })),
-    ...free.filter((l) => !inStamp.has(l)).map((l) => ({ rect: l.rect, lines: [l], whole: false })),
-  ];
-  const ordered = readingOrder(items, layout.body);
+  const items = itemsOf(free.filter((l) => !inStamp.has(l)), [...tables.map(rowOrder), ...sealed]);
   const column = { width: layout.mainX1 - layout.mainX0, body: layout.body };
-  return paragraphs(ordered, pitches(lines), column).map((ls) => {
+  const pitch = pitches(lines);
+  return readingParts(items, layout.body, known).flatMap((part) => paragraphs(part, pitch, column)).map((ls) => {
     const text = join(ls);
     const table = ls.length > 0 && ls.every((l) => inTable.has(l));
     return {
@@ -136,6 +140,18 @@ function taggedLines(
     out.set(line, best === undefined || artifacts > best[1] ? null : best[0]);
   }
   return out;
+}
+
+/**
+ * One element's lines, top to bottom; where some stand beside others with a gutter between, as those of a paragraph
+ * the end of a column cuts, in the order the file draws them.
+ */
+function inOrder(lines: readonly LineInfo[]): LineInfo[] {
+  const across = lines.filter((l) => l.dir === 0);
+  const [left, right] = [Math.min(...across.map((l) => l.rect.x1)), Math.max(...across.map((l) => l.rect.x0))];
+  const beside = across.some((a) => a.rect.x0 > left + a.size) && across.every((l) => l.rect.x1 < right || l.rect.x0 > left);
+  const drawn = (l: LineInfo): number => Math.min(...l.chars.map((p) => p.i));
+  return beside ? [...lines].sort((a, b) => drawn(a) - drawn(b)) : [...lines];
 }
 
 const STRUCTURAL = new Set(["list_item", "table", "caption"]);
@@ -184,9 +200,10 @@ function tagged(
   const ordered = [...groups].sort(
     (a, b) => (tree.elements[a[0]]?.order ?? 0) - (tree.elements[b[0]]?.order ?? 0),
   );
-  for (const [e, ls] of ordered) {
+  for (const [e, own] of ordered) {
     const type = tree.elements[e]?.type ?? "";
     const byTag = kindOfTag(type);
+    const ls = byTag === "table" ? own : inOrder(own);
     const prev = fromTags.at(-1);
     const prevTag = prev?.tag ?? "";
     if (byTag === "table") {
@@ -261,10 +278,30 @@ export interface TabledPage {
   readonly inTable: ReadonlySet<LineInfo>;
 }
 
-export function tabled(page: PageText, tree: StructTree | null): TabledPage {
+/** The columns a document's pages set their text in. */
+export function columnsIn(pages: readonly (readonly LineInfo[])[]): Columns[] {
+  const body = commonSize(pages.flat()) ?? 10;
+  return columnsOf(pages.map((lines) => placedIn(itemsOf(lines, []), body)), body);
+}
+
+/** The lines a table of aligned text may stand in: each column of running text its own, and what stands in none. */
+function regions(lines: readonly LineInfo[], grids: readonly (readonly LineInfo[])[], known: readonly Columns[]): LineInfo[][] {
+  const body = commonSize(lines) ?? 10;
+  const columns = columnSets(placedIn(itemsOf(lines, grids), body), body, known).flatMap((s) =>
+    s.columns.map((c) => c.flatMap((i) => (i.of.whole ? [] : i.of.lines))),
+  );
+  const held = new Set(columns.flat());
+  return [...columns, lines.filter((l) => !held.has(l))];
+}
+
+export function tabled(page: PageText, tree: StructTree | null, known: readonly Columns[]): TabledPage {
   const tags = tree === null ? null : taggedLines(page.lines, tree, page.ref);
   const byLine = tags !== null && [...tags.values()].some((e) => e !== null) ? tags : null;
-  const tables = tablesOf(byLine === null ? page.lines : page.lines.filter((l) => byLine.get(l) === null), page.objects);
+  const own = byLine === null ? page.lines : page.lines.filter((l) => byLine.get(l) === null);
+  const grids = ruledTables(own, page.objects);
+  const ruled = new Set(grids.flat());
+  const free = own.filter((l) => !ruled.has(l));
+  const tables = [...grids, ...regions(free, grids, known).flatMap((r) => alignedTables(r, page.objects))];
   const isTable = (l: LineInfo): boolean => {
     const e = byLine?.get(l);
     return e !== null && e !== undefined && kindOfTag(tree?.elements[e]?.type ?? "") === "table";
@@ -272,10 +309,16 @@ export function tabled(page: PageText, tree: StructTree | null): TabledPage {
   return { page, byLine, tables, inTable: new Set([...tables.flat(), ...page.lines.filter(isTable)]) };
 }
 
-/** The page's blocks in reading order, before headers and footers are named; `body` is the document's size. */
-export function rawBlocks({ page, byLine, tables }: TabledPage, tree: StructTree | null, body: number): RawPage {
+/** What reading a page takes from the whole document: its usual size and the columns its pages show. */
+export interface DocumentLook {
+  readonly body: number;
+  readonly known: readonly Columns[];
+}
+
+/** The page's blocks in reading order, before headers and footers are named. */
+export function rawBlocks({ page, byLine, tables }: TabledPage, tree: StructTree | null, { body, known }: DocumentLook): RawPage {
   const layout = layoutOf(page.lines, body);
-  const geo = (ls: readonly LineInfo[]): RawBlock[] => geometric(ls, page.objects, layout, tables);
+  const geo = (ls: readonly LineInfo[]): RawBlock[] => geometric(ls, page.objects, layout, tables, known);
   const blocks = tree !== null && byLine !== null ? tagged(page.lines, byLine, tree, layout, geo) : geo(page.lines);
   return { blocks: underHeadings(blocks), layout, height: page.height };
 }
