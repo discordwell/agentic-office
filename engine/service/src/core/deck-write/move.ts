@@ -15,7 +15,7 @@ import type { Slot } from "./body.ts";
 import { withSubpoints } from "./delete.ts";
 import { fillEmpty } from "./insert.ts";
 import { holdsRun, joined, mismatch, pieceExpectOk, pieceLabels, stops } from "./expect.ts";
-import { isTitle, takesLevels } from "./levels.ts";
+import { takesLevels } from "./levels.ts";
 import { levelOf, onRuns, writePara } from "./para.ts";
 import { wrongUnit } from "./target.ts";
 import {
@@ -119,10 +119,8 @@ function sourceOf(w: DeckWork, item: Move["items"][number], alone: boolean): Res
   const r = unitAt(w.bound, item.anchor);
   if (!r.ok) return r;
   const u = r.value;
-  // A box's last paragraph moves out of it as any other does; a title's does not.
+  // A box's last paragraph moves out of it as any other does, a title's too, which then stands empty.
   if (u.kind === "paragraph" || u.kind === "bullet_group") {
-    if (isTitle(u.body))
-      return no(wrongUnit(u, "bullets or paragraphs of a box, not a title", null));
     const first = u.kind === "paragraph" ? u.paragraph : u.first;
     if (!holdsRun(textOf(u.body, first), item.expect))
       return no(mismatch(w.bound, u.anchor, item.expect, textOf(u.body, first)));
