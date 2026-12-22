@@ -1,5 +1,5 @@
-// A style line written for a style only the save's new list items take waits, moved to that style's line under the
-// list's marker; the line ao moved keeps the list's bullet there, so the next save writes the style as the line says.
+// A style line written for a style only the save's new list items take is written in that save, and stands once in
+// styles.md, under the list's marker with the list's bullet; the next save finds nothing to write.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -25,7 +25,7 @@ const lookOf = (file: string, style: string): Look => {
   };
 };
 
-it("a List Bullet line ao moved under the list's marker is written by the next save", async () => {
+it("a List Bullet line is written with the list's first items and stands under the list's marker", async () => {
   const file = written("Hedge tasks.docx", new Uint8Array());
   rmSync(file);
   expect((await runAo(["new", file], {})).exit).toBe(0);
@@ -40,10 +40,11 @@ it("a List Bullet line ao moved under the list's marker is written by the next s
   had.splice(at + 1, 0, "[List Bullet]   Calibri 10 · 2 pt after");
   writeFileSync(styles, had.join("\n"));
   const first = await runAo(["save", file], {});
-  expect(first.text).toContain("the next save writes it");
-  const again = await runAo(["save", file], {});
-  expect({ exit: again.exit, look: lookOf(file, "ListBullet") }, again.text).toEqual({
+  expect({ exit: first.exit, look: lookOf(file, "ListBullet") }, first.text).toEqual({
     exit: 0,
     look: { size: "20", after: "40" },
   });
+  const now = readFileSync(styles, "utf8").split("\n");
+  expect(now.filter((l) => /List Bullet · .*Calibri 10 · 2 pt after/u.test(l))).toHaveLength(1);
+  expect((await runAo(["save", file], {})).text).toMatch(/^Nothing to save/u);
 });

@@ -101,11 +101,9 @@ it("a look for Header where the file's header is in another style says to write 
   expect(mainXml(file, "/word/header1.xml")).toContain('<w:sz w:val="18"/>');
 });
 
-it("a look for the style of a list's new items waits for the next save, which writes it", async () => {
+it("a look for the style of a list's new items is written in the save that writes them", async () => {
   const file = await moths(["- Trim the lamp", "- Fold the sheet"], "[List Bullet]  Calibri 10");
-  const first = await runAo(["save", file], {});
-  expect(first.text).toContain("takes its look only once saved: the next save writes this line.");
-  const second = await runAo(["save", file], {});
-  expect(second.exit, second.text).toBe(0);
+  const saved = await runAo(["save", file], {});
+  expect(saved.exit, saved.text).toBe(0);
   expect(styleXml(file, "ListBullet")).toContain('<w:sz w:val="20"/>');
 });
