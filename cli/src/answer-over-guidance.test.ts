@@ -11,7 +11,10 @@ const GREY = '<w:rPr><w:color w:val="808080"/></w:rPr>';
 const para = (text: string, look = ""): string =>
   `<w:p><w:r>${look}<w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
 const row = (words: string): string =>
-  `<w:tr><w:tc><w:tcPr><w:tcW w:w="9000" w:type="dxa"/></w:tcPr>${words}</w:tc></w:tr>`;
+  `<w:tr>${words
+    .split("|")
+    .map((c) => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${c}</w:tc>`)
+    .join("")}</w:tr>`;
 const table = (...rows: string[]): string =>
   `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="9000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="9000"/></w:tblGrid>${rows.map(row).join("")}</w:tbl>`;
 
@@ -85,4 +88,78 @@ describe("an answer of three paragraphs in place of grey guidance", () => {
     );
     expect(colours(file, ["Third of it"])).toEqual(["1F3864"]);
   });
+});
+
+/** Both columns of a form, each question beside a box that holds the same guidance, and one box of three lines of it. */
+const GUIDE = para("Type your answer here.", GREY);
+const FORM = `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="6000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>${["Aim", "Site", "People", "Cost"]
+  .map((q) => row(`${para(q)}|${GUIDE}`))
+  .join("")}${row(`${para("More")}|${GUIDE}${GUIDE}${GUIDE}`)}</w:tbl>`;
+/** A save of `file` whose first box still holding guidance is answered in three paragraphs that name `box`. */
+async function fill(file: string, box: string, flags: readonly string[]): Promise<string[]> {
+  let left = true;
+  editBody(file, (ls) =>
+    ls.map((l) => {
+      if (!left || !l.includes("Type your answer here.")) return l;
+      left = false;
+      return l.replace(
+        /\[?Type your answer here\.(?:\]\{[^}]*\})?/u,
+        WORDS.map((w) => w.replace("it", `${box}.`)).join(" ¶ "),
+      );
+    }),
+  );
+  const out = await runAo(["save", file, ...flags], {});
+  expect(out.exit, out.text).toBe(0);
+  return colours(file, WORDS.map((w) => w.replace("it", box)));
+}
+
+describe("a form most of whose words are grey guidance", () => {
+  it("shows the grey on the guidance and not on the table's line", async () => {
+    const file = wordFile("Orchard form.docx", `${FORM}${para("The end.")}`);
+    expect((await runAo(["open", file], {})).exit).toBe(0);
+    editBody(file, (ls) => {
+      expect(ls.find((l) => l.includes("⟦table"))).not.toContain("colour");
+      expect(ls.find((l) => l.includes("Site"))).toMatch(/\| Site \| \[Type your answer here\.\]\{colour 808080\} \|$/u);
+      return ls;
+    });
+  });
+
+  for (const flags of [[], ["--track"]])
+    it(`gets answers with none of the grey, one box a save${flags.length === 0 ? "" : ", tracked"}`, async () => {
+      const file = wordFile("Orchard form.docx", `${FORM}${para("The end.")}`);
+      expect((await runAo(["open", file], {})).exit).toBe(0);
+      for (const box of ["Aim", "Site", "People", "Cost"])
+        expect(await fill(file, box, flags), box).toEqual(["", "", ""]);
+      expect(colours(file, ["Type your answer"])).toEqual(["808080"]);
+    });
+
+  it("gets a plain answer in a box that is a table of its own, and in the body under a heading", async () => {
+    const ask = `<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t>Why here?</w:t></w:r></w:p>`;
+    const box = wordFile("Box.docx", `${ask}${table(GUIDE)}${ask}${table(GUIDE)}<w:p/>`);
+    expect((await runAo(["open", box], {})).exit).toBe(0);
+    expect(await fill(box, "Aim", [])).toEqual(["", "", ""]);
+    const file = wordFile("Body.docx", `${ask}${GUIDE}${ask}${GUIDE}${ask}${GUIDE}`);
+    expect((await runAo(["open", file], {})).exit).toBe(0);
+    editBody(file, (ls) => {
+      const at = ls.findIndex((l) => l.includes("Type your answer here."));
+      return ls.flatMap((l, i) => (i === at ? over("Type your answer here.", "\n")(l).split("\n") : [l]));
+    });
+    const out = await runAo(["save", file], {});
+    expect(out.exit, out.text).toBe(0);
+    expect(colours(file, WORDS)).toEqual(["", "", ""]);
+  });
+});
+
+it("a table set by hand in a colour its text is read in shows it on its line, and reworded cells and new lines keep it", async () => {
+  const navy = '<w:rPr><w:color w:val="1F3864"/></w:rPr>';
+  const { file, text } = await answered(
+    table(para("Pears by the wall", navy), para("Plums by the gate", navy)),
+    (l) => {
+      if (l.includes("⟦table")) expect(l).toContain("colour 1F3864");
+      return l.replace("Plums by the gate", "First of it. ¶ Second of it.");
+    },
+    [],
+  );
+  expect(colours(file, WORDS.slice(0, 2))).toEqual(["1F3864", "1F3864"]);
+  expect(text).not.toContain("made its style's colour");
 });

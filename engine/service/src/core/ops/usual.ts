@@ -2,7 +2,7 @@
 // font, colour and size, of the paragraphs beside it where two of them look alike, else that most of the story's
 // paragraphs of that style with words carry where it goes (in a table cell or not); on a tie the look of the nearest
 // such paragraph above. One whose words the batch replaces (rewritten.ts) counts among the most, not as the nearest or
-// as one beside. An empty paragraph gives none. A plain paragraph takes no look of a numbered one, whose
+// as one beside, and a new one beside it takes no guidance's colour. An empty paragraph gives none. A plain paragraph takes no look of a numbered one, whose
 // hanging indent holds its number, nor a paragraph with a number typed in it that of a plain one, where the style has
 // its own kind. A line that holds a tab takes tab stops and its tabs' look from the nearest tabbed line of its style
 // (tabLook).
@@ -17,6 +17,8 @@ import {
   type WPara,
 } from "../wml/index.ts";
 import { elementRange } from "../xml/index.ts";
+import { isGuidanceInk, textInk, type Inked } from "../styles/guidance.ts";
+import { styleHeadingLevel } from "../styles/styles.ts";
 import { clauseNumber, typedNumbers } from "../styles/typed-numbers.ts";
 
 /** A paragraph's direct look as markup in its part's prefix, in schema order, and in words. */
@@ -257,6 +259,18 @@ export function tabLook(
   return { tabs: source(n, pick.tabs), run: runLookOf(n, pick.run) };
 }
 
+/** The words of paragraphs `bs` and of their tables' cells, by the colour they show, headings aside. */
+function inked(wdoc: WDoc, bs: readonly WBlock[]): Inked[] {
+  return bs.flatMap((b): Inked[] => {
+    if (b.k === "sdt") return inked(wdoc, b.blocks);
+    if (b.k === "tbl") return b.rows.flatMap((r) => r.cells.flatMap((c) => inked(wdoc, c.blocks)));
+    if (styleHeadingLevel(wdoc.sheet, b.styleId) !== null) return [];
+    return b.pieces.flatMap((x) =>
+      x.k === "text" ? [{ color: x.props.color ?? "auto", n: x.text.length }] : [],
+    );
+  });
+}
+
 /** Where a new paragraph goes: beside the block at token `at` of its part, after it or before it; and its kind. */
 export interface NewSpot {
   readonly at: number;
@@ -298,7 +312,13 @@ export function usualLook(
       spot.rewritten,
     );
   const para = most((s) => s.para);
-  const run = most((s) => s.run);
+  // Beside words that take the place of a form's guidance, which most cells may still hold, the text's own colour.
+  const ink = spot.rewritten?.has(spot.at) === true ? textInk(inked(wdoc, story.blocks)) : null;
+  const guidance = (el: number): boolean =>
+    ink !== null &&
+    n.name[el] === "w:color" &&
+    isGuidanceInk(attr(n, el, "w", "val") ?? "auto", ink);
+  const run = most((s) => s.run).filter((el) => !guidance(el));
   const words = (els: readonly number[]): string[] =>
     els.flatMap((el) => WORDS[n.name[el] ?? ""]?.((local) => attr(n, el, "w", local)) ?? []);
   return {

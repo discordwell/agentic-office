@@ -1,10 +1,12 @@
 // Hand-set faces in the folder: a line's own face, the one most of its words show, goes in its [ ] in styles.md's
 // words; a word whose face differs prints in a span, [words]{colour FF0000}. A table's cells share one own face, shown
-// on its ⟦table⟧ line, since a row line has no [ ] per cell. A plain document's lines show none.
+// on its ⟦table⟧ line, since a row line has no [ ] per cell, but never guidance's colour, which shows on its words, so
+// an answer typed over them is not taken for grey. A plain document's lines show none.
 import type { InlineToken, ProjectedBlock, RunLook, TextBlock } from "@agentic-office/contracts";
 import type { LineFaces } from "@agentic-office/contracts/folder";
 import { faceKey, faceWords, type FaceOf } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
+import { isGuidanceInk, textInk, type Inked } from "../../../core/styles/guidance.ts";
 
 type Face = { -readonly [K in keyof RunLook]: RunLook[K] };
 const FIELDS = ["font", "size", "color", "highlight", "lang"] as const;
@@ -160,10 +162,26 @@ const lineKeys = (c: { readonly table: AnchorId; readonly row: number; readonly 
   column: `${c.table} column ${c.column}`,
 });
 
+/** The colour the document's text is read in, headings aside. */
+function inkOf(blocks: readonly ProjectedBlock[], styles: ReadonlyMap<AnchorId, RunLook>): string {
+  const words = (tokens: readonly InlineToken[], style: string): Inked[] =>
+    tokens.flatMap((t) => {
+      if (t.t === "link") return words(t.children, style);
+      return t.t === "text" ? [{ color: t.look?.color ?? style, n: t.text.length }] : [];
+    });
+  return textInk(
+    blocks.flatMap((b) =>
+      "text" in b && b.kind !== "heading"
+        ? words(b.inline, styles.get(b.anchor)?.color ?? "auto")
+        : [],
+    ),
+  );
+}
+
 /**
  * Each text block's faces, and each table's under its anchor: a line's own is its words' most common face, a cell's
  * its table's, less what an empty cell paragraph's mark does not have, which words typed into it take (`empty`, by
- * the paragraph's anchor); an empty cell's own is its row's or column's where their words share one. `styles`: each
+ * the paragraph's anchor), and less guidance's colour where no empty cell has it too; an empty cell's own is its row's or column's where their words share one. `styles`: each
  * text block's paragraph style face (source.ts).
  */
 export function facesOf(
@@ -183,12 +201,14 @@ export function facesOf(
       if (!first.has(t)) first.set(t, styles.get(b.anchor) ?? {});
     }
   const beside = marks.size === 0 ? null : wordsBeside(blocks, empty);
-  const tables = new Map(
-    [...cells].map(([t, texts]) => [
-      t,
-      sharedBy(mostOf(texts), marks.get(t) ?? [], beside?.get(t) ?? []),
-    ]),
-  );
+  const ink = cells.size === 0 ? "auto" : inkOf(blocks, styles);
+  const shared = (t: AnchorId, texts: readonly (readonly InlineToken[])[]): RunLook => {
+    const own = sharedBy(mostOf(texts), marks.get(t) ?? [], beside?.get(t) ?? []);
+    if (own.color === undefined || marks.has(t) || !isGuidanceInk(own.color, ink)) return own;
+    const { color: _guidance, ...rest } = own;
+    return rest;
+  };
+  const tables = new Map([...cells].map(([t, texts]) => [t, shared(t, texts)]));
   const lines = empty.size === 0 ? new Map<string, RunLook[]>() : wordsByLine(blocks, styles);
   const cellOwn = (b: TextBlock, c: NonNullable<TextBlock["inCell"]>): RunLook => {
     const table = tables.get(c.table) ?? {};
