@@ -177,7 +177,8 @@ function decideAll(x: Context, affected: readonly CellAt[]): Map<string, Decided
 
 /**
  * A cell that reads a cell not computed here, or an untrusted formula the batch left alone, is not computed either:
- * its engine value came from a value the file does not hold.
+ * its engine value came from a value the file does not hold. So it is with one that reads such a cell through others the
+ * batch left alone, which hold no value for that reason.
  */
 function spread(
   x: Context,
@@ -198,6 +199,7 @@ function spread(
   for (let i = 0; i < queue.length; i++) {
     const from = queue[i] as CellAt;
     const detail = `it reads ${addressOf(model, from)}, which is not computed here`;
+  const between = new Set<string>();
     for (const at of graph.dependents({
       sheet: from.sheet,
       top: from.row,
@@ -206,9 +208,13 @@ function spread(
       right: from.col,
     })) {
       const key = keyOf(at);
-      if (!inAffected.has(key) || out.get(key)?.decision.kind === "blank") continue;
       const c = sheetOf(model, at.sheet)?.cells.get(at.row, at.col);
-      if (c === undefined) continue;
+      if (c === undefined || out.get(key)?.decision.kind === "blank") continue;
+      if (!inAffected.has(key)) {
+        if (c.formula !== null && c.cached === null && !between.has(key)) queue.push(at);
+        between.add(key);
+        continue;
+      }
       const d: ValueDecision = { kind: "blank", why: "depends_on_not_computed", detail };
       out.set(key, { cell: c, decision: d });
       queue.push(at);
