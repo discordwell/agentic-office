@@ -1,6 +1,7 @@
 // A line under a chart that is none of a chart's lines. A chart holds no words of its own, so no save writes one: a
-// size typed as a line of its own (`labels 16 pt`) is told the `text size:` line that sets it, a setting no save has
-// (`tick marks: outside`) the lines a chart takes, and other words the text box that holds them.
+// series typed without its word or its quotes is told the line that adds it, a size typed as a line of its own
+// (`labels 16 pt`) is told the `text size:` line that sets it, a setting no save has (`tick marks: outside`) the
+// lines a chart takes, and other words the text box that holds them.
 import { CHART_TEXT_PARTS } from "@agentic-office/contracts/deck";
 import type { ParaNode, PieceNode } from "@agentic-office/service/ao/deck";
 import { q, type Problem } from "./change.ts";
@@ -19,7 +20,12 @@ const SETTING =
 const TAKES =
   "`title:`, `categories:`, `series \"Name\":` with its `· colour accent1`, `· data labels`, `· as line` or `· on second axis`, `axes \"Month\" / \"Sales\"`, `data labels`, `gridlines:`, `text size:`, `text colour:`, `legend:`, `number format:`, `value axis:`, `first at top`, `labels:`, `stacked` and `alt:`";
 
+/** A series typed with no quotes round its name, or without the word: `Peas: 3 · 4 · 5`. */
+const SERIES = /^(?:series:? )?["'“]?([^"'“”:]+?)["'”]?: *((?:[^\p{L}·|;]*\d[^\p{L}·|;]*)(?:[·|;][^\p{L}·|;]*)+)$/iu;
+
 function why(text: string): string {
+  const [, name, values = ""] = SERIES.exec(text) ?? [];
+  if (name !== undefined && !SETTING.test(text)) return `${q(text)} is no line of a chart: a series is written \`series "${name}": ${values.trim()}\``;
   const m = SIZE.exec(text);
   const pt = m?.[1] ?? m?.[2];
   if (pt === undefined && /^labels:/u.test(text))
