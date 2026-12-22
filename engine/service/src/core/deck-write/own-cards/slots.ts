@@ -58,6 +58,29 @@ export function wordsOf(s: NewShape): { readonly [K in Exclude<PiecePart, "text"
   return { label, heading, stat, number, text: s.paragraphs.filter((p) => p.text.trim() !== "") };
 }
 
+const COUNTS = ["label", "stat"] as const;
+/** The heading after its card's number, as a numbered line reads: "2. Watch". */
+function numbered(h: ShapeWords, count: ShapeWords): ShapeWords {
+  const lead = `${count.text.replace(/[.)]$/u, "")}. `;
+  return { ...h, text: `${lead}${h.text}`, ...(h.marks === undefined ? {} : { marks: h.marks.map((m) => ({ ...m, from: m.from + lead.length, to: m.to + lead.length })) }) };
+}
+
+/**
+ * The new cards with a label or a figure that only counts them (I, 1, 01, A) as the deck's cards count: gone where those
+ * number themselves, and a label before its heading where they show no number.
+ */
+export function uncounted(slots: readonly Slot[], shapes: readonly NewShape[]): readonly NewShape[] {
+  const key = COUNTS.find((k) => counting(shapes.map((s) => s.slots?.[k]?.text ?? "")) !== null);
+  if (key === undefined) return shapes;
+  const shown = slots.some((s) => s.role === "count");
+  if (!shown && (key === "stat" || shapes.some((s) => s.slots?.heading == null))) return shapes;
+  return shapes.map((s) => {
+    const [x, count] = [s.slots, s.slots?.[key]];
+    if (x === null || count == null) return s;
+    return { ...s, slots: { ...x, [key]: null, ...(shown || x.heading === null ? {} : { heading: numbered(x.heading, count) }) } };
+  });
+}
+
 const led = (h: ShapeWords): ShapeWords => ({ ...h, marks: [{ from: 0, to: h.text.length, marks: ["b"] }] });
 
 /** Each part of the card with the new card's words for it, or null where the card has words with no part to go in. */

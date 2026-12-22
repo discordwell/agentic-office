@@ -8,7 +8,7 @@ import { effectiveRun, layoutOf, type PieceModel } from "../../pml/index.ts";
 import type { Placed } from "../content-area.ts";
 import type { DeckWork } from "../work.ts";
 import { leavesOf, type Leaf, type TypeOf } from "./parts.ts";
-import { saidIn, slotsOf, wordsOf, type Said, type Slot, type SlotRole } from "./slots.ts";
+import { saidIn, slotsOf, uncounted, wordsOf, type Said, type Slot, type SlotRole } from "./slots.ts";
 
 export interface Ctx {
   readonly w: DeckWork;
@@ -74,13 +74,14 @@ export function cardParts(like: LikeDeck, x: CardSlide): SlotRole[] {
 }
 
 /** The old deck's cards the new ones are drawn as: the ones of the form the slide is of, before any others. */
-export function takenFrom(c: Ctx, like: LikeDeck, shapes: readonly NewShape[], timeline: boolean): Taken | null {
+export function takenFrom(c: Ctx, like: LikeDeck, asked: readonly NewShape[], timeline: boolean): Taken | null {
   const { deck } = c.w.state;
   const form = layoutOf(deck, c.at.slide.slide)?.name ?? "";
   const fits = like.cards.flatMap((x) => {
     const { units } = x;
     const cards = cardsOf(like, x);
     const slots = slotsOf(cards.map((x) => x.leaves));
+    const shapes = uncounted(slots, asked);
     const said = shapes.map((s) => saidIn(slots, s));
     if (!said.every((y): y is Said => y !== null)) return [];
     const own = x.form === form;

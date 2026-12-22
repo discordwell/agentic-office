@@ -48,17 +48,19 @@ const inside = (title: string, n: number, pieces: readonly GPiece[]): GSlide => 
 /** Where the first and the last card of the row stand, in inches: its left and its right edge. */
 export const ROW = { left: 0.7, right: 12.7, y: 1.6, h: 3 } as const;
 
-const card = (i: number, head: string, text: string): GPiece[] => {
+const card = (i: number, head: string, text: string, numbered: boolean): GPiece[] => {
   const x = ROW.left + i * 4.1;
   return [
     fill(`Card ${i + 1}`, box(x, ROW.y, 3.8, ROW.h), LINEN),
     fill(`Edge ${i + 1}`, box(x, ROW.y, 3.8, 0.08), BRASS),
     words(`Card head ${i + 1}`, box(x + 0.2, 1.85, 3.4, 0.5), [head], { size: 18, bold: true, ...rgb(BRASS) }),
     words(`Card text ${i + 1}`, box(x + 0.2, 2.45, 3.4, 1.8), [text], { size: 14, ...rgb(INK) }),
+    ...(numbered ? [words(`Card number ${i + 1}`, box(x + 3, 4.1, 0.6, 0.4), ["I".repeat(i + 1)], { size: 12, ...rgb(BRASS) })] : []),
   ];
 };
 
-export function drawnDeck(): Uint8Array {
+/** `numbered`: each card of its row also shows its number, I to III, in the corner. */
+export function drawnDeck({ numbered = false }: { readonly numbered?: boolean } = {}): Uint8Array {
   return writePptx({
     title: "Loom seven",
     theme: {
@@ -80,9 +82,9 @@ export function drawnDeck(): Uint8Array {
         words("Points", box(0.7, 1.6, 11.5, 4), ["Selvedge held on both sides", "Reed marks gone by noon", "Belts last a season"], { size: 20, ...rgb(INK) }, true),
       ]),
       inside("What the fitters changed", 3, [
-        ...card(0, "Bobbins", "Wound on one side, so the thread runs off without a snatch."),
-        ...card(1, "Reed marks", "Filed flat and oiled at the start of every shift."),
-        ...card(2, "Selvedge", "Two threads doubled at each edge of the cloth."),
+        ...card(0, "Bobbins", "Wound on one side, so the thread runs off without a snatch.", numbered),
+        ...card(1, "Reed marks", "Filed flat and oiled at the start of every shift.", numbered),
+        ...card(2, "Selvedge", "Two threads doubled at each edge of the cloth.", numbered),
       ]),
       inside("Metres by shift", 4, [
         { kind: "table", name: "Table", box: box(0.7, 1.6, 11.5, 2), rows: [["Shift", "Metres"], ["Early", "412"], ["Late", "388"]] },
