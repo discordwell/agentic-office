@@ -7,6 +7,7 @@ import { NOTES_FILE } from "../parse/file.ts";
 import type { BaseView } from "./base.ts";
 import type { Collect } from "./collect.ts";
 import { problem } from "./problems.ts";
+import type { Seq } from "./seq.ts";
 
 const atomsOf = (l: FolderLine): string[] =>
   l.kind === "block" ? l.text.flatMap((t) => (t.t === "atom" ? [t.token] : [])) : [];
@@ -14,12 +15,14 @@ const atomsOf = (l: FolderLine): string[] =>
 export function holdSources(
   view: BaseView,
   now: ReadonlyMap<string, readonly FolderLine[]>,
+  seqs: readonly Seq[],
   out: Collect,
 ): void {
   const lines = [...now.values()].flat();
-  const kept = new Set(
-    lines.flatMap((l) => (l.kind === "attach" || l.anchor === "new" ? [] : [l.anchor])),
-  );
+  // A line typed with no anchor and read as its block's keeps that block too.
+  const read = seqs.flatMap((q) => q.entries.flatMap((e) => (e.base === null ? [] : [e.base.anchor])));
+  const typed = lines.flatMap((l) => (l.kind === "attach" || l.anchor === "new" ? [] : [l.anchor]));
+  const kept = new Set([...typed, ...read]);
   const source = new Map<string, AnchorId>();
   // A note's own line goes with its mark, which is held on the body's line (new-notes.ts).
   for (const e of view.entries.values())

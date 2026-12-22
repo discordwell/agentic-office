@@ -43,6 +43,8 @@ const above = (words: string, to: string) => (lines: string[]): string[] => {
   const rest = lines.toSpliced(from, under + 1);
   return rest.toSpliced(rest.findIndex(has(to)), 0, ...lines.slice(from, from + under + 1));
 };
+/** The lines as an agent types them that wrote the text out anew, without their anchors. */
+const bare = (lines: string[]): string[] => lines.map((l) => l.replace(/^\{\w+\} /u, ""));
 /** The markup with its notes' ids in the order they stand in, as a save that moves one leaves them. */
 const counted = (xml: string): string => {
   let id = 0;
@@ -108,10 +110,13 @@ describe("a line moved past one with a note, saved without tracked changes", () 
   });
 });
 
-it("a line with a note moved past another with one is refused in a tracked save, with the way through", async () => {
+it.each([
+  ["as it is", (lines: string[]) => lines],
+  ["typed again without anchors", bare],
+])("a line with a note moved past another with one, %s, is refused in a tracked save, with the way through", async (_, typed) => {
   const file = await sailings(FIRST, par(run("The tide turns at two") + note(2)), LAST);
   const was = readFileSync(file);
-  editBody(file, above("The tide turns", "Boats leave"));
+  editBody(file, (lines) => typed(above("The tide turns", "Boats leave")(lines)));
   const out = await runAo(["save", file, "--track"], {});
   expect(out.exit, out.text).not.toBe(0);
   expect(out.text).toContain("or save the move in a save without --track");
@@ -146,5 +151,15 @@ describe("a paragraph a text box stands on, moved past two others", () => {
     const out = await runAo(["save", file], {});
     expect(out.exit, out.text).toBe(0);
     expect(mainXml(file)).toContain(counted(others + boxed(note(2)) + LAST));
+  });
+
+  it.each(SAVES)("keeps its box where the text is typed again without anchors, $how", async ({ flags }) => {
+    const mate = par(run("The mate turns the key") + BOX);
+    const file = await sailings(NOON, boxed(""), mate, LAST);
+    editBody(file, (lines) => bare(lines).map((l) => l.replace("at noon", "at one")));
+    const out = await runAo(["save", file, ...flags], {});
+    expect(out.exit, out.text).toBe(0);
+    expect(decided(file, "accept")).toContain(boxed("") + mate + LAST);
+    expect(textOf(decided(file, "accept"))[0]).toBe("Boats leave at one.");
   });
 });

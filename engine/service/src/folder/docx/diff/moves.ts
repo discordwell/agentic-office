@@ -68,7 +68,7 @@ export function rebuildable(view: BaseView, e: Entry): string | null {
 function after(seq: Seq, index: number): string {
   for (let k = index - 1; k >= 0; k--) {
     const e = seq.entries[k];
-    if (e !== undefined && e.line.anchor !== "new") return `line ${e.line.at.line}`;
+    if (e !== undefined && (e.line.anchor !== "new" || e.again === true)) return `line ${e.line.at.line}`;
   }
   return "the start of the file";
 }
@@ -87,7 +87,7 @@ function backAfter(
   const blocks = view.groups.get(seq.group) ?? [];
   for (let o = b.order - 1; o >= 0; o--) {
     const before = blocks[o];
-    const k = seq.entries.findIndex((x) => x.line.anchor === before?.anchor);
+    const k = seq.entries.findIndex((x) => (x.again === true ? x.base : x.line)?.anchor === before?.anchor);
     if (before === undefined || k < 0 || !spine.has(k)) continue;
     const held = seq.entries[k]?.line.at;
     if (held === undefined) return `after {${before.anchor}}`;
@@ -153,6 +153,12 @@ function unmoved(view: BaseView, seq: Seq, k: number, e: Entry, b: BaseEntry): U
       : "or delete it there and write its words here as a new line";
   return { why, or, instead };
 }
+
+/** Whether a line holds a note's mark, a picture or another object that no line written anew can hold. */
+const holdsObject = (line: Anchored): boolean => {
+  const texts = line.kind === "block" ? [line.text] : line.kind === "row" ? line.cells.flat() : [];
+  return texts.flat().some((t) => t.t === "atom" && !/^⟦(?:field|equation)/u.test(atomText(t.token)));
+};
 
 /** Whether a line's block is a table cell's paragraph, taken out of its row (seq.ts outOfCell). */
 const ofCell = (b: BaseEntry): boolean => "text" in b.block && b.block.inCell !== null;
@@ -235,7 +241,7 @@ export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
     }
     if (goesAsIs(view, seq, k)) return;
     // One that is the block's by its words alone is a new line instead, and the block's own is gone.
-    if (e.again === true) {
+    if (e.again === true && !holdsObject(e.line) && stoodOn(view, b.anchor) === null) {
       e.base = null;
       return;
     }
