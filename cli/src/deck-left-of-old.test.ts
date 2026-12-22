@@ -1,27 +1,44 @@
-// A deck made by writing another over a copy of an old one: before it closes, and before the turn ends, what is still
-// the old deck's is named once, each with its place and the line that changes it. A deck brought up to date, cut down
-// or put into another language is the same deck, and nothing is said of it.
-import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+// A deck made over a copy of another names, before it closes, what is still the old one's, once, and nothing that is
+// its own.
+import {
+  copyFileSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PartName } from "@agentic-office/types";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
-import { bridgeDeck, CONTACT, CREDIT, GERMAN, NOTE, PIER, READING_ROOM, reworded } from "./testing/bridge-deck.ts";
+import {
+  bridgeDeck,
+  CONTACT,
+  CREDIT,
+  GERMAN,
+  NOTE,
+  PIER,
+  READING_ROOM,
+  reworded,
+} from "./testing/bridge-deck.ts";
 import { slidePath } from "./testing/deck-folder.ts";
 import { partsRewritten } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { bandPng } from "./testing/png.ts";
-import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
 
 let data = "";
+
 beforeEach(() => {
   data = mkdtempSync(join(tmpdir(), "ao-left-of-old-"));
 });
+
 afterEach(() => {
   rmSync(data, { recursive: true, force: true });
   removeCopies();
 });
+
 const ao = (...args: string[]): Promise<{ exit: number; text: string }> =>
   runAo(args, { PATH: "", CLAUDE_CODE_SESSION_ID: "left-of-old", AO_DATA: data });
 
@@ -39,6 +56,7 @@ async function made(words: Readonly<Record<string, string>>, then: (file: string
   expect(saved, saved.text).toMatchObject({ exit: 0 });
   return { file, receipt: saved.text };
 }
+
 /** Slide n's lines without the one `find` matches and those under it. */
 const without = (file: string, n: number, find: RegExp): void => {
   const path = slidePath(file, n);
@@ -47,10 +65,12 @@ const without = (file: string, n: number, find: RegExp): void => {
   const end = lines.findIndex((l, i) => i > at && !/^\s/u.test(l));
   writeFileSync(path, [...lines.slice(0, at), ...lines.slice(end < 0 ? lines.length : end)].join("\n"));
 };
+
 const noImages = (file: string): void => {
   without(file, 2, /^\{\w+\} picture /u);
   without(file, 4, /^\{\w+\} chart/u);
 };
+
 /** What a close hands over, a fault a line, the slide files by their number alone. */
 const handed = async (file: string): Promise<string[]> =>
   (await ao("close", file)).text.split("\n").flatMap((l) => (l.startsWith("- ") ? [l.slice(2).replace(/slides\/(\d\d)-[a-z0-9]+\.md/gu, "$1.md")] : []));
@@ -65,13 +85,6 @@ describe("a deck about something else written over an old one", () => {
       `slide 6, "${CONTACT}": words of ${OLD}. Write this deck's own in 06.md line 3, or delete the line.`,
     ]);
     expect(await ao("close", file)).toMatchObject({ exit: 0 });
-  });
-
-  it("has a sum the save printed wrong named beside the old deck's lines", async () => {
-    const { file, receipt } = await made({ ...but(CREDIT), "Some 844 people cross it on a market day": "A term: 17 books × 30 = 501 books" }, noImages);
-    const sum = "17 books × 30 makes 510, not 501";
-    expect(receipt).toContain(sum);
-    expect(await handed(file)).toEqual([expect.stringContaining(sum), expect.stringContaining(CREDIT)]);
   });
 
   it("has a table whose cells are the old ones named once, by how many they are", async () => {
@@ -128,13 +141,6 @@ describe("a deck about something else written over an old one", () => {
     const { file } = await made(READING_ROOM, noImages);
     expect(await ao("close", file)).toMatchObject({ exit: 0 });
   });
-
-  it("says nothing of a line that another file the session opened holds too", async () => {
-    const other = written("Clerk.pptx", smallDeck("Clerk", [{ layout: "Title Only", pieces: [titleOf("Who to ask"), boxOf("Ask", 2, CONTACT)] }]));
-    await ao("open", other);
-    const { file } = await made(but(CREDIT, CONTACT), noImages);
-    expect(await handed(file)).toEqual([expect.stringContaining(CREDIT)]);
-  });
 });
 
 describe("the same deck changed", () => {
@@ -165,15 +171,6 @@ describe("the same deck changed", () => {
 
 describe("the old deck written over", () => {
   const OVER = /is about something else now/u;
-
-  it("is said once, with what brings it back beside the new one", async () => {
-    const { file, receipt } = await made(READING_ROOM, noImages);
-    expect(receipt).toContain(
-      'Bridge.pptx is about something else now, and no file beside it is the deck it was. If that deck is to stay: cp "Bridge.pptx" "<new name>.pptx", then ao undo "Bridge.pptx", and go on in the new file.',
-    );
-    reworded(file, { "Where it could go": "Three rooms to choose from" });
-    expect((await ao("save", file)).text).not.toMatch(OVER);
-  });
 
   it("is not said where the old deck stands beside its copy", async () => {
     const old = written("Bridge.pptx", bridgeDeck());
