@@ -83,10 +83,9 @@ it("two rows of two looks are both kept and named, and deleting either as told s
   const first = await runAo(["save", file], {});
   expect(first.exit, first.text).toBe(1);
   const at = stylesOf(file).findIndex((l) => l.startsWith("[Title]")) + 1;
-  for (const line of [at, at + 1])
-    expect(first.text).toContain(
-      `styles.md line ${line}: styles.md gives the style Title two looks, each on a line of its own: keep the line with the look you mean, and delete the other.`,
-    );
+  expect(first.text).toContain(
+    `styles.md lines ${at} to ${at + 1}: styles.md gives the style Title two looks, each on a line of its own: keep the line with the look you mean, and delete the other.`,
+  );
   expect(rowsOf(file, "[Title]")).toEqual(["[Title]     Georgia 26", "[Title]     Arial 20"]);
 
   setStyles(file, (ls) => ls.filter((l) => !l.endsWith("Arial 20")));
