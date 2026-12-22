@@ -1,6 +1,6 @@
 // Days of the week a save's own words give a date that falls on another: "Friday 5 May 2027", a Wednesday, which a
 // reader finds before the event does. A day is read right before its date, "Friday, 5 May 2027" or "Friday, May 5,
-// 2027", or in brackets after it, by the names of each language ao tells a text's language by (core/starters/paper.ts);
+// 2027", or in brackets after it, by the names of each language ao tells a text's language by (core/starters/language.ts);
 // a date with no year falls on no one day. Words the file held before the save are the person's, and are not said.
 import { dateNames, LANGUAGES, type DateNames } from "@agentic-office/service/core";
 import type { Placed } from "./dates-said.ts";

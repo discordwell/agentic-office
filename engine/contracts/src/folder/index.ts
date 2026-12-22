@@ -13,6 +13,7 @@ export {
   labelComputedText,
   otherNoteText,
   STYLE_LINES_ONLY,
+  passageLanguageText,
   styleLinesBackText,
   TABLE_FACE_KEPT,
   tableCountedText,

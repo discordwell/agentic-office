@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { NewPage } from "@agentic-office/contracts";
+import { languageName } from "@agentic-office/contracts/marks";
 import { languageOfWords, otherScript, paperOfLanguage } from "@agentic-office/service/core";
 import { readProperties } from "@agentic-office/service/folder";
 import { keepNewPaper, readNewPaper, type Paths } from "@agentic-office/host/state";
@@ -59,10 +60,6 @@ function asked(files: Files): { readonly paper: NewPage; readonly why: string } 
   if (spoken === null || paper === null) return null;
   return { paper, why: `its words are ${languageName(spoken)}` };
 }
-
-/** A language as English names it. */
-export const languageName = (tag: string): string =>
-  new Intl.DisplayNames(["en"], { type: "language" }).of(tag) ?? tag;
 
 export interface PaperOfSave {
   /** The body files the save reads with the paper it takes, by path. */

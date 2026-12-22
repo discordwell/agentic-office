@@ -14,6 +14,7 @@ import { heldParts, heldText, openParts, pagesLines } from "./held.ts";
 import {
   labelComputedText,
   OTHER_NOTES,
+  passageLanguageText,
   styleLinesBackText,
   tableCountedText,
 } from "./note-texts.ts";
@@ -118,6 +119,7 @@ function phraseOf(
   if (n.note === "table_counted") return tableCountedText(n.words);
   if (n.note === "label_computed") return labelComputedText(n.typed, n.now);
   if (n.note === "style_line_back") return styleLinesBackText([n.style]);
+  if (n.note === "passage_language") return passageLanguageText(n.language, n.document);
   return OTHER_NOTES[n.note];
 }
 

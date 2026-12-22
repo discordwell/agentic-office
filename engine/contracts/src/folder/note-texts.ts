@@ -1,4 +1,5 @@
 // What each folder note of one kind says of its line, in the receipt and in the folder arm's result.
+import { languageName } from "../marks/index.ts";
 import type { FolderNote } from "./types.ts";
 
 /** A table line's face words changed or left out, which a save reads and never writes (diff/faces.ts). */
@@ -25,6 +26,10 @@ export const labelComputedText = (typed: string, now: string | null): string =>
     ? `⟨${typed}⟩ was taken off, since the document gives this line no number`
     : `the document numbers this line ⟨${now}⟩, by its place, so the ⟨${typed}⟩ typed was put right`;
 
+/** Words typed in another language, `language`, than the document's, marked in it so Word checks them in it. */
+export const passageLanguageText = (language: string, document: string): string =>
+  `the words are ${languageName(language.split("-")[0] ?? language)}, so they are marked ${language} for Word to check them in it, where the document's language is ${document}: [lang ${document}] at the head of a line or a cell sets it back`;
+
 export const OTHER_NOTES: {
   readonly [K in Exclude<
     FolderNote["note"],
@@ -35,6 +40,7 @@ export const OTHER_NOTES: {
     | "label_computed"
     | "style_line_back"
     | "link_left"
+    | "passage_language"
   >]: string;
 } = {
   anchor_restored: "the retyped line took its anchor back",

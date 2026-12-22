@@ -1,9 +1,11 @@
 // The paper a sheet that names none takes with its print set-up. A sheet of a book that prints already goes as the
 // book's other sheets do. A new book's sheets go by the country its text tells of, by the rule a new Word file's page
 // follows (starters/paper.ts): its language, else the sign of its amounts, else how its English is spelled.
+import { languageName } from "@agentic-office/contracts/marks";
 import type { SheetKey } from "@agentic-office/types";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
-import { languageOfWords, otherScript, paperOfLanguage, spelling } from "../starters/paper.ts";
+import { languageOfWords } from "../starters/language.ts";
+import { otherScript, paperOfLanguage, spelling } from "../starters/paper.ts";
 
 const [LETTER, A4] = [1, 9] as const;
 /** Cells read for what tells the country: past so many, a book has told it. */
@@ -42,7 +44,7 @@ export function paperTold(model: WorkbookModel): PaperChoice | null {
   const spoken = languageOfWords(text);
   const paper = spoken === null ? null : paperOfLanguage(spoken);
   if (spoken !== null && paper !== null) {
-    const name = new Intl.DisplayNames(["en"], { type: "language" }).of(spoken) ?? spoken;
+    const name = languageName(spoken);
     return { size: paper === "a4" ? A4 : LETTER, why: `its words are ${name}` };
   }
   const spelled = spelling(text);

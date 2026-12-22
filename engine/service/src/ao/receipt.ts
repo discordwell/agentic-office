@@ -6,6 +6,7 @@ import type { ReceiptNote } from "@agentic-office/contracts";
 import {
   folderLookText,
   otherNoteText,
+  passageLanguageText,
   styleLinesBackText,
   TABLE_FACE_KEPT,
   unchangedText,
@@ -206,6 +207,15 @@ const unsaidLines = (notes: readonly FolderNote[], tracked: boolean): string[] =
 function linesBack(notes: readonly FolderNote[]): string[] {
   const styles = notes.flatMap((n) => (n.note === "style_line_back" ? [n.style] : []));
   return styles.length === 0 ? [] : [`- note: styles.md: ${styleLinesBackText([...new Set(styles)])}`];
+}
+
+/** The lines typed in another language than the document's and marked in it, one line a language. */
+function passagesMarked(notes: readonly FolderNote[]): string[] {
+  const marked = notes.flatMap((n) => (n.note === "passage_language" ? [n] : []));
+  return [...new Map(marked.map((n) => [n.language, n.document]))].map(
+    ([language, document]) =>
+      `- note: ${where(marked.filter((n) => n.language === language).map((n) => n.at))}: ${passageLanguageText(language, document)}`,
+  );
 }
 
 /**
@@ -552,6 +562,7 @@ export function aoReceipt(
     ...saidOnce(r, lineOf),
     ...unsaidLines(r.notes, r.mode === "tracked"),
     ...linesBack(r.notes),
+    ...passagesMarked(r.notes),
     ...lookalikesKept(r.notes),
     ...unshownLines(r.unshown ?? []),
   ];

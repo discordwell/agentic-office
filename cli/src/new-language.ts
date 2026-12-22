@@ -1,12 +1,13 @@
 // The language of a file ao new made (new.ts): the starter's English until a save finds the body's words plainly of one
-// other language (core/starters/paper.ts), which the document then takes, so Word checks them in it. The save reads
+// other language (core/starters/language.ts), which the document then takes, so Word checks them in it. The save reads
 // styles.md's last line with that language in the starter's place, and the receipt says why, and what sets another. A
 // language the agent wrote there is the agent's.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { countried, languageOfWords } from "@agentic-office/service/core";
+import { countried, languageName } from "@agentic-office/contracts/marks";
+import { languageOfWords } from "@agentic-office/service/core";
 import { keepNewLanguage, readNewLanguage, type Paths } from "@agentic-office/host/state";
-import { languageIn, languageName, STARTER, wordsIn, type Files } from "./new-paper.ts";
+import { languageIn, STARTER, wordsIn, type Files } from "./new-paper.ts";
 
 const STYLES = "styles.md";
 /** The language item of styles.md's last line, up to the starter's language in it. */

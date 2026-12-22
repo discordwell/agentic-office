@@ -436,6 +436,13 @@ export type FolderNote =
       readonly at: LineAt;
       readonly items: readonly RenumberedItem[];
     }
+  /** A line typed in another language than the document's, `document`, its words marked in it (diff/passages.ts). */
+  | {
+      readonly note: "passage_language";
+      readonly at: LineAt;
+      readonly language: string;
+      readonly document: string;
+    }
   /** A new line's look words it shows and did not write, where it is now (session/read-lines.ts noteTaken). */
   | {
       readonly note: "look_taken";
@@ -589,6 +596,12 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
         now: z.string(),
       }),
     ),
+  }),
+  z.strictObject({
+    note: z.literal("passage_language"),
+    at: LineAtSchema,
+    language: z.string(),
+    document: z.string(),
   }),
   z.strictObject({
     note: z.literal("look_taken"),

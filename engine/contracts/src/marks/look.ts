@@ -63,17 +63,24 @@ export const isLangWord = (item: string): boolean => /^lang /u.test(item) && isF
 /** A word that starts as a language does and names no language tag: read as nothing, it would set no language. */
 export const unreadLangWord = (word: string): boolean => /^lang\b/u.test(word) && !isFaceWord(word);
 
+/** A language as English names it, "Spanish" for "es". */
+export const languageName = (tag: string): string =>
+  new Intl.DisplayNames(["en"], { type: "language" }).of(tag) ?? tag;
+
+/** A language with the country most of its speakers live in, "es-ES" for "es", as Word names one. */
+export function countried(tag: string): string {
+  const { language, region } = new Intl.Locale(tag).maximize();
+  return region === undefined ? language : `${language}-${region}`;
+}
+
 /** The languages a word may name in place of their tags, by code. */
 const NAMED =
   "ar bg cs cy da de el en es et fi fr ga he hi hr hu id is it ja ko lt lv nb nl pl pt ro ru sk sl sr sv th tr uk vi zh";
 /** The tag of the language that `words` name in English, "de-DE" for "lang German"; es-ES where they name none. */
 function tagNamed(words: string): string {
-  const names = new Intl.DisplayNames(["en"], { type: "language" });
   const said = words.toLowerCase();
-  const nameOf = (c: string): string => (names.of(c) ?? c).toLowerCase().split(" ")[0] ?? c;
-  const code = NAMED.split(" ").find((c) => said.includes(nameOf(c)));
-  const locale = new Intl.Locale(code ?? "es").maximize();
-  return `${locale.language}-${locale.region ?? ""}`;
+  const nameOf = (c: string): string => languageName(c).toLowerCase().split(" ")[0] ?? c;
+  return countried(NAMED.split(" ").find((c) => said.includes(nameOf(c))) ?? "es");
 }
 
 /** How a language is written, from the words the reader takes, for `words` that name one in no such form. */
