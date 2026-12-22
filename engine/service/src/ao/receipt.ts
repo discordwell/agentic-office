@@ -5,6 +5,8 @@
 import type { ReceiptNote } from "@agentic-office/contracts";
 import {
   folderLookText,
+  lineRuns,
+  linesSaid,
   otherNoteText,
   passageLanguageText,
   styleLinesBackText,
@@ -407,9 +409,28 @@ function changeLines(lines: readonly Shown[], own: OwnMarks): string[] {
 const problemText = (p: FolderProblem): string | null =>
   p.code === "core" && p.reason !== null ? folderReason(p.reason) : inOurWords(p.said);
 
+interface Refused {
+  readonly at: LineAt | null;
+  readonly said: string[];
+  instead: string | null;
+}
+
+/** Refused lines of one file that say the same and name no line to write, as each row of a table does, are one. */
+function alike(lines: Iterable<Refused>): (Refused & { readonly lines: number[] })[] {
+  const out = new Map<string, Refused & { readonly lines: number[] }>();
+  for (const g of lines) {
+    const line = g.at === null ? [] : [g.at.line];
+    const key = [g.at?.file, ...(g.instead === null ? [] : [...line, g.instead]), ...g.said].join("\u0000");
+    const twin = out.get(key);
+    if (twin === undefined) out.set(key, { ...g, lines: line });
+    else twin.lines.push(...line);
+  }
+  return [...out.values()];
+}
+
 /** Each refused line once, with every reason it has and the line to write. */
 function refusedLines(problems: readonly FolderProblem[], lineOf: LineOfAnchor): string[] {
-  const byLine = new Map<string, { at: LineAt | null; said: string[]; instead: string | null }>();
+  const byLine = new Map<string, Refused>();
   for (const p of problems) {
     const text = problemText(p);
     if (text === null) continue;
@@ -421,10 +442,11 @@ function refusedLines(problems: readonly FolderProblem[], lineOf: LineOfAnchor):
     byLine.set(key, g);
   }
   return listed(
-    [...byLine.values()],
+    alike(byLine.values()),
     (g) => {
       const said = g.said.join(" ");
-      const head = g.at === null ? said : `${lineRef(g.at)}: ${said}`;
+      const lines = linesSaid(lineRuns(g.lines), (runs) => runs.join(", "));
+      const head = g.at === null ? said : `${g.at.file} ${lines}: ${said}`;
       return g.instead === null ? head : `${head}\n  write instead: ${g.instead}`;
     },
     "line",
@@ -507,7 +529,7 @@ export function aoReceipt(
   const notWritten = refusedLines(apart.left, lineOf);
   // A ↳ line a save puts back is laid out as the document has it, not left as the agent wrote it.
   const putBack = refusedLines(restored(r.notes, lineOf, nowOf), lineOf);
-  const inPart = r.outcome === "partial" || r.notes.some((n) => n.note === "link_left");
+  const inPart = r.outcome === "partial" || r.notes.some((n) => n.note === "part_left");
   const moved = apart.moved.flatMap((m) => [
     ...refusedLines(m.problems, lineOf),
     `  you wrote: ${m.wrote}`,

@@ -3,6 +3,7 @@ import { bracketEnd, isFaceWord, isParaLookWord } from "@agentic-office/contract
 import { atCommas } from "../diff/commas.ts";
 import { spacingWord } from "../diff/styles.ts";
 import { isTableLook } from "./table-words.ts";
+import { isMarkWord, markedFace } from "./word-look.ts";
 
 const LINE = /^\[([^\]^][^\]]*)\](?= |$)/u;
 const CELL = /^\[([^\]]+)\](?: |$)/u;
@@ -19,14 +20,16 @@ export const lineLead = (text: string): RegExpExecArray | null => unlessSpan(LIN
 /** A cell paragraph's leading [ ], its words in group 1, with the space after it. */
 export const cellLead = (text: string): RegExpExecArray | null => unlessSpan(CELL.exec(text));
 
-const isLook = (w: string): boolean => isParaLookWord(w) || spacingWord(w, {}) || isFaceWord(w);
+const isLook = (w: string): boolean =>
+  isParaLookWord(w) || spacingWord(w, {}) || markedFace(w).every((p) => isFaceWord(p) || isMarkWord(p));
 
 /**
  * The words of a line's or a cell paragraph's [ ], parted by " · ", or by commas where each is a look word, as in
- * [12 pt before, 3 pt after]; a style's name may hold a comma, so any other word with one is a word whole.
+ * [12 pt before, 3 pt after]; a style's name may hold a comma, so any other word with one is a word whole. A face with
+ * bold or italic beside it, [Georgia 21 pt bold], is a word for each.
  */
 export const leadWords = (words: string): string[] =>
-  words.split(" · ").flatMap((w) => atCommas(w, isLook));
+  words.split(" · ").flatMap((w) => atCommas(w, isLook).flatMap(markedFace));
 /** The words of a table line's [ ], parted so; its widths hold commas of their own. */
 export const tableWords = (words: string): string[] =>
   words.split(" · ").flatMap((w) => atCommas(w, isTableLook));

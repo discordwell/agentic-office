@@ -26,6 +26,7 @@ import { cellOf, isAlignWord, isAnchor, LABEL, splitOutside, unread } from "./ce
 import { leadWords, lineLead, tableWords } from "./lead.ts";
 import { NESTED, nestedRead } from "./nested.ts";
 import { rowLead, withHeight } from "./table-words.ts";
+import { inLook, isMarkWord, wordLook, type Styled } from "./word-look.ts";
 
 export interface Marker {
   readonly m: "heading" | "item";
@@ -74,6 +75,13 @@ export interface Slip {
   readonly code: "line_unparsed" | "anchor_unknown" | "markup_unclosed";
   readonly said: string;
   readonly instead: string | null;
+}
+/** A line's content as read, or the slip that stops it. */
+export interface Read {
+  readonly content: Content | null;
+  readonly slip: Slip | null;
+  /** What the line asks for that is left out while the rest of it is written, each as the receipt says it. */
+  readonly left?: readonly string[];
 }
 
 const ANCHOR = /^\{([0-9a-z]{6})\}/u;
@@ -148,10 +156,7 @@ function unknownAnchor(line: string, m: RegExpExecArray, issued: ReadonlySet<Anc
 
 const HEADING = /^(#{1,9})(?: |$)/u;
 const ITEM = /^((?: {2})*)-(?: |$)/u;
-function rowContent(content: string): {
-  readonly content: Content | null;
-  readonly slip: Slip | null;
-} {
+function rowContent(content: string, styled: Styled): Read {
   // "| |" is an empty cell, as the folder's refusals write it: its one space serves both separators, so "| |" is a
   // row of one empty cell and "| | |" of two.
   const spaced = content.replace(/(?<!\\)\|(?= \|)/gu, "| ");
@@ -160,11 +165,10 @@ function rowContent(content: string): {
     const said = "A row line ends with ' |'.";
     return { content: null, slip: { code: "line_unparsed", said, instead: fixed } };
   }
-  const cells = splitOutside(spaced.slice(2, -2), " | ").map(cellOf);
+  const cells = splitOutside(spaced.slice(2, -2), " | ").map((c) => cellOf(c, styled));
   const open = cells.find((c) => c.unclosed !== null)?.unclosed ?? null;
   const bad = cells.find((c) => c.badLook !== null)?.badLook ?? null;
   const loose = cells.find((c) => c.looseLook !== null)?.looseLook ?? null;
-  const cellLook = cells.find((c) => c.cellLook !== null)?.cellLook ?? null;
   const unread = cells.find((c) => c.unread !== null)?.unread ?? null;
   const fills = cells.map((c) => c.fill);
   const above = cells.map((c) => c.above);
@@ -190,30 +194,8 @@ function rowContent(content: string): {
               ? paraSlip(unread)
               : cells.some((c) => c.strayFill)
                 ? FILL_SLIP
-                : cellLook === null
-                  ? null
-                  : cellLookSlip(cellLook),
-  };
-}
-
-/** Look words in a cell's [ ] that a cell paragraph does not take: refused, not written into the cell as text. */
-function cellLookSlip(words: string): Slip {
-  const all = words.split(" · ");
-  const face = all.filter((w) => isFaceWord(w) && !spacingWord(w, {}));
-  const every = all
-    .filter((w) => !isAlignWord(w) && spacingWord(w, {}) && !face.includes(w))
-    .map((w) => `cells ${w}`)
-    .join(" · ");
-  const faced =
-    face.length === 0 ? "" : ` A face goes on the words it marks, as [words]{${face.join(" · ")}}.`;
-  const spaced =
-    every === ""
-      ? ""
-      : ` To space or rule every cell's paragraph, write [${every}] on the table's ⟦table⟧ line.`;
-  return {
-    code: "line_unparsed",
-    said: `[${words}] in a cell is not written: a cell's [ ] takes its fill, as [shaded RRGGBB], and its paragraph's alignment, its space as [6 pt before · 6 pt after · line 1.15], indent and tab stops, and its words' language, as [lang es-ES].${faced}${spaced} Or write \\[ for the sign itself.`,
-    instead: null,
+                : null,
+    left: [...new Set(cells.flatMap((c) => c.left))],
   };
 }
 
@@ -348,24 +330,28 @@ function lookAfterMarker(
   const m = lineLead(text);
   const words = leadWords(m?.[1] ?? "");
   const look = (w: string): boolean =>
-    isParaLookWord(w) || isAlignWord(w) || isLangWord(w) || spacingWord(w, {});
+    isParaLookWord(w) || isAlignWord(w) || isLangWord(w) || isMarkWord(w) || spacingWord(w, {});
   return m !== null && words.every(look) ? { words, rest: text.slice(m[0].length + 1) } : null;
 }
 
-/** A line's content after its anchor, or a new line's whole text: a block, a row, or for an anchored line a fixed line. */
+/**
+ * A line's content after its anchor, or a new line's whole text: a block, a row, or for an anchored line a fixed line.
+ * `styled`: the words bold, italic and underlined the file has for styles, which mark no words.
+ */
 export function readContent(
   content: string,
   anchored: boolean,
-): { readonly content: Content | null; readonly slip: Slip | null } {
+  styled: Styled = new Set(),
+): Read {
   const indent = NESTED.exec(content)?.[0].length ?? 0;
   const unindented = content.slice(indent);
   const nested =
-    indent === 0 ? null : nestedRead(unindented, readContent(unindented, anchored));
+    indent === 0 ? null : nestedRead(unindented, readContent(unindented, anchored, styled));
   if (nested !== null) return nested;
-  if (content.startsWith("| ")) return rowContent(content);
+  if (content.startsWith("| ")) return rowContent(content, styled);
   const lead = rowLead(content);
   if (lead !== null)
-    return lead.slip !== null ? lead : withHeight(rowContent(lead.rest), lead.height);
+    return lead.slip !== null ? lead : withHeight(rowContent(lead.rest, styled), lead.height);
   const fixed = fixedOf(content, anchored);
   if (fixed !== null) {
     const odd = fixed.k === "fixed" ? fixed.meta?.find(unreadHeightWord) : undefined;
@@ -377,7 +363,18 @@ export function readContent(
   const text = parseInline(breaksOf(rest), true);
   const odd = meta.find(unread);
   const slip = textSlip(text) ?? (odd === undefined ? null : paraSlip(odd));
-  return { content: { k: "block", meta, marker, label, text: text.tokens }, slip };
+  // On a line with no words, bold marks nothing: it stays in the [ ], for the save to refuse.
+  const marks = text.tokens.length === 0 ? [] : meta.filter((w) => isMarkWord(w) && !styled.has(w));
+  return {
+    content: {
+      k: "block",
+      meta: meta.filter((w) => !marks.includes(w)),
+      marker,
+      label,
+      text: inLook(text.tokens, wordLook(marks)),
+    },
+    slip,
+  };
 }
 
 /** A block line's [ ] words, marker and ⟨label⟩, and `rest`, its words after them. */
@@ -413,7 +410,7 @@ export function blockLead(content: string): {
  * that [ ], as a body line's [ ] holds its style and look; the style a header's or footer's lines take (Header, Footer)
  * changes nothing and is read as no word. A sign typed as text is escaped, \[, so it starts no [ ].
  */
-export function readPlaced(content: string, anchored: boolean): ReturnType<typeof readContent> {
+export function readPlaced(content: string, anchored: boolean, styled?: Styled): Read {
   const words: string[] = [];
   let rest = content;
   for (let m = lineLead(rest); m !== null; m = lineLead(rest)) {
@@ -422,7 +419,7 @@ export function readPlaced(content: string, anchored: boolean): ReturnType<typeo
   }
   const own = /footer/u.test(words[1] ?? "") ? "footer" : "header";
   const kept = words.filter((w, i) => i < 2 || w.toLowerCase() !== own);
-  return readContent(kept.length === 0 ? content : `[${kept.join(" · ")}] ${rest}`, anchored);
+  return readContent(kept.length === 0 ? content : `[${kept.join(" · ")}] ${rest}`, anchored, styled);
 }
 
 /** What a line's words get wrong: a sign opened and never closed, a span's look no save sets, or a bare ¶. */

@@ -62,7 +62,7 @@ const putBack = (notes: readonly FolderNote[], lineOf: LineOfAnchor): Restored[]
  * agent's own words that it put back, or, where it wrote nothing at all, any line it put back.
  */
 export function leftOut(r: SaveReport, lineOf: LineOfAnchor): boolean {
-  if (r.outcome === "refused" || r.notes.some((n) => n.note === "link_left")) return true;
+  if (r.outcome === "refused" || r.notes.some((n) => n.note === "part_left")) return true;
   const back = putBack(r.notes, lineOf);
   if (back.some((n) => n.was === null || n.wrote !== undefined)) return true;
   return r.changes === 0 && (back.length > 0 || r.notes.some((n) => n.note === "table_counted"));
@@ -88,7 +88,7 @@ export const restored = (
   lineOf: LineOfAnchor,
   nowOf: NowOf,
 ): FolderProblem[] => [
-  ...notes.flatMap((n) => (n.note === "link_left" ? [unwritten(n.at, n.said)] : [])),
+  ...notes.flatMap((n) => (n.note === "part_left" ? [unwritten(n.at, n.said)] : [])),
   ...putBack(notes, lineOf).map((n) => {
     const now = n.was === null ? null : nowOf(n.was);
     return unwritten(now?.at ?? n.at, restoredText(n.was, n.wrote, now?.line));

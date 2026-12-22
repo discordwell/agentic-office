@@ -178,7 +178,7 @@ export function checkedLinks(
             lineText(base),
           ),
         );
-      else out.notes.push({ note: "link_left", at: l.at, said: s });
+      else out.notes.push({ note: "part_left", at: l.at, said: s });
     return line;
   };
   const files = new Set([...view.files.values()].flat().map((f) => f.path));

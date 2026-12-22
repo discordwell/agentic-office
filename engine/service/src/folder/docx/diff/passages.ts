@@ -7,7 +7,7 @@ import type { InlineToken } from "@agentic-office/contracts";
 import type { FolderLine, FolderNote, LineAt } from "@agentic-office/contracts/folder";
 import { countried, isLangWord, tokensMatchText } from "@agentic-office/contracts/marks";
 import { languageOfProse, languageOfWords, leansTo } from "../../../core/index.ts";
-import { inLanguage } from "../parse/language.ts";
+import { inLook } from "../parse/word-look.ts";
 import { isPropertiesLine, readProperties } from "../render/properties.ts";
 import { isBody, type BaseView } from "./base.ts";
 import { likeness } from "./cells.ts";
@@ -188,7 +188,7 @@ export function markPassages(
     if (l.kind === "row") {
       const cells = l.cells.map((cell, k) => {
         const tag = tags.get(lineKey(l.at, k));
-        return tag === undefined ? cell : cell.map((p) => inLanguage(p, tag));
+        return tag === undefined ? cell : cell.map((p) => inLook(p, { look: { lang: tag }, marks: [] }));
       });
       return { ...l, cells };
     }

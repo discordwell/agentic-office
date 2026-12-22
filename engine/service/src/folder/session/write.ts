@@ -79,7 +79,7 @@ async function trial(
     };
     const r = await trialOf(facts, placedOf(plan, k.draft));
     for (const x of r.done) done[i]?.add(doneKey(k.read.changes[x.change], x.op));
-    left[i]?.push(...r.left.map((l) => ({ note: "link_left" as const, ...l })));
+    left[i]?.push(...r.left.map((l) => ({ note: "part_left" as const, ...l })));
     more ||= r.done.length > 0;
     found.push(r.problems);
   }

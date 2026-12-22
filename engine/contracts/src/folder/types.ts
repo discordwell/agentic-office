@@ -462,8 +462,11 @@ export type FolderNote =
     }
   /** The line of a style lines of the file have, taken out of styles.md: written again (diff/styles.ts). */
   | { readonly note: "style_line_back"; readonly at: LineAt; readonly style: string }
-  /** A link the save did not write, though it wrote the rest of its line: why, and what to write (diff/link-check.ts). */
-  | { readonly note: "link_left"; readonly at: LineAt; readonly said: string }
+  /**
+   * What a line asks for that the save left out, though it wrote the rest of the line, as a link (diff/link-check.ts) or
+   * a word of a cell's [ ] (parse/cell.ts): why, and what to write.
+   */
+  | { readonly note: "part_left"; readonly at: LineAt; readonly said: string }
   /** A cell's look that went with its new words, as its table colours them, or did not: what it is (diff/states.ts). */
   | {
       readonly note: "state_look";
@@ -643,7 +646,7 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
     to: z.exactOptional(z.array(z.string())),
   }),
   z.strictObject({ note: z.literal("style_line_back"), at: LineAtSchema, style: z.string() }),
-  z.strictObject({ note: z.literal("link_left"), at: LineAtSchema, said: z.string() }),
+  z.strictObject({ note: z.literal("part_left"), at: LineAtSchema, said: z.string() }),
   z.strictObject({
     note: z.literal("state_look"),
     at: LineAtSchema,

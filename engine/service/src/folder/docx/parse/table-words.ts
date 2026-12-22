@@ -4,7 +4,7 @@
 import { gutterOf, HEIGHT_FORMS, heightOf, widthsOf } from "@agentic-office/contracts/marks";
 import type { RowHeight } from "@agentic-office/types";
 import { spacingWord } from "../diff/styles.ts";
-import type { Content, Slip } from "./line.ts";
+import type { Read, Slip } from "./line.ts";
 
 /** The words of a table's look the guide and an old table's line show, besides its widths, rows, gutter and cells. */
 export const TABLE_LOOK = {
@@ -104,10 +104,7 @@ export function rowLead(
 }
 
 /** A row's content with the height its line's [ ] gives it. */
-export function withHeight(
-  read: { readonly content: Content | null; readonly slip: Slip | null },
-  height: RowHeight,
-): { readonly content: Content | null; readonly slip: Slip | null } {
+export function withHeight(read: Read, height: RowHeight): Read {
   const c = read.content;
-  return c?.k === "row" ? { content: { ...c, height }, slip: read.slip } : read;
+  return c?.k === "row" ? { ...read, content: { ...c, height } } : read;
 }

@@ -108,7 +108,7 @@ function restoredLines(notes: readonly FolderNote[]): Line[] {
   return notes.flatMap((n) =>
     n.note === "attach_restored"
       ? [keep(`note: ${lineRef(n.at)}: ${restoredText(n.was, n.wrote)}`)]
-      : n.note === "link_left"
+      : n.note === "part_left"
         ? [keep(`note: ${lineRef(n.at)}: ${n.said}`)]
         : [],
   );
@@ -116,7 +116,7 @@ function restoredLines(notes: readonly FolderNote[]): Line[] {
 
 /** What a note with a text of its own, or of its kind, says of its line. */
 function phraseOf(
-  n: Exclude<FolderNote, { note: "folded" | "marks_given" | "attach_restored" | "link_left" }>,
+  n: Exclude<FolderNote, { note: "folded" | "marks_given" | "attach_restored" | "part_left" }>,
 ): string {
   if (n.note === "table_counted") return tableCountedText(n.words);
   if (n.note === "label_computed") return labelComputedText(n.typed, n.now);
@@ -141,7 +141,7 @@ function noteLine(notes: readonly FolderNote[]): Line[] {
       n.note !== "folded" &&
       n.note !== "marks_given" &&
       n.note !== "attach_restored" &&
-      n.note !== "link_left"
+      n.note !== "part_left"
     )
       phrases.push(`${lineRef(n.at)}: ${phraseOf(n)}`);
   return phrases.length === 0 ? [] : [keep(`notes: ${phrases.join("; ")}`)];

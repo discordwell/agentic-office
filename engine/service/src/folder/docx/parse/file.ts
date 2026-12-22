@@ -19,6 +19,7 @@ import {
   readContent,
   readPlaced,
   type Content,
+  type Read,
   type Slip,
 } from "./line.ts";
 import { RunOns } from "./joined.ts";
@@ -27,6 +28,7 @@ import { alignedRow, ruledTables, type RuledTables } from "./ruled-table.ts";
 import { spansJoined } from "./spans.ts";
 import { tagsJoined } from "./tag-alone.ts";
 import { isTableLook, ROW_LEAD } from "./table-words.ts";
+import { styledIn, type Styled } from "./word-look.ts";
 
 export interface FolderParse {
   readonly lines: readonly FolderLine[];
@@ -115,12 +117,13 @@ class Reader {
   private ruled: Omit<RuledTables, "text"> = { columns: new Map(), under: new Set() };
   /** The file's anchors, its cell paragraphs' too. */
   private everyAnchor: ReadonlySet<AnchorId> = new Set();
+  private styled: Styled = new Set();
   private readonly path: string;
-  private readonly read: (content: string, anchored: boolean) => ReturnType<typeof readContent>;
+  private readonly read: (content: string, anchored: boolean, styled: Styled) => Read;
 
   constructor(
     path: string,
-    read: (content: string, anchored: boolean) => ReturnType<typeof readContent>,
+    read: (content: string, anchored: boolean, styled: Styled) => Read,
   ) {
     this.path = path;
     this.read = read;
@@ -132,6 +135,7 @@ class Reader {
     const { text, ...ruled } = ruledTables(typed);
     this.ruled = ruled;
     this.everyAnchor = new Set([...issued, ...cellAnchorsIn(was)]);
+    this.styled = styledIn(was);
     const runOns = new RunOns(was, text);
     const physical = text.split("\n");
     if (physical.at(-1) === "") physical.pop();
@@ -181,8 +185,10 @@ class Reader {
     const tabs = p.content.split("\t").length - 1;
     if (tabs > 0)
       this.notes.push({ note: "folded", at: p.at, count: tabs, kinds: ["space"], tabs: true });
-    const { content, slip } = this.read(p.content.replaceAll("\t", "⇥"), p.anchor !== "new");
+    const folded = p.content.replaceAll("\t", "⇥");
+    const { content, slip, left = [] } = this.read(folded, p.anchor !== "new", this.styled);
     if (slip !== null) this.problems.push(problem(slip, p.at, p.wrote));
+    else for (const said of left) this.notes.push({ note: "part_left", at: p.at, said });
     this.owner = p.anchor === "new" ? null : p.anchor;
     if (content === null) return;
     const row = alignedRow(content, this.ruled.columns.get(p.at.line), p.anchor !== "new");
@@ -249,7 +255,7 @@ const NOTE_LOOK_SLIP: Slip = {
 const NOTE_LINE = /^(?:\[([^\]^][^\]]*)\] )?\[\^(e?)([0-9]+)\](:| |$)/u;
 
 /** notes.md's line: [^n]: and the note's first paragraph after its own number, or [^n] and a later paragraph. */
-export function readNote(content: string): ReturnType<typeof readContent> {
+export function readNote(content: string): Read {
   const m = NOTE_LINE.exec(content);
   if (m === null) {
     const said = "A line of notes.md starts with its note's [^n].";
