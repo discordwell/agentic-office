@@ -10,7 +10,7 @@
 import { spawn } from "node:child_process";
 import { closeSync, existsSync } from "node:fs";
 import { isSea } from "node:sea";
-import { doing } from "@agentic-office/service/ao";
+import { doing, progress } from "@agentic-office/service/ao";
 import { CHECK_VAR, checkApart } from "./check/apart.ts";
 import { checkIn, namedBy, opensIn, runAo } from "./cli.ts";
 import { endedMark } from "./ended.ts";
@@ -315,6 +315,9 @@ async function afterEarlier(
 ): Promise<Said> {
   const before = await earlier(file, limit);
   if (before?.going === true) return before.said;
+  // The receipt is given once, so it is said before the command's own work, in which a shell may end the command. An
+  // open prints it with what it opens, whose length it counts in.
+  const toldFirst = before !== null && verb !== "open" && progress(wentOnLines(before.said).join("\n"));
   const now =
     verb === "save"
       ? await goingSave(args, file, env, limit)
@@ -322,7 +325,7 @@ async function afterEarlier(
   if (before === null) return now;
   // A record cut short tells of a save long gone: a save answers for it, and any other verb for its own work alone.
   const exit = before.stale && verb !== "save" ? now.exit : Math.max(before.said.exit, now.exit);
-  return above(wentOnLines(before.said), now, exit as Said["exit"]);
+  return above(toldFirst ? [] : wentOnLines(before.said), now, exit as Said["exit"]);
 }
 
 /** A call's answer after the receipt of the save an earlier call left going, which ended in this call. */

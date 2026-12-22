@@ -38,8 +38,12 @@ export async function heard<T>(say: (line: string) => void, run: () => Promise<T
   }
 }
 
-/** Says `line` now. */
-export const progress = (line: string): void => hearing.getStore()?.say(line);
+/** Says `line` now; false where nobody hears it. */
+export function progress(line: string): boolean {
+  const h = hearing.getStore();
+  h?.say(line);
+  return h !== undefined;
+}
 
 /**
  * What the command does from now on, said where it has run long. The kernel's work holds the thread, so no timer runs
