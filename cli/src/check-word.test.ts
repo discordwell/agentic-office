@@ -214,6 +214,23 @@ editStyles(file, (xml) => xml.replace('<w:sz w:val="22"/>', `<w:sz w:val="${size
     ]);
   });
 
+  it("takes a new typeface of most styles in use for a wish, and names the headings it passed over", async () => {
+    const styled = (faces: Readonly<Record<string, string>>): string => {
+      const body = [["Lettings", "Part"], ["The orchard is let by the season to one grower.", "Terms"], ["Water", "Clause"], ["The pump is shared.", "Terms"], ["Keep the tap shut.", "Aside"], ["Gates", "Clause"], ["The gate is locked at dusk.", "Terms"]] as const;
+      const file = wordFile("Lettings.docx", body.map(([text, style]) => para(text, style)).join(""));
+      const level: Readonly<Record<string, string>> = { Part: '<w:pPr><w:outlineLvl w:val="0"/></w:pPr>', Clause: '<w:pPr><w:outlineLvl w:val="1"/></w:pPr>' };
+      withStyles(file, ["Part", "Clause", "Terms", "Aside"].map((s) => `<w:style w:type="paragraph" w:styleId="${s}"><w:name w:val="${s}"/>${level[s] ?? ""}<w:rPr><w:rFonts w:ascii="${faces[s]}" w:hAnsi="${faces[s]}"/><w:sz w:val="22"/></w:rPr></w:style>`).join(""));
+      return file;
+    };
+    const all = (face: string): Record<string, string> => ({ Part: face, Clause: face, Terms: face, Aside: face });
+    const old = styled(all("Calibri"));
+    expect(await findings(styled(all("Georgia")), old)).toEqual([]);
+    expect(await findings(styled({ ...all("Calibri"), Terms: "Georgia" }), old)).toEqual([expect.stringContaining('the style "Terms" (Calibri 11 before, Georgia 11 now)')]);
+    expect(await findings(styled({ ...all("Georgia"), Clause: "Calibri" }), old)).toEqual([
+      '- the text: 2 headings keep Calibri, where the rest of the text is in Georgia now: "Water", "Gates". Give them Georgia too, or say in your reply that they stay.',
+    ]);
+  });
+
   it("says so in one line where nothing is wrong, and names a file it cannot take", async () => {
     const old = wordFile("Lettings.docx", OPENING + RENTS + CLOSING);
     const now = wordFile("Lettings.docx", OPENING + RENTS + CLOSING + para("Ladders are kept in the barn."));

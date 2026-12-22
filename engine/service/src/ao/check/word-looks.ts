@@ -4,6 +4,7 @@
 import { effectiveProps, paragraphStyleName, styledProps, type StyleSheet } from "../../core/index.ts";
 import { cut, listed, type Finding } from "./things.ts";
 import type { TextPara, ParaPairs, WordRead } from "./word-read.ts";
+import { passedOver, restyled } from "./word-whole.ts";
 import { keptWords, lookOf, wordsOf, type Look, type Word } from "./word-words.ts";
 
 /** Paragraphs longer than this are not laid side by side word by word. */
@@ -153,11 +154,14 @@ const styleLook = (sheet: StyleSheet, id: string | null): Look => {
 /** Text of this size, in points, is large print, which nobody sets by the way. */
 const LARGE = 14;
 
-/** The styles that show otherwise now, with the paragraphs nobody wrote anew that show it. */
-function changedStyles(was: WordRead, now: WordRead, all: readonly Side[]): Finding[] {
+/**
+ * The styles that show otherwise now, with the paragraphs nobody wrote anew that show it. Where most styles in use
+ * changed alike, the whole text was to change.
+ */
+function changedStyles(was: WordRead, now: WordRead, same: readonly Side[]): Finding[] {
+  if (restyled(same).length > 0) return [];
   const [a, b] = [was.view.wdoc.sheet, now.view.wdoc.sheet];
   const first = (words: readonly Word[]): string => (words[0] === undefined ? "" : typeOf(words[0].look));
-  const same = all.filter((s) => s.from.words === s.to.words && s.from.para.styleId === s.to.para.styleId);
   const [body, own] = [styleLook(a, null), styleLook(b, null)];
   if (own.font === body.font && own.size > body.size && own.size >= LARGE) return [];
   const looks = [...Map.groupBy(same, (s) => s.from.para.styleId)].flatMap(([id, ss]) => {
@@ -203,5 +207,6 @@ function plainNow(pairs: ParaPairs): Finding[] {
 
 export function lookFindings(was: WordRead, now: WordRead, pairs: ParaPairs): Finding[] {
   const all = sides(pairs);
-  return [...plainNow(pairs), ...lostMarks(all), ...strangeWords(all), ...strangeParas(was, pairs), ...changedStyles(was, now, all)];
+  const same = all.filter((s) => s.from.words === s.to.words && s.from.para.styleId === s.to.para.styleId);
+  return [...plainNow(pairs), ...lostMarks(all), ...strangeWords(all), ...strangeParas(was, pairs), ...changedStyles(was, now, same), ...passedOver(same)];
 }
