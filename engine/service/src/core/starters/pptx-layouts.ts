@@ -1,9 +1,8 @@
-// The deck starter's nine layouts, drawn for one theme: the cover and the section slide in the theme's treatment
-// (pptx-cover.ts), six content layouts whose titles share one top-anchored box and one mark,
-// and a dark closing layout whose content area takes pieces (ours on a white one). The placeholders' places differ by
-// theme only on the cover and the section slide, so every theme's layouts carry the same names (pml/names.ts): a short
-// text below a content placeholder is its "takeaway", and the cover's short line above its title, in spaced capitals,
-// is its "kicker".
+// The deck starter's ten layouts, drawn for one theme: the cover and the section slide in the theme's treatment
+// (pptx-cover.ts), six content layouts whose titles share one top-anchored box and one mark, and an agenda and a dark
+// closing layout with the title down the left. The placeholders' places differ by theme only on the cover and the
+// section slide, so every theme's layouts carry the same names (pml/names.ts): a short text below a content placeholder
+// is its "takeaway", and the cover's short line above its title, in spaced capitals, is its "kicker".
 // USES says what each layout is for, and a read of a deck whose theme is a starter's prints it.
 import {
   artXml,
@@ -22,6 +21,7 @@ import {
   plain,
   PML_NS,
   SIDE,
+  SLIDE_H,
   SLIDE_W,
   TITLE,
   TREE_HEAD,
@@ -38,14 +38,20 @@ export const USES: Readonly<Record<string, string>> = {
   "Title Slide":
     "the cover: a kicker line (the organisation and the occasion), the title, then who presents",
   "Title and Content": "one idea: bullets, a table, a chart or a row of cards",
+  Agenda: "what the talk covers: a numbered line, or a card in a column, a part",
   "Section Header": "a divider that names the next part",
   "Two Content": "two things side by side: a comparison, or words beside a chart",
   "Content and Takeaway": "a table, a chart or cards, with the one line to remember under it",
   "Big Number": "one figure that makes the point, and what it means under it",
   "Title Only": "a title over shapes or a picture you place",
   Blank: "a picture or a diagram across the whole slide",
-  Closing: "the last slide, dark: the ask or the decision, its pieces in the content area",
+  Closing: "the last slide, dark: the ask or the decision, a numbered line or a card each",
 };
+
+/** One large figure and under it what it means, light on a dark block as wide as the content. */
+const FIGURE_BLOCK: StarterBox = box(0.6, 1.85, FULL, 4.5);
+const FIGURE = inches(1.0, 1.95, 11.3, 2.75);
+const MEANING = inches(1.0, 4.72, 9.2, 1.35);
 
 const HALF = (FULL - Math.round(0.4 * IN)) / 2;
 const contentPh = (id: number, idx: number, b: StarterBox, ph = `idx="${idx}"`): StarterPh => ({
@@ -79,11 +85,12 @@ const content = (
   name: string,
   type: string,
   pieces: readonly StarterPh[],
+  art: readonly string[] = [],
 ): StarterLayout => ({
   name,
   type,
   background: null,
-  art: [markArt(t)],
+  art: [markArt(t), ...art],
   pieces: [
     t.mark === "underline" ? titlePh(ON_RULE, "", 'type="title"', "b") : titlePh(),
     ...pieces,
@@ -91,32 +98,67 @@ const content = (
   ],
 });
 
-/** Light text on the closing layout's dark field: its title and content levels take bg1, its footers bg2. */
-const light = (levels: number, mark = ""): string =>
+/**
+ * Light text on a dark field: a title's and a content's levels take bg1. `first` and `size`: the first level's own
+ * spacing and size.
+ */
+const light = (levels: number, mark = "", first = "", size = ""): string =>
   Array.from(
     { length: levels },
-    (_, i) => `<a:lvl${i + 1}pPr>${mark}<a:defRPr>${fill("bg1")}</a:defRPr></a:lvl${i + 1}pPr>`,
+    (_, i) =>
+      `<a:lvl${i + 1}pPr>${i === 0 ? first : ""}${mark}<a:defRPr${i === 0 ? size : ""}>${fill("bg1")}</a:defRPr></a:lvl${i + 1}pPr>`,
   ).join("");
 
 /** WCAG 2's least contrast for large text, as the marks of 18 pt lines and more are. */
 const MARK_SHOWS = 3;
 
-/** The list marks' colour on the dark field, where the master's accent1 is lost: accent2 where it shows, else bg1. */
-function darkMark(t: DeckThemeSpec): string {
+/** What stands out on the dark field, where the master's accent1 is lost: accent2 where it shows there, else bg1. */
+function onDark(t: DeckThemeSpec): string {
   const rgb = new Map(t.colors);
   const shows = contrast(rgb.get("accent2") ?? "", rgb.get("dk2") ?? "") >= MARK_SHOWS;
-  return markClr(shows ? "accent2" : "bg1");
+  return shows ? "accent2" : "bg1";
 }
 
-/** The closing layout: the title and the content area of a content slide on the dark colour, a rule above the title. */
+/**
+ * The agenda and the closing slide: the title down the left and the content beside it, both about one middle line, so
+ * that two lines or six stand as placed there. The agenda's title is on a dark column, the closing slide is all dark.
+ */
+const COLUMN = Math.round(4.6 * IN);
+const BESIDE: StarterBox = { ...box(5.3, 0.9, SLIDE_W - Math.round(5.3 * IN) - SIDE, 5.65) };
+const COLUMN_TITLE: StarterBox = inches(0.6, 1.25, 3.6, 4.95);
+const COLUMN_RULE = inches(0.6, 1.0, 0.6, 0.06);
+/** The levels of a list with room to itself: 24 pt lines well apart, the deeper ones as elsewhere. */
+const APART = '<a:spcBef><a:spcPts val="2000"/></a:spcBef>';
+
+const agenda = (t: DeckThemeSpec, footer: string | null): StarterLayout => ({
+  name: "Agenda",
+  type: "cust",
+  background: null,
+  art: [
+    artXml(20, "Title Column", { x: 0, y: 0, w: COLUMN, h: SLIDE_H }, "tx2"),
+    artXml(21, "Title Mark", COLUMN_RULE, "accent2"),
+  ],
+  pieces: [
+    titlePh(COLUMN_TITLE, light(1)),
+    { ...contentPh(3, 1, BESIDE), anchor: "ctr", lst: `<a:lvl1pPr>${APART}</a:lvl1pPr>` },
+    ...footerPhs(10, footer).map((p) =>
+      p.ph.includes('"ftr"') ? { ...p, box: { ...p.box, x: BESIDE.x, w: Math.round(3.5 * IN) } } : p,
+    ),
+  ],
+});
+
 const closing = (t: DeckThemeSpec, footer: string | null): StarterLayout => ({
   name: "Closing",
   type: "cust",
   background: "tx2",
-  art: [artXml(20, "Title Mark", RULE, "accent2")],
+  art: [artXml(20, "Title Mark", inches(4.7, 2.0, 0.05, 3.45), onDark(t))],
   pieces: [
-    titlePh(TITLE, light(1)),
-    { ...contentPh(3, 1, BODY), lst: light(9, darkMark(t)) },
+    titlePh({ ...BESIDE, x: SIDE, w: COLUMN_TITLE.w }, light(1), 'type="title"', "ctr"),
+    {
+      ...contentPh(3, 1, BESIDE),
+      anchor: "ctr",
+      lst: light(9, markClr(onDark(t)), APART, ' sz="2800"'),
+    },
     ...footerPhs(10, footer, "bg2"),
   ],
 });
@@ -124,13 +166,14 @@ const closing = (t: DeckThemeSpec, footer: string | null): StarterLayout => ({
 const takeaway = (at: StarterBox, look: RunLook): StarterPh =>
   textPh(4, 'type="body" sz="quarter" idx="2"', at, plain(look));
 
-/** The nine layouts, in the master's order. Their names are the ones deck.slides' `add` takes. */
+/** The ten layouts, in the master's order. Their names are the ones deck.slides' `add` takes. */
 export function layoutsOf(t: DeckThemeSpec, footer: string | null): StarterLayout[] {
   const right = { ...box(0.6, CONTENT_Y, HALF, CONTENT_H), x: SIDE + HALF + Math.round(0.4 * IN) };
-  const figure = plain({ size: 8800, slot: "accent1", font: "+mj", bold: true });
+  const figure = plain({ size: 9600, slot: onDark(t), font: "+mj", bold: true });
   return [
     coverLayout(t, false),
     content(t, footer, "Title and Content", "obj", [contentPh(3, 1, BODY)]),
+    agenda(t, footer),
     coverLayout(t, true),
     content(t, footer, "Two Content", "twoObj", [
       contentPh(3, 1, box(0.6, CONTENT_Y, HALF, CONTENT_H), 'sz="half" idx="1"'),
@@ -149,10 +192,17 @@ export function layoutsOf(t: DeckThemeSpec, footer: string | null): StarterLayou
         band: "bg2",
       },
     ]),
-    content(t, footer, "Big Number", "cust", [
-      textPh(3, 'type="body" idx="1"', box(0.6, 1.8, FULL, 2.4), figure, "b"),
-      takeaway(box(0.6, 4.3, FULL, 1.1), { size: 2400, slot: "tx1", font: "+mn" }),
-    ]),
+    content(
+      t,
+      footer,
+      "Big Number",
+      "cust",
+      [
+        textPh(3, 'type="body" idx="1"', FIGURE, figure, "b"),
+        takeaway(MEANING, { size: 2400, slot: "bg1", font: "+mn" }),
+      ],
+      [artXml(21, "Figure Block", FIGURE_BLOCK, "tx2")],
+    ),
     content(t, footer, "Title Only", "titleOnly", []),
     { name: "Blank", type: "blank", background: null, art: [], pieces: [] },
     closing(t, footer),

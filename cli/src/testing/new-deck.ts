@@ -40,7 +40,7 @@ export const slideXml = (file: string, n: number): string =>
 
 /** The layout named `name` of a deck ao new made. */
 export function layoutNamed(file: string, name: string): string {
-  for (let k = 1; k <= 9; k++) {
+  for (let k = 1; k <= 10; k++) {
     const xml = partOf(file, `/ppt/slideLayouts/slideLayout${k}.xml`);
     if (xml.includes(`<p:cSld name="${name}">`)) return xml;
   }

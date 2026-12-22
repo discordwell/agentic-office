@@ -31,7 +31,7 @@ export const titlePh = (
   b: StarterBox = TITLE,
   lst = "",
   ph = 'type="title"',
-  anchor: "t" | "b" = "t",
+  anchor: "t" | "b" | "ctr" = "t",
 ): StarterPh => ({
   id: 2,
   name: "Title 1",
