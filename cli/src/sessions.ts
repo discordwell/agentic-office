@@ -1,9 +1,9 @@
 // The documents each Claude Code session worked on, so its Stop hook asks about those alone. Claude Code exports the
 // session's id to every command as CLAUDE_CODE_SESSION_ID and gives it to the Stop hook as session_id. ao open, new,
-// save and undo add their file to that session's record in ao's folder, and a close takes it out; a command with no
-// session (ao run by hand) records nothing, and so holds no session. The hook starts no ao for a session with no
-// record (plugin/hooks/stop.sh), so the record goes with its last file.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+// save and undo add their file to that session's record in ao's folder, where it stays once closed (dates-given.ts reads
+// it); a command with no session (ao run by hand) records nothing, and so holds no session. The hook reads the record
+// itself, a path a line, and starts no ao while none of its files has a folder (plugin/hooks/stop.sh).
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { aoData, aoFolders } from "../build/assets.ts";
 
@@ -35,24 +35,6 @@ export function noteSession(file: string, env: NodeJS.ProcessEnv): void {
     appendFileSync(path, `${abs}\n`);
   } catch {
     // No folder of ao's can be written: the session's stop is not held for this file.
-  }
-}
-
-/** Takes `file`, closed now, out of the record of the command's session; the last one takes the record with it. */
-export function closedInSession(file: string, env: NodeJS.ProcessEnv): void {
-  const id = sessionId(env["CLAUDE_CODE_SESSION_ID"]);
-  if (id === null) return;
-  const abs = resolve(file);
-  for (const path of aoFolders(env).map((d) => recordIn(d, id))) {
-    const files = filesIn(path);
-    if (!files.includes(abs)) continue;
-    const left = files.filter((f) => f !== abs);
-    try {
-      if (left.length === 0) rmSync(path);
-      else writeFileSync(path, left.map((f) => `${f}\n`).join(""));
-    } catch {
-      // A record that cannot be written keeps the file, whose folder is gone: it holds nothing.
-    }
   }
 }
 

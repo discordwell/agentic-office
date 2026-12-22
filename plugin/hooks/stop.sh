@@ -7,11 +7,15 @@
 input=$(cat)
 session=$(printf '%s' "$input" | sed -n 's/.*"session_id" *: *"\([^"]*\)".*/\1/p' | head -n 1)
 [ -n "$session" ] || exit 0
-# A session with documents open has a record in one of ao's folders (cli/src/sessions.ts); with none, ao is not started.
+# A session's documents are listed, a path a line, in one of ao's folders (cli/src/sessions.ts), each with its folder
+# beside it while it is open: with none open, ao is not started.
 cache=${XDG_CACHE_HOME:-${HOME:+$HOME/.cache}}
 open=
 for d in "${AO_DATA:-}" "${CLAUDE_PLUGIN_DATA:-}" "${cache:+$cache/agentic-office}" "${TMPDIR:-/tmp}/agentic-office-$(id -u)"; do
-  if [ -n "$d" ] && [ -f "$d/sessions/$session.txt" ]; then open=yes; fi
+  [ -n "$d" ] && [ -f "$d/sessions/$session.txt" ] || continue
+  while IFS= read -r file; do
+    if [ -d "$file.ao" ]; then open=yes; fi
+  done < "$d/sessions/$session.txt"
 done
 [ -n "$open" ] || exit 0
 only=

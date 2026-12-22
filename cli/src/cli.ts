@@ -27,7 +27,7 @@ import { aoNew } from "./new.ts";
 import { withAccess } from "./no-access.ts";
 import { aoPending } from "./pending.ts";
 import { savedWhole } from "./save-whole.ts";
-import { closedInSession, noteSession, sessionId } from "./sessions.ts";
+import { noteSession, sessionId } from "./sessions.ts";
 import { documentOf, pathsOf, StateDamaged } from "@agentic-office/host/state";
 import type { PathAt } from "./shell-folder.ts";
 import { twinOpen } from "./twin.ts";
@@ -283,7 +283,7 @@ async function onStore(
   env: NodeJS.ProcessEnv,
   anew: boolean,
 ): Promise<Said> {
-  const { file: abs, folder, state } = pathsOf(file);
+  const { file: abs, state } = pathsOf(file);
   const start = performance.now();
   let said: Said;
   if (WORKS.has(verb)) noteSession(abs, env);
@@ -301,7 +301,6 @@ async function onStore(
     if (!(error instanceof Error && ANSWERED.some((known) => error instanceof known))) throw error;
     said = { exit: 1, text: error.message };
   }
-  if (!existsSync(folder)) closedInSession(abs, env);
   const ms = Math.round(performance.now() - start);
   await aoHost().done({ verb, format: formatOf(file), exit: said.exit, ms });
   return ended === null ? said : { ...said, text: `${ended}\n\n${said.text}` };

@@ -1,8 +1,8 @@
 // The plugin's Stop hook, with a stand-in for ao: Claude Code's Stop input goes in on standard input, and the hook
 // blocks the stop (exit 2, its reason on standard error) while ao pending names a document of the session, by its id,
 // asks only for saves that run once a hook has already blocked the turn (stop_hook_active), and lets the turn end when
-// nothing is pending or ao cannot run. It starts no ao for a session with no record of documents (sessions.ts), so each
-// test of what ao answers gives the session one.
+// nothing is pending or ao cannot run. It starts no ao for a session with no document open (sessions.ts), so each test
+// of what ao answers gives the session one.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -23,10 +23,11 @@ const HOOK = join(import.meta.dirname, "../../plugin/hooks/stop.sh");
 let root = "";
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-/** The record of the documents session "s" worked on, in one of ao's folders. */
+/** The record of the documents session "s" worked on, in one of ao's folders, the second of them open. */
 function worked(data: string): void {
   mkdirSync(join(data, "sessions"), { recursive: true });
-  writeFileSync(join(data, "sessions/s.txt"), "/work/papers/Plan.pptx\n");
+  mkdirSync(join(root, "Spring plan.pptx.ao"));
+  writeFileSync(join(data, "sessions/s.txt"), `${join(root, "Closed.pptx")}\n${join(root, "Spring plan.pptx")}\n`);
 }
 
 /** The hook in a plugin whose ao answers `pending` with `exit` and `text`, and writes the arguments it was given. */
@@ -56,11 +57,18 @@ function stop(hook: string, active: boolean): { exit: number | null; err: string
 }
 
 describe("the plugin's Stop hook", () => {
-  it("starts no ao, and lets the turn end, for a session that has no document open", () => {
+  it("starts no ao, and lets the turn end, for a session that opened no document or closed each it opened", () => {
     const p = plugin(1, "ao is saving Plan.pptx in process 7: wait for it");
-    rmSync(join(root, "data/sessions/s.txt"));
-    writeFileSync(join(root, "data/sessions/another.txt"), "/work/papers/Plan.pptx\n");
-    expect({ ...stop(p.hook, false), started: existsSync(p.args) }).toEqual({ exit: 0, err: "", started: false });
+    const record = join(root, "data/sessions/s.txt");
+    const another = join(root, "data/sessions/another.txt");
+    copyFileSync(record, another);
+    rmSync(join(root, "Spring plan.pptx.ao"), { recursive: true });
+    const closed = { ...stop(p.hook, false), started: existsSync(p.args) };
+    mkdirSync(join(root, "Spring plan.pptx.ao"));
+    rmSync(record);
+    const none = { ...stop(p.hook, false), started: existsSync(p.args) };
+    const ended = { exit: 0, err: "", started: false };
+    expect({ closed, none }).toEqual({ closed: ended, none: ended });
   });
 
   it("blocks the stop with ao's words while a document of the session is pending", () => {
