@@ -20,6 +20,7 @@ import { keyOfNormalized } from "../idempotency.ts";
 import { DraftRevSchema, opt, OpIdSchema } from "../schemas.ts";
 import { ExpectSchema, ValueInputSchema } from "../tools/sheet-inputs.ts";
 import { CellAtSchema, RangeAtSchema, SheetKeySchema, StyleClassIdSchema } from "./model-values.ts";
+import { PageChangesSchema } from "./page-settings.ts";
 import { ChartKindSchema } from "./receipt-layout.ts";
 
 /** 1 to 100 ops, at most 5,000 cells. Every address and expect names draft `base`. */
@@ -158,6 +159,7 @@ function formatKey(op: FormatCells): unknown[] {
   return [
     ...base,
     ["print", p.sheet, rows, p.fitWidth ?? "keep", p.landscape ?? "keep", ...cols],
+    ...(p.page === undefined ? [] : [["page", p.page]]),
     ...rules,
   ];
 }
@@ -323,6 +325,7 @@ export const SheetOpSchema: Schema<SheetOp> = z.discriminatedUnion("op", [
         titleCols: opt(z.nullable(z.strictObject({ first: line, last: line }))),
         fitWidth: opt(z.boolean()),
         landscape: opt(z.boolean()),
+        page: opt(PageChangesSchema),
       }),
     ),
     rules: opt(

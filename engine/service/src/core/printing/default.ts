@@ -3,13 +3,13 @@
 // it runs to more than one page down. A sheet that held cells or a set-up of its own keeps it.
 import type { PrintSetup } from "@agentic-office/types";
 import { regionsOf } from "../regions/index.ts";
-import type { SheetModel, WorkbookModel } from "../sml/index.ts";
+import { NO_PRINT, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 import { printEstimate } from "./estimate.ts";
 
 /**
- * The paper a sheet's new <pageSetup> names: the paper most of the book's other set-ups name, so a sheet added to an A4
- * book prints on A4. With none, none: Excel prints a set-up that names no paper on the printer's own, A4 where A4 is
- * used, where naming Letter would print it on Letter there.
+ * The paper a sheet that names none takes with its print set-up: the paper most of the book's other sheets name, so a
+ * sheet added to an A4 book prints on A4. With none, none: Excel prints a sheet that names no paper on the printer's
+ * own, A4 where A4 is used, where naming Letter would print it on Letter there.
  */
 export function newPaper(model: WorkbookModel, sheet: SheetModel): number | null {
   const count = new Map<number, number>();
@@ -20,12 +20,12 @@ export function newPaper(model: WorkbookModel, sheet: SheetModel): number | null
 }
 
 export function defaultPrint(model: WorkbookModel, sheet: SheetModel): PrintSetup {
-  const size = sheet.paper.fixed ? null : newPaper(model, sheet);
+  const size = sheet.print.page.paper ?? newPaper(model, sheet);
   const paper = size === null ? sheet.paper : { ...sheet.paper, size };
   const flat = {
     ...sheet,
     paper,
-    print: { titleRows: null, titleCols: null, fitWidth: false, landscape: false },
+    print: { ...NO_PRINT, page: sheet.print.page },
   };
   const portrait = printEstimate(model, flat);
   const landscape = portrait.across.length > 1;
@@ -42,6 +42,7 @@ export function defaultPrint(model: WorkbookModel, sheet: SheetModel): PrintSetu
     fitWidth: true,
     landscape,
     titleRows: header === null ? null : { first: header, last: header },
+    page: { paper: size },
   };
 }
 
@@ -52,4 +53,5 @@ export const takesDefault = (was: SheetModel | undefined): boolean =>
     was.print.titleRows === null &&
     was.print.titleCols === null &&
     !was.print.fitWidth &&
-    !was.print.landscape);
+    !was.print.landscape &&
+    [was.print.page.wide, was.print.page.tall, was.print.page.scale, was.print.page.area].every((x) => x === null));

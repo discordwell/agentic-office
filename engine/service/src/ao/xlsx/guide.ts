@@ -13,7 +13,7 @@ function factLine(name: string, model: WorkbookModel): string {
 }
 
 const FILES = [
-  "book.md: rename, move or remove a line to do so to its sheet, add ` · hidden` to hide it; a new line `Name` adds a sheet. ` · frozen at A5` keeps rows 1 to 4 in view; ` · prints row 4 atop each page · one page wide · landscape` sets printing.",
+  "book.md: rename, move or remove a line to do so to its sheet, add ` · hidden` to hide it; a new line `Name` adds a sheet. ` · frozen at A5` keeps rows 1 to 4 in view; ` · prints row 4 atop each page · A4 · one page wide · one page tall · landscape` sets printing, and so do `2 pages tall`, `margins 0.5 in`, `prints only A1:F40` and `footer \"&CPage &P of &N\"`.",
   "In sheets/<sheet>.md, `#` lines are facts (lists, merges, rules, tables).",
   "- `B7: =SUM(B2:B6) → 1,200` is a cell: its formula, then the value it shows; a constant is `B3: 1,500`. Nothing after the colon, or no line, empties a cell; a new line fills one.",
   "- `C5:N5: =B5*2 → 1,400 | 1,600` is one formula filled along a row or a column, then its values; a new line can fill one over a block, `C5:N9: =B5*2`.",

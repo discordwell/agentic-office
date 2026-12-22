@@ -1,5 +1,5 @@
 // sheet.format's `print` as the op's PrintSetup: the rows to repeat, "1" or "1:3", and the columns to repeat, "A" or
-// "A:B", on the call's sheet, one page wide and landscape, each kept when not sent.
+// "A:B", on the call's sheet, one page wide, landscape and the other page settings, each kept when not sent.
 import type { PrintInput, RefusalReason, SheetReceiptNote } from "@agentic-office/contracts";
 import { columnNumber, MAX_COLS, type PrintSetup } from "@agentic-office/types";
 import { sheetFor, type CallSheet } from "./names.ts";
@@ -52,12 +52,13 @@ export function printOf(
     input.repeatRows === undefined &&
     input.repeatCols === undefined &&
     input.fitWidth === undefined &&
-    input.landscape === undefined
+    input.landscape === undefined &&
+    input.page === undefined
   )
     return bad(
       "print",
       "print names nothing to set",
-      "`repeatRows`, `repeatCols`, `fitWidth` or `landscape`",
+      "`repeatRows`, `repeatCols`, `fitWidth`, `landscape` or `page`",
     );
   const sheet = sheetFor(view, null, call, notes);
   if (typeof sheet !== "number") return sheet;
@@ -71,5 +72,6 @@ export function printOf(
     ...(cols === undefined ? {} : { titleCols: cols }),
     ...(input.fitWidth === undefined ? {} : { fitWidth: input.fitWidth }),
     ...(input.landscape === undefined ? {} : { landscape: input.landscape }),
+    ...(input.page === undefined ? {} : { page: input.page }),
   };
 }

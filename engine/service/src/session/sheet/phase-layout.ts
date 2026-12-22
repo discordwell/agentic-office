@@ -146,7 +146,7 @@ function factsOf(
       out.push({
         fact: "print",
         sheet: sheet.name,
-        ...printFact(p.print.to),
+        ...printFact(p.print.from, p.print.to),
         set: defaults.has(p.sheet) ? "default" : "asked",
         pages: printPagesOf(after.model, sheet),
       });
@@ -238,6 +238,7 @@ function defaulted(
       titleCols: d.titleCols ?? null,
       fitWidth: d.fitWidth ?? true,
       landscape: d.landscape ?? false,
+      page: { ...sheet.print.page, ...d.page },
     };
     if (samePrint(sheet.print, to)) continue;
     defaults.add(key);

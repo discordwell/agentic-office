@@ -1,45 +1,24 @@
-// A sheet's print set-up written (ECMA-376 Part 1): one page wide is <pageSetUpPr fitToPage="1"> in <sheetPr> with
-// <pageSetup fitToWidth="1" fitToHeight="0">, landscape is the page set-up's orientation, and the rows printed atop
-// every page and the columns at the left of every page are the sheet's _xlnm.Print_Titles name in the workbook part,
-// scoped to the sheet by its place in <sheets>. Every other attribute and character of both parts is kept.
+// A sheet's print set-up written (ECMA-376 Part 1): fitted to pages is <pageSetUpPr fitToPage="1"> in <sheetPr>, how
+// many and every other setting of its pages are in page-settings.ts, and the rows printed atop every page, the columns
+// at the left of every page and the cells that print are the sheet's _xlnm.Print_Titles and _xlnm.Print_Area names in
+// the workbook part, scoped to the sheet by its place in <sheets>. Every other attribute and character is kept.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { columnLetters, quoteSheet } from "@agentic-office/types";
 import type { PartEdit } from "../opc/index.ts";
 import { childNamed, childrenNamed, removal, tokensOf } from "../refs/sheet-xml.ts";
-import { newPaper } from "../printing/index.ts";
-import type { PrintFacts, SheetModel, WorkbookModel } from "../sml/index.ts";
+import { fitsPages, type PrintFacts, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 import {
   attributesOf,
   elementRange,
-  escapeAttribute,
   escapeText,
   spliceXml,
   TOKEN,
   type XmlSplice,
   type XmlTokens,
 } from "../xml/index.ts";
+import { pageSplices, setAttr, slot } from "./page-settings.ts";
 import { cellPrefix } from "./rows.ts";
 
-/** CT_Worksheet's children after <pageSetup>: a new one goes before the first of them. */
-const AFTER_SETUP = [
-  "headerFooter",
-  "rowBreaks",
-  "colBreaks",
-  "customProperties",
-  "cellWatches",
-  "ignoredErrors",
-  "smartTags",
-  "drawing",
-  "legacyDrawing",
-  "legacyDrawingHF",
-  "drawingHF",
-  "picture",
-  "oleObjects",
-  "controls",
-  "webPublishItems",
-  "tableParts",
-  "extLst",
-];
 /** CT_Workbook's children after <definedNames>. */
 const AFTER_NAMES = [
   "calcPr",
@@ -59,21 +38,6 @@ export interface PrintAsk {
   /** Its place in <sheets>, from 0, which a local name's localSheetId counts. */
   readonly index: number;
   readonly to: PrintFacts;
-}
-
-/** An attribute set on an element's start tag: its value replaced, or the attribute added after the name. */
-function setAttr(t: XmlTokens, el: number, name: string, value: string): XmlSplice {
-  const a = attributesOf(t, el).find((x) => x.name === name);
-  const v = escapeAttribute(value, '"');
-  if (a !== undefined) return { from: a.valueStart, to: a.valueEnd, text: v };
-  const at = t.nameEnd[el] ?? 0;
-  return { from: at, to: at, text: ` ${name}="${v}"` };
-}
-
-/** Where a new child goes: before the first of `after` the parent holds, else before its end tag. */
-function slot(t: XmlTokens, parent: number, after: readonly string[]): number {
-  const next = after.map((n) => childNamed(t, parent, n)).find((el) => el !== undefined);
-  return next === undefined ? (t.start[t.pair[parent] ?? parent] ?? 0) : elementRange(t, next).from;
 }
 
 function fitSplices(t: XmlTokens, p: string, fit: boolean): XmlSplice[] {
@@ -96,27 +60,14 @@ function fitSplices(t: XmlTokens, p: string, fit: boolean): XmlSplice[] {
   return [{ from: end, to: end, text: setup }];
 }
 
-function setupSplices(t: XmlTokens, p: string, to: PrintFacts, paper: number | null): XmlSplice[] {
-  const attrs: [string, string][] = [["orientation", to.landscape ? "landscape" : "portrait"]];
-  if (to.fitWidth) attrs.push(["fitToWidth", "1"], ["fitToHeight", "0"]);
-  const old = childNamed(t, t.root, "pageSetup");
-  if (old !== undefined) return attrs.map(([n, v]) => setAttr(t, old, n, v));
-  const margins = childNamed(t, t.root, "pageMargins");
-  const at = margins === undefined ? slot(t, t.root, AFTER_SETUP) : elementRange(t, margins).to;
-  const named: [string, string][] = paper === null ? [] : [["paperSize", String(paper)]];
-  const all = [...named, ...attrs];
-  const text = `<${p}pageSetup${all.map(([n, v]) => ` ${n}="${v}"`).join("")}/>`;
-  return [{ from: at, to: at, text }];
-}
-
-/** The sheet's part with its fit and orientation as `to` says. */
-function sheetEdit(doc: OpenDocument, model: WorkbookModel, ask: PrintAsk): PartEdit {
+/** The sheet's part with its fit, orientation and page settings as `to` says; what they leave as it was is not written. */
+function sheetEdit(doc: OpenDocument, ask: PrintAsk): PartEdit {
   if (ask.sheet.part === null) throw new RangeError(`sheet ${ask.sheet.name} has no part`);
   const t = tokensOf(doc, ask.sheet.part);
   const p = cellPrefix(t);
-  const paper = newPaper(model, ask.sheet);
-  const splices = [...fitSplices(t, p, ask.to.fitWidth), ...setupSplices(t, p, ask.to, paper)];
-  return { part: ask.sheet.part, text: spliceXml(t.source, splices) };
+  const was = ask.sheet.print;
+  const fit = fitsPages(was) === fitsPages(ask.to) ? [] : fitSplices(t, p, fitsPages(ask.to));
+  return { part: ask.sheet.part, text: spliceXml(t.source, [...fit, ...pageSplices(t, p, was, ask.to)]) };
 }
 
 /** The Print_Titles text of a sheet, its columns part then its rows part, as Excel writes them; "" for neither. */
@@ -130,26 +81,43 @@ function titlesText(name: string, to: PrintFacts): string {
   ].join(",");
 }
 
+/** The Print_Area text of a sheet: "A1:F40, H1:K9" with the sheet and its $ signs; a formula as it is; "" for none. */
+function areaText(name: string, { page }: PrintFacts): string {
+  if (page.area === null) return "";
+  if (page.area.startsWith("=")) return page.area.slice(1);
+  return page.area
+    .split(",")
+    .map((r) => `${quoteSheet(name)}!${r.trim().replace(/[A-Z]+|\d+/gu, "$$$&")}`)
+    .join(",");
+}
+
+const NAMES = [
+  ["_xlnm.Print_Area", areaText],
+  ["_xlnm.Print_Titles", titlesText],
+] as const;
+
 function namesSplices(t: XmlTokens, p: string, asks: readonly PrintAsk[]): XmlSplice[] {
   const list = childNamed(t, t.root, "definedNames");
   const named = list === undefined ? [] : childrenNamed(t, list, "definedName");
   const out: XmlSplice[] = [];
   const added: string[] = [];
-  for (const a of asks) {
-    const el = named.find((n) => {
-      const attrs = attributesOf(t, n);
-      const name = attrs.find((x) => x.name === "name")?.raw.toLowerCase();
-      return (
-        name === "_xlnm.print_titles" &&
-        attrs.find((x) => x.name === "localSheetId")?.raw === String(a.index)
-      );
-    });
-    const text = titlesText(a.sheet.name, a.to);
-    const item = `<${p}definedName name="_xlnm.Print_Titles" localSheetId="${a.index}">${escapeText(text)}</${p}definedName>`;
-    if (el !== undefined)
-      out.push(text === "" ? removal(t, el) : { ...elementRange(t, el), text: item });
-    else if (text !== "") added.push(item);
-  }
+  for (const a of asks)
+    for (const [builtin, textOf] of NAMES) {
+      const text = textOf(a.sheet.name, a.to);
+      if (text === textOf(a.sheet.name, a.sheet.print)) continue;
+      const el = named.find((n) => {
+        const attrs = attributesOf(t, n);
+        const name = attrs.find((x) => x.name === "name")?.raw.toLowerCase();
+        return (
+          name === builtin.toLowerCase() &&
+          attrs.find((x) => x.name === "localSheetId")?.raw === String(a.index)
+        );
+      });
+      const item = `<${p}definedName name="${builtin}" localSheetId="${a.index}">${escapeText(text)}</${p}definedName>`;
+      if (el !== undefined)
+        out.push(text === "" ? removal(t, el) : { ...elementRange(t, el), text: item });
+      else if (text !== "") added.push(item);
+    }
   if (added.length === 0) return out;
   if (list === undefined) {
     const at = slot(t, t.root, AFTER_NAMES);
@@ -162,19 +130,14 @@ function namesSplices(t: XmlTokens, p: string, asks: readonly PrintAsk[]): XmlSp
   return [...out, { from: end, to: end, text: added.join("") }];
 }
 
-/**
- * Each asked sheet's part, and the workbook part when `titled`, the asks whose repeated rows or columns change, is not
- * empty.
- */
+/** Each asked sheet's part, and the workbook part where a sheet's repeated rows or columns or its print area change. */
 export function printEdits(
   doc: OpenDocument,
   model: WorkbookModel,
   asks: readonly PrintAsk[],
-  titled: readonly PrintAsk[],
 ): PartEdit[] {
-  const sheets = asks.map((a) => sheetEdit(doc, model, a));
-  if (titled.length === 0) return sheets;
+  const sheets = asks.map((a) => sheetEdit(doc, a));
   const t = tokensOf(doc, model.part);
-  const p = cellPrefix(t);
-  return [...sheets, { part: model.part, text: spliceXml(t.source, namesSplices(t, p, titled)) }];
+  const names = namesSplices(t, cellPrefix(t), asks);
+  return names.length === 0 ? sheets : [...sheets, { part: model.part, text: spliceXml(t.source, names) }];
 }

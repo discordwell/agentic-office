@@ -173,7 +173,7 @@ function printText(f: Extract<SheetApplied["layout"][number], { fact: "print" }>
     f.set === "default"
       ? " (the default for a sheet filled from nothing; send print to change it)"
       : "";
-  return `print set-up${set}: ${f.sheet} ${rows} · ${wide} · ${f.landscape ? "landscape" : "portrait"} · ${printPagesText(f.pages)}`;
+  return `print set-up${set}: ${f.sheet} ${rows} · ${wide} · ${f.landscape ? "landscape" : "portrait"} · ${printPagesText(f.pages)}${f.off === undefined ? "" : ` · no longer set: ${f.off.join(", ")}`}`;
 }
 
 /** The widths the call set, the columns widened so no value shows ###, and the panes frozen or unfrozen. */

@@ -7,10 +7,10 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import { columnLetters, type PrintSettings } from "@agentic-office/types";
 import { DEFAULT_LIMITS, openPackage } from "../core/opc/index.ts";
-import { printEstimate } from "../core/printing/index.ts";
+import { newPaper, printEstimate } from "../core/printing/index.ts";
 import { childNamed, childrenNamed, tokensOf } from "../core/refs/sheet-xml.ts";
 import type { PrintAsk } from "../core/sheet-write/print.ts";
-import { readWorkbook, type SheetModel, type WorkbookModel } from "../core/sml/index.ts";
+import { fitsPages, readWorkbook, type SheetModel, type WorkbookModel } from "../core/sml/index.ts";
 import { converted, type Drew, type DrawRefused } from "./convert.ts";
 import { faceSwaps, type FaceSwap } from "./fonts.ts";
 import type { Lacking } from "./held.ts";
@@ -89,19 +89,21 @@ function printingOf(model: WorkbookModel, named: readonly string[] | null): numb
 /**
  * A sheet set to print one page wide, and the percent that is expected to come to. LibreOffice shrinks what it draws to
  * fit and never enlarges it, and its columns are as wide as the faces here make them, so a sheet that would just fit
- * its page is set so too. One with a column break of its own, or a scale it fits its page at, prints as the file sets it.
+ * its page is set so too. One fitted to pages, with a column break of its own, or with a scale it fits its page at prints
+ * as the file sets it.
  */
 function fitOf(doc: OpenDocument, model: WorkbookModel, index: number): { ask: PrintAsk; expected: number } | null {
   const sheet = model.sheets[index];
-  if (sheet?.kind !== "worksheet" || sheet.part === null || sheet.print.fitWidth) return null;
+  if (sheet?.kind !== "worksheet" || sheet.part === null || fitsPages(sheet.print)) return null;
   const wide = printEstimate(model, sheet).across.length > 1;
   if (!wide && (sheet.paper.scale ?? 100) !== 100) return null;
   const t = tokensOf(doc, sheet.part);
   const breaks = childNamed(t, t.root, "colBreaks");
   if (breaks !== undefined && childrenNamed(t, breaks, "brk").length > 0) return null;
-  const to = { ...sheet.print, fitWidth: true };
-  const fitted: SheetModel = { ...sheet, print: to };
-  return { ask: { sheet, index, to }, expected: wide ? printEstimate(model, fitted).scale : 100 };
+  const page = { ...sheet.print.page, paper: sheet.print.page.paper ?? newPaper(model, sheet) };
+  const to = { ...sheet.print, fitWidth: true, page };
+  const onePage: SheetModel = { ...sheet, print: to };
+  return { ask: { sheet, index, to }, expected: wide ? printEstimate(model, onePage).scale : 100 };
 }
 
 /** The formulas of the sheets that print whose value the file does not store. */

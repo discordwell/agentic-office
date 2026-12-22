@@ -2,6 +2,7 @@
 // print set-up differ in the draft, its columns read through the coordinate history. The card lists them; a claim
 // names a frozen pane or a print set-up by its sheet, and a width is a consequence it may name and need not.
 import { columnLetters, type RangeAt, type SheetKey } from "@agentic-office/types";
+import { pageSaid } from "../../core/printing/index.ts";
 import { panesText } from "../../core/regions/views.ts";
 import { columnWidth } from "../../core/regions/widths.ts";
 import type { PrintFacts } from "../../core/sml/index.ts";
@@ -33,6 +34,7 @@ function printWords(p: PrintFacts): string {
       : [`columns ${columnLetters(c.first)}:${columnLetters(c.last)} at the left of each page`]),
     p.fitWidth ? "one page wide" : "as wide as it is",
     p.landscape ? "landscape" : "portrait",
+    ...pageSaid(p.page).values(),
   ].join(" · ");
 }
 

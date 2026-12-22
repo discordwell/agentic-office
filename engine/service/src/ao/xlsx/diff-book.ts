@@ -3,7 +3,9 @@
 // out, or by the name an earlier op of the call gave it. Only a removed line deletes a sheet: a line refused leaves
 // its sheet as it is.
 import type { FreezeInput, PrintInput, TabItem } from "@agentic-office/contracts";
-import { columnLetters, parseA1 } from "@agentic-office/types";
+import { columnLetters, parseA1, type PageSettings } from "@agentic-office/types";
+import { pageChanges, paperNamed } from "../../core/printing/index.ts";
+import { NO_PRINT } from "../../core/sml/index.ts";
 import { BOOK, from, linesOf, type Held, type Line, type Look } from "./book-lines.ts";
 import type { SheetLine } from "./book.ts";
 import type { Problem, SheetEdit } from "./edits.ts";
@@ -36,8 +38,13 @@ function viewEdit(was: Look, now: Look): { freeze: FreezeInput | null; print: Pr
   const c = now.titleCols;
   const left = c === null ? null : `${columnLetters(c.first)}:${columnLetters(c.last)}`;
   const cols = JSON.stringify(was.titleCols) !== JSON.stringify(c);
+  const page: { -readonly [K in keyof PageSettings]?: PageSettings[K] } = pageChanges(was.page, now.page);
+  // A sheet always prints on some paper: a line that names none leaves it on the one it has.
+  if (page.paper === null) delete page.paper;
+  const paged = Object.keys(page).length > 0;
   const changed =
     cols ||
+    paged ||
     JSON.stringify(was.titleRows) !== JSON.stringify(t) ||
     was.fitWidth !== now.fitWidth ||
     was.landscape !== now.landscape;
@@ -47,6 +54,7 @@ function viewEdit(was: Look, now: Look): { freeze: FreezeInput | null; print: Pr
         ...(cols ? { repeatCols: left } : {}),
         fitWidth: now.fitWidth,
         landscape: now.landscape,
+        ...(paged ? { page } : {}),
       }
     : null;
   return { freeze, print };
@@ -59,6 +67,7 @@ const NONE: Look = {
   titleCols: null,
   fitWidth: false,
   landscape: false,
+  page: NO_PRINT.page,
 };
 
 /** The order sheet.tabs takes ops in, then the views. */
@@ -113,6 +122,21 @@ function lineEdits(b: SheetLine, l: Line): SheetEdit[] {
   return edits;
 }
 
+/** The lines whose print area is a formula the sheet does not have: one is kept as the file holds it, never written. */
+const areaFaults = (base: readonly SheetLine[], read: readonly Line[]): { line: Line; why: string }[] =>
+  read.flatMap((l) => {
+    const area = l.look.page.area;
+    return area?.startsWith("=") !== true || base.some((b) => b.page.area === area)
+      ? []
+      : [{ line: l, why: "the cells that print are written as ranges: prints only A1:F40" }];
+  });
+
+/** Why a line whose only change takes its sheet's paper off changes nothing; null for another line. */
+const paperKept = (b: SheetLine, l: Line, edits: readonly SheetEdit[]): string | null =>
+  edits.length > 0 || b.page.paper === null || l.look.page.paper !== null
+    ? null
+    : `a sheet prints on some paper, so ${b.name} stays on ${paperNamed(b.page.paper).name}: write the paper it is to print on in its place, A4, Letter, Legal or A3`;
+
 export function bookEdits(
   base: readonly SheetLine[],
   used: ReadonlyMap<string, string>,
@@ -131,7 +155,7 @@ export function bookEdits(
   for (const c of clashes)
     problems.push({ file: BOOK, line: c.line.line, text: c.line.text, why: clashWhy(c) });
   const clear = all.filter((l) => !clashes.some((c) => c.line === l));
-  const faults = nameFaults(base, clear);
+  const faults = [...nameFaults(base, clear), ...areaFaults(base, clear)];
   for (const { line: l, why } of faults) {
     refused.push(l);
     problems.push({ file: BOOK, line: l.line, text: l.text, why });
@@ -157,7 +181,10 @@ export function bookEdits(
       continue;
     }
     order.push(l.name);
-    edits.push(...lineEdits(b, l));
+    const own = lineEdits(b, l);
+    edits.push(...own);
+    const kept = paperKept(b, l, own);
+    if (kept !== null) problems.push({ file: BOOK, line: l.line, text: l.text, why: kept });
   }
   for (const [k, l] of lines.entries()) {
     if (l.n !== null) continue;

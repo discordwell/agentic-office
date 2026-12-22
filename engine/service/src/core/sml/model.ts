@@ -14,6 +14,7 @@ import type {
 import type {
   Area,
   CellAt,
+  PageSettings,
   PartName,
   RangeAt,
   SheetKey,
@@ -104,13 +105,14 @@ export interface SheetModel {
 }
 /**
  * A sheet's print set-up (sml/print.ts): the rows repeated atop each printed page, the columns repeated at the left of
- * each, one page wide, landscape.
+ * each, one page wide, landscape, and its other page settings (sml/page-settings.ts).
  */
 export interface PrintFacts {
   readonly titleRows: { readonly first: number; readonly last: number } | null;
   readonly titleCols: { readonly first: number; readonly last: number } | null;
   readonly fitWidth: boolean;
   readonly landscape: boolean;
+  readonly page: PageSettings;
 }
 export interface LineProps {
   readonly hidden: boolean;

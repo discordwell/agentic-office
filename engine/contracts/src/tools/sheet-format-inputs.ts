@@ -2,7 +2,9 @@
 // them.
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
+import type { PageSettings } from "@agentic-office/types";
 import { opt } from "../schemas.ts";
+import { PageChangesSchema } from "../sheet/page-settings.ts";
 
 /** Rows at the top and columns at the left that stay in view; both 0 unfreezes. */
 export interface FreezeInput {
@@ -11,13 +13,14 @@ export interface FreezeInput {
 }
 /**
  * How the sheet prints: rows repeated atop each page ("1" or "1:3", null for none), columns repeated at the left of
- * each page ("A" or "A:B", null for none), one page wide, landscape.
+ * each page ("A" or "A:B", null for none), one page wide, landscape, and its other page settings.
  */
 export interface PrintInput {
   readonly repeatRows?: string | null;
   readonly repeatCols?: string | null;
   readonly fitWidth?: boolean;
   readonly landscape?: boolean;
+  readonly page?: Partial<PageSettings>;
 }
 /** A cell's note: its text, null to delete it; expect, the note's text now, for a cell that holds one. */
 export interface NoteInput {
@@ -34,6 +37,7 @@ export const PrintInputSchema: Schema<PrintInput> = z.strictObject({
   repeatCols: opt(z.nullable(z.string().min(1))),
   fitWidth: opt(z.boolean()),
   landscape: opt(z.boolean()),
+  page: opt(PageChangesSchema),
 });
 export const NotesInputSchema: Schema<readonly NoteInput[]> = z
   .array(

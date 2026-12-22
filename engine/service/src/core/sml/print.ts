@@ -1,50 +1,41 @@
 // A sheet's print set-up (ECMA-376 Part 1, and the _xlnm.Print_Titles name of 18.2.5): the rows printed again at
 // the top of every page and the columns at the left of every page, whether it prints one page wide, and whether it
 // prints landscape.
-import { columnNumber, type SheetKey } from "@agentic-office/types";
+import { columnNumber, type PageSettings, type SheetKey } from "@agentic-office/types";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import type { DefinedName, PaperFacts, PrintFacts } from "./model.ts";
-import { attr, bool, int, kid, num } from "./xml.ts";
+import { fitOf, NO_PAGE, NORMAL_MARGINS, pageSettingsOf } from "./page-settings.ts";
+import { attr, kid } from "./xml.ts";
 
 export const NO_PRINT: PrintFacts = {
   titleRows: null,
   titleCols: null,
   fitWidth: false,
   landscape: false,
+  page: NO_PAGE,
 };
-/** Excel's Normal margins, for a part with no <pageMargins>; paper 1 is Letter. */
-export const NO_PAPER: PaperFacts = {
-  size: 1,
-  fixed: false,
-  margins: { left: 0.7, right: 0.7, top: 0.75, bottom: 0.75 },
-  scale: null,
-};
+/** Whether a sheet is fitted to a number of pages, across or down. */
+export const fitsPages = (p: PrintFacts): boolean =>
+  p.fitWidth || p.page.wide !== null || p.page.tall !== null;
 
-/** The paper, margins in inches and scale a sheet names. */
-export function paperOf(t: XmlTokens): PaperFacts {
-  const setup = kid(t, t.root, "pageSetup");
-  const named = setup === undefined ? null : int(attr(t, setup, "paperSize"));
-  const m = kid(t, t.root, "pageMargins");
-  const inch = (name: keyof PaperFacts["margins"]): number =>
-    (m === undefined ? null : num(attr(t, m, name))) ?? NO_PAPER.margins[name];
-  return {
-    size: named ?? NO_PAPER.size,
-    fixed: named !== null,
-    margins: { left: inch("left"), right: inch("right"), top: inch("top"), bottom: inch("bottom") },
-    scale: setup === undefined ? null : int(attr(t, setup, "scale")),
-  };
-}
+/** Paper 1 is Letter. */
+const LETTER = 1;
 
-/** One page wide and landscape, from the worksheet part. */
+/** The paper, margins in inches and scale a sheet's settings give its pages. */
+export const paperOf = (page: PageSettings): PaperFacts => ({
+  size: page.paper ?? LETTER,
+  fixed: page.paper !== null,
+  margins: page.margins ?? NORMAL_MARGINS,
+  scale: page.scale,
+});
+
+/** One page wide, landscape and the page settings, from the worksheet part. */
 export function pageOf(t: XmlTokens): Omit<PrintFacts, "titleRows" | "titleCols"> {
-  const pr = kid(t, t.root, "sheetPr");
-  const fit = pr === undefined ? undefined : kid(t, pr, "pageSetUpPr");
   const setup = kid(t, t.root, "pageSetup");
-  const fitToPage = fit !== undefined && bool(attr(t, fit, "fitToPage"), false);
-  const wide = setup === undefined ? 1 : (int(attr(t, setup, "fitToWidth")) ?? 1);
   return {
-    fitWidth: fitToPage && wide === 1,
+    fitWidth: fitOf(t)?.wide === 1,
     landscape: setup !== undefined && attr(t, setup, "orientation") === "landscape",
+    page: pageSettingsOf(t),
   };
 }
 

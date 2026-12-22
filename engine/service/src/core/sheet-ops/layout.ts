@@ -12,6 +12,7 @@ import type {
   XfIndex,
 } from "@agentic-office/types";
 import { tokenizeFormula } from "../formula/index.ts";
+import { newPaper } from "../printing/index.ts";
 import { isFilled, valueOf } from "../regions/grid.ts";
 import { shownText } from "../regions/shown.ts";
 import {
@@ -25,7 +26,7 @@ import {
   widthFor,
   wrappedLines,
 } from "../regions/widths.ts";
-import type { CellModel, PrintFacts, SheetModel, WorkbookModel } from "../sml/index.ts";
+import { fitsPages, type CellModel, type PrintFacts, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 
 /** shown: so a number or date shows, not ###; text: so text is not cut off. */
 export type WidthWhy = "set" | "fit" | "shown" | "text";
@@ -122,8 +123,27 @@ function asked(model: WorkbookModel, ask: LayoutAsk): Map<SheetKey, Map<number, 
 export const samePrint = (a: PrintFacts, b: PrintFacts): boolean =>
   a.fitWidth === b.fitWidth &&
   a.landscape === b.landscape &&
+  JSON.stringify(a.page) === JSON.stringify(b.page) &&
   JSON.stringify(a.titleRows) === JSON.stringify(b.titleRows) &&
   JSON.stringify(a.titleCols) === JSON.stringify(b.titleCols);
+
+/**
+ * A set-up as its sheet reads once it is written: a sheet fitted to pages has no scale of its own, and a header or a
+ * footer of the first page or of even pages has an empty one beside it where none is set.
+ */
+function settled(p: PrintFacts): PrintFacts {
+  const g = p.page;
+  const pair = (a: string | null, b: string | null): string | null => (a === null && b !== null ? "" : a);
+  const page = {
+    ...g,
+    scale: fitsPages(p) ? null : g.scale,
+    firstHeader: pair(g.firstHeader, g.firstFooter),
+    firstFooter: pair(g.firstFooter, g.firstHeader),
+    evenHeader: pair(g.evenHeader, g.evenFooter),
+    evenFooter: pair(g.evenFooter, g.evenHeader),
+  };
+  return { ...p, page };
+}
 
 /** Each sheet whose print set-up an op changes, from what it has to what it will have. */
 function printPlans(
@@ -132,17 +152,20 @@ function printPlans(
 ): Map<SheetKey, SheetLayoutPlan["print"]> {
   const out = new Map<SheetKey, SheetLayoutPlan["print"]>();
   for (const p of prints) {
-    const from = sheetOf(model, p.sheet)?.print;
-    if (from === undefined) continue;
+    const sheet = sheetOf(model, p.sheet);
+    if (sheet === undefined) continue;
+    const from = sheet.print;
     const was = out.get(p.sheet)?.to ?? from;
-    const to: PrintFacts = {
+    const to = settled({
       titleRows: p.titleRows === undefined ? was.titleRows : p.titleRows,
       titleCols: p.titleCols === undefined ? was.titleCols : p.titleCols,
       fitWidth: p.fitWidth ?? was.fitWidth,
       landscape: p.landscape ?? was.landscape,
-    };
+      page: { ...was.page, ...p.page },
+    });
+    const paper = to.page.paper ?? newPaper(model, sheet);
     if (samePrint(from, to)) out.delete(p.sheet);
-    else out.set(p.sheet, { from, to });
+    else out.set(p.sheet, { from, to: { ...to, page: { ...to.page, paper } } });
   }
   return out;
 }

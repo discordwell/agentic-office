@@ -59,7 +59,8 @@ export function printLine(f: Print, after: WorkbookModel, looks: Looked): string
   const blank =
     pages.blankRows === undefined ? "" : blankLine(pages.blankRows, sheet, f.sheet, looks);
   const small = sheet !== undefined && printsSmall(after, sheet) === "flag";
-  const how = `${f.sheet} ${printPagesText(small ? withoutCause(pages) : pages)}${blank}`;
+  const off = f.off === undefined ? "" : `; no longer set: ${f.off.map((w) => `\`${w}\``).join(", ")}`;
+  const how = `${f.sheet} ${printPagesText(small ? withoutCause(pages) : pages)}${blank}${off}`;
   if (f.set !== "default") return how;
   const set = [
     f.fitWidth ? "one page wide" : "as wide as its columns",

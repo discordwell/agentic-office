@@ -9,6 +9,7 @@ import type {
   ShownCell,
 } from "@agentic-office/contracts";
 import { columnLetters, formatA1 } from "@agentic-office/types";
+import { pageSaid } from "../printing/page-words.ts";
 import type { CellModel, Region, SheetModel, WorkbookModel } from "../sml/model.ts";
 import { regionView } from "./columns.ts";
 import { isFilled } from "./grid.ts";
@@ -128,6 +129,7 @@ function printText(p: SheetModel["print"]): string | null {
         ]),
     ...(p.fitWidth ? ["one page wide"] : []),
     ...(p.landscape ? ["landscape"] : []),
+    ...pageSaid(p.page).values(),
   ];
   return parts.length === 0 ? null : parts.join(", ");
 }

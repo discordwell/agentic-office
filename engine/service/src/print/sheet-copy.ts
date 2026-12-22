@@ -35,7 +35,7 @@ export function sheetCopy(
     (d) => widthEdits(d, model, ask.widths),
     (d) => {
       const shown = printingOnly(d, model, ask.printing, null);
-      return [...printEdits(d, model, ask.fits, []), ...(shown === null ? [] : [shown])];
+      return [...printEdits(d, model, ask.fits), ...(shown === null ? [] : [shown])];
     },
   ];
   let made = doc;

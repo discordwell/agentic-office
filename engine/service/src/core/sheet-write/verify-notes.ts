@@ -5,13 +5,14 @@ import type { SheetModel, WorkbookModel } from "../sml/index.ts";
 
 type Print = NonNullable<NonNullable<SheetEffect["layout"]>[number]["print"]>;
 
-/** An effect declared before columns could repeat declares none. */
+/** An effect declared before columns could repeat declares none; a print area moves with its rows and columns. */
 const printKey = (p: Print, rows: boolean, cols: boolean): string =>
   JSON.stringify([
     rows ? p.titleRows : null,
     p.fitWidth,
     p.landscape,
     cols ? (p.titleCols ?? null) : null,
+    p.page === undefined ? null : { ...p.page, area: rows && cols ? p.page.area : null },
   ]);
 
 /**
@@ -30,13 +31,15 @@ export function printDiffs(
     effect.coordinates.shifts.some((x) => x.sheet === s.key && x.axis === axis);
   const rows = said?.print !== undefined || !moved("row");
   const cols = said?.print !== undefined || !moved("col");
-  return printKey(s.print, rows, cols) === printKey(want, rows, cols)
+  const { page: _, ...before } = s.print;
+  const now: Print = want.page === undefined ? before : s.print;
+  return printKey(now, rows, cols) === printKey(want, rows, cols)
     ? []
     : [
         {
           at: s.name,
           what: "layout_differs",
-          detail: `prints ${printKey(s.print, true, true)}, not ${printKey(want, true, true)}`,
+          detail: `prints ${printKey(now, true, true)}, not ${printKey(want, true, true)}`,
         },
       ];
 }

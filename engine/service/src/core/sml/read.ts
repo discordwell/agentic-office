@@ -31,7 +31,8 @@ import type {
 } from "./model.ts";
 import { definedNames, sheetNames } from "./names.ts";
 import { mergeNotes, readComments, readThreaded } from "./notes.ts";
-import { NO_PAPER, NO_PRINT, pageOf, paperOf, titleColsOf, titleRowsOf } from "./print.ts";
+import { areaOf } from "./page-settings.ts";
+import { NO_PRINT, pageOf, paperOf, titleColsOf, titleRowsOf } from "./print.ts";
 import { EMPTY_DRAFT, readSheet, type SheetDraft } from "./sheet.ts";
 import { buildCells } from "./store.ts";
 import { readTable } from "./tables.ts";
@@ -63,7 +64,6 @@ interface SheetRead {
   readonly tables: readonly TableModel[];
   readonly notes: readonly Note[];
   readonly page: Omit<PrintFacts, "titleRows" | "titleCols">;
-  readonly paper: PaperFacts;
 }
 
 /** The sheet's part and kind; null for a sheet whose r:id names no relationship (model.ts, SheetModel.part). */
@@ -98,7 +98,6 @@ function readOne(
       tables: [],
       notes: [],
       page: NO_PRINT,
-      paper: NO_PAPER,
     };
   if (typeof at === "string") return { reason: "missing_part", detail: at };
   const t = tokensOf(doc, at.part, meter);
@@ -143,7 +142,6 @@ function readOne(
     tables,
     notes: mergeNotes(legacy, threaded),
     page: pageOf(t.value),
-    paper: paperOf(t.value),
   };
 }
 
@@ -246,8 +244,9 @@ export function readWorkbook(doc: OpenDocument, meter: WorkMeter = workMeter()):
         ...s.page,
         titleRows: titleRowsOf(defined, s.entry.key),
         titleCols: titleColsOf(defined, s.entry.key),
+        page: { ...s.page.page, area: areaOf(defined, s.entry.key) },
       },
-      paper: s.paper,
+      paper: paperOf(s.page.page),
     };
   });
   const styles = styleTable(parts.value.styles, xfsInTabOrder(models));

@@ -8,6 +8,7 @@ export * from "./ops.ts";
 export * from "./refusal.ts";
 export * from "./receipt-notes.ts";
 export * from "./print-pages.ts";
+export * from "./page-settings.ts";
 export * from "./receipt-layout.ts";
 export * from "./receipt.ts";
 export * from "./checks.ts";

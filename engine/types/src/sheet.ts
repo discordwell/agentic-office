@@ -1,6 +1,7 @@
 // Workbook coordinates and operations, beside DocOp in ops.ts so a caller in another feature reaches them without
 // a ring. The schemas are in contracts/src/sheet/ops.ts.
 import type { Brand } from "@agentic-office/ids";
+import type { PageSettings } from "./page-settings.ts";
 
 /** <sheet sheetId> in xl/workbook.xml: unique, and kept by Excel across renames and moves. */
 export type SheetKey = Brand<number, "SheetKey">;
@@ -312,8 +313,8 @@ export interface FreezePanes {
 }
 /**
  * A sheet's print set-up: titleRows, the rows printed again atop every page (null: none); titleCols, the columns
- * printed again at the left of every page across (null: none); fitWidth, one page wide; landscape. Each undefined
- * keeps what the sheet has.
+ * printed again at the left of every page across (null: none); fitWidth, one page wide; landscape; page, its other
+ * settings. Each undefined keeps what the sheet has.
  */
 export interface PrintSetup {
   readonly sheet: SheetKey;
@@ -321,6 +322,7 @@ export interface PrintSetup {
   readonly titleCols?: { readonly first: number; readonly last: number } | null;
   readonly fitWidth?: boolean;
   readonly landscape?: boolean;
+  readonly page?: Partial<PageSettings>;
 }
 export interface FormatCells {
   readonly op: "format";

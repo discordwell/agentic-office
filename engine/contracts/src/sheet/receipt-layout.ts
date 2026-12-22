@@ -2,9 +2,10 @@
 // changed or deleted. SheetApplied (receipt.ts) lists them.
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
-import type { ChartKind, OpId, SheetKey } from "@agentic-office/types";
+import type { ChartKind, OpId, PageSettings, SheetKey } from "@agentic-office/types";
 import { opt, OpIdSchema } from "../schemas.ts";
 import { SheetKeySchema } from "./model-values.ts";
+import { PageSettingsSchema } from "./page-settings.ts";
 import { PrintPagesSchema, type PrintPages } from "./print-pages.ts";
 
 /**
@@ -51,7 +52,8 @@ export type SheetLayoutFact =
     }
   /**
    * How a sheet prints now: the rows repeated atop each page, "1" or "1:3", null for none; set "default" when the
-   * tools chose it for a sheet they filled from nothing; pages, Excel's pages.
+   * tools chose it for a sheet they filled from nothing; pages, Excel's pages; off, the page settings taken off, in
+   * the words of their lines, absent for none.
    */
   | {
       readonly fact: "print";
@@ -61,6 +63,7 @@ export type SheetLayoutFact =
       readonly landscape: boolean;
       readonly set: "asked" | "default";
       readonly pages: PrintPages;
+      readonly off?: readonly string[];
     };
 /** A cell note the batch wrote: its cell, "B4", and its text now, null when deleted. */
 export interface SheetNoteFact {
@@ -143,6 +146,7 @@ export const SheetLayoutFactSchema: Schema<SheetLayoutFact> = z.discriminatedUni
     landscape: z.boolean(),
     set: z.enum(["asked", "default"]),
     pages: PrintPagesSchema,
+    off: opt(z.array(text)),
   }),
 ]);
 export const ChartKindSchema: Schema<ChartKind> = z.enum([
@@ -204,6 +208,8 @@ export interface LayoutEffect {
     readonly titleCols?: { readonly first: number; readonly last: number } | null;
     readonly fitWidth: boolean;
     readonly landscape: boolean;
+    /** Absent where an effect was declared before a batch could set them: not compared. */
+    readonly page?: PageSettings;
   };
 }
 /** A note a batch wrote, at its cell, with its text after the batch; null: deleted. */
@@ -227,6 +233,7 @@ export const LayoutEffectSchema: Schema<LayoutEffect> = z.strictObject({
       titleCols: opt(z.nullable(z.strictObject({ first: line, last: line }))),
       fitWidth: z.boolean(),
       landscape: z.boolean(),
+      page: opt(PageSettingsSchema),
     }),
   ),
 });

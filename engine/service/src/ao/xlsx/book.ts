@@ -1,9 +1,10 @@
 // A workbook's book.md and names.md. book.md is the sheets in tab order, a line each with its number, its name and
 // how it shows and prints: `2. Staff · frozen at A5 · prints row 4 atop each page · prints column A at the left of
-// each page · one page wide · landscape`. A save renames, moves, adds, hides and removes sheets, and sets panes and
-// printing, from it. names.md is the defined names with what each refers to and shows, read only: no operation writes
+// each page · A4 · one page wide · landscape`, with every setting of its pages the file holds (core/printing
+// page-words.ts). A save renames, moves, adds, hides and removes sheets, and sets panes and printing, from it. names.md is the defined names with what each refers to and shows, read only: no operation writes
 // a name.
-import { columnLetters, formatA1, type Area } from "@agentic-office/types";
+import { columnLetters, formatA1, type Area, type PageSettings } from "@agentic-office/types";
+import { pageSaid } from "../../core/printing/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { cellKey } from "./sheet.ts";
 import { cellText } from "./text.ts";
@@ -19,6 +20,7 @@ export interface SheetLine {
   readonly titleCols: { readonly first: number; readonly last: number } | null;
   readonly fitWidth: boolean;
   readonly landscape: boolean;
+  readonly page: PageSettings;
 }
 
 /** The used range a delete of the sheet names, "A1:H40", or "" for an empty sheet. */
@@ -37,12 +39,20 @@ export const sheetLineOf = (sheet: SheetModel, n: number): SheetLine => ({
   titleCols: sheet.print.titleCols,
   fitWidth: sheet.print.fitWidth,
   landscape: sheet.print.landscape,
+  page: sheet.print.page,
 });
 
 /** The words after a sheet's name: how it shows and prints. */
 export function wordsOf(s: Omit<SheetLine, "n" | "name">): string[] {
   const t = s.titleRows;
   const c = s.titleCols;
+  const said = new Map(pageSaid(s.page));
+  const at = (...keys: readonly (keyof PageSettings)[]): string[] =>
+    keys.flatMap((k) => {
+      const words = said.get(k);
+      said.delete(k);
+      return words === undefined ? [] : [words];
+    });
   const [a, z] = c === null ? ["", ""] : [columnLetters(c.first), columnLetters(c.last)];
   return [
     ...(s.hidden ? ["hidden"] : []),
@@ -55,8 +65,11 @@ export function wordsOf(s: Omit<SheetLine, "n" | "name">): string[] {
     ...(c === null
       ? []
       : [`prints ${a === z ? `column ${a}` : `columns ${a} to ${z}`} at the left of each page`]),
+    ...at("area", "paper"),
     ...(s.fitWidth ? ["one page wide"] : []),
+    ...at("wide", "tall", "scale"),
     ...(s.landscape ? ["landscape"] : []),
+    ...said.values(),
   ];
 }
 
