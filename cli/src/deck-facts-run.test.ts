@@ -109,3 +109,12 @@ it("words with a dot in them stay words", async () => {
   expect(out.exit, out.text).toBe(0);
   expect(await reread(file, 2)).toContain("Oysters · bold size 24");
 });
+
+it("the language a line shows is left off a new box typed as that line, and the box is made", async () => {
+  const file = await withShapes(box(41, 1.8, 0.8, PARA));
+  pieceAdded(file, 2, "text box · x 1.00 y 3.00 w 5.00 h 0.60 · fits · text 18 pt · language fr-FR: Mussels on ropes");
+  const { exit, text } = await ao("save", file);
+  expect(exit, text).toBe(0);
+  expect(text).toContain("`language fr-FR` is left off a new piece's line");
+  expect(await reread(file, 2)).toMatch(/text box · x 1\.00 y 3\.00 .*text 18 pt.*Mussels on ropes/u);
+});

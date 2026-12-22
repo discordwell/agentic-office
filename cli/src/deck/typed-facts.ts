@@ -148,6 +148,18 @@ const figured = (base: DeckBase, text: string): number[] =>
     .pieces.filter((p) => p.anchor === null && p.label === "slide number" && /^\d{1,4}$/u.test(p.text ?? ""))
     .map((p) => p.line - 1);
 
+/** The language a folder shows on a line whose words are marked in another than the deck's, no look of the piece. */
+const LANGUAGE = / · (languages? [a-z]{2,3}(?:-[A-Za-z]{2,4})?)(?= · |: |:?\s*$)/u;
+
+/** A new piece's line without the language of the line it was copied from, which `noted` says once a file. */
+function noLanguage(line: string, at: Noted["at"], noted: Noted[]): string {
+  const said = LANGUAGE.exec(line)?.[1];
+  if (said === undefined) return line;
+  const why = "is left off a new piece's line: its words are marked in the deck's language, which deck.md's `language:` line sets";
+  if (!noted.some((n) => n.note.endsWith(why))) noted.push({ at, note: `\`${said}\` ${why}` });
+  return line.replace(LANGUAGE, "");
+}
+
 /** One slide's file with such facts on their pieces' lines, and what was read so. */
 function onLines(base: DeckBase, file: string, text: string, runs: Run[]): { readonly text: string; readonly noted: Noted[] } {
   const lines = text.split("\n");
@@ -159,6 +171,7 @@ function onLines(base: DeckBase, file: string, text: string, runs: Run[]): { rea
   }
   const pieces = pieceLines(base, file, text);
   for (const [k, was] of pieces) {
+    if (was.line === "") lines[k] = noLanguage(lines[k] ?? "", { file, line: k + 1 }, noted);
     if (lines[k] !== was.line) lines[k] = factsApart(lines[k] ?? "", was.line, { file, line: k + 1 }, runs);
     if (lines[k] !== was.line) lines[k] = tidied(lines[k] ?? "", was.line, was.table);
     const [tail, shown] = [tailOf(lines[k] ?? ""), tailOf(was.line)];
