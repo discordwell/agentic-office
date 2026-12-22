@@ -211,3 +211,20 @@ describe("a join that cannot be", () => {
     });
   });
 });
+
+describe("a joined file whose first page has a header or footer of its own", () => {
+  it("shows none there where it had none, not the one of the file before", async () => {
+    const part = (id: string, file: string, kind: "header" | "footer", words: string) => ({ id, file, kind, blocks: para(words) });
+    const wall = wordFileWithParts("wall.docx", para("Three joints have opened.") + section('<w:footerReference w:type="default" r:id="rId71"/>'), [part("rId71", "footer1.xml", "footer", "Wall survey")]);
+    const terms = wordFileWithParts(
+      "terms.docx",
+      para("We inspect what the form names.") + section('<w:footerReference w:type="default" r:id="rId71"/>').replace("</w:sectPr>", "<w:titlePg/></w:sectPr>"),
+      [part("rId71", "footer1.xml", "footer", "Terms of engagement")],
+    );
+    const { file } = await joined(wall, terms);
+    const last = mainXml(file).split("<w:sectPr").at(-1) ?? "";
+    const first = /<w:footerReference w:type="first" r:id="(\w+)"\/>/u.exec(last)?.[1] ?? "none";
+    const target = new RegExp(`Id="${first}"[^>]*Target="([^"]+)"|Target="([^"]+)"[^>]*Id="${first}"`, "u").exec(mainXml(file, "/word/_rels/document.xml.rels"));
+    expect(mainXml(file, `/word/${target?.[1] ?? target?.[2] ?? "none"}`)).not.toContain("<w:t");
+  });
+});

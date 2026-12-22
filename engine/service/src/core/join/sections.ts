@@ -2,7 +2,7 @@
 // otherwise, and shows the headers and footers its file shows, none where that has none, not those of the file before.
 import { markupAt } from "../constructs/xml.ts";
 import { evenAndOddPages, sectionProps, type Named } from "../wml/index.ts";
-import { attr, child, children, intAttr } from "../wml/names.ts";
+import { attr, child, children, intAttr, toggleOn } from "../wml/names.ts";
 import { attributesOf, localName, TOKEN, type XmlSplice } from "../xml/index.ts";
 import { first, opened, placed, type Item } from "./source.ts";
 
@@ -59,6 +59,9 @@ function referencesFor(ask: SectionAsk, sect: number, opens: boolean): { xml: st
   };
   const xml: string[] = [];
   const named: Key[] = [...own.keys()];
+  // Its first page shows none of its own: Word leaves it blank there, LibreOffice shows the one of the section before.
+  const title = child(n, sect, "w:titlePg");
+  const firstApart = title >= 0 && toggleOn(n, title);
   const both = ask.evens && !evenAndOddPages(ask.settings);
   for (const key of KEYS) {
     const [which, kind] = key.split(" ") as [Which, HeaderKind];
@@ -66,7 +69,7 @@ function referencesFor(ask: SectionAsk, sect: number, opens: boolean): { xml: st
     if (own.has(key)) continue;
     // A file that shows one header on every page shows it on its even pages in the joined file too.
     if (kind === "even" && both && shown !== undefined) xml.push(reference(key, ask.rel(attr(n, shown, "r", "id") ?? "")));
-    else if (opens && !ask.leads && ask.before.has(key)) xml.push(reference(key, ask.blank(which, margin(n, sect, which) < LINE)));
+    else if (opens && !ask.leads && (ask.before.has(key) || (kind === "first" && firstApart && ask.before.has(`${which} default`)))) xml.push(reference(key, ask.blank(which, margin(n, sect, which) < LINE)));
     else continue;
     named.push(key);
   }
