@@ -41,8 +41,8 @@ export interface PieceCtx {
   readonly paras: ReadonlyMap<string, ParaBase>;
   readonly gone: ReadonlySet<string>;
   readonly size: SlideSize | null;
-  /** Anchors of the pieces that are members of a group. */
-  readonly members: ReadonlySet<string>;
+  /** The pieces that are members of a group, each with the groups that hold it, the nearest first. */
+  readonly members: ReadonlyMap<string, readonly string[]>;
   /** Each table cell of the base, by anchor. */
   readonly cells: ReadonlyMap<string, CellBase>;
   /** Each cell anchor on a row line of the folder now, with the piece the line is under (diff-table.ts cellsUnder). */

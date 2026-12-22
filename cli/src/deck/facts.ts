@@ -4,6 +4,7 @@
 // A fact ao works out (a fit, where words are drawn) asks nothing, and is named only where the line asks nothing else,
 // as it comes with a line copied or typed from an older layout.
 import type { PieceNode } from "@agentic-office/service/ao/deck";
+import { isConnector } from "./arrows.ts";
 import { q, type At, type Problem } from "./change.ts";
 import { coloursGone, coloursStay } from "./diff-colours.ts";
 import { PARA_LOOKS } from "./para-looks.ts";
@@ -65,6 +66,7 @@ const FACTS: readonly FactKind[] = [
   { kind: "autofit", is: /^(?:autofit off$|shrinks text to fit)/u, instead: "a save does not change how a box fits its text: write a `text N pt` or an h that holds the words" },
   { kind: "language", is: /^languages? [a-z]{2,3}\b/u, instead: "a save marks new words in the deck's language, which deck.md's `language:` line sets" },
   { kind: "build", is: /^(?:builds |animated$)/u, instead: "a save keeps a slide's animations as they are" },
+  { kind: "run", is: /^(?:elbow|curved)$/u, instead: "a save draws a line the way it is drawn" },
   { kind: "turn", is: /^turned -?\d/u, instead: "a save turns no piece" },
   { kind: "hidden piece", is: /^hidden$/u, instead: "a save hides no piece and shows none: delete its line, or hide the slide with `· hidden` on the slide's first line" },
   { kind: "kept", is: /^(?:kept as is\b|read only$|linked, not embedded$|cropped to |WordArt$|vertical text$)/u, instead: "it says what the file holds, and no save changes it" },
@@ -100,7 +102,7 @@ const holderOf = (p: PieceNode): Holder => {
   if (p.chart !== null || has(/^chart\b/u)) return "chart";
   if (p.members.length > 0 || has(/^group "/u)) return "group";
   if (has(/^picture "/u)) return "picture";
-  return has(/^connector$/u) ? "connector" : "words";
+  return isConnector(p.label) ? "connector" : "words";
 };
 
 /** Why fact `f`, of row `k`, is not written on a piece; `shown`: its line shows one of that kind. */

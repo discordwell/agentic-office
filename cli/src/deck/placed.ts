@@ -38,8 +38,10 @@ export interface PlacedPiece {
 
 /**
  * Each piece on the slides the save wrote that is new since the layout before, or whose box the file holds otherwise
- * than the agent's line wrote it (a box the save worked out, or a frame it refit). `now`: a slide file's text as the folder holds it, the lines a save kept unwritten included. `onlyNew`: after a new slide
- * size, whose own lines name the pieces the layouts refit, only the new pieces.
+ * than the agent's line wrote it (a box the save worked out, or a frame it refit). `now`: a slide file's text as the
+ * folder holds it, the lines a save kept unwritten included. `onlyNew`: after a new slide size, whose own lines name the
+ * pieces the layouts refit, only the new pieces. `led`: the connectors that followed the pieces they join, which the
+ * receipt counts (arrows-led.ts).
  */
 export function placedPieces(
   base: DeckBase,
@@ -47,7 +49,7 @@ export function placedPieces(
   disk: Layout,
   touched: ReadonlySet<string>,
   now: (file: string) => string,
-  onlyNew = false,
+  { onlyNew, led }: { readonly onlyNew: boolean; readonly led: ReadonlySet<string> },
 ): PlacedPiece[] {
   const held = new Set(base.pieces);
   const asked = new Map<string, InchBox>();
@@ -63,6 +65,7 @@ export function placedPieces(
     for (const p of piecesOf(text, disk.base)) {
       if (p.anchor === null || p.box === null || told.has(p)) continue;
       const wrote = asked.get(p.anchor);
+      if (led.has(p.anchor)) continue;
       if (held.has(p.anchor) && (onlyNew || wrote === undefined || sameBox(wrote, p.box))) continue;
       const line = (lines[p.line - 1] ?? "").trim();
       const under = madeWith(p, (x) => x.anchor !== null && !held.has(x.anchor));

@@ -7,6 +7,7 @@
 // other words than every footer shows, where deck.md's `footer:` sets them, as a new slide's is told (comes.ts). A line
 // `slide number` or `footer` adds the slide's own, a title slide's too: the number a field, the footer the line's words
 // or the deck's.
+import { isConnector } from "./arrows.ts";
 import { dropOf, markedText, parseInline } from "@agentic-office/contracts/marks";
 import { allPieces, plainOf, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { blockLines } from "./blocks.ts";
@@ -60,7 +61,7 @@ export function shapeWhy(
   if (COMES.has(name) || Object.values(layouts).some((ps) => ps.includes(name))) return null;
   const forms = "a new piece is a text box, a table, a chart, a picture or pieces";
   const routes = deckRoutes(name, held, slide);
-  if (/\bconnector\b/u.test(name))
+  if (/\bconnector\b/u.test(name) || isConnector(name))
     return `a save adds no connector by a new line (${forms}): delete this line${routes}`;
   const b = p.box;
   const at = (v: number): string => v.toFixed(2);

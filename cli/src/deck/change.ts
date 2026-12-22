@@ -1,6 +1,6 @@
 // A change the save found in the folder: one op of a typed deck tool, in the tool's own wire form, with the folder
 // line it came from and the words a receipt says of it. The save groups changes by tool into calls; a tool that takes
-// one op a call (doc.insert, deck.place) sends each change as its own call.
+// one op a call (doc.insert) sends each change as its own call, and deck.place its plain moves and sizes in one.
 import type { InchBox } from "@agentic-office/service/ao/deck";
 import type { DeckTool } from "./engine.ts";
 import type { Stack } from "./stacking.ts";
@@ -58,6 +58,8 @@ export interface Change {
   readonly carries?: readonly string[];
   /** The change as the folder's diff made it, where the save put its tokens to the anchors its adds gave. */
   readonly from?: Change;
+  /** A place of a group's member: the groups that hold it, which move first where the save moves them too. */
+  readonly within?: readonly string[];
   /** A move's or size's box as the base had it, `x 5.50 y 4.50`, which a refusal asks written back. */
   readonly was?: string;
   /**
@@ -94,8 +96,13 @@ export interface Noted {
   readonly note: string;
   /** Its file is read as a new slide, whose anchor the receipt gives once it is added. */
   readonly adds?: true;
-  /** A part of the line is not written, which `note` says, and the line's other words are (links.ts). */
-  readonly left?: true;
+  /**
+   * A part of the line is not written, which `note` says, and the rest of the line is: a link (links.ts), or the box of
+   * a connector, which goes where the pieces it joins go (arrows-led.ts).
+   */
+  readonly left?: "link" | "arrow";
+  /** The boxes typed for connectors beside moves of what they join, by anchor: said where the file holds others. */
+  readonly boxes?: ReadonlyMap<string, InchBox>;
 }
 
 /** Each tool's array of ops in its wire input; null for a tool that takes one op a call. */

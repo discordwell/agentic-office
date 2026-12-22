@@ -192,13 +192,26 @@ function groupXml(p: Extract<GPiece, { kind: "group" }>, ctx: SlideContext): str
   );
 }
 
+const ARROW_LINE =
+  '<a:ln w="19050"><a:solidFill><a:schemeClr val="accent1"/></a:solidFill><a:tailEnd type="triangle"/></a:ln>';
+
 function connectorXml(p: Extract<GPiece, { kind: "connector" }>, ctx: SlideContext): string {
-  const from = ctx.ids.get(p.from) ?? 0;
-  const to = ctx.ids.get(p.to) ?? 0;
-  const xfrm = off(p.box).replace("<a:xfrm>", p.flipV === true ? '<a:xfrm flipV="1">' : "<a:xfrm>");
+  const glue = (tag: string, name: string | undefined, idx: number): string =>
+    name === undefined ? "" : `<a:${tag} id="${ctx.ids.get(name) ?? 0}" idx="${idx}"/>`;
+  const [start, end] = p.sites ?? [3, 1];
+  const glued = `${glue("stCxn", p.from, start)}${glue("endCxn", p.to, end)}`;
+  const nv = glued === "" ? "<p:cNvCxnSpPr/>" : `<p:cNvCxnSpPr>${glued}</p:cNvCxnSpPr>`;
+  const turn =
+    (p.rot === undefined || p.rot === 0 ? "" : ` rot="${p.rot * 60_000}"`) +
+    (p.flipH === true ? ' flipH="1"' : "") +
+    (p.flipV === true ? ' flipV="1"' : "");
+  const xfrm = off(p.box).replace("<a:xfrm>", `<a:xfrm${turn}>`);
+  const guides = (p.adjusts ?? []).map((v, i) => `<a:gd name="adj${i + 1}" fmla="val ${v}"/>`).join("");
+  const preset = geom(p.geom ?? "straightConnector1");
   return (
-    `<p:cxnSp><p:nvCxnSpPr>${cNvPr(p, ctx)}<p:cNvCxnSpPr><a:stCxn id="${from}" idx="3"/><a:endCxn id="${to}" idx="1"/></p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr>` +
-    `<p:spPr>${xfrm}${geom("straightConnector1")}<a:ln w="19050"><a:solidFill><a:schemeClr val="accent1"/></a:solidFill><a:tailEnd type="triangle"/></a:ln></p:spPr></p:cxnSp>`
+    `<p:cxnSp><p:nvCxnSpPr>${cNvPr(p, ctx)}${nv}<p:nvPr/></p:nvCxnSpPr>` +
+    `<p:spPr>${xfrm}${guides === "" ? preset : preset.replace("<a:avLst/>", `<a:avLst>${guides}</a:avLst>`)}` +
+    `${p.look ?? ARROW_LINE}</p:spPr></p:cxnSp>`
   );
 }
 

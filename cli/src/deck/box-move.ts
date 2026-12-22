@@ -7,6 +7,16 @@ import type { PieceCtx } from "./diff-piece.ts";
 import type { DeckBase, Layout } from "./folder.ts";
 import { byAnchor } from "./refits.ts";
 
+/** Each member of the groups among `pieces`, with the groups that hold it, the nearest first. */
+export const groupsAbove = (
+  pieces: readonly PieceNode[],
+  held: readonly string[] = [],
+): (readonly [string, readonly string[]])[] =>
+  pieces.flatMap((p) => [
+    ...(held.length === 0 ? [] : [[p.anchor ?? "", held] as const]),
+    ...groupsAbove(p.members, [p.anchor ?? "", ...held]),
+  ]);
+
 const isPicture = (p: PieceNode): boolean => /\bpicture\b/u.test(p.label);
 
 const keepsShape = (p: PieceNode): boolean =>
@@ -33,6 +43,11 @@ export function boxMove(
     targets: [{ anchor: a, expect: c.names.get(a) ?? "" }],
     ...(c.members.has(a) ? { member: true } : {}),
   };
+  const within = c.members.get(a) ?? [];
+  const placed = (what: string, op: Change["op"]): Change => ({
+    ...change(at, what, "deck.place", op, [a], c.slide),
+    ...(within.length === 0 ? {} : { within }),
+  });
   const out: Change[] = [];
   if (mx || my || wide || tall) {
     const shaped = wide !== tall && keepsShape(piece);
@@ -56,31 +71,10 @@ export function boxMove(
     const [place, sized] = sides(n);
     const said = [place && `moved to ${place}`, sized && `sized to ${sized}`].filter((x) => x !== "");
     const op = { ...target, ...(Object.keys(move).length === 0 ? {} : { move }), ...size };
-    const moved = change(at, `{${a}} ${said.join(", ")}`, "deck.place", op, [a], c.slide);
-    out.push({ ...moved, was: sides(b).filter((x) => x !== "").join(" ") });
+    out.push({ ...placed(`{${a}} ${said.join(", ")}`, op), was: sides(b).filter((x) => x !== "").join(" ") });
   }
-  if (cx)
-    out.push(
-      change(
-        at,
-        `{${a}} centred across the slide`,
-        "deck.place",
-        { ...target, align: "center", to: "slide" },
-        [a],
-        c.slide,
-      ),
-    );
-  if (cy)
-    out.push(
-      change(
-        at,
-        `{${a}} centred down the slide`,
-        "deck.place",
-        { ...target, align: "middle", to: "slide" },
-        [a],
-        c.slide,
-      ),
-    );
+  if (cx) out.push(placed(`{${a}} centred across the slide`, { ...target, align: "center", to: "slide" }));
+  if (cy) out.push(placed(`{${a}} centred down the slide`, { ...target, align: "middle", to: "slide" }));
   return out;
 }
 

@@ -7,6 +7,7 @@ import {
   type PieceNode,
   type SlideDoc,
 } from "@agentic-office/service/ao/deck";
+import { groupsAbove } from "./box-move.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { keptInOrder, parasOf } from "./diff-paras.ts";
 import { cellsOf, cellsUnder } from "./diff-table.ts";
@@ -195,11 +196,7 @@ export function folderDiff(
     [...paras.keys()].filter((a) => !present.has(a) && !deleted.has(paras.get(a)?.slide ?? "")),
   );
   const names = new Map(base.names);
-  const members = new Set(
-    [...baseDocs.values()].flatMap((d) =>
-      allPieces(d.doc.pieces).flatMap((p) => p.members.map((m) => m.anchor ?? "")),
-    ),
-  );
+  const members = new Map([...baseDocs.values()].flatMap((d) => groupsAbove(d.doc.pieces)));
   const held = kindsHeld([...baseDocs].map(([file, d]) => [file, d.doc] as const));
   const deckMd = base.files["deck.md"] ?? "";
   const usual = USUAL.exec(deckMd)?.[1];

@@ -1,13 +1,14 @@
 // The agent's files as a pass of a save reads them: each slide's file with no spaces beside a ↵ it typed
 // (typed-breaks.ts), with the links a save writes (links.ts), its head line's anchor (heads.ts), its blocks' lines under
-// them (flush.ts), its pieces' facts on their lines (typed-facts.ts), each anchor on one line (repeats.ts), a piece's or
-// a paragraph's line typed again under its anchor (typed-again.ts), a table typed again whole under its rows' anchors
-// (rows-again.ts) and a section deck.md's list names anew on its slides' heads (sections-listed.ts); a new slide's
-// lines read as another place than they name are said (new-places.ts), as are a chart's line that a later one takes
-// the place of (set-once.ts) and a fact no block takes (block-facts.ts). A save's later pass, which writes the copied
-// slides' other lines (copies.ts) and what the lines of the pieces it copied still ask (copy-lines.ts), reads those
-// lines' files alone: a line of another file an earlier pass did not write was answered there, so it stays as it is in
-// the folder, and is neither sent again nor said twice.
+// them (flush.ts), its pieces' facts on their lines (typed-facts.ts), a joined connector's box as the folder showed it
+// (arrows-led.ts), each anchor on one line (repeats.ts), a piece's or a paragraph's line typed again under its anchor
+// (typed-again.ts), a table typed again whole under its rows' anchors (rows-again.ts) and a section deck.md's list names
+// anew on its slides' heads (sections-listed.ts); a new slide's lines read as another place than they name are said
+// (new-places.ts), as are a chart's line that a later one takes the place of (set-once.ts) and a fact no block takes
+// (block-facts.ts). A save's later pass, which writes the copied slides' other lines (copies.ts) and what the lines of
+// the pieces it copied still ask (copy-lines.ts), reads those lines' files alone: a line of another file an earlier pass
+// did not write was answered there, so it stays as it is in the folder, and is neither sent again nor said twice.
+import { arrowsLed } from "./arrows-led.ts";
 import { blockFacts } from "./block-facts.ts";
 import type { Noted } from "./change.ts";
 import { flushed } from "./flush.ts";
@@ -48,7 +49,8 @@ export function asRead(
   const lines = flushed(base, heads.files);
   const others = [...typed].filter(([f]) => only !== null && f.startsWith("slides/") && !only.has(f));
   const facts = factsOnLines(base, lines.files);
-  const read = onceEach(base, facts.files, new Set(heads.refused.keys()), cut);
+  const led = arrowsLed(base, facts.files);
+  const read = onceEach(base, led.files, new Set(heads.refused.keys()), cut);
   const typedOver = typedAgain(base, read.files, new Set(heads.refused.keys()));
   const again = rowsAgain(base, typedOver.files, new Set(heads.refused.keys()));
   const mine = new Map(sectionsListed(base.files["deck.md"] ?? "", again.files));
@@ -64,6 +66,7 @@ export function asRead(
       ...heads.noted,
       ...lines.noted,
       ...facts.noted,
+      ...led.noted,
       ...placesRead(base, facts.files),
       ...setOnce(base, facts.files),
       ...blockFacts(base, facts.files),

@@ -35,6 +35,7 @@ import { unitAt } from "../../deck-write/units.ts";
 import type { Facts } from "../../deck-write/work.ts";
 import { classLook } from "./class-write.ts";
 import { compileLook } from "./compile.ts";
+import { leadConnectors } from "./lead.ts";
 import { classLines, departures, matchLeftovers, missedLook, reach } from "./facts.ts";
 import { planMatch } from "./match.ts";
 import { restackEdits } from "./order.ts";
@@ -250,6 +251,8 @@ function applyAt(
     if (stops(r)) break;
   }
   if (refusal !== null) return refused(refusal, at);
+  const led = leadConnectors(w);
+  if (led !== null) return refused(led, null);
   const c = compileLook(w);
   if (!c.ok) return refused(c.reason, null);
   // Every value the batch sets is already the file's: the ops wrote the bytes that were there.

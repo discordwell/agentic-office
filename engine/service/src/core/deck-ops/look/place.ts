@@ -325,7 +325,7 @@ export function planPlace(w: LookWork, op: PlaceOp, index: number, id: OpId): Re
   alignStep(w, op, items);
   distributeStep(op, items);
   const moved = items.filter((i) => !sameBox(boxOf(i), i.box0) || i.resized);
-  const guard = placeGuards(w, items, moved);
+  const guard = placeGuards(w, moved);
   if (guard !== null) return guard;
   const restacked = op.order === undefined ? false : restack(w, op.order, items, id);
   if (typeof restacked !== "boolean") return restacked;

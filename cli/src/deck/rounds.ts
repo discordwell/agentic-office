@@ -13,9 +13,10 @@ const isGridOp = (c: Change): boolean =>
 export function rounds(changes: readonly Change[]): Change[][] {
   const out: { changes: Change[]; targets: Set<string> }[] = [];
   for (const c of changes) {
-    // Every unit an op names counts: a bullet moved after another and that other's level are two ops on it.
+    // Every unit an op names counts: a bullet moved after another and that other's level are two ops on it. A group's
+    // member takes its place on the slide once its group has its own.
     const names = isGridOp(c) ? [] : c.anchors.filter((a) => a !== "");
-    const last = out.findLastIndex((x) => names.some((a) => x.targets.has(a)));
+    const last = out.findLastIndex((x) => [...names, ...(c.within ?? [])].some((a) => x.targets.has(a)));
     let r = out[last + 1];
     if (r === undefined) {
       r = { changes: [], targets: new Set() };

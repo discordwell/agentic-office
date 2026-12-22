@@ -52,6 +52,9 @@ brings, on 2026-12-06). No package here is under a copyleft licence.
   font exception). bench/src/pptx/geometry/generated/metrics.ts holds advances and line metrics measured from
   Carlito, Caladea, Liberation Sans, Serif, Mono and Sans Narrow, each named with its file's SHA-256. No font file is
   carried.
+- Connection sites: engine/service/src/core/connect/presets.generated.json holds, for each preset shape, its connection
+  sites and the adjust values and guide formulas they name, taken from presetShapeDefinitions.xml of ECMA-376, Office
+  Open XML File Formats, Part 1, published by Ecma International.
 - engine/contracts/fixtures/sheet/functions-sources.md names the sources and licences of the spreadsheet function
   table and of ironcalc-0.9.1-functions.tsv beside it.
 

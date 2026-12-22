@@ -75,6 +75,10 @@ interface Turn {
   readonly flipV: boolean;
 }
 
+/** A piece's own space, 0 at its top left, to the space it is placed in: its flips, its turn and its place. */
+export const ownAffine = (x: Xfrm): Affine =>
+  compose(placeAbout(x.x, x.y, x.cx, x.cy, x), translate(x.x, x.y));
+
 /** A group's map from its child space to its parent's space. */
 export function groupAffine(g: Xfrm): Affine {
   const ch = g.child ?? { x: g.x, y: g.y, cx: g.cx, cy: g.cy };
@@ -143,8 +147,7 @@ export function frameOf(slide: SlideModel, path: readonly number[], piece: Piece
     const b = piece.box;
     return { w: b.w, h: b.h, toSlide: translate(b.x, b.y), turned: false };
   }
-  const own = compose(placeAbout(x.x, x.y, x.cx, x.cy, x), translate(x.x, x.y));
-  const full = compose(outer, own);
+  const full = compose(outer, ownAffine(x));
   const len = ([u, v]: Point): number =>
     Math.hypot(full.a * u + full.c * v, full.b * u + full.d * v);
   const w = len([x.cx, 0]);

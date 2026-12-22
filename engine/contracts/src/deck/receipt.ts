@@ -86,6 +86,8 @@ export interface DeckApplied extends AppliedEnvelope<DeckNote> {
     readonly before: Box | null;
     readonly after: Box | null;
     readonly what: string;
+    /** A connector led by the pieces it joins, or the words beside one, led by it: no op named it. */
+    readonly led?: "arrow" | "label";
   }[];
   readonly slides: readonly {
     readonly op: OpId;
@@ -285,6 +287,7 @@ export const DeckAppliedSchema: Schema<DeckApplied> = z.strictObject({
       before: z.nullable(BoxSchema),
       after: z.nullable(BoxSchema),
       what: z.string(),
+      led: z.exactOptional(z.enum(["arrow", "label"])),
     }),
   ),
   slides: z.array(

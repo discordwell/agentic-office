@@ -35,13 +35,19 @@ export interface LookContext extends DeckWriteContext {
   readonly images: ReadonlyMap<FileId, LookImage>;
 }
 
+/** A piece by its p:cNvPr id and one of its connection sites. */
+export interface GluedTo {
+  readonly id: number;
+  readonly idx: number;
+}
+
 /** What a batch writes on one piece outside its text. */
 export interface PieceEdit {
   readonly slide: SlideModel;
   readonly piece: PieceModel;
   /**
-   * The piece's own a:off and a:ext, in its parent's space, and a group's child space where it changes; "remove": it
-   * takes its layout's place again.
+   * The piece's own a:off and a:ext, in its parent's space, a group's child space where it changes, and a connector's
+   * turn and flips; "remove": it takes its layout's place again.
    */
   xfrm?:
     | {
@@ -50,8 +56,13 @@ export interface PieceEdit {
         readonly cx: Emu;
         readonly cy: Emu;
         readonly child?: Xfrm["child"];
+        readonly turn?: Pick<Xfrm, "rot" | "flipH" | "flipV">;
       }
     | "remove";
+  /** A connector's preset and its adjusts, adj1 first. */
+  run?: { readonly preset: string; readonly adjusts: readonly number[] };
+  /** The piece and the site each end of a connector is glued to; null takes the end off. */
+  glue?: { readonly start?: GluedTo | null; readonly end?: GluedTo | null };
   fill?: Paint | "none";
   outline?: Outline | "none";
   alt?: string;
@@ -135,6 +146,7 @@ export interface LookFacts {
     before: Box | null;
     after: Box | null;
     what: string;
+    led?: "arrow" | "label";
   }[];
   readonly departures: { added: DeckDeparture[]; fixed: DeckDeparture[]; left: DeckDeparture[] };
   /** Class and theme writes with their reach, as the card's deckWide lists them. */

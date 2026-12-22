@@ -27,6 +27,7 @@ import {
   type FolderDeck,
   type FolderPiece,
 } from "@agentic-office/service/ao/deck";
+import { arrowsShown } from "./arrows.ts";
 import { backsOf } from "./backs.ts";
 import { q } from "./change.ts";
 import { asAtOpen, hairOver, hairRoom, ontoNothing, overNow, pastFact, type OversAtOpen } from "./onto-nothing.ts";
@@ -294,6 +295,7 @@ export function withDepartures(
     sizes: new Map(x.slides.flatMap((_, i) => [...sizeFacts(deck.model, i)])),
     paras: paras.own,
   };
+  const arrows = new Map(deck.model.slides.flatMap((s) => [...arrowsShown(s, anchorOf)]));
   const evens = titleEvens(deck.model, fits);
   const facts = new Map<PieceView, string[]>();
   const usualBacks = new Map<string, UsualBack>();
@@ -307,7 +309,7 @@ export function withDepartures(
     const style = styleFact(deck.model, m);
     if (style !== null) styles.set(v, style);
     const even = evens.get(m);
-    const more = [...lineFacts(c, v, m, ctx), ...(even === undefined ? [] : [even])];
+    const more = [...(arrows.get(m)?.facts ?? []), ...lineFacts(c, v, m, ctx), ...(even === undefined ? [] : [even])];
     if (more.length > 0) facts.set(v, more);
     const words = colors.get(m);
     const back =
@@ -342,12 +344,19 @@ export function withDepartures(
     const unseen = m === undefined ? null : (colors.get(m)?.flag ?? null);
     const backs = backsOf(v, was, x.header.places);
     const past = still.has(v) ? pastFact(v.fit) : null;
+    const arrow = m === undefined ? undefined : arrows.get(m);
     return {
       ...v,
+      ...(arrow === undefined ? {} : { label: arrow.label }),
       // Its fit is what the folder prints as the overflow's ⚑ (render.ts): a quiet one prints none, its line how far.
       ...(quiet(v) ? { fit: null } : {}),
       flags: v.flags.filter((f) => (!quiet(v) || !OVERFLOWS.has(f.flag)) && seen(v, f)),
-      facts: [...(past === null ? [] : [past]), ...withStyle(v.facts, styles.get(v)), ...(facts.get(v) ?? [])],
+      facts: [
+        ...(past === null ? [] : [past]),
+        // A connector's turn is part of how it goes from end to end.
+        ...withStyle(v.facts, styles.get(v)).filter((f) => arrow === undefined || !/^turned /u.test(f)),
+        ...(facts.get(v) ?? []),
+      ],
       children: v.children.map(grown),
       ...(title === undefined ? {} : { altTitle: title }),
       ...(look === undefined ? {} : { chartLook: look }),

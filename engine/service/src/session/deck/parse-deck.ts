@@ -102,7 +102,10 @@ function moveOf(k: ParseKit, m: NonNullable<DeckPlaceInput["move"]>): NonNullabl
   };
 }
 
-export function placeOps(k: ParseKit, input: DeckPlaceInput): DeckOp[] {
+export const placeOps = (k: ParseKit, { also, ...input }: DeckPlaceInput): DeckOp[] =>
+  [input, ...(also ?? [])].map((x) => placeOp(k, x));
+
+function placeOp(k: ParseKit, input: Omit<DeckPlaceInput, "base" | "also">): DeckOp {
   const targets = input.targets.map((t) => {
     const anchor = anchorOf(k, t.anchor);
     return { anchor, expect: (t as { expect?: string }).expect ?? nameOf(k, anchor) };
@@ -116,43 +119,41 @@ export function placeOps(k: ParseKit, input: DeckPlaceInput): DeckOp[] {
       "nothing to do",
       "one or more of move, size, align, distribute, order, row and copy",
     );
-  return [
-    {
-      op: "place",
-      targets,
-      member: input.member ?? false,
-      ...(input.move === undefined ? {} : { move: moveOf(k, input.move) }),
-      ...(s === undefined
-        ? {}
-        : {
-            size: {
-              w: s.w === undefined ? null : lengthAt(k, s.w, "size.w"),
-              h: s.h === undefined ? null : lengthAt(k, s.h, "size.h"),
-              keepAspect: s.keepAspect ?? targets.every((t) => isPicture(k, t.anchor)),
-            },
-          }),
-      ...(input.align === undefined
-        ? {}
-        : { align: { edge: oneOf(input.align, EDGES, "align"), to: input.to ?? "selection" } }),
-      ...(input.distribute === undefined ? {} : { distribute: input.distribute }),
-      ...(input.order === undefined ? {} : { order: oneOf(input.order, ORDERS, "order") }),
-      ...(input.row === undefined ? {} : { row: input.row }),
-      ...(c === undefined
-        ? {}
-        : {
-            copy: {
-              x: lengthAt(k, c.x, "copy.x"),
-              y: lengthAt(k, c.y, "copy.y"),
-              w: lengthAt(k, c.w, "copy.w"),
-              h: lengthAt(k, c.h, "copy.h"),
-              text: c.text ?? null,
-              ...(c.over === undefined ? {} : { over: anchorOf(k, c.over) }),
-              ...(c.grow === true ? { grow: true } : {}),
-              ...(c.on === undefined ? {} : { on: anchorOf(k, c.on) }),
-            },
-          }),
-    },
-  ];
+  return {
+    op: "place",
+    targets,
+    member: input.member ?? false,
+    ...(input.move === undefined ? {} : { move: moveOf(k, input.move) }),
+    ...(s === undefined
+      ? {}
+      : {
+          size: {
+            w: s.w === undefined ? null : lengthAt(k, s.w, "size.w"),
+            h: s.h === undefined ? null : lengthAt(k, s.h, "size.h"),
+            keepAspect: s.keepAspect ?? targets.every((t) => isPicture(k, t.anchor)),
+          },
+        }),
+    ...(input.align === undefined
+      ? {}
+      : { align: { edge: oneOf(input.align, EDGES, "align"), to: input.to ?? "selection" } }),
+    ...(input.distribute === undefined ? {} : { distribute: input.distribute }),
+    ...(input.order === undefined ? {} : { order: oneOf(input.order, ORDERS, "order") }),
+    ...(input.row === undefined ? {} : { row: input.row }),
+    ...(c === undefined
+      ? {}
+      : {
+          copy: {
+            x: lengthAt(k, c.x, "copy.x"),
+            y: lengthAt(k, c.y, "copy.y"),
+            w: lengthAt(k, c.w, "copy.w"),
+            h: lengthAt(k, c.h, "copy.h"),
+            text: c.text ?? null,
+            ...(c.over === undefined ? {} : { over: anchorOf(k, c.over) }),
+            ...(c.grow === true ? { grow: true } : {}),
+            ...(c.on === undefined ? {} : { on: anchorOf(k, c.on) }),
+          },
+        }),
+  };
 }
 
 const EDGES = ["left", "center", "right", "top", "middle", "bottom"] as const;

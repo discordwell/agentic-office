@@ -29,12 +29,6 @@ export type OneLine = number | "no room" | "beside" | null;
 /** The last words of every such ⚑: a wrap that may stay is no fault still to answer. */
 export const MAY_STAY = "it may stay as it is";
 
-/** Whether a connector among `pieces`, or inside a group of them, starts or ends at the piece with file id `id`. */
-const joined = (pieces: readonly PieceModel[], id: number): boolean =>
-  pieces.some(
-    (x) => x.connector?.start === id || x.connector?.end === id || joined(x.children, id),
-  );
-
 /**
  * How far, in EMU, piece `p` may grow to its right before it meets a piece beside it: to the nearest left edge among
  * the pieces that share its height by more than an overlap counts and start at its right edge or past it. An empty
@@ -51,12 +45,8 @@ function roomBeside(p: PieceModel, slide: readonly PieceModel[]): number {
   return Math.min(Infinity, ...gaps);
 }
 
-/**
- * Whether a piece grows no wider: one in a group or turned is placed in another frame than the slide's, and a save
- * sizes none a connector is joined to.
- */
-const heldFast = (p: PieceModel, path: readonly number[], slide: readonly PieceModel[]): boolean =>
-  path.length > 1 || p.rotation !== 0 || joined(slide, p.fileId);
+/** Whether a piece grows no wider: one in a group or turned is placed in another frame than the slide's. */
+const heldFast = (p: PieceModel, path: readonly number[]): boolean => path.length > 1 || p.rotation !== 0;
 
 /** How far, in EMU, `p` may grow to its right, clear of the edge of a slide `cx` wide and the piece beside it; null for one held. */
 export const roomRight = (
@@ -65,7 +55,7 @@ export const roomRight = (
   slide: readonly PieceModel[],
   cx: number,
 ): number | null =>
-  heldFast(p, path, slide)
+  heldFast(p, path)
     ? null
     : Math.min(cx - NEAR - (p.box.x + p.box.w), roomBeside(p, slide));
 
@@ -81,7 +71,7 @@ export function oneLineWidth(
   now: number,
   lines: (w: number) => number,
 ): OneLine {
-  if (heldFast(p, path, slide) || lines(ANY) > 1) return null;
+  if (heldFast(p, path) || lines(ANY) > 1) return null;
   const edge = now + cx - NEAR - (p.box.x + p.box.w);
   const beside = now + roomBeside(p, slide);
   const most = Math.min(edge, beside);

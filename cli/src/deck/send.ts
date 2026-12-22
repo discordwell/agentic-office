@@ -1,5 +1,5 @@
 // A save's writes: the folder's changes as the typed tools' calls in the turn the save runs, one call a tool (one a
-// change for doc.insert and deck.place, and for an add that makes a new piece), in TOOL_ORDER; then the new slides'
+// change for doc.insert, and for an add or a copy that makes a new piece), in TOOL_ORDER; then the new slides'
 // follow-ups, each with the anchor its slide's add gave; then the new pieces' follow-ups, each with the anchor and
 // name its piece's add gave, the name read from its slide (one whose name no read gave is refused, saying why). A
 // refused call drops the change its reason names and goes again; a reason that names none holds for every change of
@@ -132,6 +132,12 @@ const isThemeOp = (c: Change): boolean => c.tool === "deck.style" && "theme" in 
  * slide before it in the folder's order, which a move of the slides that stay must have put in place first.
  */
 const isSlideMove = (c: Change): boolean => c.tool === "deck.slides" && "move" in c.op;
+/**
+ * Pieces moved, sized and centred go in one call, before a copy, a new card of a row or a new order: a connector between two of them
+ * is then led once, from where both stood to where both stand.
+ */
+const isPlain = (c: Change): boolean =>
+  c.tool === "deck.place" && !["copy", "row", "order"].some((k) => k in c.op);
 
 /**
  * Sends `changes` in one call, again without each op a refusal names. An op refused beside an empty placeholder goes
@@ -151,7 +157,7 @@ async function call(
   while (left.length > 0) {
     const input =
       key === null
-        ? { base: st.draft, ...left[0]?.op }
+        ? { base: st.draft, ...left[0]?.op, ...(left.length > 1 ? { also: left.slice(1).map((c) => c.op) } : {}) }
         : { base: st.draft, [key]: left.map((c) => (master ? c.op.masters : c.op)) };
     const out = await t.write(tool, input);
     if (out.outcome === "applied") {
@@ -236,7 +242,7 @@ async function byStep(
   const tool = all[0]?.tool;
   if (tool === undefined) return;
   // An add that makes a new piece goes alone, so the anchor its call made is that piece's.
-  const alone = (c: Change): boolean => OPS_KEY[tool] === null || c.makes !== undefined;
+  const alone = (c: Change): boolean => (OPS_KEY[tool] === null && !isPlain(c)) || c.makes !== undefined;
   for (const mine of [
     all.filter(isMasterOp),
     all.filter((c) => !alone(c) && isThemeOp(c)),

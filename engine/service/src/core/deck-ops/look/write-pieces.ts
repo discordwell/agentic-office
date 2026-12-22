@@ -1,7 +1,8 @@
 // A piece's edits written as splices on its slide part: its own a:off and a:ext in p:spPr's a:xfrm, a group's
 // p:grpSpPr or a graphic frame's p:xfrm, an a:xfrm added to a placeholder that had none and removed to give it its
 // layout's place again; its fill and line; its alt text, and a copy's id and name, in p:cNvPr; its picture's a:blip, crop and
-// SVG extension. Each element is rewritten from its source with every attribute and child it does not set kept.
+// SVG extension; a connector's turn and flips, its preset and adjusts, and what its ends are glued to. Each element is
+// rewritten from its source with every attribute and child it does not set kept.
 import type { Crop } from "../../pml/index.ts";
 import { A, kid, P, R } from "../../pml/xml.ts";
 import { childElements, elementRange, localName, tagName, attribute } from "../../xml/access.ts";
@@ -39,9 +40,11 @@ const FILLS = ["noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFi
 const LINE_FILLS = ["noFill", "solidFill", "gradFill", "pattFill"];
 const LN_KIDS = [...LINE_FILLS, "prstDash", "custDash", "round", "bevel", "miter", "headEnd", "tailEnd", "extLst"];
 const LN_ATTRS = ["w", "cap", "cmpd", "algn"];
+const XFRM_ATTRS = ["rot", "flipH", "flipV"];
 const XFRM_KIDS = ["off", "ext", "chOff", "chExt"];
 const CNVPR_ATTRS = ["id", "name", "descr", "hidden", "title"];
 const CNVPR_KIDS = ["hlinkClick", "hlinkHover", "extLst"];
+const GLUE_KIDS = ["cxnSpLocks", "stCxn", "endCxn", "extLst"];
 const BLIPFILL_KIDS = ["blip", "srcRect", "tile", "stretch"];
 /** The extension of an a:blip that names the SVG a PNG stands in for (Office's a:ext list, inferred). */
 const SVG_EXT = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}";
@@ -56,7 +59,17 @@ const range = (t: XmlTokens, i: number, text: string): XmlSplice => ({
   text,
 });
 
-/** An a:xfrm or p:xfrm with a:off and a:ext set, its rotation, flips and child space kept. */
+type Turn = NonNullable<Exclude<PieceEdit["xfrm"], "remove" | undefined>["turn"]>;
+
+/** An element's turn and flips, each left out where it is none, as PowerPoint writes them. */
+const turnedEl = (el: El, { rot, flipH, flipV }: Turn): El =>
+  Object.entries({
+    rot: rot === 0 ? null : String(Math.round(rot * 60_000)),
+    flipH: flipH ? "1" : null,
+    flipV: flipV ? "1" : null,
+  }).reduce((x, [name, value]) => withAttr(x, name, value, XFRM_ATTRS), el);
+
+/** An a:xfrm or p:xfrm with a:off and a:ext set, its rotation, flips and child space kept where `v` gives none. */
 function xfrmEl(
   t: XmlTokens,
   el: number | undefined,
@@ -64,7 +77,8 @@ function xfrmEl(
   v: Exclude<PieceEdit["xfrm"], "remove" | undefined>,
   pfx: string,
 ): El {
-  const base = el === undefined ? newEl(qname) : readEl(t, el);
+  const read = el === undefined ? newEl(qname) : readEl(t, el);
+  const base = v.turn === undefined ? read : turnedEl(read, v.turn);
   const off = { local: "off", xml: `<${pfx}off x="${v.x}" y="${v.y}"/>` };
   const ext = { local: "ext", xml: `<${pfx}ext cx="${v.cx}" cy="${v.cy}"/>` };
   const placed = withKid(withKid(base, ["off"], A, off, XFRM_KIDS), ["ext"], A, ext, XFRM_KIDS);
@@ -75,7 +89,14 @@ function xfrmEl(
   return withKid(withKid(placed, ["chOff"], A, chOff, XFRM_KIDS), ["chExt"], A, chExt, XFRM_KIDS);
 }
 
-/** p:spPr or p:grpSpPr with the edit's place, fill and line. */
+/** A connector's a:prstGeom; one whose turns are all half way writes no adjust, as PowerPoint writes it. */
+export function runXml(pfx: string, { preset, adjusts }: NonNullable<PieceEdit["run"]>): string {
+  const set = adjusts.every((v) => v === 50_000) ? [] : adjusts;
+  const list = set.map((v, i) => `<${pfx}gd name="adj${i + 1}" fmla="val ${v}"/>`).join("");
+  return `<${pfx}prstGeom prst="${preset}">${list === "" ? `<${pfx}avLst/>` : `<${pfx}avLst>${list}</${pfx}avLst>`}</${pfx}prstGeom>`;
+}
+
+/** p:spPr or p:grpSpPr with the edit's place, connector's run, fill and line. */
 function shapeProps(t: XmlTokens, spPr: number, e: PieceEdit, pfx: string): string {
   let el = readEl(t, spPr);
   const x = kid(t, spPr, "xfrm", A);
@@ -84,6 +105,8 @@ function shapeProps(t: XmlTokens, spPr: number, e: PieceEdit, pfx: string): stri
     const xml = writeEl(xfrmEl(t, x, `${pfx}xfrm`, e.xfrm, pfx));
     el = withKid(el, ["xfrm"], A, { local: "xfrm", xml }, SPPR_KIDS);
   }
+  if (e.run !== undefined)
+    el = withKid(el, ["prstGeom", "custGeom"], A, { local: "prstGeom", xml: runXml(pfx, e.run) }, SPPR_KIDS);
   if (e.fill !== undefined) {
     const xml = e.fill === "none" ? `<${pfx}noFill/>` : paintXml(pfx, e.fill);
     el = withKid(
@@ -208,6 +231,20 @@ function blipFillXml(
   return writeEl(el);
 }
 
+/** A connector's p:cNvCxnSpPr with the ends its edit glues or takes off. */
+function glueSplice(t: XmlTokens, el: number, glue: NonNullable<PieceEdit["glue"]>, pfx: string): XmlSplice | null {
+  const nv = kid(t, el, "nvCxnSpPr", P);
+  const at = nv === undefined ? undefined : kid(t, nv, "cNvCxnSpPr", P);
+  if (at === undefined) return null;
+  const ends = [["stCxn", glue.start], ["endCxn", glue.end]] as const;
+  const made = ends.reduce((x, [local, to]) => {
+    if (to === undefined) return x;
+    const xml = to === null ? null : { local, xml: `<${pfx}${local} id="${to.id}" idx="${to.idx}"/>` };
+    return withKid(x, [local], A, xml, GLUE_KIDS);
+  }, readEl(t, at));
+  return range(t, at, writeEl(made));
+}
+
 /** The splices one piece's edit makes in the part that holds it. */
 export function pieceSplices(t: XmlTokens, e: PieceEdit): XmlSplice[] {
   const el = e.piece.src.token;
@@ -217,12 +254,14 @@ export function pieceSplices(t: XmlTokens, e: PieceEdit): XmlSplice[] {
   if (name === "graphicFrame" && e.xfrm !== undefined && e.xfrm !== "remove") {
     const x = kid(t, el, "xfrm", P);
     if (x !== undefined) out.push(range(t, x, writeEl(xfrmEl(t, x, tagName(t, x), e.xfrm, pfx))));
-  } else if (e.xfrm !== undefined || e.fill !== undefined || e.outline !== undefined) {
+  } else if (e.xfrm !== undefined || e.run !== undefined || e.fill !== undefined || e.outline !== undefined) {
     const sp = kid(t, el, name === "grpSp" ? "grpSpPr" : "spPr", P);
     if (sp !== undefined) out.push(range(t, sp, shapeProps(t, sp, e, pfx)));
   }
   const nv = cNvPrSplice(t, el, e);
   if (nv !== null) out.push(nv);
+  const glue = e.glue === undefined ? null : glueSplice(t, el, e.glue, pfx);
+  if (glue !== null) out.push(glue);
   const fit = e.scale === undefined ? null : autofitSplice(t, el, e.scale);
   if (fit !== null) out.push(fit);
   const fill = e.blip === undefined ? undefined : kid(t, el, "blipFill", P);

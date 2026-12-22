@@ -90,12 +90,16 @@ function toRows(before: PieceNode, now: InchBox): boolean {
 const DRAWN_THE_SAME =
   " (its rows' own height: a viewer draws the table the same, and nothing is to be done)";
 
-/** Each refit frame on the slides the save wrote, as a receipt line with its box before and after. */
+/**
+ * Each refit frame on the slides the save wrote, as a receipt line with its box before and after; `led`: the connectors
+ * that followed the pieces they join, which the receipt counts (arrows-led.ts).
+ */
 export function refitsOf(
   base: DeckBase,
   disk: Layout,
   written: readonly Change[],
   touched: ReadonlySet<string>,
+  led: ReadonlySet<string>,
 ): string[] {
   const out: string[] = [];
   for (const s of disk.base.slides.filter((x) => touched.has(x.anchor))) {
@@ -107,7 +111,7 @@ export function refitsOf(
     if (placed.has(s.anchor)) continue;
     for (const [a, p] of after) {
       const b = before.get(a);
-      if (b?.box == null || p.box === null || placed.has(a) || sameBox(b.box, p.box)) continue;
+      if (b?.box == null || p.box === null || placed.has(a) || led.has(a) || sameBox(b.box, p.box)) continue;
       const kept = toRows(b, p.box) ? DRAWN_THE_SAME : "";
       out.push(`- ${s.file} {${a}} ${p.label}: ${boxText(b.box)} → ${boxText(p.box)}${kept}`);
     }

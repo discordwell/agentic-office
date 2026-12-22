@@ -85,7 +85,7 @@ export function linksRead(base: DeckBase, files: ReadonlyMap<string, string>): L
     for (const l of now) {
       const said = why(l);
       if (said !== null)
-        noted.push({ at, note: `the link on ${q(wordsOf(line, l))}: ${said}`, left: true });
+        noted.push({ at, note: `the link on ${q(wordsOf(line, l))}: ${said}`, left: "link" });
     }
     return out;
   };

@@ -5,7 +5,7 @@ import type { PhType, PieceKind } from "@agentic-office/contracts";
 import type { Box, Emu, PartName } from "@agentic-office/types";
 import { childElements, localName, tagName } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
-import { adjustsOf } from "./adjusts.ts";
+import { adjustsOf, ownSitesOf } from "./adjusts.ts";
 import { firstColor } from "./color.ts";
 import type { Crop, PieceModel, TextBody, Xfrm } from "./model.ts";
 import { readTable } from "./table.ts";
@@ -262,6 +262,16 @@ function picture(r: PieceReader, el: number, nvPr: number | undefined): Built {
   };
 }
 
+/** Whether a line has an arrowhead at its start and at its end: a:ln's a:headEnd and a:tailEnd of a type but none. */
+function headsOf(t: XmlTokens, spPr: number | undefined): { start: boolean; end: boolean } {
+  const ln = spPr === undefined ? undefined : kid(t, spPr, "ln", A);
+  const at = (name: string): boolean => {
+    const end = ln === undefined ? undefined : kid(t, ln, name, A);
+    return end !== undefined && (attr(t, end, "type") ?? "none") !== "none";
+  };
+  return { start: at("headEnd"), end: at("tailEnd") };
+}
+
 function shape(
   r: PieceReader,
   el: number,
@@ -273,15 +283,21 @@ function shape(
   const body = kid(t, el, "txBody", P);
   const st = inner === undefined ? undefined : kid(t, inner, "stCxn", A);
   const en = inner === undefined ? undefined : kid(t, inner, "endCxn", A);
-  const id = (e: number | undefined): number | null =>
-    e === undefined ? null : int(attr(t, e, "id"));
+  const of = (e: number | undefined, name: "id" | "idx"): number | null =>
+    e === undefined ? null : int(attr(t, e, name));
   return {
     ...NONE,
     kind: kindOf === "cxnSp" ? "connector" : "shape",
     xfrm: readXfrm(t, spPr === undefined ? undefined : kid(t, spPr, "xfrm", A)),
     text: body === undefined ? null : textBody(t, r.part, body),
     spPr,
-    connector: kindOf === "cxnSp" ? { start: id(st), end: id(en) } : null,
+    connector:
+      kindOf === "cxnSp"
+        ? {
+            ...{ start: of(st, "id"), end: of(en, "id"), startSite: of(st, "idx"), endSite: of(en, "idx") },
+            heads: headsOf(t, spPr),
+          }
+        : null,
   };
 }
 
@@ -378,6 +394,7 @@ function piece(
     flipV: b.xfrm?.flipV ?? false,
     geometry: geometryOf(t, b.spPr),
     ...adjustsOf(t, b.spPr),
+    ...ownSitesOf(t, b.spPr),
     fill: fillOf(t, b.spPr),
     style: styleOf(t, el),
     outline: outlineOf(t, b.spPr, el),

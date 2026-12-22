@@ -10,6 +10,7 @@ import type {
   PlaceholderName,
 } from "@agentic-office/contracts";
 import type { Box, Emu, MappedSlot, PartName, SlideKey, ThemeSlot } from "@agentic-office/types";
+import type { SiteForm } from "../connect/guides.ts";
 import type { ThemeFontScheme } from "../styles/theme.ts";
 import type { ListStyle, RunProps, TextBody, TimingModel } from "./model-text.ts";
 import type { Even } from "./image-even.ts";
@@ -270,6 +271,8 @@ export interface PieceModel {
   readonly geometry: string | null;
   /** a:prstGeom's a:avLst guides written as "val N", by name: a rounded rectangle's corner is "adj". */
   readonly adjusts?: Readonly<Record<string, number>>;
+  /** A drawn shape's own connection sites: a:custGeom's a:cxnLst and the guides it names. */
+  readonly ownSites?: SiteForm;
   readonly fill: ColorValue | "none" | "picture" | "gradient" | "pattern" | "inherited";
   /**
    * p:style: its a:fontRef's theme font and colour, which a free shape's text takes past its own run, paragraph and
@@ -301,8 +304,17 @@ export interface PieceModel {
     readonly style: string | null;
     readonly flags: TableFlags;
   } | null;
-  /** a:stCxn and a:endCxn ids. */
-  readonly connector: { readonly start: number | null; readonly end: number | null } | null;
+  /**
+   * a:stCxn and a:endCxn: the ids of the pieces it is glued to, and the connection site of each (idx); `heads`: whether
+   * its line has an arrowhead at its start and at its end (a:headEnd, a:tailEnd).
+   */
+  readonly connector: {
+    readonly start: number | null;
+    readonly end: number | null;
+    readonly startSite: number | null;
+    readonly endSite: number | null;
+    readonly heads: { readonly start: boolean; readonly end: boolean };
+  } | null;
   /** "chart, clustered column, 2 series × 4 categories". */
   readonly kept: { readonly parts: readonly PartName[]; readonly summary: string } | null;
   /** Inside mc:AlternateContent: read only. */

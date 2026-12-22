@@ -15,6 +15,7 @@ import { alikeLines } from "./alike.ts";
 import { figuresTold } from "./box-move.ts";
 import { ownTold } from "./own-looks.ts";
 import { bandLines, spaceOnce } from "./bands.ts";
+import { boxesNoted, ledBy, ledLines } from "./arrows-led.ts";
 import type { Noted } from "./change.ts";
 import { chartFitLines } from "./chart-fit.ts";
 import type { FolderDiff } from "./diff-deck.ts";
@@ -95,7 +96,9 @@ export function told(
   // After a new slide size, the pieces the layouts refit are the size's lines' to name.
   const sized = x.failed.length > 0 ? [] : sizedLines(base, layout, sent.written);
   const now = (f: string): string => textIn(p, f);
-  const placed = drawingsPlaced(sent, x.failed.length > 0 ? [] : placedPieces(base, x.mine, layout, x.touched, now, sized.length > 0));
+  const led = ledBy(sent.applied);
+  const added = x.failed.length > 0 ? [] : placedPieces(base, x.mine, layout, x.touched, now, { onlyNew: sized.length > 0, led });
+  const placed = drawingsPlaced(sent, added);
   const receipt = deckReceipt({
     name: p.name,
     sent: placed.sent,
@@ -111,7 +114,7 @@ export function told(
     copies: x.copies,
     earlier: earlierSaves(p),
     already: x.already.map((a) => ({ ...a, at: a.change.at })),
-    noted: x.noted.map((n) => {
+    noted: boxesNoted(x.noted, layout).map((n) => {
       const made = n.adds === true ? sent.made.get(n.at.file) : undefined;
       const is = layout.base.slides.some((s) => s.anchor === made);
       return is ? { ...n, note: `${n.note}, now {${made ?? ""}}` } : n;
@@ -131,7 +134,7 @@ export function told(
   const back = chartReadback(sent.written, layout, x.mine);
   const books = chartBooks(sent.written, layout);
   const refits =
-    x.failed.length > 0 || sized.length > 0 ? [] : refitsOf(base, layout, sent.written, x.touched);
+    x.failed.length > 0 || sized.length > 0 ? [] : refitsOf(base, layout, sent.written, x.touched, led);
   const over = x.failed.length > 0 ? [] : overlapLines(base, layout, x.touched);
   const more = x.failed.length > 0 ? [] : lineMoreLines(base, layout, x.touched);
   const near = drawnNow(layout, sent.written);
@@ -183,6 +186,7 @@ export function told(
       x.failed.length > 0 ? [] : chartFitLines(base, layout, sent.written),
     ),
     ...section("The charts' data:", books),
+    ...section("The arrows of the pieces it moved or sized:", x.failed.length > 0 ? [] : ledLines(sent.applied, layout)),
     ...section("Refit by the save, though no line moved or sized them:", refits),
     ...section(
       "Slides in a row that look alike, each pair better in two forms:",
@@ -197,7 +201,7 @@ export function told(
       placedLines(placed.others),
     ),
   ];
-  const all = sent.refused.length + diff.problems.length === 0 && x.noted.every((n) => n.left !== true);
+  const all = sent.refused.length + diff.problems.length === 0 && x.noted.every((n) => n.left === undefined);
   // A wrap that may stay asks for nothing.
   const flagged = once.flags.some((f) => !f.line.endsWith(MAY_STAY));
   const typed = x.failed.length > 0 ? [] : lookalikeLines(x.mine, base.files);

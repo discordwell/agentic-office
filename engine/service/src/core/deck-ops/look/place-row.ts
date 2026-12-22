@@ -265,7 +265,7 @@ export function planRow(
   const items = [...row.items, ...others];
   rescale(row, items, copies, texts.length);
   const moved = items.filter((i) => i.resized || !sameBox(forward(i.placed), i.box0));
-  const guard = placeGuards(w, items, moved);
+  const guard = placeGuards(w, moved);
   if (guard !== null) return guard;
   for (const i of moved) declarePlaced(w, i, id);
   shareRow(w, row.items, id);

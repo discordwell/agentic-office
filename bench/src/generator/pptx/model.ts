@@ -126,10 +126,19 @@ export type GPiece =
   | (Named & {
       readonly kind: "connector";
       readonly box: GBox;
-      /** Piece names on the same slide. */
-      readonly from: string;
-      readonly to: string;
+      /** Piece names on the same slide; an end that names none is loose. */
+      readonly from?: string;
+      readonly to?: string;
+      /** The connection sites its ends are glued at, by index: 3 and 1, a rectangle's right and left, when absent. */
+      readonly sites?: readonly [number, number];
+      /** A preset of ECMA-376's connectors, straightConnector1 when absent, with its adjusts, adj1 first. */
+      readonly geom?: string;
+      readonly adjusts?: readonly number[];
+      readonly rot?: 0 | 90 | 180 | 270;
+      readonly flipH?: boolean;
       readonly flipV?: boolean;
+      /** a:ln, whole; 1.5 pt in accent 1 with an arrowhead at its end when absent. */
+      readonly look?: string;
     });
 
 /** An entrance effect on a piece: on the whole piece, or one click per paragraph with a paragraph build. With

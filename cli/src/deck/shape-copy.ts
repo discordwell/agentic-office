@@ -7,6 +7,7 @@
 // a connector's copy would keep the ends it is glued to, and a group's its members' words.
 import { paragraphEdits, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { blockLines } from "./blocks.ts";
+import { isConnector } from "./arrows.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { isMeasured, kindOf } from "./facts.ts";
 import { nameOf } from "./kinds.ts";
@@ -40,7 +41,7 @@ const parasOf = (p: PieceNode): string[] =>
  */
 export function shapeCopy(c: CopyCtx, now: SlideDoc, p: PieceNode, problems: Problem[]): Change[] | null {
   const src = copiedFor(now, p);
-  if (src === undefined || /\bconnector\b/u.test(nameOf(p))) return null;
+  if (src === undefined || isConnector(nameOf(p))) return null;
   if (p.members.length > 0 || src.members.length > 0) return null;
   const from = src.anchor ?? "";
   const name = nameOf(p);

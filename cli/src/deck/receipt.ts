@@ -181,6 +181,12 @@ function copiesHold(x: ReceiptOf): string[] {
 const EMPTY =
   "Slides this save added or rearranged that stand empty for a third or more of their space, which looks unfinished: fill each, or say in the reply why it stays:";
 
+/** The head over the parts of lines a save does not write, by what they are. */
+const LEFT = {
+  link: "Links not written (their lines' words are, as the folder now shows them):",
+  arrow: "Not written (the folder now shows each as the file has it):",
+} as const;
+
 export function deckReceipt(x: ReceiptOf): string {
   const { sent } = x;
   // Two refusals that say the same of one line, as a cell's fill and its text colour may, are one entry.
@@ -196,7 +202,7 @@ export function deckReceipt(x: ReceiptOf): string {
       ...x.problems.filter((p) => p.back !== true).map((p) => `- ${where(p.at)}: not written: ${p.why}`),
     ]),
   ];
-  const [left, noted] = [x.noted.filter((n) => n.left === true), x.noted.filter((n) => n.left !== true)];
+  const [left, noted] = [x.noted.filter((n) => n.left !== undefined), x.noted.filter((n) => n.left === undefined)];
   const head = headOf(x, refused.length + back.length + left.length);
   const written = sent.written
     .filter((c) => c.quiet !== true)
@@ -224,12 +230,10 @@ export function deckReceipt(x: ReceiptOf): string {
     ...(noted.length === 0
       ? []
       : ["Read otherwise than typed:", ...noted.map((n) => `- ${where(n.at)}: ${n.note}`)]),
-    ...(left.length === 0
-      ? []
-      : [
-          "Links not written (their lines' words are, as the folder now shows them):",
-          ...left.map((n) => `- ${where(n.at)}: ${n.note}`),
-        ]),
+    ...(["link", "arrow"] as const).flatMap((kind) => {
+      const mine = left.filter((n) => n.left === kind);
+      return mine.length === 0 ? [] : [LEFT[kind], ...mine.map((n) => `- ${where(n.at)}: ${n.note}`)];
+    }),
     ...(already.length === 0
       ? []
       : ["Nothing to change, each line now as the file gives it:", ...already]),

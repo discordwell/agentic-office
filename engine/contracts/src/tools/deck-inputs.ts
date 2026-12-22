@@ -36,10 +36,9 @@ export interface DeckBulletsInput {
 }
 /** A number is inches; "2.5cm", "72pt" and "1.5in" are converted. */
 export type Length = number | string;
-export interface DeckPlaceInput {
-  readonly doc?: string;
-  readonly base: number;
-  readonly targets: readonly { readonly anchor: string; readonly expect: string }[];
+/** Pieces placed: moved, sized or aligned. */
+export interface DeckPlaced<T = { readonly anchor: string; readonly expect: string }> {
+  readonly targets: readonly T[];
   readonly member?: boolean;
   readonly move?: {
     readonly dx?: Length;
@@ -50,6 +49,13 @@ export interface DeckPlaceInput {
   readonly size?: { readonly w?: Length; readonly h?: Length; readonly keepAspect?: boolean };
   readonly align?: string;
   readonly to?: "selection" | "slide";
+}
+export interface DeckPlaceInput<T = { readonly anchor: string; readonly expect: string }>
+  extends DeckPlaced<T> {
+  readonly doc?: string;
+  readonly base: number;
+  /** Other pieces, each with a place of its own, in the same call: the connectors that join them are led once. */
+  readonly also?: readonly DeckPlaced<T>[];
   readonly distribute?: "horizontal" | "vertical";
   readonly order?: string;
   /** A text of several paragraphs is a list of them; `fit`: the row's words made smaller together until all fit. */
@@ -232,15 +238,19 @@ export const DeckBulletsInputSchema: Schema<DeckBulletsInput> = z.strictObject({
 /** A piece's words: one paragraph, or a list of them. */
 const words = z.union([z.string(), z.array(z.string())]);
 function placeSchema<T>(t: Schema<T>) {
-  return z.strictObject({
-    doc,
-    base,
+  const placed = {
     targets: z.array(t),
     member: opt(z.boolean()),
     move: opt(z.strictObject({ dx: opt(length), dy: opt(length), x: opt(length), y: opt(length) })),
     size: opt(z.strictObject({ w: opt(length), h: opt(length), keepAspect: opt(z.boolean()) })),
     align: opt(z.enum(["left", "center", "right", "top", "middle", "bottom"])),
     to: opt(z.enum(["selection", "slide"])),
+  };
+  return z.strictObject({
+    doc,
+    base,
+    ...placed,
+    also: opt(z.array(z.strictObject(placed))),
     distribute: opt(z.enum(["horizontal", "vertical"])),
     order: opt(z.enum(["front", "back", "forward", "backward", "listed"])),
     row: opt(z.strictObject({ add: z.array(words), fit: opt(z.boolean()) })),
@@ -262,9 +272,7 @@ function placeSchema<T>(t: Schema<T>) {
 export const DeckPlaceInputSchema: Schema<DeckPlaceInput> = placeSchema(target);
 /** pa-expect-optional: a target's label guard may be left out. */
 export const DeckPlaceInputExpectOptionalSchema: Schema<
-  Omit<DeckPlaceInput, "targets"> & {
-    readonly targets: readonly { readonly anchor: string; readonly expect?: string }[];
-  }
+  DeckPlaceInput<{ readonly anchor: string; readonly expect?: string }>
 > = placeSchema(looseTarget);
 const fillItem = z.union([
   z.string(),
