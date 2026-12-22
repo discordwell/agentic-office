@@ -7,6 +7,13 @@
 input=$(cat)
 session=$(printf '%s' "$input" | sed -n 's/.*"session_id" *: *"\([^"]*\)".*/\1/p' | head -n 1)
 [ -n "$session" ] || exit 0
+# A session with documents open has a record in one of ao's folders (cli/src/sessions.ts); with none, ao is not started.
+cache=${XDG_CACHE_HOME:-${HOME:+$HOME/.cache}}
+open=
+for d in "${AO_DATA:-}" "${CLAUDE_PLUGIN_DATA:-}" "${cache:+$cache/agentic-office}" "${TMPDIR:-/tmp}/agentic-office-$(id -u)"; do
+  if [ -n "$d" ] && [ -f "$d/sessions/$session.txt" ]; then open=yes; fi
+done
+[ -n "$open" ] || exit 0
 only=
 case $input in *'"stop_hook_active":true'* | *'"stop_hook_active": true'*) only=--saving ;; esac
 out=$(AO_FETCH=no sh "$(dirname "$0")/../skills/office/scripts/ao" pending --session "$session" $only 2> /dev/null)
