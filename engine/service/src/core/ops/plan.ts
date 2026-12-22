@@ -53,12 +53,23 @@ function overlapping(a: Stretch, b: Stretch): boolean {
 function constructTouches(p: ConstructPlan): AnchorId[] {
   if (p.k === "wrap" || p.k === "note" || p.k === "bookmark") return [p.words.target.anchor];
   if (p.k === "fill") return p.items.map((i) => i.target.anchor);
-  if (p.k === "check" || p.k === "equation" || p.k === "box") return [p.target.anchor];
-  return [];
+  return p.k === "entry" || p.k === "properties" ? [] : [p.target.anchor];
 }
 
-export const isConstruct = (p: Plan): p is ConstructPlan =>
-  ["wrap", "bookmark", "note", "fill", "entry", "check", "equation", "box", "properties"].includes(p.k);
+/** Every construct plan's kind: one left out would be resolved, and written by nothing. */
+const CONSTRUCTS: { readonly [K in ConstructPlan["k"]]: true } = {
+  wrap: true,
+  bookmark: true,
+  note: true,
+  fill: true,
+  entry: true,
+  check: true,
+  alt: true,
+  equation: true,
+  box: true,
+  properties: true,
+};
+export const isConstruct = (p: Plan): p is ConstructPlan => p.k in CONSTRUCTS;
 
 /**
  * A construct and a text edit or a deletion in one block, or two fills of one slot: the runs would be written twice.
@@ -279,6 +290,7 @@ function resolveWrite(
     case "add_bookmark":
     case "set_custom_xml":
     case "set_check":
+    case "set_alt":
     case "set_equation":
     case "set_box":
     case "set_properties":

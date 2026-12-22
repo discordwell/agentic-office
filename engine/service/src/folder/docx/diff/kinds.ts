@@ -1,4 +1,5 @@
 // A line whose kind is not its block's: a fixed line changed, or a row written as text.
+import { altAsked } from "@agentic-office/contracts/marks";
 import type { Anchored, BaseEntry } from "./base.ts";
 import { boxRead } from "./box-lines.ts";
 import { lineText } from "./line.ts";
@@ -33,6 +34,7 @@ export function kindProblem(
     if (line.kind === "fixed" && sameFixed(was?.raw ?? "", line.raw, given)) return null;
     const box = line.kind === "fixed" ? boxRead(b.block, was?.raw ?? "", line.raw) : null;
     if (box !== null) return "refused" in box ? box.refused : null;
+    if (line.kind === "fixed" && altAsked(was?.raw ?? "", line.raw) !== undefined) return null;
     const held = b.block.kind === "opaque" && b.block.words !== undefined;
     // Where the line shows its section's page setup in [ ], the setup changes there, and its words say how the next starts.
     const shown = was?.meta !== undefined;

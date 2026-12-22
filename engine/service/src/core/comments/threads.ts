@@ -209,6 +209,7 @@ const DECLARES: { readonly [K in DocOp["op"]]: DeclaredComment["action"] | null 
   add_bookmark: null,
   set_custom_xml: null,
   set_check: null,
+  set_alt: null,
   set_equation: null,
   set_box: null,
   set_properties: null,

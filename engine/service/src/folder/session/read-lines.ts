@@ -10,7 +10,7 @@ import type {
   FolderProblem,
   LineAt,
 } from "@agentic-office/contracts/folder";
-import { faceWord, shownWord } from "@agentic-office/contracts/marks";
+import { altAsked, faceWord, shownWord } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
 import {
   FACTS,
@@ -64,7 +64,9 @@ export function fixedDiffers(wrote: Fixed, now: Fixed, was?: Shown): string | nu
     return a[1] === undefined || a[1].trim() === b[1]?.trim() ? null : "the section break";
   const [tag, shown] = [tableTag(wrote.raw), tableTag(now.raw)];
   if (tag === null || shown === null)
-    return withoutWords(wrote.raw) === withoutWords(now.raw) ? null : "the object line";
+    return withoutWords(wrote.raw) === withoutWords(now.raw) || altAsked(now.raw, wrote.raw) === null
+      ? null
+      : "the object line";
   const named = readLook(wrote.meta ?? [], true).look?.style ?? null;
   const same = named !== null || tag.rest.join(" · ") === shown.rest.join(" · ");
   return same && !headerMissed(wrote, now, was) ? null : "the object line";

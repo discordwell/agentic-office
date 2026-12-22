@@ -12,7 +12,7 @@ import type { RevisionKey } from "@agentic-office/types";
 import { removes } from "../revisions/read/shape.ts";
 import { marksOf, otherSignature, textSlot } from "../styles/index.ts";
 import type { ObjectPiece, Piece, Revision, WDoc } from "../wml/index.ts";
-import { boxLabel } from "@agentic-office/contracts/marks";
+import { altLabel, boxLabel } from "@agentic-office/contracts/marks";
 import { atomKindOf, atomToken, levelOf, quote } from "./coverage.ts";
 import { fieldLabel } from "./field-code.ts";
 import { ownsFace, runLook, Styled, type LookBase } from "./looks.ts";
@@ -213,7 +213,7 @@ class Presenter {
       const n = this.wdoc.noteNumbers.get(`${p.note.kind}:${p.note.id}`);
       return `${p.note.kind} ${n ?? p.note.id}`;
     }
-    return p.alt === "n/a" ? p.label : `${p.label}, alt text ${p.alt}`;
+    return p.alt === null ? p.label : `${p.label}, ${altLabel(p.alt)}`;
   }
 
   private leaf(p: Leaf): void {

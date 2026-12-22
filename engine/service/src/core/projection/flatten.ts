@@ -271,7 +271,8 @@ class Flattener implements TableHost {
       k: "opaque",
       construct: u.construct,
       description: u.label,
-      altText: u.alt,
+      altText: u.alt === null ? "n/a" : u.alt === "" ? "absent" : "present",
+      ...(u.alt === null || u.alt === "" ? {} : { alt: u.alt }),
       ...(words.length === 0 ? {} : { words }),
       ...(plain.length === 0 ? {} : { plain }),
     };

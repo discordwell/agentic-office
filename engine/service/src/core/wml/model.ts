@@ -52,7 +52,8 @@ export interface ObjectPiece extends Leaf {
   readonly construct: ConstructId;
   /** What the token or the opaque line says: 'picture "Map"', "symbol F0E0 Wingdings", "page break". */
   readonly label: string;
-  readonly alt: "present" | "absent" | "n/a";
+  /** A picture's alt text, "" for none; null for an object that shows none. */
+  readonly alt: string | null;
   /** For a note reference, or a note's own mark (own), the note it names. Its number is WDoc.noteNumbers'. */
   readonly note: { readonly kind: "fn" | "en"; readonly id: string; readonly own: boolean } | null;
   /** A text box's blocks, those of each box where a group of shapes holds several. Their words show on its line. */

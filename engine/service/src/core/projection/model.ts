@@ -84,6 +84,7 @@ export type ViewBody =
       readonly construct: ConstructId;
       readonly description: string;
       readonly altText: "present" | "absent" | "n/a";
+      readonly alt?: string;
       /** A text box's words, a paragraph each (box-words.ts). */
       readonly words?: readonly string[];
       /** Which of a text box's words, from 0, a save can change by its line. */

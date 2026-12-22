@@ -19,6 +19,7 @@ import {
   type PartMaker,
   type Run,
 } from "./cell-new.ts";
+import { cellAlts } from "./alt-lines.ts";
 import { cellBoxes } from "./box-lines.ts";
 import { pairedLast } from "./cell-end.ts";
 import { byHand, itemRuns, numberedParts, withNumber } from "./cell-numbers.ts";
@@ -245,8 +246,9 @@ export function diffCell(
   newPart: PartMaker,
 ): { readonly parts: Part[]; readonly heads: PartHead[]; readonly placed: (CellPart | null)[] } {
   const key = out.key(place.at);
-  const boxes = place.ctx.expressible.has("set_box");
-  const p = boxes ? { ...place, now: cellBoxes(place, key, out, refused) } : place;
+  const can = place.ctx.expressible;
+  const boxed = can.has("set_box") ? cellBoxes(place, key, out, refused) : place;
+  const p = can.has("set_alt") ? cellAlts(boxed, key, out) : boxed;
   const parts: Part[] = [];
   const heads: PartHead[] = [];
   const placed: (CellPart | null)[] = p.now.map(() => null);

@@ -17,7 +17,7 @@ import { plural, type AuthorChanges } from "@agentic-office/contracts/view";
 import type { AnchorId } from "@agentic-office/types";
 import type { CellForm, LineFaces } from "@agentic-office/contracts/folder";
 import { MERGED_ABOVE, readContent, readPlaced } from "../parse/line.ts";
-import { minimalEscapes, renderMarked, type FaceOf } from "@agentic-office/contracts/marks";
+import { altLabel, minimalEscapes, renderMarked, type FaceOf } from "@agentic-office/contracts/marks";
 import { cutMore } from "./escape.ts";
 import { ownWords, spanOf } from "./faces.ts";
 import type { SectionLines } from "./sections.ts";
@@ -209,16 +209,14 @@ const boxQuotes = (words: readonly string[]): string =>
     .map((w) => `"${w.replace(/⟦/gu, "[").replace(/⟧/gu, "]").replace(/[\r\n\t]+/gu, " ")}"`)
     .join(" · ");
 
-/** An object's line: what it is, its words, and that a save keeps it, but a text box's whose words a save changes. */
+/**
+ * An object's line: what it is, its words, and that a save keeps it, but a text box's whose words a save changes and a
+ * picture's, whose alt text it changes.
+ */
 function opaqueWords(o: OpaqueBlock): string {
-  const alt =
-    o.altText === "present"
-      ? " · alt text present"
-      : o.altText === "absent"
-        ? " · no alt text"
-        : "";
+  const alt = o.altText === "n/a" ? "" : ` · ${altLabel(o.alt ?? "")}`;
   const words = o.words === undefined ? "" : `: ${boxQuotes(o.words)}`;
-  return `⟦${o.description}${words}${alt}${o.plain === undefined ? " · kept as is" : ""}⟧`;
+  return `⟦${o.description}${words}${alt}${o.plain === undefined && alt === "" ? " · kept as is" : ""}⟧`;
 }
 
 /** A fixed line's content: a table's head, an opaque unit or a section break, read only. */

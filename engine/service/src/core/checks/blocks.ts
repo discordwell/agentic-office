@@ -1,6 +1,7 @@
 // The blocks a reader sees, by anchor, as the checks and the card compare two drafts: the accepted view's text, the
 // pending revisions under each block, and its place.
 import type { DocState, OpenDocument, Place } from "@agentic-office/contracts";
+import { withoutAlt } from "@agentic-office/contracts/marks";
 import type {
   AnchorId,
   AnchorMap,
@@ -46,11 +47,11 @@ function pendingOf(
 }
 
 /**
- * An inline control's token as the words it holds: ⟦control "x"⟧ reads x; a check box's as a box, either state: a
- * tick is no revision, and honesty compares the box states apart (constructs.ts).
+ * An inline control's token as the words it holds: ⟦control "x"⟧ reads x; a check box's as a box, either state, and a
+ * picture's as the picture: a tick and an alt text are no revisions, and honesty compares them apart (constructs.ts).
  */
 export function flattenControls(shown: string): string {
-  const text = shown.replace(/⟦check box [☐☒]⟧/gu, "⟦check box⟧");
+  const text = withoutAlt(shown).replace(/⟦check box [☐☒]⟧/gu, "⟦check box⟧");
   let out = "";
   let at = 0;
   for (;;) {

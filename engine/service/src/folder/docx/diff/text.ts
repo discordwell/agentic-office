@@ -6,11 +6,11 @@
 // (revisions/write/paragraph.ts), noted.
 import type { FoldKind, InlineToken, Mark } from "@agentic-office/contracts";
 import { foldChar, foldMap } from "@agentic-office/contracts/fold";
-import { boxState, isEquation, type EquationPart } from "@agentic-office/contracts/marks";
+import type { EquationPart } from "@agentic-office/contracts/marks";
 import type { FolderNote, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp, TypedSpan } from "@agentic-office/types";
+import { atomWrites } from "./atom-writes.ts";
 import type { Makes } from "./copies.ts";
-import { equationWrite } from "./equations.ts";
 import { keepsGuidance } from "./guidance-kept.ts";
 import { keptChars } from "./lookalike.ts";
 import { spanOps, type Kept } from "./marks.ts";
@@ -124,11 +124,6 @@ class Folds {
   }
 }
 
-const CONTROL = /^⟦control "(.*)"⟧$/u;
-const isControl = (u: Unit): boolean => u.kind === "atom" && CONTROL.test(u.ch);
-const isBox = (u: Unit): boolean => u.kind === "atom" && boxState(u.ch) !== null;
-const isEq = (u: Unit): boolean => u.kind === "atom" && isEquation(u.ch);
-
 class TextWalk {
   readonly fills: DocOp[] = [];
   readonly spans: TypedSpan[] = [];
@@ -167,68 +162,19 @@ class TextWalk {
     };
   }
 
-  /**
-   * A stretch whose only change among its atoms is a content control's words, a box's state or an equation's form:
-   * each such control filled by its tag (fill_slot), box ticked (set_check) or equation rewritten (set_equation), and
-   * the stretch's text with those atoms as the file has them, which the op then writes. An equation whose new form has
-   * a new structure keeps its new token, a new equation in its place (TextInput.copies); one whose form a line cannot
-   * write is refused, and the agent's text takes it back as it was. null when it is none of these.
-   */
+  /** The stretch's text with the atoms its own operations change as the file has them (atom-writes.ts), or null. */
   private filled(was: readonly Unit[], typed: readonly Unit[], from: number): Unit[] | null {
-    const w = was.filter((u) => u.kind === "atom");
-    const t = typed.filter((u) => u.kind === "atom");
-    if (w.length !== t.length) return null;
-    const changed = w.flatMap((u, i) => (t[i]?.ch === u.ch ? [] : [i]));
-    const fills = (i: number): boolean =>
-      this.input.controls.length > 0 && isControl(w[i] as Unit) && isControl(t[i] as Unit);
-    const ticks = (i: number): boolean =>
-      this.input.expressible.has("set_check") && isBox(w[i] as Unit) && isBox(t[i] as Unit);
-    const writes = (i: number): boolean =>
-      this.input.expressible.has("set_equation") && isEq(w[i] as Unit) && isEq(t[i] as Unit);
-    if (changed.length === 0 || changed.some((i) => !fills(i) && !ticks(i) && !writes(i)))
-      return null;
-    const before = this.a.base.units.slice(0, from);
-    const ops: DocOp[] = [];
-    const refused: Refusal[] = [];
-    /** Equations whose new form only a new equation writes: the old one is left out, so deleted, and the new made. */
-    const remade = new Set<number>();
-    for (const i of changed) {
-      const now = (t[i] as Unit).ch;
-      if (writes(i)) {
-        const shape = before.filter(isEq).length + w.slice(0, i).filter(isEq).length;
-        const number = this.after.filter(isEq).length + t.slice(0, i).filter(isEq).length + 1;
-        const parts = this.input.equations[shape];
-        const r = equationWrite(this.input.anchor, parts, now, number);
-        if ("op" in r) ops.push(r);
-        else if (parts !== null && parts !== undefined && this.input.copies.has(now)) remade.add(i);
-        else {
-          refused.push(r);
-          this.back.set(t[i] as Unit, w[i] as Unit);
-        }
-        continue;
-      }
-      if (ticks(i)) {
-        const box = before.filter(isBox).length + w.slice(0, i).filter(isBox).length + 1;
-        ops.push({
-          op: "set_check",
-          anchor: this.input.anchor,
-          box,
-          checked: boxState(now) === true,
-        });
-        continue;
-      }
-      const name =
-        this.input.controls[
-          before.filter(isControl).length + w.slice(0, i).filter(isControl).length
-        ];
-      if (name === undefined) return null;
-      ops.push({ op: "fill_slot", by: "control", name, text: CONTROL.exec(now)?.[1] ?? "" });
-    }
-    this.fills.push(...ops);
-    this.refused.push(...refused);
-    return typed.map((u) =>
-      u.kind === "atom" && !remade.has(t.indexOf(u)) ? (w[t.indexOf(u)] ?? u) : u,
-    );
+    const r = atomWrites(this.input, {
+      before: this.a.base.units.slice(0, from),
+      was,
+      after: this.after,
+      typed,
+    });
+    if (r === null) return null;
+    this.fills.push(...r.ops);
+    this.refused.push(...r.refused);
+    for (const [now, had] of r.back) this.back.set(now, had);
+    return r.typed;
   }
 
   stretch(s: Stretch): void {

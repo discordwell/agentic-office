@@ -24,7 +24,7 @@ import {
   tagOf,
   withoutFaces,
 } from "../docx/diff/index.ts";
-import { tokensMatchText } from "@agentic-office/contracts/marks";
+import { readsAs, tokensMatchText } from "@agentic-office/contracts/marks";
 import { showsEmpty } from "../docx/diff/empty-line.ts";
 import { wordless } from "../docx/diff/mark-look.ts";
 import { END_LINE } from "../docx/parse/line.ts";
@@ -204,7 +204,7 @@ function differs(
     return `a ${now.kind} line where the folder has a ${wrote.kind} line`;
   if (wrote.kind === "fixed" && now.kind === "fixed") return fixedDiffers(wrote, now, was);
   if (wrote.kind === "row" && now.kind === "row")
-    return cellsOf(wrote, notes.wrote) === cellsOf(now, notes.now)
+    return readsAs(cellsOf(wrote, notes.wrote), cellsOf(now, notes.now))
       ? linkDiffers(wrote.cells.flat(2), now.cells.flat(2))
       : "the row's cells";
   if (wrote.kind !== "block" || now.kind !== "block") return null;
@@ -217,7 +217,7 @@ function differs(
   const seen = { ...now, meta: copied ? shown.filter((m) => !FACTS.has(m)) : shown };
   const tag = tagDiffers({ ...wrote, meta: own }, seen, style);
   if (tag !== null) return tag;
-  if (plain(wrote.text, notes.wrote) !== plain(now.text, notes.now)) return "the text";
+  if (!readsAs(plain(wrote.text, notes.wrote), plain(now.text, notes.now))) return "the text";
   const link = linkDiffers(wrote.text, now.text);
   if (link !== null) return link;
   return keptMarks(was?.kind === "block" ? was.text : null, wrote.text, now.text, style.marks);

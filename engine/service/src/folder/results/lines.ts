@@ -26,6 +26,7 @@ import type {
   NewBlock,
   NewStory,
   OpId,
+  SetAlt,
   SetLink,
   SetParagraph,
   SetSection,
@@ -205,7 +206,14 @@ function asCells(base: FolderBase, op: DocOp): string {
   return same(op.font, own.font) && same(op.size, own.size) ? ", as the cells around it" : "";
 }
 
-const NOT_TRACKED = "not tracked: Word records no change of a link";
+const notTracked = (what: string): string => ` (not tracked: Word records no change of ${what})`;
+
+/** Which of its line's pictures an alt text is written on. */
+function pictureOf(base: FolderBase, op: SetAlt): string {
+  const block = base.blocks.get(op.anchor)?.block;
+  const shown = block !== undefined && "text" in block ? (block.text.match(/⟦picture\b/gu) ?? []).length : 1;
+  return shown > 1 ? `picture ${op.picture} of ${shown}` : "picture";
+}
 
 type Worded = Exclude<FormatOp, SetParagraph> | SetLink;
 const WORDED: ReadonlySet<DocOp["op"]> = new Set([
@@ -244,10 +252,13 @@ function opWords(
   if (op.op === "fill_slot") return `form field filled: "${op.text ?? ""}"`;
   if (op.op === "set_check") return `check box ${op.box} ${op.checked ? "ticked" : "cleared"}`;
   if (op.op === "set_equation") return `equation ${op.equation} written: ${op.text}`;
-  // Word tracks no link and no address: rejecting the changes leaves it as written.
+  // Word tracks no link, no address and no alt text: rejecting the changes leaves it as written.
+  const tracked = receipt?.mode === "tracked";
+  if (op.op === "set_alt")
+    return `alt text of its ${pictureOf(f.base, op)} ${op.text === "" ? "taken off" : `now "${op.text}"`}${tracked ? notTracked("an alt text") : ""}`;
   const led =
     op.op === "set_link" || (op.op === "set_box" && op.words.some((w) => ledElsewhere(w.was, w.text)));
-  const left = led && receipt?.mode === "tracked" ? ` (${NOT_TRACKED})` : "";
+  const left = led && tracked ? notTracked("a link") : "";
   if (op.op === "set_box")
     return `text box: ${op.words.map((w) => (w.text === "" ? `"${w.was}" taken out` : `"${w.was}" now "${w.text}"`)).join(" · ")}${left}`;
   if (op.op === "set_properties") return propertiesWords(op);

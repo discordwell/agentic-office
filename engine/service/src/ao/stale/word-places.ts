@@ -1,7 +1,8 @@
 // The places of a Word file, read from its folder's lines: a paragraph, heading, list item or table row by its anchor,
-// its look words, marks and objects taken off; and what no line shows, a picture's alt text, a chart's words and the
-// properties the folder leaves out (unseen.ts).
+// its look words, marks and objects taken off; a picture's alt text its line shows; and what no line shows, a shape's
+// alt text, a chart's words and the properties the folder leaves out (unseen.ts).
 import type { OpenDocument } from "@agentic-office/contracts";
+import { altOf } from "@agentic-office/contracts/marks";
 import { isPropertiesLine, readProperties, WORDS } from "../../folder/docx/render/properties.ts";
 import { packageParts } from "../../core/index.ts";
 import { decodeAttribute } from "../../core/xml/index.ts";
@@ -70,6 +71,15 @@ function lineAt(kind: PlaceKind, id: string, at: string, raw: string, table: str
   };
 }
 
+/** The alt text of each picture a line shows, a place of its own beside the line's words. */
+const altPlaces = (line: Place, raw: string): Place[] =>
+  (raw.match(OBJECT) ?? []).flatMap((token, k): Place[] => {
+    const alt = altOf(token)?.alt ?? "";
+    return alt === ""
+      ? []
+      : [{ id: `${line.id} alt ${k}`, at: `a picture's alt text (${line.at})`, text: alt, kind: "unseen" }];
+  });
+
 /** The places the folder's files show, `files` by path; no ↳ line, whose words are a comment's or a change's. */
 export function wordPlaces(files: ReadonlyMap<string, string>): Place[] {
   const out: Place[] = [];
@@ -90,7 +100,7 @@ export function wordPlaces(files: ReadonlyMap<string, string>): Place[] {
       more.set(anchor, n);
       const p = lineAt(kind, n === 0 ? anchor : `${anchor}+${n}`, `${path} line ${k + 1}`, raw, table);
       if (p.kind === "row" && under === "") under = p.text;
-      out.push(p.kind === "row" ? { ...p, under } : p);
+      out.push(p.kind === "row" ? { ...p, under } : p, ...altPlaces(p, raw));
     });
   }
   return [...out, ...propertyPlaces(files.get("styles.md") ?? "")];

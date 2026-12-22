@@ -31,6 +31,7 @@ import type {
   RevisionKey,
   SetControl,
   SetCustomXml,
+  SetAlt,
   SetCheck,
   SetBox,
   SetEquation,
@@ -304,6 +305,12 @@ export const SetCheckSchema: Schema<SetCheck> = z.strictObject({
   box: z.number().int().min(1),
   checked: z.boolean(),
 });
+export const SetAltSchema: Schema<SetAlt> = z.strictObject({
+  op: z.literal("set_alt"),
+  anchor: AnchorIdSchema,
+  picture: z.number().int().min(1),
+  text: z.string(),
+});
 export const SetEquationSchema: Schema<SetEquation> = z.strictObject({
   op: z.literal("set_equation"),
   anchor: AnchorIdSchema,
@@ -483,6 +490,7 @@ export const DocOpSchema: Schema<DocOp> = z.union([
   AddBookmarkSchema,
   SetCustomXmlSchema,
   SetCheckSchema,
+  SetAltSchema,
   SetEquationSchema,
   SetBoxSchema,
   SetPropertiesSchema,
@@ -511,6 +519,7 @@ export const DOC_OP_KINDS: readonly [DocOp["op"], ...DocOp["op"][]] = [
   "add_bookmark",
   "set_custom_xml",
   "set_check",
+  "set_alt",
   "set_equation",
   "set_box",
   "set_properties",

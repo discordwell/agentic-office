@@ -82,9 +82,18 @@ function unsaid(el: string, list: readonly { name: string; value: string }[]): s
   return of("w:w") > of("w:h") ? "landscape" : "portrait";
 }
 
+/** The attributes that hold a picture's alt text, which honesty compares apart (alt-texts.ts). */
+const ALT: { readonly [element: string]: readonly string[] | undefined } = {
+  "wp:docPr": ["descr", "title"],
+  "pic:cNvPr": ["descr"],
+  "v:shape": ["alt"],
+};
+
 function attributes(n: Named, el: number, id = true): string {
+  const alt = ALT[n.name[el] ?? ""] ?? [];
   const list = attributesOf(n.t, el)
     .filter((a) => !a.name.startsWith("xmlns") && (id || !a.name.endsWith(":id")))
+    .filter((a) => !alt.includes(a.name))
     .map((a) => ({ name: a.name, value: decodeAttribute(a.raw) }));
   const orient = unsaid(n.name[el] ?? "", list);
   return list

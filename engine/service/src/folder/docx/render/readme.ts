@@ -173,6 +173,9 @@ function dateLines(facts: ReadmeFacts): string[] {
 /** How a check box is ticked, told when a save can tick one and the document holds one. */
 const BOX =
   "A check box is ⟦check box ☐⟧, ticked ⟦check box ☒⟧: write the other sign in it to tick or clear it.";
+/** Told where a line shows a picture (contracts marks/alt.ts). */
+const ALT =
+  'A picture\'s token ends in its alt text, alt text "…" or alt text absent: change the words in the quotes there, or write alt text "…" in place of absent. A … that ends them stands for the rest: leave it, or write the text anew.';
 /** Told where a line shows a text box whose words a save can change (diff/box-lines.ts). */
 const TEXT_BOX =
   'A ⟦text box: "…" · "…"⟧ quotes a paragraph of the box in each pair of quotes: change the words there, and a link\'s address in its ( ).';
@@ -433,7 +436,10 @@ const voiced = (
     ? { tables: TABLES_AO, own: OWN_LOOK_AO, tags: TAGS_AO, spacing: SPACING_AO }
     : { tables: fact(TABLES), own: fact(OWN_LOOK), tags: fact(TAGS_SAID), spacing: fact(SPACING) };
 
-/** How the fields, controls, text boxes and equations the document holds are written, each where it holds one. */
+const showsPicture = (b: ProjectedBlock): boolean =>
+  b.kind === "opaque" ? b.altText !== "n/a" : "text" in b && b.text.includes("⟦picture ");
+
+/** How the fields, controls, pictures, text boxes and equations the document holds are written, each where it holds one. */
 function holdsForms(facts: ReadmeFacts): string[] {
   const has = (op: DocOp["op"]): boolean => facts.expressible.has(op);
   return [
@@ -442,6 +448,7 @@ function holdsForms(facts: ReadmeFacts): string[] {
     ...(has("fill_slot") && atoms(facts.blocks, "control") > boxes(facts.blocks) ? [FILL] : []),
     ...dateLines(facts),
     ...(has("set_check") && boxes(facts.blocks) > 0 ? [BOX] : []),
+    ...(has("set_alt") && facts.blocks.some(showsPicture) ? [ALT] : []),
     ...(has("set_box") && facts.blocks.some((b) => b.kind === "opaque" && b.plain !== undefined)
       ? [TEXT_BOX]
       : []),

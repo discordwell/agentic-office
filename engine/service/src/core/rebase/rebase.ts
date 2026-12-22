@@ -71,6 +71,7 @@ const TARGETS: Targets = {
   add_bookmark: one,
   set_custom_xml: none,
   set_check: one,
+  set_alt: one,
   set_equation: one,
   set_box: one,
   set_properties: none,

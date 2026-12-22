@@ -303,7 +303,7 @@ export class InlineReader {
     construct: ObjectPiece["construct"],
     label: string,
   ): ObjectPiece {
-    return { ...this.leaf(c, s), k: "object", construct, label, alt: "n/a", note: null, inner: [] };
+    return { ...this.leaf(c, s), k: "object", construct, label, alt: null, note: null, inner: [] };
   }
 
   private otherChild(c: number, name: string, s: RunState): void {

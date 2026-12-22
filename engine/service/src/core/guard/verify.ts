@@ -54,7 +54,7 @@ export function signature(b: ViewBlock, loose = false): string {
         ? JSON.stringify([b.kind, body.span, body.continues !== null])
         : JSON.stringify([b.kind, body.column, body.span, body.continues !== null]);
     case "opaque":
-      return JSON.stringify([b.kind, body.construct, body.description, body.altText]);
+      return JSON.stringify([b.kind, body.construct, body.description]);
     case "section_mark":
       return JSON.stringify([b.kind, body.facts]);
   }

@@ -27,6 +27,7 @@ import { present } from "../projection/present.ts";
 import { removes } from "../revisions/read/shape.ts";
 import { viewOf } from "../projection/view.ts";
 import { slotsOf } from "../constructs/slots.ts";
+import { altsChanged } from "./alt-texts.ts";
 import {
   ASIDE_NS,
   attr,
@@ -154,6 +155,11 @@ function wrapperStatements(base: DocState, draft: DocState, ctx: CheckContext): 
       if (of(was) !== of(now) && !declared.some((c) => c.kind === what && c.on === anchor))
         out.push({ kind: "honesty.construct_undeclared", anchor, what });
     }
+  }
+  for (const anchor of altsChanged(base, draft)) {
+    changed.add(anchor);
+    if (!declared.some((c) => c.kind === "control" && c.on === anchor))
+      out.push({ kind: "honesty.construct_undeclared", anchor, what: "control" });
   }
   for (const c of declared)
     if ((c.kind === "link" || c.kind === "control") && c.on !== null && !changed.has(c.on))

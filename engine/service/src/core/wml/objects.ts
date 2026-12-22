@@ -10,7 +10,8 @@ import { attr, otherForm, type Named } from "./names.ts";
 export interface ObjectFacts {
   readonly construct: ConstructId;
   readonly label: string;
-  readonly alt: "present" | "absent" | "n/a";
+  /** A picture's alt text, "" for none; null for an object that shows none. */
+  readonly alt: string | null;
   /** The w:txbxContent of each text box in it: a group of shapes holds several; none where it is no text box. */
   readonly contents: readonly number[];
   /** What the pending changes inside an equation hold. */
@@ -52,27 +53,26 @@ function drawing(n: Named, i: number): ObjectFacts {
     docPr < 0
       ? ""
       : (attr(n, docPr, "", "descr") ?? "").trim() || (attr(n, docPr, "", "title") ?? "").trim();
-  const altText = alt === "" ? "absent" : "present";
   if (contents.length > 0)
-    return { construct: "textbox", label: "text box", alt: "n/a", contents };
+    return { construct: "textbox", label: "text box", alt: null, contents };
   const floating = descendant(n, i, "wp:anchor") >= 0;
   const shown = name === "" ? "" : ` ${quoted(name)}`;
   return floating
-    ? { construct: "drawing.floating", label: `floating picture${shown}`, alt: altText, contents }
-    : { construct: "drawing.inline", label: `picture${shown}`, alt: altText, contents };
+    ? { construct: "drawing.floating", label: `floating picture${shown}`, alt, contents }
+    : { construct: "drawing.inline", label: `picture${shown}`, alt, contents };
 }
 
 /** A VML w:pict: a text box when it holds one, otherwise a picture. */
 function pict(n: Named, i: number): ObjectFacts {
   const contents = outermost(n, i, "w:txbxContent");
   if (contents.length > 0)
-    return { construct: "textbox", label: "text box", alt: "n/a", contents };
+    return { construct: "textbox", label: "text box", alt: null, contents };
   const shape = descendant(n, i, "v:shape");
   const alt = shape < 0 ? "" : (attr(n, shape, "", "alt") ?? "").trim();
   return {
     construct: "drawing.inline",
     label: "picture",
-    alt: alt === "" ? "absent" : "present",
+    alt,
     contents,
   };
 }
@@ -83,7 +83,7 @@ function symbol(n: Named, i: number): ObjectFacts {
   return {
     construct: "symbol",
     label: `symbol ${char}${font === "" ? "" : ` ${font}`}`,
-    alt: "n/a",
+    alt: null,
     contents: [],
   };
 }
@@ -93,12 +93,12 @@ function equation(n: Named, i: number): ObjectFacts {
   const read = mathRead(n, i);
   const label = equationLabel(read === null ? null : formOf(read.parts));
   const within = read === null || read.changed.length === 0 ? {} : { within: read.changed };
-  return { construct: "symbol", label, alt: "n/a", contents: [], ...within };
+  return { construct: "symbol", label, alt: null, contents: [], ...within };
 }
 const EMBEDDED: ObjectFacts = {
   construct: "drawing.inline",
   label: "embedded object",
-  alt: "n/a",
+  alt: null,
   contents: [],
 };
 const OBJECTS: Readonly<Record<string, (n: Named, i: number) => ObjectFacts>> = {

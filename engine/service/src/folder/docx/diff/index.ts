@@ -14,6 +14,7 @@ import type {
 } from "@agentic-office/contracts/folder";
 
 import { baseView, type BaseView } from "./base.ts";
+import { altLines } from "./alt-lines.ts";
 import { boxLines } from "./box-lines.ts";
 import { diffAttach } from "./attach.ts";
 import { readEvery } from "./attach-every.ts";
@@ -196,6 +197,7 @@ export function diffFolder(
     if (lists) readLettered(seq, lettered);
     readLooks(seq);
     if (sw.expressible.has("set_box")) boxLines(seq, into);
+    if (sw.expressible.has("set_alt")) altLines(seq, into);
     checkSpine(view, seq, into);
     const deleted = repairAnchors(view, seq, into);
     if (lists) readKinds(seq, into);

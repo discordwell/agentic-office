@@ -74,15 +74,17 @@ const SWITCHES: FolderSwitches = {
   shape: "person",
   fileChars: 12_000,
   // A form field's line fills it (fill_slot by its tag, which the folder's base carries for this voice); a comment
-  // line taken out deletes its thread (delete_comment), a box's ☐ written ☒ ticks it (set_check), an equation's
-  // figures changed in its token rewrite it (set_equation), the words in a text box's quotes are its paragraphs'
-  // (set_box), styles.md's last line sets the file's properties (set_properties), a section's line its page setup
-  // (set_section), and a new [^N] with its notes.md line adds a note (insert_note): no typed tool sends these.
+  // line taken out deletes its thread (delete_comment), a box's ☐ written ☒ ticks it (set_check), a picture's alt
+  // text changed in its token is written (set_alt), an equation's figures changed in its token rewrite it
+  // (set_equation), the words in a text box's quotes are its paragraphs' (set_box), styles.md's last line sets the
+  // file's properties (set_properties), a section's line its page setup (set_section), and a new [^N] with its
+  // notes.md line adds a note (insert_note): no typed tool sends these.
   expressible: new Set([
     ...expressibleOver(surfaceFor(CONTROL_SWITCHES).manifests.map((m) => m.name)),
     "fill_slot",
     "delete_comment",
     "set_check",
+    "set_alt",
     "set_equation",
     "set_box",
     "set_properties",

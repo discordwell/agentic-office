@@ -162,6 +162,7 @@ function opLines(
     add_bookmark: "added a bookmark on ",
     set_custom_xml: "wrote an entry ",
     set_check: "ticked a box on ",
+    set_alt: "wrote alt text on ",
     set_equation: "rewrote an equation on ",
     set_box: "rewrote a text box ",
     set_properties: "set the file's properties ",

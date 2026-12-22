@@ -1,9 +1,11 @@
-// What a Word file holds that its folder's lines do not show, for ao find: a header or footer no page prints, a
-// picture's alt text, WordArt's and a watermark's words, a field's code, and the words of every other part (its own
-// properties, a chart, a diagram, other programs' data, the list of the people who commented). With no folder, each
-// story's paragraphs too.
+// What a Word file holds that its folder's lines do not show, for ao find: a header or footer no page prints, a shape's
+// alt text and a picture's its line cuts short, WordArt's and a watermark's words, a field's code, and the words of
+// every other part (its own properties, a chart, a diagram, other programs' data, the list of the people who
+// commented). With no folder, each story's paragraphs too.
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName, StoryScope } from "@agentic-office/types";
+import { altWhole } from "@agentic-office/contracts/marks";
+import { picturesOf } from "../core/constructs/alt.ts";
 import { packageParts, readDocument, viewOf, type Named } from "../core/index.ts";
 import { attributesOf, decodeAttribute, textContent, TOKEN } from "../core/xml/index.ts";
 import { placementOf } from "../folder/docx/render/placement.ts";
@@ -28,6 +30,24 @@ interface Shown {
   readonly scope: StoryScope;
   readonly where: string;
   readonly named: Named;
+  /** The alt text of each picture whose line shows it to its end, by the picture's element. */
+  readonly alts: ReadonlyMap<number, string>;
+}
+
+/** The alt texts a story's lines show to their end, by their pictures' elements. */
+const altsShown = (doc: OpenDocument, scope: StoryScope): ReadonlyMap<number, string> =>
+  new Map(
+    (viewOf(doc).stories.find((s) => s.scope === scope)?.blocks ?? [])
+      .flatMap((b) => picturesOf(b.source))
+      .filter((p) => altWhole(p.alt))
+      .map((p) => [p.el, p.alt]),
+  );
+
+/** Whether `text`, in element i, is the alt text its picture's line shows. */
+function onLine({ named: { t }, alts }: Shown, i: number, text: string): boolean {
+  if (alts.size === 0) return false;
+  for (let at = i; at >= 0; at = t.parent[at] ?? -1) if (alts.get(at) === text.trim()) return true;
+  return false;
 }
 
 /** The stories the folder shows, and the header and footer parts no section prints. */
@@ -39,7 +59,7 @@ function storiesOf(doc: OpenDocument): { readonly shown: Shown[]; readonly idle:
     const kind = s.scope.startsWith("hdr") ? "a header" : "a footer";
     const where = STORIES[s.scope] ?? (printed.has(s.scope) ? kind : null);
     if (where === null) idle.add(s.part);
-    else shown.push({ part: s.part, scope: s.scope, where, named: s.named });
+    else shown.push({ part: s.part, scope: s.scope, where, named: s.named, alts: altsShown(doc, s.scope) });
   }
   return { shown, idle };
 }
@@ -76,7 +96,7 @@ function insideStory(s: Shown, read: (n: Named, i: number) => Said[]): Held[] {
   for (let i = 0; i < s.named.t.count; i++) {
     if (s.named.t.kind[i] !== TOKEN.start && s.named.t.kind[i] !== TOKEN.empty) continue;
     for (const [what, text] of read(s.named, i))
-      if (text.trim() !== "") out.push({ where: `${what} (${bare(s.part)})`, text });
+      if (text.trim() !== "" && !onLine(s, i, text)) out.push({ where: `${what} (${bare(s.part)})`, text });
   }
   return out;
 }
@@ -124,7 +144,9 @@ export function wordsShown(doc: OpenDocument): Held[] {
       ? []
       : s.blocks.flatMap(({ body: b }): Held[] => {
           if (b.k === "text") return [{ where: at, text: b.text }];
-          return b.k === "opaque" ? (b.words ?? []).map((text) => ({ where: at, text })) : [];
+          return b.k !== "opaque"
+            ? []
+            : [...(b.alt === undefined ? [] : [b.alt]), ...(b.words ?? [])].map((text) => ({ where: at, text }));
         });
   });
   return [...lines, ...shown.flatMap((s) => insideStory(s, attached))];

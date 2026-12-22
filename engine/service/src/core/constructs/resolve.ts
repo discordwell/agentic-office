@@ -1,10 +1,11 @@
 // The construct ops resolved against a draft: fills, notes, links, controls and custom XML entries, a check box's
-// tick and the file's properties, and a bookmark around words.
+// tick, a picture's alt text and the file's properties, and a bookmark around words.
 import type {
   AddBookmark,
   FillSlot,
   InsertNote,
   OpId,
+  SetAlt,
   SetCheck,
   SetControl,
   SetBox,
@@ -14,6 +15,7 @@ import type {
   SetProperties,
 } from "@agentic-office/types";
 import type { Context, Found } from "../ops/targets.ts";
+import { resolveAlt, type AltPlan } from "./alt.ts";
 import { resolveBookmark, type BookmarkPlan } from "./bookmarks.ts";
 import { resolveCheck, type CheckPlan } from "./check.ts";
 import { resolveEntry, type EntryPlan } from "./entry.ts";
@@ -32,6 +34,7 @@ export type ConstructOp =
   | AddBookmark
   | SetCustomXml
   | SetCheck
+  | SetAlt
   | SetEquation
   | SetBox
   | SetProperties;
@@ -42,6 +45,7 @@ export type ConstructPlan =
   | BookmarkPlan
   | EntryPlan
   | CheckPlan
+  | AltPlan
   | EquationPlan
   | BoxPlan
   | PropertiesPlan;
@@ -68,6 +72,8 @@ export function resolveConstruct(
       return resolveEntry(c, op, index, id);
     case "set_check":
       return resolveCheck(c, op, index, id);
+    case "set_alt":
+      return resolveAlt(c, op, index, id);
     case "set_equation":
       return resolveEquation(c, op, index, id, tracked);
     case "set_box":

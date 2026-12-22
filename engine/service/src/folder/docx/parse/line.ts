@@ -561,7 +561,7 @@ function tableLook(content: string, table: (rest: string) => boolean): Content |
 const isFixed = (content: string): boolean =>
   content.startsWith("⟦") &&
   atomEnd(content, 0) === content.length &&
-  (/^⟦(?:table|section break) · |^⟦text box: ".*"⟧$/su.test(content) || content.endsWith(" · kept as is⟧"));
+  (/^⟦(?:table|section break) · |^⟦text box: ".*"⟧$|^⟦floating picture\b/su.test(content) || content.endsWith(" · kept as is⟧"));
 
 /** The marker a block's text starts with, and what is left after it. */
 function markerOf(text: string): { readonly marker: Marker | null; readonly rest: string } {

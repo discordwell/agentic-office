@@ -43,7 +43,7 @@ export function declaredConstructs(
       (op.op === "set_box" && op.words.some((w) => ledElsewhere(w.was, w.text)))
     )
       return [{ kind: "link", on: op.anchor, key: "" }];
-    if (op.op === "set_control" || op.op === "set_check")
+    if (op.op === "set_control" || op.op === "set_check" || op.op === "set_alt")
       return [{ kind: "control", on: op.anchor, key: "" }];
     if (op.op === "add_bookmark") return [{ kind: "bookmark", on: op.anchor, key: op.name }];
     if (op.op === "set_custom_xml")

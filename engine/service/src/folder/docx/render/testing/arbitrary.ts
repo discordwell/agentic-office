@@ -59,7 +59,7 @@ const ATOMS = [
   "⟦fn 1⟧",
   "⟦en 2⟧",
   '⟦field PAGE: "4"⟧',
-  '⟦picture "Seal", alt text present⟧',
+  '⟦picture "Seal", alt text "A seal on a rock"⟧',
   '⟦hidden text: "x * [y]"⟧',
   "⟦page break⟧",
   '⟦control "Ivo Saar"⟧',

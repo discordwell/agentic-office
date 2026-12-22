@@ -24,6 +24,7 @@ export type DocOp =
   | AddBookmark
   | SetCustomXml
   | SetCheck
+  | SetAlt
   | SetEquation
   | SetBox
   | SetProperties
@@ -525,6 +526,16 @@ export interface SetCheck {
   readonly anchor: AnchorId;
   readonly box: number;
   readonly checked: boolean;
+}
+/**
+ * Writes the alt text of picture `picture` (1-based, in reading order, of those whose line shows alt text) of the
+ * block, or of the floating picture `anchor` names; "" takes it off. Not a revision, as Word tracks none.
+ */
+export interface SetAlt {
+  readonly op: "set_alt";
+  readonly anchor: AnchorId;
+  readonly picture: number;
+  readonly text: string;
 }
 /**
  * Writes equation `equation` (1-based, in reading order) of the block as `text`, its linear form with figures, symbols

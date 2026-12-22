@@ -238,6 +238,7 @@ export function projectedBlock(
         construct: body.construct,
         description: body.description,
         altText: body.altText,
+        ...(body.alt === undefined ? {} : { alt: body.alt }),
         ...(body.words === undefined ? {} : { words: body.words }),
         ...(body.plain === undefined || shutBox(bs.story, parts) ? {} : { plain: body.plain }),
       };

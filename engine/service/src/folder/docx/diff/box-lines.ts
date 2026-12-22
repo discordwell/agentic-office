@@ -76,39 +76,53 @@ export function boxLines(seq: Seq, out: Collect): void {
 }
 
 type Part = readonly InlineToken[];
-const tokenOf = (p: Part | undefined): string => {
+/** A cell's paragraph that is one token alone, as an object of its own is; "" for any other. */
+export const tokenOf = (p: Part | undefined): string => {
   const [t, ...more] = p ?? [];
   return t?.t === "atom" && more.length === 0 ? t.token : "";
 };
 
-/** A cell's paragraphs with each text box whose words changed as the base has it, its change told and written. */
-export function cellBoxes(
-  p: {
-    readonly view: BaseView;
-    readonly ids: readonly AnchorId[];
-    readonly base: readonly Part[];
-    readonly now: readonly Part[];
-    readonly nowIds: readonly (AnchorId | null)[];
-    readonly at: LineAt;
-  },
-  key: number,
-  out: Collect,
-  refused: Refusal[],
-): readonly Part[] {
-  const had = p.base.flatMap((x, b) => (quotesIn(tokenOf(x)) === null ? [] : [b]));
-  const has = p.now.flatMap((x, n) => (quotesIn(tokenOf(x)) === null ? [] : [n]));
-  if (had.length === 0 || had.length !== has.length) return p.now;
-  const now = [...p.now];
-  has.forEach((n, k) => {
+/** A cell's paragraphs in the base and in the agent's line, each of the agent's with the anchor it names. */
+export interface CellParts {
+  readonly view: BaseView;
+  readonly ids: readonly AnchorId[];
+  readonly base: readonly Part[];
+  readonly now: readonly Part[];
+  readonly nowIds: readonly (AnchorId | null)[];
+  readonly at: LineAt;
+}
+
+/** The objects of one kind a cell shows, the base's (b) beside the agent's (n), by anchor, else in order. */
+export function pairedObjects(
+  p: CellParts,
+  is: (token: string) => boolean,
+): { readonly b: number; readonly n: number; readonly anchor: AnchorId }[] {
+  const at = (parts: readonly Part[]): number[] =>
+    parts.flatMap((x, k) => (is(tokenOf(x)) ? [k] : []));
+  const [had, has] = [at(p.base), at(p.now)];
+  if (had.length !== has.length) return [];
+  return has.flatMap((n, k) => {
     const named = p.ids.indexOf(p.nowIds[n] as AnchorId);
     const b = named < 0 ? (had[k] ?? -1) : named;
     const anchor = p.ids[b];
-    if (anchor === undefined) return;
+    return anchor === undefined ? [] : [{ b, n, anchor }];
+  });
+}
+
+/** A cell's paragraphs with each text box whose words changed as the base has it, its change told and written. */
+export function cellBoxes<P extends CellParts>(
+  p: P,
+  key: number,
+  out: Collect,
+  refused: Refusal[],
+): P {
+  const now = [...p.now];
+  for (const { b, n, anchor } of pairedObjects(p, (token) => quotesIn(token) !== null)) {
     const read = boxRead(p.view.base.blocks.get(anchor)?.block, tokenOf(p.base[b]), tokenOf(p.now[n]));
-    if (read === null) return;
+    if (read === null) continue;
     now[n] = p.base[b] ?? [];
     if ("refused" in read) refused.push(read.refused);
     else out.change(key, { c: "format", anchor, at: p.at, ops: [boxOp(anchor, read.words)] });
-  });
-  return now;
+  }
+  return { ...p, now };
 }

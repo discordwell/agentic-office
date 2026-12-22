@@ -170,6 +170,8 @@ export interface OpaqueBlock extends BlockBase {
   readonly construct: ConstructId;
   readonly description: string;
   readonly altText: "present" | "absent" | "n/a";
+  /** The alt text of a floating picture that has one. */
+  readonly alt?: string;
   /** A text box's words, a paragraph each, in reading order, each link as [words](address). */
   readonly words?: readonly string[];
   /** Which of a text box's words, from 0, a save can change by its line: those of paragraphs of text and links alone. */
@@ -405,6 +407,7 @@ export const OpaqueBlockSchema: Schema<OpaqueBlock> = z.strictObject({
   construct: ConstructIdSchema,
   description: z.string(),
   altText: z.enum(["present", "absent", "n/a"]),
+  alt: opt(z.string()),
   words: opt(z.array(z.string())),
   plain: opt(z.array(z.number().int().min(0))),
   pending: opt(z.array(PendingChangeSchema)),

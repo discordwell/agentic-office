@@ -1,6 +1,7 @@
 // The inline notation, one home for the line view and the folder: its reader, its renderer and its escapes, the
 // line's text with its marks, and the agent's quotes and new text read back.
 export { isAddress } from "./address.ts";
+export { altAsked, altLabel, altOf, altWhole, askedAlt, readsAs, withoutAlt } from "./alt.ts";
 export { BOX_OFF, BOX_ON, boxLabel, boxState } from "./box.ts";
 export {
   equationEdit,

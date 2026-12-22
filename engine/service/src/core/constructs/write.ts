@@ -11,6 +11,7 @@ import { elementRange } from "../xml/index.ts";
 import type { EntryPlan } from "./entry.ts";
 import type { ConstructState } from "./host.ts";
 import type { ConstructPlan } from "./resolve.ts";
+import { writeAlt } from "./write-alt.ts";
 import { writeBookmark } from "./write-bookmark.ts";
 import { writeEntries } from "./write-entries.ts";
 import { writeBox } from "./write-box.ts";
@@ -62,6 +63,7 @@ export function writeConstructs(
     else if (plan.k === "note") writeNote(s, plan);
     else if (plan.k === "fill") writeFill(s, plan);
     else if (plan.k === "check") writeCheck(s, plan);
+    else if (plan.k === "alt") writeAlt(s, plan);
     else if (plan.k === "equation") writeEquation(s, plan);
     else if (plan.k === "box") writeBox(s, plan);
     else if (plan.k === "properties") writeProperties(s, plan);

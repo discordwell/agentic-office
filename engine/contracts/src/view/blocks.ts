@@ -2,6 +2,7 @@
 // cell's paragraphs are on their row's line, and a nested table follows its row, indented. With `grid`, a row line
 // names its cells (grid.ts), and its row and cell changes are listed under it and nowhere else. In either read a
 // row the accepted view leaves out has a line of its own at its place (grid.ts, leftOutLines).
+import { altLabel } from "../marks/alt.ts";
 import { lineText } from "../marks/line.ts";
 import type {
   OpaqueBlock,
@@ -22,7 +23,13 @@ export function tableLine(t: TableBlock): string {
 
 export function opaqueLine(o: OpaqueBlock): string {
   const alt =
-    o.altText === "n/a" ? "" : o.altText === "present" ? " · alt text present" : " · no alt text";
+    o.alt !== undefined
+      ? ` · ${altLabel(o.alt)}`
+      : o.altText === "n/a"
+        ? ""
+        : o.altText === "present"
+          ? " · alt text present"
+          : " · no alt text";
   return `{${o.anchor}} opaque · ${o.description}${alt} · not editable in this version`;
 }
 

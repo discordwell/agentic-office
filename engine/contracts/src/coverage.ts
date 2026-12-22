@@ -137,7 +137,7 @@ export const COVERAGE: readonly CoverageRow[] = [
     "field.complex",
     "A field built from begin, separate and end markers, shown as one atom. doc.fill fills a MERGEFIELD by its name.",
   ),
-  atom("drawing.inline", '⟦picture "name"⟧ with whether alt text is present.'),
+  atom("drawing.inline", '⟦picture "name", alt text "…"⟧, or alt text absent.'),
   atom("run.hidden", '⟦hidden text: "…"⟧. Hidden text is printed and labelled hidden.'),
   atom("break.page", "⟦page break⟧"),
   {
@@ -195,7 +195,7 @@ export const COVERAGE: readonly CoverageRow[] = [
     construct: "drawing.floating",
     level: "opaque_unit",
     refusal: "opaque_target",
-    note: "One line with its name and alt text state. Not searched.",
+    note: "One line with its name and alt text. Not searched.",
   },
   {
     construct: "textbox",
