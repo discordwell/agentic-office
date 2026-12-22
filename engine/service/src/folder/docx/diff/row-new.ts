@@ -76,7 +76,7 @@ export function freshRow(
   // A row of another table takes this one's look.
   const own = e.from?.block.kind === "row" && e.from.block.table === table ? e.from.block : null;
   const was = own === null ? null : ((e.from?.line as RowLine | undefined) ?? null);
-  const model = own === null ? rowModel(view, rows, index - 1) : null;
+  const model = own === null ? rowModel(view, rows, index - 1, line) : null;
   const likeId = own?.anchor ?? model?.row;
   const like = rows.find((r) => r.anchor === likeId);
   // A moved row's paragraphs are its old ones, by place: its first copied whole by the row, where its form is kept.
