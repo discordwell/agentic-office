@@ -65,6 +65,21 @@ export function cellLines(p: DrawnPage, lines: readonly DrawnLine[]): DrawnLine[
   return lines.filter((l) => !cut.some((r) => inside(l.rect, r)));
 }
 
+/**
+ * How many of the labels a line is made of, with no other word in it: labels as evenly apart as the words of a line
+ * drawn out to both edges are read as one line. 0 for any other line.
+ */
+function labelsIn(line: DrawnLine, wanted: ReadonlySet<string>): number {
+  const text = normal(line.text);
+  const upTo: (number | undefined)[] = [0];
+  for (let end = 1; end <= text.length; end++)
+    for (const label of wanted) {
+      const before = upTo[end - label.length];
+      if (before !== undefined && text.endsWith(label, end)) upTo[end] = Math.max(upTo[end] ?? 0, before + 1);
+    }
+  return upTo[text.length] ?? 0;
+}
+
 /** The plot between the chart's title and its category labels on this page, or null when the page does not show
  * them. */
 function plotOn(
@@ -74,14 +89,17 @@ function plotOn(
 ): Rect | null {
   const title = lines.find((l) => normal(l.text) === normal(chart.title));
   if (title === undefined) return null;
-  const wanted = new Set(categories.map(normal));
+  const wanted = new Set(categories.map(normal).filter((c) => c !== ""));
   // A column or line chart's labels share one baseline; the same words down a table's column do not.
-  const rows = new Map<number, DrawnLine[]>();
-  for (const l of lines)
-    if (l.rect.top > title.rect.bottom && wanted.has(normal(l.text)))
-      rows.set(Math.round(l.base), [...(rows.get(Math.round(l.base)) ?? []), l]);
-  const labels = [...rows.values()].sort((a, b) => b.length - a.length)[0] ?? [];
-  if (labels.length < Math.min(LABELS, wanted.size) || labels.length === 0) return null;
+  const rows = new Map<number, { count: number; lines: DrawnLine[] }>();
+  for (const l of lines) {
+    const count = l.rect.top > title.rect.bottom ? labelsIn(l, wanted) : 0;
+    const row = rows.get(Math.round(l.base));
+    if (count > 0) rows.set(Math.round(l.base), { count: count + (row?.count ?? 0), lines: [...(row?.lines ?? []), l] });
+  }
+  const best = [...rows.values()].sort((a, b) => b.count - a.count)[0];
+  if (best === undefined || best.count < Math.min(LABELS, wanted.size)) return null;
+  const labels = best.lines;
   return {
     x0: Math.min(...labels.map((l) => l.rect.x0)),
     top: title.rect.bottom,
