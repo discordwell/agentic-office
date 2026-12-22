@@ -28,7 +28,7 @@ cannot be written whole; any other save adds one revision.
 
 | Command                                             | What it does                                                                                                |
 | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `ao open <file> [--fresh] [--track] [--author <n>]` | Lays the file out as the folder `<file>.ao/` beside it, and prints the folder's guide.                      |
+| `ao open <file>... [--fresh] [--track] [--author <n>]` | Lays each file out as the folder `<file>.ao/` beside it, and prints the folder's guide and as much of its text as one answer holds. |
 | `ao save <file> [--track] [--author <n>] [--close]` | Writes the folder's edits into the file, and prints the receipt.                                            |
 | `ao new <file> [--like <other>]`                    | Makes a new `.docx`, `.xlsx` or `.pptx`, a Word file or a deck in the look of another where `--like` names it, and lays it out as `open` does. |
 | `ao new <file.pdf> --from <a.pdf> <b.pdf>...`       | Makes a PDF of those PDFs' pages in the order given, or of some of them: `"<a.pdf> · pages 1-2, 5"`.          |
@@ -49,6 +49,10 @@ cannot be written whole; any other save adds one revision.
 | `ao mcp`                                            | Serves `open`, `new`, `save`, `undo`, `bring`, `look`, `find` and `close` as MCP tools on stdin and stdout. |
 
 `ao` with no arguments prints every option.
+
+`ao open` and `ao new` take `--guide short` or `--guide full`, or `AO_GUIDE` set to one of them: `short` prints the
+guide's facts without its advice, for an agent that knows the work, and `full` adds an example made of the file's own
+lines, the steps one at a time and what to check, for one that does better shown how.
 
 ## What a save tells you
 
