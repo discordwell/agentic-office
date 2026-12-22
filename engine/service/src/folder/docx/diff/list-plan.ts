@@ -88,10 +88,10 @@ function bulletLike(
 /**
  * How the item line at `index` joins a list, a numbered line only one of its form (fits). One typed with a number
  * joins the list of the nearest item of its level and form above it (typedPlan). Otherwise: an item of its level in
- * its own run of item lines; else, for a bulleted line, the document's nearest bulleted item of that level, which
- * looks the same wherever it is; else the new list that the run's first line becoming an item starts, a line the
- * document has before a new one. `moved`: a new block, which copies its like in the save that deletes a moved block,
- * joins a moved item's own list too.
+ * its own run of item lines; else the item over it that the save sets to its level (shiftedAbove); else, for a bulleted
+ * line, the document's nearest bulleted item of that level, which looks the same wherever it is; else the new list
+ * that the run's first line becoming an item starts, a line the document has before a new one. `moved`: a new block,
+ * which copies its like in the save that deletes a moved block, joins a moved item's own list too.
  */
 export function listPlan(
   seq: readonly Entry[],
@@ -111,6 +111,8 @@ export function listPlan(
   if (typed !== null) return typed;
   const own = itemLike(seq, index, level, moved);
   if (own !== null) return { like: own };
+  const shifted = shiftedAbove(seq, index, level, moved);
+  if (shifted !== null) return { join: shifted };
   const bullet = kind === "bullet" ? bulletLike(seq, index, level, moved) : null;
   if (bullet !== null) return { like: bullet };
   const run = (
@@ -208,6 +210,20 @@ function itemAbove(seq: readonly Entry[], index: number, level: number): number 
     if (at === level) return k;
   }
   return null;
+}
+
+/** The item just above `index` of `level` as its line now has it, at another level in the document; null for none. */
+function shiftedAbove(
+  seq: readonly Entry[],
+  index: number,
+  level: number,
+  moved: boolean,
+): AnchorId | null {
+  const e = seq[itemAbove(seq, index, level) ?? -1];
+  const b = e?.reform === true ? undefined : blockOf(e, moved);
+  return b?.kind === "list_item" && b.inCell === null && fits(seq[index], b.list?.label ?? null)
+    ? b.anchor
+    : null;
 }
 
 /** The number an item line shows: the one typed on it, else its list's label in the document. */
