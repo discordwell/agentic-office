@@ -27,6 +27,7 @@ import type { MastersBase } from "./diff-master.ts";
 import { withHidden, type MasterFacts } from "./master-facts.ts";
 import { MASTER_MD, masterText } from "./master-text.ts";
 import type { OversAtOpen } from "./onto-nothing.ts";
+import type { Unprinted } from "./unprinted.ts";
 import type { OwnAtOpen } from "./untouched.ts";
 import type { UsualBack } from "./usual-colours.ts";
 
@@ -162,6 +163,8 @@ export interface Layout {
   readonly foot: FootFacts;
   /** What the slide masters draw under the slides (master-facts.ts). */
   readonly masters: MasterFacts;
+  /** The bold and italic each line's words all have and the line does not show, by its anchor (unprinted.ts). */
+  readonly unprinted: Unprinted;
   /** How far past its box the words of each piece that overflows run, by its anchor (departs.ts). */
   readonly overs?: OversAtOpen;
   /** The sizes the words of a piece that sets none have from its layout, by its anchor (own-looks.ts). */
@@ -186,6 +189,8 @@ export interface LaidWith {
   readonly bands: ReadonlyMap<string, string>;
   /** What a line that names no colours asks of a piece whose line names some, by its anchor (usual-colours.ts). */
   readonly usualBacks: ReadonlyMap<string, UsualBack>;
+  /** The bold and italic each line's words all have and the line does not show, by its anchor (unprinted.ts). */
+  readonly unprinted: Unprinted;
   readonly masters: MasterFacts;
   readonly quiet: DeckBase["quiet"];
 }
@@ -264,6 +269,7 @@ export function layoutOf(version: string, deck: FolderDeck, laid: LaidWith): Lay
     bands: laid.bands,
     foot: footFacts(x),
     masters: laid.masters,
+    unprinted: laid.unprinted,
   };
 }
 

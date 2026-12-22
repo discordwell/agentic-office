@@ -3,8 +3,9 @@
 import type { DeckApplied } from "@agentic-office/contracts";
 import { PUT_BACK } from "@agentic-office/service/ao/deck";
 import type { SlideSaid } from "./bands.ts";
-import { isDeletion, type At, type Noted, type Problem } from "./change.ts";
+import { isDeletion, q, type At, type Noted, type Problem } from "./change.ts";
 import type { Sent } from "./send.ts";
+import type { Idle } from "./unprinted.ts";
 
 /** At most this many written lines are listed; the rest are counted. */
 const LISTED = 30;
@@ -113,13 +114,8 @@ export interface ReceiptOf {
   readonly copies: ReadonlySet<string> | null;
   /** The folder's saves whose writes the file still holds, as its undo record keeps them. */
   readonly earlier: number;
-  /** Lines whose bold or italic the words already have, and the line's words as the file gives them. */
-  readonly already: readonly {
-    readonly at: At;
-    readonly what: string;
-    readonly mark: "b" | "i";
-    readonly now: string;
-  }[];
+  /** Bold or italic a line types on words that have it already. */
+  readonly already: readonly (Idle & { readonly at: At })[];
   readonly noted: readonly Noted[];
 }
 
@@ -211,7 +207,7 @@ export function deckReceipt(x: ReceiptOf): string {
   const already = x.already.map((a) => {
     const [word, sign] = SHOWN[a.mark];
     const why = `since every word of the line is ${word}, which a line then shows without ${sign}`;
-    return `- ${where(a.at)}: ${a.what}: already so, ${why}: ${JSON.stringify(a.now)}`;
+    return `- ${where(a.at)}: {${a.anchor}}: ${word} set on ${q(a.words)}: already so, ${why}: ${JSON.stringify(a.now)}`;
   });
   return [
     ...head,

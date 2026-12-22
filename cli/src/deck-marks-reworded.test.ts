@@ -1,10 +1,11 @@
 // A line's words changed together with its bold or italic marks: words reworded inside a mark stay one run, as if typed
-// over in PowerPoint.
+// over in PowerPoint; and a mark typed on words their style makes bold already is written as the words alone, the
+// receipt saying the mark changes nothing.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { DEFAULT_LIMITS, openPackage, partXml } from "@agentic-office/service/core";
-import { ao, edit } from "./testing/deck-folder.ts";
+import { ao, edit, slidePath } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
@@ -18,13 +19,22 @@ const SLIDE = [
   "  The harbour opens at nine",
   "",
 ].join("\n");
+const TABLE = [
+  '# slide · layout "Title and Content"',
+  "title: Berths by month",
+  "content:",
+  "  | Month | Berths |",
+  "  | May | 12 |",
+  "",
+].join("\n");
 
 async function quay(name: string): Promise<string> {
   const file = written(name, new Uint8Array());
   rmSync(file);
   await ao("new", file);
   writeFileSync(join(`${file}.ao`, "slides/01a.md"), SLIDE);
-  if ((await ao("save", file)).exit !== 0) throw new Error("the slide was not added");
+  writeFileSync(join(`${file}.ao`, "slides/01b.md"), TABLE);
+  if ((await ao("save", file)).exit !== 0) throw new Error("the slides were not added");
   return file;
 }
 
@@ -57,4 +67,21 @@ it("keeps words reworded inside a bold or italic mark in one run", async () => {
   expect(plain.runs).toContain("The harbour opens at nine sharp|");
   const beside = await reworded(file, "Two *slow* barges wait", "Two *slower* barges leave");
   expect(beside.runs.filter((r) => /Two|slow|barges/u.test(r))).toEqual(["Two |", "slower|i", " barges leave|"]);
+});
+
+it("writes the words of a line whose style is bold already, and says its bold mark changes nothing", async () => {
+  const file = await quay("Quay bold already.pptx");
+  const idle = (words: string): RegExp =>
+    new RegExp(`: bold set on "${words}": already so, since every word of the line is bold`, "gu");
+  const part = await reworded(file, "Tides at the old quay", "Tides at the **stone** quay");
+  expect([part.exit, part.text.match(idle("stone"))?.length]).toEqual([0, 1]);
+  expect(part.text).not.toContain("Not written");
+  expect(part.runs[0]).toMatch(/^Tides at the stone quay\|/u);
+  const whole = await reworded(file, "Tides at the stone quay", "**High tides at the quay**");
+  expect([whole.exit, whole.text.match(idle("High tides at the quay"))?.length]).toEqual([0, 1]);
+  const cell = await reworded(file, "Berths |", "**Free berths** |", 3);
+  expect([cell.exit, cell.text.match(idle("Free berths"))?.length]).toEqual([0, 1]);
+  // The folder's lines are the file's, so the next save has nothing to write.
+  expect(readFileSync(slidePath(file, 2), "utf8")).toContain("} High tides at the quay");
+  expect((await ao("save", file)).text).toMatch(/^Nothing to save: /u);
 });

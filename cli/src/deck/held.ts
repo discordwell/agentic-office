@@ -4,7 +4,8 @@
 // where the file holds a no-break space for a space, or the other way, were written: the receipt says how the file
 // spells them. A new or copied slide's file is held when the slide is in the file; its lines are not compared one by
 // one. Bold or italic that a shared look gives every word of a unit prints nowhere on its line (core/pieces text.ts),
-// so where a save changed such a look, the agent's line and the file's are compared without those marks.
+// so where a save changed such a look, or the line types a mark all its words have, the agent's line and the file's are
+// compared without those marks.
 import type { Mark } from "@agentic-office/contracts";
 import { dropOf, markedText, parseInline } from "@agentic-office/contracts/marks";
 import {
@@ -31,6 +32,7 @@ import { masterUnheld } from "./held-master.ts";
 import { chartLookUnheld, formatUnheld, isChartLook } from "./held-look.ts";
 import { givenSize, offOf } from "./own-looks.ts";
 import { asWritten } from "./placeholders.ts";
+import { idleMarks, type Idle, type Unprinted } from "./unprinted.ts";
 import { formLine } from "./placeholder-form.ts";
 import { ALL_WORDS } from "./diff-props.ts";
 import { BULLET, bulletGiven } from "./diff-paras.ts";
@@ -67,7 +69,7 @@ export interface Respelled {
 }
 
 type Found =
-  | { readonly holds: true; readonly spelled?: string }
+  | { readonly holds: true; readonly spelled?: string; readonly idle?: readonly Idle[] }
   | { readonly holds: false; readonly now: string | null };
 const HELD: Found = { holds: true };
 const not = (now: string | null): Found => ({ holds: false, now });
@@ -77,30 +79,38 @@ const one = (s: string): string => s.replace(/ /gu, "⍽");
 const spacing = (s: string): string => s.replace(/[⍽ ]/gu, " ");
 /**
  * The marks a line's words are compared without: those on every word that a shared look gave or took in this save
- * (`moved`), and those the file already gives the words, where the save found a line's marks already so (`given`).
+ * (`moved`), and those every word of the file's line has and it leaves unprinted, by its anchor.
  */
 interface Unmarked {
   readonly moved: readonly Mark[];
-  readonly given: readonly Mark[];
+  readonly unprinted: Unprinted;
 }
-const MARKED: Unmarked = { moved: [], given: [] };
+const MARKED: Unmarked = { moved: [], unprinted: new Map() };
 /**
  * A line's words as a save writes them, however they are typed (`<b>Dogs</b>` as `**Dogs**`, `\\|` as `|`), without the
- * marks in `moved` that every one of its words carries, and without any `given` mark.
+ * marks in `moved` that every one of its words carries, and without any mark the file's line leaves `unshown`.
  */
-function bare(line: string, u: Unmarked): string {
+function bare(line: string, moved: readonly Mark[], unshown: readonly Mark[]): string {
   const { tokens } = parseInline(line);
-  return markedText(tokens, [...new Set([...dropOf(tokens, u.moved), ...u.given])]);
+  return markedText(tokens, [...new Set([...dropOf(tokens, moved), ...unshown])]);
 }
 /**
- * Words compared exactly, but for the marks `u` leaves out; words the same but for no-break spaces are written, as
- * the file spells them.
+ * Words compared exactly, but for the marks `u` leaves out, `at` the anchor of the file's line; words the same but for
+ * no-break spaces are written, as the file spells them.
  */
-const words = (mine: string, now: string | null | undefined, u: Unmarked = MARKED): Found => {
+const words = (
+  mine: string,
+  now: string | null | undefined,
+  u: Unmarked = MARKED,
+  at: string | null = null,
+): Found => {
   if (now == null) return not(null);
-  const [a, b] = [bare(mine, u), bare(now, u)];
-  if (one(a) === one(b)) return HELD;
-  return spacing(a) === spacing(b) ? { holds: true, spelled: now } : not(now);
+  const anchor = at ?? "";
+  const unshown = u.unprinted.get(anchor) ?? [];
+  const [a, b] = [bare(mine, u.moved, unshown), bare(now, u.moved, unshown)];
+  if (spacing(a) !== spacing(b)) return not(now);
+  const idle = idleMarks(mine, now, anchor, unshown);
+  return { holds: true, ...(one(a) === one(b) ? {} : { spelled: now }), ...(idle.length === 0 ? {} : { idle }) };
 };
 
 /** The marks a shared look gives every word of its unit (core/pieces views.ts givenMarks), by theme.md's word. */
@@ -124,9 +134,12 @@ function movedOf(before: string, after: string): Mark[] {
 }
 
 /** Whether a line's words are the ones the file read back after a save holds, as `words` compares them. */
-export function sameWords(base: DeckBase, disk: Layout): (mine: string, now: string) => boolean {
+export function sameWords(
+  base: DeckBase,
+  disk: Layout,
+): (mine: string, now: string, at: string | null) => boolean {
   const moved = movedOf(base.files["theme.md"] ?? "", disk.files.get("theme.md")?.text ?? "");
-  return (mine, now) => words(mine, now, { moved, given: [] }).holds;
+  return (mine, now, at) => words(mine, now, { moved, unprinted: disk.unprinted }, at).holds;
 }
 
 const anchorsIn = (texts: Iterable<string>): Set<string> =>
@@ -194,7 +207,7 @@ function pieceHeld(s: Sides, p: PieceNode): Found {
     const fresh = disk.filter((x) => (fills ? nameOf(x) === p.label : isNew(s, x.anchor)));
     // A picture's line names its image file, a form's its form: the file shows neither as words.
     const said = p.kind === "picture" || form ? "" : (p.text ?? "");
-    const hit = said === "" || fresh.some((x) => words(said, wordsOf(x), s.unmarked).holds);
+    const hit = said === "" || fresh.some((x) => words(said, wordsOf(x), s.unmarked, x.anchor).holds);
     return is(fresh.length > 0 && hit, null);
   }
   const d = disk.find((x) => x.anchor === p.anchor);
@@ -215,7 +228,7 @@ function pieceHeld(s: Sides, p: PieceNode): Found {
   if (s.fact !== undefined || s.off !== undefined || Object.keys(s.place).length > 0 || d.rows.length > 0) return HELD;
   // A new piece's line that names its form (`content: chart column`) holds none of its words.
   const form = isNew(s, p.anchor) && formLine(p) !== null;
-  return p.text === null || p.text === "" || form ? HELD : words(p.text, wordsOf(d), s.unmarked);
+  return p.text === null || p.text === "" || form ? HELD : words(p.text, wordsOf(d), s.unmarked, d.anchor);
 }
 
 /** Every word of the line in one look, bold or italic, as the paragraph it was copied from gives it. */
@@ -233,7 +246,7 @@ function copyHeld(s: Sides, p: PieceNode): Found {
   if (d === undefined) return not(null);
   if (mine.length !== now.length) return not(now.join(" / "));
   if (mine.length !== 1 || inLook(mine[0] ?? "", now[0] ?? "")) return HELD;
-  return words(mine[0] ?? "", now[0], s.unmarked);
+  return words(mine[0] ?? "", now[0], s.unmarked, d.anchor);
 }
 
 /** A paragraph line: an anchored one's words, level and box; a new one among the paragraphs the file holds new. */
@@ -243,8 +256,8 @@ function paraHeld(s: Sides, box: string | null, x: Para): Found {
     const fresh = all.filter((y) => isNew(s, y.anchor) && (box === null || y.box === box));
     // A number typed before the words is the line's number where its place draws one, its words elsewhere.
     for (const said of new Set([x.text, unnumbered(x)])) {
-      const hit = fresh.find((y) => words(said, y.text, s.unmarked).holds);
-      if (hit !== undefined) return words(said, hit.text, s.unmarked);
+      const hit = fresh.map((y) => words(said, y.text, s.unmarked, y.anchor)).find((f) => f.holds);
+      if (hit !== undefined) return hit;
     }
     return not(null);
   }
@@ -252,7 +265,7 @@ function paraHeld(s: Sides, box: string | null, x: Para): Found {
   if (d === undefined) return not(null);
   // A `• ` typed before words that do not start with it is the line's bullet, whichever the deck draws (diff-paras.ts).
   const typed = x.text.startsWith(`${BULLET} `) && !d.text.startsWith(`${BULLET} `);
-  const said = words(typed ? x.text.slice(BULLET.length + 1) : x.text, d.text, s.unmarked);
+  const said = words(typed ? x.text.slice(BULLET.length + 1) : x.text, d.text, s.unmarked, d.anchor);
   if (!said.holds) return said;
   if (d.level !== x.level) return not(`level ${d.level}`);
   return d.box === box ? said : not(`{${x.anchor}} under {${d.box ?? ""}}`);
@@ -282,11 +295,14 @@ type Row = PieceNode["rows"][number];
 const textOf = (r: Row): string => r.cells.map((c) => c.text).join(" | ");
 /** A row's cells against the file's, cell by cell, as a shared look gives a cell's words their marks. */
 function sameRow(s: Sides, mine: Row, now: Row): Found {
-  const each = mine.cells.map((c, i) => words(c.text, now.cells[i]?.text, s.unmarked));
+  const each = mine.cells.map((c, i) => {
+    const d = now.cells[i];
+    return words(c.text, d?.text, s.unmarked, d?.anchor);
+  });
   if (mine.cells.length !== now.cells.length || each.some((f) => !f.holds)) return not(textOf(now));
-  return each.some((f) => f.holds && f.spelled !== undefined)
-    ? { holds: true, spelled: textOf(now) }
-    : HELD;
+  const idle = each.flatMap((f) => (f.holds ? (f.idle ?? []) : []));
+  const spelled = each.some((f) => f.holds && f.spelled !== undefined);
+  return { holds: true, ...(spelled ? { spelled: textOf(now) } : {}), ...(idle.length === 0 ? {} : { idle }) };
 }
 
 /** A row line: an anchored row's cells by its first anchored cell; a new row among the rows the file holds new. */
@@ -307,12 +323,10 @@ function rowHeld(s: Sides, table: PieceNode, row: PieceNode["rows"][number]): Fo
   }
   // A cell's words are their own change: the cells beside it may be refused.
   const cell = row.cells.find((x) => x.anchor !== null && x.anchor === s.target);
-  if (cell !== undefined)
-    return words(
-      cell.text,
-      rows.flatMap((r) => r.cells).find((x) => x.anchor === cell.anchor)?.text,
-      s.unmarked,
-    );
+  if (cell !== undefined) {
+    const now = rows.flatMap((r) => r.cells).find((x) => x.anchor === cell.anchor)?.text;
+    return words(cell.text, now, s.unmarked, cell.anchor);
+  }
   const match = rows.find((r) => r.cells.some((x) => x.anchor === first));
   return match === undefined ? not(null) : sameRow(s, row, match);
 }
@@ -519,23 +533,19 @@ function heldOne(
   return format === null ? lineHeld(sides, c.at.line) : not(format);
 }
 
-/** Bold or italic the engine found the words already have, which the file's line shows without its marks. */
-export interface Already {
+/** Bold or italic a line types on words that have it already, which the file's line shows without its marks. */
+export interface Already extends Idle {
   readonly change: Change;
-  readonly mark: "b" | "i";
-  /** The line's words as the file gives them. */
-  readonly now: string;
 }
 
-const lineKey = (c: Change): string => `${c.at.file}:${String(c.at.line)}`;
 /** The mark a line's bold or italic change sets or takes off (emphasis.ts): one a change. */
 const markOf = (c: Change): "b" | "i" | null =>
   c.tool !== "doc.format" ? null : "bold" in c.op ? "b" : "italic" in c.op ? "i" : null;
 
 /**
  * The changes the file does not hold, each with what it holds instead. `unchanged`: the changes the engine found
- * the draft already holds. A line's bold or italic among them is so already, where the file prints it nowhere on the
- * line (every word has it): that line's words are compared without the mark, and the change is answered as already so.
+ * the draft already holds. Bold or italic a line types on words that all have it, which the file prints nowhere on the
+ * line, is answered once as already so, unless the save set it there.
  */
 export function unheldOf(
   r: ReadBack,
@@ -552,24 +562,18 @@ export function unheldOf(
   const old = anchorsIn(Object.values(r.base.files));
   const copies = new Set(changes.filter((c) => "duplicate" in c.op).map((c) => c.at.file));
   const moved = movedOf(r.base.files["theme.md"] ?? "", r.disk.files.get("theme.md")?.text ?? "");
-  const given = new Map<string, Mark[]>();
-  for (const c of unchanged) {
-    const m = markOf(c);
-    if (m !== null) given.set(lineKey(c), [...(given.get(lineKey(c)) ?? []), m]);
-  }
+  const unmarked = { moved, unprinted: r.disk.unprinted };
+  // The marks said of each unit, by its anchor: one the save set there is its own change's.
+  const told = new Set(written.flatMap((c) => (markOf(c) === null ? [] : [`${c.anchors[0]} ${markOf(c)}`])));
   const unheld: Unheld[] = [];
   const respelled: Respelled[] = [];
   const already: Already[] = [];
   for (const change of changes) {
-    const u = { moved, given: given.get(lineKey(change)) ?? [] };
-    const f = heldOne(rb, change, old, copies, u);
-    const mark = unchanged.includes(change) ? markOf(change) : null;
-    if (f.holds && mark !== null) {
-      const plain = heldOne(rb, change, old, copies, { moved, given: [] });
-      if (!plain.holds) {
-        already.push({ change, mark, now: plain.now ?? "" });
-        continue;
-      }
+    const f = heldOne(rb, change, old, copies, unmarked);
+    for (const x of f.holds ? (f.idle ?? []) : []) {
+      const key = `${x.anchor} ${x.mark}`;
+      if (!told.has(key)) already.push({ change, ...x });
+      told.add(key);
     }
     if (f.holds && f.spelled !== undefined) respelled.push({ change, now: f.spelled });
     if (f.holds) continue;

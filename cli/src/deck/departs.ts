@@ -40,6 +40,7 @@ import { masterFacts, NO_MASTERS } from "./master-facts.ts";
 import { sizeFacts } from "./text-size.ts";
 import { NO_TITLE, titleless } from "./titleless.ts";
 import { sizesGiven } from "./own-looks.ts";
+import { unprintedMarks } from "./unprinted.ts";
 import { signsOf, type Signs } from "./untouched.ts";
 import { usualBack, usualLine, usualOf, type UsualBack } from "./usual-colours.ts";
 
@@ -160,6 +161,7 @@ const bare = (x: DeckProjection): Departed => ({
   overs: new Map(),
   sizes: new Map(),
   usualBacks: new Map(),
+  unprinted: new Map(),
   masters: NO_MASTERS,
   signs: new Map(),
 });
@@ -344,5 +346,6 @@ export function withDepartures(
   const masters = masterFacts(deck.model, { fits, anchorOf, doc: opened.doc });
   const signs = signsOf(deck.model, bySlide.map((ps) => ps.map(([v, m]) => [v, m] as const)), xml);
   const sizes = sizesGiven(deck.model, fits, anchorOf);
-  return { x: { ...x, slides }, deckLines, bands, overs, sizes, usualBacks, masters, signs };
+  const unprinted = unprintedMarks(deck.model, x.slides);
+  return { x: { ...x, slides }, deckLines, bands, overs, sizes, usualBacks, unprinted, masters, signs };
 }

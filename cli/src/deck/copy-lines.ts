@@ -32,10 +32,10 @@ const askedOf = (p: PieceNode, text: readonly string[]): Asked[] => [
 ];
 
 /** The copy's line `raw` of its paragraph `d` as `x` asks it; `raw` itself where the paragraph is so. */
-function laid(raw: string, d: ParaNode, x: Asked, same: (a: string, b: string) => boolean): string {
+function laid(raw: string, d: ParaNode, x: Asked, same: (a: string, b: string, at: string | null) => boolean): string {
   const [, indent = "", anchor = "", now = ""] = /^(\s*)(\{[a-z0-9]+\} )(.*)$/u.exec(raw) ?? [];
   const words = now.startsWith(MARK) && !x.words.startsWith(MARK) ? MARK + x.words : x.words;
-  if (x.level <= d.level && same(words, now)) return raw;
+  if (x.level <= d.level && same(words, now, d.anchor)) return raw;
   return `${indent}${"  ".repeat(Math.max(0, x.level - d.level))}${anchor}${words}`;
 }
 
@@ -65,7 +65,7 @@ export function copyLines(
     // A copy of another count of paragraphs is not held (held.ts); one paragraph is on the piece's own line.
     if (has === undefined || has.paras.length !== asks.length) continue;
     // A new member's words typed plain stay in the look of the member it copies, as every piece of its row has it.
-    const same = (x: string, y: string): boolean => equal(x, y) || (c.op.member === true && inLook(x, y));
+    const same = (x: string, y: string, at: string | null): boolean => equal(x, y, at) || (c.op.member === true && inLook(x, y));
     const refused = sent.refused.filter((r) => r.change.after === c.makes).map((r) => r.change.copied?.paragraph);
     const lines = (texts.get(file) ?? files.get(file) ?? fresh).split("\n");
     has.paras.forEach((d, i) => {

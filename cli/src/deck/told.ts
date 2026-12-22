@@ -94,7 +94,7 @@ export function told(
     respelled: x.respelled.map((r) => ({ at: r.change.at, now: r.now })),
     copies: x.copies,
     earlier: earlierSaves(p),
-    already: x.already.map((a) => ({ ...a, at: a.change.at, what: a.change.what })),
+    already: x.already.map((a) => ({ ...a, at: a.change.at })),
     noted: x.noted.map((n) => {
       const made = n.adds === true ? sent.made.get(n.at.file) : undefined;
       const is = layout.base.slides.some((s) => s.anchor === made);

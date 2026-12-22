@@ -134,10 +134,12 @@ function regionsOf(
   const line = lineOf(w, t.loc, t.p, model);
   const kept = diff.kept.map((k) => ({ ...k, doc: k.doc - shift }));
   const path = `ops[${index}].replace`;
-  const stays = keptMarksProblem(kept, words.marks, line.inline, line.drop, path);
+  // A mark every word of the line has unprinted asks for nothing where the new text writes it.
+  const marks = words.marks.map((s) => ({ ...s, marks: s.marks.filter((m) => !line.drop.includes(m)) }));
+  const stays = keptMarksProblem(kept, marks, line.inline, line.drop, path);
   if (stays !== null) return { ok: false, reason: stays };
   const regions = diff.regions.map((r) => {
-    const runs = runsOf(r.text, r.at ?? 0, words.marks, line.drop);
+    const runs = runsOf(r.text, r.at ?? 0, marks, line.drop);
     return runs === undefined ? r : { ...r, runs };
   });
   return { ok: true, regions };
