@@ -9,6 +9,7 @@ import {
   functionName,
   readFormula,
   tokenizeFormula,
+  tooDeep,
   type FormulaRef,
   type Token,
   type Tokens,
@@ -155,9 +156,19 @@ function isExternal(f: FormulaInfo, c: CellModel, book: BookFacts): boolean {
   );
 }
 
+export const DEEP = "the formula has too many parts one inside the other for ao to work out";
+
+/** Whether a formula is so deep that it would stop the engine for the whole workbook; no short one is. */
+export function deepFormula(stored: string): boolean {
+  if (stored.length < 200) return false;
+  const t = tokenizeFormula(stored);
+  return t.ok && tooDeep(t.tokens);
+}
+
 function lacksOf(f: FormulaInfo, model: WorkbookModel): string | null {
   if (f.storage === "data_table") return "IronCalc computes no data table";
   if (f.stored === "") return "the formula's text could not be read";
+  if (deepFormula(f.stored)) return DEEP;
   for (const name of f.functions) {
     const entry = FUNCTION_CATALOG.functions.get(name);
     if (entry === undefined || !entry.engine) return `IronCalc lacks ${name}`;

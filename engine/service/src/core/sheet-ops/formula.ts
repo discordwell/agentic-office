@@ -20,6 +20,7 @@ import {
   type Tokens,
 } from "../formula/index.ts";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
+import { pastLimit } from "./formula-limits.ts";
 import { lookupsOf } from "./lookup-shape.ts";
 import { conditionOverRange, reckonedRange } from "./reckoned-range.ts";
 import { tableReferences } from "./table-refs.ts";
@@ -281,6 +282,12 @@ export function checkFormula(
     notes.push({ note: "function_case", field: address, from: quoted, to: upper });
   const t = tokenizeFormula(upper);
   if (!t.ok) throw new RangeError("a formula that tokenized stops tokenizing in upper case");
+  const past = pastLimit(t.tokens);
+  if (past !== null)
+    return {
+      ok: false,
+      reason: { code: "formula_invalid", at: address, formula: `=${upper}`, position: past.at + 1, problem: past.problem },
+    };
   const refused = refusedToken(t.tokens, model, host, address, coming);
   if (refused !== null) return { ok: false, reason: refused };
   const lookups = lookupsOf(t.tokens, model, at);

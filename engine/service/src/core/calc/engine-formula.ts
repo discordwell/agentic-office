@@ -6,6 +6,7 @@ import type { WorkbookModel } from "../sml/index.ts";
 import { keyOf } from "./cells.ts";
 import { criteriaRules } from "./criteria-engine.ts";
 import { dateRules } from "./date-engine.ts";
+import { DEEP, deepFormula } from "./features.ts";
 import { finiteRules } from "./finite-engine.ts";
 import { hiddenRules } from "./hidden-errors.ts";
 import { textRules } from "./join-engine.ts";
@@ -64,6 +65,10 @@ export class EngineFormulas {
 
   /** The formula the engine computes for this one, which stands at `at`, as a dynamic array or as one value. */
   formula(stored: string, at: CellAt, array = false): string {
+    if (deepFormula(stored)) {
+      this.refused.set(keyOf(at), DEEP);
+      return "NA()";
+    }
     if (!this.#mayHold.test(stored)) return stored;
     const tokenized = tokenizeFormula(stored);
     const root = tokenized.ok ? expressionOf(tokenized.tokens) : null;

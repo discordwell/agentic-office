@@ -27,6 +27,15 @@ const ARRAY_FORMS: Readonly<Record<string, string>> = {
     "has XLOOKUP or XMATCH search more than one column, or give from a range not as long as the one it searches, for which Excel shows #VALUE!: search one column and give from one of the same rows, as =XLOOKUP(F2,A2:A9,C2:C9)",
 };
 
+/** What Excel's limits on a formula are, by the one it is past. */
+const LIMITS: Readonly<Record<string, string>> = {
+  too_many_characters: "is longer than the 8,192 characters Excel takes in a formula",
+  too_many_levels: "has functions one inside the other more than the 64 deep Excel takes",
+  too_many_arguments: "gives a function more than the 255 arguments Excel takes",
+};
+
+const start = (formula: string): string => (formula.length > 70 ? `${formula.slice(0, 67)}…` : formula);
+
 /** What cells inside a merge are, and which cell of it shows. */
 export const underMerge = (range: string, merge: string, first: string): string =>
   `${range} ${range.includes(":") ? "covers part of" : "is under"} the merged cells ${merge}, which show only what ${first} holds`;
@@ -37,6 +46,8 @@ const WORDS: { readonly [K in RefusalReason["code"]]?: (r: Of<K>) => string } = 
       ? `${r.formula} reads another sheet, which a colour rule written here cannot: bring the value into a cell of this sheet, =${r.formula.replace(/^=/u, "")} beside the rows, and test that cell`
       : ARRAY_FORMS[r.problem] !== undefined
         ? `${r.formula} ${ARRAY_FORMS[r.problem]}`
+        : LIMITS[r.problem] !== undefined
+          ? `${start(r.formula)} ${LIMITS[r.problem]}: work parts of it out in cells of their own and read those`
         : `${r.formula} is no formula Excel reads (${r.problem.replaceAll("_", " ")} at character ${r.position})`,
   function_unknown: (r) =>
     `Excel has no function ${r.name}${r.nearest.length === 0 ? "" : `: did you mean ${r.nearest.join(", ")}`}`,

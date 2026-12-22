@@ -1,7 +1,9 @@
 // A formula's expression tree over its tokens, for a rule that needs an operator's operands or a call's arguments
 // (core/calc/reading-sites.ts). Excel's precedence, highest first: the range operator ":", negation and "@", "%" and
 // the spill "#", "^", "*" and "/", "+" and "-", "&", then comparison. A union or an intersection gives no tree:
-// core/calc already leaves a formula with either for Excel to work out.
+// core/calc already leaves a formula with either for Excel to work out. Nor does a formula whose parts stand too many
+// one inside the other, as a sum of a thousand cells typed with plus signs: the rules that walk the tree, and the
+// engine, would run out of stack, and with it the save.
 import type { Token, Tokens } from "./syntax.ts";
 
 /** Each node spans the tokens [from, to) of the list, with no space at either end. */
@@ -55,8 +57,17 @@ const PREFIX = 7;
 const POSTFIX = 6;
 const LEAVES: ReadonlySet<Token["kind"]> = new Set(["number", "string", "bool", "error", "ref"]);
 
+/** Parts one inside the other that a tree holds, a call as four: past it there is none. */
+const DEEPEST = 500;
+const CALL = 4;
+
 class Reader {
   #p = 0;
+  #within = 0;
+  /** How deep each node goes, kept where the formula is long enough to pass the limit. */
+  readonly #depths: Map<Node, number> | null;
+  /** Whether the formula was left for its depth. */
+  deep = false;
   readonly #t: Tokens;
   /** The list's indexes of every token that is not a space. */
   readonly #at: readonly number[];
@@ -64,6 +75,17 @@ class Reader {
   constructor(t: Tokens) {
     this.#t = t;
     this.#at = t.list.flatMap((k, i) => (k.kind === "space" ? [] : [i]));
+    this.#depths = this.#at.length * CALL > DEEPEST ? new Map() : null;
+  }
+
+  /** The node made over `parts`, or null where it is too deep. */
+  #made(node: Node, parts: readonly (Node | null)[], weight = 1): Node | null {
+    const depths = this.#depths;
+    if (depths === null) return node;
+    const depth = weight + parts.reduce((n, x) => Math.max(n, x === null ? 0 : (depths.get(x) ?? 0)), 0);
+    depths.set(node, depth);
+    this.deep ||= depth > DEEPEST;
+    return this.deep ? null : node;
   }
 
   done(): boolean {
@@ -85,6 +107,15 @@ class Reader {
   }
 
   expression(min: number): Node | null {
+    this.deep ||= this.#within > DEEPEST;
+    if (this.deep) return null;
+    this.#within++;
+    const node = this.#operators(min);
+    this.#within--;
+    return node;
+  }
+
+  #operators(min: number): Node | null {
     let left = this.#operand();
     while (left !== null) {
       const op = this.#op(this.#peek());
@@ -92,7 +123,7 @@ class Reader {
       if (op === "%" || op === "#") {
         if (POSTFIX < min) break;
         this.#p++;
-        left = { kind: "postfix", from: left.from, to: this.#last(), op, arg: left };
+        left = this.#made({ kind: "postfix", from: left.from, to: this.#last(), op, arg: left }, [left]);
         continue;
       }
       const prec = BINARY[op];
@@ -100,7 +131,7 @@ class Reader {
       this.#p++;
       const right = this.expression(prec + 1);
       if (right === null) return null;
-      left = { kind: "binary", from: left.from, to: right.to, op, left, right };
+      left = this.#made({ kind: "binary", from: left.from, to: right.to, op, left, right }, [left, right]);
     }
     return left;
   }
@@ -114,13 +145,13 @@ class Reader {
     const op = this.#op(k);
     if (op === "-" || op === "+" || op === "@") {
       const arg = this.expression(PREFIX);
-      return arg === null ? null : { kind: "prefix", from, to: arg.to, op, arg };
+      return arg === null ? null : this.#made({ kind: "prefix", from, to: arg.to, op, arg }, [arg]);
     }
     if (k.kind === "open") {
       const inner = this.expression(0);
       if (inner === null || this.#peek()?.kind !== "close") return null;
       this.#p++;
-      return { kind: "group", from, to: this.#last(), inner };
+      return this.#made({ kind: "group", from, to: this.#last(), inner }, [inner]);
     }
     if (k.kind === "brace_open") {
       while (this.#peek() !== undefined && this.#peek()?.kind !== "brace_close") this.#p++;
@@ -145,13 +176,22 @@ class Reader {
       args.push(arg);
       const end = this.#peek()?.kind;
       this.#p++;
-      if (end === "close") return { kind: "call", from, to: this.#last(), name: k.name, args };
+      if (end === "close")
+        return this.#made({ kind: "call", from, to: this.#last(), name: k.name, args }, args, CALL);
       if (end !== "comma") return null;
     }
   }
 }
 
-/** The formula's tree, or null where it is no expression this reads: a union, an intersection, or a fault. */
+/** Whether the formula's parts stand too many one inside the other for a tree, or for the engine to work it out. */
+export function tooDeep(t: Tokens): boolean {
+  if (t.list.length * CALL <= DEEPEST) return false;
+  const r = new Reader(t);
+  r.expression(0);
+  return r.deep;
+}
+
+/** The formula's tree, or null where it is no expression this reads: a union, an intersection, a fault, or too deep. */
 export function expressionOf(t: Tokens): FormulaNode | null {
   const r = new Reader(t);
   const node = r.expression(0);
