@@ -93,3 +93,9 @@ it("says what a piece has and what the deck's others like it have", async () => 
   expect(title).toEqual([expect.stringMatching(/^⚑ 20 pt where the deck's titles are \d+ pt$/u)]);
   expect(content).toEqual([expect.stringMatching(/^⚑ 12 pt, centred, where the deck's body text is \d+ pt, left-aligned$/u)]);
 });
+
+it("names no other colour where two of the theme's draw the same", async () => {
+  const [dk1, dk2] = await flags({ content: { color: { slot: "dk1" } } }, { content: { color: { slot: "dk2" } } });
+  expect(dk1).toEqual([]);
+  expect(dk2).toEqual(["⚑ in colour dk2 where the deck's body text is in colour tx1"]);
+});

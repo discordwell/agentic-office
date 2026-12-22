@@ -140,7 +140,8 @@ function memberDepartures(
           });
         continue;
       }
-      const same = k.ref === null || c.ref === null ? c.rgb === k.rgb : c.ref === k.ref;
+      // Two theme colours that draw the same, as dk1 and tx1 do, are one to a viewer.
+      const same = c.rgb === k.rgb || (c.ref !== null && c.ref === k.ref);
       if (!same && !own)
         diffs.push({
           prop,
