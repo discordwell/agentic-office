@@ -375,9 +375,9 @@ const PAGE_NUMBER = /^(?:\d+|[ivxlcdm]+|[a-z])$/u;
 const ENTRY_LINE = "field toc ";
 
 /**
- * Each page's lines less those that read as a heading line's words and a page number and match no entry line of the
- * folder: a table of contents' entries where the folder shows the table as one line (a content control), which
- * would match their heading's line instead.
+ * The pages with no words in those of their lines that read as a heading line's words and a page number and match no
+ * entry line of the folder: a table of contents' entries where the folder shows the table as one line (a content
+ * control), which would match their heading's line instead.
  */
 export function withoutEntries(pages: readonly PageText[], lines: readonly BodyLine[]): PageText[] {
   const headings = new Set(lines.flatMap((l) => (l.heading !== undefined ? [l.words] : [])));
@@ -396,7 +396,7 @@ export function withoutEntries(pages: readonly PageText[], lines: readonly BodyL
       !shown.has(words)
     );
   };
-  return pages.map((p) => ({ page: p.page, lines: p.lines.filter((l) => !entry(l)) }));
+  return pages.map((p) => ({ ...p, lines: p.lines.map((l) => (entry(l) ? "" : l)) }));
 }
 
 const TextsSchema = z.strictObject({ texts: z.array(z.string()) });

@@ -22,10 +22,12 @@ import {
 import { openTurn } from "@agentic-office/host/session";
 import { readHost, readUndos, writeUndos, type Paths } from "@agentic-office/host/state";
 import { and } from "./and.ts";
+import { marginLines, marginLinesIn } from "./drawn-words.ts";
 import { laidOut, laysOutAs, type LaidPages } from "./laid-pages.ts";
 import type { laidOutAgain } from "./layout.ts";
 import type { Limit } from "./limit.ts";
 import { LIBRE } from "./page-drawer.ts";
+import { placed } from "./page-ends.ts";
 import {
   bodyLinesIn,
   bodyLinesOf,
@@ -91,18 +93,23 @@ async function contentsTurn(
   return out;
 }
 
-/** Each of the folder's `lines`' page as these pages show it, counted from 1. */
-function pagesOf({ pages: drawn }: LaidPages, lines: readonly BodyLine[]): Map<AnchorId, number> {
-  const pages = drawn.map(({ page, lines }) => ({ page, lines }));
-  const spans = pageSpans(bodyLinesOf(withoutEntries(pages, lines)), lines);
+/**
+ * Each of the folder's `lines`' page as these pages show it, counted from 1: the page its own words are drawn on, and
+ * for a line whose words are found on none, the page of the lines round it. `margins`: the headers' and footers' words.
+ */
+function pagesOf({ pages: drawn }: LaidPages, lines: readonly BodyLine[], margins: readonly string[]): Map<AnchorId, number> {
+  const pages = withoutEntries(drawn, lines);
   const out = new Map<AnchorId, number>();
+  const give = (at: number, k: number): void => {
+    const anchor = lines[at]?.anchor as AnchorId | undefined;
+    if (anchor !== undefined && !out.has(anchor)) out.set(anchor, pages[k]?.page ?? 0);
+  };
+  placed(pages, lines, margins).of.forEach((of, k) => of.forEach((at) => give(at, k)));
+  const spans = pageSpans(bodyLinesOf(pages.map(({ page, lines }) => ({ page, lines }))), lines);
   spans.forEach((s, k) => {
     if (s === null) return;
     const next = spans.slice(k + 1).find((x) => x !== null)?.first ?? lines.length;
-    for (let i = s.first; i < Math.max(next, s.last + 1); i++) {
-      const anchor = lines[i]?.anchor as AnchorId | undefined;
-      if (anchor !== undefined && !out.has(anchor)) out.set(anchor, pages[k]?.page ?? 0);
-    }
+    for (let i = s.first; i < Math.max(next, s.last + 1); i++) give(i, k);
   });
   return out;
 }
@@ -127,9 +134,9 @@ async function headingsMoved(
 ): Promise<boolean> {
   const drawn = await laidOut(p, bytes, env, limit);
   if (!drawn.ok || drawn.by !== now.by) return true;
-  const was = pagesOf(drawn, bodyLinesIn(bodiesOf(base), base.get("styles.md")));
+  const was = pagesOf(drawn, bodyLinesIn(bodiesOf(base), base.get("styles.md")), marginLinesIn(base.get("header-footer.md") ?? ""));
   const lines = folderLines(p.folder);
-  const pages = pagesOf(now, lines);
+  const pages = pagesOf(now, lines, marginLines(p.folder));
   return lines.some(({ heading, anchor }) => {
     const had = was.get(anchor as AnchorId);
     return heading !== undefined && had !== undefined && had !== pages.get(anchor as AnchorId);
@@ -167,7 +174,7 @@ async function pagesPass(
     return { pages: { k: "faceless", off, moved } };
   }
   try {
-    const paged = await contentsTurn(p, held, pagesOf(drawn, folderLines(p.folder)), file.version);
+    const paged = await contentsTurn(p, held, pagesOf(drawn, folderLines(p.folder), marginLines(p.folder)), file.version);
     laysOutAs(new Uint8Array(readFileSync(p.file)), unpaged, env, by);
     if (paged.outcome === "refused") return { pages: { k: "refused" }, since: paged.base };
     const wrote = paged.outcome === "updated";

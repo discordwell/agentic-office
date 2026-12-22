@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
-import { begin, fld, para, run } from "./testing/toc.ts";
+import { begin, drawing, fld, para, run } from "./testing/toc.ts";
 import { mainXml, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
@@ -36,9 +36,13 @@ const lines = (file: string): string[] =>
 const numbered = (file: string): string[] => lines(file).filter((l) => /^(?:Figure|It is)/u.test(l));
 
 async function saved(file: string, edit: (body: string[]) => string[], ...how: string[]): Promise<string> {
+  return drawnAs(null, file, edit, ...how);
+}
+/** The same where a layout draws the saved file on `pages`. */
+async function drawnAs(pages: readonly (readonly string[])[] | null, file: string, edit: (body: string[]) => string[], ...how: string[]): Promise<string> {
   await runAo(["open", file, ...how], {});
   editBody(file, edit);
-  const out = await runAo(["save", file], { PATH: "" });
+  const out = await runAo(["save", file], pages === null ? { PATH: "" } : drawing(pages));
   expect(out.exit, out.text).toBe(0);
   return out.text;
 }
@@ -204,6 +208,13 @@ describe("the list of figures", () => {
     expect(listed(file)).toEqual(LIST);
     const styles = [...mainXml(file).matchAll(/<w:p>(?:(?!<\/w:p>).)*?w:val="TableofFigures"/gsu)];
     expect(styles).toHaveLength(4);
+  });
+
+  it("gives a caption that a page starts with that page", async () => {
+    const file = wordFile("Boats.docx", listOf(BOATS) + figures());
+    const [first, second] = [COUNTED.slice(0, 3), COUNTED.slice(3)];
+    await drawnAs([[...LIST.map((l) => l.replace("⇥", " ")), ...first], second], file, under("in ⟦field REF: \"Figure 1\"⟧"));
+    expect(listed(file)).toEqual(["Figure 1: The quay⇥1", "Figure 2: The ferry at low water⇥1", "Figure 3: The slip⇥2", "Figure 4: The boat house⇥2"]);
   });
 
   it("has one inserted line and the numbers struck where the save is tracked", async () => {
