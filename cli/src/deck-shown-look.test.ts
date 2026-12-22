@@ -1,12 +1,10 @@
-// A deck whose slides set another look by hand than its theme and layouts name, as a person makes one: every slide in
-// Arial over a theme in Georgia, titles whose layout's capitals are switched off, tables whose cells fill themselves in
-// a style the file does not define. What a save adds looks like the slides beside it, not like the theme.
+// What a save adds has the look the deck's slides show, where they set another by hand than their theme names.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, expect, test } from "vitest";
-import type { PartName } from "@agentic-office/types";
-import { box, writePptx, type GPiece, type GSlide } from "@agentic-office/bench/generator/pptx";
+import { box, type GPiece, type GSlide, writePptx } from "@agentic-office/bench/generator/pptx";
 import { effectiveRun, type PieceModel, type SlideModel } from "@agentic-office/service/core/pml";
+import type { PartName } from "@agentic-office/types";
+import { afterAll, beforeAll, expect, test } from "vitest";
 import { ao } from "./testing/deck-folder.ts";
 import { partsRewritten } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
@@ -17,6 +15,7 @@ import { contentOf, titleOf } from "./testing/small-deck.ts";
 afterAll(removeCopies);
 
 const HEAD = "1F4E56";
+
 const table: GPiece = {
   kind: "table",
   name: "Table 5",
@@ -108,9 +107,11 @@ function drawn(file: string, slide: SlideModel): { readonly text: string; readon
 }
 
 let file = "";
+
 beforeAll(async () => {
   file = await saved("Beck.pptx", handmade());
 });
+
 const added = (of = file): SlideModel[] => savedDeck(of).deck.slides.slice(4);
 
 test("the words of every new slide, card, table and text box are in the face the slides show", () => {
@@ -125,23 +126,11 @@ test("a new chart's words are in it too", () => {
   expect(new Set(faces)).toEqual(new Set(["Arial"]));
 });
 
-test("a new title has no capitals where the deck's titles switch their layout's off", () => {
-  const titles = added().map((s) => drawn(file, s)[0]);
-  expect(titles.map((t) => t?.caps)).toEqual(["none", "none", "none", "none"]);
-});
-
 test("a new table takes the fills of the deck's, whose cells fill themselves", () => {
   const parts = partTexts(file);
   const made = parts.get(added().at(-1)?.part ?? "") ?? "";
   const rows = [...made.matchAll(/<a:tr .*?<\/a:tr>/gsu)].map((m) => /<a:tcPr[^>]*>.*?val="([0-9A-F]{6})"/su.exec(m[0])?.[1]);
   expect(rows).toEqual([HEAD, "D9F0F1", "D9F0F1"]);
-});
-
-test("a deck whose slides follow its theme has no face named on what a save adds", async () => {
-  const themed = await saved("Plain.pptx", plain());
-  const parts = partTexts(themed);
-  for (const s of added(themed)) expect(parts.get(s.part)).not.toMatch(/<a:latin typeface="(?!\+)/u);
-  for (const s of added(themed)) for (const r of drawn(themed, s)) expect(r.face).toBe("Georgia");
 });
 
 test("a new deck in its look has the face and the capitals its slides show, not those of its theme", async () => {

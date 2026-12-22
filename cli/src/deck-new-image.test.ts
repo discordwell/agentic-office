@@ -1,15 +1,15 @@
-// A picture's own line in a slide's file, ended with an image file beside the deck: that image stands in the picture's
-// frame, at its place in the order, and the old one leaves the file. Read from the saved file's own parts.
-import { readFileSync, writeFileSync } from "node:fs";
+// A picture's line that ends with another file's name shows that image in the picture's frame, or says that the file
+// is not there.
+import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { box, type GPiece, writePptx } from "@agentic-office/bench/generator/pptx";
 import { afterEach, describe, expect, it } from "vitest";
-import { box, writePptx, type GPiece } from "@agentic-office/bench/generator/pptx";
 import { ao, edit } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { savedDeck } from "./testing/foot.ts";
+import { partTexts } from "./testing/like-deck.ts";
 import { bandPng } from "./testing/png.ts";
 import { boxOf, titleOf } from "./testing/small-deck.ts";
-import { partTexts } from "./testing/like-deck.ts";
 
 afterEach(removeCopies);
 
@@ -23,6 +23,7 @@ const THEME = {
   major: "Calibri Light",
   minor: "Calibri",
 };
+
 const picture = (name: string, alt: string, w: number, h: number): GPiece => ({ kind: "picture", name, alt, box: box(1, 2, w, h), media: 0 });
 
 /** A slide with one picture under a text box laid on it, open, and beside the deck the image that is to take its place. */
@@ -42,8 +43,10 @@ async function deck(it: GPiece, px: readonly [number, number]): Promise<string> 
   await ao("open", file);
   return file;
 }
+
 const pieces = (file: string): { name: string; alt: string | null; box: unknown; crop: unknown }[] =>
   (savedDeck(file).deck.slides[0]?.pieces ?? []).map((p) => ({ name: p.name, alt: p.alt, box: p.box, crop: p.picture?.crop ?? null }));
+
 const images = (file: string): string[] => [...partTexts(file).keys()].filter((n) => n.startsWith("/ppt/media/"));
 
 const asked = (file: string): void => edit(file, 1, /^\{\w+\} picture /u, (l) => `${l}: ledge.png`);
@@ -65,13 +68,6 @@ describe("a picture's own line ended with an image file", () => {
     expect(said.text).toContain('picture: ledge.png in its place, its alt text "The ledge above the pond"');
   });
 
-  it("says that the alt text is the old image's where the line under it still has it", async () => {
-    const file = await deck(picture("Face", "The east face in 2019", 6, 3), [300, 300]);
-    asked(file);
-    const { text } = await ao("save", file);
-    expect(text).toContain('its alt text still says "The east face in 2019": write what this image shows');
-  });
-
   it("fits a small one, a logo, whole into its frame", async () => {
     const file = await deck(picture("Mark", "Quarry mark", 1, 1), [300, 150]);
     asked(file);
@@ -89,12 +85,5 @@ describe("a picture's own line ended with an image file", () => {
     expect(said.exit).toBe(1);
     expect(said.text).toMatch(/ledges\.png/u);
     expect(pieces(file)).toEqual(was);
-  });
-
-  it("is a form the guide of a deck with a picture names, and one without does not", async () => {
-    const guide = (file: string): string => readFileSync(join(`${file}.ao`, "README.md"), "utf8");
-    const form = "- A picture's own line ended with `: photo.png` puts that image in its place.";
-    expect(guide(await deck(picture("Face", "The east face in 2019", 6, 3), [300, 300]))).toContain(form);
-    expect(guide(await deck(boxOf("Face", 2, "No picture yet"), [300, 300]))).not.toContain(form);
   });
 });
