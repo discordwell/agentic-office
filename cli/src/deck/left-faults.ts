@@ -4,8 +4,9 @@
 // meant, and text under its body's size. A piece whose words overflow is named for that alone, as its words over
 // another piece or past an edge come of it.
 import type { StillFault } from "../still-faults.ts";
-import { standingLine, type Standing } from "./faults.ts";
+import type { Standing } from "./faults.ts";
 import { slideSizeIn, type DeckBase } from "./folder.ts";
+import type { FaultLine } from "./last-lines.ts";
 
 /** An overflow this small shows in no slide. */
 const SEEN = 0.1;
@@ -188,8 +189,10 @@ function comesOf(f: Standing, over: ReadonlySet<string>): boolean {
   return over.has(pieceOf(f)) || (other !== undefined && over.has(other));
 }
 
-/** The faults to hand over of a deck as a save left it. */
-export function deckLeft(standing: readonly Standing[], now: DeckBase): StillFault[] {
+/** The faults to hand over of a deck as a save left it, of those its last lines name. */
+export function deckLeft(last: readonly FaultLine[], now: DeckBase): StillFault[] {
+  const standing = last.flatMap((l) => l.of);
+  const lineOf = new Map(last.flatMap((l) => l.of.map((f) => [f, l.text] as const)));
   const over = new Set(
     standing
       .filter((f) => kindOf(f) === "past its place" || (kindOf(f) === "overflows" && (f.size ?? 0) >= SEEN))
@@ -214,7 +217,7 @@ export function deckLeft(standing: readonly Standing[], now: DeckBase): StillFau
         fix: `In ${f.file} ${LINES_NAMED.test(told.fix) ? "" : `line ${line} `}${told.fix.replace(LINE_END, " at its end")}`,
         rank: told.rank,
         named: true,
-        line: standingLine(f),
+        line: lineOf.get(f),
       },
     ];
   });

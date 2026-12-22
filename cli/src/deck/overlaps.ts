@@ -1,10 +1,7 @@
-// What a save's receipt says of text drawn over another piece on the slides the save changed: each overlap the slide's
-// files show, the engine's ⚑ between two pieces, the folder's words over what the layout or master draws (over.ts) and
-// under a piece in front of them (under.ts), with the move or size that clears it. Each is a fault to clear, one the file had before the save too: only a new one
-// is marked, since "already so" reads as leave it, and one the save made worse, with how much. Words just above a
-// drawing's ink are the same fault as words over it, keyed by the drawing alone.
-import { moveAllowance } from "./fit-facts.ts";
-import type { DeckBase, Layout } from "./folder.ts";
+// Text drawn over another piece, as a slide's file shows it: the engine's ⚑ between two pieces, the folder's words over
+// what the layout or master draws (over.ts) and under a piece in front of them (under.ts), each with the move or size
+// that clears it. Words just above a drawing's ink are the same fault as words over it, keyed by the drawing alone.
+// Two pieces on one another may show it on each of them, and in several of these ways: that is one fault.
 
 interface Box {
   readonly x: number;
@@ -37,20 +34,6 @@ export const reachOf = (text: string): number | null => {
 };
 
 /**
- * A fault's mark in a receipt, against the move that cleared it before the save (`was`, undefined when the file did
- * not have it): new with this save, worse with it by how much, or none when the save left it as it was. `allow`: the
- * most it can have grown by (moveAllowance), null for no bound.
- */
-export function sinceSave(was: number | null | undefined, text: string, allow: number | null = null): string {
-  if (was === undefined) return " (new with this save)";
-  const now = reachOf(text);
-  if (was === null || now === null) return "";
-  const by = allow === null ? now - was : Math.min(now - was, allow);
-  if (by < 0.01) return "";
-  return ` (this save made it ${by.toFixed(2)} in worse: ${was.toFixed(2)} in cleared it before)`;
-}
-
-/**
  * Each fault by its key, with its size: a key's largest, since the stretches a key gathers (words over one drawing,
  * or over several the line names alike) are one fault, cleared by the move that clears them all.
  */
@@ -64,12 +47,6 @@ export function largestByKey(
   }
   return out;
 }
-
-/** Each fault of a slide file before the save, by its key, with the move that cleared it. */
-export const reachByKey = <T extends { readonly key: string; readonly text: string }>(
-  faults: readonly T[],
-): Map<string, number | null> =>
-  largestByKey(faults.map((f) => ({ key: f.key, size: reachOf(f.text) })));
 
 /**
  * How far a piece goes each way along one axis to clear another, `over` the length the two share there: that length,
@@ -167,22 +144,56 @@ export function overlapsIn(text: string): Overlap[] {
   return out;
 }
 
-/** The receipt's lines for the overlaps on the touched slides, each marked when this save made it or made it worse. */
-export function overlapLines(
-  base: DeckBase,
-  layout: Layout,
-  touched: ReadonlySet<string>,
-): string[] {
-  return layout.base.slides
-    .filter((s) => touched.has(s.anchor))
-    .flatMap((s) => {
-      const was = base.slides.find((b) => b.anchor === s.anchor)?.file;
-      const before = was === undefined ? "" : (base.files[was] ?? "");
-      const now = layout.files.get(s.file)?.text ?? "";
-      const had = reachByKey(overlapsIn(before));
-      const allow = moveAllowance(before, now);
-      return overlapsIn(now).map(
-        (o) => `- ${s.file} ${o.piece}: ${o.text}${sinceSave(had.get(o.key), o.text, allow(o.key, o.text))}`,
-      );
-    });
+
+/** The start of a fact that counts a line more than the folder does, where a face's own widths are not here (unsure.ts). */
+export const LINE_MORE = "with a line more, ";
+/** Whether a fault is sure: none that hangs on the widths of a face that is not here. */
+export const isSure = (text: string): boolean => !/^(?:⚑ may overflow|with a line more, )/u.test(text);
+
+interface Pair {
+  /** The two pieces, the same whichever of them the fault is on. */
+  readonly of: string;
+  /** The one in front, where the fault says; null where their words alone meet. */
+  readonly front: string | null;
+  readonly sure: boolean;
+}
+/** The two pieces a fault is between, from its key; null for one of a piece alone. */
+function pairOf(key: string): Pair | null {
+  const [own = "", at = ""] = key.split(">");
+  const over = /^([a-z0-9]{6})$/u.exec(at)?.[1];
+  const other = over ?? /\{([a-z0-9]{6})\}/u.exec(at)?.[1];
+  if (other === undefined) return null;
+  const front = over !== undefined ? own : at.startsWith("words under ") ? other : null;
+  return { of: [own, other].sort().join(" "), front, sure: isSure(at) };
+}
+
+/** Whether two pieces a fault is between stood so on one another in the faults of `keys`: the same in front, as sure. */
+export function pairsIn(keys: Iterable<string>): (key: string) => boolean {
+  const had = [...keys].flatMap((k) => pairOf(k) ?? []);
+  return (key) => {
+    const now = pairOf(key);
+    const same = (x: Pair): boolean => x.of === now?.of && (x.front === now.front || x.front === null || now.front === null);
+    return had.some((x) => same(x) && (x.sure || now?.sure === false));
+  };
+}
+
+/** Words a piece hides say most of two pieces on one another, then words over the other, then how far they overlap. */
+const SAYS = ["words under ", "words ", "in front of "];
+const says = (text: string): number => {
+  const at = SAYS.findIndex((x) => text.startsWith(x));
+  return at < 0 ? SAYS.length : at;
+};
+
+/** The faults of one slide, those between the same two pieces once: the one that says most of what a viewer sees. */
+export function onePerPair<T extends Overlap>(faults: readonly T[]): T[] {
+  const best = new Map<string, T>();
+  for (const f of faults) {
+    const pair = pairOf(f.key)?.of ?? null;
+    const had = pair === null ? undefined : best.get(pair);
+    if (pair !== null && (had === undefined || says(f.text) < says(had.text))) best.set(pair, f);
+  }
+  return faults.filter((f) => {
+    const pair = pairOf(f.key)?.of ?? null;
+    return pair === null || best.get(pair) === f;
+  });
 }

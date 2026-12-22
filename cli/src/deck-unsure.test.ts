@@ -118,7 +118,7 @@ describe("a piece whose line breaks are unsure here", () => {
     }).toEqual({ says: true, more: false });
   });
 
-  it("lists in a save's receipt the faults a line more makes, new with that save", async () => {
+  it("lists in a save's last lines the faults a line more makes", async () => {
     const file = written(
       "Deck.pptx",
       faceBoxOn(generatedDeck("briefing.6"), 2, { id: 965, face: "Verdana", y: 5.0 }),
@@ -127,13 +127,15 @@ describe("a piece whose line breaks are unsure here", () => {
     edit(file, 2, /: Line breaks here$/u, (l) => l.replace(/ y [\d.]+ /u, " y 6.75 "));
     const save = await ao("save", file);
     const lines = save.text.split("\n");
-    const at = lines.findIndex((l) => l.startsWith("Words a line more would put past an edge"));
+    const at = lines.findIndex((l) => l.startsWith("Faults new since ao open"));
     expect({
       section: at >= 0,
       fault:
-        /^- slides\/02-[a-z0-9]+\.md \{[a-z0-9]+\} text box: with a line more, its words end 0\.20 in past the bottom edge, up 0\.20 in clear.* \(new with this save\)$/u.test(
-          lines[at + 1] ?? "",
-        ),
+        lines
+        .slice(at)
+        .filter((l) =>
+          /^- slides\/02-[a-z0-9]+\.md line \d+ \{[a-z0-9]+\} text box: with a line more, its words end 0\.20 in past the bottom edge, up 0\.20 in clear/u.test(l),
+        ).length === 1,
     }).toEqual({ section: true, fault: true });
   });
 });

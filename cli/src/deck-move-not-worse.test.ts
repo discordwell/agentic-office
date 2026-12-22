@@ -41,7 +41,7 @@ it("calls no fault of a box worse after a save that only moves it", async () => 
   edit(file, 1, box, (l) => l.replace(" y 3.20 ", " y 3.30 "));
   const moved = await ao("save", file);
   expect(moved.text).toMatch(/moved to x 9\.00 y 3\.30/u);
-  const its = moved.text.split("\n").filter((l) => l.includes(`{${anchor}} text box: `));
-  expect(its.length).toBeGreaterThan(0);
-  expect(its.filter((l) => l.includes("worse"))).toEqual([]);
+  const now = readFileSync(slidePath(file, 1), "utf8").split("\n").find((l) => l.startsWith(`{${anchor}} `));
+  expect(now).toContain("words over the layout's shape");
+  expect(moved.text).toContain("No fault new since ao open is left in the file.");
 });

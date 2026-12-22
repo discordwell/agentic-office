@@ -1,6 +1,6 @@
 // Two boxes one over the other at ao open, then a save that deepens the overlap: by a move of the front box across
-// the side that cleared it, or by a move of the box behind. The save says how much worse it made the overlap and
-// lists it among the faults new or worse since ao open, never "No fault new".
+// the side that cleared it, or by a move of the box behind. The save says how much worse the overlap is and lists it
+// among the faults new or worse since ao open, never "No fault new".
 import { box, writePptx, type GPiece } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it } from "vitest";
 import { ao, edit } from "./testing/deck-folder.ts";
@@ -68,20 +68,16 @@ async function moved(name: string, from: string, to: string): Promise<string> {
   return (await ao("save", file)).text;
 }
 
-const WORSE =
-  /overlapping it by 0\.90 × 0\.50 in; moving it down 0\.50 in clears it \(this save made it 0\.20 in worse: 0\.30 in cleared it before\)$/mu;
 const SINCE_OPEN =
-  /^Faults new since ao open that the file still has[^\n]*\n- [^\n]*overlapping it by 0\.90 × 0\.50 in[^\n]*\(0\.20 in worse than at ao open\)$/mu;
+  /^Faults new since ao open that the file still has[^\n]*\n- [^\n]*overlapping it by 0\.90 × 0\.50 in; moving it down 0\.50 in clears it \(0\.20 in worse than at ao open\)$/mu;
 
 it("says a move of the front box across the side that cleared it made the overlap worse", async () => {
   const text = await moved("Weir notes.pptx", "x 4.70 y 3.50", "x 4.10 y 3.50");
-  expect(text).toMatch(WORSE);
   expect(text).toMatch(SINCE_OPEN);
   expect(text).not.toMatch(/No fault new since ao open/u);
 });
 
 it("says a move of the box behind made the overlap worse", async () => {
   const text = await moved("Weir notes two.pptx", "x 2.00 y 3.00", "x 2.60 y 3.00");
-  expect(text).toMatch(WORSE);
   expect(text).toMatch(SINCE_OPEN);
 });

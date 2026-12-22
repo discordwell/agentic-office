@@ -47,17 +47,12 @@ export function placesOf(text: string): Map<string, Place> {
 const BOXES = /\boverlapping it by \d+\.\d\d × \d+\.\d\d in\b/u;
 
 /**
- * How far a fault that names the move clearing it can have grown by a save, its piece's words and box size as they
- * were in `was`: the distance the piece moved against that move (its words measured again change nothing else); null
+ * How far a fault that names the move clearing it can have grown since ao open, its piece's words and box size as they
+ * were then (`before`, its fit facts; `from`, the places): the distance the piece moved against that move (its words measured again change nothing else); null
  * where its fit facts changed or the fault names no move, so its whole growth counts. It counts whole too for two
  * boxes one over the other, whose overlap no measuring changes: a move across the side that cleared it, or of the
  * other box, deepens it with no step against the move that clears it now.
  */
-export function moveAllowance(was: string, now: string): (key: string, text: string) => number | null {
-  return allowanceFrom(fitsOf(was), placesOf(was), now);
-}
-
-/** moveAllowance against fit facts and places kept from before, as ao open's record keeps them. */
 export function allowanceFrom(
   before: ReadonlyMap<string, string>,
   from: ReadonlyMap<string, Place>,

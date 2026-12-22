@@ -61,27 +61,22 @@ describe("words against the ink a master's picture draws", () => {
     });
   });
 
-  it("names words within the margin among the faults of a save that touches the slide", async () => {
+  it("names words within the margin among the faults of the save that puts them there", async () => {
     const file = written(
       "Deck.pptx",
       wordsBoxOn(masterPictureOn(generatedDeck("briefing.6"), bandPng(200, 100, 40, 160)), 2, {
         x: 1,
-        y: 6.53,
+        y: 5.53,
       }),
     );
     await ao("open", file);
-    edit(
-      file,
-      2,
-      / · x 1\.00 y 6\.53 w 6\.00 h 1\.00 .*: Words by the band$/u,
-      (l) => `${l}, again`,
-    );
+    edit(file, 2, / · x 1\.00 y 5\.53 w 6\.00 h 1\.00 .*: Words by the band$/u, (l) => l.replace(" y 5.53 ", " y 6.53 "));
     const save = await ao("save", file);
     expect(
       save.text
         .split("\n")
         .some((l) =>
-          /^- slides\/02-[a-z0-9]+\.md \{[a-z0-9]+\} text box: words 0\.02 in above /u.test(l),
+          /^- slides\/02-[a-z0-9]+\.md line \d+ \{[a-z0-9]+\} text box: words 0\.02 in above /u.test(l),
         ),
     ).toBe(true);
   });

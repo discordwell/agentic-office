@@ -14,17 +14,16 @@ import {
 } from "@agentic-office/service/core/fit";
 import { geometryWord } from "@agentic-office/service/core/pieces";
 import type { DeckModel, PieceModel, SlideModel } from "@agentic-office/service/core/pml";
-import type { DeckBase, Layout } from "./folder.ts";
 import { clears, factFor, overFacts, type Drawing } from "./over.ts";
-import { moveAllowance } from "./fit-facts.ts";
-import { reachByKey, sinceSave, type Overlap } from "./overlaps.ts";
+import { LINE_MORE, reachOf, type Overlap } from "./overlaps.ts";
 
 /** A quarter inch, as drawn.ts names a piece near an edge. */
 const NEAR = 228_600;
 const inch = (emu: number): string => (emu / 914_400).toFixed(2);
-/** The fact that says a piece's breaks are unsure, and the start of each fact that counts a line more. */
+/** A move of less than this many inches clears words whose inks do not meet, or not so that a viewer sees it. */
+const SEEN = 0.05;
+/** The fact that says a piece's breaks are unsure. */
 const UNSURE = "line breaks unsure here";
-const LINE_MORE = "with a line more, ";
 
 export interface Unsure {
   readonly deck: DeckModel;
@@ -126,7 +125,7 @@ export function unsureFacts(u: Unsure, p: PieceModel, body: BodyFit, e: PieceExt
   return [
     `${UNSURE} (${why})`,
     ...edgeFacts(u, p, before, after),
-    ...over.map((f) => `${LINE_MORE}${f}`),
+    ...over.filter((f) => (reachOf(f) ?? SEEN) >= SEEN).map((f) => `${LINE_MORE}${f}`),
   ];
 }
 
@@ -156,24 +155,4 @@ export function lineMoreIn(text: string): Overlap[] {
         line: i + 1,
       }));
   });
-}
-
-/** The receipt's lines for those faults on the slides a save touched, each marked when this save made it or worse. */
-export function lineMoreLines(
-  base: DeckBase,
-  layout: Layout,
-  touched: ReadonlySet<string>,
-): string[] {
-  return layout.base.slides
-    .filter((s) => touched.has(s.anchor))
-    .flatMap((s) => {
-      const was = base.slides.find((b) => b.anchor === s.anchor)?.file;
-      const before = was === undefined ? "" : (base.files[was] ?? "");
-      const now = layout.files.get(s.file)?.text ?? "";
-      const had = reachByKey(lineMoreIn(before));
-      const allow = moveAllowance(before, now);
-      return lineMoreIn(now).map(
-        (f) => `- ${s.file} ${f.piece}: ${f.text}${sinceSave(had.get(f.key), f.text, allow(f.key, f.text))}`,
-      );
-    });
 }

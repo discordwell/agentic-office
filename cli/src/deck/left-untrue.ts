@@ -4,11 +4,8 @@ import { deckPlaces, untrueIn, wrongWritten, type Place } from "@agentic-office/
 import { parseSlide } from "@agentic-office/service/ao/deck";
 import type { Paths } from "@agentic-office/host/state";
 import { leftUntrue, savedUntrue, sumsSaid, today, type LeftUntrue } from "../left-untrue.ts";
+import { NO_FAULT, NO_OVERFLOW } from "./last-lines.ts";
 import { baseFrom, knownOf, type DeckBase } from "./folder.ts";
-
-/** What a save's last lines say where no fault is left, and where none of the kinds they look for is. */
-export const NO_FAULT = "No fault new since ao open is left in the file.";
-export const NO_OVERFLOW = "No overflow, overlap or edge fault new since ao open is left in the file";
 
 const placesOf = (b: DeckBase): Place[] =>
   deckPlaces(

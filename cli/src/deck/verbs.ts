@@ -50,7 +50,8 @@ import {
   type Layout,
 } from "./folder.ts";
 import { deckOpened, keptFiles } from "./lines.ts";
-import { keepOpened, namedLast, oversAtOpen, standingIn, stillOpen } from "./faults.ts";
+import { keepOpened, oversAtOpen, standingIn } from "./faults.ts";
+import { faultLines, namedLast, stillOpen } from "./last-lines.ts";
 import { deckLeft } from "./left-faults.ts";
 import { leftOfOld } from "./left-of-old.ts";
 import { deckUntrue, lastLines } from "./left-untrue.ts";
@@ -355,13 +356,14 @@ async function saved(
             deleted,
           );
     const text = [receipt.text, ...gone, ...unmapped, ...drawn.lines].join("\n");
+    const last = faultLines(standing);
     return {
       exit: unmapped.length > 0 ? 1 : receipt.exit,
       text,
       drawn: drawn.drawn,
       again: nextOf(onto, copied.again, laid.again, new Set([...filling].flatMap(fileOf))),
-      open: stillOpen(standing, receipt.flagged, lostIn(base, mine, layout.base)),
-      left: deckLeft(standing, layout.base),
+      open: stillOpen(last, receipt.flagged, lostIn(base, mine, layout.base)),
+      left: deckLeft(last, layout.base),
       wrote,
       cut,
       told: new Set([...(prev?.told ?? []), ...leftOut.map((q) => `${lineAt(q.at)}|${q.why}`)]),

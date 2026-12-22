@@ -44,13 +44,6 @@ const sinceOpen = (text: string): string[] => {
   const at = lines.findIndex((l) => /new since ao open/iu.test(l));
   return at < 0 ? [] : lines.slice(at).filter((l) => l.startsWith("- slides/02-"));
 };
-const OVER = /^- slides\/02-[a-z0-9]+\.md \{[a-z0-9]+\} text box: words over the master's shape, /u;
-/** The marks a save's overlap lines for the box give, "unmarked" for none. */
-const marks = (text: string): string[] =>
-  text.split("\n").flatMap((l) => {
-    if (!OVER.test(l)) return [];
-    return [/ \((this save [^()]*|new with this save)\)$/u.exec(l)?.[1] ?? "unmarked"];
-  });
 
 describe("a piece over two drawings", () => {
   it("is named on its line with each stretch, the larger first", async () => {
@@ -72,15 +65,12 @@ describe("a piece over two drawings", () => {
     expect({ saved, open: sinceOpen(save.text) }).toEqual({ saved: true, open: [] });
   });
 
-  it("is made worse by no save of its slide that leaves it where it was", async () => {
+  it("is no fault new since open after a save of its slide that leaves it where it was", async () => {
     const file = written("Plum yard.pptx", deck());
     await ao("open", file);
     edit(file, 2, /^\{[a-z0-9]+\} title · /u, (l) => l.replace(/: .*$/u, ": Pear carts"));
     const save = await ao("save", file);
-    expect({ marks: marks(save.text), open: sinceOpen(save.text) }).toEqual({
-      marks: ["unmarked", "unmarked"],
-      open: [],
-    });
+    expect({ said: save.text.includes("words over"), open: sinceOpen(save.text) }).toEqual({ said: false, open: [] });
   });
 
   it("is named worse than at open by the stretch a move made worse", async () => {

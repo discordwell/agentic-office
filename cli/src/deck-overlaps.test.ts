@@ -1,7 +1,6 @@
 // Text drawn over another piece, on generated decks: words over a band the master draws are shown on the piece's line,
 // and a save that touches the slide names the overlap with the move that clears it, or the size when the slide leaves
-// no room for the move, as a fault to clear whoever made it, and by how much a save made worse one the file had. One
-// new since the deck was opened is named once, in the save's last lines.
+// no room for the move, once, in its last lines, for as long as it stands, and by how much a move made it worse.
 import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { ao, edit, pieceAdded, reread, slidePath } from "./testing/deck-folder.ts";
@@ -87,17 +86,19 @@ describe("words over a band, as a fault to clear", () => {
     ]);
   });
 
-  it("says how much worse a save made a fault the file had before it", async () => {
+  it("says how much worse than at open a save made a fault the file had", async () => {
     const file = written("Deck.pptx", masterBandOn(generatedDeck("briefing.6")));
     await ao("open", file);
     pieceAdded(file, 1, "text box · x 1.00 y 6.40 w 6.00 h 0.60: Words near the foot");
     const first = await ao("save", file);
+    await ao("close", file);
+    await ao("close", file);
+    await ao("open", file);
     // The box moves 0.20 in down, so its words run 0.20 in further over the band.
     edit(file, 1, /: Words near the foot$/u, (l) => l.replace(" y 6.40 ", " y 6.60 "));
     const second = await ao("save", file);
     const fault = (text: string): string => text.split("\n").find((l) => FAULT.test(l)) ?? "";
-    const was = /up (\d+\.\d\d) in clears it/u.exec(fault(first.text))?.[1];
-    const mark = / \(([^()]*)\)$/u.exec(fault(second.text))?.[1];
-    expect(mark).toBe(`this save made it 0.20 in worse: ${was} in cleared it before`);
+    expect(fault(first.text)).not.toBe("");
+    expect(/ \(([^()]*)\)$/u.exec(fault(second.text))?.[1]).toBe("0.20 in worse than at ao open");
   });
 });

@@ -15,8 +15,7 @@ import { allowanceFrom, fitsOf, PIECE, placesOf } from "./fit-facts.ts";
 import { slideSizeIn, type DeckBase } from "./folder.ts";
 import { MASTER_MD } from "./master-text.ts";
 import type { OverAtOpen, OversAtOpen } from "./onto-nothing.ts";
-import { NO_FAULT, NO_OVERFLOW } from "./left-untrue.ts";
-import { largestByKey, overlapsIn, reachOf, type Overlap } from "./overlaps.ts";
+import { largestByKey, onePerPair, overlapsIn, pairsIn, reachOf, type Overlap } from "./overlaps.ts";
 import { flagFault, flagsOf, noFarther } from "./receipt.ts";
 import { withTaller } from "./taller.ts";
 import { sizeFact } from "./text-size.ts";
@@ -336,10 +335,6 @@ function worse(was: number | null, now: number | null, allow: number | null): st
   return by < 0.01 ? null : ` (${by.toFixed(2)} in worse than at ao open)`;
 }
 
-/** The words and places a save took out of the file that the folder still holds (lost.ts), each a line of its own. */
-const LOST =
-  "Words and places this save took out of the file that the folder still holds (a reply that calls the work done answers each one: write its line so a save takes it, or delete it):";
-
 /** A fault of the deck as it is laid out now that is new since ao open, or worse: `mark` says by how much, else "". */
 export interface Standing extends Found {
   /** The slide's anchor, or the masters' file. */
@@ -351,8 +346,8 @@ export interface Standing extends Found {
 }
 
 /**
- * Those faults, on every slide. `before`: the base the save started from, which stands for the open in a folder whose
- * state holds no open's faults.
+ * Those faults, on every slide, two pieces on one another once. `before`: the base the save started from, which stands
+ * for the open in a folder whose state holds no open's faults.
  */
 export function standingIn(p: Paths, before: DeckBase, now: DeckBase): Standing[] {
   keepOpened(p, before);
@@ -360,6 +355,7 @@ export function standingIn(p: Paths, before: DeckBase, now: DeckBase): Standing[
   const had = new Map(opened?.faults ?? []);
   const fits = new Map(opened?.fits ?? []);
   const places = new Map((opened?.places ?? []).map(([a, [x, y]]) => [a, { x, y }] as const));
+  const stood = pairsIn(had.keys());
   const height = slideSizeIn(now.files["deck.md"])?.h ?? null;
   return flagFiles(now).flatMap((s) => {
     const text = now.files[s.file] ?? "";
@@ -368,39 +364,10 @@ export function standingIn(p: Paths, before: DeckBase, now: DeckBase): Standing[
     const own = faultsIn(text).flatMap((f) => {
       const [anchor = "", kind] = f.key.split(">");
       const kept = (kind === "overflows" || kind === "may overflow") && overflowAtOpen(fits, anchor, text);
-      const was = had.has(f.key) ? (had.get(f.key) ?? null) : kept ? f.size : undefined;
+      const was = had.has(f.key) ? (had.get(f.key) ?? null) : kept || stood(f.key) ? f.size : undefined;
       const mark = was === undefined ? "" : worse(was, f.size, allow(f.key, f.text));
       return mark === null ? [] : [{ ...f, text: withTaller(f.text, anchor, text, height), anchor: s.anchor, file: s.file, mark, flag: f.text }];
     });
-    return throughOnce([...own, ...loose]);
+    return throughOnce([...onePerPair(own), ...loose]);
   });
-}
-
-/** A fault as a save's last lines name it. */
-export const standingLine = (f: Standing): string => `${f.file} line ${f.line} ${f.piece}: ${f.text}`;
-
-/**
- * Whether a line of a receipt's own lists says of a fault only what the save's last lines say again; one that tells how
- * much worse the save made it says more.
- */
-export function namedLast(standing: readonly Standing[]): (line: string) => boolean {
-  const last = new Set(standing.map((f) => `- ${f.file} ${f.piece}: ${f.flag}`));
-  return (line) => last.has(line.replace(/^(- \S+) line \d+ /u, "$1 ").replace(/ \(new with this save\)$/u, ""));
-}
-
-/**
- * A save's last lines: each fault of the deck now laid out that is new since ao open or worse, on every slide; when
- * none is, one line that says so, of these kinds alone when the receipt above lists a new ⚑ that asks for an answer
- * (`flagged`; a wrap that may stay asks for none) or `lost` names what the save took out of the file, which follows.
- */
-export function stillOpen(standing: readonly Standing[], flagged: boolean, lost: readonly string[]): string[] {
-  const lines = standing.map((f) => `- ${standingLine(f)}${f.mark}`);
-  const out = (faults: readonly string[]): string[] => (lost.length === 0 ? [...faults] : [...faults, LOST, ...lost]);
-  if (lines.length > 0)
-    return out([
-      "Faults new since ao open that the file still has, on any slide (a reply that calls the work done answers each one):",
-      ...lines,
-    ]);
-  if (!flagged && lost.length === 0) return out([NO_FAULT]);
-  return out([flagged ? `${NO_OVERFLOW}; each new ⚑ listed above is still to answer.` : `${NO_OVERFLOW}.`]);
 }

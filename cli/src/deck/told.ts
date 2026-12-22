@@ -30,7 +30,6 @@ import { lookalikeLines } from "./lookalike.ts";
 import { MASTER_MD } from "./master-text.ts";
 import { mastersTold } from "./master-told.ts";
 import { MAY_STAY } from "./one-line.ts";
-import { overlapLines } from "./overlaps.ts";
 import { drawingsPlaced } from "./made-drawing.ts";
 import { placedLines, placedPieces } from "./placed.ts";
 import { chartBooks, chartReadback } from "./readback.ts";
@@ -40,7 +39,6 @@ import { FINER, finerFigures } from "./rounding.ts";
 import type { Sent } from "./send.ts";
 import { sizedLines } from "./sized.ts";
 import { titleOffers } from "./title-even.ts";
-import { lineMoreLines } from "./unsure.ts";
 
 const section = (head: string, lines: readonly string[]): string[] =>
   lines.length === 0 ? [] : [head, ...lines];
@@ -138,8 +136,6 @@ export function told(
   const books = chartBooks(sent.written, layout);
   const refits =
     x.failed.length > 0 || sized.length > 0 ? [] : refitsOf(base, layout, sent.written, x.touched, led);
-  const over = x.failed.length > 0 ? [] : overlapLines(base, layout, x.touched).filter((l) => !x.last(l));
-  const more = x.failed.length > 0 ? [] : lineMoreLines(base, layout, x.touched);
   const near = drawnNow(layout, sent.written);
   const slideTexts = layout.base.slides
     .filter((s) => x.touched.has(s.anchor))
@@ -155,14 +151,6 @@ export function told(
     ),
     ...sized,
     ...section("What it moved or sized, drawn near an edge:", near),
-    ...section(
-      "Words drawn over or under another piece on the slides it changed, each a fault to clear, whoever made it:",
-      over,
-    ),
-    ...section(
-      "Words a line more would put past an edge or over another piece, where the line breaks are unsure here, each a fault to clear:",
-      more,
-    ),
     ...unsourcedSection(
       x.failed.length > 0
         ? []
