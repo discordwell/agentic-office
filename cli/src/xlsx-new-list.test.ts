@@ -81,6 +81,24 @@ describe("a new list line in format.md", () => {
     );
   });
 
+  it.each(["takes one of: =$E$2:$E$3", "list E2:E3", "list from E2:E3", "list =Sheet1!$E$2:$E$3"])(
+    "makes a list of the cells named in the choices' place, as Excel's own box takes them: %s",
+    async (words) => {
+      const saved = await newBookWith([`validation B2:B40: ${words}`]);
+      expect(saved.exit).toBe(0);
+      expect(sheetXml(saved.file)).toMatch(/sqref="B2:B40"><formula1>(?:Sheet1!)?\$E\$2:\$E\$3<\/formula1>/u);
+      expect(await reopenedFormat(saved.file)).toMatch(/^validation B2:B40: takes one of: Skiff, Coracle \(from /mu);
+    },
+  );
+
+  it("takes a time or one cell's name as a choice, and refuses a source that is no range", async () => {
+    const time = await newBookWith(["validation B2:B40: takes one of: 8:30", "validation C2:C40: list A1"]);
+    expect(sheetXml(time.file)).toContain('<formula1>"8:30"</formula1>');
+    expect(sheetXml(time.file)).toContain('<formula1>"A1"</formula1>');
+    const none = await newBookWith(["validation B2:B40: list =Boats[Kind]"]);
+    expect(none.text).toContain("Boats[Kind] is no range, no name of the workbook and no list in quotes");
+  });
+
   it.each([
     ['takes one of: "Skiff, small", Coracle', "a comma"],
     [`takes one of: ${Array.from({ length: 30 }, (_, k) => `Punt number ${k}`).join(", ")}`, "255 characters"],

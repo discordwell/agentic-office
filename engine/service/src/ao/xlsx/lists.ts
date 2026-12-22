@@ -1,6 +1,6 @@
 // A drop-down list's choices on its format.md line: `validation B2:B9: takes one of: Yes, No` holds the choices typed
 // into the rule, and `takes one of: Base, Low (from $D$6:$E$6)` the cells it reads. A save writes new choices typed
-// in, or a new range in `(from …)`, as the list's formula1, as Excel writes it, and such a line on cells no rule has
+// in, or a new range in `(from …)` or in the choices' place, as the list's formula1, as Excel writes it, and such a line on cells no rule has
 // makes a new list; its receipt names each cell of the list that holds a value the list does not offer.
 import { shownText, takes, validationAt, valueOf } from "../../core/regions/index.ts";
 import type { CellModel, WorkbookModel } from "../../core/sml/index.ts";
@@ -66,6 +66,18 @@ function readBy(base: ListOf, from: string): string {
   return moves || from.includes("$") ? from : absolute(from);
 }
 
+/**
+ * The cells or the name typed where the choices go, as Excel's own box takes them: `=$D$2:$D$9`, `D2:D9`, `from D2:D9`
+ * or `=Rates`. Null for a choice; one cell with no sign before it may be one.
+ */
+function sourceOf(text: string): string | null {
+  const m = /^(from )?(=)? *(\S.*)$/iu.exec(text.trim());
+  const ref = m?.[3] ?? "";
+  if (m?.[2] !== undefined) return ref;
+  const p = parseA1(ref);
+  return p.ok && p.whole !== "rows" && (m?.[1] !== undefined || ref.includes(":")) ? ref : null;
+}
+
 /** The choices typed after `takes one of:` as the list's formula1. */
 function typedList(base: ListOf, text: string): ListChange {
   if (/ and \d+ more$/u.test(text))
@@ -76,6 +88,8 @@ function typedList(base: ListOf, text: string): ListChange {
   if (choices.some((c) => c === ""))
     return refused("a choice is empty: write the choices between commas, `takes one of: Yes, No`");
   if (base.typed && sameChoices(choices, base.choices)) return { kind: "same" };
+  const source = sourceOf(text);
+  if (source !== null) return { kind: "write", formula: base.formula === "" ? absolute(source) : readBy(base, source) };
   const formula = `"${choices.map((c) => c.replaceAll('"', '""')).join(",")}"`;
   return formula.length - 2 > TYPED_MOST
     ? refused(
