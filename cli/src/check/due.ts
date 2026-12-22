@@ -14,7 +14,7 @@ import { limitOf, LIMIT_VAR, type Limit } from "../limit.ts";
 import { firstParts } from "./apart.ts";
 
 /** What the check may take of a close or a turn's end, in seconds. */
-const CHECK_S = 5;
+const CHECK_S = 20;
 
 const CheckedSchema = z.strictObject({
   version: z.string(),
@@ -74,7 +74,7 @@ export async function checkDue(p: Paths, session: string | null, env: NodeJS.Pro
     mkdirSync(dir, { recursive: true });
     writeFileSync(old, given.bytes);
     const within = limitOf({ [LIMIT_VAR]: String(Math.min(CHECK_S, limit.left() / 1000)) });
-    const done = await firstParts(p.file, old, 1, env, within);
+    const { done } = await firstParts(p.file, old, 1, env, within);
     const found = done.flatMap((d) => d.found ?? []).filter((f) => record?.said.includes(f.key) !== true && !saveLooks(f));
     noteChecked(p, found.map((f) => f.key));
     kept = found.some(isGone);
