@@ -1,6 +1,6 @@
 // A new line in a free text box, or a new row in a table, beside lines whose words start bold or italic (`**Warden:**
 // Ysolt Thane`) is written with the marks the line gives and no others: a bold lead-in then plain words, a line with no
-// mark plain. The save's read-back agrees, so it is not refused.
+// mark plain, not underlined or raised as the line beside it is. The save's read-back agrees, so it is not refused.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -59,4 +59,27 @@ it("writes new rows beside bold- and italic-led cells of a table column with the
   expect(text).toMatch(/^ {2}\| \{[a-z0-9]+\} \*\*Jetty:\*\* west \| \{[a-z0-9]+\} 4 \|$/mu);
   expect(text).toMatch(/^ {2}\| \{[a-z0-9]+\} Spare cleats \| \{[a-z0-9]+\} 2 \|$/mu);
   expect(s.exit).toBe(0);
+});
+
+it("writes a new line beside one underlined or raised with the marks it gives", async () => {
+  const file = await deck(/^- "([^"]+)": title · /mu, [
+    "text box · x 1.00 y 2.00 w 5.00 h 2.00: Weir",
+    "  <u>Lower weir</u>",
+    "text box · x 1.00 y 4.60 w 5.00 h 1.60: Quay",
+    "  <sup>see the map</sup>",
+  ]);
+  added(file, /<u>Lower weir<\/u>$/u, ["  Spare cleats", "  two <u>old</u> ropes"]);
+  added(file, /<sup>see the map<\/sup>$/u, ["  Spare fenders"]);
+  const s = await ao("save", file);
+  expect(s.exit, s.text).toBe(0);
+  const lines = readFileSync(slidePath(file, 2), "utf8").split("\n").map((l) => l.replace(/^ *\{\w+\} /u, ""));
+  expect(lines).toEqual(expect.arrayContaining(["Spare cleats", "two <u>old</u> ropes", "Spare fenders"]));
+});
+
+it("writes a new row beside underlined cells with the marks it gives", async () => {
+  const file = await deck(/^- "([^"]+)": title, content · /mu, ["content:", "  | Duty | Hours |", "  | <u>Warden</u> | <u>6</u> |"]);
+  added(file, /^ {2}\| \{\w+\} <u>Warden/u, ["  | Spare cleats | 2 |"]);
+  const s = await ao("save", file);
+  expect(s.exit, s.text).toBe(0);
+  expect(readFileSync(slidePath(file, 2), "utf8")).toMatch(/^ {2}\| \{\w+\} Spare cleats \| \{\w+\} 2 \|$/mu);
 });

@@ -79,14 +79,26 @@ type Base = { pPr: El | null; rPr: El | null; have: Mark[] };
 const on = (rPr: El | null, name: string): boolean =>
   rPr !== null && ["1", "true"].includes(attrOf(rPr, name) ?? "");
 
+/** The marks but bold and italic, each with the attribute that gives it and whether its value does. */
+const LINED: readonly (readonly [Mark, string, (value: string) => boolean])[] = [
+  ["u", "u", (v) => v !== "none"],
+  ["s", "strike", (v) => v !== "noStrike"],
+  ["sup", "baseline", (v) => Number.parseFloat(v) > 0],
+  ["sub", "baseline", (v) => Number.parseFloat(v) < 0],
+];
+
+/** Those of them a run states for itself: a line under, a line through, raised or lowered. */
+const lined = (rPr: El | null): (readonly [Mark, string])[] =>
+  LINED.flatMap(([m, name, is]) => {
+    const value = rPr === null ? undefined : attrOf(rPr, name);
+    return value !== undefined && is(value) ? [[m, name] as const] : [];
+  });
+
 /** A copied paragraph's look: its own explicit values, the marks they show. */
-function copied(para: Para | null, pfx: string): Base {
+const copied = (para: Para | null, pfx: string): Base => {
   const own = ownLook(para, pfx);
-  const have: Mark[] = [];
-  if (on(own.rPr, "b")) have.push("b");
-  if (on(own.rPr, "i")) have.push("i");
-  return { ...own, have };
-}
+  return { ...own, have: marksOf(own.rPr, {}) };
+};
 
 const states = (el: El | null, attr: string): boolean => el !== null && attrOf(el, attr) !== undefined;
 const holds = (el: El | null, locals: readonly string[]): boolean =>
@@ -114,10 +126,14 @@ function noLarger(rPr: El, w: DeckWork, src: Extract<LookSource, { kind: "class"
   return size === null || size <= src.most ? rPr : withAttr(rPr, "sz", String(Math.round(src.most * 100)), RPR_ATTRS);
 }
 
-/** The marks a run shows: its own bold or italic, or else that of the chain. */
+/** The marks a run shows: its own, and for bold and italic, where it states neither, those of the chain. */
 function marksOf(rPr: El | null, chain: { readonly bold?: boolean; readonly italic?: boolean }): Mark[] {
   const shows = (attr: string, by: boolean | undefined): boolean => (states(rPr, attr) ? on(rPr, attr) : by === true);
-  return [...(shows("b", chain.bold) ? (["b"] as const) : []), ...(shows("i", chain.italic) ? (["i"] as const) : [])];
+  return [
+    ...(shows("b", chain.bold) ? (["b"] as const) : []),
+    ...(shows("i", chain.italic) ? (["i"] as const) : []),
+    ...lined(rPr).map(([m]) => m),
+  ];
 }
 
 /** Under or over a worded line of a free box: what that line states for itself, its setting too where it is of its level. */
@@ -189,13 +205,14 @@ function runsOf(
 }
 
 /**
- * The run look text with no mark starts from: the copied run's own bold or italic dropped where it is not among
- * `given`, the marks the copied line leaves unprinted, so a lead-in's bold is that line's mark and not the new line's.
+ * The run look text with no mark starts from: the copied run's own marks dropped where they are not among `given`, the
+ * marks the copied line leaves unprinted, so a lead-in's bold is that line's mark and not the new line's.
  */
 function unmarked(rPr: El | null, given: readonly Mark[]): El | null {
   let out = rPr;
   for (const m of ["b", "i"] as const)
     if (out !== null && on(out, m) && !given.includes(m)) out = withAttr(out, m, null, RPR_ATTRS);
+  for (const [m, name] of lined(rPr)) if (out !== null && !given.includes(m)) out = withAttr(out, name, null, RPR_ATTRS);
   return out;
 }
 
@@ -205,8 +222,8 @@ const withGiven = (marks: readonly MarkSpan[], given: readonly Mark[]): readonly
 
 /**
  * A new paragraph of `text` at `level` in the body's prefix, its look from `src`. Text with no mark drops the copied
- * run's bold or italic that its line prints (`given`, where known: those it leaves unprinted); text with marks has the
- * unprinted ones beside its own.
+ * run's marks that its line prints (`given`, where known: those it leaves unprinted); text with marks has the unprinted
+ * ones beside its own.
  */
 export function newParagraph(
   w: DeckWork,
