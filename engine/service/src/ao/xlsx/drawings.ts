@@ -8,8 +8,8 @@ import type { WorkbookModel } from "../../core/sml/index.ts";
 /** Shapes whose words are quoted; past this many the rest are counted. */
 const QUOTED = 3;
 
-const counted = (n: number, one: string): string[] =>
-  n === 0 ? [] : [`${n === 1 ? "a" : n} ${one}${n === 1 ? "" : "s"}`];
+const counted = (n: number, one: string, more = ""): string[] =>
+  n === 0 ? [] : [`${n === 1 ? "a" : n} ${one}${n === 1 ? "" : "s"}${more}`];
 
 const unescape = (s: string): string =>
   s
@@ -35,13 +35,13 @@ export function drawingWords(xml: string): string | null {
     .map((t) => `"${t.length > 60 ? `${t.slice(0, 57)}…` : t}"`);
   const words = [
     ...counted(pictures, "picture"),
-    ...counted(charts, "chart, in charts.md"),
+    ...counted(charts, "chart", ", in charts.md"),
     ...(worded.length === 0
       ? []
       : [
           `${worded.length === 1 ? "a shape" : `${worded.length} shapes`} reading ${quoted.join(", ")}${worded.length > QUOTED ? " and more" : ""}`,
         ]),
-    ...counted(shapes.length - worded.length, "shape with no words"),
+    ...counted(shapes.length - worded.length, "shape", " with no words"),
   ];
   return words.length === 0 ? null : words.join(", ");
 }
