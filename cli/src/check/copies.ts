@@ -14,6 +14,7 @@ import { limitOf, LIMIT_VAR } from "../limit.ts";
 import { firstParts } from "./apart.ts";
 import { AS_IT_CAME, copiesIn, copiesOf, keptIn, linesIn } from "./copy-of.ts";
 import { kindOf } from "./kinds.ts";
+import { leftBeside } from "./left-beside.ts";
 import { findingLines } from "./say.ts";
 
 /** What the check may take of a turn's end, a document, in seconds, where AO_LIMIT_S sets nothing, and the documents looked at. */
@@ -86,5 +87,5 @@ export async function copiesDue(id: string, reply: string, nameOf: (file: string
     out.push(...(await Promise.all(looked)).flat());
   }
   if (files.length > 0) writeJson(record, had);
-  return out;
+  return out.length === 0 ? [] : [...out, ...leftBeside(files, join(dir, "at"), reply)];
 }
