@@ -46,7 +46,7 @@ import { commentWords, isCommentOp } from "./comment-words.ts";
 import { excerpts, withNoteMarks, type Excerpt } from "./excerpts.ts";
 import { faceSaid, shortWords } from "./face-words.ts";
 import { filledLooks } from "./filled.ts";
-import { numberSaid } from "./item-words.ts";
+import { asItem, numberSaid } from "./item-words.ts";
 import { ownLook } from "./new-look.ts";
 
 /** Headers and footers a section took as its own, in a receipt's words, which send the agent to their lines. */
@@ -690,7 +690,7 @@ function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLine[] {
             k: "op",
             at: c.at,
             anchor: "anchor" in op ? op.anchor : c.anchor,
-            words: `${isCommentOp(op) ? commentWords(f.base, op) : numberWords(f.base, op) || opWords(f, op, asked?.receipt, c.style, asked?.asked.op)}${asCells(f.base, op)}${now.map((l) => ` · now: ${l}`).join("")}`,
+            words: `${isCommentOp(op) ? commentWords(f.base, op) : numberWords(f.base, op) || opWords(f, op, asked?.receipt, c.style, asked?.asked.op)}${op.op === "set_list" ? asItem(numberSaid(f.now(op.anchor))) : ""}${asCells(f.base, op)}${now.map((l) => ` · now: ${l}`).join("")}`,
             landed: landed !== null && landed.deleted + landed.inserted > 0 ? landed : null,
           },
         ];

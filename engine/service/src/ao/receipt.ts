@@ -27,6 +27,7 @@ import type { NowOf } from "./lines-now.ts";
 import { ownHow, ownText, type OwnMarks } from "./own-pending.ts";
 import { movedOff, type MovedOff } from "./split-lines.ts";
 import type { ReviewCount } from "./track.ts";
+import { asItem } from "../folder/results/item-words.ts";
 
 export type { LineOfAnchor } from "./held-lines.ts";
 
@@ -69,6 +70,8 @@ type Shown =
       readonly from: number;
       readonly was: string;
       readonly text: string;
+      /** What it prints before its words now (ChangeLine inserted). */
+      readonly item?: string;
     };
 
 /**
@@ -87,7 +90,8 @@ function withMoves(lines: readonly ChangeLine[], notes: readonly FolderNote[]): 
       c.k === "inserted" && c.like !== null && movedAt.has(at(c.at)) ? gone.get(c.like) : undefined;
     if (c.k !== "inserted" || d === undefined || moved.has(d.anchor)) return c;
     moved.add(d.anchor);
-    return { k: "moved", at: c.at, from: d.at.line, was: d.text, text: c.text };
+    const item = c.item === undefined ? {} : { item: c.item };
+    return { k: "moved", at: c.at, from: d.at.line, was: d.text, text: c.text, ...item };
   });
   const kept = shown
     .filter((c) => c.k !== "deleted" || !moved.has(c.anchor))
@@ -330,7 +334,7 @@ function changeText(c: Shown): string {
   }
   if (c.k === "moved") {
     const now = c.text === c.was ? "" : `, now ${quoted(c.text)}`;
-    return `${lineRef(c.at)}: moved ${paragraph(c.was)} here from line ${c.from}${now}`;
+    return `${lineRef(c.at)}: moved ${paragraph(c.was)} here from line ${c.from}${asItem(c.item)}${now}`;
   }
   if (c.k === "inserted") {
     const looks = [

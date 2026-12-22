@@ -11,3 +11,8 @@ export function numberSaid(b: ProjectedBlock | undefined): string | null {
   if (b.kind !== "list_item") return kind === "number" ? `numbered ${label}` : null;
   return kind === "number" ? `item ${label}` : kind === "bullet" ? "bullet" : "list item";
 }
+
+/** ", as item 4." after what made a line an item, or moved it; "" for a line no number is printed before. */
+export function asItem(said: string | null | undefined): string {
+  return said?.startsWith("item ") === true ? `, as ${said}` : "";
+}
