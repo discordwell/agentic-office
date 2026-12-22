@@ -72,10 +72,12 @@ export function partings(seq: Seq): Partings {
     }
     k = end - 1;
   }
-  // A blank line is no line the parser keeps: it shows as a gap in line numbers that no ↳ line fills.
+  // A blank line is no line the parser keeps: it shows as a gap in line numbers that no ↳ line fills. So does the rule
+  // Markdown has under a table's first row, which parts nothing.
   const attached = new Set(seq.attach.map((a) => `${a.at.file}:${a.at.line}`));
   const gap = (a: FolderLine, b: FolderLine): boolean => {
     if (a.at.file !== b.at.file || b.at.line <= a.at.line + 1) return false;
+    if (b.kind === "row" && b.underRule === true) return false;
     for (let l = a.at.line + 1; l < b.at.line; l++)
       if (!attached.has(`${a.at.file}:${l}`)) return true;
     return false;

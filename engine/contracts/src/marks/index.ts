@@ -30,6 +30,7 @@ export {
   type MathSeq,
 } from "./equation-form.ts";
 export { minimalEscapes } from "./escape.ts";
+export { headRule, type RuleAlign } from "./head-rule.ts";
 export { unmarked } from "./page-end.ts";
 export {
   escapedForm,

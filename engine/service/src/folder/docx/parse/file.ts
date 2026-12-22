@@ -23,6 +23,7 @@ import {
 } from "./line.ts";
 import { RunOns } from "./joined.ts";
 import { leadWords } from "./lead.ts";
+import { alignedRow, ruledTables, type RuledTables } from "./ruled-table.ts";
 import { spansJoined } from "./spans.ts";
 import { tagsJoined } from "./tag-alone.ts";
 import { isTableLook, ROW_LEAD } from "./table-words.ts";
@@ -93,6 +94,7 @@ class Reader {
   readonly notes: FolderNote[] = [];
   private pending: Pending | null = null;
   private owner: AnchorId | null = null;
+  private ruled: Omit<RuledTables, "text"> = { columns: new Map(), under: new Set() };
   private readonly path: string;
   private readonly read: (content: string, anchored: boolean) => ReturnType<typeof readContent>;
 
@@ -104,9 +106,11 @@ class Reader {
     this.read = read;
   }
 
-  /** `was`: the file as ao wrote it. */
-  run(text: string, was: string): FolderParse {
+  /** `typed`: the file as it is; `was`: as ao wrote it. */
+  run(typed: string, was: string): FolderParse {
     const issued = anchorsIn(was);
+    const { text, ...ruled } = ruledTables(typed);
+    this.ruled = ruled;
     const runOns = new RunOns(was, text);
     const physical = text.split("\n");
     if (physical.at(-1) === "") physical.pop();
@@ -158,7 +162,11 @@ class Reader {
     const { content, slip } = this.read(p.content.replaceAll("\t", "⇥"), p.anchor !== "new");
     if (slip !== null) this.problems.push(problem(slip, p.at, p.wrote));
     this.owner = p.anchor === "new" ? null : p.anchor;
-    if (content !== null) this.lines.push(lineOf(content, p.anchor, p.at));
+    if (content === null) return;
+    const row = alignedRow(content, this.ruled.columns.get(p.at.line), p.anchor !== "new");
+    const line = lineOf(row, p.anchor, p.at);
+    const underRule = line.kind === "row" && this.ruled.under.has(p.at.line);
+    this.lines.push(underRule ? { ...line, underRule } : line);
   }
 }
 

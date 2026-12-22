@@ -179,6 +179,8 @@ export type FolderLine =
       readonly forms?: readonly (readonly (CellForm | null)[])[];
       /** Indented under the row above it: a row of a table in that row's cell. */
       readonly nested?: true;
+      /** Right under the rule Markdown has below a table's first row, whose line holds nothing. */
+      readonly underRule?: true;
       /** Its height, as its line's [height …] before its first "|" writes it; absent where the line writes none. */
       readonly height?: RowHeight;
     }

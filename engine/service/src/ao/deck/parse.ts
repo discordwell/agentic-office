@@ -1,6 +1,7 @@
 // A slide file read back into its tree: the forms render.ts writes, and the forms the guide gives for new pieces and
 // new slides. Two spaces are one depth; a piece's children are the lines deeper than it, up to the next line at its
 // depth or above. An anchor the base knows as a piece starts a piece; any other a paragraph.
+import { headRule } from "@agentic-office/contracts/marks";
 import { chartDraft, chartLine, chartOf, type ChartDraft } from "./parse-chart.ts";
 import {
   lineTail,
@@ -96,7 +97,9 @@ function flag(draft: Draft, l: Line, d: number): void {
 
 /** Whether a line under the first row of a table typed new is the rule Markdown has there, `| --- | :-: |`, and no row. */
 const isHeadRule = (rows: readonly RowNode[], cells: readonly CellNode[]): boolean =>
-  rows.length === 1 && (rows[0]?.cells ?? []).every((c) => c.anchor === null) && cells.length > 0 && cells.every((c) => /^ *(?::?-{3,}:?|:-+:?|-+:) *$/u.test(c.text));
+  rows.length === 1 &&
+  (rows[0]?.cells ?? []).every((c) => c.anchor === null) &&
+  headRule(cells.map((c) => c.text)) !== null;
 
 /** One child line of a piece at depth d; returns how many lines it took (a member takes its own children). */
 function child(draft: Draft, lines: readonly Line[], k: number, d: number, known: Known): number {
