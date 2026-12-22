@@ -91,6 +91,25 @@ describe("ao check of a deck's chart", () => {
     expect(await said(scripted(near, (x) => relabelled(x, 20)), near)).toEqual([expect.stringContaining("the values on its bars print over each other, at 20 pt. ")]);
   });
 
+  it("names two lines' values that print over each other, with the line whose labels go above, and not once they stand so", async () => {
+    const old = await nets("line", ["Slip", "Mole", "Dock"], { Spring: [41, 71, 100], Autumn: [40, 70, 99] });
+    expect(await said(scripted(old, (x) => relabelled(x, 14)), old)).toEqual([
+      `${CHART}the labels on its lines print over each other, at 14 pt: 41 and 40 for "Slip", and 2 pairs more. Put the labels of "Spring" above its line and those of "Autumn" below its own.`,
+    ]);
+    expect(await said(scripted(old, (x) => relabelled(x, 14, ["t", "b"])), old)).toEqual([]);
+    const far = await nets("line", ["Slip", "Mole", "Dock"], { Spring: [41, 71, 101], Autumn: [11, 31, 58] });
+    expect(await said(scripted(far, (x) => relabelled(x, 14)), far)).toEqual([]);
+  });
+
+  it("names thin slices' labels that print over each other, and not those the program places or of even slices", async () => {
+    const old = await nets("pie", ["Slip", "Mole", "Dock", "Weir", "Lock"], { Spring: [4100, 3000, 26, 25, 24] });
+    const line = `${CHART}the labels on its slices print over each other, at 14 pt: 26 for "Dock" and 25 for "Weir", and 2 pairs more. Join its smallest slices into one, or let the program place the labels (\`c:dLblPos\` bestFit), which moves them apart where it can.`;
+    expect(await said(scripted(old, (x) => relabelled(x, 14, ["inEnd"])), old)).toEqual([line]);
+    expect(await said(scripted(old, (x) => relabelled(x, 14, ["bestFit"])), old)).toEqual([]);
+    const even = await nets("pie", ["Slip", "Mole", "Dock"], { Spring: [41, 30, 36] });
+    expect(await said(scripted(even, (x) => relabelled(x, 14, ["inEnd"])), even)).toEqual([]);
+  });
+
   it("names what its labels show beside each value, as they leave it unsaid", async () => {
     const old = await nets();
     const bare = (x: string): string => x.replace(/<c:dLbls>.*?<\/c:dLbls>/gsu, '<c:dLbls><c:showVal val="1"/></c:dLbls>');
