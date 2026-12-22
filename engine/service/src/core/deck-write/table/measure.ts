@@ -2,8 +2,8 @@
 // (core/pieces/columns.ts): the table is written once into a copy of the draft and read back, so every cell's face,
 // size and bold come from the chain a read draws it with, the table style's bands included. The columns fill the
 // width: first each its natural width, the columns of figures at one width, the widest of theirs, all grown by one
-// share; else each its least width and the rest shared by what wrapping costs it, else each its least width scaled
-// down, which breaks words.
+// share; else the narrowest at their natural width, each other at its least and the rest shared by what wrapping costs
+// it (wrapped), else each its least width scaled down, which breaks words.
 import type { FontMetricsSource } from "@agentic-office/contracts";
 import type { Emu } from "@agentic-office/types";
 import { layoutBody } from "../../fit/index.ts";
@@ -60,6 +60,33 @@ function rounded(xs: readonly number[], total: number): Emu[] {
   return out as Emu[];
 }
 
+/** What a column kept to one line has over its widest line, so that another program's measure of it keeps it too. */
+const SPARE = 45_720;
+
+/**
+ * Widths across a `total` too narrow for every column's words on one line. The narrowest columns keep their natural
+ * width, so a name or a price stays whole, as long as each of the others can have as much; each of those has its
+ * least width, and they share the rest by what wrapping costs them.
+ */
+function wrapped(m: Measured, total: number): number[] {
+  const out = m.natural.map((x) => x + SPARE);
+  const least = (c: number): number => m.least[c] ?? 0;
+  let wide = out.map((_, c) => c).sort((a, b) => (out[a] ?? 0) - (out[b] ?? 0));
+  let left = total;
+  while (wide.length > 1) {
+    const [c = 0, ...rest] = wide;
+    const x = out[c] ?? 0;
+    if (x * wide.length > left || sum(rest.map(least)) > left - x) break;
+    left -= x;
+    wide = rest;
+  }
+  const wrap = (c: number): number => (m.natural[c] ?? 0) - least(c);
+  const spare = left - sum(wide.map(least));
+  const share = sum(wide.map(wrap));
+  for (const c of wide) out[c] = least(c) + (share <= 0 ? spare / wide.length : (wrap(c) * spare) / share);
+  return out;
+}
+
 /** The columns' widths across `total` (see the head comment). */
 export function fitWidths(m: Measured, total: number): Emu[] {
   const nat = sum(m.natural);
@@ -80,14 +107,7 @@ export function fitWidths(m: Measured, total: number): Emu[] {
       total,
     );
   }
-  if (least <= total) {
-    const wrap = m.natural.map((x, c) => x - (m.least[c] ?? 0));
-    const share = sum(wrap);
-    return rounded(
-      m.least.map((x, c) => x + (share <= 0 ? 0 : ((wrap[c] ?? 0) * (total - least)) / share)),
-      total,
-    );
-  }
+  if (least <= total) return rounded(wrapped(m, total), total);
   return rounded(
     m.least.map((x) => (x * total) / least),
     total,
