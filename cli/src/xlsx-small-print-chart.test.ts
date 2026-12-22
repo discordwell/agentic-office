@@ -91,10 +91,13 @@ describe("a sheet one page wide that prints small", () => {
     expectWhole(e);
   });
 
-  it("has the chart start on a page of its own where the table's last page has no room for it", async () => {
-    const { file, text } = await loads({ cols: 12, rows: 84, at: "N4:V22" });
-    const line = flag(text);
-    expect(line, text).toContain("sets its width");
+  it("has a chart the file held start on a page of its own where the table's last page has no room for it", async () => {
+    const { file } = await loads({ cols: 12, rows: 84, at: "N4:V22", setup: "frozen at A4 · A4 · landscape" });
+    expect((await runAo(["close", file], NO_RENDERER)).exit).toBe(0);
+    expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
+    edit(file, "book.md", (t) => t.replace(/^1\. Sheet1.*$/mu, `1. Sheet1 · ${FITTED}`));
+    const line = flag(await save(file));
+    expect(line).toContain("sets its width");
     follow(file, line);
     expect(flag(await save(file))).toBe("");
     const e = printed(file);
