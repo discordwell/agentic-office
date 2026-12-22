@@ -26,6 +26,7 @@ import {
   protectedSaid,
   provenBut,
   reviewCount,
+  signedSaid,
   staleEquations,
   staleBoxes,
   staleProperties,
@@ -53,7 +54,7 @@ import { savedWide } from "./wide-tables.ts";
 import { pageCountPass } from "./page-count.ts";
 import { givenTexts, unstamped } from "./dates-given.ts";
 import { addedLines, unsourcedDates, unsourcedSection } from "./dates-said.ts";
-import { asking, newHost, openTurn, unsaved, type Turn } from "@agentic-office/host/session";
+import { AO_AUTHOR, asking, newHost, openTurn, unsaved, type Turn } from "@agentic-office/host/session";
 import {
   forgetLayout,
   keepTables,
@@ -589,6 +590,7 @@ async function saved(
       textsNow(p),
     ),
     ...(bytes === null ? [] : protectedSaid(bytes)),
+    ...(bytes === null ? [] : signedSaid(was, bytes, withAsked(host, asked).author, AO_AUTHOR)),
     ...(bytes === null ? [] : trackingSaid(was, bytes, withAsked(host, asked).author)),
     ...(after === before ? [] : paperSaid(p, paper)),
     ...(line === null ? [] : [line]),

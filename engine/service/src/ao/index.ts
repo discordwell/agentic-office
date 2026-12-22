@@ -20,6 +20,7 @@ export { changedLines, LONG_SAVE_LINES, mostTaken, progress, progressTo } from "
 export { leftOut } from "./held-lines.ts";
 export { ownPending } from "./own-pending.ts";
 export { aoReceipt, NONE_NEEDED, provenBut, uncheckedLines } from "./receipt.ts";
+export { signedSaid } from "./signed.ts";
 export { fileTracks, holdsRevisions, protectedSaid, reviewCount, trackingSaid, type ReviewCount } from "./track.ts";
 export { wordsOutside, wordsShown, type Held } from "./unseen.ts";
 export { LEFT_OVER } from "./words.ts";
