@@ -30,6 +30,7 @@ import { waitingElsewhere, type Staying } from "./replaces.ts";
 import { flagsShown, headFlags, headWhys } from "./line-says.ts";
 import { landings, sectionOps, splitOf, type Placed } from "./sections.ts";
 import { elsewhere, homesOf } from "./elsewhere.ts";
+import { lookChange } from "./starter-look.ts";
 import { standsAfter } from "./stands-after.ts";
 import { copiesLater, sourcesOf } from "./whole-copy.ts";
 
@@ -204,6 +205,7 @@ export function folderDiff(
   const changes: Change[] = [
     ...propChanges(deckMd, files.get("deck.md"), problems),
     ...sizeChange(deckMd, files.get("deck.md"), problems),
+    ...lookChange(deckMd, files.get("deck.md"), problems),
     ...themeChanges(base.files["theme.md"] ?? "", files.get("theme.md"), masterMd, problems),
     ...masterChanges(base.masters, masterMd, files.get(MASTER_MD), known.size, problems),
   ];

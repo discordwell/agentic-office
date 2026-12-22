@@ -35,6 +35,7 @@ import { asWritten } from "./placeholders.ts";
 import { idleMarks, type Idle, type Unprinted } from "./unprinted.ts";
 import { formLine } from "./placeholder-form.ts";
 import { ALL_WORDS } from "./diff-props.ts";
+import { lookIsHeld } from "./starter-look.ts";
 import { BULLET, bulletGiven, typedBullet } from "./diff-paras.ts";
 import { bulletHeld } from "./held-bullet.ts";
 
@@ -433,13 +434,14 @@ function movedHeld(r: ReadBack, c: Change): Found {
  * deck.md's properties as the agent wrote them, against the file's; a slide size to the hundredth of an inch, a
  * footer's words, and whether slides show their number.
  */
-function propsHeld(r: ReadBack, line: number): Found {
-  const mine = (r.agent.get("deck.md") ?? "").split("\n")[line - 1] ?? "";
-  const key = /^(title|author|language|slide size|footer|slide numbers):/u.exec(mine)?.[1];
+function propsHeld(r: ReadBack, c: Change): Found {
+  const mine = (r.agent.get("deck.md") ?? "").split("\n")[(c.at.line ?? 0) - 1] ?? "";
+  const key = /^(title|author|language|slide size|footer|slide numbers|look):/u.exec(mine)?.[1];
   if (key === undefined) return HELD;
   const lines = (r.disk.files.get("deck.md")?.text ?? "").split("\n");
   const now = lines.find((l) => l.startsWith(`${key}:`)) ?? null;
   const value = (l: string): string => l.slice(key.length + 1).trim();
+  if (key === "look") return is(lookIsHeld(c, now), now);
   if (key === FOOTER_KEY)
     return is(now !== null && footerSaid(value(now)) === footerSaid(value(mine)), now);
   if (key === NUMBERS_KEY)
@@ -506,7 +508,7 @@ function heldOne(
   if (c.at.line === null || "match" in c.op) return HELD;
   const bullet = bulletHeld(c, knownOf(r.disk.base).bullets);
   if (bullet !== null) return is(bullet.holds, bullet.now);
-  if (c.at.file === "deck.md") return propsHeld(r, c.at.line);
+  if (c.at.file === "deck.md") return propsHeld(r, c);
   if (c.at.file === "theme.md") return themeHeld(r, c);
   const text = r.agent.get(c.at.file);
   if (text === undefined) return HELD;

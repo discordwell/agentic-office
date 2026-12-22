@@ -12,6 +12,7 @@ import type { Said } from "../verbs.ts";
 import { unitSpaceLine } from "../unit-space.ts";
 import { wrongDayLine } from "../wrong-weekday.ts";
 import { alikeLines } from "./alike.ts";
+import { firstLookLines } from "./starter-look.ts";
 import { figuresTold } from "./box-move.ts";
 import { ownTold } from "./own-looks.ts";
 import { bandLines, spaceOnce } from "./bands.ts";
@@ -188,6 +189,7 @@ export function told(
     ...section("The charts' data:", books),
     ...section("The arrows of the pieces it moved or sized:", x.failed.length > 0 ? [] : ledLines(sent.applied, layout)),
     ...section("Refit by the save, though no line moved or sized them:", refits),
+    ...(x.failed.length > 0 ? [] : firstLookLines(base, layout)),
     ...section(
       "Slides in a row that look alike, each pair better in two forms:",
       x.failed.length > 0 ? [] : alikeLines(base, layout, new Set(bands.map((b) => b.anchor))),

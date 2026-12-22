@@ -17,6 +17,7 @@ import { ScriptSchema } from "../ops.ts";
 import { AnchorIdSchema, DraftRevSchema, FileIdSchema, NewBulletSchema, opt, OpIdSchema } from "../schemas.ts";
 import { AddChartSchema, chartFill, ChartDataSchema, ChartLookSchema } from "./chart-ops.ts";
 import { ShapesOpSchema } from "./compose-ops.ts";
+import { DeckLookSchema } from "./file-props.ts";
 import { AddMasterPictureSchema, EditMasterPieceSchema, SetDrawnWordsSchema } from "./master-ops.ts";
 import { ClassIdSchema, EmuSchema } from "./model-values.ts";
 
@@ -328,6 +329,7 @@ const LookOpSchemas = [
     language: opt(z.string()),
     allWords: opt(z.boolean()),
     size: opt(z.strictObject({ cx: z.number().int(), cy: z.number().int() })),
+    look: opt(DeckLookSchema),
   }),
 ] as const;
 const SlideOpSchemas = [

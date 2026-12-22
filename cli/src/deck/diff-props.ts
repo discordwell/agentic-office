@@ -18,8 +18,8 @@ import { change, q, sameInch, type Change, type Problem } from "./change.ts";
 import { pictureTyped } from "./picture-elsewhere.ts";
 import { isSection, sectionsAstray } from "./sections-listed.ts";
 
-/** A line of deck.md a save reads: the slide size, the three properties, the footer and the slide numbers. */
-const PROP_LINE = /^(title|author|language|slide size|footer|slide numbers):/u;
+/** A line of deck.md a save reads: the slide size, the three properties, the footer, the slide numbers and the look. */
+const PROP_LINE = /^(title|author|language|slide size|footer|slide numbers|look):/u;
 
 /** What a language line ends in to mark every word in it, those marked in another language too: `, all words`. */
 export const ALL_WORDS: RegExp = /,\s*all words$/iu;
@@ -74,15 +74,15 @@ export function readOnlyLines(
     why:
       list >= 0 && line > list
         ? "deck.md's slide list is read only: it is back as the slides' files have it; change a slide in its own file in slides/, move it by renaming that file, and its section on its file's first line"
-        : "this line is ao's own and is back as ao writes it: a save reads only deck.md's slide size, title, author, language, footer and slide numbers lines",
+        : "this line is ao's own and is back as ao writes it: a save reads only deck.md's slide size, title, author, language, footer, slide numbers and look lines",
     back: true,
   });
 }
 
-const readProps = (t: string): Map<string, string> =>
+export const readProps = (t: string): Map<string, string> =>
   new Map(
     t.split("\n").flatMap((l) => {
-      const m = /^(title|author|language|slide size|footer|slide numbers): ?(.*)$/u.exec(l);
+      const m = /^(title|author|language|slide size|footer|slide numbers|look): ?(.*)$/u.exec(l);
       return m === null ? [] : [[m[1] ?? "", lineTail(m[2] ?? "")] as const];
     }),
   );

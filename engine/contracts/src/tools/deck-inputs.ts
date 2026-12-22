@@ -3,7 +3,8 @@
 // here.
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
-import { DECK_NUMBERS, type DeckNumbers } from "@agentic-office/types";
+import { DECK_NUMBERS, type DeckLook, type DeckNumbers } from "@agentic-office/types";
+import { DeckLookSchema } from "../deck/file-props.ts";
 import { NewBulletSchema, opt } from "../schemas.ts";
 import { ChartFillSchema, type DeckChartFill } from "./deck-chart-inputs.ts";
 import { DeckFillTableSchema, type DeckFillTable } from "./deck-table-inputs.ts";
@@ -173,6 +174,8 @@ export interface DeckStyleInput {
       readonly allWords?: boolean;
       /** The slides' width and height. */
       readonly size?: { readonly w: Length; readonly h: Length };
+      /** The look of a deck made from the starter: its colours, its title slide's graphic and its faces. */
+      readonly look?: DeckLook;
     };
     /**
      * The deck's footer words, and which slides show their number: "on" (title slides none), "off" or "on, title
@@ -352,6 +355,7 @@ const fileKeys = z.strictObject({
   language: opt(z.string()),
   allWords: opt(z.boolean()),
   size: opt(z.strictObject({ w: length, h: length })),
+  look: opt(DeckLookSchema),
 });
 const footerKeys = z.strictObject({
   footer: opt(z.string().min(1)),

@@ -2,7 +2,7 @@
 // kept or hidden, as the tools, the CLI and the tests read it.
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
-import type { AnchorId, ClassId, DraftRev, FileId, ThemeSlot } from "@agentic-office/types";
+import type { AnchorId, ClassId, DeckLook, DraftRev, FileId, ThemeSlot } from "@agentic-office/types";
 import { PersonChangeNoteSchema, type PersonChangeNote } from "../projection.ts";
 import { AnchorIdSchema, DraftRevSchema, FileIdSchema, opt } from "../schemas.ts";
 import { FontShownSchema, type FontShown } from "./fit.ts";
@@ -15,7 +15,7 @@ import {
   type PlaceClass,
   type PlaceholderName,
 } from "./model-values.ts";
-import { DeckFilePropsSchema, type DeckFileProps } from "./file-props.ts";
+import { DeckFilePropsSchema, DeckLookSchema, type DeckFileProps } from "./file-props.ts";
 
 export interface DeckHeader {
   readonly doc: string;
@@ -71,6 +71,8 @@ export interface DeckHeader {
   /** The session's other files, by name: what deck_picture's `image` takes. */
   readonly attachments: readonly string[];
   readonly properties: DeckFileProps | null;
+  /** The look of a deck made from the starter, which its one line changes; absent for any other deck. */
+  readonly look?: DeckLook;
   /**
    * The words the layouts' or the masters' footer placeholders hold, which a slide made from them shows; absent for
    * none.
@@ -154,6 +156,7 @@ export const DeckHeaderSchema: Schema<DeckHeader> = z.strictObject({
   changedSinceBase: z.array(PersonChangeNoteSchema),
   attachments: z.array(z.string()),
   properties: z.nullable(DeckFilePropsSchema),
+  look: opt(DeckLookSchema),
   footer: opt(z.string()),
   foot: opt(
     z.strictObject({

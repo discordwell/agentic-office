@@ -2,6 +2,7 @@
 // cover and section slides, and the mark beside a content slide's title. Every face is a pack 1 face, so every fit on
 // a new deck is measured.
 import { DECK_THEMES, type DeckTheme } from "@agentic-office/contracts";
+import type { Motif } from "./cover-art.ts";
 
 export { DECK_THEMES, type DeckTheme };
 
@@ -24,6 +25,8 @@ export interface DeckThemeSpec {
   readonly heading: HeadingFace;
   readonly bold: boolean;
   readonly cover: CoverTreatment;
+  /** The graphic beside the cover's words. */
+  readonly motif: Motif;
   readonly mark: TitleMark;
 }
 
@@ -65,6 +68,7 @@ export const THEMES: Readonly<Record<DeckTheme, DeckThemeSpec>> = {
     heading: "Cambria",
     bold: true,
     cover: "field",
+    motif: "tiles",
     mark: "rule",
   },
   harbor: {
@@ -81,6 +85,7 @@ export const THEMES: Readonly<Record<DeckTheme, DeckThemeSpec>> = {
     heading: "Calibri",
     bold: true,
     cover: "split",
+    motif: "tiles",
     mark: "topbar",
   },
   ember: {
@@ -97,6 +102,7 @@ export const THEMES: Readonly<Record<DeckTheme, DeckThemeSpec>> = {
     heading: "Arial",
     bold: true,
     cover: "band",
+    motif: "tiles",
     mark: "sidebar",
   },
   ink: {
@@ -113,6 +119,7 @@ export const THEMES: Readonly<Record<DeckTheme, DeckThemeSpec>> = {
     heading: "Calibri",
     bold: false,
     cover: "plain",
+    motif: "tiles",
     mark: "underline",
   },
 };

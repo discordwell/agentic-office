@@ -1,7 +1,7 @@
 // set_file: the properties a file's reader and an accessibility checker read, the title, author and language in
 // docProps/core.xml, and the language as the proofing language of the deck's words (file-language.ts). A deck with no
 // core.xml, as `ao new` makes one, gets the part as PowerPoint writes it (compile.ts).
-// The slide size (slide-size.ts) needs no core.xml.
+// The slide size (slide-size.ts) and a starter deck's look (starter-look.ts) need no core.xml.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { OpId, StyleOp } from "@agentic-office/types";
 import { emptyPropertyPart, partXml, propertiesPart } from "../../opc/index.ts";
@@ -13,6 +13,7 @@ import { escapeText } from "../../xml/escape.ts";
 import type { XmlSplice } from "../../xml/patch.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
 import { languageSplices } from "./file-language.ts";
+import { planLook } from "./starter-look.ts";
 import { slideSizeFact, slideSizeSplices, type SlideSize } from "./slide-size.ts";
 import { anchorAt } from "./targets.ts";
 import type { LookWork } from "./work.ts";
@@ -63,6 +64,8 @@ export function planFile(w: LookWork, op: SetFile, index: number): RefusalReason
     };
   const { deck } = w.state;
   if (op.size !== undefined) sizeTo(w, op.size, w.opId(index));
+  const unlooked = op.look === undefined ? null : planLook(w, op.look, index);
+  if (unlooked !== null) return unlooked;
   if (op.title === undefined && op.author === undefined && op.language === undefined) return null;
   const part = propertiesPart(w.state.doc, "core");
   const core = partXml(w.state.doc, part);

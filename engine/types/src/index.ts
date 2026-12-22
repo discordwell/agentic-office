@@ -7,7 +7,7 @@ export * from "./colour-rule.ts";
 export * from "./sheet.ts";
 export type * from "./page-settings.ts";
 export * from "./deck.ts";
-export { DECK_NUMBERS, type DeckNumbers } from "./deck-access.ts";
+export { DECK_NUMBERS, type DeckLook, type DeckNumbers } from "./deck-access.ts";
 export type * from "./deck-table.ts";
 export type * from "./deck-masters.ts";
 export type * from "./deck-compose.ts";

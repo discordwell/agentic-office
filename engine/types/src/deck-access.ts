@@ -35,7 +35,8 @@ export interface MarkHeader {
 /**
  * The file's title, author and language in docProps/core.xml; the language also tags the deck's words, but those marked
  * in a language other than its main one, unless `allWords`. `size`: the slides' size in EMU, which the masters and
- * layouts follow (deck-ops/look/slide-size.ts). Absent: as it is.
+ * layouts follow (deck-ops/look/slide-size.ts). `look`: the look of a deck made from the starter
+ * (starters/look.ts). Absent: as it is.
  */
 export interface SetFile {
   readonly op: "set_file";
@@ -44,6 +45,16 @@ export interface SetFile {
   readonly language?: string;
   readonly allWords?: boolean;
   readonly size?: { readonly cx: number; readonly cy: number };
+  readonly look?: DeckLook;
+}
+
+/** A main and a second colour, each a word or # and six hex digits, the title slide's graphic, and two faces. */
+export interface DeckLook {
+  readonly main: string;
+  readonly second: string;
+  readonly motif: string;
+  readonly heading: string;
+  readonly body: string;
 }
 
 /** Which slides show their number, in deck.md's words: all but title slides, none, or every slide. */

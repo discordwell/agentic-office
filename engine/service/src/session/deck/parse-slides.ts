@@ -108,7 +108,7 @@ function fileOp(k: ParseKit, f: NonNullable<StyleItem["file"]>, i: number): Styl
     throw issue(
       `ops[${i}].file`,
       "nothing to set",
-      "`title`, `author`, `language` or `size`",
+      "`title`, `author`, `language`, `size` or `look`",
     );
   if (f.language !== undefined && !LANGUAGE.test(f.language))
     throw issue(`ops[${i}].file.language`, f.language, 'a language tag such as "fr-CA"');

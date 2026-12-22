@@ -4,6 +4,7 @@
 // layout with its placeholders.
 import type { DeckHeader, DeckProjection } from "@agentic-office/contracts";
 import { footLines } from "./foot.ts";
+import { lookLines } from "./look-line.ts";
 import { flagCount, HIDES_MASTER, oneLine, slidePath, type FolderDeck } from "./render.ts";
 import { widthsSaid } from "./runs.ts";
 
@@ -40,6 +41,7 @@ export function deckText(x: FolderDeck): string {
     `${SIZE_KEY}: ${h.size}`,
     ...PROPS.map((k) => `${k}: ${oneLine(props[k] ?? "")}`),
     ...footLines(x),
+    ...lookLines(h.look, of),
     "",
     "The slides in order, each a file in slides/ (read only here):",
   ];

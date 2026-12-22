@@ -20,6 +20,7 @@ import type {
 } from "../pml/index.ts";
 import type { ClassInfo, ClassSet } from "./classes.ts";
 import { USES as STARTER_USES } from "../starters/pptx-layouts.ts";
+import { lookOf } from "../starters/look.ts";
 import { isStarter } from "../starters/pptx-themes.ts";
 import { footersOn, isTitleLayout } from "./footers-on.ts";
 import { faceShown } from "./geometry.ts";
@@ -286,6 +287,7 @@ export function deckHeader(h: HeaderInput, ctx: DeckViewContext): DeckHeader {
     colors: SLOTS.map((slot) => ({ slot, rgb: m.theme.colors[slot] })),
     slides: deck.slides.filter((s) => s.master === m.part).length,
   }));
+  const look = deck.masters.length === 1 && deck.masters[0] !== undefined ? lookOf(deck.masters[0]) : null;
   return {
     doc: ctx.doc,
     file: ctx.file,
@@ -315,6 +317,7 @@ export function deckHeader(h: HeaderInput, ctx: DeckViewContext): DeckHeader {
     changedSinceBase: ctx.changedSinceBase,
     attachments: ctx.attachments,
     properties: h.properties,
+    ...(look === null ? {} : { look }),
     ...layoutFooter(masters),
     ...footOf(deck, masters),
   };

@@ -10,11 +10,11 @@ import {
   SLIDE_W,
   TEXT_PROMPT,
   TITLE,
-  tileXml,
   TITLE_PROMPT,
   type StarterBox,
   type StarterPh,
 } from "./pptx-master.ts";
+import { coverArt, WORDS_END } from "./cover-art.ts";
 import type { CoverTreatment, DeckThemeSpec } from "./pptx-themes.ts";
 
 export interface StarterLayout {
@@ -133,59 +133,23 @@ function coverOf(treatment: CoverTreatment, dark: string, section: boolean): Cov
   }
 }
 
-/** Where a cover's graphic goes: a square right of its words, on the treatment's dark field or on white. */
-const GRAPHIC: Readonly<Record<CoverTreatment, StarterBox>> = {
-  field: inches(9.23, 2.15, 3.2, 3.2),
-  split: inches(9.23, 0.72, 3.2, 3.2),
-  band: inches(9.23, 1.2, 3.2, 3.2),
-  plain: inches(9.23, 2.15, 3.2, 3.2),
-};
-/**
- * The graphic's tiles, row by row: none, accent1, its tint, and one in accent2, the colour a deck's pieces mark what
- * to notice in, as a deck's cards and its one marked piece.
- */
-const TILES = [
-  [null, "tint", "full"],
-  ["tint", "full", "tint"],
-  ["full", "tint", "mark"],
-] as const;
-const TINT = '<a:lumMod val="50000"/><a:lumOff val="50000"/>';
-
-/** The cover's graphic: three rows of three tiles filling `g`, 0.18 in apart. */
-function graphicArt(g: StarterBox): string[] {
-  const gap = Math.round(0.18 * IN);
-  const side = Math.round((g.w - 2 * gap) / 3);
-  return TILES.flatMap((row, r) =>
-    row.flatMap((fill, c) => {
-      if (fill === null) return [];
-      const b = { x: g.x + c * (side + gap), y: g.y + r * (side + gap), w: side, h: side };
-      const id = 30 + r * 3 + c;
-      return [
-        fill === "mark"
-          ? tileXml(id, b, "accent2")
-          : tileXml(id, b, "accent1", fill === "tint" ? TINT : ""),
-      ];
-    }),
-  );
-}
-
 const COVER_SIDES = 91_440;
 
 export function coverLayout(t: DeckThemeSpec, section: boolean): StarterLayout {
   const dark = section ? (t.cover === "band" ? "tx2" : "accent1") : "tx2";
   const c0 = coverOf(t.cover, dark, section);
-  // A cover's words end 0.45 in left of its graphic.
-  const g = GRAPHIC[t.cover];
-  const beside = (b: StarterBox): StarterBox => ({ ...b, w: g.x - Math.round(0.45 * IN) - b.x });
-  const c = section
-    ? c0
-    : {
-        ...c0,
-        art: [...c0.art, ...graphicArt(g)],
-        title: beside(c0.title),
-        sub: beside(c0.sub),
-        kicker: beside(c0.kicker),
-      };
+  const beside = (b: StarterBox): StarterBox => ({ ...b, w: WORDS_END - b.x });
+  // A section slide draws the graphic where its field is the whole slide, which alone holds it apart from the words.
+  const c =
+    section && t.cover !== "field"
+      ? c0
+      : {
+          ...c0,
+          art: [...c0.art, ...coverArt(t.cover, t.motif, section)],
+          title: beside(c0.title),
+          sub: beside(c0.sub),
+          kicker: beside(c0.kicker),
+        };
   // 40 pt: a title of about seven words keeps to two lines beside the cover's graphic.
   const size = 4000;
   const title = plain({ size, slot: c.titleSlot, font: "+mj", bold: t.bold });
