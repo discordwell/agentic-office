@@ -330,7 +330,11 @@ function keptSaid(paths: readonly string[]): string[] {
   ];
 }
 
-export function pdfClose(file: string, discard: boolean, env: NodeJS.ProcessEnv = process.env): Said {
+export async function pdfClose(
+  file: string,
+  discard: boolean,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<Said> {
   const p = pathsOf(file);
   if (!existsSync(p.folder)) return nothingOpen(p);
   if (!folderThere(p)) return closeFolder(p);

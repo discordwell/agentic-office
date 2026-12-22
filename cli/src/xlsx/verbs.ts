@@ -302,7 +302,11 @@ function answered(
   return said(all ? 0 : 1, saidWithSigns(receipt, p.name), ...(untrue?.lines ?? []), ...folder);
 }
 
-export function xlsxClose(file: string, discard: boolean, env: NodeJS.ProcessEnv = process.env): Said {
+export async function xlsxClose(
+  file: string,
+  discard: boolean,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<Said> {
   const p = pathsOf(file);
   if (!existsSync(p.folder)) return nothingOpen(p);
   if (!folderThere(p)) return closeFolder(p);

@@ -30,12 +30,13 @@ import {
   PathInput,
   SaveInput,
 } from "./mcp-tools.ts";
-import { documentOf } from "@agentic-office/host/state";
+import { documentOf, pathsOf } from "@agentic-office/host/state";
 import { oldRefused } from "./old-forms.ts";
 import { pageLook } from "./page-look.ts";
 import { pdfUndo } from "./pdf/undo.ts";
 import { pdfClose, pdfOpen, pdfSave } from "./pdf/verbs.ts";
 import { aoUndo } from "./undo.ts";
+import { seen } from "./unseen.ts";
 import { withDrawnOut } from "./scratch-drawn.ts";
 import { shellsApart } from "./shell-folder.ts";
 import { aoClose, aoOpen, aoSave, type Asked, type Said } from "./verbs.ts";
@@ -199,6 +200,7 @@ export function aoServer(
       env,
       name === "open" && args["fresh"] === true,
     );
+    if ((box.answer?.images ?? []).length > 0) seen(pathsOf(path));
     // No answer of the verb's: the host's store refused the save, and withStore's words are the answer.
     return box.answer ?? said(s);
   };
@@ -266,9 +268,9 @@ async function closeFile(
   const close = taken("close", CloseInput, args);
   if ("refused" in close) return answer(close.refused);
   const { path, discard = false } = close.data;
-  if (isPdf(path)) return said(pdfClose(path, discard, env));
-  if (isDeck(path)) return said(deckClose(path, discard, env));
-  if (isBook(path)) return said(xlsxClose(path, discard, env));
+  if (isPdf(path)) return said(await pdfClose(path, discard, env));
+  if (isDeck(path)) return said(await deckClose(path, discard, env));
+  if (isBook(path)) return said(await xlsxClose(path, discard, env));
   return said(await aoClose(path, discard, env));
 }
 

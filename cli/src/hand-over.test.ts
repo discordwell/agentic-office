@@ -52,13 +52,16 @@ describe("ao pending, on the faults a session's saves left", () => {
       exit: first.exit,
       head: lines[0]?.endsWith("Quay.pptx still has 1 fault that saves of this work left in it:"),
       fault: /^- slide 2, text box "The ferry carried fewer lorries .*…": its words run \d\.\d\d in past their box\. In slides\/02-[a-z0-9]+\.md write `h \d\.\d\d` for `h 0\.60` on line \d+,/u.test(lines[1] ?? ""),
-      last: lines.at(-1),
+      last: lines.slice(-2),
       second: second.exit,
     }).toEqual({
       exit: 1,
       head: true,
       fault: true,
-      last: "A receipt named it. Mend it and save, or say in your reply why it stays: it is not listed again.",
+      last: [
+        "A receipt named it. Mend it and save, or say in your reply why it stays: it is not listed again.",
+        "Your next reply may be the only one the person reads: say in it all that changed and what stays.",
+      ],
       second: 0,
     });
   });

@@ -371,9 +371,9 @@ export function closeFolder(p: Paths): Said {
  * A close's answer: refused while the folder holds edits no save took, scratch files apart, as a save never takes
  * them, and once while the file has faults the session's saves left in it (hand-over.ts); else the folder closed.
  */
-export function closedUnless(p: Paths, edits: readonly string[], env: NodeJS.ProcessEnv): Said {
+export async function closedUnless(p: Paths, edits: readonly string[], env: NodeJS.ProcessEnv): Promise<Said> {
   const left = edits.filter((path) => !isScratch(path));
-  if (left.length === 0) return closeHeld(p, env) ?? closeFolder(p);
+  if (left.length === 0) return (await closeHeld(p, env)) ?? closeFolder(p);
   return said(
     1,
     `Not closed: ${p.folder}/ holds edits no save took: ${left.join(", ")}. Run ao save first, or ao close --discard to drop them.`,
@@ -384,14 +384,15 @@ export function closedUnless(p: Paths, edits: readonly string[], env: NodeJS.Pro
  * A save's answer with --close: the folder removed when the save wrote every line or had none to write, else kept, as
  * it is, once, for the faults the session's saves left in the file.
  */
-export function closedAfter(file: string, s: Said, env: NodeJS.ProcessEnv): Said {
+export async function closedAfter(file: string, s: Said, env: NodeJS.ProcessEnv): Promise<Said> {
   if (s.exit === 2) return s;
   const p = pathsOf(file);
-  const last =
+  const last: Said =
     s.exit === 0
-      ? (closeHeld(p, env, s.text) ?? closeFolder(p))
+      ? ((await closeHeld(p, env, s.text)) ?? closeFolder(p))
       : said(1, `Not closed: ${p.folder}/ stays, since this save did not write every line.`);
-  return { ...s, exit: s.exit === 0 ? last.exit : s.exit, text: `${s.text}\n${last.text}` };
+  const drawn = last.drawn === undefined ? {} : { drawn: last.drawn };
+  return { ...s, exit: s.exit === 0 ? last.exit : s.exit, text: `${s.text}\n${last.text}`, ...drawn };
 }
 
 /**

@@ -35,6 +35,7 @@ import { documentOf, pathsOf, StateDamaged } from "@agentic-office/host/state";
 import type { PathAt } from "./shell-folder.ts";
 import { twinOpen } from "./twin.ts";
 import { aoUndo } from "./undo.ts";
+import { noteMade, noteRead } from "./unseen.ts";
 import { withDrawnOut } from "./scratch-drawn.ts";
 import { aoClose, aoOpen, aoSave, type Asked, type Said } from "./verbs.ts";
 import { newFrom } from "./new-from.ts";
@@ -68,7 +69,7 @@ export const USAGE: string = [
   "       ao look <file.pptx> --near <0.5> [--pages <3-5>]     list every piece whose ink lies within that many inches of a slide's edge, drawing nothing",
   "       ao find <file.docx|file.pptx> <words>               every place a Word file or a deck holds the words: the folder's lines, then what no line shows, as alt text, a chart's data, properties and other parts",
   "       ao close <file> [--discard]                         remove the folder; refused while it holds edits no save took",
-  "       ao pending [--session <id>] [--saving]              name each document the Claude Code session (CLAUDE_CODE_SESSION_ID unless --session names one) opened, saved or undid that an ao command saves now, and, but with --saving, each whose folder holds edits no save took and, once, the faults the session's saves left in it; exit 1 when one is named",
+  "       ao pending [--session <id>] [--saving]              name each document the Claude Code session (CLAUDE_CODE_SESSION_ID unless --session names one) opened, saved or undid that an ao command saves now, and, but with --saving, each whose folder holds edits no save took and, once, the faults the session's saves left in it and the pages of one it made that nobody looked at; exit 1 when one is named",
   "       ao --version, ao version                            print ao's version",
   "       ao --help, ao help                                  print this",
   "       ao mcp    serve these over MCP on standard input and output",
@@ -306,7 +307,8 @@ async function onStore(
   env: NodeJS.ProcessEnv,
   anew: boolean,
 ): Promise<Said> {
-  const { file: abs, state } = pathsOf(file);
+  const p = pathsOf(file);
+  const { file: abs, state } = p;
   const start = performance.now();
   let said: Said;
   if (WORKS.has(verb)) noteSession(abs, env);
@@ -314,6 +316,7 @@ async function onStore(
   try {
     await aoHost().ready([abs]);
     await pulled(abs);
+    noteRead(p);
     said =
       verb === "save"
         ? await marked(abs, verb, () => savedWhole(abs, work))
@@ -358,7 +361,10 @@ export async function newIn(
   if (made.exit !== 0 || !existsSync(abs)) return made;
   noteSession(abs, env);
   const refused = await aoHost().made(abs, new Uint8Array(readFileSync(abs)));
-  if (refused === null) return made;
+  if (refused === null) {
+    noteMade(pathsOf(abs), from.length === 0, env);
+    return made;
+  }
   rmSync(pathsOf(abs).folder, { recursive: true, force: true });
   rmSync(abs, { force: true });
   return { exit: 1, text: refused };

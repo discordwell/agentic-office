@@ -1,16 +1,18 @@
 // ao pending: the documents a Claude Code session worked on (sessions.ts) whose work is not finished, so its turn
 // does not end on them: one an ao command saves now (its mark's socket answers, ended.ts), one whose folder holds
-// edits no save took, and, once, one that still has faults the session's saves left in it (hand-over.ts). The
-// plugin's Stop hook (plugin/hooks/stop.sh) asks it, with the session's id, before a turn ends. Another session's
-// documents, and documents only ao run by hand touched, hold nothing.
+// edits no save took, and, once, one with something due (hand-over.ts): faults the session's saves left in it, or the
+// pages of one it made that nobody looked at. The plugin's Stop hook (plugin/hooks/stop.sh) asks it, with the
+// session's id, before a turn ends. Another session's documents, and documents only ao run by hand touched, hold
+// nothing.
 import { existsSync } from "node:fs";
 import { isAbsolute, relative } from "node:path";
 import { pathsOf, readHost, type Paths } from "@agentic-office/host/state";
 import { readBase as deckBase, unsavedOf as deckEdits } from "./deck/folder.ts";
 import { writingNow } from "./ended.ts";
-import { handedOver } from "./hand-over.ts";
+import { handedOver, letGo } from "./hand-over.ts";
 import { readBase as pdfBase, unsavedOf as pdfEdits } from "./pdf/folder.ts";
 import { sessionFiles } from "./sessions.ts";
+import { drawLimit, noteRead } from "./unseen.ts";
 import { wordEdits, type Said } from "./verbs.ts";
 import { isScratch } from "./working.ts";
 import { readBase as xlsxBase, unsavedOf as xlsxEdits } from "./xlsx/folder.ts";
@@ -46,7 +48,10 @@ const STOP = {
   first: "",
   end: (one: boolean): string =>
     one ? "say in your reply why it stays: it is not listed again" : "say in your reply why one stays: they are not listed again",
+  shown: ": they are not shown again.",
 };
+/** A turn held once has its reply written already, and a run that prints its last reply alone prints the next one. */
+const WHOLE_REPLY = "Your next reply may be the only one the person reads: say in it all that changed and what stays.";
 
 /**
  * `session`: the Claude Code session asked about, null for none. `saving`: name only the saves that run, as a stop does
@@ -64,6 +69,8 @@ export async function aoPending(
       text: "Nothing pending: ao pending names the documents of a Claude Code session (--session, else CLAUDE_CODE_SESSION_ID), and this command has none.",
     };
   const lines: string[] = [];
+  const at = { env, limit: drawLimit(env) };
+  let due = false;
   for (const file of sessionFiles(session, env)) {
     const p = pathsOf(file);
     if (!existsSync(p.file) || !existsSync(p.folder)) continue;
@@ -75,16 +82,22 @@ export async function aoPending(
       );
       continue;
     }
-    const left = handedOver(p, name, session, STOP);
-    if (saving) continue;
+    if (saving) {
+      letGo(p, session);
+      continue;
+    }
+    noteRead(p);
     const edits = (await editsOf(p)).filter((path) => !isScratch(path));
     const more = edits.length > SHOWN ? `, and ${edits.length - SHOWN} more` : "";
     if (edits.length > 0)
       lines.push(
         `${name}.ao/ holds edits no save took (${edits.slice(0, SHOWN).join(", ")}${more}): save them with ao save "${name}" and read its receipt before you end the turn, or say in your reply why they stay unsaved.`,
       );
-    lines.push(...left);
+    const left = await handedOver(p, name, session, { ...STOP, edited: edits.length > 0 }, at);
+    due ||= left.lines.length > 0;
+    lines.push(...left.lines);
   }
+  if (due) lines.push(WHOLE_REPLY);
   return lines.length === 0
     ? {
         exit: 0,

@@ -1,11 +1,14 @@
-// The faults a session's saves left in a file, said once before its work is called done: before a turn ends (ao pending,
-// which the plugin's Stop hook asks) and before ao close closes. A receipt names a fault in the middle of a long answer
-// two saves ago; here it stands alone, with its place, what a person sees and what to write.
+// What is said once of a file before its work is called done, before a turn ends (ao pending, which the plugin's Stop
+// hook asks) and before ao close closes: the faults a session's saves left in it, and the pages of a file it made that
+// nobody looked at (unseen.ts). A receipt names a fault in the middle of a long answer two saves ago; here it stands
+// alone, with its place, what a person sees and what to write.
 import { plural } from "@agentic-office/contracts/view";
 import type { Paths } from "@agentic-office/host/state";
 import { sessionId } from "./sessions.ts";
 import { faultsDue, type StillFault } from "./still-faults.ts";
-import type { Said } from "./verbs.ts";
+import type { Limit } from "./limit.ts";
+import { drawLimit, seen, unseenPages } from "./unseen.ts";
+import type { Drawings, Said } from "./verbs.ts";
 
 /** The faults said one by one; past this many the rest are counted. */
 const SHOWN = 5;
@@ -43,12 +46,16 @@ interface Say {
   readonly first: string;
   /** How the work goes on with a fault that stays, after "Mend them and save, or ". */
   readonly end: (one: boolean) => string;
+  /** How it goes on with pages that stay as they are, after "Look at each and mend what the person who gets it would send back". */
+  readonly shown: string;
   /** The receipt the same answer starts with, whose faults are not said again. */
   readonly receipt?: string;
+  /** Whether the folder holds edits no save took: the pages are then not the file's last, and wait. */
+  readonly edited?: boolean;
 }
 
 /** The faults due of one file, as lines; none where none is. */
-export function handedOver(p: Paths, name: string, session: string | null, { first, end, receipt = "" }: Say): string[] {
+function faultsText(p: Paths, name: string, session: string | null, { first, end, receipt = "" }: Say): string[] {
   const due = faultsDue(p, session);
   if (due.length === 0) return [];
   const one = due.length === 1;
@@ -63,16 +70,58 @@ export function handedOver(p: Paths, name: string, session: string | null, { fir
   ];
 }
 
+/** What is due of one file, as lines, with the drawings they name; no line where nothing is. */
+export interface Handed {
+  readonly lines: readonly string[];
+  readonly drawn: Drawings | null;
+}
+
+/** What is due of one file `session` worked on, from now on said. `limit`: the drawings'. */
+export async function handedOver(
+  p: Paths,
+  name: string,
+  session: string | null,
+  say: Say,
+  { env, limit }: { readonly env: NodeJS.ProcessEnv; readonly limit: Limit },
+): Promise<Handed> {
+  const faults = faultsText(p, name, session, say);
+  // A look that fails says nothing of the work: it goes on as where nothing can draw.
+  const pages = say.edited === true ? null : await unseenPages(p, session, env, limit).catch(() => null);
+  if (pages === null) return { lines: faults, drawn: null };
+  const { unit, text, drawn } = pages;
+  const [first, goesOn] = faults.length === 0 ? [say.first, say.shown] : ["", " too."];
+  return {
+    lines: [
+      ...faults,
+      `${first}${name} was made in this work and none of its ${unit} was looked at. This is how they look:`,
+      text,
+      `Look at each and mend what the person who gets it would send back${goesOn}`,
+    ],
+    drawn,
+  };
+}
+
+/** Counts what is due of a file as said, where its turn is let go. */
+export function letGo(p: Paths, session: string | null): void {
+  faultsDue(p, session);
+  seen(p);
+}
+
 /**
- * What a close answers in place of closing, the first time, where the file still has faults the command's session left
- * in it: they, and that a second close closes; null where there is nothing to say, and the close goes on. `receipt`:
- * that of the save it closes after, in the same answer.
+ * What a close answers in place of closing, the first time, where something is due of the file; null where nothing is,
+ * and the close goes on. `receipt`: that of the save it closes after, in the same answer.
  */
-export function closeHeld(p: Paths, env: NodeJS.ProcessEnv, receipt = ""): Said | null {
-  const lines = handedOver(p, p.name, sessionId(env["CLAUDE_CODE_SESSION_ID"]), {
+export async function closeHeld(p: Paths, env: NodeJS.ProcessEnv, receipt = ""): Promise<Said | null> {
+  const again = `run ao close "${p.name}" again, which closes it as it is`;
+  const say = {
     first: "Not closed yet: ",
     receipt,
-    end: (one) => `run ao close "${p.name}" again, which closes it as it is, and say in your reply why ${one ? "it" : "one"} stays`,
+    end: (one: boolean): string => `${again}, and say in your reply why ${one ? "it" : "one"} stays`,
+    shown: `, or ${again}.`,
+  };
+  const { lines, drawn } = await handedOver(p, p.name, sessionId(env["CLAUDE_CODE_SESSION_ID"]), say, {
+    env,
+    limit: drawLimit(env),
   });
-  return lines.length === 0 ? null : { exit: 1, text: lines.join("\n") };
+  return lines.length === 0 ? null : { exit: 1, text: lines.join("\n"), ...(drawn === null ? {} : { drawn }) };
 }
