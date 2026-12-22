@@ -30,16 +30,15 @@ export interface Shown {
 
 /**
  * A block's pending changes: a text block's, a row's own and those listed under it, a cell's own or else its row's,
- * which a new row's cells are inserted with, and a table's rows', which a new table is inserted with.
+ * which a new row's cells are inserted with, and a table's rows' (`inRows`), which a new table is inserted with.
  */
 function pendingOf(
   body: ViewBody,
   blocks: readonly ViewBlock[],
-  at: number,
+  inRows: readonly RawPending[],
 ): readonly RawPending[] {
   if (body.k === "text" || body.k === "row") return body.pending;
-  if (body.k === "table")
-    return blocks.flatMap((b) => (b.body.k === "row" && b.body.table === at ? b.body.pending : []));
+  if (body.k === "table") return inRows;
   if (body.k !== "cell") return [];
   if (body.pending !== null) return [body.pending];
   const row = blocks[body.row]?.body;
@@ -116,19 +115,23 @@ function bindOrNull(state: DocState): BoundDoc | null {
 }
 
 function shownOf(bound: BoundDoc): (readonly Shown[])[] {
-  return bound.stories.map((s) =>
-    s.story.blocks.map((b, i): Shown => {
+  return bound.stories.map((s) => {
+    const inRows = Map.groupBy(
+      s.story.blocks.flatMap((b) => (b.body.k === "row" && b.body.pending.length > 0 ? [b.body] : [])),
+      (row) => row.table,
+    );
+    return s.story.blocks.map((b, i): Shown => {
       const body = b.body;
       return {
         anchor: s.anchors[i] ?? ("" as AnchorId),
         scope: b.scope,
         kind: b.kind,
         text: shownText(body),
-        pending: pendingOf(body, s.story.blocks, i),
+        pending: pendingOf(body, s.story.blocks, inRows.get(i)?.flatMap((row) => row.pending) ?? []),
         place: b.place,
       };
-    }),
-  );
+    });
+  });
 }
 
 /** Each story's blocks in reading order, or null when the state's anchors do not fit its document. */
