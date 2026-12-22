@@ -25,6 +25,7 @@ import {
   type Waiting,
 } from "@agentic-office/service/ao/xlsx";
 import { isScratch } from "../working.ts";
+import { bookRead } from "./file-sheets.ts";
 import { chartsWithout, goingSheets, looksWithout, withoutSheets } from "./going.ts";
 import { sheetPath, type WorkbookLayout } from "./layout.ts";
 import { sheetFiles } from "./sheet-files.ts";
@@ -91,9 +92,15 @@ export function collectEdits(
   };
   const waits: Waiting[] = [];
   const used = new Map(layout.model.sheets.map((s) => [s.name, usedOf(s)] as const));
-  const bookText = changed.includes("book.md") ? now("book.md") : null;
+  const read = bookRead(layout, changed, now);
   const book =
-    bookText === null ? null : bookEdits(layout.book, used, bookText, sheetFiles(layout, now));
+    read.text === null ? null : bookEdits(layout.book, used, read.text, sheetFiles(layout, now));
+  if (book !== null) {
+    take({ edits: book.edits.map(read.asked), problems: book.problems.map(read.asked) });
+    waits.push(...book.waits.filter((w) => !read.given(w.line)));
+  }
+  // The file whose name gives no sheet is refused for that alone, and its cells are not read.
+  const unmade = new Set(problems.map((p) => p.file));
   const going = goingSheets(book?.edits ?? []);
   const gone = new Set([...going].map(sheetPath));
   const known = new Set([...layout.sheets.values()].map((s) => s.name));
@@ -126,6 +133,12 @@ export function collectEdits(
   }
   for (const path of changed) {
     if (isScratch(path) || movedFrom.has(path) || gone.has(path)) continue;
+    if (path.startsWith("sheets/") && unmade.has(path)) continue;
+    const clash = read.notRead(path);
+    if (clash !== null) {
+      problems.push({ file: path, line: null, text: path.slice(7, -3), why: clash });
+      continue;
+    }
     const text = now(path);
     const sheet = layout.sheets.get(path);
     const move = moved.get(path);
@@ -134,10 +147,7 @@ export function collectEdits(
         ? "a sheet's file was removed, which deletes nothing: remove the sheet's line in book.md to delete it"
         : "it was removed, and a save lays it out again";
       problems.push({ file: path, line: null, text: path, why });
-    } else if (path === "book.md" && book !== null) {
-      take(book);
-      waits.push(...book.waits);
-    }
+    } else if (path === "book.md") continue;
     else if (path === "format.md")
       take(looksEdits(looksWithout(layout.looks, going), withoutSheets(underLaidOut(text, renamed), going), layout.model));
     else if (path === "charts.md")
@@ -145,13 +155,14 @@ export function collectEdits(
     else if (move !== undefined) {
       const name = move.base.name;
       take(sheetEdits(path, name, move.base, text, roundedOf(layout.model, name)));
-      notes.push(
-        `${path}: read as the file of the sheet book.md renames from ${name}, against the lines ${move.old} held`,
-      );
+      if (!read.byFile.has(path))
+        notes.push(
+          `${path}: read as the file of the sheet book.md renames from ${name}, against the lines ${move.old} held`,
+        );
     } else if (sheet !== undefined)
       take(sheetEdits(path, sheet.name, sheet, text, roundedOf(layout.model, sheet.name)));
     else if (/^sheets\/[^/]+\.md$/u.test(path))
-      take(sheetEdits(path, path.slice(7, -3), empty(path.slice(7, -3)), text, () => null));
+      take(sheetEdits(path, read.nameOf(path), empty(read.nameOf(path)), text, () => null));
     else
       problems.push({
         file: path,
