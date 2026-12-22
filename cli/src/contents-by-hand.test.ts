@@ -6,7 +6,7 @@ import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
 import { para, run } from "./testing/toc.ts";
 import { wordMadeFile } from "./testing/word-notes.ts";
-import { withStyles } from "./testing/word.ts";
+import { withStyles, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
 
@@ -94,5 +94,11 @@ describe("a contents list typed by hand", () => {
     expect(await saved(clubRules(false), whole)).toBe("");
     const words = (lines: string[]): string[] => lines.map((l) => l.replace("Bait are kept", "Bait is kept"));
     expect(await saved(clubRules(true), words)).toBe("");
+  });
+
+  it("is not seen in a form that stands twice in the file", async () => {
+    const form = [para("Berth form", "Heading1"), ...["Name of the boat", "Length over all", "Berth asked for", "Signed by"].map((l) => para(l))].join("");
+    const longer = (lines: string[]): string[] => lines.map((l, k) => (k > 5 ? l.replace("Length over all", "Length at the waterline") : l));
+    expect(await saved(wordFile("Berths.docx", form + form), longer)).toBe("");
   });
 });

@@ -69,6 +69,9 @@ interface Entry {
   readonly form: (words: string) => string;
 }
 
+/** Whether a line looks as the one it names and gives no page: the same text twice in a file, and no list of it. */
+const isCopy = (line: Line, heading: Line): boolean => line.kind === heading.kind && line.words === line.entry;
+
 /** The runs of lines side by side that each name a line below the run, by its words. */
 function listsIn(lines: readonly Line[]): Entry[][] {
   const by = new Map<string, Line[]>();
@@ -76,7 +79,7 @@ function listsIn(lines: readonly Line[]): Entry[][] {
     for (const w of new Set(FORMS.map((f) => f(l.words))))
       if (w !== "") by.set(w, [...(by.get(w) ?? []), l]);
   const named = (line: Line): Entry | null => {
-    const heading = by.get(line.entry)?.findLast((x) => x.k > line.k);
+    const heading = by.get(line.entry)?.findLast((x) => x.k > line.k && !isCopy(line, x));
     const form = FORMS.find((f) => heading !== undefined && f(heading.words) === line.entry);
     return heading === undefined || form === undefined ? null : { line, heading, form };
   };
