@@ -1,7 +1,7 @@
 // Lines typed at the left edge right under the line of the block they belong to, on a slide the deck has: a pieces
 // block's `- ` items, a table's rows, and the notes, which are every line after the notes line but one that is a piece's
 // or a slide's own number, date or footer. The line above them leaves no other reading, so each goes two spaces in
-// before anything reads the file, as a new slide's lines do (ao/deck parse.ts underBlocks), and the receipt says so.
+// before anything reads the file, as a new slide's lines do (ao/deck new-lines.ts underBlocks), and the receipt says so.
 import { startsBlock } from "@agentic-office/service/ao/deck";
 import type { Noted } from "./change.ts";
 import { knownOf, type DeckBase } from "./folder.ts";

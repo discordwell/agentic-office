@@ -30,7 +30,8 @@ export {
   type PieceHead,
 } from "./parse-line.ts";
 export { LEGEND_WORDS, legendWords } from "../../core/charts/index.ts";
-export { parseSlide, startsBlock } from "./parse.ts";
+export { namesPlace, startsBlock } from "./new-lines.ts";
+export { parseSlide } from "./parse.ts";
 export {
   cellText,
   oneLine,

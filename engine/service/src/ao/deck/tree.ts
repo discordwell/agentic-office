@@ -172,6 +172,15 @@ export interface SlideDoc {
   readonly strays: readonly Stray[];
   /** On a new slide's file, the anchors its piece lines carry that the deck does not have. */
   readonly foreign: readonly string[];
+  /** On a new slide's file, the lines read as a place of its layout whose name they do not write. */
+  readonly readAs: readonly ReadAs[];
+}
+
+/** A new slide's line read as its layout's one open place for words: `typed`, the name it writes, null for none. */
+export interface ReadAs {
+  readonly line: number;
+  readonly typed: string | null;
+  readonly place: string;
 }
 
 /**

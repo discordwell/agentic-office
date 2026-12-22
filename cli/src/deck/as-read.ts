@@ -1,12 +1,14 @@
 // The agent's files as a pass of a save reads them: each slide's file with its head line's anchor (heads.ts), its
 // blocks' lines under them (flush.ts), its pieces' facts on their lines (typed-facts.ts) and each anchor on one line
-// (repeats.ts). A save's later pass, which writes the copied slides' other lines (copies.ts) and what the lines of the
-// pieces it copied still ask (copy-lines.ts), reads those lines' files alone: a line of another file an earlier pass
-// did not write was answered there, so it stays as it is in the folder, and is neither sent again nor said twice.
+// (repeats.ts); a new slide's lines read as another place than they name are said (new-places.ts). A save's later pass,
+// which writes the copied slides' other lines (copies.ts) and what the lines of the pieces it copied still ask
+// (copy-lines.ts), reads those lines' files alone: a line of another file an earlier pass did not write was answered
+// there, so it stays as it is in the folder, and is neither sent again nor said twice.
 import type { Noted } from "./change.ts";
 import { flushed } from "./flush.ts";
 import type { DeckBase } from "./folder.ts";
 import { headed } from "./heads.ts";
+import { placesRead } from "./new-places.ts";
 import { onceEach, type CopiedCells } from "./repeats.ts";
 import { factsOnLines } from "./typed-facts.ts";
 
@@ -40,7 +42,7 @@ export function asRead(
   const refused = new Map([...heads.refused].filter(([f]) => mine.has(f) && !others.some(([o]) => o === f)));
   return {
     mine,
-    noted: [...heads.noted, ...lines.noted, ...facts.noted, ...read.noted].filter(
+    noted: [...heads.noted, ...lines.noted, ...facts.noted, ...placesRead(base, facts.files), ...read.noted].filter(
       (n) => only === null || only.has(n.at.file),
     ),
     refused,

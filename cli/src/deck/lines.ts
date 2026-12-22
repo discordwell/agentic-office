@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Paths } from "@agentic-office/host/state";
-import { startsBlock } from "@agentic-office/service/ao/deck";
+import { namesPlace, startsBlock } from "@agentic-office/service/ao/deck";
 import { workingLine } from "../working.ts";
 import type { At, Change } from "./change.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
@@ -86,7 +86,7 @@ export function openedLines(p: Paths, layout: Layout): string[] {
 }
 
 /**
- * A new slide's run of lines re-formed for the slide its add made, as the parser read it (parse.ts underBlocks): a
+ * A new slide's run of lines re-formed for the slide its add made, as the parser read it (new-lines.ts underBlocks): a
  * placeholder's line that starts a block (`content: pieces · row`) is that block's line; a line written at the left
  * edge that starts no block, and every line after it up to one that does, goes one level in.
  */
@@ -94,7 +94,7 @@ function asMade(run: readonly string[], places: ReadonlySet<string>): string[] {
   let under = false;
   return run.map((l, i) => {
     const left = /^\S/u.test(l);
-    if (i === 0 || (left && startsBlock(l, places))) {
+    if (i === 0 || (left && (startsBlock(l, places) || namesPlace(l)))) {
       under = false;
       return /^[A-Za-z][\w ]*: ((?:pieces|chart)\b.*)$/u.exec(l)?.[1] ?? l;
     }

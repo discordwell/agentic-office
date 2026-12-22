@@ -5,7 +5,6 @@ import type { ChartStack } from "@agentic-office/types";
 import {
   AXIS_KEY,
   FORMAT_KEY,
-  holdsBox,
   lineTail,
   noBoxWhy,
   pieceHeadOf,
@@ -17,6 +16,7 @@ import {
   wordsIn,
 } from "./parse-line.ts";
 import { boxLines, draftPara, noteLines, type DraftPara } from "./marks.ts";
+import { underBlocks, type Line } from "./new-lines.ts";
 import { allPieces } from "./tree.ts";
 import type {
   ChartNode,
@@ -29,12 +29,6 @@ import type {
   SlideDoc,
   Stray,
 } from "./tree.ts";
-
-interface Line {
-  readonly n: number;
-  readonly depth: number;
-  readonly s: string;
-}
 
 const ANCHORED = /^\{([a-z0-9]+)\}(?: (.*))?$/u;
 /** A table row's line: `| words | words |`. */
@@ -296,39 +290,6 @@ function notesOf(block: readonly Line[], known: Known): SlideDoc["notes"] {
   return { anchor, paras };
 }
 
-/** A line of a slide's date, footer or number with no box, facts on it or none, which no layout's list of placeholders names. */
-const FOOT = /^(?:date|footer|slide number)(?: *(?::|$)| · (?:text \d|words \S+ on ))/u;
-
-/**
- * Whether a line at the left edge starts a block of a new slide: a piece, a new piece, notes, or a placeholder, its
- * layout's or another layout's, which the slide then refuses by name rather than take as words of the block above.
- */
-export function startsBlock(s: string, places: ReadonlySet<string>): boolean {
-  // A line that gives a box is a piece's line, never words of the block above: a copied date or footer line is one.
-  if (/^[{#]|^(?:text box|table|chart|picture|pieces|notes)\b/u.test(s) || FOOT.test(s) || holdsBox(s)) return true;
-  // A placeholder's name, then its line's colon or its first fact: `content: `, `content · text 18 pt:`.
-  const name = /^([A-Za-z][\w ]*?)(?::| · )/u.exec(s)?.[1];
-  return name !== undefined && places.has(name);
-}
-
-/**
- * A new slide's lines with a list, items or notes written at the left edge under the block above them: each such line
- * and the lines after it go one level in, up to the next line that starts a block.
- */
-function underBlocks(lines: readonly Line[], places: ReadonlySet<string>): Line[] {
-  let shift = 0;
-  let open = false;
-  return lines.map((l) => {
-    if (l.depth === 0 && startsBlock(l.s, places)) {
-      shift = 0;
-      open = true;
-      return l;
-    }
-    if (l.depth === 0 && open) shift = 1;
-    return shift === 0 ? l : { ...l, depth: l.depth + shift };
-  });
-}
-
 /**
  * The lines of a piece and its members whose box is none: a new piece's whole, which then is not read as one; a line of
  * the deck's own alone, whose piece stays where it is.
@@ -348,8 +309,8 @@ export function parseSlide(
   const lines = linesOf(text);
   const head = lines[0]?.s.startsWith("#") === true ? headOf(lines[0].s) : null;
   const rest = head === null ? lines : lines.slice(1);
-  const places = new Set(Object.values(layouts).flat());
-  const body = head?.anchor == null ? underBlocks(rest, places) : rest;
+  const isNew = head?.anchor == null;
+  const { lines: body, readAs } = isNew ? underBlocks(rest, head?.layout ?? "", layouts) : { lines: rest, readAs: [] };
   const pieces: PieceNode[] = [];
   const strays: Stray[] = [];
   const flags: FlagNode[] = [];
@@ -388,14 +349,14 @@ export function parseSlide(
         });
       else {
         const piece = pieceOf(block, known);
-        const isNew = m === null || head?.anchor == null;
-        strays.push(...badBoxes(piece, isNew));
-        if (isNew && piece.badBox !== null) continue;
+        const added = m === null || isNew;
+        strays.push(...badBoxes(piece, added));
+        if (added && piece.badBox !== null) continue;
         if (!mine) foreign.push(m?.[1] ?? "");
         pieces.push(piece);
         last = block;
       }
     }
   }
-  return { head, pieces, notes, flags, strays, foreign };
+  return { head, pieces, notes, flags, strays, foreign, readAs };
 }
