@@ -1,6 +1,7 @@
 // A piece or a paragraph whose line is still in the slide's file, but where none is read, two spaces in under no piece,
 // joined to the end of the line above or behind a dash, stays in the deck: the line is refused, and nothing is deleted,
 // the piece a line of words is of neither, where its own line is gone, nor what stands under a new line that is refused.
+// A chart's lines, which have no anchors, stay the chart's under another piece's line.
 import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
 import { ao, slidePath } from "./testing/deck-folder.ts";
@@ -46,4 +47,14 @@ it.each<[string, (text: string) => string]>([
   // The folder as that save left it asks no more.
   await ao("save", file);
   expect(WORDS.filter((w) => !slideXml(file, 2).includes(w))).toEqual([]);
+});
+
+it("keeps a chart's lines the chart's where a picture's line is put in among them", async () => {
+  const chart = ["chart column · x 1.00 y 2.00 w 6.00 h 3.50", "  categories: May · June", '  series "Hazel": 3 · 5', '  series "Thorn": 2 · 4', "  alt: Yards cut"];
+  const { file } = await newDeck(['# slide · layout "Title Only"', "title: Hedges", ...chart].join("\n"));
+  const path = slidePath(file, 2);
+  const typed = readFileSync(path, "utf8");
+  writeFileSync(path, typed.replace(/^(?= *series "Thorn")/mu, "picture · x 8.00 y 2.00 w 3.00 h 2.00: lane.png\n"));
+  const s = await ao("save", file);
+  expect(readFileSync(path, "utf8"), s.text).toContain(typed.slice(typed.indexOf(" chart, "), typed.indexOf("  alt: Yards cut")));
 });
