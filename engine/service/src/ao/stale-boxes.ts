@@ -1,12 +1,12 @@
 // Words a save replaced (replaced-words.ts) that still stand in a text box or a block content control, whose words a
-// line shows and a save keeps: a name changed all through the body goes out on the cover as it was, and the receipt
-// names the line that holds it.
+// line shows: a name changed all through the body goes out on the cover as it was, and the receipt names the line that
+// holds it, and whether a save changes the words there (folder/docx/diff/box-lines.ts) or keeps them.
 import type { SaveReport } from "@agentic-office/contracts/folder";
 import { holds, wordsTaken } from "./replaced-words.ts";
 
 /** An object on a line with its words in quotes (render/lines.ts). */
 const WITH_WORDS =
-  /⟦(text box|block content control)(?: "[^⟦⟧]*?")?: ("[^⟦⟧]*") · kept as is⟧/gu;
+  /⟦(text box|block content control)(?: "[^⟦⟧]*?")?: ("[^⟦⟧]*")( · kept as is)?⟧/gu;
 /** The most lines one word is named on, the rest counted. */
 const NAMED = 12;
 
@@ -15,6 +15,7 @@ interface Held {
   readonly path: string;
   readonly line: number;
   readonly words: string;
+  readonly kept: boolean;
 }
 
 function heldIn(files: ReadonlyMap<string, string>): Held[] {
@@ -26,6 +27,7 @@ function heldIn(files: ReadonlyMap<string, string>): Held[] {
             path,
             line: k + 1,
             words: m[2] ?? "",
+            kept: m[3] !== undefined,
           })),
         )
       : [],
@@ -66,9 +68,21 @@ export function staleBoxes(
   }
   return [...taken].flatMap(([words, from]) => {
     const still = held.filter((h) => holds(h.words, words));
-    if (still.length === 0) return [];
+    const said = (those: readonly Held[], then: string): string[] =>
+      those.length === 0
+        ? []
+        : [
+            `"${words}", which this save replaced in ${listed(from)}, still stands in ${placesOf(those)}: ${then}`,
+          ];
     return [
-      `"${words}", which this save replaced in ${listed(from)}, still stands in ${placesOf(still)}: a save keeps the words there as they are, so say in your reply that they are changed in Word.`,
+      ...said(
+        still.filter((h) => !h.kept),
+        "change it in the quotes there and save, unless it is to stay.",
+      ),
+      ...said(
+        still.filter((h) => h.kept),
+        "a save keeps the words there as they are, so say in your reply that they are changed in Word.",
+      ),
     ];
   });
 }

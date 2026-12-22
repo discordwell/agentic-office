@@ -19,6 +19,7 @@ import {
   type PartMaker,
   type Run,
 } from "./cell-new.ts";
+import { cellBoxes } from "./box-lines.ts";
 import { byHand, itemRuns, numberedParts, withNumber } from "./cell-numbers.ts";
 import { turnedParts } from "./cell-turned.ts";
 import type { CellPart, Collect } from "./collect.ts";
@@ -266,12 +267,14 @@ function readCell(p: CellPlace, pairs: readonly Pair[], out: Collect): ReadCell 
  * place as it can be written; and where each of the agent's paragraphs went, which a comment on its words follows.
  */
 export function diffCell(
-  p: CellPlace,
+  place: CellPlace,
   out: Collect,
   refused: Refusal[],
   newPart: PartMaker,
 ): { readonly parts: Part[]; readonly heads: PartHead[]; readonly placed: (CellPart | null)[] } {
-  const key = out.key(p.at);
+  const key = out.key(place.at);
+  const boxes = place.ctx.expressible.has("set_box");
+  const p = boxes ? { ...place, now: cellBoxes(place, key, out, refused) } : place;
   const parts: Part[] = [];
   const heads: PartHead[] = [];
   const placed: (CellPart | null)[] = p.now.map(() => null);

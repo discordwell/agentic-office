@@ -149,6 +149,7 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
   set_custom_xml: (op) => [op.op, op.namespace, op.key, op.value],
   set_check: (op) => [op.op, op.anchor, op.box, op.checked],
   set_equation: (op) => [op.op, op.anchor, op.equation, op.text],
+  set_box: (op) => [op.op, op.anchor, op.words.map((w) => [w.paragraph, w.was, w.text])],
   update_toc: (op) => [op.op, op.pages?.map((p) => [p.anchor, p.page]) ?? null],
   set_properties: (op) => [
     op.op,

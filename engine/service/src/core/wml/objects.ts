@@ -28,7 +28,7 @@ export function descendant(n: Named, i: number, name: string): number {
  * The elements named `name` inside element i, in order, but those inside another of them, and those of a form of an
  * mc:AlternateContent that is passed over (names.ts otherForm).
  */
-function outermost(n: Named, i: number, name: string): number[] {
+export function outermost(n: Named, i: number, name: string): number[] {
   const end = n.t.kind[i] === TOKEN.start ? (n.t.pair[i] ?? i) : i;
   const out: number[] = [];
   for (let j = i + 1; j < end; j++) {

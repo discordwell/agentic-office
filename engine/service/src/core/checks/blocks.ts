@@ -12,6 +12,7 @@ import type {
 import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.ts";
 import { keyedNotes } from "../anchors/note-names.ts";
 import { compareDocs } from "../compare/compare.ts";
+import { shownText } from "../projection/box-words.ts";
 import type { ViewBlock, ViewBody } from "../projection/model.ts";
 import type { RawPending } from "../projection/present.ts";
 import { viewOf } from "../projection/view.ts";
@@ -118,7 +119,7 @@ function shownOf(bound: BoundDoc): (readonly Shown[])[] {
         anchor: s.anchors[i] ?? ("" as AnchorId),
         scope: b.scope,
         kind: b.kind,
-        text: body.k === "text" ? body.text : "",
+        text: shownText(body),
         pending: pendingOf(body, s.story.blocks, i),
         place: b.place,
       };

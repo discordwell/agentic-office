@@ -24,6 +24,13 @@ export function editabilityOf(
   return part !== null && parts.includes(part) ? { edit: false, why: "protected_part" } : e;
 }
 
+/**
+ * Whether the document or the policy closes the words of the story's text boxes. A letterhead's lock leaves them open:
+ * its box is the words it shows.
+ */
+export const shutBox = (story: StoryView, parts: readonly ProtectedPart[]): boolean =>
+  story.lock === "restricted_editing" || !editabilityOf({ edit: true }, story.scope, parts).edit;
+
 export function viewParts(view: ViewContext): readonly ProtectedPart[] {
   return view.policy.protectedParts(view.file);
 }

@@ -1,5 +1,6 @@
 // A line whose kind is not its block's: a fixed line changed, or a row written as text.
 import type { Anchored, BaseEntry } from "./base.ts";
+import { boxRead } from "./box-lines.ts";
 import { lineText } from "./line.ts";
 import { readOnly, rowLineSaid, tableShape } from "./problems.ts";
 import { tableInstead, tableTag, takesTag, type Given } from "./table-tag.ts";
@@ -12,7 +13,7 @@ export const rowFromLine = (b: BaseEntry, line: Anchored): boolean =>
 
 /** An object's line less the words of its own it shows (render/lines.ts): the line's older form, which asks nothing. */
 export const withoutWords = (raw: string): string =>
-  raw.replace(/: ".*" · kept as is⟧$/su, " · kept as is⟧");
+  raw.replace(/: ".*"(?: · kept as is)?⟧$/su, " · kept as is⟧");
 
 /** Whether a fixed line reads as its block's own, a table's tag with the words a save takes there. */
 function sameFixed(was: string, now: string, given: Given | null): boolean {
@@ -29,6 +30,8 @@ export function kindProblem(
   if (fixedKinds.has(b.block.kind)) {
     const was = b.line.kind === "fixed" ? b.line : null;
     if (line.kind === "fixed" && sameFixed(was?.raw ?? "", line.raw, given)) return null;
+    const box = line.kind === "fixed" ? boxRead(b.block, was?.raw ?? "", line.raw) : null;
+    if (box !== null) return "refused" in box ? box.refused : null;
     const held = b.block.kind === "opaque" && b.block.words !== undefined;
     // Where the line shows its section's page setup in [ ], the setup changes there.
     const shown = was?.meta !== undefined;

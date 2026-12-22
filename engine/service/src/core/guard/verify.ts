@@ -10,6 +10,7 @@ import { keyedNotes } from "../anchors/note-names.ts";
 import { commentDiffs } from "./comments.ts";
 import { formatProblem } from "./format.ts";
 import { widthDiffs } from "./widths.ts";
+import { shownText } from "../projection/box-words.ts";
 import type { ViewBlock } from "../projection/model.ts";
 import { viewOf } from "../projection/view.ts";
 import type { StyleSheet } from "../styles/index.ts";
@@ -59,7 +60,7 @@ export function signature(b: ViewBlock, loose = false): string {
   }
 }
 
-const textOf = (b: ViewBlock): string => (b.body.k === "text" ? b.body.text : "");
+const textOf = (b: ViewBlock): string => shownText(b.body);
 
 function blocksOf(bound: BoundDoc): Map<AnchorId, ViewBlock> {
   const out = new Map<AnchorId, ViewBlock>();

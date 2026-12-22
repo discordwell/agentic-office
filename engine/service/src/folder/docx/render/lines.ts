@@ -209,7 +209,7 @@ const boxQuotes = (words: readonly string[]): string =>
     .map((w) => `"${w.replace(/⟦/gu, "[").replace(/⟧/gu, "]").replace(/[\r\n\t]+/gu, " ")}"`)
     .join(" · ");
 
-/** An object's line: what it is, a text box with its words, and that a save keeps it. */
+/** An object's line: what it is, its words, and that a save keeps it, but a text box's whose words a save changes. */
 function opaqueWords(o: OpaqueBlock): string {
   const alt =
     o.altText === "present"
@@ -218,7 +218,7 @@ function opaqueWords(o: OpaqueBlock): string {
         ? " · no alt text"
         : "";
   const words = o.words === undefined ? "" : `: ${boxQuotes(o.words)}`;
-  return `⟦${o.description}${words}${alt} · kept as is⟧`;
+  return `⟦${o.description}${words}${alt}${o.plain === undefined ? " · kept as is" : ""}⟧`;
 }
 
 /** A fixed line's content: a table's head, an opaque unit or a section break, read only. */

@@ -230,6 +230,8 @@ function opWords(op: DocOp, receipt: Applied | undefined, style?: string): strin
   if (op.op === "fill_slot") return `form field filled: "${op.text ?? ""}"`;
   if (op.op === "set_check") return `check box ${op.box} ${op.checked ? "ticked" : "cleared"}`;
   if (op.op === "set_equation") return `equation ${op.equation} written: ${op.text}`;
+  if (op.op === "set_box")
+    return `text box: ${op.words.map((w) => (w.text === "" ? `"${w.was}" taken out` : `"${w.was}" now "${w.text}"`)).join(" · ")}`;
   if (op.op === "set_properties") return propertiesWords(op);
   if (op.op === "set_section") return sectionWords(op);
   if (op.op === "insert_note") return noteWords(op);

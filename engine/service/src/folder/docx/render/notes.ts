@@ -102,8 +102,8 @@ export const drawnParts = (
 ): ProjectedBlock[] => blocks.filter((b) => isHeaderFooter(b.scope) && placement.has(b.scope));
 
 /**
- * header-footer.md, read only when no header or footer text may be edited: the document restricts editing, or a
- * policy protects them. A letterhead's line in an editable file is refused by the save, as in the body.
+ * header-footer.md, read only when no header or footer text may be edited, nor a text box's words: the document
+ * restricts editing, or a policy protects them. A letterhead's line in an editable file is refused by the save, as in the body.
  */
 export function renderHeaderFooter(
   blocks: readonly ProjectedBlock[],
@@ -111,7 +111,9 @@ export function renderHeaderFooter(
   ctx: LineContext,
 ): Rendered & { readonly editable: boolean } {
   const parts = drawnParts(blocks, placement);
-  const editable = parts.some((b) => "text" in b && b.editable.edit);
+  const open = (b: ProjectedBlock): boolean =>
+    "text" in b ? b.editable.edit : b.kind === "opaque" && b.plain !== undefined;
+  const editable = parts.some(open);
   const lines = editable ? [] : ["Headers and footers · read only: protected in this document"];
   const at = new Map<AnchorId, LineAt>();
   const listed = rowKeys(parts);

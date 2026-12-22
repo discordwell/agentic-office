@@ -153,6 +153,9 @@ function dateLines(facts: ReadmeFacts): string[] {
 /** How a check box is ticked, told when a save can tick one and the document holds one. */
 const BOX =
   "A check box is ⟦check box ☐⟧, ticked ⟦check box ☒⟧: write the other sign in it to tick or clear it.";
+/** Told where a line shows a text box whose words a save can change (diff/box-lines.ts). */
+const TEXT_BOX =
+  'A ⟦text box: "…" · "…"⟧ quotes a paragraph of the box in each pair of quotes: change the words there.';
 /** Told where a line shows an equation in its linear form (core/wml/math.ts), which a new one is written in. */
 const EQUATION =
   "An equation is ⟦equation …⟧ in Word's linear form, as (a)/(b), x_(i+1), √(x): change it there, or write a new one in that form, alone on its line or among words.";
@@ -424,6 +427,9 @@ export function renderReadme(facts: ReadmeFacts): string {
       : []),
     ...dateLines(facts),
     ...(facts.expressible.has("set_check") && boxes(facts.blocks) > 0 ? [BOX] : []),
+    ...(facts.expressible.has("set_box") && facts.blocks.some((b) => b.kind === "opaque" && b.plain !== undefined)
+      ? [TEXT_BOX]
+      : []),
     ...(facts.expressible.has("set_equation") && equations(facts.blocks, true) > 0
       ? [EQUATION]
       : []),

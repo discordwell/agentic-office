@@ -17,8 +17,9 @@ import { bindAnchors } from "../anchors/bind.ts";
 import { keyedNotes } from "../anchors/note-names.ts";
 import { signature } from "../guard/verify.ts";
 import { packageParts } from "../opc/index.ts";
+import { isTextBox, shownText } from "../projection/box-words.ts";
 import type { StoryView, ViewBlock } from "../projection/model.ts";
-import { applyParts, editabilityOf, storyPart } from "../projection/policy.ts";
+import { applyParts, editabilityOf, shutBox, storyPart } from "../projection/policy.ts";
 import { viewOf } from "../projection/view.ts";
 import { registryOf, type Registry } from "../revisions/registry/index.ts";
 import { decideRevisions } from "../revisions/write/review.ts";
@@ -98,8 +99,10 @@ function refusalFor(
     const b = blockOf(bound, e.anchor);
     if (e.shape !== null)
       return { code: "unsafe_revision_shape", anchor: e.anchor, shape: e.shape, rev: e.key };
-    // A section break's own line is structural, which is no reason to keep its page setup from a decision.
+    // A section break's own line is structural, which is no reason to keep its page setup from a decision; and a
+    // letterhead's lock leaves the words of its text boxes open, as to an edit (constructs/box.ts).
     if (b === null || (e.kind === "section_format" && !protectedSection(e, parts))) continue;
+    if (isTextBox(b.block.body) && !shutBox(b.story, parts)) continue;
     const editable = editabilityOf(b.block.editable, b.block.scope, parts);
     const why = editable.edit ? null : editable.why;
     if (why === "read_only_scope")
@@ -127,7 +130,7 @@ function blocks(bound: BoundDoc): Map<AnchorId, { block: ViewBlock; prev: Anchor
   return out;
 }
 
-const textOf = (b: ViewBlock): string => (b.body.k === "text" ? b.body.text : "");
+const textOf = (b: ViewBlock): string => shownText(b.body);
 
 /**
  * What a review did to the blocks a reader sees, as the effect the guard checks. A note it takes out or brings back

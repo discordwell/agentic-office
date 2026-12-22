@@ -98,12 +98,20 @@ function bare(n: Named, el: number): boolean {
   );
 }
 
+/** A text box's blocks as a story's print: a tracked edit splits its runs too, and Reject leaves them split. */
+function boxed(n: Named, content: number): string {
+  const prints: Print[] = [];
+  blocks(n, content, prints, new Set(), false, new Set());
+  return prints.map((p) => `<${p.what}>${p.text}</${p.what}>`).join("");
+}
+
 /** An element with its attributes sorted and its children, canonical; text content kept as it is. Empty properties
  * elements are left out. */
 export function canonical(n: Named, el: number, skip: ReadonlySet<string> = new Set()): string {
   const name = n.name[el] ?? "";
   const attrs = attributes(n, el);
   if (n.t.kind[el] === TOKEN.empty) return `<${name} ${attrs}/>`;
+  if (name === "w:txbxContent") return `<${name}>${boxed(n, el)}</${name}>`;
   const kids = children(n, el).filter(
     (c) => !skip.has(n.name[c] ?? "") && !(CONTAINERS.has(n.name[c] ?? "") && bare(n, c)),
   );

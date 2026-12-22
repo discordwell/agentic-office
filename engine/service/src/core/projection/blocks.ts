@@ -16,7 +16,7 @@ import { wordsDigest, type CommentInfo, type WDoc } from "../wml/index.ts";
 import { struckRanges } from "../comments/visible.ts";
 import type { LeftOutRow, ViewText } from "./model.ts";
 import type { RawPending } from "./present.ts";
-import { editabilityOf } from "./policy.ts";
+import { editabilityOf, shutBox } from "./policy.ts";
 import { present } from "./present.ts";
 
 const commentTexts = new WeakMap<WDoc, Map<string, string>>();
@@ -237,6 +237,7 @@ export function projectedBlock(
         description: body.description,
         altText: body.altText,
         ...(body.words === undefined ? {} : { words: body.words }),
+        ...(body.plain === undefined || shutBox(bs.story, parts) ? {} : { plain: body.plain }),
       };
     case "section_mark":
       return { ...base, kind: "section_mark", facts: body.facts };

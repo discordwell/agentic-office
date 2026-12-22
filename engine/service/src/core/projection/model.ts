@@ -86,6 +86,8 @@ export type ViewBody =
       readonly altText: "present" | "absent" | "n/a";
       /** A text box's words, a paragraph each (box-words.ts). */
       readonly words?: readonly string[];
+      /** Which of a text box's words, from 0, a save can change by its line. */
+      readonly plain?: readonly number[];
       /** A block content control's paragraphs, in reading order, which a table of contents collects. */
       readonly held?: readonly HeldText[];
     }

@@ -172,6 +172,8 @@ export interface OpaqueBlock extends BlockBase {
   readonly altText: "present" | "absent" | "n/a";
   /** A text box's words, a paragraph each, in reading order. */
   readonly words?: readonly string[];
+  /** Which of a text box's words, from 0, a save can change by its line: those of paragraphs of text alone. */
+  readonly plain?: readonly number[];
   /** The changes pending inside it, where the folder lists them under its line. */
   readonly pending?: readonly PendingChange[];
 }
@@ -402,6 +404,7 @@ export const OpaqueBlockSchema: Schema<OpaqueBlock> = z.strictObject({
   description: z.string(),
   altText: z.enum(["present", "absent", "n/a"]),
   words: opt(z.array(z.string())),
+  plain: opt(z.array(z.number().int().min(0))),
   pending: opt(z.array(PendingChangeSchema)),
 });
 export const SectionMarkSchema: Schema<SectionMark> = z.strictObject({

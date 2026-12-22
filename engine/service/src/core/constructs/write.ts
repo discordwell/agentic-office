@@ -13,6 +13,7 @@ import type { ConstructState } from "./host.ts";
 import type { ConstructPlan } from "./resolve.ts";
 import { writeBookmark } from "./write-bookmark.ts";
 import { writeEntries } from "./write-entries.ts";
+import { writeBox } from "./write-box.ts";
 import { writeCheck } from "./write-check.ts";
 import { writeEquation } from "./write-equation.ts";
 import { writeFill } from "./write-fill.ts";
@@ -61,6 +62,7 @@ export function writeConstructs(
     else if (plan.k === "fill") writeFill(s, plan);
     else if (plan.k === "check") writeCheck(s, plan);
     else if (plan.k === "equation") writeEquation(s, plan);
+    else if (plan.k === "box") writeBox(s, plan);
     else if (plan.k === "properties") writeProperties(s, plan);
     else entries.push(plan);
     perOp.set(plan.op, host.ids.keys.slice(before));
