@@ -218,6 +218,8 @@ export interface Problem {
   readonly cell?: { readonly at: string; readonly after: number };
   /** Every line of the file's sheet waits, those of format.md and charts.md too: the folder keeps them as written. */
   readonly waits?: true;
+  /** The agent took the sheet out of book.md, and it stays: a heading of it the agent took out too is laid out again. */
+  readonly going?: true;
 }
 
 /** A new line's cell or note, or a formula that names new lines, which goes once the insert has made them. */

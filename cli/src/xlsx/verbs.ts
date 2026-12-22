@@ -63,6 +63,7 @@ import { bookUntrue } from "./left-untrue.ts";
 import type { Folders } from "./lines-now.ts";
 import type { WorkbookLayout } from "./layout.ts";
 import { bookOpened } from "./lines.ts";
+import { linesUnread } from "./going.ts";
 import { goneSheets } from "./gone.ts";
 import { marksSaid } from "./marks-said.ts";
 import { namedInText } from "./named-in-text.ts";
@@ -211,7 +212,7 @@ async function saved(
       ? { sent: NOTHING, waiting: [], cut: NONE_CUT, after: now, rules: [] }
       : await turned(turn, collected.edits, collected.problems);
   if (before !== null) oneUndo(p, before.base.version);
-  const read = [...problems, ...t.waiting];
+  const read = [...problems, ...t.waiting, ...linesUnread(collected.edits, t.sent, now.layout, text)];
   const last = await sortsLast(turn, t, collected.sorts, read);
   if (last.after !== t.after) oneUndo(p, s.first.version);
   const notes = [...rows, ...collected.notes, ...t.rules];

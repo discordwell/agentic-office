@@ -143,9 +143,11 @@ export function keptLines(
     lost.set(path, new Set([...keep, ...waiting].filter((l) => !kept.has(l) && !sorts.has(l))));
   }
   const names = [...before.sheets].flatMap(([path, s]) => (waits.includes(sheets(path).path) ? [s.name] : []));
+  const going = new Set(problems.flatMap((x) => (x.going === true ? [before.sheets.get(x.file)?.name ?? ""] : [])));
   for (const path of names.length === 0 ? [] : ["format.md", "charts.md"]) {
     const [laid, now] = [out.get(path) ?? after.files.get(path)?.text, nowText(p, path)];
-    if (changed.includes(path) && laid !== undefined && now !== null) out.set(path, keptSections(laid, now, names, named));
+    if (changed.includes(path) && laid !== undefined && now !== null)
+      out.set(path, keptSections(laid, now, names.filter((s) => !going.has(s) || now.includes(`## ${s}\n`)), named));
   }
   return { files: out, lost };
 }
