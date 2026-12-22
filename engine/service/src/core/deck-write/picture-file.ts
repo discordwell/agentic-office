@@ -106,8 +106,8 @@ export function cropXml(a: string, c: Crop): string {
 }
 
 export interface PictureXml {
-  /** Its p:cNvPr id, one below which is the number in its name, as PowerPoint names one. */
   readonly id: number;
+  readonly name: string;
   readonly alt: string;
   /** The relationship to its media part. */
   readonly rel: string;
@@ -122,7 +122,8 @@ export interface PictureXml {
   readonly spPr?: string;
 }
 
-export const pictureName = (id: number): string => `Picture ${id - 1}`;
+/** The name of an image file, by which its picture is told from the others, as a line of its own. */
+export const nameOfFile = (path: string): string => path.split(/[\\/]/u).at(-1)?.replace(/\s+/gu, " ").trim() ?? path;
 
 export function pictureXml(
   { p, a, r }: { readonly p: string; readonly a: string; readonly r: string },
@@ -136,7 +137,7 @@ export function pictureXml(
     `<${p}:spPr><${a}:xfrm><${a}:off x="${box.x}" y="${box.y}"/><${a}:ext cx="${box.w}" cy="${box.h}"/></${a}:xfrm>` +
       `<${a}:prstGeom prst="rect"><${a}:avLst/></${a}:prstGeom></${p}:spPr>`;
   return (
-    `<${p}:pic><${p}:nvPicPr><${p}:cNvPr id="${x.id}" name="${pictureName(x.id)}" descr="${escapeAttribute(x.alt)}"/>` +
+    `<${p}:pic><${p}:nvPicPr><${p}:cNvPr id="${x.id}" name="${escapeAttribute(x.name)}" descr="${escapeAttribute(x.alt)}"/>` +
     `<${p}:cNvPicPr><${a}:picLocks noChangeAspect="1"/></${p}:cNvPicPr><${p}:nvPr${x.userDrawn === true ? ' userDrawn="1"' : ""}>${phXml}</${p}:nvPr></${p}:nvPicPr>` +
     `<${p}:blipFill><${a}:blip ${r}:embed="${x.rel}"/>${x.crop == null ? "" : cropXml(`${a}:`, x.crop)}<${a}:stretch><${a}:fillRect/></${a}:stretch></${p}:blipFill>` +
     `${spPr}</${p}:pic>`

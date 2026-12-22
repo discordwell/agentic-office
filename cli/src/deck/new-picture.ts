@@ -5,6 +5,7 @@ import { centredSaid } from "./centred.ts";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
 import { newCrop } from "./diff-crop.ts";
 import { isMeasured, kindOf } from "./facts.ts";
+import { fileInName, newName } from "./new-image.ts";
 import { newLink, pieceKey } from "./new-piece.ts";
 import { clausesOf } from "./stray.ts";
 
@@ -25,7 +26,8 @@ export function pictureChange(
   box: Record<string, number> | null,
   problems: Problem[],
 ): Change[] {
-  const image = (p.text ?? "").trim();
+  const image = (p.text ?? "").trim() || (fileInName(p) ?? "");
+  const name = newName(p);
   if (box === null || image === "") {
     problems.push({
       at,
@@ -55,7 +57,7 @@ export function pictureChange(
     at,
     `a picture added from ${image}${centredSaid(p.box)}`,
     "deck.picture",
-    { slide: c.slide, image, alt, at: box, ...cut },
+    { slide: c.slide, image, ...(name === null ? {} : { name }), alt, at: box, ...cut },
     [c.slide],
     c.slide,
     c.after,

@@ -10,6 +10,7 @@ import {
   fitted,
   imageFile,
   mediaFor,
+  nameOfFile,
   picturePrefixes,
   pictureXml,
 } from "../../deck-write/picture-file.ts";
@@ -66,7 +67,7 @@ export function addMasterPicture(
     if (prefixes === null) return fault(`prefixes of ${m.part}`);
     const rel = plan.relate(m.part, relType("image"), { part: media });
     const at = frontOf(t);
-    const picture = { id: topShapeId(t, kid(t, t.root, "cSld", P)) + 1, alt: op.alt, rel, box, ph: null, userDrawn: true as const };
+    const picture = { id: topShapeId(t, kid(t, t.root, "cSld", P)) + 1, name: nameOfFile(img.name), alt: op.alt, rel, box, ph: null, userDrawn: true as const };
     plan.splice(m.part, { from: at, to: at, text: pictureXml(prefixes, picture) });
   }
   const s = chain.step(plan);

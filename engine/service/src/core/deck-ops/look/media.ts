@@ -27,7 +27,8 @@ function formatOf(b: Uint8Array): { ext: string; type: string } | null {
   return null;
 }
 
-const sha = (b: Uint8Array): string => digest("sha256", b).slice("sha256:".length);
+/** An image's bytes as the digest it is known by. */
+export const sha = (b: Uint8Array): string => digest("sha256", b).slice("sha256:".length);
 
 function existing(w: LookWork, hash: string): PartName | null {
   for (const p of packageParts(w.state.doc)) {

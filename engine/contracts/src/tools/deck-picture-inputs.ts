@@ -48,6 +48,10 @@ export interface DeckPictureInput {
     readonly anchor: string;
     readonly expect: string;
     readonly image?: string;
+    /** The picture of the deck whose image it takes. */
+    readonly from?: string;
+    /** Its name in the file. */
+    readonly name?: string;
     readonly alt?: string;
     readonly altTitle?: string;
     readonly link?: string;
@@ -59,6 +63,8 @@ export interface DeckPictureInput {
   readonly add?: readonly {
     readonly slide: string;
     readonly image: string;
+    /** Its name in the file, the image file's where none is sent. */
+    readonly name?: string;
     readonly alt: string;
     readonly at?: PictureBox;
     /** "fill": what overhangs the box `at`, which the picture then fills. */
@@ -97,6 +103,8 @@ const note = opt(z.string());
 const pictureFields = {
   anchor: z.string(),
   image: opt(z.string()),
+  from: opt(z.string()),
+  name: opt(z.string()),
   alt: opt(z.string()),
   altTitle: opt(z.string()),
   link: opt(z.string()),
@@ -109,6 +117,7 @@ const pictureAdd = opt(
     z.strictObject({
       slide: z.string(),
       image: z.string(),
+      name: opt(z.string()),
       alt: z.string(),
       at: opt(box),
       crop: opt(z.union([z.literal("fill"), crop])),

@@ -299,6 +299,10 @@ export interface PictureOp {
     readonly anchor: AnchorId;
     readonly expect: string;
     readonly image: FileId | null;
+    /** With no image: the picture of the deck whose image it takes, as that stood before the save. */
+    readonly from?: AnchorId;
+    /** Its name in the file, which its line shows; absent keeps it. */
+    readonly name?: string;
     readonly fit: "fill" | "fit";
     /** "keep" keeps the old alt text. */
     readonly alt: string;
@@ -318,6 +322,8 @@ export interface AddPicture {
   /** A slide, or an empty picture or content placeholder of one, whose place it takes. */
   readonly anchor: AnchorId;
   readonly image: FileId;
+  /** Its name in the file; absent: the image file's. */
+  readonly name?: string;
   readonly alt: string;
   /** The box it is fitted into; null: the placeholder's or the content area. */
   readonly box: Box | null;

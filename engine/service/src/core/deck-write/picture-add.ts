@@ -11,7 +11,7 @@ import {
   fitted,
   imageFile,
   mediaFor,
-  pictureName,
+  nameOfFile,
   picturePrefixes,
   pictureXml,
 } from "./picture-file.ts";
@@ -80,7 +80,8 @@ export function planAddPicture(
   const crop = spPr !== null || op.crop === "fill" ? fillCrop(frame, img.px) : (op.crop ?? null);
   const box = fills ? frame : fitted(frame, crop === null ? img.px : shownOf(img.px, crop));
   const shapeId = w.shapeIds.next(part, t);
-  const xml = pictureXml(prefixes, { id: shapeId, alt: op.alt, rel, box, crop, ph, ...(spPr === null ? {} : { spPr }) });
+  const name = op.name ?? nameOfFile(img.name);
+  const xml = pictureXml(prefixes, { id: shapeId, name, alt: op.alt, rel, box, crop, ph, ...(spPr === null ? {} : { spPr }) });
   const anchor = w.mint(id);
   w.pieces.push({ op: id, slide: at.slide.slide, xml, anchor, paragraphs: [], id: shapeId });
   const slide = w.slideNumber(at.slide.slide);
@@ -92,7 +93,7 @@ export function planAddPicture(
     anchor,
     kind: "piece",
     slide,
-    label: `picture "${pictureName(shapeId)}"`,
+    label: `picture "${name}"`,
     from: null,
   });
   w.declare({ op: id, anchor, kind: "piece", text: null, box });

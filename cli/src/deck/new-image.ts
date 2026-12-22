@@ -1,36 +1,95 @@
-// Another image in a picture's place, asked by the picture's own line ended with a file: `{a1b2c3} picture "Pier" · x …
-// h 2.00: shelves.png`. The picture keeps its frame, its border, its order and its link. The image fills the frame,
-// cropped where its sides are in another proportion; a small one, a logo or an icon, is fitted whole.
+// Another image in a picture's place, asked by the picture's own line: ended with a file, `{a1b2c3} picture "Pier" · x …
+// h 2.00: shelves.png`, or named by another picture of the deck or by a file, `picture "shelves.png"` where it read
+// `picture "pier.png"`, so that two photos change places by their names. The picture keeps its frame, its border, its
+// order and its link. The image fills the frame, cropped where its sides are in another proportion; a small one, a logo
+// or an icon, is fitted whole.
 import { plainOf, type PieceNode, type SlideSize } from "@agentic-office/service/ao/deck";
 import { change, q, type At, type Change } from "./change.ts";
+import type { Source } from "./whole-copy.ts";
 
 /** The share of the slide under which a picture is a logo or an icon. */
 const SMALL = 0.04;
+const FILE = /\.(?:png|jpe?g|gif|bmp|tiff?|webp|heic|svg|emf|wmf)$/iu;
+/** A name PowerPoint or another program gave, which says nothing of the picture. */
+const GIVEN = /^(?:Picture|Image|Grafik|Bild) \d+$/u;
 
-/** The file the line of a picture that was there ends with; null for a line that names none, and for any other piece. */
-export function imageAsked(base: PieceNode, now: PieceNode): string | null {
+/** The name a picture's line gives in quotes; null for one that gives none, and for any other piece. */
+export const pictureNamed = (p: PieceNode): string | null => /(?:^| · )picture "(.+?)"(?= · |$)/u.exec(p.label)?.[1] ?? null;
+
+/** The name a new picture's line gives it; null for one a program gives, or none. */
+export const newName = (p: PieceNode): string | null => {
+  const name = pictureNamed(p);
+  return name === null || GIVEN.test(name) ? null : name;
+};
+
+/** The image file a picture's line names in its quotes; null where the name is none of a file. */
+export const fileInName = (p: PieceNode): string | null => {
+  const name = pictureNamed(p);
+  return name !== null && FILE.test(name) ? name : null;
+};
+
+export interface ImageCtx {
+  readonly slide: string;
+  readonly sources: readonly Source[];
+}
+
+/** The file a picture's line asks for in its place, or the picture of the deck whose image it asks for. */
+export type ImageAsked = { readonly image: string } | { readonly of: Source };
+
+/** What the line of a picture that was there asks for in its place; null for nothing, and for any other piece. */
+export function imageAsked(c: ImageCtx, base: PieceNode, now: PieceNode): ImageAsked | null {
+  if (!(/^picture\b/u.test(base.label) || pictureNamed(base) !== null) || base.text !== null) return null;
   const file = now.text?.trim() ?? "";
-  return /^picture\b/u.test(base.label) && base.text === null && file !== "" ? file : null;
+  if (file !== "") return { image: file };
+  const name = pictureNamed(now);
+  if (name === null || name === pictureNamed(base)) return null;
+  const held = c.sources.filter((s) => s.anchor !== base.anchor && pictureNamed(s.piece) === name);
+  // Programs name pictures afresh on every slide, "Picture 4": such a name is one of this slide's alone.
+  const of = held.find((s) => s.slide.anchor === c.slide) ?? (FILE.test(name) ? held[0] : undefined);
+  if (of !== undefined) return { of };
+  return FILE.test(name) ? { image: name } : null;
 }
 
 const small = (p: PieceNode, size: SlideSize | null): boolean =>
   p.box !== null && size !== null && p.box.w * p.box.h < SMALL * size.w * size.h;
 
-/** That change with the picture's alt text, the old one kept where the line under it still says it. */
+/** The name the picture has with its new image: the one its line gives it anew, else the file's where the old one said a file's or nothing. */
+function renamed(base: PieceNode, now: PieceNode, file: string): string | null {
+  const [was, is] = [pictureNamed(base), pictureNamed(now)];
+  if (is !== null && is !== was) return is;
+  return was === null || GIVEN.test(was) || FILE.test(was) ? (file.split(/[\\/]/u).at(-1) ?? file) : null;
+}
+
+/**
+ * That change with the picture's alt text: the old one kept where the line under it still says it, or, with the image
+ * of another picture of the deck, that one's.
+ */
 export function newImage(
   at: At,
   on: { readonly anchor: string; readonly expect: string; readonly slide: string; readonly size: SlideSize | null },
-  image: string,
+  asked: ImageAsked,
   base: PieceNode,
   now: PieceNode,
 ): Change {
-  const [was, is] = [base.alt?.text ?? "", now.alt?.text ?? ""];
   const { anchor, expect, slide, size } = on;
+  const was = base.alt?.text ?? "";
+  const typed = now.alt?.text ?? "";
+  const its = "of" in asked && typed === was ? (asked.of.piece.alt?.text ?? "") : "";
+  const is = its === "" ? typed : its;
+  const [image, what] =
+    "of" in asked
+      ? [{ from: asked.of.anchor }, `the image of ${pictureNamed(asked.of.piece) ?? ""} {${asked.of.anchor}}`]
+      : [{ image: asked.image }, asked.image];
+  const name = "of" in asked ? pictureNamed(now) : renamed(base, now, asked.image);
   const made = change(
     at,
-    `{${anchor}} picture: ${image} in its place${is === was ? "" : `, its alt text ${q(is)}`}`,
+    `{${anchor}} picture: ${what} in its place${is === was ? "" : `, its alt text ${q(is)}`}`,
     "deck.picture",
-    { anchor, expect, image, fit: small(base, size) ? "fit" : "fill", alt: is === was && was !== "" ? "keep" : plainOf(is) },
+    {
+      ...{ anchor, expect, ...image },
+      ...(name === null ? {} : { name }),
+      ...{ fit: small(base, size) ? "fit" : "fill", alt: is === was && was !== "" ? "keep" : plainOf(is) },
+    },
     [anchor],
     slide,
   );

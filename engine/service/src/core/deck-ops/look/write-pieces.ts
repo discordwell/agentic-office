@@ -154,7 +154,7 @@ export function pieceLinkXml(t: XmlTokens, el: number): string | null {
 /** p:cNvPr with the edit's id, name, alt text, its title and its link, or null when it sets none. */
 function cNvPrSplice(t: XmlTokens, el: number, e: PieceEdit): XmlSplice | null {
   const cNvPr = nonVisual(t, el);
-  if (cNvPr === undefined || [e.alt, e.altTitle, e.id, e.link].every((x) => x === undefined))
+  if (cNvPr === undefined || [e.alt, e.altTitle, e.id, e.link, e.name].every((x) => x === undefined))
     return null;
   let nv = readEl(t, cNvPr);
   if (e.id !== undefined) nv = withAttr(nv, "id", String(e.id), CNVPR_ATTRS);

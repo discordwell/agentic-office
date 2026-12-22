@@ -10,7 +10,7 @@ import {
 } from "@agentic-office/service/ao/deck";
 import { boxMove } from "./box-move.ts";
 import { afterWords, change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
-import { imageAsked, newImage } from "./new-image.ts";
+import { imageAsked, newImage, type ImageCtx } from "./new-image.ts";
 import { fillsPlace, pictureInPlace } from "./place-picture.ts";
 import { chartParas } from "./chart-strays.ts";
 import { factsAsked, nothingAsked, sameKind } from "./facts.ts";
@@ -37,9 +37,8 @@ import { putBacks } from "./put-back.ts";
 import type { CopiedCells } from "./repeats.ts";
 import type { UsualBack } from "./usual-colours.ts";
 
-export interface PieceCtx {
+export interface PieceCtx extends ImageCtx {
   readonly file: string;
-  readonly slide: string;
   /** Each piece's name in the file, by anchor: what an op's expect names it by. */
   readonly names: ReadonlyMap<string, string>;
   readonly paras: ReadonlyMap<string, ParaBase>;
@@ -127,13 +126,13 @@ function ownWords(
     });
     return [];
   }
-  if (now.text === null || (was === now.text && lead?.bulleted !== true)) return [];
   if (fillsPlace(base, now)) {
     const put = pictureInPlace(at, { anchor: a, slide: c.slide, after: null }, now, problems);
     return put === null ? [] : [put];
   }
-  const image = imageAsked(base, now);
+  const image = imageAsked(c, base, now);
   if (image !== null) return [newImage(at, { anchor: a, expect: c.names.get(a) ?? "", slide: c.slide, size: c.size }, image, base, now)];
+  if (now.text === null || (was === now.text && lead?.bulleted !== true)) return [];
   // A piece whose words are on lines under it, or that holds none, takes no words after its line's `: `.
   if (was === null) {
     const back =
@@ -237,7 +236,7 @@ function looks(
   const nowAlt = now.alt?.text ?? (base.alt === null ? null : "");
   const target = { anchor: a, expect: c.names.get(a) ?? "" };
   // The alt text of a new image goes with it.
-  if (nowAlt !== null && nowAlt !== (base.alt?.text ?? "") && imageAsked(base, now) === null && !fillsPlace(base, now))
+  if (nowAlt !== null && nowAlt !== (base.alt?.text ?? "") && imageAsked(c, base, now) === null && !fillsPlace(base, now))
     out.push(
       change(
         { file: c.file, line: now.alt?.line ?? at.line },

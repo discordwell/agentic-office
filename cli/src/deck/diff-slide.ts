@@ -373,7 +373,7 @@ export function slideChanges(
           ...arrowAsked({ ...c, pieces: mine.pieces }, b, n, problems),
           ...pieceChanges(c, b, { ...n, text: null }, problems),
         ];
-      problems.push(...labelWhys(c.file, b, n, to));
+      problems.push(...labelWhys(c, b, n, to));
       if (!typesNumber(n, b)) return pieceChanges(c, b, n, problems);
       problems.push({ at: { file: c.file, line: n.line, lines: blockLines([n]) }, why: FIELD_WHY });
       return pieceChanges(c, b, wordsKept(n, b), problems);

@@ -4,6 +4,7 @@
 // the lines under a table now have, are as asked.
 import { HIDES_MASTER, type HeadNode, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { q, type Problem } from "./change.ts";
+import { imageAsked, type ImageCtx } from "./new-image.ts";
 
 const partsOf = (label: string): string[] => label.split(" · ");
 
@@ -34,7 +35,7 @@ function labelWhy(base: PieceNode, now: PieceNode, to: LayoutNow): string | null
   const own = was.find((x) => /^(?:picture|group) "/u.test(x));
   if (own !== undefined && /^(?:picture|group)\b/u.test(is))
     return own.startsWith("picture")
-      ? `{${a}} is ${own}, a name in the file that no viewer sees: for what a screen reader says write its \`alt:\` line, and for another image in its place end this line with \`: photo.png\`, a file beside the deck`
+      ? `{${a}} is ${own}, a name in the file that no viewer sees: for what a screen reader says write its \`alt:\` line, and for another image in its place end this line with \`: photo.png\`, a file beside the deck, or give it another picture's name`
       : `{${a}} is ${own}, a name in the file that no viewer sees, and a save does not change it: write it back`;
   const [places, first] = [to.layouts[to.layout], was[0] ?? ""];
   // A layout theme.md does not list is named on the first line.
@@ -50,9 +51,9 @@ function labelWhy(base: PieceNode, now: PieceNode, to: LayoutNow): string | null
   return `${it}, and a save does not make it ${q(is)}: write ${q(first)} back, or delete this line and write a new piece's in its place`;
 }
 
-export function labelWhys(file: string, base: PieceNode, now: PieceNode, to: LayoutNow): Problem[] {
-  const why = labelWhy(base, now, to);
-  return why === null ? [] : [{ at: { file, line: now.line }, why }];
+export function labelWhys(c: ImageCtx & { readonly file: string }, base: PieceNode, now: PieceNode, to: LayoutNow): Problem[] {
+  const why = imageAsked(c, base, now) === null ? labelWhy(base, now, to) : null;
+  return why === null ? [] : [{ at: { file: c.file, line: now.line }, why }];
 }
 
 /** The file name that puts a slide at place `n` of the deck, for one that stands at `from`. */

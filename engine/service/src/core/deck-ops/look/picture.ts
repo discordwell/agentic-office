@@ -6,26 +6,30 @@
 // slide names it, and the old image when nothing reaches it. Alt text and a link alone are any piece's: a table's, a
 // chart's, a group's or a title's description is its p:cNvPr descr too, and where a click on it leads its a:hlinkClick.
 import type { RefusalReason } from "@agentic-office/contracts";
-import type { Box, OpId, PartName, PictureOp } from "@agentic-office/types";
-import { relationshipsOf } from "../../opc/index.ts";
+import type { AnchorId, Box, OpId, PartName, PictureOp } from "@agentic-office/types";
+import { partBytes, relationshipsOf } from "../../opc/index.ts";
 import { cropWords, fillCrop } from "../../pml/crop.ts";
 import type { PieceModel } from "../../pml/index.ts";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { linkProblem, PartLinks } from "../../deck-write/links.ts";
 import { relType } from "../../deck-write/parts.ts";
 import { wrongUnit } from "../../deck-write/target.ts";
+import { unitAt } from "../../deck-write/units.ts";
 import { forward, groupsOf, ownOf, placedAt, sizedTo, type Placed } from "./frame.ts";
 import { centredX, loneArea } from "../../pieces/aside.ts";
 import { pieceLink } from "../../pieces/text.ts";
 import { A } from "../../pml/xml.ts";
 import { captionsFollow } from "./caption.ts";
 import { across } from "./place-write.ts";
-import { readImage } from "./media.ts";
+import { readImage, sha, type Image } from "./media.ts";
 import { pieceTarget, type PieceUnit } from "./targets.ts";
 import type { LookWork, PieceEdit } from "./work.ts";
 import { pieceLinkXml } from "./write-pieces.ts";
 
 type Target = PictureOp["targets"][number];
+
+/** Whether the target gives the picture another image, a file's or that of another picture of the deck. */
+const isNew = (t: Target): boolean => t.image !== null || t.from !== undefined;
 
 interface Fitted {
   readonly own: Placed["own"];
@@ -56,7 +60,7 @@ function pictureOf(
   w: LookWork,
   t: Target,
 ): { ok: true; u: PieceUnit } | { ok: false; reason: RefusalReason } {
-  const altOnly = t.image === null && t.aspect === undefined && t.crop === undefined;
+  const altOnly = !isNew(t) && t.aspect === undefined && t.crop === undefined && t.name === undefined;
   const r = pieceTarget(w, t, altOnly ? "a piece" : "a picture", null, null);
   if (!r.ok) return r;
   const u = r.value;
@@ -123,19 +127,31 @@ function atOwnAspect(
   };
 }
 
+type Drawn = Pick<Image, "part" | "pixels" | "digest">;
+
+/** The image the picture at `anchor` shows as the deck stands, whichever pictures the save gives another. */
+function imageAt(w: LookWork, anchor: AnchorId): { ok: true; image: Drawn } | { ok: false; reason: RefusalReason } {
+  const r = unitAt(w.d.bound, anchor);
+  if (!r.ok) return r;
+  const held = r.value.kind === "piece" || r.value.kind === "member" ? r.value.piece.picture : null;
+  const bytes = held?.media == null ? undefined : partBytes(w.state.doc, held.media);
+  if (held?.media == null || held.pixels === null || bytes?.ok !== true)
+    return { ok: false, reason: wrongUnit(r.value, "a picture whose image is in the file", null) };
+  return { ok: true, image: { part: held.media, pixels: held.pixels, digest: sha(bytes.bytes) } };
+}
+
 /** A new image in the frame, fitted to it or cropped to fill it as `fit` says, and the box it then fills. */
 function replaced(
   w: LookWork,
   u: PieceUnit,
   t: Target,
   e: PieceEdit,
-  image: NonNullable<Target["image"]>,
+  img: ReturnType<typeof imageAt>,
 ): Redrawn | RefusalReason {
-  const img = readImage(w, image);
   if (!img.ok) return img.reason;
   const groups = groupsOf(u.slide, u.path);
   const own = ownOf(u.piece, groups);
-  if (own === null) return { code: "image_unreadable", image, why: "format", files: [] };
+  if (own === null) return { code: "image_unreadable", image: u.piece.name, why: "format", files: [] };
   const placed: Placed = { own, groups };
   e.blip = {
     embed: relFor(w, u, img.image.part),
@@ -160,7 +176,8 @@ function redrawn(
   t: Target,
   e: PieceEdit,
 ): Redrawn | RefusalReason | null {
-  if (t.image !== null) return replaced(w, u, t, e, t.image);
+  if (t.image !== null) return replaced(w, u, t, e, readImage(w, t.image));
+  if (t.from !== undefined) return replaced(w, u, t, e, imageAt(w, t.from));
   if (t.crop !== undefined && u.piece.picture !== null) {
     e.blip = { embed: u.piece.picture.rel, crop: t.crop };
     return { box: u.piece.box, digest: null, centred: null };
@@ -203,7 +220,7 @@ const WHAT = {
 } as const;
 function whatOf(t: Target, centred: Box | null): string {
   const what =
-    t.image !== null
+    isNew(t)
       ? "picture replaced"
       : t.crop !== undefined
         ? (cropWords(t.crop) ?? "crop taken off")
@@ -230,7 +247,7 @@ function onePicture(w: LookWork, t: Target, index: number, id: OpId): RefusalRea
   const old = u.piece.alt ?? "";
   // A picture drawn again at its own aspect or given a link keeps its image, so its description holds unless one is
   // sent.
-  const keeps = t.image === null && (t.crop !== undefined || t.aspect !== undefined || t.link !== undefined);
+  const keeps = !isNew(t) && (t.crop !== undefined || t.aspect !== undefined || t.link !== undefined);
   if (t.alt === "" && old !== "" && !keeps)
     return { code: "alt_text_needed", anchor: u.anchor, oldAlt: old };
   const alt = t.alt === "keep" || (keeps && t.alt === "") ? old : t.alt;
@@ -238,12 +255,13 @@ function onePicture(w: LookWork, t: Target, index: number, id: OpId): RefusalRea
   if (clash !== null) return clash;
   const e = w.piece(u.slide, u.piece);
   if (alt !== old) e.alt = alt;
+  if (t.name !== undefined && t.name !== u.piece.name) e.name = t.name;
   const titled = titleSet(t, u.piece, e);
   const led = linkSet(w, t, u, e, `ops[${index}].targets.link`);
   if (typeof led === "object") return led;
   const got = redrawn(w, u, t, e);
   if (got !== null && "code" in got) return got;
-  if (got === null && alt === old && !titled && !led)
+  if (got === null && alt === old && e.name === undefined && !titled && !led)
     return { code: "no_change", index, why: "already_formatted" };
   const drawn: Redrawn = got ?? { box: u.piece.box, digest: null, centred: null };
   w.pictures.push({

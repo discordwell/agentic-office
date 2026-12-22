@@ -3,7 +3,7 @@
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { Box, Emu, SetDrawnPicture } from "@agentic-office/types";
 import { relType } from "../../deck-write/parts.ts";
-import { fitted, imageFile, mediaFor, picturePrefixes, pictureXml } from "../../deck-write/picture-file.ts";
+import { fitted, imageFile, mediaFor, nameOfFile, picturePrefixes, pictureXml } from "../../deck-write/picture-file.ts";
 import { dropUnnamed } from "../../deck-write/unnamed-rels.ts";
 import { drawnPictures } from "../../pieces/drawn-pictures.ts";
 import { elementRange } from "../../xml/access.ts";
@@ -35,7 +35,7 @@ export function setDrawnPicture(chain: SlideChain, op: SetDrawnPicture, index: n
       const prefixes = picturePrefixes(t);
       if (prefixes === null) return fault(`prefixes of ${part}`);
       const rel = plan.relate(part, relType("image"), { part: media });
-      const text = pictureXml(prefixes, { id: piece.fileId, alt: op.alt ?? drawn.alt, rel, box: sided(piece.box, img.px, deck.size.cx), ph: null, userDrawn: true });
+      const text = pictureXml(prefixes, { id: piece.fileId, name: nameOfFile(img.name), alt: op.alt ?? drawn.alt, rel, box: sided(piece.box, img.px, deck.size.cx), ph: null, userDrawn: true });
       splices = [{ ...range, text }];
     } else if (op.alt === undefined) splices = [{ ...range, text: "" }];
     else splices = pieceSplices(t, { piece, alt: op.alt });
