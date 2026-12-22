@@ -70,8 +70,8 @@ export interface TakenLook {
 
 /** The chart area's frame. */
 export interface FrameLook {
-  /** c:roundedCorners; null where it states none, which Excel draws round (seen in its drawing of such a workbook). */
-  readonly rounded: boolean | null;
+  /** c:roundedCorners; with none, Excel draws the corners round (seen in its drawing of such a workbook). */
+  readonly rounded: boolean;
   /** Its border, as an axis's line. */
   readonly line: LineLook | null;
 }
@@ -243,6 +243,6 @@ export function takenLook(t: XmlTokens, read: ChartRead, palette: Palette = acce
     series: read.series.map((s, i) => drawnColour(t, read, s, i, palette)),
     slices: slicesOf(t, read),
     bars: barsOf(t, read),
-    frame: { rounded: rounded === undefined ? null : bool(attr(t, rounded, "val"), true), line: lineOf(t, t.root) },
+    frame: { rounded: rounded === undefined || bool(attr(t, rounded, "val"), true), line: lineOf(t, t.root) },
   };
 }

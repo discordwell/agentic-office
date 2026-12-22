@@ -354,8 +354,7 @@ export function newChartXml(c: NewChart): string {
     at === null
       ? ""
       : `<c:legend><c:legendPos val="${attr(at)}"/><c:overlay val="0"/>${textXml(paint, sz.text, like?.legend, faces)}</c:legend>`;
-  const rounded = like === undefined ? false : like.frame.rounded;
-  const corners = rounded === null ? "" : `<c:roundedCorners val="${rounded ? 1 : 0}"/>`;
+  const corners = `<c:roundedCorners val="${like?.frame.rounded === true ? 1 : 0}"/>`;
   const backdrop = `<c:spPr>${c.book === null ? paint.fill("bg1") : "<a:noFill/>"}${frameLine(c, paint)}</c:spPr>`;
   return [
     XML_DECLARATION,
