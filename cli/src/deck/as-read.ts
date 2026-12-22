@@ -4,17 +4,18 @@
 // its new lines by the folder's names (people-lines.ts), its layout's name as the deck has it (layout-name.ts), with
 // the links a save writes (links.ts), its head line's anchor (heads.ts), the number, date and footer of a slide typed
 // anew (typed-anew.ts), a standing piece's line that names another kind as a new piece's (kind-changed.ts), an anchor
-// mistyped or made up (made-up.ts), its blocks' lines under them (flush.ts), its pieces' facts on their lines
-// (typed-facts.ts), the pieces a line moves together at their new boxes (shifts.ts), a joined connector's box as the
-// folder showed it (arrows-led.ts), each anchor on one line (repeats.ts), another slide's number, date and footer as
-// the slide's own (foot-lines.ts), words put into a slide's first notes as typed there (first-notes.ts), a piece's or a
-// paragraph's line typed again under its anchor (typed-again.ts), a table typed again whole under its rows' anchors
-// (rows-again.ts), a copied slide in the section it stands in (copied-sections.ts) and a section deck.md's list names
-// anew on its slides' heads (sections-listed.ts); a new slide's lines read as another place than they name are said
-// (new-places.ts), as are a chart's line that a later one takes the place of (set-once.ts) and a fact no block takes
-// (block-facts.ts). A save's later pass, which writes the copied slides' other lines (copies.ts) and what the lines of
-// the pieces it copied still ask (copy-lines.ts), reads those lines' files alone: a line of another file an earlier
-// pass did not write was answered there, so it stays as it is in the folder, and is neither sent again nor said twice.
+// mistyped or made up (made-up.ts), its blocks' lines under them (flush.ts), a key typed twice in a composed piece
+// (keys-twice.ts), its pieces' facts on their lines (typed-facts.ts), the pieces a line moves together at their new
+// boxes (shifts.ts), a joined connector's box as the folder showed it (arrows-led.ts), each anchor on one line
+// (repeats.ts), another slide's number, date and footer as the slide's own (foot-lines.ts), words put into a slide's
+// first notes as typed there (first-notes.ts), a piece's or a paragraph's line typed again under its anchor
+// (typed-again.ts), a table typed again whole under its rows' anchors (rows-again.ts), a copied slide in the section it
+// stands in (copied-sections.ts) and a section deck.md's list names anew on its slides' heads (sections-listed.ts); a
+// new slide's lines read as another place than they name are said (new-places.ts), as are a chart's line that a later
+// one takes the place of (set-once.ts) and a fact no block takes (block-facts.ts). A save's later pass, which writes
+// the copied slides' other lines (copies.ts) and what the lines of the pieces it copied still ask (copy-lines.ts),
+// reads those lines' files alone: a line of another file an earlier pass did not write was answered there, so it stays
+// as it is in the folder, and is neither sent again nor said twice.
 import { arrowsLed } from "./arrows-led.ts";
 import { barRows } from "./bar-rows.ts";
 import { blockFacts } from "./block-facts.ts";
@@ -25,6 +26,7 @@ import { flushed } from "./flush.ts";
 import { footLines } from "./foot-lines.ts";
 import type { DeckBase } from "./folder.ts";
 import { headed } from "./heads.ts";
+import { keysTwice } from "./keys-twice.ts";
 import { kindsChanged } from "./kind-changed.ts";
 import { layoutsRead } from "./layout-name.ts";
 import { linksRead } from "./links.ts";
@@ -80,7 +82,8 @@ export function asRead(
   const meant = anchorsMeant(base, kinds.files);
   const lines = flushed(base, meant.files);
   const others = [...typed].filter(([f]) => only !== null && f.startsWith("slides/") && !only.has(f));
-  const facts = factsOnLines(base, lines.files);
+  const keys = keysTwice(base, lines.files);
+  const facts = factsOnLines(base, keys.files);
   const led = arrowsLed(base, shiftsRead(base, facts.files));
   const read = onceEach(base, led.files, whole, cut);
   const feet = footLines(base, read.files, whole);
@@ -109,6 +112,7 @@ export function asRead(
       ...kinds.noted,
       ...meant.noted,
       ...lines.noted,
+      ...keys.noted,
       ...facts.noted,
       ...led.noted,
       ...placesRead(base, facts.files),
