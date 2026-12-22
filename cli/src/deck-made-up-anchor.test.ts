@@ -1,6 +1,5 @@
-// A new piece's line headed by an anchor no piece of the deck has is refused with what to do: a new line has no
-// anchor, so deleting the made-up one lets the save make the piece and give it its own. A new slide's head line with
-// one is read without it.
+// A new piece's line headed by an anchor no piece of the deck has makes the piece, which gets an anchor of its own, and
+// the save says so. A new slide's head line with one is read without it.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -20,18 +19,16 @@ async function deck(name: string): Promise<string> {
   return file;
 }
 
-it("tells a new piece's line headed by a made-up anchor to delete it, and the line then adds the piece", async () => {
+it("adds the piece of a new line headed by a made-up anchor, under an anchor of its own", async () => {
   const file = await deck("Seabird colony.pptx");
   pieceAdded(file, 2, `{qv7kx2} ${BOX}`);
-  const refused = await ao("save", file);
-  expect(refused.text).toContain(
-    "not written: {qv7kx2} is not a piece of this deck: a new piece's line has no anchor: delete `{qv7kx2} ` and the save gives it one",
-  );
-  const path = slidePath(file, 2);
-  writeFileSync(path, readFileSync(path, "utf8").replace("{qv7kx2} ", ""));
   const saved = await ao("save", file);
   expect(saved.text).toContain('a text box added: "Kittiwakes nested on the ledges."');
-  expect(readFileSync(slidePath(file, 2), "utf8")).toMatch(/^\{[a-z0-9]+\} text box · .*: Kittiwakes nested/mu);
+  expect(saved.text).toContain("{qv7kx2} is no anchor of this deck: read as the name of a new piece, which gets an anchor of its own");
+  expect(saved.exit).toBe(0);
+  const shown = readFileSync(slidePath(file, 2), "utf8");
+  expect(shown).toMatch(/^\{[a-z0-9]+\} text box · .*: Kittiwakes nested/mu);
+  expect(shown).not.toContain("qv7kx2");
 });
 
 it("adds a new slide whose head line has a made-up anchor", async () => {

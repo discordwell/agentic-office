@@ -115,26 +115,33 @@ function regrouped(file: string, base: SlideDoc, now: SlideDoc, problems: Proble
   }
 }
 
-/** Each top-level piece whose line moved, sent to the front in the new order from the first that moved. */
+/** The lines a person moved, told by the one each now stands after: `{a1b2c3} now read after {d4e5f6}`. */
+function movedSaid(moved: readonly string[], order: readonly string[]): string {
+  const [first, ...more] = moved;
+  const before = order[order.indexOf(first ?? "") - 1];
+  if (more.length > 0) return `${moved.map((a) => `{${a}}`).join(", ")} now read in their lines' order`;
+  return `{${first ?? ""}} now read ${before === undefined ? "first" : `after {${before}}`}`;
+}
+
+/** The top-level pieces in the order of their lines, where one moved: one op, which lists all from the first that moved. */
 function readingOrder(c: SlideCtx, base: SlideDoc, now: SlideDoc): Change[] {
   const nowOrder = now.pieces.flatMap((p) => (p.anchor === null ? [] : [p.anchor]));
   const baseIndex = new Map(base.pieces.map((p, i) => [p.anchor ?? "", i] as const));
   const staying = nowOrder.filter((a) => baseIndex.has(a));
   const kept = keptInOrder(staying.map((a) => baseIndex.get(a) ?? 0));
   if (kept.size === staying.length) return [];
-  const firstMoved = staying.findIndex((_, i) => !kept.has(i));
-  return staying
-    .slice(firstMoved)
-    .map((a) =>
-      change(
-        { file: c.file, line: now.pieces.find((p) => p.anchor === a)?.line ?? null },
-        `{${a}} now read after the pieces above it`,
-        "deck.place",
-        { targets: [{ anchor: a, expect: c.names.get(a) ?? "" }], order: "front" },
-        [a],
-        c.slide,
-      ),
-    );
+  const moved = staying.filter((_, i) => !kept.has(i));
+  const listed = staying.slice(staying.indexOf(moved[0] ?? ""));
+  return [
+    change(
+      { file: c.file, line: now.pieces.find((p) => p.anchor === moved[0])?.line ?? null },
+      movedSaid(moved, staying),
+      "deck.place",
+      { targets: listed.map((a) => ({ anchor: a, expect: c.names.get(a) ?? "" })), order: "listed" },
+      listed,
+      c.slide,
+    ),
+  ];
 }
 
 /** A new layout, with each placeholder piece whose name changed put in the placeholder it now names. */

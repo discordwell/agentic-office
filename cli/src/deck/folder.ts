@@ -139,6 +139,20 @@ function listsIn(b: DeckBase): ReadonlySet<string> {
   return lists;
 }
 
+const anchorsRead = new WeakMap<DeckBase["files"], ReadonlySet<string>>();
+
+/** Every anchor the folder's own slide files show, read once a base. */
+function anchorsIn(b: DeckBase): ReadonlySet<string> {
+  const had = anchorsRead.get(b.files);
+  if (had !== undefined) return had;
+  const shown = Object.entries(b.files).flatMap(([f, text]) =>
+    f.startsWith("slides/") ? [...text.matchAll(/\{([a-z0-9]+)\}/gu)].map((m) => m[1] ?? "") : [],
+  );
+  const anchors = new Set(shown);
+  anchorsRead.set(b.files, anchors);
+  return anchors;
+}
+
 /** `deckMd`: the deck.md whose slide size the lines are read by, the agent's where a save changes it. */
 export function knownOf(b: DeckBase, deckMd: string | undefined = b.files["deck.md"]): Known {
   const size = slideSizeIn(deckMd);
@@ -146,6 +160,7 @@ export function knownOf(b: DeckBase, deckMd: string | undefined = b.files["deck.
     pieces: new Set(b.pieces),
     bullets: new Map(b.bullets),
     lists: listsIn(b),
+    anchors: anchorsIn(b),
     ...(size === null ? {} : { size }),
   };
 }

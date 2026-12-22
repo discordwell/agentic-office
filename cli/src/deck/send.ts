@@ -363,7 +363,10 @@ async function sendChanges(
     live.flatMap((c) => [...(c.makes === undefined ? [] : [c.makes]), ...(c.fills ?? []).map((f) => f.key)]),
   );
   const later = live.filter((c) => c.after !== null && !keys.has(c.after));
-  const why = (): string => "its slide was not added, so this was not written";
+  const why = (c: Change): string => {
+    const line = /^(\d+)@/u.exec(c.after ?? "")?.[1];
+    return `${line === undefined ? "its slide" : `the new piece on line ${line}, which it goes with,`} was not added, so this was not written`;
+  };
   await byTool(t, st, resolved(st, waitedOn(st, later, holds), slideNames(st.made), why), holds);
   // Then a new piece's own facts, once its add has made it.
   const facts = live.filter((c) => c.after !== null && keys.has(c.after));

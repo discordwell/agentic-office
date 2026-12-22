@@ -123,6 +123,8 @@ export type NewKind = "text box" | "shape" | "table" | "chart" | "pieces" | "pic
 
 export interface PieceNode {
   readonly anchor: string | null;
+  /** A new piece's line headed by an anchor of the agent's own making: that anchor, its name for the lines beside it. */
+  readonly called?: string;
   /** The words after the anchor up to the box: a placeholder's name first. */
   readonly label: string;
   /** For a line with no anchor: what it starts; null for an anchored piece. */
@@ -203,6 +205,8 @@ export interface Known {
   readonly bullets: ReadonlyMap<string, string>;
   /** The slide's lines are counted, an agenda's or a closing slide's: `• 1. words` is its first, numbered. */
   readonly counted?: boolean;
+  /** Every anchor the folder's own slide files show, paragraphs' and cells' among them; with none, no name is made up. */
+  readonly anchors?: ReadonlySet<string>;
   /** The categories and values of the folder's own chart lines, as those lines hold them (folderLists). */
   readonly lists?: ReadonlySet<string>;
 }

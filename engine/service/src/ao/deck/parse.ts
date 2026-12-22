@@ -242,6 +242,20 @@ const badBoxes = (piece: PieceNode, isNew: boolean): Stray[] =>
       : [{ line: p.line, why: noBoxWhy(p.badBox), ...(isNew && p === piece ? { piece } : {}) }],
   );
 
+/** A slide's number, date and footer are its own, whatever anchor heads the line. */
+const FOOT = /^(?:slide number|date|footer)\b/u;
+
+/**
+ * The new piece a line on a slide that stands is, where an anchor no line of the folder has heads it as the lines beside
+ * it have theirs: read without that anchor, which is its name. Null for a line that starts no piece: words alone.
+ */
+function madeUp(block: readonly Line[], rest: string, name: string, known: Known): PieceNode | null {
+  const [first, ...under] = block;
+  if (first === undefined || known.anchors?.has(name) !== false || FOOT.test(rest)) return null;
+  const piece = pieceOf([{ ...first, s: rest }, ...under], known);
+  return piece.kind === "placeholder" && piece.box === null && piece.badBox === null ? null : { ...piece, called: name };
+}
+
 /** The layouts whose lines are counted, by the names ao's own starter gives them. */
 const COUNTED = /^(?:agenda|closing)$/iu;
 
@@ -288,6 +302,13 @@ export function parseSlide(
     else {
       const m = ANCHORED.exec(l.s);
       const mine = m === null || known.pieces.has(m[1] ?? "");
+      const made = mine || head?.anchor == null ? null : madeUp(block, m[2] ?? "", m[1] ?? "", known);
+      if (made !== null) {
+        strays.push(...badBoxes(made, true));
+        if (made.badBox === null) pieces.push(made);
+        last = made.badBox === null ? block : null;
+        continue;
+      }
       // A new slide's line with an anchor the deck lacks is read as a new piece (ao's new-slide.ts).
       if (!mine && head?.anchor != null)
         strays.push({

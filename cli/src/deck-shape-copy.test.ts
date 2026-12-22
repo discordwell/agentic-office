@@ -1,6 +1,6 @@
 // A new line naming a shape the slide already shows (`rounded rectangle · x … y … w … h …: words`) is a copy of the
 // nearest such shape above it: the saved slide holds the same preset shape, fill and outline at the line's box, with the
-// line's words in that shape's text look, one paragraph or as many as it holds. A connector's new line is still refused,
+// line's words in that shape's text look, paragraph by paragraph. A connector's new line is still refused,
 // as a copy would keep the ends it is glued to.
 import { readFileSync } from "node:fs";
 import { box, writePptx } from "@agentic-office/bench/generator/pptx";
@@ -133,11 +133,11 @@ it("copies a box of two paragraphs with each new paragraph in the look of its ow
   expect(shapeOf(file, 2, "Odalys Brenk")).toBe(
     "roundRect fill F2E6D9 outline 7A4B1F: Odalys Brenk 1400 / Wareboard banding 1100",
   );
-  // Three paragraphs under a copy of a box of two is named with what to write, and nothing is added.
-  pieceAdded(file, 2, "rounded rectangle · x 5.00 y 4.30 w 3.00 h 0.90\n  Mabyn Tarr\n  Bisque sorter\n  nights");
-  const three = (await ao("save", file)).text;
-  expect(three).toMatch(
-    /not written: a new rounded rectangle is a copy of \{[a-z0-9]+\}, the rounded rectangle above it: write its words on its line after `: `, or 2 paragraphs under it/u,
+  // A third paragraph goes on in the look of the last.
+  pieceAdded(file, 2, "rounded rectangle · x 5.00 y 4.30 w 3.00 h 0.90\n  Merrin Tolle\n  Glaze mixer\n  nights");
+  expect((await ao("save", file)).exit).toBe(0);
+  expect(shapeOf(file, 2, "Merrin Tolle")).toBe(
+    "roundRect fill F2E6D9 outline 7A4B1F: Merrin Tolle 1400 / Glaze mixer 1100 / nights 1100",
   );
 });
 

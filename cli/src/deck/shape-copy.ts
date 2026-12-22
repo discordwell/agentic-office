@@ -1,9 +1,9 @@
 // A new line naming a shape kind the slide shows, `rounded rectangle · x … y … w … h …: words`: a copy of the nearest
 // piece of that kind on a line above it, at the line's box, holding its words, in that piece's look (deck.place `copy`,
 // as a new line among a group's members is). Its words, box, link and anchor are new, and its look is the copied piece's
-// but for the colours, outline, size and setting its line gives (own-look.ts). A line with no box, with another count of
-// paragraphs than one or the copied piece's, with other bold or italic marks than its paragraphs', or with a fact no save
-// writes on such a piece is named with what to write. A connector or a group, or a slide with no such piece above the line, is left to shapeWhy's refusal:
+// but for the colours, outline, size and setting its line gives (own-look.ts). A line with no box, with other bold or
+// italic marks than the paragraphs it takes the place of, or with a fact no save writes on such a piece is named with
+// what to write. A connector or a group, or a slide with no such piece above the line, is left to shapeWhy's refusal:
 // a connector's copy would keep the ends it is glued to, and a group's its members' words.
 import { paragraphEdits, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { blockLines } from "./blocks.ts";
@@ -69,21 +69,19 @@ export function shapeCopy(c: CopyCtx, now: SlideDoc, p: PieceNode, problems: Pro
     );
   const was = own.map(plain);
   const empty = texts.length === 0 && was.every((t) => t === "");
-  if (!empty && (texts.length === 0 || (texts.length > 1 && texts.length !== was.length)))
-    return fail(
-      was.length > 1
-        ? `write its words on its line after \`: \`, or ${was.length} paragraphs under it, one a line, each in the look of that piece's own`
-        : `write its words on its line after \`: \`, one paragraph, ${was.length === 0 ? "as a copy of a piece with no words takes" : "as that piece holds"}`,
-    );
+  if (!empty && texts.length === 0)
+    return fail("write its words on its line after `: `, or its paragraphs under it, one a line");
+  // More paragraphs or fewer than the copied piece holds: each in the look of its own in that place, else of its last.
+  const others = texts.length > 1 && texts.length !== was.length;
   // A paragraph edited after the copy keeps the look of the one it replaces: its marks are that paragraph's.
   const marks = (t: string): string => t.replace(/[^*]+/gu, "");
-  const unlike = texts.length > 1 ? texts.findIndex((t, i) => marks(t) !== marks(own[i] ?? "")) : -1;
+  const unlike = texts.length > 1 && !others ? texts.findIndex((t, i) => marks(t) !== marks(own[i] ?? "")) : -1;
   if (unlike >= 0)
     return fail(
       `its paragraph ${unlike + 1} takes the look of that piece's, ${q(own[unlike] ?? "")}: write it with the bold and italic marks that one has, and change them on the copy's own line after this save`,
     );
   const one = texts.length === 1 ? (texts[0] ?? "") : null;
-  const edits = one === null ? paragraphEdits(was, texts.map(plain)) : [];
+  const edits = one === null && !others ? paragraphEdits(was, texts.map(plain)) : [];
   const blank = edits.findLast((x) => x.edit.expect.trim() === "");
   if (blank !== undefined)
     return fail(`that piece's paragraph ${blank.paragraph + 1} is empty, and an edit changes words it holds: write it empty`);
@@ -99,7 +97,7 @@ export function shapeCopy(c: CopyCtx, now: SlideDoc, p: PieceNode, problems: Pro
       targets: [{ anchor: from, expect: c.names.get(from) ?? "" }],
       copy: {
         ...{ x: b.x, y: b.y, w: b.w, h: b.h },
-        ...(one === null ? {} : { text: one }),
+        ...(one !== null ? { text: one } : others ? { text: texts } : {}),
         ...(under === null ? {} : { over: under }),
       },
     },

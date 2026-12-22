@@ -1,6 +1,6 @@
 // The agent's files as a pass of a save reads them: each slide's file with no spaces beside a ↵ it typed
-// (typed-breaks.ts), with the links a save writes (links.ts), its head line's anchor (heads.ts), its blocks' lines under
-// them (flush.ts), its pieces' facts on their lines (typed-facts.ts), the pieces a line moves together at their new
+// (typed-breaks.ts), with the links a save writes (links.ts), its head line's anchor (heads.ts), an anchor mistyped or made up
+// (made-up.ts), its blocks' lines under them (flush.ts), its pieces' facts on their lines (typed-facts.ts), the pieces a line moves together at their new
 // boxes (shifts.ts), a joined connector's box as the folder showed it (arrows-led.ts), each anchor on one line
 // (repeats.ts), a piece's or a paragraph's line typed again under its anchor (typed-again.ts), a table typed again whole
 // under its rows' anchors (rows-again.ts) and a section deck.md's list names anew on its slides' heads
@@ -16,6 +16,7 @@ import { flushed } from "./flush.ts";
 import type { DeckBase } from "./folder.ts";
 import { headed } from "./heads.ts";
 import { linksRead } from "./links.ts";
+import { anchorsMeant } from "./made-up.ts";
 import { chartsRead, placesRead } from "./new-places.ts";
 import { onceEach, type CopiedCells, type CopiedPieces } from "./repeats.ts";
 import { rowsAgain } from "./rows-again.ts";
@@ -48,7 +49,8 @@ export function asRead(
 ): AsRead {
   const links = linksRead(base, closedBreaks(base, typed));
   const heads = headed(base, links.files);
-  const lines = flushed(base, heads.files);
+  const meant = anchorsMeant(base, heads.files);
+  const lines = flushed(base, meant.files);
   const others = [...typed].filter(([f]) => only !== null && f.startsWith("slides/") && !only.has(f));
   const facts = factsOnLines(base, lines.files);
   const led = arrowsLed(base, shiftsRead(base, facts.files));
@@ -66,6 +68,7 @@ export function asRead(
     noted: [
       ...links.noted,
       ...heads.noted,
+      ...meant.noted,
       ...lines.noted,
       ...facts.noted,
       ...led.noted,

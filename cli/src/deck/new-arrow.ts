@@ -1,7 +1,8 @@
 // A new connector written as a line with no anchor, `arrow from {a} to {b}`, `line from {a} bottom to {b} · dashed: Yes`:
 // drawn between the two pieces, glued to both (deck.shapes `connector`), its words beside it. A piece is named by its
 // anchor, or by its words in quotes, as a new one of the same save is, whose anchor the save gives once it is made.
-import { allPieces, arrowOf, plainOf, type ArrowEnd, type PieceNode } from "@agentic-office/service/ao/deck";
+import { matchText } from "@agentic-office/contracts/marks";
+import { allPieces, arrowOf, type ArrowEnd, type PieceNode } from "@agentic-office/service/ao/deck";
 import { allDrawnAs, headsOf } from "./arrow-words.ts";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
 import { isMeasured } from "./facts.ts";
@@ -45,13 +46,13 @@ export function endAsked(c: Pick<ArrowCtx, "file" | "pieces">, e: ArrowEnd): End
   const p =
     e.anchor === null
       ? worded(c.pieces, e.words ?? "")
-      : (allPieces(c.pieces).find((x) => x.anchor === e.anchor) ??
+      : (allPieces(c.pieces).find((x) => (x.anchor ?? x.called) === e.anchor) ??
         `{${e.anchor}} is no piece on this slide's lines: an arrow joins two pieces of its own slide that stay`);
   if (typeof p === "string") return p;
   const side = e.side === null ? {} : { side: e.side };
   if (p.anchor !== null) return { wire: { anchor: p.anchor, ...side }, key: null, said: `{${p.anchor}}` };
   const key = pieceKey(c.file, p.line);
-  return { wire: { anchor: pieceToken(key), ...side }, key, said: q(plainOf(p.text ?? p.paras[0]?.text ?? "")) };
+  return { wire: { anchor: pieceToken(key), ...side }, key, said: q(matchText(p.text ?? p.paras[0]?.text ?? "").trim()) };
 }
 
 const FORM = "write `arrow from {a1b2c3} to {d4e5f6}`, each piece by its anchor, or a new one by its words in quotes";

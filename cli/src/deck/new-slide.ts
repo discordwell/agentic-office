@@ -367,7 +367,9 @@ export function newSlide(
     token,
   );
   const add = fills.length === 0 ? added : { ...added, fills };
-  const ctx = { file, slide: token, after: file, behind: base.behind, pieces: doc.pieces, ...(base.looks === undefined ? {} : { looks: base.looks }) };
+  // A line's made-up anchor is its piece's name for the arrows beside it.
+  const lines = doc.pieces.map((p) => (doc.foreign.includes(p.anchor ?? "") ? { ...p, anchor: null, called: p.anchor ?? "" } : p));
+  const ctx = { file, slide: token, after: file, behind: base.behind, pieces: lines, ...(base.looks === undefined ? {} : { looks: base.looks }) };
   const shapes = shapesOps(ctx, pieces, problems);
   // An add takes no `hidden`: a head that says it hides the slide once it is added.
   const hide =
@@ -391,7 +393,7 @@ export function newSlide(
       ...filled.flatMap((x) => x.changes),
       ...shapes,
       ...newBlocks(ctx, others, problems),
-      ...inLineOrder(ctx, doc.pieces),
+      ...inLineOrder(ctx, lines),
       ...hide,
     ],
     title: title ?? "untitled",

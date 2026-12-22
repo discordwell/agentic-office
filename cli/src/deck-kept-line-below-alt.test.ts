@@ -11,6 +11,7 @@ afterEach(removeCopies);
 
 const ALT = "alt: Table of tapers and wicks held at two yards";
 const BOX = "text box · x 0.60 y 4.70 w 12.00 h 0.90 · text 20 pt: Upper yard holds most of the tapers.";
+const NO_BOX = BOX.replace(" pt:", " pt · glows:");
 
 it("keeps a refused line written after a table's alt line below that line, and the next save keeps the alt text", async () => {
   const file = written("Wick stock.pptx", new Uint8Array());
@@ -36,13 +37,13 @@ it("keeps a refused line written after a table's alt line below that line, and t
   const lines = readFileSync(path, "utf8").split("\n");
   const alt = lines.indexOf(`  ${ALT}`);
   expect(alt).toBeGreaterThan(0);
-  // An anchor of the agent's own making: no piece of the deck, so the save refuses the line and keeps it.
-  writeFileSync(path, [...lines.slice(0, alt + 1), `{qq7zz1} ${BOX}`, ...lines.slice(alt + 1)].join("\n"));
+  // A fact no text box takes, so the save refuses the line and keeps it.
+  writeFileSync(path, [...lines.slice(0, alt + 1), NO_BOX, ...lines.slice(alt + 1)].join("\n"));
   const refused = await ao("save", file);
-  expect(refused.text).toMatch(/not written: \{qq7zz1\} is not a piece of this deck/u);
+  expect(refused.text).toMatch(/not written: .*glows/u);
   const kept = readFileSync(path, "utf8").split("\n");
-  expect(kept.indexOf(`{qq7zz1} ${BOX}`)).toBeGreaterThan(kept.indexOf(`  ${ALT}`));
-  writeFileSync(path, kept.join("\n").replace(`{qq7zz1} ${BOX}`, BOX));
+  expect(kept.indexOf(NO_BOX)).toBeGreaterThan(kept.indexOf(`  ${ALT}`));
+  writeFileSync(path, kept.join("\n").replace(NO_BOX, BOX));
   const s = await ao("save", file);
   expect({
     added: s.text.includes('a text box added: "Upper yard holds most of the tapers."'),
