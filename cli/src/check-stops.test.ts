@@ -1,5 +1,5 @@
 // ao check on small files that parse, and that LibreOffice opens, with one thing in each that Excel opens nothing of, as
-// Excel for Mac showed; and on what is against the schemas and opens all the same.
+// Excel for Mac showed, or that nobody sees; and on what is against the schemas and opens all the same.
 import { writeFileSync } from "node:fs";
 import { writeXlsx, XSheet } from "@agentic-office/bench/generator/xlsx";
 import { afterEach, expect, it } from "vitest";
@@ -66,6 +66,13 @@ it.each<[string, Edit, RegExp]>([
     expect(line).toContain(": Excel does not open this file as it is: ");
     expect(line).toMatch(fault);
   }
+});
+
+it.each<[string, Edit, RegExp]>([
+  ["with no run around them", [SLIDE, /<a:r>(?:(?!<\/a:r>).)*(<a:t>Picked in September<\/a:t>)<\/a:r>/su, "$1"], /slide 1: .*"Picked in September" .*nowhere/u],
+  ["in letters of a fifth of a point", [SLIDE, /<a:rPr(?=(?:(?!<a:rPr).)*Picked in September)[^>]*>/su, '<a:rPr sz="18"/>'], /slide 1: .*"Picked in September" .*0\.18 pt.*sz="1800"/u],
+])("names words of a slide that nobody sees, %s", async (_, edit, fault) => {
+  expect(await saysOf("pptx", edit, false)).toMatch(fault);
 });
 
 it("names two slides of one id before all else", async () => {
