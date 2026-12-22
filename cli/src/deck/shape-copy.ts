@@ -11,8 +11,10 @@ import { isConnector } from "./arrows.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { aNamed, nameOf } from "./kinds.ts";
 import { noColon } from "./last-words.ts";
+import { asCopied, linesOf, newBullets } from "./new-bullets.ts";
 import { pieceKey, pieceToken } from "./new-piece.ts";
 import { ownFacts, ownLook } from "./own-look.ts";
+import type { ShapeLooks } from "./shape-looks.ts";
 
 interface CopyCtx {
   readonly file: string;
@@ -21,22 +23,19 @@ interface CopyCtx {
   readonly names: ReadonlyMap<string, string>;
   /** deck.md's usual colours of a text piece, `words X on Y`, which a line that names none has. */
   readonly usual: string | null;
+  readonly looks: Pick<ShapeLooks, "bullets">;
 }
 
 /** A paragraph's words as an edit expects them: no bold or italic marks, and ↵ ⇥ ⍽ as a paragraph's own edit sends them. */
 const plain = (words: string): string =>
   words.replace(/\*\*(.+?)\*\*/gu, "$1").replace(/\*(.+?)\*/gu, "$1");
 
-/** A piece line's paragraphs: its words on its line, else the lines under it. */
-const parasOf = (p: PieceNode): string[] =>
-  p.text !== null && p.text !== "" ? [p.text, ...p.paras.map((x) => x.text)] : p.paras.map((x) => x.text);
-
 /**
  * The nearest top-level piece of `p`'s kind on a line above it, of those that hold words where it gives some and none
  * where it gives none: a lane's band is a copy of a band, not of the head that stands on it. Undefined for no piece.
  */
 export function copiedFor(now: SlideDoc, p: PieceNode): PieceNode | undefined {
-  const worded = (x: PieceNode): boolean => parasOf(x).some((t) => t !== "");
+  const worded = (x: PieceNode): boolean => linesOf(x).some((l) => l.text !== "");
   const all = now.pieces.filter((x) => x.anchor !== null && x.line < p.line && nameOf(x) === nameOf(p));
   return all.findLast((x) => worded(x) === worded(p)) ?? all.at(-1);
 }
@@ -59,7 +58,8 @@ export function shapeCopy(c: CopyCtx, now: SlideDoc, p: PieceNode, problems: Pro
   };
   const b = p.box;
   if (b === null) return fail("give its line a box, `x … y … w … h …`");
-  const [texts, own] = [parasOf(p), parasOf(src)];
+  const lines = linesOf(p);
+  const [texts, own] = [lines.map((x) => x.text), linesOf(src).map((x) => x.text)];
   const bare = texts.length === 0 ? noColon(p) : null;
   if (bare !== null) return fail(bare);
   const { other } = ownFacts(p.facts, src);
@@ -110,6 +110,7 @@ export function shapeCopy(c: CopyCtx, now: SlideDoc, p: PieceNode, problems: Pro
   return [
     { ...copy, makes: key },
     ...look,
+    ...newBullets({ ...c, line: p.line, key }, at, lines, asCopied(src, c.looks.bullets), p.facts),
     // The copy's own line of the receipt gives all its words, so each paragraph's edit is a quiet step of it.
     ...edits.map(({ paragraph: i, edit }) => ({
       ...change(

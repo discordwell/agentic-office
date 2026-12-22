@@ -55,6 +55,7 @@ export function insertOps(k: ParseKit, input: DeckInsertInput): DeckOp[] {
               h: box.h === undefined ? null : lengthAt(k, box.h, "box.h"),
               like: box.like === undefined ? null : anchorOf(k, box.like),
               wordsPt: box.wordsPt ?? null,
+              ...(box.framed === true ? { framed: true } : {}),
             },
           }),
     },

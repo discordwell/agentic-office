@@ -5,7 +5,7 @@
 import { ITEM_KEYS, MEANT_KEYS, plainOf, type ItemNode, type PieceNode } from "@agentic-office/service/ao/deck";
 import { acrossSaid, centredSaid } from "./centred.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
-import { BULLET, typedBullet } from "./diff-paras.ts";
+import { BULLET } from "./diff-paras.ts";
 import { TEXT_SIZE } from "./text-size.ts";
 import { isMeasured } from "./facts.ts";
 import { newArrow } from "./new-arrow.ts";
@@ -13,7 +13,8 @@ import { newChart } from "./new-chart.ts";
 import { drawingChange } from "./new-drawing.ts";
 import { untaken } from "./untaken.ts";
 import { pictureChange } from "./new-picture.ts";
-import { boxFacts, centredDown, pieceKey } from "./new-piece.ts";
+import { linesOf, newBullets } from "./new-bullets.ts";
+import { boxFacts, centredDown, isFramed, newLink, pieceKey } from "./new-piece.ts";
 import { newShape } from "./new-shape.ts";
 import { tableColours, tableFacts } from "./new-table.ts";
 import type { ShapeLooks } from "./shape-looks.ts";
@@ -256,15 +257,14 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
       return [];
     }
     const key = pieceKey(c.file, p.line);
-    const lead = p.text === null ? null : typedBullet(p.text);
-    const lines = [
-      ...(lead === null ? [] : [{ text: lead.words, ...(lead.bullet ? { bullet: BULLET } : {}) }]),
-      ...p.paras.map((x) => ({
-        text: x.text,
-        ...(x.level > 1 ? { level: x.level } : {}),
-        ...(x.bulleted === true ? { bullet: BULLET } : {}),
-      })),
-    ];
+    const lines = linesOf(p);
+    // Its add draws a bullet and a level itself; the numbers of a list are set once it is made.
+    const drawn = lines.map((x) => ({ level: x.level, bullet: x.bullet === BULLET ? BULLET : "none" }));
+    const blocks = lines.map((x) => ({
+      text: x.text,
+      ...(x.level > 1 ? { level: x.level } : {}),
+      ...(x.bullet === BULLET ? { bullet: BULLET } : {}),
+    }));
     const pt = sizeOf(p);
     const add = change(
       at,
@@ -273,15 +273,16 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
       {
         anchor: c.slide,
         where: "end",
-        blocks: lines,
-        box: pt === undefined ? box : { ...box, wordsPt: pt },
+        blocks,
+        box: { ...box, ...(pt === undefined ? {} : { wordsPt: pt }), ...(isFramed(p.facts, [c.behind]) ? { framed: true } : {}) },
       },
       [c.slide],
       c.slide,
       c.after,
     );
-    const facts = boxFacts({ ...c, line: p.line, key, lines: at.lines }, p, c.behind, problems);
-    return facts === null ? [] : [{ ...add, makes: key }, ...facts];
+    const facts = boxFacts({ ...c, line: p.line, key, lines: at.lines }, p, c.behind, problems, c.looks?.inkOn);
+    if (facts === null) return [];
+    return [{ ...add, makes: key }, ...facts, ...newBullets({ ...c, line: p.line, key }, at, lines, { drawn, centred: false }, p.facts)];
   }
   if (p.kind === "table") {
     const rows = p.rows.map((r) => r.cells.map((x) => x.text));

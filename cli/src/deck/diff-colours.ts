@@ -11,7 +11,11 @@ import type { UsualBack } from "./usual-colours.ts";
 
 /** `words 1F4E79 on FFFFFF`, or two colours before `on`; not `words drawn at …` nor `words over …`. */
 export const WORDS_ON: RegExp = /^words ([^\s,]+(?:, [^\s,]+)*) on (.+)$/u;
+/** `words 1F4E79`, the words' colour alone. */
+export const INK: RegExp = /^words (\S+)$/u;
 const FILL = /^fill (\S+)$/u;
+/** Whether a fact names a piece's colours: its words', what is behind them, its fill. */
+export const namesColours = (f: string): boolean => WORDS_ON.test(f) || INK.test(f) || FILL.test(f);
 const COLOUR = /^(?:#?([0-9A-Fa-f]{6})|(dk1|lt1|dk2|lt2|tx1|tx2|bg1|bg2|accent[1-6]))$/u;
 
 /** A colour as a save sends it: hex upper case, or the theme colour's name; null for any other text. */
@@ -48,7 +52,7 @@ type Asked =
   | { readonly key: "fill"; readonly colour: null }
   | { readonly key: "color" | "fill"; readonly why: string };
 
-const noColour = (sent: string): string =>
+export const noColour = (sent: string): string =>
   `${q(sent)} is no colour: write six hex digits, or a theme colour such as accent1`;
 
 const asked = (key: "color" | "fill", sent: string): Asked => {
@@ -96,6 +100,8 @@ const onlyColoursGone = (base: PieceNode, now: PieceNode): boolean =>
 function wordsAsked(now: PieceNode, base: PieceNode, usual: string | null): Asked[] {
   const words = factOf(now, WORDS_ON);
   const was = factOf(base, WORDS_ON) ?? (usual === null ? null : WORDS_ON.exec(usual));
+  const alone = words === null ? factOf(now, INK)?.[1] : undefined;
+  if (alone !== undefined) return alone === was?.[1] ? [] : [asked("color", alone)];
   if (words === null || was === null || words[0] === was[0]) return [];
   const [ink, on, had] = [words[1] ?? "", words[2] ?? "", was[2] ?? ""];
   const fill = fillIn(on);

@@ -42,6 +42,8 @@ export interface DeckInsertInput {
     readonly like?: string;
     /** The size in points its words are set to next: it takes the look of the deck's words nearest that size. */
     readonly wordsPt?: number;
+    /** It is given a fill or an outline next: it keeps its height, and its words stand in from its edge. */
+    readonly framed?: boolean;
   };
   readonly note?: string;
 }
@@ -108,6 +110,7 @@ const boxSchema = z.strictObject({
   h: opt(length),
   like: opt(z.string()),
   wordsPt: opt(z.number().positive()),
+  framed: opt(z.boolean()),
 });
 export const DeckInsertInputSchema: Schema<DeckInsertInput> = z.strictObject({
   doc,

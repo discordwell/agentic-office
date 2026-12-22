@@ -60,6 +60,12 @@ function hangFor(deck: DeckModel, slide: SlideModel, pt: number): number {
   return Math.round(pt * (indent < 0 && size > 0 ? -indent / size : HANG));
 }
 
+/** Where a level's lines start: one the deck sets no further in than the first starts a hang further in for each level. */
+function stepped(lv: Indents, first: Indents | undefined, level: number, hang: number): Indents {
+  const same = first !== undefined && lv.marL + lv.indent <= first.marL + first.indent;
+  return level > 1 && same ? { marL: lv.marL + (level - 1) * hang, indent: lv.indent } : lv;
+}
+
 /**
  * The a:pPr with its words hung off its bullet: as those `beside` it hang, else by `hang` from where its first line
  * stood; itself where they hang already.
@@ -87,10 +93,9 @@ export function bulletIndents(deck: DeckModel, loc: BodyLoc, level: number, para
   const was = pPr ?? newEl(`${pfx}pPr`);
   if (lv === null || (to === "none" && !draws(was, lv))) return pPr;
   const back = to === "none" ? bulletOff(was, drawn(pPr, lv), pfx) : bulletBack(was, lv);
-  const now =
-    to === "none" || to === null
-      ? back
-      : hung(back, lv, besideAt(deck, loc, level), hangFor(deck, loc.slide, sizeOf(deck, loc, level, para)));
+  const hang = hangFor(deck, loc.slide, sizeOf(deck, loc, level, para));
+  const from = stepped(lv, levelPara(deck, loc.slide, loc.at, 1) ?? undefined, level, hang);
+  const now = to === "none" || to === null ? back : hung(back, from, besideAt(deck, loc, level), hang);
   if (now === was) return pPr;
   return now.attrs.length === 0 && now.kids.length === 0 ? null : now;
 }
@@ -117,8 +122,9 @@ export function bulletOnNew(deck: DeckModel, slide: SlideModel, level: number, p
   const was = para.pPr ?? newEl(`${para.pfx}pPr`);
   if (was.kids.some((k) => k.ns === A && BULLETS.includes(k.local) && k.local !== "buNone")) return para.pPr;
   const size = pt ?? ownSize(para) ?? (lv?.defRun?.size ?? 1800) / 100;
-  const level0 = { marL: lv?.marL ?? 0, indent: lv?.indent ?? 0 };
-  return hung(signed(was, char, para.pfx), level0, null, hangFor(deck, slide, size));
+  const hang = hangFor(deck, slide, size);
+  const [own, first] = [lv, deck.defaultTextStyle?.get(1)].map((x) => ({ marL: x?.marL ?? 0, indent: x?.indent ?? 0 }));
+  return hung(signed(was, char, para.pfx), stepped(own ?? { marL: 0, indent: 0 }, first, level, hang), null, hang);
 }
 
 /** The points a paragraph's first run states for itself; null where it states none. */

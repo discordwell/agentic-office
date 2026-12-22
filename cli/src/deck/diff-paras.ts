@@ -64,7 +64,7 @@ export function parasOf(
   return out;
 }
 
-const first = (s: string): string => s.split(/\s+/u).slice(0, 8).join(" ");
+export const firstWords = (s: string): string => s.split(/\s+/u).slice(0, 8).join(" ");
 
 /** The bullet the guide writes a line with, `{anchor} • words`, wherever the deck draws one. */
 export const BULLET = "•";
@@ -210,7 +210,7 @@ function wordsAndLevel(c: BoxCtx, x: ParaNode, b: ParaBase, bullet: boolean, out
   const to = bulletTo(c, x, b, bullet);
   if (to !== null) {
     const given = `given its ${to === BULLET ? "bullet" : `number, ${x.number?.mark ?? to}`}`;
-    out.push(bulletChange(at, a, to, to === "none" ? "drawn with no bullet" : given, first(b.text), c.slide));
+    out.push(bulletChange(at, a, to, to === "none" ? "drawn with no bullet" : given, firstWords(b.text), c.slide));
   }
   if (x.level !== b.level)
     out.push({
@@ -218,7 +218,7 @@ function wordsAndLevel(c: BoxCtx, x: ParaNode, b: ParaBase, bullet: boolean, out
         at,
         `{${a}} to level ${x.level}`,
         "deck.bullets",
-        { level: a, to: x.level, expect: first(x.text), alone: true },
+        { level: a, to: x.level, expect: firstWords(x.text), alone: true },
         [a],
         c.slide,
       ),
@@ -243,7 +243,7 @@ function moves(c: BoxCtx, now: readonly ParaNode[], out: Change[]): void {
     const a = x.anchor ?? "";
     const p = placeOf(now, k, c.box, settled);
     // A line is its paragraph alone: the deeper lines under it have their own places in the file.
-    const op = { move: [a], expect: [first(x.text)], [p.where]: p.to, alone: true };
+    const op = { move: [a], expect: [firstWords(x.text)], [p.where]: p.to, alone: true };
     const where = p.where === "into" ? "into its box" : `${p.where} {${p.to}}`;
     out.push({
       ...change({ file: c.file, line: x.line }, `{${a}} moved ${where}`, "deck.bullets", op, [a, p.to], c.slide),

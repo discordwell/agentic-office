@@ -156,6 +156,8 @@ export interface InsertParagraphs {
     readonly like: AnchorId | null;
     /** The size in points its words are set to after it is made, whose words in the deck it then looks like. */
     readonly wordsPt: number | null;
+    /** It is given a fill or an outline next: it keeps its height, and its words stand in from its edge. */
+    readonly framed?: boolean;
   };
 }
 /** Paragraphs, bullet groups or pieces. */

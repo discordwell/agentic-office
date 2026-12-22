@@ -48,7 +48,7 @@ const FACTS: readonly FactKind[] = [
   { kind: "rows' height", is: /^rows \d+(?:\.\d+)? in high$/u, ...MEASURED },
   { kind: "print colours", is: /^print colours \(CMYK\)/u, ...MEASURED },
   { kind: "size", is: /^text \d/u, on: ["words", "table", "chart"], form: "text … pt", instead: "" },
-  { kind: "words", is: /^words .+ on /u, on: ["words"], form: "words … on …", instead: "" },
+  { kind: "words", is: /^words (?:.+ on |\S+$)/u, on: ["words"], form: "words … on …", instead: "" },
   { kind: "fill", is: /^fill \S+$/u, on: ["words"], form: "fill …", instead: "" },
   { kind: "outline", is: /^(?:outline \S|no outline$)/u, on: ["words", "picture", "connector"], form: "outline … pt …", instead: "" },
   { kind: "link", is: /^link \S/u, on: ["words", "picture"], form: "link https://…", instead: "" },

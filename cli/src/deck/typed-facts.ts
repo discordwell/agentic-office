@@ -5,6 +5,7 @@
 // shows is one: a paragraph that merely starts like one, `text 18 pt is too small`, is words. A figure typed on a new
 // slide number's line, `slide number: 9`, is no words either: the number is a field that counts itself.
 import { allPieces, parseSlide, pieceHeadOf, wordsAt } from "@agentic-office/service/ao/deck";
+import { presetNamed } from "@agentic-office/service/core/pieces";
 import type { Noted } from "./change.ts";
 import { colourOf, fillIn, WORDS_ON } from "./diff-colours.ts";
 import { knownOf, type DeckBase } from "./folder.ts";
@@ -102,7 +103,7 @@ function pieceLines(base: DeckBase, file: string, text: string): Map<number, Sho
     const name = p.label.split(" · ")[0] ?? "";
     const forms = /^(?:chart|pieces|drawing)\b/u.test(name) || /^(?:chart|pieces|picture|drawing)\b/u.test(p.text ?? "");
     if (forms || p.chart !== null || p.members.length > 0) continue;
-    if (p.anchor === null && !["text box", "table", "picture"].includes(p.kind ?? "") && !places.has(name)) continue;
+    if (p.anchor === null && !["text box", "table", "picture"].includes(p.kind ?? "") && !places.has(name) && presetNamed(name) === null) continue;
     const mine = p.anchor === null ? undefined : had.get(p.anchor);
     out.set(p.line - 1, {
       line: mine?.line ?? "",

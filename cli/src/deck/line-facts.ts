@@ -1,11 +1,11 @@
 // The facts of a piece's line as a save reads them, however the agent wrote them there: `cell fills: row 3 accent2`
 // with a colon, which would end a line's facts, a fact before the line's box, and one of a kind the line has already.
-// Each kind stands once, after the box: a table's cell colours joined, an entry typed later in place of an earlier one
+// Each kind stands once, after the box, in the folder's form: a table's cell colours joined, an entry typed later in place of an earlier one
 // of its cell or row, and of any other kind the one the folder did not show; two it did not show stay two, which are
 // refused by name (facts.ts). The words after a line's colon stay.
 import { isAddress } from "@agentic-office/contracts/marks";
-import { isLines, wordsAt } from "@agentic-office/service/ao/deck";
-import { WORDS_ON } from "./diff-colours.ts";
+import { isLines, outlineAsked, wordsAt } from "@agentic-office/service/ao/deck";
+import { colourOf, INK, WORDS_ON } from "./diff-colours.ts";
 import { isFact, sameKind } from "./facts.ts";
 import { PARA_LOOKS } from "./para-looks.ts";
 
@@ -53,18 +53,41 @@ function linkUncoloned(line: string): string {
   return named ? `${line.slice(0, at)}${line.slice(at + 1)}` : line;
 }
 
+const isColour = (s: string | undefined): s is string => s !== undefined && colourOf(s) !== null;
+
+/**
+ * A look a person writes another way than a folder shows it, in the folder's form: `outline none`, `outline 404040` in
+ * the width the line showed or 1 pt, `border` for `outline`, a colour with its #, and the words' colour alone, on what
+ * the line showed behind them.
+ */
+function inForm(fact: string, shown: readonly string[]): string {
+  const s = /^(?:words|fill|outline|border) /u.test(fact) ? fact.replace(/ #(?=[0-9A-Fa-f]{6}\b)/gu, " ").replace(/^border /u, "outline ") : fact;
+  if (s === "outline none" || s === "no border") return "no outline";
+  const line = /^outline (\S+)$/u.exec(s)?.[1];
+  const drawn = shown.map(outlineAsked).find((o) => o !== null && o !== "none");
+  if (isColour(line)) return `outline ${typeof drawn === "object" && drawn !== null ? drawn.pt : 1} pt ${line}`;
+  const ink = INK.exec(s)?.[1];
+  const on = shown.map((f) => WORDS_ON.exec(f)?.[2]).find((x) => x !== undefined);
+  return isColour(ink) && on !== undefined ? `words ${ink} on ${on}` : s;
+}
+
 /** A piece's line with its facts so; `shown` is the line as the folder showed it, `table` whether it is a table's. */
 export function tidied(line: string, shown: string, table: boolean): string {
   const s = table ? uncoloned(line) : linkUncoloned(line);
   const at = wordsAt(s);
   const head = (at < 0 ? s : s.slice(0, at)).split(" · ");
-  const was = clausesOf(shown);
+  const was = clausesOf(wordsAt(shown) < 0 ? shown : shown.slice(0, wordsAt(shown)));
   const box = head.findIndex((x) => BOX.test(x));
   const label = was.slice(0, Math.max(0, was.findIndex((x) => BOX.test(x))));
   // A new line may start with a place of the layout named `left` or `right`, which are alignments elsewhere.
   const names = (x: string, i: number): boolean => i === 0 && PARA_LOOKS.align.is.test(x);
   const early = (x: string, i: number): boolean => i < box && isFact(x) && !label.includes(x) && !names(x, i);
-  const out = [...head.filter((x, i) => !early(x, i)), ...head.filter(early)].reduce<string[]>(
+  // The words' colour typed alone takes the place of the one the line showed.
+  const inked = head.some((x) => INK.test(x) && !was.includes(x));
+  const typed = [...head.filter((x, i) => !early(x, i)), ...head.filter(early)].flatMap((x, i) =>
+    i === 0 ? [x] : was.includes(x) ? (inked && WORDS_ON.test(x) ? [] : [x]) : [inForm(x, was)],
+  );
+  const out = typed.reduce<string[]>(
     (own, x) => (WORDS_ON.test(x) ? [...own, x] : withEach(own, [x], was)),
     [],
   );

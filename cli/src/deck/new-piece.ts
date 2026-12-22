@@ -1,10 +1,11 @@
 // A new piece's facts its add takes none of, written in the save that makes it: each a follow-up op that names the
 // piece by tokens, which the save puts to the piece's anchor and name once its add has made it (send.ts). The add
 // carries the key its piece is known by, `makes`; each follow-up names that key as the change it goes after.
-import type { InchBox, PieceNode } from "@agentic-office/service/ao/deck";
+import { isOutline, outlineAsked, type InchBox, type PieceNode } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { noSize, TEXT_SIZE } from "./text-size.ts";
-import { colourOf, fillIn, TWO_WORDS, WORDS_ON } from "./diff-colours.ts";
+import { colourOf, fillIn, INK, namesColours, noColour, TWO_WORDS, WORDS_ON } from "./diff-colours.ts";
+import { outlineChanges } from "./diff-outline.ts";
 import { isMeasured, newFactWhy } from "./facts.ts";
 import { noColon } from "./last-words.ts";
 import { untaken } from "./untaken.ts";
@@ -23,6 +24,9 @@ export const nameToken = (key: string): string => `@name:${key}`;
 
 /** What stands for the anchor of a new table's cell, by its row and column from 0, until its add has run. */
 export const cellToken = (key: string, row: number, column: number): string => `@cell:${row}.${column}:${key}`;
+
+/** What stands for the anchor of a new piece's line of words, from 0, until its add has run. */
+export const paraToken = (key: string, line: number): string => `@para:${line}:${key}`;
 
 /** Where the new piece's follow-ups go: its line, its slide's anchor (or a new slide's token) and its key. */
 export interface NewPieceAt {
@@ -133,35 +137,41 @@ export interface Grounded {
 export const behindAt = (c: Grounded, placeholder: string): Behind => [c.behind, ...(c.grounds[placeholder] ?? [])];
 
 /**
- * A new piece's `words X on Y`: its words' colour, and a fill of its own where Y is a colour none of `behind`; a Y that
- * names a picture is what is behind, no fill. Null where a part names no colour, named in `problems`.
+ * The colours a new piece's facts give: its words', and its fill, from `fill Y` or from `words X on Y` where Y is a
+ * colour none of `behind`; a Y that names a picture is what is behind, no fill. A string is the part that names no colour.
  */
-function boxColours(
-  fact: string | undefined,
-  behind: Behind,
-  at: Problem["at"],
-  problems: Problem[],
-): Record<string, string> | null {
-  const m = fact === undefined ? null : WORDS_ON.exec(fact);
-  if (m === null) return {};
-  const on = fillIn(m[2] ?? "");
-  const asked = [
-    ["color", m[1] ?? ""],
-    ...(on === null || behind.includes(on) ? [] : [["fill", on]]),
-  ];
-  const set: Record<string, string> = {};
-  for (const [key, sent] of asked) {
-    const colour = colourOf(sent ?? "");
-    if (colour === null) {
-      problems.push({
-        at,
-        why: `${q(sent ?? "")} is no colour: write six hex digits, or a theme colour such as accent1`,
-      });
-      return null;
-    }
-    set[key ?? ""] = colour;
+export function coloursAsked(facts: readonly string[], behind: Behind): { readonly color?: string; readonly fill?: string } | string {
+  const words = facts.map((f) => WORDS_ON.exec(f)).find((m) => m !== null);
+  const on = words === undefined ? null : fillIn(words[2] ?? "");
+  const typed = facts.find((f) => /^fill \S+$/u.test(f))?.slice("fill ".length);
+  const sent = {
+    color: words?.[1] ?? facts.map((f) => INK.exec(f)?.[1]).find((x) => x !== undefined),
+    fill: typed ?? (on === null || behind.includes(on) ? undefined : on),
+  };
+  const out: { color?: string; fill?: string } = {};
+  for (const key of ["color", "fill"] as const) {
+    const said = sent[key];
+    if (said === undefined) continue;
+    const colour = said === "none" && key === "fill" ? said : colourOf(said);
+    if (colour === null) return said;
+    out[key] = colour;
   }
-  return set;
+  return out;
+}
+
+/** Whether a new text box's facts give it a fill or an outline, which shows its box. */
+export function isFramed(facts: readonly string[], behind: Behind): boolean {
+  const set = coloursAsked(facts, behind);
+  if (typeof set !== "string" && (set.fill ?? "none") !== "none") return true;
+  return facts.some((f) => typeof (outlineAsked(f) ?? "none") !== "string");
+}
+
+/** The same for the words of a text box or a placeholder; null where a part names no colour, named in `problems`. */
+function boxColours(facts: readonly string[], behind: Behind, at: Problem["at"], problems: Problem[]): Record<string, string> | null {
+  const set = coloursAsked(facts, behind);
+  if (typeof set !== "string") return Object.fromEntries(Object.entries(set).filter(([, v]) => v !== "none"));
+  problems.push({ at, why: noColour(set) });
+  return null;
 }
 
 /** A new piece's colours, set once it is made, `of` its name. */
@@ -225,19 +235,21 @@ export function placeFacts(
   problems.push(...whys.map((why) => ({ at: line, why })));
   const box = p.box === null ? [] : boxedAt(at, line, p.box, p.label);
   if (empty || whys.includes(TWO_WORDS)) return box;
-  const set = boxColours(worded.find((f) => WORDS_ON.test(f)), behind, line, problems);
+  const set = boxColours(worded, behind, line, problems);
   return [...boxSize(at, p, problems, p.label), ...newFont(at, line, p.facts, problems, p.label), ...newParas(at, line, p.facts, problems, p.label), ...(set === null ? [] : coloured(at, line, set, p.label)), ...box];
 }
 
 /**
- * A new text box's facts, each set once the box is made: `text N pt`, `font X`, `words X on Y` (boxColours) and its link. Null where a fact
- * is none a save writes, or names no colour: the line is not written, and `problems` names the fact.
+ * A new text box's facts, each set once the box is made: `text N pt`, `font X`, its colours (boxColours), its outline and its
+ * link. Null where a fact is none a save writes, or names no colour: the line is not written, and `problems` names the
+ * fact. `inkOn`: the colour that reads on a fill.
  */
 export function boxFacts(
   at: NewPieceAt & { readonly lines: readonly number[] },
   p: PieceNode,
   behind: string | null,
   problems: Problem[],
+  inkOn: (fill: string) => string | null = () => null,
 ): Change[] | null {
   const where = { file: at.file, line: at.line, lines: at.lines };
   const bare = p.paras.length === 0 ? noColon(p) : null;
@@ -252,7 +264,7 @@ export function boxFacts(
     });
     return null;
   }
-  const other = p.facts.filter((f) => !isMeasured(f) && !/^(?:text \d|link \S)/u.test(f) && !WORDS_ON.test(f) && !isPara(f) && !isFont(f));
+  const other = p.facts.filter((f) => !isMeasured(f) && !/^(?:text \d|link \S)/u.test(f) && !namesColours(f) && !isOutline(f) && !isPara(f) && !isFont(f));
   if (other.length > 0) {
     problems.push(untaken(where, other, "text box"));
     return null;
@@ -261,10 +273,17 @@ export function boxFacts(
     problems.push({ at: where, why: TWO_WORDS });
     return null;
   }
-  const set = boxColours(p.facts.find((f) => WORDS_ON.test(f)), [behind], where, problems);
-  return set === null
-    ? null
-    : [...boxSize(at, p, problems), ...newFont(at, where, p.facts, problems), ...newParas(at, where, p.facts, problems), ...coloured(at, where, set, "its"), ...newLink(at, where, p)];
+  const asked = boxColours(p.facts, [behind], where, problems);
+  if (asked === null) return null;
+  // Words on a fill whose line gives them no colour are in the one that reads there.
+  const ink = asked.color === undefined && asked.fill !== undefined ? inkOn(asked.fill) : null;
+  const set = ink === null ? asked : { color: ink, ...asked };
+  const found: Problem[] = [];
+  const target = { anchor: pieceToken(at.key), expect: nameToken(at.key), slide: at.slide };
+  const outline = outlineChanges(where, target, { ...p, facts: [] }, p, found).map((x) => ({ ...x, after: at.key }));
+  problems.push(...found);
+  if (found.length > 0) return null;
+  return [...boxSize(at, p, problems), ...newFont(at, where, p.facts, problems), ...newParas(at, where, p.facts, problems), ...coloured(at, where, set, "its"), ...outline, ...newLink(at, where, p)];
 }
 
 /**

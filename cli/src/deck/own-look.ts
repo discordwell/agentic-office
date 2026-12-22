@@ -3,7 +3,7 @@
 // copy stands. A band put in between two others takes the box of one and its own fill in one save.
 import type { PieceNode } from "@agentic-office/service/ao/deck";
 import type { At, Change, Problem } from "./change.ts";
-import { colourChanges, WORDS_ON } from "./diff-colours.ts";
+import { colourChanges, namesColours } from "./diff-colours.ts";
 import { outlineChanges } from "./diff-outline.ts";
 import { isMeasured, isWrittenOn } from "./facts.ts";
 import { boxSize, nameToken, newLink, newParas, pieceToken, type NewPieceAt } from "./new-piece.ts";
@@ -32,7 +32,7 @@ export function ownLook(
     ...boxSize(p, now, found),
     ...newParas(p, at, set, found),
     ...newLink(p, at, { ...above, facts }, linkIn(above.facts)),
-    ...(set.some((f) => WORDS_ON.test(f) || /^fill /u.test(f))
+    ...(set.some(namesColours)
       ? colourChanges(at, target, { base: above, now, usual, back: undefined }, found)
       : []),
     ...outlineChanges(at, target, above, now, found),

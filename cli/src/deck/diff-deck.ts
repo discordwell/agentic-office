@@ -204,7 +204,7 @@ export function folderDiff(
   const deckMd = base.files["deck.md"] ?? "";
   const usual = USUAL.exec(deckMd)?.[1];
   const behind = behindOf(deckMd);
-  const looks = shapeLooks([...baseDocs.values()].map((d) => d.doc), usual === undefined || behind !== null ? null : `words ${usual}`);
+  const looks = shapeLooks([...baseDocs.values()].map((d) => d.doc), usual === undefined || behind !== null ? null : `words ${usual}`, base.files["theme.md"] ?? "", known.bullets);
   const masterMd = base.files[MASTER_MD] ?? "";
   const themed = themeChanges(base.files["theme.md"] ?? "", files.get("theme.md"), masterMd, problems);
   const changes: Change[] = [

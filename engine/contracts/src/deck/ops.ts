@@ -129,6 +129,7 @@ const TextOpSchemas = [
         h: z.nullable(EmuSchema),
         like: z.nullable(AnchorIdSchema),
         wordsPt: z.nullable(z.number().positive()),
+        framed: opt(z.boolean()),
       }),
     ),
   }),

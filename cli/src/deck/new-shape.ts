@@ -6,12 +6,13 @@
 import { newKind, plainOf, type PieceNode } from "@agentic-office/service/ao/deck";
 import { presetNamed } from "@agentic-office/service/core/pieces";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
-import { colourOf, WORDS_ON } from "./diff-colours.ts";
+import { namesColours, noColour } from "./diff-colours.ts";
 import { isMeasured, isWrittenOn, sameKind } from "./facts.ts";
 import { noColon } from "./last-words.ts";
 import { aNamed, nameOf } from "./kinds.ts";
 import { untaken } from "./untaken.ts";
-import { pieceKey } from "./new-piece.ts";
+import { asCopied, linesOf, newBullets } from "./new-bullets.ts";
+import { coloursAsked, pieceKey } from "./new-piece.ts";
 import { ownLook } from "./own-look.ts";
 import type { ShapeLooks } from "./shape-looks.ts";
 import { TEXT_SIZE } from "./text-size.ts";
@@ -45,27 +46,8 @@ export const namesShape = (p: PieceNode, layouts: Readonly<Record<string, readon
 /** What a line of this name starts as a new piece: a shape by its name, else the kind its word says. */
 export const kindNamed = (name: string): PieceNode["kind"] => (presetNamed(name) === null ? newKind(name) : "shape");
 
-const COLOURS = /^(?:words|fill) /u;
 /** Whether two facts say the same of a shape, so that its line's stands and not the deck's: a fill is a part of its colours. */
-const sameLook = (a: string, b: string): boolean => sameKind(a, b) || (COLOURS.test(a) && COLOURS.test(b));
-
-/** The colours a line gives its shape, or the words that name none. */
-function coloursOf(facts: readonly string[]): { readonly color?: string; readonly fill?: string } | string {
-  const words = facts.map((f) => WORDS_ON.exec(f)).find((m) => m !== null);
-  const fill = facts.find((f) => /^fill \S+$/u.test(f))?.slice("fill ".length);
-  // What `words X on Y` says after its first word is what a read found behind the words, no fill.
-  const [on, ...found] = (words?.[2] ?? "").split(" ");
-  const asked = { color: words?.[1], fill: fill ?? (found.length === 0 && on !== "" ? on : undefined) };
-  const out: { color?: string; fill?: string } = {};
-  for (const key of ["color", "fill"] as const) {
-    const sent = asked[key];
-    if (sent === undefined) continue;
-    const colour = sent === "none" && key === "fill" ? sent : colourOf(sent);
-    if (colour === null) return sent;
-    out[key] = colour;
-  }
-  return out;
-}
+const sameLook = (a: string, b: string): boolean => sameKind(a, b) || (namesColours(a) && namesColours(b));
 
 /** The op that makes the shape a line names, and what sets the rest of its look; none, with why, for a line it is not. */
 export function newShape(c: ShapeAt, at: At & { readonly line: number }, p: PieceNode, problems: Problem[]): Change[] {
@@ -83,7 +65,8 @@ export function newShape(c: ShapeAt, at: At & { readonly line: number }, p: Piec
     problems.push(untaken(at, other, name));
     return [];
   }
-  const texts = textsOf(p);
+  const lines = linesOf(p).filter((x) => x.text !== "");
+  const texts = lines.map((x) => x.text);
   const key = pieceKey(c.file, p.line);
   const place = { ...c, line: p.line, key };
   const box = { preset: presetNamed(name), x: b.x, y: b.y, w: b.w, h: b.h };
@@ -94,13 +77,13 @@ export function newShape(c: ShapeAt, at: At & { readonly line: number }, p: Piec
     const look = ownLook(place, at, null, like, p.facts, problems);
     const op = { targets: [{ anchor: from, expect: c.names?.get(from) ?? "" }], copy: { ...box, text: texts.length === 1 ? texts[0] : texts } };
     const add = change(at, `${aNamed(name)} added in the look of {${from}}${words}`, "deck.place", op, [from], c.slide);
-    return look === null ? [] : [{ ...add, makes: key }, ...look];
+    return look === null ? [] : [{ ...add, makes: key }, ...look, ...newBullets(place, at, lines, asCopied(like, c.looks?.bullets ?? new Map()), p.facts)];
   }
-  const facts = [...p.facts, ...(texts.length === 0 ? [] : (c.looks?.(name) ?? [])).filter((f) => !p.facts.some((x) => sameLook(x, f)))];
-  const colours = coloursOf(facts);
-  if (typeof colours === "string") return no(`${q(colours)} is no colour: write six hex digits, or a theme colour such as accent1`);
+  const facts = [...p.facts, ...(texts.length === 0 ? [] : (c.looks?.of(name) ?? [])).filter((f) => !p.facts.some((x) => sameLook(x, f)))];
+  const colours = coloursAsked(facts, []);
+  if (typeof colours === "string") return no(noColour(colours));
   const pt = facts.map((f) => TEXT_SIZE.exec(f)?.[1]).find((x) => x !== undefined);
-  const rest = facts.filter((f) => !WORDS_ON.test(f) && !/^(?:fill|text) /u.test(f));
+  const rest = facts.filter((f) => !namesColours(f) && !/^text /u.test(f));
   const look = ownLook(place, at, null, { ...p, facts: [] }, rest, problems);
   if (look === null) return [];
   const shape = {
@@ -110,5 +93,5 @@ export function newShape(c: ShapeAt, at: At & { readonly line: number }, p: Piec
     ...(pt === undefined ? {} : { size: Number(pt) }),
   };
   const add = change(at, `${aNamed(name)} added${words}`, "deck.shapes", { add: c.slide, shapes: [shape] }, [c.slide], c.slide, c.after);
-  return [{ ...add, makes: key }, ...look];
+  return [{ ...add, makes: key }, ...look, ...newBullets(place, at, lines, { drawn: [], centred: true }, facts)];
 }

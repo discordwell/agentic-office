@@ -221,6 +221,8 @@ interface Shape {
   readonly box: { readonly x: Emu; readonly y: Emu; readonly w: Emu; readonly h: Emu };
   /** Its words start at its very edge. */
   readonly flush: boolean;
+  /** Its fill or outline shows the box, which keeps its height whatever its words need. */
+  readonly framed: boolean;
 }
 
 /** Whether a box at `x` starts where the slide's title does, whose words stand on its very edge: its own do too. */
@@ -234,7 +236,7 @@ function shapeXml(s: Shape, like: Like | null, paras: readonly Para[]): string {
   const { p, a, box } = s;
   const sides = s.flush ? ' lIns="0" rIns="0"' : "";
   const bodyPr =
-    like?.bodyPr ?? `<${a}:bodyPr wrap="square"${sides} rtlCol="0"><${a}:spAutoFit/></${a}:bodyPr>`;
+    like?.bodyPr ?? `<${a}:bodyPr wrap="square"${sides} rtlCol="0">${s.framed ? "" : `<${a}:spAutoFit/>`}</${a}:bodyPr>`;
   const lstStyle = like?.lstStyle ?? `<${a}:lstStyle/>`;
   return (
     `<${p}:sp><${p}:nvSpPr><${p}:cNvPr id="${s.id}" name="TextBox ${s.id - 1}"/><${p}:cNvSpPr txBox="1"/><${p}:nvPr/></${p}:nvSpPr>` +
@@ -310,7 +312,8 @@ export function planTextBox(
       w: box.w ?? c.like?.w ?? (0 as Emu),
       h: box.h ?? c.like?.h ?? (0 as Emu),
     },
-    flush: flushWithTitle(w, c.slide.slide, box.x),
+    flush: box.framed !== true && flushWithTitle(w, c.slide.slide, box.x),
+    framed: box.framed === true,
   };
   const anchor = w.mint(id);
   const paragraphs = paras.length > 1 ? paras.map(() => w.mint(id)) : [];
