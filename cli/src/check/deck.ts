@@ -1,6 +1,6 @@
 // A deck as it is now against the deck as it was: what the engine's check finds in the two files, what its slides show
 // that they did not (deck-laid.ts), and what the change left untrue in words.
-import { pairedPlaces, untrueIn } from "@agentic-office/service/ao";
+import { pairedPlaces, untrueIn, wrongWritten } from "@agentic-office/service/ao";
 import { untrueFindings, cut, deckAlone, deckChange, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
 import { isAnother } from "../deck/another-deck.ts";
 import { deckSaid } from "../deck/deck-said.ts";
@@ -22,9 +22,10 @@ import { unopened } from "./say.ts";
 const bySlide = (text: string): string => text.replace(/slides\/0*(\d+)-\w+\.md(?: lines? \d+)?/gu, "slide $1").replace(/deck\.md(?: lines? \d+)?/gu, "the deck");
 
 const leftUntrue = ({ was, now }: DeckLaid): Finding[] => {
-  if (was === null) return [];
-  const before = deckPlacesOf(was);
-  return untrueFindings(untrueIn({ before, after: pairedPlaces(before, deckPlacesOf(now)) }, () => [], today())).map((f) => ({ ...f, at: bySlide(f.at), seen: bySlide(f.seen), fix: bySlide(f.fix) }));
+  const before = was === null ? [] : deckPlacesOf(was);
+  // A deck with no old one: its sums. The words that stand in it for others are the look of standIns.
+  const untrue = was === null ? wrongWritten(before, deckPlacesOf(now)) : untrueIn({ before, after: pairedPlaces(before, deckPlacesOf(now)) }, () => [], today());
+  return untrueFindings(untrue).map((f) => ({ ...f, at: bySlide(f.at), seen: bySlide(f.seen), fix: bySlide(f.fix) }));
 };
 
 /** Each piece by its anchor as a person would point to it: its kind, and its words where it has any. */

@@ -16,6 +16,11 @@ import { withoutFilled, wordHolding } from "./word-things.ts";
 import { mostGone, unrecorded } from "./word-kept.ts";
 import { untrueFindings, goneFrom, goneSaid, type Finding } from "./things.ts";
 
+/** What a file with no old one says that is not so, by itself: words that say openly that something is not known yet are no fault of it. */
+export function wordUntrueAlone(doc: OpenDocument, today: string): Finding[] {
+  return untrueFindings(untrueIn({ before: [], after: wordReadPlaces(wordRead(doc)) }, () => [], today).filter((u) => u.rank < 3));
+}
+
 /** What the change left untrue in words it did not touch. `today`: YYYY-MM-DD, which a day the file calls the last is weighed against. */
 export function wordUntrue(old: OpenDocument, doc: OpenDocument, today: string): Finding[] {
   const [was, now] = [wordRead(old), wordRead(doc)];

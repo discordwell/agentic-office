@@ -164,6 +164,12 @@ describe("ao check on a Word file against the file as it was", () => {
     );
   });
 
+  it("names a sum and a stand-in for a name in a file no earlier one is known of", async () => {
+    const { text } = await ao("check", wordFile("Orchard.docx", OPENING + para("A 10% margin on the £400 total is £38.") + para("Signed: [Name]") + CLOSING));
+    expect(text).toContain('10% margin on the £400 total makes £40, not £38. Put right the one that is wrong, or, if these figures were given so, leave them');
+    expect(text).toContain('the text ("Signed: [Name]"): "[Name]" still stands there for the real words.');
+  });
+
   it("says nothing of a box to tick, which stands in the face that has the sign", async () => {
     const box = look("☐", '<w:rFonts w:ascii="MS Gothic" w:hAnsi="MS Gothic" w:eastAsia="MS Gothic"/><w:sz w:val="28"/>');
     const old = wordFile("Lettings.docx", OPENING + CLOSING);

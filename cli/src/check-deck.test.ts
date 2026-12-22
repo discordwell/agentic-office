@@ -136,6 +136,11 @@ describe("ao check on a deck against the deck as it was", () => {
       expect(await findings(deck(75, kept), deck(40, kept))).toEqual([]);
   });
 
+  it("names a sum that does not work out in a deck no earlier one is known of", async () => {
+    const said = await findings(smallDeck("Fees", [{ layout: "Title and Content", pieces: [titleOf("Fees"), contentOf(["The deposit is 20% of £4,000 = £80."])] }]), null);
+    expect(said.join()).toContain("20% of £4,000 makes £800, not £80");
+  });
+
   it("names a place left empty in a deck no earlier one is known of", async () => {
     expect(await findings(smallDeck("Hives", [{ layout: "Title and Content", pieces: [titleOf("Honey"), contentOf([""])] }]), null)).toEqual([
       "- slide 1, content: an empty placeholder, which a viewer sees as a gap. Write its words, or delete it.",

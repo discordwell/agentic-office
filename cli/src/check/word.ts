@@ -1,7 +1,7 @@
 // A Word file as it is now against the file as it was: what the engine's check finds in the two files, and what their
 // pages show drawn.
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
-import { wordAlone, wordChange, wordUntrue } from "@agentic-office/service/ao/check";
+import { wordAlone, wordChange, wordUntrue, wordUntrueAlone } from "@agentic-office/service/ao/check";
 import { today } from "../left-untrue.ts";
 import { foundBy, type Finder, type Part, type WordLook } from "./parts.ts";
 import type { Limit } from "../limit.ts";
@@ -48,6 +48,6 @@ export function wordParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
   const was = old === null ? null : openPackage(old, DEFAULT_LIMITS);
   const before = was?.ok === true ? was.doc : null;
   const others: Part = () => foundBy(FINDERS, { was: before, now: now.doc, bytes: { was: old, now: bytes }, env, limit });
-  if (before === null) return [() => wordAlone(now.doc), others, () => [], pages];
+  if (before === null) return [() => wordAlone(now.doc), others, () => wordUntrueAlone(now.doc, today()), pages];
   return [() => wordChange(before, now.doc, joined), others, () => wordUntrue(before, now.doc, today()), pages];
 }

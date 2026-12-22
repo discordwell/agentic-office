@@ -21,13 +21,16 @@ const WHOLE: readonly (readonly [RegExp, PlaceKind])[] = [
   [/^footer: (.+)$/u, "running"],
 ];
 
+/** What a label's field for the series, the point or the value holds in the file, "[SERIES NAME]": a viewer shows the name. */
+const FIELD = /\[\p{Lu}[\p{Lu} ]*\]/gu;
+
 function chartPlaces(p: PieceNode, id: string, at: (line: number) => string): Place[] {
   const { chart } = p;
   if (chart === null) return [];
   const words = [
     ...(chart.title === null ? [] : [{ what: "title", ...chart.title }]),
     ...chart.axes.map((a) => ({ what: `axis ${a.axis}`, text: a.text, line: a.line })),
-    ...chart.labels.map((l) => ({ what: `label ${l.series} ${l.point}`, text: l.text, line: l.line })),
+    ...chart.labels.map((l) => ({ what: `label ${l.series} ${l.point}`, text: l.text.replace(FIELD, ""), line: l.line })),
   ];
   const drawn = chart.categories?.cut === false ? chart.categories.list.map(plain) : [];
   return [
