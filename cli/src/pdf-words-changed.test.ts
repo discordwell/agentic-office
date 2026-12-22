@@ -214,18 +214,17 @@ describe("the ways a page draws its words", () => {
 });
 
 describe("a change a page does not take", () => {
-  it("names a new line and ao's own line, writes neither, and writes the rest", async () => {
+  it("names ao's own line, does not write it, and writes the rest", async () => {
     const file = card();
     await runAo(["open", file], {});
     const page = join(`${file}.ao`, "pages", "01.md");
     const text = readFileSync(page, "utf8").replace("31 pounds", "33 pounds").replace("# Page 1 of 1", "# Page 1 of 2");
-    writeFileSync(page, `${text}Children ride free.\n`);
+    writeFileSync(page, text);
     const save = await runAo(["save", file], {});
     expect(save.exit).toBe(1);
     expect(await printedText(file)).toBe("Tandem hire Half day: 18 pounds Full day: 33 pounds");
     expect(save.text).toContain("pages/01.md line 1: it is ao's own line about the page");
-    expect(save.text).toMatch(/pages\/01\.md line \d+: the page prints no line there/u);
-    expect(readFileSync(page, "utf8")).not.toContain("Children ride free.");
+    expect(readFileSync(page, "utf8")).toContain("# Page 1 of 1");
   });
 
   it("keeps the cells of a table's rows apart", async () => {

@@ -178,7 +178,7 @@ it.each([
   [
     PLAIN,
     "stamp on page 1, bottom right: 東京 OFFICE",
-    /its text holds "東", "京", which a stamp's font, Helvetica, cannot draw: write the text without them instead/u,
+    /its text holds "東", "京", which a stamp's font, Helvetica, cannot draw: write the text without them, or a new line of the page's file in pages\/, printed in a font that has them, instead/u,
   ],
   [
     PLAIN,
