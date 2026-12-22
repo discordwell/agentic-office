@@ -130,6 +130,12 @@ const single = (cells: readonly Cell[]): boolean => {
   });
 };
 
+/** Whether rows of these colours, in order, take two of them by turns. */
+export function byTurns(rows: readonly (Tint | undefined)[]): boolean {
+  const keys = rows.map((t) => (t === undefined ? "" : keyOf(t)));
+  return keys.length > 2 && new Set(keys).size === 2 && keys.every((k, i) => i < 2 || k === keys[i - 2]);
+}
+
 /** What a column's own cells leave open: which column it is, and whether its table's rows are each one colour. */
 interface Column {
   readonly at: number;
@@ -141,11 +147,12 @@ interface Column {
 
 /**
  * Whether the cells' colours go with their words: each word has one, and they differ; or every cell has the one word
- * and the one colour, not a shade of the column, its rows or its figures.
+ * and the one colour, not a shade of the column, its rows or its figures. Rows filled by turns say no word's colour where
+ * no two hold the same word.
  */
 function coded(cells: readonly Cell[], col: Column): boolean {
   if (!single(cells) || !cells.some(tinted)) return false;
-  if (varied(cells)) return true;
+  if (varied(cells)) return !(col.wide && words(cells).size === cells.length && byTurns(cells.map((x) => x.tint)));
   const [word, ...more] = words(cells);
   return (
     more.length === 0 &&

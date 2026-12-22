@@ -228,6 +228,8 @@ interface Place {
   readonly copies?: readonly Own[] | undefined;
   /** What the table's line gives each new cell. */
   readonly named: readonly Asked[];
+  /** Where the table's rows are filled by turns, the row whose turn a new row after the last takes. */
+  readonly turn?: readonly Cell[] | undefined;
   /** The columns of the deck's tables whose colours go with their words. */
   readonly others: readonly CodedColumn[];
 }
@@ -291,6 +293,10 @@ function cellsElsewhere(
 export function rowLook(sides: Sides, near: RowNode, cells: readonly string[], at: Place): RowLook {
   const beside = lookRow(sides.piece, near, at.where, at.stay);
   const copies = at.copies;
+  if (copies === undefined && at.turn !== undefined) {
+    const said = at.named.some((x) => x.fill !== undefined) ? "" : `${tintSaid(at.turn[0]?.tint ?? { fill: null, ink: null })}, the next of the two fills its rows take by turns`;
+    return withNamed({ like: at.turn.map((x) => x.anchor), said, then: "" }, at.named, "; ");
+  }
   const home = sides.piece.rows.find((r) => r.cells.some((x) => x.anchor !== null && copies?.some((y) => y.anchor === x.anchor)));
   if (copies !== undefined && home === undefined)
     return cellsElsewhere(sides, beside, cells, copies, at, { as: "each cell as the one its line copies", copied: true });

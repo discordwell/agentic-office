@@ -20,6 +20,7 @@ import type { CodedColumn } from "./states.ts";
 import { rowMoves } from "./row-order.ts";
 import { reordered } from "./column-order.ts";
 import { cellEdit } from "./cell-paras.ts";
+import { bandsOf, nextTurn, turnsAgain } from "./row-bands.ts";
 import { addedColours } from "./diff-cells.ts";
 import { rowsNow } from "./table-entries.ts";
 
@@ -266,6 +267,8 @@ function rowOps(
   out.push(...rowMoves(c, base, now));
   // Rows added after one row go in from the bottom up, so each lands under the row above it.
   const afters: Change[] = [];
+  const bands = now.some((r) => r.cells.every((x) => x.anchor === null)) ? bandsOf(c, c.coded) : null;
+  const likes = new Map<number, string | null>();
   now.forEach((r, k) => {
     if (r.cells.some((x) => x.anchor !== null)) return;
     const above = now
@@ -282,7 +285,9 @@ function rowOps(
     const whence =
       from === undefined ? "" : `, moved from {${from.from.table}} in ${from.from.file}`;
     const named = r.cells.map((_, i) => asked(k, from?.own[i] ?? null));
-    const at = { where, stay: present, others: c.coded, named };
+    // After the last row, one that takes its turn and then one as that last row, and so on.
+    const taken = bands !== null && below === undefined && (k - now.indexOf(near)) % 2 === 1 ? nextTurn(bands, near) : null;
+    const at = { where, stay: present, others: c.coded, named, turn: taken ?? undefined };
     // The cells this row's were moved or copied from, with their words there.
     const cellsAs = (own: readonly (string | null)[]): Own[] =>
       own.map((anchor) => ({ anchor, text: c.cells.get(anchor ?? "")?.text ?? "" }));
@@ -292,6 +297,7 @@ function rowOps(
         ? rowLook(c, near, cells, { ...at, copies: copies === undefined ? undefined : cellsAs(copies) })
         : movedLook(c, near, cells, cellsAs(from.own), at);
     const { said, then, ...looks } = look;
+    likes.set(r.line, looks.like === undefined ? ref.anchor : (looks.like[0] ?? null));
     const row = change(
       { file: c.file, line: r.line },
       `row added: ${q(cells.join(" | "))}${whence}${said === "" ? "" : `, ${said}`}`,
@@ -306,6 +312,10 @@ function rowOps(
     else out.push(ch);
   });
   out.push(...afters);
+  const then = turnsAgain(c, c.coded, now, likes);
+  const last = out.findLastIndex((x) => x.at.line !== null && ["addRow", "deleteRow", "moveRow"].some((k) => k in x.op));
+  const at = out[last];
+  if (then !== "" && at !== undefined && at.then === undefined) out[last] = { ...at, then };
 }
 
 export function tableChanges(
