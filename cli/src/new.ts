@@ -5,7 +5,13 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { docxLike, docxStarter, xlsxStarter } from "@agentic-office/service/core";
-import { keepNewPaper, keepOwnLists, keepOwnTable, pathsOf } from "@agentic-office/host/state";
+import {
+  keepNewLanguage,
+  keepNewPaper,
+  keepOwnLists,
+  keepOwnTable,
+  pathsOf,
+} from "@agentic-office/host/state";
 import { isList } from "./old-forms.ts";
 import { aoOpen, type Asked, type Said } from "./verbs.ts";
 import { xlsxOpen } from "./xlsx/verbs.ts";
@@ -54,6 +60,7 @@ export async function aoNew(file: string, like: string | null, asked: Asked): Pr
     keepOwnLists(pathsOf(file), made.lists);
     keepOwnTable(pathsOf(file), made.table);
     keepNewPaper(pathsOf(file), like === null ? "new" : null);
+    keepNewLanguage(pathsOf(file), like === null);
   }
   return { exit: opened.exit, text: `Made ${basename(file)}, ${what}.\n${opened.text}` };
 }

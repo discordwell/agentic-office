@@ -48,6 +48,7 @@ import { goneLine, laidOutAgain, lostLines, mergeEdits } from "./layout.ts";
 import { noteLeft } from "./left.ts";
 import { overEmptyLine } from "./first-line.ts";
 import { limitOf, type Limit } from "./limit.ts";
+import { languageOfSave, languageSaid } from "./new-language.ts";
 import { paperOfSave, paperSaid } from "./new-paper.ts";
 import { pageChangeSplits } from "./page-change.ts";
 import { folderLines } from "./page-lines.ts";
@@ -500,8 +501,10 @@ async function saved(
     return said(1, not, ...beside.refused.map((r) => `- ${r}`));
   }
   const first = overEmptyLine(t.base, new Map([...now, ...beside.over]));
-  const paper = paperOfSave(p, t.base, new Map([...now, ...beside.over, ...first]));
-  const over = new Map([...beside.over, ...first, ...(paper?.over ?? [])]);
+  const read = new Map([...now, ...beside.over, ...first]);
+  const paper = paperOfSave(p, t.base, read);
+  const language = languageOfSave(p, t.base, read);
+  const over = new Map([...beside.over, ...first, ...(paper?.over ?? []), ...(language?.over ?? [])]);
   const lines = changedLines(t.base, now);
   if (lines > LONG_SAVE_LINES)
     progress(
@@ -613,7 +616,7 @@ async function saved(
     ...(bytes === null ? [] : protectedSaid(bytes)),
     ...(bytes === null ? [] : signedSaid(was, bytes, withAsked(host, asked).author, AO_AUTHOR)),
     ...(bytes === null ? [] : trackingSaid(was, bytes, withAsked(host, asked).author)),
-    ...(after === before ? [] : paperSaid(p, paper)),
+    ...(after === before ? [] : [...paperSaid(p, paper), ...languageSaid(p, language)]),
     ...(line === null ? [] : [line]),
     ...(counted.line === null ? [] : [counted.line]),
     ...lostLines(lost),

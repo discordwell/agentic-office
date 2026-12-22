@@ -55,6 +55,12 @@ export function languageOfWords(text: string): string | null {
     : null;
 }
 
+/** A language with the country most of its speakers live in, "es-ES" for "es", as Word names one. */
+export function countried(tag: string): string {
+  const { language, region } = new Intl.Locale(tag).maximize();
+  return region === undefined ? language : `${language}-${region}`;
+}
+
 /** Whether most of a text's letters are of another script than Latin; no country whose paper is Letter writes so. */
 export function otherScript(text: string): boolean {
   const letters = text.match(/\p{L}/gu) ?? [];

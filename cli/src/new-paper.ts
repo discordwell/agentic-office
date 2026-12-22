@@ -10,14 +10,14 @@ import { readProperties } from "@agentic-office/service/folder";
 import { keepNewPaper, readNewPaper, type Paths } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
 
-type Files = ReadonlyMap<string, string>;
+export type Files = ReadonlyMap<string, string>;
 
 /** A section's line whose page is Letter. */
 const LETTER =
   /^((?:\{[0-9a-z]{6}\} )?\[)Letter( (?:portrait|landscape)\b[^\]]*\] ⟦(?:section break|end of the document))/gmu;
 const END = /^\[([^\]]+)\] ⟦end of the document⟧/mu;
 /** The language ao's starter gives a file: a file that still has it may be in any. */
-const STARTER = "en-US";
+export const STARTER = "en-US";
 const NAME: Readonly<Record<NewPage, string>> = { letter: "US Letter", a4: "A4" };
 /** Each paper as a section's line names it. */
 const WORD: Readonly<Record<NewPage, string>> = { letter: "Letter", a4: "A4" };
@@ -32,15 +32,15 @@ const endOf = (files: Files): { readonly path: string; readonly setup: string } 
 };
 const paperIn = (setup: string | undefined): string | undefined => setup?.split(" ")[0];
 
-/** The text's language as styles.md's last line has it; null for the starter's own, which nobody chose. */
-function setLanguage(files: Files): string | null {
+/** The text's language as styles.md's last line has it; null where it names none. */
+export function languageIn(files: Files): string | null {
   const line = (files.get("styles.md") ?? "").split("\n").findLast((l) => l.startsWith("File properties: "));
   const tag = (line === undefined ? null : readProperties(line))?.language?.split(",")[0]?.trim();
-  return tag === undefined || tag === "" || tag === STARTER ? null : tag;
+  return tag === undefined || tag === "" ? null : tag;
 }
 
 /** The body's words, without anchors, looks and ao's own marks. */
-const wordsIn = (files: Files): string =>
+export const wordsIn = (files: Files): string =>
   [...files]
     .flatMap(([path, text]) => (isBody(path) ? text.split("\n") : []))
     .map((l) => l.replace(/^\{[0-9a-z]{6}\}\+? ?/u, "").replace(/^(?:\[[^\]]*\] ?)+|⟦[^⟧]*⟧/gu, ""))
@@ -48,17 +48,21 @@ const wordsIn = (files: Files): string =>
 
 /** The paper the text's language or words ask for, and what says so; null where nothing tells its country. */
 function asked(files: Files): { readonly paper: NewPage; readonly why: string } | null {
-  const tag = setLanguage(files);
-  const set = tag === null ? null : paperOfLanguage(tag);
+  const tag = languageIn(files);
+  // Nobody chose the starter's own.
+  const set = tag === null || tag === STARTER ? null : paperOfLanguage(tag);
   if (set !== null) return { paper: set, why: `the file's language is ${tag}` };
   const words = wordsIn(files);
   if (otherScript(words)) return { paper: "a4", why: "its words are in another script than Latin" };
   const spoken = languageOfWords(words);
   const paper = spoken === null ? null : paperOfLanguage(spoken);
   if (spoken === null || paper === null) return null;
-  const name = new Intl.DisplayNames(["en"], { type: "language" }).of(spoken) ?? spoken;
-  return { paper, why: `its words are ${name}` };
+  return { paper, why: `its words are ${languageName(spoken)}` };
 }
+
+/** A language as English names it. */
+export const languageName = (tag: string): string =>
+  new Intl.DisplayNames(["en"], { type: "language" }).of(tag) ?? tag;
 
 export interface PaperOfSave {
   /** The body files the save reads with the paper it takes, by path. */

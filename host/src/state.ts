@@ -231,6 +231,16 @@ export function keepNewPaper(p: Paths, paper: NewPaper | null): void {
   else writeJson(newPaperPath(p), paper);
 }
 
+/** Kept for a file ao new made while its language is still ao's English, which its words may change, and not the agent's. */
+const newLanguagePath = (p: Paths): string => join(p.state, "new-language.json");
+export const readNewLanguage = (p: Paths): boolean =>
+  readJson(newLanguagePath(p), z.literal(true)) ?? false;
+
+export function keepNewLanguage(p: Paths, ours: boolean): void {
+  if (ours) writeAtomic(newLanguagePath(p), "true\n");
+  else rmSync(newLanguagePath(p), { force: true });
+}
+
 /** A save ao undo can take back: the version on disk before it, and the one it wrote. */
 export interface Undo {
   readonly before: VersionId;
