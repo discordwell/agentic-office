@@ -2,7 +2,8 @@
 // struck and written in the look of the run that shows it, inside the entry's link and its page's field; a struck entry
 // whole; a new one a paragraph of its own; and the bookmark a new entry's link needs around its heading.
 import type { TurnStamp } from "@agentic-office/types";
-import { deleted, type TocField } from "../contents/fields.ts";
+import type { TocField } from "../contents/fields.ts";
+import { deleted } from "../contents/struck.ts";
 import type { RevisionIds } from "../revisions/write/index.ts";
 import { changeProperties } from "../revisions/write/props.ts";
 import { deletedParagraph, rewriteRun, type RunSeg, type RunWork } from "../revisions/write/runs.ts";

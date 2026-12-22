@@ -1,7 +1,8 @@
 // Cross-references kept in step with the numbers. After a write, a REF field that shows a numbered paragraph's number
 // or a bookmark's words, as they read before the write, shows the new ones (ref-shown.ts), written as a tracked
-// replacement of its result (Word tracks a field update too), in every story. The fields whose result needs a layout
-// or a rebuild, a table of contents and page numbers, are counted, not refreshed.
+// replacement of its result (Word tracks a field update too), in every story. The numbers of captions are brought in
+// step first (captions.ts), as a reference to one shows it. The fields whose result needs a layout or a rebuild, a
+// table of contents and page numbers, are counted, not refreshed.
 import type { ApplyContext, DocState, OpEffect, ReceiptNote } from "@agentic-office/contracts";
 import {
   type AnchorId,
@@ -22,13 +23,13 @@ import {
   fieldName,
   type Named,
   type Piece,
-  type WBlock,
   type WPara,
 } from "../wml/index.ts";
 import { spliceXml, type XmlSplice } from "../xml/index.ts";
 import { textBetween } from "../contents/fields.ts";
 import { paraAt } from "../contents/links.ts";
 import { markCopies, NO_COPIES } from "./moved-marks.ts";
+import { parasIn, recounted, type Recounted } from "./captions.ts";
 import { pointersIn } from "./pointers.ts";
 import { shownNow, type Target } from "./ref-shown.ts";
 import { fieldSplices, resultSplices, shown, type Field } from "./ref-written.ts";
@@ -117,10 +118,7 @@ function* fieldsIn(pieces: readonly Piece[]): Generator<Field> {
   }
 }
 
-interface RefsDone {
-  /** What the view blocks whose REF fields now show new numbers were read from. */
-  readonly sources: ReadonlySet<ViewBlock["source"]>;
-  readonly splices: ReadonlyMap<PartName, readonly XmlSplice[]>;
+interface RefsDone extends Recounted {
   /** The fields a write cannot refresh: a table of contents, page numbers, a reference in a form not known. */
   readonly left: readonly string[];
 }
@@ -141,21 +139,17 @@ interface Written {
   readonly perOp: ReadonlyMap<OpId, readonly RevisionKey[]>;
 }
 
+interface Draft extends Written {
+  readonly state: DocState;
+}
+
 /**
- * A written draft with its cross-references refreshed: the refreshed blocks declared changed by the batch's first
- * operation, their revisions its own, and a note of the fields left as they were. Null when the part no longer reads.
+ * A written draft with these fields' new results in it: their blocks declared changed by the batch's first operation,
+ * and the revisions in `ids` its own. Null when a part no longer reads.
  */
-export function withRefs(
-  base: DocState,
-  draft: DocState,
-  w: Written,
-  first: OpId,
-  ctx: Pick<ApplyContext, "mode" | "stamp" | "floor">,
-): (Written & { readonly state: DocState; readonly notes: ReceiptNote[] }) | null {
-  const ids = new RevisionIds(idFloor(draft.doc, ctx.floor));
-  const r = refreshRefs(base, draft, ids, ctx);
-  const notes: ReceiptNote[] = r.left.length === 0 ? [] : [{ note: "fields_left", fields: r.left }];
-  if (r.splices.size === 0) return { ...w, state: draft, notes };
+function withResults(base: DocState, w: Draft, first: OpId, ids: RevisionIds, r: Recounted): Draft | null {
+  if (r.splices.size === 0) return w;
+  const draft = w.state;
   const source = (part: PartName): string =>
     viewOf(draft.doc).wdoc.stories.find((s) => s.part === part)?.named.t.source ?? "";
   const done = replaceParts(
@@ -203,15 +197,29 @@ export function withRefs(
     revisions: [...w.effect.revisions, ...keys],
     parts: [...new Set([...w.effect.parts, ...r.splices.keys()])],
   };
-  return { effect, perOp, state, notes };
+  return { effect, perOp, state };
 }
 
-/** The paragraphs of a view block: its own, or those of the control it stands for. */
-function parasIn(source: ViewBlock["source"]): readonly WPara[] {
-  if (source.k === "p") return [source.para];
-  const inside = (blocks: readonly WBlock[]): WPara[] =>
-    blocks.flatMap((b) => (b.k === "p" ? [b] : b.k === "sdt" ? inside(b.blocks) : []));
-  return source.k === "sdt" ? inside(source.sdt.blocks) : [];
+/**
+ * A written draft with the numbers of its captions and then its cross-references refreshed, each a revision of the
+ * batch's first operation, and a note of the fields left as they were. Null when a part no longer reads.
+ */
+export function withRefs(
+  base: DocState,
+  draft: DocState,
+  w: Written,
+  first: OpId,
+  ctx: Pick<ApplyContext, "mode" | "stamp" | "floor">,
+): (Draft & { readonly notes: ReceiptNote[] }) | null {
+  const idsOf = (state: DocState): RevisionIds => new RevisionIds(idFloor(state.doc, ctx.floor));
+  const some = idsOf(draft);
+  const numbered = withResults(base, { ...w, state: draft }, first, some, recounted(base, draft, some, ctx.stamp));
+  if (numbered === null) return null;
+  const more = idsOf(numbered.state);
+  const r = refreshRefs(base, numbered.state, more, ctx);
+  const out = withResults(base, numbered, first, more, r);
+  const notes: ReceiptNote[] = r.left.length === 0 ? [] : [{ note: "fields_left", fields: r.left }];
+  return out === null ? null : { ...out, notes };
 }
 
 /** What a write changed for the references: what each bookmark stood for and stands for, and its copy's name. */

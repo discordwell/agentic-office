@@ -7,6 +7,7 @@
 import type { Named, WBlock, WPara } from "../wml/index.ts";
 import { attr, children, fieldName } from "../wml/index.ts";
 import { elementRange, textContent, TOKEN } from "../xml/index.ts";
+import { deleted } from "./struck.ts";
 
 export interface TocSwitches {
   /** The heading levels collected, from and to, from 1; null when \o is absent. */
@@ -86,13 +87,6 @@ export function paraOf(n: Named, i: number): number {
   let p = n.t.parent[i] ?? -1;
   while (p >= 0 && n.name[p] !== "w:p") p = n.t.parent[p] ?? -1;
   return p;
-}
-
-/** Whether token `i` lies in a pending deletion or a deleted paragraph's run. */
-export function deleted(n: Named, i: number): boolean {
-  for (let a = n.t.parent[i] ?? -1; a >= 0; a = n.t.parent[a] ?? -1)
-    if (n.name[a] === "w:del" || n.name[a] === "w:moveFrom") return true;
-  return false;
 }
 
 /** The text a paragraph shows between tokens `from` and `to`: its w:t, a w:tab as ⇥. */

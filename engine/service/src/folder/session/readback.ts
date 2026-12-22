@@ -102,7 +102,7 @@ function notesGone(now: Lines, drawn: ReadonlySet<string>): string[] {
   });
 }
 
-const REF = /⟦field REF: "[^"⟧]*"⟧/gu;
+const REF = /⟦field (?:REF|SEQ(?: [^⟦⟧]*?)?): "[^"⟧]*"⟧/gu;
 const REFERENCE = "⟦field REF⟧";
 
 /** A text with these words, outside its tokens, as references. */
@@ -116,7 +116,7 @@ function asRefs(text: string, words: readonly string[]): string {
 
 /**
  * A match text as compared: a typed form field as it shows once made; a note reference by the note it names, or by its kind when notes.md lacks it; a REF
- * field without its result, which the core computes after a renumbering (core/ops/refs.ts) and refDiffers compares.
+ * field and a caption's number without the result, which the core computes after a renumbering (core/ops/refs.ts, captions.ts) and refDiffers compares.
  */
 const compared = (text: string, notes: Notes): string =>
   foldMap(
@@ -130,12 +130,12 @@ const compared = (text: string, notes: Notes): string =>
     .folded.replace(/\s+/gu, " ")
     .trim();
 
-/** A REF field's result differs on a line whose block no receipt changed: only the core's refresh may change one. */
+/** Such a field's result differs on a line whose block no receipt changed: only the core's refresh may change one. */
 function refDiffers(wrote: Shown, now: Shown, refreshed?: ReadonlySet<string>): string | null {
   const refs = (l: Shown): string => [...lineText(l).matchAll(REF)].map((m) => m[0]).join("");
   return refreshed?.has(now.anchor) === true || refs(wrote) === refs(now)
     ? null
-    : "a cross-reference";
+    : "a cross-reference or a caption's number";
 }
 const plain = (tokens: readonly InlineToken[], notes: Notes): string =>
   compared(tokensMatchText(tokens), notes);

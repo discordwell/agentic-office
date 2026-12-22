@@ -502,10 +502,11 @@ export type FolderNote =
     }
   /** A line this save left pointing at nothing (pointing.ts), where it is now. */
   | (Pointing & { readonly note: "left_pointing"; readonly at: LineAt })
-  /** Items that follow one another whose numbers this save changed (session/numbers-moved.ts). */
+  /** Items that follow one another whose numbers this save changed (session/numbers-moved.ts), or `captions` that do. */
   | {
       readonly note: "renumbered";
       readonly at: LineAt;
+      readonly captions?: true | undefined;
       readonly items: readonly RenumberedItem[];
     }
   /** A line typed in another language than the document's, `document`, its words marked in it (diff/passages.ts). */
@@ -683,6 +684,7 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
   z.strictObject({
     note: z.literal("renumbered"),
     at: LineAtSchema,
+    captions: z.optional(z.literal(true)),
     items: z.array(
       z.strictObject({
         anchor: AnchorIdSchema,

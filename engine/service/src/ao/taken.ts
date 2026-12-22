@@ -128,21 +128,23 @@ const isRenumbered = (n: FolderNote): n is Renumbered => n.note === "renumbered"
 /** Whether the save changed the number of an item: its words stay, so its block counts as unchanged. */
 export const numbersMoved = (notes: readonly FolderNote[]): boolean => notes.some(isRenumbered);
 
-/** One note line for the items whose numbers the save changed, by their lines now, since words may name one. */
-function renumberedLines(notes: readonly FolderNote[], lineOf: LineOfAnchor): string[] {
-  const said = notes.filter(isRenumbered).flatMap(({ items }) => {
+/** One note line for the items, or the captions, whose numbers the save changed, by their lines now, since words may name one. */
+function renumberedLines(all: readonly FolderNote[], lineOf: LineOfAnchor, captions: boolean): string[] {
+  const label = (x: string): string => (captions ? x : `⟨${x}⟩`);
+  const notes = all.filter(isRenumbered).filter((n) => (n.captions === true) === captions);
+  const said = notes.flatMap(({ items }) => {
     const [first, last] = [items[0], items.at(-1)];
     if (first === undefined || last === undefined) return [];
     const [from, to] = [lineOf(first.anchor) ?? first.at, lineOf(last.anchor) ?? last.at];
-    if (first === last) return [`${where([from])}, ⟨${first.was}⟩, is now ⟨${first.now}⟩`];
+    if (first === last) return [`${where([from])}, ${label(first.was)}, is now ${label(first.now)}`];
     const lines = from.line === to.line ? where([from]) : `${from.file} lines ${from.line}-${to.line}`;
     return [
-      `${lines}, ⟨${first.was}⟩ to ⟨${last.was}⟩, are now ⟨${first.now}⟩ to ⟨${last.now}⟩`,
+      `${lines}, ${label(first.was)} to ${label(last.was)}, are now ${label(first.now)} to ${label(last.now)}`,
     ];
   });
   return said.length === 0
     ? []
-    : [`- note: this save changed the numbers of items: ${said.join("; ")}.`];
+    : [`- note: this save changed the numbers of ${captions ? "captions" : "items"}: ${said.join("; ")}.`];
 }
 
 /**
@@ -156,6 +158,7 @@ export const saidOnce = (
   ...takenLines(r.notes),
   ...countedLines(r.notes),
   ...computedLines(r.notes),
-  ...renumberedLines(r.notes, lineOf),
+  ...renumberedLines(r.notes, lineOf, false),
+  ...renumberedLines(r.notes, lineOf, true),
   ...typedLines(r),
 ];

@@ -10,6 +10,8 @@ export {
   isForm,
   pageShown,
   refShown,
+  CAPTION_NUMBERS,
+  captionNumber,
   shownForm,
   withFormText,
   wordPlaces,

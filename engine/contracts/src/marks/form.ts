@@ -35,6 +35,15 @@ export const refShown = (token: string): string | null =>
 export const pageShown = (token: string): string | null =>
   /^⟦field PAGEREF(?: [^:"⟦⟧]*)?: "\s*([\p{L}\d][\p{L}\d.–-]{0,11})\s*"⟧$/u.exec(token)?.[1] ?? null;
 
+/** The tokens of the numbers of captions in a text, each with its field, "SEQ" or its whole code, and what it shows. */
+export const CAPTION_NUMBERS: RegExp = /⟦field (SEQ(?: [^⟦⟧]*?)?): "([^"⟦⟧]*)"⟧/gu;
+
+/** The field and the number of a caption's number's token; null for any other token. */
+export function captionNumber(token: string): { readonly field: string; readonly shown: string } | null {
+  const [m, ...others] = token.matchAll(CAPTION_NUMBERS);
+  return m === undefined || others.length > 0 || m[0] !== token ? null : { field: m[1] ?? "", shown: m[2] ?? "" };
+}
+
 /** Where these words stand in a line's text outside its tokens, in order. */
 export function wordPlaces(text: string, words: string): number[] {
   const plain = text.replace(TOKENS, (t) => "\uFFFC".repeat(t.length));

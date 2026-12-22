@@ -26,6 +26,13 @@ interface Open {
 const spaced = (t: string): string => t.replace(/\s+/gu, " ").trim();
 const closed = (f: Open): Field => ({ name: fieldName(f.instr), instr: spaced(f.instr), shows: spaced(f.shows), at: f.at, within: f.within });
 
+/** The words an element shows: what a pending change strikes is none of them. */
+function shownIn(n: Named, at: number): string {
+  let out = "";
+  for (let i = at; i < (n.t.pair[at] ?? at); i++) if (n.name[i] === "w:t" && n.t.kind[i] === TOKEN.start) out += textContent(n.t, i);
+  return out;
+}
+
 export function fieldsIn(n: Named): Field[] {
   const out: Field[] = [];
   const stack: Open[] = [];
@@ -46,7 +53,7 @@ export function fieldsIn(n: Named): Field[] {
     const top = stack.at(-1);
     if (name === "w:fldChar") mark(i);
     else if (name === "w:fldSimple") {
-      const f = { at: i, within: within(), instr: attr(n, i, "w", "instr") ?? "", shows: textContent(n.t, i), result: true };
+      const f = { at: i, within: within(), instr: attr(n, i, "w", "instr") ?? "", shows: shownIn(n, i), result: true };
       out.push(closed(f));
     } else if (top !== undefined && name === "w:instrText" && !top.result) top.instr += textContent(n.t, i);
     else if (name === "w:t") for (const f of stack) if (f.result) f.shows += textContent(n.t, i);
