@@ -54,6 +54,16 @@ function earlierSaves(p: Paths): number {
   return existsSync(p.file) && undos.at(-1)?.after === versionAt(p.file) ? undos.length : 0;
 }
 
+/**
+ * A receipt's lines with each slide's file by the name it has now: a slide deleted, added or moved gives those after it
+ * another number, and a reader takes a slide's number from its file's name. A name the agent gave a file stays as it is.
+ */
+function namedNow(receipt: string, was: DeckBase, now: DeckBase): string {
+  const files = new Map(now.slides.map((s) => [s.anchor, s.file] as const));
+  const names = new Map(was.slides.map((s) => [s.file, files.get(s.anchor) ?? s.file] as const));
+  return receipt.replace(/\bslides\/[\w-]+\.md/gu, (name) => names.get(name) ?? name);
+}
+
 /** The receipt of a save, from what the file read back holds, and the slides' files when the save moved slides. */
 export function told(
   p: Paths,
@@ -197,6 +207,6 @@ export function told(
   // A wrap that may stay asks for nothing.
   const flagged = once.flags.some((f) => !f.line.endsWith(MAY_STAY));
   const typed = x.failed.length > 0 ? [] : lookalikeLines(x.mine, base.files);
-  const text = [receipt, ...typed, ...drawnOtherwise, ...order].join("\n");
+  const text = [namedNow(receipt, base, layout.base), ...typed, ...drawnOtherwise, ...order].join("\n");
   return { exit: all ? 0 : 1, text, lower: once.lower, flagged };
 }
