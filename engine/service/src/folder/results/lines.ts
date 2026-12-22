@@ -201,19 +201,15 @@ function asCells(base: FolderBase, op: DocOp): string {
 
 const NOT_TRACKED = "not tracked: Word records no change of a link";
 
-type Worded = Exclude<FormatOp, SetParagraph> | CommentOp | SetLink;
+type Worded = Exclude<FormatOp, SetParagraph> | SetLink;
 const WORDED: ReadonlySet<DocOp["op"]> = new Set([
   "set_style",
   "set_list",
   "format_runs",
   "set_link",
-  "add_comment",
-  "reply_comment",
-  "resolve_comment",
-  "delete_comment",
 ]);
 
-/** A format, link, comment or review operation as its receipt line says it; any other by its kind. */
+/** A format, link or review operation as its receipt line says it; any other by its kind. */
 function opWords(op: DocOp, receipt: Applied | undefined, style?: string): string {
   if (op.op === "review_revisions") {
     const mine = op.select.by === "keys" ? new Set<string>(op.select.keys) : null; // reviews share a batch
@@ -283,7 +279,6 @@ const LINK_ONLY: ReadonlySet<string> = new Set([
 const looksOf = (op: FormatRuns): boolean => Object.keys(op).some((k) => !LINK_ONLY.has(k));
 
 function wordsOf(op: Worded): string {
-  if (isCommentOp(op)) return commentWords(op);
   switch (op.op) {
     case "set_style":
       return `style set to ${op.style}${op.clear === true ? ", its hand-set paragraph formatting cleared" : ""}`;
@@ -628,7 +623,7 @@ function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLine[] {
             k: "op",
             at: c.at,
             anchor: "anchor" in op ? op.anchor : c.anchor,
-            words: `${opWords(op, asked?.receipt, c.style)}${asCells(f.base, op)}${now.map((l) => ` · now: ${l}`).join("")}`,
+            words: `${isCommentOp(op) ? commentWords(f.base, op) : opWords(op, asked?.receipt, c.style)}${asCells(f.base, op)}${now.map((l) => ` · now: ${l}`).join("")}`,
             landed: landed !== null && landed.deleted + landed.inserted > 0 ? landed : null,
           },
         ];

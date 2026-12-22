@@ -63,7 +63,7 @@ function quoted(raw: string, paras: readonly Closed[]): string {
   if (on === undefined) return raw;
   let nth = on.typed.slice(0, on.typed.indexOf(words)).split("↵").length - 1;
   const quote = fact.quote.replace(/ *↵(?: (?! ))?/gu, (m) => (on.breaks.has(nth++) ? "↵" : m));
-  return `comment on "${quote}": ${fact.text}`;
+  return `comment on "${quote}"${fact.nth === undefined ? "" : ` #${fact.nth}`}: ${fact.text}`;
 }
 
 /**

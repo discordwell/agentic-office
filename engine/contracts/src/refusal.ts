@@ -99,6 +99,8 @@ export type RefusalReason =
         readonly match: string;
         readonly after: string;
       }[];
+      /** A longer quote of the first place that is found once; absent where no short one is. */
+      readonly once?: string;
     }
   | TextNotFound
   | TextMatchesSeveral
@@ -246,6 +248,7 @@ const WordReasonSchema = z.discriminatedUnion("code", [
         after: z.string(),
       }),
     ),
+    once: opt(z.string()),
   }),
   z.strictObject({
     code: z.literal("text_not_found"),

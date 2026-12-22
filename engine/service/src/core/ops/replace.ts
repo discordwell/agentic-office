@@ -28,6 +28,7 @@ import type { Layout } from "./layout.ts";
 import { layoutOf } from "./layout.ts";
 import { keptMarksProblem, runsOf } from "./marked.ts";
 import { copiesOf, type FieldCopy } from "./field-copy.ts";
+import { longerQuote } from "./found-once.ts";
 import { editProblem } from "./regions.ts";
 import { rewritable } from "./rewrite-span.ts";
 import {
@@ -125,6 +126,8 @@ export function pickSpan(
   }
   const hit = n === undefined ? undefined : hits[n - 1];
   if (hit !== undefined) return found({ span: hit, notes: [] });
+  const first = hits[0] ?? { from: 0, to: 0 };
+  const once = longerQuote(text, first, (q) => expectSpans(text, q, op.exact === true).length === 1);
   return refuse({
     code: "ambiguous_occurrence",
     anchor: t.anchor,
@@ -135,6 +138,7 @@ export function pickSpan(
       match: text.slice(h.from, h.to),
       after: text.slice(h.to, h.to + CONTEXT),
     })),
+    ...(once === undefined ? {} : { once }),
   });
 }
 

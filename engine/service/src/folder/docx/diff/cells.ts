@@ -164,34 +164,6 @@ function pairAnchored(
 /** Each cell's paragraphs of a row line as diffCell placed them (Collect.cellParts). */
 export type Parts = readonly (readonly (CellPart | null)[])[];
 
-/**
- * Where a comment on `expect` under a row goes: the agent's cell paragraph that holds the words, as diffCell placed it,
- * since a rebuilt cell's base paragraph may be one the same save deletes; else, for a row the save leaves as it was,
- * the paragraph its {anchor} names or the one at its place; null for none.
- */
-export function commentCell(
-  cells: readonly (readonly AnchorId[])[],
-  now: FolderLine | undefined,
-  expect: string,
-  parts: Parts | undefined,
-): CellPart | null {
-  if (now?.kind !== "row") return null;
-  const k = now.cells.findIndex((c) => c.some((x) => tokensMatchText(x).includes(expect)));
-  const paras = now.cells[k] ?? [];
-  const p = paras.findIndex((x) => tokensMatchText(x).includes(expect));
-  const placed = parts?.[k]?.[p];
-  if (placed !== undefined && placed !== null) return placed;
-  const anchors = cells[k] ?? [];
-  const named = now.ids?.[k]?.[p] ?? null;
-  const at =
-    named !== null && anchors.includes(named)
-      ? named
-      : p === 0 || anchors.length === paras.length
-        ? anchors[p]
-        : undefined;
-  return at === undefined ? null : { anchor: at };
-}
-
 /** A cell paragraph's own indent, tab, alignment and space words, as its base line and the agent's line give them. */
 export interface CellLooks {
   readonly base: readonly (readonly string[])[];

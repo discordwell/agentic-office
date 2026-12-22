@@ -48,7 +48,13 @@ export type AttachFact =
       readonly author: string;
       readonly text: string;
     }
-  | { readonly k: "new_comment"; readonly quote: string; readonly text: string }
+  | {
+      readonly k: "new_comment";
+      readonly quote: string;
+      /** The place meant of those the line holds the words at, from 1, as `#2` after the quote names it. */
+      readonly nth?: number;
+      readonly text: string;
+    }
   | { readonly k: "other"; readonly raw: string };
 
 type Verb = "pending" | "accept" | "reject";
@@ -76,8 +82,13 @@ const FORMS: readonly (readonly [RegExp, (g: Groups) => AttachFact])[] = [
     (g) => pending((g[1] ?? "pending") as Verb, true, g[2], null, g[3], g[4]),
   ],
   [
-    /^comment on "([\s\S]*?)": ([\s\S]*)$/u,
-    (g) => ({ k: "new_comment", quote: g[1] ?? "", text: g[2] ?? "" }),
+    /^comment on "([\s\S]*?)"(?: #([1-9]\d*))?: ([\s\S]*)$/u,
+    (g) => ({
+      k: "new_comment",
+      quote: g[1] ?? "",
+      ...(g[2] === undefined ? {} : { nth: Number(g[2]) }),
+      text: g[3] ?? "",
+    }),
   ],
   [
     /^(comment|resolved) #(\S+) by (.+?)(?: on "([\s\S]*?)")?: ([\s\S]*)$/u,

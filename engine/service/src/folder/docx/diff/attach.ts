@@ -12,36 +12,16 @@ import { matchText } from "@agentic-office/contracts/marks";
 import { authorless, identity, untouched } from "./attach-lines.ts";
 import { rewrittenOf } from "./attach-old.ts";
 import type { AttachEntry, BaseView } from "./base.ts";
-import { commentCell, type Parts } from "./cells.ts";
+import type { Parts } from "./cells.ts";
 import type { Collect } from "./collect.ts";
 import { lineText } from "./line.ts";
+import { addComment, cannotBuild, holdsIt, newComment, RESTORED, type Asked } from "./new-comment.ts";
 import { problem, type Refusal } from "./problems.ts";
 import { rejectTouch } from "./reject-edit.ts";
-import { quotesRejected, rejectedKeys } from "./rejected-words.ts";
+import { rejectedKeys } from "./rejected-words.ts";
 import type { Entry, Seq } from "./seq.ts";
-import { struckTarget } from "./struck.ts";
 
 type AttachLine = Extract<FolderLine, { kind: "attach" }>;
-
-type Asked =
-  | { readonly k: "restored" }
-  | { readonly k: "op"; readonly op: DocOp }
-  /** The op rides on the insert of a new cell paragraph the same save makes (cells.ts CellPart). */
-  | { readonly k: "rides" }
-  | {
-      readonly k: "cannot";
-      readonly kind: DocOp["op"];
-      readonly said: string;
-      readonly instead: string | null;
-    };
-
-const RESTORED: Asked = { k: "restored" };
-const cannotBuild = (kind: DocOp["op"], said: string, instead: string | null = null): Asked => ({
-  k: "cannot",
-  kind,
-  said,
-  instead,
-});
 
 const texts = (view: BaseView): TextBlock[] =>
   [...view.base.blocks.values()].flatMap((b) => ("text" in b.block ? [b.block] : []));
@@ -126,61 +106,6 @@ function turned(view: BaseView, line: AttachLine, base: AttachEntry, nth: number
   return op === null ? RESTORED : { k: "op", op };
 }
 
-/**
- * A new comment on `quote`: on the anchored line above it, on the row's cell paragraph that holds the words, or on
- * words a deletion strikes (struck.ts). `kept`: the base anchors the agent's lines keep. `rejected`: the keys of the
- * changes this save rejects, whose insertions' words take no comment (rejected-words.ts).
- */
-function newComment(
-  view: BaseView,
-  kept: ReadonlySet<string>,
-  owner: AnchorId | null,
-  quote: string,
-  text: string,
-  rejected: ReadonlySet<RevisionKey>,
-  now?: FolderLine,
-  parts?: Parts,
-): Asked {
-  const expect = matchText(quote);
-  const held = owner === null ? undefined : view.base.blocks.get(owner);
-  // A new line's comments ride on its insert (carried): one left here quotes words the line above does not hold.
-  if (owner === null || held === undefined)
-    return cannotBuild(
-      "add_comment",
-      `A comment quotes words of the line just above it, and that line does not hold "${quote}", or is a row of a new table, which takes a comment once a save has made the table: save, then add the comment under its row.`,
-    );
-  const out = "text" in held.block ? quotesRejected(held.block, rejected, quote, expect) : null;
-  if (out !== null) return cannotBuild("add_comment", out);
-  const entry = view.entries.get(owner);
-  const struck = entry === undefined ? null : struckTarget(view, kept, entry, now, quote, expect);
-  if (struck?.k === "refused") return cannotBuild("add_comment", struck.said);
-  if (struck?.k === "on")
-    return { k: "op", op: { op: "add_comment", anchor: struck.anchor, expect, text } };
-  if ("text" in held.block)
-    return { k: "op", op: { op: "add_comment", anchor: owner, expect, text } };
-  const part = commentCell(held.cells ?? [], now, expect, parts);
-  if (part !== null && "formats" in part) {
-    part.formats.push({ op: "add_comment", anchor: part.self, expect, text });
-    return { k: "rides" };
-  }
-  const cell =
-    part?.anchor ??
-    (held.cells ?? []).flat().find((a) => {
-      const b = view.base.blocks.get(a)?.block;
-      return b !== undefined && "text" in b && b.text.includes(expect);
-    });
-  const into = cell === undefined ? undefined : view.base.blocks.get(cell)?.block;
-  const outOfCell = into !== undefined && "text" in into ? quotesRejected(into, rejected, quote, expect) : null;
-  if (outOfCell !== null) return cannotBuild("add_comment", outOfCell);
-  if (cell !== undefined) return { k: "op", op: { op: "add_comment", anchor: cell, expect, text } };
-  return cannotBuild(
-    "add_comment",
-    held.block.kind === "row"
-      ? `No cell paragraph of this row the file has holds "${quote}"; a comment quotes the words of one cell, and words in a new paragraph of a cell take a comment once a save has made it: save, then add the comment.`
-      : "This line holds no words a comment can quote; write the comment under a paragraph, a heading, a list item or a row.",
-  );
-}
-
 /** A new reply: to a comment of the document, with no author, since the save writes it as the session's. */
 function newReply(
   view: BaseView,
@@ -219,7 +144,7 @@ function written(
 ): Asked {
   const fact = readAttach(line.raw);
   if (fact.k === "new_comment")
-    return newComment(view, kept, line.owner, fact.quote, fact.text, rejected, now, parts);
+    return newComment(view, kept, line.owner, fact, rejected, now, parts);
   if (fact.k === "reply") return newReply(view, base, fact);
   return RESTORED;
 }
@@ -328,9 +253,9 @@ export function carried(
     const mine = fresh ? a.owner === null && under(a.at, e.line.at, next) : a.owner === anchor;
     if (!mine || fact.k !== "new_comment") return [];
     const expect = matchText(fact.quote);
-    if (!text.includes(expect)) return [];
+    if (!holdsIt(text, expect, fact.nth)) return [];
     seq.carried.add(`${a.at.file}:${a.at.line}`);
-    return [{ op: "add_comment" as const, anchor: `@${j}` as AnchorId, expect, text: fact.text }];
+    return [addComment(`@${j}` as AnchorId, expect, fact)];
   });
 }
 
