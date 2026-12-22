@@ -1,0 +1,98 @@
+// Lines a change drew on a PDF's page straight through words it put there: the leaders of notes set apart from what
+// they speak of, one through the words of another. A line through words that stood there before may strike them out.
+import { point, walkContent } from "../../core/pdf/content/walk.ts";
+import { contentStreams } from "../../core/pdf/read/pages.ts";
+import { pageTree, toDisplayPoint, type PageModel, type PageNode, type TextLine } from "../../core/pdf/read/index.ts";
+import type { ObjectDoc } from "../../core/pdf/objects/index.ts";
+import { pagesNow, type PdfRead } from "./pdf-things.ts";
+
+interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+interface Drawn {
+  /** The segments of a line of at most two, in display space. */
+  readonly line: readonly (readonly [Point, Point])[];
+  /** The box a filled rectangle takes, which hides what was drawn before it. */
+  readonly fill: { readonly x0: number; readonly top: number; readonly x1: number; readonly bottom: number } | null;
+}
+
+/** A letter's height over its baseline, as a share of its size. */
+const CAPITAL = 0.7;
+const FILLS = /(?:^|\s)(?:f|F|f\*|B|B\*|b|b\*)\s*$/u;
+
+/** The lines and the filled boxes a page's content draws, in their order. */
+function drawnOn(doc: ObjectDoc, page: PageNode): Drawn[] {
+  const data = contentStreams(doc, page).map((s) => doc.decoded(s));
+  const out: Drawn[] = [];
+  walkContent(doc, data, page.resources, {
+    show: () => undefined,
+    mark: () => undefined,
+    paint: () => undefined,
+    enters: () => true,
+    path: (p) => {
+      const bytes = "stream" in p.in ? data[p.in.stream] : doc.decoded(p.in.form.ref);
+      if (!p.painted || !(bytes instanceof Uint8Array)) return;
+      const ops = Buffer.from(bytes.subarray(p.at, p.end)).toString("latin1").trim();
+      const shown = (x: number, y: number): Point => {
+        const at = point(p.ctm, x, y);
+        return toDisplayPoint(page, at.x, at.y);
+      };
+      if (FILLS.test(ops)) {
+        const [a, b] = [toDisplayPoint(page, p.box[0], p.box[1]), toDisplayPoint(page, p.box[2], p.box[3])];
+        out.push({ line: [], fill: { x0: Math.min(a.x, b.x), top: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y) } });
+        return;
+      }
+      const steps = [...ops.matchAll(/(-?[\d.]+)\s+(-?[\d.]+)\s+([ml])(?=\s|$)|(?:^|\s)(?:re|c|v|y)(?=\s|$)/gu)];
+      if (steps.some((s) => s[3] === undefined) || steps.filter((s) => s[3] === "l").length > 2) return;
+      let from: Point | null = null;
+      const line: [Point, Point][] = [];
+      for (const [, x, y, op] of steps) {
+        const to = shown(Number(x), Number(y));
+        if (op === "l" && from !== null) line.push([from, to]);
+        from = to;
+      }
+      if (line.length > 0) out.push({ line, fill: null });
+    },
+  });
+  return out;
+}
+
+/** Where a segment crosses a line of words from over its letters to under them; null where it does not. */
+function through([a, b]: readonly [Point, Point], l: TextLine): Point | null {
+  const [top, base] = [l.base - CAPITAL * Math.max(...l.spans.map((s) => s.size)), l.base];
+  if (Math.min(a.y, b.y) > top || Math.max(a.y, b.y) < base || a.y === b.y) return null;
+  const xAt = (y: number): number => a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y);
+  return [top, base].every((y) => xAt(y) > l.rect.x0 && xAt(y) < l.rect.x1) ? { x: xAt((top + base) / 2), y: (top + base) / 2 } : null;
+}
+
+const told = ([a, b]: readonly [Point, Point]): string => [a.x, a.y, b.x, b.y].map((n) => Math.round(n)).join(" ");
+
+export interface Crossed {
+  readonly page: PageModel;
+  /** The new words a new line runs through. */
+  readonly words: readonly string[];
+}
+
+/** The pages of `now` with new lines through new words, each with those words. */
+export function linesThrough(was: PdfRead, now: PdfRead): Crossed[] {
+  const olds = new Map([...pagesNow(was.model, now.model).to].map(([o, n]) => [n, o] as const));
+  const [before, after] = [pageTree(was.doc), pageTree(now.doc)];
+  return now.model.pages.flatMap((page, i): Crossed[] => {
+    const old = olds.get(page);
+    const had = new Set(old?.lines.map((l) => l.text));
+    const fresh = page.lines.filter((l) => l.dir === 0 && !l.invisible && l.aslant !== true && !had.has(l.text));
+    const [node, first] = [after[i], old === undefined ? undefined : before[was.model.pages.indexOf(old)]];
+    if (node === undefined || first === undefined || fresh.length === 0) return [];
+    const drawn = drawnOn(now.doc, node);
+    const theirs = new Set(drawnOn(was.doc, first).flatMap((d) => d.line.map(told)));
+    const hidden = (at: Point, k: number): boolean => drawn.slice(k + 1).some(({ fill }) => fill !== null && at.x > fill.x0 && at.x < fill.x1 && at.y > fill.top && at.y < fill.bottom);
+    const crossed = fresh.filter((l) =>
+      drawn.some(({ line }, k) => line.some((s) => {
+        const at = theirs.has(told(s)) ? null : through(s, l);
+        return at !== null && !hidden(at, k);
+      })),
+    );
+    return crossed.length === 0 ? [] : [{ page, words: crossed.map((l) => l.text) }];
+  });
+}

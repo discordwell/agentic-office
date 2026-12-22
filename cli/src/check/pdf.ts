@@ -9,7 +9,9 @@ import { foundBy, once, type Finder, type Part, type PdfLook } from "./parts.ts"
 import { contentsApart } from "./pdf-contents.ts";
 import { unshownParts } from "./pdf-cut-answers.ts";
 import { holesLeft } from "./pdf-holes.ts";
+import { linesCross } from "./pdf-lines-through.ts";
 import { newFrames } from "./pdf-link-frames.ts";
+import { lostMinus } from "./pdf-lost-minus.ts";
 import { setOverPage } from "./pdf-notes.ts";
 import { notesMet } from "./pdf-notes-met.ts";
 import { unlikeBeside } from "./pdf-new-page.ts";
@@ -54,6 +56,8 @@ const FINDERS: readonly Finder<PdfLook>[] = [
   holesLeft,
   newFrames,
   notesMet,
+  lostMinus,
+  linesCross,
   pagesSigned,
 ];
 

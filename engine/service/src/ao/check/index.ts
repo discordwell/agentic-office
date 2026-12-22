@@ -20,6 +20,7 @@ export { secondLayer, type SecondLayer } from "./pdf-second-layer.ts";
 export { signsLostInPrint, signsLostOn } from "./pdf-signs.ts";
 export { cutAnswers, type CutAnswer } from "./pdf-cut.ts";
 export { holesIn, type Hole } from "./pdf-holes.ts";
+export { linesThrough, type Crossed } from "./pdf-lines-through.ts";
 export { newPages, type HeadSet, type Margin, type NewPage, type PageSet } from "./pdf-page-set.ts";
 export { sectionsOf, titled, type Entry, type Heading, type Numbers, type Sections } from "./pdf-sections.ts";
 export { answerOf, fieldName, lettersOf, linksOf, pageName, pagesNow, type PdfRead } from "./pdf-things.ts";
