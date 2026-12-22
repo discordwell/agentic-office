@@ -46,11 +46,14 @@ export function arrowed(c: Ctx, p: Parsed, at: string, before: string, after: st
 }
 
 /**
- * The words a line gives a cell, without a ` →` they end with and nothing after it, the receipt saying so; any other
- * text as it is. Text kept as text with ' keeps its arrow.
+ * The words a line gives a cell, without a ` →` they end with and nothing after it, the receipt saying so, and a formula
+ * without a `→ ` before it; any other text as it is. Text kept as text with ' keeps its arrow.
  */
 export function markLeftOff(c: Ctx, p: Parsed, at: string, given: string): string {
   const t = given.trim();
+  // A formula after the mark, where no range line's formula stands, is the cell's own.
+  const own = /^→\s*(=[^]*)$/u.exec(t)?.[1];
+  if (own !== undefined && coverOf(c, at) === undefined && endedAbove(c, at) === undefined) return own;
   const words = /^(.*\S)\s+→$/u.exec(t)?.[1];
   if (words === undefined || t.startsWith("=") || t.startsWith("'") || t.startsWith("→")) return given;
   c.notes.push(

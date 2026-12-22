@@ -9,9 +9,11 @@ import type { CellAt } from "@agentic-office/types";
 import { byNearness } from "../constructs/bookmarks.ts";
 import {
   functionName,
+  misplaced,
   storedFormula,
   tokenizeFormula,
   type Token,
+  type Tokenized,
   type Tokens,
 } from "../formula/index.ts";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
@@ -64,6 +66,13 @@ function plainFunctions(t: Tokens): string {
     at = k.end;
   }
   return out + t.text.slice(at);
+}
+
+/** The formula's tokens, or where and why Excel reads none: a sign it has no place for, or a value or operator missing. */
+function readAs(text: string): Tokenized {
+  const t = tokenizeFormula(text);
+  const off = t.ok ? misplaced(t.tokens) : null;
+  return off === null ? t : { ok: false, ...off };
 }
 
 const sheetOf = (model: WorkbookModel, name: string): SheetModel | undefined =>
@@ -199,7 +208,7 @@ export function checkTest(
     ok: false,
     reason: { code: "formula_invalid", at: address, formula: text, position, problem },
   });
-  const first = tokenizeFormula(quoteSheets(text, model));
+  const first = readAs(quoteSheets(text, model));
   if (!first.ok) return bad(first.at + 1, first.why);
   const t = tokenizeFormula(plainFunctions(first.tokens));
   if (!t.ok) return bad(t.at + 1, t.why);
@@ -244,7 +253,7 @@ export function checkFormula(
   const sent = text.slice(1).trim();
   const quoted = quoteSheets(sent, model);
   if (quoted !== sent) notes.push({ note: "sheet_quoted", field: address, from: sent, to: quoted });
-  const first = tokenizeFormula(quoted);
+  const first = readAs(quoted);
   if (!first.ok)
     return {
       ok: false,
