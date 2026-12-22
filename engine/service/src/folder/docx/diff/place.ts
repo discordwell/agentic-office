@@ -2,11 +2,17 @@
 // (core/ops/table-insert.ts), or before the block below when the run opens the sequence.
 import type { AnchorId } from "@agentic-office/types";
 import type { BaseView } from "./base.ts";
+import { isNested } from "./nested.ts";
 import type { Entry, Seq } from "./seq.ts";
 
-// A refused move's block, and a table moved whole, are not where their lines stand, so no new line goes beside them.
+// A refused move's block, and a table moved whole, are not where their lines stand, so no new line goes beside them; nor
+// beside the lines of a table in a cell, which stand under its row's.
 const placed = (e: Entry | undefined): e is Entry =>
-  e?.base !== null && e?.base !== undefined && e.away !== true && e.relocated === undefined;
+  e?.base !== null &&
+  e?.base !== undefined &&
+  e.away !== true &&
+  e.relocated === undefined &&
+  !isNested(e);
 
 /**
  * After `after`, or after the sequence's last block when nothing that stays follows `after`, in the base or in the
