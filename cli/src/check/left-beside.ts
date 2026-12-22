@@ -1,24 +1,94 @@
-// Working files a request's work left beside the documents it changed, such as a script or what it read: named in the
-// answer of a turn's end that something else holds, for no turn is held for them.
-import { readdirSync, statSync } from "node:fs";
+// Working files a request's work left in the person's folder: a script and what running it leaves, a test picture, an
+// unpacked document, or a new folder that holds any of them. They are named once, as the turn that made them ends; any
+// other new file only in an answer that something else holds, for it may be what was asked for. Silent for one that the
+// reply names, for a kind of file that the request speaks of, for a name that stood there before, and for scripts where
+// others stood already or the folder is a program's.
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { aosOwn } from "../own-folder.ts";
+import { z } from "zod";
+import { aosOwn, entriesOf } from "../own-folder.ts";
+import { LEFT_BY_RUNS, listed, SCRIPT } from "../scratch-files.ts";
+import { linesIn } from "./copy-of.ts";
 import { kindOf } from "./kinds.ts";
 
 const NAMED = 5;
+const PICTURE = /\.(?:png|jpe?g|gif|webp|bmp|tiff?|svg)$/iu;
+/** The part that every unpacked Word file, workbook and deck has. */
+const UNPACKED = /(?:^|\/)\[Content_Types\]\.xml$/u;
+/** What a request says that asks for a script, or for a picture. */
+const SCRIPTS_ASKED = /\b(?:scripts?|skripte?|code|programs?|programm\w*|macros?|makros?|python|bash|shell|javascript|typescript|automat\w*|guion|py|js|sh)\b/iu;
+const PICTURES_ASKED = /\b(?:pictures?|images?|photos?|screenshots?|previews?|thumbnails?|logos?|icons?|illustrations?|png|jpe?g|svg|gif|bild\w*|foto\w*|im[aá]gen\w*|imagini?|afbeelding\w*)\b/iu;
 
-/** The line that names them; none where the reply names each. `since`: a file whose time is the request's. */
-export function leftBeside(documents: readonly string[], since: string, reply: string): string[] {
-  const from = statSync(since).mtimeMs;
+const RequestSchema = z.object({ prompt: z.string() });
+/** What the person wrote since the request came, from the hook's inputs, one a line. */
+function askedIn(path: string): string {
+  return linesIn(path).flatMap((l) => {
+    try {
+      return [RequestSchema.parse(JSON.parse(l)).prompt];
+    } catch {
+      return [];
+    }
+  }).join("\n");
+}
+
+const isNamed = (words: string, name: string, folder: boolean): boolean =>
+  folder ? [`${name}/`, `\`${name}\``, `"${name}"`, `**${name}**`].some((n) => words.includes(n)) : words.includes(name);
+
+/** Whether a program is kept there, whose scripts are no working files: under version control, or with a list of its parts. */
+function isProgram(dir: string): boolean {
+  for (let d = dir; ; d = dirname(d)) {
+    if (existsSync(join(d, ".git"))) return true;
+    if (dirname(d) === d) return false;
+  }
+}
+
+interface Left {
+  /** Surely left by the work: named alone too. */
+  readonly working: readonly string[];
+  readonly other: readonly string[];
+}
+
+/** What is new in one folder. `isNew`: by its path. */
+function newIn(dir: string, documents: readonly string[], isNew: (path: string) => boolean, asked: string, reply: string): Left {
+  const entries = entriesOf(dir).filter((e) => !/^[.~]/u.test(e.name));
+  const program = isProgram(dir) || entries.some((e) => e.isFile() && SCRIPT.test(e.name) && !isNew(join(dir, e.name)));
+  const isWorking = (path: string): boolean =>
+    UNPACKED.test(path) || (PICTURE.test(path) ? !PICTURES_ASKED.test(asked) : !program && !SCRIPTS_ASKED.test(asked) && (SCRIPT.test(path) || LEFT_BY_RUNS.test(path)));
+  const [working, other]: [string[], string[]] = [[], []];
+  for (const e of entries) {
+    const path = join(dir, e.name);
+    if (!isNew(path) || isNamed(reply, e.name, e.isDirectory()) || isNamed(asked, e.name, e.isDirectory())) continue;
+    if (e.isFile() && kindOf(e.name) === null) (isWorking(e.name) ? working : other).push(e.name);
+    if (!e.isDirectory() || /\.(?:ao|pages)$/u.test(e.name) || documents.some((d) => d.startsWith(`${path}/`))) continue;
+    if (existsSync(join(path, ".git"))) continue;
+    if (LEFT_BY_RUNS.test(`${e.name}/`)) {
+      if (isWorking(`${e.name}/`)) working.push(`${e.name}/`);
+      continue;
+    }
+    const files = listed(path);
+    if (files.some(isWorking) && !files.some((f) => reply.includes(basename(f)))) working.push(`${e.name}/ (${files.length} file${files.length === 1 ? "" : "s"})`);
+  }
+  return { working, other };
+}
+
+/** The line that names them, null where none is. `copies`: the session's folder, whose `at` has the request's time;
+ *  `held`: whether something else holds the turn. */
+export function leftBeside(documents: readonly string[], copies: string, reply: string, held: boolean): string | null {
+  const from = statSync(join(copies, "at")).mtimeMs;
+  const stood = new Set(linesIn(join(copies, "stood")));
   // Where a disk keeps no time of making, it reads as 0.
-  const isNew = (path: string): boolean => statSync(path).birthtimeMs > from;
+  const isNew = (path: string): boolean => !stood.has(path) && (statSync(path, { throwIfNoEntry: false })?.birthtimeMs ?? 0) > from;
   const own = aosOwn();
-  const files = [...new Set(documents.map((d) => dirname(d)))]
-    .filter((d) => !own(d))
-    .flatMap((d) => readdirSync(d, { withFileTypes: true }).filter((e) => e.isFile() && !/^[.~]/u.test(e.name) && kindOf(e.name) === null).map((e) => join(d, e.name)))
-    .filter((path) => isNew(path) && !reply.includes(basename(path)))
-    .map((path) => basename(path));
-  if (files.length === 0) return [];
-  const more = files.length - NAMED;
-  return [`New beside ${documents.length === 1 ? "it" : "them"}, and not named in your reply: ${files.slice(0, NAMED).join(", ")}${more > 0 ? ` and ${more} more` : ""}. Take away what you made only for the work.`];
+  const folders = [...documents.map((d) => dirname(d)), ...linesIn(join(copies, "in")).filter((d) => existsSync(d) && statSync(d).isDirectory())];
+  const asked = askedIn(join(copies, "asked"));
+  const found = [...new Set(folders)].filter((d) => !own(d)).map((d) => newIn(d, documents, isNew, asked, reply));
+  const [working, other] = [found.flatMap((f) => f.working), held ? found.flatMap((f) => f.other) : []];
+  const names = [...working, ...other];
+  if (names.length === 0) return null;
+  const more = names.length - NAMED;
+  const said = `${names.slice(0, NAMED).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+  const [is, them] = names.length === 1 ? ["is", "it"] : ["are", "them"];
+  return other.length > 0
+    ? `New in the folder, and not named in your reply: ${said}. What was not asked for, move out of the folder, or say in your answer what it is for.`
+    : `Left in the folder by the work, and not what was asked for: ${said}. Move ${them} out of the folder, or say in your answer what ${them === "it" ? "it" : "they"} ${is} for.`;
 }

@@ -20,9 +20,9 @@ export function listed(dir: string, own: Own = aosOwn(), under = ""): string[] {
   });
 }
 
-const SCRIPT = /\.(?:[cm]?[jt]s|py|sh|bash|zsh|rb|pl|r|awk|sed|jq|bat|ps1)$/iu;
+export const SCRIPT: RegExp = /\.(?:[cm]?[jt]s|py|sh|bash|zsh|rb|pl|r|awk|sed|jq|bat|ps1)$/iu;
 /** What a script's run, a tool's or an installer's leaves. */
-const LEFT_BY_RUNS =
+export const LEFT_BY_RUNS: RegExp =
   /\.(?:pyc|log|err|out|diff|patch|tmp)$|(?:^|\/)(?:(?:__pycache__|node_modules|\.?venv)\/|\.~lock\.[^/]*#$|package(?:-lock)?\.json$)/iu;
 /** The parts of an unpacked Word file, workbook or deck, from the folder it was unpacked in. */
 const TYPES = "[Content_Types].xml";

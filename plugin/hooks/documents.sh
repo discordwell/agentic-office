@@ -1,7 +1,8 @@
 # Read by start.sh and stop.sh: the hook's input, the session's folder of copies, and its documents.
 # <ao's folder>/copies/<session>/ holds: in, the folders and files looked in, a line each; was/<path>, each document as
 # it was; left, the paths of those not copied; at, whose time is the request's; looked, once a turn's end looked at what
-# changed since; busy, while copies are made; drawn, the documents whose pages ao look drew beside them (copy-of.ts); pid,
+# changed since; stood, what the folders held then, a path a line; asked, the hook's inputs since, which hold what the
+# person wrote; busy, while copies are made; drawn, the documents whose pages ao look drew beside them (copy-of.ts); pid,
 # Claude's process.
 input=$(cat)
 # A text of the input by its key: `value` holds it, "" for none.

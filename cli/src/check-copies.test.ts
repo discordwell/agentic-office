@@ -99,6 +99,36 @@ describe("a request's documents, held against their copies when its turn ends", 
     expect(existsSync(copies)).toBe(false);
   }, SLOW);
 
+  it("are named with the scripts and test pictures the work left in the folder, once and by themselves too, but not those that stood there, that the reply names or that were asked for", () => {
+    request();
+    write(file, FIRST + DOGS + RENTS + LAST);
+    mkdirSync(join(work, "out"));
+    for (const name of ["build.py", "update.py", "out/page-1.png", "out/rents.json", "rents.csv"]) writeFileSync(join(work, name), "pass\n");
+    const reply = "Dogs are in the rules. Run update.py again next year.";
+    const held = stop(reply);
+    expect(held.exit).toBe(2);
+    expect(held.text.split("\n")).toEqual([expect.stringMatching(/: build\.py, out\/ \(2 files\)\. /u), WHOLE]);
+    expect(held.text).not.toMatch(/delete|remove|take away/iu);
+    expect(stop(reply, true)).toEqual(QUIET);
+    request("Take the dogs out again.");
+    write(file, FIRST + RENTS + LAST);
+    writeFileSync(join(work, "build.py"), "pass  # again\n");
+    expect(stop()).toEqual(QUIET);
+    rmSync(join(work, "build.py"));
+    rmSync(join(work, "update.py"));
+    request("Put the dogs back, and give me the script you do it with.");
+    write(file, FIRST + DOGS + RENTS + LAST);
+    writeFileSync(join(work, "dogs.py"), "pass\n");
+    expect(stop()).toEqual(QUIET);
+  }, SLOW);
+
+  it("are named with every other new file too where something else holds the turn", () => {
+    request();
+    write(file, FIRST + LAST);
+    writeFileSync(join(work, "rents.csv"), "plot,rent\n");
+    expect(stop().text.split("\n").slice(-2)).toEqual([expect.stringContaining("not named in your reply: rents.csv."), WHOLE]);
+  }, SLOW);
+
   it("are not held for what the reply says went, nor for a change well made", () => {
     request();
     write(file, FIRST + LAST);

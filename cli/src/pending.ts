@@ -9,7 +9,7 @@ import { existsSync } from "node:fs";
 import { isAbsolute, relative } from "node:path";
 import { pathsOf, readHost, type Paths } from "@agentic-office/host/state";
 import { z } from "zod";
-import { copiesDue } from "./check/copies.ts";
+import { copiesDue, leftDue } from "./check/copies.ts";
 import { readBase as deckBase, unsavedOf as deckEdits } from "./deck/folder.ts";
 import { writingNow } from "./ended.ts";
 import { handedOver, letGo } from "./hand-over.ts";
@@ -135,6 +135,7 @@ export async function aoPending(
   }
   const changed = asked === "check" ? await copiesDue(session, reply, nameOf, env, start) : [];
   if (changed.length > 0) lines.push(...changed, DECIDE);
+  if (asked === "check") lines.push(...leftDue(session, reply, env, lines.length > 0));
   if (asked === "check" && lines.length > 0) lines.push(WHOLE);
   else if (due) lines.push(WHOLE_REPLY);
   return lines.length === 0

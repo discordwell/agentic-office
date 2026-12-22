@@ -90,8 +90,8 @@ function notLooked(name: string, { missed, olds }: Looked): string[] {
   return missed.length === 0 ? [] : [`The check did not come to its end. Not looked at: ${missed.join("; ")}. Run it yourself: ao check "${name}"${against}`];
 }
 
-/** The documents of session `id`'s request that nobody has looked at as they are now, with what is due of each, as lines.
- *  `start`: performance.now() when the turn's end began. */
+/** The documents of session `id`'s request that nobody has looked at as they are now, with what is due of each. `start`:
+ *  performance.now() when the turn's end began. */
 export async function copiesDue(id: string, reply: string, nameOf: (file: string) => string, env: NodeJS.ProcessEnv, start: number): Promise<string[]> {
   const dir = copiesOf(id, env);
   if (dir === null) return [];
@@ -123,5 +123,14 @@ export async function copiesDue(id: string, reply: string, nameOf: (file: string
   }
   await reader.close();
   writeJson(record, had);
-  return out.length === 0 ? [] : [...out, ...leftBeside(files, join(dir, "at"), reply)];
+  return out;
+}
+
+/** The line for the working files that session `id`'s request left beside the documents it changed, if any. `held`:
+ *  whether something else holds the turn. */
+export function leftDue(id: string, reply: string, env: NodeJS.ProcessEnv, held: boolean): string[] {
+  const dir = copiesOf(id, env);
+  const changed = dir === null ? [] : linesIn(join(dir, "changed")).filter((f) => existsSync(f));
+  const left = dir === null || changed.length === 0 ? null : leftBeside(changed, dir, reply, held);
+  return left === null ? [] : [left];
 }

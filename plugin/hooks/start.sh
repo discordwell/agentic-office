@@ -71,7 +71,14 @@ if [ -e "$copies/looked" ]; then
   documents -cnewer "$copies/at" | while IFS= read -r file; do rm -f "$copies/was$file"; done
   rm -f "$copies/looked" "$copies/at"
 fi
-if [ -e "$copies/at" ]; then own=$(documents -newer "$copies/at"); else echo > "$copies/at"; fi
+if [ -e "$copies/at" ]; then own=$(documents -newer "$copies/at"); else
+  echo > "$copies/at"
+  rm -f "$copies/asked"
+  while IFS= read -r at; do
+    [ ! -d "$at" ] || ls -A "$at" | while IFS= read -r name; do printf '%s\n' "$at/$name"; done
+  done 2> /dev/null < "$copies/in" > "$copies/stood"
+fi
+printf '%s\n' "$input" >> "$copies/asked"
 case $(uname) in Darwin) clone=-c ;; *) clone= ;; esac
 : > "$copies/left"
 kept=0
