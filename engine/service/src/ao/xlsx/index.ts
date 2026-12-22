@@ -39,6 +39,7 @@ export { nothingRead } from "./nothing-read.ts";
 export { nowNamed } from "./now-named.ts";
 export { plusFormulas, runCell, runOf } from "./plus-formulas.ts";
 export { countLooks } from "./count-looks.ts";
+export { saidAgain } from "./said-again.ts";
 export { aboveYields } from "./row-below.ts";
 export { keptAt, STILL_LINE, stillLine } from "./kept-at.ts";
 export { keyed, newLinesOf } from "./new-lines.ts";
