@@ -1,11 +1,14 @@
 // An arrow whose line names the pieces it joins by their words alone, `arrow from Check in right to Load: Yes`, given
 // as the folder writes it, each name in quotes: where the words part in one place only, or in one place only into names
-// that fit one piece of the slide each.
+// that fit one piece of the slide each. A side alone, `arrow from right to left`, names no piece: such a line lost its
+// anchors, and is left to be read as the arrow it stands for (typed-again.ts).
 import { allPieces, parseSlide, type PieceNode } from "@agentic-office/service/ao/deck";
 import { worded } from "./new-arrow.ts";
 
 const LINE = /^(\{[a-z0-9]+\} )?(arrow|double arrow|line) from (?=.+ to )(.+?)(?= · |: |:?$)(.*)$/u;
 const READ = /^(?:\{[a-z0-9]+\}|"[^"]*")(?: (?:top|bottom|left|right|\s)+)?$/u;
+/** An end that lost its anchor and kept its side. */
+const SIDE = /^(?:(?:top|bottom)(?: (?:left|right))?|left|right)$/iu;
 const SIDED = /^(.+?) ((?:top|bottom)(?: (?:left|right))?|left|right)$/iu;
 
 type Known = Parameters<typeof parseSlide>[1];
@@ -16,6 +19,7 @@ function endOf(typed: string, pieces: readonly PieceNode[]): { readonly end: str
   if (allPieces(pieces).some((p) => p.anchor === typed)) return { end: `{${typed}}`, fits: true };
   const fits = (words: string): boolean => typeof worded(pieces, words) !== "string";
   const [, bare = "", side = ""] = SIDED.exec(typed) ?? [];
+  if (SIDE.test(typed) && !fits(typed)) return { end: typed, fits: false };
   return !fits(typed) && bare !== "" && fits(bare)
     ? { end: `"${bare}" ${side.toLowerCase()}`, fits: true }
     : { end: `"${typed}"`, fits: fits(typed) };

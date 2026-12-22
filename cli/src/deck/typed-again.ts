@@ -4,8 +4,9 @@
 // where it is and keeps what no line shows, where it would be deleted and the line made anew or refused. So is a
 // paragraph's line that holds the words of one that is gone from the same piece, and, in a piece typed again with as
 // many paragraphs, the one at its place. A line that leaves out a look its piece's showed is a new piece's, as is a
-// table's or a chart's of other rows or kind. An arrow's line typed again names the pieces it joins by their anchors, or
-// has lost those too, and is then given them back.
+// table's or a chart's of other rows or kind. A picture, a chart or a table whose line names the only one like it on its
+// slide is told by that, at another box and with other words too. An arrow's line typed again names the pieces it joins
+// by their anchors, a table's look the cell it is of, or has lost those too, and is then given them back.
 import { matchText } from "@agentic-office/contracts/marks";
 import { parseSlide, type InchBox, type ParaNode, type PieceNode, type SlideSize } from "@agentic-office/service/ao/deck";
 import type { Noted } from "./change.ts";
@@ -22,6 +23,8 @@ interface Lines {
   readonly anchor: string | null;
   readonly line: number;
   readonly name: string;
+  /** Whether its line names a picture, a chart or a table, whether or not a placeholder holds it. */
+  readonly named: boolean;
   readonly box: InchBox | null;
   readonly facts: readonly string[];
   readonly words: string;
@@ -30,13 +33,14 @@ interface Lines {
 }
 
 const nameIn = (label: string): string => label.split(" · ")[0] ?? "";
+const isNamed = (label: string): boolean => /(?:^| · )(?:picture "|chart\b|table \d)/u.test(label);
 const joined = (texts: readonly string[]): string => texts.map(plain).join("\n");
 
-/** An arrow's name without the anchors of the pieces it joins, as a line typed again without any has it. */
-const endless = (name: string): string => name.replace(/\{\w+\}/gu, "").replace(/\s+/gu, " ").trim();
+/** An arrow's name or a look without the anchors it holds, as a line typed again without any has it. */
+const endless = (said: string): string => said.replace(/\{\w+\}/gu, "").replace(/\s+/gu, " ").trim();
 
-/** Whether a line's name is `was`'s, or that of an arrow without the anchors of what it joins. */
-const sameName = (was: string, now: string): boolean =>
+/** Whether a line says what `was` did, an arrow's name or a look, with the anchors in it or without them. */
+const sameSaid = (was: string, now: string): boolean =>
   was === now || (was.includes("{") && !now.includes("{") && endless(was) === endless(now));
 
 const isGroup = (name: string): boolean => name.startsWith("group");
@@ -46,7 +50,7 @@ const newMembers = (group: PieceNode, size: SlideSize | null): Lines[] =>
   cardsOf(group, size).map(({ line, lines, head, texts }) => {
     const name = nameIn(head.label);
     const under = group.paras.filter((x) => x.line !== line && lines.includes(x.line));
-    const own = { anchor: null, line, name, box: head.box, facts: head.facts };
+    const own = { anchor: null, line, name, named: isNamed(head.label), box: head.box, facts: head.facts };
     return isGroup(name)
       ? { ...own, words: "", paras: [], members: newMembers({ ...group, members: [], paras: under }, size) }
       : { ...own, words: joined(texts), paras: under, members: [] };
@@ -58,7 +62,7 @@ function linesOf(p: PieceNode, size: SlideSize | null): Lines {
   const cards = isGroup(name) ? newMembers(p, size) : [];
   const members = [...p.members.map((m) => linesOf(m, size)), ...cards];
   return {
-    ...{ anchor: p.anchor, line: p.line, name, box: p.box, facts: p.facts, members },
+    ...{ anchor: p.anchor, line: p.line, name, named: isNamed(p.label), box: p.box, facts: p.facts, members },
     words: joined([...own, ...p.rows.flatMap((r) => r.cells.map((c) => c.text))]),
     paras: cards.length > 0 ? [] : p.paras,
   };
@@ -72,7 +76,20 @@ const placed = (a: InchBox | null, b: InchBox | null): boolean =>
  * are told by their lines where the slide's layout and deck.md say what comes on it (placeholders.ts).
  */
 const looksAs = (was: Lines, now: Lines): boolean =>
-  sameName(was.name, now.name) && !COMES.has(now.name) && was.facts.every((f) => isMeasured(f) || now.facts.includes(f));
+  sameSaid(was.name, now.name) &&
+  !COMES.has(now.name) &&
+  was.facts.every((f) => isMeasured(f) || now.facts.some((g) => sameSaid(f, g)));
+
+/** What line `now` says as `was` did but for the anchors in it, beside how the folder showed it. */
+const lost = (was: Lines, now: Lines): Shown[] =>
+  [[was.name, [now.name]] as const, ...was.facts.map((f) => [f, now.facts] as const)].flatMap(([shown, said]) => {
+    const typed = isMeasured(shown) || said.includes(shown) ? undefined : said.find((x) => sameSaid(shown, x));
+    return typed === undefined ? [] : [{ typed, shown }];
+  });
+
+/** Whether both name the only picture, chart or table of its kind among the pieces they stand with. */
+const alone = (was: readonly Lines[], now: readonly Lines[]) => (a: Lines, b: Lines): boolean =>
+  a.named && b.named && b.box !== null && [was, now].every((ps) => ps.filter((p) => p.name === a.name).length === 1);
 
 /** What tells one piece by its line, the surest first. */
 const SAME: readonly ((was: Lines, now: Lines) => boolean)[] = [
@@ -98,12 +115,18 @@ function pairs<T, U>(gone: readonly T[], now: readonly U[], tests: readonly ((a:
 /** The anchor of each line, by its number, that is a line of the base typed again. */
 type Named = Map<number, string>;
 
+/** What a line typed again says without the anchors in it, and how the folder showed it. */
+interface Shown {
+  readonly typed: string;
+  readonly shown: string;
+}
+
 interface Side {
   /** Whether no line of the folder holds an anchor any more. */
   readonly gone: (anchor: string | null) => boolean;
   readonly named: Named;
-  /** An arrow's name as the folder showed it, by the number of its line typed again without its ends' anchors. */
-  readonly ends: Map<number, { readonly typed: string; readonly shown: string }>;
+  /** What a line typed again says without the anchors in it, by its number: an arrow's name, a look of one cell. */
+  readonly ends: Map<number, readonly Shown[]>;
 }
 
 function paragraphs(s: Side, was: readonly ParaNode[], now: readonly ParaNode[], whole: boolean): void {
@@ -120,11 +143,11 @@ function pieces(s: Side, was: readonly Lines[], now: readonly Lines[]): void {
   const again = pairs(
     was.filter((p) => s.gone(p.anchor)),
     now.filter((p) => p.anchor === null),
-    SAME.map((is) => (a: Lines, b: Lines) => looksAs(a, b) && is(a, b)),
+    [...SAME, alone(was, now)].map((is) => (a: Lines, b: Lines) => looksAs(a, b) && is(a, b)),
   );
   for (const [a, b] of again) {
     s.named.set(b.line, a.anchor ?? "");
-    if (a.name !== b.name) s.ends.set(b.line, { typed: b.name, shown: a.name });
+    s.ends.set(b.line, lost(a, b));
   }
   const stay = now.flatMap((b): [Lines, Lines][] => {
     const a = b.anchor === null ? undefined : was.find((p) => p.anchor === b.anchor);
@@ -164,8 +187,8 @@ export function typedAgain(
     const [first] = [...named.keys()].sort((a, b) => a - b);
     if (first === undefined) continue;
     const lines = text.split("\n").map((l, i) => {
-      const [a, arrow] = [named.get(i + 1), ends.get(i + 1)];
-      const led = arrow === undefined ? l : l.replace(arrow.typed, () => arrow.shown);
+      const a = named.get(i + 1);
+      const led = (ends.get(i + 1) ?? []).reduce((x, e) => x.replace(e.typed, () => e.shown), l);
       return a === undefined ? l : led.replace(/^\s*/u, (indent) => `${indent}{${a}} `);
     });
     out.set(file, lines.join("\n"));
