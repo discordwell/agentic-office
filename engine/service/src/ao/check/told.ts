@@ -13,8 +13,9 @@ function kindsOf(things: string): ThingKind[] {
   return things.split("|").flatMap((t) => kinds.find((k) => t.startsWith(`${k} `)) ?? []);
 }
 
-/** A kind as a reply would write it: `speaker notes` as "notes" too, one or several. */
-const named = (kind: ThingKind): RegExp => new RegExp(`\\b${kind.replace(/^speaker /u, "").replace(/s$/u, "")}(?:e?s)?\\b`, "iu");
+/** A kind as a reply would write it: `speaker notes` and `footnote` as "notes" and "note" too, one or several. */
+const named = (kind: ThingKind): RegExp =>
+  new RegExp(`\\b${kind.replace(/^speaker /u, "").replace(/^(?:foot|end)(?=note)/u, "(?:foot|end)?").replace(/s$/u, "")}(?:e?s)?\\b`, "iu");
 
 /** Whether `reply` says of each of these things that it was taken out, in a sentence that denies nothing. */
 function saysGone(things: string, reply: string): boolean {
