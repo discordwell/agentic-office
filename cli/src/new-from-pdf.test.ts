@@ -100,11 +100,11 @@ describe("ao new --from refuses", () => {
     const { pdf, docx } = source("survey.pdf");
     const asked = async (...args: string[]) => (await runAo(["new", ...args], { PATH: "" })).text;
     expect(await asked(docx.replace(/docx$/u, "xlsx"), "--from", pdf)).toBe(
-      `ao: --from makes a Word file (.docx) from a PDF, or a PDF (.pdf) from PDFs, Word files, workbooks and decks: ${docx.replace(/docx$/u, "xlsx")} is neither`,
+      `ao: --from makes a Word file (.docx) from a PDF, .doc, .rtf or .odt, a workbook (.xlsx) from an .xls, .ods, .csv or .tsv, a deck (.pptx) from a .ppt or .odp, a list (.csv) from a workbook's sheet, or a PDF (.pdf) from PDFs, pictures, Word files, workbooks and decks: ${docx.replace(/docx$/u, "xlsx")} from ${pdf} is none of these`,
     );
     expect(await asked(docx, "--from", pdf, "--from", pdf)).toBe("ao: --from takes one PDF for a Word file");
     expect(await asked(docx, "--from", join(FROM_PDF, "survey.txt"))).toBe(
-      `ao: --from makes a Word file from a PDF (.pdf), and ${join(FROM_PDF, "survey.txt")} is not one`,
+      `ao: --from makes a Word file from a PDF (.pdf), .doc, .rtf or .odt, and ${join(FROM_PDF, "survey.txt")} is none of these`,
     );
     expect(await asked(docx, "--from", pdf, "--like", pdf)).toBe(
       "ao: --from and --like do not go together: a Word file made from a PDF takes the PDF's look",
