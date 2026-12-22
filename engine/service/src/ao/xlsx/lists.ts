@@ -55,6 +55,17 @@ function absolute(ref: string): string {
   return `${p.sheet === null ? "" : `${quoteSheet(p.sheet)}!`}${at}`;
 }
 
+const cellsOf = (ref: string): string => ref.slice(ref.lastIndexOf("!") + 1).toUpperCase();
+
+/**
+ * The cells typed in a changed list's `(from …)` as its formula1: with $, but as typed where some $ stands in them or
+ * the list's own range moves with its cells, each reading its own row's or column's.
+ */
+function readBy(base: ListOf, from: string): string {
+  const moves = cellsOf(absolute(base.formula)) !== cellsOf(base.formula);
+  return moves || from.includes("$") ? from : absolute(from);
+}
+
 /** The choices typed after `takes one of:` as the list's formula1. */
 function typedList(base: ListOf, text: string): ListChange {
   if (/ and \d+ more$/u.test(text))
@@ -97,8 +108,7 @@ export function listChange(base: ListOf, words: string): ListChange | null {
   if (m === null) return null;
   const [text, from] = [m[1] ?? "", m[2]?.trim().replace(/^=/u, "")];
   if (from === undefined) return typedList(base, text);
-  if (!sameRef(from, base.formula))
-    return { kind: "write", formula: text === "" ? absolute(from) : from };
+  if (!sameRef(from, base.formula)) return { kind: "write", formula: readBy(base, from) };
   // The cells alone, with no choices before them, ask for what they hold.
   if (text === "") return { kind: "same" };
   const choices = text.split(",").map((c) => c.trim());
