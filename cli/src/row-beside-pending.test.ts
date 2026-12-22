@@ -1,6 +1,7 @@
 // A row typed in a table beside a row that holds a reviewer's pending change: the new row takes the looks of that row
 // and none of its words or marks, so it is written, directly or tracked, and the reviewer's change stays pending as it
-// was. Rejecting a tracked save's changes and the reviewer's gives the table as the file had it.
+// was. Rejecting a tracked save's changes and the reviewer's gives the table as the file had it. A row the reviewer put
+// in can be deleted too: it holds both marks then.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
@@ -38,6 +39,20 @@ const FUELS: readonly (readonly [string, string])[] = [
   ["its own insertion", row(put("Fuel"), run("Sells diesel"), PUT_IN)],
   ["a paragraph centred", row(run("Fuel"), CENTRED + run("Sells diesel"))],
 ];
+
+it("a reviewer's new row deleted in a tracked save is gone, and still theirs where the deletion is rejected", async () => {
+  const file = prices(row(put("Fuel"), run("Sells diesel"), PUT_IN));
+  const was = wordsOf(decided(file, "reject"));
+  const changes = change(mainXml(file));
+  await runAo(["open", file], {});
+  editBody(file, (ls) => ls.filter((l) => !l.includes("| Fuel |") && !l.includes("by Odo Pelt")));
+  const out = await runAo(["save", file, "--track"], {});
+  expect(out.exit, out.text).toBe(0);
+  expect(bodyLines(file).some((l) => l.includes("| Fuel |"))).toBe(false);
+  expect(wordsOf(decided(file, "accept"))).not.toContain("Fuel");
+  expect(wordsOf(decided(file, "reject"))).toBe(was);
+  expect(change(mainXml(file))).toBe(changes);
+});
 
 describe.each(SAVES)("saved $how", ({ flags, how }) => {
   it.each(FUELS)("under a row with %s a new row is written, and the change stays pending", async (_, fuel) => {

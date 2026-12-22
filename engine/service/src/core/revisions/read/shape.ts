@@ -23,18 +23,21 @@ export const CELL_REVISIONS: ReadonlyMap<string, Revision["kind"]> = new Map([
   ["w:cellMerge", "format"],
 ]);
 
-/** The first child of a properties element that is one of these revisions, or null. */
+/**
+ * The change of these kinds that a properties element marks, or null. A row that one author put in and another struck
+ * has both marks, and is gone as a word struck in an insertion is.
+ */
 export function readMark(
   n: Named,
   pr: number,
   kinds: ReadonlyMap<string, Revision["kind"]>,
 ): Revision | null {
   if (pr < 0) return null;
-  for (const c of children(n, pr)) {
+  const marks = children(n, pr).flatMap((c) => {
     const kind = kinds.get(n.name[c] ?? "");
-    if (kind !== undefined) return readRevision(n, c, kind);
-  }
-  return null;
+    return kind === undefined ? [] : [readRevision(n, c, kind)];
+  });
+  return marks.find((m) => m.kind === "del") ?? marks[0] ?? null;
 }
 
 /** How deep run-level revisions may nest: a deletion of another author's insertion is two. */
