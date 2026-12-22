@@ -1,6 +1,6 @@
 // core/pieces: bullet groups, classes with the layout rule, place and shape classes, departures, the units an
 // anchor names, the projection with its three switches, deck.read's filters, and doc.search over decks.
-export { textClasses, type ClassInfo, type ClassSet } from "./classes.ts";
+export { habitOfLot, textClasses, type ClassInfo, type ClassSet, type Lot } from "./classes.ts";
 export { deckDepartures, withAnchors, type DepartureAt } from "./departures.ts";
 export { houseFaces, themeFaces, type FaceKind, type HouseFace } from "./house-faces.ts";
 export { deckFrame, viewEnv, type Frame } from "./frame.ts";
@@ -16,7 +16,7 @@ export { classLabel, geometryWord, presetNamed } from "./labels.ts";
 export { memberLook, type Look, type LookProp } from "./looks.ts";
 export { hasText, membersOf, paragraphText, roleOf, type Member } from "./members.ts";
 export { deckNodes, nodeKey, slideNodes, type DeckNode } from "./nodes.ts";
-export { placeClasses, type PlaceInfo, type PlaceSet } from "./places.ts";
+export { placeClasses, placeOfLot, type PlaceInfo, type PlaceSet } from "./places.ts";
 export { readDeckView, type DeckReadResult } from "./project.ts";
 export { searchDeck, type DeckSearchResult } from "./search.ts";
 export { pickSlides, slidesText, type DeckReadRefusal } from "./select.ts";

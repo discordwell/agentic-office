@@ -9,9 +9,10 @@
 // usual scale is shrunk; a text box at the top in the title's size or larger over the layout's empty title is
 // title_in_text_box. A free text box or shape departs in no size, colour, alignment or emphasis: captions, labels and
 // big figures share its class, so the look most of them take is no guide to any one (a colour outside the theme is
-// still named). A table whose runs state one size departs from its body's class once, as a piece, and a column of
-// figures from no class's alignment (table-looks.ts). A departure names its unit by slide and path here; the
-// projection gives it its anchor.
+// still named). Its words with no bullet, and those of any piece of one paragraph, are a caption, a source or a label,
+// not a list that lacks its bullets. A table whose runs state one size departs from its body's class once, as a piece,
+// and a column of figures from no class's alignment (table-looks.ts). A departure names its unit by slide and path
+// here; the projection gives it its anchor.
 import type { ColorRef, DeckDeparture, ThemeSlot } from "@agentic-office/contracts";
 import { scriptsShown } from "@agentic-office/contracts/marks";
 import type { AnchorId, SlideKey } from "@agentic-office/types";
@@ -102,6 +103,10 @@ export function shownValue(prop: LookProp, look: Look, classSide: ClassInfo | nu
 /** What a free text box's words set for themselves, which its class, all the deck's free text boxes, does not judge. */
 const OWN_OF_FREE_TEXT: ReadonlySet<LookProp> = new Set(["sizePt", "bold", "italic", "color", "align"]);
 
+/** Whether words with no bullet are no list with its bullets missing: a free text box's, and a piece's one paragraph. */
+const noList = (m: Member, look: Look): boolean =>
+  look.bullet === "none" && (m.role === "text" || m.piece?.text?.paragraphs.length === 1);
+
 function memberDepartures(
   m: Member,
   klass: ClassInfo,
@@ -132,6 +137,7 @@ function memberDepartures(
     if (want === undefined || look[prop] === undefined || (prop === "face" && !faced)) continue;
     if (card && (prop === "align" || (prop === "color" && themed(look[prop].rgb, klass)))) continue;
     if ((prop === "bold" || prop === "italic") && look[prop] === true && !title) continue;
+    if (prop === "bullet" && noList(m, look)) continue;
     const own = m.role === "text" && OWN_OF_FREE_TEXT.has(prop);
     if (prop === "color") {
       const c = look.color;

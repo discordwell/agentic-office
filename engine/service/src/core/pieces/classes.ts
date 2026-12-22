@@ -298,10 +298,24 @@ export interface ClassSet {
   readonly of: ReadonlyMap<Member, ClassInfo>;
   /** Each member's look as the class compares it. */
   readonly looks: ReadonlyMap<Member, Look>;
+  /** The look each member votes with; none of one that has no vote. */
+  readonly votes: ReadonlyMap<Member, Look>;
   /** Members whose look a shape class names: they neither vote nor depart. */
   readonly quiet: ReadonlySet<Member>;
   /** Masters with a slide, in p:sldMasterIdLst order. */
   readonly masters: readonly MasterModel[];
+}
+
+/** Some of the deck's pieces, each by its slide's index and its path. */
+export type Lot = (slideIndex: number, path: readonly number[]) => boolean;
+
+/** Whether the class's value of a property is its layout's, or a habit the pieces of `lot` make with no other's vote. */
+export function habitOfLot(set: ClassSet, c: ClassInfo, name: keyof ClassLook, lot: Lot): boolean {
+  const prop = LOOK_PROPS.find((x) => x === name);
+  if (prop === undefined || c.source[prop] !== "habit") return true;
+  const keyOf = (m: Member): string | null => voteKey(prop, set.votes.get(m) ?? {}, c.declared);
+  const won = mostVoted(c.members.filter((m) => lot(m.slideIndex, m.path)), keyOf, HABIT_MIN_SLIDES);
+  return won !== null && won.key === voteKey(prop, c.value, c.declared);
 }
 
 const cache = new WeakMap<DeckModel, ClassSet>();
@@ -365,7 +379,7 @@ export function textClasses(deck: DeckModel): ClassSet {
     const c = byDraft.get(d);
     if (c !== undefined) of.set(m, c);
   }
-  const out: ClassSet = { classes: [...byDraft.values()], members, of, looks, quiet, masters };
+  const out: ClassSet = { classes: [...byDraft.values()], members, of, looks, votes: voting, quiet, masters };
   cache.set(deck, out);
   return out;
 }

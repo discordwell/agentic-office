@@ -53,6 +53,16 @@ export interface Before {
   readonly quiet: ReadonlyMap<string, readonly string[]>;
 }
 
+/** The ⚑ the folder's files did not show, as its base keys them, by the piece's anchor. */
+export function quietOf(unshown: readonly string[]): ReadonlyMap<string, readonly string[]> {
+  const quiet = new Map<string, string[]>();
+  for (const k of unshown) {
+    const [, anchor = "", flag = ""] = /^\{([a-z0-9]+)\} .*?(⚑ .*)$/u.exec(k) ?? [];
+    quiet.set(anchor, [...(quiet.get(anchor) ?? []), flag]);
+  }
+  return quiet;
+}
+
 /**
  * The pieces' widths, lines and cells before the save, from the folder's files then, and the anchors its changes name.
  */
@@ -82,12 +92,7 @@ export function beforeOf(
         for (const m of raw.matchAll(CELL)) cells.set(m[1] ?? "", m[2] ?? "");
     }
   }
-  const quiet = new Map<string, string[]>();
-  for (const k of unshown) {
-    const [, anchor = "", flag = ""] = /^\{([a-z0-9]+)\} .*?(⚑ .*)$/u.exec(k) ?? [];
-    quiet.set(anchor, [...(quiet.get(anchor) ?? []), flag]);
-  }
-  return { widths, lines, cells, changed, overs, quiet };
+  return { widths, lines, cells, changed, overs, quiet: quietOf(unshown) };
 }
 
 /** The one or two words a paragraph of WORDS or more leaves alone on its last line; null where it leaves none. */

@@ -16,6 +16,7 @@ import {
   type PieceModel,
   type SlideModel,
 } from "../pml/index.ts";
+import type { Lot } from "./classes.ts";
 import {
   HABIT_MIN_SLIDES,
   HABIT_SHARE,
@@ -100,8 +101,7 @@ export function placeClasses(deck: DeckModel): PlaceSet {
     if (first === undefined) continue;
     const topLeft = list.every((p) => p.piece.kind === "table");
     const declared = declaredBox(deck, first);
-    const voters = topLeft ? list : list.filter((p) => p.piece.kind !== "table" && !underBlock(deck, p.slide, p.piece));
-    const habit = deck.slides.length <= SMALL_DECK ? null : habitBox(voters, topLeft);
+    const habit = deck.slides.length <= SMALL_DECK ? null : habitBox(votersOf(deck, list, topLeft), topLeft);
     const box =
       habit !== null && (declared === null || !near(habit, declared, PLACE_SAME, topLeft))
         ? habit
@@ -123,6 +123,19 @@ export function placeClasses(deck: DeckModel): PlaceSet {
   const out: PlaceSet = { places, placed, of };
   cache.set(deck, out);
   return out;
+}
+
+/** The pieces whose boxes make a habit of the place: all of a place of tables, else neither a table nor one under it. */
+const votersOf = (deck: DeckModel, list: readonly Placed[], topLeft: boolean): readonly Placed[] =>
+  topLeft ? list : list.filter((p) => p.piece.kind !== "table" && !underBlock(deck, p.slide, p.piece));
+
+/** Whether a place is its layout's, or a habit the pieces of `lot` make with no other's vote. */
+export function placeOfLot(deck: DeckModel, place: PlaceInfo, lot: Lot): boolean {
+  if (place.source !== "habit") return true;
+  const { placed, of } = placeClasses(deck);
+  const list = placed.filter((p) => of.get(p) === place && lot(p.slideIndex, p.path));
+  const box = habitBox(votersOf(deck, list, place.topLeft), place.topLeft);
+  return box !== null && near(box, place.box, PLACE_SAME, place.topLeft);
 }
 
 function declaredBox(deck: DeckModel, p: Placed): Box | null {

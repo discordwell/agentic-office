@@ -10,7 +10,9 @@ import { openDeckTurn, wholeProjection } from "./engine.ts";
 import { faintLines, faintLooks, withFaint } from "./faint.ts";
 import { overflowing, overflowingLeft, ownAtOpen } from "./faults.ts";
 import { layoutOf, readBase, type DeckBase, type Layout } from "./folder.ts";
-import type { Before } from "./lone-words.ts";
+import type { OnFlag } from "./backs.ts";
+import { stillUnshown } from "./deck-way.ts";
+import { quietOf, type Before } from "./lone-words.ts";
 import { settled } from "./uneven.ts";
 
 /** The file laid out as it is on disk now, from the projection whole, in a turn of its own. */
@@ -26,10 +28,13 @@ export async function laidOut(
   const version = t.door.onDisk().version;
   const x = await wholeProjection(t);
   await t.close(keep);
-  const before = readBase(p)?.advised ?? {};
+  const base = readBase(p);
+  const before = base?.advised ?? {};
   const d = withDepartures(followed(x, before), new Uint8Array(readFileSync(p.file)), was, flagged);
   const own = ownAtOpen(p);
-  const s = settled(withFaint(saidFollowed(d.x, before), d.faint, own?.faint ?? null), d.signs, own);
+  const unshown = stillUnshown(was?.quiet ?? quietOf(Object.values(base?.quiet ?? {}).flat()), was, x.header.places);
+  const added: OnFlag = (v, f) => d.added(v, f) || unshown(v, f);
+  const s = settled(withFaint(saidFollowed(d.x, before), d.faint, own?.faint ?? null), d.signs, own, added);
   const laid = {
     ...d,
     deckLines: [...d.deckLines, ...faintLines(d.faint, own?.faint ?? null), ...s.lines],

@@ -32,11 +32,12 @@ import {
   type FolderPiece,
 } from "@agentic-office/service/ao/deck";
 import { arrowsShown } from "./arrows.ts";
-import { backsOf } from "./backs.ts";
+import { backsOf, type OnFlag } from "./backs.ts";
 import { q } from "./change.ts";
 import { asAtOpen, hairOver, hairRoom, lettersInside, ontoNothing, overNow, pastFact, type OversAtOpen } from "./onto-nothing.ts";
 import { filledOf } from "./bands.ts";
 import { coloursSuited } from "./colour-suits.ts";
+import { heldToAdded, statedFor } from "./deck-way.ts";
 import { colorFacts, groundsOf, nameOf, type BehindCtx, type WordsOn } from "./behind.ts";
 import { drawnFacts, inkSeen, slideFit, type DrawnDeck } from "./drawn.ts";
 import { faintCells } from "./faint-cells.ts";
@@ -172,6 +173,7 @@ export interface Departed extends Omit<LaidWith, "quiet" | "advised"> {
   readonly signs: Signs;
   /** The words that are hard to read by their colour (faint.ts). */
   readonly faint: readonly Faint[];
+  readonly added: OnFlag;
   /** The slides as they are drawn; none of a file whose model does not read. */
   readonly drawn?: DrawnDeck;
 }
@@ -192,6 +194,7 @@ const bare = (x: DeckProjection): Departed => ({
   masters: NO_MASTERS,
   signs: new Map(),
   faint: [],
+  added: () => false,
 });
 
 interface LineCtx {
@@ -349,6 +352,7 @@ export function withDepartures(
   const inside = new Set(fits.flatMap((sf) => (sf === null ? [] : [...lettersInside(sf)])));
   const models = new Map(pairs.map(([v, m]) => [v, m] as const));
   const seen = inkSeen(deck.model, pairs, ink, drawn);
+  const stated = statedFor(deck.model, models);
   // Words past an unseen box onto nothing are no fault a viewer sees: a ⚑ only where a save since ao open made them
   // run so far. An overflow within ao's measuring error that a hair's more room holds is none on any piece.
   const own = (v: PieceView): boolean => was === null ? !flagged.has(v.anchor) : asAtOpen(was.overs, v);
@@ -362,7 +366,7 @@ export function withDepartures(
     const [title, look, table, lone] = [titles.get(v), looks.get(v), tables.get(v), loneBy.get(v)];
     const m = models.get(v);
     const unseen = m === undefined ? null : (colors.get(m)?.flag ?? null);
-    const backs = backsOf(v, was, x.header.places);
+    const backs = backsOf(v, was, x.header.places, stated);
     const past = still.has(v) ? pastFact(v.fit) : null;
     const arrow = m === undefined ? undefined : arrows.get(m);
     const suited = coloursSuited(v, m === undefined ? undefined : colors.get(m));
@@ -427,6 +431,7 @@ export function withDepartures(
     masters,
     signs,
     faint,
+    added: heldToAdded(deck.model, anchors, was),
     drawn: { deck: deck.model, doc: opened.doc, fits, ink, anchorOf },
   };
 }

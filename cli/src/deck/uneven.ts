@@ -5,7 +5,7 @@
 // words too small or too faint to read, a stretched image, an axis that misleads; and for a colour, a typeface, a size,
 // a weight or a side that one or two pieces have and the deck's others like them do not, which stands apart and is no
 // habit. A piece a save added or changed has every ⚑, and so has a paragraph or a cell, but one it has as the untouched
-// ones beside it do.
+// ones beside it do, and none that holds it to what the save itself added (deck-way.ts).
 import type { DeckFlag, ParagraphView } from "@agentic-office/contracts";
 import {
   bulletShown,
@@ -18,6 +18,7 @@ import {
   type FolderPiece,
 } from "@agentic-office/service/ao/deck";
 import { isLook, LOOK_CAP } from "@agentic-office/service/core/pieces";
+import type { OnFlag } from "./backs.ts";
 import { flagsOf } from "./receipt.ts";
 import type { OwnAtOpen, Signs } from "./untouched.ts";
 
@@ -168,6 +169,8 @@ interface Ctx {
   /** The looks that are the deck's habits, by their keys. */
   readonly habits: ReadonlySet<string>;
   readonly found: Found[];
+  /** Whether a ⚑ holds its piece to what a save added (deck-way.ts). */
+  readonly added: OnFlag;
   /** How many more look flags the files show (LOOK_CAP). */
   left: number;
 }
@@ -207,7 +210,7 @@ function settlePiece(c: Ctx, slide: number, v: FolderPiece): FolderPiece {
   const shown = (f: DeckFlag): boolean => {
     if (bulletShown(f)) return true;
     if (quiet(f)) c.found.push({ slide, piece: v.anchor, flag: f });
-    if (quiet(f) || (!own(f) && isHabit(f) && at(f) !== v.anchor && beside.has(wordsOf(f)))) return false;
+    if (quiet(f) || c.added(v, f) || (!own(f) && isHabit(f) && at(f) !== v.anchor && beside.has(wordsOf(f)))) return false;
     if (!isLook(f)) return true;
     c.left -= 1;
     return c.left >= 0;
@@ -224,13 +227,13 @@ function settlePiece(c: Ctx, slide: number, v: FolderPiece): FolderPiece {
 }
 
 /** `now`: the signs of the file laid out; `atOpen`: what ao open kept, null at the first open, whose deck is its own. */
-export function settled(x: FolderDeck, now: Signs, atOpen: OwnAtOpen | null): Settled {
+export function settled(x: FolderDeck, now: Signs, atOpen: OwnAtOpen | null, added: OnFlag): Settled {
   const own = (a: string): boolean | null => {
     const sign = now.get(a);
     return sign === undefined ? null : atOpen === null || atOpen.signs.get(a) === sign;
   };
   const habits = habitsOf(x, own, atOpen?.habits ?? new Set());
-  const c: Ctx = { own, habits, found: [], left: LOOK_CAP };
+  const c: Ctx = { own, habits, added, found: [], left: LOOK_CAP };
   const slides = x.slides.map((s) => ({ ...s, pieces: s.pieces.map((p) => settlePiece(c, s.number, p)) }));
   const quiet = Object.fromEntries(
     slides.flatMap((s, i) => {
