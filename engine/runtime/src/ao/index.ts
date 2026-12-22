@@ -7,6 +7,7 @@ export type {
   AoFormat,
   AoHost,
   AoLimit,
+  AoProgram,
   AoSideStore,
   AoStoreLink,
 } from "./ports.ts";

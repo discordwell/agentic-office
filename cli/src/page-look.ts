@@ -13,6 +13,7 @@ export interface PageLookAsk {
   readonly clean?: boolean | undefined;
   readonly sheet?: string | undefined;
   readonly range?: string | undefined;
+  readonly in?: string | undefined;
 }
 
 const said = (text: string): Said => ({ exit: 2, text: `ao look: ${text}` });
@@ -35,8 +36,9 @@ export async function pageLook(
     return said(`--pages ${ask.pages}: write pages as 3, 3-5 or 1,4`);
   const zoom = zoomOf(ask.zoom);
   if (zoom === null) return said(ZOOM_TAKES);
+  const inOffice = ask.in !== undefined;
   // A Word file's pages carry no anchors, so --clean asks for what they are.
   return /\.pdf$/iu.test(file)
-    ? pdfLook(file, out, env, { pages, zoom, clean: ask.clean === true }, limit)
-    : aoLook(file, out, env, { ...WHOLE, pages, zoom }, limit);
+    ? pdfLook(file, out, env, { pages, zoom, clean: ask.clean === true, inOffice }, limit)
+    : aoLook(file, out, env, { ...WHOLE, pages, zoom, inOffice }, limit);
 }

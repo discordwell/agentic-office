@@ -43,6 +43,7 @@ cannot be written whole; any other save adds one revision.
 | `ao bring <file.docx> <copy.docx>...`               | Brings other copies' tracked changes and comments into a Word file, each under its own author and date.     |
 | `ao bring <file.pdf> <copy.pdf>...`                 | Brings other copies' notes and marks into a PDF, each with its author, dates, colour and place.            |
 | `ao look <file> [--out <dir>] [--pages <3-5>]`      | Draws pages as PNG files: a PDF always, the other formats where LibreOffice is installed. `--zoom 2` draws them 2,000 pixels on the long side, not 1,000, and `--clean` leaves off the anchors drawn over a PDF's fields. |
+| `ao look <file> --in office`                        | Draws them in the program a person on this Mac opens the file in: Word, Excel, PowerPoint, or Preview's engine for a PDF. |
 | `ao find <file> <words>`                            | Names every place a Word file or a deck holds the words, its other parts and properties too.                |
 | `ao close <file> [--discard]`                       | Removes the folder. It refuses while the folder holds edits that no save took, and once while the file still has faults that the session's own saves left in a deck, which it names. For `ao undo`, ao keeps the file as it was before each of its last saves for a day, beside its executable. |
 | `ao pending [--session <id>] [--saving]`            | Names each document the session worked on that `ao` saves now, or whose folder holds unsaved edits, and, once, the faults its saves left in a file. |
@@ -166,6 +167,17 @@ import vitest, fast-check, yauzl and saxes, which the package names as optional 
 `ao look`, and the drawing of a deck's changed slides, need LibreOffice for Word files, workbooks and decks. Set
 `SOFFICE` to its `soffice` when it is not on the PATH. Without it, `ao` edits and saves and says that it drew
 nothing.
+
+On a Mac that has Word, Excel and PowerPoint, `ao look <file> --in office` has the program itself draw the file, so the
+pages show what a person sees there: tracked changes and comments, the program's own line and page breaks. PDFKit, the
+engine of Apple's Preview, draws a PDF. The answer names the program, and says so when it refuses the file or does not
+answer in time, as while it shows a dialog. LibreOffice takes less time and stays the default; where it is missing,
+`ao look` has the program draw the file without being asked to.
+
+`ao` gives the program a copy under a name of its own, in the background, closes only that copy and quits no program. A
+copy that a program had not opened by the look's limit is closed once it has. The first time, macOS asks whether the
+terminal may control the program, and it may ask whether it may use other apps' data. A workbook that may hold macros
+(`.xlsm`) is not opened in Excel. On Windows, `ao` does not ask Office yet.
 
 ## Build from source
 

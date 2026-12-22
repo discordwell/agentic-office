@@ -10,6 +10,7 @@ import type { RenderOutput } from "@agentic-office/contracts/render";
 import { beforeLimit, LATE, limitOf, spans, undrawn, type Limit } from "../limit.ts";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
+import { drawerOf, type Drawer } from "../drawer.ts";
 import { drawnIn } from "../look.ts";
 import { aoPorts } from "../ports.ts";
 import { newHost } from "@agentic-office/host/session";
@@ -20,6 +21,7 @@ import { crowdedFeet, crowdedNote } from "./footer-gap.ts";
 import { openDeckTurn, type DeckTurn } from "./engine.ts";
 import {
   clearDrawings,
+  deckLookAt,
   hiddenSlides,
   leavingNoFolder,
   slideAnchors,
@@ -220,32 +222,42 @@ export async function drawSlides(
   };
 }
 
-/** Every slide of the deck drawn until the call's limit, through doc.render, with the layout notes. */
+/**
+ * Every slide of the deck drawn until the call's limit, through doc.render, with the layout notes; or by PowerPoint,
+ * which draws it whole (look-at.ts), when the look asks for it or no LibreOffice is here.
+ */
 export async function deckLook(
   file: string,
   out: string | null,
   env: NodeJS.ProcessEnv,
   limit: Limit = limitOf(env),
+  within?: string,
 ): Promise<Said> {
   const p = pathsOf(file);
+  const by = drawerOf(p.file, env, limit, within !== undefined);
+  if (existsSync(p.file) && typeof by !== "string" && by.own !== null)
+    return deckLookAt(file, out, env, { in: within }, limit);
   const closed = out === null && !existsSync(p.folder);
   return leavingNoFolder(p, out ?? `${p.file}.pages`, () =>
-    everySlide(file, out, env, limit, closed),
+    everySlide(file, out, env, limit, closed, by),
   );
 }
 
-/** deckLook's drawing; `closed`: no folder was open, so its last line says a close removes the drawings. */
+/**
+ * deckLook's drawing; `closed`: no folder was open, so its last line says a close removes the drawings; `by`: its
+ * drawer, LibreOffice, or why there is none.
+ */
 async function everySlide(
   file: string,
   out: string | null,
   env: NodeJS.ProcessEnv,
   limit: Limit,
   closed: boolean,
+  by: Drawer | string,
 ): Promise<Said> {
   const p = pathsOf(file);
   if (!existsSync(p.file)) return { exit: 2, text: `ao: no file ${p.file}` };
-  if (aoHost().converter(env, limit) === null)
-    return { exit: 0, text: `ao look: ${aoHost().noConverter()}` };
+  if (typeof by === "string") return { exit: 0, text: `ao look: ${by}` };
   const ports = aoPorts(env, null, limit);
   try {
     const t = openDeckTurn(p, readHost(p) ?? newHost(), ports);
@@ -277,11 +289,13 @@ async function everySlide(
     return {
       exit: lost.length + late.length === 0 ? 0 : 1,
       text: [
+        ...by.said,
         `${d.paths.length} of ${count} slides of ${p.name}, as a viewer draws them:`,
         ...d.lines,
         ...notDrawn(failed),
         ...(late.length === 0 ? [] : [undrawn("slide", late, p.file)]),
         ...notesOf(d),
+        ...by.also,
         drawnIn(dir, closed),
       ].join("\n"),
       drawn: { paths: d.paths, read: "" },

@@ -65,6 +65,7 @@ const LookInput = z.strictObject({
   clean: z.boolean().optional(),
   range: z.string().min(1).optional(),
   near: z.number().positive().optional(),
+  in: z.literal("office").optional(),
 });
 const CloseInput = z.strictObject({ path: z.string().min(1), discard: z.boolean().optional() });
 const NewInput = z.strictObject({
@@ -112,7 +113,7 @@ const FILE_TOOLS: readonly McpTool[] = [
   },
   {
     name: "look",
-    description: `Draw a file's pages as PNG files, which the answer carries as images, ${ANSWER_IMAGES} at most, naming the rest by path: a PDF always, the other formats where LibreOffice is installed. \`out\`: the folder for them, else one beside the file. \`pages\`: some ("3", "3-5", "1,4"; a deck's hidden slide too). \`zoom\`: 1 to 4, 2 draws them 2,000 pixels on the long side, not 1,000. \`clean\`: a PDF's with no anchors, to send as a picture. A workbook or a deck only: \`range\` (a workbook's cells, "A1:H40", alone; a deck's region of each slide, "x 1 y 5 w 4 h 2", in inches). A workbook only: \`sheet\`, one sheet alone. A deck only: \`near\` (inches, 0.5), every piece whose ink lies that near a slide's edge, drawing nothing.`,
+    description: `Draw a file's pages as PNG files, which the answer carries as images, ${ANSWER_IMAGES} at most, naming the rest by path: a PDF always, the other formats where LibreOffice is installed. \`out\`: the folder for them, else one beside the file. \`pages\`: some ("3", "3-5", "1,4"; a deck's hidden slide too). \`zoom\`: 1 to 4, 2 draws them 2,000 pixels on the long side, not 1,000. \`clean\`: a PDF's with no anchors, to send as a picture. A workbook or a deck only: \`range\` (a workbook's cells, "A1:H40", alone; a deck's region of each slide, "x 1 y 5 w 4 h 2", in inches). A workbook only: \`sheet\`, one sheet alone. A deck only: \`near\` (inches, 0.5), every piece whose ink lies that near a slide's edge, drawing nothing. \`in\`: "office" has the program a person here opens the file in draw it (Word, Excel, PowerPoint; for a PDF the engine of Apple's Preview), on a Mac that has it: what they see, slower.`,
     inputSchema: toJsonSchema(LookInput),
   },
   {
@@ -191,25 +192,29 @@ export function aoServer(
   const lookAt = async (args: Readonly<Record<string, unknown>>): Promise<McpAnswer> => {
     const look = taken("look", LookInput, args);
     if ("refused" in look) return answer(look.refused);
-    const { path, out = null, sheet, pages, zoom, clean, range, near } = look.data;
+    const { path, out = null, sheet, pages, zoom, clean, range, near, in: within } = look.data;
     const drew = (s: Said): McpAnswer => said(withDrawnOut(path, out, s));
+    if (near !== undefined && within !== undefined)
+      return answer("ao: near draws nothing, so it takes no in");
     if (near !== undefined)
       return isDeck(path)
         ? said(await deckNear(path, env, { near: near.toString(), pages }))
         : answer(`ao: near lists a deck's pieces, and ${path} is not one`);
     if (isBook(path))
-      return drew(await xlsxLook(path, out, env, { sheet, range, pages, zoom: zoom?.toString() }));
+      return drew(
+        await xlsxLook(path, out, env, { sheet, range, pages, zoom: zoom?.toString(), in: within }),
+      );
     if (sheet !== undefined)
       return answer(`ao: sheet draws one sheet of a workbook, and ${path} is not one`);
     const some = pages !== undefined || zoom !== undefined || range !== undefined;
     if (isDeck(path) && some)
-      return drew(await deckLookAt(path, out, env, { pages, zoom: zoom?.toString(), range }));
+      return drew(await deckLookAt(path, out, env, { pages, zoom: zoom?.toString(), range, in: within }));
     if (range !== undefined)
       return answer(`ao: range draws a part of a workbook or a deck, and ${path} is neither`);
-    if (isDeck(path)) return drew(await deckLook(path, out, env));
+    if (isDeck(path)) return drew(await deckLook(path, out, env, limitOf(env), within));
     if (pages !== undefined && pagesOf(pages) === null)
       return answer(`ao: pages "${pages}": write pages as 3, 3-5 or 1,4`);
-    const ask = { pages, zoom: zoom?.toString(), clean };
+    const ask = { pages, zoom: zoom?.toString(), clean, in: within };
     return drew(await pageLook(path, out, env, ask, limitOf(env)));
   };
   /** A verb on a file as the command line runs it, within a host's store (withStore); a call with no path goes on. */

@@ -54,9 +54,15 @@ function pipeOf(profileUrl: string): string {
   return `/tmp/OSL_PIPE_${process.getuid?.() ?? 0}_SingleOfficeIPC_${hex}`;
 }
 
+/** The folders macOS keeps programs in, the user's before the system's. */
+export const appFolders = (env: Readonly<Record<string, string | undefined>>): string[] => [
+  join(env["HOME"] ?? "/", "Applications"),
+  "/Applications",
+];
+
 /**
- * $SOFFICE, else the first soffice on the PATH, else on macOS the one in an installed LibreOffice.app, the user's
- * before the system's: LibreOffice's macOS installer puts soffice on no PATH. Null when there is none.
+ * $SOFFICE, else the first soffice on the PATH, else on macOS the one in an installed LibreOffice.app: LibreOffice's
+ * macOS installer puts soffice on no PATH. Null when there is none.
  */
 export function sofficeOf(
   env: Readonly<Record<string, string | undefined>>,
@@ -68,9 +74,7 @@ export function sofficeOf(
   const apps =
     platform !== "darwin"
       ? []
-      : [join(env["HOME"] ?? "/", "Applications"), "/Applications"].map((dir) =>
-          join(dir, "LibreOffice.app/Contents/MacOS/soffice"),
-        );
+      : appFolders(env).map((dir) => join(dir, "LibreOffice.app/Contents/MacOS/soffice"));
   return [...onPath, ...apps].find(runnable) ?? null;
 }
 
@@ -85,7 +89,7 @@ function runnable(path: string): boolean {
 
 /** The process groups of the conversions running, each ended with all it started: oosplash leaves soffice.bin. */
 const running = new Set<number>();
-const endGroup = (pid: number): void => {
+export const endGroup = (pid: number): void => {
   try {
     process.kill(-pid, "SIGKILL");
   } catch {

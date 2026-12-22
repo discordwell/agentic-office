@@ -61,6 +61,7 @@ export const USAGE: string = [
   "       ao look <file> [--out <dir>] [--pages <3-5>] [--zoom <2>] [--clean]  draw its pages as PNG files: a PDF always, with each field's anchor; a Word file, a workbook or a deck where LibreOffice is installed; 1,000 pixels on the long side, 1 to 4 times that with --zoom; --clean leaves a PDF's anchors off, for a page to send as a picture",
   "       ao look <file.xlsx> [--sheet <name>] [--range <A1:H40>] [--pages <3-5>] [--zoom <2>]  a workbook's one sheet, one cell range of it alone, some pages, or larger images; it says how each sheet prints",
   '       ao look <file.pptx> [--pages <3-5>] [--zoom <2>] [--range "x 1 y 5 w 4 h 2"]  some slides, a hidden one too, larger, or one region of each in inches',
+  "       ao look <file> --in office                          draw it in the program a person here opens it in, with that look's other switches: Word, Excel, PowerPoint, or for a PDF the engine of Apple's Preview, on a Mac that has it; tracked changes, comments, page breaks and form fields as they show there; slower",
   "       ao look <file.pptx> --near <0.5> [--pages <3-5>]     list every piece whose ink lies within that many inches of a slide's edge, drawing nothing",
   "       ao find <file.docx|file.pptx> <words>               every place a Word file or a deck holds the words: the folder's lines, then what no line shows, as alt text, a chart's data, properties and other parts",
   "       ao close <file> [--discard]                         remove the folder; refused while it holds edits no save took",
@@ -81,7 +82,7 @@ const TAKES: Readonly<Record<string, readonly string[]>> = {
   new: ["like", "from", "track", "author", "guide"],
   save: ["track", "author", "close"],
   undo: [],
-  look: ["out", "sheet", "range", "pages", "zoom", "clean", "near"],
+  look: ["out", "sheet", "range", "pages", "zoom", "clean", "near", "in"],
   close: ["discard"],
   find: [],
   pending: ["saving", "session"],
@@ -111,6 +112,7 @@ function parsedOf(args: readonly string[]) {
         zoom: { type: "string" },
         clean: { type: "boolean" },
         near: { type: "string" },
+        in: { type: "string" },
         saving: { type: "boolean" },
         session: { type: "string" },
         version: { type: "boolean" },
@@ -372,18 +374,23 @@ async function byFormat(
   env: NodeJS.ProcessEnv,
   limit: Limit,
 ): Promise<Said> {
-  const { pages, zoom, range, near } = values;
+  const { pages, zoom, range, near, in: within } = values;
   const old = oldRefused(file);
   if (old !== null) return { exit: 2, text: old };
   if (near !== undefined && !/\.pptx$/iu.test(file))
     return { exit: 2, text: `ao look: --near lists a deck's pieces, and ${file} is not one` };
+  if (within !== undefined && within !== "office")
+    return { exit: 2, text: `ao look: --in ${within}: write --in office, for the person's own program` };
+  if (within !== undefined && near !== undefined)
+    return { exit: 2, text: "ao look: --near draws nothing, so it takes no --in" };
   if (/\.pptx$/iu.test(file)) {
     if (verb === "open") return deckOpen(file, asked, fresh, env);
     if (verb === "save") return deckSave(file, asked.author, env, close, limit);
     if (verb === "look" && near !== undefined) return deckNear(file, env, { near, pages }, limit);
     if (verb === "look" && pages === undefined && zoom === undefined && range === undefined)
-      return deckLook(file, out ?? null, env, limit);
-    if (verb === "look") return deckLookAt(file, out ?? null, env, { pages, zoom, range }, limit);
+      return deckLook(file, out ?? null, env, limit, within);
+    if (verb === "look")
+      return deckLookAt(file, out ?? null, env, { pages, zoom, range, in: within }, limit);
     if (verb === "undo") return deckUndo(file, env);
     return deckClose(file, discard, env);
   }

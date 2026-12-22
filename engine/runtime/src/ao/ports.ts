@@ -2,6 +2,7 @@
 // side store, the converter, the author, and what each command reports.
 import type { DocSidecarStore } from "@agentic-office/contracts";
 import type { AoCiteAsk, AoCited } from "@agentic-office/contracts/ao";
+import type { OfficeConverter } from "@agentic-office/contracts/render";
 import type { ConvertTransport } from "@agentic-office/service/engine";
 import type { VersionId } from "@agentic-office/files";
 import type { ToolActor } from "@agentic-office/ids";
@@ -49,6 +50,25 @@ export interface AoLimit {
 
 export type AoEnv = Readonly<Record<string, string | undefined>>;
 
+/** A program a person opens a file in, which draws the file as that person sees it there. */
+export type AoProgram = {
+  readonly name: string;
+} & (
+  | {
+      /** The file as the PDF the program writes of it; a refusal's detail is what became of it there, in words ao prints. */
+      readonly converter: OfficeConverter;
+    }
+  | {
+      /** A PDF's pages, each drawn to its PNG file until `ms`: the numbers of those drawn, or why none can be. */
+      readonly pages: (
+        pdf: string,
+        pages: readonly { readonly page: number; readonly png: string }[],
+        longSidePx: number,
+        ms: number,
+      ) => Promise<readonly number[] | string>;
+    }
+);
+
 export interface AoCitations {
   cite(asks: readonly AoCiteAsk[]): Promise<readonly AoCited[]>;
 }
@@ -71,6 +91,8 @@ export interface AoHost {
   sidecar(path: string): AoSideStore;
   /** The converter a call reaches, or null when there is none. */
   converter(env: AoEnv, limit: AoLimit | null): ConvertTransport | null;
+  /** The program a person at this machine opens the file at `path` in, or why none draws it; absent: nobody is at it. */
+  program?(path: string, env: AoEnv): AoProgram | string;
   /**
    * The OOXML twin of the legacy or OpenDocument file at `path`, an absolute path, found or made beside it by the
    * store within the limit: its absolute path, or the refusal ao prints. Null where the file is not the store's.

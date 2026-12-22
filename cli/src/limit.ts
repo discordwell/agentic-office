@@ -100,5 +100,10 @@ export function spans(pages: readonly number[]): string {
 }
 
 /** What a look did not draw before its limit, with the one command that draws it. */
-export const undrawn = (unit: "page" | "slide", pages: readonly number[], file: string): string =>
-  `Not drawn in time: ${unit}s ${spans(pages)}. ao look "${file}" --pages ${spans(pages)} draws them.`;
+export const undrawn = (
+  unit: "page" | "slide",
+  pages: readonly number[],
+  file: string,
+  inOffice = false,
+): string =>
+  `Not drawn in time: ${unit}s ${spans(pages)}. ao look "${file}"${inOffice ? " --in office" : ""} --pages ${spans(pages)} draws them.`;

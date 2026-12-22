@@ -2,7 +2,8 @@
 // too, drawn larger or one region of each, through LibreOffice and PDFium. A region is a box in inches as a piece's
 // line writes it. The drawing is of a copy where every slide shows, since a hidden slide is left out of the PDF, so a
 // slide's number is its page, and whose footers state their look, as doc.render's (drawnDeck). Each drawing is named
-// by its slide's anchor (slidePng).
+// by its slide's anchor (slidePng). PowerPoint, asked by --in office, gets the copy with every slide shown and no footer
+// restated.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { pdfiumEngine } from "@agentic-office/runtime/pdf";
@@ -14,8 +15,8 @@ import {
   savePackage,
 } from "@agentic-office/service/core";
 import { readDeck, type DeckModel } from "@agentic-office/service/core/pml";
-import { drawnDeck, officeConverter } from "@agentic-office/service/render";
-import { aoHost } from "@agentic-office/host/host";
+import { drawnDeck } from "@agentic-office/service/render";
+import { drawerOf } from "../drawer.ts";
 import { limitOf, undrawn, type Limit } from "../limit.ts";
 import { drawnIn, readThese } from "../look.ts";
 import { aoPorts } from "../ports.ts";
@@ -30,17 +31,25 @@ export interface DeckLookAsk {
   readonly pages?: string | undefined;
   readonly zoom?: string | undefined;
   readonly range?: string | undefined;
+  /** "office": the person's own program draws it (drawer.ts). */
+  readonly in?: string | undefined;
 }
 
 const said = (text: string): Said => ({ exit: 2, text: `ao look: ${text}` });
 
-/** The deck LibreOffice draws (drawnDeck) with every hidden slide shown, so the PDF holds each slide as its page. */
-function allShown(bytes: Uint8Array): { bytes: Uint8Array; deck: DeckModel } | string {
+/**
+ * The deck with every hidden slide shown, so the PDF holds each slide as its page; `restated`: as LibreOffice is given
+ * it (drawnDeck).
+ */
+function allShown(
+  bytes: Uint8Array,
+  restated: boolean,
+): { bytes: Uint8Array; deck: DeckModel } | string {
   const opened = openPackage(bytes, DEFAULT_LIMITS, ["presentation"]);
   if (!opened.ok) return opened.refusal.reason;
   const read = readDeck(opened.doc);
   if (!read.ok) return read.refusal.reason;
-  const doc = drawnDeck(opened.doc, read.model);
+  const doc = restated ? drawnDeck(opened.doc, read.model) : opened.doc;
   const edits = read.model.slides.flatMap((s) => {
     const xml = s.hidden ? partXml(doc, s.part) : undefined;
     if (xml === undefined || !xml.ok) return [];
@@ -157,9 +166,9 @@ export async function deckLookAt(
   limit: Limit = limitOf(env),
 ): Promise<Said> {
   const p = pathsOf(file);
-  const transport = aoHost().converter(env, limit);
-  if (transport === null) return { exit: 0, text: `ao look: ${aoHost().noConverter()}` };
-  const shown = allShown(new Uint8Array(readFileSync(p.file)));
+  const by = drawerOf(p.file, env, limit, ask.in !== undefined);
+  if (typeof by === "string") return { exit: 0, text: `ao look: ${by}` };
+  const shown = allShown(new Uint8Array(readFileSync(p.file)), by.own === null);
   if (typeof shown === "string") return said(`${p.name} cannot be opened: ${shown}`);
   const count = shown.deck.slides.length;
   const pages = pagesOf(ask.pages ?? `1-${count}`)?.filter((n) => n <= count);
@@ -176,11 +185,16 @@ export async function deckLookAt(
     );
   const { cx, cy } = shown.deck.size;
   const perInch = longSidePx(zoom) / (Math.max(cx, cy) / 914_400);
-  const pdf = await officeConverter(transport).convert(
+  const pdf = await by.converter.convert(
     { name: p.name, bytes: shown.bytes },
     "pdf",
     limit.left(),
   );
+  if (!pdf.ok && by.own !== null)
+    return {
+      exit: pdf.refusal.code === "deadline" ? 1 : 2,
+      text: `ao look: ${p.name} was not drawn: ${pdf.refusal.detail}`,
+    };
   if (!pdf.ok && pdf.refusal.code === "deadline")
     return {
       exit: 1,
@@ -233,10 +247,12 @@ export async function deckLookAt(
     return {
       exit: late.length === 0 ? 0 : 1,
       text: [
+        ...by.said,
         `${paths.length} of ${count} slides of ${p.name}${what}${sizesSaid(sizes)}, ${Math.round(perInch)} px an inch:`,
         read,
         ...lines,
-        ...(late.length === 0 ? [] : [undrawn("slide", late, p.file)]),
+        ...(late.length === 0 ? [] : [undrawn("slide", late, p.file, ask.in !== undefined)]),
+        ...by.also,
         drawnIn(dir, closed),
       ].join("\n"),
       drawn: { paths, read: `${read}\n` },

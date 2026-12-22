@@ -1,17 +1,20 @@
 // ao look on a PDF: each page as the PDF session's own render draws it, PDFium with the form's fields as a viewer
 // shows them and each field's box outlined with its anchor of fields.md, so a model sees which box a line fills and
 // what it holds; --clean leaves the anchors off, for a page to send as a picture. No LibreOffice: the file is its own
-// drawing.
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+// drawing. --in office has the person's own viewer draw the pages, as they are (drawer.ts).
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { PdfRenderInput } from "@agentic-office/contracts";
+import { aoHost } from "@agentic-office/host/host";
+import type { AoProgram } from "@agentic-office/runtime/ao";
+import { drawnBy, NOBODY } from "../drawer.ts";
 import { beforeLimit, LATE, limitOf, spans, undrawn, type Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
 import { newHost } from "@agentic-office/host/session";
 import { pathsOf, readHost } from "@agentic-office/host/state";
 import { drawnIn } from "../look.ts";
 import type { Said } from "../verbs.ts";
-import { longSidePx, sizesSaid } from "../zoom.ts";
+import { longSidePx, pixelsOf, sizesSaid } from "../zoom.ts";
 import { openPdfTurn, unreadWhy, type PdfTurn } from "./engine.ts";
 
 const WORDS = 12;
@@ -22,11 +25,39 @@ const firstWords = (line: string | null): string => {
     : `${words.slice(0, WORDS).join(" ")}${words.length > WORDS ? " …" : ""}`;
 };
 
+/** A page's drawing in `dir`, by the file's count of pages. */
+const pagePng = (dir: string, page: number, pageCount: number): string =>
+  join(dir, `page-${String(page).padStart(Math.max(2, String(pageCount).length), "0")}.png`);
+
+type Viewer = Extract<AoProgram, { pages: unknown }>;
+
+/** The pages asked drawn into `dir` by the person's own viewer until the call's limit; why, when it drew none. */
+async function viewed(
+  viewer: Viewer,
+  file: string,
+  dir: string,
+  pageCount: number,
+  limit: Limit,
+  asked: readonly number[],
+  longSide: number,
+): Promise<PdfDrawn | string> {
+  mkdirSync(dir, { recursive: true });
+  const pages = asked.map((page) => ({ page, png: pagePng(dir, page, pageCount) }));
+  const drawn = await viewer.pages(file, pages, longSide, limit.left());
+  if (typeof drawn === "string") return `${viewer.name}, says ${drawn}`;
+  const done = new Set(drawn);
+  return {
+    paths: pages.filter((g) => done.has(g.page)).map((g) => g.png),
+    sizes: null,
+    late: asked.filter((n) => !done.has(n)),
+  };
+}
+
 /** The pages drawn into `dir` by the turn's render, as `page-NN.png`, four a call until the call's limit. */
 interface PdfDrawn {
   readonly paths: string[];
-  /** Each drawing's size in pixels. */
-  readonly sizes: { readonly w: number; readonly h: number }[];
+  /** Each drawing's size in pixels; null: it stands in the drawings alone. */
+  readonly sizes: { readonly w: number; readonly h: number }[] | null;
   /** The pages asked that time ran out for. */
   readonly late: number[];
 }
@@ -36,8 +67,10 @@ export interface PdfLookView {
   readonly pages: readonly number[] | null;
   readonly zoom: number;
   readonly clean: boolean;
+  /** Whether the person's own viewer is asked to draw them (drawer.ts). */
+  readonly inOffice: boolean;
 }
-const ALL: PdfLookView = { pages: null, zoom: 1, clean: false };
+const ALL: PdfLookView = { pages: null, zoom: 1, clean: false, inOffice: false };
 
 /** The pages asked drawn into `dir` by the turn's render until the call's limit; why, when a call was refused. */
 export async function drawPages(
@@ -49,9 +82,8 @@ export async function drawPages(
   { zoom, clean }: Pick<PdfLookView, "zoom" | "clean"> = ALL,
 ): Promise<PdfDrawn | string> {
   mkdirSync(dir, { recursive: true });
-  const width = Math.max(2, String(pageCount).length);
   const paths: string[] = [];
-  const sizes: PdfDrawn["sizes"] = [];
+  const sizes: { w: number; h: number }[] = [];
   const how = { marks: clean ? "none" : "fields" } as const;
   const done = new Set<number>();
   // Fields, and on a file with none the places its pages print for answers, outlined with their anchors.
@@ -62,7 +94,7 @@ export async function drawPages(
     if (drawn === LATE) break;
     if ("outcome" in drawn) return drawn.reason.code;
     for (const page of drawn.pages) {
-      const path = join(dir, `page-${String(page.page).padStart(width, "0")}.png`);
+      const path = pagePng(dir, page.page, pageCount);
       writeFileSync(path, page.png);
       paths.push(path);
       sizes.push(page.px);
@@ -107,7 +139,18 @@ export async function pdfLook(
     // The pages are drawn in the file's order, each once, whatever order they are asked in.
     const inFile = pages?.filter((n) => n <= count).sort((a, b) => a - b);
     const asked = inFile === undefined ? undefined : [...new Set(inFile)];
-    const drawn = await drawPages(t, dir, count, limit, asked, view);
+    const every = asked ?? Array.from({ length: count }, (_, i) => i + 1);
+    const own = view.inOffice ? (aoHost().program?.(p.file, env) ?? NOBODY) : null;
+    const viewer = own !== null && typeof own !== "string" && "pages" in own ? own : null;
+    const by =
+      viewer !== null
+        ? [drawnBy(viewer.name)]
+        : typeof own === "string"
+          ? [`${own}: ao's own engine, PDFium, drew this.`]
+          : [];
+    const drawn = await (viewer === null
+      ? drawPages(t, dir, count, limit, every, view)
+      : viewed(viewer, p.file, dir, count, limit, every, longSidePx(zoom)));
     if (typeof drawn === "string")
       return { exit: 2, text: `ao look: ${p.name} cannot be drawn: ${drawn}` };
     const shown = new Set(asked ?? x.pages.map((pg) => pg.page));
@@ -116,10 +159,10 @@ export async function pdfLook(
       .map((pg) => `page ${pg.page}: ${firstWords(pg.firstLine)}`);
     const outlined = clean
       ? ", with no anchors drawn"
-      : (x.facts.form?.fields ?? 0) === 0
+      : viewer !== null || (x.facts.form?.fields ?? 0) === 0
         ? ""
         : ", each form field outlined with its anchor of fields.md (--clean draws none)";
-    const sized = zoom === 1 && !clean ? "" : sizesSaid(drawn.sizes);
+    const sized = zoom === 1 && !clean ? "" : sizesSaid(drawn.sizes ?? drawn.paths.map((png) => pixelsOf(readFileSync(png))));
     const all = `${count} ${count === 1 ? "page" : "pages"} of ${p.name}`;
     const head =
       asked === undefined
@@ -132,11 +175,11 @@ export async function pdfLook(
       lacking.length === 0
         ? []
         : [`No page ${lacking.join(", ")}: ${p.name} has ${count} ${count === 1 ? "page" : "pages"}.`];
-    const late = drawn.late.length === 0 ? [] : [undrawn("page", drawn.late, p.file)];
+    const late = drawn.late.length === 0 ? [] : [undrawn("page", drawn.late, p.file, view.inOffice)];
     const where = drawnIn(dir, passing && out === null);
     return {
       exit: drawn.late.length === 0 ? 0 : 1,
-      text: [head, ...drawn.paths, ...lines, ...none, ...late, where].join("\n"),
+      text: [...by, head, ...drawn.paths, ...lines, ...none, ...late, where].join("\n"),
       drawn: { paths: drawn.paths, read: "" },
     };
   } finally {

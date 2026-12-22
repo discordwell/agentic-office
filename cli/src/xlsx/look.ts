@@ -10,6 +10,7 @@ import { printingOnly } from "@agentic-office/service/core/sheet-write";
 import { lackedOf } from "@agentic-office/service/print";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1, parseA1 } from "@agentic-office/types";
+import { drawerOf } from "../drawer.ts";
 import { limitOf, type Limit } from "../limit.ts";
 import { aoLook, seedOf, type LookView } from "../look.ts";
 import { pathsOf } from "@agentic-office/host/state";
@@ -23,6 +24,8 @@ export interface XlsxLookAsk {
   readonly range?: string | undefined;
   readonly pages?: string | undefined;
   readonly zoom?: string | undefined;
+  /** "office": the person's own program draws it (drawer.ts). */
+  readonly in?: string | undefined;
 }
 
 const said = (text: string): Said => ({ exit: 2, text: `ao look: ${text}` });
@@ -206,13 +209,18 @@ export async function xlsxLook(
       : [
           `The book prints more than ${FIRST_PAGES} pages, and a look that names no sheet and no pages draws those this session's saves changed: --pages 1-${FIRST_PAGES} draws the book from its first page.`,
         ];
-  const copy = copyOf(doc, model, only, range === null ? null : printArea(range));
+  const inOffice = ask.in !== undefined;
+  const by = drawerOf(p.file, env, limit, inOffice);
+  // Excel itself says how the sheets print, and leaves the hidden ones out.
+  const excel = typeof by !== "string" && by.own !== null;
+  const copy = excel && only === null ? null : copyOf(doc, model, only, range === null ? null : printArea(range));
   const view: LookView = {
     bytes: copy,
     pages,
     zoom,
     of: alone === null ? "" : ` (${alone} alone${changed.length === 0 ? "" : ", which this session's saves changed"})`,
-    after: [...estimates(model, sheet, range === null), ...rangeNotes(copy, sheet, range), ...why],
+    after: [...(excel ? [] : estimates(model, sheet, range === null)), ...rangeNotes(copy, sheet, range), ...why],
+    inOffice,
   };
   return aoLook(file, out, env, view, limit);
 }

@@ -1,4 +1,5 @@
-// ao look: the file's pages as PNG files, when LibreOffice is on the machine. The file goes through the product's one
+// ao look: the file's pages as PNG files, when LibreOffice is on the machine, or a person's own program draws them
+// (drawer.ts), which gets the file as it is and whose pages are said as facts alone. The file goes through the product's one
 // conversion client to a PDF, over a transport that runs soffice here with a private profile that runs no macro and
 // loads no linked picture, and PDFium draws each page in its worker. A PDF needs no conversion, so it is drawn with
 // no soffice. A Word file is drawn as it reads with its pending changes accepted (the clean look, word-look.ts): its
@@ -6,6 +7,7 @@
 // the values it stores, where LibreOffice would work out its arrays anew or show #NAME? (sheet-look.ts).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { PageImage } from "@agentic-office/contracts/render";
 import { z } from "zod";
 import { pdfiumEngine } from "@agentic-office/runtime/pdf";
 import { holdsRevisions, reviewCount } from "@agentic-office/service/ao";
@@ -14,8 +16,9 @@ import {
   renderPages,
   type ConvertTransport,
 } from "@agentic-office/service/render";
+import { drawerOf, type Drawer } from "./drawer.ts";
 import { DiskVersionDoor } from "@agentic-office/host/door";
-import { aoHost } from "@agentic-office/host/host";
+import { COPY_NAME } from "@agentic-office/host/programs";
 import { pathsOf, readHost, readJson, writeJson, type Paths } from "@agentic-office/host/state";
 import {
   bodyFeetOf,
@@ -25,6 +28,7 @@ import {
   changedPages,
   folderLines,
   NO_PAGES,
+  pageAnchors,
   wordPages,
 } from "./page-lines.ts";
 import { footLines, pushedFeet } from "./typed-foot.ts";
@@ -33,7 +37,7 @@ import { writtenTableNotes } from "./written-tables.ts";
 import { offStopNotes } from "./footer-stops.ts";
 import { lookWide } from "./wide-tables.ts";
 import type { Said } from "./verbs.ts";
-import { LATE, limitOf, undrawn, type Limit } from "./limit.ts";
+import { LATE, limitOf, spans, undrawn, type Limit } from "./limit.ts";
 import { longSidePx, sizesSaid } from "./zoom.ts";
 import { sheetLook, wordLook } from "@agentic-office/service/print";
 
@@ -129,8 +133,17 @@ export interface LookView {
   readonly of: string;
   /** Lines said after the pages. */
   readonly after: readonly string[];
+  /** Whether the person's own program is asked to draw it (drawer.ts). */
+  readonly inOffice: boolean;
 }
-export const WHOLE: LookView = { bytes: null, pages: null, zoom: 1, of: "", after: [] };
+export const WHOLE: LookView = {
+  bytes: null,
+  pages: null,
+  zoom: 1,
+  of: "",
+  after: [],
+  inOffice: false,
+};
 
 const beforeText = (before: number | null | typeof LATE, limit: Limit): string =>
   before === null
@@ -138,6 +151,19 @@ const beforeText = (before: number | null | typeof LATE, limit: Limit): string =
     : before === LATE
       ? ` (its count before this session's first save was not drawn within ao's ${limit.seconds} s)`
       : ` (${before} before this session's first save)`;
+
+/** The pages that print the name of the copy a person's own program drew, where they print the file's name. */
+function copyNamed(pages: readonly PageImage[]): string[] {
+  const at = pages.flatMap((g) => {
+    const name = COPY_NAME.exec(g.lines.join("\n"))?.[0];
+    return name === undefined ? [] : [{ page: g.page, name }];
+  });
+  return at[0] === undefined
+    ? []
+    : [
+        `${at[0].name} on page ${spans(at.map((g) => g.page))} is the name of the copy that was drawn: the file prints its own name there.`,
+      ];
+}
 
 /**
  * The file's pages drawn until the call's limit: the conversion has what is left of it, and a page is drawn only
@@ -155,13 +181,16 @@ export async function aoLook(
   const closed = out === null && !existsSync(p.folder);
   const pdf = /\.pdf$/iu.test(p.name);
   const sheets = /\.xls[xm]$/iu.test(p.name);
-  const transport = pdf ? AS_IS : aoHost().converter(env, limit);
-  if (transport === null) return { exit: 0, text: `ao look: ${aoHost().noConverter()}` };
+  const by: Drawer | string = pdf
+    ? { converter: officeConverter(AS_IS), own: null, said: [], also: [] }
+    : drawerOf(p.file, env, limit, view.inOffice);
+  if (typeof by === "string") return { exit: 0, text: `ao look: ${by}` };
+  const { converter, own } = by;
   const engine = pdfiumEngine();
-  const converter = officeConverter(transport);
   const drawable = (bytes: Uint8Array): Uint8Array => {
+    if (pdf || own !== null) return bytes;
     if (sheets) return sheetLook(bytes);
-    const clean = pdf ? bytes : wordLook(bytes, "clean");
+    const clean = wordLook(bytes, "clean");
     return typeof clean === "string" ? bytes : clean;
   };
   const draw: Draw = (bytes, pages) =>
@@ -174,6 +203,11 @@ export async function aoLook(
   try {
     const bytes = view.bytes ?? new Uint8Array(readFileSync(p.file));
     const drawn = await draw(bytes, view.pages);
+    if (!drawn.ok && own !== null)
+      return {
+        exit: drawn.refusal.code === "deadline" ? 1 : 2,
+        text: `ao look: ${p.name} was not drawn: ${drawn.refusal.detail}`,
+      };
     if (!drawn.ok && drawn.refusal.code === "deadline")
       return {
         exit: 1,
@@ -194,16 +228,21 @@ export async function aoLook(
     const asked = view.pages ?? Array.from({ length: pageCount }, (_, i) => i + 1);
     const late = asked.filter((n) => n <= pageCount && !done.has(n));
     const seed = seedOf(p);
-    const before = view.bytes === null ? await pagesBefore(p, seed, draw) : null;
+    const before =
+      view.bytes === null && own === null ? await pagesBefore(p, seed, draw) : null;
     const counted = pageCount === 1 ? "1 page" : `${pageCount} pages`;
     const as =
-      !pdf && holdsRevisions(bytes) ? ", as it reads with its tracked changes accepted" : "";
+      !pdf && own === null && holdsRevisions(bytes)
+        ? ", as it reads with its tracked changes accepted"
+        : "";
     const sized =
       view.zoom === 1 ? "" : sizesSaid(drawn.value.pages.map((g) => ({ w: g.width, h: g.height })));
     const count = `${counted} of ${p.name}${view.of}${as}${beforeText(before, limit)}${sized}:`;
     const marked = as === "" ? [] : pendingLeftOut(bytes);
-    const word = /\.docx$/iu.test(p.name);
-    const body = word ? bodyLinesOf(drawn.value.pages) : drawn.value.pages.map((g) => g.lines);
+    const docx = /\.docx$/iu.test(p.name);
+    // Only LibreOffice's pages are compared with its last ones and get the notes that name a move.
+    const word = docx && own === null;
+    const body = docx ? bodyLinesOf(drawn.value.pages) : drawn.value.pages.map((g) => g.lines);
     const numbers = drawn.value.pages.map((g) => g.page);
     const feet = word ? bodyFeetOf(drawn.value.pages) : [];
     const steps = word ? bodyStepsOf(drawn.value.pages) : [];
@@ -214,7 +253,9 @@ export async function aoLook(
     const named = typed.map((t) => t.page);
     const { anchors, breaks } = word
       ? wordPages(body, numbers, p.folder, feet, steps, named, drawn.value.pages)
-      : NO_PAGES;
+      : docx
+        ? { anchors: pageAnchors(body, folderLines(p.folder)), breaks: [] }
+        : NO_PAGES;
     const changed = word
       ? changedPages(p.state, body, view.pages === null && late.length === 0)
       : [];
@@ -240,10 +281,11 @@ export async function aoLook(
             `${drawn.value.pages.length} of the ${pageCount} pages drawn: ask for others with --pages${sheet}.`,
           ]
         : [];
-    const cut = late.length === 0 ? [] : [undrawn("page", late, p.file)];
+    const cut = late.length === 0 ? [] : [undrawn("page", late, p.file, view.inOffice)];
     // The count again at the end, so a run cut to its tail keeps it.
     const again = `${counted} in all${beforeText(before, limit)}.`;
     const all = [
+      ...by.said,
       count,
       ...marked,
       read,
@@ -254,6 +296,8 @@ export async function aoLook(
       ...some,
       ...cut,
       ...view.after,
+      ...copyNamed(drawn.value.pages),
+      ...by.also,
       again,
     ];
     return {
