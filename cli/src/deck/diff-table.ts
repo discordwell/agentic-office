@@ -15,6 +15,7 @@ import { change, q, type At, type Change, type Problem } from "./change.ts";
 import { cellsKey, type CopiedCells } from "./repeats.ts";
 import { statesFollowed, type Reworded } from "./cell-look.ts";
 import { movedLook, rowLook, type Own } from "./row-look.ts";
+import { rowsUnnamed } from "./rows-again.ts";
 import type { CodedColumn } from "./states.ts";
 import { rowMoves } from "./row-order.ts";
 import { reordered } from "./column-order.ts";
@@ -329,9 +330,9 @@ export function tableChanges(
   problems: Problem[],
 ): Change[] {
   const out: Change[] = [];
-  const moves = reordered(c, base, written);
-  if (moves.length > 0) {
-    problems.push(...moves);
+  const unread = [...reordered(c, base, written), ...rowsUnnamed(c, base, written)];
+  if (unread.length > 0) {
+    problems.push(...unread);
     return out;
   }
   // A row moved here is a new row of its words, each cell in the look it had there.

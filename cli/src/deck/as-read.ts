@@ -1,6 +1,6 @@
 // The agent's files as a pass of a save reads them: each slide's file with its head line's anchor (heads.ts), its
-// blocks' lines under them (flush.ts), its pieces' facts on their lines (typed-facts.ts) and each anchor on one line
-// (repeats.ts); a new slide's lines read as another place than they name are said (new-places.ts). A save's later pass,
+// blocks' lines under them (flush.ts), its pieces' facts on their lines (typed-facts.ts), each anchor on one line
+// (repeats.ts) and a table typed again whole under its rows' anchors (rows-again.ts); a new slide's lines read as another place than they name are said (new-places.ts). A save's later pass,
 // which writes the copied slides' other lines (copies.ts) and what the lines of the pieces it copied still ask
 // (copy-lines.ts), reads those lines' files alone: a line of another file an earlier pass did not write was answered
 // there, so it stays as it is in the folder, and is neither sent again nor said twice.
@@ -10,6 +10,7 @@ import type { DeckBase } from "./folder.ts";
 import { headed } from "./heads.ts";
 import { placesRead } from "./new-places.ts";
 import { onceEach, type CopiedCells } from "./repeats.ts";
+import { rowsAgain } from "./rows-again.ts";
 import { factsOnLines } from "./typed-facts.ts";
 
 export interface AsRead {
@@ -34,7 +35,8 @@ export function asRead(
   const others = [...typed].filter(([f]) => only !== null && f.startsWith("slides/") && !only.has(f));
   const facts = factsOnLines(base, lines.files);
   const read = onceEach(base, facts.files, new Set(heads.refused.keys()));
-  const mine = new Map(read.files);
+  const again = rowsAgain(base, read.files, new Set(heads.refused.keys()));
+  const mine = new Map(again.files);
   if (only !== null) {
     for (const [f] of others) mine.delete(f);
     for (const s of base.slides) if (!mine.has(s.file)) mine.set(s.file, base.files[s.file] ?? "");
@@ -42,7 +44,7 @@ export function asRead(
   const refused = new Map([...heads.refused].filter(([f]) => mine.has(f) && !others.some(([o]) => o === f)));
   return {
     mine,
-    noted: [...heads.noted, ...lines.noted, ...facts.noted, ...placesRead(base, facts.files), ...read.noted].filter(
+    noted: [...heads.noted, ...lines.noted, ...facts.noted, ...placesRead(base, facts.files), ...read.noted, ...again.noted].filter(
       (n) => only === null || only.has(n.at.file),
     ),
     refused,
