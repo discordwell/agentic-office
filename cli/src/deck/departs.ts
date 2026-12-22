@@ -170,6 +170,7 @@ export interface Departed extends Omit<LaidWith, "quiet" | "advised"> {
 /** The projection alone, of a file whose model does not read. */
 const bare = (x: DeckProjection): Departed => ({
   x,
+  parts: new Map(),
   deckLines: [],
   bands: new Map(),
   overs: new Map(),
@@ -391,6 +392,7 @@ export function withDepartures(
   const unprinted = unprintedMarks(deck.model, x.slides);
   return {
     x: { ...x, slides },
+    parts: new Map(x.slides.map((s, i) => [s.anchor, deck.model.slides[i]?.part.split("/").at(-1) ?? ""] as const)),
     deckLines,
     bands,
     overs,

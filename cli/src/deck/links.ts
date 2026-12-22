@@ -11,6 +11,11 @@ import { knownOf, type DeckBase } from "./folder.ts";
 const ALT = /^\s*alt(?: title)?:/u;
 const UNDERLINED = /<u>(\[(?:\\.|[^\]\\])*\]\([^()\s]*\))<\/u>/gu;
 
+/** A slide as a link names it by its place in the deck: `slide 3`, `#3`, `#slide-3`. */
+const PLACE = /^(?:#|#?slide[ _-]?)(\d+)$/iu;
+/** The same on a piece's line, ` · link slide 3`, or on a line of its own under it. */
+const PIECE_PLACE = /((?: · |^\s+)link:? )(?:#|#?slide[ _-]?)(\d+)(?= · |: |\s*$)/giu;
+
 const wordsOf = (line: string, l: LinkAt): string => line.slice(l.from + 1, l.close);
 
 /** A line with each of its links as `put` gives it. */
@@ -24,8 +29,20 @@ function withLinks(line: string, links: readonly LinkAt[], put: (l: LinkAt) => s
   return out + line.slice(at);
 }
 
-const noAddress = (target: string, slides: readonly string[]): string =>
-  `"${target}" is no whole address. Write one such as https://… or mailto:…${slides.length === 0 ? "" : `, or a slide as a line of the deck shows it, ${slides.slice(0, 3).join(" or ")}`}`;
+const noAddress = (target: string, slides: number): string =>
+  PLACE.test(target)
+    ? `"${target}" is no slide of this deck, which has ${slides}`
+    : `"${target}" is no whole address. Write one such as https://… or mailto:…, or a slide by its place, [the words](slide 3)`;
+
+/** A line whose links to a slide by its place name the slide's part, as the folder shows a link to one. */
+function placed(base: DeckBase, line: string): string {
+  const partAt = (n: string | undefined): string => base.slides.find((s) => s.number === Number(n))?.part ?? "";
+  const worded = withLinks(line, linksIn(line), (l) => {
+    const part = partAt(PLACE.exec(l.target.trim())?.[1]);
+    return part === "" ? line.slice(l.from, l.to) : `[${wordsOf(line, l)}](${part})`;
+  });
+  return worded.replace(PIECE_PLACE, (typed, open: string, n: string) => (partAt(n) === "" ? typed : open + partAt(n)));
+}
 
 const IN_CARD =
   "a new piece's words are written without links: write it on the piece's own line in the next save";
@@ -63,14 +80,14 @@ export function linksRead(base: DeckBase, files: ReadonlyMap<string, string>): L
   const shown = new Set(
     were.flatMap((l) => (l.includes("](") ? linksIn(l).map((x) => x.target) : [])),
   );
-  const slides = [...shown].filter((t) => /(?:^|\/)slide\d+\.xml$/u.test(t));
+  const parts = new Set(base.slides.map((s) => s.part));
   const noted: Noted[] = [];
   const settled = (typed: string, at: Noted["at"], none: string | undefined): string => {
     const was = were.find((l) => l.includes(/\{[a-z0-9]+\}/u.exec(typed)?.[0] ?? "\n"));
     const line = was?.includes("<u>[") === true ? typed : typed.replace(UNDERLINED, "$1");
     const now = linksIn(line);
     const why = (l: LinkAt): string | null =>
-      none ?? (isAddress(l.target) || shown.has(l.target) ? null : noAddress(l.target, slides));
+      none ?? (isAddress(l.target) || shown.has(l.target) || parts.has(l.target) ? null : noAddress(l.target, base.slides.length));
     if (now.every((l) => why(l) === null)) return line;
     const had = was === undefined ? [] : linksIn(was);
     const old = (l: LinkAt): LinkAt | undefined =>
@@ -89,8 +106,9 @@ export function linksRead(base: DeckBase, files: ReadonlyMap<string, string>): L
     }
     return out;
   };
-  const read = [...files].map(([file, text]): [string, string] => {
-    if (!file.startsWith("slides/") || !text.includes("](")) return [file, text];
+  const read = [...files].map(([file, typed]): [string, string] => {
+    if (!file.startsWith("slides/") || !/\]\(|\blink:? /u.test(typed)) return [file, typed];
+    const text = typed.split("\n").map((l) => (stood.has(l) ? l : placed(base, l))).join("\n");
     const none = linkless(base, text);
     const lines = text
       .split("\n")

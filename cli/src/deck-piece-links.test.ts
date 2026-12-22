@@ -54,6 +54,16 @@ describe("a link on a shape or a picture", () => {
     );
   });
 
+  it("leads a picture and a new shape to a slide by its place", async () => {
+    const file = await opened();
+    edit(file, 1, /picture "Picture 5"/u, (l) => `${l} · link slide 2`);
+    pieceAdded(file, 1, "rounded rectangle · x 5.00 y 6.60 w 2.50 h 0.60 · link #2: To the plan");
+    const s = await ao("save", file);
+    expect(s.exit, s.text).toBe(0);
+    expect(slideLinks(file, 1)).toEqual(expect.arrayContaining([["Picture 5", "slide2.xml"]]));
+    expect(await reread(file, 1)).toMatch(/· link slide2\.xml[^\n]*: To the plan\n/u);
+  });
+
   it("is taken off with the words that say it, and the piece stays", async () => {
     const file = await opened();
     edit(file, 1, /: Ask the crew$/u, (l) => l.replace(` · link ${SITE}/crew`, ""));

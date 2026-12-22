@@ -174,6 +174,27 @@ describe("a link on a slide's words", () => {
   });
 });
 
+describe("a link to a slide by its place in the deck", () => {
+  for (const [typed, part] of [
+    ["slide 2", "slide2.xml"],
+    ["#1", "slide1.xml"],
+    ["#slide-2", "slide2.xml"],
+  ] as const)
+    it(`leads to that slide where the line says \`${typed}\``, async () => {
+      const s = await saved("Plain words with no link", `Plain words with [no link](${typed})`);
+      expect(s.exit, s.text).toBe(0);
+      expect(added(s.file)).toEqual([["no link", part]]);
+      expect(await reread(s.file, 1)).toContain(`• Plain words with [no link](${part})\n`);
+    });
+
+  it("is refused past the deck's last slide, with how many it has", async () => {
+    const s = await saved("Plain words with no link", "Plain words with [no link](slide 40), and more");
+    expect(s.exit).toBe(1);
+    expect(s.text).toMatch(/the link on "no link": "slide 40" is no slide of this deck, which has \d+\n/u);
+    expect(slideLinks(s.file, 1)).toEqual(HAD);
+  });
+});
+
 describe("a link to no whole address", () => {
   it("is left out and named with what to write, and the line's other edits are written", async () => {
     const s = await saved(

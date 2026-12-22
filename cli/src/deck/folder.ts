@@ -39,6 +39,8 @@ export interface SlideBase {
   readonly anchor: string;
   readonly number: number;
   readonly file: string;
+  /** The name of its part in the file, `slide3.xml`, as a link to it shows; "" in a folder an older ao laid out. */
+  readonly part: string;
   readonly title: string | null;
   readonly layout: string;
   readonly section: string | null;
@@ -91,6 +93,7 @@ const SlideSchema = z.strictObject({
   anchor: z.string(),
   number: z.number(),
   file: z.string(),
+  part: z.string().default(""),
   title: z.nullable(z.string()),
   layout: z.string(),
   section: z.nullable(z.string()),
@@ -234,6 +237,8 @@ function chartsOf(ps: readonly PieceView[], out: Map<string, string>): Map<strin
 
 /** What a layout adds to the projection's own files. */
 export interface LaidWith {
+  /** The name of each slide's part, by its anchor. */
+  readonly parts: ReadonlyMap<string, string>;
   /** deck.md's lines of the text's languages and usual colours, after its properties, read only (departs.ts). */
   readonly deckLines: readonly string[];
   /** What each slide's content area holds, by its anchor (bands.ts). */
@@ -286,6 +291,7 @@ export function layoutOf(version: string, deck: FolderDeck, laid: LaidWith): Lay
     anchor: s.anchor,
     number: s.number,
     file: slidePath(s, of),
+    part: laid.parts.get(s.anchor) ?? "",
     title: x.lines.find((l) => l.anchor === s.anchor)?.title ?? null,
     layout: s.layout,
     section: s.section,

@@ -70,10 +70,20 @@ function shown(w: DeckWork): ReadonlyMap<string, Way> {
   return out;
 }
 
+/** The slide a target names by its part's name or its place in the deck: `slide3.xml`, `slide 3`, `#3`, `#slide-3`. */
+function slideNamed(w: DeckWork, target: string): Way | null {
+  const { slides } = w.state.deck;
+  const n = /^(?:#|#?slide[ _-]?)(\d+)$/iu.exec(target.trim())?.[1];
+  const part = n === undefined ? slides.find((s) => s.part.endsWith(`/${target}`))?.part : slides[Number(n) - 1]?.part;
+  return part === undefined
+    ? null
+    : { rel: { type: relType("slide"), to: { part } }, action: "ppaction://hlinksldjump" };
+}
+
 const wayOf = (w: DeckWork, target: string): Way | null =>
   isAddress(target)
     ? { rel: { type: relType("hyperlink"), to: { url: target } }, action: null }
-    : (shown(w).get(target) ?? null);
+    : (shown(w).get(target) ?? slideNamed(w, target));
 
 /** The part or address a link to `target` names by its relationship; none for an action alone. */
 export function reached(w: DeckWork, target: string): string[] {
@@ -93,7 +103,7 @@ export function linkProblem(
     path,
     problem: `a link to "${bad.target}", which is no whole address`,
     expected:
-      "an address with its scheme, https://… or mailto:…, or a target a line of the deck shows",
+      "an address with its scheme, https://… or mailto:…, a slide by its place, `slide 3`, or a target a line of the deck shows",
     didYouMean: null,
   };
   return { code: "invalid_input", issues: [issue] };
