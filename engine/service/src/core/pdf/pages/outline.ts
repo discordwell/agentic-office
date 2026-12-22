@@ -2,6 +2,7 @@
 // through the file's /Dests or /Names /Dests, and written as an explicit one, so the result needs no file's name
 // table. A bookmark whose page was taken out goes and is named, its own bookmarks taking its place; the files'
 // bookmarks follow one another in the order of each file's first page.
+import type { ActingBookmark } from "@agentic-office/contracts";
 import type { ObjRef } from "@agentic-office/types";
 import {
   dictOf,
@@ -15,7 +16,7 @@ import {
   type PdfValue,
 } from "../objects/index.ts";
 import { at, catalogOf, resolve, textString } from "../read/index.ts";
-import { nameTree } from "../read/values.ts";
+import { nameAt, nameTree } from "../read/values.ts";
 import type { Copier, Numbers, Written } from "./copy.ts";
 
 /** A destination as an explicit array, or null when it names none. */
@@ -64,6 +65,19 @@ export interface Bookmarks {
   readonly items: readonly Item[];
   readonly kept: number;
   readonly dropped: readonly string[];
+  /** Those kept that run a script or open a file, as they came. */
+  readonly acting: readonly ActingBookmark[];
+}
+
+/** What a bookmark's action does where it opens no page of its file and no web page: null for one that does neither. */
+function acting(doc: ObjectDoc, title: string, action: PdfValue | null): ActingBookmark | null {
+  const a = resolve(doc, action);
+  const does = nameAt(doc, a, "S");
+  if (does === "JavaScript") return { title, file: null };
+  if (does !== "Launch" && does !== "GoToR") return null;
+  const file = at(doc, a, "F") ?? at(doc, at(doc, a, "Win"), "F");
+  const name = file?.t === "str" ? file : (at(doc, file, "UF") ?? at(doc, file, "F"));
+  return { title, file: name?.t === "str" ? textString(name.v) : "" };
 }
 
 /** A file's bookmarks whose page is kept, translated into the result. */
@@ -73,6 +87,7 @@ export function bookmarksOf(
   copy: Copier,
 ): Bookmarks {
   const dropped: string[] = [];
+  const acts: ActingBookmark[] = [];
   let kept = 0;
   const seen = new Set<ObjRef>();
   const chain = (first: PdfValue | null | undefined, depth: number): Item[] => {
@@ -93,6 +108,8 @@ export function bookmarksOf(
         out.push(...kids);
       } else {
         kept++;
+        const act = acting(doc, text, action);
+        if (act !== null) acts.push(act);
         const count = resolve(doc, d.get("Count"));
         out.push({
           title: copy.value(title ?? { t: "str", v: new Uint8Array() }),
@@ -111,7 +128,7 @@ export function bookmarksOf(
     return out;
   };
   const items = chain(dictOf(at(doc, catalogOf(doc), "Outlines"))?.get("First"), 0);
-  return { items, kept, dropped };
+  return { items, kept, dropped, acting: acts };
 }
 
 /** Items a reader shows with these open: each one, and the shown items under the open ones. */

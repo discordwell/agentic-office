@@ -4,6 +4,12 @@ import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
 
 /** One file's part of the result: what went with its pages and what did not. */
+export interface ActingBookmark {
+  readonly title: string;
+  /** null: it runs a script. */
+  readonly file: string | null;
+}
+
 export interface PagesFileFacts {
   /** The attached file's name; null for the file the pages are written into. */
   readonly file: string | null;
@@ -32,6 +38,8 @@ export interface PagesFileFacts {
   readonly signatures: readonly { readonly field: string; readonly signer: string | null }[];
   /** The titles of bookmarks whose page was taken out. */
   readonly droppedBookmarks: readonly string[];
+  /** Bookmarks carried that open no page: one that runs a script, or opens the `file` it names or runs, "" for none named. */
+  readonly actingBookmarks: readonly ActingBookmark[];
   /** Links to a page that was taken out. */
   readonly droppedLinks: number;
   /** The file's own scripts, which run on opening or on its document, were not carried. */
@@ -67,6 +75,7 @@ const PagesFileFactsSchema: Schema<PagesFileFacts> = z.strictObject({
   apart: z.array(z.strictObject({ field: z.string(), of: z.array(z.string()), found: z.boolean() })),
   signatures: z.array(z.strictObject({ field: z.string(), signer: z.nullable(z.string()) })),
   droppedBookmarks: z.array(z.string()),
+  actingBookmarks: z.array(z.strictObject({ title: z.string(), file: z.nullable(z.string()) })),
   droppedLinks: n,
   scripts: z.boolean(),
   attachments: n,

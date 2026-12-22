@@ -129,6 +129,7 @@ function factsOf(part: Part, b: Built, same: boolean, names: ReadonlySet<string>
     }),
     signatures: b.signed,
     droppedBookmarks: b.marks?.dropped ?? [],
+    actingBookmarks: b.marks?.acting ?? [],
     droppedLinks: b.count.droppedLinks,
     scripts: left.scripts,
     attachments: left.attachments,

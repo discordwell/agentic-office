@@ -106,3 +106,26 @@ it("keeps one font for forms that set the same one, and writes no look they shar
   expect(text.match(/\/DA/gu)).toHaveLength(1);
   expect(text.match(/\/Helv\b/gu)).toHaveLength(2);
 });
+
+it("names each bookmark that runs a script or opens a file, and no other", async () => {
+  const mark = (n: number, title: string, to: string): string =>
+    `<< /Title (${title}) /Parent 6 0 R ${n > 7 ? `/Prev ${n - 1} 0 R` : ""} ${n < 11 ? `/Next ${n + 1} 0 R` : ""} ${to} >>`;
+  const tides: Source = {
+    catalog: "/Outlines 6 0 R",
+    pages: [{ lines: ["Tide tables"] }],
+    more: [
+      "<< /Type /Outlines /First 7 0 R /Last 11 0 R /Count 5 >>",
+      mark(7, "Tides", "/Dest [4 0 R /Fit]"),
+      mark(8, "Print this table", "/A << /S /JavaScript /JS (this.print\\(\\);) >>"),
+      mark(9, "Open the chart", "/A << /S /Launch /F (chart.xlsx) >>"),
+      mark(10, "Last year", "/A << /S /GoToR /F << /Type /Filespec /F (old.pdf) /UF (old.pdf) >> /D [0 /Fit] >>"),
+      mark(11, "Harbour site", "/A << /S /URI /URI (https://example.org) >>"),
+    ],
+  };
+  const { said } = await joined(tides, PLAIN);
+  expect(said).toContain('With the pages: from "part 1.pdf", 5 bookmarks.');
+  expect(said).toContain(
+    'Bookmarks of "part 1.pdf" that open no page: "Print this table" runs a script, "Open the chart" opens the file "chart.xlsx" and "Last year" opens the file "old.pdf". They came as they were; a file they open did not come.',
+  );
+  expect((await joined(PLAIN, PLAIN)).said).not.toContain("Bookmarks");
+});

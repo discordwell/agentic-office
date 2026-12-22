@@ -52,6 +52,20 @@ function leftOut(f: PagesFileFacts, of: string, result: string): string[] {
   ];
 }
 
+/** A brought file's bookmarks that run a script or open a file, which ao carries and cannot follow; [] for none. */
+function actingLines(f: PagesFileFacts, of: string): string[] {
+  if (f.file === null || f.actingBookmarks.length === 0) return [];
+  const each = f.actingBookmarks.map(({ title, file }) =>
+    file === null
+      ? `${quoted(title)} runs a script`
+      : `${quoted(title)} opens ${file === "" ? "another file" : `the file ${quoted(file)}`}`,
+  );
+  const files = f.actingBookmarks.some((b) => b.file !== null);
+  return [
+    `Bookmarks ${of} that open no page: ${listed([...new Set(each)])}. They came as they were${files ? "; a file they open did not come" : ""}.`,
+  ];
+}
+
 /** The scripts that may not go on as they did in their own file, each with the field or page it sits on. */
 function scriptLines(f: PagesFileFacts, of: string, result: string): string[] {
   const on = [
@@ -113,6 +127,7 @@ export function carriedLines(facts: PagesFacts, result: string): string[] {
         ]),
     ...renamed.map((r) => `Renamed: ${r}.`),
     ...facts.files.flatMap((f) => scriptLines(f, of(f), result)),
+    ...facts.files.flatMap((f) => actingLines(f, of(f))),
     ...(left.length === 0 ? [] : [`Not carried: ${left.join("; ")}.`]),
   ];
 }
