@@ -25,6 +25,8 @@ interface Standing {
   readonly along: ReadonlySet<string>;
   /** The mark that stands alone after the words a note's was on, by the note's own. */
   readonly there: ReadonlyMap<string, string>;
+  /** Those no line showed, as in a content control kept as it is, nor shows now. */
+  readonly unshown: ReadonlySet<string>;
 }
 
 /** Whether a line has these words, `after` as marksIn reads it, in one of its paragraphs, whole. */
@@ -41,8 +43,10 @@ function holds(l: FolderLine, after: string): boolean {
 function standing(base: readonly BaseNote[], body: readonly FolderLine[]): Standing {
   const [word, line, along] = [new Set<string>(), new Set<string>(), new Set<string>()];
   const there = new Map<string, string>();
+  const unshown = new Set<string>();
   const marks = marksIn(body);
   for (const { mark, placed: was } of base) {
+    if (was === null && !marks.some((m) => m.mark === mark)) unshown.add(mark);
     const [m, more] = marks.filter((x) => was !== null && x.on === was.on && x.after === was.after);
     if (m !== undefined && more === undefined) there.set(mark, m.mark);
     for (const m of marks) {
@@ -54,7 +58,7 @@ function standing(base: readonly BaseNote[], body: readonly FolderLine[]): Stand
     const now = on === undefined ? undefined : body.find((l) => l.kind !== "attach" && l.anchor === on);
     if (now !== undefined && was !== null && holds(now, was.after)) along.add(mark);
   }
-  return { word, line, along, there };
+  return { word, line, along, there, unshown };
 }
 
 /** Whether two notes' words are mostly the same ones: half of the longer's at least. */
@@ -85,7 +89,8 @@ function inOrder(mine: readonly FolderLine[], base: readonly BaseNote[], l: Bloc
  * one with its number, its words then edited, while its mark stands after the words it was on, or on its line where
  * the line typed stands in the note's place; or one of another number whose mark stands where the note's did, with most
  * of its words. One typed in another place, or whose mark was moved along its line, is a new note given the number of
- * one deleted; but in the note's place, one with marks that a new note takes none of is the note.
+ * one deleted; but in the note's place, one with marks that a new note takes none of is the note. One of a number that
+ * no line showed, in the document or now, is that note's: a new note stands at a mark.
  */
 function retyped(
   mine: readonly FolderLine[],
@@ -100,6 +105,7 @@ function retyped(
     (l: Block, n: BaseNote) =>
       ownMark(l) === n.mark &&
       (stands.word.has(n.mark) ||
+        stands.unshown.has(n.mark) ||
         (stands.line.has(n.mark) &&
           inOrder(mine, base, l, n) &&
           !(stands.along.has(n.mark) && newNoteTakes(l.text.slice(1))))),

@@ -161,3 +161,52 @@ describe.each(SAVES)("saved $how", ({ flags }) => {
     expect(mainXml(file)).not.toContain("<w:del ");
   });
 });
+
+// A note in a form's kept block, whose words the body shows as an object: no line has its mark, and its line of notes.md
+// typed again without its {anchor} was refused, "[^1] is in no line of the body".
+describe.each(SAVES)("a note no line of the body shows, its line typed again, $how", ({ flags }) => {
+  const WAS_KEPT = "The harbour rules<Set in March.> hold.Boats queue at the lock<Two at a time.> by day.";
+  const opened = async (): Promise<string> => {
+    const file = wordMadeFile(
+      "Lock rules.docx",
+      [
+        `<w:sdt><w:sdtPr><w:alias w:val="Rules"/><w:id w:val="4711"/></w:sdtPr><w:sdtContent><w:p>${run("The harbour rules")}${noteRef("footnote", 1)}${run(" hold.")}</w:p></w:sdtContent></w:sdt>`,
+        `<w:p>${run("Boats queue at the lock")}${noteRef("footnote", 2)}${run(" by day.")}</w:p>`,
+      ].join(""),
+      { footnotes: ["Set in March.", "Two at a time."] },
+    );
+    expect((await runAo(["open", file], {})).exit).toBe(0);
+    expect(read(file)).toBe(WAS_KEPT);
+    return file;
+  };
+  const bare = (ls: string[]): string[] => ls.map((l) => l.replace(/^\{[0-9a-z]{6}\} /u, ""));
+
+  it("with a word of it changed", async () => {
+    const file = await opened();
+    editNotes(file, (ls) => bare(ls).map((l) => l.replace("March", "April")));
+    const out = await runAo(["save", file, ...flags], {});
+    expect(out.exit, out.text).toBe(0);
+    expect(read(file)).toBe(WAS_KEPT.replace("March", "April"));
+  });
+
+  it("beside a new note", async () => {
+    const file = await opened();
+    editBody(file, (ls) => ls.map((l) => l.replace("by day.", "by day[^3].")));
+    editNotes(file, (ls) => [
+      ...bare(ls).flatMap((l) => (l === "" ? [] : [l.replace("March", "April")])),
+      "[^3]: From six.",
+      "",
+    ]);
+    const out = await runAo(["save", file, ...flags], {});
+    expect(out.exit, out.text).toBe(0);
+    expect(read(file)).toBe(WAS_KEPT.replace("March", "April").replace("by day.", "by day<From six.>."));
+  });
+
+  it("and one given its number in a line is a new note", async () => {
+    const file = await opened();
+    editBody(file, (ls) => ls.map((l) => l.replace("by day.", "by day[^1].")));
+    editNotes(file, (ls) => bare(ls).map((l) => l.replace("Set in March.", "From six.")));
+    await runAo(["save", file, ...flags], {});
+    expect(read(file)).toContain("The harbour rules<Set in March.>");
+  });
+});
