@@ -8,6 +8,7 @@ import { fontFindings } from "./word-fonts.ts";
 import { lookFindings } from "./word-looks.ts";
 import { rebuiltFindings } from "./word-rebuilt.ts";
 import { openFindings, packageFaults } from "./opens.ts";
+import { wordStops } from "./word-opens.ts";
 import { wordReadPlaces } from "./word-places.ts";
 import { pairedParas, wordRead } from "./word-read.ts";
 import { referenceFindings } from "./word-refs.ts";
@@ -33,6 +34,7 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false)
   // One of several documents gives the joined one its look.
   const rebuilt = joined ? [] : rebuiltFindings(was, now, pairs);
   return [
+    ...wordStops(doc),
     ...openFindings("Word", packageFaults(old), packageFaults(doc)),
     ...goneSaid(goneFrom(withoutFilled(wordHolding(was, null), holds), holds), joined),
     ...chartFindings(old, doc),
@@ -49,5 +51,5 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false)
 /** A Word file with no old one to go by. */
 export function wordAlone(doc: OpenDocument): Finding[] {
   const now = wordRead(doc);
-  return [...openFindings("Word", null, packageFaults(doc)), ...referenceFindings(null, now), ...fontFindings(null, now)];
+  return [...wordStops(doc), ...openFindings("Word", null, packageFaults(doc)), ...referenceFindings(null, now), ...fontFindings(null, now)];
 }

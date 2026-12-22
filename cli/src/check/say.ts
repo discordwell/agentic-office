@@ -11,7 +11,7 @@ export const unopened = (program: string, why: string): Finding => ({
   at: "the file",
   seen: `it does not open as it should in ${program}: ${why}`,
   fix: "Write it so that it opens there",
-  rank: 1,
+  rank: 0,
 });
 
 /** A fault as a save's checks give it, as a finding. */

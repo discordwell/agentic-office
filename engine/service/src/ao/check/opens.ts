@@ -41,7 +41,7 @@ export function openFindings(program: string, was: readonly string[] | null, now
       at: "the file",
       seen: `${program} may ask to repair it or drop a part: ${all.slice(0, SAID).join("; ")}${all.length > SAID ? `; and ${all.length - SAID} more` : ""}`,
       fix: fix(all),
-      rank: 1,
+      rank: 0,
     },
   ];
 }

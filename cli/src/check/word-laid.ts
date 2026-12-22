@@ -8,7 +8,7 @@ import { copyFolder } from "@agentic-office/host/copy-folder";
 import { newHost, openTurn } from "@agentic-office/host/session";
 import { pathsOf, type Paths } from "@agentic-office/host/state";
 import { pagedContents, type Finding } from "@agentic-office/service/ao/check";
-import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
+import { DEFAULT_LIMITS, docxStarter, openPackage } from "@agentic-office/service/core";
 import { marginLines } from "../drawn-words.ts";
 import { isFull } from "../full-page.ts";
 import { laidOut, type LaidPages } from "../laid-pages.ts";
@@ -30,15 +30,15 @@ interface Drawn {
   readonly by: LaidPages;
 }
 
-/** The file's lines and pages; "none" with nothing to go by, null where the layout did not come to an end. */
-async function drawnIn(dir: string, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Promise<Drawn | "none" | null> {
+/** The file's lines and pages; "none" with nothing to go by, "refused" where LibreOffice does not open it, null where the layout did not come to an end. */
+async function drawnIn(dir: string, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Promise<Drawn | "none" | "refused" | null> {
   mkdirSync(dir);
   const p = pathsOf(join(dir, "file.docx"));
   writeFileSync(p.file, bytes);
   const turn = await openTurn(p, newHost());
   await turn.close();
   const by = await laidOut(p, bytes, env, limit);
-  if (!by.ok) return by.why === null ? "none" : null;
+  if (!by.ok) return by.why === null ? "none" : by.why === "load_failed" ? "refused" : null;
   if (by.off.length > 0) return "none";
   const lines = folderLines(p.folder);
   const { pages } = by;
@@ -50,11 +50,26 @@ const startsPart = (n: PageNote, { lines, placing }: Laid): boolean => isFew(n) 
 
 const notesOf = (laid: Laid): PageNote[] => [...emptyPages(laid), ...emptyColumn(laid), ...saveNotes(laid).filter((n) => !isFull(n) && !startsPart(n, laid))];
 
+/** A file LibreOffice does not open, though it opens a plain one, and opened the file as it was; null where it opens none. */
+async function notOpened(dir: string, old: Uint8Array | null, env: NodeJS.ProcessEnv, limit: Limit): Promise<Finding[] | null> {
+  const plain = await drawnIn(join(dir, "plain"), docxStarter("letter"), env, limit);
+  if (plain === null || typeof plain === "string") return null;
+  if (old !== null && (await drawnIn(join(dir, "was"), old, env, limit)) === "refused") return [];
+  return [
+    {
+      ...{ key: "LibreOffice does not open", at: "the file", rank: 0 },
+      seen: "LibreOffice does not open it, though it opens others, so another program may refuse it too",
+      fix: "Find what in it stands against the format's rules, such as a part or an id that it names and does not hold, and mend that",
+    },
+  ];
+}
+
 /** What the pages show now and did not show then; null where they were not drawn within the limit. */
 export async function wordPages(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Promise<Finding[] | null> {
   const dir = copyFolder("ao-check-");
   try {
     const now = await drawnIn(join(dir, "now"), bytes, env, limit);
+    if (now === "refused") return await notOpened(dir, old, env, limit);
     if (now === null || now === "none") return now === null ? null : [];
     const { laid } = now;
     const notes = notesOf(laid);
@@ -69,7 +84,7 @@ export async function wordPages(old: Uint8Array | null, bytes: Uint8Array, env: 
     const cut = cutNumbers(laid);
     if (notes.length === 0 && cut.length === 0 && astray.every((l) => l.length === 0) && (spill === null || old === null)) return pushed;
     const was = old === null ? "none" : await drawnIn(join(dir, "was"), old, env, limit);
-    if (was === null) return null;
+    if (was === null || was === "refused") return null;
     const had = new Set(was === "none" ? [] : notesOf(was.laid).map((n) => sameNote(n, was.laid)));
     // What the end of the first page parts is said there, and is why the file runs over.
     const parted = notes.some((n) => n.page === 1);

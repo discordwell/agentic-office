@@ -168,7 +168,8 @@ export interface Finding {
   readonly seen: string;
   /** What to write; "" where the line says all, as of a thing that is gone: whoever took it out may have meant it. */
   readonly fix: string;
-  readonly rank: 1 | 2 | 3;
+  /** 0 for what keeps the file from opening as it should, which is said before all else. */
+  readonly rank: 0 | 1 | 2 | 3;
 }
 
 /**
