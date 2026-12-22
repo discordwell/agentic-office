@@ -56,6 +56,12 @@ describe("ao check on a deck against the deck as it was", () => {
     expect(await findings(smallDeck("Hives", [slide("Honey", [boxOf("All", 3, "Nine jars, ready for sale at the gate on Sunday")])]), old)).toEqual([]);
   });
 
+  it("asks for lower rows where a table runs past the slide with rows taller than its words", async () => {
+    const deck = (n: number): Uint8Array =>
+      smallDeck("Hives", [slide("Honey", [{ kind: "table", name: "Jars", box: box(1, 2, 8, 0.8 * n), rows: Array.from({ length: n }, (_, k) => [`Hive ${k + 1}`, "9 jars"]) }])]);
+    expect(await findings(deck(8), deck(5))).toEqual([expect.stringMatching(/^- slide 1, table 8 × 2 .* Make its rows lower, [\d.]+ in together and not 6\.40 in: its words need [\d.]+ in\.$/u)]);
+  });
+
   it("names words that run over other words now, with the place in inches, and not those that did before", async () => {
     const low = boxOf("Wax", 3.4, "Wax goes to the candle maker in the lane");
     const over = boxOf("Wax", 2.1, "Wax goes to the candle maker in the lane");

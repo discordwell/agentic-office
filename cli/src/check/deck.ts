@@ -8,18 +8,21 @@ import { DeckUnreadable } from "../deck/engine.ts";
 import { deckPlacesOf } from "../deck/left-untrue.ts";
 import { today } from "../left-untrue.ts";
 import type { Limit } from "../limit.ts";
+import type { StillFault } from "../still-faults.ts";
 import { givenLike } from "./copy-of.ts";
 import { deckCharts } from "./deck-charts.ts";
 import { leftToFill } from "./deck-empty-places.ts";
 import { hanging } from "./deck-hanging.ts";
 import { deckLaid, type DeckLaid } from "./deck-laid.ts";
 import { wordsLost } from "./deck-lost-words.ts";
+import { tableFoot } from "./deck-low-rows.ts";
 import { narrowLayouts } from "./deck-narrow-layouts.ts";
 import { nextTold } from "./deck-next-told.ts";
 import { deckSaid as faultSaid, type Named } from "./deck-said.ts";
 import { scaledTwice } from "./deck-scaled-twice.ts";
 import { readOf, SHOWN } from "./deck-shown.ts";
 import { twoMarks } from "./deck-two-marks.ts";
+import { slidesOf } from "./drawn-slide.ts";
 import { bytesOf } from "./kinds.ts";
 import { foundBy, once, type DeckLook, type Finder, type Part } from "./parts.ts";
 import { unread } from "./say.ts";
@@ -66,7 +69,14 @@ function shownFaults(shown: DeckLaid, was: DeckRead | null, env: NodeJS.ProcessE
     return typeof read === "string" ? null : read;
   });
   const isMeant = leftToFill(shown, [() => was, ...given]);
-  return shown.faults.filter((f) => !isMeant(f)).map((f) => faultSaid(f, namedIn(shown.now)));
+  const { drawn: { now }, now: { slides } } = shown;
+  const slideAt = now === null ? () => null : slidesOf(now, slides.map((s) => s.anchor));
+  const slideOf = (f: StillFault) => slideAt(slides.find((s) => s.number === Number(/^slide (\d+)/u.exec(f.at)?.[1] ?? 0))?.anchor ?? "");
+  return shown.faults.filter((f) => !isMeant(f)).flatMap((f) => {
+    const said = faultSaid(f, namedIn(shown.now));
+    const fix = tableFoot(f, slideOf(f), said.fix);
+    return fix === null ? [] : [{ ...said, fix }];
+  });
 }
 
 /** The parts of a deck's check. `old`: the deck as it was, null where none is known. */
