@@ -139,11 +139,10 @@ function modelOf(members: readonly PieceNode[], x: Card): PieceNode | undefined 
   return like ?? above.at(-1);
 }
 
-/** The first member below a new line that starts a row of its like, by anchor; null where none does. */
-function firstOfRow(base: readonly PieceNode[], now: readonly PieceNode[]): string | null {
-  const first = now.find((m) => m.anchor !== null && holdsWords(m));
-  const was = base.find((m) => m.anchor === first?.anchor);
-  return was !== undefined && rowOf(base, was)[0] === was ? was.anchor : null;
+/** The first member with words, by anchor, where it starts a row of its like as the save places its members; else null. */
+function firstOfRow(members: readonly PieceNode[]): string | null {
+  const first = members.find((m) => m.anchor !== null && holdsWords(m));
+  return first !== undefined && rowOf(members, first)[0] === first ? first.anchor : null;
 }
 
 export function rowAdds(c: RowCtx, base: PieceNode, now: PieceNode, problems: Problem[]): Change[] {
@@ -170,7 +169,7 @@ export function rowAdds(c: RowCtx, base: PieceNode, now: PieceNode, problems: Pr
       copies.push(...boxedCopy(c, now, above, x, own, problems));
       continue;
     }
-    const first = above === undefined ? firstOfRow(base.members, now.members) : null;
+    const first = above === undefined ? firstOfRow(now.members) : null;
     if (first !== null) {
       problems.push({
         at,

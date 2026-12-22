@@ -106,6 +106,15 @@ describe("a card copied, box and all, in the save that deletes another of its ro
 });
 
 describe("a card typed before the first of its row", () => {
+  it("is refused so where others of the row change places too", async () => {
+    const file = await steps();
+    const s = await arranged(file, ([sow = "", weed = "", lift = ""]) => ["  - heading: Sieve\n    text: Mesh\n" + weed, sow, lift]);
+    expect(s.exit, s.text).toBe(1);
+    expect(s.text).toMatch(/no card stands above this one: write it under the lines of \{\w+\}, save/u);
+    expect(cards(file)).toEqual(atPlaces("Weed", "Sow", "Lift"));
+  });
+
+
   it("is refused with the two saves that put it there, and they do", async () => {
     const file = await steps();
     const typed = "  - heading: Sieve\n    text: Fine mesh\n";
