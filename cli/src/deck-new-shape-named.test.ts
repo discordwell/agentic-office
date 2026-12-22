@@ -3,7 +3,7 @@
 // in with the save that makes the boxes, each box named by its words.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { box } from "@agentic-office/bench/generator/pptx";
+import { box, type GPiece } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it } from "vitest";
 import { ao, edit, pieceAdded, reread, slidePath } from "./testing/deck-folder.ts";
 import { removeCopies } from "./testing/files.ts";
@@ -60,6 +60,27 @@ it("gives a shape of another kind the look of the slide's own boxes, drawn where
   const facts = (l: string): string[] => l.split(" · ").slice(2).filter((f) => !/^(?:fits|line breaks)/u.test(f)).map((f) => f.replace(/: .*$/u, ""));
   expect(facts(await lineIn(file, /: Dry\?$/u))).toEqual(facts(before));
   expect(deckPart(file, "/ppt/slides/slide1.xml")).toMatch(/prst="diamond"><a:avLst\/>/u);
+});
+
+it("puts one where its line says on a slide whose pieces leave no place free", async () => {
+  const panel: GPiece = { kind: "shape", name: "Panel", geom: "rect", fill: { rgb: "E8F0E4" }, box: box(0.1, 1.2, 13.1, 6.2) };
+  const file = await chartOpened([panel]);
+  pieceAdded(file, 1, "oval · x 5.00 y 3.00 w 2.50 h 1.00: Carded");
+  const { exit, text } = await ao("save", file);
+  expect(text).not.toContain("Not written");
+  expect(exit).toBe(0);
+  expect(await lineIn(file, /: Carded$/u)).toContain("oval · x 5.00 y 3.00 w 2.50 h 1.00");
+});
+
+it("keeps an empty placeholder it stands clear of", async () => {
+  const file = await chartOpened([]);
+  writeFileSync(join(`${file}.ao`, "slides", "02a.md"), '# slide · layout "Title and Content"\ntitle: How felt is made\n');
+  expect((await ao("save", file)).exit).toBe(0);
+  const open = /^\{\w+\} content\b/mu;
+  expect(readFileSync(slidePath(file, 2), "utf8")).toMatch(open);
+  pieceAdded(file, 2, "rectangle · x 0.20 y 0.10 w 1.00 h 0.40: Draft");
+  expect((await ao("save", file)).exit).toBe(0);
+  expect(await reread(file, 2)).toMatch(open);
 });
 
 it("gives one among a group's members the look of the member above it", async () => {

@@ -1,7 +1,7 @@
 // Where new shapes go: evenly across an area with a gap between them, as a row, a column or a grid; or as a
 // timeline: a line across the area at two fifths of its height, a marker on it at each step's centre, each step's
 // first line in a box above the marker and the rest in a box below. All in EMU, rounded down.
-import type { Box, Emu } from "@agentic-office/types";
+import type { AddShapes, Box, Emu } from "@agentic-office/types";
 
 const box = (x: number, y: number, w: number, h: number): Box => ({
   x: Math.round(x) as Emu,
@@ -67,4 +67,10 @@ export function around(boxes: readonly Box[]): Box {
   const r = Math.max(...boxes.map((b) => b.x + b.w));
   const b = Math.max(...boxes.map((q) => q.y + q.h));
   return box(x, y, r - x, b - y);
+}
+
+/** The place of shapes that each say their own box, whatever else stands there; null where the op lays one out. */
+export function ownBoxes(op: AddShapes): Box | null {
+  const boxes = op.shapes.flatMap((s) => (s.box === null ? [] : [s.box]));
+  return op.rows !== null || op.arrange !== null || boxes.length === 0 || boxes.length < op.shapes.length ? null : around(boxes);
 }

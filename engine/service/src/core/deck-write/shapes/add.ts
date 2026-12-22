@@ -20,7 +20,7 @@ import { wrongUnit } from "../target.ts";
 import { unitAt } from "../units.ts";
 import type { DeckWork } from "../work.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
-import { around, evenly, timeline } from "./arrange.ts";
+import { around, evenly, ownBoxes, timeline } from "./arrange.ts";
 import { writeFrames, type FrameAt } from "./compose/frames.ts";
 import { composedFits, planComposed } from "./compose/plan.ts";
 import { linedOr, lineUpCards, lineUpSteps, type Laid } from "./line-up.ts";
@@ -309,7 +309,8 @@ export function planAddShapes(
 ): RefusalReason | null {
   const r = unitAt(w.bound, op.anchor);
   if (!r.ok) return r.reason;
-  const at = placeOf(w, r.value, op.area);
+  const sent = op.area ?? ownBoxes(op);
+  const at = placeOf(w, r.value, sent);
   if (at === "wrong")
     return wrongUnit(r.value, "a slide, or an empty content placeholder of one", null);
   if (at === "none")
@@ -329,7 +330,7 @@ export function planAddShapes(
   // Composed pieces take the largest free part they fit at the floor's type; other shapes, the largest.
   const fits = (to: Placed): boolean =>
     op.rows === null || composedFits({ w, op, index, at: to, x });
-  const free = op.area === null ? clearOf(w, at, index, fits) : at;
+  const free = sent === null ? clearOf(w, at, index, fits) : at;
   if ("code" in free) return free;
   return planAt({ w, op, index, at: free, x }, id, t);
 }
