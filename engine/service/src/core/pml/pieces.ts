@@ -194,7 +194,7 @@ function frame(r: PieceReader, el: number): Built {
   const base = { ...NONE, xfrm, text: null, spPr: undefined };
   if (uri === TABLE) {
     const tbl = data === undefined ? undefined : kid(t, data, "tbl", A);
-    return { ...base, kind: "table", table: tbl === undefined ? null : readTable(t, r.part, tbl) };
+    return { ...base, kind: "table", table: tbl === undefined ? null : readTable(t, r.part, tbl, xfrm?.cx ?? 0) };
   }
   const ids = (
     local: string,

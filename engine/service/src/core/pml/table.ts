@@ -58,10 +58,27 @@ function cell(t: XmlTokens, part: PartName, tc: number): TableCell {
   };
 }
 
+/** The column widths a table states, by its a:gridCol. */
+export function statedWidths(t: XmlTokens, tbl: number): number[] {
+  const grid = kid(t, tbl, "tblGrid", A);
+  return grid === undefined ? [] : kids(t, grid, "gridCol", A).map((c) => int(attr(t, c, "w")) ?? 0);
+}
+
+/** `stated`, and past them an even share of the rest of the frame for each cell of the longest row, or their mean. */
+function columnWidths(stated: readonly number[], cells: number, wide: number): Emu[] {
+  const missing = cells - stated.length;
+  if (missing <= 0) return stated as Emu[];
+  const taken = stated.reduce((s, x) => s + x, 0);
+  const share = wide > taken ? (wide - taken) / missing : taken / Math.max(1, stated.length);
+  return [...stated, ...Array.from({ length: missing }, () => Math.round(share))] as Emu[];
+}
+
+/** `wide`: the width of the table's frame, which its columns share where it states none. */
 export function readTable(
   t: XmlTokens,
   part: PartName,
   tbl: number,
+  wide: number,
 ): NonNullable<PieceModel["table"]> {
   const pr = kid(t, tbl, "tblPr", A);
   const flag = (name: string): boolean => pr !== undefined && bool(attr(t, pr, name), false);
@@ -74,16 +91,12 @@ export function readTable(
     bandCol: flag("bandCol"),
   };
   const styleId = pr === undefined ? undefined : kid(t, pr, "tableStyleId", A);
-  const grid = kid(t, tbl, "tblGrid", A);
   const rows: TableRow[] = kids(t, tbl, "tr", A).map((tr) => ({
     h: (int(attr(t, tr, "h")) ?? 0) as Emu,
     cells: kids(t, tr, "tc", A).map((tc) => cell(t, part, tc)),
   }));
   return {
-    cols:
-      grid === undefined
-        ? []
-        : kids(t, grid, "gridCol", A).map((c) => (int(attr(t, c, "w")) ?? 0) as Emu),
+    cols: columnWidths(statedWidths(t, tbl), Math.max(0, ...rows.map((r) => r.cells.length)), wide),
     rows,
     style: styleId === undefined ? null : textContent(t, styleId).trim() || null,
     flags,

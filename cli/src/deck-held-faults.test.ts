@@ -1,6 +1,6 @@
 // A slide that came with a fault of its own, a name in its part for what the deck does not hold, takes every edit of its
-// other lines, and so does a deck whose sections list a slide that is gone, one with two slides of one id, or a table with
-// a cell too few in a row: the fault stays as it was, stops no save, and is named by none.
+// other lines, and so does a deck whose sections list a slide that is gone, one with two slides of one id, a table with a
+// cell too few in a row, or one that states no widths: the fault stays as it was, stops no save, and is named by none.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { box, type GPiece } from "@agentic-office/bench/generator/pptx";
@@ -99,4 +99,19 @@ it("saves words beside and in a table with a cell too few in one row, and names 
     expect({ exit: s.exit, named: s.text.split("\n").filter((l) => /not written|cells each/iu.test(l)) }).toEqual({ exit: 0, named: [] });
     expect(slideXml(deck, 1)).toContain(to);
   }
+});
+
+it("shares a table's frame among its columns where it states no widths, and takes a new row there", async () => {
+  const table: GPiece = { kind: "table", name: "Hedges", box: box(1, 2, 8, 1), rows: [["Lane", "Length"], ["North", "90 m"]] };
+  const whole = smallDeck("Lanes", [{ layout: "Title Only", pieces: [titleOf("Hedges"), table] }]);
+  const deck = written("Lanes.pptx", partsRewritten(whole, (d) => d.slides.map((x) => x.part), (xml) => xml.replace(/<a:gridCol\b[^>]*?(?:\/>|>[\s\S]*?<\/a:gridCol>)/gu, "")));
+  expect(slideXml(deck, 1)).not.toContain("gridCol");
+  await ao("open", deck);
+  const path = slidePath(deck, 1);
+  writeFileSync(path, readFileSync(path, "utf8").replace(/(\n *\|[^\n]*North[^\n]*)/u, "$1\n  | South | 70 m |"));
+  const s = await ao("save", deck);
+  expect(s.exit, s.text).toBe(0);
+  const xml = slideXml(deck, 1);
+  expect(xml).toContain("South");
+  expect([...xml.matchAll(/<a:gridCol w="(\d+)"/gu)].map((m) => Number(m[1]) / 914_400)).toEqual([4, 4]);
 });
