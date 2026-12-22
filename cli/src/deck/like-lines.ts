@@ -20,6 +20,15 @@ export const boxOn = (line: string): InchBox | null => pieceHeadOf(bare(line)).b
 
 const bare = (line: string): string => HEAD.exec(line)?.[2] ?? line;
 
+/** A connector's name, `arrow from {a} right to {b} left`, which says what it joins and not what it is. */
+const JOINS = /^(?:arrow|double arrow|line) (?:from|to) .*$/u;
+
+/** A line's words with the ends of the connector `own` names, where they are the same but for the anchors. */
+function endsOf(words: string, own: string): string {
+  const [label, mine] = [own, words].map((s) => s.split(" · ")[0] ?? "") as [string, string];
+  return JOINS.test(label) && mine === label.replace(ANCHOR, "") ? `${label}${words.slice(mine.length)}` : words;
+}
+
 /** What a line is: a piece's by its depth and kind, a table's row, a line of one key, or a paragraph. */
 function classOf(line: string): string {
   if (isRow(line)) return "|";
@@ -27,7 +36,7 @@ function classOf(line: string): string {
   if (key !== undefined) return `${key}:`;
   const p = pieceHeadOf(bare(line));
   if (p.box === null) return "words";
-  return `${/^\s*/u.exec(line)?.[0].length ?? 0} ${nameOf(p).replace(/ ".*"$/u, "")}`;
+  return `${/^\s*/u.exec(line)?.[0].length ?? 0} ${nameOf(p).replace(/ ".*"$/u, "").replace(JOINS, "connector")}`;
 }
 
 /** Pairs of indexes, in order, of `a`'s and `b`'s items, the highest sum of `score`, which is 0 for no pair. */
@@ -96,7 +105,7 @@ export function anchoredAs(mine: readonly string[], own: readonly string[]): str
     }
     const [, indent = "", words = ""] = HEAD.exec(line) ?? [];
     const a = own_ === undefined ? undefined : /^\s*\{([a-z0-9]+)\}/u.exec(own_)?.[1];
-    return a === undefined ? `${indent}${words}` : `${indent}{${a}} ${words}`;
+    return a === undefined ? `${indent}${words}` : `${indent}{${a}} ${endsOf(words, bare(own_ ?? ""))}`;
   });
 }
 
