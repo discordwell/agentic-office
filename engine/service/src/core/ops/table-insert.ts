@@ -266,7 +266,7 @@ function resolveTable(
   if (problem !== null) return refuse(problem);
   const asked = lookOf(c, t, op.where, b.like, b.rows, `ops[${index}].blocks[0].like`, b);
   if (!asked.ok) return asked;
-  const look = lined(c, t, asked.value, b.lined);
+  const look = lined(c, t, asked.value, b);
   const place =
     op.where === "after" ? found<Place>({ after: t.anchor, into: null }) : placeBefore(t);
   if (!place.ok) return place;

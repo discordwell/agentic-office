@@ -36,6 +36,12 @@ export function refitText(n: Extract<ReceiptNote, { note: "table_refit" }>): str
 
 type TableLook = Extract<ReceiptNote, { note: "table_look" }>;
 
+const NO_HEAD: { readonly [why in NonNullable<TableLook["noHead"]>]: string } = {
+  blanks: "its rows are labels with blanks to fill in",
+  empty: "its first row holds no words",
+  unlined: "its line says no lines",
+};
+
 /**
  * What the note says of a new table's first row: as its line asked; a header row of labels; a row like the others, as
  * in the table it copies; or none, in a table that lays out the document's lines.
@@ -47,7 +53,7 @@ function headerText(n: TableLook): string {
   if (n.header === undefined) return "";
   if (asked) return `; its first row is ${n.header ? "a header row, repeated on each page" : "a row like the others"}`;
   if (n.noHead !== undefined)
-    return `; it has no header row, as ${n.noHead === "blanks" ? "its rows are labels with blanks to fill in" : "its first row holds no words"} ([header row] on its line makes its first row one)`;
+    return `; it has no header row, as ${NO_HEAD[n.noHead]} ([header row] on its line makes its first row one)`;
   if (n.header)
     return "; its first row, of plain words as labels are, is a header row, repeated on each page ([no header row] on its line takes it off)";
   if (n.like !== null)

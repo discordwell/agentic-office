@@ -2,9 +2,11 @@
 // line's widths in points, held as they are; its whole width, which its columns share where the line gives them none;
 // its cells' face; its columns fixed; no lines, every side nil as set_table writes it (table-format.ts), whatever its
 // style draws; its gutter, its cells' left and right margins (table-gutter.ts); and its first row a header row, or a
-// row like the others, with no repeat, shade or first-row look. The receipt's note says the words it took.
+// row like the others, with no repeat, shade or first-row look. A table of no lines lays out words, two names over
+// room to sign, so its first row is like the others where the line does not say, but one that names a style, or is
+// made like a table that draws none itself. The receipt's note says the words it took.
 import type { ReceiptNote, RefusalReason } from "@agentic-office/contracts";
-import type { TableLined } from "@agentic-office/types";
+import type { NewBlock, TableLined } from "@agentic-office/types";
 import { withFormat, type RunFormat } from "../revisions/write/format.ts";
 import type { RunItem } from "../revisions/write/index.ts";
 import { wAt } from "../revisions/write/xml.ts";
@@ -44,6 +46,10 @@ function withProps(tblPr: string, put: ReadonlyMap<string, string>): string {
 const NIL: Borders = Object.fromEntries(
   SIDES.map((side) => [side, { val: "nil", sz: null, color: null }]),
 );
+
+/** Whether the look before its line's words draws no lines, as that of a table it is made like. */
+const bare = (note: ReceiptNote): boolean =>
+  note.note === "table_look" && note.borders === bordersText(NIL);
 
 /** Whether table style `style` gives its first row's words a colour of their own. */
 function inksHead(sheet: StyleSheet, cell: FitLook["cell"], style: string | null): boolean {
@@ -86,7 +92,7 @@ export function lined(
   c: Context,
   t: Target,
   look: NewLook,
-  asked: TableLined | undefined,
+  { lined: asked, tableStyle, replaces }: Pick<NewBlock, "lined" | "tableStyle" | "replaces">,
 ): NewLook {
   const n = c.wdoc.stories.find((s) => s.part === t.story.story.part)?.named;
   if (asked === undefined || n === undefined) return look;
@@ -103,7 +109,9 @@ export function lined(
     const mar = /<((?:\w+:)?)tblCellMar>[\s\S]*?<\/\1tblCellMar>/u.exec(look.look.tblPr)?.[0] ?? "";
     put.set("tblCellMar", withGutter(w, mar, asked.gutter));
   }
-  const header = asked.header ?? look.look.header;
+  const own = tableStyle !== undefined || replaces !== undefined || bare(look.note);
+  const plain = asked.lines === false && asked.header === undefined && !own;
+  const header = asked.header ?? (look.look.header && !plain);
   const props = put.size === 0 ? look.look.tblPr : withProps(look.look.tblPr, put);
   return {
     ...look,
@@ -118,7 +126,7 @@ export function lined(
         ? { cells: look.look.cells.map((r) => r.map((x) => ({ ...x, borders: "" }))) }
         : {}),
     },
-    note: noteOf(look.note, asked, header),
+    note: noteOf(look.note, asked, header, plain && look.look.header),
   };
 }
 
@@ -136,7 +144,13 @@ function columns(c: Context, fit: readonly number[], asked: TableLined): readonl
   return own !== undefined && fits ? own : shares(own ?? fit, whole);
 }
 
-function noteOf(note: ReceiptNote, asked: TableLined, header: boolean): ReceiptNote {
+/** `undressed`: its first row is no header row for its line's `no lines` alone. */
+function noteOf(
+  note: ReceiptNote,
+  asked: TableLined,
+  header: boolean,
+  undressed: boolean,
+): ReceiptNote {
   if (note.note !== "table_look") return note;
   const { shade, ...rest } = note;
   return {
@@ -144,6 +158,7 @@ function noteOf(note: ReceiptNote, asked: TableLined, header: boolean): ReceiptN
     ...(header && shade !== undefined ? { shade } : {}),
     ...(asked.lines === false ? { borders: bordersText(NIL) } : {}),
     header,
+    ...(undressed ? { noHead: "unlined" as const } : {}),
     taken: asked.words,
   };
 }
