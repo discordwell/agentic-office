@@ -24,7 +24,7 @@ export interface ShowChange {
 const LEAST = 0.5;
 
 /** A number the content already holds, written as it reads. */
-const exact = (n: number): string => n.toFixed(6).replace(/\.?0+$/u, "");
+export const exact = (n: number): string => n.toFixed(6).replace(/\.?0+$/u, "");
 const hex = (n: number, digits: number): string => n.toString(16).padStart(digits, "0");
 
 /** The strings and numbers of one TJ array, set letter by letter. */

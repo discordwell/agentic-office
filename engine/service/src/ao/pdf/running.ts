@@ -24,7 +24,7 @@ const WHY = {
 const NAMED = 4;
 
 /** What became of a file's running lines; `fileOf`: the file of the folder that holds a page's words. */
-export function runningSaid(run: readonly RunAnswer[], { keeps, stale }: Pick<RunPlan, "keeps" | "stale">, fileOf: (page: number) => string): string[] {
+export function runningSaid(run: readonly RunAnswer[], { keeps, stale, missing }: Pick<RunPlan, "keeps" | "stale" | "missing">, fileOf: (page: number) => string): string[] {
   const [given, recounted] = [true, false].map((k) => run.filter((r) => r.given === k && r.refused === null));
   const put = [...new Set((given ?? []).map((r) => r.page))];
   const first = (given ?? []).filter((r) => r.page === put[0]).map((r) => r.now);
@@ -40,6 +40,10 @@ export function runningSaid(run: readonly RunAnswer[], { keeps, stale }: Pick<Ru
       const told = es.slice(0, NAMED).map((e) => `"${e.title}" says ${e.says} and is on page ${e.is}`);
       const more = es.length > NAMED ? `, and ${es.length - NAMED} more` : "";
       return `The contents on page ${page} still have the old page numbers: ${told.join(", ")}${more}. Write the new ones in ${fileOf(page)}.`;
+    }),
+    ...missing.slice(0, NAMED).map(({ page, of, title, number, under }) => {
+      const where = under === null ? "over its first entry" : `under "${under}"`;
+      return `The contents on page ${page} have no entry for page ${of}. To list it, write a line in ${fileOf(page)} ${where}: \`${title ?? "Its title"} | ${number}\`.`;
     }),
     ...[...Map.groupBy(run.filter((r) => r.refused !== null), (r) => `${r.page} ${r.given} ${r.refused ?? ""}`).values()].map((rs) => {
       const [r] = rs;

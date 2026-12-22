@@ -4,6 +4,7 @@ import type { EngineDoc } from "@agentic-office/contracts";
 import type { Rect } from "@agentic-office/types";
 import { decodePng, type Pixels } from "../projection/png.ts";
 import { displaySize, isGenerated, type EngineChar, type PageModel } from "../read/index.ts";
+import type { Move } from "./page.ts";
 import type { PlannedLetter } from "./planned.ts";
 
 /** Pixels a point is drawn as: enough that a full stop is some of them. */
@@ -16,13 +17,25 @@ const DIFFERS = 24;
 const drawn = async (engine: EngineDoc, page: number, longSidePx: number): Promise<Pixels> =>
   decodePng(await engine.render(page, { longSidePx, clip: null, withForms: true }));
 
-/** Whether page `index` of `after` is drawn as `before` draws it outside `boxes`. */
+/** For each row of pixels of a page with parts moved down, the row it was in; -1 for one that shows new paper. */
+function rowsBefore(height: number, perPoint: number, moves: readonly Move[]): Int32Array {
+  const rows = Int32Array.from({ length: height }, (_, y) => y);
+  for (const m of moves) {
+    const [from, to, by] = [Math.ceil(m.level * perPoint), Math.floor(m.end * perPoint), Math.round(m.by * perPoint)];
+    const was = rows.slice();
+    for (let y = from; y <= Math.min(height - 1, to + by); y++) rows[y] = y < from + by ? -1 : (was[y - by] ?? -1);
+  }
+  return rows;
+}
+
+/** Whether page `index` of `after` is drawn as `before` draws it outside `boxes`, its parts moved down as `moves` has it. */
 export async function sameOutside(
   before: EngineDoc,
   after: EngineDoc,
   page: PageModel,
   index: number,
   boxes: readonly Rect[],
+  moves: readonly Move[],
 ): Promise<boolean> {
   const { w, h } = displaySize(page);
   const long = Math.min(4000, Math.round(Math.max(w, h) * SCALE));
@@ -35,10 +48,14 @@ export async function sameOutside(
     for (let y = Math.max(0, Math.floor((r.top - PAD) * sy)); y < Math.min(a.height, Math.ceil((r.bottom + PAD) * sy)); y++)
       inside.fill(1, y * a.width + Math.max(0, x0), y * a.width + Math.min(a.width, Math.max(0, x1)));
   }
+  const rows = rowsBefore(a.height, sy, moves);
   for (let k = 0; k < inside.length; k++) {
-    if (inside[k] === 1) continue;
+    const y = Math.floor(k / a.width);
+    const was = rows[y] ?? -1;
+    if (inside[k] === 1 || was < 0) continue;
+    const off = 3 * (y - was) * a.width;
     for (let c = 3 * k; c < 3 * k + 3; c++)
-      if (Math.abs((a.rgb[c] ?? 0) - (b.rgb[c] ?? 0)) > DIFFERS) return false;
+      if (Math.abs((a.rgb[c - off] ?? 0) - (b.rgb[c] ?? 0)) > DIFFERS) return false;
   }
   return true;
 }

@@ -7,6 +7,7 @@ import type { Page } from "../words/page.ts";
 import type { Side } from "../words/side.ts";
 import type { SetRun } from "./choose.ts";
 import { breaks } from "./script.ts";
+import { movedRect } from "./shift.ts";
 
 /** One line of letters as it stands: its first baseline point in display space, its width. */
 export interface PlacedRow {
@@ -86,7 +87,7 @@ export class Taken {
     this.paper = displaySize(p.page);
     const chars = p.chars.filter((c) => !isGenerated(c) && c.ch.trim() !== "").map((c) => c.rect);
     const drawn = p.objects.filter((o) => o.kind !== "text" && o.kind !== "form").map((o) => o.rect);
-    const notes = model.notes.filter((n) => n.page === p.page.key).map((n) => n.rect);
+    const notes = model.notes.filter((n) => n.page === p.page.key).map((n) => movedRect(p.moves, n.rect));
     const fields = (model.form?.fields ?? []).flatMap((f) => f.widgets.filter((w) => w.page === p.page.key).map((w) => w.rect));
     this.rects = [...chars, ...notes, ...fields];
     this.grounds = drawn;

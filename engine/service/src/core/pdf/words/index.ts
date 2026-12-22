@@ -6,8 +6,11 @@ import { fileLine, wordsOfLine } from "@agentic-office/contracts/pdf-view";
 import type { ObjRef, Rect } from "@agentic-office/types";
 import { unzlibSync } from "fflate";
 import { dictOf, newRef, pdfDict, pdfNum, withKey, type ObjectChange, type ObjectDoc, type PdfValue } from "../objects/index.ts";
+import { numbersIn } from "../print/aim.ts";
+import { Going } from "../print/annots.ts";
 import { Fonts } from "../print/choose.ts";
 import { boxesOfLine, lettersOfLine, Printer, type NewAnswer, type NewLine } from "../print/index.ts";
+import { movedSplices } from "../print/shift.ts";
 import type { MachineFonts } from "../print/shelf.ts";
 import { Tags } from "../print/tags.ts";
 import { pageWith } from "../print/write.ts";
@@ -22,7 +25,8 @@ import { addLine, changedShows, unsaidMarks, type Edits } from "./edits.ts";
 import { Faces } from "./faces.ts";
 import { layLine, type LayRefusal } from "./lay.ts";
 import { editsByLine, printedLines } from "./onlines.ts";
-import { partedFrom, readPage, slanted, spaceOf, unseen, type LineChange, type Page } from "./page.ts";
+import { partedFrom, readPage, slanted, spaceOf, unseen, type LineChange, type Move, type Page } from "./page.ts";
+import { entryMade, rowsPutIn } from "./rows.ts";
 import { byLook } from "./looks.ts";
 import { boxesOf, nowOf, plannedLetters, type PlannedLetter } from "./planned.ts";
 import type { PrintedBlock } from "./printed.ts";
@@ -65,6 +69,8 @@ export type AskedAnswer =
       /** The block's text as it was and as it is to read. */
       readonly was: string;
       readonly now: string;
+      /** The rows put into the line, a table's or a heading's, which go on the page as new lines. */
+      readonly rows: readonly NewLine[];
     }
   | { readonly asked: AskedLine; readonly refused: WordsRefusal };
 
@@ -73,6 +79,8 @@ export interface TouchedPage {
   readonly index: number;
   readonly boxes: readonly Rect[];
   readonly letters: readonly PlannedLetter[];
+  /** The parts of the page moved down for its new lines. */
+  readonly moves: readonly Move[];
   /** Only the figures of its running lines changed, as on the file's other pages. */
   readonly recounted: boolean;
 }
@@ -131,7 +139,11 @@ function said(was: string, edits: readonly Edit[], narrow: number): ChangedWords
 function answerLine(p: Page, asked: AskedLine, faces: Faces, edits: Edits, all: LineChange[]): AskedAnswer {
   const b = p.blocks[asked.block] ?? null;
   if (b === null || fileLine(b.view) !== asked.was) return { asked, refused: { why: "unread" } };
-  const now = wordsOfLine(b.view, asked.now);
+  const typed = wordsOfLine(b.view, asked.now);
+  const entry = entryMade(p, b, asked, typed);
+  if (entry !== null) return { asked, done: [], was: b.text, now: b.text, rows: [entry] };
+  const more = rowsPutIn(b, asked, typed);
+  const now = more?.own ?? typed;
   const words = wordEdits(b.text, now, b.parted);
   if (words === null) return { asked, refused: { why: "cells" } };
   const lines = laidLines(p, b, words.map((e) => trimmed(b.text, e)), faces);
@@ -139,7 +151,7 @@ function answerLine(p: Page, asked: AskedLine, faces: Faces, edits: Edits, all: 
   for (const l of lines) addLine(p, l, edits);
   all.push(...lines);
   const narrow = Math.min(1, ...lines.flatMap((l) => l.laid.words.map((w) => w.narrow)));
-  return { asked, done: said(b.text, words, narrow), was: b.text, now };
+  return { asked, done: said(b.text, words, narrow), was: b.text, now, rows: more?.fresh ?? [] };
 }
 
 /** The new objects of a change: each numbered as it is made, or held first and filled in once its value is known. */
@@ -188,6 +200,8 @@ export interface Asked {
   readonly changed: readonly AskedLine[];
   readonly fresh: readonly NewLine[];
   readonly running?: readonly RunPage[];
+  /** Nothing the pages print is to be moved for a new line. */
+  readonly still?: boolean;
 }
 
 /** The asked lines of a file's pages changed or put in; `engine` reads the file as it is. */
@@ -202,7 +216,8 @@ export async function changeWords(
   const faces = new Faces(doc);
   const news = new NewObjects(doc);
   const fonts = new Fonts(doc, faces, machine, model.meta.pdfa !== null, news);
-  const tags = Tags.of(doc, model, nodes, news.next);
+  const tags = Tags.of(doc, model, nodes, news);
+  const going = new Going(doc, model, nodes, news);
   const pageOf = onceRead(async (at) => {
     const node = nodes[at];
     const p = node === undefined ? null : await readPage(doc, model, engine, node, at);
@@ -221,33 +236,43 @@ export async function changeWords(
     const edits: Edits = new Map();
     const lines: LineChange[] = [];
     const change = (a: AskedLine): AskedAnswer => answerLine(p, a, faces, edits, lines);
-    for (const a of asks.changed.filter((x) => x.page === number)) answers.push(change(a));
+    const own = asks.changed.filter((x) => x.page === number).map(change);
+    answers.push(...own);
+    const rows = own.flatMap((a) => ("done" in a ? a.rows : []));
     const ask = running.get(number) ?? { page: number, recounted: [], given: [] };
     const on = { doc, model, engine, p, index, fonts, change, pageOf };
     const runs = await runOn(on, ask);
     run.push(...runs.answers);
-    const { ran, rest: fresh } = await typedOn(on, asks.fresh.filter((x) => x.page === number), typed, runs);
+    const { ran, rest } = await typedOn(on, asks.fresh.filter((x) => x.page === number), typed, runs);
     printed.push(...ran);
-    const printer = new Printer(doc, model, p, fonts, fresh, [...lines.flatMap((l) => nowOf(p, l)), ...runs.drawn.flatMap(boxesOfLine)]);
-    for (const l of fresh) printed.push(printer.print(l));
+    const fresh = [...rows, ...rest];
+    const printer = new Printer(doc, model, p, fonts, { fresh, changed: [...lines.flatMap((l) => nowOf(p, l)), ...runs.drawn.flatMap(boxesOfLine)], still: asks.still === true });
+    const put = fresh.map((l) => printer.print(l));
     const shows = changedShows(edits);
-    const drawn = [...printer.drawn(tags?.marksOf(p, index, printer.printed) ?? new Map()), ...runs.drawn];
-    if (shows.length + drawn.length === 0) continue;
+    const now = printer.page;
+    const annots = going.annotsOf(now, printer.printed, numbersIn(own.flatMap((a) => ("done" in a ? [a.now] : []))));
+    printed.push(...put.map((a) => ("refused" in a ? a : { ...(printer.printed.find((d) => d.line === a.line) ?? a), goes: going.with.get(a.line) ?? null })));
+    const drawn = [...printer.drawn(tags?.marksOf(now, index, printer.printed, going.links) ?? new Map()), ...runs.drawn];
+    const [marked, mended] = [annots !== null, printer.printed.some((d) => going.with.get(d.line)?.bookmark === true)];
+    if (shows.length + drawn.length === 0 && !marked && !mended) continue;
     const { splices, under } = unsaidMarks(doc, p, shows);
-    const cuts = [...splices, ...runs.splices];
+    // First where bytes go in, then where some are written again: they can start at one place.
+    const cuts = [...movedSplices(doc, now), ...splices, ...runs.splices];
     let page: PdfValue = shows.length + cuts.length === 0 ? pdfDict(p.node.dict) : pageWritten(doc, p.node, { shows, splices: cuts }, news.next);
     if (drawn.length > 0) page = pageWith(doc, p.page, page, dictOf(page)?.get("Resources") ?? p.node.resources, drawn, news);
+    if (annots !== null) page = withKey(page, "Annots", annots);
     if (printer.printed.length > 0 && tags !== null) page = withKey(page, "StructParents", pdfNum(tags.keyOf(p.node)));
     changes.push({ ref: p.node.ref, value: page, why: "stamp" });
     pages.push({
       index,
-      boxes: [...lines.flatMap((l) => boxesOf(p, l)), ...runs.boxes, ...drawn.flatMap(boxesOfLine)],
-      letters: [...plannedLetters(p, lines, under, runs.gone), ...drawn.flatMap(lettersOfLine)],
+      boxes: [...lines.flatMap((l) => boxesOf(now, l)), ...now.redrawn, ...runs.boxes, ...drawn.flatMap(boxesOfLine)],
+      letters: [...plannedLetters(now, lines, under, runs.gone), ...drawn.flatMap(lettersOfLine)],
+      moves: now.moves,
       recounted: ask.recounted.length > 0 && !asks.changed.some((x) => x.page === number) && fresh.length + ran.length === 0,
     });
   }
   if (pages.length === 0 || !fonts.finish()) return { answers, printed, run, changes: [], pages: [] };
-  return { answers, printed, run, changes: [...changes, ...(tags?.finish() ?? []), ...news.changes], pages };
+  return { answers, printed, run, changes: [...changes, ...going.finish(tags?.keyOfLink ?? (() => null)), ...(tags?.finish() ?? []), ...news.changes], pages };
 }
 export { lettersIn, missesNone, newlyMissed, type Missed, type TwoReads } from "./missed.ts";
 export { asPlanned, sameOutside } from "./shown.ts";

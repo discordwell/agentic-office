@@ -5,6 +5,7 @@ import type { DrawFont } from "../fill/fonts.ts";
 import { fontFrom } from "../fill/fonts.ts";
 import { arrayOf, numOf, type ObjectDoc } from "../objects/index.ts";
 import { at, resolve, type PageModel, type PdfModel, type TextBlock, type TextLine, type TextSpan } from "../read/index.ts";
+import type { Page } from "../words/page.ts";
 import { isWide, type Class } from "./script.ts";
 import type { Style } from "./shelf.ts";
 
@@ -66,6 +67,29 @@ export function lookOf(doc: ObjectDoc, lines: readonly TextLine[], leading: numb
     fonts,
     leading,
   };
+}
+
+/** The look some letters of the line `k` of page `p` have, by PDFium's index, their fonts as the page's content draws them. */
+export function lookOfLetters(doc: ObjectDoc, p: Page, k: number, letters: readonly number[]): Look | null {
+  const on = new Set(letters);
+  const spans = p.page.lines[k]?.spans.flatMap((s) => {
+    const n = [...on].filter((i) => i >= s.chars.first && i < s.chars.first + s.chars.count).length;
+    return n === 0 ? [] : [{ s, n }];
+  });
+  const main = spans?.reduce((a, b) => (b.n > a.n ? b : a), spans[0] as (typeof spans)[number])?.s;
+  if (main === undefined) return null;
+  const fontOf = (cls: Class): DrawFont | null => {
+    const count = new Map<DrawFont, number>();
+    for (const i of on) {
+      const [ch, font] = [p.chars[i]?.ch ?? "", p.glyphs[i]?.[0]?.show.state.font];
+      if (font != null && ch.trim() !== "" && isWide(ch) === (cls === "wide")) count.set(font, (count.get(font) ?? 0) + 1);
+    }
+    return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  };
+  const fonts = { wide: fontOf("wide"), plain: fontOf("plain") };
+  const one = fonts.plain ?? fonts.wide;
+  const style = one === null ? { bold: main.bold, italic: false, serif: false, fixed: false } : styleBy(doc, one, main.bold);
+  return { size: main.size, colour: main.color, style, fonts, leading: 1.25 };
 }
 
 /** Letters too light to read on white paper: a button's, or a dark heading row's. */

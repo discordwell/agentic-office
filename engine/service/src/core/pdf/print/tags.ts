@@ -10,12 +10,20 @@ import { readStructTree, roleMapped, type StructTree } from "../read/tagged.ts";
 import { nameAt } from "../read/values.ts";
 import type { Page } from "../words/page.ts";
 import { lineChars } from "../words/printed.ts";
-import { blockAt, type NewLine } from "./index.ts";
+import type { NewLink } from "./annots.ts";
+import type { Done } from "./done.ts";
+import { blockAt, type NewLine } from "./lines.ts";
+import type { RowAt } from "./rows.ts";
+import { rowElement, rowLike, type MadeRow, type Tree } from "./tag-row.ts";
 
-/** The mark new letters are drawn inside: their element's type, and the number the page gives them. */
+/** The mark new letters are drawn inside: their element's type, and the number the page gives them; null for an artifact. */
 export interface LineMark {
   readonly type: string;
-  readonly mcid: number;
+  readonly mcid: number | null;
+}
+interface News {
+  readonly next: (value: PdfValue) => ObjRef;
+  readonly hold: () => { ref: ObjRef; fill: (value: PdfValue) => void };
 }
 interface Place {
   readonly parent: ObjRef;
@@ -31,7 +39,7 @@ const NULL: PdfValue = { t: "null", v: null };
 
 export class Tags {
   private readonly doc: ObjectDoc;
-  private readonly next: (value: PdfValue) => ObjRef;
+  private readonly news: News;
   private readonly nodes: readonly PageNode[];
   private readonly model: PdfModel;
   private readonly root: ObjRef;
@@ -46,18 +54,20 @@ export class Tags {
   /** The key in the parent tree of each page written on. */
   private readonly keys = new Map<ObjRef, number>();
   private readonly made = new Map<NewLine, { readonly ref: ObjRef; readonly parent: ObjRef }>();
+  /** The numbers of new links in the parent tree. */
+  private readonly links = new Map<ObjRef, number>();
 
-  private constructor(doc: ObjectDoc, model: PdfModel, nodes: readonly PageNode[], next: (value: PdfValue) => ObjRef, root: ObjRef) {
-    [this.doc, this.model, this.nodes, this.next, this.root] = [doc, model, nodes, next, root];
+  private constructor(doc: ObjectDoc, model: PdfModel, nodes: readonly PageNode[], news: News, root: ObjRef) {
+    [this.doc, this.model, this.nodes, this.news, this.root] = [doc, model, nodes, news, root];
     const tree = { t: "ref", v: root } as const;
     this.parents = new Map(numberTree(doc, at(doc, tree, "ParentTree")).map((l) => [l.key, l.value]));
     this.nextKey = Math.max(numOf(at(doc, tree, "ParentTreeNextKey")) ?? 0, 1 + Math.max(-1, ...this.parents.keys()));
   }
 
   /** The tags of a file whose tree is an object of its own; null for a file with none. */
-  static of(doc: ObjectDoc, model: PdfModel, nodes: readonly PageNode[], next: (value: PdfValue) => ObjRef): Tags | null {
+  static of(doc: ObjectDoc, model: PdfModel, nodes: readonly PageNode[], news: News): Tags | null {
     const root = refOf(dictOf(catalogOf(doc))?.get("StructTreeRoot"));
-    return root === null || dictOf(doc.get(root)) === null ? null : new Tags(doc, model, nodes, next, root);
+    return root === null || dictOf(doc.get(root)) === null ? null : new Tags(doc, model, nodes, news, root);
   }
 
   private now(ref: ObjRef): PdfValue | null {
@@ -178,24 +188,100 @@ export class Tags {
     return over ?? tags(this.model.pages.flatMap((x) => x.blocks))[0] ?? "H1";
   }
 
-  /** The marks of a page's new lines, each with its element put into the tree. */
-  marksOf(p: Page, index: number, lines: readonly NewLine[]): Map<NewLine, LineMark> {
+  /** The element of a line that is a row like one of the page's: as that one's is, next to it; null where it has none. */
+  private rowOf(p: Page, d: Done, first: number, slots: readonly PdfValue[], links: readonly NewLink[]): { readonly place: Place; readonly row: MadeRow; readonly of: readonly (ObjRef | null)[] } | null {
+    const { like, pieces, line: l } = d;
+    if (like === null || d.there !== null) return null;
+    const letters = like.row.cells.flat().flatMap((k) => (p.page.lines[k] === undefined ? [] : (lineChars(p.page.lines[k], p.chars) ?? [])));
+    const own = new Set(letters.flatMap((i) => (p.chars[i] === undefined || p.chars[i].mcid < 0 ? [] : [p.chars[i].mcid])));
+    const at = (mcid: number | undefined): ObjRef | null => refOf(slots[mcid ?? -1]);
+    const of = pieces.map((x) => at(p.chars[x.of ?? -1]?.mcid));
+    const beside = rowElement(this.tree, [...new Set([...own].flatMap((m) => at(m) ?? []))], p.node.ref, own);
+    const over = l.after === null ? undefined : this.made.get(l.after);
+    const parent = beside === null ? null : refOf(dictOf(this.now(beside))?.get("P"));
+    if (beside === null || parent === null) return null;
+    const by = Map.groupBy(of.flatMap((e) => e ?? []).map((e, k) => ({ e, mcid: first + k })), (x) => x.e);
+    const row = rowLike(this.tree, beside, parent, {
+      page: p.node.ref,
+      marks: new Map([...by].map(([e, xs]) => [e, xs.map((x) => x.mcid)])),
+      links: new Map(links.flatMap((x) => (x.of === null ? [] : [[x.of, x.ref] as const]))),
+    });
+    const place = over?.parent === parent ? { parent, beside: over.ref, before: false } : { parent, beside, before: !like.under };
+    return row === null || of.some((e) => e !== null && !row.elements.has(e)) ? null : { place, row, of };
+  }
+
+  private get tree(): Tree {
+    const { doc, root, news } = this;
+    return { doc, root, now: (r) => this.now(r), kidsOf: (r) => this.kidsOf(r), roleOf: (r) => this.roleOf(r), hold: news.hold };
+  }
+
+  /**
+   * The marks of a page's new lines, one for each of their pieces, each line with its element put into the tree;
+   * `links`: the new links of each.
+   */
+  marksOf(p: Page, index: number, lines: readonly Done[], links: ReadonlyMap<NewLine, readonly NewLink[]>): Map<NewLine, readonly LineMark[]> {
     const slots = this.slotsOf(p.node);
-    const marks = new Map<NewLine, LineMark>();
-    for (const l of lines) {
-      const [type, mcid] = [this.typeOf(p, l), this.free(p, slots)];
-      const place = this.placeOf(p, index, l, slots);
-      const ref = this.next(
-        pdfDict([["Type", pdfName("StructElem")], ["S", pdfName(type)], ["P", pdfRef(place.parent)], ["Pg", pdfRef(p.node.ref)], ["K", pdfNum(mcid)]]),
-      );
+    const marks = new Map<NewLine, readonly LineMark[]>();
+    for (const d of lines) {
+      const [l, first] = [d.line, this.free(p, slots)];
+      while (slots.length < first) slots.push(NULL);
+      const mended = d.there === null ? null : this.mended(p, d, d.there, first, slots, links.get(l) ?? []);
+      if (mended !== null) {
+        marks.set(l, mended);
+        continue;
+      }
+      const as = this.rowOf(p, d, first, slots, links.get(l) ?? []);
+      const [ref, place] = as === null ? this.plain(p, index, d, first, slots) : [as.row.ref, as.place];
       this.put(ref, place);
-      while (slots.length < mcid) slots.push(NULL);
-      slots.push(pdfRef(ref));
       this.made.set(l, { ref, parent: place.parent });
-      marks.set(l, { type, mcid });
+      let mcid = first;
+      const each = (d.lacks ?? d.pieces).map((_, k): LineMark => {
+        const of = as?.of[k];
+        // What the row beside it draws outside its element, as an entry's dots, is no part of the new one's either.
+        if (of === null) return { type: "Artifact", mcid: null };
+        const element = as?.row.elements.get(of ?? ("" as ObjRef)) ?? { ref, type: this.typeOf(p, l) };
+        slots.push(pdfRef(element.ref));
+        return { type: element.type, mcid: mcid++ };
+      });
+      marks.set(l, each);
+      for (const [link, element] of as?.row.links ?? []) {
+        this.links.set(link, this.nextKey);
+        this.parents.set(this.nextKey++, pdfRef(element));
+      }
     }
     return marks;
   }
+
+  /** The marks of what an entry lacked, in the element that holds its words, with its new link; null where it has none. */
+  private mended(p: Page, d: Done, there: RowAt, first: number, slots: PdfValue[], links: readonly NewLink[]): readonly LineMark[] | null {
+    const line = p.page.lines[there.cells.flat()[0] ?? -1];
+    const own = (line === undefined ? null : lineChars(line, p.chars))?.flatMap((i) => refOf(slots[p.chars[i]?.mcid ?? -1]) ?? [])[0];
+    if (own === undefined) return d.lacks?.length === 0 ? [] : null;
+    const type = nameAt(this.doc, this.now(own), "S") ?? "P";
+    const lacks = d.lacks ?? [];
+    slots.push(...lacks.map(() => pdfRef(own)));
+    const linked = links.map(({ ref }) => {
+      const objr = pdfDict([["Type", pdfName("OBJR")], ["Obj", pdfRef(ref)], ["Pg", pdfRef(p.node.ref)]]);
+      const element = this.news.next(pdfDict([["Type", pdfName("StructElem")], ["S", pdfName("Link")], ["P", pdfRef(own)], ["Pg", pdfRef(p.node.ref)], ["K", pdfArray([objr])]]));
+      this.links.set(ref, this.nextKey);
+      this.parents.set(this.nextKey++, pdfRef(element));
+      return pdfRef(element);
+    });
+    const kids = [...this.kidsOf(own), ...lacks.map((_, k) => pdfNum(first + k)), ...linked];
+    this.changed.set(own, withKey(this.now(own) ?? pdfDict([]), "K", pdfArray(kids)));
+    return lacks.map((_, k) => ({ type, mcid: first + k }));
+  }
+
+  /** An element of its own for a line that is no row, and its place. */
+  private plain(p: Page, index: number, d: Done, first: number, slots: readonly PdfValue[]): [ObjRef, Place] {
+    const place = this.placeOf(p, index, d.line, slots);
+    const mcids = (d.lacks ?? d.pieces).map((_, k) => pdfNum(first + k));
+    const value = pdfDict([["Type", pdfName("StructElem")], ["S", pdfName(this.typeOf(p, d.line))], ["P", pdfRef(place.parent)], ["Pg", pdfRef(p.node.ref)], ["K", pdfArray(mcids)]]);
+    return [this.news.next(value), place];
+  }
+
+  /** A new link's number in the parent tree; null for one no element holds. */
+  readonly keyOfLink = (link: ObjRef): number | null => this.links.get(link) ?? null;
 
   /** The page's key in the parent tree, a new one for a page that had none. */
   keyOf(node: PageNode): number {
@@ -206,10 +292,10 @@ export class Tags {
 
   /** The tree's objects as they are to be written; none where no line was put into it. */
   finish(): ObjectChange[] {
-    if (this.made.size === 0) return [];
+    if (this.changed.size === 0) return [];
     for (const [page, key] of this.keys) this.parents.set(key, pdfArray(this.slots.get(page) ?? []));
     const nums = [...this.parents].sort(([a], [b]) => a - b).flatMap(([key, value]) => [pdfNum(key), value ?? NULL]);
-    const tree = pdfRef(this.next(pdfDict([["Nums", pdfArray(nums)]])));
+    const tree = pdfRef(this.news.next(pdfDict([["Nums", pdfArray(nums)]])));
     const root = withKey(withKey(this.now(this.root) ?? pdfDict([]), "ParentTree", tree), "ParentTreeNextKey", pdfNum(this.nextKey));
     this.changed.set(this.root, root);
     return [...this.changed].map(([ref, value]) => ({ ref, value, why: "stamp" }));

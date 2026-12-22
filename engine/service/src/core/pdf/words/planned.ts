@@ -27,7 +27,10 @@ export function boxesOf(p: Page, c: LineChange): Rect[] {
   const ink = INK * Math.max(1, ...l.spans.map((s) => s.size));
   const [less, more] = [at.from - from + ink, to - at.to + ink];
   // A large first letter reaches down past its line's own box.
-  const changed = c.line.letters.flatMap((x, k) => (c.laid.moves[k] === 0 ? [] : [x.c.rect]));
+  const changed = c.line.letters.flatMap((x, k) => {
+    const down = p.down.get(x.i) ?? 0;
+    return c.laid.moves[k] === 0 ? [] : [{ ...x.c.rect, top: x.c.rect.top + down, bottom: x.c.rect.bottom + down }];
+  });
   const [x0, x1] = [Math.min(l.rect.x0, ...changed.map((r) => r.x0)), Math.max(l.rect.x1, ...changed.map((r) => r.x1))];
   const [top, bottom] = [Math.min(l.rect.top, ...changed.map((r) => r.top)), Math.max(l.rect.bottom, ...changed.map((r) => r.bottom))];
   if (c.dir === 0) return [{ x0: x0 - less, top: top - ink, x1: x1 + more, bottom: bottom + ink }];
@@ -67,7 +70,7 @@ export function plannedLetters(p: Page, lines: readonly LineChange[], placed: Re
       if (like === undefined || from === undefined) continue;
       for (const l of n.letters) {
         const d = moved(c, l.at - (c.space.start[n.like] ?? 0));
-        if (l.ch.trim() !== "") fresh.push({ ch: l.ch, size: like.c.size, x: from.x + d.x, y: from.y + d.y });
+        if (l.ch.trim() !== "") fresh.push({ ch: l.ch, size: like.c.size, x: from.x + d.x, y: from.y + d.y + (p.down.get(like.i) ?? 0) });
       }
     }
   }

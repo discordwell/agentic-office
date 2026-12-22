@@ -20,7 +20,7 @@ export async function saveRunning(
 ): Promise<{ readonly written: boolean; readonly lines: readonly string[] }> {
   if (order.list.every((l) => l.own !== null)) return { written: false, lines: [] };
   const version = new DiskVersionDoor(p, host.file, null).onDisk().version;
-  let said: Pick<RunPlan, "keeps" | "stale"> = { keeps: [], stale: [] };
+  let said: Pick<RunPlan, "keeps" | "stale" | "missing"> = { keeps: [], stale: [], missing: [] };
   const r: PdfWords = await changePdfWords(
     { bytes: new Uint8Array(readFileSync(p.file)), version },
     (model) => {

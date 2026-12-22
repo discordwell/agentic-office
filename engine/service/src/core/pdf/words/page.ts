@@ -13,7 +13,8 @@ import {
   type PageNode,
   type PdfModel,
 } from "../read/index.ts";
-import type { Show } from "../content/walk.ts";
+import type { PathDrawn } from "../content/path.ts";
+import { IDENTITY, type Matrix, type Show } from "../content/walk.ts";
 import { attachedTo, type Attached } from "./attached.ts";
 import { drawnPage, glyphsOf, unitOf, type DrawnGlyph, type DrawnPage } from "./drawn.ts";
 import { spanNow, type LaidLine, type LineSpace } from "./lay.ts";
@@ -21,7 +22,23 @@ import type { Letter, PrintedLine } from "./onlines.ts";
 import { lineChars, printedBlocks, type PrintedBlock } from "./printed.ts";
 import { along, type PageLines, type PageObject } from "./side.ts";
 
-/** What a page's change is made from. */
+/** A path of the page where it stands now, in display space. */
+export interface PathAt {
+  readonly drawn: PathDrawn;
+  readonly rect: Rect;
+  /** What the change does to it, in display space. */
+  readonly to: Matrix;
+  /** One more of a path of the page, drawn after it. */
+  readonly copy: boolean;
+}
+/** A part of the page, the whole paper wide, moved down: what stood from `level` to `end`. */
+export interface Move {
+  readonly level: number;
+  readonly end: number;
+  readonly by: number;
+}
+
+/** What a page's change is made from: the page as it is, or with parts of it moved down for new lines. */
 export interface Page {
   readonly node: PageNode;
   readonly page: PageModel;
@@ -31,7 +48,16 @@ export interface Page {
   readonly lines: PageLines;
   readonly objects: readonly PageObject[];
   readonly links: readonly Rect[];
+  /** The boxes of its annotations but the fields', links among them. */
+  readonly annots: readonly Rect[];
   readonly marks: DrawnPage["marks"];
+  readonly paths: readonly PathAt[];
+  /** In the order they were made. */
+  readonly moves: readonly Move[];
+  /** Where rules and boxes are drawn for new lines, or are gone from a part moved down as they stay. */
+  readonly redrawn: readonly Rect[];
+  /** How far each character of the parts moved stands under its place in the file, by PDFium's index. */
+  readonly down: ReadonlyMap<number, number>;
 }
 
 /** A line of a page with its changes laid out. */
@@ -90,10 +116,10 @@ export function partedFrom(p: Page, line: PrintedLine, laid: LaidLine, at: LineS
   return null;
 }
 
-/** The boxes of a page's links, in display space. */
-function linksOf(doc: ObjectDoc, node: PageNode): Rect[] {
+/** The boxes of a page's annotations of the kinds that `are` has, in display space. */
+function annotsOf(doc: ObjectDoc, node: PageNode, are: (kind: string | null) => boolean): Rect[] {
   return (arrayOf(at(doc, { t: "dict", v: node.dict }, "Annots")) ?? []).flatMap((v) => {
-    const box = nameOf(at(doc, v, "Subtype")) === "Link" ? boxOf(doc, at(doc, v, "Rect")) : null;
+    const box = are(nameOf(at(doc, v, "Subtype"))) ? boxOf(doc, at(doc, v, "Rect")) : null;
     return box === null ? [] : [toDisplay(node, box)];
   });
 }
@@ -136,7 +162,12 @@ export async function readPage(
     blocks: printedBlocks(model, index, chars),
     lines: lineBoxes(page, chars, glyphs),
     objects: await engine.objects(index),
-    links: linksOf(doc, node),
+    links: annotsOf(doc, node, (kind) => kind === "Link"),
+    annots: annotsOf(doc, node, (kind) => kind !== "Widget"),
     marks: drawn.marks,
+    paths: drawn.paths.map((d) => ({ drawn: d, rect: toDisplay(node, [...d.box]), to: IDENTITY, copy: false })),
+    moves: [],
+    redrawn: [],
+    down: new Map(),
   };
 }

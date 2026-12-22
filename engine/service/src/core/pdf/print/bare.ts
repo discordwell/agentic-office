@@ -3,7 +3,7 @@
 import type { Rect } from "@agentic-office/types";
 import { displaySize, type PageModel, type PdfModel } from "../read/index.ts";
 import type { House, Role } from "./house.ts";
-import type { NewLine } from "./index.ts";
+import type { NewLine } from "./lines.ts";
 import { baseAt, textArea, type Spot } from "./place.ts";
 
 /** What a letter reaches over its baseline, in sizes. */

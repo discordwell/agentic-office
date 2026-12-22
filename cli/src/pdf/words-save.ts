@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import type { RefusalReason } from "@agentic-office/contracts";
 import { changePdfWords, type Opening, type PdfWords } from "@agentic-office/service/session/pdf";
 import {
+  asItWas,
   newNow,
   newRuns,
   newWhy,
@@ -20,6 +21,7 @@ import {
   type WordsLine,
   type WordsProblem,
 } from "@agentic-office/service/ao/pdf";
+import type { NewLine } from "@agentic-office/service/core/pdf/print";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
 import { readUndos, writeUndos, type HostRecord, type Paths } from "@agentic-office/host/state";
@@ -117,6 +119,8 @@ const at = (l: At): string => `${l.path} line ${l.line}`;
 /** A line written, as the receipt tells it. */
 interface Done extends Line {
   readonly fresh: boolean;
+  /** It put a word or a figure in print, and not only a link or a bookmark. */
+  readonly inPrint: boolean;
 }
 
 /** Each line asked for with its answer: what the page prints now, or why the line was not written. */
@@ -126,21 +130,26 @@ function answered(asked: WordsAsked, r: PdfWords, name: string): { done: Done[];
   const done: Done[] = [];
   const not: string[] = [];
   const answers = new Map(r.answers.map((a) => [a.asked, a] as const));
+  const printed = new Map(r.printed.map((a) => [a.line, a] as const));
+  const tell = (l: At, line: NewLine): void => {
+    const a = printed.get(line);
+    if (a === undefined) return;
+    if ("refused" in a) not.push(`  ${at(l)}: ${newWhy(a.refused, line)}.`);
+    else if ("runs" in a && a.runs.there) had.push(`${at(l)}: ${newRuns(a)}.`);
+    else if (!("runs" in a) && asItWas(a)) had.push(`${at(l)}: ${newNow(a)}.`);
+    else if ("runs" in a) done.push({ page: line.page, fresh: true, inPrint: true, like: null, text: `${at(l)}: ${newRuns(a)}.` });
+    else done.push({ page: line.page, fresh: true, inPrint: a.lacks?.length !== 0, like: a.instead.length > 0 || a.lacks !== null ? null : "new", text: `${at(l)}: ${newNow(a)}.` });
+  };
   for (const l of asked.lines) {
     const a = answers.get(l.asked);
     if (a === undefined) continue;
     if ("refused" in a) not.push(`  ${at(l)}: ${wordsWhy(a.refused, name)}.`);
-    else if (a.done.length > 0) done.push({ page: l.asked.page, fresh: false, like: "words", text: `${at(l)}: ${wordsNow(a)}.` });
+    else {
+      if (a.done.length > 0) done.push({ page: l.asked.page, fresh: false, inPrint: true, like: "words", text: `${at(l)}: ${wordsNow(a)}.` });
+      for (const row of a.rows) tell(l, row);
+    }
   }
-  const printed = new Map(r.printed.map((a) => [a.line, a] as const));
-  for (const l of asked.fresh) {
-    const a = printed.get(l.asked);
-    if (a === undefined) continue;
-    if ("refused" in a) not.push(`  ${at(l)}: ${newWhy(a.refused, l.asked)}.`);
-    else if ("runs" in a && a.runs.there) had.push(`${at(l)}: ${newRuns(a)}.`);
-    else if ("runs" in a) done.push({ page: l.asked.page, fresh: true, like: null, text: `${at(l)}: ${newRuns(a)}.` });
-    else done.push({ page: l.asked.page, fresh: true, like: a.instead.length > 0 ? null : "new", text: `${at(l)}: ${newNow(a)}.` });
-  }
+  for (const l of asked.fresh) tell(l, l.asked);
   return { done, not, had };
 }
 
@@ -151,7 +160,8 @@ const NAMED = 5;
 function headOf(name: string, done: readonly Done[]): string {
   const pages = [...new Set(done.map((d) => d.page))];
   const [changed, fresh] = [done.some((d) => !d.fresh), done.some((d) => d.fresh)];
-  const what = changed && fresh ? "words changed and put in" : fresh ? "new words" : "words changed";
+  const what = changed && fresh ? "words changed and new words" : fresh ? "new words" : "words changed";
+  if (!done.some((d) => d.inPrint)) return `Saved ${name}: links and bookmarks put in on ${listed(pages.map((n) => `page ${n}`))}. The file is written whole, and drawn before and after, nothing on its pages differs:`;
   const letters = changed ? ", in the page's own letters" : "";
   const [the, it] = pages.length === 1 ? ["the page", "it"] : ["the pages", "them"];
   const where = pages.length > NAMED ? pagesWord(pages, null) : listed(pages.map((n) => `page ${n}`));

@@ -73,11 +73,11 @@ function drawnOf(pages: WordsChange["pages"]): WordsChange["pages"] {
 async function wrong(before: EngineDoc, after: EngineDoc, model: PdfModel, c: WordsChange): Promise<string | null> {
   const drawn = new Set(drawnOf(c.pages));
   for (const touched of c.pages) {
-    const { index, boxes, letters } = touched;
+    const { index, boxes, letters, moves } = touched;
     const page = model.pages[index];
     if (!asPlanned(letters, await after.chars(index)))
       return `page ${index + 1} does not read as asked once written`;
-    if (page !== undefined && drawn.has(touched) && !(await sameOutside(before, after, page, index, boxes)))
+    if (page !== undefined && drawn.has(touched) && !(await sameOutside(before, after, page, index, boxes, moves)))
       return `page ${index + 1} would be drawn differently outside its new words`;
   }
   return null;
@@ -119,14 +119,24 @@ export async function changePdfWords(
   if (asked.changed.length + asked.fresh.length + (asked.running?.length ?? 0) === 0) return { k: "nothing", answers: [], printed: [], run: [] };
   const read = await openPdf(file.bytes, o.engine);
   if (!read.ok) return { k: "failed", why: asPackage(read.refusal).detail };
-  const c = await changeWords(doc, model, read.engine, asked, o.fonts).finally(() => read.engine.close());
-  const { answers, printed, run } = c;
-  if (c.changes.length === 0) return { k: "nothing", answers, printed, run };
-  const bytes = await written(doc, model, c);
-  if (bytes === null) return { k: "failed", why: "the file written whole does not read back" };
-  const now = await openWith(bytes, o.engine, carryPdfAnchors(anchors), doc);
-  if (!now.ok) return { k: "failed", why: asPackage(now.refusal).detail };
-  const look = await looked({ bytes: file.bytes, model }, bytes, c, o);
-  if ("why" in look) return { k: "failed", why: look.why };
-  return { k: "written", bytes, anchors: now.state.anchors, answers, printed, run, second: look.second };
+  const change = async (still: boolean): Promise<{ readonly r: PdfWords; readonly moved: boolean }> => {
+    const c = await changeWords(doc, model, read.engine, { ...asked, still }, o.fonts);
+    const { answers, printed, run } = c;
+    const as = (r: PdfWords): { r: PdfWords; moved: boolean } => ({ r, moved: c.pages.some((p) => p.moves.length > 0) });
+    if (c.changes.length === 0) return as({ k: "nothing", answers, printed, run });
+    const bytes = await written(doc, model, c);
+    if (bytes === null) return as({ k: "failed", why: "the file written whole does not read back" });
+    const now = await openWith(bytes, o.engine, carryPdfAnchors(anchors), doc);
+    if (!now.ok) return as({ k: "failed", why: asPackage(now.refusal).detail });
+    const look = await looked({ bytes: file.bytes, model }, bytes, c, o);
+    if ("why" in look) return as({ k: "failed", why: look.why });
+    return as({ k: "written", bytes, anchors: now.state.anchors, answers, printed, run, second: look.second });
+  };
+  try {
+    const { r, moved } = await change(false);
+    // A page that does not take the move of its lines keeps them where they are, and the save its other words.
+    return r.k === "failed" && moved ? (await change(true)).r : r;
+  } finally {
+    read.engine.close();
+  }
 }

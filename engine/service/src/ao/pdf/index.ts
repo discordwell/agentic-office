@@ -33,6 +33,6 @@ export {
 } from "./page-lines.ts";
 export { turnOf } from "./page-turns.ts";
 export { runningSaid } from "./running.ts";
-export { newNow, newRuns, newWhy } from "./new-lines.ts";
+export { asItWas, newNow, newRuns, newWhy } from "./new-lines.ts";
 export { missedSeen, unshownFix, unshownSeen } from "./unshown-words.ts";
 export { pageWordsDiff, wordsEditable, wordsNow, wordsWhy, type FreshLine, type PageWordsDiff, type WordsLine, type WordsProblem } from "./words.ts";

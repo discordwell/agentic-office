@@ -6,6 +6,7 @@ import { placedTokens, type PlacedToken, type Token } from "../fill/decode.ts";
 import { fontFrom, type DrawFont } from "../fill/fonts.ts";
 import { dictOf, nameOf, type ObjectDoc, type PdfValue } from "../objects/index.ts";
 import { at, numbers } from "../read/values.ts";
+import { PathWalk, type PathDrawn } from "./path.ts";
 
 export type Matrix = readonly [number, number, number, number, number, number];
 export const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
@@ -91,6 +92,8 @@ export interface Visitor {
   mark(m: Mark): void;
   /** A path, a shading or an inline image painted, or an XObject drawn that is no form. */
   paint(): void;
+  /** A path painted or set as the clip, whole. */
+  path?(p: PathDrawn): void;
   /** Whether to walk into a form XObject the content draws. */
   enters(): boolean;
 }
@@ -104,9 +107,11 @@ interface Walk {
   saved: TextState[];
   tm: Matrix;
   tlm: Matrix;
+  readonly path: PathWalk;
 }
 
-const PAINT = new Set(["f", "F", "f*", "B", "B*", "b", "b*", "S", "s", "sh", "EI"]);
+const PATHS = new Set(["f", "F", "f*", "B", "B*", "b", "b*", "S", "s"]);
+const PAINT = new Set([...PATHS, "sh", "EI"]);
 /** Form XObjects drawn in one another, past which a file draws itself. */
 const DEEP = 8;
 
@@ -230,6 +235,8 @@ function draw(w: Walk, name: string, where: Placed, depth: number): void {
 }
 
 function operate(w: Walk, op: string, ops: readonly Token[], where: Placed, depth: number): void {
+  const path = w.path.hears(op, ops, where, w.state.ctm, PATHS.has(op));
+  if (path !== null) w.to.path?.(path);
   if (op === "q") w.saved.push(w.state);
   else if (op === "Q") w.state = w.saved.pop() ?? w.state;
   else if (op === "cm" && ops.length === 6)
@@ -276,7 +283,7 @@ export function walkContent(
     mode: 0,
   };
   const fonts = fontsOf(doc, resources);
-  const w: Walk = { doc, to, resources, fonts, state, saved: [], tm: IDENTITY, tlm: IDENTITY };
+  const w: Walk = { doc, to, resources, fonts, state, saved: [], tm: IDENTITY, tlm: IDENTITY, path: new PathWalk() };
   for (const [stream, d] of data.entries())
     if (d instanceof Uint8Array) content(w, d, { stream }, 0);
 }

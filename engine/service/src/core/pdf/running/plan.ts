@@ -1,7 +1,7 @@
 // What a save that puts pages into a file does to the lines that run in its margins: a page put in gets those of the
 // page beside it, with its own number, where it prints none itself; and the numbers of the file's other pages go on. An
 // entry of a contents list whose page has another number now is named, as nothing here changes the page's own text.
-import type { PdfModel } from "../read/index.ts";
+import { tableCells, type PdfModel } from "../read/index.ts";
 import { isPageNumber } from "../read/kinds.ts";
 import { runningLines, type RunLine } from "./lines.ts";
 import { counted, figureAt } from "./numbers.ts";
@@ -32,11 +32,22 @@ export interface StaleEntry {
   readonly says: number;
   readonly is: number;
 }
+/** A page put in, from 1, that a contents list on a page has no entry for. */
+export interface MissingEntry {
+  readonly page: number;
+  readonly of: number;
+  /** Its heading, or null for a page with none yet, and the number the list would give it. */
+  readonly title: string | null;
+  readonly number: number;
+  /** The entry it goes under; null for the first. */
+  readonly under: string | null;
+}
 export interface RunPlan {
   readonly pages: readonly RunPage[];
   /** The pages put in that print a page number of their own, which stays, with it. */
   readonly keeps: readonly { readonly page: number; readonly text: string }[];
   readonly stale: readonly StaleEntry[];
+  readonly missing: readonly MissingEntry[];
 }
 
 /** The page number a page put in prints itself, at its top or foot; null for none. */
@@ -162,17 +173,43 @@ class Pages {
 const ENTRY = /^(.*?\p{L}.*?)[\s.…·_]*[\s.…·_](\d{1,4})$/u;
 const titled = (s: string): string => s.toLowerCase().replace(/[^\p{L}\d]+/gu, " ").trim();
 
-/** The entries of contents lists whose page, the one whose heading they name, has another number now. */
-function staleEntries(model: PdfModel, pages: Pages, own: ReadonlyMap<number, number>): StaleEntry[] {
+/** What a page prints, line by line, a table's rows each as one. */
+function rowsOn(model: PdfModel, k: number): string[] {
+  const page = model.pages[k];
+  if (page === undefined) return [];
+  const text = (n: number): string => page.lines[n]?.text.trim() ?? "";
+  return page.blocks.flatMap((b) => (b.kind === "table" ? tableCells(page.lines, b.lines).map((row) => row.flat().map(text).join(" ")) : b.lines.map(text)));
+}
+
+/** The entries of contents lists, each with the number its page, the one whose heading it names, has now. */
+function entriesOf(model: PdfModel, pages: Pages, own: ReadonlyMap<number, number>): StaleEntry[] {
   const heads = new Map<string, number[]>();
   for (const k of own.keys())
     for (const b of model.pages[k]?.blocks ?? []) if (b.kind === "heading") heads.set(titled(b.text), [...(heads.get(titled(b.text)) ?? []), k]);
   return [...own.keys()].flatMap((k) =>
-    (model.pages[k]?.lines ?? []).flatMap((l) => {
-      const [, title, figure] = ENTRY.exec(l.text.trim()) ?? [];
+    rowsOn(model, k).flatMap((l) => {
+      const [, title, figure] = ENTRY.exec(l) ?? [];
       if (title === undefined || figure === undefined) return [];
       const to = heads.get(titled(title))?.map((i) => pages.moved(i)).find((m) => m.was === Number(figure));
-      return to === undefined || to.is === to.was ? [] : [{ page: k + 1, title: title.trim(), says: to.was, is: to.is }];
+      return to === undefined ? [] : [{ page: k + 1, title: title.trim(), says: to.was, is: to.is }];
+    }),
+  );
+}
+
+/** The fewest entries a contents list has. */
+const LIST = 2;
+/** The pages put in, of those that stand together the first, that the file's contents lists do not name. */
+function missingEntries(model: PdfModel, pages: Pages, listed: readonly ListedNow[], entries: readonly StaleEntry[]): MissingEntry[] {
+  const lists = [...Map.groupBy(entries, (e) => e.page)].filter(([, es]) => es.length >= LIST);
+  const first = listed.flatMap((l, k) => (l.own === null && listed[k - 1]?.own !== null ? [k] : []));
+  return lists.flatMap(([page, es]) =>
+    first.flatMap((k): MissingEntry[] => {
+      const title = model.pages[k]?.blocks.find((b) => b.kind === "heading")?.text.trim() ?? null;
+      const says = rowsOn(model, page - 1).map((l) => titled(ENTRY.exec(l)?.[1] ?? l));
+      if (title !== null && says.includes(titled(title))) return [];
+      const number = pages.numbers[k]?.page ?? k + 1;
+      const under = es.filter((e) => e.is < number).at(-1)?.title ?? null;
+      return [{ page, of: k + 1, title, number, under }];
     }),
   );
 }
@@ -180,7 +217,7 @@ function staleEntries(model: PdfModel, pages: Pages, own: ReadonlyMap<number, nu
 /** `listed`: the file's pages as they are now, in `model`; `before`: how many it had. */
 export function planRunning(model: PdfModel, listed: readonly ListedNow[], before: number): RunPlan {
   const own = new Map(listed.flatMap((l, k) => (l.own === null ? [] : [[k, l.own] as const])));
-  if (own.size === listed.length) return { pages: [], keeps: [], stale: [] };
+  if (own.size === listed.length) return { pages: [], keeps: [], stale: [], missing: [] };
   const lines = runningLines(model, own, before);
   const keeps = listed.flatMap((l, k) => {
     const text = l.own === null && lines.size > 0 ? ownNumber(model, k) : null;
@@ -198,5 +235,6 @@ export function planRunning(model: PdfModel, listed: readonly ListedNow[], befor
     if (from === null) return [];
     return [{ page: k + 1, recounted: [], given: (lines.get(from) ?? []).map((line) => ({ line, from, texts: at.texts(line, k) })) }];
   });
-  return { pages, keeps, stale: staleEntries(model, at, own) };
+  const entries = entriesOf(model, at, own);
+  return { pages, keeps, stale: entries.filter((e) => e.is !== e.says), missing: missingEntries(model, at, listed, entries) };
 }

@@ -2,6 +2,7 @@
 // each character PDFium reads the glyph that draws it. The same letter drawn again at nearly the same place, as a
 // shadow or an outline is, is a further layer of the same words.
 import type { ObjectDoc } from "../objects/index.ts";
+import type { PathDrawn } from "../content/path.ts";
 import { point, times, walkContent, type Mark, type Show } from "../content/walk.ts";
 import { isGenerated, toDisplayPoint, type EngineChar, type PageNode } from "../read/index.ts";
 import { contentStreams } from "../read/pages.ts";
@@ -24,11 +25,13 @@ export interface DrawnPage {
   readonly glyphs: readonly DrawnGlyph[];
   /** The marked-content sequences open around each show operator, the outermost first. */
   readonly marks: ReadonlyMap<Show, readonly Mark[]>;
+  readonly paths: readonly PathDrawn[];
 }
 
 export function drawnPage(doc: ObjectDoc, node: PageNode): DrawnPage {
   const glyphs: DrawnGlyph[] = [];
   const marks = new Map<Show, readonly Mark[]>();
+  const paths: PathDrawn[] = [];
   let open: Mark[] = [];
   walkContent(
     doc,
@@ -36,6 +39,7 @@ export function drawnPage(doc: ObjectDoc, node: PageNode): DrawnPage {
     node.resources,
     {
       paint: () => undefined,
+      path: (p) => paths.push(p),
       enters: () => true,
       mark: (m) => {
         open = m.op === "EMC" ? open.slice(0, -1) : [...open, m];
@@ -53,7 +57,7 @@ export function drawnPage(doc: ObjectDoc, node: PageNode): DrawnPage {
       },
     },
   );
-  return { glyphs, marks };
+  return { glyphs, marks, paths };
 }
 
 /** The most a character's origin stands off the glyph that draws it, in ems: PDFium rounds each width to a unit. */

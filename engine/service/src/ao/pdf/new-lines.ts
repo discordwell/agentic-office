@@ -52,7 +52,7 @@ const formed = (line: string): string =>
     .replace(/^(#+)\s+(\{[^}]*\})\s*/u, "$2 $1 ");
 
 /** A new line read: its words with what it says of itself, or why it is none. */
-export function newLineOf(line: string): Pick<NewLine, "text" | "number" | "heading" | "said"> | { readonly unread: string } {
+export function newLineOf(line: string): Pick<NewLine, "text" | "number" | "heading" | "said" | "cells"> | { readonly unread: string } {
   const all = formed(line);
   const braces = /^\{([^}]*)\}\s*(.*)$/u.exec(all);
   const rest = braces?.[2] ?? all;
@@ -67,16 +67,18 @@ export function newLineOf(line: string): Pick<NewLine, "text" | "number" | "head
   const entry = ENTRY.exec(words);
   const text = entry?.[1] ?? words;
   if (text === "") return { unread: `it has no words: ${FORMS}` };
-  if (text.includes(" | "))
-    return { unread: `ao adds no row of cells, parted by " | ", to a page: write each cell as a line of its own at its place, \`{N% down, N% across} ${short(text.split(" | ")[0] ?? "")}\`` };
-  return { text, number: entry?.[2] ?? null, heading: heading === null ? 0 : heading[0].startsWith("##") ? 2 : 1, said };
+  const cells = words.includes(" | ") ? words.split(" | ").map((c) => c.trim()) : null;
+  const level = heading === null ? 0 : heading[0].startsWith("##") ? 2 : 1;
+  // A row of more cells than two is a table's, whose last figure is no page's number.
+  if (cells !== null && cells.length > 2) return { text: words, number: null, heading: level, said, cells };
+  return { text, number: entry?.[2] ?? null, heading: level, said, cells };
 }
 
 const quoted = (list: readonly string[]): string => list.map((c) => `"${c}"`).join(", ");
 const short = (s: string): string => (s.length <= 60 ? s : `${s.slice(0, 59).trimEnd()}…`);
 
 /** A new line's words as they are written in the page's file. */
-const wordsOf = (l: NewLine): string => `${short(l.text)}${l.number === null ? "" : ` | ${l.number}`}`;
+export const wordsOf = (l: NewLine): string => `${short(l.text)}${l.number === null ? "" : ` | ${l.number}`}`;
 
 /** Why a new line was not printed, and what to write. */
 export function newWhy(r: NewRefusal, l: NewLine): string {
@@ -87,13 +89,20 @@ export function newWhy(r: NewRefusal, l: NewLine): string {
       return `${quoted(r.missing.slice(0, 8))} ${r.missing.length === 1 ? "is a letter that joins or turns with those beside it" : "are letters that join or turn with those beside them"}, which ao does not set on a page: tell the user, or make the page in Word and bring it in with page-order.md`;
     case "where":
       return `the page is a scan, and ao cannot tell its free places from its words: look at the page, and say where the line goes (\`{N% down, N% across} ${wordsOf(l)}\`)`;
+    case "cells":
+      return `the page has no row of ${l.cells?.length ?? 1} cells beside it that it could be set like: write each cell as a line of its own at its place, \`{N% down, N% across} ${short(l.cells?.[0] ?? l.text)}\``;
+    case "there":
+      return r.says === null
+        ? `the page has that line with no number, and no entry with one beside it: write the number at its place, \`{N% down, N% across} ${l.number ?? ""}\``
+        : `the page has that entry already, with ${r.says}: change the number in its line`;
     case "wide":
       return `a word of it is wider than the page's text at ${r.size} pt: write it smaller (\`{${Math.max(4, Math.floor(r.size * 0.7))} pt} ${wordsOf(l)}\`)`;
     case "taken": {
       if (r.on === "foot") return `the page is full: it would stand under the foot of the file's text, ${r.down}% down. Write it on a page of its own (\`new page\` in page-order.md), or the lines over it shorter`;
       const on = r.on === "edge" ? "it would run off the paper" : r.on === "drawing" ? "it would stand on a line or a picture" : `it would stand on "${short(r.on.words)}"`;
       const free = r.free === null ? "and the page has no free place of its size: write it shorter or smaller, or on a page of its own (`new page` in page-order.md)" : `and the page is free for it at ${r.free}% down: write \`{${r.free}% down} ${wordsOf(l)}\``;
-      return `${on} there (${r.down}% down), ${free}`;
+      const room = r.lines === null ? "" : `, and what is under it can go down by ${r.lines === 0 ? "no line" : r.lines === 1 ? "1 line" : `${r.lines} lines`} before it meets the foot of the text or what must stay`;
+      return `${on} there (${r.down}% down)${room}, ${free}`;
     }
   }
 }
@@ -104,9 +113,25 @@ export const newRuns = ({ line, runs }: Ran): string =>
     ? `"${wordsOf(line)}" is on the page already, among the lines that run on every page, as "${short(runs.text)}", so it is not printed twice`
     : `"${wordsOf(line)}" is printed at the ${runs.row === "top" ? "head" : "foot"} of the page, where the other pages have it, in their look`;
 
+/** What became of an entry the page has already. */
+function thereNow(a: Extract<NewAnswer, { readonly rows: unknown }>): string {
+  const [number, link, mark] = [a.lacks?.length !== 0, a.goes?.link === true, a.goes?.bookmark === true];
+  const got = [...(number ? ["its number"] : []), ...(link ? ["its link"] : []), ...(mark ? ["its bookmark"] : [])];
+  const now = got.length === 0 ? "" : `, and has ${[got.slice(0, -1).join(", "), got.at(-1) ?? ""].filter((x) => x !== "").join(" and ")} now, like those beside it`;
+  return `"${wordsOf(a.line)}" is on the page already, so it is not printed twice${now}`;
+}
+/** Whether the page has a new line as it had it, with nothing put in. */
+export const asItWas = (a: Extract<NewAnswer, { readonly rows: unknown }>): boolean =>
+  a.lacks?.length === 0 && a.goes?.link !== true && a.goes?.bookmark !== true;
+
 /** What the page prints now of a new line. */
 export function newNow(a: Extract<NewAnswer, { readonly rows: unknown }>): string {
   const rows = a.rows.length === 1 ? "" : ` on ${a.rows.length} lines`;
   const instead = a.instead.map((x) => `, as ${x.wanted} is not at hand with these letters`);
-  return `"${wordsOf(a.line)}" is printed${rows} ${a.down}% down the page, ${a.size} pt, in ${a.fonts.join(" and ")}${instead[0] ?? ""}`;
+  const under = a.by === 0 ? "" : `, and what stands under it is ${Math.round(a.by)} pt lower`;
+  if (a.lacks !== null) return thereNow(a);
+  const has = [...(a.goes?.link === true ? ["a link"] : []), ...(a.goes?.bookmark === true ? ["a bookmark"] : [])];
+  const goes = has.length === 0 ? "" : `, with ${has.join(" and ")} to its page`;
+  const other = a.goes?.page == null ? "" : `. Its page is ${a.goes.page}, as the other entries count, so write that number there`;
+  return `"${wordsOf(a.line)}" is printed${rows} ${a.down}% down the page, ${Math.round(10 * a.size) / 10} pt, in ${a.fonts.join(" and ")}${instead[0] ?? ""}${goes}${under}${other}`;
 }
