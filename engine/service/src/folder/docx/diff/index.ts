@@ -22,7 +22,7 @@ import { Collect } from "./collect.ts";
 import { repairAnchors } from "./repair.ts";
 import { Places } from "./places.ts";
 import { readPlacements } from "./placements.ts";
-import { ownAsked, ownMade } from "./own-made.ts";
+import { ownAsked, ownMade, ownShown } from "./own-made.ts";
 import { readHandNumbered } from "./hand-numbered.ts";
 import { readLettered } from "./lettered.ts";
 import { listForms, readKinds } from "./relist.ts";
@@ -40,7 +40,7 @@ import { readNoteRefs, readNotes, unreferenced, type NotesRead } from "./new-not
 import { inTyped, nameNotes, type NoteNames } from "./note-names.ts";
 import { readOutlines, type Outlined } from "./outline.ts";
 import { quoteKinds, typeQuotes } from "./quotes.ts";
-import { NOTES_FILE } from "../parse/file.ts";
+import { HEADER_FOOTER_FILE, NOTES_FILE } from "../parse/file.ts";
 import type { TableKeep } from "./table-keep.ts";
 import { closeBreaks } from "./typed-breaks.ts";
 import { walkSeq } from "./walk.ts";
@@ -161,7 +161,9 @@ export function diffFolder(
   const typedLinks = view.links ? checkedLinks(view, names.lines, out) : names.lines;
   const closed = closeBreaks(view, lists ? listForms(view, typedLinks, out.notes) : typedLinks);
   const marks = sw.voice === "ao" && sw.expressible.has("format_runs");
-  const now = marks ? markPassages(view, closed, styles ?? stylesText(base), out.notes) : closed;
+  const read = marks ? markPassages(view, closed, styles ?? stylesText(base), out.notes) : closed;
+  const owning = ownAsked(view, read);
+  const { now, shown } = ownShown(view, read, owning);
   out.notes.push(...names.restored);
   const spaced = base.files.some((f) => f.path === STYLES_FILE && f.writable === true);
   fence(view, now, out, new Set(spaced ? [STYLES_FILE] : []));
@@ -173,7 +175,6 @@ export function diffFolder(
   const elsewhere = heldAtoms(view, now);
   const quotes = sw.voice === "ao" ? quoteKinds(base) : null;
   const places = new Places();
-  const owning = ownAsked(view, now);
   for (const group of view.groups.keys()) {
     // notes.md, editable where a note's words may change, passes on only what a note line can write (notes.ts).
     const into = group === NOTES_FILE ? new Collect(base.files.map((f) => f.path)) : out;
@@ -205,7 +206,7 @@ export function diffFolder(
     if (on !== undefined) for (const at of note.at) places.ride(at, on);
   }
   for (const [at, on] of notes.waits) places.join([at, on]);
-  ownMade(view, out);
+  ownMade(view, out, shown);
   holdSources(view, now, out);
   const looks = spaced ? readStyles(base, styles, out, places) : null;
   out.problems.splice(first, 0, ...(looks?.diff.problems ?? []));

@@ -6,7 +6,7 @@
 // the same save (own-made.ts), is given one with the line's words (made.ts). Even pages that draw no header and
 // footer of their own show the kind every page shows. A word after a line's placement that is no look is refused: a
 // header's or footer's line sets no style, and its section's page numbers restart on the section's line.
-import type { OwnPages } from "@agentic-office/contracts/folder";
+import type { FolderLine, OwnPages } from "@agentic-office/contracts/folder";
 import { HEADER_FOOTER_FILE } from "../parse/file.ts";
 import type { BaseView } from "./base.ts";
 import { tagOf } from "./block.ts";
@@ -17,7 +17,7 @@ import type { Entry, NewPlace, Seq, Sink } from "./seq.ts";
 const PLACE = /^sections? (\d+)(?:, \d+)*$/u;
 
 /** A line's placement, "section 2 · footer", from its first two [ ] words; null when it names none. */
-function placementOf(meta: readonly string[]): string | null {
+export function placementOf(meta: readonly string[]): string | null {
   const [where, kind] = meta;
   return where !== undefined && kind !== undefined && PLACE.test(where)
     ? `${where} · ${kind}`
@@ -41,13 +41,14 @@ const elsewhere = (place: string, last: string): Refusal => ({
   said: `[${place}] names other lines' header or footer: write this line among them, after {${last}}.`,
 });
 
-/** The sections a base line's placement names, from 1, and its kinds, when its story is of `kind`. */
-function sectionsOf(e: Entry, kind: string): number[] {
-  const meta: readonly string[] = e.base?.line.kind === "block" ? e.base.line.meta : [];
+/** The sections a line's placement names, from 1, when its story is of `kind`. */
+export function shownOn(line: FolderLine | undefined, kind: string): number[] {
+  const meta: readonly string[] = line?.kind === "block" ? line.meta : [];
   const [where = "", kinds = ""] = meta;
   if (!PLACE.test(where) || !kinds.split(", ").includes(kind)) return [];
   return (where.match(/\d+/gu) ?? []).map(Number);
 }
+const sectionsOf = (e: Entry, kind: string): number[] => shownOn(e.base?.line, kind);
 
 /**
  * Whether a story of `kind` shows on section `section`: a base line's placement names it there or on a section before,

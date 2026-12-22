@@ -95,6 +95,7 @@ export function planFolder(
       if (c.c === "column" && (columns.get(c.table) ?? 0) > 1) alone.add(ops.length);
       const cells = c.c === "format" && op.op === "set_paragraph" && op.rule !== true && c.cells;
       if (cells) spaced.set(ops.length, cells === "first" ? "spaced" : "spacedLast");
+      if (c.c === "format" && c.first === true) spaced.set(ops.length, "make");
       if (answers(op)) spaced.set(ops.length, "uncomment");
       if (decided.first.has(k)) early.add(ops.length);
       ops.push(op);

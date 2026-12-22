@@ -288,6 +288,8 @@ export type FolderChange =
       readonly cellsAt?: readonly LineAt[];
       /** A table's look: its cells' paragraphs take it before the save's text, or after it (plan/cut.ts "spaced"). */
       readonly cells?: "first" | "last";
+      /** A section's own header or footer is copied before the save's words, which go into the part copied. */
+      readonly first?: true;
       /**
        * The style a styles.md line changes through a paragraph this save gives it (diff/styles.ts), or the one a
        * paragraph has after the save that changes its own look, which it follows where that is taken off (looks.ts).

@@ -54,7 +54,8 @@ export type Cut =
  * follow its own look, since two set_table operations on one table in one batch overlap. The language
  * rewrites runs the batch's links and fills may rewrite too, so it goes after them. A set_section that gives a section
  * its own header or footer goes last: its copy is of the part as the batch's draft has it, so every other edit of the
- * save to that header or footer, the language included, goes before it. Every line takes its new style in one batch
+ * save to that header or footer, the language included, goes before it; but for one whose words the save writes into
+ * the part copied (diff/own-made.ts ownShown), which goes before the text. Every line takes its new style in one batch
  * before the clears, so the core sees the look each paragraph had and decides a new heading's look from all of them
  * (ops/first-look.ts); one that joins, starts or leaves a list takes it in the format batch, since its list change
  * reads its style, but for a heading's, which its list keeps. An insert beside a cell paragraph a new row or table makes names it pending, so it follows the text
