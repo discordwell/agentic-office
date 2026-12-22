@@ -251,8 +251,14 @@ const noForm = (t: string): string =>
     ? "a row line starts with its sheet row, as in `12 | …`, and this one has none: write its row and ` | ` before it"
     : "it is none of this folder's line forms (a cell, a range, a row, a note, a link, an insert, a delete or a sort)");
 
+/** A note's line as the folder has it, from the ways its first words are typed: `B2 note: …`, `comment on B2: …`. */
+const noteTyped = (t: string): string =>
+  t
+    .replace(/^\s*(?:notes?|comments?)(?: (?:on|for|at|in|to))?(?: cell)? ([A-Z]{1,3}\d{1,7})(?= by .*: |: )/iu, "note on $1")
+    .replace(/^\s*(?:cell )?([A-Z]{1,3}\d{1,7}) (?:note|comment): /iu, "note on $1: ");
+
 function parseLine(text: string, line: number): Parsed {
-  const t = text.trimEnd();
+  const t = noteTyped(text.trimEnd());
   if (t.trim() === "") return { kind: "blank", line };
   if (t.startsWith("#")) return { kind: "fact", line, text: t };
   const note = NOTE.exec(t);
