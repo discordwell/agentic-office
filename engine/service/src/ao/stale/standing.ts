@@ -113,6 +113,16 @@ function finderOf(c: Change, before: readonly Place[]): Finder {
   };
 }
 
+/** Whether the work wrote the words on both sides of the old value anew: "Agrees: £480 paid" to "Was £480, which agreed". */
+function saidAnew(was: string, stood: { readonly at: number; readonly text: string }, now: string, at: { readonly at: number; readonly text: string }): boolean {
+  const beside = (text: string, v: { readonly at: number; readonly text: string }): (string | undefined)[] => [
+    text.slice(0, v.at).match(/[\p{L}\p{N}]+/gu)?.at(-1),
+    /[\p{L}\p{N}]+/u.exec(text.slice(v.at + v.text.length))?.[0],
+  ];
+  const [a, b] = [beside(was, stood), beside(now, at)];
+  return a.every((word, k) => word !== b[k]);
+}
+
 const caseLike = (now: string, form: string): string => (form === form.toUpperCase() ? now.toUpperCase() : now);
 
 const holdsNow = (c: Change, p: Place): boolean =>
@@ -206,8 +216,8 @@ export function standingIn(
     const left = [...after, ...others].flatMap((p): Left[] => {
       const was = p.id.startsWith("unseen") ? p : had.get(p.id);
       if (was === undefined || recorded.has(p.id) || p.computed === true) return [];
-      const at = find(p);
-      if (at === null || find(was) === null || holdsNow(c, p)) return [];
+      const [stood, at] = [find(was), find(p)];
+      if (at === null || stood === null || holdsNow(c, p) || saidAnew(was.text, stood, p.text, at)) return [];
       if (BEFORE.test(sentenceAt(p.text, at.at)) || inQuotes(p.text, at.at)) return [];
       return sameThing(c, p, at, rivals) ? [{ place: p, ...at }] : [];
     });

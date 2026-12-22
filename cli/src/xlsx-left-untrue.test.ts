@@ -37,12 +37,12 @@ function yard(words: readonly string[], footer = ""): string {
   );
 }
 
-async function left(file: string, part: string, from: string, to: string): Promise<string[]> {
+async function left(file: string, part: string, from: string, to: string, ...more: readonly (readonly [from: string, to: string])[]): Promise<string[]> {
   await runAo(["open", file], {});
   const path = join(`${file}.ao`, part);
   const text = readFileSync(path, "utf8");
   expect(text).toContain(from);
-  writeFileSync(path, text.replace(from, to));
+  writeFileSync(path, [[from, to] as const, ...more].reduce((t, [a, b]) => t.replace(a, b), text));
   const saved = await runAo(["save", file], {});
   expect(saved.text).toContain("Saved Yard.xlsx");
   return saved.text.split("\n").filter((l) => /still stands in|was the sum of|makes |the record of versions/u.test(l));
@@ -78,6 +78,11 @@ describe("words that quote a workbook's figure", () => {
       '"$14,320", changed to "$13,620" in Clay!B2, still stands in Words!A2 ("Red clay took $14,320 of it."). Write "$13,620" there, unless it means another figure.',
       '"$27,600", changed to "$26,900" in Clay!B7, still stands in the note on Clay!B7 ("Agrees with the book: $27,600 paid by June."), the page header or footer of Words (book.md) ("Clay $27,600 in all Page &P") and Words!A1 ("The yard spent $27,600 on clay."). Write "$26,900" there, unless it means another figure.',
     ]);
+  });
+
+  it("are not named in a note the save wrote anew round the old figure", async () => {
+    const told = ["Agrees with the book: $27,600 paid by June.", "Was $27,600, which agreed with the book; less $700 since."] as const;
+    expect(await left(yard([]), "sheets/Clay.md", "$14,320", "$13,620", told)).toEqual([]);
   });
 
   it("are not named for another cell with the same figure, nor for one a row put in above only moved", async () => {
