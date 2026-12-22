@@ -1,6 +1,7 @@
 // The folder of the shell that runs ao, where that is a document's folder a close removes, or one that is gone
 // already. A shell whose folder is gone fails its next command, and so did ao there: Node.js has no working folder to
 // give it. ao then stands in the nearest folder above it that is still there, and takes each path as the shell names it.
+import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { Said } from "./verbs.ts";
@@ -21,10 +22,14 @@ export function shellsApart(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return { ...env, [APART]: "1" };
 }
 
-/** Every process of this user, and the folder it works in, where the system shows them. */
-const everyFolder = (): string[] => {
-  if (!existsSync("/proc/self/cwd")) return [];
-  return readdirSync("/proc").flatMap((pid) => {
+const PROC = existsSync("/proc/self/cwd");
+
+/** The most processes above ao asked for their folder: a shell, what it runs ao through, and theirs. */
+const ABOVE = 16;
+
+/** Every process of this user, and the folder it works in, as /proc shows them. */
+const everyFolder = (): string[] =>
+  readdirSync("/proc").flatMap((pid) => {
     try {
       return /^\d+$/u.test(pid) ? [readlinkSync(`/proc/${pid}/cwd`)] : [];
     } catch {
@@ -32,37 +37,69 @@ const everyFolder = (): string[] => {
       return [];
     }
   });
-};
 
-/** The most processes above ao asked for their folder: a shell, what it runs ao through, and theirs. */
-const ABOVE = 16;
-
-/**
- * The working folders of ao and, where the system shows them (/proc, on Linux), of the processes that run it: a
- * close given as `(cd .. && ao close file)` runs outside the folder its shell stays in. Where no shell runs ao, those
- * of every process: a client's shell stands beside its ao mcp, not above it.
- */
-function workingFolders(): string[] {
-  if (apart) return everyFolder();
-  const out: string[] = [];
+/** The working folders of the processes that run ao, as /proc shows them. */
+function* foldersAbove(): Generator<string> {
   try {
-    out.push(process.cwd());
     let pid = process.ppid;
     for (let n = 0; n < ABOVE && pid > 1; n++) {
-      out.push(readlinkSync(`/proc/${pid}/cwd`));
+      yield readlinkSync(`/proc/${pid}/cwd`);
       // "4021 (bash) S 4019 …": the name in brackets may hold any sign.
       pid = Number(/^\d+ \(.*\) \S (\d+)/su.exec(readFileSync(`/proc/${pid}/stat`, "utf8"))?.[1]);
     }
   } catch {
-    // No such folder or process, another user's process, or a system with no /proc.
+    // Another user's process, or one that ended.
   }
-  return out;
+}
+
+/** What one of the system's own tools prints, "" where it is not there or takes longer than a close may wait. */
+function told(tool: string, args: readonly string[]): string {
+  const path = ["/usr/sbin", "/usr/bin", "/bin"].map((dir) => join(dir, tool)).find((x) => existsSync(x));
+  if (path === undefined) return "";
+  return spawnSync(path, args, { encoding: "utf8", timeout: 2000, env: { LC_ALL: "C" } }).stdout ?? "";
+}
+
+/**
+ * The same where the system has no /proc (macOS), as ps and lsof tell it: the working folders of every process of this
+ * user, or of those that run ao.
+ */
+export function foldersTold(every: boolean): string[] {
+  const parents = new Map(
+    [...told("ps", ["-axo", "pid=,ppid="]).matchAll(/(\d+) +(\d+)/gu)].map((m) => [Number(m[1]), Number(m[2])]),
+  );
+  const above: number[] = [];
+  for (let pid = process.ppid; pid > 1 && above.length < ABOVE; pid = parents.get(pid) ?? 0) above.push(pid);
+  const whose = every ? ["-u", String(process.getuid?.())] : ["-p", above.join(",")];
+  // "n/Users/x/Caf\xc3\xa9": a byte past ASCII is told by its number.
+  return [...told("lsof", ["-w", "-n", "-a", "-d", "cwd", "-Fn", ...whose]).matchAll(/^n(\/.*)$/gmu)].map((m) =>
+    Buffer.from(
+      (m[1] ?? "").replace(/\\x([0-9a-f]{2})/gu, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16))),
+      "latin1",
+    ).toString(),
+  );
+}
+
+/**
+ * The working folders of ao and of the processes that run it: a close given as `(cd .. && ao close file)` runs outside
+ * the folder its shell stays in. Where no shell runs ao, those of every process: a client's shell stands beside its ao
+ * mcp, not above it.
+ */
+function* workingFolders(): Generator<string> {
+  if (apart) return yield* PROC ? everyFolder() : foldersTold(true);
+  try {
+    yield process.cwd();
+  } catch {
+    // It is gone.
+  }
+  yield* PROC ? foldersAbove() : foldersTold(false);
 }
 
 /** Whether ao, or a shell that runs it, stands inside `dir`. */
 export function shellInside(dir: string): boolean {
-  const real = realpathSync(dir);
-  return workingFolders().some((x) => within(real, x));
+  // By the name on the disk, which is how the system tells a folder, also where a path may be typed in another case.
+  const real = realpathSync.native(dir);
+  for (const at of workingFolders()) if (within(real, at)) return true;
+  return false;
 }
 
 /**
