@@ -1,6 +1,6 @@
 // The look words of a [ ] parted by commas, [12 pt before, 3 pt after], read as they do parted by " · ", on a
 // paragraph, a heading, a cell's paragraph, a table's line and a style's line; a style whose name holds a comma keeps
-// it, and a word that is no look word is refused with how the words are parted.
+// it, and one of a style and look words is refused with how the words are parted.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
@@ -78,11 +78,16 @@ it("a style whose name holds a comma is still named whole", async () => {
   expect(mainXml(file)).toContain('<w:pStyle w:val="Loomnote"/>');
 });
 
-it("a word that is no look word is refused with the sign that parts them, and bold's own form", async () => {
-  const file = await newFile("Loom log.docx", ["[centered, bold] The warp slipped.", "[Subtitle, 12 pt after] The beam held."]);
+it("a style and look words parted by commas are refused with the sign that parts them, bold among them", async () => {
+  const file = await newFile("Loom log.docx", ["[Subtitle, bold] The warp slipped.", "[Subtitle, 12 pt after] The beam held."]);
   const saved = await runAo(["save", file], {});
   expect(saved.exit, saved.text).toBe(1);
-  expect(saved.text).toContain('the document has no paragraph style "centered, bold"');
+  expect(saved.text).toContain('the document has no paragraph style "Subtitle, bold"');
   expect(saved.text).toContain('parted by " · "');
-  expect(saved.text).toMatch(/write instead: (?:\{\w+\} )?\[centered\] The warp slipped\./u);
+  expect(saved.text).toMatch(/write instead: (?:\{\w+\} )?\[Subtitle · bold\] The warp slipped\./u);
+  // Each line as the save says to write it is written.
+  editBody(file, (ls) => ls.map((l) => l.replace("[Subtitle, ", "[Subtitle · ")));
+  const again = await runAo(["save", file], {});
+  expect(again.exit, again.text).toBe(0);
+  expect(paraOf(file, "The warp slipped.")).toMatch(/<w:pStyle w:val="Subtitle"\/>[\s\S]*<w:b\/>/u);
 });

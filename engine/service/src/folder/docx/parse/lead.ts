@@ -35,13 +35,12 @@ export const tableWords = (words: string): string[] =>
   words.split(" · ").flatMap((w) => atCommas(w, isTableLook));
 
 /**
- * A style's name refused that is a style and look words, or look words and bold, typed with commas between, as
- * "Subtitle, 12 pt after": the words a [ ] takes of it, each alone; null for any other name, a font and its size
- * among them, "Georgia, 14 pt".
+ * A style's name refused that is a style and look words typed with commas between, as "Subtitle, 12 pt after": the
+ * words a [ ] takes of it, each alone; null for any other name, a font and its size among them, "Georgia, 14 pt".
  */
 export function styleAtCommas(name: string): string[] | null {
   const parts = name.split(",").map((w) => w.trim());
   const size = parts.findIndex((w) => /^\d+(?:\.\d+)?(?: pt)?$/u.test(w));
   if (parts.length < 2 || !parts.some(isLook) || size > 0) return null;
-  return parts.filter((w) => w !== "" && !/^(?:bold|italic|underlined)$/iu.test(w));
+  return parts.filter((w) => w !== "");
 }

@@ -28,7 +28,7 @@ const FACED =
 function bracketWords(style: string): string {
   const parted = styleAtCommas(style);
   if (parted === null) return FACE_LIKE.test(style) ? FACED : "";
-  return ` A style and look words are parted by " · " in a [ ], as [${parted.join(" · ")}], and bold goes on the words, as **words**.`;
+  return ` A style and look words are parted by " · " in a [ ], as [${parted.join(" · ")}].`;
 }
 // A save that runs found the file as the folder was laid out from it (else ao save refuses whole), so a paragraph or
 // words gone under a line are another change of the same save's doing.
