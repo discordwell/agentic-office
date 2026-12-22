@@ -1,10 +1,12 @@
 // A moved paragraph's own runs: the paragraph's words as the accepted view shows them, in the runs that hold them, each
 // with its properties as they are, so a word keeps a look no line shows, such as capitals or letter spacing. A pending
 // insertion's words are plain runs of it, a pending deletion's stay behind, and so does a pending change of a run's
-// look: the revisions are the old place's. A link goes around its runs as it is, to the address it has in the part.
-import { child, children, type Named, type Piece, type WPara } from "../../wml/index.ts";
-import { elementRange, tokenText } from "../../xml/index.ts";
+// look: the revisions are the old place's. A link goes around its runs as it is, to the address it has in the part. A
+// field goes with its code and its result, a w:fldSimple as the runs of a field, since a change holds none.
+import { attr, child, children, fieldName, type Named, type Piece, type WPara } from "../../wml/index.ts";
+import { elementRange, escapeText, tokenText } from "../../xml/index.ts";
 import { removes } from "../read/shape.ts";
+import { wAt } from "./xml.ts";
 
 /** What a run holds of a paragraph's words. */
 const WORDS = new Set([
@@ -15,6 +17,8 @@ const WORDS = new Set([
   "w:cr",
   "w:noBreakHyphen",
   "w:softHyphen",
+  "w:fldChar",
+  "w:instrText",
 ]);
 const INSERTED = new Set(["w:ins", "w:moveTo"]);
 /** Elements around runs that are no change, kept around them, and their properties. */
@@ -36,14 +40,20 @@ const source = (n: Named, el: number): string => {
 };
 const closing = (n: Named, el: number): string => tokenText(n.t, n.t.pair[el] ?? el);
 
+/** Fields that read the same wherever their paragraph stands, or that a write refreshes (ops/refs.ts): no counter. */
+const MOVING = new Set(["REF", "PAGEREF", "NOTEREF", "DOCPROPERTY", "MERGEFIELD", "DATE"]);
+const movesWithWords = (instr: string): boolean => MOVING.has(fieldName(instr));
+
 /** Whether a piece is words a run holds, or none of the paragraph's: a comment's end, or what a change takes out. */
 function held(p: Piece): boolean {
   if (p.k === "link") return p.children.every(held);
   if (p.k === "mark" || ("revs" in p && removes(p.revs))) return true;
+  if (p.k === "field")
+    return p.box === undefined && p.end >= 0 && movesWithWords(p.instr) && p.result.every(held);
   return (p.k === "text" || p.k === "tab" || p.k === "break") && p.props.vanish !== true;
 }
 
-/** Whether a paragraph's shown words are all text, tabs and line breaks, which its runs alone hold. */
+/** Whether a paragraph's shown words are all text, tabs, line breaks and such fields, which its runs alone hold. */
 export const heldByRuns = (para: WPara): boolean => para.pieces.every(held);
 
 /** A run without its pending look change; "" for one that holds no words. */
@@ -75,6 +85,18 @@ const wrapped = (parts: readonly Part[], wrap: (runs: string) => string): string
   return out.join("");
 };
 
+/** A w:fldSimple as the runs of a field: its code between its begin and separate marks, its result, its end. */
+function asRuns(n: Named, el: number, wrap: (runs: string) => string, marks: boolean): string {
+  const w = wAt(n.t, el);
+  const mark = (type: string): string =>
+    `<${w.el("r")}><${w.el("fldChar")} ${w.el("fldCharType")}="${type}"/></${w.el("r")}>`;
+  const code = escapeText(attr(n, el, "w", "instr") ?? "");
+  const text = `<${w.el("instrText")} xml:space="preserve">${code}</${w.el("instrText")}>`;
+  const instr = `<${w.el("r")}>${text}</${w.el("r")}>`;
+  const result = wrapped(partsIn(n, el, wrap, marks), (runs) => runs);
+  return `${mark("begin")}${instr}${mark("separate")}${result}${mark("end")}`;
+}
+
 function partsIn(n: Named, el: number, wrap: (runs: string) => string, marks: boolean): Part[] {
   return children(n, el).flatMap((c): Part[] => {
     const name = n.name[c] ?? "";
@@ -86,6 +108,7 @@ function partsIn(n: Named, el: number, wrap: (runs: string) => string, marks: bo
       const inner = wrapped(partsIn(n, c, wrap, marks), wrap);
       return inner === "" ? [] : [{ link: `${tokenText(n.t, c)}${inner}${closing(n, c)}` }];
     }
+    if (name === "w:fldSimple") return [{ runs: asRuns(n, c, wrap, marks) }];
     if (!AROUND.has(name)) return [];
     const inner = wrapped(partsIn(n, c, wrap, marks), (runs) => runs);
     const props = children(n, c).filter((x) => AROUND_PROPS.has(n.name[x] ?? ""));

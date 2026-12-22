@@ -2,7 +2,8 @@
 // anchor for it, as "@change.block". A new row's or table's cell paragraph is "@change.rRcC", by its row and grid place
 // in the insert, and a block of an insert after it "@change.rRcC.N". A header or footer's paragraph set_section makes
 // is "@change.0", and a block inserted after it "@change.0.N". The save fills each from the receipt of the op that
-// made the block: the trial's for the trial, the apply's for the apply, so no anchor is guessed.
+// made the block: the trial's for the trial, the apply's for the apply, so no anchor is guessed. The words such an op
+// quotes name a moved paragraph's cross-references by what they show, which its own move can have changed.
 import type { Applied, OpBatch, RowBlock } from "@agentic-office/contracts";
 import type { AnchorId, DocOp, NewBlock } from "@agentic-office/types";
 
@@ -48,6 +49,12 @@ function rowsOf(asked: Applied["asked"][number] | undefined, op: DocOp): RowBloc
   return [(op.blocks[0].cells ?? []).map((_, k) => [a[2 + 2 * k] as AnchorId])];
 }
 
+/** The anchor each new block took, by its pending name, and the text it was made with. */
+export interface Minted {
+  readonly anchors: ReadonlyMap<string, AnchorId>;
+  readonly texts: ReadonlyMap<AnchorId, string>;
+}
+
 /**
  * The anchor each new block took: `ops` are the operations sent, each with the change it came from, in the order of
  * the receipts' asked entries. A change's own insert names its blocks and its cells' paragraphs; an insert after a
@@ -56,9 +63,14 @@ function rowsOf(asked: Applied["asked"][number] | undefined, op: DocOp): RowBloc
 export function mintedOf(
   ops: readonly { readonly op: DocOp; readonly change: number }[],
   receipts: readonly Applied[],
-): Map<string, AnchorId> {
+): Minted {
   const asked = receipts.flatMap((r) => r.asked);
   const out = new Map<string, AnchorId>();
+  const texts = new Map(
+    asked.flatMap((a) =>
+      (a.blocks ?? []).flatMap((b) => ("text" in b ? [[b.anchor, b.text] as const] : [])),
+    ),
+  );
   ops.forEach((x, i) => {
     const op = x.op;
     // A set_section's made paragraphs follow its anchor, in its make order (session/docx/receipt.ts).
@@ -81,11 +93,27 @@ export function mintedOf(
       }),
     );
   });
-  return out;
+  return { anchors: out, texts };
+}
+
+const FIELDS = /⟦field [^⟦⟧]*⟧/gu;
+
+/** A quote of a block with each of its fields showing what it shows in `text`, the block's own now. */
+function asNamed(op: DocOp, text: string | undefined): DocOp {
+  if (op.op !== "replace_text" || text === undefined) return op;
+  const [was, now] = [op.expect.match(FIELDS) ?? [], text.match(FIELDS) ?? []];
+  if (was.length !== now.length) return op;
+  const names = new Map(was.map((x, k) => [x, now[k] ?? x] as const));
+  const shown = (words: string): string => words.replace(FIELDS, (x) => names.get(x) ?? x);
+  return { ...op, expect: shown(op.expect), replace: shown(op.replace) };
 }
 
 /** A batch with each made block's anchor filled in; an anchor not yet made stays as written. */
-export function resolved(batch: OpBatch, minted: ReadonlyMap<string, AnchorId>): OpBatch {
-  const at = (a: AnchorId): AnchorId => minted.get(a) ?? a;
-  return { ...batch, ops: batch.ops.map((op) => (hasPending(op) ? reanchored(op, at) : op)) };
+export function resolved(batch: OpBatch, { anchors, texts }: Minted): OpBatch {
+  const at = (a: AnchorId): AnchorId => anchors.get(a) ?? a;
+  const filled = (op: DocOp): DocOp => {
+    const now = reanchored(op, at);
+    return asNamed(now, "anchor" in now ? texts.get(now.anchor) : undefined);
+  };
+  return { ...batch, ops: batch.ops.map((op) => (hasPending(op) ? filled(op) : op)) };
 }

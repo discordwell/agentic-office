@@ -1,7 +1,10 @@
 // A line moved with its anchor: its paragraph itself goes to the new place, each word in the run it was in
 // (NewBlock.moved), and what the agent changed in the line, its words, look, style and marker, is written on it there,
-// as the edits of a line that stayed. A line whose paragraph holds an object is written as a new line instead.
+// as the edits of a line that stayed. A line whose paragraph holds an object other than a field that goes with it is
+// written as a new line instead.
+import type { InlineToken } from "@agentic-office/contracts";
 import type { FolderNote, FolderProblem } from "@agentic-office/contracts/folder";
+import { atomText } from "@agentic-office/contracts/marks";
 import type { AnchorId, DocOp, NewBlock, SetParagraph } from "@agentic-office/types";
 import type { Anchored, BaseEntry, BaseView } from "./base.ts";
 import { diffBlock, type BlockContext } from "./block.ts";
@@ -11,14 +14,26 @@ import { lookChange } from "./looks.ts";
 import { computes, newTokens } from "./new-text.ts";
 import type { Entry } from "./seq.ts";
 
+/** Fields a moved paragraph takes along (core/revisions/write/own-runs.ts), by the token the line shows. */
+const MOVING = /^⟦field (?:REF|PAGEREF|NOTEREF|DOCPROPERTY|MERGEFIELD|DATE)\b/u;
+
+/** Whether two texts hold the same objects in the same order, each a field that goes with its paragraph. */
+function sameFields(was: readonly InlineToken[], now: readonly InlineToken[]): boolean {
+  const held = (text: readonly InlineToken[]): string[] =>
+    text.flatMap((t) => (t.t === "atom" ? [atomText(t.token)] : []));
+  const old = held(was);
+  return old.every((x) => MOVING.test(x)) && old.join("\n") === held(now).join("\n");
+}
+
 /**
- * Whether the paragraph of `was` itself goes where its line is moved to: its line holds no object, and is no item but
- * where it was one, of the kind the line shows. A line made an item picks its list at its new place, as a new line.
+ * Whether the paragraph of `was` itself goes where its line is moved to: its line holds no object but fields that go
+ * with it, and is no item but where it was one, of the kind the line shows. A line made an item picks its list at its
+ * new place, as a new line.
  */
 export function goesWhole(was: BaseEntry, line: Anchored, kind: Entry["kind"]): boolean {
   const { block, line: old } = was;
   if (old.kind !== "block" || line.kind !== "block" || !("text" in block)) return false;
-  if (old.text.some((t) => t.t === "atom")) return false;
+  if (!sameFields(old.text, line.text)) return false;
   if (line.marker?.m !== "item") return true;
   const had = "list" in block ? kindOfLabel(block.list?.label ?? null) : null;
   return old.marker?.m === "item" && (kind === undefined || had === null || kind === had);

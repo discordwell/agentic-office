@@ -3,7 +3,14 @@
 // replacement of its result (Word tracks a field update too), in every story. The fields whose result needs a layout
 // or a rebuild, a table of contents and page numbers, are counted, not refreshed.
 import type { DocState, OpEffect, ReceiptNote } from "@agentic-office/contracts";
-import type { AnchorId, OpId, PartName, RevisionKey, TurnStamp } from "@agentic-office/types";
+import {
+  ownStamp,
+  type AnchorId,
+  type OpId,
+  type PartName,
+  type RevisionKey,
+  type TurnStamp,
+} from "@agentic-office/types";
 import { bindAnchors } from "../anchors/bind.ts";
 import { replaceParts } from "../opc/index.ts";
 import type { ViewBlock } from "../projection/model.ts";
@@ -11,7 +18,7 @@ import { viewOf } from "../projection/view.ts";
 import { removes } from "../revisions/read/shape.ts";
 import { deletedRun } from "../revisions/write/blocks.ts";
 import { idFloor, RevisionIds } from "../revisions/write/index.ts";
-import { closeRevision, newRun, openRevision, wAt } from "../revisions/write/xml.ts";
+import { closeRevision, newRun, openRevision, reopenTags, wAt } from "../revisions/write/xml.ts";
 import { revisionsOf } from "../revisions/registry/index.ts";
 import {
   attr,
@@ -22,7 +29,7 @@ import {
   type WBlock,
   type WPara,
 } from "../wml/index.ts";
-import { elementRange, spliceXml, TOKEN, type XmlSplice } from "../xml/index.ts";
+import { elementRange, spliceXml, tagName, TOKEN, type XmlSplice } from "../xml/index.ts";
 import { textBetween } from "../contents/fields.ts";
 import { shownNow, type Target } from "./ref-shown.ts";
 
@@ -200,12 +207,16 @@ export function withRefs(
         before: was.get(anchor) ?? "",
         after: now.get(anchor) ?? "",
       });
+  const inserted = w.effect.inserted.map((x) =>
+    anchors.includes(x.anchor) ? { ...x, text: now.get(x.anchor) ?? x.text } : x,
+  );
   const keys = ids.keys;
   const perOp = new Map(w.perOp);
   perOp.set(first, [...(perOp.get(first) ?? []), ...keys]);
   const effect: OpEffect = {
     ...w.effect,
     changed,
+    inserted,
     revisions: [...w.effect.revisions, ...keys],
     parts: [...new Set([...w.effect.parts, ...r.splices.keys()])],
   };
@@ -220,7 +231,20 @@ function parasIn(source: ViewBlock["source"]): readonly WPara[] {
   return source.k === "sdt" ? inside(source.sdt.blocks) : [];
 }
 
-/** A field's result taken out and `text` put in, in the look of the result's first run. */
+/** The elements around run `r` up to the pending addition it stands in, innermost first; none in no addition. */
+function addition(n: Named, r: number): number[] {
+  const chain: number[] = [];
+  for (let a = n.t.parent[r] ?? -1; a >= 0 && n.name[a] !== "w:p"; a = n.t.parent[a] ?? -1) {
+    chain.push(a);
+    if (n.name[a] === "w:ins" || n.name[a] === "w:moveTo") return chain;
+  }
+  return [];
+}
+
+/**
+ * A field's result taken out and `text` put in, in the look of the result's first run. In an insertion of the turn's
+ * own the text takes the result's place; in another addition it goes between the halves of it, since none holds one.
+ */
 function resultSplices(
   n: Named,
   f: Field,
@@ -235,10 +259,20 @@ function resultSplices(
   const rPr = child(n, runs[0] ?? last, "w:rPr");
   const range = rPr < 0 ? null : elementRange(n.t, rPr);
   const props = range === null ? "" : n.t.source.slice(range.from, range.to);
+  const around = addition(n, last);
+  const outer = around.at(-1) ?? -1;
+  const by = (name: string): string | undefined => attr(n, outer, "w", name);
+  if (n.name[outer] === "w:ins" && ownStamp(stamp, by("author"), by("date")))
+    return runs.map((r) => ({
+      ...elementRange(n.t, r),
+      text: r === last ? newRun(w, props, text) : "",
+    }));
+  const shut = around.map((a) => `</${tagName(n.t, a)}>`).join("");
   const ins = `${openRevision(w, "ins", ids, stamp)}${newRun(w, props, text)}${closeRevision(w, "ins")}`;
+  const put = `${shut}${ins}${reopenTags(n.t, around, () => ids.unrecorded())}`;
   return runs.map((r) => ({
     ...elementRange(n.t, r),
-    text: `${deletedRun(n, r, ids, stamp)}${r === last ? ins : ""}`,
+    text: `${deletedRun(n, r, ids, stamp)}${r === last ? put : ""}`,
   }));
 }
 

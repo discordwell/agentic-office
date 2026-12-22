@@ -66,7 +66,9 @@ function hutRules(): string {
 
 /** What each reference of the body shows, in reading order. */
 const refsOf = (file: string): string[] =>
-  bodyLines(file).flatMap((l) => [...l.matchAll(/⟦field REF[^"⟧]*: "([^"]*)"⟧/gu)].map((m) => m[1] ?? ""));
+  bodyLines(file)
+    .filter((l) => !/^\s*↳/u.test(l))
+    .flatMap((l) => [...l.matchAll(/⟦field REF[^"⟧]*: "([^"]*)"⟧/gu)].map((m) => m[1] ?? ""));
 
 async function saved(file: string, edit: (lines: string[]) => string[], ...args: string[]): Promise<string> {
   await runAo(["open", file, ...args], {});
@@ -109,6 +111,56 @@ describe("a save that changes numbers", () => {
     };
     await saved(file, shift, "--track");
     expect(refsOf(file)).toEqual(["4", "4.1(b)", "2 below", "4", "(b)", "2 above"]);
+  });
+
+  for (const [how, words, args] of [
+    ["", "Keys", []],
+    [", its words changed", "On keys", []],
+    [", tracked", "Keys", ["--track"]],
+    [", its words changed, tracked", "On keys", ["--track"]],
+  ] as const)
+    it(`moves a clause that holds a reference, and the reference with it${how}`, async () => {
+      const file = hutRules();
+      const text = await saved(
+        file,
+        (lines) => {
+          const at = lines.findIndex((l) => l.includes("Keys: clause "));
+          const [held = ""] = lines.splice(at, 1);
+          const after = lines.findIndex((l) => l.endsWith("told to the keeper.")) + 1;
+          return lines.toSpliced(after, 0, held.replace("Keys: clause", `${words}: clause`));
+        },
+        ...args,
+      );
+      expect(text).toContain("moved");
+      expect(refsOf(file)).toEqual(["4", "4.1(b)", "3 above", "4", "(b)", "3 above"]);
+      const now = bodyLines(file).find((l) => l.includes(`⟩ ${words}: clause `));
+      expect(now).toContain(`⟨3.2⟩ ${words}: clause ⟦field REF`);
+    });
+
+  it("writes them into a line that an earlier save added, whoever tracked it", async () => {
+    const file = hutRules();
+    const copyOf = (line: string): string => line.replace(/^\{\w+\} /u, "");
+    await saved(
+      file,
+      (lines) => {
+        const at = lines.findIndex((l) => l.includes("Paragraph "));
+        return lines.toSpliced(at + 1, 0, copyOf(lines[at] ?? ""));
+      },
+      "--track",
+    );
+    expect(refsOf(file).slice(-2)).toEqual(["(b)", "3 above"]);
+    await saved(
+      file,
+      (lines) => {
+        const at = lines.findIndex((l) => l.endsWith("Fires"));
+        return lines.toSpliced(at, 0, copyOf(lines[at] ?? "").replace("Fires", "Boots"));
+      },
+      "--track",
+      "--author",
+      "Second Warden",
+    );
+    const all = ["5", "5.1(b)", "4 below", "5", "(b)", "4 above", "(b)", "4 above"];
+    expect(refsOf(file)).toEqual(all);
   });
 
   it("writes them into a footnote's reference too", async () => {

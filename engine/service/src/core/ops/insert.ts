@@ -301,7 +301,9 @@ function newBlocks(
       return refuse({ code: "would_drop_atom", anchor: t.anchor, atoms: missing, how: "added" });
     // A copy's token is the one ⟦…⟧ the text may hold.
     const bare = [...copies.keys()].reduce((x, f) => x.replaceAll(f, " ".repeat(f.length)), text);
-    const markup = markupIn(bare, index, path, false, "", c.literal);
+    // A paragraph moved whole takes its fields along, whose tokens its text shows (movedProblem).
+    const markup =
+      b.moved === true ? null : markupIn(bare, index, path, false, "", c.literal);
     if (markup !== null) return refuse(markup);
     // A block with links is written by the constructs, which copy no field.
     if (copies.size > 0 && op.blocks.some((x) => (x.links?.length ?? 0) > 0))

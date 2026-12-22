@@ -15,9 +15,15 @@ import { spineOf } from "./spine.ts";
 /**
  * Why an insert cannot rebuild this block where the agent moved its line, or null when it can: a paragraph, list item
  * or heading whose line holds no object, carries no hand-set font and is not hidden, nor a link where a save writes
- * none (`links`). Its marks, style, list and links are the new line's, as for any new line.
+ * none (`links`); a paragraph that goes `whole` takes its fields along. Its marks, style, list and links are the new
+ * line's, as for any new line.
  */
-function unmovable(b: ProjectedBlock, line: Anchored, links: boolean): string | null {
+function unmovable(
+  b: ProjectedBlock,
+  line: Anchored,
+  links: boolean,
+  whole: boolean,
+): string | null {
   if (b.kind === "row") return "a row moves only among its own table's rows";
   if (line.kind !== "block" || !("text" in b) || b.inCell !== null) return "it is not a paragraph";
   if (b.kind !== "paragraph" && b.kind !== "list_item" && b.kind !== "heading")
@@ -25,7 +31,8 @@ function unmovable(b: ProjectedBlock, line: Anchored, links: boolean): string | 
   if (b.facts.includes("all_hidden") || line.meta.includes("all hidden"))
     return "a hidden paragraph cannot be written again";
   const atoms = line.text.flatMap((t) => (t.t === "atom" ? [atomText(t.token)] : []));
-  if (atoms.length > 0) return `it holds ${atoms.join(" and ")}, which a new line cannot hold`;
+  if (atoms.length > 0 && !whole)
+    return `it holds ${atoms.join(" and ")}, which a new line cannot hold`;
   if (!links && line.text.some((t) => t.t === "link"))
     return "it holds a link, which a new line cannot hold yet";
   return null;
@@ -47,7 +54,7 @@ export function rebuildable(view: BaseView, e: Entry): string | null {
   if (b === null) return "it is not a paragraph";
   if (losesBookmark(view, e, b))
     return "the document refers to its own bookmarks, and this paragraph would lose the one it holds";
-  return unmovable(b.block, e.line, view.links === true);
+  return unmovable(b.block, e.line, view.links === true, goesWhole(b, e.line, e.kind));
 }
 
 function after(seq: Seq, index: number): string {
@@ -187,17 +194,12 @@ export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
       e.base === null || e.refused ? [] : [[e.base.order, k]],
     )
     .sort((x, y) => x[0] - y[0]);
-  // A line that holds an object, such as a note mark, which no new line can hold: the spine keeps it if it can.
+  // A line that cannot move, such as one that holds a note mark, which no new line can hold: the spine keeps it if it can.
   const fixed = (k: number): boolean => {
     const e = seq.entries[k];
     const b = e?.base?.block;
-    return (
-      b !== undefined &&
-      "text" in b &&
-      b.inCell === null &&
-      e?.line.kind === "block" &&
-      e.line.text.some((t) => t.t === "atom")
-    );
+    const line = b !== undefined && "text" in b && b.inCell === null && e?.line.kind === "block";
+    return line && rebuildable(view, e) !== null;
   };
   const spine = new Set(spineOf(pairs, fixed).map(([, k]) => k));
   const tables = movedTables(seq, spine);
