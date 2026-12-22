@@ -138,12 +138,13 @@ export interface Next {
   readonly head: string;
 }
 
-/** What the next pass writes: the copied slides' other lines, and what the lines of the pieces this one copied, some `whole`, ask; `later`: the files that hold lines of copies to make. */
+/** What the next pass writes: the copied slides' other lines, and what the lines of the pieces this one copied, some `whole`, ask; `later`: the files that hold lines of copies to make; `ahead`: those with cards typed above the first of their row. */
 export function nextOf(
   onto: CopiedOnto,
   pieces: ReadonlySet<string>,
   whole: ReadonlySet<string> = new Set(),
   later: ReadonlySet<string> = new Set(),
+  ahead: ReadonlySet<string> = new Set(),
 ): Next | null {
   const slides = new Set(onto.texts.keys());
   const heads = [
@@ -151,7 +152,8 @@ export function nextOf(
     ...(pieces.size === 0 ? [] : ["what the lines of the pieces it copied ask besides their words"]),
     ...(later.size === 0 ? [] : ["the lines that waited for a slide, a piece or a layout to be there"]),
     ...(whole.size === 0 ? [] : ["what the lines of the pieces it copied whole change on them"]),
+    ...(ahead.size === 0 ? [] : ["the places of the cards typed above the first of their row"]),
   ];
   if (heads.length === 0) return null;
-  return { files: new Set([...slides, ...pieces, ...whole, ...later]), slides, head: `Then ${heads.join(", and ")}:` };
+  return { files: new Set([...slides, ...pieces, ...whole, ...later, ...ahead]), slides, head: `Then ${heads.join(", and ")}:` };
 }

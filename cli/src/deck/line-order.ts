@@ -62,10 +62,16 @@ const along = (axis: "x" | "y") => {
 const inPlaces = (ps: readonly PieceNode[]): boolean =>
   (["x", "y"] as const).some((axis) => [...ps].sort(along(axis)).every((p, i) => p === ps[i]));
 
+/** Whether `m` and its like stand in the order of their lines, each in a row, so that a line moved among theirs moves its card. */
+export function standInPlaces(members: readonly PieceNode[], m: PieceNode): boolean {
+  const cards = alikeTo(members, m);
+  return inPlaces(cards) && cards.every((x) => rowOf(members, x).length > 0);
+}
+
 /** The box each card of `m`'s row or grid takes from the place of its lines; none where they stay, or one is typed anew. */
 function placesOf(m: PieceNode, base: readonly PieceNode[], now: readonly PieceNode[]): (readonly [string, InchBox])[] {
   const cards = alikeTo(base, m);
-  if (!inPlaces(cards) || cards.some((x) => rowOf(base, x).length === 0)) return [];
+  if (!standInPlaces(base, m)) return [];
   const pairs = now.flatMap((n) => {
     const b = cards.find((x) => x.anchor === n.anchor);
     return b === undefined ? [] : [{ n, b }];

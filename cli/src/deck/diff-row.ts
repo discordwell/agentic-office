@@ -19,6 +19,7 @@ import { aNamed } from "./kinds.ts";
 import { noColon } from "./last-words.ts";
 import { isFact } from "./facts.ts";
 import { pieceKey } from "./new-piece.ts";
+import { standInPlaces } from "./line-order.ts";
 import { ownFacts, ownLook } from "./own-look.ts";
 import { boxText } from "./refits.ts";
 import { rowChange, rowOf, sent, sideBySide, type RowCtx, type Run } from "./row-runs.ts";
@@ -130,19 +131,18 @@ function boxedCopy(
 }
 
 /**
- * The member a new line's piece is a copy of: the one above it, or with no box the nearest above of the kind it names,
- * and for a line of words alone the nearest that holds some, where a row's arrows are listed after its cards.
+ * The member a new line's piece is a copy of: the one above it, or with no box of its own the nearest above of the kind
+ * it names, and for a line of words alone the nearest that holds some, where a row's arrows are listed after its cards;
+ * `ahead`: with none above, the first of the row it is typed at the head of.
  */
-function modelOf(members: readonly PieceNode[], x: Card): PieceNode | undefined {
+function modelOf(members: readonly PieceNode[], x: Card): { readonly of: PieceNode | undefined; readonly ahead: boolean } {
   const above = members.filter((m) => m.anchor !== null && m.line < x.line);
-  const like = x.head.box === null ? above.findLast((m) => (x.kind === null ? holdsWords(m) : pieceName(m.label) === x.kind)) : undefined;
-  return like ?? above.at(-1);
-}
-
-/** The first member with words, by anchor, where it starts a row of its like as the save places its members; else null. */
-function firstOfRow(members: readonly PieceNode[]): string | null {
-  const first = members.find((m) => m.anchor !== null && holdsWords(m));
-  return first !== undefined && rowOf(members, first)[0] === first ? first.anchor : null;
+  if (ownBox(x.head, members) !== null) return { of: above.at(-1), ahead: false };
+  const like = (m: PieceNode): boolean => m.anchor !== null && (x.kind === null ? holdsWords(m) : pieceName(m.label) === x.kind);
+  const over = above.findLast(like);
+  const first = over === undefined ? members.find(like) : undefined;
+  if (first !== undefined && rowOf(members, first)[0] === first && standInPlaces(members, first)) return { of: first, ahead: true };
+  return { of: over ?? above.at(-1), ahead: false };
 }
 
 /** The group with each member the save moves at its new place, as a row takes its new pieces after the moves. */
@@ -169,7 +169,7 @@ export function rowAdds(c: RowCtx, was: PieceNode, now: PieceNode, problems: Pro
     });
   for (const x of cards) {
     const at = { file: c.file, line: x.line, lines: x.lines };
-    const above = modelOf(now.members, x);
+    const { of: above, ahead } = modelOf(now.members, x);
     const why = notUnder(x) ?? wordless(x, above);
     if (why !== null) {
       problems.push({ at, why });
@@ -178,14 +178,6 @@ export function rowAdds(c: RowCtx, was: PieceNode, now: PieceNode, problems: Pro
     const own = ownBox(x.head, now.members);
     if (own !== null) {
       copies.push(...boxedCopy(c, now, above, x, own, problems));
-      continue;
-    }
-    const first = above === undefined ? firstOfRow(now.members) : null;
-    if (first !== null) {
-      problems.push({
-        at,
-        why: `a new card goes in after the one above its line, and no card stands above this one: write it under the lines of {${first}}, save, then move its lines before that card's and save again`,
-      });
       continue;
     }
     const model = base.members.find((m) => m.anchor === above?.anchor);
@@ -201,7 +193,7 @@ export function rowAdds(c: RowCtx, was: PieceNode, now: PieceNode, problems: Pro
     if (look === null) continue;
     const key = row.map((m) => m.anchor ?? "").join(",");
     const run = runs.get(key) ?? { row, cards: [] };
-    run.cards.push({ x, after: above?.anchor ?? "", look });
+    run.cards.push({ x, after: above?.anchor ?? "", ahead, look });
     runs.set(key, run);
   }
   const adds = sideBySide([...runs.values()]).flatMap((side) => rowChange(c, base, side, problems));

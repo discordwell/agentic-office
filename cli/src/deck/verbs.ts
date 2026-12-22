@@ -72,6 +72,7 @@ import { clearDrawings } from "./look-at.ts";
 import { wholeLines } from "./whole-lines.ts";
 import { withMadeDrawings } from "./made-drawing.ts";
 import { withMadeTables } from "./made-table.ts";
+import { cardsAhead } from "./cards-ahead.ts";
 import { withMadeSizes } from "./made-size.ts";
 import { cutFrom } from "./repeats.ts";
 import type { Sent } from "./send.ts";
@@ -301,7 +302,8 @@ async function saved(
     );
     const copied = copyLines(agent, base, layout, done, kept);
     const laid = wholeLines(agent, base, layout, done, new Map([...kept, ...copied.texts]));
-    writeLayout(p, layout, new Map([...kept, ...copied.texts, ...laid.texts]));
+    const first = cardsAhead(base, layout, done, new Map([...kept, ...copied.texts, ...laid.texts]));
+    writeLayout(p, layout, new Map([...kept, ...copied.texts, ...laid.texts, ...first.texts]));
     // A slide the save was asked to change keeps no older drawing: the save draws it below, or nothing does.
     clearDrawings(
       `${p.file}.pages`,
@@ -332,7 +334,7 @@ async function saved(
     const untold = prev?.untold;
     const ink: InkBefore = (slide) => (untold?.has(slide) === true ? untold.get(slide) : base.ink[slide]);
     const next = new Set([...later, ...diff.problems.filter((q) => onto.answered.has(q.at.file))]);
-    const textOf = (f: string): string | undefined => laid.texts.get(f) ?? copied.texts.get(f) ?? kept.get(f) ?? layout.files.get(f)?.text;
+    const textOf = (f: string): string | undefined => first.texts.get(f) ?? laid.texts.get(f) ?? copied.texts.get(f) ?? kept.get(f) ?? layout.files.get(f)?.text;
     const cuts = cutLater(done.refused, diff.problems, next, { base: layout.base, textOf });
     const waiting = laterLines({ base, now: layout.base, agent, fileOf: (q) => fileOf(filled(q))[0], textOf }, later);
     layCuts(p, new Map([...cuts.texts, ...waiting]));
@@ -394,7 +396,7 @@ async function saved(
       exit: unmapped.length > 0 ? 1 : receipt.exit,
       text,
       drawn: drawn.drawn,
-      again: nextOf(onto, copied.again, laid.again, new Set([...[...filling].flatMap(fileOf), ...cuts.texts.keys()])),
+      again: nextOf(onto, copied.again, laid.again, new Set([...[...filling].flatMap(fileOf), ...cuts.texts.keys()]), first.again),
       open: [...stillOpen(last, receipt.flagged, lostIn(base, mine, layout.base)), ...untitledLine(layout, fresh)],
       fresh,
       left: deckLeft(last, layout.base),

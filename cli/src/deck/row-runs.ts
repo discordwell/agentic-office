@@ -47,8 +47,8 @@ export const sent = (texts: readonly string[]): string | readonly string[] =>
 /** New lines of one row of members, each with the member it stands after. */
 export interface Run {
   readonly row: readonly PieceNode[];
-  /** Each new line, the member it stands after, and what it gives of its look, set once its piece is made. */
-  readonly cards: { readonly x: Card; readonly after: string; readonly look: readonly Change[] }[];
+  /** Each new line, the member it stands after, or above where it is typed ahead of the row's first, and what it gives of its look, set once its piece is made. */
+  readonly cards: { readonly x: Card; readonly after: string; readonly ahead: boolean; readonly look: readonly Change[] }[];
 }
 
 /** How far apart two places the folder prints may be and still be one, in inches. */
@@ -194,7 +194,11 @@ export function rowChange(
     [a, ...row],
     c.slide,
   );
-  const laid = { ...add, lays: [main, ...beside].flatMap((r) => r.row.map((m) => m.anchor ?? "")) };
+  const ahead = [main, ...beside].flatMap((r) => {
+    const typed = r.cards.filter((x) => x.ahead);
+    return typed[0] === undefined ? [] : [{ first: typed[0].after, n: typed.length }];
+  });
+  const laid = { ...add, ...(ahead.length === 0 ? {} : { ahead }), lays: [main, ...beside].flatMap((r) => r.row.map((m) => m.anchor ?? "")) };
   // A line of words alone names no piece whose line they are.
   return only === undefined || only.x.kind === null ? [laid] : [{ ...laid, makes: pieceKey(c.file, only.x.line) }, ...only.look];
 }
