@@ -8,6 +8,7 @@ import { aoPorts } from "../ports.ts";
 import { foundBy, once, type Finder, type Part, type PdfLook } from "./parts.ts";
 import { setOverPage } from "./pdf-notes.ts";
 import { pagesAskew } from "./pdf-pages.ts";
+import { lostSigns } from "./pdf-signs.ts";
 import { undrawnTicks } from "./pdf-ticks.ts";
 import { unopened } from "./say.ts";
 
@@ -31,6 +32,7 @@ const FINDERS: readonly Finder<PdfLook>[] = [
   undrawnTicks,
   pagesAskew,
   setOverPage,
+  lostSigns,
 ];
 
 /** The parts of a PDF's check. `old`: the PDF as it was, null where none is known. */

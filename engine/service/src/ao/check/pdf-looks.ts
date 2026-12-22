@@ -52,7 +52,7 @@ export function fillsBox(ops: string, box: readonly number[], clear: (state: str
   return false;
 }
 
-interface Look {
+export interface Look {
   readonly data: Uint8Array;
   readonly resources: PdfValue | null;
   readonly box: readonly number[];
@@ -61,7 +61,7 @@ interface Look {
 }
 
 /** An annotation's normal look: one stream, or the one its state names; null for none. */
-function lookOf(doc: ObjectDoc, annot: ObjRef): Look | null {
+export function lookOf(doc: ObjectDoc, annot: ObjRef): Look | null {
   const n = dictOf(at(doc, pdfRef(annot), "AP"))?.get("N") ?? null;
   const ref = refOf(resolve(doc, n)?.t === "dict" ? (dictOf(resolve(doc, n))?.get(nameOf(at(doc, pdfRef(annot), "AS")) ?? "") ?? null) : n);
   const data = ref === null ? null : doc.decoded(ref);
