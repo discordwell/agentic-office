@@ -69,10 +69,13 @@ export function splitTables(
     const place = placeOf(before, flags[k] ?? [], words);
     if (place === null || place.over < GAP) return [];
     if (place.ends - place.over + downTo(page, words) > 1) return [];
+    // Rows with no words are found on neither page.
+    const blank = rows.slice(-over).some((r) => lines.every((l) => l.anchor !== r || l.draws.words.length === 0));
+    const rest = blank ? "end" : over === 1 ? "last row" : `last ${over} rows`;
     return [
       {
         next: k + 1,
-        said: `page ${before.page}: the table {${table}} starts near its foot and splits, its last ${over === 1 ? "row" : `${over} rows`} on page ${page.page}: [kept on one page] on its ⟦table⟧ line keeps it whole${alongWith(lines, own, prev?.first ?? 0)}.`,
+        said: `page ${before.page}: the table {${table}} starts near its foot and splits, its ${rest} on page ${page.page}: [kept on one page] on its ⟦table⟧ line keeps it whole${alongWith(lines, own, prev?.first ?? 0)}.`,
       },
     ];
   });
