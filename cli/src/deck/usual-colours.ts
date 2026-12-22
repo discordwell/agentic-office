@@ -3,10 +3,10 @@
 // usual ones: its own fill taken off, or the usual one where the usual colours stand on a piece's own, and its words
 // in the usual colour where that reads on what is then behind them, else in a colour that does. A piece with neither,
 // as a title in its layout's colours, asks nothing: a line typed again without its colours leaves its look as it is.
+import { colourOf } from "@agentic-office/service/ao/deck";
 import { contrast } from "@agentic-office/service/core/checks";
 import { drawColor, type ColorContext, type PieceModel } from "@agentic-office/service/core/pml";
 import { shownOf, type WordsOn } from "./behind.ts";
-import { colourOf } from "./diff-colours.ts";
 
 /** `own`: most of the pieces that have them have what the words are on as a fill of their own. */
 export interface Usual {

@@ -7,22 +7,23 @@
 // and legend options write, its titles, gridlines and labels beside them (diff-chart-dress.ts). A new slide size leaves a chart's text at its size: only this
 // line sets it.
 import {
+  type ChartNode,
+  colourOf,
   endsOf,
   LEGEND_WORDS,
   legendWords,
+  type PieceNode,
   placesAsked,
   plainOf,
-  STACK_LINES,
-  type ChartNode,
-  type PieceNode,
   type SeriesNode,
+  STACK_LINES,
 } from "@agentic-office/service/ao/deck";
 import { CHART_SIZE_PARTS } from "@agentic-office/contracts/deck";
 import type { ChartKind, ChartSeriesPlace } from "@agentic-office/types";
 import { coloursLeft, seriesPairs } from "./chart-series.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { dressAsks } from "./diff-chart-dress.ts";
-import { colourOf, noColour } from "./diff-colours.ts";
+import { noColour } from "./diff-colours.ts";
 
 interface ChartCtx {
   readonly file: string;

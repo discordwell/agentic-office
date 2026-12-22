@@ -1,9 +1,8 @@
 // The lines of a table's cells, as its line writes them (ao/deck cell-lines.ts): `lines 1 pt 808080` on every side of
 // every cell, the same ` between rows` alone, or `no lines`; one taken off gives the table back the lines of its style.
 // A new table's are set once its add has made it.
-import { isLines, linesAsked, linesText, type LinesAsked, type PieceNode } from "@agentic-office/service/ao/deck";
+import { colourOf, isLines, linesAsked, type LinesAsked, linesText, type PieceNode } from "@agentic-office/service/ao/deck";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
-import { colourOf } from "./diff-colours.ts";
 import { nameToken, pieceToken, type NewPieceAt } from "./new-piece.ts";
 import { lostFact } from "./own-looks.ts";
 

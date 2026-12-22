@@ -1,14 +1,13 @@
 // A slide's background on its file's first line: `background 0C2340`, its own, as a colour, a gradient by its colours or
 // a picture by its name in the deck's file; or `… from its layout`, where that is not the master's. A save makes a
 // colour or a picture typed there the slide's own, and takes the slide's own off where the words are deleted.
-import { backgroundIn, type Background, type HeadNode } from "@agentic-office/service/ao/deck";
+import { type Background, backgroundIn, colourOf, type HeadNode } from "@agentic-office/service/ao/deck";
 import { relationshipsOf } from "@agentic-office/service/core";
-import { drawColor, layoutOf, masterOf, PRESET_COLORS, type ColorContext, type DeckModel, type SlideModel } from "@agentic-office/service/core/pml";
+import { drawColor, layoutOf, masterOf, type ColorContext, type DeckModel, type SlideModel } from "@agentic-office/service/core/pml";
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { nameOf } from "./behind.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
-import { colourOf } from "./diff-colours.ts";
 
 const FROM_LAYOUT = " from its layout";
 const MEDIA = /^picture (\S+)$/u;
@@ -61,7 +60,7 @@ export function groundAsked(typed: string | null, media: (name: string) => boole
   const words = (typed ?? "none").trim();
   if (words.endsWith(FROM_LAYOUT) || /^none$/iu.test(words)) return { ground: null, says: "taken off, so that its layout's shows" };
   const bare = words.replace(/^(?:fill|colou?r)[: ] ?/iu, "");
-  const color = colourOf(bare) ?? PRESET_COLORS.get(bare.toLowerCase()) ?? null;
+  const color = colourOf(bare);
   if (color !== null) return { ground: { color }, says: `set to ${color}` };
   const held = MEDIA.exec(words)?.[1];
   if (held !== undefined && media(held)) return { ground: { media: held }, says: `set to the deck's picture ${held}` };

@@ -6,9 +6,8 @@
 // add (addedColours, diff-table.ts); one of a row moved here from another table that the line names by its anchor is set
 // where it is, before the move, which keeps its cells' looks; a cell of a row moved out or deleted takes its colour with
 // it, so its entry's going asks for nothing.
-import { plainOf, type PieceNode } from "@agentic-office/service/ao/deck";
+import { colourOf, type PieceNode, plainOf } from "@agentic-office/service/ao/deck";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
-import { colourOf } from "./diff-colours.ts";
 import type { CellBase } from "./diff-table.ts";
 import { ALL, isNamed, numbered, rowIn, rowsNow, type Entries, type TableSides } from "./table-entries.ts";
 

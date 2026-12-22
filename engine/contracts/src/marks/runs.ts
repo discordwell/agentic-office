@@ -18,7 +18,8 @@ const better = (a: Parted, b: Parted | null): boolean =>
 /**
  * The look words `typed` runs together, the most that `read` reads it as, a word that joins two left out; null where some
  * part of it is none, as in a style's name. `read`: the look words that a part says, null for a part that says none.
- * `stray`: a word of none stays, a part of its own, where it stands among as many look words as such words or more.
+ * `stray`: a word of none stays, a part of its own, where it stands among as many look words as such words or more and
+ * no figure stands after it.
  */
 export function runTogether(
   typed: string,
@@ -40,7 +41,8 @@ export function runTogether(
       const whole = said === null ? null : { said: [...said, ...after.said], stray: after.stray };
       if (whole !== null && better(whole, best)) best = whole;
     }
-    if (best === null && stray && next !== null)
+    // A figure after a word of none is that word's, "glow 3 pt", and says nothing of the words' size.
+    if (best === null && stray && next !== null && !/^\d/u.test(words[k + 1] ?? ""))
       best = { said: [(words[k] ?? "").replace(/[,;]$/u, ""), ...next.said], stray: next.stray + 1 };
     from[k] = best;
   }

@@ -17,4 +17,9 @@ const COLOURS: Readonly<Record<string, string>> = {
   gray: "808080",
   "dark gray": "404040",
 };
+/** Those names as a pattern, `light blue` before `blue`, gray with an e too. */
+export const COLOUR_NAMES: string = Object.keys(COLOURS)
+  .toSorted((a, b) => b.length - a.length)
+  .join("|")
+  .replaceAll("gray", "gr[ae]y");
 export const colourNamed = (name: string): string | undefined => COLOURS[name.toLowerCase().replace("grey", "gray")];

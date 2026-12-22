@@ -3,8 +3,7 @@
 // number counts the rows as the lines under the line stand once the save is done, those it adds with the rest and those
 // it deletes left out, so the base's entries are put in the same numbers to say which the line changes. A line whose
 // entries stand as they were, those of rows gone aside, with none beside them but a new row's, asks for that one alone.
-import type { PieceNode, RowNode } from "@agentic-office/service/ao/deck";
-import { colourOf } from "./diff-colours.ts";
+import { colourOf, type PieceNode, type RowNode } from "@agentic-office/service/ao/deck";
 
 const ENTRY = /^(row \d+|\{[a-z0-9]+\}|all) (.+)$/u;
 /** The entry of every cell no other one names. */

@@ -5,7 +5,7 @@
 // for the usual colours deck.md names in place of the piece's own, and nothing of a piece that has none
 // (usual-colours.ts); a line typed again without it changes no colours. A theme change leaves a typed-in colour as it
 // is: only this line sets one.
-import type { PieceNode } from "@agentic-office/service/ao/deck";
+import { colourOf, type PieceNode } from "@agentic-office/service/ao/deck";
 import { change, q, sameBox, type At, type Change, type Problem } from "./change.ts";
 import { PARA_KEYS, PARA_LOOKS } from "./para-looks.ts";
 import type { UsualBack } from "./usual-colours.ts";
@@ -24,14 +24,6 @@ export function fillNamed(facts: readonly string[]): string | undefined {
   const m = facts.map((f) => FILL.exec(f)).find((x) => x !== null);
   return m === undefined ? undefined : (m[1] ?? "none");
 }
-const COLOUR = /^(?:#?([0-9A-Fa-f]{6})|(dk1|lt1|dk2|lt2|tx1|tx2|bg1|bg2|accent[1-6]))$/u;
-
-/** A colour as a save sends it: hex upper case, or the theme colour's name; null for any other text. */
-export function colourOf(text: string): string | null {
-  const m = COLOUR.exec(text.trim());
-  return m === null ? null : (m[1]?.toUpperCase() ?? m[2] ?? null);
-}
-
 /** What a line says is behind words where that is a picture: its name, with its colour there where that is read. */
 const GROUND = /^(?:a|the|its) .*?(?:\(([0-9A-F]{6}) there\))?$/u;
 

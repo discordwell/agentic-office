@@ -96,7 +96,7 @@ export { POINTS_IN } from "./length.ts";
 export { numberSize, numberWord } from "./number-look.ts";
 export { HEIGHT_FORMS, heightOf, heightWord } from "./row-height.ts";
 export { runTogether } from "./runs.ts";
-export { colourNamed } from "./colour-names.ts";
+export { COLOUR_NAMES, colourNamed } from "./colour-names.ts";
 export { OFFICE_FACES } from "./office-faces.ts";
 export {
   faceIn,

@@ -3,6 +3,7 @@
 // line, which are the marks of its words, `**words**`.
 import { runTogether } from "@agentic-office/contracts/marks";
 import { anchoredMeant } from "./anchored.ts";
+import { colourOf, edgeBare, factMeant } from "./fact-words.ts";
 import type { ParaNode } from "./tree.ts";
 
 const N = String.raw`\d+(?:\.\d+)?`;
@@ -17,22 +18,14 @@ const WHOLE: readonly RegExp[] = [
   fact(`outline ${N} pt (?:${COLOUR})`),
   fact(String.raw`link https?://\S+`),
 ];
+/** The colours of words that have several, as a line shows them: one fact, its commas its own. */
+const SEVERAL = fact(`words (?:${COLOUR})(?:, (?:${COLOUR}))+(?: on .+)?`);
 const FONT = /^font (?:\p{Lu}[\p{L}\d]*)(?: \p{Lu}[\p{L}\d]*)*$/u;
-/** The same facts in other words, each with the fact it is. */
-const ALSO: readonly (readonly [RegExp, (m: RegExpExecArray) => string])[] = [
-  [fact(`(?:(?:font |text )?size |text )(${N})(?: ?pt)?|(${N}) ?pt`), (m) => `text ${m[1] ?? m[2] ?? ""} pt`],
-  [fact(`(?:(?:text|font|words) )?colou?r (${COLOUR})`), (m) => `words ${m[1] ?? ""}`],
-  [fact(`(?:line|border|outline) (${COLOUR}) (${N}) ?pt`), (m) => `outline ${m[2] ?? ""} pt ${m[1] ?? ""}`],
-  [fact(`(?:line|border) (${N}) ?pt (${COLOUR})`), (m) => `outline ${m[1] ?? ""} pt ${m[2] ?? ""}`],
-];
 
 function factSaid(part: string): readonly string[] | null {
-  if (FONT.test(part) || anchoredMeant(part) !== null || WHOLE.some((form) => form.test(part))) return [part];
-  for (const [form, is] of ALSO) {
-    const m = form.exec(part);
-    if (m !== null) return [is(m)];
-  }
-  return null;
+  if ((FONT.test(part) && colourOf(part.slice(5)) === null) || anchoredMeant(part) !== null || WHOLE.some((form) => form.test(part))) return [part];
+  const said = edgeBare(part) ? null : factMeant(part);
+  return said === null ? null : [said];
 }
 const BOXED = /^(x \S+ y \S+ w [\d.]+ h [\d.]+),? (?=\S)/u;
 /**
@@ -40,6 +33,9 @@ const BOXED = /^(x \S+ y \S+ w [\d.]+ h [\d.]+),? (?=\S)/u;
  * word of none among them is a part of its own.
  */
 export function factsIn(part: string, stray: boolean): readonly string[] {
+  if (SEVERAL.test(part)) return [part];
+  const whole = edgeBare(part) ? factMeant(part) : null;
+  if (whole !== null) return [whole];
   const box = BOXED.exec(part);
   const facts = runTogether(part.slice(box?.[0].length ?? 0), factSaid, stray);
   return facts === null ? [part] : [...(box === null ? [] : [box[1] ?? ""]), ...facts];

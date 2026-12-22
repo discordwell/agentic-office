@@ -4,8 +4,8 @@
 // of its cell or row, and of any other kind the one the folder did not show; two it did not show stay two, which are
 // refused by name (facts.ts). The words after a line's colon stay.
 import { isAddress } from "@agentic-office/contracts/marks";
-import { anchoredMeant, isLines, outlineAsked, wordsAt } from "@agentic-office/service/ao/deck";
-import { colourOf, fillNamed, INK, namesInk, WORDS_ON } from "./diff-colours.ts";
+import { anchoredMeant, colourOf, isLines, outlineAsked, wordsAt } from "@agentic-office/service/ao/deck";
+import { fillNamed, INK, namesInk, WORDS_ON } from "./diff-colours.ts";
 import { isFact, sameKind } from "./facts.ts";
 import { PARA_LOOKS } from "./para-looks.ts";
 

@@ -34,6 +34,10 @@ describe("facts with no dots between them", () => {
     ["bold size 24", ["· text 24 pt", "**Oysters at low water**"], "bold · text 24 pt"],
     ["centered, 24 pt", ["· text 24 pt", "· centered"], "centered · text 24 pt"],
     ["fill DDEBF7 line 1F4E79 1 pt", ["on DDEBF7"], "fill DDEBF7 · outline 1 pt 1F4E79"],
+    ["yellow fill, dark red text", ["words 8B0000 on FFFF00"], "fill FFFF00 · words 8B0000"],
+    ["align center, background navy, white text", ["· centered", "words lt1 on 000080"], "centered · fill 000080 · words FFFFFF"],
+    ["bold space after 6 pt", ["· 6 pt after", "**Oysters at low water**"], "bold · 6 pt after"],
+    ["Georgia 24 pt", ["· font Georgia", "· text 24 pt"], "font Georgia · text 24 pt"],
     ["color 1F4E79 and italic", ["words 1F4E79 on F4EBDD", "*Oysters at low water*"], "words 1F4E79 · italic"],
   ])("`%s` are each written, and the save says how it read them", async (typed, holds, read) => {
     const { exit, text, line } = await boxWith(typed);
@@ -68,6 +72,13 @@ describe("facts with no dots between them", () => {
     expect(text).toContain('"sparkly" is no fact a save writes');
     expect(line).toContain("DDEBF7");
     expect(line).toContain("**Oysters at low water**");
+  });
+
+  it("a figure after a word that is no fact is that word's, and no size of the words", async () => {
+    const { exit, text, line } = await boxWith("bold glow 3 pt centered");
+    expect(exit).toBe(1);
+    expect(text).toContain("glow 3 pt");
+    expect(line).not.toContain("text 3 pt");
   });
 
   it("are said once, whatever the number of lines", async () => {

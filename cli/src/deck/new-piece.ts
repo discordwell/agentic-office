@@ -1,10 +1,17 @@
 // A new piece's facts its add takes none of, written in the save that makes it: each a follow-up op that names the
 // piece by tokens, which the save puts to the piece's anchor and name once its add has made it (send.ts). The add
 // carries the key its piece is known by, `makes`; each follow-up names that key as the change it goes after.
-import { isAnchored, isOutline, outlineAsked, type InchBox, type PieceNode } from "@agentic-office/service/ao/deck";
+import {
+  colourOf,
+  type InchBox,
+  isAnchored,
+  isOutline,
+  outlineAsked,
+  type PieceNode,
+} from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { noSize, TEXT_SIZE } from "./text-size.ts";
-import { colourOf, fillIn, fillNamed, INK, namesColours, namesInk, noColour, TWO_WORDS, WORDS_ON } from "./diff-colours.ts";
+import { fillIn, fillNamed, INK, namesColours, namesInk, noColour, TWO_WORDS, WORDS_ON } from "./diff-colours.ts";
 import { boxLooks } from "./diff-outline.ts";
 import type { BoxFrame } from "@agentic-office/types";
 import { FONT_KINDS, isMeasured, newFactWhy } from "./facts.ts";

@@ -1,8 +1,7 @@
 // What a connector's line says of how it is drawn, as facts a save writes: `elbow`, `curved` or `straight`, `dashed` or
 // `dotted`, and its `outline 2 pt accent2`, in deck.shapes' own form.
-import { isOutline, outlineAsked, type ArrowName } from "@agentic-office/service/ao/deck";
+import { type ArrowName, colourOf, isOutline, outlineAsked } from "@agentic-office/service/ao/deck";
 import { q } from "./change.ts";
-import { colourOf } from "./diff-colours.ts";
 
 type Said = Readonly<Record<string, unknown>>;
 

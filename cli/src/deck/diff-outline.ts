@@ -2,9 +2,15 @@
 // that shows none, its dashes and arrowheads kept; `no outline` takes it off. A line typed again without the fact keeps it,
 // as the shapes that show one are seen by it alone. Beside it `anchored middle`, where the piece's words stand in its
 // height, kept too on a line typed again without it.
-import { anchoredAsked, isAnchored, isOutline, outlineAsked, type PieceNode } from "@agentic-office/service/ao/deck";
+import {
+  anchoredAsked,
+  colourOf,
+  isAnchored,
+  isOutline,
+  outlineAsked,
+  type PieceNode,
+} from "@agentic-office/service/ao/deck";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
-import { colourOf } from "./diff-colours.ts";
 
 interface Target {
   readonly anchor: string;

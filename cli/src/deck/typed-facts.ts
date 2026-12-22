@@ -4,10 +4,10 @@
 // so; a line's own facts are read once each and after its box (line-facts.ts). Only a whole fact in the form a folder
 // shows is one: a paragraph that merely starts like one, `text 18 pt is too small`, is words. A figure typed on a new
 // slide number's line, `slide number: 9`, is no words either: the number is a field that counts itself.
-import { allPieces, parseSlide, pieceHeadOf, wordsAt } from "@agentic-office/service/ao/deck";
+import { allPieces, colourOf, parseSlide, pieceHeadOf, wordsAt } from "@agentic-office/service/ao/deck";
 import { presetNamed } from "@agentic-office/service/core/pieces";
 import type { Noted } from "./change.ts";
-import { colourOf, fillIn, fillNamed, INK, WORDS_ON } from "./diff-colours.ts";
+import { fillIn, fillNamed, INK, WORDS_ON } from "./diff-colours.ts";
 import { knownOf, type DeckBase } from "./folder.ts";
 import { clausesOf, forCells, isTablesOwn, tidied, uncoloned, withEach } from "./line-facts.ts";
 import { PARA_KEYS, PARA_LOOKS } from "./para-looks.ts";
