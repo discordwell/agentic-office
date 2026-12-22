@@ -70,6 +70,7 @@ const STRUCTURE = new Set([
   "edit_chart",
   "delete_chart",
   "set_notes",
+  "sort_rows",
 ]);
 
 /** The cells of the net change, each once, with what it showed in the base and shows now. */

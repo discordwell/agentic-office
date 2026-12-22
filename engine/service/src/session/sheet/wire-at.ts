@@ -180,6 +180,7 @@ function opInput(m: Mapping, f: Forward, input: Input, op: SheetOp): Input {
     case "edit_chart":
     case "delete_chart":
     case "set_notes":
+    case "sort_rows":
       return input;
   }
 }

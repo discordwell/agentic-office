@@ -7,7 +7,8 @@ import type {
   PrintInput,
   TabItem,
 } from "@agentic-office/contracts";
-import type { Area, ChartLookIn, Expect, NewRule, ValueInput } from "@agentic-office/types";
+import type { Area, ChartLookIn, Expect, NewRule, SortRows, ValueInput } from "@agentic-office/types";
+import type { SortAsked } from "./parse.ts";
 import { typed } from "./text.ts";
 
 export interface From {
@@ -181,7 +182,16 @@ export type SheetEdit =
       /** Its new range names the rows as the save's inserts leave them, so it goes after them (late-rules.ts). */
       readonly late?: true;
       readonly from: From;
-    };
+    }
+  /** A block's rows sorted, its addresses the file's once every other line is written (sort-lines.ts). */
+  | { readonly kind: "sort"; readonly sheet: string; readonly op: SortRows; readonly from: From };
+
+/** A sort line of a sheet's file, which is held against the sheet as the save's other lines leave it. */
+export interface SortLine {
+  readonly sheet: string;
+  readonly ask: SortAsked;
+  readonly from: From;
+}
 
 /** A line the save did not write, with the whole reason and what to write instead. */
 export interface Problem {
@@ -219,6 +229,7 @@ export interface Collected {
   readonly edits: SheetEdit[];
   readonly problems: Problem[];
   readonly notes?: readonly string[];
+  readonly sorts?: readonly SortLine[];
 }
 
 /** What a cell's laid-out text says it holds, as the tools' expect takes it: the value it shows or its formula. */

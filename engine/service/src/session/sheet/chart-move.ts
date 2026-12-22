@@ -1,7 +1,7 @@
-// A chart op's ranges, and a notes op's cells, placed again: the base rule maps them to the current draft
+// A chart op's ranges, a notes op's cells and a sort's rows, placed again: the base rule maps them to the current draft
 // (resolve-call.ts) and a revert's replay through the replayed history (replay.ts), each with its own placer. A
 // chart's number names it on its sheet and is checked by its title when the op applies, so it is not mapped.
-import type { CellAt, ChartOp, ChartSeriesIn, RangeAt, SetNotes } from "@agentic-office/types";
+import type { CellAt, ChartOp, ChartSeriesIn, RangeAt, SetNotes, SortRows } from "@agentic-office/types";
 
 const cellRange = (c: CellAt): RangeAt => ({
   sheet: c.sheet,
@@ -63,4 +63,23 @@ export function notesMoved<E>(
     items.push({ ...i, at: { sheet: p.sheet, row: p.top, col: p.left } });
   }
   return { ...op, items };
+}
+
+/** The sort with its rows and columns placed by `place`; the first failure `place` gives, when one fails. */
+export function sortMoved<E>(
+  op: SortRows,
+  place: (r: RangeAt) => RangeAt | E,
+  failed: (x: RangeAt | E) => x is E,
+): SortRows | E {
+  const { sheet } = op;
+  const [[top, bottom], [left, right]] = [op.rows, op.cols];
+  const box = place({ sheet, top, bottom, left, right });
+  if (failed(box)) return box;
+  const by: SortRows["by"][number][] = [];
+  for (const k of op.by) {
+    const p = place(cellRange({ sheet, row: top, col: k.col }));
+    if (failed(p)) return p;
+    by.push({ ...k, col: p.left });
+  }
+  return { ...op, rows: [box.top, box.bottom], cols: [box.left, box.right], by };
 }

@@ -130,6 +130,16 @@ export type SheetSurfaceFact =
       readonly proof: "bytes_equal";
     }
   | { readonly surface: SheetReceiptSurface; readonly state: "not_proven" };
+/** Where a sort left a block's rows. */
+export interface SortedRows {
+  readonly sheet: SheetKey;
+  readonly first: number;
+  readonly cols: readonly [number, number];
+  /** The row each of the rows from `first` on was before. */
+  readonly from: readonly number[];
+  /** The columns whose formulas read the rows above them, as a running total does: they stay, and work out again. */
+  readonly running: readonly number[];
+}
 /** A structural op's facts: what moved, every reference it rewrote, and every range an insert widened. */
 export interface StructureFact {
   readonly op: OpId;
@@ -139,6 +149,7 @@ export interface StructureFact {
   readonly moved: string;
   /** A sheet made as a copy of another: `facts` say what the copy holds. */
   readonly copied?: true;
+  readonly sorted?: SortedRows;
   readonly rewritten: {
     readonly formulas: number;
     readonly names: number;
@@ -311,6 +322,16 @@ export const StructureFactSchema: Schema<StructureFact> = z.strictObject({
   op: OpIdSchema,
   what: text,
   moved: text,
+  copied: opt(z.literal(true)),
+  sorted: opt(
+    z.strictObject({
+      sheet: SheetKeySchema,
+      first: count,
+      cols: z.tuple([count, count]),
+      from: z.array(count),
+      running: z.array(count),
+    }),
+  ),
   rewritten: z.strictObject({
     formulas: count,
     names: count,
@@ -339,6 +360,7 @@ const OP_KINDS = [
   "edit_chart",
   "delete_chart",
   "set_notes",
+  "sort_rows",
 ] as const;
 export const SheetAppliedSchema: Schema<SheetApplied> = z.strictObject({
   outcome: z.literal("applied"),

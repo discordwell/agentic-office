@@ -2,7 +2,7 @@
 // share: how two cell texts compare, a problem, and the cells a range line covers.
 import { translateFormula } from "../../core/formula/index.ts";
 import { formatA1, parseA1, type Area } from "@agentic-office/types";
-import type { Problem, SheetEdit } from "./edits.ts";
+import type { Problem, SheetEdit, SortLine } from "./edits.ts";
 import type { Parsed } from "./parse.ts";
 import type { RowInsert } from "./past-inserts.ts";
 import { rowKey, type SheetLayout } from "./sheet.ts";
@@ -16,6 +16,7 @@ export interface Ctx {
   readonly problems: Problem[];
   /** What the save does other than the lines say, for the receipt. */
   readonly notes: string[];
+  readonly sorts: SortLine[];
   /** Excel's display of a typed number whose line shows more digits, by address (text.ts roundedOf). */
   readonly rounded: (at: string) => string | null;
   readonly seen: Set<string>;

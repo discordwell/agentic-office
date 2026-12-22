@@ -15,6 +15,7 @@ import {
   type HolderResult,
   type ReferenceHolder,
 } from "../types.ts";
+import { boxField, noteShapes, type NoteShape } from "./note-shapes.ts";
 import { descendantsNamed, keptOn, partSource } from "./xml.ts";
 
 const flat = (c: HolderChange): HolderChange => ({ ...c, grow: null });
@@ -51,10 +52,6 @@ function refs(
   return null;
 }
 
-const FIELD = (name: string): RegExp =>
-  new RegExp(`(<(?:[\\w.-]+:)?${name}>)([^<]*)(</(?:[\\w.-]+:)?${name}>)`, "u");
-const SHAPE = /<((?:[\w.-]+:)?)shape\b(?:[^>"']|"[^"]*"|'[^']*')*>/gu;
-
 /** A 0-based line through the change; null when a delete takes it. */
 const zeroLine = (n: number, c: HolderChange): number | null => {
   const l = shiftLine(n + 1, c);
@@ -78,43 +75,27 @@ function anchorText(text: string, c: HolderChange): string | null {
 }
 
 /** One note shape's splices, or "gone" when a delete takes its cell. */
-function shapeSplices(body: string, from: number, c: HolderChange): XmlSplice[] | "gone" {
-  if (!/ObjectType\s*=\s*["']Note["']/u.test(body)) return [];
+function shapeSplices(shape: NoteShape, c: HolderChange): XmlSplice[] | "gone" {
   const out: XmlSplice[] = [];
-  const field = (name: string, next: (v: string) => string | null): boolean => {
-    const m = FIELD(name).exec(body);
-    if (m === null) return true;
-    const v = next(m[2] ?? "");
-    if (v === null) return false;
-    const at = from + m.index + (m[1] ?? "").length;
-    if (v !== m[2]) out.push({ from: at, to: at + (m[2] ?? "").length, text: v });
-    return true;
-  };
-  const axisField = c.axis === "row" ? "Row" : "Column";
-  const kept = field(axisField, (v) => {
-    const n = zeroLine(Number(v.trim()), c);
-    return n === null ? null : String(n);
-  });
-  if (!kept) return "gone";
-  field("Anchor", (v) => anchorText(v, c) ?? v);
+  const line = boxField(shape, c.axis === "row" ? "Row" : "Column");
+  if (line !== null) {
+    const n = zeroLine(Number(line.value.trim()), c);
+    if (n === null) return "gone";
+    if (String(n) !== line.value) out.push({ from: line.from, to: line.to, text: String(n) });
+  }
+  const box = boxField(shape, "Anchor");
+  const text = box === null ? null : anchorText(box.value, c);
+  if (box !== null && text !== null && text !== box.value) out.push({ from: box.from, to: box.to, text });
   return out;
 }
 
 /** The VML parts that draw the sheet's notes, each shape moved or removed with its note's cell. */
 function vml(book: HolderBook, c: HolderChange, out: EditsBuilder): void {
   for (const p of keptOn(book.model, c.sheet, ["vml"])) {
-    const text = partSource(book.doc, p.part);
-    const splices: XmlSplice[] = [];
-    for (const m of text.matchAll(SHAPE)) {
-      if (m[0].endsWith("/>")) continue;
-      const start = m.index;
-      const close = text.indexOf(`</${m[1] ?? ""}shape>`, start);
-      if (close < 0) continue;
-      const end = close + `</${m[1] ?? ""}shape>`.length;
-      const r = shapeSplices(text.slice(start, end), start, c);
-      if (r === "gone") splices.push({ from: start, to: end, text: "" });
-      else splices.push(...r);
-    }
+    const splices = noteShapes(partSource(book.doc, p.part)).flatMap((shape): XmlSplice[] => {
+      const r = shapeSplices(shape, c);
+      return r === "gone" ? [{ from: shape.from, to: shape.to, text: "" }] : r;
+    });
     out.splice(p.part, ...splices);
   }
 }

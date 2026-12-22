@@ -102,6 +102,8 @@ function normalize(op: SheetOp): unknown[] {
     case "edit_chart":
     case "delete_chart":
       return chartKey(op);
+    case "sort_rows":
+      return [op.op, op.sheet, op.rows, op.cols, op.by.map((k) => [k.col, k.descending])];
     case "set_notes":
       return [op.op, op.sheet, op.items.map((i) => [cell(i.at), i.text, valueOf(i.expect)])];
   }
@@ -389,6 +391,13 @@ export const SheetOpSchema: Schema<SheetOp> = z.discriminatedUnion("op", [
     sheet: SheetKeySchema,
     chart: z.number().int().min(1),
     expect: z.string(),
+  }),
+  z.strictObject({
+    op: z.literal("sort_rows"),
+    sheet: SheetKeySchema,
+    rows: z.tuple([line, line]),
+    cols: z.tuple([line, line]),
+    by: z.array(z.strictObject({ col: line, descending: z.boolean() })).min(1),
   }),
   z.strictObject({
     op: z.literal("set_notes"),

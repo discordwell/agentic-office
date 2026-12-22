@@ -46,6 +46,11 @@ function opTargets(nameOf: (k: SheetKey) => string, op: SheetOp, out: string[]):
     case "add_sheet":
       out.push(`sheet ${op.name}`);
       return;
+    case "sort_rows": {
+      const [[top, bottom], [left, right]] = [op.rows, op.cols];
+      cellsOf(nameOf(op.sheet), { sheet: op.sheet, top, bottom, left, right }, out);
+      return;
+    }
     case "rename_sheet":
     case "move_sheet":
     case "delete_sheet":

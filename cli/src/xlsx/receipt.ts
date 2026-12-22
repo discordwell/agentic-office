@@ -127,6 +127,8 @@ export interface ReceiptInput {
   readonly notes: readonly string[];
   /** What a sheet the save copied still says of the first (copies-said.ts). */
   readonly copies?: readonly string[];
+  /** What each sort line did, the save's last step (sorts-last.ts). */
+  readonly sorted?: readonly string[];
   readonly sent: Sent;
   readonly before: WorkbookModel;
   readonly after: WorkbookModel;
@@ -289,6 +291,7 @@ export function xlsxReceipt(x: ReceiptInput): string {
   const rest = [
     ...section("Sheets copied:", [...facts.copied, ...(x.copies ?? [])]),
     ...section("Moved with the rows and columns:", facts.moved),
+    ...section("Rows sorted, once every other line was written:", x.sorted ?? []),
     ...(refused.length === 0
       ? []
       : ["Not written, to fix:", ...refused, ...unwrittenReads(x.sent, x.after).map((l) => `- ${l}`)]),

@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { writeXlsx, XSheet } from "@agentic-office/bench/generator/xlsx";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
+import { storedPoints } from "./testing/chart-xml.ts";
 import { copied, removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
@@ -158,6 +159,14 @@ describe("a sheet copied by its line in book.md", () => {
     expect(may).toContain("F2: 10.00%");
     expect(lineOf(may, "9 | Total")).toContain("=SUM(C5:C8) → $0");
     expect(may).toContain("F12: =Deposit → 10.0%");
+  });
+
+  it("draws no figure of the first on the chart of a copy whose figures are empty", async () => {
+    const file = await opened();
+    underApril(file, "May · copy of April, figures empty");
+    expect((await save(file)).exit).toBe(0);
+    expect(storedPoints(file, "April")).toEqual([HIRES.map(([boat]) => boat), NET.map(String)]);
+    expect(storedPoints(file, "May")).toEqual([HIRES.map(([boat]) => boat), NET.map(() => "0")]);
   });
 
   it("takes the save's own lines for it, in a new file or in the first's file copied, and other sheets' formulas on it", async () => {

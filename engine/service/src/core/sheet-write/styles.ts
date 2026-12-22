@@ -264,21 +264,20 @@ export class StyleWriter {
     return this.index(this.xfs, x) as XfIndex;
   }
 
-  /** The xf equal to `look` with the fill and border of `frame`. */
-  withFrameOf(look: XfIndex, frame: XfIndex): XfIndex {
+  /** The xf equal to `look` with the fill and border of `frame`, or with one of the two. */
+  withFrameOf(look: XfIndex, frame: XfIndex, parts: readonly ("fill" | "border")[] = ["fill", "border"]): XfIndex {
     const x = this.xfs.items[look];
     const f = this.xfs.items[frame];
     if (x === undefined || f === undefined) return frame;
     let next = x;
-    for (const [attr, apply] of [
-      ["fillId", "applyFill"],
-      ["borderId", "applyBorder"],
-    ] as const)
+    for (const part of parts) {
+      const [attr, apply] = part === "fill" ? ["fillId", "applyFill"] : ["borderId", "applyBorder"];
       next = withAttr(
         withAttr(next, attr, f.attrs.get(attr) ?? "0"),
         apply,
         f.attrs.get(apply) ?? null,
       );
+    }
     return this.index(this.xfs, next) as XfIndex;
   }
 

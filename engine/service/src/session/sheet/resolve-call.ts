@@ -16,7 +16,7 @@ import {
   type SheetOp,
 } from "@agentic-office/types";
 import { shownAt } from "../../core/sheet-ops/context.ts";
-import { chartMoved, notesMoved } from "./chart-move.ts";
+import { chartMoved, notesMoved, sortMoved } from "./chart-move.ts";
 import { forwardOp } from "./forward.ts";
 import { a1 } from "./names.ts";
 import {
@@ -227,6 +227,12 @@ function resolveOp(m: Mapping, sent: Sent, op: SheetOp): SheetOp | RefusalReason
     case "edit_chart":
     case "delete_chart":
       return chartMoved(
+        op,
+        (r) => mapRange(m, r),
+        (x): x is RefusalReason => "code" in x,
+      );
+    case "sort_rows":
+      return sortMoved(
         op,
         (r) => mapRange(m, r),
         (x): x is RefusalReason => "code" in x,

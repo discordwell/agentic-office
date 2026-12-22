@@ -214,7 +214,11 @@ export function callsOf(model: WorkbookModel, edits: readonly SheetEdit[]): Call
       edits.filter((e) => e.kind !== "tab" && e.sheet === sheet),
     ),
   );
-  return [...copyCall(model, copies), ...tabCall(early), ...perSheet, ...structure, ...tabCall(late)];
+  const sorts = sheets.flatMap((sheet): Call[] => {
+    const items = of(sheet, "sort").map((e) => ({ ...item(e, "ops", {}), op: e.op }));
+    return items.length === 0 ? [] : [{ tool: "batch", sheet, items }];
+  });
+  return [...copyCall(model, copies), ...tabCall(early), ...perSheet, ...structure, ...tabCall(late), ...sorts];
 }
 
 /** A call's wire input at draft `base`. */

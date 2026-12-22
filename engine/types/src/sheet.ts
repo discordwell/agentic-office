@@ -200,7 +200,19 @@ export type SheetOp =
   | FormatCells
   | TabOp
   | ChartOp
-  | SetNotes;
+  | SetNotes
+  | SortRows;
+
+/** A block's rows put in the order its columns `by` say, the cells of `cols` going whole with their row. */
+export interface SortRows {
+  readonly op: "sort_rows";
+  readonly sheet: SheetKey;
+  /** The first and the last of the rows: no heading and no total. */
+  readonly rows: readonly [number, number];
+  readonly cols: readonly [number, number];
+  /** The columns in turn: the next one orders the rows the ones before leave equal. */
+  readonly by: readonly { readonly col: number; readonly descending: boolean }[];
+}
 
 /**
  * Cell notes set: each item's text becomes its cell's note, null deletes it. expect: the note's text now, which a

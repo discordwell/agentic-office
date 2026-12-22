@@ -200,6 +200,8 @@ function onLine(c: Ctx, p: Parsed, text: string, heads: ReadonlySet<string>): vo
   else if (p.kind === "range") onRange(c, p);
   else if (p.kind === "note") onNote(c, p);
   else if (p.kind === "structure") onStructure(c, p, text);
+  else if (p.kind === "sort")
+    c.sorts.push({ sheet: c.sheet, ask: p.ask, from: { file: c.path, lines: [p.line], before: "", after: text.trim() } });
   else if (p.kind === "unknown") problem(c, p, p.text, p.why);
   else if (p.kind === "fact" && !ownFact(p.text, heads))
     if (!onFilterLine(c, p)) {
@@ -240,6 +242,7 @@ export function sheetEdits(
     edits: [...back.edits],
     problems: [...doubt.map((run) => rowDoubt(path, run)), ...under.problems, ...back.problems, ...problems],
     notes: [...back.notes, ...nl.stays.map((s) => stayNote(path, s, nl))],
+    sorts: [],
     rounded,
     seen: new Set(),
     ranges,
@@ -308,5 +311,5 @@ export function sheetEdits(
   wordsTaken(c, writtenWhole(c));
   inDeletedLines(c);
   splitMerges(c);
-  return { edits: c.edits, problems: c.problems, notes: c.notes };
+  return { edits: c.edits, problems: c.problems, notes: c.notes, sorts: c.sorts };
 }

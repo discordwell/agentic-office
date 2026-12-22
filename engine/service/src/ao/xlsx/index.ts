@@ -13,6 +13,8 @@ export { cutLine, cutWritten, hashLine, hashRows, standInSaid } from "./cut.ts";
 export { bookCopied, copiesAsked, copyCall, isCopy, type CopyEdit } from "./copy-lines.ts";
 export { bookEdits } from "./diff-book.ts";
 export { same } from "./diff-ctx.ts";
+export { sortFound } from "./sort-lines.ts";
+export { sortedSaid } from "./sorted-said.ts";
 export { chartsEdits } from "./diff-charts.ts";
 export { looksEdits } from "./diff-looks.ts";
 export { sheetEdits } from "./diff.ts";
@@ -24,6 +26,7 @@ export {
   type From,
   type Problem,
   type SheetEdit,
+  type SortLine,
 } from "./edits.ts";
 export { factsAfter, type Facts } from "./facts-after.ts";
 export { fillWires } from "./fills.ts";

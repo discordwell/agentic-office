@@ -30,6 +30,20 @@ function firstChart(doc: OpenDocument): { readonly part: PartName; readonly xml:
 export const chartXmlOf = (file: string): string =>
   firstChart(opened(new Uint8Array(readFileSync(file)))).xml;
 
+/** The stored points of each chart that draws cells of the sheet: its categories, then its values. */
+export function storedPoints(file: string, sheet: string): string[][] {
+  const doc = opened(new Uint8Array(readFileSync(file)));
+  const texts = packageParts(doc)
+    .filter((p) => /^\/xl\/charts\/chart\d+\.xml$/u.test(p.name))
+    .flatMap((p) => {
+      const x = partXml(doc, p.name);
+      return x?.ok === true && x.xml.text.includes(`<c:f>${sheet}!`) ? [x.xml.text] : [];
+    });
+  return texts.flatMap((t) =>
+    [...t.matchAll(/<c:(?:cat|val)>.*?<\/c:(?:cat|val)>/gsu)].map(([k]) => [...k.matchAll(/<c:v>([^<]*)<\/c:v>/gu)].map((v) => v[1] ?? "")),
+  );
+}
+
 /** The file with its first chart part through `edit`, which must change it. */
 export function withChartXml(bytes: Uint8Array, edit: (xml: string) => string): Uint8Array {
   const doc = opened(bytes);

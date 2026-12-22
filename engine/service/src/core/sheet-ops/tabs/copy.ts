@@ -11,8 +11,9 @@ import type { SheetRename } from "../../refs/index.ts";
 import { tokensOf } from "../../refs/sheet-xml.ts";
 import { fault } from "../../refs/step.ts";
 import { addSheetEdits, StringTable, writeCells } from "../../sheet-write/index.ts";
-import { readWorkbook, type SheetModel } from "../../sml/index.ts";
+import type { SheetModel } from "../../sml/index.ts";
 import { spliceXml, type XmlSplice } from "../../xml/index.ts";
+import { Laid } from "../laid.ts";
 import type { SheetDraft } from "../types.ts";
 import { copiedNames } from "./copy-names.ts";
 import { partsOfCopy, uncopied, type CopiedPart } from "./copy-parts.ts";
@@ -41,29 +42,12 @@ export interface CopyMade {
 
 const SHARED_TEXT = /<(?:[\w.-]+:)?c\b[^>]*?\st\s*=\s*["']s["']/gu;
 
-/** The workbook as the copy's edits leave it, and each part's last edit. */
-class Laid {
-  doc: SheetDraft["doc"];
-  readonly edits = new Map<PartName, PartEdit>();
-
-  constructor(doc: SheetDraft["doc"]) {
-    this.doc = doc;
-  }
-
-  lay(edits: readonly PartEdit[], what: string): RefusalReason | null {
-    const r = replaceParts(this.doc, edits);
-    if (!r.ok) return fault(`${what}: ${r.refusal.reason}: ${r.refusal.detail}`);
-    this.doc = r.doc;
-    for (const e of edits) this.edits.set(e.part, e);
-    return null;
-  }
-
-  read(key: SheetKey): { readonly model: SheetDraft["model"]; readonly copy: SheetModel } | RefusalReason {
-    const m = readWorkbook(this.doc);
-    if (!m.ok) return fault(`copy reread: ${m.refusal.reason}: ${m.refusal.detail}`);
-    const copy = m.model.sheets.find((s) => s.key === key);
-    return copy === undefined ? fault("copy_sheet: the copy is not read") : { model: m.model, copy };
-  }
+/** The workbook with the copy in it. */
+function readCopy(laid: Laid, key: SheetKey): { readonly model: SheetDraft["model"]; readonly copy: SheetModel } | RefusalReason {
+  const model = laid.read("copy reread");
+  if ("code" in model) return model;
+  const copy = model.sheets.find((s) => s.key === key);
+  return copy === undefined ? fault("copy_sheet: the copy is not read") : { model, copy };
 }
 
 /** Every part's text with each reference to the sheet naming `to` in its place, as a rename writes it. */
@@ -250,7 +234,7 @@ function finished(
   },
 ): CopyMade | RefusalReason {
   const { op, sheet } = made;
-  const read = laid.read(made.key);
+  const read = readCopy(laid, made.key);
   if ("code" in read) return read;
   let copy = read.copy;
   const figures = op.like.empty ? figuresOf(copy, read.model) : null;
@@ -259,7 +243,7 @@ function finished(
     const strings = new StringTable(laid.doc, read.model);
     const refused = laid.lay(writeCells(laid.doc, read.model, cells, strings), "copy_figures");
     if (refused !== null) return refused;
-    const next = laid.read(made.key);
+    const next = readCopy(laid, made.key);
     if ("code" in next) return next;
     copy = next.copy;
   }

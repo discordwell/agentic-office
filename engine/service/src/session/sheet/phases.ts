@@ -30,7 +30,6 @@ import { cutTexts } from "../../core/sheet-ops/cut-text.ts";
 import { addressAt, type CellWrite } from "../../core/sheet-ops/context.ts";
 import type { SheetDraft, SheetOpsContext } from "../../core/sheet-ops/index.ts";
 import { settle } from "../../core/sheet-ops/settle.ts";
-import { tabSteps } from "../../core/sheet-ops/tabs/index.ts";
 import type { EngineWrites } from "../../core/sheet-write/index.ts";
 import type { StyleTable } from "../../core/sml/index.ts";
 import { numberedAs } from "./classes.ts";
@@ -40,7 +39,7 @@ import { declaredCells, writesOf } from "./batch-cells.ts";
 import { cellPhase, cellsWritten, isCellOp } from "./phase-cells.ts";
 import { formsPhase } from "./phase-forms.ts";
 import { layoutPhase, tablesFirst, type FormatAt } from "./phase-layout.ts";
-import { addHideUnhide, isEditTab, takesDefaultOf, withCopies, type TabPhaseOut } from "./phase-tabs.ts";
+import { heldCells, takesDefaultOf, tabsPhase, withHeld, type TabPhaseOut } from "./phase-tabs.ts";
 
 export type { BatchFacts } from "./batch-facts.ts";
 
@@ -132,42 +131,6 @@ function writesDeleted(
   );
 }
 
-const NO_TABS = (book: SheetDraft): TabPhaseOut => ({
-  book,
-  parts: [],
-  renames: [],
-  removed: [],
-  added: [],
-  structure: [],
-  seeds: [],
-  copies: [],
-});
-
-/** Phase 6, in the order sent: rename, move and delete, then add, hide and unhide (phase-tabs.ts). */
-function tabsPhase(book: SheetDraft, ops: readonly SheetOp[], first: OpId): TabPhaseOut | Failed {
-  let out = NO_TABS(book);
-  for (const [index, op] of ops.entries()) {
-    if (isEditTab(op)) {
-      const s = tabSteps(out.book, [op], (first + index) as OpId, index);
-      if ("refused" in s) return refused(s.refused, s.index);
-      out = {
-        ...out,
-        book: s.book,
-        parts: [...out.parts, ...s.parts],
-        renames: [...out.renames, ...s.renames],
-        removed: [...out.removed, ...s.removed],
-        structure: [...out.structure, ...s.structure],
-        seeds: [...out.seeds, ...s.seeds],
-      };
-    } else if (op.op === "add_sheet" || op.op === "hide_sheet" || op.op === "unhide_sheet") {
-      const s = addHideUnhide(out, op, (first + index) as OpId, index);
-      if ("reason" in s) return refused(s.reason, s.index);
-      out = s;
-    }
-  }
-  return out;
-}
-
 interface Phases {
   readonly cells: readonly CellWrite[];
   readonly charts: readonly SheetChartFact[];
@@ -235,7 +198,7 @@ export async function composeBatch(
   if (lost !== null) return lost;
   notes.push(...cells.beside.flatMap((b) => besideNote(book.model, b, changes)));
   const tabs = tabsPhase(book, ops, ctx.firstOp);
-  if ("reason" in tabs) return tabs;
+  if ("reason" in tabs) return refused(tabs.reason, tabs.index);
   const charts = chartPhase(tabs.book, ops, ctx.firstOp);
   if ("reason" in charts) return charts;
   const noted = notesPhase(charts.book, ops, ctx);
@@ -306,7 +269,7 @@ async function settled(
     takes: takesDefaultOf(ctx.printDefault, tabs),
   });
   if ("reason" in laid) return refused(laid.reason, laid.index);
-  const cached = refreshCaches(laid.book, shown);
+  const cached = refreshCaches(laid.book, [...shown, ...heldCells(tabs)]);
   if (typeof cached === "string")
     return refused({ code: "core_fault", guard: "post_write_check", id: cached }, null);
   const next: SheetDraft = { ...cached.book, model: numberedAs(cached.book.model, ph.classes) };
@@ -350,5 +313,5 @@ async function settled(
     ...(ph.notesDeclared.length === 0 ? {} : { notes: ph.notesDeclared }),
   };
   const facts = factsOfBatch(draft, next, ph, cellsNow, s.facts, re.grown, laid.facts);
-  return { ok: true, next, effect: withCopies(own, tabs), engine: s.engine, facts };
+  return { ok: true, next, effect: withHeld(own, tabs), engine: s.engine, facts };
 }

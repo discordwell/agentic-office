@@ -19,6 +19,13 @@ export interface Delete {
   readonly last: number;
 }
 
+/** `sort by Boat, then Day descending`, `sort rows 5 to 12 by Boat`, `sort A5:D12 by Boat`: what it names, `by` as written. */
+export interface SortAsked {
+  readonly rows: readonly [number, number] | null;
+  readonly cols: readonly [number, number] | null;
+  readonly by: string;
+}
+
 export type Parsed =
   | { readonly kind: "fact"; readonly line: number; readonly text: string }
   | { readonly kind: "blank"; readonly line: number }
@@ -49,6 +56,7 @@ export type Parsed =
       readonly text: string;
     }
   | { readonly kind: "structure"; readonly line: number; readonly op: Insert | Delete }
+  | { readonly kind: "sort"; readonly line: number; readonly ask: SortAsked }
   | {
       readonly kind: "unknown";
       readonly line: number;
@@ -99,6 +107,26 @@ const countOf = (word: string | undefined): number => (/^\d+$/u.test(word ?? "")
 const goesAfter = (word: string | undefined): boolean => /^(?:after|below)$/iu.test(word ?? "");
 const DELETE_ROWS = /^delete rows? (\d+)(?: to (\d+))?$/iu;
 const DELETE_COLS = /^delete columns? ([A-Za-z]{1,3})(?: to ([A-Za-z]{1,3}))?$/iu;
+
+const SORT = /^sort(?: (?:rows? (\d+) ?(?:to|-|–) ?(\d+)|([A-Z]{1,3}\d+:[A-Z]{1,3}\d+)))? by (.+)$/iu;
+
+function sortOf(t: string, line: number): Parsed | null {
+  const m = SORT.exec(t);
+  if (m === null) return null;
+  const at = m[3] === undefined ? null : parseA1(m[3].toUpperCase());
+  const area = at?.ok === true ? at.range : null;
+  const [a, b] = [Number(m[1]), Number(m[2])];
+  const rows = m[1] === undefined ? null : ([Math.min(a, b), Math.max(a, b)] as const);
+  return {
+    kind: "sort",
+    line,
+    ask: {
+      rows: area === null ? rows : [area.top, area.bottom],
+      cols: area === null ? null : [area.left, area.right],
+      by: (m[4] ?? "").trim(),
+    },
+  };
+}
 
 /** An inserted column's ` · header "Total" · formula =C5+D5 · number $#,##0`. */
 function columnParts(text: string): Pick<Insert, "header" | "formula" | "numberFormat"> | string {
@@ -198,7 +226,7 @@ function addressed(t: string, line: number): Parsed | null {
 const noForm = (t: string): string =>
   /^[^|]*[\p{L}\p{N}][^|]* \| /u.test(t)
     ? "a row line starts with its sheet row, as in `12 | …`, and this one has none: write its row and ` | ` before it"
-    : "it is none of this folder's line forms (a cell, a range, a row, a note, an insert or a delete)";
+    : "it is none of this folder's line forms (a cell, a range, a row, a note, an insert, a delete or a sort)";
 
 function parseLine(text: string, line: number): Parsed {
   const t = text.trimEnd();
@@ -224,7 +252,8 @@ function parseLine(text: string, line: number): Parsed {
   if (added !== null) return { kind: "new_row", line, cells: rowCells(added[1] ?? "") };
   return (
     addressed(ends, line) ??
-    structureOf(trimmed, line) ?? {
+    structureOf(trimmed, line) ??
+    sortOf(trimmed, line) ?? {
       kind: "unknown",
       line,
       text: t,

@@ -26,7 +26,7 @@ import { moveTarget } from "../../core/formula/move.ts";
 import { uncrossed } from "../../core/refs/restored.ts";
 import type { SheetOpsContext } from "../../core/sheet-ops/index.ts";
 import { numberedAs } from "./classes.ts";
-import { chartMoved, notesMoved } from "./chart-move.ts";
+import { chartMoved, notesMoved, sortMoved } from "./chart-move.ts";
 import { formulasMoved, type FormulaMove } from "./forward.ts";
 import { coordinatesOf, namesAt } from "./names.ts";
 import { composeBatch } from "./phases.ts";
@@ -196,6 +196,12 @@ function moveOp(m: Mover, op: SheetOp): SheetOp | null {
     case "insert":
     case "delete":
       return linesMoved(m, op);
+    case "sort_rows":
+      return sortMoved(
+        op,
+        (r) => rangeOf(m, r),
+        (x): x is null => x === null,
+      );
     case "add_sheet":
     case "rename_sheet":
     case "move_sheet":

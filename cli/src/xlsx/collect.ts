@@ -18,6 +18,7 @@ import {
   type Problem,
   type SheetEdit,
   type SheetLayout,
+  type SortLine,
   type Waiting,
 } from "@agentic-office/service/ao/xlsx";
 import { isScratch } from "../working.ts";
@@ -77,11 +78,13 @@ export function collectEdits(
   const edits: SheetEdit[] = [];
   const problems: Problem[] = [];
   const notes: string[] = [];
+  const sorts: SortLine[] = [];
   // One by one: a call given a whole sheet's edits as arguments overflows the stack.
   const take = (r: Collected): void => {
     for (const e of r.edits) edits.push(e);
     for (const p of r.problems) problems.push(p);
     for (const n of r.notes ?? []) notes.push(n);
+    sorts.push(...(r.sorts ?? []));
   };
   const waits: Waiting[] = [];
   const used = new Map(layout.model.sheets.map((s) => [s.name, usedOf(s)] as const));
@@ -181,5 +184,6 @@ export function collectEdits(
     ),
     problems,
     notes,
+    sorts,
   };
 }

@@ -16,6 +16,7 @@ import { LookupReader, type Lookup, type LookupPlan } from "./lookups.ts";
 import { NUMERIC } from "./reading-functions.ts";
 import { oneCell, probeable, valueAt, type BookReading } from "./reading-pass.ts";
 import { inner, lengthOf, literalValue, type Source } from "./sources.ts";
+import { bare, COLLATOR } from "./text-order.ts";
 
 type Ok = Extract<CalcOutcome, { ok: true }>;
 /** An expression of a formula the engine works out on its own, for the next decision. */
@@ -48,9 +49,6 @@ interface Facts {
 type Compare<T> = (a: T, b: T) => number;
 
 const byNumber: Compare<number> = (a, b) => a - b;
-const COLLATOR = new Intl.Collator("en", { sensitivity: "accent" });
-/** Excel passes over a hyphen and an apostrophe when it orders texts. */
-const bare = (s: string): string => s.replace(/[-'\u00ad\u2010\u2011\u2019]/gu, "");
 const upper = (s: string): string => s.toUpperCase();
 const byCode: Compare<string> = (a, b) => (upper(a) < upper(b) ? -1 : upper(a) > upper(b) ? 1 : 0);
 /** How two texts stand, or NaN where the engine's order, a dictionary's and Excel's rule may not agree. */

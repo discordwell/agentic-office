@@ -59,7 +59,8 @@ import { filesKept, renamesFirst } from "./renames-first.ts";
 import { rowsPut } from "./rows-put.ts";
 import type { Sent } from "./send.ts";
 import { workedOutAgain } from "./stale.ts";
-import { turned, type Turn } from "./turned.ts";
+import { sortsLast, withSorts, type Last } from "./sorts-last.ts";
+import { turned, type Turn, type Turned } from "./turned.ts";
 import { wentInto } from "./went.ts";
 
 const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: lines.join("\n") });
@@ -191,12 +192,18 @@ async function saved(
   const collected = collectEdits(now.layout, changed, text);
   const problems = notTried(collected.problems, before);
   // A save with no line left to write answers from the layout alone, with no engine and no turn.
-  if (collected.edits.length === 0)
+  if (collected.edits.length + collected.sorts.length === 0)
     return answered({ ...s, notes: [...rows, ...collected.notes] }, now, problems, together(before, NOTHING));
-  const t = await turned(turn, collected.edits, collected.problems);
+  const t: Turned =
+    collected.edits.length === 0
+      ? { sent: NOTHING, waiting: [], cut: NONE_CUT, after: now, rules: [] }
+      : await turned(turn, collected.edits, collected.problems);
   if (before !== null) oneUndo(p, before.base.version);
+  const read = [...problems, ...t.waiting];
+  const last = await sortsLast(turn, t, collected.sorts, read);
+  if (last.after !== t.after) oneUndo(p, s.first.version);
   const notes = [...rows, ...collected.notes, ...t.rules];
-  return answered({ ...s, notes }, t.after, [...problems, ...t.waiting], together(before, t.sent), t.cut);
+  return answered({ ...s, notes }, t.after, [...read, ...last.problems], together(before, together(t, last.sent)), t.cut, last);
 }
 
 /** The last two saves the folder can undo, a save's first step and its rest, as one from the version `before`. */
@@ -219,24 +226,30 @@ interface Saving {
   readonly notes: readonly string[];
 }
 
-/** The save's answer from the file as it left it: the folder laid out again, and the receipt; `cut`: what its time cut. */
+/**
+ * The save's answer from the file as it left it: the folder laid out again, and the receipt; `cut`: what its time cut.
+ * `last`, its sorts: the receipt names the cells its other lines wrote as they stood before them.
+ */
 function answered(
   s: Saving,
   after: { readonly version: XlsxBase["version"]; readonly layout: WorkbookLayout },
   read: readonly Problem[],
   sent: Sent,
   cut: Cut = NONE_CUT,
+  last: Last | null = null,
 ): Said {
   const { p, base } = s;
   const moved = editedSince(p, base, s.seen);
-  const kept = keptLines(p, s.now, after.layout, s.changed, [...read, ...cutKept(cut.edits, { wrote: s.seen })], sent);
-  if (moved.length === 0) writeLayout(p, after.version, after.layout, kept);
+  const end = last?.after ?? after;
+  const lines = keptLines(p, s.now, end.layout, s.changed, [...read, ...cutKept(cut.edits, { wrote: s.seen })], sent);
+  const kept = withSorts(lines, last, end.layout);
+  if (moved.length === 0) writeLayout(p, end.version, end.layout, kept);
   const written = sent.applied.flatMap((a) => a.edits);
   const folders: Folders = {
     wrote: s.seen,
     laid: (path) => s.now.sheets.get(path),
     now: (path) =>
-      moved.length > 0 ? (s.seen.get(path) ?? undefined) : (kept.get(path) ?? after.layout.files.get(path)?.text),
+      moved.length > 0 ? (s.seen.get(path) ?? undefined) : (kept.get(path) ?? end.layout.files.get(path)?.text),
     kept: new Set(kept.keys()),
   };
   const problems = [...read, ...cutLines(cut, folders, nowNamed(s.now.model, after.layout.model))];
@@ -252,13 +265,14 @@ function answered(
       ...namedInText(after.layout.model, written),
     ],
     copies: copiesSaid(after.layout, written, nowNamed(s.now.model, after.layout.model)),
+    sorted: last?.said ?? [],
     sent,
     before: s.now.model,
     after: after.layout.model,
     folders,
   });
   const all = sent.refused.length + problems.length === 0;
-  return said(all ? 0 : 1, saidWithSigns(receipt, p.name), ...folderLines(s.first, after.layout, { kept, wrote: s.seen, problems }, moved));
+  return said(all ? 0 : 1, saidWithSigns(receipt, p.name), ...folderLines(s.first, end.layout, { kept, wrote: s.seen, problems }, moved));
 }
 
 export function xlsxClose(file: string, discard: boolean): Said {

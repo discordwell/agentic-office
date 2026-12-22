@@ -66,7 +66,7 @@ export const inOrder = (sent: Sent): Sent => ({
 });
 
 /** The steps before and this one's calls, as one. */
-export const together = (before: Before | null, sent: Sent): Sent => ({
+export const together = (before: Pick<Before, "sent"> | null, sent: Sent): Sent => ({
   applied: [...(before?.sent.applied ?? []), ...sent.applied],
   refused: [...(before?.sent.refused ?? []), ...sent.refused],
   said: [...(before?.sent.said ?? []), ...sent.said],

@@ -124,6 +124,7 @@ function writtenText(
     case "tab":
     case "view":
     case "rule":
+    case "sort":
       return shortText(f.after === "" ? `${f.before} removed` : f.after);
   }
 }
@@ -233,6 +234,7 @@ export function writtenLines(
 export function sameLines(same: readonly SheetEdit[], many = false): string[] {
   const what = (e: SheetEdit): string => {
     if (e.kind === "rule") return "it grew to that range with the rows the save added";
+    if (e.kind === "sort") return "the rows are in that order already";
     if (e.kind !== "look") return "the workbook holds that already";
     if (e.target.table !== undefined) return `the table is on ${e.target.range} already`;
     return "its cells have that look already";

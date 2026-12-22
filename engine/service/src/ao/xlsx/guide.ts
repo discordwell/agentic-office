@@ -41,6 +41,9 @@ const FILES: readonly GuideLine[] = [
     '- `insert 2 rows after 14`, `delete rows 15 to 16`, `delete column D`, `insert 1 column after C`, which may take ` · header "Total" · formula =C5+D5 · number $#,##0`.',
   ),
   fact(
+    "- `sort by Boat` sorts a list by that column, its rows whole and its total last; so do `sort by Net, largest first, then Boat` and `sort rows 5 to 12 by Boat`.",
+  ),
+  fact(
     "format.md holds looks, widths and rules, charts.md the charts, names.md the names and tables, each its forms at its top.",
   ),
 ];

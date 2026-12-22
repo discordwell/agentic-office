@@ -3,7 +3,8 @@
 // cell holds what its line says. One such cell typed alone, or a range line that runs across the block, is more likely
 // a wrong address in a title or a band: the merge stays and the line is refused with its name and both ways to go on. A
 // cell of a lower row that read as the first one does is written there, and a range line over the whole block writes
-// its first cell, as a write that meets a merge does (core/sheet-ops guards.ts).
+// its first cell, as a write that meets a merge does (core/sheet-ops guards.ts). With a sort line on the sheet, a row
+// that says the first cell's value under a merge that runs down the rows undoes it, as each row then goes by itself.
 import type { SheetApplied } from "@agentic-office/contracts";
 import { formatA1, parseA1, type Area } from "@agentic-office/types";
 import { keepEdits, rowCellText, within, type Ctx } from "./diff-ctx.ts";
@@ -81,11 +82,13 @@ function stays(c: Ctx, m: Area, e: Write): string | null {
 
 /**
  * Whether the writes past the merge's first cell undo it: its first row's line gives one, or two cells or more are
- * given, but where each says what the first cell then holds, as the rows of a cell merged down a column do.
+ * given, but where each says what the first cell then holds, as the rows of a cell merged down a column do, and no
+ * line sorts them.
  */
 function undoes(c: Ctx, m: Area, past: readonly Write[], firsts: readonly Write[]): boolean {
   if (past.some((e) => onRowLine(c, e) && areaOf(e)?.top === m.top)) return true;
   const sets = past.filter((e) => e.kind === "set");
+  if (c.sorts.length > 0 && m.bottom > m.top && sets.length > 0) return true;
   const held = firsts.at(-1)?.from.after ?? textAt(c, m.top, m.left);
   return sets.length > 1 && sets.some((e) => e.from.after !== held);
 }
