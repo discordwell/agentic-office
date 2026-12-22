@@ -84,6 +84,20 @@ describe("ao check on a workbook against the workbook as it was", () => {
     ]);
   });
 
+  it("names headings in white whose dark fill is gone, and not words the sheet wrote in white before", async () => {
+    const white = (c: XCell): XCell => ({ ...c, s: "white" });
+    const headed = (row: number, dress: (c: XCell) => XCell): string => {
+      const s = pots();
+      s.line(1, 1, ["Glaze", "Sold", "Price", "Takings"].map((v) => (row === 1 ? dress({ v }) : { v })));
+      if (row !== 1) s.put(row, 1, dress({ v: "Counted by the shop" }));
+      return book(s);
+    };
+    expect(await findings(headed(1, white), headed(1, (c) => c))).toEqual([
+      '- sheet "Glazes", A1:D1: "Glaze", "Sold", "Price" and 1 more are there and nobody sees them: FFFFFF on FFFFFF. Give them a fill that shows them, or a font colour that reads.',
+    ]);
+    expect(await findings(headed(9, white), headed(8, white))).toEqual([]);
+  });
+
   it("leaves a plain number that stood at its address before, whatever row the change put on its number", async () => {
     const glazes = (...rows: XCell[][]): string => {
       const s = new XSheet("Glazes");

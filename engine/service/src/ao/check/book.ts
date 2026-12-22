@@ -13,6 +13,7 @@ import { colsNow, rowsNow, type RowMap } from "./book-rows.ts";
 import { shiftedIn, type Sheets } from "./book-shifted.ts";
 import { bookHolding, sheetsNow, type BookRead } from "./book-things.ts";
 import { cellFindings, staleFindings, valueless, type Worked } from "./book-values.ts";
+import { faintFindings } from "./book-faint.ts";
 import { chartFindings } from "./charts-drawn.ts";
 import { AGAIN, openFindings, packageFaults } from "./opens.ts";
 import { goneFrom, goneSaid, type Finding, type Thing } from "./things.ts";
@@ -65,6 +66,13 @@ export interface BookChange {
 /** Of a sheet with no old one. */
 const NO_ROWS: RowMap = { now: new Map(), moved: false };
 
+/** What each worksheet shows that nobody sees. `old`: the sheet a new one was, null for none. */
+const unseen = (was: WorkbookModel | null, now: WorkbookModel, old: (s: SheetModel) => SheetModel | undefined): Finding[] =>
+  now.sheets.flatMap((s) => {
+    const sheet = old(s);
+    return s.kind === "worksheet" && s.state === "visible" ? faintFindings(was === null || sheet === undefined ? null : { model: was, sheet }, now, s) : [];
+  });
+
 /** `was`: the workbook as it was. */
 export function bookChange(was: BookRead, now: BookRead): BookChange {
   const still = sheetsNow(was.model, now.model);
@@ -80,6 +88,7 @@ export function bookChange(was: BookRead, now: BookRead): BookChange {
   const cols = each((s, to) => colsNow(s, to, rows(s)));
   const x: Sheets = { was: was.model, now: still, rows, cols };
   const stayed = new Set(still.values());
+  const before = new Map([...still].map(([a, b]) => [b, a] as const));
   return {
     findings: [
       ...opensFindings(was, now),
@@ -88,6 +97,7 @@ export function bookChange(was: BookRead, now: BookRead): BookChange {
       ...chartFindings(was.doc, now.doc),
       ...cellFindings(x, now.model),
       ...[...still].flatMap(([s, to]) => (s.kind === "worksheet" ? blankFindings(to, rows(s)) : [])),
+      ...unseen(was.model, now.model, (s) => before.get(s)),
       ...valueless(was.model, now.model),
     ],
     edits: [
@@ -99,7 +109,7 @@ export function bookChange(was: BookRead, now: BookRead): BookChange {
 
 /** A workbook with no old one to go by: what is wrong in itself, as though all of it had just been written. */
 export const bookAlone = (now: BookRead): BookChange => ({
-  findings: [...opensFindings(null, now), ...valueless(null, now.model)],
+  findings: [...opensFindings(null, now), ...unseen(null, now.model, () => undefined), ...valueless(null, now.model)],
   edits: now.model.sheets.flatMap((s) => (s.kind === "worksheet" ? editsOf(null, s, NO_ROWS) : [])),
 });
 
