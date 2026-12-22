@@ -20,7 +20,7 @@ import {
   type StyleSheet,
 } from "../styles/index.ts";
 import { shares, type FitLook } from "./table-fit.ts";
-import { EDGES, TBLPR_ORDER, widthXml } from "./table-format.ts";
+import { EDGES, tableStyleOf, TBLPR_ORDER, widthXml } from "./table-format.ts";
 import { withGutter } from "./table-gutter.ts";
 import { noFirstRow, type NewLook } from "./table-look-parts.ts";
 import type { TableContext } from "./table-page.ts";
@@ -48,10 +48,18 @@ function withProps(tblPr: string, put: ReadonlyMap<string, string>): string {
 const NIL: Borders = Object.fromEntries(
   SIDES.map((side) => [side, { val: "nil", sz: null, color: null }]),
 );
+/** Light lines, as a new table with nothing of the document's to follow has (table-look.ts). */
+const LIGHT: Borders = Object.fromEntries(
+  SIDES.map((side) => [side, { val: "single", sz: 4, color: "BFBFBF" }]),
+);
 
 /** Whether the look before its line's words draws no lines, as that of a table it is made like. */
 const bare = (note: ReceiptNote): boolean =>
   note.note === "table_look" && note.borders === bordersText(NIL);
+
+/** Whether the look draws no line at all, its table's own or its style's. */
+const drawsNone = (note: ReceiptNote): boolean =>
+  bare(note) || (note.note === "table_look" && note.borders === bordersText({}));
 
 /** Whether table style `style` gives its first row's words a colour of their own. */
 function inksHead(sheet: StyleSheet, cell: FitLook["cell"], style: string | null): boolean {
@@ -107,8 +115,9 @@ export function lined(
   const put = new Map<string, string>();
   if (asked.fixed === true) put.set("tblLayout", `<${w.el("tblLayout")} ${w.el("type")}="fixed"/>`);
   if (asked.width !== undefined) put.set("tblW", widthXml(w, asked.width));
-  if (asked.lines === false) {
-    const edge = EDGES.none.replace(/w:/gu, w.el(""));
+  const ruled = asked.lines === true && drawsNone(look.note);
+  if (asked.lines === false || ruled) {
+    const edge = EDGES[ruled ? "light" : "none"].replace(/w:/gu, w.el(""));
     const sides = SIDES.map((s) => `<${w.el(s)} ${edge}/>`).join("");
     put.set("tblBorders", `<${w.el("tblBorders")}>${sides}</${w.el("tblBorders")}>`);
   }
@@ -116,7 +125,8 @@ export function lined(
     const mar = /<((?:\w+:)?)tblCellMar>[\s\S]*?<\/\1tblCellMar>/u.exec(look.look.tblPr)?.[0] ?? "";
     put.set("tblCellMar", withGutter(w, mar, asked.gutter));
   }
-  const own = tableStyle !== undefined || replaces !== undefined || bare(look.note);
+  const unknown = tableStyle !== undefined && !tableStyleOf(c, tableStyle).ok ? tableStyle : null;
+  const own = (tableStyle !== undefined && unknown === null) || replaces !== undefined || bare(look.note);
   const plain = asked.lines === false && asked.header === undefined && !own;
   const header = asked.header ?? (look.look.header && !plain);
   const props = put.size === 0 ? look.look.tblPr : withProps(look.look.tblPr, put);
@@ -133,7 +143,7 @@ export function lined(
         ? { cells: look.look.cells.map((r) => r.map((x) => ({ ...x, borders: "" }))) }
         : {}),
     },
-    note: noteOf(look.note, asked, header, plain && look.look.header),
+    note: noteOf(look.note, asked, { header, undressed: plain && look.look.header, ruled, unknown }),
   };
 }
 
@@ -151,22 +161,35 @@ function columns(c: TableContext, fit: readonly number[], asked: TableLined): re
   return own !== undefined && fits ? own : shares(own ?? fit, whole);
 }
 
-/** `undressed`: its first row is no header row for its line's `no lines` alone. */
+/**
+ * `undressed`: its first row is no header row for its line's `no lines` alone; `ruled`: its line's `lines` drew them;
+ * `unknown`: a name on its line that is no table style's.
+ */
 function noteOf(
   note: ReceiptNote,
   asked: TableLined,
-  header: boolean,
-  undressed: boolean,
+  { header, undressed, ruled, unknown }: {
+    readonly header: boolean;
+    readonly undressed: boolean;
+    readonly ruled: boolean;
+    readonly unknown: string | null;
+  },
 ): ReceiptNote {
   if (note.note !== "table_look") return note;
   const { shade, ...rest } = note;
+  const taken = asked.words.filter((w) => w !== unknown);
+  const left = [
+    ...(unknown === null ? [] : [`"${unknown}" (no table style of this document or of Word's own)`]),
+    ...(asked.left ?? []),
+  ];
   return {
     ...rest,
     ...(header && shade !== undefined ? { shade } : {}),
-    ...(asked.lines === false ? { borders: bordersText(NIL) } : {}),
+    ...(asked.lines === false ? { borders: bordersText(NIL) } : ruled ? { borders: bordersText(LIGHT) } : {}),
     header,
     ...(undressed ? { noHead: "unlined" as const } : {}),
-    taken: asked.words,
+    ...(taken.length === 0 ? {} : { taken }),
+    ...(left.length === 0 ? {} : { left }),
   };
 }
 

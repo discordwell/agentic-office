@@ -13,7 +13,7 @@ import {
   tableWidthOf,
   widthsOf,
 } from "@agentic-office/contracts/marks";
-import { ALL, CELLS, TABLE_LOOK, isTableLook } from "../parse/table-words.ts";
+import { ALL, CELLS, isTableLook, LINES, TABLE_LOOK, tableWord } from "../parse/table-words.ts";
 import { ownLookFields } from "./own-look.ts";
 import { isNewTableLine } from "./apart.ts";
 import type { BaseView } from "./base.ts";
@@ -92,7 +92,8 @@ export function readLook(
   const cells: Written = {};
   let kept = false;
   const words: string[] = [];
-  const rest = meta.filter((m) => {
+  const said = table ? meta.map(tableWord) : meta;
+  const rest = said.filter((m) => {
     const look = table
       ? (isTableLook(m) || tableWidthOf(m) !== null) &&
         (!m.startsWith(CELLS) || spacingWord(m.slice(CELLS.length), cells))
@@ -240,7 +241,8 @@ function laidAsked(
 
 /**
  * The borders a table's line asks for: none where it says no lines new, or beside a new style, which takes the table's
- * own borders off; the style's where the word is taken off a table that keeps its style.
+ * own borders off; the style's where the word is taken off a table that keeps its style, or light lines where the line
+ * says lines in its place, as the style may draw none.
  */
 function linesAsked(
   was: readonly string[],
@@ -249,7 +251,8 @@ function linesAsked(
 ): Pick<SetTable, "borders"> {
   const [had, has] = [was.includes(NO_LINES), now.includes(NO_LINES)];
   if (has) return had && style === null ? {} : { borders: "none" };
-  return had && style === null ? { borders: "style" } : {};
+  if (!had || style !== null) return {};
+  return { borders: now.includes(LINES) ? "light" : "style" };
 }
 
 /** Whether a row may split over two pages: not where "rows not split" is new on the line; again where it is taken off. */

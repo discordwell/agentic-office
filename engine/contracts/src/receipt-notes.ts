@@ -272,6 +272,8 @@ export type ReceiptNote =
       readonly noHead?: "blanks" | "empty" | "unlined";
       /** The look words its ⟦table⟧ line wrote, which it took (NewBlock.lined). */
       readonly taken?: readonly string[];
+      /** What that line asked in words no save reads, each quoted with why (TableLined.left). */
+      readonly left?: readonly string[];
     };
 export interface RenumberedNote {
   readonly kind: "fn" | "en";
@@ -481,5 +483,6 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     header: opt(z.boolean()),
     noHead: opt(z.enum(["blanks", "empty", "unlined"])),
     taken: opt(z.array(z.string())),
+    left: opt(z.array(z.string())),
   }),
 ]);

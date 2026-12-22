@@ -184,10 +184,11 @@ export const NewBlockSchema: Schema<NewBlock> = z.strictObject({
       width: opt(TableWidthSchema),
       face: opt(z.strictObject(FACE)),
       fixed: opt(z.literal(true)),
-      lines: opt(z.literal(false)),
+      lines: opt(z.boolean()),
       gutter: opt(z.number().min(0).max(144)),
       header: opt(z.boolean()),
       words: z.array(z.string()),
+      left: opt(z.array(z.string())),
     }),
   ),
   page: opt(PageLayoutSchema),
@@ -437,8 +438,8 @@ export const SetParagraphSchema: Schema<SetParagraph> = z.strictObject({
   align: opt(z.enum(["left", "center", "right", "justify"]).nullable()),
   pageBreakBefore: opt(z.boolean().nullable()),
   toStyle: opt(z.boolean()),
-  font: opt(z.string().min(1).max(64)),
   ofStyle: opt(z.string().min(1)),
+  font: opt(z.string().min(1).max(64)),
   fonts: opt(
     z.strictObject({
       latin: opt(z.string().min(1).max(64)),

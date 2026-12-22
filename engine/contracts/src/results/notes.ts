@@ -86,12 +86,13 @@ function tableLookText(n: TableLook): string {
   const header = headerText(n);
   const taken =
     n.taken === undefined ? "" : `; it took from its ⟦table⟧ line: ${n.taken.join(" · ")}`;
+  const left = n.left === undefined ? "" : `, without ${n.left.join(", ")},`;
   const shade = n.shade === undefined ? "" : `; its header row is shaded ${n.shade}`;
   const right =
     n.right === undefined
       ? ""
       : `; its figures are right-aligned, in column${n.right.length === 1 ? "" : "s"} ${andList(n.right.map(String))}`;
-  return `the new table ${n.where} {${n.anchor}} ${whoseText(n)}${styleText(n)} and ${n.borders}; its cells are "${n.cells}"${face}, ${n.points} pt${like}${header}${shade}${right}${over}${taken}`;
+  return `the new table ${n.where} {${n.anchor}}${left} ${whoseText(n)}${styleText(n)} and ${n.borders}; its cells are "${n.cells}"${face}, ${n.points} pt${like}${header}${shade}${right}${over}${taken}`;
 }
 
 /** The look a new block took from its style's paragraphs, after its style. */

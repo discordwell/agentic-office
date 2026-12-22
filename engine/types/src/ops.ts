@@ -198,11 +198,14 @@ export interface TableLined {
   /** The face of its cells' words and marks; a header row that has a colour of its own keeps it. */
   readonly face?: Pick<FormatRuns, "font" | "fonts" | "size" | "color" | "highlight" | "language">;
   readonly fixed?: true;
-  readonly lines?: false;
+  /** true: a line on every side where its look draws none. */
+  readonly lines?: boolean;
   /** Points between its columns' words: each cell's left and right margin half of it (w:tblCellMar). */
   readonly gutter?: number;
   readonly header?: boolean;
   readonly words: readonly string[];
+  /** What its line asked in words no save reads, each quoted with why, left out of its look. */
+  readonly left?: readonly string[];
 }
 /** A link on words of a new block: `expect` in its text, as a span names them. */
 export interface NewLink {
@@ -402,11 +405,11 @@ export interface SetParagraph {
   /** The paragraph starts a new page (w:pageBreakBefore). */
   readonly pageBreakBefore?: boolean | null;
   readonly toStyle?: boolean;
+  /** With toStyle: the paragraph style changed, by name, in place of the block's own, for one no block has yet. */
+  readonly ofStyle?: string;
   /** With toStyle: the style's font face, as Word names it, and its size in points (one font). */
   readonly font?: string;
   /** With toStyle: the style's typeface for the letters of one script alone, over `font` (FormatRuns.fonts). */
-  /** With toStyle: the paragraph style changed, by name, in place of the block's own, for one no block has yet. */
-  readonly ofStyle?: string;
   readonly fonts?: { readonly latin?: string; readonly eastAsia?: string; readonly complex?: string };
   readonly size?: number;
   /** With toStyle: the style's text colour, six hex digits, and whether its text is bold or italic. */

@@ -73,10 +73,14 @@ function ownProps(
   return `${named}${tblW}${borders}${fixed ? fixedLayout(w) : ""}${room}${style === null ? "" : look}`;
 }
 
-/** The style a new table names, the sheet that defines it, and a built-in's definition and note to add. */
+/**
+ * The style a new table names, the sheet that defines it, and a built-in's definition and note to add. A name on its
+ * ⟦table⟧ line that is no style's is as none: the table is written, and its note says so (table-lined.ts).
+ */
 function askedStyle(
   c: Context,
   name: string | undefined,
+  lined?: NewBlock["lined"],
 ): Found<{
   readonly id: string | null;
   readonly sheet: StyleSheet;
@@ -84,7 +88,7 @@ function askedStyle(
 }> {
   if (name === undefined) return found({ id: null, sheet: c.wdoc.sheet, added: {} });
   const s = tableStyleOf(c, name);
-  if (!s.ok) return s;
+  if (!s.ok) return lined === undefined ? s : askedStyle(c, undefined);
   const { id, sheet, defines, notes } = s.value;
   return found({ id, sheet, added: defines.length === 0 ? {} : { defines, added: notes } });
 }
@@ -135,7 +139,7 @@ export function lookOf(
   if (story === undefined)
     return refuse({ code: "core_fault", guard: "post_write_check", id: "no part" });
   const n = story.named;
-  const named = askedStyle(c, asked.tableStyle);
+  const named = askedStyle(c, asked.tableStyle, asked.lined);
   if (!named.ok) return named;
   const sheet = named.value.sheet;
   if (asked.layout === true) {

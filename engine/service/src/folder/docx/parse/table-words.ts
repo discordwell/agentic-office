@@ -19,7 +19,22 @@ export const TABLE_LOOK = {
   /** No row breaks across a page. */
   whole: "rows not split",
 } as const;
-const FIXED_WORDS: readonly string[] = Object.values(TABLE_LOOK);
+/** A line on every side: a table that draws none takes it, and any other has it. */
+export const LINES = "lines";
+const FIXED_WORDS: readonly string[] = [...Object.values(TABLE_LOOK), LINES];
+
+const DRAWN = "(?:grid ?|border ?)?lines|borders|grid|gridlines";
+/** Other words for a table's look, each form with the word a save reads. */
+const ALSO: readonly (readonly [RegExp, string])[] = [
+  [new RegExp(`^(?:(?:with|all|thin|light|single|full) )?(?:${DRAWN})$|^(?:bordered|ruled|gridded)$`, "iu"), LINES],
+  [new RegExp(`^(?:no|without|hidden|invisible) (?:${DRAWN}|border|rules)$|^borderless$|^unruled$`, "iu"), TABLE_LOOK.noLines],
+  [/^(?:(?:repeat(?:ed|ing|s)?|with) )?(?:header|heading|head)(?: rows?)?(?: repeat(?:ed|ing|s)?)?$/iu, TABLE_LOOK.header],
+  [/^(?:no|without) (?:header|heading|head)$/iu, TABLE_LOOK.noHeader],
+  [/^fixed(?: (?:widths?|layout))?$/iu, TABLE_LOOK.fixed],
+  [/^full width$/iu, "width 100%"],
+];
+/** A word of a table's line as a save reads it: "borders" as "lines", "without lines" as "no lines"; any other as typed. */
+export const tableWord = (w: string): string => ALSO.find(([form]) => form.test(w))?.[1] ?? w;
 
 /** A table's every cell paragraph's look, as styles.md words a paragraph's: "cells 6 pt after", "cells keep with next". */
 export const CELLS = "cells ";
@@ -49,7 +64,7 @@ export const TABLE_TAKES: readonly string[] = [
  * room between its columns' words, or a cells word.
  */
 export const isTableLook = (w: string): boolean =>
-  FIXED_WORDS.includes(w) ||
+  FIXED_WORDS.includes(tableWord(w)) ||
   widthsOf(w) !== null ||
   heightOf(w, "rows") !== null ||
   gutterOf(w) !== null ||
@@ -58,6 +73,9 @@ export const isTableLook = (w: string): boolean =>
 const SHADE = /(?:^|\s)shaded ([0-9A-Fa-f]{6})$/u;
 /** A fill typed on a table's line, as "header shaded D9E2F3": its colour, upper-case; null for any other word. */
 export const shadeOf = (w: string): string | null => SHADE.exec(w)?.[1]?.toUpperCase() ?? null;
+/** A fill typed on a table's line for its header row, "header row shaded D9E2F3": its colour; null for any other word. */
+export const headShadeOf = (w: string): string | null =>
+  /^(?:header|heading|head|first)(?: row)? (?:shaded|filled) /iu.test(w) ? shadeOf(w) : null;
 /** Where a fill typed on a table's line goes, `row` the row's line with its cells filled. */
 export const fillGoes = (row: string): string =>
   `a cell's fill goes first in that cell, in its [ ] on its row's line, as ${row}`;
