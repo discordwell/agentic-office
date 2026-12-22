@@ -4,7 +4,7 @@
 // rows or columns that print those pages deleted in its sheet file, which ends a table there at its used rows, and the
 // sheet hidden in book.md where it is a working sheet. The folder has no line that sets a print area. Pages with no
 // value or formula on them are not drawn, as LibreOffice leaves them out, and the note says so.
-import { emptyPages, type EmptyPages } from "@agentic-office/service/core/printing";
+import { emptyPages, printPagesOf, type EmptyPages } from "@agentic-office/service/core/printing";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters } from "@agentic-office/types";
 import { spans } from "../limit.ts";
@@ -24,6 +24,19 @@ function undrawnText(e: EmptyPages): string {
       ? `, ${e.empty.length === 1 ? "not drawn here" : "none of them drawn here"}`
       : `; ${e.undrawn.length === 1 ? "page" : "pages"} ${pagesText(e.undrawn)} not drawn here`;
   return `${which}, as LibreOffice leaves out a page with no value or formula on it`;
+}
+
+/**
+ * The way out of the pages across that a long text makes: its lines, which the sheet's print line gives where it has
+ * them, or the sheet one page wide. No column holds what prints those pages, so none is there to delete.
+ */
+function spilled(model: WorkbookModel, sheet: SheetModel, e: EmptyPages): string[] {
+  if (e.spill === null || e.empty.length === 0) return [];
+  const lines = printPagesOf(model, sheet).split === undefined ? "" : "cut it into lines as its print line above says, or ";
+  const at = `${columnLetters(e.spill.at.col)}${e.spill.at.row}`;
+  return [
+    `the pages past column ${columnLetters(e.spill.within)} are there for ${at}'s text, which runs to column ${columnLetters(e.spill.to)}: ${lines}write \` · one page wide\` on the sheet's line in book.md`,
+  ];
 }
 
 /** The look's note on a sheet's printed pages, or null when every page holds a value and it prints 20 or fewer. */
@@ -55,6 +68,7 @@ export function printedNote(model: WorkbookModel, sheet: SheetModel): string | n
           `if nothing in them is needed, ${cuts.join(" and ")} in ${sheetPath(sheet.name)} takes out what prints those pages, and a table there ends at its used rows`,
         ];
   const fixes = [
+    ...spilled(model, sheet, e),
     ...cut,
     "if it is a working sheet, ` · hidden` on its line in book.md keeps it from print",
     ...(many ? ["else move the cells a reader does not need to a hidden sheet of their own"] : []),

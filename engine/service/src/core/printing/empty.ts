@@ -1,10 +1,11 @@
 // The pages a sheet prints that hold no value: each page across and down of its print estimate (estimate.ts) on which
-// no shown cell holds text, a number or a date and no chart lies, so it prints only fills, borders, a table's empty
+// no shown cell holds text, a number or a date, no long text runs on over empty cells and no chart lies, so it prints only fills, borders, a table's empty
 // rows, formulas that show nothing, or the rows and columns repeated from the first page. Pages are numbered as Excel
 // numbers them by default, down then across. A run of pages down that is empty on every page across is a band of rows
 // with no value, from the value above it to the value below it or the sheet's last printed row; columns likewise.
 // LibreOffice, and ao look with it, leaves out of print a page on which no cell holds a value or a formula and no chart
 // lies: its fills, borders and formats, and the rows and columns repeated on it, are not what it prints a page for.
+import type { CellAt } from "@agentic-office/types";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
 import { shownText } from "../regions/shown.ts";
 import { printEstimate } from "./estimate.ts";
@@ -26,6 +27,8 @@ export interface EmptyPages {
   readonly rows: readonly Band[];
   /** Columns with no value that make whole pages across empty, by number. */
   readonly cols: readonly Band[];
+  /** The cell whose text makes pages across past column `within`, and the column it reaches; null for none. */
+  readonly spill: { readonly at: CellAt; readonly to: number; readonly within: number } | null;
 }
 
 /**
@@ -104,6 +107,8 @@ export function emptyPages(model: WorkbookModel, sheet: SheetModel): EmptyPages 
       cols.add(col);
     }
   }
+  if (e.spill !== null)
+    for (const at of [e.spill.at, ...e.spill.others]) hold(at.row, at.col, at.row, e.spill.to);
   for (const ch of sheet.charts) {
     if (ch.at === null) continue;
     hold(ch.at.top, ch.at.left, ch.at.bottom, ch.at.right);
@@ -122,5 +127,6 @@ export function emptyPages(model: WorkbookModel, sheet: SheetModel): EmptyPages 
     undrawn: empty.filter((n) => !drawn.has(n)),
     rows: bands(down, blank(downPages), rows, e.bottom),
     cols: bands(across, blank(acrossPages), cols, right),
+    spill: across.length > e.bare.wide ? e.spill : null,
   };
 }
