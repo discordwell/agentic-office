@@ -59,6 +59,8 @@ export interface Entry {
   made?: NewPlace;
   /** The new notes read off the line (new-notes.ts): each one's words it follows and its paragraphs. */
   notes?: readonly NoteRef[];
+  /** The new notes read off a row line, each cell paragraph's. */
+  cellNotes?: readonly CellNotes[];
   /**
    * A new line a clause number made a line of a multi-level list (outline.ts): its list, its level from 1, the number
    * typed, which a level the joined list lacks numbers in (SetList.form), and the level its "- " was typed at.
@@ -92,6 +94,12 @@ export type OutlinePlan =
   | { readonly after: number };
 /** A new note's reference in a line: the words it goes after, as insert_note names words, and the note's paragraphs. */
 export type NoteRef = Pick<InsertNote, "kind" | "expect" | "occurrence" | "blocks">;
+/** The new notes of one paragraph of a row line's cell, by the cell's grid place and the paragraph's, from 0. */
+export interface CellNotes {
+  readonly cell: number;
+  readonly para: number;
+  readonly refs: readonly NoteRef[];
+}
 export interface Seq {
   readonly group: string;
   readonly entries: Entry[];

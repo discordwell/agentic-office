@@ -203,8 +203,12 @@ export function newColumn(
   const inside = tableShape(
     `The new column goes through a merged cell of this row, which widens over it: write ⟨merged⟩ as cell ${at + 1} here.`,
   );
+  const noted = tableShape(
+    "A new column's cell takes a new note once the column is saved: save it first, then type the note's mark after its words.",
+  );
   const made = paired.map((e): Made => {
     const line = rowLine(e);
+    if (e.cellNotes?.some((n) => n.cell === at)) return { refused: noted, instead: line.cells[at] ?? [] };
     const down = above(line, at);
     const no = down ? mergeProblem(rows, rows.indexOf(line), at) : null;
     if (no !== null) return { refused: no, instead: [[]] };

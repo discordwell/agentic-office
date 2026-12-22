@@ -1,9 +1,10 @@
 // New notes, and notes deleted in notes.md. A new note is [^N], or [^eN] for an endnote, typed right after words of a
-// body line, N a number no note of its kind has, and a line [^N]: its words in notes.md, which the agent makes where the
-// folder has none; a new line after it written [^N] words is its next paragraph. Each becomes insert_note once the
-// save's text is written: on a paired line's block, or on a new line's block by its pending "@j" (walk.ts). A note
-// whose notes.md lines are all deleted goes as a body line's object goes: its [^n] is taken out of the line that holds
-// it, so the text diff deletes its reference, and the note with it.
+// body line or of a table row's cell, N a number no note of its kind has, and a line [^N]: its words in notes.md, which
+// the agent makes where the folder has none; a new line after it written [^N] words is its next paragraph. Each becomes
+// insert_note once the save's text is written: on a paired line's block or cell paragraph, or on a new one's by its
+// pending "@j" (walk.ts) or "@r0c1" (madeCellNotes). A note whose notes.md lines are all deleted goes as a body line's
+// object goes: its [^n] is taken out of the line that holds it, so the text diff deletes its reference, and the note
+// with it.
 import type { InlineToken } from "@agentic-office/contracts";
 import { foldMap } from "@agentic-office/contracts/fold";
 import type { FolderLine, LineAt } from "@agentic-office/contracts/folder";
@@ -12,12 +13,12 @@ import type { AnchorId, InsertNote, NewBlock } from "@agentic-office/types";
 import { occurrences } from "../../../core/projection/span.ts";
 import { NOTES_FILE } from "../parse/file.ts";
 import type { BaseView } from "./base.ts";
-import { blockText, lineText } from "./line.ts";
+import { blockText, lineText, type RowLine } from "./line.ts";
 import { newLinks } from "./links.ts";
 import { withMarks, type NoteNames } from "./note-names.ts";
 import { newNoteTakes } from "./note-readings.ts";
 import { problem, type Refusal } from "./problems.ts";
-import type { Entry, NoteRef, Seq, Sink } from "./seq.ts";
+import type { CellNotes, Entry, NoteRef, Seq, Sink } from "./seq.ts";
 
 interface NewNote {
   readonly kind: "fn" | "en";
@@ -162,23 +163,51 @@ export function readNoteRefs(
   if (seq.group !== "body") return;
   const fresh = new Set(read.fresh.keys());
   for (const e of seq.entries) {
-    const tokens = e.line.kind === "block" ? e.line.text.filter((t) => isNote(t, fresh)) : [];
+    const text = e.line.kind === "block" ? e.line.text : e.line.kind === "row" ? e.line.cells.flat(2) : [];
+    const tokens = text.filter((t) => isNote(t, fresh));
     const seen = new Set(used.keys());
     for (const t of tokens)
       if (t.t === "atom" && !used.has(t.token)) used.set(t.token, e.line.at);
     if (e.refused || unsettled(e, read, out)) continue;
     dropRefs(e, read.dropped);
-    if (e.line.kind !== "block" || tokens.length === 0) continue;
-    const refs = refsOf(e.line.text, fresh, read, seen);
-    if ("said" in refs) {
-      const wrote = blockText(e.line.anchor === "new" ? null : e.line.anchor, e.line);
-      out.problems.push(problem(refs, e.line.at, wrote, null));
-      e.refused = true;
-      continue;
-    }
-    e.line = { ...e.line, text: e.line.text.filter((t) => !isNote(t, fresh)) };
-    e.notes = refs;
+    if (tokens.length === 0) continue;
+    const refused = e.line.kind === "row" ? readCells(e, e.line, fresh, read, seen) : readLine(e, fresh, read, seen);
+    if (refused === null) continue;
+    const { line } = e;
+    const wrote = line.kind === "block" ? blockText(line.anchor === "new" ? null : line.anchor, line) : lineText(line);
+    out.problems.push(problem(refused, line.at, wrote, null));
+    e.refused = true;
   }
+}
+
+/** The new notes of a text line, read off it, or why one cannot be written. */
+function readLine(e: Entry, fresh: ReadonlySet<string>, read: NotesRead, seen: Set<string>): Refusal | null {
+  if (e.line.kind !== "block") return null;
+  const refs = refsOf(e.line.text, fresh, read, seen);
+  if ("said" in refs) return refs;
+  e.line = { ...e.line, text: e.line.text.filter((t) => !isNote(t, fresh)) };
+  e.notes = refs;
+  return null;
+}
+
+/** The new notes of a row line's cells, read off their paragraphs, or why one cannot be written. */
+function readCells(
+  e: Entry,
+  line: RowLine,
+  fresh: ReadonlySet<string>,
+  read: NotesRead,
+  seen: Set<string>,
+): Refusal | null {
+  const notes: CellNotes[] = [];
+  for (const [cell, paras] of line.cells.entries())
+    for (const [para, text] of paras.entries()) {
+      const refs = refsOf(text, fresh, read, seen);
+      if ("said" in refs) return refs;
+      if (refs.length > 0) notes.push({ cell, para, refs });
+    }
+  e.line = { ...line, cells: line.cells.map((c) => c.map((p) => p.filter((t) => !isNote(t, fresh)))) };
+  e.cellNotes = notes;
+  return null;
 }
 
 const tokensOf = (l: FolderLine | undefined): string[] =>

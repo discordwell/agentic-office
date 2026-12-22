@@ -33,6 +33,7 @@ import {
 } from "./columns.ts";
 import type { NewCell } from "./cells.ts";
 import { cellLooks, unmergeable } from "./cell-looks.ts";
+import { notesOfCells, pairedCellNotes } from "./cell-notes.ts";
 import { freshRows, rowAbove } from "./row-new.ts";
 import { columnMerges } from "./new-merges.ts";
 import { across, spansChange } from "./row-spans.ts";
@@ -173,13 +174,12 @@ function diffRow(
   return true;
 }
 
-/** A row line without grid place `p`, as a column's change leaves it. */
-const narrowed = (r: RowLine, p: number): RowLine =>
-  narrow(r, without([...r.cells.keys()], p));
-
 /** A paired row with the column's place taken out of its longer side, so its other cells compare place by place. */
 function besideColumn(e: Entry, col: Column): Entry {
-  if (col.change === "added") return { ...e, line: narrowed(rowLine(e), col.at) };
+  if (col.change === "added") {
+    const kept = without([...rowLine(e).cells.keys()], col.at);
+    return { ...e, line: narrow(rowLine(e), kept), cellNotes: notesOfCells(e, kept) };
+  }
   const base = e.base;
   if (base === null) return e;
   return { ...e, base: narrowBase(base, without([...baseRow(e).cells.keys()], lost(e, col.at))) };
@@ -258,6 +258,7 @@ function columnChange(
 /** The cells of the columns a table keeps, their words row by row and then their looks. */
 function keptCells(view: BaseView, table: AnchorId, rows: readonly Entry[], ctx: BlockContext, out: Collect): void {
   const held = new Set(rows.filter((e) => diffRow(view, e, ctx, out, undefined, false)));
+  for (const e of rows) if (!held.has(e)) pairedCellNotes(e, out);
   looksChange(table, rows, rows.flatMap((e) => e.base ?? []), held, out);
 }
 
@@ -366,6 +367,7 @@ export function diffTable(
     } else if (rowLine(e).cells.length === baseRow(e).cells.length) {
       const above = rowAbove(view, run.rows[run.rows.indexOf(e) - 1]);
       if (diffRow(view, e, ctx, out, above)) held.add(e);
+      else pairedCellNotes(e, out);
     } else {
       held.add(e);
       const { refusal, instead } = widthRefusal(baseRow(e), rowLine(e));

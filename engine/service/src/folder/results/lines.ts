@@ -505,7 +505,7 @@ function insertedLines(
     op.op === "insert_note" || (c.blocks[i]?.moved === true && LOOKS.has(op.op) && !linkLook(op));
   const noted = (i: number): ChangeLine[] =>
     (c.formats ?? []).flatMap((op): ChangeLine[] => {
-      if (op.op === "set_ref" && c.blocks[i]?.rows !== undefined) return cellRef(f, op, k, at(i), minted[i] ?? null);
+      if (c.blocks[i]?.rows !== undefined) return cellLine(f, op, k, at(i), minted[i] ?? null);
       if (!("anchor" in op) || op.anchor !== `@${i}`) return [];
       if (op.op === "set_ref") return refLine(f, op, k, at(i), minted[i] ?? null);
       return told(i, op)
@@ -546,10 +546,13 @@ function refLine(f: LineFacts, op: SetRef, k: number, at: LineAt, anchor: Anchor
   return words === "" ? [] : [{ k: "op", at, anchor, words, landed: null }];
 }
 
-/** The same of a new row's cell, "@r1c0", on that row's line; `first`, the line of its table's first row. */
-function cellRef(f: LineFacts, op: SetRef, k: number, first: LineAt, anchor: AnchorId | null): ChangeLine[] {
-  const row = /^@r(\d+)c/u.exec(op.anchor)?.[1];
-  return row === undefined ? [] : refLine(f, op, k, { ...first, line: first.line + Number(row) }, anchor);
+/** The line of a link or a new note in a new row's cell, "@r1c0", on that row's line; `first`, its table's first row. */
+function cellLine(f: LineFacts, op: DocOp, k: number, first: LineAt, anchor: AnchorId | null): ChangeLine[] {
+  const row = "anchor" in op ? /^@r(\d+)c/u.exec(op.anchor ?? "")?.[1] : undefined;
+  if (row === undefined) return [];
+  const at = { ...first, line: first.line + Number(row) };
+  if (op.op === "insert_note") return [{ k: "op", at, anchor, words: noteWords(op), landed: null }];
+  return op.op === "set_ref" ? refLine(f, op, k, at, anchor) : [];
 }
 
 /** A new line of an insert, in a receipt's words: its text, its style and the look it took. */
@@ -719,7 +722,7 @@ function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLine[] {
           words: `${c.like === undefined ? "new row of the table" : c.remade === true ? "row written again, its cells merged" : "row moved here, a new row like it"}: "${c.cells.map((x, i) => (c.covered?.[i] === true ? "⟨merged⟩" : c.merges?.[i] === "continue" ? "⟨merged above⟩" : x)).join(" | ")}"`,
           landed: null,
         },
-        ...(c.formats ?? []).flatMap((op) => (op.op === "set_ref" ? cellRef(f, op, k, c.at, minted) : [])),
+        ...(c.formats ?? []).flatMap((op) => cellLine(f, op, k, c.at, minted)),
       ];
     }
     case "column":

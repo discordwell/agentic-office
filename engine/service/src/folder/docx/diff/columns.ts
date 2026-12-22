@@ -9,6 +9,7 @@
 import { tokensMatchText } from "@agentic-office/contracts/marks";
 import { shownGrid } from "../render/lines.ts";
 import type { BaseEntry } from "./base.ts";
+import { notesOfCells } from "./cell-notes.ts";
 import { likeness } from "./cells.ts";
 import type { RowLine } from "./line.ts";
 import type { Place } from "./new-cells.ts";
@@ -250,12 +251,11 @@ export function narrowBase(b: BaseEntry, places: readonly number[]): BaseEntry {
 export function keptOnly(e: Entry, a: Aligned): Entry {
   const base = e.base;
   if (base === null) return e;
+  const kept = a.kept.map(([, j]) => j);
   return {
     ...e,
-    line: narrow(
-      now(e),
-      a.kept.map(([, j]) => j),
-    ),
+    line: narrow(now(e), kept),
+    cellNotes: notesOfCells(e, kept),
     base: narrowBase(
       base,
       a.kept.map(([i]) => i),

@@ -15,6 +15,7 @@ import { lineText, type RowLine } from "./line.ts";
 import { cellsOf, firstsOf, newCells, type MadePart } from "./new-cells.ts";
 import { above, mergeAt, mergesOf, rowMergeProblem, type Merge } from "./new-merges.ts";
 import { problem } from "./problems.ts";
+import { madeCellNotes } from "./cell-notes.ts";
 import { rowComments } from "./row-comments.ts";
 import { rowModel } from "./row-model.ts";
 import type { TableRun } from "./rows.ts";
@@ -105,6 +106,7 @@ export function freshRow(
   const cells = cellsOf(firstsOf(made));
   // A row like one whose cells are merged across columns says so of its own cells too.
   const wide = (like ?? rows[Math.max(0, index - 1)])?.grid.some((g) => g.span > 1) === true;
+  formats.push(...madeCellNotes(e, 0));
   if (seq !== undefined) formats.push(...rowComments(seq, e, words, ctx.expressible));
   out.change(out.key(line.at), {
     c: "rows",

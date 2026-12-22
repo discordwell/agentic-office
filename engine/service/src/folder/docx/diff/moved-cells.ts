@@ -10,6 +10,7 @@ import { likeness } from "./cells.ts";
 import type { Collect } from "./collect.ts";
 import type { RowLine } from "./line.ts";
 import type { MadePart } from "./new-cells.ts";
+import { madeCellNotes } from "./cell-notes.ts";
 import { textAt } from "./row-new.ts";
 import type { Entry } from "./seq.ts";
 
@@ -46,7 +47,7 @@ export function newTableCells(
   words: readonly string[] = [],
 ): DocOp[] {
   const owns = lines.map((e, r) => ownPart(view, e, rows[r] ?? []));
-  return madeFormats(
+  const formats = madeFormats(
     view,
     rows,
     {
@@ -64,4 +65,5 @@ export function newTableCells(
     out.copied,
     layout,
   );
+  return [...formats, ...lines.flatMap(madeCellNotes)];
 }
