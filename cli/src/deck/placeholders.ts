@@ -15,14 +15,12 @@ import { change, q, type Change, type Problem } from "./change.ts";
 import { COMES, FIELD, FOOT, footMade, NUMBER_WORDS, otherFooter, standsWhy, type FootCtx } from "./comes.ts";
 import { TEXT_SIZE } from "./text-size.ts";
 import { aNamed, copyRoute } from "./kinds.ts";
-import { withFacts } from "./new-piece.ts";
+import { behindAt, withFacts, type Grounded } from "./new-piece.ts";
 import { fillOf, type FillPara } from "./new-slide.ts";
 
 /** The slide, its title the base's, and the words deck.md's `footer:` gives every footer, as this save leaves it. */
-export interface PlaceCtx extends FootCtx {
+export interface PlaceCtx extends FootCtx, Grounded {
   readonly layouts: Readonly<Record<string, readonly string[]>>;
-  /** What deck.md says is behind a text piece with no fill of its own. */
-  readonly behind: string | null;
 }
 
 const TEXT_BOX = "text box";
@@ -214,7 +212,7 @@ export function placeholderMade(
 ): Change[] | string {
   const why = refusal(c, base, p.label, p.text ?? "");
   if (why !== null) return why;
-  if (FOOT.has(p.label)) return withFacts(footMade(c, p), p, c.behind, problems);
+  if (FOOT.has(p.label)) return withFacts(footMade(c, p), p, behindAt(c, p.label), problems);
   const words = wordsOf(c, p, false, problems);
   if (words === null || words.length === 0) return [];
   const add = change(
@@ -225,7 +223,7 @@ export function placeholderMade(
     [c.slide],
     c.slide,
   );
-  return withFacts(add, p, c.behind, problems);
+  return withFacts(add, p, behindAt(c, p.label), problems);
 }
 
 /**

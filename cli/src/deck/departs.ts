@@ -32,7 +32,7 @@ import { backsOf } from "./backs.ts";
 import { q } from "./change.ts";
 import { asAtOpen, hairOver, hairRoom, lettersInside, ontoNothing, overNow, pastFact, type OversAtOpen } from "./onto-nothing.ts";
 import { emptyBands } from "./bands.ts";
-import { colorFacts, groundsOf, nameOf, type BehindCtx, type WordsOn } from "./behind.ts";
+import { colorFacts, groundsOf, groundsShown, nameOf, type BehindCtx, type WordsOn } from "./behind.ts";
 import { drawnFacts, inkSeen, slideFit } from "./drawn.ts";
 import { faintCells } from "./faint-cells.ts";
 import { faintMarks } from "./faint-marks.ts";
@@ -175,6 +175,7 @@ const bare = (x: DeckProjection): Departed => ({
   sizes: new Map(),
   paras: new Map(),
   usualBacks: new Map(),
+  grounds: {},
   unprinted: new Map(),
   masters: NO_MASTERS,
   signs: new Map(),
@@ -397,6 +398,7 @@ export function withDepartures(
     sizes,
     paras: paras.given,
     usualBacks,
+    grounds: groundsShown(behind, pairs.map(([v, m]) => [v.placeholder, colors.get(m)] as const)),
     unprinted,
     masters,
     signs,

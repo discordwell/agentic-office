@@ -81,11 +81,11 @@ export function inheritedBox(
   return null;
 }
 
-export function layoutOf(deck: DeckModel, slide: SlideModel): LayoutModel | null {
+export function layoutOf(deck: DeckModel, slide: Pick<SlideModel, "layout" | "master">): LayoutModel | null {
   return masterOf(deck, slide)?.layouts.find((l) => l.part === slide.layout) ?? null;
 }
 
-export function masterOf(deck: DeckModel, slide: SlideModel): MasterModel | null {
+export function masterOf(deck: DeckModel, slide: Pick<SlideModel, "master">): MasterModel | null {
   return deck.masters.find((m) => m.part === slide.master) ?? null;
 }
 

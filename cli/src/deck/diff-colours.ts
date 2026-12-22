@@ -23,6 +23,19 @@ export function colourOf(text: string): string | null {
 const factOf = (p: PieceNode, re: RegExp): RegExpExecArray | null =>
   p.facts.map((f) => re.exec(f)).find((m) => m !== null) ?? null;
 
+/** What a line says is behind words where that is a picture: its name, with its colour there where that is read. */
+const GROUND = /^(?:a|the|its) .*?(?:\(([0-9A-F]{6}) there\))?$/u;
+
+/**
+ * The fill that what a line names after `words … on` asks: its first word, a colour or not; null where it says what is
+ * behind the words, a picture by its name or, as a folder an older ao laid out does, a colour said to be a sample.
+ */
+export const fillIn = (on: string): string | null =>
+  GROUND.test(on) || on.includes(" (") ? null : (on.split(" ")[0] ?? "");
+
+/** The colour a line shows behind words: the one it names, or the one the picture it names has there. */
+export const shownBehind = (on: string): string => GROUND.exec(on)?.[1] ?? on.split(" ")[0] ?? "";
+
 interface Target {
   readonly anchor: string;
   readonly expect: string;
@@ -77,17 +90,18 @@ const onlyColoursGone = (base: PieceNode, now: PieceNode): boolean =>
     .join(" · ") === now.facts.join(" · ");
 
 /**
- * What a text piece's changed `words X on Y` asks: the first word after `on` is the fill, the rest what was read.
+ * What a text piece's changed `words X on Y` asks: Y is the fill, but where it is what the line showed behind the words.
  * `usual`: deck.md's, which a line that names none shows.
  */
 function wordsAsked(now: PieceNode, base: PieceNode, usual: string | null): Asked[] {
   const words = factOf(now, WORDS_ON);
   const was = factOf(base, WORDS_ON) ?? (usual === null ? null : WORDS_ON.exec(usual));
   if (words === null || was === null || words[0] === was[0]) return [];
-  const [ink, on] = [words[1] ?? "", (words[2] ?? "").split(" ")[0] ?? ""];
+  const [ink, on, had] = [words[1] ?? "", words[2] ?? "", was[2] ?? ""];
+  const fill = fillIn(on);
   return [
     ...(ink === was[1] ? [] : [inkAsked(ink, on)]),
-    ...(on === (was[2] ?? "").split(" ")[0] ? [] : [asked("fill", on)]),
+    ...(fill === null || fill === shownBehind(had) ? [] : [asked("fill", fill)]),
   ];
 }
 

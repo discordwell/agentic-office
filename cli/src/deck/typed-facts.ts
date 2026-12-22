@@ -6,7 +6,7 @@
 // slide number's line, `slide number: 9`, is no words either: the number is a field that counts itself.
 import { allPieces, parseSlide, pieceHeadOf, wordsAt } from "@agentic-office/service/ao/deck";
 import type { Noted } from "./change.ts";
-import { colourOf, WORDS_ON } from "./diff-colours.ts";
+import { colourOf, fillIn, WORDS_ON } from "./diff-colours.ts";
 import { knownOf, type DeckBase } from "./folder.ts";
 import { clausesOf, isTablesOwn, tidied, uncoloned, withEach } from "./line-facts.ts";
 import { PARA_KEYS, PARA_LOOKS } from "./para-looks.ts";
@@ -24,8 +24,8 @@ const SHOWN: readonly RegExp[] = [
 
 const isColours = (s: string): boolean => {
   const m = WORDS_ON.exec(s);
-  const on = (m?.[2] ?? "").split(/[ ,]/u)[0] ?? "";
-  return m !== null && colourOf(m[1] ?? "") !== null && colourOf(on) !== null;
+  const on = fillIn(m?.[2] ?? "")?.split(",")[0];
+  return m !== null && colourOf(m[1] ?? "") !== null && (on === undefined || colourOf(on) !== null);
 };
 
 /** A word that aligns, which alone after a colon may be the piece's words. */

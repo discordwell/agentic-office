@@ -253,6 +253,7 @@ export function folderDiff(
       usualBacks: base.usualBacks,
       behind,
       looks,
+      grounds: base.grounds,
       flags,
       footer: footerNow,
     };

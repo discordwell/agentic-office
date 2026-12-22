@@ -2,7 +2,7 @@
 // boxes in one line each.
 import { readFileSync } from "node:fs";
 import { DEFAULT_LIMITS, openPackage, partXml } from "@agentic-office/service/core";
-import { box, writePptx, type GPiece, type GRun, type GSlide } from "@agentic-office/bench/generator/pptx";
+import { box, writePptx, type GDeck, type GPiece, type GRun, type GSlide } from "@agentic-office/bench/generator/pptx";
 
 const THEME = {
   name: "Office",
@@ -15,8 +15,8 @@ const THEME = {
   minor: "Calibri",
 };
 
-export const smallDeck = (title: string, slides: readonly GSlide[]): Uint8Array =>
-  writePptx({ title, theme: THEME, sectionTitleSize: 40, charts: [], media: [], slides });
+export const smallDeck = (title: string, slides: readonly GSlide[], media: GDeck["media"] = []): Uint8Array =>
+  writePptx({ title, theme: THEME, sectionTitleSize: 40, charts: [], media, slides });
 
 /** The slide's title, its run with `look`. */
 export const titleOf = (text: string, look: Omit<GRun, "text"> = {}): GPiece => ({

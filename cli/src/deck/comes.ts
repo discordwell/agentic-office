@@ -21,7 +21,7 @@ type Layouts = Readonly<Record<string, readonly string[]>>;
 export type Shown = ReadonlyMap<string, string>;
 
 /** The base's layouts, and the number, date and footer the new slide gets (null: the base does not say). */
-export type Placing = Pick<DeckBase, "layouts" | "footers"> & {
+export type Placing = Pick<DeckBase, "layouts" | "footers" | "grounds"> & {
   readonly gets: Shown | null;
   /** The footer's words in deck.md, as this save leaves them; a new slide may get another slide's own. */
   readonly footer: string;

@@ -1,7 +1,7 @@
 // What a text piece's words are drawn in, and on: the words' colours as the slide draws them, and what is drawn behind
 // the words' middle: the piece's own fill, else the nearest piece below it on the slide that draws there, else the
 // layout's or master's drawing there, else the slide's, layout's or master's background. A PNG or JPEG picture is read
-// as its mean colour under the words and said to be a sample; any other picture or a gradient is named, its colour not
+// as its mean colour under the words, given after its name; any other picture or a gradient is named, its colour not
 // read. So a contrast check needs neither the slide's XML nor a sample of its drawing. Words drawn in nearly the
 // colour of a fill or background behind them get a ⚑ that names the theme colour that shows there; a sample of a
 // picture gets none.
@@ -88,7 +88,7 @@ function sampled(c: BehindCtx, media: string | null, share: Share, what: string)
 }
 
 /** The fill a slide's piece draws: its own, else its style's, else that of its layout's or master's placeholder. */
-function fillOf(c: BehindCtx, s: SlideModel, q: PieceModel): PieceModel["fill"] {
+function fillOf(c: BehindCtx, s: OnParts, q: PieceModel): PieceModel["fill"] {
   const own = q.fill === "inherited" ? (q.style?.fill ?? q.fill) : q.fill;
   if (own !== "inherited" || q.placeholder === null) return own;
   const { layout, master } = matchPlaceholder(layoutOf(c.deck, s), masterOf(c.deck, s), q.placeholder);
@@ -99,7 +99,7 @@ function fillOf(c: BehindCtx, s: SlideModel, q: PieceModel): PieceModel["fill"] 
 /** What piece q of slide `s`, framed at `box` on it, draws under `area`; null where it lets what is below show. */
 function paintOf(
   c: BehindCtx,
-  s: SlideModel,
+  s: OnParts,
   q: PieceModel,
   box: Box,
   area: Box,
@@ -189,10 +189,13 @@ function isAt([, box, own]: Framed, x: number, y: number): boolean {
   return drawn === null || drawsAt(drawn, x, y);
 }
 
+/** A slide by its parts, or a layout as a slide of it that draws nothing. */
+type OnParts = Pick<SlideModel, "part" | "layout" | "master" | "showMasterShapes">;
+
 /** What slide `s` draws behind `area` under the piece at `at` of the slide's pieces in drawing order. */
 function under(
   c: BehindCtx,
-  s: SlideModel,
+  s: OnParts,
   all: readonly Framed[],
   at: number,
   area: Box,
@@ -288,13 +291,13 @@ function wordColors(deck: DeckModel, s: SlideModel, path: readonly number[], p: 
   return { inks: inks.map((x) => x.ink), own, body };
 }
 
-/** What is behind words as a line says it. */
+/** What is behind words as a line says it: a colour, or a picture's name, which names no fill a save could give. */
 export const shownOf = (p: Paint): string =>
   p.rgb === null
     ? `${p.from ?? "a picture"} (its colour not read here)`
     : p.from === null
       ? (p.name ?? p.rgb)
-      : `${p.rgb} (a sample of ${p.from})`;
+      : `${p.from} (${p.rgb} there)`;
 
 /** Below this contrast words barely show on what is behind them: a muted grey on white is about 1.8 to 1. */
 const UNSEEN = 1.5;
@@ -345,6 +348,41 @@ export function groundsOf(c: BehindCtx, sf: SlideFit, colors: ColorContext): Map
     const filled = mine !== null && p.fill !== "inherited";
     out.set(p, { own: mine !== null, on: mine === null ? below : seenOver({ ...mine, here: filled }, below), under: below, filled });
   });
+  return out;
+}
+
+/** The plain colour the words of each placeholder of a layout are on, on a slide that draws nothing: no picture is read. */
+function onLayouts(c: BehindCtx): (readonly [string, string | null])[] {
+  const plain = { ...c, pixels: () => null };
+  return c.deck.masters.flatMap((m) =>
+    m.layouts.flatMap((l) => {
+      const slide = { part: l.part, layout: l.part, master: m.part, showMasterShapes: true };
+      const colors = { theme: m.theme.colors, map: l.clrMapOvr ?? m.clrMap };
+      return l.placeholders.map((p) => {
+        const box = p.box ?? matchPlaceholder(l, m, p).master?.box ?? null;
+        const fill = typeof p.fill === "object" ? drawColor(p.fill, colors).rgb : null;
+        return [p.name, fill ?? (box === null ? null : under(plain, slide, [], 0, box, colors).rgb)] as const;
+      });
+    }),
+  );
+}
+
+/**
+ * The colours the words of the deck's placeholders are on with no fill set on the slide, by the placeholder's name: on
+ * its slides and on its layouts.
+ */
+export function groundsShown(
+  c: BehindCtx,
+  slides: Iterable<readonly [string | null, WordsOn | undefined]>,
+): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  const add = (name: string | null, rgb: string | null): void => {
+    if (name === null || rgb === null) return;
+    const had = (out[name] ??= []);
+    if (!had.includes(rgb)) had.push(rgb);
+  };
+  for (const [name, w] of slides) add(name, w === undefined || w.filled ? null : w.on.rgb);
+  for (const [name, rgb] of onLayouts(c)) add(name, rgb);
   return out;
 }
 

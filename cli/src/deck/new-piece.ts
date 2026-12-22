@@ -4,7 +4,7 @@
 import type { InchBox, PieceNode } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { noSize, TEXT_SIZE } from "./text-size.ts";
-import { colourOf, TWO_WORDS, WORDS_ON } from "./diff-colours.ts";
+import { colourOf, fillIn, TWO_WORDS, WORDS_ON } from "./diff-colours.ts";
 import { isMeasured, newFactWhy } from "./facts.ts";
 import { noColon } from "./last-words.ts";
 import { asksPara, PARA_KEYS, PARA_LOOKS } from "./para-looks.ts";
@@ -103,7 +103,7 @@ export function newParas(at: NewPieceAt, line: Change["at"], facts: readonly str
  * The add that makes a placeholder from its line, then what the line gives it beside its words (placeFacts). A fact not
  * written leaves the placeholder made, so it is named with no line of the file to keep.
  */
-export function withFacts(add: Change, p: PieceNode, behind: string | null, problems: Problem[]): Change[] {
+export function withFacts(add: Change, p: PieceNode, behind: Behind, problems: Problem[]): Change[] {
   const { file } = add.at;
   const key = pieceKey(file, p.line);
   const own: Problem[] = [];
@@ -112,23 +112,33 @@ export function withFacts(add: Change, p: PieceNode, behind: string | null, prob
   return looks.length === 0 ? [add] : [{ ...add, makes: key }, ...looks];
 }
 
+/** The colours a folder shows behind words that have no fill of their own, which a new line's fill is told from. */
+export type Behind = readonly (string | null)[];
+
+/** What the folder says is behind words: deck.md's usual colour (null: it says none), and each placeholder's own. */
+export interface Grounded {
+  readonly behind: string | null;
+  readonly grounds: Readonly<Record<string, readonly string[]>>;
+}
+
+export const behindAt = (c: Grounded, placeholder: string): Behind => [c.behind, ...(c.grounds[placeholder] ?? [])];
+
 /**
- * A new text box's `words X on Y`: its words' colour, and a fill of its own where Y is a colour other than what deck.md
- * says is behind a text piece with no fill (`behind`; null where its text pieces are filled, so Y is always a fill); a
- * Y that says what was sampled is what is behind, no fill. Null where a part names no colour, named in `problems`.
+ * A new piece's `words X on Y`: its words' colour, and a fill of its own where Y is a colour none of `behind`; a Y that
+ * names a picture is what is behind, no fill. Null where a part names no colour, named in `problems`.
  */
 function boxColours(
   fact: string | undefined,
-  behind: string | null,
+  behind: Behind,
   at: Problem["at"],
   problems: Problem[],
 ): Record<string, string> | null {
   const m = fact === undefined ? null : WORDS_ON.exec(fact);
   if (m === null) return {};
-  const [on, ...said] = (m[2] ?? "").split(" ");
+  const on = fillIn(m[2] ?? "");
   const asked = [
     ["color", m[1] ?? ""],
-    ...(said.length > 0 || on === behind ? [] : [["fill", on ?? ""]]),
+    ...(on === null || behind.includes(on) ? [] : [["fill", on]]),
   ];
   const set: Record<string, string> = {};
   for (const [key, sent] of asked) {
@@ -192,7 +202,7 @@ const NEW_WORDS = ["size", "words", "alignment", "line spacing", "space before",
 export function placeFacts(
   at: NewPieceAt,
   p: PieceNode,
-  behind: string | null,
+  behind: Behind,
   empty: boolean,
   problems: Problem[],
 ): Change[] {
@@ -245,7 +255,7 @@ export function boxFacts(
     problems.push({ at: where, why: TWO_WORDS });
     return null;
   }
-  const set = boxColours(p.facts.find((f) => WORDS_ON.test(f)), behind, where, problems);
+  const set = boxColours(p.facts.find((f) => WORDS_ON.test(f)), [behind], where, problems);
   return set === null
     ? null
     : [...boxSize(at, p, problems), ...newParas(at, where, p.facts, problems), ...coloured(at, where, set, "its"), ...newLink(at, where, p)];

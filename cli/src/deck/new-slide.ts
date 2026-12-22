@@ -10,7 +10,7 @@ import { copiesWhole, copyRoute } from "./kinds.ts";
 import { chartFill, chartLook, chartUnsent } from "./new-chart.ts";
 import { unknownParts } from "./line-says.ts";
 import { misplaced } from "./misplaced.ts";
-import { pieceKey, placeFacts, withFacts } from "./new-piece.ts";
+import { behindAt, pieceKey, placeFacts, withFacts, type Grounded } from "./new-piece.ts";
 import { kindNamed, namesShape } from "./new-shape.ts";
 import { tableColours, tableFacts } from "./new-table.ts";
 import { formLine, wordsAlone } from "./placeholder-form.ts";
@@ -283,14 +283,15 @@ function linesOf(
  * line's words written, so it is named with no line of the file to keep.
  */
 function factsOf(
-  at: { readonly file: string; readonly slide: string; readonly behind: string | null },
+  at: { readonly file: string; readonly slide: string },
+  base: Grounded,
   p: PieceNode,
   fill: FillValue | undefined,
   problems: Problem[],
 ): Filled {
   const key = pieceKey(at.file, p.line);
   const own: Problem[] = [];
-  const changes = placeFacts({ ...at, line: p.line, key }, p, at.behind, fill === "", own);
+  const changes = placeFacts({ ...at, line: p.line, key }, p, behindAt(base, p.label), fill === "", own);
   problems.push(...own.map((x) => ({ at: { file: at.file, line: null }, why: `the ${p.label} placeholder's ${x.why}` })));
   return { fills: changes.length === 0 ? [] : [{ name: p.label, key }], changes };
 }
@@ -353,7 +354,7 @@ export function newSlide(
   // Its section is set with the deck's others once every slide is in place (sections.ts).
   const named = title === null ? "" : `: ${q(title)}`;
   const filled = [
-    ...worded.map((p) => factsOf({ file, slide: token, behind: base.behind }, p, fill[p.label], problems)),
+    ...worded.map((p) => factsOf({ file, slide: token }, base, p, fill[p.label], problems)),
     ...charted.map((p) => lookOf(file, token, p, problems)),
     ...coloured,
   ];
@@ -389,7 +390,7 @@ export function newSlide(
   return {
     add,
     follow: [
-      ...foot.flatMap((p) => withFacts(footMade({ file, slide: token, title, footer: base.footer }, p, file), p, base.behind, problems)),
+      ...foot.flatMap((p) => withFacts(footMade({ file, slide: token, title, footer: base.footer }, p, file), p, behindAt(base, p.label), problems)),
       ...filled.flatMap((x) => x.changes),
       ...shapes,
       ...newBlocks(ctx, others, problems),

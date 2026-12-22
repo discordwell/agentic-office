@@ -58,6 +58,8 @@ export interface PieceCtx {
   readonly usualBacks: Readonly<Record<string, UsualBack>>;
   /** What deck.md says is behind a text piece with no fill of its own, which a new line's fill is told from. */
   readonly behind: string | null;
+  /** The colours behind the slides' placeholders that have no fill of their own, by the placeholder's name. */
+  readonly grounds: Readonly<Record<string, readonly string[]>>;
   /** Every ⚑ line the folder showed, by its words (line-says.ts). */
   readonly flags: ReadonlySet<string>;
   /** Each layout's placeholders, by its name. */
