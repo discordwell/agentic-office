@@ -5,7 +5,7 @@
 // row, and its emphasised column or row is filled and bold, its header cell dark with the badge in capitals above its
 // text, all set in the cell's own properties and list style, not on runs.
 import type { Mark, RefusalReason } from "@agentic-office/contracts";
-import { breaksOf, PARAGRAPH_BREAK } from "@agentic-office/contracts/marks";
+import { breaksOf, PARAGRAPH_BREAK, writtenOf } from "@agentic-office/contracts/marks";
 import type { PartName } from "@agentic-office/types";
 import { markupIn } from "../../ops/text.ts";
 import { escapeText } from "../../xml/escape.ts";
@@ -25,6 +25,12 @@ import type { CellLook } from "./look.ts";
 /** A year in a table's first column names its row. */
 const YEAR = /^(1[89]|2[01])\d\d$/u;
 
+/** A cell's words with the marks round them read, not printed: `**£28,250**` is a figure. */
+const read = (cell: string): string => {
+  const words = writtenOf(cell, "");
+  return (words.ok ? words.value.text : cell).trim();
+};
+
 /**
  * Each column whose body cells all hold figures, empty cells aside, and at least one does; not a first column of
  * years, which name the rows as words do.
@@ -32,7 +38,7 @@ const YEAR = /^(1[89]|2[01])\d\d$/u;
 export function numberColumns(rows: readonly (readonly string[])[], header: boolean): boolean[] {
   const body = rows.slice(header ? 1 : 0);
   return (rows[0] ?? []).map((_, c) => {
-    const texts = body.map((r) => (r[c] ?? "").trim()).filter((x) => x !== "");
+    const texts = body.map((r) => read(r[c] ?? "")).filter((x) => x !== "");
     if (c === 0 && (rows[0] ?? []).length > 1 && texts.every((t) => YEAR.test(t))) return false;
     return areFigures(texts);
   });

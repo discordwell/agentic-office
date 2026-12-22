@@ -61,4 +61,11 @@ describe("a new table after one that opens with a column of figures", () => {
     );
     expect(rightIn(file, 2)).toEqual(["Power", "Clay", "80 kW", "1 crate", "120 kW", "40 crates"]);
   });
+
+  it("has a column of figures on the right where a total is typed in bold", async () => {
+    const { file } = await newDeck(
+      slide("What it costs", ["Part | Fee | Due", "Survey | £8,250 | May", "Plans | £20,000 | June", "**Total** | **£28,250** |"]),
+    );
+    expect(rightIn(file, 2)).toEqual(["Fee", "£8,250", "£20,000", "£28,250"]);
+  });
 });
