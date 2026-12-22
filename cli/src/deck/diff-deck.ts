@@ -20,6 +20,7 @@ import { knownOf, type DeckBase, type SlideBase } from "./folder.ts";
 import { slidesNow, type Now } from "./slides-now.ts";
 import { asAdded, newSlideGets, shownOn, type InOrder } from "./comes.ts";
 import { MASTER_MD } from "./master-text.ts";
+import { numberSaid } from "./new-slide-said.ts";
 import { newSlide, newToken } from "./new-slide.ts";
 import { namedFor } from "./heads.ts";
 import { unitsOf } from "./waits.ts";
@@ -318,7 +319,7 @@ export function folderDiff(
     const gets = newSlideGets(order, at[i] ?? i, layout, base, foot, footerNow);
     // A slide put among others is placed by its file's name alone: the receipt says after which slide it went.
     const before = prev?.slide === null ? added.get(prev.file) : undefined;
-    const where =
+    const put =
       now[i + 1] === undefined
         ? ""
         : prev === undefined
@@ -328,6 +329,7 @@ export function folderDiff(
             : before === undefined
               ? ""
               : `, after the new slide ${q(before)}`;
+    const where = `${put}${numberSaid({ file: x.file, asked: x.doc.head?.number ?? null, place: i + 1, count: now.length })}`;
     const placing = { ...base, gets, footer: footerNow, behind, looks, held };
     const lines = (files.get(x.file) ?? "").split("\n");
     const { doc, later } = copiesLater({ file: x.file, lines, sources, layouts: base.layouts }, x.doc, piecesNow);

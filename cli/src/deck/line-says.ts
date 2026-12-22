@@ -56,7 +56,7 @@ export function labelWhys(file: string, base: PieceNode, now: PieceNode, to: Lay
 }
 
 /** The file name that puts a slide at place `n` of the deck, for one that stands at `from`. */
-const nameAt = (n: number, from: number): string => `slides/${String(n > from ? n : n - 1).padStart(2, "0")}a.md`;
+export const nameAt = (n: number, from: number): string => `slides/${String(n > from ? n : n - 1).padStart(2, "0")}a.md`;
 
 export interface HeadCtx {
   readonly file: string;
