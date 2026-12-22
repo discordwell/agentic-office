@@ -92,7 +92,7 @@ describe("a new timeline", () => {
 const BOX = / · x [\d.]+ y ([\d.]+) w [\d.]+ h ([\d.]+) · fits(?:, ([\d.]+) in free)?/u;
 
 describe("a new row of cards in a tall content area", () => {
-  it("is as tall as its fullest card's words and padding, and the space left is a band under it", async () => {
+  it("is half an inch taller than its fullest card's words and padding, and near the middle of the area", async () => {
     const items = [
       ["Plants", "2"],
       ["Supermarket chains", "3"],
@@ -108,16 +108,12 @@ describe("a new row of cards in a tall content area", () => {
     const group = / group "[^"]*" · x [\d.]+ y ([\d.]+) w [\d.]+ h ([\d.]+)/u.exec(
       pieces.find((p) => / group /u.test(p.line))?.line ?? "",
     );
-    const bottom = Number(group?.[1]) + Number(group?.[2]);
+    const [over, under] = [Number(group?.[1]) - 1.65, 6.55 - Number(group?.[1]) - Number(group?.[2])];
     const h = cards[0]?.[1] ?? 0;
     // A box's words fit when they need no more than its height less the fit's band; the fullest card's clear that band
     // by the band again. The folder rounds to 0.01 in.
     const share = fitShare("measured");
     const [least, most] = [h * (1 - share) - 0.01, h * (1 - share * share) + 0.01];
-    const band = new RegExp(
-      `^- slides/${basename(slidePath(file, 2))}: [\\d.]+ in with no ink (\\w+) its pieces \\(y ([\\d.]+) to `,
-      "mu",
-    ).exec(text);
     expect({
       cards: cards.length,
       oneHeight: new Set(cards.map((c) => c[1])).size,
@@ -125,14 +121,15 @@ describe("a new row of cards in a tall content area", () => {
       fullestFree: [Math.min(...cards.map((c) => c[2] ?? Number.NaN))].every(
         (free) => free >= least && free <= most,
       ),
-      band: band?.[1],
-      bandFromCardsFoot: Math.abs(Number(band?.[2]) - bottom) <= 0.011,
+      // Of the content area's room left, from y 1.65 to 6.55 in, a little less is over the cards than under them.
+      nearMiddle: over / (over + under) > 0.35 && over / (over + under) < 0.5,
+      named: text.includes(`- slides/${basename(slidePath(file, 2))}: `) && text.includes("with no ink"),
     }).toEqual({
       cards: 3,
       oneHeight: 1,
       fullestFree: true,
-      band: "below",
-      bandFromCardsFoot: true,
+      nearMiddle: true,
+      named: false,
     });
   });
 });
