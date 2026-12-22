@@ -69,9 +69,9 @@ describe("a line typed in a sheet's file that goes elsewhere", () => {
   });
 
   it("refuses a look no save makes, where it wrote its words over the cells", async () => {
-    const { file, text, exit } = await typed("sheets/Punts.md", "A1:C4: rotate 90");
+    const { file, text, exit } = await typed("sheets/Punts.md", "A1:C4: shrink to fit");
     expect(exit).toBe(1);
-    expect(text).toContain('"rotate 90" is no word of a look');
+    expect(text).toContain('"shrink to fit" is no word of a look');
     expect(now(file, "sheets/Punts.md")).toMatch(/^1 \| Punt \| Thwarts \| Strakes$/mu);
   });
 
