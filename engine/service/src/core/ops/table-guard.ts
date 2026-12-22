@@ -71,6 +71,25 @@ export const ROW_DELETE_KEEPS: ReadonlySet<RevisionKind> = new Set<RevisionKind>
   "table_format",
   "grid_format",
 ]);
+/**
+ * What a new row leaves as it was in the rows it goes beside and is made like: it copies their looks and none of their
+ * words or marks. A column someone else adds, takes out or merges is not here, as the new row's cell would need its mark.
+ */
+export const ROW_COPY_LEAVES: ReadonlySet<RevisionKind> = new Set<RevisionKind>([
+  "insertion",
+  "deletion",
+  "move",
+  "format",
+  "para_mark_insertion",
+  "para_mark_deletion",
+  "paragraph_format",
+  "numbering",
+  "row_insertion",
+  "row_deletion",
+  "row_format",
+  "cell_format",
+  "table_format",
+]);
 /** What a column deletion leaves as it was: the cells' content. It writes the cells' and the grid's own marks. */
 export const COLUMN_DELETE_KEEPS: ReadonlySet<RevisionKind> = new Set<RevisionKind>([
   "insertion",

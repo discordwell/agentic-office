@@ -8,7 +8,7 @@ import { found, locateTarget, refuse, type Context, type Found, type Target } fr
 import { anchorAtPath, placeBefore, type Place } from "./place.ts";
 import { columnProblem, columnTexts } from "./table-column.ts";
 import { shownRows, tableTarget, type GridRow, type TableTarget } from "./table-grid.ts";
-import { pendingIn, shapesIn, spanOf } from "./table-guard.ts";
+import { pendingIn, ROW_COPY_LEAVES, shapesIn, spanOf } from "./table-guard.ts";
 import type { Definition } from "../styles/define.ts";
 import { lookOf } from "./table-look.ts";
 import { lined } from "./table-lined.ts";
@@ -160,7 +160,8 @@ function resolveRows(
     if (n === undefined)
       return refuse({ code: "core_fault", guard: "post_write_check", id: "no part" });
     const spans = [spanOf(n, anchorRow.w.at), spanOf(n, like.value.w.at)];
-    const stop = pendingIn(c, t.story.story.part, spans, t.anchor) ?? shapesIn(c, [t.anchor]);
+    const stop =
+      pendingIn(c, t.story.story.part, spans, t.anchor, ROW_COPY_LEAVES) ?? shapesIn(c, [t.anchor]);
     if (stop !== null) return refuse(stop);
     const words = cellRows(c, tt.value, b, path);
     if (!words.ok) return words;

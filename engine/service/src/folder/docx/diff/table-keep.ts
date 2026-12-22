@@ -7,6 +7,7 @@
 // that keep is the engine's (TableKeep), not a change of the agent's. A save that only changes a table's words, widths
 // or a row's look leaves its keeps as the file had them; one that deletes the last row, or the row before it, takes
 // them to the rows the table has now (keepsLeft).
+import type { PendingChange } from "@agentic-office/contracts";
 import type { FolderChange, KeptRows } from "@agentic-office/contracts/folder";
 import type { AnchorId, NewBlock, SetParagraph } from "@agentic-office/types";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
@@ -21,7 +22,6 @@ import { ALL, KEPT, LAST, readLook } from "./looks.ts";
 import { rowsOf, type TableRun } from "./rows.ts";
 import { isSectionLine } from "./section-lines.ts";
 import type { Entry, Seq } from "./seq.ts";
-import { textAt } from "./row-new.ts";
 
 /** A note of a few lines, as a table's note runs: more words read as text of its own. */
 export const NOTE_WORDS = 50;
@@ -140,15 +140,20 @@ export interface TableKeep {
 const blocksOf = (table: AnchorId, rows: readonly BaseEntry[]): ReadonlySet<AnchorId> =>
   new Set([table, ...rows.flatMap((b) => [b.anchor, ...(b.cells ?? []).flat()])]);
 
-/** The engine's keep, on or off, on the paragraphs of a row's cells, not on a table a cell holds. */
-const setOn = (view: BaseView, row: BaseEntry, keepWithNext: true | null): SetParagraph[] =>
-  (row.cells ?? [])
-    .flat()
-    .flatMap((anchor): SetParagraph[] =>
-      textAt(view, anchor) === null
-        ? []
-        : [{ op: "set_paragraph", anchor, keepWithNext, rule: true }],
-    );
+/**
+ * The engine's keep, on or off, on the paragraphs of a row's cells, not on a table a cell holds. None on a row where
+ * another person's change of a paragraph's properties is pending: the keep would be written over it.
+ */
+function setOn(view: BaseView, row: BaseEntry, keepWithNext: true | null): SetParagraph[] {
+  const paras = (row.cells ?? []).flat().flatMap((a) => {
+    const block = view.base.blocks.get(a)?.block;
+    return block !== undefined && "text" in block ? [block] : [];
+  });
+  const theirs = (p: PendingChange): boolean =>
+    !p.yours && (p.kind === "paragraph_format" || p.kind === "numbering");
+  if (paras.some((b) => b.pending.some(theirs))) return [];
+  return paras.map((b) => ({ op: "set_paragraph", anchor: b.anchor, keepWithNext, rule: true }));
+}
 
 /** The words of a table's line that keep its rows, as the file has the line and as the agent left it. */
 function keepWords(head: Entry | undefined): { readonly was: string[]; readonly now: string[] } {
