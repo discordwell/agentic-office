@@ -1,0 +1,84 @@
+// A slide or a master read once for as long as every part it is read from stays as it was. A write makes a new draft
+// that shares each part it did not touch with the one before, so a deck read again after it reads what changed alone.
+import type { OpenDocument, PackageRefusal } from "@agentic-office/contracts";
+import type { PartName } from "@agentic-office/types";
+import {
+  packagePart,
+  partKey,
+  relationshipsOf,
+  transitionalType,
+  type PackagePart,
+  type Relationship,
+} from "../opc/index.ts";
+import { lastSegment } from "../sml/kept-kinds.ts";
+
+type Read<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly refusal: PackageRefusal };
+
+/** A part as a document holds it: the same objects in another document hold the same bytes. */
+interface Held {
+  readonly name: PartName;
+  readonly part: PackagePart | undefined;
+  readonly rels: readonly Relationship[];
+}
+
+interface Kept {
+  readonly from: readonly Held[];
+  readonly beside: readonly unknown[];
+  readonly value: unknown;
+}
+
+const KEPT = new WeakMap<PackagePart, Kept>();
+
+const heldIn = (doc: OpenDocument, name: PartName): Held => ({
+  name,
+  part: packagePart(doc, name),
+  rels: relationshipsOf(doc, name),
+});
+
+/** `part` and every part its relationships lead to, but by those of the types in `past`. */
+function reached(doc: OpenDocument, part: PartName, past: ReadonlySet<string>): Held[] {
+  const seen = new Set([partKey(part)]);
+  const out = [heldIn(doc, part)];
+  for (const h of out)
+    for (const r of h.rels) {
+      if (r.part === null || past.has(lastSegment(transitionalType(r.type)))) continue;
+      if (seen.has(partKey(r.part))) continue;
+      seen.add(partKey(r.part));
+      out.push(heldIn(doc, r.part));
+    }
+  return out;
+}
+
+const stays = (doc: OpenDocument, h: Held): boolean => {
+  const now = heldIn(doc, h.name);
+  return now.part === h.part && now.rels === h.rels;
+};
+
+/**
+ * What `read` makes of `part`, taken as read before where the part, all its relationships lead to and each of
+ * `beside`, what else it is read from, are the same. `past`: the types of the relationships not followed, whose parts
+ * `read` takes nothing from, or takes as one of `beside`.
+ */
+export function readOnce<T>(
+  doc: OpenDocument,
+  part: PartName,
+  past: ReadonlySet<string>,
+  beside: readonly unknown[],
+  read: () => Read<T>,
+): Read<T> {
+  const own = packagePart(doc, part);
+  const had = own === undefined ? undefined : KEPT.get(own);
+  if (
+    had !== undefined &&
+    had.beside.length === beside.length &&
+    had.beside.every((x, k) => x === beside[k]) &&
+    had.from.every((h) => stays(doc, h))
+  )
+    return { ok: true, value: had.value as T };
+  const r = read();
+  if (r.ok && own !== undefined)
+    KEPT.set(own, { from: reached(doc, part, past), beside, value: r.value });
+  return r;
+}

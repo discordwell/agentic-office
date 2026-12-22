@@ -37,7 +37,7 @@ import {
 import { byAnchor, differences, NOT_CHECKED, shownStories } from "../../core/checks/index.ts";
 import { verifyEffect } from "../../core/guard/index.ts";
 import { showsMarks } from "../../core/marks/index.ts";
-import { openPackage, savePackage } from "../../core/opc/index.ts";
+import { openPackage, reopenPackage, savePackage } from "../../core/opc/index.ts";
 import { applyNumbered } from "../../core/ops/index.ts";
 import { viewOf } from "../../core/projection/index.ts";
 import { rebase, targetsOf } from "../../core/rebase/index.ts";
@@ -245,7 +245,7 @@ export function wordCore(deps: DocSessionDeps): WordCore {
     saved: (version, state) =>
       deps.sidecar.putAnchorMap(version, withWordNames(state.doc.doc, state.doc.anchors)),
     async reopen(next) {
-      const reopened = openPackage(savePackage(next.doc.doc), deps.limits);
+      const reopened = reopenPackage(next.doc.doc, deps.limits);
       if (!reopened.ok) return reopened;
       return {
         ok: true,
@@ -324,7 +324,7 @@ export function wordCore(deps: DocSessionDeps): WordCore {
       );
       const r = applyGroups(view.base.doc, liveGroups(entries), ctx);
       if (!r.ok) return { ok: false, failed: r.failed };
-      const reopened = openPackage(savePackage(r.state.doc), deps.limits);
+      const reopened = reopenPackage(r.state.doc, deps.limits);
       const after = reopened.ok ? { doc: reopened.doc, anchors: r.state.anchors } : null;
       const now = after === null ? null : shownStories(after);
       if (

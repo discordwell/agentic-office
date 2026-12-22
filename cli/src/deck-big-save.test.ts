@@ -1,15 +1,16 @@
-// A save of a deck takes time with the number of its changes and never with their square: how often it reads the whole
-// deck again does not grow with the pieces it moves, sizes and types over. Each read unpacks and binds every part, so
-// a deck of forty slides with every box changed read once a box never ended.
+// A save of a deck takes time with the number of its changes and never with their square: every box moved, sized and
+// typed over goes in a call or two, whatever the slides, and a read after a write parses what the write changed and no
+// other part. A deck of forty slides with every box changed, written and read whole once a box, never ended.
 import { readFileSync, writeFileSync } from "node:fs";
 import { box, type GPiece } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it, vi } from "vitest";
 import type * as Package from "../../engine/service/src/core/opc/package.ts";
+import type * as Tokenize from "../../engine/service/src/core/xml/tokenize.ts";
 import { ao, reread, slidePath } from "./testing/deck-folder.ts";
 import { copied, removeCopies, written } from "./testing/files.ts";
 import { smallDeck, titleOf } from "./testing/small-deck.ts";
 
-const deck = { reads: 0 };
+const deck = { reads: 0, parts: 0 };
 
 vi.mock("../../engine/service/src/core/opc/package.ts", async (original) => {
   const real = await original<typeof Package>();
@@ -18,6 +19,17 @@ vi.mock("../../engine/service/src/core/opc/package.ts", async (original) => {
     openPackage: (...args: Parameters<typeof real.openPackage>) => {
       deck.reads++;
       return real.openPackage(...args);
+    },
+  };
+});
+
+vi.mock("../../engine/service/src/core/xml/tokenize.ts", async (original) => {
+  const real = await original<typeof Tokenize>();
+  return {
+    ...real,
+    tokenizeXml: (...args: Parameters<typeof real.tokenizeXml>) => {
+      deck.parts++;
+      return real.tokenizeXml(...args);
     },
   };
 });
@@ -48,28 +60,50 @@ const mill = (): string =>
     ),
   );
 
-/** Every card of the first `slides` slides moved, sized and typed over; how often the save then reads the deck. */
-async function readsOfSave(file: string, slides: number): Promise<number> {
+type Edit = (slide: string, n: number) => string;
+
+/** The first `slides` slides' files through `edit`, saved; how often the save read the deck, and how many parts in all. */
+async function readsOf(file: string, slides: number, edit: Edit): Promise<{ readonly reads: number; readonly parts: number }> {
   expect((await ao("open", file)).exit).toBe(0);
   for (let n = 1; n <= slides; n++) {
     const path = slidePath(file, n);
-    const to = readFileSync(path, "utf8")
-      .replace(/ y (\d+\.\d+) w 2\.60 h 1\.80/gu, (_, y: string) => ` y ${(Number(y) + 0.1).toFixed(2)} w 2.50 h 1.60`)
-      .replace(/\bLoom (\d+) warp (\d)/gu, "Telar $1 urdimbre $2");
-    writeFileSync(path, to);
+    writeFileSync(path, edit(readFileSync(path, "utf8"), n));
   }
-  const before = deck.reads;
+  const before = { ...deck };
   const saved = await ao("save", file);
+  expect(saved.text).not.toContain("Not written");
   expect(saved.exit).toBe(0);
-  return deck.reads - before;
+  return { reads: deck.reads - before.reads, parts: deck.parts - before.parts };
 }
 
-it("reads the deck no more often for every box of forty slides than for those of one", { timeout: 300_000 }, async () => {
+/** How many reads the save of `edit` on every slide takes more than that of `edit` on one, and the last slide after. */
+async function more(edit: Edit): Promise<{ readonly reads: number; readonly last: string }> {
   const file = mill();
-  const one = await readsOfSave(copied(file, "one slide.pptx"), 1);
-  const all = await readsOfSave(file, SLIDES);
-  const last = await reread(file, SLIDES);
+  const one = await readsOf(copied(file, "one slide.pptx"), 1, edit);
+  const all = await readsOf(file, SLIDES, edit);
+  return { reads: all.reads - one.reads, last: await reread(file, SLIDES) };
+}
+
+/** Lines of new pieces, put before the slide's notes. */
+const added = (slide: string, lines: readonly string[]): string =>
+  slide.replace(/^notes \{/mu, `${lines.join("\n")}\nnotes {`);
+
+it("reads the deck no more often for every box of forty slides than for those of one", { timeout: 300_000 }, async () => {
+  const { reads, last } = await more((slide) =>
+    slide
+      .replace(/ y (\d+\.\d+) w 2\.60 h 1\.80/gu, (_, y: string) => ` y ${(Number(y) + 0.1).toFixed(2)} w 2.50 h 1.60`)
+      .replace(/\bLoom (\d+) warp (\d)/gu, "Telar $1 urdimbre $2"),
+  );
   expect(last.match(/w 2\.50 h 1\.60\b.*Telar 40 urdimbre \d/gu)).toHaveLength(BOXES);
   // A call holds 300 changes at most, so 320 pieces typed over and placed take two calls each where one slide's take one.
-  expect(all - one).toBeLessThanOrEqual(2);
+  expect(reads).toBeLessThanOrEqual(2);
+});
+
+it("reads again after a write only the parts the write changed", { timeout: 300_000 }, async () => {
+  const boxes = (count: number): Edit => (slide) =>
+    added(slide, Array.from({ length: count }, (_, k) => `text box · x ${(0.6 + 1.5 * k).toFixed(2)} y 6.40 w 1.40 h 0.40: Weft ${k + 1}`));
+  const file = mill();
+  const [two, eight] = [await readsOf(copied(file, "two.pptx"), 1, boxes(2)), await readsOf(file, 1, boxes(8))];
+  // Six more boxes, all on slide 1: none of them is a reason to read the other slides again.
+  expect(eight.parts - two.parts).toBeLessThan(6 * SLIDES);
 });

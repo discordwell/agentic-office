@@ -33,6 +33,7 @@ import {
 import type { DeckModel, MasterModel, SlideModel } from "./model.ts";
 import { readPieces } from "./pieces.ts";
 import { readPresentation, type PresentationRead } from "./presentation.ts";
+import { readOnce } from "./read-once.ts";
 import { readSlide } from "./slides.ts";
 import { readTableStyles } from "./table.ts";
 import { listStyle } from "./text.ts";
@@ -64,6 +65,10 @@ const MODELED: ReadonlySet<string> = new Set([
   "theme",
   "officeDocument",
 ]);
+
+/** What a slide is read from beside its own parts is its masters, whole; it takes nothing of a slide it links to. */
+const PAST_SLIDE: ReadonlySet<string> = new Set(["slide", "slideLayout", "slideMaster", "notesMaster"]);
+const PAST_MASTER: ReadonlySet<string> = new Set(["slide"]);
 
 function context(doc: OpenDocument, meter: WorkMeter): ReadContext {
   const pixels = new Map<string, { w: number; h: number } | null>();
@@ -109,6 +114,16 @@ function labels(masters: readonly Omit<MasterModel, "label">[]): string[] {
   return names.map((n, i) =>
     n === "" || names.filter((x) => x === n).length > 1 ? `master ${i + 1}` : n,
   );
+}
+
+/** Each master with its label: the same object for the same master and label, so its slides are not read again. */
+const LABELED = new WeakMap<Omit<MasterModel, "label">, MasterModel>();
+function labeled(m: Omit<MasterModel, "label">, label: string): MasterModel {
+  const had = LABELED.get(m);
+  if (had?.label === label) return had;
+  const made: MasterModel = { ...m, label };
+  LABELED.set(m, made);
+  return made;
 }
 
 function savedByOf(doc: OpenDocument, meter: WorkMeter): DeckModel["savedBy"] {
@@ -185,7 +200,9 @@ function readSlides(
         reason: "missing_part",
         detail: `slide ${s.key} names relationship ${s.rel}, which reaches no part`,
       };
-    const r = readSlide(ctx, s.key, s.rel, part, masters);
+    const r = readOnce(ctx.doc, part, PAST_SLIDE, [s.key, s.rel, ...masters], () =>
+      readSlide(ctx, s.key, s.rel, part, masters),
+    );
     if (!r.ok) return r.refusal;
     slides.push(r.value);
   }
@@ -206,12 +223,12 @@ export function readDeck(doc: OpenDocument, meter: WorkMeter = workMeter()): Dec
   for (const id of pres.masters) {
     const part = relPart(doc, main, id);
     if (part === null) continue;
-    const m = readMaster(ctx, part);
+    const m = readOnce(doc, part, PAST_MASTER, [], () => readMaster(ctx, part));
     if (!m.ok) return m;
     read.push(m.value);
   }
   const names = labels(read);
-  const masters = read.map((m, i): MasterModel => ({ ...m, label: names[i] ?? "" }));
+  const masters = read.map((m, i) => labeled(m, names[i] ?? ""));
   const slides = readSlides(ctx, main, pres, masters);
   if (!Array.isArray(slides)) return { ok: false, refusal: slides };
   const rels = relationshipsOf(doc, main);

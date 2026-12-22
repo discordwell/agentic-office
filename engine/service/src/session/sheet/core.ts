@@ -17,7 +17,7 @@ import {
 } from "@agentic-office/contracts";
 import type { FileId, IdempotencyKey, OpId, SheetKey, VersionId } from "@agentic-office/types";
 import { checkAtOpen, type TrustCheck } from "../../core/calc/index.ts";
-import { openPackage, savePackage } from "../../core/opc/index.ts";
+import { openPackage, reopenPackage, savePackage } from "../../core/opc/index.ts";
 import { takesDefault } from "../../core/printing/index.ts";
 import { verifySheetEffect } from "../../core/sheet-write/index.ts";
 import { readWorkbook } from "../../core/sml/index.ts";
@@ -55,8 +55,7 @@ export const SHEET_WRITES: readonly string[] = [
 
 type Opened = { readonly doc: SheetState["doc"]; readonly model: SheetState["model"] };
 
-function readBook(bytes: Uint8Array, limits: Parameters<typeof openPackage>[1]) {
-  const opened = openPackage(bytes, limits, ["spreadsheet"]);
+function readBook(opened: ReturnType<typeof openPackage>) {
   if (!opened.ok) return opened;
   const read = readWorkbook(opened.doc);
   if (!read.ok) return { ok: false as const, refusal: read.refusal };
@@ -101,7 +100,7 @@ export function sheetCore(deps: DocSessionDeps): SheetCore {
     covers: SHEET_COVERS,
     finishWithWrites: (file) => armOf(file).finishWithWrites,
     async open(bytes, version, limits) {
-      const r = readBook(bytes, limits);
+      const r = readBook(openPackage(bytes, limits, ["spreadsheet"]));
       if (!r.ok) return r;
       const open =
         checked.get(version) ??
@@ -126,7 +125,7 @@ export function sheetCore(deps: DocSessionDeps): SheetCore {
     closing: withOrphansBlanked,
     saved: async () => undefined,
     async reopen(next) {
-      const r = readBook(savePackage(next.doc), deps.limits);
+      const r = readBook(reopenPackage(next.doc, deps.limits));
       if (!r.ok) return r;
       return {
         ok: true,

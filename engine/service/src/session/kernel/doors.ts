@@ -11,7 +11,7 @@ import { documents, draftOf, rebaseOnHead, resolveDoc } from "./docs.ts";
 import { refuse } from "./refuse.ts";
 import { attemptRevert, commitRevert, revertBatch } from "./revert.ts";
 import type { CoreOf, Draft, KernelState, Parts } from "./state.ts";
-import { applyBatch, attempt, commit, type Answer, type Applied, type WriteCall } from "./write.ts";
+import { applyBatch, attemptKept, commit, type Answer, type Applied, type WriteCall } from "./write.ts";
 
 type Input = Readonly<Record<string, unknown>>;
 type Tool = WriteCall<Parts>["tool"];
@@ -180,7 +180,7 @@ async function tryOne<X extends Parts>(
   const key = copy.core.key(copy.proposal, batch);
   const ops = copy.core.reverts(batch);
   if (ops === null) {
-    const tried = await attempt(s, copy, batch, call);
+    const tried = await attemptKept(s, copy, batch, call);
     if (tried.ok) return commit(s, copy, w, key, tried);
     return refuse(s, copy, call, w.tool, tried.reason, {}, false);
   }

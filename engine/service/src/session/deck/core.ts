@@ -18,7 +18,7 @@ import { bindDeckAnchors } from "../../core/anchors/deck-bind.ts";
 import { deckAnchors, withDeckNames } from "../../core/anchors/deck-names.ts";
 import { verifyDeckEffect } from "../../core/deck-write/index.ts";
 import { readLike, type LikeDeck } from "../../core/forms/index.ts";
-import { openPackage, savePackage } from "../../core/opc/index.ts";
+import { openPackage, reopenPackage, savePackage } from "../../core/opc/index.ts";
 import { readDeck } from "../../core/pml/index.ts";
 import { composeBatch, phaseSorted } from "./apply.ts";
 import { deckChecks, deckStatement, DECK_COVERS } from "./checks.ts";
@@ -56,8 +56,7 @@ export const DECK_WRITES: readonly string[] = [
   "doc.revert",
 ];
 
-function readOpen(bytes: Uint8Array, limits: Parameters<typeof openPackage>[1]) {
-  const opened = openPackage(bytes, limits, ["presentation"]);
+function readOpen(opened: ReturnType<typeof openPackage>) {
   if (!opened.ok) return opened;
   const read = readDeck(opened.doc);
   if (!read.ok) return { ok: false as const, refusal: read.refusal };
@@ -108,7 +107,7 @@ export function deckCore(deps: DocSessionDeps): DeckCore {
     covers: DECK_COVERS,
     finishWithWrites: (file) => switches(file).arm.finishWithWrites,
     async open(bytes, version, limits) {
-      const r = readOpen(bytes, limits);
+      const r = readOpen(openPackage(bytes, limits, ["presentation"]));
       if (!r.ok) return r;
       const stored = fitting(r.deck, await storedDeckMap(deps.sidecar, version));
       const anchors = stored ?? deckAnchors(r.deck, await lastDeckMap(deps.sidecar));
@@ -130,7 +129,7 @@ export function deckCore(deps: DocSessionDeps): DeckCore {
       return storeDeckMap(deps.sidecar, version, fits ? withDeckNames(deck, anchors) : anchors);
     },
     async reopen(next) {
-      const r = readOpen(savePackage(next.doc), deps.limits);
+      const r = readOpen(reopenPackage(next.doc, deps.limits));
       if (!r.ok) return r;
       return { ok: true, state: { ...next, doc: r.doc, deck: r.deck } };
     },

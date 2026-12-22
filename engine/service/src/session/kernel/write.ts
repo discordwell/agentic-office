@@ -84,9 +84,10 @@ export function overLimit<X extends Parts>(
 }
 
 /**
- * Passed attempts by the draft state they ran on, and what else they read. A folder save tries its batches on a copy
- * of the draft, then applies them to the draft in the same states: the second attempt takes the first's result, so a
- * save applies, reopens and checks each batch once.
+ * A trial's passed attempts by the draft state they ran on, and what else they read. A folder save tries its batches on
+ * a copy of the draft, then applies them to the draft in the same states: the second attempt takes the first's result,
+ * so a save applies, reopens and checks each batch once. It takes it out, since each holds the draft it made: kept, the
+ * first draft of a turn would hold every later one.
  */
 const PASSED = new WeakMap<
   object,
@@ -105,27 +106,44 @@ const attemptKey = <X extends Parts>(doc: Draft<X>, batch: X["batch"], call: Cal
     batch,
   ]);
 
-/** The checks of the one write path, in order, on `doc` as it stands. Nothing moves. */
+const stateOf = <X extends Parts>(doc: Draft<X>): object | null =>
+  typeof doc.state === "object" ? doc.state : null;
+
+/** The checks of the one write path, in order, on `doc` as it stands, or what a trial of the batch there passed. */
 export async function attempt<X extends Parts>(
   s: KernelState<X>,
   doc: Draft<X>,
   batch: X["batch"],
   call: CallId,
 ): Promise<Tried<X>> {
-  const state = doc.state;
-  const memo = typeof state === "object" && state !== null ? PASSED.get(state) : undefined;
+  const state = stateOf(doc);
+  const tried = state === null ? undefined : PASSED.get(state);
+  if (tried === undefined) return attemptNow(s, doc, batch, call);
   const key = attemptKey(doc, batch, call);
-  const had = memo?.get(key);
-  if (had !== undefined && had.base === doc.base) return had.passed as Passed<X>;
-  const tried = await attemptNow(s, doc, batch, call);
-  if (tried.ok && typeof state === "object" && state !== null) {
-    const m = memo ?? new Map<string, { readonly base: unknown; readonly passed: unknown }>();
-    m.set(key, { base: doc.base, passed: tried });
+  const had = tried.get(key);
+  if (had === undefined || had.base !== doc.base) return attemptNow(s, doc, batch, call);
+  tried.delete(key);
+  return had.passed as Passed<X>;
+}
+
+/** An attempt of a trial, whose result the write of the same batch takes. */
+export async function attemptKept<X extends Parts>(
+  s: KernelState<X>,
+  doc: Draft<X>,
+  batch: X["batch"],
+  call: CallId,
+): Promise<Tried<X>> {
+  const state = stateOf(doc);
+  const tried = await attempt(s, doc, batch, call);
+  if (tried.ok && state !== null) {
+    const m = PASSED.get(state) ?? new Map<string, { base: unknown; passed: unknown }>();
+    m.set(attemptKey(doc, batch, call), { base: doc.base, passed: tried });
     PASSED.set(state, m);
   }
   return tried;
 }
 
+/** The checks run. Nothing moves. */
 async function attemptNow<X extends Parts>(
   s: KernelState<X>,
   doc: Draft<X>,

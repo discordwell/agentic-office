@@ -83,6 +83,9 @@ export interface PackageModel extends Container {
   readonly conformance: Conformance;
 }
 
+/** A part read before from the bytes an entry holds, which opening takes as it was read; null to read the entry. */
+export type ReadBefore = (entry: ZipEntry, contentType: string | null) => Part | null;
+
 /** What every caller that names no kind opens: a Word file. */
 const WORD_ONLY: readonly PackageKind[] = ["wordprocessing"];
 
@@ -158,6 +161,7 @@ export function openPackage(
   limits: OpenLimits,
   accept: readonly PackageKind[] = WORD_ONLY,
   meter: WorkMeter = workMeter(),
+  before: ReadBefore = () => null,
 ): OpenResult {
   const compound = compoundRefusal(bytes, accept, meter);
   if (compound !== null) return { ok: false, refusal: compound };
@@ -178,6 +182,11 @@ export function openPackage(
   for (const [k, entry] of entries.entries()) {
     const name = partNameOf(entry.name);
     const contentType = k === typesAt || entry.folder ? null : contentTypeOf(types.types, name);
+    const had = k === typesAt || entry.folder ? null : before(entry, contentType);
+    if (had !== null) {
+      slots.push({ part: had, entry, data: null });
+      continue;
+    }
     let xml: LazyXml | null = k === typesAt ? typesXml.xml : null;
     if (k !== typesAt && !entry.folder && isXmlPart(name, contentType)) {
       const r = decodeEntry(entry, name, limits, meter, decodePart);
@@ -199,6 +208,10 @@ function tokenized(s: Slot, meter: WorkMeter): XmlRead {
     : s.part.xml.tokenize(meter);
 }
 
+/** A relationships part's own, read once: a part no edit touched is the same object in every draft. */
+const RELATIONSHIPS = new WeakMap<XmlPart, readonly Relationship[]>();
+const NONE: readonly Relationship[] = [];
+
 function readRelationships(
   slots: readonly Slot[],
   meter: WorkMeter,
@@ -207,11 +220,18 @@ function readRelationships(
   for (const s of slots) {
     const source = relationshipsSource(s.part.name);
     if (source === undefined || s.part.xml === null) continue;
+    const key = source === null ? "" : partKey(source);
+    const had = RELATIONSHIPS.get(s.part.xml);
+    if (had !== undefined) {
+      relationships.set(key, had);
+      continue;
+    }
     const t = tokenized(s, meter);
     if (!t.ok) return t.refusal;
     const r = parseRelationships(t.xml.tokens, source);
     if (!r.ok) return { reason: "xml_malformed", detail: `${s.part.name}: ${r.detail}` };
-    relationships.set(source === null ? "" : partKey(source), r.relationships);
+    RELATIONSHIPS.set(s.part.xml, r.relationships);
+    relationships.set(key, r.relationships);
   }
   return relationships;
 }
@@ -304,7 +324,7 @@ export function packageParts(doc: OpenDocument): readonly PackagePart[] {
     .map((s) => s.part);
 }
 
-function slotOf(doc: OpenDocument, name: string): Slot | undefined {
+export function slotOf(doc: OpenDocument, name: string): Slot | undefined {
   const m = model(doc);
   const at = m.index.get(partKey(name));
   return at === undefined ? undefined : m.slots[at];
@@ -322,33 +342,6 @@ export function packagePart(doc: OpenDocument, name: string): PackagePart | unde
 export function partXml(doc: OpenDocument, name: string, meter?: WorkMeter): XmlRead | undefined {
   const xml = slotOf(doc, name)?.part.xml;
   return xml === null || xml === undefined ? undefined : xml.tokenize(meter ?? workMeter());
-}
-
-const sameBytes = (x: Uint8Array, y: Uint8Array): boolean => {
-  if (x.length !== y.length) return false;
-  for (let k = 0; k < x.length; k++) if (x[k] !== y[k]) return false;
-  return true;
-};
-
-/**
- * Whether the part holds the same bytes, uncompressed, in both documents: false when either lacks it or cannot be
- * read. A part neither edited shares its slot or its archive entry, and an entry copied into a saved package keeps its
- * compressed bytes, which inflate the same: those compare without inflating, as a write's checks compare every part.
- */
-export function samePart(a: OpenDocument, b: OpenDocument, name: string): boolean {
-  const [x, y] = [slotOf(a, name), slotOf(b, name)];
-  if (x === undefined || y === undefined) return false;
-  if (x === y || (x.data !== null && x.data === y.data)) return true;
-  const [ex, ey] = [x.entry, y.entry];
-  if (x.data === null && y.data === null && ex !== null && ey !== null) {
-    if (ex === ey) return true;
-    const packed = (e: ZipEntry): Uint8Array =>
-      e.record.subarray(e.dataStart, e.dataStart + e.compressedSize);
-    if (ex.method === ey.method && ex.size === ey.size && sameBytes(packed(ex), packed(ey)))
-      return true;
-  }
-  const [bx, by] = [partBytes(a, name), partBytes(b, name)];
-  return bx !== undefined && by !== undefined && bx.ok && by.ok && sameBytes(bx.bytes, by.bytes);
 }
 
 /** What tells a part's bytes from another's without unpacking them, their checksum and length; null for one edited since. */
@@ -370,7 +363,7 @@ export function relationshipsOf(
   doc: OpenDocument,
   source: PartName | null,
 ): readonly Relationship[] {
-  return model(doc).relationships.get(source === null ? "" : partKey(source)) ?? [];
+  return model(doc).relationships.get(source === null ? "" : partKey(source)) ?? NONE;
 }
 
 export function mainDocumentPart(doc: OpenDocument): PartName {
