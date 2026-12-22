@@ -43,12 +43,12 @@ it("makes a word parted at a line's end whole, and keeps the hyphen that is the 
     drawnPdf([
       [
         ...paragraph(90, [
-          "From the first of June the office will pro-",
+          "From the first of March the office will pro-",
           "vide a berth for each boat, and in the long-",
           "term plan the north quay is kept for lar-",
           "ger boats of ten metres, both for the short-",
-          "and long-term guests, up to the lamp at Osier-",
-          "Weir. The drop-in crane is not for boats of 10-",
+          "and long-term guests, from April until mid-",
+          "June. The drop-in crane is not for boats of 10-",
           "12 metres, and the gate there stays well-",
           "lit all night for those who come in late.",
         ]),
@@ -69,7 +69,7 @@ it("makes a word parted at a line's end whole, and keeps the hyphen that is the 
   const made = await runAo(["new", docx, "--from", pdf], { PATH: "" });
   expect(made.exit, made.text).toBe(0);
   expect(paragraphs(docx)).toEqual([
-    "From the first of June the office will provide a berth for each boat, and in the long-term plan the north quay is kept for lar|ger boats of ten metres, both for the short- and long-term guests, up to the lamp at Osier-Weir. The drop-in crane is not for boats of 10-12 metres, and the gate there stays well-lit all night for those who come in late.",
+    "From the first of March the office will provide a berth for each boat, and in the long-term plan the north quay is kept for lar|ger boats of ten metres, both for the short- and long-term guests, from April until mid-June. The drop-in crane is not for boats of 10-12 metres, and the gate there stays well-lit all night for those who come in late.",
     "We provide water as well at each berth. The long-term fee is paid by the month, and a lit lamp marks the end of the quay.",
     "The books of the first year show the day-to-day work of the office, and those of 2002\u20132004 are still with the printer.",
   ]);
