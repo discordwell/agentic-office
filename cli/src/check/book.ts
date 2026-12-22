@@ -4,7 +4,7 @@ import { bookPlaces, untrueIn, type FileNames } from "@agentic-office/service/ao
 import { untrueFindings, bookAlone, bookChange, bookWorked, faintFindings, newErrors, unreadXml, type BookRead, type Finding } from "@agentic-office/service/ao/check";
 import { unvalued } from "@agentic-office/service/ao/xlsx";
 import { staleWorkedOut, type StaleWorked } from "@agentic-office/service/core/calc";
-import type { WorkbookModel } from "@agentic-office/service/core/sml";
+import type { CellModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { formatA1 } from "@agentic-office/types";
 import { modelOf } from "../xlsx/layout.ts";
 import { bookLeft, type Made } from "../xlsx/left-faults.ts";
@@ -19,6 +19,7 @@ import { circles } from "./book-circles.ts";
 import { cutSince } from "./book-cut.ts";
 import { lowRows } from "./book-low.ts";
 import { columnsOnce } from "./book-once.ts";
+import { oneCells, takesOneCell } from "./book-one-cell.ts";
 import { unprefixed } from "./book-prefix.ts";
 import { plainNumbers } from "./book-number-form.ts";
 import { printed } from "./book-print.ts";
@@ -41,7 +42,7 @@ const a1 = (c: { readonly row: number; readonly col: number }): string =>
 
 /** The cells that show an error now and showed none, as a save's own checks read them. */
 const errorsNow = (was: WorkbookModel | null, now: WorkbookModel): Made["errors"] =>
-  newErrors(was, now).map(({ sheet, cell, error }) => ({
+  newErrors(was, now).filter(({ cell }) => !takesOneCell(cell)).map(({ sheet, cell, error }) => ({
     at: formatA1({ top: cell.at.row, bottom: cell.at.row, left: cell.at.col, right: cell.at.col }, sheet.name),
     ...{ error, cause: null, said: `${sheet.name} ${cell.formula?.relative ?? a1(cell.at)}` },
   }));
@@ -62,7 +63,7 @@ const holdsFormulas = (m: WorkbookModel): boolean =>
 const plainAt = (f: Finding): Finding => ({ ...f, at: f.at.replace(/ \((?:book|charts|format|names)\.md\)/gu, "") });
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<BookLook>[] = [unprefixed, circles, shortSums, errorWords, unstyled, strayFaces, textFigures, rawDays, plainNumbers, programWords, cutSince, lowRows, edgesOver, printed];
+const FINDERS: readonly Finder<BookLook>[] = [unprefixed, circles, oneCells, shortSums, errorWords, unstyled, strayFaces, textFigures, rawDays, plainNumbers, programWords, cutSince, lowRows, edgesOver, printed];
 
 /** The parts of a workbook's check. `old`: the workbook as it was, null where none is known. */
 export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false, names?: FileNames): Part[] {
@@ -86,7 +87,8 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
       const lost = unvalued(now.model).count > (was === null ? 0 : unvalued(was.model).count);
       if (!holdsFormulas(now.model) || (change().edits.length === 0 && !lost)) return [];
       const { notRun, written } = await worked();
-      const found = bookWorked(was, now, written);
+      const cellOf = ({ at }: (typeof written)[number]): CellModel | undefined => now.model.sheets.find((s) => s.key === at.sheet)?.cells.get(at.row, at.col);
+      const found = bookWorked(was, now, written.filter((w) => !takesOneCell(cellOf(w))));
       return notRun === null || found.length > 0 ? found : null;
     },
     () => (was === null ? [] : untrueFindings(untrueIn({ ...bookPlaces(bookOf(was), bookOf(now)), names }, () => [], today())).map(plainAt)),

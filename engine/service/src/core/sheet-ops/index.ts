@@ -4,6 +4,7 @@
 // (core/sheet-write) on the reopened draft.
 export { applySheetOps, type CellFact, type SheetOpsOutcome } from "./apply.ts";
 export { circlesIn } from "./circular.ts";
+export { listAsOne, type ListAsOne } from "./list-as-one.ts";
 export { columnXf, startXf } from "./classes.ts";
 export { departuresAt } from "./departures.ts";
 export { dateSerial, numberFromText } from "./values.ts";
