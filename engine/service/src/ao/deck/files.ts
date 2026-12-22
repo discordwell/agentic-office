@@ -1,12 +1,13 @@
-// deck.md and theme.md of a deck's folder. deck.md: the deck's facts, its slide size, the file's title, author and
-// language, and its footer and slide numbers (the lines a save reads), and the slides in order under their sections.
-// theme.md: each theme's fonts and colours (its colours line a save reads), the looks the deck's pieces share, and each
-// layout with its placeholders.
+// deck.md and theme.md of a deck's folder. deck.md: the deck's facts and how long its notes are, its slide size, the
+// file's title, author and language, and its footer and slide numbers (the lines a save reads), and the slides in order
+// under their sections. theme.md: each theme's fonts and colours (its colours line a save reads), the looks the deck's
+// pieces share, and each layout with its placeholders.
 import type { DeckHeader, DeckProjection } from "@agentic-office/contracts";
 import { EMPTY_POINT } from "./chart-number.ts";
 import type { ChartTable } from "./chart-rows.ts";
 import { footLines } from "./foot.ts";
 import { lookLines } from "./look-line.ts";
+import { notesSaid } from "./notes-length.ts";
 import { cellText, flagCount, HIDES_MASTER, oneLine, slidePath, type FolderDeck } from "./render.ts";
 import { widthsSaid } from "./runs.ts";
 
@@ -37,7 +38,7 @@ export function deckText(x: FolderDeck): string {
   const of = x.slides.length;
   const lines: string[] = [
     `# ${h.doc}`,
-    `${plural(of, "slide")} · notes on ${plural(h.notes, "slide")}`,
+    `${plural(of, "slide")} · ${notesSaid(x.slides.map((s) => ({ slide: s.number, text: s.notes.paragraphs.map((p) => p.text).join("\n") })))}`,
     "",
     "The file's properties (a save writes a change to these six lines; the footer and the slide numbers, `on`, `off` or `on, title slides too`, go on every slide but a title slide, through the deck's own places):",
     `${SIZE_KEY}: ${h.size}`,

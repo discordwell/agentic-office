@@ -32,6 +32,7 @@ import { lookalikeLines } from "./lookalike.ts";
 import { MASTER_MD } from "./master-text.ts";
 import { mastersTold } from "./master-told.ts";
 import { MAY_STAY } from "./one-line.ts";
+import { notesTold } from "./notes-told.ts";
 import { onePairByTheme } from "./one-pair.ts";
 import { drawingsPlaced } from "./made-drawing.ts";
 import { placedLines, placedPieces } from "./placed.ts";
@@ -219,6 +220,7 @@ export function told(
       "The pieces this save added or placed itself, each line as the folder now holds it:",
       placedLines(placed.others),
     ),
+    ...(x.failed.length > 0 ? [] : notesTold(base, layout.base)),
   ];
   const all = sent.refused.length + diff.problems.length === 0 && x.noted.every((n) => n.left === undefined);
   // A wrap that may stay asks for nothing.
