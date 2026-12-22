@@ -15,6 +15,7 @@ import type { CellAt, SheetKey } from "@agentic-office/types";
 import { addressOf, keyOf, sameValue } from "../calc/index.ts";
 import { renameSheet, shiftFormula, shownFormula, type SheetOrder } from "../formula/index.ts";
 import { packageParts, partBytes } from "../opc/index.ts";
+import { panesAfter } from "../refs/panes.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
 import { noteDiffs, printDiffs } from "./verify-notes.ts";
 
@@ -266,8 +267,10 @@ function layoutDiffs(
     const was = before.sheets.find((b) => b.key === s.key);
     const said = effect.layout?.find((l) => l.sheet === s.key);
     out.push(...printDiffs(s, was, said, effect));
-    const want = said?.frozen === undefined ? (was?.frozen ?? null) : said.frozen;
-    if (panes(want) !== panes(s.frozen))
+    const stood = was?.frozen ?? null;
+    const want = said?.frozen === undefined ? panesAfter(stood, effect.coordinates.shifts.filter((x) => x.sheet === s.key)) : said.frozen;
+    // A view that starts further down keeps its panes as they stood.
+    if (panes(want) !== panes(s.frozen) && (said?.frozen !== undefined || panes(stood) !== panes(s.frozen)))
       out.push({
         at: s.name,
         what: "layout_differs",

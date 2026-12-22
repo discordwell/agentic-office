@@ -16,6 +16,7 @@ import {
   sqrefAreas,
   tokensOf,
 } from "./sheet-xml.ts";
+import { frozenAfter } from "./panes.ts";
 import { forFilter, keptLine, sameArea, shiftArea, shiftLine, shiftSpan } from "./span.ts";
 import {
   EditsBuilder,
@@ -131,13 +132,28 @@ function cellSplice(p: Pass, el: number, name: string): string | null {
   return next;
 }
 
+/** Frozen panes through the change (panes.ts); false for panes split, and for a view that starts further down or right. */
+function frozenPane(p: Pass, view: number, pane: number): boolean {
+  const from = cellOfText(attrAt(p.t, view, "topLeftCell")?.value ?? "A1");
+  const top = attrAt(p.t, pane, "topLeftCell");
+  const at = top === null ? null : cellOfText(top.value);
+  if (!(attrAt(p.t, pane, "state")?.value ?? "").startsWith("frozen") || from?.row !== 1 || from.col !== 1 || at === null) return false;
+  const [axis, split] = p.c.axis === "row" ? (["row", "ySplit"] as const) : (["col", "xSplit"] as const);
+  const lines = Number(attrAt(p.t, pane, split)?.value ?? 0);
+  const now = frozenAfter({ lines, next: at[axis] }, p.c);
+  if (now.lines !== lines) p.out.splice(p.part, attrSplice(p.t, pane, split, String(now.lines)));
+  const cell = { ...at, [axis]: now.next };
+  if (now.next !== at[axis]) p.out.splice(p.part, attrSplice(p.t, pane, "topLeftCell", cellText(cell.row, cell.col)));
+  return true;
+}
+
 const views: Run = (p) => {
   const list = childNamed(p.t, p.t.root, "sheetViews");
   if (list === undefined) return;
   const flat = { ...p.c, grow: null };
   for (const view of childrenNamed(p.t, list, "sheetView")) {
     const pane = childNamed(p.t, view, "pane");
-    if (pane !== undefined) cellSplice(p, pane, "topLeftCell");
+    if (pane !== undefined && !frozenPane(p, view, pane)) cellSplice(p, pane, "topLeftCell");
     for (const sel of childrenNamed(p.t, view, "selection")) {
       const active = cellSplice(p, sel, "activeCell");
       const sq = attrAt(p.t, sel, "sqref");
