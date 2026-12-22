@@ -15,7 +15,7 @@ const FEW_BEFORE = 5;
 const SIGNED = 12;
 
 /** A page the text runs onto and that ends the text, at the file's end or a page break: its lines and what is on it. */
-interface Tail {
+export interface Tail {
   readonly at: number;
   /** The end it stands before: the file's, or a page break by the anchor of its line. */
   readonly key: string;
@@ -29,7 +29,7 @@ interface Tail {
   readonly on: readonly number[];
 }
 
-function tails({ pages, lines, placing }: Laid): Tail[] {
+export function tails({ pages, lines, placing }: Laid): Tail[] {
   return pages.flatMap((p, at): Tail[] => {
     const before = placing.ends[at - 1];
     const end = placing.ends[at];

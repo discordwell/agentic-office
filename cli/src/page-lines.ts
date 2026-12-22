@@ -10,6 +10,7 @@ import { readJson, writeJson } from "@agentic-office/host/state";
 import { keptWhole } from "@agentic-office/service/core";
 import { inFolderOrder, NOTE_WORDS, PAPERS } from "@agentic-office/service/folder";
 import { drawnOf, marginLines, type DrawnOf } from "./drawn-words.ts";
+import { emptiedNotes } from "./emptied-page.ts";
 import { feetDown, linesDown } from "./lines-down.ts";
 import { loneHeads } from "./lone-head.ts";
 import { placed } from "./page-ends.ts";
@@ -151,6 +152,8 @@ export interface BodyLine {
   readonly breaks?: true;
   /** Its own or its style's page break before. */
   readonly pageBreak?: true;
+  /** A page break before that its own [ ] says. */
+  readonly ownBreak?: true;
   /** Where its space before and after is set: `its line's own [6 pt after]`, or its style's line in styles.md. */
   readonly spacing?: string;
   /**
@@ -332,7 +335,7 @@ function styleFacts(
   rows: ReadonlyMap<string, StyleRow>,
   look: readonly string[],
   rest: string,
-): Pick<BodyLine, "pageBreak" | "spacing" | "keeps"> {
+): Pick<BodyLine, "pageBreak" | "ownBreak" | "spacing" | "keeps"> {
   const marker = /^(#{1,9}) /u.exec(rest)?.[1] ?? (/^ *- /u.test(rest) ? "-" : "no marker");
   const style = rows.get(`[${look[0] ?? ""}]`) ?? rows.get(marker);
   const own = look.filter((w) => SPACING.test(w));
@@ -346,6 +349,7 @@ function styleFacts(
     ...(look.includes("page break before") || style?.breaks === true
       ? { pageBreak: true as const }
       : {}),
+    ...(look.includes("page break before") ? { ownBreak: true as const } : {}),
     ...(look.includes("keep with next") ||
     (style?.keeps === true && !look.includes("not kept with next"))
       ? { keeps: true as const }
@@ -653,7 +657,7 @@ export function strandedTails(
 const SPARE = 2;
 
 /** A page or section break line that starts a new page: not a continuous or next-column section break. */
-const breaksPage = (l: BodyLine): boolean => l.breaks === true && /\bpage\b/u.test(l.words);
+export const breaksPage = (l: BodyLine): boolean => l.breaks === true && /\bpage\b/u.test(l.words);
 
 /** Whether the line at `k` opens a page: its page break before, a page break line before it, or the body's start. */
 function opensPage(lines: readonly BodyLine[], k: number): boolean {
@@ -838,8 +842,9 @@ export function wordPages(
   const full = fullEnds(pages, spans, lines, closing, { feet, steps }, new Set([...named, ...tailed]));
   // A page's few lines are said where no other note names the page.
   const few = ends.filter((n) => isFew(n) && !named.has(n.page) && !tailed.includes(n.page));
+  const emptied = emptiedNotes(laidOn).filter((n) => !said.includes(n.page) && !tailed.includes(n.page));
   return {
     anchors: spans.map((s) => spanAnchors(s, lines)),
-    breaks: [...tables, ...tails, ...few.map(noteLine), ...full],
+    breaks: [...tables, ...tails, ...few.map(noteLine), ...emptied.map(noteLine), ...full],
   };
 }
