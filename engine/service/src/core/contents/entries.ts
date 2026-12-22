@@ -132,24 +132,27 @@ export const contentsShown = (doc: OpenDocument): ContentsShown[] =>
     return left !== null ? { left } : showsNow(f, entries) ? "current" : "stale";
   });
 
-/** What a table of contents a save keeps shows beside what its headings would have it show, each entry without its page. */
-export interface ContentsListed {
-  readonly current: boolean;
-  readonly shows: readonly string[];
-  readonly wants: readonly string[];
+/** An entry as it shows, or as its heading would have it show: its level, null where its style tells none. */
+export interface ListedEntry {
+  readonly level: number | null;
+  readonly words: string;
+  /** Its page number, "" for none. */
+  readonly page: string;
 }
-export const contentsListed = (doc: OpenDocument): ContentsListed[] =>
-  contentsOf(doc, contentsHeld(doc)).flatMap(({ f, held, entries }): ContentsListed[] =>
-    (f.unsupported ?? held.off) !== null
-      ? []
-      : [
-          {
-            current: showsNow(f, entries),
-            shows: f.entries.map((e) => words(e.words)),
-            wants: entries.map((e) => words(e.words)),
-          },
-        ],
+
+/** What a table of contents a save keeps shows beside what its headings would have it show. */
+export interface ContentsListed {
+  readonly shows: readonly ListedEntry[];
+  readonly wants: readonly ListedEntry[];
+}
+/** `before`: what the tables held in the file as it was, which a table of that file's still goes by. */
+export function contentsListed(doc: OpenDocument, before: readonly ContentsHeld[]): ContentsListed[] {
+  const held = [...before, ...contentsHeld(doc).filter((h) => before.every((b) => b.instr !== h.instr))];
+  const listed = (e: ListedEntry): ListedEntry => ({ level: e.level, words: words(e.words), page: e.page });
+  return contentsOf(doc, held).flatMap(({ f, entries }) =>
+    f.unsupported === null ? [{ shows: f.entries.map(listed), wants: entries.map(listed) }] : [],
   );
+}
 
 /** Why each table of contents a save cannot number is left as it is, of those whose headings the save changed. */
 export function contentsBehind(before: OpenDocument, now: OpenDocument): string[] {

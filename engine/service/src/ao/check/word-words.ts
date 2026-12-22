@@ -68,7 +68,7 @@ export function wordsOf(p: TextPara): Word[] {
 }
 
 /** The words both lists hold in one order, as pairs of places: a longest common run of words. */
-export function keptWords(a: readonly Word[], b: readonly Word[]): [number, number][] {
+export function keptWords(a: readonly Pick<Word, "text">[], b: readonly Pick<Word, "text">[]): [number, number][] {
   const w = b.length + 1;
   const most = new Uint32Array((a.length + 1) * w);
   const at = (i: number, j: number): number => most[i * w + j] ?? 0;

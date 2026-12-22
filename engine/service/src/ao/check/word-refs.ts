@@ -1,9 +1,10 @@
-// What a Word file says of itself that its text no longer bears out: a table of contents that lists other headings, a
-// reference that shows a number its target has no more, captions counted wrong, a field or a link that leads nowhere.
+// What a Word file says of itself that its text no longer bears out: a table of contents that does not fit it
+// (word-contents.ts), a reference that shows a number its target has no more, captions counted wrong, a field or a link
+// that leads nowhere.
 import { attr, outermost, type Named } from "../../core/index.ts";
-import { contentsListed } from "../../core/contents/entries.ts";
 import { bookmarkOf, fieldsIn, type Field } from "./word-fields.ts";
 import { cut, type Finding } from "./things.ts";
+import { contentsFindings } from "./word-contents.ts";
 import type { TextPara, WordRead } from "./word-read.ts";
 
 const NAMED = 3;
@@ -11,24 +12,6 @@ const more = (n: number): string => (n > NAMED ? ` and ${n - NAMED} more` : "");
 const REFERENCES = new Set(["REF", "PAGEREF", "NOTEREF"]);
 
 const bodyOf = (r: WordRead): Named | null => r.view.wdoc.stories.find((s) => s.scope === "body")?.named ?? null;
-
-function contentsStale(was: WordRead | null, now: WordRead): Finding[] {
-  const before = was === null ? [] : contentsListed(was.doc);
-  const stale = contentsListed(now.doc).filter((c, k) => !c.current && before[k]?.current !== false);
-  const quoted = (xs: readonly string[]): string => `${xs.slice(0, NAMED).map((x) => `"${cut(x, 40)}"`).join(", ")}${more(xs.length)}`;
-  return stale.map((c, k): Finding => {
-    const lacks = c.wants.filter((w) => !c.shows.includes(w));
-    const extra = c.shows.filter((w) => w !== "" && !c.wants.includes(w));
-    const parts = [...(lacks.length > 0 ? [`lacks ${quoted(lacks)}`] : []), ...(extra.length > 0 ? [`lists ${quoted(extra)}, which no heading says`] : [])];
-    return {
-      key: `contents stale ${k}`,
-      at: "the contents list",
-      seen: parts.length > 0 ? `it ${parts.join(" and ")}` : "its entries stand in another order or level than the headings",
-      fix: "Write its entries again from the headings, each with its page",
-      rank: 1,
-    };
-  });
-}
 
 /** Each bookmark of the text, with the paragraph it begins in. */
 function bookmarks(r: WordRead, n: Named): Map<string, TextPara | null> {
@@ -141,7 +124,7 @@ export function referenceFindings(was: WordRead | null, now: WordRead): Finding[
   const b = reading(now);
   if (b === null) return [];
   return [
-    ...contentsStale(was, now),
+    ...contentsFindings(was, now),
     ...(was === null || a === null ? [] : references(was, now, a, b)),
     ...nowhere(now, a, b),
     ...captions(was, b.n, a?.n ?? null),

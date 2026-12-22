@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { removeCopies } from "./testing/files.ts";
-import { begin, fld, para, run, toc, withTocStyles } from "./testing/toc.ts";
+import { begin, fld, PAGE_BREAK, para, run, toc, withTocStyles } from "./testing/toc.ts";
 import { link, linkedFile } from "./testing/word-links.ts";
 import { editStyles, withComments, withStyles, wordFile, wordFileWithNotes, wordFileWithParts } from "./testing/word.ts";
 
@@ -70,6 +70,36 @@ describe("ao check on a Word file against the file as it was", () => {
     ]);
     expect(await findings(file(["Rent", "Fences", "Water"], "Rent", "Fences", "Water"), old)).toEqual([]);
     expect(await findings(file(["Rent"], "Rent", "Water", "Fences"), file(["Rent"], "Rent", "Fences"))).toEqual([]);
+  });
+
+  it("reads a contents list's numbers without the stop that closes a heading's, and names the entry missing and those one too low", async () => {
+    const HEADS = ["Rent", "Fences", "Water", "Dogs", "Gates", "Bees"];
+    const file = (listed: readonly string[], heads: readonly string[]): string =>
+      withTocStyles(wordFile("Lettings.docx", toc(listed.map((h, k) => [1, `${k + 1}\t${h}`, "1"] as const)) + heads.map((h, k) => para(`${k + 1}. ${h}`, "Heading1") + para(`Terms of the ${h.toLowerCase()}.`)).join("")));
+    const old = file(HEADS, HEADS);
+    expect(await findings(file(HEADS, HEADS), old)).toEqual([]);
+    const more = ["Rent", "Tools", ...HEADS.slice(1)];
+    expect(await findings(file(more, more), old)).toEqual([]);
+    expect(await findings(file(HEADS, more), old)).toEqual([
+      '- the contents list: it lacks "Tools" and numbers "Fences" 2, not 3, "Water" 3, not 4, "Dogs" 4, not 5 and 2 more. Write its entries again from the headings, each with its page.',
+    ]);
+  });
+
+  it("names a contents list whose page numbers cannot be right, a typed one too, and not one of a single page", async () => {
+    const HEADS = ["Rent", "Fences", "Water"];
+    const heads = (between: string): string => HEADS.map((h) => para(h, "Heading1") + para(`Terms of the ${h.toLowerCase()}.`)).join(between);
+    const listed = (pages: readonly number[]): string => toc(HEADS.map((h, k) => [1, h, String(pages[k])] as const));
+    const typed = (pages: readonly number[]): string => HEADS.map((h, k) => `<w:p><w:r><w:t>${h}</w:t><w:tab/><w:t>${pages[k]}</w:t></w:r></w:p>`).join("");
+    const old = withTocStyles(wordFile("Lettings.docx", heads("")));
+    for (const list of [listed, typed]) {
+      const file = (pages: readonly number[], between: string): string => withTocStyles(wordFile("Lettings.docx", list(pages) + heads(between)));
+      const SAME = "- the contents list: each of its 3 entries gives page 1, and they stand on several. Write the page each heading stands on, or have Word update the list, as it numbers its pages.";
+      expect(await findings(file([1, 1, 1], PAGE_BREAK), old)).toEqual([SAME]);
+      expect(await findings(file([1, 2, 3], PAGE_BREAK), old)).toEqual([]);
+      expect(await findings(file([1, 1, 1], ""), old)).toEqual([]);
+      expect(await findings(file([1, 3, 2], PAGE_BREAK), old)).toEqual([expect.stringContaining('it gives page 2 for "Water", which comes after "Fences" on page 3')]);
+      expect(await findings(file([1, 1, 1], PAGE_BREAK), file([1, 1, 1], PAGE_BREAK))).toEqual([]);
+    }
   });
 
   it("names a reference that shows its heading's old words, and one whose heading's bookmark is gone", async () => {
