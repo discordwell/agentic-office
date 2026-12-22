@@ -50,6 +50,19 @@ describe("ao check on a Word file's pages", () => {
     ]);
   });
 
+  it("names lines run over onto a page more with a way that takes no words out, and no part that starts there", async () => {
+    const lines = Array.from({ length: 32 }, (_, k) => `Term ${k + 1} of the orchard is kept.`);
+    const text = (from: number, to: number): string => lines.slice(from, to).map((l) => para(l)).join("");
+    const old = lettings(text(0, 26));
+    expect(await findings(lettings(text(0, 32)), old, [lines.slice(0, 28), lines.slice(28)], [lines.slice(0, 26)])).toEqual([
+      '- page 2, as LibreOffice ends the pages: the file was one page when it was opened, and its last 4 lines, from "term 29 of the orchard is …" on, now stand on a second. If it should stay one page, gain the room from empty lines, the space between paragraphs or the margins.',
+    ]);
+    const part = (start: string): string => lettings(text(0, 28) + start + text(28, 32));
+    const pages = [lines.slice(0, 28), ["Gates", ...lines.slice(28)]];
+    expect(await findings(part(para("Gates", "Heading1")), old, pages, [lines.slice(0, 26)])).toEqual([]);
+    expect(await findings(part(PAGE_BREAK + para("Gates")), old, pages, [lines.slice(0, 26)])).toEqual([]);
+  });
+
   it("names a table's row a page's end cuts in two, with a mend that leaves no header row alone", async () => {
     const lines = Array.from({ length: 30 }, (_, k) => `Term ${k + 1} of the orchard is kept.`);
     const cell = (...words: readonly string[]): string => `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${words.map((w) => para(w)).join("")}</w:tc>`;

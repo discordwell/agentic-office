@@ -33,6 +33,8 @@ const FIXES: readonly (readonly [RegExp, string])[] = [
   [/^no header row/u, "Repeat its first row at the top of each page (w:tblHeader)"],
   [/^table start/u, "Repeat its first row at the top of each page (w:tblHeader), and keep it with the row under it (w:keepNext)"],
   [/^last row/u, 'Set "keep with next" (w:keepNext) on the paragraphs of the row before it, so that two go over, or make room for it on the page before'],
+  [/^alone/u, 'Set "keep with next" (w:keepNext) on the paragraph before, so that it goes along, or gain the room on the page before from empty lines and the space between paragraphs'],
+  [/^second page/u, "If it should stay one page, gain the room from empty lines, the space between paragraphs or the margins"],
   [/^signing/u, 'Set "keep with next" (w:keepNext) on the lines before them, so that the text they sign goes along'],
 ];
 

@@ -24,7 +24,7 @@ import type { Limit } from "./limit.ts";
 import { linesDown } from "./lines-down.ts";
 import { placed } from "./page-ends.ts";
 import { bodyLinesIn, folderLines, type BodyLine, type PageText } from "./page-lines.ts";
-import { noteLine, type Laid, type PageNote } from "./page-note.ts";
+import { asked, noteLine, type Laid, type PageNote } from "./page-note.ts";
 import { isFull } from "./full-page.ts";
 import { saveNotes } from "./page-notes.ts";
 import { backTo } from "./page-tails.ts";
@@ -179,8 +179,11 @@ const OVER = 8;
 export function spillNote(laid: Laid): PageNote | null {
   const { pages, lines, placing } = laid;
   const second = pages.length === 2 ? linesDown(pages[1] as PageText, placing.body[1] ?? []) : 0;
-  const at = placing.ends[0]?.next;
-  if (at === undefined || second === 0 || second > OVER) return null;
+  const end = placing.ends[0] ?? null;
+  if (end === null || second === 0 || second > OVER) return null;
+  const at = end.next;
+  // A page that a break or a heading starts is a part of its own, and no first page run over.
+  if (asked(lines, end) || lines[at]?.heading !== undefined) return null;
   return {
     key: GROWN,
     page: 2,
