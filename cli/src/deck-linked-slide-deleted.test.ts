@@ -76,3 +76,46 @@ describe.each(Object.keys(PIECES))("a slide that a copied %s leads to", (kind) =
     expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
   });
 });
+
+describe("a line whose words lead to a slide the same save deletes", () => {
+  const WALLS: GPiece = {
+    kind: "shape",
+    name: "TextBox 2",
+    textBox: true,
+    box: box(1, 2, 7, 1.6),
+    body: { paras: [{ runs: [{ text: "Damp walls" }] }, { runs: [{ text: "Moss, then " }, { text: "the ferns", ...TO_FERNS }, { text: " in June" }] }, { runs: [{ text: "Dry walls" }] }] },
+  };
+  it.each([
+    ["moved before another", (l: readonly string[]) => [l[1], l[0], l[2]], ["Moss, then the ferns in June", "Damp walls", "Dry walls"]],
+    ["moved after another", (l: readonly string[]) => [l[0], l[2], l[1]], ["Damp walls", "Dry walls", "Moss, then the ferns in June"]],
+    ["worded anew beside its link", (l: readonly string[]) => [l[0], l[1]?.replace("in June", "in July"), l[2]], ["Damp walls", "Moss, then the ferns in July", "Dry walls"]],
+    ["worded anew in its link", (l: readonly string[]) => [l[0], l[1]?.replace("the ferns", "tall ferns"), l[2]], ["Damp walls", "Moss, then tall ferns in June", "Dry walls"]],
+  ])("is written without the link, %s", async (_, change, paras) => {
+    const file = await mosses(WALLS);
+    const { at, lines, block } = linesOf(file, "text box");
+    const own = block.filter((l) => /^ {2}(?:[•–] )?\{/u.test(l));
+    expect(own).toHaveLength(3);
+    expect(own[1]).toMatch(/\[the ferns\]\(slide3\.xml\)/u);
+    const kept = block.filter((l) => !own.includes(l));
+    writeFileSync(slidePath(file, 2), `${lines.toSpliced(at, block.length, ...kept, ...change(own).map((l) => l ?? "")).join("\n")}\n`);
+    rmSync(slidePath(file, 3));
+    const s = await ao("save", file);
+    expect(s.exit, s.text).toBe(0);
+    expect(s.text).toContain("- the link on slide 2 to slide 3");
+    const now = [...deckPart(file, "/ppt/slides/slide2.xml").matchAll(/<a:p>.*?<\/a:p>/gsu)].map((m) => [...m[0].matchAll(/<a:t>([^<]*)/gu)].map((t) => t[1]).join(""));
+    expect(now.slice(-3)).toEqual(paras);
+    expect(links(file, 2)).toBe(0);
+    expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
+  });
+
+  it("is copied without the link, in the save that deletes the slide", async () => {
+    const file = await mosses(WALLS);
+    const { block } = linesOf(file, "text box");
+    writeFileSync(slidePath(file, 1), `${readFileSync(slidePath(file, 1), "utf8").trimEnd()}\n${block.map(lower).join("\n")}\n`);
+    rmSync(slidePath(file, 3));
+    const s = await ao("save", file);
+    expect(s.exit, s.text).toBe(0);
+    expect([words(file, 1).includes("Moss, then the ferns in June"), links(file, 1), links(file, 2)]).toEqual([true, 0, 0]);
+    expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
+  });
+});

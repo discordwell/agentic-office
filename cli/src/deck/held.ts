@@ -32,6 +32,7 @@ import { isDeletion, isHeight, sameInch, type Change } from "./change.ts";
 import { isMasterOp } from "./diff-master.ts";
 import { themesOf } from "./diff-theme.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
+import { partsGone, unlinked } from "./gone-links.ts";
 import { cardsOf } from "./group-cards.ts";
 import { groundHeld } from "./ground.ts";
 import { grownFrom } from "./group-grown.ts";
@@ -92,19 +93,21 @@ const one = (s: string): string => s.replace(/ /gu, "⍽");
 const spacing = (s: string): string => s.replace(/[⍽ ]/gu, " ");
 /**
  * The marks a line's words are compared without: those on every word that a shared look gave or took in this save
- * (`moved`), and those every word of the file's line has and it leaves unprinted, by its anchor.
+ * (`moved`), and those every word of the file's line has and it leaves unprinted, by its anchor; and without the links to
+ * the slides `gone` with this save.
  */
 interface Unmarked {
   readonly moved: readonly Mark[];
   readonly unprinted: Unprinted;
+  readonly gone: ReadonlySet<string>;
 }
-const MARKED: Unmarked = { moved: [], unprinted: new Map() };
+const MARKED: Unmarked = { moved: [], unprinted: new Map(), gone: new Set() };
 /**
  * A line's words as a save writes them, however they are typed (`<b>Dogs</b>` as `**Dogs**`, `\\|` as `|`), without the
  * marks in `moved` that every one of its words carries, and without any mark the file's line leaves `unshown`.
  */
-function bare(line: string, moved: readonly Mark[], unshown: readonly Mark[]): string {
-  const { tokens } = parseInline(line);
+function bare(line: string, moved: readonly Mark[], unshown: readonly Mark[], gone: ReadonlySet<string> = MARKED.gone): string {
+  const tokens = unlinked(parseInline(line).tokens, gone);
   return markedText(tokens, [...new Set([...dropOf(tokens, moved), ...unshown])]);
 }
 /**
@@ -120,7 +123,7 @@ const words = (
   if (now == null) return not(null);
   const anchor = at ?? "";
   const unshown = u.unprinted.get(anchor) ?? [];
-  const [a, b] = [bare(mine, u.moved, unshown), bare(now, u.moved, unshown)];
+  const [a, b] = [bare(mine, u.moved, unshown, u.gone), bare(now, u.moved, unshown)];
   if (spacing(a) !== spacing(b)) return not(now);
   const idle = idleMarks(mine, now, anchor, unshown);
   return { holds: true, ...(one(a) === one(b) ? {} : { spelled: now }), ...(idle.length === 0 ? {} : { idle }) };
@@ -152,7 +155,8 @@ export function sameWords(
   disk: Layout,
 ): (mine: string, now: string, at: string | null) => boolean {
   const moved = movedOf(base.files["theme.md"] ?? "", disk.files.get("theme.md")?.text ?? "");
-  return (mine, now, at) => words(mine, now, { moved, unprinted: disk.unprinted }, at).holds;
+  const unmarked = { moved, unprinted: disk.unprinted, gone: partsGone(base, disk.base) };
+  return (mine, now, at) => words(mine, now, unmarked, at).holds;
 }
 
 /** A line's words without the bullet or dash typed before them where the file's have none: the line's bullet (diff-paras.ts). */
@@ -616,7 +620,7 @@ export function unheldOf(
   const old = anchorsIn(Object.values(r.base.files));
   const copies = new Set(changes.filter((c) => "duplicate" in c.op).map((c) => c.at.file));
   const moved = movedOf(r.base.files["theme.md"] ?? "", r.disk.files.get("theme.md")?.text ?? "");
-  const unmarked = { moved, unprinted: r.disk.unprinted };
+  const unmarked = { moved, unprinted: r.disk.unprinted, gone: partsGone(r.base, r.disk.base) };
   // The marks said of each unit, by its anchor: one the save set there is its own change's.
   const told = new Set(written.flatMap((c) => (markOf(c) === null ? [] : [`${c.anchors[0]} ${markOf(c)}`])));
   const unheld: Unheld[] = [];
