@@ -27,7 +27,7 @@ export {
   faceWords,
   isFaceWord,
   isLangWord,
-  LANG_FORM,
+  langForm,
   LANGUAGE_TAG,
   readFace,
   unreadLangWord,

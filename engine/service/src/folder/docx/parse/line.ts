@@ -13,7 +13,7 @@ import {
   isFaceWord,
   isLangWord,
   isParaLookWord,
-  LANG_FORM,
+  langForm,
   PARA_LOOK_FORMS,
   PARAGRAPH_BREAK,
   parseInline,
@@ -429,7 +429,7 @@ const FILL_SLIP: Slip = {
 function lookSlip(words: string): Slip {
   return {
     code: "line_unparsed",
-    said: `{${words}} is not a look a save can set: write its words' font and size as <font> N pt, colour RRGGBB or colour auto, highlight yellow or highlight none, ${LANG_FORM}, joined by " · ".`,
+    said: `{${words}} is not a look a save can set: write its words' font and size as <font> N pt, colour RRGGBB or colour auto, highlight yellow or highlight none, ${langForm(words)}, joined by " · ".`,
     instead: null,
   };
 }
@@ -438,7 +438,7 @@ function lookSlip(words: string): Slip {
 function paraSlip(word: string): Slip {
   return {
     code: "line_unparsed",
-    said: `[${word}] is not written: write ${unreadLangWord(word) ? LANG_FORM : PARA_LOOK_FORMS}.`,
+    said: `[${word}] is not written: write ${unreadLangWord(word) ? langForm(word) : PARA_LOOK_FORMS}.`,
     instead: null,
   };
 }
@@ -560,20 +560,20 @@ export function readContent(
     meta === null ? content : content.slice(meta[0].length + 1),
   );
   // A model that gives a heading or an item a look often writes `# [lang es-ES] words`, or the [ ] after the item's
-  // ⟨label⟩: that is the line's look.
-  const afterMark = meta === null && marker !== null ? lookAfterMarker(afterMarker) : null;
+  // ⟨label⟩: that is the line's look, beside what a [ ] before the marker says.
+  const afterMark = marker !== null ? lookAfterMarker(afterMarker) : null;
   let rest = afterMark === null ? afterMarker : afterMark.rest;
   const label = LABEL.exec(rest);
   if (label !== null) rest = rest.slice(label[0].length);
   else if (rest.startsWith("⟨") && !rest.includes("⟩"))
     return { content: null, slip: unclosedSlip("⟨") };
   const late =
-    afterMark ?? (meta === null && marker !== null && label !== null ? lookAfterMarker(rest) : null);
+    afterMark ?? (marker !== null && label !== null ? lookAfterMarker(rest) : null);
   if (late !== afterMark && late !== null) rest = late.rest;
   const text = parseInline(breaksOf(rest), true);
   const block: Content = {
     k: "block",
-    meta: late !== null ? late.words : meta === null ? [] : (meta[1] ?? "").split(" · "),
+    meta: [...(meta === null ? [] : (meta[1] ?? "").split(" · ")), ...(late?.words ?? [])],
     marker,
     label: label === null ? null : (label[1] ?? ""),
     text: text.tokens,

@@ -67,6 +67,23 @@ describe("a look written after a line's marker", () => {
     expect(body).toMatch(/^\{[a-z0-9]{6}\} \[lang es-ES\] # Turnos del guadarnés$/mu);
   });
 
+  it("is the heading's look beside a [ ] before the marker", async () => {
+    const file = notice();
+    expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
+    const s = await rewritten(
+      file,
+      "# Turnos del guadarnés",
+      () => "[centered] # [lang es-ES] Turnos del guadarnés",
+    );
+    expect(s.exit, s.text).toBe(0);
+    expect(saved(file, "Turnos del guadarnés")).toEqual({
+      text: "Turnos del guadarnés",
+      langs: ["es-ES"],
+    });
+    const body = readFileSync(join(`${file}.ao`, "body.md"), "utf8");
+    expect(body).toMatch(/^\{[a-z0-9]{6}\} \[lang es-ES · centered\] # Turnos del guadarnés$/mu);
+  });
+
   it("is a list item's look where it follows the item's marker or its label", async () => {
     const file = notice();
     expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);

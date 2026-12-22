@@ -1,6 +1,6 @@
 // What a changed style line asks of its style (diff/styles.ts): the set_paragraph that takes it there, field by field,
 // its own languages one of each kind, and a lang word that names no language tag refused with the form it takes.
-import { LANG_FORM, unreadLangWord } from "@agentic-office/contracts/marks";
+import { langForm, unreadLangWord } from "@agentic-office/contracts/marks";
 import { LANGUAGE_TAGS, type AnchorId, type SetParagraph } from "@agentic-office/types";
 import { languageSlot, type LanguageSlot } from "../../../core/styles/slots.ts";
 import type { Row } from "./styles.ts";
@@ -78,5 +78,5 @@ export function langSlip(was: Row, now: Row): string | null {
   const unread = now.rest.split(" · ").find(unreadLangWord);
   const fresh = now.langs.find((t) => !was.langs.includes(t) && !LANGUAGE_TAGS.test(t));
   const word = unread ?? (fresh === undefined ? undefined : `lang ${fresh}`);
-  return word === undefined ? null : `${word} is not written: write ${LANG_FORM}.`;
+  return word === undefined ? null : `${word} is not written: write ${langForm(word)}.`;
 }

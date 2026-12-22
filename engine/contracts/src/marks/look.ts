@@ -11,8 +11,8 @@ const SIZE = /^(\d+(?:\.\d+)?) pt$/u;
 const FONT = /^font (.+\S)$/u;
 const INK = /^colou?r (auto|[0-9A-Fa-f]{6})$/u;
 const MARKER = /^highlight (\S+)$/u;
-/** A language tag as Word writes one in w:lang: "es-ES", "x-none". */
-export const LANGUAGE_TAG: RegExp = /^[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*$/u;
+/** A language tag as Word writes one in w:lang: "es-ES", "x-none". A longer first word, as "English", is a name. */
+export const LANGUAGE_TAG: RegExp = /^(?:[A-Za-z]{2,3}|x)(?:-[A-Za-z0-9]{1,8})*$/u;
 const LANG = /^lang (\S+)$/u;
 const MARKERS = new Map<string, string>(
   [...HIGHLIGHTS, "none"].map((h) => [h.toLowerCase(), h] as const),
@@ -62,8 +62,22 @@ export const isLangWord = (item: string): boolean => /^lang /u.test(item) && isF
 /** A word that starts as a language does and names no language tag: read as nothing, it would set no language. */
 export const unreadLangWord = (word: string): boolean => /^lang\b/u.test(word) && !isFaceWord(word);
 
-/** How a language is written, from the words the reader takes. */
-export const LANG_FORM = "a language as lang es-ES, its language tag";
+/** The languages a word may name in place of their tags, by code. */
+const NAMED =
+  "ar bg cs cy da de el en es et fi fr ga he hi hr hu id is it ja ko lt lv nb nl pl pt ro ru sk sl sr sv th tr uk vi zh";
+/** The tag of the language that `words` name in English, "de-DE" for "lang German"; es-ES where they name none. */
+function tagNamed(words: string): string {
+  const names = new Intl.DisplayNames(["en"], { type: "language" });
+  const said = words.toLowerCase();
+  const nameOf = (c: string): string => (names.of(c) ?? c).toLowerCase().split(" ")[0] ?? c;
+  const code = NAMED.split(" ").find((c) => said.includes(nameOf(c)));
+  const locale = new Intl.Locale(code ?? "es").maximize();
+  return `${locale.language}-${locale.region ?? ""}`;
+}
+
+/** How a language is written, from the words the reader takes, for `words` that name one in no such form. */
+export const langForm = (words: string): string =>
+  `a language as lang ${tagNamed(words)}, its language tag`;
 
 /** A span's words read as a face, or null when one of them is no face word. */
 export function readFace(words: string): RunLook | null {

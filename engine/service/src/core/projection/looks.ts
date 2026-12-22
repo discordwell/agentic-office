@@ -2,6 +2,7 @@
 // styles give, so a line can show and take a hand-set look. Colour 000000 reads as auto, which draws black.
 // Its language too, where its styles give another: the one of the w:lang slot its text's script is checked by.
 import type { RunLook } from "@agentic-office/contracts";
+import { LANGUAGE_TAG } from "@agentic-office/contracts/marks";
 import {
   effectiveProps,
   langOf,
@@ -46,8 +47,9 @@ export function runLook(
   const highlight = highlightOf(props.highlight);
   if (highlight !== undefined && highlight !== highlightOf(styled.highlight))
     out.highlight = highlight;
-  const lang = langOf(props, slot);
-  if (lang !== undefined && lang.toLowerCase() !== (langOf(styled, slot) ?? "").toLowerCase())
+  // A w:lang that is no tag, as "English", is no word of a line: a line that showed it could not be saved.
+  const lang = langOf(props, slot) ?? "";
+  if (LANGUAGE_TAG.test(lang) && lang.toLowerCase() !== (langOf(styled, slot) ?? "").toLowerCase())
     out.lang = lang;
   return Object.keys(out).length === 0 ? null : out;
 }

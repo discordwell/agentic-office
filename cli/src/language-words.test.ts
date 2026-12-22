@@ -152,3 +152,28 @@ describe("a language written on words and the styles' language taken off in one 
     expect(lineOf(file, "Fold")).toMatch(/Fold \[the chairs\]\{lang nl-NL\} after use\.$/u);
   });
 });
+
+describe("a language named by its name and not its tag", () => {
+  it.each([
+    ["[lang German] The shop", "[lang German] is not written: write a language as lang de-DE, its language tag."],
+    ["The [shop]{lang English}", "a language as lang en-US, its language tag"],
+  ])("is not written, with its tag to write: %s", async (typed, told) => {
+    const file = sign();
+    await runAo(["open", file], {});
+    editBody(file, (lines) => lines.map((l) => l.replace("The shop", typed)));
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit).toBe(1);
+    expect(saved.text).toContain(told);
+    expect(langs(file).join("")).not.toMatch(/German|English/u);
+  });
+
+  it("is no word of a line where a file holds it, and an edit of the line leaves it", async () => {
+    const file = wordFile("Sign.docx", para(run("The shop opens at nine.", 'w:val="English"')));
+    await runAo(["open", file], {});
+    expect(lineOf(file, "The shop")).toMatch(/\} The shop opens at nine\.$/u);
+    editBody(file, (lines) => lines.map((l) => l.replace("nine", "ten")));
+    expect((await runAo(["save", file], {})).exit).toBe(0);
+    expect(mainXml(file)).toContain("The shop opens at ten.");
+    expect(langs(file)).toEqual(['<w:lang w:val="English"/>']);
+  });
+});
