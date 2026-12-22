@@ -94,7 +94,7 @@ async function opened(): Promise<string> {
   const file = written("Boats.xlsx", writeXlsx({ title: "Boats", sheets: [april(), y], names, date1904: false }));
   await runAo(["open", file], NO_RENDERER);
   change(inFolder(file, "book.md"), (t) =>
-    t.replace(/^1\. April$/mu, '1. April · frozen at A5 · prints row 4 atop each page · A4 · one page wide · one page tall · landscape · header "&CApril hires"'),
+    t.replace(/^1\. April(?= · opens here$)/mu, '1. April · frozen at A5 · prints row 4 atop each page · A4 · one page wide · one page tall · landscape · header "&CApril hires"'),
   );
   const set = await save(file);
   expect(set.exit, set.text).toBe(0);
@@ -125,7 +125,8 @@ describe("a sheet copied by its line in book.md", () => {
     expect(section(read(now, "format.md"), "May")).toBe(asMay(section(read(now, "format.md"), "April")));
     expect(section(read(now, "charts.md"), "May")).toBe(asMay(section(read(now, "charts.md"), "April")));
     const book = read(now, "book.md");
-    expect(lineOf(book, "2. May").slice("2. May".length)).toBe(lineOf(book, "1. April").slice("1. April".length));
+    // The workbook still opens on April, which its line alone says.
+    expect(`${lineOf(book, "2. May").slice("2. May".length)} · opens here`).toBe(lineOf(book, "1. April").slice("1. April".length));
     expect(lineOf(book, "3. ")).toBe("3. Year");
     const names = read(now, "names.md");
     expect(names).toContain("Deposit: April!$F$2");

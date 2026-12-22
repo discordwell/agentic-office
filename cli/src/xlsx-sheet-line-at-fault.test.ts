@@ -104,7 +104,7 @@ describe("a rename the workbook does not allow", () => {
       { Smew: NEW.Smew },
     );
     expect(sheetsOf(file)).toEqual([WIGEON, "Smew: Smew seen", PINTAIL]);
-    expect(text).toMatch(/book\.md line 2 .*: 1\. Wigeon 2031: not written, since ao cannot read the formula in Pintail!B3/u);
+    expect(text).toMatch(/book\.md line 2 .*: 1\. Wigeon 2031 · opens here: not written, since ao cannot read the formula in Pintail!B3/u);
   });
 });
 

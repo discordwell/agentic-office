@@ -59,7 +59,7 @@ function book(a4: boolean): string {
 async function fitted(file: string, name: string, part: PartName): Promise<string> {
   const path = join(`${file}.ao`, "book.md");
   const text = readFileSync(path, "utf8");
-  const line = new RegExp(`^(\\d+\\. ${name})$`, "mu");
+  const line = new RegExp(`^(\\d+\\. ${name}(?: · opens here)?)$`, "mu");
   expect(text).toMatch(line);
   writeFileSync(path, text.replace(line, "$1 · one page wide"));
   const saved = await runAo(["save", file], NO_RENDERER);
