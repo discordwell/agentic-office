@@ -1,7 +1,8 @@
 // The anchors of the agent's own making on a slide that stands. A line headed by an anchor a sign or two off one of the
 // slide's that is on no line now, of the same kind, is that piece's, mistyped: it is read under its own. Any other such
 // line that starts a piece is a new piece's, typed as the lines beside it stand, and its anchor is its name for the
-// arrows of the same save (ao/deck parse.ts `called`). The receipt says how each was read.
+// arrows of the same save (ao/deck parse.ts `called`); those made up before its paragraphs name nothing and are left
+// out. The receipt says how each was read.
 import { parseSlide } from "@agentic-office/service/ao/deck";
 import type { Noted } from "./change.ts";
 import { knownOf, type DeckBase } from "./folder.ts";
@@ -9,6 +10,8 @@ import { rowsMeant } from "./made-up-rows.ts";
 import { isNear, listed } from "./near-anchors.ts";
 
 const LINE = /^\{([a-z0-9]+)\} (.*)$/u;
+/** An anchor before the words of a line under a piece's. */
+const UNDER = /^(\s+)\{([a-z0-9]+)\} /u;
 /** What a piece's line says before its box: its name. */
 const nameIn = (rest: string): string => rest.split(/ · |: /u)[0] ?? "";
 
@@ -38,8 +41,11 @@ function fileRead(base: DeckBase, file: string, text: string): { readonly text: 
   });
   const rows = rowsMeant(file, lines, base.files[slide.file] ?? "", { pieces: known.pieces, anchors: known.anchors ?? new Set() });
   noted.push(...rows.noted);
-  const read = rows.lines.join("\n");
-  const named = parseSlide(read, known, base.layouts).pieces.filter((p) => p.called !== undefined);
+  const named = parseSlide(rows.lines.join("\n"), known, base.layouts).pieces.filter((p) => p.called !== undefined);
+  const under = (n: number): boolean => named.some((p) => n > p.line && n <= p.last);
+  const read = rows.lines
+    .map((l, i) => (under(i + 1) ? l.replace(UNDER, (m, gap: string, a: string) => (known.anchors?.has(a) === true ? m : gap)) : l))
+    .join("\n");
   const names = named.map((p) => `{${p.called ?? ""}}`);
   const said =
     names.length === 1

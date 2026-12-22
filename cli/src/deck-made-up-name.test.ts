@@ -45,6 +45,19 @@ it("makes a box and its arrow typed under made-up anchors in one save, the arrow
   expect(connectorsIn(file)).toHaveLength(2);
 });
 
+it("makes the arrow where its line has no anchor and the box's lines each have one made up", async () => {
+  const file = await two();
+  const b = at(file, "wet the felt");
+  const box = "{n1b2ra} rounded rectangle · x 7.00 y 2.00 w 1.60 h 0.80";
+  pieceAdded(file, 1, [box, "  {k3w9da} **roll the mat**", "  {k3w9db} twice over", `arrow from ${b} right to {n1b2ra} left`].join("\n"));
+  const { exit, text } = await ao("save", file);
+  expect(text).not.toMatch(/not written/iu);
+  expect(exit).toBe(0);
+  const made = /^(\{\w+\}) rounded rectangle · x 7\.00 [^\n]*\n {2}\{\w+\} \*\*roll the mat\*\*\n {2}\{\w+\} twice over$/mu.exec(await reread(file, 1));
+  expect(await lineIn(file, / x 5\.60 /u)).toContain(`arrow from ${b} right to ${made?.[1] ?? "no box"} left`);
+  expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
+});
+
 it("reads an anchor mistyped by a sign as the slide's own that is on no line", async () => {
   const file = await two();
   const own = at(file, "dry it flat");

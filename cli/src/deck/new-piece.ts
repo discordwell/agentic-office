@@ -293,7 +293,8 @@ export function boxFacts(
 
 /**
  * The agent's files with the line of each new piece a save made given the piece's anchor, as the folder now names
- * it: a line of it the save did not write is then the piece's, and the lines under it its own.
+ * it, in place of the name the agent made up for it, on the lines that name it so as well: a line of it the save did not
+ * write is then the piece's, and the lines under it its own.
  */
 export function withMadeAnchors(
   files: ReadonlyMap<string, string>,
@@ -304,8 +305,10 @@ export function withMadeAnchors(
     const lines = (out.get(p.file) ?? "").split("\n");
     const l = lines[p.line - 1];
     if (l === undefined) continue;
-    lines[p.line - 1] = l.replace(/^(\s*)/u, `$1{${p.anchor}} `);
-    out.set(p.file, lines.join("\n"));
+    const name = /^\s*(\{[a-z0-9]+\}) /u.exec(l)?.[1];
+    const only = name !== undefined && lines.filter((x) => x.trimStart().startsWith(`${name} `)).length === 1;
+    if (!only) lines[p.line - 1] = l.replace(/^(\s*)/u, `$1{${p.anchor}} `);
+    out.set(p.file, only ? lines.join("\n").replaceAll(name, `{${p.anchor}}`) : lines.join("\n"));
   }
   return out;
 }
