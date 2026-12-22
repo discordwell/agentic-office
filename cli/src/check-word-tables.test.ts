@@ -4,7 +4,7 @@
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { copied, removeCopies } from "./testing/files.ts";
-import { wordFile } from "./testing/word.ts";
+import { editMain, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
 
@@ -32,6 +32,9 @@ it("names a word its column breaks, with widths that keep every word whole", asy
   expect(await findings(now, hives([150, 150, 150]))).toEqual([said]);
   expect(await findings(now)).toEqual([said]);
   expect(await findings(now, copied(now, "was.docx"))).toEqual([]);
+  const other = copied(now, "was.docx");
+  editMain(other, (xml) => xml.replace("September", "Midsummer"));
+  expect(await findings(now, other)).toEqual([]);
 });
 
 it("names a table that runs off its page, with widths that fit it", async () => {

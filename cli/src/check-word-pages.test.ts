@@ -101,6 +101,12 @@ describe("ao check on a Word file's pages", () => {
     expect(await findings(book(grid(...ring)), old, pages(...ring.map((r) => r.join("\t"))), [terms.slice(0, 3)])).toEqual([
       '- pages 1 and 2, as LibreOffice ends the pages: each ends with a heading and a line, and what it heads starts the next page: "Duty roster" and "Who to ring". Set "keep with next" (w:keepNext) on each heading and on what stands under it there.',
     ]);
+    // One whose pages ended so under other headings has them as they were.
+    const before = (t: string): string => t.replace("Duty roster", "Shifts").replace("Who to ring", "Phones");
+    const other = book(grid(...ring));
+    editMain(other, before);
+    const shown = pages(...ring.map((r) => r.join("\t")));
+    expect(await findings(book(grid(...ring)), other, shown, shown.map((p) => p.map(before)))).toEqual([]);
     // Where the text itself goes on, a line of it stands under its heading.
     expect(await findings(book(last.map((l) => para(l)).join("")), old, pages(...last), [terms.slice(0, 3)])).toEqual([
       `- page 1, as LibreOffice ends the pages: its last lines are the heading "Duty roster" and the line under it "Times are the same every week, …", and the text under them starts page 2. Set "keep with next" (w:keepNext) on the heading and on what stands under it there.`,

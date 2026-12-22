@@ -24,7 +24,7 @@ import { emptyColumn } from "./word-columns.ts";
 import { cutLabels, cutNumbers, cutSaid, cutSigns } from "./word-cut-numbers.ts";
 import { cutWords, cutWordsSaid } from "./word-cut-words.ts";
 import { listedAstray, listedSaid } from "./word-listed.ts";
-import { emptyPages, pageSaid, pagesSaid, ruledEnd, sameNote } from "./word-said.ts";
+import { emptyPages, newNotes, pageSaid, pagesSaid, ruledEnd } from "./word-said.ts";
 
 interface Drawn {
   readonly p: Paths;
@@ -105,11 +105,11 @@ export async function wordPages(old: Uint8Array | null, bytes: Uint8Array, env: 
     if (notes.length === 0 && !cut && astray.every((l) => l.length === 0) && (spill === null || old === null)) return pushed;
     const was = old === null ? "none" : await drawnIn(join(dir, "was"), old, env, limit);
     if (was === null || was === "refused") return null;
-    const had = new Set(was === "none" ? [] : notesOf(was.laid).map((n) => sameNote(n, was.laid)));
     // What the end of the first page parts is said there, and is why the file runs over.
     const parted = notes.some((n) => n.page === 1);
     const grown = spill !== null && !parted && was !== "none" && was.laid.pages.length === 1 ? [spill] : [];
-    const fresh = [...notes, ...grown].filter((n) => !had.has(sameNote(n, laid)) && !feet.some((f) => f.page === n.page));
+    const made = [...notes, ...grown];
+    const fresh = (was === "none" ? made : newNotes(made, laid, notesOf(was.laid), was.laid)).filter((n) => !feet.some((f) => f.page === n.page));
     // A page of a few lines is one thing, however many of them it is.
     const each = fresh.filter((n, k) => fresh.findIndex((x) => x.page === n.page) === k);
     const listed = listedSaid(astray, old === null || was === "none" ? null : paged(old, was.laid));

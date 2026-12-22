@@ -23,6 +23,16 @@ function wideFix({ fit, turned, width }: WideTable): string {
   return `Turn its page to landscape and ${set(turned.widths).replace(/^S/u, "s")}${turned.whole ? "" : `, ${smaller}`}`;
 }
 
+const brokenIn = (t: BrokenTable, column: number): number => t.words.filter((w) => w.column === column).length;
+/** The words of a table that no column broke before: one that broke as many others at the same width was too narrow already. */
+function newlyBroken(t: BrokenTable, now: readonly BrokenTable[], was: readonly BrokenTable[]): BrokenTable[] {
+  const whole = now.find((x) => x.at === t.at) ?? t;
+  const alike = was.filter((o) => o.columns.length === t.columns.length);
+  const had = (c: number): boolean => alike.some((o) => Math.abs((o.columns[c - 1] ?? 0) - (t.columns[c - 1] ?? 0)) < 1 && brokenIn(o, c) >= brokenIn(whole, c));
+  const words = t.words.filter((w) => !had(w.column));
+  return words.length === 0 ? [] : [{ ...t, words }];
+}
+
 export function tableFindings(at: WordLook): Finding[] {
   const now = wideIn(at.bytes.now);
   // One that only stands out past the margin may be as its author set it, where no old file tells.
@@ -36,6 +46,6 @@ export function tableFindings(at: WordLook): Finding[] {
     ...wide
       .filter((t) => made.has(t))
       .map((t): Finding => ({ key: `wide ${named(t.at)}`, at: named(t.at), seen: `it ${wideSeen(t)}`, fix: wideFix(t), rank: t.lost > 0 ? 1 : 2 })),
-    ...madeBroken({ ...now, wide }, () => was).map((t): Finding => ({ key: `broken ${named(t.at)}`, at: named(t.at), seen: `its ${brokenSeen(t)}`, fix: brokenFix(t), rank: 2 })),
+    ...madeBroken({ ...now, wide }, () => was).flatMap((t) => newlyBroken(t, now.broken, was.broken)).map((t): Finding => ({ key: `broken ${named(t.at)}`, at: named(t.at), seen: `its ${brokenSeen(t)}`, fix: brokenFix(t), rank: 2 })),
   ];
 }

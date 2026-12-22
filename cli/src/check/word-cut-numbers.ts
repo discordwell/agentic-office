@@ -4,6 +4,7 @@
 // that ends a line after a line to write on, its own on the next: "For the mill: ______ For the yard:".
 import { listed, type Finding } from "@agentic-office/service/ao/check";
 import type { Laid } from "../page-note.ts";
+import { drawnText, newSince, type Placed } from "./since.ts";
 
 const GROUPED = /(?<![\d.,]|\d )\d{1,3}(?: \d{3})+(?! ?\d|[.,]\d{3})/gu;
 const UNIT = "kr|kroner|kronor|nok|sek|dkk|isk|euros?|eur|€|£|\\$|usd|gbp|zł|pln|kč|czk|ft|huf|chf|₽|руб|%|m²|m2|m³|m3|km|kg|tonn?|liter|innbyggere|stk";
@@ -102,8 +103,10 @@ const first = (all: readonly string[]): string => listed([...all.slice(0, NAMED)
 
 /** What is said of the numbers and the signs cut now; `was`: the file as it was, null where that is not known. */
 export function cutSaid(now: Laid, was: Laid | null): Finding[] {
-  const had = new Set(was === null ? [] : cutNumbers(was).map((c) => c.number));
-  const all = cutNumbers(now).filter((c, k, every) => !had.has(c.number) && every.findIndex((x) => x.number === c.number) === k);
+  const text = drawnText(now);
+  const of = (c: CutNumber): Placed => ({ words: c.number, page: c.page });
+  const fresh = (find: (laid: Laid) => CutNumber[]): CutNumber[] => newSince(find(now), was === null ? [] : find(was), { now: of, was: of }, (w) => text.includes(w));
+  const all = fresh(cutNumbers).filter((c, k, every) => every.findIndex((x) => x.number === c.number) === k);
   // A file that has plain spaces behind its § keeps its way.
   const signs = was?.pages.some((p) => p.lines.some((l) => /§ \d/u.test(l))) === true ? [] : cutSigns(now);
   const numbers: Finding = {
@@ -120,8 +123,7 @@ export function cutSaid(now: Laid, was: Laid | null): Finding[] {
     fix: "Put a no-break space (U+00A0) behind each §, so that its number stays beside it",
     rank: 3,
   };
-  const parted = new Set(was === null ? [] : cutLabels(was).map((c) => c.number));
-  const labels = cutLabels(now).filter((c) => !parted.has(c.number));
+  const labels = fresh(cutLabels);
   const ruled: Finding = {
     key: `cut labels ${labels.map((c) => c.number).join("|")}`,
     at: AT,

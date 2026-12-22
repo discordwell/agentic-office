@@ -3,6 +3,7 @@
 // fixed column has to break is named by the file alone (word-tables.ts), with widths for it.
 import { listed, type Finding } from "@agentic-office/service/ao/check";
 import type { Laid } from "../page-note.ts";
+import { drawnText, newSince, type Placed } from "./since.ts";
 
 /** Fewer letters than this are as often two words, one under the other. */
 const LEAST = 6;
@@ -54,8 +55,10 @@ export function cutWords({ pages, lines }: Laid): CutWord[] {
 
 /** What is said of the words cut now; `was`: the file as it was, null where that is not known; `said`: those named by the file alone. */
 export function cutWordsSaid(now: Laid, was: Laid | null, said: ReadonlySet<string>): Finding[] {
-  const had = new Set(was === null ? [] : cutWords(was).map((c) => c.word));
-  const all = cutWords(now).filter((c) => !had.has(c.word) && !said.has(c.word));
+  const text = small(drawnText(now));
+  const of = (c: CutWord): Placed => ({ words: small(c.word), page: c.page });
+  const fresh = newSince(cutWords(now), was === null ? [] : cutWords(was), { now: of, was: of }, (w) => text.includes(w));
+  const all = fresh.filter((c) => !said.has(c.word));
   if (all.length === 0) return [];
   const named = all.slice(0, NAMED).map((c) => `"${c.word}" after "${c.first}" on page ${c.page}`);
   return [

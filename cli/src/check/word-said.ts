@@ -3,6 +3,7 @@
 import { listed, type Finding } from "@agentic-office/service/ao/check";
 import type { BodyLine } from "../page-lines.ts";
 import { quoted, type Laid, type PageNote } from "../page-note.ts";
+import { newSince, type Placed } from "./since.ts";
 
 /** Words of a line that name it. */
 const QUOTED = 6;
@@ -11,11 +12,14 @@ const QUOTED = 6;
 const lineOf = (lines: readonly BodyLine[], anchor: string): number =>
   lines.findIndex((l) => (l.anchor === anchor || l.row?.table === anchor) && l.draws.words.length > 0);
 
-/** A line's first words by its anchor, in small letters. */
-function wordsAt(lines: readonly BodyLine[], anchor: string): string {
-  const words = lines[lineOf(lines, anchor)]?.draws.words ?? [];
+/** A line's first words, in small letters. */
+const firstOf = (l: BodyLine | undefined): string => {
+  const words = l?.draws.words ?? [];
   return `"${words.slice(0, QUOTED).join(" ")}${words.length > QUOTED ? " …" : ""}"`;
-}
+};
+const wordsAt = (lines: readonly BodyLine[], anchor: string): string => firstOf(lines[lineOf(lines, anchor)]);
+/** The first words of the line a note is of, "" for a note of a whole page. */
+const wordsOf = (n: PageNote, { lines }: Laid): string => /\{([0-9a-z]{6})\}/u.exec(n.key)?.[1]?.replace(/^.*$/u, (a) => wordsAt(lines, a)) ?? "";
 
 /** The same as a page draws them. */
 function drawnAt(laid: Laid, anchor: string): string {
@@ -58,8 +62,14 @@ function fixOf(n: PageNote): string {
 }
 
 /** The same for the same words in another reading of the file, whose lines have other anchors. */
-export const sameNote = (n: PageNote, { lines }: Laid): string =>
-  `${kindOf(n)} ${/\{([0-9a-z]{6})\}/u.exec(n.key)?.[1]?.replace(/^.*$/u, (a) => wordsAt(lines, a)) ?? ""}`;
+const sameNote = (n: PageNote, laid: Laid): string => `${kindOf(n)} ${wordsOf(n, laid)}`;
+
+/** The notes on `now` that the file as it was gave no cause for. */
+export function newNotes(notes: readonly PageNote[], now: Laid, had: readonly PageNote[], was: Laid): PageNote[] {
+  const placed = (laid: Laid) => (n: PageNote): Placed => ({ kind: kindOf(n), words: wordsOf(n, laid), page: n.page });
+  const lines = new Set(now.lines.map(firstOf));
+  return newSince(notes, had, { now: placed(now), was: placed(was) }, (words) => lines.has(words));
+}
 
 /** Kinds that leave a page a person would call broken; the others are a page's end that could be better. */
 const BROKEN = /^(?:foot|empty page)/u;
