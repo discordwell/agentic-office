@@ -9,6 +9,7 @@ import { foundBy, once, type Finder, type Part, type PdfLook } from "./parts.ts"
 import { contentsApart } from "./pdf-contents.ts";
 import { unshownParts } from "./pdf-cut-answers.ts";
 import { setOverPage } from "./pdf-notes.ts";
+import { unlikeBeside } from "./pdf-new-page.ts";
 import { otherFace } from "./pdf-other-face.ts";
 import { pagesAskew } from "./pdf-pages.ts";
 import { raggedAmounts } from "./pdf-ragged.ts";
@@ -44,6 +45,7 @@ const FINDERS: readonly Finder<PdfLook>[] = [
   raggedAmounts,
   otherFace,
   contentsApart,
+  unlikeBeside,
   unshownParts,
 ];
 

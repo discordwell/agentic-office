@@ -60,7 +60,7 @@ const RUNNING: ReadonlySet<string> = new Set(["header", "footer", "page_number"]
 const sizeOf = (l: TextLine): number => Math.max(1, ...l.spans.map((s) => s.size));
 
 /** A line's words with where they start and end, those a wide gap parts apart. */
-function partsOf(l: TextLine): Seen["parts"] {
+export function partsOf(l: TextLine): Seen["parts"] {
   const out: { text: string; x0: number; x1: number; base: number }[] = [];
   const wide = 1.5 * sizeOf(l);
   for (const s of l.spans)
