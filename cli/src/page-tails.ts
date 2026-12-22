@@ -6,6 +6,7 @@ import { linesDown } from "./lines-down.ts";
 import type { PageEnd } from "./page-ends.ts";
 import type { BodyLine } from "./page-lines.ts";
 import { asked, empties, isShort, nameOf, quoted, type Laid, type PageNote } from "./page-note.ts";
+import { isClosing, namesSigning } from "./signing-words.ts";
 import { typedFeet } from "./typed-foot.ts";
 
 /** At most this many lines are alone on the last page, and on one the next heading leaves the rest of empty. */
@@ -54,22 +55,30 @@ const isFixed = (l: BodyLine): boolean =>
 
 /** Whether a line can stand among those to sign: it leaves a place to write, or names who does. */
 const isLabel = (l: BodyLine | undefined): boolean =>
-  l !== undefined && (l.draws.blank === true || isShort(l));
+  l !== undefined && (l.draws.blank === true || isShort(l) || (l.row !== undefined && l.draws.words.length <= SIDES));
+/** At most this many words name those who sign side by side, a row for both. */
+const SIDES = 16;
 
 /** The lines to sign that a tail is, or ends: those before it, up to the text they sign, that must go over with it. */
 interface Signing {
   /** The text, and what stands between it and the tail, the first lines to sign among them where the page cuts them. */
   readonly before: readonly number[];
   readonly cut: boolean;
+  /** The end of a letter, its closing and who writes it. */
+  readonly closes: boolean;
 }
 
 /** The lines to sign a tail is; null where it is none, as most of its lines leave no place to write, or a form's. */
 function signingOf(lines: readonly BodyLine[], t: Tail): Signing | null {
+  // A heading over them makes them a part of their own.
+  if (lines[t.on[0] ?? 0]?.heading !== undefined) return null;
   if (t.before.within || t.count > SIGNED || t.on.some((k) => !isLabel(lines[k]))) return null;
   const before: number[] = [];
   let own = 0;
   for (let k = t.before.next - 1; k >= 0; k--) {
     const l = lines[k];
+    // A table to sign in stands right under the text its first row signs.
+    if (own === 0 && l?.table !== undefined && lines[t.on[0] ?? 0]?.row?.table === l.anchor) continue;
     if (l === undefined || isFixed(l) || own + t.on.length > SIGNED) return null;
     before.unshift(k);
     if (l.draws.words.length === 0) continue;
@@ -79,10 +88,16 @@ function signingOf(lines: readonly BodyLine[], t: Tail): Signing | null {
   const all = [...before, ...t.on].filter((k) => isLabel(lines[k]));
   const blank = all.filter((k) => lines[k]?.draws.blank === true).length;
   if (before.length === 0 || isLabel(lines[before[0] ?? 0])) return null;
-  return blank >= 2 && blank * 2 >= all.length ? { before, cut: own > 0 } : null;
+  const has = (is: (words: readonly string[]) => boolean): boolean => all.some((k) => is(lines[k]?.draws.words ?? []));
+  const closes = has(isClosing);
+  // The last rows of a table to fill in are no lines to sign.
+  if (!closes && t.on.some((k) => lines[k]?.row !== undefined) && !has(namesSigning)) return null;
+  return closes || (blank >= 2 && blank * 2 >= all.length) ? { before, cut: own > 0, closes } : null;
 }
 
-function signNote({ lines, pages }: Laid, t: Tail, { before, cut }: Signing): PageNote | null {
+const letterEnd = (which: string): string => `the end of the letter, ${which}, apart from its text`;
+
+function signNote({ lines, pages }: Laid, t: Tail, { before, cut, closes }: Signing): PageNote | null {
   if (before.every((k) => lines[k]?.keeps === true)) return null;
   const page = pages[t.at]?.page ?? 0;
   const [from, to] = [nameOf(lines, t.on[0] ?? 0), nameOf(lines, t.on.at(-1) ?? 0)];
@@ -91,9 +106,7 @@ function signNote({ lines, pages }: Laid, t: Tail, { before, cut }: Signing): Pa
     key: `signing ${t.key}`,
     page,
     at: `page ${page}`,
-    seen: cut
-      ? `it holds only the last of the lines to sign, ${which}, apart from the others and the text they sign`
-      : `it holds only the lines to sign, ${which}, apart from the text they sign`,
+    seen: `it holds only ${closes ? letterEnd(which) : cut ? `the last of the lines to sign, ${which}, apart from the others and the text they sign` : `the lines to sign, ${which}, apart from the text they sign`}`,
     fix: `${kept(lines, before, t.on.length)} takes that text ${cut ? "and all of them" : "along"} to page ${page}`,
   };
 }

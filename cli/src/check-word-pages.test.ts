@@ -84,6 +84,30 @@ describe("ao check on a Word file's pages", () => {
     ]);
   });
 
+  it("names the lines to sign, in a table too, and the end of a letter alone on a page, and no part under its own heading", async () => {
+    const terms = Array.from({ length: 28 }, (_, k) => `Term ${k + 1} of the orchard is kept.`);
+    const text = terms.map((l) => para(l)).join("");
+    const cell = (words: string): string => `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${para(words)}</w:tc>`;
+    const rows = [["For the orchard", "For the grower"], ["Signature: __________", "Signature: __________"], ["Name: Marta Lind", "Name: __________"], ["Date: __________", "Date: __________"]];
+    const block = `<w:tbl><w:tblPr><w:tblW w:w="8000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid>${rows.map((r) => `<w:tr>${r.map(cell).join("")}</w:tr>`).join("")}</w:tbl>`;
+    const old = lettings(text);
+    const over = (end: string, drawnThere: readonly string[]): Promise<string[]> => findings(lettings(text + end), old, [terms, drawnThere], [terms]);
+    const mend = 'Bring them back with less space above them on the page before, or set "keep with next" (w:keepNext) on the lines before them, so that the text over them goes along.';
+    expect(await over(block, rows.map((r) => r.join("\t")))).toEqual([
+      `- page 2, as LibreOffice ends the pages: it holds only the lines to sign, "For the orchard For the grower" to "Date: __________ Date: __________", apart from the text they sign. ${mend}`,
+    ]);
+    const close = ["Yours sincerely,", "Marta Lind", "For the orchard's keepers", "Lower Mill"];
+    expect(await over(close.map((l) => para(l)).join(""), close)).toEqual([
+      `- page 2, as LibreOffice ends the pages: it holds only the end of the letter, "Yours sincerely," to "Lower Mill", apart from its text. ${mend}`,
+    ]);
+    const cut = ["Keeper: __________", "Date: __________"];
+    expect(await findings(lettings(text + cut.map((l) => para(l)).join("")), old, [[...terms, cut[0] ?? ""], cut.slice(1)], [terms])).toEqual([
+      `- page 2, as LibreOffice ends the pages: it holds only the last of the lines to sign, "Date: __________", apart from the others and the text they sign. ${mend}`,
+    ]);
+    const back = ["Key returned", "Date: __________", "Taken back by: __________"];
+    expect(await over(para("Key returned", "Heading1") + back.slice(1).map((l) => para(l)).join(""), back)).toEqual([]);
+  });
+
   it("names a table's row a page's end cuts in two, with a mend that leaves no header row alone", async () => {
     const lines = Array.from({ length: 30 }, (_, k) => `Term ${k + 1} of the orchard is kept.`);
     const cell = (...words: readonly string[]): string => `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${words.map((w) => para(w)).join("")}</w:tc>`;

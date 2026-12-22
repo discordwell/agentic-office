@@ -26,6 +26,7 @@ function drawnAt(laid: Laid, anchor: string): string {
 
 const plain = (text: string, laid: Laid): string =>
   text
+    .replace(/(?<=lines to sign, |end of the letter, )\{([0-9a-z]{6})\}(?=,)/gu, (_, k: string) => drawnAt(laid, k))
     .replace(/(?<=the next heading), \{[0-9a-z]{6}\}( "[^"]*"),/gu, "$1")
     .replace(/, \{[0-9a-z]{6}\}(?= "|(?= ")|,|$)/gu, "")
     .replace(/\{[0-9a-z]{6}\} (?=")/gu, "")
@@ -44,7 +45,7 @@ const FIXES: readonly (readonly [RegExp, string])[] = [
   [/^last row/u, 'Set "keep with next" (w:keepNext) on the paragraphs of the row before it, so that two go over, or make room for it on the page before'],
   [/^alone/u, 'Set "keep with next" (w:keepNext) on the paragraph before, so that it goes along, or gain the room on the page before from empty lines and the space between paragraphs'],
   [/^second page/u, "If it should stay one page, gain the room from empty lines, the space between paragraphs or the margins"],
-  [/^signing/u, 'Set "keep with next" (w:keepNext) on the lines before them, so that the text they sign goes along'],
+  [/^signing/u, 'Bring them back with less space above them on the page before, or set "keep with next" (w:keepNext) on the lines before them, so that the text over them goes along'],
 ];
 
 const upper = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);

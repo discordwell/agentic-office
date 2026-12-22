@@ -16,7 +16,7 @@ import type { Limit } from "../limit.ts";
 import { placed } from "../page-ends.ts";
 import { folderLines } from "../page-lines.ts";
 import type { Laid, PageNote } from "../page-note.ts";
-import { saveNotes } from "../page-notes.ts";
+import { isFew, saveNotes } from "../page-notes.ts";
 import { spillNote } from "../page-news.ts";
 import { pushedFeet } from "../typed-foot.ts";
 import { listedAstray, listedSaid } from "./word-listed.ts";
@@ -43,7 +43,10 @@ async function drawnIn(dir: string, bytes: Uint8Array, env: NodeJS.ProcessEnv, l
   return { p, by, laid: { pages, lines, placing: placed(pages, lines, marginLines(p.folder)) } };
 }
 
-const notesOf = (laid: Laid): PageNote[] => [...emptyPages(laid), ...saveNotes(laid).filter((n) => !isFull(n))];
+/** A last page of a few lines that a heading starts is a part of its own, and none that ran over. */
+const startsPart = (n: PageNote, { lines, placing }: Laid): boolean => isFew(n) && lines[placing.ends[n.page - 2]?.next ?? -1]?.heading !== undefined;
+
+const notesOf = (laid: Laid): PageNote[] => [...emptyPages(laid), ...saveNotes(laid).filter((n) => !isFull(n) && !startsPart(n, laid))];
 
 /** What the pages show now and did not show then; null where they were not drawn within the limit. */
 export async function wordPages(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Promise<Finding[] | null> {
@@ -66,7 +69,7 @@ export async function wordPages(old: Uint8Array | null, bytes: Uint8Array, env: 
     if (was === null) return null;
     const had = new Set(was === "none" ? [] : notesOf(was.laid).map((n) => sameNote(n, was.laid)));
     const grown = spill !== null && was !== "none" && was.laid.pages.length === 1 ? [spill] : [];
-    const fresh = [...grown, ...notes].filter((n) => !had.has(sameNote(n, laid)) && !feet.some((f) => f.page === n.page));
+    const fresh = [...notes, ...grown].filter((n) => !had.has(sameNote(n, laid)) && !feet.some((f) => f.page === n.page));
     // A page of a few lines is one thing, however many of them it is.
     const each = fresh.filter((n, k) => fresh.findIndex((x) => x.page === n.page) === k);
     const listed = listedSaid(astray, old === null || was === "none" ? null : paged(old, was.laid));
