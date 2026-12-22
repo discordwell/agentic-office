@@ -6,6 +6,7 @@ import type {
   DraftHistory,
   FormatApply,
   Landing,
+  NoteKind,
   PdfApplied,
   PdfViewSwitches,
 } from "@agentic-office/contracts";
@@ -39,6 +40,26 @@ function changedBy(after: PdfDraft, firstOp: OpId): History["changed"] {
   }
   return [...out].map(([target, op]) => ({ target, by: { kind: "your_op" as const, op } }));
 }
+
+/** What was taken off a page, in a reader's words: marked words that hold a note's text are a note, as when added. */
+const goneKind = (kind: NoteKind, text: string | null): string =>
+  (kind === "highlight" || kind === "underline") && (text ?? "").trim() !== "" ? "note" : GONE[kind];
+const GONE: Readonly<Record<NoteKind, string>> = {
+  note: "note",
+  free_text: "printed note",
+  highlight: "highlight",
+  underline: "underline",
+  strikeout: "strikeout",
+  squiggly: "wavy underline",
+  ink: "drawing",
+  shape: "shape",
+  stamp: "stamp",
+  file: "attached file",
+  link: "link",
+  redact: "redaction mark",
+  caret: "caret",
+  other: "mark",
+};
 
 /** The notes this write added, changed or removed, as the draft before it and the draft after it read. */
 function annotationsOf(
@@ -79,7 +100,7 @@ function annotationsOf(
         firstOp,
       anchor: c.anchor,
       page: c.page,
-      kind: c.kind === "free_text" ? "printed note" : "note",
+      kind: c.change === "removed" ? goneKind(c.kind, c.text) : c.kind === "free_text" ? "printed note" : "note",
       // A reply is about the note it answers, which its place names, not what its icon covers.
       on: replies === null ? c.on : null,
       change: c.change === "added" && replies !== null ? "replied" : c.change,

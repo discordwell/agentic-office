@@ -201,6 +201,13 @@ function keptWhy(e: NoteEntry): string {
   return `it is ${who}'s note, removed only when a line asks: write \`remove {${e.anchor}}\`${all}; else it stays`;
 }
 
+/** `: they are signed "Ann Lee" and "R. Ode"`, the names a `remove notes by` line may take; "" for none. */
+function signers(entries: readonly NoteEntry[]): string {
+  const names = [...new Set(entries.flatMap((e) => e.author ?? []))].map((n) => `"${n}"`);
+  if (names.length === 0) return "";
+  return `: they are signed ${names.length === 1 ? "" : `${names.slice(0, -1).join(", ")} and `}${names.at(-1) ?? ""}`;
+}
+
 /**
  * The notes `remove` lines ask taken out, each by the line that asks: `remove {anchor}` for one, `remove notes by
  * "Name"` for every note signed with that name. A line that names no note is a problem.
@@ -221,7 +228,7 @@ function removals(
       problem(
         i + 1,
         short(line),
-        one !== undefined ? `no note has the anchor {${one}}` : `no note is signed "${by ?? ""}"`,
+        one !== undefined ? `no note has the anchor {${one}}` : `no note is signed "${by ?? ""}"${signers(entries)}`,
       );
     for (const e of hits) if (!out.has(e.anchor)) out.set(e.anchor, i + 1);
   }

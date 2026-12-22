@@ -62,9 +62,8 @@ const WORDED: ReadonlySet<NoteModel["kind"]> = new Set([
   "underline",
 ]);
 
-/** `expect` holds the start of the note's text, blanks and look-alikes folded. */
+/** `expect` holds the start of the note's text, blanks and look-alikes folded; a mark or a drawing may hold none. */
 function expectHolds(n: NoteModel, expect: string, i: number): RefusalReason | null {
-  if (!WORDED.has(n.kind)) return { code: "not_a_note", note: n.anchor, kind: n.kind };
   const text = n.text ?? "";
   if (flat(text).startsWith(flat(expect))) return null;
   if (expect.trim() === "")
@@ -154,6 +153,9 @@ function changeOrRemove(model: PdfModel, base: PdfModel, item: PdfAnnotateItem, 
       "names a note this turn added",
       "doc_revert of the op that added it, then a new note",
     );
+  // Any mark a person laid over a page is taken out; only a note's own words are changed.
+  if (item.remove === undefined && !WORDED.has(n.kind))
+    return { code: "not_a_note", note: n.anchor, kind: n.kind };
   const bad = expectHolds(n, item.expect ?? "", i);
   if (bad !== null) return bad;
   const expect = item.expect ?? "";
