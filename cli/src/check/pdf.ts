@@ -5,7 +5,7 @@ import { untrueFindings, pdfAlone, pdfChange, pdfRead, type PdfRead } from "@age
 import { today } from "../left-untrue.ts";
 import type { Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
-import { once, type Part } from "./parts.ts";
+import { foundBy, once, type Finder, type Part, type PdfLook } from "./parts.ts";
 import { unopened } from "./say.ts";
 
 /** The answers of the form, each under the words printed beside it. */
@@ -15,6 +15,9 @@ const answersOf = ({ model }: PdfRead): Place[] =>
     const label = f.label.text ?? f.tooltip ?? f.fullName;
     return text === "" ? [] : [{ id: f.anchor, at: `the form's "${label}"`, text, kind: "line", label }];
   });
+
+/** The finders in files of their own, a line each. */
+const FINDERS: readonly Finder<PdfLook>[] = [];
 
 /** The parts of a PDF's check. `old`: the PDF as it was, null where none is known. */
 export function pdfParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Part[] {
@@ -33,6 +36,10 @@ export function pdfParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.
       const { now, was } = await read();
       if (typeof now === "string") return [unopened("a PDF reader", now)];
       return was === null ? pdfAlone(now) : pdfChange(was, now);
+    },
+    async () => {
+      const { now, was } = await read();
+      return typeof now === "string" ? [] : foundBy(FINDERS, { was, now, bytes: { was: old, now: bytes }, env, limit });
     },
     async () => {
       const { now, was } = await read();

@@ -14,7 +14,7 @@ import { aoPorts } from "../ports.ts";
 import { today } from "../left-untrue.ts";
 import type { Limit } from "../limit.ts";
 import { columnsOnce } from "./book-once.ts";
-import { once, type Part } from "./parts.ts";
+import { foundBy, once, type BookLook, type Finder, type Part } from "./parts.ts";
 import { findingOf, unopened } from "./say.ts";
 
 /** The share of the call's time left that each evaluation of a workbook may take. */
@@ -57,15 +57,19 @@ const holdsFormulas = (m: WorkbookModel): boolean =>
 /** A place without the file of the folder that writes it: `the title of Costs's chart 1 (charts.md)`. */
 const plainAt = (f: Finding): Finding => ({ ...f, at: f.at.replace(/ \((?:book|charts|format|names)\.md\)/gu, "") });
 
+/** The finders in files of their own, a line each. */
+const FINDERS: readonly Finder<BookLook>[] = [];
+
 /** The parts of a workbook's check. `old`: the workbook as it was, null where none is known. */
 export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Part[] {
   const now = modelOf(bytes);
-  if (typeof now === "string") return [() => [unopened("Excel", now)], () => [], () => [], () => []];
+  if (typeof now === "string") return [() => [unopened("Excel", now)], () => [], () => [], () => [], () => []];
   const read = old === null ? null : modelOf(old);
   const was = typeof read === "string" ? null : read;
   const change = once(() => (was === null ? bookAlone(now) : bookChange(was, now)));
   return [
     () => change().findings,
+    () => foundBy(FINDERS, { was, now, bytes: { was: old, now: bytes }, env, limit }),
     () => {
       const made: Made = { edits: change().edits, errors: errorsNow(was?.model ?? null, now.model), charts: newCharts(was?.model ?? null, now.model) };
       const before = was?.model ?? { ...now.model, sheets: [] };

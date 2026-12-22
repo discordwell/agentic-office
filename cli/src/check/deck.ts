@@ -9,9 +9,10 @@ import { deckSaid } from "../deck/deck-said.ts";
 import { DeckUnreadable } from "../deck/engine.ts";
 import { deckPlacesOf } from "../deck/left-untrue.ts";
 import { today } from "../left-untrue.ts";
+import type { Limit } from "../limit.ts";
 import { deckLaid, type DeckLaid } from "./deck-laid.ts";
 import { deckSaid as faultSaid, type Named } from "./deck-said.ts";
-import { once, type Part } from "./parts.ts";
+import { foundBy, once, type DeckLook, type Finder, type Part } from "./parts.ts";
 import { unopened } from "./say.ts";
 
 /** The deck, or why it does not read. */
@@ -52,10 +53,13 @@ function ownNow(old: Uint8Array, bytes: Uint8Array, found: readonly Finding[]): 
   return was !== null && now !== null && isAnother(was, now) ? own : [...found];
 }
 
+/** The finders in files of their own, a line each. */
+const FINDERS: readonly Finder<DeckLook>[] = [];
+
 /** The parts of a deck's check. `old`: the deck as it was, null where none is known. */
-export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv): Part[] {
+export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Part[] {
   const now = readOf(bytes);
-  if (typeof now === "string") return [() => [unopened("PowerPoint", now)], () => [], () => []];
+  if (typeof now === "string") return [() => [unopened("PowerPoint", now)], () => [], () => [], () => []];
   const read = old === null ? null : readOf(old);
   const was = typeof read === "string" ? null : read;
   const laid = once(async () => {
@@ -68,6 +72,14 @@ export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
   });
   return [
     () => (was === null || old === null ? deckAlone(now) : ownNow(old, bytes, deckChange(was, now))),
+    () =>
+      foundBy(FINDERS, {
+        ...{ was, now, bytes: { was: old, now: bytes }, env, limit },
+        laid: async () => {
+          const shown = await laid();
+          return shown instanceof DeckUnreadable ? null : shown;
+        },
+      }),
     async () => {
       const shown = await laid();
       return shown instanceof DeckUnreadable ? [unopened("PowerPoint", shown.message)] : shown.faults.map((f) => faultSaid(f, namedIn(shown.now)));

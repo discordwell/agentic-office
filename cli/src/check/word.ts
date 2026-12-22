@@ -3,17 +3,22 @@
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import { wordAlone, wordChange, wordUntrue } from "@agentic-office/service/ao/check";
 import { today } from "../left-untrue.ts";
-import type { Part } from "./parts.ts";
+import { foundBy, type Finder, type Part, type WordLook } from "./parts.ts";
 import type { Limit } from "../limit.ts";
 import { unopened } from "./say.ts";
 import { wordPages } from "./word-laid.ts";
 
+/** The finders in files of their own, a line each. */
+const FINDERS: readonly Finder<WordLook>[] = [];
+
 /** The parts of a Word file's check. `old`: the file as it was, null where none is known. */
 export function wordParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Part[] {
   const now = openPackage(bytes, DEFAULT_LIMITS);
-  if (!now.ok) return [() => [unopened("Word", now.refusal.detail)], () => [], () => []];
+  if (!now.ok) return [() => [unopened("Word", now.refusal.detail)], () => [], () => [], () => []];
   const pages: Part = () => wordPages(old, bytes, env, limit);
   const was = old === null ? null : openPackage(old, DEFAULT_LIMITS);
-  if (was?.ok !== true) return [() => wordAlone(now.doc), () => [], pages];
-  return [() => wordChange(was.doc, now.doc), () => wordUntrue(was.doc, now.doc, today()), pages];
+  const before = was?.ok === true ? was.doc : null;
+  const others: Part = () => foundBy(FINDERS, { was: before, now: now.doc, bytes: { was: old, now: bytes }, env, limit });
+  if (before === null) return [() => wordAlone(now.doc), others, () => [], pages];
+  return [() => wordChange(before, now.doc), others, () => wordUntrue(before, now.doc, today()), pages];
 }

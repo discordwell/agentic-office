@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { newHost } from "@agentic-office/host/session";
 import { pathsOf, type Paths } from "@agentic-office/host/state";
+import type { DrawnDeck } from "../deck/drawn.ts";
 import { keepOpened, standingIn } from "../deck/faults.ts";
 import type { DeckBase, Layout } from "../deck/folder.ts";
 import { faultLines } from "../deck/last-lines.ts";
@@ -25,6 +26,8 @@ export interface DeckLaid {
   readonly now: DeckBase;
   /** The faults the deck shows now and did not show then. */
   readonly faults: readonly StillFault[];
+  /** The slides as they are drawn, each piece's own box and its letters'; null of a file whose model does not read. */
+  readonly drawn: { readonly was: DrawnDeck | null; readonly now: DrawnDeck | null };
 }
 
 /** An overlap or overrun under this many inches shows in no slide. */
@@ -107,7 +110,7 @@ export async function deckLaid(old: Uint8Array | null, bytes: Uint8Array, env: N
     const had = was === null || before === null ? [] : spotted(leftIn(pathsOf(join(dir, "alone.pptx")), { ...was.base, ...NOTHING }, was, before.by), before.at);
     const anew = spotted(left, slides.at).filter((f) => !stood(f, had)).map((f) => f.fault);
     const faults = shown.drawn === undefined ? anew : toldOnce(shown.drawn, slides.at, anew);
-    return { was: was?.base ?? null, now, faults };
+    return { was: was?.base ?? null, now, faults, drawn: { was: was?.drawn ?? null, now: shown.drawn ?? null } };
   } finally {
     await ports.close();
     rmSync(dir, { recursive: true, force: true });

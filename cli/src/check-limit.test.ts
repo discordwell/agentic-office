@@ -18,7 +18,7 @@ const stuck = (...parts: readonly object[]): string[] => [
 it("says what a check found by its limit and which parts it did not come to, and stops it", async () => {
   const file = written("Kilns.xlsx", new Uint8Array());
   const start = performance.now();
-  const said = await checkApart(["check", file], { file, against: "/tmp/was/Kilns.xlsx" }, process.env, limitOf({ AO_LIMIT_S: "2" }), stuck({ part: 0, found: [FOUND] }, { part: 1, found: [] }));
+  const said = await checkApart(["check", file], { file, against: "/tmp/was/Kilns.xlsx" }, process.env, limitOf({ AO_LIMIT_S: "2" }), stuck({ part: 0, found: [FOUND] }, { part: 1, found: [] }, { part: 2, found: [] }));
   expect(performance.now() - start).toBeLessThan(2500);
   expect(said).toEqual({
     exit: 1,
