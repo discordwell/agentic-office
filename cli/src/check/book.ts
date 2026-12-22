@@ -13,6 +13,7 @@ import { aoPorts } from "../ports.ts";
 import { today } from "../left-untrue.ts";
 import type { Limit } from "../limit.ts";
 import { bookCharts } from "./book-charts.ts";
+import { cutSince } from "./book-cut.ts";
 import { lowRows } from "./book-low.ts";
 import { columnsOnce } from "./book-once.ts";
 import { unprefixed } from "./book-prefix.ts";
@@ -51,7 +52,7 @@ const holdsFormulas = (m: WorkbookModel): boolean =>
 const plainAt = (f: Finding): Finding => ({ ...f, at: f.at.replace(/ \((?:book|charts|format|names)\.md\)/gu, "") });
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<BookLook>[] = [unprefixed, repaired, lowRows, printed];
+const FINDERS: readonly Finder<BookLook>[] = [unprefixed, repaired, cutSince, lowRows, printed];
 
 /** The parts of a workbook's check. `old`: the workbook as it was, null where none is known. */
 export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Part[] {

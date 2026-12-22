@@ -1,0 +1,62 @@
+// ao check on a workbook whose change cut off a text it left alone: a heading that ran on over the empty cell beside it
+// until that cell was filled, or one whose column was made narrower, with the width that shows it; and nothing of one
+// that was cut before, that still shows, or that the change wrote, which is said with what it wrote.
+import { afterEach, expect, it } from "vitest";
+import { XSheet } from "@agentic-office/bench/generator/xlsx";
+import { runAo } from "./cli.ts";
+import { bookFile } from "./testing/books.ts";
+import { removeCopies } from "./testing/files.ts";
+
+afterEach(removeCopies);
+
+async function findings(now: string, old: string): Promise<string[]> {
+  const { text } = await runAo(["check", now, "--against", old], { PATH: "" });
+  return text.split("\n").filter((l) => l.startsWith("- "));
+}
+
+interface Paling {
+  readonly width?: number;
+  readonly heading?: string;
+  /** What the change puts beside the last heading. */
+  readonly beside?: string;
+  readonly above?: boolean;
+}
+/** Sheet "Palings": three hurdles with their dowels, the second heading wider than its column. */
+function palings({ width = 12, heading = "Dowels to drive in this year", beside, above = false }: Paling = {}): string {
+  const s = new XSheet("Palings");
+  const top = above ? 3 : 1;
+  s.cols.push({ min: 1, max: 1, width: 16 }, { min: 2, max: 2, width }, { min: 3, max: 3, width: 14 });
+  if (above) s.put(1, 1, { v: "Hurdles" });
+  s.line(top, 1, [{ v: "Hurdle" }, { v: heading }]);
+  if (beside !== undefined) s.put(top, 3, { v: beside });
+  for (const [k, name] of ["Wattle", "Hornbeam", "Dogwood"].entries()) s.line(top + k + 1, 1, [{ v: name }, { v: 12 + k }]);
+  return bookFile("Palings.xlsx", [s]);
+}
+
+it("names a heading cut off since the cell beside it was filled, with the width that shows it", async () => {
+  const said = await findings(palings({ beside: "Crossbars" }), palings());
+  expect(said).toEqual([expect.stringMatching(/^- sheet "Palings", B1: its text is cut off by the next cell, where it showed whole before the change\. Set the width of column B to \d+ \(it is 12\), or wrap it\.$/u)]);
+  const width = Number(/ to (\d+) /u.exec(said[0] ?? "")?.[1]);
+  expect(await findings(palings({ beside: "Crossbars", width }), palings())).toEqual([]);
+});
+
+it("names it where rows were put in above it, and where its column was made narrower", async () => {
+  expect(await findings(palings({ beside: "Crossbars", above: true }), palings())).toEqual([expect.stringContaining('sheet "Palings", B3: its text is cut off')]);
+  expect(await findings(palings({ beside: "Crossbars" }), palings({ beside: "Crossbars", width: 30 }))).toEqual([expect.stringContaining('sheet "Palings", B1: its text is cut off')]);
+});
+
+it("says nothing of a heading that was cut off before, or that shows whole", async () => {
+  expect(await findings(palings({ beside: "Crossbars" }), palings({ beside: "Crossbar" }))).toEqual([]);
+  expect(await findings(palings({ beside: "Crossbars", width: 30 }), palings())).toEqual([]);
+});
+
+it("says nothing of a word that a column a hair narrower, as LibreOffice writes it, cuts by less than a letter", async () => {
+  const december = (width: number): string => palings({ heading: "December", beside: "Crossbars", width });
+  expect(await findings(december(8.6796875), december(9.140625))).toEqual([]);
+  expect(await findings(december(6), december(9.140625))).toEqual([expect.stringContaining('sheet "Palings", B1: its text is cut off')]);
+});
+
+it("says a heading the change wrote once, with what it wrote", async () => {
+  const said = await findings(palings({ beside: "Crossbars", heading: "Dowels to drive in by the spring" }), palings());
+  expect(said).toEqual([expect.stringContaining('sheet "Palings", B1: shows its text cut off by the next cell')]);
+});

@@ -23,6 +23,7 @@ export {
   INDENT_STEP,
   lineHeight,
   narrowColumns,
+  PADDING,
   showsHashes,
   standInOf,
   widthFor,
