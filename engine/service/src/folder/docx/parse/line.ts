@@ -29,7 +29,7 @@ import type { CellForm } from "@agentic-office/contracts/folder";
 import { isSpaceWord } from "../diff/own-look.ts";
 import { ALIGNS, spacingWord } from "../diff/styles.ts";
 import { inLanguage } from "./language.ts";
-import { cellLead, lineLead } from "./lead.ts";
+import { cellLead, leadWords, lineLead, tableWords } from "./lead.ts";
 import { NESTED, nestedRead } from "./nested.ts";
 import { rowLead, withHeight } from "./table-words.ts";
 
@@ -230,7 +230,7 @@ const isTagWord = (w: string): boolean =>
  */
 function lookHead(h: Head): Head {
   const look = h.look.length === 0 && h.fill === null ? cellLead(h.rest) : null;
-  const words = look === null ? [] : (look[1] ?? "").split(" · ");
+  const words = look === null ? [] : leadWords(look[1] ?? "");
   const others = words.filter((w) => !isLookWord(w) && !CELL_LIKE.test(w) && !isLangWord(w));
   if (look === null || others.length > 1 || !others.every(isTagWord)) return h;
   const fill = words.flatMap((w) => FILL_WORD.exec(w)?.[1] ?? []).at(-1) ?? null;
@@ -319,7 +319,7 @@ interface Cell {
  */
 function cellLookOf(rest: string): string | null {
   const look = cellLead(rest);
-  const words = look === null ? [] : (look[1] ?? "").split(" · ");
+  const words = look === null ? [] : leadWords(look[1] ?? "");
   const some = words.some(
     (w) => (spacingWord(w, {}) && !FILL_WORD.test(w) && !isAlignWord(w)) || isFaceWord(w),
   );
@@ -552,7 +552,7 @@ function tableLook(content: string, table: (rest: string) => boolean): Content |
   const meta: string[] = [];
   let rest = content;
   for (let m = lineLead(rest); m !== null; m = lineLead(rest)) {
-    meta.push(...(m[1] ?? "").split(" · "));
+    meta.push(...tableWords(m[1] ?? ""));
     rest = rest.slice(m[0].length + 1);
   }
   return table(rest) ? { k: "fixed", raw: rest, meta } : null;
@@ -585,7 +585,7 @@ function lookAfterMarker(
   text: string,
 ): { readonly words: readonly string[]; readonly rest: string } | null {
   const m = lineLead(text);
-  const words = (m?.[1] ?? "").split(" · ");
+  const words = leadWords(m?.[1] ?? "");
   const look = (w: string): boolean =>
     isParaLookWord(w) || isAlignWord(w) || isLangWord(w) || spacingWord(w, {});
   return m !== null && words.every(look) ? { words, rest: text.slice(m[0].length + 1) } : null;
@@ -640,7 +640,7 @@ export function blockLead(content: string): {
     afterMark ?? (marker !== null && label !== null ? lookAfterMarker(rest) : null);
   if (late !== afterMark && late !== null) rest = late.rest;
   return {
-    meta: [...(meta === null ? [] : (meta[1] ?? "").split(" · ")), ...(late?.words ?? [])],
+    meta: [...(meta === null ? [] : leadWords(meta[1] ?? "")), ...(late?.words ?? [])],
     marker,
     label: label === null ? null : (label[1] ?? ""),
     rest,

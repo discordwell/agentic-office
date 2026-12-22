@@ -22,6 +22,7 @@ import {
   type Slip,
 } from "./line.ts";
 import { RunOns } from "./joined.ts";
+import { leadWords } from "./lead.ts";
 import { spansJoined } from "./spans.ts";
 import { tagsJoined } from "./tag-alone.ts";
 import { isTableLook, ROW_LEAD } from "./table-words.ts";
@@ -232,7 +233,7 @@ export function readNote(content: string): ReturnType<typeof readContent> {
       : [];
   const block: Content = {
     k: "block",
-    meta: m[1] === undefined ? [] : m[1].split(" · "),
+    meta: m[1] === undefined ? [] : leadWords(m[1]),
     marker: null,
     label: null,
     text: [...own, ...text.tokens],

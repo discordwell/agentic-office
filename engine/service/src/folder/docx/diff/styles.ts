@@ -141,13 +141,22 @@ export function spacingWord(item: string, s: Written): boolean {
   return line !== null || kept || align !== undefined;
 }
 
+const itemWord = (i: string): boolean =>
+  [COUNT, INK, FACE, LIST_ITEM].some((form) => form.test(i)) || isLangWord(i) || spacingWord(i, {});
+/** The items of a style's line, parted by " · ", or by commas where each is one, "Georgia 26, 6 pt after". */
+const itemsOf = (words: string): string[] =>
+  words.split(" · ").flatMap((w) => {
+    const parts = w.split(",").map((i) => i.trim());
+    return parts.every(itemWord) ? parts : [w];
+  });
+
 /** The style lines of styles.md: its heading, the table lines and "Set by hand" are no style's. */
 export function rowsOf(text: string): Row[] {
   return text.split("\n").flatMap((raw, k) => {
     const m = ROW.exec(raw.trimEnd());
     if (m === null) return [];
     const key = m[1] ?? "";
-    const items = (m[2] ?? "").split(" · ").filter((i) => !COUNT.test(i));
+    const items = itemsOf(m[2] ?? "").filter((i) => !COUNT.test(i));
     const tagged = key.startsWith("[");
     const style = tagged ? key.slice(1, -1) : (items.shift() ?? "");
     const spacing = {

@@ -3,6 +3,7 @@
 // ao's receipt; each reason the core gives a folder save keeps its whole data.
 import type { RefusalReason } from "@agentic-office/contracts";
 import { KIND_WORDS, pendingLine } from "@agentic-office/contracts/view";
+import { styleAtCommas } from "../folder/docx/parse/lead.ts";
 import { fillGoes, shadeOf, TABLE_TAKES } from "../folder/docx/parse/table-words.ts";
 
 type Code = RefusalReason["code"];
@@ -19,6 +20,14 @@ const filled = (word: string, fill: string): string =>
   `[${word}] is no table style, and a table's line takes no fill: ${fillGoes(`| [shaded ${fill}] words | [shaded ${fill}] words |`)}, for each cell you mean.`;
 /** A style name that reads as a font and size, as "Arial 11 bold". */
 const FACE_LIKE = /^(?!heading |toc |list )\S.*\s\d+(?:\.\d+)?(?:\s(?:bold|italic|pt))*$/iu;
+const FACED =
+  " A line's own font and size go in its [ ] as [<font> N pt], and bold as **words**.";
+/** What a paragraph style's name refused says of how a [ ] is written. */
+function bracketWords(style: string): string {
+  const parted = styleAtCommas(style);
+  if (parted === null) return FACE_LIKE.test(style) ? FACED : "";
+  return ` A style and look words are parted by " · " in a [ ], as [${parted.join(" · ")}], and bold goes on the words, as **words**.`;
+}
 // A save that runs found the file as the folder was laid out from it (else ao save refuses whole), so a paragraph or
 // words gone under a line are another change of the same save's doing.
 const TAKEN =
@@ -109,7 +118,7 @@ const SAID: { readonly [K in Code]?: (r: Of<K>) => string | null } = {
   style_not_found: (r) =>
     r.type === "table" && shadeOf(r.style) !== null
       ? filled(r.style, shadeOf(r.style) ?? "")
-      : `the document has no ${r.type} style "${r.style}"${r.candidates.length === 0 ? "" : `; it has ${r.candidates.map((c) => `"${c.name}"`).join(", ")}`}. ${r.type === "table" ? TABLE_WORDS : 'Name one of those, or a built-in style such as [Heading 2]; or, to write "[" as text, type \\[.'}${FACE_LIKE.test(r.style) ? " A line's own font and size go in its [ ] as [<font> N pt], and bold as **words**." : ""}`,
+      : `the document has no ${r.type} style "${r.style}"${r.candidates.length === 0 ? "" : `; it has ${r.candidates.map((c) => `"${c.name}"`).join(", ")}`}. ${r.type === "table" ? TABLE_WORDS : 'Name one of those, or a built-in style such as [Heading 2]; or, to write "[" as text, type \\[.'}${bracketWords(r.style)}`,
   limit_exceeded: (r) =>
     `the change is too large (${words(r.limit)} ${r.got}, at most ${r.max}): save it in parts.`,
   ambiguous_occurrence: (r) => {
