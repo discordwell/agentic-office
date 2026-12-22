@@ -2,7 +2,7 @@
 # Claude Code's hook at each request and at the session's end. What a change took from a document shows only beside the
 # document as it was. So before Claude works on a request, each Word file, workbook, deck and PDF of the folder it works
 # in, or that the request names by its path, is copied into ao's own folder, readable by the person alone, and stop.sh
-# has ao look at those that changed. What somebody else changed after the last turn came to its end is printed, which
+# has ao look at those that changed. What the person changed after the last turn came to its end is printed, which
 # Claude Code puts beside the request. The copies of a session that ended or crashed go at the next request of any other;
 # where its last turn came to its end they stay three days, those of ten such sessions, as it may be taken up again. None
 # is over 50 MB, no more than 100 are kept a session, 10 of them over 5 MB, and AO_COPIES=no keeps none. The hook

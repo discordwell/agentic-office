@@ -1,5 +1,5 @@
 # Read by start.sh: what is not any more as the last turn left it, when that came to its end (stop.sh). Such a document is
-# kept for this turn and the next one, as the turn left it in hand/a and as somebody else left it in hand/b.
+# kept for this turn and the next one, as the turn left it in hand/a and as the person left it in hand/b.
 since=
 if [ -e "$copies/ended" ]; then
   since=yes
@@ -51,7 +51,7 @@ told() {
     while [ ! -s "$copies/hand/exit" ] && [ "$n" -lt 60 ]; do sleep 0.1; n=$((n + 1)); done
     if [ "$(cat "$copies/hand/exit" 2> /dev/null)" = 0 ]; then grep . "$copies/hand/told"; else
       [ -s "$copies/hand/exit" ] || kill "$(cat "$copies/hand/pid")" 2> /dev/null
-      each changed 'was changed by somebody else after your last turn.'
+      each changed 'was changed after your last turn, by the person or a program of theirs.'
     fi
   fi
   each gone 'is gone since your last turn.'

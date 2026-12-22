@@ -1,6 +1,6 @@
-// The documents that somebody else changed after a session's turn came to its end. The plugin's hooks keep each as the
-// turn left it and as it was at the next request (plugin/hooks/since.sh): what changed in it stands beside that request,
-// and what of it the work then lost is named as the turn ends.
+// The documents that the person, or a program of theirs, changed after a session's turn came to its end. The
+// plugin's hooks keep each as the turn left it and as it was at the next request (plugin/hooks/since.sh): what
+// changed in it stands beside that request, and what of it the work then lost is named as the turn ends.
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -42,7 +42,7 @@ export async function changedSince(id: string, nameOf: (file: string) => string,
   const limit = limitOf({ [LIMIT_VAR]: String(REQUEST_S) }, start);
   const said = handedIn(join(dir, "hand")).map(async ({ file, left, by }, k): Promise<string[]> => {
     const lines = k < FILES ? await inTime(() => handChanges(left, by, env, limit), limit) : null;
-    const head = `"${nameOf(file)}" was changed by somebody else after your last turn`;
+    const head = `"${nameOf(file)}" was changed after your last turn, by the person or a program of theirs`;
     if (lines === null) return [`${head}.`];
     if (lines.length === 0) return [];
     const list = lines.map((l) => `- ${l}`);
@@ -56,7 +56,7 @@ export async function changedSince(id: string, nameOf: (file: string) => string,
 
 const SaidSchema = z.record(z.string(), z.strictObject({ version: z.string(), said: z.array(z.string()) }));
 
-/** What somebody else changed in a document before this request or the one before it, and the work since took out again. */
+/** What the person changed in a document before this request or the one before it, and the work since took out again. */
 export async function lostSince(id: string, reply: string, nameOf: (file: string) => string, env: NodeJS.ProcessEnv, start: number): Promise<string[]> {
   const dir = copiesOf(id, env);
   if (dir === null) return [];
@@ -73,7 +73,7 @@ export async function lostSince(id: string, reply: string, nameOf: (file: string
         const lost = (await inTime(() => handLost(left, by, file, env, limit), limit)) ?? [];
         had[file] = { version: versionAt(file), said: [...new Set([...said, ...lost.map((f) => f.key)])] };
         const fresh = lost.filter((f) => !said.includes(f.key) && !isTold(f, reply));
-        return fresh.length === 0 ? [] : [`${nameOf(file)} against the file as somebody else left it:`, ...findingLines(fresh), `The file as they left it is ${by}.`];
+        return fresh.length === 0 ? [] : [`"${nameOf(file)}" against the file as the person left it:`, ...findingLines(fresh), `The file as they left it is ${by}.`];
       });
     const out = (await Promise.all(looked)).flat();
     if (looked.length > 0) writeJson(record, had);

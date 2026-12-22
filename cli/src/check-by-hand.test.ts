@@ -14,7 +14,7 @@ import { wordFile } from "./testing/word.ts";
 const env = process.env;
 const changed = (a: string, b: string): Promise<string[] | null> => handChanges(a, b, env, limitOf(env));
 const lost = async (a: string, b: string, c: string): Promise<string[] | undefined> => (await handLost(a, b, c, env, limitOf(env)))?.map((f) => `${f.at}: ${f.seen}`);
-const GONE = "somebody else changed this after your last turn, and the file has it no more";
+const GONE = "the person changed this after your last turn, and the file has it no more";
 
 it("names a price, a remark and a sentence that a script wrote over, and none that it kept", async () => {
   const quote = (rate: number, days: number, ...more: string[]): string => {

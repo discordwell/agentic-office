@@ -453,7 +453,7 @@ export function lostByHand<R>(kind: Lines<R>, a: R, b: R, c: R): Finding[] {
     const more = texts.length - NAMED;
     return {
       ...{ key: `by hand ${at} ${texts.join("|")}`, at, rank: 1 },
-      seen: `somebody else changed this after your last turn, and the file has it no more: ${texts.slice(0, NAMED).join("; ")}${more > 0 ? `; and ${more} more` : ""}`,
+      seen: `the person changed this after your last turn, and the file has it no more: ${texts.slice(0, NAMED).join("; ")}${more > 0 ? `; and ${more} more` : ""}`,
       fix: "Put it back, unless this request asked to change it",
     };
   });

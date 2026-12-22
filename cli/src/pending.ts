@@ -55,7 +55,7 @@ const STOP = {
   shown: ": they are not shown again.",
 };
 /** How a turn goes on that the plugin's Stop hook held (plugin/hooks/stop.sh says the same where ao is not there). */
-const DECIDE = "Mend what is wrong, and leave what was meant or what somebody else changed: you decide.";
+const DECIDE = "Mend what is wrong, and leave what was meant or what the person changed: you decide.";
 export const WHOLE =
   "The person sees only your next answer, not this and not your last one: give that last answer again, whole and in its order, changed only where the files now differ from it. What you leave, tell them there as a fact about the file.";
 /** A turn held once has its reply written already, and a run that prints its last reply alone prints the next one. */
@@ -86,7 +86,7 @@ async function replyIn(): Promise<string> {
 }
 
 /** What a session's documents are asked for: the saves that run alone, all that is due, that and ao check's findings, or
- *  what somebody else changed in them after the last turn. */
+ *  what the person changed in them after the last turn. */
 export type Asked = "saving" | "due" | "check" | "changed";
 
 /**

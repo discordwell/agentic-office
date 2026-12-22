@@ -88,7 +88,7 @@ describe("a request's documents, held against their copies when its turn ends", 
       TABLE_GONE,
       `The file as it was is ${join(copies, "was", file)}.`,
     ]);
-    expect(held.text.split("\n").slice(3)).toEqual(["Mend what is wrong, and leave what was meant or what somebody else changed: you decide.", WHOLE]);
+    expect(held.text.split("\n").slice(3)).toEqual(["Mend what is wrong, and leave what was meant or what the person changed: you decide.", WHOLE]);
     expect(readFileSync(join(copies, "was", file)).equals(was)).toBe(true);
     expect([join(root, "data/copies"), copies].map((d) => statSync(d).mode & 0o077)).toEqual([0, 0]);
     expect(stop("Done.", true)).toEqual(QUIET);
@@ -181,7 +181,7 @@ describe("a request's documents, held against their copies when its turn ends", 
     expect(stop().text.split("\n").slice(0, 3)).toEqual([
       expect.stringMatching(/^Rules\.docx against (?:Lettings\.docx and Boats\.docx|Boats\.docx and Lettings\.docx):$/u),
       TABLE_GONE.replace("the text:", "Lettings.docx:").replace("the file as it was", "Lettings.docx"),
-      "Mend what is wrong, and leave what was meant or what somebody else changed: you decide.",
+      "Mend what is wrong, and leave what was meant or what the person changed: you decide.",
     ]);
   }, SLOW);
 
@@ -215,7 +215,7 @@ describe("a request's documents, held against their copies when its turn ends", 
     write(join(work, "Note.docx"), DOGS);
     const held = stop();
     expect(held.exit).toBe(2);
-    expect(held.text.split("\n").slice(1)).toEqual([`ao check "${file}" --against "${join(copies, "was", file)}"`, `ao check "${join(work, "Note.docx")}"`, `Mend what is wrong, and leave what was meant or what somebody else changed: you decide. ${WHOLE}`]);
+    expect(held.text.split("\n").slice(1)).toEqual([`ao check "${file}" --against "${join(copies, "was", file)}"`, `ao check "${join(work, "Note.docx")}"`, `Mend what is wrong, and leave what was meant or what the person changed: you decide. ${WHOLE}`]);
     expect(stop("Done.", true)).toEqual(QUIET);
   });
 
@@ -227,7 +227,7 @@ describe("a request's documents, held against their copies when its turn ends", 
     expect(held.text.split("\n")).toEqual([
       "Lettings.docx against the file as it was when this request came:",
       `The check did not come to its end. Not looked at: what is gone, the contents list, the references and the looks; what else shows wrong; words and figures the change left as they were; where its pages end. Run it yourself: ao check "Lettings.docx" --against "${join(copies, "was", file)}"`,
-      "Mend what is wrong, and leave what was meant or what somebody else changed: you decide.",
+      "Mend what is wrong, and leave what was meant or what the person changed: you decide.",
       WHOLE,
     ]);
     expect(stop()).toEqual(QUIET);
@@ -261,7 +261,7 @@ describe("a request's documents, held against their copies when its turn ends", 
   }, SLOW);
 });
 
-describe("what somebody else changes after a turn's end", () => {
+describe("what the person changes after a turn's end", () => {
   const end = (): Ran => hook("start.sh", { hook_event_name: "SessionEnd", reason: "other" });
   const RISEN = RENTS.replace("240", "265");
 
@@ -276,14 +276,14 @@ describe("what somebody else changes after a turn's end", () => {
     const told = request("Now the hedges.");
     expect(told.exit).toBe(0);
     expect(told.text.split("\n")).toEqual([
-      '"Lettings.docx" was changed by somebody else after your last turn:',
+      '"Lettings.docx" was changed after your last turn, by the person or a program of theirs:',
       expect.stringMatching(/^- .*"North", Rent: 240 is now 265$/u),
       '"Tenants.docx" is new since your last turn.',
     ]);
     expect(request("And the gate.")).toEqual(QUIET);
     write(file, FIRST + DOGS + DOGS + RENTS + LAST);
     const [head, lost, at] = stop("Hedges are in.").text.split("\n");
-    expect(head).toBe("Lettings.docx against the file as somebody else left it:");
+    expect(head).toBe('"Lettings.docx" against the file as the person left it:');
     expect(lost).toMatch(/"North", Rent: 265 is 240 again/u);
     const kept = join(copies, "hand/b", file);
     expect(at).toBe(`The file as they left it is ${kept}.`);
