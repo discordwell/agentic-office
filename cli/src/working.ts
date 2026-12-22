@@ -1,11 +1,27 @@
 // How to work with any format's folder, which every open prints under its first line and every save that finds
 // scratch inside the folder repeats: a request's edits and its save go in one message, and scripts and scratch files go
 // in one folder named by its full path, beside the folder and not in it, since ao close removes the folder. A close
-// moves a work/ folder it finds inside there first, so no close removes a scratch file, and says that folder is left.
-import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, type Dirent } from "node:fs";
+// moves a work/ folder it finds inside there first, and takes the one beside the file away once nothing but pages ao drew
+// is in it, so no close removes a file the agent wrote.
+import {
+  cpSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+  type Dirent,
+} from "node:fs";
 import { dirname, join } from "node:path";
+import { plural } from "@agentic-office/contracts/view";
 import { aoHost } from "@agentic-office/host/host";
 import { pathsOf, type Paths } from "@agentic-office/host/state";
+import { stampOf } from "./scratch-drawn.ts";
+import { shellInside } from "./shell-folder.ts";
 
 /** Where scripts and scratch files go: the host's folder for them, else work/ beside the file. */
 const scratchOf = (p: Paths): string => aoHost().scratch?.(p.file) ?? join(dirname(p.file), "work");
@@ -35,17 +51,68 @@ export function filesIn(dir: string): number {
   return held.reduce((n, e) => n + (e.isDirectory() ? filesIn(join(dir, e.name)) : 1), 0);
 }
 
+/** Every file under `dir`, by path; throws where a folder there cannot be read. */
+const allUnder = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? allUnder(join(dir, e.name)) : [join(dir, e.name)],
+  );
+
+/** `dir` and the empty folders in it removed; throws where one still holds a file. */
+function removedEmpty(dir: string): void {
+  for (const e of readdirSync(dir, { withFileTypes: true }))
+    if (e.isDirectory()) removedEmpty(join(dir, e.name));
+  rmdirSync(dir);
+}
+
+/** What a close did with the folder for scratch files: the line it adds, if any, and the folder where it is gone. */
+export interface ScratchEnd {
+  readonly said: string | null;
+  readonly gone: readonly string[];
+}
+
 /**
- * The line a close adds while the folder where scripts and scratch files go holds files: it is left there, and the
- * agent that wrote them removes them before it finishes, since they sit beside the files a person sends. A close never
- * removes it itself, as a folder of that name may be a person's own. null: none, or empty.
+ * work/ beside the file taken away with a close where it is empty or holds only `drawn`, the images looks drew there
+ * as they stood then; an empty one goes unsaid. One that holds any other file is left and named: the agent that wrote
+ * them removes them before it finishes, since they sit beside the files a person sends, and a folder of that name may
+ * be a person's own. A host's own folder for scratch files stays, and so does work/ while `others` of its files are
+ * open, whose scripts go there too.
  */
-export function scratchLeft(p: Paths): string | null {
+export function scratchEnd(p: Paths, drawn: ReadonlyMap<string, string>, others: boolean): ScratchEnd {
   const dir = scratchOf(p);
-  if (!existsSync(dir) || !statSync(dir).isDirectory()) return null;
-  const n = filesIn(dir);
-  if (n === 0) return null;
-  return `Left: ${dir}/ holds ${n} ${n === 1 ? "file" : "files"}. Scripts and scratch files you wrote for this work are no part of what was asked for, and sit beside the files to send: remove them before you finish, rm -r "${dir}" where nothing in it was there before or is part of the result. A close leaves the folder itself, as one of that name may be a person's own.`;
+  const own = lstatSync(dir, { throwIfNoEntry: false })?.isDirectory() === true;
+  if (aoHost().scratch !== undefined || others || !own) return left(dir);
+  try {
+    const files = allUnder(dir);
+    if (files.some((f) => drawn.get(f) !== stampOf(f))) return left(dir);
+    if (shellInside(dir))
+      return files.length > 0
+        ? left(dir)
+        : {
+            said: `Left: ${dir}/, empty, since your shell is in it: run cd "${dirname(dir)}" && rmdir "${dir}" to remove it too.`,
+            gone: [],
+          };
+    for (const f of files) unlinkSync(f);
+    removedEmpty(dir);
+    const pages = plural(files.length, "page image");
+    return {
+      said: files.length === 0 ? null : `Removed ${dir}/ too: it held only ${pages} that ao look drew.`,
+      gone: [dir],
+    };
+  } catch {
+    return left(dir);
+  }
+}
+
+/** The folder for scratch files left as it is, named while it holds files. */
+function left(dir: string): ScratchEnd {
+  const n = existsSync(dir) && statSync(dir).isDirectory() ? filesIn(dir) : 0;
+  return {
+    said:
+      n === 0
+        ? null
+        : `Left: ${dir}/ holds ${plural(n, "file")}. Scripts and scratch files you wrote for this work are no part of what was asked for, and sit beside the files to send: remove them before you finish, rm -r "${dir}" where nothing in it was there before or is part of the result. A close removes none of them, as a folder of that name may be a person's own.`,
+    gone: [],
+  };
 }
 
 /** One file or folder moved, across file systems too. */

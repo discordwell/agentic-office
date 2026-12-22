@@ -65,7 +65,8 @@ import { takenFile, takesIn, type Turned } from "./take.ts";
 import { turnedAgain, turnedBeside, withHeld } from "./turned-beside.ts";
 import { savedFeet } from "./typed-foot.ts";
 import { versionWritten } from "./versions.ts";
-import { filesIn, isScratch, scratchLeft, scratchOut, withScratchNote, workingLine } from "./working.ts";
+import { drawnOut } from "./scratch-drawn.ts";
+import { filesIn, isScratch, scratchEnd, scratchOut, withScratchNote, workingLine } from "./working.ts";
 
 /** What a command prints, and its exit code: 0 done or nothing to do, 1 the save refused, 2 usage or cannot open. */
 export interface Said {
@@ -296,11 +297,12 @@ function stillOpen(p: Paths): string | null {
 
 /**
  * The folder and the pages ao drew beside it removed, its work/ moved out first (working.ts scratchOut); the folder
- * for scratch files beside it, which the close leaves, named while it holds files.
+ * for scratch files beside it taken away too, or named while it holds files (scratchEnd).
  */
 export function closeFolder(p: Paths): Said {
   const scratch = scratchOut(p);
   if (scratch?.ok === false) return said(1, scratch.said);
+  const drawn = drawnOut(p);
   const there = [p.folder, `${p.file}.pages`].filter((dir) => existsSync(dir));
   const { inside, stuck } = removedAll(there);
   if (stuck.length > 0)
@@ -310,10 +312,10 @@ export function closeFolder(p: Paths): Said {
       `Not closed: ${stuck.map((d) => `${d}/`).join(" and ")} cannot be removed${stuck.length < there.length ? `; ${there.filter((d) => !stuck.includes(d)).join(" and ")}/ is` : ""}. Run chmod -R u+rwX ${stuck.map((d) => `"${d}"`).join(" ")}, then ao close "${basename(p.file)}" again.`,
     );
   const what = there.length === 1 ? `${there[0] ?? ""}/ is` : `${there.join("/ and ")}/ are`;
-  const left = scratchLeft(p);
   const others = stillOpen(p);
-  const came = inside ? null : cameFrom(there, dirname(p.file));
-  const beside = [left, others].filter((l) => l !== null);
+  const work = scratchEnd(p, drawn, others !== null);
+  const came = inside ? null : cameFrom([...there, ...work.gone], dirname(p.file));
+  const beside = [work.said, others].filter((l) => l !== null);
   return said(
     0,
     ...(scratch === null ? [] : [scratch.said]),

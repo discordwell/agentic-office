@@ -25,7 +25,8 @@ import { pdfLook } from "./pdf/look.ts";
 import { pdfUndo } from "./pdf/undo.ts";
 import { pdfClose, pdfOpen, pdfSave } from "./pdf/verbs.ts";
 import { aoUndo } from "./undo.ts";
-import { aoClose, aoOpen, aoSave, type Asked } from "./verbs.ts";
+import { withDrawnOut } from "./scratch-drawn.ts";
+import { aoClose, aoOpen, aoSave, type Asked, type Said } from "./verbs.ts";
 import { pagesOf, xlsxLook } from "./xlsx/look.ts";
 import { AO_VERSION } from "./version.ts";
 import { xlsxClose, xlsxOpen, xlsxSave, xlsxUndo } from "./xlsx/verbs.ts";
@@ -196,25 +197,26 @@ export function aoServer(
     if (!look.success)
       return answer("ao: look takes path, and out, sheet, pages, zoom, range or near if you choose");
     const { path, out = null, sheet, pages, zoom, range, near } = look.data;
+    const drew = (s: Said): McpAnswer => said(withDrawnOut(path, out, s));
     if (near !== undefined)
       return isDeck(path)
         ? said(await deckNear(path, env, { near: near.toString(), pages }))
         : answer(`ao: near lists a deck's pieces, and ${path} is not one`);
     if (isBook(path))
-      return said(await xlsxLook(path, out, env, { sheet, range, pages, zoom: zoom?.toString() }));
+      return drew(await xlsxLook(path, out, env, { sheet, range, pages, zoom: zoom?.toString() }));
     if (sheet !== undefined)
       return answer(`ao: sheet draws one sheet of a workbook, and ${path} is not one`);
     const some = pages !== undefined || zoom !== undefined || range !== undefined;
     if (isDeck(path) && some)
-      return said(await deckLookAt(path, out, env, { pages, zoom: zoom?.toString(), range }));
+      return drew(await deckLookAt(path, out, env, { pages, zoom: zoom?.toString(), range }));
     if (zoom !== undefined || range !== undefined)
       return answer(`ao: zoom and range draw a workbook or a deck, and ${path} is neither`);
-    if (isDeck(path)) return said(await deckLook(path, out, env));
+    if (isDeck(path)) return drew(await deckLook(path, out, env));
     // A Word file's or a PDF's pages, as the command line's --pages draws them.
     const asked = pages === undefined ? null : pagesOf(pages);
     if (pages !== undefined && asked === null)
       return answer(`ao: pages "${pages}": write pages as 3, 3-5 or 1,4`);
-    return said(
+    return drew(
       await (isPdf(path)
         ? pdfLook(path, out, env, asked)
         : aoLook(path, out, env, { ...WHOLE, pages: asked })),

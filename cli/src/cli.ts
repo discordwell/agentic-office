@@ -31,6 +31,7 @@ import { documentOf, pathsOf } from "@agentic-office/host/state";
 import type { PathAt } from "./shell-folder.ts";
 import { twinOpen } from "./twin.ts";
 import { aoUndo } from "./undo.ts";
+import { withDrawnOut } from "./scratch-drawn.ts";
 import { aoClose, aoOpen, aoSave, type Asked, type Said } from "./verbs.ts";
 import { newFromOld } from "./new-from-old.ts";
 import { oldFile, oldRefused } from "./old-forms.ts";
@@ -208,7 +209,8 @@ export async function runAo(
           ),
         )
       : null;
-  return twin ?? withStore(verb, file, () => byFormat(call, parsed.values, env, limit), env);
+  const run = (): Promise<Said> => byFormat(call, parsed.values, env, limit);
+  return twin ?? withDrawnOut(file, verb === "look" ? out : null, await withStore(verb, file, run, env));
 }
 
 interface Token {

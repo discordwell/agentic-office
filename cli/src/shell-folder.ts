@@ -35,7 +35,7 @@ function workingFolders(): string[] {
 }
 
 /** Whether ao, or a shell that runs it, stands inside `dir`. */
-function shellInside(dir: string): boolean {
+export function shellInside(dir: string): boolean {
   const real = realpathSync(dir);
   return workingFolders().some((x) => within(real, x));
 }
