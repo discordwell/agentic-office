@@ -29,6 +29,9 @@ interface Written {
 }
 export type Directed = Written & { readonly state: DocState; readonly notes: readonly ReceiptNote[] };
 
+/** One figure alone with its marks, as 340 ₪ or (12): its sign stands at its left there. One with + or - before it, or a phone number's groups, would be turned round. */
+const ONE_FIGURE = /^[^\d+\u2212-]*\d[\d.,:/\u2010\u2011-]*[^\d+\u2212-]*$/u;
+
 const holdsLeft = (text: string): boolean => [...text].some(runsLeft);
 
 /** A paragraph's words over its layout, each object and field that shows no words as spaces. */
@@ -116,7 +119,9 @@ class Turner {
       out.push(pPr);
       this.turned = true;
     }
-    if (way !== null) out.push(...this.runs(n, layout, stretches(words, way && (turns || bidi)), was));
+    const whole = turns || bidi;
+    const parts = way === null ? (whole && ONE_FIGURE.test(words) ? stretches(words, true) : []) : stretches(words, way && whole);
+    out.push(...this.runs(n, layout, parts, was));
   }
 
   /**

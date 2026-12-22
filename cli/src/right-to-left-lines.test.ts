@@ -94,13 +94,15 @@ for (const tracked of [false, true])
     it("make a new table's first column the right one, figures with them", async () => {
       const { xml } = await save(
         ENGLISH,
-        under("Ask at", "⟦table⟧", "| פריט | כמות |", "| חבל | [right-aligned] 12 |"),
+        under("Ask at", "⟦table⟧", "| פריט | כמות |", "| חבל | [right-aligned] 12 |", "| מחיר | 340 ₪ |", "| טמפרטורה | -5 |"),
         tracked,
       );
       const table = xml.slice(xml.lastIndexOf("<w:tbl>"));
       expect(table).toContain("<w:bidiVisual/>");
       expect(turned(paraOf(table, ">12<"))).toBe(true);
       expect(jc(paraOf(table, ">12<"))).not.toBe("right");
+      expect(runs(paraOf(table, "340"))).toEqual([{ words: "340 ₪", left: true }]);
+      expect(runs(paraOf(table, ">-5<"))).toEqual([{ words: "-5", left: false }]);
       expect(xml.slice(0, xml.lastIndexOf("<w:tbl>"))).not.toContain("<w:bidiVisual/>");
     });
 
