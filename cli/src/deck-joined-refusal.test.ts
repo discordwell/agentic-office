@@ -113,7 +113,7 @@ it("names the joined box a line moved and the box to write back", async () => {
 it("points a new rounded rectangle at copying the file of a slide that holds the deck's own", async () => {
   const file = await opened();
   const path = slidePath(file, 2);
-  const shape = "rounded rectangle · x 1.00 y 2.30 w 1.60 h 0.80 · text 12 pt: stack the bats";
+  const shape = "rounded rectangle · x 1.00 y 2.30 w 1.60 h 0.80: stack the bats";
   writeFileSync(path, `${readFileSync(path, "utf8").trimEnd()}\n${shape}\n`);
   const out = (await ao("save", file)).text;
   const holding = slidePath(file, 1).replace(`${file}.ao/`, "");
