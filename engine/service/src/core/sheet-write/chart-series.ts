@@ -1,17 +1,21 @@
 // A changed worksheet chart's series (ECMA-376 Part 1): each stands for the one of the chart that draws the same cells,
-// else that has the same cell for its name, else the next one left over, and has its name, categories and values set in
-// place with every other child, its look among them, kept. Series in another order go there whole
+// else that has the same cell for its name, else the next one left over, or, where the chart is led on so that every one
+// would move, the one at its place (newInPlace); it has its name, categories and values set in place with every other
+// child, its look among them, kept. Series in another order go there whole
 // (core/charts/series-order.ts); one the chart no longer draws is cut, and one past the old count is added.
 import type { ChartKind } from "@agentic-office/types";
 import {
   asKept,
   catXml,
   inNewOrder,
+  looksMoved,
   nameXml,
+  newInPlace,
   seriesXml,
   valXml,
   xValXml,
   yValXml,
+  type LooksBy,
   type NewCategories,
   type NewChart,
   type NewSeries,
@@ -42,13 +46,19 @@ function refIn(t: XmlTokens, ser: number, local: string): string | null {
 }
 const plainRef = (ref: string): string => ref.replace(/[$']/gu, "").toLowerCase();
 
-/** For each series the edit wants, the chart's series it stands for, from 0; null for one past the old count. */
+/** Which of the chart's series each of the edit's stands for, and what their looks went by where one that stays moved. */
+export interface SeriesFrom {
+  /** For each series the edit wants, the chart's, from 0; null for one past the old count. */
+  readonly from: readonly (number | null)[];
+  readonly looks: LooksBy | null;
+}
+
 export function seriesFrom(
   t: XmlTokens,
   sers: readonly number[],
   want: readonly NewSeries[] | undefined,
-): (number | null)[] {
-  if (want === undefined) return [...sers.keys()];
+): SeriesFrom {
+  if (want === undefined) return { from: [...sers.keys()], looks: null };
   const free = new Set(sers.keys());
   const at = want.map((): number | null => null);
   const take = (of: (s: NewSeries) => string | null, had: (ser: number) => string | null): void =>
@@ -67,8 +77,10 @@ export function seriesFrom(
     (s) => s.name?.ref ?? null,
     (ser) => refIn(t, ser, "tx"),
   );
+  if (newInPlace(at, sers.length)) return { from: [...sers.keys()], looks: "place" };
   const left = [...free];
-  return at.map((i) => i ?? left.shift() ?? null);
+  const from = at.map((i) => i ?? left.shift() ?? null);
+  return { from, looks: looksMoved(from) ? "name" : null };
 }
 
 /** A series' children that come after its name, in any chart type's order (ECMA-376 Part 1). */
@@ -123,7 +135,7 @@ function placed(t: XmlTokens, sers: readonly number[], from: readonly (number | 
   });
 }
 
-/** The plot's series as the edit wants them, with `plotted`, what else it writes in the plot; `from` is seriesFrom's. */
+/** The plot's series as the edit wants them, with `plotted`, what else it writes in the plot; `from` is SeriesFrom's. */
 export function seriesSplices(
   t: XmlTokens,
   { plot, sers, from }: { readonly plot: number; readonly sers: readonly number[]; readonly from: readonly (number | null)[] },

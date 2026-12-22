@@ -36,6 +36,7 @@ const series = z.array(
     name: z.string(),
     values: z.array(z.nullable(z.number())),
     kept: opt(z.array(z.nullable(z.number().int().min(0)))),
+    keptOf: opt(z.number().int().min(0)),
   }),
 );
 
@@ -75,13 +76,19 @@ export interface DeckChartInput {
     readonly h?: Length;
     readonly title?: string;
     readonly categories?: readonly (string | number)[];
-    /** `kept`: with `chart`, for each value the point from 0 whose stored number it keeps, or null. */
+    /**
+     * `kept`: with `chart`, for each value the point from 0 whose stored number it keeps, or null; `keptOf`: of which
+     * of the chart's series, from 0, where it is not the one of this name.
+     */
     readonly series?: readonly {
       readonly name: string;
       readonly values: readonly (number | null)[];
       readonly kept?: readonly (number | null)[];
+      readonly keptOf?: number;
     }[];
     readonly remove?: readonly string[];
+    /** `series` is every series of the chart, in its order, each under the name it now takes; its look stays. */
+    readonly inPlace?: true;
     readonly colours?: "position" | "series";
     /** Every series the chart holds after the op, by name, in the order it draws them. */
     readonly order?: readonly string[];
@@ -129,6 +136,7 @@ export const DeckChartInputSchema: Schema<DeckChartInput> = z.strictObject({
       categories: opt(z.array(z.union([z.string(), z.number()]))),
       series: opt(series),
       remove: opt(z.array(z.string())),
+      inPlace: opt(z.literal(true)),
       colours: opt(z.enum(["position", "series"])),
       order: opt(z.array(z.string())),
       alt: opt(z.string()),

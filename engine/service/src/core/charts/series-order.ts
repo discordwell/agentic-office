@@ -4,6 +4,20 @@ import { elementRange } from "../xml/access.ts";
 import { spliceXml, type XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 
+/** What the looks of a chart's series went by where its lines give them other names or places. */
+export type LooksBy = "place" | "name";
+
+/**
+ * Whether lines whose series stand at `at` in the chart by name (null: a name it does not have) are new data in the
+ * same places, as a chart led on by a month is: as many as its `had`, one new at least, and none that stays where it was.
+ */
+export function newInPlace(at: readonly (number | null)[], had: number): boolean {
+  return at.length === had && at.includes(null) && looksMoved(at) && at.every((i, j) => i !== j);
+}
+
+/** Whether a series that stays stands at another place, so its look, going with its name, does too. */
+export const looksMoved = (from: readonly (number | null)[]): boolean => from.some((i, j) => i !== null && i !== j);
+
 /** Whether kept series (their old places) and new ones (null) stand as a chart writes them unasked: new ones last. */
 export function asKept(from: readonly (number | null)[]): boolean {
   const places = from.map((f) => f ?? Number.MAX_SAFE_INTEGER);

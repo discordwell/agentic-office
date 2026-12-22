@@ -15,8 +15,11 @@ const seriesIn = z.strictObject({
   name: z.string().min(1),
   values: z.array(z.nullable(z.number())),
 });
-/** `kept` as DeckChartSeriesAgain says it: which points keep their number. */
-const seriesAgain = seriesIn.extend({ kept: opt(z.array(z.nullable(z.number().int().min(0)))) });
+/** `kept` and `keptOf` as DeckChartSeriesAgain says them: which points keep their number, and of which series. */
+const seriesAgain = seriesIn.extend({
+  kept: opt(z.array(z.nullable(z.number().int().min(0)))),
+  keptOf: opt(z.number().int().min(0)),
+});
 export const chartFill: Schema<ChartFill> = z.strictObject({
   chart: z.enum(["bar", "column", "line", "pie"]),
   title: opt(z.string()),
@@ -33,6 +36,7 @@ export const ChartDataSchema: Schema<ChartData> = z.strictObject({
   categories: opt(z.array(z.string())),
   series: z.array(seriesAgain),
   remove: z.array(z.string()),
+  inPlace: opt(z.literal(true)),
   colours: opt(z.enum(["position", "series"])),
   order: opt(z.array(z.string())),
   numberFormat: opt(z.string().min(1)),

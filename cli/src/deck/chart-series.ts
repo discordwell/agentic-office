@@ -1,19 +1,33 @@
 // Which of a chart's series each series line stands for: the one of its name, wherever the line stands, so a line
 // deleted or moved leaves the others theirs. A name the chart does not have is a series renamed where its line stands
 // between the same two series as one whose name is gone: the one of its values, else, of as many, the one at its place.
-// Any other line is a new series, and a series no line stands for is taken out.
-import type { ChartNode, SeriesNode } from "@agentic-office/service/ao/deck";
+// Any other line is a new series, and a series no line stands for is taken out. Lines whose names all move on, as a
+// chart led on by a month has them, are new data in the same places: each stands for the series at its place.
+import { oneLine, type ChartNode, type SeriesNode } from "@agentic-office/service/ao/deck";
+import { looksMoved, newInPlace } from "@agentic-office/service/core/charts";
+import { LOOKS_SAID } from "../chart-looks-said.ts";
 
 const valuesIn = (s: SeriesNode | undefined): string => s?.values.join("\u0000") ?? "";
 
-/** For each of `now`'s series lines, in order, the base's series it stands for; undefined for a new one. */
-export function seriesPairs(base: ChartNode, now: ChartNode): (SeriesNode | undefined)[] {
+/** For each of `now`'s series lines, in order, the base's series of its name, each taken once; null for none. */
+function named(base: ChartNode, now: ChartNode): (number | null)[] {
   const free = new Set(base.series.keys());
-  const at = now.series.map((s): number | null => {
+  return now.series.map((s) => {
     const i = [...free].find((k) => base.series[k]?.name === s.name);
     if (i !== undefined) free.delete(i);
     return i ?? null;
   });
+}
+
+/** Whether the series lines are new data in the same places (newInPlace), every value of theirs on its line. */
+export const ledOn = (base: ChartNode, now: ChartNode): boolean =>
+  !now.series.some((s) => s.cut) && newInPlace(named(base, now), base.series.length);
+
+/** For each of `now`'s series lines, in order, the base's series it stands for; undefined for a new one. */
+export function seriesPairs(base: ChartNode, now: ChartNode): (SeriesNode | undefined)[] {
+  if (ledOn(base, now)) return [...base.series];
+  const at = named(base, now);
+  const free = new Set([...base.series.keys()].filter((i) => !at.includes(i)));
   const pair = (j: number, i: number): void => {
     at[j] = i;
     free.delete(i);
@@ -41,4 +55,40 @@ export function seriesPairs(base: ChartNode, now: ChartNode): (SeriesNode | unde
 export function seriesMoved(base: ChartNode, pairs: readonly (SeriesNode | undefined)[]): boolean {
   const at = pairs.map((b) => (b === undefined ? base.series.length : base.series.indexOf(b)));
   return at.some((k, i) => k < (at[i - 1] ?? -1));
+}
+
+/** A series' colour that came along with its line where the lines are led on, and the one its place draws in. */
+interface ColourLeft {
+  readonly line: number;
+  readonly name: string;
+  readonly came: string;
+  readonly drawn: string | null;
+}
+
+/**
+ * The colours of lines moved up or down whole where a new line names none: each is the look of the series that stood
+ * there, and written it would be the new one's too. A new line with a colour of its own makes every colour typed.
+ */
+export function coloursLeft(base: ChartNode, now: ChartNode): ColourLeft[] {
+  if (!ledOn(base, now)) return [];
+  const at = named(base, now);
+  const own = (i: number): string | null | undefined => base.series[at[i] ?? -1]?.colour;
+  const whole = now.series.every((s, i) => s.colour === null || s.colour === own(i));
+  const bare = now.series.some((s, i) => at[i] === null && s.colour === null);
+  if (!whole || !bare) return [];
+  return now.series.flatMap((s, i) => {
+    const drawn = base.series[i]?.colour ?? null;
+    return s.colour === null || s.colour === drawn ? [] : [{ line: s.line, name: s.name, came: s.colour, drawn }];
+  });
+}
+
+/** What the series' looks went by, for the receipt, where the lines give one that stays another place. */
+export function looksSaid(base: ChartNode, now: ChartNode): string[] {
+  if (!looksMoved(named(base, now))) return [];
+  if (!ledOn(base, now)) return [LOOKS_SAID.name];
+  const left = coloursLeft(base, now).map(
+    (x) =>
+      `"${oneLine(x.name)}" is drawn in ${x.drawn === null ? "" : `${x.drawn}, `}its place's colour${x.drawn === null ? "" : ","} and not in the ${x.came} that came with its line`,
+  );
+  return [LOOKS_SAID.place, ...left];
 }

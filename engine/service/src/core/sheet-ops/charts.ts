@@ -233,7 +233,7 @@ function editOne(
       `chart ${chart.n} is anchored to one cell or to the page, which a save does not move`,
       "its line deleted and added again with the `at`",
     );
-  editChart(plan, chart, kind, editOf(op, cats, series), room);
+  const looks = editChart(plan, chart, kind, editOf(op, cats, series), room);
   if (op.alt !== undefined) describeChart(plan, chart, op.alt);
   const title = op.title === undefined ? chart.title : op.title;
   const now: SheetChartFact["series"] =
@@ -253,6 +253,7 @@ function editOne(
     at: cells(moved ?? chart.at),
     ...(moved === null || was === null ? {} : { from: was }),
     series: now,
+    ...(looks === null ? {} : { looks }),
   };
   const declared: Declared = {
     sheet: sheet.key,

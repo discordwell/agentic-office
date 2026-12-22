@@ -31,6 +31,7 @@ import {
   type Ground,
   type NewCategories,
   type NewChart,
+  type LooksBy,
   type NewSeries,
   type TakenLook,
 } from "../charts/index.ts";
@@ -230,14 +231,14 @@ function setTitle(
 }
 
 /** The chart's title, series, axes, value format, legend and stacking as `e` says, written into its part; a series it
- * adds is in the book's colours. */
+ * adds is in the book's colours. What its series' looks went by is returned, null where each stayed at its place. */
 export function editChart(
   plan: PartPlan,
   chart: ChartModel,
   kind: ChartKind,
   e: ChartEdit,
   { themed, ground: under }: Pick<ChartRoom, "themed" | "ground">,
-): void {
+): LooksBy | null {
   const t = plan.tokens(chart.part);
   const c = childNamed(t, t.root, "chart");
   const area = c === undefined ? undefined : childNamed(t, c, "plotArea");
@@ -252,7 +253,7 @@ export function editChart(
   const stack = e.stack === undefined ? chart.stack : e.stack;
   const labels = { labels: e.labels ?? chart.labelled, numberFormat: code, stack };
   const sers = childrenNamed(t, plot, "ser");
-  const from = seriesFrom(t, sers, e.series);
+  const { from, looks } = seriesFrom(t, sers, e.series);
   // What a series the edit takes out holds goes with it.
   const stays = from.flatMap((i) => (i === null ? [] : (sers[i] ?? [])));
   if (area !== undefined) setAxes(plan, chart.part, t, area, e, themed);
@@ -273,4 +274,5 @@ export function editChart(
     plan.splice(chart.part, axisFormatSplice(t, across.el, null, e.categories.formatCode));
   if (e.categories?.hours === true) for (const s of hourAxisSplices(t, read)) plan.splice(chart.part, s);
   if (e.legend !== undefined) for (const s of legendSplices(t, e.legend)) plan.splice(chart.part, s);
+  return looks;
 }

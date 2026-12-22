@@ -16,7 +16,7 @@ import {
   type SeriesNode,
 } from "@agentic-office/service/ao/deck";
 import { CHART_SIZE_PARTS } from "@agentic-office/contracts/deck";
-import { seriesPairs } from "./chart-series.ts";
+import { coloursLeft, seriesPairs } from "./chart-series.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { colourOf } from "./diff-colours.ts";
 
@@ -95,8 +95,9 @@ function colourAsks(
   problems: Problem[],
 ): { series: string; colour: string; line: number }[] {
   const pairs = seriesPairs(base, now);
+  const left = coloursLeft(base, now);
   return now.series.flatMap((s, i) => {
-    if (s.colour === null || s.colour === (pairs[i]?.colour ?? null)) return [];
+    if (s.colour === null || s.colour === (pairs[i]?.colour ?? null) || left.some((x) => x.line === s.line)) return [];
     const colour = colourOf(s.colour);
     if (colour === null) {
       problems.push({

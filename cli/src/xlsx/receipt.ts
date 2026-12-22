@@ -46,6 +46,7 @@ import { columnLetters, parseA1, type XfIndex } from "@agentic-office/types";
 import { UNSOURCED, type Placed } from "../dates-said.ts";
 import { wrongDayLine } from "../wrong-weekday.ts";
 import { chartsCut } from "./charts-cut.ts";
+import { chartLooks } from "./charts-looks.ts";
 import { chartsOver } from "./charts-over.ts";
 import { bookTexts, unsourcedLines, writtenWords } from "./dates.ts";
 import { frozenTall } from "./frozen-tall.ts";
@@ -275,6 +276,7 @@ function sections(x: ReceiptInput, facts: Facts, none: string | null, values: st
         ...sameLines(x.sent.same, manySheets(x)),
         ...frozenTall(edits, x.after),
         ...x.sent.said,
+        ...chartLooks(x.sent),
         ...newColumns({ before: x.before, after: x.after, edits, named: nowNamed(x.before, x.after) }),
         ...signedByAo(edits, x.after, nowNamed(x.before, x.after)),
         ...bracketsSaid(x.before, edits),

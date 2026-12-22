@@ -62,6 +62,8 @@ export interface DeckChartSeriesAgain extends DeckChartSeriesIn {
    * draw rounded, or null for one given anew. Absent: every value is given anew.
    */
   readonly kept?: readonly (number | null)[];
+  /** Whose points `kept` counts, from 0 in the chart's series as they stand; absent: the series of this name. */
+  readonly keptOf?: number;
 }
 /** A new chart for a slide's content placeholder, or for a composed part. */
 export interface ChartFill {

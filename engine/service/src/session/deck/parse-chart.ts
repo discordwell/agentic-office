@@ -137,6 +137,7 @@ function dataOp(k: ParseKit, o: Item, i: number, chart: string): DeckChartOp {
     ...(o.categories === undefined ? {} : { categories: o.categories.map((c) => String(c)) }),
     series: o.series ?? [],
     remove: o.remove ?? [],
+    ...(o.inPlace === undefined ? {} : { inPlace: o.inPlace }),
     ...(o.colours === undefined ? {} : { colours: o.colours }),
     ...(o.order === undefined ? {} : { order: o.order }),
     ...(o.numberFormat === undefined ? {} : { numberFormat: o.numberFormat }),

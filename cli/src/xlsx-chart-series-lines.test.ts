@@ -1,6 +1,7 @@
 // The series parts of a workbook chart's line in charts.md: one taken off takes its own series out and leaves the
 // others their colours and points, parts that change places move their series whole, and one added later draws in a
-// colour no other series has, also after one was taken out.
+// colour no other series has, also after one was taken out. A chart led on by a column, each series to cells another
+// had, is new data in the same places: every look stays where it was drawn.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -53,8 +54,8 @@ const sers = (file: string): string[] =>
 const numbers = (file: string, tag: "idx" | "order"): string[] =>
   [...chartXmlOf(file).matchAll(new RegExp(`<c:ser>.*?<c:${tag} val="(\\d+)"`, "gsu"))].map((m) => m[1] ?? "");
 
-/** The chart's line rewritten by `to`, then a save that writes it, and a second with nothing left. */
-async function saved(file: string, to: (line: string) => string): Promise<void> {
+/** The chart's line rewritten by `to`, then a save that writes it, and a second with nothing left; what the first said. */
+async function saved(file: string, to: (line: string) => string): Promise<string> {
   const path = join(`${file}.ao`, "charts.md");
   const text = readFileSync(path, "utf8");
   const now = text.replace(/^chart 1: .*$/mu, to);
@@ -63,6 +64,7 @@ async function saved(file: string, to: (line: string) => string): Promise<void> 
   const s = await ao("save", file);
   expect(s.exit, s.text).toBe(0);
   expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
+  return s.text;
 }
 
 describe("a workbook chart's series", () => {
@@ -92,5 +94,22 @@ describe("a workbook chart's series", () => {
     const [, silt, marl] = sers(file);
     await saved(file, (l) => l.replace(` · ${PEAT}`, "").replace(/(\w)2:\w4/gu, (_, c: string) => `${c}2:${c}3`));
     expect(sers(file)).toEqual([silt?.replace(" 6", ""), marl?.replace(" 8", "")]);
+  });
+
+  it("stay at their places when the chart is led on by a column, and the receipt says so", async () => {
+    const file = await charted();
+    const path = join(`${file}.ao`, "charts.md");
+    const text = readFileSync(path, "utf8");
+    writeFileSync(path, text.replace(` · ${MARL}`, ""));
+    expect((await ao("save", file)).exit).toBe(0);
+    const [peat = "", silt = ""] = sers(file);
+    const said = await saved(file, (l) => l.replace(SILT, MARL).replace(PEAT, SILT));
+    expect(sers(file)).toEqual([
+      silt.replace(/ · .* · /u, () => ` · ${peat.split(" · ").slice(1, 3).join(" · ")} · `),
+      `Marl · ${silt.split(" · ").slice(1, 3).join(" · ")} · 3 1 8`,
+    ]);
+    expect(said).toContain("new data in the same places, so labels, colours, lines and marks stay with the place");
+    const back = await saved(file, (l) => l.replace(` · ${SILT}`, ""));
+    expect(back).toContain("the look of each series that stays goes with its name");
   });
 });

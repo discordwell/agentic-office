@@ -112,6 +112,8 @@ export interface SheetChartFact {
   /** A moved chart's cells before the move. */
   readonly from?: string;
   readonly series: readonly ChartSeriesLine[];
+  /** What a changed chart's colours, labels and marks went by where a series that stays has another place. */
+  readonly looks?: "place" | "name";
   readonly sees?: ChartSees;
   /** The pages across it prints on, when more than one. */
   readonly across?: readonly number[];
@@ -196,6 +198,7 @@ export const SheetChartFactSchema: Schema<SheetChartFact> = z.strictObject({
   at: z.nullable(text),
   from: opt(text),
   series: z.array(ChartSeriesLineSchema),
+  looks: opt(z.enum(["place", "name"])),
   sees: opt(ChartSeesSchema),
   across: opt(z.array(z.number().int().min(1))),
   marked: opt(z.array(z.string())),

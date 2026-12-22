@@ -32,7 +32,7 @@ export {
   type BlockWrite,
   type Refs,
 } from "./layout.ts";
-export { asKept, inNewOrder } from "./series-order.ts";
+export { asKept, inNewOrder, looksMoved, newInPlace, type LooksBy } from "./series-order.ts";
 export { dataSplices, type DataOut, type SeriesOut } from "./write.ts";
 export {
   axisFormatSplice,

@@ -375,6 +375,8 @@ export type DeckChartOp =
       readonly categories?: readonly string[];
       readonly series: readonly DeckChartSeriesAgain[];
       readonly remove: readonly string[];
+      /** `series` is every series of the chart, in its order, each under the name it now takes; its look stays. */
+      readonly inPlace?: true;
       /**
        * "position", or absent: the nth series after the op draws in the colour the nth drew before; "series": each
        * kept series keeps its own colour and a new one takes a removed one's.

@@ -2,9 +2,9 @@
 // workbook through the workbook core and to the chart part's references and caches, so PowerPoint and LibreOffice
 // draw the same points as the workbook holds. A chart whose data is a workbook outside the file that the application
 // reloads is refused; one with no workbook, or a linked one it does not reload, is edited in its caches, which is
-// all a viewer reads. A first value below zero moves the categories' names to the low end, as a new chart's are. A numberFormat sets the caches', the value axis's and the format of the labels that draw values.
+// all a viewer reads. Series given in place each keep their look under another name, as a chart led on by a month does. A first value below zero moves the categories' names to the low end, as a new chart's are. A numberFormat sets the caches', the value axis's and the format of the labels that draw values.
 import type { ChartKeptWhy, RefusalReason } from "@agentic-office/contracts";
-import type { DeckChartOp, DeckChartSeriesIn, OpId, PartName } from "@agentic-office/types";
+import type { DeckChartOp, DeckChartSeriesAgain, DeckChartSeriesIn, OpId, PartName } from "@agentic-office/types";
 import {
   axisFormatSplice,
   blockCells,
@@ -85,6 +85,34 @@ function ordered(table: Table, order: readonly string[], at: string): Table | Re
       );
 }
 
+/** A series' values as the op gives them, a kept point the number the chart holds it at in `keptOf`, else in `own`. */
+function valuesOf(read: ChartRead, s: DeckChartSeriesAgain, own: number): (number | null)[] {
+  const held = read.series[s.keptOf ?? own]?.values.points ?? [];
+  return s.values.map((v, k) => {
+    const point = s.kept?.[k] ?? null;
+    const n = point === null ? null : held[point];
+    return typeof n === "number" ? n : v;
+  });
+}
+
+/** The chart's own series at their places, each under the name the op gives it, or the refusal where some are not named. */
+function inPlaces(op: DataOp, read: ChartRead, categories: readonly string[], at: string): Table | RefusalReason {
+  const names = read.series.map((_, i) => nameOf(read, i));
+  return op.series.length === names.length && op.remove.length === 0 && op.order === undefined
+    ? {
+        categories,
+        series: op.series.map((s, i) => {
+          const same = names.indexOf(s.name);
+          return { name: s.name, values: valuesOf(read, s, same < 0 ? i : same), from: i };
+        }),
+      }
+    : invalid(
+        `${at}.inPlace`,
+        `${op.series.length} series for the ${names.length} of the chart, or a remove or an order beside them`,
+        `each of its series once, in its order: "${names.join('", "')}"`,
+      );
+}
+
 /** The chart's table after the op, or the refusal: in the op's order, else kept series in theirs, then new ones. */
 function tableAfter(op: DataOp, read: ChartRead, index: number): Table | RefusalReason {
   const was = (read.series[0]?.categories.points ?? []).map(pointText);
@@ -106,20 +134,16 @@ function tableAfter(op: DataOp, read: ChartRead, index: number): Table | Refusal
         `"${s.name}" has ${s.values.length} values for ${cats.length} categories`,
         `one value per category, in order: ${cats.join(", ")}`,
       );
+  if (op.inPlace === true) return inPlaces(op, read, cats, at);
   const series: Table["series"][number][] = [];
   for (const [i, name] of names.entries()) {
     if (op.remove.includes(name)) continue;
     const given = sent.get(name);
-    const old = read.series[i]?.values.points ?? [];
     if (given !== undefined) {
-      const values = given.values.map((v, k) => {
-        const point = given.kept?.[k] ?? null;
-        const held = point === null ? null : old[point];
-        return typeof held === "number" ? held : v;
-      });
-      series.push({ name, values, from: i });
+      series.push({ name, values: valuesOf(read, given, i), from: i });
       continue;
     }
+    const old = read.series[i]?.values.points ?? [];
     const values: (number | null)[] = [];
     for (const c of cats) {
       const j = was.indexOf(c);
