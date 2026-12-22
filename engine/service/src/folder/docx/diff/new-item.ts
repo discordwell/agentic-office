@@ -1,4 +1,4 @@
-// The list and the style a new item line takes. It copies an item of the list it joins (like.ts listPlan), one this
+// The list and the style a new item line takes. It copies an item of the list it joins (list-plan.ts), one this
 // save takes out too, so a list whose last item is written anew keeps its look; its [tag] names its style, and a
 // List Bullet or List Number its list's kind; with no item to copy it starts a list, in the look the core gives a new
 // list and never in that of the plain line beside it (SetList.fresh).
@@ -6,7 +6,8 @@ import type { AnchorId } from "@agentic-office/types";
 import type { BaseEntry, BaseView } from "./base.ts";
 import { tagOf, type ListFields } from "./block.ts";
 import { LIKE } from "./faces.ts";
-import { itemLike, likeOf, listPlan, startFields, type ListPlan } from "./like.ts";
+import { likeOf } from "./like.ts";
+import { itemLike, listPlan, startFields, type ListPlan } from "./list-plan.ts";
 import type { BlockLine } from "./line.ts";
 import { kindOfLabel, sameForm, tagKind, type ListKind } from "./lists.ts";
 import type { Entry, Seq } from "./seq.ts";

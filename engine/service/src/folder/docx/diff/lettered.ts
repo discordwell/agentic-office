@@ -6,7 +6,7 @@ import type { InlineToken } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import { tagOf } from "./block.ts";
 import { LIKE } from "./faces.ts";
-import { isItemLine, levelOf, numberOf } from "./like.ts";
+import { isItemLine, levelOf, numberOf } from "./list-plan.ts";
 import type { BlockLine } from "./line.ts";
 import type { Entry, Seq } from "./seq.ts";
 

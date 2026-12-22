@@ -33,11 +33,11 @@ export interface Entry {
   kind?: ListKind;
   /** The number typed on a numbered item line, "a)", which a new list it starts is numbered as (lists.ts typedForm). */
   numbers?: string | undefined;
-  /** The number typed on an item line as written, "1." too: whether it goes on from the item above (like.ts). */
+  /** The number typed on an item line as written, "1." too: whether it goes on from the item above (list-plan.ts). */
   typed?: string;
   /** An item whose line typed a number in another form than its list's: it leaves that list for one in its form. */
   reform?: boolean;
-  /** A new item line typed with a bullet sign after "- ": it lists as bullets, under a numbered item too (like.ts). */
+  /** A new item line typed with a bullet sign after "- ": it lists as bullets, under a numbered item too (list-plan.ts). */
   bullet?: true;
   /** A moved line the save refused: its block stays where the base has it, not where this line stands. */
   away?: boolean;

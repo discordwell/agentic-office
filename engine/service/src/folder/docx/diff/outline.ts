@@ -223,7 +223,7 @@ export function outlined(line: BlockLine, level: number): BlockLine {
 
 /**
  * Each run of new body lines read for clause numbers, before readLists reads typed numbers (lists.ts): the lines an
- * outline takes carry its plan (`Entry.outline`), which listPlan follows (like.ts), and are kept by "file:line" in
+ * outline takes carry its plan (`Entry.outline`), which listPlan follows (list-plan.ts), and are kept by "file:line" in
  * `read`, with their level and number, which the read-back reads as outlined() does and checks the number of.
  */
 export function readOutlines(seq: Seq, read: Outlined, out: Sink): void {
