@@ -8,6 +8,7 @@ import type {
   PersonChangeNote,
   RefusalReason,
 } from "@agentic-office/contracts";
+import { Unopened } from "../../core/opc/index.ts";
 import type { DraftRev, FileId, OpId, ToolActor, VersionId } from "@agentic-office/types";
 import { coreForName, formatOfName, notServedIssue, served } from "./cores.ts";
 import type { CoreOf, Draft, KernelState, Parts } from "./state.ts";
@@ -63,7 +64,7 @@ async function openVersion<X extends Parts>(
 ): Promise<X["state"]> {
   const { bytes } = await s.deps.door.read(file, version);
   const opened = await core.open(bytes, version, s.deps.limits);
-  if (!opened.ok) throw new Error(`${file} ${version} does not open: ${opened.refusal.detail}`);
+  if (!opened.ok) throw new Unopened(`${file} ${version}`, opened.refusal);
   return opened.state;
 }
 

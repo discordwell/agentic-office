@@ -35,6 +35,7 @@ import { savedWhole } from "./save-whole.ts";
 import { noteSession, sessionId } from "./sessions.ts";
 import { documentOf, pathsOf, StateDamaged } from "@agentic-office/host/state";
 import type { PathAt } from "./shell-folder.ts";
+import { mustOpen, opening } from "./shut-file.ts";
 import { twinOpen } from "./twin.ts";
 import { aoUndo } from "./undo.ts";
 import { noteMade, noteRead } from "./unseen.ts";
@@ -304,9 +305,10 @@ async function withoutDamage(state: string, open: () => Promise<Said>): Promise<
  * One verb on a file that may stand for a file of a store the host supplies: the host learns the path, the working
  * copy is brought to the store's head, the file goes in the record of the command's session (sessions.ts), a mark no
  * live call holds is cleared and what became of its call said first, a save or an undo is marked while it runs
- * (ended.ts), a save is whole or nothing (save-whole.ts), a save the store refuses is answered with its reason (exit
- * 1), what this user may not read or write is named (no-access.ts), and the host measures the command. The command
- * line and ao mcp both run a verb so. `anew`: ao open --fresh.
+ * (ended.ts), a file that does not open is answered with why (shut-file.ts), a save is whole or nothing
+ * (save-whole.ts), a save the store refuses is answered with its reason (exit 1), what this user may not read or write
+ * is named (no-access.ts), and the host measures the command. The command line and ao mcp both run a verb so. `anew`:
+ * ao open --fresh.
  */
 export const withStore = (
   verb: string,
@@ -314,7 +316,7 @@ export const withStore = (
   work: () => Promise<Said>,
   env: NodeJS.ProcessEnv,
   anew = false,
-): Promise<Said> => withAccess(verb, file, () => onStore(verb, file, work, env, anew));
+): Promise<Said> => withAccess(verb, file, () => opening(verb, file, () => onStore(verb, file, work, env, anew)));
 
 async function onStore(
   verb: string,
@@ -423,6 +425,7 @@ async function byFormat(
     return { exit: 2, text: `ao look: --in ${within}: write --in office, for the person's own program` };
   if (within !== undefined && near !== undefined)
     return { exit: 2, text: "ao look: --near draws nothing, so it takes no --in" };
+  mustOpen(verb, file);
   if (/\.pptx$/iu.test(file)) {
     if (verb === "open") return deckOpen(file, asked, fresh, env);
     if (verb === "save") return deckSave(file, asked.author, env, close, limit);

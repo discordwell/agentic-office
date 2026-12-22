@@ -131,8 +131,6 @@ function pageWords(t: XmlTokens): XmlSplice[] {
   });
 }
 
-const refused = (r: PackageRefusal): string => r.detail;
-
 /** The package as a plain deck: the content type of its main part, whatever it was, that of a .pptx. */
 function plain(doc: OpenDocument): OpenDocument {
   const read = partXml(doc, CONTENT_TYPES_PART);
@@ -184,14 +182,16 @@ function footersKept(t: XmlTokens, deck: DeckModel, m: MasterModel): XmlSplice[]
   return on === null ? [] : switched(t, on, { ftr: on.ftr, sldNum: on.sldNum });
 }
 
+const NO_LAYOUT: PackageRefusal = { reason: "missing_part", detail: "it has no slide master with a layout, which every slide needs" };
+
 /** A deck in this one's look, or why this one cannot give it. */
-export function pptxLike(bytes: Uint8Array): MadeLikeDeck | string {
+export function pptxLike(bytes: Uint8Array): MadeLikeDeck | PackageRefusal {
   const opened = openPackage(bytes, DEFAULT_LIMITS, ["presentation"]);
-  if (!opened.ok) return refused(opened.refusal);
+  if (!opened.ok) return opened.refusal;
   const read = readDeck(opened.doc);
-  if (!read.ok) return refused(read.refusal);
+  if (!read.ok) return read.refusal;
   const was = read.model;
-  if (!was.masters.some((m) => m.layouts.length > 0)) return "it has no slide master with a layout, which every slide needs";
+  if (!was.masters.some((m) => m.layouts.length > 0)) return NO_LAYOUT;
   const plan = new PartPlan(plain(opened.doc));
   if (was.notesMaster === null) addNotesMaster(plan, was);
   const forms = makeForms(plan, was);
@@ -210,13 +210,13 @@ export function pptxLike(bytes: Uint8Array): MadeLikeDeck | string {
   }
   for (const r of relationshipsOf(opened.doc, null)) if (kindOf(r) !== "officeDocument") plan.unrelate(null, r.id);
   const built = plan.build(true);
-  if (!built.ok) return refused(built.refusal);
+  if (!built.ok) return built.refusal;
   const first = readDeck(built.doc);
-  if (!first.ok) return refused(first.refusal);
+  if (!first.ok) return first.refusal;
   const feet = new PartPlan(built.doc);
   readableFeet(feet, first.model);
   const made = feet.build(true);
-  if (!made.ok) return refused(made.refusal);
+  if (!made.ok) return made.refusal;
   const now = readDeck(made.doc);
-  return now.ok ? { bytes: savePackage(made.doc), was, now: now.model, of: opened.doc, forms, cards: cardsIn(forms) } : refused(now.refusal);
+  return now.ok ? { bytes: savePackage(made.doc), was, now: now.model, of: opened.doc, forms, cards: cardsIn(forms) } : now.refusal;
 }

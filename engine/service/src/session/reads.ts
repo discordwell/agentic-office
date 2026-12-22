@@ -17,7 +17,7 @@ import {
 import type { AnchorId, CallId, FileId } from "@agentic-office/types";
 import { claimsResult } from "../core/checks/index.ts";
 import { showsMarks } from "../core/marks/index.ts";
-import { openPackage } from "../core/opc/index.ts";
+import { openPackage, Unopened } from "../core/opc/index.ts";
 import {
   DEFAULT_LIMIT,
   outline,
@@ -98,7 +98,7 @@ async function headPackage(s: WordKernel, file: FileId): Promise<OpenDocument> {
   const { version } = await s.deps.door.head(file);
   const { bytes } = await s.deps.door.read(file, version);
   const opened = openPackage(bytes, s.deps.limits);
-  if (!opened.ok) throw new Error(`${file} ${version} does not open: ${opened.refusal.detail}`);
+  if (!opened.ok) throw new Unopened(`${file} ${version}`, opened.refusal);
   return opened.doc;
 }
 

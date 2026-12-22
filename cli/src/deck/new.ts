@@ -9,6 +9,7 @@ import { screenPictures } from "@agentic-office/service/render";
 import { packageParts, pptxLike, pptxStarter, type MadeLikeDeck } from "@agentic-office/service/core";
 import { makeLine, oldFile } from "../old-forms.ts";
 import { above } from "../open-print.ts";
+import { shutBy, shutFile } from "../shut-file.ts";
 import type { Asked, Said } from "../verbs.ts";
 import { colorsOf } from "./departs.ts";
 import { likePath } from "./engine.ts";
@@ -22,10 +23,15 @@ const DECK = /\.(?:pp[st]|pot)[xm]$/iu;
 
 const no = (text: string): Said => ({ exit: 2, text: `ao: ${text}` });
 
+const noLook = (like: string, why: string): string => `${basename(like)} gives no look: it ${why}. Nothing was made.`;
+
 /** Why no look can be taken from `like`, or null. */
 function notLike(like: string): string | null {
   if (!existsSync(like)) return `no file ${like}`;
-  if (DECK.test(like)) return null;
+  if (DECK.test(like)) {
+    const shut = shutFile(like);
+    return shut === null ? null : noLook(like, shut);
+  }
   const old = oldFile(like);
   return old?.to === ".pptx"
     ? `${like} is ${old.what}: make a deck of it first, ${makeLine(like, old)}, then --like takes that deck`
@@ -64,7 +70,7 @@ export async function deckNew(
   const why = like === null ? null : notLike(like);
   if (why !== null) return no(why);
   const made = like === null ? null : pptxLike(new Uint8Array(readFileSync(like)));
-  if (typeof made === "string") return no(`${like ?? ""} gives no look: ${made}. Nothing was made.`);
+  if (made !== null && "reason" in made) return no(noLook(like ?? "", shutBy(like ?? "", made)));
   const shown = made === null ? null : await inScreenColours(made.bytes);
   writeFileSync(file, shown?.bytes ?? pptxStarter(), { flag: "wx" });
   const opened = await deckOpen(file, asked, false, env);

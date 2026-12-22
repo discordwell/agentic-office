@@ -14,6 +14,7 @@ import {
 } from "@agentic-office/host/state";
 import { isList } from "./old-forms.ts";
 import { above } from "./open-print.ts";
+import { shutFile } from "./shut-file.ts";
 import { aoOpen, type Asked, type Said } from "./verbs.ts";
 import { xlsxOpen } from "./xlsx/verbs.ts";
 
@@ -30,7 +31,10 @@ function cannotMake(file: string, like: string | null): string | null {
   if (isBook(file))
     return "ao: --like takes a Word file's look; a new workbook starts with one empty sheet";
   if (!existsSync(like)) return `ao: no file ${like}`;
-  if (isWord(like)) return null;
+  if (isWord(like)) {
+    const shut = shutFile(like);
+    return shut === null ? null : `ao: ${basename(like)} ${shut}. Nothing was made.`;
+  }
   // A PDF holds no Word page set-up to copy; its size, which its folder names, goes on the new file's last line.
   if (/\.pdf$/iu.test(like))
     return `ao: --like takes a Word file (.docx), and ${like} is a PDF. Make the file with ao new "${file}"; then the last line of its body.md takes the PDF's page size, which ao open "${like}" names, and margins, as [A4 portrait · margins 72 pt] ⟦end of the document⟧, and ao save sets them.`;
