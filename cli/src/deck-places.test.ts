@@ -127,18 +127,32 @@ describe("a table's height", () => {
 });
 
 describe("a new line among a group's members", () => {
-  it("is not written when its own box lies past the group's, and nothing in the group moves", async () => {
+  it("stands at its own box past the group's, whose box grows to hold it, and no other member moves", async () => {
     const file = written("Deck.pptx", rowGroupOn(generatedDeck("briefing.6"), 2));
     await ao("open", file);
     const before = readFileSync(slidePath(file, 2), "utf8");
     edit(file, 2, /: Three$/u, (l) => `${l}\n  rectangle · x 7.75 y 6.00 w 1.50 h 0.50: Four`);
     const save = await ao("save", file);
+    const now = await reread(file, 2);
     const members = (text: string): string[] =>
       text.split("\n").filter((l) => /^ {2}\{[a-z0-9]+\} rectangle\b/u.test(l));
+    const foot = (text: string): number => {
+      const [, x = "", y = "", w = "", h = ""] =
+        /^\{[a-z0-9]+\} group\b[^\n]* · x (\S+) y (\S+) w (\S+) h (\S+)/mu.exec(text) ?? [];
+      return Math.min(Number(x) + Number(w) - 9.25, Number(y) + Number(h) - 6.5);
+    };
+    const fresh = members(now).filter((l) => !members(before).includes(l));
     expect({
-      refused: save.text.includes("write its line at the slide's top level"),
-      members: members(await reread(file, 2)),
-    }).toEqual({ refused: true, members: members(before) });
+      exit: save.exit,
+      kept: members(before).every((l) => members(now).includes(l)),
+      fresh: fresh.map((l) => l.replace(/^ {2}\{[a-z0-9]+\} (rectangle · x \S+ y \S+ w \S+ h \S+) .*(: .*)$/u, "$1$2")),
+      held: foot(now) >= -0.011,
+    }).toEqual({
+      exit: 0,
+      kept: true,
+      fresh: ["rectangle · x 7.75 y 6.00 w 1.50 h 0.50: Four"],
+      held: true,
+    });
   });
 
   it("names each other member a row add scaled to keep the row's span", async () => {

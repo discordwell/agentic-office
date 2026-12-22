@@ -126,15 +126,13 @@ it("sets a new member's own size and colours on its copy", async () => {
   expect(line).toMatch(/ · text 9 pt\b.* · words (?:FFFFFF|lt1) on 1F4E79\b/u);
 });
 
-it("refuses a line typed under a new member as a paragraph it cannot take", async () => {
+it("takes a line typed under a new member as its second paragraph", async () => {
   const file = await opened();
   under(file, "  rounded rectangle · x 4.00 y 1.00 w 1.00 h 0.40: Oxlip", "    Burdock");
   const saved = await ao("save", file);
-  expect(saved.text).toMatch(/not written: a new member takes one paragraph, and this line stands under the new member on line \d+:/u);
-  expect(saved.text).not.toContain("read back");
+  expect(saved.text).not.toContain("ot written");
   const now = await reread(file, 1);
-  expect(now).toMatch(/^ {2}\{[a-z0-9]+\} rounded rectangle · x 4\.00 y 1\.00 .*: Oxlip$/mu);
-  expect(now).not.toContain("Burdock");
+  expect(now).toMatch(/^ {2}\{[a-z0-9]+\} rounded rectangle · x 4\.00 y 1\.00 .*\n(?: {4}⚑ .*\n)* {4}\{[a-z0-9]+\} Oxlip\n(?: {4}⚑ .*\n)* {4}\{[a-z0-9]+\} Burdock$/mu);
 });
 
 it("refuses a new text box's words with no colon, saying what to write", async () => {
