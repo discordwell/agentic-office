@@ -15,6 +15,7 @@ import { keepsGuidance } from "./guidance-kept.ts";
 import { keptChars } from "./lookalike.ts";
 import { spanOps, type Kept } from "./marks.ts";
 import { readsOther } from "./link-reads.ts";
+import { Addresses, asLinked, given, linkOps, type Given } from "./links.ts";
 import { atomRefusal, linkRefusal, oneLinkRefusal, type Refusal } from "./problems.ts";
 import {
   align,
@@ -60,6 +61,8 @@ export interface TextInput {
   readonly equations: readonly (readonly EquationPart[] | null)[];
   /** New words carry the marks the line gives them (FolderSwitches.newWordMarks). */
   readonly typedMarks: boolean;
+  /** Every address a link of the document leads to (links.ts linkTargets). */
+  readonly targets: ReadonlySet<string>;
 }
 
 function nfcToken(t: InlineToken): InlineToken {
@@ -95,17 +98,6 @@ const sameMarks = (a: readonly Mark[], b: readonly Mark[]): boolean =>
 /** A new tab underlined otherwise than the run the core copies for it. */
 const tabDiffers = (u: Unit, marks: readonly Mark[]): boolean =>
   u.kind === "tab" && u.marks.includes("u") !== marks.includes("u");
-
-/** The marks and link the core gives words that replace units from..to, or go in at `from` (paragraph.ts). */
-function given(units: readonly Unit[], from: number, to: number): Unit | null {
-  const replaced = units.slice(from, to).filter((u) => u.kind === "text");
-  const first = replaced[0];
-  if (first !== undefined) return { ...first, link: replaced.at(-1)?.link ?? null };
-  const left = units[from - 1];
-  if (left?.kind === "text") return left;
-  const right = units[from];
-  return right?.kind === "text" ? right : null;
-}
 
 /** Look-alike characters the agent typed in a kept word, which the document's own replace (lookalike.ts). */
 class Folds {
@@ -160,8 +152,11 @@ class TextWalk {
   readonly notes: FolderNote[] = [];
   readonly kept: Kept[] = [];
   readonly after: Unit[] = [];
+  /** The link each unit of `after` stands in once the text is written. */
+  readonly has: (string | null)[] = [];
   readonly instead: Unit[] = [];
   readonly folds = new Folds();
+  readonly links: Addresses;
   /** A kept word holds a look-alike the agent typed that is an edit (lookalike.ts): the core compares exactly. */
   typed = false;
   /** A typed atom the save refused, and the base's, which the agent's text takes back. */
@@ -172,6 +167,7 @@ class TextWalk {
   constructor(a: Alignment, input: TextInput) {
     this.a = a;
     this.input = input;
+    this.links = new Addresses(input.targets);
   }
 
   private span(s: Stretch): {
@@ -254,7 +250,10 @@ class TextWalk {
   }
 
   stretch(s: Stretch): void {
-    const { was, typed: asTyped, from } = this.span(s);
+    const { was, typed: wrote, from } = this.span(s);
+    const core = given(this.a.base.units, from, from + was.length);
+    const linked = this.input.expressible.has("set_link");
+    const asTyped = linked ? wrote.map((u) => this.links.settled(u, core.link)) : wrote;
     const filled = this.filled(was, asTyped, from);
     const wasAtoms = was.filter((u) => u.kind === "atom").map((u) => u.ch);
     const copy = (a: string): boolean => this.input.copies.has(a) && !wasAtoms.includes(a);
@@ -272,23 +271,24 @@ class TextWalk {
       return;
     }
     const typed = filled ?? asTyped;
-    const core = given(this.a.base.units, from, from + was.length);
-    const marks = core?.marks ?? [];
-    const words = typed.filter(isWord);
+    const marks = core.copied?.marks ?? [];
+    const shown = linked ? typed.map((u) => asLinked(u, core.copied)) : typed;
+    const words = shown.filter(isWord);
     const differ =
-      words.some((u) => !sameMarks(u.marks, marks)) || typed.some((u) => tabDiffers(u, marks));
+      words.some((u) => !sameMarks(u.marks, marks)) || shown.some((u) => tabDiffers(u, marks));
     // A rewritten line's bold lands on its new words too, not only on the few characters the rewrite kept.
     if (differ && this.input.typedMarks)
-      this.spans.push(...spansOf(typed, textOf(this.after).length));
+      this.spans.push(...spansOf(shown, textOf(this.after).length));
     // New words given a link go back without it in the line to write; new words of a link given another address go
     // back to the words they replaced, since the old address under the new words would read as another place. Those
     // are refused whatever their face, so they are not compared for it, and the line to write keeps its slots.
-    const relinked = words.some((u) => u.link !== null && u.link !== (core?.link ?? null));
-    const moved = relinked && (core?.link ?? null) !== null;
+    const relinked = !linked && words.some((u) => u.link !== null && u.link !== core.link);
+    const moved = relinked && core.link !== null;
     const unlinked = (u: Unit): Unit => (relinked && u.kind === "text" ? { ...u, link: null } : u);
     if (!moved) this.fresh(typed, core);
     this.instead.push(...(moved ? was : asTyped.map((u) => unlinked(this.back.get(u) ?? u))));
     this.after.push(...typed);
+    this.has.push(...typed.map(() => core.link));
     if (differ && !this.input.typedMarks)
       this.notes.push({
         note: "marks_given",
@@ -305,17 +305,17 @@ class TextWalk {
    * New words take the face their line gives them: each character is compared with the run the core copies for
    * it, so a filled placeholder loses the highlight its line no longer shows.
    */
-  private fresh(typed: readonly Unit[], core: Unit | null): void {
+  private fresh(typed: readonly Unit[], { copied }: Given): void {
     const at = this.after.length;
     const slot = this.instead.length;
-    const look = core?.look === undefined ? {} : { look: core.look };
+    const core = { link: copied?.link ?? null, ...(copied?.look && { look: copied.look }) };
     typed.forEach((u, i) => {
       if (u.kind !== "text" && u.kind !== "tab") return;
       const { look: _drop, ...plain } = u;
       this.kept.push({
         at: at + i,
         slot: slot + i,
-        base: { ...plain, ...look },
+        base: { ...plain, ...core },
         now: u,
         fresh: true,
       });
@@ -330,12 +330,16 @@ class TextWalk {
     if (chars === null) this.typed = true;
     else this.folds.add(bu, nu, chars);
     written.forEach((u, i) => {
-      const typed = nu[Math.min(i, nu.length - 1)] ?? u;
+      const base = chars === null ? (bu[Math.min(i, bu.length - 1)] ?? u) : u;
+      const wrote = nu[Math.min(i, nu.length - 1)] ?? u;
+      const typed = this.input.expressible.has("set_link")
+        ? this.links.settled(wrote, base.link)
+        : wrote;
       const ch = chars?.[i] ?? typed.ch;
       if (ch !== u.ch) this.typed = true;
-      const base = chars === null ? (bu[Math.min(i, bu.length - 1)] ?? u) : u;
       this.kept.push({ at: this.after.length, slot: this.instead.length, base, now: typed });
       this.after.push({ ...typed, ch });
+      this.has.push(base.link);
       this.instead.push({ ...typed, ch });
     });
   }
@@ -362,10 +366,11 @@ export function diffText(input: TextInput): TextDiff {
   flush(Number.POSITIVE_INFINITY);
   const exact = bT !== nT && foldMap(bT).folded === foldMap(nT).folded;
   const spans = spanOps(input.anchor, w.after, w.kept, input.expressible);
+  const links = input.expressible.has("set_link") ? linkOps(input.anchor, w.after, w.has) : [];
   const instead = [...w.instead];
   for (const r of spans.revert) instead[r.slot] = { ...(instead[r.slot] as Unit), ...r.to };
   const notes = [...w.notes];
-  const refused = oneLinkRefusal([...w.refused, ...spans.refused]);
+  const refused = oneLinkRefusal([...w.refused, ...spans.refused, ...w.links.refused]);
   if (refused.length === 0 && readsOther(base, w.after))
     notes.push({ note: "link_reads_other", at: input.at });
   if (refused.length === 0 && keepsGuidance(a))
@@ -386,7 +391,7 @@ export function diffText(input: TextInput): TextDiff {
   );
   return {
     text: after === bT ? null : { after, exact: exact || w.typed },
-    ops: [...spans.ops, ...w.fills],
+    ops: [...spans.ops, ...links, ...w.fills],
     marks: exact ? [] : w.spans,
     refused,
     notes,

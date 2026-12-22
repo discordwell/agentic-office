@@ -5,10 +5,12 @@ import { HexIds } from "../comments/ids.ts";
 import { atomToken, quote } from "../projection/coverage.ts";
 import { present } from "../projection/present.ts";
 import { child, type ControlProps, type Named, type WDoc } from "../wml/index.ts";
-import { elementRange, tokenText, type XmlSplice } from "../xml/index.ts";
-import { wrappersIn, type Edge } from "./edges.ts";
+import { elementRange, type XmlSplice } from "../xml/index.ts";
+import { wrappersIn } from "./edges.ts";
 import type { ConstructState } from "./host.ts";
+import { retargetSplices, untagSplices } from "./link-tags.ts";
 import type { WrapPlan } from "./wrap.ts";
+import { linkWords } from "./write-link.ts";
 import {
   controlClose,
   controlNames,
@@ -20,34 +22,10 @@ import {
   type Markup,
 } from "./xml.ts";
 
-/** Places markup at an edge: in its run's work, or as a splice at its offset. `rank` orders inserts at one place. */
-export function placeAt(
-  s: ConstructState,
-  part: PartName,
-  edge: Edge,
-  xml: string,
-  rank: number,
-): void {
-  if (edge.k === "run") s.insertInRun(part, edge.run, { at: edge.at, side: edge.side, xml }, rank);
-  else {
-    const list = s.offsets.get(part) ?? [];
-    list.push({ offset: edge.offset, xml, rank });
-    s.offsets.set(part, list);
-  }
-}
-
 const tokenRange = (n: Named, i: number): { from: number; to: number } => ({
   from: n.t.start[i] ?? 0,
   to: n.t.start[i + 1] ?? n.t.source.length,
 });
-
-/** A link's start and end tags removed, what it holds kept. */
-function unlinkSplices(n: Named, el: number): XmlSplice[] {
-  return [
-    { ...tokenRange(n, el), text: "" },
-    { ...tokenRange(n, n.t.pair[el] ?? el), text: "" },
-  ];
-}
 
 /** A control's properties and content tags removed, what it holds kept. */
 function unwrapSplices(n: Named, el: number, content: number): XmlSplice[] {
@@ -57,17 +35,6 @@ function unwrapSplices(n: Named, el: number, content: number): XmlSplice[] {
     { from: n.t.start[el] ?? 0, to: tokenRange(n, content).to, text: "" },
     { from: n.t.start[contentEnd] ?? 0, to: tokenRange(n, n.t.pair[el] ?? el).to, text: "" },
   ];
-}
-
-/** The link's start tag with its target attributes replaced and its other attributes kept. */
-function retargetSplice(n: Named, el: number, xml: string): XmlSplice {
-  const tag = tokenText(n.t, el);
-  const kept = tag
-    .replace(/^<[^\s/>]+/u, "")
-    .replace(/\s+[\w.-]*:?(?:id|anchor|history|docLocation)\s*=\s*(["'])[^"']*\1/gu, "")
-    .replace(/\/?>$/u, "");
-  const from = n.t.start[el] ?? 0;
-  return { from, to: from + tag.length, text: `${xml.slice(0, -1)}${kept}>` };
 }
 
 /** A control's w:alias and w:tag rewritten, the rest of its properties kept. */
@@ -88,6 +55,9 @@ function retagSplices(
   out.push({ from: at, to: at, text: controlNames(m, tag, title) });
   return out;
 }
+
+const related = (s: ConstructState, part: PartName, url: string): string =>
+  s.relate(part, { type: HYPERLINK_REL, url });
 
 function controlId(s: ConstructState, plan: WrapPlan): number {
   const hex = new HexIds(new Set(), 0x7fffffff).next(`${s.host.ctx.proposal}:${plan.op}:sdt`);
@@ -119,24 +89,31 @@ export function writeWrap(s: ConstructState, plan: WrapPlan, rank: number): void
   s.laidOut(part, w.layout);
   switch (a.do) {
     case "wrap_link": {
-      const rel =
-        "url" in a.target ? s.relate(part, { type: HYPERLINK_REL, url: a.target.url }) : null;
-      placeAt(s, part, a.open, linkOpen(m, a.target, rel), rank);
-      placeAt(s, part, a.close, linkClose(m), -rank);
+      const rel = "url" in a.target ? related(s, part, a.target.url) : null;
+      s.place(part, a.open, linkOpen(m, a.target, rel), rank);
+      s.place(part, a.close, linkClose(m), -rank);
+      break;
+    }
+    case "link_words": {
+      const to = a.target;
+      const rel = to !== null && "url" in to ? related(s, part, to.url) : null;
+      const tags = to === null ? null : { open: linkOpen(m, to, rel), close: linkClose(m) };
+      linkWords(s, w, a, a.over, tags);
       break;
     }
     case "wrap_control":
-      placeAt(s, part, a.open, controlOpen(m, a.tag, a.title, controlId(s, plan)), rank);
-      placeAt(s, part, a.close, controlClose(m), -rank);
+      s.place(part, a.open, controlOpen(m, a.tag, a.title, controlId(s, plan)), rank);
+      s.place(part, a.close, controlClose(m), -rank);
       break;
     case "retarget": {
+      // A field's address stands in its code, not in a relationship.
       const rel =
-        "url" in a.target ? s.relate(part, { type: HYPERLINK_REL, url: a.target.url }) : null;
-      splices.push(retargetSplice(n, a.el, linkOpen(m, a.target, rel)));
+        "url" in a.target && a.link.field === undefined ? related(s, part, a.target.url) : null;
+      splices.push(...retargetSplices(n, m, a.link, a.target, rel));
       break;
     }
     case "unlink":
-      splices.push(...unlinkSplices(n, a.el));
+      splices.push(...untagSplices(n, a.link));
       break;
     case "retag":
       splices.push(...retagSplices(m, n, a.props, a.tag, a.title));
@@ -145,7 +122,8 @@ export function writeWrap(s: ConstructState, plan: WrapPlan, rank: number): void
       splices.push(...unwrapSplices(n, a.el, a.props.content));
       break;
   }
-  const link = a.do === "wrap_link" || a.do === "retarget" || a.do === "unlink";
+  const link =
+    a.do === "wrap_link" || a.do === "link_words" || a.do === "retarget" || a.do === "unlink";
   s.declare({
     op: plan.op,
     kind: link ? "link" : "control",

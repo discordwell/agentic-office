@@ -7,8 +7,10 @@ import { ownStamp, type FormatRuns } from "@agentic-office/types";
 import {
   effectiveProps,
   findStyle,
+  isLinkStyle,
   langOf,
   languageSlot,
+  linkStyle,
   readRunProps,
   textSlot,
   type LanguageSlot,
@@ -24,6 +26,10 @@ import { pickSpan } from "./replace.ts";
 import { ownBy, pendingChange, refuse, type Context, type Found, type Target } from "./targets.ts";
 
 type Shown = TextSeg | CharSeg;
+interface Span {
+  readonly from: number;
+  readonly to: number;
+}
 const MOVES = new Set<Revision["kind"]>(["moveFrom", "moveTo"]);
 
 /** The marks the format sets, true or false, as the projection names them. */
@@ -124,6 +130,7 @@ function characterStyle(
   c: Context,
   op: FormatRuns,
 ): Found<{ readonly id: string | null | undefined; readonly built: BuiltinStyle | null }> {
+  if (op.link === true) return { ok: true, value: linkStyle(c.wdoc.sheet) };
   if (op.characterStyle === undefined || op.characterStyle === null)
     return { ok: true, value: { id: op.characterStyle, built: null } };
   const found = findStyle(c.wdoc.sheet, op.characterStyle, "character");
@@ -140,12 +147,26 @@ function characterStyle(
       });
 }
 
+/**
+ * What taking a link's look off the span changes of `f`: a link's character style where a run has it, any other kept,
+ * and an underline of the runs' own.
+ */
+function unlinked(c: Context, n: Named, layout: Layout, span: Span, f: RunFormat): RunFormat {
+  const styled = layout.segments.some(
+    (s) =>
+      (s.k === "text" || s.k === "char") &&
+      s.from < span.to &&
+      s.to > span.from &&
+      isLinkStyle(c.wdoc.sheet, readRunProps(n, child(n, s.leaf.run, "w:rPr")).rStyle ?? undefined),
+  );
+  return { ...f, underline: null, ...(styled ? { characterStyle: null } : {}) };
+}
+
 /** The runs of the span whose formatting changes, each with its part of the span. */
 function changing(
   n: Named,
   layout: Layout,
-  from: number,
-  to: number,
+  { from, to }: Span,
   format: RunFormat,
   marks: Partial<Record<Mark, boolean>>,
 ): RunsPlan["runs"] {
@@ -161,6 +182,7 @@ function changing(
     const need =
       (format.clear === true && hasDirect(leaf.direct)) ||
       (format.characterStyle !== undefined && format.characterStyle !== rStyle) ||
+      (format.underline === null && leaf.direct.u !== undefined) ||
       !shows(leaf.props, marks) ||
       !holdsFace(leaf.direct, format, textSlot(segs.map((s) => (s.k === "text" ? s.text : "")).join("")));
     if (!need) continue;
@@ -220,12 +242,12 @@ function atomsIn(
   n: Named,
   p: WPara,
   layout: Layout,
-  span: { readonly from: number; readonly to: number },
+  span: Span,
   op: FormatRuns,
   format: RunFormat,
 ): { readonly runs: RunsPlan["runs"]; readonly kept: string[] } {
   const marks = declaredMarks(op);
-  const reaches = op.characterStyle === undefined && op.clear !== true;
+  const reaches = op.characterStyle === undefined && op.clear !== true && op.link === undefined;
   const runs: { run: number; from: number; to: number; whole: true }[] = [];
   const kept: string[] = [];
   const sheet = c.wdoc.sheet;
@@ -292,13 +314,16 @@ export function resolveRuns(
   if (!style.ok) return style;
   const foreign = foreignIn(c, t, layout, span.from, span.to);
   if (foreign !== null) return refuse(foreign);
-  const format = runFormatOf(op, style.value.id);
+  const asked = runFormatOf(op, style.value.id);
+  const format = op.link === false ? unlinked(c, n, layout, span, asked) : asked;
   const marks = declaredMarks(op);
   const atoms = atomsIn(c, n, p, layout, span, op, format);
-  const runs = [...changing(n, layout, span.from, span.to, format, marks), ...atoms.runs].sort(
+  const runs = [...changing(n, layout, span, format, marks), ...atoms.runs].sort(
     (a, b) => a.from - b.from,
   );
-  if (runs.length === 0) return refuse({ code: "no_change", index, why: "already_formatted" });
+  // Words may have a link's look already, or none to take off: their link still changes (set_link).
+  if (runs.length === 0 && op.link === undefined)
+    return refuse({ code: "no_change", index, why: "already_formatted" });
   if (atoms.kept.length > 0)
     notes.push({ note: "atoms_unformatted", anchor: t.anchor, atoms: atoms.kept });
   const built = style.value.built;

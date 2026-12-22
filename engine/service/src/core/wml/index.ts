@@ -7,6 +7,7 @@ export type {
   AsideEntry,
   CommentInfo,
   Counted,
+  LinkField,
   ObjectPiece,
   Piece,
   Revision,
@@ -25,6 +26,7 @@ export { ASIDE_NS, wordsDigest } from "./comments.ts";
 export { blockReader, readBlocks } from "./blocks.ts";
 export { fieldName, FieldReader } from "./fields.ts";
 export { outermost } from "./objects.ts";
+export { linkCodes, retargetedCode } from "./link-field.ts";
 export { attr, child, children, nameElements, otherForm, relTypeIs, wVal, type Named } from "./names.ts";
 export { namedPart, related } from "./stories.ts";
 export {

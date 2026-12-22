@@ -134,9 +134,13 @@ export function edgesOf(e: EdgeInput): { open: Edge; close: Edge } | RefusalReas
   return { open, close };
 }
 
-/** The match range a link's or control's text covers, by the segments its element holds. */
-export function rangeOf(w: Words, el: number): { from: number; to: number } | null {
-  const end = w.n.t.pair[el] ?? el;
+export type Wrapper = Extract<Piece, { k: "link" | "control" }>;
+
+/** The match range a link's or control's text covers, by the segments its markup holds. */
+export function rangeOf(w: Words, p: Wrapper): { from: number; to: number } | null {
+  const el = p.at;
+  const last = p.k === "link" && p.field !== undefined ? p.field.end : el;
+  const end = w.n.t.pair[last] ?? last;
   const inside = w.layout.segments.filter((s) => {
     if (!isShown(s)) return false;
     const at = s.k === "atom" ? s.first : s.leaf.el;
@@ -147,8 +151,8 @@ export function rangeOf(w: Words, el: number): { from: number; to: number } | nu
 }
 
 /** Every link and inline control of the paragraph, outermost first. */
-export function wrappersIn(pieces: readonly Piece[]): Extract<Piece, { k: "link" | "control" }>[] {
-  const out: Extract<Piece, { k: "link" | "control" }>[] = [];
+export function wrappersIn(pieces: readonly Piece[]): Wrapper[] {
+  const out: Wrapper[] = [];
   for (const p of pieces) {
     if (p.k === "link" || p.k === "control") {
       out.push(p);
@@ -159,14 +163,11 @@ export function wrappersIn(pieces: readonly Piece[]): Extract<Piece, { k: "link"
 }
 
 /** The link or control whose text is exactly the words, or null. */
-export function wrapperOf(
-  w: Words,
-  kind: "link" | "control",
-): Extract<Piece, { k: "link" | "control" }> | null {
+export function wrapperOf(w: Words, kind: "link" | "control"): Wrapper | null {
   return (
     wrappersIn(w.para.pieces).find((p) => {
       if (p.k !== kind) return false;
-      const r = rangeOf(w, p.at);
+      const r = rangeOf(w, p);
       return r !== null && r.from === w.span.from && r.to === w.span.to;
     }) ?? null
   );

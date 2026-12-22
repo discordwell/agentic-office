@@ -311,6 +311,11 @@ export interface FormatRuns {
   readonly script?: "superscript" | "subscript" | "baseline";
   /** A character style the document defines, by id or name; null removes the run's character style. */
   readonly characterStyle?: string | null;
+  /**
+   * The look of a link, beside set_link, which changes no look: true gives the words the document's Hyperlink style,
+   * Word's own added where it has none; false takes that style off them and an underline of their own.
+   */
+  readonly link?: boolean;
   /** Remove the span's direct run properties other than w:rStyle and the revision marks, before the others apply. */
   readonly clear?: boolean;
   /**
@@ -457,6 +462,11 @@ export interface InsertNote extends SpanRef {
 export interface SetLink extends SpanRef {
   readonly op: "set_link";
   readonly target: LinkTarget | null;
+  /**
+   * The words may be part of a link, or hold links or parts of them, and may stand in a pending insertion: each link
+   * they take words of keeps its address on the words left to it.
+   */
+  readonly split?: true;
 }
 /** Wraps the words in a rich-text inline content control, or with null unwraps the control whose text they are. */
 export interface SetControl extends SpanRef {

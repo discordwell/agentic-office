@@ -36,8 +36,11 @@ export interface BuiltinStyle {
   readonly tblPr?: string;
   /** Other names a person calls it by: Word's interface calls "Normal Table" "Table Normal". */
   readonly aliases?: readonly string[];
-  /** Out of the style gallery until used, as Word writes its note styles: semiHidden and unhideWhenUsed. */
-  readonly hidden?: true;
+  /**
+   * Out of the style gallery until used: true, semiHidden and unhideWhenUsed, as Word writes its note styles; "used",
+   * unhideWhenUsed alone, as it writes Hyperlink.
+   */
+  readonly hidden?: true | "used";
 }
 
 const size = (half: number): string => `<w:sz w:val="${half}"/><w:szCs w:val="${half}"/>`;
@@ -77,6 +80,7 @@ const character = (id: string, name: string, uiPriority: number, rPr: string): B
 
 const QUOTE_INDENT = '<w:ind w:left="864" w:right="864"/><w:jc w:val="center"/>';
 const SINGLE = '<w:spacing w:after="0" w:line="240" w:lineRule="auto"/>';
+const LINK_COLOR = '<w:color w:val="0563C1" w:themeColor="hyperlink"/>';
 const SUPERSCRIPT = '<w:vertAlign w:val="superscript"/>';
 const rule = (side: string): string =>
   `<w:${side} w:val="single" w:sz="4" w:space="10" w:color="auto"/>`;
@@ -177,6 +181,11 @@ export const BUILTIN_STYLES: readonly BuiltinStyle[] = [
       hidden: true,
     },
   ]),
+  // Word's look of a link, which it gives the words a person makes one.
+  {
+    ...character("Hyperlink", "Hyperlink", 99, `${LINK_COLOR}<w:u w:val="single"/>`),
+    hidden: "used",
+  },
   character("Strong", "Strong", 22, BOLD),
   character("Emphasis", "Emphasis", 20, ITALIC),
   character("SubtleEmphasis", "Subtle Emphasis", 19, ITALIC),
@@ -281,6 +290,8 @@ function familyLook(sheet: StyleSheet, s: BuiltinStyle): { pPr: string; rPr: str
     const kept = stepped ? "" : (/<w:sz [\s\S]*$/u.exec(s.rPr)?.[0] ?? "");
     return { pPr: s.pPr, rPr: `${fonts}${slant}${colour}${sz}${kept}` };
   }
+  if (s.id === "Hyperlink" && sheet.linkColor !== undefined)
+    return { pPr: s.pPr, rPr: s.rPr.replace("0563C1", sheet.linkColor) };
   const title = s.id === "Subtitle" ? own(sheet, "title") : null;
   if (title === null) return null;
   const { fonts, colour } = lookOf(chainRun(sheet, title.id), false);
@@ -345,8 +356,8 @@ export function builtinXml(
   const fallback = table && s.id === "TableNormal" && normal === null ? ' w:default="1"' : "";
   // Word lists Table Grid in its gallery and hides Normal Table until used; a paragraph style is in the style gallery.
   const shown = !table
-    ? s.hidden === true
-      ? "<w:semiHidden/><w:unhideWhenUsed/>"
+    ? s.hidden !== undefined
+      ? `${s.hidden === "used" ? "" : "<w:semiHidden/>"}<w:unhideWhenUsed/>`
       : "<w:qFormat/>"
     : s.uiPriority === 99
       ? "<w:semiHidden/><w:unhideWhenUsed/>"

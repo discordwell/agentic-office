@@ -8,6 +8,7 @@ export {
   type LatentException,
   type LatentStyles,
 } from "./latent.ts";
+export { isLinkStyle, linkStyle } from "./link-style.ts";
 export { findStyle, type StyleLookup } from "./lookup.ts";
 export {
   hasLevel,
@@ -81,6 +82,7 @@ export {
 } from "./styles.ts";
 export {
   NO_FONT_LANG,
+  readDeckTheme,
   readTheme,
   readThemeFontLang,
   resolveThemeFont,

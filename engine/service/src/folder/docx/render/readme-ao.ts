@@ -46,7 +46,7 @@ export const CELLS_AO =
   "[shaded RRGGBB] is a cell's fill; ⟨merged above⟩ joins the cell above, | | splits it if asked.";
 /**
  * An operation's words where the guide says the rest in a sentence of its own; null where a sentence said under the
- * same operation says it all: the marks line (format_runs), TAGS_AO (set_style), SPACING_AO and OWN_LOOK_AO
+ * same operation says it all: the marks line (format_runs, set_link), TAGS_AO (set_style), SPACING_AO and OWN_LOOK_AO
  * (set_paragraph), LISTS_AO (set_list), the form field and date lines wherever a line shows a control (fill_slot),
  * the section line (set_section), NOTES_AO (insert_note), and styles.md's own file properties line (set_properties),
  * which shows each property with its value where a save reads it back.
@@ -59,6 +59,7 @@ export const CAN_AO: Partial<Record<DocOp["op"], string | null>> = {
   fill_slot: null,
   set_section: null,
   insert_note: null,
+  set_link: null,
   set_properties: null,
 };
 export const TAGS_AO =

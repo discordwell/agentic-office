@@ -88,6 +88,7 @@ const SWITCHES: FolderSwitches = {
     "set_properties",
     "set_section",
     "insert_note",
+    "set_link",
   ]),
   closing: "built",
   voice: "ao",

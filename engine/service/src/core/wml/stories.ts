@@ -3,7 +3,7 @@
 import type { OpenDocument, StoryPlace } from "@agentic-office/contracts";
 import type { PartName, StoryScope } from "@agentic-office/types";
 import { mainDocumentPart, packagePart, relationshipsOf, type Relationship } from "../opc/index.ts";
-import { readNumbering, readStyles, readTheme, readThemeFontLang } from "../styles/index.ts";
+import { readDeckTheme, readNumbering, readStyles, readThemeFontLang } from "../styles/index.ts";
 import { blockReader, readBlocks, type BlockReader } from "./blocks.ts";
 import { asideEntries, readComments } from "./comments.ts";
 import { FieldReader } from "./fields.ts";
@@ -133,10 +133,14 @@ function commentStory(
 export function readStories(doc: OpenDocument): WDoc {
   const main = mainDocumentPart(doc);
   const rels = relationshipsOf(doc, main);
-  const theme = readTheme(namedPart(doc, related(rels, "theme")));
+  const theme = readDeckTheme(namedPart(doc, related(rels, "theme")));
+  const linkColor = theme?.colors.get("hlink");
   const settings = namedPart(doc, related(rels, "settings"));
   const fontLang = readThemeFontLang(settings);
-  const sheet = readStyles(namedPart(doc, related(rels, "styles")), theme, fontLang);
+  const sheet = {
+    ...readStyles(namedPart(doc, related(rels, "styles")), theme?.fonts ?? null, fontLang),
+    ...(linkColor === undefined ? {} : { linkColor }),
+  };
   const numbering = readNumbering(namedPart(doc, related(rels, "numbering")));
   const n = namedPart(doc, main);
   const stories: Story[] = [];

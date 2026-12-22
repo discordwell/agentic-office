@@ -1,15 +1,20 @@
 // The read-back's compare of the marks of the words the agent kept from the base (readback.ts), apart for its size:
-// each word with the marks of its characters, and the words of both sides paired by a longest common run.
+// each word with the marks of its characters, and the words of both sides paired by a longest common run; and of a
+// line's links, each its words and where it leads.
 import type { InlineToken, Mark } from "@agentic-office/contracts";
 import { foldMap } from "@agentic-office/contracts/fold";
+import { tokensMatchText } from "@agentic-office/contracts/marks";
 
 interface Word {
   readonly text: string;
   readonly marks: string;
 }
 
-/** A text's words, each with the marks of its characters. */
-function wordsOf(tokens: readonly InlineToken[], outer: readonly Mark[] = []): Word[] {
+/**
+ * A text's words, each with the marks of its characters. A link's underline is its style's, which a save gives and
+ * takes with the link whatever its line writes (docx/diff/links.ts asLinked), so none of its words says it.
+ */
+function wordsOf(tokens: readonly InlineToken[], linked = false): Word[] {
   const out: Word[] = [];
   let text = "";
   let marks = "";
@@ -20,7 +25,7 @@ function wordsOf(tokens: readonly InlineToken[], outer: readonly Mark[] = []): W
   for (const t of tokens) {
     if (t.t === "link") {
       flush();
-      out.push(...wordsOf(t.children, outer));
+      out.push(...wordsOf(t.children, true));
       continue;
     }
     if (t.t !== "text") {
@@ -33,11 +38,46 @@ function wordsOf(tokens: readonly InlineToken[], outer: readonly Mark[] = []): W
         continue;
       }
       text += ch;
-      marks = [...new Set([...outer, ...t.marks])].sort().join(",");
+      marks = t.marks
+        .filter((m) => !linked || m !== "u")
+        .sort()
+        .join(",");
     }
   }
   flush();
   return out;
+}
+
+/** A text's links in order, each its target and its words; two beside each other to one place are one. */
+function linksOf(
+  tokens: readonly InlineToken[],
+): { readonly target: string; readonly words: string }[] {
+  const out: { target: string; words: string }[] = [];
+  let last = "";
+  for (const t of tokens) {
+    if (t.t === "text" && t.text === "") continue;
+    const before = last === "" ? undefined : out.at(-1);
+    last = t.t === "link" ? t.target : "";
+    if (t.t !== "link") continue;
+    const words = foldMap(tokensMatchText(t.children)).folded;
+    if (before?.target === t.target) before.words += words;
+    else out.push({ target: t.target, words });
+  }
+  return out.filter((l) => l.words !== "");
+}
+
+/** The first link that does not read as the agent wrote it, or null. */
+export function linkDiffers(
+  wrote: readonly InlineToken[],
+  now: readonly InlineToken[],
+): string | null {
+  const [a, r] = [linksOf(wrote), linksOf(now)];
+  for (let i = 0; i < Math.max(a.length, r.length); i++) {
+    const [x, y] = [a[i], r[i]];
+    if (x?.target !== y?.target || x?.words !== y?.words)
+      return `the link on "${(x ?? y)?.words ?? ""}"`;
+  }
+  return null;
 }
 
 /** The lengths of the longest common runs of a[i..] and b[j..], by word text. */

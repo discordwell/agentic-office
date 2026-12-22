@@ -171,7 +171,8 @@ export const RPR_ORDER: readonly string[] = [
 export interface RunFormat {
   readonly bold?: boolean;
   readonly italic?: boolean;
-  readonly underline?: boolean;
+  /** null takes the run's own underline off, so its styles' shows. */
+  readonly underline?: boolean | null;
   readonly strike?: boolean;
   readonly script?: "superscript" | "subscript" | "baseline";
   readonly characterStyle?: string | null;
@@ -223,7 +224,7 @@ function markElements(w: ReturnType<typeof wAt>, f: RunFormat): Map<string, stri
     ...toggle("strike", f.strike),
     ...(f.underline === undefined
       ? []
-      : [["w:u", val("u", f.underline ? "single" : "none")] as [string, string]]),
+      : [["w:u", f.underline === null ? null : val("u", f.underline ? "single" : "none")] as const]),
     ...(f.script === undefined
       ? []
       : [["w:vertAlign", val("vertAlign", f.script)] as [string, string]]),

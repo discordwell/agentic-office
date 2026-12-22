@@ -55,6 +55,7 @@ export {
   storedPages,
   type FileProperty,
 } from "./properties.ts";
+export { withoutLostLinks } from "./link-rels.ts";
 export type { Relationship } from "./relationships.ts";
 export { replaceParts, withoutParts } from "./replace.ts";
 export type { XmlRead } from "./xml-part.ts";

@@ -59,6 +59,8 @@ export interface BlockContext {
   readonly equations: (anchor: AnchorId) => readonly (readonly EquationPart[] | null)[];
   /** New words carry the marks the line gives them (FolderSwitches.newWordMarks). */
   readonly typedMarks: boolean;
+  /** Every address a link of the document leads to (links.ts linkTargets). */
+  readonly targets: ReadonlySet<string>;
   /** A block's faces where the folder shows them (render/faces.ts). */
   readonly faces?: (anchor: AnchorId) => LineFaces | undefined;
   /** What the save's words on the table's line give each cell's paragraph, one it adds too (looks.ts cellsLook). */
@@ -231,6 +233,7 @@ function faceText(
     controls: ctx.controls(a),
     equations: ctx.equations(a),
     typedMarks: ctx.typedMarks,
+    targets: ctx.targets,
   });
   return { text, print: printFace(own, style) };
 }

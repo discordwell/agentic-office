@@ -21,7 +21,7 @@ function clashes(a: WrapPlan, b: ConstructPlan): boolean {
   if (b.k === "wrap") {
     if (b.words.target.anchor !== anchor || !meets(span, b.words.span)) return false;
     const nested = holds(span, b.words.span) || holds(b.words.span, span);
-    const links = a.action.do === "wrap_link" && b.action.do === "wrap_link";
+    const links = [a, b].every((p) => ["wrap_link", "link_words"].includes(p.action.do));
     return !nested || links || (rewraps(a) && rewraps(b));
   }
   if (!rewraps(a)) return false;

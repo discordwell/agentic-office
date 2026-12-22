@@ -24,7 +24,6 @@ import {
 import { escapeAttribute } from "../xml/index.ts";
 import type { ConstructState, NotesWork } from "./host.ts";
 import type { NotePlan } from "./note.ts";
-import { placeAt } from "./write-wrap.ts";
 import { hyperlinkStyle, linkedRuns } from "./write-runs.ts";
 import { markupAt, REL_NS, styledProps, W_NS, type Markup } from "./xml.ts";
 
@@ -105,7 +104,7 @@ export function writeNote(s: ConstructState, plan: NotePlan): void {
   const ref = joins
     ? run
     : `${openRevision(m.w, "ins", ids, ctx.stamp)}${run}${closeRevision(m.w, "ins")}`;
-  placeAt(s, body, plan.at, ref, REFERENCE_RANK + plan.index);
+  s.place(body, plan.at, ref, REFERENCE_RANK + plan.index);
   const notesN = work.exists ? s.host.part(work.part).n : null;
   const nm = notesN === null ? freshMarkup() : markupAt(notesN, notesN.t.root);
   work.xml.push(noteXml(s, plan, work, id, nm));

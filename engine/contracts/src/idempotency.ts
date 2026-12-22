@@ -130,6 +130,7 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
       : [[op.color, op.highlight, op.font, op.size].map((x) => (x === undefined ? "keep" : x))]),
     ...(op.language === undefined ? [] : [["language", op.language]]),
     ...(op.mark === true ? ["mark"] : []),
+    ...(op.link === undefined ? [] : [["link", op.link]]),
   ],
   fill_slot: (op) => [
     op.op,
@@ -140,7 +141,11 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
     op.blocks?.map(block) ?? null,
   ],
   insert_note: (op) => [...span(op), op.kind, op.blocks.map(block)],
-  set_link: (op) => [...span(op), op.target === null ? null : target(op.target)],
+  set_link: (op) => [
+    ...span(op),
+    op.target === null ? null : target(op.target),
+    ...(op.split === true ? ["split"] : []),
+  ],
   set_control: (op) => [
     ...span(op),
     op.control === null ? null : [op.control.tag, op.control.title ?? null],

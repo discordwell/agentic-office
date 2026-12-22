@@ -1,13 +1,15 @@
-// Marks and links moved on words the agent kept: each stretch of kept characters whose marks changed alike is one
-// format_runs, and whose link changed one set_link, named by its words in the text the text batch leaves, since
-// format operations go in the batch after it. An operation the paired arm cannot send is not_expressible, and
-// its words go back to the base's marks in the line to write.
+// Marks moved on words the agent kept: each stretch of kept characters whose marks changed alike is one format_runs,
+// named by its words in the text the text batch leaves, since format operations go in the batch after it. Words made a
+// link take a link's look and words that lose theirs lose it (FormatRuns.link); the link itself is links.ts'. An
+// operation the paired arm cannot send is not_expressible, and its words go back to the base's marks in the line to
+// write.
 import type { InlineToken, Mark } from "@agentic-office/contracts";
-import { foldMap } from "@agentic-office/contracts/fold";
 import { FACED } from "@agentic-office/contracts/marks";
 import type { AnchorId, DocOp, FormatRuns, MarkSpan } from "@agentic-office/types";
 import { faceChange, type FaceFields } from "./face-change.ts";
+import { asLinked } from "./links.ts";
 import { formatRefusal, linkRefusal, type Refusal } from "./problems.ts";
+import { spanAt } from "./span-at.ts";
 import { textOf, unitsOf, type Unit } from "./units.ts";
 
 /** A kept character: its place in the text after the change, as the base had it and as the agent left it. */
@@ -30,8 +32,10 @@ export interface SpanOps {
 interface Delta {
   readonly add: readonly Mark[];
   readonly remove: readonly Mark[];
-  /** undefined: the link did not change. */
+  /** undefined: the link did not change, or a save writes it (links.ts). */
   readonly link: string | null | undefined;
+  /** A link's look given or taken off; absent where neither. */
+  readonly look?: boolean;
   /** The face fields that changed (faces.ts); absent when none did. */
   readonly face?: FaceFields;
 }
@@ -45,20 +49,25 @@ const NAMES: Readonly<Record<Mark, string>> = {
   sub: "subscript",
 };
 
-function deltaOf(k: Kept): Delta | null {
+function deltaOf(kept: Kept, linked: boolean): Delta | null {
+  const k = linked ? { ...kept, now: asLinked(kept.now, kept.base) } : kept;
   // A tab carries a face and its underline; its link is that of the words around it. A field carries a face only,
   // which all its runs take (core ops/format-runs.ts).
   const atom = k.base.kind === "atom" && FACED.has(k.base.atom ?? "control");
   if (k.base.kind !== "text" && k.base.kind !== "tab" && !atom) return null;
   const face = faceChange(k.base.look, k.now.look);
   if (atom) return face === null ? null : { add: [], remove: [], link: undefined, face };
-  const faced = face === null ? {} : { face };
+  const [was, now] = [k.base.link, k.now.link];
+  const look = linked && (was === null) !== (now === null) ? { look: now !== null } : {};
+  const faced = { ...look, ...(face === null ? {} : { face }) };
   if (k.fresh === true)
-    return face === null ? null : { add: [], remove: [], link: undefined, ...faced };
+    return Object.keys(faced).length === 0
+      ? null
+      : { add: [], remove: [], link: undefined, ...faced };
   const add = k.now.marks.filter((m) => !k.base.marks.includes(m));
   const remove = k.base.marks.filter((m) => !k.now.marks.includes(m));
-  const link = k.now.link === k.base.link ? undefined : k.now.link;
-  return add.length === 0 && remove.length === 0 && link === undefined && face === null
+  const link = linked || now === was ? undefined : now;
+  return add.length + remove.length + Object.keys(faced).length === 0 && link === undefined
     ? null
     : { add, remove, link, ...faced };
 }
@@ -72,17 +81,17 @@ interface Span {
   readonly kept: readonly Kept[];
 }
 
-function spansOf(kept: readonly Kept[]): Span[] {
+function spansOf(kept: readonly Kept[], linked: boolean): Span[] {
   const out: Span[] = [];
   let i = 0;
   while (i < kept.length) {
     const first = kept[i] as Kept;
-    const d = deltaOf(first);
+    const d = deltaOf(first, linked);
     let j = i + 1;
     while (
       j < kept.length &&
       (kept[j]?.at ?? 0) === (kept[j - 1]?.at ?? 0) + 1 &&
-      keyOf(deltaOf(kept[j] as Kept)) === keyOf(d)
+      keyOf(deltaOf(kept[j] as Kept, linked)) === keyOf(d)
     )
       j++;
     if (d !== null)
@@ -95,37 +104,6 @@ function spansOf(kept: readonly Kept[]): Span[] {
     i = j;
   }
   return out;
-}
-
-/** The 1-based occurrence of the words at `from` among their matches in `text`, folded; absent when they occur once. */
-function occurrence(text: string, words: string, from: number): { occurrence?: number } {
-  const hay = foldMap(text).folded;
-  const needle = foldMap(words).folded;
-  let n = 0;
-  let mine = 1;
-  for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + 1)) {
-    n++;
-    if (at < from) mine = n + 1;
-  }
-  return n > 1 ? { occurrence: Math.min(mine, n) } : {};
-}
-
-/**
- * Where a format names its words, `from` its offset in the text: the span's own characters exactly where it starts or
- * ends with a space or holds only spaces, so the spaces inside a marked span get the mark with its words.
- */
-function spanAt(
-  anchor: AnchorId,
-  text: string,
-  raw: string,
-  from: number,
-): Pick<FormatRuns, "anchor" | "expect" | "occurrence" | "exact"> {
-  const words = raw.trim();
-  if (words === raw) return { anchor, expect: words, ...occurrence(text, words, from) };
-  const hits: number[] = [];
-  for (let at = text.indexOf(raw); at >= 0; at = text.indexOf(raw, at + 1)) hits.push(at);
-  const mine = hits.indexOf(from) + 1;
-  return { anchor, expect: raw, exact: true, ...(hits.length > 1 ? { occurrence: mine } : {}) };
 }
 
 /** Marks written as **, * and ~~: their delimiters never open or close on a space (marks/render.ts). */
@@ -177,7 +155,7 @@ function runFields(d: Delta): Partial<FormatRuns> {
   if (d.add.includes("sup")) out["script"] = "superscript";
   else if (d.add.includes("sub")) out["script"] = "subscript";
   else if (d.remove.includes("sup") || d.remove.includes("sub")) out["script"] = "baseline";
-  return { ...out, ...d.face };
+  return { ...out, ...d.face, ...(d.look === undefined ? {} : { link: d.look }) };
 }
 
 function markWords(d: Delta): string {
@@ -197,11 +175,6 @@ function linkWords(words: string, d: Delta, base: string | null): string {
     : `The link on "${words}" was changed.`;
 }
 
-function target(link: string | null): Extract<DocOp, { op: "set_link" }>["target"] {
-  if (link === null) return null;
-  return link.startsWith("#") ? { bookmark: link.slice(1) } : { url: link };
-}
-
 export function spanOps(
   anchor: AnchorId,
   after: readonly Unit[],
@@ -213,14 +186,19 @@ export function spanOps(
   const refused: Refusal[] = [];
   const revert: { slot: number; to: Partial<Unit> }[] = [];
   const byAt = new Map(kept.map((k) => [k.at, k] as const));
-  for (const s of spansOf(kept.map((k) => asWritten(after, byAt, k)))) {
+  const linked = expressible.has("set_link") && expressible.has("format_runs");
+  for (const s of spansOf(
+    kept.map((k) => asWritten(after, byAt, k)),
+    linked,
+  )) {
     const raw = textOf(after.slice(s.from, s.to));
     const at = spanAt(anchor, text, raw, textOf(after.slice(0, s.from)).length);
-    const words = at.expect ?? raw;
+    const words = at.expect;
     const back = (to: (u: Unit) => Partial<Unit>): void => {
       for (const k of s.kept) revert.push({ slot: k.slot, to: to(k.base) });
     };
-    if (s.delta.add.length + s.delta.remove.length > 0 || s.delta.face !== undefined) {
+    const { add, remove, face, look, link } = s.delta;
+    if (add.length + remove.length > 0 || face !== undefined || look !== undefined) {
       if (expressible.has("format_runs"))
         ops.push({ op: "format_runs", ...at, ...runFields(s.delta) });
       else {
@@ -228,21 +206,9 @@ export function spanOps(
         back((u) => ({ marks: u.marks, ...(u.look === undefined ? {} : { look: u.look }) }));
       }
     }
-    if (s.delta.link !== undefined) {
-      const was = s.kept[0]?.base.link ?? null;
-      if (expressible.has("set_link"))
-        ops.push({
-          op: "set_link",
-          anchor: at.anchor,
-          expect: words,
-          ...(at.occurrence === undefined ? {} : { occurrence: at.occurrence }),
-          ...(at.exact === true ? { exact: true } : {}),
-          target: target(s.delta.link),
-        });
-      else {
-        refused.push(linkRefusal(linkWords(words, s.delta, was)));
-        back((u) => ({ link: u.link }));
-      }
+    if (link !== undefined) {
+      refused.push(linkRefusal(linkWords(words, s.delta, s.kept[0]?.base.link ?? null)));
+      back((u) => ({ link: u.link }));
     }
   }
   return { ops, refused, revert };

@@ -43,6 +43,8 @@ export interface StyleSheet {
   /** The theme part's fonts, or null when the package has none. */
   readonly theme: ThemeFontScheme | null;
   readonly fontLang: ThemeFontLang;
+  /** The theme's colour of a link, six hex digits; absent when the package has no theme that gives one. */
+  readonly linkColor?: string;
 }
 
 export const EMPTY_SHEET: StyleSheet = {

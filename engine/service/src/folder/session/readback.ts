@@ -28,7 +28,7 @@ import { tokensMatchText } from "@agentic-office/contracts/marks";
 import { END_LINE } from "../docx/parse/line.ts";
 import { clauseNumber } from "../../core/styles/typed-numbers.ts";
 import type { DecidedText } from "./decided.ts";
-import { keptMarks } from "./kept-marks.ts";
+import { keptMarks, linkDiffers } from "./kept-marks.ts";
 import { coreFault, problem } from "./problems.ts";
 import { KIND, readFault } from "./read-faults.ts";
 import {
@@ -200,7 +200,9 @@ function differs(
     return `a ${now.kind} line where the folder has a ${wrote.kind} line`;
   if (wrote.kind === "fixed" && now.kind === "fixed") return fixedDiffers(wrote, now, was);
   if (wrote.kind === "row" && now.kind === "row")
-    return cellsOf(wrote, notes.wrote) === cellsOf(now, notes.now) ? null : "the row's cells";
+    return cellsOf(wrote, notes.wrote) === cellsOf(now, notes.now)
+      ? linkDiffers(wrote.cells.flat(2), now.cells.flat(2))
+      : "the row's cells";
   if (wrote.kind !== "block" || now.kind !== "block") return null;
   // Own look words are the format's to check, on either side (looks.ts). A new line takes the look of the block it
   // copies, hand-set formatting too.
@@ -211,6 +213,8 @@ function differs(
   const tag = tagDiffers({ ...wrote, meta: own }, seen, style);
   if (tag !== null) return tag;
   if (plain(wrote.text, notes.wrote) !== plain(now.text, notes.now)) return "the text";
+  const link = linkDiffers(wrote.text, now.text);
+  if (link !== null) return link;
   return keptMarks(
     was?.kind === "block" ? was.text : null,
     wrote.text,

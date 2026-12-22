@@ -19,6 +19,8 @@ import type { RevisionIds } from "../revisions/write/index.ts";
 import type { RunWork } from "../revisions/write/runs.ts";
 import type { Named, NotePartKind, WDoc } from "../wml/index.ts";
 import type { XmlSplice } from "../xml/index.ts";
+import type { Edge } from "./edges.ts";
+import type { LinkWork } from "./write-link.ts";
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] extends readonly (infer E)[] ? E[] : T[K] };
 
@@ -60,6 +62,8 @@ export class ConstructState {
   /** By part: markup placed at a source offset, ranked as run inserts are. */
   readonly offsets: Map<PartName, { offset: number; xml: string; rank: number }[]> = new Map();
   readonly notes: Map<"fn" | "en", NotesWork> = new Map();
+  /** By paragraph: the links the batch puts on its words and takes words of (write-link.ts). */
+  readonly links: Map<string, LinkWork> = new Map();
   readonly registry: PartRegistry[] = [];
   readonly fresh: PartText[] = [];
   /** By part: the splices of the file's property parts (write-properties.ts), each part written once. */
@@ -89,6 +93,17 @@ export class ConstructState {
     const byRun = this.runs.get(part) ?? new Map<number, RankedInsert[]>();
     this.runs.set(part, byRun);
     byRun.set(run, [...(byRun.get(run) ?? []), { insert, rank }]);
+  }
+
+  /** Places markup at an edge: in its run's work, or as a splice at its offset. `rank` orders inserts at one place. */
+  place(part: PartName, edge: Edge, xml: string, rank: number): void {
+    if (edge.k === "run")
+      this.insertInRun(part, edge.run, { at: edge.at, side: edge.side, xml }, rank);
+    else {
+      const list = this.offsets.get(part) ?? [];
+      list.push({ offset: edge.offset, xml, rank });
+      this.offsets.set(part, list);
+    }
   }
 
   /** A relationship from `source`, with its id chosen now so markup can name it. */

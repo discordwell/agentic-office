@@ -27,6 +27,8 @@ const append = (f: OpenField, text: string): void => {
 
 export class FieldReader {
   private open: OpenField | null = null;
+  /** The run of the outermost field's separate marker, of the open field or the one that ended last; -1 for none. */
+  separate = -1;
 
   /** True while a field is open: its pieces go to sink(), not to the paragraph. */
   get active(): boolean {
@@ -62,9 +64,10 @@ export class FieldReader {
   ): Piece | null {
     const f = this.open;
     if (event === "begin") {
-      if (f === null)
+      if (f === null) {
+        this.separate = -1;
         this.open = { codes: [""], phase: "instr", result: [], at: run, revs, inner: [], box };
-      else {
+      } else {
         if (inCode(f)) f.codes.push("");
         f.inner.push("instr");
       }
@@ -73,7 +76,10 @@ export class FieldReader {
     if (f === null) return null;
     if (event === "separate") {
       if (f.inner.length > 0) f.inner[f.inner.length - 1] = "result";
-      else f.phase = "result";
+      else {
+        f.phase = "result";
+        this.separate = run;
+      }
       return null;
     }
     if (f.inner.length > 0) {

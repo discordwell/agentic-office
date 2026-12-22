@@ -241,6 +241,7 @@ export const SetLinkSchema: Schema<SetLink> = z.strictObject({
   op: z.literal("set_link"),
   ...span,
   target: z.union([LinkTargetSchema, z.null()]),
+  split: opt(z.literal(true)),
 });
 export const SetControlSchema: Schema<SetControl> = z.strictObject({
   op: z.literal("set_control"),
@@ -333,6 +334,7 @@ export const FormatRunsSchema: Schema<FormatRuns> = z.strictObject({
   strike: opt(z.boolean()),
   script: opt(ScriptSchema),
   characterStyle: opt(z.string().min(1).nullable()),
+  link: opt(z.boolean()),
   clear: opt(z.boolean()),
   color: opt(
     z

@@ -17,6 +17,7 @@ import {
 } from "../styles/index.ts";
 import { controlProps } from "./controls.ts";
 import { FieldReader } from "./fields.ts";
+import { linkOfField } from "./link-field.ts";
 import type { Counted, ObjectPiece, Piece, Revision, ShapeProblem, WBlock } from "./model.ts";
 import { attr, child, children, text, toggleOn, type Named } from "./names.ts";
 import { objectFacts } from "./objects.ts";
@@ -172,8 +173,9 @@ export class InlineReader {
     const n = this.ctx.n;
     const rid = attr(n, c, "r", "id");
     const anchor = attr(n, c, "w", "anchor");
-    const target =
-      rid !== undefined ? (this.ctx.rels.get(rid) ?? "") : anchor !== undefined ? `#${anchor}` : "";
+    // A w:hyperlink with both leads to a place in the file or page its relationship names (17.16.22).
+    const place = anchor === undefined ? "" : `#${anchor}`;
+    const target = `${rid === undefined ? "" : (this.ctx.rels.get(rid) ?? "")}${place}`;
     const kids = this.wrapped(c, () => this.content(c));
     this.target.push({ k: "link", at: c, target, children: kids });
   }
@@ -181,7 +183,7 @@ export class InlineReader {
   private simpleField(c: number): void {
     const instr = attr(this.ctx.n, c, "w", "instr") ?? "";
     const result = this.wrapped(c, () => this.content(c));
-    this.target.push({
+    const field = {
       k: "field",
       construct: "field.simple",
       instr: instr.trim(),
@@ -189,7 +191,8 @@ export class InlineReader {
       at: c,
       end: c,
       revs: [...this.revs],
-    });
+    } as const;
+    this.target.push(linkOfField(this.ctx.n, field, c) ?? field);
   }
 
   private control(c: number): void {
@@ -356,7 +359,7 @@ export class InlineReader {
       if (done !== null) {
         this.target = this.fieldOuter ?? this.pieces;
         this.fieldOuter = null;
-        this.target.push(done);
+        this.target.push(linkOfField(this.ctx.n, done, fields.separate) ?? done);
       }
     }
   }

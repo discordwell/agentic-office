@@ -10,7 +10,7 @@ import type { PartName, StoryScope } from "@agentic-office/types";
 import { relationshipsOf } from "../opc/index.ts";
 import { viewOf } from "../projection/view.ts";
 import { attributesOf, decodeAttribute, TOKEN } from "../xml/index.ts";
-import type { Named } from "../wml/index.ts";
+import { linkCodes, type Named } from "../wml/index.ts";
 import { attr, children, text } from "../wml/names.ts";
 import { followingReferences } from "../wml/sections.ts";
 
@@ -47,7 +47,10 @@ const SKIPPED = new Set(["w:proofErr"]);
  * of one author and date, the second under a new id, as Word writes it (comments/place.ts), and the halves are one.
  */
 const NAMED = new Set(["w:ins", "w:del"]);
-/** Links and inline controls, which honesty compares apart (constructs.ts): their tags read as nothing. */
+/**
+ * Links and inline controls, which honesty compares apart (constructs.ts): their tags read as nothing, the codes of a
+ * link's field too.
+ */
 const APART = new Set(["w:hyperlink", "w:sdt", "w:sdtContent"]);
 const APART_PROPS = new Set(["w:sdtPr", "w:sdtEndPr"]);
 const MARKS = new Set(["w:commentRangeStart", "w:commentRangeEnd", "w:commentReference"]);
@@ -178,9 +181,14 @@ function inline(n: Named, p: number, fresh: ReadonlySet<string>, apart: boolean)
     if (last !== undefined && last.key === key) last.body += body;
     else items.push({ key, body });
   };
+  const codes = apart ? linkCodes(n, p) : null;
   const walk = (el: number, context: string): void => {
     for (const c of children(n, el)) {
       const name = n.name[c] ?? "";
+      if (codes?.has(c) === true) {
+        if (name === "w:fldSimple") walk(c, context);
+        continue;
+      }
       if (name === "w:pPr" || name === "w:rPr" || SKIPPED.has(name) || freshMark(n, c, fresh))
         continue;
       if (apart && APART_PROPS.has(name)) continue;

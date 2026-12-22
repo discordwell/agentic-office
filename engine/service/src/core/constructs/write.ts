@@ -17,6 +17,7 @@ import { writeBox } from "./write-box.ts";
 import { writeCheck } from "./write-check.ts";
 import { writeEquation } from "./write-equation.ts";
 import { writeFill } from "./write-fill.ts";
+import { finishLinks } from "./write-link.ts";
 import { finishNotes, writeNote } from "./write-notes.ts";
 import { finishProperties, writeProperties } from "./write-properties.ts";
 import { writeWrap } from "./write-wrap.ts";
@@ -67,6 +68,7 @@ export function writeConstructs(
     else entries.push(plan);
     perOp.set(plan.op, host.ids.keys.slice(before));
   }
+  finishLinks(s);
   finishRuns(s);
   finishNotes(s);
   finishProperties(s);

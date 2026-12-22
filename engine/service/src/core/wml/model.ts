@@ -67,6 +67,15 @@ export interface InnerText {
   readonly revs: readonly Revision[];
 }
 
+/** A HYPERLINK field shown as the link it is (link-field.ts): its code, and the runs that hold its codes. */
+export interface LinkField {
+  readonly instr: string;
+  /** The run of its separate marker, which ends the codes before its words; a w:fldSimple's own token. */
+  readonly last: number;
+  /** The run of its end marker; a w:fldSimple's own token. */
+  readonly end: number;
+}
+
 export type Piece =
   | (Leaf & { readonly k: "text"; readonly text: string })
   | (Leaf & { readonly k: "tab" })
@@ -88,9 +97,11 @@ export type Piece =
   | {
       readonly k: "link";
       readonly at: number;
-      /** The relationship's target, or "#" and the bookmark's name. */
+      /** The relationship's target, with "#" and the place in it the link names; or "#" and the bookmark's name. */
       readonly target: string;
       readonly children: readonly Piece[];
+      /** A HYPERLINK field's, `at` its w:fldSimple or the run of its begin marker; absent for a w:hyperlink. */
+      readonly field?: LinkField;
     }
   | {
       readonly k: "control";

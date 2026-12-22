@@ -2,7 +2,6 @@
 // package, as a revision's is, so no bookmark of any part shares it. No revision records it, as in Word.
 import type { BookmarkPlan } from "./bookmarks.ts";
 import type { ConstructState } from "./host.ts";
-import { placeAt } from "./write-wrap.ts";
 import { markupAt } from "./xml.ts";
 
 export function writeBookmark(s: ConstructState, plan: BookmarkPlan, rank: number): void {
@@ -19,8 +18,8 @@ export function writeBookmark(s: ConstructState, plan: BookmarkPlan, rank: numbe
     ],
     true,
   );
-  placeAt(s, part, plan.open, start, rank);
-  placeAt(s, part, plan.close, m.tag("bookmarkEnd", [["w:id", id]], true), -rank);
+  s.place(part, plan.open, start, rank);
+  s.place(part, plan.close, m.tag("bookmarkEnd", [["w:id", id]], true), -rank);
   s.declare({
     op: plan.op,
     kind: "bookmark",

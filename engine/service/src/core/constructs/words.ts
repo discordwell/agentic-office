@@ -60,7 +60,7 @@ export function resolveWords(c: Context, op: SpanRef, index: number, path: strin
   const laid = layoutAt(c, t, para.value);
   if (!laid.ok) return laid;
   const { n, layout } = laid.value;
-  if (op.expect.trim() === "")
+  if (op.exact === true ? op.expect === "" : op.expect.trim() === "")
     return refuse(issue(`${path}.expect`, "empty", "the words in that block, copied from a read"));
   const picked = pickSpan(op, index, t, layout.text);
   if (!picked.ok) return picked;

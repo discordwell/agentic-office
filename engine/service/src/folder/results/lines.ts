@@ -21,6 +21,7 @@ import type {
   CommentOp,
   DocOp,
   FormatOp,
+  FormatRuns,
   InsertNote,
   NewBlock,
   NewStory,
@@ -198,6 +199,8 @@ function asCells(base: FolderBase, op: DocOp): string {
   return same(op.font, own.font) && same(op.size, own.size) ? ", as the cells around it" : "";
 }
 
+const NOT_TRACKED = "not tracked: Word records no change of a link";
+
 type Worded = Exclude<FormatOp, SetParagraph> | CommentOp | SetLink;
 const WORDED: ReadonlySet<DocOp["op"]> = new Set([
   "set_style",
@@ -235,7 +238,9 @@ function opWords(op: DocOp, receipt: Applied | undefined, style?: string): strin
   if (op.op === "set_properties") return propertiesWords(op);
   if (op.op === "set_section") return sectionWords(op);
   if (op.op === "insert_note") return noteWords(op);
-  return WORDED.has(op.op) ? wordsOf(op as Worded) : op.op;
+  // Word tracks no link and no address: rejecting the changes leaves it as written.
+  const left = op.op === "set_link" && receipt?.mode === "tracked" ? ` (${NOT_TRACKED})` : "";
+  return WORDED.has(op.op) ? `${wordsOf(op as Worded)}${left}` : op.op;
 }
 
 /** A new note as its receipt line says it: its kind, the words its mark follows, and its words. */
@@ -265,6 +270,17 @@ function madeWords(op: DocOp): string {
   );
   return `made ${[...set, ...(op.script === undefined ? [] : [op.script]), ...faceSaid(op)].join(", ")}`;
 }
+
+const LINK_ONLY: ReadonlySet<string> = new Set([
+  "op",
+  "anchor",
+  "expect",
+  "occurrence",
+  "exact",
+  "link",
+]);
+/** Whether a run format changes a look beside a link's own. */
+const looksOf = (op: FormatRuns): boolean => Object.keys(op).some((k) => !LINK_ONLY.has(k));
 
 function wordsOf(op: Worded): string {
   if (isCommentOp(op)) return commentWords(op);
@@ -594,7 +610,9 @@ function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLine[] {
       const table = tableLookWords(f.base, c, f.asked(k).map((a) => a.receipt));
       if (table !== null)
         return [{ k: "op", at: c.at, anchor: c.anchor, words: table, landed: null }];
-      return c.ops.map((op, i) => {
+      return c.ops.flatMap((op, i): ChangeLine[] => {
+        // A link's look comes and goes with it, and its set_link says it.
+        if (op.op === "format_runs" && op.link !== undefined && !looksOf(op)) return [];
         const asked = f.asked(k)[i];
         const now = decidedLines(asked?.receipt, f.after, asked?.asked.anchors).map((l) =>
           l.anchor === c.anchor ? l.now : `{${l.anchor}} ${l.now}`,
@@ -604,14 +622,16 @@ function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLine[] {
           op.op === "review_revisions" && asked !== undefined ? landedOf([asked]) : null;
         const styled = styledWords(f.base, c, op);
         if (styled !== null)
-          return { k: "op", at: c.at, anchor: null, words: styled, landed: null };
-        return {
-          k: "op",
-          at: c.at,
-          anchor: "anchor" in op ? op.anchor : c.anchor,
-          words: `${opWords(op, asked?.receipt, c.style)}${asCells(f.base, op)}${now.map((l) => ` · now: ${l}`).join("")}`,
-          landed: landed !== null && landed.deleted + landed.inserted > 0 ? landed : null,
-        };
+          return [{ k: "op", at: c.at, anchor: null, words: styled, landed: null }];
+        return [
+          {
+            k: "op",
+            at: c.at,
+            anchor: "anchor" in op ? op.anchor : c.anchor,
+            words: `${opWords(op, asked?.receipt, c.style)}${asCells(f.base, op)}${now.map((l) => ` · now: ${l}`).join("")}`,
+            landed: landed !== null && landed.deleted + landed.inserted > 0 ? landed : null,
+          },
+        ];
       });
     }
     case "moved":

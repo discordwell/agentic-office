@@ -16,6 +16,7 @@ import { child, children, type Named } from "../../wml/index.ts";
 import { elementRange, tagName, TOKEN, tokenText, type XmlSplice } from "../../xml/index.ts";
 import { breakMarkup, firstHalf, halvesOf, parentAt } from "./breaks.ts";
 import type { RevisionIds } from "./ids.ts";
+import { besideLink, dropEmptiedFields, plainTexts } from "./link-words.ts";
 import {
   atomRuns,
   deletedEquation,
@@ -74,9 +75,12 @@ function placeAt(e: ParagraphEdit, p: number): Placement {
   if (inside !== undefined) return inRun(e, inside, p, "after");
   const left = segs.filter((s): s is Shown => shown(s) && s.to === p).at(-1);
   const right = segs.find((s): s is Shown => shown(s) && s.from === p);
-  if (left !== undefined && foreign(left.leaf.revs, e.own) === null)
+  const edge = besideLink(e, p, left, right);
+  if (edge !== null && "offset" in edge) return { k: "offset", offset: edge.offset };
+  const at = (side: "left" | "right"): boolean => edge === null || edge.in === side;
+  if (left !== undefined && at("left") && foreign(left.leaf.revs, e.own) === null)
     return inRun(e, left, p, "after");
-  if (right !== undefined && foreign(right.leaf.revs, e.own) === null)
+  if (right !== undefined && at("right") && foreign(right.leaf.revs, e.own) === null)
     return inRun(e, right, p, "before");
   // Text of one insertion of theirs on both sides: the new text goes inside it, and outsideForeign splits it there.
   const theirs = (s: Shown | undefined): Revision | null =>
@@ -351,9 +355,9 @@ function emptiedOwn(e: ParagraphEdit, rewritten: ReadonlyMap<number, string>): n
   return [...out];
 }
 
-/** The run of the text nearest to p, for the formatting of new text placed among atoms. */
+/** The run of the text nearest to p in no link, for the formatting of new text placed among atoms or beside a link. */
 function nearestTextRun(e: ParagraphEdit, p: number): number | undefined {
-  const texts = e.layout.segments.filter((s): s is TextSeg => s.k === "text");
+  const texts = plainTexts(e);
   const before = texts.filter((s) => s.to <= p).at(-1);
   return (before ?? texts.find((s) => s.from >= p))?.leaf.run;
 }
@@ -370,6 +374,8 @@ export function paragraphSplices(
   const plan: Plan = { works: new Map(), offsets: [], breaks: { total, written: 0 } };
   if (total > 0) plan.offsets.push(firstHalf(e.n, e.para.at, w, ids, stamp));
   for (const r of e.regions) planRegion(e, w, r, plan, ids, stamp);
+  const work = (run: number): RunWork => workFor(e, plan, run);
+  dropEmptiedFields(e, e.regions, plan.works, plan.offsets, work, ids, stamp);
   const segs = new Map<number, Shown>();
   for (const s of e.layout.segments) if (shown(s)) segs.set(s.leaf.el, s);
   const rewritten = new Map<number, string>();

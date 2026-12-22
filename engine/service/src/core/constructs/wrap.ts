@@ -7,6 +7,14 @@ import { ownBy, refuse, found, type Context, type Found } from "../ops/targets.t
 import type { ControlProps } from "../wml/index.ts";
 import { edgesOf, rangeOf, wrapperOf, wrappersIn, type Edge } from "./edges.ts";
 import { bookmarkNames, nearest } from "./bookmarks.ts";
+import {
+  linksOver,
+  restOf,
+  tagsAround,
+  targetText,
+  type LinkPiece,
+  type LinkTag,
+} from "./link-tags.ts";
 import { issue, resolveWords, type Words } from "./words.ts";
 
 export type WrapAction =
@@ -23,8 +31,16 @@ export type WrapAction =
       readonly tag: string;
       readonly title: string | null;
     }
-  | { readonly do: "retarget"; readonly el: number; readonly target: LinkTarget }
-  | { readonly do: "unlink"; readonly el: number }
+  | {
+      /** The words linked, or with null unlinked, whatever links `over` they stand in or hold (SetLink.split). */
+      readonly do: "link_words";
+      readonly open: LinkTag;
+      readonly close: LinkTag;
+      readonly target: LinkTarget | null;
+      readonly over: readonly LinkPiece[];
+    }
+  | { readonly do: "retarget"; readonly link: LinkPiece; readonly target: LinkTarget }
+  | { readonly do: "unlink"; readonly link: LinkPiece }
   | {
       readonly do: "retag";
       readonly el: number;
@@ -45,9 +61,6 @@ export interface WrapPlan {
   readonly before: string | null;
   readonly after: string | null;
 }
-
-/** A link target as the reader shows it: the relationship's target, or "#" and a bookmark. */
-export const targetText = (t: LinkTarget): string => ("url" in t ? t.url : `#${t.bookmark}`);
 
 const LINK_PARENTS = new Set(["w:p", "w:sdtContent", "w:smartTag", "w:customXml", "w:fldSimple"]);
 
@@ -81,12 +94,33 @@ function linkPlaceProblem(w: Words, open: Edge, path: string): RefusalReason | n
       "words outside every link",
     );
   const holds = wrappersIn(w.para.pieces).some((p) => {
-    const r = p.k === "link" ? rangeOf(w, p.at) : null;
+    const r = p.k === "link" ? rangeOf(w, p) : null;
     return r !== null && r.from >= w.span.from && r.to <= w.span.to;
   });
   return holds
     ? issue(`${path}.expect`, "the words hold a whole link", "words that hold no link")
     : null;
+}
+
+/** The words linked or unlinked wherever they stand, once every stretch left to a link they are in can take its tags. */
+function linkWords(
+  c: Context,
+  target: LinkTarget | null,
+  w: Words,
+  over: readonly LinkPiece[],
+  path: string,
+): Found<WrapAction & { before: string | null }> {
+  const own = ownBy(c.stamp);
+  const tags = tagsAround(w, w.span, over, own, path);
+  if (!("open" in tags)) return refuse(tags);
+  for (const link of over) {
+    const whole = rangeOf(w, link);
+    for (const rest of whole === null ? [] : restOf(whole, [w.span])) {
+      const kept = tagsAround(w, rest, over, own, path);
+      if (!("open" in kept)) return refuse(kept);
+    }
+  }
+  return found({ do: "link_words", ...tags, target, over, before: over[0]?.target ?? null });
 }
 
 function resolveLink(
@@ -102,12 +136,14 @@ function resolveLink(
     if (bad !== null) return refuse(bad);
   }
   if (existing?.k === "link") {
-    if (op.target === null)
-      return found({ do: "unlink", el: existing.at, before: existing.target });
+    if (op.target === null) return found({ do: "unlink", link: existing, before: existing.target });
     if (existing.target === targetText(op.target))
       return refuse({ code: "no_change", index, why: "same_text" });
-    return found({ do: "retarget", el: existing.at, target: op.target, before: existing.target });
+    return found({ do: "retarget", link: existing, target: op.target, before: existing.target });
   }
+  const over = op.split === true ? linksOver(w) : [];
+  if (op.split === true && (op.target !== null || over.length > 0))
+    return linkWords(c, op.target, w, over, path);
   if (op.target === null)
     return refuse(
       issue(

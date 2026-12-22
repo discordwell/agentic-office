@@ -17,7 +17,7 @@ import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.t
 import { inheritAnchors, type StoryParts } from "../anchors/inherit.ts";
 import { takenThreads } from "../comments/threads.ts";
 import { staysOnAccept } from "../comments/visible.ts";
-import { packagePart, packageParts, replaceParts } from "../opc/index.ts";
+import { packagePart, packageParts, replaceParts, withoutLostLinks } from "../opc/index.ts";
 import { deletedNotes, noteAt } from "../projection/flatten.ts";
 import type { ViewBlock } from "../projection/model.ts";
 import { applyParts } from "../projection/policy.ts";
@@ -261,13 +261,24 @@ function reviewed(
   };
 }
 
+/** `out` with the addresses of the links the batch took away or gave another gone from the file (opc/link-rels.ts). */
+function tidied(base: DocState, out: NumberedOutcome): NumberedOutcome {
+  if (!out.outcome.ok) return out;
+  const { next, effect } = out.outcome;
+  const r = withoutLostLinks(base.doc, next.doc);
+  if (r.parts.length === 0) return out;
+  const parts = [...effect.parts, ...r.parts.filter((p) => !effect.parts.includes(p))];
+  const outcome = { ...out.outcome, next: { ...next, doc: r.doc }, effect: { ...effect, parts } };
+  return { ...out, outcome };
+}
+
 /** applyOps with each operation's id given, as a replay of a proposal gives them; foreign-kept.ts's refusal last. */
 export function applyNumbered(
   base: DocState,
   ops: readonly Numbered[],
   ctx: ApplyContext,
 ): NumberedOutcome {
-  const out = reviewed(base, ops, ctx) ?? written(base, ops, ctx);
+  const out = tidied(base, reviewed(base, ops, ctx) ?? written(base, ops, ctx));
   if (!out.outcome.ok || ops.some((o) => o.op.op === "review_revisions")) return out;
   const theirs = foreignTaken(base, out.outcome.next, ctx.stamp, out.outcome.effect, ops);
   return theirs === null ? out : refused(theirs.reason, theirs.index);
