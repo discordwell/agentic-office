@@ -4,6 +4,8 @@ import { sheetStatementText } from "@agentic-office/contracts";
 import { parseA1, type Area } from "@agentic-office/types";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { sheetPackageStatements } from "../../core/checks/sheet-package.ts";
+import { repairedLists } from "../../core/opc/index.ts";
+import { mends } from "../../core/sheet-write/mend.ts";
 import type { SheetEdit } from "../xlsx/edits.ts";
 import { blankFindings } from "./book-blanks.ts";
 import { editsOf } from "./book-edits.ts";
@@ -12,7 +14,7 @@ import { shiftedIn, type Sheets } from "./book-shifted.ts";
 import { bookHolding, sheetsNow, type BookRead } from "./book-things.ts";
 import { cellFindings, staleFindings, valueless, type Worked } from "./book-values.ts";
 import { chartFindings } from "./charts-drawn.ts";
-import { openFindings, packageFaults } from "./opens.ts";
+import { AGAIN, openFindings, packageFaults } from "./opens.ts";
 import { goneFrom, goneSaid, type Finding, type Thing } from "./things.ts";
 
 /** The sheets of the old workbook that are none of the new one's, each one line for all it held. */
@@ -36,10 +38,23 @@ const reader = (m: WorkbookModel) => (ref: string): { readonly on: SheetModel; r
   return !p.ok || on === undefined ? null : { on, area: p.range };
 };
 
+/** What the next save of ao puts right by itself, whatever else it changes, of the parts of a workbook. */
+const mendedOf = (r: BookRead): string[] => mends(r.doc, r.model.sheets.flatMap((s) => s.part ?? [])).map((e) => e.part);
+
 const bookFaults = (r: BookRead): string[] => [
   ...packageFaults(r.doc),
   ...sheetPackageStatements(r.doc, r.model).map(sheetStatementText),
+  ...repairedLists(r.doc).map(({ name, detail }) => `/${name}: ${detail}`),
+  ...mendedOf(r).filter((part) => /\.vml$/iu.test(part)).map((part) => `${part} names prefixes it does not declare`),
 ];
+
+/** Whether the workbook opens cleanly, and what puts it right where it does not. */
+function opensFindings(was: BookRead | null, now: BookRead): Finding[] {
+  const byAo = new Set(mendedOf(now));
+  const fix = (faults: readonly string[]): string =>
+    faults.every((f) => byAo.has(/^[^\s:]+/u.exec(f)?.[0] ?? "")) ? "Open it with ao and save it with any change, which puts that right" : AGAIN;
+  return openFindings("Excel", was === null ? null : bookFaults(was), bookFaults(now), fix);
+}
 
 export interface BookChange {
   readonly findings: readonly Finding[];
@@ -67,7 +82,7 @@ export function bookChange(was: BookRead, now: BookRead): BookChange {
   const stayed = new Set(still.values());
   return {
     findings: [
-      ...openFindings("Excel", bookFaults(was), bookFaults(now)),
+      ...opensFindings(was, now),
       ...shiftedIn(x, reader(was.model)),
       ...gone(was, now, still),
       ...chartFindings(was.doc, now.doc),
@@ -84,7 +99,7 @@ export function bookChange(was: BookRead, now: BookRead): BookChange {
 
 /** A workbook with no old one to go by: what is wrong in itself, as though all of it had just been written. */
 export const bookAlone = (now: BookRead): BookChange => ({
-  findings: [...openFindings("Excel", null, bookFaults(now)), ...valueless(null, now.model)],
+  findings: [...opensFindings(null, now), ...valueless(null, now.model)],
   edits: now.model.sheets.flatMap((s) => (s.kind === "worksheet" ? editsOf(null, s, NO_ROWS) : [])),
 });
 

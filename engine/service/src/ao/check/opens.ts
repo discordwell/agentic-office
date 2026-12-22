@@ -27,8 +27,11 @@ export function packageFaults(doc: OpenDocument): string[] {
   ];
 }
 
-/** `was`: the faults of the old file, or null for none known. */
-export function openFindings(program: string, was: readonly string[] | null, now: readonly string[]): Finding[] {
+/** What a person does about a file that no longer opens cleanly. */
+export const AGAIN = "Write it again from the file as it was, keeping what each part names";
+
+/** `was`: the faults of the old file, or null for none known. `fix`: what puts them right, given those that are new. */
+export function openFindings(program: string, was: readonly string[] | null, now: readonly string[], fix: (faults: readonly string[]) => string = () => AGAIN): Finding[] {
   const had = new Set(was ?? []);
   const all = [...new Set(now)].filter((f) => !had.has(f));
   if (all.length === 0) return [];
@@ -37,7 +40,7 @@ export function openFindings(program: string, was: readonly string[] | null, now
       key: "does not open cleanly",
       at: "the file",
       seen: `${program} may ask to repair it or drop a part: ${all.slice(0, SAID).join("; ")}${all.length > SAID ? `; and ${all.length - SAID} more` : ""}`,
-      fix: "Write it again from the file as it was, keeping what each part names",
+      fix: fix(all),
       rank: 1,
     },
   ];
