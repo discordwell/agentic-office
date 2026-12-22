@@ -45,11 +45,15 @@ export const facesDrawn = (p: RunProps): Faces =>
     }),
   );
 
-/** The typefaces `text` is drawn in, in words: one where its scripts share it, else each script's; null for none. */
+/** The typefaces of letters of `scripts` in words: one where they share it, else each script's; null for none. */
+export function fontsSaid(faces: Faces, scripts: readonly Script[]): string | null {
+  const named = facesNamed(scripts, (s) => faces[s]);
+  return named.font ?? (Object.keys(named).length === 0 ? null : faceWords(named).join(", "));
+}
+/** The typefaces `text` is drawn in, in words. */
 export function facesSaid(faces: Faces, text: string): string | null {
   const shown = scriptsShown(text);
-  const named = facesNamed(shown.length === 0 ? ["latin"] : shown, (s) => faces[s]);
-  return named.font ?? (Object.keys(named).length === 0 ? null : faceWords(named).join(", "));
+  return fontsSaid(faces, shown.length === 0 ? ["latin"] : shown);
 }
 
 /** Whether properties state a typeface for letters of a script, a theme's included. */
@@ -83,6 +87,15 @@ export function slotsAsked(asked: FontsAsked, words: RunWords): Map<FontSlot, st
     if (to !== undefined) for (const slot of slotsOf(s, words, scripts)) out.set(slot, to);
   }
   return out;
+}
+
+/** Effective properties with the typefaces a style is given, in each slot it sets. */
+export function withFaces(p: RunProps, asked: FontsAsked): RunProps {
+  const set = [...slotsAsked(asked, null)].flatMap(([slot, to]) => (to === null ? [] : [[slot, { face: to }] as const]));
+  if (set.length === 0) return p;
+  const fonts: RunProps["fonts"] = { ...p.fonts, ...Object.fromEntries(set) };
+  const latin = faceOf(fonts.ascii) ?? p.font;
+  return { ...p, fonts, ...(latin === undefined ? {} : { font: latin }) };
 }
 
 /**

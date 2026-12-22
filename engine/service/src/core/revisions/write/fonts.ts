@@ -32,7 +32,9 @@ export function withFonts(
     const theme = own.get(THEME_ATTRS[slot])?.raw;
     return theme === undefined ? own.get(slot)?.raw : `theme ${theme}`;
   };
-  const set = withAlong(slotsAsked(asked, words), held);
+  const drawn = slotsAsked(asked, words);
+  // One script's typeface asked by its name is that script's alone.
+  const set = asked.fonts === undefined ? withAlong(drawn, held) : drawn;
   const slots = FONT_SLOTS.flatMap((slot) => {
     const to = set.get(slot);
     if (typeof to === "string") return [` ${w.el(slot)}="${escapeAttribute(to)}"`];

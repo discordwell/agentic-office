@@ -2,11 +2,16 @@
 // words for it, the paragraphs that have the style and those whose runs set their own face; and the refusals of a face
 // asked of a paragraph alone, and of a change to a style the file does not define.
 import type { RefusalReason } from "@agentic-office/contracts";
+import { SCRIPTS, scriptsTold, type Script } from "@agentic-office/contracts/marks";
 import type { SetParagraph } from "@agentic-office/types";
 import {
   effectiveProps,
+  facesDrawn,
+  fontsSaid,
   paragraphStyleId,
   paragraphStyleName,
+  statesFont,
+  withFaces,
   type RunProps,
   type StyleSheet,
 } from "../styles/index.ts";
@@ -54,20 +59,21 @@ export function countOf(blocks: readonly WBlock[], id: string, sheet: StyleSheet
 }
 
 /** The face fields an op names: font, size, colour, bold, italic, and the style's own languages. */
-export const FACE = ["font", "size", "color", "bold", "italic", "language"] as const;
+export const FACE = ["font", "fonts", "size", "color", "bold", "italic", "language"] as const;
 
-/** "Calibri 11 pt": a face as a note says it, with the colour, bold and italic the op names. */
-function faceText(p: RunProps, op: SetParagraph): string {
+/**
+ * "Calibri 11 pt": a face as a note says it, its typeface that of each of `scripts`, with the colour, bold and italic
+ * the op names.
+ */
+function faceText(p: RunProps, op: SetParagraph, scripts: readonly Script[]): string {
   const color =
     p.color === undefined || p.color === "auto" || p.color === "000000" ? "black" : p.color;
   const sized = p.sz === undefined ? "" : `${Number(p.sz) / 2} pt`;
   const more = op.color !== undefined || op.bold !== undefined || op.italic !== undefined;
-  const face =
-    p.font === undefined && sized === ""
-      ? [`no font or size${more ? "," : ""}`]
-      : [p.font ?? "", sized];
+  const font = fontsSaid(facesDrawn(p), scripts);
+  const face = font === null && sized === "" ? [`no font or size${more ? "," : ""}`] : [font ?? "", sized];
   return [
-    ...(op.font === undefined && op.size === undefined ? [] : face),
+    ...([op.font, op.fonts, op.size].every((x) => x === undefined) ? [] : face),
     op.color === undefined ? "" : `colour ${color}`,
     op.bold === undefined ? "" : p.b === true ? "bold" : "not bold",
     op.italic === undefined ? "" : p.i === true ? "italic" : "not italic",
@@ -79,11 +85,13 @@ function faceText(p: RunProps, op: SetParagraph): string {
 /**
  * The face the op gives style `id`, when it differs from the face the style has: the run properties to write, in the
  * file's half-points, and the note's words before and after; null when the op names no face or the style has it.
+ * `used`: the scripts the document's words are written in, whose typefaces the note tells.
  */
 export function styleFace(
   sheet: StyleSheet,
   id: string,
   op: SetParagraph,
+  used: readonly Script[],
 ): {
   readonly run: RunFace;
   readonly said: { readonly before: string; readonly after: string };
@@ -92,18 +100,19 @@ export function styleFace(
   const now = effectiveProps(sheet, id, null, {});
   const half = op.size === undefined ? undefined : String(Math.round(op.size * 2));
   const next: RunProps = {
-    ...now,
-    ...(op.font === undefined ? {} : { font: op.font }),
+    ...withFaces(now, op),
     ...(half === undefined ? {} : { sz: half }),
     ...(op.color === undefined ? {} : { color: op.color }),
     ...(op.bold === undefined ? {} : { b: op.bold }),
     ...(op.italic === undefined ? {} : { i: op.italic }),
   };
-  const before = faceText(now, op);
-  const after = faceText(next, op);
+  const scripts = SCRIPTS.filter((s) => used.includes(s) || op.fonts?.[s] !== undefined);
+  const before = faceText(now, op, scripts);
+  const after = faceText(next, op, scripts);
   if (before === after) return null;
   const run: RunFace = {
     ...(op.font === undefined ? {} : { font: op.font }),
+    ...(op.fonts === undefined ? {} : { fonts: op.fonts }),
     ...(half === undefined ? {} : { size: half }),
     ...(op.color === undefined ? {} : { color: op.color }),
     ...(op.bold === undefined ? {} : { bold: op.bold }),
@@ -121,7 +130,7 @@ export function ownFace(blocks: readonly WBlock[], id: string, sheet: StyleSheet
         (x) =>
           x.k === "text" &&
           x.text.trim() !== "" &&
-          (x.direct.font !== undefined || x.direct.sz !== undefined),
+          (x.direct.sz !== undefined || scriptsTold(x.text, x.direct).some((s) => statesFont(x.direct, s))),
       );
       n += paragraphStyleId(sheet, b.styleId) === id && own ? 1 : 0;
     } else if (b.k === "sdt") n += ownFace(b.blocks, id, sheet);

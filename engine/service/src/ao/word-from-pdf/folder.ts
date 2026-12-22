@@ -4,7 +4,7 @@
 // words for a list as a PDF sets it, and words that only look like a typed number carry a guard; a table is its ⟦table⟧ line, its look in the words a new table's line takes, and a row
 // line a row, as the folder writes them, and a table not read as a grid a paragraph a row, its cells with a tab
 // between. Each line is escaped as the folder's own.
-import { gutterWord, heightWord, minimalEscapes, renderMarked, widthsWord } from "@agentic-office/contracts/marks";
+import { faceWords, gutterWord, heightWord, minimalEscapes, renderMarked, widthsWord } from "@agentic-office/contracts/marks";
 import { rowText } from "../../folder/docx/diff/line.ts";
 import { rowsOf, type Row } from "../../folder/docx/diff/styles.ts";
 import { END_LINE, lineForm, readContent } from "../../folder/docx/parse/line.ts";
@@ -153,7 +153,7 @@ export function bodyText(blocks: readonly WordBlock[], setup: PageSetup, first: 
 /** A style's line with the look's face, colour, spacing and alignment in place of its own; others kept. */
 function restyledRow(row: Row, look: StyleLook): string {
   const f: Face = inWord(look.face);
-  // A PDF font with no name keeps the style's own.
+  // A PDF font with no name keeps the style's own, one for each script where the row names them so.
   const font = f.font === "" ? (row.face?.font ?? null) : f.font;
   const face = `${font === null ? "" : `${font} `}${f.size}${f.bold ? " bold" : ""}${f.italic ? " italic" : ""}`;
   const s = row.spacing;
@@ -163,6 +163,7 @@ function restyledRow(row: Row, look: StyleLook): string {
   const align = look.centered === true ? "centered" : look.justified === true ? "justified" : null;
   const kept = row.rest === "" ? [] : row.rest.split(" · ");
   const items = [
+    ...(font === null ? faceWords(row.fonts) : []),
     face,
     ...(f.color === "000000" ? [] : [`colour ${f.color}`]),
     ...(before === 0 ? [] : [`${before} pt before`]),

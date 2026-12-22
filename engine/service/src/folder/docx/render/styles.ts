@@ -3,6 +3,7 @@
 // formatted by hand.
 import type { Mark, ProjectedBlock, TextBlock } from "@agentic-office/contracts";
 import type { LineAt } from "@agentic-office/contracts/folder";
+import { faceWords } from "@agentic-office/contracts/marks";
 import { plural } from "@agentic-office/contracts/view";
 import type { AnchorId } from "@agentic-office/types";
 import { factsOf, markerKey } from "./lines.ts";
@@ -48,7 +49,7 @@ const andList = (words: readonly string[], join: string): string =>
 const pad = (key: string): string => key.padEnd(Math.max(12, key.length + 1));
 
 /**
- * "Georgia 14 bold", "colour 1F3864" and its own language, "lang de-DE", then its spacing as a save reads it back: "6
+ * "Georgia 14 bold", or "Latin font Georgia", "East Asian font SimSun" and "14 bold", then "colour 1F3864" and its own language, "lang de-DE", then its spacing as a save reads it back: "6
  * pt before", "line 1.15", "keep with next", and its border and fill: "boxed in 2F5496", "shaded EAF0F9".
  * diff/styles.ts reads every word back.
  */
@@ -70,7 +71,7 @@ function lookWords(look: StyleLook | undefined, ink: boolean): string[] {
     borderWords(look.border),
     look.fill === "none" ? null : `shaded ${look.fill}`,
   ].filter((w): w is string => w !== null);
-  return [...(face.length === 0 ? [] : [face.join(" ")]), ...spacing];
+  return [...faceWords(look.fonts ?? {}), ...(face.length === 0 ? [] : [face.join(" ")]), ...spacing];
 }
 
 function keyName(key: string): string {

@@ -11,7 +11,7 @@ import type {
   FolderProblem,
   LineAt,
 } from "@agentic-office/contracts/folder";
-import { isLangWord } from "@agentic-office/contracts/marks";
+import { isLangWord, type Script } from "@agentic-office/contracts/marks";
 import type { AnchorId, ParagraphBorder, SetParagraph } from "@agentic-office/types";
 import { inMargin } from "../render/styles.ts";
 import { atCommas } from "./commas.ts";
@@ -20,7 +20,7 @@ import { otherLines } from "./other-lines.ts";
 import { ownLines, takenOutAt } from "./own-lines.ts";
 import { problem, readOnly } from "./problems.ts";
 import { propertiesOutcome } from "./properties.ts";
-import { FACE, faceOf, type Face } from "./style-face.ts";
+import { FACE, faceOf, scriptFace, type Face } from "./style-face.ts";
 import { againstUnsized, changeOf, faceChange, langSlip } from "./style-change.ts";
 import { linesFor, lookKey, lookOnly, sameLine, sameWords, TWO_LOOKS } from "./style-lines.ts";
 import { waitsIn, type Waits } from "./style-waits.ts";
@@ -44,11 +44,15 @@ export interface Spacing {
   /** "keep lines together": the paragraph's lines stay on one page. */
   readonly lines?: boolean;
 }
+/** A typeface for the letters of each script a line names one for. */
+export type ScriptFaces = Readonly<Partial<Record<Script, string>>>;
 export interface Row {
   readonly key: string;
   readonly style: string;
   readonly spacing: Spacing;
   readonly face: Face | null;
+  /** The fonts it names for one script's letters each; {} where one serves all. */
+  readonly fonts: ScriptFaces;
   /** Its text colour, upper-case hex; null when the line names none. */
   readonly ink: string | null;
   /** The languages its lang words name, in the line's order. */
@@ -123,7 +127,10 @@ export function spacingWord(item: string, s: Written): boolean {
 }
 
 const itemWord = (i: string): boolean =>
-  [COUNT, INK, FACE, LIST_ITEM].some((form) => form.test(i)) || isLangWord(i) || spacingWord(i, {});
+  [COUNT, INK, FACE, LIST_ITEM].some((form) => form.test(i)) ||
+  isLangWord(i) ||
+  scriptFace(i) !== null ||
+  spacingWord(i, {});
 /** The items of a style's line, parted by " · ", or by commas where each is one, "Georgia 26, 6 pt after". */
 const itemsOf = (words: string): string[] =>
   words.split(" · ").flatMap((w) => atCommas(w, itemWord));
@@ -148,13 +155,18 @@ export function rowsOf(text: string): Row[] {
       shade: "none",
     };
     const langs = items.filter(isLangWord).map((i) => i.slice("lang ".length));
-    const left = items.filter((i) => !isLangWord(i) && !spacingWord(i, spacing));
+    const words = items.filter((i) => !isLangWord(i) && !spacingWord(i, spacing));
+    const scripts = words.flatMap((i) => scriptFace(i) ?? []);
+    const left = words.filter((i) => scriptFace(i) === null);
     const ink = left.find((i) => INK.test(i));
     const at = left.findIndex((i) => i !== ink && !LIST_ITEM.test(i));
-    const face = at < 0 ? null : faceOf(left[at] ?? "");
-    const rest = left.filter((i, j) => i !== ink && (face === null || j !== at)).join(" · ");
+    const own = at < 0 ? null : faceOf(left[at] ?? "");
+    const sized = scripts.find((f) => f.size !== null);
+    const face = own ?? (sized === undefined ? null : { font: null, size: sized.size, marks: sized.marks });
+    const fonts: ScriptFaces = Object.fromEntries(scripts.map((f) => [f.script, f.font]));
+    const rest = left.filter((i, j) => i !== ink && (own === null || j !== at)).join(" · ");
     const color = ink === undefined ? null : (INK.exec(ink)?.[1] ?? "").toUpperCase();
-    return [{ key, style, spacing, face, ink: color, langs, rest, line: k + 1, text: raw }];
+    return [{ key, style, spacing, face, fonts, ink: color, langs, rest, line: k + 1, text: raw }];
   });
 }
 

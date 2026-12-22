@@ -28,7 +28,8 @@ const bodyOf = (p: Place): number => (p === "left" ? 0 : p === "centre" ? 1 : p 
 
 /** A face's run properties, `over` a style's: what the style gives already is left out. */
 function runProps(f: Face, over: Face | null): string {
-  const font = f.font === "" || f.font === over?.font ? "" : `<w:rFonts w:ascii="${escapeAttribute(f.font, '"')}" w:hAnsi="${escapeAttribute(f.font, '"')}" w:cs="${escapeAttribute(f.font, '"')}"/>`;
+  const slots = ["ascii", "hAnsi", "eastAsia", "cs"].map((slot) => `w:${slot}="${escapeAttribute(f.font, '"')}"`).join(" ");
+  const font = f.font === "" || f.font === over?.font ? "" : `<w:rFonts ${slots}/>`;
   const flag = (name: string, on: boolean, was: boolean): string => (on === was ? "" : `<w:${name}${on ? "" : ' w:val="0"'}/>`);
   const color = f.color === (over?.color ?? "000000") ? "" : `<w:color w:val="${f.color}"/>`;
   const size = f.size === over?.size ? "" : `<w:sz w:val="${Math.round(f.size * 2)}"/><w:szCs w:val="${Math.round(f.size * 2)}"/>`;

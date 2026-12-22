@@ -1,6 +1,6 @@
 // What a changed style line asks of its style (diff/styles.ts): the set_paragraph that takes it there, field by field,
 // its own languages one of each kind, and a lang word that names no language tag refused with the form it takes.
-import { langForm, unreadLangWord } from "@agentic-office/contracts/marks";
+import { langForm, SCRIPTS, unreadLangWord, type Script } from "@agentic-office/contracts/marks";
 import { LANGUAGE_TAGS, type AnchorId, type SetParagraph } from "@agentic-office/types";
 import { languageSlot, type LanguageSlot } from "../../../core/styles/slots.ts";
 import { marksIn } from "./style-face.ts";
@@ -8,13 +8,31 @@ import { LIST_ITEM, type Row } from "./styles.ts";
 
 type Op = { -readonly [K in keyof SetParagraph]: SetParagraph[K] };
 
+/** The typeface a line gives letters of a script: the one it names for them, else the one it names for all. */
+const fontFor = (r: Row, s: Script): string | undefined => r.fonts[s] ?? r.face?.font ?? undefined;
+
+/** The fonts that take a style from `was` to `now` into `op`; false where `now` leaves out one that `was` names. */
+function fontsChange(was: Row, now: Row, op: Partial<Op>): boolean {
+  const all = now.face?.font ?? null;
+  if (Object.keys(was.fonts).length + Object.keys(now.fonts).length === 0) {
+    if (all !== null && all !== was.face?.font) op.font = all;
+    return all !== null || (was.face?.font ?? null) === null;
+  }
+  if (SCRIPTS.some((s) => was.fonts[s] !== undefined && fontFor(now, s) === undefined)) return false;
+  const turned = SCRIPTS.filter((s) => fontFor(now, s) !== undefined && fontFor(now, s) !== fontFor(was, s));
+  if (all !== null && turned.some((s) => now.fonts[s] === undefined)) op.font = all;
+  const own = SCRIPTS.filter((s) => now.fonts[s] !== undefined && (op.font !== undefined || turned.includes(s)));
+  if (own.length > 0) op.fonts = Object.fromEntries(own.map((s) => [s, now.fonts[s]]));
+  return true;
+}
+
 /** The face fields that take a style from `was` to `now` into `op`; false when a change is not one a save writes. */
 export function faceChange(was: Row, now: Row, op: Partial<Op> = {}): boolean {
   if (now.ink !== was.ink) op.color = now.ink ?? "000000";
   const a = was.face;
   const b = now.face;
+  if (!fontsChange(was, now, op)) return false;
   if (a === null || b === null) return (a === null) === (b === null);
-  if (b.font !== a.font && b.font !== null) op.font = b.font;
   if (b.size !== a.size && b.size !== null) op.size = b.size;
   for (const [mark, field] of [
     ["bold", "bold"],
@@ -23,7 +41,7 @@ export function faceChange(was: Row, now: Row, op: Partial<Op> = {}): boolean {
     if (a.marks.includes(mark) !== b.marks.includes(mark)) op[field] = b.marks.includes(mark);
   const other = (f: NonNullable<Row["face"]>): string =>
     f.marks.filter((m) => m !== "bold" && m !== "italic").join(" ");
-  return other(a) === other(b) && (b.font !== null || a.font === null);
+  return other(a) === other(b);
 }
 
 const UNSIZED =

@@ -403,6 +403,8 @@ export interface SetParagraph {
   readonly toStyle?: boolean;
   /** With toStyle: the style's font face, as Word names it, and its size in points (one font). */
   readonly font?: string;
+  /** With toStyle: the style's typeface for the letters of one script alone, over `font` (FormatRuns.fonts). */
+  readonly fonts?: { readonly latin?: string; readonly eastAsia?: string; readonly complex?: string };
   readonly size?: number;
   /** With toStyle: the style's text colour, six hex digits, and whether its text is bold or italic. */
   readonly color?: string;

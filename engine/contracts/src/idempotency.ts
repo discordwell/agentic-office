@@ -88,6 +88,9 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
     ),
     op.toStyle ?? false,
     ...(op.font === undefined && op.size === undefined ? [] : [[op.font ?? null, op.size ?? null]]),
+    ...(op.fonts === undefined
+      ? []
+      : [["fonts", op.fonts.latin ?? null, op.fonts.eastAsia ?? null, op.fonts.complex ?? null]]),
     ...(op.color === undefined && op.bold === undefined && op.italic === undefined
       ? []
       : [["look", op.color ?? null, op.bold ?? null, op.italic ?? null]]),

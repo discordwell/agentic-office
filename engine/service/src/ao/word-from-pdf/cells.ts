@@ -34,7 +34,7 @@ export function celled(xml: string, tables: readonly (CellFace | null)[]): strin
 /** The styles part with the tables' own after its last: body text's but for the type, its lines single. */
 export function withCellStyles(xml: string, tables: readonly (CellFace | null)[]): string {
   const styles = [...waysOf(tables).values()].map(({ face, id, name }) => {
-    const font = face.font === "" ? "" : `<w:rFonts w:ascii="${face.font}" w:hAnsi="${face.font}" w:cs="${face.font}"/>`;
+    const font = face.font === "" ? "" : `<w:rFonts ${["ascii", "hAnsi", "eastAsia", "cs"].map((slot) => `w:${slot}="${face.font}"`).join(" ")}/>`;
     const size = Math.round(face.size * 2);
     return (
       `<w:style w:type="paragraph" w:customStyle="1" w:styleId="${id}"><w:name w:val="${name}"/><w:basedOn w:val="Normal"/><w:qFormat/>` +

@@ -15,6 +15,7 @@ import {
   ownLeft,
   paragraphStyleId,
   paragraphStyleName,
+  SLOT_SCRIPT,
   styleParaProps,
   styleStops,
   type ParaProps,
@@ -239,11 +240,17 @@ export function resolveParagraph(
   const made = normalLeftOut(sheet, style);
   if (made === null && sheet.byId.get(style)?.type !== "paragraph")
     return { ok: false, reason: styleNotDefined(sheet, style, index) };
-  const face = styleFace(sheet, style, op);
+  const slots = slotsInUse(viewOf(c.state.doc));
+  const face = styleFace(
+    sheet,
+    style,
+    op,
+    slots.map((s) => SLOT_SCRIPT[s]),
+  );
   const language =
     op.language === undefined
       ? null
-      : styleLanguage(sheet, style, op.language, slotsInUse(viewOf(c.state.doc)), index);
+      : styleLanguage(sheet, style, op.language, slots, index);
   if (language !== null && "code" in language) return { ok: false, reason: language };
   if (holds(styled, set) && face === null && language === null)
     return { ok: false, reason: already(index) };

@@ -1,6 +1,7 @@
 // The agent's lines of styles.md that stand for one line of the file's. A style's line edited in place stands for
 // itself; a second line typed for the style under the same marker, as a save that wrote the style's first paragraph
 // but not its look leaves one, is that line's edit where the line itself was left as it was.
+import { scriptFont, SCRIPTS } from "@agentic-office/contracts/marks";
 import { languagesOf } from "./style-change.ts";
 import { LIST_ITEM, type Row } from "./styles.ts";
 
@@ -8,7 +9,7 @@ export const sameLine = (a: Row, b: Row): boolean => a.key === b.key && a.style 
 
 /** A row's look, its count aside. */
 export const lookKey = (r: Row): string =>
-  JSON.stringify([r.spacing, r.face, r.ink, languagesOf(r, r)]);
+  JSON.stringify([r.spacing, r.face, r.fonts, r.ink, languagesOf(r, r)]);
 
 /**
  * The agent's lines for the file's line `row`: the one that gives it another look, or its own where none does; two or
@@ -44,8 +45,12 @@ export function lookOnly(was: Row, now: Row): string {
     font === null || now.face === null || now.face.font !== null
       ? ""
       : `its size goes with its font, as ${font} ${now.face.size}. `;
+  const gone = SCRIPTS.filter((s) => was.fonts[s] !== undefined && now.fonts[s] === undefined);
+  const scripts = gone.map((s) => `"${scriptFont(s, was.fonts[s])}"`).join(" and ");
   const named =
-    words.length === 0 ? fontless : `${quoted} ${words.length === 1 ? "is" : "are"} not written. `;
+    words.length === 0 && scripts !== "" && (now.face?.font ?? null) === null
+      ? `${scripts} is left out: write the font those letters take. `
+      : words.length === 0 ? fontless : `${quoted} ${words.length === 1 ? "is" : "are"} not written. `;
   return `${named}${SAID}`;
 }
 

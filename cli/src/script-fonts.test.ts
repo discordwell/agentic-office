@@ -102,6 +102,16 @@ describe("the typefaces of a line in two scripts", () => {
     expect(lineWith(file, "2026")).toContain("[SimSun 12 pt] 码头在2026年有船。");
   });
 
+  it("are parted where the line shared one and another is typed for one script", async () => {
+    const all = 'w:ascii="SimSun" w:hAnsi="SimSun" w:eastAsia="SimSun"';
+    const { file } = await saved(
+      para(run("码头在2026年有船。", all)),
+      "[SimSun 12 pt]",
+      "[Latin font SimSun · East Asian font KaiTi · 12 pt]",
+    );
+    expect(slots(file, "码头在2026年有船。")).toMatchObject({ ascii: "SimSun", hAnsi: "SimSun", eastAsia: "KaiTi" });
+  });
+
   it("show no span where runs of figures and of Chinese words state the same ones", async () => {
     const file = wordFile("Quay.docx", para(run("码头在", SONG), run("2026", SONG), run("年有船。", SONG)));
     await runAo(["open", file], {});

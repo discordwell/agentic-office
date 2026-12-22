@@ -3,6 +3,7 @@ import type { Applied } from "@agentic-office/contracts";
 import type { FolderBase, FolderChange } from "@agentic-office/contracts/folder";
 import type { DocOp, RowHeight, SetParagraph, SetTable } from "@agentic-office/types";
 import { heightWord, paraLookWords } from "@agentic-office/contracts/marks";
+import { fontsSet } from "./face-words.ts";
 import { andList } from "@agentic-office/contracts/pdf-view";
 import { plural } from "@agentic-office/contracts/view";
 import { STYLES_FILE } from "../docx/diff/index.ts";
@@ -13,7 +14,7 @@ function faceWords(op: SetParagraph): (string | null)[] {
   const on = (v: boolean | undefined, word: string): string | null =>
     v === undefined ? null : v ? word : `not ${word}`;
   return [
-    op.font ?? null,
+    ...fontsSet(op),
     op.size === undefined ? null : `${op.size} pt`,
     op.color === undefined ? null : `colour ${op.color}`,
     on(op.bold, "bold"),

@@ -1,5 +1,7 @@
 // A style's run properties as a format writes them (define.ts): the face and the languages it names replacing the
 // style's own, the rest kept, in the schema's order (CT_RPr, ECMA-376 17.3.2; w:lang 17.3.2.20).
+import type { ScriptFonts } from "@agentic-office/contracts/marks";
+import { withFonts } from "../revisions/write/fonts.ts";
 import { RPR_ORDER } from "../revisions/write/format.ts";
 import { wAt } from "../revisions/write/xml.ts";
 import { child, children, type Named } from "../wml/names.ts";
@@ -9,9 +11,10 @@ import { relabelled } from "./language.ts";
 import type { ThemeLink } from "./props.ts";
 import { LANGUAGE_SLOTS, type LanguageSlot } from "./slots.ts";
 
-/** A style's face as the file states it: a typeface for every slot, a size in half-points, a colour, bold, italic. */
+/** A style's face as the file states it: a typeface for every slot, or for one script's alone, a size in half-points, a colour, bold, italic. */
 export interface RunFace {
   readonly font?: string;
+  readonly fonts?: ScriptFonts;
   readonly size?: string;
   readonly color?: string;
   /** The colour's theme link (ops/first-look.ts). */
@@ -58,7 +61,6 @@ export function runXml(n: Named, el: number, run: RunFace): string {
   const w = wAt(n.t, el);
   const rPr = child(n, el, "w:rPr");
   const gone = new Set([
-    ...(run.font === undefined ? [] : ["w:rFonts"]),
     ...(run.size === undefined ? [] : ["w:sz", "w:szCs"]),
     ...(run.color === undefined ? [] : ["w:color"]),
     ...(run.bold === undefined ? [] : ["w:b", "w:bCs"]),
@@ -68,15 +70,12 @@ export function runXml(n: Named, el: number, run: RunFace): string {
   const kept = (rPr < 0 ? [] : children(n, rPr))
     .filter((c) => !gone.has(n.name[c] ?? ""))
     .map((c) => ({ name: n.name[c] ?? "", xml: source(n, c) }));
-  const font = run.font === undefined ? "" : escapeAttribute(run.font);
-  const slots = ["ascii", "hAnsi", "eastAsia", "cs"].map((s) => `${w.el(s)}="${font}"`).join(" ");
   const size = (local: string): string => `<${w.el(local)} ${w.el("val")}="${run.size ?? ""}"/>`;
   const lang =
     run.language === undefined
       ? ""
       : langXml(n, w, rPr < 0 ? -1 : child(n, rPr, "w:lang"), run.language);
   const added = [
-    ...(run.font === undefined ? [] : [{ name: "w:rFonts", xml: `<${w.el("rFonts")} ${slots}/>` }]),
     ...(run.size === undefined
       ? []
       : [
@@ -109,7 +108,8 @@ export function runXml(n: Named, el: number, run: RunFace): string {
     const k = RPR_ORDER.indexOf(name);
     return k < 0 ? RPR_ORDER.length : k;
   };
-  const all = [...kept, ...added].sort((a, b) => rank(a.name) - rank(b.name));
+  const faced = run.font === undefined && run.fonts === undefined ? kept : withFonts(w, kept, run, null);
+  const all = [...faced, ...added].sort((a, b) => rank(a.name) - rank(b.name));
   if (all.length === 0) return "";
   return `<${w.el("rPr")}>${all.map((x) => x.xml).join("")}</${w.el("rPr")}>`;
 }

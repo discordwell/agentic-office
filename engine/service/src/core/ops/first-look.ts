@@ -9,9 +9,12 @@ import type { Definition } from "../styles/define.ts";
 import { builtinNamed, builtinStyle, type HandLook } from "../styles/builtins.ts";
 import {
   effectiveProps,
+  facesDrawn,
   findStyle,
   mergeProps,
   styleHeadingLevel,
+  withFaces,
+  type Faces,
   type RunProps,
   type StyleDef,
   type StyleSheet,
@@ -192,9 +195,16 @@ export function headLook(c: Context, id: string, lines: readonly StyleLine[]): H
 
 const SIZE = /<w:sz w:val="(\d+)"/u;
 
-/** The body's typeface, as its default paragraph style resolves it. */
-const bodyFont = (sheet: StyleSheet): string | undefined =>
-  effectiveProps(sheet, sheet.defaultParagraph, null, {}).font;
+/**
+ * The body's typefaces, as its default paragraph style resolves them: the one of its Latin letters, for every letter,
+ * and each other script's where the body has another.
+ */
+function bodyFonts(sheet: StyleSheet): { readonly font?: string; readonly fonts?: Faces } {
+  const { latin: font, ...others } = facesDrawn(effectiveProps(sheet, sheet.defaultParagraph, null, {}));
+  if (font === undefined) return {};
+  const own = Object.entries(others).filter(([, face]) => face !== font);
+  return { font, ...(own.length === 0 ? {} : { fonts: Object.fromEntries(own) }) };
+}
 
 /**
  * What a style the file defines changes to take `look`: its weight, its slant, its colour, the body's typeface; null
@@ -206,30 +216,20 @@ export function restyleTo(
   look: HandLook,
 ): { readonly run: RunProps; readonly define: Definition } | null {
   const now = effectiveProps(sheet, id, null, {});
-  const face = bodyFont(sheet);
+  const body = bodyFonts(sheet);
   const bold = (now.b === true) !== look.bold ? look.bold : undefined;
   const italic = (now.i === true) !== look.italic ? look.italic : undefined;
   const colour =
     (black(now.color) ? null : (now.color ?? null)) !== look.color
       ? (look.color ?? "auto")
       : undefined;
-  const font = face !== undefined && now.font !== face ? face : undefined;
-  if ([bold, italic, colour, font].every((x) => x === undefined)) return null;
+  const faces = body.font !== undefined && now.font !== body.font ? body : undefined;
+  if ([bold, italic, colour, faces].every((x) => x === undefined)) return null;
   const run: RunProps = {
     ...(bold === undefined ? {} : { b: bold }),
     ...(italic === undefined ? {} : { i: italic }),
     ...(colour === undefined ? {} : { color: colour }),
-    ...(font === undefined
-      ? {}
-      : {
-          font,
-          fonts: {
-            ascii: { face: font },
-            hAnsi: { face: font },
-            eastAsia: { face: font },
-            cs: { face: font },
-          },
-        }),
+    ...(faces === undefined ? {} : withFaces({}, faces)),
   };
   return {
     run,
@@ -244,7 +244,7 @@ export function restyleTo(
         ...(italic === undefined ? {} : { italic }),
         ...(colour === undefined ? {} : { color: colour }),
         ...(colour === undefined || look.theme === undefined ? {} : { theme: look.theme }),
-        ...(font === undefined ? {} : { font }),
+        ...faces,
       },
     },
   };

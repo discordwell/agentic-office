@@ -6,6 +6,7 @@ import type { StyleGap } from "@agentic-office/contracts/folder";
 import {
   displayName,
   freshStyles,
+  SLOT_SCRIPT,
   styleParaProps,
   type LanguageSlot,
   type StyleSheet,
@@ -43,7 +44,7 @@ export function unseenLooks(
   slots: readonly LanguageSlot[],
 ): ReadonlyMap<string, StyleLook> {
   return new Map([
-    ...freshStyles(sheet).map((s) => [s.name, lookOf(s.sheet, s.id)] as const),
+    ...freshStyles(sheet).map((s) => [s.name, lookOf(s.sheet, s.id, slots.map((x) => SLOT_SCRIPT[x]))] as const),
     ...unusedParagraphs(sheet, blocks).map(
       ([id, name]) => [name, styleLook(looks, sheet, name, id, slots)] as const,
     ),

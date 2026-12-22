@@ -7,15 +7,19 @@ import {
   effectiveProps,
   marksOf,
   otherLanguages,
+  SLOT_SCRIPT,
   styleParaProps,
   type LanguageSlot,
   type StyleSheet,
 } from "../../../core/index.ts";
+import type { Fonts } from "./line-fonts.ts";
 import { alignOf, type SpacingLook } from "./look-words.ts";
 
 /** A style's face, then its paragraph look (look-words.ts). */
 export interface StyleLook extends SpacingLook {
   readonly font: string | null;
+  /** Its typeface for the letters of each script the document has, where those differ, `font` null then. */
+  readonly fonts?: Fonts;
   /** Points. */
   readonly size: number | null;
   readonly marks: readonly Mark[];
@@ -25,15 +29,24 @@ export interface StyleLook extends SpacingLook {
   readonly langs?: readonly string[];
 }
 
-/** The look of the style `id` gives, with every style it is based on; null for the document's defaults alone. */
-export function lookOf(sheet: StyleSheet, id: string | null): StyleLook {
+/**
+ * The look of the style `id` gives, with every style it is based on; null for the document's defaults alone.
+ * `scripts`: those the document's words are written in.
+ */
+export function lookOf(
+  sheet: StyleSheet,
+  id: string | null,
+  scripts: readonly Script[] = ["latin"],
+): StyleLook {
   const props = effectiveProps(sheet, id, null, {});
   const size = props.sz === undefined ? NaN : Number(props.sz) / 2;
   const para = styleParaProps(sheet, id);
   const auto = (para.lineRule ?? "auto") === "auto";
   const align = alignOf(para.align ?? "left");
+  const { font, ...fonts } = facesNamed(scripts, (s) => drawnIn(props, s));
   return {
-    font: props.font ?? null,
+    font: font ?? null,
+    ...(Object.keys(fonts).length === 0 ? {} : { fonts }),
     size: Number.isFinite(size) ? size : null,
     marks: marksOf(props),
     color:
@@ -87,7 +100,8 @@ export function styleLook(
   if (had !== undefined) return had;
   const own = id === null ? undefined : sheet.byId.get(id)?.rPr;
   const langs = own === undefined ? [] : [...otherLanguages(own, sheet.defaults, slots).values()];
-  const look = { ...lookOf(sheet, id), ...(langs.length === 0 ? {} : { langs }) };
+  const scripts = slots.map((s) => SLOT_SCRIPT[s]);
+  const look = { ...lookOf(sheet, id, scripts), ...(langs.length === 0 ? {} : { langs }) };
   looks.set(name, look);
   return look;
 }

@@ -428,6 +428,13 @@ export const SetParagraphSchema: Schema<SetParagraph> = z.strictObject({
   pageBreakBefore: opt(z.boolean().nullable()),
   toStyle: opt(z.boolean()),
   font: opt(z.string().min(1).max(64)),
+  fonts: opt(
+    z.strictObject({
+      latin: opt(z.string().min(1).max(64)),
+      eastAsia: opt(z.string().min(1).max(64)),
+      complex: opt(z.string().min(1).max(64)),
+    }),
+  ),
   size: opt(z.number().min(1).max(1638)),
   color: opt(HexColorSchema),
   bold: opt(z.boolean()),
