@@ -25,6 +25,7 @@ export {
   leftIn,
   MOST_LEFT,
   pairedPlaces,
+  pagePlaces,
   pdfPlaces,
   printedPlaces,
   type NewName,

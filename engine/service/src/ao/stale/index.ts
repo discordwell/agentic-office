@@ -3,7 +3,7 @@ export { deckPlaces, type SlideFile } from "./deck-places.ts";
 export { soughtUntrue, strayLine } from "./looked-up.ts";
 export type { NewName } from "./rules.ts";
 export { pairedPlaces } from "./paired.ts";
-export { pdfPlaces, printedPlaces, type PdfWords } from "./pdf-places.ts";
+export { pagePlaces, pdfPlaces, printedPlaces, type PdfWords } from "./pdf-places.ts";
 export type { Place, PlaceKind } from "./places.ts";
 export { MOST_LEFT, leftIn } from "./stand-ins.ts";
 export { untrueIn, untrueLines, wrongSumsLine, wrongWritten, type Untrue } from "./say.ts";
