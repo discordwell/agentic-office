@@ -11,7 +11,7 @@ afterEach(removeCopies);
 function dues(berths: number, comment: string, kept = 0): string {
   const s = new XSheet("Dues");
   s.line(1, 1, [{ v: "Item" }, { v: "Amount" }, { v: "Comment" }]);
-  s.line(2, 1, [{ v: "Harbour dues" }, { v: 1200.5 }]);
+  s.line(2, 1, [{ v: "Quay dues" }, { v: 1200.5 }]);
   s.line(3, 1, [{ v: "Berth fees" }, { v: berths }]);
   s.line(4, 1, [{ v: "Dues in the year" }, { f: "SUM(B2:B3)", v: 1200.5 + berths }]);
   s.line(6, 1, [{ v: "Reserve" }, { v: 12 }, { v: comment }]);
