@@ -10,11 +10,12 @@ import {
   plainOf,
   type ChartNode,
 } from "@agentic-office/service/ao/deck";
-import { hundredths, isPercent, keptIn, numbersOf, percentCode } from "./chart-points.ts";
+import { hundredths, isPercent, keptIn, numbersOf } from "./chart-points.ts";
 import { ledOn, looksSaid, seriesMoved, seriesPairs } from "./chart-series.ts";
 import { beforeAfter, change, q, type At, type Change, type Problem } from "./change.ts";
 import { titleWordsOf } from "./diff-chart-dress.ts";
 import { pointsSaid } from "./chart-said.ts";
+import { typedFormat } from "./typed-format.ts";
 
 /** Where a chart's points stand as they are now: in its file of points where that was changed, else on line `line`. */
 const pointsAt = (c: ChartCtx, now: ChartNode, line: number | null): At => now.rows ?? { file: c.file, line };
@@ -252,9 +253,10 @@ function seriesOps(
     const kept = keptIn(base, now, held, s);
     const percent = format === null ? hundredths(base, b ?? s) : isPercent(format);
     const n = numbersOf(s, { percent, code, kept });
-    // A new series typed in per cent, in a chart that draws none so, brings its own format.
-    const drawn = base.numberFormat?.text.includes("%") === true || base.series.some((x) => percentCode(x) !== null);
-    const own = b === undefined && format === null && !drawn ? percentCode(s) : null;
+    // A new series typed in per cent or in money, in a chart that draws none so, brings its own format.
+    const sign = /[%$€£¥]/u.exec(s.values.join(""))?.[0];
+    const drawn = sign === undefined || [base.numberFormat?.text ?? "", ...base.series.flatMap((x) => x.values)].some((x) => x.includes(sign));
+    const own = b === undefined && format === null && !drawn ? typedFormat([s]) : null;
     if ("why" in n) problems.push({ at: pointsAt(c, now, s.line), why: n.why });
     else
       sent.push({

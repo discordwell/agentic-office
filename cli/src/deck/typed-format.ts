@@ -1,4 +1,4 @@
-// The number format a new chart draws its values in where its lines name none, from the values as typed: `40%` is drawn
+// The number format a new chart, or a new series of one, draws its values in where its lines name none, from the values as typed: `40%` is drawn
 // 40%, `$1,200` $1,200 and `12.345` with its three decimals. Null leaves it to the engine, which reads a unit in the
 // chart's words: for bare numbers of up to two decimals, and for series typed in different signs, each of which then
 // takes the format of its own values.

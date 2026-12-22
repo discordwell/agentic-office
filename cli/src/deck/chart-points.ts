@@ -37,14 +37,6 @@ export function hundredths(c: ChartNode, s: SeriesNode): boolean {
   return own === null || !own.includes("%") ? s.values.some((v) => v.trim().endsWith("%")) : isPercent(own);
 }
 
-/** The code of a series typed all in per cent, `0%` or as many decimals as it has; null for any other. */
-export function percentCode(s: SeriesNode): string | null {
-  const read = s.values.flatMap((v) => chartNumber(v) ?? []);
-  if (read.length === 0 || !read.every((v) => v.percent)) return null;
-  const most = Math.max(...s.values.map((v) => /[.](\d+)\s*%/u.exec(v)?.[1]?.length ?? 0));
-  return most === 0 ? "0%" : `0.${"0".repeat(Math.min(most, 3))}%`;
-}
-
 const LITERAL = /"([^"]*)"/gu;
 /** The commas after a code's last digit, each a thousand its drawn number is divided by. */
 const SCALED = /[0#?](,+)(?![0#?,.])/u;

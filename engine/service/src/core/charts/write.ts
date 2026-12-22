@@ -151,7 +151,7 @@ function rewriteKept(
 const labelsIn = (t: XmlTokens, holders: readonly number[], code: string | undefined): XmlSplice[] =>
   code === undefined ? [] : labelFormatSplices(t, holders, code);
 
-/** A series' c:dLbls as another takes it: in the format the change sets, with no point's own label. */
+/** A series' c:dLbls as another takes it: in the format `code` where there is one, with no point's own label. */
 function labelsAlike(t: XmlTokens, ser: number, dLbls: number, code: string | undefined): string {
   const r = elementRange(t, dLbls);
   const points = childElements(t, dLbls)
@@ -256,7 +256,9 @@ export function dataSplices(
     if (el !== undefined) splices.push(...rewriteKept(t, el, x.p, part, order));
     if (el !== undefined) now.push(el);
     if (n === undefined) return;
-    const text = newSeries(t, n, part, order, x);
+    // The labels it copies may be fixed in a format its neighbour has of its own.
+    const like = read.series.find((r) => r.el === n.tpl)?.values.formatCode ?? fc;
+    const text = newSeries(t, n, part, order, { ...x, labelFormat: s.format ?? out.labelFormat ?? (like === fc ? undefined : fc) });
     now.push(text);
     fresh.push({ text, tpl: n.tpl });
   });
