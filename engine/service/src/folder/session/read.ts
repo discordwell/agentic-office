@@ -13,6 +13,7 @@ import {
   normalizedText,
   readFolderFile,
   STYLES_FILE,
+  typedOver,
   typedPages,
   type FolderDiff,
   type Places,
@@ -89,7 +90,9 @@ async function readFolder(st: SessionState, d: DocFolder, apart: boolean): Promi
     const paged =
       f.path === HEADER_FOOTER_FILE && f.editable
         ? typedPages(r.lines, readFolderFile(f, f.text).lines, d.base.pageCount ?? 1)
-        : r.lines;
+        : f.editable && text !== f.text
+          ? typedOver(r.lines, readFolderFile(f, f.text).lines, st.switches.expressible)
+          : r.lines;
     const read = f.editable ? pastObjects(d.base, paged) : { lines: paged, past: [] };
     lines.set(f.path, read.lines);
     for (const at of read.past) noted.push({ note: "past_object", at });

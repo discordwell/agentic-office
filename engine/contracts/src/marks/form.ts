@@ -11,6 +11,10 @@ export function formText(token: string): string {
   return m?.[1] ?? m?.[2] ?? "";
 }
 
+/** The field's token with these words between its quotes. */
+export const withFormText = (token: string, words: string): string =>
+  token.startsWith("⟦control ") ? `⟦control "${words}"⟧` : `${formKind(token)}: "${words}"⟧`;
+
 /** The kind of field a token is, which a fill keeps: all of it before its words. */
 export const formKind = (token: string): string => token.slice(0, token.search(/[:"⟧]/u)).trim();
 
