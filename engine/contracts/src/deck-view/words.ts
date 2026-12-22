@@ -302,7 +302,7 @@ function lookText(f: LookFlag): string {
     case "same_notes":
       return `⚑ word for word the notes of slide ${f.slide}: write what the speaker says on this slide`;
     case "dense_pieces":
-      return `⚑ its pieces' words are ${f.pt} pt, under the ${f.floor} pt a card's words take at the least: split the slide in two, or drop a row of pieces`;
+      return `⚑ its pieces' words are ${f.pt} pt, under the ${f.floor} pt a card's words take where there is room: ${roomFor(f)}`;
     case "bare_axis":
       return `⚑ the chart's scale shows bare numbers such as ${f.shows}: deck.chart's numberFormat on it gives them separators and a currency sign`;
     case "axis_above_zero":
@@ -310,6 +310,13 @@ function lookText(f: LookFlag): string {
     case "off_layout":
       return offLayoutText(f);
   }
+}
+
+/** What gives a packed block's words their size: so many words fewer, or none where their cards have the room. */
+function roomFor(f: Extract<DeckFlag, { flag: "dense_pieces" }>): string {
+  if (f.cut === undefined) return "split the slide in two, or drop a row of pieces";
+  if (f.cut === 0) return `their cards have room for ${f.floor} pt`;
+  return `cut about ${f.cut} word${f.cut === 1 ? "" : "s"} for ${f.floor} pt, or split the slide in two`;
 }
 
 function sparseText(f: Extract<DeckFlag, { flag: "sparse_box" }>): string {

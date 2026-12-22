@@ -12,11 +12,10 @@ import { fitShare, shortEnd, type BodyLayout } from "../../../fit/index.ts";
 import { EMU_PER_SPC, measured, rooms, SLACK, type LineKit } from "../line-up.ts";
 import type { Item } from "../told.ts";
 import { cxnXml, spXml, type Para, type SpSpec } from "../xml.ts";
-import { houseFloor } from "../../../pieces/house.ts";
 import { MARKER_GAP, markerSize, saidIn, wordsOf } from "./card.ts";
 import { badgeAt, badgeH, decorOf, type DecorKit } from "./decor.ts";
 import { box } from "./grid.ts";
-import { BASE, GAP, IN, pt } from "./looks.ts";
+import { BASE, floorAt, GAP, IN, pt } from "./looks.ts";
 import type { PartAt } from "./needs.ts";
 import type { Piece } from "./pieces.ts";
 import { oneLineSize } from "./widths.ts";
@@ -170,7 +169,7 @@ export function stepsNeeds(
 ): StepsSized | string {
   const n = pieces.length;
   const width = column(at, n) - GAP;
-  const floor = houseFloor(kit.w.state.deck);
+  const floor = floorAt(kit.w, k);
   const datePt = Math.max(
     floor,
     oneLineSize(
@@ -181,7 +180,7 @@ export function stepsNeeds(
       pt(BASE.step, k),
     ),
   );
-  const textPt = Math.min(pt(BASE.text - 1, k), datePt);
+  const textPt = Math.min(Math.max(pt(BASE.text - 1, k), Math.min(floor, pt(BASE.text, k))), datePt);
   const laid = laidSteps(kit, pieces, k, column(at, n), { datePt, textPt, floor });
   if (typeof laid === "string") return laid;
   const { ls, type } = laid;
@@ -239,6 +238,7 @@ export function stepsItems(s: StepsSized, top0: number, kits: readonly DecorKit[
       fill: p.fill,
       colors: [],
       markerLeft: false,
+      tight: false,
       list: false,
       side: 0,
     };
@@ -253,6 +253,8 @@ export function stepsItems(s: StepsSized, top0: number, kits: readonly DecorKit[
       marker: s.marker,
       bars: 0,
       chip: 0,
+      chipBeside: false,
+      lead: 0,
     };
     const own = { ...slots, badge: null, bar: null };
     const k = kits[i] ?? kit;

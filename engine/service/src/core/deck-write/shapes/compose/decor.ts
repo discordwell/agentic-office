@@ -6,9 +6,9 @@ import type { Box, PieceSlots, ShapeWords } from "@agentic-office/types";
 import { iconGeometry, iconStroke } from "../../../icons/index.ts";
 import type { Item } from "../told.ts";
 import { spXml, type Para, type Px, type SpSpec } from "../xml.ts";
-import { barRow, chipBox, MARKER_GAP, type Frame, type Look } from "./card.ts";
+import { barRow, chipBox, MARKER_GAP, openingPt, type Frame, type Look, type Word } from "./card.ts";
 import { box } from "./grid.ts";
-import { BASE, IN, pt } from "./looks.ts";
+import { BASE, IN, labelPt, pt } from "./looks.ts";
 import type { Paint } from "../paint.ts";
 
 /** What a badge is drawn with. */
@@ -63,10 +63,15 @@ const item = (k: Pick<DecorKit, "x">, sp: SpSpec, label: string, texts: readonly
   sp,
 });
 
-/** The marker at the frame's place: top left inside the padding. */
-function marker(k: DecorKit, slots: PieceSlots, look: Look, card: Box, f: Frame): Item[] {
+/** Where a part `h` tall stands so that the middle of the card's first line is its own. */
+const onFirstLine = (card: Box, f: Frame, look: Look, opening: Word["part"], h: number): number =>
+  card.y + f.top + (openingPt(opening, look) * 1.2 * 12_700 - h) / 2;
+
+/** The marker at the frame's place: top left inside the padding, or beside the first line of a tight card. */
+function marker(k: DecorKit, slots: PieceSlots, look: Look, card: Box, f: Frame, opening: Word["part"]): Item[] {
   if (f.marker === 0) return [];
-  const at = box(card.x + f.pad, card.y + f.vpad, f.marker, f.marker);
+  const y = f.lead > 0 ? onFirstLine(card, f, look, opening, f.marker) : card.y + f.vpad;
+  const at = box(card.x + f.pad, y, f.marker, f.marker);
   const circle = item(k, filled(k.id(), "Oval", at, look.tone.marker), "circle");
   if (k.icon !== null) {
     const size = Math.round(f.marker * 0.56);
@@ -85,7 +90,7 @@ function marker(k: DecorKit, slots: PieceSlots, look: Look, card: Box, f: Frame)
   }
   const para: Para = {
     text: slots.number ?? "",
-    sizePt: pt(BASE.number, Math.min(look.k, 1.3)),
+    sizePt: pt(BASE.number * (look.tight ? 0.8 : 1), Math.min(look.k, 1.3)),
     bold: true,
     color: look.tone.ink,
     align: "ctr",
@@ -171,7 +176,7 @@ function bars(k: DecorKit, slots: PieceSlots, look: Look, card: Box, f: Frame): 
   const x = card.x + f.left;
   const w = card.w - f.left - f.right;
   let y = card.y + card.h - f.vpad - f.bars;
-  const size = pt(BASE.label, look.k);
+  const size = labelPt(look.k);
   const label = (said: ShapeWords, at: Box, align: Para["align"]): Item =>
     item(
       k,
@@ -227,6 +232,7 @@ function bars(k: DecorKit, slots: PieceSlots, look: Look, card: Box, f: Frame): 
 /**
  * A piece's decor in front of its card: marker, chip, badge, bars. `inner` is where its words sit when they are centred
  * down a taller card (draw.ts): the marker, chip and bars go with the words, the badge stays on the card's edge.
+ * `opening`: the part its words open with.
  */
 export function decorOf(
   k: DecorKit,
@@ -235,17 +241,19 @@ export function decorOf(
   card: Box,
   f: Frame,
   inner: Box = card,
+  opening: Word["part"] = "heading",
 ): Item[] {
-  const chipped =
-    f.chip === 0
-      ? []
-      : chip(k, slots, look, {
-          x: inner.x + f.left,
-          y: inner.y + f.top - f.chip - MARKER_GAP(look.k),
-          most: inner.w - f.left - f.right,
-        });
+  const most = inner.w - f.left - f.right;
+  const at = f.chipBeside
+    ? {
+        x: inner.x + inner.w - f.right - Math.min(most, chipBox(look.k, k.chipWidth).w),
+        y: onFirstLine(inner, f, look, opening, f.chip),
+        most,
+      }
+    : { x: inner.x + f.left, y: inner.y + f.top - f.chip - MARKER_GAP(look.k), most };
+  const chipped = f.chip === 0 ? [] : chip(k, slots, look, at);
   return [
-    ...marker(k, slots, look, inner, f),
+    ...marker(k, slots, look, inner, f, opening),
     ...chipped,
     ...badge(k, slots, look, card),
     ...bars(k, slots, look, inner, f),

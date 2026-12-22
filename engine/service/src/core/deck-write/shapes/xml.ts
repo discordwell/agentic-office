@@ -29,6 +29,11 @@ export interface Para extends ShapeWords {
   /** Space before, in hundredths of a point; absent: the paragraph's own. */
   readonly before?: number;
   /**
+   * How far its lines stand in from the left, in EMU, where something is drawn before its card's first line; 0 on the
+   * lines after it, as LibreOffice carries an indent on to a paragraph that names none. A list's lines have their own.
+   */
+  readonly indent?: number;
+  /**
    * Capitals, with this spacing in hundredths of a point: 0 for a badge, since added spacing breaks a page's text into
    * letters for a reader of its PDF.
    */
@@ -122,10 +127,11 @@ function paraXml(x: Px, para: Para): string {
     v === undefined ? "" : `<${a}${el}><${a}spcPts val="${v}"/></${a}${el}>`;
   const list = para.bullet === true ? bulletXml(a, para.sizePt) : { attrs: "", mark: "" };
   const inner = `${space("spcBef", para.before)}${space("spcAft", para.after)}${list.mark}`;
+  const attrs = para.indent === undefined || para.bullet === true ? list.attrs : ` marL="${para.indent}" indent="0"`;
   const pPr =
     inner === ""
-      ? `<${a}pPr algn="${para.align}"/>`
-      : `<${a}pPr${list.attrs} algn="${para.align}">${inner}</${a}pPr>`;
+      ? `<${a}pPr${attrs} algn="${para.align}"/>`
+      : `<${a}pPr${attrs} algn="${para.align}">${inner}</${a}pPr>`;
   return `<${a}p>${pPr}${run}</${a}p>`;
 }
 

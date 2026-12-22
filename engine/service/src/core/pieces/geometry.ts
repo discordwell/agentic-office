@@ -155,7 +155,7 @@ function lookFlags(
   }
   const sparse = sparseBox(slide, bodies);
   if (sparse !== null) out.get(key(sparse.path))?.flags.push(sparse.flag);
-  const dense = densePieces(slide, houseFloor(deck));
+  const dense = densePieces(deck, slide, houseFloor(deck), bodies, fonts);
   if (dense !== null) out.get(key([dense.index]))?.flags.push(dense.flag);
 }
 

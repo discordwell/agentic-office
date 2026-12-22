@@ -64,8 +64,11 @@ export type LookFlag =
    * `starts` its minimum as the axis draws it, or null where the application starts it so for values close together.
    */
   | { readonly flag: "axis_above_zero"; readonly starts: string | null }
-  /** A composed group whose words are set at `pt`, under `floor`: 14 pt, or the least the deck's own cards take. */
-  | { readonly flag: "dense_pieces"; readonly pt: number; readonly floor: number }
+  /**
+   * A composed group whose words are set at `pt`, under `floor`: 14 pt, or the least the deck's own cards take. `cut`:
+   * how many words fewer leave the others room in their cards at `floor`; absent where that could not be measured.
+   */
+  | { readonly flag: "dense_pieces"; readonly pt: number; readonly floor: number; readonly cut?: number | undefined }
   /** A placeholder `dx` right and `dy` down of where it sits on `slides`, the other slides of its layout, all at `at`. */
   | {
       readonly flag: "off_layout";
@@ -115,6 +118,7 @@ export const LookFlagSchema: Schema<LookFlag> = z.discriminatedUnion("flag", [
     flag: z.literal("dense_pieces"),
     pt: z.number().positive(),
     floor: z.number().positive(),
+    cut: z.optional(n),
   }),
   z.strictObject({
     flag: z.literal("off_layout"),

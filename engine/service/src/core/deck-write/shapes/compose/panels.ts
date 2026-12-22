@@ -33,6 +33,7 @@ export function panelsUp(c: ComposeCtx, t: Trial, pieces: readonly Piece[], top:
       face,
       c.at.box.h,
       c.op.gap,
+      c.tight,
     );
     return typeof m === "string" ? undefined : m[0];
   };

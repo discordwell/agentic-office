@@ -11,7 +11,7 @@ import type { RefusalReason } from "@agentic-office/contracts";
 import type { AddShapes, Box, NewShape, OpId } from "@agentic-office/types";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { A, P } from "../../pml/xml.ts";
-import { clearOf, placeOf, type Placed } from "../content-area.ts";
+import { clearParts, placeOf, type Placed } from "../content-area.ts";
 import { deletePiece } from "../delete.ts";
 import { facesOn } from "../east-asian-face.ts";
 import { followsNew } from "../table/follow.ts";
@@ -22,7 +22,7 @@ import type { DeckWork } from "../work.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
 import { around, evenly, ownBoxes, timeline } from "./arrange.ts";
 import { writeFrames, type FrameAt } from "./compose/frames.ts";
-import { composedFits, planComposed } from "./compose/plan.ts";
+import { composedPlace, planComposed } from "./compose/plan.ts";
 import { linedOr, lineUpCards, lineUpSteps, type Laid } from "./line-up.ts";
 import { shapeKind } from "./kinds.ts";
 import { paintOf, textOn, type Drawn } from "./paint.ts";
@@ -326,12 +326,11 @@ export function planAddShapes(
   if (p === null || a === null)
     return { code: "core_fault", guard: "post_write_check", id: `prefixes of ${part}` };
   const x = { p: `${p}:`, a: `${a}:`, lang: slideLang(w, part), ...facesOn(w.state.deck, at.slide.slide) };
-  // Composed pieces take the largest free part they fit at the floor's type; other shapes, the largest.
-  const fits = (to: Placed): boolean =>
-    op.rows === null || composedFits({ w, op, index, at: to, x });
-  const free = sent === null ? clearOf(w, at, index, fits) : at;
-  if ("code" in free) return free;
-  return planAt({ w, op, index, at: free, x }, id, t);
+  // Composed pieces take the free part they fit best; other shapes, the largest.
+  const parts = sent === null ? clearParts(w, at, index) : ([at] as const);
+  if ("code" in parts) return parts;
+  const free = op.rows === null || parts.length === 1 ? parts[0] : composedPlace({ w, op, index, x }, parts);
+  return planAt({ w, op, index, at: free ?? parts[0], x }, id, t);
 }
 
 function planAt(c: Ctx, id: OpId, t: XmlTokens): RefusalReason | null {

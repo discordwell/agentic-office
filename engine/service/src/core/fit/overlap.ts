@@ -5,7 +5,8 @@
 // Never flagged: an empty placeholder, a piece against a picture or shape at the back that covers more than 90% of the
 // slide, a piece wholly inside a wordless filled shape behind it, such as a step on its swimlane's band, and a group
 // member with no fill in front of a picture or shape of its own group, such as a callout's text on its own fill. A
-// group is compared by its members, so a piece in a gap between them is no overlap. The front piece covers when it is
+// wordless mark in front of a piece of its own group, as an icon beside a card's heading, meets that piece's lines, not
+// the area round them. A group is compared by its members, so a piece in a gap between them is no overlap. The front piece covers when it is
 // opaque and over the other's text.
 import { wholeEmu, type Box, type Emu } from "@agentic-office/types";
 import { drawnTogether, type Drawn } from "./outline.ts";
@@ -80,6 +81,9 @@ export function union(boxes: readonly Box[]): Box | null {
 }
 
 const meets = (i: Box, text: Box | null): boolean => text !== null && intersect(i, text) !== null;
+/** Whether a part of a slide meets a piece's words: any of its lines where `lines`, else the area that holds them. */
+const meetsWords = (i: Box, p: PieceExtent, lines: boolean): boolean =>
+  lines && p.words.length > 0 ? p.words.some((line) => meets(i, line)) : meets(i, p.text);
 
 /** A picture or shape behind more than 90% of the slide: a backdrop, never flagged and never in another piece's way. */
 export function isBackground(p: PieceExtent, slide: { cx: number; cy: number }): boolean {
@@ -105,11 +109,12 @@ const drawn = (p: PieceExtent): PieceExtent[] =>
   p.members.length === 0 ? [p] : p.members.flatMap(drawn);
 
 /** Where two drawn pieces meet by more than the minimum on both axes, over either's words or both content. */
-function meeting(back: PieceExtent, front: PieceExtent): Box[] {
+function meeting(back: PieceExtent, front: PieceExtent, lines: boolean): Box[] {
   if (back.extent === null || front.extent === null || onBand(back, front)) return [];
   const i = intersect(back.extent, front.extent);
   if (i === null || i.w <= OVERLAP_MIN || i.h <= OVERLAP_MIN) return [];
-  const counts = (b: Box): boolean => meets(b, back.text) || meets(b, front.text) || (back.content && front.content);
+  const counts = (b: Box): boolean =>
+    meetsWords(b, back, lines) || meets(b, front.text) || (back.content && front.content);
   return counts(i) ? drawnTogether(back.drawn(), front.drawn(), i, OVERLAP_MIN).filter(counts) : [];
 }
 
@@ -123,14 +128,15 @@ function pair(
   if (back.emptyPlaceholder || front.emptyPlaceholder || isBackground(back, slide)) return null;
   if (members && back.backdrop && !front.opaque) return null;
   // A group is drawn as its members: a piece in a gap between them meets nothing.
+  const byLine = (f: PieceExtent): boolean => members && f.text === null;
   const hits = drawn(back).flatMap((b) =>
-    drawn(front).flatMap((f) => meeting(b, f).map((i) => ({ b, f, i }))),
+    drawn(front).flatMap((f) => meeting(b, f, byLine(f)).map((i) => ({ b, f, i }))),
   );
   if (hits.length === 0) return null;
   return {
     front: front.path,
     back: back.path,
-    covers: hits.some((h) => h.f.opaque && meets(h.i, h.b.text)),
+    covers: hits.some((h) => h.f.opaque && meetsWords(h.i, h.b, byLine(h.f))),
     approximate: back.turned || front.turned,
   };
 }

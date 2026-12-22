@@ -13,6 +13,8 @@ export interface ComposeCtx {
   readonly index: number;
   readonly at: Placed;
   readonly x: Px;
+  /** Its cards' markers and chips stand beside their first lines (card.ts). */
+  readonly tight?: boolean;
 }
 
 /** One row at a scale: its title's height, its parts' needs, and the height it needs. */

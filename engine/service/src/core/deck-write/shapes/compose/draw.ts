@@ -6,10 +6,10 @@ import type { Box, Emu, PieceSlots } from "@agentic-office/types";
 import type { Item } from "../told.ts";
 import { cxnXml, spXml, type SpSpec } from "../xml.ts";
 import { inkOn, onDark, textOn, type Paint } from "../paint.ts";
-import { asideOf, cardSpec, chipOnly, SIDE_GAP, sideSpec, type Frame, type Look } from "./card.ts";
+import { asideOf, cardSpec, chipOnly, openingOf, SIDE_GAP, sideSpec, type Frame, type Look } from "./card.ts";
 import { chip, decorOf, type DecorKit } from "./decor.ts";
 import { box, cellsOf, gapOf, shapeOf } from "./grid.ts";
-import { BASE, GAP, IN, pt } from "./looks.ts";
+import { BASE, GAP, IN, labelPt, pt } from "./looks.ts";
 import type { Sized } from "./needs.ts";
 import type { Piece } from "./pieces.ts";
 import type { FrameAt, FrameSized } from "./frames.ts";
@@ -177,7 +177,7 @@ function readable(pen: Pen, look: Look): Look {
     ...look.tone,
     strong: inkOn(w, slide, look.tone.strong, look.fill, heading, true),
     stat: inkOn(w, slide, look.tone.stat, look.fill, look.statPt, true),
-    muted: inkOn(w, slide, look.tone.muted, look.fill, pt(BASE.label, look.k), false),
+    muted: inkOn(w, slide, look.tone.muted, look.fill, labelPt(look.k), false),
   };
   return { ...look, tone };
 }
@@ -215,7 +215,7 @@ function card(pen: Pen, s: Sized, i: number, q: Piece, cell: Box): void {
     pen.front.push(itemOf(pen, head, "text box", [q.slots[part]?.text ?? ""]));
   }
   const kit = kitOf(pen, q.icon?.name ?? null, q.slots);
-  pen.front.push(...decorOf(kit, q.slots, look, cell, s.frames[i] as Frame, inner));
+  pen.front.push(...decorOf(kit, q.slots, look, cell, s.frames[i] as Frame, inner, openingOf(q.s, q.slots) ?? "heading"));
   if (q.icon?.sent != null) pen.said.push(`icon "${q.icon.sent}" drawn as ${q.icon.name}`);
 }
 

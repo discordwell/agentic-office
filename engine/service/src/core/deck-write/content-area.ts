@@ -196,26 +196,17 @@ const inches = (e: number): string => (e / 914_400).toFixed(2);
 /** The space kept between a new piece and the slide's other pieces' ink: the composer's gap between pieces. */
 export const CLEAR: number = Math.round(0.25 * 914_400);
 
-/**
- * The place's part that no other piece's ink reaches: the largest that `fits` holds, else the largest, which the
- * caller refuses with its own measure; or the refusal when no part is left.
- */
-export function clearOf(
-  w: DeckWork,
-  at: Placed,
-  index: number,
-  fits: (p: Placed) => boolean = () => true,
-): Placed | RefusalReason {
+/** The parts of the place that no other piece's ink reaches, largest first; or the refusal when none is left. */
+export function clearParts(w: DeckWork, at: Placed, index: number): readonly [Placed, ...Placed[]] | RefusalReason {
   const boxes = freeParts(w, at, CLEAR);
-  if (boxes[0] === at.box) return at;
-  const parts = boxes.map((box) => ({
+  if (boxes[0] === at.box) return [at];
+  const [first, ...rest] = boxes.map((box) => ({
     ...at,
     box,
     where: `${at.where}, in its part clear of the slide's other pieces (y ${inches(box.y)} to ${inches(box.y + box.h)} in)`,
     narrowed: true,
   }));
-  const part = parts.find(fits) ?? parts[0];
-  if (part === undefined)
+  if (first === undefined)
     return {
       code: "invalid_input",
       issues: [
@@ -227,7 +218,21 @@ export function clearOf(
         },
       ],
     };
-  return part;
+  return [first, ...rest];
+}
+
+/**
+ * The place's part that no other piece's ink reaches: the largest that `fits` holds, else the largest, which the
+ * caller refuses with its own measure; or the refusal when no part is left.
+ */
+export function clearOf(
+  w: DeckWork,
+  at: Placed,
+  index: number,
+  fits: (p: Placed) => boolean = () => true,
+): Placed | RefusalReason {
+  const parts = clearParts(w, at, index);
+  return "code" in parts ? parts : (parts.find(fits) ?? parts[0]);
 }
 
 /**
