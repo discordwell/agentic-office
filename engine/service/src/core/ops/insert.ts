@@ -35,6 +35,7 @@ import { tabLook, typedNumber, usualLook, type UsualLook } from "./usual.ts";
 import { anchorAtPath, notText, placeBefore, type Place } from "./place.ts";
 import { breaksAt } from "./section.ts";
 import { blocksProblem, isTableBlock } from "./table-blocks.ts";
+import { rowKeep } from "./table-cells.ts";
 import { resolveTableInsert, type TableInsertPlan } from "./table-insert.ts";
 
 export interface NewParagraph {
@@ -287,6 +288,8 @@ function newBlocks(
     after: op.where === "after",
     rewritten: rewrittenIn(c, t.story.story.part),
   };
+  const named = spot.inCell ? c.wdoc.stories.find((s) => s.scope === t.block.scope)?.named : undefined;
+  const kept = named === undefined ? "" : rowKeep(named, element);
   for (const [k, b] of op.blocks.entries()) {
     if (b.section !== undefined) {
       blocks.push({ text: "", like: null, likeAnchor: null, style: null, section: b.section });
@@ -328,9 +331,13 @@ function newBlocks(
         ? tabLook(c.wdoc, spot.part, next ?? c.wdoc.sheet.defaultParagraph, spot.inCell, spot.at)
         : null;
     const look =
-      tabs === null || like.value.look === undefined
-        ? like.value.look
-        : { ...like.value.look, pPr: `${tabs.tabs}${like.value.look.pPr}`, tab: tabs.run };
+      like.value.look === undefined
+        ? undefined
+        : {
+            ...like.value.look,
+            pPr: `${kept}${tabs?.tabs ?? ""}${like.value.look.pPr}`,
+            ...(tabs === null ? {} : { tab: tabs.run }),
+          };
     blocks.push({
       text,
       like: like.value.like,

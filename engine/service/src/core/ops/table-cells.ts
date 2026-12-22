@@ -1,13 +1,14 @@
 // What a new column's cell takes from its row: the style, spacing, alignment and keep with next of the row's cells'
 // paragraphs and the font, bold, italics, colour and size of their first text runs, each only where every other cell
 // of the row agrees, so a new header cell beside bold ones is bold too, and a table kept on one page stays so; a body
-// row whose cells are aligned left and right gives none. Never numbering or breaks.
+// row whose cells are aligned left and right gives none. Never numbering or breaks. And the keep with next a new
+// paragraph in a cell takes from its row.
 import { NOT_COPIED_LOOK, type CellLook, type RunItem } from "../revisions/write/index.ts";
 import { wAt } from "../revisions/write/xml.ts";
 import { styledProps, type StyleSheet } from "../styles/index.ts";
 import { child, children, wVal, type Named, type WPara } from "../wml/index.ts";
 import { toggleOn } from "../wml/names.ts";
-import { elementRange } from "../xml/index.ts";
+import { elementRange, TOKEN } from "../xml/index.ts";
 import type { GridSlot } from "./table-grid.ts";
 import { firstRun } from "./usual.ts";
 
@@ -106,10 +107,24 @@ export function cellLooks(
     });
 }
 
-/** The paragraph's own properties keep it with the next. */
-function keeps(n: Named, p: WPara): boolean {
-  const keep = child(n, child(n, p.at, "w:pPr"), "w:keepNext");
-  return keep >= 0 && toggleOn(n, keep);
+/** Paragraph `p`'s own w:keepNext where it keeps it with the next, else -1. */
+function keepOf(n: Named, p: number): number {
+  const pPr = child(n, p, "w:pPr");
+  const keep = pPr < 0 ? -1 : child(n, pPr, "w:keepNext");
+  return keep >= 0 && toggleOn(n, keep) ? keep : -1;
+}
+
+/**
+ * The w:keepNext a new paragraph beside paragraph `p` takes, as markup: that of `p` in a row whose every paragraph
+ * keeps with the next, since one that does not lets the page break under the row; "" elsewhere.
+ */
+export function rowKeep(n: Named, p: number): string {
+  let tr = n.t.parent[p] ?? -1;
+  while (tr >= 0 && n.name[tr] !== "w:tr") tr = n.t.parent[tr] ?? -1;
+  if (tr < 0) return "";
+  for (let el = tr; el < (n.t.pair[tr] ?? tr); el++)
+    if (n.name[el] === "w:p" && n.t.kind[el] !== TOKEN.end && keepOf(n, el) < 0) return "";
+  return source(n, keepOf(n, p));
 }
 
 export function rowCellLook(n: Named, cells: readonly GridSlot[]): CellLook {
@@ -130,7 +145,7 @@ export function rowCellLook(n: Named, cells: readonly GridSlot[]): CellLook {
       return xml === "" ? [] : [{ name, xml }];
     }),
     flush: false,
-    keepNext: paras.length > 0 && paras.every((p) => keeps(n, p)),
+    keepNext: paras.length > 0 && paras.every((p) => keepOf(n, p.at) >= 0),
     para: {
       spacing: agreed(pPrs.map((p) => p[0] ?? "")),
       jc: agreed(pPrs.map((p) => p[1] ?? "")),
