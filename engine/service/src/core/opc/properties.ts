@@ -83,7 +83,7 @@ const elementOf = (t: XmlTokens, name: FileProperty): number | undefined =>
   childNamed(t, PROPERTY_AT[name].ns, PROPERTY_AT[name].local);
 
 /**
- * Each property's text, "" when its part has no element for it or the file has no such part (a write makes it);
+ * Each property's text on one line, a line break in it a space, "" when its part has no element for it or the file has no such part (a write makes it);
  * absent when its part does not read as XML.
  */
 export function fileProperties(doc: OpenDocument): Partial<Record<FileProperty, string>> {
@@ -93,7 +93,8 @@ export function fileProperties(doc: OpenDocument): Partial<Record<FileProperty, 
     if (read === undefined) out[name] = "";
     if (read === undefined || !read.ok) continue;
     const el = elementOf(read.xml.tokens, name);
-    out[name] = el === undefined ? "" : textContent(read.xml.tokens, el);
+    const text = el === undefined ? "" : textContent(read.xml.tokens, el);
+    out[name] = text.replace(/\s*[\n\r]+\s*/gu, " ");
   }
   return out;
 }

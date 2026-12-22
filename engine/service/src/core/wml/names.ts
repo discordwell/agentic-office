@@ -115,7 +115,14 @@ export function nameElements(t: XmlTokens): Named {
   return named;
 }
 
-/** The value of attribute `local` in the namespace whose canonical prefix is `ns` ("" for no namespace). */
+const BREAKS = /[\n\r]+/u;
+
+/**
+ * The value of attribute `local` in the namespace whose canonical prefix is `ns` ("" for no namespace). One of a
+ * namespace is a name, a number or a word of a list, as a style's, a reviewer's, a font's, a bookmark's and a content
+ * control's are: a line break in it, which only a reference holds (&#10;), reads as a space everywhere,
+ * so that no name ends a line of the folder. A picture's alternative text has no namespace, and keeps its lines.
+ */
 export function attr(n: Named, i: number, ns: string, local: string): string | undefined {
   const scope = n.scope[i];
   for (const a of attributesOf(n.t, i)) {
@@ -123,7 +130,9 @@ export function attr(n: Named, i: number, ns: string, local: string): string | u
     if (a.name.slice(colon + 1) !== local) continue;
     const prefix = colon === -1 ? null : a.name.slice(0, colon);
     const canon = prefix === null ? "" : (scope?.get(prefix) ?? "?");
-    if (canon === ns) return decodeAttribute(a.raw);
+    if (canon !== ns) continue;
+    const value = decodeAttribute(a.raw);
+    return ns !== "" && BREAKS.test(value) ? value.split(BREAKS).join(" ").trim() : value;
   }
   return undefined;
 }

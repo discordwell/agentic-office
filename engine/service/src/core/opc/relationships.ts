@@ -9,7 +9,7 @@ const NAMESPACE = "http://schemas.openxmlformats.org/package/2006/relationships"
 export interface Relationship {
   readonly id: string;
   readonly type: string;
-  /** The target as written. */
+  /** The target as written, an external one's address without the line breaks a reference in it holds. */
   readonly target: string;
   readonly external: boolean;
   /** The part an internal target names, or null for an external one. */
@@ -29,12 +29,13 @@ export function parseRelationships(t: XmlTokens, source: PartName | null): Relat
     if (namespaceOf(t, i) !== NAMESPACE || localName(tagName(t, i)) !== "Relationship") continue;
     const id = attribute(t, i, "Id");
     const type = attribute(t, i, "Type");
-    const target = attribute(t, i, "Target");
-    if (id === undefined || type === undefined || target === undefined)
+    const written = attribute(t, i, "Target");
+    if (id === undefined || type === undefined || written === undefined)
       return { ok: false, detail: "a Relationship without Id, Type or Target" };
     if (ids.has(id)) return { ok: false, detail: `relationship id ${id} appears twice` };
     ids.add(id);
     const external = attribute(t, i, "TargetMode") === "External";
+    const target = external ? written.replace(/[\n\r]+/gu, "") : written;
     out.push({ id, type, target, external, part: external ? null : resolveTarget(source, target) });
   }
   return { ok: true, relationships: out };
