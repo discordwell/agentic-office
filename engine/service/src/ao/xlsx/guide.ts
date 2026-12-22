@@ -60,7 +60,7 @@ const VALUES: readonly GuideLine[] = [
 
 const JUDGMENT: readonly GuideLine[] = [
   advice(
-    "Keep the book's look: a new row, column or sheet among like ones carries all they carry (look, formulas, totals), other new cells their neighbours' by a `like` line, but notes and source lines the book's body look, not a heading's. Each row you fill fills every column its table has, so it multiplies out on its face: a row mixing kinds takes a weighted rate or splits into rows. A figure on another basis is not like them: it goes in its own labelled block beside or under the table it varies, its parts in cells that add back to it.",
+    "Keep the book's look: a new row, column or sheet among like ones carries all they carry (look, formulas, totals), other new cells their neighbours' by a `like` line, but notes and source lines the book's body look, not a heading's. Each row you fill fills every column its table has, so it multiplies out on its face.",
   ),
   both(
     fact("A formula column fills itself in new rows: leave its cell empty."),
