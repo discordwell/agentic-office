@@ -196,7 +196,12 @@ function columnOps(
     }
     return;
   }
-  const kept = now.filter((r) => r.cells.some((x) => x.anchor !== null));
+  // The column goes in while the rows stand as the base has them, one that goes or is moved included, so its cells go in
+  // that order, "" for a row whose line is gone.
+  const kept = base.map((r) => {
+    const own = new Set(r.cells.flatMap((x) => (x.anchor === null ? [] : [x.anchor])));
+    return now.find((n) => n.cells.some((x) => x.anchor !== null && own.has(x.anchor))) ?? null;
+  });
   // Each new column goes beside the base column before it, or before the first; several beside one go in so that
   // each lands in its place: those after it from the last, those before the first from the first.
   const adds = col.add.map((k) => {
@@ -208,14 +213,16 @@ function columnOps(
     ...adds.filter((x) => x.where === "after").reverse(),
   ];
   // A column not written keeps the cell typed in every row, so each row's line stays as written.
-  const rows: At = { ...at, lines: kept.map((r) => r.line) };
-  const named = inOp(kept.map((r) => asked(now.indexOf(r), null)));
+  const rows: At = { ...at, lines: kept.flatMap((r) => (r === null ? [] : [r.line])) };
+  const named = inOp(kept.map((r) => (r === null ? {} : asked(now.indexOf(r), null))));
   for (const { k, where, beside } of ordered) {
     if (beside?.anchor == null) continue;
-    const cells = kept.map((r) => r.cells[k]?.text ?? "");
+    const cells = kept.map((r) => r?.cells[k]?.text ?? "");
     // A column copied with its anchors looks as the one it copies.
-    const from = kept.map((r) => c.copied.get(cellsKey(c.file, r.line))?.[k] ?? null);
-    const like = from.every((a) => a !== null) ? { like: from } : {};
+    const copied = kept.map((r) => (r === null ? undefined : (c.copied.get(cellsKey(c.file, r.line))?.[k] ?? null)));
+    const some = copied.find((a) => a !== undefined && a !== null);
+    const from = copied.map((a) => (a === undefined ? some : a));
+    const like = from.every((a) => a !== undefined && a !== null) ? { like: from } : {};
     out.push(
       change(
         rows,
