@@ -12,7 +12,7 @@ import { secondValueAxis } from "./combine.ts";
 import { firstAtSplices } from "./first-at.ts";
 import { valueFormatsOf } from "./format.ts";
 import type { ChartRead } from "./model.ts";
-import { chartTitleXml } from "./new.ts";
+import { chartTitleXml } from "./new-text.ts";
 import type { Paint } from "./paint.ts";
 import { A, onFirst, readChart } from "./read.ts";
 import { labelledSeries, seriesLabelSplices } from "./series-labels.ts";

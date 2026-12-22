@@ -9,11 +9,13 @@ import { columnLetters, type ChartKind, type ChartStack } from "@agentic-office/
 import { XML_DECLARATION } from "../opc/edits.ts";
 import { escapeAttribute, escapeText } from "../xml/escape.ts";
 import { facesXml, OFFICE_GROUND, paintOf, type Faces, type OnDark, type Paint } from "./paint.ts";
-import { shadesFor, type Ground, type Shade } from "./shades.ts";
+import { shadesFor, type Ground, type SeriesInk } from "./shades.ts";
+import { axesXml, strokeXml } from "./new-axes.ts";
+import { chartTitleXml, lookXml as statedText, takenTitleXml, textPrXml, textXml } from "./new-text.ts";
 import { A, CHART } from "./read.ts";
 import { GROUPING } from "./stack.ts";
 import { onColour, valueLabelsXml } from "./value-labels.ts";
-import type { AxisLook, TakenLook, TextLook } from "./taken-look.ts";
+import type { TakenLook, TextLook } from "./taken-look.ts";
 
 const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
@@ -70,8 +72,8 @@ export interface NewChart {
   /** The category labels' c:tickLblPos; absent: low when a value is below zero, else next to the axis. */
   readonly tickLabels?: string;
   /**
-   * The look a chart the file holds gives it: its title's text, the axes' gridlines, tick marks, lines and label text,
-   * and the data labels' and legend's text.
+   * The look a chart the file holds gives it: its texts', its axes' gridlines, tick marks and lines, its legend's place,
+   * its series' colours by place, and how close its bars stand.
    */
   readonly like?: TakenLook;
   /** A bar, column or area chart's series one on another; absent or null: side by side. */
@@ -86,8 +88,10 @@ export interface NewChart {
 type Answer = Pick<NewChart, "marked" | "labels" | "numberFormat" | "stack"> & {
   /** The labels' size in hundredths of a point when they carry the values alone; absent: the chart's text. */
   readonly labelSz?: number;
-  /** The labels' text as a chart the file holds draws its own; absent: the chart's text. */
+  /** The labels' text as a chart the file holds states its own; absent: the chart's text. */
   readonly labelLook?: TextLook;
+  /** The face East Asian letters are drawn in, where the file names one. */
+  readonly eastAsia?: string | undefined;
 };
 
 export const NEW_SHEET = "Sheet1";
@@ -111,16 +115,6 @@ const pts = (p: string, values: readonly (string | number | null)[]): string =>
   `<${p}ptCount val="${values.length}"/>${values
     .map((v, i) => (v === null ? "" : `<${p}pt idx="${i}"><${p}v>${x(String(v))}</${p}v></${p}pt>`))
     .join("")}`;
-
-/** A text look's fill in prefix `a`: its own colour, else the text colour tx1. */
-const inkOf = (paint: Paint, look: TextLook, a = "a:"): string =>
-  look.colour === null
-    ? paint.fill("tx1")
-    : `<${a}solidFill>${look.colour.replace(/<(\/?)a:/gu, `<$1${a}`)}</${a}solidFill>`;
-
-/** Text in the body face, at `sz` hundredths of a point in a 65% grey, or at the size and colour `look` gives. */
-const txPr = (paint: Paint, sz: number, look: TextLook | null = null): string =>
-  `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${look?.sz ?? sz}" b="0">${look === null ? paint.text(65_000) : inkOf(paint, look)}${paint.face}</a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>`;
 
 /** A series' name, categories and values, each with its reference and its cache, in prefix `p`. */
 export const nameXml = (p: string, n: NewSeries["name"]): string =>
@@ -203,14 +197,12 @@ function answerXml(
     )
     .join("");
   if (c.labels !== true) return points;
-  const run = (sz: number, b: string, ink: string): string =>
-    `<${p}txPr><${a}bodyPr/><${a}lstStyle/><${a}p><${a}pPr><${a}defRPr sz="${sz}" b="${b}">${ink}${paint.face}</${a}defRPr></${a}pPr><${a}endParaRPr lang="en-US"/></${a}p></${p}txPr>`;
   const text =
     c.labelSz !== undefined
-      ? run(c.labelSz, "1", paint.text(85_000))
+      ? textPrXml({ attrs: ` sz="${c.labelSz}" b="1"`, kids: `${paint.text(85_000)}${paint.face}` }, p, a)
       : c.labelLook === undefined
         ? ""
-        : run(c.labelLook.sz, "0", inkOf(paint, c.labelLook, a));
+        : statedText(c.labelLook, { eastAsia: c.eastAsia }, p, a);
   const at = (c.stack ?? null) === null ? LABEL_AT[kind] : null;
   const pos = at === null ? "" : `<${p}dLblPos val="${at}"/>`;
   // On a dark slide the text is light, and is read on the colour as it is.
@@ -236,7 +228,7 @@ export function seriesXml(
     readonly dark?: OnDark | undefined;
     readonly faces?: Faces | undefined;
     /** Each series' colour by its c:idx; absent: the one at that place in their order (shades.ts). */
-    readonly shades?: readonly (Shade | undefined)[];
+    readonly shades?: readonly (SeriesInk | undefined)[];
   },
   answer: Answer = {},
 ): string {
@@ -260,6 +252,13 @@ export function seriesXml(
   ].join("");
 }
 
+/** How close bars stand: as a chart the file holds has them, its series side by side; stacked bars lie on each other. */
+function gapsXml({ like, stack }: NewChart): string {
+  const bars = like?.bars ?? { gap: 80, overlap: -10 };
+  const val = (name: string, v: number | null): string => (v === null ? "" : `<c:${name} val="${v}"/>`);
+  return `${val("gapWidth", bars.gap)}${val("overlap", (stack ?? null) === null ? bars.overlap : 100)}`;
+}
+
 function plotXml(c: NewChart, sers: string): string {
   const axes = `<c:axId val="500000001"/><c:axId val="500000002"/>`;
   const stack = c.stack ?? null;
@@ -268,7 +267,7 @@ function plotXml(c: NewChart, sers: string): string {
   switch (c.kind) {
     case "bar":
     case "column":
-      return `<c:barChart><c:barDir val="${c.kind === "bar" ? "bar" : "col"}"/>${group("clustered")}<c:varyColors val="0"/>${sers}<c:gapWidth val="80"/><c:overlap val="${stack === null ? -10 : 100}"/>${axes}</c:barChart>`;
+      return `<c:barChart><c:barDir val="${c.kind === "bar" ? "bar" : "col"}"/>${group("clustered")}<c:varyColors val="0"/>${sers}${gapsXml(c)}${axes}</c:barChart>`;
     case "line":
       return `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${sers}<c:marker val="1"/>${axes}</c:lineChart>`;
     case "area":
@@ -278,86 +277,6 @@ function plotXml(c: NewChart, sers: string): string {
     case "scatter":
       return `<c:scatterChart><c:scatterStyle val="lineMarker"/><c:varyColors val="0"/>${sers}${axes}</c:scatterChart>`;
   }
-}
-
-/** An axis's title, turned to read upward on an axis at the left. */
-export function axisTitleXml(text: string, paint: Paint, sz: number, left: boolean): string {
-  const body = left ? `<a:bodyPr rot="-5400000" vert="horz"/>` : `<a:bodyPr/>`;
-  return `<c:title><c:tx><c:rich>${body}<a:lstStyle/><a:p><a:pPr><a:defRPr sz="${sz}" b="0">${paint.text(65_000)}${paint.face}</a:defRPr></a:pPr><a:r><a:rPr lang="en-US" sz="${sz}" b="0"/><a:t>${x(text)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
-}
-
-/**
- * The value axis's number format: the code named, else a 100% stack's shares in percent, else the values' own, linked
- * to its source.
- */
-const valueFormat = (c: NewChart): string =>
-  c.numberFormat == null
-    ? c.stack === "percent"
-      ? `<c:numFmt formatCode="0%" sourceLinked="0"/>`
-      : `<c:numFmt formatCode="${attr(c.series[0]?.values.formatCode ?? "General")}" sourceLinked="1"/>`
-    : `<c:numFmt formatCode="${attr(c.numberFormat)}" sourceLinked="0"/>`;
-
-/** Where the labels of the axis across sit: as asked, else low when a value is below zero, clear of the bars. */
-const labelsAt = (c: NewChart): string =>
-  c.tickLabels ??
-  (c.series.some((s) => s.values.points.some((v) => v !== null && v < 0)) ? "low" : "nextTo");
-
-/** A scatter's two value axes: x along the bottom in its cells' format, y up the left with gridlines. */
-function scatterAxesXml(c: NewChart, paint: Paint, sz: number): string {
-  const line = `<c:spPr><a:ln w="9525">${paint.rule}</a:ln></c:spPr>`;
-  const title = (text: string | null | undefined, left: boolean): string =>
-    text == null ? "" : axisTitleXml(text, paint, sz, left);
-  const scaled = (id: number, pos: string): string =>
-    `<c:axId val="${id}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${pos}"/>`;
-  const crossing = (cross: number): string =>
-    `${txPr(paint, sz)}<c:crossAx val="${cross}"/><c:crosses val="autoZero"/><c:crossBetween val="midCat"/>`;
-  const xFormat = `<c:numFmt formatCode="${attr(c.categories?.formatCode ?? "General")}" sourceLinked="1"/>`;
-  return (
-    `<c:valAx>${scaled(500_000_001, "b")}${title(c.axes?.categories, false)}${xFormat}<c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="${labelsAt(c)}"/>${line}${crossing(500_000_002)}</c:valAx>` +
-    `<c:valAx>${scaled(500_000_002, "l")}<c:majorGridlines>${line}</c:majorGridlines>${title(c.axes?.values, true)}${valueFormat(c)}<c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr>${crossing(500_000_001)}</c:valAx>`
-  );
-}
-
-const NO_LINE = `<c:spPr><a:ln><a:noFill/></a:ln></c:spPr>`;
-
-/** An axis line as a chart the file holds draws it: none, its own, or the application's where it states nothing. */
-function lineXml(l: AxisLook["line"]): string {
-  if (l === null) return NO_LINE;
-  if (l.colour === null && l.w === null) return "";
-  const w = l.w === null ? "" : ` w="${l.w}"`;
-  return `<c:spPr><a:ln${w}>${l.colour === null ? "" : `<a:solidFill>${l.colour}</a:solidFill>`}</a:ln></c:spPr>`;
-}
-
-/**
- * The axes. A chart with a value below zero puts its category labels at the low end, clear of the bars. Gridlines,
- * tick marks, axis lines and label text are a chart's the file holds (`like`), else gridlines across the values, no
- * tick marks and grey labels.
- */
-function axesXml(c: NewChart, paint: Paint, sz: number): string {
-  if (c.kind === "pie") return "";
-  if (c.kind === "scatter") return scatterAxesXml(c, paint, sz);
-  const [cat, val] = c.kind === "bar" ? ["l", "b"] : ["b", "l"];
-  const line = `<c:spPr><a:ln w="9525">${paint.rule}</a:ln></c:spPr>`;
-  // A bar chart draws its first category at the top unless asked for the bottom: its category axis runs down, and the
-  // value axis crosses it at its maximum, so the values stay at the bottom.
-  const down = c.kind === "bar" && c.firstAt !== "bottom";
-  const common = `<c:scaling><c:orientation val="${down ? "maxMin" : "minMax"}"/></c:scaling><c:delete val="0"/>`;
-  const title = (text: string | null | undefined, pos: string): string =>
-    text == null ? "" : axisTitleXml(text, paint, sz, pos === "l");
-  const bare = c.onLabels === true;
-  const gridlines = `<c:majorGridlines>${line}</c:majorGridlines>`;
-  const [across, up] = [c.like?.category, c.like?.value];
-  const catGrid = across?.gridlines === true ? gridlines : "";
-  const valGrid = bare || up?.gridlines === false ? "" : gridlines;
-  const catLine = across == null ? line : lineXml(across.line);
-  const valLine = up == null ? NO_LINE : lineXml(up.line);
-  const ticks = (look: AxisLook | null | undefined): string =>
-    `<c:majorTickMark val="${look?.ticks ?? "none"}"/><c:minorTickMark val="${look?.minor ?? "none"}"/>`;
-  const labels = (look: AxisLook | null | undefined): string => txPr(paint, sz, look?.text ?? null);
-  return (
-    `<c:catAx><c:axId val="500000001"/>${common}<c:axPos val="${cat}"/>${catGrid}${title(c.axes?.categories, cat)}<c:numFmt formatCode="${attr(c.categories?.formatCode ?? "General")}" sourceLinked="1"/>${ticks(across)}<c:tickLblPos val="${labelsAt(c)}"/>${catLine}${labels(across)}<c:crossAx val="500000002"/><c:crosses val="autoZero"/><c:auto val="${c.categories?.hours === true ? 0 : 1}"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>` +
-    `<c:valAx><c:axId val="500000002"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="${bare ? 1 : 0}"/><c:axPos val="${val}"/>${valGrid}${title(c.axes?.values, val)}${valueFormat(c)}${ticks(up)}<c:tickLblPos val="nextTo"/>${valLine}${labels(up)}<c:crossAx val="500000001"/><c:crosses val="${down ? "max" : "autoZero"}"/><c:crossBetween val="between"/></c:valAx>`
-  );
 }
 
 /** A chart this wide on a slide is the slide's content; a narrower one stands beside other words. */
@@ -375,20 +294,13 @@ function sizes(height: number, width = 0): { readonly text: number; readonly tit
       : { text: 1400, title: 1600 };
 }
 
-/** A chart's title in the fill and face `look` gives, at `sz` hundredths of a point; `b`: bold, 1 or 0. */
-export const chartTitleXml = (text: string, look: string, sz: number, b = "0"): string =>
-  `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${sz}" b="${b}">${look}</a:defRPr></a:pPr><a:r><a:rPr lang="en-US" sz="${sz}" b="${b}"/><a:t>${x(text)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
-
-/** The title: in the look of a chart's the file holds (`like`), else at `sz`, not bold, in a 65% grey. */
+/** The title: as a chart the file holds states its own (`like`), else at `sz`, not bold, in a 65% grey. */
 function titleXml(c: NewChart, paint: Paint, sz: number): string {
   if (c.title === null) return "";
   const like = c.like?.title ?? null;
-  const typeface = like?.face ?? c.faces?.face ?? (c.themed ? "+mn-lt" : undefined);
-  const face = facesXml(false, "a:", { ...c.faces, face: typeface });
-  const size = like?.sz ?? sz;
-  const b = like?.bold === true ? "1" : "0";
-  const fill = like === null ? paint.text(65_000) : inkOf(paint, like);
-  return chartTitleXml(c.title, `${fill}${face}`, size, b);
+  if (like !== null) return takenTitleXml(c.title, like, c.faces ?? {});
+  const face = facesXml(false, "a:", { ...c.faces, face: c.faces?.face ?? (c.themed ? "+mn-lt" : undefined) });
+  return chartTitleXml(c.title, `${paint.text(65_000)}${face}`, sz);
 }
 
 /**
@@ -398,28 +310,26 @@ function titleXml(c: NewChart, paint: Paint, sz: number): string {
 function frameLine(c: NewChart, paint: Paint): string {
   const l = c.like?.frame.line;
   if (l === null) return `<a:ln><a:noFill/></a:ln>`;
-  if (l === undefined || (l.colour === null && l.w === null))
-    return c.book === null
-      ? `<a:ln w="9525">${paint.rule}</a:ln>`
-      : `<a:ln><a:noFill/></a:ln>`;
-  const w = l.w === null ? "" : ` w="${l.w}"`;
-  return `<a:ln${w}>${l.colour === null ? "" : `<a:solidFill>${l.colour}</a:solidFill>`}</a:ln>`;
+  const stated = l === undefined ? "" : strokeXml(l);
+  if (stated !== "") return stated;
+  return c.book === null ? `<a:ln w="9525">${paint.rule}</a:ln>` : `<a:ln><a:noFill/></a:ln>`;
 }
 
 /** The chart part's text. */
 export function newChartXml(c: NewChart): string {
   const paint = paintOf(c.themed, "a:", c.dark, c.faces);
   const sz = sizes(c.height, c.width);
-  const taken = c.like?.labelText ?? null;
+  const { like, faces = {} } = c;
   const answer: Answer =
-    c.onLabels === true
+    c.onLabels === true && like?.labels !== true
       ? { ...c, labelSz: sz.text }
-      : taken === null
+      : like === undefined
         ? c
-        : { ...c, labelLook: taken };
+        : { ...c, labelLook: like.labelText, eastAsia: faces.eastAsia };
   const lighter = c.dark === undefined ? {} : { lighter: c.dark.lighter };
   const slices = c.kind === "pie" ? Math.max(...c.series.map((s) => s.values.points.length), 0) : 0;
-  const shades = shadesFor(Math.max(c.series.length, slices), { ...(c.ground ?? OFFICE_GROUND), ...lighter });
+  const own = c.kind === "pie" ? like?.slices : like?.series;
+  const shades = shadesFor(Math.max(c.series.length, slices), { ...(c.ground ?? OFFICE_GROUND), ...lighter }, own);
   const sers = c.series
     .map((s, i) =>
       seriesXml(
@@ -437,21 +347,23 @@ export function newChartXml(c: NewChart): string {
       ? c.legendAt
       : c.series.length > 1 || c.kind === "pie"
         ? c.kind === "pie"
-          ? "r"
-          : "b"
+          ? (like?.legendAt ?? "r")
+          : (like?.legendAt ?? "b")
         : null;
   const legend =
     at === null
       ? ""
-      : `<c:legend><c:legendPos val="${attr(at)}"/><c:overlay val="0"/>${txPr(paint, sz.text, c.like?.legend ?? null)}</c:legend>`;
+      : `<c:legend><c:legendPos val="${attr(at)}"/><c:overlay val="0"/>${textXml(paint, sz.text, like?.legend, faces)}</c:legend>`;
+  const rounded = like === undefined ? false : like.frame.rounded;
+  const corners = rounded === null ? "" : `<c:roundedCorners val="${rounded ? 1 : 0}"/>`;
   const backdrop = `<c:spPr>${c.book === null ? paint.fill("bg1") : "<a:noFill/>"}${frameLine(c, paint)}</c:spPr>`;
   return [
     XML_DECLARATION,
     `<c:chartSpace xmlns:c="${CHART}" xmlns:a="${A}" xmlns:r="${R}">`,
-    `<c:date1904 val="0"/><c:roundedCorners val="${c.like?.frame.rounded === true ? 1 : 0}"/><c:chart>${titleXml(c, paint, sz.title)}<c:autoTitleDeleted val="${c.title === null ? 1 : 0}"/>`,
+    `<c:date1904 val="0"/>${corners}<c:chart>${titleXml(c, paint, sz.title)}<c:autoTitleDeleted val="${c.title === null ? 1 : 0}"/>`,
     `<c:plotArea><c:layout/>${plotXml(c, sers)}${axesXml(c, paint, sz.text)}<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr></c:plotArea>`,
     `${legend}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>`,
-    `${backdrop}${txPr(paint, sz.text, c.like?.value?.text ?? c.like?.category?.text ?? null)}`,
+    `${backdrop}${textXml(paint, sz.text, like?.text, faces)}`,
     c.book === null
       ? ""
       : `<c:externalData r:id="${c.book}"><c:autoUpdate val="0"/></c:externalData>`,

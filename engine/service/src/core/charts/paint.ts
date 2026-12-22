@@ -4,7 +4,7 @@
 // series the accents as much lighter as they need to show.
 import { escapeAttribute } from "../xml/escape.ts";
 import { OFFICE_THEME } from "../starters/theme.ts";
-import { shadeAt, shaded, shadeMods, type Ground, type Shade } from "./shades.ts";
+import { shadeAt, shaded, shadeMods, type Ground, type SeriesInk } from "./shades.ts";
 
 /** Each colour by value, as the Office theme has it, for a file with no theme of its own. */
 const OFFICE: Readonly<Record<string, string>> = {
@@ -68,7 +68,7 @@ export function facesXml(themed: boolean, a: string, { face, eastAsia }: Faces):
  * The names of a file's colours in DrawingML prefix `a`, as a chart on a dark slide takes them where `dark` is given.
  * `shades`: each series' colour by its c:idx; one with none takes the colour at that place in their order (shades.ts).
  */
-export function paintOf(themed: boolean, a = "a:", dark?: OnDark, faces: Faces = {}, shades: readonly (Shade | undefined)[] = []): Paint {
+export function paintOf(themed: boolean, a = "a:", dark?: OnDark, faces: Faces = {}, shades: readonly (SeriesInk | undefined)[] = []): Paint {
   const fill = (slot: string): string =>
     themed
       ? `<${a}solidFill><${a}schemeClr val="${slot}"/></${a}solidFill>`
@@ -80,6 +80,7 @@ export function paintOf(themed: boolean, a = "a:", dark?: OnDark, faces: Faces =
   };
   const series = (i: number): string => {
     const shade = shades[i] ?? shadeAt(i, dark?.lighter);
+    if (typeof shade === "string") return `<${a}solidFill>${shade.replace(/<(\/?)a:/gu, `<$1${a}`)}</${a}solidFill>`;
     const [slot, mods] = [`accent${shade.accent}`, shadeMods(shade, a)];
     if (mods === "") return fill(slot);
     return themed

@@ -106,19 +106,28 @@ export function pickColour(
   return best.k;
 }
 
-/** The colours of a new chart's first `n` series, or slices, on `g`. */
-export function shadesFor(n: number, g: Ground): Shade[] {
-  const all = Array.from({ length: SHADES }, (_, k) => shadeAt(k, g.lighter));
-  const drawn = all.map((s) => {
+/** A series' colour: a shade of an accent, or a colour element of its own in prefix a:. */
+export type SeriesInk = Shade | string;
+
+/**
+ * The colours of a new chart's first `n` series, or slices, on `g`: those `own` gives by place, and for the rest the
+ * first shades told from them and from each other.
+ */
+export function shadesFor(n: number, g: Ground, own: readonly (string | null)[] = []): SeriesInk[] {
+  const drawn = Array.from({ length: SHADES }, (_, k) => {
+    const s = shadeAt(k, g.lighter);
     const base = g.colour(`accent${s.accent}`);
     return base === null ? null : shaded(base, s);
   });
-  const taken: number[] = [];
-  while (taken.length < n) {
-    const used = taken.map((k) => drawn[k] ?? "000000");
-    const k = pickColour(drawn, (x) => !taken.includes(x), used, g.under);
-    if (k < 0) return Array.from({ length: n }, (_, i) => shadeAt(taken[i] ?? i, g.lighter));
-    taken.push(k);
-  }
-  return taken.map((k) => all[k] ?? shadeAt(k, g.lighter));
+  const used = own.slice(0, n).flatMap((c) => (c === null ? [] : (hexOf(c, g) ?? [])));
+  const taken = new Set<number>();
+  return Array.from({ length: n }, (_, i) => {
+    const mine = own[i] ?? null;
+    if (mine !== null) return mine;
+    const free = pickColour(drawn, (k) => !taken.has(k), used, g.under);
+    const k = free < 0 ? i : free;
+    taken.add(k);
+    used.push(drawn[k] ?? "000000");
+    return shadeAt(k, g.lighter);
+  });
 }

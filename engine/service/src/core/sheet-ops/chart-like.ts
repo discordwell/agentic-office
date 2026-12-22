@@ -1,8 +1,8 @@
 // The look a new worksheet chart takes from a chart the workbook holds: the nearest on its own sheet, else the nearest
-// on the sheet nearest in tab order. It takes that chart's title size, weight, colour and face, its gridlines, tick
-// marks and axis lines, and its data labels (charts/taken-look.ts); a workbook with none keeps the new chart's own.
+// on the sheet nearest in tab order. It takes what that chart states of its texts, axes, gridlines, data labels, legend
+// and series' colours (charts/taken-look.ts); a workbook with none keeps the new chart's own.
 import type { Area } from "@agentic-office/types";
-import { readChart, takenLook, type TakenLook } from "../charts/index.ts";
+import { paletteOf, readChart, takenLook, type TakenLook } from "../charts/index.ts";
 import type { PartPlan } from "../deck-write/parts.ts";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
 
@@ -24,7 +24,7 @@ export function likeChart(
     try {
       const t = plan.tokens(c.part);
       const read = readChart(t);
-      if (!read.ex && read.plots.length > 0) return takenLook(t, read);
+      if (!read.ex && read.plots.length > 0) return takenLook(t, read, paletteOf(plan.doc, c.part, t));
     } catch {
       continue;
     }

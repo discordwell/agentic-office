@@ -33,6 +33,7 @@ export {
   type Refs,
 } from "./layout.ts";
 export { asKept, inNewOrder, looksMoved, newInPlace, type LooksBy } from "./series-order.ts";
+export { axisTitleXml } from "./new-text.ts";
 export { axisTitleSplices, sideOf } from "./axis-title.ts";
 export { firstAtOf, firstAtSplices } from "./first-at.ts";
 export { dressed, endsSplices, gridlinesOf, type DressIn } from "./dress.ts";
@@ -70,15 +71,14 @@ export {
   type AxisLook,
   type FrameLook,
   type TakenLook,
+  type LineLook,
   type TextLook,
-  type TitleLook,
 } from "./taken-look.ts";
 export {
   newChartXml,
   newRefs,
   NEW_SHEET,
   seriesXml,
-  axisTitleXml,
   nameXml,
   catXml,
   valXml,

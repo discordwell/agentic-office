@@ -2,7 +2,7 @@
 // glare: its texts take the colour the slide's own text reads in, its gridlines and axis lines that colour let faintly
 // through, and a series whose accent is too near the slide's a lighter one of the same accent. A look taken from a chart
 // of the deck keeps its colours where they read on this slide; between two light slides it is taken as it is.
-import { ruleColour, type AxisLook, type Ground, type OnDark, type TextLook } from "../charts/index.ts";
+import { ruleColour, type AxisLook, type Ground, type LineLook, type OnDark, type TextLook } from "../charts/index.ts";
 import { firstColor } from "../pml/color.ts";
 import type { ColorRef } from "@agentic-office/types";
 import type { SlideModel } from "../pml/index.ts";
@@ -44,38 +44,46 @@ export function darkLook(w: DeckWork, slide: SlideModel): OnDark | null {
   return { ink: inkOf(w, slide), lighter };
 }
 
+/** The size, in points, a text draws at where neither it nor its chart states one: a title's 18, any other's 10. */
+const TITLE_PT = 18;
+const TEXT_PT = 10;
+
 /**
  * A chart's look for a new one on `slide`: each text that would not read there, on or from a dark slide, in its ink, and
- * its lines, where one of the two slides is dark and the other light, as faint as this slide's own.
+ * its lines, where one of the two slides is dark and the other light, as faint as this slide's own, its series in this
+ * slide's colours. Between two light slides it is taken as it is.
  */
 export function readable(w: DeckWork, slide: SlideModel, like: LikeChart): LikeChart {
   const from = w.state.deck.slides[like.slide - 1];
   if (!onDark(w, slide) && (from === undefined || !onDark(w, from))) return like;
-  const reads = (l: TextLook, bold: boolean): boolean => {
-    const colour = l.colour ?? `<a:schemeClr val="tx1"/>`;
+  const { look } = like;
+  const reads = (l: TextLook, pt: number): boolean => {
+    const colour = l.colour ?? look.text.colour ?? `<a:schemeClr val="tx1"/>`;
     const r = tokenizeXml(`<a:solidFill xmlns:a="${A}">${colour}</a:solidFill>`);
     const c = r.ok ? firstColor(r.tokens, r.tokens.root) : null;
-    return c === null || readsOnSlide(w, slide, c, l.sz / 100, bold);
+    const size = (l.sz ?? look.text.sz ?? pt * 100) / 100;
+    return c === null || readsOnSlide(w, slide, c, size, l.bold ?? look.text.bold ?? false);
   };
-  const lit = <T extends TextLook>(l: T, bold = false): T =>
-    reads(l, bold) ? l : { ...l, colour: `<a:schemeClr val="${inkOf(w, slide)}"/>` };
+  const ink = `<a:schemeClr val="${inkOf(w, slide)}"/>`;
+  const lit = (l: TextLook, pt = TEXT_PT): TextLook => (reads(l, pt) ? l : { ...l, colour: ink });
+  const lifted = (l: TextLook | null, pt = TEXT_PT): TextLook | null => (l === null ? null : lit(l, pt));
   const crossed = from === undefined || onDark(w, slide) !== onDark(w, from);
   const rule = ruleColour(onDark(w, slide) ? inkOf(w, slide) : null);
-  const ruled = (l: AxisLook["line"]): AxisLook["line"] =>
-    l === null || !crossed ? l : { colour: rule, w: l.w };
+  const ruled = (l: LineLook | null): LineLook | null => (l === null || !crossed ? l : { ...l, colour: rule });
   const axis = (a: AxisLook | null): AxisLook | null =>
-    a === null ? a : { ...a, line: ruled(a.line), text: a.text === null ? null : lit(a.text) };
-  const { title, category, value, labelText, legend, frame } = like.look;
+    a === null ? a : { ...a, line: ruled(a.line), gridlines: ruled(a.gridlines), text: lifted(a.text), title: lifted(a.title) };
   return {
     ...like,
     look: {
-      ...like.look,
-      title: title === null ? null : lit(title, title.bold),
-      category: axis(category),
-      value: axis(value),
-      labelText: lit(labelText),
-      legend: lit(legend),
-      frame: { ...frame, line: ruled(frame.line) },
+      ...look,
+      text: lit(look.text),
+      title: lifted(look.title, TITLE_PT),
+      category: axis(look.category),
+      value: axis(look.value),
+      labelText: lit(look.labelText),
+      legend: lit(look.legend),
+      ...(crossed ? { series: [], slices: [] } : {}),
+      frame: { ...look.frame, line: ruled(look.frame.line) },
     },
   };
 }

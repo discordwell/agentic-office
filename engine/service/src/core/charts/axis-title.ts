@@ -4,7 +4,7 @@ import { attr, kid } from "../sml/xml.ts";
 import { childElements, elementRange, localName, tagName } from "../xml/access.ts";
 import type { XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
-import { axisTitleXml } from "./new.ts";
+import { axisTitleXml } from "./new-text.ts";
 import type { Paint } from "./paint.ts";
 import { A, CHART } from "./read.ts";
 import { titleWords } from "./title-words.ts";
