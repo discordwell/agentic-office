@@ -1,4 +1,4 @@
-// format.md's rules and looks: a conditional format's line moves, grows or removes it, a line with words no rule has
+// format.md's rules and looks: a conditional format's line moves, grows or removes it, a line with words no rule can have
 // is refused with what to write instead, and a look line removed or narrowed clears the cells it no longer names.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -50,16 +50,14 @@ describe("a conditional format's line in format.md", () => {
     expect(read(file, "sheets/Items.md")).not.toMatch(/^# conditional format/mu);
   });
 
-  it("refuses a line whose words no rule of the sheet has, and says what to write instead", async () => {
+  it("refuses a line whose words no rule can have, and says what to write instead", async () => {
     const file = await opened();
     edit(file, "format.md", (t) =>
-      t.replace(/^## Items$/mu, "## Items\nconditional A2:A5: red fill when A2>1"),
+      t.replace(/^## Items$/mu, "## Items\nconditional A2:A5: shiny when A2>1"),
     );
     const saved = await runAo(["save", file], NO_RENDERER);
     expect(saved.exit).toBe(1);
-    expect(saved.text).toMatch(
-      /a save makes no new (?:conditional )?rule: to give these cells a rule the sheet has/u,
-    );
+    expect(saved.text).toMatch(/"shiny" is no look of a rule: write `red`, `yellow` or `green`/u);
   });
 });
 

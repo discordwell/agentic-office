@@ -1,7 +1,7 @@
 // A conditional format whose test reads its own cells, `when D2>0` on D2:D5, keeps testing each cell by its own when
 // its line names ranges that start at another cell: the file holds the test as the new first cell reads it, and the
-// receipt says so. The refusal of a changed test says what a cell of another range is tested by. A test of a fixed
-// column is the same from every cell.
+// receipt says so. A line that gives its rule another test along with other ranges is written with that test. A test of
+// a fixed column is the same from every cell.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
@@ -63,8 +63,8 @@ it("leaves a test of a fixed column as it is", async () => {
   expect(rule).toBe("1:2-4:5 $D2>0");
 });
 
-it("says with the advice to name other ranges what their cells are tested by", async () => {
-  const { exit, receipt } = await saved("D2>0", (l) => l.replace("D2:D5", "A2:D5").replace("D2>0", "$D2>0"));
-  expect(exit).toBe(1);
-  expect(receipt).toContain("with other ranges if you want, each new cell tested by its own cells, E2 by E2>0 and not by D2>0");
+it("writes a line that names other ranges and another test as it says, one test for the whole row", async () => {
+  const { exit, rule } = await saved("D2>0", (l) => l.replace("D2:D5", "A2:D5").replace("D2>0", "$D2>0"));
+  expect(exit).toBe(0);
+  expect(rule).toBe("1:2-4:5 $D2>0");
 });
