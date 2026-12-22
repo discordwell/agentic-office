@@ -1,0 +1,150 @@
+// A number in words that counts what a list or a table holds, "these twelve rules", "the three options below", once a
+// save put an item in or took one out. Certain where the number was the count before, the words speak of what the list
+// holds, by its heading, its first column or the line above it, and the count is another now.
+import { SMALL_WORDS } from "../../core/index.ts";
+import { stem, tells } from "./figures.ts";
+import { sentenceAt, type Place } from "./places.ts";
+
+/** Two to twenty in each language; the last ones where the language's words run on. */
+const NUMBERS: readonly (readonly string[])[] = [
+  "two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty",
+  "zwei drei vier fünf sechs sieben acht neun zehn elf zwölf dreizehn vierzehn fünfzehn",
+  "deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze quinze",
+  "dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince",
+  "dois três quatro cinco seis sete oito nove dez onze doze treze catorze quinze",
+  "due tre quattro cinque sei sette otto nove dieci undici dodici tredici quattordici quindici",
+  "twee drie vier vijf zes zeven acht negen tien elf twaalf dertien veertien vijftien",
+  "två tre fyra fem sex sju åtta nio tio elva tolv tretton fjorton femton",
+  "to tre fire fem seks syv otte ni ti elleve tolv tretten fjorten femten",
+  "to tre fire fem seks sju åtte ni ti elleve tolv tretten fjorten femten",
+  "dwa trzy cztery pięć sześć siedem osiem dziewięć dziesięć jedenaście dwanaście trzynaście czternaście piętnaście",
+].map((l) => l.split(" "));
+const WORDS = [...new Set(NUMBERS.flat())].sort((a, b) => b.length - a.length).join("|");
+/** A number and up to three words after it: the number counts one of them. */
+const COUNTED = new RegExp(
+  `(?<![\\p{L}\\p{N}.,/-])(?<n>${WORDS}|1?\\d|20)(?<of>(?:[ \\u00a0]\\p{L}[\\p{L}’'-]*){1,3})`,
+  "giu",
+);
+/** What a count of all of them stands behind: nothing, "the", "these", "all", "following" and their like. */
+const ALL =
+  /(?:^|[.!?:;]\s+|(?<!\p{L})(?:the|these|those|all|our|following|has|have|are|die|diese[rn]?|alle[rn]?|den|folgende[nr]?|unsere|les|ces|nos|los|las|estos|estas|nuestr[oa]s|os|as|estes|estas|nossos|i|gli|le|questi|queste|de|deze|alle|onze|de|dessa|våra|disse|vores|våre|te|wszystkie)(?: (?:following|folgenden|suivant(?:e)?s|siguientes|seguintes|seguenti|volgende|följande|følgende))?\s+)$/iu;
+/** What says that a sentence leads to what stands under it. */
+const LEADS =
+  /(?<!\p{L})(?:below|following|as follows|these|folgend|unten|diese|suivant|ci-dessous|siguiente|abajo|seguinte|abaixo|seguent|sotto|volgend|hieronder|följande|nedan|følgende|nedenfor|poniż|następuj)|:\s*$/iu;
+/** What a number before it measures and does not count. */
+const UNITS =
+  /^(?:days?|weeks?|months?|years?|hours?|minutes?|seconds?|pounds?|euros?|percent|per|times|metres?|meters?|miles?|kilos?|litres?|tage?n?|wochen?|monate?n?|jahre?n?|stunden?|minuten?|jours?|semaines?|mois|ans?|heures?|días?|semanas?|mes(?:es)?|años?|horas?|dias?|anos?|giorn[oi]|settiman[ae]|or[ae]|dagen?|weken|maand(?:en)?|uur|jaar|veckor?|månad(?:er)?|dager?|uger?|timer?|dni|tygodni[ae]?|or|and|of|to)$/iu;
+
+const valueOf = (n: string): number => {
+  if (/^\d/u.test(n)) return Number(n);
+  const at = NUMBERS.map((l) => l.indexOf(n.toLowerCase())).find((k) => k >= 0);
+  return at === undefined ? 0 : at + 2;
+};
+
+/** `count` as the number `form` is written, in its language and its case. */
+function written(count: number, form: string): string {
+  if (/^\d/u.test(form)) return String(count);
+  const word = NUMBERS.find((l) => l.includes(form.toLowerCase()))?.[count - 2];
+  if (word === undefined) return String(count);
+  return form[0] === form[0]?.toUpperCase() ? `${word[0]?.toUpperCase() ?? ""}${word.slice(1)}` : word;
+}
+
+interface Run {
+  /** The items or the rows it counts. */
+  readonly ids: readonly string[];
+  /** The place right above it. */
+  readonly lead: Place | null;
+  /** What names what it holds: its heading's words and its first label. */
+  readonly of: ReadonlySet<string>;
+}
+
+const TOTAL = /(?<!\p{L})(?:total|totals|sum|summe|gesamt\p{L}*|somme|suma|totale|totaal|totalt|razem|i alt)(?!\p{L})/iu;
+/** The first letters words of one kind share: "sites" and "Site", "rules" and "rule". */
+const kind = (word: string): string => stem(word).replace(/(?<=\p{L}{3})(?:e?s|e|n|r)$/u, "");
+const kindsIn = (text: string): string[] => (text.match(/\p{L}{3,}/gu) ?? []).filter(tells).map(kind);
+
+/** The lists and the tables of the places, each with what it holds. */
+function runsIn(places: readonly Place[]): Run[] {
+  const out: Run[] = [];
+  let head = "";
+  for (let i = 0; i < places.length; i++) {
+    const p = places[i];
+    if (p === undefined) continue;
+    if (p.kind === "head") head = p.text;
+    const lead = places[i - 1] ?? null;
+    const same = (q: Place | undefined): boolean =>
+      q !== undefined && (p.cells !== undefined ? q.table === p.table && q.cells !== undefined : q.item !== undefined && q.cells === undefined);
+    if (p.cells === undefined && p.item === undefined) continue;
+    let end = i;
+    while (same(places[end + 1])) end++;
+    const all = places.slice(i, end + 1);
+    const [first] = all;
+    const held =
+      p.cells !== undefined
+        ? all.slice(1).filter((r) => (r.cells?.[0] ?? "").trim() !== "" && !TOTAL.test(r.cells?.[0] ?? ""))
+        : all.filter((r) => r.item === Math.min(...all.map((x) => x.item ?? 0)));
+    out.push({
+      ids: held.map((r) => r.id),
+      lead: lead?.cells === undefined ? lead : null,
+      of: new Set([...kindsIn(head), ...kindsIn(first?.cells?.[0] ?? "")]),
+    });
+    i = end;
+  }
+  return out;
+}
+
+export interface Miscounted {
+  readonly place: Place;
+  readonly at: number;
+  readonly text: string;
+  readonly was: number;
+  readonly now: number;
+  readonly write: string;
+}
+
+interface Count {
+  readonly at: number;
+  readonly n: string;
+  readonly of: readonly string[];
+  /** Whether its words say it counts them all: "these twelve", "all three". */
+  readonly all: boolean;
+}
+
+function countsIn(p: Place): Count[] {
+  return [...p.text.matchAll(COUNTED)].flatMap((m) => {
+    const words = (m.groups?.["of"] ?? "").trim().split(/[ \u00a0]/u);
+    // The words up to the first small one: "keepers" of "three keepers of the sites".
+    const small = words.findIndex((w) => SMALL_WORDS.has(w.toLowerCase()));
+    const of = small < 0 ? words : words.slice(0, small);
+    const all = ALL.test(p.text.slice(0, m.index));
+    return UNITS.test(of[0] ?? "") ? [] : [{ at: m.index, n: m.groups?.["n"] ?? "", of, all }];
+  });
+}
+
+/** Whether the count speaks of the run: it names what the run holds, or it leads to it, "in four steps:". */
+const speaksOf = (c: Count, p: Place, run: Run): boolean => {
+  const leads = p.id === run.lead?.id;
+  if (c.of.some((w) => run.of.has(kind(w)))) return c.all || leads;
+  return leads && run.ids.length > 2 && LEADS.test(sentenceAt(p.text, c.at));
+};
+
+/** Each number in words that counted a list or a table before the save and does not now. */
+export function miscountedIn(before: readonly Place[], after: readonly Place[]): Miscounted[] {
+  const [olds, news] = [runsIn(before), runsIn(after)];
+  const had = new Map(before.map((p) => [p.id, p]));
+  return olds.flatMap((run): Miscounted[] => {
+    const ids = new Set(run.ids);
+    const now = news.find((r) => r.ids.filter((id) => ids.has(id)).length * 2 > Math.min(run.ids.length, r.ids.length));
+    if (now === undefined || run.ids.length < 2 || now.ids.length < 2 || now.ids.length === run.ids.length) return [];
+    return after.flatMap((p): Miscounted[] => {
+      const was = had.get(p.id);
+      if (was === undefined || p.cells !== undefined || ids.has(p.id)) return [];
+      const old = countsIn(was).map((c) => `${c.n} ${c.of.join(" ")}`);
+      return countsIn(p).flatMap((c): Miscounted[] => {
+        const same = old.includes(`${c.n} ${c.of.join(" ")}`);
+        if (!same || valueOf(c.n) !== run.ids.length || !speaksOf(c, p, run)) return [];
+        return [{ place: p, at: c.at, text: c.n, was: run.ids.length, now: now.ids.length, write: written(now.ids.length, c.n) }];
+      });
+    });
+  });
+}

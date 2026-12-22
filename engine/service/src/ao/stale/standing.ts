@@ -8,7 +8,7 @@ import { grownIn, sameValue, type Change, type Pair, type Value } from "./change
 import { DAY_NAMES, datesIn, dateLike, sameDate } from "./dates.ts";
 import { figureLike, figuresIn, sameFigure, stem, telling, tells } from "./figures.ts";
 import { holdsName, namesIn, wordsOf } from "./names.ts";
-import { labelOf, type Place } from "./places.ts";
+import { labelOf, sentenceAt, type Place } from "./places.ts";
 import { ofWhole, versionIn, versionRecords } from "./records.ts";
 
 export interface Left {
@@ -33,16 +33,6 @@ export interface Standing {
 const BEFORE =
   /(?<!\p{L})(?:former|previous|original|earlier|instead of|rather than|replac|supersed|postpon|(?:moved|changed|brought forward|put back) from|no longer|ursprünglich|früher|bisher|ehemal|statt |verschoben|ersetzt|auparavant|ancien|au lieu de|remplac|report[ée]|initialement|anterior|antes|en lugar de|en vez de|sustitu|aplazad|em vez de|substitu|precedent|invece di|sostitu|originari|voorheen|eerder|in plaats van|oorspronkelijk|vervang|tidigare|tidligere|i stället för|i stedet for|istedet|ersätt|erstatt|opprinnelig|oprindelig|ursprung|poprzedni|zamiast|wcześniej)/iu;
 const QUOTED = /[“„«"]([^“”„«»"]*)[”“»"]/gu;
-
-/** The sentence, or the row, that holds the character at `at`. */
-export function sentenceAt(text: string, at: number): string {
-  let from = 0;
-  for (const m of text.matchAll(/(?<=[^.\s]{3}[.!?])\s+(?=\p{Lu})|\n/gu)) {
-    if (m.index >= at) return text.slice(from, m.index);
-    from = m.index + m[0].length;
-  }
-  return text.slice(from);
-}
 
 /** What the words round a value speak of, as stems: no value of theirs, no day's or month's name, no figure's unit. */
 function subjects(p: Place, at: number, own: string): Set<string> {

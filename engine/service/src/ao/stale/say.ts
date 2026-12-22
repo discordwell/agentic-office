@@ -3,7 +3,9 @@
 import { plural } from "@agentic-office/contracts/view";
 import { behindIn, type Behind } from "./behind.ts";
 import { changesOf } from "./changed.ts";
+import { miscountedIn, type Miscounted } from "./counts.ts";
 import type { Place } from "./places.ts";
+import { astrayIn, type Astray } from "./pointers.ts";
 import { standingIn, type Left, type Standing } from "./standing.ts";
 import { unsummedIn, type Unsummed } from "./sums.ts";
 
@@ -26,6 +28,8 @@ export interface Untrue {
 const SAID = 3;
 /** Places one line names. */
 const PLACES = 3;
+/** Typed references one line names. */
+const MOVED = 5;
 /** The words kept on each side of a value quoted from a long text. */
 const ROOM = 28;
 
@@ -114,6 +118,46 @@ function sumUntrue({ place, shows, adds, rows: [first, last] }: Unsummed): Untru
   return { key: `sum ${place.id} ${shows}`, at, seen: `"${shows}" ${was}`, fix, rank: 1, line };
 }
 
+const NAMED = 60;
+/** The first words of a place a reference names. */
+const opening = (text: string): string => {
+  const line = text.replace(/\s+/gu, " ").replace(/^\s*\d+(?:\.\d+)*[.)]?\s+/u, "").trim();
+  return line.length <= NAMED ? line : `${line.slice(0, line.lastIndexOf(" ", NAMED))}…`;
+};
+
+/** Typed references to what stands under another number now, said as one, and each to what is gone. */
+function astrayUntrue(all: readonly Astray[]): Untrue[] {
+  const moved = all.filter((a) => a.now !== null);
+  const [first] = moved;
+  const at = listed([
+    ...moved.slice(0, MOVED).map(where),
+    ...(moved.length > MOVED ? [plural(moved.length - MOVED, "more place")] : []),
+  ]);
+  const writes = moved.slice(0, MOVED).map((a) => `"${a.now ?? ""}"`);
+  const [seen, fix] =
+    moved.length === 1
+      ? [`"${first?.text ?? ""}" names "${opening(first?.named ?? "")}", which has another number now`, `Write ${writes.join("")} there`]
+      : ["the numbers they name stand for other items now", `Write ${listed(writes)} there, in that order`];
+  const line = moved.length === 1 ? `${at}: ${seen}. ${fix}.` : `Typed references in ${at}: ${seen}. ${fix}.`;
+  const key = `moved ${moved.map((a) => `${a.place.id} ${a.at}`).join(" ")}`;
+  return [
+    ...(first === undefined ? [] : [{ key, at, seen, fix, rank: 1, line } as const]),
+    ...all.flatMap((a): Untrue[] => {
+      if (a.now !== null) return [];
+      const [here, names] = [where(a), `"${a.text}" names "${opening(a.named)}", which this work took out`];
+      const mend = "Name what holds now, or take the words out";
+      return [{ key: `gone ${a.place.id} ${a.at}`, at: here, seen: names, fix: mend, rank: 1, line: `${here}: ${names}. ${mend}.` }];
+    }),
+  ];
+}
+
+function miscountedUntrue({ place, at, text, was, now, write }: Miscounted): Untrue {
+  const here = where({ place, at, text });
+  const seen = `it counts ${was}, and there ${now === 1 ? "is" : "are"} ${now} since this work`;
+  const fix = `Write "${write}" there`;
+  return { key: `count ${place.id} ${at}`, at: here, seen, fix, rank: 1, line: `${here}: ${seen}. ${fix}.` };
+}
+
 /** A record of versions, or a stamp of the last change, that does not know of the work. */
 function behindUntrue({ place, kind, version, down }: Behind): Untrue {
   const at = where({ place, at: 0, text: "" });
@@ -140,6 +184,8 @@ export function untrueIn(
   return [
     ...unsummedIn(before, after).map(sumUntrue),
     ...together(standingIn(before, after, changes, unseen)).map(standingUntrue),
+    ...astrayUntrue(astrayIn(before, after)),
+    ...miscountedIn(before, after).map(miscountedUntrue),
     ...(behind === null ? [] : [behindUntrue(behind)]),
   ];
 }

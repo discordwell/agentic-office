@@ -37,6 +37,9 @@ const wordsOf = (raw: string): string =>
       .replace(/ ?[↵¶] ?/gu, "\n"),
   ).trim();
 
+/** A list item's or a heading's marker, and the computed number after it. */
+const MARKER = /^(\s*)(#{1,6}|-) (?:⟨([^⟩]*)⟩)?/u;
+
 const kindIn = (path: string): PlaceKind | null =>
   path === "body.md" || path.startsWith("body/")
     ? "line"
@@ -54,12 +57,16 @@ function lineAt(kind: PlaceKind, id: string, at: string, raw: string, table: str
     const cells = rest.trim().slice(1, -1).split("|").map((c) => wordsOf(c.trim()));
     return { id, at, text: cells.join(" | "), kind: "row", cells, table };
   }
+  const [, depth = "", hash, label] = MARKER.exec(rest) ?? [];
+  const mark = label === undefined ? null : (/\d+(?:\.\d+)*|(?<!\p{L})\p{L}(?!\p{L})/u.exec(label)?.[0] ?? null);
   const head = kind === "line" && (/^#{1,6} /u.test(rest) || /\bTitle\b/u.test(looks));
   return {
     id,
     at,
     text: wordsOf(rest.replace(/^\s*(?:#{1,6}|-) /u, "")),
     kind: head ? "head" : kind,
+    ...(mark === null ? {} : { mark }),
+    ...(hash === "-" ? { item: Math.floor(depth.length / 2) } : {}),
   };
 }
 

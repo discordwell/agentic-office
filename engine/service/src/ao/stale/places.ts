@@ -20,6 +20,10 @@ export interface Place {
   readonly table?: string;
   /** What its words are about beside themselves: the labels over a table's columns. */
   readonly under?: string;
+  /** The number or letter it stands under, less its brackets and stop: "7", "4.2", "a". */
+  readonly mark?: string;
+  /** Of a list's item, how deep it stands: 0 for the outermost. */
+  readonly item?: number;
   /** No line of the folder writes it. */
   readonly lineless?: true;
 }
@@ -32,4 +36,14 @@ export function labelOf(p: Place): string | null {
   }
   const m = /^\s*(\p{L}[^:.!?]{1,40}):\s+(\S.{0,60})$/u.exec(p.text);
   return m === null ? null : (m[1] ?? null);
+}
+
+/** The sentence, or the row, that holds the character at `at`. */
+export function sentenceAt(text: string, at: number): string {
+  let from = 0;
+  for (const m of text.matchAll(/(?<=[^.\s]{3}[.!?])\s+(?=\p{Lu})|\n/gu)) {
+    if (m.index >= at) return text.slice(from, m.index);
+    from = m.index + m[0].length;
+  }
+  return text.slice(from);
 }
