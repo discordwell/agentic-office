@@ -1,7 +1,7 @@
 // A run under a pending format change split into several: each piece keeps the change, as its writer copies the run's
-// properties, but no two revision elements may share a w:id (ECMA-376 Part 1 17.13.5). The first piece that stays
-// keeps the change's own and the others get new ones; of one author and date, they are pieces of the one change
-// (registry/split-formats.ts).
+// properties, and so does what is typed among them (paragraph.ts newRuns), but no two revision elements may share a w:id
+// (ECMA-376 Part 1 17.13.5). The first piece that stays keeps the change's own and the others get new ones; of one
+// author and date, they are pieces of the one change (registry/split-formats.ts).
 
 const ATTRIBUTES = String.raw`(?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*`;
 const RUN_CHANGE = new RegExp(String.raw`<(?:[\w.-]+:)?rPrChange${ATTRIBUTES}\s*/?>`, "gu");
@@ -15,9 +15,16 @@ const idOf = (tag: string): string => {
 const renumbered = (tag: string, next: () => number): string =>
   tag.replace(ID, (_, name: string) => `${name}"${next()}"`);
 
-/** A run's properties for a piece an edit deletes while others stay: the change's id is for one that stays. */
-export const deletedPieceProps = (rPr: string, next: () => number): string =>
+/**
+ * A run's properties for a piece that is not to have the change's own id: one an edit deletes while others stay, and
+ * words of a pending insertion, which can go again.
+ */
+export const pieceProps = (rPr: string, next: () => number): string =>
   rPr.replace(RUN_CHANGE, (tag) => renumbered(tag, next));
+
+/** Whether new markup holds the format change that the run properties `rPr` hold, under its own id. */
+export const holdsChange = (rPr: string, xml: string): boolean =>
+  [...rPr.matchAll(RUN_CHANGE)].some(([tag]) => xml.includes(tag));
 
 /** A part's text `now`, written from `was`, with an id from `next` on each run format change that `now` repeats. */
 export function splitFormatsNumbered(was: string, now: string, next: () => number): string {

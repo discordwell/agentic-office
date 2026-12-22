@@ -8,7 +8,14 @@ import type {
   RevisionEntry,
   RevisionShape,
 } from "@agentic-office/contracts";
-import type { AnchorId, PartName, RevisionKey, StoryScope } from "@agentic-office/types";
+import {
+  ownStamp,
+  type AnchorId,
+  type PartName,
+  type RevisionKey,
+  type StoryScope,
+  type TurnStamp,
+} from "@agentic-office/types";
 import { bindAnchors } from "../../anchors/bind.ts";
 import { viewOf } from "../../projection/view.ts";
 import type { Named, WDoc } from "../../wml/index.ts";
@@ -201,18 +208,41 @@ export function registryOf(state: DocState): Registry {
 }
 
 /** Whether `later` is the pending change `r` as it was: of the same kind, author, date and text. */
-export const sameChange = (r: RawEntry, later: RawEntry | undefined): boolean =>
+const sameChange = (r: RawEntry, later: RawEntry | undefined): boolean =>
   later !== undefined &&
   later.kind === r.kind &&
   later.author === r.author &&
   later.date === r.date &&
   later.text === r.text;
 
-/** The revisions of `draft` that `base` lacks, but the pieces of one it holds: what a turn wrote. */
-export function newRevisions(base: OpenDocument, draft: OpenDocument): RawEntry[] {
+/**
+ * Whether `next` holds the pending change `r` of `base` as it was. A piece of a format change on words the turn's own
+ * author typed goes with those words, while another piece of the change stays.
+ */
+export function stillAs(r: RawEntry, base: RawRegistry, next: RawRegistry, stamp: TurnStamp): boolean {
+  if (sameChange(r, next.byKey.get(r.key))) return true;
+  const typed = r.kind === "format" && r.within !== null ? base.byKey.get(r.within) : undefined;
+  return (
+    typed !== undefined &&
+    ownStamp(stamp, typed.author, typed.date) &&
+    next.entries.some((x) => sameChange(r, x))
+  );
+}
+
+/**
+ * The revisions of `draft` that `base` lacks, but the pieces of one it holds: what a turn wrote. `stamp`: the turn's,
+ * which tells a piece of another author's change by its author, on words typed among theirs too.
+ */
+export function newRevisions(
+  base: OpenDocument,
+  draft: OpenDocument,
+  stamp?: TurnStamp,
+): RawEntry[] {
   const [was, now] = [revisionsOf(base), revisionsOf(draft)];
   const fresh = now.entries.filter((e) => ![e.key, ...e.also].some((k) => was.byKey.has(k)));
   if (!fresh.some((e) => e.kind === "format" || e.kind === "insertion")) return fresh;
-  const pieces = new Set([...splitFormats(was, now), ...splitInsertions(was, now)]);
+  const others = (e: RawEntry): boolean =>
+    stamp !== undefined && !ownStamp(stamp, e.author, e.date);
+  const pieces = new Set([...splitFormats(was, now, others), ...splitInsertions(was, now)]);
   return fresh.filter((e) => !pieces.has(e.key));
 }

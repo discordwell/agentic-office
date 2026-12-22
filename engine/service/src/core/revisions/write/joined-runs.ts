@@ -51,6 +51,9 @@ export function seamsOf(n: Named, els: readonly number[]): Map<number, Seams> {
 const runsIn = (n: Named, el: number): number =>
   children(n, el).filter((c) => n.name[c] === "w:r").length;
 
+/** The w:id of a pending format change, which the pieces of one run have each of their own (split-formats.ts). */
+const CHANGE_ID = /(?<=<(?:[\w.-]+:)?rPrChange\b[^>]*?)\s+(?:[\w.-]+:)?id="[^"]*"/gu;
+
 /**
  * A run's look as its source states it: its start tag, less its editing sessions' marks and the namespaces it
  * declares, and its properties.
@@ -58,7 +61,8 @@ const runsIn = (n: Named, el: number): number =>
 function lookOf(n: Named, run: number): string {
   const rPr = child(n, run, "w:rPr");
   const props = rPr < 0 ? null : elementRange(n.t, rPr);
-  return `${tokenText(n.t, run).replace(RSID, "").replace(NAMES, "")}${props === null ? "" : n.t.source.slice(props.from, props.to)}`;
+  const own = props === null ? "" : n.t.source.slice(props.from, props.to);
+  return `${tokenText(n.t, run).replace(RSID, "").replace(NAMES, "")}${own.replace(CHANGE_ID, "")}`;
 }
 
 /** Whether every prefix has at `a` the namespace it has at `b`, so what stands in the one may stand in the other. */

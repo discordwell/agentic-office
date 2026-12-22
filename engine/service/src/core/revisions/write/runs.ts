@@ -21,7 +21,7 @@ import {
 import type { AtomSeg, CharSeg, Layout, TextSeg } from "../../ops/layout.ts";
 import { readRevision } from "../read/shape.ts";
 import type { RevisionIds } from "./ids.ts";
-import { deletedPieceProps } from "./split-formats.ts";
+import { holdsChange, pieceProps } from "./split-formats.ts";
 import { closeRevision, openRevision, textElement, wAt, type W } from "./xml.ts";
 
 /** What an edit does inside one run, in match offsets. */
@@ -161,7 +161,8 @@ export function rewriteRun(
       ? ""
       : n.t.source.slice(elementRange(n.t, rPrAt).from, elementRange(n.t, rPrAt).to);
   const units = unitsOf(n, w, work, segs);
-  const stays = units.some((u) => !u.deleted);
+  // Its pending format change goes on in what stays of it, or in the words typed for it.
+  const goesOn = units.some((u) => !u.deleted) || work.inserts.some((x) => holdsChange(rPr, x.xml));
   const out: string[] = [];
   let fragment: { deleted: boolean; parts: string[] } | null = null;
   const closeFragment = (): void => {
@@ -170,7 +171,7 @@ export function rewriteRun(
       return;
     }
     const props =
-      fragment.deleted && stays ? deletedPieceProps(rPr, () => ids.unrecorded()) : rPr;
+      fragment.deleted && goesOn ? pieceProps(rPr, () => ids.unrecorded()) : rPr;
     const body = `${open}${props}${fragment.parts.join("")}${close}`;
     out.push(
       fragment.deleted

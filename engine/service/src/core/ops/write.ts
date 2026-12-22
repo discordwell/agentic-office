@@ -106,6 +106,7 @@ function writeReplace(w: Writer, wdoc: WDoc, plan: ReplacePlan, all: readonly Pl
     regions,
     own: ownBy(w.ctx.stamp),
     copies,
+    direct: w.ctx.mode === "direct",
   };
   part.splices.push(
     ...(heldSplices(edit, w.ids, w.ctx.stamp) ?? paragraphSplices(edit, w.ids, w.ctx.stamp)),

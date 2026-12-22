@@ -4,14 +4,21 @@ import { child, children, type Named } from "../../wml/index.ts";
 import { elementRange } from "../../xml/index.ts";
 import { NOT_COPIED_LOOK } from "./format.ts";
 
-/** A run's properties as markup, without a pending format change, for new text that copies them. */
-export function copiedRunProps(n: Named, run: number | undefined): string {
+/**
+ * A run's properties as markup, for new text that copies them; without its pending format change, unless `kept` says of
+ * that change's element that it is on the new text too.
+ */
+export function copiedRunProps(
+  n: Named,
+  run: number | undefined,
+  kept: (change: number) => boolean = () => false,
+): string {
   if (run === undefined) return "";
   const rPr = child(n, run, "w:rPr");
   if (rPr < 0) return "";
   const range = elementRange(n.t, rPr);
   const change = child(n, rPr, "w:rPrChange");
-  if (change < 0) return n.t.source.slice(range.from, range.to);
+  if (change < 0 || kept(change)) return n.t.source.slice(range.from, range.to);
   const cut = elementRange(n.t, change);
   return n.t.source.slice(range.from, cut.from) + n.t.source.slice(cut.to, range.to);
 }

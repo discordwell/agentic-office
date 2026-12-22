@@ -1,6 +1,6 @@
 // The pieces of a run under a pending format change that an edit split (revisions/write/split-formats.ts): each keeps
 // the change with its author, date and saved look, the first under the change's own w:id and the others under new
-// ones, which are no changes of the turn that split it.
+// ones, which are no changes of the turn that split it. So does the copy of it on words typed among them.
 import type { RevisionKey } from "@agentic-office/types";
 import { children, type Named } from "../../wml/index.ts";
 import { elementRange, textContent } from "../../xml/index.ts";
@@ -44,17 +44,21 @@ function alike(r: RawRegistry): Map<string, Alike> {
 }
 
 /**
- * The run format changes of `draft` that are pieces of one `base` holds: alike it, beside it under its own w:id, and
- * all of them on no words but those it stood on.
+ * The run format changes of `draft` that are pieces of one `base` holds: alike it, beside it under its own w:id, and,
+ * unless they are `others`', no work of the author whose turn wrote `draft`, all on no words but those it stood on.
  */
-export function splitFormats(base: RawRegistry, draft: RawRegistry): Set<RevisionKey> {
+export function splitFormats(
+  base: RawRegistry,
+  draft: RawRegistry,
+  others: (e: RawEntry) => boolean,
+): Set<RevisionKey> {
   const was = alike(base);
   const out = new Set<RevisionKey>();
   for (const [key, now] of alike(draft)) {
     const fresh = now.entries.filter((e) => !base.byKey.has(e.key));
     const had = was.get(key)?.letters;
     if (fresh.length === 0 || fresh.length === now.entries.length || had === undefined) continue;
-    if ([...now.letters].every(([c, k]) => k <= (had.get(c) ?? 0)))
+    if (fresh.every(others) || [...now.letters].every(([c, k]) => k <= (had.get(c) ?? 0)))
       for (const e of fresh) out.add(e.key);
   }
   return out;

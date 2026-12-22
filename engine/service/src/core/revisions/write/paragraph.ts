@@ -6,11 +6,9 @@
 import type { TurnStamp } from "@agentic-office/types";
 import type { AtomSeg, CharSeg, Layout, Segment, TextSeg } from "../../ops/layout.ts";
 import { PARAGRAPH_BREAK, type Region } from "../../ops/diff.ts";
-import { withCopies, type FieldCopy } from "../../ops/field-copy.ts";
-import { formatFor } from "../../ops/marked.ts";
+import type { FieldCopy } from "../../ops/field-copy.ts";
 import { readRevision } from "../read/shape.ts";
-import { nextRunProps, withFormat } from "./format.ts";
-import { copiedRunProps, markItems } from "./new-look.ts";
+import { newRuns, shown } from "./new-runs.ts";
 import type { Revision, WPara } from "../../wml/index.ts";
 import { child, children, type Named } from "../../wml/index.ts";
 import { elementRange, tagName, TOKEN, tokenText, type XmlSplice } from "../../xml/index.ts";
@@ -27,7 +25,7 @@ import {
   type RunWork,
 } from "./runs.ts";
 import { takenBack } from "./taken-back.ts";
-import { closeRevision, insertedControl, newRun, openRevision, reopenTags, wAt, type W } from "./xml.ts";
+import { closeRevision, openRevision, reopenTags, wAt, type W } from "./xml.ts";
 
 export interface ParagraphEdit {
   readonly n: Named;
@@ -39,6 +37,8 @@ export interface ParagraphEdit {
   readonly own: (r: Revision) => boolean;
   /** The markup of a copy of each field the new text names by its token (ops/field-copy.ts). */
   readonly copies?: ReadonlyMap<string, FieldCopy>;
+  /** The edit is made directly: what it writes as tracked changes is accepted once written. */
+  readonly direct?: boolean;
 }
 
 type Shown = TextSeg | CharSeg;
@@ -52,7 +52,6 @@ type Placement =
     }
   | { readonly k: "offset"; readonly offset: number };
 
-const shown = (s: Segment): s is Shown => s.k === "text" || s.k === "char";
 const insertLike = (r: Revision): boolean => r.kind === "ins" || r.kind === "moveTo";
 
 function foreign(revs: readonly Revision[], own: (r: Revision) => boolean): Revision | null {
@@ -204,37 +203,6 @@ function contentStart(e: ParagraphEdit): number {
   const t = e.n.t;
   const pPr = child(e.n, e.para.at, "w:pPr");
   return pPr >= 0 ? elementRange(t, pPr).to : (t.start[e.para.at + 1] ?? 0);
-}
-
-/** The runs of a region's new text: one with the copied properties, or one per piece the agent marked. */
-export function newRuns(
-  e: ParagraphEdit,
-  w: W,
-  r: Region,
-  source: number | undefined,
-  ids: RevisionIds,
-  stamp: TurnStamp,
-): string {
-  const wrap = (inner: string): string =>
-    inner === "" ? "" : `<${w.el("rPr")}>${inner}</${w.el("rPr")}>`;
-  const mark = source === undefined ? markItems(e.n, e.para.at) : null;
-  const rPr = mark === null ? copiedRunProps(e.n, source) : wrap(mark.map((x) => x.xml).join(""));
-  const run = (props: string, text: string): string =>
-    withCopies(text, e.copies, (words) => newRun(w, props, words), insertedControl(w, ids, stamp));
-  if (r.runs === undefined) return run(rPr, r.text);
-  const next = e.layout.segments.find((s): s is Shown => shown(s) && s.to > r.to)?.leaf.run;
-  return r.runs
-    .map((piece) => {
-      if (piece.marks === null) return run(rPr, piece.text);
-      if (mark !== null)
-        return run(wrap(withFormat(w, mark, formatFor(piece.marks, {}))), piece.text);
-      const like = piece.side === "after" ? (next ?? source) : source;
-      const have = e.layout.segments.find((s): s is Shown => shown(s) && s.leaf.run === like);
-      const format = formatFor(piece.marks, have?.leaf.props ?? {});
-      const inner = nextRunProps(e.n, like ?? e.para.at, format);
-      return run(inner === "" ? "" : `<${w.el("rPr")}>${inner}</${w.el("rPr")}>`, piece.text);
-    })
-    .join("");
 }
 
 export function insertionXml(

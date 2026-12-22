@@ -4,7 +4,7 @@
 // change, on the operation that reached its block, so the save writes the rest and says what to decide.
 import type { DocState, OpEffect, RefusalReason } from "@agentic-office/contracts";
 import { ownStamp, type OpId, type TurnStamp } from "@agentic-office/types";
-import { registryOf, revisionsOf, sameChange } from "../revisions/registry/index.ts";
+import { registryOf, revisionsOf, stillAs } from "../revisions/registry/index.ts";
 
 /**
  * The refusal of a write whose result `next` changed another author's pending change of `base`, or null; `index`: the
@@ -19,8 +19,8 @@ export function foreignTaken(
 ): { readonly reason: RefusalReason; readonly index: number | null } | null {
   const theirs = revisionsOf(base.doc).entries.filter((r) => !ownStamp(stamp, r.author, r.date));
   if (theirs.length === 0) return null;
-  const now = revisionsOf(next.doc).byKey;
-  const taken = theirs.find((r) => !sameChange(r, now.get(r.key)));
+  const [was, now] = [revisionsOf(base.doc), revisionsOf(next.doc)];
+  const taken = theirs.find((r) => !stillAs(r, was, now, stamp));
   if (taken === undefined) return null;
   const anchor = registryOf(base).byKey.get(taken.key)?.anchor ?? null;
   if (anchor === null)

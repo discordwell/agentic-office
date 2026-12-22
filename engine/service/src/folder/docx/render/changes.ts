@@ -89,23 +89,30 @@ function around(n: Named, el: number, name: string): number {
   return at;
 }
 
+/** Runs' words as they read once decided: those a pending deletion takes left out, unless it takes them all. */
+function wordsRead(runs: readonly { readonly text: string; readonly struck: boolean }[]): string {
+  const stay = runs.filter((r) => !r.struck);
+  return quoted((stay.length > 0 ? stay : runs).map((r) => r.text).join(""));
+}
+
 /** What a stretch of runs' change changes, each turn that is not all the runs' with the words it is on. */
 function runsWords(wdoc: WDoc, n: Named, elements: readonly number[]): Pick<PendingChange, "text" | "what"> {
   const pStyle = child(n, child(n, around(n, elements[0] ?? -1, "w:p"), "w:pPr"), "w:pStyle");
   const style = (pStyle < 0 ? undefined : wVal(n, pStyle)) ?? wdoc.sheet.defaultParagraph;
   const runs = elements.map((el) => {
     const text = revisionText(n, n.t.parent[n.t.parent[el] ?? -1] ?? -1);
-    return { text, changed: runChanged(wdoc.sheet, n, el, style, text) };
+    const struck = around(n, el, "w:del") >= 0 || around(n, el, "w:moveFrom") >= 0;
+    return { text, struck, changed: runChanged(wdoc.sheet, n, el, style, text) };
   });
   const mark = n.name[n.t.parent[n.t.parent[elements[0] ?? -1] ?? -1] ?? -1] === "w:pPr";
   const onPart = (of: (c: Changed) => readonly string[]): string[] =>
     [...new Set(runs.flatMap((r) => of(r.changed)))].map((t) => {
       const on = runs.filter((r) => of(r.changed).includes(t));
-      return on.length === runs.length ? t : `${t} on "${quoted(on.map((r) => r.text).join(""))}"`;
+      return on.length === runs.length ? t : `${t} on "${wordsRead(on)}"`;
     });
   const what = changedWords({ turns: onPart((c) => c.turns), names: onPart((c) => c.names) });
   return {
-    text: quoted(runs.map((r) => r.text).join("")),
+    text: wordsRead(runs),
     what: mark ? `the paragraph's mark · ${what}` : what,
   };
 }

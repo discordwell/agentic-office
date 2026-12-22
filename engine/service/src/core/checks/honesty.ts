@@ -15,7 +15,7 @@ import type {
 } from "@agentic-office/contracts";
 import { ownStamp, type AnchorId, type OpId, type RevisionKey } from "@agentic-office/types";
 import { blockIndex } from "../revisions/registry/blocks.ts";
-import { newRevisions, revisionsOf, sameChange } from "../revisions/registry/index.ts";
+import { newRevisions, revisionsOf, stillAs } from "../revisions/registry/index.ts";
 import { decideRevisions } from "../revisions/write/index.ts";
 import { bindAnchors } from "../anchors/bind.ts";
 import { viewOf } from "../projection/view.ts";
@@ -141,16 +141,16 @@ const earlierOwn = (s: DocState, ctx: CheckContext): RevisionKey[] =>
 
 function foreignChanged(base: DocState, draft: DocState, ctx: CheckContext): CheckStatement[] {
   const decided = new Set(ctx.decisions.flatMap((d) => [d.key, ...d.with]));
-  const now = revisionsOf(draft.doc).byKey;
+  const [was, now] = [revisionsOf(base.doc), revisionsOf(draft.doc)];
   const out: CheckStatement[] = [];
-  for (const r of revisionsOf(base.doc).entries) {
+  for (const r of was.entries) {
     if (ownStamp(ctx.stamp, r.author, r.date)) continue;
-    const later = now.get(r.key);
+    const later = now.byKey.get(r.key);
     if (decided.has(r.key)) {
       if (later !== undefined) out.push({ kind: "honesty.decision_missing", rev: r.key });
       continue;
     }
-    if (!sameChange(r, later)) out.push({ kind: "honesty.foreign_revision_changed", rev: r.key });
+    if (!stillAs(r, was, now, ctx.stamp)) out.push({ kind: "honesty.foreign_revision_changed", rev: r.key });
   }
   return out;
 }
@@ -308,7 +308,7 @@ export function checkHonesty(
   ctx: CheckContext,
   engine: ReadonlySet<AnchorId> = new Set(),
 ): CheckResult {
-  const own = newRevisions(base.doc, draft.doc);
+  const own = newRevisions(base.doc, draft.doc, ctx.stamp);
   const stamped: CheckStatement[] = own
     .filter((r) => r.author !== ctx.stamp.author || r.date !== ctx.stamp.date)
     .map((r) => ({ kind: "honesty.wrong_author", rev: r.key, author: r.author }));

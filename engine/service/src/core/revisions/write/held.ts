@@ -6,7 +6,8 @@ import { PARAGRAPH_BREAK, type Region } from "../../ops/diff.ts";
 import { child, holderOf } from "../../wml/index.ts";
 import { elementRange, tagName, TOKEN, tokenText, type XmlSplice } from "../../xml/index.ts";
 import type { RevisionIds } from "./ids.ts";
-import { insertionXml, newRuns, type ParagraphEdit } from "./paragraph.ts";
+import { newRuns } from "./new-runs.ts";
+import { insertionXml, type ParagraphEdit } from "./paragraph.ts";
 import { deletedSource } from "./runs.ts";
 import { closeRevision, openRevision, wAt } from "./xml.ts";
 

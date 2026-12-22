@@ -174,6 +174,7 @@ export function writeJoined(
 ): void {
   const part = partOf(w, wdoc, plan.target.story.story.part);
   const own = ownBy(w.ctx.stamp);
+  const direct = w.ctx.mode === "direct";
   const copies = plan.copies ?? new Map<string, string>();
   const { first, next } = regionsOf(plan.regions, j);
   const a = applyRegions(j.first.text, first);
@@ -181,12 +182,12 @@ export function writeJoined(
   const join = joinsBreak(plan.regions, j);
   part.splices.push(
     ...paragraphSplices(
-      { n: part.n, para: plan.para, layout: j.first, regions: first, own, copies },
+      { n: part.n, para: plan.para, layout: j.first, regions: first, own, copies, direct },
       w.ids,
       w.ctx.stamp,
     ),
     ...paragraphSplices(
-      { n: part.n, para: j.para, layout: j.layout, regions: next, own, copies },
+      { n: part.n, para: j.para, layout: j.layout, regions: next, own, copies, direct },
       w.ids,
       w.ctx.stamp,
     ),
