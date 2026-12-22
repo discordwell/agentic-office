@@ -16,6 +16,7 @@ import {
   hashRows,
   hashSaid,
   leftOutLine,
+  lostRow,
   nowNamed,
   rowsLeftOut,
   stateIn,
@@ -32,6 +33,7 @@ import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/servi
 import type { StillFault, Watch } from "../still-faults.ts";
 import { chartCovers, chartLine, chartsPlaced, type PlacedChart } from "./charts-over.ts";
 import { sheetPath } from "./layout.ts";
+import { keptLost, lostIn, lostSaid, type Lost } from "./lost-rows-said.ts";
 import type { Sent } from "./send.ts";
 
 /** Under this contrast to 1 text can hardly be read; the receipt names every one under 4.5. */
@@ -91,6 +93,12 @@ const LOOKS: Readonly<Record<string, Look>> = {
       rank: 1,
       cells: ats,
     };
+  },
+  "not found": (_, sheet, w) => {
+    const all = lostIn(w.found).filter((l) => cellsOf(sheet, [l.at])[0]?.cached?.kind === "error");
+    const [first] = cellsOf(sheet, all.map((l) => l.at));
+    if (first?.cached?.kind !== "error") return null;
+    return { ...lostSaid(all, sheet.name, first.cached.e), rank: 1, cells: all.map((l) => l.at) };
   },
   hashes: (model, sheet, w) => {
     const cells = cellsOf(sheet, w.cells);
@@ -195,10 +203,19 @@ function found({ before, after, made, states }: LeftIn): Found[] {
   const errors = made.errors.flatMap((e) => {
     const p = parseA1(e.at);
     const sheet = p.ok ? after.sheets.find((s) => s.name === p.sheet) : undefined;
-    return !p.ok || sheet === undefined ? [] : [{ ...e, sheet, cell: a1({ row: p.range.top, col: p.range.left }) }];
+    if (!p.ok || sheet === undefined) return [];
+    const { top: row, left: col } = p.range;
+    const lost = e.error === "#N/A" && e.cause === null ? lostRow(before, after, { sheet: sheet.key, row, col }) : null;
+    return [{ ...e, sheet, cell: a1({ row, col }), lost }];
   });
-  const alike = Map.groupBy(errors, (e) => `${String(e.sheet.key)} ${e.error} ${e.cause ?? ""}`);
+  const alike = Map.groupBy(errors.filter((e) => e.lost === null), (e) => `${String(e.sheet.key)} ${e.error} ${e.cause ?? ""}`);
+  const sought = Map.groupBy(errors.filter((e) => e.lost !== null), (e) => `${String(e.sheet.key)} ${String(e.lost?.row === null)}`);
   return [
+    ...[...sought.values()].flatMap((es) => {
+      const all = es.flatMap((e): Lost[] => (e.lost === null ? [] : [{ ...e.lost, at: e.cell }]));
+      const [first] = es;
+      return first === undefined ? [] : [at(first.sheet, "not found", all.map((l) => l.at), `${first.at} ${first.error} `, keptLost(all))];
+    }),
     ...[...alike.values()].flatMap((es) => {
       const [first] = es;
       return first === undefined ? [] : [at(first.sheet, "error", [...new Set(es.map((e) => e.cell))], `${first.at} ${first.error} `, first.cause ?? "")];

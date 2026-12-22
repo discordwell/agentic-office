@@ -96,6 +96,7 @@ export { cellText, formulaPart, roundedOf } from "./text.ts";
 export { typedSaid } from "./typed-said.ts";
 export { unfilledLines } from "./unfilled.ts";
 export { leftOutLine, rowsLeftOut } from "./left-out.ts";
+export { lostRow, type LostRow } from "./lost-rows.ts";
 export { unnamedColumns, unnamedLine, unnamedSaid } from "./unnamed-columns.ts";
 export { unvalued } from "./unvalued.ts";
 export { waitingEdits, type Waiting } from "./waiting.ts";
