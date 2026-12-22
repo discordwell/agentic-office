@@ -67,10 +67,10 @@ describe("a text piece's colours", () => {
     }).toEqual({ band: true, usual: true });
   });
 
-  it("names words over a picture with the picture's colour there, said to be a sample", async () => {
+  it("names the picture words are over, with its colour there", async () => {
     const line = await overPicture("band.png", bandPng(40, 10, 0, 0));
     // bandPng's ink is 1F4E79, the whole image when its band starts at row 0.
-    expect(line).toContain("on 1F4E79 (a sample of a picture on the slide)");
+    expect(line).toContain("on a picture on the slide (1F4E79 there)");
   });
 });
 
@@ -89,13 +89,13 @@ async function overPicture(name: string, bytes: Uint8Array): Promise<string> {
 
 /** The colour a line says its words are drawn on, as red, green and blue. */
 const onOf = (line: string): number[] =>
-  (/ on ([0-9A-F]{6}) /u.exec(line)?.[1]?.match(/../gu) ?? []).map((h) => parseInt(h, 16));
+  (/ \(([0-9A-F]{6}) there\)/u.exec(line)?.[1]?.match(/../gu) ?? []).map((h) => parseInt(h, 16));
 
 describe("a text piece over a JPEG", () => {
-  it("names the JPEG's colour there, said to be a sample", async () => {
+  it("names it with its colour there", async () => {
     // Y 0x55 with no colour: grey 555555 in every pixel.
     const line = await overPicture("grey.jpg", solidJpeg(32, 16, [0x55, 128, 128]));
-    expect(line).toContain("on 555555 (a sample of a picture on the slide)");
+    expect(line).toContain("on a picture on the slide (555555 there)");
   });
 
   it("reads Adobe's YCCK with its inks inverted, as a viewer draws it", async () => {
@@ -108,8 +108,8 @@ describe("a text piece over a JPEG", () => {
       near:
         onOf(line).length === 3 &&
         onOf(line).every((v, i) => Math.abs(v - ([0x00, 0xff, 0x73][i] ?? -9)) <= 3),
-      sample: line.includes("(a sample of a picture on the slide)"),
-    }).toEqual({ near: true, sample: true });
+      named: line.includes("on a picture on the slide ("),
+    }).toEqual({ near: true, named: true });
   });
 
   it("reads a CMYK JPEG through the ICC profile it carries", async () => {
@@ -136,8 +136,8 @@ describe("a text piece over a JPEG", () => {
         .find((l) => / subtitle · .* · words /u.test(l)) ?? "";
     expect({
       near: near(onOf(line), [0x00, 0xa8, 0x95], 6),
-      sample: line.includes("(a sample of the layout's background picture)"),
-    }).toEqual({ near: true, sample: true });
+      named: line.includes("on the layout's background picture ("),
+    }).toEqual({ near: true, named: true });
   });
 });
 
