@@ -51,7 +51,7 @@ import { folderLines } from "./page-lines.ts";
 import { offStopNotes } from "./footer-stops.ts";
 import { savedWide } from "./wide-tables.ts";
 import { pageCountPass } from "./page-count.ts";
-import { givenTexts } from "./dates-given.ts";
+import { givenTexts, unstamped } from "./dates-given.ts";
 import { addedLines, unsourcedDates, unsourcedSection } from "./dates-said.ts";
 import { asking, newHost, openTurn, unsaved, type Turn } from "@agentic-office/host/session";
 import {
@@ -517,7 +517,7 @@ async function saved(
     result.outcome === "refused"
       ? []
       : unsourcedDates(
-          addedLines(t.base, now),
+          addedLines(t.base, now).map((l) => ({ ...l, text: unstamped(l.text) })),
           givenTexts(p.file, was, seed, t.base, withAsked(host, asked).author, env),
         );
   const texts = textsNow(p);

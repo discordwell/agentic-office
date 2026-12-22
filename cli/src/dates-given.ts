@@ -11,8 +11,13 @@ import { pathsOf } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
 import { sessionFiles, sessionId } from "./sessions.ts";
 
-/** "↳ your pending insertion, 2027-01-20": the stamp of a change of the session's own, as pendingLine writes it. */
-const OWN_STAMP = /(↳ your pending [^,:\n]+), (?:\d{4}-\d{2}-\d{2}|no date)/gu;
+/**
+ * "↳ your pending insertion, 2027-01-20": the stamp of a change of the session's own, as pendingLine writes it, its
+ * decision word turned or not.
+ */
+const OWN_STAMP = /(↳ your (?:pending|accept|reject) [^,:\n]+), (?:\d{4}-\d{2}-\d{2}|no date)/gu;
+/** A folder file's text without those stamps, which are the session's clock and no words of the agent's or the file's. */
+export const unstamped = (text: string): string => text.replace(OWN_STAMP, "$1");
 /** ao's guide, whose example dates no file gives. */
 const GUIDE = "README.md";
 
@@ -47,7 +52,7 @@ export function givenTexts(
   const id = sessionId(env["CLAUDE_CODE_SESSION_ID"]);
   const beside = id === null ? [] : sessionFiles(id, env).filter((f) => f !== file);
   return [
-    ...[...base].flatMap(([path, text]) => (path === GUIDE ? [] : [text.replace(OWN_STAMP, "$1")])),
+    ...[...base].flatMap(([path, text]) => (path === GUIDE ? [] : [unstamped(text)])),
     ...(was === null ? [] : wordGiven(was, self)),
     ...(seed === null ? [] : wordGiven(seed, null)),
     ...beside.flatMap((f) => besideGiven(f, self)),

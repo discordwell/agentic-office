@@ -33,6 +33,18 @@ const para = (text: string): string =>
   `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
 
 describe("a Word save", () => {
+  it("does not name the day a ↳ line stamps on a change of its own, once that line is turned to accept", async () => {
+    const file = wordFile("Hall booking.docx", para("The hall opens at nine."));
+    expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
+    editBody(file, (lines) => lines.map((l) => l.replace("at nine", "at ten")));
+    expect((await runAo(["save", file, "--track"], NO_RENDERER)).exit).toBe(0);
+    editBody(file, (lines) => lines.map((l) => l.replace("↳ your pending", "↳ your accept")));
+    const saved = await runAo(["save", file], NO_RENDERER);
+    expect(saved.exit, saved.text).toBe(0);
+    expect(saved.text).toContain("accepted");
+    expect(datesSaid(saved.text)).toEqual([]);
+  });
+
   it("names a date its lines or comments give that the file gives nowhere, and not one it gives", async () => {
     const file = wordFile(
       "Hall booking.docx",
