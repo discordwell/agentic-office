@@ -75,6 +75,7 @@ import { withMadeTables } from "./made-table.ts";
 import { withMadeSizes } from "./made-size.ts";
 import { cutFrom } from "./repeats.ts";
 import type { Sent } from "./send.ts";
+import { slidesApart } from "./slides-apart.ts";
 import { withStays } from "./stays.ts";
 import { writes } from "./writes.ts";
 import { askedOf, touchedOf } from "./touched.ts";
@@ -245,6 +246,7 @@ async function saved(
     return once(1, changed);
   if (unsavedOf(p, base).length === 0)
     return once(0, `Nothing to save: no file of ${p.folder}/ differs from ${p.name}.`);
+  const apart = prev === null ? slidesApart(p, base) : [];
   const cut = prev?.cut ?? cutFrom(base, folderNow(p));
   const { mine, noted, refused, whole, copied: cells, pieces } = asRead(base, folderNow(p), only, cut, (name) => fileNamed(foldersOf(p), name) !== null);
   const diff = folderDiff(base, mine, refused, cells, only !== null, pieces, prev?.again?.slides);
@@ -359,7 +361,7 @@ async function saved(
       mine,
       copies: prev?.again?.slides ?? null,
       already,
-      noted,
+      noted: [...apart, ...noted],
       last: namedLast(standing),
     });
     const unmapped = onto.unmapped.map(
