@@ -1,14 +1,13 @@
 // A copied slide's other lines: a save writes a copy as deck.slides duplicate with its changed words, and the copy's
-// lines added or deleted cannot name the new slide's units until it exists. Once it does, the copy's file is laid onto
-// the new slide's: the duplicate keeps every unit in order, so the original's anchors map one for one onto the new
-// slide's, and a second pass of the same save writes what the copy still asks. The original may show a piece's one
-// paragraph on a line of its own where the new slide shows its words on the piece's line: that line goes without an
-// anchor, which reads as those words. A ⚑ the new slide has and the original's file did not show, a habit of the deck
-// that a slide no save changed is not flagged for (uneven.ts), is no line the copy left out.
+// lines added or deleted cannot name the new slide's units until it exists. Once it does, what the copy's file changes
+// is laid onto the new slide's (copy-asks.ts): the duplicate keeps every unit in order, so the original's anchors map
+// one for one onto the new slide's, and a second pass of the same save writes what the copy still asks. The original
+// may show a piece's one paragraph on a line of its own where the new slide shows its words on the piece's line.
 import { parseSlide, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
+import { copyAsks } from "./copy-asks.ts";
 import { onlyWords } from "./copy.ts";
+import { footerWords } from "./diff-props.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
-import { flagWords } from "./line-says.ts";
 
 const anchorsOf = (text: string): string[] =>
   [...text.matchAll(/\{([a-z0-9]+)\}/gu)].map((m) => m[1] ?? "");
@@ -36,6 +35,16 @@ function parasOnto(was: PieceNode, is: PieceNode, to: Onto): boolean {
   return words ? is.text !== null : was.text !== null && was.paras.length === 0 && is.paras.length === 1;
 }
 
+/** What deck.md gives every slide or takes off it, in the save that copies one too. */
+const FOOT: ReadonlySet<string> = new Set(["date", "footer", "slide number"]);
+
+/** The pieces of one but a date, footer or number the other has none of. */
+const but = (ps: readonly PieceNode[], other: readonly PieceNode[]): PieceNode[] =>
+  ps.filter((p) => !FOOT.has(kindOf(p)) || other.some((o) => kindOf(o) === kindOf(p)));
+
+const slidesOnto = (was: readonly PieceNode[], is: readonly PieceNode[], to: Onto): boolean =>
+  piecesOnto(but(was, is), but(is, was), to);
+
 const piecesOnto = (was: readonly PieceNode[], is: readonly PieceNode[], to: Onto): boolean =>
   eachOnto(was, is, to) &&
   was.every((w, i) => {
@@ -56,7 +65,7 @@ function docsOnto(was: SlideDoc, is: SlideDoc): Onto | null {
   const notes =
     eachOnto(was.notes === null ? [] : [was.notes], is.notes === null ? [] : [is.notes], to) &&
     eachOnto(was.notes?.paras ?? [], is.notes?.paras ?? [], to);
-  return heads && notes && piecesOnto(was.pieces, is.pieces, to) ? to : null;
+  return heads && notes && slidesOnto(was.pieces, is.pieces, to) ? to : null;
 }
 
 export interface CopiedOnto {
@@ -70,27 +79,6 @@ export interface CopiedOnto {
 
 export const NO_COPIES: CopiedOnto = { texts: new Map(), answered: new Set(), unmapped: [] };
 
-const FLAG = /^\s*⚑/u;
-const lineAnchor = (l: string): string | null => /^\s*\{([a-z0-9]+)\}/u.exec(l)?.[1] ?? null;
-
-/** `onto` with each ⚑ line of the new slide's file `now` that the original did not show (`shown`), under its unit. */
-function withNewFlags(onto: string, now: string, shown: ReadonlySet<string>): string {
-  const out = onto.split("\n");
-  let unit: string | null = null;
-  for (const l of now.split("\n")) {
-    if (!FLAG.test(l)) {
-      unit = lineAnchor(l);
-      continue;
-    }
-    const at = unit === null || shown.has(flagWords(l)) ? -1 : out.findIndex((x) => lineAnchor(x) === unit);
-    if (at < 0) continue;
-    let after = at + 1;
-    while (FLAG.test(out[after] ?? "")) after++;
-    out.splice(after, 0, l);
-  }
-  return out.join("\n");
-}
-
 export function copiedOnto(
   mine: ReadonlyMap<string, string>,
   base: DeckBase,
@@ -100,6 +88,7 @@ export function copiedOnto(
   const texts = new Map<string, string>();
   const answered = new Set<string>();
   const unmapped: string[] = [];
+  const footer = footerWords(base.files["deck.md"] ?? "", mine.get("deck.md"));
   for (const [file, anchor] of made) {
     const copy = mine.get(file);
     const of = /^#\s*\{([a-z0-9]+)\}/u.exec(copy ?? "")?.[1];
@@ -112,23 +101,14 @@ export function copiedOnto(
     const [was, is] = [anchorsOf(text), anchorsOf(now)];
     const read = (t: string): SlideDoc => parseSlide(t, knownOf(base), base.layouts);
     const to =
-      was.length === is.length
-        ? new Map(was.map((a, i) => [a, is[i] ?? a] as const))
-        : docsOnto(read(text), parseSlide(now, knownOf(layout.base), layout.base.layouts));
+      docsOnto(read(text), parseSlide(now, knownOf(layout.base), layout.base.layouts)) ??
+      (was.length === is.length ? new Map(was.map((a, i) => [a, is[i] ?? a] as const)) : null);
     if (to === null) {
       // The copy's other lines cannot be laid onto the new slide's; one that asks only its words has none.
       if (!onlyWords(read(text), read(copy))) unmapped.push(file);
       continue;
     }
-    const renamed = (t: string): string =>
-      t.replace(/\{([a-z0-9]+)\}( ?)/gu, (m, a: string, space: string) => {
-        const b = to.get(a);
-        return b === undefined ? m : b === "" ? "" : `{${b}}${space}`;
-      });
-    const shown = new Set(renamed(text).split("\n").filter((l) => FLAG.test(l)).map(flagWords));
-    // Its first line says the original's place; the copy has its own.
-    const own = renamed(copy).replace(/^(#\s*\{[a-z0-9]+\} slide )\d+/u, `$1${fresh.number}`);
-    const onto = withNewFlags(own, now, shown);
+    const onto = copyAsks(copy, { original: text, now, to, footer });
     if (onto === now) continue;
     texts.set(fresh.file, onto);
     answered.add(file);
