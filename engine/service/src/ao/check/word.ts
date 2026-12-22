@@ -2,7 +2,7 @@
 // more, looks lost, and, with none to go by, what is wrong in itself.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { mainDocumentPart, relationshipsOf } from "../../core/index.ts";
-import { pairedPlaces, unseenPlaces, untrueIn } from "../stale/index.ts";
+import { pairedPlaces, unseenPlaces, untrueIn, type FileNames } from "../stale/index.ts";
 import { apartFindings } from "./word-cells-apart.ts";
 import { chartFindings } from "./charts-drawn.ts";
 import { fontFindings } from "./word-fonts.ts";
@@ -42,13 +42,13 @@ export function wordUntrueAlone(doc: OpenDocument, today: string): Finding[] {
 }
 
 /** What the change left untrue in words it did not touch. `today`: YYYY-MM-DD, which a day the file calls the last is weighed against. */
-export function wordUntrue(old: OpenDocument, doc: OpenDocument, today: string): Finding[] {
+export function wordUntrue(old: OpenDocument, doc: OpenDocument, today: string, names?: FileNames): Finding[] {
   const [was, now] = [wordRead(old), wordRead(doc)];
   const before = wordReadPlaces(was);
   const after = pairedPlaces(before, wordReadPlaces(now));
   const had = new Set(unseenPlaces(was.doc).map((p) => p.text));
   const unseen = () => unseenPlaces(now.doc).filter((p) => had.has(p.text));
-  return untrueFindings(untrueIn({ before, after }, unseen, today));
+  return untrueFindings(untrueIn({ before, after, names }, unseen, today));
 }
 
 /** `joined`: `old` is one of several that `doc` was joined from. */

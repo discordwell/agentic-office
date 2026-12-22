@@ -7,6 +7,7 @@ import { AS_IT_CAME } from "./copy-of.ts";
 /** A document as it was, and what an answer calls it. */
 export interface Old {
   readonly bytes: Uint8Array;
+  readonly name: string;
   readonly said: string;
   /** Whether all that differs from it is known to be the work of ao's saves here. */
   readonly own?: true;

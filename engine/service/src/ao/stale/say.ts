@@ -6,6 +6,7 @@ import { behindIn, type Behind } from "./behind.ts";
 import { changesOf } from "./changed.ts";
 import { miscountedIn, type Miscounted } from "./counts.ts";
 import { undrawnIn, type Undrawn } from "./drawn.ts";
+import { misnamedIn, type FileNames, type Misnamed } from "./named.ts";
 import type { Place } from "./places.ts";
 import { astrayIn, type Astray } from "./pointers.ts";
 import { outrankedIn, type Outranked } from "./ranked.ts";
@@ -232,6 +233,14 @@ function behindUntrue({ place, kind, of, version, down }: Behind): Untrue {
   return { key: `behind ${place.id} ${version ?? ""}`, at, seen, fix, rank: 2, line: `${at}: ${seen}. ${fix}.` };
 }
 
+/** A name and pages that give two versions, each told with the name to go by: which of the two is right is in what was asked for. */
+function misnamedUntrue({ older, name, pages, at }: Misnamed): Untrue {
+  const [places, key] = [placesOnce(at.map((a) => where(a))), `named ${name} ${pages}`];
+  return older === "pages"
+    ? { key, at: places, seen: `the file's name says ${name}, and it still calls itself ${pages} there`, fix: "Write the version it is now there, or name the file by the one it is", rank: 2, line: "" }
+    : { key, at: "the file's name", seen: `it still says ${name}, and the file calls itself ${pages} now: ${places}`, fix: `Save it under a name that says ${pages}, with the ${name} file as it was beside it, unless the request says to keep the name`, rank: 2, line: "" };
+}
+
 /** Places as a list, those that read the same once with how many they are. */
 const placesOnce = (all: readonly string[]): string =>
   listed([...Map.groupBy(all, (t) => t)].map(([t, same]) => (same.length === 1 ? t : `${t}, ${same.length} alike`)));
@@ -303,18 +312,20 @@ export interface Both {
  * What the changes from `before` to `after` left untrue in a file. `today`: YYYY-MM-DD; `rows`: its tables' whole rows,
  * where the places give a table's cells one by one; `last`: the places before the last of the changes, a save, whose
  * numbers the references typed in an earlier one name; `told`: the places another check says the old word of already,
- * as their `at`.
+ * as their `at`; `names`: what the file is called.
  */
 export function untrueIn(
-  { before, after, rows = { before, after }, last = before, told }: Both & {
+  { before, after, rows = { before, after }, last = before, told, names }: Both & {
     readonly rows?: Both;
     readonly last?: readonly Place[];
     readonly told?: ReadonlySet<string>;
+    readonly names?: FileNames | undefined;
   },
   unseen: () => readonly Place[],
   today: string,
 ): Untrue[] {
   const changes = changesOf(before, after);
+  const misnamed = names === undefined ? null : misnamedIn(before, after, names);
   // Of a workbook the whole rows: its places are the cells that held words before.
   const { over = [], open = [] } = Object.groupBy(standInsIn(rows.before, rows.after), (s) => (openIn(s) === "" ? "over" : "open"));
   const standing = standingIn(before, after, changes, unseen).flatMap((s): Standing[] => {
@@ -336,6 +347,7 @@ export function untrueIn(
     ...outrankedIn(before, after).map(outrankedUntrue),
     ...offAgenda(before, after).map(agendaUntrue),
     ...behindIn(before, after, changes, today).map(behindUntrue),
+    ...(misnamed === null ? [] : [misnamedUntrue(misnamed)]),
     ...(over.length === 0 ? [] : [leftOver(over)]),
     ...(open.length === 0 ? [] : [openStill(open)]),
     ...[...Map.groupBy(promptsLeft(rows.before, rows.after), (s) => s.text).values()].map(promptUntrue),

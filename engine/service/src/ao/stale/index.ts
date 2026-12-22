@@ -2,6 +2,7 @@ export { bookPlaces, type Book } from "./book-places.ts";
 export { deckPlaces, type SlideFile } from "./deck-places.ts";
 export { figuresIn } from "./figures.ts";
 export { soughtUntrue, strayLine } from "./looked-up.ts";
+export type { FileNames } from "./named.ts";
 export type { NewName } from "./rules.ts";
 export { pairedPlaces } from "./paired.ts";
 export { pagePlaces, pdfPlaces, printedPlaces, type PdfWords } from "./pdf-places.ts";

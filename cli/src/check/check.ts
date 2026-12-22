@@ -2,6 +2,7 @@
 // workbook's formulas come to, and those only when asked.
 import { existsSync, realpathSync } from "node:fs";
 import { basename } from "node:path";
+import type { FileNames } from "@agentic-office/service/ao";
 import { listed, type Finding } from "@agentic-office/service/ao/check";
 import { brought, givenTo } from "@agentic-office/host/door";
 import { pathsOf, type Paths } from "@agentic-office/host/state";
@@ -32,7 +33,7 @@ export interface CheckAsk {
 
 const said = (exit: Said["exit"], ...lines: readonly string[]): Said => ({ exit, text: lines.join("\n") });
 
-type PartsOf = (old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined: boolean) => readonly Part[];
+type PartsOf = (old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined: boolean, names?: FileNames) => readonly Part[];
 const PARTS_OF: Readonly<Record<FileKind, PartsOf>> = { workbook: bookParts, pptx: deckParts, pdf: pdfParts, docx: wordParts };
 
 const stops = (found: readonly Finding[] | null): boolean => found?.some((f) => f.rank === 0) === true;
@@ -46,10 +47,10 @@ const readable = async (find: Part): Promise<readonly Finding[] | null> => {
   }
 };
 
-/** Each part of the check of `bytes`, against `old` where it is known; one that would begin past the limit does not. */
-export async function* checked(kind: FileKind, old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): AsyncGenerator<Done> {
+/** Each part of the check of `bytes`, against `old` where it is known; one that would begin past the limit does not. `names`: what the two files are called. */
+export async function* checked(kind: FileKind, old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, names?: FileNames): AsyncGenerator<Done> {
   let stopped = false;
-  for (const [part, find] of PARTS_OF[kind](old, bytes, env, limit, false).entries()) {
+  for (const [part, find] of PARTS_OF[kind](old, bytes, env, limit, false, names).entries()) {
     const found = limit.left() <= 0 ? null : await (stopped ? readable(find) : find());
     stopped ||= stops(found);
     yield { part, found: found === null ? null : await lessGiven(found, old === null ? [] : [old], env, limit) };
@@ -67,10 +68,11 @@ async function* checkedJoined(kind: FileKind, olds: readonly Old[], bytes: Uint8
   }
 }
 
-async function* checkedAgainst(kind: FileKind, olds: readonly Old[], bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): AsyncGenerator<Done> {
+async function* checkedAgainst(kind: FileKind, olds: readonly Old[], file: string, env: NodeJS.ProcessEnv, limit: Limit): AsyncGenerator<Done> {
+  const [[old], bytes] = [olds, bytesOf(file)];
   if (olds.length > 1) return yield* checkedJoined(kind, olds, bytes, env, limit);
-  const [old] = olds;
-  for await (const { part, found } of checked(kind, old?.bytes ?? null, bytes, env, limit)) yield { part, found: old?.source === true && found !== null ? againstSource(found) : found };
+  const names = old === undefined ? undefined : { was: old.name, now: basename(file) };
+  for await (const { part, found } of checked(kind, old?.bytes ?? null, bytes, env, limit, names)) yield { part, found: old?.source === true && found !== null ? againstSource(found) : found };
 }
 
 /** What the file as it was is called, and whether all that differs from it is this work's own. */
@@ -102,14 +104,14 @@ const byExcel = (f: Finding): Finding =>
  *  keeps it, or a copy, which for a new file is that of the document it was made from, or of each it was joined from. */
 async function asItWas(p: Paths, env: NodeJS.ProcessEnv): Promise<readonly Old[]> {
   const [given, opened] = [givenTo(p, sessionId(env["CLAUDE_CODE_SESSION_ID"])), seedOf(p)];
-  if (given !== null) return [{ bytes: given.bytes, said: given.later ? LATER : OPENED, own: true }];
-  if (opened !== null) return [{ bytes: opened.bytes, said: OPENED }];
-  return (await copiesFor(p.file, env)).map((c) => ({ bytes: bytesOf(c.path), said: c.said, ...(c.source ? { source: true } : {}) }));
+  if (given !== null) return [{ bytes: given.bytes, name: p.name, said: given.later ? LATER : OPENED, own: true }];
+  if (opened !== null) return [{ bytes: opened.bytes, name: p.name, said: OPENED }];
+  return (await copiesFor(p.file, env)).map((c) => ({ bytes: bytesOf(c.path), name: basename(c.path), said: c.said, ...(c.source ? { source: true } : {}) }));
 }
 
 /** Each part of the check of `file` against the file as it was, where no command names that, as it ends. */
 export async function* checkedByItself(file: string, kind: FileKind, env: NodeJS.ProcessEnv, limit: Limit): AsyncGenerator<Done> {
-  yield* checkedAgainst(kind, await asItWas(pathsOf(file), env), bytesOf(file), env, limit);
+  yield* checkedAgainst(kind, await asItWas(pathsOf(file), env), file, env, limit);
 }
 
 /** `told`: called with each part as it ends. */
@@ -124,14 +126,14 @@ export async function aoCheck(file: string, { against, values }: CheckAsk, env: 
   if (values && kind !== "workbook") return said(2, `ao check: --values stores the values of a workbook's formulas, and ${file} is none`);
   // A file written over in place and held against its own path shows nothing of what the change took from it.
   const itself = against !== null && realpathSync(against) === realpathSync(p.file);
-  const named: Old | null = against === null || itself ? null : { bytes: bytesOf(against), said: basename(against) };
+  const named: Old | null = against === null || itself ? null : { bytes: bytesOf(against), name: basename(against), said: basename(against) };
   const another = named !== null && kind === "workbook" && named.said !== p.name && !keepsSheetOf(named.bytes, bytesOf(p.file));
   const olds = named === null ? await asItWas(p, env) : another ? [] : [named];
   const apart = another ? [`${p.name} keeps no sheet of ${named.said}, so it is looked at by itself.`] : [];
   const alone = itself && olds.length === 0 ? [`${p.name} is that very file, not the file as it was: nothing says what the change took from it. Name a copy from before the change, if there is one.`] : [];
   const stored = [...alone, ...apart, ...(values ? [await valuesStored(p, olds.length === 1 ? (olds[0]?.bytes ?? null) : null, env, limit)] : [])];
   const done: Done[] = [];
-  for await (const { part, found } of checkedAgainst(kind, olds, bytesOf(p.file), env, limit)) {
+  for await (const { part, found } of checkedAgainst(kind, olds, p.file, env, limit)) {
     const d: Done = { part, found: values && found !== null ? found.map(byExcel) : found };
     done.push(d);
     told(d);

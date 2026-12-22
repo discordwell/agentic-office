@@ -1,6 +1,6 @@
 // A workbook as it is now against the workbook as it was: what the engine's check finds in the two files, the faults a
 // save looks for in what it wrote, looked for in what changed, and what the change left untrue in words.
-import { bookPlaces, untrueIn } from "@agentic-office/service/ao";
+import { bookPlaces, untrueIn, type FileNames } from "@agentic-office/service/ao";
 import { untrueFindings, bookAlone, bookChange, bookWorked, faintFindings, newErrors, unreadXml, type BookRead, type Finding } from "@agentic-office/service/ao/check";
 import { unvalued } from "@agentic-office/service/ao/xlsx";
 import { staleWorkedOut, type StaleWorked } from "@agentic-office/service/core/calc";
@@ -65,7 +65,7 @@ const plainAt = (f: Finding): Finding => ({ ...f, at: f.at.replace(/ \((?:book|c
 const FINDERS: readonly Finder<BookLook>[] = [unprefixed, circles, shortSums, errorWords, unstyled, strayFaces, textFigures, rawDays, plainNumbers, programWords, cutSince, lowRows, edgesOver, printed];
 
 /** The parts of a workbook's check. `old`: the workbook as it was, null where none is known. */
-export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false): Part[] {
+export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false, names?: FileNames): Part[] {
   const opened = modelOf(bytes);
   const now = typeof opened === "string" ? opened : (unreadXml(opened.doc) ?? opened);
   if (typeof now === "string") return [() => [unread("Excel", now)], () => [], () => [], () => [], () => []];
@@ -89,6 +89,6 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
       const found = bookWorked(was, now, written);
       return notRun === null || found.length > 0 ? found : null;
     },
-    () => (was === null ? [] : untrueFindings(untrueIn(bookPlaces(bookOf(was), bookOf(now)), () => [], today())).map(plainAt)),
+    () => (was === null ? [] : untrueFindings(untrueIn({ ...bookPlaces(bookOf(was), bookOf(now)), names }, () => [], today())).map(plainAt)),
   ];
 }

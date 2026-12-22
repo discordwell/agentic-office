@@ -23,7 +23,7 @@ export interface VersionIn {
   readonly at: number;
 }
 
-export const NUMBER = "(?:\\d+(?:\\.\\d+)*[a-z]?|\\p{Lu})(?![\\p{L}\\p{N}]|[.,]\\p{N})";
+export const NUMBER = "(?:\\d+(?:\\.\\d+)*[a-z]?|\\p{Lu}\\d{0,2})(?![\\p{L}\\p{N}]|[.,]\\p{N})";
 const NAMED = new RegExp(
   `(?<![\\p{L}\\p{N}])(?:(?:${NAMES}|rev|ver)(?: (?:no|nr|number|nummer)\\.?)?:? ?v?|v\\.? ?(?=\\d+\\.\\d))(?<n>${NUMBER})`,
   "giu",

@@ -31,6 +31,7 @@ export {
   pagePlaces,
   pdfPlaces,
   printedPlaces,
+  type FileNames,
   type NewName,
   soughtUntrue,
   strayLine,
