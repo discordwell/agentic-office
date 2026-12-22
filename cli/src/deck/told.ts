@@ -77,6 +77,8 @@ export function told(
     readonly already: readonly Already[];
     readonly noted: readonly Noted[];
     readonly env: NodeJS.ProcessEnv;
+    /** Whether the save's last lines name a listed fault again. */
+    readonly last: (line: string) => boolean;
   },
 ): Said & { readonly lower: ReadonlySet<string>; readonly flagged: boolean } {
   const sent = { ...x.sent, written: languagesTold(p.file, ownTold(figuresTold(x.sent.written, base, layout), layout)) };
@@ -106,7 +108,7 @@ export function told(
     problems: diff.problems,
     stays: diff.stays,
     empty: bands.map((b) => b.line),
-    flags: once.flags,
+    flags: once.flags.filter((f) => !x.last(f.line)),
     slides: layout.base.slides.length,
     touched: x.touched.size,
     failed: x.failed,
@@ -136,7 +138,7 @@ export function told(
   const books = chartBooks(sent.written, layout);
   const refits =
     x.failed.length > 0 || sized.length > 0 ? [] : refitsOf(base, layout, sent.written, x.touched, led);
-  const over = x.failed.length > 0 ? [] : overlapLines(base, layout, x.touched);
+  const over = x.failed.length > 0 ? [] : overlapLines(base, layout, x.touched).filter((l) => !x.last(l));
   const more = x.failed.length > 0 ? [] : lineMoreLines(base, layout, x.touched);
   const near = drawnNow(layout, sent.written);
   const slideTexts = layout.base.slides

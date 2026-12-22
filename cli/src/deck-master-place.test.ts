@@ -72,8 +72,7 @@ test("a title that runs into it is a ⚑ in master.md and in the receipt, with a
   const said = await put(file, TITLE);
   const flag = / {2}⚑ the words of \{\w+\} on slide 2 run into it: it is clear on every slide at .*, or use fewer words there/u;
   expect(read(file)).toMatch(flag);
-  expect(said).toMatch(/^New ⚑ .*\n- master\.md line \d+ \{\w+\} picture ".*?": ⚑ the words of/mu);
-  expect(said).toMatch(/Faults new since ao open .*\n- master\.md line \d+ .*run into it/u);
+  expect(said).toMatch(/Faults new since ao open .*\n- master\.md line \d+ \{\w+\} picture ".*?": ⚑ the words of .*run into it/u);
   edit(file, 2, new RegExp(`\\} ${LONG}$`, "u"), (l) => l.replace(LONG, "Van routes"));
   const after = await ao("save", file);
   expect(after.text).not.toContain("run into it: ");

@@ -1,6 +1,7 @@
 // Text drawn over another piece, on generated decks: words over a band the master draws are shown on the piece's line,
 // and a save that touches the slide names the overlap with the move that clears it, or the size when the slide leaves
-// no room for the move, as a fault to clear whoever made it, and by how much a save made worse one the file had.
+// no room for the move, as a fault to clear whoever made it, and by how much a save made worse one the file had. One
+// new since the deck was opened is named once, in the save's last lines.
 import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { ao, edit, pieceAdded, reread, slidePath } from "./testing/deck-folder.ts";
@@ -10,7 +11,7 @@ import { removeCopies, written } from "./testing/files.ts";
 afterEach(removeCopies);
 
 const OVER =
-  /^- slides\/02-[a-z0-9]+\.md \{[a-z0-9]+\} text box: words over the master's shape, where the inks meet at x \d+\.\d\d y 6\.60 w \d+\.\d\d h \d+\.\d\d, up \d+\.\d\d in clears it(?:, but [^(]*)?(?: \((.+)\))?$/u;
+  /^- slides\/02-[a-z0-9]+\.md (?:line \d+ )?\{[a-z0-9]+\} text box: words over the master's shape, where the inks meet at x \d+\.\d\d y 6\.60 w \d+\.\d\d h \d+\.\d\d, up \d+\.\d\d in clears it(?:, but [^(]*)?(?: \((.+)\))?$/u;
 const overs = (text: string): string[] =>
   text.split("\n").flatMap((l) => {
     const m = OVER.exec(l);
@@ -18,7 +19,7 @@ const overs = (text: string): string[] =>
   });
 
 describe("words drawn over what the master draws", () => {
-  it("names a text box over the master's band in each save that touches its slide, marked when the save made it", async () => {
+  it("names a text box over the master's band once in each save that touches its slide", async () => {
     const file = written("Deck.pptx", masterBandOn(generatedDeck("briefing.6")));
     await ao("open", file);
     const path = slidePath(file, 2);
@@ -39,7 +40,7 @@ describe("words drawn over what the master draws", () => {
         await reread(file, 2),
       ),
     }).toEqual({
-      first: ["new with this save"],
+      first: ["unmarked"],
       second: ["unmarked"],
       shown: true,
     });
@@ -47,7 +48,7 @@ describe("words drawn over what the master draws", () => {
 });
 
 const FAULT =
-  /^- slides\/0([12])-[a-z0-9]+\.md \{[a-z0-9]+\} text box: words over the master's shape, (.*)$/u;
+  /^- slides\/0([12])-[a-z0-9]+\.md (?:line \d+ )?\{[a-z0-9]+\} text box: words over the master's shape, (.*)$/u;
 const faults = (text: string): string[] =>
   text.split("\n").flatMap((l) => {
     const m = FAULT.exec(l);
@@ -68,10 +69,9 @@ describe("words over a band, as a fault to clear", () => {
     const at = "where the inks meet at x N y N w N h N, up N in clears it";
     const sized = `${at}, but it has N in free above it, so words N in shorter clear it`;
     expect({ first: faults(first.text), second: faults(second.text) }).toEqual({
-      first: [`1: ${at} (new with this save)`, `2: ${sized} (new with this save)`],
+      first: [`1: ${at}`, `2: ${sized}`],
       second: [`1: ${at}`, `2: ${sized}`],
     });
-    expect(second.text).toMatch(/each a fault to clear, whoever made it:$/mu);
     // With no room above, the words must shrink by the whole move.
     const two = second.text.split("\n").find((l) => FAULT.exec(l)?.[1] === "2") ?? "";
     const m =

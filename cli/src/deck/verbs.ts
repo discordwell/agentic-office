@@ -50,7 +50,7 @@ import {
   type Layout,
 } from "./folder.ts";
 import { deckOpened, keptFiles } from "./lines.ts";
-import { keepOpened, oversAtOpen, stillOpen } from "./faults.ts";
+import { keepOpened, namedLast, oversAtOpen, standingIn, stillOpen } from "./faults.ts";
 import { deckLeft } from "./left-faults.ts";
 import { laidOut, laidOutNow } from "./laid-out.ts";
 import { keptAnew } from "./opened-again.ts";
@@ -303,6 +303,7 @@ async function saved(
     const own = (at: At, why: string): boolean =>
       (only?.has(at.file) ?? true) && prev?.told?.has(`${lineAt(at)}|${why}`) !== true;
     const leftOut = [...diff.problems.filter((q) => !later.includes(q)), ...done.refused.map((r) => ({ at: r.change.at, why: r.why }))];
+    const standing = standingIn(p, base, layout.base);
     const receipt = told(p, base, layout, { ...diff, problems: problems.filter((q) => own(q.at, q.why)) }, {
       sent: { ...done, refused: done.refused.filter((r) => own(r.change.at, r.why)) },
       env,
@@ -315,6 +316,7 @@ async function saved(
       copies: prev?.again?.slides ?? null,
       already,
       noted,
+      last: namedLast(standing),
     });
     const unmapped = onto.unmapped.map(
       (f) =>
@@ -341,14 +343,13 @@ async function saved(
             deleted,
           );
     const text = [receipt.text, ...gone, ...unmapped, ...drawn.lines].join("\n");
-    const open = stillOpen(p, base, layout.base, receipt.flagged, lostIn(base, mine, layout.base));
     return {
       exit: unmapped.length > 0 ? 1 : receipt.exit,
       text,
       drawn: drawn.drawn,
       again: nextOf(onto, copied.again, laid.again, new Set([...filling].flatMap(fileOf))),
-      open: open.lines,
-      left: deckLeft(open.standing, layout.base),
+      open: stillOpen(standing, receipt.flagged, lostIn(base, mine, layout.base)),
+      left: deckLeft(standing, layout.base),
       wrote,
       cut,
       told: new Set([...(prev?.told ?? []), ...leftOut.map((q) => `${lineAt(q.at)}|${q.why}`)]),

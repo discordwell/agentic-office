@@ -345,10 +345,16 @@ export interface Standing extends Found {
   readonly anchor: string;
   readonly file: string;
   readonly mark: string;
+  /** Its ⚑ as the slide's file has it, where `text` may offer more. */
+  readonly flag: string;
 }
 
-/** Those faults, on every slide. */
-function standingIn(p: Paths, now: DeckBase): Standing[] {
+/**
+ * Those faults, on every slide. `before`: the base the save started from, which stands for the open in a folder whose
+ * state holds no open's faults.
+ */
+export function standingIn(p: Paths, before: DeckBase, now: DeckBase): Standing[] {
+  keepOpened(p, before);
   const opened = readJson(openedPath(p), OpenedSchema);
   const had = new Map(opened?.faults ?? []);
   const fits = new Map(opened?.fits ?? []);
@@ -357,13 +363,13 @@ function standingIn(p: Paths, now: DeckBase): Standing[] {
   return flagFiles(now).flatMap((s) => {
     const text = now.files[s.file] ?? "";
     const allow = allowanceFrom(fits, places, text);
-    const loose = leftLoose(text, opened).map((f) => ({ ...f, anchor: s.anchor, file: s.file, mark: "" }));
+    const loose = leftLoose(text, opened).map((f) => ({ ...f, anchor: s.anchor, file: s.file, mark: "", flag: f.text }));
     const own = faultsIn(text).flatMap((f) => {
       const [anchor = "", kind] = f.key.split(">");
       const kept = (kind === "overflows" || kind === "may overflow") && overflowAtOpen(fits, anchor, text);
       const was = had.has(f.key) ? (had.get(f.key) ?? null) : kept ? f.size : undefined;
       const mark = was === undefined ? "" : worse(was, f.size, allow(f.key, f.text));
-      return mark === null ? [] : [{ ...f, text: withTaller(f.text, anchor, text, height), anchor: s.anchor, file: s.file, mark }];
+      return mark === null ? [] : [{ ...f, text: withTaller(f.text, anchor, text, height), anchor: s.anchor, file: s.file, mark, flag: f.text }];
     });
     return throughOnce([...own, ...loose]);
   });
@@ -372,32 +378,23 @@ function standingIn(p: Paths, now: DeckBase): Standing[] {
 /** A fault as a save's last lines name it. */
 export const standingLine = (f: Standing): string => `${f.file} line ${f.line} ${f.piece}: ${f.text}`;
 
-/** A save's last lines, and the faults among them. */
-export interface StillOpen {
-  readonly lines: readonly string[];
-  readonly standing: readonly Standing[];
+/**
+ * Whether a line of a receipt's own lists says of a fault only what the save's last lines say again; one that tells how
+ * much worse the save made it says more.
+ */
+export function namedLast(standing: readonly Standing[]): (line: string) => boolean {
+  const last = new Set(standing.map((f) => `- ${f.file} ${f.piece}: ${f.flag}`));
+  return (line) => last.has(line.replace(/^(- \S+) line \d+ /u, "$1 ").replace(/ \(new with this save\)$/u, ""));
 }
 
 /**
  * A save's last lines: each fault of the deck now laid out that is new since ao open or worse, on every slide; when
  * none is, one line that says so, of these kinds alone when the receipt above lists a new ⚑ that asks for an answer
  * (`flagged`; a wrap that may stay asks for none) or `lost` names what the save took out of the file, which follows.
- * `before`: the base the save started from, which stands for the open in a folder whose state holds no open's faults.
  */
-export function stillOpen(
-  p: Paths,
-  before: DeckBase,
-  now: DeckBase,
-  flagged: boolean,
-  lost: readonly string[],
-): StillOpen {
-  keepOpened(p, before);
-  const standing = standingIn(p, now);
+export function stillOpen(standing: readonly Standing[], flagged: boolean, lost: readonly string[]): string[] {
   const lines = standing.map((f) => `- ${standingLine(f)}${f.mark}`);
-  const out = (faults: readonly string[]): StillOpen => ({
-    standing,
-    lines: lost.length === 0 ? [...faults] : [...faults, LOST, ...lost],
-  });
+  const out = (faults: readonly string[]): string[] => (lost.length === 0 ? [...faults] : [...faults, LOST, ...lost]);
   if (lines.length > 0)
     return out([
       "Faults new since ao open that the file still has, on any slide (a reply that calls the work done answers each one):",

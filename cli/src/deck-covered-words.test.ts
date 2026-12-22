@@ -67,14 +67,13 @@ describe("words a piece drawn in front of them covers", () => {
     const named = under(r.text);
     const fault = `{${r.box}} text box: words under {${r.over}}, drawn in front of them at x 1.10`;
     expect({
-      receipt: named.some((l) => l.includes(fault) && l.endsWith("(new with this save)")),
-      last: named.some((l) => l.includes(fault) && !l.endsWith("(new with this save)")),
+      once: named.length === 1 && (named[0] ?? "").includes(fault),
       behind: named.every((l) =>
         l.includes(`the line of {${r.over}} moved above this one draws it behind them`),
       ),
       narrow: named.every((l) => l.includes("narrowing this box 0.13 in from the left")),
       move: named.every((l) => l.includes(`moving {${r.over}} left 0.03 in clears it`)),
-    }).toEqual({ receipt: true, last: true, behind: true, narrow: true, move: true });
+    }).toEqual({ once: true, behind: true, narrow: true, move: true });
   });
 
   it("are named under a filled box moved over them", async () => {
