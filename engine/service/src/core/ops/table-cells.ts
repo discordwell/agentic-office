@@ -1,11 +1,12 @@
-// What a new column's cell takes from its row: the style, spacing and alignment of the row's cells' paragraphs and
-// the font, bold, italics, colour and size of their first text runs, each only where every other cell of the row
-// agrees, so a new header cell beside bold ones is bold too; a body row whose cells are aligned left and right gives
-// none. Never numbering, keeps or breaks.
+// What a new column's cell takes from its row: the style, spacing, alignment and keep with next of the row's cells'
+// paragraphs and the font, bold, italics, colour and size of their first text runs, each only where every other cell
+// of the row agrees, so a new header cell beside bold ones is bold too, and a table kept on one page stays so; a body
+// row whose cells are aligned left and right gives none. Never numbering or breaks.
 import { NOT_COPIED_LOOK, type CellLook, type RunItem } from "../revisions/write/index.ts";
 import { wAt } from "../revisions/write/xml.ts";
 import { styledProps, type StyleSheet } from "../styles/index.ts";
 import { child, children, wVal, type Named, type WPara } from "../wml/index.ts";
+import { toggleOn } from "../wml/names.ts";
 import { elementRange } from "../xml/index.ts";
 import type { GridSlot } from "./table-grid.ts";
 import { firstRun } from "./usual.ts";
@@ -105,6 +106,12 @@ export function cellLooks(
     });
 }
 
+/** The paragraph's own properties keep it with the next. */
+function keeps(n: Named, p: WPara): boolean {
+  const keep = child(n, child(n, p.at, "w:pPr"), "w:keepNext");
+  return keep >= 0 && toggleOn(n, keep);
+}
+
 export function rowCellLook(n: Named, cells: readonly GridSlot[]): CellLook {
   const paras = cells.flatMap((s) => {
     const p = s.w.blocks.find((b): b is WPara => b.k === "p");
@@ -123,6 +130,7 @@ export function rowCellLook(n: Named, cells: readonly GridSlot[]): CellLook {
       return xml === "" ? [] : [{ name, xml }];
     }),
     flush: false,
+    keepNext: paras.length > 0 && paras.every((p) => keeps(n, p)),
     para: {
       spacing: agreed(pPrs.map((p) => p[0] ?? "")),
       jc: agreed(pPrs.map((p) => p[1] ?? "")),
