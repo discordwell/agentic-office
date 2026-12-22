@@ -59,13 +59,14 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
   const read = old === null ? null : modelOf(old);
   const was = typeof read === "string" ? null : read;
   const change = once(() => (was === null ? bookAlone(now) : bookChange(was, now)));
+  const look: BookLook = { was, now, bytes: { was: old, now: bytes }, env, limit };
   return [
     () => change().findings,
-    () => foundBy(FINDERS, { was, now, bytes: { was: old, now: bytes }, env, limit }),
-    () => {
+    () => foundBy(FINDERS, look),
+    async () => {
       const made: Made = { edits: change().edits, errors: errorsNow(was?.model ?? null, now.model), charts: [] };
       const before = was?.model ?? { ...now.model, sheets: [] };
-      return [...columnsOnce(bookLeft({ before, after: now.model, made, states: [] }, [], WORKBOOK)).map(findingOf), ...bookCharts(was, now)];
+      return [...columnsOnce(bookLeft({ before, after: now.model, made, states: [] }, [], WORKBOOK)).map(findingOf), ...(await foundBy([bookCharts], look))];
     },
     async () => {
       if (change().edits.length === 0 || !holdsFormulas(now.model)) return bookWorked(was, now, []);

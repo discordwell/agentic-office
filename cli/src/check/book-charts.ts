@@ -14,6 +14,7 @@ import { drawsNothing } from "./chart-cells.ts";
 import { labelsOver } from "./chart-labels.ts";
 import { unlikeCells } from "./chart-stored.ts";
 import { legendOver, takenAsOn, unsaidSaid } from "./chart-unsaid.ts";
+import type { BookLook } from "./parts.ts";
 
 type Said = Pick<ChartFault, "what" | "seen" | "fix" | "rank"> & { readonly reach?: number };
 
@@ -103,4 +104,4 @@ function faultsOn(doc: OpenDocument, model: WorkbookModel, sheet: SheetModel): C
 const faultsIn = ({ doc, model }: BookRead): ChartFault[] => model.sheets.flatMap((s) => (s.state === "visible" ? faultsOn(doc, model, s) : []));
 
 /** What is wrong with the charts of a workbook, less what stood in it as it was; `was`: null where that is not known. */
-export const bookCharts = (was: BookRead | null, now: BookRead): Finding[] => brought(was === null ? [] : faultsIn(was), faultsIn(now));
+export const bookCharts = ({ was, now }: Pick<BookLook, "was" | "now">): Finding[] => brought(was === null ? [] : faultsIn(was), faultsIn(now));
