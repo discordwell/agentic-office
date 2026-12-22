@@ -22,6 +22,7 @@ import { linesDown } from "./lines-down.ts";
 import { placed } from "./page-ends.ts";
 import { bodyLinesIn, folderLines, type BodyLine, type PageText } from "./page-lines.ts";
 import { noteLine, type Laid, type PageNote } from "./page-note.ts";
+import { isFull } from "./full-page.ts";
 import { saveNotes } from "./page-notes.ts";
 import { backTo } from "./page-tails.ts";
 import type { StillFault } from "./still-faults.ts";
@@ -167,11 +168,15 @@ async function newOn(
   const had = await hadAtOpen(p, opened, by, env, limit);
   if (had === null) return { news: null, ends };
   const grown = had.pages === 1 && pages.length === 2 && !opened.grown;
-  if (grown) writeJson(pathOf(p), { ...opened, laid: had, grown });
-  const notes = [...(spill !== null && grown ? [spill] : []), ...all];
+  const found = [...(spill !== null && grown ? [spill] : []), ...all].filter((n) => !had.keys.includes(n.key));
+  const notes = found.filter((n) => !isFull(n) || found.every((x) => x === n || (x.page !== n.page && x.page !== n.page + 1)));
+  // A page full by a hair is said once, as though the file had had it.
+  const full = notes.filter(isFull).map((n) => n.key);
+  if (grown || full.length > 0)
+    writeJson(pathOf(p), { ...opened, laid: { ...had, keys: [...had.keys, ...full] }, grown: opened.grown || grown });
   const counted = had.pages > 0 && had.pages !== pages.length;
   const news = {
-    notes: notes.filter((n) => !had.keys.includes(n.key)),
+    notes,
     count: counted ? ` (${had.pages} then, ${pages.length} now)` : "",
     by,
     off,
@@ -289,7 +294,7 @@ export async function pagesSaid(
       ...notes.flatMap((n) => {
         const { key, at, seen, fix } = n;
         const rank = key.startsWith("signing") ? 2 : 3;
-        return key === GROWN ? [] : [{ key, at, seen, fix, rank, named: !counted.has(n), line: first.has(n) ? noteLine(n) : pageOf(n) }];
+        return key === GROWN || isFull(n) ? [] : [{ key, at, seen, fix, rank, named: !counted.has(n), line: first.has(n) ? noteLine(n) : pageOf(n) }];
       }),
     ],
   };

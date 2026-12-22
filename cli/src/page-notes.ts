@@ -10,6 +10,7 @@ import {
   type PageSpan,
 } from "./page-lines.ts";
 import { loneHeads } from "./lone-head.ts";
+import { fullNotes } from "./full-page.ts";
 import type { PageEnd } from "./page-ends.ts";
 import { asked, empties, isShort, nameOf, quoted, type Laid, type PageNote } from "./page-note.ts";
 import { tailNotes } from "./page-tails.ts";
@@ -195,6 +196,6 @@ export const isFew = (n: PageNote): boolean => n.key.startsWith("alone");
 /** What a save says of them, its tables' faults too, each thing once however many pages it runs over. */
 export function saveNotes(laid: Laid): PageNote[] {
   const ends = pageNotes(laid);
-  const all = [...ends.filter((n) => !isFew(n)), ...tableNotes(laid), ...ends.filter(isFew)];
+  const all = [...ends.filter((n) => !isFew(n)), ...tableNotes(laid), ...ends.filter(isFew), ...fullNotes(laid)];
   return all.filter((n, i) => all.findIndex((x) => x.key === n.key) === i);
 }

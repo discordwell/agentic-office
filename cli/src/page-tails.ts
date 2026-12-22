@@ -112,15 +112,18 @@ function kept(lines: readonly BodyLine[], chain: readonly number[], count: numbe
 /** A paragraph whose last line has at most this many words gives that line back for a few words less. */
 const SHORT_WORDS = 2;
 
-/** The lines before a tail, nearest first, that give back a line of the page: an empty one, or one with a short end. */
-function gains(laid: Laid, t: Tail): { readonly at: number; readonly empty: boolean }[] {
+/**
+ * The lines from `last` on page `at` back to where its text starts anew, nearest first, that give back a line of the
+ * page: an empty one, or one with a short end.
+ */
+function gains(laid: Laid, at: number, last: number): { readonly at: number; readonly empty: boolean }[] {
   const { lines, pages, placing } = laid;
-  let from = t.at - 1;
+  let from = at;
   while (from > 0 && placing.ends[from - 1] !== null && !asked(lines, placing.ends[from - 1] as PageEnd))
     from--;
   const first = placing.ends[from - 1]?.next ?? 0;
   const out: { at: number; empty: boolean }[] = [];
-  for (let k = t.before.last; k > first; k--) {
+  for (let k = last; k > first; k--) {
     const l = lines[k];
     if (l === undefined || l.row !== undefined || l.table !== undefined || l.heading === true) continue;
     if (l.draws.words.length === 0 && l.draws.object !== true && l.breaks !== true) {
@@ -137,9 +140,9 @@ function gains(laid: Laid, t: Tail): { readonly at: number; readonly empty: bool
 /** At most this many lines are named. */
 const NAMED = 3;
 
-/** What gives a line back, in brackets; "" where nothing does. */
-function gained(laid: Laid, t: Tail): string {
-  const found = gains(laid, t).slice(0, NAMED);
+/** What gives a line back on page `at`, of the lines to `last`, in brackets; "" where nothing does. */
+export function givesBack(laid: Laid, at: number, last: number): string {
+  const found = gains(laid, at, last).slice(0, NAMED);
   const named = (empty: boolean): string[] =>
     found.filter((g) => g.empty === empty).map((g) => nameOf(laid.lines, g.at));
   const [empty, short] = [named(true), named(false)];
@@ -226,7 +229,7 @@ function fewNote(laid: Laid, t: Tail): PageNote {
     page,
     at: `page ${page}${t.at === pages.length - 1 ? ", the last" : ""}`,
     seen: `it holds only ${plural(t.count, "line")}, ${t.count === 1 ? "" : "from "}${nameOf(lines, t.on[0] ?? 0)} ${quoted(laid, t.at, t.on[0] ?? 0)}${t.then === undefined ? "" : `, and is empty under ${t.count === 1 ? "it" : "them"}, as ${nameOf(lines, t.then)} starts a new page`}`,
-    fix: `${backTo(laid, t.at, t.count)}${gained(laid, t)}${along}`,
+    fix: `${backTo(laid, t.at, t.count)}${givesBack(laid, t.at - 1, t.before.last)}${along}`,
   };
 }
 

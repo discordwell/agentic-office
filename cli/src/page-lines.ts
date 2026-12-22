@@ -161,6 +161,8 @@ export interface BodyLine {
    * run, as a share of the page's height.
    */
   readonly foot?: number;
+  /** The same line, where that section's text stands in columns. */
+  readonly columns?: true;
 }
 
 /** A table line's words that keep the table whole on one page (folder/docx/render/table-look.ts). */
@@ -361,7 +363,8 @@ function styleFacts(
 /** The line given the text foot of the section it ends, where its page setup words give one. */
 function withFoot(line: BodyLine, look: readonly string[]): BodyLine {
   const foot = textFoot(look);
-  return foot === undefined ? line : { ...line, foot };
+  const columns = look.some((w) => /^\d+ columns$/u.test(w)) ? { columns: true as const } : {};
+  return foot === undefined ? line : { ...line, foot, ...columns };
 }
 
 /** A page number as a drawn line ends with one, its words made plain: digits, roman numerals or a letter. */
