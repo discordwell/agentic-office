@@ -122,6 +122,7 @@ export async function pdfOpen(
       `ao: ${p.folder} is there and holds no ao state: move it away, or run ao open --fresh`,
     );
   if (fresh) for (const path of filesUnder(p.folder)) rmSync(join(p.folder, path));
+  const there = existsSync(p.folder);
   const h = withAuthor(host ?? newHost(), author);
   const base = fresh ? null : readBase(p);
   let layout: Layout;
@@ -133,6 +134,8 @@ export async function pdfOpen(
         : { version: base?.version ?? null, pages: base === null ? [] : broughtOf(base) };
     ({ layout, drawn } = await laidOut(p, h, env, limit, from));
   } catch (error) {
+    // The state the read began is no folder of a file that does not open.
+    if (error instanceof PdfUnreadable && !there) rmSync(p.folder, { recursive: true, force: true });
     if (error instanceof PdfUnreadable)
       return said(2, `ao: ${p.name} cannot be opened: ${error.message}`);
     throw error;

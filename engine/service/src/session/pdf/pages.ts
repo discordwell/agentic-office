@@ -286,6 +286,14 @@ export async function applyPages(
   const r = writePages({ own: { name: view.name, doc: s.doc, form: s.model.formOwn }, attached, pages });
   if (!r.ok) return refused(whyRefused(r.refusal), "at" in r.refusal ? r.refusal.at : null);
   const reopened = await openObjects(r.bytes);
+  if (!reopened.ok && reopened.refusal.reason === "too_large")
+    return refused(
+      issue(
+        "pages",
+        `the file with these pages would be too large: ${reopened.refusal.detail}`,
+        "fewer pages brought in; `ao new \"<new>.pdf\" --from` joins whole files past that",
+      ),
+    );
   if (!reopened.ok)
     return refused({
       code: "core_fault",

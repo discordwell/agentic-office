@@ -30,6 +30,18 @@ export type PdfOpened =
 
 const HEADER = latin1Bytes("%PDF-");
 
+const mb = (bytes: number): string => `${Math.ceil(bytes / 100_000) / 10} MB`;
+
+/** Why a file of so many bytes or pages is past what ao opens, in a reader's words; null when it is not. */
+export function pastLimit(
+  of: { readonly bytes?: number; readonly pages?: number },
+  limits: PdfOpenLimits = PDF_OPEN_LIMITS,
+): string | null {
+  const { bytes = 0, pages = 0 } = of;
+  if (bytes > limits.bytes) return `it is ${mb(bytes)}, and ao opens a PDF of up to ${mb(limits.bytes)}`;
+  return pages > limits.pages ? `it has ${pages} pages, and ao opens a PDF of up to ${limits.pages} pages` : null;
+}
+
 const refuse = (
   reason: "not_pdf" | "malformed" | "too_large" | "engine_deadline",
   detail: string,
@@ -67,13 +79,13 @@ export async function openObjects(
   bytes: Uint8Array,
   limits: PdfOpenLimits = PDF_OPEN_LIMITS,
 ): Promise<ObjectsOpened> {
-  if (bytes.length > limits.bytes)
-    return refuse("too_large", `${bytes.length} bytes, past the limit of ${limits.bytes}`);
+  const heavy = pastLimit({ bytes: bytes.length }, limits);
+  if (heavy !== null) return refuse("too_large", heavy);
   const header = indexOf(bytes.subarray(0, 1024), HEADER);
   if (header < 0) return refuse("not_pdf", "no %PDF- header in the first 1,024 bytes");
   const chain = readXref(bytes);
   if (chain.size > limits.objects)
-    return refuse("too_large", `${chain.size} objects, past the limit of ${limits.objects}`);
+    return refuse("too_large", `it holds ${chain.size} objects, and ao opens a PDF of up to ${limits.objects} objects`);
   const encryption = encryptionOf(bytes, chain);
   const plain = encryption === null ? null : decrypted(bytes, chain, encryption);
   if (plain !== null && "refusal" in plain) return plain;
@@ -89,8 +101,8 @@ export async function openObjects(
     return refuse("malformed", "the trailer's /Root names no catalog dictionary");
   const pagesRef = refOf(keyOf(catalog, "Pages"));
   const pages = numOf(keyOf(pagesRef === null ? null : doc.get(pagesRef), "Count")) ?? 0;
-  if (pages > limits.pages)
-    return refuse("too_large", `${pages} pages, past the limit of ${limits.pages}`);
+  const long = pastLimit({ pages }, limits);
+  if (long !== null) return refuse("too_large", long);
   return { ok: true, doc };
 }
 
@@ -113,9 +125,10 @@ export async function openPdfFile(
         : "PDFium's worker ended while loading the file",
     );
   }
-  if (opened.pageCount > limits.pages) {
+  const long = pastLimit({ pages: opened.pageCount }, limits);
+  if (long !== null) {
     opened.close();
-    return refuse("too_large", `${opened.pageCount} pages, past the limit of ${limits.pages}`);
+    return refuse("too_large", long);
   }
   return { ok: true, doc: objects.doc, engine: opened };
 }

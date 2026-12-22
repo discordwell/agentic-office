@@ -10,7 +10,7 @@ import { newHost } from "@agentic-office/host/session";
 import { pathsOf, readHost } from "@agentic-office/host/state";
 import { drawnIn } from "../look.ts";
 import type { Said } from "../verbs.ts";
-import { openPdfTurn, type PdfTurn } from "./engine.ts";
+import { openPdfTurn, unreadWhy, type PdfTurn } from "./engine.ts";
 
 const WORDS = 12;
 const firstWords = (line: string | null): string => {
@@ -85,7 +85,7 @@ export async function pdfLook(
     // The turn writes nothing; closed first, no call waits behind a drawing the limit left behind.
     await t.close();
     if ("outcome" in read)
-      return { exit: 2, text: `ao look: ${p.name} cannot be drawn: ${read.reason.code}` };
+      return { exit: 2, text: `ao look: ${p.name} cannot be drawn: ${unreadWhy(read.reason)}` };
     const x = read.projection;
     const count = x.facts.pageCount;
     // The pages are drawn in the file's order, each once, whatever order they are asked in.

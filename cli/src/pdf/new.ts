@@ -7,7 +7,8 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, extname } from "node:path";
 import type { PrintSettings } from "@agentic-office/types";
-import { pdfFrom } from "@agentic-office/service/core/pdf/pages";
+import type { Brought } from "@agentic-office/service/ao/pdf";
+import { pastLimit, pdfFrom } from "@agentic-office/service/core/pdf/pages";
 import { drawSource, printKind, readPrint, type Drawn } from "@agentic-office/service/print";
 import { officeConverter } from "@agentic-office/service/render";
 import { aoHost } from "@agentic-office/host/host";
@@ -144,13 +145,12 @@ export async function pdfNew(
       text: `ao: ${made.file} ${why}: nothing was made.${made.why === "encrypted" ? ` Give a copy of ${made.file} saved without its password.` : ""}`,
     };
   }
-  writeFileSync(file, made.bytes, { flag: "wx" });
   const brought = sources.flatMap((s, i) => {
     const d = drawn[i];
     if (d !== null && d !== undefined) return drawnFrom(s.name, d);
     return Array.from({ length: made.counts[i] ?? 0 }, (_, k) => ({ file: s.name, page: k + 1 }));
   });
-  const opened = await pdfOpen(file, asked.author, false, env, limitOf(env), brought);
+  const opened = await written(file, made.bytes, brought, asked, env, limitOf(env));
   const runs = sources.map((s, i) => {
     const d = drawn[i];
     const what = d === null || d === undefined ? {} : { what: drawnWhat(s.name, d) };
@@ -168,6 +168,27 @@ export async function pdfNew(
   };
 }
 
+/**
+ * The new file written, and opened as ao opens any PDF. One past the size ao opens is written all the same, as it is
+ * what was asked for, and the receipt says ao has not seen it.
+ */
+async function written(
+  file: string,
+  bytes: Uint8Array,
+  brought: readonly (Brought | null)[],
+  asked: Asked,
+  env: NodeJS.ProcessEnv,
+  limit: Limit,
+): Promise<Said> {
+  writeFileSync(file, bytes, { flag: "wx" });
+  const past = pastLimit({ bytes: bytes.length, pages: brought.length });
+  if (past === null) return pdfOpen(file, asked.author, false, env, limit, brought);
+  return {
+    exit: 0,
+    text: `${basename(file)} is written whole, but ao cannot open it: ${past}. It has no folder, and ao has not drawn it or read it back: look through it in a viewer before it goes out.`,
+  };
+}
+
 /** One file drawn and nothing else: the drawing is the new file, as LibreOffice drew it or ao placed it. */
 async function madeDrawn(
   file: string,
@@ -177,9 +198,7 @@ async function madeDrawn(
   env: NodeJS.ProcessEnv,
   limit: Limit,
 ): Promise<Said> {
-  writeFileSync(file, d.pdf, { flag: "wx" });
-  const brought = drawnFrom(name, d);
-  const opened = await pdfOpen(file, asked.author, false, env, limit, brought);
+  const opened = await written(file, d.pdf, drawnFrom(name, d), asked, env, limit);
   const paper = paperOf(d);
   const head = countLine(basename(file), d.pages).replace(/\.$/u, paper === null ? "" : `, ${paper}`);
   return {

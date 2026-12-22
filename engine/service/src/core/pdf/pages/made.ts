@@ -32,8 +32,10 @@ export async function pdfFrom(
   for (const [i, s] of sources.entries()) {
     const opened = await openObjects(s.bytes);
     if (!opened.ok) {
-      const why = opened.refusal.reason === "encrypted" ? "encrypted" : "unreadable";
-      return { ok: false, file: s.name, why, detail: opened.refusal.reason };
+      const { refusal } = opened;
+      return refusal.reason === "encrypted"
+        ? { ok: false, file: s.name, why: "encrypted", detail: refusal.case }
+        : { ok: false, file: s.name, why: "unreadable", detail: refusal.detail };
     }
     if (opened.doc.encryption !== null)
       return { ok: false, file: s.name, why: "encrypted", detail: "encrypted" };

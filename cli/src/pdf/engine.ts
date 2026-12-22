@@ -1,7 +1,7 @@
 // A PDF's turn for its folder: the PDF session of the typed tools (typed.ts) over the file's door and side store,
 // reached by its doors and not by the tools' texts. One command is one turn: the folder reads the projection whole,
 // and a save sends the fills and notes the typed tools take, then closes the turn, which writes.
-import type { PdfProjection, PdfReadInput } from "@agentic-office/contracts";
+import type { PdfProjection, PdfReadInput, RefusalReason } from "@agentic-office/contracts";
 import { signerOf } from "@agentic-office/service/core/comments";
 import type { Ports } from "../ports.ts";
 import { aoHost } from "@agentic-office/host/host";
@@ -26,12 +26,20 @@ export const openPdfTurn = (p: Paths, host: HostRecord, ports: Ports): PdfTurn =
     tools.pdfSession(session, turn, { ...actor, author: noteAuthor(host) }),
   );
 
-/** A file the PDF session refuses to read, with the refusal's reason. */
+/** A file the PDF session refuses to read, with why in a reader's words. */
 export class PdfUnreadable extends Error {}
+
+/** Why the PDF session refuses to read a file, in a reader's words. */
+export function unreadWhy(r: RefusalReason): string {
+  if (r.code === "invalid_input" && r.issues[0] !== undefined) return r.issues[0].problem;
+  if (r.code === "unsupported_in_v1" && r.capability === "encrypted_pdf")
+    return "it is encrypted, with a password or in a way ao does not read: give a copy of it saved without its password";
+  return JSON.stringify(r);
+}
 
 async function window(t: PdfTurn, input: PdfReadInput): Promise<PdfProjection> {
   const out = await t.s.read(input, t.call(), t.render);
-  if ("outcome" in out) throw new PdfUnreadable(JSON.stringify(out.reason));
+  if ("outcome" in out) throw new PdfUnreadable(unreadWhy(out.reason));
   return out.projection;
 }
 

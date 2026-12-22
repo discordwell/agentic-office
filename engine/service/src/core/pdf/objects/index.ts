@@ -20,6 +20,7 @@ export { fileKind, type PdfFileKind } from "./kind.ts";
 export type { ObjectChange, ObjectDoc, XrefFacts } from "./layer.ts";
 export {
   openObjects,
+  pastLimit,
   openPdfFile,
   type ObjectsOpened,
   type PdfOpened,

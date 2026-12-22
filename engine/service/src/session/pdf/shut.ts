@@ -30,7 +30,7 @@ export async function shutRefusal<X extends Parts>(
           issues: [
             {
               path: "doc",
-              problem: `the file does not open as a PDF: ${r.refusal.detail}`,
+              problem: `the file ${r.refusal.reason === "too_large" ? "is too large" : "does not open as a PDF"}: ${r.refusal.detail}`,
               expected: "a PDF of the session that opens",
               didYouMean: null,
             },
