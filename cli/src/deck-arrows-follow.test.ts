@@ -25,7 +25,7 @@ const two = (more: Parameters<typeof joined>[3] = {}): Promise<string> =>
 it("says on a connector's line which pieces it joins, by which sides, and which way it points", async () => {
   const file = await two();
   const [a, b] = [anchorAt(file, /card the wool/u), anchorAt(file, /wet the felt/u)];
-  expect(await lineIn(file, CONNECTOR)).toBe(`arrow from ${a} right to ${b} left · x 2.60 y 2.70 w 1.40 h 0.00`);
+  expect(await lineIn(file, CONNECTOR)).toBe(`arrow from ${a} right to ${b} left · x 2.60 y 2.70 w 1.40 h 0.00 · outline 1.5 pt accent1`);
   const head = (end: string): string => `<a:ln w="12700"><a:${end} type="triangle"/></a:ln>`;
   expect(await lineIn(await two({ look: head("headEnd") }), CONNECTOR)).toMatch(/^arrow from \{\w+\} left to \{\w+\} right · /u);
   expect(await lineIn(await two({ look: '<a:ln w="12700"/>' }), CONNECTOR)).toMatch(/^line from \{\w+\} right to \{\w+\} left · /u);
@@ -59,7 +59,7 @@ it("draws an elbow anew with the turns its two sides now need", async () => {
   const file = await two({ geom: "bentConnector3" });
   edit(file, 1, /wet the felt/u, (l) => l.replace("y 2.30", "y 3.30"));
   expect((await ao("save", file)).exit).toBe(0);
-  expect(await lineIn(file, CONNECTOR)).toMatch(/ · x 2\.60 y 2\.70 w 1\.40 h 1\.00 · elbow$/u);
+  expect(await lineIn(file, CONNECTOR)).toMatch(/ · x 2\.60 y 2\.70 w 1\.40 h 1\.00 · elbow · outline 1\.5 pt accent1$/u);
   expect(connectorsIn(file)[0]).toContain('prst="bentConnector3"');
   // The second box behind the first and below it: a quarter inch out, half way down the gap between them, a quarter
   // inch past the second's left side.
