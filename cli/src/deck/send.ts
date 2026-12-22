@@ -131,6 +131,9 @@ function notePieces(out: DeckApplied, sent: readonly Change[], pieces: Map<strin
   }
 }
 
+/** Whether a refusal says that an op of this save deleted what the change names. */
+const isGone = (r: RefusalReason): boolean => r.code === "anchor_not_found" && r.fate.fate === "deleted";
+
 /** Sends `changes` in one call, again without each op a refusal names. */
 async function call(
   t: DeckTurn,
@@ -184,7 +187,9 @@ async function call(
       return;
     }
     const hit = left[k];
-    if (hit !== undefined)
+    // What a deletion takes off went with another change of this save, as a new layout's with a place left empty.
+    if (hit !== undefined && tool === "doc.delete" && isGone(out.reason)) st.written.push(hit);
+    else if (hit !== undefined)
       st.refused.push({
         change: hit,
         why: out.reason.code === "connected_piece" ? joinedWhy(out.reason, hit) : why,
