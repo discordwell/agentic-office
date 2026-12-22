@@ -29,7 +29,7 @@ const LAST = par(run("Ask the mate."));
 
 async function sailings(...paragraphs: string[]): Promise<string> {
   const body = paragraphs.join("");
-  const file = wordFileWithNotes("Sailings.docx", body, ["Not on Sundays.", "Tide allowing."]);
+  const file = wordFileWithNotes("Sailings.docx", body, ["Not on Sundays.", "Tide allowing.", "In cash."]);
   if (body.includes("commentReference"))
     withComments(file, `<w:comment w:id="7" ${HERS} w:initials="IT">${par(run("In winter too?"))}</w:comment>`);
   await runAo(["open", file], {});
@@ -42,6 +42,11 @@ const above = (words: string, to: string) => (lines: string[]): string[] => {
   const under = lines.slice(from + 1).findIndex((l) => !l.trimStart().startsWith("↳"));
   const rest = lines.toSpliced(from, under + 1);
   return rest.toSpliced(rest.findIndex(has(to)), 0, ...lines.slice(from, from + under + 1));
+};
+/** The markup with its notes' ids in the order they stand in, as a save that moves one leaves them. */
+const counted = (xml: string): string => {
+  let id = 0;
+  return xml.replace(/(<w:footnoteReference w:id=")\d+/gu, (_, tag: string) => `${tag}${++id}`);
 };
 const textOf = (xml: string): string[] =>
   [...xml.matchAll(/<w:p[ >].*?<\/w:p>/gsu)].map((m) => [...m[0].matchAll(/<w:t[ >][^<]*/gu)].map((t) => t[0].replace(/^[^>]*>/u, "")).join(""));
@@ -59,7 +64,7 @@ describe("a line moved past one with a note, saved without tracked changes", () 
     expect(out.exit, out.text).toBe(0);
     expect(out.text).toMatch(/body\.md line 1: moved "The tide turns.*" here from line 2/u);
     const xml = mainXml(file);
-    expect(xml).toContain(tide + FIRST + LAST);
+    expect(xml).toContain(counted(tide + FIRST + LAST));
     expect(bodyLines(file)[0]).toContain("The tide turns");
     expect((await runAo(["save", file], {})).text).toContain("Nothing to save");
     await runAo(["undo", file], {});
@@ -76,7 +81,7 @@ describe("a line moved past one with a note, saved without tracked changes", () 
     expect(out.exit, out.text).toBe(0);
     const xml = mainXml(file);
     expect(textOf(xml)).toEqual(["Winter hours.", "The tide turns at three", "Bring a coat.", "Boats leave at noon", "Ask the mate."]);
-    expect(xml).toMatch(/at three<\/w:t><\/w:r>.*w:id="2".*Boats leave at noon.*w:id="1"/su);
+    expect(xml).toMatch(/at three<\/w:t><\/w:r>.*w:id="1".*Boats leave at noon.*w:id="2"/su);
   });
 
   it("takes a new note typed on it along", async () => {
@@ -135,11 +140,11 @@ describe("a paragraph a text box stands on, moved past two others", () => {
   });
 
   it("goes there with the box and its note, without tracked changes", async () => {
-    const others = FIRST + par(run("Fares are on the board") + note(1));
+    const others = FIRST + par(run("Fares are on the board") + note(3));
     const file = await sailings(boxed(note(2)), others, LAST);
     editBody(file, down);
     const out = await runAo(["save", file], {});
     expect(out.exit, out.text).toBe(0);
-    expect(mainXml(file)).toContain(others + boxed(note(2)) + LAST);
+    expect(mainXml(file)).toContain(counted(others + boxed(note(2)) + LAST));
   });
 });

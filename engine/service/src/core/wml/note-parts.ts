@@ -82,13 +82,20 @@ function heldIds(n: Named, kind: NotePartKind): string[] {
   );
 }
 
+/** The ids of a kind's notes in the order their references stand in, as their numbers count them. */
+const inReferenceOrder = (wdoc: WDoc, scope: "fn" | "en"): string[] =>
+  [...wdoc.noteNumbers]
+    .filter(([key]) => key.startsWith(`${scope}:`))
+    .sort((a, b) => a[1] - b[1])
+    .map(([key]) => key.slice(3));
+
 /**
- * The parts of `wdoc` whose text changes when each kind of note a write added to or took from its part since `was`
- * takes its ids in reference order, as Word writes them on save: the note numbered k takes the k-th lowest id of its
- * kind's notes, in its part and at each reference. LibreOffice pairs the k-th reference with the note of the k-th
- * lowest id, whatever id the reference names. Separators keep theirs, and so does a kind whose ids are not distinct
- * integers, or that no note came to or left: a file whose ids are out of order goes back as it came. Empty when no id
- * moves.
+ * The parts of `wdoc` whose text changes when each kind of note a write added to, took from its part or put in another
+ * order since `was` takes its ids in reference order, as Word writes them on save: the note numbered k takes the k-th
+ * lowest id of its kind's notes, in its part and at each reference. LibreOffice pairs the k-th reference with the note
+ * of the k-th lowest id, whatever id the reference names. Separators keep theirs, and so does a kind whose ids are not
+ * distinct integers, or whose references stand as they did: a file whose ids are out of order goes back as it came.
+ * Empty when no id moves.
  */
 export function idsInOrder(was: WDoc, wdoc: WDoc): { part: PartName; text: string }[] {
   const moves = new Map<string, string>();
@@ -97,13 +104,14 @@ export function idsInOrder(was: WDoc, wdoc: WDoc): { part: PartName; text: strin
     const held = heldIds(s.named, NOTE_PARTS[s.scope]);
     const story = was.stories.find((x) => x.scope === s.scope);
     const before = story === undefined ? [] : heldIds(story.named, NOTE_PARTS[s.scope]);
-    if (held.length === before.length && held.every((id) => before.includes(id))) continue;
+    const order = inReferenceOrder(wdoc, s.scope);
+    const had = inReferenceOrder(was, s.scope);
+    const common = (a: readonly string[], b: readonly string[]): string =>
+      a.filter((id) => b.includes(id)).join();
+    const stands = common(order, had) === common(had, order);
+    if (stands && held.length === before.length && held.every((id) => before.includes(id))) continue;
     if (new Set(held).size !== held.length || !held.every((id) => /^-?[0-9]+$/u.test(id))) continue;
-    const numbered = [...wdoc.noteNumbers]
-      .filter(([key]) => key.startsWith(`${s.scope}:`))
-      .sort((a, b) => a[1] - b[1])
-      .map(([key]) => key.slice(3))
-      .filter((id) => held.includes(id));
+    const numbered = order.filter((id) => held.includes(id));
     const ids = held.map(Number).sort((a, b) => a - b);
     [...numbered, ...held.filter((id) => !numbered.includes(id))].forEach((id, k) => {
       const to = String(ids[k]);

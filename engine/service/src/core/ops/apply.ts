@@ -182,8 +182,8 @@ function takenNotes(bound: BoundDoc, doc: OpenDocument, effect: OpEffect): OpEff
 }
 
 /**
- * `doc` with the ids of each kind of note a note came to or left since `was` in reference order, as Word saves them
- * (wml/note-parts.ts idsInOrder), and the parts that changes; null when the parts no longer read. A note goes when an
+ * `doc` with the ids of each kind of note a note came to, left or moved in since `was` in reference order, as Word saves
+ * them (wml/note-parts.ts idsInOrder), and the parts that changes; null when the parts no longer read. A note goes when an
  * acceptance takes it, so a tracked deletion moves no id. Ids change in place, so every anchor stays.
  */
 function notesInOrder(

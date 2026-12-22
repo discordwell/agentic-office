@@ -262,7 +262,7 @@ const byNumber = (ids: string[]): string[] =>
   [...new Set(ids)].sort((a, b) => Number(a) - Number(b));
 
 // LibreOffice gives the k-th reference the note of the k-th lowest id, and Word reads each reference by its id, so a
-// note's ids go in reference order as Word saves them: a note added or taken renumbers the notes of its kind.
+// note's ids go in reference order as Word saves them: a note added, taken or moved renumbers the notes of its kind.
 describe("note ids", () => {
   const cases = [
     ["before the first", "The hall is", "The hall[^3] is", 0],
@@ -362,7 +362,7 @@ describe("note ids", () => {
         ],
       },
     );
-  it("out of reference order stay so through a save that adds and takes no note", async () => {
+  it("out of reference order stay so through a save that adds, takes and moves no note", async () => {
     const file = asWordLeftThem();
     const was = partText(file, "/word/footnotes.xml");
     await opened(file, false);
@@ -389,6 +389,12 @@ describe("note ids", () => {
       (ls: string[]) => ls,
       (ls: string[]) => ls.filter((l) => !l.includes("Stack ten")),
       [" Bookings close a week ahead.", " Ask the caretaker for a spare."],
+    ],
+    [
+      "a line moved past another, its note with it",
+      ([hall = "", chairs = "", ...rest]: string[]) => [chairs, hall, ...rest],
+      (ls: string[]) => ls,
+      [" Stack ten to a pile.", " Bookings close a week ahead.", " Ask the caretaker for a spare."],
     ],
   ] as const;
   for (const [what, body, more, words] of reordered)
