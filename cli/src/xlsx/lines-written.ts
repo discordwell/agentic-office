@@ -255,7 +255,7 @@ export function notWritten(
   const out: string[] = [];
   for (const p of problems)
     out.push(
-      `- ${p.file}${p.line === null ? "" : ` line ${p.line}${p.anew === true ? "" : nowAt(folders, p.file, p.line)}`}: ${shortText(p.text)}: ${p.why}.`,
+      `- ${p.file}${p.line === null ? "" : ` line ${p.line}${p.anew === true ? "" : nowAt(folders, p.file, p.line)}`}: ${p.whole === true ? p.text : shortText(p.text)}: ${p.why}.`,
     );
   for (const r of sent.refused) {
     const f = r.edit.from;

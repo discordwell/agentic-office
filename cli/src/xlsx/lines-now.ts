@@ -69,6 +69,26 @@ export function goneLine(f: Folders, file: string, line: number): string | null 
   if (file.startsWith("sheets/") || wrote == null || now === undefined || f.kept.has(file)) return null;
   const mine = placed(wrote)[line - 1];
   if (mine === undefined || mine.text.trim() === "") return null;
-  if (numberIn(now, mine) !== null) return null;
-  return `as you wrote it${mine.under === null ? "" : `, under ${mine.under}`}: ${mine.text.trim()}`;
+  return numberIn(now, mine) === null ? asWrote(mine) : null;
+}
+
+const asWrote = (mine: Line): string =>
+  `as you wrote it${mine.under === null ? "" : `, under ${mine.under}`}: ${mine.text.trim()}`;
+
+/**
+ * Line `line` of a file of the folder but a sheet's, as the agent wrote it with the sheet it was under, and whether the
+ * folder holds it now under that sheet, `named` as the save left it.
+ */
+export function placeNow(
+  f: Folders,
+  file: string,
+  line: number,
+  named: string | null,
+): { readonly said: string; readonly held: boolean } {
+  const mine = placed(f.wrote.get(file) ?? "")[line - 1] ?? { text: "", under: null };
+  const under = mine.under === null || named === null ? mine.under : `## ${named}`;
+  const held = placed(f.now(file) ?? "").some(
+    (l) => l.text.trim() === mine.text.trim() && (l.under === under || l.under === mine.under),
+  );
+  return { said: asWrote(mine), held };
 }

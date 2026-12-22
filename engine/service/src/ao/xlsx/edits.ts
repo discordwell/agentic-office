@@ -158,6 +158,8 @@ export interface Problem {
   readonly anew?: true;
   /** The words of a look line it is about: the save writes the line's others. */
   readonly words?: readonly string[];
+  /** The agent is to write the line again from the receipt, which quotes it whole. */
+  readonly whole?: true;
 }
 
 /** A new line's cell or note, or a formula that names new lines, which goes once the insert has made them. */

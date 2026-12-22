@@ -5,7 +5,7 @@
 // refuses when the file changed since the layout. Undo puts the file back as it was before the last save.
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import type { Problem, SheetEdit } from "@agentic-office/service/ao/xlsx";
+import { nowNamed, type Problem, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { limitOf, type Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
@@ -32,6 +32,7 @@ import { isScratch, withScratchNote } from "../working.ts";
 import { sendAgain } from "./again.ts";
 import { filterShort } from "./filter-short.ts";
 import { collectEdits } from "./collect.ts";
+import { cutEdits, cutKept, cutLines, NONE_CUT, type Cut } from "./cut-lines.ts";
 import { openSheetTurn } from "./engine.ts";
 import {
   editedSince,
@@ -43,7 +44,9 @@ import {
   writeLayout,
   type XlsxBase,
 } from "./folder.ts";
+import { folderLines } from "./folder-lines.ts";
 import { keptLines } from "./kept.ts";
+import type { Folders } from "./lines-now.ts";
 import type { WorkbookLayout } from "./layout.ts";
 import { openedLines } from "./lines.ts";
 import { goneSheets } from "./gone.ts";
@@ -172,8 +175,8 @@ async function saved(
   if (first.length > 0) {
     const kept = filesKept(first, changed, text);
     const t = await turned(turn, first);
-    if (t.sent.refused.length + t.unsent.length > 0)
-      return answered({ p, base, now: now.layout, changed, seen, notes: [] }, t.after, t.unsent, t.sent);
+    if (t.sent.refused.length + t.cut.edits.length > 0)
+      return answered({ p, base, now: now.layout, changed, seen, notes: [] }, t.after, [], t.sent, t.cut);
     writeLayout(p, t.after.version, t.after.layout, kept);
     return saved(file, author, env, limit, { sent: t.sent, before: base.version });
   }
@@ -185,7 +188,7 @@ async function saved(
   const t = await turned(turn, collected.edits);
   if (renamed !== null) oneUndo(p, renamed.before);
   const sent = { ...t.sent, applied: [...was.applied, ...t.sent.applied] };
-  return answered(s, t.after, [...collected.problems, ...t.unsent], sent);
+  return answered(s, t.after, collected.problems, sent, t.cut);
 }
 
 /** The last two saves the folder can undo, a save's renames and its rest, as one from the version `before`. */
@@ -213,7 +216,7 @@ async function turned(
   edits: readonly SheetEdit[],
 ): Promise<{
   readonly sent: Sent;
-  readonly unsent: readonly Problem[];
+  readonly cut: Cut;
   readonly after: { readonly version: XlsxBase["version"]; readonly layout: WorkbookLayout };
 }> {
   const ports = aoPorts(env, null, limit);
@@ -226,7 +229,10 @@ async function turned(
     const calls = callsOf(now.model, edits);
     const draft = read.projection.header.draft;
     const within = await sendWithin(t, h.file, draft, calls, limit, layoutMs);
-    const again = await sendAgain(t, h.file, now.model, edits, within.sent);
+    const cut = cutEdits(within.late, edits);
+    const late = new Set(cut);
+    const inTime = edits.filter((e) => !late.has(e));
+    const again = await sendAgain(t, h.file, now.model, inTime, within.sent);
     const sent = await sendSetIn(t, h.file, now.model, again, limit);
     // The close keeps the version the folder was laid out from, which ao undo puts back.
     await t.close([base.version]);
@@ -237,7 +243,7 @@ async function turned(
     const after = laidOutNow(p, h);
     if (typeof after === "string")
       throw new Error(`the save wrote ${p.name} so it reads no more: ${after}`);
-    return { sent, unsent: within.unsent, after };
+    return { sent, cut: { edits: cut, seconds: limit.seconds }, after };
   } finally {
     await ports.close();
   }
@@ -253,26 +259,26 @@ interface Saving {
   readonly notes: readonly string[];
 }
 
-/** Whether each line of a kept file is a line of the agent's text. */
-function ownLines(kept: string, wrote: string | null | undefined): boolean {
-  const mine = new Set((wrote ?? "").split("\n"));
-  return kept.replace(/\n$/u, "").split("\n").every((l) => mine.has(l));
-}
-
-/** The save's answer from the file as it left it: the folder laid out again, and the receipt. */
+/** The save's answer from the file as it left it: the folder laid out again, and the receipt; `cut`: what its time cut. */
 function answered(
   s: Saving,
   after: { readonly version: XlsxBase["version"]; readonly layout: WorkbookLayout },
-  problems: readonly Problem[],
+  read: readonly Problem[],
   sent: Sent,
+  cut: Cut = NONE_CUT,
 ): Said {
   const { p, base } = s;
   const moved = editedSince(p, base, s.seen);
-  const kept = keptLines(p, s.now, after.layout, s.changed, problems, sent);
-  const own = [...kept].filter(([path, text]) => ownLines(text, s.seen.get(path)));
-  const asWritten = new Set(own.map(([path]) => path));
+  const kept = keptLines(p, s.now, after.layout, s.changed, [...read, ...cutKept(cut.edits, { wrote: s.seen })], sent);
   if (moved.length === 0) writeLayout(p, after.version, after.layout, kept);
   const written = sent.applied.flatMap((a) => a.edits);
+  const folders: Folders = {
+    wrote: s.seen,
+    now: (path) =>
+      moved.length > 0 ? (s.seen.get(path) ?? undefined) : (kept.get(path) ?? after.layout.files.get(path)?.text),
+    kept: new Set(kept.keys()),
+  };
+  const problems = [...read, ...cutLines(cut, folders, nowNamed(s.now.model, after.layout.model))];
   const receipt = xlsxReceipt({
     name: p.name,
     problems,
@@ -286,50 +292,10 @@ function answered(
     sent,
     before: s.now.model,
     after: after.layout.model,
-    folders: {
-      wrote: s.seen,
-      now: (path) =>
-        moved.length > 0 ? (s.seen.get(path) ?? undefined) : (kept.get(path) ?? after.layout.files.get(path)?.text),
-      kept: new Set(kept.keys()),
-    },
+    folders,
   });
   const all = sent.refused.length + problems.length === 0;
-  return said(all ? 0 : 1, receipt, ...folderLines(base, after.layout, kept, asWritten, moved));
-}
-
-/**
- * What the save did with the folder: the files kept as written to fix, those laid out anew but for the lines not
- * written, kept as written to fix, and those laid out anew; or why it laid none out.
- */
-function folderLines(
-  base: XlsxBase,
-  after: WorkbookLayout,
-  kept: ReadonlyMap<string, string>,
-  asWritten: ReadonlySet<string>,
-  moved: readonly string[],
-): string[] {
-  if (moved.length > 0)
-    return [
-      `The folder was not laid out again, since ${moved.join(", ")} changed while the save ran: ao open lays it out from the saved file and names the edits it drops.`,
-    ];
-  const again = [...after.files.keys()].filter(
-    (path) => after.files.get(path)?.text !== base.files[path] && !kept.has(path),
-  );
-  const whole = [...kept.keys()].filter((path) => asWritten.has(path));
-  const mixed = [...kept.keys()].filter((path) => !asWritten.has(path));
-  return [
-    ...(whole.length === 0 ? [] : [`Kept as you wrote them, to fix: ${whole.join(", ")}.`]),
-    ...(mixed.length === 0
-      ? []
-      : [
-          `The lines not written are kept as you wrote them, to fix, and the rest laid out anew from the saved file, so read before you edit them again: ${mixed.join(", ")}.`,
-        ]),
-    ...(again.length === 0
-      ? []
-      : [
-          `Laid out anew from the saved file, so read before you edit them again: ${again.join(", ")}.`,
-        ]),
-  ];
+  return said(all ? 0 : 1, receipt, ...folderLines(base, after.layout, { kept, wrote: s.seen, problems }, moved));
 }
 
 export function xlsxClose(file: string, discard: boolean): Said {

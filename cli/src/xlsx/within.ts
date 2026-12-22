@@ -1,8 +1,8 @@
 // A save's batches under the call's limit (whole.ts). The first pass over the book always goes; a later one goes only
 // while the time left holds it, the turn's close (about a pass's work again) and the layout of the saved file (up to
-// twice the layout before). The lines of the calls not sent are not written: they stay in the folder as the agent
-// wrote them, and the receipt says a save again writes them.
-import { batchesOf, type Call, type Problem } from "@agentic-office/service/ao/xlsx";
+// twice the layout before). The lines of the calls not sent are not written, and the receipt says of each what became
+// of it (cut-lines.ts).
+import { batchesOf, type Call, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import type { DraftRev, FileId, SheetKey } from "@agentic-office/types";
 import type { Limit } from "../limit.ts";
 import type { SheetTurn } from "./engine.ts";
@@ -11,8 +11,8 @@ import { sendWhole } from "./whole.ts";
 
 export interface SentWithin {
   readonly sent: Sent;
-  /** A line for each line of the folder whose edits no call sent. */
-  readonly unsent: readonly Problem[];
+  /** The edits of the calls the limit cut. */
+  readonly late: readonly SheetEdit[];
 }
 
 /**
@@ -86,16 +86,6 @@ export async function sendWithin(
     same.push(...r.sent.same);
     late.push(...r.late);
   }
-  const why = `not written, since ao answers within ${limit.seconds} s and its time ran out first: the line stays in the folder, and a save again writes it`;
-  const unsent = new Map<string, Problem>();
-  for (const call of late)
-    for (const { edit } of call.items)
-      for (const line of edit.from.lines.length === 0 ? [null] : edit.from.lines)
-        unsent.set(`${edit.from.file}:${line}`, {
-          file: edit.from.file,
-          line,
-          text: edit.from.after,
-          why,
-        });
-  return { sent: { applied, refused, said: [], same }, unsent: [...unsent.values()] };
+  const cut = late.flatMap((call) => call.items.map((i) => i.edit));
+  return { sent: { applied, refused, said: [], same }, late: cut };
 }
