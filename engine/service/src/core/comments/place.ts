@@ -42,6 +42,8 @@ export interface PlaceInput {
   readonly anchor: AnchorId;
   readonly index: number;
   readonly own: (r: Revision) => boolean;
+  /** The moves no marker goes inside (ops/targets.ts closedMove). */
+  readonly closed: (r: Revision) => boolean;
 }
 
 const revsOf = (s: Shown): readonly Revision[] => (s.k === "atom" ? s.revs : s.leaf.revs);
@@ -53,8 +55,6 @@ function spanText(p: PlaceInput, rev: Revision): { from: number; to: number } {
   );
   return { from: inside[0]?.from ?? 0, to: inside.at(-1)?.to ?? 0 };
 }
-
-const moved = (rev: Revision): boolean => rev.kind === "moveFrom" || rev.kind === "moveTo";
 
 /** The tags around element `el` up to and including `outer`: closed before the marker, reopened after it. */
 function aroundOf(t: XmlTokens, el: number, outer: number): Around {
@@ -100,7 +100,7 @@ function inside(
   xml: string,
   start: boolean,
 ): Marker | RefusalReason {
-  if (moved(outer))
+  if (p.closed(outer))
     return { code: "unsafe_revision_shape", anchor: p.anchor, shape: "span_crosses_move" };
   const m = markerAt(p, s, at, xml, start);
   const el = m.k === "run" ? m.run : s.k === "atom" ? (start ? s.first : s.last) : s.leaf.run;

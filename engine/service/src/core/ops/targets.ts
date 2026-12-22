@@ -49,6 +49,8 @@ export interface Context {
   readonly ownTable?: string;
   /** ApplyContext.words: a typed tool's call, whose refusals name tools and fields. */
   readonly words?: "tools";
+  /** Changes are tracked, so one inside the author's own pending move is recorded there (closedMove). */
+  readonly tracked?: boolean;
   /** The batch's operations, which a heading style's first look reads together (first-look.ts). */
   readonly batch?: readonly DocOp[];
 }
@@ -100,9 +102,21 @@ export function elsewhere(t: Target, expect: string): AnchorCandidate[] {
   return out;
 }
 
-/** A revision the turn may write over as its own: this turn's, or an earlier own turn's (ownStamp). */
+const MOVES = new Set<Revision["kind"]>(["moveFrom", "moveTo"]);
+
+/**
+ * A revision the turn may write over as its own: this turn's, or an earlier own turn's (ownStamp). A move is none:
+ * its two halves hold the same words, so a change of them stands beside it or in it as a change of its own.
+ */
 export function ownBy(stamp: TurnStamp): (r: Revision) => boolean {
-  return (r) => ownStamp(stamp, r.author, r.date);
+  return (r) => !MOVES.has(r.kind) && ownStamp(stamp, r.author, r.date);
+}
+
+/** Whether a change may not go inside revision `r`: a move, but the new place of the author's own with changes tracked. */
+export function closedMove(c: Pick<Context, "stamp" | "tracked">): (r: Revision) => boolean {
+  return (r) =>
+    MOVES.has(r.kind) &&
+    !(c.tracked === true && r.kind === "moveTo" && ownStamp(c.stamp, r.author, r.date));
 }
 
 export function pendingChange(r: Revision, text: string): PendingChange {

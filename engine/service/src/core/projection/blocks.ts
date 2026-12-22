@@ -100,8 +100,10 @@ const yours = ({ at: _place, ...p }: RawPending, viewer: ToolActor): PendingChan
 function pendingOf(body: ViewText, viewer: ToolActor, wdoc: WDoc): PendingChange[] {
   const changes = paneChanges(wdoc);
   const parts = moveParts(wdoc);
-  return body.pending.flatMap((p) => {
-    if (parts.has(p.key)) return [];
+  return body.pending.flatMap((own) => {
+    if (parts.has(own.key)) return [];
+    const on = body.pending.filter((x) => parts.get(x.key) === own.key);
+    const p = on.length === 0 ? own : { ...own, text: [own, ...on].map((x) => x.text).join("") };
     const change = changes.get(p.key);
     const placed = p.at === undefined || p.carried === true ? {} : { at: p.at };
     return [

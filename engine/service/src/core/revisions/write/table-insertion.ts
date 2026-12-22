@@ -1,10 +1,11 @@
 // A new table as a tracked insertion: its rows, each marked inserted in its w:trPr, and their cells (tables.ts newCell).
 import type { RowHeight, TurnStamp } from "@agentic-office/types";
 import type { Named } from "../../wml/index.ts";
-import { elementRange, escapeAttribute, type XmlSplice } from "../../xml/index.ts";
+import { escapeAttribute, type XmlSplice } from "../../xml/index.ts";
 import type { FieldCopy } from "../../ops/field-copy.ts";
 import type { MarkedPieces } from "./blocks.ts";
 import type { RevisionIds } from "./ids.ts";
+import { afterMoved } from "./moves.ts";
 import { heightXml, newCell, shdMarkup, type CellLook } from "./tables.ts";
 import { noRoomBelow } from "./exact-row.ts";
 import { markRevision, wAt } from "./xml.ts";
@@ -107,6 +108,6 @@ export function tableInsertion(
     })
     .join("");
   const table = `<${w.el("tbl")}><${w.el("tblPr")}>${look.tblPr}</${w.el("tblPr")}><${w.el("tblGrid")}>${grid}</${w.el("tblGrid")}>${body}</${w.el("tbl")}>`;
-  const to = where === "before" ? (n.t.start[at] ?? 0) : elementRange(n.t, at).to;
+  const to = where === "before" ? (n.t.start[at] ?? 0) : afterMoved(n, at);
   return { from: to, to, text: table };
 }

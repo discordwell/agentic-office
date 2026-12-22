@@ -22,12 +22,17 @@ function touched(s: Segment, r: Region): boolean {
   return s.from < r.to && s.to > r.from;
 }
 
-/** doc.edit's refusal for the first region that touches what it may not, or null; `copied`: fields it copies. */
+/**
+ * doc.edit's refusal for the first region that touches what it may not, or null; `copied`: fields it copies. No region
+ * goes in a move that is `closed` (targets.ts closedMove), and none strikes words of any: a w:del inside a w:moveTo is
+ * lost on LibreOffice, whose Accept keeps the struck words.
+ */
 export function editProblem(
   t: Target,
   layout: Layout,
   regions: readonly Region[],
-  copied: ReadonlySet<string> = new Set(),
+  copied: ReadonlySet<string>,
+  closed: (r: Revision) => boolean,
 ): RefusalReason | null {
   for (const r of regions) {
     // The word diff keeps every atom it can pair; one left in new text would be written as plain words.
@@ -35,7 +40,7 @@ export function editProblem(
     if (written !== undefined)
       return { code: "would_drop_atom", anchor: t.anchor, atoms: [written.text], how: "reordered" };
     for (const s of layout.segments)
-      if (touched(s, r) && revsOf(s).some((x) => MOVES.has(x.kind)))
+      if (touched(s, r) && revsOf(s).some((x) => closed(x) || (r.to > r.from && MOVES.has(x.kind))))
         return { code: "unsafe_revision_shape", anchor: t.anchor, shape: "span_crosses_move" };
   }
   return null;

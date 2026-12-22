@@ -6,6 +6,7 @@ import type { AnchorId, CommentKey, CommentOp, OpId, PartName } from "@agentic-o
 import { layoutOf, type CharSeg, type Layout, type TextSeg } from "../ops/layout.ts";
 import { pickSpan } from "../ops/replace.ts";
 import {
+  closedMove,
   found,
   locateTarget,
   ownBy,
@@ -129,7 +130,9 @@ function resolveAdd(
     return refuse({ code: "core_fault", guard: "post_write_check", id: `layout ${t.anchor}` });
   if (op.expect.trim() === "")
     return issue(`comments[${base.index}].expect`, "empty", "the text the comment is on", null);
-  const place = { t: n.t, layout, anchor: t.anchor, index: base.index, own: ownBy(c.stamp) };
+  // A comment is no tracked change, so one goes in the author's own move whether changes are tracked or not.
+  const closed = closedMove({ stamp: c.stamp, tracked: true });
+  const place = { t: n.t, layout, anchor: t.anchor, index: base.index, own: ownBy(c.stamp), closed };
   const picked = pickSpan(op, base.index, t, layout.text);
   if (!picked.ok) {
     const struck =

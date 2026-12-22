@@ -10,6 +10,8 @@ import { viewOf } from "../../projection/view.ts";
 import { referenceRun } from "../read/halves.ts";
 import { newRevisions, revisionsIn, revisionsOf, type RawEntry } from "./registry.ts";
 
+const keyOf = (f: { readonly change: string }): RevisionKey => `rev:${f.change}` as RevisionKey;
+
 const GROUPED = new Set(["insertion", "deletion", "para_mark_insertion", "para_mark_deletion"]);
 /** Elements that hold no text a reader sees, or only properties. */
 const SKIPPED = new Set([
@@ -143,23 +145,26 @@ export function paneChanges(wdoc: WDoc): ReadonlyMap<RevisionKey, RevisionKey> {
   return out;
 }
 
-const halvesCache = new WeakMap<WDoc, ReadonlySet<RevisionKey>>();
+const halvesCache = new WeakMap<WDoc, ReadonlyMap<RevisionKey, RevisionKey | null>>();
 
 /**
  * The keys of a move's parts that no line lists: Word's pane shows a move once, so it is listed once, at its moved
- * words where they land, and a decision of that line decides the whole move, which the registry keeps one entry.
+ * words where they land, and a decision of that line decides the whole move, which the registry keeps one entry. Each
+ * to the key of the line whose words it goes on, where a later change stands between the moved words; null for others.
  */
-export function moveParts(wdoc: WDoc): ReadonlySet<RevisionKey> {
+export function moveParts(wdoc: WDoc): ReadonlyMap<RevisionKey, RevisionKey | null> {
   const hit = halvesCache.get(wdoc);
   if (hit !== undefined) return hit;
-  const out = new Set<RevisionKey>();
+  const out = new Map<RevisionKey, RevisionKey | null>();
   for (const e of revisionsIn(wdoc).entries) {
     if (e.kind !== "move" || e.also.length === 0) continue;
     const to = e.elements.filter((f) => f.name === "w:moveTo");
     const shown = to.find((f) => f.text !== "") ?? to[0];
     // A line's key is its change's (projection/present.ts): a half's names its first half.
-    const keep = shown === undefined ? e.key : (`rev:${shown.change}` as RevisionKey);
-    for (const k of [e.key, ...e.also]) if (k !== keep) out.add(k);
+    const keep = shown === undefined ? e.key : keyOf(shown);
+    for (const k of [e.key, ...e.also]) if (k !== keep) out.set(k, null);
+    for (const f of to)
+      if (f.para === shown?.para && f.text !== "" && keyOf(f) !== keep) out.set(keyOf(f), keep);
   }
   halvesCache.set(wdoc, out);
   return out;

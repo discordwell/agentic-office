@@ -26,6 +26,7 @@ import { acceptRevisions } from "../revisions/write/index.ts";
 import { allPieces, idsInOrder, readDocument, type WDoc } from "../wml/index.ts";
 import { withEmptiedLooks } from "./emptied-look.ts";
 import { foreignTaken } from "./foreign-kept.ts";
+import { withMoveCut } from "./own-moves.ts";
 import { planBatch, type Numbered, type Plan } from "./plan.ts";
 import { withRefs } from "./refs.ts";
 import { applyReviews } from "./review.ts";
@@ -272,12 +273,22 @@ function tidied(base: DocState, out: NumberedOutcome): NumberedOutcome {
   return { ...out, outcome };
 }
 
-/** applyOps with each operation's id given, as a replay of a proposal gives them; foreign-kept.ts's refusal last. */
+/**
+ * applyOps with each operation's id given, as a replay of a proposal gives them. One refused for a pending move of the
+ * author's own goes on from that move's two changes (own-moves.ts).
+ */
 export function applyNumbered(
   base: DocState,
   ops: readonly Numbered[],
   ctx: ApplyContext,
 ): NumberedOutcome {
+  const out = applied(base, ops, ctx);
+  const cut = out.outcome.ok ? null : withMoveCut(base, out.outcome.reason, ctx.stamp);
+  return cut === null ? out : applyNumbered(cut, ops, ctx);
+}
+
+/** The batch applied to `base` as it stands; foreign-kept.ts's refusal last. */
+function applied(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): NumberedOutcome {
   const out = tidied(base, reviewed(base, ops, ctx) ?? written(base, ops, ctx));
   if (!out.outcome.ok || ops.some((o) => o.op.op === "review_revisions")) return out;
   const theirs = foreignTaken(base, out.outcome.next, ctx.stamp, out.outcome.effect, ops);
@@ -304,6 +315,7 @@ function written(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): N
     ...(ctx.policy.ownLists === undefined ? {} : { ownLists: ctx.policy.ownLists }),
     ...(ctx.policy.ownTable === undefined ? {} : { ownTable: ctx.policy.ownTable }),
     ...(ctx.words === undefined ? {} : { words: ctx.words }),
+    tracked: ctx.mode === "tracked",
   };
   const planned = planBatch(c, ops, ctx);
   if (!planned.ok) return refused(planned.reason, planned.index);

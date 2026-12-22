@@ -58,6 +58,16 @@ export function moveRange(
   return `<${w.el(`move${side}Range${edge}`)}${w.attrs(own)}/>`;
 }
 
+const ENDS = new Set(["w:moveFromRangeEnd", "w:moveToRangeEnd"]);
+
+/** The offset after block `el`, and after the ends of the move ranges that end with it: what goes there did not move. */
+export function afterMoved(n: Named, el: number): number {
+  const beside = children(n, n.t.parent[el] ?? -1);
+  let last = beside.indexOf(el);
+  while (ENDS.has(n.name[beside[last + 1] ?? -1] ?? "")) last += 1;
+  return elementRange(n.t, beside[last] ?? el).to;
+}
+
 /** The splices that mark what paragraph `p` holds moved away under `name`; its mark is the caller's (markFor). */
 export function movedAway(
   n: Named,

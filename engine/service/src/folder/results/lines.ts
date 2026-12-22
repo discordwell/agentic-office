@@ -25,6 +25,7 @@ import type {
   InsertNote,
   NewBlock,
   NewStory,
+  OpId,
   SetLink,
   SetParagraph,
   SetSection,
@@ -214,10 +215,19 @@ const WORDED: ReadonlySet<DocOp["op"]> = new Set([
 ]);
 
 /** A format, link or review operation as its receipt line says it; any other by its kind. */
-function opWords(f: LineFacts, op: DocOp, receipt: Applied | undefined, style?: string): string {
+function opWords(
+  f: LineFacts,
+  op: DocOp,
+  receipt: Applied | undefined,
+  style?: string,
+  id?: OpId,
+): string {
   if (op.op === "review_revisions") {
     const mine = op.select.by === "keys" ? new Set<string>(op.select.keys) : null; // reviews share a batch
-    const own = (receipt?.decisions ?? []).filter((d) => mine === null || mine.has(d.key));
+    // A move is decided by the key of its moved words, and told under its first, that of the place it left.
+    const own = (receipt?.decisions ?? []).filter(
+      (d) => mine === null || mine.has(d.key) || (d.kind === "move" && d.op === id),
+    );
     // A line's change decides its parts too (PendingChange.parts): they are told as going with it.
     const head = op.select.by === "keys" ? op.select.keys[0] : undefined;
     const lead = own.find((d) => d.key === head);
@@ -263,6 +273,10 @@ export function decidedLines(
     return now === null ? [] : [{ anchor: u.anchor, now }];
   });
 }
+
+/** Whether a decision left the words of a line: one listed the changes of the paragraph a deletion or a move took. */
+const stood = (receipt: Applied | undefined, anchor: AnchorId): boolean =>
+  receipt?.changed.some((u) => u.anchor === anchor && u.change === "text" && u.before === u.after) === true;
 
 /** The look a format op gives its words: "made bold, Arial, 9 pt". */
 function madeWords(op: DocOp): string {
@@ -653,8 +667,12 @@ function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLine[] {
       return c.ops.flatMap((op, i): ChangeLine[] => {
         if (linkLook(op) || followsWords(c.ops, op)) return [];
         const asked = f.asked(k)[i];
-        const now = decidedLines(asked?.receipt, f.after, asked?.asked.anchors).map((l) =>
-          l.anchor === c.anchor ? l.now : `{${l.anchor}} ${l.now}`,
+        const now = decidedLines(asked?.receipt, f.after, asked?.asked.anchors).flatMap((l) =>
+          l.anchor === c.anchor
+            ? [l.now]
+            : stood(asked?.receipt, l.anchor)
+              ? []
+              : [`{${l.anchor}} ${l.now}`],
         );
         // A decision says the words it took or brought back, as the typed review does; a format says none.
         const landed =
@@ -667,7 +685,7 @@ function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLine[] {
             k: "op",
             at: c.at,
             anchor: "anchor" in op ? op.anchor : c.anchor,
-            words: `${isCommentOp(op) ? commentWords(f.base, op) : numberWords(f.base, op) || opWords(f, op, asked?.receipt, c.style)}${asCells(f.base, op)}${now.map((l) => ` · now: ${l}`).join("")}`,
+            words: `${isCommentOp(op) ? commentWords(f.base, op) : numberWords(f.base, op) || opWords(f, op, asked?.receipt, c.style, asked?.asked.op)}${asCells(f.base, op)}${now.map((l) => ` · now: ${l}`).join("")}`,
             landed: landed !== null && landed.deleted + landed.inserted > 0 ? landed : null,
           },
         ];

@@ -32,6 +32,7 @@ import { longerQuote } from "./found-once.ts";
 import { editProblem } from "./regions.ts";
 import { rewritable } from "./rewrite-span.ts";
 import {
+  closedMove,
   elsewhere,
   found,
   locateTarget,
@@ -349,7 +350,7 @@ export function resolveReplace(
     if (fault !== null) return refuse(fault);
     if (regions.length === 0) return refuse({ code: "no_change", index, why: "same_text" });
     const problem =
-      editProblem(t, layout, regions, new Set(copies.keys())) ??
+      editProblem(t, layout, regions, new Set(copies.keys()), closedMove(c)) ??
       markProblem(t, para.value, layout, regions) ??
       breakProblem(c, t, para.value, layout, regions, joined, index);
     return problem === null ? found(regions) : refuse(problem);

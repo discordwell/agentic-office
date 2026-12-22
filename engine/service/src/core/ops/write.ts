@@ -17,6 +17,7 @@ import { ConstructState, linkedParagraphs, writeConstructs } from "../constructs
 import { replaceParts } from "../opc/index.ts";
 import { deletedParagraph } from "../revisions/write/runs.ts";
 import {
+  afterMoved,
   endsContainer,
   idFloor,
   movedAway,
@@ -107,7 +108,7 @@ function writeInsert(
   const part = partOf(w, wdoc, plan.part);
   const t = part.n.t;
   const at =
-    plan.where === "after" ? elementRange(t, plan.element).to : (t.start[plan.element] ?? 0);
+    plan.where === "after" ? afterMoved(part.n, plan.element) : (t.start[plan.element] ?? 0);
   const endOf =
     plan.where === "after" &&
     plan.ends !== false &&
@@ -330,7 +331,7 @@ export function writePlans(
     },
     written: new Set(),
     marks: new Map(),
-    moves: ctx.mode === "direct" ? movesOf(wdoc, plans, floor) : new Map(),
+    moves: movesOf(wdoc, plans, floor),
     directDeleted: [],
     constructs: null,
   };

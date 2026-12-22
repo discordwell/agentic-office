@@ -23,14 +23,21 @@ import { TOKEN } from "../xml/index.ts";
 import { formatPlan, type FormatPlan, type RunsPlan } from "./format-plan.ts";
 import { layoutOf, type AtomSeg, type CharSeg, type Layout, type TextSeg } from "./layout.ts";
 import { pickSpan } from "./replace.ts";
-import { ownBy, pendingChange, refuse, type Context, type Found, type Target } from "./targets.ts";
+import {
+  closedMove,
+  ownBy,
+  pendingChange,
+  refuse,
+  type Context,
+  type Found,
+  type Target,
+} from "./targets.ts";
 
 type Shown = TextSeg | CharSeg;
 interface Span {
   readonly from: number;
   readonly to: number;
 }
-const MOVES = new Set<Revision["kind"]>(["moveFrom", "moveTo"]);
 
 /** The marks the format sets, true or false, as the projection names them. */
 export function declaredMarks(op: FormatRuns): Partial<Record<Mark, boolean>> {
@@ -111,7 +118,7 @@ function foreignIn(
     const inside = s.k === "gone" ? s.from > from && s.from < to : s.from < to && s.to > from;
     if (!inside || s.k === "atom") continue;
     const revs = s.k === "gone" ? s.revs : s.leaf.revs;
-    if (revs.some((r) => MOVES.has(r.kind)))
+    if (revs.some(closedMove(c)))
       return { code: "unsafe_revision_shape", anchor: t.anchor, shape: "span_crosses_move" };
     const theirs =
       s.k !== "gone" && s.leaf.format !== null && !own(s.leaf.format) ? s.leaf.format : null;

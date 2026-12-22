@@ -146,7 +146,7 @@ export function everyChange(
 ): EveryChange {
   const more = new Map<AnchorId, PendingChange[]>();
   const end: PendingChange[] = [];
-  const listed = new Set<RevisionKey>(moveParts(wdoc));
+  const listed = new Set<RevisionKey>(moveParts(wdoc).keys());
   for (const s of stories)
     for (const b of s.blocks)
       for (const p of ownChanges(b)) for (const k of [p.key, ...(p.parts ?? [])]) listed.add(k);

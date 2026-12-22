@@ -12,7 +12,8 @@ export { type ReviewChoice } from "./decide.ts";
 export { idFloor, maxPackageId, RevisionIds } from "./ids.ts";
 export { paragraphSplices, type ParagraphEdit } from "./paragraph.ts";
 export { acceptRevisions, decideRevisions, rejectRevisions, type Decided } from "./review.ts";
-export { movedAway, movesWhole } from "./moves.ts";
+export { moveAsCut } from "./cut-moves.ts";
+export { afterMoved, movedAway, movesWhole } from "./moves.ts";
 export {
   formattedRunProps,
   NOT_COPIED_LOOK,
