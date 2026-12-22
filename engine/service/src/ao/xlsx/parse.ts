@@ -135,10 +135,14 @@ function columnParts(text: string): Pick<Insert, "header" | "formula" | "numberF
     formula: null as string | null,
     numberFormat: null as string | null,
   };
+  const seen = new Set<string>();
   for (const seg of text.split(" · ").slice(1)) {
     const [word = "", ...rest] = seg.trim().split(" ");
     const value = rest.join(" ").trim();
+    if (seen.has(word)) return `it gives the new column's ${word} twice: write one`;
+    seen.add(word);
     if (word === "header") out.header = value.replace(/^"(.*)"$/u, "$1");
+    else if (word === "formula" && /^=?$/u.test(value)) return "a formula needs more than =";
     else if (word === "formula") out.formula = value;
     else if (word === "number") out.numberFormat = value;
     else return `"${seg.trim()}" is no part of an inserted column: header, formula, number`;

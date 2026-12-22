@@ -17,6 +17,7 @@ import { shiftStored, siteOf, type FormulaShift } from "./formulas.ts";
 import { deleteExpectProblem, insertProblem, lineSheet, splitProblem } from "./guards.ts";
 import { rewriteAll, type Rewritten } from "./holders.ts";
 import { looksLine } from "./looks-line.ts";
+import { besideOf, partsProblem } from "./new-column.ts";
 import type { Again } from "./one-formula.ts";
 import { cellThrough, lineThrough, type Planned } from "./plan.ts";
 import { readersOf } from "./readers.ts";
@@ -44,6 +45,8 @@ export interface Done {
   readonly rw: Rewritten;
   readonly edits: readonly PartEdit[];
   readonly landing: Landing | null;
+  /** The block whose rows the new lines' formulas, header and looks go by: the one they join or, a column, stand beside. */
+  readonly block: Region | null;
   readonly fact: StructureFact;
   /** A rows insert's: by column, the formula its new rows take from the cells around them as it made them. */
   readonly around: ReadonlyMap<number, string>;
@@ -75,11 +78,13 @@ function one(
   const [on, model] = p.insert?.axis === "cols" ? [lineSheet(start, p.change), start] : [sheet, book.model];
   const landing =
     p.insert === null || "code" in on ? null : landingOf(model, on, p.insert, ctx.classes);
+  const plain = p.insert === null || "code" in on || !ctx.classes;
+  const block = landing?.region ?? (plain ? null : besideOf(model, on, p.insert));
   const c: HolderChange = { ...p.change, grow: landing?.grow ?? null };
   // A whole save's deletes name the lines of the version it began from, and its own writes may have changed their labels.
   const problem =
     p.insert !== null
-      ? insertProblem(sheet, c)
+      ? (insertProblem(sheet, c) ?? (plain ? null : partsProblem(p.insert, block, c.index)))
       : ctx.wholeSave === true
         ? null
         : deleteExpectProblem(book.model, sheet, c, p.expect ?? []);
@@ -106,6 +111,7 @@ function one(
       rw: s.rewritten,
       edits: s.edits,
       landing,
+      block,
       fact: structureFact(sheet, c, s.rewritten, landing?.region ?? null, facts),
       around: rows ? aroundOf(after, c.at, c.delta, gone) : new Map(),
       belowGone: rows && gone !== null,
@@ -172,7 +178,7 @@ const lines = (first: number, last: number): number[] =>
  * the batch leaves it at the first of those rows it keeps.
  */
 function columnFormula(book: HolderBook, d: Done, changes: readonly Change[]): Block["formula"] {
-  const [insert, data] = [d.insert, d.landing?.region.data];
+  const [insert, data] = [d.insert, d.block?.data];
   if (insert?.axis !== "cols" || insert.formula === undefined || data === undefined) return null;
   const at = (row: number): number | null => lineThrough(row, insert.sheet, "row", changes);
   const from = lines(data.first, data.last).find((row) => at(row) !== null) ?? data.first;
@@ -230,11 +236,11 @@ export function blocksOf(book: HolderBook, done: readonly Done[]): Block[] {
       first,
       last,
       before,
-      region: d.landing?.region ?? null,
+      region: d.block,
       place: (n) => lineThrough(n, ins.sheet, cross, from),
       cell: (at) => cellThrough(at, from),
       formula: columnFormula(book, d, changes),
-      dataRows: insert.axis === "cols" && d.landing !== null ? dataRowsOf(book, d.landing.region, done) : [],
+      dataRows: insert.axis === "cols" && d.block !== null ? dataRowsOf(book, d.block, done) : [],
       // The batch deletes the row above or the row below: the cells around them are those the insert put them
       // between.
       around: ins.at > 1 && (before === null || d.belowGone) ? aroundThrough(book, d, later) : null,

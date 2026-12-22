@@ -26,6 +26,7 @@ import { planSet } from "../sheet-ops/set.ts";
 import { giveAgain, type Again } from "./one-formula.ts";
 import { between, newAt, oneFormAround, runBeside, type Between, type Source } from "./between.ts";
 import { invalid } from "./guards.ts";
+import { inTable } from "./new-column.ts";
 import type { HolderBook } from "./types.ts";
 
 /** An insert's new lines, in the coordinates the whole batch leaves. */
@@ -352,13 +353,14 @@ function columnItems(b: Block, one: (row: number, col: number, value: ValueInput
   const header =
     r.headerRow === null ? null : b.cell({ sheet: r.sheet, row: r.headerRow, col: r.range.left });
   for (let col = b.first; col <= b.last; col++) {
-    if (b.insert.header !== undefined && header !== null && r.source !== "excel_table")
+    if (b.insert.header !== undefined && header !== null && !inTable(r, b.insert))
       one(header.row, col, { text: b.insert.header });
     const f = b.formula;
     if (f === null) continue;
     for (const row of b.dataRows) {
+      // A formula that cannot be read goes as written to the planner, which refuses it and says where it stops.
       const text = translateFormula(f.text, { row: f.row, col: b.first }, { row, col })?.text;
-      if (text !== undefined) one(row, col, `=${shownFormula(text)}`);
+      one(row, col, `=${text === undefined ? f.text : shownFormula(text)}`);
     }
   }
 }
