@@ -6,12 +6,16 @@
 // result of 0, an empty cell, and every width measured by a stand-in for a face that is not here, but for a clear loss.
 import {
   cutAmong,
+  cutLine,
   cutSaid,
   faintAmong,
+  faintLine,
   faintStyled,
   hashFresh,
+  hashLine,
   hashRows,
   hashSaid,
+  leftOutLine,
   nowNamed,
   rowsLeftOut,
   writtenCells,
@@ -21,7 +25,7 @@ import { cellNeed, isFilled, narrowColumns, standInOf, type StandIn } from "@age
 import { formatA1, parseA1 } from "@agentic-office/types";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import type { StillFault, Watch } from "../still-faults.ts";
-import { chartCovers, chartsPlaced } from "./charts-over.ts";
+import { chartCovers, chartLine, chartsPlaced } from "./charts-over.ts";
 import { sheetPath } from "./layout.ts";
 import type { Sent } from "./send.ts";
 
@@ -48,9 +52,11 @@ function cellsOf(sheet: SheetModel, ats: readonly string[]): CellModel[] {
 /** Where a fault was found, with its words where they cannot be worked out again. */
 interface Found extends Watch {
   readonly said?: Pick<StillFault, "at" | "seen" | "fix">;
+  /** The receipt's line on it, where this save made it. */
+  readonly line?: string | undefined;
 }
 /** A fault as it stands in the file now, from where it was found; null once it is gone. */
-type Look = (model: WorkbookModel, sheet: SheetModel, w: Found) => Omit<StillFault, "key" | "named" | "watch"> & { readonly cells: readonly string[] } | null;
+type Look = (model: WorkbookModel, sheet: SheetModel, w: Found) => Omit<StillFault, "key" | "named" | "line" | "watch"> & { readonly cells: readonly string[] } | null;
 
 const widthOf = (sheet: SheetModel, col: number): number => sheet.cols.get(col)?.size ?? sheet.defaultWidth;
 /** Whether what needs `need` is wider than a width whatever the face, where `by` stands in for its own. */
@@ -144,8 +150,8 @@ export interface LeftIn {
 function found({ before, after, sent }: LeftIn): Found[] {
   const written = [...new Set(sent.applied.flatMap((a) => a.edits))];
   const named = nowNamed(before, after);
-  const at = (sheet: SheetModel, kind: string, cells: readonly string[], what = ""): Found => ({
-    ...{ kind, sheet: String(sheet.key), cells, found: what },
+  const at = (sheet: SheetModel, kind: string, cells: readonly string[], line: string | null, what = ""): Found => ({
+    ...{ kind, sheet: String(sheet.key), cells, found: what, line: line ?? undefined },
   });
   const errors = sent.applied.flatMap((a) => (a.result.recalc.ran ? a.result.recalc.newErrors : [])).flatMap((e) => {
     const p = parseA1(e.at);
@@ -156,12 +162,12 @@ function found({ before, after, sent }: LeftIn): Found[] {
   return [
     ...[...alike.values()].flatMap((es) => {
       const [first] = es;
-      return first === undefined ? [] : [at(first.sheet, "error", [...new Set(es.map((e) => e.cell))], first.cause ?? "")];
+      return first === undefined ? [] : [at(first.sheet, "error", [...new Set(es.map((e) => e.cell))], `${first.at} ${first.error} `, first.cause ?? "")];
     }),
-    ...hashed(before, after).map(({ sheet, col, rows }) => at(sheet, "hashes", rows.map((row) => a1({ row, col })))),
+    ...hashed(before, after).map(({ sheet, col, rows, line }) => at(sheet, "hashes", rows.map((row) => a1({ row, col })), line)),
     ...after.sheets.flatMap((s) =>
       cutAmong(after, s, writtenCells(ofSheet(written, s, named))).map((c) =>
-        at(s, "cut", c.rows.map((row) => a1({ row, col: c.col }))),
+        at(s, "cut", c.rows.map((row) => a1({ row, col: c.col })), cutLine(c)),
       ),
     ),
     ...rowsLeftOut(before, after, written, named).flatMap((x): Found[] => {
@@ -171,24 +177,33 @@ function found({ before, after, sent }: LeftIn): Found[] {
       const them = x.one ? "it" : "them";
       const seen = x.none ? `no total counts ${them}` : `a formula beside ${them} leaves ${them} out`;
       const said = { at: `sheet "${x.sheet.name}", ${x.rows}`, seen, fix: upper(x.said) };
-      return [{ ...at(first.sheet, "left out", cells.map((c) => a1(c.at)), textsOf(cells)), said }];
+      return [{ ...at(first.sheet, "left out", cells.map((c) => a1(c.at)), leftOutLine(x), textsOf(cells)), said }];
     }),
-    ...chartsPlaced(sent, before, after).map((c) => at(c.sheet, "chart", [String(c.n)], c.title ?? "")),
-    ...faintStyled(before, after, written, UNREAD).map((f) => at(f.sheet, "faint", f.cells.map((c) => a1(c.at)))),
+    ...chartsPlaced(sent, before, after).map((c) => at(c.sheet, "chart", [String(c.n)], chartLine(c), c.title ?? "")),
+    ...faintStyled(before, after, written, UNREAD).map((f) => at(f.sheet, "faint", f.cells.map((c) => a1(c.at)), faintLine(f))),
   ];
 }
 
 const ofSheet = (edits: readonly SheetEdit[], s: SheetModel, named: (sheet: string) => string): SheetEdit[] =>
   edits.filter((e) => "sheet" in e && named(e.sheet) === s.name);
 
-/** The columns with more cells that show ### than before the save, and the rows of those. */
-function hashed(before: WorkbookModel, after: WorkbookModel): { sheet: SheetModel; col: number; rows: readonly number[] }[] {
+interface Hashed {
+  readonly sheet: SheetModel;
+  readonly col: number;
+  readonly rows: readonly number[];
+  readonly line: string;
+}
+/** The columns with more cells that show ### than before the save, the rows of those, and the receipt's line on each. */
+function hashed(before: WorkbookModel, after: WorkbookModel): Hashed[] {
   return after.sheets.flatMap((sheet) => {
     const old = before.sheets.find((s) => s.key === sheet.key);
     const was = new Map(old === undefined ? [] : narrowColumns(before, old).map((n) => [n.col, n.cells] as const));
     return (sheet.kind === "worksheet" ? narrowColumns(after, sheet) : [])
       .filter((n) => n.cells > (was.get(n.col) ?? 0))
-      .map(({ col }) => ({ sheet, col, rows: hashFresh(after, sheet, col, old === undefined ? [] : hashRows(before, old, col)) }));
+      .map(({ col }) => {
+        const had = old === undefined ? [] : hashRows(before, old, col);
+        return { sheet, col, rows: hashFresh(after, sheet, col, had), line: hashLine(after, sheet, col, had) };
+      });
   });
 }
 
@@ -203,7 +218,7 @@ export function bookLeft(x: LeftIn, stood: readonly StillFault[]): StillFault[] 
     const { cells, at, seen, fix, rank } = look;
     const key = `${w.kind} ${w.sheet} ${cells[0] ?? ""}`;
     const watch = { kind: w.kind, sheet: w.sheet, cells, found: w.found };
-    if (!out.has(key)) out.set(key, { ...{ key, at, seen, fix, rank, named: true }, watch });
+    if (!out.has(key)) out.set(key, { ...{ key, at, seen, fix, rank, named: true, line: w.line }, watch });
   }
   return [...out.values()];
 }

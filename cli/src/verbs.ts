@@ -360,7 +360,7 @@ export function closedAfter(file: string, s: Said, env: NodeJS.ProcessEnv): Said
   const p = pathsOf(file);
   const last =
     s.exit === 0
-      ? (closeHeld(p, env) ?? closeFolder(p))
+      ? (closeHeld(p, env, s.text) ?? closeFolder(p))
       : said(1, `Not closed: ${p.folder}/ stays, since this save did not write every line.`);
   return { ...s, exit: s.exit === 0 ? last.exit : s.exit, text: `${s.text}\n${last.text}` };
 }

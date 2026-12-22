@@ -171,12 +171,15 @@ function byKind(notes: readonly PageNote[]): PageNote[][] {
   return [...kinds.values()];
 }
 
+/** Its page and its line there, for one said before of another page. */
+const pageOf = (n: PageNote): string => `page ${n.page} ${/\{.*\}/u.exec(n.key)?.[0] ?? ""}`.trimEnd();
+
 /** The first of a kind in full, and where the same is so again. */
 function kindLines([first, ...rest]: readonly PageNote[]): string[] {
   if (first === undefined) return [];
   const shown = rest.slice(0, PLACES);
   const more = rest.length - shown.length;
-  const at = shown.map((n) => `page ${n.page} ${/\{.*\}/u.exec(n.key)?.[0] ?? ""}`.trimEnd());
+  const at = shown.map(pageOf);
   return [
     `- ${noteLine(first)}`,
     ...(rest.length === 0 ? [] : [`- the same on ${at.join(", ")}${more > 0 ? ` and ${more} more` : ""}`]),
@@ -230,10 +233,12 @@ export async function pagesSaid(
       !splits.some((l) => l.includes(/\{[0-9a-z]{6}\}/u.exec(n.key)?.[0] ?? "\n")),
   );
   const counted = new Set(byKind(said).slice(KINDS).flat());
+  const first = new Set(byKind(said).flatMap(([n]) => n ?? []));
+  const foot = (of: typeof feet.notes): string[] => footLines(of, `As ${feet.by} lays the pages out, `, "");
   return {
     lines: [
       ...short,
-      ...footLines(feet.notes, `As ${feet.by} lays the pages out, `, ""),
+      ...foot(feet.notes),
       ...(news === null ? [] : newsLines({ ...news, notes: said })),
     ],
     faults: [
@@ -244,11 +249,12 @@ export async function pagesSaid(
         fix: `${f.fix.slice(0, 1).toUpperCase()}${f.fix.slice(1)}`,
         rank: 2,
         named: true,
+        line: foot([f])[0],
       })),
       ...notes.flatMap((n) => {
         const { key, at, seen, fix } = n;
         const rank = key.startsWith("signing") ? 2 : 3;
-        return key === GROWN ? [] : [{ key, at, seen, fix, rank, named: !counted.has(n) }];
+        return key === GROWN ? [] : [{ key, at, seen, fix, rank, named: !counted.has(n), line: first.has(n) ? noteLine(n) : pageOf(n) }];
       }),
     ],
   };

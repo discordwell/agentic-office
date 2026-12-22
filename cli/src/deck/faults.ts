@@ -353,6 +353,9 @@ function standingIn(p: Paths, now: DeckBase): Standing[] {
   });
 }
 
+/** A fault as a save's last lines name it. */
+export const standingLine = (f: Standing): string => `${f.file} line ${f.line} ${f.piece}: ${f.text}`;
+
 /** A save's last lines, and the faults among them. */
 export interface StillOpen {
   readonly lines: readonly string[];
@@ -374,7 +377,7 @@ export function stillOpen(
 ): StillOpen {
   keepOpened(p, before);
   const standing = standingIn(p, now);
-  const lines = standing.map((f) => `- ${f.file} line ${f.line} ${f.piece}: ${f.text}${f.mark}`);
+  const lines = standing.map((f) => `- ${standingLine(f)}${f.mark}`);
   const out = (faults: readonly string[]): StillOpen => ({
     standing,
     lines: lost.length === 0 ? [...faults] : [...faults, LOST, ...lost],

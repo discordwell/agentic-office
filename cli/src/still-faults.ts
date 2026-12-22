@@ -33,6 +33,8 @@ export interface StillFault {
   readonly rank: number;
   /** Whether a receipt named it. */
   readonly named: boolean;
+  /** Its line in the receipt of the save that found it. */
+  readonly line?: string | undefined;
   readonly watch?: Watch | undefined;
 }
 
@@ -44,6 +46,7 @@ const FaultSchema: Schema<StillFault> = z.strictObject({
   fix: z.string(),
   rank: z.number(),
   named: z.boolean(),
+  line: z.optional(z.string()),
   watch: z.optional(WatchSchema),
 });
 const RecordSchema = z.strictObject({

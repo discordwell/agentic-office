@@ -75,7 +75,7 @@ export function leftUntrue(
     all.filter((u) => saidBefore.has(u.key) || lines.includes(u.line)).map((u) => u.key),
   );
   writeJson(recordIn(p), { version: versionAt(p.file), session, found, told: [...told] });
-  const faults = all.map(({ line: _, ...u }) => ({ ...u, key: `untrue ${u.key}`, named: told.has(u.key) }));
+  const faults = all.map((u) => ({ ...u, key: `untrue ${u.key}`, named: told.has(u.key) }));
   return { lines, faults };
 }
 

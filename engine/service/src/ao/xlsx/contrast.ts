@@ -133,14 +133,12 @@ export function boxAt(sheet: SheetModel, cells: readonly CellModel[]): string {
   return formatA1(box, sheet.name);
 }
 
-/** One ⚑ line for each run of cells the save styled on one sheet that Excel draws in one faint font and fill. */
-export function faintLines(
-  before: WorkbookModel,
-  after: WorkbookModel,
-  edits: readonly SheetEdit[],
-): string[] {
-  return faintStyled(before, after, edits).map(({ sheet, cells, font, fill, ratio }) => {
-    const what = cells.length === 1 ? "its text" : `the text of its ${cells.length} cells`;
-    return `⚑ ${boxAt(sheet, cells)}: Excel draws ${what} in ${font} on ${fill}, contrast ${ratio} to 1, under ${READS}: give them a font colour or fill of their own that reads, or another table style`;
-  });
+/** The receipt's ⚑ line for cells that Excel draws in one faint font and fill. */
+export function faintLine({ sheet, cells, font, fill, ratio }: Faint): string {
+  const what = cells.length === 1 ? "its text" : `the text of its ${cells.length} cells`;
+  return `⚑ ${boxAt(sheet, cells)}: Excel draws ${what} in ${font} on ${fill}, contrast ${ratio} to 1, under ${READS}: give them a font colour or fill of their own that reads, or another table style`;
 }
+
+/** That line for each run of cells the save styled on one sheet. */
+export const faintLines = (before: WorkbookModel, after: WorkbookModel, edits: readonly SheetEdit[]): string[] =>
+  faintStyled(before, after, edits).map(faintLine);

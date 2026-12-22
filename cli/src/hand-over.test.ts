@@ -51,7 +51,7 @@ describe("ao pending, on the faults a session's saves left", () => {
     expect({
       exit: first.exit,
       head: lines[0]?.endsWith("Quay.pptx still has 1 fault that saves of this work left in it:"),
-      fault: /^- slide 2, text box "The ferry carried fewer lorries .*…": its words run \d\.\d\d in past their box\. In slides\/02-[a-z0-9]+\.md line \d+ (?:add|write|move) /u.test(lines[1] ?? ""),
+      fault: /^- slide 2, text box "The ferry carried fewer lorries .*…": its words run \d\.\d\d in past their box\. In slides\/02-[a-z0-9]+\.md write `h \d\.\d\d` for `h 0\.60` on line \d+,/u.test(lines[1] ?? ""),
       last: lines.at(-1),
       second: second.exit,
     }).toEqual({
@@ -163,7 +163,7 @@ describe("ao close, on the faults a session's saves left", () => {
     const closed = await runAo(["close", file], none);
     expect({ saved: saved.exit, last: saved.text.split("\n").at(-1), there, closed: closed.exit }).toEqual({
       saved: 1,
-      last: AGAIN,
+      last: AGAIN.replace("A receipt named it. ", ""),
       there: true,
       closed: 0,
     });

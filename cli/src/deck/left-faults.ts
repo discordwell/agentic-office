@@ -4,7 +4,7 @@
 // meant, and text under its body's size. A piece whose words overflow is named for that alone, as its words over
 // another piece or past an edge come of it.
 import type { StillFault } from "../still-faults.ts";
-import type { Standing } from "./faults.ts";
+import { standingLine, type Standing } from "./faults.ts";
 import { slideSizeIn, type DeckBase } from "./folder.ts";
 
 /** An overflow this small shows in no slide. */
@@ -38,6 +38,8 @@ const BOX = / · x (-?[\d.]+) y (-?[\d.]+) w ([\d.]+) h ([\d.]+)/u;
 
 /** The line a size goes on, which the fix names by its number. */
 const LINE_END = / to the end of the `\{[^`]+` line/u;
+/** A fix that says itself on which lines. */
+const LINES_NAMED = / on lines? \d/u;
 
 /** What to write to move the piece whose line this is `by` inches to `side`: its place, and less height where it would leave the slide. */
 function moveText(line: string, side: string, by: number, foot: number | null): string | null {
@@ -185,9 +187,10 @@ export function deckLeft(standing: readonly Standing[], now: DeckBase): StillFau
         key: f.key,
         at: `${place}, ${nameOf(f)}${words === "" ? "" : ` "${cut(words)}"`}`,
         seen: told.seen,
-        fix: `In ${f.file} line ${line} ${told.fix.replace(LINE_END, " at its end")}`,
+        fix: `In ${f.file} ${LINES_NAMED.test(told.fix) ? "" : `line ${line} `}${told.fix.replace(LINE_END, " at its end")}`,
         rank: told.rank,
         named: true,
+        line: standingLine(f),
       },
     ];
   });

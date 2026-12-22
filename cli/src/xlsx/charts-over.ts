@@ -65,15 +65,15 @@ export function chartsPlaced(sent: Sent, before: WorkbookModel, after: WorkbookM
     });
 }
 
-/** The receipt's ⚑ line for each chart the save added or moved over another chart or over filled cells. */
+/** The receipt's ⚑ line for a chart over another chart or over filled cells; null for one that covers nothing. */
+export function chartLine({ sheet, n, title, at }: PlacedChart): string | null {
+  const what = chartCovers(sheet, n);
+  return what === null
+    ? null
+    : `⚑ ${sheet.name} chart ${n}${title === null ? "" : ` "${title}"`} at ${at} lies over ${what}, which Excel draws under it: give it an \`at\` clear of them on its line in charts.md`;
+}
+
+/** That line for each chart the save added or moved. */
 export function chartsOver(sent: Sent, before: WorkbookModel, after: WorkbookModel): string[] {
-  const lines = chartsPlaced(sent, before, after).flatMap(({ sheet, n, title, at }) => {
-    const what = chartCovers(sheet, n);
-    return what === null
-      ? []
-      : [
-          `⚑ ${sheet.name} chart ${n}${title === null ? "" : ` "${title}"`} at ${at} lies over ${what}, which Excel draws under it: give it an \`at\` clear of them on its line in charts.md`,
-        ];
-  });
-  return [...new Set(lines)];
+  return [...new Set(chartsPlaced(sent, before, after).flatMap((c) => chartLine(c) ?? []))];
 }

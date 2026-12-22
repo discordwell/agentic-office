@@ -19,35 +19,59 @@ function namedText(faults: readonly StillFault[]): string[] {
   return n === faults.length ? [NAMED[Math.min(n, 3) - 1] ?? ""] : [`Receipts named ${n} of them.`];
 }
 
-/**
- * The faults due of one file, as lines; none where none is. `first`: what stands before its name; `end`: how the work
- * goes on with a fault that stays, after "Mend them and save, or ".
- */
-export function handedOver(
-  p: Paths,
-  name: string,
-  session: string | null,
-  say: { readonly first: string; readonly end: (one: boolean) => string },
-): string[] {
+/** The heading `receipt` names a fault under, "" for none; null where it does not name it. */
+function headingIn(receipt: string, { line }: StillFault): string | null {
+  const at = line === undefined ? -1 : receipt.lastIndexOf(line);
+  if (at < 0) return null;
+  const before = receipt.slice(0, at).split("\n");
+  const own = before.pop() ?? "";
+  const heading = own.startsWith("- ") ? before.findLast((l) => !l.startsWith("- ")) : own;
+  return heading?.split(/[:,(]/u)[0]?.trim() ?? "";
+}
+
+/** Faults that stand in full a few lines above: where they are, a line for each heading. */
+function aboveText(above: ReadonlyMap<string, readonly StillFault[]>): string[] {
+  return [...above].map(([heading, faults]) => {
+    const more = faults.length - SHOWN;
+    const at = faults.slice(0, SHOWN).map((f) => f.at);
+    return `- above${heading === "" ? "" : `, under "${heading}"`}: ${at.join("; ")}${more > 0 ? `; and ${more} more` : ""}`;
+  });
+}
+
+interface Say {
+  /** What stands before the file's name. */
+  readonly first: string;
+  /** How the work goes on with a fault that stays, after "Mend them and save, or ". */
+  readonly end: (one: boolean) => string;
+  /** The receipt the same answer starts with, whose faults are not said again. */
+  readonly receipt?: string;
+}
+
+/** The faults due of one file, as lines; none where none is. */
+export function handedOver(p: Paths, name: string, session: string | null, { first, end, receipt = "" }: Say): string[] {
   const due = faultsDue(p, session);
   if (due.length === 0) return [];
   const one = due.length === 1;
-  const more = due.length - SHOWN;
+  const { above = [], full = [] } = Object.groupBy(due, (f) => (headingIn(receipt, f) === null ? "full" : "above"));
+  const more = full.length - SHOWN;
   return [
-    `${say.first}${name} still has ${plural(due.length, "fault")} that saves of this work left in it:`,
-    ...due.slice(0, SHOWN).map((f) => `- ${f.at}: ${f.seen}. ${f.fix}.`),
+    `${first}${name} still has ${plural(due.length, "fault")} that saves of this work left in it:`,
+    ...aboveText(Map.groupBy(above, (f) => headingIn(receipt, f) ?? "")),
+    ...full.slice(0, SHOWN).map((f) => `- ${f.at}: ${f.seen}. ${f.fix}.`),
     ...(more > 0 ? [`- and ${more} more`] : []),
-    [...namedText(due), `Mend ${one ? "it" : "them"} and save, or ${say.end(one)}.`].join(" "),
+    [...(above.length > 0 ? [] : namedText(due)), `Mend ${one ? "it" : "them"} and save, or ${end(one)}.`].join(" "),
   ];
 }
 
 /**
  * What a close answers in place of closing, the first time, where the file still has faults the command's session left
- * in it: they, and that a second close closes; null where there is nothing to say, and the close goes on.
+ * in it: they, and that a second close closes; null where there is nothing to say, and the close goes on. `receipt`:
+ * that of the save it closes after, in the same answer.
  */
-export function closeHeld(p: Paths, env: NodeJS.ProcessEnv): Said | null {
+export function closeHeld(p: Paths, env: NodeJS.ProcessEnv, receipt = ""): Said | null {
   const lines = handedOver(p, p.name, sessionId(env["CLAUDE_CODE_SESSION_ID"]), {
     first: "Not closed yet: ",
+    receipt,
     end: (one) => `run ao close "${p.name}" again, which closes it as it is, and say in your reply why ${one ? "it" : "one"} stays`,
   });
   return lines.length === 0 ? null : { exit: 1, text: lines.join("\n") };
