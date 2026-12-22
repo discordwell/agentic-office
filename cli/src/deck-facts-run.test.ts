@@ -48,6 +48,14 @@ describe("facts with no dots between them", () => {
     expect(xml).toMatch(/<a:ln w="12700"[^>]*><a:solidFill><a:srgbClr val="1F4E79"\/>/u);
   });
 
+  it("where the words stand is one of them, in any of its words", async () => {
+    const { exit, text, line, xml } = await boxWith("bold vertically centered size 24");
+    expect(exit, text).toBe(0);
+    expect(line).toContain("· text 24 pt");
+    expect(xml).toMatch(/<a:bodyPr\b[^>]* anchor="ctr"/u);
+    expect(xml).not.toContain('algn="ctr"');
+  });
+
   it("bold alone is its words' own", async () => {
     const { exit, text, line } = await boxWith("bold");
     expect(exit, text).toBe(0);

@@ -2,6 +2,7 @@
 // where the folder parts them by ` · `, and those typed in other words, `size 24`; and bold and italic on a piece's
 // line, which are the marks of its words, `**words**`.
 import { runTogether } from "@agentic-office/contracts/marks";
+import { anchoredMeant } from "./anchored.ts";
 import type { ParaNode } from "./tree.ts";
 
 const N = String.raw`\d+(?:\.\d+)?`;
@@ -26,7 +27,7 @@ const ALSO: readonly (readonly [RegExp, (m: RegExpExecArray) => string])[] = [
 ];
 
 function factSaid(part: string): readonly string[] | null {
-  if (FONT.test(part) || WHOLE.some((form) => form.test(part))) return [part];
+  if (FONT.test(part) || anchoredMeant(part) !== null || WHOLE.some((form) => form.test(part))) return [part];
   for (const [form, is] of ALSO) {
     const m = form.exec(part);
     if (m !== null) return [is(m)];
