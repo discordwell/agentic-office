@@ -35,7 +35,7 @@ import { asWritten } from "./placeholders.ts";
 import { idleMarks, type Idle, type Unprinted } from "./unprinted.ts";
 import { formLine } from "./placeholder-form.ts";
 import { ALL_WORDS } from "./diff-props.ts";
-import { BULLET, bulletGiven } from "./diff-paras.ts";
+import { BULLET, bulletGiven, typedBullet } from "./diff-paras.ts";
 import { bulletHeld } from "./held-bullet.ts";
 
 /** Where the save's lines are read: the agent's files, the base they were laid out from, the file laid out now. */
@@ -142,6 +142,9 @@ export function sameWords(
   return (mine, now, at) => words(mine, now, { moved, unprinted: disk.unprinted }, at).holds;
 }
 
+/** A line's words without the `• ` typed before them where the file's have none: the line's bullet (diff-paras.ts). */
+const unbulleted = (mine: string, now: string): string => (typedBullet(now).bullet ? mine : typedBullet(mine).words);
+
 const anchorsIn = (texts: Iterable<string>): Set<string> =>
   new Set([...texts].flatMap((t) => [...t.matchAll(/\{([a-z0-9]+)\}/gu)].map((m) => m[1] ?? "")));
 
@@ -207,7 +210,8 @@ function pieceHeld(s: Sides, p: PieceNode): Found {
     const fresh = disk.filter((x) => (fills ? nameOf(x) === p.label : isNew(s, x.anchor)));
     // A picture's line names its image file, a form's its form: the file shows neither as words.
     const said = p.kind === "picture" || form ? "" : (p.text ?? "");
-    const hit = said === "" || fresh.some((x) => words(said, wordsOf(x), s.unmarked, x.anchor).holds);
+    const hit =
+      said === "" || fresh.some((x) => words(unbulleted(said, wordsOf(x)), wordsOf(x), s.unmarked, x.anchor).holds);
     return is(fresh.length > 0 && hit, null);
   }
   const d = disk.find((x) => x.anchor === p.anchor);
@@ -228,7 +232,8 @@ function pieceHeld(s: Sides, p: PieceNode): Found {
   if (s.fact !== undefined || s.off !== undefined || Object.keys(s.place).length > 0 || d.rows.length > 0) return HELD;
   // A new piece's line that names its form (`content: chart column`) or its image file holds none of its words.
   const form = isNew(s, p.anchor) && (formLine(p) !== null || /^picture\b/u.test(p.label));
-  return p.text === null || p.text === "" || form ? HELD : words(p.text, wordsOf(d), s.unmarked, d.anchor);
+  if (p.text === null || p.text === "" || form) return HELD;
+  return words(unbulleted(p.text, wordsOf(d)), wordsOf(d), s.unmarked, d.anchor);
 }
 
 /** Every word of the line in one look, bold or italic, as the paragraph it was copied from gives it. */
@@ -263,9 +268,7 @@ function paraHeld(s: Sides, box: string | null, x: Para): Found {
   }
   const d = all.find((y) => y.anchor === x.anchor);
   if (d === undefined) return not(null);
-  // A `• ` typed before words that do not start with it is the line's bullet, whichever the deck draws (diff-paras.ts).
-  const typed = x.text.startsWith(`${BULLET} `) && !d.text.startsWith(`${BULLET} `);
-  const said = words(typed ? x.text.slice(BULLET.length + 1) : x.text, d.text, s.unmarked, d.anchor);
+  const said = words(unbulleted(x.text, d.text), d.text, s.unmarked, d.anchor);
   if (!said.holds) return said;
   if (d.level !== x.level) return not(`level ${d.level}`);
   return d.box === box ? said : not(`{${x.anchor}} under {${d.box ?? ""}}`);

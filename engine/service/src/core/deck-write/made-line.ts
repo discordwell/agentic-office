@@ -7,7 +7,7 @@ import { effectivePara } from "../pml/index.ts";
 import { carryRelationships } from "../deck-refs/run-rels.ts";
 import { agreedLook } from "./agreed-look.ts";
 import type { Slot } from "./body.ts";
-import { bulletIndents, numberedFrom } from "./bullet-off.ts";
+import { bulletIndents, bulletOn, numberedFrom } from "./bullet-off.ts";
 import { classFor, whereOf } from "./class-look.ts";
 import { mostSize } from "./line-size.ts";
 import { linkedNew, PartLinks } from "./links.ts";
@@ -133,7 +133,11 @@ export function madeSlot(
   const para = made(words);
   const { deck } = w.state;
   if (np.bullet === "none") {
-    const pPr = bulletIndents(deck, loc, level, para.pPr, para.pfx, true);
+    const pPr = bulletIndents(deck, loc, level, para, "none");
+    return ok(slotOf(w, loc, { ...para, pPr }, likePart, id));
+  }
+  if (np.bullet === "•") {
+    const pPr = bulletOn(deck, loc, level, para, np.bullet);
     return ok(slotOf(w, loc, { ...para, pPr }, likePart, id));
   }
   const list = np.bullet === undefined ? null : numberedFrom(deck, loc, level, para, np.bullet);

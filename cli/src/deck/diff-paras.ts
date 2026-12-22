@@ -44,6 +44,10 @@ const first = (s: string): string => s.split(/\s+/u).slice(0, 8).join(" ");
 export const BULLET = "•";
 const MARK = `${BULLET} `;
 
+/** Words written after a piece's `: ` with a bullet before them, and those words. */
+export const typedBullet = (text: string): { readonly bullet: boolean; readonly words: string } =>
+  text.startsWith(MARK) ? { bullet: true, words: text.slice(MARK.length) } : { bullet: false, words: text };
+
 /** The line a change sets the bullet of to `to` and nothing else, by its anchor; null for any other change. */
 function bulletSet(c: Change, to: string): string | null {
   const set = c.op["set"] as Readonly<Record<string, unknown>> | undefined;
@@ -77,11 +81,25 @@ function startOf(n: ListNumber, paras: BoxCtx["paras"]): string {
   return led != null && led.mark === n.first ? led.first : n.first;
 }
 
-/** What a new line asks its bullet to be, beside its words: none, or its list's number; nothing for its level's own. */
+/** What a new line asks its bullet to be, beside its words: one, none, or its list's number; nothing for its level's own. */
 export function bulletAsked(x: ParaNode, paras: BoxCtx["paras"] = new Map()): { readonly bullet?: string } {
   if (x.unbulleted) return { bullet: "none" };
+  if (x.bulleted === true) return { bullet: BULLET };
   const first = x.number === null ? "" : startOf(x.number, paras);
   return STARTS.test(first) ? { bullet: first } : {};
+}
+
+/** A bullet, a number or none set on one paragraph, named by its own anchor or its piece's. */
+export function bulletChange(
+  at: Change["at"],
+  a: string,
+  to: string,
+  said: string,
+  expect: string,
+  slide: string,
+): Change {
+  const op = { set: { bullet: to }, targets: [{ anchor: a, expect }], departure: true };
+  return change(at, `{${a}} ${said}`, "deck.style", op, [a], slide);
 }
 
 /** What the save sets a standing line's bullet to; null where it stays. `typed`: the folder's bullet typed on it. */
@@ -164,23 +182,10 @@ function wordsAndLevel(c: BoxCtx, x: ParaNode, b: ParaBase, bullet: boolean, out
   // A bullet goes before the save's word edits (TOOL_ORDER), so it expects the words the line had; a level and a move
   // go after them, and expect the words as the line leaves them.
   const to = bulletTo(c, x, b, bullet);
-  if (to !== null)
-    out.push({
-      ...change(
-        at,
-        to === "none"
-          ? `{${a}} drawn with no bullet`
-          : `{${a}} given its ${to === BULLET ? "bullet" : `number, ${x.number?.mark ?? to}`}`,
-        "deck.style",
-        {
-          set: { bullet: to },
-          targets: [{ anchor: a, expect: first(b.text) }],
-          departure: true,
-        },
-        [a],
-        c.slide,
-      ),
-    });
+  if (to !== null) {
+    const given = `given its ${to === BULLET ? "bullet" : `number, ${x.number?.mark ?? to}`}`;
+    out.push(bulletChange(at, a, to, to === "none" ? "drawn with no bullet" : given, first(b.text), c.slide));
+  }
   if (x.level !== b.level)
     out.push({
       ...change(

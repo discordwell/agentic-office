@@ -16,7 +16,7 @@ import { charts } from "./chart-piece.ts";
 import { sizeChange } from "./diff-size.ts";
 import { cellColourChanges, movesOf } from "./diff-cells.ts";
 import { colourChanges } from "./diff-colours.ts";
-import { boxChanges, bulletAsked, type ParaBase } from "./diff-paras.ts";
+import { boxChanges, BULLET, bulletAsked, bulletChange, type ParaBase, typedBullet } from "./diff-paras.ts";
 import { rowAdds } from "./diff-row.ts";
 import { tableChanges, type CellBase } from "./diff-table.ts";
 import { tableBox, tableHeight, tableWidths } from "./diff-table-box.ts";
@@ -116,7 +116,7 @@ function ownWords(
     });
     return [];
   }
-  if (now.text === null || was === now.text) return [];
+  if (now.text === null || (was === now.text && lead?.bulleted !== true)) return [];
   // A piece whose words are on lines under it, or that holds none, takes no words after its line's `: `.
   if (was === null) {
     const back =
@@ -132,27 +132,33 @@ function ownWords(
     });
     return [];
   }
+  // A bullet typed before the words is the paragraph's, whichever line they stand on.
+  const { bullet, words } = was.startsWith(BULLET) ? { bullet: false, words: now.text } : typedBullet(now.text);
+  const asked = lead === undefined ? (bullet ? { bullet: BULLET } : {}) : bulletAsked(lead, c.paras);
   if (was === "")
     return [
       change(
         at,
         `{${a}}: ${q(now.text)}`,
         "doc.insert",
-        { anchor: a, where: "start", blocks: [{ text: now.text, ...(lead === undefined ? {} : bulletAsked(lead, c.paras)) }] },
+        { anchor: a, where: "start", blocks: [{ text: words, ...asked }] },
         [a],
         c.slide,
       ),
     ];
-  return withEmphasis(at, a, c.slide, [was, now.text], [
+  const given = asked.bullet === BULLET ? [bulletChange(at, a, BULLET, "given its bullet", c.names.get(a) ?? "", c.slide)] : [];
+  if (words === was) return given;
+  const edited = withEmphasis(at, a, c.slide, [was, words], [
     change(
       at,
-      `{${a}}: ${wordsChanged(was, now.text)}`,
+      `{${a}}: ${wordsChanged(was, words)}`,
       "doc.edit",
-      { anchor: a, ...wordEdit(was, now.text) },
+      { anchor: a, ...wordEdit(was, words) },
       [a],
       c.slide,
     ),
   ]);
+  return [...given, ...edited];
 }
 
 /**

@@ -5,7 +5,7 @@ import { newKind, plainOf, type PieceNode, type SlideDoc } from "@agentic-office
 import { change, q, type Change, type Problem } from "./change.ts";
 import { blockLines, newBlocks, shapesOps } from "./blocks.ts";
 import { COMES, comesAsked, footMade, shownWith, type Placing, type Shown } from "./comes.ts";
-import { bulletAsked } from "./diff-paras.ts";
+import { BULLET, bulletAsked, typedBullet } from "./diff-paras.ts";
 import { kindOf } from "./facts.ts";
 import { copyRoute } from "./kinds.ts";
 import { chartFill, chartLook, chartUnsent } from "./new-chart.ts";
@@ -39,6 +39,12 @@ const fillPara = (x: PieceNode["paras"][number]): FillPara => {
   return Object.keys(more).length === 0 ? x.text : { text: x.text, ...more };
 };
 
+/** Words after a placeholder's name as its fill: a bullet typed before them is the paragraph's. */
+const fillLine = (text: string): FillPara => {
+  const { bullet, words } = typedBullet(text);
+  return bullet ? { text: words, bullet: BULLET } : text;
+};
+
 /** A placeholder's fill, or a pieces block that follows the add. */
 export function fillOf(
   p: PieceNode,
@@ -69,15 +75,10 @@ export function fillOf(
     return { fill: { table: p.rows.map((r) => r.cells.map((c) => c.text)), ...facts, ...alt } };
   }
   if (p.paras.length > 0) {
-    const lead = text === "" ? [] : [text];
-    return {
-      fill: [
-        ...lead,
-        ...p.paras.map(fillPara),
-      ],
-    };
+    return { fill: [...(text === "" ? [] : [fillLine(text)]), ...p.paras.map(fillPara)] };
   }
-  return { fill: text };
+  const line = p.label === "title" ? text : fillLine(text);
+  return { fill: typeof line === "string" ? line : [line] };
 }
 
 /** Whether a line copied from another slide brings the fact: one a save writes, but the colours it had there. */

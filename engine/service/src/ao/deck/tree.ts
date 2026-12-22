@@ -29,6 +29,8 @@ export interface ParaNode {
    * line draws none.
    */
   readonly unbulleted: boolean;
+  /** A new line written with a bullet, which it draws wherever it goes; its words hold none of it. */
+  readonly bulleted?: true;
   /**
    * Its number, where it is a line of a numbered list; null for any other. Its words hold the number typed before them
    * only on a new line of a box the deck numbers no line in, where the place it goes to may draw no bullet (marks.ts).

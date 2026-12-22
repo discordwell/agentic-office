@@ -7,6 +7,7 @@
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, Emu, InsertParagraphs, OpId, PartName } from "@agentic-office/types";
 import { markupIn } from "../ops/text.ts";
+import { bulletOnNew } from "./bullet-off.ts";
 import { kid, A, P } from "../pml/xml.ts";
 import { prefixFor } from "../deck-refs/run-rels.ts";
 import { elementRange } from "../xml/access.ts";
@@ -149,8 +150,8 @@ function paragraphsOf(
   w: DeckWork,
   op: InsertParagraphs,
   index: number,
+  slide: Slide,
   a: string,
-  part: PartName,
   src: LookSource,
 ): Para[] | RefusalReason {
   const paras: Para[] = [];
@@ -164,7 +165,12 @@ function paragraphsOf(
     const nw = written(w, np.text, path, null);
     if (!nw.ok) return nw.reason;
     const para = newParagraph(w, `${a}:`, nw.value.text, nw.value.marks, level, src);
-    paras.push(linkedNew(() => new PartLinks(w, part), para, nw.value.links ?? []));
+    const { deck } = w.state;
+    const hung =
+      np.bullet === "•"
+        ? { ...para, pPr: bulletOnNew(deck, slide.slide, level, para, np.bullet, op.box?.wordsPt ?? null) }
+        : para;
+    paras.push(linkedNew(() => new PartLinks(w, slide.slide.part), hung, nw.value.links ?? []));
   }
   return paras;
 }
@@ -266,8 +272,7 @@ export function planTextBox(
       guard: "post_write_check",
       id: `prefixes of ${c.slide.slide.part}`,
     };
-  const { part } = c.slide.slide;
-  const paras = paragraphsOf(w, op, index, a, part, lookOf(w, c.slide, c.like, a, box.wordsPt));
+  const paras = paragraphsOf(w, op, index, c.slide, a, lookOf(w, c.slide, c.like, a, box.wordsPt));
   if (!Array.isArray(paras)) return paras;
   const shape: Shape = {
     id: w.shapeIds.next(c.slide.slide.part, t),

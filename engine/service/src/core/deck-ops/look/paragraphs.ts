@@ -128,7 +128,7 @@ export function writeParagraph(
   const slot = body.at(p);
   // A bullet the set takes off, or the indents of one or of a number it gives, its own or its class's (null).
   const b = set.para.bullet;
-  const { pPr, pfx } = slot.para;
+  const { pPr } = slot.para;
   const level = levelOf(slot.para);
   const { deck } = w.d.state;
   const list = typeof b === "string" ? numberingOf(b) : null;
@@ -137,7 +137,7 @@ export function writeParagraph(
       ? pPr
       : list !== null
         ? numberedIndents(deck, loc, level, slot.para, list)
-        : bulletIndents(deck, loc, level, pPr, pfx, b === "none");
+        : bulletIndents(deck, loc, level, slot.para, b);
   const start = indented === pPr ? slot.para : { ...slot.para, pPr: indented };
   const next = withSet(start, set, sizes) ?? (start === slot.para ? null : start);
   if (next === null) return false;

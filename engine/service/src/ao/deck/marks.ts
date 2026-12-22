@@ -23,7 +23,7 @@ interface Numbered {
 }
 
 /** A box's line as read by itself. */
-export interface DraftPara extends Omit<ParaNode, "number"> {
+export interface DraftPara extends Omit<ParaNode, "number" | "bulleted"> {
   readonly numbered: Numbered | null;
   /** Written with a bullet. */
   readonly bulleted: boolean;
@@ -127,7 +127,11 @@ function listsOf(paras: readonly DraftPara[]): number[][] {
   return all.filter((l) => l.drawn || l.lines.length > 1).map((l) => l.lines);
 }
 
-const alone = ({ numbered: _n, bulleted: _b, ...p }: DraftPara): ParaNode => ({ ...p, number: null });
+const alone = ({ numbered: _n, bulleted, ...p }: DraftPara): ParaNode => ({
+  ...p,
+  number: null,
+  ...(bulleted && p.anchor === null ? { bulleted } : {}),
+});
 
 /**
  * A box's lines with their marks read together. A new line with no bullet draws none only in a box with a line written

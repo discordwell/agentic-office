@@ -148,6 +148,9 @@ function walk(ps: readonly PieceView[], w: Walked): void {
   for (const p of ps) {
     w.pieces.push(p.anchor);
     w.names.push([p.anchor, p.file.name]);
+    // A piece's own line stands for its first paragraph.
+    const lead = p.units[0]?.paragraphs[0]?.bullet ?? null;
+    if (lead !== null) w.bullets.push([p.anchor, lead]);
     for (const u of p.units)
       for (const x of u.paragraphs)
         if (x.anchor !== null && x.bullet !== null) w.bullets.push([x.anchor, x.bullet]);

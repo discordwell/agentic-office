@@ -5,6 +5,7 @@
 import { plainOf, type ItemNode, type PieceNode } from "@agentic-office/service/ao/deck";
 import { acrossSaid, centredSaid } from "./centred.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
+import { BULLET, typedBullet } from "./diff-paras.ts";
 import { TEXT_SIZE } from "./text-size.ts";
 import { newChart } from "./new-chart.ts";
 import { boxFacts, centredDown, newLink, pieceKey } from "./new-piece.ts";
@@ -224,17 +225,24 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
       return [];
     }
     const key = pieceKey(c.file, p.line);
-    const texts =
-      p.text !== null ? [p.text, ...p.paras.map((x) => x.text)] : p.paras.map((x) => x.text);
+    const lead = p.text === null ? null : typedBullet(p.text);
+    const lines = [
+      ...(lead === null ? [] : [{ text: lead.words, ...(lead.bullet ? { bullet: BULLET } : {}) }]),
+      ...p.paras.map((x) => ({
+        text: x.text,
+        ...(x.level > 1 ? { level: x.level } : {}),
+        ...(x.bulleted === true ? { bullet: BULLET } : {}),
+      })),
+    ];
     const pt = sizeOf(p);
     const add = change(
       at,
-      `a text box added${centredSaid(p.box)}: ${q(texts.join(" / "))}`,
+      `a text box added${centredSaid(p.box)}: ${q(lines.map((x) => x.text).join(" / "))}`,
       "doc.insert",
       {
         anchor: c.slide,
         where: "end",
-        blocks: texts.map((text) => ({ text })),
+        blocks: lines,
         box: pt === undefined ? box : { ...box, wordsPt: pt },
       },
       [c.slide],

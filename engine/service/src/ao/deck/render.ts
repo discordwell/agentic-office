@@ -194,11 +194,15 @@ function pieceHead(p: PieceView): string {
   return words === null ? parts.join(" · ") : `${parts.join(" · ")}: ${oneLine(words)}`;
 }
 
-/** A paragraph drawn with no bullet, or a number, in a class that draws one: what stands before its words says so. */
+/** A paragraph with no bullet or a number in a class that draws one, or a • in one that draws none: its line shows it. */
 export const bulletShown = (f: DeckFlag): boolean =>
   f.flag === "departs" &&
   f.departure.kind === "look_differs" &&
-  f.departure.diffs.every((d) => d.prop === "bullet" && ["no bullet", "numbered"].includes(d.value));
+  f.departure.diffs.every(
+    (d) =>
+      d.prop === "bullet" &&
+      (["no bullet", "numbered"].includes(d.value) || (d.value === '"•"' && d.classValue === "no bullet")),
+  );
 
 function paragraphLines(
   x: ParagraphView,

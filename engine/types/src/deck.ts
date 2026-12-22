@@ -126,7 +126,8 @@ export interface NewParagraph {
   readonly level?: number;
   readonly like?: AnchorId;
   /**
-   * "none": no bullet where its level draws one, its first line where the bullet stood. The number its list starts with,
+   * "•": a bullet, its level's own, or this one with its words hung off it where the level draws none. "none": no bullet
+   * where its level draws one, its first line where the bullet stood. The number its list starts with,
    * "1.", "1)", "a." or "a)": numbered from there where its level draws a bullet, the number typed before its words off
    * them; elsewhere the paragraph and that number stay its words.
    */
