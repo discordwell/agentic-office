@@ -9,7 +9,8 @@ import type { PieceModel, SlideModel } from "../../pml/index.ts";
 import type { DeckWork } from "../work.ts";
 import type { Grid } from "./grid.ts";
 import { columnWidths, type Drawn } from "../../pieces/columns.ts";
-import { fitWidths, rowHeights } from "./measure.ts";
+import { fitWidths } from "../../pieces/fit-widths.ts";
+import { rowHeights } from "./measure.ts";
 import { evenRows, footerTop, roomOf, type Rows } from "./rows.ts";
 
 export interface Fit {
