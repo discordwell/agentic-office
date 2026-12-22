@@ -1,6 +1,7 @@
 // An amount someone worked out from two others and typed, in a table's row, a tax line or a sentence of a Word file: a
 // save that changes one of the three and leaves the others no longer true is told so, with what they make now.
 import { afterEach, describe, expect, it } from "vitest";
+import { runAo } from "./cli.ts";
 import { removeCopies } from "./testing/files.ts";
 import { left, para, put, table } from "./testing/untrue.ts";
 import { wordFile } from "./testing/word.ts";
@@ -54,5 +55,21 @@ describe("a save that leaves every amount as worked out", () => {
     expect(await left(bill(), ...all, put("£326.40", "£390.40"), put("£1,958.40", "£2,342.40"))).toEqual([]);
     const chance = wordFile("Halls.docx", table("Hall | Doors | Seats | Lamps", "East | 4 | 9 | 36", "West | 3 | 8 | 20") + para("Halls 12 and 14 seat 168."));
     expect(await left(chance, put("| 9 |", "| 11 |"), put("12 and 14", "12 and 15"))).toEqual([]);
+  });
+});
+
+describe("a sum a Word file prints that does not work out", () => {
+  const PLAN = ["Peat: 12 loads × £35 = £402", "Turf is 3 m² × 10² = 300 m²", "Phases 1 + 2 = 12 weeks"];
+  const file = (): string => wordFile("Peat plan.docx", PLAN.map(para).join(""));
+
+  it("is named once when the file is opened, and by the save that writes one", async () => {
+    const opened = await runAo(["open", file()], {});
+    expect(opened.text.split("\n").at(-1)).toBe(
+      'A sum the file prints does not work out: body.md line 1 ("Peat: 12 loads × £35 = £402"): 12 loads × £35 makes £420, not £402. Put right what the request covers, and what goes on from it; name the rest in your reply.',
+    );
+    expect(await left(file(), put("Turf is", "Turf comes to"))).toEqual([]);
+    expect(await left(file(), put("£35 = £402", "£36 = £423"))).toEqual([
+      'body.md line 1 ("Peat: 12 loads × £36 = £423"): 12 loads × £36 makes £432, not £423. Write "£432" there, or put right its figures, and what goes on from it.',
+    ]);
   });
 });

@@ -1,5 +1,5 @@
-// The places of a PDF's words, read from its folder: each field of its form under its label, and the notes ao
-// wrote.
+// The places of a PDF's words, read from its folder: each field of its form under its label, the notes ao wrote, and
+// what its pages print, a line each, where a raised digit is set like any other.
 import type { Place } from "./places.ts";
 
 export interface PdfWords {
@@ -22,3 +22,11 @@ export function pdfPlaces({ fields, notes, files }: PdfWords): Place[] {
     ),
   ];
 }
+
+/** What the pages print, which no save changes. */
+export const printedPlaces = (files: PdfWords["files"]): Place[] =>
+  Object.entries(files)
+    .filter(([path]) => path.startsWith("pages/"))
+    .flatMap(([path, text]) =>
+      text.split("\n").map((line, k): Place => ({ id: `${path} ${k}`, at: `${path} line ${k + 1}`, text: line, kind: "line", flat: true })),
+    );

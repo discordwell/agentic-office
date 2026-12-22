@@ -46,7 +46,7 @@ import { closeHeld } from "./hand-over.ts";
 import { heldIn } from "./held-files.ts";
 import { undosKept } from "./kept-undo.ts";
 import { laidPages } from "./laid-pages.ts";
-import { goneLine, laidOutAgain, lostLines, mergeEdits, withFiles } from "./layout.ts";
+import { goneLine, laidOutAgain, lostLines, mergeEdits, textsNow, withFiles } from "./layout.ts";
 import { noteLeft } from "./left.ts";
 import { leftUntrue, wordFound, wordUntrue } from "./left-untrue.ts";
 import { overEmptyLine } from "./first-line.ts";
@@ -281,10 +281,6 @@ const lineOfAnchor =
     }
     return null;
   };
-
-/** The folder's files as they are now, by path. */
-const textsNow = (p: Paths): ReadonlyMap<string, string> =>
-  new Map(filesUnder(p.folder).map((f) => [f, folderText(join(p.folder, f))] as const));
 
 /** The line that starts with an anchor in a folder's files given by path, as the turn's base holds them. */
 const lineIn =

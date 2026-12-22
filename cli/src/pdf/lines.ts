@@ -17,6 +17,7 @@ import { numbered, openedSaid, size, within, type Shown } from "../open-print.ts
 import type { Said } from "../verbs.ts";
 import { workingLine } from "../working.ts";
 import { folderText, laidStamps, type Layout, type PdfBase } from "./folder.ts";
+import { pdfSums } from "./left-untrue.ts";
 import type { Sent } from "./send.ts";
 
 /** page-order.md is printed whole up to this many characters, a page a line. */
@@ -89,7 +90,7 @@ export const pdfOpened = (
     working: workingLine(p),
     guide: readFileSync(join(p.folder, "README.md"), "utf8").trimEnd(),
     text: (room) => shownIn(p, layout, room),
-    last: drawn,
+    last: [...pdfSums(layout.base), ...drawn],
   });
 
 /** The pages an open or a save drew, as files to read for a look. */

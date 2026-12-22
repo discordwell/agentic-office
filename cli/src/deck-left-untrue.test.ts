@@ -125,3 +125,25 @@ describe("a deck's save that leaves nothing untrue", () => {
     expect(await left(file)).toEqual([NONE]);
   });
 });
+
+describe("a sum a slide prints that does not work out", () => {
+  const LAMP = "slides/02-zzzzzz.md";
+  const wrong = /line [56] \("Step 1: 0\.8 ÷ 1,000 = 0\.008 kW"\): 0\.8 ÷ 1,000 makes 0\.0008, not 0\.008\./u;
+
+  it("is named by the save that wrote it, then at each open, and by no save that left it as it was", async () => {
+    const file = await kilns();
+    writeFileSync(
+      join(`${file}.ao`, LAMP),
+      '# slide · layout "Title and Content"\ntitle: A lamp\ncontent:\n  • Step 1: 0.8 ÷ 1,000 = 0.008 kW\n  • Step 2: 0.5 × 10 = 5 kWh\n',
+    );
+    const lines = await left(file);
+    expect(lines.filter((l) => l.includes(" makes "))).toEqual([expect.stringMatching(wrong)]);
+    expect(lines[0]).toMatch(/Write "0\.0008" there, or put right its figures, and what goes on from it\.$/u);
+    expect((await ao("close", file)).text).toContain("0.8 ÷ 1,000 makes 0.0008, not 0.008");
+    await ao("close", file);
+    const opened = await ao("open", file);
+    expect(opened.text.split("\n").at(-1)).toMatch(wrong);
+    edit(file, 6, /autumn/u, (l) => l.replace("autumn", "summer"));
+    expect((await left(file)).filter((l) => l.includes(" makes "))).toEqual([]);
+  });
+});

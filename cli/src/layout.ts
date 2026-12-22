@@ -9,10 +9,16 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { mergeFiles, mergeLines, type LostIn } from "@agentic-office/service/ao";
 import { inFolderOrder } from "@agentic-office/service/folder";
+import { folderText } from "@agentic-office/host/page-marks";
 import { openTurn } from "@agentic-office/host/session";
 import { readHost, writeAtomic, type Paths } from "@agentic-office/host/state";
+import { filesUnder } from "@agentic-office/host/store";
 
 export const isBody = (path: string): boolean => path === "body.md" || path.startsWith("body/");
+
+/** The folder's files as they are now, by path. */
+export const textsNow = (p: Paths): ReadonlyMap<string, string> =>
+  new Map(filesUnder(p.folder).map((f) => [f, folderText(join(p.folder, f))] as const));
 
 /** At most this many of the body's files are listed by name. */
 const LISTED = 8;

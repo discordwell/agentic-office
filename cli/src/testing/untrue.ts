@@ -55,7 +55,7 @@ export async function next(file: string, ...edits: Edit[]): Promise<string[]> {
   const saved = await runAo(["save", file], {});
   expect(saved.exit, saved.text).toBe(0);
   expect(saved.text).toContain("Proven unchanged");
-  return saved.text.split("\n").filter((l) => /still stands? in|was the sum of|left untrue|, and .* makes |the record of versions|does not know of what|", which |stand for other items|since this work/u.test(l));
+  return saved.text.split("\n").filter((l) => /still stands? in|was the sum of|left untrue|, and .* makes | makes .*, not |the record of versions|does not know of what|", which |stand for other items|since this work/u.test(l));
 }
 
 /** The same, of a file just opened. */

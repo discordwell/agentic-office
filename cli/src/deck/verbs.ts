@@ -199,7 +199,8 @@ export async function deckSave(
   const old = last.left === null ? null : leftOfOld(p, env);
   const now = last.left === null ? null : readBase(p);
   // A deck written over an old one has every old word named by what is left of that one.
-  const untrue = was === null || now === null || (old?.faults.length ?? 0) > 0 ? null : deckUntrue(p, was, now, env);
+  const over = (old?.faults.length ?? 0) > 0;
+  const untrue = was === null || now === null ? null : deckUntrue(p, was, now, env, over);
   if (last.left !== null) keepFaults(p, [...last.left, ...(old?.faults ?? []), ...(untrue?.faults ?? [])], env);
   const stays = close ? [] : beside(p);
   const ended = withScratchNote(file, {

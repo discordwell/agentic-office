@@ -1,5 +1,6 @@
 // What a save of a PDF's form left untrue in its other fields: the child's name another field gives, a day a third
-// one counts from. A field is its label's own fact, so one that happens to hold the same is not named.
+// one counts from. A field is its label's own fact, so one that happens to hold the same is not named. And a sum the
+// page prints that does not work out is named when the file is opened.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -9,10 +10,13 @@ import { pdfBytes, stream } from "./testing/pdf-bytes.ts";
 
 afterEach(removeCopies);
 
-/** A page with a field under each label, its value filled in. */
-function form(fields: readonly (readonly [label: string, value: string])[]): string {
+/** A page with a field under each label, its value filled in, and the `printed` lines at its foot. */
+function form(fields: readonly (readonly [label: string, value: string])[], printed: readonly string[] = []): string {
   const y = (k: number): number => 740 - k * 30;
-  const words = fields.map(([label], k) => `BT /F1 10 Tf 72 ${y(k) + 4} Td (${label}) Tj ET`);
+  const words = [
+    ...fields.map(([label], k) => `BT /F1 10 Tf 72 ${y(k) + 4} Td (${label}) Tj ET`),
+    ...printed.map((line, k) => `BT /F1 10 Tf 72 ${200 - k * 20} Td (${line}) Tj ET`),
+  ];
   const kids = fields.map((_, k) => `${6 + k} 0 R`).join(" ");
   return written(
     "Slip.pdf",
@@ -67,6 +71,16 @@ describe("a form's field that gives what a save changed in another", () => {
   it("is named by its label where it gives the same name, and no other field with a fact of its own", async () => {
     expect(await left(form(CHILD), "Anselm Quillhaven", "Ansel Quillhaven")).toEqual([
       '"Anselm", changed to "Ansel" in fields.md line 3, still stands in fields.md line 7 ("Name of child | Anselm Quillhaven"). Write "Ansel" there, unless it means another name.',
+    ]);
+  });
+});
+
+describe("a sum a page prints", () => {
+  it("is named at open where it does not work out, and not where a raised digit is set flat", async () => {
+    const file = form([["Hours", "12"]], ["Hire: 14 hours x $35 = $409", "Area: 5 x 103 = 5,000 m", "Fee: 3 x $40 = $120"]);
+    const { text } = await runAo(["open", file], {});
+    expect(text.split("\n").filter((l) => l.includes("work out"))).toEqual([
+      'A sum the file prints does not work out: pages/01.md line 3 ("Hire: 14 hours x $35 = $409 Area: 5 x 103 =…"): 14 hours x $35 makes $490, not $409. Put right what the request covers, and what goes on from it; name the rest in your reply.',
     ]);
   });
 });

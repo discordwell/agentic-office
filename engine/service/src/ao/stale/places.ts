@@ -40,6 +40,8 @@ export interface Place {
   readonly drawn?: readonly string[];
   /** A formula's result, which no one writes by hand. */
   readonly computed?: true;
+  /** Its raised digits stand like any other: 10² reads 102. */
+  readonly flat?: true;
   /** No line of the folder writes it. */
   readonly lineless?: true;
 }

@@ -43,7 +43,7 @@ export interface Opened {
   readonly guide: string;
   /** The folder's other files in at most `room`, by `size`, but for the line that names where the rest is. */
   readonly text: (room: number) => Shown;
-  /** Below all else: a PDF's pages as drawn. */
+  /** Below all else: the sums the file prints that do not work out, a PDF's pages as drawn. */
   readonly last: readonly string[];
 }
 

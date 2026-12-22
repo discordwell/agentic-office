@@ -16,6 +16,7 @@ import { isMasterRemove } from "./diff-master.ts";
 import { withMasterLines } from "./held-master.ts";
 import { mastersNamed } from "./master-named.ts";
 import { MASTER_MD } from "./master-text.ts";
+import { deckSums } from "./left-untrue.ts";
 import { movedAnchors } from "./moved.ts";
 import type { Sent } from "./send.ts";
 
@@ -75,7 +76,7 @@ export const deckOpened = (p: Paths, layout: Layout, ...first: readonly string[]
     working: workingLine(p),
     guide: readFileSync(join(p.folder, "README.md"), "utf8").trimEnd(),
     text: (room) => shownIn(p, layout, room),
-    last: [],
+    last: deckSums(layout.base),
   });
 
 /**

@@ -9,6 +9,7 @@ import { undrawnIn, type Undrawn } from "./drawn.ts";
 import type { Place } from "./places.ts";
 import { astrayIn, type Astray } from "./pointers.ts";
 import { standingIn, type Left, type Standing } from "./standing.ts";
+import { wrongSumsIn, type Wrong } from "./printed-sums.ts";
 import { unmadeIn, type Unmade } from "./products.ts";
 import { atCell, unsummedIn, type Unsummed } from "./sums.ts";
 
@@ -203,6 +204,36 @@ function behindUntrue({ place, kind, version, down }: Behind): Untrue {
   return { key: `behind ${place.id} ${version ?? ""}`, at, seen, fix, rank: 2, line: `${at}: ${seen}. ${fix}.` };
 }
 
+const wrongOf = ({ sum, shows, makes }: Wrong): string => `${sum} makes ${makes}, not ${shows}`;
+
+function wrongUntrue(place: Place, w: Wrong): Untrue {
+  const [at, seen] = [where({ place, at: w.at, text: w.sum }), wrongOf(w)];
+  const fix = `Write "${w.makes}" there, or put right its figures, and what goes on from it`;
+  return { key: `sum printed ${place.id} ${w.sum} ${w.shows}`, at, seen, fix, rank: 1, line: `${at}: ${seen}. ${fix}.` };
+}
+
+/** Each printed sum that does not work out in a place the work wrote or changed, and that it did not hold before. */
+export function wrongWritten(before: readonly Place[], after: readonly Place[]): Untrue[] {
+  const had = new Map(before.map((p) => [p.id, p.text]));
+  return after.flatMap((p) => {
+    const was = had.get(p.id);
+    if (was === p.text || p.computed === true) return [];
+    const old = new Set(wrongSumsIn(was ?? "").map(wrongOf));
+    return wrongSumsIn(p.text).flatMap((w) => (old.has(wrongOf(w)) ? [] : [wrongUntrue(p, w)]));
+  });
+}
+
+/** Sums one line names of a file just opened. */
+const OPENED = 3;
+/** The line of an open on the sums the file prints that do not work out; null for none. */
+export function wrongSumsLine(places: readonly Place[]): string | null {
+  const all = places.flatMap((place) => wrongSumsIn(place.text, place.flat).map((w) => `${where({ place, at: w.at, text: w.sum })}: ${wrongOf(w)}`));
+  const more = all.length - OPENED;
+  if (all.length === 0) return null;
+  const named = [...all.slice(0, OPENED), ...(more > 0 ? [`${more} more`] : [])].join("; ");
+  return `${all.length === 1 ? "A sum the file prints does" : `${all.length} sums the file prints do`} not work out: ${named}. Put right what the request covers, and what goes on from it; name the rest in your reply.`;
+}
+
 /** The places of a file before the work and after it. */
 export interface Both {
   readonly before: readonly Place[];
@@ -222,6 +253,7 @@ export function untrueIn(
   const changes = changesOf(before, after);
   const behind = behindIn(before, after, changes, today);
   return [
+    ...wrongWritten(before, after),
     ...unmadeIn(before, after).map(madeUntrue),
     ...(rows.before === before ? [] : unmadeIn(rows.before, rows.after).map(madeUntrue)),
     ...unsummedIn(rows.before, rows.after).map(sumUntrue),

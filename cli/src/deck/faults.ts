@@ -15,6 +15,7 @@ import { allowanceFrom, fitsOf, PIECE, placesOf } from "./fit-facts.ts";
 import { slideSizeIn, type DeckBase } from "./folder.ts";
 import { MASTER_MD } from "./master-text.ts";
 import type { OverAtOpen, OversAtOpen } from "./onto-nothing.ts";
+import { NO_FAULT, NO_OVERFLOW } from "./left-untrue.ts";
 import { largestByKey, overlapsIn, reachOf, type Overlap } from "./overlaps.ts";
 import { flagFault, flagsOf, noFarther } from "./receipt.ts";
 import { withTaller } from "./taller.ts";
@@ -403,6 +404,3 @@ export function stillOpen(standing: readonly Standing[], flagged: boolean, lost:
   if (!flagged && lost.length === 0) return out([NO_FAULT]);
   return out([flagged ? `${NO_OVERFLOW}; each new ⚑ listed above is still to answer.` : `${NO_OVERFLOW}.`]);
 }
-
-export const NO_FAULT = "No fault new since ao open is left in the file.";
-export const NO_OVERFLOW = "No overflow, overlap or edge fault new since ao open is left in the file";

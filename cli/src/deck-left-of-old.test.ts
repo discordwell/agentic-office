@@ -67,6 +67,13 @@ describe("a deck about something else written over an old one", () => {
     expect(await ao("close", file)).toMatchObject({ exit: 0 });
   });
 
+  it("has a sum the save printed wrong named beside the old deck's lines", async () => {
+    const { file, receipt } = await made({ ...but(CREDIT), "Some 844 people cross it on a market day": "A term: 17 books × 30 = 501 books" }, noImages);
+    const sum = "17 books × 30 makes 510, not 501";
+    expect(receipt).toContain(sum);
+    expect(await handed(file)).toEqual([expect.stringContaining(sum), expect.stringContaining(CREDIT)]);
+  });
+
   it("has a table whose cells are the old ones named once, by how many they are", async () => {
     const { file } = await made(but("New deck", "£62,000", "£140,000"), noImages);
     expect(await handed(file)).toEqual([

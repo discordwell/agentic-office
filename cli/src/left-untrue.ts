@@ -13,6 +13,7 @@ import {
   untrueIn,
   untrueLines,
   wordPlaces,
+  wrongSumsLine,
   type Place,
   type Untrue,
 } from "@agentic-office/service/ao";
@@ -21,6 +22,13 @@ import { sessionId } from "./sessions.ts";
 import type { StillFault } from "./still-faults.ts";
 
 type Files = ReadonlyMap<string, string>;
+
+/** An open's line on the sums the file prints that do not work out, on a line of its own; none where all do. */
+export function sumsSaid(places: readonly Place[]): string[] {
+  const line = wrongSumsLine(places);
+  return line === null ? [] : ["", line];
+}
+export const wordSums = (files: Files): string[] => sumsSaid(wordPlaces(files));
 
 const RecordSchema = z.strictObject({
   /** The file as the last save of this work wrote it: one changed since by an undo or outside ao starts anew. */
@@ -69,6 +77,14 @@ function foundBy(kept: string | null, own: () => string, find: (found: string) =
   return { found, all: find(found) };
 }
 
+const faultOf = (u: Untrue, named: boolean): StillFault => ({ ...u, key: `untrue ${u.key}`, named });
+
+/** What one save left untrue, of which no save before it said anything. */
+export function savedUntrue(all: readonly Untrue[]): LeftUntrue {
+  const lines = untrueLines(all);
+  return { lines, still: [], faults: all.map((u) => faultOf(u, lines.includes(u.line))) };
+}
+
 /**
  * What the work so far left untrue. `before`: the file's version before this save, and the file then as its format
  * keeps it; `find`: what the changes since the file so kept left untrue.
@@ -88,7 +104,7 @@ export function leftUntrue(
     all.filter((u) => saidBefore.has(u.key) || lines.includes(u.line)).map((u) => u.key),
   );
   writeJson(recordIn(p), { version: versionAt(p.file), session, found, told: [...told] });
-  const faults = all.map((u) => ({ ...u, key: `untrue ${u.key}`, named: told.has(u.key) }));
+  const faults = all.map((u) => faultOf(u, told.has(u.key)));
   return { lines, still: all.filter((u) => saidBefore.has(u.key)).map((u) => u.at), faults };
 }
 
