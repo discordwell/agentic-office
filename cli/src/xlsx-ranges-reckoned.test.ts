@@ -1,5 +1,5 @@
 // Ranges a formula reckons with, typed new. Inside SUMPRODUCT a function of one value takes each of several, a row's
-// number or a place; in a plain formula Excel takes one cell of the range, so such a line is not written.
+// number or a place; in a plain formula Excel takes one cell of the range, so such a line is written as an array formula.
 import { afterEach, expect, it } from "vitest";
 import { removeCopies } from "./testing/files.ts";
 import { typedFormulas } from "./testing/typed-formulas.ts";
@@ -42,9 +42,9 @@ it("CHOOSE by several places there is left for Excel", async () => {
   expect(receipt).toContain("CHOOSE of several values at once: work the rows out in a column of their own");
 });
 
-it("in a plain formula one is not written, and the receipt says SUMPRODUCT takes ranges whole", async () => {
-  const formulas = ['SUM((A2:A5="rye")*B2:B5)', "SUM(B2:B5)*2"];
+it("inside SUM each value is taken too, and one a row outside it is not written", async () => {
+  const formulas = ['SUM((A2:A5="rye")*B2:B5)', "SUM(B2:B5)*2", "B2:B5*2"];
   const { values, receipt } = await typedFormulas(CELLS, formulas, 1);
-  expect(values).toEqual([null, 30]);
-  expect(receipt).toContain("SUMPRODUCT takes ranges whole, or work the rows out in a column of their own");
+  expect(values).toEqual([5, 30, null]);
+  expect(receipt).toContain("one a row is `E3:E6: =B2*2`, and one value of them all =SUM(B2:B5*2)");
 });

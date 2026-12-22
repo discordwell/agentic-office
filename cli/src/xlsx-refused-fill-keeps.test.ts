@@ -14,7 +14,7 @@ const BEDS = "Beds!$C$2:$C$10,Beds!$B$2:$B$10,$A4";
 const MEAN = `B4:B6: =AVERAGEIFS(${BEDS})`;
 const LOW = `=MINIFS(${BEDS})`;
 const TOP = `=MAXIFS(${BEDS})`;
-const SPREAD = "=STDEV.S(IF(Beds!$B$2:$B$10=$A4,Beds!$C$2:$C$10))";
+const SPREAD = "=IF(Beds!$B$2:$B$10=$A4,Beds!$C$2:$C$10)";
 const CROPS = [4, 9, 7, 2, 6, 5, 8, 3, 6];
 
 /** Beds of three groups, and Totals with a mean, a low and a top per group; then a spread put in the low's place. */

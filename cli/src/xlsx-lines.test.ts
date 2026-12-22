@@ -33,14 +33,14 @@ describe("a cell written beside a block", () => {
     await runAo(["open", file], NO_RENDERER);
     const text = readFileSync(items(file), "utf8");
     expect(text).toMatch(/^6 \| 18 \| 16 \|/mu);
-    // An array formula is refused, so the save keeps row 6's line as written; F6 is a new cell beside the block.
-    const refused = text.replace(/^6 \| 18 \| 16 \|/mu, "6 | 18 | =SUM(IF(A2:A6>1,1,0)) |");
+    // A formula of several values is refused, so the save keeps row 6's line as written; F6 is a new cell beside the block.
+    const refused = text.replace(/^6 \| 18 \| 16 \|/mu, "6 | 18 | =IF(A2:A6>1,1,0) |");
     writeFileSync(items(file), `${refused.trimEnd()}\nF6: Helper\n`);
     const first = await runAo(["save", file], NO_RENDERER);
     expect(first.exit).toBe(1);
     expect(shows(file, 6, 6)).toBe("Helper");
     const kept = readFileSync(items(file), "utf8");
-    writeFileSync(items(file), kept.replace("=SUM(IF(A2:A6>1,1,0))", "17"));
+    writeFileSync(items(file), kept.replace("=IF(A2:A6>1,1,0)", "17"));
     const second = await runAo(["save", file], NO_RENDERER);
     expect(second.exit).toBe(0);
     expect([shows(file, 6, 2), shows(file, 6, 6)]).toEqual(["17", "Helper"]);

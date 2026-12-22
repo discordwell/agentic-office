@@ -72,10 +72,10 @@ describe("cells of a range inside SUMPRODUCT", () => {
     expect(receipt).toContain("WEEKNUM of cells of a range, for which Excel gives #VALUE!: write +D2:D7 there");
   });
 
-  it("are not written for IF to take one by one, and the receipt multiplies by the condition", async () => {
+  it("are taken one by one by IF in an array formula, which such a line is written as", async () => {
     const formulas = ['SUMPRODUCT(IF(A2:A7="yarrow",C2:C7,0))', 'SUMPRODUCT(IF(A2="yarrow",C2:C7,D2:D7))'];
-    const { values, receipt } = await typedFormulas(CELLS, formulas, 1);
-    expect(values[0]).toBe(null);
-    expect(receipt).toContain('multiply by the condition in its place, as =SUMPRODUCT((A2:A9="x")*B2:B9)');
+    const { values, receipt } = await typedFormulas(CELLS, formulas);
+    expect(values).toEqual([28, null]);
+    expect(receipt).toContain("it uses IF giving a range whole");
   });
 });
