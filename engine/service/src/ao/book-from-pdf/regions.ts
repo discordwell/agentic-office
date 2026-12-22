@@ -92,36 +92,49 @@ function withLastLines(rows: readonly Seen[]): Seen[] {
   return out;
 }
 
+/** Whether some rows after a table's are another's: further under it than any two of its own rows stand apart, with cells past the first that line up with none of its. */
+function another(own: readonly Seen[], next: readonly Seen[]): boolean {
+  const [last, first] = [own.at(-1), next[0]];
+  if (last === undefined || first === undefined || own.length < 3) return false;
+  const within = Math.max(...own.slice(1).map((r, k) => gap(own[k] as Seen, r)));
+  if (gap(last, first) < Math.max(0.8, within + 0.4)) return false;
+  const sides = (rows: readonly Seen[], from: number): Span[] => rows.flatMap((r) => runsOf(r).slice(from).map((run) => ({ x0: run[0]?.x0 ?? 0, x1: run.at(-1)?.x1 ?? 0 })));
+  const theirs = sides(own, 0);
+  const cells = sides(next.filter((r) => r.tab).slice(0, 4), 1);
+  const lined = cells.filter((c) => theirs.some((o) => Math.abs(o.x0 - c.x0) <= 1.5 || Math.abs(o.x1 - c.x1) <= 1.5));
+  return cells.length > 0 && lined.length < 0.35 * cells.length;
+}
+
 /** The rows of each table: tab rows near one another, what stands between two of them, and all that rules between their columns hold together (`ruled`). */
 function groupsOf(rows: readonly Seen[], bold: (r: Row) => boolean, ruled: (group: readonly Row[], b: Row) => boolean): Seen[][] {
   const out: Seen[][] = [];
   let open: Seen[] | null = null;
   let between: Seen[] = [];
-  for (const r of rows) {
+  rows.forEach((r, k) => {
     const last = between.at(-1) ?? open?.at(-1);
     if (open !== null && last !== undefined && !r.caption && ruled([...open, ...between], r)) {
       open.push(...between, r);
       between = [];
-      continue;
+      return;
     }
     if (open !== null && last !== undefined && r.is !== "stop" && (!r.prose || r.tab || inCell(r, [...open, ...between]))) {
       const near = gap(last, r) <= (r.tab ? 2.2 : 1.2) && Math.abs(r.size - last.size) <= 0.25 * last.size;
       // A row in bold under one that ends the last heads a table of its own.
       const anew = r.tab && between.some((b) => b.is === "heading") && bold(r) && bold(open[0] as Row);
-      if (near && r.tab && !anew) {
+      if (near && r.tab && !anew && !another([...open, ...between], rows.slice(k, k + 8))) {
         open.push(...between, r);
         between = [];
-        continue;
+        return;
       }
       if (near && !r.tab && between.length < 3) {
         between.push(r);
-        continue;
+        return;
       }
     }
     open = r.tab ? [r] : null;
     between = [];
     if (open !== null) out.push(open);
-  }
+  });
   return out;
 }
 
@@ -200,7 +213,7 @@ export interface Before {
   readonly goesOn: (next: RawTable) => boolean;
 }
 
-/** The first rows of a page read in the columns of the table before it; null where another table or other words stand there. */
+/** The first rows of a page, down to the last of `group`, read in the columns of the table before it; null where another table or other words stand there. */
 function restOf(before: Before | null, group: readonly Seen[], rows: readonly Seen[], read: Reader): RawTable | null {
   const end = rows.indexOf(group.at(-1) as Seen) + 1;
   const own = rows.slice(0, end).filter((r) => r.is !== "stop" || !GOES_ON.test(wordsText(r.words)));
@@ -263,9 +276,9 @@ export function tablesOn(page: PageModel, n: number, lines: readonly TextLine[],
   const unread: { rows: number; words: string; lines: TextLine[] }[] = [];
   let prior: Read | null = null;
   groupsOf(rows, bold, ruled).forEach((group, k) => {
-    const rest = k === 0 && tables.every((t) => topOf(t) > (group[0]?.top ?? 0)) ? restOf(before, group, rows, read) : null;
-    if (rest !== null) return take(rest);
     const all = withEnds(group, rows, bold);
+    const rest = k === 0 && tables.every((t) => topOf(t) > (group[0]?.top ?? 0)) ? restOf(before, all, rows, read) : null;
+    if (rest !== null) return take(rest);
     const own = group.length < 2 ? null : read(all, null);
     const t = own === null || (own.head ?? 0) > 0 ? own : (headed(rows[rows.indexOf(all[0] as Seen) - 1], all, read) ?? own);
     const one = prior === null ? null : underOne(prior, all, t, rows, read);

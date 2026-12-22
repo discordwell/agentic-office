@@ -74,6 +74,30 @@ describe("a table that goes on over the page", () => {
   }, MS);
 });
 
+describe("where a table ends", () => {
+  it("has the last lines of its last row's cell, on the page it goes on to", async () => {
+    const all = Array.from({ length: 4 }, () => REPAIRS).flat();
+    const [first, rest] = [all.slice(0, 9), all.slice(9, 13)];
+    const m = await made([
+      [...wrapped(XS, 330, [HEAD], "B 10"), ...wrapped(XS, 350, first, "F 10", false)],
+      [...wrapped(XS, 72, rest, "F 10", false), words(72, 330, "The next round is in the spring, once the boats that were on the slipway are back in the water.")],
+    ]);
+    expect(m.exit, m.text).toBe(0);
+    expect(m.sheets.map((s) => s.rows)).toEqual([[HEAD, ...first, ...rest].map(textOf)]);
+  }, MS);
+
+  it("is where another with columns of its own starts, further under it than its rows stand apart", async () => {
+    const [one, two] = [
+      [["Berth", "Winch", "Fenders"], ["Jetty east", "hand", "4"], ["Jetty west", "electric", "6"], ["Slipway", "none", "2"]],
+      [["Paid by", "Winter", "Summer", "Both"], ["Bosun", "12.00", "18.50", "30.50"], ["Deckhand", "9.25", "11.00", "20.25"], ["Visitor", "31.00", "44.00", "75.00"]],
+    ];
+    const set = (xs: readonly number[], top: number, rows: readonly (readonly string[])[]): string[] => rows.flatMap((r, k) => r.map((t, j) => words(xs[j] ?? 0, top + 16 * k, t, k === 0 ? "B 10" : "F 10")));
+    const m = await made([[...set([72, 210, 380], 100, one), ...set([72, 170, 290, 450], 176, two)]]);
+    expect(m.exit, m.text).toBe(0);
+    expect(m.sheets.map((s) => s.rows)).toEqual([one, two]);
+  }, MS);
+});
+
 describe("words beside or over a table", () => {
   const PRICES = [["Item", "2030", "2031"], ["Paddle, ash", "44.10", "46.00"], ["Rowlock, pair", "17.25", "18.50"], ["Kedge, 8 kg", "96.00", "99.90"]];
   const prices = (x: number, top: number): string[] => PRICES.flatMap((r, k) => r.map((t, j) => words(x + (j === 0 ? 0 : 40 + 60 * j), top + 14 * k, t, k === 0 ? "B 10" : "F 10")));
