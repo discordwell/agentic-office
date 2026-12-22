@@ -11,6 +11,7 @@ import { IDENTITY_MAP } from "./masters.ts";
 import type {
   ColorMap,
   DeckModel,
+  Fill,
   ListStyle,
   ParagraphModel,
   ParaProps,
@@ -225,6 +226,27 @@ export function styleRun(
     if (b.color !== null) run.color = b.color;
   }
   return run;
+}
+
+const isClear = (f: Fill): boolean => f === "none" || f === "inherited";
+
+/**
+ * The fill cell (r, c) of a table draws: its own, else the last its style's bands give it, else the table's own or its
+ * style's behind the cells; "none" where the slide shows through. Null where the deck does not hold the style that
+ * would say.
+ */
+export function drawnFill(
+  deck: DeckModel,
+  table: NonNullable<PieceModel["table"]>,
+  r: number,
+  c: number,
+): Fill | null {
+  const own = table.rows[r]?.cells[c]?.fill ?? "inherited";
+  const style = deck.tableStyles.styles.get((table.style ?? "").toUpperCase());
+  if (own === "inherited" && style === undefined && table.style !== null) return null;
+  const given = bandsOf(table, r, c).flatMap((b) => style?.fills.get(b) ?? []).at(-1);
+  const top = own === "inherited" ? (given ?? own) : own;
+  return [top, table.fill, style?.back ?? "none"].find((f) => !isClear(f)) ?? "none";
 }
 
 function tableLevel(

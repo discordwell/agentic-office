@@ -190,8 +190,13 @@ export interface Crop {
   readonly b: number;
 }
 
+/** A shape's, a cell's or a table style's fill: a colour, what else is drawn, or "inherited" where it states none. */
+export type Fill = ColorValue | "none" | "picture" | "gradient" | "pattern" | "inherited";
+
 export interface TableCell {
   readonly text: TextBody;
+  /** a:tcPr's own fill. */
+  readonly fill: Fill;
   readonly gridSpan: number;
   readonly rowSpan: number;
   readonly hMerge: boolean;
@@ -246,6 +251,9 @@ export interface TableStyleModel {
   readonly id: string;
   readonly name: string;
   readonly bands: ReadonlyMap<TableBand, TableTextStyle>;
+  /** Each band's a:tcStyle fill, where it states one; and a:tblBg's, drawn behind the whole table. */
+  readonly fills: ReadonlyMap<TableBand, Fill>;
+  readonly back: Fill;
 }
 
 export interface PieceModel {
@@ -278,7 +286,7 @@ export interface PieceModel {
   readonly ownSites?: SiteForm;
   /** A drawn shape's own filled paths: a:custGeom's a:pathLst and the guides it names. */
   readonly ownPaths?: OutlineForm;
-  readonly fill: ColorValue | "none" | "picture" | "gradient" | "pattern" | "inherited";
+  readonly fill: Fill;
   /**
    * p:style: its a:fontRef's theme font and colour, which a free shape's text takes past its own run, paragraph and
    * list style, and its a:fillRef's colour, which a shape with no fill of its own draws when the reference names a
@@ -308,6 +316,8 @@ export interface PieceModel {
     readonly rows: readonly TableRow[];
     readonly style: string | null;
     readonly flags: TableFlags;
+    /** a:tblPr's own fill, drawn behind the cells. */
+    readonly fill: Fill;
   } | null;
   /**
    * a:stCxn and a:endCxn: the ids of the pieces it is glued to, and the connection site of each (idx); `heads`: whether

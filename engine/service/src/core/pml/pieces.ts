@@ -6,7 +6,7 @@ import type { Box, Emu, PartName } from "@agentic-office/types";
 import { childElements, localName, tagName } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { adjustsOf, ownFormsOf } from "./adjusts.ts";
-import { firstColor } from "./color.ts";
+import { fillIn, firstColor } from "./color.ts";
 import type { Crop, PieceModel, TextBody, Xfrm } from "./model.ts";
 import { readTable } from "./table.ts";
 import { linkOf, textBody } from "./text.ts";
@@ -114,18 +114,6 @@ function placeholderOf(t: XmlTokens, nvPr: number | undefined): PieceModel["plac
   if (ph === undefined) return null;
   const type = attr(t, ph, "type") ?? "obj";
   return { type: (PH_TYPES.has(type) ? type : "obj") as PhType, idx: int(attr(t, ph, "idx")) ?? 0 };
-}
-
-function fillOf(t: XmlTokens, spPr: number | undefined): PieceModel["fill"] {
-  if (spPr === undefined) return "inherited";
-  for (const c of childElements(t, spPr)) {
-    if (isEl(t, c, "noFill", A)) return "none";
-    if (isEl(t, c, "solidFill", A)) return firstColor(t, c) ?? "inherited";
-    if (isEl(t, c, "gradFill", A)) return "gradient";
-    if (isEl(t, c, "blipFill", A)) return "picture";
-    if (isEl(t, c, "pattFill", A)) return "pattern";
-  }
-  return "inherited";
 }
 
 function styleOf(t: XmlTokens, el: number): PieceModel["style"] {
@@ -403,7 +391,7 @@ function piece(
     geometry: geometryOf(t, b.spPr),
     ...adjustsOf(t, b.spPr),
     ...ownFormsOf(t, b.spPr),
-    fill: fillOf(t, b.spPr),
+    fill: fillIn(t, b.spPr),
     style: styleOf(t, el),
     outline: outlineOf(t, b.spPr, el),
     text: b.text,

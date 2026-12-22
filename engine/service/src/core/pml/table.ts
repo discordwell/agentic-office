@@ -1,10 +1,11 @@
 // A table piece's a:tbl (ECMA-376 Part 1) and ppt/tableStyles.xml's styles: the grid, the rows and their cells with
-// spans, merges, insets and anchor, the band flags, and each style's text look by band.
+// spans, merges, fills, insets and anchor, the band flags, and each style's text look and fill by band.
 import type { Emu, PartName } from "@agentic-office/types";
 import { childElements, localName, tagName, textContent } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
-import { firstColor } from "./color.ts";
+import { fillIn, firstColor } from "./color.ts";
 import type {
+  Fill,
   PieceModel,
   TableBand,
   TableCell,
@@ -45,6 +46,7 @@ function cell(t: XmlTokens, part: PartName, tc: number): TableCell {
       body === undefined
         ? { bodyPr: bodyProps(t, undefined), lstStyle: null, paragraphs: [], src }
         : textBody(t, part, body),
+    fill: fillIn(t, pr),
     gridSpan: int(attr(t, tc, "gridSpan")) ?? 1,
     rowSpan: int(attr(t, tc, "rowSpan")) ?? 1,
     hMerge: bool(attr(t, tc, "hMerge"), false),
@@ -85,6 +87,7 @@ export function readTable(
     rows,
     style: styleId === undefined ? null : textContent(t, styleId).trim() || null,
     flags,
+    fill: fillIn(t, pr),
   };
 }
 
@@ -109,6 +112,18 @@ function textStyle(t: XmlTokens, el: number): TableTextStyle {
   };
 }
 
+/**
+ * The fill of a band's a:tcStyle or a style's a:tblBg. A reference to the theme's first fill style draws its colour
+ * plain; one to a later style is read as a gradient, which those of nearly every theme are.
+ */
+function styleFill(t: XmlTokens, el: number): Fill {
+  const fill = kid(t, el, "fill", A);
+  const ref = kid(t, el, "fillRef", A);
+  if (fill !== undefined || ref === undefined) return fillIn(t, fill);
+  const idx = int(attr(t, ref, "idx")) ?? 0;
+  return idx === 0 ? "none" : idx === 1 ? (firstColor(t, ref) ?? "inherited") : "gradient";
+}
+
 /** The styles of ppt/tableStyles.xml by id, and its default style id. */
 export function readTableStyles(t: XmlTokens | null): {
   readonly styles: ReadonlyMap<string, TableStyleModel>;
@@ -119,12 +134,18 @@ export function readTableStyles(t: XmlTokens | null): {
   for (const s of kids(t, t.root, "tblStyle", A)) {
     const id = attr(t, s, "styleId") ?? "";
     const bands = new Map<TableBand, TableTextStyle>();
+    const fills = new Map<TableBand, Fill>();
     for (const b of childElements(t, s)) {
       const name = localName(tagName(t, b));
-      const tx = kid(t, b, "tcTxStyle", A);
-      if (BANDS.has(name) && tx !== undefined) bands.set(name as TableBand, textStyle(t, tx));
+      if (!BANDS.has(name)) continue;
+      const [tx, tc] = [kid(t, b, "tcTxStyle", A), kid(t, b, "tcStyle", A)];
+      if (tx !== undefined) bands.set(name as TableBand, textStyle(t, tx));
+      const fill = tc === undefined ? "inherited" : styleFill(t, tc);
+      if (fill !== "inherited") fills.set(name as TableBand, fill);
     }
-    styles.set(id.toUpperCase(), { id, name: attr(t, s, "styleName") ?? "", bands });
+    const bg = kid(t, s, "tblBg", A);
+    const back = bg === undefined ? "inherited" : styleFill(t, bg);
+    styles.set(id.toUpperCase(), { id, name: attr(t, s, "styleName") ?? "", bands, fills, back });
   }
   return { styles, def: attr(t, t.root, "def") ?? null };
 }

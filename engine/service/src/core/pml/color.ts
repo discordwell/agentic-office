@@ -5,7 +5,7 @@ import type { ColorRef, ColorValue } from "@agentic-office/contracts";
 import type { ThemeSlot } from "@agentic-office/types";
 import { childElements, localName, tagName } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
-import type { ColorMap } from "./model.ts";
+import type { ColorMap, Fill } from "./model.ts";
 import { PRESET_COLORS } from "./preset-colors.ts";
 import { A, attr, int, isEl } from "./xml.ts";
 
@@ -87,6 +87,19 @@ export function firstColor(t: XmlTokens, el: number): ColorValue | null {
     if (v !== null) return v;
   }
   return null;
+}
+
+/** The fill an element's children state: a shape's properties, a cell's, a table's or a table style's. */
+export function fillIn(t: XmlTokens, el: number | undefined): Fill {
+  if (el === undefined) return "inherited";
+  for (const c of childElements(t, el)) {
+    if (isEl(t, c, "noFill", A)) return "none";
+    if (isEl(t, c, "solidFill", A)) return firstColor(t, c) ?? "inherited";
+    if (isEl(t, c, "gradFill", A)) return "gradient";
+    if (isEl(t, c, "blipFill", A)) return "picture";
+    if (isEl(t, c, "pattFill", A)) return "pattern";
+  }
+  return "inherited";
 }
 
 export interface ColorContext {

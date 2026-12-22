@@ -23,8 +23,8 @@ export function faintPairs(deck: DeckModel, c: BehindCtx, colorsOf: (slide: numb
     if (sf === null || colors === null) return;
     const grounds = groundsOf(c, sf, colors);
     const worded: Worded[] = [];
-    for (const [p, path] of sf.all) {
-      for (const x of cellsIn(deck, sf, colors, c.xml, p, path).faint) out.add(`${x.ink.rgb} on ${x.fill}`);
+    for (const [at, [p, path]] of sf.all.entries()) {
+      for (const x of cellsIn(c, sf, colors, at).faint) out.add(`${x.ink.rgb} on ${x.on}`);
       const on = grounds.get(p)?.on;
       if (on === undefined || on.rgb === null || on.from !== null) continue;
       const inks = inksOf(deck, sf, { piece: path }, p.text);

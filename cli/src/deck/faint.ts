@@ -2,7 +2,7 @@
 // bold and over, and under 4.5 to 1 for smaller ones (WCAG 2). deck.md names the deck's in one line, by the kind of
 // piece and its colours, as they are the deck's own look; a piece has a ⚑ only where it sets its colours itself, and in
 // colours pieces of its kind did not have at ao open, so it is a save's. Words over a picture or a gradient are judged
-// on none. A table's are judged where a cell has a fill of its own (faint-cells.ts).
+// on none. A table's are judged by its cells (faint-cells.ts).
 import type { PieceView } from "@agentic-office/contracts";
 import type { FolderDeck, FolderPiece } from "@agentic-office/service/ao/deck";
 import { contrast } from "@agentic-office/service/core/checks";
@@ -49,12 +49,14 @@ export interface Faint {
   readonly cells?: FaintCells;
 }
 
-/** Cells of a table by their entry on its line, `row 2` or `{anchor}`, and the theme colour that reads on their fill. */
+/** Cells of a table by their entry on its line, `row 2` or `{anchor}`, and the theme colour that reads there. */
 export interface FaintCells {
   readonly entry: string;
   /** Each as an entry of its own, `{anchor}`. */
   readonly each: readonly string[];
   readonly slot: string;
+  /** They have no fill, and stand on what is behind the table. */
+  readonly bare: boolean;
 }
 
 /** The colours a body's words and fields are drawn in, over `behind` where that is known, each with whether every word in it is large. */
@@ -206,14 +208,14 @@ export function faintByTheme(base: DeckBase, disk: Layout): SlideSaid[] {
 
 const CELL_TEXT = "cell text ";
 
-/** The ⚑ of a table's cells whose words are hard to read on their fill, with the entries that mend them beside its own. */
+/** The ⚑ of a table's cells whose words are hard to read, with the entries that mend them beside its own. */
 function cellsFlag(p: FolderPiece, fs: readonly Faint[]): string {
   const made = fs.flatMap((f) => (f.cells === undefined ? [] : [{ ...f, cells: f.cells }]));
   const gone = new Set(made.flatMap((f) => [f.cells.entry, ...f.cells.each]));
   const had = p.facts.find((f) => f.startsWith(CELL_TEXT))?.slice(CELL_TEXT.length).split(", ") ?? [];
   const entries = [...had.filter((e) => !gone.has(/^(?:row \d+|\S+)/u.exec(e)?.[0] ?? "")), ...made.map((f) => `${f.cells.entry} ${f.cells.slot}`)];
   const each = made.map((f) => `${f.cells.entry} (${f.look.replace(/^table cells /u, "")}, ${f.ratio.toFixed(1)} to 1)`);
-  return `⚑ the words of ${each.join(", ")} are hard to read on their fill, where 3 to 1 is the least for words of 18 pt, or 14 pt bold, and over, and 4.5 to 1 for smaller ones: write \`${CELL_TEXT}${entries.join(", ")}\` in its line`;
+  return `⚑ the words of ${each.join(", ")} are hard to read on ${made.some((f) => f.cells.bare) ? "what is behind them" : "their fill"}, where 3 to 1 is the least for words of 18 pt, or 14 pt bold, and over, and 4.5 to 1 for smaller ones: write \`${CELL_TEXT}${entries.join(", ")}\` in its line`;
 }
 
 /**

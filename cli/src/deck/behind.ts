@@ -193,7 +193,7 @@ function isAt([, box, own]: Framed, x: number, y: number): boolean {
 type OnParts = Pick<SlideModel, "part" | "layout" | "master" | "showMasterShapes">;
 
 /** What slide `s` draws behind `area` under the piece at `at` of the slide's pieces in drawing order. */
-function under(
+export function under(
   c: BehindCtx,
   s: OnParts,
   all: readonly Framed[],
@@ -335,10 +335,26 @@ export type Ground = Pick<WordsOn, "own" | "on" | "under" | "filled">;
 const isDrawn = (r: ParagraphModel["runs"][number]): boolean =>
   r.kind === "field" || (r.kind === "text" && r.text.trim() !== "");
 
+const framedOn = (sf: SlideFit): Framed[] => sf.all.map(([p, , e]) => [p, e?.box ?? p.box, () => e?.drawn() ?? null]);
+
+/**
+ * What a slide draws behind an area of its piece at `at` of `sf.all`: the piece's own `fill` there, over what is below
+ * the piece where that shows.
+ */
+export function paintIn(c: BehindCtx, sf: SlideFit, colors: ColorContext): (at: number, area: Box, fill: ColorValue | null) => Paint {
+  const all = framedOn(sf);
+  return (at, area, fill) => {
+    const own: Paint | null = fill === null ? null : { rgb: drawColor(fill, colors).rgb, from: null, cover: coverOf(fill) };
+    if (own?.cover === 1) return own;
+    const below = under(c, sf.slide, all, at, area, colors);
+    return own === null ? below : seenOver(own, below);
+  };
+}
+
 /** The ground of each text piece of a slide that draws words or a field, members included. */
 export function groundsOf(c: BehindCtx, sf: SlideFit, colors: ColorContext): Map<PieceModel, Ground> {
   const out = new Map<PieceModel, Ground>();
-  const all: Framed[] = sf.all.map(([p, , e]) => [p, e?.box ?? p.box, () => e?.drawn() ?? null]);
+  const all = framedOn(sf);
   sf.all.forEach(([p, , e], at) => {
     if (p.hidden || p.kind === "group" || p.text === null || e === undefined) return;
     if (!p.text.paragraphs.some((x) => x.runs.some(isDrawn))) return;
@@ -348,41 +364,6 @@ export function groundsOf(c: BehindCtx, sf: SlideFit, colors: ColorContext): Map
     const filled = mine !== null && p.fill !== "inherited";
     out.set(p, { own: mine !== null, on: mine === null ? below : seenOver({ ...mine, here: filled }, below), under: below, filled });
   });
-  return out;
-}
-
-/** The plain colour the words of each placeholder of a layout are on, on a slide that draws nothing: no picture is read. */
-function onLayouts(c: BehindCtx): (readonly [string, string | null])[] {
-  const plain = { ...c, pixels: () => null };
-  return c.deck.masters.flatMap((m) =>
-    m.layouts.flatMap((l) => {
-      const slide = { part: l.part, layout: l.part, master: m.part, showMasterShapes: true };
-      const colors = { theme: m.theme.colors, map: l.clrMapOvr ?? m.clrMap };
-      return l.placeholders.map((p) => {
-        const box = p.box ?? matchPlaceholder(l, m, p).master?.box ?? null;
-        const fill = typeof p.fill === "object" ? drawColor(p.fill, colors).rgb : null;
-        return [p.name, fill ?? (box === null ? null : under(plain, slide, [], 0, box, colors).rgb)] as const;
-      });
-    }),
-  );
-}
-
-/**
- * The colours the words of the deck's placeholders are on with no fill set on the slide, by the placeholder's name: on
- * its slides and on its layouts.
- */
-export function groundsShown(
-  c: BehindCtx,
-  slides: Iterable<readonly [string | null, WordsOn | undefined]>,
-): Record<string, string[]> {
-  const out: Record<string, string[]> = {};
-  const add = (name: string | null, rgb: string | null): void => {
-    if (name === null || rgb === null) return;
-    const had = (out[name] ??= []);
-    if (!had.includes(rgb)) had.push(rgb);
-  };
-  for (const [name, w] of slides) add(name, w === undefined || w.filled ? null : w.on.rgb);
-  for (const [name, rgb] of onLayouts(c)) add(name, rgb);
   return out;
 }
 
