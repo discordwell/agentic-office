@@ -119,6 +119,12 @@ function standingUntrue(group: readonly Standing[]): Untrue {
   };
 }
 
+/**
+ * What to do about a sum that does not work out. No figure to write: which of them is wrong is not in the file, and one
+ * published so was changed to agree.
+ */
+const GIVEN = "Put right the one that is wrong, or, if these figures were given so, leave them and name this in your reply";
+
 const capital = (s: string): string => s.slice(0, 1).toUpperCase() + s.slice(1);
 
 function sumUntrue({ place, column, shows, adds, rows: [first, last] }: Unsummed): Untrue {
@@ -127,16 +133,13 @@ function sumUntrue({ place, column, shows, adds, rows: [first, last] }: Unsummed
   // Rows no reader can tell apart by their place are those right above the total.
   const rows = top === end ? "the rows above it" : `the rows from ${top} to ${end}`;
   const was = `was the sum of ${rows} and no longer is: they add up to ${adds}`;
-  const fix = `Write "${adds}" there, or put right the row that is wrong`;
-  const line = `"${shows}" in ${at} ${was}. ${fix}.`;
-  return { key: `sum ${place.id} ${shows}`, at, seen: `"${shows}" ${was}`, fix, rank: 1, line };
+  return { key: `sum ${place.id} ${shows}`, at, seen: `"${shows}" ${was}`, fix: GIVEN, rank: 1, line: `"${shows}" in ${at} ${was}. ${GIVEN}.` };
 }
 
 function madeUntrue({ place, at: from, column, shows, was, now, makes }: Unmade): Untrue {
   const at = where({ place, at: from, text: shows }, column);
   const seen = was === now ? `was ${was}, which makes ${makes}` : `was ${was}, and ${now} makes ${makes}`;
-  const fix = `Write "${makes}" there, or put right what it is worked out from`;
-  return { key: `made ${place.id} ${column ?? from}`, at, seen: `"${shows}" ${seen}`, fix, rank: 1, line: `"${shows}" in ${at} ${seen}. ${fix}.` };
+  return { key: `made ${place.id} ${column ?? from}`, at, seen: `"${shows}" ${seen}`, fix: GIVEN, rank: 1, line: `"${shows}" in ${at} ${seen}. ${GIVEN}.` };
 }
 
 const NAMED = 60;
@@ -172,10 +175,10 @@ function astrayUntrue(all: readonly Astray[]): Untrue[] {
   ];
 }
 
-function miscountedUntrue({ place, at, text, was, now, write }: Miscounted): Untrue {
+function miscountedUntrue({ place, at, text, was, now }: Miscounted): Untrue {
   const here = where({ place, at, text });
   const seen = `it counts ${was}, and there ${now === 1 ? "is" : "are"} ${now} since this work`;
-  const fix = `Write "${write}" there`;
+  const fix = "Make it agree, unless it counts something else";
   return { key: `count ${place.id} ${at}`, at: here, seen, fix, rank: 1, line: `${here}: ${seen}. ${fix}.` };
 }
 
@@ -260,8 +263,7 @@ const wrongOf = ({ sum, shows, makes }: Wrong): string => `${sum} makes ${makes}
 
 function wrongUntrue(place: Place, w: Wrong): Untrue {
   const [at, seen] = [where({ place, at: w.at, text: w.sum }), wrongOf(w)];
-  const fix = `Write "${w.makes}" there, or put right its figures, and what goes on from it`;
-  return { key: `sum printed ${place.id} ${w.sum} ${w.shows}`, at, seen, fix, rank: 1, line: `${at}: ${seen}. ${fix}.` };
+  return { key: `sum printed ${place.id} ${w.sum} ${w.shows}`, at, seen, fix: GIVEN, rank: 1, line: `${at}: ${seen}. ${GIVEN}.` };
 }
 
 /** Each printed sum that does not work out in a place the work wrote or changed, and that it did not hold before. */

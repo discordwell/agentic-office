@@ -138,7 +138,7 @@ describe("a value a save changed in some places and left in others", () => {
       table("Item | Loads | Cost", "Clay | 3 | £310.50", "Lime | 1 | £120.00", "Carriage | | £45.00", "Total | | £475.50"),
     );
     expect(await left(file, put("£120.00", "£150.00"))).toEqual([
-      '"£475.50" in body.md line 6 ("Total | £475.50") was the sum of the rows from body.md line 3 to body.md line 5 and no longer is: they add up to £505.50. Write "£505.50" there, or put right the row that is wrong.',
+      '"£475.50" in body.md line 6 ("Total | £475.50") was the sum of the rows from body.md line 3 to body.md line 5 and no longer is: they add up to £505.50. Put right the one that is wrong, or, if these figures were given so, leave them and name this in your reply.',
     ]);
   });
 });

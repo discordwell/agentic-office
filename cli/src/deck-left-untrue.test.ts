@@ -138,7 +138,7 @@ describe("a sum a slide prints that does not work out", () => {
     );
     const lines = await left(file);
     expect(lines.filter((l) => l.includes(" makes "))).toEqual([expect.stringMatching(wrong)]);
-    expect(lines[0]).toMatch(/Write "0\.0008" there, or put right its figures, and what goes on from it\.$/u);
+    expect(lines[0]).toMatch(/Put right the one that is wrong, or, if these figures were given so, leave them and name this in your reply\.$/u);
     expect((await ao("close", file)).text).toContain("0.8 ÷ 1,000 makes 0.0008, not 0.008");
     await ao("close", file);
     const opened = await ao("open", file);

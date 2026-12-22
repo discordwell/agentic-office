@@ -105,8 +105,8 @@ describe("words that quote a workbook's figure", () => {
 describe("a figure someone worked out and typed", () => {
   it("is named where its row and its column no longer give it, with what they make now", async () => {
     expect(await left(boats(), "sheets/Boats.md", "| 12 | $140 |", "| 14 | $140 |")).toEqual([
-      '"$1,680" in Boats!D2 ("Wherry | 14 | $140 | $1,680") was 12 times $140, and 14 times $140 makes $1,960. Write "$1,960" there, or put right what it is worked out from.',
-      '"40" in Boats!B5 ("Total | 40 | $4,780") was the sum of the rows from Boats!B2 to Boats!B4 and no longer is: they add up to 42. Write "42" there, or put right the row that is wrong.',
+      '"$1,680" in Boats!D2 ("Wherry | 14 | $140 | $1,680") was 12 times $140, and 14 times $140 makes $1,960. Put right the one that is wrong, or, if these figures were given so, leave them and name this in your reply.',
+      '"40" in Boats!B5 ("Total | 40 | $4,780") was the sum of the rows from Boats!B2 to Boats!B4 and no longer is: they add up to 42. Put right the one that is wrong, or, if these figures were given so, leave them and name this in your reply.',
     ]);
   });
 

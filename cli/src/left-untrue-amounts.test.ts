@@ -29,7 +29,7 @@ describe("an amount worked out from two others", () => {
   it("is named in the row whose hours a save changed, before the sum it goes into", async () => {
     const [first, ...more] = await left(bill(), put("| 30 |", "| 36 |"));
     expect(first).toBe(
-      '"£960.00" in body.md line 5 ("Caulking | 36 | £32.00 | £960.00") was 30 times £32.00, and 36 times £32.00 makes £1,152.00. Write "£1,152.00" there, or put right what it is worked out from.',
+      '"£960.00" in body.md line 5 ("Caulking | 36 | £32.00 | £960.00") was 30 times £32.00, and 36 times £32.00 makes £1,152.00. Put right the one that is wrong, or, if these figures were given so, leave them and name this in your reply.',
     );
     expect(more).toEqual([]);
   });
@@ -37,7 +37,7 @@ describe("an amount worked out from two others", () => {
   it("is named in the tax line once its base is another", async () => {
     const lines = await left(bill(), put("| 9 |", "| 10 |"), put("£252.00", "£280.00"), put("£1,632.00", "£1,660.00"));
     expect(lines).toEqual([
-      '"£326.40" in body.md line 8 ("VAT 20% | £326.40") was 20% of £1,632.00, and 20% of £1,660.00 makes £332.00. Write "£332.00" there, or put right what it is worked out from.',
+      '"£326.40" in body.md line 8 ("VAT 20% | £326.40") was 20% of £1,632.00, and 20% of £1,660.00 makes £332.00. Put right the one that is wrong, or, if these figures were given so, leave them and name this in your reply.',
       expect.stringMatching(/^"£1,958.40" in body.md line 9 .* they add up to £1,986.40\./u),
     ]);
   });
@@ -51,7 +51,7 @@ describe("an amount worked out from two others", () => {
 
   it("is named in a sentence that works it out", async () => {
     expect(await left(bill("Fifteen boards: 15 pieces at £24 come to £360."), put("15 pieces", "18 pieces"))).toEqual([
-      '"£360" in body.md line 10 ("Fifteen boards: 18 pieces at £24 come to £360.") was 15 times £24, and 18 times £24 makes £432. Write "£432" there, or put right what it is worked out from.',
+      '"£360" in body.md line 10 ("Fifteen boards: 18 pieces at £24 come to £360.") was 15 times £24, and 18 times £24 makes £432. Put right the one that is wrong, or, if these figures were given so, leave them and name this in your reply.',
     ]);
   });
 });
@@ -88,7 +88,7 @@ describe("a sum a Word file prints that does not work out", () => {
     );
     expect(await left(file(), put("Turf is", "Turf comes to"))).toEqual([]);
     expect(await left(file(), put("£35 = £402", "£36 = £423"))).toEqual([
-      'body.md line 1 ("Peat: 12 loads × £36 = £423"): 12 loads × £36 makes £432, not £423. Write "£432" there, or put right its figures, and what goes on from it.',
+      'body.md line 1 ("Peat: 12 loads × £36 = £423"): 12 loads × £36 makes £432, not £423. Put right the one that is wrong, or, if these figures were given so, leave them and name this in your reply.',
     ]);
   });
 });

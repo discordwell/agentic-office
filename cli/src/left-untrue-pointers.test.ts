@@ -44,7 +44,7 @@ describe("a typed reference", () => {
     );
     expect(await left(file, inserted("Lock the gate", "- Oil the hinge."))).toEqual([
       'Typed references in body.md line 3 ("Lock the gate (see rule 4).") and body.md line 7 ("Rules 1 to 3 hold in winter. Rule 1…"): the numbers they name stand for other items now. Write "rule 5" and "Rules 1 to 4" there, in that order.',
-      'body.md line 1 ("These four rules bind every keeper."): it counts 4, and there are 5 since this work. Write "five" there.',
+      'body.md line 1 ("These four rules bind every keeper."): it counts 4, and there are 5 since this work. Make it agree, unless it counts something else.',
     ]);
   });
 
@@ -83,7 +83,7 @@ describe("a number that counts a list or a table", () => {
       ].join(""),
     );
     expect(await left(file, inserted("| Elm |", "| West | Fir |"))).toEqual([
-      'body.md line 1 ("All three sites open at eight. Three keepers share them."): it counts 3, and there are 4 since this work. Write "four" there.',
+      'body.md line 1 ("All three sites open at eight. Three keepers share them."): it counts 3, and there are 4 since this work. Make it agree, unless it counts something else.',
     ]);
   });
 

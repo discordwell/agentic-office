@@ -59,7 +59,7 @@ describe("printed words a save of a PDF left as they were", () => {
   });
 
   it("are named where a total is no longer the sum of its rows", async () => {
-    expect(await left([["Rope | 85", "Rope | 95"]], "02")).toEqual([expect.stringMatching(/545.* no longer is: they add up to 555\. Write "555" there/u)]);
+    expect(await left([["Rope | 85", "Rope | 95"]], "02")).toEqual([expect.stringMatching(/545.* no longer is: they add up to 555\. Put right the one that is wrong/u)]);
   });
 
   it("are named where a day is another in most of its places", async () => {

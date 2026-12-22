@@ -160,7 +160,7 @@ describe("ao check on a Word file against the file as it was", () => {
   it("tells of a total by the rows above it", async () => {
     const plan = (roof: string): string => wordFile("Roof.docx", table(["Part", "Cost"], ["Scaffold", "9,600"], ["Roof", roof], ["Total", "67,600"]));
     expect(await findings(plan("61,400"), plan("58,000"))).toContain(
-      `- a table's row ("Total | 67,600"): "67,600" was the sum of the rows above it and no longer is: they add up to 71,000. Write "71,000" there, or put right the row that is wrong.`,
+      `- a table's row ("Total | 67,600"): "67,600" was the sum of the rows above it and no longer is: they add up to 71,000. Put right the one that is wrong, or, if these figures were given so, leave them and name this in your reply.`,
     );
   });
 

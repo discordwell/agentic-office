@@ -43,14 +43,6 @@ const valueOf = (n: string): number => {
   return at === undefined ? 0 : at + 2;
 };
 
-/** `count` as the number `form` is written, in its language and its case. */
-function written(count: number, form: string): string {
-  if (/^\d/u.test(form)) return String(count);
-  const word = NUMBERS.find((l) => l.includes(form.toLowerCase()))?.[count - 2];
-  if (word === undefined) return String(count);
-  return form[0] === form[0]?.toUpperCase() ? `${word[0]?.toUpperCase() ?? ""}${word.slice(1)}` : word;
-}
-
 interface Run {
   /** The items or the rows it counts. */
   readonly ids: readonly string[];
@@ -103,7 +95,6 @@ export interface Miscounted {
   readonly text: string;
   readonly was: number;
   readonly now: number;
-  readonly write: string;
 }
 
 interface Count {
@@ -160,7 +151,7 @@ export function miscountedIn(before: readonly Place[], after: readonly Place[]):
       return countsIn(p).flatMap((c): Miscounted[] => {
         const same = old.includes(`${c.n} ${c.of.join(" ")}`);
         if (!same || valueOf(c.n) !== run.ids.length || !speaksOf(c, p, run)) return [];
-        return [{ place: p, at: c.at, text: c.n, was: run.ids.length, now: now.ids.length, write: written(now.ids.length, c.n) }];
+        return [{ place: p, at: c.at, text: c.n, was: run.ids.length, now: now.ids.length }];
       });
     });
   });
