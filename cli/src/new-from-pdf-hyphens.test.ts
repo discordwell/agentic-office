@@ -76,3 +76,23 @@ it("makes a word parted at a line's end whole, and keeps the hyphen that is the 
   expect(made.text).toContain('for you to check: page 1 "larger", "well-lit" and "day-to-day".');
   expect(made.text).not.toContain("Lost:");
 }, MS);
+
+it("counts no half of a word as lost where another word of the page starts as it does", async () => {
+  const pdf = written(
+    "charts.pdf",
+    drawnPdf([
+      paragraph(90, [
+        "The old charts give the depth in feet, and to con-",
+        "vert them the office has a table. The conver-",
+        "sion is right to the inch.",
+      ]),
+    ]),
+  );
+  const docx = pdf.replace(/\.pdf$/u, ".docx");
+  const made = await runAo(["new", docx, "--from", pdf], { PATH: "" });
+  expect(made.text).not.toContain("Lost:");
+  expect(made.exit).toBe(0);
+  expect(paragraphs(docx)).toEqual([
+    "The old charts give the depth in feet, and to con|vert them the office has a table. The conver|sion is right to the inch.",
+  ]);
+}, MS);

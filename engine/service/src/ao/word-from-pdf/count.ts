@@ -172,6 +172,20 @@ function lostPlaces(printed: readonly OnPage[], file: readonly string[], lost: r
   ).sort((a, b) => a - b);
 }
 
+/** The PDF's words, the two halves of one that a line's end parts at a hyphen as the one word `body` has, its hyphen there or not. */
+function halvesJoined(printed: readonly OnPage[], body: readonly string[]): OnPage[] {
+  const has = new Set(body);
+  const out: OnPage[] = [];
+  for (let k = 0; k < printed.length; k++) {
+    const p = printed[k] as OnPage;
+    const next = /[\p{L}\p{N}]-$/u.test(p.text) ? printed[k + 1] : undefined;
+    const whole = next === undefined ? undefined : [p.text + next.text, p.text.slice(0, -1) + next.text].find((w) => has.has(w));
+    out.push(whole === undefined ? p : { page: p.page, text: whole });
+    if (whole !== undefined) k++;
+  }
+  return out;
+}
+
 /**
  * The PDF's words that are neither in the Word file nor named in the receipt, or that blanks part there, by page, in the
  * order it draws them.
@@ -184,10 +198,11 @@ export function lostWords(count: Count, file: Uint8Array, numbers: readonly stri
   const named = new Map<number, string[]>();
   for (const n of [...count.named, ...headed]) named.set(n.page, [...(named.get(n.page) ?? []), ...wordsIn(n.text)]);
   const pages = [...new Set(printed.map((p) => p.page))];
-  const asked = pages.flatMap((page) => {
+  const left = pages.flatMap((page) => {
     const words = printed.filter((p) => p.page === page).map((p) => p.text);
     return without(words, named.get(page) ?? []).map((text) => ({ page, text }));
   });
+  const asked = halvesJoined(left, inFile.body);
   const words = asked.map((p) => p.text);
   const held = [...inFile.body, ...[...count.bullets, ...numbers].flatMap(wordsIn)];
   const missing = without(words, held);
