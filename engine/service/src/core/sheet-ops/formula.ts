@@ -139,7 +139,8 @@ function refusedToken(
     if (lacked !== null) {
       const names = k.target.kind === "structured" ? [] : model.names.map((d) => d.name);
       const nearest = byNearness(lacked, [...names, ...tablesOf(model)]).slice(0, 3);
-      return { code: "name_unknown", at, name: lacked, nearest };
+      const table = k.target.kind === "structured" ? ({ table: true } as const) : {};
+      return { code: "name_unknown", at, name: lacked, nearest, ...table };
     }
     const part = ofTable(k);
     if (part !== null) return part;

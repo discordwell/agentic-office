@@ -108,6 +108,8 @@ export type SheetRefusal =
       readonly at: string;
       readonly name: string;
       readonly nearest: readonly string[];
+      /** The formula reads a column of it, so it can only be a table. */
+      readonly table?: true | undefined;
     }
   | { readonly code: "formula_unparsed"; readonly op: number; readonly cells: readonly string[] }
   | {
@@ -272,7 +274,13 @@ const OPTIONS = [
     ),
   }),
   z.strictObject({ code: z.literal("function_unknown"), at, name: z.string(), nearest: names }),
-  z.strictObject({ code: z.literal("name_unknown"), at, name: z.string(), nearest: names }),
+  z.strictObject({
+    code: z.literal("name_unknown"),
+    at,
+    name: z.string(),
+    nearest: names,
+    table: z.literal(true).optional(),
+  }),
   z.strictObject({ code: z.literal("formula_unparsed"), op, cells: names }),
   z.strictObject({
     code: z.literal("read_only_cell"),

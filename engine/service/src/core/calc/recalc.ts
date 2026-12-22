@@ -29,6 +29,11 @@ export interface BatchInput {
   readonly set: readonly CellAt[];
   /** Every formula a shift or a sheet rename rewrote. */
   readonly rewritten: readonly CellAt[];
+  /**
+   * Those of them that name a table or a column the draft before did not have: what the open check made of them, and of
+   * every formula that reads them, was made without it, and says nothing now.
+   */
+  readonly named?: readonly CellAt[];
   /** The open check's trust of a formula cell at its address in this draft; undefined for a formula it did not see. */
   readonly trustAt: (at: CellAt) => Trust | undefined;
   /** The person's file set fullCalcOnLoad: the writer never clears it. */
@@ -94,6 +99,8 @@ interface Context {
   readonly outcome: Extract<CalcOutcome, { ok: true }>;
   readonly circular: ReadonlySet<string>;
   readonly own: ReadonlySet<string>;
+  /** `named` and what reads them. */
+  readonly anew: ReadonlySet<string>;
 }
 
 function fromEngine(x: Context, c: CellModel, volatile: boolean): ValueDecision | "keep" {
@@ -113,7 +120,8 @@ function fromEngine(x: Context, c: CellModel, volatile: boolean): ValueDecision 
 
 function formulaDecision(x: Context, c: CellModel): ValueDecision | "keep" {
   const facts = formulaFacts(c, x.book);
-  const opened = x.own.has(keyOf(c.at)) ? undefined : x.input.trustAt(c.at);
+  const key = keyOf(c.at);
+  const opened = x.own.has(key) || x.anew.has(key) ? undefined : x.input.trustAt(c.at);
   // The values it reads now say anew whether it is left for Excel.
   const base = opened === "left_for_excel" ? undefined : opened;
   if (base === undefined) {
@@ -298,6 +306,7 @@ export async function recalculate(input: BatchInput): Promise<BatchRecalc> {
     outcome,
     circular: new Set(outcome.circular),
     own: new Set(input.set.map(keyOf)),
+    anew: new Set(graph.closure(input.named ?? []).map(keyOf)),
   };
   const out = decideAll(x, affected);
   spread(x, graph, affected, out);

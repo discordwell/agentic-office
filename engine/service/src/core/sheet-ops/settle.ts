@@ -54,19 +54,24 @@ function engineWrites(
   return out;
 }
 
-/** `rewritten`: every formula a shift rewrote, which core/refs' line operations pass. */
+/**
+ * `rewritten`: every formula a shift rewrote, which core/refs' line operations pass. `named`: those that name a table or
+ * a column there was none of before the batch.
+ */
 export async function settle(
   ctx: SheetOpsContext,
   before: SheetDraft,
   after: SheetDraft,
   writes: readonly CellWrite[],
   rewritten: readonly CellAt[] = [],
+  named: readonly CellAt[] = [],
 ): Promise<Settled | RefusalReason> {
   const recalc = await recalculate({
     doc: after.doc,
     model: after.model,
     set: writes.filter((w) => w.content !== undefined).map((w) => w.at),
-    rewritten,
+    rewritten: [...rewritten, ...named],
+    named,
     trustAt: ctx.trustAt,
     baseFlag: ctx.baseFlag,
     calculator: ctx.calculator,

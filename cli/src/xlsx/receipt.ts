@@ -151,6 +151,17 @@ const REASONS = 6;
 const some = (ats: readonly string[]): string =>
   `${ats.slice(0, 4).join(", ")}${ats.length > 4 ? ` and ${ats.length - 4} more` : ""}`;
 
+/** The words for a formula that names a table or a column the workbook lacks (core/calc/features.ts), and the table. */
+const LACKED = /: the workbook has no table (.+) yet$|: the table .+ has no column .+ yet$/u;
+
+/** Why cells hold no value, and who gives them one: Excel when it opens the file, or the line that makes their table. */
+function noValue(reason: string): string {
+  const lacked = LACKED.exec(reason);
+  if (lacked === null) return `left for Excel to work out when it opens the file: ${reason}`;
+  const makes = lacked[1] === undefined ? "" : `: \`table ${lacked[1]}\` on the look line of its range in format.md makes it`;
+  return `no value in ${reason}${makes}`;
+}
+
 /**
  * The cells of `facts.why` that still hold no value after the save, with why, grouped by reason: "A19: it uses …".
  * The cells that only read one of those are one group, however many cells they read, unless all read the same one.
@@ -216,7 +227,12 @@ function storedLine(x: ReceiptInput, written: readonly SheetEdit[], facts: Facts
   if (facts.notRun.length > 0 || !(changed || written.some(formula))) return null;
   const { count, of, areas } = unvalued(x.after);
   if (of === count) return null;
-  const left = count === 0 ? "" : `; ${some(areas)} ${count === 1 ? "is" : "are"} left for Excel to work out when it opens the file, as before`;
+  const lacking = [...facts.why.values()].filter((why) => LACKED.test(`: ${why}`)).length;
+  const how =
+    lacking >= count
+      ? `${count === 1 ? "holds" : "hold"} none yet`
+      : `${count === 1 ? "is" : "are"} left for Excel to work out when it opens the file`;
+  const left = count === 0 ? "" : `; ${some(areas)} ${how}, as before`;
   return `Every formula ${REACHED} ${WORKED_OUT}${left}.`;
 }
 
@@ -265,7 +281,7 @@ function sections(x: ReceiptInput, facts: Facts, none: string | null, values: st
         ...offListLines(x.after, edits, nowNamed(x.before, x.after)),
         ...typedSaid(x.after, edits, nowNamed(x.before, x.after)),
         ...facts.other,
-        ...left.map((l) => `left for Excel to work out when it opens the file: ${l}`),
+        ...left.map(noValue),
       ].map((o) => inLooks(o, x.after)),
     ),
   ];

@@ -1,6 +1,7 @@
 // What a formula's text says about whether the engine can be trusted with it: a reference into another workbook,
 // something the engine lacks, or a feature where the engine and Excel disagree. The same rules judge a formula at
 // open and a formula the agent writes later.
+import { headingOf } from "../refs/parts/headings.ts";
 import { FUNCTION_CATALOG, type RiskyFeature } from "@agentic-office/contracts";
 import type { SheetKey } from "@agentic-office/types";
 import { soleToken } from "../formula/calls.ts";
@@ -165,6 +166,21 @@ export function deepFormula(stored: string): boolean {
   return t.ok && tooDeep(t.tokens);
 }
 
+/** A table a formula names that the workbook lacks, or a column its table does; null when it has them all. */
+function noTable(f: FormulaInfo, model: WorkbookModel): string | null {
+  for (const r of f.refs) {
+    if (r.kind !== "structured" || r.table === null) continue;
+    const name = r.table.toLowerCase();
+    const table = model.sheets.flatMap((s) => s.tables).find((t) => t.name.toLowerCase() === name);
+    if (table === undefined) return `the workbook has no table ${r.table} yet`;
+    const has = (column: string | null): boolean =>
+      column === null || table.columns.some((c) => headingOf(c.name).toLowerCase() === column.toLowerCase());
+    const lacked = [r.column, r.toColumn].find((c) => !has(c));
+    if (lacked != null) return `the table ${table.name} has no column ${lacked} yet`;
+  }
+  return null;
+}
+
 function lacksOf(f: FormulaInfo, model: WorkbookModel): string | null {
   if (f.storage === "data_table") return "IronCalc computes no data table";
   if (f.stored === "") return "the formula's text could not be read";
@@ -324,7 +340,7 @@ function leftBy(f: FormulaInfo, c: CellModel, book: BookFacts): Pick<FormulaFact
   const external = isExternal(f, c, book);
   const lacks = external ? null : lacksOf(f, book.model);
   const risky = external || lacks !== null ? null : riskyOf(f, book.model);
-  return { external, lacks, risky };
+  return { external, lacks: external || risky !== null ? lacks : (lacks ?? noTable(f, book.model)), risky };
 }
 
 /** Formulas of several values, each of which may take another branch. */

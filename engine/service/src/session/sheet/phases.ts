@@ -20,6 +20,7 @@ import type {
 import { signerOf } from "../../core/comments/look.ts";
 import { rewrittenCells } from "../../core/refs/apply.ts";
 import { oneFormula } from "../../core/refs/one-formula.ts";
+import { tableReaders } from "../../core/refs/parts/headings.ts";
 import { blocksOf, phase4, phase5, type LineOpsOutcome } from "../../core/refs/phases.ts";
 import { cellBefore, cellThrough, planLines, type LineOp } from "../../core/refs/plan.ts";
 import type { HolderChange } from "../../core/refs/types.ts";
@@ -264,19 +265,17 @@ async function settled(
   const circular = circularRefusal(book.model, formulas);
   if (circular !== null) return refused(circular, null);
   const re = lines === null ? { all: [], grown: [] } : rewrittenCells(lines.p4.done);
+  // Tables first: a formula over a new table's column is worked out with the table there, and so is one the file held
+  // before there was such a table.
+  const tabled = tablesFirst(book, ph.formats, changes, formulas);
+  if ("reason" in tabled) return refused(tabled.reason, tabled.index);
+  const named = [...headings.seeds, ...tabled.declared.flatMap((t) => tableReaders(tabled.book.model, t.name))];
   const trustAt = (at: CellAt) => {
     const was = cellBefore(at, changes);
     return was === null ? undefined : ctx.trustAt(was);
   };
-  // Tables first: a formula over a new table's column is worked out with the table there.
-  const tabled = tablesFirst(book, ph.formats, changes, formulas);
-  if ("reason" in tabled) return refused(tabled.reason, tabled.index);
-  const s = await settle({ ...ctx, trustAt }, draft, tabled.book, writes, [
-    ...re.all,
-    ...headings.seeds,
-    ...joins.seeds,
-    ...tabs.seeds,
-  ]);
+  const reached = [...re.all, ...joins.seeds, ...tabs.seeds];
+  const s = await settle({ ...ctx, trustAt }, draft, tabled.book, writes, reached, named);
   if ("code" in s) return refused(s, null);
   // Each new formula's number format, once the cells it reads hold their values and before widths are fitted to it.
   const formed = ctx.wholeSave === true ? formsPhase(draft, s.next, formulas, ph.formats, changes) : null;

@@ -98,7 +98,9 @@ const WORDS: { readonly [K in RefusalReason["code"]]?: (r: Of<K>) => string } = 
   function_unknown: (r) =>
     `Excel has no function ${r.name}${r.nearest.length === 0 ? "" : `: did you mean ${r.nearest.join(", ")}`}`,
   name_unknown: (r) =>
-    `the workbook has no table or name ${r.name}${r.nearest.length === 0 ? "" : `: did you mean ${r.nearest.join(", ")}`}; names.md lists them`,
+    r.table === true && r.nearest.length === 0
+      ? `the workbook has no table or name ${r.name} yet: \`table ${r.name}\` on the look line of its range in format.md makes one, in the same save too`
+      : `the workbook has no table or name ${r.name}${r.nearest.length === 0 ? "" : `: did you mean ${r.nearest.join(", ")}`}; names.md lists them`,
   in_merged_cell: (r) =>
     `${underMerge(r.range, r.merge, r.topLeft)}: write it in ${r.topLeft}, or in a cell outside them`,
   read_only_cell: (r) =>
