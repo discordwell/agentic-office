@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { plural } from "@agentic-office/contracts/view";
 import type { Finding } from "@agentic-office/service/ao/check";
+import { brought } from "@agentic-office/host/door";
 import { pathsOf } from "@agentic-office/host/state";
 import type { Limit } from "../limit.ts";
 import type { Said } from "../verbs.ts";
@@ -55,6 +56,7 @@ export function answerOf(name: string, against: string | null, kind: FileKind, d
 /** `told`: called with each part as it ends. */
 export async function aoCheck(file: string, { against, values }: CheckAsk, env: NodeJS.ProcessEnv, limit: Limit, told: (done: Done) => void = () => undefined): Promise<Said> {
   const p = pathsOf(file);
+  if (against !== null) await brought([pathsOf(against).file]);
   for (const path of [p.file, ...(against === null ? [] : [against])]) if (!existsSync(path)) return said(2, `ao: no file ${path}`);
   const kind = kindOf(p.name);
   if (kind === null) return said(2, `ao check: ${file} is no Word file, workbook, deck or PDF`);

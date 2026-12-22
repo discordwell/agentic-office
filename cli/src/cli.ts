@@ -8,7 +8,7 @@ import { parseArgs } from "node:util";
 import type { AoFormat } from "@agentic-office/runtime/ao";
 import { isAnswer } from "./answered.ts";
 import { findWords } from "./find.ts";
-import { pagesFlag } from "./from-arg.ts";
+import { pagesFlag, splitFrom } from "./from-arg.ts";
 import { deckLook } from "./deck/look.ts";
 import { deckLookAt } from "./deck/look-at.ts";
 import { deckNear } from "./deck/near.ts";
@@ -16,7 +16,7 @@ import { deckNew } from "./deck/new.ts";
 import { deckUndo } from "./deck/undo.ts";
 import { deckClose, deckOpen, deckSave } from "./deck/verbs.ts";
 import { endedCall, marked } from "./ended.ts";
-import { pulled } from "@agentic-office/host/door";
+import { brought } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
 import { guideAsked } from "./guide-asked.ts";
 import { LIMIT_VAR, limitOf, type Limit } from "./limit.ts";
@@ -332,8 +332,7 @@ async function onStore(
   if (WORKS.has(verb)) noteSession(abs, env);
   const ended = await endedCall(abs);
   try {
-    await aoHost().ready([abs]);
-    await pulled(abs);
+    await brought([abs]);
     noteRead(p);
     said =
       verb === "save"
@@ -348,6 +347,12 @@ async function onStore(
   const ms = Math.round(performance.now() - start);
   await aoHost().done({ verb, format: formatOf(file), exit: said.exit, ms });
   return ended === null ? said : above([ended, ""], said);
+}
+
+/** The file a --from names, brought: one named as the whole of it is, or the one before its words ("talk.pptx · 3 slides a page"). */
+async function broughtFrom(from: string): Promise<void> {
+  await brought([pathsOf(from).file]);
+  await brought([pathsOf(splitFrom(from).path).file]);
 }
 
 /**
@@ -366,6 +371,8 @@ export async function newIn(
   await aoHost().ready([abs]);
   if (aoHost().store(abs) !== null)
     return { exit: 2, text: `ao: ${file} is there already: ao open opens it` };
+  if (like !== null) await brought([pathsOf(like).file]);
+  for (const f of from) await broughtFrom(f);
   // A folder of the host's store may have no copy on disk yet: ao pulls files, not folders.
   mkdirSync(dirname(abs), { recursive: true });
   const made =

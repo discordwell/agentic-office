@@ -107,8 +107,17 @@ const storedOf = (path: string): Map<VersionId, VersionId> => {
   return known;
 };
 
+/**
+ * The files a command names, each on disk as its store has it now, before a verb looks for it: the host learns the
+ * absolute paths, and each working copy is brought to its store's head.
+ */
+export async function brought(paths: readonly string[]): Promise<void> {
+  await aoHost().ready(paths);
+  for (const path of paths) await pulled(path);
+}
+
 /** Brings the working copy at `path` to its store's head; nothing for a file that is its own head. */
-export async function pulled(path: string): Promise<void> {
+async function pulled(path: string): Promise<void> {
   const link = aoHost().store(path);
   if (link === null) return;
   const head = await link.head();

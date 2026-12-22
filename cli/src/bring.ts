@@ -13,6 +13,7 @@ import {
   savePackage,
   type CopyFile,
 } from "@agentic-office/service/core";
+import { brought } from "@agentic-office/host/door";
 import { AO_AUTHOR, asking, openTurn } from "@agentic-office/host/session";
 import { dateNow } from "@agentic-office/host/sidecar";
 import { pathsOf, readHost } from "@agentic-office/host/state";
@@ -75,6 +76,7 @@ export async function aoBring(
   author: string | null = null,
   env: NodeJS.ProcessEnv = {},
 ): Promise<Said> {
+  await brought(copies.map((c) => pathsOf(c).file));
   const why = refused(file, copies);
   if (why !== null) return said(2, why);
   if (isPdf(file)) return pdfBring(file, copies, only, author, env);

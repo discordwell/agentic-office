@@ -277,8 +277,8 @@ async function closeFile(
   return said(await aoClose(path, discard, env));
 }
 
-function findIn(args: Readonly<Record<string, unknown>>): McpAnswer {
+async function findIn(args: Readonly<Record<string, unknown>>): Promise<McpAnswer> {
   const find = taken("find", FindInput, args);
   if ("refused" in find) return answer(find.refused);
-  return said(findWords(find.data.path, find.data.words));
+  return said(await findWords(find.data.path, find.data.words));
 }
