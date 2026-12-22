@@ -53,6 +53,7 @@ export type PdfiumJob =
       readonly longSidePx: number;
       readonly clip: Rect | null;
       readonly withForms: boolean;
+      readonly bare: boolean;
     }
   | { readonly kind: "close"; readonly id: number }
   /** The names of the functions the WebAssembly build exports, for pdfium_calls. */

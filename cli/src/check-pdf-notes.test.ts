@@ -12,13 +12,13 @@ const DAY = words(72, 100, "The mooring is free from 4 May 2027.");
 const FEE = words(72, 130, "The fee is 85 pounds a season.");
 const FONT = "<< /Type /Font /Sub#74ype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
 
-/** One page of two lines, with an annotation, or a field of a form, as object 6 and the look it has as object 7. */
-function page(annot = "", look = "", field = false): Uint8Array {
+/** One page of two lines, and what is drawn over them, with an annotation, or a field of a form, as object 6 and the look it has as object 7. */
+function page(annot = "", look = "", field = false, over = ""): Uint8Array {
   return pdfBytes([
     `<< /Type /Catalog /Pages 2 0 R${field ? " /AcroForm << /Fields [6 0 R] /DR << /Font << /F 5 0 R >> >> >>" : ""} >>`,
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
     `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F 5 0 R >> >> /Annots [${annot === "" ? "" : "6 0 R"}] >>`,
-    stream("", `${DAY}\n${FEE}`),
+    stream("", `${DAY}\n${FEE}\n${over}`),
     FONT,
     ...(annot === "" ? [] : [annot]),
     ...(look === "" ? [] : [stream("/Type /XObject /Sub#74ype /Form /BBox [0 0 230 20] /Resources << /Font << /F 5 0 R >> /ExtGState << /Half << /ca 0.5 >> >> >>", look)]),
@@ -52,6 +52,13 @@ describe("ao check on text boxes and fields a script sets on a PDF's page", () =
     expect(await findings(page(box(656, true), PAID))).toEqual([expect.stringContaining('"Paid in April" is printed over "The fee is')]);
     expect(await findings(page(field(656), "/Tx BMC BT /F 10 Tf 2 6 Td (90 pounds) Tj ET EMC", true))).toEqual([expect.stringContaining('"90 pounds" is printed over "The fee')]);
     expect(await findings(page(field(400), "/Tx BMC BT /F 10 Tf 2 6 Td (90 pounds) Tj ET EMC", true))).toEqual([]);
+  });
+
+  it("says nothing of a label set on a line that was blacked out before", async () => {
+    const barred = (...note: [string, string] | []): Uint8Array => page(note[0], note[1], false, "q 0 g 70 656 300 18 re f Q");
+    const label = box(656, true).replace("[70 656 300 676]", "[100 656 160 676]");
+    expect(await findings(barred(label, `1 g ${PAID}`), barred())).toEqual([]);
+    expect(await findings(barred(label, `0 g 0 0 230 20 re f 1 g ${PAID}`), barred())).toEqual([]);
   });
 
   it("names a note of several words in letters smaller than anything the page prints, and none that is as large as its print", async () => {

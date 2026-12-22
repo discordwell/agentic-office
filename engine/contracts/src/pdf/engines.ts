@@ -86,10 +86,10 @@ export interface EngineDoc {
   ): Promise<
     readonly { readonly kind: string; readonly rect: Rect; readonly contents: string | null }[]
   >;
-  /** A PNG. */
+  /** A PNG. `bare`: what the page itself draws, without its notes. */
   render(
     page: number,
-    o: { readonly longSidePx: number; readonly clip: Rect | null; readonly withForms: boolean },
+    o: { readonly longSidePx: number; readonly clip: Rect | null; readonly withForms: boolean; readonly bare?: boolean },
   ): Promise<Uint8Array>;
   close(): void;
 }

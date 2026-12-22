@@ -85,12 +85,12 @@ function bitmapPng(
   }
 }
 
-/** The page, or the crop of it, with its long side at `longSidePx`; the form's fields drawn by the form layer when asked. */
+/** The page, or the crop of it, with its long side at `longSidePx`; the form's fields drawn by the form layer when asked, no notes when `bare`. */
 export function renderPage(
   l: WrappedPdfiumModule,
   d: OpenDoc,
   index: number,
-  o: { readonly longSidePx: number; readonly clip: Rect | null; readonly withForms: boolean },
+  o: { readonly longSidePx: number; readonly clip: Rect | null; readonly withForms: boolean; readonly bare?: boolean },
 ): Uint8Array {
   return withPage(l, d, index, (page) => {
     const [pw, ph] = [l.FPDF_GetPageWidthF(page), l.FPDF_GetPageHeightF(page)];
@@ -107,7 +107,7 @@ export function renderPage(
     if (o.withForms) l.FORM_OnAfterLoadPage(page, d.form);
     try {
       return bitmapPng(l, width, height, (bitmap) => {
-        l.FPDF_RenderPageBitmap(bitmap, page, ...place, 0, FPDF_ANNOT);
+        l.FPDF_RenderPageBitmap(bitmap, page, ...place, 0, o.bare === true ? 0 : FPDF_ANNOT);
         if (o.withForms) l.FPDF_FFLDraw(d.form, bitmap, page, ...place, 0, FPDF_ANNOT);
       });
     } finally {

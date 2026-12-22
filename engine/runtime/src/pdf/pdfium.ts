@@ -141,6 +141,7 @@ function engineDoc(
           longSidePx: o.longSidePx,
           clip: o.clip,
           withForms: o.withForms,
+          bare: o.bare ?? false,
         }),
         "png",
       ).png,

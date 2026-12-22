@@ -28,7 +28,7 @@ export function boxedFindings(was: PdfRead | null, now: PdfRead): Finding[] {
   const boxes = now.model.notes.filter((n) => !had.has(keyOf(n)) && paintsGround(now, n));
   return now.model.pages.flatMap((p: PageModel): Finding[] => {
     const on = boxes.filter((n) => n.page === p.key);
-    const words = p.lines.flatMap((l) => on.map((n) => under(l, n.rect))).filter((t) => t.length > 1);
+    const words = p.lines.flatMap((l) => on.map((n) => under(l, n.rect, true))).filter((t) => t.length > 1);
     if (words.length === 0) return [];
     const at = pageName(now.model, p);
     const [lies, them] = words.length === 1 ? ["lies", "it"] : ["lie", "them"];
@@ -46,7 +46,7 @@ export function fieldsOver(was: PdfRead | null, now: PdfRead): Finding[] {
     const words = fields.flatMap((f: FieldModel) =>
       f.widgets
         .filter((w) => w.page === p.key && w.visible === "yes" && drawsGround(now.doc, w.ref))
-        .flatMap((w) => p.lines.map((l) => ({ f, t: under(l, w.rect) })).filter(({ t }) => t.length > 1)),
+        .flatMap((w) => p.lines.map((l) => ({ f, t: under(l, w.rect, true) })).filter(({ t }) => t.length > 1)),
     );
     const [first] = words;
     if (first === undefined) return [];

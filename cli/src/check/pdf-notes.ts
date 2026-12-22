@@ -2,7 +2,7 @@
 // look of its own, which some viewers do not draw, words that stand on the printed ones, and an answer its field cuts.
 import type { FieldModel, NoteModel } from "@agentic-office/contracts";
 import type { ObjRef, Rect } from "@agentic-office/types";
-import { answerOf, cut, drawsGround, hasLook, pageName, paintsGround, some, wordsDrawn, type DrawnWords, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
+import { answerOf, cut, drawsGround, hasLook, lettersOf, pageName, paintsGround, some, wordsDrawn, type DrawnWords, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
 import type { PageModel, TextLine } from "@agentic-office/service/core/pdf/read";
 import { fresh, type PdfLook } from "./parts.ts";
 import { cutShort } from "./pdf-cut-answers.ts";
@@ -60,17 +60,12 @@ function putOn(read: PdfRead): Put[] {
 /** The share of a letter's height that must be written over for it to be spoilt, and how many letters of a line. */
 const SPOILT = { high: 0.4, letters: 2 };
 
-/** The letters of a printed line that words stand on. */
+/** The letters of a printed line a reader sees that words stand on. */
 function under(l: TextLine, runs: readonly DrawnWords[]): string {
   if (l.dir !== 0 || l.aslant === true || l.invisible) return "";
   const high = l.rect.bottom - l.rect.top;
   const over = runs.filter(({ rect: r }) => Math.min(r.bottom, l.rect.bottom) - Math.max(r.top, l.rect.top) > SPOILT.high * Math.min(high, r.bottom - r.top));
-  const hit = l.spans.flatMap((s) =>
-    [...s.text].filter((_, i) => {
-      const x = ((s.xs[2 * i] ?? 0) + (s.xs[2 * i + 1] ?? 0)) / 2;
-      return over.some(({ rect }) => x > rect.x0 && x < rect.x1);
-    }),
-  );
+  const hit = lettersOf(l).flatMap(({ ch, x, covered }) => (!covered && over.some(({ rect }) => x > rect.x0 && x < rect.x1) ? [ch] : []));
   return hit.filter((c) => /[\p{L}\p{N}]/u.test(c)).length >= SPOILT.letters ? hit.join("").trim() : "";
 }
 

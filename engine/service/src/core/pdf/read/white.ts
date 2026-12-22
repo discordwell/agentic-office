@@ -37,7 +37,7 @@ function darker({ width, height, rgb }: Pixels, c: EngineChar, scale: number): n
 export async function withShown(p: PageHiddenInput, engine: Pick<EngineDoc, "render">): Promise<PageHiddenInput> {
   const asked = p.chars.filter((c) => c.ch.trim() !== "" && whiteOnWhite(c, p.objects) && untold(p, c));
   if (asked.length === 0) return p;
-  const drawn = decodePng(await engine.render(p.page - 1, { longSidePx: LONG_SIDE, clip: null, withForms: false }));
+  const drawn = decodePng(await engine.render(p.page - 1, { longSidePx: LONG_SIDE, clip: null, withForms: false, bare: true }));
   const scale = LONG_SIDE / Math.max(p.w, p.h, 1);
   return { ...p, shown: new Set(asked.filter((c) => darker(drawn, c, scale) >= GROUND)) };
 }

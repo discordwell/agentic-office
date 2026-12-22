@@ -14,7 +14,7 @@ export { paintsGround } from "./pdf-boxed.ts";
 export { drawsGround, hasLook, wordsDrawn, type DrawnWords } from "./pdf-looks.ts";
 export { secondLayer, type SecondLayer } from "./pdf-second-layer.ts";
 export { signsLostInPrint, signsLostOn } from "./pdf-signs.ts";
-export { answerOf, fieldName, pageName, pagesNow, type PdfRead } from "./pdf-things.ts";
+export { answerOf, fieldName, lettersOf, pageName, pagesNow, type PdfRead } from "./pdf-things.ts";
 export { wordAlone, wordChange, wordUntrue } from "./word.ts";
 export { headingText, pagedContents, type PagedContents, type PagedEntry } from "./word-contents.ts";
 export { isTold } from "./told.ts";

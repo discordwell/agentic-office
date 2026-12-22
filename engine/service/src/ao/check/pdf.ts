@@ -99,7 +99,9 @@ const HIDES = 5;
 /** Words hidden on a page that were not: under a box drawn over them, or white on white. `known`: the file as it was is. */
 function hidden(at: string, p: PageModel, old: PageModel | undefined, known: boolean): Finding[] {
   const fresh = (now: readonly string[], was: readonly string[]): string[] => now.filter((t) => !was.includes(t));
-  const all = fresh(coveredOn(p), old === undefined ? [] : coveredOn(old));
+  // What is drawn over a line that was hidden before cuts it in new pieces, each of them a part of the old one.
+  const had = old === undefined ? [] : coveredOn(old).map(plain);
+  const all = coveredOn(p).filter((t) => !had.some((o) => o.includes(plain(t))));
   const covered = known || plain(all.join("")).length >= HIDES ? all : [];
   const white = fresh(whiteOn(p), old === undefined ? [] : whiteOn(old));
   const [is, it] = covered.length === 1 ? ["lies", "it"] : ["lie", "them"];

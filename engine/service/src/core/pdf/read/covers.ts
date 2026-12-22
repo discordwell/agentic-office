@@ -64,7 +64,7 @@ export async function trulyCovered(p: PageHiddenInput, covered: ReadonlySet<numb
     if (!shows.has(i) && !after && c.ch.trim() !== "" && over.every((o) => o.kind === "path")) asked.push({ i, rect: c.rect, by: last.index });
   }
   if (asked.length > 0) {
-    const drawn = decodePng(await engine.render(p.page - 1, { longSidePx: LONG_SIDE, clip: null, withForms: false }));
+    const drawn = decodePng(await engine.render(p.page - 1, { longSidePx: LONG_SIDE, clip: null, withForms: false, bare: true }));
     const scale = LONG_SIDE / Math.max(p.w, p.h, 1);
     for (const under of Map.groupBy(asked, (a) => a.by).values()) {
       const inked = under.filter((a) => inkIn(drawn, a.rect, scale));

@@ -61,17 +61,26 @@ function linksOf({ doc, model }: PdfRead): Link[] {
 /** The words of a page whose letters' middles lie in a rectangle, without the dots that lead to a contents entry's page. */
 const wordsIn = (p: PageModel, rect: Rect): string => p.lines.map((l) => under(l, rect)).filter((t) => t !== "").join(" ").replace(/\s*(?:\.\s?){4,}.*$/u, "");
 
-/** The words of a line whose letters' middles lie in a rectangle. */
-export function under(l: TextLine, rect: Rect): string {
+interface Letter {
+  readonly ch: string;
+  /** Its middle, along the line. */
+  readonly x: number;
+  /** Whether something the page draws later hides it. */
+  readonly covered: boolean;
+}
+/** A line's letters. */
+export function lettersOf(l: TextLine): Letter[] {
+  const all = l.spans.flatMap((s) => [...s.text].map((ch, i) => ({ ch, x: ((s.xs[2 * i] ?? 0) + (s.xs[2 * i + 1] ?? 0)) / 2 })));
+  return all.map((c, i) => ({ ...c, covered: l.covered.some((o) => i >= o.from && i < o.to) }));
+}
+
+/** The words of a line whose letters' middles lie in a rectangle; `seen`: but those the page itself hides. */
+export function under(l: TextLine, rect: Rect, seen = false): string {
   const middle = (l.rect.top + l.rect.bottom) / 2;
   if (l.dir !== 0 || l.aslant === true || l.invisible || middle < rect.top || middle > rect.bottom) return "";
-  return l.spans
-    .map((s) =>
-      [...s.text].filter((_, i) => {
-        const x = ((s.xs[2 * i] ?? 0) + (s.xs[2 * i + 1] ?? 0)) / 2;
-        return x > rect.x0 && x < rect.x1;
-      }).join(""),
-    )
+  return lettersOf(l)
+    .filter((c) => c.x > rect.x0 && c.x < rect.x1 && !(seen && c.covered))
+    .map((c) => c.ch)
     .join("")
     .trim();
 }
