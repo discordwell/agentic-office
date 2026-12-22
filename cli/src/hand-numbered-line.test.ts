@@ -87,6 +87,26 @@ describe("a line typed with a number among paragraphs numbered by hand", () => {
     expect(mainXml(file)).not.toContain("<w:numPr>");
   });
 
+  it("stays words beside a tab and a hanging indent with its number's parts under it", async () => {
+    const { file } = await edited(
+      TABBED,
+      after("a month.", "3. Medlars keep a day.", "3.1 Slice them."),
+    );
+    expect(paraOf(file, "Medlars keep a day.")).toMatch(/>3\.<\/w:t>.*<w:tab\/>/su);
+    expect(paraOf(file, "Slice them.")).toContain("3.1 Slice them.");
+    expect(mainXml(file)).not.toContain("<w:numPr>");
+  });
+
+  it("typed as words, 3\\., stays words with its number's parts under it", async () => {
+    const { file } = await edited([p(t("The end."))], (ls) => [
+      "3\\. Medlars keep a day.",
+      "3.1 Slice them.",
+      ...ls,
+    ]);
+    expect(bare(file).slice(0, 2)).toEqual(["3. Medlars keep a day.", "3.1 Slice them."]);
+    expect(mainXml(file)).not.toContain("<w:numPr>");
+  });
+
   it("passes a paragraph with no number between them", async () => {
     const { file } = await edited(
       [...SPACED.slice(0, 2), p(t("They like straw.")), p(t("The end."))],
