@@ -146,7 +146,7 @@ export const contentsListed = (doc: OpenDocument): ContentsListed[] =>
           {
             current: showsNow(f, entries),
             shows: f.entries.map((e) => words(e.words)),
-            wants: entries.map((e) => words(e.text.replace(/⇥[^⇥]*$/u, ""))),
+            wants: entries.map((e) => words(e.words)),
           },
         ],
   );
