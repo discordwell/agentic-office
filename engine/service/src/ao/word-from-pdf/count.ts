@@ -127,6 +127,9 @@ function without(words: readonly string[], taken: readonly string[]): string[] {
   });
 }
 
+/** Whether a blank stands in a word or a number, between two letters or two figures: a formula's signs may stand apart. */
+const cutInside = (as: string): boolean => /\p{L} \p{L}|\p{N} \p{N}/u.test(as);
+
 /** The words of `words` that stand in `body` as two words or more, one after another, and what they stand there as. */
 function partedIn(words: readonly string[], body: readonly string[]): Map<string, string> {
   const places = new Map<string, number[]>();
@@ -144,7 +147,7 @@ function partedIn(words: readonly string[], body: readonly string[]): Map<string
     [...new Set(words)].flatMap((w) => {
       const starts = [...w].slice(0, -1).flatMap((_, n, all) => places.get(all.slice(0, n + 1).join("")) ?? []);
       const as = starts.flatMap((i) => from(w, i) ?? [])[0];
-      return as === undefined ? [] : [[w, as] as const];
+      return as === undefined || !cutInside(as) ? [] : [[w, as] as const];
     }),
   );
 }
