@@ -12,8 +12,9 @@ import { edit } from "./testing/deck-folder.ts";
 import { generatedDeck } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { heavyPdf } from "./testing/pdf-bytes.ts";
+import { builtAo } from "./testing/built.ts";
 
-const MAIN = join(import.meta.dirname, "main.ts");
+const MAIN = builtAo();
 const TITLE = /^\{[a-z0-9]+\} title · .*: /u;
 let dir = "";
 

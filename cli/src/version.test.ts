@@ -3,8 +3,9 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { builtAo } from "./testing/built.ts";
 
-const MAIN = join(import.meta.dirname, "main.ts");
+const MAIN = builtAo();
 const PACKAGE = join(import.meta.dirname, "../../package.json");
 
 const ao = (...args: string[]): { readonly exit: number | null; readonly out: string } => {

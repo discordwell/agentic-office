@@ -7,10 +7,11 @@ import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { removeCopies } from "./testing/files.ts";
 import { wordFile } from "./testing/word.ts";
+import { builtAo } from "./testing/built.ts";
 
 afterEach(removeCopies);
 
-const MAIN = join(import.meta.dirname, "main.ts");
+const MAIN = builtAo();
 
 const ao = (cwd: string, ...args: string[]): { status: number | null; out: string } => {
   const run = spawnSync(process.execPath, [MAIN, ...args], { cwd, encoding: "utf8", env: { ...process.env, PATH: "" } });

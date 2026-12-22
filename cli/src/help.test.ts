@@ -1,10 +1,10 @@
 // ao --help and ao help print the usage and exit 0, through the program's entry: a call for help is no usage error. Beside a
 // command, --help prints its lines alone.
 import { spawnSync } from "node:child_process";
-import { join } from "node:path";
 import { expect, it } from "vitest";
+import { builtAo } from "./testing/built.ts";
 
-const MAIN = join(import.meta.dirname, "main.ts");
+const MAIN = builtAo();
 
 it.each(["--help", "help", "nope --help"])("ao %s prints the usage and exits 0", (line) => {
   const r = spawnSync(process.execPath, [MAIN, ...line.split(" ")], { encoding: "utf8" });

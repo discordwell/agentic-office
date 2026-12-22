@@ -11,8 +11,9 @@ import { bookFile } from "./testing/books.ts";
 import { answerIn, SAVE_MS } from "./testing/command.ts";
 import { removeCopies } from "./testing/files.ts";
 import { modelOf } from "./xlsx/layout.ts";
+import { builtAo } from "./testing/built.ts";
 
-const MAIN = join(import.meta.dirname, "main.ts");
+const MAIN = builtAo();
 const ROWS = 3000;
 const LAST = ROWS + 1;
 const WAIT_S = String(SAVE_MS / 2000);

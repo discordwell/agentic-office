@@ -9,10 +9,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { removeCopies } from "./testing/files.ts";
 import { wordFile } from "./testing/word.ts";
+import { builtAo } from "./testing/built.ts";
 
 afterEach(removeCopies);
 
-const AO = `"${process.execPath}" "${join(import.meta.dirname, "main.ts")}"`;
+const AO = `"${process.execPath}" "${builtAo()}"`;
 
 /** A Word file with its folder open. */
 async function opened(name: string): Promise<{ file: string; folder: string }> {

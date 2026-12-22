@@ -14,6 +14,7 @@ import { formOf } from "./testing/pdf-form.ts";
 import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
 import { para } from "./testing/toc.ts";
 import { wordFile } from "./testing/word.ts";
+import { builtAo } from "./testing/built.ts";
 
 const HOOKS = join(import.meta.dirname, "../../plugin-check/hooks");
 /** Each stop starts ao from source twice. */
@@ -54,7 +55,7 @@ const HEAD_GONE = `- the file: the header "Plots to let" is gone.`;
 /** The launcher of the plugin: ao from source, or none kept yet. */
 function launcher(kept: boolean): void {
   const at = join(root, "plugin/skills/office/scripts/ao");
-  writeFileSync(at, kept ? `#!/bin/sh\nexec "${process.execPath}" "${join(import.meta.dirname, "main.ts")}" "$@"\n` : "#!/bin/sh\nexit 3\n");
+  writeFileSync(at, kept ? `#!/bin/sh\nexec "${process.execPath}" "${builtAo()}" "$@"\n` : "#!/bin/sh\nexit 3\n");
   chmodSync(at, 0o755);
 }
 

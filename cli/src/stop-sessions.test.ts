@@ -24,8 +24,9 @@ import { runAo } from "./cli.ts";
 import { edit } from "./testing/deck-folder.ts";
 import { generatedDeck } from "./testing/decks.ts";
 import { heavyPdf } from "./testing/pdf-bytes.ts";
+import { builtAo } from "./testing/built.ts";
 
-const MAIN = join(import.meta.dirname, "main.ts");
+const MAIN = builtAo();
 const HOOK = join(import.meta.dirname, "../../plugin/hooks/stop.sh");
 const TITLE = /^\{[a-z0-9]+\} title · .*: /u;
 let root = "";

@@ -10,8 +10,9 @@ import { checkApart } from "./check/apart.ts";
 import { limitOf } from "./limit.ts";
 import { removeCopies } from "./testing/files.ts";
 import { wordFile } from "./testing/word.ts";
+import { builtAo } from "./testing/built.ts";
 
-const MAIN = join(import.meta.dirname, "main.ts");
+const MAIN = builtAo();
 const made: string[] = [];
 // Once, since two of the tests run at the same time.
 afterAll(() => {

@@ -10,6 +10,7 @@ import { editBody, removeCopies } from "./testing/files.ts";
 import { removeScratch, scratchNamed } from "./testing/scratch.ts";
 import { drawing, para } from "./testing/toc.ts";
 import { wordFile } from "./testing/word.ts";
+import { builtAo } from "./testing/built.ts";
 
 afterEach(() => {
   removeScratch();
@@ -139,7 +140,7 @@ describe("a close, of what the scratch folder holds", () => {
     const file = memo();
     const place = await placeOf(file);
     put(place, "fix.py", "print(1)\n");
-    const main = join(import.meta.dirname, "main.ts");
+    const main = builtAo();
     const shell = spawn("/bin/sh", ["-c", `"${process.execPath}" "${main}" close "${file}" && ls && pwd -P`], {
       cwd: place,
       env: { ...process.env, PATH: "/usr/bin:/bin" },

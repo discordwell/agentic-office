@@ -3,9 +3,9 @@
 // is waited for once, as `ao save` again waits for it, so a loaded machine's slow save gives its receipt; one still
 // going after that is stopped, its answer kept, so a save that never ends fails its test.
 import { spawn } from "node:child_process";
-import { join } from "node:path";
+import { builtAo } from "./built.ts";
 
-const MAIN = join(import.meta.dirname, "..", "main.ts");
+const MAIN = builtAo();
 
 /** ao as a command, as a server's save starts it in a process of its own. */
 export const AO_COMMAND: readonly string[] = [process.execPath, MAIN];

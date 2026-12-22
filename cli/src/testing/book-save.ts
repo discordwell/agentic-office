@@ -6,8 +6,9 @@ import { basename, dirname, join } from "node:path";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { modelOf } from "../xlsx/layout.ts";
 import { answerIn } from "./command.ts";
+import { builtAo } from "./built.ts";
 
-const MAIN = join(import.meta.dirname, "..", "main.ts");
+const MAIN = builtAo();
 const ROWS = 3000;
 const LAST = ROWS + 1;
 
