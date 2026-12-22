@@ -4,7 +4,8 @@
 // way round. A date the new words give matches one of the file's on what they give: "July 2027" matches 16 July 2027,
 // and a year left out on either side matches any year. A number that a word naming a thing by its number comes right
 // before is that thing's number, not a day: "Unit 15 Dec estimate" is unit 15's December estimate, and "Room 4, 9 May"
-// still gives 9 May.
+// still gives 9 May. A number after a month's name with decimals, thousands or a % is that month's figure, and one over
+// 31 no day: "November 26.0%, January 34".
 
 const MONTHS = [
   "Jan",
@@ -21,13 +22,15 @@ const MONTHS = [
   "Dec",
 ] as const;
 const MONTH =
-  "(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec)\\.?";
+  "(January|February|March|April|May|June|July|August|September|October|November|December|(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec)\\.?)";
 const DAY = "(\\d{1,2})(?:st|nd|rd|th)?";
+/** What makes the digits before it a figure: its decimals or thousands, or a percent sign. */
+const FIGURE = "[.,]\\d|\\s?%";
 const DATE = new RegExp(
   [
-    `\\b${DAY} ${MONTH}(?:,? (\\d{4}))?(?![\\p{L}\\p{N}])`,
-    `\\b${MONTH} ${DAY}(?:,? (\\d{4}))?(?![\\p{L}\\p{N}])`,
-    `\\b${MONTH} (\\d{4})(?!\\p{N})`,
+    `(?<!\\d[.,])\\b${DAY} ${MONTH}(?:,? (\\d{4}))?(?![\\p{L}\\p{N}])`,
+    `\\b${MONTH} ${DAY}(?:,? (\\d{4}))?(?![\\p{L}\\p{N}]|${FIGURE})`,
+    `\\b${MONTH} (\\d{4})(?!\\p{N}|${FIGURE})`,
     "\\b(\\d{4})-(\\d{2})-(\\d{2})(?!\\p{N})",
     "\\b(\\d{1,2})/(\\d{1,2})/(\\d{4}|\\d{2})(?!\\p{N})",
   ].join("|"),
@@ -60,6 +63,9 @@ function daysOf(g: readonly (string | undefined)[]): Day[] {
   ];
 }
 
+/** Whether it reads as a date: a month, a day up to 31, a year a document speaks of. */
+const isDay = ({ y, m, d }: Day): boolean => m >= 1 && m <= 12 && (d === null || (d >= 1 && d <= 31)) && (y === null || (y >= 1500 && y < 2200));
+
 /** Words that name a thing by the number written after them, as a unit, a bay or a room is named. */
 const THINGS =
   "unit bay room flat apartment apt suite lot plot block building floor level phase stage site zone area tank bed ward gate dock berth pier platform stand bin box item no. number line row column table page section chapter part store shop route team group class grade machine pump field stall locker desk seat";
@@ -81,7 +87,7 @@ function datesIn(text: string): { readonly text: string; readonly days: Day[] }[
       re.lastIndex = m.index + day.length;
       continue;
     }
-    const days = daysOf([...m]).filter((d) => d.m >= 1 && d.m <= 12);
+    const days = daysOf([...m]).filter(isDay);
     if (days.length > 0) out.push({ text: m[0], days });
   }
   return out;

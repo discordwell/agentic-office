@@ -70,6 +70,18 @@ describe("a workbook save", () => {
     });
   });
 
+  it("reads a month's figure after its name as that figure, not a day or a year", async () => {
+    const file = bookFile("Cistern.xlsx", [new XSheet("Cistern")]);
+    expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
+    const path = join(`${file}.ao`, "sheets", "Cistern.md");
+    writeFileSync(
+      path,
+      `${readFileSync(path, "utf8").trimEnd()}\nA1: Lost by month: November 26.0%, December 29 %, January 34, March 1,250 and April 2400 litres.\nA2: Rain of 4.5 May to be measured again by June 12, and on 3 July.\n`,
+    );
+    const saved = await runAo(["save", file], NO_RENDERER);
+    expect({ exit: saved.exit, dates: datesSaid(saved.text) }).toEqual({ exit: 0, dates: ['- Cistern!A2: "June 12"', '- Cistern!A2: "3 July"'] });
+  });
+
   it("reads a number a word like unit or locker names a thing by as that thing's, not a day", async () => {
     const file = bookFile("Cistern.xlsx", [new XSheet("Cistern")]);
     expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
