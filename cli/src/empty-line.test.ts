@@ -29,7 +29,7 @@ describe("an empty line typed under a new table as the folder shows the old ones
       editBody(file, atEnd(...PART("[0 pt after] ")));
       const saved = await runAo(["save", file], {});
       expect(saved.exit, saved.text).toBe(0);
-      expect(saved.text).toContain("empty line");
+      expect(saved.text).toContain("new empty paragraph");
       const now = bare(bodyLines(file)).filter((l) => !l.startsWith("  ↳"));
       expect(now.filter((l) => l === "[0 pt after] ")).toHaveLength(old + 1);
       expect(now[now.findIndex((l) => l.endsWith("⟩ Damp")) - 1]).toBe("[0 pt after] ");
