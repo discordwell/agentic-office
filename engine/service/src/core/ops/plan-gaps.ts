@@ -87,25 +87,27 @@ function endsAlone(plans: readonly Plan[], whole: (t: DeleteTarget) => boolean):
 }
 
 /**
- * A new table beside a table the same batch deletes needs no paragraph between them when changes are direct: the old
- * one goes (a table replaced in its place). Tracked, the deleted table stays, and Word needs one.
+ * A new table put at a paragraph beside a table that goes needs no paragraph between them when changes are direct: one
+ * the batch deletes, or the one it replaces, which a later batch deletes where the new one's cells copy paragraphs of
+ * it. Tracked, the deleted table stays, and Word needs one.
  */
 function gapless(c: Context, plans: readonly Plan[], ctx: ApplyContext): Plan[] {
   if (ctx.mode !== "direct") return [...plans];
   const gone = new Set(
-    plans.flatMap((p) =>
-      p.k === "delete"
-        ? (p.tables ?? []).flatMap((d) =>
-            d.k === "rows" && d.whole && d.t.target.block.source.k === "tbl"
-              ? [d.t.target.block.source.table.at]
-              : [],
-          )
-        : [],
-    ),
+    plans.flatMap((p) => {
+      if (p.k === "table") return p.replaces === undefined ? [] : [p.replaces];
+      const tables = p.k === "delete" ? (p.tables ?? []) : [];
+      return tables.flatMap((d) =>
+        d.k === "rows" && d.whole && d.t.target.block.source.k === "tbl"
+          ? [d.t.target.block.source.table.at]
+          : [],
+      );
+    }),
   );
   return plans.map((p) =>
     p.k === "table" &&
-    (p.gap === "lead" || p.gap === "split") &&
+    p.gap !== "none" &&
+    p.target.block.source.k !== "tbl" &&
     gone.has(tableBeside(c, p.target, p.element, p.where))
       ? { ...p, gap: "none" as const }
       : p,

@@ -1,6 +1,7 @@
 // A column deleted from a table or added to it, and in the same save several cells of a row changed: a paragraph typed
 // under a cell's words, a word of them, a whole row written anew. The columns say the table is the file's own, which
-// keeps its look and its comment; it was made again as a plain new one, or the save was refused.
+// keeps its look and its comment; it was made again as a plain new one, or the save was refused. A table that is made
+// again leaves no empty paragraph beside it.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { editBody, removeCopies } from "./testing/files.ts";
@@ -103,4 +104,24 @@ describe.each(SAVES)("cells changed beside a column's change, saved $how", ({ ho
     expect(text).not.toContain("saved as a new table");
     if (how === "tracked") expect(flowOf(decided(file, "reject"))).toEqual(flowOf(was));
   });
+});
+
+it("a table made again directly, a cell's second paragraph kept, leaves no empty paragraph beside it", async () => {
+  const two = par(run("Small brass lamp")) + par(run("Of the hall."));
+  const store = table(row("", "Item", "Size", "Cost"), row("", "Lamp", two, "12 marks"));
+  const { file, exit, text } = await saved(
+    around(store),
+    all(
+      firstOut,
+      typed("Size", ["Size", "Kind"], ["Cost", "Price"]),
+      typed("hall", ["Small brass lamp", "Oil"], ["12 marks", "Free"]),
+    ),
+  );
+  expect(exit, text).toBe(0);
+  expect(text).toContain("saved as a new table");
+  expect(flowOf(mainXml(file))).toEqual([
+    "Before.",
+    "[Kind | Price / Oil¶Of the hall. | Free]",
+    "Counted weekly.",
+  ]);
 });

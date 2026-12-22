@@ -61,6 +61,8 @@ export interface TablePlan extends Base, TableSpot {
   /** Each cell's fill, row by row, as NewBlock.fills. */
   readonly fills?: readonly (string | null)[];
   readonly look: TableLook;
+  /** The table it takes the place of (NewBlock.replaces), which the save deletes in this batch or in a later one. */
+  readonly replaces?: number;
   /** What the receipt says of the new table's look. */
   readonly notes: readonly ReceiptNote[];
   /** A built-in table style it names, added untracked. */
@@ -284,6 +286,8 @@ function resolveTable(
   const look = lined(into, t, asked.value, b);
   const copied = copiesIn(c, t, op.blocks, `ops[${index}].blocks`);
   if (!copied.ok) return copied;
+  const old = b.replaces === true && b.like !== undefined ? locateTarget(c, b.like) : null;
+  const was = old?.ok === true ? old.value.block.source : null;
   // Each row's height as its line gives it, else that of the table it is made like.
   const theirs = look.look.heights;
   const given = b.heights?.map((h, k) => h ?? theirs?.[k] ?? null) ?? theirs;
@@ -302,6 +306,7 @@ function resolveTable(
     target: t,
     ...spot.value,
     rows: b.rows,
+    ...(was?.k === "tbl" ? { replaces: was.table.at } : {}),
     ...(b.cellMarks === undefined ? {} : { marks: b.cellMarks }),
     ...(b.fills === undefined ? {} : { fills: b.fills }),
     look: {
