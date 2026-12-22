@@ -6,10 +6,10 @@ import { startsBlock } from "@agentic-office/service/ao/deck";
 import type { Noted } from "./change.ts";
 import { knownOf, type DeckBase } from "./folder.ts";
 
-/** A new pieces block's line, or a placeholder's that names one: `content: pieces · row`. */
-const PIECES = /^(?:[A-Za-z][\w ]*: )?pieces\b/u;
+/** A new pieces block's line, or a placeholder's that names one, facts on it or none: `content: pieces · row`. */
+const PIECES = /^(?:[A-Za-z][\w ]*(?: · [^:]*)?: )?pieces\b/u;
 /** A new table's line, a placeholder's that names one, or a table of the slide: `{a1b2c3} table 3 × 2 · x …`. */
-const TABLE = /^(?:[A-Za-z][\w ]*: )?table\b|^\{[a-z0-9]+\} (?:[^:]* · )?table \d+ × \d+\b/u;
+const TABLE = /^(?:[A-Za-z][\w ]*(?: · [^:]*)?: )?table\b|^\{[a-z0-9]+\} (?:[^:]* · )?table \d+ × \d+\b/u;
 const NOTES = /^notes(?: \{[a-z0-9]+\})?:/u;
 
 interface Block {

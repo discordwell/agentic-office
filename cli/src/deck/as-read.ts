@@ -3,11 +3,12 @@
 // them (flush.ts), its pieces' facts on their lines (typed-facts.ts), each anchor on one line (repeats.ts), a piece's or
 // a paragraph's line typed again under its anchor (typed-again.ts), a table typed again whole under its rows' anchors
 // (rows-again.ts) and a section deck.md's list names anew on its slides' heads (sections-listed.ts); a new slide's
-// lines read as another place than they name are said (new-places.ts), and a chart's line that a later one takes the
-// place of (set-once.ts). A save's later pass, which writes the copied
+// lines read as another place than they name are said (new-places.ts), as are a chart's line that a later one takes
+// the place of (set-once.ts) and a fact no block takes (block-facts.ts). A save's later pass, which writes the copied
 // slides' other lines (copies.ts) and what the lines of the pieces it copied still ask (copy-lines.ts), reads those
 // lines' files alone: a line of another file an earlier pass did not write was answered there, so it stays as it is in
 // the folder, and is neither sent again nor said twice.
+import { blockFacts } from "./block-facts.ts";
 import type { Noted } from "./change.ts";
 import { flushed } from "./flush.ts";
 import type { DeckBase } from "./folder.ts";
@@ -65,6 +66,7 @@ export function asRead(
       ...facts.noted,
       ...placesRead(base, facts.files),
       ...setOnce(base, facts.files),
+      ...blockFacts(base, facts.files),
       ...read.noted,
       ...typedOver.noted,
       ...again.noted,
