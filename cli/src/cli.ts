@@ -32,9 +32,8 @@ import { twinOpen } from "./twin.ts";
 import { aoUndo } from "./undo.ts";
 import { withDrawnOut } from "./scratch-drawn.ts";
 import { aoClose, aoOpen, aoSave, type Asked, type Said } from "./verbs.ts";
-import { newFromOld } from "./new-from-old.ts";
-import { oldFile, oldRefused } from "./old-forms.ts";
-import { newFromPdf } from "./word-from-pdf.ts";
+import { newFrom } from "./new-from.ts";
+import { oldRefused } from "./old-forms.ts";
 import { AO_VERSION } from "./version.ts";
 import { xlsxLook, type XlsxLookAsk } from "./xlsx/look.ts";
 import { xlsxClose, xlsxOpen, xlsxSave, xlsxUndo } from "./xlsx/verbs.ts";
@@ -290,10 +289,10 @@ export async function newIn(
   // A folder of the host's store may have no copy on disk yet: ao pulls files, not folders.
   mkdirSync(dirname(abs), { recursive: true });
   const made =
-    /\.pdf$/iu.test(file)
-      ? await pdfNew(file, from, asked, env)
-      : from.length > 0
-        ? await (from.some((f) => oldFile(f) !== null) ? newFromOld : newFromPdf)(file, from, like, asked, env)
+    from.length > 0
+      ? await newFrom(file, from, like, asked, env)
+      : /\.pdf$/iu.test(file)
+        ? await pdfNew(file, from, asked, env)
         : /\.pptx$/iu.test(file)
           ? await deckNew(file, like, asked.author, env)
           : await aoNew(file, like, asked);

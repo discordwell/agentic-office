@@ -3,22 +3,13 @@
 // strings and the styles it needs. Dates are serials under a date format, so Excel and LibreOffice read them as
 // dates; a date the serials cannot hold is written as its text.
 import type {
-  OpenDocument,
   WorkbookCell,
   WorkbookSheet,
   WorkbookWritten,
 } from "@agentic-office/contracts";
 import type { SheetKey, XfIndex } from "@agentic-office/types";
+import { savePackage } from "../core/opc/index.ts";
 import {
-  DEFAULT_LIMITS,
-  openPackage,
-  replaceParts,
-  savePackage,
-  type PartEdit,
-} from "../core/opc/index.ts";
-import { renamedBook } from "../core/sheet-ops/tabs/book.ts";
-import {
-  addSheetEdits,
   StringTable,
   StyleWriter,
   writeCells,
@@ -26,14 +17,10 @@ import {
   type CellContent,
 } from "../core/sheet-write/index.ts";
 import { layoutEdit } from "../core/sheet-write/layout.ts";
-import { readWorkbook, type WorkbookModel } from "../core/sml/index.ts";
-import { xlsxStarter } from "../core/starters/xlsx.ts";
 import { sheetNames } from "./names.ts";
 import { serialOfDate, serialOfInstant } from "./serial.ts";
+import { MAX_COLS, MAX_ROWS, model, replaced, withSheets } from "./start.ts";
 
-/** Excel's grid (ECMA-376 Part 1). */
-const MAX_ROWS = 1_048_576;
-const MAX_COLS = 16_384;
 const MIN_WIDTH = 8;
 const MAX_WIDTH = 60;
 const DATE = "yyyy-mm-dd";
@@ -111,35 +98,6 @@ function changesOf(sheet: WorkbookSheet, key: SheetKey, xfs: Xfs): CellChange[] 
     });
   });
   return out;
-}
-
-function model(doc: OpenDocument): WorkbookModel {
-  const read = readWorkbook(doc);
-  if (!read.ok) throw new RangeError(`the starter does not read: ${read.refusal.detail}`);
-  return read.model;
-}
-
-function replaced(doc: OpenDocument, edits: readonly PartEdit[]): OpenDocument {
-  const next = replaceParts(doc, edits);
-  if (!next.ok) throw new RangeError(`the starter does not take an edit: ${next.refusal.detail}`);
-  return next.doc;
-}
-
-/** The starter with one worksheet per name, in order. */
-function withSheets(names: readonly string[]): OpenDocument {
-  const opened = openPackage(xlsxStarter(), DEFAULT_LIMITS, ["spreadsheet"]);
-  if (!opened.ok) throw new RangeError(`the starter does not open: ${opened.refusal.detail}`);
-  let doc = opened.doc;
-  let m = model(doc);
-  const first = m.sheets[0];
-  if (first !== undefined && names[0] !== undefined && first.name !== names[0])
-    doc = replaced(doc, renamedBook(doc, m, first.key, names[0]));
-  for (const name of names.slice(1)) {
-    m = model(doc);
-    const last = m.sheets.at(-1);
-    doc = replaced(doc, addSheetEdits(doc, m, name, last?.key ?? null).edits);
-  }
-  return doc;
 }
 
 function tooBig(sheets: readonly WorkbookSheet[]): WorkbookWritten | null {

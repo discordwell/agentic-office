@@ -23,6 +23,7 @@ import {
 } from "@agentic-office/service/print";
 import { officeConverter } from "@agentic-office/service/render";
 import { aoHost } from "@agentic-office/host/host";
+import { splitFrom } from "../from-arg.ts";
 import { limitOf, type Limit } from "../limit.ts";
 import { MADE, makeLine, oldFile } from "../old-forms.ts";
 import { aoPorts } from "../ports.ts";
@@ -43,14 +44,6 @@ interface Source {
   readonly name: string;
   readonly bytes: Uint8Array;
   readonly print: PrintSettings | null;
-}
-
-/** "talk.pptx · 3 slides a page": the file's path and the words after it; a file of that whole name is the file. */
-function splitFrom(arg: string): { readonly path: string; readonly words: string } {
-  const at = arg.indexOf("·");
-  return existsSync(arg) || at < 0
-    ? { path: arg, words: "" }
-    : { path: arg.slice(0, at).trim(), words: arg.slice(at + 1) };
 }
 
 /** Why a source cannot give its pages, or the source. */

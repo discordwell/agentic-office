@@ -1,0 +1,18 @@
+// ao new <file> --from <source>...: which maker takes the sources, by what they are and by the file asked for.
+import { statSync } from "node:fs";
+import { splitFrom } from "./from-arg.ts";
+import { holdsList, newFromList } from "./new-from-list.ts";
+import { newFromOld } from "./new-from-old.ts";
+import { oldFile } from "./old-forms.ts";
+import { pdfNew } from "./pdf/new.ts";
+import type { Asked, Said } from "./verbs.ts";
+import { newFromPdf } from "./word-from-pdf.ts";
+
+export async function newFrom(file: string, from: readonly string[], like: string | null, asked: Asked, env: NodeJS.ProcessEnv): Promise<Said> {
+  const paths = from.map((f) => splitFrom(f).path);
+  const folder = paths.find((p) => statSync(p, { throwIfNoEntry: false })?.isDirectory() === true);
+  if (folder !== undefined) return { exit: 2, text: `ao: ${folder} is a folder, and --from takes files. Nothing was made.` };
+  if (/\.pdf$/iu.test(file)) return pdfNew(file, from, asked, env);
+  const make = paths.some(holdsList) ? newFromList : paths.some((p) => oldFile(p) !== null) ? newFromOld : newFromPdf;
+  return make(file, from, like, asked, env);
+}

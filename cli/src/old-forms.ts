@@ -9,7 +9,7 @@ export interface OldFile {
   /** The ending of the file ao makes from it. */
   readonly to: ".docx" | ".xlsx" | ".pptx";
   /** The program that opens it, which saves a copy without its password. */
-  readonly program: "Word" | "Excel" | "PowerPoint" | "LibreOffice" | "Word or LibreOffice";
+  readonly program: "Word" | "Excel" | "PowerPoint" | "LibreOffice" | "Word or LibreOffice" | "Excel or LibreOffice";
 }
 
 const OLD: Readonly<Record<string, OldFile>> = {
@@ -20,6 +20,8 @@ const OLD: Readonly<Record<string, OldFile>> = {
   ".ods": { what: "an OpenDocument spreadsheet", to: ".xlsx", program: "LibreOffice" },
   ".ppt": { what: "a PowerPoint 97 to 2003 deck", to: ".pptx", program: "PowerPoint" },
   ".odp": { what: "an OpenDocument presentation", to: ".pptx", program: "LibreOffice" },
+  ".csv": { what: "a list in plain text", to: ".xlsx", program: "Excel or LibreOffice" },
+  ".tsv": { what: "a list in plain text", to: ".xlsx", program: "Excel or LibreOffice" },
 };
 export const MADE: Readonly<Record<OldFile["to"], string>> = { ".docx": "a Word file", ".xlsx": "a workbook", ".pptx": "a deck" };
 
@@ -29,13 +31,21 @@ export function oldFile(path: string): OldFile | null {
   return Object.hasOwn(OLD, ending) ? (OLD[ending] ?? null) : null;
 }
 
-/** The line that makes the file of today's form beside the old one, under the first name that is free there. */
-export function makeLine(path: string, old: OldFile): string {
-  const stem = path.slice(0, path.length - extname(path).length);
-  let made = `${stem}${old.to}`;
-  for (let n = 2; existsSync(made); n++) made = `${stem} ${n}${old.to}`;
-  return `ao new "${made}" --from "${path}"`;
+/** A list, which ao reads itself and takes settings for, where another program reads the rest. */
+export const isList = (path: string): boolean => /\.[ct]sv$/iu.test(path);
+
+/** The file's name, or with a number after it the first that is free: "stock.xlsx", "stock 2.xlsx". */
+export function freePath(path: string): string {
+  const ending = extname(path);
+  const stem = path.slice(0, path.length - ending.length);
+  let free = path;
+  for (let n = 2; existsSync(free); n++) free = `${stem} ${n}${ending}`;
+  return free;
 }
+
+/** The line that makes the file of today's form beside the old one, under the first name that is free there. */
+export const makeLine = (path: string, old: OldFile): string =>
+  `ao new "${freePath(`${path.slice(0, path.length - extname(path).length)}${old.to}`)}" --from "${path}"`;
 
 /** What a command that lays out, saves or draws files says of an old one, or null for a file that is none. */
 export function oldRefused(path: string): string | null {

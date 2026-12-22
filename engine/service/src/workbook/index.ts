@@ -7,3 +7,6 @@ import { writeWorkbook } from "./write.ts";
 export const workbookReader: WorkbookReader = { open: openWorkbook };
 export const workbookWriter: WorkbookWriter = { write: writeWorkbook };
 export { openWorkbook, writeWorkbook };
+export { sheetNames } from "./names.ts";
+export { MAX_COLS, MAX_ROWS } from "./start.ts";
+export { tableBook, type TableCell, type TableSheet } from "./tables.ts";

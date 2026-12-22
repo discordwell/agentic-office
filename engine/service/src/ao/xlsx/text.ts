@@ -267,7 +267,11 @@ export function typed(text: string, at = "this cell"): Typed {
   }
   if (s.startsWith("'")) return { kind: "value", value: { text: s.slice(1) } };
   const look = typedLook(s);
-  if (look !== null) return { kind: "problem", why: lookWhy(look, at) };
+  return look !== null ? { kind: "problem", why: lookWhy(look, at) } : typedPlain(s);
+}
+
+/** What text with none of the folder's own marks reads as, with the number format its form takes: a cell of a list. */
+export function typedPlain(s: string): Typed {
   const t = typedValue(s);
   if (t.kind === "value" && typeof t.value === "number") {
     const format = formOf(s.trim());
