@@ -236,12 +236,16 @@ const placesOf =
       l.file !== null && l.page === page && namedKey({ name: l.file, print: l.print }) === key ? [i + 1] : [],
     );
 
-/** The page list's part of the save's receipt, first in it. `entries`: the file's pages before the save. */
+/**
+ * The page list's part of the save's receipt, first in it. `entries`: the file's pages before the save; `running`: what
+ * became of the lines in their margins.
+ */
 export function pagesSaved(
   name: string,
   order: SavedOrder,
   sent: PagesSent | null,
   entries: readonly PageEntry[],
+  running: readonly string[],
 ): string[] {
   const applied = sent?.applied ?? null;
   const facts = applied?.pages ?? null;
@@ -257,6 +261,7 @@ export function pagesSaved(
       : [
           `Saved the pages of ${name} in the order page-order.md gives, with the file written whole.`,
           ...doneLines(order, entries),
+          ...running,
           // Two drawings of one file say its hidden slides and what drew it once.
           ...new Set([...order.drawn.values()].flatMap((d) => drawnLines(d.name, d.drawn))),
           ...pictureLines([...order.drawn].flatMap(([key, d]) => picturesOf(d.name, d.drawn, placesOf(order, key)))),

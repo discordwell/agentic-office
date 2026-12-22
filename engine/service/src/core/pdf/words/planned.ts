@@ -47,13 +47,14 @@ export function nowOf(p: Page, c: LineChange): Rect[] {
 /**
  * The letters a page is to show once its lines are changed: each it showed, moved or gone, and the new ones. A letter
  * of a changed line, or of a show operator in `placed`, is read where its glyph stands; another where it was read.
+ * `gone`: the characters taken out.
  */
-export function plannedLetters(p: Page, lines: readonly LineChange[], placed: ReadonlySet<Show>): PlannedLetter[] {
+export function plannedLetters(p: Page, lines: readonly LineChange[], placed: ReadonlySet<Show>, gone: ReadonlySet<number>): PlannedLetter[] {
   const moved = (c: LineChange, by: number): { x: number; y: number } => {
     const on = c.dir === 0 || c.dir === 90 ? by : -by;
     return c.dir % 180 === 0 ? { x: on, y: 0 } : { x: 0, y: on };
   };
-  const at = new Map<number, { x: number; y: number } | null>();
+  const at = new Map<number, { x: number; y: number } | null>([...gone].map((i) => [i, null]));
   const fresh: PlannedLetter[] = [];
   for (const c of lines) {
     c.line.letters.forEach((l, k) => {

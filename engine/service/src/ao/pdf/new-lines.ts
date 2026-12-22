@@ -1,7 +1,7 @@
 // A new line of a page's file, put on the page as its own print: its words, "# " before a heading's, and in braces
 // before them what it says of its place and look, `{40% down, 12% across, 14 pt, red, "Songti SC"} text`; what it
 // does not say it takes from the line before it. And in the folder's words what a save made of it.
-import type { NewAnswer, NewLine, NewRefusal, Said } from "../../core/pdf/print/index.ts";
+import type { NewAnswer, NewLine, NewRefusal, Ran, Said } from "../../core/pdf/print/index.ts";
 
 /** The forms a line's braces take, as a refusal shows them. */
 const FORMS = "write a new line as `{N% down, N% across, N pt, bold, red, \"Font name\"} text`, with only those it needs, or `centred` or `right` for its side";
@@ -97,6 +97,12 @@ export function newWhy(r: NewRefusal, l: NewLine): string {
     }
   }
 }
+
+/** What became of a new line that runs in the margins of the file's other pages. */
+export const newRuns = ({ line, runs }: Ran): string =>
+  runs.there
+    ? `"${wordsOf(line)}" is on the page already, among the lines that run on every page, as "${short(runs.text)}", so it is not printed twice`
+    : `"${wordsOf(line)}" is printed at the ${runs.row === "top" ? "head" : "foot"} of the page, where the other pages have it, in their look`;
 
 /** What the page prints now of a new line. */
 export function newNow(a: Extract<NewAnswer, { readonly rows: unknown }>): string {

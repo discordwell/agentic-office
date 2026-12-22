@@ -70,7 +70,12 @@ export interface Printed {
   /** The fonts it is set in: a family of the machine's, or a font of the file's by its name there. */
   readonly fonts: readonly string[];
 }
-export type NewAnswer = Printed | { readonly line: NewLine; readonly refused: NewRefusal };
+/** A line that runs in the margins of the file's pages: printed where theirs stands, or `there`, on the page already. */
+export interface Ran {
+  readonly line: NewLine;
+  readonly runs: { readonly there: boolean; readonly row: "top" | "bottom" | null; readonly text: string };
+}
+export type NewAnswer = Printed | Ran | { readonly line: NewLine; readonly refused: NewRefusal };
 
 const PLAIN: Look = {
   size: 11,
@@ -355,7 +360,10 @@ export class Printer {
 
   /** They as they are drawn, each inside its mark where `marks` has one. */
   drawn(marks: ReadonlyMap<NewLine, LineMark>): DrawnLine[] {
-    return [...this.done].map(([l, d]) => ({ rows: d.rows, size: d.size, colour: d.look.colour, mark: marks.get(l) ?? null }));
+    return [...this.done].map(([l, d]) => {
+      const m = marks.get(l);
+      return { rows: d.rows, size: d.size, colour: d.look.colour, mark: m === undefined ? null : `/${m.type} <</MCID ${m.mcid}>> BDC` };
+    });
   }
 }
 

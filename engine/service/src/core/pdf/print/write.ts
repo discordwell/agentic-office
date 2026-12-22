@@ -25,15 +25,17 @@ import { textMatrix } from "../stamp/page.ts";
 import { balanceOf } from "../stamp/walk.ts";
 import { nameWritten } from "../words/rewrite.ts";
 import type { PlacedRow } from "./place.ts";
-import type { LineMark } from "./tags.ts";
 
 /** Rows of one line, in one size and colour. */
 export interface DrawnLine {
   readonly rows: readonly PlacedRow[];
   readonly size: number;
   readonly colour: string;
-  /** What ties its letters to their element in a tagged file; null in a file with no tags. */
-  readonly mark: LineMark | null;
+  /**
+   * The operator that opens the marked content its letters stand in, their element's in a tagged file or a running
+   * line's; null for plain letters.
+   */
+  readonly mark: string | null;
 }
 
 /** ao's own streams that leave the page's space as it was at its start: its new words', and its stamps'. */
@@ -104,7 +106,7 @@ export function pageWith(
   };
   const text = lines.flatMap(({ mark, ...l }) => {
     const rows = l.rows.map((r) => rowText(page, r, l, named));
-    return mark === null ? rows : [`/${mark.type} <</MCID ${mark.mcid}>> BDC`, ...rows, "EMC"];
+    return mark === null ? rows : [mark, ...rows, "EMC"];
   });
   const had = contentsOf(doc, value).map((v) => ({ v, ...o.streamOf(v) }));
   const last = had.at(-1);

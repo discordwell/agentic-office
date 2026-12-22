@@ -93,20 +93,24 @@ export function textMatrix(page: PageModel, x: number, y: number): string {
   return [rx - ox, ry - oy, ux - ox, uy - oy, ox, oy].map(num).join(" ");
 }
 
-/** One drawn stamp's section, in the page's user space whatever the page's turn. */
-function section(page: PageModel, d: Draw, font: string): string {
-  const { row, col } = partsOf(d.at);
+/** The operator that opens what runs in a page's margins, or a stamp, at a place of the page and in a box of it. */
+export function paginationOpens(page: PageModel, at: StampAt, box: Rect): string {
+  const { row, col } = partsOf(at);
   const attached = [
     row === "top" ? "/Top" : row === "bottom" ? "/Bottom" : "",
     col === "left" ? "/Left" : col === "right" ? "/Right" : "",
   ].filter((x) => x !== "");
   const subtype = row === "top" ? " /Subtype /Header" : row === "bottom" ? " /Subtype /Footer" : "";
   const where = attached.length === 0 ? "" : ` /Attached [${attached.join(" ")}]`;
-  const bbox = userBox(page, d.box).map(num).join(" ");
+  return `/Artifact <</Type /Pagination${subtype}${where} /BBox [${userBox(page, box).map(num).join(" ")}]>> BDC`;
+}
+
+/** One drawn stamp's section, in the page's user space whatever the page's turn. */
+function section(page: PageModel, d: Draw, font: string): string {
   const tm = textMatrix(page, d.box.x0, d.box.top + d.base);
   const codes = stringOf(d.font, d.font.encode(d.text).codes);
   return [
-    `/Artifact <</Type /Pagination${subtype}${where} /BBox [${bbox}]>> BDC`,
+    paginationOpens(page, d.at, d.box),
     `BT /${font} ${num(d.size)} Tf 0 g ${tm} Tm ${codes} Tj ET`,
     "EMC",
   ].join("\n");

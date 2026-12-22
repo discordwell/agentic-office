@@ -66,6 +66,7 @@ import { triedAdvice } from "./printed-marks.ts";
 import { sendFills, sendNotes, sendStamps } from "./send.ts";
 import { wroteAt } from "./sent-lines.ts";
 import { unshownLeft, unshownLines } from "./unshown.ts";
+import { saveRunning } from "./running-save.ts";
 import { ownLinesBack, saveWords, wordsAsked } from "./words-save.ts";
 import { wrongDayLine } from "../wrong-weekday.ts";
 
@@ -263,13 +264,15 @@ async function saved(
     await t.s.closeTurn("end_of_turn");
     // A page list writes the file whole, so it goes in a turn of its own on the file the first turn left.
     const paged = toSend(order) ? await pagesTurn(p, h, ports, order) : null;
-    const last = paged?.t ?? t;
+    const running = paged?.sent.applied == null || order === null ? null : await saveRunning(p, h, order, base.pages?.length ?? 0, ports, env);
+    const last = running?.written === true ? openPdfTurn(p, h, ports) : (paged?.t ?? t);
     // The undo record goes with the write, before the read back and the drawing: one for all a save writes.
     const after = last.door.onDisk().version;
     if (after !== before) writeUndos(p, [...undos, { before, after }]);
     const x = await wholeProjection(last);
     await t.close([before]);
     await paged?.t.close([before]);
+    if (last !== paged?.t && last !== t) await last.close([before]);
     const { problems: told, notes } = await triedAdvice(
       () => openPdfTurn(p, h, ports),
       problems,
@@ -317,7 +320,7 @@ async function saved(
     const refused = fills.refused.length + notes.refused.length + stamps.refused.length;
     const pageWrong = (order?.problems.length ?? 0) + (paged?.sent.refused == null ? 0 : 1);
     const all = refused + told.length + pageWrong === 0 && worded?.all !== false;
-    const pageLines = order === null ? [] : pagesSaved(p.name, order, paged?.sent ?? null, base.pages ?? []);
+    const pageLines = order === null ? [] : pagesSaved(p.name, order, paged?.sent ?? null, base.pages ?? [], running?.lines ?? []);
     return said(
       all ? 0 : 1,
       ...(worded?.lines ?? []),

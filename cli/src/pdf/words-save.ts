@@ -6,9 +6,10 @@ import { randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { RefusalReason } from "@agentic-office/contracts";
-import { changePdfWords, type PdfWords } from "@agentic-office/service/session/pdf";
+import { changePdfWords, type Opening, type PdfWords } from "@agentic-office/service/session/pdf";
 import {
   newNow,
+  newRuns,
   newWhy,
   pageWordsDiff,
   reasonWords,
@@ -79,7 +80,7 @@ export interface WordsSaved {
 }
 
 /** The words as a version of the file, with an undo record from the version before it. */
-async function committed(p: Paths, host: HostRecord, w: Extract<PdfWords, { k: "written" }>): Promise<boolean> {
+export async function committed(p: Paths, host: HostRecord, w: Extract<PdfWords, { k: "written" }>): Promise<boolean> {
   const door = new DiskVersionDoor(p, host.file, null);
   const before = door.onDisk().version;
   const c = await door.commitWrite({
@@ -96,6 +97,15 @@ async function committed(p: Paths, host: HostRecord, w: Extract<PdfWords, { k: "
   return true;
 }
 
+/** What a change of the file's words is read, set and looked at with. */
+export const openingOf = (p: Paths, ports: Ports, env: NodeJS.ProcessEnv): Opening => ({
+  engine: ports.of("pdf").pdfium,
+  second: ports.of("pdf").pdfjs,
+  sidecar: aoHost().sidecar(p.file),
+  entropy: { bytes: (n) => new Uint8Array(randomBytes(n)) },
+  fonts: machineFonts(dirname(p.file), env),
+});
+
 interface At {
   readonly path: string;
   readonly line: number;
@@ -108,8 +118,9 @@ interface Done extends Line {
 }
 
 /** Each line asked for with its answer: what the page prints now, or why the line was not written. */
-function answered(asked: WordsAsked, r: PdfWords, name: string): { done: Done[]; not: string[] } {
-  if (r.k === "refused" || r.k === "failed") return { done: [], not: [] };
+function answered(asked: WordsAsked, r: PdfWords, name: string): { done: Done[]; not: string[]; had: string[] } {
+  if (r.k === "refused" || r.k === "failed") return { done: [], not: [], had: [] };
+  const had: string[] = [];
   const done: Done[] = [];
   const not: string[] = [];
   const answers = new Map(r.answers.map((a) => [a.asked, a] as const));
@@ -124,9 +135,11 @@ function answered(asked: WordsAsked, r: PdfWords, name: string): { done: Done[];
     const a = printed.get(l.asked);
     if (a === undefined) continue;
     if ("refused" in a) not.push(`  ${at(l)}: ${newWhy(a.refused, l.asked)}.`);
+    else if ("runs" in a && a.runs.there) had.push(`${at(l)}: ${newRuns(a)}.`);
+    else if ("runs" in a) done.push({ page: l.asked.page, fresh: true, like: null, text: `${at(l)}: ${newRuns(a)}.` });
     else done.push({ page: l.asked.page, fresh: true, like: a.instead.length > 0 ? null : "new", text: `${at(l)}: ${newNow(a)}.` });
   }
-  return { done, not };
+  return { done, not, had };
 }
 
 /** More pages than this are named by their ranges. */
@@ -161,20 +174,14 @@ export async function saveWords(
   const version = new DiskVersionDoor(p, host.file, null).onDisk().version;
   const r: PdfWords =
     asked.lines.length + asked.fresh.length === 0
-      ? { k: "nothing", answers: [], printed: [] }
+      ? { k: "nothing", answers: [], printed: [], run: [] }
       : await changePdfWords(
           { bytes: new Uint8Array(readFileSync(p.file)), version },
           { changed: asked.lines.map((l) => l.asked), fresh: asked.fresh.map((l) => l.asked) },
-          {
-            engine: ports.of("pdf").pdfium,
-            second: ports.of("pdf").pdfjs,
-            sidecar: aoHost().sidecar(p.file),
-            entropy: { bytes: (n) => new Uint8Array(randomBytes(n)) },
-            fonts: machineFonts(dirname(p.file), env),
-          },
+          openingOf(p, ports, env),
         );
   const kept = r.k !== "written" || (await committed(p, host, r));
-  const { done, not: refused } = kept ? answered(asked, r, p.name) : { done: [], not: [] };
+  const { done, not: refused, had } = kept ? answered(asked, r, p.name) : { done: [], not: [], had: [] };
   const not = [...refused, ...asked.problems.map((x) => `  ${at(x)}: ${x.why}.`)];
   const whole = !kept
     ? `${p.name} changed on disk while ao read it`
@@ -193,6 +200,7 @@ export async function saveWords(
     shown,
     lines: [
       ...writtenLines(p.name, done),
+      ...had,
       ...(shown?.lines ?? []),
       ...(whole === null
         ? []
