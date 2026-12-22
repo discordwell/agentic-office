@@ -11,6 +11,7 @@ import { A, attr, descendants, kid, kids, P, relId } from "../pml/xml.ts";
 import { elementRange } from "../xml/access.ts";
 import { escapeAttribute } from "../xml/escape.ts";
 import type { XmlSplice } from "../xml/patch.ts";
+import { loneColours, type LoneColour } from "../pieces/lone-colours.ts";
 import { facesOf, paletteOf, type Colours, type Palette } from "./colours.ts";
 import { formsOf, type Form } from "./forms.ts";
 import { plainPart, writeLayout } from "./layout.ts";
@@ -35,6 +36,8 @@ export interface FormsMade {
   readonly foot: string;
   /** The small pictures that stand on its first or last slide alone, a logo perhaps, which no form has. */
   readonly small: readonly Seen[];
+  /** The colours that stood alone on a slide a form is made of, each with that form's name; the form has another there. */
+  readonly lone: readonly (LoneColour & { readonly form: string })[];
   /** The old deck cut to what no layout holds, for the new one's cards, tables and charts (source.ts); null for none. */
   readonly source: Uint8Array | null;
 }
@@ -125,6 +128,14 @@ export function byTheme(m: MasterModel, map: ColorMap, colours: Colours, faces: 
       });
 }
 
+/** Markup with a deck's own colour in place of each that stands alone in it. */
+function inOwn(lone: readonly LoneColour[]): (xml: string) => string {
+  const instead = new Map(lone.map((c) => [c.rgb, c.instead]));
+  return lone.length === 0
+    ? (xml) => xml
+    : (xml) => xml.replace(/(<a:srgbClr val=")([0-9A-Fa-f]{6})"/gu, (_, head: string, rgb: string) => `${head}${instead.get(rgb.toUpperCase()) ?? rgb}"`);
+}
+
 /** The largest id a master or a layout has in the deck; theirs are of one count. */
 function topId(plan: PartPlan, deck: DeckModel): number {
   const texts = [deck.part, ...deck.masters.map((m) => m.part)].map((p) => plan.tokens(p).source);
@@ -168,6 +179,8 @@ export function makeForms(plan: PartPlan, deck: DeckModel): FormsMade {
   const reads = readSlides(deck);
   const source = (s: SlideModel): string => plan.tokens(s.part).source;
   const forms = formsOf(deck, reads, (r) => source(r.slide));
+  const lone = loneColours(deck);
+  const owned = inOwn(lone);
   const made = new Set<string>();
   const footed = new Set<PartName>();
   const said = new Map<PartName, (xml: string) => string>();
@@ -180,10 +193,11 @@ export function makeForms(plan: PartPlan, deck: DeckModel): FormsMade {
     if (drawn.length === 0 || !plainPart(plan.tokens(m.part))) continue;
     const its = reads.filter((r) => r.slide.master === m.part);
     const byHand = drawn.reduce((n, f) => n + f.slides.length, 0) * 2 >= its.length;
-    const { colours, dark }: Palette = byHand ? paletteOf(deck, m, source, chartsOf(plan, its)) : { colours: {}, dark: false };
+    const { colours, dark }: Palette = byHand ? paletteOf(deck, m, source, chartsOf(plan, its), new Set(lone.map((c) => c.rgb))) : { colours: {}, dark: false };
     const map = dark ? DARK : m.clrMap;
     const faces = byHand ? facesOf(deck, m, its.flatMap((r) => r.title ?? []), its.flatMap(wordsOf)) : {};
-    const inTheme = byTheme(m, map, colours, faces);
+    const named = byTheme(m, map, colours, faces);
+    const inTheme = (xml: string): string => named(owned(xml));
     said.set(m.part, inTheme);
     const layouts: Listed[] = [];
     for (const f of drawn) {
@@ -203,5 +217,6 @@ export function makeForms(plan: PartPlan, deck: DeckModel): FormsMade {
     footed.add(m.part);
   }
   const cut = made.size === 0 && !reads.some((r) => r.units !== null) ? null : likeSource(plan.doc, deck, reads, (r) => forms.find((f) => f.slides.includes(r.index))?.name ?? "", (r) => said.get(r.slide.master) ?? ((xml) => xml));
-  return { forms, made, footed, foot: footOf(reads), small: smallOf(reads), source: cut };
+  const alone = lone.flatMap((c) => forms.filter((f) => f.read.index === c.slide && made.has(f.name)).map((f) => ({ ...c, form: f.name })));
+  return { forms, made, footed, foot: footOf(reads), small: smallOf(reads), lone: alone, source: cut };
 }

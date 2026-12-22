@@ -2,7 +2,7 @@
 // that every master holds alike named once, the slides that take them, the layouts and slides that hide them, and its
 // footer, date and slide number places.
 import type { AnchorId, Box } from "@agentic-office/types";
-import { masterPieces, plainText, type MasterPiece } from "@agentic-office/service/core/pieces";
+import { loneColours, masterPieces, plainText, type LoneColour, type MasterPiece } from "@agentic-office/service/core/pieces";
 import type { DeckModel, MasterModel, PieceModel, SlideModel } from "@agentic-office/service/core/pml";
 import type { FolderDeck, InchBox } from "@agentic-office/service/ao/deck";
 import { inches, offered, type Offered } from "./master-room.ts";
@@ -62,6 +62,8 @@ export interface MasterFacts {
   readonly words: readonly WordsLine[];
   /** The pictures the layouts draw. */
   readonly pictures: readonly PictureLine[];
+  /** The colours one slide alone draws. */
+  readonly lone: readonly LoneColour[];
   /** Where a new picture of the example's size is clear on every slide; null where no corner has room. */
   readonly free: Offered | null;
 }
@@ -69,7 +71,7 @@ export interface MasterFacts {
 /** The size of the example a new picture's line is given in, in inches. */
 const EXAMPLE = { w: 1.2, h: 0.5 };
 
-export const NO_MASTERS: MasterFacts = { shared: [], used: [], idle: [], labels: [], words: [], pictures: [], free: null };
+export const NO_MASTERS: MasterFacts = { shared: [], used: [], idle: [], labels: [], words: [], pictures: [], lone: [], free: null };
 
 const FOOT: Readonly<Record<string, string>> = { ftr: "footer", dt: "date", sldNum: "slide number" };
 
@@ -149,12 +151,14 @@ export function masterFacts(deck: DeckModel, c: SeenCtx): MasterFacts {
     labels: deck.masters.map((m) => m.label),
     words: wordsOf(deck),
     pictures: picturesOf(deck),
+    lone: loneColours(deck),
     free: offered(deck, deck.masters, c.fits, EXAMPLE),
   };
 }
 
-/** The projection with the slides and layouts that draw none of the pieces their master has marked so. */
-export function withHidden(x: FolderDeck, f: MasterFacts): FolderDeck {
+/** The projection with the colours that stand alone, and the slides and layouts that draw none of their master's pieces. */
+export function withFacts(deck: FolderDeck, f: MasterFacts): FolderDeck {
+  const x = f.lone.length === 0 ? deck : { ...deck, alone: f.lone.map((c) => ({ rgb: c.rgb, slide: c.slide + 1 })) };
   const hidden = f.used.flatMap((b) => (b.pieces.length + f.shared.length === 0 ? [] : b.hidden));
   if (hidden.length === 0) return x;
   const slides = new Set(hidden.flatMap((h) => h.slides));

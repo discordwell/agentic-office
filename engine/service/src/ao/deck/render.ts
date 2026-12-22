@@ -62,6 +62,8 @@ export interface FolderDeck extends DeckProjection {
   readonly slides: readonly FolderSlide[];
   /** The layouts whose slides draw none of the pieces their master has, by name. */
   readonly hiding?: readonly string[];
+  /** The colours one slide alone draws and nothing else in the deck goes with, each with the slide's number. */
+  readonly alone?: readonly { readonly rgb: string; readonly slide: number }[];
 }
 
 /** What a slide's first line and theme.md's line of a layout say where the master's pieces are hidden. */

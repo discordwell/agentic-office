@@ -120,9 +120,9 @@ const seriesIn = (chart: string): string[] =>
     return own === undefined ? [] : [own.toUpperCase()];
   });
 
-/** The colours the theme of a deck like this one takes; empty where its slides show the theme's own. */
-export function paletteOf(deck: DeckModel, master: MasterModel, source: (s: SlideModel) => string, charts: readonly string[] = []): Palette {
-  const colours = coloursOf(deck, master, source, charts.flatMap(seriesIn));
+/** The colours the theme of a deck like this one takes, none of `lone`; empty where its slides show the theme's own. */
+export function paletteOf(deck: DeckModel, master: MasterModel, source: (s: SlideModel) => string, charts: readonly string[] = [], lone: ReadonlySet<string> = new Set()): Palette {
+  const colours = coloursOf(deck, master, source, charts.flatMap(seriesIn), lone);
   if (colours.accent1 === undefined) return { colours, dark: false };
   const ground = groundOf(deck, deck.slides.filter((s) => s.master === master.part), source);
   const words = inks(deck, master);
@@ -134,12 +134,12 @@ export function paletteOf(deck: DeckModel, master: MasterModel, source: (s: Slid
   return { colours: { ...colours, dk1: ground, lt1: pale, dk2: card, lt2: pale }, dark: true };
 }
 
-function coloursOf(deck: DeckModel, master: MasterModel, source: (s: SlideModel) => string, series: readonly string[]): Colours {
+function coloursOf(deck: DeckModel, master: MasterModel, source: (s: SlideModel) => string, series: readonly string[], lone: ReadonlySet<string>): Colours {
   const { byHand, themed } = shownBy(deck, master, source);
   const ranked = [...byHand].sort(([, a], [, b]) => b.slides - a.slides || b.area - a.area);
   const hand = ranked[0]?.[1].slides ?? 0;
   if (hand < 2 || hand <= themed) return {};
-  const usual = ranked.filter(([, v]) => v.slides > 1 || v.area > 0.02);
+  const usual = ranked.filter(([k, v]) => v.slides > 1 || (v.area > 0.02 && !lone.has(k)));
   const at = (want: (c: Rgb, v: { filled: boolean }) => boolean, not: readonly (string | undefined)[] = []): string | undefined =>
     usual.find(([k, v]) => want(rgbOf(k), v) && not.every((n) => n === undefined || apart(n, k) > 60))?.[0];
   const main = at((c) => chroma(c) > 0.25 && light(c) > 0.12 && light(c) < 0.8);

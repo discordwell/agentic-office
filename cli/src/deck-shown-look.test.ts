@@ -1,7 +1,7 @@
 // A deck whose slides set another look by hand than its theme and layouts name, as a person makes one: every slide in
 // Arial over a theme in Georgia, titles whose layout's capitals are switched off, tables whose cells fill themselves in
 // a style the file does not define. What a save adds looks like the slides beside it, not like the theme.
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import type { PartName } from "@agentic-office/types";
@@ -11,7 +11,7 @@ import { ao } from "./testing/deck-folder.ts";
 import { partsRewritten } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { savedDeck } from "./testing/foot.ts";
-import { partTexts } from "./testing/like-deck.ts";
+import { freeFile, partTexts } from "./testing/like-deck.ts";
 import { contentOf, titleOf } from "./testing/small-deck.ts";
 
 afterAll(removeCopies);
@@ -142,4 +142,15 @@ test("a deck whose slides follow its theme has no face named on what a save adds
   const parts = partTexts(themed);
   for (const s of added(themed)) expect(parts.get(s.part)).not.toMatch(/<a:latin typeface="(?!\+)/u);
   for (const s of added(themed)) for (const r of drawn(themed, s)) expect(r.face).toBe("Georgia");
+});
+
+test("a new deck in its look has the face and the capitals its slides show, not those of its theme", async () => {
+  const like = freeFile("Weir.pptx");
+  expect(await ao("new", like, "--like", written("Beck.pptx", handmade()))).toMatchObject({ exit: 0 });
+  const layout = /^- "([^"]+)": title, content/mu.exec(readFileSync(join(`${like}.ao`, "theme.md"), "utf8"))?.[1];
+  writeFileSync(join(`${like}.ao`, "slides", "01.md"), `# slide · layout "${layout ?? ""}"\ntitle: The weir\ncontent:\n  • Two gates\n`);
+  expect(await ao("save", like)).toMatchObject({ exit: 0 });
+  const [first] = savedDeck(like).deck.slides;
+  const words = first === undefined ? [] : drawn(like, first);
+  expect(words.map((w) => [w.text, w.face, w.caps])).toEqual([["The weir", "Arial", "none"], ["Two gates", "Arial", "none"]]);
 });

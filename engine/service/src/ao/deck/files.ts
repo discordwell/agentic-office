@@ -120,6 +120,8 @@ export function themeText(x: FolderDeck): string {
       `colours: ${t.colors.map((c) => `${c.slot} ${c.rgb}`).join(" · ")}`,
     );
   }
+  for (const c of x.alone ?? [])
+    lines.push(`used once: ${c.rgb}, on slide ${c.slide}; no other colour of the deck is near it`);
   if (h.classes.length > 0)
     lines.push(
       "",

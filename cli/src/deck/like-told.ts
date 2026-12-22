@@ -96,6 +96,10 @@ function forms({ forms: f, cards }: MadeLikeDeck): string[] {
   ];
 }
 
+/** The colours one of its slides alone drew, which the layout made of that slide has not. */
+const lone = ({ forms: f }: MadeLikeDeck, like: string): string[] =>
+  f.lone.map((c) => `Not taken: ${c.rgb}, which slide ${c.slide + 1} alone shows and no other colour of ${like} is near; layout ${q(c.form)} has ${c.instead} there.`);
+
 /** The small pictures of its first and last slide, which no layout has. */
 function small({ forms: f }: MadeLikeDeck): string[] {
   if (f.small.length === 0) return [];
@@ -109,6 +113,7 @@ export function likeTold(name: string, like: string, made: MadeLikeDeck): string
     `Made ${name}, a new deck in the look of ${like}, with no slide yet: each file you write in slides/ makes one.`,
     `Taken from ${like}: ${taken(made.now)}. Left out: ${left(made.was)}.`,
     ...forms(made),
+    ...lone(made, like),
     ...small(made),
     ...(foot === "" ? [] : [`Its slides' footer said ${q(foot)}: write the new one on deck.md's \`footer:\` line.`]),
     ...stillDrawn(made.now),
