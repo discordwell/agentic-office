@@ -2,26 +2,15 @@
 // set-up comes to, the pages down, and the pages each chart spans. Measured against Excel 16 on a Mac: a column w wide
 // prints trunc(8w + 0.5) pixels at 96 to the inch, since a Calibri 11 digit is 8 pixels there (Excel on Windows takes
 // 7, so it fits about 1/8 more); text that runs from its cell over empty ones widens the print as far as it runs,
-// measured with Calibri's advances; one page wide is the whole percent that fits; the paper is Letter unless the sheet
-// names another.
+// measured with Calibri's advances; fitted to pages across or down is the whole percent at which both fit; the paper is
+// Letter unless the sheet names another.
 import { MAX_COLS, type CellAt } from "@agentic-office/types";
 import { shownText } from "../regions/shown.ts";
-import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
+import { fitsPages, type CellModel, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 import { extentOf, runsTo, type Run } from "./extent.ts";
 import { columnPoints, DIGIT_PX, holds, NARROW_DIGIT_PX } from "./measure.ts";
+import { paperNamed } from "./papers.ts";
 
-/** Points, portrait, by ECMA-376 Part 1 18.3.1.63's paperSize. */
-const PAPERS: Readonly<
-  Record<number, { readonly name: string; readonly w: number; readonly h: number }>
-> = {
-  1: { name: "Letter", w: 612, h: 792 },
-  3: { name: "Tabloid", w: 792, h: 1224 },
-  5: { name: "Legal", w: 612, h: 1008 },
-  8: { name: "A3", w: 841.9, h: 1190.6 },
-  9: { name: "A4", w: 595.3, h: 841.9 },
-  11: { name: "A5", w: 419.5, h: 595.3 },
-};
-const LETTER = { name: "Letter", w: 612, h: 792 };
 /** A row prints 19 of the 20 pixels it shows (15 points prints 14.25). */
 const ROW_SHARE = 0.95;
 const ROW_PT = 15;
@@ -30,8 +19,13 @@ export interface PrintEstimate {
   readonly paper: string;
   readonly landscape: boolean;
   readonly fitWidth: boolean;
-  /** Percent: 100, or the whole percent one page wide comes to. */
+  /** Percent: 100, the sheet's own scale, or the whole percent the pages it is fitted to come to. */
   readonly scale: number;
+  /**
+   * Where the pages down a sheet is fitted to set its scale: the scale and the pages down were it fitted to none;
+   * null where its width or its own scale does.
+   */
+  readonly heldDown: { readonly scale: number; readonly down: number } | null;
   /** The columns of each page across, first to last. */
   readonly across: readonly { readonly first: number; readonly last: number }[];
   /** Pages down, at the rows' heights; about, as a wrapped row's height is Excel's to set. */
@@ -117,15 +111,16 @@ function acrossOf(
   [left, right]: readonly [number, number],
   room: number,
   scale: number,
+  digit = DIGIT_PX,
 ): PrintEstimate["across"] {
   const t = sheet.print.titleCols;
   let titles = 0;
-  if (t !== null) for (let c = t.first; c <= t.last; c++) titles += columnPoints(sheet, c);
+  if (t !== null) for (let c = t.first; c <= t.last; c++) titles += columnPoints(sheet, c, digit);
   titles = (titles * scale) / 100;
   const out: { first: number; last: number }[] = [];
   let used = 0;
   for (let col = left; col <= right; col++) {
-    const w = (columnPoints(sheet, col) * scale) / 100;
+    const w = (columnPoints(sheet, col, digit) * scale) / 100;
     const last = out.at(-1);
     if (last === undefined || used + w > room + 0.01) {
       out.push({ first: col, last: col });
@@ -161,6 +156,36 @@ function downOf(sheet: SheetModel, bottom: number, room: number, scale: number):
   return pages;
 }
 
+const LEAST = 10;
+/** The largest whole percent from 10 to `most` that `fits`; 10, Excel's least, where none does. */
+function largest(most: number, fits: (scale: number) => boolean): number {
+  let [low, high] = [LEAST, Math.max(LEAST, most)];
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if (fits(mid)) low = mid;
+    else high = mid - 1;
+  }
+  return low;
+}
+
+/**
+ * The most a sheet's rows let it print at: its own scale, or for one fitted to pages 100% or the percent at which its
+ * rows keep to the pages down it is fitted to.
+ */
+function mostOf(sheet: SheetModel, bottom: number, room: number): number {
+  const { tall } = sheet.print.page;
+  if (tall !== null) return largest(100, (scale) => downOf(sheet, bottom, room, scale).length <= tall);
+  return fitsPages(sheet.print) ? 100 : (sheet.paper.scale ?? 100);
+}
+
+/** Its paper as it lies, and the room between its margins, in points. */
+function pageOf(sheet: SheetModel): { readonly paper: string; readonly w: number; readonly h: number } {
+  const paper = paperNamed(sheet.paper.size);
+  const [w, h] = sheet.print.landscape ? [paper.h, paper.w] : [paper.w, paper.h];
+  const m = sheet.paper.margins;
+  return { paper: paper.name, w: w - (m.left + m.right) * 72, h: h - (m.top + m.bottom) * 72 };
+}
+
 /**
  * The pages across a block of columns `left` to `right` prints on, with the sheet as it is: one page when the sheet
  * prints one page wide, which shrinks to take it.
@@ -172,52 +197,53 @@ export function pagesAcross(
   right: number,
 ): number[] {
   if (sheet.print.fitWidth) return [1];
-  const paper = PAPERS[sheet.paper.size] ?? LETTER;
-  const m = sheet.paper.margins;
-  const room = (sheet.print.landscape ? paper.h : paper.w) - (m.left + m.right) * 72;
+  const room = pageOf(sheet);
   const ext = extentOf(model, sheet);
   const span = [Math.min(left, ext.left), Math.max(right, ext.right)] as const;
-  const across = acrossOf(sheet, span, room, sheet.paper.scale ?? 100);
-  const pageOf = (col: number): number =>
-    across.findIndex((p) => col >= p.first && col <= p.last) + 1;
+  const { across } = widthOf(sheet, span, room.w, mostOf(sheet, ext.bottom, room.h));
+  const at = (col: number): number => across.findIndex((p) => col >= p.first && col <= p.last) + 1;
   const out: number[] = [];
-  for (let p = pageOf(left); p <= pageOf(right); p++) out.push(p);
+  for (let p = at(left); p <= at(right); p++) out.push(p);
   return out;
 }
 
-/** The scale and the pages across of columns `left` to `right`: one page wide comes to the whole percent that fits. */
+/**
+ * The scale, `most` at the largest, and the pages across of columns `left` to `right`: a sheet fitted to pages across
+ * comes to the whole percent that fits.
+ */
 function widthOf(
   sheet: SheetModel,
   [left, right]: readonly [number, number],
   room: number,
+  most: number,
   digit = DIGIT_PX,
 ): { readonly scale: number; readonly across: PrintEstimate["across"] } {
   let total = 0;
   for (let col = left; col <= right; col++) total += columnPoints(sheet, col, digit);
+  const { wide } = sheet.print.page;
   const scale = sheet.print.fitWidth
-    ? Math.max(10, Math.min(100, Math.floor((room / total) * 100)))
-    : (sheet.paper.scale ?? 100);
+    ? Math.max(LEAST, Math.min(most, Math.floor((room / total) * 100)))
+    : wide === null
+      ? most
+      : largest(most, (x) => acrossOf(sheet, [left, right], room, x, digit).length <= wide);
   return { scale, across: acrossOf(sheet, [left, right], room, scale) };
 }
 
 export function printEstimate(model: WorkbookModel, sheet: SheetModel): PrintEstimate {
-  const paper = PAPERS[sheet.paper.size] ?? LETTER;
-  const landscape = sheet.print.landscape;
-  const [w, h] = landscape ? [paper.h, paper.w] : [paper.w, paper.h];
-  const m = sheet.paper.margins;
-  const room = { w: w - (m.left + m.right) * 72, h: h - (m.top + m.bottom) * 72 };
+  const room = pageOf(sheet);
   const ext = extentOf(model, sheet);
-  const wide = widthOf(sheet, [ext.left, ext.right], room.w);
+  const most = mostOf(sheet, ext.bottom, room.h);
+  const wide = widthOf(sheet, [ext.left, ext.right], room.w, most);
   const across = wide.across;
-  const bare = widthOf(sheet, [ext.left, ext.bare], room.w);
+  const bare = widthOf(sheet, [ext.left, ext.bare], room.w, most);
   const spills = bare.scale !== wide.scale || bare.across.length !== across.length;
   const setsWidth = (x: Run): boolean => {
-    const w = widthOf(sheet, [ext.left, x.to], room.w);
+    const w = widthOf(sheet, [ext.left, x.to], room.w, most);
     return w.scale !== bare.scale || w.across.length !== bare.across.length;
   };
   const macDown = downOf(sheet, ext.bottom, room.h, wide.scale);
   const narrow = sheet.print.fitWidth
-    ? widthOf(sheet, [ext.left, ext.right], room.w, NARROW_DIGIT_PX).scale
+    ? widthOf(sheet, [ext.left, ext.right], room.w, most, NARROW_DIGIT_PX).scale
     : wide.scale;
   const narrowDown = downOf(sheet, ext.bottom, room.h, narrow);
   const taller = narrowDown.length > macDown.length;
@@ -228,7 +254,7 @@ export function printEstimate(model: WorkbookModel, sheet: SheetModel): PrintEst
   const shown = lastShown(model, sheet, ext.bottom);
   const shownDown = downOf(sheet, Math.max(1, shown), room.h, scale).length;
   const blank = down > shownDown ? { first: shown + 1, page: shownDown + 1 } : null;
-  const pageOf = (col: number): number =>
+  const pageAcross = (col: number): number =>
     across.findIndex((p) => col >= p.first && col <= p.last) + 1;
   const pageDown = (row: number): number =>
     rowsDown.findIndex((p) => row >= p.first && row <= p.last) + 1;
@@ -242,16 +268,22 @@ export function printEstimate(model: WorkbookModel, sheet: SheetModel): PrintEst
             chart: c.n,
             title: c.title,
             at: c.at,
-            pages: run(pageOf(c.at.left), pageOf(c.at.right)),
+            pages: run(pageAcross(c.at.left), pageAcross(c.at.right)),
             down: run(pageDown(c.at.top), pageDown(c.at.bottom)),
           },
         ],
   );
+  const free = widthOf(sheet, [ext.left, ext.right], room.w, 100).scale;
+  const heldDown =
+    sheet.print.page.tall !== null && free > wide.scale
+      ? { scale: free, down: downOf(sheet, ext.bottom, room.h, free).length }
+      : null;
   return {
-    paper: paper.name,
-    landscape,
+    paper: room.paper,
+    landscape: sheet.print.landscape,
     fitWidth: sheet.print.fitWidth,
     scale,
+    heldDown,
     across,
     down,
     ...(taller ? { mac: { scale: wide.scale, down: macDown.length } } : {}),

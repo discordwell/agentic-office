@@ -3,10 +3,11 @@
 // column does it, the sheet's print line has said so (core/printing splitText), and the flag leads there. Else, in this
 // order, as far as each is needed: text that runs past the last column wraps in its own, made as wide as the page has
 // room for; the widest columns are capped at one width, their longer texts wrapped; the page is turned; and where that is
-// still faint, as in a sheet of many columns, it prints several pages across with its first columns on each.
+// still faint, as in a sheet of many columns, it prints several pages across with its first columns on each. Where the
+// pages down it is fitted to set its size, those come first: the page turned, else as many pages down as it takes.
 import { FAINT, type PrintPages } from "@agentic-office/contracts";
 import { columnLetters, formatA1, type CellAt, type XfIndex } from "@agentic-office/types";
-import { columnPoints, printEstimate, splitOf, textPoints, type PrintEstimate } from "../../core/printing/index.ts";
+import { columnPoints, pageSaid, printEstimate, splitOf, textPoints, type PrintEstimate } from "../../core/printing/index.ts";
 import { isFilled } from "../../core/regions/index.ts";
 import { shownText } from "../../core/regions/shown.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
@@ -47,8 +48,9 @@ function bodySize(model: WorkbookModel, s: SheetModel): number {
  */
 export function printsSmall(model: WorkbookModel, s: SheetModel): "split" | "flag" | null {
   const e = printEstimate(model, s);
-  if (!e.fitWidth || e.scale >= FAINT) return null;
+  if (!(e.fitWidth || e.heldDown !== null) || e.scale >= FAINT) return null;
   if (e.scale >= SMALL && (bodySize(model, s) * e.scale) / 100 >= LEAST) return null;
+  if (e.heldDown !== null) return "flag";
   return e.spill !== null && e.bare.scale >= FAINT && splitOf(model, s, e.spill) !== null ? "split" : "flag";
 }
 
@@ -212,6 +214,20 @@ function wayOut(model: WorkbookModel, s: SheetModel, e: PrintEstimate): string {
   return said(sheet, `\` · prints ${key} at the left of each page\` in place of \` · one page wide\``, `${pages} pages across `);
 }
 
+/** What sets the size of a sheet its pages down hold small, and the change to its line in book.md that lets it print larger. */
+function tallWayOut(model: WorkbookModel, s: SheetModel, e: PrintEstimate): string {
+  const tall = pageSaid(s.print.page).get("tall") ?? "";
+  const turned = { ...s, print: { ...s.print, landscape: !s.print.landscape } };
+  const t = printEstimate(model, turned);
+  const cause = `its ${e.bottom} rows on ${tall.replace(/ tall$/u, " down")} set its size`;
+  if (t.scale >= FAINT)
+    return `${cause}; with \` · landscape\` ${s.print.landscape ? "taken off" : "added to"} its line in book.md, it prints at about ${t.scale}%`;
+  const free = { ...s, print: { ...s.print, page: { ...s.print.page, tall: null } } };
+  const f = printEstimate(model, free);
+  const then = printsSmall(model, free) === "flag" ? `. Then ${causeOf(free, f)}; ${wayOut(model, free, f)}` : "";
+  return `${cause}; with \` · ${tall}\` taken off its line in book.md, it prints ${f.down} pages tall at about ${f.scale}%${then}`;
+}
+
 /**
  * The ⚑ line of a sheet that prints too small to read: its scale, `was` the one before the save where that was larger,
  * what sets its width, and the lines that make it readable.
@@ -222,6 +238,7 @@ export function smallPrint(model: WorkbookModel, s: SheetModel, was: number | nu
   const before = was === null || was <= e.scale ? "" : `, about ${was}% before this save`;
   const points = Math.max(1, Math.round((size * e.scale) / 100));
   const small = `⚑ ${s.name} prints too small to read: at about ${e.scale}% of its size${before}, its ${size} point text at about ${points}`;
+  if (e.heldDown !== null) return `${small}. As it is, ${tallWayOut(model, s, e)}`;
   return e.spill !== null && printsSmall(model, s) === "split"
     ? `${small}; ${a1(e.spill.at)}'s text written in lines, as said above, makes it readable`
     : `${small}. As it is, ${causeOf(s, e)}; ${wayOut(model, s, e)}`;

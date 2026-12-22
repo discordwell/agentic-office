@@ -62,7 +62,7 @@ export function printPagesOf(model: WorkbookModel, sheet: SheetModel): PrintPage
     scale: e.scale,
     ...(e.mac === undefined ? {} : { mac: { tall: e.mac.down, scale: e.mac.scale } }),
     columns: e.across.map((p) => span(p.first, p.last)),
-    widest: e.fitWidth && e.scale < FAINT ? widestOf(sheet, right) : null,
+    widest: e.fitWidth && e.heldDown === null && e.scale < FAINT ? widestOf(sheet, right) : null,
     spill:
       e.spill === null
         ? null
