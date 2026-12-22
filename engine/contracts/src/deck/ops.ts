@@ -135,6 +135,7 @@ const TextOpSchemas = [
         like: z.nullable(AnchorIdSchema),
         wordsPt: z.nullable(z.number().positive()),
         framed: opt(z.enum(BOX_FRAMES)),
+        beside: opt(z.boolean()),
       }),
     ),
   }),

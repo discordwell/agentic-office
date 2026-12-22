@@ -43,6 +43,8 @@ export interface DeckInserted {
     readonly wordsPt?: number;
     /** What it is given next, for which it keeps its height. */
     readonly framed?: BoxFrame;
+    /** It is added though the slide has an empty placeholder its words could go in. */
+    readonly beside?: boolean;
   };
 }
 export interface DeckInsertInput extends DeckInserted {
@@ -116,6 +118,7 @@ const boxSchema = z.strictObject({
   like: opt(z.string()),
   wordsPt: opt(z.number().positive()),
   framed: opt(z.enum(BOX_FRAMES)),
+  beside: opt(z.boolean()),
 });
 const inserted = {
   where: z.enum(["before", "after", "start", "end", "all"]),

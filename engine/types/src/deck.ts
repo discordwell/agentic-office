@@ -165,6 +165,8 @@ export interface InsertParagraphs {
      * words' place in that height.
      */
     readonly framed?: BoxFrame;
+    /** It is added though the slide has an empty placeholder its words could go in. */
+    readonly beside?: boolean;
   };
 }
 /** Paragraphs, bullet groups or pieces. */

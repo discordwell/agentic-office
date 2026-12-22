@@ -127,7 +127,7 @@ function checked(
   const slide = r.value;
   if (slide.kind !== "slide") return wrongUnit(slide, "a slide, for a new text box", null);
   if (box.like === null) {
-    const placeholder = emptyPlaceholder(w, slide);
+    const placeholder = box.beside === true ? null : emptyPlaceholder(w, slide);
     if (placeholder !== null) return placeholder;
     if (box.w === null || box.h === null)
       return invalid(

@@ -3,8 +3,7 @@
 // slide's add gave; then the new pieces' follow-ups, each with the anchor and name its piece's add gave, the name read
 // from its slide (one whose name no read gave is refused, saying why). A refused call drops the change its reason names
 // and goes again; one whose reason names none goes again in halves, down to the changes at fault. A deletion that waits
-// for a line that takes what it deletes elsewhere is not sent once that line is refused (waits.ts). A new text box
-// refused beside an empty placeholder goes again after the new pieces that take it.
+// for a line that takes what it deletes elsewhere is not sent once that line is refused (waits.ts).
 import type { DeckApplied, RefusalReason } from "@agentic-office/contracts";
 import { doing } from "@agentic-office/service/ao";
 import { isMasterOp } from "./diff-master.ts";
@@ -132,16 +131,12 @@ function notePieces(out: DeckApplied, sent: readonly Change[], pieces: Map<strin
   }
 }
 
-/**
- * Sends `changes` in one call, again without each op a refusal names. An op refused beside an empty placeholder goes
- * to `waiting`, where one is given, in place of the refused.
- */
+/** Sends `changes` in one call, again without each op a refusal names. */
 async function call(
   t: DeckTurn,
   st: State,
   tool: DeckTool,
   changes: readonly Change[],
-  waiting?: Change[],
 ): Promise<void> {
   const first = changes[0];
   const master = first !== undefined && isMasterOp(first);
@@ -180,8 +175,8 @@ async function call(
     // A reason that names no op of several: each half goes again, down to the ones at fault.
     if (k === null && left.length > 1) {
       const half = Math.ceil(left.length / 2);
-      await call(t, st, tool, left.slice(0, half), waiting);
-      await call(t, st, tool, left.slice(half), waiting);
+      await call(t, st, tool, left.slice(0, half));
+      await call(t, st, tool, left.slice(half));
       return;
     }
     if (k === null) {
@@ -189,9 +184,7 @@ async function call(
       return;
     }
     const hit = left[k];
-    if (hit !== undefined && waiting !== undefined && out.reason.code === "empty_placeholder")
-      waiting.push(hit);
-    else if (hit !== undefined)
+    if (hit !== undefined)
       st.refused.push({
         change: hit,
         why: out.reason.code === "connected_piece" ? joinedWhy(out.reason, hit) : why,
@@ -206,25 +199,14 @@ async function inCalls(
   st: State,
   tool: DeckTool,
   each: readonly (readonly Change[])[],
-  waiting?: Change[],
 ): Promise<void> {
   for (const round of each)
-    for (let i = 0; i < round.length; i += CHUNK) await call(t, st, tool, round.slice(i, i + CHUNK), waiting);
+    for (let i = 0; i < round.length; i += CHUNK) await call(t, st, tool, round.slice(i, i + CHUNK));
 }
 
-/**
- * Each step's changes in TOOL_ORDER. A new text box refused beside an empty placeholder goes again once the new charts
- * and pictures are in, and then the drawings and cards, as one of them may take that placeholder's place; the rest
- * keep their order, which is the order new pieces stack in.
- */
+/** Each step's changes in TOOL_ORDER; the rest keep their order, which is the order new pieces stack in. */
 async function byTool(t: DeckTurn, st: State, changes: readonly Change[], holds: Holds): Promise<void> {
-  const waiting: Change[] = [];
-  for (const step of TOOL_ORDER) {
-    await byStep(t, st, step, changes, holds, step === "new text box" ? waiting : undefined);
-    const last = step === "deck.shapes";
-    if (last || step === "deck.picture")
-      await inCalls(t, st, "doc.insert", bySlide(waiting.splice(0)), last ? undefined : waiting);
-  }
+  for (const step of TOOL_ORDER) await byStep(t, st, step, changes, holds);
 }
 
 async function byStep(
@@ -233,7 +215,6 @@ async function byStep(
   step: Step,
   changes: readonly Change[],
   holds: Holds,
-  waiting: Change[] | undefined,
 ): Promise<void> {
   // A change that waits for one an earlier call refused is not sent (waits.ts).
   const all = waitedOn(
@@ -258,7 +239,7 @@ async function byStep(
   ])
     await inCalls(t, st, tool, rounds(mine));
   const from = [st.written.length, st.refused.length] as const;
-  await inCalls(t, st, tool, bySlide(all.filter(apart)), waiting);
+  await inCalls(t, st, tool, bySlide(all.filter(apart)));
   // The rounds go through the slides again and again: the receipt lists what each slide takes together, as its lines do.
   const at = new Map(all.map((c, i) => [c, i]));
   inOrder(st.written, from[0], (c) => at.get(c) ?? 0);

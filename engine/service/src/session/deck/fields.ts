@@ -179,7 +179,7 @@ export const DECK_FIELDS: FieldTable = {
     "": ["doc", "base", "where", "anchor", "blocks", "box", "also", "note"],
     "blocks[]": ["text", "level", "like"],
       "also[]": ["where", "anchor", "blocks", "box"],
-      box: ["x", "y", "w", "h", "like", "wordsPt", "framed"],
+      box: ["x", "y", "w", "h", "like", "wordsPt", "framed", "beside"],
   },
   "doc.format": {
     "": ["doc", "base", "formats", "note"],

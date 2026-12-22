@@ -59,6 +59,7 @@ function insertOp(k: ParseKit, input: DeckInserted): DeckOp {
             like: box.like === undefined ? null : anchorOf(k, box.like),
             wordsPt: box.wordsPt ?? null,
             ...(box.framed === undefined ? {} : { framed: box.framed }),
+            ...(box.beside === true ? { beside: true } : {}),
           },
         }),
   };

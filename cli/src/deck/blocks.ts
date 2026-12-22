@@ -275,7 +275,8 @@ export function blockChanges(c: BlockCtx, p: PieceNode, problems: Problem[]): Ch
         anchor: c.slide,
         where: "end",
         blocks,
-        box: { ...box, ...(pt === undefined ? {} : { wordsPt: pt }), ...(framed === null ? {} : { framed }) },
+        // It stands where its line says, an empty placeholder on its slide or not.
+        box: { ...box, beside: true, ...(pt === undefined ? {} : { wordsPt: pt }), ...(framed === null ? {} : { framed }) },
       },
       [c.slide],
       c.slide,
