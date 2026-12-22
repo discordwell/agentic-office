@@ -60,7 +60,7 @@ export const OTHER_NOTES: {
   properties_back:
     "the file's properties line taken out here is written again as the file has it: to clear a property, empty the words in its quotes",
   link_reads_other:
-    "the link's words now read as another web address than the one it opens, written in its ( ), which a save cannot change here: put back words that match it, or tell the person the address to set in Word",
+    "the link's words now read as another web address than the one it opens, written in its ( ): write the new address there too, or put back words that match it",
   guidance_colour:
     "its new words are in the pale colour of the words they took the place of, as its line writes it: if those were guidance, take the colour off the line, and the words are written in the text's own",
   end_kept:
