@@ -48,8 +48,9 @@ export {
   type Colour,
   type Palette,
 } from "./colours.ts";
-export { paintOf, ruleColour, type OnDark, type Paint } from "./paint.ts";
-export { idxOf, keptColour, perPoint } from "./series-look.ts";
+export { OFFICE_GROUND, paintOf, ruleColour, type OnDark, type Paint } from "./paint.ts";
+export { apart, hexOf, type Ground } from "./shades.ts";
+export { freshPlaces, idxOf, keptColour, perPoint } from "./series-look.ts";
 export { legendSplices, LEGEND_WORDS, legendWords } from "./legend.ts";
 export { GROUPING, stackSplices } from "./stack.ts";
 export { categoryAxis, tickLabelsAt, tickLabelSplice } from "./tick-labels.ts";

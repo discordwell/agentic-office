@@ -14,7 +14,7 @@ const DEFAULT_PALETTE: readonly string[] = (
 ).split(" ");
 const A = "http://schemas.openxmlformats.org/drawingml/2006/main";
 /** Excel's theme index order: the scheme's dk1 and lt1, and dk2 and lt2, swap places. */
-const THEME_ORDER = [
+export const THEME_ORDER: readonly string[] = [
   "lt1",
   "dk1",
   "lt2",

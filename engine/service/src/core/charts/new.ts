@@ -8,7 +8,8 @@
 import { columnLetters, type ChartKind, type ChartStack } from "@agentic-office/types";
 import { XML_DECLARATION } from "../opc/edits.ts";
 import { escapeAttribute, escapeText } from "../xml/escape.ts";
-import { paintOf, type OnDark, type Paint } from "./paint.ts";
+import { OFFICE_GROUND, paintOf, type OnDark, type Paint } from "./paint.ts";
+import { shadesFor, type Ground, type Shade } from "./shades.ts";
 import { A, CHART } from "./read.ts";
 import { GROUPING } from "./stack.ts";
 import { onColour, valueLabelsXml } from "./value-labels.ts";
@@ -75,6 +76,8 @@ export interface NewChart {
   readonly stack?: ChartStack | null;
   /** A bar chart's end for its first category; absent: the top. */
   readonly firstAt?: "top" | "bottom";
+  /** The colours the file's theme gives, and the one under the chart; absent: the Office theme's on white. */
+  readonly ground?: Ground;
   /** On a dark slide, how its texts, rules and series show there; absent: as on a light one. */
   readonly dark?: OnDark;
 }
@@ -230,6 +233,8 @@ export function seriesXml(
     readonly a: string | null;
     readonly dark?: OnDark | undefined;
     readonly face?: string | undefined;
+    /** Each series' colour by its c:idx; absent: the one at that place in their order (shades.ts). */
+    readonly shades?: readonly (Shade | undefined)[];
   },
   answer: Answer = {},
 ): string {
@@ -237,7 +242,7 @@ export function seriesXml(
   const i = at.idx;
   const a = paint.a ?? "a:";
   const marked = (answer.marked ?? []).length > 0;
-  const drawn = paintOf(paint.themed, a, paint.dark, paint.face);
+  const drawn = paintOf(paint.themed, a, paint.dark, paint.face, paint.shades);
   const points = categories?.points.length ?? s.values.points.length;
   const look = lookXml(kind, marked ? -1 : i, points, drawn, p, a);
   return [
@@ -406,6 +411,9 @@ export function newChartXml(c: NewChart): string {
       : taken === null
         ? c
         : { ...c, labelLook: taken };
+  const lighter = c.dark === undefined ? {} : { lighter: c.dark.lighter };
+  const slices = c.kind === "pie" ? Math.max(...c.series.map((s) => s.values.points.length), 0) : 0;
+  const shades = shadesFor(Math.max(c.series.length, slices), { ...(c.ground ?? OFFICE_GROUND), ...lighter });
   const sers = c.series
     .map((s, i) =>
       seriesXml(
@@ -413,7 +421,7 @@ export function newChartXml(c: NewChart): string {
         { idx: i, order: i },
         s,
         c.categories,
-        { themed: c.themed, p: "c:", a: "a:", dark: c.dark, face: c.face },
+        { themed: c.themed, p: "c:", a: "a:", dark: c.dark, face: c.face, shades },
         answer,
       ),
     )

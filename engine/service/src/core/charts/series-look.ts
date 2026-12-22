@@ -1,13 +1,14 @@
 // A series' colour when a chart_data op adds or takes out a series. By series: each kept series keeps its colour and
 // a new one takes the c:idx, look and colour of a series the op took out. Past the old count, a new series takes the
-// first palette colour no other series draws with. A new series copies the look of the series that held its place.
+// first palette colour a person tells from every other series' (shades.ts). A new series copies the look of the series that held its place.
 import { childElements, elementRange, localName, tagName } from "../xml/access.ts";
 import { spliceXml, type XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { attr, bool, int, kid } from "../sml/xml.ts";
-import { accents, ownColour, seriesColours, type Colour, type Palette } from "./colours.ts";
+import { ownColour, seriesColours, shades, type Colour, type Palette } from "./colours.ts";
 import type { ChartRead } from "./model.ts";
 import { A, CHART } from "./read.ts";
+import { hexOf, pickColour, SHADES, type Ground } from "./shades.ts";
 
 export interface NewLook {
   readonly idx: number;
@@ -131,22 +132,42 @@ export function perPoint(t: XmlTokens, plot: number, series: number): boolean {
   return series <= 1 && v !== undefined && bool(attr(t, v, "val"), true);
 }
 
-/** The first free c:idx whose palette colour no kept series draws with, else the first free c:idx. */
+/**
+ * The first free c:idx whose palette colour a person tells from every colour in use, `used` by RRGGBB (shades.ts); with
+ * no ground to see them on, the first free one.
+ */
 function nextLook(
   palette: Palette,
   idxs: ReadonlySet<number>,
-  names: ReadonlySet<string>,
-  tpl: number,
-): NewLook {
+  used: readonly string[],
+  g: Ground | null,
+): Omit<NewLook, "tpl"> {
   const free = (k: number): boolean => !idxs.has(k);
-  if (palette !== null)
-    for (let k = 0; k < 60; k++) {
-      const c = palette(k);
-      if (free(k) && !names.has(c.name)) return { idx: k, colour: c, tpl };
-    }
-  let k = 0;
-  while (!free(k)) k++;
-  return { idx: k, colour: palette?.(k) ?? null, tpl };
+  const colours = Array.from({ length: SHADES }, (_, k) => palette?.(k) ?? null);
+  const hexes = colours.map((c) => (c?.xml == null || g === null ? null : hexOf(c.xml, g)));
+  const k = g === null ? -1 : pickColour(hexes, free, used, g.under);
+  if (k >= 0) return { idx: k, colour: colours[k] ?? null };
+  let first = 0;
+  while (!free(first)) first++;
+  return { idx: first, colour: palette?.(first) ?? null };
+}
+
+/** The c:idx, each its colour's place among the shades, of `n` series added to a chart that holds `sers`. */
+export function freshPlaces(
+  t: XmlTokens,
+  sers: readonly number[],
+  n: number,
+  as: { readonly line: boolean; readonly palette: Palette; readonly ground: Ground },
+): number[] {
+  const had = sers.map((el, i) => ({ el, idx: idxOf(t, el, i) }));
+  const idxs = new Set(had.map((s) => s.idx));
+  const used = seen(seriesColours(t, had, as.line, as.palette), as.ground);
+  return Array.from({ length: n }, () => {
+    const { idx, colour } = nextLook(shades("a:"), idxs, used, as.ground);
+    idxs.add(idx);
+    used.push(...seen([colour ?? undefined], as.ground));
+    return idx;
+  });
 }
 
 /** The chart's series before the op: their c:idx, their colours as drawn, and the palette a new one picks from. */
@@ -155,7 +176,12 @@ interface Before {
   readonly colours: readonly Colour[];
   readonly choose: Palette;
   readonly last: number;
+  readonly ground: Ground | null;
 }
+
+/** The colours drawn, as RRGGBB, those the ground does not know left out. */
+const seen = (colours: readonly (Colour | undefined)[], g: Ground | null): string[] =>
+  colours.flatMap((c) => (c?.xml == null || g === null ? [] : (hexOf(c.xml, g) ?? [])));
 
 /** What a plan gives: each new series' look, and the colour and c:idx (null: its own) each kept series is to take. */
 interface Plan {
@@ -172,17 +198,17 @@ function bySeries(read: ChartRead, from: readonly (number | null)[], b: Before):
   const keep = new Set(from.flatMap((f) => (f === null ? [] : [f])));
   const gone = read.series.map((_, i) => i).filter((i) => !keep.has(i));
   const usedIdx = new Set([...keep].map((i) => b.idxs[i] ?? i));
-  const usedNames = new Set([...keep].map((i) => b.colours[i]?.name ?? ""));
+  const used = seen([...keep].map((i) => b.colours[i]), b.ground);
   const fresh = from.flatMap((f): NewLook[] => {
     if (f !== null) return [];
     const g = gone.shift();
     const el = g === undefined ? undefined : read.series[g]?.el;
     const n =
       g === undefined || el === undefined
-        ? nextLook(b.choose, usedIdx, usedNames, b.last)
+        ? { ...nextLook(b.choose, usedIdx, used, b.ground), tpl: b.last }
         : { idx: b.idxs[g] ?? g, colour: b.colours[g] ?? null, tpl: el };
     usedIdx.add(n.idx);
-    if (n.colour !== null) usedNames.add(n.colour.name);
+    used.push(...seen([n.colour ?? undefined], b.ground));
     return [n];
   });
   const kept = [...keep].map((i) => ({ i, colour: b.colours[i], idx: null }));
@@ -195,7 +221,7 @@ function bySeries(read: ChartRead, from: readonly (number | null)[], b: Before):
  */
 function byPosition(read: ChartRead, from: readonly (number | null)[], b: Before): Plan {
   const usedIdx = new Set(from.flatMap((_, p) => b.idxs.slice(p, p + 1)));
-  const usedNames = new Set(from.map((_, p) => b.colours[p]?.name ?? ""));
+  const used = seen(from.map((_, p) => b.colours[p]), b.ground);
   const fresh: NewLook[] = [];
   const kept: Plan["kept"][number][] = [];
   from.forEach((f, p) => {
@@ -208,10 +234,10 @@ function byPosition(read: ChartRead, from: readonly (number | null)[], b: Before
     const tpl = read.series[p]?.el;
     const n =
       colour === undefined || tpl === undefined || idx === undefined
-        ? nextLook(b.choose, usedIdx, usedNames, b.last)
+        ? { ...nextLook(b.choose, usedIdx, used, b.ground), tpl: b.last }
         : { idx, colour, tpl };
     usedIdx.add(n.idx);
-    if (n.colour !== null) usedNames.add(n.colour.name);
+    used.push(...seen([n.colour ?? undefined], b.ground));
     fresh.push(n);
   });
   return { fresh, kept };
@@ -247,6 +273,7 @@ export function colourPlan(
   from: readonly (number | null)[],
   palette: Palette,
   x: Prefixes & { readonly line: boolean; readonly by: SeriesColours },
+  ground: Ground | null,
 ): ColourPlan | null {
   const plot = read.plots[0];
   const keep = new Set(from.flatMap((f) => (f === null ? [] : [f])));
@@ -263,8 +290,9 @@ export function colourPlan(
   const last =
     read.series[[...keep].at(-1) ?? read.series.length - 1]?.el ?? read.series[0]?.el ?? 0;
   // Series that each carry their own colour take the next accent even where the chart's own palette is unknown.
-  const choose = palette ?? (colours.some((c) => c.own && c.xml !== null) ? accents(x.a) : null);
-  const b: Before = { idxs, colours, choose, last };
+  const known = palette !== null || colours.some((c) => c.own && c.xml !== null);
+  const choose = palette?.cycles === true ? palette : known ? shades(x.a) : null;
+  const b: Before = { idxs, colours, choose, last, ground };
   const plan = x.by === "series" ? bySeries(read, from, b) : byPosition(read, from, b);
   if (perPoint(t, plot.el, from.length)) return { fresh: plan.fresh, kept: [] };
   const kept = plan.kept.flatMap(({ i, colour, idx }) => {

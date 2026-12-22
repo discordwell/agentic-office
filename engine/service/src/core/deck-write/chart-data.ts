@@ -23,6 +23,7 @@ import {
   type Refs,
 } from "../charts/index.ts";
 import { generalText } from "../sml/index.ts";
+import { groundOf } from "./chart-ink.ts";
 import { drawable } from "./chart-look.ts";
 import { chartClash, chartOf, chartUnit } from "./chart-words.ts";
 import { mismatch, pieceExpectOk, pieceLabels } from "./expect.ts";
@@ -277,7 +278,7 @@ export function planChartData(
     at.block === null ? null : refsAfter(at.block, table.categories.length, table.series.length);
   const tokens = w.plan.tokens(part);
   const palette = paletteOf(w.state.doc, part, tokens);
-  const splices = dataSplices(tokens, inFormat(read, fmt), dataOut(op, read, table, refs), palette);
+  const splices = dataSplices(tokens, inFormat(read, fmt), dataOut(op, read, table, refs), palette, groundOf(w, u.slide));
   if (typeof splices === "string") return kept(op.anchor, "plots", splices);
   const clash = chartClash(w, part, "data", index, op.anchor);
   if (clash !== null) return clash;

@@ -2,20 +2,28 @@
 // glare: its texts take the colour the slide's own text reads in, its gridlines and axis lines that colour let faintly
 // through, and a series whose accent is too near the slide's a lighter one of the same accent. A look taken from a chart
 // of the deck keeps its colours where they read on this slide; between two light slides it is taken as it is.
-import { ruleColour, type AxisLook, type OnDark, type TextLook } from "../charts/index.ts";
+import { ruleColour, type AxisLook, type Ground, type OnDark, type TextLook } from "../charts/index.ts";
 import { firstColor } from "../pml/color.ts";
 import type { ColorRef } from "@agentic-office/types";
 import type { SlideModel } from "../pml/index.ts";
 import { A } from "../pml/xml.ts";
 import { tokenizeXml } from "../xml/tokenize.ts";
 import type { LikeChart } from "./chart-like.ts";
-import { onDark, readsOnSlide, textOn } from "./shapes/paint.ts";
+import { backgroundOf, onDark, readsOnSlide, rgbOf, textOn } from "./shapes/paint.ts";
 import type { DeckWork } from "./work.ts";
 
 /** The theme colour of the slide's text, as it reads on the slide's background. */
 function inkOf(w: DeckWork, slide: SlideModel): string {
   const ink = textOn(w, slide, "none");
   return ink === "none" ? "tx1" : ink.ref;
+}
+
+/** The theme colours of a slide and the one under its charts, white where its background is no one colour. */
+export function groundOf(w: DeckWork, slide: SlideModel): Ground {
+  return {
+    colour: (slot) => rgbOf(w, slide, { ref: slot })?.toUpperCase() ?? null,
+    under: (backgroundOf(w, slide) ?? "FFFFFF").toUpperCase(),
+  };
 }
 
 /** The points from which words, and any drawn mark, need a contrast of 3 to 1 (WCAG 2). */

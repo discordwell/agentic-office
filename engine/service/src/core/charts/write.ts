@@ -12,6 +12,7 @@ import { boundPrefix, LINE_PLOTS, type Palette } from "./colours.ts";
 import { labelFormatSplices } from "./format.ts";
 import type { ChartRead } from "./model.ts";
 import { A, CHART } from "./read.ts";
+import type { Ground } from "./shades.ts";
 import {
   colourPlan,
   newLook,
@@ -215,13 +216,15 @@ function newSeries(
 
 /**
  * The splices that make the chart draw `out`, or why they cannot: a chart of one plot only. `palette` is the colours
- * its series draw with by c:idx (colours.ts), which a series that comes or goes leaves on the series that had them.
+ * its series draw with by c:idx (colours.ts), which a series that comes or goes leaves on the series that had them, and
+ * `ground` what those colours are seen on.
  */
 export function dataSplices(
   t: XmlTokens,
   read: ChartRead,
   out: DataOut,
   palette: Palette,
+  ground: Ground | null,
 ): XmlSplice[] | string {
   const plot = read.plots[0];
   if (plot === undefined || read.plots.length !== 1) return "it combines chart types";
@@ -238,7 +241,7 @@ export function dataSplices(
   const from = out.series.map((s) => s.from);
   const stays = from.flatMap((i) => (i === null ? [] : (read.series[i]?.el ?? [])));
   const splices = labelsIn(t, [plot.el, ...stays], out.labelFormat);
-  const plan = colourPlan(t, read, from, palette, { ...x, by: out.colours });
+  const plan = colourPlan(t, read, from, palette, { ...x, by: out.colours }, ground);
   const looks = [...(plan?.fresh ?? [])];
   const now: (number | string)[] = [];
   out.series.forEach((s, order) => {

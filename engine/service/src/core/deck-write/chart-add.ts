@@ -20,6 +20,7 @@ import {
   NEW_SHEET,
   writtenBook,
   type BookCell,
+  type Ground,
   type OnDark,
 } from "../charts/index.ts";
 import { prefixFor } from "../deck-refs/run-rels.ts";
@@ -32,7 +33,7 @@ import { A, P } from "../pml/xml.ts";
 import { readWorkbook } from "../sml/index.ts";
 import { xlsxStarter } from "../starters/xlsx.ts";
 import { escapeAttribute } from "../xml/escape.ts";
-import { darkLook, readable } from "./chart-ink.ts";
+import { darkLook, groundOf, readable } from "./chart-ink.ts";
 import { likeChart, type LikeChart } from "./chart-like.ts";
 import { chartLook, drawable, type ChartLook } from "./chart-look.ts";
 import { CLEAR, crowdedBy, freeParts, underTitle } from "./content-area.ts";
@@ -227,8 +228,7 @@ function chartXml(
   { h: height, w: width }: Box,
   book: string,
   like: LikeChart | null,
-  dark: OnDark | null,
-  face: string | null,
+  { dark, ground, face }: { readonly dark: OnDark | null; readonly ground: Ground; readonly face: string | null },
 ): string {
   const refs = newRefs(op.categories.length, op.series.length);
   const axis = like?.valueAxis === true;
@@ -248,6 +248,7 @@ function chartXml(
     width,
     book,
     themed: true,
+    ground,
     numberFormat: op.stack === "percent" ? null : look.format,
     labels: axis ? like?.look.labels === true : bare,
     onLabels: !axis && bare,
@@ -361,8 +362,12 @@ export function planAddChart(
   }
   const held = likeChart(w, slide.slide, words);
   const like = held === null ? null : readable(w, slide.slide, held);
-  const dark = darkLook(w, slide.slide);
-  w.plan.add(chartPart, chartXml(op, look, place.box, bookRid, like, dark, shownFace(w.state.deck, slide.slide.master)), CHART_TYPE);
+  const on = {
+    dark: darkLook(w, slide.slide),
+    ground: groundOf(w, slide.slide),
+    face: shownFace(w.state.deck, slide.slide.master),
+  };
+  w.plan.add(chartPart, chartXml(op, look, place.box, bookRid, like, on), CHART_TYPE);
   w.plan.copy(bookPart, book, BOOK_TYPE);
   const anchor = w.mint(id);
   w.pieces.push({ op: id, slide: slide.slide, xml, anchor, paragraphs: [], id: shapeId });

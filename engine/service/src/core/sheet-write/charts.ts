@@ -24,7 +24,10 @@ import {
   titleWords,
   valueFormatsOf,
   valueLabelSplices,
+  freshPlaces,
+  paletteOf,
   readChart,
+  type Ground,
   type NewCategories,
   type NewChart,
   type NewSeries,
@@ -88,6 +91,7 @@ export interface ChartRoom {
   readonly used: string[];
   readonly fresh: FreshDrawings;
   readonly themed: boolean;
+  readonly ground: Ground;
 }
 /** A worksheet row's height when the sheet states none: 15 points. */
 const ROW_EMU = 190_500;
@@ -179,7 +183,7 @@ export function addChart(
   const legendAt = legend === undefined ? {} : { legendAt: legend };
   plan.add(
     part,
-    newChartXml({ ...rest, ...legendAt, height, book: null, themed: room.themed }),
+    newChartXml({ ...rest, ...legendAt, height, book: null, themed: room.themed, ground: room.ground }),
     CHART_TYPE,
   );
   return part;
@@ -229,7 +233,7 @@ export function editChart(
   chart: ChartModel,
   kind: ChartKind,
   e: ChartEdit,
-  themed: boolean,
+  { themed, ground: under }: Pick<ChartRoom, "themed" | "ground">,
 ): void {
   const t = plan.tokens(chart.part);
   const c = childNamed(t, t.root, "chart");
@@ -257,7 +261,9 @@ export function editChart(
     ...(ground ? groundSplices(t, [plot, ...stays], themed) : []),
     ...(e.stack === undefined ? [] : stackSplices(t, plot, e.stack, stays)),
   ];
-  for (const s of seriesSplices(t, { plot, sers, from }, e, { kind, themed, labels }, plotted))
+  const palette = paletteOf(plan.doc, chart.part, t);
+  const fresh = (n: number): number[] => freshPlaces(t, sers, n, { line: kind === "line", palette, ground: under });
+  for (const s of seriesSplices(t, { plot, sers, from }, e, { kind, themed, labels, fresh }, plotted))
     plan.splice(chart.part, s);
   if (e.categories?.hours === true) for (const s of hourAxisSplices(t, read)) plan.splice(chart.part, s);
   if (e.legend !== undefined) for (const s of legendSplices(t, e.legend)) plan.splice(chart.part, s);

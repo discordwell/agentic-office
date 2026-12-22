@@ -9,6 +9,7 @@ import { attr, descendants, int, kid } from "../sml/xml.ts";
 import { attributesOf, childElements, elementRange, localName, tagName } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { A, CHART } from "./read.ts";
+import { shadeAt, shadeMods } from "./shades.ts";
 
 export interface Colour {
   /** The colour element an a:solidFill holds, as the part writes it; null where it is not one solid colour. */
@@ -18,8 +19,11 @@ export interface Colour {
   /** In the series' own c:spPr; false: drawn from its c:idx. */
   readonly own: boolean;
 }
-/** The colour a series with no fill of its own draws with, by its c:idx; null where this does not know it. */
-export type Palette = ((idx: number) => Colour) | null;
+/**
+ * The colour a series with no fill of its own draws with, by its c:idx; null where this does not know it. `cycles`: the
+ * chart's own colour style gives it, its shades with it.
+ */
+export type Palette = (((idx: number) => Colour) & { readonly cycles?: true }) | null;
 
 const FILLS = new Set(["noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"]);
 /** The plots whose series draw as lines, their colour in a:ln. */
@@ -78,13 +82,24 @@ export function accents(a: string): NonNullable<Palette> {
   };
 }
 
+/** The colours a new series chooses from, the accents and then their shades (shades.ts), in the part's prefix. */
+export const shades =
+  (a: string): NonNullable<Palette> =>
+  (idx) => {
+    const s = shadeAt(idx);
+    const mods = shadeMods(s, a);
+    const xml =
+      mods === "" ? `<${a}schemeClr val="accent${s.accent}"/>` : `<${a}schemeClr val="accent${s.accent}">${mods}</${a}schemeClr>`;
+    return { xml, name: colourName(xml), own: false };
+  };
+
 /** The colour style part's cycle: its colours in turn, each round with the next variation's transforms. */
 function cycled(t: XmlTokens, a: string): Palette {
   const kids = childElements(t, t.root);
   const colours = kids.filter((k) => localName(tagName(t, k)).endsWith("Clr"));
   const variations = kids.filter((k) => localName(tagName(t, k)) === "variation");
   if (colours.length === 0) return null;
-  return (idx) => {
+  const at = (idx: number): Colour => {
     const c = colours[idx % colours.length];
     if (c === undefined) return AUTOMATIC;
     const round = Math.floor(idx / colours.length);
@@ -107,6 +122,7 @@ function cycled(t: XmlTokens, a: string): Palette {
         : `<${a}${local} val="${val}">${inner}</${a}${local}>`;
     return { xml, name: colourName(xml), own: false };
   };
+  return Object.assign(at, { cycles: true as const });
 }
 
 /** The palette a chart part's series draw with by c:idx, its colours in the part's own DrawingML prefix. */

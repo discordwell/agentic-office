@@ -4,12 +4,15 @@
 // series the accents as much lighter as they need to show.
 import { escapeAttribute } from "../xml/escape.ts";
 import { OFFICE_THEME } from "../starters/theme.ts";
+import { shadeAt, shaded, shadeMods, type Ground, type Shade } from "./shades.ts";
 
 /** Each colour by value, as the Office theme has it, for a file with no theme of its own. */
 const OFFICE: Readonly<Record<string, string>> = {
   ...Object.fromEntries(OFFICE_THEME.colors),
   bg1: "FFFFFF",
 };
+/** Office's own colours on white, for a chart of a file with no theme. */
+export const OFFICE_GROUND: Ground = { colour: (slot) => OFFICE[slot] ?? null, under: "FFFFFF" };
 
 /** How a chart is drawn on a dark slide. */
 export interface OnDark {
@@ -26,7 +29,7 @@ export interface Paint {
   readonly grey: (lum: number) => string;
   /** A text's fill: the ink given, else that grey. */
   readonly text: (lum: number) => string;
-  /** Series `i`'s accent. */
+  /** Series `i`'s accent, or its shade. */
   readonly series: (i: number) => string;
   /** A gridline's or an axis line's fill, faint on the slide. */
   readonly rule: string;
@@ -47,8 +50,11 @@ export const ruleColour = (ink: string | null, a = "a:"): string =>
     ? greyOf(RULE, a)
     : `<${a}schemeClr val="${ink}"><${a}alpha val="25000"/></${a}schemeClr>`;
 
-/** The names of a file's colours in DrawingML prefix `a`, as a chart on a dark slide takes them where `dark` is given. */
-export function paintOf(themed: boolean, a = "a:", dark?: OnDark, face?: string): Paint {
+/**
+ * The names of a file's colours in DrawingML prefix `a`, as a chart on a dark slide takes them where `dark` is given.
+ * `shades`: each series' colour by its c:idx; one with none takes the colour at that place in their order (shades.ts).
+ */
+export function paintOf(themed: boolean, a = "a:", dark?: OnDark, face?: string, shades: readonly (Shade | undefined)[] = []): Paint {
   const fill = (slot: string): string =>
     themed
       ? `<${a}solidFill><${a}schemeClr val="${slot}"/></${a}solidFill>`
@@ -59,12 +65,12 @@ export function paintOf(themed: boolean, a = "a:", dark?: OnDark, face?: string)
     return `<${a}solidFill><${a}srgbClr val="${v}${v}${v}"/></${a}solidFill>`;
   };
   const series = (i: number): string => {
-    const k = i % 6;
-    const more = dark?.lighter[k] ?? 0;
-    const slot = `accent${k + 1}`;
-    return more === 0
-      ? fill(slot)
-      : `<${a}solidFill><${a}schemeClr val="${slot}"><${a}lumMod val="${100_000 - more}"/><${a}lumOff val="${more}"/></${a}schemeClr></${a}solidFill>`;
+    const shade = shades[i] ?? shadeAt(i, dark?.lighter);
+    const [slot, mods] = [`accent${shade.accent}`, shadeMods(shade, a)];
+    if (mods === "") return fill(slot);
+    return themed
+      ? `<${a}solidFill><${a}schemeClr val="${slot}">${mods}</${a}schemeClr></${a}solidFill>`
+      : `<${a}solidFill><${a}srgbClr val="${shaded(OFFICE[slot] ?? "000000", shade)}"/></${a}solidFill>`;
   };
   return {
     fill,

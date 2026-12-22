@@ -123,17 +123,6 @@ function placed(t: XmlTokens, sers: readonly number[], from: readonly (number | 
   });
 }
 
-/** `n` c:idx no series of the chart has, the lowest first: what an automatic colour is drawn by. */
-function freeIdx(t: XmlTokens, sers: readonly number[], n: number): number[] {
-  const used = new Set(
-    sers.map((ser, i) => {
-      const idx = childNamed(t, ser, "idx");
-      return Number((idx === undefined ? undefined : attrAt(t, idx, "val")?.value) ?? i);
-    }),
-  );
-  return [...Array(sers.length + n).keys()].filter((k) => !used.has(k)).slice(0, n);
-}
-
 /** The plot's series as the edit wants them, with `plotted`, what else it writes in the plot; `from` is seriesFrom's. */
 export function seriesSplices(
   t: XmlTokens,
@@ -144,12 +133,14 @@ export function seriesSplices(
     readonly themed: boolean;
     /** What a series added to a chart takes of how the chart writes its values. */
     readonly labels: Pick<NewChart, "labels" | "numberFormat" | "stack">;
+    /** The c:idx of `n` series added, whose colours are told from the chart's (charts/series-look.ts). */
+    readonly fresh: (n: number) => number[];
   },
   plotted: readonly XmlSplice[],
 ): XmlSplice[] {
   const p = prefixOf(t, t.root);
   const paint = { themed: as.themed, p, a: drawingPrefix(t) };
-  const idxs = freeIdx(t, sers, from.filter((i) => i === null).length);
+  const idxs = as.fresh(from.filter((i) => i === null).length);
   const now = from.map((i, order): number | string => {
     const s = e.series?.[order];
     if (i !== null || s === undefined) return sers[i ?? 0] ?? 0;

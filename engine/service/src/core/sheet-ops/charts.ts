@@ -16,6 +16,7 @@ import { pagesAcross } from "../printing/index.ts";
 import type { NewCategories, NewSeries } from "../charts/index.ts";
 import { mainDocumentPart, relationshipsOf } from "../opc/index.ts";
 import { deleteChart, describeChart, moveChart } from "../sheet-write/chart-frames.ts";
+import { bookGround } from "../sheet-write/chart-ground.ts";
 import {
   addChart,
   editChart,
@@ -201,7 +202,7 @@ function editOne(
   sheet: SheetModel,
   o: Numbered,
   chart: ChartModel,
-  themed: boolean,
+  room: ChartRoom,
 ) {
   const op = o.op as Extract<ChartOp, { op: "edit_chart" }>;
   const kind = op.turn ?? chart.kind ?? "column";
@@ -232,7 +233,7 @@ function editOne(
       `chart ${chart.n} is anchored to one cell or to the page, which a save does not move`,
       "its line deleted and added again with the `at`",
     );
-  editChart(plan, chart, kind, editOf(op, cats, series), themed);
+  editChart(plan, chart, kind, editOf(op, cats, series), room);
   if (op.alt !== undefined) describeChart(plan, chart, op.alt);
   const title = op.title === undefined ? chart.title : op.title;
   const now: SheetChartFact["series"] =
@@ -270,7 +271,7 @@ export function applyCharts(draft: SheetDraft, ops: readonly Numbered[]): Charts
   const model = draft.model;
   const themed =
     relOfType(relationshipsOf(draft.doc, mainDocumentPart(draft.doc)), "theme") !== undefined;
-  const room: ChartRoom = { used: [], fresh: new Map(), themed };
+  const room: ChartRoom = { used: [], fresh: new Map(), themed, ground: bookGround(draft.doc) };
   const facts: SheetChartFact[] = [];
   const declared: Declared[] = [];
   const seen = new Set<string>();
@@ -317,7 +318,7 @@ export function applyCharts(draft: SheetDraft, ops: readonly Numbered[]): Charts
       });
       continue;
     }
-    const r = editOne(plan, model, sheet, o, chart, themed);
+    const r = editOne(plan, model, sheet, o, chart, room);
     if ("reason" in r) return r;
     facts.push(r.fact);
     declared.push(r.declared);
