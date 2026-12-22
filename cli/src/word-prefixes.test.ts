@@ -224,6 +224,29 @@ describe("a Word file whose parts name their namespaces another way", () => {
     for (const naming of NAMINGS) expect(await saved(save, naming), naming).toEqual(plain);
   });
 
+  it("takes more comments, notes and lists in the parts a save made as one in Office's own prefixes does", async () => {
+    const twice = async (naming: Naming | null): Promise<Record<string, string>> => {
+      const file = lease();
+      await ran("open", file);
+      under("in June.", '↳ comment on "hedge": Which side?', "- pears")(file);
+      body("Signed at the farm.", "Signed at the farm.[^e1]")(file);
+      note("[^e1]: Before noon.")(file);
+      await ran("save", file, "--close");
+      if (naming !== null) renamePrefixes(file, naming);
+      await ran("open", file);
+      under("Which side?", "↳ reply #2: The south side.")(file);
+      body("comment #1", "resolved #1")(file);
+      under("Bound in green.", '↳ comment on "green": Or in red?', "", "1. early")(file);
+      body("Bound in green.", "Bound in green.[^e2]")(file);
+      note("[^e2]: At the mill.")(file);
+      await ran("save", file);
+      expect(undeclared(file)).toEqual([]);
+      return parts(file);
+    };
+    const plain = await twice(null);
+    for (const naming of NAMINGS) expect(await twice(naming), naming).toEqual(plain);
+  });
+
   it("joins with another as one in Office's own prefixes does, before it and after it", async () => {
     const plain = await joined(null);
     for (const naming of NAMINGS) expect(await joined(naming), naming).toEqual(plain);
