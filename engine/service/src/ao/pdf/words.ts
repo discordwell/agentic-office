@@ -38,8 +38,11 @@ export interface PageWordsDiff {
 const BOX = /^\{[^}\s]+\} \(a black box /u;
 /** What a page's file says of the page in a line of its own, and no page prints. */
 const SAID = /^\((?:the form's \d+ fields here are in fields\.md|a scan: no text to read|no text)\)$/u;
+/** The first line of a page's file, `# Page 2 of 7 of name.pdf, printed "2"`, and one an agent made of it. */
+const HEAD = /^#+\s*page \d+ of \d+\b(?: of (.*?\.pdf\b))?/iu;
 /** Marks of a Word line's or a heading's, which a page would print. */
-const MARKS = /\*\*|~~|<\/?[a-z]+>|^#+ /iu;
+const MARKS = /\*\*|~~|<\/?[a-z]+>|^#+ |^\[(?:title|subtitle|heading \d)\]/iu;
+const HEADED = /^(?:#+ |\[(?:title|subtitle|heading \d)\])/iu;
 const bare = (l: string): string => l.replace(/\s+/gu, " ").trim();
 
 const wordsIn = (l: string): string[] => (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(l) ? [...l.replace(/\s/gu, "")] : l.split(" "));
@@ -76,8 +79,28 @@ function matched(was: readonly string[], now: readonly string[]): number[] {
   return out;
 }
 
-/** A page's own line that says it prints nothing: any words in its place are new. */
-const NONE = "(no text)";
+/**
+ * The lines of `now` that are ao's own `lines` of a page's file, each as it was, moved or reworded: they print nothing,
+ * so whatever became of them asks nothing. `gone`: the black boxes whose line is no more.
+ */
+function ownLines(lines: readonly string[], now: readonly string[]): { readonly at: ReadonlySet<number>; readonly gone: readonly string[] } {
+  const name = HEAD.exec(lines[0] ?? "")?.[1]?.toLowerCase();
+  const at = new Set(now.flatMap((l, k) => (name !== undefined && HEAD.exec(l)?.[1]?.toLowerCase() === name ? [k] : [])));
+  const find = (is: (l: string) => boolean): boolean => {
+    const k = now.findIndex((l, n) => !at.has(n) && is(bare(l)));
+    if (k >= 0) at.add(k);
+    return k >= 0;
+  };
+  const gone: string[] = [];
+  for (const own of lines) {
+    if (HEAD.test(own)) {
+      if (at.size === 0) find((l) => HEAD.test(l));
+    } else if (BOX.test(own)) {
+      if (!find((l) => l.startsWith(own.slice(0, own.indexOf(" ("))))) gone.push(own);
+    } else if (!find((l) => l === bare(own))) find((l) => /^\(.*\)$/u.test(l) && alike(l, bare(own)) >= 0.5);
+  }
+  return { at, gone };
+}
 
 /** For each line of `was` the line of `now` that stands for it, -1 for one gone; and the lines of `now` that are new. */
 function paired(was: readonly string[], now: readonly string[]): { at: number[]; added: number[] } {
@@ -92,7 +115,7 @@ function paired(was: readonly string[], now: readonly string[]): { at: number[];
     const from = Math.max(-1, ...at.slice(0, i)) + 1;
     const to = at[end] ?? now.length;
     const [old, fresh] = [
-      Array.from({ length: end - i }, (_, k) => i + k).filter((k) => was[k] !== NONE && bare(was[k] ?? "") !== ""),
+      Array.from({ length: end - i }, (_, k) => i + k).filter((k) => bare(was[k] ?? "") !== ""),
       Array.from({ length: to - from }, (_, k) => from + k).filter((k) => bare(now[k] ?? "") !== ""),
     ];
     matched(old.map((k) => bare(was[k] ?? "")), fresh.map((k) => bare(now[k] ?? ""))).forEach((k, n) => {
@@ -128,23 +151,33 @@ function newLines(page: number, path: string, is: readonly string[], added: read
 /** What `now` changes of the file `path`, laid out as `laid` for page `page`. */
 export function pageWordsDiff(path: string, page: number, laid: string, now: string): PageWordsDiff {
   const [was, is] = [laid.replace(/\n$/u, "").split("\n"), now.replace(/\r/gu, "").replace(/\n$/u, "").split("\n")];
-  const { at, added } = paired(was, is);
   const first = 1 + was.slice(1).filter((l) => BOX.test(l)).length;
+  const isOwn = (l: string, i: number): boolean => i < first || SAID.test(l);
+  const own = ownLines(was.filter(isOwn), is);
+  // The lines that print words, by their place in the file as it was and as it is.
+  const [before, after] = [
+    was.flatMap((l, i) => (isOwn(l, i) ? [] : [i])),
+    is.flatMap((_, k) => (own.at.has(k) ? [] : [k])),
+  ];
+  const pairs = paired(before.map((i) => was[i] ?? ""), after.map((k) => is[k] ?? ""));
   const lines: WordsLine[] = [];
-  const problems: WordsProblem[] = [];
-  was.forEach((l, i) => {
-    const k = at[i] ?? -1;
-    const text = is[k] ?? "";
-    if (bare(text) === bare(l) || l === NONE) return;
+  const problems: WordsProblem[] = own.gone.map((l) => ({
+    path,
+    line: 2,
+    why: `the black box its line named is still on the page, which holds it as part of its print: "${l}"`,
+  }));
+  const blockOf = new Map<number, number>();
+  before.forEach((i, n) => {
+    const k = after[pairs.at[n] ?? -1] ?? -1;
+    if (k >= 0) blockOf.set(k, i - first);
+    const [l, text] = [was[i] ?? "", is[k] ?? ""];
+    if (bare(text) === bare(l)) return;
     const line = k < 0 ? Math.min(i + 1, is.length) : k + 1;
-    if (i < first || SAID.test(l))
-      problems.push({ path, line, why: `it is ao's own line about the page, which the page does not print: write it back as "${l}"` });
-    else if (MARKS.test(text) && !MARKS.test(l))
-      problems.push({ path, line, why: "a page's words take no marks, which it would print as they are: write the words alone, and they keep the look of those they replace" });
+    if (MARKS.test(text) && !MARKS.test(l))
+      problems.push({ path, line, why: `a page's words take no marks, which it would print as they are: write the words alone, and they keep the look of those they replace${HEADED.test(text) ? "; to make a heading of them, take the line out, save, and write it there again as `# words`" : ""}` });
     else lines.push({ path, line, asked: { page, block: i - first, was: l, now: text } });
   });
-  const blockOf = new Map(at.flatMap((k, i) => (k >= 0 && i >= first && !SAID.test(was[i] ?? "") ? [[k, i - first] as const] : [])));
-  const news = newLines(page, path, is, added, blockOf);
+  const news = newLines(page, path, is, pairs.added.map((k) => after[k] ?? 0), blockOf);
   return { lines, fresh: news.fresh, problems: [...problems, ...news.problems] };
 }
 

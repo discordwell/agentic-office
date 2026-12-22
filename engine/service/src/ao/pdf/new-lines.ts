@@ -44,10 +44,18 @@ function part(text: string): Partial<Said> | null {
 /** A contents entry: its title, " | " or the dots a printed one shows, and its page number, in figures or as "iv". */
 const ENTRY = /^(.*?\S)\s*(?: \| |(?:\.\s*){3,}|(?:…\s*)+)\s*(\d{1,3}|[ivx]+)$/u;
 
+/** A line in this folder's form: "[Heading 2] words", as a Word file's folder has it, as "## words", and its braces first. */
+const formed = (line: string): string =>
+  line
+    .trim()
+    .replace(/^(\{[^}]*\}\s*)?\[(?:(title|heading 1)|subtitle|heading \d)\]\s*/iu, (_, braces: string | undefined, first: string | undefined) => `${braces ?? ""}${first === undefined ? "##" : "#"} `)
+    .replace(/^(#+)\s+(\{[^}]*\})\s*/u, "$2 $1 ");
+
 /** A new line read: its words with what it says of itself, or why it is none. */
 export function newLineOf(line: string): Pick<NewLine, "text" | "number" | "heading" | "said"> | { readonly unread: string } {
-  const braces = /^\{([^}]*)\}\s*(.*)$/u.exec(line.trim());
-  const rest = braces?.[2] ?? line.trim();
+  const all = formed(line);
+  const braces = /^\{([^}]*)\}\s*(.*)$/u.exec(all);
+  const rest = braces?.[2] ?? all;
   const heading = /^#+\s+/u.exec(rest);
   let said = NOTHING;
   for (const p of (braces?.[1] ?? "").split(/,(?=(?:[^"“”]*["“][^"“”]*["”])*[^"“”]*$)/u).filter((x) => x.trim() !== "")) {

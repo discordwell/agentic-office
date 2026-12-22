@@ -65,7 +65,7 @@ import { triedAdvice } from "./printed-marks.ts";
 import { sendFills, sendNotes, sendStamps } from "./send.ts";
 import { wroteAt } from "./sent-lines.ts";
 import { unshownLeft, unshownLines } from "./unshown.ts";
-import { saveWords, wordsAsked } from "./words-save.ts";
+import { ownLinesBack, saveWords, wordsAsked } from "./words-save.ts";
 import { wrongDayLine } from "../wrong-weekday.ts";
 
 const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: lines.join("\n") });
@@ -234,6 +234,7 @@ async function saved(
   const converter = transport === null ? null : cachedConverter(libreOffice(transport));
   const h = withAuthor(host, author);
   const ports = aoPorts(env, foldersOf(p), limit, converter);
+  ownLinesBack(p, base);
   const words = wordsAsked(p, base);
   const undos = readUndos(p);
   try {
@@ -356,7 +357,7 @@ export async function pdfClose(
   if (readHost(p) === null)
     return said(2, `ao: ${p.folder} holds no ao state: ao leaves it as it is`);
   const base = readBase(p);
-  return discard || base === null
-    ? closeFolder(p)
-    : closedUnless(p, unsavedOf(p, base), env);
+  if (discard || base === null) return closeFolder(p);
+  ownLinesBack(p, base);
+  return closedUnless(p, unsavedOf(p, base), env);
 }

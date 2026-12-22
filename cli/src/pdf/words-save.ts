@@ -3,8 +3,8 @@
 // quote the new words. A line not written is named with what to write, and the page's file then holds what the page
 // prints again.
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { RefusalReason } from "@agentic-office/contracts";
 import { changePdfWords, type PdfWords } from "@agentic-office/service/session/pdf";
 import {
@@ -15,6 +15,7 @@ import {
   wordsNow,
   wordsWhy,
   type FreshLine,
+  type PageWordsDiff,
   type WordsLine,
   type WordsProblem,
 } from "@agentic-office/service/ao/pdf";
@@ -36,20 +37,32 @@ export interface WordsAsked {
   readonly gone: readonly string[];
 }
 
-/** What the agent changed of the pages' files, or null when nothing. */
-export function wordsAsked(p: Paths, base: PdfBase): WordsAsked | null {
-  const paths = editedPages(p, base);
-  if (paths.length === 0) return null;
-  const read = paths.flatMap((path) => {
+/** Each page's file the agent changed with what it asks, null for one taken away. */
+const pageDiffs = (p: Paths, base: PdfBase): { readonly path: string; readonly d: PageWordsDiff | null }[] =>
+  editedPages(p, base).map((path) => {
     const now = textIn(p.folder, path);
     const page = Number(/(\d+)\.md$/u.exec(path)?.[1] ?? "0");
-    return now === null ? [] : [pageWordsDiff(path, page, base.files[path] ?? "", now)];
+    return { path, d: now === null ? null : pageWordsDiff(path, page, base.files[path] ?? "", now) };
   });
+const asksNothing = (d: PageWordsDiff): boolean => d.lines.length + d.fresh.length + d.problems.length === 0;
+
+/** Puts back each page's file with changes only in ao's own lines, which print nothing and so ask nothing. */
+export function ownLinesBack(p: Paths, base: PdfBase): void {
+  for (const { path, d } of pageDiffs(p, base))
+    if (d !== null && asksNothing(d)) writeFileSync(join(p.folder, path), base.files[path] ?? "");
+}
+
+/** What the agent changed of the pages' files, or null when nothing. */
+export function wordsAsked(p: Paths, base: PdfBase): WordsAsked | null {
+  const diffs = pageDiffs(p, base);
+  const read = diffs.flatMap(({ d }) => (d === null || asksNothing(d) ? [] : [d]));
+  const gone = diffs.flatMap(({ path, d }) => (d === null ? [path] : []));
+  if (read.length + gone.length === 0) return null;
   return {
     lines: read.flatMap((d) => d.lines),
     fresh: read.flatMap((d) => d.fresh),
     problems: read.flatMap((d) => d.problems),
-    gone: paths.filter((path) => textIn(p.folder, path) === null),
+    gone,
   };
 }
 
