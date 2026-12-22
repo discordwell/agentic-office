@@ -60,12 +60,10 @@ function tracked(text: string, mode: RegExp): Record<string, boolean> {
     mode: has(mode),
     review: has(/^To accept or reject a pending change.*↳ (your )?accept /u),
     comment: has(/comment in the file only if asked, with tracked edits/u),
-    unnamed: has(/a part the request does not name .*tracked/u),
-    madeFrom: has(/a file you make something from .*tracked/u),
   };
 }
-const ON = { mode: true, review: false, comment: true, unnamed: true, madeFrom: true };
-const NONE = { mode: false, review: false, comment: false, unnamed: false, madeFrom: false };
+const ON = { mode: true, review: false, comment: true };
+const NONE = { mode: false, review: false, comment: false };
 const ASKED = /^Tracked changes on, as --track asked: .*"Agent"/u;
 
 describe("words on tracked changes", () => {

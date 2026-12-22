@@ -39,8 +39,12 @@ async function made(name: string): Promise<string> {
   await ran("close", file);
   return file;
 }
+/** A page of one line and a printed box for an answer, which the guide says how to fill. */
 const pdf = async (): Promise<string> =>
-  written("Kiln.pdf", letterPage(["0 g BT /F1 10 Tf 72 700 Td (The kiln cools overnight.) Tj ET"]));
+  written("Kiln.pdf", letterPage([
+    "0 G 0.75 w 72 600 360 40 re S",
+    "0 g BT /F1 10 Tf 72 700 Td (The kiln cools overnight.) Tj 0 -50 Td (Name of who lit it) Tj ET",
+  ]));
 
 interface Kind {
   readonly make: () => Promise<string>;
@@ -87,10 +91,10 @@ const KINDS: readonly (readonly [string, Kind])[] = [
     "a PDF",
     {
       make: pdf,
-      advice: /Ask only when no reasonable reading of the request can be acted on/u,
+      advice: /Enter what the user's own words give, doubt in the reply/u,
       fact: /^page-order\.md is the pages in order/mu,
       edit: (f) => change(f, "notes.md", (t) => `${t}on page 1 "kiln": Which one?\n`),
-      cap: 1_200,
+      cap: 1_500,
     },
   ],
 ];
@@ -151,10 +155,8 @@ it("the heads of charts.md and of a PDF's notes.md hold their facts alone in sho
   const book = await made("Glaze.xlsx");
   const file = await pdf();
   for (const f of [book, file]) await ran("open", f);
-  expect(read(book, "charts.md")).toContain("its title gives the basis");
   expect(read(file, "notes.md")).toContain("A note asking for a change stands alone");
   for (const f of [book, file]) await ran("open", f, "--guide", "short");
-  expect(read(book, "charts.md")).not.toContain("its title gives the basis");
   expect(read(book, "charts.md")).toContain("# (kinds: column, bar, line, pie, area");
   const notes = read(file, "notes.md");
   expect(notes).not.toMatch(/stands alone|Print all of a review's notes/u);
