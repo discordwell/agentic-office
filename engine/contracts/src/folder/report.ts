@@ -61,6 +61,8 @@ export type ChangeLine =
       readonly text: string;
       readonly style: string | null;
       readonly like: AnchorId | null;
+      /** It is the paragraph `like` itself, moved here (NewBlock.moved). */
+      readonly moved?: true;
       /** What a list item or a numbered heading prints before its words: "item 3.", "numbered 2.1", "bullet". */
       readonly item?: string;
       /** The direct look it took, the one most lines of its style have, in words. */

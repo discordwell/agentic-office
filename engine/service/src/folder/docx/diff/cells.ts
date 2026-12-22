@@ -15,6 +15,7 @@ import {
   flushRun,
   formPart,
   newRun,
+  sourceOf,
   styleOff,
   type PartMaker,
   type Run,
@@ -162,6 +163,26 @@ function pairAnchored(
   return out;
 }
 
+/**
+ * The pairs of the cell's paragraphs. A part that names another place's paragraph is that one, moved here (cell-new.ts
+ * sourceOf): it is paired with none, and stands after the part before it.
+ */
+function pairCell(p: CellPlace, text: (b: number) => boolean): readonly Pair[] {
+  const stays = p.now.flatMap((_, n) => (sourceOf(p, n) === null ? [n] : []));
+  const words = p.now.map(tokensMatchText);
+  const pairs = pairAnchored(
+    p.ids,
+    stays.map((n) => p.nowIds[n] ?? null),
+    p.base.map(tokensMatchText),
+    stays.map((n) => words[n] ?? ""),
+    text,
+  ).map(({ b, n }) => ({ b, n: n === null ? null : (stays[n] ?? null) }));
+  for (const n of p.now.keys())
+    if (!stays.includes(n))
+      pairs.splice(pairs.findLastIndex((x) => x.n === n - 1) + 1, 0, { b: null, n });
+  return pairedLast(p, pairs, text);
+}
+
 /** Each cell's paragraphs of a row line as diffCell placed them (Collect.cellParts). */
 export type Parts = readonly (readonly (CellPart | null)[])[];
 
@@ -260,9 +281,9 @@ export function diffCell(
     const x = p.view.base.blocks.get(p.ids[b] as AnchorId)?.block;
     return x !== undefined && "text" in x;
   };
-  const was = p.base.map(tokensMatchText);
-  const named = pairAnchored(p.ids, p.nowIds, was, p.now.map(tokensMatchText), text);
-  const pairs = pairedLast(p, named, text);
+  const pairs = pairCell(p, text);
+  // Where none of the cell's paragraphs stays, the new ones go after them, so the cell keeps no empty one.
+  const last = pairs.some(({ b, n }) => b !== null && n !== null) ? -1 : p.ids.length - 1;
   const read = readCell(p, pairs, out);
   for (const { b, n } of pairs) {
     if (n !== null) {
@@ -279,7 +300,7 @@ export function diffCell(
       before = formPart(read, b, n, key, out, before);
     } else if (b !== null) gone.push(b);
     else if (n !== null) {
-      run ??= newRun(p, paired);
+      run ??= newRun(p, paired < 0 ? last : paired);
       const made = addPart(read, n, run, before, out, newPart);
       parts.push(made.part);
       if (made.refused !== null) refused.push(made.refused);

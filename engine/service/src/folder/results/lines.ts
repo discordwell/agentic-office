@@ -581,6 +581,7 @@ function newLineOf(
             ? model.style
             : null,
     like,
+    ...(b.moved === true ? { moved: true as const } : {}),
     ...(item === null ? {} : { item }),
     look:
       set === undefined && took !== undefined && "look" in took

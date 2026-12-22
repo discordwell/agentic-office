@@ -76,8 +76,8 @@ type Shown =
     };
 
 /**
- * Each move as one line, where the insert of a line the diff moved stands: the delete of its block goes. A line that
- * deletes an object, such as a note mark, comes first.
+ * Each move as one line, where the insert of a line the diff moved, or of a paragraph moved into a cell, stands: the
+ * delete of its block goes. A line that deletes an object, such as a note mark, comes first.
  */
 function withMoves(lines: readonly ChangeLine[], notes: readonly FolderNote[]): Shown[] {
   const at = (x: LineAt): string => `${x.file}:${x.line}`;
@@ -88,7 +88,9 @@ function withMoves(lines: readonly ChangeLine[], notes: readonly FolderNote[]): 
   const moved = new Set<string>();
   const shown = lines.map((c): Shown => {
     const d =
-      c.k === "inserted" && c.like !== null && movedAt.has(at(c.at)) ? gone.get(c.like) : undefined;
+      c.k === "inserted" && c.like !== null && (c.moved === true || movedAt.has(at(c.at)))
+        ? gone.get(c.like)
+        : undefined;
     if (c.k !== "inserted" || d === undefined || moved.has(d.anchor)) return c;
     moved.add(d.anchor);
     const item = c.item === undefined ? {} : { item: c.item };

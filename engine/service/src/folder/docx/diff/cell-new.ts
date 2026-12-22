@@ -17,6 +17,7 @@ import { withNumber } from "./cell-numbers.ts";
 import type { CellPlace, NewCell, ReadCell } from "./cells.ts";
 import type { CellPart, Collect } from "./collect.ts";
 import { facesOn } from "./faces.ts";
+import { movedPart } from "./moved-part.ts";
 import { cellLookFields, NO_LOOK, type LookOff } from "./own-look.ts";
 import type { Refusal } from "./problems.ts";
 import { styleSpacing } from "./styles.ts";
@@ -88,7 +89,7 @@ function nearIn(p: CellPlace): Near | null {
 }
 
 /** A paragraph of the document a part names by its {anchor} that is not the cell's own: moved here, copied. */
-function sourceOf(p: CellPlace, n: number): AnchorId | null {
+export function sourceOf(p: CellPlace, n: number): AnchorId | null {
   const id = p.nowIds[n] ?? null;
   const b = id === null ? undefined : p.view.base.blocks.get(id)?.block;
   return id !== null && !p.ids.includes(id) && b !== undefined && "text" in b ? id : null;
@@ -131,25 +132,33 @@ export function addPart(
     run: p.runs[n] ?? null,
   });
   if (source !== null) out.follows.push([source, p.at]);
-  for (const a of usedBy(plan)) out.copied.add(a);
+  const moved =
+    source !== null && plan.copy && plan.like === source ? movedPart(p, n, source, self) : null;
+  // One moved whole leaves its place in the batch that puts it here, but an item, whose list a later part may name.
+  for (const a of usedBy(moved === null ? plan : { ...plan, like: null })) out.copied.add(a);
   const like = plan.like ?? near?.anchor ?? null;
   const words = p.looks.now[n] ?? [];
   const off = like === null || like.startsWith("@") ? NO_LOOK : styleOff(p, like);
-  const own = words.length === 0 ? {} : cellLookFields(p.looks.base[0] ?? [], words, off);
+  const was = moved?.look ?? p.looks.base[0] ?? [];
+  const own = words.length === 0 ? {} : cellLookFields(was, words, off);
   const fields = { ...p.ctx.cells, ...own };
-  run.blocks.push({
-    text: made.text,
-    ...(like === null ? {} : { like }),
-    ...(plan.copy ? { copy: true as const } : {}),
-    ...(made.marks.length > 0 ? { marks: made.marks } : {}),
-    ...(made.fields === undefined ? {} : { fields: made.fields }),
-  });
+  run.blocks.push(
+    moved?.block ?? {
+      text: made.text,
+      ...(like === null ? {} : { like }),
+      ...(plan.copy ? { copy: true as const } : {}),
+      ...(made.marks.length > 0 ? { marks: made.marks } : {}),
+      ...(made.fields === undefined ? {} : { fields: made.fields }),
+    },
+  );
+  out.notes.push(...(moved?.notes ?? []));
   run.formats.push(
+    ...(moved?.formats ?? []),
     ...plan.formats,
     ...(Object.keys(fields).length === 0
       ? []
       : [{ op: "set_paragraph" as const, anchor: self, ...fields }]),
-    ...facesOn(self, [], tokens),
+    ...(moved === null ? facesOn(self, [], tokens) : []),
   );
   const number = typed ?? form?.label ?? null;
   return {

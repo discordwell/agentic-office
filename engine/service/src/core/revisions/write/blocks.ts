@@ -210,10 +210,10 @@ export function newParagraphs(
         const inner = `${markRevision(w, tag, ids, stamp)}${props.mark}`;
         return `${props.pPr}<${w.el("rPr")}>${inner}</${w.el("rPr")}>`;
       };
-      const pPrInner =
-        endOf !== null && k === texts.length - 1
-          ? endProps(w, beforeOwn(n, endOf, w, stamp), props, ids, stamp)
-          : markProps();
+      const ends = endOf !== null && k === texts.length - 1;
+      const pPrInner = ends
+        ? endProps(w, beforeOwn(n, endOf, w, stamp), props, ids, stamp)
+        : markProps();
       const pPr = pPrInner === "" ? "" : `<${w.el("pPr")}>${pPrInner}</${w.el("pPr")}>`;
       const rPr = props.run === "" ? "" : `<${w.el("rPr")}>${props.run}</${w.el("rPr")}>`;
       const base =
@@ -248,7 +248,10 @@ export function newParagraphs(
       const range = move === undefined ? 0 : ids.unrecorded();
       const edge = (e: "Start" | "End"): string =>
         move === undefined ? "" : moveRange(w, "To", e, range, move, stamp);
-      return `<${w.el("p")}>${pPr}${edge("Start")}${run}</${w.el("p")}>${edge("End")}`;
+      const close = `</${w.el("p")}>`;
+      // The last paragraph of its container keeps the mark that stood there, so the range ends before it, not after.
+      const end = ends ? `${edge("End")}${close}` : `${close}${edge("End")}`;
+      return `<${w.el("p")}>${pPr}${edge("Start")}${run}${end}`;
     })
     .join("");
 }

@@ -50,7 +50,7 @@ export function unfactedAs(line: BlockLine, from: BaseEntry): BlockLine {
 }
 
 /** An operation on block `a` as one on the new block "@j". */
-const on = (op: DocOp, a: AnchorId, self: AnchorId): DocOp =>
+export const on = (op: DocOp, a: AnchorId, self: AnchorId): DocOp =>
   "anchor" in op && op.anchor === a ? { ...op, anchor: self } : op;
 
 /** `space` before the paragraph, that a table above it asks, where its line asks for none. */
