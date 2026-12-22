@@ -54,7 +54,7 @@ export function chartFindings(was: OpenDocument, now: OpenDocument): Finding[] {
         key: `chart kind ${old.title} ${other.map((o) => o.name).join("|")}`,
         at: `the chart${is.title === "" ? "" : ` "${cut(is.title)}"`}`,
         seen: `${names} ${other.length === 1 ? "was" : "were"} drawn as ${first.from === "area" ? "an area" : `a ${first.from}`} over the others and ${other.length === 1 ? "is" : "are"} drawn as ${first.to === "area" ? "an area" : `a ${first.to}`} like them now`,
-        fix: `Draw ${other.length === 1 ? "it" : "them"} as a ${first.from} again, in a plot of ${other.length === 1 ? "its" : "their"} own on the same axes`,
+        fix: `Draw ${other.length === 1 ? "it" : "them"} as a ${first.from}, in a plot of ${other.length === 1 ? "its" : "their"} own on the same axes`,
         rank: 1,
       },
     ];

@@ -38,13 +38,13 @@ export function noteChecked(p: Paths, said: readonly string[] = []): void {
 
 export interface Due {
   readonly found: readonly Finding[];
-  /** Where the file as it was stands from now on, for what is put back from it; null where nothing is. */
+  /** Where the file as it was stands from now on, where something of it is gone; null where nothing is. */
   readonly old: string | null;
 }
 export const NOTHING: Due = { found: [], old: null };
 
-/** Whether a finding is put right from the file as it was. */
-const fromOld = (f: Finding): boolean => f.fix.includes("from the file as it was");
+/** Whether the file as it was shows what the finding says is gone. */
+const isGone = (f: Finding): boolean => f.key.startsWith("gone ");
 
 /** What the folder shows as a mark or a line of its own, which goes only by an edit to it: a field, a change answered. */
 const MARKED = /^(?:reference|caption number|bookmark|field|tracked change|comment) /u;
@@ -70,7 +70,7 @@ export async function checkDue(p: Paths, env: NodeJS.ProcessEnv, limit: Limit): 
   const done = await firstParts(p.file, old, saved ? 1 : Infinity, env, within);
   const found = done.flatMap((d) => d.found ?? []).filter((f) => record?.said.includes(f.key) !== true && !(saved && saveLooks(f)));
   noteChecked(p, found.map((f) => f.key));
-  if (found.some(fromOld)) return { found, old };
+  if (found.some(isGone)) return { found, old };
   rmSync(dir, { recursive: true, force: true });
   return { found, old: null };
 }

@@ -87,7 +87,7 @@ export function answers(was: PdfRead | null, now: PdfRead): Finding[] {
           key: `answers emptied ${keyOf(emptied)}`,
           at: "the form",
           seen: `${named(emptied)} ${emptied.length === 1 ? "is" : "are"} empty, where the file held ${some(emptied.map((f) => `"${cut(answerOf(had.get(f.fullName) ?? f), 32)}"`))}`,
-          fix: `Write ${it} again, or say in your reply that ${was1} emptied`,
+          fix: `Say in your reply that ${was1} emptied, or fill ${it} in where the request gives the answer`,
           rank: 1 as const,
         }]),
     ...(first === undefined

@@ -39,7 +39,7 @@ export function unstyled({ was, now }: BookLook): Finding[] {
     key: `unstyled ${lost.map((l) => l.table.name).join(" ")}`,
     at: `table${one ? "" : "s"} ${more === "" ? listed(names) : `${names.join(", ")}${more}`}`,
     seen: `${one ? `has lost its style, ${first.style}` : `have lost their styles, the first ${first.style}`}, so Excel shows ${one ? "it without that style's" : "them without their styles'"} colours, stripes and lines`,
-    fix: `Give ${one ? "it that style" : "each its own"} again as the file before the change has it (openpyxl: ws.tables["${first.table.name}"].tableStyleInfo); LibreOffice may drop it as it saves, so do this after its last save`,
+    fix: `Give ${one ? "it that style" : "each its own"} (openpyxl: ws.tables["${first.table.name}"].tableStyleInfo); LibreOffice may drop it as it saves, so do this after its last save`,
     rank: 2,
   }];
 }
@@ -64,7 +64,7 @@ export function errorWords({ was, now }: BookLook): Finding[] {
       const f = formula(c);
       return f === null ? [] : [`\`=${f}\` in ${formatA1({ top: c.at.row, bottom: c.at.row, left: c.at.col, right: c.at.col }, null)}`];
     });
-    const again = stood.length === 0 ? "Write the value there, or the formula that gives it" : `Write the formula${stood.length === 1 ? "" : "s"} again, ${listed(stood.slice(0, NAMED))}${stood.length > NAMED ? " and the others" : ""}, mended where ${stood.length === 1 ? "it gives" : "they give"} an error`;
-    return [{ key: `errorwords ${sheet.name}`, at: cellsOn(sheet.name, cells.map((c) => c.at)), seen: `${one ? "shows" : "show"} ${words}, LibreOffice's ${one ? "word" : "words"} for an error, typed as text where a value belongs`, fix: again, rank: 1 }];
+    const there = stood.length === 0 ? "Write the value there, or the formula that gives it" : `Write the formula${stood.length === 1 ? "" : "s"} there, ${listed(stood.slice(0, NAMED))}${stood.length > NAMED ? " and the others" : ""}, mended where ${stood.length === 1 ? "it gives" : "they give"} an error`;
+    return [{ key: `errorwords ${sheet.name}`, at: cellsOn(sheet.name, cells.map((c) => c.at)), seen: `${one ? "shows" : "show"} ${words}, LibreOffice's ${one ? "word" : "words"} for an error, typed as text where a value belongs`, fix: there, rank: 1 }];
   });
 }

@@ -179,7 +179,7 @@ function changedStyles(was: WordRead, now: WordRead, same: readonly Side[]): Fin
       key: `styles changed ${looks.map((x) => x.said).join("|")}`,
       at: `the ${looks.length === 1 ? "style" : "styles"} ${looks.toSorted((x, y) => y.n - x.n).slice(0, NAMED).map((x) => x.said).join(", ")}${more(looks.length)}`,
       seen: `${n === 1 ? "a paragraph nobody wrote anew looks" : `${n} paragraphs nobody wrote anew look`} otherwise than before`,
-      fix: "Set the style back and give the new words their own look, unless the whole document was to change",
+      fix: "Give the new words a look of their own, not one through the style, unless the whole document was to change",
       rank: 3,
     },
   ];
@@ -207,8 +207,8 @@ function plainNow(pairs: ParaPairs): Finding[] {
           },
         ];
   return [
-    ...said(headings, "a heading", "headings", "Give each its heading style again"),
-    ...said(items, "a list item", "list items", "Give each its bullet or number again, the document's own and not a typed one"),
+    ...said(headings, "a heading", "headings", "Give each its heading style"),
+    ...said(items, "a list item", "list items", "Give each its bullet or number, the document's own and not a typed one"),
   ];
 }
 

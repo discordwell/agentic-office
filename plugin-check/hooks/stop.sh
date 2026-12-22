@@ -44,7 +44,7 @@ case $? in
 $(printf '%s\n' "$changed" | head -n 4 | while IFS= read -r file; do
       if [ -e "$copies/was$file" ]; then printf 'ao check "%s" --against "%s"\n' "$file" "$copies/was$file"; else printf 'ao check "%s"\n' "$file"; fi
     done)
-Mend what is wrong and leave what was meant: you decide. The person has seen neither this nor your last answer: end with your whole reply to them, on the finished files and without a word about this check. What you leave, tell them as a fact about the file." ;;
+Mend what is wrong, and leave what was meant or what somebody else changed: you decide. The person has seen neither this nor your last answer: end with your whole reply to them, on the finished files and without a word about this check. What you leave, tell them as a fact about the file." ;;
   *) over ;;
 esac
 printf '%s\n' "$out" >&2

@@ -162,6 +162,7 @@ export interface Finding {
   readonly key: string;
   readonly at: string;
   readonly seen: string;
+  /** What to write; "" where the line says all, as of a thing that is gone: whoever took it out may have meant it. */
   readonly fix: string;
   readonly rank: 1 | 2 | 3;
 }
@@ -278,19 +279,17 @@ export function goneSaid(lost: readonly Thing[], joined = false): Finding[] {
   const wide = kinds.filter(([, things]) => new Set(things.map((t) => t.home)).size > HOMES);
   const wideKinds = new Set(wide.map(([kind]) => kind));
   const homes = Map.groupBy(gone.filter((t) => !wideKinds.has(t.kind)), (t) => t.home);
-  const fix = (n: number): string =>
-    `Put ${n === 1 ? "it" : "them"} back from the file as it was, or say in your reply that ${n === 1 ? "it" : "they"} went`;
   return [
     ...[...homes].map(([home, things]): Finding => {
       const phrases = [...Map.groupBy(things, (t) => t.kind)].map(([kind, ts]) => phrase(kind, ts, false));
       const n = things.length + (things[0] !== undefined && KINDS[things[0].kind].several ? 1 : 0);
       return {
-        ...{ key: `gone ${keyOf(things)}`, at: home, rank: rankOf(things), fix: fix(n) },
+        ...{ key: `gone ${keyOf(things)}`, at: home, rank: rankOf(things), fix: "" },
         seen: `${listed(phrases)} ${n === 1 ? "is" : "are"} gone`,
       };
     }),
     ...wide.map(([kind, things]): Finding => ({
-      ...{ key: `gone ${keyOf(things)}`, rank: rankOf(things), fix: fix(things.length) },
+      ...{ key: `gone ${keyOf(things)}`, rank: rankOf(things), fix: "" },
       at: `${new Set(things.map((t) => t.home)).size} places`,
       seen: `${phrase(kind, things, true)} are gone`,
     })),

@@ -87,7 +87,7 @@ function nowhere(now: WordRead, a: Reading | null, b: Reading): Finding[] {
       key: `reference to nothing ${[...new Set(all.map((t) => t.name))].join("|")}`,
       at: "the text",
       seen: `${all.length === 1 ? "a reference leads" : `${all.length} references lead`} to a place that is gone, in ${where.slice(0, NAMED).join(", ")}${more(where.length)}: Word writes an error there when it updates its fields`,
-      fix: "Put the bookmark back on the words it named, or lead the reference to where they are now",
+      fix: "Lead the reference to where those words are now, or take it out",
       rank: 1,
     },
   ];
