@@ -44,6 +44,24 @@ function showsElse(doc: ObjectDoc, f: FieldModel): string | null {
   return null;
 }
 
+/** The form's own prompt, "Type here", still in fields where at least as many others that showed it were filled in. */
+function promptsLeft(same: ReadonlyMap<string, readonly FieldModel[]>, now: ReadonlyMap<string, FieldModel>): Finding[] {
+  return [...same].flatMap(([prompt, held]): Finding[] => {
+    const still = held.filter((f) => TEXT.has(f.kind) && f.widgets.some((w) => w.visible === "yes"));
+    const left = still.flatMap((f) => now.get(f.fullName) ?? []).filter((f) => answerOf(f) === prompt);
+    const filled = still.filter((f) => ![prompt, ""].includes(answerOf(now.get(f.fullName) ?? f))).length;
+    if (still.length < PROMPT || !/\p{L}{3}/u.test(prompt) || left.length === 0 || filled < PROMPT) return [];
+    const one = left.length === 1;
+    return [{
+      key: `answers prompt ${prompt}`,
+      at: "the form",
+      seen: `${one ? "a field still prints" : `${left.length} fields still print`} the form's own prompt "${cut(prompt, 32)}" (${named(left)}), where ${filled} others were filled in`,
+      fix: `Fill ${one ? "it in, or empty it" : "them in, or empty them"}`,
+      rank: 1,
+    }];
+  });
+}
+
 const named = (fs: readonly FieldModel[]): string => some(fs.map((f) => `"${cut(fieldName(f), 32)}"`));
 const keyOf = (fs: readonly FieldModel[]): string => fs.map((f) => f.fullName).join("|");
 
@@ -62,6 +80,7 @@ export function answers(was: PdfRead | null, now: PdfRead): Finding[] {
   const shows = first === undefined ? "" : (showsElse(now.doc, first) ?? "");
   const what = shows === "" ? "nothing" : `"${cut(shows, 32)}"`;
   return [
+    ...promptsLeft(same, new Map(fields.map((f) => [f.fullName, f]))),
     ...(emptied.length === 0
       ? []
       : [{

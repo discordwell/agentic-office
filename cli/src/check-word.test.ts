@@ -196,7 +196,7 @@ describe("ao check on a Word file against the file as it was", () => {
     expect(await findings(wordFile("Lettings.docx", body), footed)).toEqual([expect.stringContaining('the footer "Draft 3 of the lettings" is gone')]);
     const sized = (size: number): string => {
       const file = wordFile("Lettings.docx", body);
-editStyles(file, (xml) => xml.replace('<w:sz w:val="22"/>', `<w:sz w:val="${size}"/>`));
+      editStyles(file, (xml) => xml.replace('<w:sz w:val="22"/>', `<w:sz w:val="${size}"/>`));
       return file;
     };
     expect(await findings(sized(36), sized(22))).toEqual([]);
@@ -237,6 +237,15 @@ editStyles(file, (xml) => xml.replace('<w:sz w:val="22"/>', `<w:sz w:val="${size
     expect(await ao("check", now, "--against", old)).toEqual({ exit: 0, text: "Lettings.docx against Lettings.docx: nothing to mend found." });
     expect(await ao("check", now)).toEqual({ exit: 0, text: "Lettings.docx: nothing to mend found." });
     expect(await ao("check", now, "--against", `${old}x`)).toEqual({ exit: 2, text: `ao: no file ${old}x` });
+  });
+
+  it("names a prompt left where others that read the same were filled in, and none where they were cut or are most of them", async () => {
+    const dated = (...days: string[]): string => wordFile("Lettings.docx", ["Let from", "Rent due", "Keys back"].map((what, k) => para(`${what}: ${days[k] ?? "[dd/mm/yyyy]"}`)).join("") + CLOSING);
+    expect(await findings(dated("04/05/2027", "18/05/2027"), dated())).toEqual([
+      '- the text ("Keys back: [dd/mm/yyyy]"): "[dd/mm/yyyy]" still stands there, where 2 others were filled in. Fill it in, or name in your reply what is still open.',
+    ]);
+    expect(await findings(dated("04/05/2027"), dated())).toEqual([]);
+    expect(await findings(wordFile("Lettings.docx", para("Keys back: [dd/mm/yyyy]") + CLOSING), dated())).toEqual([]);
   });
 
   it("does not ask for a new date of review, nor for an old name that a contract keeps", async () => {

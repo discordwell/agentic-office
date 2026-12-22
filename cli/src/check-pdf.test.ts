@@ -20,17 +20,29 @@ const DAY = words(72, 100, "The mooring is free from 4 May 2027.");
 const FEE = words(72, 130, "The fee is 85 pounds a season.");
 const LETTER = drawnPdf([[DAY, FEE]]);
 
-/** A form of one field, "Boat", holding `value`, its look drawn with `drawn`. */
-const form = (value: string, drawn: string | null): Uint8Array =>
-  pdfBytes([
-    "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R] /DR << /Font << /Helv 5 0 R >> >> >> >>",
+interface Field {
+  readonly name: string;
+  readonly value: string;
+  /** The words its look draws, "" for none; null for no look. */
+  readonly drawn: string | null;
+}
+/** A form of text fields, one under the other, each with its value and the look drawn of it. */
+function formOf(fields: readonly Field[]): Uint8Array {
+  const FIRST = 6;
+  const refs = fields.map((_, k) => `${FIRST + 2 * k} 0 R`).join(" ");
+  return pdfBytes([
+    `<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [${refs}] /DR << /Font << /Helv 5 0 R >> >> >> >>`,
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> /Annots [6 0 R] >>",
-    stream("", "BT /F1 11 Tf 72 700 Td (Boat) Tj ET"),
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> /Annots [${refs}] >>`,
+    stream("", fields.map(({ name }, k) => `BT /F1 11 Tf 72 ${700 - 30 * k} Td (${name}) Tj ET`).join("\n")),
     "<< /Type /Font /Sub#74ype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-    `<< /Sub#74ype /Widget /P 3 0 R /FT /Tx /T (boat) /TU (Boat) /V (${value}) /DA (/Helv 11 Tf 0 g) /F 4 /Re#63t [140 694 400 712]${drawn === null ? "" : " /AP << /N 7 0 R >>"} >>`,
-    stream("/Type /XObject /Sub#74ype /Form /BBox [0 0 260 18] /Resources << /Font << /Helv 5 0 R >> >>", drawn === null || drawn === "" ? "/Tx BMC EMC" : `/Tx BMC q BT /Helv 11 Tf 2 5 Td (${drawn}) Tj ET Q EMC`),
+    ...fields.flatMap(({ name, value, drawn }, k) => [
+      `<< /Sub#74ype /Widget /P 3 0 R /FT /Tx /T (${name.toLowerCase()}) /TU (${name}) /V (${value}) /DA (/Helv 11 Tf 0 g) /F 4 /Re#63t [140 ${694 - 30 * k} 400 ${712 - 30 * k}]${drawn === null ? "" : ` /AP << /N ${FIRST + 2 * k + 1} 0 R >>`} >>`,
+      stream("/Type /XObject /Sub#74ype /Form /BBox [0 0 260 18] /Resources << /Font << /Helv 5 0 R >> >>", drawn === null || drawn === "" ? "/Tx BMC EMC" : `/Tx BMC q BT /Helv 11 Tf 2 5 Td (${drawn}) Tj ET Q EMC`),
+    ]),
   ]);
+}
+const form = (value: string, drawn: string | null): Uint8Array => formOf([{ name: "Boat", value, drawn }]);
 
 describe("ao check on a PDF against the PDF as it was", () => {
   it("names an answer the form holds and no viewer draws, one that shows as it was, and one that is gone", async () => {
@@ -45,6 +57,14 @@ describe("ao check on a PDF against the PDF as it was", () => {
     expect(await findings(form("", ""), old)).toEqual([
       '- the form: "Boat" is empty, where the file held "Petrel". Write it again, or say in your reply that it was emptied.',
     ]);
+  });
+
+  it("names the fields that still print the form's own prompt where others that printed it were filled in", async () => {
+    const boats = (...answers: string[]): Uint8Array => formOf(["Boat", "Owner", "Berth", "Mast", "Hull"].map((name, k) => ({ name, value: answers[k] ?? "Write here", drawn: answers[k] ?? "Write here" })));
+    expect(await findings(boats("Petrel", "Ines Holt", "", "9 m"), boats())).toEqual([
+      '- the form: a field still prints the form\'s own prompt "Write here" ("Hull"), where 3 others were filled in. Fill it in, or empty it.',
+    ]);
+    expect(await findings(boats("Petrel", "Ines Holt"), boats())).toEqual([]);
   });
 
   it("names words left under the box drawn over them, and not a line written anew", async () => {

@@ -68,6 +68,38 @@ const standInsOf = (places: readonly Place[]): StandIn[] =>
     return found(place.text).map((m) => ({ place, at: m.index, text: m[0], column: null }));
   });
 
+/** A prompt of the file's own, for a person to fill in: "[dd/mm/yyyy]", "[to confirm]", "(Photo ?)". */
+const PROMPT = /(?<![\p{L}\p{N}\]/])\[[^[\]\n]{2,40}\](?!\()|\([^()\n]{0,30}\?\)/gu;
+/** Alike prompts filled in from which one left is an oversight, or still open. */
+const FILLED = 2;
+
+const promptsOf = (places: readonly Place[]): StandIn[] =>
+  places.flatMap((place) =>
+    place.kind === "unseen" || place.computed === true ? [] : [...place.text.matchAll(PROMPT)].map((m) => ({ place, at: m.index, text: m[0], column: null })),
+  );
+/** What stands round the prompts of a place, "" for too little to know it by. */
+const roundIt = (text: string): string => {
+  const rest = text.split(PROMPT).reduce((a, b) => (b.length > a.length ? b : a), "").trim();
+  return /\p{L}{3}/u.test(rest) ? rest : "";
+};
+
+export interface PromptLeft extends StandIn {
+  /** How many that read the same were filled in. */
+  readonly filled: number;
+}
+
+/** The prompts still there where at least as many of the same words were filled in. */
+export function promptsLeft(before: readonly Place[], after: readonly Place[]): PromptLeft[] {
+  const [had, now] = [before, after].map((places) => Map.groupBy(promptsOf(places), (s) => s.text));
+  return [...(now ?? [])].flatMap(([text, left]) => {
+    const filled = (had?.get(text) ?? []).filter(({ place }) => {
+      const round = roundIt(place.text);
+      return round !== "" && after.some((p) => p.text.includes(round) && !p.text.includes(text));
+    }).length;
+    return filled >= FILLED && filled >= left.length ? left.map((s) => ({ ...s, filled })) : [];
+  });
+}
+
 /** Those `after` holds where `before` held none. */
 export function standInsIn(before: readonly Place[], after: readonly Place[]): StandIn[] {
   const now = standInsOf(after);

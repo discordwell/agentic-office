@@ -12,7 +12,7 @@ import { outrankedIn, type Outranked } from "./ranked.ts";
 import { standingIn, type Left, type Standing } from "./standing.ts";
 import { wrongSumsIn, type Wrong } from "./printed-sums.ts";
 import { unmadeIn, type Unmade } from "./products.ts";
-import { standInsIn, type StandIn } from "./stand-ins.ts";
+import { promptsLeft, standInsIn, type PromptLeft, type StandIn } from "./stand-ins.ts";
 import { atCell, unsummedIn, type Unsummed } from "./sums.ts";
 
 export interface Untrue {
@@ -227,6 +227,14 @@ function standInUntrue(all: readonly StandIn[]): Untrue {
   return { key: "stand-ins", at: listed(all.map((s) => where(s, s.column))), seen, fix, rank: 2, line: "" };
 }
 
+/** A prompt left where others that read the same were filled in, those that read the same as one. */
+function promptUntrue(all: readonly PromptLeft[]): Untrue {
+  const [text, filled] = [all[0]?.text ?? "", all[0]?.filled ?? 0];
+  const seen = `"${text}" still ${all.length === 1 ? "stands" : "stand"} there, where ${filled} others were filled in`;
+  const fix = `Fill ${all.length === 1 ? "it" : "them"} in, or name in your reply what is still open`;
+  return { key: `prompt ${text}`, at: listed(all.map((s) => where(s))), seen, fix, rank: 2, line: "" };
+}
+
 const wrongOf = ({ sum, shows, makes }: Wrong): string => `${sum} makes ${makes}, not ${shows}`;
 
 function wrongUntrue(place: Place, w: Wrong): Untrue {
@@ -301,6 +309,7 @@ export function untrueIn(
     ...offAgenda(before, after).map(agendaUntrue),
     ...behindIn(before, after, changes, today).map(behindUntrue),
     ...(standIns.length === 0 ? [] : [standInUntrue(standIns)]),
+    ...[...Map.groupBy(promptsLeft(rows.before, rows.after), (s) => s.text).values()].map(promptUntrue),
   ];
 }
 
