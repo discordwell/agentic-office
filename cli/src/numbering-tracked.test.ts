@@ -202,6 +202,9 @@ describe("lines of the file made list items, in a tracked save", () => {
     return rest.slice(0, end < 0 ? rest.length : end);
   };
 
+  /** A ↳ line up to its date, which what it changes follows. */
+  const kindOf = (l: string): string => l.replace(/(\d{4}-\d\d-\d\d): .*$/u, "$1");
+
   it("each takes its numbering as a paragraph property change, listed as a style change is", async () => {
     const file = keeperNotes();
     await trackedSave(file, (ls) =>
@@ -216,7 +219,9 @@ describe("lines of the file made list items, in a tracked save", () => {
     expect(MADE.map((w) => numbering(pPrOf(xml, w)))).toEqual(
       MADE.map(() => "a w:pPrChange recording no properties before"),
     );
-    expect(MADE.map((w) => under(file, w))).toEqual(MADE.map(() => under(file, "Gates shut")));
+    const styled = under(file, "Gates shut").map(kindOf);
+    expect(styled).toHaveLength(1);
+    expect(MADE.map((w) => under(file, w).map(kindOf))).toEqual(MADE.map(() => styled));
   });
 
   it("a save's own new item takes its numbering untracked", async () => {

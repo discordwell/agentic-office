@@ -1,5 +1,5 @@
-// A table holding a person's pending change. A change of its look or properties shows on no ↳ line, so a look word
-// that would rewrite it is refused naming what the agent can do: leave the line and tell the user. Their pending row
+// A table holding a person's pending change. A change of its look or properties has its ↳ line, so a look word that
+// would rewrite it is refused naming what the agent can do: decide it there, or leave the line. Their pending row
 // insertion or deletion is a mark of its own in the row's properties, which a look word leaves as it is: the look is
 // written, tracked or direct, and their rows stay theirs to decide. A new table that copies a table without a header
 // row says so, not that it lays out lines.
@@ -43,9 +43,8 @@ describe("a table holding a person's pending change", () => {
     const saved = await widened(file, track);
     expect(saved.exit).toBe(1);
     expect(saved.text).toContain(
-      "it would rewrite Brannoc Quillet's pending table format change, which stays theirs and shows on no ↳ line, so no save can accept or reject it: leave the line as it was, and tell the user it waits for them to decide in Word.",
+      "it would rewrite a pending table format change by Brannoc Quillet, which stays theirs: accept or reject that change on its ↳ line first, or leave the line as it was.",
     );
-    expect(saved.text).not.toContain("on its ↳ line first");
     expect(mainXml(file)).toBe(before);
   });
 
