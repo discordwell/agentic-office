@@ -46,6 +46,8 @@ function members(file: string): Piece[] {
   return out.sort((p, q) => p.x - q.x);
 }
 const of = (file: string, kind: string): Piece[] => members(file).filter((m) => m.kind === kind);
+/** What joins the members, a line or an arrow as each points. */
+const drawnLines = (file: string): Piece[] => members(file).filter((m) => m.kind === "line" || m.kind === "arrow");
 const steps = (ps: readonly Piece[]): number[] => ps.slice(1).map((p, k) => p.x - (ps[k]?.x ?? 0));
 const even = (ps: readonly Piece[]): boolean => steps(ps).every((d) => Math.abs(d - (steps(ps)[0] ?? 0)) < 0.03);
 
@@ -66,7 +68,7 @@ describe("a card typed between two cards of a row", () => {
   it("brings the arrow after it", async () => {
     const s = await typedAfter("row · join arrow", { "Jars washed": ["  rounded rectangle", ...RINSE] });
     expect(s.exit, s.text).toBe(0);
-    const [row, arrows] = [of(s.file, "rounded rectangle"), of(s.file, "connector")];
+    const [row, arrows] = [of(s.file, "rounded rectangle"), drawnLines(s.file)];
     expect(arrows).toHaveLength(3);
     for (const [k, a] of arrows.entries()) {
       expect(a.x).toBeGreaterThan((row[k]?.x ?? 0) + (row[k]?.w ?? 0));
@@ -117,7 +119,7 @@ describe("a step typed between two steps of a timeline", () => {
     expect(dots.map((p) => [p.x, p.w])).toEqual(counted.map((p) => [p.x, p.w]));
     // The dots stay round, and each line runs from one to the next.
     expect(dots.every((p) => p.w === p.h)).toBe(true);
-    const lines = of(file, "connector");
+    const lines = drawnLines(file);
     expect(lines).toHaveLength(dots.length - 1);
     for (const [k, l] of lines.entries()) {
       expect(l.x).toBeGreaterThanOrEqual((dots[k]?.x ?? 0) + (dots[k]?.w ?? 0));
