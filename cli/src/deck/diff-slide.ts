@@ -5,8 +5,7 @@ import { allPieces, type PieceNode, type SlideDoc, type Stray } from "@agentic-o
 import { afterWords, change, q, unanchored, type Change, type Problem } from "./change.ts";
 import { blockLines, newBlocks } from "./blocks.ts";
 import { boxChanges, bulletAsked, keptInOrder, type ParaBase } from "./diff-paras.ts";
-import { pieceChanges, type PieceCtx } from "./diff-piece.ts";
-import { sizeChange } from "./diff-size.ts";
+import { filledLooks, pieceChanges, type PieceCtx } from "./diff-piece.ts";
 import { COMES, FOOT, relaidWhy, standsWhy } from "./comes.ts";
 import { misplaced } from "./misplaced.ts";
 import { boxesMade, holdsWhy, placeholderMade, shapeWhy } from "./placeholders.ts";
@@ -254,7 +253,7 @@ function placeholderFill(
       [slot.anchor],
       c.slide,
     ),
-    ...afterWords(sizeChange(c, slot.anchor, at, slot, p, problems)),
+    ...afterWords(filledLooks(c, slot, p, problems)),
   ];
 }
 

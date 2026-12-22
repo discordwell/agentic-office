@@ -99,12 +99,16 @@ export function newParas(at: NewPieceAt, line: Change["at"], facts: readonly str
   });
 }
 
-/** The add that makes a placeholder from its line, then the line's size, alignment and spacing, set once it is made. */
-export function withSize(add: Change, p: PieceNode, problems: Problem[]): Change[] {
-  const key = pieceKey(add.at.file, p.line);
-  const at = { file: add.at.file, line: p.line, slide: add.slide ?? "", key };
-  const line = { file: at.file, line: at.line };
-  const looks = [...boxSize(at, p, problems, p.label), ...newParas(at, line, p.facts, problems, p.label)];
+/**
+ * The add that makes a placeholder from its line, then what the line gives it beside its words (placeFacts). A fact not
+ * written leaves the placeholder made, so it is named with no line of the file to keep.
+ */
+export function withFacts(add: Change, p: PieceNode, behind: string | null, problems: Problem[]): Change[] {
+  const { file } = add.at;
+  const key = pieceKey(file, p.line);
+  const own: Problem[] = [];
+  const looks = placeFacts({ file, line: p.line, slide: add.slide ?? "", key }, p, behind, false, own);
+  problems.push(...own.map(({ why }) => ({ at: { file, line: null }, why: `the new ${p.label}'s ${why}` })));
   return looks.length === 0 ? [add] : [{ ...add, makes: key }, ...looks];
 }
 

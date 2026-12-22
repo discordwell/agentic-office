@@ -11,7 +11,7 @@ import { copiesWhole, copyRoute } from "./kinds.ts";
 import { chartFill, chartLook, chartUnsent } from "./new-chart.ts";
 import { unknownParts } from "./line-says.ts";
 import { misplaced } from "./misplaced.ts";
-import { pieceKey, placeFacts, withSize } from "./new-piece.ts";
+import { pieceKey, placeFacts, withFacts } from "./new-piece.ts";
 import { tableColours, tableFacts } from "./new-table.ts";
 import { formLine, wordsAlone } from "./placeholder-form.ts";
 import { anchorsUnder } from "./waits.ts";
@@ -382,7 +382,7 @@ export function newSlide(
   return {
     add,
     follow: [
-      ...foot.flatMap((p) => withSize(footMade({ file, slide: token, title, footer: base.footer }, p, file), p, problems)),
+      ...foot.flatMap((p) => withFacts(footMade({ file, slide: token, title, footer: base.footer }, p, file), p, base.behind, problems)),
       ...filled.flatMap((x) => x.changes),
       ...shapes,
       ...newBlocks(ctx, others, problems),

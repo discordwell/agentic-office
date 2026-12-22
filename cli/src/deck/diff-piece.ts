@@ -11,7 +11,7 @@ import {
 import { boxMove } from "./box-move.ts";
 import { afterWords, change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
 import { chartParas } from "./chart-strays.ts";
-import { factsAsked, nothingAsked } from "./facts.ts";
+import { factsAsked, nothingAsked, sameKind } from "./facts.ts";
 import { charts } from "./chart-piece.ts";
 import { sizeChange } from "./diff-size.ts";
 import { cellColourChanges, movesOf } from "./diff-cells.ts";
@@ -188,6 +188,23 @@ function factChanges(
     ...tableLines(target, at, base, now, problems),
     ...cellColourChanges(at, target, { base, now, moves: movesOf(a, c.cells, c.cellsNow) }, problems),
   ];
+}
+
+/**
+ * What a line with no anchor asks, beside its words, of the empty placeholder `slot` it fills: the facts it names and
+ * its box; what it does not name stays. A fact not written leaves the words written, so no line is kept for it.
+ */
+export function filledLooks(c: PieceCtx, slot: PieceNode, line: PieceNode, problems: Problem[]): Change[] {
+  const [a, at] = [slot.anchor ?? "", { file: c.file, line: line.line }];
+  const stay = slot.facts.filter((f) => !line.facts.some((x) => sameKind(f, x)));
+  const own: Problem[] = [];
+  const { now } = factsAsked(a, at, slot, { ...line, facts: [...stay, ...line.facts] }, own);
+  const out = [
+    ...(slot.box !== null && line.box !== null ? boxMove(c, at, slot, slot.box, line.box) : []),
+    ...factChanges(c, a, at, slot, now, own),
+  ];
+  problems.push(...own.map((x) => ({ ...x, at: { file: c.file, line: null } })));
+  return out;
 }
 
 function looks(
