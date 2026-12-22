@@ -2,7 +2,8 @@
 // that row's anchors, so its cells are edited where they are and keep their looks, and no row is taken for deleted. A
 // row stands for the one of its words, else the one of its first cell's, else the one it shares most cells with, else
 // the one at its place beside a row that is found; any other is new. With more or fewer columns the headings say which
-// each is, and where they do not, no row is read so and the table's rows are not written (diff-table.ts).
+// each is, and where they do not, no row is read so and the table's rows are not written (diff-table.ts). Where some
+// rows keep their anchors, a row without any stands for one that is gone by its words or its first cell's alone.
 import { allPieces, parseSlide, type PieceNode, type RowNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import type { Noted, Problem } from "./change.ts";
 import { knownOf, type DeckBase } from "./folder.ts";
@@ -24,8 +25,12 @@ function columnsNow(base: readonly RowNode[], now: readonly RowNode[]): (number 
   return at.filter((k) => k !== null).length === Math.min(was.length, is.length) ? at : null;
 }
 
-/** For each row now, the index of the base's row it stands for; null for a new one. */
-function standsFor(base: readonly (readonly string[])[], now: readonly (readonly string[])[]): (number | null)[] {
+/** For each row now, the index of the base's row it stands for; null for a new one. `whole`: no row has an anchor. */
+function standsFor(
+  base: readonly (readonly string[])[],
+  now: readonly (readonly string[])[],
+  whole: boolean,
+): (number | null)[] {
   const out: (number | null)[] = now.map(() => null);
   const free = new Set(base.keys());
   const pair = (j: number, i: number): void => {
@@ -41,6 +46,7 @@ function standsFor(base: readonly (readonly string[])[], now: readonly (readonly
     });
   alike((i, j) => (now[j] ?? []).every((w, k) => w === base[i]?.[k]));
   alike((i, j) => (now[j]?.[0] ?? "") !== "" && now[j]?.[0] === base[i]?.[0]);
+  if (!whole) return out;
   alike((i, j) => shared(i, j) > 0);
   const beside = (j: number, step: 1 | -1): void => {
     if (out[j] !== null) return;
@@ -81,23 +87,29 @@ export function rowsUnnamed(
   return [{ at: { file: c.file, line: now[0]?.line ?? null, lines: now.map((r) => r.line) }, why }];
 }
 
-/** The anchors of each row line of a table typed again whole, by its line; empty for a table that is not. */
+/** The anchors of each row line of a table typed again without any, by its line; none for a row that stands for none. */
 function named(was: PieceNode, now: PieceNode, elsewhere: ReadonlySet<string>): Map<number, (string | null)[]> {
   const out = new Map<number, (string | null)[]>();
-  if (was.rows.length === 0 || now.rows.length === 0 || anchorsIn(now.rows).length > 0) return out;
-  const columns = anchorsIn(was.rows).some((a) => elsewhere.has(a)) ? null : columnsNow(was.rows, now.rows);
+  const whole = anchorsIn(now.rows).length === 0;
+  const [gone, typed] = [
+    was.rows.filter((r) => !anchorsIn([r]).some((a) => elsewhere.has(a))),
+    now.rows.filter((r) => anchorsIn([r]).length === 0),
+  ];
+  if (gone.length === 0 || typed.length === 0 || (whole && gone.length < was.rows.length)) return out;
+  const columns = columnsNow(was.rows, whole ? now.rows : [...now.rows, ...was.rows]);
   if (columns === null) return out;
-  const old = was.rows.map((r) => columns.map((k) => (k === null ? "" : wordOf(r.cells[k]?.text ?? ""))));
-  standsFor(old, now.rows.map((r) => words(r).map((w, k) => (columns[k] === null ? "" : w)))).forEach((i, j) => {
-    const row = i === null ? undefined : was.rows[i];
-    const line = now.rows[j]?.line;
+  const old = gone.map((r) => columns.map((k) => (k === null ? "" : wordOf(r.cells[k]?.text ?? ""))));
+  const is = typed.map((r) => words(r).map((w, k) => (columns[k] === null ? "" : w)));
+  standsFor(old, is, whole).forEach((i, j) => {
+    const row = i === null ? undefined : gone[i];
+    const line = typed[j]?.line;
     if (row !== undefined && line !== undefined)
       out.set(line, columns.map((k) => (k === null ? null : (row.cells[k]?.anchor ?? null))));
   });
   return out;
 }
 
-/** The agent's files with the rows of each table typed again whole under the anchors of the rows they stand for. */
+/** The agent's files with each table's rows typed again under the anchors of the rows they stand for. */
 export function rowsAgain(
   base: DeckBase,
   files: ReadonlyMap<string, string>,
@@ -123,8 +135,8 @@ export function rowsAgain(
       for (const [line, anchors] of rows) lines[line - 1] = rowWith(lines[line - 1] ?? "", anchors);
       if (rows.size > 0)
         noted.push({
-          at: { file, line: p.rows[0]?.line ?? p.line },
-          note: `the rows of {${p.anchor ?? ""}}, typed again without their anchors, are read as the rows they stand for, whose looks they keep`,
+          at: { file, line: Math.min(...rows.keys()) },
+          note: `${rows.size === p.rows.length ? "the" : rows.size} row${rows.size === 1 ? "" : "s"} of {${p.anchor ?? ""}}, typed again without ${rows.size === 1 ? "its anchors, is read as the row it stands for, whose looks it keeps" : "their anchors, are read as the rows they stand for, whose looks they keep"}`,
         });
     }
     out.set(file, lines.join("\n"));

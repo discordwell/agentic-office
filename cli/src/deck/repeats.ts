@@ -72,7 +72,7 @@ interface Home {
 }
 
 /** The slide files whose lines are their slide's: not a new slide's, a second file of a slide or one refused whole. */
-function ownFiles(base: DeckBase, files: ReadonlyMap<string, string>, refused: ReadonlySet<string>): Map<string, SlideDoc> {
+export function ownFiles(base: DeckBase, files: ReadonlyMap<string, string>, refused: ReadonlySet<string>): Map<string, SlideDoc> {
   const out = new Map<string, SlideDoc>();
   const heads = new Set<string>();
   for (const file of [...files.keys()].filter((f) => f.startsWith("slides/") && !refused.has(f)).sort()) {

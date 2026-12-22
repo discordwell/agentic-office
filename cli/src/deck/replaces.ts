@@ -1,14 +1,15 @@
-// A new line written in place of what the same save deletes: of a piece, a new piece whose box meets the old one's,
-// that has no box, or that holds words of a paragraph of it, a placeholder's line of its name, or a run of new
-// paragraph lines in a piece that stays holding such words; of a paragraph, a new line that holds its words. Neither
-// is written without the other: a new piece refused as the save reads the folder keeps the old piece (heldBack); else
-// the deletion waits for the line (waits.ts), whose add carries the old anchor and whose refusal holds it. A new line
-// on another slide that holds a deleted piece's or paragraph's words is waited for the same way (waitingElsewhere).
-// Words compare without their marks.
+// A new line written in place of what the same save deletes: of a piece, or of a group's member among its members, a
+// new piece whose box meets the old one's, that has no box, or that holds words of a paragraph of it, a placeholder's
+// line of its name, or a run of new paragraph lines in a piece that stays holding such words; of a paragraph, a new line
+// that holds its words. Neither is written without the other: a new piece refused as the save reads the folder keeps the
+// old piece (heldBack); else the deletion waits for the line (waits.ts), whose add carries the old anchor and whose
+// refusal holds it. A new line on another slide that holds a deleted piece's or paragraph's words is waited for the same
+// way (waitingElsewhere). Words compare without their marks.
 import { matchText } from "@agentic-office/contracts/marks";
 import { allPieces, type InchBox, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { isDeletion, type Change, type Problem } from "./change.ts";
 import { COMES } from "./comes.ts";
+import { cardsOf } from "./group-cards.ts";
 
 const meets = (a: InchBox, b: InchBox): boolean =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -18,16 +19,30 @@ const nameOf = (p: PieceNode): string => p.label.split(" · ")[0] ?? "";
 /** A text's words without their marks; "" for none. */
 const plain = (t: string | null): string => (t === null ? "" : matchText(t).trim());
 
-const wordsOf = (p: PieceNode): string[] =>
-  [p.text, ...p.paras.map((x) => x.text)].map(plain).filter((t) => t !== "");
+/** A piece's paragraphs' words, a group's with its members'. */
+const wordsOf = (piece: PieceNode): string[] =>
+  allPieces([piece])
+    .flatMap((p) => [p.text, ...p.paras.map((x) => x.text)])
+    .map(plain)
+    .filter((t) => t !== "");
+
+/** What a new line asks for: a piece of the slide, or a member of a group. */
+interface New {
+  readonly kind: PieceNode["kind"];
+  readonly label: string;
+  readonly box: InchBox | null;
+  readonly words: readonly string[];
+}
+
+const newOf = (p: PieceNode): New => ({ kind: p.kind, label: p.label, box: p.box, words: wordsOf(p) });
 
 /** Whether new line `n` is written in place of base piece `old`. */
-function replaces(old: PieceNode, n: PieceNode): boolean {
+function replaces(old: PieceNode, n: New): boolean {
   // A slide's number, date or footer written with no anchor is its own already (placeholders.ts comesBack).
   if (n.kind === "placeholder") return !COMES.has(n.label) && nameOf(old) === n.label;
   if (old.box !== null && (n.box === null || meets(n.box, old.box))) return true;
   const had = new Set(wordsOf(old));
-  return wordsOf(n).some((t) => had.has(t));
+  return n.words.some((t) => had.has(t));
 }
 
 /**
@@ -43,7 +58,7 @@ export function heldBack(
 ): Change[] {
   return gone.filter((d) => {
     const old = base.pieces.find((p) => p.anchor !== null && p.anchor === d.anchors[0]);
-    const by = old === undefined ? undefined : refused.find((n) => replaces(old, n));
+    const by = old === undefined ? undefined : refused.find((n) => replaces(old, newOf(n)));
     if (old === undefined || by === undefined) return true;
     problems.push({
       at: { file, line: by.line },
@@ -57,15 +72,33 @@ export function heldBack(
 /** A new line: a new piece's, or the first of a run of new paragraph lines in a piece that stays, which its insert is at. */
 interface NewLine {
   readonly line: number;
-  readonly piece: PieceNode | null;
+  readonly piece: New | null;
+  /** The group a new piece's line is under, by anchor; null at the slide's top level. */
+  readonly group: string | null;
   readonly words: ReadonlySet<string>;
 }
 
+/** Each piece of a slide with the group it is a member of. */
+const withGroups = (ps: readonly PieceNode[], group: string | null = null): { piece: PieceNode; group: string | null }[] =>
+  ps.flatMap((piece) => [{ piece, group }, ...withGroups(piece.members, piece.anchor)]);
+
+/** The new members a group's lines ask for (group-cards.ts). */
+const newMembers = (group: PieceNode): NewLine[] =>
+  cardsOf(group, null).map(({ line, head, texts }) => {
+    const words = texts.map(plain).filter((t) => t !== "");
+    return { line, piece: { kind: null, label: head.label, box: head.box, words }, group: group.anchor, words: new Set(words) };
+  });
+
+const isGroup = (p: PieceNode): boolean => nameOf(p).startsWith("group");
+
 function newLines(now: SlideDoc): NewLine[] {
-  const out: NewLine[] = now.pieces
-    .filter((p) => p.anchor === null)
-    .map((p) => ({ line: p.line, piece: p, words: new Set(wordsOf(p)) }));
-  for (const p of allPieces(now.pieces).filter((x) => x.anchor !== null)) {
+  const out: NewLine[] = [
+    ...now.pieces
+      .filter((p) => p.anchor === null)
+      .map((p) => ({ line: p.line, piece: newOf(p), group: null, words: new Set(wordsOf(p)) })),
+    ...allPieces(now.pieces).filter((p) => p.anchor !== null && isGroup(p)).flatMap(newMembers),
+  ];
+  for (const p of allPieces(now.pieces).filter((x) => x.anchor !== null && !isGroup(x))) {
     let run: Set<string> | null = null;
     for (const x of p.paras) {
       if (x.anchor !== null) {
@@ -74,7 +107,7 @@ function newLines(now: SlideDoc): NewLine[] {
       }
       if (run === null) {
         run = new Set();
-        out.push({ line: x.line, piece: null, words: run });
+        out.push({ line: x.line, piece: null, group: null, words: run });
       }
       if (plain(x.text) !== "") run.add(plain(x.text));
     }
@@ -106,14 +139,12 @@ export function waitingForNew(
     const k = keyOf({ file, line: n.line });
     by.set(k, [...(by.get(k) ?? []), a]);
   };
+  const olds = withGroups(base.pieces).filter((x) => x.piece.anchor !== null && deleted.has(x.piece.anchor));
   for (const n of newLines(now)) {
-    for (const old of base.pieces)
-      if (
-        old.anchor !== null &&
-        deleted.has(old.anchor) &&
-        (n.piece === null ? wordsOf(old).some((t) => n.words.has(t)) : replaces(old, n.piece))
-      )
-        add(n, old.anchor);
+    for (const { piece: old, group } of olds) {
+      const inPlace = n.piece === null || n.group !== group ? null : replaces(old, n.piece);
+      if (inPlace ?? wordsOf(old).some((t) => n.words.has(t))) add(n, old.anchor ?? "");
+    }
     for (const x of allPieces(base.pieces).flatMap((p) => p.paras))
       if (x.anchor !== null && deleted.has(x.anchor) && n.words.has(plain(x.text))) add(n, x.anchor);
   }
@@ -145,7 +176,7 @@ export function waitingElsewhere(
   for (const a of slides) {
     const gone = (x: string | null): x is string => x !== null && deleted.has(x);
     const olds = [
-      ...a.base.pieces.flatMap((p) => (gone(p.anchor) ? [[p.anchor, wordsOf(p)] as const] : [])),
+      ...allPieces(a.base.pieces).flatMap((p) => (gone(p.anchor) ? [[p.anchor, wordsOf(p)] as const] : [])),
       ...allPieces(a.base.pieces)
         .flatMap((p) => p.paras)
         .flatMap((x) => (gone(x.anchor) ? [[x.anchor, [plain(x.text)]] as const] : [])),
