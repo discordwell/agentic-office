@@ -64,3 +64,16 @@ it("a header row set apart by its look heads the row of words right under it, wi
     "## A1:E4: a row a line, its cells in columns A to E · header row 1",
   ]);
 });
+
+it("a row whose cost is typed as text, the third under its month, is one of the list's rows and heads nothing", async () => {
+  const month = (name: string, costs: readonly (string | number)[]): (string | number)[][] => [
+    [name.toUpperCase()],
+    ...costs.map((cost, k) => [`${name} ${k + 3}`, `Bird ${(k % 4) + 1}`, PERCHES[k % 3] ?? "", cost, "Ring 4"]),
+    ["", `${name} total`, "", costs.reduce<number>((sum, c) => sum + (typeof c === "number" ? c : 0), 0)],
+    [""],
+  ];
+  const months = [...month("Jan", [12, 14, 9, 11, 13]), [""], ...month("Oct", [12, 14, "€9.40", 11, 13, 16, 12, 15]), ...month("Nov", [10, 14, 9, 11])];
+  expect(await blocks([["Day", "Bird", "Perch", "Cost", "Ring"], ...months], HEAD)).toEqual([
+    "## A1:E27: a row a line, its cells in columns A to E · header row 1",
+  ]);
+});

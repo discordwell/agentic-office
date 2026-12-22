@@ -51,15 +51,18 @@ export function labelRow(s: Scope, row: number): boolean {
   return yearLabel(s, row) || (boldLabel(s, row) && (boldLabel(s, row - 1) || boldLabel(s, row + 1)));
 }
 
-/** The rows a list has in a row before one more like them heads nothing. */
+/** The rows a list has in a row before one more like them heads nothing, and so many where each holds a number or a date. */
 const LIST_ROWS = 3;
+const VALUED_ROWS = 2;
 
 /** Whether the row is one more of a list: each of the rows right above it fills its columns, three or more, in its look. */
 export function listRow(s: Scope, row: number): boolean {
   const line = (r: number): string => s.cells(r).map((c) => `${c.at.col} ${apart(s.grid.styles, c)}`).join(" | ");
   const here = line(row);
   if (s.cells(row).length < 3) return false;
-  return Array.from({ length: LIST_ROWS }, (_, k) => row - 1 - k).every((r) => line(r) === here);
+  const like = (rows: number): number[] => Array.from({ length: rows }, (_, k) => row - 1 - k).filter((r) => line(r) === here);
+  const valued = (r: number): boolean => s.cells(r).some((c) => ["number", "date"].includes(typingKind(c, s.grid.styles)));
+  return like(LIST_ROWS).length === LIST_ROWS || like(VALUED_ROWS).filter(valued).length === VALUED_ROWS;
 }
 
 /** The row's `cells` are headings, each bold or filled, and those of the row right under it look otherwise. */
