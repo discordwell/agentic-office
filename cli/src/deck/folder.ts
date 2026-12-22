@@ -320,15 +320,17 @@ function put(folder: string, path: string, text: string, editable: boolean): voi
 /**
  * The layout written: every file, but an editable one `keep` holds, which gets that text; `keep` may also hold a file
  * the layout has none of (a new slide the save did not write). A file in neither is removed, but the agent's scratch
- * under work/. Then the base.
+ * under work/ and a file of its own that is no slide's, which no layout wrote. Then the base.
  */
 export function writeLayout(
   p: Paths,
   layout: Layout,
   keep: ReadonlyMap<string, string> = new Map(),
 ): void {
+  const was = readBase(p)?.files;
+  const own = (path: string): boolean => was !== undefined && !isEditable(path) && !(path in was);
   for (const path of filesUnder(p.folder))
-    if (!layout.files.has(path) && !keep.has(path) && !isScratch(path))
+    if (!layout.files.has(path) && !keep.has(path) && !isScratch(path) && !own(path))
       rmSync(join(p.folder, path));
   // A deck with no slide has no file there, and its new slides' files go in it.
   mkdirSync(join(p.folder, "slides"), { recursive: true });

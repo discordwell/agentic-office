@@ -133,14 +133,17 @@ export function splitOf(units: readonly Unit[], cap: Cap, layout?: Layout): Body
     : turn;
 }
 
-/** A body file's name: its section's number and slug, and which of that section's files it is, the first unnumbered. */
-const NAME = /^body\/(\d+)-([^.]*)(?:\.(\d+))?\.md$/u;
+/**
+ * A body file's name: its section's number and slug, and which of that section's files it is, the first unnumbered; an
+ * agent's own file may put a letter after the number, `body/01a-terms.md`, to stand after that section's.
+ */
+const NAME = /^body\/(\d+)([a-z]?)-([^.]*)(?:\.(\d+))?\.md$/u;
 const wide = (n: string): string => n.padStart(6, "0");
 const sorted = (path: string): string =>
   path.replace(
     NAME,
-    (_, nn: string, slug: string, k: string | undefined) =>
-      `body/${wide(nn)}-${slug}.${wide(k ?? "1")}.md`,
+    (_, nn: string, letter: string, slug: string, k: string | undefined) =>
+      `body/${wide(nn)}${letter}-${slug}.${wide(k ?? "1")}.md`,
   );
 
 /**

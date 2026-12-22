@@ -32,6 +32,7 @@ import {
   type Said,
 } from "../verbs.ts";
 import { keepFaults, type StillFault } from "../still-faults.ts";
+import { withStrays } from "../astray.ts";
 import { withScratchNote } from "../working.ts";
 import { asRead } from "./as-read.ts";
 import type { At } from "./change.ts";
@@ -44,6 +45,7 @@ import { passOutcome } from "./outcome.ts";
 import {
   folderNow,
   readBase,
+  isEditable,
   unsavedOf,
   writeGuide,
   writeLayout,
@@ -203,12 +205,15 @@ export async function deckSave(
   const untrue = was === null || now === null ? null : deckUntrue(p, was, now, env, work?.over ?? false);
   if (last.left !== null) keepFaults(p, [...last.left, ...(work?.faults ?? []), ...(untrue?.faults ?? [])], env);
   const stays = close ? [] : beside(p);
-  const ended = withScratchNote(file, {
-    ...s,
-    text: [s.text, ...stays, ...(work?.lines ?? []), ...lastLines(last.open, untrue)].join("\n"),
-  });
+  const whole = { ...s, text: [s.text, ...stays, ...(work?.lines ?? []), ...lastLines(last.open, untrue)].join("\n") };
+  const known = (path: string): boolean => was === null || isEditable(path) || path in was.files;
+  const ended = withScratchNote(file, withStrays(file, whole, known, goes));
   return close ? closedAfter(file, ended, env) : ended;
 }
+
+/** Where the words of a file a deck's folder does not have go, by its name. */
+const goes = (f: string): string =>
+  `Write a slide${/note/iu.test(f) ? "'s speaker notes in its own file, under its `notes` line" : " in a file of its own, slides/02a.md for one after slide 2"}`;
 
 /** `prev`: the pass this one goes on from; null for a save's first. */
 async function saved(

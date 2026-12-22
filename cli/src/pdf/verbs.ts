@@ -36,6 +36,7 @@ import { notBeside } from "../dates-given.ts";
 import { unsourcedDates, unsourcedSection } from "../dates-said.ts";
 import { libreOffice } from "../drawer.ts";
 import { keepFaults } from "../still-faults.ts";
+import { withStrays } from "../astray.ts";
 import { withScratchNote } from "../working.ts";
 import { noteAuthor, openPdfTurn, PdfUnreadable, wholeProjection, type PdfTurn } from "./engine.ts";
 import {
@@ -194,9 +195,15 @@ export async function pdfSave(
   close = false,
   limit: Limit = limitOf(env),
 ): Promise<Said> {
-  const all = withScratchNote(file, await saved(file, author, env, close, limit));
+  const answer = await saved(file, author, env, close, limit);
+  const laid = readBase(pathsOf(file))?.files;
+  const all = withScratchNote(file, laid === undefined ? answer : withStrays(file, answer, (f) => f in laid, () => GOES));
   return close ? closedAfter(file, all, env) : all;
 }
+
+/** Where the words of a file a PDF's folder does not have go. */
+const GOES =
+  "Write a note, a comment or a mark on the page in notes.md, a form's answer in fields.md, and a printed word's change in its own line of the page's file";
 
 async function saved(
   file: string,

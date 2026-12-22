@@ -54,6 +54,7 @@ import { statesLeft } from "./states-left.ts";
 import { faultsIn, keepFaults } from "./still-faults.ts";
 import { limitOf, type Limit } from "./limit.ts";
 import { languageOfSave, languageSaid } from "./new-language.ts";
+import { ownFilesRead } from "./own-files.ts";
 import { paperOfSave, paperSaid } from "./new-paper.ts";
 import type { Opened } from "./open-print.ts";
 import { pageChangeSplits } from "./page-change.ts";
@@ -490,6 +491,7 @@ async function saved(
     return said(2, `ao: no folder for ${p.name}: run ao open first`);
   const t = await openTurn(p, withAsked(host, asked));
   const guide = guideAgain(p, t) ? ["README.md"] : [];
+  const own = ownFilesRead(p, t.base);
   const edits = await unsaved(t);
   const moved = t.door.onDisk().version !== t.laidOut;
   if (edits.length === 0) {
@@ -517,7 +519,7 @@ async function saved(
   if (beside.refused.length > 0) {
     await t.close();
     const not = `Not saved: nothing was written to ${p.name}, and your files are as you left them.`;
-    return said(1, not, ...beside.refused.map((r) => `- ${r}`));
+    return said(1, not, ...own, ...beside.refused.map((r) => `- ${r}`));
   }
   const first = overEmptyLine(t.base, new Map([...now, ...beside.over]));
   const read = new Map([...now, ...beside.over, ...first]);
@@ -542,7 +544,7 @@ async function saved(
   if (closed.documents.some((d) => d.applied === "failed_checks")) {
     putBack(p, t, now);
     marksWritten(p);
-    return said(1, notWrittenAtClose(p.name), ...readAgain(guide));
+    return said(1, notWrittenAtClose(p.name), ...own, ...readAgain(guide));
   }
   const unchecked = closed.unconfirmed ?? [];
   // Laid out beside the receipt and the folder, as the converter is a program of its own; a table of contents is
@@ -602,7 +604,7 @@ async function saved(
   ].join("\n");
   const changes = report.outcome === "refused" ? 0 : report.changes;
   const receipt = withCites(p.name, saidLines, changes, cited, kept);
-  if (result.outcome === "refused") return said(1, receipt, ...readAgain(guide));
+  if (result.outcome === "refused") return said(1, receipt, ...own, ...readAgain(guide));
   const held =
     result.outcome === "partial" ? heldIn(result.problems, report, lineIn(t.base)) : new Set<string>();
   const lay = (since?: ReadonlyMap<string, string>) =>
@@ -661,6 +663,7 @@ async function saved(
   return said(
     ok ? 0 : 1,
     files.receipt,
+    ...own,
     ...(bytes === null ? [] : protectedSaid(bytes)),
     ...(bytes === null ? [] : signedSaid(was, bytes, withAsked(host, asked).author, AO_AUTHOR)),
     ...(bytes === null ? [] : trackingSaid(was, bytes, withAsked(host, asked).author)),

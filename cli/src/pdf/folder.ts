@@ -189,14 +189,15 @@ export function layoutOf(
 
 /**
  * The layout written: every file, but an editable one `keep` holds, which gets that text; a file no longer laid out
- * is removed. Then the base, the layout's own texts.
+ * is removed, and one the last layout did not write, which is the agent's, stays. Then the base, the layout's own texts.
  */
 export function writeLayout(
   p: Paths,
   layout: Layout,
   keep: ReadonlyMap<string, string> = new Map(),
 ): void {
-  writeFiles(p.folder, layout.files, keep);
+  const was = readBase(p)?.files;
+  writeFiles(p.folder, layout.files, keep, (path) => was !== undefined && !(path in was));
   writeJson(basePath(p), { schema: 1, ...layout.base });
 }
 
