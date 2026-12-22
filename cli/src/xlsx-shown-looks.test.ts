@@ -100,15 +100,15 @@ describe("a look line's shown words", () => {
     expect(fillOf(s.file, 6, 2)).toBe("FFC7CE");
   });
 
-  it("copies a size and font a line adds from a cell that has them, and says no line does when no cell has", async () => {
+  it("copies a size and font a line adds from a cell that has them, and says no line does an alignment no cell has", async () => {
     const s = await saveLooks([costs()], (t) =>
-      t.replace(/\n$/u, "\nB8: bold · size 14 · font Arial\nB9: italic · font Garamond\n"),
+      t.replace(/\n$/u, "\nB8: bold · size 14 · font Arial\nB9: italic · align justify\n"),
     );
     expect(s.exit).toBe(1);
     expect(s.text).toMatch(
       /^- format\.md line \d+: bold · size 14 · font Arial, size 14 on B8 copied from A1$/mu,
     );
-    expect(s.text).toMatch(/^- format\.md line \d+: B9: .*"font Garamond".*no line does/mu);
+    expect(s.text).toMatch(/^- format\.md line \d+: B9: .*"align justify".*no line does/mu);
     expect(fontOf(s.file, 8, 2)).toBe("bold 14 Arial");
   });
 

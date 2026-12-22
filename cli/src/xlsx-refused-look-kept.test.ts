@@ -26,28 +26,28 @@ const linesOf = (format: string): string[] =>
 
 describe("a look line with a word no save sets", () => {
   it("is said written for its other words and not written for that one", async () => {
-    const { text, exit } = await gear("A1:B1: bold · font Garamond");
+    const { text, exit } = await gear("A1:B1: bold · align justify");
     expect(exit).toBe(1);
     expect(text).toMatch(/^- format\.md line \d+: bold$/mu);
-    expect(text).toMatch(/^- format\.md line \d+, now \d+: A1:B1: bold · font Garamond: "font Garamond" is shown/mu);
+    expect(text).toMatch(/^- format\.md line \d+, now \d+: A1:B1: bold · align justify: "align justify" is shown/mu);
   });
 
   it("stays as written, and the next save names it again and writes nothing", async () => {
-    const k = await gear("A1:B1: bold · font Garamond", "A2:B3: size 9");
-    expect(linesOf(k.format)).toEqual(expect.arrayContaining(["A1:B1: bold · font Garamond", "A2:B3: size 9"]));
+    const k = await gear("A1:B1: bold · align justify", "A2:B3: size 9");
+    expect(linesOf(k.format)).toEqual(expect.arrayContaining(["A1:B1: bold · align justify", "A2:B3: size 9"]));
     const again = await k.save();
     expect(again.exit).toBe(1);
-    expect(again.text).toMatch(/A1:B1: bold · font Garamond: "font Garamond" is shown/u);
+    expect(again.text).toMatch(/A1:B1: bold · align justify: "align justify" is shown/u);
     expect(again.text).not.toMatch(/changes? written|Nothing to save/u);
   });
 
   it("stays beside the lines a later save writes, until it is taken out", async () => {
     const k = await gear("A1:B1: bold");
-    appendFileSync(k.format, "A2:B2: font Verdana\n");
+    appendFileSync(k.format, "A2:B2: align distributed\n");
     writeFileSync(k.sheet, readFileSync(k.sheet, "utf8").replace(/9 dry$/mu, "10 dry"));
     expect((await k.save()).text).toMatch(/B3 9 dry → 10 dry/u);
-    expect(linesOf(k.format)).toEqual(["A1:B1: bold", "A2:B2: font Verdana"]);
-    writeFileSync(k.format, readFileSync(k.format, "utf8").replace("A2:B2: font Verdana\n", ""));
+    expect(linesOf(k.format)).toEqual(["A1:B1: bold", "A2:B2: align distributed"]);
+    writeFileSync(k.format, readFileSync(k.format, "utf8").replace("A2:B2: align distributed\n", ""));
     expect(await k.save()).toMatchObject({ exit: 0 });
   });
 

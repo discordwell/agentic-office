@@ -319,9 +319,9 @@ it("leaves a cell its vertical alignment and unlocked state under a border added
   await runAo(["open", file], COMMAND_ENV);
   const path = join(`${file}.ao`, "format.md");
   const was = readFileSync(path, "utf8");
-  expect(was).toContain("\nB2: number 0.0%\n");
+  expect(was).toContain("\nB2: number 0.0% · vertical center\n");
   expect(was).toContain("\nD2: number 0.0% · border\n");
-  writeFileSync(path, was.replace("\nB2: number 0.0%\n", "\nB2: number 0.0% · border\n"));
+  writeFileSync(path, was.replace("\nB2: number 0.0% · vertical center\n", "\nB2: number 0.0% · border · vertical center\n"));
   const saved = await savedByCommand(file);
   const { xfs, at } = formatOf(new Uint8Array(readFileSync(file)), "B2");
   const xf = xfs[at] ?? "";
