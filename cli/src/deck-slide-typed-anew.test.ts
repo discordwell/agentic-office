@@ -69,11 +69,31 @@ describe("a slide typed anew under another layout", () => {
     expect(words(file).sort()).toEqual(["Hoe in May", "Leek rows", "Six poles"]);
   });
 
+  it("keeps the slide's number, which no line of a new slide shows, and says so", async () => {
+    const file = await plots("Title Only");
+    const s = await anew(file, "Title Only", TO["Title Only"]);
+    expect(s.exit, s.text).toBe(0);
+    expect(s.text).toMatch(/^- slides\/\S+: typed anew with no line of its slide number, which the slide keeps/mu);
+    expect(deckPart(file, "/ppt/slides/slide2.xml")).toContain('type="sldNum"');
+    writeFileSync(slidePath(file, 2), read(file).replace(/^\{\w+\} slide number .*\n/mu, ""));
+    expect((await ao("save", file)).exit).toBe(0);
+    expect(deckPart(file, "/ppt/slides/slide2.xml")).not.toContain('type="sldNum"');
+  });
+
   it("asks nothing with the line of a place it leaves empty", async () => {
     const file = await plots("Title Only");
     const s = await anew(file, "Two Content", ["title: Bean poles", "left:", "  • Six poles", "right:"]);
     expect(s.exit, s.text).toBe(0);
     expect(words(file).sort()).toEqual(["Bean poles", "Six poles"]);
     expect(read(file)).toMatch(/^\{\w+\} right · /mu);
+  });
+
+  it("writes none of it where the layout is none of the deck's, and says so once", async () => {
+    const file = await plots("Title Only");
+    const s = await anew(file, "Garden Plan", ["title: Bean poles", "left: Six poles"]);
+    expect(s.exit, s.text).toBe(1);
+    expect(s.text).toMatch(/^- slides\/\S+: not written: no layout is named "Garden Plan": .*"Two Content".* Nothing of this file is written until its first line names one of them/mu);
+    expect(s.text.match(/not written:/gu)).toHaveLength(1);
+    expect(words(file).sort()).toEqual(["By the hedge", "Leek rows"]);
   });
 });

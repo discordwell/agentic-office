@@ -40,7 +40,7 @@ const ownLines = (doc: SlideDoc): SlideDoc => ({
 });
 
 /** The slide's number, date and footer lines the file has none of, as the folder showed them. */
-function comesMissing(doc: SlideDoc, was: SlideDoc, base: DeckBase, s: SlideBase): { names: string[]; lines: string[] } {
+export function comesMissing(doc: SlideDoc, was: SlideDoc, base: DeckBase, s: SlideBase): { names: string[]; lines: string[] } {
   const has = new Set(doc.pieces.map(nameOf));
   const lost = was.pieces.filter((p) => COMES.has(nameOf(p)) && !has.has(nameOf(p)));
   const shown = (base.files[s.file] ?? "").split("\n");
@@ -48,7 +48,7 @@ function comesMissing(doc: SlideDoc, was: SlideDoc, base: DeckBase, s: SlideBase
 }
 
 /** `text` with `lines` after its pieces, before its notes. */
-function withLines(text: string, lines: readonly string[]): string {
+export function withLines(text: string, lines: readonly string[]): string {
   if (lines.length === 0) return text;
   const all = text.replace(/\n$/u, "").split("\n");
   const notes = all.findIndex((l) => /^notes\b/u.test(l));
