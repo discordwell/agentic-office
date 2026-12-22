@@ -60,7 +60,7 @@ function tableLines(b: Extract<WordBlock, { k: "table" }>): string[] {
   const words = [
     ...(b.lines === "none" ? ["no lines"] : b.lines === "dark" ? ["Table Grid"] : []),
     widthsWord(b.widths),
-    ...(Math.abs(b.gutter - WORD_GUTTER) < 1 ? [] : [gutterWord(b.gutter)]),
+    ...(b.gutter >= WORD_GUTTER ? [] : [gutterWord(b.gutter)]),
     // In mm: a table's line reads "rows … pt" as a face, a font of that name and size.
     ...(height === null ? [] : [heightWord({ points: height, rule: "atLeast" }, true, "rows")]),
     b.header ? "header row" : "no header row",

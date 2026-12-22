@@ -3,7 +3,8 @@
 // sides of the fills its cells draw (a shaded head row's); else a side the words' alignment puts: a margin past the
 // words of a column set right, a margin before those of a column set left, else midway between two columns' words.
 // The margin is the least room between a drawn side and the words beside it, no more than Word's own, and no more than
-// half the room between two columns' words where no side is drawn.
+// half the room between two columns' words where no side is drawn; it is smaller where a column's widest line would
+// fill its cell to the last point, as a browser's columns are, since Word then breaks a word of it over two lines.
 import type { CellAlign } from "./types.ts";
 
 export interface Span {
@@ -45,6 +46,16 @@ export function cellAlign(lines: readonly Span[], box: Span, column: CellAlign):
 
 const half = (v: number): number => Math.round(v * 2) / 2;
 
+/** What a cell leaves beside its widest line, in points: a line is measured by its ink, and its letters take more. */
+const SPARE = 2;
+
+/** The room a cell's margins make, both sides together: `margin` a side, or less where a column's widest line needs it. */
+function gutterOf(margin: number, widths: readonly number[], lines: readonly (readonly Span[])[]): number {
+  // A line wider than its column by more than rounding is one of a cell merged over the next.
+  const room = widths.flatMap((w, j) => (lines[j] ?? []).map((l) => w - (l.x1 - l.x0)).filter((r) => r > -SPARE));
+  return Math.max(0, Math.min(Math.round(4 * margin) / 2, Math.floor(2 * (Math.min(...room) - SPARE)) / 2));
+}
+
 /**
  * The widths in points of a table's columns, each its lines' words' left and right (`lines`), and its gutter: the
  * room a cell's margins make, both sides together. `ruled`: the columns between the rules the page draws down the
@@ -66,7 +77,8 @@ export function tableWidths(
       return w === null || w === undefined ? [] : [w.x0 - c.x0, c.x1 - w.x1];
     });
     const margin = Math.max(0, Math.min(WORD_GUTTER / 2, ...room));
-    return { widths: ruled.map((c) => half(c.x1 - c.x0)), gutter: Math.round(4 * margin) / 2 };
+    const widths = ruled.map((c) => half(c.x1 - c.x0));
+    return { widths, gutter: gutterOf(margin, widths, lines) };
   }
   const spans = words.map((w, j) => w ?? { x0: words[j - 1]?.x1 ?? 0, x1: words[j - 1]?.x1 ?? 0 });
   const first = spans[0] as Span;
@@ -102,8 +114,6 @@ export function tableWidths(
     }),
     right ?? last.x1 + margin,
   ];
-  return {
-    widths: edges.slice(1).map((e, j) => half(e - (edges[j] ?? 0))),
-    gutter: Math.round(4 * margin) / 2,
-  };
+  const widths = edges.slice(1).map((e, j) => half(e - (edges[j] ?? 0)));
+  return { widths, gutter: gutterOf(margin, widths, lines) };
 }
