@@ -1,8 +1,10 @@
 // Lines typed at the left edge right under the line of the block they belong to, on a slide the deck has: a pieces
-// block's `- ` items, a table's rows, what a chart, a drawing or a picture is given, the `alt:` of any of these, and the
-// notes, which are every line after the notes line but one that is a piece's or a slide's own number, date or footer. The line above them leaves no other reading, so each goes two spaces in
-// before anything reads the file, as a new slide's lines do (ao/deck new-lines.ts underBlocks), and the receipt says so.
-import { ownLines, startsBlock, type Holder } from "@agentic-office/service/ao/deck";
+// block's `- ` items, a table's rows, what a chart, a drawing or a picture is given, the `alt:` of any of these, the
+// bullets of a content's or a text box's list, and the notes, which are every line after the notes line but one that
+// is a piece's or a slide's own number, date or footer. The line above them leaves no other reading, so each goes two
+// spaces in before anything reads the file, as a new slide's lines do (ao/deck new-lines.ts underBlocks), and the
+// receipt says so.
+import { holderOf, isArrowLine, ownLines, startsBlock, type Holder } from "@agentic-office/service/ao/deck";
 import type { Noted } from "./change.ts";
 import { knownOf, type DeckBase } from "./folder.ts";
 
@@ -37,26 +39,33 @@ function noteLine(base: DeckBase): (l: string) => boolean {
   };
 }
 
+const BULLET = /^(?:[•*-]|\d+[.)]) (?=\S)/u;
+/** A line that starts a piece whose words may be a list: a place's but its title's, a text box's or a shape's. */
+const LISTS = /^(?:\{[a-z0-9]+\} )?(?!(?:title|subtitle|date|footer|slide number|notes|alt|link)\b)[a-z][\w ]*(?: · |:|$)/u;
+const holdsList = (l: string): boolean => LISTS.test(l) && holderOf(l) === null && !isArrowLine(l.replace(/^\{[a-z0-9]+\} /u, ""));
+const THE_LIST = "the bullets typed at the left edge under this line are read as its lines";
+
 /** One slide's file with such lines two spaces in, and the blocks they are under. */
 function under(text: string, note: (l: string) => boolean): { readonly text: string; readonly blocks: readonly Block[] } {
   const blocks = new Map<string, Block>();
   const all = text.split("\n");
   const own = ownLines();
-  let [line, notes] = [0, false];
+  let [line, notes, list] = [0, false, false];
   const lines = all.map((l, i) => {
     if (l.trim() === "") return l;
     const depth = /^\s/u.test(l) ? 1 : 0;
     const next = all.slice(i + 1).find((x) => x.trim() !== "")?.trim() ?? "";
     const kind = notes ? null : own({ n: i + 1, depth, s: l.trim() }, next);
     if (depth > 0) return l;
-    if (kind !== null || (notes && note(l))) {
-      const said = kind === null ? THE_NOTES : saidOf(kind, l);
+    const item = list && kind === null && BULLET.test(l) && !startsBlock(l.replace(BULLET, ""), new Set());
+    if (kind !== null || item || (notes && note(l))) {
+      const said = item ? THE_LIST : kind === null ? THE_NOTES : saidOf(kind, l);
       blocks.set(`${line} ${said}`, { line, said });
       return `  ${l}`;
     }
     // A line that ends the notes starts a block as any other does.
     if (notes) own({ n: i + 1, depth, s: l }, next);
-    [line, notes] = [i + 1, NOTES.test(l)];
+    [line, notes, list] = [i + 1, NOTES.test(l), holdsList(l)];
     return l;
   });
   return { text: lines.join("\n"), blocks: [...blocks.values()] };

@@ -47,7 +47,7 @@ export {
 } from "./parse-line.ts";
 export { isShapeName } from "../../core/pieces/labels.ts";
 export { LEGEND_WORDS, legendWords } from "../../core/charts/index.ts";
-export { ownLines, startsBlock, type Holder } from "./new-lines.ts";
+export { holderOf, ownLines, startsBlock, type Holder } from "./new-lines.ts";
 export { blockHeads, headOf, ITEM_KEYS, MEANT_KEYS, parseSlide } from "./parse.ts";
 export {
   bulletShown,
