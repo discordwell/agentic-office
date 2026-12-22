@@ -2,9 +2,9 @@
 // made after, has not: where that says again what the first said, or not what the second brought.
 import { increasing } from "../../core/compare/align.ts";
 import { excerpts } from "../../folder/results/excerpts.ts";
-import { columnName, type Cell, type Line, type LinePairs, type Lines, type Part } from "./lines.ts";
+import { columnName, type Cell, type Line, type LinePairs, type Lines, type Looks, type Part, type Placed } from "./lines.ts";
 import { paired } from "./pairs.ts";
-import { cut, thingSaid, type Finding, type Thing, type ThingKind } from "./things.ts";
+import { cut, listed, thingSaid, type Finding, type Thing, type ThingKind } from "./things.ts";
 
 /** What of a part or a line a change is of, as it was and as it became by hand; null for what was not there. */
 type Change =
@@ -14,6 +14,10 @@ type Change =
   | { readonly k: "cell"; readonly part: Part; readonly row: Line; readonly col: number; readonly was: Cell | null; readonly now: Cell | null }
   /** Lines by their words, or whole parts, that stand elsewhere: all of them in the order they had, and in the one they have. */
   | { readonly k: "order"; readonly at: string; readonly what: string; readonly moved: number; readonly was: readonly (string | Part)[]; readonly now: readonly (string | Part)[] }
+  /** The same words, a cell or a column with another look: what shows it now, or did. */
+  | { readonly k: "look"; readonly part: Part; readonly of: Line | Placed; readonly col: number | null; readonly at: string; readonly look: string; readonly words: string; readonly which: readonly number[]; readonly gone: boolean }
+  /** A piece or a column that stands elsewhere or has another size. */
+  | { readonly k: "placed"; readonly part: Part; readonly was: Placed; readonly now: Placed; readonly how: string }
   | { readonly k: "thing"; readonly thing: Thing; readonly gone: boolean };
 
 const QUOTE = 90;
@@ -48,6 +52,62 @@ const shapeOf = (formula: string): string => formula.replace(/\$?\b[A-Z]{1,3}\$?
 const sameShape = (a: Cell | null | undefined, b: Cell | null | undefined): boolean => a?.formula != null && b?.formula != null && shapeOf(a.formula) === shapeOf(b.formula);
 
 /** `shifted`: whether rows or columns of the file stand elsewhere, so that a formula that reads other cells may be as it was. */
+const HEX = /#([0-9A-F]{6})/iu;
+/** How far two shades may part, over their three colours, that one program reckons otherwise than another. */
+const SHADE = 30;
+const SIZE = /^in ([\d.]+) pt$/u;
+/** The share by which a program sets the size of letters that are to fit their box otherwise than another. */
+const FITTED = 0.12;
+/** Whether two looks are one: the same words, colours that no eye tells apart, or sizes about the same. */
+function sameLook(a: string, b: string): boolean {
+  if (a === b) return true;
+  const [m, n] = [a, b].map((t) => Number(SIZE.exec(t)?.[1] ?? 0));
+  if (m !== undefined && n !== undefined && m > 0 && n > 0) return Math.abs(m - n) <= m * FITTED;
+  const [x = "", y = ""] = [a, b].map((t) => HEX.exec(t)?.[1] ?? "");
+  if (x === "" || y === "" || a.replace(HEX, "") !== b.replace(HEX, "")) return false;
+  return [0, 2, 4].reduce((sum, k) => sum + Math.abs(parseInt(x.slice(k, k + 2), 16) - parseInt(y.slice(k, k + 2), 16)), 0) <= SHADE;
+}
+const shown = (marks: readonly string[], look: string): boolean => marks.some((m) => sameLook(m, look));
+/** What kind of look one is, of which a word has one at a time. */
+const kindOf = (look: string): string => (SIZE.test(look) ? "size" : look.startsWith("shown as ") ? "shown" : look.replace(/#?\w+$/u, (t) => (t.startsWith("#") ? "#" : t)).replace(/^highlighted .*$/u, "highlighted"));
+const sameWords = (a: Looks, b: Looks): boolean => a.length === b.length && a.every((w, i) => w.text === b[i]?.text);
+
+/** What two looks of one thing have apart, by the words that show it: what they show now, else what they did. */
+function looksApart(part: Part, of: Line | Placed, col: number | null, at: string, was: Looks, now: Looks): Change[] {
+  if (!sameWords(was, now)) return [];
+  const apart = now.flatMap(({ text, marks }, i) => {
+    const old = was[i]?.marks ?? [];
+    const put = marks.filter((m) => !shown(old, m)).map((look) => ({ look, gone: false, text, i }));
+    const kinds = new Set(put.map((p) => kindOf(p.look)));
+    return [...put, ...old.filter((m) => !shown(marks, m) && !kinds.has(kindOf(m))).map((look) => ({ look, gone: true, text, i }))];
+  });
+  return [...Map.groupBy(apart, (x) => `${x.gone} ${x.look}`).values()].flatMap((xs): Change[] => {
+    const [x] = xs;
+    return x === undefined ? [] : [{ k: "look", part, of, col, at, look: x.look, gone: x.gone, words: xs.map((y) => y.text).join(" "), which: xs.map((y) => y.i) }];
+  });
+}
+
+/** How far a piece is moved, or its size changed, that a person sees, in points; and a column, whose width each program rounds. */
+const [SEEN, WIDER] = [4, 0.15];
+function movedBy(a: Placed, b: Placed): string | null {
+  const by = a.box.map((n, k) => (b.box[k] ?? 0) - n);
+  const [x = 0, y = 0, w = 0, h = 0] = by;
+  if ((a.box[3] ?? 0) === 0 && (b.box[3] ?? 0) === 0) return Math.abs(w) >= Math.max(SEEN, (a.box[2] ?? 0) * WIDER) ? (w > 0 ? "wider" : "narrower") : null;
+  if (Math.max(Math.abs(w), Math.abs(h)) >= SEEN) return w + h > 0 ? "larger" : "smaller";
+  return Math.max(Math.abs(x), Math.abs(y)) >= SEEN ? "elsewhere" : null;
+}
+
+/** The pieces and columns that stay, by their own places and looks. */
+function placedIn(part: Part, was: Part): Change[] {
+  const old = new Map(was.placed.map((p) => [p.id, p] as const));
+  return part.placed.flatMap((now): Change[] => {
+    const o = old.get(now.id);
+    if (o === undefined) return [];
+    const how = movedBy(o, now);
+    return [...(how === null ? [] : [{ k: "placed" as const, part, was: o, now, how }]), ...(o.words === now.words ? looksApart(part, now, null, now.said, o.looks, now.looks) : [])];
+  });
+}
+
 function inRow(part: Part, was: Line, now: Line, { column }: LinePairs, shifted: boolean, left: ReadonlySet<number>, put: ReadonlySet<number>): Change[] {
   const [a, b] = [was.cells ?? new Map<number, Cell>(), now.cells ?? new Map<number, Cell>()];
   const seen = new Set<number>();
@@ -56,7 +116,8 @@ function inRow(part: Part, was: Line, now: Line, { column }: LinePairs, shifted:
     if (to === undefined || left.has(col)) return [];
     seen.add(to);
     const is = b.get(to);
-    return is?.key === c.key || (is === undefined && c.key === "") || (shifted && sameShape(c, is)) ? [] : [{ k: "cell", part, row: now, col: to, was: c.key === "" ? null : c, now: is === undefined || is.key === "" ? null : is }];
+    if (is?.key === c.key) return looksApart(part, now, to, is.at, c.looks, is.looks);
+    return (is === undefined && c.key === "") || (shifted && sameShape(c, is)) ? [] : [{ k: "cell", part, row: now, col: to, was: c.key === "" ? null : c, now: is === undefined || is.key === "" ? null : is }];
   });
   const news = [...b].flatMap(([col, c]): Change[] => (seen.has(col) || put.has(col) || c.key === "" ? [] : [{ k: "cell", part, row: now, col, was: null, now: c }]));
   return [...olds, ...news];
@@ -105,7 +166,7 @@ function inPart(part: Part, was: Part, pairs: LinePairs, shifted: boolean): Chan
   const now = part.lines.flatMap((n, k): Change[] => {
     const o = back.get(n);
     if (o === undefined) return [{ k: "line", part, was: null, now: n, after: part.lines[k - 1] ?? null }];
-    if (o.text === n.text && n.row === null) return [];
+    if (o.text === n.text && n.row === null) return looksApart(part, n, null, "", o.looks, n.looks);
     // Rows of as many cells are told cell by cell.
     if (o.cells !== null && n.cells !== null && (n.row !== null || o.cells.size === n.cells.size)) return inRow(part, o, n, pairs, shifted, left ?? new Set(), news ?? new Set());
     return [{ k: "line", part, was: o, now: n, after: null }];
@@ -114,7 +175,9 @@ function inPart(part: Part, was: Part, pairs: LinePairs, shifted: boolean): Chan
     const [olds, news] = [was, part].map((p) => [...alone(p.lines.filter((l) => (l.cells !== null) === isRow)).keys()]);
     return orderOf(part.name, isRow ? "row" : "line", olds ?? [], news ?? []);
   });
-  return [...now, ...put, ...gone, ...order, ...was.lines.filter((o) => !pairs.to.has(o)).map((o): Change => ({ k: "line", part, was: o, now: null, after: null }))];
+  // A sheet's columns are laid side by side where they stand as they did.
+  const placed = sheet && shiftedIn(pairs) ? [] : placedIn(part, was);
+  return [...now, ...put, ...gone, ...order, ...placed, ...was.lines.filter((o) => !pairs.to.has(o)).map((o): Change => ({ k: "line", part, was: o, now: null, after: null }))];
 }
 
 function changesOf<R>(kind: Lines<R>, a: R, b: R): Change[] {
@@ -168,6 +231,34 @@ function wordsSaid(was: Line, now: Line): string {
 /** A part, or the notes of a slide. */
 const partOf = (part: Part, line: Line | null): string => (line?.noted === true ? `the notes of ${part.name}` : part.name);
 
+/** What shows a look: 'in "The fee for the …" "240 euros"', "C2 to C4", "column B". */
+function shownBy(c: Extract<Change, { k: "look" }>): string {
+  const line = "text" in c.of && c.col === null ? (c.words === c.of.said ? "" : `in "${cut(c.of.said, 40)}"`) : c.at;
+  return [line, c.words === "" ? "" : `"${cut(c.words, 60)}"`].filter((t) => t !== "").join(" ");
+}
+
+type LookChange = Extract<Change, { k: "look" }>;
+const isLook = (c: Change): c is LookChange => c.k === "look";
+/** Cells named one by one; past this many they are counted. */
+const CELLS = 4;
+/** The looks of the same words, and then the cells with one look, each put together where the first of them stands. */
+function together(all: readonly Change[]): Change[] {
+  const merged = (key: (c: LookChange) => string, join: (cs: readonly LookChange[]) => LookChange) => (changes: readonly Change[]): Change[] =>
+    [...Map.groupBy(changes, (c) => (isLook(c) ? `${c.part.name} ${c.gone} ${key(c)}` : c)).values()].flatMap((cs): Change[] => {
+      const looks = cs.filter(isLook);
+      return looks.length === 0 ? [...cs] : [join(looks)];
+    });
+  const first = (cs: readonly LookChange[]): LookChange => cs[0] as LookChange;
+  const ofOne = merged((c) => `${shownBy(c)} ${c.col ?? ""}`, (cs) => ({ ...first(cs), look: listed(cs.map((c) => c.look)) }));
+  const ofCells = merged(
+    (c) => (c.col === null ? shownBy(c) : c.look),
+    (cs) => ({ ...first(cs), at: cs.length > CELLS ? `${cs.slice(0, CELLS).map((c) => c.at).join(", ")} and ${cs.length - CELLS} more cells` : listed(cs.map((c) => c.at)) }),
+  );
+  return ofCells(ofOne(all));
+}
+const lookLost = (c: LookChange): string => `${shownBy(c)} ${areIs(c)} ${c.gone ? `${c.look} again` : `not ${c.look} any more`}`;
+const areIs = (c: LookChange): string => (/ and /u.test(c.at) && c.col !== null ? "are" : "is");
+
 function said(c: Change): string {
   switch (c.k) {
     case "part":
@@ -188,13 +279,17 @@ function said(c: Change): string {
     }
     case "order":
       return `${c.at}: ${c.moved === 1 ? `a ${c.what} was moved` : `the ${c.what}s stand in another order`}`;
+    case "look":
+      return `${partOf(c.part, "text" in c.of ? c.of : null)}: ${shownBy(c)} ${areIs(c)} ${c.gone ? `not ${c.look} any more` : `${c.look} now`}`;
+    case "placed":
+      return `${c.part.name}: ${c.now.said} ${c.how === "elsewhere" ? "was moved" : `is ${c.how} now`}`;
     case "thing":
       return `${thingSaid(c.thing)} is ${c.gone ? "gone" : "new"}`;
   }
 }
 
 /** What `b` says and holds otherwise than `a`, a line each; none where a reader sees no difference. */
-export const changedByHand = <R>(kind: Lines<R>, a: R, b: R): string[] => [...new Set(changesOf(kind, a, b).map(said))];
+export const changedByHand = <R>(kind: Lines<R>, a: R, b: R): string[] => [...new Set(together(changesOf(kind, a, b)).map(said))];
 
 const WORD = /\p{L}+|\p{N}+(?:[.,:/]\p{N}+)*/gu;
 const tokens = (t: string): string[] => t.toLowerCase().match(WORD) ?? [];
@@ -314,6 +409,20 @@ function lost<R>(c: Change, last: Last<R>, often: (text: string) => number): str
       const [was, now] = [c.was, c.now].map((all) => astray(all.map((t) => last.place(t)).filter((p) => p >= 0)));
       return (was ?? 0) < (now ?? 0) ? [`the ${c.what}s stand in the old order again, and not in theirs`] : [];
     }
+    case "look":
+    case "placed": {
+      const [now, pairs] = [last.part(c.part), last.pairs(c.part)];
+      if (now === undefined || pairs === null) return [];
+      if (c.k === "placed") {
+        const is = now.placed.find((p) => p.id === c.now.id);
+        return is !== undefined && movedBy(c.was, is) === null && movedBy(c.now, is) !== null ? [`${c.now.said} ${c.how === "elsewhere" ? "is back where it was" : "has its old size again"}`] : [];
+      }
+      const has = "text" in c.of ? (c.col === null ? pairs.to.get(c.of)?.looks : pairs.to.get(c.of)?.cells?.get(pairs.column(c.col) ?? -1)?.looks) : now.placed.find((p) => "id" in c.of && p.id === c.of.id)?.looks;
+      const had = "text" in c.of && c.col !== null ? c.of.cells?.get(c.col)?.looks : c.of.looks;
+      if (has === undefined || had === undefined || !sameWords(had, has)) return [];
+      const still = c.which.filter((i) => shown(has[i]?.marks ?? [], c.look)).length > c.which.length * HALF;
+      return still !== c.gone ? [] : [lookLost(c)];
+    }
     case "thing":
       return [];
   }
@@ -333,9 +442,11 @@ export function lostByHand<R>(kind: Lines<R>, a: R, b: R, c: R): Finding[] {
   const last = new Last(kind, b, c);
   const counts = new Map<string, number>();
   for (const l of kind.parts(b).flatMap((p) => p.lines)) counts.set(l.text, (counts.get(l.text) ?? 0) + 1);
-  const all = changesOf(kind, a, b).flatMap((change) => {
+  const often = (t: string): number => counts.get(t) ?? 0;
+  const left = together(changesOf(kind, a, b).filter((c) => !isLook(c) || lost(c, last, often).length > 0));
+  const all = left.flatMap((change) => {
     const at = change.k === "part" ? (change.now ?? change.was)?.name ?? "" : change.k === "thing" ? change.thing.home : change.k === "order" ? change.at : change.part.name;
-    return lost(change, last, (t) => counts.get(t) ?? 0).map((seen) => ({ at, seen }));
+    return (isLook(change) ? [lookLost(change)] : lost(change, last, often)).map((seen) => ({ at, seen }));
   });
   return [...Map.groupBy(all, (x) => x.at)].map(([at, each]): Finding => {
     const texts = [...new Set(each.map((x) => x.seen))];

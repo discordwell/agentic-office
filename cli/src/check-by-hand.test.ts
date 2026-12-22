@@ -53,3 +53,12 @@ it("names a slide that was put in, and slides put back in their old order", asyn
   expect(await changed(was, now)).toEqual(['slide 4 "Who to call" is new', "the file: a slide was moved"]);
   expect(await lost(was, now, deck(sheds, costs, dates))).toEqual([`slide 4 "Who to call": ${GONE}: all of it is not there`, `the file: ${GONE}: the slides stand in the old order again, and not in theirs`]);
 });
+
+it("names words set in bold and cells filled by hand, that a file made anew has plain", async () => {
+  const letter = (fee: string, open: string): string => wordFile("Letter.docx", `<w:p><w:r><w:t xml:space="preserve">The fee is </w:t></w:r>${fee}</w:p>${para(open)}`);
+  const [plain, bold] = ["", "<w:rPr><w:b/></w:rPr>"].map((look) => `<w:r>${look}<w:t>240 euros</w:t></w:r>`);
+  const [was, now] = [letter(plain ?? "", "The shed opens at eight."), letter(bold ?? "", "The shed opens at eight.")];
+  expect(await changed(was, now)).toEqual(['the text: in "The fee is 240 euros" "240 euros" is bold now']);
+  expect(await lost(was, now, letter(plain ?? "", "The shed opens at nine."))).toEqual([`the text: ${GONE}: in "The fee is 240 euros" "240 euros" is not bold any more`]);
+  expect(await lost(was, now, letter(bold ?? "", "The shed opens at nine."))).toEqual([]);
+});
