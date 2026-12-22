@@ -19,6 +19,7 @@ import { bookmarkNames } from "../../core/constructs/bookmarks.ts";
 import { fillablesIn } from "../../core/constructs/fill-place.ts";
 import { listsIn } from "../../core/constructs/older.ts";
 import { refMark } from "../../core/constructs/reference.ts";
+import { isMovedWhole } from "../../core/ops/table-blocks.ts";
 import { FILE_PROPERTIES, packagePart, packageParts, samePart } from "../../core/opc/index.ts";
 import { boxLinks } from "../../core/projection/box-words.ts";
 import { viewOf } from "../../core/projection/view.ts";
@@ -34,7 +35,9 @@ export function declaredConstructs(
   const movedHere = new Set(
     entries.flatMap(({ op, source }) =>
       source.op === "insert_blocks"
-        ? source.blocks.flatMap((b, k) => (b.moved === true ? (created.get(op)?.[k] ?? []) : []))
+        ? source.blocks.flatMap((b, k) =>
+            b.moved === true && !isMovedWhole(b) ? (created.get(op)?.[k] ?? []) : [],
+          )
         : [],
     ),
   );
@@ -77,7 +80,8 @@ export function declaredConstructs(
       const forms = op.blocks.some((b) => makesForm(b.fields)) ? formsOn(state, made) : [];
       const own = op.blocks.flatMap((b, k): DeclaredConstruct[] => {
         const on = made[k];
-        // A paragraph moved here brings its own links.
+        // One that went as it stands is the same block with the same links and controls; one made here brings its own.
+        if (isMovedWhole(b)) return [];
         if (on !== undefined && live.has(on) && b.moved === true)
           return copiedConstructs(state, [on]);
         return on === undefined || !live.has(on) || (b.links ?? []).length === 0

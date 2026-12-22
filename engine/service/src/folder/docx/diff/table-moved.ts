@@ -5,7 +5,7 @@ import type { FolderChange } from "@agentic-office/contracts/folder";
 import type { AnchorId, NewBlock } from "@agentic-office/types";
 import type { BaseView } from "./base.ts";
 import type { Collect } from "./collect.ts";
-import { isNested, type RunAt } from "./nested.ts";
+import { isNested } from "./nested.ts";
 import type { Entry, Seq } from "./seq.ts";
 
 /** Where a table moved whole goes, or why it cannot, with its lines, its own first. */
@@ -123,27 +123,30 @@ function spotOf(
   return where === "after" ? { after: anchor, before: null } : { after: null, before: anchor };
 }
 
-/** The change that takes the table of run `r`, up to before entry `end`, to the place its lines moved to. */
-export function moveTable(
+/**
+ * The change that takes the block of entry `first`, a table whose lines go up to before entry `end` or a paragraph
+ * (moved-as-is.ts), to the place its line moved to.
+ */
+export function moveBlock(
   view: BaseView,
   seq: Seq,
   skipped: ReadonlySet<Entry>,
-  r: RunAt,
+  first: number,
   end: number,
   apart: Pick<NewBlock, "apart">,
   out: Collect,
 ): void {
-  const head = seq.entries[r.first];
+  const head = seq.entries[first];
   const base = head?.base;
   if (head?.relocated === undefined || base === null || base === undefined) return;
-  const spot: Spot = spotOf(seq, skipped, r.first, end) ?? head.relocated;
+  const spot: Spot = spotOf(seq, skipped, first, end) ?? head.relocated;
   const at = head.line.at;
   const copied = view.tracked === true ? { copied: true as const } : {};
   const change = { c: "moved" as const, anchor: base.anchor, at, from: base.line.at };
   out.change(out.key(at), { ...change, ...spot, ...apart, ...copied });
   // It goes beside a new line once that line is written, and waits with it, each of its lines where the agent put it. A
   // copy's rows are new ones, so an edit of one that cannot be written keeps the table where it is.
-  const lines = seq.entries.slice(r.first, end).map((e) => e.line.at);
+  const lines = seq.entries.slice(first, end).map((e) => e.line.at);
   if (spot.beside !== undefined) out.joined.push([spot.beside.at, ...lines]);
   else if (view.tracked === true) out.joined.push(lines);
 }

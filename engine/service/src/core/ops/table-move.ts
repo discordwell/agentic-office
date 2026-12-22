@@ -2,12 +2,14 @@
 // goes: its markup as it stands, so its merges, widths, styles, notes, comments and pending changes go along, and every
 // block of it keeps its anchor. Tracked, a copy of it goes there marked inserted (revisions/write/table-copy.ts), under
 // anchors of its own, and the batch's deletion strikes the table where it stood: Word records no move of a table's rows.
+// A paragraph whose words' own runs do not hold all of it, one with a note, goes the same way, directly alone.
 import type { AnchorId, InsertBlocks, OpId, PartName } from "@agentic-office/types";
 import type { RefusalReason } from "@agentic-office/contracts";
 import { present } from "../projection/present.ts";
 import { heldByRuns, tableCopy } from "../revisions/write/index.ts";
 import type { WDoc, WTable } from "../wml/index.ts";
 import { elementRange } from "../xml/index.ts";
+import { goAsTheyStand } from "./paragraph-move.ts";
 import type { Place } from "./place.ts";
 import { lastParagraph } from "./table-drops.ts";
 import { under } from "./table-grid.ts";
@@ -24,9 +26,9 @@ export interface TableMovePlan extends TableSpot {
   readonly part: PartName;
   /** The block it goes beside. */
   readonly target: Target;
-  /** The table where it stands. */
+  /** The table where it stands, or the paragraph (paragraph-move.ts), which has no `table`. */
   readonly from: Target;
-  readonly table: WTable;
+  readonly table: WTable | null;
   readonly notes: readonly [];
 }
 
@@ -64,16 +66,19 @@ export function resolveTableMove(
   const from = locateTarget(c, b.like);
   if (!from.ok) return from;
   const { source, path: own } = from.value.block;
-  if (source.k !== "tbl" || from.value.story !== t.story)
+  if (from.value.story !== t.story || (source.k === "p" ? !paragraphGoes(c, from.value) : source.k !== "tbl"))
     return refuse(issue(path, `{${b.like}} is no table of this part`, "a table of the same part"));
   if (own.every((x, k) => t.block.path[k] === x))
     return refuse(issue(`ops[${index}].anchor`, `{${t.anchor}} is in the table`, "a block beside it"));
   const spot = tableSpot(c, t, op, index);
   if (!spot.ok) return spot;
+  if (source.k === "p" && spot.value.holds !== undefined)
+    return refuse(issue(`ops[${index}].anchor`, `{${t.anchor}} ends a section`, "another paragraph"));
   const stop = c.tracked === true ? notCopied(c, from.value) : null;
   if (stop !== null) return refuse(stop);
   return found({
     ...spot.value,
+    ...(source.k === "p" ? { gap: "none" as const } : {}),
     k: "tablemove",
     index,
     op: id,
@@ -81,10 +86,17 @@ export function resolveTableMove(
     part: t.story.story.part,
     target: t,
     from: from.value,
-    table: source.table,
+    table: source.k === "tbl" ? source.table : null,
     notes: [],
   });
 }
+
+/** Whether the paragraph `t` can go elsewhere with its markup as it stands: in a direct save alone. */
+const paragraphGoes = (c: Context, t: Target): boolean => {
+  const n = c.wdoc.stories.find((s) => s.part === t.story.story.part)?.named;
+  const s = t.block.source;
+  return c.tracked !== true && n !== undefined && s.k === "p" && goAsTheyStand(n).has(s.para.at);
+};
 
 /** The copy's blocks declared as the table's own are drawn, each under its parent's copy; its table's anchor. */
 function declareCopy(
@@ -116,21 +128,23 @@ function declareCopy(
 export function writeTableMove(w: Writer, wdoc: WDoc, plan: TableMovePlan): void {
   const { n, splices } = partOf(w, wdoc, plan.part);
   const mint = minter(w, plan.op);
-  const tight = plan.table.rows.every((r) => r.height?.rule === "exact");
-  if (w.ctx.mode === "tracked") {
-    const copy = tableCopy(n, plan.table, plan.element, w.ids, w.ctx.stamp);
+  const { table } = plan;
+  const tight = table?.rows.every((r) => r.height?.rule === "exact") === true;
+  if (w.ctx.mode === "tracked" && table !== null) {
+    const copy = tableCopy(n, table, plan.element, w.ids, w.ctx.stamp);
     placeTable(w, n, splices, plan, copy.xml, tight, mint, (place) =>
       declareCopy(w, plan, copy.kept, mint, place),
     );
     return;
   }
-  const anchor = plan.from.anchor;
-  splices.push(...lastParagraph(w, n, plan.table.at, anchor, plan.op));
-  const was = elementRange(n.t, plan.table.at);
+  const { anchor, block } = plan.from;
+  const own = table?.at ?? (block.source.k === "p" ? block.source.para.at : -1);
+  if (table !== null) splices.push(...lastParagraph(w, n, own, anchor, plan.op));
+  const was = elementRange(n.t, own);
   const xml = n.t.source.slice(was.from, was.to);
   placeTable(w, n, splices, plan, xml, tight, mint, ({ after, into }) => {
     const at = into === null ? {} : { firstIn: into };
-    const whole = { kind: "table" as const, moved: true as const, ...at };
+    const whole = { kind: block.kind, moved: true as const, ...at };
     w.effect.inserted.push({ op: plan.op, anchor, afterAnchor: after, text: "", ...whole });
     return anchor;
   });

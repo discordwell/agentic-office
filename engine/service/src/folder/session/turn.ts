@@ -62,6 +62,8 @@ export function mintedLines(
 ): AnchorId[] {
   return changes.flatMap((c, k) =>
     (asked[k] ?? []).flatMap((x) => {
+      // What went to its place as it stands kept its anchor.
+      if (c.c === "moved" && c.copied !== true) return [];
       if (x.kind === "set_section")
         return c.c === "inserted" && c.into !== undefined ? x.anchors.slice(1, 2) : [];
       if (x.kind !== "insert_blocks") return [];

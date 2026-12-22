@@ -12,6 +12,7 @@ import type {
 } from "@agentic-office/types";
 import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.ts";
 import { keyedNotes } from "../anchors/note-names.ts";
+import { increasing } from "../compare/align.ts";
 import { compareDocs } from "../compare/compare.ts";
 import { shownText } from "../projection/box-words.ts";
 import type { ViewBlock, ViewBody } from "../projection/model.ts";
@@ -288,32 +289,31 @@ const formatted = new WeakMap<
   WeakMap<OpenDocument, { base: AnchorMap; draft: AnchorMap; out: AnchorId[] | null }>
 >();
 
-/** Each table of a draft, by its anchor, with how many of its story's other blocks of `kept` stand above it. */
-function tablePlaces(state: DocState, kept: ReadonlySet<AnchorId>): Map<AnchorId, number> {
+/** The blocks of a state that stand in no table and no comment, by their anchors, in the order of its stories. */
+function placesOf(state: DocState): Map<AnchorId, number> {
   const out = new Map<AnchorId, number>();
-  for (const s of bindAnchors(viewOf(state.doc), state.anchors).stories) {
-    let above = 0;
+  for (const s of bindAnchors(viewOf(state.doc), state.anchors).stories)
     s.story.blocks.forEach((b, i) => {
       const anchor = s.anchors[i];
-      if (anchor === undefined || b.path.length !== 1) return;
-      if (b.kind === "table") out.set(anchor, above);
-      else if (kept.has(anchor)) above++;
+      if (anchor !== undefined && b.path.length === 1 && b.scope !== "cmt") out.set(anchor, out.size);
     });
-  }
   return out;
 }
 
-/** The tables a write moved whole (ops/table-move.ts): of every block that keeps its anchor, only they change place. */
-function movedTables(base: DocState, draft: DocState): AnchorId[] {
-  const now = new Set(draft.anchors.entries.map((e) => e.anchor));
-  const kept = new Set(base.anchors.entries.flatMap((e) => (now.has(e.anchor) ? [e.anchor] : [])));
-  const was = tablePlaces(base, kept);
-  return [...tablePlaces(draft, kept)].flatMap(([a, n]) => (was.has(a) && was.get(a) !== n ? [a] : []));
+/** The tables and paragraphs a write moved whole (ops/table-move.ts): blocks of both drafts, in another order. */
+function movedWhole(base: DocState, draft: DocState): AnchorId[] {
+  const was = placesOf(base);
+  const pairs = [...placesOf(draft)].flatMap(([a, now]): [AnchorId, readonly [number, number]][] => {
+    const from = was.get(a);
+    return from === undefined ? [] : [[a, [now, from]]];
+  });
+  const kept = new Set(increasing(pairs.map(([, at]) => at)).map(([now]) => now));
+  return pairs.flatMap(([a, [now]]) => (kept.has(now) ? [] : [a]));
 }
 
 /**
  * The blocks outside the comments whose formatting alone differs between two drafts, by the compare engine, and the
- * tables moved whole, each by its anchor in `draft`. null when the compare refuses one of them. `engine`: blocks whose
+ * blocks moved whole, each by its anchor in `draft`. null when the compare refuses one of them. `engine`: blocks whose
  * only write is the engine's own keep (SetParagraph.rule), which are no change of the agent's.
  */
 export function formattedBlocks(
@@ -337,7 +337,7 @@ function comparedFormat(base: DocState, draft: DocState): AnchorId[] | null {
         const anchor = c.after?.anchor ?? null;
         return c.kind === "formatted" && c.scope !== "cmt" && anchor !== null ? [anchor] : [];
       });
-  const all = out === null ? null : [...new Set([...out, ...movedTables(base, draft)])];
+  const all = out === null ? null : [...new Set([...out, ...movedWhole(base, draft)])];
   byDraft.set(draft.doc, { base: base.anchors, draft: draft.anchors, out: all });
   return all;
 }

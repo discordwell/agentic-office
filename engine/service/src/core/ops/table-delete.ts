@@ -6,7 +6,7 @@ import type { RefusalReason } from "@agentic-office/contracts";
 import { closestMiss, foldMap } from "@agentic-office/contracts/fold";
 import { child } from "../wml/index.ts";
 import { contentProblem } from "./content.ts";
-import { isMovedTable } from "./table-blocks.ts";
+import { isMovedWhole } from "./table-blocks.ts";
 import { columnProblem, type Columns } from "./table-column.ts";
 import {
   rowExpectText,
@@ -161,7 +161,7 @@ export function resolveTableDrop(
   if (!drop.ok) return drop;
   // A table the batch moves is copied as it reads, whatever the save made of its words before.
   const moved = c.batch?.some(
-    (o) => o.op === "insert_blocks" && o.blocks.some((b) => isMovedTable(b) && b.like === t.anchor),
+    (o) => o.op === "insert_blocks" && o.blocks.some((b) => isMovedWhole(b) && b.like === t.anchor),
   );
   if (moved !== true && !matches(drop.value.text, expect))
     return refuse({

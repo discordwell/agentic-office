@@ -769,15 +769,18 @@ function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLine[] {
         ];
       });
     }
-    case "moved":
+    case "moved": {
+      const own = f.base.blocks.get(c.anchor)?.block;
+      const what = own !== undefined && "text" in own ? `"${shortWords(withNoteMarks(own.text)) ?? ""}"` : "the table";
       return [
         {
           k: "op",
           at: c.at,
           anchor: c.anchor,
-          words: `moved the table here from line ${c.from.line}${c.copied === true ? ", an insertion here and a deletion there" : ""}`,
+          words: `moved ${what} here from line ${c.from.line}${c.copied === true ? ", an insertion here and a deletion there" : ""}`,
           landed: null,
         },
       ];
+    }
   }
 }

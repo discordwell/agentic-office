@@ -35,7 +35,7 @@ import { addedTo, movedLine, movedWhole } from "./moved-line.ts";
 import { problem, spacer, tableShape, type Refusal } from "./problems.ts";
 import { replacements, replaceTable, type Beside } from "./replace.ts";
 import { diffTable } from "./rows.ts";
-import { moveTable } from "./table-moved.ts";
+import { moveBlock } from "./table-moved.ts";
 import { diffNested, isNested, nestedLines, tableRuns, type RunAt } from "./nested.ts";
 import { keepOf, rowsKeep } from "./table-keep.ts";
 import { newTable, tableFields } from "./new-cells.ts";
@@ -213,6 +213,8 @@ class SeqWalk {
         at: e.line.at,
         ops: notes,
       });
+    if (e.relocated !== undefined)
+      moveBlock(this.view, this.seq, this.parts.separators, k, k + 1, {}, this.out);
   }
 
   private runsIn(from: number, to: number): RunAt[] {
@@ -256,7 +258,7 @@ class SeqWalk {
         const changed = this.out.since(before);
         const kept = rowsKeep(this.view, this.seq.group, r, head, changed, this.seq.attach);
         if (kept !== null) this.out.keeps.push(kept);
-        if (moved) moveTable(this.view, this.seq, this.parts.separators, r, end, apart, this.out);
+        if (moved) moveBlock(this.view, this.seq, this.parts.separators, r.first, end, apart, this.out);
         continue;
       }
       const line = newTableLine(head, r.rows, this.out);

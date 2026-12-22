@@ -128,6 +128,8 @@ export interface FolderBase {
   readonly bookmarked?: ReadonlySet<AnchorId>;
   /** Those of them that would lose a place the document leads to as a tracked change moves them. */
   readonly held?: ReadonlySet<AnchorId>;
+  /** The body's paragraphs that a direct save can take elsewhere as they stand, with their notes and pictures. */
+  readonly asItIs?: ReadonlySet<AnchorId>;
   /** The paragraph each floating object stands in, by the object's anchor, where it shows words: its line is above. */
   readonly standsOn?: ReadonlyMap<AnchorId, AnchorId>;
   /** The page count the file keeps (docProps/app.xml), a new NUMPAGES field's stored result where none is typed. */

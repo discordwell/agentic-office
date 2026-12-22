@@ -6,6 +6,7 @@ import type { AnchorId } from "@agentic-office/types";
 import type { Anchored, BaseEntry, BaseView } from "./base.ts";
 import { FACTS } from "./block.ts";
 import { lineText } from "./line.ts";
+import { canGoAsIs, goesAsIs } from "./moved-as-is.ts";
 import { goesWhole } from "./moved-line.ts";
 import { heldByPending, heldByReject, type Unmoved } from "./moved-pending.ts";
 import { problem } from "./problems.ts";
@@ -141,6 +142,8 @@ function unmoved(view: BaseView, seq: Seq, k: number, e: Entry, b: BaseEntry): U
   const why = rebuildable(view, e);
   if (why === null) return heldByPending(view, seq, e, b);
   const instead = asNewLine(e.line, view.links === true);
+  if (view.tracked === true && canGoAsIs(view, e))
+    return { why, or: "or save the move in a save without --track", instead: null };
   const or =
     instead === null
       ? "and move the lines around it instead"
@@ -170,7 +173,9 @@ export function moveCrossed(view: BaseView, seq: Seq, given: readonly Entry[], o
   given.forEach((e, k) => {
     const b = e.base;
     if (b === null || kept.has(k)) return;
-    if (unmoved(view, seq, seq.entries.indexOf(e), e, b) === null) goes(seq, e, b, out);
+    const at = seq.entries.indexOf(e);
+    if (unmoved(view, seq, at, e, b) === null) goes(seq, e, b, out);
+    else if (goesAsIs(view, seq, at)) e.relocated = { after: null, before: null };
     else e.base = null;
   });
 }
@@ -224,6 +229,10 @@ export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
     const no = unmoved(view, seq, k, e, b);
     if (no === null) {
       goes(seq, e, b, out);
+      return;
+    }
+    if (goesAsIs(view, seq, k)) {
+      e.relocated = { after: null, before: null };
       return;
     }
     // One that is the block's by its words alone is a new line instead, and the block's own is gone.

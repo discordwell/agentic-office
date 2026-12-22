@@ -49,6 +49,7 @@ import { bookmarkNames, formFacts, slotsInUse, type FormFacts } from "../../../c
 import type { AuthorChanges } from "@agentic-office/contracts/view";
 import { styleMarksOf } from "../../../core/marks/index.ts";
 import { fieldCopies } from "../../../core/ops/field-copy.ts";
+import { goAsTheyStand } from "../../../core/ops/paragraph-move.ts";
 import { heldPlaces } from "../../../core/ops/pointers.ts";
 import { everyChange, type ShownStory } from "./changes.ts";
 import { equationShapes } from "./equations.ts";
@@ -139,6 +140,8 @@ export interface FolderSource {
   /** The paragraphs that hold an end of a bookmark, and those of a place a tracked move would lose (core pointers.ts). */
   readonly bookmarked?: ReadonlySet<AnchorId>;
   readonly held?: ReadonlySet<AnchorId>;
+  /** The body's paragraphs that a direct save can take elsewhere as they stand (core ops/paragraph-move.ts). */
+  readonly asItIs?: ReadonlySet<AnchorId>;
   /** The paragraph each floating object stands in, by the object's anchor, where it shows words. */
   readonly standsOn?: ReadonlyMap<AnchorId, AnchorId>;
   /** The page count the file keeps (core opc/properties.ts storedPages); absent where it keeps none. */
@@ -187,6 +190,7 @@ export function folderSource(
   const captions: AnchorId[] = [];
   const bookmarked = new Set<AnchorId>();
   const held = new Set<AnchorId>();
+  const asItIs = new Set<AnchorId>();
   const places = heldPlaces(view.wdoc);
   const standsOn = new Map<AnchorId, AnchorId>();
   const faces = new Map<AnchorId, RunLook>();
@@ -215,6 +219,7 @@ export function folderSource(
       throw new Error(`the ${scope ?? "empty"} projection is not its story whole`);
     const story = view.wdoc.stories.find((s) => s.scope === scope);
     const named = story?.named;
+    const stands = scope === "body" && named !== undefined ? goAsTheyStand(named) : undefined;
     if (story !== undefined)
       shownStories.push({
         part: story.part,
@@ -257,6 +262,7 @@ export function folderSource(
       if (!("text" in b) || source?.k !== "p") return;
       if (named !== undefined && holdsBookmark(named, source.para.at)) bookmarked.add(b.anchor);
       if (scope === "body" && places.has(source.para.at)) held.add(b.anchor);
+      if (stands?.has(source.para.at) === true) asItIs.add(b.anchor);
       const shapes = named === undefined ? [] : equationShapes(named, source.para);
       if (shapes.length > 0) equations.set(b.anchor, shapes);
       const id = source.para.styleId ?? sheet.defaultParagraph;
@@ -349,6 +355,7 @@ export function folderSource(
     ...(pageCount === null ? {} : { pageCount }),
     ...(bookmarks.length === 0 ? {} : { bookmarks }),
     ...(bookmarked.size === 0 ? {} : { bookmarked, held }),
+    ...(asItIs.size === 0 ? {} : { asItIs }),
     ...(standsOn.size === 0 ? {} : { standsOn }),
   };
 }

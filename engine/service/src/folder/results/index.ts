@@ -230,7 +230,7 @@ function writtenParts(f: SaveFacts, receipts: readonly Applied[], at: readonly L
   );
   const minted = flat.flatMap((x) =>
     x.asked.kind === "insert_blocks"
-      ? x.asked.anchors.filter((a) => starts.has(a) && !heads.has(a))
+      ? x.asked.anchors.filter((a) => starts.has(a) && !heads.has(a) && !f.base.blocks.has(a))
       : [],
   );
   const first = receipts[0];

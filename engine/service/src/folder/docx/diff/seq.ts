@@ -53,7 +53,10 @@ export interface Entry {
   away?: boolean;
   /** The look words read off the line (looks.ts). */
   look?: LineLook;
-  /** A line of a table moved whole: the unmoved paragraph it goes beside (table-moved.ts), or its new table (replace.ts). */
+  /**
+   * A line of a table moved whole: the unmoved paragraph it goes beside (table-moved.ts), or its new table (replace.ts);
+   * or a line whose paragraph goes to its place as it stands (moved-as-is.ts).
+   */
   relocated?: { readonly after: AnchorId | null; readonly before: AnchorId | null };
   /** A header-footer.md line of a header or footer its section draws none of, which the save makes (made.ts). */
   made?: NewPlace;

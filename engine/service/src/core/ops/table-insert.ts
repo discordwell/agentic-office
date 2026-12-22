@@ -12,7 +12,7 @@ import { pendingIn, ROW_COPY_LEAVES, shapesIn, spanOf } from "./table-guard.ts";
 import type { Definition } from "../styles/define.ts";
 import { lookOf } from "./table-look.ts";
 import { lined } from "./table-lined.ts";
-import { isMovedTable, tableBlockProblem } from "./table-blocks.ts";
+import { isMovedWhole, tableBlockProblem } from "./table-blocks.ts";
 import { resolveTableMove, type TableMovePlan } from "./table-move.ts";
 import { tableSpot, type TableSpot } from "./table-spot.ts";
 import { fitsOnPage } from "./table-keep.ts";
@@ -369,7 +369,7 @@ export function resolveTableInsert(
   const kind = t.block.kind;
   if (kind === "row") return resolveRows(c, op, index, id, t);
   if (kind === "cell") return resolveColumns(c, op, index, id, t);
-  const resolve = op.blocks.some(isMovedTable) ? resolveTableMove : resolveTable;
+  const resolve = op.blocks.some(isMovedWhole) ? resolveTableMove : resolveTable;
   if (t.block.source.k === "p" || t.block.source.k === "tbl") return resolve(c, op, index, id, t);
   // A text box or a picture on a paragraph of its own, which has no anchor, stands for it.
   const own = paragraphOf(t) ?? (t.block.source.k === "object" ? t : null);
