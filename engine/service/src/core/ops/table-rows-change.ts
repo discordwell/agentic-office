@@ -1,7 +1,7 @@
 // The change of each row's and cell's properties that goes with a change of a table's own properties, as Word writes
 // it: written by a tracked table format, and taken out by a direct one that sets the table back to what the author's
 // own pending change of it records, which leaves that change, and so theirs, nothing to change.
-import { ownStamp, type OpId, type RevisionKey } from "@agentic-office/types";
+import { ownStamp, type OpId, type RevisionKey, type TurnStamp } from "@agentic-office/types";
 import {
   idleChange,
   newPropertiesSplice,
@@ -9,6 +9,7 @@ import {
   sameProperties,
   undoesChange,
   type PropertiesName,
+  type RevisionIds,
 } from "../revisions/write/index.ts";
 import { attr, child, children, type Named, type WDoc } from "../wml/index.ts";
 import { elementRange, type XmlSplice } from "../xml/index.ts";
@@ -52,6 +53,26 @@ function written(
   return splices.some((s) => s.from < to && from < s.to);
 }
 
+/** The change of each row's and cell's properties that goes with a tracked one of table `table`'s own. */
+export function rowsChanged(n: Named, table: number, splices: XmlSplice[], ids: RevisionIds, stamp: TurnStamp): void {
+  for (const { el, props } of rowsAndCells(n, table)) {
+    if (props === "w:tblPrEx" || ownInserted(n, el, stamp) || written(n, splices, el, props)) continue;
+    const r = sameProperties(n, el, props, ids, stamp);
+    if (r.ok) splices.push(r.splice);
+  }
+}
+
+/** Those changes taken out, where the author's own pending one of table `table` is and they change nothing. */
+export function rowsGivenBack(n: Named, table: number, splices: XmlSplice[], stamp: TurnStamp): void {
+  const change = child(n, child(n, table, "w:tblPr"), "w:tblPrChange");
+  const theirs = { author: attr(n, change, "w", "author"), date: attr(n, change, "w", "date") };
+  if (!ownStamp(stamp, theirs.author, theirs.date)) return;
+  for (const { el, props } of rowsAndCells(n, table)) {
+    const idle = written(n, splices, el, props) ? null : idleChange(n, el, props, theirs);
+    if (idle !== null) splices.push(idle);
+  }
+}
+
 /**
  * Word writes a tracked change of a table's own properties in its w:tblPr and as a change of every row's and cell's
  * properties to the same ones, under one stamp, and counts and decides that as one change; a w:tblPrChange alone it
@@ -72,22 +93,10 @@ export function writeTableRowsChange(
   const part = partOf(w, wdoc, plan.part);
   const n = part.n;
   if (w.ctx.mode !== "tracked") {
-    if (!undoesChange(n, plan.table, "w:tblPr", plan.tblPr)) return;
-    const change = child(n, child(n, plan.table, "w:tblPr"), "w:tblPrChange");
-    const stamp = { author: attr(n, change, "w", "author"), date: attr(n, change, "w", "date") };
-    if (!ownStamp(w.ctx.stamp, stamp.author, stamp.date)) return;
-    for (const { el, props } of rowsAndCells(n, plan.table)) {
-      const idle = written(n, part.splices, el, props) ? null : idleChange(n, el, props, stamp);
-      if (idle !== null) part.splices.push(idle);
-    }
+    if (undoesChange(n, plan.table, "w:tblPr", plan.tblPr)) rowsGivenBack(n, plan.table, part.splices, w.ctx.stamp);
     return;
   }
   const before = w.ids.keys.length;
-  for (const { el, props } of rowsAndCells(n, plan.table)) {
-    if (props === "w:tblPrEx" || ownInserted(n, el, w.ctx.stamp) || written(n, part.splices, el, props))
-      continue;
-    const r = sameProperties(n, el, props, w.ids, w.ctx.stamp);
-    if (r.ok) part.splices.push(r.splice);
-  }
+  rowsChanged(n, plan.table, part.splices, w.ids, w.ctx.stamp);
   perOp.set(plan.op, [...(perOp.get(plan.op) ?? []), ...w.ids.keys.slice(before)]);
 }

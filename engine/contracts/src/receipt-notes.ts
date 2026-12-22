@@ -117,6 +117,8 @@ export type ReceiptNote =
    * one the document's words of such scripts are checked in from now on, where the write set it.
    */
   | { readonly note: "runs_left"; readonly language?: string }
+  /** Lines of such words typed over in others run from the left again. */
+  | { readonly note: "runs_right" }
   /**
    * A cross-reference in block `anchor` whose typed number names another clause: it showed `was`, or null, stood there
    * as words, and leads to the block `to` now, whose number and words are `words`; null: to the one it led to.
@@ -402,6 +404,7 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
   }),
   z.strictObject({ note: z.literal("fields_left"), fields: z.array(z.string()).min(1) }),
   z.strictObject({ note: z.literal("runs_left"), language: z.exactOptional(z.string()) }),
+  z.strictObject({ note: z.literal("runs_right") }),
   z.strictObject({
     note: z.literal("ref_led"),
     anchor: AnchorIdSchema,

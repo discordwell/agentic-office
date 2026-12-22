@@ -1,8 +1,9 @@
 // Which way new words run. Word draws a paragraph of Hebrew or Arabic from its right edge, its full stop at the left,
 // only where the paragraph (w:bidi) and its words' runs (w:rtl) say so, and a table's first column at the right where
 // the table does (w:bidiVisual). A batch's new paragraphs and tables of such words are written so, and a paragraph
-// whose words it replaced by such words, as a change of its own beside theirs. What stands in the file keeps its
-// direction, and a file whose own words of such a script all stand from the left gets its new ones as those are.
+// or a table whose words it replaced by such words, as a change of its own beside theirs; one whose words of such a
+// script it replaced by others is turned back. What stands in the file keeps its direction, and a file whose own words of
+// such a script all stand from the left gets its new ones as those are.
 import type { ApplyContext, DocState, OpEffect, OpenDocument, ReceiptNote } from "@agentic-office/contracts";
 import type { AnchorId, OpId, PartName, RevisionKey } from "@agentic-office/types";
 import { bindAnchors } from "../anchors/bind.ts";
@@ -11,16 +12,24 @@ import { viewOf } from "../projection/view.ts";
 import { nextParagraphProps, nextRunProps, paragraphFormat } from "../revisions/write/format.ts";
 import { rewriteFormattedRun } from "../revisions/write/format-runs.ts";
 import { idFloor, RevisionIds } from "../revisions/write/index.ts";
-import { madeProperties, ownInserted, type PropertyWrite } from "../revisions/write/props.ts";
+import type { Way } from "../revisions/write/leftward.ts";
+import {
+  earlier,
+  madeProperties,
+  ownInserted,
+  undoesChange,
+  untrackedProperties,
+  type PropertyWrite,
+} from "../revisions/write/props.ts";
 import { wAt } from "../revisions/write/xml.ts";
-import { leftLanguage, runsLeft, runsToLeft, stretches, type Stretch } from "../styles/direction.ts";
+import { holdsLeft, leftLanguage, runsToLeft, stretches, tableTurns, turnsRight, type Stretch } from "../styles/direction.ts";
 import { documentLanguages, languageSplices, SLOT_TEXT, stylesPart } from "../styles/language.ts";
 import { styleParaProps, type StyleSheet } from "../styles/index.ts";
-import { child, children, type Named, type WBlock, type WDoc, type WPara, type WTable } from "../wml/index.ts";
+import { child, type Named, type WBlock, type WDoc, type WPara, type WTable } from "../wml/index.ts";
 import { nameElements, toggleOn } from "../wml/names.ts";
 import { elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
 import { layoutOf, type CharSeg, type Layout, type TextSeg } from "./layout.ts";
-import { TBLPR_ORDER } from "./table-format.ts";
+import { columnsFromRight, turnColumns } from "./directions-table.ts";
 
 type Context = Pick<ApplyContext, "mode" | "stamp" | "floor">;
 interface Written {
@@ -31,8 +40,6 @@ export type Directed = Written & { readonly state: DocState; readonly notes: rea
 
 /** One figure alone with its marks, as 340 ₪ or (12): its sign stands at its left there. One with + or - before it, or a phone number's groups, would be turned round. */
 const ONE_FIGURE = /^[^\d+\u2212-]*\d[\d.,:/\u2010\u2011-]*[^\d+\u2212-]*$/u;
-
-const holdsLeft = (text: string): boolean => [...text].some(runsLeft);
 
 /** A paragraph's words over its layout, each object and field that shows no words as spaces. */
 function wordsOf(layout: Layout): string {
@@ -67,13 +74,19 @@ function standFromLeft(wdoc: WDoc): boolean {
   return theirs.length > 0 && theirs.every((p) => !isBidi(wdoc.sheet, p));
 }
 
-/** What a paragraph of the batch was and is: a new one, or its words before the batch. */
-type Was = { readonly k: "new" } | { readonly k: "words"; readonly before: string };
+/** What a paragraph of the batch was: a new one, or its words before the batch, which operation `op` replaced. */
+type Was = { readonly k: "new" } | { readonly k: "words"; readonly before: string; readonly op: OpId };
+
+/** What the batch did in a story: the paragraphs it wrote, and the words of what it deleted. */
+interface Done {
+  readonly was: ReadonlyMap<WPara, Was>;
+  readonly gone: ReadonlySet<string>;
+}
 
 class Turner {
   readonly ids: RevisionIds;
-  /** Whether a paragraph was turned. */
-  turned = false;
+  /** The ways paragraphs were turned. */
+  readonly turned = new Set<"left" | "right">();
   private readonly wdoc: WDoc;
   private readonly ctx: Context;
 
@@ -83,100 +96,134 @@ class Turner {
     this.ctx = ctx;
   }
 
-  /**
-   * Whether table `table`'s columns stand from the right. A new one's (`made`) do where its words run left; with none
-   * that say, or with a row the batch took out of another table (`gone`), they stand as those of the table it follows.
-   */
-  table(n: Named, table: WTable, made: boolean, gone: ReadonlySet<string>, out: XmlSplice[]): boolean {
-    const tblPr = child(n, table.at, "w:tblPr");
-    const own = child(n, tblPr, "w:bidiVisual");
-    const stands = own >= 0 && toggleOn(n, own);
-    if (!made || tblPr < 0) return stands;
-    const rows = table.rows.map((r) => r.cells.map((c) => this.words(n, c.blocks)).join(" | "));
-    const left = runsToLeft(rows.join(" ")) ?? stands;
-    if (left === stands || (stands && rows.some((r) => gone.has(r)))) return stands;
-    const w = wAt(n.t, tblPr);
-    const bidi = TBLPR_ORDER.indexOf("w:bidiVisual");
-    const items = children(n, tblPr).filter((c) => c !== own).map((c) => {
-      const r = elementRange(n.t, c);
-      return { late: TBLPR_ORDER.indexOf(n.name[c] ?? "") > bidi, xml: n.t.source.slice(r.from, r.to) };
+  /** Whether table `table`'s columns stand from the right, once turned with the words the batch wrote in it. */
+  table(n: Named, table: WTable, made: boolean, done: Done, out: XmlSplice[]): boolean {
+    const right = columnsFromRight(n, table.at);
+    const turns = made ? this.newTurns(n, table, right, done) : this.oldTurns(n, table, right, done);
+    if (!turns || child(n, table.at, "w:tblPr") < 0) return right;
+    const { mode, stamp } = this.ctx;
+    const how = { made, direct: mode === "direct", ids: this.ids, stamp };
+    return turnColumns(n, table.at, !right, how, out) ? !right : right;
+  }
+
+  /** A new table stands as its words run; with none that say, or a row that came out of another, as the one it follows. */
+  private newTurns(n: Named, table: WTable, right: boolean, { gone }: Done): boolean {
+    const cell = (blocks: readonly WBlock[]): string => parasIn(blocks).map((p) => this.words(n, p)).join(" ");
+    const rows = table.rows.map((r) => r.cells.map((c) => cell(c.blocks)).join(" | "));
+    return (runsToLeft(rows.join(" ")) ?? right) !== right && !(right && rows.some((r) => gone.has(r)));
+  }
+
+  private oldTurns(n: Named, table: WTable, right: boolean, { was }: Done): boolean {
+    const paras = parasIn([table]);
+    if (!paras.some((p) => was.get(p)?.k === "words")) return false;
+    const now = paras.map((p) => this.words(n, p));
+    const before = paras.map((p, k) => {
+      const w = was.get(p);
+      return w === undefined ? (now[k] ?? "") : w.k === "words" ? w.before : "";
     });
-    const [early, late] = [items.filter((x) => !x.late), items.filter((x) => x.late)];
-    const turn = left ? [{ xml: `<${w.el("bidiVisual")}/>` }] : [];
-    out.push(madeProperties(n, table.at, "w:tblPr", [...early, ...turn, ...late].map((x) => x.xml).join("")));
-    return left;
+    return tableTurns(right, before, now);
   }
 
-  private words(n: Named, blocks: readonly WBlock[]): string {
-    return parasIn(blocks).map((p) => {
-      const layout = layoutIn(n, p, this.wdoc);
-      return layout === null ? "" : wordsOf(layout);
-    }).join(" ");
-  }
-
-  /** Paragraph `p` turned where its words run left, or, with none that say, where its new table does (`inLeft`). */
-  paragraph(n: Named, p: WPara, was: Was, inLeft: boolean, out: XmlSplice[]): void {
+  private words(n: Named, p: WPara): string {
     const layout = layoutIn(n, p, this.wdoc);
-    if (layout === null || (was.k === "words" && runsToLeft(was.before) === true)) return;
+    return layout === null ? "" : wordsOf(layout);
+  }
+
+  /**
+   * Paragraph `p` turned to the left where its words run so, or, with none that say, where its new table does (`inLeft`),
+   * and to the right where they took the place of such words.
+   */
+  paragraph(n: Named, p: WPara, was: Was, at: { readonly inLeft: boolean; readonly cell: boolean }, out: XmlSplice[]): void {
+    const layout = layoutIn(n, p, this.wdoc);
+    if (layout === null) return;
     const words = wordsOf(layout);
     const way = runsToLeft(words);
     const bidi = isBidi(this.wdoc.sheet, p);
-    const turns = !bidi && (way ?? inLeft);
+    const stood = was.k === "words" && runsToLeft(was.before) === true;
+    const turns = bidi ? was.k === "words" && turnsRight(was.before, words) : !stood && (way ?? at.inLeft);
     if (turns) {
-      const pPr = this.properties(n, p.at, was);
+      const styled = styleParaProps(this.wdoc.sheet, p.styleId).bidi === true;
+      const pPr = this.properties(n, p.at, was, { left: !bidi, styled, cell: at.cell });
       if (pPr === null) return;
       out.push(pPr);
-      this.turned = true;
+      this.turned.add(bidi ? "right" : "left");
     }
-    const whole = turns || bidi;
-    const parts = way === null ? (whole && ONE_FIGURE.test(words) ? stretches(words, true) : []) : stretches(words, way && whole);
-    out.push(...this.runs(n, layout, parts, was));
+    const whole = turns !== bidi;
+    const figure = whole && ONE_FIGURE.test(words) ? stretches(words, true) : [];
+    const parts = way === null ? figure : stretches(words, whole && (way || stood));
+    out.push(...this.runs(n, layout, parts, was, turns));
   }
 
   /**
-   * A paragraph's w:pPr that runs left, and its mark's, whose way its number takes; the mark of one the file had is
-   * left in a tracked save, where a rejection would leave it turned.
+   * A paragraph's w:pPr that runs `way`, and its mark's, whose way its number takes; the mark of one the file had is
+   * left in a tracked save, where a rejection would leave it turned. One turned back as it was before the author's own
+   * pending change takes what that change recorded, and the change goes where nothing else is left of it.
    */
-  private properties(n: Named, p: number, was: Was): XmlSplice | null {
+  private properties(n: Named, p: number, was: Was, way: Way): XmlSplice | null {
     const { stamp, mode } = this.ctx;
     const direct = mode === "direct";
-    const next = { leftward: true } as const;
+    const pPr = child(n, p, "w:pPr");
+    const next = { way: { ...way, ...this.turnedFrom(n, pPr, way) } };
+    const props = nextParagraphProps(n, p, next);
     const made: PropertyWrite =
       was.k === "new"
-        ? { ok: true, splice: madeProperties(n, p, "w:pPr", nextParagraphProps(n, p, next)) }
-        : paragraphFormat(n, p, next, this.ids, stamp, direct);
+        ? { ok: true, splice: madeProperties(n, p, "w:pPr", props) }
+        : undoesChange(n, p, "w:pPr", props)
+          ? { ok: true, splice: untrackedProperties(n, pPr, props) }
+          : paragraphFormat(n, p, next, this.ids, stamp, direct);
     if (!made.ok) return null;
     if (was.k !== "new" && !direct) return made.splice;
     const w = wAt(n.t, p);
-    const pPr = child(n, p, "w:pPr");
     const rPr = pPr < 0 ? -1 : child(n, pPr, "w:rPr");
     const { splice } = made;
     if (rPr >= 0) {
       const had = elementRange(n.t, rPr);
-      const mark = madeProperties(n, pPr, "w:rPr", nextRunProps(n, pPr, next)).text;
+      const mark = madeProperties(n, pPr, "w:rPr", nextRunProps(n, pPr, { leftward: way.left })).text;
       return { ...splice, text: splice.text.replace(n.t.source.slice(had.from, had.to), () => mark) };
     }
+    if (!way.left) return splice;
     const after = new RegExp(`(?=<${w.el("(?:sectPr|pPrChange)")}[ >]|</${w.el("pPr")}>$)`, "u");
     const mark = `<${w.el("rPr")}><${w.el("rtl")}/></${w.el("rPr")}>`;
     return { ...splice, text: splice.text.replace(after, () => mark) };
   }
 
-  /** The runs the batch wrote cut where the words turn, each part that runs left told so. */
-  private runs(n: Named, layout: Layout, parts: readonly Stretch[], was: Was): XmlSplice[] {
+  /** The w:bidi and w:jc that the author's own pending change of a w:pPr recorded, where the paragraph ran `way` then. */
+  private turnedFrom(n: Named, pPr: number, way: Way): Pick<Way, "was"> {
+    const change = pPr < 0 ? -1 : child(n, pPr, "w:pPrChange");
+    const had = change < 0 || earlier(n, pPr, this.ctx.stamp) === null ? -1 : child(n, change, "w:pPr");
+    if (had < 0) return {};
+    const [bidi, jc] = [child(n, had, "w:bidi"), child(n, had, "w:jc")];
+    if ((bidi < 0 ? way.styled : toggleOn(n, bidi)) !== way.left) return {};
+    const xml = (el: number): string => {
+      if (el < 0) return "";
+      const r = elementRange(n.t, el);
+      return n.t.source.slice(r.from, r.to);
+    };
+    return { was: { bidi: xml(bidi), jc: xml(jc) } };
+  }
+
+  /**
+   * The runs the batch wrote cut where the words turn, each part that runs left told so, and none other; and in a direct
+   * save the runs the file had in a paragraph that `turns`, as the full stop its new words left there.
+   */
+  private runs(n: Named, layout: Layout, parts: readonly Stretch[], was: Was, turns: boolean): XmlSplice[] {
+    const all = was.k === "new" || (turns && this.ctx.mode === "direct");
     const segs = new Map<number, TextSeg | CharSeg>();
     const spans = new Map<number, { from: number; to: number }>();
     for (const s of layout.segments) {
       if (s.k !== "text" && s.k !== "char") continue;
       const run = n.t.parent[s.leaf.el] ?? -1;
-      if (n.name[run] !== "w:r" || (was.k === "words" && !ownInserted(n, run, this.ctx.stamp))) continue;
+      if (n.name[run] !== "w:r" || (!all && !ownInserted(n, run, this.ctx.stamp))) continue;
       segs.set(s.leaf.el, s);
       spans.set(run, { from: Math.min(spans.get(run)?.from ?? s.from, s.from), to: s.to });
     }
     return [...spans].flatMap(([run, r]) => {
-      const rPr = madeProperties(n, run, "w:rPr", nextRunProps(n, run, { leftward: true })).text;
+      const said = child(n, child(n, run, "w:rPr"), "w:rtl") >= 0;
+      const rPr = (leftward: boolean): string => madeProperties(n, run, "w:rPr", nextRunProps(n, run, { leftward })).text;
       const cuts = parts
-        .map((x) => ({ from: Math.max(x.from, r.from), to: Math.min(x.to, r.to), rPr, left: x.left }))
-        .filter((x) => x.left && x.from < x.to);
+        .map((x) => ({ from: Math.max(x.from, r.from), to: Math.min(x.to, r.to), left: x.left }))
+        .filter((x) => (x.left || said) && x.from < x.to)
+        .map((x) => ({ ...x, rPr: rPr(x.left) }));
       if (cuts.length === 0) return [];
       return [{ ...elementRange(n.t, run), text: rewriteFormattedRun(n, wAt(n.t, run), { run, cuts }, segs) }];
     });
@@ -216,39 +263,49 @@ function markedAs(
 export function withDirections(base: DocState, draft: DocState, w: Written, ctx: Context): Directed | null {
   const same: Directed = { ...w, state: draft, notes: [] };
   const was = new Map<AnchorId, Was>(
-    w.effect.changed.map((c) => [c.anchor, { k: "words", before: c.before }]),
+    w.effect.changed.map((c) => [c.anchor, { k: "words", before: c.before, op: c.op }]),
   );
   for (const x of w.effect.inserted) if (x.moved !== true) was.set(x.anchor, { k: "new" });
   const texts = [...w.effect.changed.map((c) => c.after), ...w.effect.inserted.map((x) => x.text)];
   // A new table of other words may have taken the look of one whose columns stand from the right.
-  const turnable = texts.some(holdsLeft) || w.effect.inserted.some((x) => x.kind === "table");
+  const turnable =
+    [...texts, ...w.effect.changed.map((c) => c.before)].some(holdsLeft) ||
+    w.effect.inserted.some((x) => x.kind === "table");
   if (!turnable || standFromLeft(viewOf(base.doc).wdoc)) return same;
   const view = viewOf(draft.doc);
   const turner = new Turner(view.wdoc, new RevisionIds(idFloor(draft.doc, ctx.floor)), ctx);
   const perOp = new Map(w.perOp);
   const gone = new Set(w.effect.deleted.map((d) => d.text).filter((t) => /[\p{L}\p{N}]/u.test(t)));
-  const opOf = new Map(w.effect.changed.map((c) => [c.anchor, c.op]));
   const parts = new Map<PartName, XmlSplice[]>();
   for (const s of bindAnchors(view, draft.anchors).stories) {
     const story = view.wdoc.stories.find((x) => x.part === s.story.part && x.scope === s.story.scope);
     if (story === undefined) continue;
     const out = parts.get(story.part) ?? [];
-    const tables = new Set<WPara>();
+    const wrote = new Map<WPara, Was>();
     s.story.blocks.forEach(({ source }, i) => {
-      const made = was.get(s.anchors[i] as AnchorId)?.k === "new";
-      if (source.k === "tbl" && turner.table(story.named, source.table, made, gone, out))
-        for (const p of parasIn([source.table])) tables.add(p);
+      const old = was.get(s.anchors[i] as AnchorId);
+      if (source.k === "p" && old !== undefined) wrote.set(source.para, old);
     });
-    s.story.blocks.forEach(({ source }, i) => {
-      const anchor = s.anchors[i] as AnchorId;
-      const old = was.get(anchor);
-      if (source.k !== "p" || old === undefined) return;
+    /** `turn`'s revisions as those of the operation that wrote the words of `by`. */
+    const under = (by: readonly WPara[], turn: () => void): void => {
       const from = turner.ids.keys.length;
-      turner.paragraph(story.named, source.para, old, tables.has(source.para), out);
-      const op = opOf.get(anchor);
+      turn();
+      const old = by.map((p) => wrote.get(p)).find((x) => x?.k === "words");
       const keys = turner.ids.keys.slice(from);
-      if (op !== undefined && keys.length > 0) perOp.set(op, [...(perOp.get(op) ?? []), ...keys]);
+      if (old?.k === "words" && keys.length > 0) perOp.set(old.op, [...(perOp.get(old.op) ?? []), ...keys]);
+    };
+    const cells = new Map<WPara, boolean>();
+    s.story.blocks.forEach(({ source }, i) => {
+      if (source.k !== "tbl") return;
+      const made = was.get(s.anchors[i] as AnchorId)?.k === "new";
+      const paras = parasIn([source.table]);
+      under(paras, () => {
+        const right = turner.table(story.named, source.table, made, { was: wrote, gone }, out);
+        for (const p of paras) cells.set(p, right || cells.get(p) === true);
+      });
     });
+    for (const [p, old] of wrote)
+      under([p], () => turner.paragraph(story.named, p, old, { inLeft: cells.get(p) === true, cell: cells.has(p) }, out));
     if (out.length > 0) parts.set(story.part, out);
   }
   if (parts.size === 0) return same;
@@ -269,8 +326,9 @@ export function withDirections(base: DocState, draft: DocState, w: Written, ctx:
     parts: [...new Set([...w.effect.parts, ...parts.keys(), ...marked.parts])],
   };
   const { language } = marked;
-  const notes: ReceiptNote[] = turner.turned
-    ? [{ note: "runs_left", ...(language === null ? {} : { language }) }]
-    : [];
+  const notes: ReceiptNote[] = [
+    ...(turner.turned.has("left") ? [{ note: "runs_left" as const, ...(language === null ? {} : { language }) }] : []),
+    ...(turner.turned.has("right") ? [{ note: "runs_right" as const }] : []),
+  ];
   return { effect, perOp, state: { doc: marked.doc, anchors: draft.anchors }, notes };
 }

@@ -265,6 +265,7 @@ const LOOKS: ReadonlySet<ReceiptNote["note"]> = new Set([
   "style_first_use",
   "fields_left",
   "runs_left",
+  "runs_right",
   "definition_added",
   "numbering_direct",
   "atoms_unformatted",
@@ -299,8 +300,9 @@ const looksOf = (receipts: readonly Applied[], { base, after }: SaveFacts): Rece
       .filter((n) => {
         if (!LOOKS.has(n.note)) return false;
         if (n.note === "style_first_use") return !changed.has(n.style);
-        if (n.note !== "definition_added" && n.note !== "runs_left") return true;
-        const key = n.note === "runs_left" ? n.note : `${n.what}:${n.name}`;
+        const ways = n.note === "runs_left" || n.note === "runs_right";
+        if (n.note !== "definition_added" && !ways) return true;
+        const key = ways ? n.note : `${n.what}:${n.name}`;
         if (said.has(key)) return false;
         said.add(key);
         return true;

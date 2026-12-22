@@ -1,7 +1,8 @@
 // Lines typed in Hebrew or Arabic are written as Word writes them: a paragraph, a list item, a cell or a note of such
 // words runs from right to left with its words, a new table of them has its first column at the right, and words of
 // another script among them keep their own way. An edge named in [ ] is the page's. A file that stands keeps its
-// directions, and one whose own such lines stand from the left gets its new ones as those are.
+// directions, but for what is typed over in the other language whole, and one whose own such lines stand from the left
+// gets its new ones as those are.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -174,6 +175,37 @@ describe("a file whose lines run from right to left", () => {
   it("a table of theirs parted in two keeps its first column at the right in both", async () => {
     const { xml } = await save(TABLE, (all) => all.flatMap((l) => (l.includes("Buoy") ? ["", "ועוד:", "", l] : [l])));
     expect(tables(xml).map((t) => t.includes("<w:bidiVisual/>"))).toEqual([true, true]);
+  });
+
+  const PAGE = [["השער נסגר בשש.", "The gate closes at six."], ["נא להביא מעיל.", "Bring a coat."], ["פריט", "Item"], ["מחיר", "Price"], ["חבל", "Rope"]] as const;
+  const ALIKE = TABLE.replace(row("Buoy", "80"), "");
+  const LATIN = PAGE.reduce((t, [he, en]) => t.replace(he, en), ALIKE.replace(p("התשלום במשרד.", ...LEFT), p("Pay at the office.")))
+    .replaceAll(/<w:bidi\/>|<w:rtl\/>|<w:bidiVisual\/>/gu, "")
+    .replaceAll('"left"', '"right"');
+
+  it.each([
+    ["Hebrew", TABLE, false],
+    ["Hebrew", TABLE, true],
+    ["English", LATIN, false],
+  ] as const)("turns with its %s words typed over in the other language, and back with them", async (_, page, tracked) => {
+    const left = page === TABLE;
+    const typed = (back: boolean) => (all: string[]) =>
+      all.map((l) => (l.trimStart().startsWith("↳") ? l : PAGE.reduce((t, [he, en]) => (left === back ? t.replace(en, he) : t.replace(he, en)), l)));
+    // The lines and cells of PAGE, then a figure, for a page of Hebrew a row of another word, and a line changed in part.
+    const ways = (xml: string) => [...xml.replaceAll(/<w:pPrChange[\s\S]*?<\/w:pPrChange>/gu, "").matchAll(/<w:p>[\s\S]*?<\/w:p>/gu)].map((m) => turned(m[0]));
+    const kept = Array<boolean>(left ? 4 : 2).fill(left);
+    const { file, xml, text } = await save(page, (all) => typed(false)(all).map((l) => l.replace("במשרד", "ב-Quay 5")), tracked);
+    expect(ways(xml), text).toEqual([...PAGE.map(() => !left), ...kept]);
+    expect(xml.replace(/<w:tblPrChange[\s\S]*?<\/w:tblPrChange>/u, "").includes("<w:bidiVisual/>")).toBe(!left);
+    // The figures' header stays at the page's right edge with them.
+    expect(jc(paraOf(xml, left ? ">Price<" : ">מחיר<"))).toBe(left ? "right" : "left");
+    editBody(file, typed(true));
+    const again = await runAo(["save", file], {});
+    expect(again.exit, again.text).toBe(0);
+    const back = mainXml(file);
+    expect(ways(back)).toEqual([...PAGE.map(() => left), ...kept]);
+    expect(back.includes("<w:bidiVisual/>")).toBe(left);
+    expect(back).not.toMatch(/<w:(?:pPr|tblPr)Change/u);
   });
 
   it("a new line of such words is not said to stand at the left", async () => {

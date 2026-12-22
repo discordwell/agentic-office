@@ -264,6 +264,8 @@ export function noteText(n: ReceiptNote): string {
       return `note: the numbers changed: cross-references to them now show the new ones; the old stay in ${n.fields.join(" and ")} until Word updates its fields`;
     case "runs_left":
       return `note: the new lines of right-to-left words start at the right edge, and a new table of them has its first column there: no look is needed for it${n.language === undefined ? "" : `; the document's words of that script are marked as ${n.language}`}`;
+    case "runs_right":
+      return "note: the lines typed over right-to-left words start at the left edge now, and a table of them alone has its first column there: no look is needed for it";
     case "ref_led":
       return `note: ${refLedText(n)}`;
     case "ref_doubt":

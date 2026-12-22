@@ -35,6 +35,31 @@ export function runsToLeft(text: string): boolean | null {
   return runsLeft([...text].find((ch) => LETTER.test(ch)) ?? "");
 }
 
+export const holdsLeft = (text: string): boolean => [...text].some(runsLeft);
+
+/**
+ * Whether words typed over a line that ran to the left turn it to the right: they run so, none that ran left is among
+ * them, and one at least is new, so that a line some words were only taken out of, or put into, keeps its way.
+ */
+export function turnsRight(before: string, now: string): boolean {
+  if (runsToLeft(before) !== true || runsToLeft(now) !== false || holdsLeft(now)) return false;
+  const words = (t: string): string[] => t.match(/[\p{L}\p{M}]+/gu) ?? [];
+  const had = new Set(words(before));
+  return words(now).some((w) => !had.has(w));
+}
+
+/**
+ * Whether a table whose first column stands at the right (`right`), or at the left, changes sides with the words of its
+ * paragraphs, most of which ran its way before: to the left where none runs so any more, to the right where most run
+ * the other way now, for a name or two is left in its own letters.
+ */
+export function tableTurns(right: boolean, before: readonly string[], now: readonly string[]): boolean {
+  if (runsToLeft(before.join(" ")) !== right) return false;
+  if (right) return now.some((t) => runsToLeft(t) === false) && !now.some(holdsLeft);
+  const { left, right: others } = letterCounts(now.join(" "));
+  return left > 0 && left >= MOST * (left + others);
+}
+
 /** A part of a text whose words run one way, by its offsets. */
 export interface Stretch {
   readonly from: number;

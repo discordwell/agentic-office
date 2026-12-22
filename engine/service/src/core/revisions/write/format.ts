@@ -17,7 +17,7 @@ import { elementRange, escapeAttribute, textContent } from "../../xml/index.ts";
 import type { FontSlot } from "../../styles/props.ts";
 import { withFonts, withSlots } from "./fonts.ts";
 import type { RevisionIds } from "./ids.ts";
-import { leftwardItems, leftwardProps } from "./leftward.ts";
+import { turnedItems, turnedProps, type Way } from "./leftward.ts";
 import { withParagraph, type Inherited, type ParaSet } from "./para.ts";
 import { PROPERTIES, savedProperties, type PropertyWrite } from "./props.ts";
 import { wAt } from "./xml.ts";
@@ -41,8 +41,8 @@ export interface ParagraphFormat {
   readonly inherited?: Inherited;
   /** No space between it and paragraphs of its style beside it (w:contextualSpacing): a list item our tools make. */
   readonly contextual?: true;
-  /** It runs from right to left (w:bidi), from the page's right edge where its words stood at one side. */
-  readonly leftward?: true;
+  /** The way it runs (w:bidi), from the page's edge where such words start where they stood at one side. */
+  readonly way?: Way;
 }
 
 /** CT_PPrBase's elements after w:contextualSpacing. */
@@ -141,7 +141,7 @@ export function nextParagraphProps(n: Named, p: number, f: ParagraphFormat): str
     const spacing = props.find((c) => n.name[c] === "w:spacing") ?? -1;
     items = withParagraph(w, n, items, spacing, f.props, f.inherited);
   }
-  if (f.leftward === true) items = leftwardProps(w, items);
+  if (f.way !== undefined) items = turnedProps(w, items, f.way);
   return items.map((x) => x.xml).join("");
 }
 
@@ -213,8 +213,8 @@ export interface RunFormat {
    * slots stay as they are, but for a copy of the Latin language it replaces or takes off.
    */
   readonly language?: string | null;
-  /** Its words run from right to left (w:rtl), bold, italic and sized as Word draws such words. */
-  readonly leftward?: true;
+  /** Its words run from right to left (w:rtl), or not, bold, italic and sized as Word draws such words. */
+  readonly leftward?: boolean;
 }
 
 /** The face elements a run format sets, or null to take one off. */
@@ -359,7 +359,7 @@ export function withFormat(
     if (xml !== null) items.push({ name, xml });
   }
   if (f.font !== undefined || f.fonts !== undefined) items = withFonts(w, items, f, text);
-  if (f.leftward === true || items.some((x) => x.name === "w:rtl")) items = leftwardItems(w, items, f);
+  if (f.leftward !== undefined || items.some((x) => x.name === "w:rtl")) items = turnedItems(w, items, f);
   if (f.slots !== undefined) items = withSlots(w, items, f.slots);
   if (f.language !== undefined) items = withLanguage(w, items, f.language, textSlot(text ?? ""));
   // Each known element at its schema place; an unknown one keeps the place of the known element before it.
