@@ -4,7 +4,7 @@
 // no box has no layout from core/fit; it reads not_computed, "no box".
 import type { DeckFlag, FitFact, FontMetricsSource, FontShown } from "@agentic-office/contracts";
 import { wholeEmu, type AnchorId } from "@agentic-office/types";
-import { fitSlide, intersect, type BodyFit, type PieceExtent } from "../fit/index.ts";
+import { fitSlide, frameOf, intersect, type BodyFit, type PieceExtent } from "../fit/index.ts";
 import { fillCrop, shownOf } from "../pml/crop.ts";
 import type { DeckModel, PieceModel, SlideModel } from "../pml/index.ts";
 import { pictureAside } from "./aside.ts";
@@ -107,15 +107,19 @@ function fitFlags(f: FitFact): DeckFlag[] {
 /** A distortion a reader sees: the frame's aspect against the shown part of the image, past 4% (inferred). */
 const STRETCH = 1.04;
 
+/** Whether a piece's own sides are those of its box, each to a rounding of the file's whole units. */
+const sameSize = (a: { readonly w: number; readonly h: number }, b: { readonly w: number; readonly h: number }): boolean =>
+  Math.abs(a.w - b.w) <= 2 && Math.abs(a.h - b.h) <= 2;
+
 /** A picture drawn at another aspect than the part of its image it shows. */
-function stretched(p: PieceModel): DeckFlag[] {
+function stretched(slide: SlideModel, path: readonly number[], p: PieceModel): DeckFlag[] {
   const px = p.picture?.pixels;
   if (p.kind !== "picture" || px == null || p.box.w <= 0 || p.box.h <= 0) return [];
   const c = p.picture?.crop ?? { l: 0, t: 0, r: 0, b: 0 };
   const { w, h } = shownOf(px, c);
   if (w <= 0 || h <= 0) return [];
-  const turned = Math.round(p.rotation / 90) % 2 !== 0;
-  const frame = turned ? { w: p.box.h, h: p.box.w } : p.box;
+  // Its own sides, which a turn leaves as they are, where the box of a turned piece is the one around its corners.
+  const frame = frameOf(slide, path, p);
   const ratio = frame.w / frame.h / (w / h);
   if (ratio < STRETCH && 1 / ratio < STRETCH) return [];
   // An image that does not change along the way it is stretched draws as it would at its own aspect.
@@ -124,7 +128,7 @@ function stretched(p: PieceModel): DeckFlag[] {
   const by = Math.round(Math.max(ratio, 1 / ratio) * 100) / 100;
   const wide = ratio > 1;
   const fits = wide ? p.box.w / ratio : p.box.h * ratio;
-  return [{ flag: "stretched", by, wide, crop: fillCrop(frame, px, c), ...(p.rotation === 0 ? { fits: wholeEmu(fits) } : {}) }];
+  return [{ flag: "stretched", by, wide, crop: fillCrop(frame, px, c), ...(p.rotation === 0 && sameSize(frame, p.box) ? { fits: wholeEmu(fits) } : {}) }];
 }
 
 /**
@@ -195,7 +199,7 @@ export function slideGeometry(
       }
       if (p.placeholder !== null && p.kind === "text" && !hasTextBody(p))
         flags.push({ flag: "empty_placeholder" });
-      flags.push(...stretched(p));
+      flags.push(...stretched(slide, path, p));
       const shrunk = smallShrink(deck, slide, p, path);
       if (shrunk !== null) flags.push({ flag: "shrunk_small", ...shrunk });
       out.set(key(path), { fit: fact, flags });

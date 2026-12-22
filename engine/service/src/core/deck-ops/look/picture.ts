@@ -6,7 +6,8 @@
 // slide names it, and the old image when nothing reaches it. Alt text and a link alone are any piece's: a table's, a
 // chart's, a group's or a title's description is its p:cNvPr descr too, and where a click on it leads its a:hlinkClick.
 import type { RefusalReason } from "@agentic-office/contracts";
-import type { AnchorId, Box, OpId, PartName, PictureOp } from "@agentic-office/types";
+import type { AnchorId, Box, Emu, OpId, PartName, PictureOp } from "@agentic-office/types";
+import { frameOf } from "../../fit/index.ts";
 import { partBytes, relationshipsOf } from "../../opc/index.ts";
 import { cropWords, fillCrop } from "../../pml/crop.ts";
 import type { PieceModel } from "../../pml/index.ts";
@@ -15,7 +16,7 @@ import { linkProblem, PartLinks } from "../../deck-write/links.ts";
 import { relType } from "../../deck-write/parts.ts";
 import { wrongUnit } from "../../deck-write/target.ts";
 import { unitAt } from "../../deck-write/units.ts";
-import { forward, groupsOf, ownOf, placedAt, sizedTo, type Placed } from "./frame.ts";
+import { forward, groupsOf, ownOf, placedAt, type Placed } from "./frame.ts";
 import { centredX, loneArea } from "../../pieces/aside.ts";
 import { pieceLink } from "../../pieces/text.ts";
 import { A } from "../../pml/xml.ts";
@@ -39,14 +40,15 @@ interface Fitted {
 
 /** The own values of a frame fitted to an image's aspect, centred in its old box, then a lone one in its area. */
 function fitted(w: LookWork, u: PieceUnit, p: Placed, image: { w: number; h: number }): Fitted {
-  const box = forward(p);
-  const ia = image.w / image.h;
-  const wide = ia > box.w / box.h;
-  const fw = wide ? box.w : box.h * ia;
-  const fh = wide ? box.w / ia : box.h;
-  const sized: Placed = { own: sizedTo(p, fw, fh), groups: p.groups };
-  const y = Math.round(box.y + (box.h - fh) / 2);
-  const own = placedAt(sized, Math.round(box.x + (box.w - fw) / 2), y);
+  const [box, frame] = [forward(p), frameOf(u.slide, u.path, u.piece)];
+  // What of the frame's width or of its height the whole image fills: the frame's own sides, whatever its turn.
+  const part = (image.w * frame.h) / (image.h * frame.w);
+  const cx = Math.round(p.own.cx * Math.min(part, 1)) as Emu;
+  const cy = Math.round(p.own.cy / Math.max(part, 1)) as Emu;
+  const sized: Placed = { own: { ...p.own, cx, cy }, groups: p.groups };
+  const is = forward(sized);
+  const y = Math.round(box.y + (box.h - is.h) / 2);
+  const own = placedAt(sized, Math.round(box.x + (box.w - is.w) / 2), y);
   const at = u.path.length === 1 ? forward({ own, groups: p.groups }) : null;
   const area = at === null ? null : loneArea(w.state.deck, u.slide, u.path[0] ?? -1, at);
   const x = area === null || at === null ? null : centredX(area, at.w);
@@ -113,7 +115,7 @@ function atOwnAspect(
   const placed: Placed = { own, groups };
   if (aspect === "fill")
     return {
-      blip: { embed: pic.rel, crop: fillCrop(forward(placed), px) },
+      blip: { embed: pic.rel, crop: fillCrop(frameOf(u.slide, u.path, u.piece), px) },
       xfrm: null,
       box: u.piece.box,
       centred: null,
@@ -155,7 +157,7 @@ function replaced(
   const placed: Placed = { own, groups };
   e.blip = {
     embed: relFor(w, u, img.image.part),
-    crop: t.crop ?? (t.fit === "fill" ? fillCrop(forward(placed), img.image.pixels) : null),
+    crop: t.crop ?? (t.fit === "fill" ? fillCrop(frameOf(u.slide, u.path, u.piece), img.image.pixels) : null),
   };
   if (t.fit !== "fit") return { box: u.piece.box, digest: img.image.digest, centred: null };
   const { own: next, centred } = fitted(w, u, placed, img.image.pixels);
