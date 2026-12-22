@@ -24,7 +24,8 @@ const MORE_CODE = /^(?:[^a-z]|(?:d+|m+|y+|h+|s+)(?![a-z]))/iu;
 /** The longest look word, `top and bottom border medium 1F4E79`, in words. */
 const LONGEST = 7;
 
-function pieceOf(text: string): Piece["is"] | null {
+/** How one word reads; null for one that is no look, or that runs to its own end, a face, a code, `like`. */
+export function pieceOf(text: string): "known" | "loose" | null {
   if (/^(?:font|typeface|like|number|table)\b/iu.test(text) && !/^font (?:size|colou?r)\b/iu.test(text)) return null;
   if (/\bborders?\b/iu.test(text)) return noneOf(text) !== null || borderTyped(text).every(isWholeBorder) ? "known" : null;
   if (isPlainLook(text) || noneOf(text) !== null || mergeWord(text) !== null || FILTER_WORD.test(text) || isLineWord(text)) return "known";
@@ -87,6 +88,10 @@ export function runParted(word: string): readonly string[] | null {
   const out: Piece[] = [];
   for (let k = 0; k < words.length; ) {
     const w = words[k] ?? "";
+    if (JOINS.test(w)) {
+      k++;
+      continue;
+    }
     if (NAMED.test(w) && longest(words, k) === null) {
       const end = namedEnd(words, k);
       out.push({ text: words.slice(k, end).join(" ").replace(/[,;]$/u, ""), is: "known" });
@@ -106,7 +111,7 @@ export function runParted(word: string): readonly string[] | null {
       k = known.end;
       continue;
     }
-    if (!JOINS.test(w)) add(out, w);
+    add(out, w);
     k++;
   }
   const whole = out.every((p) => p.is !== "unknown");

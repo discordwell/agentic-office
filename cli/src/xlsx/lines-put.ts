@@ -5,9 +5,11 @@
 import {
   fromFormatFile,
   fromSheetFile,
+  givenBy,
   lookAsText,
   setUpPut,
   withBookWords,
+  withoutLetters,
   type Elsewhere,
 } from "@agentic-office/service/ao/xlsx";
 import type { Paths } from "@agentic-office/host/state";
@@ -37,16 +39,26 @@ export function linesPut(p: Paths, now: WorkbookLayout, changed: readonly string
   const setUp = changed.includes("book.md") ? setUpsPut(p, now) : [];
   const { nameOf } = bookRead(now, changed, (path) => nowText(p, path));
   const files = changed.filter((path) => (SHEET.test(path) || path === "format.md") && nowText(p, path) !== null);
+  const lettered = files.filter((path) => SHEET.test(path)).flatMap((path) => lettersPut(path, linesOf(path), now, (f) => now.sheets.get(f)?.name ?? nameOf(f)));
   const read = files.map((path) => readFile(path, linesOf(path), now, (f) => now.sheets.get(f)?.name ?? nameOf(f)));
   const moved = read.flatMap((r) => r.moved);
-  if (moved.length > 0) {
+  if (moved.length > 0 || lettered.length > 0) {
     for (const m of moved) linesOf(m.from)[m.line - 1] = m.place === "format.md" && m.from === m.place ? m.text : "";
     // A file the moved lines ended is as it was before them.
     for (const m of moved) if (m.from !== m.place) append(linesOf(m.from));
     for (const m of moved) if (m.from !== m.place) put(m, linesOf);
     for (const [path, lines] of texts) putText(p.folder, path, `${lines.join("\n")}\n`);
   }
-  return [...setUp, ...said(moved.filter((m) => m.from !== m.place)), ...read.flatMap((r) => r.notes)];
+  return [...setUp, ...lettered, ...said(moved.filter((m) => m.from !== m.place)), ...read.flatMap((r) => r.notes)];
+}
+
+/** A sheet's file with its lines of column letters empty; what is said of them. */
+function lettersPut(path: string, lines: string[], now: WorkbookLayout, nameOf: (path: string) => string): string[] {
+  const put = withoutLetters(lines, now.sheets.get(path));
+  if (put.lines.every((l, k) => l === lines[k])) return [];
+  lines.splice(0, lines.length, ...put.lines);
+  const [one, more] = put.read;
+  return one === undefined ? [] : [`${nameOf(path)}: line${more === undefined ? "" : "s"} ${put.read.join(", ")}, column letters over the rows, read as no cells`];
 }
 
 /** The lines of book.md that set up a sheet and are no sheet's own, put on the sheet's line; what is said of them. */
@@ -76,10 +88,11 @@ function readFile(
   const moved: Moved[] = [];
   const notes: string[] = [];
   let sheet = path === "format.md" ? null : nameOf(path);
+  const given = path === "format.md" ? undefined : givenBy(lines, now.sheets.get(path));
   for (const [k, typed] of lines.entries()) {
     if (path === "format.md") sheet = headOf(typed) ?? sheet;
     if (sheet === null || typed.trim() === "" || /^\s*#/u.test(typed) || laid.has(typed)) continue;
-    const to = path === "format.md" ? fromFormatFile(typed) : fromSheetFile(typed);
+    const to = path === "format.md" ? fromFormatFile(typed) : fromSheetFile(typed, given);
     if (to !== null) moved.push({ ...to, from: path, line: k + 1, typed: typed.trim(), sheet });
     const text = path === "format.md" || to !== null ? null : textSaid(path, k + 1, typed, sheet);
     if (text !== null) notes.push(text);

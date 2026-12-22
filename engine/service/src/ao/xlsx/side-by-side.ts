@@ -8,6 +8,7 @@ import { barParts, barsKept, partAddress } from "./bars.ts";
 import { blockOf } from "./blocks.ts";
 import { headingArea, parseSheet, rowCells, type Headed } from "./parse.ts";
 import { rowNumbers } from "./row-numbers.ts";
+import { RULE } from "./letter-line.ts";
 import { runsOf, spanName } from "./line-spans.ts";
 import { laidOut } from "./new-lines.ts";
 import { cellKey, rowKey, type SheetLayout } from "./sheet.ts";
@@ -26,7 +27,6 @@ interface Asked {
 
 const HEAD = /^\s*([A-Za-z]{1,3}\d{1,7})(?::([A-Za-z]{1,3}\d{1,7}))?(?::(?= |$)| ?(?=\|))(.*)$/u;
 const BARE = /^\s*(?:\|.*|[^|]*[\p{L}\p{N}][^|]* \| .*)$/u;
-const RULE = /^\s*\|?(?:\s*:?-{2,}:?\s*\|?)+\s*$/u;
 
 const areaOf = (from: string, to: string | null): Area | null => {
   const p = parseA1((to === null ? from : `${from}:${to}`).toUpperCase());

@@ -107,7 +107,8 @@ export { bookLine, printsSmall, smallPrint, withoutCause } from "./small-print.t
 export { headedLefts, headedRows, headingArea, headingLine, parseSheet, rowCells, type Headed, type Parsed } from "./parse.ts";
 export { besideText, leftsOf, listsBeside, type Unwritten } from "./lists-beside.ts";
 export { whyNot } from "./refusals.ts";
-export { fromFormatFile, fromSheetFile, lookAsText, type Elsewhere } from "./elsewhere.ts";
+export { fromFormatFile, fromSheetFile, givenBy, lookAsText, type Elsewhere, type Given } from "./elsewhere.ts";
+export { withoutLetters } from "./letter-line.ts";
 export { withRows } from "./row-numbers.ts";
 export { withRowsPutIn } from "./rows-renumbered.ts";
 export { withCells } from "./side-by-side.ts";

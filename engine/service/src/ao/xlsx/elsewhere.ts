@@ -1,15 +1,22 @@
 // A line typed in the wrong file of the folder: a look, a table, a width or a rule in a sheet's file goes in format.md,
 // how a sheet shows and prints in book.md, a chart in charts.md, a formula typed in format.md in its sheet's file. A line
 // is moved only where its words are plainly of the other file: a sheet's range line would write `table Fees` into every
-// cell of its range, while `B4: bold` alone may be what a cell is to say, and stays.
-import { parseA1 } from "@agentic-office/types";
+// cell of its range, while `B4: bold` alone may be what a cell is to say, and stays, but where another line typed in the
+// same save gives the cell its content: a look is then all it can mean.
+import { parseA1, type Area } from "@agentic-office/types";
+import { blockOf } from "./blocks.ts";
 import { bookWords } from "./book-lines.ts";
 import { propOf } from "./look-props.ts";
 import { FILTER_WORD, isFilterAsk } from "./filter-line.ts";
 import { isMergeAsk, mergeWord } from "./merge-line.ts";
 import { plainlyTyped } from "./look-words.ts";
 import { ruleOfWords } from "./rule-words.ts";
+import { lineNamed } from "./look-lines.ts";
+import { parseSheet } from "./parse.ts";
+import { pieceOf, runParted } from "./run-words.ts";
+import { cellKey, type SheetLayout } from "./sheet.ts";
 import { SHOWN_ONLY } from "./shown.ts";
+import { withCells } from "./side-by-side.ts";
 import { noneOf } from "./taken-off.ts";
 
 export type Place = "format.md" | "book.md" | "charts.md" | "sheet";
@@ -32,7 +39,8 @@ const PLAINLY =
 /** Words of a look that no save of a range writes as text: they are refused in format.md where it takes none. */
 const NEAR = /^(?:hidden|(?:height|width) \S+|shrink to fit|(?:super|sub)script|double underlined?|align(?:ed)? justif(?:y|ied)|merge across)$/iu;
 
-const partsOf = (words: string): string[] => words.split(" · ").map((w) => w.trim());
+/** The words of a look, whatever joins them: ` · `, a comma, `and` or a space. */
+const partsOf = (words: string): string[] => words.split(" · ").flatMap((w) => runParted(w.trim()) ?? [w.trim()]);
 const isLook = (word: string): boolean =>
   noneOf(word) !== null ||
   SHOWN_ONLY.test(word) ||
@@ -40,6 +48,10 @@ const isLook = (word: string): boolean =>
   mergeWord(word) !== null ||
   FILTER_WORD.test(word) ||
   plainlyTyped(word).every((w) => SHOWN_ONLY.test(w) || propOf(w, true, {}) === null);
+
+/** How a word reads: of a look alone; `loose`, of a look or what a cell may say, `Date`; null for no look. A zero is a value. */
+const readsAs = (word: string): "known" | "loose" | null =>
+  isLook(word) || (/^[^A-Za-z]*#[^A-Za-z]*$/u.test(word) && pieceOf(word) !== null) ? "known" : /^\D?0$/u.test(word) ? null : pieceOf(word);
 
 /** `A:C 12`, a word of a widths line, from the ways one is typed; null for other words. */
 function widthTyped(t: string): string | null {
@@ -90,14 +102,30 @@ function ruleLine(t: string): string | null {
   return m === null ? null : ruleSaid((m[1] ?? "").replaceAll("$", "").toUpperCase(), m[2] ?? "");
 }
 
-/** An addressed line's look, or null where its words may be what its cells are to say. */
-function lookTyped(range: string, words: string): string | null {
+/** The cells of a sheet's file that the lines typed in it give their contents, those that may be looks aside. */
+export type Given = ReadonlySet<string>;
+const NONE_GIVEN: Given = new Set();
+const areaOf = (range: string): Area | null => {
   const parsed = parseA1(range.replaceAll("$", ""));
-  const area = parsed.ok ? parsed.range : null;
+  return parsed.ok ? parsed.range : null;
+};
+const keysOf = (a: Area): string[] =>
+  Array.from({ length: a.bottom - a.top + 1 }, (_, r) => Array.from({ length: a.right - a.left + 1 }, (_, c) => cellKey(a.top + r, a.left + c))).flat();
+/** Whether any of a line's cells is given; the cells of whole columns are not looked at. */
+const meets = (a: Area, given: Given): boolean =>
+  given.size > 0 && (a.bottom - a.top + 1) * (a.right - a.left + 1) <= 100_000 && keysOf(a).some((k) => given.has(k));
+
+/** An addressed line's look, or null where its words may be what its cells are to say. */
+function lookTyped(range: string, words: string, given: Given): string | null {
+  const area = areaOf(range);
   const one = area !== null && area.top === area.bottom && area.left === area.right;
   const parts = partsOf(words);
+  const read = parts.map(readsAs);
+  const [all, sure] = [read.every((r) => r !== null), read.includes("known")];
   const line = `${range.replaceAll("$", "").toUpperCase()}: ${words}`;
-  if (parts.every(isLook) && (!one || parts.length > 1 || parts.some((w) => PLAINLY.test(w)))) return line;
+  if (all && sure && (!one || words.includes(" · ") || parts.some((w) => PLAINLY.test(w)))) return line;
+  // Over a cell that has its content on another line, a look; its words of none are refused there by name.
+  if (area !== null && (all || (sure && parts.length > 1)) && meets(area, given)) return line;
   return one || area === null ? null : ruleTyped(line.slice(0, line.indexOf(": ")), words);
 }
 
@@ -109,9 +137,28 @@ export function lookAsText(line: string): { readonly at: string; readonly word: 
 
 const inFormat = (text: string): Elsewhere => ({ place: "format.md", text });
 
+/** Those cells of a sheet's file, `base` its layout. */
+export function givenBy(lines: readonly string[], base: SheetLayout | undefined): Given {
+  const laid = new Set((base?.text ?? "").split("\n"));
+  const mayLook = (l: string): boolean => {
+    const [, range = "", words = ""] = ADDRESS.exec(l.trim()) ?? [];
+    return range !== "" && partsOf(words).some((w) => readsAs(w) !== null);
+  };
+  const typed = lines.map((l) => (laid.has(l) || mayLook(l) ? "" : l)).join("\n");
+  const out = new Set<string>();
+  for (const p of parseSheet(withCells(typed, base, "")?.text ?? typed)) {
+    if (p.kind === "cell" && p.text !== "") out.add(p.key);
+    else if (p.kind === "range" && p.text !== "") for (const k of keysOf(p.area)) out.add(k);
+    else if (p.kind === "row") for (const [k, text] of p.cells.entries()) if (text !== "") out.add(cellKey(p.row, (blockOf(base?.blocks ?? [], p.row)?.left ?? 1) + k));
+  }
+  return out;
+}
+
 /** Where a line typed in a sheet's file goes when it is no line of that file; null for one that stays. */
-export function fromSheetFile(line: string): Elsewhere | null {
+export function fromSheetFile(line: string, given: Given = NONE_GIVEN): Elsewhere | null {
   const t = line.trim();
+  const lines = lineNamed(t);
+  if (lines !== t && partsOf(lines.slice(lines.indexOf(": ") + 2)).every((w) => readsAs(w) !== null)) return inFormat(lines);
   if (CHART.test(t)) return { place: "charts.md", text: t };
   if (RULE.test(t)) return inFormat(t);
   const table = TABLE.exec(t);
@@ -119,7 +166,7 @@ export function fromSheetFile(line: string): Elsewhere | null {
   const widths = widthsTyped(t) ?? (HEIGHTS.test(t) ? `heights: ${t.replace(HEIGHTS, "")}` : null);
   if (widths !== null) return inFormat(widths);
   const m = ADDRESS.exec(t);
-  const look = m === null ? null : lookTyped(m[1] ?? "", m[2] ?? "");
+  const look = m === null ? null : lookTyped(m[1] ?? "", m[2] ?? "", given);
   if (look !== null) return inFormat(look);
   // Whole columns and rows are no address of a sheet's file, so what is said of them is a look, known or not.
   if (m !== null && /^(?:[A-Z]+:[A-Z]+|\d+:\d+)$/iu.test(m[1] ?? "")) return inFormat(t);

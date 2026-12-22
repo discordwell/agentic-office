@@ -176,8 +176,11 @@ function onRow(c: Ctx, p: Extract<Parsed, { kind: "row" }>): void {
   else looksFromCells(c, p);
   for (let k = 0; k < Math.max(was.length, p.cells.length); k++) {
     // A cell the file names on its own line is that line's: a row line written before a save took the cell in
-    // lacks it, and would empty it.
-    if (c.named.has(cellKey(p.row, left + k))) continue;
+    // lacks it, and would empty it. Of two contents typed in one save the later line's is, and is said (later-lines.ts).
+    const [key, text] = [cellKey(p.row, left + k), p.cells[k] ?? ""];
+    const own = c.named.get(key);
+    const before = was[k] ?? shownAt(c, p.row, left + k);
+    if (own !== undefined && (own.line < p.line || text === "" || own.text === "" || [before, own.text].some((t) => same(t, text)) || same(before, own.text))) continue;
     if (filledByLine(c, p.row, left + k, p.cells[k] ?? "")) continue;
     if (leftToLine(c, p.row, left + k, was[k] ?? "", p.cells[k] ?? "")) continue;
     // A row line where the folder showed cell lines is read against them, as the cells hold what they showed.
@@ -340,7 +343,7 @@ export function sheetEdits(
     }
   }
   flush();
-  laterLines(c);
+  laterLines(c, parsed, lines);
   removed(c);
   onFilterGone(c, lines);
   onHiddenGone(c, lines);
