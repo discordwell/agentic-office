@@ -18,6 +18,7 @@ import {
   runLookOn,
   tallTableOn,
 } from "./testing/decks.ts";
+import { newDeck } from "./testing/new-deck.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { framedSquarePng } from "./testing/png.ts";
 
@@ -231,15 +232,13 @@ describe("a piece's facts", () => {
     });
   });
 
-  it("offers a no-break space when a title's last line is one word", async () => {
-    const file = written("Deck.pptx", generatedDeck("briefing.6"));
-    await ao("open", file);
-    edit(file, 2, /^\{[a-z0-9]+\} title\b/u, (l) => l.replace(/ w [\d.]+ /u, " w 4.50 "));
-    await ao("save", file);
-    const flag = readFileSync(slidePath(file, 2), "utf8")
-      .split("\n")
-      .find((l) => l.includes("⚑ title's last line is one word"));
-    expect(flag?.includes("⍽ (a no-break space) for the space before it")).toBe(true);
+  it("offers a no-break space where a title's lines part a figure from its word", async () => {
+    const { file } = await newDeck(
+      '# slide · layout "Title Only"\ntitle: The pier opens to every boat in the old harbour by 14 August at noon',
+    );
+    expect(readFileSync(slidePath(file, 2), "utf8")).toContain(
+      '⚑ title breaks "14 August" across lines: ⍽ (a no-break space) for the space inside it',
+    );
   });
 });
 

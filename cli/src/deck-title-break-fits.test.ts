@@ -1,4 +1,4 @@
-// A title's ⚑ offers a line break only where each of the two lines it makes fits the title's box, and a title written
+// A title is offered a line break only where each of the two lines it makes fits the title's box, and a title written
 // with a line break whose part still wraps, drawn on three ragged lines, is named with a ⚑ at the save, not called clean.
 import { readFileSync, rmSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
@@ -35,10 +35,10 @@ const titleFlags = (file: string): string[] => {
 it("offers no line break for a title whose two lines would not each fit its box", async () => {
   const file = written("Rope works.pptx", new Uint8Array());
   await cover(file, TITLE);
-  const flags = titleFlags(file);
-  expect(flags).toHaveLength(1);
-  expect(flags[0]).toMatch(/⚑ title's last line is one word, "field": ⍽ \(a no-break space\)/u);
-  expect(flags[0]).not.toMatch(/↵/u);
+  expect({ flags: titleFlags(file), offered: /a ↵ before /u.test(readFileSync(slidePath(file, 1), "utf8")) }).toEqual({
+    flags: [],
+    offered: false,
+  });
 });
 
 it("names a title whose line break leaves a part that wraps, at the save that writes it", async () => {

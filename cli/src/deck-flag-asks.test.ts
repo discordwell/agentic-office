@@ -322,15 +322,16 @@ describe("a ⚑ line's quoted words", () => {
         "content:",
         "  • Glaze trials in the small kiln first",
         "  • Two loads a week through March",
-        "  • The long kiln door seal (1,150⍽mm wide) leaves a 35⍽mm gap at the hinge that the fitters will close next spring",
         "  • Cone 6 for every load",
         "",
       ].join("\n"),
     ]);
-    const flag =
-      readFileSync(slidePath(file, 2), "utf8")
-        .split("\n")
-        .find((l) => l.includes('⚑ "The long kiln')) ?? "";
+    const seal =
+      "The long kiln door seal (1,150⍽mm wide) leaves a 35⍽mm gap at the hinge that the fitters will close next spring";
+    const { now } = await saved(file, 2, (ls) =>
+      ls.flatMap((l) => (l.includes("Two loads") ? [l, `  • ${seal}`] : [l])),
+    );
+    const flag = now.split("\n").find((l) => l.includes('⚑ "The long kiln')) ?? "";
     expect({ sign: flag.includes("1,150⍽mm wide"), raw: flag.includes("\u00a0") }).toEqual({
       sign: true,
       raw: false,
