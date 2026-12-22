@@ -20,6 +20,7 @@ import type { Now } from "./sheet-files.ts";
 export interface Before {
   readonly sent: Sent;
   readonly problems: readonly Problem[];
+  readonly notes: readonly string[];
   readonly base: XlsxBase;
 }
 export const NOTHING: Sent = { applied: [], refused: [], said: [], same: [] };

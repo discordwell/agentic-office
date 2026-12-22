@@ -81,7 +81,7 @@ function notWritten(
   const add = (file: string, lines: readonly number[]): void =>
     void at.set(file, new Set([...(at.get(file) ?? []), ...lines]));
   for (const e of edits) if (isContent(e)) add(e.from.file, e.from.lines);
-  for (const p of problems) if (p.line !== null && p.anew !== true) add(p.file, [p.line]);
+  for (const p of problems) if (p.line !== null && p.anew !== true) add(p.file, [p.line, ...(p.also ?? [])]);
   const out = new Map<string, Parsed[]>();
   for (const [file, lines] of at) {
     if (!file.startsWith("sheets/")) continue;

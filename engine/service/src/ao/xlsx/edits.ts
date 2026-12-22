@@ -177,6 +177,8 @@ export interface Problem {
   readonly line: number | null;
   readonly text: string;
   readonly why: string;
+  /** The lines under it that the same words are about. */
+  readonly also?: readonly number[];
   /**
    * The folder keeps no line of the file for it: the line names a cell whose number the save's inserts change, so the
    * folder shows it laid out anew, or the agent removed it, and `line` is the layout's.

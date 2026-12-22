@@ -85,7 +85,7 @@ export function keptLines(
   };
   // A line that names a cell of the lines an insert adds holds no address the new layout keeps: the receipt quotes it.
   // A line the agent removed is in the file no more: the number its edit names is the layout's, not the file's.
-  for (const x of problems) if (x.anew !== true) note(x.file, x.line);
+  for (const x of problems) if (x.anew !== true) for (const l of [x.line, ...(x.also ?? [])]) note(x.file, l);
   for (const r of sent.refused)
     if (!newLine(r.edit) && r.edit.from.gone !== true)
       for (const l of r.edit.from.lines) note(r.edit.from.file, l);

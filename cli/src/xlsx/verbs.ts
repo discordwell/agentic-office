@@ -56,6 +56,7 @@ import { marksSaid } from "./marks-said.ts";
 import { namedInText } from "./named-in-text.ts";
 import { xlsxReceipt } from "./receipt.ts";
 import { filesKept, renamesFirst } from "./renames-first.ts";
+import { rowsPut } from "./rows-put.ts";
 import type { Sent } from "./send.ts";
 import { workedOutAgain } from "./stale.ts";
 import { turned, type Turn } from "./turned.ts";
@@ -165,9 +166,10 @@ async function saved(
   const layoutMs = performance.now() - started;
   if (typeof now === "string") return said(2, `ao: ${p.name} cannot be opened: ${now}`);
   if (now.version !== base.version) return said(1, CHANGED(p.name));
+  const rows = [...(before?.notes ?? []), ...rowsPut(p, now.layout, seen)];
   const text = (path: string): string | null => nowText(p, path);
   const turn: Turn = { p, h, base, now: now.layout, wrote: text, env, limit, layoutMs };
-  const s: Saving = { p, base, first: before?.base ?? base, now: now.layout, changed, seen, notes: [] };
+  const s: Saving = { p, base, first: before?.base ?? base, now: now.layout, changed, seen, notes: rows };
   const renames = before === null ? renamesFirst(now.layout, changed, text) : [];
   const copies = renames.length > 0 ? [] : copiesFirst(now.layout, changed, text, before);
   const step = [...renames, ...copies];
@@ -183,17 +185,17 @@ async function saved(
     writeLayout(p, t.after.version, t.after.layout, kept);
     const problems = [...(before?.problems ?? []), ...t.waiting, ...copiesCut(t.cut)];
     const sent = together(before, copies.length === 0 ? t.sent : inOrder(t.sent));
-    const next = { sent, problems, base: s.first };
+    const next = { sent, problems, notes: rows, base: s.first };
     return saved(file, author, env, limit, next);
   }
   const collected = collectEdits(now.layout, changed, text);
   const problems = notTried(collected.problems, before);
   // A save with no line left to write answers from the layout alone, with no engine and no turn.
   if (collected.edits.length === 0)
-    return answered({ ...s, notes: collected.notes }, now, problems, together(before, NOTHING));
+    return answered({ ...s, notes: [...rows, ...collected.notes] }, now, problems, together(before, NOTHING));
   const t = await turned(turn, collected.edits, collected.problems);
   if (before !== null) oneUndo(p, before.base.version);
-  const notes = [...collected.notes, ...t.rules];
+  const notes = [...rows, ...collected.notes, ...t.rules];
   return answered({ ...s, notes }, t.after, [...problems, ...t.waiting], together(before, t.sent), t.cut);
 }
 

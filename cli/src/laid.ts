@@ -45,6 +45,10 @@ export function writeFiles(
 export const putBack = (folder: string, path: string, text: string): void =>
   put(folder, path, text, false);
 
+/** A file the agent wrote, with `text` in place of its own. */
+export const putText = (folder: string, path: string, text: string): void =>
+  put(folder, path, text, true);
+
 /** A file's text in the folder, or null when it is not there. */
 export const textIn = (folder: string, path: string): string | null =>
   existsSync(join(folder, path)) ? readFileSync(join(folder, path), "utf8") : null;

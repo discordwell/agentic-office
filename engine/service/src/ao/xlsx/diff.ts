@@ -30,6 +30,7 @@ import { headRead, headsOf } from "./own-lines.ts";
 import { filledByLine, fillParts, leftToLine, rowLines } from "./own-values.ts";
 import { inDeletedLines } from "./in-deleted.ts";
 import { headedLefts, headings, parseSheet, type Parsed } from "./parse.ts";
+import { rowDoubt, rowNumbers } from "./row-numbers.ts";
 import { pastInserts, readAsNew, rowInserts } from "./past-inserts.ts";
 import { onNewRows, type NewRow } from "./plus-rows.ts";
 import {
@@ -219,7 +220,10 @@ export function sheetEdits(
   rounded: Ctx["rounded"],
 ): Collected {
   const lines = text.replace(/\n$/u, "").split("\n");
-  const back = readBack(path, sheet, headRead(parseSheet(text), base, sheet), base);
+  const read = parseSheet(text);
+  const { doubt } = rowNumbers(read, base);
+  const unread = new Set<Parsed>(doubt.flatMap((run) => run.lines.map((l) => l.p)));
+  const back = readBack(path, sheet, headRead(read.filter((p) => !unread.has(p)), base, sheet), base);
   const { parsed, nl, problems } = namedTwice(path, sheet, back.parsed, base, lines);
   const ranges = parsed.flatMap((p) => {
     if (p.kind !== "range" || nl.fills.has(p.line)) return [];
@@ -232,7 +236,7 @@ export function sheetEdits(
     sheet,
     base,
     edits: [...back.edits],
-    problems: [...back.problems, ...problems],
+    problems: [...doubt.map((run) => rowDoubt(path, run)), ...back.problems, ...problems],
     notes: [...back.notes, ...nl.stays.map((s) => stayNote(path, s, nl))],
     rounded,
     seen: new Set(),
