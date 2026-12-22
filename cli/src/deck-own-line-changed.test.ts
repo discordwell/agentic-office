@@ -1,4 +1,4 @@
-// deck.md holds six lines a save reads and lines of ao's own. A changed line of ao's own is answered in words true
+// deck.md holds seven lines a save reads and lines of ao's own. A changed line of ao's own is answered in words true
 // of that line: the line on the text's languages is not called the slide list, and the answer says the line is back
 // as ao writes it. A changed line of the slide list keeps its own answer.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -32,7 +32,7 @@ async function changed(
 it("answers a changed line on the text's languages as a line of ao's own, put back", async () => {
   const s = await changed("Plum crates.pptx", /^The text's languages:/u, (l) => `${l} and the notes of slide 1`);
   expect(s.text).toContain(
-    `- deck.md line ${s.line}: not written: this line is ao's own and is back as ao writes it: a save reads only deck.md's slide size, title, author, language, footer and slide numbers lines`,
+    `- deck.md line ${s.line}: not written: this line is ao's own and is back as ao writes it: a save reads only deck.md's slide size, title, author, language, footer, slide numbers and look lines`,
   );
   expect(s.text).not.toMatch(/slide list/u);
   expect(s.now).toBe(s.was);
