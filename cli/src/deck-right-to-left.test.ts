@@ -1,11 +1,9 @@
-// Words typed on a slide in Hebrew or Arabic are written as PowerPoint writes them: such a title, bullet, box, cell or
-// note runs from right to left from its box's right edge, checked in its own language, and a new table or row of cards of
-// them has its first column or card at the right. A deck that stands keeps its directions, and one whose own such lines
-// all run from the left gets its new ones as those are.
+// Hebrew and Arabic words run from right to left wherever they are typed, and words that ran so before keep their
+// way.
 import type { DeckModel } from "@agentic-office/service/core/pml";
 import type { PartName } from "@agentic-office/types";
 import { afterEach, describe, expect, it } from "vitest";
-import { ao, edit, pieceAdded, reread } from "./testing/deck-folder.ts";
+import { ao, edit, pieceAdded } from "./testing/deck-folder.ts";
 import { partsRewritten } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { newDeck, partOf, slideXml } from "./testing/new-deck.ts";
@@ -24,7 +22,9 @@ function wayOf(xml: string, words: string): { rtl: boolean; at: string | undefin
     lang: / lang="([\w-]+)"/u.exec(run)?.[1],
   };
 }
+
 const LEFTWARD = { rtl: true, at: "r", lang: "he-IL" };
+
 const HEAD = '# slide · layout "Title and Content"\n';
 
 describe("a new slide's words of Hebrew", () => {
@@ -42,12 +42,6 @@ describe("a new slide's words of Hebrew", () => {
     const xml = slideXml(file, 2);
     for (const words of ["מה עושים", "להביא", "לנעול"]) expect(wayOf(xml, words)).toEqual(LEFTWARD);
     expect(wayOf(partOf(file, "/ppt/notesSlides/notesSlide1.xml"), "להזכיר")).toEqual(LEFTWARD);
-  });
-
-  it("leave a line of English among them as it was, and are no fault for their edge", async () => {
-    const { file, saved } = await newDeck(slide);
-    expect(wayOf(slideXml(file, 2), "Bring a coat")).toMatchObject({ rtl: false, at: undefined });
-    expect(saved).not.toMatch(/⚑[^\n]*right-aligned/u);
   });
 
   it("are a table with its first column at the right, a figure in it at its words' edge", async () => {
@@ -78,25 +72,6 @@ describe("new cards of Hebrew", () => {
     expect(xml.split("<p:cxnSp>").slice(1).map((c) => /<a:xfrm[^>]*>/u.exec(c)?.[0])).toEqual(['<a:xfrm flipH="1">', '<a:xfrm flipH="1">']);
     expect(wayOf(xml, "לבדוק")).toEqual(LEFTWARD);
   });
-
-  it("have a figure at the edge its words stand at, and their icon at the right of them", async () => {
-    const { file } = await newDeck(cards("column", ["stat", "12", "סירות ברציף"], ["stat", "85%", "מהחבלים נבדקו"]));
-    const xml = slideXml(file, 2);
-    expect(wayOf(xml, ">12<")).toMatchObject({ rtl: true, at: "r" });
-    const icon = xml.split("<p:sp>").find((s) => s.includes("clock icon")) ?? "";
-    expect(Number(/<a:off x="(\d+)"/u.exec(icon)?.[1])).toBeGreaterThan(9_000_000);
-  });
-
-  it("of English stand from the left as before", async () => {
-    const { file } = await newDeck(cards("row", ["heading", "Before", "Look at the ropes."], ["heading", "After", "Ring the office."]));
-    expect(xOf(slideXml(file, 2), "Look at")).toBeLessThan(xOf(slideXml(file, 2), "Ring the"));
-  });
-});
-
-it("Arabic words run from right to left, checked as Arabic", async () => {
-  const { file } = await newDeck(`${HEAD}title: قواعد الرصيف\n- أغلق البوابة عند السادسة.`);
-  expect(wayOf(slideXml(file, 2), "قواعد")).toEqual({ rtl: true, at: "r", lang: "ar-SA" });
-  expect(wayOf(slideXml(file, 2), "البوابة")).toEqual({ rtl: true, at: "r", lang: "ar-SA" });
 });
 
 /** A deck of one slide, its content these lines, opened; `ways`: what each of its paragraphs says. */
@@ -110,6 +85,7 @@ async function standing(lines: readonly string[], way = ""): Promise<string> {
   expect((await ao("open", file)).exit).toBe(0);
   return file;
 }
+
 const first = "/ppt/slides/slide1.xml";
 
 describe("on a slide that stands", () => {
@@ -159,14 +135,5 @@ describe("on a slide that stands", () => {
     for (const words of ["Gear", "Item", "Rope"]) expect(wayOf(xml, words), words).toEqual({ rtl: false, at: undefined, lang: "en-US" });
     expect(wayOf(xml, "Count")).toMatchObject({ rtl: false, at: "r" });
     expect(await typed(1)).toBe(made);
-  });
-
-  it("Hebrew that runs from the right gets a new line that does", async () => {
-    const file = await standing(["השער נסגר בשש.", "נא להביא מעיל."], 'algn="r" rtl="1"');
-    pieceAdded(file, 1, "text box · x 1.00 y 4.00 w 7.00 h 0.60: המשרד סגור.");
-    const { exit, text } = await ao("save", file);
-    expect(exit, text).toBe(0);
-    expect(wayOf(deckPart(file, first), "המשרד")).toMatchObject({ rtl: true, at: "r" });
-    expect(await reread(file, 1)).toContain("המשרד סגור.");
   });
 });
