@@ -6,6 +6,7 @@ import type { ReceiptNote } from "@agentic-office/contracts";
 import {
   folderLookText,
   otherNoteText,
+  styleLinesBackText,
   TABLE_FACE_KEPT,
   unchangedText,
   type ChangeLine,
@@ -176,6 +177,7 @@ const UNSAID = [
   "last_kept",
   "end_kept",
   ...OWN_LINES,
+  "properties_back",
   "link_reads_other",
   "guidance_colour",
   "row_from_line",
@@ -197,6 +199,12 @@ const unsaidLines = (notes: readonly FolderNote[], tracked: boolean): string[] =
     const how = kind === "row_from_line" && tracked ? ", each tracked as such" : "";
     return ats.length === 0 ? [] : [`- note: ${where(ats)}: ${otherNoteText(kind)}${how}`];
   });
+
+/** The styles.md lines of styles that were taken out and are written again. */
+function linesBack(notes: readonly FolderNote[]): string[] {
+  const styles = notes.flatMap((n) => (n.note === "style_line_back" ? [n.style] : []));
+  return styles.length === 0 ? [] : [`- note: styles.md: ${styleLinesBackText([...new Set(styles)])}`];
+}
 
 /**
  * The plain quotes, apostrophes, spaces and dots the agent typed in kept words where the file has a curly, no-break or
@@ -328,6 +336,8 @@ const unasked = (c: Shown): boolean =>
 function noneNeeded(notes: readonly FolderNote[]): string {
   if (notes.some((n) => n.note === "label_left_out"))
     return "nothing was written, since an item whose number is left out keeps it (below)";
+  if (notes.some((n) => n.note === "style_line_back" || n.note === "properties_back"))
+    return "nothing was written, since the lines you took out of styles.md show what the file still has (below)";
   return notes.some((n) => (OWN_LINES as readonly string[]).includes(n.note))
     ? "nothing was written, since ao writes the lines you edited itself (below)"
     : "no change was needed, since your edits are already as the file has them";
@@ -522,6 +532,7 @@ export function aoReceipt(
     ...rowsKept(r, lineOf),
     ...saidOnce(r, lineOf),
     ...unsaidLines(r.notes, r.mode === "tracked"),
+    ...linesBack(r.notes),
     ...lookalikesKept(r.notes),
     ...unshownLines(r.unshown ?? []),
   ];

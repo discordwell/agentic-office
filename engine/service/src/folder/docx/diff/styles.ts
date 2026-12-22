@@ -16,11 +16,11 @@ import type { AnchorId, ParagraphBorder, SetParagraph } from "@agentic-office/ty
 import { inMargin } from "../render/styles.ts";
 import { BORDER_WORDS } from "../render/look-words.ts";
 import { otherLines } from "./other-lines.ts";
-import { ownLines } from "./own-lines.ts";
+import { ownLines, takenOutAt } from "./own-lines.ts";
 import { problem, readOnly } from "./problems.ts";
 import { propertiesOutcome } from "./properties.ts";
 import { changeOf, faceChange, langSlip } from "./style-change.ts";
-import { linesFor, lookKey, sameLine, TWO_LOOKS } from "./style-lines.ts";
+import { linesFor, lookKey, lookOnly, sameLine, sameWords, TWO_LOOKS } from "./style-lines.ts";
 import { waitsIn, type Waits } from "./style-waits.ts";
 
 export const STYLES_FILE = "styles.md";
@@ -137,10 +137,10 @@ export function spacingWord(item: string, s: Written): boolean {
   return line !== null || kept || align !== undefined;
 }
 
-/** The style lines of styles.md: its first line, the table lines and "Set by hand" are no style's. */
+/** The style lines of styles.md: its heading, the table lines and "Set by hand" are no style's. */
 export function rowsOf(text: string): Row[] {
   return text.split("\n").flatMap((raw, k) => {
-    const m = k === 0 ? null : ROW.exec(raw.trimEnd());
+    const m = ROW.exec(raw.trimEnd());
     if (m === null) return [];
     const key = m[1] ?? "";
     const items = (m[2] ?? "").split(" · ").filter((i) => !COUNT.test(i));
@@ -175,8 +175,6 @@ export const stylesText = (base: FolderBase): string =>
 export const styleSpacing = (base: FolderBase, style: string): Spacing | null =>
   rowsOf(stylesText(base)).find((r) => r.style === style)?.spacing ?? null;
 
-const SAID =
-  "styles.md changes a style's look only: its font, size, bold and italic as <font> N bold, colour RRGGBB, lang xx-XX, N pt before, N pt after, line N, keep with next, keep lines together, centered, right-aligned or justified, boxed, top rule, bottom rule or left bar (with in RRGGBB), shaded RRGGBB on its line. Keep the rest as it was.";
 const TWO_LINES = (style: string, line: number): string =>
   `styles.md line ${line} spaces ${style} too, otherwise: a style's lines take one spacing, so write it the same on both.`;
 
@@ -231,21 +229,16 @@ function heldOf(
  */
 function rowOutcome(
   row: Row,
-  now: Row | undefined,
+  now: Row,
   held: AnchorId | null | undefined,
   first: Row | undefined,
   waits: Waits,
 ): FormatChange | FolderProblem | null {
-  const at = { file: STYLES_FILE, line: now?.line ?? row.line };
-  const slip = now === undefined ? null : langSlip(row, now);
-  if (slip !== null) return problem(readOnly(slip), at, now?.text ?? null, row.text);
-  if (
-    now === undefined ||
-    now.rest !== row.rest ||
-    held === undefined ||
-    !faceChange(row, now)
-  )
-    return problem(readOnly(SAID), at, now?.text ?? null, row.text);
+  const at = { file: STYLES_FILE, line: now.line };
+  const slip = langSlip(row, now);
+  if (slip !== null) return problem(readOnly(slip), at, now.text, row.text);
+  if (!sameWords(row, now) || held === undefined || !faceChange(row, now))
+    return problem(readOnly(lookOnly(row, now)), at, now.text, row.text);
   const op = changeOf(row, now, held ?? ("" as AnchorId));
   if (op === null) return null;
   if (held === null) return problem(readOnly(waits(row.style)), at, now.text, null);
@@ -261,6 +254,7 @@ interface Added {
   readonly changes: FormatChange[];
   readonly formats: Into[];
   readonly rides: Ride[];
+  readonly notes: FolderNote[];
 }
 
 /**
@@ -281,7 +275,7 @@ function through(res: FormatChange, given: Given, style: string, out: Added): vo
  * (style-waits.ts).
  */
 function unseenOutcome(base: FolderBase, r: Row, given: Given | undefined, out: Added): void {
-  const unseen = rowsOf(`\n${base.unseenRows?.get(r.style) ?? ""}`)[0];
+  const unseen = rowsOf(base.unseenRows?.get(r.style) ?? "")[0];
   const at = { file: STYLES_FILE, line: r.line };
   if (unseen === undefined || given === undefined) {
     out.problems.push(problem(readOnly(out.waits(r.style)), at, r.text, null));
@@ -308,7 +302,7 @@ function addedRows(
   for (const r of now) {
     if (had.some((h) => sameLine(h, r))) continue;
     const at = { file: STYLES_FILE, line: r.line };
-    // A style whose own line went: diffStyles refuses that line.
+    // A style whose own line went: this one stands for it (style-lines.ts).
     const shown = had.some((h) => h.style === r.style)
       ? now.find((n) => n !== r && n.style === r.style)
       : typed.get(r.style);
@@ -341,7 +335,8 @@ export function diffStyles(
   const nowRows = rowsOf(text);
   const spaced = new Map<string, Row>();
   const waits = waitsIn(base, taken);
-  const out: Added = { waits, problems: [], changes: [], formats: [], rides: [] };
+  const notes = [...ownLines(was, text).notes];
+  const out: Added = { waits, problems: [], changes: [], formats: [], rides: [], notes };
   const texts = [...base.blocks.values()]
     .flatMap(({ block }) =>
       "text" in block && (block.scope === "body" || inMargin(block)) ? [block] : [],
@@ -349,9 +344,14 @@ export function diffStyles(
     .sort((a, b) => rank(a) - rank(b));
   const had = rowsOf(was);
   for (const row of had) {
-    const [now, ...others] = linesFor(row, nowRows);
-    if (now?.text === row.text) continue;
-    if (now !== undefined && others.length > 0) {
+    const [now, ...others] = linesFor(row, nowRows, had);
+    if (now === undefined) {
+      const at = takenOutAt(was, text, row.line - 1);
+      out.notes.push({ note: "style_line_back", at, style: row.style });
+      continue;
+    }
+    if (now.text === row.text) continue;
+    if (others.length > 0) {
       for (const r of [now, ...others])
         out.problems.push(
           problem(readOnly(TWO_LOOKS(row.style)), { file: STYLES_FILE, line: r.line }, r.text, null),
@@ -367,18 +367,19 @@ export function diffStyles(
       out.problems.push(res);
       continue;
     }
-    if (now !== undefined) spaced.set(row.style, now);
+    spaced.set(row.style, now);
     if (via === undefined) out.changes.push(res);
     else through(res, via, row.style, out);
   }
   addedRows(base, [had, nowRows], given, out);
   const props = propertiesOutcome(STYLES_FILE, was, text, texts[0]?.anchor);
-  if (props !== null && "c" in props) out.changes.push(props);
+  if (props !== null && "note" in props) out.notes.push(props);
+  else if (props !== null && "c" in props) out.changes.push(props);
   else if (props !== null) out.problems.push(props);
   return {
     changes: out.changes,
     problems: [...out.problems, ...otherLines(was, text, had, nowRows)],
-    notes: ownLines(was, text).notes,
+    notes: out.notes,
     formats: out.formats,
     rides: out.rides,
   };

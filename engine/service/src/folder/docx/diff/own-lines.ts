@@ -2,7 +2,7 @@
 // and the "Set by hand:" line (render/styles.ts). An edit of one asks nothing of the file: it is noted and the line put
 // back, not refused, and it is no edit a close waits for. A table's line the file has none of asks for a look, so it is
 // none of these (other-lines.ts refuses it).
-import type { FolderNote } from "@agentic-office/contracts/folder";
+import type { FolderNote, LineAt } from "@agentic-office/contracts/folder";
 import { HEADING, helpLead } from "../render/styles.ts";
 
 /** The start of the line of words formatted apart from their style. */
@@ -51,6 +51,12 @@ export function placeOf(a: readonly string[], b: readonly string[], k: number): 
   const last = b.length - (b.at(-1) === "" ? 1 : 0);
   return next === undefined ? Math.max(last, 1) : next + 1;
 }
+
+/** Where line `k` of the base's text `was`, which the agent's `now` leaves out, was. */
+export const takenOutAt = (was: string, now: string, k: number): LineAt => ({
+  file: STYLES,
+  line: placeOf(was.split("\n"), now.split("\n"), k),
+});
 
 export interface OwnLines {
   /** The indexes in the agent's text of the lines that are ao's own, edited or not. */

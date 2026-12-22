@@ -11,7 +11,12 @@ import { plural } from "../view/lines.ts";
 import { builtEnd, claimLines, leftOf, listed } from "./claim-lines.ts";
 import type { ChangeLine, Landed, Rewritten, SaveReport, Unchanged, Where } from "./report.ts";
 import { heldParts, heldText, openParts, pagesLines } from "./held.ts";
-import { labelComputedText, OTHER_NOTES, tableCountedText } from "./note-texts.ts";
+import {
+  labelComputedText,
+  OTHER_NOTES,
+  styleLinesBackText,
+  tableCountedText,
+} from "./note-texts.ts";
 import { restoredText } from "./restored.ts";
 import type { ReceiptNote } from "../receipt-notes.ts";
 import { firstUseText, noteText, numberingDirectText } from "../results/notes.ts";
@@ -102,6 +107,16 @@ function restoredLines(notes: readonly FolderNote[]): Line[] {
   );
 }
 
+/** What a note with a text of its own, or of its kind, says of its line. */
+function phraseOf(
+  n: Exclude<FolderNote, { note: "folded" | "marks_given" | "attach_restored" }>,
+): string {
+  if (n.note === "table_counted") return tableCountedText(n.words);
+  if (n.note === "label_computed") return labelComputedText(n.typed, n.now);
+  if (n.note === "style_line_back") return styleLinesBackText([n.style]);
+  return OTHER_NOTES[n.note];
+}
+
 function noteLine(notes: readonly FolderNote[]): Line[] {
   const folded = notes.flatMap((n) => (n.note === "folded" ? [n] : []));
   const count = folded.reduce((s, n) => s + n.count, 0);
@@ -114,9 +129,7 @@ function noteLine(notes: readonly FolderNote[]): Line[] {
         ];
   for (const n of notes)
     if (n.note !== "folded" && n.note !== "marks_given" && n.note !== "attach_restored")
-      phrases.push(
-        `${lineRef(n.at)}: ${n.note === "table_counted" ? tableCountedText(n.words) : n.note === "label_computed" ? labelComputedText(n.typed, n.now) : OTHER_NOTES[n.note]}`,
-      );
+      phrases.push(`${lineRef(n.at)}: ${phraseOf(n)}`);
   return phrases.length === 0 ? [] : [keep(`notes: ${phrases.join("; ")}`)];
 }
 

@@ -373,6 +373,8 @@ export type FolderNote =
         | "own_line_kept"
         /** A table's line of styles.md, edited or taken out: ao's own too, and a table's look goes in the body. */
         | "table_line_kept"
+        /** The file's properties line taken out of styles.md: written again (diff/properties.ts). */
+        | "properties_back"
         /** A link's new words read as a web address other than the one it opens (diff/link-reads.ts). */
         | "link_reads_other"
         /** Words typed over a form's guidance, still in its pale colour as their line writes it (diff/guidance-kept.ts). */
@@ -404,6 +406,8 @@ export type FolderNote =
       readonly words: string;
       readonly marks: readonly Mark[];
     }
+  /** The line of a style lines of the file have, taken out of styles.md: written again (diff/styles.ts). */
+  | { readonly note: "style_line_back"; readonly at: LineAt; readonly style: string }
   /** A table's ⟦table · …⟧ typed with a count its row lines do not give, and the counts they give (diff/table-tag.ts). */
   | { readonly note: "table_counted"; readonly at: LineAt; readonly words: string }
   /**
@@ -525,6 +529,7 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
       "by_hand_kept",
       "own_line_kept",
       "table_line_kept",
+      "properties_back",
       "link_reads_other",
       "guidance_colour",
       "table_replaced",
@@ -555,6 +560,7 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
     count: z.number().int().min(1),
     of: z.number().int().min(1),
   }),
+  z.strictObject({ note: z.literal("style_line_back"), at: LineAtSchema, style: z.string() }),
   z.strictObject({ note: z.literal("table_counted"), at: LineAtSchema, words: z.string() }),
   z.strictObject({
     note: z.literal("label_computed"),

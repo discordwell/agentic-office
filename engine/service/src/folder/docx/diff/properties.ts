@@ -1,7 +1,8 @@
 // styles.md's last line as a save reads it: the file's properties it changed become one set_properties; the
 // document's language, and the languages taken off the styles and runs its also marked item named, another, which a
-// save writes in a batch of its own (plan/cut.ts). Any other change of the line is refused and the file put back.
-import type { FolderChange, FolderProblem } from "@agentic-office/contracts/folder";
+// save writes in a batch of its own (plan/cut.ts). The line taken out is written again, with a note; any other change of
+// it is refused.
+import type { FolderChange, FolderNote, FolderProblem } from "@agentic-office/contracts/folder";
 import {
   LANGUAGE_TAGS,
   type AnchorId,
@@ -11,6 +12,7 @@ import {
 import type { MarkPlace } from "../../../core/constructs/index.ts";
 import { FILE_PROPERTIES, slotsOf } from "../../../core/index.ts";
 import { isPropertiesLine, readProperties, SHOWN_PROPERTIES } from "../render/properties.ts";
+import { takenOutAt } from "./own-lines.ts";
 import { problem, readOnly } from "./problems.ts";
 
 type FormatChange = Extract<FolderChange, { c: "format" }>;
@@ -99,21 +101,22 @@ export function propertiesOutcome(
   was: string,
   now: string,
   anchor: AnchorId | undefined,
-): FormatChange | FolderProblem | null {
+): FormatChange | FolderProblem | FolderNote | null {
   const a = propertiesAt(was);
   const b = propertiesAt(now);
   if (a === null || b?.raw === a.raw) return null;
-  const at = { file, line: (b ?? a).k + 1 };
+  if (b === null) return { note: "properties_back", at: takenOutAt(was, now, a.k) };
+  const at = { file, line: b.k + 1 };
   const before = readProperties(a.raw) ?? {};
-  const after = b === null ? null : readProperties(b.raw);
+  const after = readProperties(b.raw);
   const names = SHOWN_PROPERTIES.filter((n) => n !== "marked" && before[n] !== undefined);
   if (after === null || anchor === undefined || names.some((n) => after[n] === undefined))
-    return problem(readOnly(PROPS_SAID), at, b?.raw ?? null, a.raw);
+    return problem(readOnly(PROPS_SAID), at, b.raw, a.raw);
   const language = newLanguages(before.language, after.language);
-  if (language === null) return problem(readOnly(LANGUAGE_SAID), at, b?.raw ?? null, a.raw);
+  if (language === null) return problem(readOnly(LANGUAGE_SAID), at, b.raw, a.raw);
   const unmark = unmarked(before.marked, after.marked);
   if (unmark === null)
-    return problem(readOnly(markedSaid(before.marked)), at, b?.raw ?? null, a.raw);
+    return problem(readOnly(markedSaid(before.marked)), at, b.raw, a.raw);
   const op: { -readonly [K in keyof SetProperties]: SetProperties[K] } = { op: "set_properties" };
   for (const n of FILE_PROPERTIES) {
     const text = after[n];

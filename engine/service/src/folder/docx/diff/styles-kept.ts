@@ -21,8 +21,8 @@ function placesOf(text: string): (string | null)[] {
   const rows = new Map(rowsOf(text).map((r) => [r.line, r] as const));
   return text.split("\n").map((l, k) => {
     const r = rows.get(k + 1);
-    if (k === 0) return "\u0000head";
     if (r !== undefined) return `${r.key}\u0000${r.style}`;
+    if (k === 0) return "\u0000head";
     return l.trim() === "" ? null : l.replace(/:.*$| · \d+ tables?$/u, "");
   });
 }

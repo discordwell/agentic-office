@@ -9,6 +9,12 @@ export const TABLE_FACE_KEPT =
 export const STYLE_LINES_ONLY =
   "Only a style's line here takes a change. A table's style and look go on its ⟦table⟧ line in the body, as [Table Grid · kept on one page], and words' font, size and colour on their own line, as [words]{<font> N pt}.";
 
+/** The styles whose lines were taken out of styles.md, while lines of the file have them. */
+export const styleLinesBackText = (styles: readonly string[]): string => {
+  const one = styles.length === 1;
+  return `the ${one ? "line" : "lines"} of ${styles.join(", ")}, taken out, ${one ? "is" : "are"} written again, since lines of the file have ${one ? "that style" : "those styles"}: a style's look is changed on its line`;
+};
+
 /** A count typed in a table's ⟦table · …⟧ that its row lines do not give, `words` the count they give. */
 export const tableCountedText = (words: string): string =>
   `the table is ${words}, which ⟦table · …⟧ counts from its row lines: a row is added or deleted by its own line`;
@@ -22,7 +28,12 @@ export const labelComputedText = (typed: string, now: string | null): string =>
 export const OTHER_NOTES: {
   readonly [K in Exclude<
     FolderNote["note"],
-    "folded" | "marks_given" | "attach_restored" | "table_counted" | "label_computed"
+    | "folded"
+    | "marks_given"
+    | "attach_restored"
+    | "table_counted"
+    | "label_computed"
+    | "style_line_back"
   >]: string;
 } = {
   anchor_restored: "the retyped line took its anchor back",
@@ -43,6 +54,8 @@ export const OTHER_NOTES: {
     'the "Set by hand:" line is ao\'s own list of the body\'s words formatted apart from their style, written anew by each save: an edit of it changes nothing, and a word\'s look goes on its body line',
   own_line_kept: "ao's own line, written anew by each save: put back as the file has it now",
   table_line_kept: `${STYLE_LINES_ONLY} The line is ao's own list of the tables, put back as the file has them now`,
+  properties_back:
+    "the file's properties line taken out here is written again as the file has it: to clear a property, empty the words in its quotes",
   link_reads_other:
     "the link's words now read as another web address than the one it opens, written in its ( ), which a save cannot change here: put back words that match it, or tell the person the address to set in Word",
   guidance_colour:
