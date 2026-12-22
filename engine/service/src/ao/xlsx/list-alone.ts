@@ -24,10 +24,13 @@ export interface Alone {
 
 /** The filled cells of a table's columns: their range, and how many they are. */
 function filledOf(s: SheetModel, cols: readonly number[]): { readonly area: Area; readonly count: number } {
-  const cells = s.cells.rowNumbers().flatMap((r) => s.cells.row(r).filter((c) => isFilled(c) && cols.includes(c.at.col)));
-  const rows = cells.map((c) => c.at.row);
-  const area = { top: Math.min(...rows), bottom: Math.max(...rows), left: Math.min(...cols), right: Math.max(...cols) };
-  return { area, count: cells.length };
+  let [top, bottom, count] = [Infinity, 0, 0];
+  for (const r of s.cells.rowNumbers()) {
+    const filled = s.cells.row(r).filter((c) => isFilled(c) && cols.includes(c.at.col)).length;
+    if (filled === 0) continue;
+    [top, bottom, count] = [Math.min(top, r), Math.max(bottom, r), count + filled];
+  }
+  return { area: { top, bottom, left: Math.min(...cols), right: Math.max(...cols) }, count };
 }
 
 /** The sheet with its list alone in print, where an empty column parts it from the rest and that makes it read. */
