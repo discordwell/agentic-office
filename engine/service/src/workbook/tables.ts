@@ -1,5 +1,6 @@
-// A new workbook of plain tables, a sheet each: values with their number formats, a bold header row held in view, the
-// widths the values need, and words that look like numbers kept from being marked as faults. Made of a list in a text
+// A new workbook of plain tables, a sheet each: values with their number formats, a bold header row held in view and
+// printed atop each page, the widths the values need, one page wide in print where that can be read, and words that look
+// like numbers kept from being marked as faults. Made of a list in a text
 // file, or of a table found in another file.
 import { columnLetters, type XfIndex } from "@agentic-office/types";
 import { packFace } from "../core/fit/fonts.ts";
@@ -7,6 +8,7 @@ import { savePackage, type PartEdit } from "../core/opc/index.ts";
 import { MAX_WIDTH, PADDING, textWidth, widthFor } from "../core/regions/widths.ts";
 import { StringTable, StyleWriter, writeCells, type CellChange, type CellContent } from "../core/sheet-write/index.ts";
 import { layoutEdit } from "../core/sheet-write/layout.ts";
+import { printEdits, type PrintAsk } from "../core/sheet-write/print.ts";
 import type { SheetModel } from "../core/sml/index.ts";
 import { sheetNames } from "./names.ts";
 import { model, replaced, withSheets } from "./start.ts";
@@ -72,6 +74,24 @@ function columnOf(sheet: TableSheet, col: number): Column {
   return { width: Math.max(LEAST_WIDTH, widthFor(need + PADDING + AIR)), wraps, right: numbers > words, codes };
 }
 
+/** The width in digits a page takes upright and on its side, A4 or Letter with the margins a new workbook has. */
+const [UPRIGHT, SIDEWAYS] = [90, 130];
+/** Print at less than half its size is not read. */
+const LEAST_SCALE = 0.5;
+
+/** How a table prints: its header atop each page, on its side where it is wider than a page, and one page wide. */
+function printOf(sheet: SheetModel, index: number, table: TableSheet, columns: readonly Column[]): PrintAsk {
+  const width = columns.reduce((n, c) => n + c.width, 0);
+  const row = table.header === null ? null : table.header + 1;
+  const to = {
+    ...sheet.print,
+    landscape: width > UPRIGHT,
+    fitWidth: width * LEAST_SCALE <= SIDEWAYS,
+    titleRows: row === null ? null : { first: row, last: row },
+  };
+  return { sheet, index, to };
+}
+
 /** The rows of a column that follow one another, as ranges: A2:A9 A12. */
 function rangesOf(letters: string, rows: readonly number[]): string[] {
   const out: [number, number][] = [];
@@ -127,11 +147,16 @@ function looksOf(styles: StyleWriter): (format: string | null, look: Look) => Xf
 
 /** The workbook of the tables, a sheet each in their order. */
 export function tableBook(tables: readonly TableSheet[]): Uint8Array {
-  const start = withSheets(sheetNames(tables.map((t) => t.name)));
-  const sheets = model(start).sheets;
+  const bare = withSheets(sheetNames(tables.map((t) => t.name)));
   const columns = tables.map((t) =>
     Array.from({ length: t.rows.reduce((n, r) => Math.max(n, r.length), 1) }, (_, col) => columnOf(t, col)),
   );
+  const plain = model(bare);
+  const start = replaced(bare, printEdits(bare, plain, tables.flatMap((t, k) => {
+    const sheet = plain.sheets[k];
+    return sheet === undefined ? [] : [printOf(sheet, k, t, columns[k] ?? [])];
+  })));
+  const sheets = model(start).sheets;
   const doc = replaced(
     start,
     tables.flatMap((t, k) => {

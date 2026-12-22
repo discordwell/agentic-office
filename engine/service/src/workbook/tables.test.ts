@@ -41,9 +41,22 @@ it("a table's header is bold and held in view, over its numbers at the right, an
   expect([model.styles.xf(xf(2, 1))?.code, model.styles.xf(xf(2, 2))?.code]).toEqual(["@", "#,##0"]);
   expect(xml(1)).toContain('<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>');
   expect(xml(1)).toContain('<ignoredErrors><ignoredError sqref="A2:A3" numberStoredAsText="1"/></ignoredErrors></worksheet>');
+  expect(model.sheets.map(({ print }) => [print.fitWidth, print.landscape, print.titleRows])).toEqual([
+    [true, false, { first: 1, last: 1 }],
+    [true, false, null],
+  ]);
   const widths = [...xml(1).matchAll(/<col [^>]*width="([\d.]+)"/gu)].map((m) => Number(m[1]));
   expect(widths.at(-1)).toBeGreaterThan(25);
   expect(widths.at(-1)).toBeLessThan(40);
   expect(xml(2)).not.toContain("<pane");
   expect(xml(2)).not.toContain("ignoredErrors");
+});
+
+it("a wide table prints on its side one page wide, and one no page's width could show stays at its size", () => {
+  const wide = (columns: number) => ({ name: `Wide ${columns}`, header: 0, rows: [Array.from({ length: columns }, (_, k) => words(`Heading ${k + 1}`))] });
+  const { model } = opened(tableBook([wide(12), wide(60)]));
+  expect(model.sheets.map(({ print }) => [print.fitWidth, print.landscape])).toEqual([
+    [true, true],
+    [false, true],
+  ]);
 });
