@@ -15,7 +15,7 @@ const SHOWN = 6;
 const pt = (points: number): string => `${Math.round(points)} pt`;
 
 /** The tables of `now` with the words `was` did not hold broken; none for a table that is wider than its page. */
-function madeBroken(now: BodyTables, was: () => BodyTables): BrokenTable[] {
+export function madeBroken(now: BodyTables, was: () => BodyTables): BrokenTable[] {
   const narrow = now.broken.filter((t) => !now.wide.some((w) => w.at === t.at));
   if (narrow.length === 0) return [];
   const had = was().broken.flatMap((t) => t.words.map((w) => w.word));
@@ -30,7 +30,7 @@ function madeBroken(now: BodyTables, was: () => BodyTables): BrokenTable[] {
 }
 
 /** What a reader sees, after "its" or "the table's". */
-function seenOf(t: BrokenTable): string {
+export function brokenSeen(t: BrokenTable): string {
   const [w, ...more] = t.words as [BrokenWord, ...BrokenWord[]];
   const rest = Array.from(w.word).slice(Array.from(w.first).length).join("");
   const others = more.slice(0, SHOWN - 1).map((x) => `"${x.word}" in column ${x.column}`);
@@ -55,7 +55,7 @@ export function savedBroken(
     const anchor = tableAnchor(lines, t.at, now.tables);
     const at = anchor === null ? null : lineOf(anchor);
     const name = at === null ? `table ${t.at + 1} of the body` : `${at.file} line ${at.line}: the table`;
-    return `- ${name}'s ${seenOf(t)}: ${wayOf(t)}.`;
+    return `- ${name}'s ${brokenSeen(t)}: ${wayOf(t)}.`;
   });
   return made.length === 0 ? [] : ["Words a narrow column breaks, as saved:", ...made];
 }
@@ -74,11 +74,11 @@ export function brokenLeft(
     return {
       key: `broken ${anchor ?? t.at}`,
       at: at === null ? `table ${t.at + 1} of the body` : `${at.file} line ${at.line}, the table`,
-      seen: `its ${seenOf(t)}`,
+      seen: `its ${brokenSeen(t)}`,
       fix: wayOf(t),
       rank: 2,
       named: true,
-      line: `the table's ${seenOf(t)}: ${wayOf(t)}.`,
+      line: `the table's ${brokenSeen(t)}: ${wayOf(t)}.`,
     };
   });
 }
@@ -88,6 +88,6 @@ export function lookBroken(seed: Uint8Array | null, now: BodyTables, lines: read
   if (seed === null) return [];
   return madeBroken(now, () => wideIn(seed)).map((t) => {
     const anchor = tableAnchor(lines, t.at, now.tables);
-    return `${anchor === null ? `table ${t.at + 1}` : `table {${anchor}}`}: its ${seenOf(t)}: ${wayOf(t)}.`;
+    return `${anchor === null ? `table ${t.at + 1}` : `table {${anchor}}`}: its ${brokenSeen(t)}: ${wayOf(t)}.`;
   });
 }

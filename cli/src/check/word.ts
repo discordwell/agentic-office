@@ -12,6 +12,7 @@ import { errorTextFindings } from "./word-error-text.ts";
 import { wordPages } from "./word-laid.ts";
 import { markFindings } from "./word-marks.ts";
 import { plainContentsFindings } from "./word-plain-contents.ts";
+import { tableFindings } from "./word-tables.ts";
 import { unseenFindings } from "./word-unseen.ts";
 
 /** The finders in files of their own, a line each. */
@@ -22,6 +23,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   markFindings,
   countingFindings,
   plainContentsFindings,
+  tableFindings,
 ];
 
 /** The parts of a Word file's check. `old`: the file as it was, null where none is known. */

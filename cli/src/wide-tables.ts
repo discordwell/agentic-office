@@ -37,7 +37,7 @@ export function wideIn(bytes: Uint8Array | null): BodyTables {
 }
 
 /** The wide tables of `now` that `was` holds none of as wide: one wide before its page changed is as it was. */
-function madeWide(now: readonly WideTable[], was: readonly WideTable[]): Set<WideTable> {
+export function madeWide(now: readonly WideTable[], was: readonly WideTable[]): Set<WideTable> {
   const left = was.map((t) => t.width);
   return new Set(
     now.filter((t) => {
@@ -64,14 +64,14 @@ function wayOf(t: WideTable): string {
 }
 
 /** What a reader sees of a wide table, after the words that name it. */
-function seenOf(t: WideTable): string {
+export function wideSeen(t: WideTable): string {
   const runs =
     t.lost === 0
       ? `it runs ${pt(t.past)} past the right margin`
       : `its last ${t.lost === 1 ? "column runs" : `${t.lost} columns run`} off the page`;
   return `is ${pt(t.width)} wide where the page's text is ${pt(t.fit.room)}, so ${runs}`;
 }
-const noteOf = (t: WideTable): string => `${seenOf(t)}: ${wayOf(t)}.`;
+const noteOf = (t: WideTable): string => `${wideSeen(t)}: ${wayOf(t)}.`;
 
 /** The ⟦table⟧ line's anchor of the body's table `at`, from 0, where the folder shows each table it holds; else null. */
 export function tableAnchor(lines: readonly BodyLine[], at: number, tables: number): string | null {
@@ -97,7 +97,7 @@ export function savedWide(
 }
 
 /** How far past the margin a table whose columns all stand on the page is a fault a person sees: 1 cm. */
-const FAR = 28;
+export const FAR = 28;
 
 /** The tables of `now` that the session left with columns off the page or far past the margin. `seed`: as lookWide. */
 export function wideLeft(
@@ -115,7 +115,7 @@ export function wideLeft(
       {
         key: `wide ${anchor ?? t.at}`,
         at: at === null ? `table ${t.at + 1} of the body` : `${at.file} line ${at.line}, the table`,
-        seen: `it ${seenOf(t)}`,
+        seen: `it ${wideSeen(t)}`,
         fix: wayOf(t),
         rank: t.lost > 0 ? 1 : 3,
         named: true,
