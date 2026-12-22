@@ -12,7 +12,7 @@ import {
   type PrintEstimate,
 } from "@agentic-office/service/core/printing";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
-import { bookLine, chartsWhole, chartWords, nowNamed, printsSmall, repeatWords, smallPrint, withoutCause } from "@agentic-office/service/ao/xlsx";
+import { bookLine, chartsWhole, chartWords, nowNamed, pagesEmpty, printsSmall, repeatWords, smallPrint, withoutCause } from "@agentic-office/service/ao/xlsx";
 import { columnLetters, formatA1 } from "@agentic-office/types";
 import type { ReceiptInput } from "./receipt.ts";
 
@@ -175,7 +175,7 @@ export function pagesChanged(
       ...(told || !changed
         ? []
         : [
-            `${s.name} ${printPagesText(small === "flag" ? withoutCause(now) : now)}; before this save, ${then}`,
+            `${s.name} ${printPagesText(small === "flag" ? withoutCause(now) : now)}${pagesEmpty(x.after, s, now)}; before this save, ${then}`,
           ]),
       ...(once === null ? [] : [once]),
       ...flag,

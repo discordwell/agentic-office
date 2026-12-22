@@ -1,6 +1,6 @@
 // How far a sheet prints: the last column and row with something on them, and the text that runs furthest past its own
 // column over the empty cells after it. A print area the sheet names wins.
-import { MAX_COLS, type CellAt } from "@agentic-office/types";
+import { MAX_COLS, parseA1, type CellAt } from "@agentic-office/types";
 import { shownText } from "../regions/shown.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
 import { columnPoints, holds, textPoints } from "./measure.ts";
@@ -45,18 +45,18 @@ export interface Extent {
   readonly spill: (Run & { readonly within: number; readonly others: readonly Run[] }) | null;
 }
 
-/** The sheet's own print area (_xlnm.Print_Area), when it names one range; Excel prints only that. */
-export function printArea(model: WorkbookModel, sheet: SheetModel): Extent | null {
-  const name = model.names.find((n) => n.builtin === "print_area" && n.scope === sheet.key);
-  const ref = name?.refs.length === 1 ? name.refs[0] : undefined;
-  if (ref === undefined || (ref.kind !== "range" && ref.kind !== "cell")) return null;
-  const { left, right, top, bottom } = ref.range;
+/** The sheet's own print area, when it is one range of cells, not whole rows or columns; Excel prints only that. */
+export function printArea(sheet: SheetModel): Extent | null {
+  const { area } = sheet.print.page;
+  const at = area !== null && /^[A-Z]+\d+(?::[A-Z]+\d+)?$/u.test(area) ? parseA1(area) : null;
+  if (at?.ok !== true) return null;
+  const { left, right, top, bottom } = at.range;
   return { left, right, bare: right, top, bottom, spill: null };
 }
 
 /** The last column and row printed: cells, merges and charts, and text as far as it runs; a print area wins. */
 export function extentOf(model: WorkbookModel, sheet: SheetModel): Extent {
-  const area = printArea(model, sheet);
+  const area = printArea(sheet);
   if (area !== null) return area;
   let right = 1;
   let bottom = 1;

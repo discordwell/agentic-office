@@ -39,6 +39,8 @@ export interface PrintEstimate {
   readonly rowsDown: readonly { readonly first: number; readonly last: number }[];
   /** The rows of each page down as Excel for Mac lays them, and as programs whose columns print narrower do. */
   readonly laidDown: readonly PrintEstimate["rowsDown"][];
+  /** The rows of each page down at their whole heights, as LibreOffice prints them: no program puts fewer on a page. */
+  readonly wholeDown: PrintEstimate["rowsDown"];
   /** Rows on the last page down, and the last row printed. */
   readonly lastRows: number;
   readonly bottom: number;
@@ -139,13 +141,13 @@ function acrossOf(
 type Rows = readonly [number, number];
 
 /**
- * The rows of each page down: rows at their heights, title rows again atop every later page, and atop the first where
- * a print area starts below them.
+ * The rows of each page down: rows at `share` of their heights, title rows again atop every later page, and atop the
+ * first where a print area starts below them.
  */
-function downOf(sheet: SheetModel, [top, bottom]: Rows, room: number, scale: number): Span[] {
+function downOf(sheet: SheetModel, [top, bottom]: Rows, room: number, scale: number, share = ROW_SHARE): Span[] {
   const height = (r: number): number => {
     const row = sheet.rows.get(r);
-    return row?.hidden === true ? 0 : ((row?.size ?? ROW_PT) * ROW_SHARE * scale) / 100;
+    return row?.hidden === true ? 0 : ((row?.size ?? ROW_PT) * share * scale) / 100;
   };
   const t = sheet.print.titleRows;
   let titles = 0;
@@ -298,6 +300,7 @@ export function printEstimate(model: WorkbookModel, sheet: SheetModel): PrintEst
     ...(taller ? { mac: { scale: wide.scale, down: macDown.length } } : {}),
     rowsDown,
     laidDown: [macDown, narrowDown],
+    wholeDown: downOf(sheet, rows, room.h, scale, 1),
     lastRows,
     bottom: ext.bottom,
     blank,

@@ -12,4 +12,5 @@ export { pageChanges, pageRead, pageSaid, pagesRead } from "./page-words.ts";
 export { printPagesOf } from "./pages.ts";
 export { paperNamed } from "./papers.ts";
 export { acrossText, linesWithin, splitOf, splitText, wrapText, type Split } from "./split.ts";
+export { filledPages, type Filled } from "./filled.ts";
 export { drawsRows, emptyPages, type Band, type EmptyPages } from "./empty.ts";

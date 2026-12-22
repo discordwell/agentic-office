@@ -98,7 +98,7 @@ function under(model: WorkbookModel, s: SheetModel, ns: ReadonlySet<number>, las
 
 /** The sheet with each chart that a page would cut, and with `widest` each that widens its one page, where it prints whole. */
 export function chartsWhole(model: WorkbookModel, s: SheetModel, widest = true): SheetModel {
-  if (s.charts.length === 0 || printArea(model, s) !== null) return s;
+  if (s.charts.length === 0 || printArea(s) !== null) return s;
   const e = printEstimate(model, s);
   const past = widest ? chartsPast(model, s) : [];
   const cut = (x: PrintEstimate): Placed[] => x.charts.filter((c) => c.pages.length > 1 || endsIn(x, c.at).length > 0);

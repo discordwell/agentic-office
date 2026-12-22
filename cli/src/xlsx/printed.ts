@@ -1,12 +1,13 @@
 // What a workbook's look says of a sheet's printed pages: pages that hold no value, only formats, a table's empty rows
 // or formulas that show nothing, and a sheet of more than twenty pages, a working sheet's or a whole table's length
 // rather than a report's. Each note names the sheet and its pages and gives the lines of the folder that fix it: the
-// rows or columns that print those pages deleted in its sheet file, which ends a table there at its used rows, and the
-// sheet hidden in book.md where it is a working sheet. The folder has no line that sets a print area. Pages with no
-// value or formula on them are not drawn, as LibreOffice leaves them out, and the note says so; a look at one range
-// says it of that range's pages.
+// rows or columns that print those pages deleted in its sheet file, which ends a table there at its used rows, the
+// sheet hidden in book.md where it is a working sheet, and where rows are still to come, the print area on its line
+// there that ends at the last page with a value. Pages with no value or formula on them are not drawn, as LibreOffice
+// leaves them out, and the note says so; a look at one range says it of that range's pages.
 import { emptyPages, printPagesOf, type EmptyPages } from "@agentic-office/service/core/printing";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
+import { filledLines } from "@agentic-office/service/ao/xlsx";
 import { columnLetters } from "@agentic-office/types";
 import { spans } from "../limit.ts";
 import { sheetPath } from "./layout.ts";
@@ -98,6 +99,7 @@ export function printedNote(model: WorkbookModel, sheet: SheetModel, whole: bool
   const fixes = [
     ...spilled(model, sheet, e),
     ...cut,
+    ...filledLines(model, sheet, "if rows are still to come"),
     "if it is a working sheet, ` · hidden` on its line in book.md keeps it from print",
     ...(many ? ["else move the cells a reader does not need to a hidden sheet of their own"] : []),
   ];

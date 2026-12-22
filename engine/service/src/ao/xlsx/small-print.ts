@@ -8,7 +8,7 @@
 // pages down it is fitted to set its size, those come first: the page turned, else as many pages down as it takes.
 import { FAINT, type PrintPages } from "@agentic-office/contracts";
 import { columnLetters, formatA1, type CellAt, type XfIndex } from "@agentic-office/types";
-import { columnPoints, pageSaid, printEstimate, splitOf, textPoints, type PrintEstimate } from "../../core/printing/index.ts";
+import { columnPoints, filledPages, pageSaid, printEstimate, splitOf, textPoints, type PrintEstimate } from "../../core/printing/index.ts";
 import { isFilled } from "../../core/regions/index.ts";
 import { shownText } from "../../core/regions/shown.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
@@ -195,6 +195,9 @@ function widthCause(model: WorkbookModel, s: SheetModel, e: PrintEstimate): stri
     : `${causeOf(cells, printEstimate(model, cells))}, and ${some} add${one} to it`;
 }
 
+/** Its print area's words, "prints only A1:F40". */
+const areaOf = (s: SheetModel): string => pageSaid(s.print.page).get("area") ?? "";
+
 /** The words that take the set-up of `s` in book.md to that of `to`, on the sheet's line. */
 export function bookLine(s: SheetModel, to: SheetModel): string[] {
   const [was, now] = [s.print, to.print];
@@ -204,10 +207,12 @@ export function bookLine(s: SheetModel, to: SheetModel): string[] {
     ...(now.fitWidth && !was.fitWidth ? ["one page wide"] : []),
     ...(now.landscape && !was.landscape ? ["landscape"] : []),
     ...(now.page.tall === 1 && was.page.tall === null ? ["one page tall"] : []),
+    ...(now.page.area === was.page.area ? [] : [areaOf(to)]),
   ];
   const off = [
     ...(was.fitWidth && !now.fitWidth ? ["one page wide"] : []),
     ...(was.page.tall !== null && now.page.tall === null ? [pageSaid(was.page).get("tall") ?? ""] : []),
+    ...(now.page.area === was.page.area || was.page.area === null ? [] : [areaOf(s)]),
   ];
   const written = (xs: readonly string[]): string => `\` · ${xs.join(" · ")}\``;
   if (words.length === 0) return off.length === 0 ? [] : [`${written(off)} taken off its line in book.md`];
@@ -263,6 +268,16 @@ function tallWayOut(model: WorkbookModel, s: SheetModel, e: PrintEstimate): stri
   if (t.scale >= FAINT)
     return `${cause}; with \` · landscape\` ${s.print.landscape ? "taken off" : "added to"} its line in book.md${chartsToo(s, whole)}, it prints at about ${t.scale}%`;
   const free = { ...s, print: { ...s.print, page: { ...s.print.page, tall: null } } };
+  const filled = filledPages(model, free);
+  if (filled !== null) {
+    const { area, pages, rows } = filled;
+    const bottom = pages.first - 1 <= (s.print.page.tall ?? 1) ? area.bottom : rows.first - 1;
+    const page = { ...s.print.page, area: formatA1({ ...area, bottom }, null) };
+    const only = { ...s, print: { ...s.print, page } };
+    const { scale } = printEstimate(model, only);
+    if (scale >= FAINT)
+      return `${cause}, and rows ${rows.first} to ${rows.last} hold no value yet; with ${bookLine(s, only).join("")}, it prints at about ${scale}%`;
+  }
   const small = printsSmall(model, free) === "flag";
   const to = small ? free : chartsWhole(model, free);
   const f = printEstimate(model, to);
