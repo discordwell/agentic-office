@@ -14,6 +14,7 @@ const MARKS: ReadonlyMap<string, Mark> = new Map([
   ["italic", "i"],
   ["underlined", "u"],
 ]);
+export const MARK_WORDS: readonly string[] = [...MARKS.keys()];
 /** A word of a [ ] that marks all the words after it, bold, italic or underlined, unless a style has it for its name. */
 export const isMarkWord = (w: string): boolean => MARKS.has(w);
 
@@ -22,19 +23,10 @@ export type Styled = ReadonlySet<string>;
 /** Those a file's text, as ao wrote it, shows: it writes no other of them in a [ ]. */
 export const styledIn = (was: string): Styled =>
   new Set(
-    [...MARKS.keys()].filter((w) =>
+    MARK_WORDS.filter((w) =>
       new RegExp(`(?:^|[|}¶] )\\[(?:[^\\]\\n]* · )?${w}(?: · [^\\]\\n]*)?\\]`, "mu").test(was),
     ),
   );
-
-/** A face's word with bold, italic or underlined beside it, as "Georgia 21 pt bold", parted; any other word whole. */
-export function markedFace(word: string): string[] {
-  const all = word.split(" ");
-  const marks = all.filter(isMarkWord);
-  const face = all.filter((w) => !isMarkWord(w)).join(" ");
-  if (marks.length === 0 || (face !== "" && !isFaceWord(face))) return [word];
-  return face === "" ? marks : [face, ...marks];
-}
 
 export interface WordLook {
   readonly look: RunLook;

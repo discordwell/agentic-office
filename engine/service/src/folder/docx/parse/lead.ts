@@ -1,9 +1,10 @@
 // The [ ] a line, or a cell's paragraph, starts with: its look words and its style tag.
-import { bracketEnd, isFaceWord, isParaLookWord } from "@agentic-office/contracts/marks";
+import { bracketEnd, isFaceWord, isParaLookWord, runTogether, tableWidthOf } from "@agentic-office/contracts/marks";
 import { atCommas } from "../diff/commas.ts";
+import { mayBeFont } from "../diff/style-face.ts";
 import { spacingWord } from "../diff/styles.ts";
 import { isTableLook } from "./table-words.ts";
-import { isMarkWord, markedFace } from "./word-look.ts";
+import { isMarkWord, MARK_WORDS } from "./word-look.ts";
 
 const LINE = /^\[([^\]^][^\]]*)\](?= |$)/u;
 const CELL = /^\[([^\]]+)\](?: |$)/u;
@@ -20,19 +21,49 @@ export const lineLead = (text: string): RegExpExecArray | null => unlessSpan(LIN
 /** A cell paragraph's leading [ ], its words in group 1, with the space after it. */
 export const cellLead = (text: string): RegExpExecArray | null => unlessSpan(CELL.exec(text));
 
+const OWN = [...MARK_WORDS, "size", "centered", "justified", "left-aligned", "right-aligned"].join("|");
+/** A font's name with a look word in it, "bold" of "bold 14 pt" and "Georgia bold" of "Georgia bold 14 pt", is no font's. */
+const MIXED = new RegExp(`(?:^|\\s)(?:${OWN})(?=\\s)`, "u");
 const isLook = (w: string): boolean =>
-  isParaLookWord(w) || spacingWord(w, {}) || markedFace(w).every((p) => isFaceWord(p) || isMarkWord(p));
+  isMarkWord(w) || isParaLookWord(w) || spacingWord(w, {}) || (isFaceWord(w) && !MIXED.test(w));
+
+const MARKED = new RegExp(`^(\\S.*?)((?: (?:${MARK_WORDS.join("|")}|size))+) (\\d+(?:\\.\\d+)?)(?: pt)?$`, "u");
+const SIZE = /^(?:(?:font|text) )?size (\d+(?:\.\d+)?)(?: ?pt)?$/u;
+/** A colour alone, a figure among its six signs, so no word of six letters is one. */
+const HEX = /^#?(?=[0-9A-F]*\d)([0-9A-F]{6})$/iu;
+/** The look words a part of a [ ] says: itself, or as the folder writes "size 14", "1F4E79" and "Georgia bold size 14". */
+function lookSaid(part: string): readonly string[] | null {
+  if (isLook(part)) return [part];
+  const size = SIZE.exec(part)?.[1];
+  if (size !== undefined) return [`${size} pt`];
+  const ink = HEX.exec(part)?.[1];
+  if (ink !== undefined) return [`colour ${ink.toUpperCase()}`];
+  const [, font = "", marks = "", points = ""] = MARKED.exec(part) ?? [];
+  const face = `${font} ${points} pt`;
+  return !mayBeFont(font) || MIXED.test(face) || !isFaceWord(face) ? null : [face, ...marksIn(marks)];
+}
+const marksIn = (words: string): string[] =>
+  MARK_WORDS.filter((m) => ` ${words} `.includes(` ${m} `));
 
 /**
- * The words of a line's or a cell paragraph's [ ], parted by " · ", or by commas where each is a look word, as in
- * [12 pt before, 3 pt after]; a style's name may hold a comma, so any other word with one is a word whole. A face with
- * bold or italic beside it, [Georgia 21 pt bold], is a word for each.
+ * The words of a line's or a cell paragraph's [ ], parted by " · ", or by commas or spaces alone where each is a look word,
+ * as in [12 pt before, 3 pt after] and [centered bold 14 pt]; a style's name may hold a comma or a space, so any other
+ * word with one is a word whole.
  */
 export const leadWords = (words: string): string[] =>
-  words.split(" · ").flatMap((w) => atCommas(w, isLook).flatMap(markedFace));
+  words
+    .split(" · ")
+    .flatMap((w) => atCommas(w, isLook))
+    .flatMap((w) => (isLook(w) ? [w] : (runTogether(w, lookSaid) ?? [w])));
+const isTableWord = (w: string): boolean => isTableLook(w) || tableWidthOf(w) !== null;
 /** The words of a table line's [ ], parted so; its widths hold commas of their own. */
 export const tableWords = (words: string): string[] =>
-  words.split(" · ").flatMap((w) => atCommas(w, isTableLook));
+  words
+    .split(" · ")
+    .flatMap((w) => atCommas(w, isTableWord))
+    .flatMap((w) =>
+      isTableWord(w) ? [w] : (runTogether(w, (x) => (isTableWord(x) ? [x] : null)) ?? [w]),
+    );
 
 /**
  * A style's name refused that is a style and look words typed with commas between, as "Subtitle, 12 pt after": the

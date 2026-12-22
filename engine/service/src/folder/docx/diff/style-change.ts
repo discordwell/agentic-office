@@ -16,7 +16,8 @@ function fontsChange(was: Row, now: Row, op: Partial<Op>): boolean {
   const all = now.face?.font ?? null;
   if (Object.keys(was.fonts).length + Object.keys(now.fonts).length === 0) {
     if (all !== null && all !== was.face?.font) op.font = all;
-    return all !== null || (was.face?.font ?? null) === null;
+    // A size or a mark typed with no font keeps the one the style has, as a style has one.
+    return all !== null || now.face !== null || (was.face?.font ?? null) === null;
   }
   if (SCRIPTS.some((s) => was.fonts[s] !== undefined && fontFor(now, s) === undefined)) return false;
   const turned = SCRIPTS.filter((s) => fontFor(now, s) !== undefined && fontFor(now, s) !== fontFor(was, s));

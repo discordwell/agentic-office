@@ -31,10 +31,25 @@ export function faceOf(item: string): Face | null {
   return { font: m[1] ?? null, size: Number(m[2]), marks: marksIn(m[3] ?? "") };
 }
 
-/** Two items of a line that write one face between them, a font alone and a size, as that face; null for any others. */
-export function bothOf(a: Face, b: Face | null): Face | null {
-  if (b === null || (a.font === null) === (b.font === null) || (a.size === null) === (b.size === null)) return null;
-  return { font: a.font ?? b.font, size: a.size ?? b.size, marks: [...new Set([...a.marks, ...b.marks])] };
+const MARK_ALONE = /^(?:bold|italic|underlined|struck through|superscript|subscript)$/u;
+/** The face an item writes, a mark alone, "bold", one with no font and no size; null for an item that writes none. */
+export const facePart = (item: string): Face | null =>
+  MARK_ALONE.test(item) ? { font: null, size: null, marks: marksIn(item) } : faceOf(item);
+
+/** The face `a` and a later part of its line write together, the later size on it; null where each names a font. */
+export function bothOf(a: Face, b: Face): Face | null {
+  if (a.font !== null && b.font !== null) return null;
+  return { font: a.font ?? b.font, size: b.size ?? a.size, marks: [...new Set([...a.marks, ...b.marks])] };
+}
+
+const MARKED = /^(\S.*?)((?: (?:bold|italic|underlined|size))+) (\d+(?:\.\d+)?)(?: ?pt)?$/u;
+/** A name that a font may have before a mark or a size typed after it: no style's, "Heading 2 bold 14". */
+export const mayBeFont = (name: string): boolean =>
+  /^(?!(?:Heading|Title|Subtitle|Normal|Quote|List|Body|Caption|Table|TOC)\b)[\p{Lu}\p{Lo}][^\p{N}]*$/u.test(name);
+/** The face of "Georgia bold 20 pt" or "Georgia size 20 bold" as a line writes one, "Georgia 20 bold"; null for any other words. */
+export function markedFace(words: string): string | null {
+  const [, font = "", marks = "", size = ""] = MARKED.exec(words) ?? [];
+  return !mayBeFont(font) ? null : `${font} ${size}${marks.replaceAll(" size", "")}`;
 }
 
 /** One script's typeface as a line names it, with the size and the marks written after it; null for any other item. */

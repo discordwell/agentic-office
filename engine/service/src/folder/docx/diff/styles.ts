@@ -14,13 +14,13 @@ import type {
 import { isLangWord, type Script } from "@agentic-office/contracts/marks";
 import type { AnchorId, ParagraphBorder, SetParagraph } from "@agentic-office/types";
 import { inMargin } from "../render/styles.ts";
-import { atCommas } from "./commas.ts";
 import { BORDER_WORDS, NOT_KEPT } from "../render/look-words.ts";
 import { otherLines } from "./other-lines.ts";
 import { ownLines, takenOutAt } from "./own-lines.ts";
 import { problem, readOnly } from "./problems.ts";
 import { propertiesOutcome } from "./properties.ts";
-import { bothOf, FACE, faceOf, scriptFace, type Face } from "./style-face.ts";
+import { scriptFace, type Face } from "./style-face.ts";
+import { faceIn, itemsOf } from "./style-items.ts";
 import { againstUnsized, changeOf, faceChange, langSlip } from "./style-change.ts";
 import { linesFor, lookKey, lookOnly, sameLine, sameWords, TWO_LOOKS } from "./style-lines.ts";
 import { NO_PARAGRAPH, noSuchStyle, otherMargin, overUnseen } from "./style-waits.ts";
@@ -73,11 +73,11 @@ export const ALIGNS: Readonly<Record<string, Spacing["align"]>> = {
   justified: "justify",
 };
 export const ROW: RegExp = /^(no marker|#{1,9}|-|\[[^\]]+\])\s+(.*)$/u;
-const INK = /^colour ([0-9A-Fa-f]{6})$/u;
+export const INK: RegExp = /^colour ([0-9A-Fa-f]{6})$/u;
 /** The items of a list's line that are no look: its bullet or number. */
 export const LIST_ITEM: RegExp = /^(list|numbered)( ⟨.*⟩)?$/u;
 
-const COUNT = /^\d+ lines?$/u;
+export const COUNT: RegExp = /^\d+ lines?$/u;
 
 /** What a line says of a style's paragraphs by leaving a word out. */
 const PLAIN: Spacing = {
@@ -140,24 +140,14 @@ export function spacingWord(item: string, s: Written): boolean {
   return line !== null || kept || align !== undefined;
 }
 
-const itemWord = (i: string): boolean =>
-  [COUNT, INK, FACE, LIST_ITEM].some((form) => form.test(i)) ||
-  faceOf(i) !== null ||
-  isLangWord(i) ||
-  scriptFace(i) !== null ||
-  spacingWord(i, {});
-/** The items of a style's line, parted by " · ", or by commas where each is one, "Georgia 26, 6 pt after". */
-const itemsOf = (words: string): string[] =>
-  words.split(" · ").flatMap((w) => atCommas(w, itemWord));
-
 /** The style lines of styles.md: its heading, the table lines and "Set by hand" are no style's. */
 export function rowsOf(text: string): Row[] {
   return text.split("\n").flatMap((raw, k) => {
     const m = ROW.exec(raw.trimEnd());
     if (m === null) return [];
     const key = m[1] ?? "";
-    const items = itemsOf(m[2] ?? "").filter((i) => !COUNT.test(i));
     const tagged = key.startsWith("[");
+    const items = itemsOf(m[2] ?? "", !tagged).filter((i) => !COUNT.test(i));
     const style = tagged ? key.slice(1, -1) : (items.shift() ?? "");
     const said: Written = {};
     const langs = items.filter(isLangWord).map((i) => i.slice("lang ".length));
@@ -166,13 +156,11 @@ export function rowsOf(text: string): Row[] {
     const left = words.filter((i) => scriptFace(i) === null);
     const ink = left.find((i) => INK.test(i));
     const at = left.findIndex((i) => i !== ink && !LIST_ITEM.test(i));
-    const own = at < 0 ? null : faceOf(left[at] ?? "");
     const sized = scripts.find((f) => f.size !== null);
-    const mates = left.map((i, j) => (own === null || j === at ? null : bothOf(own, faceOf(i))));
-    const mate = mates.findIndex((f) => f !== null);
-    const face = mates[mate] ?? own ?? (sized === undefined ? null : { font: null, size: sized.size, marks: sized.marks });
+    const [own, used] = faceIn(left, at, ink);
+    const face = own ?? (sized === undefined ? null : { font: null, size: sized.size, marks: sized.marks });
     const fonts: ScriptFaces = Object.fromEntries(scripts.map((f) => [f.script, f.font]));
-    const rest = left.filter((i, j) => i !== ink && (own === null || (j !== at && j !== mate))).join(" · ");
+    const rest = left.filter((i, j) => i !== ink && !used.includes(j)).join(" · ");
     const color = ink === undefined ? null : (INK.exec(ink)?.[1] ?? "").toUpperCase();
     return [{ key, style, spacing: { ...PLAIN, ...said }, said, face, fonts, ink: color, langs, rest, line: k + 1, text: raw }];
   });

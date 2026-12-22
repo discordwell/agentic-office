@@ -40,17 +40,12 @@ export function lookOnly(was: Row, now: Row): string {
   const had = was.rest.split(" · ");
   const words = now.rest.split(" · ").filter((w) => w !== "" && !had.includes(w));
   const quoted = words.map((w) => `"${w}"`).join(", ");
-  const font = was.face?.font ?? null;
-  const fontless =
-    font === null || now.face === null || now.face.font !== null
-      ? ""
-      : `its size goes with its font, as ${font} ${now.face.size}. `;
   const gone = SCRIPTS.filter((s) => was.fonts[s] !== undefined && now.fonts[s] === undefined);
   const scripts = gone.map((s) => `"${scriptFont(s, was.fonts[s])}"`).join(" and ");
   const named =
     words.length === 0 && scripts !== "" && (now.face?.font ?? null) === null
       ? `${scripts} is left out: write the font those letters take. `
-      : words.length === 0 ? fontless : `${quoted} ${words.length === 1 ? "is" : "are"} not written. `;
+      : words.length === 0 ? "" : `${quoted} ${words.length === 1 ? "is" : "are"} not written. `;
   return `${named}${SAID}`;
 }
 
