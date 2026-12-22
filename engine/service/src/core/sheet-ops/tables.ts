@@ -38,6 +38,8 @@ type Failed = { readonly reason: RefusalReason; readonly index: number };
 
 const STYLE = /^TableStyle(Light|Medium|Dark)\d{1,2}$/u;
 const NAME = /^[A-Za-z_\\][A-Za-z0-9_.]{0,254}$/u;
+/** A name Excel reads as a cell, Q1, R1C1, R or C, or as a value: a table so called is one it repairs. */
+const CELL = /^(?:[A-Z]{1,3}\d+|R\d*(?:C\d*)?|C|TRUE|FALSE)$/iu;
 const bad = (index: number, path: string, problem: string, expected: string): Failed => ({
   reason: { code: "invalid_input", issues: [{ path, problem, expected, didYouMean: null }] },
   index,
@@ -193,7 +195,9 @@ function tableOf(
   if (typeof columns === "string")
     return bad(item.index, path, `${what}: ${columns}`, "a header row of distinct names");
   const name = item.table.name ?? freeName(made.names);
-  if (!NAME.test(name) || /^[A-Za-z]{1,3}\d+$/u.test(name) || made.names.has(name.toLowerCase()))
+  if (CELL.test(name))
+    return bad(item.index, `${path}.name`, `"${name}" reads as a cell or a value in a formula, and no table is called so`, `a name like ${name}_table`);
+  if (!NAME.test(name) || made.names.has(name.toLowerCase()))
     return bad(
       item.index,
       `${path}.name`,
