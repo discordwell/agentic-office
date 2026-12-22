@@ -69,6 +69,7 @@ function lookOrSlideNamed(op: Extract<DeckOp, StyleOp | SlideOp>): Named[] {
     case "duplicate_slide":
     case "move_slide":
     case "delete_slide":
+    case "set_background":
     case "hide_slide":
     case "unhide_slide":
     case "apply_layout":

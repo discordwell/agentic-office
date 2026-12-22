@@ -91,7 +91,7 @@ export const unknownParts = (file: string, parts: readonly string[], hiding: Hid
     at: { file, line: 1 },
     why: /^transition\b/u.test(x)
       ? `${q(x)} is shown only: a save keeps a slide's transition as the file has it`
-      : x === HIDES_MASTER ? hidesWhy(hiding) : `${q(x)} is nothing a slide's first line sets: it takes \`layout "…"\`, \`section "…"\` and \`hidden\`, and the slide's other words go on the lines under it`,
+      : x === HIDES_MASTER ? hidesWhy(hiding) : `${q(x)} is nothing a slide's first line sets: it takes \`layout "…"\`, \`section "…"\`, \`background …\` and \`hidden\`, and the slide's other words go on the lines under it`,
   }));
 
 /** What a slide's head line says that no save sets from there: its number, and a part no form reads. */

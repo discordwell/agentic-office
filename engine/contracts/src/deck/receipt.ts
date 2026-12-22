@@ -242,6 +242,7 @@ const DECK_ASKED_KINDS = [
   "duplicate_slide",
   "move_slide",
   "delete_slide",
+  "set_background",
   "hide_slide",
   "unhide_slide",
   "apply_layout",

@@ -405,6 +405,18 @@ const SlideOpSchemas = [
     expect: z.string(),
   }),
   z.strictObject({
+    op: z.literal("set_background"),
+    slide: AnchorIdSchema,
+    expect: z.string(),
+    ground: z.nullable(
+      z.union([
+        z.strictObject({ color: z.string() }),
+        z.strictObject({ image: FileIdSchema }),
+        z.strictObject({ media: z.string() }),
+      ]),
+    ),
+  }),
+  z.strictObject({
     op: z.literal("section_start"),
     name: z.string().min(1),
     slide: AnchorIdSchema,

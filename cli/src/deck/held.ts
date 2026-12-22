@@ -12,12 +12,14 @@ import {
   allPieces,
   FOOTER_KEY,
   footerSaid,
+  headOf,
   NUMBERS_KEY,
   parseSlide,
   rowsOf,
   SIZE_KEY,
   sizeOf,
   unnumbered,
+  type HeadNode,
   type InchBox,
   type ParaNode,
   type PieceNode,
@@ -30,6 +32,7 @@ import { isMasterOp } from "./diff-master.ts";
 import { themesOf } from "./diff-theme.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
 import { cardsOf } from "./group-cards.ts";
+import { groundHeld } from "./ground.ts";
 import { factSet, type FactSet } from "./held-fact.ts";
 import { masterUnheld } from "./held-master.ts";
 import { chartLookUnheld, formatUnheld, isChartLook } from "./held-look.ts";
@@ -516,6 +519,13 @@ function madeHeld(
 const masterAnchors = (b: DeckBase): ReadonlySet<string> =>
   new Set(b.masters.pieces.flatMap(([, own]) => own));
 
+/** The first line of a slide's file as the file on disk lays it out. */
+function headAt(r: ReadBack, anchor: string | null): HeadNode | null {
+  const slide = r.disk.base.slides.find((x) => x.anchor === anchor);
+  const text = slide === undefined ? undefined : r.disk.files.get(slide.file)?.text;
+  return text === undefined ? null : headOf(text.split("\n", 1)[0] ?? "");
+}
+
 function heldOne(
   r: ReadBack,
   c: Change,
@@ -529,6 +539,7 @@ function heldOne(
   }
   if (isDeletion(c)) return goneHeld(r, c);
   const made = r.made.get(c.at.file);
+  if (c.tool === "deck.slides" && "background" in c.op) return groundHeld(c.op.ground, headAt(r, made ?? c.slide));
   if (made !== undefined) return madeHeld(r, c, made, old, copies.has(c.at.file));
   if (c.tool === "deck.slides" && "move" in c.op) return movedHeld(r, c);
   // A deleted ⚑ line's change names the base's line, where the agent's file holds another unit.

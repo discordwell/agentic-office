@@ -8,6 +8,7 @@ import { iconPath, resolveIcon } from "@agentic-office/service/core/icons";
 import { presetNamed } from "@agentic-office/service/core/pieces";
 import type { Noted } from "./change.ts";
 import { knownOf, type DeckBase } from "./folder.ts";
+import { groundRead } from "./ground.ts";
 
 /** The words that name a piece of a kind where its line gives a box; with none they are words of the slide. */
 const KINDS: ReadonlyMap<string, string> = new Map(
@@ -140,7 +141,7 @@ export function peopleLines(
     const places = base.layouts[(head.startsWith("#") ? headOf(head).layout : null) ?? ""] ?? [];
     const { lines, groups } = ungrouped(all.map((l) => (/^```\w*\s*$/u.test(l) ? "" : l)), known);
     noted.push(...groups.map((k) => ({ at: { file, line: k + 1 }, note: UNGROUPED })));
-    const now = withDrawings(lines).map((l) => {
+    const now = withDrawings(groundRead(lines, headOf(base.files[file]?.split("\n", 1)[0] ?? "").background)).map((l) => {
       const [, name, rest = ""] = /^(?:\{([a-z0-9]+)\} )?([A-Za-z!].*)$/u.exec(l) ?? [];
       if (rest === "" || (name !== undefined && anchors?.has(name) !== false)) return l;
       return `${name === undefined ? "" : `{${name}} `}${lineOf(rest, places)}`;

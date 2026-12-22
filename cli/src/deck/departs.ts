@@ -35,12 +35,14 @@ import { backsOf } from "./backs.ts";
 import { q } from "./change.ts";
 import { asAtOpen, hairOver, hairRoom, lettersInside, ontoNothing, overNow, pastFact, type OversAtOpen } from "./onto-nothing.ts";
 import { filledOf } from "./bands.ts";
+import { coloursSuited } from "./colour-suits.ts";
 import { colorFacts, groundsOf, nameOf, type BehindCtx, type WordsOn } from "./behind.ts";
 import { drawnFacts, inkSeen, slideFit } from "./drawn.ts";
 import { faintCells } from "./faint-cells.ts";
 import { faintMarks } from "./faint-marks.ts";
 import { faintOn, type Faint } from "./faint.ts";
 import { brokenIn } from "./broken-words.ts";
+import { groundSaid } from "./ground.ts";
 import { loneOf, type Before } from "./lone-words.ts";
 import type { LaidWith } from "./folder.ts";
 import { groundsShown } from "./grounds-shown.ts";
@@ -356,13 +358,15 @@ export function withDepartures(
     const backs = backsOf(v, was, x.header.places);
     const past = still.has(v) ? pastFact(v.fit) : null;
     const arrow = m === undefined ? undefined : arrows.get(m);
+    const suited = coloursSuited(v, m === undefined ? undefined : colors.get(m));
     return {
       ...v,
+      units: suited.units,
       ...(arrow?.label == null ? {} : { label: arrow.label }),
       // Its fit is what the folder prints as the overflow's ⚑ (render.ts): a quiet one prints none, its line how far.
       // Words drawn broken do not fit, however little height they take.
       ...(quiet(v) || (v.fit?.status === "fits" && lone?.some((l) => brokenIn(l) !== null) === true) ? { fit: null } : {}),
-      flags: v.flags.filter((f) => (!quiet(v) || !OVERFLOWS.has(f.flag)) && seen(v, f)),
+      flags: suited.flags.filter((f) => (!quiet(v) || !OVERFLOWS.has(f.flag)) && seen(v, f)),
       facts: [
         ...(past === null ? [] : [past]),
         // A connector's turn is part of how it goes from end to end.
@@ -389,10 +393,11 @@ export function withDepartures(
   );
   // A slide's own ⚑ lines are ao's too.
   const untitled = new Set([...titleless(deck.model)].map((i) => x.slides[i]?.anchor));
-  const slides = x.slides.map((s) => ({
+  const slides = x.slides.map((s, i) => ({
     ...s,
     pieces: s.pieces.map(grown),
     ...(untitled.has(s.anchor) ? { slideFlags: [NO_TITLE] } : {}),
+    background: groundSaid(behind, deck.model.slides[i], colorsOf(deck.model, i)),
     places: x.header.places,
   }));
   const overs = new Map(over.map((v) => [v.anchor, overNow(v, still.has(v))] as const));

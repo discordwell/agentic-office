@@ -31,6 +31,7 @@ import { waitingElsewhere, type Staying } from "./replaces.ts";
 import { flagsShown, headFlags, headWhys, hidingIn } from "./line-says.ts";
 import { landings, sectionOps, splitOf, type Placed } from "./sections.ts";
 import { elsewhere, homesOf } from "./elsewhere.ts";
+import { groundChange, mediaIn } from "./ground.ts";
 import { shapeLooks } from "./shape-looks.ts";
 import { lookChange } from "./starter-look.ts";
 import { standsAfter } from "./stands-after.ts";
@@ -109,6 +110,16 @@ function hides(now: readonly Now[], wasOf: WasOf): Change[] {
         s.anchor,
       ),
     ];
+  });
+}
+
+function grounds(base: DeckBase, now: readonly Now[], wasOf: WasOf, problems: Problem[]): Change[] {
+  const media = mediaIn(base.files);
+  return now.flatMap((x) => {
+    const s = x.slide;
+    if (s === null || x.doc.head === null) return [];
+    const at = { file: x.file, slide: s.anchor, expect: titleIn(x.doc, wasOf(s), s.title), media };
+    return groundChange(at, wasOf(s)?.head?.background ?? null, x.doc.head.background, problems);
   });
 }
 
@@ -292,7 +303,7 @@ export function folderDiff(
   }
   const wasOf: WasOf = (s) => baseDocs.get(s.file)?.doc;
   const moves = orderOps(base, now, wasOf);
-  changes.push(...moves, ...hides(now, wasOf));
+  changes.push(...moves, ...hides(now, wasOf), ...grounds(base, now, wasOf, problems));
   const added = new Map<string, string>();
   // Each slide's number, date and footer as the save's adds find them, a new slide's as it gets them (comes.ts).
   const shownAs = (s: SlideBase, x?: { readonly doc: SlideDoc }): InOrder => {
@@ -333,7 +344,7 @@ export function folderDiff(
               ? ""
               : `, after the new slide ${q(before)}`;
     const where = `${put}${numberSaid({ file: x.file, asked: x.doc.head?.number ?? null, place: i + 1, count: now.length })}`;
-    const placing = { ...base, gets, hiding, footer: footerNow, behind, looks, held };
+    const placing = { ...base, media: mediaIn(base.files), gets, hiding, footer: footerNow, behind, looks, held };
     const lines = (files.get(x.file) ?? "").split("\n");
     const { doc, later } = copiesLater({ file: x.file, lines, sources, layouts: base.layouts }, x.doc, piecesNow);
     problems.push(...later);

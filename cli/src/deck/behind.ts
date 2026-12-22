@@ -9,7 +9,7 @@ import type { ColorValue, OpenDocument } from "@agentic-office/contracts";
 import type { Box, Emu, PartName } from "@agentic-office/types";
 import { relationshipsOf } from "@agentic-office/service/core";
 import { contrast } from "@agentic-office/service/core/checks";
-import { colorIn } from "@agentic-office/service/ao/deck";
+import { backgroundIn } from "@agentic-office/service/ao/deck";
 import {
   blended,
   bodyRun,
@@ -143,21 +143,16 @@ function backgroundOf(
   colors: ColorContext,
   whose: string,
 ): Paint | null {
-  const bg = /<(?:\w+:)?bg>([\s\S]*?)<\/(?:\w+:)?bg>/u.exec(c.xml(part))?.[1];
-  if (bg === undefined) return null;
-  const embed = /<(?:\w+:)?blip\b[^>]*\br:embed="([^"]+)"/u.exec(bg)?.[1];
-  if (embed !== undefined) {
-    const media = relationshipsOf(c.doc, part).find((r) => r.id === embed)?.part ?? null;
-    const { cx, cy } = c.deck.size;
-    const slide: Box = { x: 0 as Emu, y: 0 as Emu, w: cx, h: cy };
-    return sampled(c, media, shareOf(area, slide, null), `${whose} background picture`);
+  const bg = backgroundIn(c.xml(part));
+  if (bg === null || bg.kind === "other") return null;
+  if (bg.kind === "picture") {
+    const media = relationshipsOf(c.doc, part).find((r) => r.id === bg.rel)?.part ?? null;
+    const [{ cx, cy }, { l, t, r, b }] = [c.deck.size, bg.past];
+    const drawn = { x: -l * cx, y: -t * cy, w: (1 + l + r) * cx, h: (1 + t + b) * cy } as Box;
+    return sampled(c, media, shareOf(area, drawn, null), `${whose} background picture`);
   }
-  if (/<(?:\w+:)?(?:gradFill|pattFill)\b/u.test(bg))
-    return { rgb: null, from: `${whose} background gradient` };
-  const solid = /<(?:\w+:)?solidFill>\s*([\s\S]*?)<\/(?:\w+:)?solidFill>/u.exec(bg)?.[1];
-  const ref = /<(?:\w+:)?bgRef\b[^>]*>([\s\S]*?)<\/(?:\w+:)?bgRef>/u.exec(bg)?.[1];
-  const color = colorIn(solid ?? ref ?? "");
-  return color === null ? null : { rgb: drawColor(color, colors).rgb, from: null };
+  if (bg.kind === "colour") return { rgb: drawColor(bg.color, colors).rgb, from: null };
+  return { rgb: null, from: `${whose} background gradient` };
 }
 
 /** A paint over what is behind it, as a person sees the two: itself, where it covers the whole. */
@@ -314,6 +309,8 @@ export interface WordsOn {
   readonly under: Paint;
   /** The piece itself sets the fill its words are on, where a shape's style may draw one. */
   readonly filled: boolean;
+  /** The slide's theme through its colour map. */
+  readonly theme: ColorContext;
 }
 
 /** The ⚑ of words in nearly the colour of a fill or background behind them, naming tx1 or bg1, whichever shows. */
@@ -384,7 +381,7 @@ export function colorFacts(
     const main = words?.inks[0];
     if (ground === undefined || words === null || main === undefined) continue;
     const fact = `words ${words.inks.map((w) => w.said).join(", ")} on ${shownOf(ground.on)}`;
-    out.set(p, { ...ground, fact, flag: unseen(main, ground.on, colors), words });
+    out.set(p, { ...ground, fact, flag: unseen(main, ground.on, colors), words, theme: colors });
   }
   return out;
 }

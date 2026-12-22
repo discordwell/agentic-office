@@ -14,6 +14,7 @@ import { misplaced } from "./misplaced.ts";
 import { untaken } from "./untaken.ts";
 import { behindAt, pieceKey, placeFacts, withFacts, type Grounded } from "./new-piece.ts";
 import { kindNamed, namesShape } from "./new-shape.ts";
+import { groundChange } from "./ground.ts";
 import { comesSaid, foreignSaid, leftOutSaid, wordsSaid, type Unanchored } from "./new-slide-said.ts";
 import { isPlace, noPlace, notNew } from "./no-place.ts";
 import { tableColours, tableFacts } from "./new-table.ts";
@@ -339,6 +340,7 @@ export function newSlide(
       ...shapes,
       ...newBlocks(ctx, others, problems),
       ...inLineOrder(ctx, lines),
+      ...groundChange({ file, slide: token, expect: title ?? "untitled", after: file, media: base.media }, null, doc.head?.background ?? null, problems),
       ...hide,
     ],
     title: title ?? "untitled",

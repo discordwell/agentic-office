@@ -170,6 +170,8 @@ export interface HeadNode {
   readonly layout: string | null;
   readonly section: string | null;
   readonly hidden: boolean;
+  /** What it says after `background`; null with none. */
+  readonly background: string | null;
   /** Its other parts, as written: a transition, or one no form reads. */
   readonly others: readonly string[];
 }

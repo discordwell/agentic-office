@@ -7,13 +7,14 @@ import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, SlideOp } from "@agentic-office/types";
 import type { DeckState } from "../../pieces/state.ts";
 
-type Aspect = "delete" | "move" | "show" | "layout";
+type Aspect = "delete" | "move" | "show" | "background" | "layout";
 
 const ASPECT: Readonly<Partial<Record<SlideOp["op"], Aspect>>> = {
   delete_slide: "delete",
   move_slide: "move",
   hide_slide: "show",
   unhide_slide: "show",
+  set_background: "background",
   apply_layout: "layout",
   add_placeholder: "layout",
 };

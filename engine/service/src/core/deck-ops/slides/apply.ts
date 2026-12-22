@@ -12,6 +12,7 @@ import { appPropsSplices } from "../../deck-refs/app-props.ts";
 import type { DeckWriteContext } from "../../deck-write/work.ts";
 import type { DeckState } from "../../pieces/state.ts";
 import { addSlide } from "./add.ts";
+import { setBackground } from "./background.ts";
 import { SlideChain } from "./chain.ts";
 import { deleteSlide } from "./delete.ts";
 import { duplicateSlide } from "./duplicate.ts";
@@ -43,6 +44,7 @@ const PHASE: Readonly<Record<SlideOp["op"], number>> = {
   add_slide: 1,
   duplicate_slide: 1,
   move_slide: 2,
+  set_background: 3,
   hide_slide: 3,
   unhide_slide: 3,
   delete_slide: 4,
@@ -98,6 +100,8 @@ function run(chain: SlideChain, op: SlideOp, index: number, id: OpId): RefusalRe
       return duplicateSlide(chain, op, id);
     case "move_slide":
       return moveSlide(chain, op, index, id);
+    case "set_background":
+      return setBackground(chain, op, index, id);
     case "hide_slide":
     case "unhide_slide":
       return hideSlide(chain, op, index, id);

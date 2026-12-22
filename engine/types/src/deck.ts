@@ -429,6 +429,11 @@ export type DeckChartOp =
       readonly places?: readonly NamedPlace[];
     }
   | ChartLookOp;
+/** What a slide's background is of: a colour, or a picture that covers the slide, a session file or a media part's name. */
+export type SlideGround =
+  | { readonly color: string }
+  | { readonly image: FileId }
+  | { readonly media: string };
 export type SlideOp =
   | SetFooters
   | AddMasterPicture
@@ -479,6 +484,13 @@ export type SlideOp =
       readonly op: "hide_slide" | "unhide_slide";
       readonly slide: AnchorId;
       readonly expect: string;
+    }
+  /** The slide's own background; null takes it off, so that its layout's shows. */
+  | {
+      readonly op: "set_background";
+      readonly slide: AnchorId;
+      readonly expect: string;
+      readonly ground: SlideGround | null;
     }
   | {
       readonly op: "apply_layout";

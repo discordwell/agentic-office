@@ -67,6 +67,7 @@ const PHASE_OF: Readonly<Record<DeckOp["op"], Phase>> = {
   duplicate_slide: "slides",
   move_slide: "slides",
   delete_slide: "slides",
+  set_background: "slides",
   hide_slide: "slides",
   unhide_slide: "slides",
   apply_layout: "slides",
@@ -190,7 +191,9 @@ async function imagesOf(
           ? [n.op.image]
           : n.op.op === "set_drawn_picture"
             ? [n.op.image ?? null]
-            : [];
+            : n.op.op === "set_background" && n.op.ground !== null && "image" in n.op.ground
+              ? [n.op.ground.image]
+              : [];
     for (const image of files) {
       if (image === null || out.has(image)) continue;
       const read = await attachments.read(image);

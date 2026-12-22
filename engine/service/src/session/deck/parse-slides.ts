@@ -11,7 +11,7 @@ import type {
   StyleOp,
   ThemeSlot,
 } from "@agentic-office/types";
-import { anchorOf, issue, lengthAt, need, type ParseKit } from "./parse-kit.ts";
+import { anchorOf, imageOf, issue, lengthAt, need, type ParseKit } from "./parse-kit.ts";
 import { fillTableOf } from "./parse-table.ts";
 
 type StyleItem = DeckStyleInput["ops"][number];
@@ -140,6 +140,7 @@ const VERBS = [
   "delete",
   "hide",
   "unhide",
+  "background",
   "layout",
   "placeholder",
 ] as const;
@@ -232,6 +233,12 @@ function namedSlideOp(k: ParseKit, o: SlideItem, i: number, verb: Exclude<Verb, 
     case "hide":
     case "unhide":
       return { op: verb === "hide" ? "hide_slide" : "unhide_slide", slide, expect };
+    case "background": {
+      if (o.ground === undefined)
+        throw issue(`ops[${i}].ground`, "missing", '{"color":"accent1"}, {"image":"photo.png"}, or null for the layout\'s');
+      const ground = o.ground !== null && "image" in o.ground ? { image: imageOf(k, o.ground.image) } : o.ground;
+      return { op: "set_background", slide, expect, ground };
+    }
     case "layout":
       return {
         op: "apply_layout",

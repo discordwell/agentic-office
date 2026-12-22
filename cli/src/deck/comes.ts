@@ -29,6 +29,8 @@ export type Placing = Pick<DeckBase, "layouts" | "footers" | "grounds"> & {
   readonly footer: string;
   /** What deck.md says is behind a text piece with no fill of its own, which a new line's fill is told from. */
   readonly behind: string | null;
+  /** Whether the deck holds a picture of this name (ground.ts). */
+  readonly media: (name: string) => boolean;
   /** The base's slides' files that hold a piece of each kind, by its name (kinds.ts). */
   readonly held?: ReadonlyMap<string, readonly string[]>;
   /** The deck's own looks of its shapes, which a new one takes (shape-looks.ts). */

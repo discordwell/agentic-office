@@ -62,10 +62,11 @@ export function headOf(s: string): HeadNode {
     layout: quoted("layout"),
     section: section === null ? null : plainOf(lineTail(section)),
     hidden: parts.some((x) => x.trim() === "hidden"),
+    background: quoted("background"),
     others: parts
       .slice(1)
       .map((x) => x.trim())
-      .filter((x) => x !== "" && x !== "hidden" && !/^(?:layout|section) /u.test(x)),
+      .filter((x) => x !== "" && x !== "hidden" && !/^(?:layout|section|background) /u.test(x)),
   };
 }
 

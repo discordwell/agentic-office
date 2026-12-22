@@ -18,14 +18,14 @@ import { slidePng } from "./look-at.ts";
 
 const FORMS: readonly GuideLine[] = [
   fact(
-    "deck.md holds the file's properties and lists the slides; theme.md holds the fonts, colours, shared looks and layouts with their placeholders; a colour changed on its `colours:` line changes everywhere. In master.md, what the slide masters draw, one picture line puts a logo on every slide.",
+    "deck.md holds the file's properties and lists the slides; theme.md holds the fonts, colours, shared looks and layouts with their placeholders; a colour changed on its `colours:` line changes everywhere. In master.md, what the masters draw, one picture line puts a logo on every slide.",
   ),
   fact(
-    "slides/ holds a file a slide, in the deck's order by name. Rename one to move its slide (`mv slides/09-xxxxxx.md slides/02a.md` puts it after slide 2), delete one to delete it, write one to add a slide where its name sorts, or copy one to copy its slide with your changes.",
+    "slides/ holds a file a slide, in the deck's order by name. Rename one to move its slide (`mv slides/09-xxxxxx.md slides/02a.md` puts it after slide 2), delete one to delete it, write one to add a slide where its name sorts, or copy one and change that.",
   ),
   fact("A slide file:"),
   fact(
-    '- `# {anchor} slide 2 · layout "Title and Content" · section "Plan"`: change the layout to one theme.md lists, the section, or add or remove `· hidden`. With a new layout, a placeholder piece goes to the placeholder its line names: change the word after its anchor.',
+    '- `# {anchor} slide 2 · layout "Title and Content" · section "Plan"`: change the layout to one theme.md lists, the section, or add or remove `· hidden` or `· background 0C2340` (or photo.png). On a new layout a placeholder piece goes to the placeholder its line names: change the word after its anchor.',
   ),
   both(
     fact(

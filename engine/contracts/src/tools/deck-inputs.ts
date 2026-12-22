@@ -92,7 +92,12 @@ export type DeckFill = Readonly<
     | DeckChartFill
   >
 >;
-/** Exactly one verb field per op: add, duplicate, move, delete, hide, unhide, layout or placeholder. */
+/** What a slide's background is of: a colour, an image file, or a picture the deck holds by its media part's name. */
+export type DeckGround =
+  | { readonly color: string }
+  | { readonly image: string }
+  | { readonly media: string };
+/** Exactly one verb field per op: add, duplicate, move, delete, hide, unhide, background, layout or placeholder. */
 export interface DeckSlidesInput {
   readonly doc?: string;
   readonly base: number;
@@ -103,6 +108,9 @@ export interface DeckSlidesInput {
     readonly delete?: string;
     readonly hide?: string;
     readonly unhide?: string;
+    /** A slide given `ground` as its own background; null takes its own off. */
+    readonly background?: string;
+    readonly ground?: DeckGround | null;
     readonly layout?: string;
     readonly to?: string;
     readonly after?: string;
@@ -299,6 +307,16 @@ export const DeckSlidesInputSchema: Schema<DeckSlidesInput> = z.strictObject({
       delete: opt(z.string()),
       hide: opt(z.string()),
       unhide: opt(z.string()),
+      background: opt(z.string()),
+      ground: opt(
+        z.nullable(
+          z.union([
+            z.strictObject({ color: z.string() }),
+            z.strictObject({ image: z.string() }),
+            z.strictObject({ media: z.string() }),
+          ]),
+        ),
+      ),
       layout: opt(z.string()),
       to: opt(z.string()),
       after: opt(z.string()),

@@ -58,6 +58,8 @@ export interface FolderSlide extends SlideView {
   readonly places?: readonly PlaceClass[];
   /** It draws none of the pieces its master has. */
   readonly hidesMaster?: boolean;
+  /** Its own background, or its layout's where that is not the master's, in the words of its first line. */
+  readonly background?: string | null;
 }
 
 /** The projection as the folder lays it out. */
@@ -327,6 +329,7 @@ export function slideHeadLine(s: FolderSlide): string {
     `layout "${s.layout}"`,
     ...(s.section === null ? [] : [`section "${oneLine(s.section)}"`]),
     ...(s.hidden ? ["hidden"] : []),
+    ...(s.background == null ? [] : [`background ${s.background}`]),
     ...(s.transition === null ? [] : [`transition ${s.transition}`]),
     ...(s.hidesMaster === true ? [HIDES_MASTER] : []),
   ].join(" · ");

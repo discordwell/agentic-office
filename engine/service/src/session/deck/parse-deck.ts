@@ -13,7 +13,7 @@ import type {
 import type { AnchorId, Box, DeckOp, FileId, PlaceOp } from "@agentic-office/types";
 import { bindDeckAnchors } from "../../core/anchors/deck-bind.ts";
 import { unitAt } from "../../core/deck-write/units.ts";
-import { anchorOf, issue, lengthAt, need, Refusal, type ParseKit } from "./parse-kit.ts";
+import { anchorOf, imageOf, issue, lengthAt, need, Refusal, type ParseKit } from "./parse-kit.ts";
 
 type BulletsItem = DeckBulletsInput["ops"][number];
 
@@ -173,19 +173,6 @@ function oneOf<T extends string>(value: string, allowed: readonly T[], path: str
   const hit = allowed.find((a) => a === value);
   if (hit === undefined) throw issue(path, `"${value}" is not one of them`, allowed.join(", "));
   return hit;
-}
-
-/** A file of the session, by the name the deck header lists or by a path, as its FileId. */
-function imageOf(k: ParseKit, name: string): FileId {
-  const hit = k.attachments.find(name);
-  if ("file" in hit) return hit.file;
-  const reason: RefusalReason = {
-    code: "image_unreadable",
-    image: name,
-    why: "not_found",
-    files: hit.nearest,
-  };
-  throw new Refusal(reason);
 }
 
 const described = (alt: string, path: string): void => {
