@@ -1,6 +1,6 @@
 // ao's PDF folder on a file with no fields and no words: a note on a scanned page with no words to quote is placed by
-// its page, the open says that nothing on the file can be filled, and a note is signed as the session's other changes
-// are, "Agent" unless --author names a person.
+// its page, the open says that nothing on the file can be filled, and a note carries no name unless --author names a
+// person.
 import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -20,17 +20,18 @@ const noText = (): Uint8Array =>
   ]);
 
 describe("a note's author", () => {
-  it("is the session's when the save names no one, and the person --author names; the receipt says which", async () => {
+  it("is nobody's when the save names no one, and the person's --author names; the receipt says which", async () => {
     const file = written("Slip.pdf", noText());
     await runAo(["open", file], {});
     const notes = join(`${file}.ao`, "notes.md");
     appendFileSync(notes, "on page 1: First remark.\n");
     const unsigned = await runAo(["save", file], {});
-    expect(unsigned.text).toContain('The new notes are signed "Agent"');
+    expect(unsigned.text).toContain("The new notes carry no author's name");
     const line = readFileSync(notes, "utf8")
       .split("\n")
       .find((l) => l.endsWith("First remark."));
-    expect(line).toMatch(/, written by ao as Agent, [\d-]+: First remark\.$/u);
+    expect(line).toMatch(/^\{\w+\} page 1, [^:]*, [\d-]+: First remark\.$/u);
+    expect(line).not.toMatch(/ by | as /u);
     expect(line).not.toContain("(read only)");
     appendFileSync(notes, "on page 1, 50% down: Second remark.\n");
     const signed = await runAo(["save", file, "--author", "Pat Q. Doe"], {});

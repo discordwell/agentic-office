@@ -1,5 +1,5 @@
-// A note ao adds to a PDF carries the session's author, the name a Word file's tracked changes carry, unless a save's
-// --author names another.
+// A note ao adds to a PDF carries the name a save's --author gives, as a Word file's tracked changes do, and no name
+// where it gives none: a tracked change needs one in Word, a note does not, and the file goes out under its sender's.
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
@@ -40,11 +40,11 @@ async function pdfAuthors(args: readonly string[]): Promise<string[]> {
 }
 
 describe("a PDF note's author", () => {
-  it("is the name a Word file's tracked changes carry when the save names no one", async () => {
+  it("is left out when the save names no one, where a Word file's tracked changes still carry a name", async () => {
     const word = await wordAuthors([]);
     expect(word).toHaveLength(1);
     expect(word[0]).not.toBe("");
-    expect(await pdfAuthors([])).toEqual(word);
+    expect(await pdfAuthors([])).toEqual([""]);
   });
 
   it("is the person a save's --author names, as a Word file's changes take it", async () => {

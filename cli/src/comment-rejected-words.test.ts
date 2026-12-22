@@ -41,7 +41,7 @@ it("a comment on words the same save's reject takes out is refused by name; on t
   const saved = await runAo(["save", file], {});
   expect(saved.exit, saved.text).toBe(0);
   expect(marks(mainXml(file))).toEqual([]);
-  expect(bodyLines(file)).toContain('  ↳ comment #1 by Agent on "six": Too many?');
+  expect(bodyLines(file)).toContain('  ↳ comment #1 by Author on "six": Too many?');
 });
 
 it("in a table cell, a comment on words the reject takes out is refused by name; on the words it puts back, saved", async () => {
@@ -64,5 +64,5 @@ it("in a table cell, a comment on words the reject takes out is refused by name;
   const saved = await runAo(["save", file], {});
   expect(saved.exit, saved.text).toBe(0);
   expect(marks(mainXml(file))).toEqual([]);
-  expect(bodyLines(file)).toContain('  ↳ comment #1 by Agent on "six": Too many?');
+  expect(bodyLines(file)).toContain('  ↳ comment #1 by Author on "six": Too many?');
 });

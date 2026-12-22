@@ -67,7 +67,7 @@ it("writes the inserted row's cells and note, and moves a formula that reads the
   expect(r.text).not.toContain("not written");
   expect(b.cells("Beacons").slice(6)).toEqual(["A4 Curlew", "B4 5", "A5 Plover", "B5 9", "A6 Total", "B6 =SUM(B2:B5) 24"]);
   expect(b.cells("Tally")).toEqual(["A1 All", "B1 =Beacons!B6 24", "B2 =Beacons!B5*10 90", "B3 =Beacons!B5*100 900"]);
-  expect(readFileSync(b.path("Beacons"), "utf8")).toContain("note on B4 by Agent: counted at dusk");
+  expect(readFileSync(b.path("Beacons"), "utf8")).toContain("note on B4: counted at dusk");
   expect(r.exit).toBe(0);
 });
 

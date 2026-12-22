@@ -1,6 +1,8 @@
 // A save under another name signs its new comments with that name too, so a note the agent means for the person it works
 // for goes out as the other side's: the receipt says whose name they carry, how many they are, and how to sign them
-// with another, which a save of the lines written so does.
+// with another, which a save of the lines written so does. With no name given they carry "Author", which Word itself
+// writes on every comment of a file its personal information is taken out of, so no file goes out with a comment by a
+// machine or by the wrong person.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
@@ -31,6 +33,16 @@ const signers = (file: string): string[] =>
     (m) => m[1] ?? "",
   );
 
+it("new comments with no name given carry the one Word itself writes for nobody, and the tracked changes beside them ao's", async () => {
+  const file = await noted();
+  const saved = await runAo(["save", file], {});
+  expect(saved.exit, saved.text).toBe(0);
+  expect(signers(file)).toEqual(["Author", "Author"]);
+  expect(mainXml(file, "/word/comments.xml").match(/w:initials="[^"]*"/gu)).toEqual(['w:initials="A"', 'w:initials="A"']);
+  expect(mainXml(file)).toMatch(/<w:ins [^>]*w:author="Agent"/u);
+  expect(bodyLines(file).join("\n")).toContain('comment #1 by Author on "berth"');
+});
+
 describe("new comments saved under another name", () => {
   it("are said to carry it, and the line's way signs them with another", async () => {
     const file = await noted();
@@ -42,7 +54,7 @@ describe("new comments saved under another name", () => {
     editBody(file, (ls) => ls.map((l) => l.replace(/comment #\d+ by Odo Pelt on/u, "comment on")));
     const again = await runAo(["save", file, "--author", "Agent"], {});
     expect(again.exit, again.text).toBe(0);
-    expect(signers(file)).toEqual(["Agent", "Agent"]);
+    expect(signers(file)).toEqual(["Author", "Author"]);
     expect(again.text).not.toContain("signed");
     expect(bodyLines(file).join("\n")).toContain("pending insertion by Odo Pelt");
   });

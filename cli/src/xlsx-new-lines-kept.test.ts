@@ -60,7 +60,7 @@ it.each([
     end: "",
     held: "5 | Mast | 7\n+ | Boom | 8 | 3 | 4\n  note on B6: count again\n6 | Gaff | 9\n",
     fix: ["8 | 3 | 4", "8 | 3"],
-    row: "6 | Boom | 8 | 3\n  note on B6 by Agent: count again\n7 | Gaff",
+    row: "6 | Boom | 8 | 3\n  note on B6: count again\n7 | Gaff",
   },
   {
     what: "a cell of one of several new rows",

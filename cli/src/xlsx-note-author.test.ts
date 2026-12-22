@@ -72,22 +72,21 @@ describe("a new note's author", () => {
     expect(text).not.toContain("names nobody");
   });
 
-  it("is ao's own where neither the line nor --author names one, and the receipt says how to sign as a person", async () => {
+  it("is nobody's where neither the line nor --author names one, and a later line signs it as a person", async () => {
     const file = bookFile("Gates.xlsx", [gates()]);
     await runAo(["open", file], NO_RENDERER);
     const path = join(`${file}.ao`, "sheets/Gates.md");
     add(path, "  note on B2: Counted twice.\n  note on B3 by Tove Aas: Counted once.");
     const one = await runAo(["save", file], NO_RENDERER);
-    expect(one.text).toContain("note on B2 added, by Agent");
-    expect(one.text).toContain('- the new note on B2 is signed "Agent", as its line names nobody');
-    expect(one.text).toContain('add it again as `note on B2 by <name>: ...`; a save\'s --author "<name>" signs every new note');
+    expect(one.text).toMatch(/note on B2 added(?!, by)/u);
+    expect(one.text).toContain("note on B3 added, by Tove Aas");
+    expect(authors(file)).toEqual(["Gates B2 ", "Gates B3 Tove Aas"]);
+    expect(readFileSync(path, "utf8")).toContain("  note on B2: Counted twice.\n");
 
-    const signed = readFileSync(path, "utf8").replace(/^ {2}note on B2 by Agent: .*\n/mu, "");
-    writeFileSync(path, signed);
+    writeFileSync(path, readFileSync(path, "utf8").replace("  note on B2: Counted twice.\n", ""));
     await runAo(["save", file], NO_RENDERER);
     add(path, "  note on B2 by Petra Quill: Counted twice.");
     const again = await runAo(["save", file], NO_RENDERER);
-    expect(again.text).not.toContain("Agent");
     expect(authors(file)).toEqual(["Gates B2 Petra Quill", "Gates B3 Tove Aas"]);
   });
 

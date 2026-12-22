@@ -52,7 +52,7 @@ describe("a comment on words a reject in the same save brings back", () => {
     rejectAndComment(file, hedda("nine|twelve"), "nine");
     const said = await saved(file);
     expect(said).not.toContain("also takes in the kept word");
-    expect(bodyLines(file)).toContain('  ↳ comment #1 by Agent on "nine": Check this.');
+    expect(bodyLines(file)).toContain('  ↳ comment #1 by Author on "nine": Check this.');
     expect(mainXml(file)).toMatch(
       /Ringers pay <\/w:t><\/w:r><w:commentRangeStart w:id="(\d+)"\/><w:r><w:t[^>]*>nine<\/w:t><\/w:r><w:commentRangeEnd w:id="\1"\/>/u,
     );
@@ -67,7 +67,7 @@ describe("a comment on words a reject in the same save brings back", () => {
     expect(bodyLines(file)).toEqual(
       expect.arrayContaining([
         expect.stringMatching(/\| Bell oil \| Sold only at the vestry \|$/u),
-        '  ↳ comment #1 by Agent on "Sold only at the vestry": Check this.',
+        '  ↳ comment #1 by Author on "Sold only at the vestry": Check this.',
       ]),
     );
     expect(marks(mainXml(file))).not.toContain('del Hedda Wrenfold 2026-11-04T10:00:00Z " only"');
@@ -89,6 +89,6 @@ it("a comment on words a pending deletion strikes in a cell is written, a kept w
     `note: body.md line ${at}: the comment on "30" also takes in the kept word "costs"`,
   );
   expect(bodyLines(file)).toEqual(
-    expect.arrayContaining([expect.stringMatching(/↳ comment #1 by Agent on "30" .*: Was this the old price\?$/u)]),
+    expect.arrayContaining([expect.stringMatching(/↳ comment #1 by Author on "30" .*: Was this the old price\?$/u)]),
   );
 });

@@ -44,9 +44,9 @@ describe("a note on a cell beside a block of rows", () => {
     const { path } = await noted();
     const lines = readFileSync(path, "utf8").split("\n");
     const under = (row: string): string => lines[lines.findIndex((l) => l.startsWith(row)) + 1] ?? "";
-    expect(under("3 | Gate")).toMatch(/^ {2}note on D3 by .*: Turns are full turns\.$/u);
-    expect(under("4 | Upper")).toMatch(/^ {2}note on B4 by .*: Counted twice\.$/u);
-    expect(under("5 | Middle")).toMatch(/^ {2}note on C5 by .*: Stiff since May\.$/u);
+    expect(under("3 | Gate")).toMatch(/^ {2}note on D3: Turns are full turns\.$/u);
+    expect(under("4 | Upper")).toMatch(/^ {2}note on B4: Counted twice\.$/u);
+    expect(under("5 | Middle")).toMatch(/^ {2}note on C5: Stiff since May\.$/u);
     expect(lines.filter((l) => l.includes("note on F9"))).toHaveLength(1);
   });
 
