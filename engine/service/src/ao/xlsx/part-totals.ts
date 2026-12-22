@@ -2,7 +2,8 @@
 // totals is said once, with the rows its first total takes and leaves out. One over rows that hold one formula, which
 // the rows it leaves out do not, as a saving a year under two blocks of costs, is the total of those rows: it is not
 // said at all. Nor is one over the rows down to its own that are a part by themselves, under a blank row or a heading,
-// or that part a line above them: 25 by post and 15 by phone, of the 40 that answered.
+// or that part a line above them: 25 by post and 15 by phone, of the 40 that answered. Nor is one whose closing line
+// takes it and a line above its rows apart: what was in hand, less what was paid out.
 import { isFilled, regionsOf, valueOf } from "../../core/regions/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { parseA1, type Area } from "@agentic-office/types";
@@ -61,11 +62,18 @@ const sharesOf = (s: SheetModel, takes: Area, out: Area): boolean =>
     return lines.length > 0;
   });
 
+/** Whether a formula under a total reads it and a line it leaves out each by itself, `=B2-B8`: counted in it, that line would count twice. */
+const closes = (s: SheetModel, total: number, takes: Area, out: Area): boolean =>
+  s.cells.rowNumbers().some((row) => {
+    const at = { row, col: takes.left };
+    return row > total && readOf(s, at, { ...out, top: total, bottom: total }).length > 0 && readOf(s, at, out).length > 0;
+  });
+
 /** Whether the rows a total takes, down to the last above it, are a part by themselves or part a line above them. */
 function ownPart(s: SheetModel, total: number, takes: Area, rows: Area): boolean {
   if (takes.top <= rows.top || takes.bottom < rows.bottom) return false;
   const out = { ...rows, bottom: takes.top - 1 };
-  if (parts(s, out.bottom) || sharesOf(s, takes, out)) return true;
+  if (parts(s, out.bottom) || sharesOf(s, takes, out) || closes(s, total, takes, out)) return true;
   const sum = numberAt(s, total, takes.left);
   if (sum === null || sum === 0 || takes.top === takes.bottom) return false;
   const above: number[] = [];

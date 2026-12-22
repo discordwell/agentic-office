@@ -82,6 +82,24 @@ describe("ao check on totals that leave out a row of their list", () => {
     expect(await totals(bookFile("Baling.xlsx", [now]), bookFile("Baling as it was.xlsx", [old]))).toEqual([]);
   });
 
+  it("takes what was in hand, over a list that the closing line takes from it, for no row left out", async () => {
+    const list = new XSheet("Baling");
+    list.line(1, 1, [{ v: "Field" }, { v: "Trips" }]);
+    for (let k = 0; k < 5; k++) list.line(k + 2, 1, [{ v: `Field ${k + 1}` }, { v: k + 3 }]);
+    const store = (closing: string): XSheet => {
+      const s = new XSheet("Store");
+      s.line(1, 1, [{ v: "Line" }, { v: "Bales" }]);
+      s.line(2, 1, [{ v: "In the barn in June" }, { v: 400 }]);
+      for (let k = 0; k < 5; k++) s.line(k + 3, 1, [{ v: `Sold in week ${k + 1}` }, { v: k + 21 }]);
+      s.line(8, 1, [{ v: "Sold, all" }, { f: "SUM(B3:B7)", v: 115 }]);
+      s.line(9, 1, [{ v: "Left" }, { f: closing, v: 285 }]);
+      return s;
+    };
+    const old = bookFile("Baling as it was.xlsx", [list]);
+    expect(await totals(bookFile("Baling.xlsx", [list, store("B2-B8")]), old)).toEqual([]);
+    expect(await totals(bookFile("Baling.xlsx", [list, store("400-B8")]), old)).toHaveLength(1);
+  });
+
   it("leaves a row the change put in to the line that names such rows", async () => {
     const lines = await totals(book(5, sums(2, 5)), book(4, sums(2, 5)));
     expect(lines).toHaveLength(1);
