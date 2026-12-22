@@ -17,6 +17,7 @@ import {
   type DocSessionDeps,
   type EditInputByText,
   type FormatCore,
+  type OpenDocument,
   type Parsed,
   type ProposalEntry,
   type RefusalReason,
@@ -25,13 +26,20 @@ import {
 } from "@agentic-office/contracts";
 import { atomText, PARAGRAPH_BREAK } from "@agentic-office/contracts/marks";
 import { checkNames, notCheckedText } from "@agentic-office/contracts/results";
-import type { AnchorId, DocOp, DraftRev, FileId, OpId } from "@agentic-office/types";
-import { mintInitialAnchors, withCellAnchors } from "../../core/anchors/index.ts";
+import type { AnchorId, AnchorMap, DocOp, DraftRev, FileId, OpId } from "@agentic-office/types";
+import {
+  AnchorMapMismatch,
+  bindAnchors,
+  withCellAnchors,
+  withWordNames,
+  wordAnchors,
+} from "../../core/anchors/index.ts";
 import { byAnchor, differences, NOT_CHECKED, shownStories } from "../../core/checks/index.ts";
 import { verifyEffect } from "../../core/guard/index.ts";
 import { showsMarks } from "../../core/marks/index.ts";
 import { openPackage, savePackage } from "../../core/opc/index.ts";
 import { applyNumbered } from "../../core/ops/index.ts";
+import { viewOf } from "../../core/projection/index.ts";
 import { rebase, targetsOf } from "../../core/rebase/index.ts";
 import { applyGroups, liveGroups } from "../../core/replay/index.ts";
 import { revisionsOf } from "../../core/revisions/registry/index.ts";
@@ -197,6 +205,19 @@ function withOps(view: WordView, reason: RefusalReason): RefusalReason {
   return { ...reason, ops };
 }
 
+/** A stored map that fits the document, with an anchor for each cell; else null, as of one another ao kept outside. */
+function fitting(doc: OpenDocument, map: AnchorMap | undefined): AnchorMap | null {
+  if (map === undefined) return null;
+  try {
+    const whole = withCellAnchors(doc, map);
+    bindAnchors(viewOf(doc), whole);
+    return whole;
+  } catch (e) {
+    if (e instanceof AnchorMapMismatch) return null;
+    throw e;
+  }
+}
+
 export function wordCore(deps: DocSessionDeps): WordCore {
   const marks = (view: WordView): boolean => showsMarks({ policy: deps.policy, file: view.file });
   const armOf = (file: FileId | null): DocArmSwitches =>
@@ -212,20 +233,17 @@ export function wordCore(deps: DocSessionDeps): WordCore {
     async open(bytes, version, max) {
       const opened = openPackage(bytes, max);
       if (!opened.ok) return opened;
-      const stored = wordAnchorMap(await deps.sidecar.anchorMap(version));
-      if (stored !== undefined)
-        return {
-          ok: true,
-          state: fresh({ doc: opened.doc, anchors: withCellAnchors(opened.doc, stored) }),
-        };
-      const anchors = mintInitialAnchors(opened.doc, deps.entropy);
+      const stored = fitting(opened.doc, wordAnchorMap(await deps.sidecar.anchorMap(version)));
+      if (stored !== null) return { ok: true, state: fresh({ doc: opened.doc, anchors: stored }) };
+      const anchors = wordAnchors(opened.doc, wordAnchorMap(await deps.sidecar.lastAnchors?.()));
       await deps.sidecar.putAnchorMap(version, anchors);
       return { ok: true, state: fresh({ doc: opened.doc, anchors }) };
     },
     save: (state) => savePackage(state.doc.doc),
     heldDates: (state, author) =>
       revisionsOf(state.doc.doc).entries.flatMap((e) => (e.author === author ? [e.date] : [])),
-    saved: (version, state) => deps.sidecar.putAnchorMap(version, state.doc.anchors),
+    saved: (version, state) =>
+      deps.sidecar.putAnchorMap(version, withWordNames(state.doc.doc, state.doc.anchors)),
     async reopen(next) {
       const reopened = openPackage(savePackage(next.doc.doc), deps.limits);
       if (!reopened.ok) return reopened;

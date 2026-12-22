@@ -1,5 +1,5 @@
-// The anchor grammar: five random characters of lower-case Crockford base32 and one check character. Minting
-// lives in @agentic-office/service, core/anchors.
+// The anchor grammar: five characters of lower-case Crockford base32 and one check character. Minting lives in
+// @agentic-office/service, core/anchors.
 import type { SlideKey } from "./deck.ts";
 import type { AnchorId, DraftRev, OpId, StoryScope } from "./ids.ts";
 import type { ObjRef, PageKey } from "./pdf.ts";
@@ -108,8 +108,12 @@ export type BlockKind =
   | "section_mark";
 /** Child indexes from the story root to the block. */
 export type BlockPath = readonly number[];
+/** What tells an entry's unit from every other of its version (core/anchors/named.ts), in a map that was stored. */
+interface NamedEntry {
+  readonly name?: string;
+}
 /** A Word block's entry. `format` tells it from a deck's in a map that holds both; absent: "docx". */
-export interface AnchorEntry {
+export interface AnchorEntry extends NamedEntry {
   readonly format?: "docx";
   readonly anchor: AnchorId;
   readonly scope: StoryScope;
@@ -125,7 +129,7 @@ export type DeckNodeKind =
   | "paragraph"
   | "cell"
   | "notes";
-export interface DeckAnchorEntry {
+export interface DeckAnchorEntry extends NamedEntry {
   readonly format: "pptx";
   readonly anchor: AnchorId;
   readonly kind: DeckNodeKind;
@@ -138,7 +142,7 @@ export interface DeckAnchorEntry {
 }
 /** What a PDF anchor names. A page has none: a person names a page by its number in draft `base`. */
 export type PdfAnchorKind = "field" | "block" | "note" | "bookmark" | "mark" | "box" | "place";
-export interface PdfAnchorEntry {
+export interface PdfAnchorEntry extends NamedEntry {
   readonly format: "pdf";
   readonly anchor: AnchorId;
   readonly kind: PdfAnchorKind;

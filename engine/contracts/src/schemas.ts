@@ -88,6 +88,7 @@ export const AnchorEntrySchema: Schema<AnchorEntry> = z.strictObject({
   scope: StoryScopeSchema,
   path: z.array(z.number().int().min(0)),
   kind: BlockKindSchema,
+  name: opt(z.string()),
 });
 /** <p:sldId id>: 256 to 2^31 - 1. */
 export const SlideKeySchema: Schema<SlideKey> = brandedInt<SlideKey>(256);
@@ -106,6 +107,7 @@ export const DeckAnchorEntrySchema: Schema<DeckAnchorEntry> = z.strictObject({
   kind: DeckNodeKindSchema,
   slide: SlideKeySchema,
   path: z.array(z.number().int().min(-1)),
+  name: opt(z.string()),
 });
 /** "o12" for a page of the version the session opened, "n3" for one a turn inserted. */
 export const PageKeySchema: Schema<PageKey> = brandedString<PageKey>(/^[on]\d+$/);
@@ -119,6 +121,7 @@ export const PdfAnchorEntrySchema: Schema<PdfAnchorEntry> = z.strictObject({
   ref: z.nullable(ObjRefSchema),
   nm: z.nullable(z.string()),
   block: z.nullable(z.number().int().min(0)),
+  name: opt(z.string()),
 });
 export const RetiredAnchorSchema: Schema<RetiredAnchor> = z.strictObject({
   anchor: AnchorIdSchema,

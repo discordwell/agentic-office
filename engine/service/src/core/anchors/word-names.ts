@@ -1,0 +1,165 @@
+// What names each block of a Word document (named.ts): the id Word gives a paragraph or a row (w14:paraId) or a content
+// control, a table's and a cell's that of the first in it, which a file of another program has not; and the block's
+// words, with those before it where they are few, a cell's with its row's first words and its column. A paragraph is
+// named alike as a heading or a list item, and a story by its kind, since programs number its part anew.
+import type { OpenDocument } from "@agentic-office/contracts";
+import type { AnchorEntry, AnchorMap, BlockPath } from "@agentic-office/types";
+import { pathKey, type DocView, type StoryView, type ViewBlock, type ViewSource } from "../projection/model.ts";
+import { viewOf } from "../projection/view.ts";
+import { attr, child, wVal, type Named, type WBlock, type WCell, type WRow } from "../wml/index.ts";
+import { namedByWords, NamedMap, storedNames, type UnitName } from "./named.ts";
+
+/** Ids below this are counted up from 1, as Google Docs writes them: places that move, and no paragraph's own. */
+const COUNTED = 0x10000;
+
+function idAt(n: Named, at: number): string {
+  const id = attr(n, at, "w14", "paraId") ?? "";
+  return Number.parseInt(id, 16) >= COUNTED ? id.toUpperCase() : "";
+}
+
+function idIn(n: Named, blocks: readonly WBlock[]): string {
+  const [b] = blocks;
+  if (b === undefined) return "";
+  if (b.k === "p") return idAt(n, b.at);
+  return b.k === "sdt" ? idIn(n, b.blocks) : idOfRow(n, b.rows[0]);
+}
+const idOfCell = (n: Named, c: WCell | undefined): string => (c === undefined ? "" : idIn(n, c.blocks));
+const idOfRow = (n: Named, r: WRow | undefined): string =>
+  r === undefined ? "" : idAt(n, r.at) || idOfCell(n, r.cells[0]);
+
+/** The block's own id in its file, or "". */
+function ownId(n: Named, s: ViewSource): string {
+  switch (s.k) {
+    case "p":
+    case "object":
+    case "sect":
+      return idAt(n, s.para.at);
+    case "tbl":
+      return idOfRow(n, s.table.rows[0]);
+    case "row":
+      return s.cell === undefined ? idOfRow(n, s.row) : idOfCell(n, s.cell);
+    case "sdt": {
+      const pr = child(n, s.sdt.at, "w:sdtPr");
+      const id = pr < 0 ? -1 : child(n, pr, "w:id");
+      return (id < 0 ? "" : (wVal(n, id) ?? "")) || idIn(n, s.sdt.blocks);
+    }
+  }
+}
+
+function ownWords(b: ViewBlock): string {
+  if (b.body.k === "text") return b.body.text;
+  return b.body.k === "opaque" ? [b.body.description, ...(b.body.words ?? [])].join(" ") : "";
+}
+
+const keyOf = (path: BlockPath): string => path.join(".");
+
+/** The words under each table, row and cell of a story, by its path. */
+function wordsWithin(story: StoryView): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const b of story.blocks) {
+    if (b.path.length < 2) continue;
+    const words = ownWords(b);
+    if (words === "") continue;
+    for (let k = b.path.length - 1; k > 0; k--) {
+      const key = keyOf(b.path.slice(0, k));
+      const had = out.get(key);
+      out.set(key, had === undefined ? words : `${had} | ${words}`);
+    }
+  }
+  return out;
+}
+
+/** What stands before a block: the words last read in the nearest container round it that has any. */
+class Before {
+  readonly #by = new Map<string, string>();
+  of(path: BlockPath): string {
+    for (let k = path.length - 1; k >= 0; k--) {
+      const words = this.#by.get(keyOf(path.slice(0, k)));
+      if (words !== undefined) return words;
+    }
+    return "";
+  }
+  /** `words` read at `path`, before what follows it in its container and what is in it. */
+  read(path: BlockPath, words: string): void {
+    if (words === "") return;
+    this.#by.set(keyOf(path.slice(0, -1)), words);
+    this.#by.set(keyOf(path), words);
+  }
+}
+
+const KIND: Readonly<Record<ViewSource["k"], string>> = {
+  p: "p",
+  tbl: "table",
+  row: "row",
+  sdt: "control",
+  object: "object",
+  sect: "section",
+};
+
+function storyNames(story: StoryView, n: Named): UnitName[] {
+  const part = story.scope.replace(/\d+$/u, "");
+  const within = wordsWithin(story);
+  const before = new Before();
+  const labels = new Map<string, string>();
+  return story.blocks.map((b): UnitName => {
+    const cell = b.body.k === "cell";
+    const kind = `${part} ${cell ? "cell" : KIND[b.source.k]}`;
+    const words = ownWords(b) || (within.get(keyOf(b.path)) ?? "");
+    // Objects of one paragraph share its id, and are told apart by what they are.
+    const about = b.source.k === "object" && b.body.k === "opaque" ? ` ${b.body.description}` : "";
+    const own = ownId(n, b.source);
+    const id = own === "" ? "" : `${own}${about}`;
+    if (b.body.k !== "cell") {
+      const name = namedByWords(kind, words, before.of(b.path), id);
+      before.read(b.path, b.body.k === "table" ? (within.get(keyOf([...b.path, 0])) ?? "") : words);
+      return name;
+    }
+    const row = keyOf(b.path.slice(0, -1));
+    const label = labels.get(row) ?? words;
+    if (label !== "") labels.set(row, label);
+    const place = `${label}\u0001${b.body.column}`;
+    before.read(b.path, place);
+    return { ...namedByWords(kind, words, place, id), place };
+  });
+}
+
+/** Each block's name, story by story in the view's order. */
+function wordNames(view: DocView): string[] {
+  const parts = new Map(view.wdoc.stories.map((s) => [s.scope, s.named] as const));
+  return storedNames(
+    view.stories.flatMap((s) => {
+      const n = parts.get(s.scope);
+      return n === undefined ? s.blocks.map(() => namedByWords(s.scope, "", "")) : storyNames(s, n);
+    }),
+  );
+}
+
+/** The anchors of a document no map is kept of, the units of `last`, its file's last known version, keeping theirs. */
+export function wordAnchors(doc: OpenDocument, last?: AnchorMap): AnchorMap {
+  const view = viewOf(doc);
+  const blocks = view.stories.flatMap((s) => s.blocks);
+  const map = new NamedMap(last);
+  const names = wordNames(view);
+  const anchors = map.anchors(names);
+  return map.of(
+    names.flatMap((name, i): AnchorEntry[] => {
+      const [b, anchor] = [blocks[i], anchors[i]];
+      if (b === undefined || anchor === undefined) return [];
+      return [{ anchor, scope: b.scope, path: b.path, kind: b.kind, name }];
+    }),
+  );
+}
+
+/** The map with each entry's name in the document as it is, to be stored with its version. */
+export function withWordNames(doc: OpenDocument, map: AnchorMap): AnchorMap {
+  const view = viewOf(doc);
+  const names = wordNames(view);
+  const byPath = new Map(
+    view.stories.flatMap((s) => s.blocks).map((b, i) => [pathKey(b.scope, b.path), names[i]] as const),
+  );
+  const entries = map.entries.map((e): AnchorEntry => {
+    const name = byPath.get(pathKey(e.scope, e.path));
+    return name === undefined ? e : { ...e, name };
+  });
+  return { entries, retired: map.retired };
+}

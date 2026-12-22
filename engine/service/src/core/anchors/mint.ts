@@ -1,6 +1,7 @@
-// Minting anchors. The first version of a document draws its anchors from Entropy; a block an operation creates
-// gets one derived from the proposal, the operation and the block's index, so a replay mints it again. Either way
-// a mint redraws until it misses every anchor the document has ever had.
+// Minting anchors. A document's first version gets them from its units' names (named.ts), and one read only for a
+// compare draws them from Entropy; a block an operation creates gets one derived from the proposal, the operation and
+// the block's index, so a replay mints it again. Either way a mint redraws until it misses every anchor the document
+// has ever had.
 import type { OpenDocument } from "@agentic-office/contracts";
 import {
   ANCHOR_ALPHABET,
@@ -26,7 +27,8 @@ function body(bits: number): string {
   return out;
 }
 
-function fresh(bits: (draw: number) => number, issued: ReadonlySet<AnchorId>): AnchorId {
+/** The first of `bits`' draws that is none of `issued`. */
+export function fresh(bits: (draw: number) => number, issued: ReadonlySet<AnchorId>): AnchorId {
   for (let draw = 0; draw < MAX_DRAWS; draw++) {
     const a = anchorWithCheck(body(bits(draw) & 0x1ffffff));
     if (!issued.has(a)) return a;
@@ -47,7 +49,7 @@ export function issuedBy(map: AnchorMap<AnyAnchorEntry>): Set<AnchorId> {
   return new Set([...map.entries.map((e) => e.anchor), ...map.retired.map((r) => r.anchor)]);
 }
 
-/** One anchor for every block of every story of the document's first version. */
+/** One anchor drawn from Entropy for every block of every story: for a read that keeps none. */
 export function mintInitialAnchors(doc: OpenDocument, entropy: Entropy): AnchorMap {
   const issued = new Set<AnchorId>();
   const entries: AnchorEntry[] = [];
@@ -62,7 +64,7 @@ export function mintInitialAnchors(doc: OpenDocument, entropy: Entropy): AnchorM
 }
 
 /** FNV-1a over UTF-16 code units, then MurmurHash3's finalizer, so nearby inputs spread over all 32 bits. */
-function hash32(text: string): number {
+export function hash32(text: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
   h ^= h >>> 16;

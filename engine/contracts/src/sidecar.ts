@@ -59,6 +59,8 @@ export interface DocSidecarStore {
   /** A version's anchors, of any format: a Word reader narrows them with wordAnchorMap. */
   anchorMap(version: VersionId): Promise<AnchorMap<AnyAnchorEntry> | undefined>;
   putAnchorMap(version: VersionId, map: AnchorMap<AnyAnchorEntry>): Promise<void>;
+  /** The anchors of the last version this store knew of the file, for a version it holds none of: another program's. */
+  lastAnchors?(): Promise<AnchorMap<AnyAnchorEntry> | undefined>;
   /**
    * Unique per document: the date moves to the next second no turn of this store used and `held` lacks, the dates the
    * file's own changes by the author carry.

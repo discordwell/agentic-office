@@ -5,7 +5,7 @@
 import { AnchorMapSchema, DraftRevSchema, VersionIdSchema } from "@agentic-office/contracts";
 import { keptOf, SideStore, type SideRows } from "@agentic-office/runtime/ao";
 import { z } from "zod";
-import { keepAnchors, keptAnchors } from "./kept-anchors.ts";
+import { keepAnchors, keptAnchors, lastKept } from "./kept-anchors.ts";
 import { readJson, writeJson, type Paths } from "./state.ts";
 
 const HeldSchema = z.strictObject({
@@ -22,9 +22,8 @@ const HeldSchema = z.strictObject({
   closed: z.unknown(),
 });
 
-/** The state in `.state/sidecar.json`. A deck's anchors are also kept outside the folder (kept-anchors.ts). */
+/** The state in `.state/sidecar.json`. The anchors are also kept outside the folder (kept-anchors.ts). */
 export function diskRows(p: Paths): SideRows {
-  const decks = /\.pptx$/iu.test(p.file);
   return {
     load() {
       const read = readJson(p.sidecar, HeldSchema);
@@ -36,7 +35,9 @@ export function diskRows(p: Paths): SideRows {
       writeJson(p.sidecar, { schema: 1, ...keptOf(held), proposals: [], closed: null });
       return Promise.resolve();
     },
-    ...(decks ? { keptAnchors, keepAnchors } : {}),
+    keptAnchors,
+    keepAnchors: (version, map) => keepAnchors(version, map, p.file),
+    lastKept: () => lastKept(p.file),
   };
 }
 

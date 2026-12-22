@@ -67,9 +67,11 @@ export interface SideRows {
   /** The state a command before left; null before the first. */
   load(): Promise<SideHeld | null>;
   save(held: SideHeld): Promise<void>;
-  /** A version's anchors kept outside the state, which a store of decks keeps across a close (ao kept-anchors.ts). */
+  /** A version's anchors kept outside the state, across a close (ao kept-anchors.ts). */
   keptAnchors?(version: VersionId): AnchorMap<AnyAnchorEntry> | undefined;
   keepAnchors?(version: VersionId, map: AnchorMap<AnyAnchorEntry>): void;
+  /** The anchors of the file's last version kept so. */
+  lastKept?(): AnchorMap<AnyAnchorEntry> | undefined;
 }
 
 /** The part of the state a store that keeps no text writes. */
@@ -149,6 +151,13 @@ export class SideStore implements AoSideStore {
     h.anchors[version] = map;
     this.#rows.keepAnchors?.(version, map);
     await this.#rows.save(h);
+  }
+
+  /** Those of the version the folder was laid out from; with no folder, the last ones kept of the file. */
+  async lastAnchors(): Promise<AnchorMap<AnyAnchorEntry> | undefined> {
+    const h = await this.#held;
+    const laidOut = Object.values(h.carried).at(-1);
+    return laidOut === undefined ? this.#rows.lastKept?.() : h.anchors[laidOut.version];
   }
 
   /**
