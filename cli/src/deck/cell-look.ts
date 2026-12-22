@@ -1,13 +1,14 @@
 // The colours a table's cell takes when its words change: in a column whose cells' colours go with their words
 // (states.ts), those of a cell holding its new word, in the table as the base held it, or in another table of the
-// deck, else none of its own, which the receipt says, with the line that fills it. Where each row is one colour, the
-// row follows. A cell keeps its colours where its line names others for it, where its new words hold the old (Amber,
-// late) and where the save renames the state: every cell of the word changed to one new word, wherever it stood more
-// than once, under a new heading, or in a table most of whose words change, as in a translation.
+// deck, else none of its own, which the receipt says, with the colours it had and the line that puts them back. Where
+// each row is one colour, the row follows. A cell keeps its colours where its line names others for it, where no cell
+// holds its new word and its old word stood on it alone, as a heading or a row's name does, where its new words hold
+// the old (Amber, late) and where the save renames the state: every cell of the word changed to one new word, wherever
+// more than one stays, under a new heading, or in a table most of whose words change, as in a translation.
 import { matchText } from "@agentic-office/contracts/marks";
 import { change, q, type At, type Change } from "./change.ts";
 import { keyColumn, tintSaid, whereSaid } from "./row-look.ts";
-import { bodyOf, hasHeader, isFigure, rowWide, statesOf, wordOf, wordsNow, type Cell, type CodedColumn, type Sides } from "./states.ts";
+import { bodyOf, hasHeader, isFigure, rowWide, statesOf, wordOf, wordsNow, type Cell, type CodedColumn, type Sides, type Tint } from "./states.ts";
 
 /** A cell whose words the save changes: its anchor, its row's line, and its words before and after. */
 export interface Reworded {
@@ -22,6 +23,7 @@ interface Table extends Sides {
   readonly others: readonly CodedColumn[];
 }
 
+const NONE: Tint = { fill: null, ink: null };
 const colourOf = (x: Cell): string => `${x.tint.fill ?? ""}|${x.tint.ink ?? ""}`;
 const coloured = (x: Cell): boolean => x.tint.fill !== null || x.tint.ink !== null;
 
@@ -74,15 +76,26 @@ interface Taken {
   readonly hit: Cell | undefined;
 }
 
+/** What the cells lose where no cell holds the new word, and the line that keeps it. */
+function lost(cells: readonly Cell[], x: Reworded): { readonly what: string; readonly then: string } {
+  const list = (of: (t: Tint) => string | null): string =>
+    cells.flatMap((y) => (of(y.tint) === null ? [] : [`{${y.anchor}} ${of(y.tint) ?? ""}`])).join(", ");
+  const [fills, inks] = [list((t) => t.fill), list((t) => t.ink)];
+  const { fill, ink } = cells.find((y) => y.anchor === x.anchor)?.tint ?? NONE;
+  const had = [fill === null ? "" : `fill ${fill}`, ink === null ? "" : `words' colour ${ink}`].filter((w) => w !== "");
+  const facts = [fills === "" ? "" : `cell fills ${fills}`, inks === "" ? "" : `cell text ${inks}`].filter((w) => w !== "");
+  return {
+    what: `without the ${had.join(" and the ")} it had as ${q(x.before)}: no other cell says ${q(x.after)}`,
+    then: `to keep ${had.length > 1 ? "them" : "it"}, write \`${facts.join(" · ")}\` on the table's line`,
+  };
+}
+
 function coloursTaken(t: Table, { x, cells, like, hit }: Taken): Change[] {
   const said = wordsNow(t.now.rows);
   const what = cells.length > 1 ? `the row of {${x.anchor}}` : `{${x.anchor}}`;
-  const now =
-    hit === undefined
-      ? `${tintSaid({ fill: null, ink: null })}: no other cell says ${q(x.after)}`
-      : `${tintSaid(hit.tint)}, ${whereSaid(hit)}`;
-  const names = cells.map((y) => `{${y.anchor}} RRGGBB`).join(", ");
-  const then = hit === undefined ? { then: `to fill it, write \`cell fills ${names}\` on the table's line` } : {};
+  const none = hit === undefined ? lost(cells, x) : null;
+  const now = none?.what ?? (hit === undefined ? "" : `${tintSaid(hit.tint)}, ${whereSaid(hit)}`);
+  const then = none === null ? {} : { then: none.then };
   return cells.map((y, i) => {
     const words = (y.anchor === x.anchor ? x.after : (said.get(y.anchor) ?? "")).split(" ¶ ").join(" ");
     const op = { colorCell: y.anchor, expect: matchText(words), like: [like[i] ?? null] };
@@ -120,6 +133,13 @@ export function statesFollowed(t: Table, reworded: readonly Reworded[]): Change[
       return is === undefined ? [] : [{ was: from.get(a) ?? "", is: wordOf(is) }];
     });
     const renamed = renames(t, stay, k, new Set(states.map((x) => x.word)));
+    const were = body.map((row) => from.get(row[k]?.anchor ?? "") ?? "");
+    const keeps = (cell: Cell, word: string): boolean =>
+      !coloured(cell) ||
+      were.filter((w) => w === cell.word).length < 2 ||
+      renamed.has(cell.word) ||
+      holds(word, cell.word) ||
+      holds(cell.word, word);
     return body.flatMap((row) => {
       const cell = row[k];
       const x = by.get(cell?.anchor ?? "");
@@ -127,8 +147,7 @@ export function statesFollowed(t: Table, reworded: readonly Reworded[]): Change[
       if (cell === undefined || x === undefined || !cell.was) return [];
       const word = wordOf(x.after);
       const hit = states.find((s) => s.word === word);
-      if (hit === undefined && (!coloured(cell) || renamed.has(cell.word) || holds(word, cell.word) || holds(cell.word, word)))
-        return [];
+      if (hit === undefined && keeps(cell, word)) return [];
       if (hit !== undefined && colourOf(hit) === colourOf(cell)) return [];
       const cells = wide ? row : [cell];
       const as = hit === undefined || hit.of !== null ? undefined : body.find((r) => r[k] === hit);
