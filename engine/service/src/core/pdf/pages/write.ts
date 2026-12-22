@@ -126,8 +126,8 @@ interface Run {
   readonly tagged: boolean;
   readonly numbers: Numbers;
   readonly out: Map<number, Written>;
-  /** The full names of the result's fields. */
-  readonly names: ReadonlySet<string>;
+  /** The full names of the result's fields, each with the file it is of, null for the one written into. */
+  readonly names: ReadonlyMap<string, string | null>;
 }
 
 /**
@@ -165,12 +165,13 @@ function factsOf(run: Run, part: Part, b: Built): PagesFileFacts {
     bookmarks: b.marks?.kept ?? 0,
     renamed: b.kept.renamed,
     unread: b.unread,
-    apart: b.kept.apart.flatMap(({ field, of }) => {
-      const read = (found: boolean): string[] => of.filter((n) => names.has(n.now) === found).map((n) => n.was);
-      return [false, true].flatMap((found) =>
-        read(found).length === 0 ? [] : [{ field, of: read(found), found }],
-      );
-    }),
+    apart: b.kept.apart.flatMap(({ field, of }) =>
+      [...new Set(of.map((n) => names.get(n.now)))].map((file) => ({
+        field,
+        of: of.filter((n) => names.get(n.now) === file).map((n) => n.was),
+        now: file === undefined ? null : { file },
+      })),
+    ),
     signatures: b.signed,
     droppedBookmarks: b.marks?.dropped ?? [],
     actingBookmarks: b.marks?.acting ?? [],

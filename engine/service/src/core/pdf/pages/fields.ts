@@ -128,7 +128,7 @@ function namesInResult(
   const reads = scripts.flatMap(({ field, js }) => js.flatMap(gone).map((of) => ({ field, of })));
   const { renames, takenBy } = renamesOf({ file, kept: names, roots: own(tree.roots), fields, reads }, taken);
   const now = (name: string): string => nameNow(name, renames);
-  for (const f of fields) taken.fields.add(now(f));
+  for (const f of fields) taken.fields.set(now(f), file);
   const unread = scripts.filter(({ js }) => js.some((x) => !scriptNow(x, renames).sure));
   return {
     renamed: [...takenBy].map(([was, by]) => ({ was, now: now(was), takenBy: by })),

@@ -33,13 +33,13 @@ export interface PagesFileFacts {
    */
   readonly unread: { readonly fields: readonly string[]; readonly pages: readonly number[] };
   /**
-   * Fields computed from fields of the file that did not come, by their names there; `found`: the result has fields
-   * of those names, another file's.
+   * Fields computed from fields of the file that did not come, by their names there; `now`: the file whose fields have
+   * those names in the result, null inside it for the file the pages were written into, and null where none has.
    */
   readonly apart: readonly {
     readonly field: string;
     readonly of: readonly string[];
-    readonly found: boolean;
+    readonly now: { readonly file: string | null } | null;
   }[];
   /** Signature fields left out: a signature covers its own file only. */
   readonly signatures: readonly { readonly field: string; readonly signer: string | null }[];
@@ -95,7 +95,7 @@ const PagesFileFactsSchema: Schema<PagesFileFacts> = z.strictObject({
     }),
   ),
   unread: z.strictObject({ fields: z.array(z.string()), pages: z.array(z.number().int().min(1)) }),
-  apart: z.array(z.strictObject({ field: z.string(), of: z.array(z.string()), found: z.boolean() })),
+  apart: z.array(z.strictObject({ field: z.string(), of: z.array(z.string()), now: z.nullable(z.strictObject({ file: z.nullable(z.string()) })) })),
   signatures: z.array(z.strictObject({ field: z.string(), signer: z.nullable(z.string()) })),
   droppedBookmarks: z.array(z.string()),
   actingBookmarks: z.array(z.strictObject({ title: z.string(), file: z.nullable(z.string()) })),

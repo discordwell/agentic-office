@@ -81,6 +81,12 @@ function takenSaid(by: PagesFileFacts["renamed"][number]["takenBy"], f: PagesFil
   return by.file === f.file ? `another field in ${result} has its name` : `${quoted(by.file)} has a field of that name too`;
 }
 
+/** Whose the `n` fields are that a total of another file finds by the names it reads; `file`: null for the result's own. */
+function nowRead(n: number, file: string | null, of: string, result: string): string {
+  const [those, are] = n === 1 ? ["that", `the field of that name in ${result} is`] : ["those", `the fields of those names in ${result} are`];
+  return file === null ? `${are} its own, not ${those} ${of}` : `${are} now ${those} of ${quoted(file)}`;
+}
+
 /** The scripts that may not go on as they did in their own file, each with the field or page it sits on. */
 function scriptLines(f: PagesFileFacts, of: string, result: string): string[] {
   const on = [
@@ -88,15 +94,15 @@ function scriptLines(f: PagesFileFacts, of: string, result: string): string[] {
     ...f.unread.pages.map((n) => `page ${n}`),
   ];
   return [
-    ...f.apart.map(({ field, of: read, found }) =>
-      found
-        ? `Check its value: the field ${quoted(field)} ${of} is computed from ${listed(read.map(quoted))}, and ${result} has only another file's ${read.length === 1 ? "field of that name" : "fields of those names"}.`
+    ...f.apart.map(({ field, of: read, now }) =>
+      now !== null
+        ? `Check its value: the field ${quoted(field)} ${of} is computed from ${listed(read.map(quoted))}, and ${nowRead(read.length, now.file, of, result)}.`
         : `No longer computed: the field ${quoted(field)} ${of}, as the ${listed(read.map(quoted))} it reads ${read.length === 1 ? "is" : "are"} not in ${result} with it. It keeps the value it has.`,
     ),
     ...(on.length === 0
       ? []
       : [
-          `Check in Acrobat: a script on ${listed(on)} ${of} names fields in a way ao does not read, so it may still name fields by their old names, now another file's. ao computes no value from it.`,
+          `Check in Acrobat: a script on ${listed(on)} ${of} names fields in a way ao does not read, so it may still name fields by their old names, which other fields have now. ao computes no value from it.`,
         ]),
   ];
 }

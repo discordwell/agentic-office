@@ -14,13 +14,13 @@ export type TakenBy =
 export interface TakenNames {
   /** Root names: a field's, or one kept free of any field; each with the file whose field first had it. */
   readonly roots: Map<string, string | null>;
-  /** The kept fields' full names in the result. */
-  readonly fields: Set<string>;
+  /** The kept fields' full names in the result, each with the file whose field it is, null as `file` below. */
+  readonly fields: Map<string, string | null>;
   /** Root names a script reads that no field has, to the fields that read them, by their names in their file. */
   readonly awaited: Map<string, string[]>;
 }
 
-export const noNames = (): TakenNames => ({ roots: new Map(), fields: new Set(), awaited: new Map() });
+export const noNames = (): TakenNames => ({ roots: new Map(), fields: new Map(), awaited: new Map() });
 
 /** A kept field whose script reads a field of its file that did not come. */
 export interface Read {
