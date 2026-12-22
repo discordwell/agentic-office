@@ -28,6 +28,7 @@ import {
 import type { CellForm } from "@agentic-office/contracts/folder";
 import { isSpaceWord } from "../diff/own-look.ts";
 import { ALIGNS, spacingWord } from "../diff/styles.ts";
+import { inLanguage } from "./language.ts";
 import { cellLead, lineLead } from "./lead.ts";
 import { NESTED, nestedRead } from "./nested.ts";
 import { rowLead, withHeight } from "./table-words.ts";
@@ -190,6 +191,8 @@ interface Head {
   /** The [ ]'s style tag, as a block line's (diff/block.ts tagOf), and the line its [like {anchor}] names. */
   readonly tag: string | null;
   readonly like: AnchorId | null;
+  /** The language its [lang es-ES] says its words are in. */
+  readonly lang: string | null;
   readonly rest: string;
 }
 
@@ -223,12 +226,12 @@ const isTagWord = (w: string): boolean =>
 
 /**
  * Leading [look words] of `h.rest` read onto `h`, where it has none yet and every word is an indent, tab, alignment or
- * space word, a cell's fill, a [like {anchor}], or at most one style tag.
+ * space word, a cell's fill, its words' language, a [like {anchor}], or at most one style tag.
  */
 function lookHead(h: Head): Head {
   const look = h.look.length === 0 && h.fill === null ? cellLead(h.rest) : null;
   const words = look === null ? [] : (look[1] ?? "").split(" · ");
-  const others = words.filter((w) => !isLookWord(w) && !CELL_LIKE.test(w));
+  const others = words.filter((w) => !isLookWord(w) && !CELL_LIKE.test(w) && !isLangWord(w));
   if (look === null || others.length > 1 || !others.every(isTagWord)) return h;
   const fill = words.flatMap((w) => FILL_WORD.exec(w)?.[1] ?? []).at(-1) ?? null;
   const like = words.flatMap((w) => CELL_LIKE.exec(w)?.[1] ?? []).at(-1) ?? null;
@@ -238,12 +241,13 @@ function lookHead(h: Head): Head {
     fill: fill === null || fill === "none" ? fill : fill.toUpperCase(),
     tag: others[0] ?? null,
     like: like === null || !isAnchor(like) ? null : like,
+    lang: words.filter(isLangWord).at(-1)?.slice("lang ".length) ?? null,
     rest: h.rest.slice(look[0].length),
   };
 }
 
 const headless = (part: string): Head =>
-  anchorHead({ id: null, look: [], fill: null, tag: null, like: null, rest: part });
+  anchorHead({ id: null, look: [], fill: null, tag: null, like: null, lang: null, rest: part });
 
 /** A cell paragraph's leading {anchor} and [look words], in either order, and the text after them. */
 const partHead = (part: string): Head => anchorHead(lookHead(headless(part)));
@@ -303,7 +307,7 @@ interface Cell {
   readonly looseLook: string | null;
   /** A cell paragraph's leading [ ] of look words it takes no part of, such as [top rule]. */
   readonly cellLook: string | null;
-  /** A word of a cell paragraph's leading [ ] that names an indent or tab stops in no form a save reads. */
+  /** A word of a cell paragraph's leading [ ] that names an indent, tab stops or a language in no form a save reads. */
   readonly unread: string | null;
   /** A fill where a cell takes none: on a paragraph after its cell's first, or on ⟨merged above⟩. */
   readonly strayFill: boolean;
@@ -353,6 +357,7 @@ function cellOf(text: string): Cell {
   const ids: (AnchorId | null)[] = [];
   const looks: (readonly string[])[] = [];
   const forms: (CellForm | null)[] = [];
+  const langs: (string | null)[] = [];
   const words = parts.map((p, i) => {
     const from = i > 0 && p.startsWith(" ") ? 1 : 0;
     const to = i < parts.length - 1 && p.endsWith(" ") ? p.length - 1 : p.length;
@@ -362,19 +367,22 @@ function cellOf(text: string): Cell {
     const { form, rest } = span === null ? partForm(head) : formIn(span);
     ids.push(head.id);
     looks.push(head.look);
+    langs.push(head.lang);
     forms.push(form);
     if (i === 0) fill = head.fill;
     else strayFill ||= head.fill !== null;
     if (span === null) {
       cellLook ??= cellLookOf(rest);
       const lead = cellLead(rest)?.[1]?.split(" · ") ?? [];
-      odd ??= lead.find((w) => unreadParaWord(w) || unreadHeightWord(w)) ?? null;
+      odd ??= lead.find(unread) ?? null;
     }
     return rest;
   });
   // Read as one text, so a span or a mark opened in one paragraph and closed in a later one is on each between them.
   const read = parseInline(words.join(PARAGRAPH_BREAK), true);
-  const shown = { paras: paragraphsOf(read.tokens), ids, looks, forms, fill, above: false };
+  // The language at the cell's head is that of each of its paragraphs, but one that says its own.
+  const paras = paragraphsOf(read.tokens).map((p, i) => inLanguage(p, langs[i] ?? langs[0] ?? null));
+  const shown = { paras, ids, looks, forms, fill, above: false };
   const { unclosed, badLook = null, looseLook = null } = read;
   return { ...shown, unclosed, badLook, looseLook, cellLook, unread: odd, strayFill };
 }
@@ -443,7 +451,7 @@ function cellLookSlip(words: string): Slip {
       : ` To space or rule every cell's paragraph, write [${every}] on the table's ⟦table⟧ line.`;
   return {
     code: "line_unparsed",
-    said: `[${words}] in a cell is not written: a cell's [ ] takes its fill, as [shaded RRGGBB], and its paragraph's alignment, its space as [6 pt before · 6 pt after · line 1.15], indent and tab stops.${faced}${spaced} Or write \\[ for the sign itself.`,
+    said: `[${words}] in a cell is not written: a cell's [ ] takes its fill, as [shaded RRGGBB], and its paragraph's alignment, its space as [6 pt before · 6 pt after · line 1.15], indent and tab stops, and its words' language, as [lang es-ES].${faced}${spaced} Or write \\[ for the sign itself.`,
     instead: null,
   };
 }
