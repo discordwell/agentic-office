@@ -69,6 +69,22 @@ describe("a new picture's line with no box", () => {
     }
   });
 
+  it("stands in the box of the words it is written over", async () => {
+    for (const kept of [true, false]) {
+      const s = await withSlide(`${TWO}\nright:\n  - It is wet in March`);
+      const path = slidePath(s.file, 2);
+      const over = readFileSync(path, "utf8").replace(/^(\{\w+\} )right .*\n(?: +.*\n)*/mu, (_, a: string) => `${kept ? a : ""}right: picture gate.png\n  alt: The gate\n`);
+      writeFileSync(path, over);
+      const again = await ao("save", s.file);
+      expect(again.exit, again.text).toBe(0);
+      const [pic, ...rest] = pictures(s.file);
+      expect(rest).toEqual([]);
+      expect(pic?.x).toBeGreaterThan(6.6);
+      expect(pic).toMatchObject({ w: 4.9, h: 4.9, cut: false, alt: "The gate" });
+      expect(readFileSync(path, "utf8")).not.toMatch(/wet in March|\} right /u);
+    }
+  });
+
   it("asks for the words that say what it shows", async () => {
     const bare = await withSlide('# slide · layout "Title and Content"\ntitle: The slope\npicture: gate.png');
     expect(bare.exit).toBe(1);

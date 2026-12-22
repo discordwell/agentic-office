@@ -71,7 +71,11 @@ export function formsOwn(whole: SlideDoc, now: SlideDoc): SlideDoc {
   const own = (p: PieceNode): PieceNode => {
     if (p.anchor !== null || p.kind !== "placeholder" || wordsAlone(p) !== null) return p;
     const named = whole.pieces.filter((x) => x.anchor !== null && nameOf(x) === nameOf(p));
-    return named.some((x) => stays.has(x.anchor) || isEmpty(x)) ? p : (formLine(p) ?? p);
+    if (named.some((x) => stays.has(x.anchor) || isEmpty(x))) return p;
+    // A picture written over the words of a place, which go, stands in their box: only an empty place takes one by name.
+    const form = formLine(p);
+    const box = p.box ?? named[0]?.box ?? null;
+    return form?.kind === "picture" && box !== null ? { ...form, label: "picture", box } : (form ?? p);
   };
   return { ...now, pieces: now.pieces.map(own) };
 }
