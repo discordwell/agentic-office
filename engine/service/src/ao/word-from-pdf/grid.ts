@@ -1,5 +1,5 @@
 // A table of a PDF's page read as a grid of rows and columns. Its words stand in columns: where the page draws rules
-// down the table, between them; else where the most of its lines part their words into as many cells (a gap wider than
+// down the table, between them, but for a frame round it or a room whose words stand in columns of their own; else where the most of its lines part their words into as many cells (a gap wider than
 // most of a letter), and each word goes in the column it stands in, so figures set close together still part. Its
 // lines are rows as rows.ts parts them. A table whose words do not fall into columns is no grid. Its look is the PDF's: each cell's
 // fill, its first row its header row where it is set apart, its rules down the table dark, light or none, and its
@@ -115,22 +115,81 @@ function ruledColumns(rows: readonly Row[], strokes: readonly Drawn[]): Span[] |
   return edges.slice(1).flatMap((e, k) => (e - (edges[k] ?? 0) < 4 ? [] : [{ x0: edges[k] ?? 0, x1: e }]));
 }
 
-/**
- * Columns from the lines that part their words into the most common number of cells, two or more: each column from
- * the left and right of those lines' cells in its place. Null where fewer than two lines do, or the columns overlap.
- */
-function textColumns(rows: readonly Row[]): Span[] | null {
-  const parted = rows.map((r) => chunks(r.words)).filter((c) => c.length >= 2);
+/** How many lines part their words into each number of cells, two or more. */
+function cellCounts(rows: readonly Row[]): Map<number, number> {
   const counts = new Map<number, number>();
-  for (const c of parted) counts.set(c.length, (counts.get(c.length) ?? 0) + 1);
-  const [n, lines] = [...counts].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0] ?? [0, 0];
-  if (n < 2 || lines < 2) return null;
-  const full = parted.filter((c) => c.length === n);
+  for (const r of rows) {
+    const n = chunks(r.words).length;
+    if (n >= 2) counts.set(n, (counts.get(n) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/** Columns from the lines of `n` cells: each from the left and right of the cells in its place. Null where they overlap. */
+function columnsBy(rows: readonly Row[], n: number): Span[] | null {
+  const full = rows.map((r) => chunks(r.words)).filter((c) => c.length === n);
   const spans = Array.from({ length: n }, (_, j) => ({
     x0: Math.min(...full.map((c) => c[j]?.x0 ?? Infinity)),
     x1: Math.max(...full.map((c) => c[j]?.x1 ?? -Infinity)),
   }));
   return spans.every((s, j) => j === 0 || (spans[j - 1]?.x1 ?? 0) < s.x0) ? spans : null;
+}
+
+/** Columns from the lines that part their words into the most common number of cells; null where fewer than two lines do. */
+function textColumns(rows: readonly Row[]): Span[] | null {
+  const [n, lines] = [...cellCounts(rows)].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0] ?? [0, 0];
+  return lines < 2 ? null : columnsBy(rows, n);
+}
+
+/** A cell's sign alone, as a currency's before its figure, is no column's word. */
+const SAYS = /[\p{L}\p{N}]/u;
+
+/**
+ * The columns the words of one room between two rules stand in, where no rule parts them: the most cells two lines or
+ * more part them into that every line's words fit, each with words of its own, and with `headed` one on the first line,
+ * as columns with a head have. Null where they are one column's.
+ */
+function columnsWithin(rows: readonly Row[], room: Span, headed: boolean): Span[] | null {
+  const own = rows
+    .map((r) => ({ ...r, words: r.words.filter((w) => w.x0 >= room.x0 - 1 && w.x1 <= room.x1 + 1) }))
+    .filter((r) => r.words.length > 0);
+  const says = (s: Span): boolean =>
+    own.filter((r) => r.words.some((w) => w.x1 > s.x0 && w.x0 < s.x1 && SAYS.test(w.line.text.slice(w.from, w.to)))).length >= 2;
+  const most = [...cellCounts(own)].filter(([, lines]) => lines >= 2).sort((a, b) => b[0] - a[0]);
+  for (const [n] of most) {
+    const spans = columnsBy(own, n);
+    if (spans === null || !spans.every(says) || own.some((r) => placed(r.words, spans) === null)) continue;
+    if (!headed || new Set(placed(own[0]?.words ?? [], spans)).size === n) return spans;
+  }
+  return null;
+}
+
+/** A table's columns: between its rules (`ruled`), or as its words stand, with the rules drawn down it all the same. */
+interface Standing {
+  readonly columns: readonly Span[];
+  readonly ruled: boolean;
+  readonly rules: readonly number[];
+}
+
+/**
+ * Where a table's columns stand: in each room between two rules as its words do, for a frame round a table, or a rule
+ * beside its first column alone, parts none of the others. Between more rules a room is one column, a cell's words set
+ * apart or not, unless its first line heads several. Null where most lines of a framed table part their words and some
+ * run across, as a table with a row of one wide cell: it is no grid.
+ */
+function standingOf(rows: readonly Row[], strokes: readonly Drawn[]): Standing | null {
+  const rooms = ruledColumns(rows, strokes);
+  if (rooms === null) {
+    const columns = textColumns(rows);
+    return columns === null ? null : { columns, ruled: false, rules: [] };
+  }
+  const within = rooms.map((r) => columnsWithin(rows, r, rooms.length > 2));
+  if (within.every((c) => c === null)) {
+    const parted = [...cellCounts(rows).values()].reduce((a, b) => a + b, 0);
+    return rooms.length === 1 && parted > 0.5 * rows.length ? null : { columns: rooms, ruled: true, rules: [] };
+  }
+  const rules = [...rooms.map((r) => r.x0), rooms.at(-1)?.x1 ?? 0];
+  return { columns: rooms.flatMap((r, k) => within[k] ?? [r]), ruled: false, rules };
 }
 
 /**
@@ -209,7 +268,7 @@ function headed(rows: readonly (readonly TableCell[])[]): boolean {
  */
 export function gridOf(
   lines: readonly TextLine[],
-  drawn: Pick<PageModel, "strokes" | "fills">,
+  page: Pick<PageModel, "strokes" | "fills">,
   own: Face,
   face: (s: TextSpan) => Face,
   before: Grid | null = null,
@@ -217,9 +276,11 @@ export function gridOf(
   if (lines.some((l) => l.dir !== 0)) return null;
   const rows = baselines(lines);
   if (rows.length < 2 && before === null) return null;
-  const ruled = ruledColumns(rows, drawn.strokes);
-  const columns = ruled ?? textColumns(rows) ?? before?.columns ?? null;
+  const standing = standingOf(rows, page.strokes);
+  const columns = standing?.columns ?? before?.columns ?? null;
   if (columns === null) return null;
+  const ruled = standing?.ruled === true ? columns : null;
+  const rules = standing?.rules ?? [];
   const at = new Map<Word, number>();
   for (const r of rows) {
     const columnsAt = placed(r.words, columns);
@@ -234,15 +295,15 @@ export function gridOf(
   const byLine = columns.map((_, j) => rows.flatMap((r) => spanAt(r, j)));
   const boxes = byLine.map((ls) => ({ x0: Math.min(...ls.map((l) => l.x0)), x1: Math.max(...ls.map((l) => l.x1)) }));
   const stands = byLine.map(alignOf);
-  const shaded = drawn.fills.filter((f) => colourOf(f) !== null);
-  const across = acrossOf(drawn.strokes, shaded, columns);
+  const shaded = page.fills.filter((f) => colourOf(f) !== null);
+  const across = acrossOf(page.strokes, shaded, columns);
   const groups = rowGroups(rows, across, { spans: columns, ruled: ruled !== null, at });
   const cells = groups.map((group) => {
     const y = (Math.min(...group.map((r) => r.top)) + Math.max(...group.map((r) => r.bottom))) / 2;
     return columns.map(
       (c, j): TableCell => ({
         text: partTokens(partsOf(group.flatMap((r) => r.words.filter((w) => at.get(w) === j))), own, face),
-        fill: fillAt(drawn.fills, (c.x0 + c.x1) / 2, y),
+        fill: fillAt(page.fills, (c.x0 + c.x1) / 2, y),
         align: cellAlign(group.flatMap((r) => spanAt(r, j)), boxes[j] as Span, stands[j] ?? "left"),
       }),
     );
@@ -252,13 +313,14 @@ export function gridOf(
   const sides = shaded
     .filter((f) => f.bottom > top && f.top < bottom)
     .flatMap((f) => [f.x0, f.x1]);
-  const { widths, gutter } = tableWidths(byLine, ruled, sides);
-  const downs = drawn.strokes.filter(
-    (s) => s.x1 - s.x0 <= 3 && s.bottom > top && s.top < bottom && s.x0 >= (columns[0]?.x0 ?? 0) - 1,
+  const frame = rules.length < 2 ? null : { x0: rules[0] ?? 0, x1: rules.at(-1) ?? 0 };
+  const { widths, gutter } = tableWidths(byLine, ruled, [...sides, ...rules], frame);
+  const downs = page.strokes.filter(
+    (s) => s.x1 - s.x0 <= 3 && s.bottom > top && s.top < bottom && s.x0 >= (frame ?? columns[0] ?? { x0: 0 }).x0 - 1,
   );
-  const rules = ruled === null ? "none" : darkest(downs) ? "dark" : "light";
+  const drawn = ruled === null && frame === null ? "none" : darkest(downs) ? "dark" : "light";
   const height = lineRowHeight(groups, across);
-  return { look: { rows: cells, header: headed(cells), widths, gutter, lines: rules, height }, columns };
+  return { look: { rows: cells, header: headed(cells), widths, gutter, lines: drawn, height }, columns };
 }
 
 /** Whether rules are drawn dark: their commonest colour darker than a mid grey (#909090). */

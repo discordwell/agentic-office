@@ -48,12 +48,14 @@ const half = (v: number): number => Math.round(v * 2) / 2;
 /**
  * The widths in points of a table's columns, each its lines' words' left and right (`lines`), and its gutter: the
  * room a cell's margins make, both sides together. `ruled`: the columns between the rules the page draws down the
- * table, else null; `sides`: where the fills drawn over the table start and end across the page.
+ * table, else null; `sides`: where the fills drawn over the table, and rules between some of its columns, start and
+ * end across the page; `frame`: the sides of a frame drawn round it, else null.
  */
 export function tableWidths(
   lines: readonly (readonly Span[])[],
   ruled: readonly Span[] | null,
   sides: readonly number[],
+  frame: Span | null = null,
 ): { readonly widths: number[]; readonly gutter: number } {
   const words = lines.map((ls, j): Span | null =>
     ls.length === 0 ? (ruled?.[j] ?? null) : { x0: Math.min(...ls.map((l) => l.x0)), x1: Math.max(...ls.map((l) => l.x1)) },
@@ -78,8 +80,8 @@ export function tableWidths(
     const before = spans[j] as Span;
     return drawn(before.x1, s.x0, (before.x1 + s.x0) / 2);
   });
-  const left = drawn(first.x0 - OUTER, first.x0, first.x0);
-  const right = drawn(last.x1, last.x1 + OUTER, last.x1);
+  const left = frame?.x0 ?? drawn(first.x0 - OUTER, first.x0, first.x0);
+  const right = frame?.x1 ?? drawn(last.x1, last.x1 + OUTER, last.x1);
   const room = [
     ...(left === null ? [] : [first.x0 - left]),
     ...between.flatMap((s, j) => (s === null ? [] : [s - (spans[j] as Span).x1, (spans[j + 1] as Span).x0 - s])),
