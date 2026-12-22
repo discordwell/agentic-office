@@ -3,7 +3,8 @@
 // run after them at the paragraph's start, else the paragraph's a:endParaRPr; so no property the paragraph did not
 // have is added. A linked run's link goes with its words: words that replace linked words keep it, and words only
 // inserted beside a link take the look and not the link (inferred). Proofing marks dirty and err leave every run the
-// edit writes. Marked new text shows exactly its marks; the rest of its look is the base run's.
+// edit writes. Marked new text shows exactly its marks; the rest of its look is the base run's. New text in the
+// look of a run beside it goes into that run, so words of one look stay one run.
 import type { Mark } from "@agentic-office/contracts";
 import { A } from "../pml/xml.ts";
 import type { NewRun, Region } from "../ops/diff.ts";
@@ -119,25 +120,46 @@ function rPrFor(p: Para, s: Extract<Seg, { k: "new" }>, marksOf: MarksOf): El | 
   if (rPr !== null && s.unlink) rPr = unlinked(rPr);
   if (s.marks === null) return rPr;
   const index = base?.kind === "run" ? base.index : null;
-  return withMarks(rPr ?? newEl(`${p.pfx}rPr`), s.marks, marksOf(index));
+  const marked = withMarks(rPr ?? newEl(`${p.pfx}rPr`), s.marks, marksOf(index));
+  return rPr === null && lookOf(marked) === "" ? null : marked;
 }
 
 interface Group {
-  readonly key: string;
   readonly rPr: El | null;
-  text: string;
+  readonly text: string;
+  /** The run its words are kept from, null for new text; `fresh`: some of its words are new. */
+  readonly item: number | null;
+  readonly fresh: boolean;
   /** The item a group that only keeps it whole stands for, written back as it was. */
-  whole: number | null;
+  readonly whole: number | null;
   readonly index: number | null;
 }
 
-/** Adds text to the last group when it has the same key, else opens a group. */
-function grow(order: (Group | Item)[], key: string, text: string, open: () => Group): void {
+/** A run's properties as a look: none and an empty a:rPr are one. */
+const lookOf = (rPr: El | null): string =>
+  rPr === null || rPr.attrs.length + rPr.kids.length === 0 ? "" : JSON.stringify([rPr.attrs, rPr.kids]);
+
+/**
+ * Adds a group to the paragraph's: to the last one where both keep words of one run, or where one of them is new text
+ * and their looks are the same, so an edit leaves words of one look in one run.
+ */
+function grow(order: (Group | Item)[], g: Group): void {
   const last = order.at(-1);
-  if (last !== undefined && "key" in last && last.key === key) {
-    last.text += text;
-    last.whole = null;
-  } else order.push(open());
+  if (last === undefined || !("fresh" in last)) {
+    order.push(g);
+    return;
+  }
+  const kept = !last.fresh && !g.fresh;
+  if (kept ? last.item !== g.item : lookOf(last.rPr) !== lookOf(g.rPr)) order.push(g);
+  else
+    order[order.length - 1] = {
+      rPr: last.rPr,
+      text: last.text + g.text,
+      item: g.item,
+      fresh: !kept,
+      whole: null,
+      index: last.index ?? g.index,
+    };
 }
 
 /** One kept segment: an atom once, or a run's kept characters in the group of its run. */
@@ -154,22 +176,16 @@ function keep(
     seen.add(s.item);
     return;
   }
-  const text = x.text.slice(s.from, s.to);
   const whole = s.from === 0 && s.to === x.text.length ? s.item : null;
-  grow(order, `keep:${s.item}`, text, () => ({
-    key: `keep:${s.item}`,
-    rPr: proofed(x.rPr),
-    text,
-    whole,
-    index: x.index,
-  }));
+  const text = x.text.slice(s.from, s.to);
+  grow(order, { rPr: proofed(x.rPr), text, item: s.item, fresh: false, whole, index: x.index });
 }
 
 /** The items of the groups: a run kept whole as it was, the others written from their properties. */
 function itemsOf(p: Para, order: readonly (Group | Item)[]): Item[] {
   const items: Item[] = [];
   for (const x of order) {
-    if (!("key" in x)) items.push(x);
+    if (!("fresh" in x)) items.push(x);
     else if (x.whole !== null)
       items.push(
         p.items[x.whole] ?? { kind: "run", rPr: x.rPr, text: x.text, raw: null, index: x.index },
@@ -185,16 +201,11 @@ export function rewriteRuns(p: Para, regions: readonly Region[], marksOf: MarksO
   const seen = new Set<number>();
   const order: (Group | Item)[] = [];
   for (const s of segments(p, regions)) {
-    if (s.k === "keep") {
-      keep(p, order, seen, s);
-      continue;
+    if (s.k === "keep") keep(p, order, seen, s);
+    else {
+      const rPr = rPrFor(p, s, marksOf);
+      grow(order, { rPr, text: s.text, item: null, fresh: true, whole: null, index: null });
     }
-    const rPr = rPrFor(p, s, marksOf);
-    const key =
-      s.marks === null && !s.unlink && s.base !== null
-        ? `keep:${s.base}`
-        : `new:${JSON.stringify(rPr)}`;
-    grow(order, key, s.text, () => ({ key, rPr, text: s.text, whole: null, index: null }));
   }
   const items = itemsOf(p, order);
   const end = items.some((x) => x.kind === "run") || p.end !== null ? p.end : lastRunEnd(p);
