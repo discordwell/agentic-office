@@ -237,9 +237,12 @@ export function placeFacts(
   return [...boxSize(at, p, problems, p.label), ...newFont(at, line, p, problems, p.label), ...newParas(at, line, p.facts, problems, p.label), ...(set === null ? [] : coloured(at, line, set, p.label)), ...box];
 }
 
+/** Words on a fill the folder names and no save makes: `words 404040 on its own gradient`, or its own picture. */
+const OWN_FILL = / on its own [a-z]/u;
+
 /** The facts of a text box's line that a new one's does not take: its inset, its autofit and others the folder shows. */
 export const untakenFacts = (facts: readonly string[]): string[] =>
-  facts.filter((f) => !isMeasured(f) && !/^(?:text \d|link \S)/u.test(f) && !namesColours(f) && !isOutline(f) && !isPara(f) && !isFont(f));
+  facts.filter((f) => OWN_FILL.test(f) || (!isMeasured(f) && !/^(?:text \d|link \S)/u.test(f) && !namesColours(f) && !isOutline(f) && !isPara(f) && !isFont(f)));
 
 /**
  * A new text box's facts, each set once the box is made: `text N pt`, `font X`, its colours (boxColours), its outline and its

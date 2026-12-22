@@ -115,3 +115,50 @@ describe("a text box whose line shows a fact no new one takes, typed again witho
     expect(s.text).toMatch(/not written: "autofit off" and "inset l 0\.40 [^"]*" are no facts a new text box takes/u);
   });
 });
+
+const FADE = '<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="F2E6D9"/></a:gs><a:gs pos="100000"><a:srgbClr val="D9E8F5"/></a:gs></a:gsLst><a:lin ang="5400000"/></a:gradFill>';
+const SHADE = '<a:effectLst><a:outerShdw blurRad="50800" dist="38100" dir="2700000"><a:srgbClr val="000000"><a:alpha val="40000"/></a:srgbClr></a:outerShdw></a:effectLst>';
+/** A text box of one look of words, in the form, on the fill and with the body given. */
+const looked = (geom: string, fill: string, body: string): string =>
+  `<p:sp><p:nvSpPr><p:cNvPr id="94" name="Box 94"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${EMU}" y="${2 * EMU}"/><a:ext cx="${5 * EMU}" cy="${EMU}"/></a:xfrm><a:prstGeom prst="${geom}"><a:avLst/></a:prstGeom>${fill}</p:spPr><p:txBody>${body}<a:lstStyle/><a:p>${run("Moss by the wall", 'sz="1800"', "404040")}</a:p></p:txBody></p:sp>`;
+const WRAPPED = '<a:bodyPr wrap="square"/>';
+/** Each text box of slide 2 that says `words`: its form, fill, effects and body. */
+const madeAs = (file: string, words: string): string[] =>
+  [...deckPart(file, "/ppt/slides/slide2.xml").matchAll(/<p:sp>(?:(?!<\/p:sp>).)*<\/p:sp>/gsu)]
+    .filter(([x]) => x.includes(words))
+    .map(([x]) => `${/<a:prstGeom.*?(?=<\/p:spPr>)/su.exec(x)?.[0] ?? ""}${/<a:bodyPr.*?(?=<a:lstStyle|<a:p>)/su.exec(x)?.[0] ?? ""}`);
+
+/** Slide 2's text box line a second time further down, saying `gate` for `wall`, with its anchors or without. */
+async function again(file: string, anchors: boolean): Promise<{ exit: number; text: string }> {
+  const path = slidePath(file, 2);
+  const lines = readFileSync(path, "utf8").trimEnd().split("\n");
+  const at = lines.findIndex((l) => / text box · /u.test(l));
+  const line = (lines[at] ?? "").replace(/ y [\d.]+/u, " y 5.40").replace("wall", "gate");
+  lines.splice(at + 1, 0, anchors ? line : line.replace(/\{\w+\} ?/gu, ""));
+  writeFileSync(path, `${lines.join("\n")}\n`);
+  return ao("save", file);
+}
+
+describe("a text box's line a second time on its own slide", () => {
+  it.each([
+    ["a gradient", looked("rect", FADE, WRAPPED)],
+    ["round corners", looked("roundRect", "<a:noFill/>", WRAPPED)],
+    ["a shadow", looked("rect", `${PALE}${SHADE}`, WRAPPED)],
+    ["words in its middle", looked("rect", PALE, '<a:bodyPr wrap="square" anchor="ctr"/>')],
+    ["two columns", looked("rect", "<a:noFill/>", '<a:bodyPr wrap="square" numCol="2" spcCol="91440"/>')],
+  ])("with its anchors is a copy of it, in its look: %s", async (_, piece) => {
+    const file = await mosses("Moss.pptx", piece);
+    const s = await again(file, true);
+    expect(s.exit, s.text).toBe(0);
+    expect(madeAs(file, "Moss by the gate")).toEqual(madeAs(file, "Moss by the wall"));
+    expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
+  });
+
+  it("without its anchors is a copy of it where the line names a gradient, which no new text box takes", async () => {
+    const file = await mosses("Moss.pptx", looked("rect", FADE, WRAPPED));
+    expect(readFileSync(slidePath(file, 2), "utf8")).toMatch(/ text box · .* on its own gradient/u);
+    const s = await again(file, false);
+    expect(s.exit, s.text).toBe(0);
+    expect(madeAs(file, "Moss by the gate")).toEqual(madeAs(file, "Moss by the wall"));
+  });
+});

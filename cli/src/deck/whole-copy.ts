@@ -99,7 +99,8 @@ function asShown(c: Pick<WholeCtx, "layouts">, now: SlideDoc, p: PieceNode): boo
 function sourceOf(c: WholeCtx, now: SlideDoc, p: PieceNode, block: readonly string[]): Source | undefined {
   const of = c.pieces.get(cellsKey(c.file, p.line));
   const given = c.sources.find((s) => s.anchor === of);
-  if (given !== undefined && (given.slide.anchor !== c.slide || asShown(c, now, p))) return given;
+  // A text box's line shows neither its form nor its shadow, so one with its anchors is a copy on its own slide too.
+  if (given !== undefined && (given.slide.anchor !== c.slide || nameOf(p) === "text box" || asShown(c, now, p))) return given;
   return asShown(c, now, p) ? alike(c, p, block) : undefined;
 }
 
