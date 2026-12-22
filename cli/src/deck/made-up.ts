@@ -2,10 +2,11 @@
 // slide's that is on no line now, of the same kind, is that piece's, mistyped: it is read under its own. Any other such
 // line that starts a piece is a new piece's, typed as the lines beside it stand, and its anchor is its name for the
 // arrows of the same save (ao/deck parse.ts `called`); those made up before its paragraphs name nothing and are left
-// out. The receipt says how each was read.
+// out, and so are those before a paragraph or a row of a piece that stands (made-up-lines.ts, made-up-rows.ts). The receipt says how each was read.
 import { parseSlide } from "@agentic-office/service/ao/deck";
 import type { Noted } from "./change.ts";
 import { knownOf, type DeckBase } from "./folder.ts";
+import { linesMeant } from "./made-up-lines.ts";
 import { rowsMeant } from "./made-up-rows.ts";
 import { isNear, listed } from "./near-anchors.ts";
 
@@ -43,15 +44,16 @@ function fileRead(base: DeckBase, file: string, text: string): { readonly text: 
   noted.push(...rows.noted);
   const named = parseSlide(rows.lines.join("\n"), known, base.layouts).pieces.filter((p) => p.called !== undefined);
   const under = (n: number): boolean => named.some((p) => n > p.line && n <= p.last);
-  const read = rows.lines
-    .map((l, i) => (under(i + 1) ? l.replace(UNDER, (m, gap: string, a: string) => (known.anchors?.has(a) === true ? m : gap)) : l))
-    .join("\n");
+  const own = rows.lines.map((l, i) => (under(i + 1) ? l.replace(UNDER, (m, gap: string, a: string) => (known.anchors?.has(a) === true ? m : gap)) : l));
+  const paras = linesMeant(file, own, base.files[slide.file] ?? "", known.anchors ?? new Set());
+  noted.push(...paras.noted);
   const names = named.map((p) => `{${p.called ?? ""}}`);
   const said =
     names.length === 1
       ? `${names[0] ?? ""} is no anchor of this deck: read as the name of a new piece, which gets an anchor of its own`
       : `${listed(names)} are no anchors of this deck: read as the names of new pieces, which get anchors of their own`;
-  return { text: read, noted: names.length === 0 ? noted : [...noted, { at: { file, line: named[0]?.line ?? null }, note: said }] };
+  if (names.length > 0) noted.push({ at: { file, line: named[0]?.line ?? null }, note: said });
+  return { text: paras.lines.join("\n"), noted };
 }
 
 export function anchorsMeant(
