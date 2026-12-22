@@ -31,10 +31,10 @@ export const sizeText = (from: number, to: number): string =>
  * Why a `text …` fact that is no one size is not written where words take one, a new piece's or a table's: the range
  * ao shows of words that have several, or no size; each says to write one, as `example`.
  */
-export function noSize(fact: string, example: string, whose = "a new piece's"): string {
+export function noSize(fact: string, example: string): string {
   if (!TEXT_SIZES.test(fact)) return `${q(fact)} is no text size: write one size, as \`${example}\``;
   const shown = `${q(fact)} is the sizes of words that have several, as ao shows them`;
-  return `${shown}; a save gives ${whose} words one size: write one, as \`${example}\``;
+  return `${shown}; a save gives a new piece's words one size: write one, as \`${example}\``;
 }
 
 interface Placed {

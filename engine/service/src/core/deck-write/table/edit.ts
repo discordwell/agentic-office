@@ -29,7 +29,7 @@ import { footerTop, sharedRows } from "./rows.ts";
 import { counted, only } from "./refusals.ts";
 import { frameOf } from "./rewrite.ts";
 import { cellsMade, tableTold } from "./said.ts";
-import { cellAtSize, declarationsAt } from "./text-size.ts";
+import { cellSizes, sizeText, type CellSizes } from "./sizes.ts";
 
 type Edit = Extract<TableOp, { op: "edit_table" }>;
 type Size = Extract<Edit, { edit: "size_columns" | "size_rows" | "mark_header" | "size_text" }>;
@@ -52,8 +52,8 @@ interface Held {
   fit: Fit | null;
   /** Its first row marked as the header row, or unmarked; null: as it is. */
   header: boolean | null;
-  /** Its cells' text set to this size in points, its rows then as tall as their text; null: as it is. */
-  sizePt: number | null;
+  /** The size its cells' text takes, its rows then as tall as that text; null: as it is. */
+  sizes: CellSizes | null;
   /** The height its rows share, and the op that asks it; null: the rows' own. */
   height: { readonly emu: Emu; readonly index: number } | null;
 }
@@ -92,7 +92,7 @@ function heldOf(w: DeckWork, u: Holder, index: number, id: OpId): Held | Refusal
     changes: [],
     fit: null,
     header: null,
-    sizePt: null,
+    sizes: null,
     height: null,
   };
   map.set(anchor, held);
@@ -186,8 +186,10 @@ function planSize(w: DeckWork, op: Size, index: number, id: OpId): RefusalReason
     h.header = op.header;
     h.changes.push(op.header ? "first row marked as the header row" : "header row unmarked");
   } else if (op.edit === "size_text") {
-    h.sizePt = op.sizePt;
-    h.changes.push(`text set to ${op.sizePt} pt`);
+    const sizes = cellSizes(w, h, op, index);
+    if ("code" in sizes) return sizes;
+    h.sizes = sizes;
+    h.changes.push(`text set to ${op.sizePt}${typeof op.upTo === "number" ? ` to ${op.upTo}` : ""} pt`);
   } else if (op.edit === "size_rows") {
     h.height = { emu: op.height, index };
     h.changes.push(`rows set to share ${inches(op.height)} in`);
@@ -230,22 +232,10 @@ export function planEditTable(
 /** Only its header marked, as PowerPoint's own box for it does, or its cells' colours set: its sizes stay as drawn. */
 const looksOnly = (h: Held): boolean =>
   h.fit === null &&
-  h.sizePt === null &&
+  h.sizes === null &&
   h.height === null &&
   h.grid.rows.length === h.read.length &&
   h.grid.rows.every((r, i) => r.origin === i);
-
-/** Every cell of the grid at its new text size, each row then free to be as tall as its text at that size. */
-function sizeText(h: Held): void {
-  const pt = h.sizePt;
-  if (pt === null) return;
-  const declared = declarationsAt(h.t, h.piece.src.token);
-  h.grid.rows = h.grid.rows.map((row) => ({
-    ...row,
-    h: 0,
-    cells: row.cells.map((c) => ({ ...c, xml: cellAtSize(c.xml, h.a, declared, pt) })),
-  }));
-}
 
 /** Within this of the height the rows need or have, a height asked is that one: half a hundredth of an inch. */
 const SAME = IN / 200;
@@ -281,7 +271,7 @@ function heightTaken(w: DeckWork, h: Held, drawn: Drawn, sized: Sized): Sized | 
 export function finishTables(w: DeckWork): RefusalReason | null {
   for (const h of HELD.get(w)?.values() ?? []) {
     headerInPlace(w, h);
-    sizeText(h);
+    if (h.sizes !== null) sizeText(h.grid, h, h.sizes);
     const first = frameOf(h, h.grid.rows.map((r) => r.h));
     const drawn = drawnWith(w, h.slide, first.xml, () => undefined, first);
     if (typeof drawn === "string")

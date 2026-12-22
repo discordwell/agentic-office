@@ -20,14 +20,16 @@ const among = (pt: number): FactSet => ({
 });
 const exactly = (fact: string): FactSet => ({ key: fact.split(" ")[0] ?? "", shows: (now) => now === fact });
 
+const sizeSet = (pt: number, upTo: unknown): FactSet =>
+  upTo === "in proportion" ? among(pt) : exactly(sizeText(pt, Number(upTo ?? pt)));
+
 /** The fact a deck.style size or a deck.table size or widths op sets, as the piece's line shows it. */
 export function factSet(c: Change): FactSet | undefined {
   const { set, widths, size, upTo } = c.op;
   if (c.tool === "deck.style" && typeof set === "object" && set !== null && "size" in set && set.size !== null) {
-    const pt = Number(set.size);
-    return upTo === "in proportion" ? among(pt) : exactly(sizeText(pt, Number(upTo ?? pt)));
+    return sizeSet(Number(set.size), upTo);
   }
-  if (c.tool === "deck.table" && typeof size === "number") return exactly(sizeText(size, size));
+  if (c.tool === "deck.table" && typeof size === "number") return sizeSet(size, upTo);
   if (c.tool === "deck.table" && Array.isArray(widths)) return exactly(widthsFact(widths.map(Number)));
   return undefined;
 }

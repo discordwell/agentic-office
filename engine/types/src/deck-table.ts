@@ -96,8 +96,12 @@ export type TableOp =
       /** The table, or any cell of it. */
       readonly anchor: AnchorId;
       readonly expect: string;
-      /** Every run and end mark of its cells set to this size, its rows then as tall as their text needs. */
+      /**
+       * Every run and end mark of its cells set to this size, its rows then as tall as their text needs; `upTo`: words
+       * of several sizes stay apart, as set_look's do.
+       */
       readonly edit: "size_text";
       readonly sizePt: number;
+      readonly upTo?: "in proportion" | number;
     }
   | MarkHeader;

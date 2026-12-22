@@ -2,7 +2,7 @@
 // the slide's foot for a table in none. Its flag names what keeps it inside: the largest whole text size, down to
 // LEAST_PT, at which its rows' text fits the height from its top to that foot (a table's rows take their text's
 // height when its size changes), and the fewest rows off its end that leave the others inside.
-import { LEAST_PT, type DeckFlag, type FontMetricsSource } from "@agentic-office/contracts";
+import type { DeckFlag, FontMetricsSource } from "@agentic-office/contracts";
 import { wholeEmu, type Box, type Emu } from "@agentic-office/types";
 import { layoutBody } from "../fit/layout.ts";
 import { inheritedBox } from "../pml/match.ts";
@@ -16,6 +16,7 @@ import {
   type SlideModel,
   type TableCell,
 } from "../pml/index.ts";
+import { sizedRuns, smallerSizes } from "./text-sizes.ts";
 
 /** A foot within this of its place's is its place's, as rounding leaves it: 0.05 in. */
 const SLACK = 45_720;
@@ -42,22 +43,21 @@ function sizeOf(deck: DeckModel, slide: SlideModel, path: readonly number[], r: 
   return sizes.length === 0 ? null : Math.max(...sizes);
 }
 
-/** Each row's height: as drawn, or with every cell's text at `pt` points and the rows as tall as that text. */
+/** Each row's height: as drawn, or with its cells' text at the sizes `of` gives and the rows as tall as that text. */
 function rowsAt(
   deck: DeckModel,
   slide: SlideModel,
   path: readonly number[],
   table: Table,
   fonts: FontMetricsSource,
-  pt: number | null,
+  of: ((pt: number) => number) | null,
 ): number[] {
   return table.rows.map((row, r) => {
-    let tallest: number = pt === null ? row.h : 0;
+    let tallest: number = of === null ? row.h : 0;
     for (const [c, cell] of row.cells.entries()) {
       if (cell.hMerge || cell.vMerge || cell.rowSpan > 1) continue;
       const w = table.cols.slice(c, c + cell.gridSpan).reduce((s, x) => s + x, 0);
-      const own = pt === null ? null : sizeOf(deck, slide, path, r, c, cell);
-      const options = own === null || pt === null ? {} : { scale: (pt / own) * 100 };
+      const options = of === null ? {} : { scale: 100, size: of };
       const box = { x: 0 as Emu, y: 0 as Emu, w: wholeEmu(w), h: row.h };
       const at = { piece: path, cell: [r, c] as const };
       const l = layoutBody(cell.text, box, deck, slide, at, fonts, options);
@@ -87,12 +87,14 @@ export function pastPlace(
   const sizes = table.rows.flatMap((row, r) =>
     row.cells.flatMap((cell, c) => sizeOf(deck, slide, path, r, c, cell) ?? []),
   );
-  let pt: number | null = null;
-  for (let n = Math.ceil(Math.max(0, ...sizes)) - 1; room > 0 && n >= LEAST_PT; n--)
-    if (sum(rowsAt(deck, slide, path, table, fonts, n)) <= room) {
-      pt = n;
-      break;
-    }
+  const runs = table.rows.flatMap((row, r) =>
+    row.cells.flatMap((c, k) =>
+      c.hMerge || c.vMerge ? [] : sizedRuns(deck, slide, { piece: path, cell: [r, k] }, c.text),
+    ),
+  );
+  const size = smallerSizes(runs, Math.max(0, ...sizes)).find(
+    ({ of }) => room > 0 && sum(rowsAt(deck, slide, path, table, fonts, of)) <= room,
+  );
   const heights = rowsAt(deck, slide, path, table, fonts, null);
   // Its header row and one row under it stay.
   let rows: number | null = null;
@@ -101,5 +103,7 @@ export function pastPlace(
       rows = k;
       break;
     }
-  return { flag: "past_place", by: wholeEmu(by), foot: wholeEmu(place.foot), slide: place.slide, pt, rows };
+  const upTo = size?.upTo === undefined ? {} : { upTo: size.upTo };
+  const foot = wholeEmu(place.foot);
+  return { flag: "past_place", by: wholeEmu(by), foot, slide: place.slide, pt: size?.pt ?? null, ...upTo, rows };
 }

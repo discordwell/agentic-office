@@ -77,6 +77,7 @@ export function deriveDeckIdempotencyKey(proposal: ProposalId, batch: DeckBatch)
 const level = z.number().int().min(1).max(9);
 const target = z.strictObject({ anchor: AnchorIdSchema, expect: z.string() });
 const targets = z.array(target).min(1);
+const upTo = opt(z.union([z.literal("in proportion"), z.number()]));
 const color = z.string().min(1);
 const NewParagraphSchema: Schema<NewParagraph> = z.strictObject({
   text: z.string(),
@@ -202,7 +203,7 @@ const TableOpSchemas = [
     widths: z.nullable(z.array(EmuSchema).min(1)),
   }),
   z.strictObject({ ...EditTable, edit: z.literal("size_rows"), height: EmuSchema }),
-  z.strictObject({ ...EditTable, edit: z.literal("size_text"), sizePt: z.number().positive() }),
+  z.strictObject({ ...EditTable, edit: z.literal("size_text"), sizePt: z.number().positive(), upTo }),
   z.strictObject({ ...EditTable, edit: z.literal("mark_header"), header: z.boolean() }),
 ] as const;
 const BoxShape = z.strictObject({ x: EmuSchema, y: EmuSchema, w: EmuSchema, h: EmuSchema });
@@ -279,7 +280,7 @@ const LookOpSchemas = [
     departure: z.boolean(),
     fontAsked: z.boolean(),
     asSaid: z.boolean(),
-    upTo: opt(z.union([z.literal("in proportion"), z.number()])),
+    upTo,
     targets: z.array(z.union([z.strictObject({ class: ClassIdSchema }), target])).min(1),
   }),
   z.strictObject({

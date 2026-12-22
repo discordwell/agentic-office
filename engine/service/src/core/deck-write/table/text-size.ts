@@ -6,7 +6,7 @@ import { A } from "../../pml/xml.ts";
 import { attributesOf, localName, namespaceOf, tagName } from "../../xml/access.ts";
 import { spliceXml, type XmlSplice } from "../../xml/patch.ts";
 import { TOKEN, tokenizeXml, type XmlTokens } from "../../xml/tokenize.ts";
-import { newEl, readEl, RPR_ATTRS, withAttr, writeEl, type El } from "../el.ts";
+import { attrOf, newEl, readEl, RPR_ATTRS, withAttr, writeEl, type El } from "../el.ts";
 
 /** The elements whose first child is the a:rPr that sizes them. */
 const SIZED = new Set(["r", "br", "fld"]);
@@ -85,8 +85,20 @@ export function onText(t: XmlTokens, a: string, set: (el: El) => El): XmlSplice[
   return out;
 }
 
-/** The a:tc's XML with all its text at `pt` points, the other attributes and children of its properties as written. */
-export function cellAtSize(xml: string, a: string, declarations: string, pt: number): string {
-  const sz = String(Math.round(pt * 100));
-  return cellEdited(xml, declarations, (t) => onText(t, a, (el) => withAttr(el, "sz", sz, RPR_ATTRS)));
+/**
+ * The a:tc's XML with all its text at the points `size` gives for the size it states, null for none, the other
+ * attributes and children of its properties as written.
+ */
+export function cellAtSize(
+  xml: string,
+  a: string,
+  declarations: string,
+  size: (stated: number | null) => number,
+): string {
+  const sized = (el: El): El => {
+    const sz = attrOf(el, "sz");
+    const pt = size(sz === undefined ? null : Number(sz) / 100);
+    return withAttr(el, "sz", String(Math.round(pt * 100)), RPR_ATTRS);
+  };
+  return cellEdited(xml, declarations, (t) => onText(t, a, sized));
 }

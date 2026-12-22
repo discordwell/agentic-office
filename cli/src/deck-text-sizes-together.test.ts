@@ -17,16 +17,18 @@ type Run = readonly [words: string, pt: number | null];
 const para = (...runs: readonly Run[]): string =>
   `<a:p>${runs.map(([w, pt]) => `<a:r><a:rPr lang="en-US"${pt === null ? "" : ` sz="${pt * 100}"`}/><a:t>${w}</a:t></a:r>`).join("")}</a:p>`;
 
-/** Slide 1 with one text box of these paragraphs. */
-const boxOn = (...paras: readonly string[]): Uint8Array =>
+/** Slide 1 of a generated deck with this shape too. */
+const shapeOn = (shape: string): Uint8Array =>
   partsRewritten(
     generatedDeck("briefing.6"),
     (d) => [d.slides[0]?.part].filter((p) => p !== undefined),
-    (xml) =>
-      xml.replace(
-        "</p:spTree>",
-        `<p:sp><p:nvSpPr><p:cNvPr id="971" name="desk note"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${EMU}" y="${4 * EMU}"/><a:ext cx="${5 * EMU}" cy="${2.5 * EMU}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap="square"/><a:lstStyle/>${paras.join("")}</p:txBody></p:sp></p:spTree>`,
-      ),
+    (xml) => xml.replace("</p:spTree>", `${shape}</p:spTree>`),
+  );
+
+/** Slide 1 with one text box of these paragraphs. */
+const boxOn = (...paras: readonly string[]): Uint8Array =>
+  shapeOn(
+    `<p:sp><p:nvSpPr><p:cNvPr id="971" name="desk note"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${EMU}" y="${4 * EMU}"/><a:ext cx="${5 * EMU}" cy="${2.5 * EMU}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap="square"/><a:lstStyle/>${paras.join("")}</p:txBody></p:sp>`,
   );
 
 const LINE = /^\{[a-z0-9]+\} text box · x 1\.00 y 4\.00 /u;
@@ -104,6 +106,44 @@ it("says how to give all the words one size when most of them have the size type
   expect(saved.exit).toBe(1);
   expect(saved.text).toMatch(/it stays text 18–24 pt, as most of its words are 18 pt already: write `text 18–18 pt`/u);
   expect(runs(file)[0]).toBe("Stamp desk 2400");
+});
+
+const TABLE = / table \d+ × 2 /u;
+const cell = (words: string, pt: number): string =>
+  `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>${para([words, pt])}</a:txBody><a:tcPr/></a:tc>`;
+const row = (pt: number, ...cells: readonly string[]): string =>
+  `<a:tr h="370840">${cells.map((c) => cell(c, pt)).join("")}</a:tr>`;
+/** A table of two columns from `y` inches down, its header at 16 pt over rows at 12 pt. */
+const grid = (y: number, ...rows: readonly string[]): string =>
+  `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="971" name="desk note"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${EMU}" y="${y * EMU}"/><a:ext cx="${4 * EMU}" cy="${(rows.length + 1) * 370840}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="1"/><a:tblGrid><a:gridCol w="${2 * EMU}"/><a:gridCol w="${2 * EMU}"/></a:tblGrid>${row(16, "Shelf", "Parcels")}${rows.join("")}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`;
+
+it("keeps a table's header larger than its rows when the table takes one new size or a range", async () => {
+  const file = written("parcel desk.pptx", shapeOn(grid(4, row(12, "Upper", "14"), row(12, "Lower", "31"))));
+  expect((await ao("open", file)).exit).toBe(0);
+  const set = async (size: string): Promise<string> => {
+    edit(file, 1, TABLE, (l) => l.replace(/ · text [^·]*? pt\b/u, ` · ${size}`));
+    return (await ao("save", file)).text;
+  };
+  expect(await set("text 18 pt")).toMatch(/\{\w+\} text 12–16 pt → 18–24 pt, /u);
+  expect(runs(file)).toEqual(["Shelf 2400", "Parcels 2400", "Upper 1800", "14 1800", "Lower 1800", "31 1800"]);
+  expect(await set("text 14–15 pt")).toMatch(/\{\w+\} text 18–24 pt → 14–15 pt$/mu);
+  expect(runs(file)).toEqual(["Shelf 1500", "Parcels 1500", "Upper 1400", "14 1400", "Lower 1400", "31 1400"]);
+  expect(await set("text 14–14 pt")).toMatch(/text 14–15 pt → 14 pt, one size for all its words$/mu);
+  expect(new Set(runs(file).map((r) => r.split(" ").at(-1)))).toEqual(new Set(["1400"]));
+});
+
+it("names a range for a table of two sizes past the slide's foot, and it is inside at it", async () => {
+  const rows = Array.from({ length: 9 }, (_, k) => row(14, `Bay ${k + 1}`, `${7 * (k + 1)}`));
+  const file = written("parcel desk.pptx", shapeOn(grid(4, ...rows)));
+  expect((await ao("open", file)).exit).toBe(0);
+  const flag = /⚑ its foot runs .* past the slide's foot, .*: write `(text (\d+)–(\d+) pt)` for `text 14–16 pt`/u;
+  const named = flag.exec(readFileSync(slidePath(file, 1), "utf8"));
+  expect(Number(named?.[2])).toBeLessThan(Number(named?.[3]));
+  edit(file, 1, TABLE, (l) => l.replace("text 14–16 pt", named?.[1] ?? ""));
+  expect((await ao("save", file)).exit).toBe(0);
+  const now = readFileSync(slidePath(file, 1), "utf8");
+  expect(now).toContain(` · ${named?.[1] ?? "none"} · `);
+  expect(now).not.toMatch(/its foot runs/u);
 });
 
 const DESKS = ["Stamp desk", "Map room", "Night rack", "Repair bench"];

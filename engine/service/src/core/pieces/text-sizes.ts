@@ -57,10 +57,39 @@ export function sizesTogether(
     return (s) => (s <= least ? pt : s >= largest ? upTo : Math.round(pt + (s - least) * step));
   }
   const most = mostOf(runs);
-  return (s) => {
+  return (drawn) => {
+    // A blank run or an end mark drawn past the words' own sizes takes the nearest of theirs.
+    const s = Math.min(Math.max(drawn, least), largest);
     const now = Math.round((s * pt) / most);
     if (s === most) return pt;
     // Whole points round two near sizes to one, and a smaller size is not taken under the least a reader reads.
     return s > most ? Math.max(now, Math.floor(pt) + 1) : Math.min(pt, Math.max(now, Math.min(s, LEAST_PT)));
   };
+}
+
+/** The sizes words can take that are smaller than they are drawn at. */
+export interface SmallerSize {
+  readonly pt: number;
+  /** The largest of several, whose smallest is `pt`. */
+  readonly upTo?: number;
+  /** What a word drawn at a size takes. */
+  readonly of: (pt: number) => number;
+}
+
+/**
+ * The sizes words can take under `own`, the largest they are drawn at, down to the least a flag names, the largest
+ * first, as `text N pt` or `text N–M pt` writes them: words of several sizes stay apart.
+ */
+export function smallerSizes(runs: readonly SizedRun[], own: number): SmallerSize[] {
+  const words = runs.map((r) => r.pt);
+  const [least, largest] = [Math.min(...words), Math.max(...words)];
+  const down = Array.from({ length: Math.max(0, Math.ceil(own) - LEAST_PT) }, (_, k) => Math.ceil(own) - 1 - k);
+  return down.flatMap((n): SmallerSize[] => {
+    const to = sizesTogether(runs, { pt: n, upTo: "in proportion" });
+    if (to === null) return [{ pt: n, of: () => n }];
+    const [pt, upTo] = [to(least), to(largest)];
+    // The range a line takes draws the sizes between as it writes them.
+    const of = pt < upTo && upTo < largest ? sizesTogether(runs, { pt, upTo }) : null;
+    return of === null ? [] : [{ pt, upTo, of }];
+  });
 }

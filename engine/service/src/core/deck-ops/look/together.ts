@@ -1,8 +1,8 @@
 // A new size for words of several, kept together (set_look's upTo): what each paragraph of the unit takes, worked out
 // over the whole unit from the sizes its words are drawn at, so a heading stays larger than the lines under it.
-import type { RefusalReason } from "@agentic-office/contracts";
-import { sizedRunsAt, sizesTogether } from "../../pieces/text-sizes.ts";
+import { sizedRunsAt } from "../../pieces/text-sizes.ts";
 import { effectiveRun } from "../../pml/index.ts";
+import { askedSize } from "../../deck-write/asked-size.ts";
 import type { BodyLoc } from "../../deck-write/units.ts";
 import type { Resolved } from "./resolve.ts";
 import type { SetLook } from "./set-look.ts";
@@ -35,13 +35,10 @@ export function sizedSets(
   if (op.upTo === undefined || pt == null) return { ok: true, value: () => plain(set) };
   const { deck } = w.state;
   const words = ps.flatMap(({ loc, p }) => sizedRunsAt(deck, loc.slide, loc.at, loc.body, p));
-  const becomes = sizesTogether(words, { pt, upTo: op.upTo });
-  if (becomes === null)
-    return op.upTo === "in proportion"
-      ? { ok: true, value: () => plain(set) }
-      : { ok: false, reason: oneSize(index, words[0]?.pt ?? pt, `${pt} to ${op.upTo}`) };
-  if (Object.keys(op.set).length === 1 && words.every((r) => becomes(r.pt) === r.pt))
-    return { ok: false, reason: { code: "no_change", index, why: "already_formatted" } };
+  const asked = askedSize(words, { pt, upTo: op.upTo }, index, Object.keys(op.set).length === 1);
+  if ("code" in asked) return { ok: false, reason: asked };
+  const { becomes } = asked;
+  if (becomes === null) return { ok: true, value: () => plain(set) };
   return {
     ok: true,
     value: ({ loc, p }) => {
@@ -54,20 +51,5 @@ export function sizedSets(
       const { sz: _, ...run } = set.run;
       return { set: { ...set, run }, runs };
     },
-  };
-}
-
-/** Why a smallest and a largest size are not written on words of one: no word of them is the larger. */
-function oneSize(index: number, now: number, sent: string): RefusalReason {
-  return {
-    code: "invalid_input",
-    issues: [
-      {
-        path: `ops[${index}].upTo`,
-        problem: `sizes ${sent}`,
-        expected: `one size, as every word here is ${now} pt`,
-        didYouMean: null,
-      },
-    ],
   };
 }

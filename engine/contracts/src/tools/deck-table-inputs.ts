@@ -33,6 +33,8 @@ export interface DeckTableInput {
     };
     readonly widths?: readonly Length[];
     readonly size?: number;
+    /** With table and size: how words of several sizes take it (deck.ts set_look). */
+    readonly upTo?: "in proportion" | number;
     /** A new table's alt text, for people who cannot see it. */
     readonly alt?: string;
     readonly addRow?: readonly string[];
@@ -86,6 +88,7 @@ export const DeckTableInputSchema: Schema<DeckTableInput> = z.strictObject({
       at: opt(z.strictObject({ x: length, y: length, w: length, h: length })),
       widths: opt(z.array(length)),
       size: opt(z.number()),
+      upTo: opt(z.union([z.literal("in proportion"), z.number()])),
       alt: opt(z.string()),
       addRow: opt(z.array(z.string())),
       addColumn: opt(z.array(z.string())),

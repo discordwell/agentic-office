@@ -186,6 +186,10 @@ export interface SizeLine {
 /** "its last paragraph", "its last 3 rows": the last of a box's units, `n` of them. */
 const lastOf = (n: number, one: string): string => `its last ${n === 1 ? one : `${n} ${one}s`}`;
 
+/** The size a flag names, "18", of words of several sizes "16–21"; null for none. */
+const sizeWords = (f: { readonly pt?: number | null | undefined; readonly upTo?: number | undefined }): string | null =>
+  f.pt == null ? null : f.upTo === undefined ? `${f.pt}` : `${f.pt}–${f.upTo}`;
+
 /** The way a text size, `18` or `16–21`, takes in the folder: what to write on the piece's line. */
 const sizeWay = (size: string, line: SizeLine): string =>
   line.size !== null
@@ -230,7 +234,7 @@ export function pastPlaceText(
 ): string {
   const rows = f.rows === null ? null : { n: f.rows, one: "row" };
   const half = line === null ? "half its rows on another slide" : "move half its rows to another slide";
-  const size = f.pt === null ? null : `${f.pt}`;
+  const size = sizeWords(f);
   return `⚑ its foot runs ${inch(f.by)} in past ${f.slide ? "the slide's foot" : "its placeholder's"}, at y ${inch(f.foot)} in: ${keeps(size, rows, half, "it", line)}`;
 }
 
@@ -249,7 +253,7 @@ export function overflowWays(
   const paras = f.paras == null ? null : { n: f.paras, one: "paragraph" };
   const none = f.pt === null ? `no text size down to ${LEAST_PT} pt fits; ` : "";
   const fewer = line === null ? "fewer words" : "write fewer words";
-  const size = f.pt == null ? null : f.upTo === undefined ? `${f.pt}` : `${f.pt}–${f.upTo}`;
+  const size = sizeWords(f);
   return `: ${none}${keeps(size, paras, fewer, "its words", line)}`;
 }
 

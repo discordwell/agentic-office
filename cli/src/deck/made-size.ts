@@ -24,11 +24,11 @@ interface Several {
 
 /** What a size set on a standing piece's words came to, where they still have several; null for any other change. */
 function severalIn(c: Change, slides: readonly string[]): Several | null {
-  const [target] = Array.isArray(c.op.targets) ? (c.op.targets as readonly { anchor?: unknown }[]) : [];
-  if (c.op.upTo !== "in proportion" || typeof target?.anchor !== "string") return null;
-  const { anchor } = target;
+  const [anchor] = c.anchors;
+  if (c.op.upTo !== "in proportion" || anchor === undefined) return null;
   const now = sizeOn(slides, anchor);
-  const { size } = c.op.set as { readonly size: number };
+  // deck.table's op holds the size itself, deck.style's in its set.
+  const { size } = (c.op.set ?? c.op) as { readonly size: number };
   return now === undefined || TEXT_SIZE.test(now) ? null : { anchor, size, now };
 }
 

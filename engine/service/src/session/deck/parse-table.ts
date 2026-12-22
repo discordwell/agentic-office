@@ -185,6 +185,7 @@ function sizeOp(k: ParseKit, o: Item, i: number): DeckOp {
       ...namedTable(k, o, i),
       edit: "size_text",
       sizePt: pointsOf(o.size, `ops[${i}].size`),
+      ...(o.upTo === undefined ? {} : { upTo: typeof o.upTo === "number" ? pointsOf(o.upTo, `ops[${i}].upTo`) : o.upTo }),
     };
   if (o.height !== undefined && (sizes || o.header !== undefined))
     throw issue(
@@ -251,6 +252,8 @@ function tableOp(k: ParseKit, o: Item, i: number): DeckOp {
     throw issue(`ops[${i}].like`, "looks beside an op that adds no row or column", "like with addRow or addColumn");
   if (o.colorsLike !== undefined && !adds)
     throw issue(`ops[${i}].colorsLike`, "colours beside an op that adds no row or column", "colorsLike with addRow or addColumn");
+  if (o.upTo !== undefined && (verb !== "table" || o.size === undefined))
+    throw issue(`ops[${i}].upTo`, String(o.upTo), 'with table and "size": "in proportion", or the largest size');
   if (verb === "table") return sizeOp(k, o, i);
   if (verb === "add") return addOp(k, o, i);
   if (verb === "deleteRow" || verb === "deleteColumn") return deleteOp(k, o, i, verb);
