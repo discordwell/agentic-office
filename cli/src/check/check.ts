@@ -14,6 +14,7 @@ import { bookParts } from "./book.ts";
 import { copiesFor } from "./copy-of.ts";
 import { deckParts } from "./deck.ts";
 import { againstSource, together, type Old } from "./joined.ts";
+import { keepsSheetOf } from "./kept-sheet.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
 import { PARTS, type Done, type FileKind, type Part } from "./parts.ts";
 import { pdfParts } from "./pdf.ts";
@@ -121,9 +122,12 @@ export async function aoCheck(file: string, { against, values }: CheckAsk, env: 
   if (values && kind !== "workbook") return said(2, `ao check: --values stores the values of a workbook's formulas, and ${file} is none`);
   // A file written over in place and held against its own path shows nothing of what the change took from it.
   const itself = against !== null && realpathSync(against) === realpathSync(p.file);
-  const olds = against === null || itself ? await asItWas(p, env) : [{ bytes: bytesOf(against), said: basename(against) }];
+  const named: Old | null = against === null || itself ? null : { bytes: bytesOf(against), said: basename(against) };
+  const another = named !== null && kind === "workbook" && named.said !== p.name && !keepsSheetOf(named.bytes, bytesOf(p.file));
+  const olds = named === null ? await asItWas(p, env) : another ? [] : [named];
+  const apart = another ? [`${p.name} keeps no sheet of ${named.said}, so it is looked at by itself.`] : [];
   const alone = itself && olds.length === 0 ? [`${p.name} is that very file, not the file as it was: nothing says what the change took from it. Name a copy from before the change, if there is one.`] : [];
-  const stored = [...alone, ...(values ? [await valuesStored(p, olds.length === 1 ? (olds[0]?.bytes ?? null) : null, env, limit)] : [])];
+  const stored = [...alone, ...apart, ...(values ? [await valuesStored(p, olds.length === 1 ? (olds[0]?.bytes ?? null) : null, env, limit)] : [])];
   const done: Done[] = [];
   for await (const { part, found } of checkedAgainst(kind, olds, bytesOf(p.file), env, limit)) {
     const d: Done = { part, found: values && found !== null ? found.map(byExcel) : found };

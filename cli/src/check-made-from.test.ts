@@ -143,6 +143,26 @@ it("says nothing of a workbook whose sheets were gathered from two, each under a
   expect(lines).toEqual([expect.stringMatching(/^Rents\.xlsx against (?:North\.xlsx and South\.xlsx|South\.xlsx and North\.xlsx): nothing to mend found\.$/u)]);
 });
 
+it("holds a new workbook that only takes figures from another against none, and one that keeps a sheet of it against it", async () => {
+  const rents = [["Mill", 240], ["Porch", 310], ["Ditch", 95], ["Bridge", 180], ["Quay", 410], ["Slip", 330]] as const;
+  const sheet = (name: string, top: number, head: readonly string[]): XSheet => {
+    const s = new XSheet(name);
+    s.line(top, 1, head.map((v) => ({ v })));
+    rents.forEach(([plot, rent], i) => s.line(top + 1 + i, 1, [{ v: plot }, { v: rent }, ...head.slice(2).map(() => ({ v: rent * 12 }))]));
+    return s;
+  };
+  const rules = new XSheet("Rules");
+  rules.line(1, 1, [{ v: "Rent is due on the first of June" }]);
+  copyFileSync(bookFile("Rents.xlsx", [sheet("Plots", 1, ["Plot", "Rent"]), rules]), at("Rents.xlsx"));
+  request();
+  copyFileSync(bookFile("Glance.xlsx", [sheet("At a glance", 5, ["Where", "A month", "A year"])]), at("Glance.xlsx"));
+  copyFileSync(bookFile("Kept.xlsx", [sheet("Plots", 3, ["Plot", "Rent"])]), at("Kept.xlsx"));
+  expect((await checked("Glance.xlsx"))[0]).toBe("Glance.xlsx: nothing to mend found.");
+  expect((await checked("Kept.xlsx"))[1]).toMatch(/"Rules" is gone/u);
+  const named = (await runAo(["check", at("Glance.xlsx"), "--against", at("Rents.xlsx")], envOf())).text;
+  expect(named).not.toMatch(/gone/u);
+});
+
 it("reads no more of the folder's documents once the time a turn's end has for it is over", async () => {
   const [rules, made] = [at("Orchard.docx"), at("Orchard to send.docx")];
   copyFileSync(wordFile("Orchard.docx", RULES, para("Orchard rules")), rules);

@@ -184,3 +184,27 @@ function alikeSheets(a: SheetModel, b: SheetModel): boolean {
     }
   return all > 0 && same / all >= HALF;
 }
+
+/** What a cell holds: its formula, its number or its words; "" for none. */
+const heldIn = (c: CellModel): string => c.formula?.stored ?? (c.input.kind === "number" ? String(c.input.n) : textOf(c));
+const heldAt = (s: SheetModel, { at }: CellModel): string | null => {
+  const c = s.cells.get(at.row, at.col);
+  return c === undefined ? null : heldIn(c);
+};
+/** Figures and formulas from which a sheet is known again by those that stand where they stood, as in another language. */
+const FIGURES = 10;
+
+/** Whether half of what `s` holds stands in `x` too: its figures in the same cells, or, under its own name, its words in any. */
+function keptAs(s: SheetModel, x: SheetModel): boolean {
+  const cells = s.cells.rowNumbers().flatMap((r) => [...s.cells.row(r)]).filter((c) => heldIn(c) !== "");
+  if (cells.length === 0) return false;
+  const figures = cells.filter((c) => textOf(c) === "" || c.formula !== null);
+  if (figures.length >= FIGURES && figures.filter((c) => heldAt(x, c) === heldIn(c)).length >= figures.length * HALF) return true;
+  if (s.name !== x.name) return alikeSheets(s, x);
+  const words = [...new Set(cells.map((c) => norm(textOf(c))).filter((t) => t !== ""))];
+  const there = new Set(x.cells.rowNumbers().flatMap((r) => x.cells.row(r).map((c) => norm(textOf(c)))));
+  return words.filter((w) => there.has(w)).length >= words.length * HALF;
+}
+
+/** Whether a workbook keeps a sheet of another: one that keeps none only took figures from it, and is no edit of it. */
+export const keepsASheet = (was: WorkbookModel, now: WorkbookModel): boolean => was.sheets.some((s) => now.sheets.some((x) => keptAs(s, x)));

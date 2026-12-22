@@ -8,6 +8,7 @@ import { pdfLetters } from "@agentic-office/service/ao/check";
 import { DEFAULT_LIMITS, openPackage, packageParts, partXml } from "@agentic-office/service/core";
 import { limitOf } from "../limit.ts";
 import { aoPorts, type Ports } from "../ports.ts";
+import { keepsSheetOf } from "./kept-sheet.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
 import type { FileKind } from "./parts.ts";
 
@@ -152,5 +153,6 @@ export async function madeFrom(file: string, olds: readonly string[], reader: Re
   }
   const from = byWords(words, known, kindOf(file) === "workbook" ? Infinity : Math.max(PART_MUCH, PART * sizeOf(words)));
   const placed = from.length > 0 ? undefined : mostIn(places, known.filter((o) => sizeOf(o.places) >= PLACES), "places", (o) => o.share >= PLACED);
-  return placed === undefined ? from : [placed.old];
+  if (placed !== undefined) return [placed.old];
+  return kindOf(file) === "workbook" ? from.filter((old) => keepsSheetOf(bytesOf(old), bytesOf(file))) : from;
 }
