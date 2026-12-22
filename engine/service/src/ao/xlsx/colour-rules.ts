@@ -74,7 +74,7 @@ export function rewordedColour(r: RuleLine, b: RuleLine, s: Standing): RuleEdit 
   return {
     kind: "rule",
     sheet: r.sheet,
-    rule: { kind: "conditional", from: b.areas, to: r.areas, make },
+    rule: { kind: "conditional", from: b.areas, ...(b.nth === undefined ? {} : { nth: b.nth }), to: r.areas, make },
     from: { file: "format.md", lines: [r.line], before: ruleText(b), after: ruleText(r) },
   };
 }

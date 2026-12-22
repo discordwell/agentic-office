@@ -21,6 +21,7 @@ import { filterRefusal } from "./filter-check.ts";
 import type { RuleGrowth } from "./fill-rules.ts";
 import { LineLooks, lineCells, linesOf, wholeAxis } from "./format-lines.ts";
 import { listProblem, listSheetGone } from "./rule-list.ts";
+import { nthOn } from "./rule-nth.ts";
 import { plannedRule } from "./rule-plan.ts";
 import {
   addressAt,
@@ -267,19 +268,6 @@ export function planFormat(ctx: PlanContext, op: FormatCells, id: OpId): Planned
   };
 }
 
-const sameAreas = (a: readonly Area[], b: readonly Area[]): boolean =>
-  a.length === b.length &&
-  a.every((x, i) => {
-    const y = b[i];
-    return (
-      y !== undefined &&
-      x.top === y.top &&
-      x.left === y.left &&
-      x.bottom === y.bottom &&
-      x.right === y.right
-    );
-  });
-
 // Its fields are the call's, which a save's folder does not show: ao/xlsx/refusals.ts leaves out an expected that
 // says it names fields.
 const NEW_LIST =
@@ -333,7 +321,11 @@ function rulesMoved(ctx: PlanContext, op: FormatCells): RuleGrowth[] | RefusalRe
       continue;
     }
     const held = r.kind === "conditional" ? sheet.conditional : sheet.validations;
-    const rule = held.find((h) => h.from === "main" && sameAreas(h.at, r.from));
+    const rule = nthOn<(typeof held)[number]>(
+      held.filter((h) => h.from === "main"),
+      (h) => h.at,
+      r,
+    );
     const what = r.kind === "conditional" ? "conditional format" : "drop-down list";
     const at = r.from.map((a) => formatA1(a, null)).join(" ");
     if (rule === undefined)

@@ -172,6 +172,8 @@ export type SheetEdit =
       readonly rule: {
         readonly kind: "conditional" | "validation" | "filter";
         readonly from: readonly Area[];
+        /** Which of the sheet's rules on those cells it is, from 0; undefined: the first. */
+        readonly nth?: number;
         readonly to: readonly Area[];
         /** The list's new formula1 (lists.ts). */
         readonly list?: string;

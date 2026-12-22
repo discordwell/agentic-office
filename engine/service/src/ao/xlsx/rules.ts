@@ -3,6 +3,7 @@
 // more ranges on its line or on a second line with its words grow it, and its line removed removes it. A list's line
 // with other choices on the list's cells gives it those choices (lists.ts). A list's line on cells no validation has
 // makes a new list, and a colour rule's line with words of its own makes a new one (colour-rules.ts).
+import { withNth } from "../../core/sheet-ops/rule-nth.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { formatA1, parseA1, type Area } from "@agentic-office/types";
 import type { Problem, SheetEdit } from "./edits.ts";
@@ -16,6 +17,8 @@ export interface RuleLine {
   readonly sheet: string;
   readonly kind: RuleKind;
   readonly areas: readonly Area[];
+  /** Which of the sheet's rules on those cells it is as the file holds them, from 0; undefined on a line as written. */
+  readonly nth?: number;
   /** What the rule does, as its line says it after the colon. */
   readonly words: string;
   readonly line: number;
@@ -41,24 +44,22 @@ const namedCells = (model: WorkbookModel, formula: string): string | undefined =
 
 /** The sheet's rules as format.md shows them, its colour rules in the order they apply; x14 rules, which a save does not write, are left to the sheet's facts. */
 export function sheetRules(model: WorkbookModel, sheet: SheetModel): Omit<RuleLine, "line">[] {
-  const of = (kind: RuleKind, areas: readonly Area[], words: string | null) =>
-    words === null ? [] : [{ sheet: sheet.name, kind, areas, words }];
+  const of = (kind: RuleKind, areas: readonly Area[], nth: number, words: string | null) =>
+    words === null ? [] : [{ sheet: sheet.name, kind, areas, nth, words }];
   return [
-    ...sheet.conditional
-      .filter((c) => c.from === "main")
-      .map((c) => ({ c, priority: Math.min(...c.rules.map((r) => r.priority)) }))
+    ...withNth(sheet.conditional.filter((c) => c.from === "main"))
+      .map(({ rule: c, nth }) => ({ c, nth, priority: Math.min(...c.rules.map((r) => r.priority)) }))
       .toSorted((a, b) => a.priority - b.priority)
-      .flatMap(({ c, priority }) =>
-        of("conditional", c.at, c.summary.trim() || "a rule of its own").map((r) => ({
+      .flatMap(({ c, nth, priority }) =>
+        of("conditional", c.at, nth, c.summary.trim() || "a rule of its own").map((r) => ({
           ...r,
           priority,
           dxfs: c.rules.map((x) => x.dxf),
         })),
       ),
-    ...sheet.validations
-      .filter((v) => v.from === "main")
-      .flatMap((v) =>
-        of("validation", v.at, validationWords(model, sheet, v)?.trim() ?? null).map((r) =>
+    ...withNth(sheet.validations.filter((v) => v.from === "main"))
+      .flatMap(({ rule: v, nth }) =>
+        of("validation", v.at, nth, validationWords(model, sheet, v)?.trim() ?? null).map((r) =>
           v.type !== "list"
             ? r
             : {
@@ -122,6 +123,7 @@ function moveEdit(
     rule: {
       kind: base.kind,
       from: base.areas,
+      ...(base.nth === undefined ? {} : { nth: base.nth }),
       to,
       ...(list === undefined ? {} : { list: list.formula }),
     },

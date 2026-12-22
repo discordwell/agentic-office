@@ -44,6 +44,21 @@ const alike = (a: readonly Area[], b: readonly Area[]): boolean =>
     return y?.top === x.top && y.bottom === x.bottom && y.left === x.left && y.right === x.right;
   });
 
+/** Which of the rules on its cells a late rule is, once the rules `sent` before it have left them. */
+export function nthLeft({ sheet, rule }: Rule, sent: readonly SheetEdit[]): number {
+  const nth = rule.nth ?? 0;
+  const left = sent.filter(
+    (e) =>
+      e.kind === "rule" &&
+      e.sheet === sheet &&
+      e.rule.kind === rule.kind &&
+      alike(e.rule.from, rule.from) &&
+      !alike(e.rule.to, rule.from) &&
+      (e.rule.nth ?? 0) < nth,
+  );
+  return nth - left.length;
+}
+
 /**
  * The areas a late rule holds on its sheet once the inserts are made, `now`, which it moves from: its own as they moved,
  * or as the rows added at their end grew them; null where they are the new range already.

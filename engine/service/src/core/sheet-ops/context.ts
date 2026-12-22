@@ -45,6 +45,8 @@ export interface PlanContext {
   readonly tablesComing?: TablesComing;
   /** The looks earlier ops of the batch give whole rows and columns. */
   readonly linesBefore?: () => readonly LineWrite[];
+  /** The conditional formats and lists earlier ops of the batch grew or moved, as they leave them. */
+  readonly rulesBefore?: () => readonly RuleGrowth[];
 }
 
 /** A whole row or column of a sheet. */

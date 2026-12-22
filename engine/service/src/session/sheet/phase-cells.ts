@@ -25,7 +25,7 @@ import {
 } from "../../core/sheet-ops/context.ts";
 import { lookAdded, type LookBeside } from "../../core/sheet-ops/added-looks.ts";
 import { planFill } from "../../core/sheet-ops/fill.ts";
-import { grownNote, rulesEdits, type RuleGrowth } from "../../core/sheet-ops/fill-rules.ts";
+import { grownNote, rulesEdits, withGrowths, type RuleGrowth } from "../../core/sheet-ops/fill-rules.ts";
 import { cellsFormatted, planFormat } from "../../core/sheet-ops/format.ts";
 import type { SheetDraft, SheetOpsContext } from "../../core/sheet-ops/index.ts";
 import { planSet } from "../../core/sheet-ops/set.ts";
@@ -195,6 +195,7 @@ export function cellPhase(
   const at: Placed = { writes: [], owner: new Map() };
   // A later op's look on a line replaces an earlier one's, which it started from.
   const lines = new Map<string, LineWrite>();
+  let rules: readonly RuleGrowth[] = [];
   const pc: PlanContext = {
     doc: draft.doc,
     model: draft.model,
@@ -210,6 +211,7 @@ export function cellPhase(
         }
       : {}),
     linesBefore: () => [...lines.values()],
+    rulesBefore: () => rules,
     tablesComing: tablesComing(
       draft.model,
       ops.flatMap(({ op }) =>
@@ -226,7 +228,6 @@ export function cellPhase(
       reason: { code: "limit_exceeded", limit: "cells_per_call", max: MAX_CELLS, got: total },
       index: null,
     };
-  const rules: RuleGrowth[] = [];
   const quiet: number[] = [];
   // A save's cells in a column it adds to a table take the table's look before a format line of the save gives theirs.
   const beside: LookBeside[] = [];
@@ -239,10 +240,7 @@ export function cellPhase(
     if (o.op.op === "format") dress();
     const p = planOne(pc, o.op, o.id);
     if (!p.ok) return { reason: p.reason, index: o.index };
-    for (const r of p.rules ?? []) {
-      rules.push(r);
-      notes.push(grownNote(draft.model, r));
-    }
+    rules = withGrowths(rules, p.rules ?? []);
     // A format op that moves a rule changes the sheet though it writes no cell.
     const still = idle(draft, p) && (p.rules ?? []).length === 0;
     if (still && setsLayout(o.op)) quiet.push(o.index);
@@ -257,6 +255,7 @@ export function cellPhase(
       lines.set(`${String(l.line.sheet)}|${l.line.axis}|${l.line.n}`, l);
   }
   dress();
+  notes.push(...rules.map((r) => grownNote(draft.model, r)));
   return { writes: at.writes, lines: [...lines.values()], styles, rules, beside, idle: quiet };
 }
 

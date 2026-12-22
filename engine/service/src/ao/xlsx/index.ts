@@ -59,7 +59,7 @@ export { newRowsNote } from "./plus-rows.ts";
 export { aboveYields } from "./row-below.ts";
 export { addressed, insertAt, keptAt, newCellAt, newRowAt, STILL_LINE, stillLine } from "./kept-at.ts";
 export { keyed, newLinesOf, type NewLines } from "./new-lines.ts";
-export { lateRules, ruleFrom } from "./late-rules.ts";
+export { lateRules, nthLeft, ruleFrom } from "./late-rules.ts";
 export { lateLooks, lookedCells, lookPlace } from "./new-looks.ts";
 export { lineOp, opNamed } from "./line-ops.ts";
 export { bracketsInLine, bracketsSaid } from "./brackets.ts";

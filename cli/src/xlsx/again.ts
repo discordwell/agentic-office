@@ -12,6 +12,7 @@ import {
   item,
   newLine,
   newLineFormula,
+  nthLeft,
   placed,
   ruleFrom,
   runOf,
@@ -223,7 +224,8 @@ async function lateOnes(
   sent: Sent,
   now: (sheet: SheetKey) => Promise<SheetModel | null>,
 ): Promise<Pick<Sent, "refused" | "same"> & { calls: Call[] }> {
-  const moves = sent.applied.flatMap((a) => a.edits).filter((x) => x.kind === "insert" || x.kind === "delete");
+  const before = sent.applied.flatMap((a) => a.edits);
+  const moves = before.filter((x) => x.kind === "insert" || x.kind === "delete");
   const refused: Sent["refused"][number][] = [];
   const late = new Map<string, SheetEdit[]>();
   for (const e of edits) {
@@ -240,7 +242,7 @@ async function lateOnes(
     const rules = xs.flatMap((x): SheetEdit[] => {
       const from = s === null || x.kind !== "rule" ? null : ruleFrom(x, moves, s);
       if (x.kind === "rule" && from === null) same.push(x);
-      return x.kind !== "rule" || from === null ? [] : [{ ...x, rule: { ...x.rule, from } }];
+      return x.kind !== "rule" || from === null ? [] : [{ ...x, rule: { ...x.rule, from, nth: nthLeft(x, before) } }];
     });
     const inserts = moves.filter((x) => x.sheet === sheet && x.kind === "insert");
     const looks = xs.filter((x) => x.kind === "look");

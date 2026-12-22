@@ -389,6 +389,8 @@ export interface RuleMove {
   readonly kind: "conditional" | "validation" | "filter";
   readonly sheet: SheetKey;
   readonly from: readonly RangeAt[];
+  /** Which of several rules on the cells `from` it is, from 0 in the file's order; none: the first. */
+  readonly nth?: number;
   readonly to: readonly RangeAt[];
   /** A drop-down list's new choices as Excel writes its formula1: `"Yes,No"` typed in, or a range or a name. */
   readonly list?: string;

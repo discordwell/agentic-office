@@ -25,7 +25,7 @@ import { withTableNotes } from "./table-refs.ts";
 import { againstMerges, readOnlyCell } from "./guards.ts";
 import { undoing } from "./merges.ts";
 import { mismatch } from "./mismatch.ts";
-import { rulesFollowing, type RuleGrowth } from "./fill-rules.ts";
+import { rulesFollowing, withGrowths, type RuleGrowth } from "./fill-rules.ts";
 
 type Fill = FillFormula["fills"][number];
 
@@ -212,20 +212,11 @@ function fillCell(
   };
 }
 
-/** The rule growths with `more` in: a later growth of a rule replaces the earlier one. */
-function grown(rules: RuleGrowth[], more: readonly RuleGrowth[]): void {
-  for (const g of more) {
-    const i = rules.findIndex((x) => x.kind === g.kind && x.from === g.from);
-    if (i >= 0) rules[i] = g;
-    else rules.push(g);
-  }
-}
-
 /** Every fill planned; the cells each would overwrite unasked are refused together, so one resend names them all. */
 export function planFill(ctx: PlanContext, op: FillFormula, id: OpId): Planned {
   const writes: CellWrite[] = [];
   const blocked: ShownCell[] = [];
-  const rules: RuleGrowth[] = [];
+  let rules: readonly RuleGrowth[] = [];
   const undone = new Set<RangeAt>();
   for (const [k, f] of op.fills.entries()) {
     const one = planOne(ctx, f, k, id, undone);
@@ -233,7 +224,8 @@ export function planFill(ctx: PlanContext, op: FillFormula, id: OpId): Planned {
     else if (!Array.isArray(one)) return refuse(one);
     else writes.push(...one);
     const sheet = sheetOf(ctx.model, f.range.sheet);
-    if (sheet !== undefined) grown(rules, rulesFollowing(sheet, f.range, f.like ?? null, rules));
+    if (sheet !== undefined)
+      rules = withGrowths(rules, rulesFollowing(sheet, f.range, f.like ?? null, withGrowths(ctx.rulesBefore?.() ?? [], rules)));
   }
   return blocked.length > 0
     ? refuse({ code: "fill_would_overwrite", cells: blocked })

@@ -23,6 +23,7 @@ import { filterNames, filterSplices, type FilterMove } from "./filter-move.ts";
 import { mergeSplices } from "./merges.ts";
 import { anchoredFirst, ruleFormulaAt } from "./rule-anchor.ts";
 import { madeSplices, type MadeAt, type RuleMade } from "./rule-made.ts";
+import { nthOn, sameAreas, withNth } from "./rule-nth.ts";
 import {
   elementRange,
   escapeText,
@@ -41,8 +42,9 @@ export interface RuleGrowth {
    * merge a write undid (merges.ts), its `to` empty.
    */
   readonly kind: "conditional" | "validation" | "filter" | "merge";
-  /** The rule's areas as the file holds them, and as the fill leaves them. */
+  /** The rule's areas as the file holds them, which of several rules on them it is, and as the fill leaves them. */
   readonly from: readonly RangeAt[];
+  readonly nth?: number;
   readonly to: readonly RangeAt[];
   /** A drop-down list's new formula1 (rule-list.ts); undefined keeps its choices. With no `from`, a new list. */
   readonly list?: string;
@@ -98,19 +100,33 @@ export function rulesFollowing(
   held: readonly RuleGrowth[],
 ): RuleGrowth[] {
   const rules = [
-    ...sheet.conditional
-      .filter((c) => c.from === "main")
-      .map((c) => ({ kind: "conditional" as const, at: c.at })),
-    ...sheet.validations
-      .filter((v) => v.from === "main")
-      .map((v) => ({ kind: "validation" as const, at: v.at })),
+    ...withNth(sheet.conditional.filter((c) => c.from === "main")).map((r) => ({ ...r, kind: "conditional" as const })),
+    ...withNth(sheet.validations.filter((v) => v.from === "main")).map((r) => ({ ...r, kind: "validation" as const })),
   ];
   const out: RuleGrowth[] = [];
-  for (const rule of rules) {
-    const was = held.find((g) => g.kind === rule.kind && g.from === rule.at);
+  for (const { kind, rule, nth } of rules) {
+    const grown = { sheet: sheet.key, kind, from: rule.at, nth };
+    const was = held.find((g) => sameRule(g, grown));
     const now = was?.to ?? rule.at;
-    if (!follows(now, range, like)) continue;
-    out.push({ sheet: sheet.key, kind: rule.kind, from: rule.at, to: joined(now, range) });
+    if (follows(now, range, like)) out.push({ ...(was ?? grown), to: joined(now, range) });
+  }
+  return out;
+}
+
+const sameRule = (a: Omit<RuleGrowth, "to">, b: Omit<RuleGrowth, "to">): boolean =>
+  a.sheet === b.sheet &&
+  a.kind === b.kind &&
+  a.from.length > 0 &&
+  sameAreas(a.from, b.from) &&
+  (a.nth ?? 0) === (b.nth ?? 0);
+
+/** The growths with `more` among them: a later one of a rule stands in the place of the earlier, which it grew from. */
+export function withGrowths(rules: readonly RuleGrowth[], more: readonly RuleGrowth[]): RuleGrowth[] {
+  const out = [...rules];
+  for (const g of more) {
+    const i = out.findIndex((x) => sameRule(x, g));
+    if (i >= 0) out[i] = g;
+    else out.push(g);
   }
   return out;
 }
@@ -118,23 +134,7 @@ export function rulesFollowing(
 const sqrefText = (areas: readonly RangeAt[]): string =>
   areas.map((a) => formatA1(a, null)).join(" ");
 
-const sameAreas = (text: string, areas: readonly RangeAt[]): boolean => {
-  const read = sqrefAreas(text);
-  return (
-    read !== null &&
-    read.length === areas.length &&
-    read.every((a, i) => {
-      const b = areas[i];
-      return (
-        b !== undefined &&
-        a.top === b.top &&
-        a.left === b.left &&
-        a.bottom === b.bottom &&
-        a.right === b.right
-      );
-    })
-  );
-};
+const areasAt = (t: XmlTokens, el: number) => sqrefAreas(attrAt(t, el, "sqref")?.value ?? "");
 
 const isRemoval = (r: RuleGrowth, kind: RuleGrowth["kind"]): boolean =>
   r.kind === kind && r.to.length === 0;
@@ -160,7 +160,7 @@ function movedFormulas(t: XmlTokens, el: number, r: RuleGrowth): XmlSplice[] {
 function ruleSplices(t: XmlTokens, el: number, r: RuleGrowth): XmlSplice[] {
   const out = movedFormulas(t, el, r);
   const to = anchoredFirst(r.to);
-  if (!sameAreas(attrAt(t, el, "sqref")?.value ?? "", to))
+  if (!sameAreas(areasAt(t, el) ?? [], to))
     out.push(attrSplice(t, el, "sqref", sqrefText(to)));
   const f = r.list === undefined ? undefined : childNamed(t, el, "formula1");
   if (r.list === undefined || f === undefined) return out;
@@ -238,7 +238,7 @@ const madeOf = (
   });
 
 /**
- * Each sheet's part with every grown or moved rule's sqref written, on the element whose sqref reads its old areas,
+ * Each sheet's part with every grown or moved rule's sqref written, on its own element of those that read its old areas,
  * a changed list's formula1 written, each rule moved to no area removed, and each new list written; the filter
  * buttons moved, with the workbook part's name for them.
  */
@@ -261,7 +261,7 @@ export function rulesEdits(
     const made = mine.filter((r) => r.kind === "validation" && r.from.length === 0);
     const found = mine.flatMap((r) => {
       if (r.kind === "filter" || r.kind === "merge" || r.from.length === 0) return [];
-      const el = els[r.kind].find((e) => sameAreas(attrAt(t, e, "sqref")?.value ?? "", r.from));
+      const el = nthOn(els[r.kind], (e) => areasAt(t, e), r);
       return el === undefined ? [] : [{ r, el }];
     });
     const lists =
@@ -296,10 +296,8 @@ export function rulesEdits(
 /** A conditional format's test as its new first cell holds it, "A2>0", where that is another than it was. */
 function testNow(sheet: SheetModel | undefined, r: RuleGrowth): string | undefined {
   if (r.kind !== "conditional" || r.to.length === 0 || r.make !== undefined) return undefined;
-  const areas = sqrefText(r.from);
-  const tests = sheet?.conditional
-    .filter((c) => c.from === "main" && sqrefText(c.at) === areas)
-    .flatMap((c) => c.rules.flatMap((x) => x.formulas));
+  const rule = nthOn(sheet?.conditional.filter((c) => c.from === "main") ?? [], (c) => c.at, r);
+  const tests = rule?.rules.flatMap((x) => x.formulas);
   const moved = tests?.find((f) => ruleFormulaAt(f, r.from, r.to) !== f);
   return moved === undefined ? undefined : shownFormula(ruleFormulaAt(moved, r.from, r.to));
 }

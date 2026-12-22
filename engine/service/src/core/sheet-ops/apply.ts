@@ -27,7 +27,7 @@ import {
 } from "./context.ts";
 import { departureChanges } from "./departures.ts";
 import { planFill } from "./fill.ts";
-import { grownNote, rulesEdits, type RuleGrowth } from "./fill-rules.ts";
+import { grownNote, rulesEdits, withGrowths, type RuleGrowth } from "./fill-rules.ts";
 import { planFormat } from "./format.ts";
 import { planSet } from "./set.ts";
 import { settle } from "./settle.ts";
@@ -124,6 +124,7 @@ function planCells(
   notes: SheetReceiptNote[],
 ): CellPhase | SheetOpsOutcome {
   const styles = new StyleWriter(draft.doc, draft.model);
+  let rules: readonly RuleGrowth[] = [];
   const pc: PlanContext = {
     doc: draft.doc,
     model: draft.model,
@@ -132,6 +133,7 @@ function planCells(
     expectOptional: ctx.expectOptional,
     styles,
     notes,
+    rulesBefore: () => rules,
   };
   const total = ops.reduce((n, op) => n + sizeOfOp(op), 0);
   if (total > MAX_CELLS)
@@ -140,16 +142,12 @@ function planCells(
       null,
     );
   const writes: CellWrite[] = [];
-  const rules: RuleGrowth[] = [];
   const owner = new Map<string, number>();
   for (const [i, op] of ops.entries()) {
     if (op.op !== "set_cells" && op.op !== "fill" && op.op !== "format") continue;
     const p = plan(pc, op, (ctx.firstOp + i) as OpId);
     if (!p.ok) return refused(p.reason, i);
-    for (const r of p.rules ?? []) {
-      rules.push(r);
-      notes.push(grownNote(draft.model, r));
-    }
+    rules = withGrowths(rules, p.rules ?? []);
     if (idle(draft.model, p.writes))
       return refused({ code: "no_change", index: i, why: NO_CHANGE[op.op] }, i);
     for (const w of p.writes) {
@@ -176,6 +174,7 @@ function planCells(
       writes.push(w);
     }
   }
+  notes.push(...rules.map((r) => grownNote(draft.model, r)));
   return { writes, styles, rules };
 }
 
