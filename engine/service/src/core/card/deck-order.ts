@@ -26,29 +26,35 @@ export function outOfOrder<T>(before: readonly T[], after: readonly T[]): Set<T>
 type Para = Extract<Unit, { kind: "paragraph" }>;
 const isPara = (u: Unit | null | undefined): u is Para => u?.kind === "paragraph";
 
+/** Each box's paragraphs, in their order. */
+function orders(units: ReadonlyMap<AnchorId, Unit | null>): ReadonlyMap<AnchorId, AnchorId[]> {
+  const boxes = Map.groupBy(
+    [...units].flatMap(([a, u]) => (isPara(u) ? [{ a, u }] : [])),
+    ({ u }) => u.body.holder,
+  );
+  return new Map(
+    [...boxes].map(([holder, ps]) => [
+      holder,
+      ps.sort((x, y) => x.u.paragraph - y.u.paragraph).map((x) => x.a),
+    ]),
+  );
+}
+
 /** The paragraphs a turn moved: into another box, or among the paragraphs of their own. */
 export function movedParagraphs(
   was: ReadonlyMap<AnchorId, Unit | null>,
   now: ReadonlyMap<AnchorId, Unit | null>,
 ): Set<AnchorId> {
   const out = new Set<AnchorId>();
-  const boxes = new Map<AnchorId, { before: AnchorId[]; after: AnchorId[] }>();
-  const order = (units: ReadonlyMap<AnchorId, Unit | null>, holder: AnchorId): AnchorId[] =>
-    [...units.entries()]
-      .flatMap(([a, u]) => (isPara(u) && u.body.holder === holder ? [{ a, p: u.paragraph }] : []))
-      .sort((x, y) => x.p - y.p)
-      .map((x) => x.a);
+  const boxes = new Set<AnchorId>();
   for (const [a, u] of was) {
     const v = now.get(a);
     if (!isPara(u) || !isPara(v)) continue;
     if (u.body.holder !== v.body.holder || u.slide.key !== v.slide.key) out.add(a);
-    else if (!boxes.has(u.body.holder))
-      boxes.set(u.body.holder, {
-        before: order(was, u.body.holder),
-        after: order(now, u.body.holder),
-      });
+    else boxes.add(u.body.holder);
   }
-  for (const { before, after } of boxes.values())
-    for (const a of outOfOrder(before, after)) out.add(a);
+  const [before, after] = [orders(was), orders(now)];
+  for (const box of boxes)
+    for (const a of outOfOrder(before.get(box) ?? [], after.get(box) ?? [])) out.add(a);
   return out;
 }

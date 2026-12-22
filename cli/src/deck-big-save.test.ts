@@ -8,12 +8,13 @@ import { box, type GPiece } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it, vi } from "vitest";
 import type * as Package from "../../engine/service/src/core/opc/package.ts";
 import type * as Anchor from "../../engine/types/src/anchor.ts";
+import type * as Twins from "../../engine/service/src/core/pieces/twins.ts";
 import type * as Tokenize from "../../engine/service/src/core/xml/tokenize.ts";
 import { ao, reread, slidePath } from "./testing/deck-folder.ts";
 import { copied, removeCopies, written } from "./testing/files.ts";
 import { smallDeck, titleOf } from "./testing/small-deck.ts";
 
-const deck = { reads: 0, parts: 0, sought: 0 };
+const deck = { reads: 0, parts: 0, sought: 0, views: 0 };
 
 vi.mock("../../engine/types/src/anchor.ts", async (original) => {
   const real = await original<typeof Anchor>();
@@ -22,6 +23,17 @@ vi.mock("../../engine/types/src/anchor.ts", async (original) => {
     nearestIssued: (...args: Parameters<typeof real.nearestIssued>) => {
       deck.sought++;
       return real.nearestIssued(...args);
+    },
+  };
+});
+
+vi.mock("../../engine/service/src/core/pieces/twins.ts", async (original) => {
+  const real = await original<typeof Twins>();
+  return {
+    ...real,
+    notesTwins: (...args: Parameters<typeof real.notesTwins>) => {
+      deck.views++;
+      return real.notesTwins(...args);
     },
   };
 });
@@ -167,4 +179,15 @@ it("reads again after a write only the parts the write changed", { timeout: 300_
   const [two, eight] = [await readsOf(copied(file, "two.pptx"), 1, boxes(2)), await readsOf(file, 1, boxes(8))];
   // Six more boxes, all on slide 1: none of them is a reason to read the other slides again.
   expect(eight.parts - two.parts).toBeLessThan(6 * SLIDES);
+});
+
+it("works out what a deck shows once for each state of it, however many of its slides a save shows", { timeout: 300_000 }, async () => {
+  const seen = async (path: string, slides: number): Promise<number> => {
+    const before = deck.views;
+    await readsOf(path, slides, (slide) => slide.replace(/\bLoom (\d+) warp (\d)/gu, "Telar $1 urdimbre $2"));
+    return deck.views - before;
+  };
+  const file = mill();
+  const one = await seen(copied(file, "one slide.pptx"), 1);
+  expect((await seen(file, SLIDES)) - one).toBeLessThanOrEqual(2);
 });

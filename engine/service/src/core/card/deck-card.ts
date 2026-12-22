@@ -20,7 +20,7 @@ import { plainText } from "../pieces/text.ts";
 import { chartChange } from "./deck-chart.ts";
 import { flagCard, layoutFlags, live, partWords } from "./deck-flags.ts";
 import { leftToFix } from "./deck-left.ts";
-import { changeLines } from "./deck-lines.ts";
+import { changeLines, type Pair } from "./deck-lines.ts";
 import { lookChanged } from "./deck-look.ts";
 import { movedParagraphs, outOfOrder } from "./deck-order.ts";
 import {
@@ -160,11 +160,32 @@ function substituted(input: DeckCardInput, keys: readonly SlideKey[]): string[] 
   );
 }
 
+/** What every slide's row reads of the turn: each slide's units beside what they were, and the paragraphs that moved. */
+interface Turned {
+  readonly near: ReadonlyMap<SlideKey, readonly Pair[]>;
+  readonly shifted: ReadonlySet<AnchorId>;
+}
+
+function turnedOf(anchors: readonly AnchorId[], was: Side, now: Side): Turned {
+  const near = new Map<SlideKey, Pair[]>();
+  for (const anchor of anchors) {
+    const p = { anchor, was: was.units.get(anchor) ?? null, now: now.units.get(anchor) ?? null };
+    if ((p.now ?? p.was)?.kind === "slide") continue;
+    for (const key of new Set([p.was?.slide.key, p.now?.slide.key])) {
+      if (key === undefined) continue;
+      const on = near.get(key) ?? [];
+      on.push(p);
+      near.set(key, on);
+    }
+  }
+  return { near, shifted: movedParagraphs(was.units, now.units) };
+}
+
 /** One slide's row of the card, with what changed on it; none for a slide the turn left as it was. */
 function slideRow(
   input: DeckCardInput,
   slideAnchor: AnchorId,
-  anchors: readonly AnchorId[],
+  turned: Turned,
   was: Side,
   now: Side,
 ): { readonly row: DeckCard["slides"][number]; readonly key: SlideKey }[] {
@@ -173,16 +194,13 @@ function slideRow(
   const at = sNow ?? sWas;
   if (at === null) return [];
   const key = at.slide.key;
-  const pairs = anchors
-    .map((a) => ({ anchor: a, was: was.units.get(a) ?? null, now: now.units.get(a) ?? null }))
-    .filter((p) => (p.now ?? p.was)?.kind !== "slide");
   // A slide added or deleted is said once, whatever it holds.
   const lines =
     sNow === null || sWas === null
       ? []
       : [
           ...layoutLine(input, sWas, sNow),
-          ...changeLines(input.base, input.draft, key, pairs),
+          ...changeLines(input.base, input.draft, key, turned.near.get(key) ?? [], turned.shifted),
           ...fitLines(input.base, input.draft, key, input.fonts),
         ];
   const row = input.turn.rows.get(slideAnchor);
@@ -208,8 +226,9 @@ export function deckCard(input: DeckCardInput): DeckCard {
   const was = sideOf(base, anchors);
   const now = sideOf(draft, anchors);
   // The draft's slides in its order, then the slides the turn deleted.
+  const turned = turnedOf(anchors, was, now);
   const rows = [...new Set([...now.order, ...was.order])].flatMap((a) =>
-    slideRow(input, a, anchors, was, now),
+    slideRow(input, a, turned, was, now),
   );
   const slides = rows.map((r) => r.row);
   const touched = rows.map((r) => r.key);

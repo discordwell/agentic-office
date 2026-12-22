@@ -13,7 +13,7 @@ import { plainText } from "../pieces/text.ts";
 import { pieceLabel } from "../pieces/views.ts";
 import { chartRowLines } from "./deck-chart.ts";
 import { lookLines } from "./deck-look.ts";
-import { movedParagraphs, outOfOrder } from "./deck-order.ts";
+import { outOfOrder } from "./deck-order.ts";
 import { addedLines, tableLines } from "./deck-pieces.ts";
 import type { DeckState } from "./deck-units.ts";
 
@@ -186,18 +186,17 @@ function sectionLines(base: DeckState, draft: DeckState, key: SlideKey): string[
     : [`section ${a === null ? "none" : `"${a}"`} → ${b === null ? "none" : `"${b}"`}`];
 }
 
-/** Every line of one slide's row of the card, from the units of both drafts. */
+/**
+ * Every line of one slide's row of the card, from the units of both drafts. `near`: those on the slide in either;
+ * `shifted`: the deck's moved paragraphs.
+ */
 export function changeLines(
   base: DeckState,
   draft: DeckState,
   key: SlideKey,
-  all: readonly Pair[],
+  near: readonly Pair[],
+  shifted: ReadonlySet<AnchorId>,
 ): string[] {
-  const shifted = movedParagraphs(
-    new Map(all.map((p) => [p.anchor, p.was] as const)),
-    new Map(all.map((p) => [p.anchor, p.now] as const)),
-  );
-  const near = all.filter((p) => p.was?.slide.key === key || p.now?.slide.key === key);
   const here = near.filter((p) => (p.now ?? p.was)?.slide.key === key);
   const tops = here.filter(({ was, now }) => isPiece(was) && isPiece(now) && now.kind === "piece");
   const steady = (u: Unit): boolean =>

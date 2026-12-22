@@ -21,7 +21,20 @@ import { plainText } from "./text.ts";
 import { unitKey, unitOf, type ViewEnv } from "./views.ts";
 import { coreProps } from "../pml/core-props.ts";
 
+// A draft is a value, so what is worked out of one is kept with it, for the arm last asked: a result that shows its
+// slides one after another, or window by window, works it out once.
+const envs = new WeakMap<DeckState, { readonly arm: string; readonly env: ViewEnv }>();
+
 export function viewEnv(state: DeckState, ctx: Pick<DeckViewContext, "switches">): ViewEnv {
+  const arm = JSON.stringify(ctx.switches);
+  const had = envs.get(state);
+  if (had?.arm === arm) return had.env;
+  const env = envOf(state, ctx);
+  envs.set(state, { arm, env });
+  return env;
+}
+
+function envOf(state: DeckState, ctx: Pick<DeckViewContext, "switches">): ViewEnv {
   const classesOn = ctx.switches.classes && ctx.switches.view === "p_a";
   const classes = textClasses(state.deck);
   const members = new Map(
@@ -40,12 +53,17 @@ export function viewEnv(state: DeckState, ctx: Pick<DeckViewContext, "switches">
   };
 }
 
-export interface Frame {
+/** What a draft's results share whatever they show of it: every slide's geometry and flags. */
+interface Survey {
   readonly env: ViewEnv;
-  readonly header: DeckHeader;
+  /** How many flags each slide holds, in presentation order. */
+  readonly counts: readonly number[];
   /** Every slide's line, in presentation order. */
   readonly lines: readonly SlideLine[];
   geometry(index: number): ReadonlyMap<string, PieceGeometry>;
+}
+export interface Frame extends Omit<Survey, "counts"> {
+  readonly header: DeckHeader;
 }
 
 function titleOf(slide: SlideModel): string | null {
@@ -88,11 +106,21 @@ function lookBudget(state: DeckState, cap: number): (i: number, g: Geometry) => 
   };
 }
 
-export function deckFrame(
-  state: DeckState,
-  ctx: DeckViewContext,
-  opts: { readonly allLayouts: boolean },
-): Frame {
+const surveys = new WeakMap<
+  DeckState,
+  { readonly arm: string; readonly fonts: DeckViewContext["fonts"]; readonly survey: Survey }
+>();
+
+function surveyOf(state: DeckState, ctx: DeckViewContext): Survey {
+  const arm = JSON.stringify([ctx.switches, ctx.everyLook === true]);
+  const had = surveys.get(state);
+  if (had?.arm === arm && had.fonts === ctx.fonts) return had.survey;
+  const survey = surveyed(state, ctx);
+  surveys.set(state, { arm, fonts: ctx.fonts, survey });
+  return survey;
+}
+
+function surveyed(state: DeckState, ctx: DeckViewContext): Survey {
   const env = viewEnv(state, ctx);
   const deck = state.deck;
   const done = new Map<number, ReadonlyMap<string, PieceGeometry>>();
@@ -129,13 +157,22 @@ export function deckFrame(
     title: titleOf(s),
     flags: counts[i] ?? 0,
   }));
+  return { env, counts, lines, geometry };
+}
+
+export function deckFrame(
+  state: DeckState,
+  ctx: DeckViewContext,
+  opts: { readonly allLayouts: boolean },
+): Frame {
+  const { env, counts, lines, geometry } = surveyOf(state, ctx);
   const header = deckHeader(
     {
-      deck,
+      deck: state.deck,
       bound: env.bound,
       classes: env.classesOn ? env.classes : null,
       shapes: env.shapes,
-      places: env.classesOn ? placeClasses(deck) : null,
+      places: env.classesOn ? placeClasses(state.deck) : null,
       read: (p) => chartTexts(state.doc, p) !== null,
       properties: coreProps(state.doc),
       flagged: {
