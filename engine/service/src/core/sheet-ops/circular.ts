@@ -31,18 +31,14 @@ function namesItselfOnlyForPosition(model: WorkbookModel, at: CellAt): boolean {
     if (fn?.kind !== "func" || !POSITION_ONLY.has(functionName(fn.name))) return [];
     return c.args.map(([a, b]) => [list[a]?.start ?? 0, list[b - 1]?.end ?? 0] as const);
   });
-  const covers = f.refs.filter(
-    (r) =>
-      (r.kind === "cell" || r.kind === "range") &&
-      (r.sheet === null || r.sheet === at.sheet) &&
-      at.row >= r.range.top &&
-      at.row <= r.range.bottom &&
-      at.col >= r.range.left &&
-      at.col <= r.range.right,
-  );
-  return covers.every((r) =>
-    "span" in r ? spans.some(([a, b]) => r.span[0] >= a && r.span[1] <= b) : false,
-  );
+  const covers = f.refs.filter((r) => {
+    if (!("sheet" in r) || (r.sheet !== null && r.sheet !== at.sheet)) return false;
+    if ("first" in r) return r.kind === "whole_cols" ? at.col >= r.first && at.col <= r.last : at.row >= r.first && at.row <= r.last;
+    if (!("range" in r)) return false;
+    const { top, bottom, left, right } = r.range;
+    return at.row >= top && at.row <= bottom && at.col >= left && at.col <= right;
+  });
+  return covers.every((r) => spans.some(([a, b]) => r.span[0] >= a && r.span[1] <= b));
 }
 
 const readersOf = (graph: DependencyGraph, at: CellAt): readonly CellAt[] =>
