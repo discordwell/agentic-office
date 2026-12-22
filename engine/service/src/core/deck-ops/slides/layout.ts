@@ -20,6 +20,7 @@ import {
 } from "../../pml/index.ts";
 import { A, P } from "../../pml/xml.ts";
 import { fault, type SlideChain } from "./chain.ts";
+import { recolour } from "./foot-colour.ts";
 import { mapLayout, placeBox, type LayoutMap, type Mapped } from "./layout-map.ts";
 import { relayoutSplices, type Remap } from "./layout-write.ts";
 import { layoutNamed, layoutNotFound, slideAt } from "./resolve.ts";
@@ -98,10 +99,12 @@ export function applyLayout(
   if (layout.part === slide.layout) return { code: "no_change", index, why: "already_formatted" };
   const m = mapLayout(chain.bound(), chain.state.deck, slide, layout, op.put);
   if ("code" in m) return m;
+  const was = master.layouts.find((l) => l.part === slide.layout);
   const remaps = m.mapped.map((x) => ({
     piece: x.piece,
     to: x.to,
     box: newBox(layout, master, x),
+    colour: recolour(chain.plan(), master, [was, layout], x.piece.placeholder?.type),
   }));
   const no = connected(chain, slide, remaps);
   if (no !== null) return no;

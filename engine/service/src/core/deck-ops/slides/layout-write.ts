@@ -13,6 +13,7 @@ import { A, kid, P } from "../../pml/xml.ts";
 import { attributesOf, localName, tagName } from "../../xml/access.ts";
 import type { XmlSplice } from "../../xml/patch.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
+import { recoloured, type Recolour } from "./foot-colour.ts";
 import { placeholderXml } from "./new-slide.ts";
 
 export interface Remap {
@@ -20,6 +21,8 @@ export interface Remap {
   readonly to: PlaceholderModel;
   /** The place the piece takes: the new placeholder's box, or for a table its top left with its own size. */
   readonly box: Box | null;
+  /** What a date, a footer or a number changes in colour with its layout. */
+  readonly colour?: Recolour | null;
 }
 
 function phOf(t: XmlTokens, el: number): number | undefined {
@@ -98,6 +101,7 @@ export function relayoutSplices(
     const p = placeEdits(t, r);
     cut.push(...p.cut);
     out.push(...p.splices);
+    if (r.colour != null) out.push(...recoloured(t, r.piece.src, r.colour));
   }
   out.push(...combineEdits(t, cut));
   const top = topShapeId(t);
