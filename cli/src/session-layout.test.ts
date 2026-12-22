@@ -1,6 +1,5 @@
 // The folder's body files over a session: a save that takes the body past one file's size, or under it, lays it out
-// as an open of the saved file does, and its receipt names the file no longer there; an undo after it keeps the files
-// the agent works in.
+// as an open of the saved file does, and its receipt names the file no longer there; so does an undo after it.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyFiles, bodyLines, copied, editBody, inserted, removeCopies } from "./testing/files.ts";
@@ -32,7 +31,7 @@ async function reopenedFiles(file: string): Promise<string[]> {
 }
 
 describe("the folder's body files over a session", () => {
-  it("are split as an open of the saved file splits them when a save takes the body past one file's size, and an undo keeps them", async () => {
+  it("are split as an open of the saved file splits them when a save takes the body past one file's size, and an undo joins them again", async () => {
     const file = wordFile("Schedule.docx", sections(50));
     await runAo(["open", file], {});
     expect(bodyFiles(file)).toEqual(["body.md"]);
@@ -45,7 +44,7 @@ describe("the folder's body files over a session", () => {
     expect(split).toEqual(await reopenedFiles(file));
     expect(bodyLines(file).filter((l) => l.includes(words(929)))).toHaveLength(1);
     expect((await runAo(["undo", file], {})).exit).toBe(0);
-    expect(bodyFiles(file)).toEqual(split);
+    expect(bodyFiles(file)).toEqual(["body.md"]);
   });
 
   it("are joined as an open of the saved file joins them when a save takes the body under one file's size", async () => {
