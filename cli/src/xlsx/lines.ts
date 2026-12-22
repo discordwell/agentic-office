@@ -2,6 +2,7 @@
 // one command's output. Else each sheet in its head form (every line but a block's middle rows, which are named by
 // their line numbers), in tab order while they fit, and the rest by their facts and headings, so the model reads the
 // lines it needs by number or by a search.
+import { strayLine } from "@agentic-office/service/ao";
 import { withSigns } from "@agentic-office/service/ao/xlsx";
 import type { Paths } from "@agentic-office/host/state";
 import { numbered, openedSaid, size, within, type Shown } from "../open-print.ts";
@@ -97,8 +98,9 @@ function shownIn(p: Paths, layout: WorkbookLayout, room: number): Shown {
   };
 }
 
-export const bookOpened = (p: Paths, layout: WorkbookLayout, ...first: readonly string[]): Said =>
-  openedSaid({
+export function bookOpened(p: Paths, layout: WorkbookLayout, ...first: readonly string[]): Said {
+  const stray = strayLine(layout.model);
+  return openedSaid({
     kind: "xlsx",
     name: p.name,
     folder: p.folder,
@@ -107,5 +109,6 @@ export const bookOpened = (p: Paths, layout: WorkbookLayout, ...first: readonly 
     working: workingLine(p),
     guide: withSigns(layout.files.get("README.md")?.text ?? "").trimEnd(),
     text: (room) => shownIn(p, layout, room),
-    last: [],
+    last: stray === null ? [] : ["", stray],
   });
+}

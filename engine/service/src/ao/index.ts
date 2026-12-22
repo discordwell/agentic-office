@@ -24,6 +24,8 @@ export {
   pairedPlaces,
   pdfPlaces,
   printedPlaces,
+  soughtUntrue,
+  strayLine,
   unseenPlaces,
   untrueIn,
   untrueLines,

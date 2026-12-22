@@ -256,23 +256,32 @@ export interface Both {
 /**
  * What the changes from `before` to `after` left untrue in a file. `today`: YYYY-MM-DD; `rows`: its tables' whole rows,
  * where the places give a table's cells one by one; `last`: the places before the last of the changes, a save, whose
- * numbers the references typed in an earlier one name.
+ * numbers the references typed in an earlier one name; `told`: the places another check says the old word of already,
+ * as their `at`.
  */
 export function untrueIn(
-  { before, after, rows = { before, after }, last = before }: Both & { readonly rows?: Both; readonly last?: readonly Place[] },
+  { before, after, rows = { before, after }, last = before, told }: Both & {
+    readonly rows?: Both;
+    readonly last?: readonly Place[];
+    readonly told?: ReadonlySet<string>;
+  },
   unseen: () => readonly Place[],
   today: string,
 ): Untrue[] {
   const changes = changesOf(before, after);
   // Of a workbook the whole rows: its places are the cells that held words before.
   const standIns = standInsIn(rows.before, rows.after);
+  const standing = standingIn(before, after, changes, unseen).flatMap((s): Standing[] => {
+    const left = s.left.filter((l) => told?.has(l.place.at) !== true);
+    return left.length === 0 ? [] : [{ ...s, left }];
+  });
   return [
     ...wrongWritten(before, after),
     ...unmadeIn(before, after).map(madeUntrue),
     ...(rows.before === before ? [] : unmadeIn(rows.before, rows.after).map(madeUntrue)),
     ...unsummedIn(rows.before, rows.after).map(sumUntrue),
     ...undrawnIn(before, after).map(undrawnUntrue),
-    ...together(standingIn(before, after, changes, unseen)).map(standingUntrue),
+    ...together(standing).map(standingUntrue),
     ...astrayUntrue([
       ...astrayIn(before, after),
       ...(last === before ? [] : astrayIn(last, after, new Set(before.map((p) => p.id)))),
