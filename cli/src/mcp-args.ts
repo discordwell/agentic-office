@@ -9,13 +9,13 @@ const ALSO_PATH = ["file_path", "file"] as const;
 const TAKES = {
   open: "path, and fresh, track or author if you choose",
   new: "path, and like, from, track or author if you choose",
-  save: "path, and close, track or author if you choose",
+  save: "path, and close, original, track or author if you choose",
   undo: "path",
   bring: "path and copies, the paths of the other copies, and only if you choose",
   look: "path, and out, sheet, pages, zoom, clean, range or near if you choose",
   find: "path and words",
   check: "path, and against or values if you choose",
-  close: "path, and discard if you choose",
+  close: "path, and discard or original if you choose",
 } as const;
 export type FileVerb = keyof typeof TAKES;
 export const isFileVerb = (name: string): name is FileVerb => Object.hasOwn(TAKES, name);

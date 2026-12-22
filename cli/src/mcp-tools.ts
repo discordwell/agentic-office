@@ -27,6 +27,7 @@ export interface OpenInput extends AskedInput {
 }
 export interface SaveInput extends AskedInput {
   readonly close?: boolean | undefined;
+  readonly original?: string | undefined;
 }
 export interface NewInput extends AskedInput {
   readonly like?: string | undefined;
@@ -44,6 +45,7 @@ export interface LookInput extends PathInput {
 }
 export interface CloseInput extends PathInput {
   readonly discard?: boolean | undefined;
+  readonly original?: string | undefined;
 }
 export interface FindInput extends PathInput {
   readonly words: string;
@@ -59,11 +61,12 @@ export interface BringInput extends PathInput {
 
 const text = z.string().min(1);
 const flag = z.boolean().optional();
+const name = z.string().trim().min(1).optional();
 const PATH = { path: text };
 const ASKED = { ...PATH, track: flag, author: z.string().trim().min(1).optional() };
 export const PathInput: z.ZodType<PathInput> = z.strictObject(PATH);
 export const OpenInput: z.ZodType<OpenInput> = z.strictObject({ ...PATH, fresh: flag, ...ASKED });
-export const SaveInput: z.ZodType<SaveInput> = z.strictObject({ ...PATH, close: flag, ...ASKED });
+export const SaveInput: z.ZodType<SaveInput> = z.strictObject({ ...PATH, close: flag, original: name, ...ASKED });
 export const LookInput: z.ZodType<LookInput> = z.strictObject({
   ...PATH,
   out: text.optional(),
@@ -75,7 +78,7 @@ export const LookInput: z.ZodType<LookInput> = z.strictObject({
   near: z.number().positive().optional(),
   in: z.literal("office").optional(),
 });
-export const CloseInput: z.ZodType<CloseInput> = z.strictObject({ ...PATH, discard: flag });
+export const CloseInput: z.ZodType<CloseInput> = z.strictObject({ ...PATH, discard: flag, original: name });
 export const NewInput: z.ZodType<NewInput> = z.strictObject({
   ...PATH,
   like: text.optional(),
@@ -105,7 +108,7 @@ const FILE_TOOLS: readonly McpTool[] = [
   },
   {
     name: "save",
-    description: `Write a file's folder edits into the file, and get the receipt: what changed, and what could not be applied with what to write instead. A deck's save draws the slides it changed, and its answer carries them as images. \`close\`: the last save of a request, which then removes the folder once every line is written. ${ASKED_TEXT}`,
+    description: `Write a file's folder edits into the file, and get the receipt: what changed, and what could not be applied with what to write instead. A deck's save draws the slides it changed, and its answer carries them as images. \`close\`: the last save of a request, which then removes the folder once every line is written; \`original\` as close has it. ${ASKED_TEXT}`,
     inputSchema: toJsonSchema(SaveInput),
   },
   {
@@ -140,7 +143,7 @@ const FILE_TOOLS: readonly McpTool[] = [
   {
     name: "close",
     description:
-      "Remove a file's folder when the work on it is finished. Refused while the folder holds edits no save took, and it names them; `discard`: remove it anyway.",
+      "Remove a file's folder when the work on it is finished. Refused while the folder holds edits no save took, and it names them; `discard`: remove it anyway. `original`: a name the file as the first open found it is left under beside it, never over a file that stands.",
     inputSchema: toJsonSchema(CloseInput),
   },
 ];

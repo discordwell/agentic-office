@@ -184,11 +184,12 @@ export function aoServer(
   ): Promise<McpAnswer> => {
     const saving = taken("save", SaveInput, args);
     if ("refused" in saving) return answer(saving.refused);
-    const { path, close = false, track = false, author } = saving.data;
+    const { path, close = false, track = false, author, original } = saving.data;
     const flags = [
       ...(close ? ["--close"] : []),
       ...(track ? ["--track"] : []),
       ...(author === undefined ? [] : ["--author", author]),
+      ...(original === undefined ? [] : [`--original=${original}`]),
     ];
     return said(await goingSave(["save", path, ...flags], path, apart, limit, command));
   };
@@ -207,11 +208,11 @@ export function aoServer(
         return { exit: box.answer.isError ? 2 : 0, text: box.answer.text };
       },
       env,
-      name === "open" && args["fresh"] === true,
+      { anew: name === "open" && args["fresh"] === true, original: originalIn(args) },
     );
     if ((box.answer?.images ?? []).length > 0) seen(pathsOf(path));
     // No answer of the verb's: the host's store refused the save, and withStore's words are the answer.
-    return box.answer ?? said(s);
+    return box.answer === undefined ? said(s) : { ...box.answer, text: s.text };
   };
   const verbCall = async (
     name: StoredVerb,
@@ -252,6 +253,11 @@ export function aoServer(
   const call: McpService["call"] = (name, given, tell = () => {}) =>
     heard(tell, () => service.call(name, given));
   return { service: { ...service, call }, close: settled };
+}
+
+/** The name a save or a close leaves the original under; one of another kind is refused as the verb reads its arguments. */
+function originalIn({ original }: Readonly<Record<string, unknown>>): string | undefined {
+  return typeof original === "string" && original.trim() !== "" ? original.trim() : undefined;
 }
 
 const askedOf = (o: {

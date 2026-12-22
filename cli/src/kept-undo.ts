@@ -34,23 +34,44 @@ function faultsCopied(from: string, to: string): void {
 
 const versionsOf = (undos: readonly Undo[]) => undos.map((u) => u.before);
 
-/** Where the closed file's saves are kept in one of ao's folders, as the paths of a state folder. */
-function keptIn(data: string, p: Paths): Paths {
-  const name = createHash("sha256").update(realpathSync(p.file)).digest("hex").slice(0, 32);
-  const state = join(data, "undo", name);
-  return { ...p, state, versions: join(state, "versions") };
+/** What a close keeps of a file: its saves for ao undo, and the file as it was given (given-file.ts). */
+type Kind = "undo" | "given";
+
+/** Where a closed file's state of one kind is kept in one of ao's folders. */
+const stateIn = (data: string, p: Paths, kind: Kind): string =>
+  join(data, kind, createHash("sha256").update(realpathSync(p.file)).digest("hex").slice(0, 32));
+
+/** The states of one kind the file's last close kept, not a day old, in each of ao's folders. */
+export function closedStates(p: Paths, kind: Kind): string[] {
+  if (!existsSync(p.file)) return [];
+  return aoFolders(process.env)
+    .map((data) => stateIn(data, p, kind))
+    .filter((state) => {
+      const at = statSync(state, { throwIfNoEntry: false });
+      return at !== undefined && Date.now() - at.mtimeMs <= DAY_MS;
+    });
 }
+
+/** A closing file's state of one kind written anew by `write` in ao's folder `data`; what is past its day there goes. */
+export function stateKept(data: string, p: Paths, kind: Kind, write: (state: string) => void): void {
+  const state = stateIn(data, p, kind);
+  mkdirSync(join(data, kind), { recursive: true, mode: 0o700 });
+  rmSync(state, { recursive: true, force: true });
+  write(state);
+  swept(join(data, kind));
+}
+
+const pathsAt = (p: Paths, state: string): Paths => ({ ...p, state, versions: join(state, "versions") });
 
 /** The saves kept from the file's last close, not a day old; null when none are, or they do not read. */
 function keptOf(p: Paths): { readonly at: Paths; readonly undos: Undo[] } | null {
-  for (const data of aoFolders(process.env)) {
-    const at = keptIn(data, p);
+  for (const state of closedStates(p, "undo")) {
+    const at = pathsAt(p, state);
     try {
-      const age = Date.now() - statSync(at.state).mtimeMs;
-      const undos = age > DAY_MS ? [] : readUndos(at);
+      const undos = readUndos(at);
       if (undos.length > 0) return { at, undos };
     } catch {
-      // None in this folder of ao's.
+      // Those kept there do not read.
     }
   }
   return null;
@@ -84,15 +105,13 @@ export function undosKept(p: Paths): string[] {
   const gone = `ao undo cannot take back a save of ${p.name} from now on: what it puts back went with the folder.`;
   if (aoHost().store(p.file) !== null) return [gone];
   try {
-    const data = aoData(process.env);
-    const at = keptIn(data, p);
-    mkdirSync(join(data, "undo"), { recursive: true, mode: 0o700 });
-    rmSync(at.state, { recursive: true, force: true });
-    versionsCopied(p, at, versionsOf(undos));
-    writeUndos(at, undos);
-    faultsCopied(p.state, at.state);
-    writeJson(leftBy(at.state), { by: session() });
-    swept(join(data, "undo"));
+    stateKept(aoData(process.env), p, "undo", (state) => {
+      const at = pathsAt(p, state);
+      versionsCopied(p, at, versionsOf(undos));
+      writeUndos(at, undos);
+      faultsCopied(p.state, state);
+      writeJson(leftBy(state), { by: session() });
+    });
   } catch {
     return [gone];
   }

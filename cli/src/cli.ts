@@ -38,6 +38,7 @@ import type { PathAt } from "./shell-folder.ts";
 import { mustOpen, opening } from "./shut-file.ts";
 import { twinOpen } from "./twin.ts";
 import { aoUndo } from "./undo.ts";
+import { noteNew, withGiven } from "./given-file.ts";
 import { noteMade, noteRead } from "./unseen.ts";
 import { withDrawnOut } from "./scratch-drawn.ts";
 import { aoClose, aoOpen, aoSave, type Asked, type Said } from "./verbs.ts";
@@ -49,7 +50,7 @@ import { xlsxClose, xlsxOpen, xlsxSave, xlsxUndo } from "./xlsx/verbs.ts";
 
 export const USAGE: string = [
   "usage: ao open <file>... [--fresh] [--track] [--author <name>]  lay a Word file (.docx), a workbook (.xlsx), a deck (.pptx) or a PDF out as a folder of text files beside it, and print its guide and as much of its text as one answer holds; several files share the answer, their guides first",
-  "       ao save <file> [--track] [--author <name>] [--close]  write the folder's edits into the file, and print the receipt; --close then removes the folder once every line is written",
+  "       ao save <file> [--track] [--author <name>] [--close] [--original <name>]  write the folder's edits into the file, and print the receipt; --close then removes the folder once every line is written; --original as ao close has it",
   "       ao new <file.docx> [--like <other.docx>]              make a new Word file, plain or in the other's styles, page set-up, header and footer with none of its text, and lay it out as open does",
   "       ao new <file.docx> --from <a.docx> <b.docx>... [--like <house.docx>]  join Word files into one in that order, each as it looks or all in the look of one more, on a new page with its own page set-up, headers and page numbers, and say what stays behind and what to write to run them together",
   "       ao new <file.docx> --from <file.pdf>                  make a Word file of a PDF's words, headings, lists, tables and page set-up, and lay it out as open does; it says what it did not carry, a scanned page's words too (no OCR)",
@@ -72,7 +73,7 @@ export const USAGE: string = [
   "       ao look <file.pptx> --near <0.5> [--pages <3-5>]     list every piece whose ink lies within that many inches of a slide's edge, drawing nothing",
   "       ao find <file.docx|file.pptx> <words>               every place a Word file or a deck holds the words: the folder's lines, then what no line shows, as alt text, a chart's data, properties and other parts",
   "       ao check <file> [--against <old file>] [--values]   name what a person would mind in the file as it is now against the file as it was, or without --against as ao open found it while its folder is there, whatever changed it, a script too: what is gone, what reads or shows something else than it should; exit 1 when something is named; --values first works out a workbook's formulas and stores what they come to, where a script left none",
-  "       ao close <file> [--discard]                         remove the folder; refused while it holds edits no save took",
+  "       ao close <file> [--discard] [--original <name>]     remove the folder; refused while it holds edits no save took; --original leaves the file as the first ao open found it beside it under that name, never over a file that stands",
   "       ao pending [--session <id>] [--saving]              name each document the Claude Code session (CLAUDE_CODE_SESSION_ID unless --session names one) opened, saved or undid that an ao command saves now, and, but with --saving, each whose folder holds edits no save took and, once, the faults the session's saves left in it and the pages of one it made that nobody looked at; exit 1 when one is named",
   "       ao --version, ao version                            print ao's version",
   "       ao --help, ao help                                  print this",
@@ -89,10 +90,10 @@ const usage: Said = { exit: 2, text: USAGE };
 const TAKES: Readonly<Record<string, readonly string[]>> = {
   open: ["fresh", "track", "author", "guide"],
   new: ["like", "from", "track", "author", "guide"],
-  save: ["track", "author", "close"],
+  save: ["track", "author", "close", "original"],
   undo: [],
   look: ["out", "sheet", "range", "pages", "zoom", "clean", "near", "in"],
-  close: ["discard"],
+  close: ["discard", "original"],
   find: [],
   pending: ["saving", "session"],
   check: ["against", "values"],
@@ -114,6 +115,7 @@ function parsedOf(args: readonly string[]) {
         fresh: { type: "boolean" },
         discard: { type: "boolean" },
         close: { type: "boolean" },
+        original: { type: "string" },
         like: { type: "string" },
         from: { type: "string", multiple: true },
         sheet: { type: "string" },
@@ -243,7 +245,8 @@ export async function runAo(
     like,
   } = parsed.values;
   const name = author?.trim();
-  if (name === "") return usage;
+  const original = parsed.values.original?.trim();
+  if (name === "" || original === "") return usage;
   const form = verb === "open" || verb === "new" ? guideAsked(env, parsed.values.guide) : {};
   if ("refused" in form) return { exit: 2, text: form.refused };
   if (verb === "check")
@@ -259,13 +262,13 @@ export async function runAo(
             copy,
             () => byFormat({ ...call, file: copy }, parsed.values, env, limit),
             env,
-            fresh,
+            { anew: fresh },
           ),
         )
       : null;
   const run = (): Promise<Said> => byFormat(call, parsed.values, env, limit);
   if (twin !== null) return twin;
-  const ran = await withStore(verb, file, run, env, verb === "open" && fresh);
+  const ran = await withStore(verb, file, run, env, { anew: verb === "open" && fresh, original });
   return withDrawnOut(file, verb === "look" ? out : null, ran);
 }
 
@@ -307,26 +310,34 @@ async function withoutDamage(state: string, open: () => Promise<Said>): Promise<
  * live call holds is cleared and what became of its call said first, a save or an undo is marked while it runs
  * (ended.ts), a file that does not open is answered with why (shut-file.ts), a save is whole or nothing
  * (save-whole.ts), a save the store refuses is answered with its reason (exit 1), what this user may not read or write
- * is named (no-access.ts), and the host measures the command. The command line and ao mcp both run a verb so. `anew`:
- * ao open --fresh.
+ * is named (no-access.ts), the file as it was given is kept, and left under a name asked for (given-file.ts), and the
+ * host measures the command. The command line and ao mcp both run a verb so.
  */
 export const withStore = (
   verb: string,
   file: string,
   work: () => Promise<Said>,
   env: NodeJS.ProcessEnv,
-  anew = false,
-): Promise<Said> => withAccess(verb, file, () => opening(verb, file, () => onStore(verb, file, work, env, anew)));
+  how: How = {},
+): Promise<Said> => withAccess(verb, file, () => opening(verb, file, () => onStore(verb, file, work, env, how)));
+
+interface How {
+  /** ao open --fresh. */
+  readonly anew?: boolean;
+  /** --original: the name the file as it was given is left under. */
+  readonly original?: string | undefined;
+}
 
 async function onStore(
   verb: string,
   file: string,
   work: () => Promise<Said>,
   env: NodeJS.ProcessEnv,
-  anew: boolean,
+  { anew = false, original }: How,
 ): Promise<Said> {
   const p = pathsOf(file);
   const { file: abs, state } = p;
+  const run = (): Promise<Said> => withGiven(p, verb, original, env, work);
   const start = performance.now();
   let said: Said;
   if (WORKS.has(verb)) noteSession(abs, env);
@@ -336,10 +347,10 @@ async function onStore(
     noteRead(p);
     said =
       verb === "save"
-        ? await marked(abs, verb, () => savedWhole(abs, work))
+        ? await marked(abs, verb, () => savedWhole(abs, run))
         : verb === "undo" || verb === "bring"
-          ? await marked(abs, verb, work)
-          : await (anew ? withoutDamage(state, work) : work());
+          ? await marked(abs, verb, run)
+          : await (anew ? withoutDamage(state, run) : run());
   } catch (error) {
     if (!isAnswer(error)) throw error;
     said = { exit: 1, text: error.message };
@@ -387,6 +398,7 @@ export async function newIn(
   noteSession(abs, env);
   const refused = await aoHost().made(abs, new Uint8Array(readFileSync(abs)));
   if (refused === null) {
+    noteNew(pathsOf(abs), env);
     noteMade(pathsOf(abs), from.length === 0, env);
     return made;
   }

@@ -48,6 +48,7 @@ import { closeHeld } from "./hand-over.ts";
 import { heldIn } from "./held-files.ts";
 import { pagesKept } from "./kept-pages.ts";
 import { undosKept } from "./kept-undo.ts";
+import { givenKept } from "./given-file.ts";
 import { laidPages } from "./laid-pages.ts";
 import { goneLine, laidOutAgain, lostLines, mergeEdits, readAgain, textsNow, withFiles } from "./layout.ts";
 import { noteLeft } from "./left.ts";
@@ -349,6 +350,7 @@ export function closeFolder(p: Paths): Said {
   if (scratch.stops !== null) return said(1, scratch.stops);
   const there = [p.folder, `${p.file}.pages`].filter((dir) => existsSync(dir));
   const undo = undosKept(p);
+  givenKept(p);
   const { inside, stuck } = removedAll(there);
   if (stuck.length > 0)
     return said(
