@@ -41,7 +41,7 @@ it("does not call new a chart's axis ⚑ it had at open that came back with a po
   expect((await ao("save", file)).exit).toBe(0);
   expect((await ao("close", file)).exit).toBe(0);
   expect((await ao("open", file)).exit).toBe(0);
-  const axis = /⚑ its value axis/u;
+  const axis = /⚑ the chart's scale/u;
   expect(readFileSync(slidePath(file, 2), "utf8")).toMatch(axis);
   const series = /^ {2}series "Bid": /u;
   edit(file, 2, series, (l) => l.replace(/: [^·]+ · [^·]+ · [^·]+?( · colour|$)/u, ": (empty) · (empty) · (empty)$1"));

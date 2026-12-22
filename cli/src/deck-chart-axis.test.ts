@@ -81,7 +81,7 @@ function scalingOf(file: string): string {
 
 const slide = (file: string): string => readFileSync(slidePath(file, 1), "utf8");
 const flagged = (text: string): string | undefined =>
-  text.split("\n").find((l) => /⚑ its value axis starts/u.test(l));
+  text.split("\n").find((l) => /⚑ the chart's scale starts/u.test(l));
 
 /** Slide 1's chart lines with `value axis: 0 to auto` in place of its value axis line, or added after its series. */
 function startsAtZero(file: string): void {
@@ -121,7 +121,7 @@ describe("a column chart whose value axis starts above zero", () => {
     await ao("save", file);
     expect({
       line: /^ {2}value axis: 4000 to auto$/mu.test(before),
-      flag: flagged(before)?.includes("starts at 4000, not zero") === true,
+      flag: flagged(before)?.includes("starts at 4000, not at zero") === true,
       scaling: scalingOf(file),
       after: flagged(slide(file)),
     }).toEqual({

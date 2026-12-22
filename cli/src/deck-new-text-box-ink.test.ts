@@ -103,7 +103,7 @@ function inkOf(file: string, n: number, words: string): string | null {
 }
 
 const UNSEEN =
-  /^ {2}⚑ words FFFFFF on FFFFFF, too close for a viewer to read: write words tx1 on FFFFFF in its line$/u;
+  /^ {2}⚑ a viewer can hardly read these words, in nearly the colour behind them: write `words tx1 on FFFFFF` in its line$/u;
 
 describe("a new text box in a deck whose filled boxes hold white words", () => {
   it("draws its words in the theme's text colour, not white", async () => {
@@ -113,7 +113,7 @@ describe("a new text box in a deck whose filled boxes hold white words", () => {
     const save = await ao("save", file);
     expect(save.text).toMatch(/a text box added: "Ebbe Marisk \/ Tamsel Ware"/u);
     expect(inkOf(file, 3, "Ebbe Marisk")).toBe(DARK);
-    expect(readFileSync(slidePath(file, 3), "utf8")).not.toMatch(/⚑ words/u);
+    expect(readFileSync(slidePath(file, 3), "utf8")).not.toMatch(/⚑ a viewer can hardly read/u);
   });
 });
 
@@ -128,11 +128,11 @@ describe("words drawn in the colour behind them", () => {
     const after = lines.slice(at + 1);
     const under = after.slice(0, after.findIndex((l) => !l.startsWith("  ⚑")));
     expect(under.filter((l) => UNSEEN.test(l))).toHaveLength(1);
-    expect(text.match(/⚑ words/gu)?.length).toBe(1);
+    expect(text.match(/⚑ a viewer can hardly read/gu)?.length).toBe(1);
     edit(file, 2, /: Quill Morrow$/u, (l) => l.replace("words FFFFFF on", "words tx1 on"));
     await ao("save", file);
     expect(inkOf(file, 2, "Quill Morrow")).toBe(DARK);
-    expect(readFileSync(slidePath(file, 2), "utf8")).not.toMatch(/⚑ words/u);
+    expect(readFileSync(slidePath(file, 2), "utf8")).not.toMatch(/⚑ a viewer can hardly read/u);
   });
 
   it("made so by a save are a fault its receipt lists", async () => {
@@ -147,7 +147,7 @@ describe("words drawn in the colour behind them", () => {
     expect(inkOf(file, 2, "Quill Morrow")).toBe("FFFFFF");
     const faults = save.text.slice(save.text.indexOf("Faults new since ao open"));
     expect(faults).toMatch(
-      /^- slides\/02-\w+\.md line \d+ \{\w+\} text box: ⚑ words \S+ on FFFFFF, too close/mu,
+      /^- slides\/02-\w+\.md line \d+ \{\w+\} text box: ⚑ a viewer can hardly read these words, /mu,
     );
   });
 });

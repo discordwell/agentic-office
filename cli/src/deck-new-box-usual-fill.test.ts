@@ -106,7 +106,7 @@ it("fills a new text box whose line names the usual colours of a deck of filled 
     .find((l) => l.endsWith(": Mira Tolvan"));
   expect(line).toMatch(/ on accent1: Mira Tolvan$/u);
   expect(line).not.toContain("⚑");
-  expect(readFileSync(slidePath(file, 1), "utf8")).not.toMatch(/too close for a viewer to read/u);
+  expect(readFileSync(slidePath(file, 1), "utf8")).not.toMatch(/a viewer can hardly read/u);
   expect(fillOf(file, "Mira Tolvan")).toBe(fillOf(file, "Sela Marrow"));
   expect(fillOf(file, "Mira Tolvan")).toBe("1F5C8A");
 });

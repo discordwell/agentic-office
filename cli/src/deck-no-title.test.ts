@@ -10,7 +10,7 @@ import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
 
-const FLAG = /^ {2}⚑ no title: .*write `title: words`$/u;
+const FLAG = /^ {2}⚑ this slide has no title, .*write `title: words`$/u;
 const SLIDES: Readonly<Record<string, string>> = {
   "01a.md": '# slide · layout "Title and Content"\ntitle: Ferry fares\ncontent:\n  • Adults\n',
   "01b.md": '# slide · layout "Title and Content"\ntitle: Fuel costs\ncontent:\n  • Diesel\n',
@@ -49,7 +49,7 @@ describe("a slide with no title", () => {
     expect({
       before,
       cut: cut.exit,
-      said: /line 2: ⚑ no title: /u.test(cut.text),
+      said: /line 2: ⚑ this slide has no title, /u.test(cut.text),
       after,
       counted: /^slides\/03-[a-z0-9]+\.md · Title and Content · \(no title\) · \d+ ⚑$/mu.test(listed),
       edited: [edited.exit, /1 change written/u.test(edited.text)],

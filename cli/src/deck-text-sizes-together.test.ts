@@ -136,14 +136,14 @@ it("names a range for a table of two sizes past the slide's foot, and it is insi
   const rows = Array.from({ length: 9 }, (_, k) => row(14, `Bay ${k + 1}`, `${7 * (k + 1)}`));
   const file = written("parcel desk.pptx", shapeOn(grid(4, ...rows)));
   expect((await ao("open", file)).exit).toBe(0);
-  const flag = /⚑ its foot runs .* past the slide's foot, .*: write `(text (\d+)–(\d+) pt)` for `text 14–16 pt`/u;
+  const flag = /⚑ the table's foot runs .* past the slide's foot, .*: write `(text (\d+)–(\d+) pt)` for `text 14–16 pt`/u;
   const named = flag.exec(readFileSync(slidePath(file, 1), "utf8"));
   expect(Number(named?.[2])).toBeLessThan(Number(named?.[3]));
   edit(file, 1, TABLE, (l) => l.replace("text 14–16 pt", named?.[1] ?? ""));
   expect((await ao("save", file)).exit).toBe(0);
   const now = readFileSync(slidePath(file, 1), "utf8");
   expect(now).toContain(` · ${named?.[1] ?? "none"} · `);
-  expect(now).not.toMatch(/its foot runs/u);
+  expect(now).not.toMatch(/the table's foot runs/u);
 });
 
 const DESKS = ["Stamp desk", "Map room", "Night rack", "Repair bench"];

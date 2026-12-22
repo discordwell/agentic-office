@@ -57,7 +57,7 @@ function footOf(file: string, n: number): number {
 const flagsOf = (file: string, n: number): string[] =>
   readFileSync(slidePath(file, n), "utf8")
     .split("\n")
-    .filter((l) => l.includes("⚑ its foot runs"));
+    .filter((l) => l.includes("⚑ the table's foot runs"));
 
 describe("a new table in a deck whose own table's rows are 0.79 in high", () => {
   it("takes those rows where it fits its placeholder at them, else rows as tall as their text", async () => {
@@ -107,7 +107,7 @@ describe("a new table taller than its placeholder at its text's height", () => {
       last: sized.text.split("\n").at(-1),
     }).toEqual({
       flags: [
-        "  ⚑ its foot runs N in past its placeholder's, at y N in: add `· text K pt` to the end of the `{A} content · table K × K ·` line, or move its last K rows to another slide, to keep it inside",
+        "  ⚑ the table's foot runs N in past the foot of its place, at y N in: add `· text K pt` to the end of the `{A} content · table K × K ·` line, or move its last K rows to another slide, to keep it inside",
       ],
       under: true,
       foot: true,
@@ -121,7 +121,7 @@ describe("a new table taller than its placeholder at its text's height", () => {
     const at = lines.findIndex((l) => l.startsWith("Faults new since ao open"));
     const named = lines
       .slice(at + 1)
-      .some((l) => / content · table 17 × 3: ⚑ its foot runs \d+\.\d\d in past its placeholder's/u.test(l));
+      .some((l) => / content · table 17 × 3: ⚑ the table's foot runs \d+\.\d\d in past the foot of its place/u.test(l));
     // With no such heading the slice is the whole receipt, and the check passes wherever the receipt names the table.
     expect({ heading: at >= 0, named }).toEqual({ heading: true, named: true });
   });

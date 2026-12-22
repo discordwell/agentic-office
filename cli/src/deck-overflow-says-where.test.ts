@@ -41,7 +41,7 @@ async function slideOf(name: string, content: readonly string[]): Promise<{ file
 const flagsOf = (file: string, n: number): string[] =>
   readFileSync(slidePath(file, n), "utf8")
     .split("\n")
-    .filter((l) => /^ {2}⚑ (?:overflows|its foot runs)/u.test(l));
+    .filter((l) => /^ {2}⚑ (?:overflows|the table's foot runs)/u.test(l));
 
 /** The ⚑'s size added where it says, to the end of the line it names, and saved; the slide's ⚑ lines after. */
 async function followed(file: string, flag: string): Promise<string[]> {
