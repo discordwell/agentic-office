@@ -39,9 +39,28 @@ function quantities(values: readonly string[]): boolean {
   return places.every((p) => p === places[0]);
 }
 
+/** An amount: a figure that shows a currency sign, a percent, a decimal part or grouped digits. */
+const isAmount = (t: string): boolean => {
+  const m = FIGURE.exec(t);
+  return m !== null && (`${m[1] ?? ""}${m[3] ?? ""}${m[4] ?? ""}` !== "" || !/^\d+$/u.test(m[2] ?? ""));
+};
+/** Words in an amount's place, with no digit: "Covered by grant", "n/a". */
+const isWords = (t: string): boolean => /\p{L}/u.test(t) && !/\p{N}/u.test(t);
+
+/**
+ * A column's values without the words that stand in an amount's place: where every other is an amount, two for each of
+ * the words at least. Whole numbers among words may number things, so such a column keeps its words.
+ */
+function besideWords(values: readonly string[]): readonly string[] {
+  const rest = values.filter((t) => !isWords(t));
+  const words = values.length - rest.length;
+  return words > 0 && rest.length >= 2 * words && rest.every(isAmount) ? rest : values;
+}
+
 /**
  * Each column's alignment in a table of `rows` whose first row is a header when `header`: "right" for a column whose
- * body cells hold quantities, nil cells aside, under a header that names no code; null for any other.
+ * body cells hold quantities, nil cells and words in an amount's place aside, under a header that names no code; null for
+ * any other.
  */
 export function figureColumns(
   rows: readonly (readonly string[])[],
@@ -49,7 +68,7 @@ export function figureColumns(
 ): ("right" | null)[] {
   const body = rows.slice(header ? 1 : 0);
   return (rows[0] ?? []).map((head, k) => {
-    const values = body.map((r) => (r[k] ?? "").trim()).filter((t) => !NIL.test(t));
+    const values = besideWords(body.map((r) => (r[k] ?? "").trim()).filter((t) => !NIL.test(t)));
     const coded = header && CODE_HEADER.test(head);
     return values.length > 0 && !coded && quantities(values) ? "right" : null;
   });

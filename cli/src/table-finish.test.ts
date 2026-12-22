@@ -70,6 +70,22 @@ describe("a table ao writes", () => {
     );
   });
 
+  it("right-aligns a column of amounts with words in one's place, and no column of numbers among names", async () => {
+    const file = wordFile("Boat costs.docx", [para("What the boats cost."), para("Thanks.")].join(""));
+    await saved(
+      file,
+      inserted(
+        "What the boats cost.",
+        "| Work | Cost | Berth |",
+        "| New sails | £1,310 | 4 |",
+        "| Varnish | £95 | 12 |",
+        "| Rope | Covered by grant | Slipway |",
+      ),
+    );
+    const [rows = []] = tablesOf(file);
+    expect(rightIn(rows)).toEqual(Array.from({ length: 4 }, () => [false, true, false]));
+  });
+
   it("with nothing of the document's to follow, has a header row that repeats, shaded a light neutral grey, and room in its cells", async () => {
     const file = wordFile("Rota.docx", [para("Who is on when."), para("Thanks.")].join(""));
     await saved(
