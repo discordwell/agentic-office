@@ -21,7 +21,7 @@ import { restoredComments } from "./restored.ts";
 export { CUTS, cutOf, type Cut } from "./cut.ts";
 export { lineOf, opLines } from "./lines.ts";
 export { expectOf, firstWords, type Saved } from "./ops.ts";
-export { hasPending, mintedOf, resolved } from "./pending.ts";
+export { hasPending, mintedOf, resolved, withoutHeld } from "./pending.ts";
 
 export interface FolderPlan {
   readonly batches: readonly OpBatch[];

@@ -39,6 +39,17 @@ export const hasPending = (op: DocOp): boolean =>
   (op.op === "set_section" && (op.keepWidths ?? []).some(isPending)) ||
   (op.op === "insert_blocks" && op.blocks.some((b) => isPending(b.like)));
 
+/**
+ * An op without the tables it keeps the widths of (`keepWidths`) that no change of `there` makes: a page's set-up goes
+ * in where a table beside it is held back.
+ */
+export function withoutHeld(op: DocOp, there: ReadonlySet<number>): DocOp {
+  if (op.op !== "set_section" || op.keepWidths === undefined) return op;
+  const { keepWidths, ...rest } = op;
+  const made = keepWidths.filter((a) => !isPending(a) || there.has(Number(/^@(\d+)/u.exec(a)?.[1])));
+  return made.length === 0 ? rest : { ...op, keepWidths: made };
+}
+
 /** The rows an insert made, in order, as its receipt projects them; a row insert's from its anchors alone. */
 function rowsOf(asked: Applied["asked"][number] | undefined, op: DocOp): RowBlock["cells"][] {
   const rows = (asked?.blocks ?? []).flatMap((b) => (b.kind === "row" ? [b.cells] : []));

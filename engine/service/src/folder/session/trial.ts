@@ -15,7 +15,7 @@ import type {
   LineAt,
 } from "@agentic-office/contracts/folder";
 import type { AnchorId, CallId, DocOp, DraftRev, FileId } from "@agentic-office/types";
-import { hasPending, lineOf, mintedOf, resolved, type FolderPlan } from "../docx/plan/index.ts";
+import { hasPending, lineOf, mintedOf, resolved, withoutHeld, type FolderPlan } from "../docx/plan/index.ts";
 import { markupIn } from "../../core/ops/text.ts";
 import { STYLES_FILE } from "../docx/diff/index.ts";
 import { END_LINE } from "../docx/parse/line.ts";
@@ -383,7 +383,9 @@ export async function trialOf(
       problems.push(problemOf(f, r.reason, c, named.find((x) => x.change === c)?.op));
       for (const x of f.together?.(c) ?? [c]) out.add(x);
     }
-    left = { ...left, placed: left.placed.filter((x) => !out.has(x.change) && !hit.has(x.change)) };
+    const kept = left.placed.filter((x) => !out.has(x.change) && !hit.has(x.change));
+    const there = new Set(kept.map((x) => x.change));
+    left = { ...left, placed: kept.map((x) => ({ ...x, op: withoutHeld(x.op, there) })) };
   }
   return { problems, refused, out, done, left: leftOut };
 }
