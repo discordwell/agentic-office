@@ -62,6 +62,14 @@ describe("signs before the words of new lines", () => {
     expect(partText(file, "/word/footnotes.xml")).toContain("For an hour or more.");
   });
 
+  it.each(["[page break before]", "⟦page break⟧", "\\pagebreak"])("%s alone on a line starts the page of the line under it", async (sign) => {
+    const { exit, text, words, paras } = await between([sign, "Laver is boiled.", sign]);
+    expect(exit, text).toBe(0);
+    expect(words).toEqual([WAS[0], "Laver is boiled.", WAS[1]]);
+    expect(paras.map((p) => p.xml.includes("<w:pageBreakBefore/>"))).toEqual([false, true, true]);
+    expect(text).toContain("read as the page the line under starts");
+  });
+
   it("* before one line alone is a remark's, which stays", async () => {
     const { exit, text, words } = await between(["* Not on a Sunday"]);
     expect(exit, text).toBe(0);

@@ -1,7 +1,7 @@
 // Signs of Markdown and HTML typed on the new lines of a Word file's text, which its folder has another form for, put in
 // the folder's file in that form before a save reads it, where they stood in the document as signs: a list item's `•`,
-// `*` or `+`, a line of dashes for a rule across the page, `> ` before a quotation, a fence of backticks, a note's
-// words under the text, `[^1]: words`, and HTML's (html-signs.ts). A line the folder laid out, and a sign the document
+// `*` or `+`, a line of dashes for a rule across the page, `> ` before a quotation, a fence of backticks, a line of
+// nothing but a page break, a note's words under the text, `[^1]: words`, and HTML's (html-signs.ts). A line the folder laid out, and a sign the document
 // itself starts lines with, stay as they are.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,6 +21,12 @@ const ITEM = new RegExp(String.raw`^(${LEAD})( *)([•◦▪*+]) +(?=\S)`, "u");
 const RULE = /^\s*(?:-{3,}|\*{3,}|(?:\* ){2,}\*|(?:- ){2,}-)\s*$/u;
 const QUOTE = /^((?:\{[0-9a-z]{6}\} )?)> ?/u;
 const FENCE = /^\s*```[\w+-]*\s*$/u;
+/** A line that asks for a new page and has no words: the folder's, or a break's sign typed for one. */
+const BREAK = /^\s*(?:\[page break before\]|⟦page break⟧|\\(?:pagebreak|newpage)|<div style="page-break-(?:after|before): ?always;?">\s*<\/div>)\s*$/u;
+/** A line's anchor, its look and the rest. */
+const PARTS = /^(\{[0-9a-z]{6}\} )?(?:\[([^\]]*)\] )?(.*)$/u;
+/** What starts a line that is no paragraph of words: a row, an atom's or one of what stands under a line. */
+const OTHER = /^\s*(?:[|⟦↳]|$)/u;
 const NOTE = /^\s*(\[\^\d+\]:) +\S/u;
 
 interface Read {
@@ -42,6 +48,18 @@ function items(lines: readonly string[], laid: readonly string[]): number[] {
     if (own === undefined || laid.some((x) => sign(x) === own)) return [];
     const beside = [worded[i - 1]?.l, worded[i + 1]?.l].some((x) => sign(x) !== undefined);
     return beside || gap !== "" || !/[*+]/u.test(own) ? [k] : [];
+  });
+}
+
+/** Each line that asks for a new page over a line of words, by index, with that line's index and the line starting it. */
+function pages(lines: readonly string[], laid: readonly string[]): { readonly k: number; readonly to: number; readonly line: string }[] {
+  return lines.flatMap((l, k) => {
+    if (!BREAK.test(l) || laid.includes(l)) return [];
+    const to = lines.findIndex((x, i) => i > k && x.trim() !== "");
+    const [, anchor = "", look, words = ""] = PARTS.exec(lines[to] ?? "") ?? [];
+    if (OTHER.test(words) || BREAK.test(lines[to] ?? "")) return [];
+    const starts = look?.includes("page break before") === true ? look : [...(look === undefined ? [] : [look]), "page break before"].join(" · ");
+    return [{ k, to, line: `${anchor}[${starts}] ${words}` }];
   });
 }
 
@@ -69,6 +87,9 @@ function markdownRead(lines: readonly string[], laid: readonly string[], notes: 
   const fences = newOnes(lines, laid, (l) => FENCE.test(l));
   for (const k of fences) out[k] = null;
   if (fences.length > 0) said.push(`${of(fences)} of backticks left out: they would stand in the text`);
+  const broken = pages(out.map((l) => l ?? ""), laid);
+  for (const { k, to, line } of broken) [out[k], out[to]] = [null, line];
+  if (broken.length > 0) said.push(`${of(broken.map((b) => b.k))} read as the page the line under starts, \`[page break before] Words\``);
   const noted = lines.flatMap((l, k) => {
     const mark = NOTE.exec(l)?.[1];
     return mark === undefined || laid.includes(l) || notes.includes(mark) ? [] : [k];
