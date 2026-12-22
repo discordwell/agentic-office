@@ -132,38 +132,6 @@ export function beyond(area: Area, held: Area): Area[] {
 }
 
 /**
- * A range line written over fewer cells, `C14:C263` now `C14:C163`: the cells it no longer covers are emptied, as its
- * words say, and its new range takes the formula it now holds.
- */
-export function narrowed(c: Ctx, area: Area, from: SheetEdit["from"]): boolean {
-  const now = c.ranges.find((r) => within(r.area, area));
-  if (now === undefined) return false;
-  for (const part of beyond(area, now.area)) emptied(c, part, from);
-  return true;
-}
-
-/**
- * The cells of a range line's area emptied, each expected to hold the formula the line filled it with; a cell the
- * file names on a line of its own is that line's.
- */
-export function emptied(c: Ctx, area: Area, from: SheetEdit["from"]): void {
-  for (let row = area.top; row <= area.bottom; row++)
-    for (let col = area.left; col <= area.right; col++) {
-      const at = formatA1({ top: row, left: col, bottom: row, right: col }, null);
-      if (c.named.has(at)) continue;
-      c.edits.push({
-        kind: "set",
-        sheet: c.sheet,
-        at,
-        value: null,
-        expect: arrowHolds(c.base, at),
-        departure: true,
-        from,
-      });
-    }
-}
-
-/**
  * A cell line that writes a `→` cell the formula its column's range line fills it with, that line in the file as it
  * was or gone: the cell holds it already, so the line changes nothing.
  */

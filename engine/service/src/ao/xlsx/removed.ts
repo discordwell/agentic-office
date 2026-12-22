@@ -7,10 +7,10 @@
 // (whole.ts) empties each cell no line names, and deletes no row.
 import { formatA1, type Area } from "@agentic-office/types";
 import { blockOf } from "./blocks.ts";
-import { arrowHolds, coverOf, emptied, narrowed, within, type Ctx } from "./diff-ctx.ts";
-import { expectOf } from "./edits.ts";
+import { arrowHolds, beyond, coverOf, within, type Ctx } from "./diff-ctx.ts";
+import { expectOf, type SheetEdit } from "./edits.ts";
 import { ownInRow } from "./own-values.ts";
-import { inRowLine } from "./row-below.ts";
+import { inRowLine, lineLeft } from "./row-below.ts";
 import { cellKey, type Placed } from "./sheet.ts";
 import { unescaped } from "./text.ts";
 import { namedRows, writtenWhole } from "./whole.ts";
@@ -145,6 +145,46 @@ const lineDeletes = (c: Ctx): Set<number> =>
   );
 
 /**
+ * A range line written over fewer cells, `C14:C263` now `C14:C163`: the cells it no longer covers are emptied, as its
+ * words say, and its new range takes the formula it now holds.
+ */
+function narrowed(c: Ctx, area: Area, from: SheetEdit["from"]): boolean {
+  const now = c.ranges.find((r) => within(r.area, area));
+  if (now === undefined) return false;
+  for (const part of beyond(area, now.area)) emptied(c, part, from);
+  return true;
+}
+
+/** Whether another line of the file says what the cell holds: its own, another range line, or its row's, but by a `→`. */
+function saidElsewhere(c: Ctx, row: number, col: number): boolean {
+  const at = cellKey(row, col);
+  if (c.named.has(at) || coverOf(c, at) !== undefined) return true;
+  const text = inRowLine(c, row, col) ? c.rows.get(row)?.[col - lineLeft(c, row)] : undefined;
+  return text !== undefined && !text.trimStart().startsWith("→");
+}
+
+/**
+ * The cells of a range line's area emptied, each expected to hold the formula the line filled it with; a cell
+ * another line writes is that line's, which reads it against the formula.
+ */
+function emptied(c: Ctx, area: Area, from: SheetEdit["from"]): void {
+  for (let row = area.top; row <= area.bottom; row++)
+    for (let col = area.left; col <= area.right; col++) {
+      const at = cellKey(row, col);
+      if (saidElsewhere(c, row, col)) continue;
+      c.edits.push({
+        kind: "set",
+        sheet: c.sheet,
+        at,
+        value: null,
+        expect: arrowHolds(c.base, at),
+        departure: true,
+        from,
+      });
+    }
+}
+
+/**
  * The base lines no line of the file holds now: emptied cells and ranges, deleted or emptied rows and notes. A row a
  * delete line deletes too is deleted once, by that line.
  */
@@ -162,8 +202,8 @@ export function removed(c: Ctx): void {
   const columns: Extract<Placed, { kind: "range" }>[] = [];
   for (const e of gone) {
     const from = { file: c.path, lines: [e.line], before: lineText(e), after: "", gone: true } as const;
-    // A cell line written again as a cell of its row's line is that line's, which reads it against the cell line.
-    if (e.kind === "cell" && inRowLine(c, e.row, e.col)) continue;
+    // A cell line written again as a cell of its row's line, or under a range line, is that line's.
+    if (e.kind === "cell" && (inRowLine(c, e.row, e.col) || coverOf(c, e.key) !== undefined)) continue;
     else if (e.kind === "cell" && e.text !== "")
       c.edits.push({
         kind: "set",
