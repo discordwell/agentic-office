@@ -2,6 +2,7 @@
 // save looks for in what it wrote, looked for in what changed, and what the change left untrue in words.
 import { bookPlaces, untrueIn } from "@agentic-office/service/ao";
 import { untrueFindings, bookAlone, bookChange, bookWorked, faintFindings, newErrors, type BookRead, type Finding } from "@agentic-office/service/ao/check";
+import { unvalued } from "@agentic-office/service/ao/xlsx";
 import { staleWorkedOut, type StaleWorked } from "@agentic-office/service/core/calc";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import { formatA1 } from "@agentic-office/types";
@@ -80,9 +81,11 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
       return [...columnsOnce(bookLeft({ before, after: now.model, made, states: [] }, [], WORKBOOK)).map(findingOf), ...(await foundBy([chartTexts, bookCharts], look))];
     },
     async () => {
-      if (change().edits.length === 0 || !holdsFormulas(now.model)) return bookWorked(was, now, []);
+      const lost = unvalued(now.model).count > (was === null ? 0 : unvalued(was.model).count);
+      if (!holdsFormulas(now.model) || (change().edits.length === 0 && !lost)) return [];
       const { notRun, written } = await worked();
-      return notRun === null ? bookWorked(was, now, written) : null;
+      const found = bookWorked(was, now, written);
+      return notRun === null || found.length > 0 ? found : null;
     },
     () => (was === null ? [] : untrueFindings(untrueIn(bookPlaces(bookOf(was), bookOf(now)), () => [], today())).map(plainAt)),
   ];

@@ -139,6 +139,12 @@ describe("ao check on a workbook against the workbook as it was", () => {
     expect(await findings(now, old)).toEqual([]);
   });
 
+  it("says nothing of a formula with no stored value that comes to an empty text", async () => {
+    const noted = (most: number): string => book(pots({ more: (s) => [2, 3, 4].forEach((row) => s.put(row, 5, { f: `IF(B${row}>${most},"Fire more","")` })) }));
+    expect(await findings(noted(100), book(pots()))).toEqual([]);
+    expect(await findings(noted(25), book(pots()))).toEqual([expect.stringMatching(/^- the workbook, Glazes!E4: 1 of 7 formulas hold no stored value/u)]);
+  });
+
   it("names a stored value from before a figure it reads changed", async () => {
     const dearer = book(pots({ more: (s) => s.put(2, 3, { v: 9 }) }));
     const [line, ...rest] = await findings(dearer, book(pots()));

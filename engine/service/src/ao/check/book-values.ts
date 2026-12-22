@@ -86,11 +86,29 @@ export function cellFindings(x: Sheets, now: WorkbookModel): Finding[] {
   });
 }
 
-/** Formulas with no stored value, where the old workbook held them all or there is no old one. */
-export function valueless(was: WorkbookModel | null, now: WorkbookModel): Finding[] {
-  const [had, has] = [was === null ? 0 : unvalued(was).count, unvalued(now)];
+export interface Worked {
+  readonly at: CellAt;
+  readonly was: CellValue | null;
+  readonly now: CellValue;
+}
+
+/** Whether a formula may well give an empty text, as `=IF(A2="","",B2*C2)` does. */
+const mayBeEmpty = (c: CellModel): boolean => c.formula?.stored.includes('""') === true;
+
+/**
+ * Formulas with no stored value that the old workbook's held, or where there is no old one: those with something to show.
+ * One that comes to an empty text is rightly shown empty. `worked`: what ao works out for those with no value.
+ */
+export function valueless(was: WorkbookModel | null, now: WorkbookModel, worked: readonly Worked[]): Finding[] {
+  const key = (sheet: string | undefined, at: CellAt): string => `${sheet} ${at.row},${at.col}`;
+  const comes = new Map(worked.map((w) => [key(now.sheets.find((s) => s.key === w.at.sheet)?.name, w.at), w.now] as const));
+  const isShown = (c: CellModel, s: SheetModel): boolean => {
+    const v = comes.get(key(s.name, c.at));
+    return v === undefined ? !mayBeEmpty(c) : v.kind !== "text" || v.s.trim() !== "";
+  };
+  const [had, has] = [was === null ? 0 : unvalued(was, isShown).count, unvalued(now, isShown)];
   if (has.count <= had) return [];
-  const all = has.count === has.of;
+  const all = unvalued(now).count === has.of;
   const how = all ? (has.of === 1 ? "the workbook's one formula holds" : `none of the ${has.of} formulas holds`) : `${has.count} of ${has.of} formulas hold`;
   return [
     {
@@ -101,12 +119,6 @@ export function valueless(was: WorkbookModel | null, now: WorkbookModel): Findin
       rank: 3,
     },
   ];
-}
-
-export interface Worked {
-  readonly at: CellAt;
-  readonly was: CellValue | null;
-  readonly now: CellValue;
 }
 
 const shows = (v: CellValue, c: CellModel | undefined, m: WorkbookModel): string => {

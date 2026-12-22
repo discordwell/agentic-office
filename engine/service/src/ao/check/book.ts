@@ -105,7 +105,6 @@ export function bookChange(was: BookRead, now: BookRead, joined = false): BookCh
       ...chartFindings(was.doc, now.doc),
       ...cellFindings(x, now.model),
       ...[...still].flatMap(([s, to]) => (s.kind === "worksheet" ? blankFindings(to, rows(s)) : [])),
-      ...valueless(was.model, now.model),
     ],
     edits: [
       ...[...still].flatMap(([s, to]) => (s.kind === "worksheet" ? editsOf(s, to, rows(s), cols(s)) : [])),
@@ -116,9 +115,12 @@ export function bookChange(was: BookRead, now: BookRead, joined = false): BookCh
 
 /** A workbook with no old one to go by: what is wrong in itself, as though all of it had just been written. */
 export const bookAlone = (now: BookRead): BookChange => ({
-  findings: [...opensFindings(null, now), ...valueless(null, now.model)],
+  findings: opensFindings(null, now),
   edits: now.model.sheets.flatMap((s) => (s.kind === "worksheet" ? editsOf(null, s, NO_ROWS) : [])),
 });
 
 /** `worked`: the formulas whose stored value is not the engine's (calc/stale.ts). `was`: null where no old workbook is known. */
-export const bookWorked = (was: BookRead | null, now: BookRead, worked: readonly Worked[]): Finding[] => staleFindings(was?.model ?? null, now.model, worked);
+export const bookWorked = (was: BookRead | null, now: BookRead, worked: readonly Worked[]): Finding[] => {
+  const [old, model] = [was?.model ?? null, now.model];
+  return [...staleFindings(old, model, worked), ...valueless(old, model, worked)];
+};
