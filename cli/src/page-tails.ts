@@ -5,7 +5,7 @@ import { plural } from "@agentic-office/contracts/view";
 import { linesDown } from "./lines-down.ts";
 import type { PageEnd } from "./page-ends.ts";
 import type { BodyLine } from "./page-lines.ts";
-import { asked, empties, nameOf, quoted, type Laid, type PageNote } from "./page-note.ts";
+import { asked, empties, isShort, nameOf, quoted, type Laid, type PageNote } from "./page-note.ts";
 import { typedFeet } from "./typed-foot.ts";
 
 /** At most this many lines are alone on a page that the text before runs onto. */
@@ -46,13 +46,9 @@ function tails({ pages, lines, placing }: Laid): Tail[] {
 const isFixed = (l: BodyLine): boolean =>
   l.row !== undefined || l.table !== undefined || l.heading === true || l.breaks === true || l.draws.object === true;
 
-/** At most this many words name who signs, "For and on behalf of the landlord": more are text, as a sentence is. */
-const LABEL = 8;
 /** Whether a line can stand among those to sign: it leaves a place to write, or names who does. */
-const isLabel = (l: BodyLine | undefined): boolean => {
-  const { blank, sentence, words = [] } = l?.draws ?? {};
-  return blank === true || (sentence !== true && words.length > 0 && words.length <= LABEL);
-};
+const isLabel = (l: BodyLine | undefined): boolean =>
+  l !== undefined && (l.draws.blank === true || isShort(l));
 
 /** The lines to sign that a tail is, or ends: those before it, up to the text they sign, that must go over with it. */
 interface Signing {

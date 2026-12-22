@@ -56,3 +56,9 @@ export const empties = (lines: readonly BodyLine[], e: PageEnd): number[] =>
       ? [i]
       : [],
   );
+
+/** At most this many words are a label, "For and on behalf of the landlord": more are text, as a sentence is. */
+const SHORT = 8;
+/** Whether a line is a few words of its own, a name or a date, and no text. */
+export const isShort = ({ row, draws }: BodyLine): boolean =>
+  row === undefined && draws.sentence !== true && draws.words.length > 0 && draws.words.length <= SHORT;

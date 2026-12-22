@@ -93,7 +93,29 @@ describe("a heading left at a page's foot", () => {
     const file = report();
     const said = await told(file, ONE_LEFT, SOUND);
     expect(said.news).toEqual([
-      `page 1: its last line is the heading {${anchorOf(file, "Upkeep of the race")}} "Upkeep of the race", and the text under it starts page 2. [keep with next] on its line takes the heading there with its text.`,
+      `page 1: its last line is the heading {${anchorOf(file, "Upkeep of the race")}} "Upkeep of the race", and the text under it starts page 2. [keep with next] on {${anchorOf(file, "Upkeep of the race")}} takes the heading there with its text.`,
+    ]);
+  });
+
+  it("is named with the one short line under it, a date or a name, where its text is on the next page", async () => {
+    const reviewed = "Last reviewed 3 May";
+    const file = wordFile("Mill.docx", paras(A) + heading("Upkeep of the race") + paras([reviewed, ...B]));
+    const was = [A, ["Upkeep of the race", reviewed, ...B]];
+    const said = await told(file, [[...withNew(A), "Upkeep of the race", reviewed], B], was);
+    expect(said.news).toEqual([
+      `page 1: its last lines are the heading {${anchorOf(file, "Upkeep of the race")}} "Upkeep of the race" and the one short line under it, {${anchorOf(file, reviewed)}} "${reviewed}", and the text under them starts page 2. [keep with next] on {${anchorOf(file, "Upkeep of the race")}}, {${anchorOf(file, reviewed)}} takes them there with their text.`,
+    ]);
+    // A sentence of the text itself, one line of it, is the text under the heading.
+    const text = wordFile("Mill.docx", paras(A) + heading("Upkeep of the race") + paras(B));
+    expect((await told(text, [[...withNew(A), "Upkeep of the race", B[0] ?? ""], B.slice(1)], [A, ["Upkeep of the race", ...B]])).news).toEqual([]);
+  });
+
+  it("is named with the heading over it, and both are kept with the text", async () => {
+    const file = wordFile("Mill.docx", paras(A) + heading("Upkeep") + heading("The race") + paras(B));
+    const said = await told(file, [[...withNew(A), "Upkeep", "The race"], B], [A, ["Upkeep", "The race", ...B]]);
+    const [over, own] = [anchorOf(file, "Upkeep"), anchorOf(file, "The race")];
+    expect(said.news).toEqual([
+      `page 1: its last lines are the headings {${over}} "Upkeep" and {${own}} "The race", and the text under them starts page 2. [keep with next] on {${over}}, {${own}} takes them there with their text.`,
     ]);
   });
 
@@ -231,7 +253,7 @@ describe("the page faults a save leaves", () => {
     const ask = () => runAo(["pending", "--session", "mill"], { PATH: "", ...env });
     const [first, second] = [await ask(), await ask()];
     expect(first.text).toMatch(
-      /Mill\.docx still has 1 fault that saves of this work left in it:\n- page 1: its last line is the heading \{\w{6}\} "Upkeep of the race", and the text under it starts page 2\. \[keep with next\] on its line /u,
+      /Mill\.docx still has 1 fault that saves of this work left in it:\n- page 1: its last line is the heading \{\w{6}\} "Upkeep of the race", and the text under it starts page 2\. \[keep with next\] on \{\w{6}\} takes /u,
     );
     expect({ first: first.exit, second: second.exit }).toEqual({ first: 1, second: 0 });
   });
