@@ -10,6 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { plural } from "@agentic-office/contracts/view";
 import type { AnchorId, CallId, DocOp, VersionId } from "@agentic-office/types";
+import { folderText } from "@agentic-office/host/page-marks";
 import { openTurn } from "@agentic-office/host/session";
 import { readHost, readUndos, writeUndos, type Paths } from "@agentic-office/host/state";
 import { laidPages, laysOutAs } from "./laid-pages.ts";
@@ -58,7 +59,7 @@ function countFields(base: ReadonlyMap<string, string>, folder: string): Field[]
   const path = join(folder, FILE);
   if (!existsSync(path)) return [];
   const was = countsOf(base.get(FILE) ?? "");
-  return [...countsOf(readFileSync(path, "utf8"))].flatMap(([anchor, c]) =>
+  return [...countsOf(folderText(path))].flatMap(([anchor, c]) =>
     c.tokens.map((token) => ({
       anchor: anchor as AnchorId,
       token,

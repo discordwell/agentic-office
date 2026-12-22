@@ -2,11 +2,11 @@
 // receipt offers ao undo beside them. The undo of that save tells those lines, which it keeps, from edits typed since,
 // which no save has seen (undo.ts).
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { VersionIdSchema } from "@agentic-office/contracts";
 import { versionAt } from "@agentic-office/host/door";
+import { folderText } from "@agentic-office/host/page-marks";
 import { readJson, writeAtomic, type Paths } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
 import type { VersionId } from "@agentic-office/types";
@@ -19,7 +19,7 @@ const leftPath = (p: Paths): string => join(p.state, "left.json");
 function digestOf(p: Paths): string {
   const h = createHash("sha256");
   for (const path of filesUnder(p.folder).filter((f) => f !== "README.md" && !isScratch(f)))
-    h.update(`${path}\0`).update(readFileSync(join(p.folder, path))).update("\0");
+    h.update(`${path}\0`).update(folderText(join(p.folder, path))).update("\0");
   return h.digest("hex");
 }
 

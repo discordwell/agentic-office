@@ -73,7 +73,7 @@ export function aoServer(
     if (isPdf(path)) return said(await pdfOpen(path, asked, fresh, env));
     if (isDeck(path)) return said(await deckOpen(path, asked, fresh, env));
     if (isBook(path)) return said(await xlsxOpen(path, asked, fresh, env));
-    return said(await aoOpen(path, asked, fresh));
+    return said(await aoOpen(path, asked, fresh, { env, limit: limitOf(env) }));
   };
   const service: McpService = {
     ...MCP_FACE,
@@ -226,7 +226,7 @@ export function aoServer(
     if (isPdf(path)) return said(await pdfUndo(path, env));
     if (isDeck(path)) return said(await deckUndo(path, env));
     if (isBook(path)) return said(await xlsxUndo(path));
-    return said(await aoUndo(path));
+    return said(await aoUndo(path, { env, limit: limitOf(env) }));
   };
   const saveFile = async (s: SaveInput): Promise<McpAnswer> => {
     const { path, close = false } = s;

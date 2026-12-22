@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { plural } from "@agentic-office/contracts/view";
+import { folderText } from "@agentic-office/host/page-marks";
 import { readJson, writeJson } from "@agentic-office/host/state";
 import { keptWhole } from "@agentic-office/service/core";
 import { inFolderOrder, NOTE_WORDS, PAPERS } from "@agentic-office/service/folder";
@@ -259,7 +260,7 @@ export function bodyTexts(folder: string): string[] {
           .sort(inFolderOrder)
           .map((path) => join(folder, path))
       : [];
-  return files.map((f) => readFileSync(f, "utf8"));
+  return files.map(folderText);
 }
 
 /** The folder's body lines, in order; none when the file has no folder. A {anchor}+ line goes on its line's row. */

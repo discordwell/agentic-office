@@ -139,7 +139,8 @@ describe("a heading left at a page's foot", () => {
 
 describe("a save that leaves the pages sound", () => {
   it("says nothing of them, and does not lay out the file it opened", async () => {
-    const said = await told(report(), [withNew(A), ["Upkeep of the race", ...B], ["Stores", ...C]], SOUND);
+    const { env } = drawn(SOUND);
+    const said = await told(report(), [withNew(A), ["Upkeep of the race", ...B], ["Stores", ...C]], SOUND, env);
     expect({ news: said.news, pages: /\bpage \d/u.test(said.text), drawings: said.drawings }).toEqual({
       news: [],
       pages: false,

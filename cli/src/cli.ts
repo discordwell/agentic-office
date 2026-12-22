@@ -428,8 +428,8 @@ async function byFormat(
     if (verb === "undo") return pdfUndo(file, env);
     return pdfClose(file, discard, env);
   }
-  if (verb === "open") return aoOpen(file, asked, fresh);
+  if (verb === "open") return aoOpen(file, asked, fresh, { env, limit });
   if (verb === "save") return aoSave(file, asked, close, env, limit);
-  if (verb === "undo") return aoUndo(file);
+  if (verb === "undo") return aoUndo(file, { env, limit });
   return aoClose(file, discard, env);
 }

@@ -58,13 +58,15 @@ import { paperOfSave, paperSaid } from "./new-paper.ts";
 import type { Opened } from "./open-print.ts";
 import { pageChangeSplits } from "./page-change.ts";
 import { folderLines } from "./page-lines.ts";
-import { pagesSaid } from "./page-news.ts";
+import { endsKept, hadMarks, keepEnds, marksSaid, marksWritten, openLimit } from "./page-marks.ts";
+import { pagesOpened, pagesSaid } from "./page-news.ts";
 import { offStopNotes } from "./footer-stops.ts";
 import { savedWide } from "./wide-tables.ts";
 import { pageCountPass } from "./page-count.ts";
 import { putBack } from "./put-back.ts";
 import { givenTexts, unstamped } from "./dates-given.ts";
 import { addedLines, unsourcedDates, unsourcedSection } from "./dates-said.ts";
+import { folderText } from "@agentic-office/host/page-marks";
 import { AO_AUTHOR, asking, newHost, openTurn, unsaved, type Turn } from "@agentic-office/host/session";
 import {
   forgetLayout,
@@ -157,8 +159,28 @@ export function cleared(p: Paths, host: HostRecord | null): void {
   else for (const path of filesUnder(p.folder)) rmSync(join(p.folder, path));
 }
 
-/** `fresh`: the folder laid out anew, edits no save took dropped. */
-export async function aoOpen(file: string, asked: Asked = NOT_ASKED, fresh = false): Promise<Said> {
+/** Where a call's layouts find their programs, and its limit. */
+export interface Calls {
+  readonly env: NodeJS.ProcessEnv;
+  readonly limit: Limit;
+}
+
+/** The marks of where the pages end put into the folder as it now is; `edited`: it holds edits no save took. */
+async function pagesMarked(p: Paths, laying: Calls | null, edited = false): Promise<void> {
+  if (laying !== null) await pagesOpened(p, edited ? null : textsNow(p), laying.env, laying.limit);
+  marksWritten(p);
+}
+
+/**
+ * `fresh`: the folder laid out anew, edits no save took dropped. `calls`: the pages are laid out too, beside the
+ * folder, and waited for a few seconds, so that its body shows where each ends.
+ */
+export async function aoOpen(
+  file: string,
+  asked: Asked = NOT_ASKED,
+  fresh = false,
+  calls: Calls | null = null,
+): Promise<Said> {
   const p = pathsOf(file);
   const why = cannotOpen(p);
   if (why !== null) return said(2, why);
@@ -172,17 +194,25 @@ export async function aoOpen(file: string, asked: Asked = NOT_ASKED, fresh = fal
       2,
       `ao: ${p.folder} is there and holds no ao state: move it away, or run ao open --fresh`,
     );
+  const laying = calls === null ? null : { env: calls.env, limit: openLimit(calls.limit) };
+  if (laying !== null && endsKept(p) === null)
+    void laidPages(p, new Uint8Array(readFileSync(p.file)), laying.env, laying.limit);
   const t = await openTurn(p, withAsked(host ?? newHost(), asked));
   if (t.laidOut === null) {
     await t.close();
+    await pagesMarked(p, laying);
     return wordOpened(p);
   }
   if (filesUnder(p.folder).length === 0) t.store.rewrite(t.base);
   const edits = await unsaved(t);
-  if (t.door.onDisk().version !== t.laidOut)
-    return wordOpened(p, ...(await broughtUp(p, t, edits)));
+  if (t.door.onDisk().version !== t.laidOut) {
+    const brought = await broughtUp(p, t, edits);
+    await pagesMarked(p, laying, edits.length > 0);
+    return wordOpened(p, ...brought);
+  }
   guideAgain(p, t);
   await t.close();
+  await pagesMarked(p, laying, edits.length > 0);
   return wordOpened(
     p,
     fresh
@@ -254,7 +284,7 @@ const lineOfAnchor =
 
 /** The folder's files as they are now, by path. */
 const textsNow = (p: Paths): ReadonlyMap<string, string> =>
-  new Map(filesUnder(p.folder).map((f) => [f, readFileSync(join(p.folder, f), "utf8")] as const));
+  new Map(filesUnder(p.folder).map((f) => [f, folderText(join(p.folder, f))] as const));
 
 /** The line that starts with an anchor in a folder's files given by path, as the turn's base holds them. */
 const lineIn =
@@ -514,6 +544,7 @@ async function saved(
   // The file's own checks run as the turn closes: changes they refuse are not written, though the save made them.
   if (closed.documents.some((d) => d.applied === "failed_checks")) {
     putBack(p, t, now);
+    marksWritten(p);
     return said(1, notWrittenAtClose(p.name), ...readAgain(guide));
   }
   const unchecked = closed.unconfirmed ?? [];
@@ -594,6 +625,9 @@ async function saved(
     after === before
       ? null
       : await pagesSaid(p, { before, after: t.door.onDisk().version, base: t.base, seed }, splits, env, limit);
+  const unmarked = !hadMarks(p);
+  const ends = pages?.ends ?? null;
+  const shifted = ends === null ? marksWritten(p) : keepEnds(p, ends);
   const turned = turnedAgain(p.folder, beside.held);
   const end = textsNow(p);
   if (after !== before) noteLeft(p);
@@ -639,7 +673,8 @@ async function saved(
     ...lostLines(lost),
     ...(pages?.lines ?? []),
     ...(untrue?.lines ?? []),
-    ...readAgain([...new Set([...guide, ...written])]),
+    ...(unmarked ? marksSaid(p) : []),
+    ...readAgain([...new Set([...guide, ...[...written, ...shifted].sort(inFolderOrder)])]),
     ...files.rest,
     ...(dropped.length === 0
       ? []

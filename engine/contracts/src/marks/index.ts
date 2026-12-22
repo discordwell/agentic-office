@@ -20,6 +20,7 @@ export {
   type MathSeq,
 } from "./equation-form.ts";
 export { minimalEscapes } from "./escape.ts";
+export { unmarked } from "./page-end.ts";
 export {
   escapedForm,
   quoteOf,

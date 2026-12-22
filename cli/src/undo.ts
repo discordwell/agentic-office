@@ -18,7 +18,8 @@ import { undoneClosed, undosOf } from "./kept-undo.ts";
 import { goneLine, lostLines } from "./layout.ts";
 import { asLeft } from "./left.ts";
 import { numbered } from "./open-print.ts";
-import { aoOpen, followed, NOT_ASKED, type Said } from "./verbs.ts";
+import { marksWritten } from "./page-marks.ts";
+import { aoOpen, followed, NOT_ASKED, type Calls, type Said } from "./verbs.ts";
 
 /** What an undo would take back, said before it does, while the folder holds edits no save took. */
 const heldFor = (name: string, edits: readonly string[]): string =>
@@ -27,7 +28,7 @@ const heldFor = (name: string, edits: readonly string[]): string =>
     `To drop only those edits, run ao open "${name}" --fresh. To take back that save too, run ao undo "${name}" after it.`,
   ].join("\n");
 
-export async function aoUndo(file: string): Promise<Said> {
+export async function aoUndo(file: string, calls: Calls | null = null): Promise<Said> {
   const p = pathsOf(file);
   if (!existsSync(p.file)) return { exit: 2, text: `ao: no file ${p.file}` };
   const host = readHost(p);
@@ -58,7 +59,7 @@ export async function aoUndo(file: string): Promise<Said> {
   forgetKept(p, last.after);
   if (left) return keptAsTyped(p, host);
   const before = filesUnder(p.folder);
-  const open = await aoOpen(file, NOT_ASKED, true);
+  const open = await aoOpen(file, NOT_ASKED, true, calls);
   if (open.exit !== 0) return open;
   const now = filesUnder(p.folder);
   const gone = before.filter((path) => !now.includes(path));
@@ -82,6 +83,7 @@ function undone(p: Paths, rest: string, lines: readonly string[]): Said {
 async function keptAsTyped(p: Paths, host: HostRecord): Promise<Said> {
   const t = await openTurn(p, host);
   const { held, lost, gone, fresh } = await followed(p, t, await unsaved(t));
+  marksWritten(p);
   const rest =
     held.length === 0 ? "." : `, with the lines that save did not write as you typed them, in ${held.join(", ")}.`;
   return undone(p, rest, [...goneLine(gone, [...fresh.keys()]), ...lostLines(lost)]);

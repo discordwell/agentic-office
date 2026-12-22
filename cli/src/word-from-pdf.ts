@@ -20,6 +20,7 @@ import {
   type FromPdf,
   type Plain,
 } from "@agentic-office/service/ao/word-from-pdf";
+import { folderText } from "@agentic-office/host/page-marks";
 import { pathsOf } from "@agentic-office/host/state";
 import { partFirst } from "./from-arg.ts";
 import { aoNew } from "./new.ts";
@@ -59,13 +60,13 @@ async function savedAs(file: string, name: string, text: string, asked: Asked, e
 function listNumbers(folder: string): string[] {
   const parts = join(folder, "body");
   const files = existsSync(parts) ? readdirSync(parts).map((f) => join(parts, f)) : [join(folder, "body.md")];
-  return files.flatMap((f) => [...readFileSync(f, "utf8").matchAll(/\u27e8([^\u27e9]*)\u27e9/gu)].map((m) => m[1] ?? ""));
+  return files.flatMap((f) => [...folderText(f).matchAll(/\u27e8([^\u27e9]*)\u27e9/gu)].map((m) => m[1] ?? ""));
 }
 
 /** A PDF's blocks written into the new file in its three saves; null when they wrote every line, else what the first to fail said. */
 async function notMade(file: string, read: Read, asked: Asked, env: NodeJS.ProcessEnv): Promise<string | null> {
   const { folder } = pathsOf(file);
-  const starter = readFileSync(join(folder, "body.md"), "utf8");
+  const starter = folderText(join(folder, "body.md"));
   const first = /^\{[0-9a-z]{6}\}/u.exec(starter)?.[0] ?? "";
   const page = pageText(read.setup, first);
   const laid = page === starter ? null : await savedAs(file, "body.md", page, asked, env);

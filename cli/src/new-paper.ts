@@ -2,12 +2,12 @@
 // plain from its words, to be of a country that prints on A4. The save then reads each section's line with A4 in
 // Letter's place, so the page, its tables and the receipt go as for a line the agent changed; the receipt says why, and
 // the line that sets the other paper. Where nothing tells the country, one receipt says which paper the page is.
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { NewPage } from "@agentic-office/contracts";
 import { languageName } from "@agentic-office/contracts/marks";
 import { languageOfWords, otherScript, paperOfLanguage } from "@agentic-office/service/core";
 import { readProperties } from "@agentic-office/service/folder";
+import { folderText } from "@agentic-office/host/page-marks";
 import { keepNewPaper, readNewPaper, type Paths } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
 
@@ -98,7 +98,7 @@ export function paperSaid(p: Paths, paper: PaperOfSave | null): string[] {
   if (paper === null) return [];
   if (!paper.ours) keepNewPaper(p, null);
   const body = filesUnder(p.folder).filter(isBody);
-  const laid = new Map(body.map((f) => [f, readFileSync(join(p.folder, f), "utf8")] as const));
+  const laid = new Map(body.map((f) => [f, folderText(join(p.folder, f))] as const));
   if (paper.said === null || paperIn(endOf(laid)?.setup) !== WORD[paper.said.paper]) return [];
   keepNewPaper(p, "said");
   return [paper.said.line];

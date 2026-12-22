@@ -2,12 +2,11 @@
 // name in its own directory and renamed, a read-only one with mode 0444. It passes the hidden state folder by.
 // While quiet it writes nothing and keeps what the session wrote: a command rebuilds the base of the folder an
 // earlier command laid out that way, and so learns which files the agent may change. It is FolderStore
-// (@agentic-office/contracts/folder) on node:fs.
+// (@agentic-office/contracts/folder) on node:fs. A read gives the body without the marks of its pages' ends (page-marks.ts).
 import {
   existsSync,
   mkdirSync,
   readdirSync,
-  readFileSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -16,6 +15,7 @@ import { dirname, join, relative, sep } from "node:path";
 import type { FolderFile, FolderStore } from "@agentic-office/contracts/folder";
 import { folderFile, inFolderOrder } from "@agentic-office/service/folder";
 import type { FileId } from "@agentic-office/types";
+import { folderText } from "./page-marks.ts";
 import { STATE_DIR } from "./state.ts";
 
 /** A temporary file's name begins with this, so a read passes it by. */
@@ -89,7 +89,7 @@ export class DiskFolderStore implements FolderStore {
     this.#mine(doc);
     const out: FolderFile[] = [];
     for (const path of filesUnder(this.#dir).sort(inFolderOrder)) {
-      const text = this.#over?.get(path) ?? readFileSync(join(this.#dir, path), "utf8");
+      const text = this.#over?.get(path) ?? folderText(join(this.#dir, path));
       const why = this.#why.has(path)
         ? (this.#why.get(path) ?? null)
         : "it is not part of the document";

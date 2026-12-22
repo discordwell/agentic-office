@@ -60,9 +60,9 @@ function word(...layouts: (string[][] | null)[]) {
 const HEAD = "New on its pages since ao open";
 const heads = (text: string): string[] => text.split("\n").filter((l) => l.startsWith(HEAD));
 
-/** The file opened, looked at in Word where `looked`, NEW put in and saved. */
+/** The file opened, its pages drawn by LibreOffice, looked at in Word where `looked`, NEW put in and saved. */
 async function saved(file: string, looked: boolean, libre: string[][][]) {
-  const soffice = cannedSoffice(libre.map(textPdf));
+  const soffice = cannedSoffice([OPENED, ...libre].map((pages) => textPdf(pages)));
   await runAo(["open", file], soffice.env);
   if (looked) await runAo(["look", file, "--in", "office"], soffice.env);
   editBody(file, inserted(NETS[0] ?? "", NEW));
@@ -76,17 +76,17 @@ describe("a save's pages", () => {
     const said = await saved(report(), true, [SOUND]);
     expect(heads(said.text)).toEqual([`${HEAD}, as Microsoft Word lays the pages out:`]);
     expect(said.text).toContain('page 1: its last line is the heading');
-    expect({ word: asked.length, libre: said.libre() }).toEqual({ word: 3, libre: 0 });
+    expect({ word: asked.length, libre: said.libre() }).toEqual({ word: 3, libre: 1 });
   });
 
   it("are held against the pages that program gives the file as it was opened", async () => {
     word(OPENED_LEFT, LEFT, OPENED_LEFT);
-    expect(heads((await saved(report(), true, [LEFT, OPENED])).text)).toEqual([]);
+    expect(heads((await saved(report(), true, [LEFT])).text)).toEqual([]);
   });
 
   it("are LibreOffice's where no look had that program draw the file, which is not asked", async () => {
     const asked = word(SOUND);
-    const said = await saved(report(), false, [LEFT, OPENED]);
+    const said = await saved(report(), false, [LEFT]);
     expect(heads(said.text)).toEqual([
       `${HEAD}, as LibreOffice lays the pages out (Word can end a page a line or two elsewhere):`,
     ]);
@@ -96,7 +96,7 @@ describe("a save's pages", () => {
   it("are LibreOffice's from the first time that program does not answer", async () => {
     const asked = word(OPENED, null, SOUND);
     const file = report();
-    const said = await saved(file, true, [LEFT, OPENED]);
+    const said = await saved(file, true, [LEFT]);
     expect(heads(said.text)).toEqual([
       `${HEAD}, as LibreOffice lays the pages out (Word can end a page a line or two elsewhere):`,
     ]);

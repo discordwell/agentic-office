@@ -3,6 +3,7 @@
 // other properties and its other parts (service/ao unseen.ts). A line's marks do not part its words.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { folderText } from "@agentic-office/host/page-marks";
 import { filesUnder } from "@agentic-office/host/store";
 import { pathsOf } from "@agentic-office/host/state";
 import { wordsOutside, wordsShown, type Held } from "@agentic-office/service/ao";
@@ -21,7 +22,7 @@ function lineHits(folder: string, forms: readonly string[]): string[] {
     (f) => f.endsWith(".md") && !f.startsWith(".") && !NO_LINES.has(f),
   );
   return files.sort(inFolderOrder).flatMap((path) =>
-    readFileSync(join(folder, path), "utf8")
+    folderText(join(folder, path))
       .split("\n")
       .flatMap((l, i) => {
         const said = l.replace(ANCHOR, "");

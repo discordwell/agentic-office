@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { VersionIdSchema } from "@agentic-office/contracts";
 import { plural } from "@agentic-office/contracts/view";
-import { keptBytes } from "@agentic-office/host/door";
+import { keptBytes, versionAt } from "@agentic-office/host/door";
 import { readJson, writeJson, type Paths } from "@agentic-office/host/state";
 import { inFolderOrder } from "@agentic-office/service/folder";
 import type { VersionId } from "@agentic-office/types";
@@ -15,6 +15,7 @@ import { and } from "./and.ts";
 import { marginLines, marginLinesIn } from "./drawn-words.ts";
 import { laidBy, laidPages, type LaidPages } from "./laid-pages.ts";
 import { LIBRE } from "./page-drawer.ts";
+import { endMarks, endsKept, keepEnds, type PageEnds } from "./page-marks.ts";
 import { shortLastPage } from "./last-page.ts";
 import type { Limit } from "./limit.ts";
 import { linesDown } from "./lines-down.ts";
@@ -44,7 +45,7 @@ const pathOf = (p: Paths): string => join(p.state, "pages-opened.json");
 const isBody = (path: string): boolean => path === "body.md" || path.startsWith("body/");
 
 /** The file as opened, taken from the folder before this save where it is the first since, and kept with this save. */
-function openedOf(p: Paths, { before, after, base }: Saved): Opened {
+function openedOf(p: Paths, { before, after, base }: Pick<Saved, "before" | "after" | "base">): Opened {
   const had = readJson(pathOf(p), OpenedSchema);
   const bodies = [...base].filter(([path]) => isBody(path)).sort(([a], [b]) => inFolderOrder(a, b));
   const opened: Opened =
@@ -89,6 +90,35 @@ async function hadAtOpen(
   return laid;
 }
 
+/** The ends of the pages, for the marks in the body; none for a file whose words were drawn in other widths. */
+const endsOf = (laid: Laid, { by, off }: LaidPages): PageEnds => ({ by, marks: off.length > 0 ? [] : endMarks(laid) });
+
+/**
+ * The pages of the file as an open found it, laid out by `limit`, kept with where they end; what a save's pages are
+ * held against comes from the same layout. `texts`: the folder's files, by path; null where they hold edits the file
+ * has not.
+ */
+export async function pagesOpened(
+  p: Paths,
+  texts: ReadonlyMap<string, string> | null,
+  env: NodeJS.ProcessEnv,
+  limit: Limit,
+): Promise<void> {
+  const lines = folderLines(p.folder);
+  if (endsKept(p) !== null || !wordy(lines)) return;
+  const drawn = await laidPages(p, new Uint8Array(readFileSync(p.file)), env, limit);
+  if (drawn === null) return;
+  const { pages, by } = drawn;
+  const laid = { pages, lines, placing: placed(pages, lines, marginLines(p.folder)) };
+  keepEnds(p, endsOf(laid, drawn));
+  if (texts === null) return;
+  const version = versionAt(p.file);
+  const opened = openedOf(p, { before: version, after: version, base: texts });
+  if (opened.version !== version || opened.laid !== null) return;
+  const keys = saveNotes(laid).map((n) => n.key);
+  writeJson(pathOf(p), { ...opened, laid: { by, pages: pages.length, keys } });
+}
+
 /** A second page of at most this many lines is the first one run over, not a file that grew. */
 const OVER = 8;
 
@@ -116,35 +146,37 @@ interface News {
   readonly off: readonly string[];
 }
 
-/** What is new on the pages since the file was opened; null where the pages, or those it had then, are not known. */
+/** What is new on the pages since the file was opened, null where that is not known; and where the pages end. */
 async function newOn(
   p: Paths,
   save: Saved,
   env: NodeJS.ProcessEnv,
   limit: Limit,
-): Promise<News | null> {
+): Promise<{ readonly news: News | null; readonly ends: PageEnds | null }> {
   const opened = openedOf(p, save);
   const lines = folderLines(p.folder);
-  if (!wordy(lines)) return null;
+  if (!wordy(lines)) return { news: null, ends: null };
   const drawn = await laidPages(p, new Uint8Array(readFileSync(p.file)), env, limit);
-  if (drawn === null) return null;
+  if (drawn === null) return { news: null, ends: null };
   const { pages, by, off } = drawn;
   const laid = { pages, lines, placing: placed(pages, lines, marginLines(p.folder)) };
+  const ends = endsOf(laid, drawn);
   const all = saveNotes(laid);
   const spill = all.some((n) => n.page === 2) ? null : spillNote(laid);
-  if (all.length === 0 && spill === null) return { notes: [], count: "", by, off };
+  if (all.length === 0 && spill === null) return { news: { notes: [], count: "", by, off }, ends };
   const had = await hadAtOpen(p, opened, by, env, limit);
-  if (had === null) return null;
+  if (had === null) return { news: null, ends };
   const grown = had.pages === 1 && pages.length === 2 && !opened.grown;
   if (grown) writeJson(pathOf(p), { ...opened, laid: had, grown });
   const notes = [...(spill !== null && grown ? [spill] : []), ...all];
   const counted = had.pages > 0 && had.pages !== pages.length;
-  return {
+  const news = {
     notes: notes.filter((n) => !had.keys.includes(n.key)),
     count: counted ? ` (${had.pages} then, ${pages.length} now)` : "",
     by,
     off,
   };
+  return { news, ends };
 }
 
 /** A save that wrote the file: its versions, the folder's files before it, and the file as the session first read it. */
@@ -211,6 +243,8 @@ function newsLines(news: News): string[] {
 export interface PagesSaid {
   readonly lines: readonly string[];
   readonly faults: readonly StillFault[];
+  /** Where the pages end; null where they are not laid out. */
+  readonly ends: PageEnds | null;
 }
 
 /** Of the file on disk. `splits`: what the receipt says already of tables that new margins split. */
@@ -221,7 +255,7 @@ export async function pagesSaid(
   env: NodeJS.ProcessEnv,
   limit: Limit,
 ): Promise<PagesSaid> {
-  const news = await newOn(p, save, env, limit);
+  const { news, ends } = await newOn(p, save, env, limit);
   const notes = news?.notes ?? [];
   const signs = notes.some((n) => n.key.startsWith("signing"));
   const short = signs ? [] : await shortLastPage(p, save.base, env, limit);
@@ -236,6 +270,7 @@ export async function pagesSaid(
   const first = new Set(byKind(said).flatMap(([n]) => n ?? []));
   const foot = (of: typeof feet.notes): string[] => footLines(of, `As ${feet.by} lays the pages out, `, "");
   return {
+    ends,
     lines: [
       ...short,
       ...foot(feet.notes),

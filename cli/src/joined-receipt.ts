@@ -2,6 +2,7 @@
 // what a join leaves as each file had it, a new page before each, its own page numbers, its own header and footer.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { folderText } from "@agentic-office/host/page-marks";
 
 interface BodyLine {
   readonly file: string;
@@ -14,7 +15,7 @@ function bodyLines(folder: string): BodyLine[] {
   const parts = join(folder, "body");
   const files = existsSync(parts) ? readdirSync(parts).sort().map((f) => `body/${f}`) : ["body.md"];
   return files.flatMap((file) =>
-    readFileSync(join(folder, file), "utf8")
+    folderText(join(folder, file))
       .split("\n")
       .map((text, k) => ({ file, at: k + 1, text })),
   );
