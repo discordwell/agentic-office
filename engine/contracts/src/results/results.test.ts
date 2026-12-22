@@ -13,6 +13,8 @@ import { formatResultOf } from "./format-samples.fixture.ts";
 import { appliedOf, random, reasonOf, resultOf } from "./samples.fixture.ts";
 
 const RUNS = 400;
+/** What Word keeps no tracked change of. */
+const UNTRACKED: ReadonlySet<string> = new Set(["review_revisions", "add_comment", "reply_comment", "resolve_comment", "delete_comment"]);
 
 /** What a text must keep: every anchor, actor and place the result holds, its displaced ops and its ledger line. */
 function essentials(r: WriteResult): string[] {
@@ -21,9 +23,12 @@ function essentials(r: WriteResult): string[] {
   for (const d of r.turn.displaced) out.push(`op ${d.op} on {${d.anchor}}`, d.actor.author);
   for (const o of r.turn.openRefusals) if (o.anchor !== null) out.push(`{${o.anchor}}`);
   if (r.outcome === "applied") {
-    out.push(r.actor.author);
+    // Who wrote is named where the file holds the name, on a tracked change; another's change always is.
+    const own = r.mode === "tracked" && r.asked.some((a) => !UNTRACKED.has(a.kind));
+    if (own) out.push(r.actor.author);
     for (const a of r.asked) for (const x of a.anchors) out.push(`{${x}}`);
-    for (const u of r.changed) out.push(`{${u.anchor}}`, placeText(u.place), u.actor.author);
+    for (const u of r.changed) out.push(`{${u.anchor}}`, placeText(u.place));
+    for (const { actor } of r.changed) if (own || actor.author !== r.actor.author) out.push(actor.author);
   } else {
     const reason = r.reason as Record<string, unknown>;
     if (typeof reason["anchor"] === "string") out.push(`{${reason["anchor"]}}`);

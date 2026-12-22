@@ -61,7 +61,7 @@ it("lists a note a save put at a height of its page there, and takes a change of
   expect((await runAo(["open", file], {})).exit).toBe(0);
   addNotes(file, ["on page 1, 90% down: Is there a map?"]);
   expect((await runAo(["save", file], {})).exit).toBe(0);
-  expect(listed(file, "Is there a map?")).toMatch(/^page 1, 90% down, note, written by ao as /u);
+  expect(listed(file, "Is there a map?")).toMatch(/^page 1, 90% down, note, \d{4}-\d\d-\d\d: /u);
 
   const notes = join(`${file}.ao`, "notes.md");
   const now = readFileSync(notes, "utf8").replace("Is there a map?", "Is there a map of the lake?");
