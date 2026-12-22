@@ -166,6 +166,10 @@ export const followsOn = (prev: string | null, next: string): boolean =>
     readings(prev).some((p) => p.form === n.form && p.value + 1 === n.value),
   );
 
+/** Whether a typed number is the first of the form a list's own number shows: (a) beside (c), i. beside ii. */
+export const opensAs = (typed: string, label: string | null): boolean =>
+  readings(typed).some((n) => n.value === 1 && readings(label).some((p) => p.form === n.form));
+
 /** Whether "3." goes on after a clause's own number, "Clause 2:", which no list a line can type is numbered as. */
 export function carriesOn(prev: string | null, next: string): boolean {
   if (prev === null || typedNumbers(prev) !== null) return false;
