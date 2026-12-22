@@ -249,28 +249,35 @@ function sections(x: ReceiptInput, facts: Facts, none: string | null): string[] 
 const manySheets = (x: ReceiptInput): boolean =>
   Math.max(x.before.sheets.length, x.after.sheets.length) > 1;
 
-/** What the formulas the save wrote came to, where that is not what their lines give, or 0 (came-out.ts). */
-const resultsToCheck = (x: ReceiptInput, written: readonly SheetEdit[], named: (s: string) => string): string[] =>
-  cameOut(x.after, written, named, (sheet) => {
+/** What formulas came to where that is not what their lines give, or 0 (came-out.ts). */
+function resultsToCheck(x: ReceiptInput, written: readonly SheetEdit[], named: (s: string) => string): string[] {
+  const sheets = x.before.sheets.map((s) => s.name);
+  return cameOut(x.after, sheets, written, named, (sheet) => {
     const path = sheetPath(sheet);
-    return { text: x.folders?.wrote.get(path) ?? "", base: x.folders?.laid(path) };
+    const wrote = x.folders?.wrote.get(path) ?? x.folders?.wrote.get(sheetPath(named(sheet)));
+    return { text: wrote ?? "", base: x.folders?.laid(path) };
   });
+}
 
 export function xlsxReceipt(x: ReceiptInput): string {
   // Each line once: a fill or a look over more cells than a call takes is sent in bands that share its edit.
   const written = [...new Set(x.sent.applied.flatMap((a) => a.edits))];
   const many = manySheets(x);
   const refused = notWritten(x.problems, x.sent, x.folders, many, x.after, nowNamed(x.before, x.after));
+  const named = nowNamed(x.before, x.after);
+  const results = resultsToCheck(x, written, named);
   // A save that wrote nothing left the file as it was: there is nothing to compare, but what its lines kept.
   if (written.length === 0)
     return [
-      refused.length === 0
-        ? `Nothing written: every changed line asks for what ${x.name} holds already.`
-        : `Not saved: ${x.name} is as it was; no line ${x.problems.some((p) => p.waits === true) ? "was" : "could be"} written.`,
+      refused.length > 0
+        ? `Not saved: ${x.name} is as it was; no line ${x.problems.some((p) => p.waits === true) ? "was" : "could be"} written.`
+        : results.length > 0
+          ? `Nothing written: ${x.name} is as it was.`
+          : `Nothing written: every changed line asks for what ${x.name} holds already.`,
       ...(refused.length === 0 ? [] : ["Not written, to fix:", ...refused]),
+      ...section("Results to check:", results),
       ...section("Also:", notesKept(x)),
     ].join("\n");
-  const named = nowNamed(x.before, x.after);
   const facts = factsAfter(
     x.sent.applied.map((a) => a.result),
     x.after,
@@ -292,7 +299,7 @@ export function xlsxReceipt(x: ReceiptInput): string {
     ...(errors.length === 0 ? [] : [`Cells that now show an error: ${errors.join("; ")}.`]),
     ...(shows === "" ? [] : [`Cells that showed nothing and now show a value: ${shows}.`]),
     ...section("Formulas past the last row with data:", nothingRead(x.after, written, named)),
-    ...section("Results to check:", resultsToCheck(x, written, named)),
+    ...section("Results to check:", results),
     ...section("Left empty in a row this save wrote:", unfilledLines(x.after, written)),
     ...section("New rows a formula leaves out:", leftOutLines(x.before, x.after, written, named)),
     ...section(UNSOURCED, unsourcedLines(written, x.before, x.after)),

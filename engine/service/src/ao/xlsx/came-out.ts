@@ -1,5 +1,5 @@
 // Results a save's formulas came to that their writer would want to know of: a value other than the one the line gives
-// after its →, and a 0 where all cells of one formula come to 0, with the empty cells a SUMIFS or its like matches on. A
+// after its →, also typed after the → of a formula that stands, which gives its own value; and a 0 where all cells of one formula come to 0, with the empty cells a SUMIFS or its like matches on. A
 // value after → that the folder laid out says nothing: its line may well have changed the formula under it. A difference
 // of 0 is what a check hopes for, and an IF says its own 0, so neither is named.
 import { callsOf, functionName, tokenizeFormula } from "../../core/formula/index.ts";
@@ -31,27 +31,34 @@ const CRITERIA: Readonly<Record<string, (k: number) => boolean>> = {
 /** The value after a formula's arrow, "" for none. */
 const afterArrow = (text: string): string => text.slice(formulaPart(text).length).replace(/^\s*→\s*/u, "").trim();
 
+/** What a line gives a cell after a →, and the formula before it, "" for a cell that a range line fills. */
+interface Given {
+  readonly value: string;
+  readonly formula: string;
+}
+
 /** The value each formula cell of a sheet's file is given after a →, by its address in the file. */
-function given(text: string, base: SheetLayout | undefined): Map<string, string> {
-  const out = new Map<string, string>();
-  const put = (row: number, col: number, value: string): void => {
-    if (value !== "") out.set(cellKey(row, col), value);
+function given(text: string, base: SheetLayout | undefined): Map<string, Given> {
+  const out = new Map<string, Given>();
+  const put = (row: number, col: number, value: string, formula: string): void => {
+    if (value !== "") out.set(cellKey(row, col), { value, formula });
   };
+  const own = (t: string): string => (t.startsWith("=") ? formulaPart(t) : "");
   const parsed = parseSheet(text);
   const lefts = headedLefts(parsed);
   const of = (t: string): string => (t.startsWith("→") ? t.slice(1).trim() : t.startsWith("=") ? afterArrow(t) : "");
   for (const p of parsed) {
-    if (p.kind === "cell") put(p.row, p.col, of(p.text));
+    if (p.kind === "cell") put(p.row, p.col, of(p.text), own(p.text));
     if (p.kind === "row") {
       const e = base?.entries.get(`row ${p.row}`);
       const left = e?.kind === "row" ? e.left : (lefts.get(p.row) ?? 1);
-      p.cells.forEach((t, k) => put(p.row, left + k, of(t)));
+      p.cells.forEach((t, k) => put(p.row, left + k, of(t), own(t)));
     }
     if (p.kind === "range") {
       const wide = p.area.right - p.area.left + 1;
       afterArrow(p.text)
         .split(" | ")
-        .forEach((v, k) => put(p.area.top + Math.floor(k / wide), p.area.left + (k % wide), v.trim()));
+        .forEach((v, k) => put(p.area.top + Math.floor(k / wide), p.area.left + (k % wide), v.trim(), own(p.text)));
     }
   }
   return out;
@@ -160,6 +167,28 @@ function othersLine(s: SheetModel, model: WorkbookModel, wrote: readonly Wrote[]
   return [`${said.join("; ")}${off.length > NAMED ? `; and ${off.length - NAMED} more` : ""}`];
 }
 
+/**
+ * "Pay!C3 shows 36, not the 99 typed after its →: …": the values typed after the → of formulas the save left as they
+ * are, where the cells show others.
+ */
+function keptLine(
+  s: SheetModel,
+  model: WorkbookModel,
+  values: readonly (readonly [CellModel, string])[],
+): string[] {
+  const off = values.filter(([cell, value]) => !agrees(cell, model, value));
+  const [first] = off;
+  if (first === undefined) return [];
+  const [{ at, input }, value] = first;
+  const where = formatA1({ top: at.row, left: at.col, bottom: at.row, right: at.col }, s.name);
+  const formula = input.kind === "formula" ? input.text : "a formula";
+  const others = off.slice(1, NAMED).map(([c, v]) => `; ${cellKey(c.at.row, c.at.col)} ${shownIn(c, model)}, not ${v}`);
+  const more = off.length > NAMED ? `; and ${off.length - NAMED} more` : "";
+  return [
+    `${where} shows ${shownIn(first[0], model)}, not the ${value} typed after its →: a value there is what ${formula} gives, so change the formula or a cell it reads, or type ${value} alone in its place${others.join("")}${more}`,
+  ];
+}
+
 /** "Totals!B5:B8 come out 0: SUMIFS there matches on empty cells, A5, A6 and A7". */
 function zerosLine(s: SheetModel, model: WorkbookModel, wrote: readonly Wrote[]): string[] {
   const forms = Map.groupBy(wrote, (w) => w.cell.formula?.relative ?? "");
@@ -183,9 +212,13 @@ function zerosLine(s: SheetModel, model: WorkbookModel, wrote: readonly Wrote[])
   return [`${named} ${cells.length === 1 ? "comes" : "come"} out 0${because.length === 0 ? "" : `: ${because.join("; ")}`}`];
 }
 
-/** A line for each sheet's formulas that came to another value than written, and one for those that came to 0. */
+/**
+ * A line for each sheet's formulas that came to another value than written, one for the values typed after formulas
+ * that stand, and one for those that came to 0. `sheets` are the sheets as the folder laid them out.
+ */
 export function cameOut(
   after: WorkbookModel,
+  sheets: readonly string[],
   edits: readonly SheetEdit[],
   named: (sheet: string) => string,
   /** A sheet's file as the agent wrote it and as the folder laid it out. */
@@ -195,16 +228,26 @@ export function cameOut(
     edits.filter((e) => cellsOf(e) !== null),
     (e) => (e.kind === "tab" ? "" : e.sheet),
   );
-  return [...bySheet].flatMap(([name, mine]) => {
+  return [...new Set([...sheets, ...bySheet.keys()])].flatMap((name) => {
     const s = after.sheets.find((x) => x.name === named(name));
-    if (s === undefined) return [];
+    const mine = bySheet.get(name) ?? [];
     const { text, base } = file(name);
+    if (s === undefined || (text === "" && mine.length === 0)) return [];
     const [now, was] = [given(text, base), given(base?.text ?? "", base)];
     const value = (at: string): string | null => {
-      const v = now.get(at);
-      return v === undefined || v === was.get(at) ? null : v;
+      const v = now.get(at)?.value;
+      return v === undefined || v === was.get(at)?.value ? null : v;
     };
-    const wrote = wroteOn(s, mine, linesMoved(edits, name), value);
-    return [...othersLine(s, after, wrote), ...zerosLine(s, after, wrote)];
+    const moves = linesMoved(edits, name);
+    const wrote = wroteOn(s, mine, moves, value);
+    const cells = new Set(wrote.map((w) => w.cell));
+    const kept = [...now].flatMap(([key, { formula }]): (readonly [CellModel, string])[] => {
+      const [v, p] = [value(key), parseA1(key)];
+      if (v === null || !p.ok || formula !== was.get(key)?.formula) return [];
+      const [row, col] = [mapped(p.range.top, "rows", moves), mapped(p.range.left, "cols", moves)];
+      const cell = row === null || col === null ? undefined : s.cells.get(row, col);
+      return cell === undefined || cell.formula === null || cells.has(cell) ? [] : [[cell, v]];
+    });
+    return [...othersLine(s, after, wrote), ...keptLine(s, after, kept), ...zerosLine(s, after, wrote)];
   });
 }
