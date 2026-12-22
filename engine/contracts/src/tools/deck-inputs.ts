@@ -38,7 +38,7 @@ export interface DeckBulletsInput {
 }
 /** A number is inches; "2.5cm", "72pt" and "1.5in" are converted. */
 export type Length = number | string;
-/** Pieces placed: moved, sized or aligned. */
+/** Pieces placed: moved, sized, aligned, restacked, added to as a row, or one copied. */
 export interface DeckPlaced<T = { readonly anchor: string; readonly expect: string }> {
   readonly targets: readonly T[];
   readonly member?: boolean;
@@ -51,13 +51,6 @@ export interface DeckPlaced<T = { readonly anchor: string; readonly expect: stri
   readonly size?: { readonly w?: Length; readonly h?: Length; readonly keepAspect?: boolean };
   readonly align?: string;
   readonly to?: "selection" | "slide";
-}
-export interface DeckPlaceInput<T = { readonly anchor: string; readonly expect: string }>
-  extends DeckPlaced<T> {
-  readonly doc?: string;
-  readonly base: number;
-  /** Other pieces, each with a place of its own, in the same call: the connectors that join them are led once. */
-  readonly also?: readonly DeckPlaced<T>[];
   readonly distribute?: "horizontal" | "vertical";
   readonly order?: string;
   readonly row?: RowAdd<string>;
@@ -78,6 +71,13 @@ export interface DeckPlaceInput<T = { readonly anchor: string; readonly expect: 
     /** The copy is this preset shape in the copied one's look, by its name in the file: `diamond`. */
     readonly preset?: string;
   };
+}
+export interface DeckPlaceInput<T = { readonly anchor: string; readonly expect: string }>
+  extends DeckPlaced<T> {
+  readonly doc?: string;
+  readonly base: number;
+  /** Other pieces, each with a place of its own, in the same call: the connectors that join them are led once. */
+  readonly also?: readonly DeckPlaced<T>[];
   readonly note?: string;
 }
 export type DeckFill = Readonly<
@@ -262,12 +262,6 @@ function placeSchema<T>(t: Schema<T>) {
     size: opt(z.strictObject({ w: opt(length), h: opt(length), keepAspect: opt(z.boolean()) })),
     align: opt(z.enum(["left", "center", "right", "top", "middle", "bottom"])),
     to: opt(z.enum(["selection", "slide"])),
-  };
-  return z.strictObject({
-    doc,
-    base,
-    ...placed,
-    also: opt(z.array(z.strictObject(placed))),
     distribute: opt(z.enum(["horizontal", "vertical"])),
     order: opt(z.enum(["front", "back", "forward", "backward", "listed"])),
     row: opt(rowSchema(z.string(), z.array(words))),
@@ -284,8 +278,8 @@ function placeSchema<T>(t: Schema<T>) {
         preset: opt(z.string()),
       }),
     ),
-    note,
-  });
+  };
+  return z.strictObject({ doc, base, ...placed, also: opt(z.array(z.strictObject(placed))), note });
 }
 export const DeckPlaceInputSchema: Schema<DeckPlaceInput> = placeSchema(target);
 /** pa-expect-optional: a target's label guard may be left out. */

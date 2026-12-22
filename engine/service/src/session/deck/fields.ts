@@ -31,7 +31,7 @@ export const DECK_FIELDS: FieldTable = {
       "note",
     ],
     "targets[]": ["anchor", "expect"],
-    "also[]": ["targets", "member", "move", "size", "align", "to"],
+    "also[]": ["targets", "member", "move", "size", "align", "to", "distribute", "order", "row", "copy"],
     move: ["dx", "dy", "x", "y"],
     size: ["w", "h", "keepAspect"],
     row: ["add", "after", "beside", "fit"],
@@ -174,9 +174,10 @@ export const DECK_FIELDS: FieldTable = {
     "edits[]": ["anchor", "expect", "replace", "occurrence", "exact", "slide"],
   },
   "doc.insert": {
-    "": ["doc", "base", "where", "anchor", "blocks", "box", "note"],
+    "": ["doc", "base", "where", "anchor", "blocks", "box", "also", "note"],
     "blocks[]": ["text", "level", "like"],
-    box: ["x", "y", "w", "h", "like", "wordsPt", "framed"],
+      "also[]": ["where", "anchor", "blocks", "box"],
+      box: ["x", "y", "w", "h", "like", "wordsPt", "framed"],
   },
   "doc.format": {
     "": ["doc", "base", "formats", "note"],

@@ -202,9 +202,9 @@ export function factsOf(f: FactsInput): BatchFacts {
     words,
     pieces: runs.flatMap((r) => r.pieces ?? []),
     slides,
-    // A run's made entries carry their op for the effect guard; the receipt's schema holds none.
     made: runs.flatMap((r) =>
       r.made.map((m) => ({
+        op: m.op,
         anchor: m.anchor,
         kind: m.kind,
         slide: m.slide,

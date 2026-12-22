@@ -1,18 +1,19 @@
-// A save's writes: the folder's changes as the typed tools' calls in the turn the save runs, one call a tool (one a
-// change for doc.insert, and for an add or a copy that makes a new piece), in TOOL_ORDER; then the new slides'
-// follow-ups, each with the anchor its slide's add gave; then the new pieces' follow-ups, each with the anchor and
-// name its piece's add gave, the name read from its slide (one whose name no read gave is refused, saying why). A
-// refused call drops the change its reason names and goes again; a reason that names none holds for every change of
-// the call. A deletion that waits for a line that takes what it deletes elsewhere is not sent once that line is
-// refused (waits.ts). A new text box refused beside an empty placeholder goes again after the new pieces that take it.
+// A save's writes: the folder's changes as the typed tools' calls in the turn the save runs, one call a tool (one new
+// piece or insert a slide in each, rounds.ts), in TOOL_ORDER; then the new slides' follow-ups, each with the anchor its
+// slide's add gave; then the new pieces' follow-ups, each with the anchor and name its piece's add gave, the name read
+// from its slide (one whose name no read gave is refused, saying why). A refused call drops the change its reason names
+// and goes again; one whose reason names none goes again in halves, down to the changes at fault. A deletion that waits
+// for a line that takes what it deletes elsewhere is not sent once that line is refused (waits.ts). A new text box
+// refused beside an empty placeholder goes again after the new pieces that take it.
 import type { DeckApplied, RefusalReason } from "@agentic-office/contracts";
 import { isMasterOp } from "./diff-master.ts";
 import { OPS_KEY, sentAs, stepOf, TOOL_ORDER, type Change, type Step } from "./change.ts";
 import type { DeckTool, DeckTurn } from "./engine.ts";
 import { pieceNames, resolvedText, saidText, slideNames } from "./made-names.ts";
+import { namedOp } from "./named-op.ts";
 import { joinedWhy, reasonOf } from "./reasons.ts";
 import { lookWhy } from "./typed-look.ts";
-import { rounds } from "./rounds.ts";
+import { bySlide, rounds } from "./rounds.ts";
 import { restackOf } from "./stacking.ts";
 import { inTurn, placedAfter } from "./stands-after.ts";
 import { andCarried, waited, type Holds } from "./waits.ts";
@@ -44,36 +45,6 @@ export interface MadePiece {
   readonly slide: string;
   /** Every piece at the slide's top level its add made, in order: one, but for a block of pieces in no group. */
   readonly pieces: readonly string[];
-}
-
-/** Every string a reason holds, at any depth. */
-function strings(x: unknown, out: string[] = []): string[] {
-  if (typeof x === "string") out.push(x);
-  else if (Array.isArray(x)) for (const y of x) strings(y, out);
-  else if (typeof x === "object" && x !== null) for (const y of Object.values(x)) strings(y, out);
-  return out;
-}
-
-/**
- * The op a refusal names: by its index, by the anchor the reason is of, by an issue's path, or by the first change
- * that names an anchor the reason holds (one it found the words in, say).
- */
-export function namedOp(r: RefusalReason, changes: readonly Change[]): number | null {
-  const n = changes.length;
-  const rec = r as unknown as Record<string, unknown>;
-  if (r.code === "batch_overlap") return r.second < n ? r.second : null;
-  if (typeof rec.index === "number" && rec.index < n) return rec.index;
-  const { anchor } = rec;
-  const own =
-    typeof anchor === "string" ? changes.findIndex((c) => c.anchors.includes(anchor)) : -1;
-  if (own >= 0) return own;
-  for (const s of strings(rec)) {
-    const m = /\b(?:ops|edits|targets|blocks|masters)\.?\[?(\d+)\]?/u.exec(s);
-    if (m !== null && Number(m[1]) < n) return Number(m[1]);
-  }
-  const named = new Set(strings(rec));
-  const hits = changes.flatMap((c, i) => (c.anchors.some((a) => named.has(a)) ? [i] : []));
-  return hits.length >= 1 ? (hits[0] ?? null) : null;
 }
 
 interface State {
@@ -139,6 +110,24 @@ const isSlideMove = (c: Change): boolean => c.tool === "deck.slides" && "move" i
 const isPlain = (c: Change): boolean =>
   c.tool === "deck.place" && !["copy", "row", "order"].some((k) => k in c.op);
 
+/** The pieces a call made for the adds it sent, each add's by its op. */
+function notePieces(out: DeckApplied, sent: readonly Change[], pieces: Map<string, MadePiece>): void {
+  const made = Map.groupBy(out.made, (m) => m.op);
+  for (const [i, c] of sent.entries()) {
+    const op = out.asked[i]?.op;
+    const its = op === undefined ? [] : (made.get(op) ?? []);
+    const piece = its.find((m) => m.kind === "piece" || m.kind === "member");
+    if (c.makes === undefined || c.at.line === null || piece === undefined) continue;
+    pieces.set(c.makes, {
+      file: c.at.file,
+      line: c.at.line,
+      anchor: piece.anchor,
+      slide: c.slide === null ? String(piece.slide) : `{${c.slide}}`,
+      pieces: its.flatMap((m) => (m.kind === "piece" ? [m.anchor] : [])),
+    });
+  }
+}
+
 /**
  * Sends `changes` in one call, again without each op a refusal names. An op refused beside an empty placeholder goes
  * to `waiting`, where one is given, in place of the refused.
@@ -153,7 +142,7 @@ async function call(
   const first = changes[0];
   const master = first !== undefined && isMasterOp(first);
   const key = master ? "masters" : first !== undefined && isPictureAdd(first) ? "add" : OPS_KEY[tool];
-  let left = [...changes];
+  let left = changes.map((c) => placedAfter(c, st.made));
   while (left.length > 0) {
     const input =
       key === null
@@ -165,16 +154,7 @@ async function call(
       st.applied.push(out);
       st.written.push(...left);
       if (tool === "deck.slides") noteAdds(out, left, st.made);
-      const add = left.length === 1 ? left[0] : undefined;
-      const piece = out.made.find((m) => m.kind === "piece" || m.kind === "member");
-      if (add?.makes !== undefined && add.at.line !== null && piece !== undefined)
-        st.pieces.set(add.makes, {
-          file: add.at.file,
-          line: add.at.line,
-          anchor: piece.anchor,
-          slide: add.slide === null ? String(piece.slide) : `{${add.slide}}`,
-          pieces: out.made.flatMap((m) => (m.kind === "piece" ? [m.anchor] : [])),
-        });
+      notePieces(out, left, st.pieces);
       return;
     }
     const fixed = slideTitleFixed(tool, out.reason, left);
@@ -191,9 +171,11 @@ async function call(
       left = left.filter((_, i) => i !== k);
       continue;
     }
-    // A reason that names no op of several: each goes alone, so only the ones at fault are named.
+    // A reason that names no op of several: each half goes again, down to the ones at fault.
     if (k === null && left.length > 1) {
-      for (const c of left) await call(t, st, tool, [c]);
+      const half = Math.ceil(left.length / 2);
+      await call(t, st, tool, left.slice(0, half), waiting);
+      await call(t, st, tool, left.slice(half), waiting);
       return;
     }
     if (k === null) {
@@ -212,6 +194,18 @@ async function call(
   }
 }
 
+/** Each round in one call, or in several where it is longer than a call. */
+async function inCalls(
+  t: DeckTurn,
+  st: State,
+  tool: DeckTool,
+  each: readonly (readonly Change[])[],
+  waiting?: Change[],
+): Promise<void> {
+  for (const round of each)
+    for (let i = 0; i < round.length; i += CHUNK) await call(t, st, tool, round.slice(i, i + CHUNK), waiting);
+}
+
 /**
  * Each step's changes in TOOL_ORDER. A new text box refused beside an empty placeholder goes again once the new charts
  * and pictures are in, and then the drawings and cards, as one of them may take that placeholder's place; the rest
@@ -223,7 +217,7 @@ async function byTool(t: DeckTurn, st: State, changes: readonly Change[], holds:
     await byStep(t, st, step, changes, holds, step === "new text box" ? waiting : undefined);
     const last = step === "deck.shapes";
     if (last || step === "deck.picture")
-      for (const c of waiting.splice(0)) await call(t, st, c.tool, [c], last ? undefined : waiting);
+      await inCalls(t, st, "doc.insert", bySlide(waiting.splice(0)), last ? undefined : waiting);
   }
 }
 
@@ -243,23 +237,31 @@ async function byStep(
   );
   const tool = all[0]?.tool;
   if (tool === undefined) return;
-  // An add that makes a new piece goes alone, so the anchor its call made is that piece's.
-  const alone = (c: Change): boolean => (OPS_KEY[tool] === null && !isPlain(c)) || c.makes !== undefined;
+  // A new piece is laid out beside what its slide holds, so a slide takes one of them a call.
+  const apart = (c: Change): boolean => (OPS_KEY[tool] === null && !isPlain(c)) || c.makes !== undefined;
   for (const mine of [
     all.filter(isMasterOp),
-    all.filter((c) => !alone(c) && isThemeOp(c)),
-    all.filter((c) => !alone(c) && isSlideMove(c)),
+    all.filter((c) => !apart(c) && isThemeOp(c)),
+    all.filter((c) => !apart(c) && isSlideMove(c)),
     all.filter(
       (c) =>
-        !alone(c) && !isPictureAdd(c) && !isMasterOp(c) && !isFileOp(c) && !isThemeOp(c) && !isSlideMove(c),
+        !apart(c) && !isPictureAdd(c) && !isMasterOp(c) && !isFileOp(c) && !isThemeOp(c) && !isSlideMove(c),
     ),
-    all.filter((c) => !alone(c) && isFileOp(c)),
-    all.filter((c) => !alone(c) && isPictureAdd(c)),
+    all.filter((c) => !apart(c) && isFileOp(c)),
+    all.filter((c) => !apart(c) && isPictureAdd(c)),
   ])
-    for (const round of rounds(mine))
-      for (let i = 0; i < round.length; i += CHUNK)
-        await call(t, st, tool, round.slice(i, i + CHUNK));
-  for (const c of all.filter(alone)) await call(t, st, tool, [c], waiting);
+    await inCalls(t, st, tool, rounds(mine));
+  const from = [st.written.length, st.refused.length] as const;
+  await inCalls(t, st, tool, bySlide(all.filter(apart)), waiting);
+  // The rounds go through the slides again and again: the receipt lists what each slide takes together, as its lines do.
+  const at = new Map(all.map((c, i) => [c, i]));
+  inOrder(st.written, from[0], (c) => at.get(c) ?? 0);
+  inOrder(st.refused, from[1], (r) => at.get(r.change) ?? 0);
+}
+
+/** The list from `from` on put in the order of `at`. */
+function inOrder<T>(list: T[], from: number, at: (x: T) => number): void {
+  list.push(...list.splice(from).sort((a, b) => at(a) - at(b)));
 }
 
 /**
@@ -305,12 +307,14 @@ export async function sendAll(
   holds: Holds,
 ): Promise<Sent> {
   const st = await sendChanges(t, changes.filter((c) => c.stack === undefined), deleted, draft, holds);
+  const restacks: Change[] = [];
   for (const c of changes) {
     const slide = c.after === null ? c.slide : st.made.get(c.after);
     if (c.stack === undefined || slide == null) continue;
     const restack = await restackOf(t, c, slide, st.pieces);
-    if (restack !== null) await call(t, st, restack.tool, [restack]);
+    if (restack !== null) restacks.push(restack);
   }
+  await inCalls(t, st, "deck.place", bySlide(restacks));
   return st;
 }
 
@@ -345,15 +349,13 @@ async function sendChanges(
   const copies = live.filter((c) => c.tool === "deck.slides" && "duplicate" in c.op);
   const moves = copies.length === 0 ? [] : live.filter(isSlideMove);
   await byTool(t, st, moves, holds);
-  for (const turn of inTurn(copies)) await byTool(t, st, turn.map((c) => placedAfter(c, st.made)), holds);
+  for (const turn of inTurn(copies)) await byTool(t, st, turn, holds);
   // So is a piece's, once the slides that are copied are, and before anything of the piece changes.
   await byTool(t, st, live.filter((c) => c.whole !== undefined), holds);
   await byTool(
     t,
     st,
-    live
-      .filter((c) => c.after === null && c.whole === undefined && !copies.includes(c) && !moves.includes(c))
-      .map((c) => placedAfter(c, st.made)),
+    live.filter((c) => c.after === null && c.whole === undefined && !copies.includes(c) && !moves.includes(c)),
     holds,
   );
   // After the slides are in place: a new slide's own ops, and the sections, which `after` "" marks.

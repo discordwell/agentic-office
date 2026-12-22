@@ -27,9 +27,7 @@ export interface DeckInsertItem extends InsertItem {
   /** With where "all": the cell's paragraph of this number, from 1, stays here as it is, `text` its words. */
   readonly keep?: number;
 }
-export interface DeckInsertInput {
-  readonly doc?: string;
-  readonly base: number;
+export interface DeckInserted {
   /** "all", for a table cell: its paragraphs become the blocks, those `keep` names as they are, its others gone. */
   readonly where: "before" | "after" | "start" | "end" | "all";
   readonly anchor: string;
@@ -45,6 +43,12 @@ export interface DeckInsertInput {
     /** It is given a fill or an outline next: it keeps its height, and its words stand in from its edge. */
     readonly framed?: boolean;
   };
+}
+export interface DeckInsertInput extends DeckInserted {
+  readonly doc?: string;
+  readonly base: number;
+  /** Paragraphs or text boxes for other places, in the same call. */
+  readonly also?: readonly DeckInserted[];
   readonly note?: string;
 }
 export interface DeckDeleteInput {
@@ -112,9 +116,7 @@ const boxSchema = z.strictObject({
   wordsPt: opt(z.number().positive()),
   framed: opt(z.boolean()),
 });
-export const DeckInsertInputSchema: Schema<DeckInsertInput> = z.strictObject({
-  doc,
-  base,
+const inserted = {
   where: z.enum(["before", "after", "start", "end", "all"]),
   anchor: z.string(),
   blocks: z.array(
@@ -127,6 +129,12 @@ export const DeckInsertInputSchema: Schema<DeckInsertInput> = z.strictObject({
     }),
   ),
   box: opt(boxSchema),
+};
+export const DeckInsertInputSchema: Schema<DeckInsertInput> = z.strictObject({
+  doc,
+  base,
+  ...inserted,
+  also: opt(z.array(z.strictObject(inserted))),
   note,
 });
 /** A session with a Word file and a deck: the Word insert with the deck's fields. */

@@ -102,8 +102,9 @@ export interface DeckApplied extends AppliedEnvelope<DeckNote> {
       | "relayout";
     readonly number: { readonly before: number | null; readonly after: number | null };
   }[];
-  /** New anchors; a duplicate's each mapped from its source's. */
+  /** New anchors, each with the op that made it; a duplicate's each mapped from its source's. */
   readonly made: readonly {
+    readonly op: OpId;
     readonly anchor: AnchorId;
     readonly kind: DeckNodeKind;
     readonly slide: number;
@@ -306,6 +307,7 @@ export const DeckAppliedSchema: Schema<DeckApplied> = z.strictObject({
   ),
   made: z.array(
     z.strictObject({
+      op: OpIdSchema,
       anchor: AnchorIdSchema,
       kind: DeckNodeKindSchema,
       slide: z.number().int().min(1),

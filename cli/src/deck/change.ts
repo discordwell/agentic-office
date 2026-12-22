@@ -1,6 +1,5 @@
 // A change the save found in the folder: one op of a typed deck tool, in the tool's own wire form, with the folder
-// line it came from and the words a receipt says of it. The save groups changes by tool into calls; a tool that takes
-// one op a call (doc.insert) sends each change as its own call, and deck.place its plain moves and sizes in one.
+// line it came from and the words a receipt says of it. The save groups changes by tool into calls (send.ts).
 import type { InchBox } from "@agentic-office/service/ao/deck";
 import type { DeckTool } from "./engine.ts";
 import type { Untaken } from "./untaken.ts";
@@ -21,7 +20,7 @@ export interface Change {
   /** What the receipt says, under a written change's words, to write for what the change left open. */
   readonly then?: string;
   readonly tool: DeckTool;
-  /** One wire op: an edit, a target, an op, or a whole call's input for a tool that takes one op a call. */
+  /** One wire op: an edit, a target, an op, or a call's input for a tool whose input is one op. */
   readonly op: Readonly<Record<string, unknown>>;
   /** The anchors the op names, so a refusal that names an anchor names this change. */
   readonly anchors: readonly string[];
@@ -32,7 +31,7 @@ export interface Change {
    * add makes; null when it names only existing anchors.
    */
   readonly after: string | null;
-  /** A new slide's add or a copy: the slide it goes after, once the copies are made (stands-after.ts). */
+  /** A new slide's add or a copy: the slide it goes after, once those above it are made (stands-after.ts). */
   readonly stands?: StandsAfter;
   /** The key of the new piece this add makes, which its follow-ups name as their `after`. */
   readonly makes?: string;
@@ -115,7 +114,7 @@ export interface Noted {
   readonly boxes?: ReadonlyMap<string, InchBox>;
 }
 
-/** Each tool's array of ops in its wire input; null for a tool that takes one op a call. */
+/** Each tool's array of ops in its wire input; null for a tool whose input is one op, with the others in `also`. */
 export const OPS_KEY: Readonly<Record<DeckTool, string | null>> = {
   "doc.edit": "edits",
   "doc.insert": null,

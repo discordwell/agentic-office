@@ -4,6 +4,7 @@
 import type {
   DeckEditInput,
   DeckFormatInput,
+  DeckInserted,
   DeckInsertInput,
   DeckDeleteInput,
 } from "@agentic-office/contracts";
@@ -22,7 +23,10 @@ export function editOps(k: ParseKit, input: DeckEditInput): DeckOp[] {
   }));
 }
 
-export function insertOps(k: ParseKit, input: DeckInsertInput): DeckOp[] {
+export const insertOps = (k: ParseKit, { also, ...input }: DeckInsertInput): DeckOp[] =>
+  [input, ...(also ?? [])].map((x) => insertOp(k, x));
+
+function insertOp(k: ParseKit, input: DeckInserted): DeckOp {
   const paragraphs: NewParagraph[] = input.blocks.map((b, i) => {
     if (b.text === undefined)
       throw issue(
@@ -39,27 +43,25 @@ export function insertOps(k: ParseKit, input: DeckInsertInput): DeckOp[] {
     };
   });
   const box = input.box;
-  return [
-    {
-      op: "insert_paragraphs",
-      anchor: anchorOf(k, input.anchor),
-      where: input.where,
-      paragraphs,
-      ...(box === undefined
-        ? {}
-        : {
-            box: {
-              x: lengthAt(k, box.x, "box.x"),
-              y: lengthAt(k, box.y, "box.y"),
-              w: box.w === undefined ? null : lengthAt(k, box.w, "box.w"),
-              h: box.h === undefined ? null : lengthAt(k, box.h, "box.h"),
-              like: box.like === undefined ? null : anchorOf(k, box.like),
-              wordsPt: box.wordsPt ?? null,
-              ...(box.framed === true ? { framed: true } : {}),
-            },
-          }),
-    },
-  ];
+  return {
+    op: "insert_paragraphs",
+    anchor: anchorOf(k, input.anchor),
+    where: input.where,
+    paragraphs,
+    ...(box === undefined
+      ? {}
+      : {
+          box: {
+            x: lengthAt(k, box.x, "box.x"),
+            y: lengthAt(k, box.y, "box.y"),
+            w: box.w === undefined ? null : lengthAt(k, box.w, "box.w"),
+            h: box.h === undefined ? null : lengthAt(k, box.h, "box.h"),
+            like: box.like === undefined ? null : anchorOf(k, box.like),
+            wordsPt: box.wordsPt ?? null,
+            ...(box.framed === true ? { framed: true } : {}),
+          },
+        }),
+  };
 }
 
 export function deleteOps(k: ParseKit, input: DeckDeleteInput): DeckOp[] {

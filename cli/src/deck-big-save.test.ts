@@ -1,7 +1,9 @@
-// A save of a deck takes time with the number of its changes and never with their square: every box moved, sized and
-// typed over goes in a call or two, whatever the slides, and a read after a write parses what the write changed and no
-// other part. A deck of forty slides with every box changed, written and read whole once a box, never ended.
+// A save of a deck takes time with the number of its changes and never with their square: how often it writes the deck
+// and reads it back does not grow with the slides it changes, whatever it changes on each, and a read after a write
+// parses what the write changed and no other part. A deck of forty slides with every box changed, written and read
+// whole once a box, never ended.
 import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { box, type GPiece } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it, vi } from "vitest";
 import type * as Package from "../../engine/service/src/core/opc/package.ts";
@@ -97,6 +99,50 @@ it("reads the deck no more often for every box of forty slides than for those of
   expect(last.match(/w 2\.50 h 1\.60\b.*Telar 40 urdimbre \d/gu)).toHaveLength(BOXES);
   // A call holds 300 changes at most, so 320 pieces typed over and placed take two calls each where one slide's take one.
   expect(reads).toBeLessThanOrEqual(2);
+});
+
+it("reads the deck no more often for new pieces on forty slides than for those of one", { timeout: 300_000 }, async () => {
+  const { reads, last } = await more((slide, n) =>
+    added(slide, [
+      `text box · x 0.60 y 6.40 w 3.00 h 0.40: Weft count ${n}`,
+      `text box · x 4.60 y 6.40 w 3.00 h 0.40: Pick rate ${n}`,
+      `rectangle · x 9.60 y 6.30 w 2.60 h 0.60: Selvedge ${n}`,
+      "table · x 0.60 y 0.20 w 4.00 h 0.80",
+      "  | Reed | Picks |",
+      `  | ${n} | ${n + 7} |`,
+    ]),
+  );
+  for (const words of ["Weft count 40", "Pick rate 40", "Selvedge 40", "Reed"]) expect(last).toContain(words);
+  expect(reads).toBeLessThanOrEqual(2);
+});
+
+it("reads the deck no more often for forty slides' new lines in a list than for one's", { timeout: 300_000 }, async () => {
+  const { reads, last } = await more((slide, n) =>
+    slide.replace(/^(\{\w+\} rectangle .*): (Loom \d+ warp 1)$/mu, (_, head: string, words: string) => `${head}:\n  ${words}\n  Sley ${n}`),
+  );
+  expect(last).toContain("Sley 40");
+  expect(reads).toBeLessThanOrEqual(2);
+});
+
+it("reads the deck no more often for forty copies of a slide than for one", { timeout: 300_000 }, async () => {
+  const copies = async (file: string, count: number): Promise<number> => {
+    expect((await ao("open", file)).exit).toBe(0);
+    const slide = readFileSync(slidePath(file, 1), "utf8");
+    for (let n = 1; n <= count; n++) {
+      const name = `01b${String(n).padStart(2, "0")}.md`;
+      writeFileSync(join(`${file}.ao`, "slides", name), slide.replaceAll("Loom 1", `Loom ${100 + n}`));
+    }
+    const before = deck.reads;
+    const saved = await ao("save", file);
+    expect(saved.text).not.toContain("Not written");
+    expect(saved.exit).toBe(0);
+    return deck.reads - before;
+  };
+  const file = mill();
+  const one = await copies(copied(file, "one copy.pptx"), 1);
+  const forty = await copies(file, SLIDES);
+  expect(await reread(file, SLIDES + 1)).toContain(`Loom ${100 + SLIDES} warp ${BOXES}`);
+  expect(forty - one).toBeLessThanOrEqual(2);
 });
 
 it("reads again after a write only the parts the write changed", { timeout: 300_000 }, async () => {
