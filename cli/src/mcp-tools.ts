@@ -134,7 +134,7 @@ const FILE_TOOLS: readonly McpTool[] = [
   {
     name: "check",
     description:
-      "Name what a person would mind in a file as it is now, whatever changed it, a script too, the worst first, each with its place and what to write: what is gone, what reads or shows something else than it should. `against`: the file as it was before the work, a copy of it. No folder is laid out and nothing is written. A workbook only: `values` first works out its formulas and stores what they come to, where a script left none.",
+      "Name what a person would mind in a file as it is now, whatever changed it, a script too, the worst first, each with its place and what to write: what is gone, what reads or shows something else than it should. `against`: the file as it was before the work, a copy of it; without it, as open found it, while its folder is there. No folder is laid out and nothing is written. A workbook only: `values` first works out its formulas and stores what they come to, where a script left none.",
     inputSchema: toJsonSchema(CheckInput),
   },
   {

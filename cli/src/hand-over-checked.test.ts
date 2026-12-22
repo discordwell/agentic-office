@@ -59,6 +59,10 @@ describe("work on a file that something else than ao wrote", () => {
     const was = readFileSync(file);
     await ao("open", file);
     copyFileSync(wordFile("Lettings.docx", FIRST + LAST, para("Plots to let")), file);
+    expect(await ao("check", file)).toEqual({
+      exit: 1,
+      text: `Lettings.docx against the file as ao open found it: 1 thing a person would mind, the worst first:\n${GONE}`,
+    });
     const held = await ao("close", file);
     const old = join(`${file}.ao`, ".state/as-it-was/Lettings.docx");
     expect(held.exit).toBe(1);

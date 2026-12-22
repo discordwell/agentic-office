@@ -7,6 +7,7 @@ import type { Finding } from "@agentic-office/service/ao/check";
 import { brought } from "@agentic-office/host/door";
 import { pathsOf } from "@agentic-office/host/state";
 import type { Limit } from "../limit.ts";
+import { seedOf } from "../look.ts";
 import type { Said } from "../verbs.ts";
 import { bookParts } from "./book.ts";
 import { deckParts } from "./deck.ts";
@@ -17,7 +18,7 @@ import { valuesStored } from "./values.ts";
 import { wordParts } from "./word.ts";
 
 export interface CheckAsk {
-  /** The file as it was; null: the one ao kept, if any. */
+  /** The file as it was; null: as ao open found it, while its folder is there. */
   readonly against: string | null;
   /** Store the values a workbook's formulas come to first. */
   readonly values: boolean;
@@ -53,6 +54,9 @@ export function answerOf(name: string, against: string | null, kind: FileKind, d
   return said(0, ...stored, `${file}: nothing to mend found.`);
 }
 
+/** What an answer calls the file as its folder keeps it. */
+const FOUND = "the file as ao open found it";
+
 /** `told`: called with each part as it ends. */
 export async function aoCheck(file: string, { against, values }: CheckAsk, env: NodeJS.ProcessEnv, limit: Limit, told: (done: Done) => void = () => undefined): Promise<Said> {
   const p = pathsOf(file);
@@ -63,12 +67,13 @@ export async function aoCheck(file: string, { against, values }: CheckAsk, env: 
   if (against !== null && kindOf(against) !== kind)
     return said(2, `ao check: ${against} is no earlier ${p.name}: name the file as it was, of the same kind`);
   if (values && kind !== "workbook") return said(2, `ao check: --values stores the values of a workbook's formulas, and ${file} is none`);
-  const old = against === null ? null : bytesOf(against);
+  const opened = against === null ? seedOf(p) : null;
+  const old = against === null ? (opened?.bytes ?? null) : bytesOf(against);
   const stored = values ? [await valuesStored(p, old, env, limit)] : [];
   const done: Done[] = [];
   for await (const part of checked(kind, old, bytesOf(p.file), env, limit)) {
     done.push(part);
     told(part);
   }
-  return answerOf(p.name, against, kind, done, stored, limit.seconds);
+  return answerOf(p.name, opened === null ? against : FOUND, kind, done, stored, limit.seconds);
 }
