@@ -192,6 +192,9 @@ function marginsIn(read: WordRead): Thing[] {
     return words === "" ? [] : [{ kind, home: "the file", same: words, words, place: "", beside: [] }];
   });
 }
+/** Words new in the text stand in for a header or a footer of the same words: a letter's sender moved over its address. */
+const asMargin = ({ words }: TextPara): Thing[] =>
+  (["header", "footer"] as const).map((kind) => ({ kind, home: "the file", same: words, words, place: "", beside: [] }));
 const textOf = (n: Named, p: number): string => outermost(n, p, "w:t").map((t) => textContent(n.t, t)).join("");
 
 function settingsIn(read: WordRead, body: Story | undefined): Thing[] {
@@ -232,6 +235,7 @@ export function wordHolding(read: WordRead, old: { readonly was: WordRead; reado
       ...marginsIn(read),
       ...settingsIn(read, body),
     ],
+    also: old === null ? [] : old.pairs.fresh.flatMap(asMargin),
     stands: (beside) => (beside.startsWith("the ") ? homes.has(beside) : !cutAt.has(beside)),
   };
 }

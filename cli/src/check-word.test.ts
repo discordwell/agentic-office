@@ -148,6 +148,14 @@ describe("ao check on a Word file against the file as it was", () => {
     expect(await findings(wordFile("Lettings.docx", OPENING + CLOSING + para("Ladders are kept in the barn.")), old)).toEqual([]);
   });
 
+  it("says nothing of a small line over an address, nor of the header its words came from", async () => {
+    const old = wordFile("Lettings.docx", OPENING + CLOSING, para("Orchard Lettings, 4 Pear Lane"));
+    const small = p(look("Orchard Lettings, 4 Pear Lane", '<w:sz w:val="14"/>'));
+    expect(await findings(wordFile("Lettings.docx", small + OPENING + CLOSING), old)).toEqual([]);
+    const [gone] = await findings(wordFile("Lettings.docx", OPENING + CLOSING), old);
+    expect(gone).toBe('- the file: the header "Orchard Lettings, 4 Pear Lane" is gone.');
+  });
+
   it("tells of a total by the rows above it", async () => {
     const plan = (roof: string): string => wordFile("Roof.docx", table(["Part", "Cost"], ["Scaffold", "9,600"], ["Roof", roof], ["Total", "67,600"]));
     expect(await findings(plan("61,400"), plan("58,000"))).toContain(

@@ -125,6 +125,9 @@ const isSign = (words: string): boolean => !/[\p{L}\p{N}]/u.test(words);
 
 const role = (p: TextPara): string => `${p.heading === null ? "text" : `heading ${p.heading}`}${p.cell ? " in a table" : ""}`;
 
+/** Up to this size, in points, words are small print, as a sender's line over an address: nobody sets it by the way. */
+const SMALL = 8;
+
 /** New paragraphs in a typeface or size that no other one of their kind shows, now or before. */
 function strangeParas(was: WordRead, pairs: ParaPairs): Finding[] {
   const seen = Map.groupBy([...was.paras.filter((p) => p.words !== ""), ...pairs.to.values()], role);
@@ -132,6 +135,7 @@ function strangeParas(was: WordRead, pairs: ParaPairs): Finding[] {
   const odd = pairs.fresh.flatMap((p) => {
     const types = known.get(role(p));
     const is = typeface(wordsOf(p));
+    if (wordsOf(p).every((w) => w.look.size <= SMALL)) return [];
     return types === undefined || is === "" || isSign(p.words) || types.has(is) ? [] : [{ words: p.words, said: p.said, is, p }];
   });
   return [...Map.groupBy(odd, (o) => `${o.is} ${role(o.p)}`).values()].flatMap((os): Finding[] => {
