@@ -150,6 +150,45 @@ describe("numbering definitions", () => {
     ]);
   });
 
+  test("an item that starts again by an instance of its own leaves the numbers above it as they count", () => {
+    const starts = [0, 1, 2]
+      .map((k) => `<w:lvlOverride w:ilvl="${k}"><w:startOverride w:val="1"/></w:lvlOverride>`)
+      .join("");
+    const numbering =
+      `<w:abstractNum w:abstractNumId="1">${level(0, "decimal", "%1.")}${level(1, "decimal", "%1.%2")}${level(2, "lowerLetter", "%1.%2(%3)")}</w:abstractNum>` +
+      `<w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/>${starts}</w:num>`;
+    const body = [
+      item("Beds"),
+      item("Fires"),
+      item("No fire is left alone.", 1),
+      item("A stove is filled by:", 1),
+      item("the warden;", 2),
+      item("the guests.", 2, 2),
+      item("the porter.", 2),
+      item("Ash is cold before it is moved.", 1, 2),
+      item("Keys"),
+    ].join("");
+    expect(labels({ body, numbering })).toEqual([
+      "1.",
+      "2.",
+      "2.1",
+      "2.2",
+      "2.2(a)",
+      "2.2(a)",
+      "2.2(b)",
+      "2.3",
+      "3.",
+    ]);
+  });
+
+  test("an instance that overrides a lower level alone starts it there, though its first item is above", () => {
+    const numbering =
+      `<w:abstractNum w:abstractNumId="1">${level(0, "decimal", "%1.")}${level(1, "decimal", "%1.%2")}</w:abstractNum>` +
+      `<w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="1"><w:startOverride w:val="5"/></w:lvlOverride></w:num>`;
+    const body = [item("a"), item("b", 1), item("c", 0, 2), item("d", 1, 2), item("e", 1)].join("");
+    expect(labels({ body, numbering })).toEqual(["1.", "1.1", "2.", "2.5", "2.6"]);
+  });
+
   test("a level whose w:start is 0 counts from 0, and one with no w:start does too (17.9.25)", () => {
     const zero = (start: string): string =>
       `<w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0">${start}<w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>`;

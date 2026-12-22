@@ -202,9 +202,10 @@ export class ListCounter {
   }
 
   /**
-   * The counters of the list's definition, which every instance of it shares. An instance's first item applies its
-   * start overrides: its own level and those below count from the start, and a level above it shows the start as
-   * its parent number, so the instance's first item at level 3 of overrides 24, 4, 1 reads 24.4.1.
+   * The counters of the list's definition, which every instance of it shares. An instance's first item at a level it
+   * overrides starts that level again. The levels above it count on, as a clause's (a) that starts again leaves the
+   * clauses their numbers; one with no number yet shows the override's, so a list that opens at level 3 of overrides
+   * 24, 4, 1 reads 24.4.1.
    */
   private countersOf(num: NumDef, numId: number, at: number): (number | null)[] {
     const key = this.abstractOf(num);
@@ -213,16 +214,14 @@ export class ListCounter {
       c = Array.from({ length: 9 }, () => null);
       this.counters.set(key, c);
     }
-    if (!this.started.has(numId)) {
+    if (this.started.has(numId)) return c;
+    const startAt = (ilvl: number): number | null => num.overrides.get(ilvl)?.start ?? null;
+    for (let k = 0; k < at; k++) c[k] ??= startAt(k);
+    const start = startAt(at);
+    if (start !== null) {
       this.started.add(numId);
-      const starts = [...num.overrides].filter(
-        ([ilvl, o]) => o.start !== null && ilvl >= 0 && ilvl <= 8,
-      );
-      for (const [ilvl, o] of starts.sort(([a], [b]) => a - b)) {
-        const start = o.start ?? 1;
-        c[ilvl] = ilvl < at ? start : start - 1;
-        for (let d = ilvl + 1; d < 9; d++) c[d] = null;
-      }
+      c.fill(null, at);
+      c[at] = start - 1;
     }
     return c;
   }
