@@ -87,7 +87,8 @@ const WORDS: { readonly [K in RefusalReason["code"]]?: (r: Of<K>) => string } = 
     `${r.description}, and ao cannot move it${r.free === null ? "" : `: ${r.free} move none of the cells it reads`}`,
   formula_unparsed: (r) =>
     `ao cannot read the formula in ${r.cells.slice(0, 5).join(", ")}${r.cells.length > 5 ? ` and ${r.cells.length - 5} more` : ""}, which may name what this line moves or renames: write that formula anew and save, then this line`,
-  three_d_reference: () => "it would change the sheets a formula reading across sheets spans",
+  three_d_reference: (r) =>
+    `it would change what ${r.formulas.slice(0, 3).join(", ")}${r.formulas.length > 3 ? ` and ${r.formulas.length - 3} more` : ""} reads, the same cells of several sheets at once: write that formula with each sheet named, as =Jan!B2+Feb!B2+Mar!B2, and save, then this line`,
   sheet_name_invalid: (r) =>
     `"${r.name}" cannot name a sheet (${r.why.replaceAll("_", " ")}); "${r.free}" can`,
   last_visible_sheet: (r) => `${r.sheet} is the last sheet shown: a workbook shows at least one`,

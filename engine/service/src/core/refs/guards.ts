@@ -30,7 +30,11 @@ export function lineSheet(model: WorkbookModel, c: HolderChange): SheetModel | R
 export function insertProblem(sheet: SheetModel, c: HolderChange): RefusalReason | null {
   const max = c.axis === "row" ? MAX_ROWS : MAX_COLS;
   if (!Number.isInteger(c.delta) || c.delta < 1 || c.delta > MAX_INSERT)
-    return invalid(`ops[${c.index}].count`, `${c.delta} lines`, `1 to ${MAX_INSERT}`);
+    return invalid(
+      `ops[${c.index}].count`,
+      `${c.delta} ${c.axis === "row" ? "rows" : "columns"} in one insert`,
+      `one takes 1 to ${MAX_INSERT}`,
+    );
   if (!Number.isInteger(c.at) || c.at < 1 || c.at > max)
     return invalid(`ops[${c.index}].before`, `line ${c.at}`, `1 to ${max}`);
   const rows = sheet.cells.rowNumbers();
