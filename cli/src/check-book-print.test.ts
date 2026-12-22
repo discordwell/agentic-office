@@ -72,6 +72,8 @@ it("names a chart that a page's end cuts, held by its corners or by one and a si
   expect(await findings(charted([9, 35], '<xdr:ext cx="6900000" cy="2880000"/>'))).toEqual([cut]);
   expect(await findings(charted([4, 35]))).toEqual([]);
   expect(await findings(charted([9, 35], '<xdr:ext cx="3600000" cy="2880000"/>'))).toEqual([]);
+  const long = edited(edited(charted([4, 60]), SHEET, ...FIT), SHEET, FOOT, `${FOOT}<pageSetup fitToHeight="0"/>`);
+  expect(await findings(long)).toEqual([expect.stringMatching(/its chart cut by a page's end\. Set it to one page \(openpyxl: sheet_properties\.pageSetUpPr\.fitToPage = True, page_setup\.fitToHeight = 1\)\.$/u)]);
 });
 
 it("names a long text that alone makes a sheet print more pages across, with the text wrapped over the table", async () => {

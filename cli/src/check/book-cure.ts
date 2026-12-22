@@ -19,6 +19,8 @@ export interface Cure {
   readonly sheet: SheetModel;
   readonly turned: boolean;
   readonly whole: boolean;
+  /** How the sheet prints as it is. */
+  readonly from: SheetModel["print"];
   /** What to do before the set-up, with `of` after the things it names: "its", or whose they are. */
   readonly first: (of: string | null) => readonly string[];
 }
@@ -70,7 +72,7 @@ function setUpOf(model: WorkbookModel, sheet: SheetModel): Cure | null {
     [null, 1].flatMap((tall) => {
       const to = setTo(sheet, landscape, tall);
       const e = printEstimate(model, to);
-      return e.scale < least ? [] : [{ sheet: to, turned: landscape && !as, whole: e.down === 1, first: none, cuts: cutIn(e).length }];
+      return e.scale < least ? [] : [{ sheet: to, turned: landscape && !as, whole: e.down === 1, from: sheet.print, first: none, cuts: cutIn(e).length }];
     }),
   );
   const alone = tried.find((c) => c.cuts === 0) ?? tried[0];
@@ -80,7 +82,7 @@ function setUpOf(model: WorkbookModel, sheet: SheetModel): Cure | null {
     const e = printEstimate(model, to);
     const gone = movedIn(sheet, to);
     // Programs end pages at different rows: of several frames over several pages one may be cut again.
-    if (e.scale >= least && cutIn(e).length === 0 && (e.down === 1 || gone.length === 1)) return { sheet: to, turned: landscape && !as, whole: e.down === 1, first: moves(gone) };
+    if (e.scale >= least && cutIn(e).length === 0 && (e.down === 1 || gone.length === 1)) return { sheet: to, turned: landscape && !as, whole: e.down === 1, from: sheet.print, first: moves(gone) };
   }
   return null;
 }
@@ -97,5 +99,5 @@ export function cureOf(model: WorkbookModel, sheet: SheetModel): Cure | null {
   if (held !== null) return { ...held, first: (of) => [...held.first(of), ...wraps(of)] };
   const wide = setTo(s, true, null);
   const to = s.charts.length > 0 ? null : columnsCapped(model, wide);
-  return to === null ? null : { sheet: to, turned: !s.print.landscape, whole: false, first: (of) => [...narrowed(wide, to)(of), ...wraps(of)] };
+  return to === null ? null : { sheet: to, turned: !s.print.landscape, whole: false, from: s.print, first: (of) => [...narrowed(wide, to)(of), ...wraps(of)] };
 }

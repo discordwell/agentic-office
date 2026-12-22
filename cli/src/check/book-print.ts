@@ -11,7 +11,7 @@ import { sheetsNow, type BookRead, type Finding } from "@agentic-office/service/
 import { fileProperties } from "@agentic-office/service/core/opc";
 import { pastFirstPage, printEstimate, repeatedRows } from "@agentic-office/service/core/printing";
 import { isFilled, regionsOf } from "@agentic-office/service/core/regions";
-import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
+import { fitsPages, type SheetModel, type WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1 } from "@agentic-office/types";
 import { cureOf, cutIn, type Cure } from "./book-cure.ts";
 import { across, both, isPicture, laid, type Laid } from "./book-laid.ts";
@@ -121,9 +121,13 @@ function setUp(pages: readonly Page[]): string {
   const cures = pages.flatMap((p) => p.parted?.cure ?? []);
   const rows = [...new Set(pages.flatMap((p) => p.heading ?? []))];
   const some = (which: readonly unknown[], word: string): string => (which.length === cures.length ? "" : `for ${word} `);
-  const [turned, tall] = [cures.filter((c) => c.turned), cures.filter((c) => !c.whole)];
+  const [turned, tall, whole] = [cures.filter((c) => c.turned), cures.filter((c) => !c.whole), cures.filter((c) => c.whole)];
+  // openpyxl fits a sheet to one page by itself, but for one that is fitted to other numbers of pages.
+  const fitted = (on: readonly Cure[], is: (p: SheetModel["print"]) => boolean): boolean => on.some(({ from }) => fitsPages(from) && !is(from));
   const words = [
     ...(cures.length === 0 ? [] : ["sheet_properties.pageSetUpPr.fitToPage = True"]),
+    ...(fitted(cures, (p) => p.fitWidth) ? ["page_setup.fitToWidth = 1"] : []),
+    ...(fitted(whole, (p) => p.page.tall === 1) ? [`${some(whole, "one page")}page_setup.fitToHeight = 1`] : []),
     ...(tall.length === 0 ? [] : [`${some(tall, "one page wide")}page_setup.fitToHeight = 0`]),
     ...(turned.length === 0 ? [] : [`${some(turned, "landscape")}page_setup.orientation = "landscape"`]),
     ...(rows.length === 0 ? [] : [`print_title_rows = ${rows.map((r) => `"${r}:${r}"`).join(" or ")}`]),
