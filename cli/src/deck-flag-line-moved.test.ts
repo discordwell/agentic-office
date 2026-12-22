@@ -37,19 +37,19 @@ const edit = (file: string, f: (text: string) => string): void => {
 
 it("puts nothing back for a ⚑ line a new line typed above it leaves under another", async () => {
   const file = await notes("Pack for the hill.pptx", 16);
-  expect(readFileSync(slidePath(file, 2), "utf8")).toMatch(/\} • Bring gloves\n {4}⚑ 16 pt; class /u);
+  expect(readFileSync(slidePath(file, 2), "utf8")).toMatch(/\} • Bring gloves\n {4}⚑ 16 pt where the deck's /u);
   edit(file, (t) => t.replace("} • Bring gloves\n", "} • Bring gloves\n  • Bring tea\n"));
   const s = await ao("save", file);
   expect(s.text).toMatch(/: a line added after \{[a-z0-9]+\}: "Bring tea"$/mu);
   expect(s.text).not.toMatch(/put back/u);
   const after = readFileSync(slidePath(file, 2), "utf8");
   expect(after).toMatch(/^\{[a-z0-9]+\} content · .* · text 16 pt · /mu);
-  expect(after).toMatch(/\} • Bring gloves\n {4}⚑ 16 pt; class [^\n]*\n {2}\{[a-z0-9]+\} • Bring tea\n/u);
+  expect(after).toMatch(/\} • Bring gloves\n {4}⚑ 16 pt where the deck's [^\n]*\n {2}\{[a-z0-9]+\} • Bring tea\n/u);
 });
 
 it("names a ⚑ line written by hand under a paragraph as not read, with the line that sets its size", async () => {
   const file = await notes("Pack for the hill by hand.pptx", null);
-  edit(file, (t) => t.replace("} • Bring string\n", "} • Bring string\n    ⚑ 16 pt; class body.1 is 24 pt\n"));
+  edit(file, (t) => t.replace("} • Bring string\n", "} • Bring string\n    ⚑ 16 pt where the deck's body text is 24 pt\n"));
   const s = await ao("save", file);
   const line = s.text.split("\n").find((l) => l.includes("⚑ line is what a save writes")) ?? "";
   expect(line).toMatch(
@@ -67,6 +67,6 @@ it("writes every line of a save whose new line was typed above a ⚑ line, and l
   });
   expect(s.text).not.toMatch(/not written|Not written|put back/u);
   const after = readFileSync(slidePath(file, 2), "utf8");
-  expect(after).toMatch(/\} • Bring gloves\n {4}⚑ 16 pt; class [^\n]*\n {2}\{[a-z0-9]+\} • Bring tea\n/u);
+  expect(after).toMatch(/\} • Bring gloves\n {4}⚑ 16 pt where the deck's [^\n]*\n {2}\{[a-z0-9]+\} • Bring tea\n/u);
   expect(after).toMatch(/^\{[a-z0-9]+\} content · .* · text 16 pt · /mu);
 });

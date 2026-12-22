@@ -59,7 +59,7 @@ it("names an empty part of a slide once, not again as a line taken off or put ba
 it("names a size off its class once, not again as another takes its place, and a second one beside it", async () => {
   const file = await deck("Locks opened", "Nine boats through");
   const first = await after(file, (t) => t.replace(/^(\{\w+\} content · [^:\n]*)$/mu, "$1 · text 18 pt"));
-  expect(first).toEqual([expect.stringMatching(/^18 pt; class body\.1 is \d+ pt/u)]);
+  expect(first).toEqual([expect.stringMatching(/^18 pt where the deck's body text is \d+ pt/u)]);
   expect(await after(file, (t) => t.replace(" · text 18 pt", " · text 16 pt"))).toEqual([]);
 });
 

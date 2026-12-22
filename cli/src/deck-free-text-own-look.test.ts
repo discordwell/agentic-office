@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { box, writePptx, type GPiece, type GRun, type GSlide } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it } from "vitest";
-import { ao, slidePath } from "./testing/deck-folder.ts";
+import { openedAsMade, slidePath } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
@@ -91,23 +91,23 @@ const flags = (text: string): string[] =>
   text
     .split("\n")
     .map((l) => l.trim())
-    .filter((l) => /^⚑ .*(?:class |theme colour)/u.test(l));
+    .filter((l) => /^⚑ .*(?:where the deck's |theme colour)/u.test(l));
 
 it.each([
   ["words set otherwise than the deck's big figures", []],
   ["the big figures where captions set otherwise outnumber them", ["Counted at the slip", "From the rowing log"]],
 ])("flags no colour, side or weight of %s", async (_, captions) => {
   const file = deck(captions);
-  await ao("open", file);
+  await openedAsMade(file);
   const files = [1, 2, 3, 4, 5].map((n) => readFileSync(slidePath(file, n), "utf8"));
   expect(files.flatMap(flags)).toEqual([]);
 });
 
 it("still flags a title in another colour than the deck's titles, and a colour outside the theme", async () => {
   const file = deck([]);
-  await ao("open", file);
+  await openedAsMade(file);
   expect(flags(readFileSync(slidePath(file, 6), "utf8"))).toEqual([
-    expect.stringMatching(/^⚑ colour accent5; class title is colour /u),
+    expect.stringMatching(/^⚑ in colour accent5 where the deck's titles are in colour /u),
     expect.stringMatching(/^⚑ colour B03A2E, not a theme colour/u),
   ]);
 });

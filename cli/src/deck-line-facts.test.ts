@@ -5,7 +5,7 @@ import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { box, writePptx, type GPiece } from "@agentic-office/bench/generator/pptx";
 import { afterEach, describe, expect, it } from "vitest";
-import { ao, edit, reread, slidePath } from "./testing/deck-folder.ts";
+import { ao, edit, openedAsMade, reread, slidePath } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
@@ -58,7 +58,7 @@ const weaving = (): Uint8Array =>
 
 const opened = async (): Promise<string> => {
   const file = written("weaving.pptx", weaving());
-  expect((await ao("open", file)).exit).toBe(0);
+  expect((await openedAsMade(file)).exit).toBe(0);
   return file;
 };
 

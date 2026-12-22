@@ -38,12 +38,12 @@ it("puts a table back to its class's size where its size ⚑ and its text fact a
   expect((await ao("save", file)).exit).toBeLessThanOrEqual(1);
   expect(sizes(file, 4)).toEqual(["1600"]);
   const flagged = readFileSync(path, "utf8");
-  expect(flagged).toMatch(/⚑ 16 pt; class table\.body is 18 pt \(delete this line to put it back\)$/mu);
+  expect(flagged).toMatch(/⚑ 16 pt where the deck's other tables are 18 pt \(delete this line to put it back\)$/mu);
   writeFileSync(
     path,
     flagged
       .split("\n")
-      .filter((l) => !l.includes("⚑ 16 pt; class table.body"))
+      .filter((l) => !l.includes("⚑ 16 pt where the deck's other tables"))
       .map((l) => l.replace(" · text 16 pt", ""))
       .join("\n"),
   );

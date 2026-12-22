@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import { effectiveRun, readDeck } from "@agentic-office/service/core/pml";
-import { ao, edit, reread, slidePath } from "./testing/deck-folder.ts";
+import { ao, edit, openedAsMade, reread, slidePath } from "./testing/deck-folder.ts";
 import { partsRewritten } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
@@ -132,7 +132,7 @@ describe("a look put back", () => {
           : runWith(xml, "Set plain by hand", 'b="0"'),
     );
     const file = written("Unbolded again.pptx", bytes);
-    expect((await ao("open", file)).exit).toBe(0);
+    expect((await openedAsMade(file)).exit).toBe(0);
     const path = slidePath(file, 2);
     const flagged = readFileSync(path, "utf8");
     const plainFlag = (l: string): boolean => l.trim().startsWith("⚑") && /\bnot bold\b/u.test(l);

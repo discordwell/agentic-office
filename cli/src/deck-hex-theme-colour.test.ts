@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { box, writePptx, type GPiece, type GSlide } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it } from "vitest";
-import { ao, slidePath } from "./testing/deck-folder.ts";
+import { openedAsMade, slidePath } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
@@ -79,15 +79,15 @@ const survey = (rgb: string): Uint8Array => {
 
 it("names no off-theme ⚑ at open for words whose hex is the theme's own white", async () => {
   const file = written("Strandline.pptx", survey("FFFFFF"));
-  expect((await ao("open", file)).exit).toBe(0);
+  expect((await openedAsMade(file)).exit).toBe(0);
   const opened = readFileSync(slidePath(file, 4), "utf8");
   expect(opened).not.toMatch(/⚑ colour FFFFFF, not a theme colour/u);
   // White on the card's accent1 reads: no departure from the class's dark words is named.
-  expect(opened).not.toMatch(/⚑ colour FFFFFF; class \w+ is colour tx1$/mu);
+  expect(opened).not.toMatch(/⚑ in colour FFFFFF where the deck's .* in colour tx1$/mu);
 });
 
 it("still names words whose hex is no theme colour", async () => {
   const file = written("Strandline two.pptx", survey("FEFEFA"));
-  expect((await ao("open", file)).exit).toBe(0);
+  expect((await openedAsMade(file)).exit).toBe(0);
   expect(readFileSync(slidePath(file, 4), "utf8")).toMatch(/⚑ colour FEFEFA, not a theme colour/u);
 });

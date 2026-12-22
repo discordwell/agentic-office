@@ -4,7 +4,7 @@
 // centred words on two lines under a third of it, are flagged as before.
 import { readFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
-import { ao, slidePath } from "./testing/deck-folder.ts";
+import { openedAsMade, slidePath } from "./testing/deck-folder.ts";
 import { generatedDeck, partsRewritten } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
@@ -46,7 +46,7 @@ const tilesOn = (bytes: Uint8Array, tiles: readonly Tile[]): Uint8Array =>
 /** The words-fill flags slide 1's file shows when the deck is opened. */
 async function flagged(name: string, tiles: readonly Tile[]): Promise<string[]> {
   const file = written(name, tilesOn(generatedDeck("briefing.6"), tiles));
-  expect((await ao("open", file)).exit).toBe(0);
+  expect((await openedAsMade(file)).exit).toBe(0);
   return readFileSync(slidePath(file, 1), "utf8")
     .split("\n")
     .filter((l) => l.includes("⚑ its words fill"))
