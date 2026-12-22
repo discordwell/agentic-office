@@ -55,8 +55,8 @@ const STOP = {
 };
 /** How a turn goes on that the plugin's second form held (plugin-check/hooks/stop.sh says the same where ao is not there). */
 const DECIDE = "Mend what is wrong, and leave what was meant or what somebody else changed: you decide.";
-const WHOLE =
-  "The person has seen neither this nor your last answer: end with your whole reply to them, on what the finished files hold and not on how they came to. What you leave, tell them as a fact about the file.";
+export const WHOLE =
+  "The person sees only your next answer, not this and not your last one: give that last answer again, whole and in its order, changed only where the files now differ from it, with no word of this check or of what you mended since. What you leave, tell them there as a fact about the file.";
 /** A turn held once has its reply written already, and a run that prints its last reply alone prints the next one. */
 const WHOLE_REPLY = "Your next reply may be the only one the person reads: say in it all that changed and what stays.";
 
