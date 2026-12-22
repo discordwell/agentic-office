@@ -5,6 +5,7 @@ import { attrAt, childNamed, childrenNamed, textOf } from "../../refs/sheet-xml.
 import {
   attributesOf,
   escapeText,
+  lastChild,
   tagName,
   type XmlSplice,
   type XmlTokens,
@@ -78,7 +79,6 @@ export function copiedNames(
   const made = before.flatMap((n, k) => (n.local === from || own.includes(n) ? [{ ...n, text: after[k]?.text ?? n.text }] : []));
   const list = childNamed(now, now.root, "definedNames");
   if (made.length === 0 || list === undefined) return { own: [], splices: [] };
-  const end = now.start[now.pair[list] ?? list] ?? 0;
   const text = made
     .map((n) => {
       const tag = tagName(was, n.el);
@@ -89,5 +89,5 @@ export function copiedNames(
       return `<${tag}${attrs} localSheetId="${to}">${escapeText(n.text)}</${tag}>`;
     })
     .join("");
-  return { own: own.map((n) => n.name), splices: [{ from: end, to: end, text }] };
+  return { own: own.map((n) => n.name), splices: [lastChild(now, list, text)] };
 }

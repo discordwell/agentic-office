@@ -10,6 +10,7 @@ import type { SheetModel } from "../sml/index.ts";
 import { SML } from "../sml/strict.ts";
 import { elementRange } from "../xml/access.ts";
 import { escapeAttribute } from "../xml/escape.ts";
+import { lastChild } from "../xml/patch.ts";
 import { cellPrefix } from "./rows.ts";
 
 const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -53,10 +54,9 @@ export function addTable(
   const list = childNamed(t, t.root, "tableParts");
   if (list !== undefined) {
     const count = childrenNamed(t, list, "tablePart").length + 1;
-    const end = t.start[t.pair[list] ?? list] ?? 0;
     if (attrAt(t, list, "count") !== null)
       plan.splice(sheet.part, attrSplice(t, list, "count", String(count)));
-    plan.splice(sheet.part, { from: end, to: end, text: entry });
+    plan.splice(sheet.part, lastChild(t, list, entry));
     return part;
   }
   const ext = childNamed(t, t.root, "extLst");

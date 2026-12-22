@@ -2,15 +2,7 @@
 // type; a relationship part gains relationships with ids it does not use yet. Comments, notes, custom XML parts and
 // link targets all write through these four functions.
 import type { PartName } from "@agentic-office/types";
-import {
-  escapeAttribute,
-  prefixOf,
-  spliceXml,
-  tagName,
-  TOKEN,
-  tokenText,
-  type XmlSplice,
-} from "../xml/index.ts";
+import { escapeAttribute, lastChild, prefixOf, spliceXml, tagName, type XmlSplice } from "../xml/index.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import type { OpenDocument } from "@agentic-office/contracts";
 import { CONTENT_TYPES_PART } from "./content-types.ts";
@@ -62,17 +54,7 @@ export function rootChild(t: XmlTokens | null, local: string, attributes: string
 }
 
 /** New children placed last in the part's root. */
-export function appendToRoot(t: XmlTokens, xml: string): XmlSplice {
-  const root = t.root;
-  if (t.kind[root] !== TOKEN.empty) {
-    const end = t.start[t.pair[root] ?? root] ?? t.source.length;
-    return { from: end, to: end, text: xml };
-  }
-  const tag = tokenText(t, root);
-  const name = tag.slice(1).split(/[\s/>]/u)[0] ?? "";
-  const from = t.start[root] ?? 0;
-  return { from, to: from + tag.length, text: `${tag.slice(0, -2).trimEnd()}>${xml}</${name}>` };
-}
+export const appendToRoot = (t: XmlTokens, xml: string): XmlSplice => lastChild(t, t.root, xml);
 
 /**
  * A part name in `dir` the package does not use and `taken` does not hold: `file.xml`, then `file2.xml`, or with

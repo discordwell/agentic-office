@@ -11,6 +11,7 @@ import {
   attributesOf,
   elementRange,
   escapeText,
+  lastChild,
   spliceXml,
   TOKEN,
   type XmlSplice,
@@ -126,8 +127,7 @@ function namesSplices(t: XmlTokens, p: string, asks: readonly PrintAsk[]): XmlSp
       { from: at, to: at, text: `<${p}definedNames>${added.join("")}</${p}definedNames>` },
     ];
   }
-  const end = t.start[t.pair[list] ?? list] ?? 0;
-  return [...out, { from: end, to: end, text: added.join("") }];
+  return [...out, lastChild(t, list, added.join(""))];
 }
 
 /** Each asked sheet's part, and the workbook part where a sheet's repeated rows or columns or its print area change. */

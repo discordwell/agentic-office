@@ -43,6 +43,7 @@ import { relOfType } from "../sml/book-parts.ts";
 import { CHART, XDR } from "../sml/strict.ts";
 import { attributesOf, childElements, elementRange, localName, tagName } from "../xml/access.ts";
 import { escapeAttribute, escapeText } from "../xml/escape.ts";
+import { lastChild } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { setAxes } from "./chart-axes.ts";
 import { prefixOf, seriesFrom, seriesSplices } from "./chart-series.ts";
@@ -176,8 +177,7 @@ export function addChart(
   } else {
     const t = plan.tokens(drawing);
     const rid = plan.relate(drawing, relType("chart"), { part });
-    const end = t.start[t.pair[t.root] ?? t.root] ?? t.source.length;
-    plan.splice(drawing, { from: end, to: end, text: anchorXml(at, topId(t) + 1, rid, spec.alt) });
+    plan.splice(drawing, lastChild(t, t.root, anchorXml(at, topId(t) + 1, rid, spec.alt)));
   }
   const height = (at.bottom - at.top + 1) * ROW_EMU;
   const { legend, alt: _, ...rest } = spec;
