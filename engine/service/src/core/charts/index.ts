@@ -55,6 +55,7 @@ export { GROUPING, stackSplices } from "./stack.ts";
 export { categoryAxis, tickLabelsAt, tickLabelSplice } from "./tick-labels.ts";
 export { groundSplices, valueLabelSplices } from "./value-labels.ts";
 export { chartTextSizes, textSizeSplices, type ChartTextSize } from "./text-sizes.ts";
+export { titleWords } from "./title-words.ts";
 export {
   takenLook,
   type AxisLook,

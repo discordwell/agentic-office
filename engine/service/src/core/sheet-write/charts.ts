@@ -20,6 +20,7 @@ import {
   legendSplices,
   newChartXml,
   stackSplices,
+  titleWords,
   valueFormatsOf,
   valueLabelSplices,
   readChart,
@@ -194,7 +195,7 @@ export interface ChartEdit extends ChartLookIn {
 const titleXml = (p: string, title: string): string =>
   `<${p}title xmlns:a="${A}"><${p}tx><${p}rich><a:bodyPr/><a:p><a:r><a:t>${escapeText(title)}</a:t></a:r></a:p></${p}rich></${p}tx><${p}overlay val="0"/></${p}title>`;
 
-/** The chart's title set, or taken off for null; autoTitleDeleted kept in step. */
+/** The chart's title set, one that stands in its own look, or taken off for null; autoTitleDeleted kept in step. */
 function setTitle(
   plan: PartPlan,
   part: PartName,
@@ -205,7 +206,9 @@ function setTitle(
   const p = prefixOf(t, t.root);
   const old = childNamed(t, c, "title");
   const text = title === null ? "" : titleXml(p, title);
-  if (old !== undefined) plan.splice(part, { ...elementRange(t, old), text });
+  const words = old === undefined || title === null ? null : titleWords(t, old, title);
+  if (words !== null) for (const s of words) plan.splice(part, s);
+  else if (old !== undefined) plan.splice(part, { ...elementRange(t, old), text });
   else if (text !== "") {
     const at = t.start[c + 1] ?? 0;
     plan.splice(part, { from: at, to: at, text });

@@ -2,7 +2,7 @@
 // written into its part in place. The axis across is the category or date axis, or a scatter's value axis at the bottom
 // or top; the axis up is the other value axis.
 import type { ChartFirstAt, ChartLookIn, ChartTickLabels, PartName } from "@agentic-office/types";
-import { axisFormatSplice, axisTitleXml, paintOf, tickLabelSplice } from "../charts/index.ts";
+import { axisFormatSplice, axisTitleXml, paintOf, tickLabelSplice, titleWords } from "../charts/index.ts";
 import type { PartPlan } from "../deck-write/parts.ts";
 import { childNamed } from "../refs/sheet-xml.ts";
 import { CHART } from "../sml/strict.ts";
@@ -179,9 +179,15 @@ export function setAxes(
     { ax: across, text: e.axes?.categories },
     { ax: up, text: e.axes?.values },
   ];
-  for (const s of sets)
-    if (s.ax !== undefined && s.text !== undefined)
-      putChild(plan, part, t, s.ax, "title", s.text === null ? "" : titled(s.ax, s.text));
+  for (const s of sets) {
+    if (s.ax === undefined || s.text === undefined) continue;
+    const old = childNamed(t, s.ax, "title");
+    // Bars turned the other way turn their axes' titles too, so those are written anew.
+    const words =
+      old === undefined || s.text === null || e.turn !== undefined ? null : titleWords(t, old, s.text);
+    if (words !== null) for (const w of words) plan.splice(part, w);
+    else putChild(plan, part, t, s.ax, "title", s.text === null ? "" : titled(s.ax, s.text));
+  }
   if (up !== undefined && e.numberFormat !== undefined)
     plan.splice(part, axisFormatSplice(t, up, e.numberFormat));
   if (across !== undefined && e.tickLabels !== undefined)
