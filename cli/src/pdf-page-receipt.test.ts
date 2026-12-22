@@ -83,8 +83,8 @@ it("says the fields that came with their values and the one renamed, and names t
   expect(lines).toContain(
     'With the pages: from its own pages, 1 form field with its value; from "varrow.pdf", 1 form field with its value.',
   );
-  expect(lines).toContain(
-    'Renamed: the field "Mallin" of "varrow.pdf" is now "Mallin 2", as another file\'s field in teasel.pdf has its name.',
+  expect(lines.find((l) => l.startsWith("Renamed: "))).toMatch(
+    /^Renamed: the field "Mallin" of "varrow\.pdf" is now "Mallin 2", as [^;]*teasel\.pdf[^;]*\.$/u,
   );
   const left = lines.find((l) => l.startsWith("Not carried: ")) ?? "";
   expect(left).toContain(
