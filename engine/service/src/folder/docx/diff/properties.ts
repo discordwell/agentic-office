@@ -12,7 +12,7 @@ import {
 import type { MarkPlace } from "../../../core/constructs/index.ts";
 import { FILE_PROPERTIES, slotsOf } from "../../../core/index.ts";
 import { EDITING, readEditing } from "../render/protection.ts";
-import { isPropertiesLine, readProperties, SHOWN_PROPERTIES } from "../render/properties.ts";
+import { isPropertiesLine, readProperties, SHOWN_PROPERTIES, WORDS } from "../render/properties.ts";
 import { takenOutAt } from "./own-lines.ts";
 import { problem, readOnly } from "./problems.ts";
 
@@ -23,7 +23,7 @@ const PROPS_SAID =
 const LANGUAGE_SAID =
   'A language is a tag such as "en-US" or "ja-JP": a language, then a region, as Word names them. Word keeps one for Latin, one for East Asian and one for complex-script text: name at most one of each, comma-separated.';
 
-const EDITING_SAID = `restrict editing says what a person may still do in the file in Word: write ${Object.values(EDITING)
+export const EDITING_SAID: string = `restrict editing says what a person may still do in the file in Word, on styles.md's last line: write ${WORDS.editing} "${EDITING.forms}", or in its quotes one of ${Object.values(EDITING)
   .map((w) => `"${w}"`)
   .join(", ")}. ao sets no password: one is set in Word (Review, Restrict Editing).`;
 const HELD_SAID =

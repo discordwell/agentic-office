@@ -99,6 +99,30 @@ export function readProperties(line: string): Properties | null {
   return at === rest.length ? out : null;
 }
 
+const BESIDE = /^(?:[-*•·]\s+)?(.*?)[\s.;]*$/su;
+
+/**
+ * styles.md with the items typed on a line of their own, under or over the properties line, on that line, and their own
+ * line left empty, so every other keeps its number: a person adds a line at the end of a file, not words to its last.
+ */
+export function itemsOnLine(text: string): string {
+  const lines = text.split("\n");
+  const k = lines.findIndex(isPropertiesLine);
+  const shown = k < 0 ? null : readProperties(lines[k] ?? "");
+  if (shown === null) return text;
+  let all = shown;
+  const rest = lines.map((l, i) => {
+    const own = i === k ? "" : (BESIDE.exec(l)?.[1] ?? "");
+    const items = own === "" ? null : readProperties(isPropertiesLine(own) ? own : `${LEAD}${own}`);
+    if (items === null) return l;
+    all = { ...all, ...items };
+    return "";
+  });
+  if (all === shown) return text;
+  rest[k] = propertiesLine(all) ?? "";
+  return rest.join("\n");
+}
+
 /** A set_properties as a receipt's change line says it: the items it set, then each language it took off. */
 export function propertiesWords(op: SetProperties): string {
   const places = new Map<string, string[]>();

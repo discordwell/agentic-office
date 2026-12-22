@@ -2,9 +2,10 @@
 // written anew by each layout (own-lines.ts). Any other changed line is refused, not dropped, at the line it is on or,
 // taken out, at the one that now stands where it was.
 import { STYLE_LINES_ONLY, type FolderProblem } from "@agentic-office/contracts/folder";
-import { isPropertiesLine } from "../render/properties.ts";
+import { isPropertiesLine, WORDS } from "../render/properties.ts";
 import { ownLines, placeOf } from "./own-lines.ts";
 import { problem, readOnly } from "./problems.ts";
+import { EDITING_SAID } from "./properties.ts";
 import type { Row } from "./styles.ts";
 
 const STYLES = "styles.md";
@@ -38,5 +39,6 @@ export function otherLines(
   const out = ob.length < oa.length && ob.slice(k).every((o, j) => o.l === oa[k + j + 1]?.l);
   const b = out ? undefined : ob[k];
   const line = b !== undefined ? b.k + 1 : placeOf(was.split("\n"), now.split("\n"), a?.k ?? 0);
-  return [problem(readOnly(STYLE_LINES_ONLY), { file: STYLES, line }, b?.l ?? null, a?.l ?? null)];
+  const said = b?.l.toLowerCase().includes(WORDS.editing) === true ? EDITING_SAID : STYLE_LINES_ONLY;
+  return [problem(readOnly(said), { file: STYLES, line }, b?.l ?? null, a?.l ?? null)];
 }

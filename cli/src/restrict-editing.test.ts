@@ -73,6 +73,32 @@ describe("Restrict Editing on the last line of styles.md", () => {
     expect(lastLine(file)).toContain('restrict editing "none"');
   });
 
+  it.each([
+    ["under it", 'restrict editing "forms only"\n'],
+    ["as an item of a list", '\n- restrict editing "forms only".\n'],
+    ["with its lead", 'File properties: title "Berth 9" · restrict editing "forms only"\n'],
+  ])("is taken from a line of its own, %s", async (_, line) => {
+    const file = form();
+    await runAo(["open", file], {});
+    const text = readFileSync(stylesOf(file), "utf8");
+    writeFileSync(stylesOf(file), `${text.trimEnd()}\n${line}`);
+    const r = await runAo(["save", file], {});
+    expect(r.exit, r.text).toBe(0);
+    expect(protection(file)).toBe('<w:documentProtection w:edit="forms" w:enforcement="1"/>');
+    expect(lastLine(file)).toContain('restrict editing "forms only"');
+    if (line.includes("title")) expect(lastLine(file)).toContain('title "Berth 9"');
+  });
+
+  it("on a line no reader takes is refused with what to write", async () => {
+    const file = form();
+    await runAo(["open", file], {});
+    writeFileSync(stylesOf(file), `${readFileSync(stylesOf(file), "utf8").trimEnd()}\nRestrict editing: forms only\n`);
+    const r = await runAo(["save", file], {});
+    expect(r.exit).toBe(1);
+    expect(r.text).toContain('write restrict editing "forms only"');
+    expect(r.text).not.toContain("Only a style's line here takes a change");
+  });
+
   it("is taken on the line of a file that is no form, which does not show it", async () => {
     const file = form("", para("Quay rules"));
     await runAo(["open", file], {});

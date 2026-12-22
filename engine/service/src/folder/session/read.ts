@@ -21,6 +21,7 @@ import {
 import { HEADER_FOOTER_FILE, NOTES_FILE } from "../docx/parse/file.ts";
 import { pastObjects } from "../docx/diff/object-lines.ts";
 import { linesApart } from "../docx/parse/joined.ts";
+import { itemsOnLine } from "../docx/render/properties.ts";
 import { folderFile } from "./file.ts";
 import type { DocFolder, DocSave, SessionState } from "./types.ts";
 
@@ -107,12 +108,13 @@ async function readFolder(st: SessionState, d: DocFolder, apart: boolean): Promi
     parsed.push(...r.problems);
   }
   const tracked = d.header.mode === "tracked";
+  const styles = agent.get(STYLES_FILE);
   const diff = diffFolder(
     d.base,
     lines,
     st.switches,
     parsed,
-    agent.get(STYLES_FILE),
+    styles === undefined ? undefined : itemsOnLine(styles),
     tracked,
     d.kept,
     d.keptNow,
