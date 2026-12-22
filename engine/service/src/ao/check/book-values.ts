@@ -7,7 +7,7 @@ import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.
 import { areasOf } from "../xlsx/areas.ts";
 import { isGap } from "../xlsx/gaps.ts";
 import { unvalued } from "../xlsx/unvalued.ts";
-import { cellNow, type Sheets } from "./book-shifted.ts";
+import { cellNow, sameRow, type Sheets } from "./book-shifted.ts";
 import { cut, listed, type Finding } from "./things.ts";
 
 const NAMED = 3;
@@ -20,14 +20,6 @@ const inAreas = (cells: readonly CellModel[]): string => some(areasOf(cells.map(
 interface Pair {
   readonly old: CellModel;
   readonly now: CellModel;
-}
-
-const textOf = (c: CellModel): string => (c.input.kind === "text" ? c.input.s : "");
-/** Whether a row still has one of the words it had, or never had any: the cells of another row are not these ones changed. */
-function sameRow(x: Sheets, was: SheetModel, now: SheetModel, r: number, to: number): boolean {
-  const words = was.cells.row(r).filter((c) => textOf(c) !== "");
-  const is = (c: CellModel): CellModel | undefined => cellNow(x, was, now, to, c.at.col);
-  return words.length === 0 || words.some((c) => textOf(is(c) ?? c) === textOf(c) && is(c) !== undefined);
 }
 
 function pairs(x: Sheets, s: SheetModel, to: SheetModel): Pair[] {

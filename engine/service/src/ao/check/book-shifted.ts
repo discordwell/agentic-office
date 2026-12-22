@@ -1,7 +1,9 @@
-// Formulas, charts and rules that a script left where they were while rows went in or out above them: Excel moves each
-// reference with the cells it reads, and a library that writes the file does not. The same words then read other cells,
+// Formulas, charts and rules that a script left where they were while rows or columns went in or out beside them: Excel
+// moves each reference with the cells it reads, and a library that writes the file does not. The same words then read other cells,
 // and nothing on the sheet shows it.
-import { formatA1, type Area, type RangeAt } from "@agentic-office/types";
+import { formatA1, MAX_COLS, MAX_ROWS, type Area, type RangeAt, type SheetKey } from "@agentic-office/types";
+import type { FormulaRef } from "../../core/formula/index.ts";
+import { isFilled } from "../../core/regions/index.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import type { RowMap } from "./book-rows.ts";
 import { listed, type Finding } from "./things.ts";
@@ -20,45 +22,131 @@ export interface Sheets {
 export const cellNow = (x: Sheets, s: SheetModel, to: SheetModel, row: number, col: number): CellModel | undefined =>
   to.cells.get(row, x.cols(s).now.get(col) ?? col);
 
+const textOf = (c: CellModel): string => (c.input.kind === "text" ? c.input.s : "");
+/** Whether a row still has one of the words it had, or never had any: the cells of another row are not these ones changed. */
+export function sameRow(x: Sheets, was: SheetModel, now: SheetModel, r: number, to: number): boolean {
+  const words = was.cells.row(r).filter((c) => textOf(c) !== "");
+  const is = (c: CellModel): CellModel | undefined => cellNow(x, was, now, to, c.at.col);
+  return words.length === 0 || words.some((c) => textOf(is(c) ?? c) === textOf(c) && is(c) !== undefined);
+}
+
 const a1 = (r: Area, sheet: string | null = null): string => formatA1(r, sheet);
 
-/** Where the filled rows an old range read stand now, when the same range no longer holds them; null when it does. */
-function movedOut(x: Sheets, on: SheetModel, r: Area): Area | null {
-  const { now, moved } = x.rows(on);
-  if (!moved || !x.now.has(on)) return null;
-  const read = on.cells.rowNumbers().filter((n) => n >= r.top && n <= r.bottom && on.cells.row(n).some((c) => c.at.col >= r.left && c.at.col <= r.right));
+/** The first and last row, or column, of a range. */
+type Span = readonly [number, number];
+
+/** Where the lines an old range read stand now, when the same range no longer holds them; null when it does. */
+function standsNow(read: readonly number[], now: ReadonlyMap<number, number>, [top, bottom]: Span): Span | null {
   const to = read.flatMap((n) => now.get(n) ?? []);
-  const [top, bottom] = [to[0], to.at(-1)];
-  if (top === undefined || bottom === undefined || (top >= r.top && bottom <= r.bottom)) return null;
+  const [first, last] = [to[0], to.at(-1)];
+  if (first === undefined || last === undefined || (first >= top && last <= bottom)) return null;
   // The ends of the range were blank rows as often as filled ones: they go as far as the filled ones went.
-  const [first = r.top, last = r.bottom] = [read[0], read.at(-1)];
-  return { ...r, top: r.top + (now.get(first) ?? first) - first, bottom: r.bottom + (now.get(last) ?? last) - last };
+  const [a = top, b = bottom] = [read[0], read.at(-1)];
+  return [top + (now.get(a) ?? a) - a, bottom + (now.get(b) ?? b) - b];
+}
+
+/** Rows gone from a range pull the total under it in, which adds itself up then: where what the range read stands now. */
+function takesTotalIn(x: Sheets, on: SheetModel, r: Area): Span | null {
+  const [{ now }, to, cols] = [x.rows(on), x.now.get(on), x.cols(on).now];
+  const [left, right] = [cols.get(r.left) ?? r.left, cols.get(r.right) ?? r.right];
+  const adds = (c: CellModel): boolean =>
+    c.formula?.refs.some((f) => f.kind === "range" && (f.sheet === null || f.sheet === to?.key) && f.range.top === r.top && f.range.bottom === r.bottom && f.range.left <= c.at.col && f.range.right >= c.at.col) === true;
+  for (let was = r.bottom + 1; was <= (on.used?.bottom ?? 0); was++) {
+    const is = now.get(was);
+    if (is === undefined) continue;
+    if (is > r.bottom || is <= r.top) return null;
+    if (to?.cells.row(is).some((c) => c.at.col >= left && c.at.col <= right && adds(c)) === true) return [r.top, r.bottom - (was - is)];
+  }
+  return null;
+}
+
+/**
+ * Whether columns went in or out in one place, and all to the right of it by as many. Months rolled on by one, their
+ * figures a column to the left and a new month last, are no such move: what reads the last month is to read the new one.
+ */
+function pushed(x: Sheets, on: SheetModel): boolean {
+  const { now, moved } = x.cols(on);
+  const by = (x.now.get(on)?.used?.right ?? 0) - (on.used?.right ?? 0);
+  if (!moved || by === 0) return false;
+  const first = Math.min(...[...now].flatMap(([c, is]) => (c === is ? [] : [c])));
+  return [...now].every(([c, is]) => is - c === (c < first ? 0 : by));
+}
+
+interface Stands {
+  readonly at: Area;
+  /** What moved. */
+  readonly moved: "rows" | "columns" | "rows and columns";
+}
+
+/** Where the filled cells an old range read stand now, when the same range no longer holds them alone; null when it does. */
+function movedOut(x: Sheets, on: SheetModel, r: Area, totals = true): Stands | null {
+  const [rows, across] = [x.rows(on), pushed(x, on)];
+  if (!x.now.has(on) || (!rows.moved && !across)) return null;
+  const numbers = r.top === r.bottom ? [r.top] : on.cells.rowNumbers().filter((n) => n >= r.top && n <= r.bottom);
+  const read = numbers.flatMap((n) => on.cells.row(n).filter((c) => c.at.col >= r.left && c.at.col <= r.right));
+  const down = !rows.moved ? null : (standsNow([...new Set(read.map((c) => c.at.row))], rows.now, [r.top, r.bottom]) ?? (totals && r.top < r.bottom ? takesTotalIn(x, on, r) : null));
+  const filled = across ? [...new Set(read.filter(isFilled).map((c) => c.at.col))].toSorted((a, b) => a - b) : [];
+  const beside = standsNow(filled, x.cols(on).now, [r.left, r.right]);
+  if (down === null && beside === null) return null;
+  const [[top, bottom], [left, right]] = [down ?? [r.top, r.bottom], beside ?? [r.left, r.right]];
+  return { at: { top, left, bottom, right }, moved: down === null ? "columns" : beside === null ? "rows" : "rows and columns" };
 }
 
 interface Stuck {
   readonly cell: CellModel;
   readonly read: Area;
-  readonly stands: Area;
+  readonly stands: Stands;
   readonly on: string | null;
 }
 
-function stuckIn(x: Sheets, s: SheetModel, to: SheetModel): Stuck[] {
+/** The cells a reference names by themselves; null for a table's or a name's, which a formula reads wherever they are. */
+function readBy(ref: FormulaRef): { readonly sheet: SheetKey | null; readonly area: Area } | null {
+  switch (ref.kind) {
+    case "cell":
+    case "range":
+      return { sheet: ref.sheet, area: ref.range };
+    case "whole_cols":
+      return { sheet: ref.sheet, area: { top: 1, bottom: MAX_ROWS, left: ref.first, right: ref.last } };
+    case "whole_rows":
+      return { sheet: ref.sheet, area: { top: ref.first, bottom: ref.last, left: 1, right: MAX_COLS } };
+    default:
+      return null;
+  }
+}
+
+type Where = (on: SheetModel, r: Area) => Stands | null;
+/** `movedOut`, worked out once for a range that many formulas read. */
+function whereStands(x: Sheets): Where {
+  const known = new Map<string, Stands | null>();
+  return (on, r) => {
+    const key = `${String(on.key)} ${a1(r)}`;
+    const had = known.get(key);
+    if (had !== undefined) return had;
+    const found = movedOut(x, on, r);
+    known.set(key, found);
+    return found;
+  };
+}
+
+function stuckIn(x: Sheets, s: SheetModel, to: SheetModel, where: Where): Stuck[] {
   const byKey = new Map(x.was.sheets.map((o) => [o.key, o] as const));
   const { now } = x.rows(s);
-  return s.cells.rowNumbers().flatMap((r) =>
-    s.cells.row(r).flatMap((c): Stuck[] => {
-      const row = now.get(r);
-      const cell = c.formula === null || row === undefined ? undefined : cellNow(x, s, to, row, c.at.col);
+  return s.cells.rowNumbers().flatMap((r) => {
+    const row = now.get(r);
+    if (row === undefined || !sameRow(x, s, to, r, row)) return [];
+    return s.cells.row(r).flatMap((c): Stuck[] => {
+      const cell = c.formula === null ? undefined : cellNow(x, s, to, row, c.at.col);
       if (c.formula === null || cell?.formula?.stored !== c.formula.stored) return [];
       for (const ref of c.formula.refs) {
-        if (ref.kind !== "cell" && ref.kind !== "range") continue;
-        const on = byKey.get(ref.sheet ?? s.key);
-        const stands = on === undefined ? null : movedOut(x, on, ref.range);
-        if (on !== undefined && stands !== null) return [{ cell, read: ref.range, stands, on: on === s ? null : on.name }];
+        const read = readBy(ref);
+        const on = read === null ? undefined : byKey.get(read.sheet ?? s.key);
+        if (read === null || on === undefined) continue;
+        const stands = where(on, read.area);
+        if (stands !== null) return [{ cell, read: read.area, stands, on: on === s ? null : on.name }];
       }
       return [];
-    }),
-  );
+    });
+  });
 }
 
 const cellsSaid = (all: readonly Stuck[]): string => {
@@ -79,12 +167,14 @@ function rulesStuck(x: Sheets, s: SheetModel, to: SheetModel): string[] {
   const now = new Set(areasOf(to).flatMap((a) => a.at.map((r) => `${a.what} ${a1(r)}`)));
   return areasOf(s).flatMap(({ what, at }) => {
     const left = at.flatMap((r) => {
-      const stands = now.has(`${what} ${a1(r)}`) ? movedOut(x, s, r) : null;
-      return stands === null || now.has(`${what} ${a1(stands)}`) ? [] : [[r, stands] as const];
+      const stands = now.has(`${what} ${a1(r)}`) ? movedOut(x, s, r, false) : null;
+      return stands === null || now.has(`${what} ${a1(stands.at)}`) ? [] : [[r, stands] as const];
     });
     const [first] = left;
     if (first === undefined) return [];
-    return [`${what} on ${a1(first[0])}, whose rows are ${first[1].top} to ${first[1].bottom} now${left.length > 1 ? `, and ${left.length - 1} more` : ""}`];
+    const [range, { at: is, moved }] = first;
+    const where = moved === "rows" ? `whose rows are ${is.top} to ${is.bottom} now` : `whose cells are ${a1(is)} now`;
+    return [`${moved} moved and left ${what} on ${a1(range)}, ${where}${left.length > 1 ? `, and ${left.length - 1} more` : ""}`];
   });
 }
 
@@ -96,22 +186,23 @@ function chartsStuck(x: Sheets, s: SheetModel, to: SheetModel, read: (ref: strin
       const ref = values === null ? null : read(values);
       const stands = ref === null ? null : movedOut(x, ref.on, ref.area);
       if (ref !== null && stands !== null)
-        return [`the chart${c.title === null ? "" : ` "${c.title}"`} draws ${a1(ref.area, ref.on.name)}, whose figures stand in ${a1(stands, ref.on.name)} now`];
+        return [`${stands.moved} moved, and the chart${c.title === null ? "" : ` "${c.title}"`} draws ${a1(ref.area, ref.on.name)}, whose figures stand in ${a1(stands.at, ref.on.name)} now`];
     }
     return [];
   });
 }
 
 export function shiftedIn(x: Sheets, read: (ref: string) => { readonly on: SheetModel; readonly area: Area } | null): Finding[] {
+  const where = whereStands(x);
   return [...x.now].flatMap(([s, to]): Finding[] => {
     const at = `sheet "${to.name}"`;
-    const stuck = stuckIn(x, s, to);
+    const stuck = stuckIn(x, s, to, where);
     const [first] = stuck;
     const formulas: Finding[] = first === undefined ? [] : [
       {
         key: `shifted formulas ${s.name}`,
         at: `${at}, ${cellsSaid(stuck)}`,
-        seen: `${stuck.length === 1 ? "its formula reads" : "their formulas read"} other cells than before: rows moved and \`=${first.cell.formula?.stored ?? ""}\` stayed as it was, while what it read in ${a1(first.read, first.on)} stands in ${a1(first.stands, first.on)} now`,
+        seen: `${stuck.length === 1 ? "its formula reads" : "their formulas read"} other cells than before: ${first.stands.moved} moved and \`=${first.cell.formula?.stored ?? ""}\` stayed as it was, while what it read in ${a1(first.read, first.on)} stands in ${a1(first.stands.at, first.on)} now`,
         fix: `Make ${stuck.length === 1 ? "it read" : "each read"} the cells it read before`,
         rank: 1,
       },
@@ -121,8 +212,8 @@ export function shiftedIn(x: Sheets, read: (ref: string) => { readonly on: Sheet
       ...formulas,
       ...rest.slice(0, NAMED).map((seen, k): Finding => ({
         ...{ key: `shifted ${s.name} ${seen.split(",")[0] ?? k}`, at, rank: 1 },
-        seen: `rows moved and left ${seen}`.replace(/^rows moved and left the chart/u, "rows moved, and the chart"),
-        fix: "Move its range with the rows",
+        seen,
+        fix: "Move its range with the cells",
       })),
     ];
   });
