@@ -111,8 +111,9 @@ function* workbookStops(t: XmlTokens): Generator<string> {
     const same = twice(sheets.map((s) => attribute(t, s, key)));
     if (same !== undefined) yield `two sheets have the ${key} "${same}"`;
   }
-  const names = listed(t, "definedNames", "definedName").map((n) => [attribute(t, n, "name") ?? "", attribute(t, n, "localSheetId") ?? ""] as const);
-  const same = twice(names.map((n) => n.join(" ")));
+  const names = listed(t, "definedNames", "definedName").map((n) => [attribute(t, n, "name") ?? "", attribute(t, n, "localSheetId") ?? "", attribute(t, n, "hidden")] as const);
+  // Excel itself writes the hidden name of a query's cells, ExternalData_2, twice.
+  const same = twice(names.flatMap(([name, sheet, hidden]) => (hidden === "1" ? [] : [`${name} ${sheet}`])));
   if (same !== undefined) yield `the name ${same.split(" ")[0] ?? ""} is given twice`;
   const lost = names.find(([, sheet]) => Number(sheet) >= sheets.length);
   if (lost !== undefined) yield `the name ${lost[0]} is of a sheet the book does not have`;
