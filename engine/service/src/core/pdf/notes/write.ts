@@ -419,7 +419,7 @@ function editOne(
     { ref, value: redrawn, why: "edit_note" },
   ];
   const others = { ...model, notes: model.notes.filter((x) => x.ref !== ref) };
-  return { changes, said: movedSaid(others, page, e.ask, p, e.ask.target === n.rect) };
+  return { changes, said: movedSaid(others, page, e.ask, p, e.spot) };
 }
 
 /**

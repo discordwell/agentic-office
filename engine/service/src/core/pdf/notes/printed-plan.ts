@@ -7,7 +7,7 @@ import { at, type PageModel, type PdfModel } from "../read/index.ts";
 import { insideOf, lineOf, rowsAt, type NoteStep, type Targeted } from "./marks.ts";
 import { boxNamed, NOTE_ON, placeNamed } from "./names.ts";
 import { placeSave, type PrintAsk, type PrintPlace } from "./printed-place.ts";
-import { clearSpot, freeSpot } from "./printed-spot.ts";
+import { clearSpot, freeSpot, pointBy } from "./printed-spot.ts";
 import { LEAST_SIZE } from "./printed.ts";
 
 /** A printed note of the base whose text changes, which is placed again about what it marked. */
@@ -15,6 +15,8 @@ export interface Edited {
   readonly ref: ObjRef;
   readonly op: OpId;
   readonly ask: PrintAsk;
+  /** It is about nothing but its own place on the page. */
+  readonly spot: boolean;
 }
 
 /** A changed printed note beside what it marks, with what that is; null for any other changed note. */
@@ -29,8 +31,11 @@ export function editedOf(model: PdfModel, ref: ObjRef, s: NoteStep): Edited | nu
   const box = boxNamed(n.nm);
   const dark = box === null ? undefined : page.darkBoxes[box]?.rect;
   const words = n.on?.quads ?? [];
-  const target = words[0] ?? field?.widgets[0]?.rect ?? dark ?? n.rect;
-  return { ref, op: s.op, ask: { page, target, words, text: s.note.text, box: dark !== undefined } };
+  const marked = words[0] ?? field?.widgets[0]?.rect ?? dark;
+  // One about its own place alone is set by the point it was, and not beside its old box: each change would move it on.
+  const target = marked ?? pointBy(n.rect);
+  const ask = { page, target, words, text: s.note.text, box: dark !== undefined };
+  return { ref, op: s.op, ask, spot: marked === undefined };
 }
 
 /**

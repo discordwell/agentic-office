@@ -122,3 +122,26 @@ it("says how far down its page a printed note went that marks nothing there, and
     /a printed note changed on page 1; its text is printed 60% down the page, at 9 pt on one line$/mu,
   );
 });
+
+it("keeps a printed note at its place on the page as its text is changed, its end where it was", async () => {
+  const file = await opened();
+  await saved(file, "printed on page 1, 60% down: Ask.", 'printed on page 1 level with "Two bollards": Which?');
+  const box = (text: string): number[] => (note(file, text)?.key("Rect") ?? "").replace(/[[\]]/gu, "").split(" ").map(Number);
+  const [ask, which] = [box("Ask."), box("Which?")];
+  const listing = join(`${file}.ao`, "notes.md");
+  const change = async (from: string, to: string): Promise<void> => {
+    writeFileSync(listing, readFileSync(listing, "utf8").replace(`: ${from}`, `: ${to}`));
+    expect((await runAo(["save", file], {})).text).toContain("a printed note changed on page 1");
+  };
+  await change("Ask.", "Ask the lockkeeper in May.");
+  await change("Which?", "Which two?");
+  await change("Ask the lockkeeper in May.", "Ask the lockkeeper in June.");
+  for (const [was, now] of [
+    [ask, box("Ask the lockkeeper in June.")],
+    [which, box("Which two?")],
+  ] as const) {
+    // Its right end and its top, within a point.
+    expect(Math.abs((now[2] ?? 0) - (was[2] ?? 0))).toBeLessThan(1);
+    expect(Math.abs((now[3] ?? 0) - (was[3] ?? 0))).toBeLessThan(1);
+  }
+});

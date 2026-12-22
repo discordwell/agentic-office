@@ -5,7 +5,7 @@ import type { PageKey, Rect } from "@agentic-office/types";
 import type { ObjectDoc } from "../objects/index.ts";
 import { displaySize, type PageModel, type PdfModel } from "../read/index.ts";
 import { besideNone, roomBetween, rowsOf } from "./level.ts";
-import { placeAfter, placeSave, type PrintAsk } from "./printed-place.ts";
+import { GAP, placeAfter, placeSave, type PrintAsk } from "./printed-place.ts";
 import { heightOf, LEAST_SIZE } from "./printed.ts";
 
 /**
@@ -22,6 +22,9 @@ export const POINT = 10;
 
 /** What a note at a point of a page, with no words there, is about. */
 export const pointRect = (x: number, top: number): Rect => ({ x0: x, top, x1: x + 1, bottom: top + POINT });
+
+/** The point a printed box at a place of its page alone was set by, from the box: near its right end, level with its top. */
+export const pointBy = (box: Rect): Rect => pointRect(box.x1 + GAP, box.top + 0.5);
 
 /** The heights tried, in percent of the page's: a line's height or two apart on a letter page's. */
 const HEIGHTS: readonly number[] = Array.from({ length: 19 }, (_, k) => 5 * (k + 1));

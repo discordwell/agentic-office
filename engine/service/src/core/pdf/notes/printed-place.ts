@@ -83,7 +83,7 @@ export interface PrintRefused {
 }
 
 /** Between what a note marks and its text, where the span leaves the room. */
-const GAP = 3;
+export const GAP = 3;
 /** A box's text keeps this far inside it. */
 const INSET = 2;
 /** Beyond a line's height from its line, the most a note of five lines at the largest size reaches, and its halo. */
