@@ -10,7 +10,7 @@ export interface Line {
 }
 
 /** More lines alike than LISTED are told by the first FIRST and a count. */
-const LISTED = 30;
+export const LISTED = 30;
 const FIRST = 12;
 
 /** `lines` with those alike past the first few as one: `more` names them, as `notes added`, and `file` holds them. */

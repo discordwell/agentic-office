@@ -17,7 +17,7 @@ import type { Sent } from "./send.ts";
 import { noteAt, placeAt, placeOf, sentFor, sentIn } from "./sent-lines.ts";
 import { pagesWord, type PagesNow } from "./pages-now.ts";
 import { stampLines } from "./stamp-lines.ts";
-import { toldAlike, type Line } from "./told-alike.ts";
+import { LISTED, toldAlike, type Line } from "./told-alike.ts";
 
 export interface SaveFacts {
   readonly name: string;
@@ -162,6 +162,16 @@ function heldWhy(f: SaveFacts, item: NoteChange, by: NoteChange): string {
   return `not written: a save prints its stamps together or not at all, and ${line} was refused`;
 }
 
+/** Each line not written, with why; many that one reason holds back, as a signature does all, are named in one line. */
+function forOneReason(lines: readonly { readonly where: string; readonly why: string }[]): string[] {
+  const by = Map.groupBy(lines, (l) => l.why);
+  return lines.flatMap((l) => {
+    const all = by.get(l.why) ?? [];
+    if (all.length <= LISTED) return [`  ${l.where}: ${l.why}.`];
+    return l === all[0] ? [`  ${all.map((x) => x.where).join("; ")}: ${l.why}.`] : [];
+  });
+}
+
 function problemLines(f: SaveFacts): string[] {
   const refused = [
     ...f.fills.refused.map((r) => ({
@@ -180,7 +190,7 @@ function problemLines(f: SaveFacts): string[] {
     })),
     ...refused,
   ];
-  return lines.length === 0 ? [] : ["Not written:", ...lines.map((x) => `  ${x.where}: ${x.why}.`)];
+  return lines.length === 0 ? [] : ["Not written:", ...forOneReason(lines)];
 }
 
 const KIND: Readonly<Record<string, string>> = {

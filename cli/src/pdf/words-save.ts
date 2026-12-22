@@ -26,7 +26,9 @@ import { textIn } from "../laid.ts";
 import type { Ports } from "../ports.ts";
 import { editedPages, type PdfBase } from "./folder.ts";
 import { machineFonts } from "./machine-fonts.ts";
+import { pagesWord } from "./pages-now.ts";
 import { listed } from "./pages-receipt.ts";
+import { toldAlike, type Line } from "./told-alike.ts";
 import { wordsShown, type WordsShown } from "./unshown.ts";
 
 export interface WordsAsked {
@@ -100,34 +102,53 @@ interface At {
 }
 const at = (l: At): string => `${l.path} line ${l.line}`;
 
+/** A line written, as the receipt tells it. */
+interface Done extends Line {
+  readonly fresh: boolean;
+}
+
 /** Each line asked for with its answer: what the page prints now, or why the line was not written. */
-function answered(asked: WordsAsked, r: PdfWords, name: string): { done: { page: number; fresh: boolean; text: string }[]; not: string[] } {
+function answered(asked: WordsAsked, r: PdfWords, name: string): { done: Done[]; not: string[] } {
   if (r.k === "refused" || r.k === "failed") return { done: [], not: [] };
-  const done: { page: number; fresh: boolean; text: string }[] = [];
+  const done: Done[] = [];
   const not: string[] = [];
+  const answers = new Map(r.answers.map((a) => [a.asked, a] as const));
   for (const l of asked.lines) {
-    const a = r.answers.find((x) => x.asked === l.asked);
+    const a = answers.get(l.asked);
     if (a === undefined) continue;
     if ("refused" in a) not.push(`  ${at(l)}: ${wordsWhy(a.refused, name)}.`);
-    else if (a.done.length > 0) done.push({ page: l.asked.page, fresh: false, text: `  ${at(l)}: ${wordsNow(a)}.` });
+    else if (a.done.length > 0) done.push({ page: l.asked.page, fresh: false, like: "words", text: `${at(l)}: ${wordsNow(a)}.` });
   }
+  const printed = new Map(r.printed.map((a) => [a.line, a] as const));
   for (const l of asked.fresh) {
-    const a = r.printed.find((x) => x.line === l.asked);
+    const a = printed.get(l.asked);
     if (a === undefined) continue;
     if ("refused" in a) not.push(`  ${at(l)}: ${newWhy(a.refused, l.asked)}.`);
-    else done.push({ page: l.asked.page, fresh: true, text: `  ${at(l)}: ${newNow(a)}.` });
+    else done.push({ page: l.asked.page, fresh: true, like: a.instead.length > 0 ? null : "new", text: `${at(l)}: ${newNow(a)}.` });
   }
   return { done, not };
 }
 
+/** More pages than this are named by their ranges. */
+const NAMED = 5;
+
 /** What the save says first of the words it wrote. */
-function headOf(name: string, done: readonly { readonly page: number; readonly fresh: boolean }[]): string {
+function headOf(name: string, done: readonly Done[]): string {
   const pages = [...new Set(done.map((d) => d.page))];
   const [changed, fresh] = [done.some((d) => !d.fresh), done.some((d) => d.fresh)];
   const what = changed && fresh ? "words changed and put in" : fresh ? "new words" : "words changed";
   const letters = changed ? ", in the page's own letters" : "";
   const [the, it] = pages.length === 1 ? ["the page", "it"] : ["the pages", "them"];
-  return `Saved ${name}: ${what} in print on ${listed(pages.map((n) => `page ${n}`))}${letters}. The file is written whole, so no earlier look of ${the} stays in it, and drawn before and after, nothing else of ${it} differs:`;
+  const where = pages.length > NAMED ? pagesWord(pages, null) : listed(pages.map((n) => `page ${n}`));
+  return `Saved ${name}: ${what} in print on ${where}${letters}. The file is written whole, so no earlier look of ${the} stays in it, and drawn before and after, nothing else of ${it} differs:`;
+}
+
+/** The words written: where, and each line as the page prints it now, many lines by the first few and a count. */
+function writtenLines(name: string, done: readonly Done[]): string[] {
+  if (done.length === 0) return [];
+  const told = (fresh: boolean, more: string): string[] =>
+    toldAlike(done.filter((d) => d.fresh === fresh), null, "pages/", more);
+  return [headOf(name, done), ...[...told(false, "lines changed"), ...told(true, "lines put in")].map((l) => `  ${l}`)];
 }
 
 export async function saveWords(
@@ -171,7 +192,7 @@ export async function saveWords(
     all: whole === null && not.length === 0 && asked.gone.length === 0,
     shown,
     lines: [
-      ...(done.length === 0 ? [] : [headOf(p.name, done), ...done.map((d) => d.text)]),
+      ...writtenLines(p.name, done),
       ...(shown?.lines ?? []),
       ...(whole === null
         ? []

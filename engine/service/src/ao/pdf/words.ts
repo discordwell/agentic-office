@@ -220,11 +220,18 @@ function round(line: string, words: string): string {
   return `${from > 0 ? "…" : ""}${text.slice(from, to)}${to < text.length ? "…" : ""}`;
 }
 
+/** A line with more changes than MANY, as a long paragraph's may have, names its first FIRST and counts the rest. */
+const MANY = 12;
+const FIRST = 6;
+
 /** What the page prints now of a line written: the words changed, and the text round the first of them. */
 export function wordsNow(a: Extract<AskedAnswer, { readonly done: unknown }>): string {
-  const said = a.done.map((w) =>
+  const shown = a.done.length > MANY ? a.done.slice(0, FIRST) : a.done;
+  const said = shown.map((w) =>
     w.now === "" ? `${quote(w.was)} is gone` : w.was === "" ? `${quote(w.now)} is put in` : `${quote(w.was)} is ${quote(w.now)} now`,
   );
+  const more = a.done.length - shown.length;
   const first = a.done[0]?.now ?? "";
-  return bare(a.now) === "" ? said.join(", ") : `${said.join(", ")}: "${round(a.now, first)}"`;
+  const all = `${said.join(", ")}${more === 0 ? "" : `, and ${more} more changes in it`}`;
+  return bare(a.now) === "" ? all : `${all}: "${round(a.now, first)}"`;
 }
