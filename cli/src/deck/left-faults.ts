@@ -21,12 +21,15 @@ const cut = (t: string): string => (t.length <= QUOTED ? t : `${t.slice(0, QUOTE
 const lineOfPiece = (lines: readonly string[], anchor: string): number =>
   lines.findIndex((l) => l.trimStart().startsWith(`{${anchor}} `));
 
-/** The first words of a piece: its line's own, else its first paragraph's or cell's under it, a ⚑ line passed by. */
+/** Lines under a piece's own that are none of its words: a ⚑, a picture's description. */
+const NO_WORDS = /^\s*(?:⚑|alt: )/u;
+
+/** The first words of a piece: its line's own, else its first paragraph's or cell's under it. */
 function wordsOf(lines: readonly string[], anchor: string): string {
   const at = lineOfPiece(lines, anchor);
   if (at < 0) return "";
   const own = /: (.*)$/u.exec(lines[at] ?? "")?.[1] ?? "";
-  const under = lines.slice(at + 1).find((l) => !l.trimStart().startsWith("⚑")) ?? "";
+  const under = lines.slice(at + 1).find((l) => !NO_WORDS.test(l)) ?? "";
   const words = own !== "" ? own : /^\s/u.test(under) ? under : "";
   return words.replace(/\{[a-z0-9]+\}|[|•*]|⟦[^⟧]*⟧/gu, "").replace(/\s+/gu, " ").trim();
 }
@@ -56,6 +59,8 @@ const plain = (f: Standing): string => f.text.replace(/^⚑ /u, "");
 const afterColon = (text: string): string => text.slice(text.indexOf(": ") + 2);
 const kindOf = (f: Standing): string => f.key.slice(f.key.indexOf(">") + 1);
 const pieceOf = (f: Standing): string => f.key.slice(0, f.key.indexOf(">"));
+/** A piece as its line names it, "picture \"Picture 3\"", its anchor left out. */
+const nameOf = (f: Standing): string => f.piece.replace(/^\{[a-z0-9]+\} /u, "").split(" · ")[0] ?? "";
 
 /** What a viewer sees of a fault, what to write, and how bad it is; null for one that stays with the receipts. */
 interface Told {
@@ -64,25 +69,43 @@ interface Told {
   readonly rank: number;
 }
 
-const FRONT = /^in front of (.+?) ?\{([a-z0-9]+)\}(.*?), overlapping it by ([\d.]+ × [\d.]+) in(?:; moving it (\w+) ([\d.]+) in clears it)?/u;
+const FRONT =
+  /^in front of (.+?) ?\{([a-z0-9]+)\}(.*?), overlapping it by ([\d.]+ × [\d.]+) in(, covering its text)?(?:; moving it (\w+) ([\d.]+) in clears it)?/u;
+const PICTURED = /^(?:picture|chart)\b/u;
 
+/** Words with nothing behind them on a picture or a chart are a caption or a label more often than a fault: null. */
 function frontTold(f: Standing, lines: readonly string[], foot: number | null): Told | null {
   const m = FRONT.exec(f.text);
   if (m === null) return null;
-  const [, kind = "", other = "", , size = "", side = "", by = ""] = m;
+  const [, kind = "", other = "", , size = "", covers = "", side = "", by = ""] = m;
+  if (covers === "" && PICTURED.test(kind) && !PICTURED.test(nameOf(f))) return null;
   const words = wordsOf(lines, other);
   const what = `${kind}${words === "" ? "" : ` "${cut(words)}"`}`;
   const own = lines[lineOfPiece(lines, pieceOf(f))] ?? "";
   const move = side === "" ? null : moveText(own, side, Number(by), foot);
   return {
-    seen: `it is drawn over the ${what}, ${size} in of it`,
+    seen: covers === "" ? `it runs over the ${what}, ${size} in of it` : `it hides words of the ${what}, ${size} in of it`,
     fix: move ?? "move one of the two clear of the other, or make it smaller",
     rank: 1,
   };
 }
 
-/** Words over or under a drawing: "…, up 0.20 in clears it". */
-const CLEARS = /^(words .*?)(?:; (.*)|, ((?:up|down|left|right) [\d.]+ in clears it.*))$/u;
+/** Words over what the layout or master draws (over.ts): the drawing, where, and the move that clears it. */
+const OVER =
+  /^words over (.+?)(?:, where the inks meet)? at x ([\d.-]+) y ([\d.-]+) .*?, (up|down|left|right) ([\d.]+) in clears it(?:, but .*, so (.+) clear it)?/u;
+
+function overTold(f: Standing, lines: readonly string[], foot: number | null): Told | null {
+  const m = OVER.exec(plain(f));
+  if (m === null) return null;
+  const [, what = "", x = "", y = "", side = "", by = "", less = ""] = m;
+  const own = lines[lineOfPiece(lines, pieceOf(f))] ?? "";
+  const room = less.startsWith("words") ? `make its ${less}` : `move it ${less.replace(" and words", " and make its words")}`;
+  const fix = less !== "" ? room : (moveText(own, side, Number(by), foot) ?? `move it ${side} ${by} in`);
+  return { seen: `its words run over ${what}, at x ${x} y ${y}`, fix, rank: 1 };
+}
+
+/** Words under a piece drawn in front of them (under.ts): "…; <how to clear it>". */
+const UNDER = /^(words under .*?); (.*)$/u;
 
 function toldOf(f: Standing, lines: readonly string[], foot: number | null): Told | null {
   const text = plain(f);
@@ -113,9 +136,9 @@ function toldOf(f: Standing, lines: readonly string[], foot: number | null): Tol
       return { seen: "an empty placeholder, which a viewer sees as a gap", fix: "write its words, or delete the line", rank: 3 };
     default: {
       if (text.startsWith("in front of ")) return frontTold(f, lines, foot);
-      const m = size < HAIR || !/^words (?:over|under) /u.test(text) ? null : CLEARS.exec(text);
-      const clear = m?.[2] ?? m?.[3];
-      return m === null || clear === undefined ? null : { seen: `its ${m[1] ?? ""}`, fix: `move it: ${clear}`, rank: 1 };
+      if (size < HAIR) return null;
+      const [, under = "", clear = ""] = UNDER.exec(text) ?? [];
+      return under === "" ? overTold(f, lines, foot) : { seen: `its ${under}`, fix: `clear it: ${clear}`, rank: 1 };
     }
   }
 }
@@ -145,12 +168,11 @@ export function deckLeft(standing: readonly Standing[], now: DeckBase): StillFau
     const slide = now.slides.find((s) => s.anchor === f.anchor);
     const words = wordsOf(lines, pieceOf(f));
     const line = lineOfPiece(lines, pieceOf(f)) + 1 || f.line;
-    const label = f.piece.replace(/^\{[a-z0-9]+\} /u, "").split(" · ")[0] ?? "";
     const place = slide === undefined ? "the slide master" : `slide ${slide.number}`;
     return [
       {
         key: f.key,
-        at: `${place}, ${label}${words === "" ? "" : ` "${cut(words)}"`}`,
+        at: `${place}, ${nameOf(f)}${words === "" ? "" : ` "${cut(words)}"`}`,
         seen: told.seen,
         fix: `In ${f.file} line ${line} ${told.fix.replace(LINE_END, " at its end")}`,
         rank: told.rank,

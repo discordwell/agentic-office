@@ -192,7 +192,7 @@ export async function deckSave(
   if (last.left !== null) keepFaults(pathsOf(file), last.left, env);
   const stays = close ? [] : beside(pathsOf(file));
   const ended = withScratchNote(file, { ...s, text: [s.text, ...stays, ...last.open].join("\n") });
-  return close ? closedAfter(file, ended) : ended;
+  return close ? closedAfter(file, ended, env) : ended;
 }
 
 /** `prev`: the pass this one goes on from; null for a save's first. */
@@ -367,12 +367,12 @@ function layCopies(
   return onto;
 }
 
-export function deckClose(file: string, discard: boolean): Said {
+export function deckClose(file: string, discard: boolean, env: NodeJS.ProcessEnv = process.env): Said {
   const p = pathsOf(file);
   if (!existsSync(p.folder)) return nothingOpen(p);
   if (!folderThere(p)) return closeFolder(p);
   if (readHost(p) === null)
     return said(2, `ao: ${p.folder} holds no ao state: ao leaves it as it is`);
   const base = readBase(p);
-  return closedUnless(p, discard || base === null ? [] : unsavedOf(p, base));
+  return discard || base === null ? closeFolder(p) : closedUnless(p, unsavedOf(p, base), env);
 }

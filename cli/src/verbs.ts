@@ -42,6 +42,7 @@ import type { CallId } from "@agentic-office/types";
 import { aoHost } from "@agentic-office/host/host";
 import { contentsPass, showsContents } from "./contents.ts";
 import { shortLastPage } from "./last-page.ts";
+import { closeHeld } from "./hand-over.ts";
 import { heldIn } from "./held-files.ts";
 import { undosKept } from "./kept-undo.ts";
 import { goneLine, laidOutAgain, lostLines, mergeEdits } from "./layout.ts";
@@ -357,26 +358,29 @@ export function closeFolder(p: Paths): Said {
 
 /**
  * A close's answer: refused while the folder holds edits no save took, scratch files apart, as a save never takes
- * them; else the folder closed.
+ * them, and once while the file has faults the session's saves left in it (hand-over.ts); else the folder closed.
  */
-export function closedUnless(p: Paths, edits: readonly string[]): Said {
+export function closedUnless(p: Paths, edits: readonly string[], env: NodeJS.ProcessEnv): Said {
   const left = edits.filter((path) => !isScratch(path));
-  if (left.length === 0) return closeFolder(p);
+  if (left.length === 0) return closeHeld(p, env) ?? closeFolder(p);
   return said(
     1,
     `Not closed: ${p.folder}/ holds edits no save took: ${left.join(", ")}. Run ao save first, or ao close --discard to drop them.`,
   );
 }
 
-/** A save's answer with --close: the folder removed when the save wrote every line or had none to write, else kept. */
-export function closedAfter(file: string, s: Said): Said {
+/**
+ * A save's answer with --close: the folder removed when the save wrote every line or had none to write, else kept, as
+ * it is, once, for the faults the session's saves left in the file.
+ */
+export function closedAfter(file: string, s: Said, env: NodeJS.ProcessEnv): Said {
   if (s.exit === 2) return s;
   const p = pathsOf(file);
   const last =
     s.exit === 0
-      ? closeFolder(p)
+      ? (closeHeld(p, env) ?? closeFolder(p))
       : said(1, `Not closed: ${p.folder}/ stays, since this save did not write every line.`);
-  return { exit: s.exit === 0 ? last.exit : s.exit, text: `${s.text}\n${last.text}` };
+  return { ...s, exit: s.exit === 0 ? last.exit : s.exit, text: `${s.text}\n${last.text}` };
 }
 
 /**
@@ -457,7 +461,7 @@ export async function aoSave(
   limit: Limit = limitOf(env),
 ): Promise<Said> {
   const s = withScratchNote(file, await saved(file, asked, env, limit));
-  return close ? closedAfter(file, s) : s;
+  return close ? closedAfter(file, s, env) : s;
 }
 
 async function saved(
@@ -639,7 +643,11 @@ const notWrittenAtClose = (name: string): string =>
   `Not saved: nothing was written to ${name}, and your files are as you left them. Once made, this save's changes broke the file's own structure, so the file was kept as it was. Save them in smaller parts to find the lines that do it, and leave those lines as the file has them.`;
 
 /** Removes the folder, unless a file in it holds an edit no save took or is not one ao laid out; --discard: anyway. */
-export async function aoClose(file: string, discard: boolean): Promise<Said> {
+export async function aoClose(
+  file: string,
+  discard: boolean,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<Said> {
   const p = pathsOf(file);
   if (!existsSync(p.folder)) return nothingOpen(p);
   if (!folderThere(p)) return closeFolder(p);
@@ -648,7 +656,7 @@ export async function aoClose(file: string, discard: boolean): Promise<Said> {
   if (!discard) {
     const why = cannotOpen(p);
     if (why !== null) return said(2, why);
-    return closedUnless(p, await wordEdits(p, host));
+    return closedUnless(p, await wordEdits(p, host), env);
   }
   return closeFolder(p);
 }

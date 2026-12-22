@@ -299,7 +299,7 @@ export function aoServer(
     name: Exclude<FileVerb, "find" | "new">,
     args: Readonly<Record<string, unknown>>,
   ): Promise<McpAnswer> => {
-    if (name === "close") return closeFile(args);
+    if (name === "close") return closeFile(args, env);
     if (name === "look") return lookAt(args);
     if (name === "bring") {
       const bring = z.safeParse(BringInput, args);
@@ -356,14 +356,17 @@ async function newFile(
   return said(await newIn(path, like, asked, env, typeof from === "string" ? [from] : from));
 }
 
-async function closeFile(args: Readonly<Record<string, unknown>>): Promise<McpAnswer> {
+async function closeFile(
+  args: Readonly<Record<string, unknown>>,
+  env: NodeJS.ProcessEnv,
+): Promise<McpAnswer> {
   const close = z.safeParse(CloseInput, args);
   if (!close.success) return answer("ao: close takes path, and discard if you choose");
   const { path, discard = false } = close.data;
-  if (isPdf(path)) return said(pdfClose(path, discard));
-  if (isDeck(path)) return said(deckClose(path, discard));
-  if (isBook(path)) return said(xlsxClose(path, discard));
-  return said(await aoClose(path, discard));
+  if (isPdf(path)) return said(pdfClose(path, discard, env));
+  if (isDeck(path)) return said(deckClose(path, discard, env));
+  if (isBook(path)) return said(xlsxClose(path, discard, env));
+  return said(await aoClose(path, discard, env));
 }
 
 function findIn(args: Readonly<Record<string, unknown>>): McpAnswer {

@@ -131,12 +131,12 @@ export async function xlsxSave(
   limit: Limit = limitOf(env),
 ): Promise<Said> {
   const s = withScratchNote(file, await saved(file, author, env, limit));
-  if (!close || s.exit !== 0) return close ? closedAfter(file, s) : s;
+  if (!close || s.exit !== 0) return close ? closedAfter(file, s, env) : s;
   const p = pathsOf(file);
   const base = readBase(p);
   // A scratch file is no line a save writes.
   const left = (base === null ? [] : unsavedOf(p, base)).filter((path) => !isScratch(path));
-  if (left.length === 0) return closedAfter(file, s);
+  if (left.length === 0) return closedAfter(file, s, env);
   return said(
     1,
     s.text,
@@ -275,14 +275,14 @@ function answered(
   return said(all ? 0 : 1, saidWithSigns(receipt, p.name), ...folderLines(s.first, end.layout, { kept, wrote: s.seen, problems }, moved));
 }
 
-export function xlsxClose(file: string, discard: boolean): Said {
+export function xlsxClose(file: string, discard: boolean, env: NodeJS.ProcessEnv = process.env): Said {
   const p = pathsOf(file);
   if (!existsSync(p.folder)) return nothingOpen(p);
   if (!folderThere(p)) return closeFolder(p);
   if (readHost(p) === null)
     return said(2, `ao: ${p.folder} holds no ao state: ao leaves it as it is`);
   const base = readBase(p);
-  return closedUnless(p, discard || base === null ? [] : unsavedOf(p, base));
+  return discard || base === null ? closeFolder(p) : closedUnless(p, unsavedOf(p, base), env);
 }
 
 /**

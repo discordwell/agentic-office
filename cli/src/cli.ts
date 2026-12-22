@@ -382,7 +382,7 @@ async function byFormat(
       return deckLook(file, out ?? null, env, limit);
     if (verb === "look") return deckLookAt(file, out ?? null, env, { pages, zoom, range }, limit);
     if (verb === "undo") return deckUndo(file, env);
-    return deckClose(file, discard);
+    return deckClose(file, discard, env);
   }
   if (/\.xls[xm]$/iu.test(file)) {
     if (verb === "open") return xlsxOpen(file, asked, fresh, env, limit);
@@ -391,17 +391,17 @@ async function byFormat(
     // The sheet session's doc.render gives its conversion 13 seconds, which a large workbook's conversion outlasts.
     if (verb === "look") return xlsxLook(file, out ?? null, env, values, limit);
     if (verb === "undo") return xlsxUndo(file);
-    return xlsxClose(file, discard);
+    return xlsxClose(file, discard, env);
   }
   if (verb === "look") return pageLook(file, out ?? null, env, values, limit);
   if (/\.pdf$/iu.test(file)) {
     if (verb === "open") return pdfOpen(file, asked, fresh, env, limit);
     if (verb === "save") return pdfSave(file, asked.author, env, close, limit);
     if (verb === "undo") return pdfUndo(file, env);
-    return pdfClose(file, discard);
+    return pdfClose(file, discard, env);
   }
   if (verb === "open") return aoOpen(file, asked, fresh);
   if (verb === "save") return aoSave(file, asked, close, env, limit);
   if (verb === "undo") return aoUndo(file);
-  return aoClose(file, discard);
+  return aoClose(file, discard, env);
 }

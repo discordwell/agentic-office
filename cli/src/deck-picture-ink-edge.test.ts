@@ -33,7 +33,8 @@ async function deck(name: string, y: string): Promise<string> {
     ].join("\n"),
   );
   await ao("save", file);
-  expect((await ao("close", file)).exit).toBe(0);
+  // Its picture and box are laid over other words on purpose, which a close names once in place of closing.
+  expect((await ao("close", file, "--discard")).exit).toBe(0);
   expect((await ao("open", file)).exit).toBe(0);
   return readFileSync(slidePath(file, 2), "utf8");
 }

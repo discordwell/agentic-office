@@ -193,7 +193,7 @@ export async function pdfSave(
   const s = withScratchNote(file, await saved(file, author, env, close, limit));
   const all: Said =
     pages.length === 0 ? s : { exit: s.exit === 2 ? 2 : 1, text: [s.text, ...pages].join("\n") };
-  return close ? closedAfter(file, all) : all;
+  return close ? closedAfter(file, all, env) : all;
 }
 
 /**
@@ -347,15 +347,14 @@ function keptSaid(paths: readonly string[]): string[] {
   ];
 }
 
-export function pdfClose(file: string, discard: boolean): Said {
+export function pdfClose(file: string, discard: boolean, env: NodeJS.ProcessEnv = process.env): Said {
   const p = pathsOf(file);
   if (!existsSync(p.folder)) return nothingOpen(p);
   if (!folderThere(p)) return closeFolder(p);
   if (readHost(p) === null)
     return said(2, `ao: ${p.folder} holds no ao state: ao leaves it as it is`);
   const base = readBase(p);
-  return closedUnless(
-    p,
-    discard || base === null ? [] : [...unsavedOf(p, base), ...editedPages(p, base)],
-  );
+  return discard || base === null
+    ? closeFolder(p)
+    : closedUnless(p, [...unsavedOf(p, base), ...editedPages(p, base)], env);
 }

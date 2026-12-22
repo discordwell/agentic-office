@@ -1,6 +1,7 @@
 // What ao pending hands over before a turn of a Claude Code session ends: the faults the session's own saves left in a
 // file, once, each with its place, what a viewer sees and what to write. A clean file, a fault the file came with, one
-// that was mended, another session's and one handed over before are not named. On decks of text boxes, 7.00 × 0.60 in.
+// that was mended, another session's and one handed over before are not named. ao close and ao save --close say the
+// same, for a program with no such hook, and close nothing the first time. On decks of text boxes, 7.00 × 0.60 in.
 import { existsSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -120,5 +121,69 @@ describe("ao pending, on the faults a session's saves left", () => {
     const letGo = await pending("six", "--saving");
     const later = await pending("six");
     expect([letGo.exit, later.exit]).toEqual([0, 0]);
+  });
+});
+
+/** The last line of a close that did not close. */
+const AGAIN =
+  'A receipt named it. Mend it and save, or run ao close "Quay.pptx" again, which closes it as it is, and say in your reply why it stays.';
+
+describe("ao close, on the faults a session's saves left", () => {
+  it("names them and closes nothing the first time, then closes", async () => {
+    const file = written("Quay.pptx", deck());
+    await ao("eight", "open", file);
+    longer(file);
+    await ao("eight", "save", file);
+    const [first, stop, second] = [await ao("eight", "close", file), await pending("eight"), await ao("eight", "close", file)];
+    const lines = first.text.split("\n");
+    expect({
+      first: first.exit,
+      head: lines[0],
+      last: lines.at(-1),
+      stop: stop.exit,
+      second: second.exit,
+      closed: !existsSync(`${file}.ao`),
+    }).toEqual({
+      first: 1,
+      head: "Not closed yet: Quay.pptx still has 1 fault that saves of this work left in it:",
+      last: AGAIN,
+      stop: 0,
+      second: 0,
+      closed: true,
+    });
+  });
+
+  it("does the same at the end of a save with --close, in a program of no session too", async () => {
+    const file = written("Quay.pptx", deck());
+    const none = { PATH: "", AO_DATA: join(dir, "data") };
+    await runAo(["open", file], none);
+    longer(file);
+    const saved = await runAo(["save", file, "--close"], none);
+    const there = existsSync(`${file}.ao`);
+    const closed = await runAo(["close", file], none);
+    expect({ saved: saved.exit, last: saved.text.split("\n").at(-1), there, closed: closed.exit }).toEqual({
+      saved: 1,
+      last: AGAIN,
+      there: true,
+      closed: 0,
+    });
+  });
+
+  it("closes a clean file, one handed over before a stop, and one with --discard, at once", async () => {
+    const [clean, told, dropped] = ["Clean.pptx", "Told.pptx", "Dropped.pptx"].map((n) => written(n, deck()));
+    for (const file of [clean, told, dropped]) await ao("nine", "open", file ?? "");
+    edit(clean ?? "", 1, /The quay in winter$/u, (l) => l.replace("winter", "spring"));
+    longer(told ?? "");
+    longer(dropped ?? "");
+    await ao("nine", "save", clean ?? "");
+    await ao("nine", "save", told ?? "");
+    await pending("nine");
+    await ao("nine", "save", dropped ?? "");
+    const exits = [
+      await ao("nine", "close", clean ?? ""),
+      await ao("nine", "close", told ?? ""),
+      await ao("nine", "close", dropped ?? "", "--discard"),
+    ].map((s) => s.exit);
+    expect(exits).toEqual([0, 0, 0]);
   });
 });

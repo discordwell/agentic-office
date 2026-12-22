@@ -44,7 +44,7 @@ cannot be written whole; any other save adds one revision.
 | `ao bring <file.pdf> <copy.pdf>...`                 | Brings other copies' notes and marks into a PDF, each with its author, dates, colour and place.            |
 | `ao look <file> [--out <dir>] [--pages <3-5>]`      | Draws pages as PNG files: a PDF always, the other formats where LibreOffice is installed. `--zoom 2` draws them 2,000 pixels on the long side, not 1,000, and `--clean` leaves off the anchors drawn over a PDF's fields. |
 | `ao find <file> <words>`                            | Names every place a Word file or a deck holds the words, its other parts and properties too.                |
-| `ao close <file> [--discard]`                       | Removes the folder. It refuses while the folder holds edits that no save took. For `ao undo`, ao keeps the file as it was before each of its last saves for a day, beside its executable. |
+| `ao close <file> [--discard]`                       | Removes the folder. It refuses while the folder holds edits that no save took, and once while the file still has faults that the session's own saves left in a deck, which it names. For `ao undo`, ao keeps the file as it was before each of its last saves for a day, beside its executable. |
 | `ao pending [--session <id>] [--saving]`            | Names each document the session worked on that `ao` saves now, or whose folder holds unsaved edits, and, once, the faults its saves left in a file. |
 | `ao mcp`                                            | Serves `open`, `new`, `save`, `undo`, `bring`, `look`, `find` and `close` as MCP tools on stdin and stdout. |
 

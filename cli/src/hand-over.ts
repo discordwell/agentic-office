@@ -3,7 +3,9 @@
 // two saves ago; here it stands alone, with its place, what a person sees and what to write.
 import { plural } from "@agentic-office/contracts/view";
 import type { Paths } from "@agentic-office/host/state";
+import { sessionId } from "./sessions.ts";
 import { faultsDue, type StillFault } from "./still-faults.ts";
+import type { Said } from "./verbs.ts";
 
 /** The faults said one by one; past this many the rest are counted. */
 const SHOWN = 5;
@@ -37,4 +39,16 @@ export function handedOver(
     ...(more > 0 ? [`- and ${more} more`] : []),
     [...namedText(due), `Mend ${one ? "it" : "them"} and save, or ${say.end(one)}.`].join(" "),
   ];
+}
+
+/**
+ * What a close answers in place of closing, the first time, where the file still has faults the command's session left
+ * in it: they, and that a second close closes; null where there is nothing to say, and the close goes on.
+ */
+export function closeHeld(p: Paths, env: NodeJS.ProcessEnv): Said | null {
+  const lines = handedOver(p, p.name, sessionId(env["CLAUDE_CODE_SESSION_ID"]), {
+    first: "Not closed yet: ",
+    end: (one) => `run ao close "${p.name}" again, which closes it as it is, and say in your reply why ${one ? "it" : "one"} stays`,
+  });
+  return lines.length === 0 ? null : { exit: 1, text: lines.join("\n") };
 }
