@@ -19,7 +19,7 @@ it("names an empty paragraph taken out as one", async () => {
   const file = wordFile("Mill.docx", p(r("Mill rules.")) + p() + p(r("Closed on Monday.")));
   expect((await runAo(["open", file], {})).exit).toBe(0);
   const said = await receipt(file, (ls) => ls.filter((_, k) => k !== 1));
-  expect(said).toContain("body.md, was line 2: deleted an empty paragraph");
+  expect(said).toContain("body.md, was line 2: deleted an empty line");
   expect(said).not.toContain('deleted ""');
 });
 
