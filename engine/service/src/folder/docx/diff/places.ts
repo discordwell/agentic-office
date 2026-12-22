@@ -50,6 +50,8 @@ export class Places {
           this.ofAnchor.set(cell, `${g}:L${e.base.anchor}`);
       } else this.ofLine.set(lineKey(e.line.at), gap);
     }
+    // The body's last line is no entry: it holds the last section's page setup, and is a place of its own.
+    if (seq.end !== undefined) this.ofLine.set(lineKey(seq.end.at), `${g}:E`);
     // A ↳ line goes with the line it hangs on. One the parser refused holds another line of the file (parse/joined.ts),
     // which the folder a save lays out would lose: it stops the whole save.
     const order = (view.files.get(g) ?? []).map((f) => f.path);

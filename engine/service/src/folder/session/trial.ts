@@ -18,6 +18,7 @@ import type { AnchorId, CallId, DocOp, DraftRev, FileId } from "@agentic-office/
 import { hasPending, lineOf, mintedOf, resolved, type FolderPlan } from "../docx/plan/index.ts";
 import { markupIn } from "../../core/ops/text.ts";
 import { STYLES_FILE } from "../docx/diff/index.ts";
+import { END_LINE } from "../docx/parse/line.ts";
 import { coreProblem } from "./problems.ts";
 import { styleAsText } from "./unknown-style.ts";
 
@@ -119,6 +120,10 @@ export function baseLine(base: FolderBase, anchor: AnchorId | null): string | nu
   const file = b === undefined ? undefined : base.files.find((f) => f.path === b.at.file);
   return b === undefined ? null : (file?.text.split("\n")[b.at.line - 1] ?? null);
 }
+
+/** The body's last line as the base shows it, with the last section's page setup. */
+const lastLine = (base: FolderBase): string | null =>
+  base.files.flatMap((f) => f.text.split("\n")).findLast((l) => l.endsWith(END_LINE)) ?? null;
 
 export interface TrialFacts {
   readonly doc: DocSession;
@@ -223,7 +228,10 @@ function problemOf(f: Lines, reason: RefusalReason, c: number): FolderProblem {
   const review = change?.c === "format" && change.ops.every((o) => o.op === "review_revisions");
   // A ↳ line of any other kind stands under its paragraph's line, which is no line to write in its place.
   const under = wrote?.trimStart().startsWith("↳") === true;
-  const was = change?.c === "rows" && change.change === "added" ? null : baseLine(f.base, anchor);
+  const added = change?.c === "rows" && change.change === "added";
+  // The body's last line has no anchor: its set_section names the section's first block.
+  const ends = wrote?.endsWith(END_LINE) === true;
+  const was = added ? null : ends ? lastLine(f.base) : baseLine(f.base, anchor);
   const instead = review
     ? (wrote?.trim().replace(/^(↳ (?:your )?)(?:accept|reject) /u, "$1pending ") ?? null)
     : at?.file === STYLES_FILE || under

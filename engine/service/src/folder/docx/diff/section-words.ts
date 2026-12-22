@@ -1,6 +1,7 @@
 // A section's [ ] words read as a page setup, in the forms render/sections.ts writes and a few more a writer may use:
-// a paper by name or in points, centimetres, millimetres or inches, how it lies, the margins, the text columns, the
-// number its pages start from, and whether its header and its footer are its own or the section before's.
+// a paper by name or in points, centimetres, millimetres or inches, how it lies, the margins, of every side or of one
+// in a word of its own ("top 10 pt"), the text columns, the number its pages start from, and whether its header and
+// its footer are its own or the section before's.
 import { POINTS_IN } from "@agentic-office/contracts/marks";
 import type { HeadersAndFooters, PageLayout, PageSetup } from "@agentic-office/types";
 import { FIRST_PAGE, NUMBERS_FROM, PAPERS } from "../render/sections.ts";
@@ -55,20 +56,31 @@ function paperOf(word: string): Pick<SetupWords, "paper" | "orientation"> | null
   return { paper: [w, h], ...implied, ...lay };
 }
 
+const NAMED = `(?:${SIDES.join("|")})(?:\\s+and\\s+(?:${SIDES.join("|")}))*`;
+const SIDE_LAST = new RegExp(`^(.+?)\\s+(${NAMED})(?:\\s+margins?)?$`, "iu");
+const SIDE_FIRST = new RegExp(`^(${NAMED})(?:\\s+margins?)?\\s+(.+)$`, "iu");
+
+/** "10 pt top and bottom", "top and bottom 10 pt" or "top margin 10 pt": the margin of each side it names, or null. */
+function sideMargins(word: string): SetupWords["margins"] | null {
+  const last = SIDE_LAST.exec(word);
+  const first = SIDE_FIRST.exec(word);
+  const [sides, size] = last !== null ? [last[2], last[1]] : [first?.[1], first?.[2]];
+  const value = points(size ?? "");
+  if (sides === undefined || value === null) return null;
+  return Object.fromEntries(sides.toLowerCase().split(/\s+and\s+/u).map((s) => [s, value]));
+}
+
 /** "margins 72 pt", "margins 72 pt top, 54 pt right", "margins 2 cm top and bottom": each side named. */
 function marginsOf(word: string): SetupWords["margins"] | null {
   const m = /^margins?\s+(.+)$/iu.exec(word);
   if (m === null) return null;
-  const out: { -readonly [K in Side]?: number } = {};
-  for (const part of (m[1] ?? "").split(/\s*,\s*/u)) {
-    const one =
-      /^(.+?)(?:\s+((?:top|right|bottom|left)(?:\s+and\s+(?:top|right|bottom|left))*))?$/iu.exec(
-        part.trim(),
-      );
-    const value = points(one?.[1] ?? "");
-    if (value === null) return null;
-    const sides = one?.[2] === undefined ? SIDES : one[2].toLowerCase().split(/\s+and\s+/u);
-    for (const s of sides) out[s as Side] = value;
+  let out: SetupWords["margins"] = {};
+  for (const part of (m[1] ?? "").split(",").map((x) => x.trim())) {
+    const all = points(part);
+    const named =
+      all === null ? sideMargins(part) : { top: all, right: all, bottom: all, left: all };
+    if (named === null) return null;
+    out = { ...out, ...named };
   }
   return out;
 }
@@ -89,6 +101,8 @@ export function readSetupWords(meta: readonly string[]): {
   readonly wrong: string | null;
 } {
   let words: SetupWords = {};
+  // A side's margin in words of its own is that side's, before the word for every side or after it.
+  let sides: SetupWords["margins"] = {};
   for (const raw of meta) {
     const m = raw.trim();
     const link = LINKS.get(m.toLowerCase());
@@ -105,6 +119,11 @@ export function readSetupWords(meta: readonly string[]): {
       words = { ...words, numbersFrom: Number(from) };
       continue;
     }
+    const side = sideMargins(m);
+    if (side !== null) {
+      sides = { ...sides, ...side };
+      continue;
+    }
     const columns = /^(\d+) columns?$|^columns? (\d+)$/iu.exec(m);
     const paper = columns === null ? paperOf(m) : null;
     const margins = columns === null && paper === null ? marginsOf(m) : null;
@@ -113,7 +132,8 @@ export function readSetupWords(meta: readonly string[]): {
     else if (margins !== null) words = { ...words, margins: { ...words.margins, ...margins } };
     else return { words, wrong: m };
   }
-  return { words, wrong: null };
+  const margins = { ...words.margins, ...sides };
+  return { words: Object.keys(margins).length === 0 ? words : { ...words, margins }, wrong: null };
 }
 
 /** The page a new section break's words ask for, its link words aside. */

@@ -175,11 +175,13 @@ export function keepUnsaved(
       return f;
     const out: Group[] = [];
     const atEnd = unsaved.filter((p) => p.before === null).map((p) => p.group);
+    // The agent's own last line, not written, stands for the one drawn.
+    const ended = atEnd.some(isEnd);
     for (const g of groups) {
       if (isEnd(g)) out.push(...atEnd.splice(0));
       if (g.anchor !== null)
         out.push(...unsaved.filter((p) => p.before === g.anchor).map((p) => p.group));
-      if (g.anchor === null || !held.has(g.anchor)) out.push(g);
+      if (g.anchor === null ? !(ended && isEnd(g)) : !held.has(g.anchor)) out.push(g);
     }
     out.push(...atEnd);
     for (const [k, n] of keptAt(f.path, out, new Set(unsaved.map((p) => p.group)))) at.set(k, n);
