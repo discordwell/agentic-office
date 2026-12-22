@@ -9,6 +9,7 @@ import type { ClassLook, Mark } from "@agentic-office/contracts";
 import type { MarkSpan } from "@agentic-office/types";
 import { levelSize } from "../pml/index.ts";
 import { A } from "../pml/xml.ts";
+import type { Agreed } from "./agreed-look.ts";
 import { classFor, habits, stateColor, stateRun, statePara, type ClassWhere } from "./class-look.ts";
 import {
   attrOf,
@@ -36,7 +37,7 @@ export type LookSource =
       readonly free: boolean;
       readonly neighbour: Para | null;
       /** What every worded line of its level in a placeholder's body states alike (agreed-look.ts), a new line's too. */
-      readonly agreed: El | null;
+      readonly agreed: Agreed | null;
       /** The most points it stands at under the lines beside it (line-size.ts); null for no bound. */
       readonly most: number | null;
     }
@@ -131,9 +132,7 @@ function fromClass(
   const own =
     src.free && same
       ? ownLook(src.neighbour, pfx)
-      : src.agreed === null
-        ? null
-        : { pPr: null, rPr: src.agreed };
+      : src.agreed;
   const look = own === null ? habits(cls) : unstated(habits(cls), own);
   const lang = langOf(src.neighbour);
   const from = own?.rPr ?? newEl(`${pfx}rPr`);

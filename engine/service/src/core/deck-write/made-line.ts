@@ -5,7 +5,7 @@ import type { AnchorId, NewParagraph, OpId } from "@agentic-office/types";
 import { markupIn } from "../ops/text.ts";
 import { effectivePara } from "../pml/index.ts";
 import { carryRelationships } from "../deck-refs/run-rels.ts";
-import { agreedLook } from "./agreed-look.ts";
+import { agreedOf } from "./agreed-look.ts";
 import type { Slot } from "./body.ts";
 import { bulletIndents, bulletOn, numberedFrom } from "./bullet-off.ts";
 import { classFor, whereOf } from "./class-look.ts";
@@ -14,7 +14,7 @@ import { linkedNew, PartLinks } from "./links.ts";
 import { written } from "./marks.ts";
 import { newParagraph, type LookSource } from "./newpara.ts";
 import { cutStart, withoutNumber, type Words } from "./numbering.ts";
-import { levelOf, onRuns, readPara, writePara, type Item, type Para } from "./para.ts";
+import { levelOf, readPara, writePara, type Para } from "./para.ts";
 import { wrongUnit } from "./target.ts";
 import { no, ok, unitAt, type BodyLoc, type Resolved } from "./units.ts";
 import type { DeckWork } from "./work.ts";
@@ -47,11 +47,9 @@ function likeOf(w: DeckWork, anchor: AnchorId): Resolved<{ para: Para; part: Bod
   return ok({ para: readPara(w.plan.tokens(loc.part), model.src.token), part: loc.part });
 }
 
-/** The runs and atoms of the body's paragraphs at `level`, each run with its paragraph's look on it. */
-const itemsAt = (w: DeckWork, loc: BodyLoc, level: number): Item[] =>
-  w.body(loc).slots.flatMap((s) =>
-    s.gone !== null || levelOf(s.para) !== level ? [] : onRuns(s.para).items,
-  );
+/** The body's paragraphs at `level`. */
+const linesAt = (w: DeckWork, loc: BodyLoc, level: number): Para[] =>
+  w.body(loc).slots.flatMap((s) => (s.gone !== null || levelOf(s.para) !== level ? [] : [s.para]));
 
 /** The lines on each side of a new line's place, the nearest first. */
 export interface Sides {
@@ -112,7 +110,7 @@ export function madeSlot(
         where: whereOf(loc),
         free,
         neighbour,
-        agreed: free ? null : agreedLook(itemsAt(w, loc, level)),
+        agreed: free ? null : agreedOf(linesAt(w, loc, level)),
         most: mostSize(w, loc, level, sides.above, sides.below),
       }
     : { kind: "copy", para: neighbour };
