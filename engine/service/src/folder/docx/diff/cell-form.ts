@@ -9,7 +9,8 @@ import type { CellForm } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp, SetList } from "@agentic-office/types";
 import type { BaseView } from "./base.ts";
 import { tagOf } from "./block.ts";
-import { followsOn, kindOfLabel, sameForm, typedForm, type ListKind } from "./lists.ts";
+import { kindStyle } from "./kind-style.ts";
+import { followsOn, kindOfLabel, typedForm, type ListKind } from "./lists.ts";
 import { readLook } from "./looks.ts";
 import { ownLookFields } from "./own-look.ts";
 
@@ -253,23 +254,6 @@ function copiedOps(view: BaseView, from: AnchorId, p: NewPart): DocOp[] {
       ? [{ op: "set_list", anchor: self, like: from, level: b.list?.level ?? 0 }]
       : [];
   return [...style, ...list, ...lookOps(view, from, self)];
-}
-
-/**
- * The style most of the document's items of a kind have: what a new list of that kind looks like. One that numbers its
- * paragraphs itself in another form than the new list's, `typed`, as a contract's "Clause 1:", is no look of a list.
- */
-function kindStyle(view: BaseView, kind: ListKind, typed: string): string | undefined {
-  const count = new Map<string, number>();
-  for (const { block } of view.base.blocks.values()) {
-    if (block.kind !== "list_item") continue;
-    const label = block.list?.label ?? null;
-    if (kindOfLabel(label) !== kind) continue;
-    const styled = view.base.styleListed?.has(block.anchor) === true;
-    if (kind === "number" && styled && !sameForm(typed, label)) continue;
-    count.set(block.style, (count.get(block.style) ?? 0) + 1);
-  }
-  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 
 /**

@@ -145,6 +145,32 @@ export const formAt = (
   ilvl: number,
 ): string | null => formOf(levelAt(numbering, sheet, numId, ilvl), ilvl);
 
+/** Word's own list styles, List Bullet and List Number 2: one is a list's look, however its count runs on. */
+const LIST_STYLE = /^list /iu;
+
+/** An item its paragraph style alone numbers: the style's name, and whether it numbers in the new list's form. */
+export interface StyledItem {
+  readonly style: string;
+  readonly same: boolean;
+}
+
+/**
+ * The styles that number the clauses of a text and are no look of a new list, from each line of a story with words, an
+ * item its style alone numbers or null: those that number in another form than the new list's, as "Clause 1:", or whose
+ * count runs on across other lines, as a contract's does.
+ */
+export function clauseStyles(lines: Iterable<StyledItem | null>): ReadonlySet<string> {
+  const [seen, clauses] = [new Set<string>(), new Set<string>()];
+  let last: string | null = null;
+  for (const item of lines) {
+    const style = item === null || LIST_STYLE.test(item.style) ? null : item.style;
+    if (style !== null && (item?.same === false || (style !== last && seen.has(style)))) clauses.add(style);
+    if (style !== null) seen.add(style);
+    last = style;
+  }
+  return clauses;
+}
+
 /** The form a new numbered list's level takes: the typed number's, else 1.'s, as Word's Numbering button gives it. */
 export const numberedForm = (typed?: TypedNumbers): string =>
   typed === undefined ? "decimal %." : `${typed.fmt} ${typed.text}`;

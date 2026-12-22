@@ -164,6 +164,13 @@ export const followsOn = (prev: string | null, next: string): boolean =>
     readings(prev).some((p) => p.form === n.form && p.value + 1 === n.value),
   );
 
+/** Whether "3." goes on after a clause's own number, "Clause 2:", which no list a line can type is numbered as. */
+export function carriesOn(prev: string | null, next: string): boolean {
+  if (prev === null || typedNumbers(prev) !== null) return false;
+  const [last, own] = [/^[^0-9]+([0-9]+)[^0-9\p{L}]*$/u.exec(prev)?.[1], /^([0-9]+)\.$/u.exec(next)?.[1]];
+  return last !== undefined && own !== undefined && Number(last) + 1 === Number(own);
+}
+
 /** An item line's level and label: the one typed on it when it is read (`typed`), else the one it shows. */
 interface Mark {
   readonly level: number;

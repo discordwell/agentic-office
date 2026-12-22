@@ -11,7 +11,7 @@ import {
 } from "../styles/index.ts";
 import type { Definition } from "../styles/define.ts";
 import { builtinShown, builtinStyle, builtinXml } from "../styles/builtins.ts";
-import { formAt, kindAt, type ListKind } from "../styles/lists.ts";
+import { clauseStyles, formAt, kindAt, type ListKind, type StyledItem } from "../styles/lists.ts";
 import type { WPara } from "../wml/index.ts";
 import type { Context, Target } from "./targets.ts";
 
@@ -42,10 +42,9 @@ function listParagraph(sheet: StyleSheet): ItemStyle | null {
 const numbersItself = (sheet: StyleSheet, id: string): boolean =>
   (styleNumbering(sheet, id)?.numId ?? null) !== null;
 
-/** Whether a style is one of lists, whichever their kind: List Paragraph, or one no heading's that numbers itself. */
-const ofLists = (sheet: StyleSheet, id: string): boolean =>
-  headingLevel(sheet, id, null) === null &&
-  (paragraphStyleName(sheet, id) === "List Paragraph" || numbersItself(sheet, id));
+/** Whether a style is a list's of one kind, as List Bullet is: one that numbers itself, and no heading's. */
+const ofOneKind = (sheet: StyleSheet, id: string): boolean =>
+  headingLevel(sheet, id, null) === null && numbersItself(sheet, id);
 
 /** Whether a paragraph is an item of a list of the other kind than `kind`, which it leaves for one of `kind`. */
 export function turnedFrom(c: Context, t: Target, kind: ListKind | null): boolean {
@@ -63,9 +62,12 @@ export interface Joins {
   readonly turned: boolean;
 }
 
-/** Whether a style gives way to a list's: the default one, any on a `fresh` line, one of lists on a `turned` item. */
+/**
+ * Whether a style gives way to a list's: any on a `fresh` line; of a `turned` item only one of the other kind's lists,
+ * as List Bullet, since its line shows its style and asks for no other; else the default one.
+ */
 const givesWay = (sheet: StyleSheet, id: string | null, how: Joins): boolean =>
-  id === sheet.defaultParagraph || how.fresh || (how.turned && id !== null && ofLists(sheet, id));
+  how.fresh || (how.turned ? id !== null && ofOneKind(sheet, id) : id === sheet.defaultParagraph);
 
 /**
  * The style a Normal paragraph takes as it becomes a list item, as Word's bullet and numbering buttons give it: List
@@ -97,14 +99,31 @@ export function joinStyle(
   return { id: to, shown: paragraphStyleName(sheet, to) };
 }
 
+/** The names of the styles that number the clauses of a paragraph's story, and look as no list numbered in `form`. */
+function clausesOf(c: Context, t: Target, form: string | undefined): ReadonlySet<string> {
+  const { sheet, numbering } = c.wdoc;
+  return clauseStyles(
+    t.story.story.blocks.flatMap((b): (StyledItem | null)[] => {
+      if (b.source.k !== "p" || b.body.k !== "text") return [null];
+      const list = b.body.list;
+      if (list !== null && (b.source.para.numPr?.numId ?? null) === null) {
+        const same = form === undefined || formAt(numbering, sheet, list.listId, list.level) === form;
+        return [{ style: paragraphStyleName(sheet, b.source.para.styleId), same }];
+      }
+      return b.body.text.trim() === "" ? [] : [null];
+    }),
+  );
+}
+
 /**
  * The style most of the story's list items of `kind` have (any kind for null), with `form` only those numbered in that
- * form (lists.ts formAt), by id; undefined with none. A numbered heading is no item.
+ * form (lists.ts formAt), by id; undefined with none. A numbered heading is no item, nor one of `clauses`.
  */
 function itemsStyle(
   c: Context,
   t: Target,
   kind: ListKind | null,
+  clauses: ReadonlySet<string>,
   form?: string,
 ): string | undefined {
   const { sheet, numbering } = c.wdoc;
@@ -115,7 +134,7 @@ function itemsStyle(
     if (kind !== null && kindAt(numbering, sheet, list.listId, list.level) !== kind) continue;
     if (form !== undefined && formAt(numbering, sheet, list.listId, list.level) !== form) continue;
     const id = b.source.para.styleId ?? sheet.defaultParagraph ?? "";
-    if (headingLevel(sheet, id, null) !== null) continue;
+    if (headingLevel(sheet, id, null) !== null || clauses.has(paragraphStyleName(sheet, id))) continue;
     count.set(id, (count.get(id) ?? 0) + 1);
   }
   let best: [string, number] | undefined;
@@ -147,6 +166,7 @@ function listedStyle(
   id: string,
   kind: ListKind,
   fresh: boolean,
+  clauses: ReadonlySet<string>,
 ): ItemStyle | null {
   const sheet = c.wdoc.sheet;
   const plain = sheet.defaultParagraph ?? "";
@@ -155,7 +175,7 @@ function listedStyle(
   const listed = findStyle(sheet, kind === "bullet" ? "List Bullet" : "List Number", "paragraph");
   if (listed.ok) return { id: listed.style.id, shown: paragraphStyleName(sheet, listed.style.id) };
   if (turned) return null;
-  if (itemsStyle(c, t, null) === plain) return { id: plain, shown: paragraphStyleName(sheet, plain) };
+  if (itemsStyle(c, t, null, clauses) === plain) return { id: plain, shown: paragraphStyleName(sheet, plain) };
   const word = listParagraph(sheet);
   const body = id !== plain && !plainLines(c, t);
   return body && word?.define !== undefined ? null : word;
@@ -164,8 +184,9 @@ function listedStyle(
 /**
  * The style a paragraph takes as it starts a new list: the look of the document's own lists of its kind, those
  * numbered in its `form` first (a list typed 1. looks as the document's 1. list, not as its R1 list), so the items it
- * has keep theirs (no style where theirs have none); with none of its kind, that of the items of `like`, the list of
- * the file the document was made like (list-beside.ts likeList), else the one its list styles give it (listedStyle).
+ * has keep theirs (no style where theirs have none), and never the look of its clauses (clauseStyles); with none of its
+ * kind, that of the items of `like`, the list of the file the document was made like (list-beside.ts likeList), else
+ * the one its list styles give it (listedStyle).
  * A style that does not give way (givesWay) stays, and the default is taken only by a `fresh` line.
  */
 export function newItemStyle(
@@ -181,14 +202,15 @@ export function newItemStyle(
   const plain = sheet.defaultParagraph ?? "";
   const id = p.styleId ?? plain;
   if (!givesWay(sheet, id, { fresh, turned: turnedFrom(c, t, kind) })) return null;
+  const clauses = clausesOf(c, t, form);
   const own =
-    (form === undefined ? undefined : itemsStyle(c, t, kind, form)) ??
-    itemsStyle(c, t, kind) ??
+    (form === undefined ? undefined : itemsStyle(c, t, kind, clauses, form)) ??
+    itemsStyle(c, t, kind, clauses) ??
     (like === null ? undefined : (like.style ?? plain));
   const word = listParagraph(sheet);
   const style =
     own === undefined
-      ? listedStyle(c, t, id, kind, fresh)
+      ? listedStyle(c, t, id, kind, fresh, clauses)
       : own === word?.id
         ? word
         : { id: own, shown: paragraphStyleName(sheet, own) };

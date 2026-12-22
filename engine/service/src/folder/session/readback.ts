@@ -27,7 +27,6 @@ import {
 import { tokensMatchText } from "@agentic-office/contracts/marks";
 import { END_LINE } from "../docx/parse/line.ts";
 import { markerDefaults } from "../docx/render/body.ts";
-import { clauseNumber } from "../../core/styles/typed-numbers.ts";
 import type { DecidedText } from "./decided.ts";
 import { asTurned, keptMarks, linkDiffers, type StyleMarks } from "./kept-marks.ts";
 import { coreFault, problem } from "./problems.ts";
@@ -40,7 +39,9 @@ import {
   labelShown,
   noteHeaderGone,
   noteTaken,
+  numberDiffers,
   tagRead,
+  turnedFree,
   unplaced,
   untagged,
   type TypedLabels,
@@ -206,7 +207,8 @@ function differs(
   if (wrote.kind !== "block" || now.kind !== "block") return null;
   // Own look words are the format's to check, on either side (looks.ts). A new line takes the look of the block it
   // copies, hand-set formatting too.
-  const own = asTurned(readLook(wrote.meta, false).meta, style.marks);
+  const asked = style.now === style.was ? wrote.meta : turnedFree(wrote, now, was);
+  const own = asTurned(readLook(asked, false).meta, style.marks);
   const shown = asTurned(readLook(now.meta, false).meta, style.marks);
   const copied = wrote.anchor === "new" && factsIn(own) === "";
   const seen = { ...now, meta: copied ? shown.filter((m) => !FACTS.has(m)) : shown };
@@ -267,28 +269,6 @@ export interface ReadBack {
   readonly lettered?: ReadonlyMap<string, unknown>;
   /** Gets the label each saved line shows whose own the save took off its words (read-lines.ts labelShown). */
   readonly typed?: TypedLabels;
-}
-
-/**
- * A clause number typed on a line an outline numbered that the saved file numbers otherwise, as a list's level whose
- * form the document keeps, or a new heading's number the save gives: the line, with the number to write.
- */
-function numberDiffers(
-  a: Shown,
-  r: Shown,
-  numbers: ReadonlyMap<string, string> | undefined,
-): FolderProblem | null {
-  const typed = numbers?.get(`${a.at.file}:${a.at.line}`);
-  if (typed === undefined || r.kind !== "block" || r.label === null) return null;
-  const [t, s] = [clauseNumber(typed), clauseNumber(r.label)];
-  if (t !== null && s !== null && t.prefix === s.prefix && t.parts.join() === s.parts.join())
-    return null;
-  return problem(
-    "not_expressible",
-    a.at,
-    `${typed} would read ⟨${r.label}⟩ once saved, as the list it joins numbers it there: write ${r.label} in its place.`,
-    { wrote: lineText(a) },
-  );
 }
 
 /**

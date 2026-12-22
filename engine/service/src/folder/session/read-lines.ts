@@ -1,16 +1,24 @@
 // Pieces of the read-back's compares (readback.ts), apart for the file's size: a tag that reads otherwise once saved,
 // named with both readings; the style a new line's [like {anchor}] gives it; a ⟦table⟧ line against the rendering's;
 // where a fault is told and which anchor each line must have; the look words a new line took and did not write; a
-// number typed on a line that its saved line shows all the same.
+// number typed on a line that its saved line shows all the same, or shows otherwise; a turned item's own tag.
 import type { InlineToken, RunLook } from "@agentic-office/contracts";
-import type { FolderBase, FolderLine, FolderNote, LineAt } from "@agentic-office/contracts/folder";
+import type {
+  FolderBase,
+  FolderLine,
+  FolderNote,
+  FolderProblem,
+  LineAt,
+} from "@agentic-office/contracts/folder";
 import { faceWord, shownWord } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
 import {
   FACTS,
   headerAsked,
   keyOf,
+  kindOfLabel,
   LIKE,
+  lineText,
   readLook,
   tableTag,
   tagOf,
@@ -19,6 +27,8 @@ import {
 import { HEADER_FOOTER_FILE } from "../docx/parse/file.ts";
 import { SECTION_LINE } from "../docx/parse/line.ts";
 import { TABLE_LOOK } from "../docx/parse/table-words.ts";
+import { clauseNumber } from "../../core/styles/typed-numbers.ts";
+import { problem } from "./problems.ts";
 
 type Fixed = Extract<FolderLine, { kind: "fixed" }>;
 type Shown = Exclude<FolderLine, { kind: "attach" }>;
@@ -211,4 +221,42 @@ export interface TypedLabels {
 export function labelShown(wrote: Shown, now: Shown, typed: TypedLabels | undefined): void {
   const at = `${wrote.at.file}:${wrote.at.line}`;
   if (now.kind === "block" && typed?.labels.has(at) === true) typed.now.set(at, now.label);
+}
+
+/**
+ * What a line's [ ] says, without a tag the agent left as the file had it where the save turned the line's item to a
+ * list of the other kind and gave it that list's style: List Number for List Bullet (core/ops/item-style.ts).
+ */
+export function turnedFree(
+  wrote: Extract<Shown, { kind: "block" }>,
+  now: Extract<Shown, { kind: "block" }>,
+  was: Shown | undefined,
+): readonly string[] {
+  if (was?.kind !== "block") return wrote.meta;
+  const [before, after] = [kindOfLabel(was.label), kindOfLabel(now.label)];
+  const tag = tagOf(wrote.meta);
+  const turned = before !== null && after !== null && before !== after;
+  return turned && tag === tagOf(was.meta) ? wrote.meta.filter((m) => m !== tag) : wrote.meta;
+}
+
+/**
+ * A clause number typed on a line an outline numbered that the saved file numbers otherwise, as a list's level whose
+ * form the document keeps, or a new heading's number the save gives: the line, with the number to write.
+ */
+export function numberDiffers(
+  a: Shown,
+  r: Shown,
+  numbers: ReadonlyMap<string, string> | undefined,
+): FolderProblem | null {
+  const typed = numbers?.get(`${a.at.file}:${a.at.line}`);
+  if (typed === undefined || r.kind !== "block" || r.label === null) return null;
+  const [t, s] = [clauseNumber(typed), clauseNumber(r.label)];
+  if (t !== null && s !== null && t.prefix === s.prefix && t.parts.join() === s.parts.join())
+    return null;
+  return problem(
+    "not_expressible",
+    a.at,
+    `${typed} would read ⟨${r.label}⟩ once saved, as the list it joins numbers it there: write ${r.label} in its place.`,
+    { wrote: lineText(a) },
+  );
 }

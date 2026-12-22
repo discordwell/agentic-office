@@ -11,7 +11,7 @@ import type { AnchorId, NewBlock } from "@agentic-office/types";
 import { FACTS, tagOf, type ListFields } from "./block.ts";
 import { LIKE } from "./faces.ts";
 import type { BlockParts } from "./line.ts";
-import { followsOn, kindOfLabel, sameForm, type ListKind } from "./lists.ts";
+import { carriesOn, followsOn, kindOfLabel, sameForm, type ListKind } from "./lists.ts";
 import type { Entry } from "./seq.ts";
 import { tableTag } from "./table-tag.ts";
 import { TABLE_LOOK } from "../parse/table-words.ts";
@@ -244,8 +244,8 @@ function viaFirst(seq: readonly Entry[], first: number, index: number, moved: bo
 /**
  * The list a line typed with a number joins: that of the nearest item of its level and form above it, in its run of
  * item lines (deeper ones passed over) or, away from it, one the document has, where the typed number goes on from
- * that item's (3. after 2., b) after a)), as that list numbers it there; else a list it starts at its number. null
- * where neither its run nor the body above holds such an item, nor its run an item of its level.
+ * that item's (3. after 2. or, right under it, Clause 2:), as that list numbers it there; else a list it starts at its
+ * number. null where neither its run nor the body above holds such an item, nor its run an item of its level.
  */
 function typedPlan(
   seq: readonly Entry[],
@@ -255,11 +255,14 @@ function typedPlan(
   moved: boolean,
 ): ListPlan | null {
   const above = itemAbove(seq, index, level);
+  const typed = seq[index]?.typed ?? numbers;
+  if (above !== null && carriesOn(numberOf(seq[above], moved), typed))
+    return joined(seq, above, level, moved);
   const near =
     above !== null && sameForm(numbers, numberOf(seq[above], moved))
       ? above
       : formAbove(seq, index, level, numbers, moved);
-  if (near !== null && followsOn(numberOf(seq[near], moved), seq[index]?.typed ?? numbers))
+  if (near !== null && followsOn(numberOf(seq[near], moved), typed))
     return joined(seq, near, level, moved);
   return above === null ? null : { start: "number", numbers };
 }
