@@ -15,6 +15,7 @@ import {
   type Tokens,
 } from "../formula/index.ts";
 import { formatCode, type CellModel, type FormulaInfo, type WorkbookModel } from "../sml/index.ts";
+import { listAsOne } from "../sheet-ops/list-as-one.ts";
 import { sheetNamesOf } from "./affected.ts";
 import { lookupWorkedOut, rangeFromIf, type Wide } from "./array-args.ts";
 import { chooses, cutsOf, placed, writtenOver, type Cut, type FormCut } from "./branches.ts";
@@ -327,10 +328,15 @@ function riskyOf(f: FormulaInfo, model: WorkbookModel): FormulaFacts["risky"] {
   return null;
 }
 
+const AS_ONE =
+  "a range stands where a plain formula takes one value, so Excel reads one cell of it or gives #VALUE!: written in braces, as {=SUM(LEN(A2:A9))}, a save enters it as an array formula, which takes the range whole";
+/** The engine works such a formula out over the whole range, but inside SUMPRODUCT, of which it tells itself. */
+const takesOne = (c: CellModel, f: FormulaInfo): boolean => !f.functions.includes("SUMPRODUCT") && listAsOne({ ...c, formula: f }) !== null;
+
 /** What in a formula of the sheet leaves it for Excel, by its text and the book's settings. */
 function leftBy(f: FormulaInfo, c: CellModel, book: BookFacts): Pick<FormulaFacts, "external" | "lacks" | "risky"> {
   const external = isExternal(f, c, book);
-  const lacks = external ? null : lacksOf(f, book.model);
+  const lacks = external ? null : (lacksOf(f, book.model) ?? (takesOne(c, f) ? AS_ONE : null));
   const risky = external || lacks !== null ? null : riskyOf(f, book.model);
   return { external, lacks: external || risky !== null ? lacks : (lacks ?? noTable(f, book.model)), risky };
 }

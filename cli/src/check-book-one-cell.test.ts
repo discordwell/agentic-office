@@ -37,3 +37,9 @@ it("says nothing of a function that takes the range whole, nor of an array formu
   const plain = ["SUMPRODUCT(B2:B5*C2:C5)", "SUM(IF(B2>9,B2:B5,C2:C5))", 'LOOKUP(2,1/(A2:A5="Sprat"),B2:B5)', 'MATCH(1,INDEX((A2:A5="Sprat")*(B2:B5=3),0),0)', 'SUM(SUMIF(A2:A5,{"Sprat","Ling"},B2:B5))'];
   expect(await said(book(whole("E3", "SUM(B2:B5*C2:C5)", 640), ...plain.map((f) => ({ f, v: 1 }))))).toEqual([]);
 });
+
+it("stores no value of the whole range for one, which Excel does not show", async () => {
+  const now = book({ f: "SUM(B2:B5*C2:C5)" }, { f: "SUM(B2:B5)" }, { f: "SUM(LEN(A2:A5))" }, { f: "SUM(B2:B5*C2:C5)", store: { kind: "array", ref: "B10", dynamic: false } });
+  const { text } = await runAo(["check", now, "--values"], { PATH: "" });
+  expect(text).toMatch(/^Stored the values of 2 formulas: .*B8 "" → 31\b.*B10 "" → 651\b/u);
+});
