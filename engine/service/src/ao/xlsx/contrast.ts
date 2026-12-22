@@ -7,6 +7,7 @@ import type { CellModel, SheetModel, TableModel, WorkbookModel } from "../../cor
 import type { FormatTargetInput } from "@agentic-office/contracts";
 import { formatA1, parseA1 } from "@agentic-office/types";
 import type { SheetEdit } from "./edits.ts";
+import { shownText } from "./text.ts";
 
 /** WCAG 2's least contrast for text of normal size. */
 const READS = 4.5;
@@ -51,7 +52,8 @@ const inks = (t: FormatTargetInput): boolean =>
 /**
  * The cells the save gave the ink they show text in: each look line's range that sets it, and each new table's header
  * row. A width, bold or a number format leaves the ink as it was, and a faint one is no fault of the save; nor is one
- * a cell takes from the sheet's own cells, as a new row's from the row above or a state's from a row that says it.
+ * a cell takes from the sheet's own cells, as a new row's from the row above or a state's from a row that says it, a
+ * line of format.md that types that state's look too (hadLook).
  */
 function styledCells(
   before: WorkbookModel,
@@ -116,14 +118,32 @@ export function faintAmong(after: WorkbookModel, sheet: SheetModel, cells: reado
   return [...groups.values()].map((g) => ({ ...g, sheet, ratio: contrast(g.font, g.fill) }));
 }
 
-/** The cells the save styled that Excel draws in a font and fill under `least` to 1. */
-export const faintStyled = (
+/** Whether the sheet drew a cell of these words in this font and fill before the save: a state's look, typed again. */
+function hadLook(before: WorkbookModel, { sheet, font, fill }: Faint, words: string): boolean {
+  const was = before.sheets.find((s) => s.key === sheet.key);
+  return (was?.cells.rowNumbers() ?? []).some((row) =>
+    was?.cells.row(row).some((c) => {
+      if (shownText(c, before) !== words) return false;
+      const d = drawn(before, was, c);
+      return d?.font === font && d.fill === fill;
+    }),
+  );
+}
+
+/** The cells the save styled that Excel draws in a font and fill under `least` to 1, but in a look their words had. */
+export function faintStyled(
   before: WorkbookModel,
   after: WorkbookModel,
   edits: readonly SheetEdit[],
   least: number = READS,
-): Faint[] =>
-  [...styledCells(before, after, edits)].flatMap(([sheet, cells]) => faintAmong(after, sheet, cells, least));
+): Faint[] {
+  const faint = [...styledCells(before, after, edits)].flatMap(([sheet, cells]) => faintAmong(after, sheet, cells, least));
+  return faint.flatMap((f): Faint[] => {
+    const words = Map.groupBy(f.cells, (c) => shownText(c, after));
+    const cells = [...words].flatMap(([text, those]) => (hadLook(before, f, text) ? [] : those));
+    return cells.length === 0 ? [] : [{ ...f, cells }];
+  });
+}
 
 /** The box around cells, "Sheet1!B2:D2". */
 export function boxAt(sheet: SheetModel, cells: readonly CellModel[]): string {

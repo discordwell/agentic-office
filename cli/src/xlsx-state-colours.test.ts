@@ -152,6 +152,14 @@ describe("a sheet's list whose colours go with its states", () => {
     );
     expect([states(file)[1], states(file)[5]]).toEqual(["Gutter Red C0392B bold white", "Paint Amber F6B26B"]);
   });
+
+  it("a state's own look typed on a cell is no fault of the save, and as faint a look of another state is", async () => {
+    const faint = "too faint to read";
+    const typed = async (look: string): Promise<string> =>
+      saved(bookFile("Jobs.xlsx", [jobs()]), (t) => t.replace("Gutter | Amber", "Gutter | Green"), (t) => `${t.trimEnd()}\nB3: ${look}\n`);
+    expect(await typed("color FFFFFF · fill 6AA84F")).not.toContain(faint);
+    expect(await typed("color FFFFFF · fill F6B26B")).toContain(faint);
+  });
 });
 
 describe("a sheet's list whose colours go with no words", () => {
