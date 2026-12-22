@@ -365,7 +365,7 @@ describe("a slide's look and order", () => {
     }).toEqual({ exit: 0, hidden: true, layout: true, section: true });
   });
 
-  it("writes a new layout with a title line on a slide that has no title, and the title on the next save", async () => {
+  it("writes a new layout with a title line on a slide that has no title, and the title, in one save", async () => {
     const file = deck("q-deck-add-from-data");
     await ao("open", file);
     edit(slidePath(file, 8), /^\{[a-z0-9]+\} title [^\n]*\n/mu, "");
@@ -373,18 +373,16 @@ describe("a slide's look and order", () => {
     edit(slidePath(file, 8), 'layout "Title and Content"', 'layout "Two Content"');
     edit(slidePath(file, 8), /^(\{[a-z0-9]+\}) content /mu, "title: A fresh title\n$1 left ");
     const relaid = await ao("save", file);
-    const filled = await ao("save", file);
     const after = await reread(file, 8);
     expect({
       cut: cut.exit,
-      relaid: relaid.text.includes("save again and this line fills it"),
-      filled: filled.exit,
+      relaid: relaid.exit,
       layout: after.includes('layout "Two Content"'),
       title:
         /^\{[a-z0-9]+\} title [^\n]*(?:A fresh title|\n {2}\{[a-z0-9]+\} A fresh title)$/mu.test(
           after,
         ),
-    }).toEqual({ cut: 0, relaid: true, filled: 0, layout: true, title: true });
+    }).toEqual({ cut: 0, relaid: 0, layout: true, title: true });
   });
 
   it("moves a piece's paragraphs into another and deletes the piece in one save", async () => {
