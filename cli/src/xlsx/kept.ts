@@ -25,7 +25,7 @@ import type { Paths } from "@agentic-office/host/state";
 import { nowText } from "./folder.ts";
 import { keptCharts } from "./kept-charts.ts";
 import { keptLooks } from "./kept-looks.ts";
-import type { WorkbookLayout } from "./layout.ts";
+import { sheetPath, type WorkbookLayout } from "./layout.ts";
 import type { Sent } from "./send.ts";
 
 const keyOf = (p: Parsed): string | null =>
@@ -90,45 +90,56 @@ export function keptLines(
     if (!newLine(r.edit) && r.edit.from.gone !== true)
       for (const l of r.edit.from.lines) note(r.edit.from.file, l);
   const out = whole;
-  const waits = problems.flatMap((x) => (x.waits === true ? [x.file] : []));
+  const named = nowNamed(before.model, after.model);
+  const sheets = sheetFilesNow(before, after);
+  const waits = problems.flatMap((x) => (x.waits === true ? [sheets(x.file).path] : []));
   for (const path of changed) {
-    const text = waits.includes(path) ? nowText(p, path) : null;
-    if (text !== null) out.set(path, text);
+    const held = sheets(path).path;
+    const text = waits.includes(held) ? nowText(p, path) : null;
+    if (text !== null) out.set(held, text);
   }
   const charts = lines.get("charts.md");
   const [fresh, now] = [after.files.get("charts.md")?.text, nowText(p, "charts.md")];
   if (!out.has("charts.md") && charts !== undefined && fresh !== undefined && now !== null)
-    out.set("charts.md", keptCharts(fresh, now, charts));
+    out.set("charts.md", keptCharts(fresh, now, charts, named));
   const looks = lines.get("format.md");
   const [laidLooks, nowLooks] = [after.files.get("format.md")?.text, nowText(p, "format.md")];
   if (!out.has("format.md") && looks !== undefined && laidLooks !== undefined && nowLooks !== null) {
-    const now = nowNamed(before.model, after.model);
-    const named = (s: string): string | null => (moves(sent, s).length > 0 ? null : now(s));
-    const text = keptLooks(laidLooks, nowLooks, looks, named);
+    const unmoved = (s: string): string | null => (moves(sent, s).length > 0 ? null : named(s));
+    const text = keptLooks(laidLooks, nowLooks, looks, unmoved);
     if (text !== laidLooks) out.set("format.md", text);
   }
   for (const path of changed) {
-    if (out.has(path)) continue;
+    const held = sheets(path);
+    if (out.has(held.path)) continue;
     const keep = lines.get(path);
-    const fresh = after.files.get(path)?.text;
+    const fresh = after.files.get(held.path)?.text;
     const now = nowText(p, path);
-    const laid = after.sheets.get(path);
+    const laid = after.sheets.get(held.path);
     if (keep === undefined || fresh === undefined || now === null || laid === undefined) continue;
     // A sheet the save made has no layout before it: its lines name its cells as the save laid them out.
-    const was = before.sheets.get(path) ?? laid;
+    const was = held.was ?? laid;
     const agent = agentLines(now, keep, was, moves(sent, was.name));
-    if (agent.size > 0) out.set(path, placedLines(fresh, agent, was, laid));
+    if (agent.size > 0) out.set(held.path, placedLines(fresh, agent, was, laid));
   }
-  const names = [...before.sheets].flatMap(([path, s]) => (waits.includes(path) ? [s.name] : []));
+  const names = [...before.sheets].flatMap(([path, s]) => (waits.includes(sheets(path).path) ? [s.name] : []));
   for (const path of names.length === 0 ? [] : ["format.md", "charts.md"]) {
     const [laid, now] = [out.get(path) ?? after.files.get(path)?.text, nowText(p, path)];
-    if (changed.includes(path) && laid !== undefined && now !== null) out.set(path, keptSections(laid, now, names));
+    if (changed.includes(path) && laid !== undefined && now !== null) out.set(path, keptSections(laid, now, names, named));
   }
   return out;
 }
 
-/** A file laid out anew with the agent's lines under the headings of `sheets` in place of the fresh ones. */
-function keptSections(laid: string, now: string, sheets: readonly string[]): string {
+/**
+ * A file laid out anew with the agent's lines under the headings of `sheets` in place of the fresh ones; `named` gives
+ * each sheet's name now, by which the agent may have headed its lines too.
+ */
+function keptSections(
+  laid: string,
+  now: string,
+  sheets: readonly string[],
+  named: (sheet: string) => string,
+): string {
   const out = laid.replace(/\n$/u, "").split("\n");
   const mine = now.replace(/\n$/u, "").split("\n");
   const under = (lines: readonly string[], sheet: string): readonly [number, number] => {
@@ -138,10 +149,25 @@ function keptSections(laid: string, now: string, sheets: readonly string[]): str
     return [head, next < 0 ? lines.length : next];
   };
   for (const s of sheets) {
-    const [from, to] = under(out, s);
-    out.splice(from, to - from, ...mine.slice(...under(mine, s)));
+    const [from, to] = under(out, named(s));
+    const [head, ...lines] = mine.slice(...under(mine, mine.includes(`## ${s}`) ? s : named(s)));
+    out.splice(from, to - from, ...(head === undefined ? [] : [`## ${named(s)}`, ...lines]));
   }
   return `${out.join("\n")}\n`;
+}
+
+/**
+ * Where the folder holds a sheet's file now, and the sheet's layout before the save, by the path the agent wrote it at:
+ * a sheet the save renamed has its file under its new name, and the agent may have written its lines there or under
+ * the old one.
+ */
+function sheetFilesNow(
+  before: WorkbookLayout,
+  after: WorkbookLayout,
+): (path: string) => { readonly path: string; readonly was: SheetLayout | undefined } {
+  const named = nowNamed(before.model, after.model);
+  const now = [...before.sheets].map(([path, was]) => ({ old: path, path: sheetPath(named(was.name)), was }));
+  return (path) => now.find((s) => s.old === path) ?? now.find((s) => s.path === path) ?? { path, was: undefined };
 }
 
 /** The inserts and deletes the save made on a sheet. */

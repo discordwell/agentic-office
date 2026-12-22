@@ -21,6 +21,7 @@ import {
   type SheetEdit,
 } from "@agentic-office/service/ao/xlsx";
 import { columnLetters, formatA1, parseA1, type Area, type FileId, type SheetKey } from "@agentic-office/types";
+import { afterRenames } from "./after-renames.ts";
 import type { SheetTurn } from "./engine.ts";
 import { ALWAYS, ruleCalls, type Sent } from "./send.ts";
 import { sendWhole } from "./whole.ts";
@@ -227,10 +228,11 @@ async function lateOnes(
 export async function sendAgain(
   t: SheetTurn,
   file: FileId,
-  model: WorkbookModel,
-  edits: readonly SheetEdit[],
-  sent: Sent,
+  laidOut: WorkbookModel,
+  asked: readonly SheetEdit[],
+  first: Sent,
 ): Promise<Sent> {
+  const { model, edits, sent, given } = afterRenames(laidOut, asked, first);
   const again = writtenAgain(
     model,
     sent.applied.flatMap((a) => a.edits),
@@ -244,9 +246,9 @@ export async function sendAgain(
     refused: [...sent.refused, ...fresh.refused, ...late.refused],
     same: [...sent.same, ...late.same],
   };
-  if (calls.length === 0 || draft === undefined) return was;
+  if (calls.length === 0 || draft === undefined) return given(was);
   const more = await sendWhole(t, file, draft, calls, ALWAYS);
-  return {
+  return given({
     applied: [
       ...sent.applied,
       ...more.sent.applied.map((a) => ({ edits: a.edits.filter(goesLate), result: a.result })),
@@ -254,5 +256,5 @@ export async function sendAgain(
     refused: [...was.refused, ...more.sent.refused],
     said: [...sent.said, ...again.said, ...fresh.said],
     same: [...was.same, ...more.sent.same],
-  };
+  });
 }

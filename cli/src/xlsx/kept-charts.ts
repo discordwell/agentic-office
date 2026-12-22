@@ -12,14 +12,23 @@ export function sheetAbove(lines: readonly string[], k: number): string | null {
   return null;
 }
 
-/** charts.md laid out anew (`fresh`) with the lines `keep` names (1-based) of the agent's file `now` put back. */
-export function keptCharts(fresh: string, now: string, keep: ReadonlySet<number>): string {
+/**
+ * charts.md laid out anew (`fresh`) with the lines `keep` names (1-based) of the agent's file `now` put back, each
+ * under its sheet's name as `named` gives it, which the save may have changed.
+ */
+export function keptCharts(
+  fresh: string,
+  now: string,
+  keep: ReadonlySet<number>,
+  named: (sheet: string) => string,
+): string {
   const mine = now.split("\n");
   const out = fresh.replace(/\n$/u, "").split("\n");
   for (const k of [...keep].toSorted((a, b) => a - b)) {
     const text = mine[k - 1]?.trim() ?? "";
-    const sheet = sheetAbove(mine, k - 1);
-    if (!text.startsWith("chart") || sheet === null) continue;
+    const wrote = sheetAbove(mine, k - 1);
+    if (!text.startsWith("chart") || wrote === null) continue;
+    const sheet = named(wrote);
     const head = out.indexOf(`## ${sheet}`);
     if (head < 0) {
       const none = out.indexOf("(no charts)");
