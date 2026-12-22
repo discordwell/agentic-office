@@ -6,7 +6,7 @@ import type { ChartKind, ChartStack } from "@agentic-office/types";
 import { LEGEND_WORDS } from "../../core/charts/index.ts";
 import { asksStart, seriesAsks } from "../chart-series-asks.ts";
 import { endsOf, endsText, isGridlines, parted, settingOf, unquoted, type Setting } from "../chart-settings.ts";
-import { isRange, rangesIn, spread } from "./chart-ranges.ts";
+import { isRange, NEXT_SERIES, rangesIn, spread } from "./chart-ranges.ts";
 import { keyOf, KINDS, LABELLED, LABEL_WORDS, STACK_WORDS, type ChartParts, type ChartSeries } from "./charts.ts";
 
 /** A kind that names two, as `combo`, `column+line` or `column and line`. */
@@ -133,10 +133,9 @@ function takePart(parts: Draft, seg: string): string | null {
   return null;
 }
 
-/** Series given on one part: one with its name and words, or several ranges, `B3:B6, C3:C6`. */
+/** Series given on one part: one with its name and words, or several, `B3:B6, C3:C6` or `B3:B6 named B2, C3:C6 named C2`. */
 function takeSeries(parts: Draft, value: string): string | null {
-  const several = rangesIn(value)?.values ?? [];
-  const read = several.length > 1 ? several.map((values) => ({ values, name: null, asks: {} })) : [seriesPart(value)];
+  const read = value.split(NEXT_SERIES).map(seriesPart);
   const why = read.find((s) => typeof s === "string");
   if (typeof why === "string") return why;
   parts.series = [...parts.series, ...read.filter((s) => typeof s !== "string")];

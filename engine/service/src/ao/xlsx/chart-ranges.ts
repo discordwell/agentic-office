@@ -15,6 +15,8 @@ const ACROSS = new RegExp(`^(?:x|x values|x axis|category|labels from):? (${RANG
 const BLOCK = new RegExp(`^(?:(?:of|from|data|data range|range|source|source data|cells|using):? )?(${LIST})$`, "u");
 
 export const isRange = (s: string): boolean => ONE.test(s);
+/** Between two series given on one part, `B3:B6 named B2, C3:C6 named C2`. */
+export const NEXT_SERIES: RegExp = new RegExp(`(?:,|,? and) (?=${RANGE}(?: named |,| and |$))`, "u");
 const ranges = (list: string): string[] => list.match(new RegExp(RANGE, "gu")) ?? [];
 
 export interface CellsGiven {

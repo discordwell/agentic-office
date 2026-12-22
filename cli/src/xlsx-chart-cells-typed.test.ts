@@ -53,6 +53,7 @@ describe("a new chart's cells", () => {
     ['column "Benches" · categories A3:A6 · series B2:B6', `column "Benches" · ${ONE}`],
     ['column "Benches" · categories A3:A6 · series B3:C6 named B2:C2', `column "Benches" · ${BOTH}`],
     ['column "Benches" · categories A3:A6 · series B3:B6, C3:C6', 'column "Benches" · categories A3:A6 · series B3:B6 · series C3:C6 · gridlines none'],
+    ['column "Benches" · categories A3:A6 · series B3:B6 named B2, C3:C6 named C2', `column "Benches" · ${BOTH}`],
     ['column "Benches" · categories A:A · series B:B', `column "Benches" · ${ONE}`],
     ['column "Benches" · categories A3-A6 · series B3 to B6 named Hours a week', 'column "Benches" · categories A3:A6 · series B3:B6 named "Hours a week"'],
     ['column "Benches" · categories A3:A6 · series B3:B6 named Q1', 'column "Benches" · categories A3:A6 · series B3:B6 named "Q1"'],
