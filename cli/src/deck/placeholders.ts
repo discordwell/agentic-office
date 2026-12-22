@@ -9,12 +9,15 @@
 // or the deck's.
 import { dropOf, markedText, parseInline } from "@agentic-office/contracts/marks";
 import { allPieces, plainOf, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
+import { presetNamed } from "@agentic-office/service/core/pieces";
 import { blockLines } from "./blocks.ts";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
 import { COMES, FIELD, FOOT, footMade, NUMBER_WORDS, otherFooter, standsWhy, type FootCtx } from "./comes.ts";
 import { TEXT_SIZE } from "./text-size.ts";
+import { isMeasured } from "./facts.ts";
 import { aNamed, copyRoute } from "./kinds.ts";
 import { behindAt, withFacts, type Grounded } from "./new-piece.ts";
+import { boxText } from "./refits.ts";
 import { untaken } from "./untaken.ts";
 import { fillOf, type FillPara } from "./new-slide.ts";
 
@@ -104,6 +107,19 @@ function refusal(c: PlaceCtx, base: SlideDoc, name: string, words: string): stri
     : `the slide's layout "${layout}" has no ${name} placeholder; ${others.join(", ")} ${others.length === 1 ? "has" : "have"} one: change the layout on the head line, then write this line`;
 }
 
+/**
+ * What to write where a text box's line names a shape in its place, `rounded rectangle · …`: the whole line of a new
+ * one, which this box, its line gone, leaves its place to. Null for a word that names no shape, or a placeholder.
+ */
+function shapeLine(c: PlaceCtx, p: PieceNode): string | null {
+  const name = nameOf(p);
+  if (presetNamed(name) === null || Object.values(c.layouts).some((ps) => ps.includes(name))) return null;
+  const facts = p.facts.filter((f) => !isMeasured(f)).map((f) => ` · ${f}`);
+  const line = `${name}${p.box === null ? "" : ` · ${boxText(p.box)}`}${facts.join("")}`;
+  const under = p.paras.length === 0 ? "" : ", its words on the lines under it with no anchors either";
+  return `{${p.anchor ?? ""}} is a text box, and a save does not make it ${aNamed(name)}: write a new one's line in its place, with no anchor, \`${line}${p.text === null || p.text === "" ? "" : `: ${p.text}`}\`${under}`;
+}
+
 /** The anchored top-level piece after line `p` that stays, which the new placeholder is read before. */
 function nextOf(now: SlideDoc, p: PieceNode, going: ReadonlySet<string>): string | null {
   const after = now.pieces.slice(now.pieces.indexOf(p) + 1);
@@ -186,7 +202,7 @@ export function boxesMade(
     const name = nameOf(p);
     const why = relaid
       ? "the slide's layout changes in this save: change the head line or this word, not both in one save"
-      : refusal(c, base, name, p.text ?? "");
+      : (shapeLine(c, p) ?? refusal(c, base, name, p.text ?? ""));
     const words = why === null ? wordsOf(c, p, true, problems) : null;
     if (why !== null) problems.push({ at, why });
     if (words === null || words.length === 0) return [];
