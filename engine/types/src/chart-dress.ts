@@ -30,8 +30,13 @@ export interface ChartDress {
   readonly firstAt?: ChartFirstAt;
 }
 
-/** Whether each point of a named series has its value written at it. */
-export interface NamedLabels {
+/** A series of a chart by its name. */
+export interface SeriesNamed {
   readonly series: string;
+  /** Its place from 0 among the chart's series, where names do not tell them apart. */
+  readonly at?: number;
+}
+/** Whether each point of a named series has its value written at it. */
+export interface NamedLabels extends SeriesNamed {
   readonly shown: boolean;
 }

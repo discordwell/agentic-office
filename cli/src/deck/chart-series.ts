@@ -26,6 +26,10 @@ function named(base: ChartNode, now: ChartNode): (number | null)[] {
 export const namesAlike = (base: ChartNode, now: ChartNode): boolean =>
   base.series.some((s) => s.name === "") || [base, now].some((c) => new Set(c.series.map((s) => s.name)).size < c.series.length);
 
+/** The place an op names a series line by beside its name, where names do not tell the series apart. */
+export const atPlace = (base: ChartNode, now: ChartNode, s: SeriesNode): { readonly at?: number } =>
+  namesAlike(base, now) ? { at: now.series.indexOf(s) } : {};
+
 /** Whether the series lines are new data in the same places (newInPlace), every value of theirs on its line. */
 export const ledOn = (base: ChartNode, now: ChartNode): boolean =>
   !now.series.some((s) => s.cut) && newInPlace(named(base, now), base.series.length);

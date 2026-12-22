@@ -7,7 +7,7 @@
 // not draw or a series it does not hold is refused with what it has, and so is a series' colour where a plot draws one
 // per point, and a stack where its plot's series do not stack.
 import type { RefusalReason } from "@agentic-office/contracts";
-import type { ChartSeriesPlace, ChartTextPart, DeckChartOp, OpId } from "@agentic-office/types";
+import type { ChartSeriesPlace, ChartTextPart, DeckChartOp, OpId, SeriesNamed } from "@agentic-office/types";
 import {
   categoryAxis,
   chartTextSizes,
@@ -103,6 +103,10 @@ function sizeSplices(
   return out;
 }
 
+/** Which of the chart's series an op names: the one at the place it gives, where that has the name, else the first of the name. */
+const placeOf = (names: readonly string[], x: SeriesNamed): number =>
+  x.at !== undefined && names[x.at] === x.series ? x.at : names.indexOf(x.series);
+
 /** Each named series' colour as its own fill, the last for a series named twice. */
 function colourSplices(
   t: XmlTokens,
@@ -111,11 +115,11 @@ function colourSplices(
   index: number,
 ): XmlSplice[] | RefusalReason {
   const names = read.series.map((s) => s.name?.text ?? "");
-  const asked = new Map<string, { colour: string; j: number }>();
-  op.colours.forEach((c, j) => asked.set(c.series, { colour: c.colour, j }));
+  const asked = new Map<number, { name: string; colour: string; j: number }>();
+  op.colours.forEach((c, j) => asked.set(placeOf(names, c), { name: c.series, colour: c.colour, j }));
   const out: XmlSplice[] = [];
-  for (const [name, { colour, j }] of asked) {
-    const s = read.series[names.indexOf(name)];
+  for (const [at, { name, colour, j }] of asked) {
+    const s = read.series[at];
     const path = `ops[${index}].seriesColours[${j}].series`;
     if (s === undefined)
       return invalid(path, `no series "${name}"`, `one of: "${names.join('", "')}"`);
@@ -144,7 +148,7 @@ function placesAfter(t: XmlTokens, read: ChartRead, op: LookOp, index: number): 
   const unknown = asked.find((x) => !names.includes(x.series));
   if (unknown !== undefined) return invalid(path, `no series "${unknown.series}"`, `one of: "${names.join('", "')}"`);
   const want = now.map((x, i) => {
-    const a = asked.findLast((y) => y.series === names[i]);
+    const a = asked.findLast((y) => placeOf(names, y) === i);
     return a === undefined ? x : { as: a.as, second: a.second };
   });
   if (want.every((x) => x.second)) return invalid(path, "every series on the second axis", "one series at least on the first");
@@ -176,7 +180,7 @@ function dressOf(t: XmlTokens, read: ChartRead, op: LookOp, index: number): Dres
     return invalid(`ops[${index}].labels`, `no series "${unknown.series}"`, `one of: "${names.join('", "')}"`);
   return {
     ...dress,
-    ...(labels === undefined ? {} : { labels: names.map((n) => labels.findLast((l) => l.series === n)?.shown) }),
+    ...(labels === undefined ? {} : { labels: names.map((_, i) => labels.findLast((l) => placeOf(names, l) === i)?.shown) }),
   };
 }
 

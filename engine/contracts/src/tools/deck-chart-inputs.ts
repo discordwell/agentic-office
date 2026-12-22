@@ -11,6 +11,7 @@ import type {
   ChartTextPart,
   ChartTickLabels,
   NamedLabels,
+  SeriesNamed,
   NamedPlace,
 } from "@agentic-office/types";
 import { opt } from "../schemas.ts";
@@ -50,9 +51,11 @@ const series = z.array(
     format: opt(z.string().min(1)),
   }),
 );
+/** A series by its name, and its place from 0 where names do not tell them apart. */
+const seriesNamed = { series: z.string(), at: opt(z.number().int().min(0)) };
 /** What a named series of a chart is drawn as, and whether on the second value axis. */
 export const SeriesPlaceSchema: Schema<NamedPlace> = z.strictObject({
-  series: z.string(),
+  ...seriesNamed,
   as: z.enum(["column", "line", "area"]),
   second: z.boolean(),
 });
@@ -69,7 +72,8 @@ export const ChartDressSchema: Schema<ChartDress> = z.strictObject({
   firstAt: opt(z.enum(["top", "bottom"])),
 });
 /** Whether a named series' values are written at its points. */
-export const NamedLabelsSchema: Schema<NamedLabels> = z.strictObject({ series: z.string(), shown: z.boolean() });
+export const NamedLabelsSchema: Schema<NamedLabels> = z.strictObject({ ...seriesNamed, shown: z.boolean() });
+export const SeriesColourSchema: Schema<SeriesNamed & { readonly colour: string }> = z.strictObject({ ...seriesNamed, colour: z.string() });
 
 /** A new chart in a content placeholder of a new slide. */
 export interface DeckChartFill {
@@ -137,7 +141,7 @@ export interface DeckChartInput {
     /** Each text's size in points, by the part of the chart it is; `all` sizes every text not named beside it. */
     readonly sizes?: readonly { readonly part: ChartSizePart; readonly pt: number }[];
     /** A series' colour by its name: a theme colour such as accent1, or six hex digits. */
-    readonly seriesColours?: readonly { readonly series: string; readonly colour: string }[];
+    readonly seriesColours?: readonly (SeriesNamed & { readonly colour: string })[];
     /** A series among columns, lines and areas drawn as another of them, or on a second value axis at the right. */
     readonly seriesPlaces?: readonly NamedPlace[];
     /** Where the value axis starts and ends, null for an end the application sets. */
@@ -195,7 +199,7 @@ export const DeckChartInputSchema: Schema<DeckChartInput> = z.strictObject({
       alt: opt(z.string()),
       numberFormat: opt(z.string().min(1)),
       sizes: opt(z.array(z.strictObject({ part: z.enum(CHART_SIZE_PARTS), pt: z.number() }))),
-      seriesColours: opt(z.array(z.strictObject({ series: z.string(), colour: z.string() }))),
+      seriesColours: opt(z.array(SeriesColourSchema)),
       seriesPlaces: opt(z.array(SeriesPlaceSchema)),
       valueAxis: opt(z.strictObject({ min: z.nullable(z.number()), max: z.nullable(z.number()) })),
       stack: opt(z.nullable(z.enum(["stacked", "percent"]))),

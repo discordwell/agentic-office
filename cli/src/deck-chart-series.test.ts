@@ -178,6 +178,13 @@ describe("series taken out, put in and renamed", () => {
       expect(rows(file).slice(1)).toEqual(["May 2 3", "June 5 1", "July 6 8"]);
     });
 
+    it("colour the one of two series of one name whose line says so", async () => {
+      const file = written("Bog alike.pptx", withChartXml(new Uint8Array(readFileSync(await charted())), (xml) => xml.replace("<c:v>Silt</c:v>", "<c:v>Peat</c:v>")));
+      await ao("open", file);
+      await saved(file, ([p = "", s = "", m = ""]) => [p, s.replace("accent5", "accent2"), m]);
+      expect(sers(file)).toEqual([PEATS, SILTS.replace("Silt", "Peat").replace("accent5", "accent2"), MARLS]);
+    });
+
     it("leave a point that is no number, and a cell that holds another number than its point, as they are", async () => {
       const odd = (xml: string): string => xml.replace("<c:v>5</c:v>", "<c:v>#N/A</c:v>").replace("<c:v>8</c:v>", "<c:v>88</c:v>");
       const file = written("Bog cells.pptx", withChartXml(new Uint8Array(readFileSync(await charted())), odd));

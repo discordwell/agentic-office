@@ -2,7 +2,7 @@
 // whose language also becomes its words' proofing language; and a chart's look.
 import type { ChartSizePart, NamedPlace } from "./deck-compose.ts";
 import type { AnchorId } from "./ids.ts";
-import type { ChartDress, NamedLabels } from "./chart-dress.ts";
+import type { ChartDress, NamedLabels, SeriesNamed } from "./chart-dress.ts";
 import type { ChartLegendAt, ChartStack, ChartTickLabels } from "./sheet.ts";
 
 /**
@@ -15,7 +15,7 @@ export interface ChartLookOp {
   readonly anchor: AnchorId;
   readonly expect: string;
   readonly sizes: readonly { readonly part: ChartSizePart; readonly pt: number }[];
-  readonly colours: readonly { readonly series: string; readonly colour: string }[];
+  readonly colours: readonly (SeriesNamed & { readonly colour: string })[];
   /** What a named series is drawn as among columns, lines and areas, and on which value axis. */
   readonly places?: readonly NamedPlace[];
   readonly axis?: { readonly min: number | null; readonly max: number | null };

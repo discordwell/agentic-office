@@ -11,6 +11,7 @@ import {
   plainOf,
   STACK_LINES,
   type ChartNode,
+  type SeriesNode,
   type SlideDoc,
 } from "@agentic-office/service/ao/deck";
 import type { Change } from "./change.ts";
@@ -50,10 +51,18 @@ function dressUnheld(chart: ChartNode, op: Record<string, unknown>): string[] {
     ...said(field(dress, "firstAt") !== undefined && field(dress, "firstAt") !== chart.firstAt?.text, `first at ${chart.firstAt?.text ?? "neither end"}`),
     ...said(offEnds(field(dress, "secondEnds"), chart.secondAxis), `second value axis: ${chart.secondAxis?.text ?? "auto to auto"}`),
     ...listOf(op.seriesLabels).flatMap((l) => {
-      const i = chart.series.findIndex((s) => plainOf(s.name) === field(l, "series"));
+      const i = chart.series.findIndex((s) => s === seriesOf(chart, l));
       return said(shown[i] !== field(l, "shown"), `series "${String(field(l, "series"))}" ${shown[i] === true ? "labelled" : "without labels"}`);
     }),
   ];
+}
+
+/** The chart's series an op's line names: the one at the place it gives, else the first of its name. */
+function seriesOf(chart: ChartNode, line: unknown): SeriesNode | undefined {
+  const at = field(line, "at");
+  const is = (s: SeriesNode | undefined): boolean => s !== undefined && plainOf(s.name) === field(line, "series");
+  const placed = typeof at === "number" ? chart.series[at] : undefined;
+  return is(placed) ? placed : chart.series.find(is);
 }
 
 /** Whether a change is a chart's look op. */
@@ -75,11 +84,11 @@ export function chartLookUnheld(disk: SlideDoc, c: Change): string | null {
     return has.some((v) => typeof pt !== "number" || v === undefined || Math.abs(v - pt) > 0.005);
   });
   const offColour = listOf(c.op.seriesColours).some((s) => {
-    const series = chart.series.find((x) => plainOf(x.name) === field(s, "series"));
+    const series = seriesOf(chart, s);
     return series?.colour?.toUpperCase() !== String(field(s, "colour")).toUpperCase();
   });
   const offPlace = listOf(c.op.seriesPlaces).some((s) => {
-    const series = chart.series.find((x) => plainOf(x.name) === field(s, "series"));
+    const series = seriesOf(chart, s);
     return (series?.asks.as ?? kind) !== field(s, "as") || (series?.asks.second === true) !== field(s, "second");
   });
   const axis: unknown = c.op.valueAxis;

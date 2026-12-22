@@ -15,7 +15,7 @@ import {
 } from "@agentic-office/service/ao/deck";
 import type { ChartKind } from "@agentic-office/types";
 import { q, type Problem } from "./change.ts";
-import { seriesPairs } from "./chart-series.ts";
+import { atPlace, seriesPairs } from "./chart-series.ts";
 
 /** One look a line asks for: where, what the receipt says of it, and the op's own fields. */
 export interface DressAsk {
@@ -139,7 +139,7 @@ function labelsAsk({ file, base, now, fresh }: Asked, problems: Problem[]): Dres
     {
       line: (now.labelled ?? other.find((s) => s.asks.labels !== undefined) ?? base.labelled ?? other[0])?.line ?? null,
       what: whole ?? parts.filter((x) => x !== "").join(", "),
-      op: { seriesLabels: other.map((s) => ({ series: plainOf(s.name), shown: shown(s) })) },
+      op: { seriesLabels: other.map((s) => ({ series: plainOf(s.name), ...atPlace(base, now, s), shown: shown(s) })) },
     },
   ];
 }

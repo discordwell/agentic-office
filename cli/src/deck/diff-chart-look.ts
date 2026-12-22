@@ -19,8 +19,8 @@ import {
   STACK_LINES,
 } from "@agentic-office/service/ao/deck";
 import { CHART_SIZE_PARTS } from "@agentic-office/contracts/deck";
-import type { ChartKind, ChartSeriesPlace } from "@agentic-office/types";
-import { coloursLeft, seriesPairs } from "./chart-series.ts";
+import type { ChartKind, ChartSeriesPlace, NamedPlace } from "@agentic-office/types";
+import { atPlace, coloursLeft, seriesPairs } from "./chart-series.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { dressAsks } from "./diff-chart-dress.ts";
 import { noColour } from "./diff-colours.ts";
@@ -98,7 +98,7 @@ function colourAsks(
   base: ChartNode,
   now: ChartNode,
   problems: Problem[],
-): { series: string; colour: string; line: number }[] {
+): { series: string; at?: number; colour: string; line: number }[] {
   const pairs = seriesPairs(base, now);
   const left = coloursLeft(base, now);
   return now.series.flatMap((s, i) => {
@@ -111,7 +111,7 @@ function colourAsks(
       });
       return [];
     }
-    return [{ series: plainOf(s.name), colour, line: s.line }];
+    return [{ series: plainOf(s.name), ...atPlace(base, now, s), colour, line: s.line }];
   });
 }
 
@@ -122,7 +122,7 @@ function placesAsk(
   now: ChartNode,
   kind: ChartKind | null,
   problems: Problem[],
-): (ChartSeriesPlace & { readonly series: string; readonly line: number })[] {
+): (NamedPlace & { readonly line: number })[] {
   const pairs = seriesPairs(base, now);
   const drawn = (s: SeriesNode | undefined): string =>
     `${s?.asks.as ?? kind ?? ""} ${s?.asks.second === true ? 2 : 1}`;
@@ -136,7 +136,7 @@ function placesAsk(
   }
   return now.series.flatMap((s, i) => {
     const place = places[i];
-    return place === undefined || !other.includes(s) ? [] : [{ series: plainOf(s.name), ...place, line: s.line }];
+    return place === undefined || !other.includes(s) ? [] : [{ series: plainOf(s.name), ...atPlace(base, now, s), ...place, line: s.line }];
   });
 }
 
@@ -251,11 +251,11 @@ export function chartLookChanges(
   };
   if (places.length > 0)
     send(places[0]?.line, places.map((x) => `series "${x.series}" drawn ${placeSaid(x)}`).join("; "), {
-      seriesPlaces: places.map(({ series, as, second }) => ({ series, as, second })),
+      seriesPlaces: places.map(({ line: _, ...x }) => x),
     });
   if (colours.length > 0)
     send(colours[0]?.line, colours.map((x) => `series "${x.series}" coloured ${x.colour}`).join("; "), {
-      seriesColours: colours.map(({ series, colour }) => ({ series, colour })),
+      seriesColours: colours.map(({ line: _, ...x }) => x),
     });
   if (axis !== null)
     send(now.valueAxis?.line, `value axis set: ${axis.min ?? "auto"} to ${axis.max ?? "auto"}`, { valueAxis: axis });

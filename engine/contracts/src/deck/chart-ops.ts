@@ -10,6 +10,7 @@ import {
   CHART_TICK_LABELS,
   ChartDressSchema,
   NamedLabelsSchema,
+  SeriesColourSchema,
   SeriesPlaceSchema,
 } from "../tools/deck-chart-inputs.ts";
 import { BoxSchema } from "./model-values.ts";
@@ -72,7 +73,7 @@ export const ChartLookSchema: Schema<ChartLook> = z.strictObject({
   anchor: AnchorIdSchema,
   expect: z.string(),
   sizes: z.array(z.strictObject({ part: z.enum(CHART_SIZE_PARTS), pt: z.number() })),
-  colours: z.array(z.strictObject({ series: z.string(), colour: z.string() })),
+  colours: z.array(SeriesColourSchema),
   places: opt(z.array(SeriesPlaceSchema)),
   axis: opt(z.strictObject({ min: z.nullable(z.number()), max: z.nullable(z.number()) })),
   stack: opt(z.nullable(z.enum(["stacked", "percent"]))),

@@ -101,7 +101,7 @@ function lookOp(k: ParseKit, o: Item, i: number, chart: string): DeckChartOp {
       throw issue(`ops[${i}].sizes[${j}].pt`, String(s.pt), "a size of 1 to 4000 points");
   });
   const colours = (o.seriesColours ?? []).map((c, j) => ({
-    series: c.series,
+    ...c,
     colour: colourAt(c.colour, `ops[${i}].seriesColours[${j}].colour`),
   }));
   return {

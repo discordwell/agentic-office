@@ -3,6 +3,7 @@
 // row's parts side by side, each part's pieces in a row, a column, a grid or a timeline, joined by arrows or operators.
 // The core sizes the pieces' type to the area and their boxes to their words. A part may instead hold a table, one
 // column or row emphasised, or a native chart.
+import type { SeriesNamed } from "./chart-dress.ts";
 import type { MarkSpan } from "./ops.ts";
 import type { ChartSeriesPlace, ChartStack } from "./sheet.ts";
 
@@ -87,9 +88,7 @@ export interface ChartFill {
   readonly alt?: string;
 }
 /** A series' place by its name. */
-export interface NamedPlace extends ChartSeriesPlace {
-  readonly series: string;
-}
+export interface NamedPlace extends ChartSeriesPlace, SeriesNamed {}
 /** The chart types deck.chart makes. A scatter's categories are its x values, numbers as text. */
 export type NewChartKind = "bar" | "column" | "line" | "pie" | "scatter";
 
