@@ -9,7 +9,7 @@ import { sendAll } from "./send.ts";
 import type { Holds } from "./waits.ts";
 
 async function current(t: DeckTurn): Promise<number> {
-  const out = await t.s.read({ slides: "1" }, t.call(), t.render);
+  const out = await t.s.read({ layouts: true }, t.call(), t.render);
   if ("outcome" in out || !("projection" in out))
     throw new Error("the save could not read the deck");
   return out.projection.header.draft;

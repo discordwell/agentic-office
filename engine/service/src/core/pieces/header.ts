@@ -274,7 +274,10 @@ export interface HeaderInput {
 
 export function deckHeader(h: HeaderInput, ctx: DeckViewContext): DeckHeader {
   const { deck } = h;
-  const masters = deck.masters.filter((m) => deck.slides.some((s) => s.master === m.part));
+  // A deck with no slide yet can take one of any master.
+  const masters = deck.masters.filter(
+    (m) => deck.slides.length === 0 || deck.slides.some((s) => s.master === m.part),
+  );
   const themes = masters.map((m) => ({
     master: m.label,
     name: m.theme.name,

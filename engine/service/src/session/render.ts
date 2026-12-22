@@ -46,6 +46,8 @@ export interface FormatLook<X extends Parts> {
   read(doc: Draft<X>, pages: readonly DrawnPage[], deps: DocSessionDeps): PagesRead;
   /** The bytes the converter draws in place of the saved file's, for a format LibreOffice misdraws as saved. */
   readonly drawn?: (state: X["state"]) => Uint8Array;
+  /** Whether the file holds no page at all, as a deck with no slide, which LibreOffice draws as one. */
+  readonly bare?: (state: X["state"]) => boolean;
 }
 
 const TOOL = "doc.render";
@@ -96,6 +98,7 @@ async function openedOf<X extends Parts>(
   look: FormatLook<X>,
 ): Promise<Opened> {
   if (doc.state === doc.base) return { count: drawing.pageCount, failed: null, seen: read };
+  if (look.bare?.(doc.base) === true) return { count: 0, failed: null, seen: null };
   const converter = s.deps.converter;
   if (converter === undefined) return { count: null, failed: null, seen: null };
   const base = await openDrawing(

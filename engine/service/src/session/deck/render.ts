@@ -18,4 +18,5 @@ export const DECK_LOOK: FormatLook<DeckParts> = {
   anchor: (doc, text) => deckAnchor(doc.state, text),
   read: (doc, pages, deps) => readDeckPages(pages, deckLayout(doc.state, deps.fonts)),
   drawn: drawnBytes,
+  bare: (state) => state.deck.slides.length === 0,
 };
