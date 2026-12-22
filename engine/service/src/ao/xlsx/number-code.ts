@@ -23,6 +23,9 @@ const OPEN: Readonly<Record<string, string>> = {
   time: "`number h:mm`, or `number h:mm AM/PM`",
 };
 
+/** Words of a test of what a cell holds, `between 0 and 100`, which are no unit beside a number's places. */
+const TEST = /^(?:between|from|less|more|greater|over|under|above|below|at (?:least|most)|not) /iu;
+
 /** A quoted text, a bracketed part, a character taken as it is, a width or a fill, letters, places, or any other. */
 const PARTS = /"[^"]*"|\[[^\]]*\]|\\.|[_*].|AM\/PM|A\/P|General|E[+-]|[A-Za-z]+|[0#?]|./giu;
 const DATES = /^(?:d{1,4}|m{1,5}|y{1,4}|h{1,2}|s{1,2}|e{1,4}|g{1,3}|b{2,4})+$/iu;
@@ -72,6 +75,8 @@ export function numberCode(typed: string): NumberCode {
   if (named !== undefined) return { code: named };
   const open = OPEN[word];
   if (open !== undefined) return { why: `"number ${typed}" names a kind of number, not its code: write ${open}` };
+  if (TEST.test(word))
+    return { why: `"number ${typed}" says what a cell may hold, which no line sets for numbers: a format is its code, \`number #,##0.00\`` };
   // A quote left open is the format check's to name.
   if ((typed.replace(/\\./gu, "").match(/"/gu)?.length ?? 0) % 2 === 1) return { code: typed };
   const made = sectionsOf(typed).map(section);

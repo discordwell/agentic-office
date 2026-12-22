@@ -243,24 +243,28 @@ export function looksEdits(
     const off = takenOff(r, added.includes(PLAIN), reads, shown);
     const kinds = r.words.map(kindOf);
     const removed = likeAdded ? [] : [...new Set([...was, ...off])].filter((w) => !kinds.includes(kindOf(w)));
-    const from = { file: PATH, lines: r.lines, before: was.join(" · "), after: [...r.words, ...r.none].join(" · ") };
+    const line = { file: PATH, lines: r.lines, before: was.join(" · "), after: [...r.words, ...r.none].join(" · ") };
     // A shown word the line adds that some cells lack gives those cells that part of the look of a cell with the
     // line's shown words, every one, and one it states no more that part of a cell with none. Each cell keeps all
     // else it has, what the folder does not show too: its vertical alignment, its protection, its cell style.
     const unset = added.filter((w) => SHOWN_ONLY.test(w) && !shown.every(r.sheet, r.range, w));
     const dropped = fromBare(removed);
-    const bared = copiedEdits(r, { unset: [], dropped }, shown, from);
-    let copies = copiedEdits(r, { unset, dropped: [] }, shown, from);
+    const bared = copiedEdits(r, { unset: [], dropped }, shown, line);
+    let copies = copiedEdits(r, { unset, dropped: [] }, shown, line);
     // A size, an indent or a border is said whole by its word: one that no cell has for a save to copy is written as
     // it stands, `border` as a thin line on each edge, and the line's other shown words are copied without it.
     const made = copies.length === 0 ? unset.filter((w) => AS_WRITTEN.includes(kindOf(w))) : [];
     const rest = unset.filter((w) => !made.includes(w));
-    if (made.length > 0) copies = copiedEdits(r, { unset: rest, dropped: [] }, shown, from);
-    edits.push(...bared, ...copies);
+    if (made.length > 0) copies = copiedEdits(r, { unset: rest, dropped: [] }, shown, line);
     const asked =
       copies.length === 0 ? added : added.filter((w) => !unset.includes(w) || made.includes(w));
     const gone = bared.length === 0 ? removed : removed.filter((w) => !dropped.includes(w));
+    const refusedFrom = problems.length;
     const props = wordsAsProps(r, { added: asked, removed: gone }, shown, problems, made);
+    // What is written is said without the words that are refused beside it.
+    const not = new Set(problems.slice(refusedFrom).flatMap((x) => x.words ?? []));
+    const from = { ...line, after: [...r.words, ...r.none].filter((w) => !not.has(w)).join(" · ") };
+    edits.push(...[...bared, ...copies].map((e) => ({ ...e, from })));
     if (Object.keys(props).length === 0) continue;
     const copied = copies[0]?.copied;
     const more = copied === undefined ? {} : { copied };

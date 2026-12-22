@@ -40,7 +40,7 @@ export const over = (words: readonly string[], later: readonly string[]): string
 ];
 
 /** Whole lines named in words before a colon, `rows 4 to 9:` or `column C:`, as the range format.md has them by. */
-const LINES = /^(rows?|col(?:umn)?s?) ([A-Z\d]+(?:\s*(?:to|:|-|–)\s*[A-Z\d]+)?):?\s+(?=\D)/iu;
+const LINES = /^(rows?|col(?:umn)?s?) ([A-Z\d]+(?:(?:\s*(?:to|-|–)\s*|:)[A-Z\d]+)?):?\s+(?=\D)/iu;
 const lineNamed = (t: string): string =>
   t.replace(LINES, (all, kind: string, words: string) => {
     const axis = /^row/iu.test(kind) ? "rows" : "cols";

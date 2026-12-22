@@ -15,8 +15,8 @@ interface Piece {
   readonly is: "known" | "loose" | "unknown";
 }
 const JOINS = /^(?:and|with|plus|\+|&)$/iu;
-/** Words that say a look is not to be there, or only on a test: their run is no list of looks to give. */
-const TURNS = /^(?:remove|removed|clear|cleared|delete|drop|take|taken|off|never|except|unless|but|if|when|where|only|less|instead|was|un\w+)$/iu;
+/** Words that say a look is not to be there, or only on a test, or what a cell may hold: their run is no list of looks to give. */
+const TURNS = /^(?:remove|removed|clear|cleared|delete|drop|take|taken|off|never|except|unless|but|if|when|where|only|less|more|greater|than|between|must|allowed?|instead|was|un\w+)$/iu;
 /** A side or a line no border's word takes, before the word: `left border` is no `left`, and no border on every side. */
 const NO_SIDE = /^(?:left|right|inner|inside|outer|outside|side|vertical|horizontal|diagonal|dashed|dotted|hair\w*|double-?dashed)$/iu;
 const CELL = /(?:^|!)\$?[A-Z]{1,3}\$?\d+$/u;
