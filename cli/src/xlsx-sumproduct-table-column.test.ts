@@ -1,7 +1,5 @@
 // A function of one value handed a table's column, or a name of a range, inside SUMPRODUCT: Excel works it out cell
-// by cell, while the engine reads one cell of it, so the value it works out is not stored. The cell holds its formula
-// with no stored value, as one over a plain range does, and the receipt names it; a form the engine works out right
-// keeps its value. Each result is read from the saved file.
+// by cell, and a save stores what that gives, as over a plain range. Each result is read from the saved file.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -80,7 +78,7 @@ function stored(file: string, cells: readonly string[]): string[] {
 }
 
 describe("SEARCH of a table's column inside SUMPRODUCT", () => {
-  it("is stored with no value and named in the receipt, as over a plain range", async () => {
+  it("is stored with its value, as over a plain range", async () => {
     const file = await book();
     const lines = [
       'F2: =SUMPRODUCT(--ISNUMBER(SEARCH("kite",Visits[Pastimes])))',
@@ -92,18 +90,17 @@ describe("SEARCH of a table's column inside SUMPRODUCT", () => {
     writeFileSync(sheetPath(file), `${readFileSync(sheetPath(file), "utf8")}${lines.join("\n")}\n`);
     const saved = await runAo(["save", file], NO_RENDERER);
     expect(saved.exit).toBe(0);
-    expect(saved.text).toMatch(/4 formula cells hold no stored value now: Sheet1!F2:F5 \(/u);
-    expect(saved.text).toMatch(/SEARCH of cells of a range inside SUMPRODUCT, which IronCalc works out as one value/u);
+    expect(saved.text).not.toMatch(/no stored value/u);
     expect(stored(file, ["F2", "F3", "F4", "F5", "F6"])).toEqual([
-      '=SUMPRODUCT(--ISNUMBER(SEARCH("kite",Visits[Pastimes]))) → none',
-      '=SUMPRODUCT((Visits[When]>=2)*ISNUMBER(SEARCH("kite",Visits[Pastimes]))) → none',
-      '=SUMPRODUCT(--ISNUMBER(SEARCH("kite",C2:C7))) → none',
-      "=SUMPRODUCT(LEN(Visits[Rooms])) → none",
+      '=SUMPRODUCT(--ISNUMBER(SEARCH("kite",Visits[Pastimes]))) → 4',
+      '=SUMPRODUCT((Visits[When]>=2)*ISNUMBER(SEARCH("kite",Visits[Pastimes]))) → 3',
+      '=SUMPRODUCT(--ISNUMBER(SEARCH("kite",C2:C7))) → 4',
+      "=SUMPRODUCT(LEN(Visits[Rooms])) → 57",
       "=SUMPRODUCT(--(Visits[When]>=2)) → 5",
     ]);
   });
 
-  it("is stored with no value through a name of a range too, and not through a row's own cell", async () => {
+  it("is stored with its value through a name of a range too, and through a row's own cell", async () => {
     const file = await book();
     const lines = [
       'F2: =SUMPRODUCT(--ISNUMBER(SEARCH("kite",Chores)))',
@@ -112,14 +109,13 @@ describe("SEARCH of a table's column inside SUMPRODUCT", () => {
     writeFileSync(sheetPath(file), `${readFileSync(sheetPath(file), "utf8")}${lines.join("\n")}\n`);
     const saved = await runAo(["save", file], NO_RENDERER);
     expect(saved.exit).toBe(0);
-    expect(saved.text).toMatch(/1 formula cell holds no stored value now: Sheet1!F2 \(/u);
     expect(stored(file, ["F2", "F3"])).toEqual([
-      '=SUMPRODUCT(--ISNUMBER(SEARCH("kite",Chores))) → none',
+      '=SUMPRODUCT(--ISNUMBER(SEARCH("kite",Chores))) → 4',
       '=SUMPRODUCT(--ISNUMBER(SEARCH("kite",C4))) → 1',
     ]);
   });
 
-  it("is named with a form the engine works out, COUNTIFS or SUMIFS with *word*, which keeps its value", async () => {
+  it("agrees with COUNTIFS and SUMIFS with *word*", async () => {
     const file = await book();
     const lines = [
       'F2: =SUMPRODUCT((Visits[When]>=2)*ISNUMBER(SEARCH("kite",Visits[Pastimes])))',
@@ -130,10 +126,8 @@ describe("SEARCH of a table's column inside SUMPRODUCT", () => {
     writeFileSync(sheetPath(file), `${readFileSync(sheetPath(file), "utf8")}${lines.join("\n")}\n`);
     const saved = await runAo(["save", file], NO_RENDERER);
     expect(saved.exit).toBe(0);
-    expect(saved.text).toContain(
-      'to count the rows whose text holds a word, or sum a column over them, write COUNTIFS or SUMIFS with the criterion "*word*"',
-    );
-    expect(stored(file, ["F3", "F4", "F5"])).toEqual([
+    expect(stored(file, ["F2", "F3", "F4", "F5"])).toEqual([
+      '=SUMPRODUCT((Visits[When]>=2)*ISNUMBER(SEARCH("kite",Visits[Pastimes]))) → 3',
       '=COUNTIFS(Visits[When],">=2",Visits[Pastimes],"*kite*") → 3',
       '=SUMIFS(Visits[When],Visits[Pastimes],"*kite*") → 11',
       '=COUNTIFS(C2:C7,"*kite*") → 4',

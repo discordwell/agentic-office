@@ -1,6 +1,6 @@
 // A list in braces where COUNTIFS, SUMIFS or a lookup takes the value to match, as SUM(COUNTIFS(A2:A9,{"a","b"},…)):
-// Excel works it out item by item, and the engine as one value (0). Such a cell is saved with no stored value, the
-// receipt names it once with a form the engine works out, and the same count written item by item is stored.
+// Excel works it out item by item, and such a cell is saved with what that gives, as is the same count written item by
+// item.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -23,7 +23,7 @@ const FINDS: readonly [string, string, number][] = [
   ["Smeel", "held", 8],
 ];
 
-it("stores no value for a list in braces where a value to match is taken, and says so once", async () => {
+it("stores what a list in braces gives where a value to match is taken, item by item", async () => {
   const file = join(dirname(written("seed.txt", new Uint8Array())), "Dredges.xlsx");
   expect((await runAo(["new", file], NO_RENDERER)).exit).toBe(0);
   const rows = FINDS.flatMap(([kind, state, n], k) => [
@@ -52,7 +52,6 @@ it("stores no value for a list in braces where a value to match is taken, and sa
     const v = m.model.sheets[0]?.cells.get(row, 5)?.cached;
     return v?.kind === "number" ? v.n : "(none)";
   });
-  expect(values).toEqual(["(none)", "(none)", "(none)", "(none)", 4, 2]);
-  expect(saved.text).toMatch(/4 formula cells hold no stored value now: Sheet1!E2:E5 /u);
-  expect(saved.text).toContain("COUNTIFS with a list in braces");
+  expect(values).toEqual([4, 2, 19, 7, 4, 2]);
+  expect(saved.text).not.toContain("no stored value");
 });
