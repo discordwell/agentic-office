@@ -4,7 +4,13 @@
 // earlier ones (props.ts).
 import type { TurnStamp } from "@agentic-office/types";
 import type { Named } from "../../wml/index.ts";
-import { LANGUAGE_SLOTS, languageSlot, textSlot, type LanguageSlot } from "../../styles/slots.ts";
+import {
+  LANGUAGE_SLOTS,
+  languageSlot,
+  latinCopies,
+  textSlot,
+  type LanguageSlot,
+} from "../../styles/slots.ts";
 import { child, children } from "../../wml/index.ts";
 import { elementRange, escapeAttribute, textContent } from "../../xml/index.ts";
 import type { RevisionIds } from "./ids.ts";
@@ -185,7 +191,7 @@ export interface RunFormat {
   readonly size?: number | null;
   /**
    * A language tag, set in the w:lang slot of its kind; null takes off the slot that checks the run's text. Its other
-   * slots stay as they are.
+   * slots stay as they are, but for a copy of the Latin language it replaces or takes off.
    */
   readonly language?: string | null;
 }
@@ -278,8 +284,8 @@ export function nextRunProps(n: Named, run: number, f: RunFormat): string {
 
 /**
  * `items` with w:lang's slot for `tag` set to it (styles/slots.ts), or with null the `slot` that checks the run's text
- * taken off; its other slots kept (ECMA-376 17.3.2.20). Without a slot left, no w:lang: the run then follows its
- * styles' language.
+ * taken off, copies of a Latin language in other slots with it; its other slots kept (ECMA-376 17.3.2.20). Without a
+ * slot left, no w:lang: the run then follows its styles' language.
  */
 function withLanguage(
   w: ReturnType<typeof wAt>,
@@ -290,10 +296,18 @@ function withLanguage(
   const had = items.find((x) => x.name === "w:lang")?.xml ?? "";
   const local = (name: string): string => name.slice(name.indexOf(":") + 1);
   const target = tag === null ? slot : languageSlot(tag);
-  const kept = [...had.matchAll(/\s([^\s=/>]+)=(?:"[^"]*"|'[^']*')/gu)]
-    .map((m) => ({ local: local(m[1] ?? ""), text: m[0] }))
-    .filter((a) => a.local !== target);
-  const set = tag === null ? [] : [{ local: target, text: ` ${w.el(target)}="${escapeAttribute(tag)}"` }];
+  const own = [...had.matchAll(/\s([^\s=/>]+)=(?:"([^"]*)"|'([^']*)')/gu)].map((m) => ({
+    local: local(m[1] ?? ""),
+    text: m[0],
+    tag: m[2] ?? m[3] ?? "",
+  }));
+  const tagOf = (s: LanguageSlot): string | undefined => own.find((a) => a.local === s)?.tag;
+  const turned = new Set<string>([target, ...(target === "val" ? latinCopies(tagOf("val"), tagOf) : [])]);
+  const kept = own.filter((a) => !turned.has(a.local));
+  const set =
+    tag === null
+      ? []
+      : [...turned].map((s) => ({ local: s, text: ` ${w.el(s)}="${escapeAttribute(tag)}"` }));
   const rank = (a: { readonly local: string }): number => {
     const at = LANGUAGE_SLOTS.findIndex((x) => x === a.local);
     return at < 0 ? LANGUAGE_SLOTS.length : at;

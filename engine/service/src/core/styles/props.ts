@@ -1,7 +1,7 @@
 // Run properties: the six marks the projection shows, hidden text, and the other properties a reader would notice
 // losing. Read from one w:rPr, and merged along the style chain (ECMA-376 17.7.2; resolve.ts combines the toggles).
 import { attr, children, toggleOn, wVal, type Named } from "../wml/names.ts";
-import type { LanguageSlot } from "./slots.ts";
+import { latinCopies, type LanguageSlot } from "./slots.ts";
 
 /** The four font slots of w:rFonts (ECMA-376 17.3.2.26). */
 export const FONT_SLOTS = ["ascii", "hAnsi", "eastAsia", "cs"] as const;
@@ -140,7 +140,8 @@ export const langOf = (p: RunProps, slot: LanguageSlot): string | undefined =>
 
 /**
  * The languages `own` names in `slots` besides the document's (`defaults`), by slot: what a style's line shows and
- * styles.md's "also marked" counts (core/constructs/marked.ts).
+ * styles.md's "also marked" counts (core/constructs/marked.ts). A copy of its Latin language in another slot is no
+ * second one.
  */
 export function otherLanguages(
   own: RunProps,
@@ -148,8 +149,9 @@ export function otherLanguages(
   slots: readonly LanguageSlot[],
 ): Map<LanguageSlot, string> {
   const out = new Map<LanguageSlot, string>();
+  const copies = latinCopies(own.lang, (s) => langOf(own, s));
   for (const s of slots) {
-    const tag = langOf(own, s) ?? "";
+    const tag = copies.includes(s) ? "" : (langOf(own, s) ?? "");
     if (tag !== "" && tag !== (langOf(defaults, s) ?? "")) out.set(s, tag);
   }
   return out;

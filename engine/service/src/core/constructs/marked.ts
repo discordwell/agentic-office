@@ -10,6 +10,7 @@ import type { DocView, StoryView } from "../projection/model.ts";
 import { viewOf } from "../projection/view.ts";
 import {
   carried,
+  defaultTakes,
   documentLanguages,
   droppedSlots,
   LANGUAGE_SLOTS,
@@ -157,7 +158,7 @@ export interface MarkOutcome {
 /** The default's slots once these changes are made. */
 export const withChanges = (defaults: Languages, changes: readonly LanguageChange[]): Languages => ({
   ...defaults,
-  ...Object.fromEntries(changes.map((c) => [c.slot, c.to])),
+  ...Object.fromEntries(defaultTakes(defaults, changes)),
 });
 
 /** Whether the run properties that hold w:lang `lang` hold a pending change that is not the turn's author's own. */
@@ -205,10 +206,7 @@ export function markOutcome(
       : droppedSlots(n, lang, edit.unmark, edit.unmark?.[place]);
     const now = (s: LanguageSlot): string =>
       drop.has(s) ? "" : (set.get(s) ?? attr(n, lang, "w", s) ?? "");
-    off.add(
-      use.slots.flatMap((s) => (drop.has(s) ? [attr(n, lang, "w", s) ?? ""] : [])),
-      place,
-    );
+    off.add([...drop].map((s) => attr(n, lang, "w", s) ?? ""), place);
     left.add(
       use.slots.flatMap((s) => (now(s) !== "" && now(s) !== after[s] ? [now(s)] : [])),
       place,

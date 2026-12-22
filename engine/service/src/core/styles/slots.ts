@@ -29,6 +29,19 @@ export function languageSlot(tag: string): LanguageSlot {
   return EAST_ASIAN.has(lang) ? "eastAsia" : COMPLEX.has(lang) ? "bidi" : "val";
 }
 
+/**
+ * Which of the East Asian and complex-script slots hold a copy of the Latin language `latin`, which checks no text there:
+ * Word writes a run's Latin language in them too. The copy goes where the language goes; a language of the slot's own
+ * kind stays.
+ */
+export const latinCopies = (
+  latin: string | undefined,
+  now: (slot: LanguageSlot) => string | null | undefined,
+): LanguageSlot[] =>
+  latin === undefined || latin === "" || languageSlot(latin) !== "val"
+    ? []
+    : LANGUAGE_SLOTS.filter((s) => s !== "val" && now(s) === latin);
+
 /** Text of a slot's scripts, whose language the slot sets: none for Latin, which every other text falls to. */
 export const SLOT_TEXT: Readonly<Record<Exclude<LanguageSlot, "val">, RegExp>> = {
   eastAsia:

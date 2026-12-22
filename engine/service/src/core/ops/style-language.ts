@@ -1,11 +1,12 @@
 // A paragraph style's own languages as a format gives them (SetParagraph.language with toStyle): each tag in the w:lang
 // slot of its kind (styles/slots.ts), and a language the style carries besides the document's, in a slot its text uses,
-// that the format names no more taken off, so its text follows the language above it. Written as part of the style's
-// run properties (styles/style-run.ts).
+// that the format names no more taken off, so its text follows the language above it; a copy of its Latin language in
+// another slot goes with that one. Written as part of the style's run properties (styles/style-run.ts).
 import type { RefusalReason } from "@agentic-office/contracts";
 import {
   langOf,
   LANGUAGE_SLOTS,
+  latinCopies,
   NO_PROPS,
   otherLanguages,
   slotsOf,
@@ -22,7 +23,7 @@ export interface StyleLanguage {
 
 const words = (tags: readonly (string | null | undefined)[]): string => {
   const named = tags.filter((t): t is string => t !== null && t !== undefined && t !== "");
-  return named.length === 0 ? "no language of its own" : `lang ${named.join(", ")}`;
+  return named.length === 0 ? "no language of its own" : `lang ${[...new Set(named)].join(", ")}`;
 };
 
 /**
@@ -55,6 +56,9 @@ export function styleLanguage(
   for (const [slot, tag] of wanted) if (langOf(own, slot) !== tag) edit[slot] = tag;
   for (const [slot, tag] of otherLanguages(own, sheet.defaults, slots))
     if (!wanted.has(slot) && !named.has(tag)) edit[slot] = null;
+  const latin = edit.val;
+  if (latin !== undefined)
+    for (const slot of latinCopies(own.lang, (s) => langOf(own, s))) edit[slot] ??= latin;
   if (Object.keys(edit).length === 0) return null;
   const seen = LANGUAGE_SLOTS.filter((s) => slots.includes(s) || s in edit);
   return {

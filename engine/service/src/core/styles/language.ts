@@ -2,7 +2,8 @@
 // Proofing Language for the whole document sets it. Word keeps three apart: w:val for Latin text, w:eastAsia for
 // Chinese, Japanese and Korean, w:bidi for complex scripts (Arabic, Hebrew, Thai, the Indic scripts); a tag goes in
 // the slot of its kind. A style or a run whose w:lang carries the default's value in a slot carries a copy of it,
-// which a change of that slot changes too; one in another language keeps it.
+// which a change of that slot changes too; one in another language keeps it. A copy of the Latin language in the East
+// Asian or the complex-script slot goes with the Latin one.
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { mainDocumentPart, packagePart, relationshipsOf } from "../opc/index.ts";
@@ -19,7 +20,7 @@ import {
 } from "../xml/index.ts";
 import { attr, child, children, nameElements, type Named } from "../wml/names.ts";
 import { related } from "../wml/stories.ts";
-import { LANGUAGE_SLOTS, languageSlot, type LanguageSlot } from "./slots.ts";
+import { LANGUAGE_SLOTS, languageSlot, latinCopies, type LanguageSlot } from "./slots.ts";
 
 export { LANGUAGE_SLOTS, languageSlot, SLOT_TEXT, type LanguageSlot } from "./slots.ts";
 export type Languages = Readonly<Record<LanguageSlot, string>>;
@@ -62,6 +63,13 @@ const slotsIn = (n: Named, lang: number): Languages => ({
 
 const NONE: Languages = { val: "", eastAsia: "", bidi: "" };
 
+/** The languages the default run properties of the styles part `n` carry. */
+function defaultsIn(n: Named): Languages {
+  const rPr = defaultRunProps(n);
+  const lang = rPr < 0 ? -1 : child(n, rPr, "w:lang");
+  return lang < 0 ? NONE : slotsIn(n, lang);
+}
+
 /**
  * The document's languages: its default's slots, each "" when it names none (Word then proofs that text in the
  * reader's own language); undefined when the styles part does not read as XML.
@@ -71,10 +79,7 @@ export function documentLanguages(doc: OpenDocument): Languages | undefined {
   if (part === null) return NONE;
   const xml = packagePart(doc, part)?.xml ?? null;
   if (xml === null) return undefined;
-  const n = nameElements(xml.tokens);
-  const rPr = defaultRunProps(n);
-  const lang = rPr < 0 ? -1 : child(n, rPr, "w:lang");
-  return lang < 0 ? NONE : slotsIn(n, lang);
+  return defaultsIn(nameElements(xml.tokens));
 }
 
 /** A name under the prefix of the element `el`. */
@@ -168,7 +173,7 @@ export interface Unmark {
   readonly runs: ReadonlySet<string>;
 }
 
-/** The slots of a w:lang that hold a language of `tags`, which `unmark` takes off. */
+/** The slots of a w:lang that hold a language of `tags`, which `unmark` takes off, and the copies of a Latin one. */
 export function droppedSlots(
   n: Named,
   lang: number,
@@ -177,20 +182,35 @@ export function droppedSlots(
 ): Set<LanguageSlot> {
   if (unmark === undefined || tags === undefined || tags.size === 0) return new Set();
   const other = otherSlots(n, lang, unmark.slots, unmark.defaults);
-  return new Set([...other].filter(([, tag]) => tags.has(tag)).map(([slot]) => slot));
+  const now = slotsIn(n, lang);
+  return new Set([
+    ...[...other].filter(([, tag]) => tags.has(tag)).map(([slot]) => slot),
+    ...[...tags].flatMap((tag) => latinCopies(tag, (s) => now[s])),
+  ]);
 }
 
-/** The slots a w:lang that carried the old values takes: each change whose `from` it holds in its slot. */
-export function carried(
+/** What slots that read `now` take of `changes`: each whose `from` its slot holds, and the Latin one's in its copies. */
+function taken(now: Languages, changes: readonly LanguageChange[]): Map<LanguageSlot, string> {
+  const own = changes.filter((c) => c.from !== "" && now[c.slot] === c.from);
+  const copies = changes
+    .filter((c) => c.slot === "val")
+    .flatMap((c) => latinCopies(c.from, (s) => now[s]).map((s) => [s, c.to] as const));
+  return new Map([...copies, ...own.map((c) => [c.slot, c.to] as const)]);
+}
+
+/** The slots a w:lang that carried the old values takes. */
+export const carried = (
   n: Named,
   lang: number,
   changes: readonly LanguageChange[],
-): Map<LanguageSlot, string> {
-  const now = slotsIn(n, lang);
-  return new Map(
-    changes.filter((c) => c.from !== "" && now[c.slot] === c.from).map((c) => [c.slot, c.to]),
-  );
-}
+): Map<LanguageSlot, string> => taken(slotsIn(n, lang), changes);
+
+/** The slots the default `defaults` takes: each change's, and the Latin one's in its copies. */
+export const defaultTakes = (
+  defaults: Languages,
+  changes: readonly LanguageChange[],
+): Map<LanguageSlot, string> =>
+  new Map([...taken(defaults, changes), ...changes.map((c) => [c.slot, c.to] as const)]);
 
 /** Where a new child named `name` goes in the run properties `rPr`, by RPR_ORDER: before the first one after it. */
 function placeIn(n: Named, rPr: number, name: string): number {
@@ -263,8 +283,7 @@ export function languageSplices(
   skip: ReadonlySet<string>,
   unmark?: Unmark,
 ): XmlSplice[] | string {
-  const named = new Map(changes.map((c) => [c.slot, c.to]));
-  const out = named.size === 0 ? [] : defaultSplices(n, named);
+  const out = changes.length === 0 ? [] : defaultSplices(n, defaultTakes(defaultsIn(n), changes));
   for (const { id, lang } of styleLangs(n)) {
     const set = carried(n, lang, changes);
     const drop = droppedSlots(n, lang, unmark, unmark?.styles);
