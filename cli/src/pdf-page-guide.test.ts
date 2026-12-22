@@ -42,7 +42,7 @@ it("a PDF folder's README.md names page-order.md once, with what a line of it do
   expect((await runAo(["open", f["tarn.pdf"] ?? ""], {})).exit).toBe(0);
   const named = folderLines(f["tarn.pdf"] ?? "", "README.md").filter((l) => l.includes("page-order.md"));
   expect(named).toEqual([
-    "page-order.md is the pages in order: move, delete or turn a line, or bring in another PDF's pages.",
+    "page-order.md is the pages in order: move, delete or turn a line, add a `new page` or another PDF's.",
   ]);
   expect(folderLines(f["tarn.pdf"] ?? "", "page-order.md").filter((l) => !l.startsWith("#"))).toHaveLength(2);
 });
