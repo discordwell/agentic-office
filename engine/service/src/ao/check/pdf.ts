@@ -106,7 +106,7 @@ function hidden(at: string, p: PageModel, old: PageModel | undefined, known: boo
   const white = fresh(whiteOn(p), old === undefined ? [] : whiteOn(old));
   const [is, it] = covered.length === 1 ? ["lies", "it"] : ["lie", "them"];
   return [
-    ...(covered.length === 0 ? [] : [{ key: `covered_text ${at}`, at, seen: `${quoted(covered)} ${is} under what is drawn over ${it}, where anyone can copy ${it} out`, fix: "Take the words themselves out of the page, and draw nothing over them", rank: 1 as const }]),
+    ...(covered.length === 0 ? [] : [{ key: `covered_text ${at}`, at, seen: `${quoted(covered)} ${is} under what is drawn over ${it}, where anyone can copy ${it} out`, fix: "Take the words themselves out of the page if nobody is to read them; if they are to be read, set what covers them behind them", rank: 1 as const }]),
     ...(white.length === 0 ? [] : [{ key: `white_text ${at}`, at, seen: `${quoted(white)} ${white.length === 1 ? "is" : "are"} white on white, where no reader sees ${white.length === 1 ? "it" : "them"}`, fix: "Take the words out, or set them in a colour that is read there", rank: 1 as const }]),
   ];
 }

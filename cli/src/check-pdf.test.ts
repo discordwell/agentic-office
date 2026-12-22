@@ -57,7 +57,7 @@ describe("ao check on a PDF against the PDF as it was", () => {
   it("names words left under the box drawn over them, and not a line written anew", async () => {
     const covered = drawnPdf([[DAY, FEE, "q 1 g 70 685 300 16 re f Q", words(72, 100, "The mooring is free from 11 May 2027.")]]);
     expect(await findings(covered, LETTER)).toEqual([
-      '- page 1: "The mooring is free from 4 May…" lies under what is drawn over it, where anyone can copy it out. Take the words themselves out of the page, and draw nothing over them.',
+      '- page 1: "The mooring is free from 4 May…" lies under what is drawn over it, where anyone can copy it out. Take the words themselves out of the page if nobody is to read them; if they are to be read, set what covers them behind them.',
     ]);
     expect(await findings(drawnPdf([[words(72, 100, "The mooring is free from 11 May 2027."), FEE]]), LETTER)).toEqual([]);
   });

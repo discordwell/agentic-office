@@ -29,7 +29,7 @@ describe("ao check on a PDF with no older one", () => {
   it("says in one line that words lie under what is drawn over them, one on a page or several", async () => {
     const box = (y: number): string => `q 1 g 70 ${785 - y} 300 16 re f Q`;
     expect(await findings([DAY, FEE, box(100), box(130)], [DAY, words(72, 160, "Boats lie bottom up."), box(100)])).toEqual([
-      '- page 1: "The mooring is free from 4 May…" and "The fee is 85 pounds a season." lie under what is drawn over them, where anyone can copy them out. Take the words themselves out of the page, and draw nothing over them. 1 more like it: page 2.',
+      '- page 1: "The mooring is free from 4 May…" and "The fee is 85 pounds a season." lie under what is drawn over them, where anyone can copy them out. Take the words themselves out of the page if nobody is to read them; if they are to be read, set what covers them behind them. 1 more like it: page 2.',
     ]);
   });
 
