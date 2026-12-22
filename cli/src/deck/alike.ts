@@ -2,6 +2,7 @@
 // a row look like one slide shown twice. A save that adds them names each pair, with the form the words of one of the
 // two ask for as the lines that write it (fill-form.ts); a pair whose words name no other form is not named.
 import { parseSlide, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
+import { standsAt } from "./bands.ts";
 import { contentOf, formFor, writeOver, type Form } from "./fill-form.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
 
@@ -16,6 +17,9 @@ interface Shown {
   readonly file: string;
   readonly doc: SlideDoc;
   readonly kind: Kind | null;
+  readonly text: string;
+  /** Where its ink stands down its content area, that area's top and foot first. */
+  readonly ink: readonly number[];
 }
 
 /** The starter's layout of one large figure over what it means, and the one that takes any content. */
@@ -61,8 +65,9 @@ function besideOf(doc: SlideDoc): string | null {
 function otherForm(s: Shown): string | null {
   if (s.kind === "figure") return besideOf(s.doc);
   const own = contentOf(s.doc.pieces);
-  const form: Form | null = own === null ? null : formFor(own);
-  return own === null || form === null ? null : `${form.what}. For it, ${writeOver(own, form)}`;
+  const form: Form | null = own === null ? null : formFor(own, standsAt(s.text, s.doc, own, s.ink));
+  // A table with taller rows is a table still.
+  return own === null || form === null || form.lines.length === 1 ? null : `${form.what}. For it, ${writeOver(own, form)}`;
 }
 
 /** A line a pair of slides, both added by this save, that show the same form; `named`: slides whose form is said already. */
@@ -73,8 +78,10 @@ export function alikeLines(base: DeckBase, disk: Layout, named: ReadonlySet<stri
   const out: string[] = [];
   let before: Shown | null = null;
   for (const s of disk.base.slides) {
-    const doc = parseSlide(disk.files.get(s.file)?.text ?? "", known, disk.base.layouts);
-    const now: Shown = { file: s.file, doc, kind: had.has(s.anchor) || named.has(s.anchor) ? null : kindOf(doc) };
+    const text = disk.files.get(s.file)?.text ?? "";
+    const doc = parseSlide(text, known, disk.base.layouts);
+    const ink = disk.bands.get(s.anchor)?.ink ?? [];
+    const now: Shown = { file: s.file, doc, text, ink, kind: had.has(s.anchor) || named.has(s.anchor) ? null : kindOf(doc) };
     const pair: readonly Shown[] = before?.kind != null && before.kind === now.kind ? [now, before] : [];
     const other = pair.map((x) => ({ x, form: otherForm(x) })).find((y) => y.form !== null);
     if (other !== undefined && before !== null && now.kind !== null)

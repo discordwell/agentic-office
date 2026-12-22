@@ -1,8 +1,10 @@
 // What fills a slide whose content ends half way down: the form its own words ask for, as the lines to write in their
-// place. Dates are a timeline, two to six short points cards, one figure a card that shows it large. A slide that
-// already shows more than one list or one table has none: what fills it is not in its words.
+// place. Dates are a timeline, two to six short points cards, one figure a card that shows it large; a table of figures
+// stays a table (table-form.ts). A slide that already shows more than one list or one table has none: what fills it is
+// not in its words.
 import { isTotalled, type PieceNode } from "@agentic-office/service/ao/deck";
 import { figureIn } from "./one-figure.ts";
+import { holdsFigures, NUMBER, onlyFigures, tableForm, type TableAt } from "./table-form.ts";
 
 /** One point of a slide: a line of its list with the deeper ones under it, or a row of its table. */
 interface Point {
@@ -15,6 +17,8 @@ interface Point {
 export interface Form {
   readonly what: string;
   readonly lines: readonly string[];
+  /** The lines go over the piece's own line alone, and what stands under it stays; absent: over all its lines. */
+  readonly over?: "its line" | "all";
 }
 
 const MONTH =
@@ -72,9 +76,6 @@ const capital = (words: string): string => words.replace(/^\p{Ll}/u, (c) => c.to
 /** An item's lines: its first after a dash, the rest in line with it. */
 const item = (...lines: readonly (readonly [key: string, words: string])[]): string[] =>
   lines.map(([k, w], i) => `${i === 0 ? "  - " : "    "}${k}: ${w}`);
-
-/** A number as a chart takes it, with one unit before or after it: 1,310, 4.5, $66,000, 12%. */
-const NUMBER = /^([$£€]?)(-?\d[\d,]*(?:\.\d+)?)(%?)$/u;
 
 /** The fewest categories of a chart, and the fewest that are left of a table with a total. */
 const [FEWEST, PARTS] = [2, 3];
@@ -160,11 +161,12 @@ export function contentOf(pieces: readonly PieceNode[]): PieceNode | null {
   return own === undefined || shown.length > 1 || own.anchor === null || own.members.length > 0 ? null : own;
 }
 
-/** The form that shows the piece's words; null where they name none. */
-export function formFor(own: PieceNode): Form | null {
+/** The form that shows the piece's words; null where they name none. `at`: where the piece stands, for a table. */
+export function formFor(own: PieceNode, at: TableAt): Form | null {
   const chart = chartOf(own);
   if (chart !== null) return chart;
   const form = formOf(pointsOf(own));
+  if (onlyFigures(own) || (form?.lines[0] !== TIMELINE && holdsFigures(own))) return tableForm(own, at);
   const wide = own.rows.length > ROWS + 1 || (own.rows[0]?.cells.length ?? 0) > COLUMNS;
   return wide && form?.lines[0] !== TIMELINE ? null : form;
 }
@@ -177,9 +179,11 @@ export function sidesForm(left: PieceNode, right: PieceNode): Form | null {
   return { what: "a column of cards each", lines: ["pieces · column", ...a, "pieces · column · beside", ...b] };
 }
 
-/** The lines to write over those `from` to `to`, as a receipt says them. */
-export const writeOver = ({ line: from, last: to }: Pick<PieceNode, "line" | "last">, form: Form): string =>
-  [
+/** The lines to write over a piece's own, from its first to its last or over its first alone, as a receipt says them. */
+export function writeOver({ line: from, last }: Pick<PieceNode, "line" | "last">, form: Form): string {
+  const to = form.over === "its line" ? from : last;
+  return [
     `write these lines over ${to > from ? `lines ${from} to ${to}` : `line ${from}`}:`,
     ...form.lines.map((l) => `    ${l}`),
   ].join("\n");
+}

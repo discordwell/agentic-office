@@ -21,6 +21,7 @@ import { sameBox } from "./change.ts";
 import type { SlideFit } from "./drawn.ts";
 import { contentOf, formFor, sidesForm, writeOver } from "./fill-form.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
+import type { TableAt } from "./table-form.ts";
 import { byAnchor } from "./refits.ts";
 
 const CONTENT: ReadonlySet<string> = new Set([
@@ -219,9 +220,20 @@ function ownLayout(disk: Layout, file: string, doc: SlideDoc, own: PieceNode): s
   return name !== null && name in disk.base.layouts ? name : null;
 }
 
-/** What fills the slide in this file, after its bands; nothing where its words name no form. */
-function filledBy(disk: Layout, file: string): string {
-  const doc = parseSlide(disk.files.get(file)?.text ?? "", knownOf(disk.base), disk.base.layouts);
+/** Where a slide's one piece stands: its line, the foot of the slide's content area, whose ink this is, and the title. */
+export const standsAt = (text: string, doc: SlideDoc, own: PieceNode, ink: readonly number[]): TableAt => {
+  const title = doc.pieces.find((p) => p.label.startsWith("title"));
+  return {
+    line: text.split("\n")[own.line - 1] ?? "",
+    foot: (ink[1] ?? 0) / 914_400,
+    title: title?.text ?? title?.paras.map((q) => q.text).join(" ") ?? "",
+  };
+};
+
+/** What fills the slide in this file, whose ink stands so, after its bands; nothing where its words name no form. */
+function filledBy(disk: Layout, file: string, ink: readonly number[]): string {
+  const text = disk.files.get(file)?.text ?? "";
+  const doc = parseSlide(text, knownOf(disk.base), disk.base.layouts);
   const own = contentOf(doc.pieces);
   const [left, right] = ["left", "right"].map((name) => doc.pieces.find((p) => p.label === name));
   if (own === null && left !== undefined && right?.line === left.last + 1) {
@@ -232,7 +244,7 @@ function filledBy(disk: Layout, file: string): string {
   const layout = ownLayout(disk, file, doc, own);
   if (layout !== null)
     return `. Its own layout fills it, the title down the left and these lines beside it: on its line 1 write \`layout "${layout}"\``;
-  const form = formFor(own);
+  const form = formFor(own, standsAt(text, doc, own, ink));
   return form === null ? "" : `. Filled by ${form.what}: ${writeOver(own, form)}`;
 }
 
@@ -253,7 +265,7 @@ export function bandLines(base: DeckBase, disk: Layout, touched: ReadonlySet<str
     const band = disk.bands.get(s.anchor);
     if (band === undefined || band.said === null || !touched.has(s.anchor)) return [];
     if (!reshaped(base, disk, s.anchor, s.file)) return [];
-    if (emptier(before(s.anchor), band.ink)) return [{ anchor: s.anchor, line: `- ${s.file}: ${band.said}${filledBy(disk, s.file)}` }];
+    if (emptier(before(s.anchor), band.ink)) return [{ anchor: s.anchor, line: `- ${s.file}: ${band.said}${filledBy(disk, s.file, band.ink)}` }];
     asFull.add(s.anchor);
     return [];
   });
