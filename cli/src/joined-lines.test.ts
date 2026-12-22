@@ -1,5 +1,6 @@
 // A line that holds another line's anchor in its words, where one line ran into the next, holds both lines: the save
 // neither writes the second's anchor and tags into the first as words nor deletes the second, and it names the line.
+// A row's line joined to the row above is held so too.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { editBody, removeCopies } from "./testing/files.ts";
@@ -64,5 +65,19 @@ describe("a line that ran into the next", () => {
     ]);
     expect(saved.text).toMatch(/\{\w{6}\} stands after this line's -, and an anchor starts its line\./u);
     expect(saved.text).toMatch(/write instead: \{\w{6}\} - Mind the step\./u);
+  });
+
+  it("holds a table's row whose line was joined to the row above with a space", async () => {
+    const row = (...cells: string[]): string => `<w:tr>${cells.map((c) => cell(c)).join("")}</w:tr>`;
+    const rows = table.replace(/<w:tr>.*<\/w:tr>/u, row("Room", "Key") + row("Attic", "Brass") + row("Cellar", "Iron"));
+    const file = wordFile("Keys.docx", `${rows}${para("Lock up.")}`);
+    await runAo(["open", file], {});
+    editBody(file, (ls) => {
+      const at = ls.findIndex((l) => l.includes("| Attic |"));
+      return ls.toSpliced(at - 1, 2, `${ls[at - 1] ?? ""} ${ls[at] ?? ""}`);
+    });
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit).toBe(1);
+    expect(paragraphs(file)).toEqual(["Room", "Key", "Attic", "Brass", "Cellar", "Iron", "Lock up."]);
   });
 });

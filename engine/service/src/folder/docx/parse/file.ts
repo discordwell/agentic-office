@@ -54,15 +54,24 @@ const cellAnchorsIn = (text: string): AnchorId[] =>
     [...row.matchAll(/(?<=[|¶] )\{([0-9a-z]{6})\}(?= )/gu)].map((m) => m[1] as AnchorId),
   );
 
+/** The anchors of a file's row lines. */
+const rowAnchorsIn = (text: string): ReadonlySet<AnchorId> =>
+  new Set(
+    [...text.matchAll(/^\s*\{([0-9a-z]{6})\} (.*)$/gmu)].flatMap(([, a, rest = ""]) =>
+      rest.replace(ROW_LEAD, "").startsWith("| ") ? [a as AnchorId] : [],
+    ),
+  );
+
 /**
  * Another anchor of the file inside a line's words, where one line ran into the next (and the save wrote the second's
  * anchor and tags as words); null for none. A row line's cell paragraph may start with a line's anchor: that line is
- * moved into the cell (diff/cell-made.ts).
+ * moved into the cell (diff/cell-made.ts), but no cell takes one of `rows`.
  */
 function anchorInside(
   content: string,
   own: AnchorId | "new",
   issued: ReadonlySet<AnchorId>,
+  rows: ReadonlySet<AnchorId>,
 ): AnchorId | null {
   // The row of a table in a cell is set in under its row (render/lines.ts).
   const inside = content.trimStart().replace(ROW_LEAD, "").startsWith("| ")
@@ -70,6 +79,8 @@ function anchorInside(
     : /(?<!\\|like )\{([0-9a-z]{6})\}(?= )/gu;
   for (const m of content.matchAll(inside))
     if (m[1] !== own && issued.has(m[1] as AnchorId)) return m[1] as AnchorId;
+  for (const m of content.matchAll(/\| \{([0-9a-z]{6})\} (?=.*\|)/gu))
+    if (m[1] !== own && rows.has(m[1] as AnchorId)) return m[1] as AnchorId;
   return null;
 }
 
@@ -119,6 +130,7 @@ class Reader {
   private ruled: Omit<RuledTables, "text"> = { columns: new Map(), under: new Set() };
   /** The file's anchors, its cell paragraphs' too. */
   private everyAnchor: ReadonlySet<AnchorId> = new Set();
+  private rowAnchors: ReadonlySet<AnchorId> = new Set();
   private styled: Styled = new Set();
   private readonly path: string;
   private readonly read: (content: string, anchored: boolean, styled: Styled) => Read;
@@ -137,6 +149,7 @@ class Reader {
     const { text, ...ruled } = ruledTables(typed);
     this.ruled = ruled;
     this.everyAnchor = new Set([...issued, ...cellAnchorsIn(was)]);
+    this.rowAnchors = rowAnchorsIn(was);
     this.styled = styledIn(was);
     const runOns = new RunOns(was, text);
     const physical = text.split("\n");
@@ -149,7 +162,7 @@ class Reader {
   private line(raw: string, at: LineAt, issued: ReadonlySet<AnchorId>, runOns: RunOns): void {
     const { form, slip: read, braces } = lineForm(raw, issued);
     const inside =
-      form?.k === "line" ? anchorInside(form.content, form.anchor, this.everyAnchor) : null;
+      form?.k === "line" ? anchorInside(form.content, form.anchor, this.everyAnchor, this.rowAnchors) : null;
     const ranOn = runOns.find(raw);
     const two = inside !== null ? insideSlip(inside, raw) : ranOn === null ? null : twoLines(ranOn.said);
     const slip = read ?? two;
