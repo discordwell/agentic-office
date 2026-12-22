@@ -1,6 +1,6 @@
-// ao check on a PDF locked against changes: one that opens for everybody is checked as any other, one that asks for a
-// password is said to be unchecked, and neither is told to be written again.
-import { readFileSync } from "node:fs";
+// ao check and ao look on a PDF locked against changes: one that opens for everybody is checked and drawn as any other,
+// one that asks for a password is said to be unchecked, and neither is told to be written again.
+import { existsSync, readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { removeCopies, written } from "./testing/files.ts";
@@ -46,6 +46,17 @@ describe("ao check on a PDF locked against changes", () => {
     expect(text).toContain("nothing to mend found");
     expect(new Uint8Array(readFileSync(path))).toEqual(file);
     expect(await findings(pdfBytes(agreement(WELL)), file)).toEqual([]);
+  });
+
+  it("draws one that opens without a password, and leaves its lock on it", async () => {
+    const file = lockedPdf(agreement(WELL));
+    const path = written("Agreement.pdf", file);
+    const { exit, text } = await runAo(["look", path], { PATH: "" });
+    expect(exit).toBe(0);
+    expect(text).toContain("page 1: The boathouse is let from 1 July 2027.");
+    expect(existsSync(`${path}.pages/page-01.png`)).toBe(true);
+    expect(new Uint8Array(readFileSync(path))).toEqual(file);
+    expect((await runAo(["look", written("Agreement.pdf", lockedPdf(agreement(WELL), "let me in"))], { PATH: "" })).text).toContain("cannot be drawn: it is encrypted, with a password");
   });
 
   it("says of one that asks for a password that nothing in it was checked", async () => {

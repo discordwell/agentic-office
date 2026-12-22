@@ -3,20 +3,21 @@
 // what it holds; --clean leaves the anchors off, for a page to send as a picture. No LibreOffice: the file is its own
 // drawing. --in office has the person's own viewer draw the pages, as they are (drawer.ts).
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import type { PdfRenderInput } from "@agentic-office/contracts";
 import { aoHost } from "@agentic-office/host/host";
 import type { AoProgram } from "@agentic-office/runtime/ao";
 import { drawnBy, NOBODY } from "../drawer.ts";
 import { beforeLimit, LATE, limitOf, noneDrawn, spans, undrawn, type Limit } from "../limit.ts";
-import { aoPorts } from "../ports.ts";
+import { aoPorts, type Ports } from "../ports.ts";
 import { newHost } from "@agentic-office/host/session";
-import { pathsOf, readHost } from "@agentic-office/host/state";
+import { pathsOf, readHost, type Paths } from "@agentic-office/host/state";
 import { drawnIn } from "../look.ts";
 import { pagesThere, pagesThereLines, showing, showsOf, type PagesThere } from "../picture-shows.ts";
 import type { Said } from "../verbs.ts";
 import { longSidePx, pixelsOf, sizesSaid } from "../zoom.ts";
 import { openPdfTurn, unreadWhy, type PdfTurn } from "./engine.ts";
+import { plainCopy } from "./plain-copy.ts";
 import { blankInAny } from "./unshown.ts";
 
 const WORDS = 12;
@@ -121,6 +122,18 @@ function listed(asked: readonly number[]): string {
     : `Pages ${asked.slice(0, -1).join(", ")} and ${last}`;
 }
 
+type PagesOut = Awaited<ReturnType<PdfTurn["s"]["read"]>>;
+
+/** A turn on the file and what it reads of its pages. It writes nothing: closed first, no call waits behind a drawing
+ *  the limit left behind. */
+async function pagesRead(p: Paths, ports: Ports): Promise<{ readonly t: PdfTurn; readonly read: PagesOut }> {
+  const t = openPdfTurn(p, readHost(p) ?? newHost(), ports);
+  const read = await t.s.read({ part: "pages" }, t.call(), t.render);
+  await t.close();
+  return { t, read };
+}
+const isLocked = (read: PagesOut): boolean => "outcome" in read && read.reason.code === "unsupported_in_v1" && read.reason.capability === "encrypted_pdf";
+
 export async function pdfLook(
   file: string,
   out: string | null,
@@ -134,11 +147,11 @@ export async function pdfLook(
   const dir = out ?? `${p.file}.pages`;
   const passing = !existsSync(p.folder) && relative(p.folder, dir).startsWith("..");
   const ports = aoPorts(env, null, limit);
+  let copy: Paths | null = null;
   try {
-    const t = openPdfTurn(p, readHost(p) ?? newHost(), ports);
-    const read = await t.s.read({ part: "pages" }, t.call(), t.render);
-    // The turn writes nothing; closed first, no call waits behind a drawing the limit left behind.
-    await t.close();
+    const own = await pagesRead(p, ports);
+    copy = isLocked(own.read) ? await plainCopy(p, ports.of("pdf").pdfium) : null;
+    const { t, read } = copy === null ? own : await pagesRead(copy, ports);
     if ("outcome" in read)
       return { exit: 2, text: `ao look: ${p.name} cannot be drawn: ${unreadWhy(read.reason)}` };
     const x = read.projection;
@@ -148,16 +161,16 @@ export async function pdfLook(
     const inFile = pages?.filter((n) => n <= count).sort((a, b) => a - b);
     const asked = inFile === undefined ? undefined : [...new Set(inFile)];
     const every = asked ?? Array.from({ length: count }, (_, i) => i + 1);
-    const own = view.inOffice ? (aoHost().program?.(p.file, env) ?? NOBODY) : null;
-    const viewer = own !== null && typeof own !== "string" && "pages" in own ? own : null;
+    const theirs = view.inOffice ? (aoHost().program?.(p.file, env) ?? NOBODY) : null;
+    const viewer = theirs !== null && typeof theirs !== "string" && "pages" in theirs ? theirs : null;
     const by =
       viewer !== null
         ? [drawnBy(viewer.name)]
-        : typeof own === "string"
-          ? [`${own}: ao's own engine, PDFium, drew this.`]
+        : typeof theirs === "string"
+          ? [`${theirs}: ao's own engine, PDFium, drew this.`]
           : [];
     // Read while the pages are drawn, in a worker of its own.
-    const blank = blankInAny(p, every, ports.of("pdf").pdfjs);
+    const blank = blankInAny(copy ?? p, every, ports.of("pdf").pdfjs);
     const drawn = await (viewer === null
       ? drawPages(t, dir, count, limit, every, view)
       : viewed(viewer, p.file, dir, count, limit, every, longSidePx(zoom)));
@@ -201,5 +214,6 @@ export async function pdfLook(
   } finally {
     await ports.close();
     if (passing) rmSync(p.folder, { recursive: true, force: true });
+    if (copy !== null) rmSync(dirname(copy.file), { recursive: true, force: true });
   }
 }
