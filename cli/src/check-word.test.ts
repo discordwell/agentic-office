@@ -5,7 +5,7 @@ import { runAo } from "./cli.ts";
 import { removeCopies } from "./testing/files.ts";
 import { begin, fld, para, run, toc, withTocStyles } from "./testing/toc.ts";
 import { link, linkedFile } from "./testing/word-links.ts";
-import { withComments, withStyles, wordFile, wordFileWithNotes } from "./testing/word.ts";
+import { editStyles, withComments, withStyles, wordFile, wordFileWithNotes, wordFileWithParts } from "./testing/word.ts";
 
 afterEach(removeCopies);
 
@@ -123,6 +123,32 @@ describe("ao check on a Word file against the file as it was", () => {
     ]);
     const tracked = p(run("The gate is locked at "), ins(12, "Agent", "ten or "), run("dusk and opened at dawn."));
     expect(await findings(wordFile("Lettings.docx", reviewed + tracked), old)).toEqual([]);
+  });
+
+  it("takes a pending change turned down or taken for no change without a record", async () => {
+    const ins = (id: number, text: string): string => `<w:ins w:id="${id}" w:author="Proofreader" w:date="2026-03-02T09:00:00Z">${run(text)}</w:ins>`;
+    const old = wordFile("Lettings.docx", p(run("Rent rises each spring"), ins(11, " with prices"), run(".")) + CLOSING);
+    const tracked = p(run("The gate is locked at "), ins(12, "ten or "), run("dusk and opened at dawn."));
+    for (const answered of ["Rent rises each spring.", "Rent rises each spring with prices."])
+      expect(await findings(wordFile("Lettings.docx", para(answered) + tracked), old)).toEqual([]);
+    expect(await findings(wordFile("Lettings.docx", para("Rent rises each autumn.") + tracked), old)).toEqual([
+      '- the text: other changes were recorded, and a paragraph was changed without a record: "Rent rises each autumn.". Make the change as a tracked change, or say in your reply where the file changed.',
+    ]);
+  });
+
+  it("asks for no footer whose place a new header took, and for no small print where all of it was made large", async () => {
+    const body = OPENING + CLOSING;
+    const foot = { id: "rIdF1", file: "footer-lettings.xml", kind: "footer" as const, blocks: para("Draft 3 of the lettings") };
+    const footed = wordFileWithParts("Lettings.docx", `${body}<w:sectPr><w:footerReference w:type="default" r:id="rIdF1"/><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>`, [foot]);
+    expect(await findings(wordFile("Lettings.docx", body, para("Lettings, for the orchard committee")), footed)).toEqual([]);
+    expect(await findings(wordFile("Lettings.docx", body), footed)).toEqual([expect.stringContaining('the footer "Draft 3 of the lettings" is gone')]);
+    const sized = (size: number): string => {
+      const file = wordFile("Lettings.docx", body);
+editStyles(file, (xml) => xml.replace('<w:sz w:val="22"/>', `<w:sz w:val="${size}"/>`));
+      return file;
+    };
+    expect(await findings(sized(36), sized(22))).toEqual([]);
+    expect(await findings(sized(18), sized(22))).toEqual([expect.stringContaining("(Calibri 11 before, Calibri 9 now)")]);
   });
 
   it("names a style changed under paragraphs nobody wrote anew", async () => {

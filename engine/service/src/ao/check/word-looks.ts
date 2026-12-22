@@ -150,11 +150,16 @@ const styleLook = (sheet: StyleSheet, id: string | null): Look => {
   return lookOf(effectiveProps(sheet, style, null, styledProps(sheet, style, null)));
 };
 
+/** Text of this size, in points, is large print, which nobody sets by the way. */
+const LARGE = 14;
+
 /** The styles that show otherwise now, with the paragraphs nobody wrote anew that show it. */
 function changedStyles(was: WordRead, now: WordRead, all: readonly Side[]): Finding[] {
   const [a, b] = [was.view.wdoc.sheet, now.view.wdoc.sheet];
   const first = (words: readonly Word[]): string => (words[0] === undefined ? "" : typeOf(words[0].look));
   const same = all.filter((s) => s.from.words === s.to.words && s.from.para.styleId === s.to.para.styleId);
+  const [body, own] = [styleLook(a, null), styleLook(b, null)];
+  if (own.font === body.font && own.size > body.size && own.size >= LARGE) return [];
   const looks = [...Map.groupBy(same, (s) => s.from.para.styleId)].flatMap(([id, ss]) => {
     const [from, to] = [typeOf(styleLook(a, id)), typeOf(styleLook(b, id))];
     const n = ss.filter((s) => first(s.was) !== first(s.now)).length;

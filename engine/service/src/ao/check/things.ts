@@ -215,15 +215,18 @@ const isDrawn = (t: Thing): boolean => t.kind === "shape";
 const alike = (a: Thing, b: Thing): boolean =>
   a.words !== "" && b.words !== "" && similarity(bagOf(a.words), bagOf(b.words)) >= LIKE;
 
+/** A new header takes the place of a footer that went, and a footer of a header. */
+const roleOf = (t: Thing): ThingKind => (t.kind === "footer" ? "header" : t.kind);
+
 /** The things of the old file with no like one in the new, but those cut with what stood round them. */
 export function goneFrom(was: Holding, now: Holding): Thing[] {
-  const kinds = Map.groupBy(was.things, (t) => t.kind);
+  const kinds = Map.groupBy(was.things, roleOf);
   const out: Thing[] = [];
   for (const [kind, things] of kinds) {
-    const left = new Set([...now.things, ...(now.also ?? [])].filter((t) => t.kind === kind));
+    const left = new Set([...now.things, ...(now.also ?? [])].filter((t) => roleOf(t) === kind));
     const others = [
-      (a: Thing, b: Thing) => a.same === b.same && a.home === b.home,
-      (a: Thing, b: Thing) => a.same === b.same,
+      (a: Thing, b: Thing) => a.kind === b.kind && a.same === b.same && a.home === b.home,
+      (a: Thing, b: Thing) => a.kind === b.kind && a.same === b.same,
       (a: Thing, b: Thing) => a.home === b.home && alike(a, b),
       alike,
       // Another of its kind that nothing in the old file is: it stands in this one's place.
