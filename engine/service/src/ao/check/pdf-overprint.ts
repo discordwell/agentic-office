@@ -34,6 +34,8 @@ function lettersOf(l: TextLine): Letter[] {
   return l.spans.flatMap((s) =>
     [...s.text].flatMap((c, i): Letter[] => {
       const [x0 = 0, x1 = 0] = [s.xs[2 * i], s.xs[2 * i + 1]];
+      // Both letters of one sign, as Th joined, are given the room of the whole.
+      if (i > 0 && x0 === s.xs[2 * i - 2] && x1 === s.xs[2 * i - 1]) return [];
       return LETTER.test(c) && x1 > x0 ? [{ c, x0, x1, base: l.base - s.rise, size: Math.max(s.size, (x1 - x0) / WIDE), pale: pale(s.color) }] : [];
     }),
   );
