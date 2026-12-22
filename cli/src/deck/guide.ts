@@ -32,26 +32,26 @@ const FORMS: readonly GuideLine[] = [
     ),
     advice("; a row of boxes that narrows takes room from its gaps first"),
     fact(
-      "), facts, then its words when it holds one paragraph. Of the facts you may change `text N pt` (`text 18–24 pt` for words of several sizes: one new size keeps them in proportion, `text 16–16 pt` gives them all one), its words' setting, `centered`, `line 1.2` or `6 pt after`, shown where its layout differs (one of these or a `font` deleted, the layout's holds), a table's `widths 2.00, 3.00 in`",
+      "), facts, then its words when it holds one paragraph. Of the facts you may change `text N pt` (`text 18–24 pt` for several sizes: one new size keeps them in proportion, `text 16–16 pt` gives them all one), its words' setting, `centered`, `line 1.2` or `6 pt after`, shown where its layout differs (one of these or a `font` deleted, the layout's holds), a table's `widths 2.00, 3.00 in`",
     ),
     advice(" (long text the room, the rest what they need)"),
     fact(
-      ", its `lines 1 pt RRGGBB` (`between rows` after it: those alone; or `no lines`), its `cell fills` and `cell text` (by a cell's anchor or as `row 2 accent1`; add either to set one), a text piece's `words RRGGBB on RRGGBB` (add it to a line naming none) and a wordless shape's `fill RRGGBB`, six hex digits or a theme colour such as accent1, which follows the theme, and a shape's or picture's `link https://…`, where a click on it leads. The pieces' line order is the slide's reading and drawing order, back to front: move a line to change it.",
+      ", its `lines 1 pt RRGGBB` (`between rows` after it: those alone; or `no lines`), its `cell fills` and `cell text` (by a cell's anchor or as `row 2 accent1`; add either to set one), a text piece's `words RRGGBB on RRGGBB` (add it to a line naming none) and a wordless shape's `fill RRGGBB`, six hex digits or a theme colour, accent1, and a shape's or picture's `link https://…`. The pieces' line order is the slide's reading and drawing order, back to front: move a line to change it.",
     ),
   ),
   both(
     fact(
-      "- Under a piece, two spaces a level: its paragraphs (`{anchor} • words`, or `{anchor} 1. words` in a numbered list: the deck draws the mark; indent a line to change its level), a table's rows (`| {anchor} words | {anchor} words |`), a chart's title, categories, series (`(empty)` empties one point; a series' `· colour accent1` is its colour) and labels' own words, its `text size:`, `legend:` (bottom, top, left, right or none), `number format:` (the Excel code its values, axis and labels draw in, as `0.0%`), `value axis: 0 to auto`, a `stacked` or `100% stacked` line, `alt:` its alt text (`alt title:` its title), a group's members, and `⚑` lines, each what a viewer would see wrong",
+      "- Under a piece, two spaces a level: its paragraphs (`{anchor} • words`, or `{anchor} 1. words` in a numbered list: the deck draws the mark; indent a line to change its level), a table's rows (`| {anchor} words | {anchor} words |`), a chart's title, categories, series (`(empty)` empties one point; a series' `· colour accent1` is its colour) and labels' own words, its `text size:`, `legend:` (bottom, top, left, right or none), `number format:` (an Excel code, `0.0%`), `value axis: 0 to auto`, a `stacked` or `100% stacked` line, `alt:` its alt text (`alt title:` its title), a group's members, and `⚑` lines, each what a viewer would see wrong",
     ),
     advice(", to fix where your save made it or the request asks"),
     fact("."),
   ),
-  fact("- `notes {anchor}:` then the speaker notes, a paragraph a line."),
+  fact("- `notes {anchor}:` then speaker notes, a paragraph a line."),
   both(
     fact("Edit words to change them (⍽ is a no-break space"),
     advice(", for a number and unit where the deck has no way of its own: 5⍽kg"),
     fact(
-      "; ↵ a line break, ⇥ a tab); add or delete `**bold**` and `*italic*` marks the same way, and links, `[words](https://…)`, to a web page, mailto:… or a slide as a line shows it, `slide2.xml`. To add a paragraph, row, series or piece to a group's row of pieces, write a line with no anchor where it goes; delete a line to delete it. In a group, a new line with its own box copies the member above it into that box, its paragraphs the lines under it; a new line of a shape its slide shows (`rounded rectangle · x … y … w … h …: words`) copies the nearest above, with its own words. A piece's lines on another slide too copy it there. An anchored line put under another piece, on any slide, moves there. A cell more or fewer in every row adds or deletes a column; delete `· no header row marked` from a table's line to mark its first row the header.",
+      "; ↵ a line break, ⇥ a tab); add or delete `**bold**` and `*italic*` marks too, and links, `[words](https://…)`, to a web page, mailto:… or a slide, `slide2.xml`. To add a paragraph, row, series or piece to a group's row of pieces, write a line with no anchor where it goes; delete a line to delete it. In a group, a new line with its own box copies the member above it into that box, its paragraphs the lines under it; a new line of a shape its slide shows (`rounded rectangle · x … y … w … h …: words`) copies the nearest above, with its own words. A piece's lines on another slide too copy it there. An anchored line put under another piece, on any slide, moves there. A cell more or fewer in every row adds or deletes a column; delete `· no header row marked` from a table's line to mark its first row the header.",
     ),
   ),
   fact("New pieces are lines with no anchor:"),
@@ -61,21 +61,24 @@ const FORMS: readonly GuideLine[] = [
     '- `chart column` (or bar, line, pie), then `title: …`, `categories: A · B`, `series "Name": 10 · 20`, `alt: …`',
   ),
   fact(
-    "- `picture · x 1.00 y 2.00 w 3.00 h 2.00: photo.png` (a file beside the deck), then `alt:`",
+    "- `picture · x 1.00 y 2.00 w 3.00 h 2.00: photo.png` (beside the deck), then `alt:`",
+  ),
+  fact(
+    '- `drawing "Name" · x 1.00 y 2.00 w 6.00 h 3.00`, then SVG in points, `<circle cx="36" cy="36" r="30" fill="accent1"/>`, and `alt:`: what words speak of, as native shapes: a count\'s things, some marked, a place, a cycle, how a thing is built',
   ),
   both(
     fact(
-      "- `pieces · row` (or `column`, `grid 3`, `timeline`; `· join arrow`; `· beside`: beside the new block above it), then one `- ` item a piece, each with lines `label:`, `stat:`, `heading:`, `text:` (drawn in written order; a timeline step's date goes on `heading:`, first), `icon:` (a Lucide name), `number:`, `badge:`, `chip:`, `tone:` (tint, plain, dark, accent, none) or `bar: 3 Now · 5 Target`: cards, figures and steps at one scale, a card's text never under 14 pt (or the deck's own cards' size; labels and badges smaller).",
+      "- `pieces · row` (or `column`, `grid 3`, `timeline`; `· join arrow`; `· beside`: beside the new block above it), then one `- ` item a piece, each with lines `label:`, `stat:`, `heading:`, `text:` (in written order; a timeline step's date is its `heading:`, first), `icon:` (a Lucide name), `number:`, `badge:`, `chip:`, `tone:` (tint, plain, dark, accent, none) or `bar: 3 Now · 5 Target`: cards and steps at one scale, their text 14 pt or the deck's cards' size.",
     ),
     advice(
       " Words that do not fit take fewer words a card, two slides or a table; the notes hold what the presenter says.",
     ),
   ),
   fact(
-    "A new table, chart or pieces with no box takes the largest free part of its placeholder or area.",
+    "With no box, a table, chart, drawing or pieces takes the largest free part of its place.",
   ),
   fact(
-    'A new slide file: `# slide · layout "Title and Content" · section "Plan"`, then a line a placeholder of that layout: `title: words`, `content:` with its bullets or a table\'s rows under it, or `content: chart column` or `content: pieces · row` with their lines; then `notes:` and its notes.',
+    'A new slide file: `# slide · layout "Title and Content" · section "Plan"`, then a line a placeholder: `title: words`, `content:` with its bullets or a table\'s rows under it, or `content: chart column`, `content: drawing` or `content: pieces · row` with their lines; then `notes:` and its notes.',
   ),
 ];
 
@@ -92,7 +95,7 @@ const CLOSING: readonly GuideLine[] = [
   ),
   both(
     fact(
-      "A piece's `words drawn at x … y … w … h …, 0.16 in from the bottom edge` is where its ink lies near an edge, as PowerPoint draws it (`ao look \"<file>\" --near 0.5` lists each within 0.5 in of one)",
+      "`words drawn at x … y … w … h …, 0.16 in from the bottom edge` is where a piece's ink lies, as PowerPoint draws it (`ao look \"<file>\" --near 0.5` lists each within 0.5 in)",
     ),
     advice(
       ": measure margins from it, not from ao look's drawing, and keep words on a `line breaks unsure here` line further from one",
@@ -109,7 +112,7 @@ const CLOSING: readonly GuideLine[] = [
   ),
   both(
     advice(
-      "A new, rebuilt or rewritten slide says what each thing it names is and carries the figures the decision turns on, in the deck's form for that content: a figure to stress as the `stat:` of one `tone: dark` card, its target that card's `chip:`, `beside` the points that explain it; figures to compare as a chart, dates as a timeline, a choice as cards; words that could be a table or cards are not left as bullets, and a new deck does not repeat one form on every slide. What the room must weigh to decide stays on the slides, not only in the notes: a deck from a document carries its argument there (for options, each one's case for and against, as marks or short lines), its notes written to be said, each leading into the next slide, not the source's sentences. Each card, step or row that names an idea takes an `icon:`, in a new deck or one with icons. Mark what to notice in the deck's second colour, `tone: accent`: the recommended choice, with a `badge:`, and a step that decides. ",
+      "A new, rebuilt or rewritten slide says what each thing it names is and carries the figures the decision turns on, in the deck's form for that content: a figure to stress as the `stat:` of one `tone: dark` card, its target that card's `chip:`, `beside` the points that explain it; figures to compare as a chart, dates as a timeline, a choice as cards; words that could be a drawing, a table or cards are not left as bullets, and a new deck does not repeat one form on every slide. What the room must weigh to decide stays on the slides, not only in the notes: a deck from a document carries its argument there (for options, each one's case for and against, as marks or short lines), its notes written to be said, each leading into the next slide, not the source's sentences. Each card, step or row that names an idea takes an `icon:`, in a new deck or one with icons. Mark what to notice in the deck's second colour, `tone: accent`: the recommended choice, with a `badge:`, and a step that decides. ",
     ),
     fact("deck.md's `footer:` and `slide numbers:` put them on every slide"),
     advice(

@@ -50,6 +50,17 @@ describe("a new drawing's line", () => {
     });
   });
 
+  it("is written as the guide shows it", async () => {
+    const file = written("Deck.pptx", generatedDeck("briefing.6"));
+    const guide = (await ao("open", file)).text;
+    const line = /`(drawing "Name" · x [^`]+)`, then SVG in points, `(<circle [^`]+\/>)`, and `alt:`/u.exec(guide);
+    expect(line).not.toBeNull();
+    const { file: made, saved } = await newDeck(slide(line?.[1] ?? "", `  ${line?.[2] ?? ""}`, "  alt: A mark"));
+    expect(saved).toContain('a drawing "Name" added as shapes in one group');
+    expect(saved).not.toContain("⚑");
+    expect(shown(made)).toContain("  oval · x 1.08 y 2.08 w 0.83 h 0.83 · fill accent1");
+  });
+
   it("keeps words typed in the middle of a shape as the shape's own, and others as a text box", async () => {
     const { file } = await newDeck(
       slide(
