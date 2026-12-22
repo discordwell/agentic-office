@@ -61,7 +61,7 @@ function cellAs(text: string, move: Moved): string | null {
 }
 
 /** A line with each line it names along `axis` put at `to`'s, and each formula moved; null when one cannot be. */
-function lineAt(
+export function lineAt(
   p: Keyed,
   axis: Under["axis"],
   to: (n: number) => number | null,

@@ -42,6 +42,9 @@ export type SheetEdit =
       readonly departure: boolean;
       readonly from: From;
       readonly under?: Under;
+      /** The value is a formula in the numbers the save leaves, which no formula laid out says: a total that now
+       * ends on a new row. It goes in as written once the save's inserts are made. */
+      readonly left?: true;
     }
   | {
       readonly kind: "fill";
@@ -152,9 +155,9 @@ export interface Problem {
   readonly words?: readonly string[];
 }
 
-/** A new line's cell or note, which goes once the insert has made its line. */
+/** A new line's cell or note, or a formula that names new lines, which goes once the insert has made them. */
 export const newLine = (e: SheetEdit): e is Extract<SheetEdit, { kind: "set" | "note" }> =>
-  (e.kind === "set" || e.kind === "note") && e.under !== undefined;
+  ((e.kind === "set" || e.kind === "note") && e.under !== undefined) || (e.kind === "set" && e.left === true);
 
 /** A new line's cell or note, or a look or rule over lines an insert adds: each goes once the inserts are made. */
 export const goesLate = (e: SheetEdit): boolean =>

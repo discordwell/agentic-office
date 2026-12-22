@@ -62,7 +62,7 @@ const typesFormula = (e: New): e is NewCell =>
 /**
  * What the save's writes so far left in each cell, its formula or else the value it shows, by sheet and address as the
  * inserts leave them. A new line's cell holds only what its insert put there: a new row's column fill, a new column's
- * formula or header.
+ * formula or header; a total an insert grew over its rows holds the formula it grew to.
  */
 function filledBy(sent: Sent): Map<string, string> {
   const out = new Map<string, string>();
@@ -70,6 +70,10 @@ function filledBy(sent: Sent): Map<string, string> {
     const p = parseA1(c.at);
     if (!p.ok || p.sheet === null) continue;
     out.set(`${p.sheet.toLowerCase()}!${formatA1(p.range, null)}`, c.after.formula ?? c.after.shown);
+  }
+  for (const w of sent.applied.flatMap((a) => a.result.structure).flatMap((s) => s.widened)) {
+    const p = parseA1(w.at);
+    if (p.ok && p.sheet !== null) out.set(`${p.sheet.toLowerCase()}!${formatA1(p.range, null)}`, w.to);
   }
   return out;
 }
@@ -86,17 +90,18 @@ function newItem(
   moves: readonly SheetEdit[],
 ): { item: Item; said: readonly string[] } | RefusalReason {
   if (e.kind === "note") return { item: item(e, "notes", { at, text: e.text }), said: [] };
-  const f = typesFormula(e) ? newLineFormula(model, moves, e, at) : null;
+  const f = e.left !== true && typesFormula(e) ? newLineFormula(model, moves, e, at) : null;
   if (f?.kind === "deleted")
     return {
       code: "invalid_input",
       issues: [{ path: "cells", problem: f.problem, expected: f.expected, didYouMean: null }],
     };
   const value = f?.formula ?? e.value;
+  const expect = filled ?? e.expect ?? undefined;
   const wire = {
     at,
     value,
-    ...(filled === undefined ? {} : { expect: filled }),
+    ...(expect === undefined ? {} : { expect }),
     ...(e.departure ? { departure: true } : {}),
   };
   return { item: item(e, "cells", wire), said: f?.said ?? [] };
@@ -120,10 +125,11 @@ function newLines(
   const notes = new Map<string, Item[]>();
   for (const e of edits.filter(newLine)) {
     const u = e.under;
+    const left = e.kind === "set" && e.left === true;
     const ofIt = (x: SheetEdit): boolean =>
-      x.kind === "insert" && x.sheet === e.sheet && x.axis === u?.axis && x.after === u.after;
+      x.kind === "insert" && x.sheet === e.sheet && (left || (x.axis === u?.axis && x.after === u.after));
     const no = sent.refused.find((r) => ofIt(r.edit));
-    if (u === undefined || no !== undefined || !applied.some(ofIt)) {
+    if (no !== undefined || !applied.some(ofIt)) {
       if (no !== undefined) refused.push({ edit: e, reason: no.reason });
       continue;
     }
@@ -136,7 +142,10 @@ function newLines(
       continue;
     }
     const into = e.kind === "note" ? notes : cells;
-    const made = newItem(model, e, [at, filled.get(`${e.sheet.toLowerCase()}!${at}`)], moves);
+    const holds = filled.get(`${e.sheet.toLowerCase()}!${at}`);
+    // The insert grew the total over its rows, as its line has it.
+    if (left && holds === e.value) continue;
+    const made = newItem(model, e, [at, holds], moves);
     if ("code" in made) {
       refused.push({ edit: e, reason: made });
       continue;

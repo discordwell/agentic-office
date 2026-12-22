@@ -34,7 +34,25 @@ function standing(fact: string, call: number, wrote: ReadonlyMap<string, number>
   return true;
 }
 
-function structureLines(a: SheetApplied, stands: (fact: string) => boolean): string[] {
+const NO_TOTAL = /^(rows? .* in no total: )(.*)$/u;
+
+/**
+ * An insert's fact that its rows are in no total, with each total a later call of the save wrote left out, as a line
+ * that counts the new rows does; null once none is left. `what` is the insert, its sheet first.
+ */
+function totalsLeft(fact: string, what: string, call: number, wrote: ReadonlyMap<string, number>): string | null {
+  const m = NO_TOTAL.exec(fact);
+  if (m === null) return fact;
+  const left = (m[2] ?? "").split(/; (?=(?:\S+|'.*')?[A-Z]+\d+ totals |and \d+ more)/u).filter((said) => {
+    const at = said.slice(0, said.indexOf(" totals "));
+    return ![...wrote].some(
+      ([cell, k]) => k > call && (cell === at || (cell.endsWith(`!${at}`) && what.startsWith(`${cell.slice(0, -at.length - 1)} `))),
+    );
+  });
+  return left.length === 0 ? null : `${m[1] ?? ""}${left.join("; ")}`;
+}
+
+function structureLines(a: SheetApplied, call: number, wrote: ReadonlyMap<string, number>): string[] {
   return a.structure.map((s) => {
     const r = s.rewritten;
     const moved = [
@@ -59,7 +77,10 @@ function structureLines(a: SheetApplied, stands: (fact: string) => boolean): str
           ]),
       ...(s.removed.length === 0 ? [] : [`gone with it: ${s.removed.join(", ")}`]),
       // The sheet session says "classes" for the looks a new row copies; the folder says looks.
-      ...s.facts.filter(stands).map((f) => f.replace(/^classes from/u, "looks from")),
+      ...s.facts
+        .filter((f) => standing(f, call, wrote))
+        .flatMap((f) => totalsLeft(f, s.what, call, wrote) ?? [])
+        .map((f) => f.replace(/^classes from/u, "looks from")),
     ].join("; ");
   });
 }
@@ -318,7 +339,7 @@ export function factsAfter(
   const manyGone = rulesGone(applied.flatMap((a) => a.notes));
   if (manyGone !== null) out.other.push(manyGone);
   for (const [k, a] of applied.entries()) {
-    out.moved.push(...structureLines(a, (f) => standing(f, k, wrote)));
+    out.moved.push(...structureLines(a, k, wrote));
     const r = a.recalc;
     if (!r.ran) notRun.push(r.detail);
     else {

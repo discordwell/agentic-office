@@ -25,7 +25,7 @@ const FILES = [
 
 const VALUES = [
   "Type a value as in Excel: 1,500, $1,500.00, 7.5%, (1,200), 2026-01-05; a leading ' keeps text as text, end spaces too. A line break in a cell is \\n, a bar inside a row line's cell \\|.",
-  "Write addresses and references as the folder shows the cells, below inserted rows too, never renumbered; an inserted row or column by its new number or letter, right under its insert line.",
+  "Write addresses and references as the folder shows the cells, below inserted rows too, never renumbered; an inserted row or column by its new number or letter, right under its insert line: `insert 1 row after 5`, the new row's lines as row 6, then the old row 6's, still as row 6.",
 ];
 
 const JUDGMENT = [

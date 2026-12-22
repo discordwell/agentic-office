@@ -24,7 +24,8 @@ import { expectOf, type Collected, type SheetEdit } from "./edits.ts";
 import { factRefusal } from "./facts.ts";
 import { onFilterLine } from "./filter-line.ts";
 import { laterLines } from "./later-lines.ts";
-import { keyed, lineKey, namesAdded, newKey, newLinesOf, onNewLine, stayNote } from "./new-lines.ts";
+import { namedTwice } from "./named-twice.ts";
+import { keyed, lineKey, namesAdded, newKey, onNewLine, stayNote } from "./new-lines.ts";
 import { filledByLine, fillParts, leftToLine, rowLines } from "./own-values.ts";
 import { inDeletedLines } from "./in-deleted.ts";
 import { STILL_LINE } from "./kept-at.ts";
@@ -40,7 +41,7 @@ import {
 } from "./row-below.ts";
 import { rowForm } from "./row-form.ts";
 import { removed } from "./removed.ts";
-import { renumberedBack, ROW_MOVED } from "./renumbered.ts";
+import { readBack, ROW_MOVED } from "./read-back.ts";
 import { wordsTaken, writtenWhole } from "./whole.ts";
 import { tooWide } from "./wide-row.ts";
 import { cellKey, rowKey, type Placed, type SheetLayout } from "./sheet.ts";
@@ -316,10 +317,8 @@ export function sheetEdits(
   rounded: Ctx["rounded"],
 ): Collected {
   const lines = text.replace(/\n$/u, "").split("\n");
-  const read = parseSheet(text);
-  const back = renumberedBack(path, read, base, newLinesOf(read, base, lines).fills);
-  const parsed = back.parsed;
-  const nl = newLinesOf(parsed, base, lines);
+  const back = readBack(path, sheet, parseSheet(text), base);
+  const { parsed, nl, problems } = namedTwice(path, sheet, back.parsed, base, lines);
   const ranges = parsed.flatMap((p) => {
     if (p.kind !== "range" || nl.fills.has(p.line)) return [];
     const e = base.entries.get(p.key);
@@ -330,8 +329,8 @@ export function sheetEdits(
     path,
     sheet,
     base,
-    edits: [],
-    problems: [],
+    edits: [...back.edits],
+    problems: [...back.problems, ...problems],
     notes: [...back.notes, ...nl.stays.map((s) => stayNote(path, s, nl))],
     rounded,
     seen: new Set(),

@@ -3,10 +3,11 @@
 // folder could have laid out (a line of its form at its address) names a cell a line before it in the run named: a
 // line the folder never shows there, as `B5: 1` after `B4:B5: 2`, is the new line's, and the later line's value is the
 // cell's (later-lines.ts). A line there that the folder laid out, word for word, is the new line's too
-// when a line further down names that cell again, the folder's own line for the cell the insert moves; else it is that
-// line, and the run ends. A cell line in a block laid out a row a line is never the folder's: it showed that cell in
-// its row's line. A changed or new line anywhere else that names only numbers or letters an insert adds could mean the
-// new lines or the ones it moves, so no save writes it (either-way.ts says what to write); a range that names a line
+// when another line of the file names that cell again, the folder's own line for the cell the insert moves; else it is
+// that line, and the run ends. A cell line in a block laid out a row a line is never the folder's: it showed that cell in
+// its row's line. A changed or new line anywhere else that names only numbers or letters an insert adds is the
+// row's laid out there where it stands with that row's words or right under the new row's lines (own-rows.ts); else it
+// could mean the new lines or the ones it moves, so no save writes it (either-way.ts says what to write); a range that names a line
 // the folder shows besides names lines as laid out, and grows with the lines inserted inside it.
 import type { Area } from "@agentic-office/types";
 import { blockOf } from "./blocks.ts";
@@ -15,6 +16,7 @@ import { movedTo, problem, same, type Ctx } from "./diff-ctx.ts";
 import { onNote } from "./diff-note.ts";
 import { eitherWay } from "./either-way.ts";
 import type { Under } from "./edits.ts";
+import { ownRows } from "./own-rows.ts";
 import type { Insert, Parsed } from "./parse.ts";
 import { cellKey, noteKey, rowKey, type SheetLayout } from "./sheet.ts";
 import { typed, unescaped, writtenPart } from "./text.ts";
@@ -40,6 +42,8 @@ export interface NewLines {
   /** Each line that ends such a run as the folder's own, which might have been typed for the new lines. */
   readonly stays: readonly Stays[];
   readonly added: readonly Added[];
+  /** The lines that name rows an insert adds and are the folder's rows of those numbers (own-rows.ts). */
+  readonly own: ReadonlySet<number>;
   /** A line's new place once the file's inserts and deletes are done. */
   readonly moved: (n: number, axis: Under["axis"]) => number | null;
   /** The file's inserts and deletes, each at the layout. */
@@ -60,7 +64,7 @@ function spanOf(p: Keyed, axis: Under["axis"]): readonly [number, number] | null
 }
 
 /** Whether the folder laid the line out: the layout shows a line of its form at its address that says the same. */
-function laidOut(p: Keyed, base: SheetLayout): boolean {
+export function laidOut(p: Keyed, base: SheetLayout): boolean {
   if (p.kind === "cell") {
     const e = base.entries.get(p.key);
     return e?.kind === "cell" && same(e.text, p.text);
@@ -117,6 +121,8 @@ interface Runs {
 /** The file's inserts, and the lines right under each that name the lines it adds. */
 function runsOf(parsed: readonly Parsed[], base: SheetLayout, lines: readonly string[]): Runs {
   const lastLine = new Map(parsed.flatMap((p) => (keyed(p) ? [[lineKey(p), p.line] as const] : [])));
+  const times = new Map<string, number>();
+  for (const p of parsed) if (keyed(p)) times.set(lineKey(p), (times.get(lineKey(p)) ?? 0) + 1);
   const added: Run[] = [];
   const fills = new Map<number, Run>();
   const stays: Runs["stays"][number][] = [];
@@ -139,7 +145,7 @@ function runsOf(parsed: readonly Parsed[], base: SheetLayout, lines: readonly st
     const [key, cells] = [lineKey(p), cellsOf(p, base, open)];
     const inside = span !== null && span[0] > open.after && span[1] <= open.after + open.count;
     const last = (lastLine.get(key) ?? 0) <= p.line;
-    const folders = laidOut(p, base) && last;
+    const folders = laidOut(p, base) && times.get(key) === 1;
     // A line over cells the run wrote already is the folder's own line for them, written again, unless the folder's
     // own line for its name still follows it.
     const again =
@@ -195,6 +201,7 @@ export function newLinesOf(
     fills: new Map([...runs.fills].map(([line, r]) => [line, at(r)])),
     stays: runs.stays.map((s) => ({ p: s.p, a: at(s.a) })),
     added: runs.added.map(at),
+    own: ownRows(parsed, base, runs.fills),
     moved,
     ops,
   };
@@ -206,7 +213,7 @@ export function newLinesOf(
  * False when it names none, or a line the folder shows besides: then it names lines as laid out.
  */
 export function namesAdded(c: Ctx, nl: NewLines, p: Parsed, text: string): boolean {
-  if (!keyed(p) || laidOut(p, c.base)) return false;
+  if (!keyed(p) || laidOut(p, c.base) || nl.own.has(p.line)) return false;
   for (const a of nl.added) {
     const span = spanOf(p, a.axis);
     for (const first of new Set([a.after, a.at])) {
