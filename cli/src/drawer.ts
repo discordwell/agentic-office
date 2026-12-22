@@ -11,6 +11,7 @@ import { pdfiumEngine } from "@agentic-office/runtime/pdf";
 import {
   officeConverter,
   screenConverter,
+  wordConverter,
   type ConvertTransport,
   type TurnedPictures,
 } from "@agentic-office/service/render";
@@ -45,12 +46,12 @@ interface DrawnFile {
 
 /**
  * LibreOffice as it draws pages somebody sees: a picture in print colours reaches it in the screen colours its profile
- * gives it. Where `file` is given, that is done once a session, and it answers from the conversions kept of it
- * (kept-conversions.ts).
+ * gives it, and a Word file as a copy it draws as Word shows the file (render/word-copy.ts). Where `file` is given, the
+ * pictures are turned once a session, and it answers from the conversions kept of it (kept-conversions.ts).
  */
 export function libreOffice(transport: ConvertTransport, file: DrawnFile | null = null): OfficeConverter {
   const kept = file === null ? transport : keptConversions(transport, file.p, sofficeOf(file.env));
-  return screenConverter(officeConverter(kept), () => pdfiumEngine(), file === null ? null : turnedOf(file.p));
+  return screenConverter(wordConverter(officeConverter(kept)), () => pdfiumEngine(), file === null ? null : turnedOf(file.p));
 }
 
 /** LibreOffice for one document; null: there is none. */

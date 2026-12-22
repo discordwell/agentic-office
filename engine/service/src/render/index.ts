@@ -1,5 +1,5 @@
 // The render service, through the service's main export: the one conversion client, the render check's pure rules,
-// the drawing of pages (renderPages), the deck's copy LibreOffice draws, the cache a host wraps its converter in, and
+// the drawing of pages (renderPages), the deck's copy and the Word file's that LibreOffice draws, the cache a host wraps its converter in, and
 // the OOXML conversion of a legacy or OpenDocument file; and pictures in print colours, turned for a drawing.
 export { cachedConverter } from "./cache.ts";
 export { officeConverter, ROUTE, type ConvertInput, type OfficeConverter } from "./convert.ts";
@@ -25,3 +25,4 @@ export {
   type PdfMark,
   type TargetRow,
 } from "./targets.ts";
+export { wordConverter } from "./word-copy.ts";

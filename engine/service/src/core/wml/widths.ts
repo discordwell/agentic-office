@@ -48,3 +48,29 @@ export function sideMargin(n: Named, mar: number, names: readonly string[]): num
   }
   return null;
 }
+
+/** A column this share of its table wider or narrower is seen. */
+const SEEN = 0.05;
+
+/**
+ * What the cells of table `tbl` ask for, in twentieths of a point, where its columns are all equally wide and every
+ * row with a cell for each asks for other widths, as a script leaves a table that sets the cells' widths alone; null for
+ * any other. Word draws such a table by its cells and LibreOffice by its columns.
+ */
+export function widthsAsked(n: Named, tbl: number): number[] | null {
+  const grid = gridWidths(n, tbl);
+  const most = Math.max(...grid);
+  if (grid.length < 2 || Math.min(...grid) < 0.99 * most || most === 0) return null;
+  const rows = children(n, tbl)
+    .filter((r) => n.name[r] === "w:tr")
+    .flatMap((r) => {
+      const cells = children(n, r).filter((c) => n.name[c] === "w:tc");
+      const own = cells.map((c) => cellWidth(n, c)).flatMap((w) => (w?.unit === "dxa" && w.value > 0 ? [w.value] : []));
+      return cells.length === grid.length && own.length === grid.length ? [own] : [];
+    });
+  const other = (own: readonly number[]): boolean => {
+    const whole = own.reduce((a, b) => a + b, 0);
+    return own.some((w) => Math.abs(w / whole - 1 / own.length) >= SEEN);
+  };
+  return rows.every(other) ? (rows[0] ?? null) : null;
+}
