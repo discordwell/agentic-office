@@ -125,6 +125,16 @@ function severalOf(n: FormulaNode, r: Placed, cells: boolean): Several {
 export const severalAt = (n: FormulaNode, here: Takes, r: Placed): boolean =>
   here !== "one" && severalOf(n, r, here !== "lists") !== null;
 
+/** CHOOSE of several places of ranges, CHOOSE({1,2},C2:C9,A2:A9), or IF({1,0},C2:C9,A2:A9): Excel gives both side by side. */
+const columnsChosen = (call: CallNode, r: Placed): boolean => {
+  const fn = functionName(call.name);
+  const [index, ...options] = call.args;
+  if (index == null || (fn !== "CHOOSE" && !(fn === "IF" && inner(index).kind === "array"))) return false;
+  return severalOf(index, r, false) !== null && options.some((o) => o !== null && severalOf(o, r, true) !== null);
+};
+const CHOSEN =
+  "a list in braces giving several ranges side by side: name the cells themselves, as =INDEX(A2:A9,MATCH(\"Elm\",C2:C9,0)) to look up a value to the left";
+
 /** The expressions of several values a call takes one of: its own arguments, or those of an OFFSET it looks at. */
 function takenOneByOne(call: CallNode, r: Rewriting, cells: boolean): readonly FormulaNode[] {
   const fn = functionName(call.name);
@@ -180,6 +190,7 @@ export function liftsOf(root: FormulaNode, r: Rewriting, at: Takes): Lifts {
     }
     const cells = here === "whole";
     const each = cells || here === "lists" ? takenOneByOne(n, r, cells) : [];
+    if (here !== "one" && columnsChosen(n, r)) r.refuse(CHOSEN);
     if (each.length > 0) calls.set(n, { each, shapes: each.map((a) => severalOf(a, r, cells)), takes: here });
     for (const a of n.args) {
       if (a === null) continue;

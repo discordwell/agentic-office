@@ -4,6 +4,7 @@ import type { CellAt } from "@agentic-office/types";
 import { expressionOf, tokenizeFormula } from "../formula/index.ts";
 import type { WorkbookModel } from "../sml/index.ts";
 import { keyOf } from "./cells.ts";
+import { withoutChosenTables } from "./chosen-table.ts";
 import { criteriaRules } from "./criteria-engine.ts";
 import { dateRules } from "./date-engine.ts";
 import { DEEP, deepFormula } from "./features.ts";
@@ -57,18 +58,19 @@ export class EngineFormulas {
       ...hiddenRules,
     ]);
     this.#rules = { calls, operator };
-    const names = [...calls.keys(), ...WHOLE, "INDEX"].filter((fn) => !HIDES.has(fn)).join("|");
+    const names = [...calls.keys(), ...WHOLE, "INDEX", "CHOOSE"].filter((fn) => !HIDES.has(fn)).join("|");
     // A function that hides an error is read for the error LEFT alone, which stands in the text or comes of another rule.
     const hides = `(?=.*${LEFT})(?:.*\\b(?:${[...HIDES].join("|")})\\s*\\()`;
     this.#mayHold = new RegExp(`${OPERATORS}|\\b(?:${names})\\s*\\(|^${hides}`, "isu");
   }
 
   /** The formula the engine computes for this one, which stands at `at`, as a dynamic array or as one value. */
-  formula(stored: string, at: CellAt, array = false): string {
-    if (deepFormula(stored)) {
+  formula(given: string, at: CellAt, array = false): string {
+    if (deepFormula(given)) {
       this.refused.set(keyOf(at), DEEP);
       return "NA()";
     }
+    const stored = withoutChosenTables(given, this.#places, at);
     if (!this.#mayHold.test(stored)) return stored;
     const tokenized = tokenizeFormula(stored);
     const root = tokenized.ok ? expressionOf(tokenized.tokens) : null;

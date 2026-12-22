@@ -83,8 +83,10 @@ export function lookupWorkedOut(t: Tokens, calls: readonly Call[]): Risk {
  * CHOOSE hands a reference on in both. An IF at the top of a formula is read as one cell in both, so it is not counted.
  */
 export function rangeFromIf(t: Tokens, calls: readonly Call[], wide: Wide): Risk {
+  // IF({1,0},C2:C9,A2:A9) puts two columns side by side: chosen-table.ts and lift-engine.ts tell it.
+  const listed = (c: Call): boolean => t.list.slice(...(c.args[0] ?? [0, 0])).find((k) => k.kind !== "space")?.kind === "brace_open";
   const gives = (c: Call, ok: (tok: Token | undefined) => boolean): boolean =>
-    nameOf(t, c) === "IF" && c.args.slice(1).some((arg) => ok(t.list[soleToken(t.list, arg) ?? -1]));
+    nameOf(t, c) === "IF" && !listed(c) && c.args.slice(1).some((arg) => ok(t.list[soleToken(t.list, arg) ?? -1]));
   const handed = (c: Call, p: Call, i: number): boolean => {
     const fn = nameOf(t, p);
     const ref = (tok: Token | undefined): boolean => REFS.has(fn) && tok?.kind === "ref";
