@@ -10,6 +10,8 @@ export interface PagesSource {
   readonly doc: ObjectDoc;
   /** What its form itself sets each box (read/form-own.ts); absent, its boxes are as the form sets them. */
   readonly form?: FormOwn;
+  /** A new page with nothing on it (blank.ts), which no receipt names as a file. */
+  readonly blank?: true;
 }
 
 export interface PagesInput {

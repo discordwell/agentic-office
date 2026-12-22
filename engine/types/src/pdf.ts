@@ -139,6 +139,13 @@ export type ListedPage =
       readonly turn: PageTurn;
       readonly drawn?: PrintSettings;
     };
+/** A page with nothing on it: its paper and which way up; null: as the page beside it. */
+export interface BlankPage {
+  readonly paper: HandoutPaper | null;
+  readonly landscape: boolean | null;
+}
+/** A page a page list asks for: one there is, or a new blank one. */
+export type AskedPage = ListedPage | { readonly blank: BlankPage };
 export type MarkTarget =
   | { readonly text: readonly CharRun[]; readonly quoted: string }
   | { readonly area: { readonly page: PageKey; readonly rect: Rect } }
@@ -270,7 +277,7 @@ export type PdfOp =
       readonly was: string | null;
     }
   /** The whole list of the file's pages after the op, in order: the same list sent twice changes nothing. */
-  | { readonly op: "pages"; readonly pages: readonly ListedPage[] }
+  | { readonly op: "pages"; readonly pages: readonly AskedPage[] }
   | {
       readonly op: "bookmark";
       readonly change:

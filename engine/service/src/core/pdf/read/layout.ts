@@ -1,7 +1,7 @@
 // Reading order and paragraphs on an untagged page: the text it sets in columns (columns.ts) reads down each column in
 // turn, after what stands over it and before what stands under it; elsewhere columns split at vertical white channels,
 // bands at horizontal gaps, recursively, top to bottom; inside, lines join a block until a gap above
-// 1.2 line heights, a change of size or weight, an indent, or a list marker starts the next. Tables and stamps arrive
+// 1.2 line heights, a change of size or weight, an indent, a contents entry's end or a list marker starts the next. Tables and stamps arrive
 // as whole items. Inferred rules.
 import type { Rect } from "@agentic-office/types";
 import { columnSets, type ColumnItem, type Columns } from "./columns.ts";
@@ -147,6 +147,9 @@ const entries = (prev: LineInfo, cur: LineInfo, column: Column): boolean =>
   prev.size <= column.body &&
   prev.rect.x1 - prev.rect.x0 < 0.85 * column.width;
 
+/** A contents entry's last line: dots up to its page number, after which the next entry starts. */
+const ENTRY_END = /(?:\.\s*){4}(?:\d{1,4}|[ivxlc]+)$/u;
+
 /** Whether a line goes on beside the large first letter of its block, whose text `first` begins, or back under it. */
 function roundInitial(first: LineInfo, prev: LineInfo, cur: LineInfo, right: number): boolean {
   const foot = first.chars[0]?.initial?.foot;
@@ -162,7 +165,7 @@ function startsNewBlock(
   right: number,
   column: Column,
 ): boolean {
-  if (prev.dir !== cur.dir || prev.invisible !== cur.invisible) return true;
+  if (prev.dir !== cur.dir || prev.invisible !== cur.invisible || ENTRY_END.test(prev.text.trim())) return true;
   if (Math.max(prev.size, cur.size) > 1.12 * Math.min(prev.size, cur.size)) return true;
   if (prev.bold !== cur.bold && !within(prev, cur, right)) return true;
   const em = 0.5 * cur.size;

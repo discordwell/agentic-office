@@ -5,7 +5,7 @@ import type { PdfProjection } from "@agentic-office/contracts";
 import type { AskedAnswer, AskedLine, WordsRefusal } from "../../core/pdf/words/index.ts";
 import { kept } from "../../core/pdf/words/diff.ts";
 import type { NewLine } from "../../core/pdf/print/index.ts";
-import { NEW_FORMS, newLineOf } from "./new-lines.ts";
+import { newLineOf } from "./new-lines.ts";
 
 /** Whether a page's words may be changed in its file: a signature covers them, in a signed one. */
 export const wordsEditable = (x: PdfProjection): boolean =>
@@ -112,9 +112,8 @@ function newLines(page: number, path: string, is: readonly string[], added: read
   const byLine = new Map<number, NewLine>();
   for (const k of added) {
     const read = newLineOf(is[k] ?? "");
-    if ("unread" in read || read.text === "") {
-      const what = "unread" in read ? `"${read.unread}" in its braces is nothing ao reads` : "it has no words";
-      problems.push({ path, line: k + 1, why: `${what}: write a new line as ${NEW_FORMS}` });
+    if ("unread" in read) {
+      problems.push({ path, line: k + 1, why: read.unread });
       continue;
     }
     let up = k - 1;

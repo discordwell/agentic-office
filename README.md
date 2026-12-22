@@ -16,7 +16,7 @@ The repository holds `ao`, the skill that tells an agent how to use it, and a Cl
 | Workbook       | Writes cells, rows, sheets, formulas and charts, then works out every formula again.                                                     |
 | Deck (`.pptx`) | Writes slides with their text, tables, charts and notes, and draws the slides it changed where LibreOffice is installed.                 |
 | PDF            | Fills form fields, writes notes, stamps pages, and changes printed words or adds a line of them, in the page's own font or one that holds the letters. A signed file gets one revision added after its own bytes, so its signed bytes stay. |
-| PDF pages      | Moves pages, takes them out, turns them or brings in other PDFs' pages, writing the file whole. A signed file's pages stay.              |
+| PDF pages      | Moves pages, takes them out, turns them, adds blank ones or brings in other PDFs' pages, writing the file whole. A signed file's pages stay. |
 
 Tracked changes carry the name `--author` gives, "Agent" when none. `ao new` makes a new Word file (plain, in another
 file's styles, or from a PDF's words), a workbook (empty, or of `.csv` lists) or a deck, and turns an old `.doc`,

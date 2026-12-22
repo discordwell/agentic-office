@@ -130,7 +130,7 @@ export function carriedLines(facts: PagesFacts, result: string): string[] {
     ...new Set(facts.files.flatMap((f) => leftOut(f, of(f), result))),
     ...(facts.tags === "dropped"
       ? [
-          `the tags, the structure a screen reader follows: ${result} is not tagged, as ao keeps a file's tags only while it keeps every page of the file and no other`,
+          `the tags, the structure a screen reader follows: ${result} is not tagged, as ao keeps a file's tags only while it keeps every page of the file and adds no other but a \`new page\``,
         ]
       : []),
   ];

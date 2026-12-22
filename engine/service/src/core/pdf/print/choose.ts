@@ -117,9 +117,12 @@ export class Fonts {
     );
   }
 
-  /** The font of each letter of one class: one for all of them, else for each the first that holds it. */
-  private fontsFor(letters: string, cls: Class, look: Look, named: string | null, region: Region): Map<string, DrawFont> {
-    const one = this.fontFor(letters, cls, look, named, region);
+  /**
+   * The font of each letter of one class: one for all of them, that of the lines `among` it where one holds theirs too,
+   * else for each the first that holds it.
+   */
+  private fontsFor(letters: string, among: string, cls: Class, look: Look, named: string | null, region: Region): Map<string, DrawFont> {
+    const one = this.fontFor(letters + among, cls, look, named, region) ?? this.fontFor(letters, cls, look, named, region);
     return new Map(
       [...letters].flatMap((ch) => {
         const font = one ?? this.fontFor(ch, cls, look, named, region);
@@ -128,13 +131,15 @@ export class Fonts {
     );
   }
 
-  /** A text set, or the letters no font at hand holds. */
-  set(text: string, look: Look, named: string | null, region: Region): SetText | { readonly missing: readonly string[] } {
+  /** A text set, in one font with the text `among` it where one holds both; or the letters no font at hand holds. */
+  set(text: string, among: string, look: Look, named: string | null, region: Region): SetText | { readonly missing: readonly string[] } {
     const fonts = new Map<string, DrawFont>();
     const letters = [...new Set(text.replaceAll(" ", ""))];
     for (const cls of ["plain", "wide"] as const) {
-      const all = letters.filter((ch) => isWide(ch) === (cls === "wide")).join("");
-      if (all !== "") for (const [ch, font] of this.fontsFor(all, cls, look, named, region)) fonts.set(ch, font);
+      const of = (list: readonly string[]): string => list.filter((ch) => isWide(ch) === (cls === "wide")).join("");
+      const all = of(letters);
+      const others = of([...new Set(among.replaceAll(" ", ""))].filter((ch) => !letters.includes(ch) && !unassigned(ch)));
+      if (all !== "") for (const [ch, font] of this.fontsFor(all, others, cls, look, named, region)) fonts.set(ch, font);
     }
     const missing = letters.filter((ch) => unassigned(ch) || !fonts.has(ch));
     if (missing.length > 0) return { missing };

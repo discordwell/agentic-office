@@ -98,7 +98,8 @@ export function readBase(p: Paths): PdfBase | null {
   return readJson(basePath(p), BaseSchema);
 }
 
-const pageFile = (page: number, of: number): string =>
+/** The file of page `page` of `of`, in the folder. */
+export const pageFile = (page: number, of: number): string =>
   `pages/${String(page).padStart(Math.max(2, String(of).length), "0")}.md`;
 
 /**

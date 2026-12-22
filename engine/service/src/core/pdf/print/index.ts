@@ -9,10 +9,11 @@ import { textAt } from "../read/values.ts";
 import type { Page } from "../words/page.ts";
 import type { PlannedLetter } from "../words/planned.ts";
 import { sideOf, type Side } from "../words/side.ts";
-import type { Fonts, SetText } from "./choose.ts";
+import type { Fonts, SetRun, SetText } from "./choose.ts";
+import { entryOf, entryRows } from "./entry.ts";
 import { linesOf, nearestLook, type Look } from "./look.ts";
 import { baseAt, boxOfRow, freeDown, placedAt, rowsOf, Taken, textArea, type PlacedRow, type Spot } from "./place.ts";
-import { regionOf, settable, shaped } from "./script.ts";
+import { regionOf, settable, shaped, type Region } from "./script.ts";
 import type { DrawnLine } from "./write.ts";
 
 /** A new line of a page's file: what it follows, its words, and what it says of its place and look. */
@@ -23,6 +24,8 @@ export interface NewLine {
   readonly under: number | null;
   readonly after: NewLine | null;
   readonly text: string;
+  /** The page number of a contents entry, whose title `text` is; null for a line of words. */
+  readonly number: string | null;
   readonly heading: boolean;
   readonly said: Said;
 }
@@ -124,6 +127,13 @@ function blockAt(p: Page, under: number | null): number | null {
   return last < 0 ? at : last;
 }
 
+/** A line's letters, a contents entry's dots and number among them. */
+const textOf = (words: string, number: string | null): string => (number === null ? words : `${words}.${number}`);
+
+interface Setting extends SetText {
+  readonly rows: (room: number) => (readonly SetRun[])[] | null;
+}
+
 /** The page's lines put on it one after another. */
 export class Printer {
   private readonly doc: ObjectDoc;
@@ -132,9 +142,12 @@ export class Printer {
   private readonly fonts: Fonts;
   private readonly taken: Taken;
   private readonly done = new Map<NewLine, Printed & Pick<Before, "side" | "step">>();
-  /** `changed`: where the page's changed lines are to stand. */
-  constructor(doc: ObjectDoc, model: PdfModel, p: Page, fonts: Fonts, changed: readonly Rect[]) {
+  /** The new lines of a page with no print of its own, which are to look alike; none on any other. */
+  private readonly among: readonly NewLine[];
+  /** `fresh`: the page's new lines; `changed`: where its changed ones are to stand. */
+  constructor(doc: ObjectDoc, model: PdfModel, p: Page, fonts: Fonts, fresh: readonly NewLine[], changed: readonly Rect[]) {
     [this.doc, this.model, this.p, this.fonts] = [doc, model, p, fonts];
+    this.among = p.page.lines.length === 0 ? fresh : [];
     this.taken = new Taken(p, model);
     for (const r of changed) this.taken.add(r);
   }
@@ -195,7 +208,7 @@ export class Printer {
     const { w, h } = displaySize(this.p.page);
     const area = textArea(this.model, this.p.page);
     const said = l.said.side ?? (l.said.across === null ? (before?.side ?? "left") : "left");
-    const side = said === "both" ? "left" : said;
+    const side = said === "both" || l.number !== null ? "left" : said;
     const [from, to] = l.said.side === null && before !== null ? [Math.min(before.from, area.x1 - size), Math.max(area.x1, before.to)] : [area.x0, area.x1];
     const middle = l.said.side === null && before !== null && side === "centre" ? (before.from + before.to) / 2 : w / 2;
     const x = l.said.across !== null ? (l.said.across / 100) * w : side === "right" ? (l.said.side === null ? (before?.to ?? to) : to) : side === "centre" ? middle : from;
@@ -236,6 +249,16 @@ export class Printer {
     return l === undefined ? "drawing" : { words: l.text.trim() };
   }
 
+  /** A line's words set in their fonts, and the rows they make in a room; or the letters no font at hand holds. */
+  private setLine(l: NewLine, text: string, look: Look, region: Region): Setting | { readonly missing: readonly string[] } {
+    const alike = this.among.filter((x) => x.heading === l.heading && x.said.font === l.said.font);
+    const set = this.fonts.set(textOf(text, l.number), alike.map((x) => textOf(settable(x.text), x.number)).join(""), look, l.said.font, region);
+    if ("missing" in set) return set;
+    if (l.number === null) return { ...set, rows: (room) => rowsOf(set.runs, look.size, room) };
+    const entry = entryOf(set.runs, [...text].length);
+    return { ...set, rows: (room) => entryRows(entry, look.size, room) };
+  }
+
   print(l: NewLine): NewAnswer {
     const text = settable(l.text);
     const odd = shaped(text);
@@ -243,17 +266,17 @@ export class Printer {
     const { page } = this.p;
     if (page.text === "scanned" && l.said.down === null && l.after === null) return { line: l, refused: { why: "where" } };
     const look = lookNow(likeOf(this.doc, this.model, this.p, l), l.said);
-    const region = regionOf(text, page.lines.map((x) => x.text).join(" "), textAt(this.doc, catalogOf(this.doc), "Lang"));
-    const set = this.fonts.set(text, look, l.said.font, region);
+    const region = regionOf(text, [...this.among, ...page.lines].map((x) => x.text).join(" "), textAt(this.doc, catalogOf(this.doc), "Lang"));
+    const set = this.setLine(l, text, look, region);
     if ("missing" in set) return { line: l, refused: { why: "letters", missing: set.missing } };
     const before = this.before(l);
     const near = this.spot(l, look.size, before);
-    const beside = rowsOf(set.runs, look.size, near.room);
+    const beside = set.rows(near.room);
     // Under words at the page's far side a line of its own that has no room there starts at the text's side.
     const own = beside === null && l.said.across === null && l.said.side === null;
     const area = textArea(this.model, page);
     const spot: Spot = own ? { ...near, side: "left", x: area.x0, room: area.x1 - area.x0 } : near;
-    const rows = own ? rowsOf(set.runs, look.size, spot.room) : beside;
+    const rows = own ? set.rows(spot.room) : beside;
     if (rows === null) return { line: l, refused: { why: "wide", size: look.size } };
     const placed = this.eased(placedAt(rows, look.size, look.leading * look.size, spot), look.size, l.said.down === null ? before : null);
     const on = placed.map((r) => this.taken.under(boxOfRow(r, look.size), look.size)).find((x) => x !== null);

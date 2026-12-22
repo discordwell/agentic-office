@@ -122,7 +122,7 @@ interface Run {
   readonly order: readonly Key[];
   /** The result holds the file's pages, each once, in their order. */
   readonly same: boolean;
-  /** The file's tags stay: the result holds every page of the file and no other. */
+  /** The file's tags stay: the result holds every page of the file and no other but new blank ones. */
   readonly tagged: boolean;
   readonly numbers: Numbers;
   readonly out: Map<number, Written>;
@@ -316,9 +316,9 @@ function runOf(input: PagesInput): Run | PagesRefusal {
     if (s.key !== "own") s.to = numbers.next();
   }
   placePages(slots, parts);
-  const whole =
-    own !== null && slots.every((s) => s.key === "own") && slots.length === own.nodes.length;
-  const same = whole && slots.every((s, i) => s.node.ref === own.nodes[i]?.ref);
+  const taken = slots.filter((s) => parts.get(s.key)?.src.blank !== true);
+  const whole = own !== null && taken.every((s) => s.key === "own") && taken.length === own.nodes.length;
+  const same = whole && slots.length === taken.length && slots.every((s, i) => s.node.ref === own.nodes[i]?.ref);
   const out = new Map<number, Written>();
   const ctx = { numbers, out, taken: noNames(), looks: noLooks() };
   const first = [...new Set(slots.map((s) => s.key))];
@@ -341,7 +341,7 @@ export function writePages(input: PagesInput): PagesWritten {
   const catalog = writeCatalog(run, { pages: tree, outline, form });
   const about = run.own === null ? (each(run, run.first.slice(0, 1), (p) => aboutOf(p.src.doc))[0] ?? null) : null;
   const bytes = bytesOf(run, catalog, about);
-  const files = each(run, told(run), (part, b) => factsOf(run, part, b));
+  const files = each(run, told(run), (part, b) => (part.src.blank === true ? [] : [factsOf(run, part, b)])).flat();
   const anyTags = [...run.parts.values()].some((p) => hasTags(p.src.doc));
   const tags = run.tagged ? "kept" : anyTags ? "dropped" : "none";
   const own = formOfResult(each(run, run.order, (part, b) => ({ form: part.src.form, copy: b.copy })));

@@ -1,5 +1,5 @@
-// pdf.pages under the turn kernel: the whole list of the file's pages after the write, each the file's own page or an
-// attached file's, written whole by core/pdf/pages, read again cold and held to the list: that many pages in that
+// pdf.pages under the turn kernel: the whole list of the file's pages after the write, each the file's own page, an
+// attached file's or a blank one (blank-pages.ts), written whole by core/pdf/pages, read again cold and held to the list: that many pages in that
 // order, each with its source's crop box and its turn. An attached Word file, workbook, deck or picture is drawn as PDF pages
 // first (service/print, through the host's converter), once for each set of print settings, so the page writer
 // joins PDFs only. A page list is its turn's only write: a turn's update is rebuilt from the turn's base, which a
@@ -16,6 +16,7 @@ import type {
   SessionAttachments,
 } from "@agentic-office/contracts";
 import type {
+  AskedPage,
   CallId,
   DraftRev,
   FileId,
@@ -30,6 +31,7 @@ import { openObjects } from "../../core/pdf/objects/index.ts";
 import { writePages, type PagesRefusal, type PagesSource } from "../../core/pdf/pages/index.ts";
 import { formOwnOf, pageTree, type PageNode, type PdfModel } from "../../core/pdf/read/index.ts";
 import { drawPicture, drawSource, paperOfPages, printKind, printWords } from "../../print/index.ts";
+import { blanksMade, type NodeOf } from "./blank-pages.ts";
 import type { Paged, PdfCall, PdfDraft, PdfView, WriteFacts } from "./types.ts";
 
 type Applied = FormatApply<PdfDraft, "pdf">;
@@ -61,9 +63,13 @@ export function parsePages(
 ): Parsed<PdfCall, "pdf"> {
   const input = raw as unknown as PdfPagesInput;
   const pages = view.state.model.pages;
-  const listed: ListedPage[] = [];
+  const listed: AskedPage[] = [];
   const seen = new Map<number, number>();
   for (const [i, item] of input.pages.entries()) {
+    if ("blank" in item) {
+      listed.push({ blank: item.blank });
+      continue;
+    }
     const turn: PageTurn = item.turn ?? 0;
     if (item.file === undefined) {
       const key = pages[item.page - 1]?.key;
@@ -135,7 +141,7 @@ export interface PageSources {
 
 /** The list the page writer takes: each drawn file's pages named by the file and its print settings. */
 interface Joined {
-  readonly attached: Map<FileId, PagesSource>;
+  readonly attached: ReadonlyMap<FileId, PagesSource>;
   readonly pages: readonly ListedPage[];
 }
 
@@ -172,11 +178,12 @@ const DRAW_MS = 20_000;
 
 /**
  * Each attached file the list names, read, drawn when asked and opened, or why it cannot give its pages; `paper` is
- * the file's own, which a picture that is no page's scan takes.
+ * that of the file itself, `own`, which a picture that is no page's scan takes.
  */
 async function attachedOf(
-  listed: readonly ListedPage[],
+  listed: readonly AskedPage[],
   sources: PageSources,
+  own: PdfModel,
   paper: HandoutPaper | null,
 ): Promise<Joined | Applied> {
   const out = new Map<FileId, PagesSource>();
@@ -198,10 +205,14 @@ async function attachedOf(
       );
     out.set(drawnId(l), { name, doc: opened.doc, form: await formOwnOf(opened.doc, null) });
   }
-  const pages = listed.map((l) =>
-    "file" in l ? { file: drawnId(l), page: l.page, turn: l.turn } : l,
-  );
-  return { attached: out, pages };
+  const pages = listed.map((l) => ("file" in l ? { file: drawnId(l), page: l.page, turn: l.turn } : l));
+  return { pages: await blanksMade(pages, out, nodesOf(own, out)), attached: out };
+}
+
+/** The page a listed one is taken from. */
+function nodesOf(own: PdfModel, attached: ReadonlyMap<FileId, PagesSource>): NodeOf {
+  const trees = new Map<FileId, PageNode[]>([...attached].map(([id, s]) => [id, pageTree(s.doc)]));
+  return (l) => ("own" in l ? own.pages.find((p) => p.key === l.own) : trees.get(l.file)?.[l.page - 1]);
 }
 
 function whyRefused(r: PagesRefusal): RefusalReason {
@@ -223,19 +234,9 @@ function whyRefused(r: PagesRefusal): RefusalReason {
 }
 
 /** Each listed page as the cold read must find it: its source's crop box, and its turn on top of the one it has. */
-function expected(
-  listed: readonly ListedPage[],
-  own: PdfModel,
-  attached: ReadonlyMap<FileId, PagesSource>,
-): Paged["pages"] {
-  const trees = new Map<FileId, PageNode[]>(
-    [...attached].map(([id, s]) => [id, pageTree(s.doc)] as const),
-  );
+function expected(listed: readonly ListedPage[], nodeOf: NodeOf): Paged["pages"] {
   return listed.map((l) => {
-    const node =
-      "own" in l
-        ? own.pages.find((p) => p.key === l.own)
-        : trees.get(l.file)?.[l.page - 1];
+    const node = nodeOf(l);
     const rotate = (((node?.rotate ?? 0) + l.turn) % 360) as PageTurn;
     return { crop: node?.boxes.crop ?? [0, 0, 0, 0], rotate };
   });
@@ -291,7 +292,7 @@ export async function applyPages(
   if (!s.model.writable.ok) return refused({ code: "file_read_only", why: s.model.writable.why });
   const forbidden = forbiddenFor(s.model, "pages");
   if (forbidden !== null) return refused(forbidden);
-  const joined = await attachedOf(op.pages, sources, paperOfPages(s.doc));
+  const joined = await attachedOf(op.pages, sources, s.model, paperOfPages(s.doc));
   if (!("attached" in joined)) return joined;
   const { attached, pages } = joined;
   const r = writePages({ own: { name: view.name, doc: s.doc, form: s.model.formOwn }, attached, pages });
@@ -313,7 +314,7 @@ export async function applyPages(
     });
   const doc = await fitsKept(reopened.doc, r.form);
   const written = pageTree(doc);
-  const paged: Paged = { facts: r.facts, pages: expected(pages, s.model, attached) };
+  const paged: Paged = { facts: r.facts, pages: expected(pages, nodesOf(s.model, attached)) };
   const effect: PdfEffect = {
     format: "pdf",
     prefixBytes: 0,

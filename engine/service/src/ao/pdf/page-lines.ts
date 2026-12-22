@@ -1,14 +1,16 @@
 // page-order.md read back as the page list a save writes: each `{anchor}` line is the file's own page, where it now
 // stands, turned when the line ends `· turn right`, `· turn left` or `· turn over`, or says so in other words
-// (page-turns.ts); a line `all of "x.pdf"`, `pages 2-5, 8 of "x.pdf"` or `page 3 of "x.pdf"` brings those pages in there.
+// (page-turns.ts); a line `all of "x.pdf"`, `pages 2-5, 8 of "x.pdf"` or `page 3 of "x.pdf"` brings those pages in there,
+// and `new page` a blank one (new-page.ts).
 // A line that brings in what is not there is left out with its reason and the rest is written. A Word file, workbook
 // or deck brought in is drawn as pages with the print settings written after it, `all of "talk.pptx" · 3 slides a
 // page`, and its pages are the drawing's. A line the save cannot read as either, a page line that asks for something
 // else, a page listed twice, or no page left holds the whole list: nothing of it is written, since a page line read
 // wrong would take a page out.
-import type { PageTurn, PrintSettings } from "@agentic-office/types";
+import type { BlankPage, PageTurn, PrintSettings } from "@agentic-office/types";
 import { pagesIn, spansOf, type PageSpan } from "../../core/pdf/pages/index.ts";
 import { printKind, readPrint } from "../../print/index.ts";
+import { newPageOf } from "./new-page.ts";
 import { askedOn, turnOf } from "./page-turns.ts";
 import type { PageEntry } from "./pages.ts";
 
@@ -32,12 +34,15 @@ export interface Named {
 /** One page of the list, with the line that gave it. */
 export interface ListedLine {
   readonly line: number;
-  /** The file's own page number before the save; null for a page brought in. */
+  /** The file's own page number before the save; null for a page brought in or new. */
   readonly own: number | null;
-  /** The file a page comes from when brought in; null for the file's own page. */
+  /** The file a page comes from when brought in; null for the file's own page and a new one. */
   readonly file: string | null;
+  /** What a new page's line says of it, a page with nothing on it; null for a page there is. */
+  readonly blank: BlankPage | null;
   /** The print settings a Word file, workbook or deck brought in is drawn with; null for a PDF's page. */
   readonly print: PrintSettings | null;
+  /** Its number in the file it is of; 0 for a new page. */
   readonly page: number;
   readonly turn: PageTurn;
 }
@@ -65,7 +70,7 @@ const UNDOTTED = /^((?:all|pages?\s[^"]*)\s+of\s+"[^"]+")\s+([^·"]+)$/iu;
 const TURN_FORMS = "`· turn right`, `· turn left` or `· turn over`";
 
 const FORMS =
-  'a page line as page-order.md gave it, its {anchor} first, or a line `all of "other.pdf"`, `pages 2-5 of "other.pdf"` or `page 3 of "other.pdf"`';
+  'a page line as page-order.md gave it, its {anchor} first, or a line `all of "other.pdf"`, `pages 2-5 of "other.pdf"` or `page 3 of "other.pdf"`, or `new page`';
 
 /** Why nothing comes in from a file that is not there, with the names nearest to its. */
 function missingWhy(name: string, nearest: readonly string[]): string {
@@ -184,8 +189,17 @@ export function pageOrderDiff(
       else if (typeof turn === "string") problems.push({ line, name: `page ${e.page}`, why: turn, whole: true });
       else {
         seen.set(anchor, line);
-        list.push({ line, own: e.page, file: null, print: null, page: e.page, turn });
+        list.push({ line, own: e.page, file: null, blank: null, print: null, page: e.page, turn });
       }
+      continue;
+    }
+    const blank = newPageOf(trimmed);
+    if (typeof blank === "string") {
+      problems.push({ line, name: short(trimmed), why: blank, whole: true });
+      continue;
+    }
+    if (blank !== null) {
+      list.push({ line, own: null, file: null, blank, print: null, page: 0, turn: 0 });
       continue;
     }
     const bring = bringOf(trimmed);
@@ -213,7 +227,7 @@ export function pageOrderDiff(
       problems.push({ line, name: trimmed, why, whole: false });
       continue;
     }
-    for (const page of pages) list.push({ line, own: null, file: name, print: named.print, page, turn: bring.turn });
+    for (const page of pages) list.push({ line, own: null, file: name, blank: null, print: named.print, page, turn: bring.turn });
   }
   if (list.length === 0 && !problems.some((p) => p.whole))
     problems.push({

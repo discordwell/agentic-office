@@ -5,9 +5,10 @@ import type { Schema } from "@agentic-office/tools";
 import {
   NOTE_INKS,
   STAMP_PLACES,
+  type AskedPage,
+  type BlankPage,
   type CharRun,
   type FillValue,
-  type ListedPage,
   type MarkTarget,
   type PdfOp,
   type StampAt,
@@ -31,7 +32,12 @@ export const FillValueSchema: Schema<FillValue> = z.union([
   z.strictObject({ t: z.literal("clear") }),
 ]);
 const turn = z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]);
-export const ListedPageSchema: Schema<ListedPage> = z.union([
+export const BlankPageSchema: Schema<BlankPage> = z.strictObject({
+  paper: z.enum(["A4", "Letter"]).nullable(),
+  landscape: z.boolean().nullable(),
+});
+export const AskedPageSchema: Schema<AskedPage> = z.union([
+  z.strictObject({ blank: BlankPageSchema }),
   z.strictObject({ own: PageKeySchema, turn }),
   z.strictObject({ file: FileIdSchema, page: position, turn, drawn: opt(PrintSettingsSchema) }),
 ]);
@@ -113,7 +119,7 @@ export const PdfOpSchema: Schema<PdfOp> = z.union([
     text: z.nullable(z.string().min(1)),
     was: z.nullable(z.string()),
   }),
-  z.strictObject({ op: z.literal("pages"), pages: z.array(ListedPageSchema).min(1) }),
+  z.strictObject({ op: z.literal("pages"), pages: z.array(AskedPageSchema).min(1) }),
   z.strictObject({ op: z.literal("bookmark"), change: bookmark }),
   z.strictObject({
     op: z.literal("mark"),

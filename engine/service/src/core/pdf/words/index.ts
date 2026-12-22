@@ -193,8 +193,9 @@ export async function changeWords(
     const edits: Edits = new Map();
     const lines: LineChange[] = [];
     for (const a of asks.changed.filter((x) => x.page === number)) answers.push(answerLine(p, a, faces, edits, lines));
-    const printer = new Printer(doc, model, p, fonts, lines.flatMap((l) => nowOf(p, l)));
-    for (const l of asks.fresh.filter((x) => x.page === number)) printed.push(printer.print(l));
+    const fresh = asks.fresh.filter((x) => x.page === number);
+    const printer = new Printer(doc, model, p, fonts, fresh, lines.flatMap((l) => nowOf(p, l)));
+    for (const l of fresh) printed.push(printer.print(l));
     const shows = changedShows(edits);
     if (shows.length + printer.lines.length === 0) continue;
     const { splices, under } = unsaidMarks(doc, p, shows);

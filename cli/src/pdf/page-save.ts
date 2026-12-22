@@ -24,7 +24,7 @@ import { spans, type Limit } from "../limit.ts";
 import { fileNamed, nearest, foldersOf } from "../named-file.ts";
 import { bringsPages, type Ports } from "../ports.ts";
 import { openPdfTurn, type PdfTurn } from "./engine.ts";
-import type { PdfBase } from "./folder.ts";
+import { pageFile, type PdfBase } from "./folder.ts";
 import { drawnFrom, drawnLines } from "./drawn-receipt.ts";
 import { carriedLines, countLine, listed, span, TURNED } from "./pages-receipt.ts";
 import { pictureLines, picturesOf } from "./picture-receipt.ts";
@@ -120,12 +120,16 @@ export async function pagesTurn(
 }
 
 async function sendPages(t: PdfTurn, order: PageOrder, draft: number): Promise<PagesSent> {
-  const pages = order.list.map((l) => ({
-    page: l.page,
-    ...(l.file === null ? {} : { file: l.file }),
-    ...(l.turn === 0 ? {} : { turn: l.turn }),
-    ...(l.print === null ? {} : { drawn: l.print }),
-  }));
+  const pages = order.list.map((l) =>
+    l.blank !== null
+      ? { blank: l.blank }
+      : {
+          page: l.page,
+          ...(l.file === null ? {} : { file: l.file }),
+          ...(l.turn === 0 ? {} : { turn: l.turn }),
+          ...(l.print === null ? {} : { drawn: l.print }),
+        },
+  );
   const out = await t.s.write("pdf.pages", { base: draft, pages }, t.call());
   return out.outcome === "applied"
     ? { applied: out, refused: null }
@@ -145,17 +149,22 @@ const sourceOf = (l: ListedLine): string =>
     ? "its"
     : `"${l.file}"${l.print === null || l.print.kind === "picture" ? "" : ` drawn${printWords(l.print)}`}`;
 
-/** The written list in runs: "pages 1-3 were its pages 2-4", "page 5 is page 1 of "x.pdf"". */
+/** Whether a line goes on the run of `n` lines from `first`: the next page of its file, or one more new page. */
+const goesOn = (first: ListedLine, n: number, l: ListedLine): boolean =>
+  first.blank !== null || l.blank !== null
+    ? first.blank !== null && l.blank !== null
+    : first.file === l.file && first.print === l.print && first.page + n === l.page;
+
+/** The written list in runs: "pages 1-3 were its pages 2-4", "page 5 is page 1 of "x.pdf"", "page 6 is new and blank". */
 function runsOf(list: readonly ListedLine[]): string[] {
   const runs: { at: number; first: ListedLine; n: number }[] = [];
   for (const [i, l] of list.entries()) {
     const last = runs.at(-1);
-    const same = last !== undefined && last.first.file === l.file && last.first.print === l.print;
-    if (same && last.first.page + last.n === l.page)
-      last.n++;
+    if (last !== undefined && goesOn(last.first, last.n, l)) last.n++;
     else runs.push({ at: i + 1, first: l, n: 1 });
   }
   return runs.map((r) => {
+    if (r.first.blank !== null) return `${span(r.at, r.at + r.n - 1)} ${r.n === 1 ? "is" : "are"} new and blank`;
     const own = r.first.file === null;
     const verb = own ? (r.n === 1 ? "was" : "were") : r.n === 1 ? "is" : "are";
     const what = span(r.first.page, r.first.page + r.n - 1);
@@ -168,6 +177,16 @@ const TOLD = 8;
 
 const wasAt = (l: ListedLine): string =>
   l.file === null ? `its page ${l.page}` : `page ${l.page} of "${l.file}"`;
+
+/** Where the words of the list's new pages go; nothing for a list with none. */
+function blankLines(list: readonly ListedLine[]): string[] {
+  const files = list.flatMap((l, i) => (l.blank === null ? [] : [pageFile(i + 1, list.length)]));
+  if (files.length === 0) return [];
+  const [whose, are] = files.length === 1 ? ["The new page's words are", "is"] : ["The new pages' words are", "are"];
+  return [
+    `${whose} lines of ${listed(files)}, which ${are} empty yet: write them there (\`# Contents\` a heading, \`Scope | 5\` an entry with its page number at the right, \`{centred} text\` a line in the middle) and save again.`,
+  ];
+}
 
 /** What the save did to the pages, in a reader's words, after the count. */
 function doneLines(order: PageOrder, entries: readonly PageEntry[]): string[] {
@@ -184,6 +203,7 @@ function doneLines(order: PageOrder, entries: readonly PageEntry[]): string[] {
   const taken = more.length === 0 ? told : [...told, `and ${more.length} more: its pages ${spans(more)}`];
   return [
     `In order now: ${listed(runsOf(order.list))}.`,
+    ...blankLines(order.list),
     ...(taken.length === 0 ? [] : [`Taken out: ${taken.join("; ")}.`]),
     ...(turned.length === 0 ? [] : [`Turned as a reader sees it: ${turned.join("; ")}.`]),
   ];

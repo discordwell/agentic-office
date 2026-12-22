@@ -6,11 +6,13 @@ import type { Schema } from "@agentic-office/tools";
 import {
   NOTE_INKS,
   STAMP_PLACES,
+  type BlankPage,
   type NoteInk,
   type NoteMark,
   type PrintSettings,
   type StampAt,
 } from "@agentic-office/types";
+import { BlankPageSchema } from "../pdf/ops.ts";
 import { PrintSettingsSchema } from "../pdf/print.ts";
 import { opt } from "../schemas.ts";
 
@@ -130,12 +132,14 @@ export interface PdfAnnotateInput {
  * name, turned clockwise by `turn` degrees on top of the turn it has. A Word file, workbook or deck is `drawn` as
  * PDF pages with those print settings first, and `page` is a page of the drawing.
  */
-export interface PdfPagesItem {
+export interface PdfTakenPage {
   readonly page: number;
   readonly file?: string;
   readonly turn?: 0 | 90 | 180 | 270;
   readonly drawn?: PrintSettings;
 }
+/** One page of a page list's result: a page taken, or a new one with nothing on it. */
+export type PdfPagesItem = PdfTakenPage | { readonly blank: BlankPage };
 /** pdf.pages: the whole list of the file's pages after the write, in order; the file is written whole. */
 export interface PdfPagesInput {
   readonly doc?: string;
@@ -265,12 +269,15 @@ export const PdfPagesInputSchema: Schema<PdfPagesInput> = z.strictObject({
   note,
   pages: z
     .array(
-      z.strictObject({
-        page: z.number().int().min(1),
-        file: opt(z.string().min(1)),
-        turn: opt(z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)])),
-        drawn: opt(PrintSettingsSchema),
-      }),
+      z.union([
+        z.strictObject({ blank: BlankPageSchema }),
+        z.strictObject({
+          page: z.number().int().min(1),
+          file: opt(z.string().min(1)),
+          turn: opt(z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)])),
+          drawn: opt(PrintSettingsSchema),
+        }),
+      ]),
     )
     .min(1),
 });
