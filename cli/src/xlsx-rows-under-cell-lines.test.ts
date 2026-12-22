@@ -12,9 +12,12 @@ afterEach(removeCopies);
 
 const NO_RENDERER = { PATH: "" };
 
-/** Row `k` from 2: a lot, a holder, a plot (a number kept as text, or a name), a due date and a rent. */
+/**
+ * Row `k` from 2: a lot, a holder, a plot (a number kept as text, or a name), a due date and a rent. The lot is words,
+ * as holders right beside figures would be indented by the save, a look all the rows share.
+ */
 const rowOf = (k: number): string[] => [
-  String(k - 1),
+  `Lot ${k - 1}`,
   `Oxgang ${k}`,
   k % 3 === 0 ? "Brockle Garth" : `'${10 + k}`,
   `2031-04-${String(k).padStart(2, "0")}`,
