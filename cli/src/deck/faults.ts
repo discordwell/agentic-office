@@ -213,6 +213,8 @@ const OpenedSchema = z.strictObject({
   /** The looks many of its pieces had, by their keys (uneven.ts). */
   habits: z.optional(z.array(z.string())),
   faint: z.optional(z.array(z.string())),
+  /** The pieces that had an overflow's ⚑ after the last save, for an open after a close to go on from (kept-undo.ts). */
+  over: z.optional(z.array(z.string())),
   /** What each connector joins and which words stand beside one, as last shown whole (arrow-faults.ts). */
   joins: z.optional(z.array(z.tuple([z.string(), z.string()]))),
   beside: z.optional(z.array(z.tuple([z.string(), z.string()]))),
@@ -226,6 +228,10 @@ export const overflowing = (b: DeckBase | null): ReadonlySet<string> =>
       ownOf(b?.files[s.file] ?? "").flatMap((f) => /^(.+)>(?:overflows|may overflow)$/u.exec(f.key)?.[1] ?? []),
     ),
   );
+
+/** The same as the last save of the work left them, where its folder is gone and the open goes on from it. */
+export const overflowingLeft = (p: Paths): ReadonlySet<string> =>
+  new Set(readJson(openedPath(p), OpenedSchema)?.over ?? []);
 
 /**
  * The faults and ⚑ of the deck as ao open laid it out, kept until the folder is closed: the first open's stay, but words
@@ -356,6 +362,7 @@ export interface Standing extends Found {
 export function standingIn(p: Paths, before: DeckBase, now: DeckBase): Standing[] {
   keepOpened(p, before);
   const opened = readJson(openedPath(p), OpenedSchema);
+  if (opened !== null) writeJson(openedPath(p), { ...opened, over: [...overflowing(now)] });
   const had = new Map(opened?.faults ?? []);
   const fits = new Map(opened?.fits ?? []);
   const places = new Map((opened?.places ?? []).map(([a, [x, y]]) => [a, { x, y }] as const));

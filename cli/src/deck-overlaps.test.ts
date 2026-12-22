@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { ao, edit, pieceAdded, reread, slidePath } from "./testing/deck-folder.ts";
 import { generatedDeck, masterBandOn } from "./testing/decks.ts";
-import { removeCopies, written } from "./testing/files.ts";
+import { copied, removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
 
@@ -87,12 +87,11 @@ describe("words over a band, as a fault to clear", () => {
   });
 
   it("says how much worse than at open a save made a fault the file had", async () => {
-    const file = written("Deck.pptx", masterBandOn(generatedDeck("briefing.6")));
-    await ao("open", file);
-    pieceAdded(file, 1, "text box · x 1.00 y 6.40 w 6.00 h 0.60: Words near the foot");
-    const first = await ao("save", file);
-    await ao("close", file);
-    await ao("close", file);
+    const made = written("Deck.pptx", masterBandOn(generatedDeck("briefing.6")));
+    await ao("open", made);
+    pieceAdded(made, 1, "text box · x 1.00 y 6.40 w 6.00 h 0.60: Words near the foot");
+    const first = await ao("save", made);
+    const file = copied(made, "Deck that came.pptx");
     await ao("open", file);
     // The box moves 0.20 in down, so its words run 0.20 in further over the band.
     edit(file, 1, /: Words near the foot$/u, (l) => l.replace(" y 6.40 ", " y 6.60 "));

@@ -1,21 +1,36 @@
 // The saves ao undo can take back, kept for a day once a close has removed the file's folder: the folder's undo
 // record and each version it goes back to, in ao's folder (assets.ts aoData) in one only the person can read, under a
 // name made from the file's path. An undo of a file with no folder reads them there; a folder laid out again since
-// takes them up at its first undo or its next close, where it goes on from the last of them. A file of a host's store
-// keeps none: its versions are the store's.
+// takes them up at its first undo or its next close, where it goes on from the last of them. Beside them stands what the
+// folder's state knew of the faults its saves left, for the next open of the same session to go on from. A file of a
+// host's store keeps none: its versions are the store's.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 import { keptBytes, versionAt, versionsCopied } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
-import { readHost, readUndos, writeAtomic, writeUndos, type Paths, type Undo } from "@agentic-office/host/state";
+import { keptAnchors } from "@agentic-office/host/kept-anchors";
+import { readHost, readJson, readUndos, writeAtomic, writeJson, writeUndos, type Paths, type Undo } from "@agentic-office/host/state";
 import { aoData, aoFolders } from "../build/assets.ts";
+import { sessionId } from "./sessions.ts";
 import type { Said } from "./verbs.ts";
 
 const DAY_MS = 24 * 60 * 60_000;
 /** Closed files past this many lose their oldest, unless it is younger than FRESH_MS (host/kept-anchors.ts). */
 const MOST = 20;
 const FRESH_MS = 10 * 60_000;
+
+/** What a folder's state knows of faults: those the deck came with (deck/faults.ts), and those its saves left. */
+const FAULTS = ["deck-opened.json", "still-faults.json"];
+const LeftSchema = z.strictObject({ by: z.nullable(z.string()) });
+const leftBy = (state: string): string => join(state, "left-by.json");
+const session = (): string | null => sessionId(process.env["CLAUDE_CODE_SESSION_ID"]);
+
+function faultsCopied(from: string, to: string): void {
+  for (const name of FAULTS)
+    if (existsSync(join(from, name))) copyFileSync(join(from, name), join(to, name));
+}
 
 const versionsOf = (undos: readonly Undo[]) => undos.map((u) => u.before);
 
@@ -75,6 +90,8 @@ export function undosKept(p: Paths): string[] {
     rmSync(at.state, { recursive: true, force: true });
     versionsCopied(p, at, versionsOf(undos));
     writeUndos(at, undos);
+    faultsCopied(p.state, at.state);
+    writeJson(leftBy(at.state), { by: session() });
     swept(join(data, "undo"));
   } catch {
     return [gone];
@@ -82,6 +99,21 @@ export function undosKept(p: Paths): string[] {
   return [
     `For a day ao keeps ${p.name} as it was before ${undos.length === 1 ? "its last save" : `each of its last ${undos.length} saves`}, for ao undo.`,
   ];
+}
+
+/**
+ * Before a file with no folder is laid out: what its last folder knew of faults, where this session closed that one and
+ * nothing changed the file since, so a fault its work left is not taken for one the file came with.
+ */
+export function faultsTakenUp(p: Paths): void {
+  const kept = keptOf(p);
+  if (kept === null) return;
+  const version = versionAt(p.file);
+  // Faults are kept by their pieces' anchors, which the file has again only while they are kept too.
+  if (kept.undos.at(-1)?.after !== version || keptAnchors(version) === undefined) return;
+  if (readJson(leftBy(kept.at.state), LeftSchema)?.by !== session()) return;
+  mkdirSync(p.state, { recursive: true });
+  faultsCopied(kept.at.state, p.state);
 }
 
 /** ao undo on a file with no folder: put back as it was before the last save its closed folder made. */

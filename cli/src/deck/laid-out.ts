@@ -8,7 +8,7 @@ import { advisedIn, followed, saidFollowed } from "./advised.ts";
 import { withDepartures } from "./departs.ts";
 import { openDeckTurn, wholeProjection } from "./engine.ts";
 import { faintLooks, withFaint } from "./faint.ts";
-import { overflowing, ownAtOpen } from "./faults.ts";
+import { overflowing, overflowingLeft, ownAtOpen } from "./faults.ts";
 import { layoutOf, readBase, type DeckBase, type Layout } from "./folder.ts";
 import type { Before } from "./lone-words.ts";
 import { settled } from "./uneven.ts";
@@ -54,7 +54,7 @@ export async function laidOutNow(
 ): Promise<Layout> {
   const ports = aoPorts(env);
   try {
-    return await laidOut(p, host, ports, null, [], overflowing(base));
+    return await laidOut(p, host, ports, null, [], base === null ? overflowingLeft(p) : overflowing(base));
   } finally {
     await ports.close();
   }

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { ao, edit, slidePath } from "./testing/deck-folder.ts";
 import { partsRewritten } from "./testing/decks.ts";
-import { removeCopies, written } from "./testing/files.ts";
+import { copied, removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
 
@@ -21,13 +21,13 @@ function listed(text: string, head: string): string[] {
 }
 
 it("does not call new a chart's axis ⚑ it had at open that came back with a point put back", async () => {
-  const file = written("Velk quarry.pptx", new Uint8Array());
-  rmSync(file);
-  expect((await ao("new", file)).exit).toBe(0);
-  const theme = readFileSync(join(`${file}.ao`, "theme.md"), "utf8");
+  const made = written("Velk quarry.pptx", new Uint8Array());
+  rmSync(made);
+  expect((await ao("new", made)).exit).toBe(0);
+  const theme = readFileSync(join(`${made}.ao`, "theme.md"), "utf8");
   const layout = /^- "([^"]+)": title, content · /mu.exec(theme)?.[1] ?? "";
   writeFileSync(
-    join(`${file}.ao`, "slides/02.md"),
+    join(`${made}.ao`, "slides/02.md"),
     [
       `# slide · layout "${layout}"`,
       "title: Gravel bids by yard",
@@ -38,8 +38,8 @@ it("does not call new a chart's axis ⚑ it had at open that came back with a po
       "",
     ].join("\n"),
   );
-  expect((await ao("save", file)).exit).toBe(0);
-  expect((await ao("close", file)).exit).toBe(0);
+  expect((await ao("save", made)).exit).toBe(0);
+  const file = copied(made, "Velk quarry came.pptx");
   expect((await ao("open", file)).exit).toBe(0);
   const axis = /⚑ the chart's scale/u;
   expect(readFileSync(slidePath(file, 2), "utf8")).toMatch(axis);

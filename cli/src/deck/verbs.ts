@@ -10,6 +10,7 @@ import { join } from "node:path";
 import type { VersionId } from "@agentic-office/files";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { foldersOf } from "../named-file.ts";
+import { faultsTakenUp } from "../kept-undo.ts";
 import { aoPorts, type Ports } from "../ports.ts";
 import { newHost } from "@agentic-office/host/session";
 import { limitOf, type Limit } from "../limit.ts";
@@ -103,10 +104,7 @@ const once = (exit: Said["exit"], text: string): Pass => ({
   left: null,
   wrote: null,
 });
-const withAuthor = (h: HostRecord, author: string | null): HostRecord => ({
-  ...h,
-  author: author ?? h.author,
-});
+const withAuthor = (h: HostRecord, author: string | null): HostRecord => ({ ...h, author: author ?? h.author });
 
 export async function deckOpen(
   file: string,
@@ -125,6 +123,7 @@ export async function deckOpen(
   if (fresh) cleared(p, host);
   const h = withAsked(host ?? newHost(), asked);
   const base = fresh ? null : readBase(p);
+  if (host === null && !fresh) faultsTakenUp(p);
   let layout: Layout;
   try {
     layout = await laidOutNow(p, h, env, base);

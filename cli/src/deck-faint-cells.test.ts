@@ -5,7 +5,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { ao, edit, slidePath } from "./testing/deck-folder.ts";
-import { removeCopies, written } from "./testing/files.ts";
+import { copied, removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
 
@@ -68,8 +68,8 @@ it("names no words that read on their fill, and gives a table that came so no âš
   expect({ flags: flagsOf(file), deck: deckSays(file) }).toEqual({ flags: [], deck: [] });
   await saved(file, (l) => l.replace("row 2 F4E3C1", "row 2 1F3A5F"));
   expect(flagsOf(file)).toHaveLength(1);
-  await ao("close", file);
-  await ao("open", file);
-  expect(flagsOf(file)).toEqual([]);
-  expect(deckSays(file)).toHaveLength(1);
+  const came = copied(file, "Lanterns came.pptx");
+  await ao("open", came);
+  expect(flagsOf(came)).toEqual([]);
+  expect(deckSays(came)).toHaveLength(1);
 });
