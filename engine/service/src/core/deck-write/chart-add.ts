@@ -26,6 +26,7 @@ import { prefixFor } from "../deck-refs/run-rels.ts";
 import { intersect } from "../fit/index.ts";
 import { nextPartName } from "../opc/edits.ts";
 import { DEFAULT_LIMITS, openPackage } from "../opc/index.ts";
+import { shownFace } from "../pieces/shown-face.ts";
 import { masterOf } from "../pml/index.ts";
 import { A, P } from "../pml/xml.ts";
 import { readWorkbook } from "../sml/index.ts";
@@ -227,6 +228,7 @@ function chartXml(
   book: string,
   like: LikeChart | null,
   dark: OnDark | null,
+  face: string | null,
 ): string {
   const refs = newRefs(op.categories.length, op.series.length);
   const axis = like?.valueAxis === true;
@@ -252,6 +254,7 @@ function chartXml(
     ...(like?.legend == null ? {} : { legendAt: like.legend }),
     ...(like === null ? {} : { like: like.look }),
     ...(dark === null ? {} : { dark }),
+    ...(face === null || like !== null ? {} : { face }),
   });
 }
 
@@ -358,7 +361,7 @@ export function planAddChart(
   const held = likeChart(w, slide.slide, words);
   const like = held === null ? null : readable(w, slide.slide, held);
   const dark = darkLook(w, slide.slide);
-  w.plan.add(chartPart, chartXml(op, look, place.box.h, bookRid, like, dark), CHART_TYPE);
+  w.plan.add(chartPart, chartXml(op, look, place.box.h, bookRid, like, dark, shownFace(w.state.deck, slide.slide.master)), CHART_TYPE);
   w.plan.copy(bookPart, book, BOOK_TYPE);
   const anchor = w.mint(id);
   w.pieces.push({ op: id, slide: slide.slide, xml, anchor, paragraphs: [], id: shapeId });

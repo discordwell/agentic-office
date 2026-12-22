@@ -12,6 +12,8 @@ export interface Px {
   readonly p: string;
   readonly a: string;
   readonly lang: string;
+  /** The face of a run that names none, where the deck's slides show another than the theme's (shown-face.ts). */
+  readonly face?: string;
 }
 /** A paragraph's words and look; what its words are marked is shown over the look: bold words stay bold. */
 export interface Para extends ShapeWords {
@@ -92,7 +94,8 @@ function paraXml(x: Px, para: Para): string {
     const own = marks.map((m) => (m === "b" ? "" : MARKED[m])).join("");
     return `lang="${escapeAttribute(x.lang)}"${sz}${b}${own}${caps} dirty="0"`;
   };
-  const face = para.font === undefined ? "" : `<${a}latin typeface="${para.font}"/>`;
+  const font = para.font ?? x.face;
+  const face = font === undefined ? "" : `<${a}latin typeface="${escapeAttribute(font)}"/>`;
   // A ↵ in the words is a line break, as the folder writes one.
   const runXml = (q: ReturnType<typeof piecesOf>[number]): string => {
     const rPr = `<${a}rPr ${propsOf(q.marks)}>${fillXml(a, para.color)}${face}</${a}rPr>`;

@@ -1,7 +1,8 @@
 // add_shapes: shapes with text on a slide, each at its own box or laid out evenly by an arrangement across the
 // area the call sends, the empty content placeholder's place (which they take), or the master's content area; a
 // timeline as a line, a marker per step and its text above and below. Colours are theme colours by name
-// (paint.ts); text is in the theme's body font, measured for fit after the write like any text. A group holds them
+// (paint.ts); text is in the theme's body font, or the one the
+// deck's slides show in its place (pieces/shown-face.ts), measured for fit after the write like any text. A group holds them
 // when the call names one, and always for a timeline, so they move as one piece. Cards in a row, column or grid,
 // and a timeline's texts, are put on shared lines by line-up.ts. A composed op (parts, or pieces with named parts)
 // is compose/plan.ts's, always in one group; its tables and charts are written after the group by their own
@@ -9,6 +10,7 @@
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AddShapes, Box, NewShape, OpId } from "@agentic-office/types";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
+import { shownFace } from "../../pieces/shown-face.ts";
 import { A, P } from "../../pml/xml.ts";
 import { clearOf, placeOf, type Placed } from "../content-area.ts";
 import { deletePiece } from "../delete.ts";
@@ -334,7 +336,8 @@ export function planAddShapes(
   const a = prefixFor(t, A);
   if (p === null || a === null)
     return { code: "core_fault", guard: "post_write_check", id: `prefixes of ${part}` };
-  const x = { p: `${p}:`, a: `${a}:`, lang: slideLang(w, part) };
+  const face = shownFace(w.state.deck, at.slide.slide.master);
+  const x = { p: `${p}:`, a: `${a}:`, lang: slideLang(w, part), ...(face === null ? {} : { face }) };
   // Composed pieces take the largest free part they fit at the floor's type; other shapes, the largest.
   const fits = (to: Placed): boolean =>
     op.rows === null || composedFits({ w, op, index, at: to, x });

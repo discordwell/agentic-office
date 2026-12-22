@@ -7,6 +7,7 @@
 import type { ClassLook, ColorValue, FontRef } from "@agentic-office/contracts";
 import { faceRefOf, mostVoted, onOwnFill } from "../pieces/classes.ts";
 import { valueKey, type Look } from "../pieces/looks.ts";
+import { shownFace } from "../pieces/shown-face.ts";
 import type { Member } from "../pieces/members.ts";
 import { effectiveRun, masterOf, writtenColor, type SlideModel } from "../pml/index.ts";
 import { backgroundOf, readsOnSlide, textOn } from "./shapes/paint.ts";
@@ -87,7 +88,9 @@ export function lookNear(w: DeckWork, slide: SlideModel, pt: number): NearLook {
   };
   const [bold, italic, align, face] = [voted("bold"), voted("italic"), voted("align"), voted("face")];
   const master = masterOf(w.state.deck, slide);
-  const ref = face === undefined || master === null ? BODY_FONT : faceRefOf(face, master, "text");
+  const shown = shownFace(w.state.deck, slide.master);
+  const none: FontRef = shown === null ? BODY_FONT : { name: shown };
+  const ref = face === undefined || master === null ? none : faceRefOf(face, master, "text");
   const inks = mostVoted(of, (m) => JSON.stringify(colorOf(w, m)), least);
   const ink = inks === null ? null : colorOf(w, inks.member);
   const text = textOn(w, slide, "none");
@@ -103,7 +106,7 @@ export function lookNear(w: DeckWork, slide: SlideModel, pt: number): NearLook {
       ...(bold === true ? { bold } : {}),
       ...(italic === true ? { italic } : {}),
       ...(align === undefined || align === "l" ? {} : { align }),
-      ...(JSON.stringify(ref) === given(w, "font") ? {} : { face: { ref, name: face ?? "" } }),
+      ...(JSON.stringify(ref) === given(w, "font") ? {} : { face: { ref, name: face ?? shown ?? "" } }),
     },
     color: JSON.stringify(color) === given(w, "color") ? null : color,
   };

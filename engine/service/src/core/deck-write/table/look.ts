@@ -1,7 +1,8 @@
 // The look a new table takes: the deck's own table style where its tables or ppt/tableStyles.xml give one the part
 // defines, its band flags, and the cells of the deck's first table in that style, whose paragraph and cell properties
 // each new cell copies; else a style built from the theme's colours (style.ts). A style id the part does not define,
-// such as PowerPoint's built-in GUIDs, is never taken: no reader here can say what it draws.
+// such as PowerPoint's built-in GUIDs, is taken only where the table's cells fill themselves: what it draws otherwise
+// no reader here can say.
 import type { Emu, PartName } from "@agentic-office/types";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { relationshipsOf } from "../../opc/index.ts";
@@ -9,7 +10,7 @@ import type { PieceModel, SlideModel, TableCell } from "../../pml/index.ts";
 import { A, kid } from "../../pml/xml.ts";
 import { elementRange } from "../../xml/access.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
-import { attrOf, PPR_ATTRS, readEl, RPR_ATTRS, withAttr, type El } from "../el.ts";
+import { attrOf, FILLS, PPR_ATTRS, readEl, RPR_ATTRS, withAttr, type El } from "../el.ts";
 import { onRuns, readPara, type Para } from "../para.ts";
 import { relType } from "../parts.ts";
 import type { DeckWork } from "../work.ts";
@@ -60,12 +61,25 @@ function tablesOf(pieces: readonly PieceModel[], slide: SlideModel, out: Found[]
   return out;
 }
 
-/** The style most of the deck's tables name that the part defines, with the first table in it. */
+/** Whether each cell a new table copies the look of fills itself, so that the style behind it draws nothing there. */
+function fillsItself(w: DeckWork, f: Found): boolean {
+  const t = w.plan.tokens(f.slide.part);
+  const cells = (f.piece.table?.rows ?? []).slice(0, COPIED_ROWS).flatMap((r) => r.cells);
+  return cells.every((c) => {
+    const pr = kid(t, c.src.token, "tcPr", A);
+    return pr !== undefined && FILLS.some((name) => kid(t, pr, name, A) !== undefined);
+  });
+}
+
+/** The rows of the deck's table whose looks a new table takes: its first, and two under it. */
+const COPIED_ROWS = 3;
+
+/** The style most of the deck's tables name that the part defines or their cells need not, with the first table in it. */
 function deckTable(w: DeckWork): Found | null {
   const defined = w.state.deck.tableStyles.styles;
   const all = w.state.deck.slides
     .flatMap((s) => tablesOf(s.pieces, s, []))
-    .filter((f) => f.piece.table?.style != null && defined.has(f.piece.table.style.toUpperCase()));
+    .filter((f) => f.piece.table?.style != null && (defined.has(f.piece.table.style.toUpperCase()) || fillsItself(w, f)));
   const count = new Map<string, number>();
   for (const f of all) {
     const id = f.piece.table?.style?.toUpperCase() ?? "";
@@ -165,7 +179,7 @@ export function tableLook(w: DeckWork, slide: SlideModel, header: boolean): Tabl
     const same = prefixFor(src, A) === prefixFor(t, A);
     const rows = found.piece.table.rows;
     const first = found.piece.table.flags.firstRow ? rows[0] : undefined;
-    const body = rows.slice(found.piece.table.flags.firstRow ? 1 : 0, 3);
+    const body = rows.slice(found.piece.table.flags.firstRow ? 1 : 0, COPIED_ROWS);
     // A column of words gives each cell its look: one of figures is aligned right, which a new column of words is not.
     const words = columnOf(rows.slice(found.piece.table.flags.firstRow ? 1 : 0), false);
     const grows = madeInRoom(w, found.slide, found.piece);

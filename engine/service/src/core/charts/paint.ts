@@ -2,6 +2,7 @@
 // Office theme's own values, which a viewer could not resolve otherwise. Its texts are greys of the text colour and its
 // rules a faint one; on a dark slide its texts are in the one ink given, its rules that ink let faintly through, and its
 // series the accents as much lighter as they need to show.
+import { escapeAttribute } from "../xml/escape.ts";
 import { OFFICE_THEME } from "../starters/theme.ts";
 
 /** Each colour by value, as the Office theme has it, for a file with no theme of its own. */
@@ -47,7 +48,7 @@ export const ruleColour = (ink: string | null, a = "a:"): string =>
     : `<${a}schemeClr val="${ink}"><${a}alpha val="25000"/></${a}schemeClr>`;
 
 /** The names of a file's colours in DrawingML prefix `a`, as a chart on a dark slide takes them where `dark` is given. */
-export function paintOf(themed: boolean, a = "a:", dark?: OnDark): Paint {
+export function paintOf(themed: boolean, a = "a:", dark?: OnDark, face?: string): Paint {
   const fill = (slot: string): string =>
     themed
       ? `<${a}solidFill><${a}schemeClr val="${slot}"/></${a}solidFill>`
@@ -72,8 +73,11 @@ export function paintOf(themed: boolean, a = "a:", dark?: OnDark): Paint {
     text: dark === undefined ? grey : () => fill(dark.ink),
     rule: dark === undefined ? grey(RULE) : `<${a}solidFill>${ruleColour(dark.ink, a)}</${a}solidFill>`,
     light: dark === undefined,
-    face: themed
-      ? `<${a}latin typeface="+mn-lt"/><${a}ea typeface="+mn-ea"/><${a}cs typeface="+mn-cs"/>`
-      : "",
+    face:
+      face !== undefined
+        ? `<${a}latin typeface="${escapeAttribute(face)}"/>`
+        : themed
+          ? `<${a}latin typeface="+mn-lt"/><${a}ea typeface="+mn-ea"/><${a}cs typeface="+mn-cs"/>`
+          : "",
   };
 }

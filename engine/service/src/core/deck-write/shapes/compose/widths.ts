@@ -3,6 +3,7 @@
 // face's own, so the margin covers kerning and rounding only: 3%, past the 2% band the fit allows.
 import { packFace } from "../../../fit/index.ts";
 import { masterOf, type SlideModel } from "../../../pml/index.ts";
+import { shownFace } from "../../../pieces/shown-face.ts";
 import type { DeckWork } from "../../work.ts";
 
 const EMU_PER_PT = 12_700;
@@ -11,9 +12,9 @@ export const ONE_LINE = 0.97;
 /** A face pack 1 lacks: an average advance of this share of the size, so the size errs small. */
 const UNKNOWN_EM = 0.62;
 
-/** The theme's body face on the slide. */
+/** The face a composed piece's words are drawn in: the one the deck's slides show, or the theme's body face. */
 export function bodyFace(w: DeckWork, slide: SlideModel): string {
-  return masterOf(w.state.deck, slide)?.theme.fonts.minor.latin ?? "Calibri";
+  return shownFace(w.state.deck, slide.master) ?? masterOf(w.state.deck, slide)?.theme.fonts.minor.latin ?? "Calibri";
 }
 
 /** The line's width in EMU at `pt` points: capitals when `caps`, with `spacing` in hundredths of a point per gap. */

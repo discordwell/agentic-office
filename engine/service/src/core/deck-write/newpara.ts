@@ -11,6 +11,7 @@ import { levelSize } from "../pml/index.ts";
 import { A } from "../pml/xml.ts";
 import type { Agreed } from "./agreed-look.ts";
 import { classFor, habits, stateColor, stateRun, statePara, type ClassWhere } from "./class-look.ts";
+import { unsaid } from "./class-unsaid.ts";
 import {
   attrOf,
   BULLETS,
@@ -132,7 +133,7 @@ function fromClass(
   const lang = langOf(src.neighbour);
   const from = own?.rPr ?? newEl(`${pfx}rPr`);
   const said = lang === undefined || states(from, "lang") ? from : withAttr(from, "lang", lang, RPR_ATTRS);
-  const rPr = noLarger(stateRun(said, look, pfx), w, src, level);
+  const rPr = noLarger(unsaid(w.state.deck, stateRun(said, look, pfx), cls, src.where, pfx), w, src, level);
   const pPr = statePara(own?.pPr ?? newEl(`${pfx}pPr`), look, pfx);
   // The marks the run shows: its own bold or italic (the neighbour's, in a free box), else its class's.
   const shows = (attr: string, by: boolean | undefined): boolean =>

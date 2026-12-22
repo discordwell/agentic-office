@@ -43,6 +43,8 @@ export interface NewChart {
   readonly book: string | null;
   /** The file has a theme part, so colours and faces name the theme's. */
   readonly themed: boolean;
+  /** The face its words name; absent: the theme's body face. */
+  readonly face?: string;
   /** Axis titles, each null for none. */
   readonly axes?: { readonly categories: string | null; readonly values: string | null };
   /** The value axis's format code; absent or null shows the values' own. */
@@ -223,6 +225,7 @@ export function seriesXml(
     readonly p: string;
     readonly a: string | null;
     readonly dark?: OnDark | undefined;
+    readonly face?: string | undefined;
   },
   answer: Answer = {},
 ): string {
@@ -230,7 +233,7 @@ export function seriesXml(
   const i = at.idx;
   const a = paint.a ?? "a:";
   const marked = (answer.marked ?? []).length > 0;
-  const drawn = paintOf(paint.themed, a, paint.dark);
+  const drawn = paintOf(paint.themed, a, paint.dark, paint.face);
   const points = categories?.points.length ?? s.values.points.length;
   const look = lookXml(kind, marked ? -1 : i, points, drawn, p, a);
   return [
@@ -360,7 +363,7 @@ function sizes(height: number): { readonly text: number; readonly title: number 
 function titleXml(c: NewChart, paint: Paint, sz: number): string {
   if (c.title === null) return "";
   const like = c.like?.title ?? null;
-  const typeface = like?.face ?? (c.themed ? "+mn-lt" : null);
+  const typeface = like?.face ?? c.face ?? (c.themed ? "+mn-lt" : null);
   const face = typeface === null ? "" : `<a:latin typeface="${attr(typeface)}"/>`;
   const size = like?.sz ?? sz;
   const b = like?.bold === true ? "1" : "0";
@@ -385,7 +388,7 @@ function frameLine(c: NewChart, paint: Paint): string {
 
 /** The chart part's text. */
 export function newChartXml(c: NewChart): string {
-  const paint = paintOf(c.themed, "a:", c.dark);
+  const paint = paintOf(c.themed, "a:", c.dark, c.face);
   const sz = sizes(c.height);
   const taken = c.like?.labelText ?? null;
   const answer: Answer =
@@ -401,7 +404,7 @@ export function newChartXml(c: NewChart): string {
         { idx: i, order: i },
         s,
         c.categories,
-        { themed: c.themed, p: "c:", a: "a:", dark: c.dark },
+        { themed: c.themed, p: "c:", a: "a:", dark: c.dark, face: c.face },
         answer,
       ),
     )

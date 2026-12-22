@@ -1,11 +1,11 @@
-// What the lines of a placeholder's body state alike: for their words, the size, weight, slant, colour and typeface every
+// What the lines of a placeholder's body state alike: for their words, the size, weight, slant, capitals, colour and typeface every
 // run of every worded paragraph at one level gives with the same value, and for themselves the alignment and the spacing
 // every such paragraph gives. A line added at that level states them too, as Enter at the end of any of them would give.
 import { A } from "../pml/xml.ts";
 import { attrOf, FILLS, newEl, PPR_ATTRS, PPR_KIDS, RPR_ATTRS, RPR_KIDS, withAttr, withKid, type El } from "./el.ts";
 import { onRuns, type Item, type Para } from "./para.ts";
 
-const ATTRS: readonly string[] = ["sz", "b", "i"];
+const ATTRS: readonly string[] = ["sz", "b", "i", "cap"];
 /** The children compared, one of each: the words' fill, and their typeface for each script. */
 const KIDS: readonly (readonly string[])[] = [FILLS, ["latin"], ["ea"], ["cs"]];
 
