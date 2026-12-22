@@ -37,7 +37,7 @@ const FORMS: readonly GuideLine[] = [
     ),
     advice(" (long text the room, the rest what they need)"),
     fact(
-      ", its `lines 1 pt RRGGBB` (`between rows` after it: those alone; or `no lines`), its `cell fills` and `cell text` (by a cell's anchor or as `row 2 accent1`; add either to set one), a text piece's `words RRGGBB on RRGGBB` (add it to a line naming none) and a wordless shape's `fill RRGGBB`, six hex digits or a theme colour, accent1, and a shape's or picture's `link https://…`. The pieces' line order is the slide's reading and drawing order, back to front: move a line to change it.",
+      ", its `lines 1 pt RRGGBB` (`between rows` after it: those alone; or `no lines`), its `cell fills` and `cell text` (by a cell's anchor or as `row 2 accent1`; add either to set one), its `words RRGGBB` (`on`: what is behind them) and `fill RRGGBB` or `no fill` (add them to a line naming none), six hex digits or a theme colour, accent1, and a shape's or picture's `link https://…`. The pieces' line order is the slide's reading and drawing order, back to front: move a line to change it.",
     ),
   ),
   both(

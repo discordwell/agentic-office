@@ -5,7 +5,7 @@
 // refused by name (facts.ts). The words after a line's colon stay.
 import { isAddress } from "@agentic-office/contracts/marks";
 import { isLines, outlineAsked, wordsAt } from "@agentic-office/service/ao/deck";
-import { colourOf, INK, WORDS_ON } from "./diff-colours.ts";
+import { colourOf, fillNamed, INK, namesInk, WORDS_ON } from "./diff-colours.ts";
 import { isFact, sameKind } from "./facts.ts";
 import { PARA_LOOKS } from "./para-looks.ts";
 
@@ -21,13 +21,13 @@ export const uncoloned = (s: string): string => s.replace(COLON, "$1$2 ");
 
 /** A fact only a table's line holds. */
 export const isTablesOwn = (s: string): boolean =>
-  isLines(s) || new RegExp(`^widths ${N}(?:, ?${N})* in$`, "u").test(s) || /^cell (?:fills|text) (?:row \d+|\{)/u.test(s) || s === "no header row marked";
+  isLines(s) || new RegExp(`^widths ${N}(?:, ?${N})* in$`, "u").test(s) || /^cell (?:fills|text) (?:row \d+ |\{|all |none$|[0-9A-Fa-f]{6}$|(?:accent|[dl][tk]|tx|bg)\d$)/u.test(s) || s === "no header row marked";
 
 /** Two lists of a table's cell colours as one, a later entry in place of an earlier one of its cell or row. */
 function joined(name: string, was: string, more: string): string {
   const out = new Map<string, string>();
   for (const e of [was, more].flatMap((f) => f.slice(name.length).split(",")).map((x) => x.trim())) {
-    if (e !== "") out.set(/^(?:row \d+|\{[a-z0-9]+\})/u.exec(e)?.[0] ?? e, e);
+    if (e !== "") out.set(/^(?:row \d+|\{[a-z0-9]+\}|all\b)/u.exec(e)?.[0] ?? e, e);
   }
   return `${name} ${[...out.values()].join(", ")}`;
 }
@@ -46,6 +46,24 @@ export function withEach(own: readonly string[], facts: readonly string[], shown
   return out;
 }
 
+const isColour = (s: string | undefined): s is string => s !== undefined && colourOf(s) !== null;
+
+/** A text piece's colours as a table's: `words 7A3B12` those of all its cells' words, `no fill` or `fill 7A3B12` their fills. */
+function ofCells(fact: string): string {
+  const [ink, fill] = [INK.exec(fact)?.[1], fillNamed([fact])];
+  if (fill === "none" || isColour(fill)) return `cell fills all ${fill}`;
+  return isColour(ink) ? `cell text all ${ink}` : fact;
+}
+
+/** A table's line with such colours so, joined with those it names by cell and row. */
+export function forCells(line: string): string {
+  const at = wordsAt(line);
+  const own = (at < 0 ? line : line.slice(0, at)).split(" · ");
+  const cells = own.map(ofCells);
+  if (cells.every((x, i) => x === own[i])) return line;
+  return `${cells.reduce<string[]>((all, x) => withEach(all, [x], []), []).join(" · ")}${at < 0 ? "" : line.slice(at)}`;
+}
+
 /** A link written with a colon after its name, `· link: https://…`, without it. */
 function linkUncoloned(line: string): string {
   const at = wordsAt(line);
@@ -53,16 +71,15 @@ function linkUncoloned(line: string): string {
   return named ? `${line.slice(0, at)}${line.slice(at + 1)}` : line;
 }
 
-const isColour = (s: string | undefined): s is string => s !== undefined && colourOf(s) !== null;
-
 /**
- * A look a person writes another way than a folder shows it, in the folder's form: `outline none`, `outline 404040` in
- * the width the line showed or 1 pt, `border` for `outline`, a colour with its #, and the words' colour alone, on what
+ * A look a person writes another way than a folder shows it, in the folder's form: `outline none` and `fill none` as
+ * `no outline` and `no fill`, `outline 404040` in the width the line showed or 1 pt, `border` for `outline`, a colour with its #, and the words' colour alone, on what
  * the line showed behind them.
  */
 function inForm(fact: string, shown: readonly string[]): string {
   const s = /^(?:words|fill|outline|border) /u.test(fact) ? fact.replace(/ #(?=[0-9A-Fa-f]{6}\b)/gu, " ").replace(/^border /u, "outline ") : fact;
   if (s === "outline none" || s === "no border") return "no outline";
+  if (s === "fill none") return "no fill";
   const line = /^outline (\S+)$/u.exec(s)?.[1];
   const drawn = shown.map(outlineAsked).find((o) => o !== null && o !== "none");
   if (isColour(line)) return `outline ${typeof drawn === "object" && drawn !== null ? drawn.pt : 1} pt ${line}`;
@@ -82,10 +99,10 @@ export function tidied(line: string, shown: string, table: boolean): string {
   // A new line may start with a place of the layout named `left` or `right`, which are alignments elsewhere.
   const names = (x: string, i: number): boolean => i === 0 && PARA_LOOKS.align.is.test(x);
   const early = (x: string, i: number): boolean => i < box && isFact(x) && !label.includes(x) && !names(x, i);
-  // The words' colour typed alone takes the place of the one the line showed.
-  const inked = head.some((x) => INK.test(x) && !was.includes(x));
+  // The words' colour typed takes the place of the one the line showed.
+  const inked = head.some((x) => namesInk(x) && !was.includes(x));
   const typed = [...head.filter((x, i) => !early(x, i)), ...head.filter(early)].flatMap((x, i) =>
-    i === 0 ? [x] : was.includes(x) ? (inked && WORDS_ON.test(x) ? [] : [x]) : [inForm(x, was)],
+    i === 0 ? [x] : was.includes(x) ? (inked && namesInk(x) ? [] : [x]) : [inForm(x, was)],
   );
   const out = typed.reduce<string[]>(
     (own, x) => (WORDS_ON.test(x) ? [...own, x] : withEach(own, [x], was)),

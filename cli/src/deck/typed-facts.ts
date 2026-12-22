@@ -7,9 +7,9 @@
 import { allPieces, parseSlide, pieceHeadOf, wordsAt } from "@agentic-office/service/ao/deck";
 import { presetNamed } from "@agentic-office/service/core/pieces";
 import type { Noted } from "./change.ts";
-import { colourOf, fillIn, WORDS_ON } from "./diff-colours.ts";
+import { colourOf, fillIn, fillNamed, INK, WORDS_ON } from "./diff-colours.ts";
 import { knownOf, type DeckBase } from "./folder.ts";
-import { clausesOf, isTablesOwn, tidied, uncoloned, withEach } from "./line-facts.ts";
+import { clausesOf, forCells, isTablesOwn, tidied, uncoloned, withEach } from "./line-facts.ts";
 import { PARA_KEYS, PARA_LOOKS } from "./para-looks.ts";
 
 const N = String.raw`\d+(?:\.\d+)?`;
@@ -24,6 +24,8 @@ const SHOWN: readonly RegExp[] = [
 ];
 
 const isColours = (s: string): boolean => {
+  const [ink, fill] = [INK.exec(s)?.[1], fillNamed([s])];
+  if (ink !== undefined || fill !== undefined) return fill === "none" || colourOf(ink ?? fill ?? "") !== null;
   const m = WORDS_ON.exec(s);
   const on = fillIn(m?.[2] ?? "")?.split(",")[0];
   return m !== null && colourOf(m[1] ?? "") !== null && (on === undefined || colourOf(on) !== null);
@@ -169,6 +171,7 @@ function onLines(base: DeckBase, file: string, text: string): { readonly text: s
       lines[i] = "";
       noted.push({ at: { file, line: i + 1 }, note: said(facts, nameOf(head)) });
     }
+    if (was.table && lines[k] !== was.line) lines[k] = forCells(lines[k] ?? "");
   }
   return { text: lines.join("\n"), noted };
 }

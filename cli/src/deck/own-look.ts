@@ -33,7 +33,7 @@ export function ownLook(
     ...newParas(p, at, set, found),
     ...newLink(p, at, { ...above, facts }, linkIn(above.facts)),
     ...(set.some(namesColours)
-      ? colourChanges(at, target, { base: above, now, usual, back: undefined }, found)
+      ? colourChanges(at, target, { base: above, now, usual, back: undefined, behind: [], filled: undefined }, found)
       : []),
     ...outlineChanges(at, target, above, now, found),
   ];

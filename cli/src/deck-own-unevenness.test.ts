@@ -216,7 +216,7 @@ it("keeps a look three pieces came with as a habit, though a save leaves it on t
   const line = (times: string): string => `- in colour accent5 where the deck's titles are in colour tx2: ${times}`;
   expect((await ao("open", file)).exit).toBe(0);
   expect(habits(file)).toEqual([line("3 times, on slides 6 to 8")]);
-  edit(file, 7, /title · /u, (l) => l.replace("words accent5 on", "words tx2 on"));
+  edit(file, 7, /title · /u, (l) => l.replace("words accent5", "words tx2"));
   expect((await ao("save", file)).exit).toBe(0);
   expect([6, 7, 8].map((n) => flagsOn(file, n))).toEqual([[], [], []]);
   expect(habits(file)).toEqual([line("twice, on slides 6 and 8")]);

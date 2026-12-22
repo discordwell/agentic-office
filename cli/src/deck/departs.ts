@@ -52,7 +52,7 @@ import { sizesGiven } from "./own-looks.ts";
 import { paraFacts } from "./para-looks.ts";
 import { unprintedMarks } from "./unprinted.ts";
 import { signsOf, type Signs } from "./untouched.ts";
-import { usualBack, usualLine, usualOf, type UsualBack } from "./usual-colours.ts";
+import { shownBeside, usualBack, usualLine, usualOf, type Usual, type UsualBack } from "./usual-colours.ts";
 
 /** The ⚑ kinds of words past their box. */
 const OVERFLOWS: ReadonlySet<string> = new Set(["overflows", "may_overflow"]);
@@ -178,6 +178,7 @@ const bare = (x: DeckProjection): Departed => ({
   paras: new Map(),
   usualBacks: new Map(),
   grounds: {},
+  filled: null,
   unprinted: new Map(),
   masters: NO_MASTERS,
   signs: new Map(),
@@ -190,7 +191,7 @@ interface LineCtx {
   readonly deckLang: string | null;
   readonly drawn: ReadonlyMap<PieceModel, readonly string[]>;
   readonly colors: ReadonlyMap<PieceModel, WordsOn>;
-  readonly usual: string | null;
+  readonly usual: Usual | null;
   readonly runs: ReadonlyMap<PieceModel, readonly string[]>;
   readonly sizes: ReadonlyMap<PieceModel, string>;
   readonly paras: ReadonlyMap<PieceModel, readonly string[]>;
@@ -202,7 +203,8 @@ function lineFacts(c: LineCtx, v: PieceView, m: PieceModel, ctx: ColorContext | 
   const lang = langs.some((l) => l !== c.deckLang)
     ? [`language${langs.length > 1 ? "s" : ""} ${langs.join(", ")}`]
     : [];
-  const color = c.colors.get(m)?.fact;
+  const words = c.colors.get(m);
+  const color = words === undefined ? null : shownBeside(c.usual, words);
   const size = c.sizes.get(m);
   return [
     ...lang,
@@ -210,7 +212,7 @@ function lineFacts(c: LineCtx, v: PieceView, m: PieceModel, ctx: ColorContext | 
     ...(c.paras.get(m) ?? []),
     ...insetFact(m),
     ...(c.runs.get(m) ?? []),
-    ...(color === undefined || color === c.usual ? [] : [color]),
+    ...(color === null ? [] : [color]),
     ...cellFacts(m, v, c.xml, ctx),
     ...linesFact(m, c.xml, ctx),
     ...fillFact(m, ctx),
@@ -291,7 +293,7 @@ export function withDepartures(
     deckLang,
     drawn,
     colors,
-    usual,
+    usual: most,
     runs: new Map(x.slides.flatMap((_, i) => [...runFacts(deck.model, i)])),
     sizes: new Map(x.slides.flatMap((_, i) => [...sizeFacts(deck.model, i)])),
     paras: paras.own,
@@ -399,6 +401,7 @@ export function withDepartures(
     sizes,
     paras: paras.given,
     usualBacks,
+    filled: pairs.flatMap(([v, m]) => (colors.get(m)?.own === true ? [v.anchor] : [])),
     grounds: groundsShown(behind, pairs.map(([v, m]) => [v.placeholder, colors.get(m)] as const)),
     unprinted,
     masters,

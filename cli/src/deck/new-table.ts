@@ -4,7 +4,7 @@
 import type { PieceNode } from "@agentic-office/service/ao/deck";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
 import { WIDTHS } from "./departs.ts";
-import { colourSent, entriesOf, KINDS, wordsOf } from "./diff-cells.ts";
+import { cellsSaid, colourSent, entriesOf, isNamed, KINDS, wordsOf } from "./diff-cells.ts";
 import { isMeasured, kindOf } from "./facts.ts";
 import { newTableLines } from "./diff-table-lines.ts";
 import { cellToken, type NewPieceAt } from "./new-piece.ts";
@@ -92,10 +92,15 @@ export function tableColours(at: NewPieceAt, line: At, p: PieceNode, problems: P
     const entries = entriesOf(p, kind.fact);
     if ("bad" in entries)
       return refuse(`${q(entries.bad)} names no cell: write \`row 2 accent1\` after \`${kind.fact.trim()}\``);
+    const others = new Set(entries.keys());
     for (const [name, value] of entries) {
       const row = /^row (\d+)$/u.exec(name);
       const named = cells.filter((c) =>
-        row === null ? c.anchor === name : c.row === Number(row[1]) && !(c.anchor !== null && entries.has(c.anchor)),
+        name === "all"
+          ? !isNamed(others, c.row, c.anchor)
+          : row === null
+            ? c.anchor === name
+            : c.row === Number(row[1]) && !(c.anchor !== null && entries.has(c.anchor)),
       );
       if (named.length === 0)
         return refuse(`${name} is no cell of this new table, which has ${p.rows.length} rows: name a row, as \`row 2 accent1\``);
@@ -106,7 +111,7 @@ export function tableColours(at: NewPieceAt, line: At, p: PieceNode, problems: P
       out.push(
         change(
           { file: at.file, line: at.line },
-          `${of} ${name} ${kind.words} ${colour ?? "none"}`,
+          `${name === "all" && of === "its" ? "" : `${of} `}${cellsSaid(name, kind, colour)}`,
           "deck.style",
           {
             set: { [kind.key]: colour },

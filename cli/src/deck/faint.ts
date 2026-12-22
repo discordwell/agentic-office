@@ -14,7 +14,7 @@ import {
   type TextAt,
   type TextBody,
 } from "@agentic-office/service/core/pml";
-import { inkOver, shownOf, showing, type Ground } from "./behind.ts";
+import { inkOver, showing, type Ground } from "./behind.ts";
 import type { SlideSaid } from "./bands.ts";
 import type { SlideFit } from "./drawn.ts";
 import type { DeckBase, Layout } from "./folder.ts";
@@ -100,7 +100,7 @@ export function faintOn(
     const words = ink.size === "large" ? "words this large" : "words this small";
     const flag =
       (ink.set || ground.on.here === true) && best.ratio >= LEAST[ink.size]
-        ? `⚑ ${inks.length > 1 ? `its words in ${ink.rgb}` : "these words"} are hard to read, at ${ratio.toFixed(1)} to 1 against what is behind them where ${LEAST[ink.size]} to 1 is the least for ${words}: write \`words ${best.slot} on ${shownOf(ground.on)}\` in its line`
+        ? `⚑ ${inks.length > 1 ? `its words in ${ink.rgb}` : "these words"} are hard to read, at ${ratio.toFixed(1)} to 1 against what is behind them where ${LEAST[ink.size]} to 1 is the least for ${words}: write \`words ${best.slot}\` in its line`
         : null;
     return [{ anchor: v.anchor, slide, look: `${kindOf(v)} ${ink.rgb} on ${rgb}`, ratio, size: ink.size, flag }];
   });
@@ -149,7 +149,7 @@ export function faintByTheme(base: DeckBase, disk: Layout): SlideSaid[] {
   const had = new Set(looks(base.files["deck.md"] ?? "").map((l) => l.split(" (")[0]));
   const made = looks(disk.files.get("deck.md")?.text ?? "").filter((l) => !had.has(l.split(" (")[0]));
   if (made.length === 0) return [];
-  const said = `⚑ in these colours some words are hard to read, at under 3 to 1 against what is behind them, or 4.5 to 1 where they are small: ${made.join("; ")}: write a colour here that stands out more, or, where it must stay, \`words tx1 on …\` in those pieces' lines`;
+  const said = `⚑ in these colours some words are hard to read, at under 3 to 1 against what is behind them, or 4.5 to 1 where they are small: ${made.join("; ")}: write a colour here that stands out more, or, where it must stay, \`words tx1\` in those pieces' lines`;
   return [{ anchor: "theme.md", line: `- theme.md line ${line + 1}: ${said}` }];
 }
 

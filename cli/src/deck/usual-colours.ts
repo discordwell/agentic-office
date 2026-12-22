@@ -28,6 +28,17 @@ export function usualOf(colors: ReadonlyMap<PieceModel, WordsOn>): Usual | null 
 export const usualLine = (u: Usual): string =>
   `A text piece's ${u.colours.fact.replace(/^words /u, "words are ")}${u.own ? ", its own fill" : ""}, unless its line names other colours.`;
 
+/**
+ * A piece's colours on its line, beside deck.md's: none where they are the usual ones, and its words' alone where they
+ * are on what the usual ones are on, a background and no fill of the piece's: `on` names a fill or another ground.
+ */
+export function shownBeside(u: Usual | null, w: WordsOn): string | null {
+  if (u === null) return w.fact;
+  if (w.fact === u.colours.fact) return null;
+  const on = ` on ${shownOf(w.on)}`;
+  return u.own || w.own || w.on.from !== null || on !== ` on ${shownOf(u.colours.on)}` ? w.fact : w.fact.slice(0, -on.length);
+}
+
 /** What a piece's line that names no colours asks, where it names some now; null for a part that stays as it is. */
 export interface UsualBack {
   readonly color: string | null;

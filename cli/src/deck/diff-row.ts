@@ -105,7 +105,7 @@ function memberLook(
   if (typed.length > 0) {
     problems.push({
       at,
-      why: `a new member takes the look of {${above.anchor ?? ""}}, the ${kindOf(above.label)} above it, but for its own \`text N pt\`, alignment, spacing, \`words RRGGBB on RRGGBB\` (its words' colour and its fill) and \`link https://…\`, so ${typed.map(q).join(", ")} is no fact of its line: drop it`,
+      why: `a new member takes the look of {${above.anchor ?? ""}}, the ${kindOf(above.label)} above it, but for its own \`text N pt\`, alignment, spacing, \`words RRGGBB\`, \`fill RRGGBB\` and \`link https://…\`, so ${typed.map(q).join(", ")} is no fact of its line: drop it`,
     });
     return null;
   }

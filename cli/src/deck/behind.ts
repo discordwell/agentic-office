@@ -319,7 +319,7 @@ export interface WordsOn {
 /** The ⚑ of words in nearly the colour of a fill or background behind them, naming tx1 or bg1, whichever shows. */
 function unseen(ink: Ink, on: Paint, colors: ColorContext): string | null {
   if (on.rgb === null || on.from !== null || contrast(ink.rgb, on.rgb) >= UNSEEN) return null;
-  return `⚑ a viewer can hardly read these words, in nearly the colour behind them: write \`words ${showing(on.rgb, colors).slot} on ${shownOf(on)}\` in its line`;
+  return `⚑ a viewer can hardly read these words, in nearly the colour behind them: write \`words ${showing(on.rgb, colors).slot}\` in its line`;
 }
 
 /** The theme's text or background colour, whichever shows more on `rgb`, and its contrast there. */

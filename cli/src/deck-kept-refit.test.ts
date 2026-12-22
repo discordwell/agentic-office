@@ -67,11 +67,11 @@ it("keeps a text piece's line at the place a layout change moved it to, beside t
   await ao("open", file);
   const content = /^\{[a-z0-9]+\} content · x /u;
   edit(file, 5, /^# \{/u, (l) => l.replace('layout "Title and Content"', `layout "${halves(file)}"`));
-  edit(file, 5, content, (l) => l.replace(/ · words \S+ on /u, " · words 12345Z on "));
+  edit(file, 5, content, (l) => l.replace(/ · words \S+/u, " · words 12345Z"));
   const first = await ao("save", file);
-  const left = lineOf(file, 5, / · words 12345Z on /u);
+  const left = lineOf(file, 5, / · words 12345Z/u);
   const place = boxOf(lineOf(file, 5, /^\{[a-z0-9]+\} right · x /u));
-  edit(file, 5, / · words 12345Z on /u, (l) => l.replace("words 12345Z on", "words 000000 on"));
+  edit(file, 5, / · words 12345Z/u, (l) => l.replace("words 12345Z", "words 000000"));
   const second = await ao("save", file);
   expect({
     first: first.text.split("\n")[0],

@@ -17,6 +17,7 @@ import { charts } from "./chart-piece.ts";
 import { sizeChange } from "./diff-size.ts";
 import { cellColourChanges, movesOf } from "./diff-cells.ts";
 import { colourChanges } from "./diff-colours.ts";
+import { behindAt } from "./new-piece.ts";
 import { boxChanges, BULLET, bulletAsked, bulletChange, type ParaBase, typedBullet } from "./diff-paras.ts";
 import { rowAdds } from "./diff-row.ts";
 import { tableChanges, type CellBase } from "./diff-table.ts";
@@ -60,6 +61,8 @@ export interface PieceCtx {
   readonly behind: string | null;
   /** The colours behind the slides' placeholders that have no fill of their own, by the placeholder's name. */
   readonly grounds: Readonly<Record<string, readonly string[]>>;
+  /** The text pieces with a fill of their own; null where the folder does not say. */
+  readonly filled: ReadonlySet<string> | null;
   /** Every ⚑ line the folder showed, by its words (line-says.ts). */
   readonly flags: ReadonlySet<string>;
   /** Each layout's placeholders, by its name. */
@@ -190,7 +193,7 @@ function factChanges(
     ...linkChanges(at, { ...target, name: `{${a}}` }, linkIn(base.facts), linkIn(now.facts)),
     ...fontChanges(c, a, at, base, now, problems),
     ...paraChanges(c, a, at, base, now, problems),
-    ...colourChanges(at, target, { base, now, usual: c.usual, back: c.usualBacks[a] }, problems),
+    ...colourChanges(at, target, { base, now, usual: c.usual, back: c.usualBacks[a], behind: behindAt(c, base.label), filled: c.filled?.has(a) }, problems),
     ...outlineChanges(at, target, base, now, problems),
     ...tableLines(target, at, base, now, problems),
     ...cellColourChanges(at, target, { base, now, moves: movesOf(a, c.cells, c.cellsNow) }, problems),

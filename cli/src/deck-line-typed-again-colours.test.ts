@@ -200,7 +200,7 @@ it("a line that lost its colours alone asks nothing of a piece with none of its 
   const saved = await ao("save", file);
   expect(saved.exit).toBe(0);
   expect(readFileSync(file).equals(bytes)).toBe(true);
-  expect(saved.text).toContain("Colours these lines leave out stay as they are; for others write `words X on Y` on the line:");
+  expect(saved.text).toContain("Colours these lines leave out stay as they are; for others write `words X` on the line:");
   expect(saved.text).toMatch(/^- slides\/04-\w+\.md line \d+: \{\w+\} words FFFFFF on 1B1F2A$/mu);
   expect(readFileSync(slidePath(file, 4), "utf8")).toContain(" · words FFFFFF on 1B1F2A: Lit from dusk");
 });

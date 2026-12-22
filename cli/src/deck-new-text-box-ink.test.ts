@@ -103,7 +103,7 @@ function inkOf(file: string, n: number, words: string): string | null {
 }
 
 const UNSEEN =
-  /^ {2}⚑ a viewer can hardly read these words, in nearly the colour behind them: write `words tx1 on FFFFFF` in its line$/u;
+  /^ {2}⚑ a viewer can hardly read these words, in nearly the colour behind them: write `words tx1` in its line$/u;
 
 describe("a new text box in a deck whose filled boxes hold white words", () => {
   it("draws its words in the theme's text colour, not white", async () => {
@@ -129,7 +129,7 @@ describe("words drawn in the colour behind them", () => {
     const under = after.slice(0, after.findIndex((l) => !l.startsWith("  ⚑")));
     expect(under.filter((l) => UNSEEN.test(l))).toHaveLength(1);
     expect(text.match(/⚑ a viewer can hardly read/gu)?.length).toBe(1);
-    edit(file, 2, /: Quill Morrow$/u, (l) => l.replace("words FFFFFF on", "words tx1 on"));
+    edit(file, 2, /: Quill Morrow$/u, (l) => l.replace("words FFFFFF", "words tx1"));
     await ao("save", file);
     expect(inkOf(file, 2, "Quill Morrow")).toBe(DARK);
     expect(readFileSync(slidePath(file, 2), "utf8")).not.toMatch(/⚑ a viewer can hardly read/u);

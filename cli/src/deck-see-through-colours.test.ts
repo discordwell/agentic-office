@@ -39,6 +39,6 @@ it("words on a fill a person sees through stand on the colour seen there", async
 
 it("words faded into the slide are named as hard to read, in the colour seen", async () => {
   const { saved, lines } = await drawn(label(200, "Slack water", 'fill="#102030" opacity="0.3"'));
-  expect(lines.find((l) => l.includes(": Slack water"))).toContain("words B7BCC1 on FFFFFF");
+  expect(lines.find((l) => l.includes(": Slack water"))).toContain("words B7BCC1: ");
   expect(saved).toMatch(/text box: ⚑ these words are hard to read, at 1\.9 to 1/u);
 });

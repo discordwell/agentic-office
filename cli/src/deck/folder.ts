@@ -78,6 +78,8 @@ export interface DeckBase {
    * is behind them, which a new slide's line that shows one asks no fill by.
    */
   readonly grounds: Readonly<Record<string, readonly string[]>>;
+  /** The text pieces that have a fill of their own, by anchor; null in a folder an older ao laid out. */
+  readonly filled: readonly string[] | null;
   /** The slide masters, none in a folder an older ao laid out, which has no master.md. */
   readonly masters: MastersBase;
   /** The ⚑ of the deck's own habits that its slides' files do not show, by the slide's anchor (uneven.ts). */
@@ -116,6 +118,7 @@ const BaseSchema = z.strictObject({
     )
     .default({}),
   grounds: z.record(z.string(), z.array(z.string())).default({}),
+  filled: z.nullable(z.array(z.string())).default(null),
   masters: z
     .strictObject({
       labels: z.array(z.string()),
@@ -246,6 +249,7 @@ export interface LaidWith {
   /** What a line that names no colours asks of a piece whose line names some, by its anchor (usual-colours.ts). */
   readonly usualBacks: ReadonlyMap<string, UsualBack>;
   readonly grounds: DeckBase["grounds"];
+  readonly filled: DeckBase["filled"];
   /** The bold and italic each line's words all have and the line does not show, by its anchor (unprinted.ts). */
   readonly unprinted: Unprinted;
   readonly masters: MasterFacts;
@@ -322,6 +326,7 @@ export function layoutOf(version: string, deck: FolderDeck, laid: LaidWith): Lay
       comes,
       usualBacks,
       grounds: laid.grounds,
+      filled: laid.filled,
       masters: mastersBase(laid.masters),
       quiet: laid.quiet,
       advised: laid.advised,

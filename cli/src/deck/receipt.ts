@@ -247,7 +247,7 @@ export function deckReceipt(x: ReceiptOf): string {
     ...(x.stays.length === 0
       ? []
       : [
-          "Colours these lines leave out stay as they are; for others write `words X on Y` on the line:",
+          "Colours these lines leave out stay as they are; for others write `words X` on the line:",
           ...x.stays.map((q) => `- ${where(q.at)}: ${q.why}`),
         ]),
     ...(refused.length === 0

@@ -4,7 +4,7 @@
 import { allPieces, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { contrast } from "@agentic-office/service/core/checks";
 import { presetNamed } from "@agentic-office/service/core/pieces";
-import { WORDS_ON } from "./diff-colours.ts";
+import { namesInk } from "./diff-colours.ts";
 import { themesOf } from "./diff-theme.ts";
 import { isWrittenOn } from "./facts.ts";
 import { nameOf } from "./kinds.ts";
@@ -33,7 +33,7 @@ const holdsWords = (p: PieceNode): boolean => (p.text ?? "") !== "" || p.paras.s
 /** What a new shape takes of one: what a save writes but its link and how its own words are set. */
 const lookOf = (p: PieceNode, usual: string | null): string[] => {
   const facts = p.facts.filter((f) => isWrittenOn(f, p) && /^(?:text \d|words |outline |no outline$)/u.test(f));
-  return usual === null || facts.some((f) => WORDS_ON.test(f)) ? facts : [...facts, usual];
+  return usual === null || facts.some(namesInk) ? facts : [...facts, usual];
 };
 
 /** The look two or more of these have alike, the most common first; none where each has its own. */

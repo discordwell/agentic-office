@@ -74,7 +74,7 @@ it.each([
   expect(save.exit, save.text).toBe(0);
   expect(await reread(file, 1)).toMatch(
     new RegExp(
-      `^\\{\\w+\\} text box · x 0\\.90 y 4\\.20 [^\\n]*text 16 pt(?: · words (?:${colour}) on \\w+)?\\n  \\{\\w+\\} Meet at the lychgate\\n  \\{\\w+\\} Bring a jar$`,
+      `^\\{\\w+\\} text box · x 0\\.90 y 4\\.20 [^\\n]*text 16 pt(?: · words (?:${colour}))?\\n  \\{\\w+\\} Meet at the lychgate\\n  \\{\\w+\\} Bring a jar$`,
       "mu",
     ),
   );
@@ -86,7 +86,7 @@ it("adds a line to a box that stands whose words are put below its line's colon,
   const save = await ao("save", file);
   expect(save.exit, save.text).toBe(0);
   expect(save.text).not.toMatch(/not written/iu);
-  expect(await reread(file, 1)).toMatch(/words accent1 on FFFFFF\n(?: +⚑ .*\n)* {2}\{\w+\} Wicks trimmed\n {2}\{\w+\} Oil topped up$/mu);
+  expect(await reread(file, 1)).toMatch(/words accent1\n(?: +⚑ .*\n)* {2}\{\w+\} Wicks trimmed\n {2}\{\w+\} Oil topped up$/mu);
 });
 
 it.each([`${NEW}:`, `${NEW} · text 16 pt:`])("tells a new text box with no words to give them: %s", async (line) => {

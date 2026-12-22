@@ -105,13 +105,13 @@ it("flags a piece a save colours so, with the line that mends it", async () => {
   pieceAdded(file, 2, "text box · x 0.92 y 4.00 w 6.00 h 0.60 · words lt1 on tx2: Jackets hang by the door");
   const saved = await ao("save", file);
   expect(saved.exit).toBe(0);
-  const flag = (ground: string): string =>
+  const flag =
     "⚑ these words are hard to read, at 2.8 to 1 against what is behind them where 3 to 1 is the least for words this " +
-    `large: write \`words tx1 on ${ground}\` in its line`;
-  expect([1, 2].map((n) => flagsOn(file, n))).toEqual([[flag("FFFFFF")], [flag("tx2")]]);
+    "large: write `words tx1` in its line";
+  expect([1, 2].map((n) => flagsOn(file, n))).toEqual([[flag], [flag]]);
   expect(saved.text.split("\n").filter((l) => HARD.test(l)).length).toBe(2);
-  edit(file, 1, /Rowers sit/u, (l) => l.replace(/words \S+ on [^\s:]+/u, "words tx1 on FFFFFF"));
-  edit(file, 2, /Jackets hang/u, (l) => l.replace(/words \S+ on [^\s:]+/u, "words tx1 on tx2"));
+  edit(file, 1, /Rowers sit/u, (l) => l.replace(/words \S+(?=:)/u, "words tx1"));
+  edit(file, 2, /Jackets hang/u, (l) => l.replace(/words \S+ on [^\s:]+/u, "words tx1"));
   expect((await ao("save", file)).exit).toBe(0);
   expect([1, 2].flatMap((n) => flagsOn(file, n))).toEqual([]);
 });
@@ -128,7 +128,7 @@ it("says in the answer which words a theme's new colours leave hard to read", as
   expect(saved.text.split("\n").filter((l) => HARD.test(l))).toEqual([
     `- theme.md line ${line}: ⚑ in these colours some words are hard to read, at under 3 to 1 against what is behind them, or ` +
       "4.5 to 1 where they are small: titles F4C430 on FFFFFF (1.6 to 1) on slides 1-3; slide numbers FFFFFF on F4C430 (1.6 to 1) " +
-      "on slides 1-3: write a colour here that stands out more, or, where it must stay, `words tx1 on …` in those pieces' lines",
+      "on slides 1-3: write a colour here that stands out more, or, where it must stay, `words tx1` in those pieces' lines",
   ]);
   expect(saved.text).not.toContain("No fault new since ao open");
 });

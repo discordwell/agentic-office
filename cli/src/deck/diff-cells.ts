@@ -1,6 +1,7 @@
 // A table's cell colours on its line: `cell fills` and `cell text` name a cell's own fill and its words' colour by its
 // anchor, or a row's by `row 2`, each as drawn (`808080 (bg2)` is a theme colour). A changed or new entry sets that
-// cell's, or each cell of the row the line does not name on its own, as PowerPoint's shading and font colour set them:
+// cell's, or each cell of the row the line does not name on its own, and a colour alone or after `all` each cell the
+// line names in no other entry, as PowerPoint's shading and font colour set them:
 // a theme colour such as accent1 or six hex digits, and for a fill `none`. A cell of a row moved here from another
 // table in the same save is set where it is, before the move, which keeps its cells' looks (diff-table.ts); a cell of
 // a row moved out or deleted takes its colour with it, so its entry's going asks for nothing.
@@ -33,7 +34,9 @@ export function movesOf(
   return { into };
 }
 
-const ENTRY = /^(row \d+|\{[a-z0-9]+\}) (.+)$/u;
+const ENTRY = /^(row \d+|\{[a-z0-9]+\}|all) (.+)$/u;
+/** The entry of every cell no other one names. */
+const ALL = "all";
 export const KINDS = [
   { key: "fill", fact: "cell fills ", words: "filled with" },
   { key: "color", fact: "cell text ", words: "words set to" },
@@ -46,10 +49,30 @@ export function entriesOf(p: PieceNode, fact: string): Map<string, string> | { r
   for (const e of text.split(", ").map((x) => x.trim())) {
     if (e === "") continue;
     const m = ENTRY.exec(e);
+    if (m === null && (e === "none" || colourOf(e) !== null)) {
+      out.set(ALL, e);
+      continue;
+    }
     if (m === null) return { bad: e };
     out.set(m[1] ?? "", (m[2] ?? "").trim());
   }
   return out;
+}
+
+/** Whether the entry of a cell or of its row, counted from 1, is among a line's. */
+export const isNamed = (entries: ReadonlySet<string>, row: number, cell: string | null): boolean =>
+  entries.has(`row ${row}`) || (cell !== null && entries.has(cell));
+
+/** The cells an entry for all of them sets: those no other entry names; where each is named, those by one that stood. */
+function allCells(sides: Sides, had: ReadonlyMap<string, string>, is: ReadonlyMap<string, string>): CellRef[] {
+  const but = (named: ReadonlySet<string>): CellRef[] => [
+    ...sides.base.rows.flatMap((r, i) =>
+      r.cells.flatMap((c) => (c.anchor === null || isNamed(named, i + 1, `{${c.anchor}}`) ? [] : [{ anchor: c.anchor, expect: wordsOf(c.text) }])),
+    ),
+    ...[...sides.moves.into].flatMap(([anchor, text]) => (named.has(`{${anchor}}`) ? [] : [{ anchor, expect: wordsOf(text) }])),
+  ];
+  const rest = but(new Set(is.keys()));
+  return rest.length > 0 ? rest : but(new Set([...is].filter(([k, v]) => had.get(k) !== v).map(([k]) => k)));
 }
 
 /**
@@ -101,9 +124,13 @@ function goneOf(
     return cells.every((c) => !here.has(c));
   };
   return [...had.keys()].filter(
-    (k) => !is.has(k) && !left(k) && !(k.startsWith("{") && is.has(rowOf(k))),
+    (k) => !is.has(k) && !is.has(ALL) && !left(k) && !(k.startsWith("{") && is.has(rowOf(k))),
   );
 }
+
+/** An entry's cells and what they are set to, as the receipt says it: `row 2 words set to FFFFFF`. */
+export const cellsSaid = (name: string, kind: (typeof KINDS)[number], colour: string | null): string =>
+  `${name === ALL ? `all its cells${kind.key === "color" ? "'" : ""}` : name} ${kind.words} ${colour ?? "none"}`;
 
 /** The colour an entry sends: its first word as a colour, or null for a fill's `none`; undefined when it is neither. */
 export function colourSent(key: "fill" | "color", value: string): string | null | undefined {
@@ -139,7 +166,7 @@ function kindChanges(
   // A cell no longer named on its own takes its row's colour, which an unchanged row entry sends to it alone.
   const unnamed = new Set([...had.keys()].filter((k) => k.startsWith("{") && !is.has(k)));
   return [...is].flatMap(([key, value]) => {
-    const all = cellsOf(sides.base, key, named, sides.moves);
+    const all = key === ALL ? allCells(sides, had, is) : cellsOf(sides.base, key, named, sides.moves);
     const same = had.get(key) === value;
     const cells = same ? all.filter((c) => unnamed.has(`{${c.anchor}}`)) : all;
     if (cells.length === 0) {
@@ -155,7 +182,7 @@ function kindChanges(
       return [];
     }
     const op = { set: { [kind.key]: colour }, targets: cells, departure: true };
-    const what = `{${t.anchor}} ${key} ${kind.words} ${colour ?? "none"}`;
+    const what = `{${t.anchor}} ${cellsSaid(key, kind, colour)}`;
     const set = change(at, what, "deck.style", op, cells.map((c) => c.anchor), t.slide);
     // A cell moving here is set where it is, so it goes only with its row's move (waits.ts).
     const moving = cells.flatMap((c) => (sides.moves.into.has(c.anchor) ? [c.anchor] : []));

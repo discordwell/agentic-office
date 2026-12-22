@@ -103,7 +103,7 @@ describe("a fact of a line that no save writes is refused with what to write", (
     [
       "a table's fills on a text box",
       ...([1, /Two looms/u, (l: string) => l.replace(": Two", " · cell fills accent1: Two")] as const),
-      /"cell fills accent1" is a table's: write `words X on Y` on its line/u,
+      /"cell fills accent1" is a table's: write `fill X` on its line/u,
     ],
     [
       "a table's style",

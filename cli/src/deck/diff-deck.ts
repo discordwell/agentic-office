@@ -255,6 +255,7 @@ export function folderDiff(
       behind,
       looks,
       grounds: base.grounds,
+      filled: base.filled === null ? null : new Set(base.filled),
       flags,
       footer: footerNow,
     };

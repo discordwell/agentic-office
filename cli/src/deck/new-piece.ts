@@ -4,7 +4,7 @@
 import { isOutline, outlineAsked, type InchBox, type PieceNode } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { noSize, TEXT_SIZE } from "./text-size.ts";
-import { colourOf, fillIn, INK, namesColours, noColour, TWO_WORDS, WORDS_ON } from "./diff-colours.ts";
+import { colourOf, fillIn, fillNamed, INK, namesColours, namesInk, noColour, TWO_WORDS, WORDS_ON } from "./diff-colours.ts";
 import { outlineChanges } from "./diff-outline.ts";
 import { isMeasured, newFactWhy } from "./facts.ts";
 import { noColon } from "./last-words.ts";
@@ -143,10 +143,9 @@ export const behindAt = (c: Grounded, placeholder: string): Behind => [c.behind,
 export function coloursAsked(facts: readonly string[], behind: Behind): { readonly color?: string; readonly fill?: string } | string {
   const words = facts.map((f) => WORDS_ON.exec(f)).find((m) => m !== null);
   const on = words === undefined ? null : fillIn(words[2] ?? "");
-  const typed = facts.find((f) => /^fill \S+$/u.test(f))?.slice("fill ".length);
   const sent = {
     color: words?.[1] ?? facts.map((f) => INK.exec(f)?.[1]).find((x) => x !== undefined),
-    fill: typed ?? (on === null || behind.includes(on) ? undefined : on),
+    fill: fillNamed(facts) ?? (on === null || behind.includes(on) ? undefined : on),
   };
   const out: { color?: string; fill?: string } = {};
   for (const key of ["color", "fill"] as const) {
@@ -226,7 +225,7 @@ export function placeFacts(
   problems: Problem[],
 ): Change[] {
   const line = { file: at.file, line: at.line };
-  const worded = p.facts.filter((f) => /^text \d/u.test(f) || WORDS_ON.test(f) || isPara(f) || isFont(f));
+  const worded = p.facts.filter((f) => /^text \d/u.test(f) || namesInk(f) || isPara(f) || isFont(f));
   const whys = [
     ...(empty ? worded.map((f) => nothingToSize(p.label, f)) : []),
     ...(worded.filter((f) => WORDS_ON.test(f)).length > 1 ? [TWO_WORDS] : []),

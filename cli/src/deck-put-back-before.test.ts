@@ -138,7 +138,7 @@ it("offers no put back on a piece a save changed that departed from its class be
   const path = slidePath(file, 4);
   const opened = readFileSync(path, "utf8");
   expect(opened).toMatch(/^ {2}⚑ colour B03A2E, not a theme colour/mu);
-  writeFileSync(path, opened.replace(" words B03A2E on FFFFFF", " words accent2 on FFFFFF"));
+  writeFileSync(path, opened.replace(" words B03A2E", " words accent2"));
   expect((await ao("save", file)).exit).toBeLessThanOrEqual(1);
   const flags = readFileSync(path, "utf8")
     .split("\n")

@@ -62,8 +62,8 @@ arrow from {a1b2c3} to {d4e5f6}`;
 
 /** What the forms leave unsaid: other shapes, bullets, any drawing, and what a text box's or shape's line takes. */
 const MORE = [
-  "`rounded rectangle`, `oval`, `chevron` and PowerPoint's other shapes go by their names, bullets and paragraphs under a text box or shape as `- words`; every other figure, line or icon is a `drawing`, SVG in points.",
-  "After its box a text box or shape takes `text 18 pt`, `font Georgia`, `centered`, `line 1.2`, `6 pt after`, `words RRGGBB on RRGGBB` (its words' colour and its fill), `fill RRGGBB`, `outline 1 pt RRGGBB` and `link https://…`; a colour is six hex digits or accent1.",
+  "`rounded rectangle`, `oval`, `chevron` and PowerPoint's other shapes go by their names, `line` and `arrow` with a box run through it from corner to corner, bullets and paragraphs under a text box or shape as `- words`; every other figure or icon is a `drawing`, SVG in points.",
+  "After its box a text box or shape takes `text 18 pt`, `font Georgia`, `centered`, `line 1.2`, `6 pt after`, `words RRGGBB`, `fill RRGGBB`, `outline 1 pt RRGGBB` and `link https://…`; a colour is six hex digits or accent1.",
 ];
 
 /** The list under the lines not written: what a new line of a slide may be. */

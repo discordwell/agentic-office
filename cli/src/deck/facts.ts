@@ -7,7 +7,7 @@ import type { PieceNode } from "@agentic-office/service/ao/deck";
 import { IS_WAY } from "./arrow-points.ts";
 import { isConnector } from "./arrows.ts";
 import { q, type At, type Problem } from "./change.ts";
-import { coloursGone, coloursStay } from "./diff-colours.ts";
+import { coloursGone, coloursStay, fillNamed } from "./diff-colours.ts";
 import { PARA_LOOKS } from "./para-looks.ts";
 
 /** What a piece is to a fact: a table, a chart, a group, a picture, a connector, or a shape or placeholder of words. */
@@ -49,8 +49,8 @@ const FACTS: readonly FactKind[] = [
   { kind: "rows' height", is: /^rows \d+(?:\.\d+)? in high$/u, ...MEASURED },
   { kind: "print colours", is: /^print colours \(CMYK\)/u, ...MEASURED },
   { kind: "size", is: /^text \d/u, on: ["words", "table", "chart"], form: "text … pt", instead: "" },
-  { kind: "words", is: /^words (?:.+ on |\S+$)/u, on: ["words"], form: "words … on …", instead: "" },
-  { kind: "fill", is: /^fill \S+$/u, on: ["words"], form: "fill …", instead: "" },
+  { kind: "words", is: /^words (?:.+ on |[^\s,]+(?:, [^\s,]+)*$)/u, on: ["words"], form: "words … on …", instead: "" },
+  { kind: "fill", is: /^(?:fill \S+|no fill)$/u, on: ["words"], form: "fill …", instead: "" },
   { kind: "outline", is: /^(?:outline \S|no outline$)/u, on: ["words", "picture", "connector"], form: "outline … pt …", instead: "" },
   { kind: "link", is: /^link \S/u, on: ["words", "picture"], form: "link https://…", instead: "" },
   { kind: "alignment", is: PARA_LOOKS.align.is, ...PARAS },
@@ -59,8 +59,8 @@ const FACTS: readonly FactKind[] = [
   { kind: "space after", is: PARA_LOOKS.spaceAfter.is, ...PARAS },
   { kind: "widths", is: /^widths /u, on: ["table"], form: "widths … in", instead: "a new w on its line makes it wider" },
   { kind: "lines", is: /^(?:lines \S|no lines$)/u, on: ["table"], form: "lines … pt …", instead: LINES_OF },
-  { kind: "cell fills", is: /^cell fills\b/u, on: ["table"], form: "cell fills …", instead: "write `words X on Y` on its line, X its words' colour and Y its fill, or `fill X` where it holds no words" },
-  { kind: "cell text", is: /^cell text\b/u, on: ["table"], form: "cell text …", instead: "write `words X on Y` on its line, X its words' colour and Y what is behind them" },
+  { kind: "cell fills", is: /^cell fills\b/u, on: ["table"], form: "cell fills …", instead: "write `fill X` on its line" },
+  { kind: "cell text", is: /^cell text\b/u, on: ["table"], form: "cell text …", instead: "write `words X` on its line" },
   { kind: "header", is: /^no header\b/u, on: ["table"], form: "no header row marked", instead: "take it off the line" },
   { kind: "table style", is: /^(?:table style |no table style$)/u, instead: "a save keeps a table's style: give its cells their look with `cell fills row 1 accent1` and `cell text row 1 RRGGBB`" },
   { kind: "merged cells", is: /^merged cells /u, instead: "a save merges no cells and parts none" },
@@ -101,7 +101,7 @@ export const kindOf = (fact: string): string | null => {
 };
 
 const WRITES =
-  "a save writes `text N pt`, `font X`, `centered`, `line 1.2`, `6 pt after`, `words X on Y`, `fill X`, `outline 2 pt X` and `link https://…` on a piece's line, and a table's `widths`, `lines 1 pt RRGGBB`, `cell fills`, `cell text` and header mark. Take it off the line";
+  "a save writes `text N pt`, `font X`, `centered`, `line 1.2`, `6 pt after`, `words X`, `fill X`, `outline 2 pt X` and `link https://…` on a piece's line, and a table's `widths`, `lines 1 pt RRGGBB`, `cell fills`, `cell text` and header mark. Take it off the line";
 
 const holderOf = (p: PieceNode): Holder => {
   const has = (re: RegExp): boolean => p.label.split(" · ").some((x) => re.test(x));
@@ -138,7 +138,8 @@ function whyOf(f: string, k: FactKind | null, holder: Holder, shown: boolean): s
 export function newFactWhy(f: string, takes: readonly string[]): string | null {
   const k = rowOf(f);
   if (k?.measured === true || takes.includes(k?.kind ?? "")) return null;
-  if (k?.kind === "fill") return `${q(f)} is a shape's with no words: write \`words X on Y\`, Y the fill`;
+  if (fillNamed([f]) === "none") return null;
+  if (k?.kind === "fill") return `${q(f)} is no fact of a placeholder's new line: save it without, then write it there`;
   if (k?.kind === "outline") return `${q(f)} is set on a piece that stands: save its line without it, then write it there`;
   return whyOf(f, k, "words", false);
 }

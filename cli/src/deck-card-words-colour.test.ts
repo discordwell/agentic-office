@@ -98,7 +98,7 @@ it("names no class colour or alignment ⚑ for white words centred on an accent 
 
 it("still flags words on a card too close to its fill to read, and a hex that is no theme colour", async () => {
   expect(await opened("Cormel lost.pptx", { slot: "accent1" })).toMatch(
-    /⚑ a viewer can hardly read these words, in nearly the colour behind them: write `words \w+ on accent1`/u,
+    /⚑ a viewer can hardly read these words, in nearly the colour behind them: write `words \w+` in its line/u,
   );
   expect(await opened("Cormel hex.pptx", { rgb: "FEFEFA" })).toMatch(/⚑ colour FEFEFA, not a theme colour/u);
 });

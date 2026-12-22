@@ -1,6 +1,7 @@
 // A piece's own colours, as PowerPoint's font colour and shape fill set them: a text piece's `words 1F4E79 on FFFFFF`
 // sets the colour of all its words and a fill of its own behind them, and a shape with no words its `fill 1F4E79`;
-// each colour six hex digits or a theme colour such as accent1. A line that lost its words fact and nothing else asks
+// each colour six hex digits or a theme colour such as accent1. `words 1F4E79` alone sets the words' colour and nothing
+// else, and `no fill` takes the piece's own fill off. A line that lost its words fact and nothing else asks
 // for the usual colours deck.md names in place of the piece's own, and nothing of a piece that has none
 // (usual-colours.ts); a line typed again without it changes no colours. A theme change leaves a typed-in colour as it
 // is: only this line sets one.
@@ -11,11 +12,18 @@ import type { UsualBack } from "./usual-colours.ts";
 
 /** `words 1F4E79 on FFFFFF`, or two colours before `on`; not `words drawn at …` nor `words over …`. */
 export const WORDS_ON: RegExp = /^words ([^\s,]+(?:, [^\s,]+)*) on (.+)$/u;
-/** `words 1F4E79`, the words' colour alone. */
-export const INK: RegExp = /^words (\S+)$/u;
-const FILL = /^fill (\S+)$/u;
+/** `words 1F4E79`, the words' colour alone, or two of them. */
+export const INK: RegExp = /^words ([^\s,]+(?:, [^\s,]+)*)$/u;
+const FILL = /^(?:fill (\S+)|no fill)$/u;
+/** Whether a fact names the words' colour, what is behind them with it or not. */
+export const namesInk = (f: string): boolean => WORDS_ON.test(f) || INK.test(f);
 /** Whether a fact names a piece's colours: its words', what is behind them, its fill. */
-export const namesColours = (f: string): boolean => WORDS_ON.test(f) || INK.test(f) || FILL.test(f);
+export const namesColours = (f: string): boolean => namesInk(f) || FILL.test(f);
+/** The fill a line's own fact names, `none` for the fill taken off; undefined where it has none. */
+export function fillNamed(facts: readonly string[]): string | undefined {
+  const m = facts.map((f) => FILL.exec(f)).find((x) => x !== null);
+  return m === undefined ? undefined : (m[1] ?? "none");
+}
 const COLOUR = /^(?:#?([0-9A-Fa-f]{6})|(dk1|lt1|dk2|lt2|tx1|tx2|bg1|bg2|accent[1-6]))$/u;
 
 /** A colour as a save sends it: hex upper case, or the theme colour's name; null for any other text. */
@@ -23,9 +31,6 @@ export function colourOf(text: string): string | null {
   const m = COLOUR.exec(text.trim());
   return m === null ? null : (m[1]?.toUpperCase() ?? m[2] ?? null);
 }
-
-const factOf = (p: PieceNode, re: RegExp): RegExpExecArray | null =>
-  p.facts.map((f) => re.exec(f)).find((m) => m !== null) ?? null;
 
 /** What a line says is behind words where that is a picture: its name, with its colour there where that is read. */
 const GROUND = /^(?:a|the|its) .*?(?:\(([0-9A-F]{6}) there\))?$/u;
@@ -56,6 +61,7 @@ export const noColour = (sent: string): string =>
   `${q(sent)} is no colour: write six hex digits, or a theme colour such as accent1`;
 
 const asked = (key: "color" | "fill", sent: string): Asked => {
+  if (key === "fill" && sent === "none") return { key, colour: null };
   const colour = colourOf(sent);
   return colour === null ? { key, why: noColour(sent) } : { key, colour };
 };
@@ -64,18 +70,18 @@ const asked = (key: "color" | "fill", sent: string): Asked => {
  * The words' colours a line asks: one colour, or the list ao shows of words that have several, which names no colour
  * a save could give them all.
  */
-function inkAsked(ink: string, on: string): Asked {
+function inkAsked({ ink, on }: Words): Asked {
   if (!ink.includes(",")) return asked("color", ink);
   const one = ink.split(",")[0]?.trim() ?? "";
   return {
     key: "color",
-    why: `${q(ink)} is the colours of words that have several, as ao shows them; a save gives a piece's words one colour: write one, as \`words ${one} on ${on}\`, or leave the line's colours as ao shows them`,
+    why: `${q(ink)} is the colours of words that have several, as ao shows them; a save gives a piece's words one colour: write one, as \`words ${one}${on === null ? "" : ` on ${on}`}\`, or leave the line's colours as ao shows them`,
   };
 }
 
-/** The line names no `words X on Y`, where it did. */
+/** The line names no colours, where it named its words'. */
 export const coloursGone = (base: PieceNode, now: PieceNode): boolean =>
-  factOf(now, WORDS_ON) === null && factOf(base, WORDS_ON) !== null;
+  !now.facts.some(namesColours) && base.facts.some(namesInk);
 
 /** A piece's own size, typeface, alignment or spacing, which may go from its line with its colours (own-looks.ts). */
 const isOwnLook = (f: string): boolean => /^(?:text \d|fonts? )/u.test(f) || PARA_KEYS.some((k) => PARA_LOOKS[k].is.test(f));
@@ -90,25 +96,32 @@ const onlyColoursGone = (base: PieceNode, now: PieceNode): boolean =>
   now.text === base.text &&
   !now.paras.some((x) => x.line === now.line) &&
   base.facts
-    .filter((f) => !WORDS_ON.test(f) && (!isOwnLook(f) || now.facts.includes(f)))
+    .filter((f) => !namesInk(f) && (!isOwnLook(f) || now.facts.includes(f)))
     .join(" · ") === now.facts.join(" · ");
 
+/** The words' colours a line names, and what it says they are on; null there where it names the words' alone. */
+interface Words {
+  readonly ink: string;
+  readonly on: string | null;
+}
+function wordsNamed(facts: readonly string[]): Words | null {
+  const m = facts.map((f) => WORDS_ON.exec(f) ?? INK.exec(f)).find((x) => x !== null);
+  return m === undefined ? null : { ink: m[1] ?? "", on: m[2] ?? null };
+}
+
 /**
- * What a text piece's changed `words X on Y` asks: Y is the fill, but where it is what the line showed behind the words.
- * `usual`: deck.md's, which a line that names none shows.
+ * What a text piece's changed `words X on Y` or `words X` asks: Y is the fill, but where it is what is behind the words
+ * as it stands. `usual`: deck.md's, which a line that names none shows, and its Y one that names the words' alone;
+ * `behind`: what is behind such a piece where deck.md says nothing.
  */
-function wordsAsked(now: PieceNode, base: PieceNode, usual: string | null): Asked[] {
-  const words = factOf(now, WORDS_ON);
-  const was = factOf(base, WORDS_ON) ?? (usual === null ? null : WORDS_ON.exec(usual));
-  const alone = words === null ? factOf(now, INK)?.[1] : undefined;
-  if (alone !== undefined) return alone === was?.[1] ? [] : [asked("color", alone)];
-  if (words === null || was === null || words[0] === was[0]) return [];
-  const [ink, on, had] = [words[1] ?? "", words[2] ?? "", was[2] ?? ""];
-  const fill = fillIn(on);
-  return [
-    ...(ink === was[1] ? [] : [inkAsked(ink, on)]),
-    ...(fill === null || fill === shownBehind(had) ? [] : [asked("fill", fill)]),
-  ];
+function wordsAsked(now: PieceNode, base: PieceNode, usual: string | null, behind: readonly (string | null)[]): Asked[] {
+  const words = wordsNamed(now.facts);
+  if (words === null) return [];
+  const [own, all] = [wordsNamed(base.facts), usual === null ? null : wordsNamed([usual])];
+  const had = own?.on ?? all?.on ?? null;
+  const fill = words.on === null ? null : fillIn(words.on);
+  const stands = fill === null || (had === null ? behind.includes(fill) : fill === shownBehind(had));
+  return [...(words.ink === (own ?? all)?.ink ? [] : [inkAsked(words)]), ...(stands ? [] : [asked("fill", fill)])];
 }
 
 /** What a line whose colours were deleted asks (usual-colours.ts); a fill of `none` is taken off. */
@@ -142,6 +155,9 @@ export function colourChanges(
     readonly now: PieceNode;
     readonly usual: string | null;
     readonly back: UsualBack | undefined;
+    readonly behind: readonly (string | null)[];
+    /** The piece has a fill of its own; undefined where nothing says. */
+    readonly filled: boolean | undefined;
   },
   problems: Problem[],
 ): Change[] {
@@ -150,12 +166,12 @@ export function colourChanges(
     problems.push({ at, why: TWO_WORDS });
     return [];
   }
-  const fill = factOf(now, FILL)?.[1];
-  const had = factOf(base, FILL)?.[1];
+  const [fill, had] = [fillNamed(now.facts), fillNamed(base.facts)];
   const back = onlyColoursGone(base, now) ? sides.back : undefined;
+  // A fill of its own fact stands before the one `words X on Y` names.
   const parts: Asked[] = [
-    ...(fill !== undefined && fill !== had ? [asked("fill", fill)] : []),
-    ...wordsAsked(now, base, sides.usual),
+    ...wordsAsked(now, base, sides.usual, sides.behind),
+    ...(fill === undefined || fill === had || (fill === "none" && sides.filled === false) ? [] : [asked("fill", fill)]),
     ...backAsked(back),
   ];
   const set: Record<string, string | null> = {};
@@ -188,6 +204,6 @@ export const TWO_WORDS = "two `words … on …` on one line: keep one";
 /** A line that names no colours and changes none, with the colours its piece keeps: no fault. */
 export const coloursStay = (at: At, a: string, base: PieceNode): Problem => ({
   at,
-  why: `{${a}} ${factOf(base, WORDS_ON)?.[0] ?? ""}`,
+  why: `{${a}} ${base.facts.find(namesInk) ?? ""}`,
   kept: true,
 });

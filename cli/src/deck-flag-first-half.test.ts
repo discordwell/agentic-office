@@ -57,6 +57,6 @@ it("says what is wrong in a sentence that stands without the line to write", asy
       "⚑ this slide has no title, so the outline, a list of the slides and a screen reader find none",
       "change `text box` to `title` on the line of the box that holds it, or write `title: words`",
     ],
-    ["⚑ a viewer can hardly read these words, in nearly the colour behind them", "write `words tx1 on lt1` in its line"],
+    ["⚑ a viewer can hardly read these words, in nearly the colour behind them", "write `words tx1` in its line"],
   ]);
 });
