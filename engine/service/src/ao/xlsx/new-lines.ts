@@ -21,6 +21,7 @@ import type { Insert, Parsed } from "./parse.ts";
 import { columnRows } from "./past-inserts.ts";
 import { cellKey, noteKey, rowKey, type SheetLayout } from "./sheet.ts";
 import { typed, unescaped, writtenPart } from "./text.ts";
+import { tooWide } from "./wide-row.ts";
 
 /** The lines an insert line adds, after line `after` as laid out. */
 export interface Added extends Under {
@@ -328,6 +329,7 @@ export function onNewLine(c: Ctx, p: Keyed, a: Added, nl: NewLines): void {
   if (p.kind === "cell") return setNew(c, p, p.key, p.text, under);
   if (p.kind === "range") return rangeNew(c, p, under, nl);
   if (p.kind === "note") return onNote(c, p, { under, at: cellKey(p.row, p.col) });
+  if (tooWide(c, p, a.after)) return;
   const left = rowLeft(c.base, a, p.row);
   p.cells.forEach((cell, k) => setNew(c, p, cellKey(p.row, left + k), cell, under));
 }

@@ -33,7 +33,7 @@ export function blockAbove(c: Ctx, row: number): Block | undefined {
 export function lineLeft(c: Ctx, row: number): number {
   const e = c.base.entries.get(rowKey(row));
   if (e?.kind === "row") return e.left;
-  return blockOf(c.base.blocks, row)?.left ?? c.under.get(row) ?? blockAbove(c, row)?.left ?? 1;
+  return blockOf(c.base.blocks, row)?.left ?? c.under.get(row)?.left ?? blockAbove(c, row)?.left ?? 1;
 }
 
 /** Whether a row line of the file reaches the cell: a cell line of it the file no longer holds is that line's now. */

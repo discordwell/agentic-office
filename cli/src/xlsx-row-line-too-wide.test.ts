@@ -1,13 +1,13 @@
 // A row line with more cells than its block has columns is refused whole, with its count, the block's columns and what
-// to write where a new column is meant. One empty cell too many put every cell after it a column off and the last in a
+// to write where a new column is meant; a new table's block is what its heading line names. One empty cell too many put every cell after it a column off and the last in a
 // column the block does not have, and the save said only which cells of the row stayed empty.
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bookFile } from "./testing/books.ts";
-import { removeCopies } from "./testing/files.ts";
+import { removeCopies, written } from "./testing/files.ts";
 import { modelOf } from "./xlsx/layout.ts";
 
 afterEach(removeCopies);
@@ -72,6 +72,64 @@ describe("a row line with one cell more than its block's columns", () => {
     const { text } = await runAo(["save", file], NO_RENDERER);
     expect(filled(file, 4)).toEqual(["B4 H2", "C4 Odo", "D4 7", "E4 8", "B5 H3", "C5 Bex", "D5 10", "E5 14.25"]);
     expect(text).toMatch(/it has 5 cells.*or write its cell on a line of its own, `F4: 8`/u);
+  });
+
+  it("is refused on the line of a row the save inserts, which stays empty for the line mended", async () => {
+    const { file, sheet } = await opened();
+    writeFileSync(sheet, readFileSync(sheet, "utf8").replace(/^(3 \| .*)$/mu, "$1\ninsert 1 row after 3\n4 | H9 |  | Bex | 8 | 11"));
+    const { text, exit } = await runAo(["save", file], NO_RENDERER);
+    expect(exit).toBe(1);
+    expect(text).toMatch(/4 \| H9 .*it has 5 cells, .* so it would put "11" in F4 beside them/u);
+    writeFileSync(sheet, readFileSync(sheet, "utf8").replace("H9 |  | Bex", "H9 | Bex"));
+    expect((await runAo(["save", file], NO_RENDERER)).exit).toBe(0);
+    expect(filled(file, 4).slice(0, 5)).toEqual(["B4 H9", "C4 Bex", "D4 8", "E4 11", "B5 H2"]);
+  });
+});
+
+/** A new workbook whose sheet's file is `lines`, saved: what the save said. */
+async function made(...lines: string[]) {
+  const file = written("Skeps.xlsx", new Uint8Array());
+  rmSync(file);
+  expect((await runAo(["new", file], NO_RENDERER)).exit).toBe(0);
+  const sheet = join(`${file}.ao`, "sheets/Sheet1.md");
+  writeFileSync(sheet, `${lines.join("\n")}\n`);
+  const saved = await runAo(["save", file], NO_RENDERER);
+  return { file, sheet, ...saved };
+}
+
+describe("a row line with one cell more than the columns its new table's heading names", () => {
+  const TABLE = ["## B2:E4: a row a line · header row 2", "2 | Hive | Minder | Supers | Kilos", "3 | H1 | Odo | 9 | 12.5"];
+
+  it("is refused with both counts and where its last words would land, and the other rows are written", async () => {
+    const { file, text, exit } = await made(...TABLE, "4 | H2 | Bex |  | 7 | weak queen");
+    expect(exit).toBe(1);
+    expect(text).toMatch(/line 4: 4 \| H2 .*it has 5 cells, .*B2:E4.* has 4 columns, B to E, so it would put "weak queen" in F4 beside them: /u);
+    expect(filled(file, 2)).toEqual(["B2 Hive", "C2 Minder", "D2 Supers", "E2 Kilos", "B3 H1", "C3 Odo", "D3 9", "E3 12.5"]);
+  });
+
+  it("is refused again until it is mended, and then lands in the columns of the heading", async () => {
+    const { file, sheet } = await made(...TABLE, "4 | H2 | Bex |  | 7 | 11");
+    expect((await runAo(["save", file], NO_RENDERER)).exit).toBe(1);
+    expect(filled(file, 4)).toEqual([]);
+    writeFileSync(sheet, readFileSync(sheet, "utf8").replace("Bex |  | 7", "Bex | 7"));
+    const saved = await runAo(["save", file], NO_RENDERER);
+    expect(saved.exit, saved.text).toBe(0);
+    expect(filled(file, 4)).toEqual(["B4 H2", "C4 Bex", "D4 7", "E4 11"]);
+  });
+
+  it("is written once the header row names its column, on that row's line or the cell's own", async () => {
+    const { file, sheet } = await made(...TABLE, "4 | H2 | Bex | 7 | 11 | weak queen");
+    expect(filled(file, 4)).toEqual([]);
+    writeFileSync(sheet, `F2: Note\n${readFileSync(sheet, "utf8")}`);
+    const saved = await runAo(["save", file], NO_RENDERER);
+    expect(saved.exit, saved.text).toBe(0);
+    expect(filled(file, 4)).toEqual(["B4 H2", "C4 Bex", "D4 7", "E4 11", "F4 weak queen"]);
+  });
+
+  it("is refused on a row past the last one the heading names, whose lines go on", async () => {
+    const { file, text } = await made(...TABLE, "4 | H2 | Bex | 7 | 11", "5 | H3 |  | Bex | 7 | 11");
+    expect(text).toMatch(/line 5: 5 \| H3 .*it has 5 cells/u);
+    expect(filled(file, 5)).toEqual([]);
   });
 });
 

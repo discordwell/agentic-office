@@ -1,11 +1,11 @@
 // A row line with more cells than its block has columns. One cell too many puts every cell after it a column off, and
 // the last in a column the block does not have, so the line is refused whole, with its count and the block's. Where the
-// block's heading line has as many cells, the save adds the column and the line is right; so is a formula past the last
+// block's heading row has as many cells, the save adds the column and the line is right; so is a formula past the last
 // column, put beside the block, where the column itself holds none that a cell too many would have moved there.
 import { columnLetters, formatA1 } from "@agentic-office/types";
-import { blockOf, type Block } from "./blocks.ts";
+import { blockOf } from "./blocks.ts";
 import { problem, type Ctx } from "./diff-ctx.ts";
-import type { Parsed } from "./parse.ts";
+import type { Headed, Parsed } from "./parse.ts";
 import { blockAbove } from "./row-below.ts";
 import { cellKey } from "./sheet.ts";
 
@@ -17,19 +17,19 @@ const countOf = (cells: readonly string[]): number =>
 
 /**
  * The block a row line at `row` belongs to: the one its row is in, or right above it; one further up is another table. A
- * heading over rows no block holds, as a second table's under the first, makes them a block of their own, as wide as
- * they are.
+ * heading over rows no block holds, a new sheet's or a second table's under the first, makes them a block of their own,
+ * of the columns it names, with the rows its lines go on to under them.
  */
-function blockAt(c: Ctx, row: number): Block | undefined {
-  const left = c.under.get(row);
-  const own = c.headed.find((a) => a.left === left && a.top <= row && row <= a.bottom);
-  if (own !== undefined && !c.base.blocks.some((b) => b.left === left && b.top <= own.bottom && own.top <= b.bottom))
-    return undefined;
-  return blockOf(c.base.blocks, row) ?? blockAbove(c, row);
+function blockAt(c: Ctx, row: number): Headed | undefined {
+  const own = c.under.get(row);
+  const held = blockOf(c.base.blocks, row) ?? blockAbove(c, row);
+  if (own === undefined || row < own.top || (row > own.bottom && held !== undefined)) return held;
+  const laid = c.base.blocks.some((b) => b.left === own.left && b.top <= own.bottom && own.top <= b.bottom);
+  return laid ? held : own;
 }
 
 /** Whether all the line holds past the block's last column are formulas, and that column has none in the row next to it. */
-function formulasBeside(c: Ctx, p: RowLine, row: number, b: Block): boolean {
+function formulasBeside(c: Ctx, p: RowLine, row: number, b: Headed): boolean {
   const width = b.right - b.left + 1;
   const past = p.cells.slice(width).filter((t) => t.trim() !== "");
   const above = p.kind === "row" ? row - 1 : row;
@@ -39,6 +39,13 @@ function formulasBeside(c: Ctx, p: RowLine, row: number, b: Block): boolean {
     ({ area: a }) => a.top <= next && a.bottom >= next && a.left <= b.right && a.right >= b.right,
   );
   return past.every((t) => t.trim().startsWith("=")) && !filled && !last.trim().startsWith("=");
+}
+
+/** Whether the row `head` reaches `count` cells: by its row line, or by the last one's line of its own. */
+function headsAll(c: Ctx, b: Headed, head: number, count: number): boolean {
+  if (countOf(c.rows.get(head) ?? []) >= count) return true;
+  const own = c.named.get(cellKey(head, b.left + count - 1))?.text ?? "";
+  return own.trim() !== "";
 }
 
 /**
@@ -51,19 +58,24 @@ export function tooWide(c: Ctx, p: RowLine, row: number): boolean {
   if (b === undefined || count <= b.right - b.left + 1) return false;
   if (formulasBeside(c, p, row, b)) return false;
   const head = b.header ?? b.top;
-  if ((p.kind === "row" && p.row === head) || countOf(c.rows.get(head) ?? []) >= count) return false;
+  if ((p.kind === "row" && p.row === head) || headsAll(c, b, head, count)) return false;
   const [first, last, next] = [b.left, b.right, b.right + 1].map(columnLetters);
   const heading = b.header === null ? "" : `, give it a heading on row ${b.header}'s line`;
   const alone =
     p.kind === "row"
       ? `, or write its cell on a line of its own, \`${cellKey(p.row, b.right + 1)}: ${p.cells[b.right - b.left + 1] ?? ""}\``
       : "";
+  const past = p.cells.flatMap((t, k) => {
+    const col = b.left + k;
+    if (col <= b.right || t.trim() === "") return [];
+    return [`"${t}" in ${p.kind === "row" ? cellKey(p.row, col) : `column ${columnLetters(col)}`}`];
+  });
   const line = `${p.kind === "row" ? p.row : "+"} | ${p.cells.join(" | ")}`;
   problem(
     c,
     p,
     line,
-    `it has ${count} cells, and the block ${formatA1(b, null)} it is a row of has ${b.right - b.left + 1} columns, ${first} to ${last}: take out the cell too many, so that each stands in its own column; where a new column ${next} is meant${heading}${alone}`,
+    `it has ${count} cells, and the block ${formatA1(b, null)} it is a row of has ${b.right - b.left + 1} columns, ${first} to ${last}, so it would put ${past.join(" and ")} beside them: take out the cell too many, so that each stands in its own column; where a new column ${next} is meant${heading}${alone}`,
   );
   return true;
 }

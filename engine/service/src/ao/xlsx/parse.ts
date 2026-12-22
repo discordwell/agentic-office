@@ -294,24 +294,33 @@ export const headerRowIn = (heading: string): number | null => {
   return row === undefined ? null : Number(row);
 };
 
+/** The area a block's heading names, with the header row it names in it. */
+export interface Headed extends Area {
+  readonly header: number | null;
+}
+
 /** The area a line names when it is a block's heading. */
-export function headingArea(p: Parsed): Area | null {
+export function headingArea(p: Parsed): Headed | null {
   const span = p.kind === "fact" ? HEADING.exec(p.text)?.[1] : undefined;
   const area = span === undefined ? null : parseA1(span);
-  return area?.ok === true ? area.range : null;
+  return area?.ok === true && p.kind === "fact" ? { ...area.range, header: headerRowIn(p.text) } : null;
 }
 
 /** The areas of the block headings among the lines. */
-export const headings = (parsed: readonly Parsed[]): Area[] =>
+export const headings = (parsed: readonly Parsed[]): Headed[] =>
   parsed.flatMap((p) => headingArea(p) ?? []);
 
-/** Each row line's row, with the left column of the nearest block heading above its line; a row's first line counts. */
-export function headedLefts(parsed: readonly Parsed[]): Map<number, number> {
-  const out = new Map<number, number>();
-  let left: number | null = null;
+/** Each row line's row, with the area of the nearest block heading above its line; a row's first line counts. */
+export function headedRows(parsed: readonly Parsed[]): Map<number, Headed> {
+  const out = new Map<number, Headed>();
+  let area: Headed | null = null;
   for (const p of parsed) {
-    left = headingArea(p)?.left ?? left;
-    if (p.kind === "row" && left !== null && !out.has(p.row)) out.set(p.row, left);
+    area = headingArea(p) ?? area;
+    if (p.kind === "row" && area !== null && !out.has(p.row)) out.set(p.row, area);
   }
   return out;
 }
+
+/** Each row line's row, with the left column of that area. */
+export const headedLefts = (parsed: readonly Parsed[]): Map<number, number> =>
+  new Map([...headedRows(parsed)].map(([row, a]) => [row, a.left] as const));

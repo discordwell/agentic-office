@@ -57,6 +57,18 @@ describe("a line not written in a new sheet's file", () => {
     expect(chaff).toMatch(/^B3: =SUM\(Sheaf!A2,1\) → 6$/mu);
   });
 
+  it("is taken into the columns of its table where it is a row of one that starts further right", async () => {
+    const file = await withChaff(["## C2:E4: a row a line · header row 2", "2 | Quern | Bushels | Grists", "3 | Rynd | 5 | =D3*2", "4 | Metate | 7 | =D4*("]);
+    expect((await runAo(["save", file], NO_RENDERER)).exit).toBe(1);
+    writeFileSync(at(file, "sheets/Chaff.md"), read(file, "sheets/Chaff.md").replace("=D4*(", "=D4*2"));
+    const again = await runAo(["save", file], NO_RENDERER);
+    expect(again.exit, again.text).toBe(0);
+    const chaff = read(file, "sheets/Chaff.md");
+    expect(chaff).toMatch(/^C4: Metate$/mu);
+    expect(chaff).toMatch(/^D4: 7$/mu);
+    expect(chaff).not.toMatch(/^[AB]4:/mu);
+  });
+
   it("keeps the folder in place on a save --close", async () => {
     const file = await withChaff(["A1: Winnowed", "A3: ="]);
     const saved = await runAo(["save", file, "--close"], NO_RENDERER);

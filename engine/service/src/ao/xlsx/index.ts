@@ -79,7 +79,7 @@ export {
   touchingSaid,
 } from "./set-in.ts";
 export { printsSmall, smallPrint, withoutCause } from "./small-print.ts";
-export { headedLefts, parseSheet, rowCells, type Parsed } from "./parse.ts";
+export { headedLefts, headedRows, parseSheet, rowCells, type Headed, type Parsed } from "./parse.ts";
 export { whyNot } from "./refusals.ts";
 export { withRows } from "./row-numbers.ts";
 export { EACH } from "./rule-groups.ts";

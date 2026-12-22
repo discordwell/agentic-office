@@ -3,7 +3,7 @@
 import { translateFormula } from "../../core/formula/index.ts";
 import { formatA1, parseA1, type Area } from "@agentic-office/types";
 import type { Problem, SheetEdit, SortLine } from "./edits.ts";
-import type { Parsed } from "./parse.ts";
+import type { Headed, Parsed } from "./parse.ts";
 import type { RowInsert } from "./past-inserts.ts";
 import { rowKey, type SheetLayout } from "./sheet.ts";
 import { decimalsOf, numberIn, padded, typed, unescaped, writtenPart } from "./text.ts";
@@ -36,8 +36,8 @@ export interface Ctx {
   readonly inserts: readonly RowInsert[];
   /** The areas of the `## … a row a line` headings the file holds. */
   readonly headed: readonly Area[];
-  /** The left column of the heading each row line of the file stands under, by its row. */
-  readonly under: ReadonlyMap<number, number>;
+  /** The area of the heading each row line of the file stands under, by its row. */
+  readonly under: ReadonlyMap<number, Headed>;
 }
 
 /** The file's edits made `kept`, one by one: a call given a whole sheet's edits as arguments overflows the stack. */

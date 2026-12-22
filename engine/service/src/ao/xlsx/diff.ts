@@ -29,7 +29,7 @@ import { keyed, lineKey, namesAdded, newKey, onNewLine, stayNote } from "./new-l
 import { headRead, headsOf } from "./own-lines.ts";
 import { filledByLine, fillParts, leftToLine, rowLines } from "./own-values.ts";
 import { inDeletedLines } from "./in-deleted.ts";
-import { headedLefts, headings, parseSheet, type Parsed } from "./parse.ts";
+import { headedRows, headings, parseSheet, type Parsed } from "./parse.ts";
 import { rowDoubt, rowNumbers } from "./row-numbers.ts";
 import { pastInserts, readAsNew, rowInserts } from "./past-inserts.ts";
 import { underNoInsert } from "./no-insert.ts";
@@ -258,7 +258,7 @@ export function sheetEdits(
     ),
     inserts: rowInserts(parsed, nl, (row) => blockOf(base.blocks, row)?.left ?? 1),
     headed: headings(parsed),
-    under: headedLefts(parsed),
+    under: headedRows(parsed),
   };
   const heads = headsOf(base);
   let lastRow: number | null = null;
