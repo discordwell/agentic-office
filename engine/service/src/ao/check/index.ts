@@ -1,5 +1,7 @@
 // A file as it is now against the file as it was, whoever changed it: what a person would mind.
 export { errorTexts, type ErrorText } from "./error-texts.ts";
+export { changedByHand, lostByHand } from "./by-hand.ts";
+export { bookLines, deckLines, pdfLines, wordLines, type Lines } from "./lines.ts";
 export { bookAlone, bookChange, bookWorked, stuckCells, type BookChange } from "./book.ts";
 export { faintFindings } from "./book-faint.ts";
 export { newFaults, unreadXml } from "./opens.ts";
@@ -19,6 +21,7 @@ export { signsLostInPrint, signsLostOn } from "./pdf-signs.ts";
 export { cutAnswers, type CutAnswer } from "./pdf-cut.ts";
 export { answerOf, fieldName, lettersOf, pageName, pagesNow, type PdfRead } from "./pdf-things.ts";
 export { wordAlone, wordChange, wordUntrue, wordUntrueAlone } from "./word.ts";
+export { wordRead, type WordRead } from "./word-read.ts";
 export { headingText, pagedContents, type PagedContents, type PagedEntry } from "./word-contents.ts";
 export { isTold } from "./told.ts";
 export { untrueFindings, cut, listed, some, type Finding } from "./things.ts";

@@ -1,0 +1,217 @@
+// A document as its reader goes through it, for what two versions of it say differently: its parts, a sheet, a slide, a
+// page or the text, each with its lines, and which part and line of the one is which of the other.
+import { columnLetters, formatA1 } from "@agentic-office/types";
+import { words as plainWords } from "../../core/contents/parted.ts";
+import type { ViewBlock } from "../../core/index.ts";
+import type { PieceModel, SlideModel } from "../../core/pml/index.ts";
+import { shownText } from "../../core/regions/index.ts";
+import type { SheetModel } from "../../core/sml/index.ts";
+import { heldBy } from "./book-edits.ts";
+import { colsNow, rowsNow } from "./book-rows.ts";
+import { bookHolding, sheetsNow, type BookRead } from "./book-things.ts";
+import { bodyLines, bodyWords, deckHolding, every, FOOT, slideName, type DeckRead } from "./deck-things.ts";
+import { paired } from "./pairs.ts";
+import { answerOf, fieldName, pageName, pagesNow, pdfHolding, type PdfRead } from "./pdf-things.ts";
+import { slidesNow } from "./slide-pairs.ts";
+import { goneFrom, type Thing } from "./things.ts";
+import { pairedParas, type WordRead } from "./word-read.ts";
+import { withoutFilled, wordHolding } from "./word-things.ts";
+
+export interface Cell {
+  /** What it holds, one form for one content; and what a reader sees of it. */
+  readonly key: string;
+  readonly shown: string;
+  /** Its formula as a person types it; null for none. */
+  readonly formula: string | null;
+  /** "C7" on a sheet; "" elsewhere. */
+  readonly at: string;
+}
+/** A paragraph, or a row by its cells, each under its column. */
+export interface Line {
+  /** What it is known by: its words, or what is typed in a sheet's row, which its formulas follow wherever it goes. */
+  readonly text: string;
+  /** What a reader sees of it. */
+  readonly said: string;
+  readonly cells: ReadonlyMap<number, Cell> | null;
+  /** What stands over a row's columns. */
+  readonly heads: ReadonlyMap<number, string>;
+  readonly row: number | null;
+  /** Whether it stands in a slide's notes. */
+  readonly noted: boolean;
+}
+export interface Part {
+  /** What it is in its own file: a sheet, a slide, a page, the name of a text. */
+  readonly of: unknown;
+  readonly name: string;
+  readonly lines: readonly Line[];
+}
+export interface LinePairs {
+  readonly to: ReadonlyMap<Line, Line>;
+  /** The column each column is now; undefined for one that is gone. */
+  readonly column: (n: number) => number | undefined;
+}
+/** How a kind of file is read this way. */
+export interface Lines<R> {
+  /** What a part of it is called. */
+  readonly part: string;
+  readonly parts: (read: R) => readonly Part[];
+  /** The part of the new file each of the old one's is. */
+  readonly same: (was: R, now: R) => ReadonlyMap<unknown, unknown>;
+  readonly pairs: (was: Part, now: Part) => LinePairs;
+  /** What the new file has no more that is no line: pictures, charts, comments. */
+  readonly gone: (was: R, now: R) => readonly Thing[];
+}
+
+const tidy = (t: string): string => t.normalize("NFC").replace(/\s+/gu, " ").trim();
+const NO_HEADS: ReadonlyMap<number, string> = new Map();
+const line = (text: string): Line => ({ text: tidy(text), said: tidy(text), cells: null, heads: NO_HEADS, row: null, noted: false });
+const lines = (texts: readonly string[]): Line[] => texts.map(line).filter((l) => l.text !== "");
+const written = (text: string): Cell => ({ key: tidy(text), shown: tidy(text), formula: null, at: "" });
+
+/** A table's rows; the first of them stands over the columns of the others. */
+function rows(cells: readonly (readonly string[])[]): Line[] {
+  const heads = new Map((cells[0] ?? []).map((t, k) => [k, tidy(t)] as const));
+  return cells.flatMap((row, n): Line[] => {
+    const text = row.map(tidy).filter((t) => t !== "").join(" | ");
+    return text === "" ? [] : [{ text, said: text, cells: new Map(row.map((t, k) => [k, written(t)] as const)), heads: n === 0 ? NO_HEADS : heads, row: null, noted: false }];
+  });
+}
+
+const stays = (n: number): number => n;
+/** Lines by their words; a row is no paragraph. */
+function byWords(was: Part, now: Part): LinePairs {
+  const both = [paired(was.lines.filter((l) => l.cells === null), now.lines.filter((l) => l.cells === null), (l) => l.text), paired(was.lines.filter((l) => l.cells !== null), now.lines.filter((l) => l.cells !== null), (l) => l.text)];
+  return { to: new Map(both.flatMap((p) => [...p.to])), column: stays };
+}
+
+/** Rows a sheet is read to. */
+const ROWS = 20_000;
+
+function sheetLines(s: SheetModel, { model }: BookRead): Line[] {
+  const heads = new Map<number, string>();
+  return s.cells.rowNumbers().slice(0, ROWS).flatMap((r): Line[] => {
+    const cells = s.cells.row(r).flatMap((c) => {
+      const held = heldBy(c);
+      if (held === null) return [];
+      const formula = c.formula === null ? null : `=${c.formula.stored.replace(/_xlfn\.|_xlws\./gu, "")}`;
+      const key = formula !== null ? formula.replace(/\s/gu, "") : typeof held === "number" ? String(Number(held.toPrecision(12))) : typeof held === "object" && "text" in held ? tidy(held.text) : String(held);
+      const shown = tidy(shownText(c, model).shown) || (formula ?? key);
+      return key === "" ? [] : [[c.at.col, { key, shown, formula, at: formatA1({ top: r, bottom: r, left: c.at.col, right: c.at.col }, null) }] as const];
+    });
+    if (cells.length === 0) return [];
+    const [typed, said] = [cells.filter(([, c]) => c.formula === null), cells].map((cs) => cs.map(([, c]) => c.shown).join(" | "));
+    const row = { text: typed || (said ?? ""), said: said ?? "", cells: new Map(cells), heads: new Map(heads), row: r, noted: false };
+    // A row of words alone heads the columns under it.
+    if (cells.length > 1 && cells.every(([, c]) => c.formula === null && /\p{L}/u.test(c.shown))) for (const [col, c] of cells) heads.set(col, c.shown);
+    return [row];
+  });
+}
+
+export const bookLines: Lines<BookRead> = {
+  part: "sheet",
+  parts: (read) => read.model.sheets.filter((s) => s.kind === "worksheet").map((s) => ({ of: s, name: `sheet "${s.name}"`, lines: sheetLines(s, read) })),
+  same: (was, now) => sheetsNow(was.model, now.model),
+  pairs: (was, now) => {
+    const [a, b] = [was.of as SheetModel, now.of as SheetModel];
+    const by = rowsNow(a, b);
+    const cols = colsNow(a, b, by);
+    const at = new Map(now.lines.map((l) => [l.row, l] as const));
+    const to = was.lines.flatMap((l) => {
+      const n = at.get(by.now.get(l.row ?? 0) ?? null);
+      return n === undefined ? [] : [[l, n] as const];
+    });
+    // A column of formulas alone tells nothing of where it is: it is where it was, unless the others moved.
+    const stand = new Set(now.lines.flatMap((l) => [...(l.cells?.keys() ?? [])]));
+    return { to: new Map(to), column: (n) => cols.now.get(n) ?? (!cols.moved && stand.has(n) ? n : undefined) };
+  },
+  gone: (was, now) => {
+    const still = sheetsNow(was.model, now.model);
+    const named = new Map([...still].map(([s, to]) => [to, s.name] as const));
+    return goneFrom(bookHolding(was), bookHolding(now, (s) => named.get(s) ?? s.name));
+  },
+};
+export const columnName = (n: number): string => columnLetters(n);
+
+const pieceLines = (p: PieceModel): Line[] =>
+  p.table === null ? lines(bodyLines(p.text)) : rows(p.table.rows.map((r) => r.cells.map((c) => bodyWords(c.text))));
+const slideLines = (s: SlideModel): Line[] => [
+  ...every(s.pieces).filter((p) => FOOT[p.placeholder?.type ?? ""] === undefined).flatMap(pieceLines),
+  ...lines(bodyLines(s.notes?.body ?? null)).map((l) => ({ ...l, noted: true })),
+];
+
+export const deckLines: Lines<DeckRead> = {
+  part: "slide",
+  parts: ({ deck }) => deck.slides.map((s) => ({ of: s, name: slideName(deck, s), lines: slideLines(s) })),
+  same: (was, now) => slidesNow(was, now).to,
+  pairs: byWords,
+  gone: (was, now) => {
+    const back = new Map([...slidesNow(was, now).to].map(([o, n]) => [n, o] as const));
+    return goneFrom(
+      deckHolding(was, (s) => slideName(was.deck, s)),
+      deckHolding(now, (s) => slideName(back.has(s) ? was.deck : now.deck, back.get(s) ?? s)),
+    );
+  },
+};
+
+const FIELD = /⟦field [^⟧]*⟧/gu;
+const wordsAt = (b: ViewBlock | undefined): string => (b?.body.k === "text" ? plainWords(b.body.text.replace(FIELD, "")) : "");
+/** What stands beside a Word file's text, by the scope of its story. */
+const BESIDE: readonly (readonly [RegExp, string])[] = [
+  [/^hdr/u, "the header"],
+  [/^ftr/u, "the footer"],
+  [/^fn$/u, "the footnotes"],
+  [/^en$/u, "the endnotes"],
+];
+
+function textLines(read: WordRead): Line[] {
+  const blocks = read.view.stories.find((s) => s.scope === "body")?.blocks ?? [];
+  const tables = new Map<number, string[][]>();
+  for (const b of blocks)
+    if (b.body.k === "row") {
+      const cells = b.body.cells.map((held) => held.map((i) => wordsAt(blocks[i])).filter((t) => t !== "").join("\n"));
+      tables.set(b.body.table, [...(tables.get(b.body.table) ?? []), cells]);
+    }
+  return [...lines(read.paras.filter((p) => !p.cell).map((p) => p.words)), ...[...tables.values()].flatMap(rows)];
+}
+
+export const wordLines: Lines<WordRead> = {
+  part: "text",
+  parts: (read) => [
+    { of: "the text", name: "the text", lines: textLines(read) },
+    ...BESIDE.map(([is, name]): Part => {
+      const texts = read.view.stories.filter((s) => is.test(s.scope)).flatMap((s) => s.blocks.map(wordsAt).map(tidy));
+      // One header for each kind of page, all alike, is one.
+      return { of: name, name, lines: lines([...new Set(texts)]) };
+    }),
+  ],
+  same: () => new Map(["the text", ...BESIDE.map(([, name]) => name)].map((n) => [n, n])),
+  pairs: byWords,
+  gone: (was, now) => {
+    const holds = wordHolding(now, { was, pairs: pairedParas(was, now) });
+    return goneFrom(withoutFilled(wordHolding(was, null), holds), holds);
+  },
+};
+
+const FORM = "the form";
+export const pdfLines: Lines<PdfRead> = {
+  part: "page",
+  parts: ({ model }) => [
+    ...model.pages.map((p) => ({ of: p, name: pageName(model, p), lines: lines(p.lines.map((l) => l.text)) })),
+    {
+      ...{ of: FORM, name: FORM },
+      lines: (model.form?.fields ?? []).map((f): Line => {
+        const [name, answer] = [tidy(fieldName(f)), answerOf(f)];
+        return { text: `${name} | ${answer}`, said: `${name}: ${answer}`, cells: new Map([[0, written(name)], ...(answer === "" ? [] : [[1, written(answer)] as const])]), heads: NO_HEADS, row: null, noted: false };
+      }),
+    },
+  ],
+  same: (was, now) => new Map<unknown, unknown>([...pagesNow(was.model, now.model).to, [FORM, FORM]]),
+  pairs: byWords,
+  gone: (was, now) => {
+    const back = new Map([...pagesNow(was.model, now.model).to].map(([o, n]) => [n, o] as const));
+    return goneFrom(
+      pdfHolding(was, (p) => pageName(was.model, p)),
+      pdfHolding(now, (p) => (back.has(p) ? pageName(was.model, back.get(p) ?? p) : pageName(now.model, p))),
+    );
+  },
+};

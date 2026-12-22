@@ -276,6 +276,9 @@ function phrase(kind: ThingKind, things: readonly Thing[], homes: boolean): stri
   return `${things.length} ${many}${list === "" ? "" : ` (${list})`}`;
 }
 
+/** One thing with its home: 'the picture "The slip" on slide 4'. */
+export const thingSaid = (t: Thing): string => phrase(t.kind, [t], true);
+
 const keyOf = (things: readonly Thing[]): string =>
   things.map((t) => `${t.kind} ${t.home} ${t.same}`).toSorted().join("|");
 const rankOf = (things: readonly Thing[]): 1 | 2 | 3 =>
