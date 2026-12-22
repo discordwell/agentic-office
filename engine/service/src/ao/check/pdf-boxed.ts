@@ -1,18 +1,17 @@
 // Words of a page that a filled note lies over: a text box or a shape set on the page as an annotation, with a ground
 // of its own, hides what is printed there, and anyone can still copy it out.
 import type { NoteModel } from "@agentic-office/contracts";
-import { arrayOf, dictOf, nameOf, numOf, pdfRef } from "../../core/pdf/objects/index.ts";
+import { arrayOf, dictOf, numOf, pdfRef } from "../../core/pdf/objects/index.ts";
 import { resolve, type PageModel, type TextLine } from "../../core/pdf/read/index.ts";
 import { pageName, type PdfRead } from "./pdf-things.ts";
 import { cut, some, type Finding } from "./things.ts";
 
-/** Whether a note paints its own ground: a text box by /C, a shape by /IC, either through no /CA and no blend. */
+/** Whether a note paints its own ground: a text box by /C, a shape by /IC, either through no /CA and no blend. A line (/L) fills its ends alone. */
 function paints({ doc }: PdfRead, n: NoteModel): boolean {
   if (n.hidden || (n.kind !== "free_text" && n.kind !== "shape")) return false;
   const d = dictOf(resolve(doc, pdfRef(n.ref)));
   const ground = arrayOf(resolve(doc, d?.get(n.kind === "free_text" ? "C" : "IC"))) ?? [];
-  if (nameOf(resolve(doc, d?.get("Subtype"))) === "Line") return false;
-  return ground.length > 0 && (numOf(resolve(doc, d?.get("CA"))) ?? 1) === 1 && !d?.has("BM");
+  return ground.length > 0 && (numOf(resolve(doc, d?.get("CA"))) ?? 1) === 1 && !d?.has("BM") && !d?.has("L");
 }
 
 /** The words of a line whose letters' middles lie in the note. */
