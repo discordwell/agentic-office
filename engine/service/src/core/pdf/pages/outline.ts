@@ -31,12 +31,22 @@ export function explicitDest(doc: ObjectDoc, value: PdfValue | null | undefined)
   return null;
 }
 
+/** Each name table, read once however many of a file's links go by it. */
+const tables = new WeakMap<object, ReadonlyMap<string, PdfValue | null>>();
+function tableOf(doc: ObjectDoc, root: PdfValue | null): ReadonlyMap<string, PdfValue | null> {
+  const key = dictOf(root);
+  const known = key === null ? undefined : tables.get(key);
+  if (known !== undefined) return known;
+  // Of two entries of one name the first counts.
+  const table = new Map(nameTree(doc, root).toReversed().map((e) => [e.key, e.value] as const));
+  if (key !== null) tables.set(key, table);
+  return table;
+}
+
 function named(doc: ObjectDoc, name: string): PdfValue | null {
   const catalog = catalogOf(doc);
   const old = dictOf(at(doc, catalog, "Dests"))?.get(name);
-  if (old !== undefined) return resolve(doc, old);
-  const hit = nameTree(doc, at(doc, at(doc, catalog, "Names"), "Dests")).find((e) => e.key === name);
-  return hit === undefined ? null : resolve(doc, hit.value);
+  return resolve(doc, old ?? tableOf(doc, at(doc, at(doc, catalog, "Names"), "Dests")).get(name));
 }
 
 /** The destination of a link or a bookmark: its /Dest, or its GoTo action's; null when it opens no page here. */

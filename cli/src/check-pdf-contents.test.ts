@@ -1,0 +1,49 @@
+// A page put into a PDF as a new section: ao check names the headings, the numbers and the pages its contents page
+// disagrees on with the pages behind it, and says nothing where both were carried on, or where they never agreed.
+import { afterEach, expect, it } from "vitest";
+import { runAo } from "./cli.ts";
+import { drawnPdf, words } from "./testing/drawn-pdf.ts";
+import { removeCopies, written } from "./testing/files.ts";
+
+afterEach(removeCopies);
+
+/** A contents page of `listed`, each a line and the page it gives, and a page for each of `heads`. */
+const guide = (listed: readonly (readonly [string, number])[], heads: readonly string[]): Uint8Array =>
+  drawnPdf([
+    [words(72, 60, "Contents", "B 16"), ...listed.flatMap(([t, n], k) => [words(72, 100 + 20 * k, `${t} ${".".repeat(60)} ${n}`)]), words(500, 760, "Page 1")],
+    ...heads.map((h, k) => [
+      words(72, 60, h, "B 16"),
+      ...[0, 1, 2, 3].map((n) => words(72, 90 + 14 * n, "The gate is shut at dusk, and the last one out hangs the key on its hook.")),
+      words(500, 760, `Page ${k + 2}`),
+    ]),
+  ]);
+const OLD = ["1. The gate", "2. The store", "3. The hoist", "4. The keys"];
+const NEW = ["1. The gate", "2. The store", "3. A fire", "4. The hoist", "5. The keys"];
+const inTurn = (heads: readonly string[]): [string, number][] => heads.map((h, k) => [h, k + 2]);
+
+async function said(now: Uint8Array, was = guide(inTurn(OLD), OLD)): Promise<string[]> {
+  const { text } = await runAo(["check", written("Yard guide.pdf", now), "--against", written("Yard guide, as it was.pdf", was)], {});
+  return text.split("\n").filter((l) => l.startsWith("- "));
+}
+
+it("names the headings that keep their old numbers under a contents page written anew", async () => {
+  const heads = ["1. The gate", "2. The store", "3. A fire", "3. The hoist", "4. The keys"];
+  expect(await said(guide(inTurn(NEW), heads))).toEqual([
+    '- page 1: the contents say "4. The hoist" and "5. The keys", where the headings read "3. The hoist" (page 5) and "4. The keys" (page 6), so two sections are 3. Write the new numbers at the headings too.',
+  ]);
+});
+
+it("names two sections of one number, and the entries whose pages moved on", async () => {
+  const heads = ["1. The gate", "2. The store", "2. A fire", "3. The hoist", "4. The keys"];
+  expect(await said(guide(inTurn(OLD), heads))).toEqual([
+    '- page 1: the contents have "The hoist" on page 4, not 5 and "The keys" on page 5, not 6. Write the pages their headings stand on now.',
+    expect.stringMatching(/^- page 4: the heading "2\. A fire" has the number of "2\. The store" on page 3/u),
+    '- page 4: the contents on page 1 do not list "2. A fire", where every other section is there. Write its line in the contents, with page 4.',
+  ]);
+});
+
+it("says nothing where the numbers and pages were carried on, or did not agree before", async () => {
+  expect(await said(guide(inTurn(NEW), NEW))).toEqual([]);
+  const astray = OLD.map((h, k): [string, number] => [h.replace(/^\d/u, String(k + 4)), k + 9]);
+  expect(await said(guide(astray, NEW), guide(astray, OLD))).toEqual([]);
+});

@@ -19,6 +19,7 @@ export { facesApart, familiesOf, putIn, type PutIn, type WordLook } from "./pdf-
 export { secondLayer, type SecondLayer } from "./pdf-second-layer.ts";
 export { signsLostInPrint, signsLostOn } from "./pdf-signs.ts";
 export { cutAnswers, type CutAnswer } from "./pdf-cut.ts";
+export { sectionsOf, titled, type Entry, type Heading, type Numbers, type Sections } from "./pdf-sections.ts";
 export { answerOf, fieldName, lettersOf, pageName, pagesNow, type PdfRead } from "./pdf-things.ts";
 export { wordAlone, wordChange, wordUntrue, wordUntrueAlone } from "./word.ts";
 export { wordRead, type WordRead } from "./word-read.ts";

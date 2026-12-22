@@ -1,0 +1,154 @@
+// A PDF's contents page and its bookmarks against the headings of the pages they lead to, once a page was put in or a
+// list written anew: an entry with another number than its heading, one that gives a page its heading is not on, one
+// whose link opens another page or that lost its link, and two sections of one number. Nothing is said of what
+// disagreed before, or of a file whose numbers start again.
+import { cut, facesApart, sectionsOf, some, type Entry, type Finding, type Heading, type Numbers, type Sections } from "@agentic-office/service/ao/check";
+import type { PdfLook } from "./parts.ts";
+
+/** The share of the old file's entries that must agree with its pages for the two to be read as one thing. */
+const AGREES = 0.9;
+/** The fewest sections, or entries, that show how a file counts them. */
+const RUN = 3;
+
+const quoted = (t: string): string => `"${cut(t, 40)}"`;
+const many = (n: number, one: string, more: string): string => (n === 1 ? one : more);
+const idOf = (e: Entry): string => `${e.on === null ? "mark" : "line"} ${e.key}`;
+
+interface Read {
+  readonly sections: Sections;
+  /** The number of a page by its place; in a file whose pages print none, as the old one's contents gave them. */
+  readonly numbers: Numbers;
+}
+/** The page an entry should open: its heading's; else, where all that open theirs are one number of pages from the page they give, the one as far from its own. */
+function due({ sections }: Read, e: Entry): number | null {
+  if (e.of !== null || e.says === null) return e.of?.page ?? null;
+  const right = sections.entries.filter((x) => x.on === e.on && x.says !== null && x.opens !== null && x.opens === x.of?.page);
+  const [shift, ...others] = new Set(right.map((x) => (x.opens ?? 0) - (x.says ?? 0)));
+  return shift === undefined || others.length > 0 || right.length < RUN ? null : e.says + shift;
+}
+
+/** What may be wrong with an entry: whether it can be told of one, and whether it is. */
+interface Fault {
+  readonly told: (e: Entry) => boolean;
+  readonly wrong: (at: Read, e: Entry) => boolean;
+}
+const NUMBER: Fault = {
+  told: (e) => e.of !== null && e.number !== "" && e.of.number !== "",
+  wrong: (_, e) => e.number !== e.of?.number,
+};
+const PAGE: Fault = { told: (e) => e.of !== null && e.says !== null, wrong: ({ numbers }, e) => e.of !== null && ![null, e.says].includes(numbers.of(e.of.page)) };
+
+/** The entries at fault now, where such entries of the old file were well: all but a few, and these among them. */
+function newFaults(was: Read, now: Read, { told, wrong }: Fault): Entry[] {
+  const olds = was.sections.entries.filter(told);
+  const bad = new Set(olds.filter((e) => wrong(was, e)).map(idOf));
+  if (olds.length < RUN || bad.size > (1 - AGREES) * olds.length) return [];
+  return now.sections.entries.filter((e) => told(e) && wrong(now, e) && !bad.has(idOf(e)));
+}
+
+/** The entries of the contents that have no link where all of the old file's had, and the others have. */
+function unlinked(was: Sections, now: Sections): Entry[] {
+  const lines = (s: Sections): Entry[] => s.entries.filter((e) => e.on !== null && e.of !== null);
+  const [olds, all] = [lines(was), lines(now)];
+  const bare = all.filter((e) => e.opens === null);
+  return olds.length >= RUN && olds.every((e) => e.opens !== null) && 2 * bare.length < all.length ? bare : [];
+}
+
+/** Two sections side by side, headed in one face, that have one number, in a file that counted its sections on. */
+function twice(was: Sections, now: Sections): [Heading, Heading][] {
+  const at = (s: Sections, d: number): Heading[] => s.headings.filter((h) => h.number !== "" && h.number.split(".").length === d);
+  return [1, 2, 3].flatMap((d) => {
+    const old = at(was, d).map((h) => h.number);
+    const counts = d > 1 || old.every((n, k) => k === 0 || Number(n) === Number(old[k - 1]) + 1);
+    if (old.length < RUN || new Set(old).size < old.length || !counts) return [];
+    return at(now, d).flatMap((h, k, all): [Heading, Heading][] => {
+      const before = all[k - 1];
+      return before !== undefined && before.number === h.number && before.key !== h.key && !facesApart(before.font, h.font) ? [[before, h]] : [];
+    });
+  });
+}
+
+const line = (kind: string, on: number | null, es: readonly Entry[], seen: string, fix: string): Finding => ({
+  key: `${kind} ${on ?? "marks"} ${es.map((e) => e.key).join("|")}`,
+  at: on === null ? "the bookmarks" : `page ${on + 1}`,
+  seen: `${on === null ? "they" : "the contents"} ${seen}`,
+  fix,
+  rank: 1,
+});
+
+function numbersApart(on: number | null, es: readonly Entry[], was: Sections, pairs: readonly [Heading, Heading][]): Finding {
+  const old = new Map(was.headings.map((h) => [h.key, h.number] as const));
+  const of = es.flatMap((e) => e.of ?? []);
+  const two = [...new Set(pairs.filter((p) => p.some((h) => of.includes(h))).map(([h]) => h.number))];
+  const so = two.length === 0 ? "" : `, so two sections are ${some(two)}`;
+  return line(
+    "numbers apart",
+    on,
+    es,
+    `say ${some(es.map((e) => quoted(`${e.number}. ${e.words}`)))}, where the ${many(es.length, "heading reads", "headings read")} ${some(of.map((h) => `${quoted(h.text)} (page ${h.page + 1})`))}${so}`,
+    es.every((e) => old.get(e.key) === e.of?.number)
+      ? `Write the new ${many(es.length, "number at the heading", "numbers at the headings")} too`
+      : `Give each entry the number of its heading`,
+  );
+}
+
+const pagesApart = (on: number | null, es: readonly Entry[], numbers: Numbers): Finding =>
+  line(
+    "pages apart",
+    on,
+    es,
+    `have ${some(es.map((e) => `${quoted(e.words)} on page ${e.says ?? 0}, not ${numbers.of(e.of?.page ?? 0)}`))}`,
+    `Write the ${many(es.length, "page its heading stands", "pages their headings stand")} on now`,
+  );
+
+/** Entries that open another page than theirs, and those that open none. `page`: where each should lead. */
+function linksApart(on: number | null, es: readonly Entry[], page: (e: Entry) => number): Finding {
+  const [astray, bare] = [es.filter((e) => e.opens !== null), es.filter((e) => e.opens === null)];
+  const seen = [
+    ...(astray.length === 0 ? [] : [`open the wrong page at ${some(astray.map((e) => `${quoted(e.words)} (page ${(e.opens ?? 0) + 1} of the file, not ${page(e) + 1})`))}`]),
+    ...(bare.length === 0 ? [] : [`have no link at ${some(bare.map((e) => `${quoted(e.words)} (page ${page(e) + 1} of the file)`))}, where the other entries have one`]),
+  ];
+  const fix = on === null ? "Let each bookmark open the page its heading is on" : "Set a link over each entry, to the page its heading is on";
+  return line("links apart", on, es, seen.join(", and "), fix);
+}
+
+/** The faults list by list; the bookmarks' only where the contents have not the same. */
+function byList(es: readonly Entry[]): [number | null, Entry[]][] {
+  const printed = new Set(es.filter((e) => e.on !== null).map((e) => e.key));
+  return [...Map.groupBy(es.filter((e) => e.on !== null || !printed.has(e.key)), (e) => e.on)];
+}
+
+export function contentsApart({ was, now }: PdfLook): Finding[] {
+  if (was === null) return [];
+  const [old, own] = [sectionsOf(was), sectionsOf(now)];
+  const before: Read = { sections: old, numbers: old.numbers };
+  const after: Read = { sections: own, numbers: own.numbers.printed ? own.numbers : old.numbers };
+  const LINK: Fault = {
+    told: (e) => e.opens !== null,
+    wrong: (at, e) => {
+      const to = due(at, e);
+      return to !== null && to !== e.opens;
+    },
+  };
+  const pairs = twice(old, own);
+  const numbers = newFaults(before, after, NUMBER);
+  const said = new Set(numbers.map((e) => e.of));
+  return [
+    ...byList(numbers).map(([on, es]) => numbersApart(on, es, old, pairs)),
+    ...byList(newFaults(before, after, PAGE)).map(([on, es]) => pagesApart(on, es, after.numbers)),
+    ...byList([...newFaults(before, after, LINK), ...unlinked(old, own)]).map(([on, es]) => linksApart(on, es, (e) => due(after, e) ?? 0)),
+    ...pairs.flatMap(([a, b]): Finding[] =>
+      said.has(a) || said.has(b)
+        ? []
+        : [
+            {
+              key: `two sections ${a.number} ${a.key} ${b.key}`,
+              at: `page ${b.page + 1}`,
+              seen: `the heading ${quoted(b.text)} has the number of ${quoted(a.text)}${a.page === b.page ? "" : ` on page ${a.page + 1}`}, where no two sections had one number before`,
+              fix: "Number the sections on from there, in the contents and wherever the text names them too",
+              rank: 1,
+            },
+          ],
+    ),
+  ];
+}

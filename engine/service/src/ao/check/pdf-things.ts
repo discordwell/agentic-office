@@ -32,28 +32,31 @@ export function answerOf(f: FieldModel): string {
 /** A field by the words printed beside it, else by its name. */
 export const fieldName = (f: FieldModel): string => f.label.text ?? f.tooltip ?? f.fullName;
 
-interface Link {
+export interface Link {
   readonly on: PageModel;
   /** The page of the file it leads to; null for one that leads out of it. */
   readonly to: PageModel | null;
   /** The address it leads to, else the words it stands on. */
   readonly words: string;
+  /** Where it lies on its page as it is shown; null where the file does not say. */
+  readonly box: Rect | null;
 }
 
 /** The links of a file that lead somewhere: one to a page the file has no more is none. */
-function linksOf({ doc, model }: PdfRead): Link[] {
+export function linksOf({ doc, model }: PdfRead): Link[] {
   const pageOf = new Map(model.pages.map((p) => [p.ref, p] as const));
   return pageTree(doc).flatMap((node) => {
     const on = pageOf.get(node.ref);
     return annotsOf(doc, node).flatMap((entry): Link[] => {
       const d = dictOf(resolve(doc, entry));
       if (d === null || on === undefined) return [];
+      const rect = boxOf(doc, at(doc, resolve(doc, entry), "Rect"));
+      const box = rect === null ? null : toDisplay(node, rect);
       const uri = at(doc, at(doc, resolve(doc, entry), "A"), "URI");
-      if (uri?.t === "str") return [{ on, to: null, words: textString(uri.v) }];
+      if (uri?.t === "str") return [{ on, to: null, words: textString(uri.v), box }];
       const page = destPage(destOf(doc, d));
       const to = page === null ? undefined : pageOf.get(page);
-      const box = boxOf(doc, at(doc, resolve(doc, entry), "Rect"));
-      return to === undefined ? [] : [{ on, to, words: box === null ? "" : wordsIn(on, toDisplay(node, box)) }];
+      return to === undefined ? [] : [{ on, to, words: box === null ? "" : wordsIn(on, box), box }];
     });
   });
 }

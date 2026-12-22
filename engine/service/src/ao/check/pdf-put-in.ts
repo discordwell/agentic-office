@@ -60,9 +60,9 @@ interface Face {
   readonly bold: boolean;
   readonly italic: boolean;
 }
-type Faces = (ref: ObjRef | null) => Face;
+export type Faces = (ref: ObjRef | null) => Face;
 
-function facesOf(doc: ObjectDoc): Faces {
+export function facesOf(doc: ObjectDoc): Faces {
   const faces = new Map<ObjRef | null, Face>();
   return (ref) => {
     const had = faces.get(ref);
