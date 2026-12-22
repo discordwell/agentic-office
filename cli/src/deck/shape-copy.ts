@@ -8,9 +8,10 @@
 import { paragraphEdits, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { blockLines } from "./blocks.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
+import { isMeasured } from "./facts.ts";
 import { nameOf } from "./kinds.ts";
 import { noColon } from "./last-words.ts";
-import { nameToken, pieceKey, pieceToken, SHOWN } from "./new-piece.ts";
+import { nameToken, pieceKey, pieceToken } from "./new-piece.ts";
 
 interface CopyCtx {
   readonly file: string;
@@ -52,7 +53,7 @@ export function shapeCopy(c: CopyCtx, now: SlideDoc, p: PieceNode, problems: Pro
   const [texts, own] = [parasOf(p), parasOf(src)];
   const bare = texts.length === 0 ? noColon(p) : null;
   if (bare !== null) return fail(bare);
-  const other = p.facts.filter((f) => !SHOWN.test(f) && !src.facts.includes(f));
+  const other = p.facts.filter((f) => !isMeasured(f) && !src.facts.includes(f));
   if (other.length > 0)
     return fail(
       `it takes that piece's look, so ${other.map(q).join(", ")} is no fact of its line; drop it, and change the copy's own line after this save`,

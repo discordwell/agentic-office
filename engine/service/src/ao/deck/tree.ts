@@ -143,9 +143,13 @@ export interface PieceNode {
 
 export interface HeadNode {
   readonly anchor: string | null;
+  /** The slide's place as the line says it, `slide 2`; null with none. */
+  readonly number: number | null;
   readonly layout: string | null;
   readonly section: string | null;
   readonly hidden: boolean;
+  /** Its other parts, as written: a transition, or one no form reads. */
+  readonly others: readonly string[];
 }
 
 /**
@@ -162,6 +166,8 @@ export interface SlideDoc {
   readonly head: HeadNode | null;
   readonly pieces: readonly PieceNode[];
   readonly notes: { readonly anchor: string | null; readonly paras: readonly ParaNode[] } | null;
+  /** The slide's own ⚑ lines, under its head line. */
+  readonly flags: readonly FlagNode[];
   /** Lines no form reads, each with why. */
   readonly strays: readonly Stray[];
   /** On a new slide's file, the anchors its piece lines carry that the deck does not have. */

@@ -57,7 +57,7 @@ function ledBy(tail: string): { readonly facts: readonly string[]; readonly word
 function withFacts(line: string, facts: readonly string[], words: string): string {
   const at = wordsAt(line);
   const own = (at < 0 ? line.replace(/\s*:?\s*$/u, "") : line.slice(0, at)).split(" · ");
-  const head = withEach(own, facts, []).join(" · ");
+  const head = withEach(own, facts, own).join(" · ");
   const anchored = /^\s*\{/u.test(line);
   return words !== "" ? `${head}: ${words}` : anchored ? head : `${head}:`;
 }

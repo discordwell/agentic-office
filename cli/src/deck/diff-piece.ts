@@ -11,11 +11,11 @@ import {
 import { boxMove } from "./box-move.ts";
 import { afterWords, beforeAfter, change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
 import { chartParas } from "./chart-strays.ts";
-import { unwrittenFacts } from "./unwritten-facts.ts";
+import { factsAsked, nothingAsked } from "./facts.ts";
 import { charts } from "./chart-piece.ts";
 import { sizeChange } from "./diff-size.ts";
 import { cellColourChanges, movesOf } from "./diff-cells.ts";
-import { colourChanges, coloursGone, coloursStay } from "./diff-colours.ts";
+import { colourChanges } from "./diff-colours.ts";
 import { boxChanges, bulletAsked, type ParaBase } from "./diff-paras.ts";
 import { rowAdds } from "./diff-row.ts";
 import { tableChanges, type CellBase } from "./diff-table.ts";
@@ -51,6 +51,8 @@ export interface PieceCtx {
   readonly usualBacks: Readonly<Record<string, UsualBack>>;
   /** What deck.md says is behind a text piece with no fill of its own, which a new line's fill is told from. */
   readonly behind: string | null;
+  /** Every ⚑ line the folder showed, by its words (line-says.ts). */
+  readonly flags: ReadonlySet<string>;
 }
 
 /** A table line's fact when its first row is not marked as the header row. */
@@ -151,8 +153,8 @@ function ownWords(
 /**
  * A piece line's facts from its departures (departs.ts): a new `text N pt` sets the piece's text size, a table's
  * `cell fills` and `cell text` its cells' colours (diff-cells.ts), and a new `words X on Y` or `fill X` its own
- * colours (diff-colours.ts). A fact the folder shows only is named where the line gains it (unwritten-facts.ts). A
- * table's `widths` and w go after its columns change (pieceChanges, diff-table-box.ts).
+ * colours (diff-colours.ts). A fact no save writes there never comes here (facts.ts). A table's `widths` and w go
+ * after its columns change (pieceChanges, diff-table-box.ts).
  */
 function factChanges(
   c: PieceCtx,
@@ -163,7 +165,6 @@ function factChanges(
   problems: Problem[],
 ): Change[] {
   const target = { anchor: a, expect: c.names.get(a) ?? "", slide: c.slide };
-  problems.push(...unwrittenFacts(a, at, base, now));
   return [
     ...sizeChange(c, a, at, base, now, problems),
     ...colourChanges(at, target, { base, now, usual: c.usual, back: c.usualBacks[a] }, problems),
@@ -207,7 +208,7 @@ function looks(
         c.slide,
       ),
     );
-  out.push(...putBacks(at, { ...target, slide: c.slide }, base, now, problems));
+  out.push(...putBacks(at, { ...target, slide: c.slide, flags: c.flags }, base, now, problems));
   out.push(...factChanges(c, a, at, base, now, problems));
   const [had, has] = [
     !base.facts.some((f) => UNMARKED.test(f)),
@@ -237,8 +238,10 @@ export function pieceChanges(
   const a = base.anchor ?? "";
   const at = { file: c.file, line: written.line };
   const lines = oneLine(c, base, written);
-  const now = linesUnder(base, lines);
-  const lead = now === lines ? undefined : lines.paras[0];
+  const under = linesUnder(base, lines);
+  const lead = under === lines ? undefined : lines.paras[0];
+  const from = problems.length;
+  const { now, measured } = factsAsked(a, at, base, under, problems);
   // Words refused while lines under the piece are deleted: neither is written, so the piece stays as the file holds it.
   const refused = now.text !== null && base.text === null && base.paras.length > 0;
   const held = refused
@@ -255,7 +258,6 @@ export function pieceChanges(
     whole: false,
     notes: false,
   };
-  const from = problems.length;
   const table = { anchor: a, expect: c.names.get(a) ?? "", slide: c.slide };
   const changes = [
     ...ownWords(c, a, at, base, now, lead, held, problems),
@@ -279,7 +281,7 @@ export function pieceChanges(
     ...tableHeight(table, at, base, now),
     ...charts(c, a, base, now, problems),
   ];
-  if (changes.length === 0 && problems.length === from && coloursGone(base, now))
-    problems.push(coloursStay(at, a, base));
+  if (changes.length === 0 && problems.length === from)
+    problems.push(...nothingAsked(a, at, base, now, measured));
   return isEmpty(base) && !isEmpty(now) ? afterWords(changes) : changes;
 }

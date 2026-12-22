@@ -97,10 +97,13 @@ export function copiedOnto(
       if (!onlyWords(read(text), read(copy))) unmapped.push(file);
       continue;
     }
-    const onto = copy.replace(/\{([a-z0-9]+)\}( ?)/gu, (m, a: string, space: string) => {
-      const b = to.get(a);
-      return b === undefined ? m : b === "" ? "" : `{${b}}${space}`;
-    });
+    const onto = copy
+      .replace(/\{([a-z0-9]+)\}( ?)/gu, (m, a: string, space: string) => {
+        const b = to.get(a);
+        return b === undefined ? m : b === "" ? "" : `{${b}}${space}`;
+      })
+      // Its first line says the original's place; the copy has its own.
+      .replace(/^(#\s*\{[a-z0-9]+\} slide )\d+/u, `$1${fresh.number}`);
     if (onto === now) continue;
     texts.set(fresh.file, onto);
     answered.add(file);

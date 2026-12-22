@@ -24,6 +24,7 @@ import { copyChange } from "./copy.ts";
 import { kindsHeld } from "./kinds.ts";
 import type { CopiedCells } from "./repeats.ts";
 import { waitingElsewhere, type Staying } from "./replaces.ts";
+import { flagsShown, headFlags, headWhys } from "./line-says.ts";
 import { landings, sectionOps, splitOf, type Placed } from "./sections.ts";
 import { elsewhere, homesOf } from "./elsewhere.ts";
 
@@ -102,17 +103,25 @@ function hides(now: readonly Now[], wasOf: WasOf): Change[] {
   });
 }
 
-const sorted = (problems: readonly Problem[]): Pick<FolderDiff, "problems" | "stays"> => ({
-  problems: problems.filter((q) => q.kept !== true),
-  stays: problems.filter((q) => q.kept === true),
-});
+/** `asks`: the save writes a change, so a problem said only where it asks nothing else (change.ts `alone`) is not said. */
+const sorted = (problems: readonly Problem[], asks: boolean): Pick<FolderDiff, "problems" | "stays"> => {
+  const quiet = asks || problems.some((q) => q.kept !== true && q.alone !== true);
+  return {
+    problems: problems.filter((q) => q.kept !== true && !(quiet && q.alone === true)),
+    stays: problems.filter((q) => q.kept === true),
+  };
+};
 
-/** `refused`: why each file refused whole is (heads.ts); `copied`: the cells its new cells copy (repeats.ts). */
+/**
+ * `refused`: why each file refused whole is (heads.ts); `copied`: the cells its new cells copy (repeats.ts); `later`: a
+ * save's later pass, which goes on from what the one before it wrote.
+ */
 export function folderDiff(
   base: DeckBase,
   files: ReadonlyMap<string, string>,
   refused: ReadonlyMap<string, string> = new Map(),
   copied: CopiedCells = new Map(),
+  later = false,
 ): FolderDiff {
   const problems: Problem[] = [];
   const known = knownOf(base, files.get("deck.md"));
@@ -199,6 +208,7 @@ export function folderDiff(
   const footerNow = footerWords(deckMd, files.get("deck.md"));
   const foot = footSet(deckMd, files.get("deck.md"));
   const sides: Staying[] = [];
+  const flags = flagsShown(Object.values(base.files));
   for (const x of staying) {
     const s = x.slide;
     const b = s === null ? undefined : baseDocs.get(s.file);
@@ -225,8 +235,12 @@ export function folderDiff(
       usual: usual === undefined ? null : `words ${usual}`,
       usualBacks: base.usualBacks,
       behind: behindOf(deckMd),
+      flags,
       footer: footerNow,
     };
+    const head = { file: x.file, place: now.indexOf(x) + 1, renamed: x.file !== s.file };
+    if (b.doc.head !== null && x.doc.head !== null) problems.push(...headWhys(head, b.doc.head, x.doc.head));
+    problems.push(...headFlags(x.file, x.doc, flags));
     const was = footer === null ? b.doc : withFooter(b.doc, x.doc, footer);
     changes.push(...slideChanges(ctx, was, x.doc, problems));
     sides.push({ file: x.file, base: was, now: x.doc });
@@ -356,7 +370,7 @@ export function folderDiff(
   if (split !== null) {
     problems.push(split);
     const still = changes.filter((c) => c.tool !== "deck.slides" || typeof c.op.move !== "string");
-    return { changes: still, ...sorted(problems), deleted, added: [...added.keys()] };
+    return { changes: still, ...sorted(problems, later || still.length > 0), deleted, added: [...added.keys()] };
   }
   const baseNames = base.slides.flatMap((s) => (s.section === null ? [] : [s.section]));
   // A moved slide whose head names the section beside where it lands goes into that section with its move.
@@ -366,5 +380,5 @@ export function folderDiff(
     return s === undefined || c.tool !== "deck.slides" ? c : { ...c, op: { ...c.op, section: s } };
   });
   landed.push(...sectionOps(baseNames, placed));
-  return { changes: landed, ...sorted(problems), deleted, added: [...added.keys()] };
+  return { changes: landed, ...sorted(problems, later || landed.length > 0), deleted, added: [...added.keys()] };
 }

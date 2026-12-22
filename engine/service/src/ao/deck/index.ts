@@ -44,6 +44,7 @@ export {
   allPieces,
   type CellNode,
   type ChartNode,
+  type HeadNode,
   type InchBox,
   type ItemNode,
   type Known,

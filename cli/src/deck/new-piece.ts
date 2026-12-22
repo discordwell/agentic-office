@@ -5,6 +5,7 @@ import type { PieceNode } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { noSize, TEXT_SIZE } from "./departs.ts";
 import { colourOf, TWO_WORDS, WORDS_ON } from "./diff-colours.ts";
+import { isMeasured } from "./facts.ts";
 import { noColon } from "./last-words.ts";
 
 /** The key a new piece is known by until its add has made it: its line in the agent's file. */
@@ -35,9 +36,6 @@ export const centredDown = (at: NewPieceAt, line: Change["at"]): Change =>
     at.slide,
     at.key,
   );
-
-/** What a piece line shows of its fit and ink, which a save reads as nothing: `fits, 0.20 in free`, `words drawn at …`. */
-export const SHOWN: RegExp = /^(?:fits\b|(?:may need|needs) \d|words drawn at |drawn )/u;
 
 /** A new piece's `text N pt`: its text's size, set once the piece is made, `of` its name; none without one. */
 export function boxSize(at: NewPieceAt, p: PieceNode, problems: Problem[], of = "its"): Change[] {
@@ -137,7 +135,7 @@ export function boxFacts(
     });
     return null;
   }
-  const other = p.facts.find((f) => !SHOWN.test(f) && !/^text \d/u.test(f) && !WORDS_ON.test(f));
+  const other = p.facts.find((f) => !isMeasured(f) && !/^text \d/u.test(f) && !WORDS_ON.test(f));
   if (other !== undefined) {
     problems.push({
       at: where,

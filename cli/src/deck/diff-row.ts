@@ -17,9 +17,9 @@ import {
 import { change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
 import { cardsOf, type Card } from "./group-cards.ts";
 import { colourChanges } from "./diff-colours.ts";
-import { FACT, noColon } from "./last-words.ts";
-import { kindOf as factKind } from "./kept-line.ts";
-import { boxSize, nameToken, pieceKey, pieceToken, SHOWN } from "./new-piece.ts";
+import { noColon } from "./last-words.ts";
+import { isFact, isMeasured, kindOf as factKind } from "./facts.ts";
+import { boxSize, nameToken, pieceKey, pieceToken } from "./new-piece.ts";
 import { boxText } from "./refits.ts";
 
 interface RowCtx {
@@ -103,9 +103,9 @@ function ownLook(
   head: PieceHead,
   problems: Problem[],
 ): Change[] | null {
-  const own = head.facts.filter((f) => !SHOWN.test(f) && !above.facts.includes(f));
+  const own = head.facts.filter((f) => !isMeasured(f) && !above.facts.includes(f));
   const [set, other] = [own.filter((f) => factKind(f) !== null), own.filter((f) => factKind(f) === null)];
-  const typed = other.filter((f) => !FACT.test(f) || !group.members.some((m) => m.facts.includes(f)));
+  const typed = other.filter((f) => !isFact(f) || !group.members.some((m) => m.facts.includes(f)));
   if (typed.length > 0) {
     problems.push({
       at,

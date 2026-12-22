@@ -53,9 +53,11 @@ function linesOf(text: string): Line[] {
   });
 }
 
-/** The head line's parts: anchor, layout, section, hidden. */
+/** The head line's parts: anchor, number, layout, section, hidden, and the rest as written. */
 export function headOf(s: string): HeadNode {
   const parts = s.replace(/^#\s*/u, "").split(" · ");
+  const first = (parts[0] ?? "").replace(/^\{[a-z0-9]+\}\s*/u, "");
+  const number = /^slide (\d+)\s*$/u.exec(first)?.[1];
   const anchor = /^\{([a-z0-9]+)\}/u.exec(parts[0] ?? "")?.[1] ?? null;
   const quoted = (key: string): string | null => {
     const part = parts.find((x) => x.startsWith(`${key} `));
@@ -65,9 +67,14 @@ export function headOf(s: string): HeadNode {
   };
   return {
     anchor,
+    number: number === undefined ? null : Number(number),
     layout: quoted("layout"),
     section: quoted("section"),
     hidden: parts.some((x) => x.trim() === "hidden"),
+    others: parts
+      .slice(1)
+      .map((x) => x.trim())
+      .filter((x) => x !== "" && x !== "hidden" && !/^(?:layout|section) /u.test(x)),
   };
 }
 
@@ -345,6 +352,7 @@ export function parseSlide(
   const body = head?.anchor == null ? underBlocks(rest, places) : rest;
   const pieces: PieceNode[] = [];
   const strays: Stray[] = [];
+  const flags: FlagNode[] = [];
   const foreign: string[] = [];
   let notes: SlideDoc["notes"] = null;
   // The block just read when it is a piece's, which a table row written at the left edge under its rows joins.
@@ -363,8 +371,9 @@ export function parseSlide(
     }
     last = null;
     if (/^notes(?: \{[a-z0-9]+\})?:/u.test(l.s)) notes = notesOf(block, known);
-    // The slide's own ⚑ lines under its head say what a viewer sees; a save reads them as nothing.
-    else if (l.depth > 0 && l.s.startsWith("⚑") && pieces.length === 0 && notes === null) continue;
+    // The slide's own ⚑ lines under its head say what a viewer sees.
+    else if (l.depth > 0 && l.s.startsWith("⚑") && pieces.length === 0 && notes === null)
+      flags.push({ text: l.s, line: l.n, paragraph: null });
     else if (l.depth > 0)
       strays.push({ line: l.n, why: "it is indented with no line above it to belong to" });
     else {
@@ -388,5 +397,5 @@ export function parseSlide(
       }
     }
   }
-  return { head, pieces, notes, strays, foreign };
+  return { head, pieces, notes, flags, strays, foreign };
 }

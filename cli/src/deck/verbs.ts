@@ -229,7 +229,7 @@ async function saved(
   if (unsavedOf(p, base).length === 0)
     return once(0, `Nothing to save: no file of ${p.folder}/ differs from ${p.name}.`);
   const { mine, noted, refused, whole, copied: cells } = asRead(base, folderNow(p), only);
-  const diff = folderDiff(base, mine, refused, cells);
+  const diff = folderDiff(base, mine, refused, cells, only !== null);
   const holds = heldBy(diff.problems);
   // A new picture is made from an image file beside the deck.
   const ports = aoPorts(env, dirname(p.file), limit);

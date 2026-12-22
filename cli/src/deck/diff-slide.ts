@@ -12,6 +12,7 @@ import { misplaced } from "./misplaced.ts";
 import { boxesMade, holdsWhy, placeholderMade, shapeWhy } from "./placeholders.ts";
 import { formFill, isEmpty } from "./placeholder-form.ts";
 import { nameOf } from "./kinds.ts";
+import { labelWhys, layoutNow } from "./line-says.ts";
 import { shapeCopy } from "./shape-copy.ts";
 import { heldBack, waitingForNew } from "./replaces.ts";
 import { FIELD_WHY, typesNumber, wordsKept } from "./typed-field.ts";
@@ -334,8 +335,10 @@ export function slideChanges(
       own.some((q) => q.at.line === p.line || q.at.lines?.includes(p.line) === true) &&
       !blocks.some((x) => x.at.line === p.line),
   );
+  const to = layoutNow(c.layouts, base, now);
   const changes = [
     ...staying.flatMap(([b, n]) => {
+      problems.push(...labelWhys(c.file, b, n, to));
       if (!typesNumber(n, b)) return pieceChanges(c, b, n, problems);
       problems.push({ at: { file: c.file, line: n.line, lines: blockLines([n]) }, why: FIELD_WHY });
       return pieceChanges(c, b, wordsKept(n, b), problems);

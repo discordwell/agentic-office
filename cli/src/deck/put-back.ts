@@ -8,6 +8,7 @@
 import { PUT_BACK, type PieceNode } from "@agentic-office/service/ao/deck";
 import { change, type At, type Change, type Problem } from "./change.ts";
 import { TEXT_SIZE } from "./departs.ts";
+import { FLAG_WHY, flagWords } from "./line-says.ts";
 
 /** A ⚑ line that deleting puts its piece back: a departure a save made (backs.ts), or a shrink. */
 const isUndoable = (flag: string): boolean =>
@@ -21,6 +22,8 @@ interface Target {
   readonly anchor: string;
   readonly expect: string;
   readonly slide: string;
+  /** Every ⚑ line the folder showed, by its words. */
+  readonly flags: ReadonlySet<string>;
 }
 
 const sizeOf = (p: PieceNode): string | undefined =>
@@ -34,9 +37,7 @@ function tableSizeBack(base: PieceNode, flag: string): number | null {
 
 type Flag = PieceNode["flags"][number];
 
-/** A flag's words without the offer to put it back: a copied slide's lines may show one its layout offers. */
-const wordsOf = (f: Flag): string =>
-  f.text.endsWith(` ${PUT_BACK}`) ? f.text.slice(0, -PUT_BACK.length - 1) : f.text;
+const wordsOf = (f: Flag): string => flagWords(f.text);
 
 /**
  * The piece's ⚑ lines in `base` and `now` paired: under the same paragraph first, as three paragraphs may carry the same
@@ -69,10 +70,13 @@ function paired(
 
 /** The ⚑ lines of `base` that offer a put back and that `now` deleted, not with their paragraph. */
 function undoneOf(base: PieceNode, now: PieceNode): PieceNode["flags"] {
-  // A ⚑ line deleted with its paragraph, or moved off with it, asks for nothing.
+  const { deleted, written } = paired(base, now);
+  // A ⚑ line deleted with its paragraph, or moved off with it, asks for nothing; nor does one with other words typed
+  // in it, which is named as not read.
   const paras = new Set(now.paras.map((x) => x.anchor));
-  return paired(base, now).deleted.filter(
-    (f) => isUndoable(f.text) && (f.paragraph === null || paras.has(f.paragraph)),
+  const typed = new Set(written.map((f) => f.paragraph));
+  return deleted.filter(
+    (f) => isUndoable(f.text) && !typed.has(f.paragraph) && (f.paragraph === null || paras.has(f.paragraph)),
   );
 }
 
@@ -84,21 +88,21 @@ const OWN_SIZE = /^⚑ (\d+(?:\.\d+)?) pt; class /u;
  * nothing a save takes, with the line that does where it names a size, and stays as written. A ⚑ line a new line
  * typed above it left under another line still stands where a save wrote it, which the layout after the save shows
  * again: it puts nothing back and asks for nothing, so it is not named, and the save that wrote every line asked
- * of it is no save that left one unwritten. A ⚑ line left by its deleted paragraph goes with it, and one under the
- * piece's line or a paragraph another piece's line held came with the lines moved there: none of these is named.
+ * of it is no save that left one unwritten. A ⚑ line left by its deleted paragraph goes with it, and one the folder
+ * showed anywhere (`shown`) that is under the piece's line, or one under a paragraph another piece's line held, came
+ * with the lines moved there: none of these is named.
  */
-function unread(at: At, a: string, base: PieceNode, now: PieceNode): Problem[] {
+function unread(at: At, a: string, base: PieceNode, now: PieceNode, shown: ReadonlySet<string>): Problem[] {
   const own = new Set(base.paras.map((x) => x.anchor));
   return paired(base, now)
-    .written.filter((f) => f.paragraph !== null && own.has(f.paragraph))
+    .written.filter((f) => (f.paragraph === null ? !shown.has(wordsOf(f)) : own.has(f.paragraph)))
     .map((f) => {
       const pt = OWN_SIZE.exec(wordsOf(f))?.[1];
-      const instead =
-        pt === undefined ? "delete it" : `write \`text ${pt} pt\` on {${a}}'s line to set that size`;
-      return {
-        at: { file: at.file, line: f.line },
-        why: `a ⚑ line is what a save writes, and one written by hand is not read: ${instead}`,
-      };
+      const why =
+        pt === undefined
+          ? FLAG_WHY
+          : `a ⚑ line is what a save writes, and one written by hand is not read: write \`text ${pt} pt\` on {${a}}'s line to set that size`;
+      return { at: { file: at.file, line: f.line }, why };
     });
 }
 
@@ -117,7 +121,7 @@ export function putBacks(
   now: PieceNode,
   problems: Problem[],
 ): Change[] {
-  problems.push(...unread(at, t.anchor, base, now));
+  problems.push(...unread(at, t.anchor, base, now, t.flags));
   const undone = undoneOf(base, now);
   const a = t.anchor;
   const back = (f: (typeof undone)[number]): number | null =>

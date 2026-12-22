@@ -4,6 +4,7 @@
 // agent's where the agent changed them from the line the folder showed and the save did not, else the fresh line's.
 // The facts the folder only shows come from the fresh line, and so does a table's h, which a save refuses only where
 // its rows' text needs more. The only difference left is what the agent wrote that a save can write.
+import { kindOf, WRITTEN } from "./facts.ts";
 import { CENTRE } from "@agentic-office/service/ao/deck";
 
 interface Parts {
@@ -38,19 +39,6 @@ function partsOf(line: string): Parts | null {
   };
 }
 
-/** The facts a line may change (diff-piece.ts reads each), by what each sets; any other fact the folder only shows. */
-const EDITABLE: readonly (readonly [string, RegExp])[] = [
-  ["size", /^text \d/u],
-  ["widths", /^widths /u],
-  ["cell fills", /^cell fills /u],
-  ["cell text", /^cell text /u],
-  ["words", /^words [^\s,]+(?:, [^\s,]+)* on /u],
-  ["fill", /^fill \S+$/u],
-  ["header", /\bno header row marked\b/u],
-];
-export const NEAR: RegExp = /^words (?:drawn|over|under) /u;
-export const kindOf = (fact: string): string | null =>
-  NEAR.test(fact) ? null : (EDITABLE.find(([, re]) => re.test(fact))?.[0] ?? null);
 const factOf = (p: Parts, kind: string): string | undefined =>
   p.facts.find((f) => kindOf(f) === kind);
 
@@ -62,7 +50,7 @@ const pick = <T>(base: T, mine: T, fresh: T): T => (mine !== base && fresh === b
 
 function factsOf(base: Parts, mine: Parts, fresh: Parts): string[] {
   const picked = new Map(
-    EDITABLE.map(([kind]) => [
+    WRITTEN.map((kind) => [
       kind,
       pick(factOf(base, kind), factOf(mine, kind), factOf(fresh, kind)),
     ]),

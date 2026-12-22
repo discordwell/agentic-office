@@ -66,6 +66,11 @@ export interface Problem {
   readonly stays?: string;
   /** No fault: colours the line leaves out, `why` names them, that the piece keeps (diff-colours.ts). */
   readonly kept?: true;
+  /**
+   * Said only where the save asks nothing else: a fact ao works out, typed otherwise, as on each line of a file written
+   * again from an older layout (facts.ts).
+   */
+  readonly alone?: true;
 }
 
 /** Lines the save read otherwise than typed, which the receipt says. */
