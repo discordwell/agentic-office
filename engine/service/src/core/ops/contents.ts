@@ -19,7 +19,6 @@ import { paragraphStyleName } from "../styles/index.ts";
 import { child, children, type Named, type WDoc, type WPara } from "../wml/index.ts";
 import { elementRange, escapeText, spliceXml } from "../xml/index.ts";
 import { entryRuns, mark, opened, type EntryLook } from "./contents-runs.ts";
-import { movedTo } from "./refs.ts";
 import { found, ownBy, refuse, type Context, type Found } from "./targets.ts";
 import { firstRun, tabRunLooks } from "./usual.ts";
 import { markFor, partOf, type Writer } from "./writer.ts";
@@ -210,7 +209,7 @@ export function resolveContents(
   const fields: ContentsField[] = [];
   const unchecked = { held: 0, unnumbered: 0 };
   const all = tocFields(n, story.blocks, name);
-  const bookmarks = bookmarksByPara(n, movedTo(c.state));
+  const bookmarks = bookmarksByPara(n);
   for (const f of all) {
     const held = heldFor(op.held ?? [], f, all);
     if (f.unsupported !== null || held.off !== null) continue;

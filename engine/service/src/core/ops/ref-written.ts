@@ -1,0 +1,147 @@
+// A reference written as a tracked change: its result replaced, or the whole field where it is led to another bookmark,
+// since a change of its code alone is one that no reviewer sees or takes back.
+import { ownStamp, type TurnStamp } from "@agentic-office/types";
+import { removes } from "../revisions/read/shape.ts";
+import { deletedRun } from "../revisions/write/blocks.ts";
+import type { RevisionIds } from "../revisions/write/index.ts";
+import { closeRevision, newRun, openRevision, reopenTags, wAt, type W } from "../revisions/write/xml.ts";
+import { attr, child, children, type Named, type Piece } from "../wml/index.ts";
+import { elementRange, escapeText, tagName, TOKEN, type XmlSplice } from "../xml/index.ts";
+import { mark, opened } from "./contents-runs.ts";
+import { goes } from "./pointers.ts";
+
+export type Field = Extract<Piece, { k: "field" }>;
+
+/** The words these pieces show, a field's as its result. */
+export const shown = (pieces: readonly Piece[]): string =>
+  pieces
+    .map((p) =>
+      p.k === "text" && !removes(p.revs) ? p.text : p.k === "field" ? shown(p.result) : "",
+    )
+    .join("");
+
+/** The runs of a field's result: those that hold text after its separator and before its end. */
+function resultRuns(n: Named, f: Field): number[] {
+  if (f.end < 0) return [];
+  let sep = -1;
+  for (let i = f.at; i < f.end && sep < 0; i++)
+    if (n.name[i] === "w:fldChar" && attr(n, i, "w", "fldCharType") === "separate") sep = i;
+  const out: number[] = [];
+  for (let i = sep + 1; sep >= 0 && i < f.end; i++)
+    if (n.name[i] === "w:r" && n.t.kind[i] === TOKEN.start && child(n, i, "w:t") >= 0) out.push(i);
+  return out;
+}
+
+/** The elements around run `r` up to the pending addition it stands in, innermost first; none in no addition. */
+function addition(n: Named, r: number): number[] {
+  const chain: number[] = [];
+  for (let a = n.t.parent[r] ?? -1; a >= 0 && n.name[a] !== "w:p"; a = n.t.parent[a] ?? -1) {
+    chain.push(a);
+    if (n.name[a] === "w:ins" || n.name[a] === "w:moveTo") return chain;
+  }
+  return [];
+}
+
+const source = (n: Named, el: number): string => {
+  const r = elementRange(n.t, el);
+  return n.t.source.slice(r.from, r.to);
+};
+
+/** Whether the addition of these elements, innermost first, is of the kinds named and of the turn's own. */
+function ownOf(n: Named, around: readonly number[], stamp: TurnStamp, kinds: readonly string[]): boolean {
+  const outer = around.at(-1) ?? -1;
+  const by = (name: string): string | undefined => attr(n, outer, "w", name);
+  return kinds.includes(n.name[outer] ?? "") && ownStamp(stamp, by("author"), by("date"));
+}
+
+/** `runs` as an insertion, between the halves of the addition `around` where one holds the place: none holds another. */
+function inserted(
+  n: Named,
+  w: W,
+  around: readonly number[],
+  runs: string,
+  ids: RevisionIds,
+  stamp: TurnStamp,
+): string {
+  const shut = around.map((a) => `</${tagName(n.t, a)}>`).join("");
+  const ins = `${openRevision(w, "ins", ids, stamp)}${runs}${closeRevision(w, "ins")}`;
+  return `${shut}${ins}${reopenTags(n.t, around, () => ids.unrecorded())}`;
+}
+
+/** The look of a run, as markup. */
+function looksOf(n: Named, run: number): string {
+  const rPr = child(n, run, "w:rPr");
+  return rPr < 0 ? "" : source(n, rPr);
+}
+
+/**
+ * A field's result taken out and `text` put in, in the look of the result's first run. In an insertion of the turn's
+ * own the text takes the result's place; in another addition it goes between the halves of it, since none holds one.
+ */
+export function resultSplices(
+  n: Named,
+  f: Field,
+  text: string,
+  ids: RevisionIds,
+  stamp: TurnStamp,
+): XmlSplice[] {
+  const runs = resultRuns(n, f);
+  const last = runs.at(-1);
+  if (last === undefined) return [];
+  const w = wAt(n.t, last);
+  const now = newRun(w, looksOf(n, runs[0] ?? last), text);
+  const around = addition(n, last);
+  if (ownOf(n, around, stamp, ["w:ins"]))
+    return runs.map((r) => ({ ...elementRange(n.t, r), text: r === last ? now : "" }));
+  const put = inserted(n, w, around, now, ids, stamp);
+  return runs.map((r) => ({
+    ...elementRange(n.t, r),
+    text: `${deletedRun(n, r, ids, stamp)}${r === last ? put : ""}`,
+  }));
+}
+
+/** The runs of a field from its begin mark to its end, those a pending change takes away left out. */
+function runsOf(n: Named, f: Field): number[] {
+  const out: number[] = [];
+  for (let i = f.at; i <= f.end; i++)
+    if (n.name[i] === "w:r" && n.t.kind[i] === TOKEN.start && !goes(n, i)) out.push(i);
+  return out;
+}
+
+/** The splices that give the field `f` the code `code` where it stands. */
+function recoded(n: Named, f: Field, code: string): XmlSplice[] {
+  const texts = runsOf(n, f).flatMap((r) => children(n, r).filter((c) => n.name[c] === "w:instrText"));
+  return texts.map((c, k) => {
+    const w = wAt(n.t, c);
+    const text = `<${w.el("instrText")} xml:space="preserve">${escapeText(code)}</${w.el("instrText")}>`;
+    return { ...elementRange(n.t, c), text: k === 0 ? text : "" };
+  });
+}
+
+/**
+ * The field `f` with the code `code`, and `text` for its result where that is not null: the old field struck and the
+ * new one after it. In an addition of the turn's own the field that stands there takes the code.
+ */
+export function fieldSplices(
+  n: Named,
+  f: Field,
+  code: string,
+  text: string | null,
+  ids: RevisionIds,
+  stamp: TurnStamp,
+): XmlSplice[] {
+  const own = (run: number): boolean =>
+    ownOf(n, addition(n, run), stamp, ["w:ins", "w:moveTo"]);
+  if (own(f.at) && own(f.end))
+    return [...recoded(n, f, code), ...(text === null ? [] : resultSplices(n, f, text, ids, stamp))];
+  const w = wAt(n.t, f.end);
+  const live = resultRuns(n, f);
+  const look = looksOf(n, live[0] ?? f.at);
+  const result = text === null ? live.map((r) => source(n, r)).join("") : newRun(w, look, text);
+  const field = `${opened(w, code)}${result}${mark(w, "end")}`;
+  const put = inserted(n, w, addition(n, f.end), field, ids, stamp);
+  return runsOf(n, f).map((r) => ({
+    ...elementRange(n.t, r),
+    text: `${own(r) ? "" : deletedRun(n, r, ids, stamp)}${r === f.end ? put : ""}`,
+  }));
+}

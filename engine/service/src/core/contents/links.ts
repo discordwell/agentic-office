@@ -25,16 +25,12 @@ export function paraAt(n: Named, i: number): number {
   return p;
 }
 
-/** Each heading's bookmarks, by its paragraph; `moved`: where a paragraph a pending move took away stands now. */
-export function bookmarksByPara(
-  n: Named,
-  moved: ReadonlyMap<number, number>,
-): ReadonlyMap<number, readonly string[]> {
+/** Each heading's bookmarks, by its paragraph. */
+export function bookmarksByPara(n: Named): ReadonlyMap<number, readonly string[]> {
   const out = new Map<number, string[]>();
   for (let i = 0; i < n.t.count; i++) {
     if (n.name[i] !== "w:bookmarkStart") continue;
-    const at = paraAt(n, i);
-    const p = moved.get(at) ?? at;
+    const p = paraAt(n, i);
     out.set(p, [...(out.get(p) ?? []), attr(n, i, "w", "name") ?? ""]);
   }
   return out;

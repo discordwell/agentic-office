@@ -48,6 +48,7 @@ import { bookmarkNames, formFacts, slotsInUse, type FormFacts } from "../../../c
 import type { AuthorChanges } from "@agentic-office/contracts/view";
 import { styleMarksOf } from "../../../core/marks/index.ts";
 import { fieldCopies } from "../../../core/ops/field-copy.ts";
+import { heldPlaces } from "../../../core/ops/pointers.ts";
 import { everyChange, type ShownStory } from "./changes.ts";
 import { equationShapes } from "./equations.ts";
 import type { SharedSpace } from "./look-words.ts";
@@ -134,8 +135,9 @@ export interface FolderSource {
   readonly protection?: Protection | null;
   /** The names of the body's bookmarks (core/constructs/bookmarks.ts), which a link may lead to. */
   readonly bookmarks?: readonly string[];
-  /** The paragraphs that hold an end of a bookmark. */
+  /** The paragraphs that hold an end of a bookmark, and those of a place a tracked move would lose (core pointers.ts). */
   readonly bookmarked?: ReadonlySet<AnchorId>;
+  readonly held?: ReadonlySet<AnchorId>;
   /** The paragraph each floating object stands in, by the object's anchor, where it shows words. */
   readonly standsOn?: ReadonlyMap<AnchorId, AnchorId>;
   /** The page count the file keeps (core opc/properties.ts storedPages); absent where it keeps none. */
@@ -183,6 +185,8 @@ export function folderSource(
   const rowKeeps = new Set<AnchorId>();
   const captions: AnchorId[] = [];
   const bookmarked = new Set<AnchorId>();
+  const held = new Set<AnchorId>();
+  const places = heldPlaces(view.wdoc);
   const standsOn = new Map<AnchorId, AnchorId>();
   const faces = new Map<AnchorId, RunLook>();
   const markFaces = new Map<AnchorId, MarkFace>();
@@ -251,6 +255,7 @@ export function folderSource(
         });
       if (!("text" in b) || source?.k !== "p") return;
       if (named !== undefined && holdsBookmark(named, source.para.at)) bookmarked.add(b.anchor);
+      if (scope === "body" && places.has(source.para.at)) held.add(b.anchor);
       const shapes = named === undefined ? [] : equationShapes(named, source.para);
       if (shapes.length > 0) equations.set(b.anchor, shapes);
       const id = source.para.styleId ?? sheet.defaultParagraph;
@@ -342,7 +347,7 @@ export function folderSource(
     ...(sections === undefined ? {} : { sections }),
     ...(pageCount === null ? {} : { pageCount }),
     ...(bookmarks.length === 0 ? {} : { bookmarks }),
-    ...(bookmarked.size === 0 ? {} : { bookmarked }),
+    ...(bookmarked.size === 0 ? {} : { bookmarked, held }),
     ...(standsOn.size === 0 ? {} : { standsOn }),
   };
 }

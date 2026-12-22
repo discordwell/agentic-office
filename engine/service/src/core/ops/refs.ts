@@ -2,9 +2,8 @@
 // or a bookmark's words, as they read before the write, shows the new ones (ref-shown.ts), written as a tracked
 // replacement of its result (Word tracks a field update too), in every story. The fields whose result needs a layout
 // or a rebuild, a table of contents and page numbers, are counted, not refreshed.
-import type { DocState, OpEffect, ReceiptNote } from "@agentic-office/contracts";
+import type { ApplyContext, DocState, OpEffect, ReceiptNote } from "@agentic-office/contracts";
 import {
-  ownStamp,
   type AnchorId,
   type OpId,
   type PartName,
@@ -15,10 +14,7 @@ import { bindAnchors } from "../anchors/bind.ts";
 import { replaceParts } from "../opc/index.ts";
 import type { ViewBlock } from "../projection/model.ts";
 import { viewOf } from "../projection/view.ts";
-import { removes } from "../revisions/read/shape.ts";
-import { deletedRun } from "../revisions/write/blocks.ts";
 import { idFloor, RevisionIds } from "../revisions/write/index.ts";
-import { closeRevision, newRun, openRevision, reopenTags, wAt } from "../revisions/write/xml.ts";
 import { revisionsOf } from "../revisions/registry/index.ts";
 import {
   attr,
@@ -29,12 +25,13 @@ import {
   type WBlock,
   type WPara,
 } from "../wml/index.ts";
-import { elementRange, spliceXml, tagName, TOKEN, type XmlSplice } from "../xml/index.ts";
+import { spliceXml, type XmlSplice } from "../xml/index.ts";
 import { textBetween } from "../contents/fields.ts";
 import { paraAt } from "../contents/links.ts";
+import { markCopies, NO_COPIES } from "./moved-marks.ts";
+import { pointersIn } from "./pointers.ts";
 import { shownNow, type Target } from "./ref-shown.ts";
-
-type Field = Extract<Piece, { k: "field" }>;
+import { fieldSplices, resultSplices, shown, type Field } from "./ref-written.ts";
 
 /** Where a paragraph that a pending move took away stands now, by its element: its half in its new place. */
 export function movedTo(state: DocState): Map<number, number> {
@@ -115,25 +112,6 @@ function* fieldsIn(pieces: readonly Piece[]): Generator<Field> {
   }
 }
 
-const shown = (pieces: readonly Piece[]): string =>
-  pieces
-    .map((p) =>
-      p.k === "text" && !removes(p.revs) ? p.text : p.k === "field" ? shown(p.result) : "",
-    )
-    .join("");
-
-/** The runs of a field's result: those that hold text after its separator and before its end. */
-function resultRuns(n: Named, f: Field): number[] {
-  if (f.end < 0) return [];
-  let sep = -1;
-  for (let i = f.at; i < f.end && sep < 0; i++)
-    if (n.name[i] === "w:fldChar" && attr(n, i, "w", "fldCharType") === "separate") sep = i;
-  const out: number[] = [];
-  for (let i = sep + 1; sep >= 0 && i < f.end; i++)
-    if (n.name[i] === "w:r" && n.t.kind[i] === TOKEN.start && child(n, i, "w:t") >= 0) out.push(i);
-  return out;
-}
-
 interface RefsDone {
   /** What the view blocks whose REF fields now show new numbers were read from. */
   readonly sources: ReadonlySet<ViewBlock["source"]>;
@@ -167,11 +145,10 @@ export function withRefs(
   draft: DocState,
   w: Written,
   first: OpId,
-  stamp: TurnStamp,
-  floor?: number,
+  ctx: Pick<ApplyContext, "mode" | "stamp" | "floor">,
 ): (Written & { readonly state: DocState; readonly notes: ReceiptNote[] }) | null {
-  const ids = new RevisionIds(idFloor(draft.doc, floor));
-  const r = refreshRefs(base, draft, ids, stamp);
+  const ids = new RevisionIds(idFloor(draft.doc, ctx.floor));
+  const r = refreshRefs(base, draft, ids, ctx);
   const notes: ReceiptNote[] = r.left.length === 0 ? [] : [{ note: "fields_left", fields: r.left }];
   if (r.splices.size === 0) return { ...w, state: draft, notes };
   const source = (part: PartName): string =>
@@ -180,7 +157,7 @@ export function withRefs(
     draft.doc,
     [...r.splices].map(([part, splices]) => ({
       part,
-      text: spliceXml(source(part), [...splices].sort((a, b) => a.from - b.from)),
+      text: spliceXml(source(part), [...splices].sort((a, b) => a.from - b.from || a.to - b.to)),
     })),
   );
   if (!done.ok) return null;
@@ -232,49 +209,40 @@ function parasIn(source: ViewBlock["source"]): readonly WPara[] {
   return source.k === "sdt" ? inside(source.sdt.blocks) : [];
 }
 
-/** The elements around run `r` up to the pending addition it stands in, innermost first; none in no addition. */
-function addition(n: Named, r: number): number[] {
-  const chain: number[] = [];
-  for (let a = n.t.parent[r] ?? -1; a >= 0 && n.name[a] !== "w:p"; a = n.t.parent[a] ?? -1) {
-    chain.push(a);
-    if (n.name[a] === "w:ins" || n.name[a] === "w:moveTo") return chain;
-  }
-  return [];
+/** What a write changed for the references: what each bookmark stood for and stands for, and its copy's name. */
+interface Changes {
+  readonly was: ReadonlyMap<string, Target>;
+  readonly now: ReadonlyMap<string, Target>;
+  readonly copies: ReadonlyMap<string, string>;
+  /** The paragraphs a pending move put where they stand. */
+  readonly movedHere: ReadonlySet<number>;
+  readonly ids: RevisionIds;
+  readonly stamp: TurnStamp;
 }
 
 /**
- * A field's result taken out and `text` put in, in the look of the result's first run. In an insertion of the turn's
- * own the text takes the result's place; in another addition it goes between the halves of it, since none holds one.
+ * The splices that make the field `f` of paragraph `p` show what its bookmark stands for now, and lead to the
+ * bookmark's copy where it has one and the field is a reference a save writes anew; "left" where what it shows cannot
+ * be worked out.
  */
-function resultSplices(
+function refreshed(
+  c: Changes,
   n: Named,
   f: Field,
-  text: string,
-  ids: RevisionIds,
-  stamp: TurnStamp,
-): XmlSplice[] {
-  const runs = resultRuns(n, f);
-  const last = runs.at(-1);
-  if (last === undefined) return [];
-  const w = wAt(n.t, last);
-  const rPr = child(n, runs[0] ?? last, "w:rPr");
-  const range = rPr < 0 ? null : elementRange(n.t, rPr);
-  const props = range === null ? "" : n.t.source.slice(range.from, range.to);
-  const around = addition(n, last);
-  const outer = around.at(-1) ?? -1;
-  const by = (name: string): string | undefined => attr(n, outer, "w", name);
-  if (n.name[outer] === "w:ins" && ownStamp(stamp, by("author"), by("date")))
-    return runs.map((r) => ({
-      ...elementRange(n.t, r),
-      text: r === last ? newRun(w, props, text) : "",
-    }));
-  const shut = around.map((a) => `</${tagName(n.t, a)}>`).join("");
-  const ins = `${openRevision(w, "ins", ids, stamp)}${newRun(w, props, text)}${closeRevision(w, "ins")}`;
-  const put = `${shut}${ins}${reopenTags(n.t, around, () => ids.unrecorded())}`;
-  return runs.map((r) => ({
-    ...elementRange(n.t, r),
-    text: `${deletedRun(n, r, ids, stamp)}${r === last ? put : ""}`,
-  }));
+  p: WPara,
+  references: ReadonlySet<number>,
+): { readonly splices: readonly XmlSplice[]; readonly left: boolean } {
+  const name = (f.instr.trim().split(/\s+/u)[1] ?? "").replace(/^"|"$/gu, "");
+  const [a, b] = [c.was.get(name), c.now.get(name)];
+  const place = { at: p.at, moved: c.movedHere.has(p.at) };
+  const next =
+    a === undefined || b === undefined ? null : shownNow(f.instr, shown(f.result), a, b, place);
+  const left = next === "left";
+  const text = next === null || next === "left" ? null : next.text;
+  const copy = references.has(f.at) ? c.copies.get(name) : undefined;
+  if (copy !== undefined)
+    return { splices: fieldSplices(n, f, ` ${f.instr.replace(name, copy)} `, text, c.ids, c.stamp), left };
+  return { splices: text === null ? [] : resultSplices(n, f, text, c.ids, c.stamp), left };
 }
 
 /** The REF fields of every story that show what the write changed, each written as Word would show it now. */
@@ -282,22 +250,27 @@ function refreshRefs(
   base: DocState,
   draft: DocState,
   ids: RevisionIds,
-  stamp: TurnStamp,
+  ctx: Pick<ApplyContext, "mode" | "stamp">,
 ): RefsDone {
+  const { stamp } = ctx;
+  const view = viewOf(draft.doc);
   const was = targets(base);
   const now = targets(draft);
+  const made = ctx.mode === "tracked" ? markCopies(draft, view.wdoc, ids, stamp) : NO_COPIES;
+  const movedHere = new Set(movedTo(draft).values());
+  const changes = { was, now, copies: made.names, movedHere, ids, stamp };
   const own = (t: Target | undefined): string | undefined => t?.numbers.at(-1);
   const renumbered = [...was].some(
     ([name, t]) => own(t) !== undefined && own(now.get(name)) !== own(t),
   );
-  const view = viewOf(draft.doc);
-  const movedHere = new Set(movedTo(draft).values());
   const sources = new Set<ViewBlock["source"]>();
-  const splices = new Map<PartName, XmlSplice[]>();
+  const splices = new Map<PartName, XmlSplice[]>(made.part === null ? [] : [[made.part, [...made.splices]]]);
   const left = new Set<string>();
   view.stories.forEach((story, k) => {
     const n = view.wdoc.stories[k]?.named;
     if (n === undefined) return;
+    const led = made.names.size === 0 ? [] : pointersIn(n);
+    const references = new Set(led.flatMap((p) => (p.k === "reference" ? [p.at] : [])));
     for (const { source } of story.blocks)
       for (const p of parasIn(source))
         for (const f of fieldsIn(p.pieces)) {
@@ -305,16 +278,10 @@ function refreshRefs(
           const body = story.scope === "body" && source.k === "p";
           if (renumbered && body && (kind === "TOC" || kind === "PAGEREF"))
             left.add(kind === "TOC" ? "the table of contents" : "page numbers");
-          const name = f.instr.trim().split(/\s+/u)[1] ?? "";
-          const [a, b] = [was.get(name), now.get(name)];
-          if (kind !== "REF" || a === undefined || b === undefined) continue;
-          const place = { at: p.at, moved: movedHere.has(p.at) };
-          const next = shownNow(f.instr, shown(f.result), a, b, place);
-          if (next === "left") left.add(`the reference "${shown(f.result).trim()}"`);
-          if (next === null || next === "left") continue;
-          const made = resultSplices(n, f, next.text, ids, stamp);
-          if (made.length === 0) continue;
-          splices.set(story.part, [...(splices.get(story.part) ?? []), ...made]);
+          const done = refreshed(changes, n, f, p, references);
+          if (done.left) left.add(`the reference "${shown(f.result).trim()}"`);
+          if (done.splices.length === 0) continue;
+          splices.set(story.part, [...(splices.get(story.part) ?? []), ...done.splices]);
           sources.add(source);
         }
   });

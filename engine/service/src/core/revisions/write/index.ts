@@ -14,7 +14,7 @@ export { heldSplices } from "./held.ts";
 export { paragraphSplices, type ParagraphEdit } from "./paragraph.ts";
 export { acceptRevisions, decideRevisions, rejectRevisions, type Decided } from "./review.ts";
 export { moveAsCut } from "./cut-moves.ts";
-export { afterMoved, movedAway, movesMarked, movesWhole } from "./moves.ts";
+export { afterMoved, copiedMarks, movedAway, movesMarked, movesWhole, type MoveHalf } from "./moves.ts";
 export {
   formattedRunProps,
   NOT_COPIED_LOOK,

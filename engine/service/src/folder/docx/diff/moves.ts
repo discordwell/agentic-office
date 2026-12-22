@@ -40,13 +40,15 @@ function unmovable(
 }
 
 /**
- * Whether a move of this line would lose a bookmark the document refers to. One made directly takes the paragraph's
- * bookmarks along, but where the paragraph is written anew (goesWhole) or holds a pending change of its words.
+ * Whether a move of this line would lose a bookmark the document refers to. A move takes the paragraph's bookmarks
+ * along, but where the paragraph is written anew (goesWhole) or holds a pending change of its words; a tracked one
+ * leads what refers to them to the new place, but where something no save leads elsewhere does (`held`).
  */
 function losesBookmark(view: BaseView, e: Entry, b: BaseEntry): boolean {
   if (view.moveSafe || view.base.bookmarked?.has(b.anchor) !== true) return false;
   const pending = "text" in b.block && b.block.pending.some((p) => p.kind !== "format");
-  return view.tracked === true || pending || !goesWhole(b, e.line, e.kind);
+  const held = view.tracked === true && view.base.held?.has(b.anchor) === true;
+  return held || pending || !goesWhole(b, e.line, e.kind);
 }
 
 /** Why a moved line cannot be rebuilt here, or null when it can. */

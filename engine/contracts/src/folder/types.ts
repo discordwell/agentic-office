@@ -126,6 +126,8 @@ export interface FolderBase {
   readonly bookmarks?: readonly string[];
   /** The paragraphs that hold an end of a bookmark. */
   readonly bookmarked?: ReadonlySet<AnchorId>;
+  /** Those of them that would lose a place the document leads to as a tracked change moves them. */
+  readonly held?: ReadonlySet<AnchorId>;
   /** The paragraph each floating object stands in, by the object's anchor, where it shows words: its line is above. */
   readonly standsOn?: ReadonlyMap<AnchorId, AnchorId>;
   /** The page count the file keeps (docProps/app.xml), a new NUMPAGES field's stored result where none is typed. */

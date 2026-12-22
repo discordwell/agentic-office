@@ -215,17 +215,47 @@ export function carriedWith(n: Named, from: MoveHalf, to: MoveHalf): Carried {
   const [had, has] = [halfOf(n, from.p, from.halves), halfOf(n, to.p, to.halves)];
   if (had.others || had.words !== has.words || had.marks.length === 0) return NOTHING;
   const commented = has.marks.some((m) => m.key.startsWith("w:comment|"));
-  // What stands at one place goes in as one splice, in its order.
+  const goes = whole(n, had).filter((m) => !(commented && m.key.startsWith("w:comment|")));
+  const splices = putAt(n, has, goes, (el) => source(n, el));
+  return splices === null ? NOTHING : { splices, gone: new Set(goes.map((m) => m.el)) };
+}
+
+/**
+ * Copies of the bookmarks whole in a paragraph a pending move took away, `from`, on the words in its new place, `to`:
+ * each at the words it stands at, or around all of them where the new place's words were changed. `made`: a copy's
+ * ends, by the bookmark's; "" for none.
+ */
+export function copiedMarks(
+  n: Named,
+  from: MoveHalf,
+  to: MoveHalf,
+  made: (el: number) => string,
+): readonly XmlSplice[] {
+  const [had, has] = [halfOf(n, from.p, from.halves), halfOf(n, to.p, to.halves)];
+  const same = !had.others && had.words === has.words;
+  const marks = whole(n, had)
+    .filter((m) => m.key.startsWith("w:bookmark|"))
+    .map((m) => {
+      const start = n.name[m.el] === "w:bookmarkStart";
+      return same ? m : { ...m, at: start ? 0 : has.words.length };
+    });
+  return putAt(n, has, marks, made) ?? [];
+}
+
+/** These marks at their words in the half `has`, those of one place in one splice, in their order; null for no such place. */
+function putAt(
+  n: Named,
+  has: Half,
+  marks: readonly Mark[],
+  made: (el: number) => string,
+): XmlSplice[] | null {
   const put = new Map<number, string>();
-  const gone = new Set<number>();
-  for (const m of whole(n, had)) {
-    if (commented && m.key.startsWith("w:comment|")) continue;
+  for (const m of marks) {
     const at = placeOf(n, has, m.at, n.name[n.t.parent[m.el] ?? -1] === LINK);
-    if (at === null) return NOTHING;
-    put.set(at, `${put.get(at) ?? ""}${source(n, m.el)}`);
-    gone.add(m.el);
+    if (at === null) return null;
+    put.set(at, `${put.get(at) ?? ""}${made(m.el)}`);
   }
-  return { splices: [...put].map(([at, text]) => ({ from: at, to: at, text })), gone };
+  return [...put].map(([at, text]) => ({ from: at, to: at, text }));
 }
 
 /**

@@ -343,7 +343,7 @@ function written(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): N
   }
   const drafted: DocState = { doc: first.doc, anchors };
   if (!binds(drafted)) return refused(fault("the written draft and its anchors differ"), null);
-  const refs = withRefs(base, drafted, first, ops[0]?.id ?? ctx.firstOp, ctx.stamp, ctx.floor);
+  const refs = withRefs(base, drafted, first, ops[0]?.id ?? ctx.firstOp, ctx);
   if (refs === null) return refused(fault("the cross-references' part no longer reads"), null);
   const tracked = refs.state;
   const written = { ...first, effect: refs.effect, perOp: refs.perOp };
