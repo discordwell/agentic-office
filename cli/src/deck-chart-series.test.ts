@@ -162,6 +162,21 @@ describe("series taken out, put in and renamed", () => {
       expect(cats().slice(0, 2)).toEqual([marl, silt]);
       expect(rows(file)).toEqual(["Marl Silt Loam", "May 3 2 5", "June 2 5 5", "July 8 6 5"]);
     });
+
+    it.each<[string, (xml: string) => string, string]>([
+      ["two have one name", (xml) => xml.replace("<c:v>Silt</c:v>", "<c:v>Peat</c:v>"), "Peat"],
+      ["none has a name", (xml) => xml.replace(/<c:tx>.*?<\/c:tx>/gsu, ""), "-"],
+    ])("write a changed value into its own series alone, and take out the one deleted, where %s", async (_, odd, name) => {
+      const file = written("Bog alike.pptx", withChartXml(new Uint8Array(readFileSync(await charted())), odd));
+      const [peat, silt, marl] = [PEATS, SILTS, MARLS].map((s, i) => (name === "-" || i === 1 ? s.replace(/^\w+/u, name) : s));
+      await ao("open", file);
+      await saved(file, ([p = "", ...rest]) => [p.replace("4 · 7 · 9", "4 · 7 · 8"), ...rest]);
+      expect(sers(file)).toEqual([peat?.replace("4 7 9", "4 7 8"), silt, marl]);
+      expect(rows(file).slice(1)).toEqual(["May 4 2 3", "June 7 5 1", "July 8 6 8"]);
+      await saved(file, (l) => l.slice(1));
+      expect(sers(file)).toEqual([silt, marl]);
+      expect(rows(file).slice(1)).toEqual(["May 2 3", "June 5 1", "July 6 8"]);
+    });
   });
 });
 

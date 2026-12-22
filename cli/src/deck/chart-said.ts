@@ -38,8 +38,8 @@ function categoriesSaid(was: readonly string[], now: readonly string[]): string 
 /** A long series' changed points, by the categories both charts have; null where most of them changed. */
 function changesSaid(base: ChartNode, now: ChartNode, name: string, typed: readonly string[]): string | null {
   const [cats, had] = [now.categories?.list ?? [], base.categories?.list ?? []];
-  const was = base.series.find((s) => plainOf(s.name) === name);
-  if (was === undefined || cats.length <= CHART_POINTS || had.length <= CHART_POINTS) return null;
+  const [was, twin] = base.series.filter((s) => plainOf(s.name) === name);
+  if (was === undefined || twin !== undefined || cats.length <= CHART_POINTS || had.length <= CHART_POINTS) return null;
   const same = cats.length === had.length && cats.every((c, i) => c === had[i]);
   const once = new Set(cats).size === cats.length && new Set(had).size === had.length;
   if (!same && !once) return null;

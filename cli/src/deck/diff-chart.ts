@@ -9,9 +9,10 @@ import {
   oneLine,
   plainOf,
   type ChartNode,
+  type SeriesNode,
 } from "@agentic-office/service/ao/deck";
 import { hundredths, isPercent, keptIn, numbersOf } from "./chart-points.ts";
-import { ledOn, looksSaid, seriesMoved, seriesPairs } from "./chart-series.ts";
+import { ledOn, looksSaid, namesAlike, seriesMoved, seriesPairs } from "./chart-series.ts";
 import { beforeAfter, change, q, type At, type Change, type Problem } from "./change.ts";
 import { titleWordsOf } from "./diff-chart-dress.ts";
 import { pointsSaid } from "./chart-said.ts";
@@ -220,13 +221,16 @@ function seriesOps(
   const catsChanged = catsWhole(base, now);
   const pairs = seriesPairs(base, now);
   const inPlace = ledOn(base, now);
+  // Where names do not tell its series apart, each is named by its place, and a new name goes with its values.
+  const byPlace = !inPlace && namesAlike(base, now);
+  const placeOf = (b: SeriesNode | undefined): number => (b === undefined ? -1 : base.series.indexOf(b));
   const sent: { name: string; values: (number | null)[]; kept?: (number | null)[]; keptOf?: number; format?: string; typed: readonly string[] }[] = [];
   const format = formatAsk(c, base, now, problems);
   // Values are read in the code they will be drawn in: the one this save sets, else the chart's own.
   const code = format ?? (base.numberFormat === null ? null : formatsOf(base.numberFormat.text).own);
   now.series.forEach((s, i) => {
     const b = pairs[i];
-    if (b !== undefined && b.name !== s.name && !inPlace)
+    if (b !== undefined && b.name !== s.name && !inPlace && !byPlace)
       out.push(
         wordEdit(
           c,
@@ -238,7 +242,7 @@ function seriesOps(
         ),
       );
     const changed =
-      b === undefined || inPlace || catsChanged || b.values.join("\u0000") !== s.values.join("\u0000");
+      b === undefined || inPlace || catsChanged || b.values.join("\u0000") !== s.values.join("\u0000") || (byPlace && b.name !== s.name);
     if (!changed) return;
     if (s.cut || b?.cut === true) {
       problems.push({
@@ -263,7 +267,7 @@ function seriesOps(
         name: plainOf(s.name),
         values: n.values,
         ...(kept.some((k) => k !== null) ? { kept } : {}),
-        ...(inPlace && held !== undefined ? { keptOf: base.series.indexOf(held) } : {}),
+        ...((inPlace || byPlace) && held !== undefined ? { keptOf: placeOf(held) } : {}),
         ...(own === null ? {} : { format: own }),
         typed: s.values,
       });
@@ -273,7 +277,8 @@ function seriesOps(
   const remove = base.series.filter((b) => !pairs.includes(b)).map((b) => plainOf(b.name));
   // A new series whose line is refused stands nowhere in the order.
   const drawn = now.series.filter((s, i) => pairs[i] !== undefined || sent.some((x) => x.name === plainOf(s.name)));
-  const moved = seriesMoved(base, drawn.map((s) => pairs[now.series.indexOf(s)]));
+  const stand = drawn.map((s) => pairs[now.series.indexOf(s)]);
+  const moved = seriesMoved(base, stand);
   const order = moved ? drawn.map((s) => plainOf(s.name)) : [];
   const data = sent.length > 0 || remove.length > 0 || order.length > 0;
   if (!data && format === null) return;
@@ -297,10 +302,11 @@ function seriesOps(
         chart: c.chart,
         expect: c.expect,
         series: sent.map(({ typed: _, ...x }) => x),
-        remove,
+        remove: byPlace ? [] : remove,
         ...(inPlace ? { inPlace } : {}),
         colours: "series",
-        ...(order.length === 0 ? {} : { order }),
+        ...(byPlace && data ? { after: stand.map((b, i) => (b === undefined ? plainOf(drawn[i]?.name ?? "") : placeOf(b))) } : {}),
+        ...(order.length === 0 || byPlace ? {} : { order }),
         ...categories,
         ...(format === null ? {} : { numberFormat: format }),
       },

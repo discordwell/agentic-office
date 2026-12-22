@@ -4,13 +4,12 @@
 // reloads is refused; one with no workbook, or a linked one it does not reload, is edited in its caches, which is
 // all a viewer reads. Series given in place each keep their look under another name, as a chart led on by a month does. A first value below zero moves the categories' names to the low end, as a new chart's are. A numberFormat sets the caches', the value axis's and the format of the labels that draw values.
 import type { ChartKeptWhy, RefusalReason } from "@agentic-office/contracts";
-import type { DeckChartOp, DeckChartSeriesAgain, DeckChartSeriesIn, OpId, PartName } from "@agentic-office/types";
+import type { OpId, PartName } from "@agentic-office/types";
 import {
   axisFormatSplice,
   blockCells,
   blockOf,
   categoryAxis,
-  categoryPoints,
   chartSource,
   dataSplices,
   onFirst,
@@ -25,9 +24,9 @@ import {
   type DataOut,
   type Refs,
 } from "../charts/index.ts";
-import { generalText } from "../sml/index.ts";
 import { groundOf } from "./chart-ink.ts";
 import { drawable } from "./chart-look.ts";
+import { countOf, invalid, tableAfter, type DataOp, type Table } from "./chart-table.ts";
 import { chartClash, chartOf, chartUnit } from "./chart-words.ts";
 import { mismatch, pieceExpectOk, pieceLabels } from "./expect.ts";
 import { wrongUnit } from "./target.ts";
@@ -35,13 +34,6 @@ import { unitAt } from "./units.ts";
 import type { DeckWork } from "./work.ts";
 import type { XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
-
-type DataOp = Extract<DeckChartOp, { op: "chart_data" }>;
-type Table = {
-  /** null: those the chart has, which the op does not give. */
-  readonly categories: readonly number[] | readonly string[] | null;
-  readonly series: readonly (DeckChartSeriesIn & { readonly from: number | null })[];
-};
 
 /** The plots whose data deck.chart writes: one series of points per category. */
 const DATA_PLOTS = new Set([
@@ -64,127 +56,6 @@ const kept = (anchor: DataOp["anchor"], why: ChartKeptWhy, detail: string): Refu
   why,
   detail,
 });
-const invalid = (path: string, problem: string, expected: string): RefusalReason => ({
-  code: "invalid_input",
-  issues: [{ path, problem, expected, didYouMean: null }],
-});
-
-const nameOf = (r: ChartRead, i: number): string => r.series[i]?.name?.text ?? `series ${i + 1}`;
-const pointText = (v: string | number | null): string =>
-  v === null ? "" : typeof v === "number" ? generalText(v) : v;
-
-/** How many points the table draws: one for each category given, else those of its longest series. */
-const countOf = (t: Table): number => t.series.reduce((n, s) => Math.max(n, s.values.length), t.categories?.length ?? 0);
-
-/** The table with an empty point for each that a series has fewer than the longest. */
-function levelled(t: Table): Table {
-  const n = countOf(t);
-  return { ...t, series: t.series.map((s) => ({ ...s, values: Array.from({ length: n }, (_, k) => s.values[k] ?? null) })) };
-}
-
-/** The table with its series in the order the op names them, or the refusal where that is not each of them once. */
-function ordered(table: Table, order: readonly string[], at: string): Table | RefusalReason {
-  const left = [...table.series];
-  const series = order.flatMap((n) => {
-    const i = left.findIndex((s) => s.name === n);
-    return i < 0 ? [] : left.splice(i, 1);
-  });
-  return series.length === order.length && left.length === 0
-    ? { ...table, series }
-    : invalid(
-        `${at}.order`,
-        `it names "${order.join('", "')}"`,
-        `each series once: "${table.series.map((s) => s.name).join('", "')}"`,
-      );
-}
-
-/** A series' values as the op gives them, a kept point the number the chart holds it at in `keptOf`, else in `own`. */
-function valuesOf(read: ChartRead, s: DeckChartSeriesAgain, own: number): (number | null)[] {
-  const held = read.series[s.keptOf ?? own]?.values.points ?? [];
-  return s.values.map((v, k) => {
-    const point = s.kept?.[k] ?? null;
-    const n = point === null ? null : held[point];
-    return typeof n === "number" ? n : v;
-  });
-}
-
-/** The chart's own series at their places, each under the name the op gives it, or the refusal where some are not named. */
-function inPlaces(op: DataOp, read: ChartRead, categories: Table["categories"], at: string): Table | RefusalReason {
-  const names = read.series.map((_, i) => nameOf(read, i));
-  return op.series.length === names.length && op.remove.length === 0 && op.order === undefined
-    ? levelled({
-        categories,
-        series: op.series.map((s, i) => {
-          const same = names.indexOf(s.name);
-          return { name: s.name, values: valuesOf(read, s, same < 0 ? i : same), from: i };
-        }),
-      })
-    : invalid(
-        `${at}.inPlace`,
-        `${op.series.length} series for the ${names.length} of the chart, or a remove or an order beside them`,
-        `each of its series once, in its order: "${names.join('", "')}"`,
-      );
-}
-
-/** Where each category of `cats` stood in `was`, -1 for a new one: those of one text, as two years' Q1, each in turn. */
-function placesIn(was: readonly string[], cats: readonly string[]): number[] {
-  const left = new Map<string, number[]>();
-  for (const [j, c] of was.entries()) left.set(c, [...(left.get(c) ?? []), j]);
-  return cats.map((c) => left.get(c)?.shift() ?? -1);
-}
-
-/**
- * The chart's table after the op, or the refusal: in the op's order, else kept series in theirs, then new ones. Where
- * the op gives no categories each series the op leaves keeps its points, whatever the chart states of its categories.
- */
-function tableAfter(op: DataOp, read: ChartRead, index: number): Table | RefusalReason {
-  const had = read.series[0]?.categories;
-  const was = (had?.points ?? []).map(pointText);
-  const drawn = read.series.reduce((n, s) => Math.max(n, s.values.points.length), was.length);
-  const places = op.categories === undefined ? Array.from({ length: drawn }, (_, j) => j) : placesIn(was, op.categories);
-  const at = `ops[${index}]`;
-  const names = read.series.map((_, i) => nameOf(read, i));
-  const unknown = op.remove.filter((n) => !names.includes(n));
-  if (unknown.length > 0)
-    return invalid(
-      `${at}.remove`,
-      `no series "${unknown.join('", "')}"`,
-      `one of: "${names.join('", "')}"`,
-    );
-  const sent = new Map(op.series.map((s) => [s.name, s]));
-  for (const s of op.series)
-    if (s.values.length !== places.length && (was.length > 0 || op.categories !== undefined))
-      return invalid(
-        `${at}.series`,
-        `"${s.name}" has ${s.values.length} values for ${places.length} categories`,
-        `one value per category, in order: ${(op.categories ?? was).join(", ")}`,
-      );
-  const points = op.categories === undefined ? null : categoryPoints(had, op.categories, read.date1904);
-  if (op.inPlace === true) return inPlaces(op, read, points, at);
-  const series: Table["series"][number][] = [];
-  for (const [i, name] of names.entries()) {
-    if (op.remove.includes(name)) continue;
-    const given = sent.get(name);
-    if (given !== undefined) {
-      series.push({ ...given, values: valuesOf(read, given, i), from: i });
-      continue;
-    }
-    const old = read.series[i]?.values.points ?? [];
-    const fresh = places.indexOf(-1);
-    if (fresh >= 0)
-      return invalid(
-        `${at}.series`,
-        `"${name}" has no value for the new category "${op.categories?.[fresh] ?? ""}"`,
-        `"${name}" in series with one value per category`,
-      );
-    const held = places.map((j) => old[j] ?? null);
-    series.push({ name, values: held.map((v) => (typeof v === "number" ? v : null)), from: i });
-  }
-  for (const s of op.series) if (!names.includes(s.name)) series.push({ ...s, from: null });
-  const table = levelled({ categories: points, series });
-  return op.order === undefined ? table : ordered(table, op.order, at);
-}
-
 type Booked =
   | { block: Block | null; book: Parameters<typeof blockCells>[1]; to: PartName | null }
   | RefusalReason;
@@ -276,7 +147,7 @@ function writeBook(
   table: Table,
 ): void {
   const same = op.series.length === 0 && op.remove.length === 0 && op.categories === undefined;
-  if (same && op.order === undefined) return;
+  if (same && op.order === undefined && op.after === undefined) return;
   if (at.block === null || at.to === null) return;
   const cells = blockCells(at.block, at.book, table.categories, table.series);
   w.chartBook(at.to, op.anchor, cells.cells, cells.moves);

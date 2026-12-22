@@ -1,7 +1,8 @@
 // Which of a chart's series each series line stands for: the one of its name, wherever the line stands, so a line
 // deleted or moved leaves the others theirs. A name the chart does not have is a series renamed where its line stands
 // between the same two series as one whose name is gone: the one of its values, else, of as many, the one at its place.
-// Any other line is a new series, and a series no line stands for is taken out. Lines whose names all move on, as a
+// Any other line is a new series, and a series no line stands for is taken out. Of two of one name, the line with a
+// series' values stands for it. Lines whose names all move on, as a
 // chart led on by a month has them, are new data in the same places: each stands for the series at its place.
 import { oneLine, type ChartNode, type SeriesNode } from "@agentic-office/service/ao/deck";
 import { looksMoved, newInPlace } from "@agentic-office/service/core/charts";
@@ -12,12 +13,18 @@ const valuesIn = (s: SeriesNode | undefined): string => s?.values.join("\u0000")
 /** For each of `now`'s series lines, in order, the base's series of its name, each taken once; null for none. */
 function named(base: ChartNode, now: ChartNode): (number | null)[] {
   const free = new Set(base.series.keys());
-  return now.series.map((s) => {
-    const i = [...free].find((k) => base.series[k]?.name === s.name);
+  const take = (s: SeriesNode, like: (b: SeriesNode | undefined) => boolean): number | null => {
+    const i = [...free].find((k) => base.series[k]?.name === s.name && like(base.series[k]));
     if (i !== undefined) free.delete(i);
     return i ?? null;
-  });
+  };
+  const same = now.series.map((s) => take(s, (b) => valuesIn(b) === valuesIn(s)));
+  return now.series.map((s, i) => same[i] ?? take(s, () => true));
 }
+
+/** Whether names do not tell the chart's series apart: two are of one name, or one of its own has none. */
+export const namesAlike = (base: ChartNode, now: ChartNode): boolean =>
+  base.series.some((s) => s.name === "") || [base, now].some((c) => new Set(c.series.map((s) => s.name)).size < c.series.length);
 
 /** Whether the series lines are new data in the same places (newInPlace), every value of theirs on its line. */
 export const ledOn = (base: ChartNode, now: ChartNode): boolean =>

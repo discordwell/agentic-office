@@ -28,7 +28,8 @@ import { asKept, inNewOrder } from "./series-order.ts";
 export interface SeriesOut {
   /** The series it rewrites, from 0 in ChartRead.series; null for a new one. */
   readonly from: number | null;
-  readonly name: string;
+  /** null: a kept series says of its name what it said, or says none. */
+  readonly name: string | null;
   readonly nameRef: string | null;
   readonly values: readonly (number | null)[];
   readonly valuesRef: string | null;
@@ -90,12 +91,9 @@ function catData(p: string, read: ChartRead, { categories, categoriesRef }: Data
 }
 
 function parts(p: string, read: ChartRead, out: DataOut, s: SeriesOut, fc: string) {
-  const tx =
-    s.nameRef === null
-      ? `<${p}tx><${p}v>${x(s.name)}</${p}v></${p}tx>`
-      : `<${p}tx>${strData(p, s.nameRef, [s.name])}</${p}tx>`;
+  const name = s.name === null ? null : s.nameRef === null ? `<${p}v>${x(s.name)}</${p}v>` : strData(p, s.nameRef, [s.name]);
   return {
-    tx,
+    tx: name === null ? null : `<${p}tx>${name}</${p}tx>`,
     cat: catData(p, read, out),
     val: `<${p}val>${numData(p, s.valuesRef, fc, s.values)}</${p}val>`,
   };
@@ -141,7 +139,7 @@ function rewriteKept(
     const at = next === undefined ? (t.start[t.pair[el] ?? el] ?? 0) : elementRange(t, next).from;
     out.push({ from: at, to: at, text });
   };
-  put("tx", part.tx);
+  if (part.tx !== null) put("tx", part.tx);
   if (part.cat !== null) put("cat", part.cat);
   put("val", part.val);
   const o = kid(t, el, "order", CHART);
@@ -214,7 +212,7 @@ function newSeries(
   const after = kids.filter((k, i) => keep(k) && val >= 0 && i > val).map(text);
   return [
     `<${p}ser><${p}idx val="${n.idx}"/><${p}order val="${order}"/>`,
-    part.tx,
+    part.tx ?? "",
     newLook(t, n, x),
     ...before,
     part.cat ?? raw(t, kid(t, tpl, "cat", CHART)),

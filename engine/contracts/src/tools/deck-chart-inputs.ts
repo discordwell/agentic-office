@@ -130,6 +130,8 @@ export interface DeckChartInput {
     readonly colours?: "position" | "series";
     /** Every series the chart holds after the op, by name, in the order it draws them. */
     readonly order?: readonly string[];
+    /** Where names do not tell its series apart: each it then holds, its own by place from 0, a new one by name. */
+    readonly after?: readonly (number | string)[];
     readonly alt?: string;
     readonly numberFormat?: string;
     /** Each text's size in points, by the part of the chart it is; `all` sizes every text not named beside it. */
@@ -189,6 +191,7 @@ export const DeckChartInputSchema: Schema<DeckChartInput> = z.strictObject({
       inPlace: opt(z.literal(true)),
       colours: opt(z.enum(["position", "series"])),
       order: opt(z.array(z.string())),
+      after: opt(z.array(z.union([z.number().int().min(0), z.string()]))),
       alt: opt(z.string()),
       numberFormat: opt(z.string().min(1)),
       sizes: opt(z.array(z.strictObject({ part: z.enum(CHART_SIZE_PARTS), pt: z.number() }))),

@@ -172,7 +172,8 @@ export function blockCells(
   book: WorkbookModel | null,
   categories: readonly (string | number)[] | null,
   series: readonly {
-    readonly name: string;
+    /** null: the cell at its head stays as it is. */
+    readonly name: string | null;
     readonly values: readonly (number | null)[];
     /** The old series it is, from 0, whose cells' styles it keeps; null for a new one, which takes the first's. */
     readonly from: number | null;
@@ -204,13 +205,14 @@ export function blockCells(
   // What the old block held, cleared first; the new block's cells then take their places.
   for (const line of [...(b.cats === null || categories === null ? [] : [b.cats]), ...b.lines])
     for (let j = 0; j < b.count; j++) blank(line, b.start + j);
-  if (b.head !== null) for (const line of b.lines) blank(line, b.head);
+  const headed = series.flatMap((s, i) => (s.name === null && s.from !== null && b.lines[s.from] === first + i ? [first + i] : []));
+  if (b.head !== null) for (const line of b.lines) if (!headed.includes(line)) blank(line, b.head);
   const firstOld = b.lines[0] ?? first;
   if (b.cats !== null)
     categories?.forEach((c, j) => put(b.cats ?? 0, b.start + j, c, cell(b, b.cats ?? 0, b.start)));
   series.forEach((s, i) => {
     const old = b.lines[s.from ?? 0] ?? firstOld;
-    if (b.head !== null) put(first + i, b.head, s.name, cell(b, old, b.head));
+    if (b.head !== null && s.name !== null) put(first + i, b.head, s.name, cell(b, old, b.head));
     s.values.forEach((v, j) => put(first + i, b.start + j, v, cell(b, old, b.start)));
   });
   const bounds = (count: number, lines: number): Area => {

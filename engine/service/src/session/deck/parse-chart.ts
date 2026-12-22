@@ -136,6 +136,7 @@ function dataOp(k: ParseKit, o: Item, i: number, chart: string): DeckChartOp {
     o.series === undefined &&
     o.remove === undefined &&
     o.order === undefined &&
+    o.after === undefined &&
     o.numberFormat === undefined
   )
     throw issue(`ops[${i}]`, "nothing to change", "series, categories, remove, order or numberFormat");
@@ -149,6 +150,7 @@ function dataOp(k: ParseKit, o: Item, i: number, chart: string): DeckChartOp {
     ...(o.inPlace === undefined ? {} : { inPlace: o.inPlace }),
     ...(o.colours === undefined ? {} : { colours: o.colours }),
     ...(o.order === undefined ? {} : { order: o.order }),
+    ...(o.after === undefined ? {} : { after: o.after }),
     ...(o.numberFormat === undefined ? {} : { numberFormat: o.numberFormat }),
   };
 }

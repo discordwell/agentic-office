@@ -49,6 +49,7 @@ export const ChartDataSchema: Schema<ChartData> = z.strictObject({
   inPlace: opt(z.literal(true)),
   colours: opt(z.enum(["position", "series"])),
   order: opt(z.array(z.string())),
+  after: opt(z.array(z.union([z.number().int().min(0), z.string()]))),
   numberFormat: opt(z.string().min(1)),
 });
 export const AddChartSchema: Schema<AddChart> = z.strictObject({

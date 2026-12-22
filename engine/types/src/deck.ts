@@ -435,6 +435,12 @@ export type DeckChartOp =
       readonly colours?: "position" | "series";
       /** Every series the chart holds after the op, by name, in the order it draws them; absent: new ones last. */
       readonly order?: readonly string[];
+      /**
+       * For a chart whose names do not tell its series apart, in place of `remove` and `order`: every series it holds
+       * after the op, in the order it draws them, one of its own by its place from 0, a new one by its name. A series
+       * given with `keptOf` is then the one at that place.
+       */
+      readonly after?: readonly (number | string)[];
       /** The value axis's format code, and its points'. */
       readonly numberFormat?: string;
     }
