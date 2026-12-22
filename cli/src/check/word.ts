@@ -13,6 +13,7 @@ import { wordPages } from "./word-laid.ts";
 import { languageFindings } from "./word-language.ts";
 import { markFindings } from "./word-marks.ts";
 import { markupFindings } from "./word-markup.ts";
+import { numberSizeFindings } from "./word-number-size.ts";
 import { pictureFindings } from "./word-pictures.ts";
 import { plainContentsFindings } from "./word-plain-contents.ts";
 import { tableFindings } from "./word-tables.ts";
@@ -31,6 +32,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   markupFindings,
   pictureFindings,
   typedPageFindings,
+  numberSizeFindings,
   languageFindings,
 ];
 
