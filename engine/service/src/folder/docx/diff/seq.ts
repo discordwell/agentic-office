@@ -31,6 +31,8 @@ export interface Entry {
   moved: boolean;
   /** The line is `base`'s by its words alone: it was typed again with no anchor (typed-again.ts). */
   again?: true;
+  /** A moved row's line that stands where it did, written again with its cells merged (row-spans.ts remakeMerged). */
+  remade?: true;
   /** A moved line's block, whose list and look its new block takes (walk.ts). */
   from?: BaseEntry;
   /** An item line's kind as written: "1. " or a typed number is a numbered item, any other a bulleted one. */

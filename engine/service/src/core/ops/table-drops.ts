@@ -62,6 +62,29 @@ function declareGone(
   (direct ? w.directDeleted : w.effect.deleted).push(gone);
 }
 
+/** One cell of a row that stays, deleted with its words, or removed when this turn inserted it, and declared gone. */
+export function dropCell(
+  w: Writer,
+  n: Named,
+  splices: XmlSplice[],
+  t: TableTarget,
+  s: GridSlot,
+  op: OpId,
+): void {
+  const mine = s.w.mark?.kind === "ins" && ownBy(w.ctx.stamp)(s.w.mark);
+  splices.push(...(mine ? [removed(n, s.w.at)] : cellDeletion(n, s.w.at, w.ids, w.ctx.stamp)));
+  if (s.anchor === null) return;
+  if (mine) {
+    declareGone(w, t, op, s.anchor);
+    return;
+  }
+  const story = t.target.story;
+  // The cell stays shown with its pending deletion; only its paragraphs leave the view.
+  for (const i of under(story, story.anchors.indexOf(s.anchor)))
+    if (story.story.blocks[i]?.body.k === "text") declareGone(w, t, op, story.anchors[i]);
+  declareGone(w, t, op, s.anchor, true);
+}
+
 /** The vertical merges that start in a deleted row and continue below it restart in the first row that stays. */
 function restarts(
   w: Writer,
@@ -135,27 +158,14 @@ function writeColumnDrop(
   d: Extract<TableDrop, { k: "columns" }>,
   op: OpId,
 ): void {
-  const own = ownBy(w.ctx.stamp);
   const { from, to } = d.cols;
-  const story = d.t.target.story;
   const widths = widthsOf(wdoc, d.t);
   const next = gridWithout(widths, from, to);
   for (const row of d.t.grid.rows) {
     for (const s of row.cells) {
       const last = s.column + s.span - 1;
       if (s.column < from || last > to) continue;
-      const mine = s.w.mark?.kind === "ins" && own(s.w.mark);
-      splices.push(...(mine ? [removed(n, s.w.at)] : cellDeletion(n, s.w.at, w.ids, w.ctx.stamp)));
-      if (s.anchor === null) continue;
-      if (mine) {
-        declareGone(w, d.t, op, s.anchor);
-        continue;
-      }
-      const at = story.anchors.indexOf(s.anchor);
-      // The cell stays shown with its pending deletion; only its paragraphs leave the view.
-      for (const i of under(story, at))
-        if (story.story.blocks[i]?.body.k === "text") declareGone(w, d.t, op, story.anchors[i]);
-      declareGone(w, d.t, op, s.anchor, true);
+      dropCell(w, n, splices, d.t, s, op);
     }
     const lost = (s: Sized): number => {
       const column = s.old?.column ?? 0;

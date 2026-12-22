@@ -50,7 +50,7 @@ function matches(text: string, expect: string): boolean {
 }
 
 /** The paragraphs, rows, cells and tables under block `index`, each checked as deleting it would take it. */
-function contentUnder(c: Context, t: Target, index: number): RefusalReason | null {
+export function contentUnder(c: Context, t: Target, index: number): RefusalReason | null {
   for (const i of [index, ...under(t.story, index)]) {
     const block = t.story.story.blocks[i];
     const anchor = t.story.anchors[i];

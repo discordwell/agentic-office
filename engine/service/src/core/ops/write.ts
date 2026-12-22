@@ -48,6 +48,7 @@ import { ownBy } from "./targets.ts";
 import { writeTableDrops } from "./table-drops.ts";
 import { writeTableRowsChange } from "./table-rows-change.ts";
 import { writeTableFormat, writeTableInsert } from "./table-write.ts";
+import { writeSpans } from "./table-spans.ts";
 import { writeTableMove } from "./table-move.ts";
 import { writeFormats } from "./write-format.ts";
 import { movesOf } from "./whole-moves.ts";
@@ -314,8 +315,10 @@ function writeEach(
       } else if (plan.k === "rows" || plan.k === "columns" || plan.k === "table")
         writeTableInsert(w, wdoc, plan);
       else if (plan.k === "tablemove") writeTableMove(w, wdoc, plan);
-      else if (plan.k === "tablefmt") writeTableFormat(w, wdoc, plan);
-      else if (plan.k === "section") writeSection(w, wdoc, plan);
+      else if (plan.k === "tablefmt") {
+        writeTableFormat(w, wdoc, plan);
+        writeSpans(w, wdoc, plan);
+      } else if (plan.k === "section") writeSection(w, wdoc, plan);
       else if (plan.k === "contents") writeContents(w, wdoc, plan);
       perOp.set(plan.op, [...(perOp.get(plan.op) ?? []), ...w.ids.keys.slice(before)]);
     }

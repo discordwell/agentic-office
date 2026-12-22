@@ -25,7 +25,7 @@ import {
 const CELL_MARKS = new Set(["w:cellIns", "w:cellDel", "w:cellMerge", "w:tcPrChange"]);
 const ROW_MARKS = new Set(["w:ins", "w:del", "w:trPrChange"]);
 /** The run properties a word's marks set (ops/marked.ts formatFor). */
-const MARKS: ReadonlySet<string> = new Set(["w:b", "w:bCs", "w:i", "w:iCs", "w:u", "w:strike", "w:dstrike"]);
+export const MARK_ITEMS: ReadonlySet<string> = new Set(["w:b", "w:bCs", "w:i", "w:iCs", "w:u", "w:strike", "w:dstrike"]);
 
 const source = (n: Named, el: number): string => {
   const r = elementRange(n.t, el);
@@ -113,7 +113,7 @@ export function newCell(
   // Words the agent marked say their marks themselves: a new row's cell of them starts every run from its copied
   // paragraph mark's look, its marks off, so the bold or size of the copied first run reaches no other word.
   const marked = pieces.some((p) => p.format !== null) && look.mark !== undefined;
-  const base = marked ? (look.mark ?? []).filter((x) => !MARKS.has(x.name)) : look.run;
+  const base = marked ? (look.mark ?? []).filter((x) => !MARK_ITEMS.has(x.name)) : look.run;
   const runs = pieces.map((p) => {
     const inner =
       p.format === null && base.length === 0 ? "" : withFormat(w, base, p.format ?? {});
@@ -156,6 +156,9 @@ export interface RowOptions {
   readonly height?: RowHeight | null;
   /** Whether each cell goes with its column, which a pending change deletes. Default: none does. */
   readonly gone?: readonly boolean[];
+  /** Its cells, each by the copied row's cell it is shaped like, from 0, with its properties; default: one for each. */
+  readonly from?: readonly number[];
+  readonly props?: readonly string[];
 }
 
 /**
@@ -243,7 +246,8 @@ export function rowInsertion(
   opts: RowOptions = {},
 ): XmlSplice | null {
   const shape = opts.like ?? tr;
-  const cells = children(n, shape).filter((c) => n.name[c] === "w:tc");
+  const theirs = children(n, shape).filter((c) => n.name[c] === "w:tc");
+  const cells = opts.from === undefined ? theirs : opts.from.flatMap((k) => theirs[k] ?? []);
   if (cells.length !== texts.length) return null;
   const w = wAt(n.t, tr);
   const kept = rowProps(n, shape, opts.header, opts.height);
@@ -253,9 +257,10 @@ export function rowInsertion(
       const merge = opts.merges?.[k];
       const fill = opts.fills?.[k] ?? null;
       const props =
-        merge === undefined && fill === null
+        opts.props?.[k] ??
+        (merge === undefined && fill === null
           ? cellProps(n, c)
-          : withMerge(n, c, merge === undefined ? vMergeOf(n, c) : merge, fill);
+          : withMerge(n, c, merge === undefined ? vMergeOf(n, c) : merge, fill));
       const look = opts.looks?.[k];
       const text = texts[k] ?? "";
       const gone = opts.gone?.[k] === true ? cellGone(w, ids, stamp) : "";

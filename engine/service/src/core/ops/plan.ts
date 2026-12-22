@@ -115,7 +115,8 @@ function constructOverlap(plans: readonly Plan[]): RefusalReason | null {
 /** The cells a format of a table's cells alone writes, each its own place; null for one that writes the table's look. */
 function cellRegions(p: TableFormatPlan): readonly Stretch[] | null {
   const more = p.tblPr !== null || p.grid !== null || p.rows.length + p.exceptions.length > 0;
-  return more ? null : p.cells.map((c) => ({ from: c.cell, to: c.cell + 1 }));
+  const spans = (p.spans ?? []).flatMap((s) => [s.cell, ...s.gone].map((x) => ({ cell: x.w.at })));
+  return more ? null : [...p.cells, ...spans].map((c) => ({ from: c.cell, to: c.cell + 1 }));
 }
 
 /** The first pair of operations that touch one span or one deleted block. */

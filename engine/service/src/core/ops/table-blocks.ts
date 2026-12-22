@@ -83,6 +83,13 @@ export function tableBlockProblem(b: NewBlock, index: number, width: number): Re
       `${b.widths.length} widths for ${width} columns`,
       `${width} positive numbers, each column's share of the text width`,
     );
+  const lone = b.covered?.findIndex((x, k) => x && (k % width === 0 || (rows.flat()[k] ?? "") !== ""));
+  if (lone !== undefined && lone >= 0)
+    return issue(
+      `ops[${index}].blocks[0].covered`,
+      `cell ${(lone % width) + 1} of row ${Math.floor(lone / width) + 1} has words or none before it`,
+      "an empty cell after another of its row",
+    );
   if (b.heights !== undefined && b.heights.length !== rows.length)
     return issue(
       `ops[${index}].blocks[0].heights`,

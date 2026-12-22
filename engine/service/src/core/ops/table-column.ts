@@ -2,7 +2,7 @@
 // what a column edit may not write over. A row that starts or ends with empty grid columns (w:gridBefore, w:gridAfter)
 // would need those widened too, which no writer does yet: a column edit there is refused.
 import type { RefusalReason } from "@agentic-office/contracts";
-import type { AnchorId, PartName } from "@agentic-office/types";
+import type { AnchorId, NewBlock, PartName } from "@agentic-office/types";
 import { child, rowWidth, type Named } from "../wml/index.ts";
 import { shownRows, type GridRow, type GridSlot, type TableTarget } from "./table-grid.ts";
 import { pendingIn, shapesIn, spanOf, type Span } from "./table-guard.ts";
@@ -55,6 +55,31 @@ export function columnTexts(
       );
   }
   return found([...cells]);
+}
+
+/**
+ * Why a cell of new column `k` of an insertion at grid column `at` cannot go to the cell before it, or null: it has
+ * words, no cell stands before it, or the one there is merged down its column.
+ */
+export function coveredProblem(
+  t: TableTarget,
+  at: number,
+  k: number,
+  b: Pick<NewBlock, "cells" | "covered">,
+  path: string,
+): RefusalReason | null {
+  for (const [r, row] of shownRows(t.grid).entries()) {
+    if (b.covered?.[r] !== true) continue;
+    const slot = columnSlot(row, at);
+    const free = k > 0 || (slot?.k === "after" && slot.cell.w.vmerge === null) || slot?.k === "widen";
+    if ((b.cells?.[r] ?? "") !== "" || !free)
+      return issue(
+        `${path}.covered[${r}]`,
+        "a cell that the one before it cannot cover",
+        "an empty cell after another of its row that is not merged down its column",
+      );
+  }
+  return null;
 }
 
 function partOf(c: Context, part: PartName): Named | null {

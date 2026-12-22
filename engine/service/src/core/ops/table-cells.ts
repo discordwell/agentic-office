@@ -120,7 +120,7 @@ export function cellLooks(
 export function wordsLike(
   n: Named,
   own: readonly CellLook[],
-  row: Pick<PlannedRow, "like" | "cellsLike">,
+  row: Pick<PlannedRow, "like" | "cellsLike" | "made">,
   sheet: StyleSheet,
 ): readonly CellLook[] {
   const { cellsLike } = row;
@@ -135,7 +135,7 @@ export function wordsLike(
   };
   return own.map((look, k) => {
     const like = cellsLike[k] ?? null;
-    const { run, mark } = (like === null ? undefined : of(like)[k]) ?? look;
+    const { run, mark } = (like === null ? undefined : of(like)[row.made?.[k]?.like ?? k]) ?? look;
     return { ...look, run, ...(mark === undefined ? {} : { mark }) };
   });
 }

@@ -25,6 +25,7 @@ import { Collect } from "./collect.ts";
 import { heldAtoms } from "./held-atoms.ts";
 import { withEmptied } from "./deletions.ts";
 import { repairAnchors } from "./repair.ts";
+import { remakeMerged } from "./row-spans.ts";
 import { Places } from "./places.ts";
 import { readPlacements } from "./placements.ts";
 import { ownAsked, ownMade, ownShown } from "./own-made.ts";
@@ -195,6 +196,7 @@ export function diffFolder(
     if (sw.expressible.has("set_box")) boxLines(seq, into);
     if (sw.expressible.has("set_alt")) altLines(seq, into);
     checkSpine(view, seq, into);
+    remakeMerged(view, seq);
     const unread = seq.entries.filter((e) => e.base === null);
     const missing = repairAnchors(view, seq, into);
     // The rows whose anchors the line above gave back may be of a table whose line the agent left out too.

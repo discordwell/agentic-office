@@ -268,6 +268,8 @@ export type FolderChange =
       readonly fills?: readonly (string | null)[];
       /** The rows whose words' looks the new cells take, as NewBlock.cellsLike. */
       readonly cellsLike?: readonly (AnchorId | "plain" | null)[];
+      /** The new cells the cell before each covers, as NewBlock.covered. */
+      readonly covered?: readonly boolean[];
       /** A new row's height its line writes, as NewBlock.heights; absent: the row it copies'. */
       readonly heights?: readonly (RowHeight | null)[];
       /** The field tokens the new cells copy, each a copy of a field of the body (NewBlock.fields). */
@@ -278,6 +280,8 @@ export type FolderChange =
       readonly rows?: readonly LineAt[];
       /** A moved row's own row, which the new row copies; absent: `model`'s. */
       readonly like?: AnchorId;
+      /** With `like`: it stands where it did, written again with its cells merged across columns. */
+      readonly remade?: true;
       /** The row a row that is not moved copies; absent: no row of the table can be copied but the one beside it. */
       readonly model?: RowModel;
       /**

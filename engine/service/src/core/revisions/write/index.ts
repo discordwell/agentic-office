@@ -45,6 +45,7 @@ export {
   bolded,
   cellInsertion,
   cellMerge,
+  MARK_ITEMS,
   rowDeletion,
   rowInsertion,
   type CellLook,

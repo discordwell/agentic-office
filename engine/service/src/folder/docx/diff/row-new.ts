@@ -93,6 +93,9 @@ export function freshRow(
     out.copied,
   );
   const words = made.map((c) => c.map((part) => part.text));
+  const cells = cellsOf(firstsOf(made));
+  // A row like one whose cells are merged across columns says so of its own cells too.
+  const wide = (like ?? rows[Math.max(0, index - 1)])?.grid.some((g) => g.span > 1) === true;
   if (seq !== undefined) formats.push(...rowComments(seq, e, words, ctx.expressible));
   out.change(out.key(line.at), {
     c: "rows",
@@ -100,11 +103,12 @@ export function freshRow(
     at: line.at,
     change: "added",
     index,
-    ...cellsOf(firstsOf(made)),
+    ...cells,
+    ...(wide && cells.covered === undefined ? { covered: cells.cells.map(() => false) } : {}),
     ...(line.fills === undefined ? {} : { fills: line.fills }),
     ...(e.cellsLike === undefined ? {} : { cellsLike: e.cellsLike }),
     ...(line.height === undefined ? {} : { heights: [line.height] }),
-    ...(own === null ? {} : { like: own.anchor }),
+    ...(own === null ? {} : { like: own.anchor, ...(e.remade === true ? { remade: true as const } : {}) }),
     ...(model === null ? {} : { model }),
     ...(formats.length === 0 ? {} : { formats }),
   });

@@ -8,7 +8,7 @@ import { fitted, overBy, shares } from "./table-fit.ts";
 import type { GridSlot } from "./table-grid.ts";
 import { spanProps, widthMarkup } from "./table-props.ts";
 
-const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0);
+export const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0);
 
 /** A column's need across, with its cells' side margins: its longest word (its floor) and its longest line. */
 export interface ColumnNeed {

@@ -165,6 +165,7 @@ export const NewBlockSchema: Schema<NewBlock> = z.strictObject({
   cellMarks: opt(z.array(z.array(MarkSpanSchema))),
   fills: opt(z.array(z.nullable(z.string().regex(FILL)))),
   cellsLike: opt(z.array(z.nullable(z.union([z.literal("plain"), AnchorIdSchema])))),
+  covered: opt(z.array(z.boolean())),
   body: opt(z.literal(true)),
   widths: opt(z.array(z.number().positive())),
   tableStyle: opt(z.string()),
@@ -482,6 +483,16 @@ export const CellSetSchema: Schema<CellSet> = z.strictObject({
   anchor: AnchorIdSchema,
   fill: opt(z.string().regex(FILL)),
   merge: opt(z.enum(["restart", "continue", "none"])),
+  span: opt(z.number().int().min(1).max(63)),
+  then: opt(
+    z.array(
+      z.strictObject({
+        text: z.string(),
+        marks: opt(z.array(MarkSpanSchema)),
+        fill: opt(z.string().regex(FILL)),
+      }),
+    ),
+  ),
 });
 export const SetTableSchema: Schema<SetTable> = z.strictObject({
   op: z.literal("set_table"),

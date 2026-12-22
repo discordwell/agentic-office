@@ -50,9 +50,9 @@ export const TABLES_AO: GuideLine = both(
 export const NESTED_AO: GuideLine = fact(
   "A table in a cell is ⟦table⟧ there, its lines indented under its row: edit them as a table's; delete ⟦table⟧ and its lines together.",
 );
-/** A table cell's fill and vertical merge (render/lines.ts, diff/cell-looks.ts); said where the document has a table. */
+/** A table cell's fill and merges (render/lines.ts, diff/cell-looks.ts, diff/row-spans.ts); said where the document has a table. */
 export const CELLS_AO: GuideLine = both(
-  fact("[shaded RRGGBB] is a cell's fill; ⟨merged above⟩ joins the cell above, | | splits it"),
+  fact("[shaded RRGGBB] fills a cell; ⟨merged above⟩ joins the one above, ⟨merged⟩ left, | | splits it"),
   advice(" if asked"),
   fact("."),
 );

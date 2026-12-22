@@ -12,6 +12,7 @@ import type { BaseEntry } from "./base.ts";
 import type { RowLine } from "./line.ts";
 import type { Refusal } from "./problems.ts";
 import type { Entry } from "./seq.ts";
+import { starts } from "./row-spans.ts";
 import { shownGrid } from "../render/lines.ts";
 
 /** A row of the table after the save: its line as written, and for a paired row its block and base line. */
@@ -98,7 +99,7 @@ function column(rows: readonly After[], k: number, asks: Map<number, CellSet[]>)
     const was = above(r.was, k);
     const lead = top;
     if (!self) top = r.block === null ? null : topOf(r, k, lead);
-    if (cell === undefined || !r.written) return;
+    if (cell === undefined || !r.written || !starts(r.line, k)) return;
     const next = rows[i + 1];
     const merge = mergeOf(self, next?.self(k) === true && !next.restarts(k));
     const ask: { -readonly [K in keyof CellSet]: CellSet[K] } = { anchor: cell.anchor };

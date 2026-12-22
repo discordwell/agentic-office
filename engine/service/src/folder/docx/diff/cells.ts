@@ -40,6 +40,8 @@ export type NewCell = {
   readonly text: string;
   readonly marks: readonly MarkSpan[];
   readonly fields?: readonly string[];
+  /** The cell before it in its row covers it, so it is none of its own (NewBlock.covered). */
+  readonly covered?: true;
 };
 
 /** Base paragraph b and agent paragraph n paired; null on one side: deleted, or new. */

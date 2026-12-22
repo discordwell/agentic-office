@@ -60,6 +60,12 @@ export function widthMarkup(n: Named, el: number, unit: WidthUnit, value: number
   return `<${w.el("tcW")} ${w.el("w")}="${value}" ${w.el("type")}="${unit}"/>`;
 }
 
+/** A w:gridSpan over `span` grid columns, in the prefix of element `el`'s part; none for one column. */
+export function spanMarkup(n: Named, el: number, span: number): string {
+  const w = wAt(n.t, el);
+  return span > 1 ? `<${w.el("gridSpan")} ${w.el("val")}="${span}"/>` : "";
+}
+
 /** A new column's cell, shaped like cell `tc`: one grid column, no merge, its width the w:tcW `tcW`. */
 export function cellProps(n: Named, tc: number, tcW: string, fill: string | null = null): string {
   return withSize(n, tc, tcW, fill === null ? null : shdMarkup(n, tc, fill));
@@ -89,7 +95,7 @@ export function spanProps(
         : fixed && was !== null && Number.isFinite(was)
           ? widthMarkup(n, tc, "dxa", Math.max(0, was + delta))
           : source(n, own);
-  const gridSpan = span > 1 ? `<${w.el("gridSpan")} ${w.el("val")}="${span}"/>` : "";
+  const gridSpan = spanMarkup(n, tc, span);
   const merges = kids.filter((c) => n.name[c] === "w:hMerge" || n.name[c] === "w:vMerge");
   return withSize(n, tc, `${width}${gridSpan}${merges.map((c) => source(n, c)).join("")}`);
 }

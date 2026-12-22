@@ -37,6 +37,7 @@ export type Cut =
   | "mark"
   | "keep"
   | "cells"
+  | "across"
   | "away"
   | "place"
   | "construct"
@@ -103,6 +104,7 @@ export const CUTS: readonly Cut[] = [
   "mark",
   "keep",
   "cells",
+  "across",
   "away",
   "place",
   "construct",
@@ -160,7 +162,8 @@ export function cutOf(op: DocOp): Cut {
     (op.op === "set_list" && op.kind !== undefined) ||
     (op.op === "format_runs" && op.clear === true && op.expect === undefined) ||
     (op.op === "set_paragraph" && op.toStyle === true);
-  if (op.op === "set_table" && op.cells !== undefined) return "cells";
+  if (op.op === "set_table" && op.cells !== undefined)
+    return op.cells.some((c) => c.span !== undefined) ? "across" : "cells";
   if (op.op === "format_runs" && op.mark === true) return "mark";
   if (op.op === "set_paragraph" && op.rule === true) return "keep";
   if (op.op === "set_list" && op.keepIndent === true) return "keep";

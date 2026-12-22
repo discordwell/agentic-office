@@ -118,7 +118,12 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
     ...(op.rowHeight === undefined ? [] : [["height", op.rowHeight]]),
     ...(op.cells === undefined
       ? []
-      : [["cells", ...op.cells.map((c) => [c.anchor, c.fill ?? null, c.merge ?? null])]]),
+      : [["cells", ...op.cells.map((c) => [
+          c.anchor,
+          c.fill ?? null,
+          c.merge ?? null,
+          ...(c.span === undefined ? [] : [c.span, ...(c.then ?? []).map((x) => [x.text, x.fill ?? null, ...marked(x.marks)])]),
+        ])]]),
   ],
   format_runs: (op) => [
     op.op,
@@ -253,6 +258,7 @@ function block(b: NewBlock): unknown[] {
   const copy = b.copy === true ? [b.moved === true ? "moved" : "copy"] : [];
   const fills = b.fills === undefined ? [] : [["fills", ...b.fills]];
   const like = b.cellsLike === undefined ? [] : [["cellsLike", ...b.cellsLike]];
+  const covered = b.covered === undefined ? [] : [["covered", ...b.covered]];
   const section =
     b.section === undefined
       ? []
@@ -270,6 +276,7 @@ function block(b: NewBlock): unknown[] {
     ...copy,
     ...fills,
     ...like,
+    ...covered,
     ...section,
   ];
 }

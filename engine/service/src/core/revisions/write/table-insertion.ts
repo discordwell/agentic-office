@@ -43,7 +43,8 @@ export interface CellFinish {
 
 /**
  * A new table beside element `at` (a w:p), holding `rows` of texts, every row a tracked insertion: Word records an
- * inserted table as its rows inserted, so rejecting them all takes the table. Each cell is one grid column wide. No
+ * inserted table as its rows inserted, so rejecting them all takes the table. Each cell is one grid column wide, but one
+ * that covers those after it in its row (`covered`, by row and cell). No
  * row breaks across a page (Word's "allow row to break across pages" off): a row taller than a page still does. Kept
  * or not, the row before the last keeps with the last, so a table that runs onto a new page takes two rows there, but
  * in a sheet of labels, every row of exact height, which a page may break between any two of; and a header row keeps
@@ -61,6 +62,7 @@ export function tableInsertion(
   marked: readonly (readonly (MarkedPieces | undefined)[])[] = [],
   fills: readonly (string | null)[] = [],
   copies?: ReadonlyMap<string, FieldCopy>,
+  covered: readonly (readonly boolean[])[] = [],
 ): XmlSplice {
   const w = wAt(n.t, at);
   const width = rows[0]?.length ?? 0;
@@ -86,7 +88,13 @@ export function tableInsertion(
       };
       const cells = texts
         .map((text, k) => {
-          const tcW = `<${w.el("tcW")} ${w.el("w")}="${look.widths[k] ?? 0}" ${w.el("type")}="dxa"/>`;
+          // A cell merged across columns is as wide as all of them, and those it covers have no cell of their own.
+          if (covered[r]?.[k] === true) return "";
+          const next = texts.findIndex((_, j) => j > k && covered[r]?.[j] !== true);
+          const span = (next < 0 ? texts.length : next) - k;
+          const wide = look.widths.slice(k, k + span).reduce((a, b) => a + b, 0);
+          const over = span > 1 ? `<${w.el("gridSpan")} ${w.el("val")}="${span}"/>` : "";
+          const tcW = `<${w.el("tcW")} ${w.el("w")}="${wide}" ${w.el("type")}="dxa"/>${over}`;
           const fill = shdMarkup(n, at, fills[r * width + k]);
           const own = look.cells?.[r]?.[k];
           const given = `${tcW}${own?.borders ?? ""}${fill === "" ? (head?.props ?? "") : fill}${own?.rest ?? ""}`;

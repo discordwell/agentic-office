@@ -2,7 +2,7 @@
 // row below it is too (inference: a new row between the header and the body is body), and a cell that a vertical
 // merge passes through continues the merge and holds no text of its own.
 import type { RefusalReason } from "@agentic-office/contracts";
-import type { MarkSpan, RowHeight } from "@agentic-office/types";
+import type { MarkSpan, NewBlock, RowHeight } from "@agentic-office/types";
 import type { GridRow, TableTarget } from "./table-grid.ts";
 import { found, refuse, type Found } from "./targets.ts";
 
@@ -22,6 +22,8 @@ export interface PlannedRow {
   readonly fills?: readonly (string | null)[];
   /** The row whose cell in its place gives each cell's words their look, as NewBlock.cellsLike asks; null: `like`'s. */
   readonly cellsLike?: readonly (GridRow | "plain" | null)[];
+  /** The cells of a row merged across columns (NewBlock.covered), in place of the copied row's, one per text. */
+  readonly made?: readonly MadeCell[];
   /** Its cells kept with the row after it, as NewBlock.kept asks. */
   readonly keep?: true;
   /** Its height, as NewBlock.heights gives it; absent: the copied row's. */
@@ -52,38 +54,37 @@ export function spread<T>(gone: PlannedRow["gone"], xs: readonly T[], none: T): 
   return gone.map((g) => (g ? none : (xs[k++] ?? none)));
 }
 
-export function rowShapes(
-  t: TableTarget,
-  at: GridRow,
-  where: "before" | "after",
-  like: GridRow,
-  given: readonly string[],
+/** A new cell of a row merged across columns: the cell of the copied row at its first column, and its columns. */
+export interface MadeCell {
+  readonly like: number;
+  readonly column: number;
+  readonly span: number;
+}
+
+/** The cells of a row whose `covered` columns go to the cell before each. */
+function madeCells(like: GridRow, covered: readonly boolean[]): MadeCell[] {
+  const out: MadeCell[] = [];
+  covered.forEach((x, k) => {
+    const last = out.at(-1);
+    if (x && last !== undefined) out[out.length - 1] = { ...last, span: last.span + 1 };
+    else {
+      const at = like.cells.findIndex((s) => s.column <= k + 1 && k + 1 < s.column + s.span);
+      out.push({ like: at, column: k + 1, span: 1 });
+    }
+  });
+  return out;
+}
+
+/** Each new cell's place in a vertical merge: it goes on with the one the row below it goes on with. */
+function mergesOf(
+  next: GridRow | undefined,
+  cells: readonly { readonly column: number; readonly span: number }[],
+  texts: readonly string[],
   path: string,
-  body = false,
-): Found<PlannedRow> {
-  const gone = like.cells.map((s) => s.w.mark?.kind === "del");
-  const shown = gone.filter((g) => !g).length;
-  if (given.length !== shown)
-    return refuse(
-      issue(
-        `${path}.cells`,
-        `${given.length} texts`,
-        `${shown}, one per cell of {${like.anchor ?? at.anchor ?? ""}}`,
-      ),
-    );
-  const texts = spread(gone, given, "");
-  const { above, below } = sides(t, at, where);
-  const shownAbove = above.filter((r) => r.anchor !== null);
-  const shownBelow = below.find((r) => r.anchor !== null);
-  const header =
-    !body &&
-    (shownAbove.length === 0
-      ? shownBelow?.w.header === true
-      : shownAbove.every((r) => r.w.header) && (shownBelow === undefined || shownBelow.w.header));
-  const next = below[0];
+): Found<Merge[]> {
   const merges: Merge[] = [];
-  for (const [k, slot] of like.cells.entries()) {
-    const under = next?.cells.find((s) => s.column === slot.column && s.span === slot.span);
+  for (const [k, cell] of cells.entries()) {
+    const under = next?.cells.find((s) => s.column === cell.column && s.span === cell.span);
     const continues = under?.w.vmerge === "continue";
     if (continues && (texts[k] ?? "") !== "")
       return refuse(
@@ -95,5 +96,71 @@ export function rowShapes(
       );
     merges.push(continues ? "continue" : null);
   }
-  return found({ texts, gone, like, header, merges, ...(body ? { body } : {}) });
+  return found(merges);
+}
+
+/** The cells of a new row merged across columns, each text one of the table's columns', or why it cannot be. */
+function acrossShape(
+  like: GridRow,
+  next: GridRow | undefined,
+  given: readonly string[],
+  covered: readonly boolean[],
+  path: string,
+): Found<Pick<PlannedRow, "texts" | "gone" | "merges" | "made">> {
+  const last = like.cells.at(-1);
+  const width = last === undefined ? 0 : last.column + last.span - 1;
+  const wrong = (problem: string, expected: string): RefusalReason =>
+    issue(`${path}.covered`, problem, expected);
+  if (given.length !== width || covered.length !== width)
+    return refuse(wrong(`${given.length} texts`, `${width}, one per column of the table`));
+  if (like.cells.some((s) => s.w.mark?.kind === "del"))
+    return refuse(wrong("a row a pending change takes a cell from", "that change decided first"));
+  if (covered[0] === true || covered.some((x, k) => x && (given[k] ?? "") !== ""))
+    return refuse(wrong("a covered cell with words or none before it", "an empty cell after another"));
+  const made = madeCells(like, covered);
+  const texts = given.filter((_, k) => covered[k] !== true);
+  const merges = mergesOf(next, made, texts, path);
+  if (!merges.ok) return merges;
+  const cut = next?.cells.some(
+    (s) => s.w.vmerge === "continue" && !made.some((m) => m.column === s.column && m.span === s.span),
+  );
+  if (cut === true) return refuse(wrong("a cell merged down the column it covers", "cells of this row alone"));
+  return found({ texts, gone: texts.map(() => false), merges: merges.value, made });
+}
+
+export function rowShapes(
+  t: TableTarget,
+  at: GridRow,
+  where: "before" | "after",
+  like: GridRow,
+  given: readonly string[],
+  path: string,
+  { body, covered }: Pick<NewBlock, "body" | "covered"> = {},
+): Found<PlannedRow> {
+  const { above, below } = sides(t, at, where);
+  const shownAbove = above.filter((r) => r.anchor !== null);
+  const shownBelow = below.find((r) => r.anchor !== null);
+  const header =
+    body !== true &&
+    (shownAbove.length === 0
+      ? shownBelow?.w.header === true
+      : shownAbove.every((r) => r.w.header) && (shownBelow === undefined || shownBelow.w.header));
+  const rest = { like, header, ...(body === true ? { body } : {}) };
+  if (covered !== undefined) {
+    const across = acrossShape(like, below[0], given, covered, path);
+    return across.ok ? found({ ...across.value, ...rest }) : across;
+  }
+  const gone = like.cells.map((s) => s.w.mark?.kind === "del");
+  const shown = gone.filter((g) => !g).length;
+  if (given.length !== shown)
+    return refuse(
+      issue(
+        `${path}.cells`,
+        `${given.length} texts`,
+        `${shown}, one per cell of {${like.anchor ?? at.anchor ?? ""}}`,
+      ),
+    );
+  const texts = spread(gone, given, "");
+  const merges = mergesOf(below[0], like.cells, texts, path);
+  return merges.ok ? found({ texts, gone, merges: merges.value, ...rest }) : merges;
 }

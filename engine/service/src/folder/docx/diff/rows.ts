@@ -1,9 +1,10 @@
 // A table's row lines against its base: cells by grid place, a cell's paragraphs by " ¶ " (cells.ts), a column when
 // every row gains or loses one cell at one place, columns at several places (columns.ts), a new row line as a row,
-// cells' fills and vertical merges (cell-looks.ts); a merge across columns never changes. Rows of one other width that
+// cells' fills and vertical merges (cell-looks.ts) and merges across columns (row-spans.ts). Rows of one other width that
 // say no column change are a new table in its place (reshaped); any other shape is table_shape. Rows added or taken
 // out beside a change of columns are rows of the table all the same, made once the columns are.
 import type { LineAt } from "@agentic-office/contracts/folder";
+import type { RowBlock } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
 import type { BaseEntry, BaseView } from "./base.ts";
@@ -34,6 +35,7 @@ import {
 import type { NewCell } from "./cells.ts";
 import { cellLooks, unmergeable } from "./cell-looks.ts";
 import { freshRow, rowAbove } from "./row-new.ts";
+import { across, spansChange } from "./row-spans.ts";
 import { widthRefusal } from "./row-width.ts";
 import { dressStates } from "./states.ts";
 
@@ -57,13 +59,11 @@ export function rowsOf(view: BaseView, group: string, table: AnchorId): BaseEntr
 const rowLine = (e: Entry): RowLine => e.line as RowLine;
 const baseRow = (e: Entry): RowLine => e.base?.line as RowLine;
 
-/** Why a place's merge cannot be written: a place covered across columns, or ⟨merged⟩ typed in a cell. */
-const mergeRefusal = (k: number, covered: boolean): Refusal => ({
+/** Why a place the cell before it covers cannot join the cell above it. */
+const mergeRefusal = (k: number): Refusal => ({
   code: "not_expressible",
   capability: "table_structure",
-  said: covered
-    ? `Cell ${k + 1} of this row is covered by the cell before it; a merge across columns stays as it is.`
-    : `Cell ${k + 1} of this row is not merged across columns: write ⟨merged above⟩ to merge it into the cell above.`,
+  said: `Cell ${k + 1} of this row is covered by the cell before it, so it cannot be merged into the cell above: part it from that cell first, | | for ⟨merged⟩.`,
 });
 
 /** A paired row's height as its line writes it, where its base line has another: a set_table of that row alone. */
@@ -86,6 +86,7 @@ function diffRow(
   ctx: BlockContext,
   out: Collect,
   above: (k: number) => PartRef | null = () => null,
+  whole = true,
 ): boolean {
   const was = baseRow(e);
   const now = rowLine(e);
@@ -101,6 +102,9 @@ function diffRow(
   const kept: { fills: (string | null)[]; above: boolean[] } = { fills: [], above: [] };
   const placed: (readonly (CellPart | null)[])[] = now.cells.map(() => []);
   out.cellParts.set(`${at.file}:${at.line}`, placed);
+  const spans = spansChange(was, now) ? across(e, whole ? rowsOf(view, e.base?.group ?? "", (e.base?.block as RowBlock).table) : null, ctx.copies) : [];
+  if ("refused" in spans) refused.push(spans.refused);
+  const merges = "refused" in spans ? [] : spans;
   now.cells.forEach((written, k) => {
     const [wasAbove, nowAbove] = [was.above?.[k] === true, now.above?.[k] === true];
     const ids = anchors[k] ?? [];
@@ -119,7 +123,7 @@ function diffRow(
       kept.above.push(wasAbove);
     };
     if (ids.length === 0 || place.length === 0) {
-      if (ids.length !== place.length || nowAbove) refused.push(mergeRefusal(k, ids.length === 0));
+      if (nowAbove) refused.push(mergeRefusal(k));
       keep();
       return;
     }
@@ -156,7 +160,13 @@ function diffRow(
     kept.fills.push(now.fills?.[k] ?? null);
     kept.above.push(nowAbove);
   });
-  if (refused.length === 0) return false;
+  if (refused.length === 0) {
+    if (merges.length === 0 || e.base?.block.kind !== "row") return false;
+    const op = { op: "set_table" as const, anchor: e.base.block.table, cells: merges };
+    const cellsAt = merges.map(() => at);
+    out.change(out.key(at), { c: "format", anchor: op.anchor, at, ops: [op], cellsAt });
+    return false;
+  }
   const wrote = lineText(now);
   const instead = rowText(e.base?.anchor ?? null, fixed, undefined, heads, kept);
   for (const r of refused) out.problems.push(problem(r, at, wrote, instead));
@@ -246,7 +256,7 @@ function columnChange(
 
 /** The cells of the columns a table keeps, their words row by row and then their looks. */
 function keptCells(view: BaseView, table: AnchorId, rows: readonly Entry[], ctx: BlockContext, out: Collect): void {
-  const held = new Set(rows.filter((e) => diffRow(view, e, ctx, out)));
+  const held = new Set(rows.filter((e) => diffRow(view, e, ctx, out, undefined, false)));
   looksChange(table, rows, rows.flatMap((e) => e.base ?? []), held, out);
 }
 

@@ -20,7 +20,7 @@ import type { NewCell } from "./cells.ts";
 export type Place = readonly (readonly InlineToken[])[];
 type Made = NewCell | { readonly refused: Refusal; readonly instead: Place };
 /** What a new paragraph is in the words of a refusal. */
-type NewWhat = "A new row's cell" | "A new column's cell" | "A cell's new paragraph";
+type NewWhat = "A new row's cell" | "A new column's cell" | "A cell's new paragraph" | "A merged cell's part";
 
 /**
  * A new cell paragraph: its words, its form, the paragraph its {anchor} names, a number typed before its words, its
@@ -38,7 +38,7 @@ export interface MadePart extends NewCell {
 const COLUMN_LINK: Refusal = {
   code: "not_expressible",
   capability: null,
-  said: "A new column goes in without links: write this cell's words plain, save, and give them their link in the next save.",
+  said: "A new column's cell and one parted from a merged cell go in without links: write this cell's words plain, save, and give them their link in the next save.",
 };
 
 const rowLine = (e: Entry): RowLine => e.line as RowLine;
@@ -67,7 +67,8 @@ function onePart(tokens: readonly InlineToken[], copies: Makes, what: NewWhat): 
     if (!copies.links)
       return { refused: formatRefusal(`${what} cannot carry a link yet.`), instead };
     // A column's insert names its cells' paragraphs to no later operation (plan/pending.ts).
-    if (what === "A new column's cell") return { refused: COLUMN_LINK, instead };
+    if (what === "A new column's cell" || what === "A merged cell's part")
+      return { refused: COLUMN_LINK, instead };
   }
   const fields = [...new Set(atoms)];
   return {
@@ -82,7 +83,7 @@ function onePart(tokens: readonly InlineToken[], copies: Makes, what: NewWhat): 
  * place to write instead: its parts joined, links as their words, and no atom it cannot copy.
  */
 export function newPlace(p: Place, copies: Makes, what: NewWhat): Made {
-  if (p.length === 0) return { text: "", marks: [] };
+  if (p.length === 0) return { text: "", marks: [], covered: true };
   if (p.length > 1) {
     const plain = p.map((t) => plainOf(t, copies));
     const instead = [plain.flatMap((t, i): InlineToken[] => (i === 0 ? t : [SPACE, ...t]))];
@@ -118,7 +119,8 @@ function newParts(
     return { ...one, ...own };
   });
   const refused = made.find((m) => "refused" in m);
-  if (refused === undefined || !("refused" in refused)) return made as MadePart[];
+  if (refused === undefined || !("refused" in refused))
+    return p.length === 0 ? made.map((m) => ({ ...(m as MadePart), covered: true as const })) : (made as MadePart[]);
   return { refused: refused.refused, instead: parts.map((t) => plainOf(t, copies)) };
 }
 
@@ -134,8 +136,12 @@ export function newCells(
   const line = rowLine(e);
   const wrote = lineText(line);
   if (line.cells.length !== width) {
-    const said = `This row has ${line.cells.length} cells and the table ${width} columns: write one cell per column, | | for an empty one.`;
-    out.problems.push(problem(tableShape(said), line.at, wrote, null));
+    const has = line.cells.length;
+    const said = `This row has ${has} ${has === 1 ? "cell" : "cells"} and the table ${width} columns: write one cell per column, | | for an empty one and ⟨merged⟩ for one the cell before it covers.`;
+    // A row of one cell is a title over the table's columns.
+    const over: Place[] = [...line.cells, ...Array.from({ length: Math.max(0, width - has) }, (): Place => [])];
+    const instead = has === 1 && width > 1 ? lineText({ ...line, cells: over }) : null;
+    out.problems.push(problem(tableShape(said), line.at, wrote, instead));
     return null;
   }
   const hand = rowByHand(view, e);
@@ -161,12 +167,14 @@ export function cellsOf(cells: readonly NewCell[]): {
   readonly cells: string[];
   readonly marks?: (readonly MarkSpan[])[];
   readonly fields?: string[];
+  readonly covered?: boolean[];
 } {
   const fields = [...new Set(cells.flatMap((c) => c.fields ?? []))];
   return {
     cells: cells.map((c) => c.text),
     ...(cells.some((c) => c.marks.length > 0) ? { marks: cells.map((c) => c.marks) } : {}),
     ...(fields.length === 0 ? {} : { fields }),
+    ...(cells.some((c) => c.covered === true) ? { covered: cells.map((c) => c.covered === true) } : {}),
   };
 }
 
@@ -243,6 +251,7 @@ export function tableFields(
   readonly fills?: (string | null)[];
   readonly fields?: string[];
   readonly heights?: (RowHeight | null)[];
+  readonly covered?: boolean[];
 } {
   const all = cellsOf(rows.flatMap(firstsOf));
   const fills = lines.flatMap((e) => rowLine(e).cells.map((_, k) => rowLine(e).fills?.[k] ?? null));
@@ -250,6 +259,7 @@ export function tableFields(
   return {
     rows: rows.map((r) => firstsOf(r).map((c) => c.text)),
     ...(all.marks === undefined ? {} : { cellMarks: all.marks }),
+    ...(all.covered === undefined ? {} : { covered: all.covered }),
     ...(fills.some((f) => f !== null) ? { fills } : {}),
     ...(all.fields === undefined ? {} : { fields: all.fields }),
     ...(heights.some((h) => h !== null) ? { heights } : {}),

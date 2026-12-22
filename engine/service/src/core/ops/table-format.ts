@@ -26,6 +26,7 @@ import { formattedTable, rowChanges, type FormattedTable } from "./table-breaks.
 import { cellsPlan, unlined } from "./table-cell-looks.ts";
 import { pendingIn, ROW_MARKS, spanOf } from "./table-guard.ts";
 import { widthsPlan } from "./table-set-widths.ts";
+import { spansPlan, type SpanPlan } from "./table-spans.ts";
 import { found, locateTarget, refuse, type Context, type Found } from "./targets.ts";
 
 export interface TableFormatPlan {
@@ -45,6 +46,8 @@ export interface TableFormatPlan {
   /** New column widths (table-set-widths.ts): the w:tblGrid's new children, null when they stay, and each cell's. */
   readonly grid: string | null;
   readonly cells: readonly { readonly cell: number; readonly tcPr: string }[];
+  /** The cells that cover more or fewer columns (table-spans.ts). */
+  readonly spans?: readonly SpanPlan[];
   /**
    * The table's rows, cells and paragraphs: a new table style can change what each shows (its marks against the
    * style's), so the effect guard reads them as reshaped.
@@ -351,7 +354,7 @@ export function formatTableAt(
   });
 }
 
-/** A format of the cells' fills and merges alone (table-cell-looks.ts): no other field goes with it. */
+/** A format of the cells alone (table-cell-looks.ts, table-spans.ts): no other field goes with it. */
 function cellsFormat(
   c: Context,
   n: Named,
@@ -361,21 +364,16 @@ function cellsFormat(
 ): Found<TableFormatPlan> {
   const { cells: _cells, op: _op, anchor: _anchor, ...rest } = op;
   const beside = Object.entries(rest).flatMap(([k, v]) => (v === undefined ? [] : [k]));
-  if (beside.length > 0)
-    return refuse({
-      code: "invalid_input",
-      issues: [
-        {
-          path: `ops[${base.index}].cells`,
-          problem: `cells beside ${beside.join(", ")}`,
-          expected: "cells alone in its set_table",
-          didYouMean: null,
-        },
-      ],
-    });
-  const plan = cellsPlan(c, n, at.table, op, base.index);
+  if (beside.length > 0) {
+    const [path, problem] = [`ops[${base.index}].cells`, `cells beside ${beside.join(", ")}`];
+    const expected = "cells alone in its set_table";
+    return refuse({ code: "invalid_input", issues: [{ path, problem, expected, didYouMean: null }] });
+  }
+  const spans = spansPlan(c, op, base.index);
+  if (spans !== null && !spans.ok) return spans;
+  const plan = spans === null ? cellsPlan(c, n, at.table, op, base.index) : found({ cells: [], spans: [] });
   if (!plan.ok) return plan;
-  if (plan.value.cells.length === 0)
+  if (plan.value.cells.length === 0 && (spans === null || spans.value.length === 0))
     return refuse({ code: "no_change", index: base.index, why: "already_formatted" });
   const stop = pendingIn(c, base.part, plan.value.spans, op.anchor);
   if (stop !== null) return refuse(stop);
@@ -387,6 +385,7 @@ function cellsFormat(
     exceptions: [],
     grid: null,
     cells: plan.value.cells,
+    ...(spans === null ? {} : { spans: spans.value }),
     notes: [],
   });
 }

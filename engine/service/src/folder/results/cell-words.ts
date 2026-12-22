@@ -1,4 +1,5 @@
-// A table's cells' fills and merges (diff/cell-looks.ts) as the receipt says them: a cell's fill on its row line, and
+// A table's cells' fills and merges (diff/cell-looks.ts, diff/row-spans.ts) as the receipt says them: a cell's fill and a
+// merge across columns on its row line, and
 // each block of cells merged down a column that the save made, changed or undid on one line, by the rows it covers. A
 // merged cell's fill follows its merge and goes unsaid.
 import type { GridCell, RowBlock } from "@agentic-office/contracts";
@@ -144,6 +145,28 @@ function said(ask: CellSet, cell: GridCell | undefined): string | null {
   return ask.fill === "none" ? `${place}'s fill taken off` : `${place} shaded ${ask.fill}`;
 }
 
+/** A row's cell's words at one of its places from 0, quoted, or null where it has none. */
+function placeSaid(base: FolderBase, row: RowBlock | undefined, k: number): string | null {
+  const words = (row?.cells[k] ?? []).flatMap((a) => {
+    const b = base.blocks.get(a)?.block;
+    return b !== undefined && "text" in b && b.text.trim() !== "" ? [b.text.trim()] : [];
+  });
+  return words.length === 0 ? null : `"${shortWords(words.join(" "))}"`;
+}
+
+/** What a cell's new span did: the cells it took in, with their words, or the cells it was parted into. */
+function acrossSaid(base: FolderBase, { rows, places }: ReturnType<typeof gridOf>, ask: CellSet): string | null {
+  const p = places.get(ask.anchor);
+  if (p === undefined || ask.span === undefined) return null;
+  const { column, span } = p.cell;
+  const row = rows.get(p.table)?.[p.row];
+  const cells = (to: number): string => `cells ${column} to ${column + to - 1}`;
+  if (ask.span < span) return `the merged cell ${column} parted into ${cells(span)}`;
+  const gone = Array.from({ length: ask.span - span }, (_, i) => placeSaid(base, row, column - 1 + span + i));
+  const words = gone.filter((x) => x !== null);
+  return `${cells(ask.span)} merged into one${words.length === 0 ? "" : `, ${words.join(", ")} gone with the cells it takes in`}`;
+}
+
 /** The receipt's lines of a change of cells' fills and merges; null for any other change. */
 export function cellLines(
   base: FolderBase,
@@ -156,7 +179,7 @@ export function cellLines(
   const byLine = new Map<string, { at: LineAt; words: string[] }>();
   op.cells.forEach((ask, i) => {
     const at = c.cellsAt?.[i] ?? c.at;
-    const own = said(ask, grid.places.get(ask.anchor)?.cell);
+    const own = acrossSaid(base, grid, ask) ?? said(ask, grid.places.get(ask.anchor)?.cell);
     const words = [...(blocks.get(i) ?? []), ...(own === null ? [] : [own])];
     if (words.length === 0) return;
     const key = `${at.file}:${at.line}`;

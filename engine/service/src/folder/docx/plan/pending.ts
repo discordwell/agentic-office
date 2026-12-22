@@ -57,7 +57,12 @@ function rowsOf(asked: Applied["asked"][number] | undefined, op: DocOp): RowBloc
     return rows;
   // A new row declares itself, then each cell and its paragraph (core/ops/table-write.ts).
   const a = asked?.anchors ?? [];
-  return [(op.blocks[0].cells ?? []).map((_, k) => [a[2 + 2 * k] as AnchorId])];
+  // A cell the one before it covers is none of its own (NewBlock.covered).
+  const covered = op.blocks[0].covered;
+  let made = 0;
+  return [
+    (op.blocks[0].cells ?? []).map((_, k) => (covered?.[k] === true ? [] : [a[2 + 2 * made++] as AnchorId])),
+  ];
 }
 
 /** The anchor each new block took, by its pending name, and the text it was made with. */

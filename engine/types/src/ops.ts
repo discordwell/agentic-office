@@ -117,6 +117,11 @@ export interface NewBlock {
    */
   readonly cellsLike?: readonly (AnchorId | "plain" | null)[];
   /**
+   * A new row's, column's or table's cells merged across columns, in the order of `cells`, or of `rows` row by row:
+   * true for one the cell before it in its row covers, whose text is "" and which is no cell of its own.
+   */
+  readonly covered?: readonly boolean[];
+  /**
    * A new row whose `like` is a header row, the only row to copy, is a body row of it: it takes the header's borders,
    * widths and paragraphs, not its shading, bold, text colour or repeating.
    */
@@ -498,6 +503,18 @@ export interface CellSet {
   readonly fill?: string;
   /** Word's w:vMerge: "restart" starts a merge down the column, "continue" joins the cell above's, "none" ends it. */
   readonly merge?: "restart" | "continue" | "none";
+  /**
+   * How many of the table's columns the cell covers, alone in its CellSet: more, and the cells after it of its row up
+   * to there go with their words; fewer, and a new cell of its look stands in each column it leaves, as `then` gives them.
+   */
+  readonly span?: number;
+  readonly then?: readonly PartedCell[];
+}
+/** A cell parted from a merged one: its words with exactly these marks, and its fill where it is not the merged one's. */
+export interface PartedCell {
+  readonly text: string;
+  readonly marks?: readonly MarkSpan[];
+  readonly fill?: string;
 }
 /**
  * Fill the content controls whose w:tag is `name`, or the MERGEFIELDs of that name. Every match fills unless

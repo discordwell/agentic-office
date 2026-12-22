@@ -6,7 +6,7 @@ import type { TableLook } from "../revisions/write/index.ts";
 import { gridWidths, type WDoc } from "../wml/index.ts";
 import { found, locateTarget, refuse, type Context, type Found, type Target } from "./targets.ts";
 import { anchorAtPath, placeBefore, type Place } from "./place.ts";
-import { columnProblem, columnTexts } from "./table-column.ts";
+import { columnProblem, columnTexts, coveredProblem } from "./table-column.ts";
 import { shownRows, tableTarget, type GridRow, type TableTarget } from "./table-grid.ts";
 import { pendingIn, ROW_COPY_LEAVES, shapesIn, spanOf } from "./table-guard.ts";
 import type { Definition } from "../styles/define.ts";
@@ -48,6 +48,8 @@ export interface ColumnsPlan extends Base {
   readonly marks?: readonly (readonly (readonly MarkSpan[])[] | undefined)[];
   /** Each new column's cells' fills and words' looks, as NewBlock.fills and cellsLike, by row from the top. */
   readonly looks: readonly (Pick<NewBlock, "fills"> & Pick<PlannedRow, "cellsLike">)[];
+  /** Each new column's rows whose cell before it covers it too (NewBlock.covered), by row from the top. */
+  readonly covered?: readonly (readonly boolean[] | undefined)[];
   /** The grid's widths after the edit, the new columns' among them (table-widths.ts). */
   readonly grid: readonly number[];
 }
@@ -60,6 +62,8 @@ export interface TablePlan extends Base, TableSpot {
   readonly marks?: readonly (readonly MarkSpan[])[];
   /** Each cell's fill, row by row, as NewBlock.fills. */
   readonly fills?: readonly (string | null)[];
+  /** The cells the one before each covers, row by row, as NewBlock.covered. */
+  readonly covered?: readonly boolean[];
   readonly look: TableLook;
   /** The table it takes the place of (NewBlock.replaces), which the save deletes in this batch or in a later one. */
   readonly replaces?: number;
@@ -154,7 +158,7 @@ function resolveRows(
     const like = likeRow(c, tt.value, b, path);
     if (!like.ok) return like;
     const { where } = op;
-    const shaped = rowShapes(tt.value, anchorRow, where, like.value, b.cells ?? [], path, b.body);
+    const shaped = rowShapes(tt.value, anchorRow, where, like.value, b.cells ?? [], path, b);
     if (!shaped.ok) return shaped;
     const n = c.wdoc.stories.find((s) => s.part === t.story.story.part)?.named;
     if (n === undefined)
@@ -165,13 +169,16 @@ function resolveRows(
     if (stop !== null) return refuse(stop);
     const words = cellRows(c, tt.value, b, path);
     if (!words.ok) return words;
-    const { gone } = shaped.value;
+    const { gone, made } = shaped.value;
     const { cellsLike } = words.value;
+    // A row merged across columns gives a value a column, each of its cells that of its first.
+    const each = <T>(xs: readonly T[], none: T): T[] =>
+      made === undefined ? spread(gone, xs, none) : made.map((m) => xs[m.column - 1] ?? none);
     rows.push({
       ...shaped.value,
-      ...(cellsLike === undefined ? {} : { cellsLike: spread(gone, cellsLike, null) }),
-      ...(b.cellMarks === undefined ? {} : { marks: spread(gone, b.cellMarks, []) }),
-      ...(b.fills === undefined ? {} : { fills: spread(gone, b.fills, null) }),
+      ...(cellsLike === undefined ? {} : { cellsLike: each(cellsLike, null) }),
+      ...(b.cellMarks === undefined ? {} : { marks: each(b.cellMarks, []) }),
+      ...(b.fills === undefined ? {} : { fills: each(b.fills, null) }),
       ...(b.kept === true ? { keep: true as const } : {}),
       ...(b.heights?.[0] === undefined ? {} : { height: b.heights[0] }),
     });
@@ -213,11 +220,15 @@ function resolveColumns(
   const columns: string[][] = [];
   const looks: ColumnsPlan["looks"][number][] = [];
   const marks = op.blocks.map((b) => b.cellMarks);
+  const covered = op.blocks.map((b) => b.covered);
   for (const [k, b] of op.blocks.entries()) {
-    const texts = columnTexts(tt.value, at, b.cells ?? [], `ops[${index}].blocks[${k}].cells`);
+    const path = `ops[${index}].blocks[${k}]`;
+    const texts = columnTexts(tt.value, at, b.cells ?? [], `${path}.cells`);
     if (!texts.ok) return texts;
+    const no = coveredProblem(tt.value, at, k, b, path);
+    if (no !== null) return refuse(no);
     columns.push(texts.value);
-    const words = cellRows(c, tt.value, b, `ops[${index}].blocks[${k}]`);
+    const words = cellRows(c, tt.value, b, path);
     if (!words.ok) return words;
     looks.push({ ...words.value, ...(b.fills === undefined ? {} : { fills: b.fills }) });
   }
@@ -236,6 +247,7 @@ function resolveColumns(
     columns,
     ...(marks.some((m) => m !== undefined) ? { marks } : {}),
     looks,
+    ...(covered.some((x) => x !== undefined) ? { covered } : {}),
     grid: newGrid(c, tt.value, at, columns, marks),
     ...copied.value,
   });
@@ -310,6 +322,7 @@ function resolveTable(
     ...(was?.k === "tbl" ? { replaces: was.table.at } : {}),
     ...(b.cellMarks === undefined ? {} : { marks: b.cellMarks }),
     ...(b.fills === undefined ? {} : { fills: b.fills }),
+    ...(b.covered === undefined ? {} : { covered: b.covered }),
     look: {
       ...look.look,
       kept,

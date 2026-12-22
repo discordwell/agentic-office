@@ -24,20 +24,20 @@ import type { Named, WDoc } from "../wml/index.ts";
 import { escapeAttribute, type XmlSplice } from "../xml/index.ts";
 import { alignOf, columnAligns } from "./table-follow.ts";
 import type { Place } from "./place.ts";
-import { columnSlot, type ColumnSlot } from "./table-column.ts";
+import { ownColumns, placedAfter, wideCells } from "./table-across.ts";
+import { columnSlot } from "./table-column.ts";
 import { formatFor, runsOf } from "./marked.ts";
-import type { GridRow } from "./table-grid.ts";
-import { cellProps, gridMarkup } from "./table-props.ts";
+import { cellProps, gridMarkup, spanMarkup } from "./table-props.ts";
 import type { TableFormatPlan } from "./table-format.ts";
-import type { ColumnsPlan, RowsPlan, TablePlan } from "./table-insert.ts";
+import { widthsOf, type ColumnsPlan, type RowsPlan, type TablePlan } from "./table-insert.ts";
 import type { TableMovePlan } from "./table-move.ts";
 import { cellLooks, rowCellLook, wordsIn, wordsLike } from "./table-cells.ts";
-import { newWidth, resized, sized, type Placed, type Sized } from "./table-widths.ts";
+import { newWidth, resized, sized, type Sized } from "./table-widths.ts";
 import { smallest, withBreak } from "./held-break.ts";
 import { markFor, partOf, type Writer } from "./writer.ts";
 
 /** A new cell's text as the pieces the agent marked, each setting exactly its marks; none unmarked. */
-function piecesOf(text: string, spans: readonly MarkSpan[] | undefined): MarkedPieces | undefined {
+export function piecesOf(text: string, spans: readonly MarkSpan[] | undefined): MarkedPieces | undefined {
   return runsOf(text, 0, spans, [])?.map((r) => ({
     text: r.text,
     format: r.marks === null ? null : formatFor(r.marks, {}),
@@ -78,8 +78,10 @@ function declareCells(
   mint: () => AnchorId,
   row: AnchorId,
   texts: readonly string[],
+  covered: readonly boolean[] = [],
 ): void {
-  for (const text of texts) {
+  for (const [k, text] of texts.entries()) {
+    if (covered[k] === true) continue;
     const cell = mint();
     declare(w, op, cell, "cell", { after: null, into: row });
     declare(w, op, mint(), "paragraph", { after: null, into: cell }, text);
@@ -92,7 +94,8 @@ function writeRows(w: Writer, wdoc: WDoc, plan: RowsPlan): void {
   const at = plan.t.row?.w.at ?? -1;
   for (const r of plan.rows) {
     const marked = r.texts.map((text, k) => piecesOf(text, r.marks?.[k]));
-    const own = cellLooks(n, r.like.w.at, r.keep === true, r.body === true ? wdoc.sheet : null);
+    const theirs = cellLooks(n, r.like.w.at, r.keep === true, r.body === true ? wdoc.sheet : null);
+    const own = r.made === undefined ? theirs : r.made.flatMap((m) => theirs[m.like] ?? []);
     const looks = wordsLike(n, own, r, wdoc.sheet);
     const fills = r.body === true ? r.texts.map((_, k) => r.fills?.[k] ?? "none") : r.fills;
     const opts = {
@@ -106,7 +109,11 @@ function writeRows(w: Writer, wdoc: WDoc, plan: RowsPlan): void {
       ...(plan.copies === undefined ? {} : { copies: plan.copies }),
       ...(r.height === undefined ? {} : { height: r.height }),
     };
-    const s = rowInsertion(n, at, plan.where, r.texts, w.ids, w.ctx.stamp, opts);
+    const across =
+      r.made === undefined
+        ? {}
+        : { from: r.made.map((m) => m.like), props: wideCells(n, r, fills, widthsOf(wdoc, plan.t)) };
+    const s = rowInsertion(n, at, plan.where, r.texts, w.ids, w.ctx.stamp, { ...opts, ...across });
     if (s === null) throw new RangeError("a planned row does not fit its cells");
     splices.push(s);
     const row = mint();
@@ -114,19 +121,6 @@ function writeRows(w: Writer, wdoc: WDoc, plan: RowsPlan): void {
     declareCells(w, plan.op, mint, row, r.texts);
   }
   reshape(w, plan.op, plan.t.grid.anchor);
-}
-
-/** Row `row` after a column insertion: its old cells, the spanning one wider, and the new cells in their place. */
-function placedAfter(row: GridRow, plan: ColumnsPlan, slot: ColumnSlot): Placed[] {
-  const count = plan.columns.length;
-  const old = row.cells.map((s): Placed => {
-    if (slot.k === "widen" && s === slot.cell)
-      return { old: s, first: s.column, span: s.span + count };
-    return { old: s, first: s.column >= plan.at ? s.column + count : s.column, span: s.span };
-  });
-  if (slot.k === "widen") return old;
-  const fresh = plan.columns.map((_, j): Placed => ({ old: null, first: plan.at + j, span: 1 }));
-  return [...old, ...fresh].sort((a, b) => a.first - b.first);
 }
 
 /**
@@ -178,9 +172,10 @@ function writeColumns(w: Writer, n: Named, splices: XmlSplice[], plan: ColumnsPl
     const k = row.anchor === null ? -1 : shown++;
     const slot = columnSlot(row, plan.at);
     if (slot === null) continue;
-    const cells = sized(n, row.cells, placedAfter(row, plan, slot), plan.grid);
+    const own = ownColumns(plan, k);
+    const cells = sized(n, row.cells, placedAfter(row, plan, slot, own), plan.grid);
     writeWidths(w, n, splices, plan.op, cells, () => added);
-    if (slot.k === "widen") continue;
+    if (slot.k === "widen" || own.length === 0) continue;
     const fresh = cells.filter((s) => s.old === null);
     const look = rowCellLook(n, row.cells);
     const x = wAt(n.t, slot.cell.w.at);
@@ -201,14 +196,14 @@ function writeColumns(w: Writer, n: Named, splices: XmlSplice[], plan: ColumnsPl
         : prior === null
           ? { after: null, into: row.anchor }
           : { after: prior, into: null };
-    for (const [c, column] of plan.columns.entries()) {
-      const text = k < 0 ? "" : (column[k] ?? "");
+    for (const [i, { j: c, span }] of own.entries()) {
+      const text = k < 0 ? "" : (plan.columns[c]?.[k] ?? "");
       const pieces = piecesOf(text, plan.marks?.[c]?.[k]);
-      const size = fresh[c];
+      const size = fresh[i];
       const props = cellProps(
         n,
         slot.cell.w.at,
-        size === undefined ? "" : newWidth(n, slot.cell.w.at, size),
+        `${size === undefined ? "" : newWidth(n, slot.cell.w.at, size)}${spanMarkup(n, slot.cell.w.at, span)}`,
         plan.looks[c]?.fills?.[k] ?? null,
       );
       const made = cellInsertion(
@@ -300,6 +295,7 @@ function writeTable(w: Writer, n: Named, splices: XmlSplice[], plan: TablePlan):
   const marked = plan.rows.map((texts, r) =>
     texts.map((text, k) => piecesOf(text, plan.marks?.[r * width + k])),
   );
+  const covered = plan.rows.map((_, r) => (plan.covered ?? []).slice(r * width, (r + 1) * width));
   const s = tableInsertion(
     n,
     plan.element,
@@ -311,15 +307,16 @@ function writeTable(w: Writer, n: Named, splices: XmlSplice[], plan: TablePlan):
     marked,
     plan.fills ?? [],
     plan.copies,
+    covered,
   );
   const tight = plan.look.heights?.every((h) => h?.rule === "exact") === true;
   placeTable(w, n, splices, plan, s.text, tight, mint, (place) => {
     const table = mint();
     declare(w, plan.op, table, "table", place);
-    for (const texts of plan.rows) {
+    for (const [r, texts] of plan.rows.entries()) {
       const row = mint();
       declare(w, plan.op, row, "row", { after: null, into: table });
-      declareCells(w, plan.op, mint, row, texts);
+      declareCells(w, plan.op, mint, row, texts, covered[r]);
     }
     return table;
   });
