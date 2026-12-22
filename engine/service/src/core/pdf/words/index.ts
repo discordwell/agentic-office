@@ -14,6 +14,7 @@ import { Faces } from "./faces.ts";
 import { layLine, type LayRefusal } from "./lay.ts";
 import { editsByLine, printedLines } from "./onlines.ts";
 import { partedFrom, readPage, slanted, spaceOf, unseen, type LineChange, type Page } from "./page.ts";
+import { byLook } from "./looks.ts";
 import { boxesOf, plannedLetters, type PlannedLetter } from "./planned.ts";
 import type { PrintedBlock } from "./printed.ts";
 import { roomOf, sideOf } from "./side.ts";
@@ -30,6 +31,8 @@ export type WordsRefusal =
   | LayRefusal
   /** The line's cells, or its heading's lines, are parted differently from the page's. */
   | { readonly why: "cells" }
+  /** A word in letters of more than one size or height, and new letters that cannot be shared out among them. */
+  | { readonly why: "looks" }
   /** Words written to the left, or that run at a slant. */
   | { readonly why: "leftward" }
   | { readonly why: "slant" }
@@ -80,9 +83,11 @@ function laidLines(p: Page, b: PrintedBlock, edits: readonly Edit[], faces: Face
     if (line.letters.some((x) => x.glyphs.some((g) => slanted(p, g)))) return { why: "slant" };
     if (line.letters.every((x) => x.glyphs.every((g) => unseen(g.show)))) return { why: "scan" };
     if (line.letters.some((x) => runsLeft(x.c.ch)) || on.some((e) => [...e.text].some(runsLeft))) return { why: "leftward" };
+    const parts = on.map((e) => byLook(line.letters, e));
+    if (parts.includes(null)) return { why: "looks" };
     const cell = b.cells.find((c) => c.includes(line.line)) ?? [line.line];
     const space = spaceOf(p, line.letters, l.dir);
-    const laid = layLine(line.letters, on, space, {
+    const laid = layLine(line.letters, parts.flatMap((e) => e ?? []), space, {
       faces,
       side: sideOf(p.lines, line.line, cell),
       room: roomOf(p.lines, line.line, { objects: p.objects, inTable: b.view.kind === "table" }),

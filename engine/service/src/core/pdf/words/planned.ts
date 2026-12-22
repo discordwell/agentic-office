@@ -26,7 +26,10 @@ export function boxesOf(p: Page, c: LineChange): Rect[] {
   const to = Math.max(at.to, ...c.laid.words.map((w) => w.to), at.to + Math.max(0, ...c.laid.moves.map((m) => m ?? 0)));
   const ink = INK * Math.max(1, ...l.spans.map((s) => s.size));
   const [less, more] = [at.from - from + ink, to - at.to + ink];
-  const { x0, top, x1, bottom } = l.rect;
+  // A large first letter reaches down past its line's own box.
+  const changed = c.line.letters.flatMap((x, k) => (c.laid.moves[k] === 0 ? [] : [x.c.rect]));
+  const [x0, x1] = [Math.min(l.rect.x0, ...changed.map((r) => r.x0)), Math.max(l.rect.x1, ...changed.map((r) => r.x1))];
+  const [top, bottom] = [Math.min(l.rect.top, ...changed.map((r) => r.top)), Math.max(l.rect.bottom, ...changed.map((r) => r.bottom))];
   if (c.dir === 0) return [{ x0: x0 - less, top: top - ink, x1: x1 + more, bottom: bottom + ink }];
   if (c.dir === 180) return [{ x0: x0 - more, top: top - ink, x1: x1 + less, bottom: bottom + ink }];
   if (c.dir === 90) return [{ x0: x0 - ink, top: top - less, x1: x1 + ink, bottom: bottom + more }];

@@ -89,6 +89,8 @@ export function wordsWhy(r: WordsRefusal, name: string): string {
       return `no font at hand draws ${r.missing.map((c) => `"${c}"`).join(", ")} there: write ${quote(r.text)} without ${r.missing.length === 1 ? "it" : "them"}`;
     case "cells":
       return `it has another number of cells or lines than the page prints, parted by " | " and " · ": keep each " | " and " · " where it stood, and change the words between them`;
+    case "looks":
+      return "its letters are of more than one size or height, and ao cannot tell which each new one takes: write as many letters as the word had";
     case "leftward":
       return "it holds words written from right to left, which ao does not change on a page: tell the user";
     case "slant":

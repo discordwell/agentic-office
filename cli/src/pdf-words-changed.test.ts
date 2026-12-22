@@ -235,3 +235,34 @@ describe("a change a page does not take", () => {
     expect(await printedText(file)).toContain("85.00");
   });
 });
+
+describe("a word in letters of more than one size", () => {
+  const RAISED = "BT /F1 12 Tf 72 700 Td (The fair is on the 21) Tj 7 0 0 7 178.2 704 Tm /F1 1 Tf (st) Tj 1 0 0 1 187 700 Tm /F1 12 Tf (of May.) Tj ET";
+  const INITIAL = [
+    "BT /F1 48 Tf 72 665 Td (T) Tj ET",
+    ...["he keeper of the lower lock", "opens the gates at high water", "and shuts them when it turns,"].map(
+      (l, k) => `BT /F1 12 Tf 104 ${691 - 14 * k} Td (${l}) Tj ET`,
+    ),
+    "BT /F1 12 Tf 72 649 Td (whatever the hour of the night.) Tj ET",
+  ].join("\n");
+  const sizes = async (file: string, y: number): Promise<string[]> =>
+    (await printedWords(file)).filter((w) => Math.abs(w.y - y) < 6 && w.size !== 12).map((w) => `${w.text} ${w.size}`);
+
+  it("keeps the raised letters after a figure raised", async () => {
+    const file = letter(RAISED);
+    const save = await wordsMade(file, [["21st", "22nd"]]);
+    expect(save.exit, save.text).toBe(0);
+    expect({ text: (await printedText(file)).replace(/ /gu, ""), raised: await sizes(file, 88) }).toEqual({
+      text: "Thefairisonthe22ndofMay.",
+      raised: ["nd 7"],
+    });
+  });
+
+  it("draws the first letter alone as large as the large one it stands for", async () => {
+    const file = letter(INITIAL);
+    const save = await wordsMade(file, [["The keeper", "Our keeper"]]);
+    expect(save.exit, save.text).toBe(0);
+    expect(await sizes(file, 127)).toEqual(["O 48"]);
+    expect(await printedText(file)).toContain("ur keeper of the lower lock");
+  });
+});
