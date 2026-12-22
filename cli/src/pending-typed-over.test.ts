@@ -24,10 +24,10 @@ const made = (file: string): string[] =>
 it("a tracked save says how its pending words are changed, and typed over they are one change", async () => {
   const file = wordFile("Slipway oars.docx", p(r("The slipway keeps 40 oars.")));
   await runAo(["open", file, "--track"], {});
-  expect(await saved(file, "40", "44")).toContain(SAID);
-  expect(await saved(file, "44", "46")).toContain(SAID);
+  expect(await saved(file, " 40", " 44")).toContain(SAID);
+  expect(await saved(file, " 44", " 46")).toContain(SAID);
   expect(made(file)).toEqual(['del Agent "40"', 'ins Agent "46"']);
-  expect(await saved(file, "46", "40")).not.toContain(SAID);
+  expect(await saved(file, " 46", " 40")).not.toContain(SAID);
   expect(made(file)).toEqual([]);
 });
 
@@ -35,6 +35,6 @@ it("a save that leaves only another person's words pending, or tracks nothing, s
   const theirs = ins(7, 'w:author="Isolde Varnham" w:date="2026-12-04T11:00:00Z"', "spare ");
   const file = wordFile("Slipway oars.docx", p(r("The slipway keeps 40 "), theirs, r("oars here.")));
   await runAo(["open", file], {});
-  expect(await saved(file, "40", "44")).not.toContain(SAID);
+  expect(await saved(file, " 40", " 44")).not.toContain(SAID);
   expect(await saved(file, " here", "", "--track")).not.toContain(SAID);
 });
