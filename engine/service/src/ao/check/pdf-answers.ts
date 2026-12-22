@@ -71,7 +71,10 @@ export function answers(was: PdfRead | null, now: PdfRead): Finding[] {
   const same = Map.groupBy([...had.values()], answerOf);
   const answered = (f: FieldModel | undefined): boolean => f !== undefined && answerOf(f) !== "" && (same.get(answerOf(f))?.length ?? 0) < PROMPT;
   const emptied = fields.filter((f) => answerOf(f) === "" && f.kind !== "checkbox" && f.kind !== "radio" && answered(had.get(f.fullName)));
+  // With no old file to go by, words that several fields hold alike are the form's own prompt, which nobody wrote there.
+  const alike = Map.groupBy(was === null ? fields : [], answerOf);
   const unshown = fields.filter((f) => {
+    if ((alike.get(answerOf(f))?.length ?? 0) >= PROMPT) return false;
     const old = had.get(f.fullName);
     return showsElse(now.doc, f) !== null && (was === null || old === undefined || answerOf(old) !== answerOf(f) || showsElse(was.doc, old) === null);
   });
