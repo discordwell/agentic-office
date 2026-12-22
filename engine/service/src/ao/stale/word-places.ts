@@ -2,7 +2,7 @@
 // its look words, marks and objects taken off; a picture's alt text its line shows; and what no line shows, a shape's
 // alt text, a chart's words and the properties the folder leaves out (unseen.ts).
 import type { OpenDocument } from "@agentic-office/contracts";
-import { altOf } from "@agentic-office/contracts/marks";
+import { altOf, captionLead } from "@agentic-office/contracts/marks";
 import { isPropertiesLine, readProperties, WORDS } from "../../folder/docx/render/properties.ts";
 import { packageParts } from "../../core/index.ts";
 import { decodeAttribute } from "../../core/xml/index.ts";
@@ -62,12 +62,14 @@ function lineAt(kind: PlaceKind, id: string, at: string, raw: string, table: str
   const mark = label === undefined ? null : (/\d+(?:\.\d+)*|(?<!\p{L})\p{L}(?!\p{L})/u.exec(label)?.[0] ?? null);
   const depths = /^#{1,6}(?= )/u.exec(rest)?.[0].length ?? (/\bTitle\b/u.test(looks) ? 0 : null);
   const level = kind === "line" ? depths : null;
+  const lead = kind === "line" ? captionLead(rest) : null;
   return {
     id,
     at,
     text: wordsOf(rest.replace(/^\s*(?:#{1,6}|-) /u, "")),
     ...(level === null ? { kind } : { kind: "head", level }),
     ...(mark === null ? {} : { mark }),
+    ...(lead === null ? {} : { caption: { label: lead.label.trim(), number: lead.shown.slice(lead.label.length) } }),
     ...(hash === "-" ? { item: Math.floor(depth.length / 2) } : {}),
   };
 }

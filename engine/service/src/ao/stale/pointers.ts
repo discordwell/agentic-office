@@ -1,6 +1,7 @@
 // References typed as words, "clause 7", "rules 1 to 10", whose numbers a save moved: the clause that was 7 is 8 now,
-// or is gone, and the words still say 7. Certain where one numbered place alone had that number before; a reference to
-// another document, "section 21 of the Housing Act", is none of the file's.
+// or is gone, and the words still say 7. "Figure 2" likewise, where the captions count themselves and one was put in
+// before it. Certain where one numbered place alone had that number before; a reference to another document, "section 21
+// of the Housing Act", is none of the file's.
 import {
   AFTER_ANOTHER,
   ELSEWHERE,
@@ -8,6 +9,7 @@ import {
   JOINED,
   NO_UNIT,
   NUMBER,
+  OF_ANOTHER,
   PARTS,
   typedNumber,
 } from "../../folder/docx/diff/pointer-words.ts";
@@ -21,11 +23,35 @@ const REFERENCE = new RegExp(
 interface Reference {
   readonly text: string;
   readonly at: number;
-  readonly of: "part" | "item" | "slide";
+  /** "caption": with its label. */
+  readonly of: "part" | "item" | "slide" | { readonly caption: string };
   readonly numbers: readonly string[];
 }
 
-const numbersIn = (s: string): string[] => s.match(/\d+(?:\.\d+)*/gu) ?? [];
+const PLAIN = /\d+(?:\.\d+)*/gu;
+/** A caption's number with its chapter's, "2-1", "A.3". */
+const BY_CHAPTER = /(?:\d+|\p{Lu})(?:[-–.:]\d+)+/gu;
+const numbersIn = (s: string, number = PLAIN): string[] => s.match(number) ?? [];
+
+/** The labels of a file's captions, each with what its numbers look like. */
+type Labels = ReadonlyMap<string, RegExp>;
+const labelsOf = (places: readonly Place[]): Labels =>
+  new Map(places.flatMap((p) => (p.caption === undefined ? [] : [[p.caption.label, /^\d+$/u.test(p.caption.number) ? PLAIN : BY_CHAPTER] as const])));
+
+/** "Figure 2", "Figures 2 and 3", "Tabellene 1 til 3": captions named by their label, with an ending of up to three letters. */
+function captionsNamed({ text, kind }: Place, labels: Labels): Reference[] {
+  return [...labels].flatMap(([label, number]) => {
+    const one = number === PLAIN ? NUMBER : number.source;
+    const named = new RegExp(`(?<!\\p{L})${label.replaceAll(".", "\\.")}\\p{L}{0,3}[ \\u00a0](?<numbers>${one}(?:(?:${JOINED})${one})*)${NO_UNIT}`, "giu");
+    return [...text.matchAll(named)].flatMap((m): Reference[] => {
+      const [before, after] = [text.slice(0, m.index), text.slice(m.index + m[0].length)];
+      // A caption typed as words, or its line in a list of figures.
+      const own = before.trim() === "" && !/^,? \p{Ll}/u.test(after);
+      const another = ELSEWHERE.test(after) || OF_ANOTHER.test(after) || citedIn(before, kind);
+      return own || another ? [] : [{ text: m[0], at: m.index, of: { caption: label }, numbers: numbersIn(m.groups?.["numbers"] ?? "", number) }];
+    });
+  });
+}
 
 /** A date's year before a comma, as a paper is named by its day: "the minutes of 9.3.2026, item 4". */
 const DATED = /\d{4}\)?, ?$/u;
@@ -38,8 +64,9 @@ function citedIn(before: string, kind: Place["kind"]): boolean {
   return DATED.test(before) || (name !== null && (kind === "aside" || !STARTS.test(before.slice(0, name.index))));
 }
 
-function referencesIn({ text, kind }: Place): Reference[] {
-  return [...text.matchAll(REFERENCE)].flatMap((m): Reference[] =>
+function referencesIn(place: Place, labels: Labels): Reference[] {
+  const { text, kind } = place;
+  const items = [...text.matchAll(REFERENCE)].flatMap((m): Reference[] =>
     ELSEWHERE.test(text.slice(m.index + m[0].length)) || citedIn(text.slice(0, m.index), kind)
       ? []
       : [
@@ -51,6 +78,7 @@ function referencesIn({ text, kind }: Place): Reference[] {
           },
         ],
   );
+  return [...items, ...captionsNamed(place, labels)];
 }
 
 const slideOf = (p: Place): string | null => (p.slide === undefined ? null : String(p.slide));
@@ -60,9 +88,16 @@ const numberOf = (p: Place): string | null =>
     ? null
     : (p.mark ?? typedNumber(p.text));
 
+const captionOf = (p: Place): string | null => p.caption?.number ?? null;
+const numberAs = (of: Reference["of"]): ((p: Place) => string | null) => (typeof of === "object" ? captionOf : of === "slide" ? slideOf : numberOf);
+
 /** The one place that stands under the number; a heading where a list has the same number, and for a section always. */
 function targetOf(number: string, of: Reference["of"], places: readonly Place[]): Place | null {
   if (of === "slide") return places.find((p) => slideOf(p) === number) ?? null;
+  if (typeof of === "object") {
+    const [one, ...more] = places.filter((p) => p.caption?.label === of.caption && p.caption.number === number);
+    return one === undefined || more.length > 0 ? null : one;
+  }
   const all = places.filter((p) => numberOf(p) === number);
   const heads = all.filter((p) => p.kind === "head");
   const [one, ...more] = of === "part" || heads.length > 0 ? heads : all;
@@ -80,6 +115,10 @@ export interface Astray {
   readonly named: string;
 }
 
+/** What a place says, a caption's label left out: the text of one has it without its number. */
+const wordsOf = (p: Place | null | undefined): string =>
+  p?.caption === undefined ? (p?.text ?? "") : p.text.slice(p.caption.label.length).replace(/^[\s:.)–—-]+/u, "") || p.caption.label;
+
 /**
  * Each typed reference whose number named another place before the save, `before` and `after` the file's places; none of
  * a place in `known`.
@@ -90,33 +129,34 @@ export function astrayIn(
   known: ReadonlySet<string> = new Set(),
 ): Astray[] {
   const now = new Map(after.map((p) => [p.id, p]));
-  const by = [numberOf, slideOf];
+  const by = [numberOf, slideOf, captionOf];
   const moved = before.some((p) => by.some((n) => n(p) !== null && n(now.get(p.id) ?? p) !== n(p)));
   const gone = before.some((p) => by.some((n) => n(p) !== null) && !now.has(p.id));
   if (!moved && !gone) return [];
   const had = new Map(before.map((p) => [p.id, p]));
+  const labels = labelsOf(before);
   return after.flatMap((p): Astray[] => {
     const was = had.get(p.id);
     if (was === undefined || known.has(p.id)) return [];
-    const [olds, refs] = [referencesIn(was), referencesIn(p)];
+    const [olds, refs] = [referencesIn(was, labels), referencesIn(p, labels)];
     // A reference the save wrote anew is the writer's; the same words in the same order are as they were.
     if (olds.map((r) => r.text).join("|") !== refs.map((r) => r.text).join("|")) return [];
     return refs.flatMap((r): Astray[] => {
       const targets = r.numbers.map((n) => ({ n, target: targetOf(n, r.of, before) }));
       const lost = targets.find((t) => t.target !== null && !now.has(t.target.id))?.target;
       if (lost !== undefined && lost !== null)
-        return [{ place: p, at: r.at, text: r.text, now: null, named: lost.text }];
+        return [{ place: p, at: r.at, text: r.text, now: null, named: wordsOf(lost) }];
       const next = new Map(
         targets.flatMap(({ n, target }) => {
           const to = target === null ? undefined : now.get(target.id);
-          const number = to === undefined ? null : r.of === "slide" ? slideOf(to) : numberOf(to);
+          const number = to === undefined ? null : numberAs(r.of)(to);
           return number === null || number === n ? [] : [[n, number] as const];
         }),
       );
       if (next.size === 0) return [];
-      const named = targets.find((t) => next.has(t.n))?.target?.text ?? "";
-      const write = r.text.replace(/\d+(?:\.\d+)*/gu, (n) => next.get(n) ?? n);
-      return [{ place: p, at: r.at, text: r.text, now: write, named }];
+      const named = targets.find((t) => next.has(t.n))?.target;
+      const write = r.text.replace(typeof r.of === "object" ? (labels.get(r.of.caption) ?? PLAIN) : PLAIN, (n) => next.get(n) ?? n);
+      return [{ place: p, at: r.at, text: r.text, now: write, named: wordsOf(named) }];
     });
   });
 }

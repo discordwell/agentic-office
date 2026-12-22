@@ -3,6 +3,7 @@
 // write; a reference to another document, a number of other things and one the save wrote anew are none.
 import { afterEach, describe, expect, it } from "vitest";
 import { inserted, removeCopies } from "./testing/files.ts";
+import { begin, fld } from "./testing/toc.ts";
 import { left, para, table, type Edit } from "./testing/untrue.ts";
 import { wordFile } from "./testing/word.ts";
 
@@ -69,6 +70,33 @@ describe("a typed reference", () => {
     const file = clauses("A keeper who lets this slip answers under clause 3.");
     expect(await left(file, without("Fences"))).toEqual([
       'body.md line 5 ("A keeper who lets this slip answers under clause 3."): "clause 3" names "Fences", which this work took out. Name what holds now, or take the words out.',
+    ]);
+  });
+});
+
+describe("a caption named in words", () => {
+  const field = (code: string, shown: string): string =>
+    `${begin(` ${code} `)}<w:r><w:t>${shown}</w:t></w:r>${fld("end")}`;
+  const caption = (words: string, number: string): string =>
+    `<w:p><w:pPr><w:pStyle w:val="Caption"/></w:pPr><w:r><w:t xml:space="preserve">Figure </w:t></w:r>${number}<w:r><w:t xml:space="preserve">: ${words}</w:t></w:r></w:p>`;
+  const counted = (k: number): string => field("SEQ Figure \\* ARABIC", String(k));
+  const yard = (...tail: readonly string[]): string =>
+    wordFile("Yard.docx", [...["The gate", "The slip", "The shed"].map((w, k) => caption(w, counted(k + 1))), ...tail.map(para)].join(""));
+  const more = inserted("The gate", "[Caption] Figure 2: The pier");
+
+  it("is named with its new number where a caption put in before it counts it on", async () => {
+    const file = yard("The slip in Figure 2 is steep, and figure 1 is old.", "Figures 2 and 3 were taken in May.", "Figure 2 of the old report shows the pier.", "Under the Lease, Figure 3 is another.");
+    expect(await left(file, more)).toEqual([
+      'Typed references in body.md line 5 ("The slip in Figure 2 is steep, and figure 1 is old.") and body.md line 6 ("Figures 2 and 3 were taken in May."): the numbers they name stand for other items now. Write "Figure 3" and "Figures 3 and 4" there, in that order.',
+    ]);
+    expect(await left(yard("See figure 3."), more)).toEqual([
+      'body.md line 5 ("See figure 3."): "figure 3" names "The shed", which has another number now. Write "figure 4" there.',
+    ]);
+  });
+
+  it("is named where the caption is gone", async () => {
+    expect(await left(yard("The path in Figure 2 is steep."), without(": The slip"))).toEqual([
+      'body.md line 3 ("The path in Figure 2 is steep."): "Figure 2" names "The slip", which this work took out. Name what holds now, or take the words out.',
     ]);
   });
 });

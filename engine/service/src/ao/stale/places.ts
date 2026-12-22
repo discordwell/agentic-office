@@ -31,6 +31,8 @@ export interface Place {
   readonly under?: string;
   /** The number or letter it stands under, less its brackets and stop: "7", "4.2", "a". */
   readonly mark?: string;
+  /** Of a caption whose number is a field, which its words leave out: its label, "Figure", and the number, "3" or "2-1". */
+  readonly caption?: { readonly label: string; readonly number: string };
   /** Of a list's item, how deep it stands: 0 for the outermost; and what names its list, where two can stand side by side. */
   readonly item?: number;
   readonly list?: string;
