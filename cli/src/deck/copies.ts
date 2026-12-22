@@ -28,7 +28,8 @@ function eachOnto(was: readonly Unit[], is: readonly Unit[], to: Onto): boolean 
   return true;
 }
 
-const kindOf = (p: PieceNode): string => (p.label.split(" · ")[0] ?? "").replace(/ ".*"$/u, "");
+/** What a piece's line names it: a joined arrow's, `arrow from {a} right to {b} left`, but for the anchors of its ends. */
+const kindOf = (p: PieceNode): string => (p.label.split(" · ")[0] ?? "").replace(/ ".*"$/u, "").replace(/\{[a-z0-9]+\}/gu, "{}");
 
 function parasOnto(was: PieceNode, is: PieceNode, to: Onto): boolean {
   if (eachOnto(was.paras, is.paras, to)) return true;
