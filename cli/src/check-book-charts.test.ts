@@ -191,3 +191,17 @@ describe("ao check of a workbook's chart whose scale was given its ends", () => 
     expect(await said(cut, copied(cut, "was.xlsx"))).toEqual([]);
   });
 });
+
+describe("ao check of a workbook's chart whose labels print over each other", () => {
+  const labelled: Edit = (b) =>
+    withChartXml(b, (x) =>
+      x.replace(/<c:cat>/u, `<c:dLbls><c:txPr><a:bodyPr/><a:p><a:pPr><a:defRPr sz="1400"/></a:pPr><a:endParaRPr lang="en-GB"/></a:p></c:txPr>${["LegendKey", "Val", "CatName", "SerName", "Percent", "BubbleSize"].map((n) => `<c:show${n} val="${n === "Val" ? 1 : 0}"/>`).join("")}</c:dLbls><c:cat>`),
+    );
+
+  it("measures the figures its cells hold, where its own part stores none", async () => {
+    const at = (figures: readonly number[], w: number): string => jars({ sold: figures.map((v) => ({ v })), edits: [labelled, unstored, sized(w, 200)] });
+    expect(await said(at([1_250_000, 1_249_000, 610_000], 150))).toEqual([expect.stringContaining("the values on its bars print over each other, at 14 pt. ")]);
+    expect(await said(at([1_250_000, 1_249_000, 610_000], 400))).toEqual([]);
+    expect(await said(at([14, 9, 21], 150))).toEqual([]);
+  });
+});

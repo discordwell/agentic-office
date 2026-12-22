@@ -23,7 +23,7 @@ interface Height {
   readonly stacked: boolean;
 }
 
-type Points = readonly (string | number | null)[];
+type Points = ChartSeries["values"]["points"];
 
 const DRAWN = /^(?:bar|line|area)(?:3D)?Chart$/u;
 /** A value past the end by less than this share of the end, or of the scale where that is known, looks to reach it. */
@@ -49,13 +49,13 @@ function past(axis: ChartAxis, drawn: readonly Height[]): PastEnd[] {
   return [...of("max", max, (v) => v - (max ?? v)), ...of("min", min, (v) => (min ?? v) - v)];
 }
 
-/** The ends of a chart's scales that cut values off; `held`: the values a series draws. */
-export function pastEnds(t: XmlTokens, read: ChartRead, held: (s: ChartSeries) => Points): PastEnd[] {
+/** The ends of a chart's scales that cut values off. */
+export function pastEnds(t: XmlTokens, read: ChartRead): PastEnd[] {
   return read.axes.flatMap((axis) => {
     const id = kid(t, axis.el, "axId", CHART);
     if (axis.kind !== "value" || id === undefined || (axis.min === null && axis.max === null)) return [];
     const plots = read.plots.filter((p) => axisIds(t, p.el).includes(attr(t, id, "val") ?? ""));
     if (!plots.every((p) => DRAWN.test(p.local) && p.stack !== "percent")) return [];
-    return past(axis, plots.flatMap((p) => heights(p, read.series.filter((s) => read.plots[s.plot] === p).map(held))));
+    return past(axis, plots.flatMap((p) => heights(p, read.series.flatMap((s) => (read.plots[s.plot] === p ? [s.values.points] : [])))));
   });
 }

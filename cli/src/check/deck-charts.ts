@@ -43,7 +43,14 @@ function faultsOf(deck: DeckRead, p: PieceModel, slide: string, alone: boolean):
     if (x?.ok !== true || read === null || read.ex || read.plots.length === 0) return [];
     const t = x.xml.tokens;
     const none = nothing(read);
-    const said = none !== null ? [none] : [unlikeSheet(deck, part, t, read), legendOver(unsaidIn(t, read), "python-pptx: `legend.include_in_layout = False`"), labelsOver(t, read, { w: p.box.w / EMU_PT, h: p.box.h / EMU_PT }), ...cutOff(t, read, (p) => p.points)];
+    const unsaid = unsaidIn(t, read);
+    const drawn = [
+      unlikeSheet(deck, part, t, read),
+      legendOver(unsaid, "python-pptx: `legend.include_in_layout = False`"),
+      labelsOver(t, read, { w: p.box.w / EMU_PT, h: p.box.h / EMU_PT }),
+      ...cutOff(t, read),
+    ];
+    const said = none !== null ? [none] : drawn;
     const title = read.title?.text.trim() ?? "";
     const at = `${slide}, the chart${title !== "" ? ` "${cut(title)}"` : alone ? "" : ` "${cut(p.name)}"`}`;
     const signs = [`${title} ${read.series.map((s) => s.name?.text ?? "").join(" ")}`, part];
