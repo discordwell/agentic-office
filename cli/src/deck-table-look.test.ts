@@ -228,6 +228,17 @@ describe("words left and figures right", () => {
       });
     });
 
+    it("has a first column of years on the left, and the figures of the table after it on the right", async () => {
+      const { file } = await newDeck(
+        slide("Pots by year", ["Year | Pots", "2031 | 140", "2032 | 155"]),
+        slide("What they burn", ["Kiln | Bags | Note", "Low kiln | 14 | Cheap", "Old kiln | 30 | Local"]),
+      );
+      expect({ years: rightIn(file, 2), next: rightIn(file, 3) }).toEqual({
+        years: ["Pots", "140", "155"],
+        next: ["Bags", "14", "30"],
+      });
+    });
+
     it("has figures that share a unit on the right, their header with them, and those of several units on the left", async () => {
       const { file } = await newDeck(
         slide("What they burn", [
