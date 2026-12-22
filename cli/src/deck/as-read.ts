@@ -45,14 +45,18 @@ export interface AsRead {
   readonly pieces: CopiedPieces;
 }
 
-/** `only`: the files a later pass writes; null in a first. `cut`: the pieces whose own lines the save's first did not find. */
+/**
+ * `only`: the files a later pass writes; null in a first. `cut`: the pieces whose own lines the save's first did not
+ * find. `there`: whether a line that names a file of this name finds one.
+ */
 export function asRead(
   base: DeckBase,
   typed: ReadonlyMap<string, string>,
   only: ReadonlySet<string> | null,
   cut: ReadonlySet<string> = new Set(),
+  there: (name: string) => boolean = () => false,
 ): AsRead {
-  const people = peopleLines(base, closedBreaks(base, typed));
+  const people = peopleLines(base, closedBreaks(base, typed), there);
   const links = linksRead(base, layoutsRead(base.layouts, people.files));
   const heads = headed(base, links.files);
   const meant = anchorsMeant(base, heads.files);

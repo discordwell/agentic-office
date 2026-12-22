@@ -71,6 +71,8 @@ export function groundAsked(typed: string | null, media: (name: string) => boole
 }
 
 const GROUND = /^background(?: · |: ?| )(.+)$/iu;
+/** A picture fills the slide as it is, so a line that asks it to says no more. */
+const FILLING = /(\bbackground\b[^·]*(?: · )?[^·]*?\.(?:png|jpe?g|gif|bmp|tiff?|webp|heic|svg|emf|wmf)["”]?) · crop to fill(?= · |$)/iu;
 const ON_HEAD = / · background (.*?)(?= · |$)/u;
 
 /**
@@ -78,14 +80,15 @@ const ON_HEAD = / · background (.*?)(?= · |$)/u;
  * stand on the colour the first line newly gives said to stand on the background, which no fill of theirs is. `was`:
  * what the slide's first line says of it in the folder.
  */
-export function groundRead(lines: readonly string[], was: string | null): string[] {
-  const head = lines.findIndex((l) => l.trim() !== "");
+export function groundRead(typed: readonly string[], was: string | null): string[] {
+  const head = typed.findIndex((l) => l.trim() !== "");
+  const lines = typed.map((l, k) => (k === head || GROUND.test(l) ? l.replace(FILLING, "$1") : l));
   const first = lines[head] ?? "";
   if (!first.startsWith("#")) return [...lines];
   const notes = lines.findIndex((l) => l.startsWith("notes"));
   const asks = (l: string): string | null => {
-    const typed = GROUND.exec(l)?.[1] ?? null;
-    return typed === null || "why" in groundAsked(typed, () => false) ? null : typed;
+    const words = GROUND.exec(l)?.[1] ?? null;
+    return words === null || "why" in groundAsked(words, () => false) ? null : words;
   };
   const under = lines.findIndex((l, k) => k > head && (notes < 0 || k < notes) && asks(l) !== null);
   const out = under < 0 ? [...lines] : lines.with(head, `${first.replace(ON_HEAD, "")} · background ${asks(lines[under] ?? "") ?? ""}`).with(under, "");

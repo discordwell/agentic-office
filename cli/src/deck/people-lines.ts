@@ -1,5 +1,5 @@
 // A new piece's line as people write it, given as the folder writes it, before anything else reads it: its kind by
-// another word (`image`, `textbox`, `rect`), a shape's name in quotes, a picture in Markdown, an icon by its name, SVG
+// another word (`image`, `textbox`, `rect`), a shape's name in quotes, a picture in Markdown or with its file's name first (people-pictures.ts), an icon by its name, SVG
 // with no `drawing` line over it, an arrow by the bare words of the pieces it joins, the notes (notes-line.ts), and the
 // pieces of a new group, which a save puts on the slide one by one. The file keeps its count of lines. A line the folder
 // shows, one under an anchor of the deck, and one that names a placeholder of its slide's layout are as typed.
@@ -11,6 +11,7 @@ import { knownOf, type DeckBase } from "./folder.ts";
 import { groundRead } from "./ground.ts";
 import { arrowsNamed } from "./people-arrows.ts";
 import { notesLine, notesSaid } from "./notes-line.ts";
+import { fileLast } from "./people-pictures.ts";
 
 /** The words that name a piece of a kind where its line gives a box; with none they are words of the slide. */
 const KINDS: ReadonlyMap<string, string> = new Map(
@@ -132,10 +133,14 @@ function ungrouped(lines: readonly string[], known: ReadonlySet<string>): { read
 
 const UNGROUPED = "a save groups no new pieces: those under this line stand on the slide one by one, and a name or alt text of the group is none of theirs";
 
-/** The agent's files, each slide's new lines as the folder writes them, and the new groups read as their pieces. */
+/**
+ * The agent's files, each slide's new lines as the folder writes them, and the new groups read as their pieces. `there`:
+ * whether a file of a name is there.
+ */
 export function peopleLines(
   base: DeckBase,
   files: ReadonlyMap<string, string>,
+  there: (name: string) => boolean,
 ): { readonly files: ReadonlyMap<string, string>; readonly noted: readonly Noted[] } {
   const deck = knownOf(base);
   const { anchors } = deck;
@@ -155,8 +160,9 @@ export function peopleLines(
     noted.push(...groups.map((k) => ({ at: { file, line: k + 1 }, note: UNGROUPED })));
     const now = withDrawings(groundRead(lines, headOf(base.files[file]?.split("\n", 1)[0] ?? "").background)).map((l) => {
       const [, name, rest = ""] = /^(?:\{([a-z0-9]+)\} )?([A-Za-z!].*)$/u.exec(l) ?? [];
-      if (rest === "" || (name !== undefined && anchors?.has(name) !== false)) return l;
-      return `${name === undefined ? "" : `{${name}} `}${lineOf(rest, places)}`;
+      if (rest === "") return l;
+      if (name !== undefined && anchors?.has(name) !== false) return `{${name}} ${fileLast(rest, there, false)}`;
+      return `${name === undefined ? "" : `{${name}} `}${lineOf(fileLast(rest, there, true), places)}`;
     });
     return [file, arrowsNamed(now.join("\n"), deck)] as const;
   });

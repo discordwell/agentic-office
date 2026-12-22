@@ -39,7 +39,8 @@ export function pictureInPlace(
 ): Change | null {
   const image = (p.text ?? "").trim();
   const name = p.label.split(" · ")[0] ?? "";
-  const extra = p.facts.find((f) => !isMeasured(f) && !/^alt\b/u.test(f));
+  // An image fills its place as it is, so `crop to fill` says no more.
+  const extra = p.facts.find((f) => !isMeasured(f) && !/^(?:alt\b|crop to fill$)/u.test(f));
   const alt = plainOf(altOf(p)).trim();
   if (extra !== undefined || alt === "") {
     problems.push({ at, why: extra === undefined ? NO_ALT : `${q(extra)} is no fact the line of a picture's place takes: it takes the image file, \`${name}: photo.png\`, and \`alt:\` under it` });

@@ -50,6 +50,20 @@ test("an image on a picture place's line of a new slide fills the place, cropped
   expect(crop?.t).toBe(crop?.b);
 });
 
+test("the line of a picture place takes the picture's facts after its file's name, and a box of its own", async () => {
+  const file = await opened("Groynes", "pic");
+  adds(file, '# slide · layout "Title and Content"\ntitle: In May\npicture: pier.png · crop to fill\n  alt: The pier in May\n');
+  writeFileSync(join(`${file}.ao`, "slides", "03.md"), '# slide · layout "Title and Content"\ntitle: In June\npicture: gull.png · x 7.00 y 2.00 w 4.00 h 2.00 · crop to fill · alt "The pier in June"\n');
+  expect((await ao("save", file)).text).not.toContain("ot written");
+  const [may, june] = [1, 2].map((k) => savedDeck(file).deck.slides[k]?.pieces ?? []);
+  expect(may?.map((p) => [p.placeholder?.type, p.alt])).toEqual([["title", null], ["pic", "The pier in May"]]);
+  // The place a picture with a box of its own does not stand in is left out.
+  expect(june?.map((p) => p.alt)).toEqual([null, "The pier in June"]);
+  const box = june?.[1]?.box;
+  expect([box?.x, box?.w, box?.h].map((v) => (v ?? 0) / 914_400)).toEqual([7, 4, 2]);
+  expect(june?.[1]?.picture?.crop?.t).toBe(25_000);
+});
+
 test("a picture whose place shows less than half of it says how much on its line", async () => {
   const file = await opened("Masts", "pic");
   writeFileSync(join(dirname(file), "mast.png"), bandPng(100, 400, 0, 100));

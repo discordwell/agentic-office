@@ -19,10 +19,19 @@ async function opened(): Promise<string> {
   return file;
 }
 
+const NAMED = / picture "osier bed\.png" · x 1\.00 y 2\.00 [^{]* {2}alt: The osier bed/u;
+const CROPPED = / picture "osier bed\.png" · x 1\.00 y 2\.00 w 2\.00 h 3\.00 · crop left [^{]* {2}alt: The osier bed/u;
 const LINES: readonly (readonly [string, RegExp])[] = [
   ["image · x 1.00 y 2.00 w 2.00 h 2.00: osier bed.png\n  alt: The osier bed", / picture "[^"]*" · x 1\.00 y 2\.00 w 2\.00 h 2\.00/u],
   ['photo "Bed" · x 1.00 y 2.00 w 2.00 h 2.00: osier bed.png\n  alt: The osier bed', / picture "[^"]*" · x 1\.00 /u],
   ["![The osier bed](osier bed.png) · x 1.00 y 2.00 w 2.00 h 2.00", / picture "[^"]*" · x 1\.00 [^{]* {2}alt: The osier bed/u],
+  ["picture: osier bed.png · x 1.00 y 2.00 w 2.00 h 3.00 · crop to fill\n  alt: The osier bed", CROPPED],
+  ["picture · x 1.00 y 2.00 w 2.00 h 3.00: osier bed.png · crop to fill\n  alt: The osier bed", CROPPED],
+  ['picture · x 1.00 y 2.00 w 2.00 h 3.00: osier bed.png · crop to fill · alt "The osier bed"', CROPPED],
+  ["picture · osier bed.png · x 1.00 y 2.00 w 2.00 h 3.00 · crop to fill\n  alt: The osier bed", CROPPED],
+  ['photo: "osier bed.png" · crop to fill · x 1.00 y 2.00 w 2.00 h 3.00: The osier bed', CROPPED],
+  ["Image: osier bed.png x 1.00 y 2.00 w 2.00 h 2.00\n  alt: The osier bed", NAMED],
+  ['picture "osier bed.png" · x 1.00 y 2.00 w 2.00 h 2.00\n  alt: The osier bed', NAMED],
   ["textbox · x 1.00 y 2.00 w 4.00 h 0.50: Cut in winter", / text box · x 1\.00 y 2\.00 w 4\.00 [^\n]*: Cut in winter/u],
   ["Text box · x 1.00 y 2.00 w 4.00 h 0.50: Cut in winter", / text box · x 1\.00 y 2\.00 w 4\.00 [^\n]*: Cut in winter/u],
   ['rect "Panel" · x 1.00 y 2.00 w 4.00 h 1.00 · fill accent2: Soak', / rectangle · x 1\.00 y 2\.00 w 4\.00 h 1\.00 [^\n]*accent2[^\n]*: Soak/u],
@@ -43,6 +52,29 @@ it.each(LINES)("takes %s", async (line, shown) => {
   const added = await ao("save", file);
   expect(added.text).not.toMatch(/not written|Not written/u);
   expect(readFileSync(slidePath(file, 2), "utf8")).toMatch(shown);
+});
+
+it("takes a picture's facts after its file's name in another picture's place, and on a slide's background", async () => {
+  const file = await opened();
+  writeFileSync(join(dirname(file), "peeled rods.png"), framedSquarePng(80, 10, 70));
+  pieceAdded(file, 1, "picture · x 1.00 y 2.00 w 2.00 h 2.00: osier bed.png\n  alt: The osier bed");
+  await ao("save", file);
+  const path = slidePath(file, 1);
+  writeFileSync(path, readFileSync(path, "utf8").replace(/^(#.*)$/mu, "$1 · background osier bed.png · crop to fill").replace(/(picture "osier bed\.png" · x 1\.00 y 2\.00 w 2\.00) h 2\.00.*$/mu, "$1 h 3.00: peeled rods.png · crop to fill"));
+  const saved = await ao("save", file);
+  expect(saved.text).not.toMatch(/ot written/u);
+  const slide = readFileSync(slidePath(file, 1), "utf8");
+  expect(slide).toMatch(/^# .* · background picture image\d\.png$/mu);
+  expect(slide).toMatch(/ picture "peeled rods\.png" · x 1\.00 y 2\.00 w 2\.00 h 3\.00 · crop left /u);
+});
+
+it("takes such words for the file's name where a file has them in it", async () => {
+  const file = await opened();
+  writeFileSync(join(dirname(file), "rods.png · crop 2.png"), framedSquarePng(80, 10, 70));
+  pieceAdded(file, 1, "picture · x 1.00 y 2.00 w 2.00 h 2.00: rods.png · crop 2.png\n  alt: Peeled rods");
+  const saved = await ao("save", file);
+  expect(saved.text).not.toMatch(/ot written/u);
+  expect(saved.exit).toBe(0);
 });
 
 it("leaves words of a list alone that start with such a name and give no box", async () => {

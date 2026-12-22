@@ -9,7 +9,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { VersionId } from "@agentic-office/files";
 import { DiskVersionDoor } from "@agentic-office/host/door";
-import { foldersOf } from "../named-file.ts";
+import { fileNamed, foldersOf } from "../named-file.ts";
 import { faultsTakenUp } from "../kept-undo.ts";
 import { aoPorts, type Ports } from "../ports.ts";
 import { newHost } from "@agentic-office/host/session";
@@ -244,7 +244,7 @@ async function saved(
   if (unsavedOf(p, base).length === 0)
     return once(0, `Nothing to save: no file of ${p.folder}/ differs from ${p.name}.`);
   const cut = prev?.cut ?? cutFrom(base, folderNow(p));
-  const { mine, noted, refused, whole, copied: cells, pieces } = asRead(base, folderNow(p), only, cut);
+  const { mine, noted, refused, whole, copied: cells, pieces } = asRead(base, folderNow(p), only, cut, (name) => fileNamed(foldersOf(p), name) !== null);
   const diff = folderDiff(base, mine, refused, cells, only !== null, pieces, prev?.again?.slides);
   const holds = heldBy(diff.problems);
   const ports = aoPorts(env, foldersOf(p), limit, undefined, p);
