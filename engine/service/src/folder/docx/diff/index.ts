@@ -18,6 +18,7 @@ import { boxLines } from "./box-lines.ts";
 import { diffAttach } from "./attach.ts";
 import { readEvery } from "./attach-every.ts";
 import { keepCaptions } from "./captions.ts";
+import { tieCarried } from "./carried.ts";
 import { Collect } from "./collect.ts";
 import { repairAnchors } from "./repair.ts";
 import { Places } from "./places.ts";
@@ -29,7 +30,7 @@ import { listForms, readKinds } from "./relist.ts";
 import { checkedLinks } from "./link-check.ts";
 import { readLists } from "./lists.ts";
 import { checkSpine } from "./moves.ts";
-import { checkAnchors, seqOf } from "./seq.ts";
+import { checkAnchors, seqOf, type Seq } from "./seq.ts";
 import { holdSources } from "./sources.ts";
 import { readStyles } from "./given.ts";
 import { movedLooks, readLooks } from "./looks.ts";
@@ -175,10 +176,12 @@ export function diffFolder(
   const elsewhere = heldAtoms(view, now);
   const quotes = sw.voice === "ao" ? quoteKinds(base) : null;
   const places = new Places();
+  const seqs: Seq[] = [];
   for (const group of view.groups.keys()) {
     // notes.md, editable where a note's words may change, passes on only what a note line can write (notes.ts).
     const into = group === NOTES_FILE ? new Collect(base.files.map((f) => f.path)) : out;
     const seq = seqOf(view, group, now, parsed);
+    seqs.push(seq);
     checkAnchors(view, seq, into);
     readPlacements(view, seq, into, owning);
     if (lists) readHandNumbered(seq, lettered);
@@ -216,6 +219,7 @@ export function diffFolder(
     const a = out.pinned.get(p);
     if (a !== undefined) places.pinned.set(problems[k] ?? p, a);
   });
+  tieCarried(view, seqs, parsed, out);
   for (const ats of out.joined) places.join(ats);
   for (const [a, at] of out.follows) places.follow(a, at);
   const { notes: told, changes } = out.result();
