@@ -3,11 +3,13 @@
 // nearest the size its words will have (near-look.ts), or, where that is not sent, the deck's text class where that is a
 // habit, else the presentation's default text style, and needs `w` and `h`. It is refused beside an empty
 // placeholder of a text role, unless `like` names a text box, with the call that fills the placeholder. It goes in
-// front of every piece, as PowerPoint adds one, named "TextBox N" for id N + 1.
+// front of every piece, as PowerPoint adds one, named "TextBox N" for id N + 1. A box at the left edge of a title whose
+// words have no inset has none at its sides either, so that the words line up.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, Emu, InsertParagraphs, OpId, PartName } from "@agentic-office/types";
 import { markupIn } from "../ops/text.ts";
 import { bulletOnNew } from "./bullet-off.ts";
+import { effectiveBody, type SlideModel } from "../pml/index.ts";
 import { kid, A, P } from "../pml/xml.ts";
 import { prefixFor } from "../deck-refs/run-rels.ts";
 import { elementRange } from "../xml/access.ts";
@@ -20,6 +22,9 @@ import { wrongUnit } from "./target.ts";
 import { nameOf, unitAt, type Unit } from "./units.ts";
 import type { DeckWork } from "./work.ts";
 
+const TITLES = new Set(["title", "ctrTitle"]);
+/** A fiftieth of an inch: two edges this close are one edge. */
+const SAME_EDGE = 18_288;
 const TEXT_ROLES = new Set(["title", "ctrTitle", "subTitle", "body", "obj"]);
 
 function emptyPlaceholder(
@@ -203,12 +208,22 @@ interface Shape {
   readonly p: string;
   readonly a: string;
   readonly box: { readonly x: Emu; readonly y: Emu; readonly w: Emu; readonly h: Emu };
+  /** Its words start at its very edge. */
+  readonly flush: boolean;
+}
+
+/** Whether a box at `x` starts where the slide's title does, whose words stand on its very edge: its own do too. */
+function flushWithTitle(w: DeckWork, slide: SlideModel, x: Emu): boolean {
+  const title = slide.pieces.find((p) => TITLES.has(p.placeholder?.type ?? ""));
+  if (title === undefined || Math.abs(x - title.box.x) > SAME_EDGE) return false;
+  return effectiveBody(w.state.deck, slide, title).insets.l === 0;
 }
 
 function shapeXml(s: Shape, like: Like | null, paras: readonly Para[]): string {
   const { p, a, box } = s;
+  const sides = s.flush ? ' lIns="0" rIns="0"' : "";
   const bodyPr =
-    like?.bodyPr ?? `<${a}:bodyPr wrap="square" rtlCol="0"><${a}:spAutoFit/></${a}:bodyPr>`;
+    like?.bodyPr ?? `<${a}:bodyPr wrap="square"${sides} rtlCol="0"><${a}:spAutoFit/></${a}:bodyPr>`;
   const lstStyle = like?.lstStyle ?? `<${a}:lstStyle/>`;
   return (
     `<${p}:sp><${p}:nvSpPr><${p}:cNvPr id="${s.id}" name="TextBox ${s.id - 1}"/><${p}:cNvSpPr txBox="1"/><${p}:nvPr/></${p}:nvSpPr>` +
@@ -284,6 +299,7 @@ export function planTextBox(
       w: box.w ?? c.like?.w ?? (0 as Emu),
       h: box.h ?? c.like?.h ?? (0 as Emu),
     },
+    flush: flushWithTitle(w, c.slide.slide, box.x),
   };
   const anchor = w.mint(id);
   const paragraphs = paras.length > 1 ? paras.map(() => w.mint(id)) : [];

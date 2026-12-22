@@ -125,12 +125,16 @@ export interface StarterPh {
   readonly anchor?: "t" | "b" | "ctr";
   /** A fill slot behind the text, with 0.2 in insets at the sides. */
   readonly band?: string;
+  /** The text's insets at the sides, in EMU, where they are not the master's or, on it, PowerPoint's own 0.1 in. */
+  readonly sides?: number;
   readonly lst?: string;
   readonly text: string;
 }
+const BAND_SIDES = 182_880;
 function bodyPr(p: StarterPh): string {
   const anchor = p.anchor === undefined ? "" : ` anchor="${p.anchor}"`;
-  const insets = p.band === undefined ? "" : ' lIns="182880" rIns="182880"';
+  const sides = p.band === undefined ? p.sides : BAND_SIDES;
+  const insets = sides === undefined ? "" : ` lIns="${sides}" rIns="${sides}"`;
   return `<a:bodyPr${insets}${anchor}/>`;
 }
 export const phXml = (p: StarterPh): string =>
@@ -204,7 +208,8 @@ export function masterXml(t: DeckThemeSpec, layouts: number, footer: string | nu
     { length: layouts },
     (_, i) => `<p:sldLayoutId id="${2_147_483_649 + i}" r:id="rId${i + 1}"/>`,
   );
-  const pieces: StarterPh[] = [
+  // No inset at the sides: words, and a bullet, start where a table, a card and a band do, and the title's mark.
+  const flush: readonly StarterPh[] = [
     {
       id: 2,
       name: "Title Placeholder 1",
@@ -219,7 +224,7 @@ export function masterXml(t: DeckThemeSpec, layouts: number, footer: string | nu
   const hf = `<p:hf hdr="0"${footer === null ? ' ftr="0"' : ""} dt="0"/>`;
   return (
     `<p:sldMaster ${PML_NS}><p:cSld><p:bg><p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef></p:bg>` +
-    `<p:spTree>${TREE_HEAD}${pieces.map(phXml).join("")}</p:spTree></p:cSld><p:clrMap ${CLR_MAP}/>` +
+    `<p:spTree>${TREE_HEAD}${flush.map((p) => phXml({ ...p, sides: 0 })).join("")}</p:spTree></p:cSld><p:clrMap ${CLR_MAP}/>` +
     `<p:sldLayoutIdLst>${ids.join("")}</p:sldLayoutIdLst>${hf}${txStyles(t)}</p:sldMaster>`
   );
 }

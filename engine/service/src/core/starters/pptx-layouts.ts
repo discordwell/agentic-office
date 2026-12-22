@@ -98,7 +98,7 @@ const textPh = (
 /** The mark beside every content slide's title. */
 function markArt(t: DeckThemeSpec): string {
   const shapes: Readonly<Record<TitleMark, readonly [StarterBox, string]>> = {
-    rule: [inches(0.7, 0.27, 0.6, 0.06), "accent2"],
+    rule: [inches(0.6, 0.27, 0.6, 0.06), "accent2"],
     topbar: [box(0, 0, SLIDE_W, 0.12), "tx2"],
     sidebar: [inches(0.4, 0.52, 0.07, 0.55), "accent1"],
     underline: [box(0.6, 1.72, FULL, 0.02), "accent1"],
@@ -219,6 +219,8 @@ function graphicArt(g: StarterBox): string[] {
   );
 }
 
+const COVER_SIDES = 91_440;
+
 function coverLayout(t: DeckThemeSpec, section: boolean): StarterLayout {
   const dark = section ? (t.cover === "band" ? "tx2" : "accent1") : "tx2";
   const c0 = coverOf(t.cover, dark, section);
@@ -245,24 +247,26 @@ function coverLayout(t: DeckThemeSpec, section: boolean): StarterLayout {
     bold: true,
     caps: true,
   });
+  const pieces: readonly StarterPh[] = section
+    ? [
+        titlePh(c.title, title, 'type="title"', c.anchor),
+        textPh(3, 'type="body" idx="1"', c.sub, sub),
+      ]
+    : [
+        {
+          ...textPh(4, 'type="body" sz="quarter" idx="2"', c.kicker, kicker, "b"),
+          name: "Kicker 3",
+        },
+        titlePh(c.title, title, 'type="ctrTitle"', c.anchor),
+        { ...textPh(3, 'type="subTitle" idx="1"', c.sub, sub), name: "Subtitle 2" },
+      ];
   return {
     name: section ? "Section Header" : "Title Slide",
     type: section ? "secHead" : "title",
     background: c.background,
     art: c.art,
-    pieces: section
-      ? [
-          titlePh(c.title, title, 'type="title"', c.anchor),
-          textPh(3, 'type="body" idx="1"', c.sub, sub),
-        ]
-      : [
-          {
-            ...textPh(4, 'type="body" sz="quarter" idx="2"', c.kicker, kicker, "b"),
-            name: "Kicker 3",
-          },
-          titlePh(c.title, title, 'type="ctrTitle"', c.anchor),
-          { ...textPh(3, 'type="subTitle" idx="1"', c.sub, sub), name: "Subtitle 2" },
-        ],
+    // Beside the treatment's rule or in its field, not on the content slides' edge: the master's insets are not theirs.
+    pieces: pieces.map((p) => ({ ...p, sides: COVER_SIDES })),
   };
 }
 
@@ -307,7 +311,7 @@ const closing = (t: DeckThemeSpec, footer: string | null): StarterLayout => ({
   name: "Closing",
   type: "cust",
   background: "tx2",
-  art: [artXml(20, "Title Mark", inches(0.7, 0.27, 0.6, 0.06), "accent2")],
+  art: [artXml(20, "Title Mark", inches(0.6, 0.27, 0.6, 0.06), "accent2")],
   pieces: [
     titlePh(TITLE, light(1)),
     { ...contentPh(3, 1, BODY), lst: light(9, darkMark(t)) },
