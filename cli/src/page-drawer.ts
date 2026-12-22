@@ -8,7 +8,7 @@ import { z } from "zod";
 import type { OfficeConverter } from "@agentic-office/contracts/render";
 import { aoHost } from "@agentic-office/host/host";
 import { readJson, writeJson, type Paths } from "@agentic-office/host/state";
-import { officeConverter } from "@agentic-office/service/render";
+import { libreOf } from "./drawer.ts";
 import type { Limit } from "./limit.ts";
 import { sessionId } from "./sessions.ts";
 
@@ -45,8 +45,6 @@ export function pageDrawer(p: Paths, env: NodeJS.ProcessEnv, limit: Limit, libre
   const own = drew !== null && drew.session === sessionOf(env) ? aoHost().program?.(p.file, env) : undefined;
   if (typeof own === "object" && "converter" in own)
     return { by: own.name, converter: own.converter, ms: () => Math.min(OWN_MS, limit.left()) };
-  const transport = aoHost().converter(env, limit);
-  return transport === null
-    ? null
-    : { by: LIBRE, converter: officeConverter(transport), ms: () => limit.left() };
+  const converter = libreOf(p, env, limit);
+  return converter === null ? null : { by: LIBRE, converter, ms: () => limit.left() };
 }

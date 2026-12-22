@@ -17,7 +17,7 @@ import {
 import { readDeck, type DeckModel } from "@agentic-office/service/core/pml";
 import { drawnDeck } from "@agentic-office/service/render";
 import { drawerOf, drawnAfterAll } from "../drawer.ts";
-import { limitOf, undrawn, type Limit } from "../limit.ts";
+import { limitOf, noneDrawn, undrawn, type Limit } from "../limit.ts";
 import { guessedSaid } from "../guessed-colours.ts";
 import { drawnIn, readThese } from "../look.ts";
 import { aoPorts } from "../ports.ts";
@@ -26,7 +26,13 @@ import { pathsOf, readHost, type Paths } from "@agentic-office/host/state";
 import type { Said } from "../verbs.ts";
 import { pagesOf } from "../xlsx/look.ts";
 import { longSidePx, pixelsOf, sizesSaid, ZOOM_TAKES, zoomOf } from "../zoom.ts";
+import { beforeLines, rightStill, showing, showsOf, type Before, type Shows } from "../picture-shows.ts";
 import { openDeckTurn, type DeckTurn } from "./engine.ts";
+import { slidesShow } from "./slide-shows.ts";
+
+interface Picture extends Before {
+  readonly shows: Shows;
+}
 
 export interface DeckLookAsk {
   readonly pages?: string | undefined;
@@ -173,7 +179,8 @@ export async function deckLookAt(
   const p = pathsOf(file);
   const by = drawerOf(p.file, env, limit, ask.in !== undefined, ask.stuck);
   if (typeof by === "string") return { exit: 0, text: `ao look: ${by}` };
-  const shown = allShown(new Uint8Array(readFileSync(p.file)), by.own === null);
+  const bytes = new Uint8Array(readFileSync(p.file));
+  const shown = allShown(bytes, by.own === null);
   if (typeof shown === "string") return said(`${p.name} cannot be opened: ${shown}`);
   const count = shown.deck.slides.length;
   const pages = pagesOf(ask.pages ?? `1-${count}`)?.filter((n) => n <= count);
@@ -188,6 +195,20 @@ export async function deckLookAt(
     return said(
       `--range ${ask.range} is no region: write it in inches as a piece's box, x 1.00 y 5.00 w 4.00 h 2.00`,
     );
+  const dir = out ?? `${p.file}.pages`;
+  const closed = out === null && !existsSync(p.folder);
+  const how = [by.own ?? "", zoom === 1 ? "" : zoom, ask.range?.trim() ?? ""].join(" ").trim();
+  const shows = slidesShow(bytes).map((s) => showsOf(s, how));
+  /** Each slide asked for, with where its drawing goes and what it shows. */
+  const pictures = async (): Promise<Picture[]> => {
+    const anchors = await leavingNoFolder(p, dir, () => anchorsNow(p.file, env, limit));
+    clearDrawings(dir, [], anchors);
+    return pages.map((n) => ({
+      n,
+      path: join(dir, slidePng(anchors[n - 1] ?? `slide-${n}`, region !== null)),
+      shows: shows[n - 1] ?? showsOf("", how),
+    }));
+  };
   const { cx, cy } = shown.deck.size;
   const perInch = longSidePx(zoom) / (Math.max(cx, cy) / 914_400);
   const pdf = await by.converter.convert(
@@ -204,11 +225,19 @@ export async function deckLookAt(
       exit: pdf.refusal.code === "deadline" ? 1 : 2,
       text: `ao look: ${p.name} was not drawn: ${pdf.refusal.detail}`,
     };
-  if (!pdf.ok && pdf.refusal.code === "deadline")
+  if (!pdf.ok && pdf.refusal.code === "deadline") {
+    const before = (await pictures()).filter((g) => rightStill(g.path, g.shows));
+    const left = pages.filter((n) => !before.some((g) => g.n === n));
     return {
-      exit: 1,
-      text: `ao look: ${p.name} was not drawn: LibreOffice did not convert it within ao's ${limit.seconds} s.`,
+      exit: left.length === 0 ? 0 : 1,
+      text: [
+        `ao look: ${p.name} was not drawn: LibreOffice did not convert it within ao's ${limit.seconds} s.`,
+        ...beforeLines("slide", before),
+        ...(left.length === 0 ? [] : [undrawn("slide", left, p.file, ask.in !== undefined)]),
+      ].join("\n"),
+      drawn: { paths: before.map((b) => b.path), read: "" },
     };
+  }
   if (!pdf.ok) return said(`${p.name} did not convert: ${pdf.refusal.detail}`);
   const engine = pdfiumEngine();
   try {
@@ -216,19 +245,18 @@ export async function deckLookAt(
     if ("refused" in doc && doc.refused === "deadline")
       return { exit: 1, text: `ao look: ${p.name} was not drawn within ao's ${limit.seconds} s.` };
     if ("refused" in doc) return said(`the drawing did not open: ${doc.refused}`);
-    const dir = out ?? `${p.file}.pages`;
-    const closed = out === null && !existsSync(p.folder);
-    const anchors = await leavingNoFolder(p, dir, () => anchorsNow(p.file, env, limit));
-    const anchorOf = (n: number): string => anchors[n - 1] ?? `slide-${n}`;
-    clearDrawings(dir, pages.map(anchorOf), anchors);
+    const asked = await pictures();
+    // One of an earlier slide goes before any is drawn, so none is left where the slide is not drawn.
+    const right = asked.filter((g) => rightStill(g.path, g.shows));
     mkdirSync(dir, { recursive: true });
     const paths: string[] = [];
     const sizes: ReturnType<typeof pixelsOf>[] = [];
     const lines: string[] = [];
-    const late: number[] = [];
-    for (const n of pages) {
+    const late: Picture[] = [];
+    for (const g of asked) {
+      const { n, path } = g;
       if (limit.left() === 0) {
-        late.push(n);
+        late.push(g);
         continue;
       }
       const clip =
@@ -242,8 +270,7 @@ export async function deckLookAt(
         clip,
         withForms: false,
       });
-      const path = join(dir, slidePng(anchorOf(n), region !== null));
-      writeFileSync(path, png);
+      writeFileSync(path, showing(png, g.shows));
       paths.push(path);
       sizes.push(pixelsOf(png));
       lines.push(
@@ -253,19 +280,25 @@ export async function deckLookAt(
     doc.close();
     const what = region === null ? "" : `, the region ${ask.range?.trim() ?? ""} in inches`;
     const read = readThese(paths);
+    const before = late.filter((g) => right.includes(g));
+    const left = late.filter((g) => !right.includes(g)).map((g) => g.n);
+    const now = [
+      `${paths.length} of ${count} slides of ${p.name}${what}${sizesSaid(sizes)}, ${Math.round(perInch)} px an inch:`,
+      read,
+      ...lines,
+    ];
     return {
-      exit: late.length === 0 ? 0 : 1,
+      exit: left.length === 0 ? 0 : 1,
       text: [
         ...by.said,
-        `${paths.length} of ${count} slides of ${p.name}${what}${sizesSaid(sizes)}, ${Math.round(perInch)} px an inch:`,
-        read,
-        ...lines,
+        ...(paths.length === 0 ? [noneDrawn("slide", p.name, limit)] : now),
         ...(by.own === null ? guessedSaid(p, shown.bytes, env, pages) : []),
-        ...(late.length === 0 ? [] : [undrawn("slide", late, p.file, ask.in !== undefined)]),
+        ...beforeLines("slide", before),
+        ...(left.length === 0 ? [] : [undrawn("slide", left, p.file, ask.in !== undefined)]),
         ...by.also,
         drawnIn(dir, closed),
       ].join("\n"),
-      drawn: { paths, read: `${read}\n` },
+      drawn: { paths: [...paths, ...before.map((g) => g.path)], read: `${read}\n` },
     };
   } finally {
     await engine.close();

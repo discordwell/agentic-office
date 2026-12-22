@@ -8,11 +8,12 @@ import type { PdfRenderInput } from "@agentic-office/contracts";
 import { aoHost } from "@agentic-office/host/host";
 import type { AoProgram } from "@agentic-office/runtime/ao";
 import { drawnBy, NOBODY } from "../drawer.ts";
-import { beforeLimit, LATE, limitOf, spans, undrawn, type Limit } from "../limit.ts";
+import { beforeLimit, LATE, limitOf, noneDrawn, spans, undrawn, type Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
 import { newHost } from "@agentic-office/host/session";
 import { pathsOf, readHost } from "@agentic-office/host/state";
 import { drawnIn } from "../look.ts";
+import { pagesThere, pagesThereLines, showing, showsOf, type PagesThere } from "../picture-shows.ts";
 import type { Said } from "../verbs.ts";
 import { longSidePx, pixelsOf, sizesSaid } from "../zoom.ts";
 import { openPdfTurn, unreadWhy, type PdfTurn } from "./engine.ts";
@@ -50,6 +51,7 @@ async function viewed(
     paths: pages.filter((g) => done.has(g.page)).map((g) => g.png),
     sizes: null,
     late: asked.filter((n) => !done.has(n)),
+    before: { right: [], older: false },
   };
 }
 
@@ -60,6 +62,8 @@ interface PdfDrawn {
   readonly sizes: { readonly w: number; readonly h: number }[] | null;
   /** The pages asked that time ran out for. */
   readonly late: number[];
+  /** Those of them whose drawing is there from before. */
+  readonly before: PagesThere;
 }
 
 /** How a look draws its pages: how large (zoom.ts), and with no field's box or anchor over them. */
@@ -82,6 +86,7 @@ export async function drawPages(
   { zoom, clean }: Pick<PdfLookView, "zoom" | "clean"> = ALL,
 ): Promise<PdfDrawn | string> {
   mkdirSync(dir, { recursive: true });
+  const shows = showsOf(t.door.onDisk().version, [zoom === 1 ? "" : zoom, clean ? "clean" : ""].join(" ").trim());
   const paths: string[] = [];
   const sizes: { w: number; h: number }[] = [];
   const how = { marks: clean ? "none" : "fields" } as const;
@@ -95,14 +100,16 @@ export async function drawPages(
     if ("outcome" in drawn) return drawn.reason.code;
     for (const page of drawn.pages) {
       const path = pagePng(dir, page.page, pageCount);
-      writeFileSync(path, page.png);
+      writeFileSync(path, showing(page.png, shows));
       paths.push(path);
       sizes.push(page.px);
       done.add(page.page);
     }
     next = drawn.next === null ? null : { ...drawn.next, ...how };
   }
-  return { paths, sizes, late: asked.filter((n) => n <= pageCount && !done.has(n)) };
+  const undone = asked.filter((n) => n <= pageCount && !done.has(n));
+  const before = pagesThere(dir, shows, (n) => undone.includes(n), pageCount);
+  return { paths, sizes, late: undone.filter((n) => !before.right.some((b) => b.n === n)), before };
 }
 
 /** The pages asked for, as a head line names them: "Page 2", "Pages 1 and 3", "Pages 1, 3 and 4". */
@@ -165,22 +172,27 @@ export async function pdfLook(
     const sized = zoom === 1 && !clean ? "" : sizesSaid(drawn.sizes ?? drawn.paths.map((png) => pixelsOf(readFileSync(png))));
     const all = `${count} ${count === 1 ? "page" : "pages"} of ${p.name}`;
     const head =
-      asked === undefined
+      asked === undefined && drawn.paths.length > 0
         ? `${all}${sized}${outlined}:`
-        : asked.length === 0
+        : asked?.length === 0
           ? `No page drawn of the ${all}:`
-          : `${listed(asked)} of the ${all}${sized}${outlined}:`;
+          : drawn.paths.length === 0
+            ? noneDrawn("page", p.name, limit)
+            : `${listed(every)} of the ${all}${sized}${outlined}:`;
     const lacking = (pages ?? []).filter((n) => n > count);
     const none =
       lacking.length === 0
         ? []
         : [`No page ${lacking.join(", ")}: ${p.name} has ${count} ${count === 1 ? "page" : "pages"}.`];
-    const late = drawn.late.length === 0 ? [] : [undrawn("page", drawn.late, p.file, view.inOffice)];
+    const late = [
+      ...pagesThereLines(drawn.before, dir),
+      ...(drawn.late.length === 0 ? [] : [undrawn("page", drawn.late, p.file, view.inOffice)]),
+    ];
     const where = drawnIn(dir, passing && out === null);
     return {
       exit: drawn.late.length === 0 ? 0 : 1,
       text: [...by, head, ...drawn.paths, ...lines, ...none, ...late, where].join("\n"),
-      drawn: { paths: drawn.paths, read: "" },
+      drawn: { paths: [...drawn.paths, ...drawn.before.right.map((b) => b.path)], read: "" },
     };
   } finally {
     await ports.close();

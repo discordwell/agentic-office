@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { aoHost } from "@agentic-office/host/host";
 import { pathsOf, writeAtomic, type Paths } from "@agentic-office/host/state";
 import type { OfficeConverter } from "@agentic-office/contracts/render";
+import { sofficeOf } from "@agentic-office/host/soffice";
 import { pdfiumEngine } from "@agentic-office/runtime/pdf";
 import {
   officeConverter,
@@ -13,6 +14,7 @@ import {
   type ConvertTransport,
   type TurnedPictures,
 } from "@agentic-office/service/render";
+import { keptConversions } from "./kept-conversions.ts";
 import type { Limit } from "./limit.ts";
 
 export interface Drawer {
@@ -35,12 +37,27 @@ function turnedOf(p: Paths): TurnedPictures | null {
   };
 }
 
+/** The document a LibreOffice draws, and the environment it is found by. */
+interface DrawnFile {
+  readonly p: Paths;
+  readonly env: NodeJS.ProcessEnv;
+}
+
 /**
  * LibreOffice as it draws pages somebody sees: a picture in print colours reaches it in the screen colours its profile
- * gives it, turned once a session where `p`, the file's, is given.
+ * gives it. Where `file` is given, that is done once a session, and it answers from the conversions kept of it
+ * (kept-conversions.ts).
  */
-export const libreOffice = (transport: ConvertTransport, p: Paths | null = null): OfficeConverter =>
-  screenConverter(officeConverter(transport), () => pdfiumEngine(), p === null ? null : turnedOf(p));
+export function libreOffice(transport: ConvertTransport, file: DrawnFile | null = null): OfficeConverter {
+  const kept = file === null ? transport : keptConversions(transport, file.p, sofficeOf(file.env));
+  return screenConverter(officeConverter(kept), () => pdfiumEngine(), file === null ? null : turnedOf(file.p));
+}
+
+/** LibreOffice for one document; null: there is none. */
+export function libreOf(p: Paths, env: NodeJS.ProcessEnv, limit: Limit): OfficeConverter | null {
+  const transport = aoHost().converter(env, limit);
+  return transport === null ? null : libreOffice(transport, { p, env });
+}
 
 /** Why no person's own program draws a file where the host has nobody at the machine. */
 export const NOBODY = "no person opens files at this machine";
@@ -63,21 +80,21 @@ export function drawerOf(
   inOffice: boolean,
   stuck?: string,
 ): Drawer | string {
-  const transport = aoHost().converter(env, limit);
+  const converter = libreOf(pathsOf(path), env, limit);
   const own = stuck?.replace(/\.$/u, "") ?? aoHost().program?.(path, env) ?? NOBODY;
-  if (transport !== null && !inOffice) {
+  if (converter !== null && !inOffice) {
     const here =
       typeof own === "string"
         ? []
         : [`${own.name} is here: ao look "${path}" --in office draws the file as it opens there.`];
-    return { converter: libreOffice(transport, pathsOf(path)), own: null, said: [], also: here };
+    return { converter, own: null, said: [], also: here };
   }
   if (typeof own !== "string" && "converter" in own)
     return { converter: own.converter, own: own.name, said: [drawnBy(own.name)], also: [] };
   const why = typeof own === "string" ? own : `${own.name} draws PDFs alone`;
-  if (transport !== null)
+  if (converter !== null)
     return {
-      converter: libreOffice(transport, pathsOf(path)),
+      converter,
       own: null,
       said: [`${why}: LibreOffice drew this.`],
       also: [],

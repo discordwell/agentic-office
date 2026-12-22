@@ -88,7 +88,7 @@ export function aoPorts(
 ): Ports {
   const transport = given === undefined ? aoHost().converter(env, limit) : null;
   const converter: OfficeConverter | null =
-    given !== undefined ? given : transport === null ? null : libreOffice(transport, p);
+    given !== undefined ? given : transport === null ? null : libreOffice(transport, p === null ? null : { p, env });
   const bounded = <I, O>(host: WorkerHost<I, O>): WorkerHost<I, O> =>
     limit === null ? host : limitedHost(host);
   let calc: LimitedCalc | null = null;

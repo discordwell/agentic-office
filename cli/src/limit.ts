@@ -99,6 +99,10 @@ export function spans(pages: readonly number[]): string {
   return out.join(",");
 }
 
+/** The first line of a look that drew nothing before its limit. */
+export const noneDrawn = (unit: "page" | "slide", name: string, limit: Limit): string =>
+  `No ${unit} of ${name} was drawn within ao's ${limit.seconds} s.`;
+
 /** What a look did not draw before its limit, with the one command that draws it. */
 export const undrawn = (
   unit: "page" | "slide",

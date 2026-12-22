@@ -25,8 +25,9 @@ import { pagesRead } from "./laid-pages.ts";
 import { facesSaid, wordLooked } from "./look-word.ts";
 import { guessedSaid } from "./guessed-colours.ts";
 import type { Said } from "./verbs.ts";
-import { LATE, limitOf, spans, undrawn, type Limit } from "./limit.ts";
+import { LATE, limitOf, noneDrawn, spans, undrawn, type Limit } from "./limit.ts";
 import { ownDrew } from "./page-drawer.ts";
+import { pagesThere, pagesThereLines, showing, showsOf } from "./picture-shows.ts";
 import { longSidePx, sizesSaid } from "./zoom.ts";
 import { sheetLook, wordLook } from "@agentic-office/service/print";
 
@@ -208,6 +209,8 @@ export async function aoLook(
     );
   try {
     const bytes = view.bytes ?? new Uint8Array(readFileSync(p.file));
+    const dir = out ?? `${p.file}.pages`;
+    const shows = showsOf(bytes, [own ?? "", view.zoom === 1 ? "" : view.zoom].join(" ").trim());
     const docx = /\.docx$/iu.test(p.name);
     // Only LibreOffice's pages are compared with its last ones and get the notes that name a move.
     const word = docx && own === null;
@@ -223,26 +226,33 @@ export async function aoLook(
         exit: drawn.refusal.code === "deadline" ? 1 : 2,
         text: `ao look: ${p.name} was not drawn: ${drawn.refusal.detail}`,
       };
-    if (!drawn.ok && drawn.refusal.code === "deadline")
+    if (!drawn.ok && drawn.refusal.code === "deadline") {
+      const there = pagesThere(dir, shows, (n) => view.pages?.includes(n) ?? true);
       return {
         exit: 1,
-        text: `ao look: ${p.name} was not drawn: LibreOffice did not convert it within ao's ${limit.seconds} s.`,
+        text: [
+          `ao look: ${p.name} was not drawn: LibreOffice did not convert it within ao's ${limit.seconds} s.`,
+          ...pagesThereLines(there, dir),
+        ].join("\n"),
+        drawn: { paths: there.right.map((b) => b.path), read: "" },
       };
+    }
     if (!drawn.ok)
       return { exit: 2, text: `ao look: ${drawn.refusal.code}: ${drawn.refusal.detail}` };
     if (own !== null) ownDrew(p, env);
     const { pageCount } = drawn.value;
-    const dir = out ?? `${p.file}.pages`;
     mkdirSync(dir, { recursive: true });
     const width = String(pageCount).length;
     const paths = drawn.value.pages.map((page) => {
       const path = join(dir, `page-${String(page.page).padStart(Math.max(2, width), "0")}.png`);
-      writeFileSync(path, page.png);
+      writeFileSync(path, showing(page.png, shows));
       return path;
     });
     const done = new Set(drawn.value.pages.map((g) => g.page));
     const asked = view.pages ?? Array.from({ length: pageCount }, (_, i) => i + 1);
-    const late = asked.filter((n) => n <= pageCount && !done.has(n));
+    const undone = asked.filter((n) => n <= pageCount && !done.has(n));
+    const there = pagesThere(dir, shows, (n) => undone.includes(n), pageCount);
+    const late = undone.filter((n) => !there.right.some((b) => b.n === n));
     const seed = seedOf(p);
     const before =
       view.bytes === null && own === null
@@ -259,7 +269,7 @@ export async function aoLook(
     const marked = as === "" ? [] : pendingLeftOut(bytes);
     const read = reading === null ? null : await reading;
     const all = read === null || typeof read === "string" ? drawn.value.pages : read.pages;
-    const whole = view.pages === null && late.length === 0;
+    const whole = view.pages === null && undone.length === 0;
     const looked = word
       ? await wordLooked(p, all, { bytes, first: seed?.bytes ?? null, whole }, env, limit)
       : null;
@@ -273,15 +283,18 @@ export async function aoLook(
       const since = facts?.changed === true ? " · changed since the last look" : "";
       return `page ${page.page}${at === "" ? "" : ` · ${at}`}${since}${facts?.unshown ?? ""}: ${firstWords(facts?.body ?? body[i] ?? page.lines)}`;
     });
-    const these = readThese(paths);
+    const these = paths.length === 0 ? noneDrawn("page", p.name, limit) : readThese(paths);
     const sheet = sheets ? ", or one sheet with --sheet" : "";
     const some =
-      drawn.value.pages.length < pageCount && late.length === 0
+      drawn.value.pages.length < pageCount && undone.length === 0
         ? [
             `${drawn.value.pages.length} of the ${pageCount} pages drawn: ask for others with --pages${sheet}.`,
           ]
         : [];
-    const cut = late.length === 0 ? [] : [undrawn("page", late, p.file, view.inOffice)];
+    const cut = [
+      ...pagesThereLines(there, dir),
+      ...(late.length === 0 ? [] : [undrawn("page", late, p.file, view.inOffice)]),
+    ];
     // The count again at the end, so a run cut to its tail keeps it.
     const again = `${counted} in all${beforeText(before, limit)}.`;
     const lines = [
@@ -303,7 +316,7 @@ export async function aoLook(
     return {
       exit: late.length === 0 ? 0 : 1,
       text: [...lines, drawnIn(dir, closed)].join("\n"),
-      drawn: { paths, read: `${these}\n` },
+      drawn: { paths: [...paths, ...there.right.map((b) => b.path)], read: `${these}\n` },
     };
   } finally {
     await engine.close();

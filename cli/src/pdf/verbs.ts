@@ -54,6 +54,7 @@ import {
 import { pdfUntrue } from "./left-untrue.ts";
 import { carriedOver, drawnLines, keptLines, pdfOpened } from "./lines.ts";
 import { drawPages } from "./look.ts";
+import { pagesThereLines } from "../picture-shows.ts";
 import { pageInk } from "./page-order.ts";
 import { pagesNow } from "./pages-now.ts";
 import { broughtAfter, pageOrderNow, pagesSaved, pagesTurn, toSend } from "./page-save.ts";
@@ -83,6 +84,7 @@ async function drawnBy(t: PdfTurn, p: Paths, pageCount: number, limit: Limit): P
   if (typeof d === "string") return [];
   return [
     ...drawnLines(d.paths),
+    ...pagesThereLines(d.before, `${p.file}.pages`),
     ...(d.late.length === 0 ? [] : [undrawn("page", d.late, p.file)]),
   ];
 }
