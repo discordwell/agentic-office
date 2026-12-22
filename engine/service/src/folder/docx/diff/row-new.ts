@@ -8,6 +8,7 @@ import type { BaseView } from "./base.ts";
 import type { BlockContext } from "./block.ts";
 import { formKey, type PartRef } from "./cell-form.ts";
 import { madeFormats } from "./cell-made.ts";
+import { underItems } from "./cell-numbers.ts";
 import type { Collect } from "./collect.ts";
 import type { RowLine } from "./line.ts";
 import { cellsOf, firstsOf, newCells, type MadePart } from "./new-cells.ts";
@@ -41,7 +42,7 @@ export function rowAbove(view: BaseView, e: Entry | undefined): (k: number) => P
 }
 
 /**
- * One new row line of `table`, after its row `index - 1`, as a change; `above`: the row line above it; `seq`: its
+ * One new row line of `table`, after its row `index - 1`, as a change; `over`: the row lines above it; `seq`: its
  * lines, whose comments under it ride on its insert (row-comments.ts).
  */
 export function freshRow(
@@ -49,14 +50,15 @@ export function freshRow(
   table: AnchorId,
   e: Entry,
   index: number,
-  above: Entry | undefined,
+  over: readonly Entry[],
   width: number,
   ctx: BlockContext,
   out: Collect,
   seq?: Seq,
 ): void {
   const line = e.line as RowLine;
-  const made = newCells(view, e, width, out, ctx.copies);
+  const under = underItems(over, (x, k) => rowAbove(view, x)(k)?.number ?? null);
+  const made = newCells(view, e, width, out, ctx.copies, under);
   if (made === null) return;
   const rows = rowsOfTable(view.base, table);
   const own = e.from?.block.kind === "row" ? (e.from.block as RowBlock) : null;
@@ -75,7 +77,7 @@ export function freshRow(
     {
       // A cell's first paragraph, past a table its cell holds before it.
       near: (_, k) => like?.cells[k]?.find((a) => textAt(view, a) !== null) ?? null,
-      above: rowAbove(view, above),
+      above: rowAbove(view, over[0]),
       source: (part, _, k, i) => {
         const src = own === null ? textAt(view, part.id) : moved(k, i, part.form);
         if (src !== null) out.follows.push([src, line.at]);

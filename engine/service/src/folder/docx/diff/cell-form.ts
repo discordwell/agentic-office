@@ -297,7 +297,7 @@ export function partPlan(view: BaseView, p: NewPart): PartPlan {
     return p.made
       ? { like: null, copy: false, formats: copiedOps(view, from, p), joined: fromItem }
       : { like: from, copy: true, formats: [], joined: fromItem };
-  const level = p.typed !== null ? 1 : itemLevel(p.form);
+  const level = itemLevel(p.form) ?? (p.typed !== null ? 1 : null);
   const list = level === null ? null : listOf(view, p, level);
   const own = p.made ? null : (p.near?.anchor ?? null);
   if (list !== null) {

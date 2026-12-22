@@ -31,7 +31,7 @@ export const TAGS = ["u", "sup", "sub", "b", "i", "s"] as const;
 export type Tag = (typeof TAGS)[number];
 
 export type Node =
-  | { readonly k: "text"; readonly text: string }
+  | { readonly k: "text"; readonly text: string; readonly signs?: true }
   | { readonly k: "tab" }
   | { readonly k: "break" }
   | { readonly k: "atom"; readonly atom: AtomKind; readonly token: string }
@@ -133,6 +133,8 @@ function targetAt(
 }
 
 const NOTE = /^\[\^(e?)([0-9]+|new)\]/u;
+/** A paragraph's text up to the sign after the number it starts with, its marks before it: "2", "**(iv". */
+const NUMBER_HEAD = /(?:^|\uffff)(?:[ *~]|<[a-z]+>)*\(?(?:\d{1,3}|[a-z]|[ivxlc]{1,5})$/iu;
 const TAG = /^<(\/?)(u|sup|sub|b|i|s)>/u;
 
 class Scanner {
@@ -143,6 +145,7 @@ class Scanner {
   private readonly looks: boolean;
   private at = 0;
   private buffer = "";
+  private signs = false;
   readonly nodes: Node[] = [];
   unclosed: string | null = null;
   unclosedAt: number | null = null;
@@ -156,8 +159,9 @@ class Scanner {
 
   private flush(): void {
     if (this.buffer === "") return;
-    this.nodes.push({ k: "text", text: this.buffer });
+    this.nodes.push({ k: "text", text: this.buffer, ...(this.signs ? { signs: true } : {}) });
     this.buffer = "";
+    this.signs = false;
   }
 
   private push(node: Node, length: number): void {
@@ -185,6 +189,10 @@ class Scanner {
     if (ch === "\\" && ESCAPABLE.has(rest[1] ?? "")) {
       this.buffer += rest[1] ?? "";
       this.at += 2;
+    } else if (ch === "\\" && this.numberSign(rest)) {
+      this.signs = true;
+      this.buffer += rest[1] ?? "";
+      this.at += 2;
     } else if (ch === "⟦") this.atom();
     else if (ch === "[") this.bracket(rest);
     else if (ch === "<" && TAG.test(rest)) {
@@ -196,6 +204,7 @@ class Scanner {
     else if (ch === "⇥") this.push({ k: "tab" }, 1);
     else if (ch === "↵") this.push({ k: "break" }, 1);
     else {
+      if (ch === PARAGRAPH_BREAK && this.looks) this.flush();
       if (ch === "{" && this.looks) this.looseLook ??= faceBraces(rest);
       this.buffer += ch === "⍽" ? NBSP : ch;
       this.at += 1;
@@ -208,6 +217,11 @@ class Scanner {
     if (inner.unclosed !== null) this.open(inner.unclosed, inner.unclosedAt ?? undefined);
     this.looseLook ??= inner.looseLook;
     return inner.nodes;
+  }
+
+  /** A backslash before the sign after a paragraph's first number, as in "2\. Deliveries": the number is words. */
+  private numberSign(rest: string): boolean {
+    return /^\\[.)](?=[\s⇥]|$)/u.test(rest) && NUMBER_HEAD.test(this.text.slice(0, this.at));
   }
 
   private atom(): void {

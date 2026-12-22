@@ -330,16 +330,13 @@ export function diffTable(
   }
   for (const e of paired) if (!held.has(e)) heightChange(e, out);
   for (const e of fresh) {
-    const above = run.rows
-      .slice(0, run.rows.indexOf(e))
-      .reverse()
-      .find((x) => x.base !== null);
+    const over = run.rows.slice(0, run.rows.indexOf(e)).reverse();
+    const above = over.find((x) => x.base !== null);
     const index =
       above?.base === null || above === undefined
         ? 0
         : base.findIndex((b) => b.anchor === above.base?.anchor) + 1;
-    const prior = run.rows[run.rows.indexOf(e) - 1];
-    freshRow(view, run.table, e, index, prior, width, ctx, out, seq);
+    freshRow(view, run.table, e, index, over, width, ctx, out, seq);
   }
   const looks = cellLooks(run.table, run.rows, base, held);
   if (looks === null) return;

@@ -214,6 +214,8 @@ export type InlineToken =
       readonly text: string;
       readonly marks: readonly Mark[];
       readonly look?: RunLook;
+      /** A folder's line wrote its first number as signs, "2\. Deliveries": words, and no item's number. */
+      readonly signs?: true;
     }
   /** Rendered as ⇥, with its run's own face and its underline as ["u"]. */
   | { readonly t: "tab"; readonly look?: RunLook; readonly marks?: readonly Mark[] }

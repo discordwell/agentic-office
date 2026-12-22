@@ -41,13 +41,13 @@ export function kindOfLabel(label: string | null): ListKind | null {
 
 /**
  * A typed label taken off the start of a line's text: the label's kind, and the text after it, with the space or the
- * one tab that followed it. null when the text starts with none.
+ * one tab that followed it. null when the text starts with none, or with a number typed as signs, "2\. Deliveries".
  */
 export function withoutTypedLabel(
   text: readonly InlineToken[],
 ): { readonly kind: ListKind; readonly text: InlineToken[]; readonly label: string } | null {
   const [first, ...rest] = text;
-  if (first?.t !== "text") return null;
+  if (first?.t !== "text" || first.signs === true) return null;
   const m = LABEL.exec(first.text);
   if (m === null) return null;
   const after = first.text.slice(m[0].length);
@@ -130,7 +130,7 @@ export const turns = (e: Entry, kind: ListKind): boolean => {
 };
 
 /** One letter and a dot, "J." or "e.": minutes and notes write it before a name or a word ("J. Patel", "E. coli"). */
-const LETTER_DOT = /^[A-Za-z]\.$/u;
+export const LETTER_DOT: RegExp = /^[A-Za-z]\.$/u;
 const ROMAN: Readonly<Record<string, number>> = {
   i: 1,
   v: 5,

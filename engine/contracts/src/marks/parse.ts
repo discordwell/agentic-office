@@ -129,12 +129,16 @@ function pushText(
   text: string,
   marks: readonly Mark[],
   look: RunLook | null,
+  signs = false,
 ): void {
   if (text === "") return;
   const last = out.at(-1);
-  if (last?.t === "text" && same(last.marks, marks) && faceKey(last.look) === faceKey(look))
-    out[out.length - 1] = { ...last, text: last.text + text };
-  else out.push({ t: "text", text, marks, ...(look === null ? {} : { look }) });
+  const own = { ...(look === null ? {} : { look }), ...(signs ? { signs } : {}) };
+  const alike = last?.t === "text" && same(last.marks, marks) && faceKey(last.look) === faceKey(look);
+  // Signs are said of one paragraph's number, so the next paragraph's words are no part of its token.
+  if (alike && !(text.startsWith(PARAGRAPH_BREAK) && (signs || last.signs === true)))
+    out[out.length - 1] = { ...last, ...own, text: last.text + text };
+  else out.push({ t: "text", text, marks, ...own });
 }
 
 /** The atoms whose runs take the face of the words around them, as Word's do, and show it: a field. */
@@ -189,7 +193,7 @@ function tokensOf(
   let bad: string | undefined;
   nodes.forEach((n, index) => {
     const marks = marksAt(spans, index, outer);
-    if (n.k === "text") pushText(out, n.text, marks, face);
+    if (n.k === "text") pushText(out, n.text, marks, face, looks && n.signs === true);
     else if (n.k === "delim") pushText(out, n.ch.repeat(left.get(index)?.count ?? 0), marks, face);
     else if (n.k === "tab") out.push(tabOf(face, looks, marks));
     else if (n.k === "break") out.push({ t: "line_break" });
@@ -209,7 +213,7 @@ function tokensOf(
 
 /** A token at the end of `out`, a text joined to the text before it when they read alike. */
 function appendToken(out: InlineToken[], t: InlineToken): void {
-  if (t.t === "text") pushText(out, t.text, t.marks, t.look ?? null);
+  if (t.t === "text") pushText(out, t.text, t.marks, t.look ?? null, t.signs === true);
   else out.push(t);
 }
 

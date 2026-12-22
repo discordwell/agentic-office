@@ -8,7 +8,7 @@ import type { CellForm } from "@agentic-office/contracts/folder";
 import type { AnchorId, MarkSpan, RowHeight } from "@agentic-office/types";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
 import type { BaseView } from "./base.ts";
-import { rowByHand, typedOf } from "./cell-numbers.ts";
+import { numberedParts, rowByHand } from "./cell-numbers.ts";
 import type { Collect } from "./collect.ts";
 import type { Makes } from "./copies.ts";
 import { lineText, rowText, type RowLine } from "./line.ts";
@@ -86,22 +86,25 @@ export function newPlace(p: Place, copies: Makes, what: NewWhat): Made {
 
 /**
  * A new row's or table's cell's paragraphs, or the first refusal and the place to write instead. `hand`: a number typed
- * before their words is words (cell-numbers.ts rowByHand).
+ * before their words is words (cell-numbers.ts rowByHand); `under`: it goes on from a numbered item above the cell.
  */
 function newParts(
   p: Place,
   heads: { readonly forms: readonly (CellForm | null)[]; readonly ids: readonly (AnchorId | null)[] },
   looks: readonly (readonly string[])[],
   copies: Makes,
-  hand: boolean,
+  { hand, under }: { readonly hand: boolean; readonly under: boolean },
 ): MadePart[] | { readonly refused: Refusal; readonly instead: Place } {
   const parts = p.length === 0 ? [[]] : p;
-  const made = parts.map((tokens, i) => {
-    const form = heads.forms[i] ?? null;
-    const typed = hand ? { typed: null, tokens } : typedOf(tokens, form);
-    const one = onePart(typed.tokens, copies, "A new row's cell");
+  const read = numberedParts(
+    parts.map((tokens, i) => ({ tokens, form: heads.forms[i] ?? null })),
+    hand,
+    under,
+  );
+  const made = read.map(({ tokens, typed }, i) => {
+    const one = onePart(tokens, copies, "A new row's cell");
     if ("refused" in one) return one;
-    const own = { form, id: heads.ids[i] ?? null, typed: typed.typed, tokens: typed.tokens, look: looks[i] ?? [] };
+    const own = { form: heads.forms[i] ?? null, id: heads.ids[i] ?? null, typed, tokens, look: looks[i] ?? [] };
     return { ...one, ...own };
   });
   const refused = made.find((m) => "refused" in m);
@@ -109,13 +112,14 @@ function newParts(
   return { refused: refused.refused, instead: parts.map((t) => plainOf(t, copies)) };
 }
 
-/** A new row line's cells, each its paragraphs, or its problems. */
+/** A new row line's cells, each its paragraphs, or its problems. `under`: whether each stands under a numbered item. */
 export function newCells(
   view: BaseView,
   e: Entry,
   width: number,
   out: Collect,
   copies: Makes,
+  under: (k: number) => boolean = () => false,
 ): MadePart[][] | null {
   const line = rowLine(e);
   const wrote = lineText(line);
@@ -126,7 +130,10 @@ export function newCells(
   }
   const hand = rowByHand(view, e);
   const made = line.cells.map((p, k) =>
-    newParts(p, { forms: line.forms?.[k] ?? [], ids: line.ids?.[k] ?? [] }, line.looks?.[k] ?? [], copies, hand),
+    newParts(p, { forms: line.forms?.[k] ?? [], ids: line.ids?.[k] ?? [] }, line.looks?.[k] ?? [], copies, {
+      hand,
+      under: under(k),
+    }),
   );
   const cells = made.flatMap((c) => ("refused" in c ? [] : [c]));
   if (cells.length === made.length) return cells;

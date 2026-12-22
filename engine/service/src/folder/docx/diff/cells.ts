@@ -243,8 +243,10 @@ function readCell(p: CellPlace, pairs: readonly Pair[], out: Collect): ReadCell 
   const turned = turnedParts(now, had, moved);
   if (turned.kept) out.notes.push({ note: "label_left_out", at: p.at });
   const read = numberedParts(
-    now.map((part, n) => turned.parts[n] ?? part),
-    ids.map((id) => id !== null),
+    now.map((part, n) => ({
+      ...(turned.parts[n] ?? part),
+      item: had[n]?.form?.marker?.m === "item",
+    })),
     byHand(p.view, ids),
   );
   const wasItem = (a: AnchorId): boolean => p.view.base.blocks.get(a)?.block.kind === "list_item";
