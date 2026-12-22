@@ -6,9 +6,11 @@ export { isOutline, outlineAsked, outlineFact } from "./outline.ts";
 export { isLines, linesAsked, linesFact, linesText, type LinesAsked } from "./cell-lines.ts";
 export { folderLists } from "./chart-lists.ts";
 export { chartLookOf, type ChartLook } from "./chart-look.ts";
+export { chartTable } from "../../core/pieces/chart.ts";
+export { chartRows, isLong, rowsFile, rowsOf, rowsRead, type ChartRows, type ChartTable } from "./chart-rows.ts";
 export { chartNumber, EMPTY_POINT, noNumberWhy } from "./chart-number.ts";
 export { departureWords, eitherOf, lookWords, sizesOf } from "./flag-words.ts";
-export { deckText, PROPS, SIZE_KEY, sizeOf, themeText } from "./files.ts";
+export { deckText, PROPS, rowsText, SIZE_KEY, sizeOf, themeText } from "./files.ts";
 export {
   FOOTER_KEY,
   footerSaid,

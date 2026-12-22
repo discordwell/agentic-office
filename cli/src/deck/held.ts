@@ -14,6 +14,7 @@ import {
   footerSaid,
   NUMBERS_KEY,
   parseSlide,
+  rowsOf,
   SIZE_KEY,
   sizeOf,
   unnumbered,
@@ -54,7 +55,7 @@ export interface ReadBack {
 
 /** The pieces an agent's line may name: the base's, and the new ones the save made. */
 const knownMine = (r: ReadBack): ReturnType<typeof knownOf> => {
-  const k = knownOf(r.base);
+  const k = knownOf(r.base, undefined, r.agent);
   return { ...k, pieces: new Set([...k.pieces, ...r.pieces]) };
 };
 
@@ -369,6 +370,18 @@ function chartHeld(s: Sides, p: PieceNode, line: number): Found {
     : words(axis.text, d.axes.find((a) => a.axis === axis.axis)?.text);
 }
 
+/** The names a long chart's file of points gives its categories and series; its values are read back by readback.ts. */
+function rowsHeld(r: ReadBack, c: Change, chart: string): Found {
+  const names = (files: ReadonlyMap<string, string>, b: DeckBase, known: ReturnType<typeof knownOf>): string | undefined => {
+    const file = b.slides.find((s) => s.anchor === c.slide)?.file ?? "";
+    const it = allPieces(parseSlide(files.get(file) ?? "", known, b.layouts).pieces).find((p) => p.anchor === chart)?.chart;
+    return it == null ? undefined : [...(it.categories?.list ?? []), ...it.series.map((s) => s.name)].join(" · ");
+  };
+  const now = names(new Map([...r.disk.files].map(([f, x]) => [f, x.text])), r.disk.base, knownOf(r.disk.base));
+  const mine = names(r.agent, r.base, knownMine(r));
+  return mine === undefined ? HELD : words(mine, now);
+}
+
 /** The head line's facts against the file's; `hidden` left out for a copy, which the save's second pass hides. */
 function headHeld(s: Sides, hidden = true): Found {
   const [m, d] = [s.mine.head, s.disk.head];
@@ -520,6 +533,8 @@ function heldOne(
   if (bullet !== null) return is(bullet.holds, bullet.now);
   if (c.at.file === "deck.md") return propsHeld(r, c);
   if (c.at.file === "theme.md") return themeHeld(r, c);
+  const points = rowsOf(c.at.file);
+  if (points !== null) return rowsHeld(r, c, points);
   const text = r.agent.get(c.at.file);
   if (text === undefined) return HELD;
   // A section's op names its slide by the file's head line.

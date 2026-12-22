@@ -2,6 +2,7 @@
 // categories and values are read together once all its lines are known (chart-lists.ts).
 import type { ChartStack } from "@agentic-office/types";
 import { chartLists, seriesLine } from "./chart-lists.ts";
+import { chartWhole } from "./chart-rows.ts";
 import type { Line } from "./new-lines.ts";
 import { AXIS_KEY, FORMAT_KEY, lineTail, SIZES_KEY, STACK_LINES } from "./parse-line.ts";
 import type { ChartNode, Known } from "./tree.ts";
@@ -30,6 +31,7 @@ export interface ChartDraft {
   valueAxis: ChartNode["valueAxis"];
   tickLabels: ChartNode["tickLabels"];
   stack: ChartNode["stack"];
+  more: boolean;
 }
 
 export const chartDraft = (): ChartDraft => ({
@@ -44,6 +46,7 @@ export const chartDraft = (): ChartDraft => ({
   valueAxis: null,
   tickLabels: null,
   stack: null,
+  more: false,
 });
 
 /** Takes a line of a chart into its draft; false for a line that is none of a chart's. */
@@ -53,7 +56,10 @@ export function chartLine(chart: ChartDraft, l: Line): boolean {
     chart.series.push({ ...series, name: lineTail(series.name), line: l.n });
     return true;
   }
-  if (/^and \d+ more series/u.test(l.s)) return true;
+  if (/^and \d+ more series/u.test(l.s)) {
+    chart.more = true;
+    return true;
+  }
   const stack = (Object.keys(STACK_LINES) as ChartStack[]).find(
     (k) => STACK_LINES[k] === l.s.trim(),
   );
@@ -86,11 +92,12 @@ export function chartLine(chart: ChartDraft, l: Line): boolean {
   return true;
 }
 
-/** The chart its lines give; null where they give none of its data and no title. */
-export function chartOf(c: ChartDraft, known: Known): ChartNode | null {
+/** The chart its lines give, a long one with all its points; null where they give none of its data and no title. */
+export function chartOf(c: ChartDraft, known: Known, anchor: string | null): ChartNode | null {
   if (c.categories === null && c.series.length === 0 && c.title === null) return null;
   const read = chartLists(c.categories?.typed ?? null, c.series.map((s) => s.typed), known.lists);
-  return {
+  const rows = anchor === null ? undefined : known.rows?.get(anchor);
+  const shown: ChartNode = {
     ...c,
     categories:
       c.categories === null || read.categories === null ? null : { ...read.categories, line: c.categories.line },
@@ -101,4 +108,5 @@ export function chartOf(c: ChartDraft, known: Known): ChartNode | null {
       ...(read.series[i] ?? { values: [], cut: false }),
     })),
   };
+  return rows === undefined || anchor === null ? shown : chartWhole(shown, anchor, rows);
 }

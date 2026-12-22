@@ -7,15 +7,21 @@ import { dirname, join } from "node:path";
 import type { PieceView } from "@agentic-office/contracts";
 import type { GuideForm } from "@agentic-office/contracts/folder";
 import {
+  chartRows,
   deckText,
   folderLists,
   NUMBERS_KEY,
+  rowsFile,
+  rowsOf,
+  rowsText,
   SIZE_KEY,
   sizeOf,
   slidePath,
   slideText,
   themeText,
+  type ChartRows,
   type FolderDeck,
+  type FolderPiece,
   type Known,
   type SlideSize,
 } from "@agentic-office/service/ao/deck";
@@ -169,22 +175,53 @@ function anchorsIn(b: DeckBase): ReadonlySet<string> {
   return anchors;
 }
 
-/** `deckMd`: the deck.md whose slide size the lines are read by, the agent's where a save changes it. */
-export function knownOf(b: DeckBase, deckMd: string | undefined = b.files["deck.md"]): Known {
+/** Each long chart's points, by its anchor: as the folder was laid out, and as `files` hold them. */
+function rowsIn(b: DeckBase, files: ReadonlyMap<string, string> | null): ReadonlyMap<string, ChartRows> {
+  return new Map(
+    Object.entries(b.files).flatMap(([path, text]) => {
+      const chart = rowsOf(path);
+      const rows = chart === null ? null : chartRows(text, files?.get(path) ?? text);
+      return chart === null || rows === null ? [] : [[chart, rows] as const];
+    }),
+  );
+}
+
+const rowsRead = new WeakMap<object, ReadonlyMap<string, ChartRows>>();
+/** rowsIn, read once a folder. */
+function rowsAt(b: DeckBase, files: ReadonlyMap<string, string> | null): ReadonlyMap<string, ChartRows> {
+  const key = files ?? b.files;
+  const had = rowsRead.get(key);
+  if (had !== undefined) return had;
+  const rows = rowsIn(b, files);
+  rowsRead.set(key, rows);
+  return rows;
+}
+
+/**
+ * `deckMd`: the deck.md whose slide size the lines are read by, the agent's where a save changes it. `files`: the
+ * agent's, whose long charts' points its lines are read with; null for the folder's own.
+ */
+export function knownOf(
+  b: DeckBase,
+  deckMd: string | undefined = b.files["deck.md"],
+  files: ReadonlyMap<string, string> | null = null,
+): Known {
   const size = slideSizeIn(deckMd);
   return {
     pieces: new Set(b.pieces),
     bullets: new Map(b.bullets),
     lists: listsIn(b),
+    rows: rowsAt(b, files),
     anchors: anchorsIn(b),
     ...(size === null ? {} : { size }),
   };
 }
 
-/** A file the agent may change: deck.md, theme.md's colours, master.md, and every slide file, new ones included. */
+/** A file the agent may change: deck.md, theme.md's colours, master.md, every slide file, new ones included, and a long chart's points. */
 export const isEditable = (path: string): boolean =>
   ["deck.md", "theme.md", MASTER_MD].includes(path) ||
-  (path.startsWith("slides/") && path.endsWith(".md"));
+  (path.startsWith("slides/") && path.endsWith(".md")) ||
+  rowsOf(path) !== null;
 
 interface Walked {
   readonly pieces: string[];
@@ -274,6 +311,13 @@ const mastersBase = (f: MasterFacts): MastersBase => ({
   ),
 });
 
+/** The files of the long charts' points among a slide's pieces, by path. */
+const rowsFiles = (ps: readonly FolderPiece[], slide: number): [string, string][] =>
+  ps.flatMap((p) => [
+    ...(p.chartTable === undefined ? [] : [[rowsFile(p.anchor), rowsText(p.anchor, slide, p.chartTable)] as [string, string]]),
+    ...rowsFiles(p.children, slide),
+  ]);
+
 export function layoutOf(version: string, deck: FolderDeck, laid: LaidWith): Layout {
   const x = withFacts(deck, laid.masters);
   const of = x.slides.length;
@@ -290,6 +334,7 @@ export function layoutOf(version: string, deck: FolderDeck, laid: LaidWith): Lay
     ["theme.md", { text: themeText(x), editable: true }],
     [MASTER_MD, { text: masterText(laid.masters, sizeOf(x.header.size)), editable: true }],
     ...x.slides.map((s) => [slidePath(s, of), { text: slideText(s), editable: true }] as const),
+    ...x.slides.flatMap((s) => rowsFiles(s.pieces, s.number).map(([path, text]) => [path, { text, editable: true }] as const)),
   ]);
   const slides = x.slides.map((s) => ({
     anchor: s.anchor,

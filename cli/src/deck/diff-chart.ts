@@ -12,7 +12,11 @@ import {
 } from "@agentic-office/service/ao/deck";
 import { hundredths, isPercent, keptIn, numbersOf } from "./chart-points.ts";
 import { ledOn, looksSaid, seriesMoved, seriesPairs } from "./chart-series.ts";
-import { beforeAfter, change, q, type Change, type Problem } from "./change.ts";
+import { beforeAfter, change, q, type At, type Change, type Problem } from "./change.ts";
+import { pointsSaid } from "./chart-said.ts";
+
+/** Where a chart's points stand as they are now: in its file of points where that was changed, else on line `line`. */
+const pointsAt = (c: ChartCtx, now: ChartNode, line: number | null): At => now.rows ?? { file: c.file, line };
 
 interface ChartCtx {
   readonly file: string;
@@ -85,14 +89,14 @@ function occurrenceOf(
 
 function wordEdit(
   c: ChartCtx,
-  line: number,
+  at: At | number,
   before: string,
   after: string,
   what: string,
   occurrence?: number,
 ): Change {
   return change(
-    { file: c.file, line },
+    typeof at === "number" ? { file: c.file, line: at } : at,
     `{${c.chart}} ${what}: ${beforeAfter(before, after)}`,
     "doc.edit",
     {
@@ -146,7 +150,7 @@ function words(
     bc.list.forEach((x, i) => {
       const y = nc.list[i];
       if (y !== undefined && y !== x)
-        out.push(wordEdit(c, nc.line, x, y, "category", occurrenceOf(c, base, "category", i, x)));
+        out.push(wordEdit(c, pointsAt(c, now, nc.line), x, y, "category", occurrenceOf(c, base, "category", i, x)));
     });
   labelWords(c, base, now, out, problems);
   unwritable(c, base, now, problems);
@@ -216,6 +220,8 @@ function catsWhole(base: ChartNode, now: ChartNode): boolean {
   if (bc === undefined || nc === undefined) return false;
   if (bc.length !== nc.length) return true;
   if (bc.every((x, i) => nc[i] === x)) return false;
+  // Names that may be dates or numbers in the chart's cells, which no edit of words finds there.
+  if (bc.every((x) => /\d/u.test(x))) return true;
   const moved = nc.some((y, i) => y !== bc[i] && bc.includes(y));
   const pairs = seriesPairs(base, now);
   const values = now.series.some((s, i) => {
@@ -250,7 +256,7 @@ function seriesOps(
       out.push(
         wordEdit(
           c,
-          s.line,
+          pointsAt(c, now, s.line),
           b.name,
           s.name,
           "series name",
@@ -263,7 +269,7 @@ function seriesOps(
     if (s.cut || b?.cut === true) {
       problems.push({
         at: { file: c.file, line: s.line },
-        why: `series "${s.name}" has more points than its line shows, so its values cannot be written from it`,
+        why: `series "${s.name}" ends "and … more values", which stand for none here: write every value, one a category`,
       });
       return;
     }
@@ -273,7 +279,7 @@ function seriesOps(
     const kept = keptIn(base, now, held, s);
     const percent = format === null ? hundredths(base, b ?? s) : isPercent(format);
     const n = numbersOf(s, { percent, code, kept });
-    if ("why" in n) problems.push({ at: { file: c.file, line: s.line }, why: n.why });
+    if ("why" in n) problems.push({ at: pointsAt(c, now, s.line), why: n.why });
     else
       sent.push({
         name: plainOf(s.name),
@@ -294,8 +300,7 @@ function seriesOps(
   if (!data && format === null) return;
   const categories = catsChanged ? { categories: (now.categories?.list ?? []).map(plainOf) } : {};
   const what = [
-    ...(catsChanged ? [`categories set to ${(now.categories?.list ?? []).join(" · ")}`] : []),
-    ...sent.map((s) => `series "${oneLine(s.name)}" set to ${s.typed.join(" · ")}`),
+    ...pointsSaid(base, now, catsChanged, sent),
     ...remove.map((r) => `series "${oneLine(r)}" removed`),
     ...(order.length === 0 ? [] : [`series put in the order ${order.map((x) => `"${oneLine(x)}"`).join(", ")}`]),
     ...looksSaid(base, now),
@@ -304,7 +309,7 @@ function seriesOps(
   const line = data ? (now.series[0]?.line ?? now.categories?.line) : (now.numberFormat ?? now.series[0])?.line;
   out.push(
     change(
-      { file: c.file, line: line ?? null },
+      data ? pointsAt(c, now, line ?? null) : { file: c.file, line: line ?? null },
       `{${c.chart}} ${what}`,
       "deck.chart",
       {
@@ -338,7 +343,7 @@ export function chartChanges(
   )
     problems.push({
       at: { file: c.file, line: now.categories?.line ?? null },
-      why: `{${c.chart}} has more categories than its line shows, so they cannot be written from it`,
+      why: `{${c.chart}}'s categories end "and … more categories", which stand for none here: write every one`,
     });
   else seriesOps(c, base, now, out, problems);
   return chained(out);

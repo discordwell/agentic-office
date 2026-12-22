@@ -13,6 +13,7 @@ import { labelFormatSplices } from "./format.ts";
 import type { ChartRead } from "./model.ts";
 import { A, CHART } from "./read.ts";
 import type { Ground } from "./shades.ts";
+import { namesAxisSplices } from "./time-axis.ts";
 import {
   colourPlan,
   newLook,
@@ -32,7 +33,8 @@ export interface SeriesOut {
   readonly valuesRef: string | null;
 }
 export interface DataOut {
-  readonly categories: readonly string[];
+  /** All numbers, dates among them, or all text. */
+  readonly categories: readonly number[] | readonly string[];
   readonly categoriesRef: string | null;
   /** In the order the chart draws them. */
   readonly series: readonly SeriesOut[];
@@ -74,14 +76,12 @@ function numData(
     : `<${p}numRef><${p}f>${x(ref)}</${p}f><${p}numCache>${fc}${pts(p, values)}</${p}numCache></${p}numRef>`;
 }
 
-/** A category list as numbers when the chart's were numbers and every new one reads as one. */
-function catData(p: string, read: ChartRead, out: DataOut): string {
-  const old = read.series[0]?.categories;
-  const nums = out.categories.map((c) => (c.trim() === "" ? Number.NaN : Number(c)));
-  const numeric = old?.kind === "number" && nums.every((n) => Number.isFinite(n));
-  const inner = numeric
-    ? numData(p, out.categoriesRef, old.formatCode ?? "General", nums)
-    : strData(p, out.categoriesRef, out.categories);
+const numbered = (cs: DataOut["categories"]): cs is readonly number[] => typeof cs[0] === "number";
+
+function catData(p: string, read: ChartRead, { categories, categoriesRef }: DataOut): string {
+  const inner = numbered(categories)
+    ? numData(p, categoriesRef, read.series[0]?.categories.formatCode ?? "General", categories)
+    : strData(p, categoriesRef, categories);
   return `<${p}cat>${inner}</${p}cat>`;
 }
 
@@ -241,6 +241,7 @@ export function dataSplices(
   const from = out.series.map((s) => s.from);
   const stays = from.flatMap((i) => (i === null ? [] : (read.series[i]?.el ?? [])));
   const splices = labelsIn(t, [plot.el, ...stays], out.labelFormat);
+  if (read.series[0]?.categories.kind === "number" && !numbered(out.categories)) splices.push(...namesAxisSplices(t, read));
   const plan = colourPlan(t, read, from, palette, { ...x, by: out.colours }, ground);
   const looks = [...(plan?.fresh ?? [])];
   const now: (number | string)[] = [];

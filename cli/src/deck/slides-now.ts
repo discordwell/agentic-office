@@ -27,7 +27,7 @@ export function slidesNow(
   problems: Problem[],
   copies: ReadonlySet<string> = new Set(),
 ): Now[] {
-  const known = knownOf(base, files.get("deck.md"));
+  const known = knownOf(base, files.get("deck.md"), files);
   const byAnchor = new Map(base.slides.map((s) => [s.anchor, s] as const));
   const seen = new Set<string>();
   const out: Now[] = [];

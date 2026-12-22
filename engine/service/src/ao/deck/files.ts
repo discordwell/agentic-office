@@ -3,9 +3,11 @@
 // theme.md: each theme's fonts and colours (its colours line a save reads), the looks the deck's pieces share, and each
 // layout with its placeholders.
 import type { DeckHeader, DeckProjection } from "@agentic-office/contracts";
+import { EMPTY_POINT } from "./chart-number.ts";
+import type { ChartTable } from "./chart-rows.ts";
 import { footLines } from "./foot.ts";
 import { lookLines } from "./look-line.ts";
-import { flagCount, HIDES_MASTER, oneLine, slidePath, type FolderDeck } from "./render.ts";
+import { cellText, flagCount, HIDES_MASTER, oneLine, slidePath, type FolderDeck } from "./render.ts";
 import { widthsSaid } from "./runs.ts";
 
 const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -146,3 +148,14 @@ export function themeText(x: FolderDeck): string {
   if (x.slides.length === 1 && h.layouts.some((l) => l.use !== undefined)) lines.push("", FORMS);
   return `${lines.join("\n")}\n`;
 }
+
+const rowText = (cells: readonly string[]): string => `| ${cells.map(cellText).join(" | ")} |`;
+
+/** A long chart's points, charts/<its anchor>.md (chart-rows.ts). */
+export const rowsText = (anchor: string, slide: number, t: ChartTable): string =>
+  [
+    `# {${anchor}}, the chart on slide ${slide}: a row for each category, a column for each series; change, add or delete either`,
+    rowText(["", ...t.series.map((s) => s.name)]),
+    ...t.categories.map((c, i) => rowText([c, ...t.series.map((s) => s.values[i] || EMPTY_POINT)])),
+    "",
+  ].join("\n");

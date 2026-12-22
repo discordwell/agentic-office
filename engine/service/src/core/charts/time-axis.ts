@@ -13,10 +13,16 @@ import { CHART } from "./read.ts";
 const DAYS_ONLY = ["baseTimeUnit", "majorUnit", "majorTimeUnit", "minorUnit", "minorTimeUnit"];
 
 /** The splices that give each of the chart's categories a place of its own; none where its axis was chosen by hand. */
-export function hourAxisSplices(t: XmlTokens, read: ChartRead): XmlSplice[] {
+export const hourAxisSplices = (t: XmlTokens, read: ChartRead): XmlSplice[] => ownPlaces(t, read, false);
+
+/** An axis of days, chosen by hand or not, made one of names for categories that are dates no more. */
+export const namesAxisSplices = (t: XmlTokens, read: ChartRead): XmlSplice[] =>
+  ownPlaces(t, { ...read, axes: read.axes.filter((a) => a.kind === "date") }, true);
+
+function ownPlaces(t: XmlTokens, read: ChartRead, always: boolean): XmlSplice[] {
   return read.axes.flatMap(({ kind, el }) => {
     const auto = kid(t, el, "auto", CHART);
-    const chosen = auto !== undefined && !bool(attr(t, auto, "val"), true);
+    const chosen = !always && auto !== undefined && !bool(attr(t, auto, "val"), true);
     if (chosen || t.pair[el] === el || (kind !== "date" && kind !== "category") || kid(t, el, "crossBetween", CHART) !== undefined)
       return [];
     const name = tagName(t, el);

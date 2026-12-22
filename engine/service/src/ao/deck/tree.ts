@@ -1,6 +1,7 @@
 // A slide file read back: the tree parse.ts builds from a slide file's lines, the one shape the save compares, the
 // base's file against the agent's. Line numbers count from 1, as an editor shows them.
 import type { ChartStack } from "@agentic-office/types";
+import type { ChartRows } from "./chart-rows.ts";
 
 /** A slide's width and height in inches. */
 export interface SlideSize {
@@ -99,6 +100,12 @@ export interface ChartNode {
   readonly tickLabels: { readonly text: string; readonly line: number } | null;
   /** How its series stack, as its `stacked` or `100% stacked` line says; null with no such line: side by side. */
   readonly stack: { readonly stack: ChartStack; readonly line: number } | null;
+  /** Its lines end `and N more series`, which its file of points holds. */
+  readonly more: boolean;
+  /** Its points are read from its file of points (chart-rows.ts), changed first on this line. */
+  readonly rows?: { readonly file: string; readonly line: number };
+  /** Its file of points, changed first on this line, where the chart's lines change its points too. */
+  readonly twice?: { readonly file: string; readonly line: number };
 }
 
 /** One composed piece of a `pieces` block: its keys as written, `text` possibly several times, each with its line. */
@@ -209,6 +216,8 @@ export interface Known {
   readonly anchors?: ReadonlySet<string>;
   /** The categories and values of the folder's own chart lines, as those lines hold them (folderLists). */
   readonly lists?: ReadonlySet<string>;
+  /** Each long chart's file of points, by the chart's anchor (chart-rows.ts). */
+  readonly rows?: ReadonlyMap<string, ChartRows>;
 }
 
 /** Every piece of a slide, members included, depth first. */

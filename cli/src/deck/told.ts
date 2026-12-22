@@ -152,7 +152,7 @@ export function told(
     moved && x.failed.length === 0
       ? ["The slides' files now:", ...layout.base.slides.map((s) => `  ${s.file}`)]
       : [];
-  const back = chartReadback(sent.written, layout, x.mine);
+  const back = chartReadback(sent.written, layout, x.mine, base);
   const books = [...chartBooks(sent.written, layout), ...namesMoved(sent.written, layout, x.mine)];
   const refits =
     x.failed.length > 0 || sized.length > 0 ? [] : refitsOf(base, layout, sent.written, x.touched, led);

@@ -2,7 +2,7 @@
 // look. A chart's series go by their names, so of two series lines of one name in a chart that holds one, the later is
 // a new series that lacks a name of its own: it is named, not written, and the first line's values stay the series'.
 import type { ChartNode, PieceNode } from "@agentic-office/service/ao/deck";
-import type { Change, Problem } from "./change.ts";
+import type { At, Change, Problem } from "./change.ts";
 import { headTitle } from "./chart-head.ts";
 import { chartLookChanges } from "./diff-chart-look.ts";
 import { chartChanges } from "./diff-chart.ts";
@@ -24,6 +24,16 @@ function seriesOnce(file: string, base: ChartNode, now: ChartNode, problems: Pro
   return extra.length === 0 ? now : { ...now, series: now.series.filter((s) => !extra.includes(s)) };
 }
 
+/** A long chart's points changed on its lines and in its file of points, which may say two things of one: neither is written. */
+function inTwo(c: { file: string; chart: string }, now: ChartNode, at: At, problems: Problem[]): Change[] {
+  const lines = [now.categories, ...now.series].flatMap((x) => (x === null ? [] : [x.line]));
+  problems.push(
+    { at, why: `the points of {${c.chart}} are changed here and on its lines in ${c.file}: put every change here, and those lines back as they were` },
+    { at: { file: c.file, line: lines[0] ?? null, lines }, why: `the points of {${c.chart}} are changed here and in ${at.file}, which holds every one: change them there` },
+  );
+  return [];
+}
+
 interface PieceAt {
   readonly file: string;
   readonly slide: string;
@@ -38,7 +48,9 @@ export function charts(c: PieceAt, a: string, base: PieceNode, now: PieceNode, p
   const written = seriesOnce(c.file, base.chart, now.chart, problems);
   const chart = headTitle(c.file, base, now, written, problems);
   return [
-    ...chartChanges({ ...ctx, alt: base.alt?.text ?? "" }, base.chart, chart, problems),
+    ...(chart.twice === undefined
+      ? chartChanges({ ...ctx, alt: base.alt?.text ?? "" }, base.chart, chart, problems)
+      : inTwo(ctx, chart, chart.twice, problems)),
     ...chartLookChanges(ctx, base.chart, written, problems),
   ];
 }

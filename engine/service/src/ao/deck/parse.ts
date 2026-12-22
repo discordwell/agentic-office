@@ -205,7 +205,7 @@ function pieceOf(block: readonly Line[], known: Known): PieceNode {
     drawn: isA(head, "drawing") ? [] : null,
   };
   for (let k = 0; k < rest.length;) k += child(draft, rest, k, first.depth, known);
-  const chart = draft.chart === null ? null : chartOf(draft.chart, known);
+  const chart = draft.chart === null ? null : chartOf(draft.chart, known, head.anchor);
   const items: ItemNode[] = draft.items;
   return {
     ...head,

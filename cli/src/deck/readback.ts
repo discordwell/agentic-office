@@ -11,11 +11,13 @@ import {
   plainOf,
   parseSlide,
   type ChartNode,
+  rowsOf,
   type SlideDoc,
 } from "@agentic-office/service/ao/deck";
+import { CHART_POINTS } from "@agentic-office/contracts";
 import type { Change } from "./change.ts";
 import { hundredths, valueIn } from "./chart-points.ts";
-import { knownOf, type Layout } from "./folder.ts";
+import { knownOf, type DeckBase, type Layout } from "./folder.ts";
 
 const near = (a: number | null | undefined, b: number | null | undefined): boolean =>
   a === b ||
@@ -93,9 +95,14 @@ export function chartReadback(
   written: readonly Change[],
   layout: Layout,
   mine: ReadonlyMap<string, string>,
+  base: DeckBase,
 ): string[] {
   const out: string[] = [];
   const known = knownOf(layout.base);
+  const knownMine = knownOf(base, undefined, mine);
+  // A long chart's points stand in a file of their own, and its other lines on its slide's.
+  const fileOf = (c: Change): string =>
+    rowsOf(c.at.file) === null ? c.at.file : (base.slides.find((x) => x.anchor === c.slide)?.file ?? "");
   for (const c of written) {
     const series = c.op.series;
     if (c.tool !== "deck.chart" || typeof c.op.chart !== "string" || !Array.isArray(series))
@@ -104,7 +111,7 @@ export function chartReadback(
     const text = s === undefined ? undefined : layout.files.get(s.file)?.text;
     if (s === undefined || text === undefined) continue;
     const chart = chartIn(parseSlide(text, known), c.op.chart);
-    const mineOf = chartIn(parseSlide(mine.get(c.at.file) ?? "", known), c.op.chart);
+    const mineOf = chartIn(parseSlide(mine.get(fileOf(c)) ?? "", knownMine), c.op.chart);
     // A format the same save set is the agent's own: a sign it adds is not named, a sign written and not drawn is.
     const asked = "numberFormat" in c.op;
     for (const sent of series as { name: string; values: (number | null)[]; kept?: (number | null)[] }[]) {
@@ -117,16 +124,21 @@ export function chartReadback(
         wrote.length === sent.values.length ? wrote : sent.values.map((v) => (v === null ? EMPTY_POINT : String(v)));
       // Each value as written, read in the code the chart now draws in, as a reader of both lines reads them; a point
       // that keeps its number was not written.
-      const holds = typed.every((v, i) => {
+      const holds = (v: string, i: number): boolean => {
         const now = drawn.values[i] ?? "";
         if (v === now || (sent.kept?.[i] ?? null) !== null) return true;
         const signed = asked ? [...signs(v)].every((x) => signs(now).includes(x)) : signs(v) === signs(now);
         return signed && near(valueIn(code, now, pct), valueIn(code, v, pct));
-      });
-      if (!holds)
-        out.push(
-          `- ${s.file} {${c.op.chart}} series "${oneLine(sent.name)}": written as ${typed.join(" · ")}, drawn as ${drawn.values.join(" · ")} ${formatWords(s.file, chart)}`,
-        );
+      };
+      const off = typed.flatMap((v, i) => (holds(v, i) ? [] : [i]));
+      if (off.length === 0) continue;
+      // Of a long series, its first few points that differ.
+      const said = typed.length > CHART_POINTS ? off.slice(0, 3) : [...typed.keys()];
+      const list = (xs: readonly string[]): string => said.map((i) => xs[i] ?? "").join(" · ");
+      const where = typed.length > CHART_POINTS ? ` at ${said.map((i) => chart.categories?.list[i] ?? "").join(", ")}` : "";
+      out.push(
+        `- ${s.file} {${c.op.chart}} series "${oneLine(sent.name)}"${where}: written as ${list(typed)}, drawn as ${list(drawn.values)} ${formatWords(s.file, chart)}`,
+      );
     }
   }
   return out;

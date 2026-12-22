@@ -169,7 +169,7 @@ export interface BlockWrite {
 export function blockCells(
   b: Block,
   book: WorkbookModel | null,
-  categories: readonly string[],
+  categories: readonly (string | number)[],
   series: readonly {
     readonly name: string;
     readonly values: readonly (number | null)[];

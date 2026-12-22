@@ -10,6 +10,7 @@ import {
   blockCells,
   blockOf,
   categoryAxis,
+  categoryPoints,
   chartSource,
   dataSplices,
   openEmbedded,
@@ -35,7 +36,7 @@ import type { XmlTokens } from "../xml/tokenize.ts";
 
 type DataOp = Extract<DeckChartOp, { op: "chart_data" }>;
 type Table = {
-  readonly categories: readonly string[];
+  readonly categories: readonly number[] | readonly string[];
   readonly series: readonly (DeckChartSeriesIn & { readonly from: number | null })[];
 };
 
@@ -115,7 +116,8 @@ function inPlaces(op: DataOp, read: ChartRead, categories: readonly string[], at
 
 /** The chart's table after the op, or the refusal: in the op's order, else kept series in theirs, then new ones. */
 function tableAfter(op: DataOp, read: ChartRead, index: number): Table | RefusalReason {
-  const was = (read.series[0]?.categories.points ?? []).map(pointText);
+  const had = read.series[0]?.categories;
+  const was = (had?.points ?? []).map(pointText);
   const cats = op.categories ?? was;
   const at = `ops[${index}]`;
   const names = read.series.map((_, i) => nameOf(read, i));
@@ -159,7 +161,7 @@ function tableAfter(op: DataOp, read: ChartRead, index: number): Table | Refusal
     series.push({ name, values, from: i });
   }
   for (const s of op.series) if (!names.includes(s.name)) series.push({ ...s, from: null });
-  const table = { categories: cats, series };
+  const table = { categories: categoryPoints(had, cats, read.date1904), series };
   return op.order === undefined ? table : ordered(table, op.order, at);
 }
 

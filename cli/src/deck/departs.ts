@@ -20,10 +20,13 @@ import {
 import {
   cellFacts,
   chartLookOf,
+  chartTable,
+  isLong,
   linesFact,
   outlineFact,
   runFacts,
   type ChartLook,
+  type ChartTable,
   type FolderDeck,
   type FolderPiece,
 } from "@agentic-office/service/ao/deck";
@@ -305,10 +308,13 @@ export function withDepartures(
   const styles = new Map<PieceView, string>();
   const titles = new Map<PieceView, string>();
   const looks = new Map<PieceView, ChartLook>();
+  const tables = new Map<PieceView, ChartTable>();
   for (const [v, m, ctx] of pairs) {
     if ((m.altTitle ?? "") !== "") titles.set(v, m.altTitle ?? "");
     const look = v.chart === null ? null : chartLookOf(opened.doc, m);
     if (look !== null) looks.set(v, look);
+    const table = v.chart === null ? null : chartTable(opened.doc, m);
+    if (table !== null && isLong(table)) tables.set(v, table);
     const style = styleFact(deck.model, m);
     if (style !== null) styles.set(v, style);
     const even = evens.get(m);
@@ -343,7 +349,7 @@ export function withDepartures(
     return still.has(v) || (m !== undefined && ((hair.has(m) && hairOver(v.fit)) || (inside.has(m) && OVERFLOWS.has(v.fit?.status ?? ""))));
   };
   const grown = (v: PieceView): FolderPiece => {
-    const [title, look, lone] = [titles.get(v), looks.get(v), loneBy.get(v)];
+    const [title, look, table, lone] = [titles.get(v), looks.get(v), tables.get(v), loneBy.get(v)];
     const m = models.get(v);
     const unseen = m === undefined ? null : (colors.get(m)?.flag ?? null);
     const backs = backsOf(v, was, x.header.places);
@@ -365,6 +371,7 @@ export function withDepartures(
       children: v.children.map(grown),
       ...(title === undefined ? {} : { altTitle: title }),
       ...(look === undefined ? {} : { chartLook: look }),
+      ...(table === undefined ? {} : { chartTable: table }),
       ...(lone === undefined ? {} : { loneWords: lone }),
       ...(unseen === null ? {} : { unseen }),
       ...(instead.has(v) ? { instead: instead.get(v) ?? "" } : {}),

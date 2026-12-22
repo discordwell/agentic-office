@@ -119,6 +119,27 @@ export function chartView(doc: OpenDocument, p: PieceModel): ChartView | null {
   };
 }
 
+/** Every category and value of a chart as it draws them, uncapped; null where chartView gives none. */
+export function chartTable(
+  doc: OpenDocument,
+  p: PieceModel,
+): {
+  readonly categories: readonly string[];
+  readonly series: readonly { readonly name: string; readonly values: readonly string[] }[];
+} | null {
+  const part = p.kind === "chart" ? p.kept?.parts[0] : undefined;
+  const x = part === undefined ? undefined : partXml(doc, part);
+  if (part === undefined || x?.ok !== true) return null;
+  const read = readChart(x.xml.tokens);
+  if (readOnlyOf(read) !== null) return null;
+  const texts = (c: ChartPoints | undefined): string[] =>
+    (c?.points ?? []).map((v) => pointText(v, c?.formatCode ?? null, read.date1904));
+  return {
+    categories: texts(read.series[0]?.categories),
+    series: read.series.map((s) => ({ name: s.name?.text ?? "", values: texts(s.values) })),
+  };
+}
+
 /** A chart's words and points as one line, for the effect guard: what it draws, never what its workbook holds. */
 export function chartKey(doc: OpenDocument, p: PieceModel): string | null {
   const part = p.kind === "chart" ? p.kept?.parts[0] : undefined;

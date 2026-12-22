@@ -21,6 +21,7 @@ import {
   type SizeLine,
 } from "@agentic-office/contracts/deck-view";
 import type { ChartLook } from "./chart-look.ts";
+import { rowsFile, type ChartTable } from "./chart-rows.ts";
 import { departureWords } from "./flag-words.ts";
 import { EMPTY_POINT } from "./chart-number.ts";
 import { AXIS_KEY, FORMAT_KEY, SIZES_KEY } from "./parse-line.ts";
@@ -31,6 +32,8 @@ export interface FolderPiece extends PieceView {
   readonly altTitle?: string;
   /** A chart's text sizes and series colours. */
   readonly chartLook?: ChartLook;
+  /** Every point of a chart with more than its lines show, for a file of their own (chart-rows.ts). */
+  readonly chartTable?: ChartTable;
   /** The ⚑ lines of words a box a save made or narrowed leaves alone on a line (lone-words.ts). */
   readonly loneWords?: readonly string[];
   /** What an overflow's ⚑ line asks for in place of a text size: a figure alone (one-figure.ts). */
@@ -231,11 +234,11 @@ const listed = (xs: readonly string[]): string => xs.map(oneLine).join(" · ");
 const values = (xs: readonly string[]): string =>
   xs.map((v) => (v === "" ? EMPTY_POINT : oneLine(v))).join(" · ");
 
-/** A chart's words and values, each on a line the save can read back, and its look's lines where ao read it. */
-export function chartLines(c: ChartView, depth: number, look: ChartLook | null = null): string[] {
+/** A chart's words and values, each on a line the save can read back, and its look's lines where ao read it; `file`: a long chart's points. */
+export function chartLines(c: ChartView, depth: number, look: ChartLook | null = null, file: string | null = null): string[] {
   const inner = pad(depth);
-  const more = (n: number, shown: number, what: string): string =>
-    n > shown ? ` · and ${n - shown} more ${what}` : "";
+  const more = (n: number, shown: number, what: string, where = ""): string =>
+    n > shown ? ` · and ${n - shown} more ${what}${where}` : "";
   const colour = (i: number): string => {
     const x = look?.colours[i] ?? null;
     return x === null ? "" : ` · colour ${x}`;
@@ -245,7 +248,7 @@ export function chartLines(c: ChartView, depth: number, look: ChartLook | null =
     ...c.axes.flatMap((a) =>
       a.title === null ? [] : [`${inner}${a.axis} axis title: ${oneLine(a.title)}`],
     ),
-    `${inner}categories: ${listed(c.categories)}${more(c.categoryCount, c.categories.length, "categories")}`,
+    `${inner}categories: ${listed(c.categories)}${more(c.categoryCount, c.categories.length, "categories", file === null ? "" : `: a row each in ${file}`)}`,
     ...c.series.flatMap((s, i) => [
       `${inner}series "${oneLine(s.name ?? "")}": ${values(s.values)}${more(s.count, s.values.length, "values")}${colour(i)}`,
       // A data label's words of its own, which a chart's word edits count among its texts.
@@ -253,7 +256,7 @@ export function chartLines(c: ChartView, depth: number, look: ChartLook | null =
         (l) => `${inner}label "${oneLine(s.name ?? "")}" ${l.point}: ${oneLine(l.text)}`,
       ),
     ]),
-    ...(c.moreSeries > 0 ? [`${inner}and ${c.moreSeries} more series, not shown`] : []),
+    ...(c.moreSeries > 0 ? [`${inner}and ${c.moreSeries} more series${file === null ? ", not shown" : `: a column each in ${file}`}`] : []),
     ...(look === null || look.format === "" ? [] : [`${inner}${FORMAT_KEY}: ${look.format}`]),
     ...(look === null || look.axis === "" ? [] : [`${inner}${AXIS_KEY}: ${look.axis}`]),
     ...(look === null || look.stack === "" ? [] : [`${inner}${look.stack}`]),
@@ -291,7 +294,7 @@ export function pieceLines(
       .map((f) => `${pad(depth + 1)}${flagLine(f, pieces, p.backs, places, sizeLine(p))}`),
     ...(p.loneWords ?? []).map((l) => `${pad(depth + 1)}${l}`),
     ...(p.unseen === undefined ? [] : [`${pad(depth + 1)}${p.unseen}`]),
-    ...(p.chart === null ? [] : chartLines(p.chart, depth + 1, p.chartLook ?? null)),
+    ...(p.chart === null ? [] : chartLines(p.chart, depth + 1, p.chartLook ?? null, p.chartTable === undefined ? null : rowsFile(p.anchor))),
     ...(own
       ? []
       : p.units.flatMap((u) =>
