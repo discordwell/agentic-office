@@ -89,7 +89,8 @@ const CELL = /^([A-Za-z]{1,3})(\d{1,7}):(?: (.*))?$/u;
 const RANGE = /^([A-Za-z]{1,3}\d{1,7}:[A-Za-z]{1,3}\d{1,7}):(?: (.*))?$/u;
 const ROW = /^(\d{1,7}) ?\|(.*)$/u;
 const NEW_ROW = /^\+ ?\|(.*)$/u;
-const NOTE = /^\s+note on ([A-Za-z]{1,3})(\d{1,7})(?: by (.*?))?: (.*)$/u;
+// A name that holds ": " stands in quotes, as the words after a name's first ": " are the note's.
+const NOTE = /^\s+note on ([A-Za-z]{1,3})(\d{1,7})(?: by (?:"(.*?)"|(.*?)))?: (.*)$/u;
 const INSERT_ROWS = /^insert (?:(\d+|an?) )?rows? (after|below|before|above) (?:row )?(\d+)$/iu;
 const INSERT_COLS =
   /^insert (?:(\d+|an?) )?columns? (after|before) (?:column )?([A-Za-z]{1,3})((?: · .*)?)$/iu;
@@ -204,8 +205,8 @@ function parseLine(text: string, line: number): Parsed {
       line,
       row: Number(note[2]),
       col: columnNumber((note[1] ?? "A").toUpperCase()),
-      author: note[3] ?? null,
-      text: (note[4] ?? "").trim(),
+      author: note[3] ?? note[4] ?? null,
+      text: (note[5] ?? "").trim(),
     };
   const trimmed = t.trim();
   // A line's last cell may end in text kept as text with ', whose end spaces are its own.

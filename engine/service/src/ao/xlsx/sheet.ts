@@ -72,11 +72,17 @@ function textOf(c: CellModel, model: WorkbookModel): string {
   return `→ ${t.replace(/^'/u, "")}`;
 }
 
+/** " by Ann Lee", or in quotes for a name the line could not end otherwise (parse.ts); "" where it has none. */
+function byLine(author: string): string {
+  const name = author.trim();
+  if (name === "") return "";
+  return name.includes(": ") || name.startsWith('"') ? ` by "${name}"` : ` by ${name}`;
+}
+
 /** A row's notes, those on cells beside its block and on empty cells too. */
 function noteLines(o: Out, sheet: SheetModel, row: number): void {
   for (const n of sheet.notes)
     if (n.at.row === row) {
-      const by = n.author.trim() === "" ? "" : ` by ${n.author.trim()}`;
       const entry = {
         kind: "note",
         row,
@@ -86,7 +92,7 @@ function noteLines(o: Out, sheet: SheetModel, row: number): void {
       } as const;
       put(
         o,
-        `  note on ${cellKey(row, n.at.col)}${by}: ${escaped(n.text)}`,
+        `  note on ${cellKey(row, n.at.col)}${byLine(n.author)}: ${escaped(n.text)}`,
         entry,
         noteKey(row, n.at.col),
       );

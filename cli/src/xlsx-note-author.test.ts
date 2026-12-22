@@ -101,4 +101,17 @@ describe("a new note's author", () => {
     expect(authors(file)).toEqual(["Gates B2 Wenna Skarrow"]);
     expect(text).toMatch(/note on B2 by Tove Aas: a note keeps the name of who wrote it \(Wenna Skarrow\)/u);
   });
+
+  it("with a colon in the name stands in quotes, and other saves of the sheet leave the note's words alone", async () => {
+    const { file, at } = await opened();
+    const path = at("sheets/Gates.md");
+    add(path, '  note on B2 by "Tove Aas: Lock office": Counted twice.');
+    for (const turns of ["14", "15"]) {
+      writeFileSync(path, readFileSync(path, "utf8").replace(/^B4: .*$/mu, `B4: ${turns}`).replace(/^4 \| Lower \| .*$/mu, `4 | Lower | ${turns}`));
+      const { text, exit } = await runAo(["save", file], NO_RENDERER);
+      expect(exit, text).toBe(0);
+      expect(authors(file)).toEqual(["Gates B2 Tove Aas: Lock office"]);
+      expect(readFileSync(path, "utf8")).toContain('  note on B2 by "Tove Aas: Lock office": Counted twice.\n');
+    }
+  });
 });
