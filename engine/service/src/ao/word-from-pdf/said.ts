@@ -151,8 +151,21 @@ function formSaid(form: FormSaid | null): string[] {
 /** At most this many lost words are named one by one. */
 const NAMED = 60;
 
+/** The text boxes typed on the pages: how many are words of the file, and the words of each that is not. */
+function typedSaid({ words, unplaced }: NotCarried["typed"]): string[] {
+  const one = words.length === 1;
+  return [
+    ...(words.length === 0
+      ? []
+      : [`${one ? "The text box" : `The ${words.length} text boxes`} typed on ${pagesWords(words.map((w) => w.page))} ${one ? "is" : "are"} words of the Word file, where ${one ? "it" : "each"} stood.`]),
+    ...(unplaced.length === 0
+      ? []
+      : [`Not in the Word file: words typed on the PDF's pages as text boxes, on ${placesSaid(unplaced)}. Put them in where they belong.`]),
+  ];
+}
+
 /** Words by page, each quoted, and where the ones past NAMED stand. */
-function placesSaid(words: readonly OnPage[]): string {
+export function placesSaid(words: readonly OnPage[]): string {
   const shown = words.slice(0, NAMED);
   const pages = [...new Set(shown.map((l) => l.page))].map(
     (page) => `page ${page} ${listed(shown.filter((l) => l.page === page).map((l) => `"${l.text}"`))}`,
@@ -240,6 +253,7 @@ export function saidOf(
       "are set in columns: read down each column and laid as one.",
     ),
     ...formSaid(not.form),
+    ...typedSaid(not.typed),
     ...headsSaid(heads),
     ...runningSaid(not),
     ...aslantSaid(not.aslant),

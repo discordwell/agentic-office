@@ -173,6 +173,8 @@ export interface NoteModel {
   /** A caret's point (ISO 32000-1 12.5.6.11): the words just before and just after it on its line. */
   readonly point: CaretPoint | null;
   readonly hidden: boolean;
+  /** A text box whose line points at what it speaks of (/CL, ISO 32000-1 12.5.6.6), given for one. */
+  readonly callout?: true;
   readonly ours: boolean;
   /** /NM: a note pdf.annotate puts on a field names that field after "-on-" (notes/write.ts). */
   readonly nm: string | null;

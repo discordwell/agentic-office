@@ -1,6 +1,7 @@
 // A Word file read from a PDF: its blocks in reading order, its page set-up and looks, and what the receipt says. The
 // reading (read.ts, shape.ts) gives the blocks; folder.ts writes them as the body.md and styles.md lines a save takes.
 import type { InlineToken, PdfHiddenFact } from "@agentic-office/contracts";
+import type { TypedOn } from "./text-boxes.ts";
 
 export type NumberStyle = "decimal" | "lowerLetter" | "upperLetter" | "lowerRoman" | "upperRoman";
 
@@ -191,6 +192,8 @@ export interface NotCarried {
   readonly numberedAs: string | null;
   /** A form's values, words of the Word file, and its fields that give none; null for a PDF with no form. */
   readonly form: FormSaid | null;
+  /** Words typed on the pages as text boxes: those that are words of the file, and those that are not. */
+  readonly typed: TypedOn;
   /** Words set aslant over a page, as a watermark, by page. */
   readonly aslant: readonly { readonly page: number; readonly text: string }[];
   /** Where a page draws signs it gives no letter for, by the words before them ("" for none). */

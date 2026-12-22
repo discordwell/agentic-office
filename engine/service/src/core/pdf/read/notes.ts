@@ -233,6 +233,7 @@ export function readNotes(input: NoteInput, annots: readonly AnnotRef[]): NoteMo
             ? caretPoint(input.chars[a.page] ?? [], toDisplay(page, caretBox(doc, v, box)))
             : null,
         hidden: (flags & HIDDEN_FLAGS) !== 0,
+        ...(a.subtype === "FreeText" && numbers(doc, at(doc, v, "CL")) !== null ? { callout: true as const } : {}),
         ours: nm?.startsWith(OURS) ?? false,
         nm,
         ink: nm?.startsWith(OURS) === true ? inkOf(doc, v, a.subtype) : null,

@@ -32,6 +32,9 @@ export interface Count {
   readonly bullets: readonly string[];
 }
 
+/** Dots or strokes that lead to a figure or stand for an answer: no word. */
+const LEADER = /^[_.\u2026\u00b7]{3,}$/u;
+
 /** Whether a character starts a word after the last: a blank or a line's end between, or a gap. */
 function starts(last: PlacedChar, p: PlacedChar): boolean {
   const size = Math.max(last.c.size, p.c.size);
@@ -52,7 +55,7 @@ export async function printedWords(engine: EngineDoc, model: PdfModel): Promise<
     let word = "";
     let last: PlacedChar | null = null;
     const end = (): void => {
-      if (word !== "") out.push({ page: k + 1, text: word });
+      if (word !== "" && !LEADER.test(word)) out.push({ page: k + 1, text: word });
       word = "";
     };
     for (const p of placedChars(chars, { w, h, rotate: page.rotate })) {

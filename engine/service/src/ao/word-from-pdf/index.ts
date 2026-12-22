@@ -24,8 +24,9 @@ import { picturePages, placesOf } from "./pictures.ts";
 import { lettered } from "./letterless.ts";
 import { pageUnits, type Unit } from "./read.ts";
 import { runningOf } from "./running.ts";
-import { OCR_FIRST, saidOf } from "./said.ts";
+import { OCR_FIRST, placesSaid, saidOf } from "./said.ts";
 import { shapeUnits } from "./shape.ts";
+import { withTextBoxes } from "./text-boxes.ts";
 import { swapsOf, wordFont, type WidthsOf } from "./looks.ts";
 import { sectioned, type Section } from "./sections.ts";
 import { strandsOf } from "./strands.ts";
@@ -88,7 +89,7 @@ function columnPages(units: readonly Unit[]): number[] {
 }
 
 /** Why a PDF none of whose pages has words makes no Word file: a scan's words need OCR, which ao does not do. */
-function noWords(source: string, pages: number, scans: number): string {
+function noWords(source: string, pages: number, scans: number, typed: readonly OnPage[]): string {
   const ocr = "reading a scan's words needs OCR, which ao does not do";
   const why =
     scans === 0
@@ -96,7 +97,8 @@ function noWords(source: string, pages: number, scans: number): string {
       : scans < pages
         ? `has no words on any of its ${pages} pages, and ${scans} of them are pictures of pages (scans): ${ocr}`
         : `has no words: ${pages === 1 ? "its one page is a picture of a page" : `each of its ${pages} pages is a picture of a page`} (a scan), and ${ocr}`;
-  return `${source} ${why}. Nothing was made.${scans === 0 ? "" : ` ${OCR_FIRST}`}`;
+  const over = typed.length === 0 ? "" : ` The words typed over it as text boxes: ${placesSaid(typed)}.`;
+  return `${source} ${why}. Nothing was made.${scans === 0 ? "" : ` ${OCR_FIRST}`}${over}`;
 }
 
 const widthsIn =
@@ -120,7 +122,8 @@ export function wordFromPdf(
   apart: Pick<NotCarried, "aslant" | "letterless"> = { aslant: [], letterless: [] },
 ): FromPdf {
   const { model: filled, form } = withValues(read);
-  const { model, mirrored } = inReadingOrder(filled);
+  const { model: typed, boxes } = withTextBoxes(filled);
+  const { model, mirrored } = inReadingOrder(typed);
   const running = runningOf(model);
   const pictured = picturePages(model, running.lines);
   const { scans } = pictured;
@@ -129,7 +132,7 @@ export function wordFromPdf(
   );
   const units = itemized(withRowsOver(headed));
   const pages = model.pages.length;
-  if (units.length === 0) return { ok: false, why: noWords(names.source, pages, scans.length) };
+  if (units.length === 0) return { ok: false, why: noWords(names.source, pages, scans.length, boxes.unplaced) };
   const shaped = shapeUnits(units, model);
   const strands = strandsOf(running, model);
   const { blocks, sections } = sectioned(model, units, shaped.blocks, strands, mirrored);
@@ -153,6 +156,7 @@ export function wordFromPdf(
     ...carried.left,
     form,
     ...apart,
+    typed: boxes,
     blank: model.pages.flatMap((p, k) => (p.blank ? [k + 1] : [])),
     layered: model.pages.flatMap((p, k) => (p.text === "ocr_layer" ? [k + 1] : [])),
     pictures: model.pages.flatMap((p, k) =>
@@ -184,7 +188,7 @@ export function wordFromPdf(
     shaped.body === null ? null : [wordFont(shaped.body.font).to, `${shaped.body.size} pt`].filter((w) => w !== "").join(" ");
   const said = saidOf({ ...names, pages }, blocks, sections, body, carried.heads, not);
   const count: Count = {
-    printed: [...words, ...(form?.words ?? [])],
+    printed: [...words, ...(form?.words ?? []), ...boxes.words],
     named: [...namedIn(carried, said), ...repeated, ...shaped.repeated],
     heads: carried.held,
     bullets: blocks.flatMap((b) => (b.k === "item" && b.bullet ? [b.label] : [])),
