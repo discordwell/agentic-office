@@ -79,13 +79,15 @@ describe("a save that changes the captions", () => {
     expect((await runAo(["check", file], { PATH: "" })).text).toContain("nothing to mend found");
   });
 
-  it("counts back after one taken out", async () => {
+  it("counts back after one taken out, and ao check misses no number", async () => {
     const file = wordFile("Boats.docx", figures([...BOATS, "The bell"]));
+    const before = wordFile("Boats before.docx", figures([...BOATS, "The bell"]));
     await saved(file, (body) => without(": The slip")(without("Figure 2\"⟧.")(body)));
     expect(numbered(file)).toEqual([
       "Figure 1: The quay", "It is the one in Figure 1.", "Figure 2: The boat house", "It is the one in Figure 2.",
       "Figure 3: The bell", "It is the one in Figure 3.",
     ]);
+    expect((await runAo(["check", file, "--against", before], { PATH: "" })).text).toContain("nothing to mend found");
   });
 
   it("counts in roman numbers and anew under each heading where the field asks for it", async () => {

@@ -44,7 +44,7 @@ function fieldThing(f: Field): Found | null {
   if (PAGES.has(f.name)) return found("page number", f.name, "");
   if (FORMS.has(f.name)) return found("form field", f.shows, f.shows);
   if (DATES.has(f.name)) return found("date field", f.name, f.shows);
-  if (f.name === "SEQ") return found("caption number", `${f.instr.split(" ")[1] ?? ""} ${f.shows}`, f.shows);
+  if (f.name === "SEQ") return found("caption number", f.instr.split(" ")[1] ?? "", f.shows);
   if (MERGE.has(f.name)) return found("merge field", f.instr.split(" ")[1] ?? "", f.shows);
   if (f.name === "HYPERLINK") return found("link", /"([^"]*)"/u.exec(f.instr)?.[1] ?? "", f.shows);
   return found("field", f.instr, `${f.name}${f.shows === "" ? "" : ` ${f.shows}`}`);
@@ -109,10 +109,15 @@ function placeOf(read: WordRead, n: Named, f: Found): Pick<Thing, "place" | "bes
   return { place, beside: [...beside, ...(heading === undefined ? [] : [sectionMark(heading)])] };
 }
 
-function betweenOf(read: WordRead, n: Named, f: Found): Pick<Thing, "place" | "beside"> {
-  let up = f.kind === "table" ? -1 : f.at;
+/** The paragraph of the text that holds a token. */
+function holderOf(read: WordRead, n: Named, at: number): TextPara | undefined {
+  let up = at;
   while (up >= 0 && !(n.name[up] === "w:p" && read.at.has(up))) up = n.t.parent[up] ?? -1;
-  const own = read.at.get(up);
+  return read.at.get(up);
+}
+
+function betweenOf(read: WordRead, n: Named, f: Found): Pick<Thing, "place" | "beside"> {
+  const own = f.kind === "table" ? undefined : holderOf(read, n, f.at);
   if (own !== undefined && own.words !== "") return { place: `in "${cut(own.said)}"`, beside: [mark(own)] };
   const [from, to] = [f.at, n.t.pair[f.at] ?? f.at];
   const spoken = read.paras.filter((p) => p.words !== "");
@@ -143,7 +148,9 @@ function storyThings(read: WordRead, s: Story): Thing[] {
     // What stands in a header is gone with it, and the header says so.
     if (!body || f === undefined) return { ...t, home, place: "", beside: body ? [] : [home] };
     const { place, beside } = placeOf(read, n, f);
-    return { ...t, home, place, beside: [...beside, ...leadsTo(f)] };
+    // A caption is known by its words: its number is another's once one before it is put in or taken out.
+    const same = t.kind === "caption number" ? `${t.same} ${holderOf(read, n, f.at)?.words ?? ""}` : t.same;
+    return { ...t, same, home, place, beside: [...beside, ...leadsTo(f)] };
   });
 }
 

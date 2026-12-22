@@ -238,17 +238,22 @@ const roleOf = (t: Thing): ThingKind => (t.kind === "footer" ? "header" : t.kind
 export function goneFrom(was: Holding, now: Holding): Thing[] {
   const kinds = Map.groupBy(was.things, roleOf);
   const out: Thing[] = [];
+  const stays = (t: Thing): boolean => t.beside.every((b) => now.stands(b, t.home));
   for (const [kind, things] of kinds) {
     const left = new Set([...now.things, ...(now.also ?? [])].filter((t) => roleOf(t) === kind));
-    const others = [
+    // Of things alike, one cut with what stood round it takes no place from one whose surroundings stand.
+    const same = [
       (a: Thing, b: Thing) => a.kind === b.kind && a.same === b.same && a.home === b.home,
       (a: Thing, b: Thing) => a.kind === b.kind && a.same === b.same,
-      (a: Thing, b: Thing) => a.home === b.home && alike(a, b),
-      alike,
-      // Another of its kind that nothing in the old file is: it stands in this one's place.
-      (a: Thing, b: Thing) => a.home === b.home,
-    ].reduce((rest, pairs) => unpaired(rest, left, pairs), things);
-    out.push(...others.filter((t) => t.beside.every((b) => now.stands(b, t.home))));
+    ].reduce((rest, pairs) => unpaired(rest, left, pairs), [...things.filter(stays), ...things.filter((t) => !stays(t))]);
+    out.push(
+      ...[
+        (a: Thing, b: Thing) => a.home === b.home && alike(a, b),
+        alike,
+        // Another of its kind that nothing in the old file is: it stands in this one's place.
+        (a: Thing, b: Thing) => a.home === b.home,
+      ].reduce((rest, pairs) => unpaired(rest, left, pairs), same.filter(stays)),
+    );
   }
   const drawn = Map.groupBy(out.filter(isDrawn), (t) => t.home);
   return out.filter((t) => !isDrawn(t) || (drawn.get(t.home)?.length ?? 0) >= DRAWING);
