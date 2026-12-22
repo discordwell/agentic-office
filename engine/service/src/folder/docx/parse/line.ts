@@ -237,11 +237,11 @@ function lookHead(h: Head): Head {
   };
 }
 
+const headless = (part: string): Head =>
+  anchorHead({ id: null, look: [], fill: null, tag: null, like: null, rest: part });
+
 /** A cell paragraph's leading {anchor} and [look words], in either order, and the text after them. */
-const partHead = (part: string): Head =>
-  anchorHead(
-    lookHead(anchorHead({ id: null, look: [], fill: null, tag: null, like: null, rest: part })),
-  );
+const partHead = (part: string): Head => anchorHead(lookHead(headless(part)));
 
 /** A cell paragraph's marker: as a block line's, but always before words, so a lone "-" or "#" stays words. */
 const CELL_HEADING = /^(#{1,9}) (?=\S)/u;
@@ -269,10 +269,18 @@ function partForm(head: Head): { readonly form: CellForm | null; readonly rest: 
   return { form: Object.keys(form).length === 0 ? null : form, rest };
 }
 
+/** A cell's part whose first words open a span that a later part closes, as [One ¶ Two]{…}, or null. */
+function cutSpan(part: string, later: readonly string[]): Head | null {
+  const head = headless(part);
+  if (!head.rest.startsWith("[") || bracketEnd(head.rest, 0) >= 0) return null;
+  const whole = [head.rest, ...later].join("¶");
+  const end = bracketEnd(whole, 0);
+  return end > 0 && whole[end + 1] === "{" ? head : null;
+}
+
 /** A part's form, its marker also where it stands inside a span that a later part closes: [- One ¶ - Two]{…}. */
-function spanForm(head: Head): ReturnType<typeof partForm> {
-  if (!head.rest.startsWith("[") || bracketEnd(head.rest, 0) >= 0) return partForm(head);
-  const { form, rest } = partForm({ ...head, rest: head.rest.slice(1) });
+function formIn(span: Head): ReturnType<typeof partForm> {
+  const { form, rest } = partForm({ ...span, rest: span.rest.slice(1) });
   return { form, rest: `[${rest}` };
 }
 
@@ -343,15 +351,19 @@ function cellOf(text: string): Cell {
   const words = parts.map((p, i) => {
     const from = i > 0 && p.startsWith(" ") ? 1 : 0;
     const to = i < parts.length - 1 && p.endsWith(" ") ? p.length - 1 : p.length;
-    const head = partHead(p.slice(from, Math.max(from, to)));
-    const { form, rest } = spanForm(head);
+    const part = p.slice(from, Math.max(from, to));
+    const span = cutSpan(part, parts.slice(i + 1));
+    const head = span ?? partHead(part);
+    const { form, rest } = span === null ? partForm(head) : formIn(span);
     ids.push(head.id);
     looks.push(head.look);
     forms.push(form);
     if (i === 0) fill = head.fill;
     else strayFill ||= head.fill !== null;
-    cellLook ??= cellLookOf(rest);
-    unread ??= cellLead(rest)?.[1]?.split(" · ").find(unreadParaWord) ?? null;
+    if (span === null) {
+      cellLook ??= cellLookOf(rest);
+      unread ??= cellLead(rest)?.[1]?.split(" · ").find(unreadParaWord) ?? null;
+    }
     return rest;
   });
   // Read as one text, so a span or a mark opened in one paragraph and closed in a later one is on each between them.
