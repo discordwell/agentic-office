@@ -1,12 +1,14 @@
 // ao pending: the documents a Claude Code session worked on (sessions.ts) whose work is not finished, so its turn
-// does not end on them: one an ao command saves now (its mark's socket answers, ended.ts), and one whose folder holds
-// edits no save took. The plugin's Stop hook (plugin/hooks/stop.sh) asks it, with the session's id, before a turn
-// ends. Another session's documents, and documents only ao run by hand touched, hold nothing.
+// does not end on them: one an ao command saves now (its mark's socket answers, ended.ts), one whose folder holds
+// edits no save took, and, once, one that still has faults the session's saves left in it (hand-over.ts). The
+// plugin's Stop hook (plugin/hooks/stop.sh) asks it, with the session's id, before a turn ends. Another session's
+// documents, and documents only ao run by hand touched, hold nothing.
 import { existsSync } from "node:fs";
 import { isAbsolute, relative } from "node:path";
 import { pathsOf, readHost, type Paths } from "@agentic-office/host/state";
 import { readBase as deckBase, unsavedOf as deckEdits } from "./deck/folder.ts";
 import { writingNow } from "./ended.ts";
+import { handedOver } from "./hand-over.ts";
 import { readBase as pdfBase, unsavedOf as pdfEdits } from "./pdf/folder.ts";
 import { sessionFiles } from "./sessions.ts";
 import { wordEdits, type Said } from "./verbs.ts";
@@ -40,9 +42,16 @@ function nameOf(file: string): string {
   return rel.startsWith("..") || isAbsolute(rel) ? file : rel;
 }
 
+const STOP = {
+  first: "",
+  end: (one: boolean): string =>
+    one ? "say in your reply why it stays: it is not listed again" : "say in your reply why one stays: they are not listed again",
+};
+
 /**
- * `session`: the Claude Code session asked about, null for none. `saving`: name only the saves that run, not edits
- * waiting for one. Exit 1 when a document is named.
+ * `session`: the Claude Code session asked about, null for none. `saving`: name only the saves that run, as a stop does
+ * that a hook held before: what still stands then counts as handed over, so no later turn is held for it. Exit 1 when
+ * a document is named.
  */
 export async function aoPending(
   session: string | null,
@@ -66,6 +75,7 @@ export async function aoPending(
       );
       continue;
     }
+    const left = handedOver(p, name, session, STOP);
     if (saving) continue;
     const edits = (await editsOf(p)).filter((path) => !isScratch(path));
     const more = edits.length > SHOWN ? `, and ${edits.length - SHOWN} more` : "";
@@ -73,11 +83,12 @@ export async function aoPending(
       lines.push(
         `${name}.ao/ holds edits no save took (${edits.slice(0, SHOWN).join(", ")}${more}): save them with ao save "${name}" and read its receipt before you end the turn, or say in your reply why they stay unsaved.`,
       );
+    lines.push(...left);
   }
   return lines.length === 0
     ? {
         exit: 0,
-        text: "Nothing pending: no document of this session is being saved or holds edits no save took.",
+        text: "Nothing pending: no document of this session is being saved, holds edits no save took or has a fault to hand over.",
       }
     : { exit: 1, text: lines.join("\n") };
 }

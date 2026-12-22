@@ -30,6 +30,7 @@ import {
   type Asked,
   type Said,
 } from "../verbs.ts";
+import { keepFaults, type StillFault } from "../still-faults.ts";
 import { withScratchNote } from "../working.ts";
 import { asRead } from "./as-read.ts";
 import type { At } from "./change.ts";
@@ -50,6 +51,7 @@ import {
 } from "./folder.ts";
 import { keptFiles, openedLines } from "./lines.ts";
 import { keepOpened, oversAtOpen, stillOpen } from "./faults.ts";
+import { deckLeft } from "./left-faults.ts";
 import { laidOut, laidOutNow } from "./laid-out.ts";
 import { lostIn } from "./lost.ts";
 import { told } from "./told.ts";
@@ -69,12 +71,14 @@ const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: li
 const PASSES = 3;
 
 /**
- * One pass of a save: what the next pass must write, null where nothing is left; the faults its answer ends with; and
- * the undo record it left, which the next pass widens to both, so one undo takes the whole save back.
+ * One pass of a save: what the next pass must write, null where nothing is left; the faults its answer ends with, and
+ * those of them to hand over (null: it read none); and the undo record it left, which the next pass widens to both, so
+ * one undo takes the whole save back.
  */
 type Pass = Said & {
   readonly again: Next | null;
   readonly open: readonly string[];
+  readonly left: readonly StillFault[] | null;
   readonly wrote: Undo | null;
 };
 const once = (exit: Said["exit"], text: string): Pass => ({
@@ -82,6 +86,7 @@ const once = (exit: Said["exit"], text: string): Pass => ({
   text,
   again: null,
   open: [],
+  left: null,
   wrote: null,
 });
 const withAuthor = (h: HostRecord, author: string | null): HostRecord => ({
@@ -178,6 +183,7 @@ export async function deckSave(
     last = next;
   }
   // The faults come last, after the drawings, from the file as the last pass left it.
+  if (last.left !== null) keepFaults(pathsOf(file), last.left, env);
   const stays = close ? [] : beside(pathsOf(file));
   const ended = withScratchNote(file, { ...s, text: [s.text, ...stays, ...last.open].join("\n") });
   return close ? closedAfter(file, ended) : ended;
@@ -313,12 +319,14 @@ async function saved(
             deleted,
           );
     const text = [receipt.text, ...gone, ...unmapped, ...drawn.lines].join("\n");
+    const open = stillOpen(p, base, layout.base, receipt.flagged, lostIn(base, mine, layout.base));
     return {
       exit: unmapped.length > 0 ? 1 : receipt.exit,
       text,
       drawn: drawn.drawn,
       again: nextOf(onto, copied.again),
-      open: stillOpen(p, base, layout.base, receipt.flagged, lostIn(base, mine, layout.base)),
+      open: open.lines,
+      left: deckLeft(open.standing, layout.base),
       wrote,
     };
   } finally {

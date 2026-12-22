@@ -44,7 +44,7 @@ cannot be written whole; any other save adds one revision.
 | `ao look <file> [--out <dir>] [--pages <3-5>]`      | Draws pages as PNG files: a PDF always, the other formats where LibreOffice is installed. `--zoom 2` draws them 2,000 pixels on the long side, not 1,000, and `--clean` leaves off the anchors drawn over a PDF's fields. |
 | `ao find <file> <words>`                            | Names every place a Word file or a deck holds the words, its other parts and properties too.                |
 | `ao close <file> [--discard]`                       | Removes the folder. It refuses while the folder holds edits that no save took. For `ao undo`, ao keeps the file as it was before each of its last saves for a day, beside its executable. |
-| `ao pending [--session <id>] [--saving]`            | Names each document the session worked on that `ao` saves now, or whose folder holds unsaved edits.         |
+| `ao pending [--session <id>] [--saving]`            | Names each document the session worked on that `ao` saves now, or whose folder holds unsaved edits, and, once, the faults its saves left in a file. |
 | `ao mcp`                                            | Serves `open`, `new`, `save`, `undo`, `bring`, `look`, `find` and `close` as MCP tools on stdin and stdout. |
 
 `ao` with no arguments prints every option.
@@ -71,12 +71,14 @@ claude plugin marketplace add discordwell/agentic-office
 claude plugin install office@agentic-office
 ```
 
-The plugin brings the skill, `ao` on the Bash tool's PATH, `ao mcp` as an MCP server, and a Stop hook: a turn does
-not end while an `ao` save runs on a document the session opened, saved or undid, nor, once, while such a document's
-folder holds edits no save took (`ao pending` names them to the model); the hook downloads nothing. The first time
-it runs, its launcher (`plugin/skills/office/scripts/ao`) downloads the executable for the machine from this repository's
-release of the plugin's version, about 50 MB, and unpacks it with `gzip`. It checks the executable's SHA-256 against
-the table that the plugin itself carries (`plugin/skills/office/scripts/release.txt`), never against one it
+The plugin brings the skill, `ao` on the Bash tool's PATH, `ao mcp` as an MCP server, and a Stop hook: a turn
+does not end while an `ao` save runs on a document the session opened, saved or undid, nor, once, while such a
+document's folder holds edits no save took, or the document still has faults the session's own saves left in it,
+such as words that run out of their box (`ao pending` names them to the model); the hook downloads nothing, and
+starts nothing in a session with no document open. The first time it runs, its launcher
+(`plugin/skills/office/scripts/ao`) downloads the executable for the machine from this repository's release of
+the plugin's version, about 50 MB, and unpacks it with `gzip`. It checks the executable's SHA-256 against the
+table that the plugin itself carries (`plugin/skills/office/scripts/release.txt`), never against one it
 downloads, and runs nothing whose SHA-256 differs. It keeps the executable in the plugin's data folder, else in
 `~/.cache/agentic-office`, else in a folder of its own under the temporary folder, whichever it can write.
 

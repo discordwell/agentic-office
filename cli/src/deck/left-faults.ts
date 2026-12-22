@@ -1,0 +1,161 @@
+// A deck's faults a person would send it back for, of those still in the file after a save (faults.ts), in the words
+// that hand them over (still-faults.ts): where, what a viewer sees, what to write. Left to the receipts: what a face
+// that is not here leaves unsure (an overflow that may be, a line more), a picture or shape past an edge, which may be
+// meant, and text under its body's size. A piece whose words overflow is named for that alone, as its words over
+// another piece or past an edge come of it.
+import type { StillFault } from "../still-faults.ts";
+import type { Standing } from "./faults.ts";
+import { slideSizeIn, type DeckBase } from "./folder.ts";
+
+/** An overflow this small shows in no slide. */
+const SEEN = 0.1;
+/** Words past an edge or over a drawing by less than this are not seen to be. */
+const HAIR = 0.02;
+/** A piece keeps its foot when it moves down only while this much of its height is left. */
+const LEAST_H = 0.4;
+const QUOTED = 40;
+
+const cut = (t: string): string => (t.length <= QUOTED ? t : `${t.slice(0, QUOTED - 1).trimEnd()}…`);
+
+/** The index of a piece's own line in a slide's file; -1 for none. */
+const lineOfPiece = (lines: readonly string[], anchor: string): number =>
+  lines.findIndex((l) => l.trimStart().startsWith(`{${anchor}} `));
+
+/** The first words of a piece: its line's own, else its first paragraph's or cell's under it, a ⚑ line passed by. */
+function wordsOf(lines: readonly string[], anchor: string): string {
+  const at = lineOfPiece(lines, anchor);
+  if (at < 0) return "";
+  const own = /: (.*)$/u.exec(lines[at] ?? "")?.[1] ?? "";
+  const under = lines.slice(at + 1).find((l) => !l.trimStart().startsWith("⚑")) ?? "";
+  const words = own !== "" ? own : /^\s/u.test(under) ? under : "";
+  return words.replace(/\{[a-z0-9]+\}|[|•*]|⟦[^⟧]*⟧/gu, "").replace(/\s+/gu, " ").trim();
+}
+
+const BOX = / · x (-?[\d.]+) y (-?[\d.]+) w ([\d.]+) h ([\d.]+)/u;
+
+/** The line a size goes on, which the fix names by its number. */
+const LINE_END = / to the end of the `\{[^`]+` line/u;
+
+/** What to write to move the piece whose line this is `by` inches to `side`: its place, and less height where it would leave the slide. */
+function moveText(line: string, side: string, by: number, foot: number | null): string | null {
+  const [, x = "", y = "", , h = ""] = BOX.exec(line) ?? [];
+  if (x === "") return null;
+  const across = side === "left" || side === "right";
+  const was = across ? x : y;
+  const now = (Number(was) + (side === "up" || side === "left" ? -by : by)).toFixed(2);
+  if (Number(now) < 0) return null;
+  const write = `write \`${across ? "x" : "y"} ${now}\` for \`${across ? "x" : "y"} ${was}\``;
+  if (side !== "down" || foot === null || Number(now) + Number(h) <= foot) return write;
+  const left = Number(h) - by;
+  return left < LEAST_H ? null : `${write} and \`h ${left.toFixed(2)}\` for \`h ${h}\``;
+}
+
+/** A fault's own words, after the ⚑ its line starts with. */
+const plain = (f: Standing): string => f.text.replace(/^⚑ /u, "");
+/** What a ⚑ line says to write, after what it found. */
+const afterColon = (text: string): string => text.slice(text.indexOf(": ") + 2);
+const kindOf = (f: Standing): string => f.key.slice(f.key.indexOf(">") + 1);
+const pieceOf = (f: Standing): string => f.key.slice(0, f.key.indexOf(">"));
+
+/** What a viewer sees of a fault, what to write, and how bad it is; null for one that stays with the receipts. */
+interface Told {
+  readonly seen: string;
+  readonly fix: string;
+  readonly rank: number;
+}
+
+const FRONT = /^in front of (.+?) ?\{([a-z0-9]+)\}(.*?), overlapping it by ([\d.]+ × [\d.]+) in(?:; moving it (\w+) ([\d.]+) in clears it)?/u;
+
+function frontTold(f: Standing, lines: readonly string[], foot: number | null): Told | null {
+  const m = FRONT.exec(f.text);
+  if (m === null) return null;
+  const [, kind = "", other = "", , size = "", side = "", by = ""] = m;
+  const words = wordsOf(lines, other);
+  const what = `${kind}${words === "" ? "" : ` "${cut(words)}"`}`;
+  const own = lines[lineOfPiece(lines, pieceOf(f))] ?? "";
+  const move = side === "" ? null : moveText(own, side, Number(by), foot);
+  return {
+    seen: `it is drawn over the ${what}, ${size} in of it`,
+    fix: move ?? "move one of the two clear of the other, or make it smaller",
+    rank: 1,
+  };
+}
+
+/** Words over or under a drawing: "…, up 0.20 in clears it". */
+const CLEARS = /^(words .*?)(?:; (.*)|, ((?:up|down|left|right) [\d.]+ in clears it.*))$/u;
+
+function toldOf(f: Standing, lines: readonly string[], foot: number | null): Told | null {
+  const text = plain(f);
+  const size = f.size ?? 0;
+  switch (kindOf(f)) {
+    case "overflows": {
+      if (size < SEEN) return null;
+      const ways = / in\): (.+)$/u.exec(text)?.[1];
+      return { seen: `its words run ${size.toFixed(2)} in past their box`, fix: ways ?? "write fewer words", rank: 1 };
+    }
+    case "words past an edge": {
+      const side = /past the (\w+) edge/u.exec(text)?.[1] ?? "bottom";
+      if (size < HAIR) return null;
+      return { seen: `its words run ${size.toFixed(2)} in past the slide's ${side} edge`, fix: "write fewer words, or move or narrow its box", rank: 1 };
+    }
+    case "past its band":
+      return size < HAIR
+        ? null
+        : { seen: text.split("; ")[0]?.replace(/^words/u, "its words") ?? text, fix: afterSemi(text), rank: 1 };
+    case "past its place":
+      return { seen: text.slice(0, text.indexOf(": ")), fix: afterColon(text), rank: 1 };
+    case "words unseen":
+      return { seen: "a viewer can hardly read its words, in nearly the colour behind them", fix: afterColon(text), rank: 1 };
+    case "under words":
+    case "past the slide":
+      return { seen: text.slice(0, text.indexOf(": ")), fix: afterColon(text), rank: 1 };
+    case "empty placeholder":
+      return { seen: "an empty placeholder, which a viewer sees as a gap", fix: "write its words, or delete the line", rank: 3 };
+    default: {
+      if (text.startsWith("in front of ")) return frontTold(f, lines, foot);
+      const m = size < HAIR || !/^words (?:over|under) /u.test(text) ? null : CLEARS.exec(text);
+      const clear = m?.[2] ?? m?.[3];
+      return m === null || clear === undefined ? null : { seen: `its ${m[1] ?? ""}`, fix: `move it: ${clear}`, rank: 1 };
+    }
+  }
+}
+const afterSemi = (text: string): string => text.slice(text.indexOf("; ") + 2);
+
+/** Whether another fault of the slide is the cause of this one: words that overflow, a table past its place. */
+function comesOf(f: Standing, over: ReadonlySet<string>): boolean {
+  if (["overflows", "past its place"].includes(kindOf(f))) return false;
+  const other = FRONT.exec(f.text)?.[2];
+  return over.has(pieceOf(f)) || (other !== undefined && over.has(other));
+}
+
+/** The faults to hand over of a deck as a save left it. */
+export function deckLeft(standing: readonly Standing[], now: DeckBase): StillFault[] {
+  const over = new Set(
+    standing
+      .filter((f) => kindOf(f) === "past its place" || (kindOf(f) === "overflows" && (f.size ?? 0) >= SEEN))
+      .map(pieceOf),
+  );
+  const size = slideSizeIn(now.files["deck.md"]);
+  const foot = size?.h ?? null;
+  return standing.flatMap((f): StillFault[] => {
+    if (comesOf(f, over)) return [];
+    const lines = (now.files[f.file] ?? "").split("\n");
+    const told = toldOf(f, lines, foot);
+    if (told === null) return [];
+    const slide = now.slides.find((s) => s.anchor === f.anchor);
+    const words = wordsOf(lines, pieceOf(f));
+    const line = lineOfPiece(lines, pieceOf(f)) + 1 || f.line;
+    const label = f.piece.replace(/^\{[a-z0-9]+\} /u, "").split(" · ")[0] ?? "";
+    const place = slide === undefined ? "the slide master" : `slide ${slide.number}`;
+    return [
+      {
+        key: f.key,
+        at: `${place}, ${label}${words === "" ? "" : ` "${cut(words)}"`}`,
+        seen: told.seen,
+        fix: `In ${f.file} line ${line} ${told.fix.replace(LINE_END, " at its end")}`,
+        rank: told.rank,
+        named: true,
+      },
+    ];
+  });
+}

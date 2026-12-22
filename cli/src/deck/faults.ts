@@ -312,6 +312,39 @@ function worse(was: number | null, now: number | null, allow: number | null): st
 const LOST =
   "Words and places this save took out of the file that the folder still holds (a reply that calls the work done answers each one: write its line so a save takes it, or delete it):";
 
+/** A fault of the deck as it is laid out now that is new since ao open, or worse: `mark` says by how much, else "". */
+export interface Standing extends Found {
+  /** The slide's anchor, or the masters' file. */
+  readonly anchor: string;
+  readonly file: string;
+  readonly mark: string;
+}
+
+/** Those faults, on every slide. */
+function standingIn(p: Paths, now: DeckBase): Standing[] {
+  const opened = readJson(openedPath(p), OpenedSchema);
+  const had = new Map(opened?.faults ?? []);
+  const fits = new Map(opened?.fits ?? []);
+  const places = new Map((opened?.places ?? []).map(([a, [x, y]]) => [a, { x, y }] as const));
+  return flagFiles(now).flatMap((s) => {
+    const text = now.files[s.file] ?? "";
+    const allow = allowanceFrom(fits, places, text);
+    return faultsIn(text).flatMap((f) => {
+      const [anchor = "", kind] = f.key.split(">");
+      const own = (kind === "overflows" || kind === "may overflow") && overflowAtOpen(fits, anchor, text);
+      const was = had.has(f.key) ? (had.get(f.key) ?? null) : own ? f.size : undefined;
+      const mark = was === undefined ? "" : worse(was, f.size, allow(f.key, f.text));
+      return mark === null ? [] : [{ ...f, anchor: s.anchor, file: s.file, mark }];
+    });
+  });
+}
+
+/** A save's last lines, and the faults among them. */
+export interface StillOpen {
+  readonly lines: readonly string[];
+  readonly standing: readonly Standing[];
+}
+
 /**
  * A save's last lines: each fault of the deck now laid out that is new since ao open or worse, on every slide; when
  * none is, one line that says so, of these kinds alone when the receipt above lists a new ⚑ that asks for an answer
@@ -324,30 +357,20 @@ export function stillOpen(
   now: DeckBase,
   flagged: boolean,
   lost: readonly string[],
-): string[] {
+): StillOpen {
   keepOpened(p, before);
-  const opened = readJson(openedPath(p), OpenedSchema);
-  const had = new Map(opened?.faults ?? []);
-  const fits = new Map(opened?.fits ?? []);
-  const places = new Map((opened?.places ?? []).map(([a, [x, y]]) => [a, { x, y }] as const));
-  const lines = flagFiles(now).flatMap((s) => {
-    const allow = allowanceFrom(fits, places, now.files[s.file] ?? "");
-    return faultsIn(now.files[s.file] ?? "").flatMap((f) => {
-      const [anchor = "", kind] = f.key.split(">");
-      const own = (kind === "overflows" || kind === "may overflow") && overflowAtOpen(fits, anchor, now.files[s.file] ?? "");
-      const was = had.has(f.key) ? (had.get(f.key) ?? null) : own ? f.size : undefined;
-      const mark = was === undefined ? "" : worse(was, f.size, allow(f.key, f.text));
-      return mark === null ? [] : [`- ${s.file} line ${f.line} ${f.piece}: ${f.text}${mark}`];
-    });
+  const standing = standingIn(p, now);
+  const lines = standing.map((f) => `- ${f.file} line ${f.line} ${f.piece}: ${f.text}${f.mark}`);
+  const out = (faults: readonly string[]): StillOpen => ({
+    standing,
+    lines: lost.length === 0 ? [...faults] : [...faults, LOST, ...lost],
   });
-  const out = (faults: readonly string[]): string[] =>
-    lost.length === 0 ? [...faults] : [...faults, LOST, ...lost];
   if (lines.length > 0)
     return out([
       "Faults new since ao open that the file still has, on any slide (a reply that calls the work done answers each one):",
       ...lines,
     ]);
-  if (!flagged && lost.length === 0) return ["No fault new since ao open is left in the file."];
+  if (!flagged && lost.length === 0) return out(["No fault new since ao open is left in the file."]);
   const narrow = "No overflow, overlap or edge fault new since ao open is left in the file";
   return out([flagged ? `${narrow}; each new ⚑ listed above is still to answer.` : `${narrow}.`]);
 }
