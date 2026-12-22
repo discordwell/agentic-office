@@ -286,14 +286,19 @@ const lineOfAnchor =
     return null;
   };
 
-/** The line that starts with an anchor in a folder's files given by path, as the turn's base holds them. */
+/**
+ * The line that starts with an anchor in a folder's files given by path, as the turn's base holds them; for a cell's
+ * paragraph the row's line that has it.
+ */
 const lineIn =
   (files: ReadonlyMap<string, string>) =>
   (anchor: string): LineAt | null => {
-    for (const [file, text] of files) {
-      const k = text.split("\n").findIndex((l) => l.startsWith(`{${anchor}}`));
-      if (k >= 0) return { file, line: k + 1 };
-    }
+    const inRow = new RegExp(`^\\s*\\{\\w+\\} .*[|¶] \\{${anchor}\\}`, "u");
+    for (const has of [(l: string) => l.startsWith(`{${anchor}}`), (l: string) => inRow.test(l)])
+      for (const [file, text] of files) {
+        const k = text.split("\n").findIndex(has);
+        if (k >= 0) return { file, line: k + 1 };
+      }
     return null;
   };
 

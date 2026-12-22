@@ -13,6 +13,8 @@ import type { Anchored, BaseEntry, BaseView } from "./base.ts";
 import { tableFaceChanged } from "./faces.ts";
 import type { ListKind } from "./lists.ts";
 import { lineText } from "./line.ts";
+import { partEntry } from "./moved-part.ts";
+import { placementOf } from "./placements.ts";
 import type { LineLook } from "./looks.ts";
 import { problem } from "./problems.ts";
 import { insteadOf, kindProblem, rowFromLine } from "./kinds.ts";
@@ -153,21 +155,41 @@ export function seqOf(
 
 const withoutAt = (l: FolderLine): string => JSON.stringify({ ...l, at: null });
 
+/** What a line of this file is written with where its words come from another: the [ ] of the header it stands in. */
+function placeAt(view: BaseView, seq: Seq, e: Entry): string {
+  const k = seq.entries.indexOf(e);
+  const near = [...seq.entries.slice(0, k).reverse(), ...seq.entries.slice(k + 1)];
+  for (const { line } of near) {
+    const b = line.anchor === "new" ? undefined : view.entries.get(line.anchor);
+    if (b?.group === seq.group && b.line.kind === "block") {
+      const place = placementOf(b.line.meta);
+      return place === null ? "" : `[${place}] `;
+    }
+  }
+  return "";
+}
+
 function unknown(view: BaseView, seq: Seq, e: Entry, anchor: AnchorId, out: Sink): void {
   const issued = new Set((view.groups.get(seq.group) ?? []).map((b) => b.anchor));
   const near = nearestIssued(anchor, issued, 1)[0];
   const wrote = lineText(e.line);
   const row = e.line.kind === "row";
   const note = seq.group === NOTES_FILE;
-  const said = `{${anchor}} is not an anchor of ${seq.group === "body" ? "the body" : seq.group}.${row ? " A new row is written with no anchor, as | cell | cell |." : note ? " A new note's line has none." : ""}`;
+  const from = row || note ? null : (view.entries.get(anchor) ?? partEntry(view, anchor));
+  const other = from !== null && from.group !== seq.group ? from.line.at.file : null;
+  const place = other === null ? "" : placeAt(view, seq, e);
+  const said =
+    other === null
+      ? `{${anchor}} is not an anchor of ${seq.group === "body" ? "the body" : seq.group}.${row ? " A new row is written with no anchor, as | cell | cell |." : note ? " A new note's line has none." : ""}`
+      : `{${anchor}} is a paragraph of ${other}, and a save moves none to another file: write this line with ${place === "" ? "" : `${place.trimEnd()} and `}no anchor.`;
   const rest = wrote.slice(anchor.length + 2);
-  const instead =
-    near !== undefined ? `{${near}}${rest}` : row || note ? rest.trimStart() : null;
+  const bare = row || note || other !== null ? `${place}${rest.trimStart()}` : null;
+  const instead = near !== undefined && other === null ? `{${near}}${rest}` : bare;
   out.problems.push(
     problem({ code: "anchor_unknown", capability: null, said }, e.line.at, wrote, instead),
   );
   e.refused = true;
-  if (near !== undefined) seq.spared.add(near);
+  if (near !== undefined && other === null) seq.spared.add(near);
 }
 
 /** The anchor checks: each anchored line paired with its block, or refused with the nearest issued anchor. */

@@ -5,7 +5,7 @@
 // all.
 import type { FolderChange, FolderProblem, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
-import type { BaseView } from "./base.ts";
+import type { BaseEntry, BaseView } from "./base.ts";
 import { deletedAlone } from "./deletions.ts";
 import type { Seq } from "./seq.ts";
 
@@ -46,8 +46,7 @@ export class Places {
         gap = `${g}:G${e.base.anchor}`;
         this.ofLine.set(lineKey(e.line.at), `${g}:L${e.base.anchor}`);
         this.keeps.set(lineKey(e.line.at), e.base.anchor);
-        for (const cell of (e.base.cells ?? []).flat())
-          this.ofAnchor.set(cell, `${g}:L${e.base.anchor}`);
+        this.cellsOf(e.base, `${g}:L${e.base.anchor}`);
       } else this.ofLine.set(lineKey(e.line.at), gap);
     }
     // The body's last line is no entry: it holds the last section's page setup, and is a place of its own.
@@ -70,18 +69,26 @@ export class Places {
     let left = `${g}:G`;
     for (const b of view.groups.get(g) ?? []) {
       if (kept.has(b.anchor)) left = `${g}:G${b.anchor}`;
-      else if (named.has(b.anchor)) continue;
+      else if (named.has(b.anchor)) this.cellsOf(b, this.ofAnchor.get(b.anchor) ?? left);
       else if (deletedAlone(b)) {
         // Deleted alone and refused (deletions.ts), it parts the deleted lines on either side.
         this.ofAnchor.set(b.anchor, `${g}:U${b.anchor}`);
         left = `${g}:G${b.anchor}`;
-      } else if (!this.ofAnchor.has(b.anchor)) this.ofAnchor.set(b.anchor, left);
+      } else {
+        if (!this.ofAnchor.has(b.anchor)) this.ofAnchor.set(b.anchor, left);
+        this.cellsOf(b, left);
+      }
     }
     for (const e of seq.entries) {
       const from = e.line.anchor === "new" ? undefined : this.ofAnchor.get(e.line.anchor);
       const to = this.ofLine.get(lineKey(e.line.at));
       if (e.moved && from !== undefined && to !== undefined) this.union(from, to);
     }
+  }
+
+  /** A row's cell paragraphs are where the row is. */
+  private cellsOf(b: BaseEntry, place: string): void {
+    for (const cell of (b.cells ?? []).flat()) this.ofAnchor.set(cell, place);
   }
 
   /**

@@ -1,8 +1,9 @@
 // Words that go from one line to another in a save: a paragraph cut in two, two made one, a sentence taken to another
 // paragraph. Both lines save or both wait, or the file would lose the words, or hold them twice. A line made or taken
 // out beside a changed one need only share most of what the one lost and the other gained, as a cut's second half may
-// be reworded; any other two lines share SURE words in a row, too.
+// be reworded; any other two lines share SURE words in a row, too, or all the words of a new line that has fewer.
 import type { FolderProblem, LineAt } from "@agentic-office/contracts/folder";
+import { tokensMatchText } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
 import type { BaseEntry, BaseView } from "./base.ts";
 import type { Collect } from "./collect.ts";
@@ -70,11 +71,18 @@ function linesOf(view: BaseView, seq: Seq, parsed: readonly FolderProblem[]): Li
   const gone = (view.groups.get(seq.group) ?? []).flatMap((b): Line[] => {
     const at = places.get(b.anchor);
     above = at ?? above;
+    if (at !== undefined) return [];
     const row = b.line.kind === "row";
-    const lost = split(wordsOf(b.line));
-    return at !== undefined
-      ? []
-      : [{ on: { gone: b.anchor }, place: above + 0.5, stays: false, row, lost, gained: [] }];
+    // A row's words, and each of its paragraphs', which may be all that another line gained.
+    const parts = b.line.kind === "row" ? b.line.cells.flat().map(tokensMatchText) : [];
+    return [wordsOf(b.line), ...(parts.length > 1 ? parts : [])].map((words) => ({
+      on: { gone: b.anchor },
+      place: above + 0.5,
+      stays: false,
+      row,
+      lost: split(words),
+      gained: [],
+    }));
   });
   return [...wrote, ...gone].sort((a, b) => a.place - b.place);
 }
@@ -103,22 +111,45 @@ function beside(lines: readonly Line[]): [Line, Line][] {
   });
 }
 
-/** Each SURE words in a row of a stretch, once. */
-const runs = (words: readonly string[]): Set<string> =>
-  new Set(words.slice(SURE - 1).map((_, k) => words.slice(k, k + SURE).join(" ")));
+/** Each SURE words in a row of a stretch, once; a shorter stretch is one run where it stands for a `whole` line. */
+const runs = (words: readonly string[], whole: boolean): Set<string> =>
+  new Set(
+    words.length < SURE
+      ? whole && words.length > 0
+        ? [words.join(" ")]
+        : []
+      : words.slice(SURE - 1).map((_, k) => words.slice(k, k + SURE).join(" ")),
+  );
 
-/** Each line with another that gained most of a stretch it lost, or whose new stretch is mostly what it lost. */
+/**
+ * Each line with another that gained most of a stretch it lost, or whose new stretch is mostly what it lost; a new line
+ * of a word or two only where it is all another lost.
+ */
 function apart(lines: readonly Line[]): [Line, Line][] {
   const gained = new Map<string, Line[]>();
-  for (const l of lines) for (const r of runs(l.gained)) gained.set(r, [...(gained.get(r) ?? []), l]);
+  for (const l of lines)
+    for (const r of runs(l.gained, !l.stays && !l.row))
+      gained.set(r, [...(gained.get(r) ?? []), l]);
   return lines.flatMap((l) => {
     const shared = new Map<Line, number>();
-    for (const r of runs(l.lost))
+    for (const r of runs(l.lost, true))
       for (const o of gained.get(r) ?? []) if (o !== l) shared.set(o, (shared.get(o) ?? SURE - 1) + 1);
     return [...shared].flatMap(([o, n]): [Line, Line][] =>
       n * 2 >= Math.min(l.lost.length, o.gained.length) ? [[l, o]] : [],
     );
   });
+}
+
+/** The blocks and cell paragraphs a line of the agent's still holds. */
+function heldBy(seqs: readonly Seq[]): Set<string | null> {
+  return new Set(
+    seqs.flatMap((s) =>
+      s.entries.flatMap((e) => [
+        e.base?.anchor ?? null,
+        ...(e.line.kind === "row" ? (e.line.ids ?? []).flat() : []),
+      ]),
+    ),
+  );
 }
 
 /** Ties the lines words went between, over every sequence: what a save writes together or not at all. */
@@ -134,4 +165,9 @@ export function tieCarried(
     else if ("gone" in a.on && "at" in b.on) out.follows.push([a.on.gone, b.on.at]);
     else if ("at" in a.on && "gone" in b.on) out.follows.push([b.on.gone, a.on.at]);
   }
+  // A refused line that names a paragraph no line holds any more is that one, however few its words.
+  const held = heldBy(seqs);
+  for (const { line, refused } of seqs.flatMap((s) => s.entries))
+    if (refused && line.anchor !== "new" && !held.has(line.anchor))
+      out.follows.push([line.anchor, line.at]);
 }
