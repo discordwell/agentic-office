@@ -1,0 +1,85 @@
+// A paragraph's words, each with the look it shows in, so that two versions of a paragraph can be laid side by side.
+import type { FontRef, Piece, RunProps } from "../../core/index.ts";
+import type { TextPara } from "./word-read.ts";
+
+export interface Look {
+  readonly font: string;
+  /** In points. */
+  readonly size: number;
+  readonly bold: boolean;
+  readonly italic: boolean;
+  readonly underlined: boolean;
+  readonly struck: boolean;
+  /** Six hex digits, "" for the text's own. */
+  readonly colour: string;
+  readonly highlight: string;
+}
+export interface Word {
+  readonly text: string;
+  readonly look: Look;
+}
+
+const face = (f: FontRef | undefined): string => (f !== undefined && "face" in f ? f.face : "");
+const colourOf = (c: string | undefined): string => (c === undefined || c === "auto" || c === "000000" ? "" : c.toUpperCase());
+
+export const lookOf = (p: RunProps): Look => ({
+  font: p.font ?? face(p.fonts?.ascii),
+  size: Number(p.sz ?? "20") / 2,
+  bold: p.b === true,
+  italic: p.i === true,
+  underlined: p.u === true,
+  struck: p.s === true || p.dstrike === true,
+  colour: colourOf(p.color),
+  highlight: p.highlight === undefined || p.highlight === "none" ? "" : p.highlight,
+});
+
+/** A link's line and colour say that it is one, and go with it. */
+const unlinked = ({ u: _u, color: _c, ...rest }: RunProps): RunProps => rest;
+
+/** Each text of the pieces that the accepted file keeps, with its run's properties. */
+export function* textsIn(pieces: readonly Piece[]): Generator<{ readonly text: string; readonly props: RunProps }> {
+  for (const p of pieces) {
+    if (p.k === "link") for (const x of textsIn(p.children)) yield { text: x.text, props: unlinked(x.props) };
+    // A prompt that asks for a value is no word of the text, and its grey no look of one.
+    else if (p.k === "control") yield* p.props.placeholder ? [] : textsIn(p.children);
+    else if (p.k === "field") yield* textsIn(p.result);
+    else if (p.k === "text" && !p.revs.some((r) => r.kind === "del" || r.kind === "moveFrom")) yield { text: p.text, props: p.props };
+    else if (p.k === "tab" || p.k === "break" || p.k === "object") yield { text: " ", props: p.props };
+  }
+}
+
+/** Its words, a word over two runs in the look of its first letter. */
+export function wordsOf(p: TextPara): Word[] {
+  const out: Word[] = [];
+  let open: { text: string; look: Look } | null = null;
+  for (const { text, props } of textsIn(p.para.pieces)) {
+    const look = lookOf(props);
+    for (const c of text.split(/(\s+)/u)) {
+      if (c === "") continue;
+      if (/^\s/u.test(c)) {
+        if (open !== null) out.push(open);
+        open = null;
+      } else if (open === null) open = { text: c, look };
+      else open.text += c;
+    }
+  }
+  if (open !== null) out.push(open);
+  return out;
+}
+
+/** The words both lists hold in one order, as pairs of places: a longest common run of words. */
+export function keptWords(a: readonly Word[], b: readonly Word[]): [number, number][] {
+  const w = b.length + 1;
+  const most = new Uint32Array((a.length + 1) * w);
+  const at = (i: number, j: number): number => most[i * w + j] ?? 0;
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      most[i * w + j] = a[i]?.text === b[j]?.text ? at(i + 1, j + 1) + 1 : Math.max(at(i + 1, j), at(i, j + 1));
+  const out: [number, number][] = [];
+  for (let i = 0, j = 0; i < a.length && j < b.length;) {
+    if (a[i]?.text === b[j]?.text) out.push([i++, j++]);
+    else if (at(i + 1, j) >= at(i, j + 1)) i++;
+    else j++;
+  }
+  return out;
+}

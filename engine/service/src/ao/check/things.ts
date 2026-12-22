@@ -1,0 +1,260 @@
+// The things of a file a person would miss, as each format's reader gives them (word-things.ts, book-things.ts,
+// deck-things.ts, pdf-things.ts), and those of the old file that the new one has no more, whoever took them out. A thing
+// changed, moved or put in another's place is not gone, and neither is one that went with all that stood round it: a
+// person cut that part.
+import { bagOf, similarity } from "../../core/compare/align.ts";
+
+export type ThingKind =
+  | "sheet"
+  | "slide"
+  | "page"
+  | "macros"
+  | "table"
+  | "chart"
+  | "picture"
+  | "text box"
+  | "shape"
+  | "watermark"
+  | "diagram"
+  | "object"
+  | "equation"
+  | "pivot table"
+  | "footnote"
+  | "endnote"
+  | "tracked change"
+  | "comment"
+  | "note"
+  | "speaker notes"
+  | "form field"
+  | "control"
+  | "signature"
+  | "attachment"
+  | "header"
+  | "footer"
+  | "contents"
+  | "landscape section"
+  | "text columns"
+  | "sparklines"
+  | "video"
+  | "reference"
+  | "page number"
+  | "merge field"
+  | "caption number"
+  | "date field"
+  | "field"
+  | "bookmark"
+  | "link"
+  | "drop-down"
+  | "input rule"
+  | "colour rule"
+  | "slicer"
+  | "name"
+  | "list table"
+  | "filter"
+  | "panes"
+  | "print setting"
+  | "protection"
+  | "change tracking"
+  | "widths"
+  | "hiding"
+  | "animation"
+  | "transition"
+  | "section";
+
+/** What a kind is called, one and several, how bad its loss is, 1 for what a reader looks for, and whether one is told as several. */
+interface Kind {
+  readonly one: string;
+  readonly many: string;
+  readonly rank: 1 | 2 | 3;
+  readonly several: boolean;
+}
+const kind = (one: string, many: string, rank: Kind["rank"], several = false): Kind => ({ one, many, rank, several });
+
+const KINDS: Readonly<Record<ThingKind, Kind>> = {
+  sheet: kind("the sheet", "sheets", 1),
+  slide: kind("the slide", "slides", 1),
+  page: kind("the page", "pages", 1),
+  macros: kind("the macros", "macro projects", 1, true),
+  table: kind("the table", "tables", 1),
+  chart: kind("the chart", "charts", 1),
+  picture: kind("the picture", "pictures", 1),
+  "text box": kind("the text box", "text boxes", 1),
+  shape: kind("the shape", "shapes", 1),
+  watermark: kind("the watermark", "watermarks", 1),
+  diagram: kind("the diagram", "diagrams", 1),
+  object: kind("the embedded object", "embedded objects", 1),
+  equation: kind("the equation", "equations", 1),
+  "pivot table": kind("the pivot table", "pivot tables", 1),
+  footnote: kind("the footnote", "footnotes", 1),
+  endnote: kind("the endnote", "endnotes", 1),
+  "tracked change": kind("the tracked change", "tracked changes", 1),
+  comment: kind("the comment", "comments", 1),
+  note: kind("the note", "notes", 1),
+  "speaker notes": kind("the speaker notes", "slides' speaker notes", 1, true),
+  "form field": kind("the form field", "form fields", 1),
+  control: kind("the form control", "form controls", 1),
+  signature: kind("the signature", "signatures", 1),
+  attachment: kind("the attached file", "attached files", 1),
+  header: kind("the header", "headers", 1),
+  footer: kind("the footer", "footers", 1),
+  contents: kind("the contents list", "contents lists", 1),
+  "landscape section": kind("the landscape section", "landscape sections", 1),
+  "text columns": kind("the section in columns", "sections in columns", 2),
+  sparklines: kind("the sparklines", "sets of sparklines", 1, true),
+  video: kind("the video or sound", "videos or sounds", 1),
+  reference: kind("the live reference", "live references", 2),
+  "page number": kind("the page number", "page numbers", 2),
+  "merge field": kind("the merge field", "merge fields", 1),
+  "caption number": kind("the caption's own number", "captions' own numbers", 2),
+  "date field": kind("the date that fills itself in", "dates that fill themselves in", 2),
+  field: kind("the field", "fields", 2),
+  bookmark: kind("the bookmark", "bookmarks", 2),
+  link: kind("the link", "links", 2),
+  "drop-down": kind("the drop-down list", "drop-down lists", 2),
+  "input rule": kind("the input rule", "input rules", 2),
+  "colour rule": kind("the colour rule", "colour rules", 2),
+  slicer: kind("the slicer", "slicers", 2),
+  name: kind("the defined name", "defined names", 2),
+  "list table": kind("the table", "tables", 2),
+  filter: kind("the filter buttons", "sets of filter buttons", 2, true),
+  panes: kind("the frozen rows and columns", "sets of frozen rows and columns", 2, true),
+  "print setting": kind("the print setting", "print settings", 2),
+  protection: kind("the protection", "protections", 2),
+  "change tracking": kind("the setting that records each change", "settings that record each change", 2),
+  widths: kind("the column widths", "sets of column widths", 2, true),
+  hiding: kind("what kept it hidden", "things hidden that show now", 2),
+  animation: kind("the animation", "slides' animations", 2, true),
+  transition: kind("the transition", "slides' transitions", 3),
+  section: kind("the section", "sections", 3),
+};
+
+export interface Thing {
+  readonly kind: ThingKind;
+  /** What it stands on, as the old file names it: `sheet "Costs"`, "slide 4", "the text". */
+  readonly home: string;
+  /** What makes it the same thing in both files, wherever it stands. */
+  readonly same: string;
+  /** Its own words, "" for none. */
+  readonly words: string;
+  /** Where on its home, with its preposition: `at H2`, `after "The boiler …"`; "" where the home says it. */
+  readonly place: string;
+  /** What stands round it, as Holding.stands knows it: where one of them is gone too, a person cut the part it stood in. */
+  readonly beside: readonly string[];
+  /** One of several alike is enough for all: a rule split over two ranges is still there. */
+  readonly any?: boolean;
+}
+
+export interface Holding {
+  readonly things: readonly Thing[];
+  /** Things that stand in for one of the old file's, and that nobody would miss themselves: a table's own filter buttons. */
+  readonly also?: readonly Thing[];
+  /** Whether what stood round a thing still stands on its home. */
+  readonly stands: (beside: string, home: string) => boolean;
+}
+
+/** One line a person reads: where, what they see, what to write; a fault of step still-faults.ts without its history. */
+export interface Finding {
+  /** The same while the fault stands. */
+  readonly key: string;
+  readonly at: string;
+  readonly seen: string;
+  readonly fix: string;
+  readonly rank: 1 | 2 | 3;
+}
+
+/** How like two things' words are for one to be the other changed. */
+const LIKE = 0.5;
+/** Things of a kind named one by one; past this many they are counted. */
+const NAMED = 3;
+/** Homes a kind is told of one by one; past this many it is one line of all of them. */
+const HOMES = 3;
+const QUOTED = 48;
+
+export const cut = (t: string, most: number = QUOTED): string => {
+  const line = t.replace(/\s+/gu, " ").trim();
+  return line.length <= most ? line : `${line.slice(0, most - 1).trimEnd()}…`;
+};
+export const listed = (xs: readonly string[]): string =>
+  xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`;
+
+/** Takes from `now` one thing for each of `was` that `pairs` says it is, and gives those of `was` with none. */
+function unpaired(was: readonly Thing[], now: Set<Thing>, pairs: (a: Thing, b: Thing) => boolean): Thing[] {
+  return was.filter((a) => {
+    for (const b of now)
+      if (pairs(a, b)) {
+        if (a.any !== true) now.delete(b);
+        return false;
+      }
+    return true;
+  });
+}
+
+const alike = (a: Thing, b: Thing): boolean =>
+  a.words !== "" && b.words !== "" && similarity(bagOf(a.words), bagOf(b.words)) >= LIKE;
+
+/** The things of the old file with no like one in the new, but those cut with what stood round them. */
+export function goneFrom(was: Holding, now: Holding): Thing[] {
+  const kinds = Map.groupBy(was.things, (t) => t.kind);
+  const out: Thing[] = [];
+  for (const [kind, things] of kinds) {
+    const left = new Set([...now.things, ...(now.also ?? [])].filter((t) => t.kind === kind));
+    const others = [
+      (a: Thing, b: Thing) => a.same === b.same && a.home === b.home,
+      (a: Thing, b: Thing) => a.same === b.same,
+      (a: Thing, b: Thing) => a.home === b.home && alike(a, b),
+      alike,
+      // Another of its kind that nothing in the old file is: it stands in this one's place.
+      (a: Thing, b: Thing) => a.home === b.home,
+    ].reduce((rest, pairs) => unpaired(rest, left, pairs), things);
+    out.push(...others.filter((t) => t.beside.every((b) => now.stands(b, t.home))));
+  }
+  return out;
+}
+
+/** "the chart "Spend" at H2", "14 comments ("Check this" at B4, … and 11 more)". */
+function phrase(kind: ThingKind, things: readonly Thing[], homes: boolean): string {
+  const { one, many } = KINDS[kind];
+  const named = things.map((t) => {
+    const words = t.words === "" ? "" : ` "${cut(t.words)}"`;
+    const place = [t.place, ...(homes ? [`on ${t.home}`] : [])].filter((x) => x !== "").join(" ");
+    return `${words}${place === "" ? "" : ` ${place}`}`;
+  });
+  if (things.length === 1) return `${one}${named[0] ?? ""}`;
+  const some = [...new Set(named.map((n) => n.trim()).filter((n) => n !== ""))];
+  const more = things.length - Math.min(some.length, NAMED);
+  const list = `${some.slice(0, NAMED).join(", ")}${more > 0 && some.length > 0 ? ` and ${more} more` : ""}`;
+  return `${things.length} ${many}${list === "" ? "" : ` (${list})`}`;
+}
+
+const keyOf = (things: readonly Thing[]): string =>
+  things.map((t) => `${t.kind} ${t.home} ${t.same}`).toSorted().join("|");
+const rankOf = (things: readonly Thing[]): 1 | 2 | 3 =>
+  things.map((t) => KINDS[t.kind].rank).reduce((a, b) => (b < a ? b : a), 3);
+
+/**
+ * What is gone, a finding a home with all it lost; a kind gone from more than HOMES homes is one finding of its own.
+ * `whole`: what the old file is called where a thing's home is the file itself.
+ */
+export function goneSaid(gone: readonly Thing[]): Finding[] {
+  const kinds = [...Map.groupBy(gone, (t) => t.kind)];
+  const wide = kinds.filter(([, things]) => new Set(things.map((t) => t.home)).size > HOMES);
+  const wideKinds = new Set(wide.map(([kind]) => kind));
+  const homes = Map.groupBy(gone.filter((t) => !wideKinds.has(t.kind)), (t) => t.home);
+  const fix = (n: number): string =>
+    `Put ${n === 1 ? "it" : "them"} back from the file as it was, or say in your reply that ${n === 1 ? "it" : "they"} went`;
+  return [
+    ...[...homes].map(([home, things]): Finding => {
+      const phrases = [...Map.groupBy(things, (t) => t.kind)].map(([kind, ts]) => phrase(kind, ts, false));
+      const n = things.length + (things[0] !== undefined && KINDS[things[0].kind].several ? 1 : 0);
+      return {
+        ...{ key: `gone ${keyOf(things)}`, at: home, rank: rankOf(things), fix: fix(n) },
+        seen: `${listed(phrases)} ${n === 1 ? "is" : "are"} gone`,
+      };
+    }),
+    ...wide.map(([kind, things]): Finding => ({
+      ...{ key: `gone ${keyOf(things)}`, rank: rankOf(things), fix: fix(things.length) },
+      at: `${new Set(things.map((t) => t.home)).size} places`,
+      seen: `${phrase(kind, things, true)} are gone`,
+    })),
+  ];
+}

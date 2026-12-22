@@ -1,0 +1,202 @@
+// Looks a change to a Word file lost or brought in without a word: a paragraph written anew whose bold words are bold
+// no more, or are all bold; new words in another typeface or size than those beside them; a style changed under
+// paragraphs nobody touched; a heading or a list item that is plain text now.
+import { effectiveProps, paragraphStyleName, styledProps, type StyleSheet } from "../../core/index.ts";
+import { cut, listed, type Finding } from "./things.ts";
+import type { TextPara, ParaPairs, WordRead } from "./word-read.ts";
+import { keptWords, lookOf, wordsOf, type Look, type Word } from "./word-words.ts";
+
+/** Paragraphs longer than this are not laid side by side word by word. */
+const MOST_WORDS = 1500;
+/** Places named one by one; past this many they are counted. */
+const NAMED = 3;
+
+const MARKS = {
+  bold: "bold",
+  italic: "italic",
+  underlined: "underlined",
+  struck: "struck out",
+  colour: "in colour",
+  highlight: "highlighted",
+} as const;
+type Mark = keyof typeof MARKS;
+
+const has = (look: Look, m: Mark): boolean => look[m] !== false && look[m] !== "";
+const typeOf = (l: Look): string => `${l.font === "" ? "the default font" : l.font} ${l.size}`;
+const more = (n: number): string => (n > NAMED ? ` and ${n - NAMED} more` : "");
+const quotes = (ps: readonly { readonly said: string }[], most = 40): string =>
+  `${ps.slice(0, NAMED).map((p) => `"${cut(p.said, most)}"`).join(", ")}${more(ps.length)}`;
+
+interface Side {
+  readonly from: TextPara;
+  readonly to: TextPara;
+  readonly was: readonly Word[];
+  readonly now: readonly Word[];
+  readonly kept: readonly [number, number][];
+}
+
+function sides(pairs: ParaPairs): Side[] {
+  return [...pairs.to].flatMap(([from, to]): Side[] => {
+    const [was, now] = [wordsOf(from), wordsOf(to)];
+    if (was.length === 0 || now.length === 0 || was.length > MOST_WORDS || now.length > MOST_WORDS) return [];
+    return [{ from, to, was, now, kept: keptWords(was, now) }];
+  });
+}
+
+interface Flat {
+  /** "bold", or "bold and in colour" for words that were both. */
+  readonly how: string;
+  /** Every word shows it now, where some did. */
+  readonly spread: boolean;
+  readonly words: string;
+  readonly to: TextPara;
+}
+
+/** The marks that told some of a paragraph's words from the others, and that none of them, or all, show now. */
+function flattened(s: Side): Flat[] {
+  if (s.kept.length < 2) return [];
+  const flat = (Object.keys(MARKS) as Mark[]).flatMap((mark) => {
+    const marked = s.kept.filter(([i]) => has((s.was[i] as Word).look, mark));
+    if (marked.length === 0 || marked.length === s.kept.length) return [];
+    const after = s.kept.filter(([, j]) => has((s.now[j] as Word).look, mark)).length;
+    if (after !== 0 && after !== s.kept.length) return [];
+    const words = s.was.filter((w) => has(w.look, mark)).map((w) => w.text);
+    return [{ mark, spread: after !== 0, words: words.join(" "), to: s.to }];
+  });
+  return [...Map.groupBy(flat, (f) => `${f.spread} ${f.words}`).values()].flatMap((fs) =>
+    fs[0] === undefined ? [] : [{ spread: fs[0].spread, words: fs[0].words, to: s.to, how: listed(fs.map((f) => MARKS[f.mark])) }],
+  );
+}
+
+function lostMarks(all: readonly Side[]): Finding[] {
+  const groups = Map.groupBy(all.flatMap(flattened), (f) => `${f.how} ${f.spread}`);
+  return [...groups.values()].flatMap((fs): Finding[] => {
+    const [f] = fs;
+    if (f === undefined) return [];
+    const n = fs.length;
+    const where = fs.slice(0, NAMED).map((x) => `"${cut(x.words, 40)}" in "${cut(x.to.said, 40)}"`).join(", ");
+    return [
+      {
+        key: `look flattened ${f.how} ${f.spread} ${fs.map((x) => x.to.words.slice(0, 40)).join("|")}`,
+        at: "the text",
+        seen: f.spread
+          ? `${n === 1 ? "a paragraph is" : `${n} paragraphs are`} ${f.how} from end to end now, where only some words were: ${where}${more(n)}`
+          : `words that were ${f.how} in ${n === 1 ? "a paragraph" : `${n} paragraphs`} are plain now: ${where}${more(n)}`,
+        fix: `Write ${n === 1 ? "the paragraph's" : "the paragraphs'"} words into the runs that held them, so each keeps its look`,
+        rank: 2,
+      },
+    ];
+  });
+}
+
+/** The typeface and size most of the words show in. */
+function typeface(words: readonly Word[]): string {
+  const counts = Map.groupBy(words, (w) => typeOf(w.look));
+  return [...counts].reduce((a, b) => (b[1].length > a[1].length ? b : a), ["", [] as Word[]] as [string, Word[]])[0];
+}
+
+/** Words put into a paragraph that stood, in a typeface or size none of its others shows. */
+function strangeWords(all: readonly Side[]): Finding[] {
+  const odd = all.flatMap((s): { words: string; is: string; beside: string; to: TextPara }[] => {
+    const kept = new Set(s.kept.map(([, j]) => j));
+    const had = new Set([...kept].map((j) => typeOf((s.now[j] as Word).look)));
+    const before = new Set(s.was.map((w) => typeOf(w.look)));
+    const words = s.now.filter((w, j) => !kept.has(j) && !had.has(typeOf(w.look)) && !before.has(typeOf(w.look)));
+    if (words.length === 0 || kept.size === 0) return [];
+    return [{ words: words.map((w) => w.text).join(" "), is: typeface(words), beside: [...had][0] ?? "", to: s.to }];
+  });
+  const [first] = odd;
+  if (first === undefined) return [];
+  return [
+    {
+      key: `strange words ${odd.map((o) => o.to.words.slice(0, 40)).join("|")}`,
+      at: "the text",
+      seen: `new words show in ${first.is} beside words in ${first.beside}: ${odd.slice(0, NAMED).map((o) => `"${cut(o.words, 40)}" in "${cut(o.to.said, 40)}"`).join(", ")}${more(odd.length)}`,
+      fix: "Give the new words the typeface and size of those beside them",
+      rank: 2,
+    },
+  ];
+}
+
+const role = (p: TextPara): string => `${p.heading === null ? "text" : `heading ${p.heading}`}${p.cell ? " in a table" : ""}`;
+
+/** New paragraphs in a typeface or size that no other one of their kind shows, now or before. */
+function strangeParas(was: WordRead, pairs: ParaPairs): Finding[] {
+  const seen = Map.groupBy([...was.paras.filter((p) => p.words !== ""), ...pairs.to.values()], role);
+  const known = new Map([...seen].map(([r, ps]) => [r, new Set(ps.flatMap((p) => wordsOf(p).map((w) => typeOf(w.look))))] as const));
+  const odd = pairs.fresh.flatMap((p) => {
+    const types = known.get(role(p));
+    const is = typeface(wordsOf(p));
+    return types === undefined || is === "" || types.has(is) ? [] : [{ words: p.words, said: p.said, is, p }];
+  });
+  return [...Map.groupBy(odd, (o) => `${o.is} ${role(o.p)}`).values()].flatMap((os): Finding[] => {
+    const [o] = os;
+    if (o === undefined) return [];
+    const like = typeface((seen.get(role(o.p)) ?? []).flatMap((p) => wordsOf(p)));
+    return [
+      {
+        key: `strange paragraphs ${os.map((x) => x.words.slice(0, 40)).join("|")}`,
+        at: "the text",
+        seen: `${os.length === 1 ? "a new paragraph shows" : `${os.length} new paragraphs show`} in ${o.is}, where the document's others show in ${like}: ${quotes(os)}`,
+        fix: "Give them the style and the look of the paragraphs beside them",
+        rank: 2,
+      },
+    ];
+  });
+}
+
+const styleLook = (sheet: StyleSheet, id: string | null): Look => {
+  const style = id ?? sheet.defaultParagraph;
+  return lookOf(effectiveProps(sheet, style, null, styledProps(sheet, style, null)));
+};
+
+/** The styles that show otherwise now, with the paragraphs nobody wrote anew that show it. */
+function changedStyles(was: WordRead, now: WordRead, all: readonly Side[]): Finding[] {
+  const [a, b] = [was.view.wdoc.sheet, now.view.wdoc.sheet];
+  const first = (words: readonly Word[]): string => (words[0] === undefined ? "" : typeOf(words[0].look));
+  const same = all.filter((s) => s.from.words === s.to.words && s.from.para.styleId === s.to.para.styleId);
+  const looks = [...Map.groupBy(same, (s) => s.from.para.styleId)].flatMap(([id, ss]) => {
+    const [from, to] = [typeOf(styleLook(a, id)), typeOf(styleLook(b, id))];
+    const n = ss.filter((s) => first(s.was) !== first(s.now)).length;
+    return from === to || n === 0 ? [] : [{ said: `"${paragraphStyleName(a, id)}" (${from} before, ${to} now)`, n }];
+  });
+  if (looks.length === 0) return [];
+  const n = looks.reduce((sum, x) => sum + x.n, 0);
+  return [
+    {
+      key: `styles changed ${looks.map((x) => x.said).join("|")}`,
+      at: `the ${looks.length === 1 ? "style" : "styles"} ${looks.toSorted((x, y) => y.n - x.n).slice(0, NAMED).map((x) => x.said).join(", ")}${more(looks.length)}`,
+      seen: `${n === 1 ? "a paragraph nobody wrote anew looks" : `${n} paragraphs nobody wrote anew look`} otherwise than before`,
+      fix: "Set the style back and give the new words their own look, unless the whole document was to change",
+      rank: 3,
+    },
+  ];
+}
+
+/** Headings and list items whose words still stand, as plain text. */
+function plainNow(pairs: ParaPairs): Finding[] {
+  const all = [...pairs.to];
+  const headings = all.filter(([a, b]) => a.heading !== null && b.heading === null && a.words === b.words).map(([, b]) => b);
+  const items = all.filter(([a, b]) => a.heading === null && a.label !== null && b.label === null && a.words === b.words).map(([, b]) => b);
+  const said = (ps: readonly TextPara[], one: string, many: string, fix: string): Finding[] =>
+    ps.length === 0
+      ? []
+      : [
+          {
+            key: `plain now ${one} ${ps.map((p) => p.words.slice(0, 40)).join("|")}`,
+            at: "the text",
+            seen: `${ps.length === 1 ? `${one} is` : `${ps.length} ${many} are`} plain text now: ${quotes(ps)}`,
+            fix,
+            rank: 2,
+          },
+        ];
+  return [
+    ...said(headings, "a heading", "headings", "Give each its heading style again"),
+    ...said(items, "a list item", "list items", "Give each its bullet or number again, the document's own and not a typed one"),
+  ];
+}
+
+export function lookFindings(was: WordRead, now: WordRead, pairs: ParaPairs): Finding[] {
+  const all = sides(pairs);
+  return [...plainNow(pairs), ...lostMarks(all), ...strangeWords(all), ...strangeParas(was, pairs), ...changedStyles(was, now, all)];
+}

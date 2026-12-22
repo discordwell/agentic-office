@@ -1,0 +1,204 @@
+// What a Word file holds beside its words, as the check compares two of them: each table, drawing, note, comment,
+// tracked change, field, link, form field, header and footer, with the paragraph it stands in or between.
+import {
+  attr,
+  mainDocumentPart,
+  namedPart,
+  outermost,
+  protectionOf,
+  related,
+  relationshipsOf,
+  revisionsOf,
+  sectionProps,
+  setupOf,
+  tracksRevisions,
+  type Named,
+  type Story,
+} from "../../core/index.ts";
+import { textContent } from "../../core/xml/index.ts";
+import { bookmarkOf, fieldsIn, type Field } from "./word-fields.ts";
+import { drawnIn } from "./word-drawn.ts";
+import type { TextPara, ParaPairs, WordRead } from "./word-read.ts";
+import { cut, type Holding, type Thing, type ThingKind } from "./things.ts";
+
+type Found = Pick<Thing, "kind" | "same" | "words"> & { readonly at: number };
+
+const TEXT = "the text";
+const spaced = (t: string): string => t.replace(/\s+/gu, " ").trim();
+const homeOf = (s: Story): string =>
+  s.scope === "body" ? TEXT : /^hdr/u.test(s.scope) ? "the header" : /^ftr/u.test(s.scope) ? "the footer" : "the notes";
+
+const PAGES = new Set(["PAGE", "NUMPAGES", "SECTIONPAGES"]);
+const REFERENCES = new Set(["REF", "PAGEREF", "NOTEREF"]);
+const FORMS = new Set(["FORMTEXT", "FORMCHECKBOX", "FORMDROPDOWN"]);
+const MERGE = new Set(["MERGEFIELD", "IF", "NEXT", "NEXTIF", "SKIPIF", "ADDRESSBLOCK", "GREETINGLINE"]);
+const DATES = new Set(["DATE", "TIME", "SAVEDATE", "CREATEDATE", "PRINTDATE"]);
+
+function fieldThing(f: Field): Found | null {
+  if (f.within !== "" || f.instr === "") return null;
+  const found = (kind: ThingKind, same: string, words: string): Found => ({ at: f.at, kind, same, words });
+  if (f.name === "TOC") return found("contents", "", "");
+  if (REFERENCES.has(f.name)) return found("reference", bookmarkOf(f) ?? "", f.shows);
+  if (PAGES.has(f.name)) return found("page number", f.name, "");
+  if (FORMS.has(f.name)) return found("form field", f.shows, f.shows);
+  if (DATES.has(f.name)) return found("date field", f.name, f.shows);
+  if (f.name === "SEQ") return found("caption number", `${f.instr.split(" ")[1] ?? ""} ${f.shows}`, f.shows);
+  if (MERGE.has(f.name)) return found("merge field", f.instr.split(" ")[1] ?? "", f.shows);
+  if (f.name === "HYPERLINK") return found("link", /"([^"]*)"/u.exec(f.instr)?.[1] ?? "", f.shows);
+  return found("field", f.instr, `${f.name}${f.shows === "" ? "" : ` ${f.shows}`}`);
+}
+
+function linksIn(n: Named, s: Story): Found[] {
+  return outermost(n, n.t.root, "w:hyperlink").flatMap((at): Found[] => {
+    const to = s.rels.get(attr(n, at, "r", "id") ?? "");
+    return to === undefined ? [] : [{ at, kind: "link", same: to, words: spaced(textContent(n.t, at)) }];
+  });
+}
+
+/** The paragraphs from token `from` to token `to`, by their words. */
+const heldBy = (read: WordRead, from: number, to: number): TextPara[] =>
+  read.paras.filter((p) => p.para.at > from && p.para.at < to && p.words !== "");
+
+function tablesIn(read: WordRead, n: Named): Found[] {
+  return outermost(n, n.t.root, "w:tbl").map((at): Found => {
+    const held = heldBy(read, at, n.t.pair[at] ?? at);
+    const first = outermost(n, at, "w:tr")[0];
+    const top = first === undefined ? [] : heldBy(read, first, n.t.pair[first] ?? first);
+    return { at, kind: "table", same: top.map((p) => p.words).join(" | "), words: held.map((p) => p.words).join(" ") };
+  });
+}
+
+function controlsIn(read: WordRead, n: Named): Found[] {
+  return outermost(n, n.t.root, "w:sdt").flatMap((at): Found[] => {
+    const inside = (name: string): string => {
+      const [el] = outermost(n, at, name);
+      return el === undefined ? "" : (attr(n, el, "w", "val") ?? "");
+    };
+    if (/table of contents|cover page|bibliographies/iu.test(inside("w:docPartGallery"))) return [];
+    const name = inside("w:alias") || inside("w:tag");
+    return [{ at, kind: "form field", same: name, words: name || cut(spaced(textContent(n.t, at))) }];
+  });
+}
+
+function sectionsIn(n: Named): Found[] {
+  return sectionProps(n).flatMap((at): Found[] => {
+    const setup = setupOf(n, at);
+    return [
+      ...(setup.width > setup.height ? [{ at, kind: "landscape section" as const, same: "", words: "" }] : []),
+      ...(setup.columns > 1 ? [{ at, kind: "text columns" as const, same: "", words: "" }] : []),
+    ];
+  });
+}
+
+/** Where a token of the text stands: the paragraph with words that holds it, else those before and after it. */
+function placeOf(read: WordRead, n: Named, f: Found): Pick<Thing, "place" | "beside"> {
+  const mark = (p: TextPara): string => String(p.index);
+  let up = f.kind === "table" ? -1 : f.at;
+  while (up >= 0 && !(n.name[up] === "w:p" && read.at.has(up))) up = n.t.parent[up] ?? -1;
+  const own = read.at.get(up);
+  if (own !== undefined && own.words !== "") return { place: `in "${cut(own.said)}"`, beside: [mark(own)] };
+  const [from, to] = [f.at, n.t.pair[f.at] ?? f.at];
+  const spoken = read.paras.filter((p) => p.words !== "");
+  const before = spoken.findLast((p) => p.para.at < from);
+  const after = spoken.find((p) => p.para.at > to);
+  const place = before === undefined ? "at the start" : `after "${cut(before.said)}"`;
+  return { place, beside: [before, after].flatMap((p) => (p === undefined ? [] : [mark(p)])) };
+}
+
+function storyThings(read: WordRead, s: Story): Thing[] {
+  const n = s.named;
+  const home = homeOf(s);
+  const body = s.scope === "body";
+  const found: Found[] = [
+    ...drawnIn(read.doc, s.part, n),
+    ...fieldsIn(n).flatMap((f) => fieldThing(f) ?? []),
+    ...linksIn(n, s),
+    ...(body ? [...tablesIn(read, n), ...controlsIn(read, n), ...sectionsIn(n)] : []),
+  ];
+  return found.map(({ at: _, ...t }, k): Thing => {
+    const f = found[k];
+    // What stands in a header is gone with it, and the header says so.
+    return { ...t, home, ...(body && f !== undefined ? placeOf(read, n, f) : { place: "", beside: body ? [] : [home] }) };
+  });
+}
+
+/** Footnotes and endnotes, where the text refers to them, with their own words. */
+function notesIn(read: WordRead, body: Story): Thing[] {
+  const n = body.named;
+  return (["footnote", "endnote"] as const).flatMap((kind) => {
+    const notes = read.view.wdoc.stories.find((s) => s.scope === (kind === "footnote" ? "fn" : "en"))?.named;
+    const words = new Map(
+      (notes === undefined ? [] : outermost(notes, notes.t.root, `w:${kind}`)).map((at) => [attr(notes as Named, at, "w", "id"), spaced(textContent((notes as Named).t, at))] as const),
+    );
+    return outermost(n, n.t.root, `w:${kind}Reference`).map((at): Thing => {
+      const said = words.get(attr(n, at, "w", "id")) ?? "";
+      return { kind, home: TEXT, same: said, words: said, ...placeOf(read, n, { at, kind, same: "", words: "" }) };
+    });
+  });
+}
+
+function commentsIn(read: WordRead, body: Story): Thing[] {
+  const n = body.named;
+  return outermost(n, n.t.root, "w:commentReference").flatMap((at): Thing[] => {
+    const c = read.view.wdoc.comments.get(attr(n, at, "w", "id") ?? "");
+    if (c === undefined) return [];
+    const words = c.blocks.map((b) => b.pieces.map((p) => (p.k === "text" ? p.text : " ")).join("")).join(" ").trim();
+    const where = placeOf(read, n, { at, kind: "comment", same: "", words: "" });
+    return [{ kind: "comment", home: TEXT, same: `${c.author} ${words}`, words, ...where }];
+  });
+}
+
+const changesIn = (read: WordRead): Thing[] =>
+  revisionsOf(read.doc).entries.map((e): Thing => ({
+    ...{ kind: "tracked change", home: TEXT, same: `${e.kind} ${e.author} ${e.text}`, words: e.text },
+    ...{ place: e.author === "" ? "" : `by ${e.author}`, beside: [] },
+  }));
+
+/** Headers and footers that a page shows, by their words; one with no words is told by what it holds. */
+function marginsIn(read: WordRead): Thing[] {
+  return read.view.wdoc.stories.flatMap((s): Thing[] => {
+    const kind = /^hdr/u.test(s.scope) ? "header" : /^ftr/u.test(s.scope) ? "footer" : null;
+    if (kind === null || (s.shows ?? []).length === 0) return [];
+    const words = spaced(outermost(s.named, s.named.t.root, "w:p").map((p) => textOf(s.named, p)).join(" "));
+    return words === "" ? [] : [{ kind, home: "the file", same: words, words, place: "", beside: [] }];
+  });
+}
+const textOf = (n: Named, p: number): string => outermost(n, p, "w:t").map((t) => textContent(n.t, t)).join("");
+
+function settingsIn(read: WordRead): Thing[] {
+  const main = mainDocumentPart(read.doc);
+  const settings = namedPart(read.doc, related(relationshipsOf(read.doc, main), "settings"));
+  const guard = protectionOf(read.doc);
+  const one = (kind: ThingKind, same: string): Thing => ({ kind, home: "the file", same, words: "", place: "", beside: [] });
+  return [
+    ...(guard === null ? [] : [one("protection", guard.kind)]),
+    ...(tracksRevisions(settings) ? [one("change tracking", "")] : []),
+  ];
+}
+
+/** What a page shows of the file: a header no section names is none. */
+const shown = (s: Story): boolean => s.scope !== "cmt" && (s.shows === undefined || s.shows.length > 0);
+
+const isMerge = (t: Thing): boolean => t.kind === "merge field";
+
+/** The old file's things that count as lost: a letter with none of its merge fields left was filled in. */
+export const withoutFilled = (was: Holding, now: Holding): Holding =>
+  now.things.some(isMerge) ? was : { ...was, things: was.things.filter((t) => !isMerge(t)) };
+
+/** `pairs`: which of the old file's paragraphs stand no more, for the new file's holding; null for the old file's own. */
+export function wordHolding(read: WordRead, pairs: ParaPairs | null): Holding {
+  const stories = read.view.wdoc.stories.filter(shown);
+  const body = stories.find((s) => s.scope === "body");
+  const cutAt = new Set([...(pairs?.cut ?? [])].map((p) => String(p.index)));
+  const homes = new Set(stories.map(homeOf));
+  return {
+    things: [
+      ...stories.flatMap((s) => storyThings(read, s)),
+      ...(body === undefined ? [] : [...notesIn(read, body), ...commentsIn(read, body)]),
+      ...changesIn(read),
+      ...marginsIn(read),
+      ...settingsIn(read),
+    ],
+    stands: (beside) => (beside.startsWith("the ") ? homes.has(beside) : !cutAt.has(beside)),
+  };
+}

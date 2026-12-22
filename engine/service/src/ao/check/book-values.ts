@@ -1,0 +1,143 @@
+// What a changed workbook's cells show: formulas that hold no value for a program that does not calculate, or one that
+// is not what they come to; a formula that is a typed number now; a number whose format went, a date that shows as 46510.
+import { formatA1, type CellAt } from "@agentic-office/types";
+import type { CellValue } from "@agentic-office/contracts";
+import { shownText } from "../../core/regions/index.ts";
+import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import { areasOf } from "../xlsx/areas.ts";
+import { unvalued } from "../xlsx/unvalued.ts";
+import type { Sheets } from "./book-shifted.ts";
+import { cut, listed, type Finding } from "./things.ts";
+
+const NAMED = 3;
+const one = ({ row, col }: { readonly row: number; readonly col: number }): string =>
+  formatA1({ top: row, bottom: row, left: col, right: col }, null);
+const some = (areas: readonly string[]): string =>
+  `${areas.length > NAMED ? areas.slice(0, NAMED).join(", ") : listed(areas)}${areas.length > NAMED ? ` and ${areas.length - NAMED} more` : ""}`;
+const inAreas = (cells: readonly CellModel[]): string => some(areasOf(cells.map((c) => c.at)).map((a) => formatA1(a, null)));
+
+interface Pair {
+  readonly old: CellModel;
+  readonly now: CellModel;
+}
+
+const textOf = (c: CellModel): string => (c.input.kind === "text" ? c.input.s : "");
+/** Whether a row still has one of the words it had, or never had any: the cells of another row are not these ones changed. */
+function sameRow(was: SheetModel, now: SheetModel, r: number, to: number): boolean {
+  const words = was.cells.row(r).filter((c) => textOf(c) !== "");
+  return words.length === 0 || words.some((c) => textOf(now.cells.get(to, c.at.col) ?? c) === textOf(c) && now.cells.get(to, c.at.col) !== undefined);
+}
+
+function pairs(x: Sheets, s: SheetModel, to: SheetModel): Pair[] {
+  return [...x.rows(s).now].flatMap(([r, row]) =>
+    sameRow(s, to, r, row)
+      ? s.cells.row(r).flatMap((old): Pair[] => {
+          const now = to.cells.get(row, old.at.col);
+          return now === undefined ? [] : [{ old, now }];
+        })
+      : [],
+  );
+}
+
+/** Formulas that hold typed numbers now. */
+function typedOver(s: SheetModel, all: readonly Pair[]): Finding[] {
+  const typed = all.filter(
+    ({ old, now }) => old.formula !== null && old.role === "own" && now.formula === null && now.input.kind === "number",
+  );
+  const [first] = typed;
+  if (first === undefined) return [];
+  const n = typed.length;
+  return [
+    {
+      key: `typed over ${s.name}`,
+      at: `sheet "${s.name}", ${inAreas(typed.map((p) => p.now))}`,
+      seen: `${n === 1 ? "a typed number stands" : `${n} typed numbers stand`} where ${n === 1 ? "the formula" : "formulas like"} \`=${first.old.formula?.stored ?? ""}\` ${n === 1 ? "was" : "were"}: ${n === 1 ? "it stays" : "they stay"} as ${n === 1 ? "it is" : "they are"} when the figures behind ${n === 1 ? "it" : "them"} change`,
+      fix: `Write the ${n === 1 ? "formula" : "formulas"} again, or say in your reply why ${n === 1 ? "it is a number" : "they are numbers"} now`,
+      rank: 1,
+    },
+  ];
+}
+
+/** Numbers that lost the format that made them a date, a price or a share. */
+function unformatted(x: Sheets, now: WorkbookModel, s: SheetModel, all: readonly Pair[]): Finding[] {
+  const code = (m: WorkbookModel, c: CellModel): string => m.styles.xf(c.xf)?.code ?? "General";
+  const bare = all.flatMap((p) => {
+    if (code(now, p.now) !== "General" || code(x.was, p.old) === "General") return [];
+    if (JSON.stringify(p.old.input) !== JSON.stringify(p.now.input) || p.old.cached?.kind !== "number") return [];
+    const [a, b] = [shownText(p.old, x.was).shown, p.now.cached === null ? null : shownText(p.now, now).shown];
+    return a === b || b === null ? [] : [{ ...p, a, b }];
+  });
+  const [first] = bare;
+  if (first === undefined) return [];
+  return [
+    {
+      key: `unformatted ${s.name}`,
+      at: `sheet "${s.name}", ${inAreas(bare.map((p) => p.now))}`,
+      seen: `${one(first.now.at)} showed "${first.a}" and shows "${first.b}" now${bare.length > 1 ? `, and so do ${bare.length - 1} more cells that lost their number format` : ", as its number format is gone"}`,
+      fix: "Give them the number format they had",
+      rank: 1,
+    },
+  ];
+}
+
+export function cellFindings(x: Sheets, now: WorkbookModel): Finding[] {
+  return [...x.now].flatMap(([s, to]) => {
+    if (s.kind !== "worksheet" || to.kind !== "worksheet") return [];
+    const all = pairs(x, s, to);
+    return [...typedOver(to, all), ...unformatted(x, now, to, all)];
+  });
+}
+
+/** Formulas with no stored value, where the old workbook held them all or there is no old one. */
+export function valueless(was: WorkbookModel | null, now: WorkbookModel): Finding[] {
+  const [had, has] = [was === null ? 0 : unvalued(was).count, unvalued(now)];
+  if (has.count <= had) return [];
+  const all = has.count === has.of;
+  const how = all ? (has.of === 1 ? "the workbook's one formula holds" : `none of the ${has.of} formulas holds`) : `${has.count} of ${has.of} formulas hold`;
+  return [
+    {
+      key: "no stored values",
+      at: `the workbook, ${some(has.areas)}`,
+      seen: `${how} ${all && has.of > 1 ? "a stored value" : "no stored value"}: a preview, a phone or a program that does not calculate shows ${has.count === 1 ? "it" : "them"} empty, until Excel has saved the file`,
+      fix: "Run ao check on it with --values, which works them out and stores them",
+      rank: 1,
+    },
+  ];
+}
+
+export interface Worked {
+  readonly at: CellAt;
+  readonly was: CellValue | null;
+  readonly now: CellValue;
+}
+
+const shows = (v: CellValue, c: CellModel | undefined, m: WorkbookModel): string => {
+  if (v.kind === "error") return v.e;
+  return c === undefined ? "" : shownText({ ...c, cached: v }, m).shown;
+};
+
+/** Formulas whose stored value is not what they come to since what they read changed, and those that come to an error. */
+export function staleFindings(now: WorkbookModel, worked: readonly Worked[]): Finding[] {
+  const cellOf = (w: Worked): CellModel | undefined => now.sheets.find((s) => s.key === w.at.sheet)?.cells.get(w.at.row, w.at.col);
+  const place = (w: Worked): string => `${now.sheets.find((s) => s.key === w.at.sheet)?.name ?? ""}!${one(w.at)}`;
+  const errors = worked.filter((w) => w.now.kind === "error" && w.was?.kind !== "error");
+  const stale = worked.filter((w) => w.was !== null && w.now.kind !== "error");
+  const [bad] = errors;
+  const [old] = stale;
+  return [
+    ...(bad === undefined ? [] : [
+      {
+        ...{ key: `comes to an error ${place(bad)}`, at: some(errors.map(place)), rank: 1 as const },
+        seen: `${errors.length === 1 ? "its formula comes" : "their formulas come"} to ${shows(bad.now, undefined, now)}${cellOf(bad)?.formula === null ? "" : `, \`=${cut(cellOf(bad)?.formula?.stored ?? "", 80)}\``}`,
+        fix: `Mend ${errors.length === 1 ? "the formula" : "the formulas"}`,
+      },
+    ]),
+    ...(old === undefined || old.was === null ? [] : [
+      {
+        ...{ key: "stale values", at: some(stale.map(place)), rank: 1 as const },
+        seen: `${place(old)} shows "${shows(old.was, cellOf(old), now)}" and comes to "${shows(old.now, cellOf(old), now)}"${stale.length > 1 ? `; ${stale.length - 1} more hold a value from before the change too` : ", since what it reads changed"}`,
+        fix: "Run ao check on it with --values, which works them out and stores them",
+      },
+    ]),
+  ];
+}

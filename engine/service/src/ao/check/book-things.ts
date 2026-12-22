@@ -1,0 +1,186 @@
+// The things of a workbook a person would miss, on each sheet and in the book, read from the model ao opens it with. A
+// thing that hangs on cells names the words of its row or column, so that one deleted with its row is not missed.
+import type { OpenDocument } from "@agentic-office/contracts";
+import { formatA1, type Area } from "@agentic-office/types";
+import { marksOf, marksText } from "../../core/sheet-write/index.ts";
+import type { CellModel, Hyperlink, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import { drawnThings } from "./book-drawn.ts";
+import type { Holding, Thing, ThingKind } from "./things.ts";
+
+export interface BookRead {
+  readonly doc: OpenDocument;
+  readonly model: WorkbookModel;
+}
+
+const a1 = (r: Area): string => formatA1(r, null);
+const one = (row: number, col: number): string => a1({ top: row, bottom: row, left: col, right: col });
+const area = (at: readonly Area[]): string => (at.length === 0 ? "" : `on ${at.slice(0, 2).map(a1).join(", ")}${at.length > 2 ? " …" : ""}`);
+
+const textOf = (c: CellModel | undefined): string =>
+  c === undefined ? "" : c.input.kind === "text" ? c.input.s : c.cached?.kind === "text" ? c.cached.s : "";
+
+/** The first words of a cell's row, and the nearest above it in its column: what the cell is about. */
+function about(s: SheetModel, row: number, col: number): string[] {
+  const own = s.cells.row(row).map(textOf).find((t) => t !== "");
+  if (own !== undefined) return [own];
+  for (let r = row - 1; r > Math.max(0, row - 60); r--) {
+    const above = textOf(s.cells.get(r, col));
+    if (above !== "") return [above];
+  }
+  return [];
+}
+/** The words over a rule's column, its header. */
+function header(s: SheetModel, at: readonly Area[]): string[] {
+  const [first] = at;
+  if (first === undefined) return [];
+  for (let r = first.top; r >= Math.max(1, first.top - 60); r--) {
+    const above = textOf(s.cells.get(r, first.left));
+    if (above !== "" && r < first.top) return [above];
+  }
+  return [];
+}
+
+/** A reference with no quotes, dollars or sheet name in it, so that who wrote it does not tell. */
+const plain = (f: string | null): string => (f ?? "").replace(/[$'\s]/gu, "").toLowerCase();
+
+const linkTo = (l: Hyperlink): string => l.target.replace(/^#/u, "").replace(/\/$/u, "");
+
+/** Columns with a width of their own from which a sheet's widths are somebody's work. */
+const WIDE = 3;
+
+/** How somebody set the sheet to print. */
+function printing(s: SheetModel, model: WorkbookModel): string[] {
+  const { titleRows, titleCols, fitWidth, landscape } = s.print;
+  return [
+    ...(landscape ? ["landscape"] : []),
+    ...(fitWidth ? ["one page wide"] : []),
+    ...(titleRows === null ? [] : ["rows repeated at the top of each page"]),
+    ...(titleCols === null ? [] : ["columns repeated at the left of each page"]),
+    ...(model.names.some((n) => n.builtin === "print_area" && n.scope === s.key) ? ["print area"] : []),
+  ];
+}
+const marks = (doc: OpenDocument, s: SheetModel): string[] => {
+  const xml = marksOf(doc, s);
+  return xml === null ? [] : [marksText(xml)];
+};
+
+function sheetThings({ doc, model }: BookRead, s: SheetModel, home: string): Thing[] {
+  const thing = (kind: ThingKind, same: string, words: string, place: string, beside: readonly string[] = []): Thing => ({
+    ...{ kind, home, same, words, place, beside },
+  });
+  const rule = (kind: ThingKind, same: string, at: readonly Area[], words = ""): Thing => ({
+    ...thing(kind, same, words, area(at), header(s, at)),
+    any: true,
+  });
+  return [
+    ...s.charts.map((c) =>
+      thing(
+        "chart",
+        `${c.title ?? ""} ${c.series.map((x) => plain(x.values)).join(" ")}`,
+        c.title ?? c.series.map((x) => x.name ?? "").join(" "),
+        c.at === null ? "" : `at ${a1(c.at)}`,
+      ),
+    ),
+    ...s.notes.map((n) =>
+      thing(n.threaded ? "comment" : "note", `${n.text}`, n.text, `at ${one(n.at.row, n.at.col)}`, about(s, n.at.row, n.at.col)),
+    ),
+    ...s.hyperlinks.map((l) =>
+      thing("link", linkTo(l), textOf(s.cells.get(l.at.top, l.at.left)) || linkTo(l), `at ${a1(l.at)}`, about(s, l.at.top, l.at.left)),
+    ),
+    ...s.tables.map((t) => thing("list table", t.name.toLowerCase(), t.name, `on ${a1(t.range)}`, t.columns.slice(0, 1).map((c) => c.name))),
+    ...s.validations.map((v) =>
+      rule(v.type === "list" ? "drop-down" : "input rule", `${v.type} ${plain(v.formula1)} ${plain(v.formula2)}`, v.at),
+    ),
+    ...s.conditional.flatMap((c) =>
+      c.rules.map((r) => rule("colour rule", `${r.type} ${r.formulas.map(plain).join(" ")}`, c.at, c.summary)),
+    ),
+    ...s.ext.filter((e) => e.known === "sparklines").map(() => thing("sparklines", "", "", "")),
+    ...(s.frozen === null ? [] : [thing("panes", "", "", "")]),
+    ...(s.autoFilter === null ? [] : [thing("filter", "", "", `on ${a1(s.autoFilter)}`, header(s, [s.autoFilter]))]),
+    ...(s.protected ? [thing("protection", "", "", "")] : []),
+    ...printing(s, model).map((words) => ({ ...thing("print setting", words, words, ""), any: true })),
+    ...marks(doc, s).map((words) => thing("header", words, words, "")),
+    ...([...s.cols.values()].filter((c) => c.size !== null).length >= WIDE ? [thing("widths", "", "", "")] : []),
+  ];
+}
+
+/** The kinds of a sheet's kept parts told as things, by the part's own kind. */
+const KEPT: Readonly<Record<string, ThingKind>> = {
+  pivot_table: "pivot table",
+  control: "control",
+  ole: "object",
+  vba: "macros",
+};
+
+/** Words as they are looked for: one space between, without case. */
+const norm = (t: string): string => t.replace(/\s+/gu, " ").trim().toLowerCase();
+
+/** `nameOf`: what the old file calls a sheet, whatever its name is now. */
+export function bookHolding({ doc, model }: BookRead, nameOf: (s: SheetModel) => string = (s) => s.name): Holding {
+  const homeOf = (s: SheetModel): string => `sheet "${nameOf(s)}"`;
+  const words = new Map<string, Set<string>>();
+  for (const s of model.sheets) {
+    const own = new Set<string>();
+    for (const r of s.cells.rowNumbers()) for (const c of s.cells.row(r)) if (textOf(c) !== "") own.add(norm(textOf(c)));
+    words.set(homeOf(s), own);
+  }
+  const kept = model.kept.flatMap((k): Thing[] => {
+    const kind = KEPT[k.kind];
+    const sheet = model.sheets.find((s) => s.key === k.sheet);
+    if (kind === undefined || (sheet === undefined && k.kind !== "vba")) return [];
+    const home = sheet === undefined ? "the workbook" : homeOf(sheet);
+    return [{ kind, home, same: "", words: "", place: "", beside: [] }];
+  });
+  // One signature part or two, the macros are one thing.
+  const macros = kept.filter((t) => t.kind === "macros").slice(0, 1);
+  const names = model.names.flatMap((n): Thing[] =>
+    n.builtin !== null || n.hidden || /#REF!/u.test(n.formula)
+      ? []
+      : [{ kind: "name", home: "the workbook", same: n.name.toLowerCase(), words: n.name, place: "", beside: [] }],
+  );
+  return {
+    things: [
+      ...model.sheets.flatMap((s) => sheetThings({ doc, model }, s, homeOf(s))),
+      ...drawnThings(doc, model, homeOf),
+      ...kept.filter((t) => t.kind !== "macros"),
+      ...macros,
+      ...names,
+    ],
+    also: model.sheets.flatMap((s) =>
+      s.tables.map((t): Thing => ({ kind: "filter", home: homeOf(s), same: "", words: "", place: `on ${a1(t.range)}`, beside: [] })),
+    ),
+    stands: (w, home) => words.get(home)?.has(norm(w)) === true,
+  };
+}
+
+/** Which sheet of the new workbook each of the old one is: by its name, else by the file's own number for it where its words are much the same. */
+export function sheetsNow(was: WorkbookModel, now: WorkbookModel): ReadonlyMap<SheetModel, SheetModel> {
+  const out = new Map<SheetModel, SheetModel>();
+  const free = new Set(now.sheets);
+  const pair = (find: (s: SheetModel, x: SheetModel) => boolean): void => {
+    for (const s of was.sheets) {
+      if (out.has(s)) continue;
+      const to = [...free].find((x) => find(s, x));
+      if (to === undefined) continue;
+      out.set(s, to);
+      free.delete(to);
+    }
+  };
+  pair((s, x) => s.name === x.name);
+  pair((s, x) => alikeSheets(s, x));
+  return out;
+}
+
+const HALF = 0.5;
+/** Whether half the typed words of one sheet stand in the other, in the same cells. */
+function alikeSheets(a: SheetModel, b: SheetModel): boolean {
+  let [all, same] = [0, 0];
+  for (const r of a.cells.rowNumbers().slice(0, 200))
+    for (const c of a.cells.row(r)) {
+      const t = textOf(c);
+      if (t === "") continue;
+      all++;
+      if (textOf(b.cells.get(r, c.at.col)) === t) same++;
+    }
+  return all > 0 && same / all >= HALF;
+}

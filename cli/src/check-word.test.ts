@@ -1,0 +1,146 @@
+// ao check on a Word file that something else than ao changed, against the file as it was: what is gone, what the file
+// says of itself that is not so any more, and looks lost; and nothing where a change was made as it should be.
+import { afterEach, describe, expect, it } from "vitest";
+import { runAo } from "./cli.ts";
+import { removeCopies } from "./testing/files.ts";
+import { begin, fld, para, run, toc, withTocStyles } from "./testing/toc.ts";
+import { link, linkedFile } from "./testing/word-links.ts";
+import { withComments, withStyles, wordFile, wordFileWithNotes } from "./testing/word.ts";
+
+afterEach(removeCopies);
+
+const NO_RENDERER = { PATH: "" };
+const ao = (...args: string[]): Promise<{ exit: number; text: string }> => runAo(args, NO_RENDERER);
+/** What ao check says of `now` against `old`, a line a finding. */
+async function findings(now: string, old: string): Promise<string[]> {
+  const { exit, text } = await ao("check", now, "--against", old);
+  const lines = text.split("\n").filter((l) => l.startsWith("- "));
+  expect(exit).toBe(lines.length === 0 ? 0 : 1);
+  return lines;
+}
+
+const p = (...runs: string[]): string => `<w:p>${runs.join("")}</w:p>`;
+const look = (text: string, rPr: string): string => `<w:r><w:rPr>${rPr}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+const field = (instr: string, shows: string): string => `${begin(instr)}${run(shows)}${fld("end")}`;
+const marked = (name: string, text: string): string =>
+  `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:bookmarkStart w:id="5" w:name="${name}"/>${run(text)}<w:bookmarkEnd w:id="5"/></w:p>`;
+const table = (...rows: readonly (readonly string[])[]): string =>
+  `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>${rows.map((r) => `<w:tr>${r.map((c) => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${para(c)}</w:tc>`).join("")}</w:tr>`).join("")}</w:tbl>`;
+
+const OPENING = para("The orchard is let by the season to one grower.");
+const CLOSING = para("The gate is locked at dusk and opened at dawn.");
+const RENTS = table(["Plot", "Rent"], ["North", "240"], ["South", "310"]);
+
+describe("ao check on a Word file against the file as it was", () => {
+  it("names a table and a header that are gone, and not a table cut with the words round it", async () => {
+    const old = wordFile("Lettings.docx", OPENING + RENTS + CLOSING, para("Plots to let"));
+    expect(await findings(wordFile("Lettings.docx", OPENING + CLOSING), old)).toEqual([
+      '- the text: the table "Plot Rent North 240 South 310" after "The orchard is let by the season to one grower." is gone. Put it back from the file as it was, or say in your reply that it went.',
+      '- the file: the header "Plots to let" is gone. Put it back from the file as it was, or say in your reply that it went.',
+    ]);
+    expect(await findings(wordFile("Lettings.docx", para("Plots"), para("Plots to let")), old)).toEqual([]);
+  });
+
+  it("names a footnote lost from a paragraph that was written anew", async () => {
+    const note = '<w:r><w:footnoteReference w:id="1"/></w:r>';
+    const old = wordFileWithNotes("Lettings.docx", p(run("Rent is due at midwinter"), note, run(" each year.")), ["The day is 29 September."]);
+    const now = wordFileWithNotes("Lettings.docx", para("Rent is due at midsummer each year."), ["The day is 29 September."]);
+    expect(await findings(now, old)).toEqual([
+      '- the text: the footnote "The day is 29 September." in "Rent is due at midwinter each year." is gone. Put it back from the file as it was, or say in your reply that it went.',
+    ]);
+  });
+
+  it("names a link and a comment that are gone, each with its words and where it stood", async () => {
+    const pays = (inner: string): string => p(run("Pay through "), inner, run(" by the first of the month."));
+    const old = linkedFile("Lettings.docx", pays(link("rId71", "the estate's page")) + p(run("Dogs stay on the lead."), '<w:r><w:commentReference w:id="3"/></w:r>'), { rId71: "https://plots.example/pay" });
+    withComments(old, `<w:comment w:id="3" w:author="Proofreader" w:date="2026-03-02T09:00:00Z" w:initials="R">${para("Even in the car park?")}</w:comment>`);
+    const now = wordFile("Lettings.docx", pays(run("the estate's page")) + para("Dogs stay on the lead."));
+    expect(await findings(now, old)).toEqual([
+      `- the text: the link "the estate's page" in "Pay through the estate's page by the first of t…" and the comment "Even in the car park?" in "Dogs stay on the lead." are gone. Put them back from the file as it was, or say in your reply that they went.`,
+    ]);
+  });
+
+  it("names a contents list that lacks a new heading, and says nothing where it was as wrong before", async () => {
+    const body = (listed: readonly string[], ...heads: string[]): string =>
+      toc(listed.map((h) => [1, h, "1"] as const)) + heads.map((h) => para(h, "Heading1") + para(`Terms of the ${h.toLowerCase()}.`)).join("");
+    const file = (...a: Parameters<typeof body>): string => withTocStyles(wordFile("Lettings.docx", body(...a)));
+    const old = file(["Rent", "Fences"], "Rent", "Fences");
+    expect(await findings(file(["Rent", "Fences"], "Rent", "Water", "Fences"), old)).toEqual([
+      '- the contents list: it lacks "Water". Write its entries again from the headings, each with its page.',
+    ]);
+    expect(await findings(file(["Rent", "Fences", "Water"], "Rent", "Fences", "Water"), old)).toEqual([]);
+    expect(await findings(file(["Rent"], "Rent", "Water", "Fences"), file(["Rent"], "Rent", "Fences"))).toEqual([]);
+  });
+
+  it("names a reference that shows its heading's old words, and one whose heading's bookmark is gone", async () => {
+    const see = p(run("Repairs are set out under "), field(" REF _Ref501 \\h ", "Fences"), run(" below."));
+    const old = wordFile("Lettings.docx", see + marked("_Ref501", "Fences") + CLOSING);
+    expect(await findings(wordFile("Lettings.docx", see + marked("_Ref501", "Fences and gates") + CLOSING), old)).toEqual([
+      '- the text: a reference shows what its place was before: "Fences" in "Repairs are set out under Fences below." leads to words that are "Fences and gates" now. Write what each leads to into the field\'s shown words.',
+    ]);
+    expect(await findings(wordFile("Lettings.docx", see + para("Fences", "Heading1") + CLOSING), old)).toEqual([
+      '- the text: a reference leads to a place that is gone, in "Repairs are set out under Fences below.": Word writes an error there when it updates its fields. Put the bookmark back on the words it named, or lead the reference to where they are now.',
+    ]);
+  });
+
+  it("names the bold a paragraph written anew lost, and one that is bold from end to end", async () => {
+    const old = wordFile("Lettings.docx", OPENING + p(run("Notice is "), look("six weeks", "<w:b/>"), run(" on either side, given in writing.")));
+    const now = (paragraph: string): string => wordFile("Lettings.docx", OPENING + paragraph);
+    expect(await findings(now(para("Notice is six months on either side, given in writing.")), old)).toEqual([
+      '- the text: words that were bold in a paragraph are plain now: "six weeks" in "Notice is six months on either side, gi…". Write the paragraph\'s words into the runs that held them, so each keeps its look.',
+    ]);
+    expect(await findings(now(p(look("Notice is six months on either side, given in writing.", "<w:b/>"))), old)).toEqual([
+      '- the text: a paragraph is bold from end to end now, where only some words were: "six weeks" in "Notice is six months on either side, gi…". Write the paragraph\'s words into the runs that held them, so each keeps its look.',
+    ]);
+    expect(await findings(now(p(run("Notice is "), look("six months", "<w:b/>"), run(" on either side, given in writing."))), old)).toEqual([]);
+  });
+
+  it("names a new paragraph in a typeface and size of its own", async () => {
+    const old = wordFile("Lettings.docx", OPENING + CLOSING);
+    const odd = p(look("Ladders are kept in the barn.", '<w:rFonts w:ascii="Lucida Console" w:hAnsi="Lucida Console"/><w:sz w:val="28"/>'));
+    const [line, ...rest] = await findings(wordFile("Lettings.docx", OPENING + CLOSING + odd), old);
+    expect(rest).toEqual([]);
+    expect(line).toMatch(/^- the text: a new paragraph shows in Lucida Console 14, where the document's others show in .+: "Ladders are kept in the barn\."\. /u);
+    expect(await findings(wordFile("Lettings.docx", OPENING + CLOSING + para("Ladders are kept in the barn.")), old)).toEqual([]);
+  });
+
+  it("names Chinese words whose typeface was set for Latin letters only", async () => {
+    const words = "果园租约条款";
+    const fonts = (latin: string, asian: string): string => `<w:rFonts w:ascii="${latin}" w:hAnsi="${latin}" w:eastAsia="${asian}"/>`;
+    const old = wordFile("Lettings.docx", p(look(words, fonts("SimSun", "SimSun"))));
+    expect(await findings(wordFile("Lettings.docx", p(look(words, fonts("KaiTi", "SimSun")))), old)).toEqual([
+      `- the text: "${words}" is set in KaiTi for Latin letters only, and shows in SimSun. Set the run's East Asian typeface too: w:eastAsia="KaiTi" in its w:rFonts.`,
+    ]);
+    expect(await findings(wordFile("Lettings.docx", p(look(words, fonts("KaiTi", "KaiTi")))), old)).toEqual([]);
+  });
+
+  it("names the words changed without a record where the file holds tracked changes, and not a change that is one", async () => {
+    const ins = (id: number, author: string, text: string): string => `<w:ins w:id="${id}" w:author="${author}" w:date="2026-03-02T09:00:00Z">${run(text)}</w:ins>`;
+    const reviewed = p(run("Rent rises "), ins(11, "Proofreader", "with prices "), run("each spring."));
+    const old = wordFile("Lettings.docx", reviewed + CLOSING);
+    expect(await findings(wordFile("Lettings.docx", reviewed + para("The gate is locked at ten and opened at dawn.")), old)).toEqual([
+      '- the text: the file holds tracked changes still to be answered, and a paragraph was changed without a record: "The gate is locked at ten and opened at dawn.". Make the change as a tracked change, or say in your reply where the file changed.',
+    ]);
+    const tracked = p(run("The gate is locked at "), ins(12, "Agent", "ten or "), run("dusk and opened at dawn."));
+    expect(await findings(wordFile("Lettings.docx", reviewed + tracked), old)).toEqual([]);
+  });
+
+  it("names a style changed under paragraphs nobody wrote anew", async () => {
+    const styled = (size: number): string => {
+      const file = wordFile("Lettings.docx", para("The orchard is let by the season to one grower.", "Terms") + para("The gate is locked at dusk.", "Terms"));
+      withStyles(file, `<w:style w:type="paragraph" w:styleId="Terms"><w:name w:val="Terms"/><w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/><w:sz w:val="${size}"/></w:rPr></w:style>`);
+      return file;
+    };
+    expect(await findings(styled(28), styled(21))).toEqual([
+      '- the style "Terms" (Georgia 10.5 before, Georgia 14 now): 2 paragraphs nobody wrote anew look otherwise than before. Set the style back and give the new words their own look, unless the whole document was to change.',
+    ]);
+  });
+
+  it("says so in one line where nothing is wrong, and names a file it cannot take", async () => {
+    const old = wordFile("Lettings.docx", OPENING + RENTS + CLOSING);
+    const now = wordFile("Lettings.docx", OPENING + RENTS + CLOSING + para("Ladders are kept in the barn."));
+    expect(await ao("check", now, "--against", old)).toEqual({ exit: 0, text: "Lettings.docx against Lettings.docx: nothing to mend found." });
+    expect(await ao("check", now)).toEqual({ exit: 0, text: "Lettings.docx: nothing to mend found." });
+    expect(await ao("check", now, "--against", `${old}x`)).toEqual({ exit: 2, text: `ao: no file ${old}x` });
+  });
+});

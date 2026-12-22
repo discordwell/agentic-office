@@ -1,0 +1,106 @@
+// ao check on a workbook that something else than ao changed, against the workbook as it was: what is gone, formulas
+// and stored values that are not what they were, and what rows put in left behind; and nothing where all moved with them.
+import { copyFileSync } from "node:fs";
+import { afterEach, describe, expect, it } from "vitest";
+import { XSheet, type XCell } from "@agentic-office/bench/generator/xlsx";
+import { runAo } from "./cli.ts";
+import { bookFile } from "./testing/books.ts";
+import { removeCopies } from "./testing/files.ts";
+
+afterEach(removeCopies);
+
+const NO_RENDERER = { PATH: "" };
+const ao = (...args: string[]): Promise<{ exit: number; text: string }> => runAo(args, NO_RENDERER);
+async function findings(now: string, old: string): Promise<string[]> {
+  const { exit, text } = await ao("check", now, "--against", old);
+  const lines = text.split("\n").filter((l) => l.startsWith("- "));
+  expect(exit).toBe(lines.length === 0 ? 0 : 1);
+  return lines;
+}
+
+interface Pots {
+  /** Rows put in above the header, which nothing was moved for where `moved` is false. */
+  readonly above?: number;
+  readonly moved?: boolean;
+  /** What a line's takings hold; the formula with its value where it is left out. */
+  readonly takings?: (row: number, value: number) => XCell;
+  readonly more?: (s: XSheet) => void;
+}
+/** Sheet "Glazes": three glazes with the pots sold, a price and their product, and a total under them. */
+function pots({ above = 0, moved = true, takings, more }: Pots = {}): XSheet {
+  const s = new XSheet("Glazes");
+  const by = moved ? above : 0;
+  s.cols.push({ min: 1, max: 4, width: 14 });
+  if (above > 0) s.put(1, 1, { v: "Spring prices" });
+  s.line(1 + above, 1, [{ v: "Glaze" }, { v: "Sold" }, { v: "Price" }, { v: "Takings" }]);
+  for (const [k, name] of ["Celadon", "Tenmoku", "Shino"].entries()) {
+    const [row, value] = [k + 2, 10 * (k + 1) * 6];
+    const cell = takings?.(row + above, value) ?? { f: `B${row + by}*C${row + by}`, v: value };
+    s.line(row + above, 1, [{ v: name }, { v: 10 * (k + 1) }, { v: 6 }, cell]);
+  }
+  s.line(5 + above, 1, [{ v: "Total" }, null, null, { f: `SUM(D${2 + by}:D${4 + by})`, v: 360 }]);
+  more?.(s);
+  return s;
+}
+const book = (s: XSheet, ...others: XSheet[]): string => bookFile("Glazes.xlsx", [s, ...others]);
+
+describe("ao check on a workbook against the workbook as it was", () => {
+  it("names what a sheet lost in one line, and a sheet that is gone", async () => {
+    const old = book(
+      pots({
+        more: (s) => {
+          s.notes.push({ ref: "C2", author: "Shopkeeper", text: "Raised in May" });
+          s.validations.push({ sqref: "A2:A4", type: "list", formula1: '"Celadon,Tenmoku,Shino"' });
+          s.freeze = { rows: 1, cols: 0 };
+        },
+      }),
+      ((s) => (s.put(1, 1, { v: "Suppliers" }), s))(new XSheet("Suppliers")),
+    );
+    expect(await findings(book(pots()), old)).toEqual([
+      '- the workbook: the sheet "Suppliers" is gone. Put it back from the file as it was, or say in your reply that it went.',
+      '- sheet "Glazes": the note "Raised in May" at C2, the drop-down list on A2:A4 and the frozen rows and columns are gone. Put them back from the file as it was, or say in your reply that they went.',
+    ]);
+  });
+
+  it("names formulas that are typed numbers now", async () => {
+    const [line, ...rest] = await findings(book(pots({ takings: (_, v) => ({ v }) })), book(pots()));
+    expect(rest).toEqual([]);
+    expect(line).toBe(
+      '- sheet "Glazes", D2:D4: 3 typed numbers stand where formulas like `=B2*C2` were: they stay as they are when the figures behind them change. Write the formulas again, or say in your reply why they are numbers now.',
+    );
+  });
+
+  it("names formulas with no stored value, and stores what they come to where asked", async () => {
+    const old = book(pots());
+    const now = book(pots({ takings: (row) => ({ f: `B${row}*C${row}` }) }));
+    const [line] = await findings(now, old);
+    expect(line).toMatch(/3 of 4 formulas hold no stored value: .+ Run ao check on it with --values, which works them out and stores them\.$/u);
+    const stored = await ao("check", now, "--against", old, "--values");
+    expect(stored.text).toMatch(/^Stored the values of 3 formulas: /u);
+    expect(await findings(now, old)).toEqual([]);
+  });
+
+  it("names a stored value from before a figure it reads changed", async () => {
+    const dearer = book(pots({ more: (s) => s.put(2, 3, { v: 9 }) }));
+    const [line, ...rest] = await findings(dearer, book(pots()));
+    expect(rest).toEqual([]);
+    expect(line).toContain('Glazes!D2 shows "60" and comes to "90"');
+  });
+
+  it("names formulas that stayed where they were while rows went in above them, and nothing where they moved", async () => {
+    const old = book(pots());
+    const [line] = await findings(book(pots({ above: 2, moved: false })), old);
+    expect(line).toBe(
+      '- sheet "Glazes", D4, D5, D6 and 1 more: their formulas read other cells than before: rows moved and `=B2*C2` stayed as it was, while what it read in B2 stands in B4 now. Make each read the cells it read before.',
+    );
+    expect(await findings(book(pots({ above: 2 })), old)).toEqual([]);
+  });
+
+  it("says nothing of a workbook saved as it was, and refuses to weigh it against another kind of file", async () => {
+    const old = book(pots());
+    const same = book(pots());
+    copyFileSync(old, same);
+    expect(await ao("check", same, "--against", old)).toEqual({ exit: 0, text: "Glazes.xlsx against Glazes.xlsx: nothing to mend found." });
+    expect((await ao("check", same, "--against", old.replace(/xlsx$/u, "csv"))).exit).toBe(2);
+  });
+});

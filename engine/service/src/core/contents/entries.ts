@@ -126,6 +126,25 @@ export const contentsShown = (doc: OpenDocument): ContentsShown[] =>
     return left !== null ? { left } : showsNow(f, entries) ? "current" : "stale";
   });
 
+/** What a table of contents a save keeps shows beside what its headings would have it show, each entry without its page. */
+export interface ContentsListed {
+  readonly current: boolean;
+  readonly shows: readonly string[];
+  readonly wants: readonly string[];
+}
+export const contentsListed = (doc: OpenDocument): ContentsListed[] =>
+  contentsOf(doc, contentsHeld(doc)).flatMap(({ f, held, entries }): ContentsListed[] =>
+    (f.unsupported ?? held.off) !== null
+      ? []
+      : [
+          {
+            current: showsNow(f, entries),
+            shows: f.entries.map((e) => words(e.words)),
+            wants: entries.map((e) => words(e.text.replace(/⇥[^⇥]*$/u, ""))),
+          },
+        ],
+  );
+
 /** Why each table of contents a save cannot number is left as it is, of those whose headings the save changed. */
 export function contentsBehind(before: OpenDocument, now: OpenDocument): string[] {
   const held = contentsHeld(before);

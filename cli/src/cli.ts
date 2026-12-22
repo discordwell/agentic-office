@@ -26,6 +26,7 @@ import { pdfNew } from "./pdf/new.ts";
 import { pdfUndo } from "./pdf/undo.ts";
 import { pdfClose, pdfOpen, pdfSave } from "./pdf/verbs.ts";
 import { aoBring } from "./bring.ts";
+import { aoCheck } from "./check/check.ts";
 import { aoNew } from "./new.ts";
 import { withAccess } from "./no-access.ts";
 import { aoPending } from "./pending.ts";
@@ -68,6 +69,7 @@ export const USAGE: string = [
   "       ao look <file> --in office                          draw it in the program a person here opens it in, with that look's other switches: Word, Excel, PowerPoint, or for a PDF the engine of Apple's Preview, on a Mac that has it; tracked changes, comments, page breaks and form fields as they show there; slower",
   "       ao look <file.pptx> --near <0.5> [--pages <3-5>]     list every piece whose ink lies within that many inches of a slide's edge, drawing nothing",
   "       ao find <file.docx|file.pptx> <words>               every place a Word file or a deck holds the words: the folder's lines, then what no line shows, as alt text, a chart's data, properties and other parts",
+  "       ao check <file> [--against <old file>] [--values]   name what a person would mind in the file as it is now against the file as it was, whatever changed it, a script too: what is gone, what reads or shows something else than it should; exit 1 when something is named; --values first works out a workbook's formulas and stores what they come to, where a script left none",
   "       ao close <file> [--discard]                         remove the folder; refused while it holds edits no save took",
   "       ao pending [--session <id>] [--saving]              name each document the Claude Code session (CLAUDE_CODE_SESSION_ID unless --session names one) opened, saved or undid that an ao command saves now, and, but with --saving, each whose folder holds edits no save took and, once, the faults the session's saves left in it and the pages of one it made that nobody looked at; exit 1 when one is named",
   "       ao --version, ao version                            print ao's version",
@@ -91,6 +93,7 @@ const TAKES: Readonly<Record<string, readonly string[]>> = {
   close: ["discard"],
   find: [],
   pending: ["saving", "session"],
+  check: ["against", "values"],
 };
 
 /** The command line's words and switches; null where they do not parse. */
@@ -123,6 +126,8 @@ function parsedOf(args: readonly string[]) {
         version: { type: "boolean" },
         help: { type: "boolean" },
         only: { type: "string", multiple: true },
+        against: { type: "string" },
+        values: { type: "boolean" },
       },
     });
   } catch {
@@ -136,7 +141,7 @@ export function pathsIn(args: readonly string[]): PathAt[] {
   const named = tokens.flatMap((t) => (t.kind === "positional" ? [t] : []));
   const files = named[0]?.value === "find" ? named.slice(1, 2) : named.slice(1);
   const given = tokens.flatMap((t) =>
-    t.kind === "option" && ["out", "like", "from"].includes(t.name) && t.value !== undefined
+    t.kind === "option" && ["out", "like", "from", "against"].includes(t.name) && t.value !== undefined
       ? [{ at: t.inlineValue ? t.index : t.index + 1, path: t.value }]
       : [],
   );
@@ -231,6 +236,8 @@ export async function runAo(
   if (name === "") return usage;
   const form = verb === "open" || verb === "new" ? guideAsked(env, parsed.values.guide) : {};
   if ("refused" in form) return { exit: 2, text: form.refused };
+  if (verb === "check")
+    return withStore(verb, file, () => aoCheck(file, { against: parsed.values.against ?? null, values: parsed.values.values === true }, env, limit), env);
   const asked = { track, author: name ?? null, ...form };
   if (verb === "new") return newIn(file, like ?? null, asked, env, from);
   const call = { verb, file, out, fresh, discard, close, asked };
