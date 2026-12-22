@@ -184,4 +184,20 @@ describe("a range line whose end moves down by the rows the same save inserts", 
     ]);
     expect(receipt).toContain("read as the rows after the insert, on C2:C7");
   });
+
+  it("as a look line on a column yet empty reaches the last row the folder shows", async () => {
+    const file = await book(TABLE);
+    edited(file, "sheet", [[/(\n3 \| Carp[^\n]*\n)/u, "$1+ | Bream | 5\n"]]);
+    edited(file, "format.md", [["## Sheet1\n", "## Sheet1\nD2:D5: number 0.0\n"]]);
+    const [exit, receipt] = await save(file);
+    expect(exit).toBe(0);
+    expect(saved(file, ["D1", "D2", "D4", "D6", "D7"])).toEqual([
+      " [General]",
+      " [0.0]",
+      " [0.0]",
+      " [0.0]",
+      " [General]",
+    ]);
+    expect(receipt).toContain("on D2:D6 as the file now numbers it");
+  });
 });

@@ -8,7 +8,8 @@
 // changed, whose end runs past its rows as laid out by exactly the rows the save inserts among them, onto rows that
 // hold nothing or a total, names the rows after the insert too: it never gives its look to the rows past a table.
 import { wholeAxis } from "../../core/sheet-ops/format-lines.ts";
-import type { WorkbookModel } from "../../core/sml/index.ts";
+import { isFilled } from "../../core/regions/index.ts";
+import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, formatA1, parseA1, type Area } from "@agentic-office/types";
 import { anchored } from "./changed.ts";
 import { newLine, type SheetEdit } from "./edits.ts";
@@ -82,7 +83,7 @@ function readings(r: Area, moves: readonly SheetEdit[], reach: Reach): Readings 
  * A look line's rows as the save leaves the sheet when the line is written in the numbers after the save's row inserts:
  * its end runs past its rows as laid out by exactly the rows the save inserts among them, onto rows whose cells hold
  * nothing or a formula of another form than the cell above them, as a total; the rows past it keep their look. Null
- * for any other line.
+ * for any other line, one on columns yet empty that ends on a row of data among them.
  */
 function pastRows(
   r: Area,
@@ -108,6 +109,7 @@ function pastRows(
   const cut = moves.some((m) => m.kind === "delete" && m.first <= r.bottom && m.last >= r.top);
   if (cut) return null;
   const sheet = model.sheets.find((x) => x.name === e.sheet);
+  if (sheet !== undefined && emptyBesideData(sheet, r, last)) return null;
   for (let col = r.left; col <= r.right; col++) {
     const form = sheet?.cells.get(last, col)?.formula?.relative ?? null;
     for (let row = last + 1; row <= r.bottom; row++) {
@@ -119,6 +121,23 @@ function pastRows(
   const own = edits.filter((x) => x.kind !== "tab" && x.sheet === e.sheet && !newLine(x));
   if (writes(own, last + 1, r)) return null;
   return [shifted(r.top, r.top - 1, "rows", moves), shifted(last + 1, last + 1, "rows", moves) - 1];
+}
+
+/**
+ * Whether a range whose columns hold nothing down to row `last` goes on over a row of data in other columns: its own
+ * cells do not say where its rows end, and that row is one the folder shows.
+ */
+function emptyBesideData(s: SheetModel, r: Area, last: number): boolean {
+  const filled = (row: number): CellModel[] => s.cells.row(row).filter(isFilled);
+  const own = (c: CellModel): boolean => c.at.col >= r.left && c.at.col <= r.right;
+  for (let row = r.top; row <= last; row++) if (filled(row).some(own)) return false;
+  const totals = (c: CellModel): boolean =>
+    c.formula != null && c.formula.relative !== s.cells.get(c.at.row - 1, c.at.col)?.formula?.relative;
+  for (let row = last + 1; row <= r.bottom; row++) {
+    const cells = filled(row);
+    if (cells.length > 0 && !cells.some(totals)) return true;
+  }
+  return false;
 }
 
 /** Whether a cell or fill edit writes a cell of rows `from` to the area's last, in its columns. */
