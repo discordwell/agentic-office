@@ -139,6 +139,28 @@ describe("a new section break beside a new table", () => {
     ]);
   });
 
+  it("saves two in one save, one over the table and one under it, each starting the next as it says", async () => {
+    const lines = [
+      "Bins",
+      "Oil and tin stand left, rope and net right.",
+      "[2 columns] ⟦section break · continuous⟧",
+      "| Rope | Shed |",
+      "⟦section break · next page⟧",
+      "After.",
+    ];
+    const { file, out } = await savedNew(lines, false);
+    expect(out.text).not.toMatch(/Not written/u);
+    const sections = [...mainXml(file).matchAll(/<w:sectPr\b[\s\S]*?<\/w:sectPr>/gu)].map(([x]) => ({
+      columns: /<w:cols [^>]*w:num="(\d)"/u.exec(x)?.[1] ?? "1",
+      start: /<w:type w:val="(\w+)"/u.exec(x)?.[1] ?? "nextPage",
+    }));
+    expect(sections).toEqual([
+      { columns: "2", start: "nextPage" },
+      { columns: "1", start: "continuous" },
+      { columns: "1", start: "nextPage" },
+    ]);
+  });
+
   it("is refused on its own line when nothing comes after it", async () => {
     const lines = ["Bins", "| Tin | Shelf |", "⟦section break · next page⟧"];
     const { out } = await savedNew(lines, false);

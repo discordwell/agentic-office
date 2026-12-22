@@ -15,7 +15,7 @@ import { pageOf, setupChildren, startsOwnPages } from "./section-markup.ts";
 import { sectionSplice } from "./section.ts";
 import { partOf, type Writer } from "./writer.ts";
 
-/** One new break: its plan's index and its block's place in the plan. */
+/** One new break: its plan, its block's place in the plan, and the side of an element it goes on. */
 interface NewBreak {
   readonly plan: InsertPlan;
   readonly k: number;
@@ -29,7 +29,10 @@ const sourceOf = (n: Named, el: number): string => {
   return n.t.source.slice(r.from, r.to);
 };
 
-/** Each section's new breaks in document order, by the section properties that end it. */
+/**
+ * Each section's new breaks in document order, by the section properties that end it. Plans at one place, as the lines
+ * before a new table and those after it are, go in as they come.
+ */
 function bySection(plans: readonly InsertPlan[]): Map<number, NewBreak[]> {
   const out = new Map<number, NewBreak[]>();
   for (const plan of plans) {
@@ -37,11 +40,12 @@ function bySection(plans: readonly InsertPlan[]): Map<number, NewBreak[]> {
     if (ends === undefined) continue;
     plan.blocks.forEach((b, k) => {
       if (b.section === undefined) return;
-      const at = plan.element + (plan.where === "after" ? 0.5 : -0.5) + k / 1e6;
+      const at = plan.element + (plan.where === "after" ? 0.5 : -0.5);
       out.set(ends.sect, [...(out.get(ends.sect) ?? []), { plan, k, at }]);
     });
   }
-  for (const list of out.values()) list.sort((a, b) => a.at - b.at);
+  for (const list of out.values())
+    list.sort((a, b) => a.at - b.at || a.plan.index - b.plan.index || a.k - b.k);
   return out;
 }
 
