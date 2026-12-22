@@ -92,11 +92,12 @@ export function savedUntrue(all: readonly Untrue[]): LeftUntrue {
 
 /**
  * What the work so far left untrue. `before`: the file's version before this save, and the file then as its format
- * keeps it; `find`: what the changes since the file so kept left untrue.
+ * keeps it, and what the record goes on with after `find` where that is more; `find`: what the changes since the file so
+ * kept left untrue.
  */
 export function leftUntrue(
   p: Paths,
-  before: { readonly version: string; readonly found: () => string },
+  before: { readonly version: string; readonly found: () => string; readonly next?: (found: string) => string },
   env: NodeJS.ProcessEnv,
   find: (found: string) => readonly Untrue[],
 ): LeftUntrue {
@@ -108,7 +109,8 @@ export function leftUntrue(
   const told = new Set(
     all.filter((u) => saidBefore.has(u.key) || lines.includes(u.line)).map((u) => u.key),
   );
-  writeJson(recordIn(p), { version: versionAt(p.file), session, found, told: [...told] });
+  const next = before.next?.(found) ?? found;
+  writeJson(recordIn(p), { version: versionAt(p.file), session, found: next, told: [...told] });
   const faults = all.map((u) => faultOf(u, told.has(u.key)));
   return { lines, still: all.filter((u) => saidBefore.has(u.key)).map((u) => u.at), faults };
 }

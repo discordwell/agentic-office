@@ -10,6 +10,7 @@ import { leftUntrue, today, type LeftUntrue } from "../left-untrue.ts";
 import { modelOf, type WorkbookLayout } from "./layout.ts";
 
 type Opened = Pick<WorkbookLayout, "doc" | "model">;
+type Sought = ReturnType<typeof soughtUntrue>;
 
 export const bookOf = ({ doc, model }: Opened): Book => ({
   model,
@@ -20,23 +21,45 @@ export const bookOf = ({ doc, model }: Opened): Book => ({
   },
 });
 
-/** `was`: the workbook as `version` holds it, which the save went from; `now`: as it left it. `names`: the new names its drop-downs do not offer yet. */
+/** Versions of a workbook kept beside the one the work found, each from before a save that gave a thing a new name. */
+const RENAMED = 3;
+
+/**
+ * `was`: the workbook as `version` holds it, which the save went from; `now`: as it left it. `names`: the new names its
+ * drop-downs do not offer yet. A thing the work itself put in can get another name by a later save of it, which the file
+ * as found does not show: the version such a save went from is compared with from then on, as long as an undo keeps it.
+ */
 export function bookUntrue(
   p: Paths,
   was: Opened,
   version: VersionId,
   now: Opened,
   env: NodeJS.ProcessEnv,
-): (LeftUntrue & Pick<ReturnType<typeof soughtUntrue>, "names">) | null {
+): (LeftUntrue & Pick<Sought, "names">) | null {
   if (versionAt(p.file) === version) return null;
-  let known: ReturnType<typeof soughtUntrue>["names"] = [];
-  const left = leftUntrue(p, { version, found: () => version }, env, (found) => {
-    const bytes = found === version ? null : keptBytes(p, found as VersionId);
-    const opened = bytes === null ? was : modelOf(bytes);
-    const from = typeof opened === "string" ? was : opened;
-    const { untrue, told, names } = soughtUntrue(from.model, now.model);
-    known = names;
-    return [...untrue, ...untrueIn({ ...bookPlaces(bookOf(from), bookOf(now)), told }, () => [], today())];
+  let sought: Sought[] = [];
+  let renamed = false;
+  const opened = (id: string): Opened | null => {
+    const bytes = id === version ? null : keptBytes(p, id as VersionId);
+    const read = bytes === null ? null : modelOf(bytes);
+    return id === version ? was : typeof read === "string" ? null : read;
+  };
+  const next = (found: string): string => {
+    const [first = version, ...others] = found.split(" ");
+    return renamed ? [first, ...[...others, version].slice(-RENAMED)].join(" ") : found;
+  };
+  const left = leftUntrue(p, { version, found: () => version, next }, env, (found) => {
+    const [first = version, ...others] = found.split(" ");
+    const from = opened(first) ?? was;
+    const since = others.flatMap((id) => opened(id) ?? []);
+    sought = [from, ...since].map((x) => soughtUntrue(x.model, now.model));
+    const keys = new Set(sought.flatMap((x) => x.untrue.map((u) => u.key)));
+    const own = from === was || since.includes(was) ? null : soughtUntrue(was.model, now.model);
+    renamed = own?.untrue.some((u) => !keys.has(u.key)) === true;
+    if (own !== null) sought.push(own);
+    const told = new Set(sought.flatMap((x) => [...x.told]));
+    const untrue = new Map(sought.flatMap((x) => x.untrue).map((u) => [u.key, u]));
+    return [...untrue.values(), ...untrueIn({ ...bookPlaces(bookOf(from), bookOf(now)), told }, () => [], today())];
   });
-  return { ...left, names: known };
+  return { ...left, names: sought.flatMap((x) => x.names) };
 }

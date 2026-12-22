@@ -2,7 +2,7 @@
 // another word in every row, no row is met any more and each formula shows its other answer, which no error tells of.
 // The receipt names the formulas and the word to write. A row that goes from one state to the next is no such thing.
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
@@ -200,6 +200,34 @@ describe("a word a rule of the sheet holds", () => {
     expect(text).toContain(
       'The drop-down on Stock!B2:B5: it offers "Timber", which Stock!B1:B5 calls "Wood" since this work. Write "Wood" in Chandlery!A2, which it reads, unless it means something else.',
     );
+  });
+
+  it("is named in a workbook the same work made, and until it is written there", async () => {
+    const file = join(dirname(ruled("Timber")), "Hoard.xlsx");
+    await runAo(["new", file], {});
+    const sheet = join(`${file}.ao`, "sheets", "Sheet1.md");
+    const rows = PIECES.map(([piece, kind], k) => `${k + 2} | ${piece} | ${kind} | =IF(B${k + 2}="Timber","Loft","Shed")`);
+    writeFileSync(sheet, `1 | Piece | Kind | Place\n${rows.join("\n")}\n`);
+    const format = join(`${file}.ao`, "format.md");
+    writeFileSync(format, `${readFileSync(format, "utf8")}\n## Sheet1\nvalidation B2:B5: takes one of: Timber, Rope, Paint\n`);
+    const save = async (path: string, from: string, to: string): Promise<string> => {
+      const text = readFileSync(path, "utf8");
+      expect(text).toContain(from);
+      writeFileSync(path, text.replaceAll(from, to));
+      return (await runAo(["save", file], {})).text;
+    };
+    expect(await save(sheet, "Oak plank", "Hornbeam plank")).not.toContain("since this work");
+    const renamed = await save(sheet, "| Timber |", "| Wood |");
+    expect(renamed).toContain('they look for "Timber" in Sheet1!B1:B5, which says "Wood" since this work');
+    expect(renamed).toContain('The drop-down on Sheet1!B2:B5: it offers "Timber"');
+    expect(renamed).not.toContain("not one of its list's choices");
+    await save(sheet, "Ash oar", "Ash oars");
+    const closed = (await runAo(["close", file], {})).text;
+    expect(closed).toContain('they look for "Timber" in Sheet1!B1:B5');
+    expect(closed).toContain('it offers "Timber"');
+    await save(format, "one of: Timber", "one of: Wood");
+    await save(sheet, '"Timber"', '"Wood"');
+    expect((await runAo(["close", file], {})).text).not.toContain("Timber");
   });
 
   it("is not named where the drop-down offers both, nor where one row goes to another kind", async () => {
