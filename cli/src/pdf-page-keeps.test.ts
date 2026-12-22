@@ -8,6 +8,7 @@ import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { besides, folderLines, removeFolders, textPdf } from "./testing/page-files.ts";
 import { pdfBytes, stream } from "./testing/pdf-bytes.ts";
+import { unmarkedPicture } from "./testing/unmarked-picture.ts";
 
 afterEach(removeFolders);
 
@@ -24,7 +25,7 @@ const skein = pdfBytes([
 
 /** The page as ao draws it, by PDFium. */
 const drawn = (file: string, page: number): string =>
-  readFileSync(join(`${file}.pages`, `page-0${String(page)}.png`)).toString("base64");
+  unmarkedPicture(join(`${file}.pages`, `page-0${String(page)}.png`));
 
 /** page-order.md's page lines as `change` leaves them, saved. */
 async function ordered(file: string, change: (lines: string[]) => string[]): Promise<string> {

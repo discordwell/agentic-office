@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { besides, removeFolders, textPdf } from "./testing/page-files.ts";
+import { unmarkedPicture } from "./testing/unmarked-picture.ts";
 
 afterEach(removeFolders);
 
@@ -30,7 +31,7 @@ const cover = textPdf([{ lines: ["A cover"] }]);
 
 /** The page as ao draws it, by PDFium. */
 const drawn = (file: string, page: number): string =>
-  readFileSync(join(`${file}.pages`, `page-0${String(page)}.png`)).toString("base64");
+  unmarkedPicture(join(`${file}.pages`, `page-0${String(page)}.png`));
 
 const OFF =
   'Switched off as before: the layer "Kept back" of "quillet.pdf"; the layer "Kept back" of "ossel.pdf". What they hold does not show or print, but it is in';
