@@ -29,6 +29,7 @@ import type {
   SetAlt,
   SetLink,
   SetParagraph,
+  SetRef,
   SetSection,
 } from "@agentic-office/types";
 import { kindsSaid, setupSaid, startSaid } from "../docx/diff/section-words.ts";
@@ -50,6 +51,7 @@ import { filledLooks } from "./filled.ts";
 import { asItem, numberSaid } from "./item-words.ts";
 import { formWords, isFormOp, notTracked } from "./form-words.ts";
 import { ownLook } from "./new-look.ts";
+import { refWords } from "./ref-words.ts";
 
 /** Headers and footers a section took as its own, in a receipt's words, which send the agent to their lines. */
 const ownWords = (own: SetSection["own"]): string[] =>
@@ -501,11 +503,13 @@ function insertedLines(
   const told = (i: number, op: DocOp): boolean =>
     op.op === "insert_note" || (c.blocks[i]?.moved === true && LOOKS.has(op.op) && !linkLook(op));
   const noted = (i: number): ChangeLine[] =>
-    (c.formats ?? []).flatMap((op): ChangeLine[] =>
-      "anchor" in op && op.anchor === `@${i}` && told(i, op)
+    (c.formats ?? []).flatMap((op): ChangeLine[] => {
+      if (!("anchor" in op) || op.anchor !== `@${i}`) return [];
+      if (op.op === "set_ref") return refLine(f, op, k, at(i), minted[i] ?? null);
+      return told(i, op)
         ? [{ k: "op", at: at(i), anchor: minted[i] ?? null, words: opWords(f, op, mode), landed: null }]
-        : [],
-    );
+        : [];
+    });
   const each = c.blocks.map((b, i): ChangeLine[] =>
     b.section === undefined
       ? [newLineOf(f, c, k, i, minted), ...noted(i)]
@@ -532,6 +536,12 @@ function insertedLines(
   const last = c.blocks.map((b) => b.section !== undefined).lastIndexOf(true);
   const cut = last < 0 ? lines.length : each.slice(0, last + 1).flat().length;
   return [...lines.slice(0, cut), ...end, ...lines.slice(cut)];
+}
+
+/** The line of a cross-reference a change led elsewhere; none where it shows the typed number of itself. */
+function refLine(f: LineFacts, op: SetRef, k: number, at: LineAt, anchor: AnchorId | null): ChangeLine[] {
+  const words = refWords(f.base, op, f.asked(k).map((a) => a.receipt));
+  return words === "" ? [] : [{ k: "op", at, anchor, words, landed: null }];
 }
 
 /** A new line of an insert, in a receipt's words: its text, its style and the look it took. */
@@ -699,6 +709,7 @@ function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLine[] {
         return [{ k: "op", at: c.at, anchor: c.anchor, words: table, landed: null }];
       return c.ops.flatMap((op, i): ChangeLine[] => {
         if (linkLook(op) || followsWords(c.ops, op)) return [];
+        if (op.op === "set_ref") return refLine(f, op, k, c.at, op.anchor);
         const asked = f.asked(k)[i];
         const now = decidedLines(asked?.receipt, f.after, asked?.asked.anchors).flatMap((l) =>
           l.anchor === c.anchor

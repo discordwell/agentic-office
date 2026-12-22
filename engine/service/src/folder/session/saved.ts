@@ -14,7 +14,7 @@ import type {
   LineAt,
   SaveResult,
 } from "@agentic-office/contracts/folder";
-import type { CallId } from "@agentic-office/types";
+import type { AnchorId, CallId } from "@agentic-office/types";
 import { BUILT_FIELDS } from "../../session/kernel/built.ts";
 import { parseInput } from "../../session/kernel/input.ts";
 import { changedSinceLines } from "@agentic-office/contracts/view";
@@ -132,6 +132,14 @@ export interface Landed {
   readonly typed: TypedLabels;
 }
 
+/** The blocks whose lines type a cross-reference's number, which shows what the core made of it (set_ref). */
+const ledTo = (read: ReadDoc, asked: ReturnType<typeof opsByChange>): AnchorId[] =>
+  read.changes.flatMap((c, k) => {
+    const ops = c.c === "format" ? c.ops : c.c === "inserted" ? (c.formats ?? []) : [];
+    if (!ops.some((op) => op.op === "set_ref")) return [];
+    return c.c === "format" ? [c.anchor] : (asked[k] ?? []).flatMap((a) => a.anchors);
+  });
+
 async function readBack(
   st: SessionState,
   docs: readonly ReadDoc[],
@@ -179,8 +187,8 @@ async function readBack(
           ...keptLast(read),
         ]),
         refreshed: new Set(
-          a.receipts.flatMap((x) =>
-            x.changed.map((u) => lineOfBlock(read.doc, rendered, u.anchor)),
+          [...a.receipts.flatMap((x) => x.changed.map((u) => u.anchor)), ...ledTo(read, asked)].map((x) =>
+            lineOfBlock(read.doc, rendered, x),
           ),
         ),
         taken,

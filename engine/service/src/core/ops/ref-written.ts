@@ -127,7 +127,7 @@ function recoded(n: Named, f: Field, code: string): XmlSplice[] {
 
 /**
  * The field `f` with the code `code`, and `text` for its result where that is not null: the old field struck and the
- * new one after it. In an addition of the turn's own the field that stands there takes the code.
+ * new one after it. In an addition of the turn's own, and with `inPlace`, the field that stands there takes the code.
  */
 export function fieldSplices(
   n: Named,
@@ -136,10 +136,11 @@ export function fieldSplices(
   text: string | null,
   ids: RevisionIds,
   stamp: TurnStamp,
+  inPlace = false,
 ): XmlSplice[] {
   const own = (run: number): boolean =>
     ownOf(n, addition(n, run), stamp, ["w:ins", "w:moveTo"]);
-  if (own(f.at) && own(f.end))
+  if (inPlace || (own(f.at) && own(f.end)))
     return [...recoded(n, f, code), ...(text === null ? [] : resultSplices(n, f, text, ids, stamp))];
   const w = wAt(n.t, f.end);
   const live = resultRuns(n, f);

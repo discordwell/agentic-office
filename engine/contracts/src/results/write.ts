@@ -165,6 +165,7 @@ function opLines(
     set_check: "ticked a box on ",
     set_alt: "wrote alt text on ",
     set_equation: "rewrote an equation on ",
+    set_ref: "led a cross-reference on ",
     set_box: "rewrote a text box ",
     set_properties: "set the file's properties ",
     set_section: "set the page setup of ",

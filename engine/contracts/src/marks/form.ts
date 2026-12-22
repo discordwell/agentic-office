@@ -18,6 +18,10 @@ export const withFormText = (token: string, words: string): string =>
 /** The kind of field a token is, which a fill keeps: all of it before its words. */
 export const formKind = (token: string): string => token.slice(0, token.search(/[:"⟧]/u)).trim();
 
+/** The words a cross-reference's token shows, "" for none; null for any other token. */
+export const refShown = (token: string): string | null =>
+  /^⟦field REF(?=[ :⟧])/u.test(token) ? (/: "([^⟦⟧]*)"⟧$/su.exec(token)?.[1] ?? "").trim() : null;
+
 /** The form fields' tokens of a line's text, each with the place it starts at, in order. */
 export const formPlaces = (text: string): { readonly token: string; readonly at: number }[] =>
   [...text.matchAll(TOKENS)].flatMap((m) => (isForm(m[0]) ? [{ token: m[0], at: m.index }] : []));

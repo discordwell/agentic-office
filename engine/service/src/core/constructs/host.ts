@@ -66,6 +66,8 @@ export class ConstructState {
   readonly links: Map<string, LinkWork> = new Map();
   readonly registry: PartRegistry[] = [];
   readonly fresh: PartText[] = [];
+  /** The bookmarks the batch gave places that references lead to (write-reference.ts). */
+  readonly marked: Set<string> = new Set();
   /** By part: the splices of the file's property parts (write-properties.ts), each part written once. */
   readonly properties: Map<PartName, XmlSplice[]> = new Map();
   /** Names of parts this batch creates, lower case, so two creations never take one name. */

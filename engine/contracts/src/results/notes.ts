@@ -127,6 +127,9 @@ export const threadMovedText = (
     : `note: ${where}: the comment on "${n.quote}" also takes in the kept word "${n.words}", as Word shows no comment on deleted words alone${stays}`;
 };
 
+const refLedText = (n: Extract<ReceiptNote, { note: "ref_led" }>): string =>
+  `the reference in {${n.anchor}} that read "${n.was}" reads "${n.shown}" now${n.to === null ? "" : ` and leads to {${n.to}} "${n.words}"`}`;
+
 const TAKEN = {
   accept: ["the deletion", "accepting a deletion removes its comments"],
   reject: ["the insertion", "rejecting an insertion removes its comments"],
@@ -285,6 +288,8 @@ export function noteText(n: ReceiptNote): string {
       return `note: in {${n.anchor}} ${n.atoms.join(", ")} kept the formatting they had`;
     case "fields_left":
       return `note: the numbers changed: cross-references to them now show the new ones; the old stay in ${n.fields.join(" and ")} until Word updates its fields`;
+    case "ref_led":
+      return `note: ${refLedText(n)}`;
     case "notes_renumbered":
       return `note: notes renumbered: ${n.notes.map((x) => `⟦${x.kind} ${x.was}⟧ is now ⟦${x.kind} ${x.now}⟧`).join(", ")}`;
     case "item_renumbered":

@@ -48,10 +48,16 @@ export function movedTo(state: DocState): Map<number, number> {
   return out;
 }
 
-/** Each numbered body paragraph's number after those of the levels above it, by its element. */
-function numbersByPara(state: DocState): Map<number, readonly string[]> {
+/** A numbered paragraph's number after those of the levels above it, and the list that counts it. */
+export interface Counted {
+  readonly numbers: readonly string[];
+  readonly list: string;
+}
+
+/** Each numbered body paragraph's number, by its element. */
+export function numbersByPara(state: DocState): ReadonlyMap<number, Counted> {
   const view = viewOf(state.doc);
-  const out = new Map<number, readonly string[]>();
+  const out = new Map<number, Counted>();
   const lists = new Map<string, (string | undefined)[]>();
   for (const b of view.stories.find((s) => s.scope === "body")?.blocks ?? []) {
     const list = b.body.k === "text" ? b.body.list : null;
@@ -61,10 +67,7 @@ function numbersByPara(state: DocState): Map<number, readonly string[]> {
     const above = (lists.get(key) ?? []).slice(0, list.level);
     above[list.level] = list.label ?? "";
     lists.set(key, above);
-    out.set(
-      b.source.para.at,
-      [...above].filter((x) => x !== undefined),
-    );
+    out.set(b.source.para.at, { numbers: [...above].filter((x) => x !== undefined), list: key });
   }
   return out;
 }
@@ -77,11 +80,13 @@ const markDeleted = (n: Named, p: number): boolean =>
  * By bookmark name, what the bookmark stands for: the body paragraph that holds its start, or the next one; none for
  * one struck with its words and its paragraph.
  */
-function targets(state: DocState): ReadonlyMap<string, Target> {
+export function targets(
+  state: DocState,
+  numbers: ReadonlyMap<number, Counted> = numbersByPara(state),
+): ReadonlyMap<string, Target> {
   const n = viewOf(state.doc).wdoc.stories.find((s) => s.scope === "body")?.named;
   const out = new Map<string, Target>();
   if (n === undefined) return out;
-  const numbers = numbersByPara(state);
   const moved = movedTo(state);
   const ends = new Map<string, number>();
   for (let i = 0; i < n.t.count; i++)
@@ -96,7 +101,7 @@ function targets(state: DocState): ReadonlyMap<string, Target> {
     if (markDeleted(n, para) && end > i && textBetween(n, i, end) === "") continue;
     const whole = at === para && end > i && paraAt(n, end) === para;
     out.set(name, {
-      numbers: numbers.get(at) ?? [],
+      numbers: numbers.get(at)?.numbers ?? [],
       words: whole ? textBetween(n, i, end) : null,
       at,
       moved: at !== para,

@@ -36,6 +36,7 @@ import type {
   SetCheck,
   SetBox,
   SetEquation,
+  SetRef,
   SetLink,
   SetList,
   SetProperties,
@@ -331,6 +332,12 @@ export const SetEquationSchema: Schema<SetEquation> = z.strictObject({
   equation: z.number().int().min(1),
   text: z.string().min(1),
 });
+export const SetRefSchema: Schema<SetRef> = z.strictObject({
+  op: z.literal("set_ref"),
+  anchor: AnchorIdSchema,
+  ref: z.number().int().min(1),
+  shown: z.string().min(1),
+});
 export const SetBoxSchema: Schema<SetBox> = z.strictObject({
   op: z.literal("set_box"),
   anchor: AnchorIdSchema,
@@ -535,6 +542,7 @@ export const DocOpSchema: Schema<DocOp> = z.union([
   SetCheckSchema,
   SetAltSchema,
   SetEquationSchema,
+  SetRefSchema,
   SetBoxSchema,
   SetPropertiesSchema,
   SetSectionSchema,
@@ -565,6 +573,7 @@ export const DOC_OP_KINDS: readonly [DocOp["op"], ...DocOp["op"][]] = [
   "set_check",
   "set_alt",
   "set_equation",
+  "set_ref",
   "set_box",
   "set_properties",
   "set_section",

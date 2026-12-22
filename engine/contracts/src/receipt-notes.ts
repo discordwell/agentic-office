@@ -100,6 +100,18 @@ export type ReceiptNote =
   /** A write changed the numbers: the fields it could not refresh, "the table of contents", "page numbers". */
   | { readonly note: "fields_left"; readonly fields: readonly string[] }
   /**
+   * A cross-reference in block `anchor` whose typed number names another clause: it showed `was` and leads to the block
+   * `to` now, whose number and words are `words`.
+   */
+  | {
+      readonly note: "ref_led";
+      readonly anchor: AnchorId;
+      readonly was: string;
+      readonly shown: string;
+      readonly to: AnchorId | null;
+      readonly words: string;
+    }
+  /**
    * An update_toc wrote entries whose page numbers no layout checks: `held`, of headings inside a block content
    * control, which take the control's first page; `unnumbered`, in a section whose page numbers the core does not
    * write (chapter numbers, a format it does not compute), or, given pages, on no page drawn.
@@ -337,6 +349,14 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
       .min(1),
   }),
   z.strictObject({ note: z.literal("fields_left"), fields: z.array(z.string()).min(1) }),
+  z.strictObject({
+    note: z.literal("ref_led"),
+    anchor: AnchorIdSchema,
+    was: z.string(),
+    shown: z.string(),
+    to: z.nullable(AnchorIdSchema),
+    words: z.string(),
+  }),
   z.strictObject({
     note: z.literal("pages_unchecked"),
     held: z.number().int().min(0),

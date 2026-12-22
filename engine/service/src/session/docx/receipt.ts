@@ -117,6 +117,7 @@ function laterAsked(
     case "set_check":
     case "set_alt":
     case "set_equation":
+    case "set_ref":
     case "set_box":
     case "set_properties":
     case "set_table":

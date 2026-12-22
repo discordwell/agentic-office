@@ -64,11 +64,31 @@ function formOf(numbers: readonly string[], shown: string): Form | null {
   return null;
 }
 
+/** How a number stands in the words of a reference. */
+export interface NumberForm {
+  /** No level above belongs before it: every switch writes it so. */
+  readonly plain: boolean;
+  /** With every level above that belongs before it. */
+  readonly full: boolean;
+  /** Less a level that belongs before it, "(b)" of 5.1(b). */
+  readonly alone: boolean;
+  /** Less the words before it, "3" of "Section 3". */
+  readonly bare: boolean;
+}
+
+/** How `shown` writes these numbers, or null where it is no form of them. */
+export function writtenAs(numbers: readonly string[], shown: string): NumberForm | null {
+  const form = numbers.length === 0 ? null : formOf(numbers, shown);
+  if (form === null) return null;
+  const full = fullUp(numbers);
+  return { plain: full === 0, full: form.up >= full, alone: form.up < full, bare: form.lead > 0 };
+}
+
 /**
  * The word for where the bookmark stands from the field, "above" or "below", as Word writes it after the change; null
  * for another language's word, where one of the two moved.
  */
-function sideNow(word: string, now: Target, field: Place): string | null {
+export function sideNow(word: string, now: Target, field: Place): string | null {
   if (word === "above" || word === "below") return now.at < field.at ? "above" : "below";
   return now.moved || field.moved ? null : word;
 }

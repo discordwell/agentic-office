@@ -21,6 +21,7 @@ import { writeFill } from "./write-fill.ts";
 import { finishLinks } from "./write-link.ts";
 import { finishNotes, writeNote } from "./write-notes.ts";
 import { finishProperties, writeProperties } from "./write-properties.ts";
+import { writeRef } from "./write-reference.ts";
 import { writeWrap } from "./write-wrap.ts";
 
 export { ConstructState, type Host } from "./host.ts";
@@ -65,6 +66,7 @@ export function writeConstructs(
     else if (plan.k === "check") writeCheck(s, plan);
     else if (plan.k === "alt") writeAlt(s, plan);
     else if (plan.k === "equation") writeEquation(s, plan);
+    else if (plan.k === "ref") writeRef(s, plan);
     else if (plan.k === "box") writeBox(s, plan);
     else if (plan.k === "properties") writeProperties(s, plan);
     else entries.push(plan);

@@ -162,6 +162,7 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
   set_check: (op) => [op.op, op.anchor, op.box, op.checked],
   set_alt: (op) => [op.op, op.anchor, op.picture, op.text],
   set_equation: (op) => [op.op, op.anchor, op.equation, op.text],
+  set_ref: (op) => [op.op, op.anchor, op.ref, op.shown],
   set_box: (op) => [op.op, op.anchor, op.words.map((w) => [w.paragraph, w.was, w.text])],
   update_toc: (op) => [
     op.op,

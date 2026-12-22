@@ -1,5 +1,6 @@
 // What a line's changed ⟦…⟧ tokens write: a form field's words, a check box's state, a picture's alt text and an
-// equation's form each have an operation of their own, beside the text edit of the words around them.
+// equation's form each have an operation of their own, beside the text edit of the words around them. A
+// cross-reference's number is typed-refs.ts's.
 import {
   altAsked,
   altOf,

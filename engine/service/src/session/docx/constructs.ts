@@ -15,8 +15,10 @@ import { bindAnchors, matchedNotes } from "../../core/anchors/index.ts";
 import { byAnchor, shownStories } from "../../core/checks/index.ts";
 import { boxesIn } from "../../core/constructs/check.ts";
 import { wrappersIn } from "../../core/constructs/edges.ts";
+import { bookmarkNames } from "../../core/constructs/bookmarks.ts";
 import { fillablesIn } from "../../core/constructs/fill-place.ts";
 import { listsIn } from "../../core/constructs/older.ts";
+import { refMark } from "../../core/constructs/reference.ts";
 import { FILE_PROPERTIES, packagePart, packageParts, samePart } from "../../core/opc/index.ts";
 import { boxLinks } from "../../core/projection/box-words.ts";
 import { viewOf } from "../../core/projection/view.ts";
@@ -50,6 +52,7 @@ export function declaredConstructs(
     if (op.op === "fill_place" && choosesEntry(state, op))
       return [{ kind: "control", on: op.anchor, key: "" }];
     if (op.op === "add_bookmark") return [{ kind: "bookmark", on: op.anchor, key: op.name }];
+    if (op.op === "set_ref") return refMarks(state);
     if (op.op === "set_custom_xml")
       return [{ kind: "entry", on: null, key: `${op.namespace} ${op.key}` }];
     // Languages taken off styles and runs (unmark) are a change of the language too.
@@ -84,6 +87,15 @@ export function declaredConstructs(
       return [...own, ...forms];
     }
     return [];
+  });
+}
+
+/** Each bookmark a reference made at the place it leads to, which its name tells (refMark). */
+function refMarks(state: DocState): DeclaredConstruct[] {
+  const names = new Set(bookmarkNames(viewOf(state.doc).wdoc));
+  return state.anchors.entries.flatMap(({ anchor }): DeclaredConstruct[] => {
+    const key = refMark(anchor);
+    return names.has(key) ? [{ kind: "bookmark", on: anchor, key }] : [];
   });
 }
 

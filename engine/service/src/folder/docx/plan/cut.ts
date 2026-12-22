@@ -43,7 +43,8 @@ export type Cut =
   | "review"
   | "restored"
   | "own"
-  | "moves";
+  | "moves"
+  | "lead";
 
 /**
  * The batches' order. A new list's start, a line's cleared formatting and a style's spacing go in a batch of their own,
@@ -74,7 +75,8 @@ export type Cut =
  * the save adds copies a cell that has it and one the save deletes is still there to take it; where changes are
  * tracked, after it, since a paragraph added at a cell's end takes over the last one's properties, a tracked change of
  * them not (diff/looks.ts). A table moved whole goes last, with every edit of it, and of the lines it goes beside, made
- * where it stood: tracked, its copy reads as they leave it.
+ * where it stood: tracked, its copy reads as they leave it. A reference is led to the clause its typed number names
+ * after all else, since every other batch can change a number.
  */
 export const CUTS: readonly Cut[] = [
   "revert",
@@ -104,6 +106,7 @@ export const CUTS: readonly Cut[] = [
   "restored",
   "own",
   "moves",
+  "lead",
 ];
 
 const CUT_OF: { readonly [K in DocOp["op"]]: Cut } = {
@@ -127,6 +130,7 @@ const CUT_OF: { readonly [K in DocOp["op"]]: Cut } = {
   set_check: "construct",
   set_alt: "construct",
   set_equation: "construct",
+  set_ref: "lead",
   set_box: "construct",
   set_properties: "construct",
   // The folder never writes it: ao updates a table of contents after a save's own batches (ao/contents.ts).

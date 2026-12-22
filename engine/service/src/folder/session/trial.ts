@@ -315,6 +315,13 @@ const takenBefore = (reason: RefusalReason, results: readonly (Applied | Refused
       (r.decisions ?? []).some((d) => [d.key, ...d.with].some((key) => key === reason.key)),
   );
 
+/** A typed reference the core led nowhere (core constructs/reference.ts), as the line to write; null for another cause. */
+function refLeft(reason: RefusalReason, typed: string): string | null {
+  const issue = reason.code === "invalid_input" ? reason.issues[0] : undefined;
+  if (issue === undefined || !issue.path.endsWith(".shown")) return null;
+  return `⟦field REF: "${typed}"⟧ was not written, as ${issue.problem} once the rest of the save is written. Write ${issue.expected}.`;
+}
+
 /**
  * Every core refusal of the plan, each as a problem on its change's line, and the changes they refuse or take out;
  * `done`: each operation already in effect, by its change.
@@ -327,12 +334,15 @@ export async function trialOf(
   readonly refused: ReadonlySet<number>;
   readonly out: ReadonlySet<number>;
   readonly done: readonly { readonly change: number; readonly op: DocOp }[];
+  /** The typed references that name no one clause, which stay as they are while the rest of their lines is written. */
+  readonly left: readonly { readonly at: LineAt; readonly said: string }[];
 }> {
   let left = plan;
   const problems: FolderProblem[] = [];
   const refused = new Set<number>();
   const out = new Set<number>();
   const done: { readonly change: number; readonly op: DocOp }[] = [];
+  const leftOut: { readonly at: LineAt; readonly said: string }[] = [];
   for (let n = 0; n < TRIES;) {
     const batches = batchesOf(left);
     if (batches.length === 0) break;
@@ -352,6 +362,17 @@ export async function trialOf(
       left = { ...left, placed: left.placed.filter((x) => !named.includes(x)) };
       continue;
     }
+    const refs = named.flatMap((x) => {
+      const change = f.changes[x.change];
+      const said = x.op.op === "set_ref" ? refLeft(r.reason, x.op.shown) : null;
+      return said === null || change === undefined ? [] : [{ x, note: { at: refusedLine(change, r.reason, x.op), said } }];
+    });
+    if (refs.length > 0 && refs.length === named.length) {
+      done.push(...named.map((x) => ({ change: x.change, op: x.op })));
+      leftOut.push(...refs.map((l) => l.note));
+      left = { ...left, placed: left.placed.filter((x) => !named.includes(x)) };
+      continue;
+    }
     // Reviews share batches, so a refused decision costs no try: the plan shrinks by it all the same.
     if (!placed.every((x) => x.op.op === "review_revisions")) n++;
     const hit = new Set(
@@ -364,5 +385,5 @@ export async function trialOf(
     }
     left = { ...left, placed: left.placed.filter((x) => !out.has(x.change) && !hit.has(x.change)) };
   }
-  return { problems, refused, out, done };
+  return { problems, refused, out, done, left: leftOut };
 }

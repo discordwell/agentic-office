@@ -75,6 +75,7 @@ const TARGETS: Targets = {
   set_check: one,
   set_alt: one,
   set_equation: one,
+  set_ref: one,
   set_box: one,
   set_properties: none,
   set_section: one,

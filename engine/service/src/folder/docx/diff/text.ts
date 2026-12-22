@@ -16,6 +16,7 @@ import { keptChars } from "./lookalike.ts";
 import { spanOps, type Kept } from "./marks.ts";
 import { readsOther } from "./link-reads.ts";
 import { asLinked, given, linkOps } from "./links.ts";
+import { typedRefs } from "./typed-refs.ts";
 import { sidesOf, typedSpans } from "./typed-spans.ts";
 import { atomRefusal, linkRefusal, oneLinkRefusal, type Refusal } from "./problems.ts";
 import {
@@ -274,7 +275,9 @@ class TextWalk {
 
 export function diffText(input: TextInput): TextDiff {
   const base = unitsOf(input.base);
-  const now = normalized(base, input.now);
+  const typed = normalized(base, input.now);
+  const refs = input.expressible.has("set_ref") ? typedRefs(input.anchor, base, typed) : null;
+  const now = refs?.now ?? typed;
   const bT = textOf(base);
   const nT = textOf(now);
   const a = align(base, now, input.typedMarks);
@@ -318,11 +321,11 @@ export function diffText(input: TextInput): TextDiff {
   );
   return {
     text: after === bT ? null : { after, exact: exact || w.typed },
-    ops: [...spans.ops, ...links, ...w.fills],
+    ops: [...spans.ops, ...links, ...w.fills, ...(refs?.ops ?? [])],
     marks: exact ? [] : w.spans,
     refused,
     notes,
-    instead: tokensOfUnits(instead),
+    instead: tokensOfUnits(refs?.typed(instead) ?? instead),
     fields,
   };
 }

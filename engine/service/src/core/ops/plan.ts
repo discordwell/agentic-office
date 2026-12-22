@@ -71,6 +71,7 @@ const CONSTRUCTS: { readonly [K in ConstructPlan["k"]]: true } = {
   check: true,
   alt: true,
   equation: true,
+  ref: true,
   box: true,
   properties: true,
 };
@@ -298,6 +299,7 @@ function resolveWrite(
     case "set_check":
     case "set_alt":
     case "set_equation":
+    case "set_ref":
     case "set_box":
     case "set_properties":
       return resolveConstruct(c, op, index, id, tracked);

@@ -3,7 +3,7 @@
 // otherwise, is held back too, and the rest goes again. When every change stands the claim is judged; when a line was
 // refused the save is partial and judges none.
 import type { Applied, FinishInput, OpBatch } from "@agentic-office/contracts";
-import type { FolderProblem, SaveResult } from "@agentic-office/contracts/folder";
+import type { FolderNote, FolderProblem, SaveResult } from "@agentic-office/contracts/folder";
 import type { CallId, DocOp, DraftRev } from "@agentic-office/types";
 import { lineOf, mintedOf, planFolder, resolved, type FolderPlan } from "../docx/plan/index.ts";
 import { WHOLE } from "../docx/diff/index.ts";
@@ -58,6 +58,7 @@ async function trial(
   plans: readonly FolderPlan[],
   call: CallId,
   done: readonly Set<string>[],
+  left: readonly FolderNote[][],
 ): Promise<{ readonly found: FolderProblem[][]; readonly more: boolean }> {
   const found: FolderProblem[][] = [];
   let more = false;
@@ -78,6 +79,7 @@ async function trial(
     };
     const r = await trialOf(facts, placedOf(plan, k.draft));
     for (const x of r.done) done[i]?.add(doneKey(k.read.changes[x.change], x.op));
+    left[i]?.push(...r.left.map((l) => ({ note: "link_left" as const, ...l })));
     more ||= r.done.length > 0;
     found.push(r.problems);
   }
@@ -102,6 +104,8 @@ export async function write(
 ): Promise<SaveResult> {
   const held = docs.map((d) => new Set(d.problems.map((p) => d.places.ofProblem(p))));
   const done = docs.map(() => new Set<string>());
+  // What the trial left as the file has it, though it wrote the rest of its line.
+  const left = docs.map((): FolderNote[] => []);
   const problems = docs.map((d): FolderProblem[] => [...d.problems]);
   let taken = false;
   for (let n = 0; n < TRIES; n++) {
@@ -111,7 +115,13 @@ export async function write(
         ? (st.doc.drafts().find((x) => x.file === d.doc.file)?.draft ?? d.doc.base.draft)
         : d.doc.base.draft;
     // A style's look goes with a line this try writes, so the changes are asked again with the places held so far.
-    const full = docs.map((d, i): ReadDoc => ({ ...d, changes: d.without(held[i] ?? new Set()) }));
+    const full = docs.map(
+      (d, i): ReadDoc => ({
+        ...d,
+        changes: d.without(held[i] ?? new Set()),
+        notes: [...d.notes, ...(left[i] ?? [])],
+      }),
+    );
     const kept = full.map((d, i) => keptOf(d, held[i] ?? new Set(), now(d)));
     if (kept.every((k) => k.idx.length === 0)) break;
     const plans = kept.map((k, i) =>
@@ -124,7 +134,7 @@ export async function write(
         k.read.keeps,
       ),
     );
-    const { found: tried, more } = await trial(st, kept, plans, call, done);
+    const { found: tried, more } = await trial(st, kept, plans, call, done, left);
     if (more || tried.some((t) => t.length > 0)) {
       tried.forEach((t, i) => {
         for (const p of t) held[i]?.add(placeOf(kept[i] as Kept, p));
@@ -145,7 +155,7 @@ export async function write(
     // Every operation left was already in effect: the file is as the folder asks, and nothing is written.
     if (sending.length === 0) {
       if (held.some((h) => h.size > 0)) break;
-      return claimOnly(st, docs, claim, call, input);
+      return claimOnly(st, full, claim, call, input);
     }
     const applied = await applyAll(st.doc, sending, call);
     if (!applied.ok) {

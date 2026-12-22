@@ -77,9 +77,21 @@ export function resolveBookmark(
   index: number,
   id: OpId,
 ): Found<BookmarkPlan> {
-  const path = `ops[${index}]`;
   if (!BOOKMARK_NAME.test(op.name))
-    return refuse(issue(`${path}.name`, BOOKMARK_NAME_RULE, "a name Word keeps for a bookmark"));
+    return refuse(
+      issue(`ops[${index}].name`, BOOKMARK_NAME_RULE, "a name Word keeps for a bookmark"),
+    );
+  return bookmarkAround(c, op, index, id);
+}
+
+/** resolveBookmark, for a name the engine gives: one of Word's hidden kind too, "_Ref" and digits (reference.ts). */
+export function bookmarkAround(
+  c: Context,
+  op: AddBookmark,
+  index: number,
+  id: OpId,
+): Found<BookmarkPlan> {
+  const path = `ops[${index}]`;
   const words = resolveWords(c, op, index, path);
   if (!words.ok) return words;
   const w = words.value;
