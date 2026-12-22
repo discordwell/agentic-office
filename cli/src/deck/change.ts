@@ -87,8 +87,11 @@ export interface Problem {
    * again from an older layout (facts.ts).
    */
   readonly alone?: true;
-  /** No fault once its new slide is added: a copy of another slide's piece, which the save's next pass makes there. */
-  readonly later?: true;
+  /**
+   * No fault where the save's next pass can write it: a copy of another slide's piece, once its new slide is added; an
+   * "arrow" that names by its words a piece a `pieces` line of the same save makes.
+   */
+  readonly later?: true | "arrow";
   /** The words of a new line that no such line takes: said with their likes, over the list of what one may be. */
   readonly untaken?: Untaken;
 }

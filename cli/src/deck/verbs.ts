@@ -36,7 +36,7 @@ import { keepFaults, type StillFault } from "../still-faults.ts";
 import { withStrays } from "../astray.ts";
 import { withScratchNote } from "../working.ts";
 import { asRead } from "./as-read.ts";
-import type { At } from "./change.ts";
+import type { At, Problem } from "./change.ts";
 import { freshSlides, untitledLine } from "./blank-fields.ts";
 import { layCopies, nextOf, NO_COPIES, type Next } from "./copies.ts";
 import { copyLines } from "./copy-lines.ts";
@@ -318,9 +318,12 @@ async function saved(
       notSaved || read.putBack || !done.written.some((c) => c.whole !== undefined && c.at.file === file)
         ? undefined
         : base.slides.find((s) => s.file === file)?.anchor;
-    const filled = (file: string): string | undefined => added(file) ?? grown(file);
-    const later = diff.problems.filter((q) => q.later === true && filled(q.at.file) !== undefined);
-    const filling = new Set(later.flatMap((q) => filled(q.at.file) ?? []));
+    // An arrow waits for the pieces this pass makes on its slide, once.
+    const stands = (file: string): string | undefined =>
+      prev !== null || notSaved || read.putBack ? undefined : base.slides.find((s) => s.file === file)?.anchor;
+    const filled = ({ at, later: waits }: Problem): string | undefined => added(at.file) ?? (waits === "arrow" ? stands : grown)(at.file);
+    const later = diff.problems.filter((q) => q.later !== undefined && filled(q) !== undefined);
+    const filling = new Set(later.flatMap((q) => filled(q) ?? []));
     const untold = prev?.untold;
     const ink: InkBefore = (slide) => (untold?.has(slide) === true ? untold.get(slide) : base.ink[slide]);
     const problems = diff.problems.flatMap((q) => {

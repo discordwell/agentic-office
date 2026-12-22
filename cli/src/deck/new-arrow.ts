@@ -55,6 +55,17 @@ export function endAsked(c: Pick<ArrowCtx, "file" | "pieces">, e: ArrowEnd): End
   return { wire: { anchor: pieceToken(key), ...side }, key, said: q(matchText(p.text ?? p.paras[0]?.text ?? "").trim()) };
 }
 
+/** The words of a `pieces` item that stand on its piece, by the keys of its lines. */
+const SAID: ReadonlySet<string> = new Set(["label", "stat", "heading", "text"]);
+
+/** Whether an end is named by the words of an item a `pieces` line of the slide makes, whose piece stands after the save. */
+const composed = (c: Pick<ArrowCtx, "pieces">, e: ArrowEnd): boolean =>
+  e.words !== null &&
+  plain(e.words) !== "" &&
+  c.pieces.some((p) =>
+    p.items.some((i) => plain(i.fields.filter((f) => SAID.has(f.key)).map((f) => f.value).join(" ")).startsWith(plain(e.words ?? ""))),
+  );
+
 const FORM = "write `arrow from {a1b2c3} to {d4e5f6}`, each piece by its anchor, or a new one by its words in quotes";
 
 /** The op a new connector's line asks, or null with why it is not written. */
@@ -67,8 +78,13 @@ export function newArrow(c: ArrowCtx, p: PieceNode, at: At, problems: Problem[])
   if (name === null) return no(`${q(p.label)} names no two pieces: ${FORM}`);
   if (name.from === null || name.to === null) return no(`a new ${name.kind} joins two pieces, and this line names one: ${FORM}`);
   const [from, to] = [endAsked(c, name.from), endAsked(c, name.to)];
-  if (typeof from === "string") return no(from);
-  if (typeof to === "string") return no(to);
+  if (typeof from === "string" || typeof to === "string") {
+    const ends = [{ asked: from, end: name.from }, { asked: to, end: name.to }];
+    const none = ends.flatMap(({ asked, end }) => (typeof asked === "string" ? [{ why: asked, waits: composed(c, end) }] : []));
+    const lost = none.find((x) => !x.waits);
+    problems.push({ at, why: (lost ?? none[0])?.why ?? "", ...(lost === undefined ? { later: "arrow" as const } : {}) });
+    return [];
+  }
   const drawn = allDrawnAs(p.facts.filter((f) => !isMeasured(f)));
   if (typeof drawn === "string") return no(drawn);
   const words = [p.text ?? "", ...p.paras.map((x) => x.text)].filter((t) => t.trim() !== "");
