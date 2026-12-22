@@ -47,6 +47,8 @@ export interface Context {
   readonly ownLists?: readonly OwnList[];
   /** DocPolicy.ownTable: the table of the file the document was made like, for a new table (table-like.ts). */
   readonly ownTable?: string;
+  /** DocPolicy.tablesAsTyped: a new table takes no bold header or total row of ao's (table-look.ts). */
+  readonly tablesAsTyped?: true;
   /** ApplyContext.words: a typed tool's call, whose refusals name tools and fields. */
   readonly words?: "tools";
   /**

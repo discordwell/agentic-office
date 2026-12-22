@@ -168,7 +168,8 @@ export function lookOf(
   // the table, and the header row bold words on a shade, where the table's lines shade none of its cells
   // (table-finish.ts); a model table's cells keep their own spacing.
   const plain = style === null || follows || isWordTable(sheet, style);
-  const finished = model === null && plain;
+  const dressed = c.tablesAsTyped !== true;
+  const finished = model === null && plain && dressed;
   // One row alone, a box round some words, is no header of anything.
   const heads = finished && rows.length > 1;
   const around = aroundFace(c, t, cellLookOf(sheet, n, model, style), model);
@@ -177,13 +178,13 @@ export function lookOf(
     model === null ? { ...cell, after: 0 } : cell;
   const fills = (asked.fills ?? []).slice(0, rows[0]?.length ?? 0);
   const shaded = fills.some((f) => f !== null && f !== undefined);
-  const shade = finished && !shaded ? headerShade(c.wdoc) : null;
+  const shade = (finished || light) && !shaded ? headerShade(c.wdoc) : null;
   const head = finished
     ? {
         cell: heads ? { ...cells.cell, run: bolded(w, cells.cell.run) } : cells.cell,
         props: shade === null ? "" : shadeMarkup(w, shade),
       }
-    : cells.head;
+    : (cells.head ?? (shade === null ? null : { cell: cells.cell, props: shadeMarkup(w, shade) }));
   const fit = {
     ...cells,
     cell: tight(cells.cell),
@@ -202,9 +203,9 @@ export function lookOf(
       ? fitted(contentWeights(rows), lineFloors(rows, fit, sides, text, headed), text)
       : fitted(stated, floors, text);
   // A style of the file's own with no table of it to follow is the look: ao's figure alignment stays out.
-  const finish = finishCells(rows, headed, follows ? { n, table: model } : null, plain, plain ? w : null);
+  const finish = finishCells(rows, headed, follows ? { n, table: model } : null, plain, plain && dressed ? w : null);
   const says = header || asked.lined?.header === true;
-  const tblPr = ownProps(w, style, borders, over > 0, finished ? cellRoom(w) : "");
+  const tblPr = ownProps(w, style, borders, over > 0, finished || light ? cellRoom(w) : "");
   return found({
     look: {
       tblPr: says ? tblPr : noFirstRow(tblPr),

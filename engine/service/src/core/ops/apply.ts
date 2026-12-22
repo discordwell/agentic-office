@@ -314,6 +314,7 @@ function written(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): N
     drops: ctx.policy.dropBlocks === true,
     ...(ctx.policy.ownLists === undefined ? {} : { ownLists: ctx.policy.ownLists }),
     ...(ctx.policy.ownTable === undefined ? {} : { ownTable: ctx.policy.ownTable }),
+    ...(ctx.policy.tablesAsTyped === undefined ? {} : { tablesAsTyped: true as const }),
     ...(ctx.words === undefined ? {} : { words: ctx.words }),
     tracked: ctx.mode === "tracked",
   };

@@ -21,7 +21,7 @@ import {
   type Plain,
 } from "@agentic-office/service/ao/word-from-pdf";
 import { folderText } from "@agentic-office/host/page-marks";
-import { pathsOf } from "@agentic-office/host/state";
+import { keepTypedTables, pathsOf } from "@agentic-office/host/state";
 import { bodyUnder } from "@agentic-office/host/store";
 import { partFirst } from "./from-arg.ts";
 import { aoNew } from "./new.ts";
@@ -98,6 +98,8 @@ export async function newFromPdf(
   for (let blocks = read.blocks; ; ) {
     const made = await aoNew(file, null, asked);
     if (made.exit !== 0) return made;
+    // Its tables look as the PDF's do.
+    keepTypedTables(p, true);
     const refusal = await notMade(file, { ...read, blocks }, asked, env);
     if (refusal === null) break;
     rmSync(p.folder, { recursive: true, force: true });
@@ -111,6 +113,7 @@ export async function newFromPdf(
     blocks = next.blocks;
     plain.push(...next.lines);
   }
+  keepTypedTables(p, false);
   // What no line of the folder says, as a list's levels, is put into the file itself, and the folder laid out from it.
   const finished = finishedFile(new Uint8Array(readFileSync(p.file)), read.finish);
   if (finished !== null) {

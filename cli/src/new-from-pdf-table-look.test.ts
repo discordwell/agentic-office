@@ -64,8 +64,13 @@ const width = (text: string, size: number): number =>
 /**
  * A Letter page with a list of gear in a table, ruled in black or not: its costs and their head set right, its counts
  * and theirs set right too, or centred in their column; or both columns left, their heads alone or all of their cells.
+ * Its head and its total are bold, or `plain`.
  */
-function gear(ruled: boolean, counts: "right" | "centred" | "left" | "heads left" = "right"): Uint8Array {
+function gear(
+  ruled: boolean,
+  counts: "right" | "centred" | "left" | "heads left" = "right",
+  plain = false,
+): Uint8Array {
   const edges = [72, 230, 330, 430];
   const rows = [
     ["Gear", "Count", "Cost"],
@@ -78,7 +83,7 @@ function gear(ruled: boolean, counts: "right" | "centred" | "left" | "heads left
   const ops = ["BT /F 16 Tf 72 740 Td (The gear for the walk) Tj ET"];
   rows.forEach((cells, r) => {
     const top = 700 - r * 18;
-    const bold = r === 0 || r === rows.length - 1;
+    const bold = !plain && (r === 0 || r === rows.length - 1);
     if (ruled) ops.push(`q 0.5 w 0 G 72 ${top - 18} 358 18 re S Q`);
     cells.forEach((text, c) => {
       const [left, right] = [edges[c] ?? 0, edges[c + 1] ?? 0];
@@ -107,6 +112,15 @@ function gear(ruled: boolean, counts: "right" | "centred" | "left" | "heads left
 }
 
 describe("a table drawn by hand, its head row not filled", () => {
+  it.each([true, false])("its head and its total in plain letters stay plain, ruled %s", async (ruled) => {
+    const pdf = written("gear-plain.pdf", gear(ruled, "right", true));
+    const { xml } = await made(pdf, pdf.replace(/\.pdf$/u, ".docx"));
+    const table = /<w:tbl>.*<\/w:tbl>/su.exec(xml)?.[0] ?? "";
+    expect(table).toContain("Total");
+    expect(table).not.toMatch(/<w:b(?: [^>]*)?\/>/u);
+    expect(firstTable(xml).fills.flat().filter((f) => f !== null && f !== "auto")).toEqual([]);
+  }, MS);
+
   it("ruled in black: Word's Table Grid, its columns as wide as between the rules, its words 4 pt in", async () => {
     const pdf = written("gear-ruled.pdf", gear(true));
     const { body, xml } = await made(pdf, pdf.replace(/\.pdf$/u, ".docx"));

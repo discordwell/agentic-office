@@ -220,6 +220,8 @@ export interface DocPolicy {
    * part's markup: the document's first table takes its look (core/starters/like-table.ts). Absent: none.
    */
   readonly ownTable?: string;
+  /** A new table looks as its lines say alone, with no bold header or total row of ao's: it stands for one read from a PDF. */
+  readonly tablesAsTyped?: true;
   /**
    * A workbook batch widens a column where text it wrote is cut off by a filled neighbour. Absent: true. The agentic
    * office's folder gives false: its receipt names the cells and the width that shows them, and the model decides.

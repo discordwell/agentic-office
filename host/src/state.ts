@@ -224,6 +224,16 @@ export function keepOwnTable(p: Paths, table: string | null): void {
   if (table !== null) writeJson(ownTablePath(p), table);
 }
 
+/** Kept while the lines of a PDF are saved into the Word file made from it (DocPolicy.tablesAsTyped). */
+const typedTablesPath = (p: Paths): string => join(p.state, "typed-tables.json");
+export const readTypedTables = (p: Paths): boolean =>
+  readJson(typedTablesPath(p), z.literal(true)) ?? false;
+
+export function keepTypedTables(p: Paths, typed: boolean): void {
+  if (typed) writeAtomic(typedTablesPath(p), "true\n");
+  else rmSync(typedTablesPath(p), { force: true });
+}
+
 /**
  * Kept for a file ao new made while its paper is still ao's choice and not the agent's (ao new's Letter, or what a save
  * made of it): "new" until a receipt said that nothing tells which paper it needs, "said" from then on.

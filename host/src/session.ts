@@ -52,6 +52,7 @@ import {
   readLayout,
   readOwnLists,
   readOwnTable,
+  readTypedTables,
   readUndos,
   writeHost,
   writeLayout,
@@ -108,6 +109,7 @@ const policyOf = (
   mode: ChangeMode,
   lists: readonly OwnList[],
   table: string | null,
+  typed: boolean,
   author: string,
 ): DocPolicy => ({
   modeOf: () => mode,
@@ -127,6 +129,7 @@ const policyOf = (
   ...(table === null ? {} : { ownTable: table }),
   // A tracked save's changes carry ao's name, so its comments do too: one hand has one name in a file.
   ...(author === AO_AUTHOR && mode !== "tracked" ? { commentsBy: NOBODY } : {}),
+  ...(typed ? { tablesAsTyped: true as const } : {}),
 });
 
 export interface Turn {
@@ -205,6 +208,7 @@ export async function openTurn(
         by === undefined ? "direct" : "tracked",
         readOwnLists(p),
         readOwnTable(p),
+        readTypedTables(p),
         actor.author,
       ),
       limits: DEFAULT_LIMITS,

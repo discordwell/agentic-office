@@ -176,7 +176,8 @@ function modelLook(
   const within = asked.widths === undefined ? total : text;
   const over = overBy(floors, within);
   const header = replaces ? table.rows[0]?.header === true : headed(n, table) && none === null;
-  const finish = finishCells(rows, header, { n, table }, true, replaces ? null : wAt(n.t, table.at));
+  const apart = replaces || c.tablesAsTyped === true ? null : wAt(n.t, table.at);
+  const finish = finishCells(rows, header, { n, table }, true, apart);
   const heights = replaces ? undefined : rowHeights(table, rows.length, header);
   const props = likeProps(n, child(n, table.at, "w:tblPr"), over > 0, replaces);
   // The model's style may set its first row apart, which a form's first label is not.
