@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { writeXlsx, XSheet } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
-import { removeCopies, written } from "./testing/files.ts";
+import { copied, removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
 
@@ -96,7 +96,7 @@ describe("ao check on what Excel repairs as it opens a workbook", () => {
     const [now, old] = [file([moorings(change)]), file([moorings()])];
     expect(await lines(now, "--against", old)).toContain(line);
     expect(await lines(now)).toContain(line);
-    expect(await lines(now, "--against", now)).toEqual([]);
+    expect(await lines(now, "--against", copied(now, "was.xlsx"))).toEqual([]);
   });
 
   it("names a sheet's name that is too long and a name that holds a space", async () => {
