@@ -16,6 +16,8 @@ const NAMED = 4;
 
 const points = (n: number): string => `${Math.round(n * 10) / 10} pt`;
 const black = (colour: string): boolean => [1, 3, 5].every((k) => Number.parseInt(colour.slice(k, k + 2), 16) <= DARK);
+/** A font's name without the letters that mark a subset of it. The weight of one font is reckoned otherwise after another program wrote it. */
+const whole = (font: string): string => font.replace(/^[A-Z]{6}\+/u, "");
 /** A font's name as a person says it: "TimesNewRomanPS-BoldMT" is Times New Roman. */
 const said = (font: string): string =>
   font.replace(/(?:PS)?(?:-(?:Bold|Italic|Oblique|Regular|Roman)+)?(?:MT)?$/u, "").replace(/([a-z])([A-Z])/gu, "$1 $2").replace(/[-,_]+/gu, " ").trim();
@@ -30,7 +32,7 @@ function differences({ was, now, amid }: PutIn, file: string | null): string[] {
   return [
     ...(file !== null && facesApart(was.font, now.font) ? [`in ${said(now.font)}, not ${said(was.font)}`] : []),
     ...(ratio < SIZES.least || ratio > SIZES.most ? [`${points(now.size)}, not ${points(was.size)}`] : []),
-    ...(was.bold === now.bold ? [] : [was.bold ? "not bold" : "bold"]),
+    ...(was.bold === now.bold || whole(was.font) === whole(now.font) ? [] : [was.bold ? "not bold" : "bold"]),
     ...(was.italic === now.italic ? [] : [was.italic ? "not italic" : "italic"]),
     ...(now.colour === "#000000" && !black(was.colour) ? [`black, not ${was.colour}`] : []),
     ...(amid && Math.abs(down) > Math.max(OFF.points, OFF.sizes * was.size) ? [`${points(Math.abs(down))} ${down > 0 ? "lower" : "higher"}`] : []),
