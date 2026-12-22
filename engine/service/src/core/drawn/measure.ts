@@ -2,7 +2,7 @@
 // run's face and size from pack 1's metrics, lines broken greedily at spaces and after hyphens (fit/lines.ts), a line
 // as tall as its tallest face's single line, then the paragraph's line spacing and its space before, and its space
 // after where another paragraph follows: the last one's is blank space below the words, which a box may cut.
-import { fallbackMetrics, packMetrics } from "../fit/index.ts";
+import { fallbackMetrics, letterEm, packMetrics, parted } from "../fit/index.ts";
 import { breakLines } from "../fit/lines.ts";
 import type { Glyph } from "../fit/measure.ts";
 import {
@@ -23,10 +23,6 @@ const EMU_PER_TWIP = 635;
 const FACE = "Times New Roman";
 const POINTS = 10;
 const BREAK_AFTER = new Set([0x2d, 0x2010, 0x2012, 0x2013, 0x2014, 0x2015]);
-/** A Chinese, Japanese or Korean letter, an em wide in any of their faces; a line may break on either side of it. */
-const WIDE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff01-\uff60]/u;
-/** What starts no line: it stays with the letter before it. */
-const CLOSES = /[\p{Pe}\p{Pf}、。，．：；！？ー々]/u;
 /**
  * Word sets a single line at the larger of a face's Windows ascent plus descent and its hhea ascent, descent and line
  * gap (inferred: Calibri 1.221 em, Arial and Times New Roman 1.150). The pack's table holds the Windows pair, so the
@@ -54,7 +50,6 @@ export interface Laid extends Needs {
 /** A character of a line, and what of it was measured through another face: its width, or its height alone. */
 interface Made {
   readonly g: Glyph;
-  readonly wide: boolean;
   readonly approximate: boolean;
   readonly guessed: boolean;
 }
@@ -97,25 +92,21 @@ function glyphOf([ch, props]: Char): Made {
   const gap =
     answer.status === "substitute" ? 0 : (LINE_GAP[face.trim().toLowerCase()] ?? 0) / 2048;
   const lh = ((m.winAscent + m.winDescent) / m.unitsPerEm + gap) * em;
-  const wide = WIDE.test(ch);
+  const wide = letterEm(ch) !== null;
   const guessed = !wide && (!own || answer.status === "substitute");
   const approximate = guessed || wide || !answer.heightsEqual;
-  if (ch === "\n") return { g: { w: 0, lh, brk: "forced" }, wide, approximate, guessed };
-  if (wide) return { g: { w: em, lh, brk: "none" }, wide, approximate, guessed };
+  if (ch === "\n") return { g: { w: 0, lh, brk: "forced" }, approximate, guessed };
   const w = ((m.advance(cp) ?? m.unitsPerEm / 2) / m.unitsPerEm) * em;
   const brk = cp === 0x20 ? "space" : ch === "\t" ? "tab" : BREAK_AFTER.has(cp) ? "after" : "none";
-  return { g: { w, lh, brk }, wide, approximate, guessed };
+  return { g: { w, lh, brk }, approximate, guessed };
 }
 
-/** A paragraph's characters, a break let after each that stands beside an East Asian letter. */
+/** A paragraph's characters, a break let between its East Asian letters. */
 function glyphsOf(para: WPara): Made[] {
   const chars = [...visible(para.pieces)];
   const made = chars.map(glyphOf);
-  return made.map((m, k) => {
-    const next = made[k + 1];
-    const parts = m.g.brk === "none" && next !== undefined && (m.wide || next.wide) && !CLOSES.test(chars[k + 1]?.[0] ?? "");
-    return parts && next.g.brk === "none" ? { ...m, g: { ...m.g, brk: "after" } } : m;
-  });
+  const glyphs = parted(made.map((m) => m.g), chars.map(([ch]) => ch));
+  return made.map((m, k) => ({ ...m, g: glyphs[k] ?? m.g }));
 }
 
 const SPACE = glyphOf([" ", {}]);
@@ -233,7 +224,7 @@ export function blocksNeed(
 export function lettersOf(blocks: readonly WBlock[]): { readonly word: number; readonly letter: number } {
   let [word, open, sum, count] = [0, 0, 0, 0];
   for (const { g } of blocks.flatMap((b) => (b.k === "p" ? [...glyphsOf(b), SPACE] : []))) {
-    const seen = g.brk === "none" || g.brk === "after";
+    const seen = g.brk === "none" || g.brk === "after" || g.brk === "between";
     open += seen ? g.w : 0;
     word = Math.max(word, open);
     if (g.brk !== "none") open = 0;

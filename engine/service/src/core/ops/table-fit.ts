@@ -4,6 +4,7 @@
 // the model table's cells: their paragraph style with no indent, their face and size. Its columns fill the text
 // width, each column's share from its longest text or as stated, and none narrower than its longest word. Its header
 // row reads like the model's first row: that row's fill, face and marks.
+import { letterEm, UNSPACED } from "../fit/index.ts";
 import type { CellLook, RunItem } from "../revisions/write/index.ts";
 import {
   effectiveProps,
@@ -206,12 +207,26 @@ export function shares(given: readonly number[], total: number): number[] {
 export function contentWeights(rows: readonly (readonly string[])[]): number[] {
   const columns = rows[0]?.length ?? 0;
   return Array.from({ length: columns }, (_, k) =>
-    Math.min(40, Math.max(4, ...rows.map((r) => (r[k] ?? "").length))),
+    Math.min(40, Math.max(4, ...rows.map((r) => Math.round(widthOf(r[k] ?? ""))))),
   );
 }
 
 /** A character's width in ems, wide enough for bold text in a proportional face (inference, not measured). */
 const EM_PER_CHAR = 0.6;
+/** The most letters of Chinese or Japanese a column keeps on one line, a name or a term; of a longer text, HELD. */
+const WHOLE = 8;
+const HELD = 4;
+
+/** A text's length in characters of EM_PER_CHAR, an East Asian letter as many as it is wide. */
+const widthOf = (text: string): number =>
+  Array.from(text).reduce((w, c) => w + Math.max(0, (letterEm(c) ?? 0) / EM_PER_CHAR - 1), text.length);
+
+/** What of a word stands on one line: all of it, or a few letters of a text a line may part between any two. */
+function wordWidth(word: string): number {
+  const others = word.split(UNSPACED);
+  return others.length - 1 <= WHOLE ? widthOf(word) : Math.max(HELD / EM_PER_CHAR, ...others.map(widthOf));
+}
+
 /** The default cell margins, left and right, and a little room so a word that just fits stays whole. */
 const CELL_ROOM = 2 * 108 + 60;
 
@@ -221,7 +236,7 @@ export function wordFloors(rows: readonly (readonly string[])[], points: number)
   return Array.from({ length: columns }, (_, k) => {
     const longest = Math.max(
       0,
-      ...rows.flatMap((r) => (r[k] ?? "").split(/[\s\-–—/]+/u).map((w) => w.length)),
+      ...rows.flatMap((r) => (r[k] ?? "").split(/[\s\-–—/]+/u).map(wordWidth)),
     );
     return Math.ceil(longest * points * EM_PER_CHAR * 20) + CELL_ROOM;
   });

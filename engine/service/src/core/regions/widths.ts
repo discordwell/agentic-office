@@ -4,9 +4,10 @@
 // that cell holds something, as print shows it. A cell's text is measured with its face's advances, or those of the
 // face nearest to it (near.ts), in digits of the default font; text is cut off only where it would be at the least the
 // face is likely to take. The lines wrapped text takes are counted by the character (textWidth), inferred from
-// Calibri's metrics: a digit each, a narrow one half, a capital 1.2 and M, W, m, w, @ and % 1.6, times the cell's font
-// size over the default font's, and 1.1 when bold.
+// Calibri's metrics: a digit each, a narrow one half, a capital 1.2 and M, W, m, w, @ and % 1.6, an East Asian letter
+// two and a half-width one a digit, times the cell's font size over the default font's, and 1.1 when bold.
 import type { XfIndex } from "@agentic-office/types";
+import { letterEm } from "../fit/index.ts";
 import { emsOf, nearFace } from "../fit/near.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../sml/model.ts";
 import { isFilled, valueOf } from "./grid.ts";
@@ -20,11 +21,13 @@ const MARGIN = 1;
 export const INDENT_STEP: number = 9 / 7;
 const NARROW = new Set(" .,:;'!|()[]{}/-ilIjft");
 const WIDE = new Set("MWmw@%");
+/** Digits to an em, about: a digit of most faces is half as wide as an East Asian letter. */
+const EM = 2;
 
 export function textWidth(text: string): number {
   let w = 0;
   for (const ch of text)
-    w += NARROW.has(ch) ? 0.5 : WIDE.has(ch) ? 1.6 : ch >= "A" && ch <= "Z" ? 1.2 : 1;
+    w += NARROW.has(ch) ? 0.5 : WIDE.has(ch) ? 1.6 : ch >= "A" && ch <= "Z" ? 1.2 : (letterEm(ch) ?? 1 / EM) * EM;
   return w;
 }
 

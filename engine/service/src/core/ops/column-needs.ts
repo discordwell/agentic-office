@@ -3,7 +3,8 @@
 // the cell's side margins. A flat guess of 0.6 em a character sizes figures wider than they draw and squeezes the
 // columns of sentences beside them.
 import type { MarkSpan } from "@agentic-office/types";
-import { fallbackMetrics, packMetrics } from "../fit/index.ts";
+import { fallbackMetrics, packMetrics, parted, widestWord } from "../fit/index.ts";
+import type { Break, Glyph } from "../fit/measure.ts";
 import { NO_PROPS, type CellSides, type RunProps } from "../styles/index.ts";
 import { child, sideMargin, type Named, type Piece, type WBlock } from "../wml/index.ts";
 import { columnSlot } from "./table-column.ts";
@@ -37,21 +38,25 @@ export function advance(ch: string, props: RunProps): number {
   return ((m.advance(cp) ?? m.unitsPerEm / 2) / m.unitsPerEm) * points * 20;
 }
 
+function breakOf(ch: string): Break {
+  if (ch === "\n") return "forced";
+  if (ch === " " || ch === "\t") return "space";
+  return BREAK_AFTER.has(ch) ? "after" : "none";
+}
+
 /** The longest word and the longest line of `chars`, "\n" ending a line. */
 function needOf(chars: Iterable<Char>): { readonly word: number; readonly line: number } {
-  let [word, line, most, longest] = [0, 0, 0, 0];
-  for (const [ch, props] of chars) {
-    if (ch === "\n") {
-      [most, longest, word, line] = [Math.max(most, word), Math.max(longest, line), 0, 0];
-      continue;
-    }
-    const space = ch === " " || ch === "\t";
-    const w = advance(space ? " " : ch, props);
-    line += w;
-    if (!space) word += w;
-    if (space || BREAK_AFTER.has(ch)) [most, word] = [Math.max(most, word), 0];
+  const all = [...chars];
+  const glyphs = all.map(([ch, props]): Glyph => {
+    const brk = breakOf(ch);
+    return { w: brk === "forced" ? 0 : advance(brk === "space" ? " " : ch, props), lh: 0, brk };
+  });
+  let [line, longest] = [0, 0];
+  for (const g of glyphs) {
+    line = g.brk === "forced" ? 0 : line + g.w;
+    longest = Math.max(longest, line);
   }
-  return { word: Math.max(most, word), line: Math.max(longest, line) };
+  return { word: widestWord(parted(glyphs, all.map(([ch]) => ch))), line: longest };
 }
 
 /** The width of `text` on one line in `props`, in whole twentieths of a point. */
