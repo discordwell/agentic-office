@@ -1,11 +1,11 @@
 // A new piece's facts its add takes none of, written in the save that makes it: each a follow-up op that names the
 // piece by tokens, which the save puts to the piece's anchor and name once its add has made it (send.ts). The add
 // carries the key its piece is known by, `makes`; each follow-up names that key as the change it goes after.
-import type { PieceNode } from "@agentic-office/service/ao/deck";
+import type { InchBox, PieceNode } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { noSize, TEXT_SIZE } from "./text-size.ts";
 import { colourOf, TWO_WORDS, WORDS_ON } from "./diff-colours.ts";
-import { isMeasured } from "./facts.ts";
+import { isMeasured, newFactWhy } from "./facts.ts";
 import { noColon } from "./last-words.ts";
 
 /** The key a new piece is known by until its add has made it: its line in the agent's file. */
@@ -111,9 +111,65 @@ function boxColours(
   return set;
 }
 
-/** Why a size on the line of a placeholder with no words is not written. */
-export const nothingToSize = (label: string, size: string): string =>
-  `${q(size)} has no words to size: write the words with it, as \`${label} · ${size}: words\``;
+/** A new piece's colours, set once it is made, `of` its name. */
+function coloured(at: NewPieceAt, line: Change["at"], set: Readonly<Record<string, string>>, of: string): Change[] {
+  const said = [
+    ...(set.color === undefined ? [] : [`${of} words set to ${set.color}`]),
+    ...(set.fill === undefined ? [] : [`${set.color === undefined && of !== "its" ? `${of} ` : ""}filled with ${set.fill}`]),
+  ];
+  if (said.length === 0) return [];
+  const anchor = pieceToken(at.key);
+  const op = { set, targets: [{ anchor, expect: nameToken(at.key) }], departure: true };
+  return [change(line, said.join(", "), "deck.style", op, [anchor], at.slide, at.key)];
+}
+
+/** Why a size or colours on the line of a placeholder with no words are not written. */
+export const nothingToSize = (label: string, fact: string): string =>
+  `${q(fact)} has no words to ${/^text \d/u.test(fact) ? "size" : "colour"}: write the words with it, as \`${label} · ${fact}: words\``;
+
+/** A placeholder's box as its new line writes it, where its layout gives another. */
+function boxedAt(at: NewPieceAt, line: Change["at"], b: InchBox, of: string): Change[] {
+  const anchor = pieceToken(at.key);
+  const targets = [{ anchor, expect: nameToken(at.key) }];
+  const [cx, cy] = [b.centred?.x === true, b.centred?.y === true];
+  const place = (what: string, op: Record<string, unknown>): Change =>
+    change(line, `${of} ${what}`, "deck.place", { targets, ...op }, [anchor], at.slide, at.key);
+  const move = { ...(cx ? {} : { x: b.x }), ...(cy ? {} : { y: b.y }) };
+  const said = `${cx ? "" : `x ${b.x.toFixed(2)} `}${cy ? "" : `y ${b.y.toFixed(2)} `}w ${b.w.toFixed(2)} h ${b.h.toFixed(2)}`;
+  return [
+    place(`placed at ${said}`, {
+      ...(cx && cy ? {} : { move }),
+      size: { w: b.w, h: b.h, keepAspect: false },
+    }),
+    ...(cx ? [place("centred across the slide", { align: "center", to: "slide" })] : []),
+    ...(cy ? [place("centred down the slide", { align: "middle", to: "slide" })] : []),
+  ];
+}
+
+/**
+ * What a placeholder's new line gives it beside its words, set once a new slide's add has written them: its size, its
+ * colours and its own box. `empty`: it has no words. A fact not written is named in `problems`, and the words stay.
+ */
+export function placeFacts(
+  at: NewPieceAt,
+  p: PieceNode,
+  behind: string | null,
+  empty: boolean,
+  problems: Problem[],
+): Change[] {
+  const line = { file: at.file, line: at.line };
+  const worded = p.facts.filter((f) => /^text \d/u.test(f) || WORDS_ON.test(f));
+  const whys = [
+    ...(empty ? worded.map((f) => nothingToSize(p.label, f)) : []),
+    ...(worded.filter((f) => WORDS_ON.test(f)).length > 1 ? [TWO_WORDS] : []),
+    ...p.facts.flatMap((f) => newFactWhy(f, ["size", "words"]) ?? []),
+  ];
+  problems.push(...whys.map((why) => ({ at: line, why })));
+  const box = p.box === null ? [] : boxedAt(at, line, p.box, p.label);
+  if (empty || whys.includes(TWO_WORDS)) return box;
+  const set = boxColours(worded.find((f) => WORDS_ON.test(f)), behind, line, problems);
+  return [...boxSize(at, p, problems, p.label), ...(set === null ? [] : coloured(at, line, set, p.label)), ...box];
+}
 
 /**
  * A new text box's facts, each set once the box is made: `text N pt` and `words X on Y` (boxColours). Null where a fact
@@ -151,27 +207,7 @@ export function boxFacts(
     return null;
   }
   const set = boxColours(p.facts.find((f) => WORDS_ON.test(f)), behind, where, problems);
-  if (set === null) return null;
-  const anchor = pieceToken(at.key);
-  const said = [
-    ...(set.color === undefined ? [] : [`its words set to ${set.color}`]),
-    ...(set.fill === undefined ? [] : [`filled with ${set.fill}`]),
-  ];
-  const colours =
-    said.length === 0
-      ? []
-      : [
-          change(
-            where,
-            said.join(", "),
-            "deck.style",
-            { set, targets: [{ anchor, expect: nameToken(at.key) }], departure: true },
-            [anchor],
-            at.slide,
-            at.key,
-          ),
-        ];
-  return [...boxSize(at, p, problems), ...colours];
+  return set === null ? null : [...boxSize(at, p, problems), ...coloured(at, where, set, "its")];
 }
 
 /**

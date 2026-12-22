@@ -1,7 +1,7 @@
 // Every fact a line of a slide's file holds is written when it is changed, or refused by name with what to write: a
 // piece's label, a table's counts, the slide's number, a ⚑ line, a table's fact on a text box, two of one kind. None is
 // answered as a line the file already holds, and a line a save leaves alone stays quiet.
-import { readFileSync, renameSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { box, writePptx, type GPiece } from "@agentic-office/bench/generator/pptx";
 import { afterEach, describe, expect, it } from "vitest";
@@ -36,7 +36,7 @@ const note = (name: string, y: number, text: string): GPiece => ({
 const rows = [
   ["Loom", "Bolts"],
   ["Warp", "14"],
-  ["Weft", "9"],
+  ["Treadle", "9"],
 ];
 
 /** Three slides: two text boxes of 9 pt words, which ao flags; a table of 3 × 2; a title alone. */
@@ -128,11 +128,11 @@ describe("a fact of a line that no save writes is refused with what to write", (
 it("takes a table's counts typed with the row they count", async () => {
   const file = await opened();
   edit(file, 2, / table 3 × 2/u, (l) => l.replace("3 × 2", "4 × 2"));
-  edit(file, 2, /Weft/u, (l) => `${l}\n  | Reed | 6 |`);
+  edit(file, 2, /Treadle/u, (l) => `${l}\n  | Heddle | 6 |`);
   const { exit, text } = await ao("save", file);
   expect(text).not.toMatch(/counts its rows/u);
   expect(exit).toBe(0);
-  expect(await reread(file, 2)).toMatch(/table 4 × 2[\s\S]*Reed/u);
+  expect(await reread(file, 2)).toMatch(/table 4 × 2[\s\S]*Heddle/u);
 });
 
 it("takes the number of a slide its file's new name moves there", async () => {
@@ -155,4 +155,31 @@ it("says of a fit typed by hand that it is worked out, where the save asks nothi
   expect(beside.text).not.toMatch(/worked out from the file/u);
   expect(beside.exit).toBe(0);
   expect(readFileSync(slidePath(beside.file, 1), "utf8")).toContain("all night");
+});
+
+/** A new slide's file after the last, on the title's layout, its save's answer and the slide read back. */
+async function added(head: string, title: string) {
+  const file = await opened();
+  const last = slidePath(file, 3);
+  const layout = /layout "[^"]+"/u.exec(readFileSync(last, "utf8"))?.[0] ?? "";
+  writeFileSync(join(dirname(last), "03a.md"), `# slide · ${layout}${head}\n${title}: Bolts to dye\n`);
+  const said = await ao("save", file);
+  return { ...said, slide: await reread(file, 4) };
+}
+
+describe("a fact of a new line is written with it, or refused by its words", () => {
+  it("gives a new slide's title the size, colours and box its line states", async () => {
+    const line = "title · x 1.00 y 0.80 w 6.00 h 1.00 · text 30 pt · words FFFFFF on accent1";
+    const { exit, slide } = await added("", line);
+    expect(slide).toMatch(/title · x 1\.00 y 0\.80 w 6\.00 h 1\.00 · .*text 30 pt · words (?:FFFFFF|lt1) on accent1/u);
+    expect(exit).toBe(0);
+  });
+
+  it("names a part of a new slide's first line and a fact of its title it does not take, and adds the slide", async () => {
+    const { exit, text, slide } = await added(" · colour red", "title · letter spacing 2 pt");
+    expect(text).toMatch(/"colour red" is nothing a slide's first line sets/u);
+    expect(text).toMatch(/the title placeholder's "letter spacing 2 pt" is no fact a save writes/u);
+    expect(exit).toBe(1);
+    expect(slide).toContain("Bolts to dye");
+  });
 });

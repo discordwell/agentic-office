@@ -87,20 +87,26 @@ const holderOf = (p: PieceNode): Holder => {
   return has(/^connector$/u) ? "connector" : "words";
 };
 
-/** Why fact `f`, of row `k`, is not written on `p`. */
-function whyOf(a: string, f: string, k: FactKind | null, p: PieceNode): string {
-  const said = `{${a}}'s ${q(f)}`;
-  if (k === null) return `${said} is no fact a save writes: ${WRITES}`;
+/** Why fact `f`, of row `k`, is not written on a piece; `shown`: its line shows one of that kind. */
+function whyOf(f: string, k: FactKind | null, holder: Holder, shown: boolean): string {
+  if (k === null) return `${q(f)} is no fact a save writes: ${WRITES}`;
   if (k.on === undefined)
-    return p.facts.some((x) => rowOf(x) === k)
-      ? `${said} is shown only: ${k.instead}`
-      : `${said} is no fact a save writes: ${k.instead}. Take it off the line`;
-  const holder = holderOf(p);
-  if (holder === "group") return `${said} is not a group's: ${OWN_LINES}`;
+    return shown
+      ? `${q(f)} is shown only: ${k.instead}`
+      : `${q(f)} is no fact a save writes: ${k.instead}. Take it off the line`;
+  if (holder === "group") return `${q(f)} is not a group's: ${OWN_LINES}`;
   if (holder === "table" && k.on.includes("words"))
-    return `${said} is not a table's, whose colours are its cells': write \`cell text row 2 FFFFFF\` and \`cell fills row 2 accent1\` on its line, or a cell's by its anchor`;
-  if (holder !== "words" || k.instead === "") return `${said} is nothing a ${holder} has: take it off the line`;
-  return `${said} is a table's: ${k.instead}`;
+    return `${q(f)} is not a table's, whose colours are its cells': write \`cell text row 2 FFFFFF\` and \`cell fills row 2 accent1\` on its line, or a cell's by its anchor`;
+  if (holder !== "words" || k.instead === "") return `${q(f)} is nothing a ${holder} has: take it off the line`;
+  return `${q(f)} is a table's: ${k.instead}`;
+}
+
+/** Why a fact of a new line of words is not written with it, past the kinds it `takes`; null for one ao works out. */
+export function newFactWhy(f: string, takes: readonly string[]): string | null {
+  const k = rowOf(f);
+  if (k?.measured === true || takes.includes(k?.kind ?? "")) return null;
+  if (k?.kind === "fill") return `${q(f)} is a shape's with no words: write \`words X on Y\`, Y the fill`;
+  return whyOf(f, k, "words", false);
 }
 
 /** What the facts a line gained ask. */
@@ -124,7 +130,7 @@ export function factsAsked(
   for (const f of typed) {
     const k = rowOf(f);
     if (k?.measured === true || k?.on?.includes(holder) === true) continue;
-    problems.push({ at, why: whyOf(a, f, k, base) });
+    problems.push({ at, why: `{${a}}'s ${whyOf(f, k, holder, base.facts.some((x) => rowOf(x) === k))}` });
     refused.add(f);
   }
   const twice = new Set<string>();

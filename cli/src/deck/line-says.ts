@@ -66,6 +66,15 @@ export interface HeadCtx {
   readonly renamed: boolean;
 }
 
+/** The parts of a slide's first line that no save sets from there, a new slide's too. */
+export const unknownParts = (file: string, parts: readonly string[]): Problem[] =>
+  parts.map((x) => ({
+    at: { file, line: 1 },
+    why: /^transition\b/u.test(x)
+      ? `${q(x)} is shown only: a save keeps a slide's transition as the file has it`
+      : `${q(x)} is nothing a slide's first line sets: it takes \`layout "…"\`, \`section "…"\` and \`hidden\`, and the slide's other words go on the lines under it`,
+  }));
+
 /** What a slide's head line says that no save sets from there: its number, and a part no form reads. */
 export function headWhys(c: HeadCtx, base: HeadNode, now: HeadNode): Problem[] {
   const at = { file: c.file, line: 1 };
@@ -76,14 +85,7 @@ export function headWhys(c: HeadCtx, base: HeadNode, now: HeadNode): Problem[] {
       at,
       why: `"slide ${is}" is the slide's place, which its file's name gives: to put it there rename this file \`${nameAt(is, was)}\``,
     });
-  for (const x of now.others.filter((o) => !base.others.includes(o)))
-    out.push({
-      at,
-      why: /^transition\b/u.test(x)
-        ? `${q(x)} is shown only: a save keeps a slide's transition as the file has it`
-        : `${q(x)} is nothing a slide's first line sets: it takes \`layout "…"\`, \`section "…"\` and \`hidden\`, and the slide's other words go on the lines under it`,
-    });
-  return out;
+  return [...out, ...unknownParts(c.file, now.others.filter((o) => !base.others.includes(o)))];
 }
 
 const PUT_BACK_END = / \(delete this line to put it back\)$/u;

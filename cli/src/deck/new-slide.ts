@@ -6,10 +6,12 @@ import { change, q, type Change, type Problem } from "./change.ts";
 import { blockLines, newBlocks, shapesOps } from "./blocks.ts";
 import { COMES, comesAsked, footMade, shownWith, type Placing, type Shown } from "./comes.ts";
 import { bulletAsked } from "./diff-paras.ts";
+import { kindOf } from "./facts.ts";
 import { copyRoute } from "./kinds.ts";
 import { chartFill, chartLook, chartUnsent } from "./new-chart.ts";
+import { unknownParts } from "./line-says.ts";
 import { misplaced } from "./misplaced.ts";
-import { boxSize, nothingToSize, pieceKey, withSize } from "./new-piece.ts";
+import { pieceKey, placeFacts, withSize } from "./new-piece.ts";
 import { tableColours, tableFacts } from "./new-table.ts";
 import { wordsAlone } from "./placeholder-form.ts";
 import { anchorsUnder } from "./waits.ts";
@@ -78,6 +80,9 @@ export function fillOf(
   return { fill: text };
 }
 
+/** Whether a line copied from another slide brings the fact: one a save writes, but the colours it had there. */
+const isTaken = (f: string): boolean => !["words", "fill", null].includes(kindOf(f));
+
 /**
  * A line copied from another slide, read as new: a placeholder's line as that placeholder's, a text box's as a new
  * text box; null for a piece a new slide cannot take a copy of. A line whose anchor the deck does not have is read as
@@ -87,7 +92,7 @@ function asNew(p: PieceNode, places: readonly string[], foreign: boolean): Piece
   if (p.anchor === null) return p;
   const name = p.label.split(" · ")[0] ?? "";
   if (places.includes(name))
-    return { ...p, anchor: null, kind: "placeholder", label: name, box: null };
+    return { ...p, anchor: null, kind: "placeholder", label: name, box: null, facts: p.facts.filter(isTaken) };
   if (name === "text box" && p.box !== null)
     return { ...p, anchor: null, kind: "text box", label: name };
   const kind = foreign ? newKind(name) : null;
@@ -262,23 +267,19 @@ function linesOf(
 }
 
 /**
- * A placeholder's `text N pt` on its line, set once the add has written its words. A size not written leaves the line's
- * words written, so it is named with no line of the file to keep; a placeholder with no words has none to size.
+ * What a placeholder's line gives it beside its words, set once the add has written them. A fact not written leaves the
+ * line's words written, so it is named with no line of the file to keep.
  */
-function sizeOf(
-  file: string,
-  slide: string,
+function factsOf(
+  at: { readonly file: string; readonly slide: string; readonly behind: string | null },
   p: PieceNode,
   fill: FillValue | undefined,
   problems: Problem[],
 ): Filled {
-  const size = p.facts.find((f) => /^text \d/u.test(f));
-  if (size === undefined) return NOTHING;
-  const key = pieceKey(file, p.line);
+  const key = pieceKey(at.file, p.line);
   const own: Problem[] = [];
-  const changes = fill === "" ? [] : boxSize({ file, line: p.line, slide, key }, p, own, p.label);
-  const why = fill === "" ? nothingToSize(p.label, size) : own[0]?.why;
-  if (why !== undefined) problems.push({ at: { file, line: null }, why: `the ${p.label} placeholder's ${why}` });
+  const changes = placeFacts({ ...at, line: p.line, key }, p, at.behind, fill === "", own);
+  problems.push(...own.map((x) => ({ at: { file: at.file, line: null }, why: `the ${p.label} placeholder's ${x.why}` })));
   return { fills: changes.length === 0 ? [] : [{ name: p.label, key }], changes };
 }
 
@@ -332,13 +333,14 @@ export function newSlide(
     return { add: null, follow: [], title: "untitled", shows: base.gets };
   }
   const token = newToken(file);
+  problems.push(...unknownParts(file, doc.head?.others ?? []).map((x) => ({ ...x, at: { file, line: null } })));
   const { fill, worded, charted, coloured, pieces, others, unanchored, comes, foot } = linesOf(file, doc, layout, base, problems);
   const notes = (doc.notes?.paras ?? []).map((x) => x.text).join("\n");
   const title = typeof fill.title === "string" ? fill.title : null;
   // Its section is set with the deck's others once every slide is in place (sections.ts).
   const named = title === null ? "" : `: ${q(title)}`;
   const filled = [
-    ...worded.map((p) => sizeOf(file, token, p, fill[p.label], problems)),
+    ...worded.map((p) => factsOf({ file, slide: token, behind: base.behind }, p, fill[p.label], problems)),
     ...charted.map((p) => lookOf(file, token, p, problems)),
     ...coloured,
   ];
