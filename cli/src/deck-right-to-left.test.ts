@@ -144,6 +144,23 @@ describe("on a slide that stands", () => {
     expect(wayOf(xml, "המשרד").rtl).toBe(false);
   });
 
+  it("a title and a table of Hebrew typed over in English run from the left, and back with their words", async () => {
+    const { file } = await newDeck([`${HEAD}title: ציוד`, "| פריט | כמות |", "| חבל | 12 |"].join("\n"));
+    const made = slideXml(file, 2);
+    const PAIRS = [["ציוד", "Gear"], ["פריט", "Item"], ["כמות", "Count"], ["חבל", "Rope"]] as const;
+    const typed = async (from: 0 | 1): Promise<string> => {
+      for (const pair of PAIRS) edit(file, 2, new RegExp(pair[from], "u"), (l) => l.replace(pair[from], pair[from === 0 ? 1 : 0]));
+      const { exit, text } = await ao("save", file);
+      expect(exit, text).toBe(0);
+      return slideXml(file, 2);
+    };
+    const xml = await typed(0);
+    expect(/<a:tblPr[^>]*>/u.exec(xml)?.[0]).not.toContain("rtl");
+    for (const words of ["Gear", "Item", "Rope"]) expect(wayOf(xml, words), words).toEqual({ rtl: false, at: undefined, lang: "en-US" });
+    expect(wayOf(xml, "Count")).toMatchObject({ rtl: false, at: "r" });
+    expect(await typed(1)).toBe(made);
+  });
+
   it("Hebrew that runs from the right gets a new line that does", async () => {
     const file = await standing(["השער נסגר בשש.", "נא להביא מעיל."], 'algn="r" rtl="1"');
     pieceAdded(file, 1, "text box · x 1.00 y 4.00 w 7.00 h 0.60: המשרד סגור.");

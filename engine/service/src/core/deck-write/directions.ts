@@ -1,7 +1,8 @@
 // Which way new words run. PowerPoint draws a paragraph of Hebrew or Arabic from its box's right edge, its full stop at
 // the left, only where its a:pPr says so (rtl, and algn for the edge), and a table's first column at the right where its
-// a:tblPr does. A write's words of such a script are written so. What stands in the deck keeps its direction, and a
-// deck whose own words of such a script all run from the left gets its new ones as those are.
+// a:tblPr does. A write's words of such a script are written so, and other words typed in the place of such, or as a new
+// line beside them, run from the left again (directions-back.ts). What stands in the deck keeps its direction, and a deck
+// whose own words of such a script all run from the left gets its new ones as those are.
 import type { PartName } from "@agentic-office/types";
 import { partXml, replaceParts } from "../opc/index.ts";
 import type { DeckState } from "../pieces/state.ts";
@@ -15,40 +16,13 @@ import {
 } from "../pml/index.ts";
 import type { ParagraphModel, TextBody } from "../pml/model-text.ts";
 import { A, attr, isEl, kid } from "../pml/xml.ts";
-import { leftLanguage, runsToLeft } from "../styles/direction.ts";
+import { leftLanguage, runsToLeft, tableTurns } from "../styles/direction.ts";
+import { backSplices, ownLanguage, paraSplice, runsBack } from "./directions-back.ts";
+import { bodiesOf, lineBefore, linesIn, wordsOf, type Body } from "./directions-lines.ts";
 import { childElements, elementRange, tagName } from "../xml/access.ts";
 import { spliceXml, type XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { newEl, PPR_ATTRS, readEl, RPR_ATTRS, withAttr, writeEl } from "./el.ts";
-
-interface Body {
-  readonly at: TextAt;
-  readonly text: TextBody;
-  /** The piece whose table holds it. */
-  readonly table: PieceModel | null;
-}
-
-/** Every text of a slide: its pieces', their tables' cells' and its notes'. */
-function bodiesOf(slide: SlideModel): Body[] {
-  const inside = (pieces: readonly PieceModel[], path: readonly number[]): Body[] =>
-    pieces.flatMap((p, i) => {
-      const piece = [...path, i];
-      return [
-        ...(p.text === null ? [] : [{ at: { piece }, text: p.text, table: null }]),
-        ...(p.table?.rows ?? []).flatMap((r, row) =>
-          r.cells.map((c, col) => ({ at: { piece, cell: [row, col] as const }, text: c.text, table: p })),
-        ),
-        ...inside(p.children, piece),
-      ];
-    });
-  const notes = slide.notes?.body ?? null;
-  return [...inside(slide.pieces, []), ...(notes === null ? [] : [{ at: { notes: true as const }, text: notes, table: null }])];
-}
-
-const wordsOf = (p: ParagraphModel): string =>
-  p.runs.map((r) => (r.kind === "text" || r.kind === "field" ? r.text : " ")).join("");
-const tableWords = (p: PieceModel): string =>
-  (p.table?.rows ?? []).flatMap((r) => r.cells.flatMap((c) => c.text.paragraphs.map(wordsOf))).join(" ");
 
 /** The deck's paragraphs whose words run left, and whether any of them says so. */
 function standing(deck: DeckModel): { readonly words: ReadonlySet<string>; readonly said: boolean } {
@@ -72,30 +46,27 @@ export function standsFromLeft(deck: DeckModel): boolean {
 }
 
 /** A paragraph from the right: its a:pPr, at the box's right edge where it stood at its left. */
-function paraSplice(t: XmlTokens, el: number, atLeft: boolean): XmlSplice {
-  const pPr = kid(t, el, "pPr", A);
-  const had = pPr === undefined ? newEl(`${tagName(t, el)}Pr`) : readEl(t, pPr);
-  const text = writeEl(withAttr(atLeft ? withAttr(had, "algn", "r", PPR_ATTRS) : had, "rtl", "1", PPR_ATTRS));
-  if (pPr !== undefined) return { ...elementRange(t, pPr), text };
-  const from = t.start[el + 1] ?? 0;
-  return { from, to: from, text };
-}
+const leftward = (t: XmlTokens, el: number, atLeft: boolean): XmlSplice =>
+  paraSplice(t, el, (had) => withAttr(atLeft ? withAttr(had, "algn", "r", PPR_ATTRS) : had, "rtl", "1", PPR_ATTRS));
 
-/** Table piece `p`'s first column at the right; nothing where the file gives it no properties. */
-function tableSplice(t: XmlTokens, p: PieceModel): XmlSplice[] {
-  const at = ["graphic", "graphicData", "tbl", "tblPr"].reduce<number | undefined>(
+/** Table piece `p`'s properties; undefined where the file gives it none. */
+const tableProps = (t: XmlTokens, p: PieceModel): number | undefined =>
+  ["graphic", "graphicData", "tbl", "tblPr"].reduce<number | undefined>(
     (el, name) => (el === undefined ? undefined : kid(t, el, name, A)),
     p.src.token,
   );
-  return at === undefined ? [] : [{ ...elementRange(t, at), text: writeEl(withAttr(readEl(t, at), "rtl", "1", ["rtl"])) }];
-}
 
-/** Whether slide `key` of the deck has a table with the piece id. */
-const hasTable = (deck: DeckModel, key: SlideModel["key"], id: number): boolean => {
-  const inside = (pieces: readonly PieceModel[]): boolean =>
-    pieces.some((p) => (p.table !== null && p.fileId === id) || inside(p.children));
-  return inside(deck.slides.find((s) => s.key === key)?.pieces ?? []);
-};
+/**
+ * Table piece `p`'s first column at the right where a new one's words run left, and one of the deck's (`before`, its
+ * lines then) at the side its new words start from; nothing where it stands so.
+ */
+function tableSplice(t: XmlTokens, p: PieceModel, before: readonly string[] | undefined, now: readonly string[]): XmlSplice[] {
+  const at = tableProps(t, p);
+  if (at === undefined) return [];
+  const right = ["1", "true"].includes(attr(t, at, "rtl") ?? "");
+  const turns = before === undefined ? !right && runsToLeft(now.join(" ")) === true : tableTurns(right, before, now);
+  return turns ? [{ ...elementRange(t, at), text: writeEl(withAttr(readEl(t, at), "rtl", right ? null : "1", ["rtl"])) }] : [];
+}
 
 /** The language of each run whose letters run left, where it names one written in other letters. */
 function languageSplices(t: XmlTokens, el: number): XmlSplice[] {
@@ -121,30 +92,36 @@ export function withDirections(
       : [],
   );
   const left = (b: Body): boolean => b.text.paragraphs.some((p) => runsToLeft(wordsOf(p)) === true);
-  if (!written.some(left)) return same;
   const old = standing(draft.deck);
-  if (old.words.size > 0 && !old.said) return same;
+  if (old.words.size === 0 ? !written.some(left) : !old.said) return same;
+  const before = linesIn(draft.deck);
+  const now = linesIn(next.deck);
+  const language = ownLanguage(next, parts);
   const splices = new Map<PartName, XmlSplice[]>();
   const put = (part: PartName, all: readonly XmlSplice[]): void => {
     if (all.length > 0) splices.set(part, [...(splices.get(part) ?? []), ...all]);
   };
   const tables = new Set<PieceModel>();
-  for (const { slide, at, text, table } of written) {
+  for (const { slide, at, text, table, home } of written) {
     const part = "notes" in at ? slide.notes?.part : slide.part;
     const x = part === undefined ? undefined : partXml(next.doc, part);
     if (part === undefined || x?.ok !== true) continue;
     const t = x.xml.tokens;
-    const inLeft = runsToLeft(table === null ? text.paragraphs.map(wordsOf).join(" ") : tableWords(table)) === true;
-    if (table !== null && inLeft && !tables.has(table) && !hasTable(draft.deck, slide.key, table.fileId)) {
+    const place = `${slide.key} ${home}`;
+    const [was, lines] = [before.get(place), now.get(place) ?? []];
+    const inLeft = runsToLeft((table === null ? text.paragraphs.map(wordsOf) : lines).join(" ")) === true;
+    if (table !== null && !tables.has(table)) {
       tables.add(table);
-      put(part, tableSplice(t, table));
+      put(part, tableSplice(t, table, was, lines));
     }
     text.paragraphs.forEach((p, i) => {
       const words = wordsOf(p);
       const way = runsToLeft(words);
       const { rtl, align } = effectivePara(next.deck, slide, at, i);
+      if (rtl && runsBack(words, lineBefore(was, lines, words), table !== null))
+        put(part, backSplices(t, { deck: next.deck, slide, at, table }, p, align, language));
       if (rtl || !(way ?? (inLeft && words.trim() !== "")) || old.words.has(words)) return;
-      put(part, [paraSplice(t, p.src.token, align === "l"), ...languageSplices(t, p.src.token)]);
+      put(part, [leftward(t, p.src.token, align === "l"), ...languageSplices(t, p.src.token)]);
     });
   }
   if (splices.size === 0) return same;
