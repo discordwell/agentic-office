@@ -83,7 +83,7 @@ const DATE_SYSTEM = new Set([
   "TBILLPRICE",
   "TBILLYIELD",
 ]);
-/** Their first argument, and the second where given, is a date serial. */
+/** Their first argument, and the second where given, is a date serial; TEXT works out its early days (text-round.ts). */
 const SERIAL_ARGS: ReadonlyMap<string, number> = new Map([
   ["DAY", 1],
   ["MONTH", 1],
@@ -93,7 +93,6 @@ const SERIAL_ARGS: ReadonlyMap<string, number> = new Map([
   ["ISOWEEKNUM", 1],
   ["EDATE", 1],
   ["EOMONTH", 1],
-  ["TEXT", 1],
   ["DATEDIF", 2],
   ["DAYS360", 2],
   ["YEARFRAC", 2],
