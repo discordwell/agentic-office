@@ -329,12 +329,13 @@ function appliedReport(f: SaveFacts, r: Extract<SaveResult, { outcome: "applied"
 
 /**
  * The changes not saved with a refused line, by their lines, with the styles.md lines that wait with them; a
- * deletion by its anchors.
+ * deletion by its anchors. The refused line of an insert holds back the lines it goes in with.
  */
 function heldOf(f: SaveFacts, outcomes: readonly ChangeOutcome[]): Held[] {
   return outcomes.flatMap((o): Held[] => {
     const c = f.changes[o.change];
-    if (o.state !== "held" || c === undefined) return [];
+    if (o.state === "applied" || c === undefined) return [];
+    if (o.state === "refused" && c.c !== "inserted") return [];
     if (c.c === "deleted") return [{ deleted: c.anchors }];
     const own = c.c === "inserted" ? c.at : [lineOf(c)];
     return [{ lines: "rows" in c ? [...own, ...(c.rows ?? [])] : own }];

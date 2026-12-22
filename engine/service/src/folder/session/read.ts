@@ -19,6 +19,7 @@ import {
   type TableKeep,
 } from "../docx/diff/index.ts";
 import { HEADER_FOOTER_FILE, NOTES_FILE } from "../docx/parse/file.ts";
+import { pastObjects } from "../docx/diff/object-lines.ts";
 import { linesApart } from "../docx/parse/joined.ts";
 import { folderFile } from "./file.ts";
 import type { DocFolder, DocSave, SessionState } from "./types.ts";
@@ -66,14 +67,14 @@ function broken(f: FolderFile, text: string, noted: FolderNote[]): string {
 }
 
 async function readFolder(st: SessionState, d: DocFolder, apart: boolean): Promise<ReadDoc> {
-  const read = new Map((await st.store.read(d.file)).map((f) => [f.path, f] as const));
+  const stored = new Map((await st.store.read(d.file)).map((f) => [f.path, f] as const));
   const agent = new Map<string, string>();
   const lines = new Map<string, readonly FolderLine[]>();
   const parsed: FolderProblem[] = [];
   const noted: FolderNote[] = [];
   const restore: FolderFile[] = [];
   for (const f of d.base.files) {
-    const now = read.get(f.path);
+    const now = stored.get(f.path);
     const wrote = now?.text ?? f.text;
     const text = apart && f.editable ? broken(f, wrote, noted) : wrote;
     agent.set(f.path, text);
@@ -86,14 +87,16 @@ async function readFolder(st: SessionState, d: DocFolder, apart: boolean): Promi
       f.path === HEADER_FOOTER_FILE && f.editable
         ? typedPages(r.lines, readFolderFile(f, f.text).lines, d.base.pageCount ?? 1)
         : r.lines;
-    lines.set(f.path, paged);
+    const read = f.editable ? pastObjects(d.base, paged) : { lines: paged, past: [] };
+    lines.set(f.path, read.lines);
+    for (const at of read.past) noted.push({ note: "past_object", at });
     if (f.editable) {
       parsed.push(...r.problems);
       noted.push(...r.notes);
     }
   }
   if (restore.length > 0) await st.store.write(d.file, restore);
-  const made = read.get(NOTES_FILE);
+  const made = stored.get(NOTES_FILE);
   const notes = st.switches.notes === "edit" && st.switches.expressible.has("insert_note");
   if (made !== undefined && notes && !lines.has(NOTES_FILE)) {
     const r = readFolderFile(folderFile(NOTES_FILE, "", null), made.text);

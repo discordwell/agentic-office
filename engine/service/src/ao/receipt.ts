@@ -176,6 +176,7 @@ const OWN_LINES = ["by_hand_kept", "own_line_kept", "table_line_kept"] as const;
 /** The folder's notes of what a save did to lines that no line asked for, and no other line of the receipt says. */
 const UNSAID = [
   "line_apart",
+  "past_object",
   "read_only_restored",
   "last_kept",
   "end_kept",

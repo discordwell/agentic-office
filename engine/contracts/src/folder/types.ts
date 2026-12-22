@@ -374,6 +374,8 @@ export type FolderNote =
         | "anchor_braces"
         /** A line that ran into the one before it at a ↳ line, read as a line of its own (parse/joined.ts). */
         | "line_apart"
+        /** A line between a paragraph and the line of an object it holds, read after both (diff/object-lines.ts). */
+        | "past_object"
         | "moved_as_delete_insert"
         | "row_from_line"
         | "read_only_restored"
@@ -544,6 +546,7 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
       "list_tag_read",
       "anchor_braces",
       "line_apart",
+      "past_object",
       "moved_as_delete_insert",
       "row_from_line",
       "read_only_restored",
