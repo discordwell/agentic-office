@@ -9,7 +9,7 @@ import { changedSinceLines } from "@agentic-office/contracts/view";
 import { learnDisplaced } from "./displaced.ts";
 import { displacedText } from "./facts.ts";
 import { withText } from "./file.ts";
-import { anchorOf, wordAnchor } from "./groups.ts";
+import { anchorAt, wordAnchor } from "./groups.ts";
 import { levelFolder } from "./level.ts";
 import { renderDraft, type Rendered } from "./render.ts";
 import { renderedAs } from "./turn.ts";
@@ -20,8 +20,7 @@ const refused = (x: ReadOutput | Refused): x is Refused => "outcome" in x;
 /** The anchor of the line a block shows on: a cell's paragraph by its row's line, which the folder prints. */
 function lineAnchor(r: Rendered, anchor: AnchorId): AnchorId {
   const at = r.base.blocks.get(anchor)?.at;
-  const text = at === undefined ? undefined : r.files.find((f) => f.path === at.file)?.text;
-  return (at === undefined ? null : anchorOf(text?.split("\n")[at.line - 1] ?? "")) ?? anchor;
+  return (at === undefined ? null : anchorAt(r.files, at)) ?? anchor;
 }
 
 /** The notes in the folder's terms: each block by its line's anchor, once. */

@@ -93,11 +93,12 @@ export function remap(
     }),
   );
   const gone = state.anchors.entries.filter((e) => !used.has(e.anchor));
+  const had = new Map(state.anchors.entries.map((e) => [e.anchor, e]));
   const same =
     minted === 0 &&
     gone.length === 0 &&
     entries.every((e) => {
-      const was = state.anchors.entries.find((x) => x.anchor === e.anchor);
+      const was = had.get(e.anchor);
       return was !== undefined && was.scope === e.scope && was.path.join(".") === e.path.join(".");
     });
   if (same) return state.anchors;

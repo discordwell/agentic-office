@@ -4,9 +4,6 @@
 // notation that means it.
 import type { InputIssue, RefusalReason } from "@agentic-office/contracts";
 
-/** The longest text one operation may write, in UTF-16 units. */
-export const MAX_TEXT = 20_000;
-
 const ANCHOR = /\{[0-9a-hjkmnp-tv-z]{6}\}/u;
 const XML = /<\/?[A-Za-z_][\w.-]*(?::[\w.-]+)?(?:\s[^<>]*)?\/?>/u;
 /** The notation's own mark tags (contracts/src/marks TAGS), which a read prints and a write reads as marks. */
@@ -52,7 +49,5 @@ export function markupIn(
     };
     return { code: "invalid_input", issues: [issue] };
   }
-  if (text.length > MAX_TEXT)
-    return { code: "limit_exceeded", limit: "text_length", max: MAX_TEXT, got: text.length };
   return null;
 }

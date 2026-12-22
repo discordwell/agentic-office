@@ -8,7 +8,7 @@ import type {
   FormatWhat,
 } from "@agentic-office/contracts";
 import type { AnchorId, DocOp, FormatOp, ToolActor } from "@agentic-office/types";
-import { byAnchor, formattedBlocks, shownStories } from "../../core/checks/index.ts";
+import { byAnchor, formattedBlocks, shownStories, type Shown } from "../../core/checks/index.ts";
 import { formatFactsOf } from "../../core/ops/index.ts";
 
 const NONE: FormatFacts = { style: "", list: null, runs: [] };
@@ -28,9 +28,9 @@ function unit(
   spans: readonly { from: number; to: number }[],
   before: DocState,
   after: DocState,
+  shown: Shown | undefined,
   actor: ToolActor,
 ): ChangedUnit {
-  const shown = byAnchor(shownStories(after) ?? []).get(anchor);
   const spacing = what.includes("paragraph");
   return {
     change: "format",
@@ -44,6 +44,10 @@ function unit(
   };
 }
 
+/** The draft's blocks by anchor, read once for all the units of a write: a long table's look is one for each cell. */
+const shownAfter = (after: DocState, units: number): ReadonlyMap<AnchorId, Shown> =>
+  units === 0 ? new Map() : byAnchor(shownStories(after) ?? []);
+
 /** A batch's format writes, one unit per block, in the order the batch first names each. */
 export function formatUnits(
   formatted: readonly FormatEffect[],
@@ -53,6 +57,7 @@ export function formatUnits(
 ): ChangedUnit[] {
   const byBlock = new Map<AnchorId, FormatEffect[]>();
   for (const f of formatted) byBlock.set(f.anchor, [...(byBlock.get(f.anchor) ?? []), f]);
+  const shown = shownAfter(after, byBlock.size);
   return [...byBlock].map(([anchor, fs]) =>
     unit(
       anchor,
@@ -60,6 +65,7 @@ export function formatUnits(
       fs.flatMap((f) => (f.span === undefined ? [] : [f.span])),
       before,
       after,
+      shown.get(anchor),
       actor,
     ),
   );
@@ -75,7 +81,9 @@ export function netFormatUnits(
   actor: ToolActor,
   engine: ReadonlySet<AnchorId>,
 ): ChangedUnit[] {
-  return (formattedBlocks(base, draft, engine) ?? []).map((anchor) => {
+  const blocks = formattedBlocks(base, draft, engine) ?? [];
+  const shown = shownAfter(draft, blocks.length);
+  return blocks.map((anchor) => {
     const whole = [{ from: 0, to: Number.MAX_SAFE_INTEGER }];
     const was = formatFactsOf(base, anchor, whole, true);
     const now = formatFactsOf(draft, anchor, whole, true);
@@ -88,6 +96,6 @@ export function netFormatUnits(
     const spaced = JSON.stringify(was?.paragraph) !== JSON.stringify(now?.paragraph);
     if (what.length === 0 && spaced) what.push("paragraph");
     if (what.length === 0) what.push("run");
-    return unit(anchor, what, what.includes("run") ? whole : [], base, draft, actor);
+    return unit(anchor, what, what.includes("run") ? whole : [], base, draft, shown.get(anchor), actor);
   });
 }

@@ -153,7 +153,9 @@ export function inheritAnchors(
   const scopes = new Map<StoryScope, AnchorEntry[]>();
   for (const e of parent.entries) {
     const scope = follow(e.scope, parts);
-    scopes.set(scope, [...(scopes.get(scope) ?? []), { ...e, scope }]);
+    const of = scopes.get(scope) ?? [];
+    of.push({ ...e, scope });
+    scopes.set(scope, of);
   }
   if (!scopes.has("body")) scopes.set("body", []);
   const trees = new Map<StoryScope, StoryTree>([...scopes].map(([s, es]) => [s, treeOf(es)]));

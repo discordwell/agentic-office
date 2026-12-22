@@ -85,7 +85,6 @@ export type NoChangeWhy =
 export type LimitKind =
   | "ops_per_call"
   | "ops_per_turn"
-  | "text_length"
   | "regex_time"
   | "cells_per_call"
   | "sheet_size";
@@ -203,7 +202,6 @@ export const NoChangeWhySchema: Schema<NoChangeWhy> = z.enum([
 export const LimitKindSchema: Schema<LimitKind> = z.enum([
   "ops_per_call",
   "ops_per_turn",
-  "text_length",
   "regex_time",
   "cells_per_call",
   "sheet_size",

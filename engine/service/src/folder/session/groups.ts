@@ -1,6 +1,7 @@
 // A body file's lines grouped by the block they show: a block's own line with its `more` lines, and the ↳ lines that
 // hang on it. Levelling and the rewrite after a save ("A save applied") work on these raw texts, since a person's
 // version and the agent's edits are compared line for line, not parsed twice.
+import type { FolderFile } from "@agentic-office/contracts/folder";
 import type { AnchorId, AnyTarget } from "@agentic-office/types";
 
 export interface Group {
@@ -24,6 +25,21 @@ export const wordAnchor = (t: AnyTarget): AnchorId => t as AnchorId;
 export function anchorOf(line: string): AnchorId | null {
   const m = ANCHORED.exec(line);
   return m === null || m[2] === "+" ? null : ((m[1] ?? null) as AnchorId | null);
+}
+
+/** Each file's lines, cut once: a long table's cells each ask for the line they show on. */
+const LINES = new WeakMap<FolderFile, readonly string[]>();
+
+/** The anchor the line at `at` starts with, in these files. */
+export function anchorAt(
+  files: readonly FolderFile[],
+  at: { readonly file: string; readonly line: number },
+): AnchorId | null {
+  const file = files.find((f) => f.path === at.file);
+  if (file === undefined) return null;
+  const lines = LINES.get(file) ?? file.text.split("\n");
+  LINES.set(file, lines);
+  return anchorOf(lines[at.line - 1] ?? "");
 }
 
 export function groupsOf(text: string): Group[] {

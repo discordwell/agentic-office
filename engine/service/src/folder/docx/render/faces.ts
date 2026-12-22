@@ -195,7 +195,9 @@ export function facesOf(
   for (const b of blocks)
     if ("text" in b && b.inCell !== null) {
       const t = b.inCell.table;
-      cells.set(t, [...(cells.get(t) ?? []), b.inline]);
+      const of = cells.get(t);
+      if (of === undefined) cells.set(t, [b.inline]);
+      else of.push(b.inline);
       const mark = empty.get(b.anchor);
       if (mark !== undefined) marks.set(t, [...(marks.get(t) ?? []), mark]);
       if (!first.has(t)) first.set(t, styles.get(b.anchor) ?? {});

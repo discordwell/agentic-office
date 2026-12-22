@@ -181,19 +181,20 @@ const already = (index: number): RefusalReason => ({
 
 const blockText = (t: Target): string => (t.block.body.k === "text" ? t.block.body.text : "");
 
-/** The innermost table whose cells hold paragraph `at`, or null outside every table. */
-function tableHolding(blocks: readonly WBlock[], at: number): WTable | null {
-  for (const b of blocks) {
-    const inner = b.k === "sdt" ? tableHolding(b.blocks, at) : null;
-    if (inner !== null) return inner;
-    if (b.k !== "tbl") continue;
-    for (const cell of b.rows.flatMap((r) => r.cells)) {
-      if (cell.blocks.some((x) => x.k === "p" && x.at === at)) return b;
-      const nested = tableHolding(cell.blocks, at);
-      if (nested !== null) return nested;
-    }
-  }
-  return null;
+/** What starts last of those at or before `at`: the one that holds it, where one does. */
+const lastBy = <T extends { readonly at: number }>(all: readonly T[], at: number): T | undefined =>
+  all.findLast((x) => x.at <= at);
+
+/** The innermost table whose cells hold paragraph `at`, `holder` where these blocks do, or null outside every table. */
+function tableHolding(
+  blocks: readonly WBlock[],
+  at: number,
+  holder: WTable | null = null,
+): WTable | null {
+  const b = lastBy(blocks, at);
+  if (b?.k === "sdt") return tableHolding(b.blocks, at, holder);
+  if (b?.k !== "tbl") return b?.at === at ? holder : null;
+  return tableHolding(lastBy(lastBy(b.rows, at)?.cells ?? [], at)?.blocks ?? [], at, b);
 }
 
 /** The plan of a paragraph format on block `t`, its own properties or its style's. */

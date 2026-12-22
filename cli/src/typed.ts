@@ -27,7 +27,10 @@ import { readUndos, writeHost, type HostRecord, type Paths } from "@agentic-offi
 const CLOCK: Clock = { now: () => new Date() };
 const ENTROPY: Entropy = { bytes: (n) => new Uint8Array(randomBytes(n)) };
 
-/** The control switches and the built closing. A workbook, a deck and a PDF are written directly. */
+/**
+ * The control switches and the built closing. A workbook, a deck and a PDF are written directly, and a save takes any
+ * number of operations: every cell of a long deck's tables may change in one.
+ */
 const POLICY: DocPolicy = {
   modeOf: () => "direct",
   protectedParts: () => [],
@@ -38,7 +41,7 @@ const POLICY: DocPolicy = {
   deckArm: () => CONTROL_DECK_ARM,
   pdfView: () => CONTROL_PDF_VIEW,
   pdfArm: () => CONTROL_PDF_ARM,
-  maxOpsPerTurn: 1000,
+  maxOpsPerTurn: Number.MAX_SAFE_INTEGER,
   closing: "built",
 };
 

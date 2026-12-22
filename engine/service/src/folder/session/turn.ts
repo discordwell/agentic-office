@@ -5,31 +5,21 @@ import type { Applied } from "@agentic-office/contracts";
 import type {
   FolderBase,
   FolderChange,
-  FolderFile,
   FolderLine,
   FolderNote,
 } from "@agentic-office/contracts/folder";
 import type { AnchorId, OpId } from "@agentic-office/types";
 import { STYLES_FILE } from "../docx/diff/index.ts";
-import { anchorOf } from "./groups.ts";
+import { anchorAt } from "./groups.ts";
 import type { Rendered } from "./render.ts";
 import type { DocFolder } from "./types.ts";
-
-/** The anchor the line at `at` starts with, in these files. */
-function ownerAt(
-  files: readonly FolderFile[],
-  at: { file: string; line: number },
-): AnchorId | null {
-  const text = files.find((f) => f.path === at.file)?.text;
-  return text === undefined ? null : anchorOf(text.split("\n")[at.line - 1] ?? "");
-}
 
 /** A rendering becomes the folder's base, and each of its blocks is held by the line it shows on. */
 export function renderedAs(d: DocFolder, r: Rendered): void {
   d.base = r.base;
   d.header = r.header;
   for (const [a, b] of r.base.blocks) {
-    const owner = ownerAt(r.files, b.at);
+    const owner = anchorAt(r.files, b.at);
     if (owner === null) continue;
     // A table this turn inserted is claimed by its first row's line, which the agent wrote.
     d.heldBy.set(a, d.tables.get(a) ?? owner);
@@ -82,7 +72,7 @@ export function mintedLines(
         if (m === undefined || m.block.kind === "table") return false;
         const b = m.block;
         const gap = table && "text" in b && b.inCell === null && b.text === "";
-        return !gap && ownerAt(r.files, m.at) === a;
+        return !gap && anchorAt(r.files, m.at) === a;
       });
     }),
   );

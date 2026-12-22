@@ -98,7 +98,8 @@ const SWITCHES: FolderSwitches = {
 
 /**
  * Edits tracked or direct as `mode` says; no part is protected; the folder's texts are words (literalText). `lists` and
- * `table`: those of the file the document was made like.
+ * `table`: those of the file the document was made like. A save takes any number of operations: one line of a long
+ * table is one for each of its cells, and has no parts to save apart.
  */
 const policyOf = (
   mode: ChangeMode,
@@ -114,7 +115,7 @@ const policyOf = (
   deckArm: () => CONTROL_DECK_ARM,
   pdfView: () => CONTROL_PDF_VIEW,
   pdfArm: () => CONTROL_PDF_ARM,
-  maxOpsPerTurn: 1000,
+  maxOpsPerTurn: Number.MAX_SAFE_INTEGER,
   closing: "built",
   literalText: true,
   dropBlocks: true,

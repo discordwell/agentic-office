@@ -7,13 +7,12 @@
 // its format operations in line order, then its links and other constructs, then the document's language, then its
 // comment writes, then its reviews together, then its comments on words a reject brings back (restored.ts), then a
 // section's own header or footer; a saved line put back is its own
-// batch first, since apply routes a batch by its first operation. At most MAX_OPS operations go in one batch.
+// batch first, since apply routes a batch by its first operation. At most DOC_MAX_OPS operations go in one batch.
 // Batch k's base is the folder's draft plus k, the draft the batches before it leave: on the folder's draft itself, a
 // later batch that touches a block an earlier one changed is refused stale_target by your_op.
-import type { OpBatch } from "@agentic-office/contracts";
+import { DOC_MAX_OPS, type OpBatch } from "@agentic-office/contracts";
 import type { DocOp, DraftRev } from "@agentic-office/types";
 import { PARAGRAPH_BREAK } from "@agentic-office/contracts/marks";
-import { MAX_OPS } from "../../../core/ops/plan.ts";
 import { HEADING_TAG } from "../diff/block.ts";
 import { isPending } from "./pending.ts";
 
@@ -152,7 +151,7 @@ const NEW_LINE = /^@\d+\.\d+$/u;
 
 /**
  * One batch alone for each of these: apply reads a revert as the batch's only operation. Reviews share batches of
- * MAX_OPS, which the core decides in one pass each, since a review alone in each batch is slow on a long document.
+ * DOC_MAX_OPS, which the core decides in one pass each, since a review alone in each batch is slow on a long document.
  */
 const ALONE: ReadonlySet<Cut> = new Set(["revert", "make", "columns"]);
 
@@ -204,9 +203,9 @@ export function cutBatches(
   let flat = 0;
   for (const cut of CUTS) {
     const mine = ops.flatMap((op, i) => (cutAt(op, i) === cut ? [i] : []));
-    // No batch past MAX_OPS: the session journals each batch, and OpBatch holds at most that many, so a larger batch
+    // No batch past DOC_MAX_OPS: the session journals each batch, and OpBatch holds at most that many, so a larger batch
     // would leave a state ao cannot read again. A decision an earlier batch took is done (trial.ts).
-    const size = ALONE.has(cut) ? 1 : MAX_OPS;
+    const size = ALONE.has(cut) ? 1 : DOC_MAX_OPS;
     for (let from = 0; from < mine.length; from += size) {
       const chunk = mine.slice(from, from + size);
       batches.push({

@@ -152,7 +152,7 @@ export function bodyUnits(blocks: readonly ProjectedBlock[], ctx: LineContext): 
   for (const b of body) {
     const line = inRow.get(b.anchor);
     if (line !== undefined) {
-      const holder = table?.placed.find((p) => p.anchor === line);
+      const holder = table?.placed.findLast((p) => p.anchor === line);
       table?.placed.push({ anchor: b.anchor, offset: holder?.offset ?? 0, block: b, cells: null });
       continue;
     }

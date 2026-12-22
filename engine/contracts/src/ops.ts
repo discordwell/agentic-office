@@ -76,7 +76,7 @@ export interface ReviewDecision {
 export interface OpBatch {
   /** The draft the model read. */
   readonly base: DraftRev;
-  /** 1 to 100. All or none. */
+  /** 1 to DOC_MAX_OPS. All or none. */
   readonly ops: readonly DocOp[];
   /** One line for the reviewer. Not evidence. */
   readonly note?: string;
@@ -509,9 +509,14 @@ export const DOC_OP_KINDS: readonly [DocOp["op"], ...DocOp["op"][]] = [
   "set_section",
   "update_toc",
 ];
+/**
+ * The most operations one batch holds. A save cuts what the folder asks into as many batches as it needs, and reads the
+ * document again after each, so a long table's look goes in few.
+ */
+export const DOC_MAX_OPS = 2000;
 export const OpBatchSchema: Schema<OpBatch> = z.strictObject({
   base: DraftRevSchema,
-  ops: z.array(DocOpSchema).min(1).max(100),
+  ops: z.array(DocOpSchema).min(1).max(DOC_MAX_OPS),
   note: opt(z.string()),
 });
 export const ProposalEntrySchema: Schema<ProposalEntry> = z.strictObject({

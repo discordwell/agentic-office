@@ -244,8 +244,12 @@ export function verifyEffect(
   const want = expectations(b, effect, was);
   const got = blocksOf(a);
   const byText = new Map<string, AnchorId[]>();
-  for (const [anchor, w] of want)
-    if (w.k !== "deleted") byText.set(w.text, [...(byText.get(w.text) ?? []), anchor]);
+  for (const [anchor, w] of want) {
+    if (w.k === "deleted") continue;
+    const of = byText.get(w.text);
+    if (of === undefined) byText.set(w.text, [anchor]);
+    else of.push(anchor);
+  }
   const out: EffectDiff[] = [];
   for (const [anchor, w] of want) {
     const d = judge(anchor, w, got.get(anchor), byText, (x) => now(textOf(x)), a.view.wdoc.sheet);

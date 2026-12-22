@@ -305,7 +305,7 @@ const inEffect = (reason: RefusalReason, ops: readonly DocOp[]): boolean =>
 
 /**
  * A decision an earlier batch of the trial took with its own (a change's other half): the review that names it is
- * done, as a line already as asked is. Reviews go in batches of MAX_OPS (cut.ts), so the two can part.
+ * done, as a line already as asked is. Reviews go in batches of DOC_MAX_OPS (cut.ts), so the two can part.
  */
 const takenBefore = (reason: RefusalReason, results: readonly (Applied | Refused)[]): boolean =>
   reason.code === "revision_not_found" &&

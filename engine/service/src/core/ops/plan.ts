@@ -1,7 +1,7 @@
 // A batch resolved against one draft: every operation planned or the first refusal, then the batch's own rules.
 // Operations are resolved against the draft the batch applies to, not one after another, so each names what the
 // model read; two that touch one span, or a block one deletes and another edits, are refused with batch_overlap.
-import { opIssues, type ApplyContext, type RefusalReason } from "@agentic-office/contracts";
+import { DOC_MAX_OPS, opIssues, type ApplyContext, type RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, DocOp, OpId } from "@agentic-office/types";
 import { resolveComment, type CommentPlan } from "../comments/resolve.ts";
 import { resolveContents, type ContentsPlan } from "./contents.ts";
@@ -40,9 +40,6 @@ export interface Numbered {
 export type Planned =
   | { readonly ok: true; readonly plans: readonly Plan[] }
   | { readonly ok: false; readonly reason: RefusalReason; readonly index: number | null };
-
-/** The most operations one call may send (OpBatch). */
-export const MAX_OPS = 100;
 
 function overlapping(a: Region, b: Region): boolean {
   if (a.from === a.to && b.from === b.to) return a.from === b.from;
@@ -283,10 +280,10 @@ function resolveWrite(
 export function planBatch(c: Context, ops: readonly Numbered[], ctx: ApplyContext): Planned {
   if (ops.length === 0)
     return { ok: false, reason: { code: "no_change", index: 0, why: "empty_batch" }, index: null };
-  if (ops.length > MAX_OPS)
+  if (ops.length > DOC_MAX_OPS)
     return {
       ok: false,
-      reason: { code: "limit_exceeded", limit: "ops_per_call", max: MAX_OPS, got: ops.length },
+      reason: { code: "limit_exceeded", limit: "ops_per_call", max: DOC_MAX_OPS, got: ops.length },
       index: null,
     };
   const both = mixed(ops);
