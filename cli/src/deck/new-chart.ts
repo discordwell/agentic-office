@@ -1,6 +1,6 @@
 // A new chart written as lines with no anchor: its add (deck.chart add) with its kind, title, data, number format,
-// stacking and alt text, then, once the add has made it, its text sizes, its series' colours and its value axis as the
-// chart's look op (new-piece.ts), whether it is a piece of its own line or a new slide's placeholder. What no save
+// stacking and alt text, then, once the add has made it, its text sizes, its series' colours, its value axis and its
+// legend as the chart's look op (new-piece.ts), whether it is a piece of its own line or a new slide's placeholder. What no save
 // writes of a new chart is named with why.
 import { formatsOf, plainOf, type ChartNode, type PieceNode } from "@agentic-office/service/ao/deck";
 import { formatKind } from "@agentic-office/service/core/sml";
@@ -66,27 +66,22 @@ export function chartUnsent(file: string, p: PieceNode, problems: Problem[]): vo
     named(a.line, "a new chart is made with no axis titles, and a save adds none to a chart");
   for (const l of c?.labels ?? [])
     named(l.line, "a new chart's data labels show its values; a save gives a label no words");
-  if (c?.legend != null)
-    named(
-      c.legend.line,
-      "a save sets no chart's legend: a new chart's legend is its look's, which its line shows after the save",
-    );
 }
 
 /**
- * A new chart's text sizes, series' colours and value axis, set once its add has made it in the deck's look, which
- * names none of them; none where no line does.
+ * A new chart's text sizes, series' colours, value axis and legend, set once its add has made it in the deck's look,
+ * which names none of them; none where no line does. `label`: its line's, which names its kind.
  */
-export function chartLook(at: NewPieceAt, chart: ChartNode, problems: Problem[]): Change[] {
+export function chartLook(at: NewPieceAt, label: string, chart: ChartNode, problems: Problem[]): Change[] {
   const series = chart.series.map((s) => ({ ...s, colour: null }));
-  const made = { ...chart, series, sizes: null, valueAxis: null };
+  const made = { ...chart, series, sizes: null, valueAxis: null, legend: null };
   const ctx = {
     file: at.file,
     slide: at.slide,
     chart: pieceToken(at.key),
     expect: nameToken(at.key),
   };
-  return chartLookChanges(ctx, made, chart, problems).map((c) => ({ ...c, after: at.key }));
+  return chartLookChanges(ctx, made, chart, problems, { pie: /\bpie\b/u.test(label) }).map((c) => ({ ...c, after: at.key }));
 }
 
 /** A new chart's add, at its box or in the slide's empty content placeholder, then its look. */
@@ -118,6 +113,6 @@ export function newChart(
     c.after,
   );
   const piece = { ...c, line: p.line, key };
-  const look = p.chart === null ? [] : chartLook(piece, p.chart, problems);
+  const look = p.chart === null ? [] : chartLook(piece, p.label, p.chart, problems);
   return [{ ...add, makes: key }, ...look];
 }

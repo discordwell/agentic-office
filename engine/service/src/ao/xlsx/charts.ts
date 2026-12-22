@@ -10,6 +10,7 @@ import {
   type ChartStack,
   type ChartTickLabels,
 } from "@agentic-office/types";
+import { LEGEND_WORDS } from "../../core/charts/index.ts";
 import type { ChartModel, WorkbookModel } from "../../core/sml/index.ts";
 
 export interface ChartSeries {
@@ -60,14 +61,7 @@ export const CHARTS_HEAD: readonly string[] = [
   "# its parts, and its title gives the basis.",
 ];
 
-/** Excel's words for a legend's place and an axis's label position, by the values the file holds. */
-const LEGEND_WORDS: Readonly<Record<ChartLegendAt, string>> = {
-  r: "right",
-  t: "top",
-  l: "left",
-  b: "bottom",
-  tr: "top right",
-};
+/** Excel's words for an axis's label position, by the values the file holds. */
 const LABEL_WORDS: Readonly<Record<ChartTickLabels, string>> = {
   nextTo: "next to axis",
   low: "low",

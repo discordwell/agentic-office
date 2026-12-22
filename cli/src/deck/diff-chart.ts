@@ -175,17 +175,12 @@ function words(
   unwritable(c, base, now, problems);
 }
 
-/** A new axis title line or a changed legend line: no save makes either, so each is named. */
+/** A new axis title line: no save makes one, so each is named. */
 function unwritable(c: ChartCtx, base: ChartNode, now: ChartNode, problems: Problem[]): void {
   for (const a of now.axes.filter((x) => !base.axes.some((b) => b.axis === x.axis)))
     problems.push({
       at: { file: c.file, line: a.line },
       why: `{${c.chart}} has no ${a.axis} axis title to change, and a save adds none to a chart`,
-    });
-  if ((base.legend?.text ?? null) !== (now.legend?.text ?? null))
-    problems.push({
-      at: { file: c.file, line: now.legend?.line ?? null },
-      why: `a save does not move or remove a chart's legend: {${c.chart}}'s stays as its line was`,
     });
 }
 

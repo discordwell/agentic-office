@@ -29,6 +29,7 @@ export {
   wordsAt,
   type PieceHead,
 } from "./parse-line.ts";
+export { LEGEND_WORDS, legendWords } from "../../core/charts/index.ts";
 export { parseSlide, startsBlock } from "./parse.ts";
 export {
   cellText,

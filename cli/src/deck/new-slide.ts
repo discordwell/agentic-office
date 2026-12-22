@@ -282,11 +282,11 @@ interface Filled {
   readonly changes: readonly Change[];
 }
 
-/** The look of a placeholder's chart: its text sizes, its series' colours and its value axis. */
+/** The look of a placeholder's chart: its text sizes, its series' colours, its value axis and its legend. */
 function lookOf(file: string, slide: string, p: PieceNode, problems: Problem[]): Filled {
   const key = pieceKey(file, p.line);
   const at = { file, line: p.line, slide, key };
-  const changes = p.chart === null ? [] : chartLook(at, p.chart, problems);
+  const changes = p.chart === null ? [] : chartLook(at, p.text ?? p.paras[0]?.text ?? "", p.chart, problems);
   return { fills: changes.length === 0 ? [] : [{ name: p.label, key }], changes };
 }
 

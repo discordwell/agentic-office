@@ -14,6 +14,7 @@ import {
   chartSource,
   chartTextItems,
   idxOf,
+  legendWords,
   LINE_PLOTS,
   openEmbedded,
   paletteOf,
@@ -30,14 +31,6 @@ import { generalText, renderNumber } from "../sml/index.ts";
 import type { PieceModel, SlideModel } from "../pml/index.ts";
 import type { LookFlag } from "./look.ts";
 import type { DeckState } from "./state.ts";
-
-const LEGEND: Readonly<Record<string, string>> = {
-  b: "bottom",
-  t: "top",
-  l: "left",
-  r: "right",
-  tr: "top right",
-};
 
 /** A point as the chart's number format draws it; "" for an empty point. */
 export function pointText(
@@ -110,7 +103,7 @@ export function chartView(doc: OpenDocument, p: PieceModel): ChartView | null {
     axes: read.axes
       .filter((a) => !a.deleted)
       .map((a) => ({ axis: a.kind, title: a.title?.text ?? null })),
-    legend: read.legend === null ? null : (LEGEND[read.legend] ?? read.legend),
+    legend: read.legend === null ? null : legendWords(read.legend),
     categories: categories === null ? [] : shownPoints(categories, read.date1904),
     categoryCount: categories?.count ?? 0,
     series: read.series.slice(0, CHART_SERIES).map((s) => ({

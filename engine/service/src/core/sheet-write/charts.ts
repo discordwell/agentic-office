@@ -17,6 +17,7 @@ import type {
 import {
   catXml,
   labelFormatSplices,
+  legendSplices,
   nameXml,
   newChartXml,
   seriesXml,
@@ -278,38 +279,6 @@ function setTitle(
     });
 }
 
-/**
- * The chart's legend at `at`, or taken off for null, as Excel's Legend choice does: an old legend keeps its entries,
- * overlay and text, and a new one goes after the plot area (ECMA-376 Part 1).
- */
-function setLegend(
-  plan: PartPlan,
-  part: PartName,
-  t: XmlTokens,
-  c: number,
-  at: ChartLegendAt | null,
-): void {
-  const p = prefixOf(t, t.root);
-  const old = childNamed(t, c, "legend");
-  if (at === null) {
-    if (old !== undefined) plan.splice(part, removal(t, old));
-    return;
-  }
-  const pos = `<${p}legendPos val="${at}"/>`;
-  const whole = `<${p}legend>${pos}<${p}overlay val="0"/></${p}legend>`;
-  const was = old === undefined ? undefined : childNamed(t, old, "legendPos");
-  if (was !== undefined) plan.splice(part, { ...elementRange(t, was), text: pos });
-  else if (old !== undefined && t.pair[old] !== old) {
-    const from = t.start[old + 1] ?? 0;
-    plan.splice(part, { from, to: from, text: pos });
-  } else if (old !== undefined) plan.splice(part, { ...elementRange(t, old), text: whole });
-  else {
-    const area = childNamed(t, c, "plotArea");
-    const from = area === undefined ? (t.start[c + 1] ?? 0) : elementRange(t, area).to;
-    plan.splice(part, { from, to: from, text: whole });
-  }
-}
-
 /** The plot's series as `e` says: each rewritten, series past the old count added, fewer cut. */
 function setSeries(
   plan: PartPlan,
@@ -365,7 +334,7 @@ export function editChart(
     for (const s of labelFormatSplices(t, [plot, ...stays], e.numberFormat))
       plan.splice(chart.part, s);
   }
-  if (e.legend !== undefined) setLegend(plan, chart.part, t, c, e.legend);
+  if (e.legend !== undefined) for (const s of legendSplices(t, e.legend)) plan.splice(chart.part, s);
   if (e.stack !== undefined)
     for (const s of stackSplices(t, plot, e.stack)) plan.splice(chart.part, s);
 }

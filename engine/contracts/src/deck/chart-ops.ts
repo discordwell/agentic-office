@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
 import type { ChartFill, DeckChartOp } from "@agentic-office/types";
 import { AnchorIdSchema, opt } from "../schemas.ts";
-import { CHART_SIZE_PARTS } from "../tools/deck-chart-inputs.ts";
+import { CHART_LEGENDS, CHART_SIZE_PARTS } from "../tools/deck-chart-inputs.ts";
 import { BoxSchema } from "./model-values.ts";
 
 type ChartData = Extract<DeckChartOp, { op: "chart_data" }>;
@@ -55,4 +55,5 @@ export const ChartLookSchema: Schema<ChartLook> = z.strictObject({
   colours: z.array(z.strictObject({ series: z.string(), colour: z.string() })),
   axis: opt(z.strictObject({ min: z.nullable(z.number()), max: z.nullable(z.number()) })),
   stack: opt(z.nullable(z.enum(["stacked", "percent"]))),
+  legend: opt(z.nullable(z.enum(CHART_LEGENDS))),
 });

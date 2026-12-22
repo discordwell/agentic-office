@@ -1,5 +1,5 @@
 // deck.chart's input as deck ops: an op with `chart` changes that chart's data, or with `sizes`, `seriesColours`,
-// `valueAxis` and `stack` its look; one with `add` makes a new chart on `slide`, in its empty placeholder `into` or at
+// `valueAxis`, `stack` and `legend` its look; one with `add` makes a new chart on `slide`, in its empty placeholder `into` or at
 // `x` `y` `w` `h` in inches, its bars stacked where `stack` says. A category sent as a number is its text.
 import type { DeckChartInput } from "@agentic-office/contracts";
 import type { Box, DeckChartOp } from "@agentic-office/types";
@@ -26,6 +26,8 @@ function addOp(k: ParseKit, o: Item, i: number, kind: NonNullable<Item["add"]>):
     throw issue(`ops[${i}].colours`, "colours with add", "a new chart takes the deck's colours");
   if (o.valueAxis !== undefined)
     throw issue(`ops[${i}].valueAxis`, "valueAxis with add", "valueAxis on the chart once made");
+  if (o.legend !== undefined)
+    throw issue(`ops[${i}].legend`, "legend with add", "legend on the chart once made");
   if (box !== null && o.into !== undefined)
     throw issue(`ops[${i}].into`, "both into and a place", "into, or x, y, w and h");
   return {
@@ -63,8 +65,8 @@ function axisOf(o: Item, i: number): { min: number | null; max: number | null } 
   return { min: a.min, max: a.max };
 }
 
-/** A chart's look: its texts' sizes, its series' colours, its value axis's ends and its stacking, never beside its
- * data. */
+/** A chart's look: its texts' sizes, its series' colours, its value axis's ends, its stacking and its legend, never
+ * beside its data. */
 function lookOp(k: ParseKit, o: Item, i: number, chart: string): DeckChartOp {
   const stray = (
     ["slide", "into", "x", "y", "w", "h", "title", "alt", "categories", "series", "remove"] as const
@@ -73,7 +75,7 @@ function lookOp(k: ParseKit, o: Item, i: number, chart: string): DeckChartOp {
     throw issue(
       `ops[${i}].${stray ?? (o.colours === undefined ? "numberFormat" : "colours")}`,
       "a chart's data beside its look",
-      "sizes, seriesColours, valueAxis and stack in an op of their own",
+      "sizes, seriesColours, valueAxis, stack and legend in an op of their own",
     );
   const axis = axisOf(o, i);
   const sizes = o.sizes ?? [];
@@ -101,6 +103,7 @@ function lookOp(k: ParseKit, o: Item, i: number, chart: string): DeckChartOp {
     colours,
     ...(axis === undefined ? {} : { axis }),
     ...(o.stack === undefined ? {} : { stack: o.stack }),
+    ...(o.legend === undefined ? {} : { legend: o.legend }),
   };
 }
 
@@ -142,7 +145,7 @@ export function chartOps(k: ParseKit, input: DeckChartInput): DeckChartOp[] {
         '{"chart":…} or {"add":"column",…}',
       );
     if (o.add !== undefined) return addOp(k, o, i, o.add);
-    const look = [o.sizes, o.seriesColours, o.valueAxis, o.stack].some((v) => v !== undefined);
+    const look = [o.sizes, o.seriesColours, o.valueAxis, o.stack, o.legend].some((v) => v !== undefined);
     return look ? lookOp(k, o, i, o.chart ?? "") : dataOp(k, o, i, o.chart ?? "");
   });
 }

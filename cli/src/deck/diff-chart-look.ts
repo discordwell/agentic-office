@@ -1,18 +1,21 @@
 // A chart's look on its lines: its `text size:` line, each of its texts' size in points by part (title, an axis, an
 // axis title, data labels, legend), a size with no part every text's not named beside it, and a series line's `· colour X`, a theme colour such as accent1 or six hex
 // digits, its `value axis:` line, its start and end, each a number or auto, and its `stacked` or `100% stacked` line,
-// none for side by side. A changed size, colour, end or stack goes as deck.chart's look op, which PowerPoint's own font
-// size, series fill, axis bounds and chart type write. A new slide size leaves a chart's text at its size: only this
+// none for side by side, and its `legend:` line, the side it stands at, none with no such line. A changed size, colour,
+// end, stack or side goes as deck.chart's look op, which PowerPoint's own font size, series fill, axis bounds, chart type
+// and legend options write. A new slide size leaves a chart's text at its size: only this
 // line sets it.
 import {
   axisRangeOf,
+  LEGEND_WORDS,
+  legendWords,
   nbsp,
   STACK_LINES,
   type ChartNode,
   type SeriesNode,
 } from "@agentic-office/service/ao/deck";
 import { CHART_SIZE_PARTS } from "@agentic-office/contracts/deck";
-import { change, q, type At, type Change, type Problem } from "./change.ts";
+import { change, q, type Change, type Problem } from "./change.ts";
 import { colourOf } from "./diff-colours.ts";
 
 interface ChartCtx {
@@ -31,7 +34,7 @@ const NEW_TEXTS = "title, category axis, value axis, data labels or legend";
 /** A `text size:` line's sizes by part, or the first part that is no size. */
 export function sizesOf(text: string): Map<string, number> | { readonly bad: string } {
   const out = new Map<string, number>();
-  for (const part of text.split("·").map((x) => x.trim())) {
+  for (const part of text.split(/[·,]/u).map((x) => x.trim())) {
     if (part === "") continue;
     const m = PART.exec(part);
     if (m === null) return { bad: part };
@@ -72,9 +75,8 @@ function sizeAsks(
           ? `a chart has no text named ${none}: name its ${NEW_TEXTS}, or give one size for every text, as \`16 pt\``
           : `{${c.chart}} draws no ${none}: its texts are ${parts.filter((p) => p !== ALL).join(", ")}`,
     });
-    return [];
   }
-  const asks = [...is].map(([part, pt]) => ({ part, pt }));
+  const asks = [...is].filter(([part]) => !unknown.includes(part)).map(([part, pt]) => ({ part, pt }));
   if (had === null) return asks;
   const all = is.get(ALL);
   return [...had].flatMap(([part, pt]) => {
@@ -128,43 +130,75 @@ function axisAsk(
 }
 
 /**
- * The chart's look op for lines that changed its sizes, its series' colours, its value axis or its stacking; none
- * where none did.
+ * The side its legend's line names, as c:legendPos holds it, null for `none` or a line deleted; undefined where the line asks nothing new, or is
+ * no side, which is named. A line where the base has none, as under a new chart, always asks.
+ */
+function legendAsk(c: ChartCtx, base: ChartNode, now: ChartNode, problems: Problem[]): string | null | undefined {
+  if (now.legend === null) return base.legend === null ? undefined : null;
+  const is = now.legend.text.toLowerCase();
+  if (is === (base.legend?.text ?? null)) return undefined;
+  if (is === "none") return null;
+  const at = Object.entries(LEGEND_WORDS).find(([, x]) => x === is)?.[0];
+  if (at !== undefined) return at;
+  problems.push({
+    at: { file: c.file, line: now.legend.line },
+    why: `${q(now.legend.text)} is no side of a chart: write \`legend: bottom\`, top, left, right or top right, or \`legend: none\`; its text's size goes on the \`text size:\` line, as \`legend 12 pt\``,
+  });
+  return undefined;
+}
+
+const legendSaid = (base: ChartNode, at: string | null): string =>
+  at !== null ? `legend set at the ${legendWords(at)}` : base.legend === null ? "no legend" : "legend taken out";
+
+/** The texts a new chart of these lines surely draws; a value axis and labels are its look's, so the engine says. */
+function surelyDrawn(now: ChartNode, pie: boolean): (part: string) => boolean {
+  const legend = now.legend === null ? now.series.length > 1 || pie : now.legend.text !== "none";
+  const parts = [
+    ALL,
+    ...((now.title?.text ?? "") === "" ? [] : ["title"]),
+    ...(pie ? [] : ["category axis"]),
+    ...(legend ? ["legend"] : []),
+  ];
+  return (part) => parts.includes(part);
+}
+
+/**
+ * The chart's look ops for lines that changed its series' colours, its value axis, its stacking, its legend and its
+ * texts' sizes, each its own, so that one refused holds back no other; none where no line did. Under a new chart,
+ * `pie` or not, a size of a text it may not draw goes alone.
  */
 export function chartLookChanges(
   c: ChartCtx,
   base: ChartNode,
   now: ChartNode,
   problems: Problem[],
+  fresh: { readonly pie: boolean } | null = null,
 ): Change[] {
   const sizes = sizeAsks(c, base, now, problems);
   const colours = colourAsks(c, base, now, problems);
   const axis = axisAsk(c, base, now, problems);
   const [was, is] = [base.stack?.stack ?? null, now.stack?.stack ?? null];
-  const stack = was === is ? undefined : is;
-  if (sizes.length === 0 && colours.length === 0 && axis === null && stack === undefined) return [];
-  const line =
-    sizes.length > 0
-      ? now.sizes?.line
-      : (colours[0]?.line ?? now.valueAxis?.line ?? now.stack?.line ?? base.stack?.line);
-  const at: At = { file: c.file, line: line ?? now.sizes?.line ?? null };
-  const what = [
-    ...(sizes.length === 0
-      ? []
-      : [`text size set: ${sizes.map((s) => `${s.part === ALL ? "" : `${s.part} `}${s.pt} pt`).join(", ")}`]),
-    ...colours.map((x) => `series "${x.series}" coloured ${x.colour}`),
-    ...(axis === null ? [] : [`value axis set: ${axis.min ?? "auto"} to ${axis.max ?? "auto"}`]),
-    ...(stack === undefined
-      ? []
-      : [stack === null ? "series set side by side" : `series ${STACK_LINES[stack]}`]),
-  ].join("; ");
-  const op = {
-    chart: c.chart,
-    expect: c.expect,
-    sizes,
-    seriesColours: colours.map(({ series, colour }) => ({ series, colour })),
-    ...(axis === null ? {} : { valueAxis: axis }),
-    ...(stack === undefined ? {} : { stack }),
+  const legend = legendAsk(c, base, now, problems);
+  const out: Change[] = [];
+  const send = (line: number | null | undefined, what: string, op: Record<string, unknown>): void => {
+    const whole = { chart: c.chart, expect: c.expect, sizes: [], ...op };
+    out.push(change({ file: c.file, line: line ?? null }, `{${c.chart}} ${what}`, "deck.chart", whole, [c.chart], c.slide));
   };
-  return [change(at, `{${c.chart}} ${what}`, "deck.chart", op, [c.chart], c.slide)];
+  if (colours.length > 0)
+    send(colours[0]?.line, colours.map((x) => `series "${x.series}" coloured ${x.colour}`).join("; "), {
+      seriesColours: colours.map(({ series, colour }) => ({ series, colour })),
+    });
+  if (axis !== null)
+    send(now.valueAxis?.line, `value axis set: ${axis.min ?? "auto"} to ${axis.max ?? "auto"}`, { valueAxis: axis });
+  if (was !== is)
+    send((now.stack ?? base.stack)?.line, is === null ? "series set side by side" : `series ${STACK_LINES[is]}`, { stack: is });
+  if (legend !== undefined) send((now.legend ?? base.legend)?.line, legendSaid(base, legend), { legend });
+  const sure = fresh === null ? () => true : surelyDrawn(now, fresh.pie);
+  const together = sizes.filter((s) => sure(s.part));
+  for (const some of [together, ...sizes.filter((s) => !sure(s.part)).map((s) => [s])])
+    if (some.length > 0) {
+      const what = some.map((s) => `${s.part === ALL ? "" : `${s.part} `}${s.pt} pt`).join(", ");
+      send(now.sizes?.line, `text size set: ${what}`, { sizes: some });
+    }
+  return out;
 }

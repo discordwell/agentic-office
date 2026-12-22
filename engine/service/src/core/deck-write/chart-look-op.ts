@@ -1,5 +1,5 @@
-// chart_look: a chart's text sizes, its series' colours, its value axis's ends and its stacking, written in the
-// chart's own part as PowerPoint writes them: a size on each element of its part (core/charts/text-sizes.ts), a series'
+// chart_look: a chart's text sizes, its series' colours, its value axis's ends, its stacking and its legend's place,
+// written in the chart's own part as PowerPoint writes them: a size on each element of its part (core/charts/text-sizes.ts), a series'
 // colour as its own fill, a line's in its a:ln, a theme colour as a scheme colour so it follows the theme, an end as
 // c:min or c:max in the axis's c:scaling, a stack as its plot's c:grouping (core/charts/stack.ts). A part the chart does
 // not draw or a series it does not hold is refused with what it has, and so is a series' colour where a plot draws one
@@ -12,6 +12,7 @@ import {
   CHART,
   chartTextSizes,
   keptColour,
+  legendSplices,
   LINE_PLOTS,
   perPoint,
   stackSplices,
@@ -45,7 +46,9 @@ function sizeSplices(
   op: LookOp,
   index: number,
 ): XmlSplice[] | RefusalReason {
-  const have = chartTextSizes(t, read);
+  // A legend the op takes out has no size to set, and a new one is made at its size (legendOf).
+  const adds = read.legend === null && op.legend != null;
+  const have = chartTextSizes(t, read).filter((h) => h.part !== "legend" || op.legend !== null);
   const asked = new Map<ChartTextPart, { pt: number; j: number }>();
   op.sizes.forEach((s, j) => {
     if (s.part === "all") for (const h of have) asked.set(h.part, { pt: s.pt, j });
@@ -55,6 +58,7 @@ function sizeSplices(
   });
   const out: XmlSplice[] = [];
   for (const [part, { pt, j }] of asked) {
+    if (part === "legend" && adds) continue;
     const at = have.find((h) => h.part === part);
     if (at === undefined)
       return invalid(
@@ -163,6 +167,15 @@ function stackOf(
   return plot.stack === op.stack ? [] : stackSplices(t, plot.el, op.stack);
 }
 
+/** The legend at the side the op names, or none; nothing where it is so now. */
+function legendOf(t: XmlTokens, read: ChartRead, op: LookOp): XmlSplice[] {
+  if (op.legend === undefined) return [];
+  if (op.legend === read.legend) return [];
+  const sizeOf = (part: string): number | undefined => op.sizes.findLast((s) => s.part === part)?.pt;
+  const pt = sizeOf("legend") ?? sizeOf("all");
+  return legendSplices(t, op.legend, pt === undefined ? null : Math.round(pt * 100));
+}
+
 export function planChartLook(
   w: DeckWork,
   op: LookOp,
@@ -192,11 +205,12 @@ export function planChartLook(
   if (!Array.isArray(axis)) return axis;
   const stack = stackOf(t, chart.read, op, index);
   if (!Array.isArray(stack)) return stack;
-  if (sizes.length + colours.length + axis.length + stack.length === 0)
+  const all = [...sizes, ...colours, ...axis, ...stack, ...legendOf(t, chart.read, op)];
+  if (all.length === 0)
     return { code: "no_change", index, why: "already_formatted" };
   const clash = chartClash(w, chart.part, "look", index, op.anchor);
   if (clash !== null) return clash;
-  for (const s of [...sizes, ...colours, ...axis, ...stack]) w.plan.splice(chart.part, s);
+  for (const s of all) w.plan.splice(chart.part, s);
   w.declare({ op: id, anchor: u.anchor, kind: u.kind, text: null, box: null });
   return null;
 }

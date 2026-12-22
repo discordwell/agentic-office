@@ -2,7 +2,7 @@
 // One flat object at the root; unknown fields are refused.
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
-import type { ChartSizePart, ChartStack, ChartTextPart } from "@agentic-office/types";
+import type { ChartLegendAt, ChartSizePart, ChartStack, ChartTextPart } from "@agentic-office/types";
 import { opt } from "../schemas.ts";
 
 /** The chart texts a size is set on, as ChartTextPart names them. */
@@ -21,6 +21,8 @@ export const CHART_TEXT_PARTS: readonly ChartTextPart[] = [
 ];
 /** What a size is set on, as ChartSizePart names it. */
 export const CHART_SIZE_PARTS: readonly ChartSizePart[] = [...CHART_TEXT_PARTS, "all"];
+/** Where a chart's legend sits, as ChartLegendAt names it. */
+export const CHART_LEGENDS: readonly ChartLegendAt[] = ["r", "t", "l", "b", "tr"];
 
 /** A number is inches; "2.5cm", "72pt" and "1.5in" are converted. */
 type Length = number | string;
@@ -46,8 +48,8 @@ export interface DeckChartFill {
   readonly alt?: string;
 }
 /**
- * One of: `chart` with `expect` to change a chart's data, or with `sizes`, `seriesColours`, `valueAxis` and `stack` its
- * look;
+ * One of: `chart` with `expect` to change a chart's data, or with `sizes`, `seriesColours`, `valueAxis`, `stack`
+ * and `legend` its look;
  * `add` with `slide` to make a new chart. A category sent as a number is taken as its text; a scatter's categories are
  * its x values.
  */
@@ -82,6 +84,8 @@ export interface DeckChartInput {
     readonly valueAxis?: { readonly min: number | null; readonly max: number | null };
     /** A bar, column or area chart's series one on another; null: side by side. */
     readonly stack?: ChartStack | null;
+    /** Where the legend sits, as c:legendPos holds it: r, t, l, b or tr; null: none. */
+    readonly legend?: ChartLegendAt | null;
   }[];
   readonly note?: string;
 }
@@ -119,6 +123,7 @@ export const DeckChartInputSchema: Schema<DeckChartInput> = z.strictObject({
       seriesColours: opt(z.array(z.strictObject({ series: z.string(), colour: z.string() }))),
       valueAxis: opt(z.strictObject({ min: z.nullable(z.number()), max: z.nullable(z.number()) })),
       stack: opt(z.nullable(z.enum(["stacked", "percent"]))),
+      legend: opt(z.nullable(z.enum(CHART_LEGENDS))),
     }),
   ),
   note: opt(z.string()),
