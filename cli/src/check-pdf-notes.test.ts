@@ -54,6 +54,17 @@ describe("ao check on text boxes and fields a script sets on a PDF's page", () =
     expect(await findings(page(field(400), "/Tx BMC BT /F 10 Tf 2 6 Td (90 pounds) Tj ET EMC", true))).toEqual([]);
   });
 
+  it("names a note of several words in letters smaller than anything the page prints, and none that is as large as its print", async () => {
+    const note = (size: number, text: string): string => `<< /Type /Annot /Sub#74ype /FreeText /P 3 0 R /Re#63t [70 400 300 420] /F 4 /DA (/F ${size} Tf 0 g) /Contents (${text}) /AP << /N 7 0 R >> >>`;
+    const set = (size: number, text: string): Uint8Array => page(note(size, text), `BT /F ${size} Tf 2 6 Td (${text}) Tj ET`);
+    const ASK = "Ask the owner to confirm this";
+    expect(await findings(set(6.5, ASK))).toEqual([`- page 1: the text box "${ASK}" is set in 6.5 pt, smaller than anything printed beside it, and hard to read on paper. Set it in 10 pt, and make the box large enough for that.`]);
+    expect(await findings(set(9, ASK))).toEqual([]);
+    expect(await findings(set(6.5, "Copy 2"))).toEqual([]);
+    expect(await findings(set(6.5, ASK), set(6.5, ASK))).toEqual([]);
+    expect(await findings(set(6.5, ASK), null)).toEqual([]);
+  });
+
   it("names the words under a ground that only the look of a text box or a new field draws, and none under one that lets them through", async () => {
     expect(await findings(page(box(656, true), `${WHITE} ${PAID}`))).toContainEqual(expect.stringContaining('"The fee is 85 pounds a season." lies under a filled box set on the page as a note'));
     expect(await findings(page(field(656), `${WHITE}`, true))).toContainEqual(expect.stringContaining('"The fee is 85 pounds a season." lies under the new field'));

@@ -10,6 +10,7 @@ import { setOverPage } from "./pdf-notes.ts";
 import { pagesAskew } from "./pdf-pages.ts";
 import { inOneLayer } from "./pdf-second-layer.ts";
 import { lostSigns } from "./pdf-signs.ts";
+import { smallNotes } from "./pdf-small-notes.ts";
 import { undrawnTicks } from "./pdf-ticks.ts";
 import { unopened } from "./say.ts";
 
@@ -35,6 +36,7 @@ const FINDERS: readonly Finder<PdfLook>[] = [
   setOverPage,
   lostSigns,
   inOneLayer,
+  smallNotes,
 ];
 
 /** The parts of a PDF's check. `old`: the PDF as it was, null where none is known. */
