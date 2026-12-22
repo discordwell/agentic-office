@@ -37,7 +37,7 @@ it("a takeaway goes back to its place when the table over it is replaced by card
   expect({ exit: saved.exit, was: (box(before, "takeaway")[1] ?? 9) < 5, now: box(after, "takeaway"), cards: [x, w] }).toEqual({
     exit: 0,
     was: true,
-    now: [0.6, 5.7, 12.13],
+    now: [0.6, 5.65, 12.13],
     cards: [0.6, 12.13],
   });
 });

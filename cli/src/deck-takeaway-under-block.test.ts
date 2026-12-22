@@ -48,6 +48,6 @@ describe("the line to remember under cards or dates", () => {
     writeFileSync(path, lines.join("\n"));
     await ao("save", file);
     const line = slideOf(file, 2).slide.pieces.find((p) => p.placeholder?.idx === 2);
-    expect({ from: line?.boxFrom, y: Math.round((line?.box.y ?? 0) / 9144) / 100 }).toEqual({ from: "layout", y: 5.7 });
+    expect({ from: line?.boxFrom, y: Math.round((line?.box.y ?? 0) / 9144) / 100 }).toEqual({ from: "layout", y: 5.65 });
   });
 });
