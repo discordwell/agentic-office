@@ -22,10 +22,12 @@ export function folderLines(
     /** The agent's files as the save read them. */
     readonly wrote: ReadonlyMap<string, string | null>;
     readonly problems: readonly Problem[];
+    /** The lines not written of each sheet's file that the folder holds no more. */
+    readonly lost: ReadonlyMap<string, ReadonlySet<number>>;
   },
   moved: readonly string[],
 ): string[] {
-  const { kept, wrote, problems } = files;
+  const { kept, wrote, problems, lost } = files;
   if (moved.length > 0)
     return [
       `The folder was not laid out again, since ${moved.join(", ")} changed while the save ran: ao open lays it out from the saved file and names the edits it drops.`,
@@ -34,7 +36,11 @@ export function folderLines(
     (path) => after.files.get(path)?.text !== laidText(base, path) && !kept.has(path),
   );
   // A file without a line the receipt says to write again is not as the agent wrote it, though each line it has is.
-  const without = new Set(problems.flatMap((x) => (x.whole === true ? [x.file] : [])));
+  const gone = (x: Problem): boolean => lost.get(x.file)?.has(x.line ?? 0) ?? true;
+  const without = new Set([
+    ...problems.flatMap((x) => (x.whole === true && gone(x) ? [x.file] : [])),
+    ...[...lost].flatMap(([path, lines]) => (lines.size > 0 ? [path] : [])),
+  ]);
   const asWritten = ([path, text]: readonly [string, string]): boolean =>
     !without.has(path) && ownLines(text, wrote.get(path));
   const whole = [...kept].filter(asWritten).map(([path]) => path);

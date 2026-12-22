@@ -17,12 +17,9 @@ export function onNewRows(c: Ctx, run: readonly NewRow[], after: number | null, 
   const first = run[0];
   if (first === undefined) return false;
   if (after === null) {
-    problem(
-      c,
-      first,
-      "+ |",
-      "a `+ |` line inserts a row below the row line above it, and this one has none above it",
-    );
+    const why = "a `+ |` line inserts a row below the row line above it, and this one has none above it";
+    const also = run.slice(1).map((p) => p.line);
+    c.problems.push({ file: c.path, line: first.line, text: "+ |", why, ...(also.length === 0 ? {} : { also }) });
     return false;
   }
   const left = blockOf(c.base.blocks, after)?.left ?? 1;

@@ -241,8 +241,9 @@ function answered(
   const { p, base } = s;
   const moved = editedSince(p, base, s.seen);
   const end = last?.after ?? after;
-  const lines = keptLines(p, s.now, end.layout, s.changed, [...read, ...cutKept(cut.edits, { wrote: s.seen })], sent);
-  const kept = withSorts(lines, last, end.layout);
+  const waits = [...read, ...cutKept(cut.edits, { wrote: s.seen })];
+  const { files, lost } = keptLines(p, s.now, end.layout, s.changed, waits, sent);
+  const kept = withSorts(files, last, end.layout);
   if (moved.length === 0) writeLayout(p, end.version, end.layout, kept);
   const written = sent.applied.flatMap((a) => a.edits);
   const folders: Folders = {
@@ -251,6 +252,7 @@ function answered(
     now: (path) =>
       moved.length > 0 ? (s.seen.get(path) ?? undefined) : (kept.get(path) ?? end.layout.files.get(path)?.text),
     kept: new Set(kept.keys()),
+    lost,
   };
   const problems = [...read, ...cutLines(cut, folders, nowNamed(s.now.model, after.layout.model))];
   const receipt = xlsxReceipt({
@@ -272,7 +274,8 @@ function answered(
     folders,
   });
   const all = sent.refused.length + problems.length === 0;
-  return said(all ? 0 : 1, saidWithSigns(receipt, p.name), ...folderLines(s.first, end.layout, { kept, wrote: s.seen, problems }, moved));
+  const folder = folderLines(s.first, end.layout, { kept, wrote: s.seen, problems, lost }, moved);
+  return said(all ? 0 : 1, saidWithSigns(receipt, p.name), ...folder);
 }
 
 export function xlsxClose(file: string, discard: boolean, env: NodeJS.ProcessEnv = process.env): Said {

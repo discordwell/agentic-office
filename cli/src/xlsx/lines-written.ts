@@ -16,7 +16,7 @@ import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1, parseA1, type Area } from "@agentic-office/types";
 import { carriedOnce } from "./carried.ts";
 import { fillShows } from "./fill-shows.ts";
-import { goneLine, lookLine, nowAt, type Folders } from "./lines-now.ts";
+import { goneLine, lookLine, lostLine, nowAt, type Folders } from "./lines-now.ts";
 import { signerOf } from "./notes-signed.ts";
 import { blocksOnce, readsText, type Blocks } from "./reads-columns.ts";
 import type { Sent } from "./send.ts";
@@ -301,6 +301,33 @@ function keptThere(
 }
 
 /**
+ * A line no edit was read from, with why. One of a sheet's file that the folder holds no more is quoted whole, and so
+ * are the lines under it that the same words are about; of a new row that went in, the cell left out alone.
+ */
+function problemLines(p: Problem, sent: Sent, folders: Folders | undefined): string[] {
+  const at = (line: number): string => ` line ${line}${p.anew === true ? "" : nowAt(folders, p.file, line)}`;
+  const lost = (line: number | null): string | null => (line === null ? null : lostLine(folders, p.file, line));
+  const line = lost(p.line);
+  const rowIn = sent.applied.some((a) =>
+    a.edits.some((e) => e.kind === "insert" && e.from.file === p.file && e.from.lines.includes(p.line ?? 0)),
+  );
+  const cell = p.whole === true || rowIn;
+  const text = cell ? p.text : (line ?? shortText(p.text));
+  const rest = !cell || rowIn || line === null || text.includes(line) || line.includes(text) ? "" : ` You wrote: ${line}`;
+  return [
+    `- ${p.file}${p.line === null ? "" : at(p.line)}: ${text}: ${p.why}.${rest}`,
+    ...(p.also ?? []).flatMap((l) => (lost(l) === null ? [] : [`- ${p.file}${at(l)}: ${lost(l)}: the same.`])),
+  ];
+}
+
+/** The lines of an edit of new rows or columns that the folder holds no more, whole, where the receipt's words cut them. */
+function lostText(folders: Folders | undefined, e: SheetEdit): string | null {
+  const lost = e.from.lines.flatMap((l) => lostLine(folders, e.from.file, l) ?? []);
+  if (lost.length === 0 || (e.kind === "set" && !writtenText(e).includes("…"))) return null;
+  return `as you wrote ${lost.length === 1 ? "it" : "them"}: ${lost.join(" and then ")}`;
+}
+
+/**
  * Each line not written with its whole reason, and what its cells keep. A refused line of a file the save laid out
  * anew without it is quoted whole (lines-now.ts); a problem's text is its line already.
  */
@@ -314,10 +341,7 @@ export function notWritten(
 ): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
-  for (const p of problems)
-    out.push(
-      `- ${p.file}${p.line === null ? "" : ` line ${p.line}${p.anew === true ? "" : nowAt(folders, p.file, p.line)}`}: ${p.whole === true ? p.text : shortText(p.text)}: ${p.why}.`,
-    );
+  for (const p of problems) out.push(...problemLines(p, sent, folders));
   for (const r of sent.refused) {
     const f = r.edit.from;
     const [first] = f.lines;
@@ -327,7 +351,7 @@ export function notWritten(
         : goneLine(folders, f.file, first);
     const said =
       gone === null
-        ? (lookLine(folders, r.edit, many) ?? `: ${writtenText(r.edit)}${onSheet(r.edit, many)}`)
+        ? (lookLine(folders, r.edit, many) ?? `: ${lostText(folders, r.edit) ?? writtenText(r.edit)}${onSheet(r.edit, many)}`)
         : ` ${gone}`;
     const kept = keptThere(r.edit, sent, after, named);
     const line = `- ${where(f)}${said}: not written, since ${whyNot(r.reason)}.${kept}`;

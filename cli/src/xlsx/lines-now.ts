@@ -12,6 +12,14 @@ export interface Folders {
   readonly laid: (path: string) => SheetLayout | undefined;
   readonly now: (path: string) => string | undefined;
   readonly kept: ReadonlySet<string>;
+  /** The lines not written of each sheet's file, as the agent wrote it, that the folder holds no more. */
+  readonly lost?: ReadonlyMap<string, ReadonlySet<number>>;
+}
+
+/** Line `line` of a sheet's file as the agent wrote it, where the folder holds it no more; null where it does. */
+export function lostLine(f: Folders | undefined, file: string, line: number): string | null {
+  if (f?.lost?.get(file)?.has(line) !== true) return null;
+  return f.wrote.get(file)?.split("\n")[line - 1]?.trim() ?? null;
 }
 
 /** A file's lines, each with the `## Sheet` line it is under in format.md or names.md: an address alone names no sheet. */

@@ -78,8 +78,9 @@ export function underNoInsert(
       out.push(p);
       continue;
     }
-    const why = `it stands under line ${open.line}, an insert line no save reads, so it may be of the ${open.cols ? "column" : "row"} that line was to add: write both again`;
-    problems.push({ file: path, line: p.line, text: (lines[p.line - 1] ?? "").trim(), why, whole: true, anew: true });
+    const why = `it stands under line ${open.line}, an insert line no save reads, so it may be of the ${open.cols ? "column" : "row"} that line was to add: put the insert line right, or write both again`;
+    const text = (lines[p.line - 1] ?? "").trim();
+    problems.push({ file: path, line: p.line, text, why, whole: true, anew: true, under: open.line });
     const e = times.get(lineKey(p)) === 1 ? base.entries.get(lineKey(p)) : undefined;
     if (e !== undefined) out.push({ ...asLaidOut(e), line: p.line });
   }

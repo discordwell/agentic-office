@@ -93,6 +93,7 @@ export const cutKept = (cut: readonly SheetEdit[], folders: Pick<Folders, "wrote
   byLine(cut).map(({ edit, file, line }) => ({
     file,
     line:
+      edit.kind === "insert" ||
       goesLate(edit) ||
       edit.from.gone === true ||
       (addressed(edit) && !namesCell(edit, lineOf(folders, file, line)))

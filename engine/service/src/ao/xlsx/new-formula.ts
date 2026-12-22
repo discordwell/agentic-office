@@ -60,7 +60,7 @@ const placeIn =
     return k === null ? null : anchored(r.after, axis, edits) + k;
   };
 
-type Place = ReturnType<typeof placeIn>;
+export type Place = ReturnType<typeof placeIn>;
 
 /** The numbers along `axis` a reference names: none for whole columns read along rows, or whole rows along columns. */
 function numbersOf(t: Ref, axis: Axis): number[] {
@@ -102,6 +102,11 @@ function moveTarget(g: Target, to: Place): Target | null {
       return g;
   }
 }
+
+/** Whether a reference of a formula on `sheet` names that sheet's cells, with its name or without. */
+const ownSheet = (t: Ref, sheet: string): boolean =>
+  t.prefix === null ||
+  (t.prefix.book === null && t.prefix.last === null && t.prefix.first?.toLowerCase() === sheet.toLowerCase());
 
 /** A reference with each row and column where `to` puts it; null when it puts one nowhere. */
 function renumbered(t: Ref, to: Place): string | null {
@@ -235,15 +240,7 @@ export function newLineFormula(
     runsOf(m?.edits ?? []).find((x) => x.axis === e.under.axis && x.after === e.under.after);
   const t = tokenizeFormula(e.value.replace(/^=/u, ""));
   if (m === undefined || own === undefined || !t.ok) return null;
-  const host = m.sheet.name.toLowerCase();
-  const refs = t.tokens.list.filter(
-    (k): k is Ref =>
-      k.kind === "ref" &&
-      (k.prefix === null ||
-        (k.prefix.book === null &&
-          k.prefix.last === null &&
-          k.prefix.first?.toLowerCase() === host)),
-  );
+  const refs = t.tokens.list.filter((k): k is Ref => k.kind === "ref" && ownSheet(k, m.sheet.name));
   const save = placeIn(m.edits, [own]);
   const read = { model, moves, m, src: t.tokens.text };
   const keep: Kept[] = [];
@@ -261,4 +258,21 @@ export function newLineFormula(
   const formula = `=${text}`;
   const said = refs.flatMap((k) => readingNote({ ...read, keep }, e, at, formula, k, own) ?? []);
   return { kind: "written", formula, said };
+}
+
+/**
+ * A formula, without its `=`, of a new line the folder keeps, each row and column of its own sheet that it names where
+ * `to` says the folder now has it; null where `to` has one nowhere, or where the formula cannot be read.
+ */
+export function keptFormula(formula: string, sheet: string, to: Place): string | null {
+  const t = tokenizeFormula(formula);
+  if (!t.ok) return null;
+  let out = formula;
+  for (const k of t.tokens.list.toReversed()) {
+    if (k.kind !== "ref" || !ownSheet(k, sheet)) continue;
+    const text = renumbered(k, to);
+    if (text === null) return null;
+    out = `${out.slice(0, k.start)}${text}${out.slice(k.end)}`;
+  }
+  return out;
 }

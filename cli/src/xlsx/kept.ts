@@ -1,7 +1,8 @@
 // The agent's lines a save's new layout keeps: a cell, range, row or note line that the save did not write, of an old
 // sheet or of one the save made, goes back in place of the fresh line with its key, its address moved to where the
-// save's inserts and deletes left its cell (kept-at.ts), so the next save takes it again once fixed, for that cell. A
-// line of no key (a new row, an insert) is not kept: the receipt quotes it, to write again. A sheet whose every line
+// save's inserts and deletes left its cell (kept-at.ts), so the next save takes it again once fixed, for that cell; so
+// does a line of a new row or column, or an insert line (kept-new.ts). The receipt quotes the few that no number of the
+// new layout names, to write again. A sheet whose every line
 // waits (whole-sheet.ts) keeps its file as written, and its lines of format.md and charts.md. A kept row line is cut
 // again to its block's columns as the save left them: a block that took in a cell written beside it is wider, and the
 // old line's missing cell would read as emptied.
@@ -25,6 +26,7 @@ import type { Paths } from "@agentic-office/host/state";
 import { nowText } from "./folder.ts";
 import { keptCharts } from "./kept-charts.ts";
 import { keptLooks } from "./kept-looks.ts";
+import { newKept, type NewKept, type Wrote } from "./kept-new.ts";
 import { sheetPath, type WorkbookLayout } from "./layout.ts";
 import type { Sent } from "./send.ts";
 
@@ -69,6 +71,12 @@ function keptWhole(
   return out;
 }
 
+/** The folder's files that hold lines the save did not write, and the lines of each of the agent's sheet files none holds. */
+export interface Held {
+  readonly files: ReadonlyMap<string, string>;
+  readonly lost: ReadonlyMap<string, ReadonlySet<number>>;
+}
+
 export function keptLines(
   p: Paths,
   before: WorkbookLayout,
@@ -76,19 +84,18 @@ export function keptLines(
   changed: readonly string[],
   problems: readonly Problem[],
   sent: Sent,
-): Map<string, string> {
+): Held {
   const whole = keptWhole(p, before, after, changed, problems, sent);
-  if (sent.applied.length === 0) return whole;
+  const lost = new Map<string, Set<number>>();
+  if (sent.applied.length === 0) return { files: whole, lost };
   const lines = new Map<string, Set<number>>();
   const note = (file: string, line: number | null): void => {
     if (line !== null) lines.set(file, new Set([...(lines.get(file) ?? []), line]));
   };
-  // A line that names a cell of the lines an insert adds holds no address the new layout keeps: the receipt quotes it.
   // A line the agent removed is in the file no more: the number its edit names is the layout's, not the file's.
   for (const x of problems) if (x.anew !== true) for (const l of [x.line, ...(x.also ?? [])]) note(x.file, l);
   for (const r of sent.refused)
-    if (!newLine(r.edit) && r.edit.from.gone !== true)
-      for (const l of r.edit.from.lines) note(r.edit.from.file, l);
+    if (r.edit.from.gone !== true) for (const l of r.edit.from.lines) note(r.edit.from.file, l);
   const out = whole;
   const named = nowNamed(before.model, after.model);
   const sheets = sheetFilesNow(before, after);
@@ -119,15 +126,41 @@ export function keptLines(
     if (keep === undefined || fresh === undefined || now === null || laid === undefined) continue;
     // A sheet the save made has no layout before it: its lines name its cells as the save laid them out.
     const was = held.was ?? laid;
-    const agent = agentLines(now, keep, was, moves(sent, was.name), path);
-    if (agent.size > 0) out.set(held.path, placedLines(fresh, agent, was, laid));
+    const { text, kept } = sheetKept({ path, now, keep, was, laid, fresh, problems, sent });
+    if (kept.size > 0) out.set(held.path, text);
+    const waiting = problems.flatMap((x) => (x.file === path && x.anew === true && x.line !== null ? [x.line] : []));
+    // A sort line not made goes back in the file last (sorts-last.ts).
+    const sorts = new Set(parseSheet(now).flatMap((x) => (x.kind === "sort" ? [x.line] : [])));
+    lost.set(path, new Set([...keep, ...waiting].filter((l) => !kept.has(l) && !sorts.has(l))));
   }
   const names = [...before.sheets].flatMap(([path, s]) => (waits.includes(sheets(path).path) ? [s.name] : []));
   for (const path of names.length === 0 ? [] : ["format.md", "charts.md"]) {
     const [laid, now] = [out.get(path) ?? after.files.get(path)?.text, nowText(p, path)];
     if (changed.includes(path) && laid !== undefined && now !== null) out.set(path, keptSections(laid, now, names, named));
   }
-  return out;
+  return { files: out, lost };
+}
+
+/** A sheet's file laid out anew, `fresh`, with the lines of the agent's file `now` that it can take back; those lines. */
+function sheetKept(x: {
+  readonly path: string;
+  readonly now: string;
+  readonly keep: ReadonlySet<number>;
+  readonly was: SheetLayout;
+  readonly laid: SheetLayout;
+  readonly fresh: string;
+  readonly problems: readonly Problem[];
+  readonly sent: Sent;
+}): { readonly text: string; readonly kept: ReadonlySet<number> } {
+  const { path, keep, was, laid, problems } = x;
+  const [lines, parsed] = [x.now.replace(/\n$/u, "").split("\n"), parseSheet(x.now)];
+  const { fills } = newLinesOf(parsed, was, lines);
+  const made = moves(x.sent, was.name);
+  const wrote: Wrote = { path, sheet: was.name, lines, parsed, fills, keep, made, problems, refused: x.sent.refused, laid };
+  const news = newKept(wrote);
+  const { agent, kept } = agentLines(wrote, news.notes);
+  for (const [key, text] of news.cells) if (!agent.has(key)) agent.set(key, text);
+  return { text: placedLines(x.fresh, agent, was, laid, news), kept: new Set([...kept, ...news.kept]) };
 }
 
 /**
@@ -179,32 +212,29 @@ const moves = (sent: Sent, sheet: string): SheetEdit[] =>
 /**
  * The agent's lines to keep, by the key each has in the new layout: a line moved to where the save's inserts and
  * deletes left the cell it names, so it never names another cell there; a line whose cell a delete took is not kept,
- * nor one that fills a line of an insert the save did not make, whose number is another line's.
+ * nor here one that fills a line of an insert the save did not make, whose number is another line's (kept-new.ts).
  */
-function agentLines(
-  now: string,
-  keep: ReadonlySet<number>,
-  was: SheetLayout,
-  made: readonly SheetEdit[],
-  path: string,
-): Map<string, string> {
-  const lines = now.replace(/\n$/u, "").split("\n");
-  const parsed = parseSheet(now);
-  const { fills } = newLinesOf(parsed, was, lines);
-  const agent = new Map<string, string>();
+function agentLines(w: Wrote, notes: ReadonlySet<number>): { readonly agent: Map<string, string>; readonly kept: ReadonlySet<number> } {
+  const [agent, kept] = [new Map<string, string>(), new Set<number>()];
+  const late = new Set(w.refused.flatMap(({ edit: e }) => (e.from.file === w.path && newLine(e) ? e.from.lines : [])));
   let insert = 0;
-  for (const x of parsed) {
+  for (const x of w.parsed) {
     // The lines that fill an insert's lines stand right under it.
     if (x.kind === "structure") insert = x.line;
-    if (!keep.has(x.line) || !keyed(x)) continue;
-    if (fills.has(x.line) && !made.some((e) => e.from.file === path && e.from.lines.includes(insert))) continue;
-    const text = lines[x.line - 1] ?? "";
-    const there = made.length === 0 ? text : keptAt(text, x, fills.get(x.line), made, was.name);
+    if (!w.keep.has(x.line) || !keyed(x) || notes.has(x.line)) continue;
+    const fill = w.fills.get(x.line);
+    if (fill !== undefined && !w.made.some((e) => e.from.file === w.path && e.from.lines.includes(insert))) continue;
+    // A range over new lines, and a formula that names them from another line, hold for no one cell the folder shows.
+    if (late.has(x.line) && (fill === undefined || x.kind === "range")) continue;
+    const text = w.lines[x.line - 1] ?? "";
+    const there = w.made.length === 0 ? text : keptAt(text, x, fill, w.made, w.sheet);
     const q = there === null ? undefined : parseSheet(there)[0];
     const key = q === undefined ? null : keyOf(q);
-    if (key !== null && there !== null) agent.set(key, there);
+    if (key === null || there === null) continue;
+    agent.set(key, there);
+    kept.add(x.line);
   }
-  return agent;
+  return { agent, kept };
 }
 
 /** The row a line is about, for placing a kept line by row: a cell's, a range's first, a block heading's first. */
@@ -225,6 +255,7 @@ function placedLines(
   agent: ReadonlyMap<string, string>,
   was: SheetLayout,
   now: SheetLayout,
+  news: NewKept,
 ): string {
   const freshLines = fresh.replace(/\n$/u, "").split("\n");
   const parsed = parseSheet(fresh);
@@ -237,9 +268,15 @@ function placedLines(
     })
     .toSorted((a, b) => (a.row ?? Infinity) - (b.row ?? Infinity));
   const out: string[] = [];
+  let waits: readonly string[] = [];
   for (const x of parsed) {
     const line = freshLines[x.line - 1] ?? "";
     const row = rowOf(x, line);
+    // The `+ |` lines that go below a row stand under its line and the notes on it.
+    if (x.kind !== "note") {
+      out.push(...waits);
+      waits = x.kind === "row" ? (news.under.get(x.row) ?? []) : [];
+    }
     while (row !== null && (orphans[0]?.row ?? Infinity) < row)
       out.push(orphans.shift()?.text ?? "");
     const mine = agent.get(keyOf(x) ?? "");
@@ -248,7 +285,7 @@ function placedLines(
     const still = mine === undefined || mine === line || x.kind === "row" ? null : stillLine(line);
     if (still !== null) out.push(still);
   }
-  out.push(...orphans.map((o) => o.text));
+  out.push(...waits, ...orphans.map((o) => o.text), ...news.end);
   return `${out.join("\n")}\n`;
 }
 
