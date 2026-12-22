@@ -2,6 +2,7 @@
 // slide has room for, no size (the deck's 18 pt) or 20 pt. That size says nothing of the deck's other tables: it makes
 // no habit for them, no table departs by it, and the next new table finds its own.
 import type { PieceModel } from "../pml/index.ts";
+import { STARTER_STYLE_ID } from "../starters/table-style.ts";
 
 type Table = NonNullable<PieceModel["table"]>;
 
@@ -10,7 +11,7 @@ type Table = NonNullable<PieceModel["table"]>;
  * fixed so a replay writes the same bytes and a second table finds the first one's style.
  */
 export const THEME_STYLE_ID = "{8F44A2AB-5E0B-4C2A-9D1F-3B6C7E2A9D10}";
-const OURS: ReadonlySet<string> = new Set([THEME_STYLE_ID]);
+const OURS: ReadonlySet<string> = new Set([THEME_STYLE_ID, STARTER_STYLE_ID]);
 
 /** Whether a table style is one ao writes. */
 export const ownStyle = (id: string | null | undefined): boolean => OURS.has(id?.toUpperCase() ?? "");

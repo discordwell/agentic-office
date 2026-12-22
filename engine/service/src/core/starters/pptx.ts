@@ -1,14 +1,16 @@
 // A deck's starter: a 16:9 deck of one master with nine layouts in one of the starter themes (pptx-themes.ts,
 // pptx-master.ts, pptx-layouts.ts), and one title slide whose kicker, title and subtitle placeholders are empty, as a
 // slide added from that layout is, written by the core's own writer from code. A new deck's first writes fill the title
-// slide and add slides from the layouts, which carry the slide number and the deck's footer. No document properties and
-// no clock: a theme and a footer give the same bytes every time.
+// slide and add slides from the layouts, which carry the slide number and the deck's footer; its tables take the
+// starter's own table style (table-style.ts). No document properties and no clock: a theme and a footer give the same
+// bytes every time.
 import { XML_DECLARATION } from "../opc/edits.ts";
 import { writeZip } from "../opc/zip-write.ts";
 import { encodeUtf8 } from "../xml/codec.ts";
 import { layoutsOf, layoutXml } from "./pptx-layouts.ts";
 import { masterXml, notesMasterXml, PML_NS, SLIDE_H, SLIDE_W, TREE_HEAD } from "./pptx-master.ts";
 import { DEFAULT_THEME, THEMES, type DeckTheme } from "./pptx-themes.ts";
+import { TABLE_STYLES } from "./table-style.ts";
 import { themeXml } from "./theme.ts";
 
 const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -64,6 +66,7 @@ function contentTypes(layouts: number): string {
     '<Default Extension="xml" ContentType="application/xml"/>',
     override("ppt/presentation.xml", `${PML}.presentation.main+xml`),
     override("ppt/presProps.xml", `${PML}.presProps+xml`),
+    override("ppt/tableStyles.xml", `${PML}.tableStyles+xml`),
     override("ppt/slideMasters/slideMaster1.xml", `${PML}.slideMaster+xml`),
     ...Array.from({ length: layouts }, (_, i) => override(layoutPart(i), `${PML}.slideLayout+xml`)),
     override("ppt/slides/slide1.xml", `${PML}.slide+xml`),
@@ -92,9 +95,11 @@ function parts(theme: DeckTheme, footer: string | null): readonly (readonly [str
         rel("rId3", "notesMaster", "notesMasters/notesMaster1.xml"),
         rel("rId4", "theme", "theme/theme1.xml"),
         rel("rId5", "presProps", "presProps.xml"),
+        rel("rId6", "tableStyles", "tableStyles.xml"),
       ),
     ],
     ["ppt/presProps.xml", `<p:presentationPr ${PML_NS}/>`],
+    ["ppt/tableStyles.xml", TABLE_STYLES],
     ["ppt/slides/slide1.xml", SLIDE],
     [
       "ppt/slides/_rels/slide1.xml.rels",
