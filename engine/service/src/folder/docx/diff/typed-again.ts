@@ -2,12 +2,13 @@
 // anew, its parts in another order or not: each is that block's line, before what moved is asked (moves.ts) and before
 // lines of like words are paired (repair.ts). Words found once among the lines and once among the blocks pair them, and
 // from each pair on the lines beside it, down and up, while their words are the same. A table's rows pair with the
-// rows of one table alone.
+// rows of one table alone, by most of their cells where a column came or went.
 import type { AnchorId } from "@agentic-office/types";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
 import { isNewTableLine } from "./apart.ts";
 import type { Anchored, BaseEntry, BaseView } from "./base.ts";
 import { isNested } from "./nested.ts";
+import { alikeInOrder } from "./rows-alike.ts";
 import type { Entry, Seq, Sink } from "./seq.ts";
 
 /** A line's words, a row's cell by cell. */
@@ -89,21 +90,36 @@ interface Rows {
   readonly head: Entry | null;
   readonly rows: readonly Entry[];
 }
-/** The runs of rows with no line of a table the file has among them. */
+/** The runs of rows with no line of a table the file has among them, but for the lines of tables in their cells. */
 function runsOf(seq: Seq): Rows[] {
   const runs: { head: Entry | null; rows: Entry[]; free: boolean }[] = [];
   let open: (typeof runs)[number] | null = null;
   for (const e of seq.entries) {
+    if (isNested(e)) continue;
     if (e.line.kind === "row" && open !== null) open.rows.push(e);
     else if (e.line.kind === "row") runs.push((open = { head: null, rows: [e], free: true }));
     else if (isNewTableLine(e)) runs.push((open = { head: e, rows: [], free: true }));
     else if (e.base?.block.kind === "table") runs.push((open = { head: e, rows: [], free: false }));
     else open = null;
   }
-  return runs.filter((r) => r.free && r.rows.every((e) => isFree(e) && !isNested(e)));
+  return runs.filter((r) => r.free && r.rows.every(isFree));
 }
 
-/** The tables typed again: half the rows of a run, or of the table, are the same, and no other line is of that table. */
+/** Whether enough rows pair for the run to be the table's: half of its own, or of the table's. */
+const enough = (pairs: ReadonlyMap<number, number>, rows: number, had: number): boolean =>
+  pairs.size > 0 && pairs.size * 2 >= Math.min(rows, had);
+
+/** The rows of a run and of a table that are the same, or where too few are, those alike in order (rows-alike.ts). */
+function rowPairs(rows: readonly Entry[], had: readonly BaseEntry[]): Map<number, number> {
+  const same = pairsOf(rows, had);
+  if (enough(same, rows.length, had.length)) return same;
+  return alikeInOrder(
+    rows.map((e) => e.line),
+    had.map((b) => b.line),
+  );
+}
+
+/** The tables typed again: half the rows of a run, or of the table, pair, and no other line is of that table. */
 function tablesAgain(seq: Seq, missing: readonly BaseEntry[], out: Sink): void {
   const rowsOf = new Map<AnchorId, BaseEntry[]>();
   for (const b of missing)
@@ -112,12 +128,12 @@ function tablesAgain(seq: Seq, missing: readonly BaseEntry[], out: Sink): void {
   const heads = missing.filter((b) => b.block.kind === "table" && b.line.kind === "fixed");
   for (const { head, rows } of runsOf(seq)) {
     const best = heads
-      .filter((t) => rowsOf.has(t.anchor) && (head === null || sameLine(head.line, t.line)))
+      .filter((t) => rowsOf.has(t.anchor) && (head === null || sameTable(head.line, t.line)))
       .map((t) => {
         const had = rowsOf.get(t.anchor) ?? [];
-        return { t, had, pairs: pairsOf(rows, had) };
+        return { t, had, pairs: rowPairs(rows, had) };
       })
-      .filter((x) => x.pairs.size > 0 && x.pairs.size * 2 >= Math.min(rows.length, x.had.length))
+      .filter((x) => enough(x.pairs, rows.length, x.had.length))
       .sort((x, y) => y.pairs.size - x.pairs.size)[0];
     if (best === undefined) continue;
     if (head !== null) give(head, best.t, out);
@@ -126,8 +142,10 @@ function tablesAgain(seq: Seq, missing: readonly BaseEntry[], out: Sink): void {
   }
 }
 
-const sameLine = (a: Anchored, b: Anchored): boolean =>
-  a.kind === "fixed" && b.kind === "fixed" && a.raw === b.raw;
+/** A table's line but for its count of rows and columns, which an agent that adds some may count anew. */
+const uncounted = (raw: string): string => raw.replace(/ · \d+ rows? × \d+ columns?/u, "");
+const sameTable = (a: Anchored, b: Anchored): boolean =>
+  a.kind === "fixed" && b.kind === "fixed" && a.raw !== "⟦table⟧" && uncounted(a.raw) === uncounted(b.raw);
 
 /** Gives each line typed again its block. */
 export function typedAgain(view: BaseView, seq: Seq, out: Sink): void {

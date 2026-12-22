@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
-import { removeCopies } from "./testing/files.ts";
+import { editBody, removeCopies } from "./testing/files.ts";
 import { mainXml, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
@@ -107,5 +107,27 @@ describe("a Word file's text typed again with no anchors", () => {
     ]);
     expect(paraOf(xml, "at the office")).toContain('w:left="720"');
     expect(paraOf(xml, "after July")).not.toContain('w:left="720"');
+  });
+});
+
+describe("a table whose line and rows are typed again with no anchors", () => {
+  it.each([
+    ["with a column more", [["Boat", "Berth", "Mast"], ["Coble", "4", "None"]]],
+    ["with a column less", [["Boat"], ["Coble"]]],
+    ["with a column written anew", [["Boat", "Place"], ["Coble", "By the slip"]]],
+  ])("is the table it was, %s", async (_, rows) => {
+    const file = wordFile("Slip dues.docx", PAGE);
+    await runAo(["open", file], {});
+    editBody(file, (lines) => {
+      const bare = lines.map((l) => l.replace(/^\{\w+\} /u, ""));
+      const top = bare.findIndex((l) => l.includes("| ")) + 1;
+      return bare.toSpliced(top - 1, 2, ...rows.map((r) => `| ${r.join(" | ")} |`));
+    });
+    const out = await runAo(["save", file], {});
+    expect(out.exit, out.text).toBe(0);
+    const xml = mainXml(file);
+    expect(words(xml).slice(2, -4)).toEqual(rows.flat());
+    expect(xml).toMatch(/<w:tblW [^>]*w:w="6000"/u);
+    expect(xml.match(/<w:trHeight [^>]*w:val="700"/gu)).toHaveLength(1);
   });
 });
