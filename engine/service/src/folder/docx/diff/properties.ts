@@ -1,6 +1,6 @@
 // styles.md's last line as a save reads it: the file's properties it changed become one set_properties; the
-// document's language, and the languages taken off the styles and runs its also marked item named, another, which a
-// save writes in a batch of its own (plan/cut.ts). The line taken out is written again, with a note; any other change of
+// document's language, the languages taken off the styles and runs its also marked item named, and Word's Restrict
+// Editing turned on or off, another, which a save writes in a batch of its own (plan/cut.ts). The line taken out is written again, with a note; any other change of
 // it is refused.
 import type { FolderChange, FolderNote, FolderProblem } from "@agentic-office/contracts/folder";
 import {
@@ -11,6 +11,7 @@ import {
 } from "@agentic-office/types";
 import type { MarkPlace } from "../../../core/constructs/index.ts";
 import { FILE_PROPERTIES, slotsOf } from "../../../core/index.ts";
+import { EDITING, readEditing } from "../render/protection.ts";
 import { isPropertiesLine, readProperties, SHOWN_PROPERTIES } from "../render/properties.ts";
 import { takenOutAt } from "./own-lines.ts";
 import { problem, readOnly } from "./problems.ts";
@@ -21,6 +22,12 @@ const PROPS_SAID =
   "styles.md's last line sets the file's properties: write the new words between the quotes, and keep the rest of the line.";
 const LANGUAGE_SAID =
   'A language is a tag such as "en-US" or "ja-JP": a language, then a region, as Word names them. Word keeps one for Latin, one for East Asian and one for complex-script text: name at most one of each, comma-separated.';
+
+const EDITING_SAID = `restrict editing says what a person may still do in the file in Word: write ${Object.values(EDITING)
+  .map((w) => `"${w}"`)
+  .join(", ")}. ao sets no password: one is set in Word (Review, Restrict Editing).`;
+const HELD_SAID =
+  "A password keeps this protection on, and a save neither takes it off nor changes it: whoever has the password stops it in Word (Review, Restrict Editing, Stop Protection). Leave the item as it was; body.md's edits are saved all the same.";
 
 /** The refusal of an also marked text a save cannot take, naming the marks this file has: `was`, as the line showed them. */
 const markedSaid = (was: string | undefined): string =>
@@ -85,6 +92,18 @@ function newLanguages(was: string | undefined, now: string | undefined): string 
   return same ? undefined : [...after.values()].join(", ");
 }
 
+/** The protection a line's new text sets, nothing for the one it showed; or why a save cannot set it. */
+function newEditing(
+  was: string | undefined,
+  now: string | undefined,
+): Pick<SetProperties, "editing"> | string {
+  if (now === undefined || now === was) return {};
+  const before = was === undefined ? "none" : readEditing(was);
+  if (before === null) return HELD_SAID;
+  const editing = readEditing(now);
+  return editing === null ? EDITING_SAID : editing === before ? {} : { editing };
+}
+
 /** The properties line's index and text, null when the file has none. */
 function propertiesAt(text: string): { readonly k: number; readonly raw: string } | null {
   const lines = text.split("\n");
@@ -109,7 +128,7 @@ export function propertiesOutcome(
   const at = { file, line: b.k + 1 };
   const before = readProperties(a.raw) ?? {};
   const after = readProperties(b.raw);
-  const names = SHOWN_PROPERTIES.filter((n) => n !== "marked" && before[n] !== undefined);
+  const names = SHOWN_PROPERTIES.filter((n) => n !== "marked" && n !== "editing" && before[n] !== undefined);
   if (after === null || anchor === undefined || names.some((n) => after[n] === undefined))
     return problem(readOnly(PROPS_SAID), at, b.raw, a.raw);
   const language = newLanguages(before.language, after.language);
@@ -117,6 +136,8 @@ export function propertiesOutcome(
   const unmark = unmarked(before.marked, after.marked);
   if (unmark === null)
     return problem(readOnly(markedSaid(before.marked)), at, b.raw, a.raw);
+  const editing = newEditing(before.editing, after.editing);
+  if (typeof editing === "string") return problem(readOnly(editing), at, b.raw, a.raw);
   const op: { -readonly [K in keyof SetProperties]: SetProperties[K] } = { op: "set_properties" };
   for (const n of FILE_PROPERTIES) {
     const text = after[n];
@@ -126,6 +147,7 @@ export function propertiesOutcome(
     op: "set_properties",
     ...(language === undefined ? {} : { language }),
     ...(unmark.length === 0 ? {} : { unmark }),
+    ...editing,
   };
   const ops: SetProperties[] = [
     ...(Object.keys(op).length === 1 ? [] : [op]),

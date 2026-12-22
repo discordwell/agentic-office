@@ -11,6 +11,7 @@ import {
   type MarkedLanguage,
 } from "../../../core/constructs/index.ts";
 import type { SetProperties } from "@agentic-office/types";
+import { EDITING } from "./protection.ts";
 import { FILE_PROPERTIES, type FileProperty } from "../../../core/index.ts";
 
 /** The document's languages as the line shows them (shownOf); undefined when the styles part does not read. */
@@ -37,12 +38,18 @@ export function shownMarks(doc: OpenDocument): string | undefined {
   return marked.length === 0 ? undefined : markedText(marked);
 }
 
-export type ShownProperty = FileProperty | "language" | "marked";
+export type ShownProperty = FileProperty | "language" | "marked" | "editing";
 /**
- * What the line shows: the file's properties, then the document's language (core/styles/language.ts) and the others
- * its styles and runs are marked with.
+ * What the line shows: the file's properties, the document's language (core/styles/language.ts), the others its styles
+ * and runs are marked with, and, of a protected file or a form, what Word's Restrict Editing leaves a person
+ * (protection.ts), which a save takes on the line of any other file too.
  */
-export const SHOWN_PROPERTIES: readonly ShownProperty[] = [...FILE_PROPERTIES, "language", "marked"];
+export const SHOWN_PROPERTIES: readonly ShownProperty[] = [
+  ...FILE_PROPERTIES,
+  "language",
+  "marked",
+  "editing",
+];
 
 /** Each item's words on the line. */
 export const WORDS: Readonly<Record<ShownProperty, string>> = {
@@ -54,6 +61,7 @@ export const WORDS: Readonly<Record<ShownProperty, string>> = {
   company: "company",
   language: "language",
   marked: "also marked",
+  editing: "restrict editing",
 };
 const LEAD = "File properties: ";
 const NAMES = SHOWN_PROPERTIES.map((n) => WORDS[n]).join("|");
@@ -93,7 +101,8 @@ export function propertiesWords(op: SetProperties): string {
   const places = new Map<string, string[]>();
   for (const m of op.unmark ?? []) places.set(m.language, [...(places.get(m.language) ?? []), m.from]);
   const off = [...places].map(([tag, from]) => `${tag} taken off the ${from.join(" and ")}`);
-  const line = propertiesLine(op);
+  const { editing, unmark: _unmark, op: _op, ...texts } = op;
+  const line = propertiesLine(editing === undefined ? texts : { ...texts, editing: EDITING[editing] });
   if (off.length === 0) return line ?? op.op;
   return `${line ?? LEAD.trimEnd()}${line === null ? " " : " · "}${off.join(" · ")}`;
 }

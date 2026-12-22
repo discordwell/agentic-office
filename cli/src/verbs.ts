@@ -660,7 +660,7 @@ async function saved(
     ok ? 0 : 1,
     files.receipt,
     ...own,
-    ...(bytes === null ? [] : protectedSaid(bytes)),
+    ...(bytes === null ? [] : protectedSaid(was, bytes)),
     ...(bytes === null ? [] : signedSaid(was, bytes, withAsked(host, asked).author, AO_AUTHOR)),
     ...(bytes === null ? [] : trackingSaid(was, bytes, withAsked(host, asked).author)),
     ...(after === before ? [] : [...paperSaid(p, paper), ...languageSaid(p, language)]),

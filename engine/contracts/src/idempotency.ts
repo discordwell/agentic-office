@@ -173,6 +173,7 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
     ...(op.subject === undefined ? [] : [["subject", op.subject]]),
     ...(op.manager === undefined ? [] : [["manager", op.manager]]),
     ...(op.unmark === undefined ? [] : [["unmark", op.unmark.map((m) => [m.language, m.from])]]),
+    ...(op.editing === undefined ? [] : [["editing", op.editing]]),
   ],
   set_section: (op) => [
     op.op,

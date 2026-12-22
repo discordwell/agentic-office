@@ -32,6 +32,11 @@ export const boxes = (blocks: readonly ProjectedBlock[]): number =>
     (n, b) => n + tokensOf(b).filter((t) => t.t === "atom" && boxState(t.token) !== null).length,
     0,
   );
+/** Whether a block shows a form field or a check box, as a form a person fills in has. */
+export const holdsFields = (blocks: readonly ProjectedBlock[]): boolean =>
+  blocks.some((b) =>
+    tokensOf(b).some((t) => t.t === "atom" && (isForm(t.token) || boxState(t.token) !== null)),
+  );
 /** The equations the blocks show, which are symbol atoms too; `formed`: only those shown in their linear form. */
 export const equations = (blocks: readonly ProjectedBlock[], formed = false): number =>
   blocks.reduce(

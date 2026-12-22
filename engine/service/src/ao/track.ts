@@ -5,6 +5,7 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import {
   changeCount,
   DEFAULT_LIMITS,
+  hasFormFields,
   mainDocumentPart,
   openPackage,
   packageParts,
@@ -92,8 +93,12 @@ export function trackingSaid(was: Uint8Array, now: Uint8Array, author: string): 
 }
 
 /** What a save says of a file its owner protects with Word's Restrict Editing; nothing of any other. */
-export function protectedSaid(now: Uint8Array): string[] {
+export function protectedSaid(was: Uint8Array, now: Uint8Array): string[] {
   const opened = openPackage(now, DEFAULT_LIMITS);
   const p = opened.ok ? protectionOf(opened.doc) : null;
-  return p === null ? [] : [protectionSaid(p)];
+  if (!opened.ok || p === null) return [];
+  const before = openPackage(was, DEFAULT_LIMITS);
+  return [
+    protectionSaid(p, before.ok ? protectionOf(before.doc) : null, hasFormFields(opened.doc)),
+  ];
 }

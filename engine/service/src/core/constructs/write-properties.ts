@@ -2,15 +2,19 @@
 // either mode, as Word tracks no property. A part is written once per batch, with the property a bound control's
 // fill writes (write-fill.ts): of two writes of one element, the later wins. A part the file lacks is made as Word
 // writes it, with the package's relationship to it and its content type. The languages' styles part is written with
-// the batch's definitions (styles/define.ts); their runs here.
-import type { AnchorId, PartName } from "@agentic-office/types";
+// the batch's definitions (styles/define.ts); their runs here. The protection is written in the settings part.
+import type { AnchorId, EditingLeft, PartName } from "@agentic-office/types";
 import { bindAnchors } from "../anchors/bind.ts";
 import {
   emptyPropertyPart,
+  freeName,
+  mainDocumentPart,
   NEW_PROPERTY_PART,
   partXml,
   propertyPart,
   propertySplice,
+  relationshipsOf,
+  XML_DECLARATION,
 } from "../opc/index.ts";
 import { shownText } from "../projection/box-words.ts";
 import { viewOf } from "../projection/view.ts";
@@ -18,15 +22,20 @@ import { nextRunProps } from "../revisions/write/format.ts";
 import { changeProperties, current } from "../revisions/write/props.ts";
 import type { Relanguage } from "../styles/define.ts";
 import { carried, droppedSlots, relabelled } from "../styles/language.ts";
+import { nameElements } from "../wml/names.ts";
+import { withProtection } from "../wml/protection.ts";
+import { namedPart, related } from "../wml/stories.ts";
 import {
   elementRange,
   spliceXml,
+  tokenizeXml,
   type XmlSplice,
   type XmlTokens,
 } from "../xml/index.ts";
 import type { ConstructState } from "./host.ts";
 import { langMarks, langRuns } from "./marked.ts";
 import type { PropertiesPlan } from "./properties.ts";
+import { W_NS } from "./xml.ts";
 
 /** The part's tokens, or a new part's as Word writes it empty; null for a part that does not read. */
 function tokensOf(s: ConstructState, part: PartName): XmlTokens | null {
@@ -75,7 +84,30 @@ function relanguageRuns(s: ConstructState, plan: PropertiesPlan, change: Relangu
     else host.effect.changed.push({ op: plan.op, anchor, before: b.text, after: b.text });
 }
 
+const EMPTY_SETTINGS = `${XML_DECLARATION}<w:settings xmlns:w="${W_NS}"/>`;
+const SETTINGS_REL =
+  "http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings";
+const SETTINGS_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml";
+
+/** The protection written in the settings part, made as Word names it where the file has none. */
+function writeEditing(s: ConstructState, after: EditingLeft): void {
+  const doc = s.host.state.doc;
+  const main = mainDocumentPart(doc);
+  const own = related(relationshipsOf(doc, main), "settings");
+  const parsed = own === null ? tokenizeXml(EMPTY_SETTINGS) : null;
+  const n = parsed?.ok === true ? nameElements(parsed.tokens) : namedPart(doc, own);
+  if (n === null) return;
+  const part = own ?? freeName(doc, "/word/", "settings", false, s.made);
+  s.fresh.push({ part, text: withProtection(n, after === "none" ? null : after) });
+  if (own === null)
+    s.registry.push({ source: main, fresh: [{ name: part, rel: SETTINGS_REL, type: SETTINGS_TYPE }] });
+}
+
 export function writeProperties(s: ConstructState, plan: PropertiesPlan): void {
+  if (plan.editing !== undefined) {
+    writeEditing(s, plan.editing.after);
+    s.declare({ op: plan.op, kind: "property", on: null, key: "editing", ...plan.editing });
+  }
   for (const change of plan.defines ?? []) {
     relanguageRuns(s, plan, change);
     s.declare({

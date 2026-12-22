@@ -591,6 +591,8 @@ export interface BoxWords {
  * `unmark`: languages taken off the styles or the runs marked with them besides the document's, which then follow
  * the language above them: each tag in a slot whose script the document's text holds, where it is not the default's.
  * Styles untracked, as Word tracks no change of a style; runs as a format change.
+ * `editing`: Word's Restrict Editing, what a person may still do in the file: turned on with no password, or off. One
+ * with a password is refused.
  */
 export interface SetProperties {
   readonly op: "set_properties";
@@ -602,7 +604,10 @@ export interface SetProperties {
   readonly company?: string;
   readonly language?: string;
   readonly unmark?: readonly LanguageMark[];
+  readonly editing?: EditingLeft;
 }
+/** What Word's Restrict Editing leaves a person: "none" restricts nothing. */
+export type EditingLeft = "none" | "forms" | "comments" | "trackedChanges" | "readOnly";
 /** A language taken off the styles or the runs marked with it (SetProperties.unmark). */
 export interface LanguageMark {
   readonly language: string;

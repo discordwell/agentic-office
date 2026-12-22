@@ -58,6 +58,8 @@ import type { MarkFace } from "./faces.ts";
 import { indentWords, ownLooksInto } from "./own-para.ts";
 import { ownPagesOf, placementOf } from "./placement.ts";
 import { pointingOf, spansOf } from "./pointing.ts";
+import { holdsFields } from "./holds.ts";
+import { shownEditing } from "./protection.ts";
 import { shownLanguages, shownMarks, type Properties } from "./properties.ts";
 import { metricPage, sectionLines, type SectionLines } from "./sections.ts";
 import { standsOnOf } from "./stands-on.ts";
@@ -313,6 +315,7 @@ export function folderSource(
   const marked = language === undefined ? undefined : shownMarks(doc);
   const pageCount = storedPages(doc);
   const bookmarks = bookmarkNames(view.wdoc);
+  const protection = protectionOf(doc);
   return {
     header,
     blocks: blocks.map((b) =>
@@ -335,7 +338,7 @@ export function folderSource(
     ...(rowHeights.size === 0 ? {} : { rowHeights }),
     placement: placementOf(doc),
     ownPages: ownPagesOf(doc),
-    protection: protectionOf(doc),
+    protection,
     captions,
     ...(equations.size === 0 ? {} : { equations }),
     ...(withFaces
@@ -359,6 +362,7 @@ export function folderSource(
       ...fileProperties(doc),
       ...(language === undefined ? {} : { language }),
       ...(marked === undefined ? {} : { marked }),
+      ...(protection !== null || holdsFields(blocks) ? { editing: shownEditing(protection) } : {}),
     },
     forms: formFacts(view.stories.flatMap((s) => s.blocks)),
     ...(sections === undefined ? {} : { sections }),

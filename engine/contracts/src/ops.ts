@@ -350,6 +350,7 @@ export const SetPropertiesSchema: Schema<SetProperties> = z.strictObject({
       }),
     ),
   ),
+  editing: opt(z.enum(["none", "forms", "comments", "trackedChanges", "readOnly"])),
 });
 export const SetStyleSchema: Schema<SetStyle> = z.strictObject({
   op: z.literal("set_style"),

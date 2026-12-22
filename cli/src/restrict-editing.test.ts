@@ -1,0 +1,114 @@
+// Word's Restrict Editing turned on and off by a few words on the last line of styles.md, as a person turns it on with no
+// password: a form that is only filled in, a file that is only read, or commented on, or edited with changes tracked.
+// A protection with a password is its owner's: a save says so and leaves it.
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  DEFAULT_LIMITS,
+  openPackage,
+  partXml,
+  replaceParts,
+  savePackage,
+} from "@agentic-office/service/core";
+import type { PartName } from "@agentic-office/types";
+import { runAo } from "./cli.ts";
+import { editBody, inserted, removeCopies } from "./testing/files.ts";
+import { mainXml, wordFile } from "./testing/word.ts";
+
+afterEach(removeCopies);
+
+const para = (text: string): string => `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
+const FIELD =
+  '<w:p><w:r><w:t xml:space="preserve">Boat: </w:t></w:r><w:sdt><w:sdtPr><w:id w:val="88"/><w:showingPlcHdr/><w:text/></w:sdtPr><w:sdtContent><w:r><w:t>Its name</w:t></w:r></w:sdtContent></w:sdt></w:p>';
+const SETTINGS = "/word/settings.xml" as PartName;
+/** A form with `protection` in its settings, as Word writes it there. */
+function form(protection = "", body = para("Berth form") + FIELD): string {
+  const file = wordFile("Berth form.docx", body);
+  const opened = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS);
+  if (!opened.ok) throw new Error(opened.refusal.detail);
+  const read = partXml(opened.doc, SETTINGS);
+  const text = (read?.ok === true ? read.xml.text : "").replace("<w:defaultTabStop", `${protection}<w:defaultTabStop`);
+  const r = replaceParts(opened.doc, [{ part: SETTINGS, text }]);
+  if (!r.ok) throw new Error(r.refusal.detail);
+  writeFileSync(file, savePackage(r.doc));
+  return file;
+}
+const PROTECTION = /<w:documentProtection[^>]*>/u;
+const protection = (file: string): string | undefined => PROTECTION.exec(mainXml(file, SETTINGS))?.[0];
+
+const stylesOf = (file: string): string => join(`${file}.ao`, "styles.md");
+const lastLine = (file: string): string =>
+  readFileSync(stylesOf(file), "utf8").split("\n").find((l) => l.startsWith("File properties: ")) ?? "";
+/** The save of the last line with `words` for what a person may still do. */
+async function restricted(file: string, words: string): Promise<{ readonly exit: number; readonly text: string }> {
+  const text = readFileSync(stylesOf(file), "utf8");
+  const line = lastLine(file);
+  const next = / · restrict editing "/u.test(line)
+    ? line.replace(/restrict editing "[^"]*"/u, `restrict editing "${words}"`)
+    : `${line} · restrict editing "${words}"`;
+  writeFileSync(stylesOf(file), text.replace(line, () => next));
+  return await runAo(["save", file], {});
+}
+
+describe("Restrict Editing on the last line of styles.md", () => {
+  it.each([
+    ["forms only", "forms", "a person can only fill in its form fields"],
+    ["comments only", "comments", "a person can only add comments"],
+    ["tracked changes only", "trackedChanges", "every edit is tracked"],
+    ["read only", "readOnly", "a person can only read it"],
+  ])("%s is turned on, with no password, and off again", async (words, edit, can) => {
+    const file = form();
+    await runAo(["open", file], {});
+    expect(lastLine(file)).toContain('restrict editing "none"');
+    const on = await restricted(file, words);
+    expect(on.exit, on.text).toBe(0);
+    expect(on.text).toContain(`restrict editing "${words}"`);
+    expect(on.text).toContain(can);
+    expect(protection(file)).toBe(`<w:documentProtection w:edit="${edit}" w:enforcement="1"/>`);
+    expect(lastLine(file)).toContain(`restrict editing "${words}"`);
+    const off = await restricted(file, "none");
+    expect(off.exit, off.text).toBe(0);
+    expect(protection(file)).toBeUndefined();
+    expect(lastLine(file)).toContain('restrict editing "none"');
+  });
+
+  it("is taken on the line of a file that is no form, which does not show it", async () => {
+    const file = form("", para("Quay rules"));
+    await runAo(["open", file], {});
+    expect(lastLine(file)).not.toContain("restrict editing");
+    const r = await restricted(file, "read only");
+    expect(r.exit, r.text).toBe(0);
+    expect(protection(file)).toContain('w:edit="readOnly"');
+  });
+
+  it("goes in after the body's edits of the same save", async () => {
+    const file = form();
+    await runAo(["open", file], {});
+    editBody(file, inserted("Boat", 'Length: ⟦control "In metres"⟧'));
+    const r = await restricted(file, "forms only");
+    expect(r.text).not.toMatch(/Not written|Not saved/u);
+    expect(mainXml(file)).toContain("In metres");
+    expect(protection(file)).toContain('w:edit="forms"');
+  });
+
+  it("with a password is left as it is, and the save says who can stop it", async () => {
+    const held =
+      '<w:documentProtection w:edit="forms" w:enforcement="1" w:cryptProviderType="rsaAES" w:cryptAlgorithmClass="hash" w:cryptAlgorithmType="typeAny" w:cryptAlgorithmSid="14" w:cryptSpinCount="100000" w:hash="c2FtcGxl" w:salt="c2FsdA=="/>';
+    const file = form(held);
+    await runAo(["open", file], {});
+    expect(lastLine(file)).toContain('restrict editing "forms only, password set"');
+    const r = await restricted(file, "none");
+    expect(r.text).toContain("whoever has the password stops it in Word");
+    expect(protection(file)).toBe(held);
+  });
+
+  it("asked for with words it does not have is refused with those it has", async () => {
+    const file = form();
+    await runAo(["open", file], {});
+    const r = await restricted(file, "forms only, password tern");
+    expect(r.text).toContain('"forms only", "comments only", "tracked changes only", "read only"');
+    expect(r.text).toContain("ao sets no password");
+    expect(protection(file)).toBeUndefined();
+  });
+});

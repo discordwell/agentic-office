@@ -2,12 +2,14 @@
 // A property whose part the file lacks has "" and the write makes the part, as Word writes both parts in every file
 // it saves; one whose part does not read is refused. The languages are the styles part's (styles/language.ts): their
 // change is a definition the batch writes with the others, and a format change of each run that carried an old one;
-// the languages taken off styles and runs likewise (marked.ts), with a note of what was taken off and what is left.
+// the languages taken off styles and runs likewise (marked.ts), with a note of what was taken off and what is left. The
+// protection is the settings part's (wml/protection.ts), refused where a password holds it.
 import type { ReceiptNote } from "@agentic-office/contracts";
-import type { OpId, SetProperties } from "@agentic-office/types";
+import type { EditingLeft, OpId, SetProperties } from "@agentic-office/types";
 import { FILE_PROPERTIES, fileProperties, propertyPart, type FileProperty } from "../opc/index.ts";
 import { found, refuse, type Context, type Found } from "../ops/targets.ts";
 import type { Relanguage } from "../styles/define.ts";
+import { protectionOf } from "../wml/index.ts";
 import { slotsOf, stylesPart, type LanguageSlot, type Unmark } from "../styles/language.ts";
 import {
   languageUse,
@@ -31,6 +33,8 @@ export interface PropertiesPlan {
   }[];
   /** The language's change, written with the batch's definitions. */
   readonly defines?: readonly Relanguage[];
+  /** What Restrict Editing leaves a person, now and after. */
+  readonly editing?: { readonly before: EditingLeft; readonly after: EditingLeft };
 }
 
 type LanguagesNote = Extract<ReceiptNote, { note: "languages_marked" }>;
@@ -111,6 +115,27 @@ function languageChange(
   return changes.length === 0 && !takes ? null : found({ define, note });
 }
 
+/** The protection's change; null where the file has it so already, and a refusal where a password holds it. */
+function editingChange(
+  c: Context,
+  op: SetProperties,
+  index: number,
+): Found<NonNullable<PropertiesPlan["editing"]>> | null {
+  if (op.editing === undefined) return null;
+  const now = protectionOf(c.state.doc);
+  const before = now?.kind ?? "none";
+  if (before === op.editing) return null;
+  return now?.password === true
+    ? refuse(
+        issue(
+          `ops[${index}].editing`,
+          "a password keeps this file's protection on",
+          "the protection as it is: whoever has the password stops it in Word (Review, Restrict Editing, Stop Protection)",
+        ),
+      )
+    : found({ before, after: op.editing });
+}
+
 export function resolveProperties(
   c: Context,
   op: SetProperties,
@@ -136,9 +161,12 @@ export function resolveProperties(
   }
   const language = languageChange(c, op, index, tracked);
   if (language !== null && !language.ok) return refuse(language.reason);
-  if (set.length === 0 && language === null)
+  const editing = editingChange(c, op, index);
+  if (editing !== null && !editing.ok) return refuse(editing.reason);
+  if (set.length === 0 && language === null && editing === null)
     return refuse({ code: "no_change", index, why: "same_text" });
   const defines = language === null ? {} : { defines: [language.value.define] };
   const notes = language?.value.note == null ? [] : [language.value.note];
-  return found({ k: "properties", index, op: id, notes, set, ...defines });
+  const protects = editing === null ? {} : { editing: editing.value };
+  return found({ k: "properties", index, op: id, notes, set, ...defines, ...protects });
 }

@@ -54,7 +54,7 @@ export function declaredConstructs(
       return [{ kind: "entry", on: null, key: `${op.namespace} ${op.key}` }];
     // Languages taken off styles and runs (unmark) are a change of the language too.
     if (op.op === "set_properties")
-      return [...FILE_PROPERTIES, "language" as const].flatMap((key) =>
+      return [...FILE_PROPERTIES, "language" as const, "editing" as const].flatMap((key) =>
         op[key] === undefined && (key !== "language" || op.unmark === undefined)
           ? []
           : [{ kind: "property" as const, on: null, key }],
