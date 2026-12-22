@@ -1,10 +1,13 @@
 // The faults a save's receipt ends with, on generated decks: each fault new since ao open that the file still has, on
 // any slide, the slides the save did not change among them; one the file had at open only when it is worse; one line
 // when none is left. Text boxes of 6.00 × 1.00 in hold three 18 pt lines (deck-ink.ts).
+import { readFileSync, writeFileSync } from "node:fs";
+import type { DeckModel } from "@agentic-office/service/core/pml";
+import type { PartName } from "@agentic-office/types";
 import { afterEach, describe, expect, it } from "vitest";
-import { ao, edit } from "./testing/deck-folder.ts";
+import { ao, edit, pieceAdded } from "./testing/deck-folder.ts";
 import { wordsBoxOn } from "./testing/deck-ink.ts";
-import { generatedDeck } from "./testing/decks.ts";
+import { generatedDeck, partsRewritten } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
@@ -66,6 +69,24 @@ describe("the faults a save leaves open", () => {
       cleared: stillOpen(cleared.text).length,
       last: cleared.text.split("\n").at(-1) === stillOpen(cleared.text)[0],
     }).toEqual({ cleared: 1, last: true });
+  });
+
+  it("names after another program's change and a second open what a save and that program made, and none the deck had", async () => {
+    const file = written("Deck.pptx", deck());
+    await ao("open", file);
+    edit(file, 5, /: Fits on slide five$/u, (l) => l.replace("Fits on slide five", LONG));
+    await ao("save", file);
+    const second = (d: DeckModel): PartName[] => d.slides.slice(1, 2).map((s) => s.part);
+    const outside = (xml: string): string => xml.replace("Fits on slide two", LONG);
+    writeFileSync(file, partsRewritten(new Uint8Array(readFileSync(file)), second, outside));
+    expect((await ao("open", file)).text).toContain("changed on disk since");
+    pieceAdded(file, 4, "text box · x 1.00 y 1.00 w 2.00 h 0.50: Tally");
+    const open = stillOpen((await ao("save", file)).text);
+    expect({
+      byTheSave: open.some((l) => overflowOn(5).test(l)),
+      byTheProgram: open.some((l) => overflowOn(2).test(l)),
+      had: open.filter((l) => l.startsWith("- slides/03-")),
+    }).toEqual({ byTheSave: true, byTheProgram: true, had: [] });
   });
 
   it("names a fault the file had at open once a save makes it worse", async () => {

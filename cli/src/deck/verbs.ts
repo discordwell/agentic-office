@@ -53,6 +53,7 @@ import { keptFiles, openedLines } from "./lines.ts";
 import { keepOpened, oversAtOpen, stillOpen } from "./faults.ts";
 import { deckLeft } from "./left-faults.ts";
 import { laidOut, laidOutNow } from "./laid-out.ts";
+import { keptAnew } from "./opened-again.ts";
 import { lostIn } from "./lost.ts";
 import { told } from "./told.ts";
 import { andCarried, heldBy } from "./waits.ts";
@@ -121,6 +122,7 @@ export async function deckOpen(
   let layout: Layout;
   try {
     layout = await laidOutNow(p, h, env, base);
+    if (base !== null && keptAnew(p, base, layout.base)) layout = await laidOutNow(p, h, env, null);
   } catch (error) {
     if (error instanceof DeckUnreadable)
       return said(2, `ao: ${p.name} cannot be opened: ${error.message}`);

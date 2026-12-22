@@ -263,6 +263,14 @@ export function keepOpened(
   writeJson(openedPath(p), record);
 }
 
+/** What ao open kept, with each anchor in it written as the one `to` gives for it (opened-again.ts). */
+export function reanchorOpened(p: Paths, to: ReadonlyMap<string, string>): void {
+  const kept = readJson(openedPath(p), OpenedSchema);
+  if (kept === null) return;
+  const text = JSON.stringify(kept).replace(/[a-z0-9]+/gu, (w) => to.get(w) ?? w);
+  writeJson(openedPath(p), JSON.parse(text));
+}
+
 /** How far past its box each piece's words ran at ao open, by its anchor; none where no open kept it. */
 export function oversAtOpen(p: Paths): OversAtOpen {
   const o = readJson(openedPath(p), OpenedSchema);
