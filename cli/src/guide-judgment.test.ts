@@ -1,7 +1,7 @@
 // What the guides tell a model about the parts of a document it adds or fills. A new section, part, row or slide
 // carries all its siblings carry, and in a deck a value it lacks is proposed from theirs and said. A length is met by
 // cutting what matters least before margins, spacing or type size. A form field or a number cell holds a plain value;
-// a doubt goes in the reply or beside the cell. The user's source data and other people's notes and comments stay as
+// a doubt goes in the reply. The user's source data and other people's notes and comments stay as
 // they are. Pages read on paper take printed notes. A change in percent is measured from the value it changed from.
 // Read from the guides of new files as `ao new` lays them out, and of PDFs as `ao open` lays them out.
 import { readFileSync, rmSync } from "node:fs";
@@ -91,7 +91,7 @@ describe("a value in a field or a number cell", () => {
 
   it("is a number alone in a workbook's number cell, a doubt never in it", async () => {
     expect(await guide("Book.xlsx")).toMatch(
-      /each doubt about the data goes in the file, not only your reply, and never in a number cell/u,
+      /a doubt about the data go in your reply, .*, never in a number cell/u,
     );
   });
 });

@@ -6,7 +6,7 @@
 // line parts them, and the file's own stay as written; a hyphen no line end may split is a no-break hyphen; a card's words that do not fit stay on slides, as fewer words,
 // two slides or a table, the notes holding what the presenter says; and a chart's categories and labels are the
 // source's. In a workbook, what a reader must see to trust a figure is text on the sheet, since a cell's note does not
-// print, and references are written as the folder shows the cells. Read from the guides of new files, as `ao new`
+// print, a choice or a doubt goes in the reply, and references are written as the folder shows the cells. Read from the guides of new files, as `ao new`
 // lays them out.
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -73,12 +73,13 @@ describe("the Word guide", () => {
 });
 
 describe("the workbook guide", () => {
-  it("puts what a reader must see to trust a figure on the sheet, which prints, and leaves detail to a cell's note", async () => {
+  it("puts what a reader must see to trust a figure on the sheet, which prints, choices and doubts in the reply, and a note on a cell only where asked or under review", async () => {
     const text = await guide("Book.xlsx");
     expect({
       sheet: /what a reader must see to trust a figure as text on the sheet/u.test(text),
-      detail: /detail as a note on the cell it governs/u.test(text),
-    }).toEqual({ sheet: true, detail: true });
+      reply: /A choice the request left open and a doubt about the data go in your reply/u.test(text),
+      note: /a note on a cell only if asked or in a file for review/u.test(text),
+    }).toEqual({ sheet: true, reply: true, note: true });
   });
 
   it("has references written as the folder shows the cells, and an inserted row by its new number", async () => {
