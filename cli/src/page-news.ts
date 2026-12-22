@@ -140,16 +140,42 @@ export interface Saved {
   readonly seed: Uint8Array | null;
 }
 
-/** At most this many notes are said; the rest are counted. */
-const SAID = 3;
+/** At most this many kinds of fault are said, and of each this many places after the first; the rest are counted. */
+const KINDS = 3;
+const PLACES = 8;
+
+/** The notes of each kind, in the order given: a key is its kind, then the anchor it is of. */
+function byKind(notes: readonly PageNote[]): PageNote[][] {
+  const kinds = new Map<string, PageNote[]>();
+  for (const n of notes) {
+    const kind = n.key.replace(/ \{.*$/u, "");
+    const had = kinds.get(kind);
+    if (had === undefined) kinds.set(kind, [n]);
+    else had.push(n);
+  }
+  return [...kinds.values()];
+}
+
+/** The first of a kind in full, and where the same is so again. */
+function kindLines([first, ...rest]: readonly PageNote[]): string[] {
+  if (first === undefined) return [];
+  const shown = rest.slice(0, PLACES);
+  const more = rest.length - shown.length;
+  const at = shown.map((n) => `page ${n.page} ${/\{.*\}/u.exec(n.key)?.[0] ?? ""}`.trimEnd());
+  return [
+    `- ${noteLine(first)}`,
+    ...(rest.length === 0 ? [] : [`- the same on ${at.join(", ")}${more > 0 ? ` and ${more} more` : ""}`]),
+  ];
+}
 
 function newsLines({ notes, count }: { readonly notes: readonly PageNote[]; readonly count: string }): string[] {
-  const more = notes.length - SAID;
+  const kinds = byKind(notes);
+  const more = kinds.slice(KINDS).flat().length;
   return notes.length === 0
     ? []
     : [
         `New on its pages since ao open${count}, ${LAID_BY} (Word can end a page a line or two elsewhere):`,
-        ...notes.slice(0, SAID).map((n) => `- ${noteLine(n)}`),
+        ...kinds.slice(0, KINDS).flatMap(kindLines),
         ...(more > 0 ? [`- and ${more} more, which ao look names`] : []),
       ];
 }
@@ -179,6 +205,7 @@ export async function pagesSaid(
       !(short.length > 0 && n.key === "alone at the end") &&
       !splits.some((l) => l.includes(/\{[0-9a-z]{6}\}/u.exec(n.key)?.[0] ?? "\n")),
   );
+  const counted = new Set(byKind(said).slice(KINDS).flat());
   return {
     lines: [
       ...short,
@@ -194,9 +221,11 @@ export async function pagesSaid(
         rank: 2,
         named: true,
       })),
-      ...notes.flatMap(({ key, at, seen, fix }, k) =>
-        key === GROWN ? [] : [{ key, at, seen, fix, rank: key.startsWith("signing") ? 2 : 3, named: k < SAID }],
-      ),
+      ...notes.flatMap((n) => {
+        const { key, at, seen, fix } = n;
+        const rank = key.startsWith("signing") ? 2 : 3;
+        return key === GROWN ? [] : [{ key, at, seen, fix, rank, named: !counted.has(n) }];
+      }),
     ],
   };
 }

@@ -231,18 +231,16 @@ describe("the end of the text over a page", () => {
 });
 
 describe("the page faults a save leaves", () => {
-  it("are three at most in the receipt, the rest counted", async () => {
+  it("are said in full once for each kind, with the pages and lines where the same is so again", async () => {
     const parts = ["Race", "Loft", "Pond", "Yard", "Barn"].map((h, k) => ({ h, texts: TIDES.slice(4 * k, 4 * k + 4) }));
     const file = wordFile("Mill.docx", paras(B) + parts.map(({ h, texts }) => heading(h) + paras(texts)).join(""));
-    const now = [[...B, "Race"], ...parts.map(({ texts }, k) => [...(k === 0 ? withNew(texts) : texts), ...(parts[k + 1] === undefined ? [] : [parts[k + 1]?.h ?? ""])])];
+    const feet = parts.map(({ texts }, k) => [...(k === 0 ? withNew(texts) : texts), ...parts.slice(k + 1, k + 2).map((x) => x.h)]);
     const was = [B, ...parts.map(({ h, texts }) => [h, ...texts])];
-    const said = await told(file, now, was);
-    expect(said.news.map((l) => /"(\w+)"/u.exec(l)?.[1] ?? l)).toEqual([
-      "Race",
-      "Loft",
-      "Pond",
-      "and 2 more, which ao look names",
-    ]);
+    const said = await told(file, [[...B, "Race"], ...feet], was);
+    const at = ({ h }: { readonly h: string }): string => `{${anchorOf(file, `# ${h}`)}}`;
+    expect(said.news).toHaveLength(2);
+    expect(said.news[0]).toContain(`page 1: its last line is the heading ${parts.slice(0, 1).map(at).join("")} "Race"`);
+    expect(said.news[1]).toBe(`the same on ${parts.slice(1).map((x, k) => `page ${k + 2} ${at(x)}`).join(", ")}`);
   });
 
   it("are handed over once more before the work ends, while they stand", async () => {
