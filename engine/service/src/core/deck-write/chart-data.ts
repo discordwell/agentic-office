@@ -11,7 +11,6 @@ import {
   blockOf,
   chartSource,
   dataSplices,
-  labelFormatSplices,
   openEmbedded,
   paletteOf,
   refsAfter,
@@ -195,6 +194,7 @@ const inFormat = (read: ChartRead, code: string | undefined): ChartRead =>
 function dataOut(op: DataOp, read: ChartRead, table: Table, refs: Refs | null): DataOut {
   return {
     colours: op.colours ?? "position",
+    labelFormat: op.numberFormat,
     categories: table.categories,
     categoriesRef: refs?.categories ?? read.series[0]?.categories.ref ?? null,
     series: table.series.map((s, i) => {
@@ -254,15 +254,7 @@ export function planChartData(
     at.block === null ? null : refsAfter(at.block, table.categories.length, table.series.length);
   const tokens = w.plan.tokens(part);
   const palette = paletteOf(w.state.doc, part, tokens);
-  // A series taken out is cut whole, its labels with it.
-  const stays = table.series.flatMap((s) => {
-    const el = s.from === null ? undefined : read.series[s.from]?.el;
-    return el === undefined ? [] : [el];
-  });
-  const holders = [...read.plots.map((x) => x.el), ...stays];
-  const labels = fmt === undefined ? [] : labelFormatSplices(tokens, holders, fmt);
-  const data = dataOut(op, read, table, refs);
-  const splices = dataSplices(tokens, inFormat(read, fmt), data, palette, labels);
+  const splices = dataSplices(tokens, inFormat(read, fmt), dataOut(op, read, table, refs), palette);
   if (typeof splices === "string") return kept(op.anchor, "plots", splices);
   const clash = chartClash(w, part, "data", index, op.anchor);
   if (clash !== null) return clash;

@@ -17,9 +17,13 @@ const PEAT = '  series "Peat": 4 · 7 · 9 · colour 7A1F2B';
 const SILT = '  series "Silt": 2 · 5 · 6 · colour accent5';
 const MARL = '  series "Marl": 3 · 1 · 8 · colour 1D6B45';
 
+const SHOW =
+  '<c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/>';
+const LABELS = `<c:dLbls><c:dLbl><c:idx val="0"/><c:dLblPos val="inEnd"/>${SHOW}</c:dLbl>${SHOW}</c:dLbls>`;
+
 /**
  * A deck whose second slide has a chart of three series, each with a look no line shows: a point of its own colour
- * (0A0A01, 0A0A02, 0A0A03) and, on its outline, a dash of its own.
+ * (0A0A01, 0A0A02, 0A0A03), a dash of its own on its outline, and its values written at its points, the first's above.
  */
 async function charted(): Promise<string> {
   const lines = ["content: chart column", "  categories: May · June · July", PEAT, SILT, MARL, "  alt: Depths"];
@@ -28,10 +32,10 @@ async function charted(): Promise<string> {
   const dashes = ["dash", "dot", "lgDash"];
   let k = 0;
   const looked = withChartXml(new Uint8Array(readFileSync(plain)), (xml) =>
-    xml.replace(/(<c:ser>.*?<c:spPr>.*?)(<\/c:spPr>)(<c:invertIfNegative [^>]*>)?/gsu, (_, a: string, b: string, c = "") => {
+    xml.replace(/<c:dLbls>.*?<\/c:dLbls>/gsu, "").replace(/(<c:ser>.*?<c:spPr>.*?)(<\/c:spPr>)(<c:invertIfNegative [^>]*>)?/gsu, (_, a: string, b: string, c = "") => {
       const ln = `<a:ln><a:prstDash val="${dashes[k++] ?? ""}"/></a:ln>`;
       const point = `<c:dPt><c:idx val="1"/><c:spPr><a:solidFill><a:srgbClr val="0A0A0${k}"/></a:solidFill></c:spPr></c:dPt>`;
-      return `${a.replace(/<a:ln\b.*?<\/a:ln>/su, "")}${ln}${b}${String(c)}${point}`;
+      return `${a.replace(/<a:ln\b.*?<\/a:ln>/su, "")}${ln}${b}${String(c)}${point}${LABELS}`;
     }),
   );
   const file = written("Bog looked.pptx", looked);
@@ -110,6 +114,18 @@ describe("a chart's series lines", () => {
     expect([first, ...rest]).toEqual([PEATS, SILTS, MARLS]);
     expect(loam).toMatch(/^Loam · accent2 · .* · - · 5 5 5$/u);
     expect(rows(file)[0]).toBe("Peat Loam Silt Marl");
+  });
+
+  it("write the values of a new series too where every other writes its own, in the format the save sets", async () => {
+    const file = await charted();
+    const slide = slidePath(file, 2);
+    const text = readFileSync(slide, "utf8").replace(/^ {2}number format: .*\n/mu, "");
+    writeFileSync(slide, text.replace(/^ {2}alt: /mu, "  number format: 0.0\n$&"));
+    await saved(file, (l) => [...l, '  series "Loam": 5 · 5 · 5']);
+    const labels = [...chartXmlOf(file).matchAll(/<c:dLbls>.*?<\/c:dLbls>/gsu)].map((m) => m[0]);
+    expect(labels).toHaveLength(4);
+    expect(labels.map((l) => /formatCode="0\.0"/u.test(l))).toEqual([true, true, true, true]);
+    expect(labels.map((l) => l.includes("<c:dLbl>"))).toEqual([true, true, true, false]);
   });
 
   it("keep the look of a series renamed in the save that takes another out", async () => {

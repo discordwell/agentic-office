@@ -5,10 +5,11 @@
 // are what PowerPoint and LibreOffice draw, so they always hold the points the workbook holds.
 import { childElements, elementRange, localName, tagName } from "../xml/access.ts";
 import { escapeText } from "../xml/escape.ts";
-import type { XmlSplice } from "../xml/patch.ts";
+import { spliceXml, type XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { kid } from "../sml/xml.ts";
 import { boundPrefix, LINE_PLOTS, type Palette } from "./colours.ts";
+import { labelFormatSplices } from "./format.ts";
 import type { ChartRead } from "./model.ts";
 import { A, CHART } from "./read.ts";
 import {
@@ -36,6 +37,8 @@ export interface DataOut {
   readonly series: readonly SeriesOut[];
   /** Which colour each series draws in after the change (series-look.ts). */
   readonly colours: SeriesColours;
+  /** The number format its value labels take; undefined: the one they have. */
+  readonly labelFormat: string | undefined;
 }
 
 const prefixOfEl = (t: XmlTokens, el: number): string => {
@@ -141,19 +144,46 @@ function rewriteKept(
   return out;
 }
 
-const DROPPED = new Set(["dPt", "dLbls", "trendline", "errBars", "extLst"]);
+const labelsIn = (t: XmlTokens, holders: readonly number[], code: string | undefined): XmlSplice[] =>
+  code === undefined ? [] : labelFormatSplices(t, holders, code);
+
+/** A series' c:dLbls as another takes it: in the format the change sets, with no point's own label. */
+function labelsAlike(t: XmlTokens, ser: number, dLbls: number, code: string | undefined): string {
+  const r = elementRange(t, dLbls);
+  const points = childElements(t, dLbls)
+    .filter((k) => ["dLbl", "extLst"].includes(localName(tagName(t, k))))
+    .map((k) => elementRange(t, k));
+  const format = labelsIn(t, [ser], code).filter(
+    (s) => !points.some((p) => s.from > p.from && s.to < p.to),
+  );
+  return spliceXml(
+    t.source.slice(r.from, r.to),
+    [...format, ...points.map((p) => ({ ...p, text: "" }))].map((s) => ({
+      ...s,
+      from: s.from - r.from,
+      to: s.to - r.from,
+    })),
+  );
+}
+
+const DROPPED = new Set(["dPt", "trendline", "errBars", "extLst"]);
 const OWN = new Set(["idx", "order", "tx", "spPr", "cat", "val"]);
 
 /**
  * A new series cut from the template's text in the schema's order: index, order, name, look, the template's other
  * settings that come before its data (a bar's invertIfNegative, a line's marker), the data, then those after (smooth).
+ * Where every series of the chart writes its values, it does too, with no point's own label among them.
  */
 function newSeries(
   t: XmlTokens,
   n: NewLook,
   part: ReturnType<typeof parts>,
   order: number,
-  x: Prefixes & { readonly line: boolean },
+  x: Prefixes & {
+    readonly line: boolean;
+    readonly labelled: boolean;
+    readonly labelFormat: string | undefined;
+  },
 ): string {
   const { p, line } = x;
   const tpl = n.tpl;
@@ -162,9 +192,10 @@ function newSeries(
   const val = kids.findIndex((k) => localName(tagName(t, k)) === "val");
   const keep = (k: number): boolean => {
     const local = localName(tagName(t, k));
-    return !DROPPED.has(local) && !OWN.has(local);
+    return !DROPPED.has(local) && !OWN.has(local) && (local !== "dLbls" || x.labelled);
   };
   const text = (k: number): string => {
+    if (localName(tagName(t, k)) === "dLbls") return recolour(labelsAlike(t, tpl, k, x.labelFormat));
     const r = elementRange(t, k);
     return recolour(t.source.slice(r.from, r.to));
   };
@@ -184,15 +215,13 @@ function newSeries(
 
 /**
  * The splices that make the chart draw `out`, or why they cannot: a chart of one plot only. `palette` is the colours
- * its series draw with by c:idx (colours.ts), which a series that comes or goes leaves on the series that had them;
- * `also` is what else the op writes in the plot, such as its labels' format, which goes with a series that moves.
+ * its series draw with by c:idx (colours.ts), which a series that comes or goes leaves on the series that had them.
  */
 export function dataSplices(
   t: XmlTokens,
   read: ChartRead,
   out: DataOut,
   palette: Palette,
-  also: readonly XmlSplice[] = [],
 ): XmlSplice[] | string {
   const plot = read.plots[0];
   if (plot === undefined || read.plots.length !== 1) return "it combines chart types";
@@ -202,10 +231,13 @@ export function dataSplices(
     a: a ?? "a:",
     bound: a !== null,
     line: LINE_PLOTS.has(plot.local),
+    labelled: read.series.every((s) => s.showsValues),
+    labelFormat: out.labelFormat,
   };
   const fc = read.series[0]?.values.formatCode ?? "General";
-  const splices: XmlSplice[] = [...also];
   const from = out.series.map((s) => s.from);
+  const stays = from.flatMap((i) => (i === null ? [] : (read.series[i]?.el ?? [])));
+  const splices = labelsIn(t, [plot.el, ...stays], out.labelFormat);
   const plan = colourPlan(t, read, from, palette, { ...x, by: out.colours });
   const looks = [...(plan?.fresh ?? [])];
   const now: (number | string)[] = [];
