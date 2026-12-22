@@ -11,7 +11,8 @@ import type {
   LineAt,
 } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
-import { breaksOf, parseInline } from "@agentic-office/contracts/marks";
+import { breaksOf, heightOf, parseInline } from "@agentic-office/contracts/marks";
+import { unread } from "./cell.ts";
 import {
   lineForm,
   NEW_TABLE_LINE,
@@ -352,5 +353,10 @@ export function parseFolderFile(file: FolderFile, text: string): FolderParse {
     return new Reader(file.path, readPlaced).run(tagsJoined(text), file.text);
   const spans = spansJoined(text, anchorsIn(file.text));
   const read = new Reader(file.path, readContent).run(spans, file.text);
-  return { ...read, lines: read.lines.map((l, i) => tableHead(l, read.lines[i + 1])) };
+  const lines = read.lines.map((l, i) => tableHead(l, read.lines[i + 1]));
+  // A table's line takes its rows' height, which a paragraph's own refuses (line.ts readContent).
+  const takes = (l: FolderLine): boolean =>
+    l.kind === "fixed" && !(l.meta ?? []).some((w) => unread(w) && heightOf(w, "rows") === null);
+  const heads = new Set(lines.flatMap((l, i) => (l !== read.lines[i] && takes(l) ? [l.at.line] : [])));
+  return { ...read, lines, problems: read.problems.filter((p) => p.at === null || !heads.has(p.at.line)) };
 }

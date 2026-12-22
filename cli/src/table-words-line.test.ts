@@ -68,6 +68,53 @@ describe("a line of table words above new rows", () => {
   });
 });
 
+// The rows' height is a word of the table's line there too: read as a paragraph's own, the whole line was refused.
+describe("a line of table words with the rows' height above rows", () => {
+  const TALL = "[fixed columns · no lines · widths 200 pt · rows 40 mm]";
+  const LABELS = ["| Kite Day |", "| Bring string. |"];
+  const heights = (xml: string): string[] => xml.match(/<w:trHeight [^>]*>/gu) ?? [];
+  const EXACT = '<w:trHeight w:val="2268" w:hRule="exact"/>';
+
+  it.each([
+    ["direct", false],
+    ["tracked", true],
+  ])("sets them in a new file and in one that stands, %s", async (_, track) => {
+    const fresh = await savedNew([TALL, ...LABELS], track);
+    const old = await savedNew(["Sign the book.", "Ask at the gate."], false);
+    editBody(old.file, (ls) => ls.toSpliced(1, 0, TALL, ...LABELS));
+    const out = await runAo(["save", old.file, ...(track ? ["--track"] : [])], {});
+    for (const { file, said } of [
+      { file: fresh.file, said: fresh.out },
+      { file: old.file, said: out },
+    ]) {
+      expect(said.exit, said.text).toBe(0);
+      const [made = ""] = tables(file);
+      expect(grid(made)).toEqual(["4000"]);
+      expect(heights(made)).toEqual([EXACT, EXACT]);
+      expect(said.text).toContain(
+        "it took from its ⟦table⟧ line: fixed columns · no lines · widths 200 pt · rows 40 mm",
+      );
+    }
+  });
+
+  it("alone, [rows at least 20 mm], sets them", async () => {
+    const { file, out } = await savedNew(["[rows at least 20 mm]", ...LABELS], false);
+    expect(out.exit, out.text).toBe(0);
+    const low = '<w:trHeight w:val="1134" w:hRule="atLeast"/>';
+    expect(heights(tables(file)[0] ?? "")).toEqual([low, low]);
+  });
+
+  it.each([
+    ["a word no table's line takes", ["[no lines · height 24 pt]", ...LABELS], "height 24 pt"],
+    ["no row under it", ["[no lines · rows 40 mm]", "Sign the book."], "rows 40 mm"],
+    ["words after it", ["[rows 40 mm] Sign the book.", ...LABELS], "rows 40 mm"],
+  ])("is refused with %s", async (_, lines, word) => {
+    const { out } = await savedNew(lines, false);
+    expect(out.exit).toBe(1);
+    expect(out.text).toContain(`body.md line 1: [${word}] is not written: write the height of a table's rows as [rows`);
+  });
+});
+
 const LOOK = "[no lines · widths 200 pt, 200 pt]";
 /** `line` made a row of its own words and `beside`, its anchor kept. */
 const besideIt = (line: string, beside: string): string =>
