@@ -136,14 +136,16 @@ function storedRange(w: Walk, params: ReadonlySet<number>, from: number, to: num
       i++;
     } else if (t.kind === "func") {
       const entry = FUNCTION_CATALOG.functions.get(functionName(t.name));
-      const prefix = PREFIX.test(t.name) ? null : (entry?.prefix ?? null);
-      out += prefix === null ? t.name : `${prefix}${t.name}`;
+      out += entry === undefined ? t.name : `${entry.prefix ?? ""}${t.name.replace(PREFIX, "")}`;
     } else out += params.has(i) ? `_xlpm.${raw(w, t)}` : raw(w, t);
   }
   return out;
 }
 
-/** The formula as the file holds it: each prefix the catalog names added. Text the tokenizer cannot read stays. */
+/**
+ * The formula as the file holds it: each function of the catalog under the prefix it names, or under none, whichever was
+ * typed. Text the tokenizer cannot read stays.
+ */
 export function storedFormula(shown: string): string {
   const t = tokenizeFormula(shown);
   if (!t.ok) return shown;

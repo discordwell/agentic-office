@@ -27,6 +27,11 @@ there; its kinds follow its syntax page, where an argument named a range, an arr
 
 - `CEILING` and `GAMMALN` take no prefix. IronCalc writes `_xlfn.CEILING` and `_xlfn.GAMMALN`; both are Excel 2003
   functions, which Excel writes bare.
+- `NETWORKDAYS.INTL`, `WORKDAY.INTL`, `ISO.CEILING` and `ECMA.CEILING` take no prefix, though Excel 2010 added them:
+  [MS-XLSX] 2.2.3 lists them bare among the later functions. `DBCS` takes none either: [MS-XLSX] 2.2.2 has it among
+  the first functions. `ms-xlsx-later-functions.txt` is the list of 2.2.3, fetched 2026-12-22 from
+  `learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/5d1b6d44-6fc1-4ecd-8fef-0b27406cc2bf`, each name as
+  a file holds it; `functions.test.ts` holds the rows to it, both ways.
 - `AGGREGATE` (Excel 2010) and `STOCKHISTORY` (Microsoft 365) take `_xlfn.`; Microsoft's page gives them no version.
 - `FILTER` and `SORT` take `_xlfn._xlws.`, as IronCalc writes them.
 - The function table lets `SUM`, `PRODUCT`, `SUMSQ`, `COUNT`, `COUNTA` and `CONCATENATE` take no argument; their

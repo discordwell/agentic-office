@@ -15,7 +15,7 @@ export interface FunctionArg {
 }
 export interface FunctionEntry {
   readonly name: string;
-  /** In the file. FILTER and SORT carry both. */
+  /** In the file. FILTER and SORT carry both; four functions added after Excel 2007 carry none, as NETWORKDAYS.INTL. */
   readonly prefix: "_xlfn." | "_xlfn._xlws." | null;
   /** IronCalc 0.9.1 computes it: its Function enum names it. */
   readonly engine: boolean;

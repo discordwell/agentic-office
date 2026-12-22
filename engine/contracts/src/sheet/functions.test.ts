@@ -23,6 +23,23 @@ const ARRAY_CAPABLE = new Set(
     .split(" "),
 );
 
+/** Every function added after Excel 2007 as a file holds its name, [MS-XLSX] 2.2.3: four of them take no prefix. */
+const LATER = new Map(
+  readFileSync(new URL("../../fixtures/sheet/ms-xlsx-later-functions.txt", import.meta.url), "utf8")
+    .trim()
+    .split("\n")
+    .map((held) => [held.replace(/^_xlfn\.(?:_xlws\.)?/u, ""), held] as const),
+);
+
+/** Functions added after that list was written, which Excel stores with the prefix. */
+const NEWER = [
+  "ARRAYTOTEXT DETECTLANGUAGE ENCODEURL GROUPBY IMAGE PERCENTOF PIVOTBY REGEXEXTRACT REGEXREPLACE REGEXTEST",
+  "STOCKHISTORY TRANSLATE TRIMRANGE VALUETOTEXT XMATCH",
+].flatMap((line) => line.split(" "));
+
+/** Names on the list that no person types into a cell. */
+const NOT_TYPED = ["PY", "FIELDVALUE", "PQSOURCE", "PYTHON_STR", "PYTHON_TYPE", "PYTHON_TYPENAME", "QUERYSTRING"];
+
 /**
  * Common functions as "required kinds": the required count and the repeats ("+": the call goes on in the same
  * pattern) from Microsoft's syntax pages; each kind from Excel's function table, a for the reference or array class
@@ -132,6 +149,15 @@ describe("FUNCTION_CATALOG", () => {
     ]);
     expect([prefix("FILTER"), prefix("SORT")]).toEqual(["_xlfn._xlws.", "_xlfn._xlws."]);
     expect([prefix("SUM"), prefix("VLOOKUP"), prefix("CEILING")]).toEqual([null, null, null]);
+  });
+
+  it("gives each function the name [MS-XLSX] lists for it, and a prefix to no other", () => {
+    const entries = [...FUNCTION_CATALOG.functions].map(([name, f]) => [name, `${f.prefix ?? ""}${name}`] as const);
+    expect(entries.filter(([name, held]) => LATER.has(name) && LATER.get(name) !== held)).toEqual([]);
+    const other = entries.filter(([name, held]) => name !== held && !LATER.has(name));
+    expect(other.map(([name]) => name).sort()).toEqual([...NEWER].sort());
+    const missing = [...LATER.keys()].filter((name) => !FUNCTION_CATALOG.functions.has(name));
+    expect(missing.sort()).toEqual([...NOT_TYPED].sort());
   });
 
   it("lists the features a recalculation may get wrong, and the volatile functions", () => {
