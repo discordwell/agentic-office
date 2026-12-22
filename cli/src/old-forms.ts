@@ -46,7 +46,7 @@ export function freePath(path: string): string {
 }
 
 /** The line that makes the file of today's form beside the old one, under the first name that is free there. */
-export const makeLine = (path: string, old: OldFile): string =>
+export const makeLine = (path: string, old: Pick<OldFile, "to">): string =>
   `ao new "${freePath(`${path.slice(0, path.length - extname(path).length)}${old.to}`)}" --from "${path}"`;
 
 /** What a command that lays out, saves or draws files says of an old one, or null for a file that is none. */

@@ -71,6 +71,7 @@ export {
   paragraphStyleName,
   readNumPr,
   readStyles,
+  shownName,
   styleChain,
   styleHeadingLevel,
   styleNumbering,

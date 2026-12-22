@@ -108,7 +108,8 @@ export interface PItem {
   readonly xml: string;
 }
 
-const PPR_ORDER = [
+/** CT_PPr's elements in schema order, for placing a property a write adds. */
+export const PPR_ORDER: readonly string[] = [
   "w:pStyle",
   "w:keepNext",
   "w:keepLines",

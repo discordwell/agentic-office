@@ -254,16 +254,20 @@ const SHOWN: Readonly<Record<string, string>> = {
   "annotation subject": "Comment Subject",
 };
 
-/** The name a reader sees for a style id, or the id itself when the sheet does not name it. */
-export function displayName(sheet: StyleSheet, id: string | null, fallback: string): string {
-  if (id === null) return fallback;
-  const name = sheet.byId.get(id)?.name ?? null;
-  if (name === null || name === "") return id;
+/** A style's name as Word shows it. */
+export function shownName(name: string): string {
   const shown = SHOWN[name];
   if (shown !== undefined) return shown;
   if (/^toc \d$/.test(name)) return name.toUpperCase();
   if (name !== name.toLowerCase()) return name;
   return name.replace(/(^|\s)(\p{Ll})/gu, (_, space: string, c: string) => space + c.toUpperCase());
+}
+
+/** The name a reader sees for a style id, or the id itself when the sheet does not name it. */
+export function displayName(sheet: StyleSheet, id: string | null, fallback: string): string {
+  if (id === null) return fallback;
+  const name = sheet.byId.get(id)?.name ?? null;
+  return name === null || name === "" ? id : shownName(name);
 }
 
 /** The name of the paragraph style a paragraph has: its own, or the default paragraph style. */
