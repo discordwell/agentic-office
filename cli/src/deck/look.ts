@@ -9,6 +9,7 @@ import { RENDER_IMAGES } from "@agentic-office/contracts";
 import type { LayoutNote, RenderOutput } from "@agentic-office/contracts/render";
 import { doing } from "@agentic-office/service/ao";
 import { beforeLimit, LATE, limitOf, noneDrawn, spans, undrawn, type Limit } from "../limit.ts";
+import { copyBytes } from "../check/copy-of.ts";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
 import { drawerOf, type Drawer } from "../drawer.ts";
@@ -313,16 +314,16 @@ async function everySlide(
     const dir = out ?? `${p.file}.pages`;
     const hidden = hiddenSlides(p.file);
     const host = readHost(p);
-    const seed = host === null ? null : new DiskVersionDoor(p, host.file, null).seed();
+    const seed = (host === null ? null : new DiskVersionDoor(p, host.file, null).seed()?.bytes) ?? copyBytes(p, env);
     const bytes = new Uint8Array(readFileSync(p.file));
-    const emptied = seed === null ? [] : emptiedSlides(seed.bytes, bytes);
+    const emptied = seed === null ? [] : emptiedSlides(seed, bytes);
     const deckNow = deckOf(bytes);
     const crowded = deckNow === null ? [] : crowdedFeet(deckNow);
     // A slide named emptied is not named again for its empty lower part.
     const lower = new Set(emptied.map((e) => anchors[e.index] ?? ""));
     const shows = slidesShow(bytes).map((s) => showsOf(s));
     // A look at the deck as it was given says what it shows; one after a change, only what the change may have made.
-    const same = seed === null || Buffer.from(seed.bytes).equals(bytes) ? new Set<number>() : slidesAsOpened(seed.bytes, bytes);
+    const same = seed === null || Buffer.from(seed).equals(bytes) ? new Set<number>() : slidesAsOpened(seed, bytes);
     const tells = (n: LayoutNote, slide: string): boolean =>
       !same.has(anchors.indexOf(slide)) && !lowerOf(n, lower, slide);
     const deck = { numbers, anchors, shows, tells };
