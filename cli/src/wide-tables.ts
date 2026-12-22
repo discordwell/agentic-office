@@ -36,12 +36,13 @@ export function wideIn(bytes: Uint8Array | null): BodyTables {
   return { wide: wideTables(wdoc), broken: brokenTables(wdoc), tables: body.filter((b) => b.k === "tbl").length };
 }
 
-/** The wide tables of `now` that `was` holds none of as wide: one wide before its page changed is as it was. */
+/** The wide tables of `now` that `was` holds none of as wide: one wide before its page changed is as it was,
+ *  and so is one whose width another program rounded. */
 export function madeWide(now: readonly WideTable[], was: readonly WideTable[]): Set<WideTable> {
   const left = was.map((t) => t.width);
   return new Set(
     now.filter((t) => {
-      const at = left.indexOf(t.width);
+      const at = left.findIndex((w) => Math.abs(w - t.width) < 1);
       if (at >= 0) left.splice(at, 1);
       return at < 0;
     }),
