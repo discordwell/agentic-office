@@ -2,8 +2,6 @@
 // that they did not (deck-laid.ts), and what the change left untrue in words.
 import { pairedPlaces, untrueIn } from "@agentic-office/service/ao";
 import { untrueFindings, cut, deckAlone, deckChange, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
-import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
-import { readDeck } from "@agentic-office/service/core/pml";
 import { isAnother } from "../deck/another-deck.ts";
 import { deckSaid } from "../deck/deck-said.ts";
 import { DeckUnreadable } from "../deck/engine.ts";
@@ -14,26 +12,11 @@ import { deckCharts } from "./deck-charts.ts";
 import { deckLaid, type DeckLaid } from "./deck-laid.ts";
 import { hanging } from "./deck-hanging.ts";
 import { narrowLayouts } from "./deck-narrow-layouts.ts";
-import { outOfSections } from "./deck-out-of-sections.ts";
 import { deckSaid as faultSaid, type Named } from "./deck-said.ts";
-import { smallWords } from "./deck-small-words.ts";
-import { standIns } from "./deck-stand-ins.ts";
-import { tableHeads } from "./deck-table-heads.ts";
-import { tableTurns } from "./deck-table-turns.ts";
+import { readOf, SHOWN } from "./deck-shown.ts";
 import { twoMarks } from "./deck-two-marks.ts";
-import { unseenWords } from "./deck-unseen.ts";
-import { wordsBeside } from "./deck-words-beside.ts";
-import { wordsCrossed } from "./deck-words-crossed.ts";
 import { foundBy, once, type DeckLook, type Finder, type Part } from "./parts.ts";
 import { unopened } from "./say.ts";
-
-/** The deck, or why it does not read. */
-function readOf(bytes: Uint8Array): DeckRead | string {
-  const opened = openPackage(bytes, DEFAULT_LIMITS, ["presentation"]);
-  if (!opened.ok) return opened.refusal.detail;
-  const read = readDeck(opened.doc);
-  return read.ok ? { doc: opened.doc, deck: read.model } : read.refusal.detail;
-}
 
 /** Slides as a person counts them, for the folder's files that a text names by their lines. */
 const bySlide = (text: string): string => text.replace(/slides\/0*(\d+)-\w+\.md(?: lines? \d+)?/gu, "slide $1").replace(/deck\.md(?: lines? \d+)?/gu, "the deck");
@@ -66,7 +49,7 @@ function ownNow(old: Uint8Array, bytes: Uint8Array, found: readonly Finding[]): 
 }
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<DeckLook>[] = [unseenWords, wordsCrossed, wordsBeside, narrowLayouts, twoMarks, hanging, deckCharts, smallWords, tableHeads, tableTurns, standIns, outOfSections];
+const FINDERS: readonly Finder<DeckLook>[] = [...SHOWN, narrowLayouts, twoMarks, hanging, deckCharts];
 
 /** The parts of a deck's check. `old`: the deck as it was, null where none is known. */
 export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false): Part[] {

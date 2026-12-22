@@ -10,6 +10,7 @@ import type { LayoutNote, RenderOutput } from "@agentic-office/contracts/render"
 import { doing } from "@agentic-office/service/ao";
 import { beforeLimit, LATE, limitOf, noneDrawn, spans, undrawn, type Limit } from "../limit.ts";
 import { copyBytes } from "../check/copy-of.ts";
+import { shownWrong } from "../check/deck-shown.ts";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
 import { drawerOf, type Drawer } from "../drawer.ts";
@@ -336,6 +337,7 @@ async function everySlide(
     d.notes.push(...emptied.map((e) => `- ${emptiedNote(e, e.index + 1)}`));
     d.notes.push(...crowded.flatMap((c) => (same.has(c.index) ? [] : [`- ${crowdedNote(c)}`])));
     d.notes.push(...guessedSaid(p, bytes, env, numbers).map((l) => `- ${l}`));
+    d.notes.push(...(await shownWrong(seed, bytes, env, limit)));
     if (d.paths.length + before.length === 0 && late.length === 0) {
       const why = count === 0 ? "the deck could not be read" : (failed[0] ?? "no image");
       return { exit: 2, text: `ao look: no slide of ${p.name} could be drawn: ${why}` };
