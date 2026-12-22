@@ -64,8 +64,8 @@ function piecesOf(group: readonly PlacedChar[]): PlacedChar[][] {
 }
 
 /**
- * The character a short piece of group `g` stands beside as a script by place alone, where the file draws the scripts
- * after the rest of the page: null for a piece as long as a caption's words, or with more at its height near it.
+ * The character a short piece of group `g` follows as a script by place alone, where the file draws the scripts after
+ * the rest of the page: null for a piece as long as a caption's words, or with more at its height near it.
  */
 function placedBeside(
   piece: readonly PlacedChar[],
@@ -79,10 +79,8 @@ function placedBeside(
     const far = (p: PlacedChar): boolean => first.from - p.to > most || p.from - last.to > most;
     return last.to - first.from <= most && g.every((p) => piece.includes(p) || far(p));
   };
-  const reads = (by: PlacedChar): boolean =>
-    (by.from <= first.from && scriptOf(first, by)) || (by.from >= last.from && scriptOf(last, by));
   for (const o of groups) {
-    const by = o === g ? undefined : o.find((p) => reads(p) && alone(p));
+    const by = o === g ? undefined : o.find((p) => p.from <= first.from && scriptOf(first, p) && alone(p));
     if (by !== undefined) return by;
   }
   return null;
@@ -94,8 +92,8 @@ const clear = (line: readonly PlacedChar[], first: PlacedChar, last: PlacedChar)
 
 /**
  * Baseline groups with each script's characters in the group of the character they are drawn beside. A run is a script
- * where its first character follows a larger one, or its last stands before one, in the file's order or, drawn apart
- * from its line, by its place, and no other character of that line stands over it.
+ * where its first character follows a larger one, by its place alone where the file draws it apart from its line, or
+ * its last stands before one, and no other character of that line stands over it.
  */
 export function withScripts(groups: readonly PlacedChar[][]): PlacedChar[][] {
   const at = new Map(groups.flat().map((p) => [p.i, p] as const));

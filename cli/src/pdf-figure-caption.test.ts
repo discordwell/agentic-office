@@ -135,3 +135,16 @@ it("keeps short scripts set deep or high in their line where the file draws them
   );
   expect(got).toEqual(["Water is H2O and the yard is wet", "Salt is a3 by weight", "Rain is water"]);
 });
+
+it("leaves a line whole beside a small figure drawn apart that stands clear of the letter before it", async () => {
+  // The 5 pt figure starts 3.5 pt after the H, which ends at 146, and ends just before the O.
+  const got = await lines(
+    "Clear.pdf",
+    page([
+      "BT /F1 12 Tf 72 500 Td (Last drawn: H) Tj ET",
+      "BT /F1 12 Tf 153 500 Td (O is wet) Tj ET",
+      "BT /F1 5 Tf 149.5 496 Td (2) Tj ET",
+    ]),
+  );
+  expect(got[0]).toBe("Last drawn: H O is wet");
+});
