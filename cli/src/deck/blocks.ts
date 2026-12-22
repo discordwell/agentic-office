@@ -339,7 +339,14 @@ function pictureChange(
     });
     return [];
   }
-  const alt = plainOf(p.alt?.text ?? "");
+  const alt = plainOf(p.alt?.text ?? "").trim();
+  if (alt === "") {
+    problems.push({
+      at,
+      why: `a new picture says what it shows, for people who cannot see it: write \`alt: \` and a description on the line under it, two spaces in, as \`  alt: The orchard in May, seen from the gate\``,
+    });
+    return [];
+  }
   return [
     change(
       at,
