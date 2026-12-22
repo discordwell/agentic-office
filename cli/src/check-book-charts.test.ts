@@ -1,0 +1,119 @@
+// ao check on the charts of a workbook that something else than ao wrote: one that draws nothing, one drawn over cells, a
+// text box or another chart, one whose axes and legend Excel draws otherwise than meant; and silence where a person sees
+// nothing wrong, or where the chart was so before.
+import { afterEach, describe, expect, it } from "vitest";
+import { writeXlsx, XSheet, type XCell } from "@agentic-office/bench/generator/xlsx";
+import { runAo } from "./cli.ts";
+import { withChartXml, withPart } from "./testing/chart-xml.ts";
+import { removeCopies, written } from "./testing/files.ts";
+
+afterEach(removeCopies);
+
+type Edit = (bytes: Uint8Array) => Uint8Array;
+interface Jars {
+  /** What stands in the column of jars, by row from 2. */
+  readonly sold?: readonly (XCell | null)[];
+  readonly at?: readonly [readonly [number, number], readonly [number, number]];
+  readonly values?: string;
+  readonly more?: (s: XSheet) => void;
+  readonly edits?: readonly Edit[];
+}
+
+/** Sheet "Jars": what a stall sold of three jams, with a chart of it from E1. */
+function jars({ sold = [{ v: 14 }, { v: 9 }, { v: 21 }], at = [[4, 0], [11, 14]], values = "Jars!$B$2:$B$4", more, edits = [] }: Jars = {}): string {
+  const s = new XSheet("Jars");
+  s.cols.push({ min: 1, max: 4, width: 14 });
+  s.line(1, 1, [{ v: "Jam" }, { v: "Sold" }]);
+  ["Damson", "Quince", "Medlar"].forEach((v, i) => s.line(i + 2, 1, [{ v }, sold[i] ?? null]));
+  more?.(s);
+  s.chart = { title: "Jars sold", from: [...at[0]], to: [...at[1]], series: [{ name: "Jars!$B$1", cat: "Jars!$A$2:$A$4", val: values }], cache: [{ cat: ["Damson", "Quince", "Medlar"], val: [14, 9, 21] }] };
+  return written("Jars.xlsx", edits.reduce((b, edit) => edit(b), writeXlsx({ title: "Jars", sheets: [s], names: [], date1904: false })));
+}
+
+/** The lines on charts, of a check alone or against the workbook as it was. */
+async function said(now: string, old: string | null = null): Promise<string[]> {
+  const { text } = await runAo(["check", now, ...(old === null ? [] : ["--against", old])], { PATH: "" });
+  return text.split("\n").filter((l) => /^- .*\bcharts? /u.test(l));
+}
+
+const CHART = '- sheet "Jars", chart 1 "Jars sold": ';
+/** The chart's frame as openpyxl anchors it: at one cell, with a size of its own, `w` and `h` in points. */
+const sized = (w: number, h: number): Edit => (b) =>
+  withPart(b, "/xl/drawings/drawing1.xml", (x) =>
+    x.replaceAll("twoCellAnchor", "oneCellAnchor").replace(/<xdr:to>.*?<\/xdr:to>/su, `<xdr:ext cx="${w * 12_700}" cy="${h * 12_700}"/>`).replace(/ editAs="\w+"/u, ""),
+  );
+const program = (application: string, version: string): Edit => (b) =>
+  withPart(b, "/docProps/app.xml", (x) => x.replace(/<Application>.*?<\/Application>/u, `<Application>${application}</Application><AppVersion>${version}</AppVersion>`));
+/** The chart with nothing said of whether its axes are shown and its title lies over the plot. */
+const unsaid: Edit = (b) => withChartXml(b, (x) => x.replace(/<c:delete val="0"\/>/gu, "").replace(/<c:overlay val="0"\/>/gu, ""));
+
+describe("ao check of a workbook's chart that draws nothing", () => {
+  it("names the cells it reads as gone, empty, words or hidden", async () => {
+    expect(await said(jars({ values: "Stall!$B$2:$B$4" }))).toEqual([`${CHART}it draws nothing: Stall!B2:B4 is no longer there. Point it at the cells that hold its figures.`]);
+    expect(await said(jars({ values: "Jars!#REF!" }))).toEqual([`${CHART}it draws nothing: Jars!#REF! is no longer there. Point it at the cells that hold its figures.`]);
+    expect(await said(jars({ values: "Jars!$C$2:$C$4" }))).toEqual([`${CHART}it draws nothing: Jars!C2:C4 is empty. Point it at the cells that hold its figures.`]);
+    expect(await said(jars({ values: "Jars!$A$2:$A$4" }))).toEqual([`${CHART}it draws nothing: Jars!A2:A4 holds words, not numbers ("Damson"). Point it at the cells that hold its figures.`]);
+    expect(await said(jars({ sold: [{ v: "14 jars" }, { v: "9 jars" }, { v: "21 jars" }] }))).toEqual([
+      `${CHART}it draws nothing: Jars!B2:B4 holds words, not numbers ("14 jars"). Store them as numbers, the unit in the heading or the number format.`,
+    ]);
+    const hidden = jars({ more: (s) => s.cols.splice(0, 1, { min: 1, max: 1, width: 14 }, { min: 2, max: 2, width: 14, hidden: true }) });
+    expect(await said(hidden)).toEqual([`${CHART}it draws nothing: Jars!B2:B4 stands in hidden rows or columns, which a chart leaves out. Show them, or keep those figures on a sheet that is hidden whole.`]);
+  });
+
+  it("is silent where a figure is there or may come: some cells empty, a formula with no value stored, a name", async () => {
+    expect(await said(jars({ sold: [{ v: 14 }, null, { v: "none" }] }))).toEqual([]);
+    expect(await said(jars({ sold: [{ f: "7+7" }, { f: "3*3" }, { f: "20+1" }] }))).toEqual([]);
+    expect(await said(jars({ values: "Jars.xlsx!Sold" }))).toEqual([]);
+  });
+
+  it("is silent where it drew nothing before", async () => {
+    const empty = { values: "Jars!$C$2:$C$4" };
+    expect(await said(jars({ ...empty, more: (s) => s.put(6, 1, { v: "Counted on Sunday" }) }), jars(empty))).toEqual([]);
+    expect(await said(jars(empty), jars())).toHaveLength(1);
+  });
+});
+
+describe("ao check of a workbook's chart drawn over something", () => {
+  it("counts the cells under a frame that has one corner and a size, and names a free place", async () => {
+    const over = jars({ at: [[0, 1], [5, 9]], edits: [sized(300, 150)], more: (s) => s.put(7, 2, { f: "SUM(B2:B4)" }) });
+    expect(await said(over)).toEqual([`${CHART}it is drawn over 7 filled cells in A2:B7, its own figures among them. Move it clear of them: at D2 nothing stands.`]);
+  });
+
+  it("is silent of a frame whose edge touches a filled cell, and of one that lay so before", async () => {
+    expect(await said(jars({ at: [[2, 0], [9, 14]], edits: [sized(300, 150)] }))).toEqual([]);
+    const over = { at: [[0, 1], [5, 9]], edits: [sized(300, 150)] } as const;
+    expect(await said(jars({ ...over, more: (s) => s.put(20, 1, { v: "Counted on Sunday" }) }), jars(over))).toEqual([]);
+  });
+
+  it("names cells filled under a chart that stood clear of them", async () => {
+    const rows = (s: XSheet): void => ["Sloe", "Rowanberry"].forEach((v, i) => s.line(i + 7, 1, [{ v }, { v: 5 + i }]));
+    const under = { at: [[0, 6], [5, 16]] } as const;
+    expect(await said(jars({ ...under, more: rows }), jars(under))).toEqual([`${CHART}it is drawn over 4 filled cells in A7:B8. Move it clear of them: at D7 nothing stands.`]);
+  });
+
+  it("names a text box it hides, and not one that lies on it", async () => {
+    const box = '<xdr:twoCellAnchor><xdr:from><xdr:col>5</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>8</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>5</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="9" name="Note"/><xdr:cNvSpPr txBox="1"/></xdr:nvSpPr><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr><xdr:txBody><a:bodyPr/><a:p><a:r><a:t>Sold at the gate</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:twoCellAnchor>';
+    const put = (first: boolean): Edit => (b) => withPart(b, "/xl/drawings/drawing1.xml", (x) => (first ? x.replace(/<xdr:twoCellAnchor/u, `${box}<xdr:twoCellAnchor`) : x.replace("</xdr:wsDr>", `${box}</xdr:wsDr>`)));
+    expect(await said(jars({ edits: [put(true)] }))).toEqual([`${CHART}it is drawn over the text box "Sold at the gate". Move it clear of them: at J1 nothing stands.`]);
+    expect(await said(jars({ edits: [put(false)] }))).toEqual([]);
+  });
+});
+
+describe("ao check of a workbook's chart that leaves its axes unsaid", () => {
+  const SEEN = "Excel draws it with no axes, so nobody can read its scale or what each mark stands for, and lays its title over the plot.";
+
+  it("says how Excel draws it where the file is openpyxl's or a newer Excel's", async () => {
+    expect(await said(jars({ edits: [unsaid, program("Microsoft Excel Compatible / Openpyxl 3.1.5", "3.1")] }))).toEqual([
+      `${CHART}${SEEN} Set \`delete = False\` on its x_axis and its y_axis and \`overlay = False\` on its title, which the file leaves unsaid.`,
+    ]);
+    expect(await said(jars({ edits: [unsaid, program("Microsoft Excel", "16.0300")] }))).toEqual([
+      `${CHART}${SEEN} Write \`<c:delete val="0"/>\` in each axis and \`<c:overlay val="0"/>\` in its title, which the file leaves unsaid.`,
+    ]);
+  });
+
+  it("is silent of an Excel 2007 file, of one that says no program, and where the axes are said", async () => {
+    expect(await said(jars({ edits: [unsaid, program("Microsoft Excel", "12.0000")] }))).toEqual([]);
+    expect(await said(jars({ edits: [unsaid] }))).toEqual([]);
+    expect(await said(jars({ edits: [program("Microsoft Excel Compatible / Openpyxl 3.1.5", "3.1")] }))).toEqual([]);
+  });
+});

@@ -45,9 +45,16 @@ export function storedPoints(file: string, sheet: string): string[][] {
 }
 
 /** The file with its first chart part through `edit`, which must change it. */
-export function withChartXml(bytes: Uint8Array, edit: (xml: string) => string): Uint8Array {
+export const withChartXml = (bytes: Uint8Array, edit: (xml: string) => string): Uint8Array =>
+  withPart(bytes, firstChart(opened(bytes)).part, edit);
+
+/** The file with one XML part of it through `edit`, which must change it. */
+export function withPart(bytes: Uint8Array, name: string, edit: (xml: string) => string): Uint8Array {
   const doc = opened(bytes);
-  const { part, xml } = firstChart(doc);
+  const part = name as PartName;
+  const read = partXml(doc, part);
+  if (read?.ok !== true) throw new Error(`the file has no XML part ${name}`);
+  const xml = read.xml.text;
   const text = edit(xml);
   if (text === xml) throw new Error(`${part} was left as it was`);
   const r = replaceParts(doc, [{ part, text }]);

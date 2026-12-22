@@ -3,9 +3,8 @@
 import { bookPlaces, untrueIn } from "@agentic-office/service/ao";
 import { untrueFindings, bookAlone, bookChange, bookWorked, newErrors, type BookRead, type Finding } from "@agentic-office/service/ao/check";
 import { staleWorkedOut, type StaleWorked } from "@agentic-office/service/core/calc";
-import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
+import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import { formatA1 } from "@agentic-office/types";
-import type { PlacedChart } from "../xlsx/charts-over.ts";
 import { modelOf } from "../xlsx/layout.ts";
 import { bookLeft, type Made } from "../xlsx/left-faults.ts";
 import { bookOf } from "../xlsx/left-untrue.ts";
@@ -13,6 +12,7 @@ import { WORKBOOK } from "../xlsx/where.ts";
 import { aoPorts } from "../ports.ts";
 import { today } from "../left-untrue.ts";
 import type { Limit } from "../limit.ts";
+import { bookCharts } from "./book-charts.ts";
 import { columnsOnce } from "./book-once.ts";
 import { unprefixed } from "./book-prefix.ts";
 import { printed } from "./book-print.ts";
@@ -25,7 +25,6 @@ const SHARE = 3;
 
 const a1 = (c: { readonly row: number; readonly col: number }): string =>
   formatA1({ top: c.row, bottom: c.row, left: c.col, right: c.col }, null);
-const placeOf = (c: SheetModel["charts"][number]): string => (c.at === null ? "" : formatA1(c.at, null));
 
 /** The cells that show an error now and showed none, as a save's own checks read them. */
 const errorsNow = (was: WorkbookModel | null, now: WorkbookModel): Made["errors"] =>
@@ -33,16 +32,6 @@ const errorsNow = (was: WorkbookModel | null, now: WorkbookModel): Made["errors"
     at: formatA1({ top: cell.at.row, bottom: cell.at.row, left: cell.at.col, right: cell.at.col }, sheet.name),
     ...{ error, cause: null, said: `${sheet.name} ${cell.formula?.relative ?? a1(cell.at)}` },
   }));
-
-/** The charts that stand where none of their name stood. */
-function newCharts(was: WorkbookModel | null, now: WorkbookModel): PlacedChart[] {
-  const had = new Set((was?.sheets ?? []).flatMap((s) => s.charts.map((c) => `${s.name} ${c.title ?? ""} ${placeOf(c)}`)));
-  return now.sheets.flatMap((s) =>
-    s.charts.flatMap((c) =>
-      c.at === null || had.has(`${s.name} ${c.title ?? ""} ${placeOf(c)}`) ? [] : [{ sheet: s, n: c.n, title: c.title, at: placeOf(c) }],
-    ),
-  );
-}
 
 export const workedOut = async (now: BookRead, was: BookRead | null, env: NodeJS.ProcessEnv, limit: Limit): Promise<StaleWorked> => {
   const ports = aoPorts(env, null, limit);
@@ -74,9 +63,9 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
     () => change().findings,
     () => foundBy(FINDERS, { was, now, bytes: { was: old, now: bytes }, env, limit }),
     () => {
-      const made: Made = { edits: change().edits, errors: errorsNow(was?.model ?? null, now.model), charts: newCharts(was?.model ?? null, now.model) };
+      const made: Made = { edits: change().edits, errors: errorsNow(was?.model ?? null, now.model), charts: [] };
       const before = was?.model ?? { ...now.model, sheets: [] };
-      return columnsOnce(bookLeft({ before, after: now.model, made, states: [] }, [], WORKBOOK)).map(findingOf);
+      return [...columnsOnce(bookLeft({ before, after: now.model, made, states: [] }, [], WORKBOOK)).map(findingOf), ...bookCharts(was, now)];
     },
     async () => {
       if (change().edits.length === 0 || !holdsFormulas(now.model)) return bookWorked(was, now, []);

@@ -1,7 +1,7 @@
 // What a chart's frame covers on its sheet: the other charts it lies over and the filled cells under it, each frame
 // over the cells its anchor spans (core/sml/charts.ts).
 import { formatA1, type Area } from "@agentic-office/types";
-import type { ChartModel, SheetModel } from "../sml/index.ts";
+import type { CellModel, ChartModel, SheetModel } from "../sml/index.ts";
 
 export interface Covered {
   /** The charts it lies over, by number. */
@@ -13,8 +13,10 @@ export interface Covered {
 const meets = (a: Area, b: Area): boolean =>
   a.top <= b.bottom && b.top <= a.bottom && a.left <= b.right && b.left <= a.right;
 
-/** What a frame over `area` covers on `sheet`, leaving out its own chart, number `own`. */
-export function coveredBy(sheet: SheetModel, area: Area, own: number | null = null): Covered {
+const filled = (c: CellModel): boolean => c.input.kind !== "empty";
+
+/** What a frame over `area` covers on `sheet`, leaving out its own chart, number `own`; `counts`: the cells that count. */
+export function coveredBy(sheet: SheetModel, area: Area, own: number | null = null, counts: (c: CellModel) => boolean = filled): Covered {
   const charts = sheet.charts.filter((c) => {
     const d = c.at;
     return c.n !== own && d !== null && meets(d, area);
@@ -23,7 +25,7 @@ export function coveredBy(sheet: SheetModel, area: Area, own: number | null = nu
   const box = { top: Infinity, left: Infinity, bottom: 0, right: 0 };
   for (let row = area.top; row <= area.bottom; row++)
     for (const c of sheet.cells.row(row)) {
-      if (c.at.col < area.left || c.at.col > area.right || c.input.kind === "empty") continue;
+      if (c.at.col < area.left || c.at.col > area.right || !counts(c)) continue;
       count++;
       box.top = Math.min(box.top, row);
       box.left = Math.min(box.left, c.at.col);
