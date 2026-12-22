@@ -3,7 +3,7 @@
 // directly" of the other.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
-import { editBody, removeCopies } from "./testing/files.ts";
+import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
 import { mainXml, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
@@ -37,6 +37,19 @@ it("a line typed back to its words before the pending change is said to leave no
     /^Saved Ferry log\.docx: 1 change, which takes back what was pending and tracks nothing new\.$/mu,
   );
   expect(said).toContain('" (takes back a pending change of yours, which leaves no mark of it)');
+});
+
+it.each([
+  ["as it was leaves nothing tracked", "The **last** ferry waits.", 0],
+  ["without its bold is written so", "The last ferry waits.", 4],
+] as const)("a line with a bold word rewritten whole and typed back %s", async (_, line, left) => {
+  const run = (words: string, rPr = ""): string => `<w:r>${rPr}<w:t xml:space="preserve">${words}</w:t></w:r>`;
+  const file = wordFile("Ferry log.docx", `<w:p>${run("The ")}${run("last", "<w:rPr><w:b/></w:rPr>")}${run(" ferry waits.")}</w:p>`);
+  await runAo(["open", file, "--track"], {});
+  await edited(file, "The **last** ferry waits.", "Nobody came ashore at all.");
+  await edited(file, "Nobody came ashore at all.", line);
+  expect(marks(file)).toBe(left);
+  expect(bodyLines(file)[0]).toContain(line);
 });
 
 it("beside a change that is tracked, the one that takes back is counted apart", async () => {

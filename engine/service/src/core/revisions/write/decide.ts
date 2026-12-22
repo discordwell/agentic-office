@@ -140,13 +140,6 @@ function dropControlRanges(n: Named, el: number, out: PartDecision): void {
       out.splices.push({ ...elementRange(n.t, i), text: "" });
 }
 
-/** A run-level w:del rejected: its tags gone and its deleted text shown again. */
-export function rejectedDeletion(n: Named, el: number): XmlSplice[] {
-  const out = nothingYet();
-  unwrap(n, el, out);
-  return [...out.splices, ...restoreText(n, el)];
-}
-
 function decideRunLevel(
   n: Named,
   el: number,
@@ -162,6 +155,13 @@ function decideRunLevel(
   unwrap(n, el, out);
   if (INSERT_LIKE.has(name)) dropControlRanges(n, el, out);
   if (name === "w:del") out.splices.push(...restoreText(n, el));
+}
+
+/** A run-level change rejected: inserted runs go, and deleted ones are shown again. */
+export function rejectedChange(n: Named, el: number): XmlSplice[] {
+  const out = nothingYet();
+  decideRunLevel(n, el, "reject", out, NONE);
+  return out.splices;
 }
 
 /** A row goes whole, and its table with it when no row of the table is left. */

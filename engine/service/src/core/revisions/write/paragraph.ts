@@ -24,7 +24,7 @@ import {
   rewriteRun,
   type RunWork,
 } from "./runs.ts";
-import { takenBack } from "./taken-back.ts";
+import { lineTakenBack, takenBack } from "./taken-back.ts";
 import { closeRevision, openRevision, reopenTags, wAt, type W } from "./xml.ts";
 
 export interface ParagraphEdit {
@@ -345,6 +345,8 @@ export function paragraphSplices(
   ids: RevisionIds,
   stamp: TurnStamp,
 ): XmlSplice[] {
+  const back = lineTakenBack(e.n, e.layout, e.own, e.regions);
+  if (back !== null) return back;
   const t = e.n.t;
   const w = wAt(t, e.para.at);
   const total = e.regions.reduce((k, r) => k + r.text.split(PARAGRAPH_BREAK).length - 1, 0);
