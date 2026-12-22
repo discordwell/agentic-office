@@ -7,6 +7,7 @@ import { existsSync } from "node:fs";
 import { nowNamed, saidWithSigns, type Problem } from "@agentic-office/service/ao/xlsx";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { faultsIn, keepFaults } from "../still-faults.ts";
+import { notBeside } from "../dates-given.ts";
 import { undoneClosed, undosOf } from "../kept-undo.ts";
 import { limitOf, type Limit } from "../limit.ts";
 import { newHost } from "@agentic-office/host/session";
@@ -275,6 +276,7 @@ function answered(
     sent,
     before: s.now.model,
     after: after.layout.model,
+    beside: (found) => notBeside(found, p.file, s.env),
     folders,
   });
   const stood = faultsIn(p);

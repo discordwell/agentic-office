@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { versionAt } from "@agentic-office/host/door";
 import { readUndos, type Paths } from "@agentic-office/host/state";
+import { notBeside } from "../dates-given.ts";
 import { unsourcedDates, unsourcedSection } from "../dates-said.ts";
 import type { Said } from "../verbs.ts";
 import { unitSpaceLine } from "../unit-space.ts";
@@ -73,6 +74,7 @@ export function told(
     readonly copies: ReadonlySet<string> | null;
     readonly already: readonly Already[];
     readonly noted: readonly Noted[];
+    readonly env: NodeJS.ProcessEnv;
   },
 ): Said & { readonly lower: ReadonlySet<string>; readonly flagged: boolean } {
   const sent = { ...x.sent, written: languagesTold(p.file, ownTold(figuresTold(x.sent.written, base, layout), layout)) };
@@ -158,7 +160,7 @@ export function told(
     ...unsourcedSection(
       x.failed.length > 0
         ? []
-        : unsourcedDates(slideTexts, Object.values(base.files)),
+        : notBeside(unsourcedDates(slideTexts, Object.values(base.files)), p.file, x.env),
     ),
     ...(x.failed.length > 0 ? [] : wrongDayLine(slideTexts, Object.values(base.files))),
     ...(x.failed.length > 0

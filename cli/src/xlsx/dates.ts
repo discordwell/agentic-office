@@ -119,15 +119,16 @@ function insertedRuns(found: readonly Placed[]): { readonly of: readonly Placed[
  * The receipt's lines for the dates a save wrote that the workbook gave nowhere (dates-said.ts), a date a line: three
  * cells or more down one column, one under another or, stored as dates, in one block, each giving one such date, are
  * one line with their count and the earliest and latest date, as a column of new rows' dates comes from one request; so
- * are those of rows put in together.
+ * are those of rows put in together. `beside`: those of them no other file at hand gives.
  */
 export function unsourcedLines(
   edits: readonly SheetEdit[],
   before: WorkbookModel,
   after: WorkbookModel,
+  beside: (found: readonly Placed[]) => readonly Placed[] = (found) => found,
 ): string[] {
   const words = writtenWords(edits, nowNamed(before, after));
-  const found = unsourcedDates(words, bookTexts(before));
+  const found = beside(unsourcedDates(words, bookTexts(before)));
   const byPlace = Map.groupBy(found, (f) => f.at);
   const cells = words.flatMap((w) => {
     const p = PLACE.exec(w.at);

@@ -305,6 +305,7 @@ async function saved(
     const leftOut = [...diff.problems.filter((q) => !later.includes(q)), ...done.refused.map((r) => ({ at: r.change.at, why: r.why }))];
     const receipt = told(p, base, layout, { ...diff, problems: problems.filter((q) => own(q.at, q.why)) }, {
       sent: { ...done, refused: done.refused.filter((r) => own(r.change.at, r.why)) },
+      env,
       failed,
       unconfirmed,
       touched,

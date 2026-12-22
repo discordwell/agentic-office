@@ -31,6 +31,7 @@ import {
   type Asked,
   type Said,
 } from "../verbs.ts";
+import { notBeside } from "../dates-given.ts";
 import { unsourcedDates, unsourcedSection } from "../dates-said.ts";
 import { putBack, textIn } from "../laid.ts";
 import { withScratchNote } from "../working.ts";
@@ -313,7 +314,7 @@ async function saved(
     const receipt = pdfReceipt(facts);
     // The values and the notes' words the save wrote, at the lines the receipt names, against the file's text, values
     // and notes before it.
-    const dates = unsourcedDates(wroteAt(facts), Object.values(base.files));
+    const dates = notBeside(unsourcedDates(wroteAt(facts), Object.values(base.files)), p.file, env);
     writeLayout(p, layout, kept.texts);
     const refused = fills.refused.length + notes.refused.length + stamps.refused.length;
     const pageWrong = (order?.problems.length ?? 0) + (paged?.sent.refused == null ? 0 : 1);

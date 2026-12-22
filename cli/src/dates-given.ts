@@ -1,15 +1,20 @@
-// The texts that give the dates a Word save may write, as dates-said.ts reads them: the folder the save read, less
-// ao's guide and the day each ↳ line stamps on a change of the session's own, which is the session's clock; each
-// comment's and pending change's date, which Word shows beside it, but one the session's author made since the file
-// was first read, whose date is that clock's; and what the other files of the command's Claude Code session
-// give (sessions.ts): a Word file's words and comments' dates read from the file, open or closed, and another file's
-// folder while it is open. ao keeps no record of a file the session did not open, save or undo.
+// The texts that give the dates a save may write, as dates-said.ts reads them. For a Word save: the folder the save
+// read, less ao's guide and the day each ↳ line stamps on a change of the session's own, which is the session's clock;
+// each comment's and pending change's date, which Word shows beside it, but one the session's author made since the
+// file was first read, whose date is that clock's. For every save: what the other files of the command's Claude Code
+// session give (sessions.ts), so a date taken from the list a deck was made from is named by no receipt: a file's
+// folder while it is open, and a Word file's, a workbook's and a deck's words read from the file once it is closed. ao
+// keeps no record of a file the session did not open, save or undo.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { wordGiven } from "@agentic-office/service/ao";
 import { pathsOf } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
+import { unsourcedDates, type Placed } from "./dates-said.ts";
+import { deckWords } from "./deck/find.ts";
 import { sessionFiles, sessionId } from "./sessions.ts";
+import { bookTexts } from "./xlsx/dates.ts";
+import { modelOf } from "./xlsx/layout.ts";
 
 /**
  * "↳ your pending insertion, 2027-01-20": the stamp of a change of the session's own, as pendingLine writes it, its
@@ -21,12 +26,22 @@ export const unstamped = (text: string): string => text.replace(OWN_STAMP, "$1")
 /** ao's guide, whose example dates no file gives. */
 const GUIDE = "README.md";
 
+/** A closed file's words; none of a PDF, which only an engine reads. */
+function closedWords(file: string, self: string | null): string[] {
+  const bytes = new Uint8Array(readFileSync(file));
+  if (/\.docx$/iu.test(file)) return wordGiven(bytes, self);
+  if (/\.pptx$/iu.test(file)) return deckWords(bytes);
+  if (!/\.xls[xm]$/iu.test(file)) return [];
+  const read = modelOf(bytes);
+  return typeof read === "string" ? [] : bookTexts(read.model);
+}
+
 /** What another file of the session gives; nothing where ao cannot read it. */
-function besideGiven(file: string, self: string): string[] {
+function besideGiven(file: string, self: string | null): string[] {
   try {
-    if (/\.docx$/iu.test(file))
-      return existsSync(file) ? wordGiven(new Uint8Array(readFileSync(file)), self) : [];
+    if (!existsSync(file)) return [];
     const folder = pathsOf(file).folder;
+    if (!existsSync(folder) || /\.docx$/iu.test(file)) return closedWords(file, self);
     return filesUnder(folder)
       .filter((path) => path.endsWith(".md") && path !== GUIDE)
       .map((path) => readFileSync(join(folder, path), "utf8"));
@@ -34,6 +49,16 @@ function besideGiven(file: string, self: string): string[] {
     return [];
   }
 }
+
+/** What the other files of the command's session give, for a save of `file`, absolute. */
+export function besideTexts(file: string, env: NodeJS.ProcessEnv, self: string | null = null): string[] {
+  const id = sessionId(env["CLAUDE_CODE_SESSION_ID"]);
+  return id === null ? [] : sessionFiles(id, env).flatMap((f) => (f === file ? [] : besideGiven(f, self)));
+}
+
+/** Of the dates a save wrote that its file gives nowhere, those no other file of the session gives: read only for some. */
+export const notBeside = (found: readonly Placed[], file: string, env: NodeJS.ProcessEnv): readonly Placed[] =>
+  found.length === 0 ? found : unsourcedDates(found, besideTexts(file, env));
 
 /**
  * `file`: the Word file saved, absolute; `was`: its bytes before the save; `seed`: as the session first laid it out
@@ -49,12 +74,10 @@ export function givenTexts(
   self: string,
   env: NodeJS.ProcessEnv,
 ): string[] {
-  const id = sessionId(env["CLAUDE_CODE_SESSION_ID"]);
-  const beside = id === null ? [] : sessionFiles(id, env).filter((f) => f !== file);
   return [
     ...[...base].flatMap(([path, text]) => (path === GUIDE ? [] : [unstamped(text)])),
     ...(was === null ? [] : wordGiven(was, self)),
     ...(seed === null ? [] : wordGiven(seed, null)),
-    ...beside.flatMap((f) => besideGiven(f, self)),
+    ...besideTexts(file, env, self),
   ];
 }

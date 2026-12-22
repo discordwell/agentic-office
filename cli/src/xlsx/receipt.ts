@@ -42,7 +42,7 @@ import {
   type SheetEdit,
 } from "@agentic-office/service/ao/xlsx";
 import { columnLetters, parseA1, type XfIndex } from "@agentic-office/types";
-import { UNSOURCED } from "../dates-said.ts";
+import { UNSOURCED, type Placed } from "../dates-said.ts";
 import { wrongDayLine } from "../wrong-weekday.ts";
 import { chartsCut } from "./charts-cut.ts";
 import { chartsOver } from "./charts-over.ts";
@@ -136,6 +136,8 @@ export interface ReceiptInput {
   readonly sent: Sent;
   readonly before: WorkbookModel;
   readonly after: WorkbookModel;
+  /** Of dates the workbook gives nowhere, those no other file of the session gives (dates-given.ts). */
+  readonly beside?: (found: readonly Placed[]) => readonly Placed[];
   /** The agent's files and the folder the save left, to place each line not written. */
   readonly folders?: Folders;
 }
@@ -330,7 +332,7 @@ export function xlsxReceipt(x: ReceiptInput): string {
     ...section("Much like what the table holds already, each to check:", saidAgain(x.after, written, named)),
     ...section("Left empty in a row this save wrote:", unfilledLines(x.after, written)),
     ...section("New rows a formula leaves out:", rowsLeftOut(x.before, x.after, written, named).map(leftOutLine)),
-    ...section(UNSOURCED, unsourcedLines(written, x.before, x.after)),
+    ...section(UNSOURCED, unsourcedLines(written, x.before, x.after, x.beside)),
     ...wrongDayLine(writtenWords(written, nowNamed(x.before, x.after)), bookTexts(x.before)),
     ...section(
       "Drawn over what the sheet shows, each a fault to clear:",

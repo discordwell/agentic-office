@@ -42,6 +42,15 @@ const textOf = (xml: string): string[] =>
     .split("\n")
     .filter((l) => l.trim() !== "");
 
+/** Every word a deck's slides, notes and charts hold, a line a paragraph or value; none of one that does not open. */
+export function deckWords(bytes: Uint8Array): string[] {
+  const pkg = openPackage(bytes, DEFAULT_LIMITS, ["presentation"]);
+  if (!pkg.ok) return [];
+  return packageParts(pkg.doc)
+    .filter((x) => /^\/?ppt\/(?:slides|notesSlides|charts)\/[^/]+\.xml$/u.test(x.name))
+    .flatMap((x) => textOf(x.xml?.text ?? ""));
+}
+
 /** A workbook's cells that hold the words, as Sheet!A1 and the value. */
 function bookCells(bytes: Uint8Array, forms: readonly string[]): string[] {
   const pkg = openPackage(bytes, DEFAULT_LIMITS, ["spreadsheet"]);
