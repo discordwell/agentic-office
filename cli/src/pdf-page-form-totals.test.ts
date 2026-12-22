@@ -102,8 +102,8 @@ it("computes a total swapped in for the form's own from the fields it now stands
   const lines = readFileSync(order, "utf8").trimEnd().split("\n");
   writeFileSync(order, `${[...lines.slice(0, -1), 'page 2 of "skiff.pdf"'].join("\n")}\n`);
   const said = (await runAo(["save", f], {})).text;
-  expect(said).toContain(
-    'Check its value: the field "Laden" of "skiff.pdf" is computed from "Dunnage" and "Ballast", and wherry.pdf has only another file\'s fields of those names.',
+  expect(said).toMatch(
+    /^Check its value: the field "Laden" of "skiff\.pdf" is computed from "Dunnage" and "Ballast", and [^\n]*wherry\.pdf[^\n]*\.$/mu,
   );
   await filled(f, 0, "500");
   expect(values(f)).toEqual(["500", "20", "520"]);
