@@ -24,6 +24,7 @@ export const PageLayoutSchema: Schema<PageLayout> = z.strictObject(PAGE_LAYOUT);
 export const SetSectionSchema: Schema<SetSection> = z.strictObject({
   op: z.literal("set_section"),
   anchor: AnchorIdSchema,
+  after: opt(z.literal(true)),
   ...PAGE_LAYOUT,
   linked: opt(headersAndFooters),
   own: opt(headersAndFooters),

@@ -45,6 +45,8 @@ export interface SectionPlan {
   readonly index: number;
   readonly op: OpId;
   readonly anchor: AnchorId;
+  /** It is the section after the break `anchor` marks (SetSection.after). */
+  readonly after: boolean;
   readonly part: PartName;
   /** The w:sectPr. */
   readonly sect: number;
@@ -170,15 +172,16 @@ function foreignChange(c: Context, n: Named, sect: number): boolean {
   );
 }
 
-/** The body's story and the section properties of the section that holds the target, or null. */
+/** The body's story and the section properties of the section that holds the target, or follows it (`after`), or null. */
 function sectionOf(
   c: Context,
   b: ViewBlock,
+  after: boolean,
 ): { readonly n: Named; readonly part: PartName; readonly sect: number } | null {
   const story = c.wdoc.stories.find((s) => s.scope === "body");
   if (story === undefined || b.scope !== "body") return null;
   const x = bodyChild(story.named, sourceAt(b));
-  const sect = x < 0 ? -1 : sectionFrom(story.named, x);
+  const sect = x < 0 ? -1 : sectionFrom(story.named, x, after);
   return sect < 0 ? null : { n: story.named, part: story.part, sect };
 }
 
@@ -216,7 +219,12 @@ export function resolveSection(
 ): Found<SectionPlan> {
   const t = locateTarget(c, op.anchor);
   if (!t.ok) return t;
-  const at = sectionOf(c, t.value.block);
+  const after = op.after === true;
+  if (after && t.value.block.kind !== "section_mark")
+    return refuse(
+      sectionRefusal(index, `{${op.anchor}} is no section break`, "the break the section follows"),
+    );
+  const at = sectionOf(c, t.value.block, after);
   if (at === null)
     return refuse(
       sectionRefusal(index, `{${op.anchor}} is in no section of the body`, "a block of the body"),
@@ -278,6 +286,7 @@ export function resolveSection(
     index,
     op: id,
     anchor: op.anchor,
+    after,
     part: at.part,
     sect: at.sect,
     props: same

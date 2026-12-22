@@ -25,9 +25,12 @@ export interface SectionPlan {
   readonly links: ReadonlyMap<number, Links>;
   /**
    * A block of the last part, which the end line's set_section names: a kept one, else the entry of the first new line
-   * after the last section line; null when the last part keeps or makes none.
+   * after the last section line; where the last part keeps or makes none, the break it follows (`after`), null for none.
    */
-  readonly last: { readonly anchor: AnchorId } | { readonly entry: number } | null;
+  readonly last:
+    | { readonly anchor: AnchorId; readonly after?: true }
+    | { readonly entry: number }
+    | null;
 }
 
 const real = (e: Entry | undefined): e is Entry => e !== undefined && !e.refused;
@@ -62,13 +65,15 @@ function linksOf(line: Anchored | undefined): Links {
   };
 }
 
-/** A block after entry `start`, the last part's: the first the save keeps, else the first new line's. */
+/** What names the last part, which entry `start` ends the one before: SectionPlan.last. */
 function lastPart(seq: Seq, start: number): SectionPlan["last"] {
   const after = seq.entries.slice(start + 1).filter((e) => real(e) && !isSectionLine(e.line));
   const keep = after.find(kept)?.base;
   if (keep !== undefined && keep !== null) return { anchor: keep.anchor };
   const made = after.find((e) => e.base === null);
-  return made === undefined ? null : { entry: seq.entries.indexOf(made) };
+  if (made !== undefined) return { entry: seq.entries.indexOf(made) };
+  const mark = seq.entries[start]?.base;
+  return mark === undefined || mark === null ? null : { anchor: mark.anchor, after: true };
 }
 
 export function sectionPlan(view: BaseView, seq: Seq, sw: FolderSwitches): SectionPlan {

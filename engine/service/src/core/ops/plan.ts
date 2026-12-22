@@ -100,12 +100,15 @@ function overlap(plans: readonly Plan[]): RefusalReason | null {
   const constructs = constructOverlap(plans);
   if (constructs !== null) return constructs;
   const seen = new Map<
-    AnchorId,
+    string,
     { index: number; regions: readonly Region[] | null; table?: number }
   >();
   for (const p of plans) {
     // A replacement that joins or splits paragraphs takes its blocks whole.
     const whole = p.k === "replace" && (p.joined !== undefined || p.paragraphs !== undefined);
+    // The section after a break is touched apart from the break its operation names.
+    const at = (anchor: AnchorId): string =>
+      p.k === "section" && p.after ? `after ${anchor}` : anchor;
     const touches: { anchor: AnchorId; regions: readonly Region[] | null; table?: number }[] =
       p.k === "replace"
         ? [
@@ -123,7 +126,7 @@ function overlap(plans: readonly Plan[]): RefusalReason | null {
               ? [{ anchor: p.anchor, regions: null }]
               : [];
     for (const t of touches) {
-      const prior = seen.get(t.anchor);
+      const prior = seen.get(at(t.anchor));
       // Two tables one content control holds, refit under its anchor (section-tables.ts), are two places.
       const apart = prior?.table !== undefined && t.table !== undefined && prior.table !== t.table;
       // A table a set_section refits is written with the section, under its op, even where the section's anchor
@@ -138,7 +141,7 @@ function overlap(plans: readonly Plan[]): RefusalReason | null {
           prior.regions.some((a) => t.regions?.some((b) => overlapping(a, b))));
       if (clash)
         return { code: "batch_overlap", first: prior.index, second: p.index, anchor: t.anchor };
-      seen.set(t.anchor, {
+      seen.set(at(t.anchor), {
         index: p.index,
         regions: prior === undefined ? t.regions : [...(prior.regions ?? []), ...(t.regions ?? [])],
         ...(t.table === undefined ? {} : { table: t.table }),

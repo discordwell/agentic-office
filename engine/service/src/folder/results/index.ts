@@ -162,7 +162,7 @@ const COMMENTS: ReadonlySet<DocOp["op"]> = new Set([
   "delete_comment",
   "review_revisions",
 ]);
-const NUMBERING: ReadonlySet<string> = new Set(["op", "anchor", "pageNumbersFrom"]);
+const NUMBERING: ReadonlySet<string> = new Set(["op", "anchor", "after", "pageNumbersFrom"]);
 
 /**
  * An operation Word has no tracked form for: a link, a style's look, the file's properties and language, and the number

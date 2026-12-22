@@ -224,10 +224,15 @@ export type FolderChange =
        */
       readonly ends?: LineAt;
       /**
-       * A header or footer the save gives the section that holds `section` (set_section make), which the blocks go
-       * into, the first into its one paragraph; `after` and `before` are then null.
+       * A header or footer the save gives the section that holds `section`, or that follows it (`next`, SetSection.after),
+       * which the blocks go into (set_section make), the first into its one paragraph; `after` and `before` are then
+       * null.
        */
-      readonly into?: { readonly section: AnchorId; readonly story: NewStory };
+      readonly into?: {
+        readonly section: AnchorId;
+        readonly next?: true;
+        readonly story: NewStory;
+      };
     }
   | {
       readonly c: "deleted";

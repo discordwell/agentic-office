@@ -147,7 +147,12 @@ function madeOps(
   const [first, ...rest] = c.blocks;
   const words = first?.text ?? "";
   return [
-    { op: "set_section", anchor: into.section, make: [into.story] },
+    {
+      op: "set_section",
+      anchor: into.section,
+      ...(into.next === undefined ? {} : { after: into.next }),
+      make: [into.story],
+    },
     ...(words === ""
       ? []
       : [

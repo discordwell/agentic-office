@@ -57,7 +57,8 @@ function withoutCopies(op: SetSection, made: ReadonlySet<Story>): SetSection | n
   const own: HeadersAndFooters | undefined =
     left.length === 2 ? true : left.length === 1 ? left[0] : undefined;
   const now = own === undefined ? rest : { ...rest, own };
-  return Object.keys(now).length > 2 ? now : null;
+  const asked = Object.keys(now).filter((k) => k !== "op" && k !== "anchor" && k !== "after");
+  return asked.length > 0 ? now : null;
 }
 
 /**
@@ -70,14 +71,16 @@ export function ownMade(view: BaseView, out: Collect): void {
   const made = new Map<number, Set<Story>>();
   for (const c of changes) {
     if (c.c !== "inserted" || c.into === undefined || c.into.story.pages !== "every") continue;
-    const n = section.get(c.into.section);
+    const at = section.get(c.into.section);
+    const n = at !== undefined && c.into.next === true ? at + 1 : at;
     if (n !== undefined) made.set(n, new Set([...(made.get(n) ?? []), c.into.story.which]));
   }
   for (const c of changes) {
     if (c.c !== "format") continue;
     const ops = c.ops.flatMap((op) => {
-      const kinds = op.op === "set_section" ? made.get(section.get(op.anchor) ?? 0) : undefined;
-      if (op.op !== "set_section" || op.own === undefined || kinds === undefined) return [op];
+      if (op.op !== "set_section" || op.own === undefined) return [op];
+      const kinds = made.get((section.get(op.anchor) ?? 0) + (op.after === true ? 1 : 0));
+      if (kinds === undefined) return [op];
       const left = withoutCopies(op, kinds);
       return left === null ? [] : [left];
     });

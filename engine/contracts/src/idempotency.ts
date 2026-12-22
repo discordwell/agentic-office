@@ -174,6 +174,7 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
     setupKey(op),
     ...(op.make === undefined ? [] : [op.make.map((m) => [m.which, m.pages])]),
     ...(op.keepWidths === undefined ? [] : [["keep widths", ...op.keepWidths]]),
+    ...(op.after === undefined ? [] : ["after"]),
   ],
 };
 

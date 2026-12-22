@@ -50,6 +50,11 @@ export interface SetSection extends PageSetup {
   readonly op: "set_section";
   readonly anchor: AnchorId;
   /**
+   * The section after the break `anchor` marks instead: the body's last, where nothing follows that break, has no block
+   * of its own to name it by.
+   */
+  readonly after?: true;
+  /**
    * Headers and footers made new where the section has none of its own of that kind, as Word's Insert > Header does:
    * each one empty paragraph in the Header or Footer style, untracked in either mode. The receipt names each one's
    * paragraph after the anchor, in this order. A first-page one turns firstPage on.

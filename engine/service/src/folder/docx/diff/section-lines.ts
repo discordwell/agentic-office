@@ -74,10 +74,12 @@ export function sectionSetups(
   // A new block has no anchor yet: the insert that makes it takes the set_section (walk.ts).
   const anchor = "anchor" in last ? last.anchor : end.anchor;
   const c = setup(seq.end, end.line, anchor, sw, out, plan.links.get(END));
-  const op = c?.c === "format" ? c.ops[0] : undefined;
-  if (c === null || op?.op !== "set_section") return null;
+  if (c?.c !== "format") return null;
+  const op = c.ops[0];
+  if (op?.op !== "set_section") return null;
   if ("anchor" in last) {
-    out.change(out.key(seq.end.at), c);
+    const ops = "after" in last ? [{ ...op, after: true as const }] : [op];
+    out.change(out.key(seq.end.at), { ...c, ops });
     return null;
   }
   const { anchor: _none, ...rest } = op;

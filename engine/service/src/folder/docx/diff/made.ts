@@ -14,14 +14,22 @@ import { newProblems, refusedNew } from "./new-refusal.ts";
 import { problem, spacer } from "./problems.ts";
 import type { Entry, NewPlace, Seq } from "./seq.ts";
 
-/** A block of section `n` (from 1) set_section names: the mark of the break that ends it, else a block of the last. */
-function sectionAnchor(view: BaseView, n: number): AnchorId | null {
+/**
+ * What names section `n` (from 1) to set_section: the mark of the break that ends it, else a block of the last, or the
+ * break it follows (`next`) where it holds none.
+ */
+function sectionNamed(
+  view: BaseView,
+  n: number,
+): { readonly section: AnchorId; readonly next?: true } | null {
   const body = view.groups.get("body") ?? [];
   const marks = body.filter((e) => e.block.kind === "section_mark");
   const mark = marks[n - 1];
-  if (mark !== undefined) return mark.anchor;
-  const after = marks.at(-1)?.order ?? -1;
-  return body.find((e) => e.order > after && e.block.kind !== "section_mark")?.anchor ?? null;
+  if (mark !== undefined) return { section: mark.anchor };
+  const last = marks.at(-1);
+  const held = body.find((e) => e.order > (last?.order ?? -1) && e.block.kind !== "section_mark");
+  if (held !== undefined) return { section: held.anchor };
+  return last === undefined ? null : { section: last.anchor, next: true };
 }
 
 const key = (p: NewPlace): string => `${p.section} ${p.story.which} ${p.story.pages}`;
@@ -67,7 +75,7 @@ export function madeStories(view: BaseView, seq: Seq, copies: Makes, out: Collec
   for (const entries of groups.values()) {
     const place = entries[0]?.made;
     if (place === undefined) continue;
-    const section = sectionAnchor(view, place.section);
+    const named = sectionNamed(view, place.section);
     const blocks: NewBlock[] = [];
     const formats: DocOp[] = [];
     const at = [];
@@ -78,7 +86,7 @@ export function madeStories(view: BaseView, seq: Seq, copies: Makes, out: Collec
       formats.push(...made.formats);
       at.push(e.line.at);
     }
-    if (section === null || blocks.length === 0) continue;
+    if (named === null || blocks.length === 0) continue;
     out.change(out.key(at[0] ?? null), {
       c: "inserted",
       at,
@@ -86,7 +94,7 @@ export function madeStories(view: BaseView, seq: Seq, copies: Makes, out: Collec
       before: null,
       blocks,
       ...(formats.length === 0 ? {} : { formats }),
-      into: { section, story: place.story },
+      into: { ...named, story: place.story },
     });
   }
 }
