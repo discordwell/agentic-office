@@ -50,4 +50,15 @@ describe("a new table after one that opens with a column of figures", () => {
     );
     expect({ words: rightIn(file, 2), next: rightIn(file, 3) }).toEqual({ words: [], next: ["Bags", "14", "30"] });
   });
+
+  it("has figures that share a unit on the right, their header with them, and those of several units on the left", async () => {
+    const { file } = await newDeck(
+      slide("What they burn", [
+        "Kiln | Power | Clay | Firing | Shelf | Lit",
+        "Low kiln | 80 kW | 1 crate | 3 days | 12a | 3 May",
+        "Old kiln | 120 kW | 40 crates | 2 weeks | 14a | 9 May",
+      ]),
+    );
+    expect(rightIn(file, 2)).toEqual(["Power", "Clay", "80 kW", "1 crate", "120 kW", "40 crates"]);
+  });
 });

@@ -9,7 +9,7 @@ import { breaksOf, PARAGRAPH_BREAK } from "@agentic-office/contracts/marks";
 import type { PartName } from "@agentic-office/types";
 import { markupIn } from "../../ops/text.ts";
 import { escapeText } from "../../xml/escape.ts";
-import { isNumber } from "../../pieces/columns.ts";
+import { areFigures } from "../../pieces/columns.ts";
 import { shownFace } from "../../pieces/shown-face.ts";
 import { faced } from "../class-unsaid.ts";
 import { newEl, PPR_ATTRS, RPR_ATTRS, withAttr } from "../el.ts";
@@ -34,7 +34,7 @@ export function numberColumns(rows: readonly (readonly string[])[], header: bool
   return (rows[0] ?? []).map((_, c) => {
     const texts = body.map((r) => (r[c] ?? "").trim()).filter((x) => x !== "");
     if (c === 0 && (rows[0] ?? []).length > 1 && texts.every((t) => YEAR.test(t))) return false;
-    return texts.length > 0 && texts.every(isNumber);
+    return areFigures(texts);
   });
 }
 

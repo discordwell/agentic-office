@@ -5,7 +5,7 @@
 // size ao gave it for its room (own-tables.ts) neither makes its class's size nor departs from it.
 import { levelSize, type DeckModel, type PieceModel } from "../pml/index.ts";
 import type { ClassInfo } from "./classes.ts";
-import { isNumber } from "./columns.ts";
+import { areFigures } from "./columns.ts";
 import type { Look } from "./looks.ts";
 import type { Member } from "./members.ts";
 import { sizeGiven } from "./own-tables.ts";
@@ -24,7 +24,7 @@ function figureColumns(t: Table): readonly boolean[] {
     const texts = body
       .map((r) => (r.cells[c]?.text.paragraphs.map(plainText).join(" ") ?? "").trim())
       .filter((x) => x !== "");
-    return texts.length > 0 && texts.every(isNumber);
+    return areFigures(texts);
   });
   figuresCache.set(t, out);
   return out;

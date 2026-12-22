@@ -22,6 +22,30 @@ const NUMBER = /^[(+\-−]?\s?[£$€¥]?\s?\d[\d,]*(\.\d+)?\s?(%|[kKmMbB]|bn)?\
 
 export const isNumber = (text: string): boolean => NUMBER.test(text.trim());
 
+/** A figure and its unit, "40 crates", "20 kW", "3.5 m²", "18°C": a figure, then one word or sign of a unit. */
+const WITH_UNIT = /^(.*\d)(\s?)((?:\p{L}[\p{L}/.]{0,11}|°\p{L})[²³]?)$/u;
+const ORDINAL = /^(?:st|nd|rd|th)$/iu;
+/** "3 May", "14 Sept": a day, whose month is no unit. */
+const MONTH = /^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?$/iu;
+
+/** The unit of a figure that has one, one and many alike; null for any other text, a code such as "12a" too. */
+function unitOf(text: string): string | null {
+  const [, figure = "", space = "", unit = ""] = WITH_UNIT.exec(text) ?? [];
+  if (!isNumber(figure) || MONTH.test(unit) || (space === "" && (unit.length < 2 || ORDINAL.test(unit)))) return null;
+  return unit.toLowerCase().replace(/s$/u, "");
+}
+
+/**
+ * Whether a column's body cells, its empty ones aside, are figures that line up on the right: numbers, or numbers that
+ * all have the same unit after them. Units that differ, as in "3 days" over "2 weeks", would part the digits.
+ */
+export function areFigures(texts: readonly string[]): boolean {
+  if (texts.length === 0) return false;
+  if (texts.every(isNumber)) return true;
+  const units = new Set(texts.map((t) => unitOf(t.trim())));
+  return units.size === 1 && !units.has(null);
+}
+
 interface Widths {
   readonly natural: number;
   readonly least: number;
@@ -116,7 +140,7 @@ export function columnWidths(
       approximate ||= x.approximate;
       took(cols, c, x, r < head ? null : cell);
     }
-  const figures = cols.texts.map((t) => t.length > 0 && t.every(isNumber));
+  const figures = cols.texts.map(areFigures);
   return { natural: cols.natural, least: cols.least, body: cols.body, figures, approximate };
 }
 
