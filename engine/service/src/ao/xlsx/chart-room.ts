@@ -1,7 +1,8 @@
 // Where a sheet's charts stand so that it prints with each whole. A chart to the right of the cells widens the page a
-// sheet is fitted to, and one that a page ends in prints cut in two. Such a chart goes under the cells, as large as it is
-// as far as the page's columns go: right under them where it prints whole there, else with the sheet on one page down
-// where that still reads, else from the first row of the next page.
+// sheet is fitted to, and one that a page ends in prints cut in two. One only cut keeps its columns, moved up to where
+// the page ends or down to where the next begins. Any other goes under the cells, as large as it is as far as the page's
+// columns go: right under them where it prints whole there, else with the sheet on one page down where that still reads,
+// else from the first row of the next page.
 import { FAINT } from "@agentic-office/contracts";
 import { formatA1, type Area } from "@agentic-office/types";
 import { columnPoints, printArea, printEstimate, type PrintEstimate } from "../../core/printing/index.ts";
@@ -10,11 +11,11 @@ import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 
 type Placed = PrintEstimate["charts"][number];
 
-const ROW_PT = 15;
+export const ROW_PT: number = 15;
 /** Empty rows between the cells and a chart under them. */
 const GAP = 1;
 
-const heightOf = (s: SheetModel, row: number): number => {
+export const heightOf = (s: SheetModel, row: number): number => {
   const r = s.rows.get(row);
   return r?.hidden === true ? 0 : (r?.size ?? ROW_PT);
 };
@@ -38,8 +39,11 @@ export function chartsPast(model: WorkbookModel, s: SheetModel): readonly Placed
 const endsIn = (e: PrintEstimate, at: Area): number[] =>
   e.laidDown.flatMap((pages) => pages.find((p) => p.last >= at.top && p.last < at.bottom)?.last ?? []);
 
-/** The cells from `top` and `left` on as large as `at`, no further than column `last`. */
-function moved(s: SheetModel, at: Area, top: number, left: number, last: number): Area {
+/** Whether a page ends in a chart, across or down. */
+export const isCut = (e: PrintEstimate, c: Placed): boolean => c.pages.length > 1 || endsIn(e, c.at).length > 0;
+
+/** The cells of `to` from `top` and `left` on as large as `at` is on `s`, no further than column `last`. */
+export function moved(s: SheetModel, at: Area, top: number, left: number, last: number, to: SheetModel = s): Area {
   const sum = (from: number, to: number, size: (k: number) => number): number => {
     let n = 0;
     for (let k = from; k <= to; k++) n += size(k);
@@ -48,8 +52,8 @@ function moved(s: SheetModel, at: Area, top: number, left: number, last: number)
   const width = sum(at.left, at.right, (c) => columnPoints(s, c));
   const height = sum(at.top, at.bottom, (r) => heightOf(s, r));
   let [right, bottom] = [left, top];
-  while (right < last && sum(left, right, (c) => columnPoints(s, c)) + columnPoints(s, right + 1) / 2 <= width) right++;
-  while (sum(top, bottom, (r) => heightOf(s, r)) < height) bottom++;
+  while (right < last && sum(left, right, (c) => columnPoints(to, c)) + columnPoints(to, right + 1) / 2 <= width) right++;
+  while (sum(top, bottom, (r) => heightOf(to, r)) < height) bottom++;
   return { top, left, bottom, right };
 }
 
@@ -59,7 +63,7 @@ function firstColumn(s: SheetModel): number {
   return cols.reduce((a, b) => Math.min(a, b), cols[0] ?? 1);
 }
 
-const withChart = (s: SheetModel, n: number, at: Area): SheetModel => ({
+export const withChart = (s: SheetModel, n: number, at: Area): SheetModel => ({
   ...s,
   charts: s.charts.map((c) => (c.n === n ? { ...c, at } : c)),
 });
@@ -77,6 +81,25 @@ function onOnePage(model: WorkbookModel, s: SheetModel, n: number, at: Area): Ar
     here = moved(s, at, Math.max(...ends) + 1, at.left, at.right);
   }
   return short;
+}
+
+/** Whether `at` covers no cell that holds something and no chart but `n`. */
+function clear(s: SheetModel, n: number, at: Area): boolean {
+  const meets = (b: Area): boolean => at.left <= b.right && b.left <= at.right && at.top <= b.bottom && b.top <= at.bottom;
+  if (s.charts.some((c) => c.n !== n && c.at !== null && meets(c.at))) return false;
+  return !s.cells.rowNumbers().some((r) => r >= at.top && r <= at.bottom && s.cells.row(r).some((c) => c.at.col >= at.left && c.at.col <= at.right && isFilled(c)));
+}
+
+/** The sheet with chart `n` whole in the columns it stands in: up to where the page ends in it, else from the next page's first row. */
+function besideWhole(model: WorkbookModel, s: SheetModel, n: number, at: Area): SheetModel {
+  const ends = endsIn(printEstimate(model, s), at);
+  let up = at;
+  while (up.top > 1 && up.bottom > Math.min(...ends)) up = moved(s, at, up.top - 1, at.left, at.right);
+  for (const to of [up, onOnePage(model, s, n, at)]) {
+    const x = withChart(s, n, to);
+    if (clear(s, n, to) && endsIn(printEstimate(model, x), to).length === 0) return x;
+  }
+  return s;
 }
 
 /** The sheet with charts `ns` under its cells and the charts that stay, one under the other, none past column `last`. */
@@ -97,12 +120,15 @@ function under(model: WorkbookModel, s: SheetModel, ns: ReadonlySet<number>, las
 }
 
 /** The sheet with each chart that a page would cut, and with `widest` each that widens its one page, where it prints whole. */
-export function chartsWhole(model: WorkbookModel, s: SheetModel, widest = true): SheetModel {
-  if (s.charts.length === 0 || printArea(s) !== null) return s;
+export function chartsWhole(model: WorkbookModel, given: SheetModel, widest = true): SheetModel {
+  if (given.charts.length === 0 || printArea(given) !== null) return given;
+  const past = new Set((widest ? chartsPast(model, given) : []).map((c) => c.chart));
+  const cut = (x: PrintEstimate): Placed[] => x.charts.filter((c) => isCut(x, c));
+  const s = cut(printEstimate(model, given))
+    .filter((c) => !past.has(c.chart) && c.pages.length === 1)
+    .reduce((x, c) => besideWhole(model, x, c.chart, c.at), given);
   const e = printEstimate(model, s);
-  const past = widest ? chartsPast(model, s) : [];
-  const cut = (x: PrintEstimate): Placed[] => x.charts.filter((c) => c.pages.length > 1 || endsIn(x, c.at).length > 0);
-  const ns = new Set([...past, ...cut(e)].map((c) => c.chart));
+  const ns = new Set([...past, ...cut(e).map((c) => c.chart)]);
   if (ns.size === 0) return s;
   const cells = printEstimate(model, { ...s, charts: [] });
   const last = lastColumn(model, s);

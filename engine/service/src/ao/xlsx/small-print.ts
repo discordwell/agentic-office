@@ -2,7 +2,7 @@
 // make it print larger, with the scale the sheet comes to once they are written. Where one text cut into lines down its
 // column does it, the sheet's print line has said so (core/printing splitText), and the flag leads there. Else, in this
 // order, as far as each is needed: a chart that widens the page goes under the cells (chart-room.ts, which also keeps
-// each other step from cutting a chart); text that runs past the last column wraps in its own, made as wide as the page has
+// each other step from cutting a chart), or nearer where that is far down (chart-near.ts); text that runs past the last column wraps in its own, made as wide as the page has
 // room for; the widest columns are capped at one width, their longer texts wrapped; the page is turned; and where that is
 // still faint, as in a sheet of many columns, it prints several pages across with its first columns on each. Where the
 // pages down it is fitted to set its size, those come first: the page turned, else as many pages down as it takes.
@@ -13,6 +13,7 @@ import { isFilled } from "../../core/regions/index.ts";
 import { shownText } from "../../core/regions/shown.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { repeatWords } from "./book.ts";
+import { drawnSince, nearer, chartsPlaced } from "./chart-near.ts";
 import { chartsPast, chartsWhole, chartWords } from "./chart-room.ts";
 import { lookOf } from "./looks.ts";
 
@@ -223,10 +224,14 @@ export function bookLine(s: SheetModel, to: SheetModel): string[] {
   return [`${written(words)}${off.length === 0 ? "" : ` in place of ${written(off)}`} on its line in book.md`];
 }
 
-/** The lines to write and the scale they come to, each chart printing whole. */
-function wayOut(model: WorkbookModel, given: SheetModel, was: PrintEstimate): string {
+/** The lines to write and the scale they come to, each chart printing whole; `drawn`: the charts drawn here (chart-near.ts). */
+function wayOut(model: WorkbookModel, as: SheetModel, was: PrintEstimate, drawn: ReadonlySet<number>): string {
+  const near = nearer(model, as, drawn);
+  if (near?.away === "")
+    return `with ${listed([chartWords(as, near.sheet), ...bookLine(as, near.sheet)].filter((x) => x !== ""))}, it prints at about ${printEstimate(model, near.sheet).scale}%`;
+  const given = near?.sheet ?? as;
   const s = chartsWhole(model, given);
-  const e = s === given ? was : printEstimate(model, s);
+  const e = s === as ? was : printEstimate(model, s);
   const spilled = e.spill === null ? [] : [e.spill.at, ...e.spill.others].flatMap((x) => s.cells.get(x.row, x.col) ?? []);
   const needs = needsOf(model, s, spilled);
   const said = (sheet: SheetModel): string => {
@@ -234,6 +239,7 @@ function wayOut(model: WorkbookModel, given: SheetModel, was: PrintEstimate): st
     const looks = lookLines(model, given, to, needs);
     const charts = chartWords(given, to);
     const how = [
+      ...(near === null ? [] : [near.away]),
       ...(charts === "" ? [] : [charts]),
       ...(looks.length === 0 ? [] : [`${listed(looks)} under ## ${s.name} in format.md`]),
       ...bookLine(given, to),
@@ -241,7 +247,7 @@ function wayOut(model: WorkbookModel, given: SheetModel, was: PrintEstimate): st
     const { bare, fitWidth } = printEstimate(model, to);
     return `with ${listed(how)}, it prints ${fitWidth ? "" : `${bare.wide} pages across `}at about ${bare.scale}%`;
   };
-  if (s !== given && printsSmall(model, s) === null) return said(s);
+  if (s !== as && printsSmall(model, s) === null) return said(s);
   if (e.spill !== null && e.bare.scale >= FAINT)
     for (const [scale, least] of [[100, UPRIGHT], [READABLE, TURNED]] as const) {
       const { sheet, share } = roomy(model, s, needs, scale);
@@ -263,7 +269,7 @@ function wayOut(model: WorkbookModel, given: SheetModel, was: PrintEstimate): st
 }
 
 /** What sets the size of a sheet its pages down hold small, and the change to its line in book.md that lets it print larger. */
-function tallWayOut(model: WorkbookModel, s: SheetModel, e: PrintEstimate): string {
+function tallWayOut(model: WorkbookModel, s: SheetModel, e: PrintEstimate, drawn: ReadonlySet<number>): string {
   const tall = pageSaid(s.print.page).get("tall") ?? "";
   const turned = { ...s, print: { ...s.print, landscape: !s.print.landscape } };
   const whole = chartsWhole(model, turned);
@@ -283,10 +289,10 @@ function tallWayOut(model: WorkbookModel, s: SheetModel, e: PrintEstimate): stri
       return `${cause}, and rows ${rows.first} to ${rows.last} hold no value yet; with ${bookLine(s, only).join("")}, it prints at about ${scale}%`;
   }
   const small = printsSmall(model, free) === "flag";
-  const to = small ? free : chartsWhole(model, free);
+  const { sheet: to, words } = small ? { sheet: free, words: [] } : chartsPlaced(model, free, drawn);
   const f = printEstimate(model, to);
-  const then = small ? `. Then ${widthCause(model, free, f)}; ${wayOut(model, free, f)}` : "";
-  return `${cause}; with \` · ${tall}\` taken off its line in book.md${chartsToo(s, to)}, it prints ${f.down} pages tall at about ${f.scale}%${then}`;
+  const then = small ? `. Then ${widthCause(model, free, f)}; ${wayOut(model, free, f, drawn)}` : "";
+  return `${cause}; with ${listed([...bookLine(s, to), ...words])}, it prints ${f.down} pages tall at about ${f.scale}%${then}`;
 }
 
 /** " and `at A38:E56` on chart 1's line in charts.md", for charts another set-up would cut; "" for none. */
@@ -297,16 +303,17 @@ function chartsToo(s: SheetModel, to: SheetModel): string {
 
 /**
  * The ⚑ line of a sheet that prints too small to read: its scale, `was` the one before the save where that was larger,
- * what sets its width, and the lines that make it readable.
+ * what sets its width, and the lines that make it readable. `began`: the book as it was first opened here, where known.
  */
-export function smallPrint(model: WorkbookModel, s: SheetModel, was: number | null): string {
+export function smallPrint(model: WorkbookModel, s: SheetModel, was: number | null, began: WorkbookModel | null): string {
+  const drawn = drawnSince(began, s);
   const e = printEstimate(model, s);
   const size = bodySize(model, s);
   const before = was === null || was <= e.scale ? "" : `, about ${was}% before this save`;
   const points = Math.max(1, Math.round((size * e.scale) / 100));
   const small = `⚑ ${s.name} prints too small to read: at about ${e.scale}% of its size${before}, its ${size} point text at about ${points}`;
-  if (e.heldDown !== null) return `${small}. As it is, ${tallWayOut(model, s, e)}`;
+  if (e.heldDown !== null) return `${small}. As it is, ${tallWayOut(model, s, e, drawn)}`;
   return e.spill !== null && printsSmall(model, s) === "split"
     ? `${small}; ${a1(e.spill.at)}'s text written in lines, as said above, makes it readable`
-    : `${small}. As it is, ${widthCause(model, s, e)}; ${wayOut(model, s, e)}`;
+    : `${small}. As it is, ${widthCause(model, s, e)}; ${wayOut(model, s, e, drawn)}`;
 }

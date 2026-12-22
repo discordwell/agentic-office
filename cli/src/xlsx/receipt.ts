@@ -132,6 +132,8 @@ export interface ReceiptInput {
   readonly beside?: (found: readonly Placed[]) => readonly Placed[];
   /** The agent's files and the folder the save left, to place each line not written. */
   readonly folders?: Folders;
+  /** The workbook as the session first laid it out, where kept: a chart it lacks was drawn here. */
+  readonly began?: () => WorkbookModel | null;
 }
 
 /** Areas named one by one in the line of cells with no value; past this many the rest are counted. */

@@ -16,6 +16,7 @@ import { limitOf, type Limit } from "../limit.ts";
 import { aoLook, seedOf, type LookView } from "../look.ts";
 import { pathsOf } from "@agentic-office/host/state";
 import type { Said } from "../verbs.ts";
+import { bookBegan } from "./began.ts";
 import { modelOf } from "./layout.ts";
 import { printedNote, rangeNote } from "./printed.ts";
 import { ZOOM_TAKES, zoomOf } from "../zoom.ts";
@@ -52,11 +53,11 @@ export function pagesOf(text: string): number[] | null {
  * the way out of one too small to read, and the notes on its pages that show another table's heading, that hold no
  * value or that it prints more than twenty of (printed.ts).
  */
-function estimates(model: WorkbookModel, only: SheetModel | null, whole: boolean): string[] {
+function estimates(model: WorkbookModel, only: SheetModel | null, whole: boolean, began: () => WorkbookModel | null): string[] {
   const sheets = printing(model).filter((s) => only === null || s === only);
   return [
     ...sheets.map((s) => `sheet ${JSON.stringify(s.name)} ${printsText(model, s)}`),
-    ...sheets.flatMap((s) => (printsSmall(model, s) === null ? [] : [smallPrint(model, s, null)])),
+    ...sheets.flatMap((s) => (printsSmall(model, s) === null ? [] : [smallPrint(model, s, null, s.charts.length === 0 ? null : began())])),
     ...sheets.flatMap((s) => otherHeading(model, s) ?? []),
     ...sheets.flatMap((s) => printedNote(model, s, whole) ?? []),
     ...sheets.flatMap((s) => unstoredNote(s) ?? []),
@@ -229,7 +230,7 @@ export async function xlsxLook(
     pages,
     zoom,
     of: alone === null ? "" : ` (${alone} alone${changed.length === 0 ? "" : ", which this session's saves changed"})`,
-    after: [...(excel ? [] : estimates(model, sheet, range === null)), ...rangeNotes(copy, sheet, range), ...why],
+    after: [...(excel ? [] : estimates(model, sheet, range === null, () => bookBegan(p))), ...rangeNotes(copy, sheet, range), ...why],
     inOffice,
     ...(ask.stuck === undefined ? {} : { stuck: ask.stuck }),
     again: (stuck) => xlsxLook(file, out, env, { ...ask, stuck }, limit),

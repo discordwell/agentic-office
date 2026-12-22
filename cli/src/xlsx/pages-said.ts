@@ -13,7 +13,7 @@ import {
   type PrintEstimate,
 } from "@agentic-office/service/core/printing";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
-import { bookLine, chartsWhole, chartWords, nowNamed, otherHeading, pagesEmpty, printsSmall, repeatWords, smallPrint, withoutCause } from "@agentic-office/service/ao/xlsx";
+import { bookLine, chartsWhole, chartWords, drawnSince, nowNamed, otherHeading, pagesEmpty, chartsPlaced, printsSmall, repeatWords, smallPrint, withoutCause } from "@agentic-office/service/ao/xlsx";
 import { columnLetters, formatA1 } from "@agentic-office/types";
 import type { ReceiptInput } from "./receipt.ts";
 
@@ -55,13 +55,13 @@ function chartsKept(s: SheetModel, to: SheetModel): string {
   return words === "" ? "" : `, each chart whole with ${words}`;
 }
 
-/** One page wide with the charts that widen it moved under its cells, where it then reads; null where it does not. */
-function oneWideUnder(after: WorkbookModel, s: SheetModel): string | null {
+/** One page wide with the charts that widen it moved where they do not, where it then reads; null where it does not. */
+function oneWideMoved(after: WorkbookModel, s: SheetModel, began: WorkbookModel | null): string | null {
   for (const landscape of s.print.landscape ? [true] : [false, true]) {
-    const to = chartsWhole(after, { ...s, print: { ...s.print, fitWidth: true, landscape } });
-    const [words, { scale }] = [chartWords(s, to), printEstimate(after, to)];
-    if (words !== "" && scale >= READABLE)
-      return `${bookLine(s, to).join("")} and ${words} print it one page across at about ${scale}%`;
+    const { sheet: to, words } = chartsPlaced(after, { ...s, print: { ...s.print, fitWidth: true, landscape } }, drawnSince(began, s));
+    const { scale } = printEstimate(after, to);
+    if (words.length > 0 && scale >= READABLE)
+      return `${listed([...bookLine(s, to), ...words])} print it one page across at about ${scale}%`;
   }
   return null;
 }
@@ -76,7 +76,7 @@ function oneWideUnder(after: WorkbookModel, s: SheetModel): string | null {
  * that runs past the last value sets the width, wrapping it comes first and the fix is for the sheet so wrapped. null
  * where it prints one page across, repeats columns, or nothing that shows lies past.
  */
-function readableLine(after: WorkbookModel, s: SheetModel, now: PrintPages, made: boolean): string | null {
+function readableLine({ after, began }: Pick<ReceiptInput, "after" | "began">, s: SheetModel, now: PrintPages, made: boolean): string | null {
   if (now.wide === 1 || now.left !== undefined) return null;
   const e = printEstimate(after, s);
   const runs = e.spill === null ? null : runsText(after, s, e.spill, e.bare.wide);
@@ -111,7 +111,7 @@ function readableLine(after: WorkbookModel, s: SheetModel, now: PrintPages, made
       ? ""
       : `, though it cuts ${formatA1({ top: cut.row, left: cut.col, bottom: cut.row, right: cut.col }, null)}'s text, which runs past ${key}, at ${key === "column A" ? "its" : "their"} edge on the pages after the first`;
   const repeat = `\` · prints ${key} at the left of each page\` repeats ${key} on each page${cuts}`;
-  const moved = scale < READABLE ? oneWideUnder(after, s) : null;
+  const moved = scale < READABLE ? oneWideMoved(after, s, began?.() ?? null) : null;
   const split = { ...s, print: { ...s.print, titleCols: { first: 1, last: keyCount(s) } } };
   const fix = scale >= READABLE ? oneWide : (moved ?? `${repeat}${chartsKept(s, chartsWhole(after, split))}`);
   const also = charts.length === 0 ? "" : `, with ${listed(charts)}`;
@@ -150,7 +150,7 @@ const SHRUNK = 5;
  * it print smaller.
  */
 export function pagesChanged(
-  x: Pick<ReceiptInput, "before" | "after" | "sent">,
+  x: Pick<ReceiptInput, "before" | "after" | "sent" | "began">,
   said: readonly string[],
 ): string[] {
   const named = nowNamed(x.before, x.after);
@@ -161,13 +161,13 @@ export function pagesChanged(
     if (s.kind !== "worksheet" || !wrote.has(s.name)) return [];
     const b = x.before.sheets.find((y) => y.key === s.key);
     const now = printPagesOf(x.after, s);
-    const readable = readableLine(x.after, s, now, b === undefined);
+    const readable = readableLine(x, s, now, b === undefined);
     const was = b === undefined ? null : printPagesOf(x.before, b);
     const told = said.some((l) => l.startsWith(`${s.name} `));
     // An empty sheet, or one not one page wide, had no small print to compare with.
     const before = b?.print.fitWidth === true && b.used !== null ? (was?.scale ?? null) : null;
     const small = told || was === null || now.scale < was.scale ? printsSmall(x.after, s) : null;
-    const flag = small === null ? [] : [smallPrint(x.after, s, before)];
+    const flag = small === null ? [] : [smallPrint(x.after, s, before, s.charts.length === 0 ? null : (x.began?.() ?? null))];
     if (was === null) return [...misheadedNow(x, s, b, told), ...flag, ...(readable === null ? [] : [readable])];
     const paged = now.wide !== was.wide || now.tall !== was.tall;
     // The flag names the scale before, but a text to cut into lines is said in the sheet's own line.

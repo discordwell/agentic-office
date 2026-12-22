@@ -42,6 +42,7 @@ import {
 } from "../verbs.ts";
 import { isScratch, withScratchNote } from "../working.ts";
 import { filterShort } from "./filter-short.ts";
+import { bookBegan } from "./began.ts";
 import { collectEdits } from "./collect.ts";
 import { copiesCut, copiesFirst, filesCopied, inOrder, NOTHING, notTried, together, type Before } from "./copies-first.ts";
 import { copiesSaid } from "./copies-said.ts";
@@ -297,6 +298,7 @@ function answered(
     after: after.layout.model,
     beside: (found) => notBeside(found, p.file, s.env),
     folders,
+    began: () => bookBegan(p),
   });
   const stood = faultsIn(p);
   const untrue = bookUntrue(p, s.now, base.version, end.layout, s.env);
