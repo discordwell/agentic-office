@@ -38,6 +38,11 @@ describe("ao check on a file written again from an empty document", () => {
     ]);
     expect(await findings(file("2026-12-22T17:30:00Z", "Calibri", 11, lined), old)).toEqual([expect.stringContaining("text in Calibri 11 (Georgia 10.5 before)")]);
     expect((await findings(file("2025-03-02T09:14:00Z", "Calibri", 11, lined), old)).join()).not.toContain("as a whole");
+    // Lines taken off the table where it stands are a wish; a table made again without them is none.
+    const plain = file("2025-03-02T09:14:00Z", "Georgia", 10.5, bare);
+    expect(await findings(plain, old)).toEqual([]);
+    editStyles(plain, (xml) => xml.replaceAll('w:gridCol w:w="3000"', 'w:gridCol w:w="4513"'), "/word/document.xml");
+    expect(await findings(plain, old)).toEqual([expect.stringContaining("no lines in its table (there before)")]);
   });
 
   /** The file with another day of making, as a library gives one that it writes from an empty document. */

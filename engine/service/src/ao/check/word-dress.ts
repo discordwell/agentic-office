@@ -52,6 +52,8 @@ export interface Turns {
 }
 export interface Tables {
   readonly all: number;
+  /** The widths of each one's columns, as its grid gives them. */
+  readonly grids: readonly string[];
   readonly lined: number;
   readonly shaded: number;
   /** Those whose first row is bold. */
@@ -136,6 +138,7 @@ function tablesIn(read: WordRead, n: Named, blocks: readonly WBlock[]): Tables {
   const long = all.filter((t) => t.rows.length > LONG);
   return {
     all: all.length,
+    grids: all.map((t) => outermost(n, child(n, t.at, "w:tblGrid"), "w:gridCol").map((c) => attr(n, c, "w", "w") ?? "").join(" ")),
     lined: all.filter(lined).length,
     shaded: all.filter((t) => style.fills(t.styleId) || outermost(n, t.at, "w:shd").some((x) => fills(n, x))).length,
     bold: all.filter(bold).length,

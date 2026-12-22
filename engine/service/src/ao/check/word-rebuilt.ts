@@ -1,7 +1,7 @@
 // The look a Word file lost as a whole, in one line: the paper, the typeface, the tables' lines and what else a script
-// that writes a file again from an empty document leaves as its library has it. Pages that are Letter now, and tables that
-// all lost their lines or their shading, are said whoever made them so; the rest, which people also ask for, only beside
-// one of these or where the file was made anew.
+// that writes a file again from an empty document leaves as its library has it. Pages that are Letter now, and tables made
+// again with no lines or no shading, are said whoever made them so, but not a table whose lines were taken off where it
+// stands, as a wish; the rest, which people also ask for, only beside one of these or where the file was made anew.
 import { ISO_PAPERS, isPaper, type SectionSetup } from "../../core/index.ts";
 import { madeAnew } from "./made-anew.ts";
 import { listed, type Finding } from "./things.ts";
@@ -87,7 +87,8 @@ export function rebuiltFindings(was: WordRead, now: WordRead, pairs: ParaPairs):
   if (a === null || b === null || pairs.to.size < least * SAME) return [];
   const sheet = paper(a.page, b.page);
   const letter = sheet.length > 0 && b.page !== null && paperName(b.page) === STARTS;
-  const bare = lost(a.tables, b.tables, "lined") || lost(a.tables, b.tables, "shaded");
+  const again = b.tables.grids.some((g) => !a.tables.grids.includes(g));
+  const bare = again && (lost(a.tables, b.tables, "lined") || lost(a.tables, b.tables, "shaded"));
   if (!letter && !bare && !madeAnew(was.doc, now.doc)) return [];
   const turns = turnsOf(was, now, pairs);
   const all = [...sheet, ...margins(a.page, b.page), ...faceTurned(turns.text), ...lie(turns.lie), ...headings(turns.headings), ...tables(a.tables, b.tables), ...language(a.language, b.language)];
