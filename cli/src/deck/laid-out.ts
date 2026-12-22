@@ -4,10 +4,11 @@ import { readFileSync } from "node:fs";
 import type { VersionId } from "@agentic-office/files";
 import type { HostRecord, Paths } from "@agentic-office/host/state";
 import { aoPorts, type Ports } from "../ports.ts";
+import { advisedIn, followed, saidFollowed } from "./advised.ts";
 import { withDepartures } from "./departs.ts";
 import { openDeckTurn, wholeProjection } from "./engine.ts";
 import { overflowing, ownAtOpen } from "./faults.ts";
-import { layoutOf, type DeckBase, type Layout } from "./folder.ts";
+import { layoutOf, readBase, type DeckBase, type Layout } from "./folder.ts";
 import type { Before } from "./lone-words.ts";
 import { settled } from "./uneven.ts";
 
@@ -24,9 +25,10 @@ export async function laidOut(
   const version = t.door.onDisk().version;
   const x = await wholeProjection(t);
   await t.close(keep);
-  const d = withDepartures(x, new Uint8Array(readFileSync(p.file)), was, flagged);
-  const s = settled(d.x, d.signs, ownAtOpen(p));
-  const laid = { ...d, deckLines: [...d.deckLines, ...s.lines], quiet: s.quiet };
+  const before = readBase(p)?.advised ?? {};
+  const d = withDepartures(followed(x, before), new Uint8Array(readFileSync(p.file)), was, flagged);
+  const s = settled(saidFollowed(d.x, before), d.signs, ownAtOpen(p));
+  const laid = { ...d, deckLines: [...d.deckLines, ...s.lines], quiet: s.quiet, advised: advisedIn(s.x, before) };
   return { ...layoutOf(version, s.x, laid), overs: d.overs, sizes: d.sizes, own: { signs: d.signs, habits: s.habits } };
 }
 

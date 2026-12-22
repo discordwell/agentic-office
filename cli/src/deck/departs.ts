@@ -143,7 +143,7 @@ export function viewsOf(x: DeckProjection, deck: DeckModel): Map<PieceModel, Pie
 }
 
 /** The projection with each piece's departures added to its facts, and deck.md's lines of the deck's own. */
-export interface Departed extends Omit<LaidWith, "quiet"> {
+export interface Departed extends Omit<LaidWith, "quiet" | "advised"> {
   readonly x: FolderDeck;
   /** How far past its box the words of each piece that overflows run, by its anchor: ao open keeps it. */
   readonly overs: OversAtOpen;

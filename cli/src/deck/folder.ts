@@ -23,6 +23,7 @@ import { filesUnder } from "@agentic-office/host/store";
 import { isScratch } from "../working.ts";
 import { footFacts, type FootFacts } from "./foot-told.ts";
 import { deckGuide } from "./guide.ts";
+import type { Advised } from "./advised.ts";
 import type { MastersBase } from "./diff-master.ts";
 import { withHidden, type MasterFacts } from "./master-facts.ts";
 import { MASTER_MD, masterText } from "./master-text.ts";
@@ -71,6 +72,8 @@ export interface DeckBase {
   readonly masters: MastersBase;
   /** The ⚑ of the deck's own habits that its slides' files do not show, by the slide's anchor (uneven.ts). */
   readonly quiet: Readonly<Record<string, readonly string[]>>;
+  /** The text size a ⚑ told to write on a piece's line, by its anchor (advised.ts). */
+  readonly advised: Advised;
   readonly files: Readonly<Record<string, string>>;
 }
 
@@ -106,6 +109,7 @@ const BaseSchema = z.strictObject({
     })
     .default({ labels: [], pieces: [] }),
   quiet: z.record(z.string(), z.array(z.string())).default({}),
+  advised: z.record(z.string(), z.number()).default({}),
   files: z.record(z.string(), z.string()),
 });
 
@@ -193,6 +197,7 @@ export interface LaidWith {
   readonly unprinted: Unprinted;
   readonly masters: MasterFacts;
   readonly quiet: DeckBase["quiet"];
+  readonly advised: Advised;
 }
 
 /** deck.md with `lines` after its properties' block, whose last line is the slide numbers'. */
@@ -262,6 +267,7 @@ export function layoutOf(version: string, deck: FolderDeck, laid: LaidWith): Lay
       usualBacks,
       masters: mastersBase(laid.masters),
       quiet: laid.quiet,
+      advised: laid.advised,
       files: texts,
     },
     files,
