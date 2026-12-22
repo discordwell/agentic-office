@@ -3,7 +3,7 @@
 // or after a save that changed only words. An outline and a level line are ink, and no other line of the receipt names
 // the same empty space. New decks from the starter, their pictures dark to every edge; each expected value is a
 // picture's, a card group's, a rule's or the content area's box, as the slide's own lines give them.
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ao, edit, slidePath } from "./testing/deck-folder.ts";
@@ -151,13 +151,13 @@ describe("a save's receipt of pieces another tool drew", () => {
     const drawn = written("Drawn.pptx", levelRuleOn(cards, 4));
     await ao("open", drawn);
     const [group, rule] = [/^\{[a-z0-9]+\} group "Cards" · x/u, /^\{[a-z0-9]+\} connector · x/u];
-    // Each moved right, so the save reshapes its slide.
-    for (const [n, find] of [
-      [2, group],
-      [3, group],
-      [4, rule],
+    // Each slide copied to the deck's end, so the save makes a slide with its pieces.
+    for (const [n, to] of [
+      [2, "05a.md"],
+      [3, "05b.md"],
+      [4, "05c.md"],
     ] as const)
-      edit(drawn, n, find, (l) => l.replace(" x 0.60 ", " x 0.65 "));
+      copyFileSync(slidePath(drawn, n), join(`${drawn}.ao`, "slides", to));
     const named = bands((await ao("save", drawn)).text);
     const bottom = (n: number, find: RegExp): string => {
       const b = boxOn(drawn, n, find);
@@ -167,7 +167,7 @@ describe("a save's receipt of pieces another tool drew", () => {
       /^[\d.]+ in with no ink (\w+) its pieces \(y ([\d.]+) to /u
         .exec(named.get(fileOf(drawn, n)) ?? "")
         ?.slice(1);
-    expect({ own: below(2), style: below(3), rule: below(4) }).toEqual({
+    expect({ own: below(5), style: below(6), rule: below(7) }).toEqual({
       own: ["below", bottom(2, group)],
       style: ["below", bottom(3, group)],
       rule: ["below", bottom(4, rule)],
