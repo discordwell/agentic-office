@@ -11,7 +11,7 @@ import type { DeckModel, EffectivePara, SlideModel, Spacing, TextBody } from "..
 import { breakLines, type Line } from "./lines.ts";
 import { bulletWidth, MASTER_UNIT, measureParagraph, type Measurer } from "./measure.ts";
 import { bodySettings, type BodySettings } from "./settings.ts";
-import { inTextArea } from "./text-area.ts";
+import { inShape, inTextArea } from "./text-area.ts";
 
 /** Kerning is not applied, so a measured fit is sure only outside this share of the box (inferred). */
 const MEASURED_BAND = 0.02;
@@ -304,7 +304,8 @@ export function layoutBody(
   fonts: FontMetricsSource,
   options: LayoutOptions = {},
 ): BodyLayout {
-  const s = inTextArea(bodySettings(deck, slide, at, body), slide, at, box);
+  const { insets: margins, ...rest } = bodySettings(deck, slide, at, body);
+  const s = inTextArea({ ...rest, insets: margins }, slide, at, box);
   if (box.w <= 0) return notComputed(box.h, "no box", []);
   const reason = settingsReason(s);
   if (reason !== null) return notComputed(box.h, reason, []);
@@ -322,7 +323,10 @@ export function layoutBody(
   const [textHeight, wordsHeight] = [heightOf(r.laid, s.columns), heightOf(worded, s.columns)];
   const grows = "cell" in at || s.autofit.kind === "grow";
   const pushed = shrink === null && (s.anchor === "ctr" || s.anchor === "b");
-  const insets = s.insets.t + s.insets.b;
+  const words = s.columns > 1 ? [] : wordLines(r.laid, box, s, textHeight);
+  // Words past a diamond's middle half run past nothing a viewer sees while its sides hold them: its box is their room.
+  const held = s.autofit.kind === "none" && inShape(slide, at, box, words);
+  const insets = held ? margins.t + margins.b : s.insets.t + s.insets.b;
   const needs = (grows || pushed ? textHeight : wordsHeight) + insets;
   const count = (ps: readonly LaidParagraph[]): number => sum(ps.map((p) => p.lines.length));
   const blank = count(r.laid) - count(worded);
@@ -347,7 +351,7 @@ export function layoutBody(
     faces,
     why: null,
     covered: coveredArea(worded, box, s, textHeight, wordsHeight),
-    words: s.columns > 1 ? [] : wordLines(r.laid, box, s, textHeight),
+    words,
     settings: s,
   };
 }

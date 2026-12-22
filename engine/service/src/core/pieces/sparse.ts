@@ -2,7 +2,7 @@
 // shapes inside it (a marker, an icon, bars) cover under half its height, the bare part on one side; or under a third
 // when they sit centred down it, which reads as meant (a process box's two lines); or under a sixth when they are one
 // centred line, a label (a flow's step, a tile's name). A lane's head is as high as its lane, so its label is never thin.
-// A circle gives its words a part of its height, so it is measured by that part, and any words centred in it are a label.
+// A shape's height is that of the area it gives its words, a diamond's middle half; any words centred in a circle are a label.
 // Beside a fuller box of its height, as a row's shorter card, a box is thin under a third too. A box that holds no words
 // is no box of words. One flag a slide, on the emptiest box, naming how many others are thin.
 import type { Box } from "@agentic-office/types";
@@ -66,9 +66,9 @@ function covers(
     top = Math.min(top, o.box.y);
     bottom = Math.max(bottom, o.box.y + o.box.h);
   }
-  const above = top - p.box.y;
-  const below = p.box.y + p.box.h - bottom;
-  const area = textAreaInset(p, p.box.w, p.box.h) ?? { t: 0, b: 0 };
+  const area = textAreaInset(p, p.box.w, p.box.h);
+  const above = top - p.box.y - area.t;
+  const below = p.box.y + p.box.h - area.b - bottom;
   const share = (bottom - top) / (p.box.h - area.t - area.b);
   const centred = Math.abs(above - below) <= CENTRED * p.box.h;
   const label = centred && body.layout.words.length === 1;

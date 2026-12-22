@@ -2,7 +2,7 @@
 // a drawing's own widths could make it. A viewer sees "N" over "o", so it is a fault for as long as it stands: the
 // piece's ⚑ in every layout of the folder, an open's too, its line with no `fits`, and one of the deck's faults
 // (faults.ts) until it is mended. The ⚑ names the word and, where the piece has the room, the width that keeps it whole.
-import { brokenWord, fitShare, layoutBody, packMetrics, textAreaInset, type BodyFit } from "@agentic-office/service/core/fit";
+import { brokenWord, fitShare, layoutBody, packMetrics, type BodyFit } from "@agentic-office/service/core/fit";
 import { plainText } from "@agentic-office/service/core/pieces";
 import type { DeckModel, PieceModel, SlideModel, TextBody } from "@agentic-office/service/core/pml";
 import { oneLine } from "@agentic-office/service/ao/deck";
@@ -39,9 +39,6 @@ export function surelyBroken(c: LaidAt, text: TextBody, body: BodyFit): Map<numb
     }),
   );
 }
-
-/** Whether ao knows where in the piece's shape its words may stand. */
-export const areaKnown = (p: PieceModel): boolean => textAreaInset(p, p.box.w, p.box.h) !== null;
 
 /** The piece's `w` that keeps the words of paragraph `i` whole, where the slide has the room; else "". */
 function wideEnough(c: LaidAt, p: PieceModel, text: TextBody, body: BodyFit, i: number): string {

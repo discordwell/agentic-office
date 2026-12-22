@@ -1,6 +1,6 @@
 // A preset shape's adjust values (ECMA-376 20.1.9.5 a:avLst): each a:gd written as "val N", by its name. A guide of
 // another formula is left out; a shape with none written takes its preset's defaults. And a drawn shape's connection
-// sites (20.1.9.10 a:cxnLst) and filled paths (20.1.9.15 a:path), with its guides.
+// sites (20.1.9.10 a:cxnLst), filled paths (20.1.9.15 a:path) and text area (20.1.9.22 a:rect), with its guides.
 import type { GuideForm } from "../connect/guides.ts";
 import { childElements, localName, tagName } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
@@ -47,8 +47,15 @@ function pathsOf(t: XmlTokens, geom: number): { w?: number; h?: number; d: strin
   });
 }
 
-/** What a:custGeom says a drawn shape is: its connection sites and its filled paths; nothing of one it does not say. */
-export function ownFormsOf(t: XmlTokens, spPr: number | undefined): Pick<PieceModel, "ownSites" | "ownPaths"> {
+/** a:custGeom's a:rect as written; nothing where there is none. */
+function areaOf(t: XmlTokens, geom: number): readonly [string, string, string, string] | undefined {
+  const rect = kid(t, geom, "rect", A);
+  const at = (side: string): string => (rect === undefined ? undefined : attr(t, rect, side)) ?? side;
+  return rect === undefined ? undefined : [at("l"), at("t"), at("r"), at("b")];
+}
+
+/** What a:custGeom says a drawn shape is: its connection sites, filled paths and text area; nothing of one it does not say. */
+export function ownFormsOf(t: XmlTokens, spPr: number | undefined): Pick<PieceModel, "ownSites" | "ownPaths" | "ownArea"> {
   const geom = spPr === undefined ? undefined : kid(t, spPr, "custGeom", A);
   if (geom === undefined) return {};
   const gd = ["avLst", "gdLst"].flatMap((name) => {
@@ -58,6 +65,10 @@ export function ownFormsOf(t: XmlTokens, spPr: number | undefined): Pick<PieceMo
       : kids(t, l, "gd", A).map((g): [string, string] => [attr(t, g, "name") ?? "", attr(t, g, "fmla") ?? ""]);
   });
   const guides: GuideForm = { gd };
-  const [cxn, paths] = [sitesOf(t, geom), pathsOf(t, geom)];
-  return { ...(cxn.length === 0 ? {} : { ownSites: { ...guides, cxn } }), ownPaths: { ...guides, paths } };
+  const [cxn, paths, rect] = [sitesOf(t, geom), pathsOf(t, geom), areaOf(t, geom)];
+  return {
+    ...(cxn.length === 0 ? {} : { ownSites: { ...guides, cxn } }),
+    ownPaths: { ...guides, paths },
+    ...(rect === undefined ? {} : { ownArea: { ...guides, rect } }),
+  };
 }

@@ -130,6 +130,13 @@ const shared = (a: readonly Span[], b: readonly Span[], least = 0): Span[] =>
 export const drawsAt = (drawn: Drawn, x: number, y: number): boolean =>
   spansAt(drawn, y).some(([from, to]) => x >= from && x <= to);
 
+/** Where in a line's height its words' ink lies, from the top of its capitals to the foot of its letters. */
+const INK = [0.2, 0.8];
+
+/** Whether what is drawn holds a line of words from end to end. */
+export const holdsLine = (drawn: Drawn, { x, y, w, h }: Box): boolean =>
+  INK.every((share) => spansAt(drawn, y + share * h).some(([from, to]) => from <= x && to >= x + w));
+
 /** Level lines read across a square, or a line of words. */
 const ROWS = { square: 4, words: 32 };
 

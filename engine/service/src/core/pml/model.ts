@@ -12,6 +12,7 @@ import type {
 import type { Box, Emu, MappedSlot, PartName, SlideKey, ThemeSlot } from "@agentic-office/types";
 import type { SiteForm } from "../connect/guides.ts";
 import type { OutlineForm } from "../fit/outline.ts";
+import type { AreaForm } from "../fit/text-area.ts";
 import type { ThemeFontScheme } from "../styles/theme.ts";
 import type { ListStyle, RunProps, TextBody, TimingModel } from "./model-text.ts";
 import type { Even } from "./image-even.ts";
@@ -286,6 +287,8 @@ export interface PieceModel {
   readonly ownSites?: SiteForm;
   /** A drawn shape's own filled paths: a:custGeom's a:pathLst and the guides it names. */
   readonly ownPaths?: OutlineForm;
+  /** A drawn shape's own text area: a:custGeom's a:rect and the guides it names; absent where that is its whole box. */
+  readonly ownArea?: AreaForm;
   readonly fill: Fill;
   /**
    * p:style: its a:fontRef's theme font and colour, which a free shape's text takes past its own run, paragraph and

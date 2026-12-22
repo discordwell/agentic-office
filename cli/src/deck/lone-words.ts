@@ -20,7 +20,7 @@ import { cellText, oneLine, plainOf, widthsFact } from "@agentic-office/service/
 import type { PieceView } from "@agentic-office/contracts";
 import type { Emu } from "@agentic-office/types";
 import { brokenCells } from "./broken-cells.ts";
-import { areaKnown, brokenFlag, surelyBroken } from "./broken-words.ts";
+import { brokenFlag, surelyBroken } from "./broken-words.ts";
 import type { SlideFit } from "./drawn.ts";
 import { oneLineWidth, stayOr } from "./one-line.ts";
 import { linesOf, unitSplit } from "./unit-split.ts";
@@ -113,7 +113,7 @@ export function loneWords(
   const { p, path, body } = at;
   if (p.text === null) return [];
   const c = { deck, slide, path };
-  const sure = areaKnown(p) ? surelyBroken(c, p.text, body) : new Map<number, string>();
+  const sure = surelyBroken(c, p.text, body);
   const flag = (i: number, word: string): string => brokenFlag(c, p, body, i, word);
   if (TITLES.has(p.placeholder?.type ?? "") || (was !== null && p.box.w >= was - IN / 200))
     return [...sure].map(([i, word]) => flag(i, word));

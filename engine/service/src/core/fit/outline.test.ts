@@ -82,10 +82,11 @@ describe("where two shapes meet", () => {
   });
 
   test("words that run past a shape's outline are met there too", () => {
+    // They start where the triangle's text area does, at x 2 y 2, and run 3 in on one line, past its side at x 4.1.
     const over = (words: string): number => {
       const { deck, slide } = oneSlide(
-        box({ id: 2, at: [emu(1), emu(1), emu(4), emu(2)], geom: preset("triangle"), spPr: FILL, shape: true, bodyPr: NO_INSETS, paras: para([[words, 'sz="2000"', latin("Arial")]]) }) +
-          box({ id: 3, at: [emu(1), emu(1), emu(1), emu(0.3)], spPr: FILL, shape: true, paras: "<a:p/>" }),
+        box({ id: 2, at: [emu(1), emu(1), emu(4), emu(2)], geom: preset("triangle"), spPr: FILL, shape: true, bodyPr: `${NO_INSETS} wrap="none"`, paras: para([[words, 'sz="2000"', latin("Arial")]]) }) +
+          box({ id: 3, at: [emu(4.4), emu(2), emu(1), emu(0.3)], spPr: FILL, shape: true, paras: "<a:p/>" }),
       );
       return fitSlide(deck, slide, packMetrics()).overlaps.length;
     };

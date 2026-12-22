@@ -1,18 +1,15 @@
-// A piece whose line breaks the folder cannot know: a face measured with a substitute's metrics, other approximate
-// widths, or a shape whose text area it does not know. PowerPoint may wrap such a piece's words a line more than the
-// folder does, so its line says so and its room is counted with that line, on the side its anchor grows: past a
-// slide's edge, or over another piece's words or ink, it is a fault to clear, named with the move that clears it;
-// within a quarter inch of an edge, the distance is named. Where every substitute is measured wider than its face,
-// PowerPoint draws no more lines: the line says so and counts none more.
+// A piece whose line breaks the folder cannot know: a face measured with a substitute's metrics, or other approximate
+// widths. PowerPoint may wrap such a piece's words a line more than the folder does, so its line says so and its room is
+// counted with that line, on the side its anchor grows: past a slide's edge, or over another piece's words or ink, it is
+// a fault to clear, named with the move that clears it; within a quarter inch of an edge, the distance is named. Where
+// every substitute is measured wider than its face, PowerPoint draws no more lines: the line says so and counts none more.
 import type { Box, Emu } from "@agentic-office/types";
 import {
   fitShare,
-  textAreaInset,
   union,
   type BodyFit,
   type PieceExtent,
 } from "@agentic-office/service/core/fit";
-import { geometryWord } from "@agentic-office/service/core/pieces";
 import type { DeckModel, PieceModel, SlideModel } from "@agentic-office/service/core/pml";
 import { clears, factFor, overFacts, type Drawing } from "./over.ts";
 import { LINE_MORE, reachOf, type Overlap } from "./overlaps.ts";
@@ -38,21 +35,16 @@ export interface Unsure {
  * Whether measured widths off by a substitute's spread could add a line: a body that wraps, with a paragraph of more
  * than one line or a line past that share of its column. A short label on one line takes no line more.
  */
-function couldWrap(body: BodyFit, share: number = fitShare("approximate")): boolean {
+function couldWrap(body: BodyFit): boolean {
   const { lines, settings: s, widest } = body.layout;
   if (s === null || s.wrap === "none") return false;
   if (lines.some((n) => n > 1)) return true;
   const column = (body.box.w - s.insets.l - s.insets.r - (s.columns - 1) * s.gap) / s.columns;
-  return widest > share * column;
+  return widest > fitShare("approximate") * column;
 }
 
-/** The share of its box the narrowest text area of a shape PowerPoint draws takes: a diamond's, half of it. */
-const LEAST_AREA = 0.5;
-
 /** Why the folder cannot know the piece's breaks, or null when it can. */
-function whyOf(p: PieceModel, body: BodyFit): string | null {
-  if (textAreaInset(p, p.box.w, p.box.h) === null && couldWrap(body, LEAST_AREA))
-    return `the text area of a ${geometryWord(p.geometry ?? "custom")} is not known here`;
+function whyOf(body: BodyFit): string | null {
   if (body.layout.metrics === "measured" || !couldWrap(body)) return null;
   const subs = body.layout.faces.filter((f) => f.status === "substitute");
   // No substitute: a character the face has no advance for, or a run whose look is not computed (measure.ts).
@@ -104,9 +96,9 @@ function edgeFacts(u: Unsure, p: PieceModel, before: Box, after: Box): string[] 
 
 /** The facts of a piece whose breaks are unsure: why, and where a line more would put its words. */
 export function unsureFacts(u: Unsure, p: PieceModel, body: BodyFit, e: PieceExtent): string[] {
-  const why = e.text === null ? null : whyOf(p, body);
+  const why = e.text === null ? null : whyOf(body);
   if (why === null) return [];
-  if (body.layout.wider && textAreaInset(p, p.box.w, p.box.h) !== null)
+  if (body.layout.wider)
     // No fact holds ": ", which starts a piece line's words.
     return [`${UNSURE} (measured with a wider face, so no more lines than shown)`];
   const more = e.turned ? [] : linesMore(e.words, body.layout.settings?.anchor ?? "t");

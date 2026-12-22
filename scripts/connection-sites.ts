@@ -1,7 +1,8 @@
-// Writes two files from presetShapeDefinitions.xml of ECMA-376 Part 1 (in OfficeOpenXML-DrawingMLGeometries.zip of
+// Writes three files from presetShapeDefinitions.xml of ECMA-376 Part 1 (in OfficeOpenXML-DrawingMLGeometries.zip of
 // the standard's download), each with the adjust values and guide formulas its numbers name and no others:
-// engine/service/src/core/connect/presets.generated.json, each preset shape's connection sites, and
-// engine/service/src/core/fit/outlines.generated.json, the paths each fills, less a shape that fills its whole box.
+// engine/service/src/core/connect/presets.generated.json, each preset shape's connection sites,
+// engine/service/src/core/fit/outlines.generated.json, the paths each fills, less a shape that fills its whole box, and
+// engine/service/src/core/fit/text-areas.generated.json, the area each gives its text, less one that gives its whole box.
 //   node scripts/connection-sites.ts <presetShapeDefinitions.xml>
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -73,6 +74,15 @@ function outlineOf(xml: string): Outline | null {
   return { ...guidesFor(xml, paths.flatMap((p) => p.d.split(" "))), paths };
 }
 
+const SIDES = ["l", "t", "r", "b"];
+
+/** The sides of the area a shape gives its text; null for one that names none, or its whole box. */
+function areaOf(xml: string): (Guides & { readonly rect: string[] }) | null {
+  const own = /<rect\b[^>]*>/u.exec(xml)?.[0];
+  const rect = SIDES.map((side) => (own === undefined ? side : attr(own, side)));
+  return rect.join() === SIDES.join() ? null : { ...guidesFor(xml, rect), rect };
+}
+
 /** A generated file of the shapes that have one, a line a shape, by name. */
 function write(file: string, of: (xml: string) => object | null): void {
   const lines = shapes.flatMap(([name, xml]) => {
@@ -90,3 +100,4 @@ const byName = new Map([...root.matchAll(/^ {2}<(\w+)>([^]*?)^ {2}<\/\1>/gmu)].m
 const shapes = [...byName].sort(([a], [b]) => (a < b ? -1 : 1));
 write("connect/presets.generated.json", presetOf);
 write("fit/outlines.generated.json", outlineOf);
+write("fit/text-areas.generated.json", areaOf);

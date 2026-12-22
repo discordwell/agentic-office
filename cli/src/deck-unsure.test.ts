@@ -66,7 +66,7 @@ describe("a piece whose line breaks are unsure here", () => {
     expect(lineOf(file, 2, (l) => l.endsWith(": Here"))).not.toContain("line breaks unsure");
   });
 
-  it("says so where its shape's text area is not known here", async () => {
+  it("is sure of words in a pentagon arrow, whose text area its definition gives", async () => {
     const file = written(
       "Deck.pptx",
       faceBoxOn(generatedDeck("briefing.6"), 1, {
@@ -77,9 +77,8 @@ describe("a piece whose line breaks are unsure here", () => {
       }),
     );
     await ao("open", file);
-    expect(lineOf(file, 1, words)).toContain(
-      " · line breaks unsure here (the text area of a pentagon arrow is not known here)",
-    );
+    expect(lineOf(file, 1, words)).toMatch(/^\{\w+\} pentagon arrow · /u);
+    expect(lineOf(file, 1, words)).not.toContain("line breaks unsure here");
   });
 
   it("measures a face that is not installed with one made to its widths, and calls its breaks sure", async () => {
