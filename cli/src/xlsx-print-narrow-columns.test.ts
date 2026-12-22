@@ -55,7 +55,7 @@ async function savedWithChart(end: number): Promise<string> {
   );
   writeFileSync(
     join(ao, "book.md"),
-    had("book.md").replace("1. Sheet1\n", "1. Sheet1 · one page wide · landscape\n"),
+    had("book.md").replace("1. Sheet1\n", "1. Sheet1 · one page wide · landscape · Letter\n"),
   );
   writeFileSync(
     join(ao, "format.md"),
