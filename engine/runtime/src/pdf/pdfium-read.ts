@@ -5,7 +5,7 @@ import type { WrappedPdfiumModule } from "@embedpdf/pdfium";
 import type { Rect } from "@agentic-office/types";
 import { blanksInWords, type Glyph } from "./pdfium-blanks.ts";
 import type { AnnotsAnswer, CharsAnswer, FieldsAnswer, ObjectsAnswer } from "./pdfium-jobs.ts";
-import { drawnGlyph } from "./pdfium-glyph.ts";
+import { drawnGlyph, settingOf, type Setting } from "./pdfium-glyph.ts";
 import { layersOf, objectIndex, utf16, utf8 } from "./pdfium-marks.ts";
 import { barsOf, outlineOf } from "./pdfium-path.ts";
 
@@ -94,6 +94,25 @@ function placed(l: WrappedPdfiumModule, t: number, i: number, at: number, m: Dis
   return { rect: m.rect(left, bottom, right, top), origin: { x: ox, y: oy }, at: has ? [x, y] : [left, bottom] };
 }
 
+interface OfObject {
+  readonly look: Pick<CharsAnswer[number], "font" | "mode" | "color" | "alpha" | "weight" | "angle">;
+  readonly setting: Setting;
+}
+
+/** What the characters one text object draws share, read from character `i` of text page `t`; `box` holds 24 bytes. */
+function ofObject(l: WrappedPdfiumModule, t: number, i: number, obj: number, box: number): OfObject {
+  const fill = colorOf(l, box, (r, g, b, a) => l.FPDFText_GetFillColor(t, i, r, g, b, a));
+  const look = {
+    font: utf8(l, (b, n) => l.FPDFText_GetFontInfo(t, i, b, n, 0)),
+    mode: obj === 0 ? -1 : l.FPDFTextObj_GetTextRenderMode(obj),
+    color: fill?.rgb ?? "#000000",
+    alpha: fill?.alpha ?? 255,
+    weight: l.FPDFText_GetFontWeight(t, i),
+    angle: Math.round((l.FPDFText_GetCharAngle(t, i) * 180) / Math.PI),
+  };
+  return { look, setting: settingOf(l, t, i, box) };
+}
+
 /** A page's characters, those PDFium generates inside a word left out. */
 export function chars(l: WrappedPdfiumModule, page: number): CharsAnswer {
   const text = l.FPDFText_LoadPage(page);
@@ -103,27 +122,25 @@ export function chars(l: WrappedPdfiumModule, page: number): CharsAnswer {
     const objects = objectIndex(l, page);
     const out = [];
     const glyphs: Glyph[] = [];
+    const shared = new Map<number, OfObject>();
     for (let i = 0; i < l.FPDFText_CountChars(text); i++) {
       const { rect, origin, at } = placed(l, text, i, box, map);
-      const glyph = drawnGlyph(l, text, i, box);
-      const ch = String.fromCodePoint(l.FPDFText_GetUnicode(text, i));
+      const code = l.FPDFText_GetUnicode(text, i);
+      const ch = String.fromCodePoint(code);
       const obj = l.FPDFText_GetTextObject(text, i);
       const info = obj === 0 ? undefined : objects.get(obj);
-      const fill = colorOf(l, box + 32, (r, g, b, a) =>
-        l.FPDFText_GetFillColor(text, i, r, g, b, a),
-      );
+      // A blank PDFium generates names the object beside it and has a setting of its own.
+      const apart = obj === 0 || ch.trim() === "";
+      const own = (apart ? undefined : shared.get(obj)) ?? ofObject(l, text, i, obj, box);
+      if (!apart) shared.set(obj, own);
+      const glyph = drawnGlyph(l, text, i, code, own.setting, box);
       glyphs.push({ ch, generated: obj === 0, at, ...glyph });
       out.push({
         ch,
         rect,
-        font: utf8(l, (b, n) => l.FPDFText_GetFontInfo(text, i, b, n, 0)),
         size: glyph.size,
-        mode: obj === 0 ? -1 : l.FPDFTextObj_GetTextRenderMode(obj),
+        ...own.look,
         obj: info?.index ?? -1,
-        color: fill?.rgb ?? "#000000",
-        alpha: fill?.alpha ?? 255,
-        weight: l.FPDFText_GetFontWeight(text, i),
-        angle: Math.round((l.FPDFText_GetCharAngle(text, i) * 180) / Math.PI),
         origin,
         mcid: info?.mcid ?? -1,
         artifact: info?.artifact ?? false,
