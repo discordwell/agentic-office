@@ -56,3 +56,24 @@ it("one past an empty row does not", async () => {
   const { ref, sum } = await heads("11 | Yard | 4 | 20");
   expect({ ref, sum }).toEqual({ ref: "Crew!$B$2:$B$9", sum: 36 });
 });
+
+it("one put in over the total right under the list joins a name and a lookup that run from its header row", async () => {
+  const s = new XSheet("Crew");
+  s.line(1, 1, [{ v: "Team" }, { v: "Heads" }]);
+  for (let r = 2; r <= 5; r++) s.line(r, 1, [{ v: `Team ${r}` }, { v: r }]);
+  s.line(6, 1, [{ v: "Total" }, { f: "SUM(B2:B5)", v: 14 }]);
+  const sums = new XSheet("Sums");
+  sums.line(1, 1, [{ v: "Yard" }, { f: 'IFERROR(VLOOKUP("Yard",Crew!$A$1:$B$5,2,FALSE),0)', v: 0 }]);
+  const names = [{ name: "List", formula: "Crew!$A$1:$B$5" }];
+  const file = written("Crew.xlsx", writeXlsx({ title: "Crew", sheets: [s, sums], names, date1904: false }));
+  expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
+  const path = join(`${file}.ao`, "sheets/Crew.md");
+  writeFileSync(path, readFileSync(path, "utf8").replace(/^6 \| Total/mu, "+ | Yard | 4\n6 | Total"));
+  const saved = await runAo(["save", file], NO_RENDERER);
+  expect(saved.exit, saved.text).toBe(0);
+  const m = modelOf(new Uint8Array(readFileSync(file)));
+  if (typeof m === "string") throw new Error(m);
+  expect(m.model.names[0]?.formula).toBe("Crew!$A$1:$B$6");
+  expect(m.model.sheets[0]?.cells.get(7, 2)?.formula?.stored).toBe("SUM(B2:B6)");
+  expect(m.model.sheets[1]?.cells.get(1, 2)?.cached).toMatchObject({ kind: "number", n: 4 });
+});

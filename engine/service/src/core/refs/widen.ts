@@ -71,7 +71,9 @@ export function landingOf(
   // A span from the header row to the last data row, a name over the list or a lookup's, ends with the list as well.
   const header = end && headerRow === first - 1 ? { header: headerRow } : {};
   const data = end || topOf(region, ins) ? { first, last, ...header } : null;
-  const span = (ins.axis === "rows" ? totalAbove(sheet, ins.before) : null) ?? data;
+  const total = ins.axis === "rows" ? totalAbove(sheet, ins.before) : null;
+  // A total of the very rows the region holds, with the region's header over them.
+  const span = total === null || (total.first === data?.first && total.last === data.last) ? data : total;
   const high = region.confidence === "high";
   return { region, grow: high ? span : null, notWidened: high ? null : span };
 }
