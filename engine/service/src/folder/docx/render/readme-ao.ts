@@ -98,12 +98,12 @@ export const KEEP_LOOK_AO: GuideLine = both(
 );
 /**
  * A new document made for another reader than its source's: the look's exception the guide allows. Said only while
- * the body holds no text (readme.ts), so a document being written reads it and no other guide pays for it. Space a
- * letterhead needs is its first line's space before, not a margin, which every page would keep; page numbers its
- * source has stay.
+ * the body holds no text (readme.ts), so a document being written reads it and no other guide pays for it. A sheet
+ * read from across a room is set by its page, not as text. Space a letterhead needs is its first line's space before,
+ * not a margin, which every page would keep; page numbers its source has stay.
  */
 export const NEW_DOC_AO: GuideLine = advice(
-  "A new document for another reader keeps its source's fonts and colours at a size that reader reads easily, body text 10 to 12 pt. Space only its first page needs, as room for a letterhead, is [N pt before] on its first line, not a margin. Past one page it keeps page numbers: cut a footer's words, not its ⟦field PAGE⟧.",
+  "A new document for another reader keeps its source's fonts and colours, and past one page its ⟦field PAGE⟧. Body text is 10 to 12 pt; on a sheet to hang up 24 pt or more, one line a step, the page filled. Room for a letterhead is [N pt before] on its first line, not a margin.",
 );
 export const SPACING_AO: GuideLine = both(
   fact("Space paragraphs and draw dividers in styles.md"),
