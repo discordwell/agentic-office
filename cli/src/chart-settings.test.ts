@@ -151,7 +151,7 @@ describe("a workbook's chart", () => {
     ["second value axis 0 to 1", "write `on second axis` on the line of the one that should"],
     ["data labels inside", "writes each point's value at it"],
     ["legend within", "a legend sits right, top, left, bottom, top right, or none"],
-    ['value axis title "Eels"', 'a part of `axes "Month" / "Sales"`'],
+    ["labels middle", "the category axis's labels sit next to axis, low, high, none"],
   ])("is refused %s with what to write", async (part, said) => {
     expect(await save(await book(` · ${part}`), 1)).toContain(said);
   });
