@@ -3,7 +3,8 @@
 // the apostrophe) as the document's own text has it. Kept words keep the document's characters anyway (text.ts
 // pair), and a line whose text folds equal to its base is written as typed (text.ts exact): that is how a value
 // whose own characters must stay keeps its straight quotes. Never in an object such as a field (an atom), a link's
-// address, a run or a line in a monospace font, or a paragraph whose style is named for code.
+// address, a run or a line in a monospace font, a paragraph whose style is named for code, or words of code in a line
+// of prose (codeSpans).
 import type { InlineToken } from "@agentic-office/contracts";
 import { foldMap } from "@agentic-office/contracts/fold";
 import type { FolderBase } from "@agentic-office/contracts/folder";
@@ -29,6 +30,30 @@ const MONO =
   /courier|consolas|menlo|monaco|lucida console|inconsolata|monospace|\bmono\b|\bcode\b/iu;
 /** What Word types an opening quote after: a line's start, a space, an opening bracket, an opening quote or a dash. */
 const OPENS = /^[\s([{<“‘–—]?$/u;
+
+/** Where words of code start: a call's or a formula's "(" right after a word, or a "{" before a quote. */
+const CODE_OPENS = /(?<=[\p{L}\p{N}_])\(|\{(?=\s?["'])/gu;
+/** A value in quotes after "=", as NAME="value". */
+const ASSIGNED = /(?<==\s?)(["']).*?\1/gu;
+
+/** The end of the bracket that opens at `from`, past its closing one; -1 when it does not close in `s`. */
+function closeOf(s: string, from: number): number {
+  let depth = 0;
+  for (let i = from; i < s.length; i++) {
+    if ("({".includes(s.charAt(i))) depth++;
+    else if (")}".includes(s.charAt(i)) && --depth === 0) return i + 1;
+  }
+  return -1;
+}
+
+/** The stretches of a text that are code by their form, whose quotes stay as typed: print("a"), {"a": 1}, NAME="a". */
+function codeSpans(s: string): (readonly [number, number])[] {
+  const brackets = [...s.matchAll(CODE_OPENS)].flatMap((m) => {
+    const to = closeOf(s, m.index);
+    return to < 0 || !/[({,=]\s?["']/u.test(s.slice(m.index, to)) ? [] : [[m.index, to] as const];
+  });
+  return [...brackets, ...[...s.matchAll(ASSIGNED)].map((m) => [m.index, m.index + m[0].length] as const)];
+}
 
 const count = (text: string, chars: string): number =>
   Array.from(text).filter((c) => chars.includes(c)).length;
@@ -81,8 +106,12 @@ class Curl {
 
   private text(s: string, code: boolean): string {
     let out = "";
+    let at = 0;
+    const spans = code || !/["']/u.test(s) ? [] : codeSpans(s);
     for (const ch of s) {
-      const c = code || !this.fresh(this.i) ? ch : this.typed(ch);
+      const kept = code || !this.fresh(this.i) || spans.some(([from, to]) => at >= from && at < to);
+      const c = kept ? ch : this.typed(ch);
+      at += ch.length;
       if (c !== ch) this.count++;
       if (c !== ch && this.kinds.unseen.has(ch)) this.unseen = true;
       out += c;

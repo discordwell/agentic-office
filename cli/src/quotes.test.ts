@@ -100,3 +100,20 @@ describe("a save types new words' quotes as the document has them", () => {
     expect(paragraphs(file)).toContain(`It "ends" here.`);
   });
 });
+
+describe("words of code in a line of prose", () => {
+  it.each([
+    ['Set GATE="4471" and say "done".', 'Set GATE="4471" and say “done”.'],
+    ["Set gate = 'north' before the keeper's round.", "Set gate = 'north' before the keeper’s round."],
+    ['Type =IF(A1="yes","in","out") in the "Tally" cell.', 'Type =IF(A1="yes","in","out") in the “Tally” cell.'],
+    ['It prints {"tree": "pear"} as "one line".', 'It prints {"tree": "pear"} as “one line”.'],
+    ['The keeper(s) said "no" (see "Plans").', "The keeper(s) said “no” (see “Plans”)."],
+  ])("keep their straight quotes: %s", async (typed, held) => {
+    const file = wordFile("Gate log.docx", para("The gate is shut at dusk."));
+    await runAo(["open", file], {});
+    editBody(file, inserted("shut at dusk", typed));
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit, saved.text).toBe(0);
+    expect(mainXml(file)).toContain(`<w:t xml:space="preserve">${held}</w:t>`);
+  });
+});
