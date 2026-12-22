@@ -62,7 +62,7 @@ function placeOf(real: string, name: string): string {
 }
 
 /** Where the document's scratch files go: the folder its open named, or the one it would name. */
-function scratchOf(p: Paths): string {
+export function scratchOf(p: Paths): string {
   const opened = readJson(openedAt(p), Opened);
   if (opened?.place === null) return besideOf(p);
   if (opened !== null && !foreign(opened.place)) return opened.place;

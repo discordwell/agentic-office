@@ -1,16 +1,31 @@
 // Files for ao's tests, each in a folder of its own, and the folder's files read and edited as an agent's file tools
 // would. The dev tasks' folder is tasks.ts's.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runAo } from "../cli.ts";
+import { pathsOf } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
+import { scratchOf } from "../scratch.ts";
 
 const made: string[] = [];
 
-/** Removes every folder the copies below made. */
+/** The folder for scratch files of a document left open in `dir`, by the name of its own folder there. */
+function scratchLeft(dir: string, name: string): string[] {
+  try {
+    return name.endsWith(".ao") ? [scratchOf(pathsOf(join(dir, name.slice(0, -3))))] : [];
+  } catch {
+    // A test damaged the state that says where it is.
+    return [];
+  }
+}
+
+/** Removes every folder the copies below made, and the scratch folders of the documents left open there. */
 export function removeCopies(): void {
-  for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true });
+  for (const d of made.splice(0)) {
+    const scratch = existsSync(d) ? readdirSync(d).flatMap((name) => scratchLeft(d, name)) : [];
+    for (const dir of [...scratch, d]) rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /** `bytes` written as `name` into a folder of its own. */
