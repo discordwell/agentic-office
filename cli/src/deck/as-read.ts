@@ -34,6 +34,7 @@ import { sectionsListed } from "./sections-listed.ts";
 import { setOnce } from "./set-once.ts";
 import { shiftsRead } from "./shifts.ts";
 import { typedAgain } from "./typed-again.ts";
+import { placesKept } from "./typed-anew.ts";
 import { closedBreaks } from "./typed-breaks.ts";
 import { factsOnLines } from "./typed-facts.ts";
 
@@ -65,16 +66,19 @@ export function asRead(
   const people = peopleLines(base, closedBreaks(base, rows.files), there);
   const links = linksRead(base, layoutsRead(base.layouts, people.files));
   const heads = headed(base, links.files);
+  const whole = new Set(heads.refused.keys());
   const meant = anchorsMeant(base, heads.files);
   const lines = flushed(base, meant.files);
   const others = [...typed].filter(([f]) => only !== null && f.startsWith("slides/") && !only.has(f));
   const facts = factsOnLines(base, lines.files);
   const led = arrowsLed(base, shiftsRead(base, facts.files));
-  const read = onceEach(base, led.files, new Set(heads.refused.keys()), cut);
-  const feet = footLines(base, read.files, new Set(heads.refused.keys()));
-  const typedOver = typedAgain(base, firstNotes(base, feet.files, new Set(heads.refused.keys())), new Set(heads.refused.keys()));
-  const again = rowsAgain(base, typedOver.files, new Set(heads.refused.keys()));
-  const placed = copiedSections(base, again.files, new Set(heads.refused.keys()));
+  const read = onceEach(base, led.files, whole, cut);
+  const feet = footLines(base, read.files, whole);
+  const noteLines = firstNotes(base, feet.files, whole);
+  const relaid = placesKept(base, noteLines, whole);
+  const typedOver = typedAgain(base, relaid, whole);
+  const again = rowsAgain(base, typedOver.files, whole);
+  const placed = copiedSections(base, again.files, whole);
   const mine = new Map(sectionsListed(base.files["deck.md"] ?? "", placed.files));
   if (only !== null) {
     for (const [f] of others) mine.delete(f);

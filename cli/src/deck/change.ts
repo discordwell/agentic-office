@@ -91,8 +91,8 @@ export interface Problem {
   readonly alone?: true;
   /**
    * No fault once the save's first pass made what it waits for, as its next pass writes it: a copy of a `piece`, on a
-   * slide or beside a card that pass adds, a form in a place of the slide's new `layout`, and an `arrow` that names by
-   * its words a piece a `pieces` line of the same save makes.
+   * slide or beside a card that pass adds, a form or words in a place of the slide's new `layout`, and an `arrow` that
+   * names by its words a piece a `pieces` line of the same save makes.
    */
   readonly later?: "piece" | "layout" | "arrow";
   /** The piece of another slide such a copy is of, where the slide it goes to is one the save adds. */
