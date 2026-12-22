@@ -134,6 +134,14 @@ describe("ao check on a Word file against the file as it was", () => {
     expect(await findings(wordFile("Lettings.docx", OPENING + CLOSING + para("Ladders are kept in the barn.")), old)).toEqual([]);
   });
 
+  it("says nothing of a box to tick, which stands in the face that has the sign", async () => {
+    const box = look("☐", '<w:rFonts w:ascii="MS Gothic" w:hAnsi="MS Gothic" w:eastAsia="MS Gothic"/><w:sz w:val="28"/>');
+    const old = wordFile("Lettings.docx", OPENING + CLOSING);
+    expect(await findings(wordFile("Lettings.docx", OPENING + CLOSING + p(box) + p(run("The barn "), box)), old)).toEqual([]);
+    const beside = OPENING.replace("</w:p>", `${box}</w:p>`);
+    expect(await findings(wordFile("Lettings.docx", beside + CLOSING), old)).toEqual([]);
+  });
+
   it("names Chinese words whose typeface was set for Latin letters only", async () => {
     const words = "果园租约条款";
     const fonts = (latin: string, asian: string): string => `<w:rFonts w:ascii="${latin}" w:hAnsi="${latin}" w:eastAsia="${asian}"/>`;

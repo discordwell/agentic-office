@@ -103,7 +103,7 @@ function strangeWords(all: readonly Side[]): Finding[] {
     const had = new Set([...kept].map((j) => typeOf((s.now[j] as Word).look)));
     const before = new Set(s.was.map((w) => typeOf(w.look)));
     const words = s.now.filter((w, j) => !kept.has(j) && !had.has(typeOf(w.look)) && !before.has(typeOf(w.look)));
-    if (words.length === 0 || kept.size === 0) return [];
+    if (kept.size === 0 || isSign(words.map((w) => w.text).join(""))) return [];
     return [{ words: words.map((w) => w.text).join(" "), is: typeface(words), beside: [...had][0] ?? "", to: s.to }];
   });
   const [first] = odd;
@@ -119,6 +119,9 @@ function strangeWords(all: readonly Side[]): Finding[] {
   ];
 }
 
+/** A sign alone, as a box to tick, stands in the face that has it: Word itself sets one in another than the text's. */
+const isSign = (words: string): boolean => !/[\p{L}\p{N}]/u.test(words);
+
 const role = (p: TextPara): string => `${p.heading === null ? "text" : `heading ${p.heading}`}${p.cell ? " in a table" : ""}`;
 
 /** New paragraphs in a typeface or size that no other one of their kind shows, now or before. */
@@ -128,7 +131,7 @@ function strangeParas(was: WordRead, pairs: ParaPairs): Finding[] {
   const odd = pairs.fresh.flatMap((p) => {
     const types = known.get(role(p));
     const is = typeface(wordsOf(p));
-    return types === undefined || is === "" || types.has(is) ? [] : [{ words: p.words, said: p.said, is, p }];
+    return types === undefined || is === "" || isSign(p.words) || types.has(is) ? [] : [{ words: p.words, said: p.said, is, p }];
   });
   return [...Map.groupBy(odd, (o) => `${o.is} ${role(o.p)}`).values()].flatMap((os): Finding[] => {
     const [o] = os;
