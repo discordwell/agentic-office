@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { writeXlsx, XSheet, type XCell } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
-import { withChartXml, withPart } from "./testing/chart-xml.ts";
+import { storedPoints, withChartXml, withPart } from "./testing/chart-xml.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
@@ -44,6 +44,8 @@ const sized = (w: number, h: number): Edit => (b) =>
   );
 const program = (application: string, version: string): Edit => (b) =>
   withPart(b, "/docProps/app.xml", (x) => x.replace(/<Application>.*?<\/Application>/u, `<Application>${application}</Application><AppVersion>${version}</AppVersion>`));
+/** The chart with no figure stored in its part, as openpyxl writes it. */
+const unstored: Edit = (b) => withChartXml(b, (x) => x.replace(/<c:(num|str)Cache>.*?<\/c:\1Cache>/gsu, ""));
 /** The chart with nothing said of whether its axes are shown and its title lies over the plot. */
 const unsaid: Edit = (b) => withChartXml(b, (x) => x.replace(/<c:delete val="0"\/>/gu, "").replace(/<c:overlay val="0"\/>/gu, ""));
 
@@ -61,7 +63,7 @@ describe("ao check of a workbook's chart that draws nothing", () => {
   });
 
   it("is silent where a figure is there or may come: some cells empty, a formula with no value stored, a name", async () => {
-    expect(await said(jars({ sold: [{ v: 14 }, null, { v: "none" }] }))).toEqual([]);
+    expect(await said(jars({ sold: [{ v: 14 }, null, { v: "none" }], edits: [unstored] }))).toEqual([]);
     expect(await said(jars({ sold: [{ f: "7+7" }, { f: "3*3" }, { f: "20+1" }] }))).toEqual([]);
     expect(await said(jars({ values: "Jars.xlsx!Sold" }))).toEqual([]);
   });
@@ -102,18 +104,38 @@ describe("ao check of a workbook's chart drawn over something", () => {
 describe("ao check of a workbook's chart that leaves its axes unsaid", () => {
   const SEEN = "Excel draws it with no axes, so nobody can read its scale or what each mark stands for, and lays its title over the plot.";
 
-  it("says how Excel draws it where the file is openpyxl's or a newer Excel's", async () => {
+  it("says how Excel draws it where the file is openpyxl's", async () => {
     expect(await said(jars({ edits: [unsaid, program("Microsoft Excel Compatible / Openpyxl 3.1.5", "3.1")] }))).toEqual([
       `${CHART}${SEEN} Set \`delete = False\` on its x_axis and its y_axis and \`overlay = False\` on its title, which the file leaves unsaid.`,
     ]);
-    expect(await said(jars({ edits: [unsaid, program("Microsoft Excel", "16.0300")] }))).toEqual([
-      `${CHART}${SEEN} Write \`<c:delete val="0"/>\` in each axis and \`<c:overlay val="0"/>\` in its title, which the file leaves unsaid.`,
-    ]);
   });
 
-  it("is silent of an Excel 2007 file, of one that says no program, and where the axes are said", async () => {
+  it("is silent of another program's file, of one that says no program, and where the axes are said", async () => {
     expect(await said(jars({ edits: [unsaid, program("Microsoft Excel", "12.0000")] }))).toEqual([]);
+    expect(await said(jars({ edits: [unsaid, program("Microsoft Excel", "16.0300")] }))).toEqual([]);
     expect(await said(jars({ edits: [unsaid] }))).toEqual([]);
     expect(await said(jars({ edits: [program("Microsoft Excel Compatible / Openpyxl 3.1.5", "3.1")] }))).toEqual([]);
+  });
+});
+
+describe("ao check of a workbook's chart whose stored figures are old", () => {
+  const OLD = `${CHART}it stores 9 for "Quince" where B3 holds 12: Excel draws the cells, a preview or a phone what is stored. Run ao check on it with --values, which stores what the cells hold.`;
+
+  it("names the first figure that differs, and says nothing where none is stored or a formula has no value", async () => {
+    expect(await said(jars({ sold: [{ v: 14 }, { v: 12 }, { v: 21 }] }), jars())).toEqual([OLD]);
+    expect(await said(jars({ sold: [{ v: 14 }, { f: "6+6" }, { v: 21 }] }), jars())).toEqual([]);
+    expect(await said(jars({ sold: [{ v: 14 }, { v: 12 }, { v: 21 }], edits: [unstored] }), jars())).toEqual([]);
+  });
+
+  it("stores them with --values, whether or not a formula is stored too", async () => {
+    const [now, old] = [jars({ sold: [{ v: 14 }, { v: 12 }, { v: 21 }] }), jars()];
+    const { text } = await runAo(["check", now, "--against", old, "--values"], { PATH: "" });
+    expect(text).toMatch(/^Stored the figures a chart draws\./u);
+    expect(storedPoints(now, "Jars")).toEqual([["Damson", "Quince", "Medlar"], ["14", "12", "21"]]);
+    expect(await said(now, old)).toEqual([]);
+    const summed = jars({ sold: [{ v: 14 }, { f: "6+6" }, { v: 21 }] });
+    const both = await runAo(["check", summed, "--against", old, "--values"], { PATH: "" });
+    expect(both.text).toMatch(/^Stored the value of 1 formula and the figures a chart draws/u);
+    expect(storedPoints(summed, "Jars")[1]).toEqual(["14", "12", "21"]);
   });
 });

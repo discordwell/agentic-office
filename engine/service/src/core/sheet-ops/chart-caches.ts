@@ -37,10 +37,15 @@ export function refreshCaches(
 ): CachesDone | string {
   const keys = new Set(changed.map(keyOf));
   const other: Formed = (sheet, row, col) => keys.has(keyOf({ sheet, row, col })) || formed(sheet, row, col);
+  return storedAnew(draft, (chart) => reads(draft.model, chart, other), formed);
+}
+
+/** The draft with the caches of every chart that `takes` brought back to its cells; a string says why not. */
+export function storedAnew(draft: SheetDraft, takes: (chart: ChartModel) => boolean, formed: Formed = () => false): CachesDone | string {
   const edits: PartEdit[] = [];
   for (const sheet of draft.model.sheets)
     for (const chart of sheet.charts) {
-      if (!reads(draft.model, chart, other)) continue;
+      if (!takes(chart)) continue;
       const x = partXml(draft.doc, chart.part);
       if (x === undefined || !x.ok) continue;
       const splices = cacheSplices(x.xml.tokens, readChart(x.xml.tokens), draft.model, formed);

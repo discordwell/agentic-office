@@ -1,12 +1,14 @@
 // ao check --values: the value each of a workbook's formulas comes to, stored where it holds none or one from before a
-// change made outside ao, as Excel's own save stores it. No other part of the file is touched.
+// change made outside ao, and in each chart the figures its cells hold, as Excel's own save stores them. No other part of
+// the file is touched.
 import { existsSync, readFileSync } from "node:fs";
 import { plural } from "@agentic-office/contracts/view";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import type { Paths } from "@agentic-office/host/state";
 import { unvalued, valuesChanged } from "@agentic-office/service/ao/xlsx";
 import { replaceParts, savePackage } from "@agentic-office/service/core";
-import type { WorkbookModel } from "@agentic-office/service/core/sml";
+import { storedAnew } from "@agentic-office/service/core/sheet-ops";
+import { readWorkbook, type WorkbookModel } from "@agentic-office/service/core/sml";
 import type { FileId } from "@agentic-office/types";
 import type { Limit } from "../limit.ts";
 import { modelOf } from "../xlsx/layout.ts";
@@ -30,16 +32,23 @@ export async function valuesStored(p: Paths, old: Uint8Array | null, env: NodeJS
   const read = old === null ? null : modelOf(old);
   const r = await workedOut(now, typeof read === "string" ? null : read, env, limit);
   if (r.notRun !== null) return `No value stored: the engine did not finish (${r.notRun}).`;
-  if (r.written.length === 0) {
+  const replaced = r.edits.length === 0 ? { ok: true as const, doc: now.doc } : replaceParts(now.doc, r.edits);
+  if (!replaced.ok) throw new Error(`${p.name}: ${replaced.refusal.detail}`);
+  const valued = readWorkbook(replaced.doc);
+  const drawn = valued.ok ? storedAnew({ doc: replaced.doc, model: valued.model }, () => true) : null;
+  const charts = drawn === null || typeof drawn === "string" ? 0 : drawn.parts.length;
+  if (r.written.length + charts === 0) {
     const none = stillNone(now.model);
     return none === "" ? `No value stored: every formula of ${p.name} holds its own.` : `No value stored.${none}`;
   }
-  const replaced = replaceParts(now.doc, r.edits);
-  if (!replaced.ok) throw new Error(`${p.name}: ${replaced.refusal.detail}`);
-  const bytes = savePackage(replaced.doc);
+  const bytes = savePackage(charts === 0 || drawn === null || typeof drawn === "string" ? replaced.doc : drawn.book.doc);
   await new DiskVersionDoor(p, p.name as FileId, null).putBack(bytes);
   const after = modelOf(bytes);
-  const said = typeof after === "string" ? null : valuesChanged(now.model, after.model, []);
+  const said = typeof after === "string" || r.written.length === 0 ? null : valuesChanged(now.model, after.model, []);
   const folder = existsSync(p.folder) ? ` Run ao open on it before its folder is saved again.` : "";
-  return `Stored the ${r.written.length === 1 ? "value" : "values"} of ${plural(r.written.length, "formula")}${said === null ? "" : `: ${said}`}.${typeof after === "string" ? "" : stillNone(after.model)}${folder}`;
+  const what = [
+    ...(r.written.length === 0 ? [] : [`the ${r.written.length === 1 ? "value" : "values"} of ${plural(r.written.length, "formula")}`]),
+    ...(charts === 0 ? [] : [`the figures ${charts === 1 ? "a chart draws" : `${charts} charts draw`}`]),
+  ].join(" and ");
+  return `Stored ${what}${said === null ? "" : `: ${said}`}.${typeof after === "string" ? "" : stillNone(after.model)}${folder}`;
 }

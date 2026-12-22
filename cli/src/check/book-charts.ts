@@ -7,10 +7,13 @@ import { readChart, unsaidIn, type ChartRead } from "@agentic-office/service/cor
 import { partXml } from "@agentic-office/service/core/opc";
 import { coveredBy, drawnOver, type Drawn, type Span } from "@agentic-office/service/core/sheet-ops";
 import type { CellModel, ChartModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
+import type { XmlTokens } from "@agentic-office/service/core/xml";
 import { formatA1, parseA1, type Area } from "@agentic-office/types";
 import { brought, type ChartFault } from "./chart-faults.ts";
 import { drawsNothing } from "./chart-cells.ts";
-import { takenAsOn, unsaidSaid } from "./chart-unsaid.ts";
+import { labelsOver } from "./chart-labels.ts";
+import { unlikeCells } from "./chart-stored.ts";
+import { legendOver, takenAsOn, unsaidSaid } from "./chart-unsaid.ts";
 
 type Said = Pick<ChartFault, "what" | "seen" | "fix" | "rank"> & { readonly reach?: number };
 
@@ -58,7 +61,16 @@ function lyingOver(sheet: SheetModel, d: Drawn, drawn: readonly Drawn[]): Said |
   return { what: "over", seen: `it is drawn over ${listed(what)}`, fix: `Move it clear of them: at ${clearCell(sheet, d, drawn)} nothing stands`, rank: 1, reach: (cells?.count ?? 0) + charts.length + notes.length };
 }
 
-const tokensOf = (doc: OpenDocument, c: ChartModel): { readonly read: ChartRead; readonly t: Parameters<typeof readChart>[0] } | null => {
+/** Figures stored in the chart's part that its cells have otherwise now: Excel draws the cells, a preview what is stored. */
+function storedOld(t: XmlTokens, read: ChartRead, model: WorkbookModel): Said | null {
+  const all = unlikeCells(t, read, model).filter((u) => u.what === "value");
+  const [first] = all;
+  if (first === undefined) return null;
+  const more = all.length === 1 ? "" : `, and ${all.length - 1} more`;
+  return { what: "stored", seen: `it stores ${first.shown} where ${first.at} holds ${first.holds}${more}: Excel draws the cells, a preview or a phone what is stored`, fix: "Run ao check on it with --values, which stores what the cells hold", rank: 3, reach: all.length };
+}
+
+const tokensOf = (doc: OpenDocument, c: ChartModel): { readonly read: ChartRead; readonly t: XmlTokens } | null => {
   const part = partXml(doc, c.part);
   if (part?.ok !== true) return null;
   const read = readChart(part.xml.tokens);
@@ -66,16 +78,19 @@ const tokensOf = (doc: OpenDocument, c: ChartModel): { readonly read: ChartRead;
 };
 
 function faultsOn(doc: OpenDocument, model: WorkbookModel, sheet: SheetModel): ChartFault[] {
-  const by = takenAsOn(doc);
+  const on = takenAsOn(doc);
   const drawn = drawnOver(doc, sheet);
   return sheet.charts.flatMap((c) => {
     const x = tokensOf(doc, c);
     const d = drawn.find((o) => o.chart === c);
-    const unsaid = x === null || by === null ? null : unsaidSaid(unsaidIn(x.t, x.read), by, "Excel");
+    const none = x === null ? null : drawsNothing(x.t, x.read, model);
     const said: (Said | null)[] = [
-      x === null ? null : drawsNothing(x.t, x.read, model),
+      none,
       d === undefined ? null : lyingOver(sheet, d, drawn),
-      unsaid === null ? null : { ...unsaid, what: "unsaid", rank: 1 },
+      x === null ? null : legendOver(unsaidIn(x.t, x.read), "openpyxl: `legend.overlay = False`"),
+      x === null || !on ? null : unsaidSaid(unsaidIn(x.t, x.read)),
+      x === null || d === undefined ? null : labelsOver(x.t, x.read, { w: d.x.to - d.x.from, h: d.y.to - d.y.from }),
+      x === null || none !== null ? null : storedOld(x.t, x.read, model),
     ];
     const cells = c.series.map((s) => s.values ?? "").join(" ");
     const cell = d === undefined ? "" : ` at ${cellOf(d.over)}`;

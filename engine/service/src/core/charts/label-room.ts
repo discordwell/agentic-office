@@ -136,6 +136,8 @@ export interface LabelRoom {
   readonly fits: number;
   /** Where the least size does not fit either, the frame in which it does; null where none up to four times as long does. */
   readonly needs: Frame | null | undefined;
+  /** Whether they print over each other as they are, by the figures alone, without the room around them. */
+  readonly over: boolean;
 }
 
 /** The room for the value labels of a chart's bars; null for a chart that labels none. */
@@ -143,9 +145,10 @@ export function labelRoom(t: XmlTokens, read: ChartRead, frame: Frame): LabelRoo
   const b = barsOf(t, read);
   if (b === null) return null;
   const { sz } = b.size;
-  for (let at = sz; at > LEAST; at = Math.max(LEAST, Math.ceil(at / STEP - 1) * STEP)) if (!touch(b, frame, at)) return { sz, fits: at, needs: undefined };
+  const over = touch(b, frame, sz, CLEAR);
+  for (let at = sz; at > LEAST; at = Math.max(LEAST, Math.ceil(at / STEP - 1) * STEP)) if (!touch(b, frame, at)) return { sz, fits: at, needs: undefined, over };
   const least = Math.min(sz, LEAST);
-  return { sz, fits: least, needs: touch(b, frame, least, CLEAR) ? grownFor(b, frame) : undefined };
+  return { sz, fits: least, needs: touch(b, frame, least, CLEAR) ? grownFor(b, frame) : undefined, over };
 }
 
 /** A chart part's text with its bars' value labels no larger than their bars leave room for. */
