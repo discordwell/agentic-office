@@ -11,8 +11,9 @@ import { SCRIPTS, type Script } from "./scripts.ts";
 /** A font and its size in one word, the word font before them or not. */
 const FACE = /^(?:font )?(.+\S) (\d+(?:\.\d+)?) pt$/u;
 const SIZE = /^(\d+(?:\.\d+)?) pt$/u;
-/** A paragraph's rule or box typed with a width, "top rule 1 pt": no typeface has such a name. */
-const RULED = /^(?:boxed|border|(?:top|bottom|left|right) (?:rule|border)|rule (?:above|below))\b/iu;
+/** A paragraph's rule, box or room typed with a width, "top rule 1 pt", "spacing 6 pt": no typeface has such a name. */
+const RULED =
+  /^(?:boxed|border|(?:top|bottom|left|right) (?:rule|border)|rule (?:above|below)|(?:space|gap)(?: \d| before\b| after\b| above\b| below\b)|(?:spacing|margins?|padding)\b)/iu;
 /** Such a rule or box with its width after it among other look words, "centered boxed 1 pt": the width is no size of the words'. */
 const RULE_WIDTH =
   /(?:^| )(?:boxed|border|(?:top|bottom|left|right) (?:rule|border|bar)|rule (?:above|below))(?: in [0-9A-F]{6})? \d+(?:\.\d+)? ?pt\b(?! (?:before|after)\b)/iu;

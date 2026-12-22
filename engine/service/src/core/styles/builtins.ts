@@ -167,6 +167,8 @@ export const BUILTIN_STYLES: readonly BuiltinStyle[] = [
     "",
     false,
   ),
+  // The words under a figure or over a table: Word's is blue or grey, small and italic.
+  paragraph("Caption", "caption", 35, '<w:spacing w:after="200" w:line="240" w:lineRule="auto"/>', `${ITALIC}${size(18)}`),
   // A comment's text and its reference mark, which Word writes in these styles.
   paragraph("CommentText", "annotation text", 99, "", size(20), false),
   character("CommentReference", "annotation reference", 99, size(16)),

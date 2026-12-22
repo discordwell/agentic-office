@@ -1,7 +1,7 @@
 // A word of a look as it is typed another way, made the word format.md shows: `strikethrough`, `vertical middle`,
 // `font size 14`, `background yellow`, `0.0%`, and one that says several, `Georgia 12` or `bold, centered`. A border's
 // are borders.ts's.
-import { colourNamed } from "@agentic-office/contracts/marks";
+import { colourNamed, OFFICE_FACES } from "@agentic-office/contracts/marks";
 import { borderTyped } from "./borders.ts";
 
 const UPRIGHT = String.raw`(?:v(?:ertical(?:ly)?|align)(?: align(?:ed|ment)?)?:?)`;
@@ -55,8 +55,7 @@ const inkOf = (part: string, name: string): string[] | null => {
 };
 /** `font Georgia 12`: a face and a size; or a face Office has, alone. */
 const FACE = /^(?:font|typeface):? (\D[^·]*?)(?:,? (\d+(?:\.\d+)?)(?: ?pt)?)?$/iu;
-const OFFICE =
-  /^(Aptos|Arial|Calibri|Cambria|Consolas|Courier New|Garamond|Georgia|Helvetica|Segoe UI|Tahoma|Times New Roman|Trebuchet MS|Verdana)(?:,? (\d+(?:\.\d+)?)(?: ?pt)?)?$/iu;
+const OFFICE = like(`(${OFFICE_FACES})(?:,? (\\d+(?:\\.\\d+)?)(?: ?pt)?)?`);
 const faced = (m: RegExpExecArray): string[] => [`font ${m[1] ?? ""}`, ...(m[2] === undefined ? [] : [`size ${m[2]}`])];
 /** The words of format.md that stand as they are typed. */
 const SHOWN =

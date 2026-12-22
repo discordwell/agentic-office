@@ -38,6 +38,10 @@ describe("a look in the words people use for it", () => {
     ["font: Georgia, 14 pt", /<w:rFonts [^>]*w:ascii="Georgia"[^]*<w:sz w:val="28"\/>/u],
     ["new page", /<w:pageBreakBefore\/>/u],
     ["border bottom", /<w:pBdr><w:bottom /u],
+    ["no space after", /<w:spacing [^>]*w:after="0"/u],
+    ["right tab 6 in", /<w:tab w:val="(?:right|end)" w:pos="8640"\/>/u],
+    ["Georgia", /<w:rFonts [^>]*w:ascii="Georgia"/u],
+    ["bulleted list", /<w:pStyle w:val="ListBullet"\/>/u],
   ])("[%s] is it", async (look, holds) => {
     const { exit, text, xml, words } = await typed(`[${look}] Floats go on last.`);
     expect(exit, text).toBe(0);
@@ -56,11 +60,36 @@ describe("a look in the words people use for it", () => {
     }
   });
 
+  it("sets the room before and after where both are typed with a comma between, and no typeface", async () => {
+    const { exit, text, xml } = await typed("[space before 6 pt, space after 9 pt] Floats go on last.");
+    expect(exit, text).toBe(0);
+    expect(xml).toMatch(/<w:spacing (?=[^>]*w:before="120")(?=[^>]*w:after="180")/u);
+    expect(xml).not.toContain("<w:rFonts");
+  });
+
+  it.each([
+    ["spacing 6 pt", "[6 pt after] Floats go on last."],
+    ["margin 6 pt", "[6 pt after] Floats go on last."],
+    ["strikethrough", "~~Floats go on last.~~"],
+    ["all caps", "FLOATS GO ON LAST."],
+    ["small caps", "Floats go on last."],
+  ])("[%s], which no [ ] sets, is refused with a line that has no such bracket in the text", async (look, line) => {
+    const { exit, text } = await typed(`[${look}] Floats go on last.`);
+    expect(exit).toBe(1);
+    expect(text).toContain(`write instead: ${line}`);
+  });
+
   it("holds in a table's cell", async () => {
     const { exit, text } = await typed("| Net | Floats |\n| Herring | [align right] 40 |");
     expect(exit, text).toBe(0);
     expect(text).toContain("`[align right]` read as `[right-aligned]`");
   });
+});
+
+it("[Caption] is Word's own style in a file that does not define it", async () => {
+  const { exit, text, xml } = await typed("[Caption] Figure 1. Floats on the head rope");
+  expect(exit, text).toBe(0);
+  expect(xml).toContain('<w:pStyle w:val="Caption"/>');
 });
 
 it("a word in a [ ] with a capital is no look", async () => {

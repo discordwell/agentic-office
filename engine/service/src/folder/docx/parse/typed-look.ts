@@ -1,7 +1,7 @@
 // A look word of a [ ] as it is typed another way, made the word the folder writes: `center`, `space after 12pt`, `red`,
 // `line spacing 1.5`, `indent 0.5 in`. Read as they stand, some are refused as styles the document has not, and some
 // set a typeface, as `space after 12 pt` one called "space after". A name of a style of the document is that style.
-import { colourNamed, runTogether } from "@agentic-office/contracts/marks";
+import { colourNamed, OFFICE_FACES, runTogether } from "@agentic-office/contracts/marks";
 import { HIGHLIGHTS } from "@agentic-office/types";
 import { isLook, leadWords, lookSaid } from "./lead.ts";
 
@@ -15,6 +15,17 @@ const SIDE = { before: "before", above: "before", after: "after", below: "after"
 const sideOf = (w = ""): string => SIDE[w.toLowerCase() as keyof typeof SIDE] ?? "after";
 const LINES: Readonly<Record<string, string>> = { single: "1", "one and a half": "1.5", double: "2", triple: "3" };
 
+const STOP = new RegExp(`^${LENGTH}(?: (left|cent(?:er|re)(?:ed)?|right|decimal))?(?: (?:with )?(dotted|dashed|underlined)(?: leaders?)?)?$`, "iu");
+/** Tab stops as the folder writes them, `tabs 216 pt, 432 pt right dotted`; null where a part is none. */
+function stopsTyped(list: string, side = ""): string | null {
+  const stops = list.split(/,\s*| and /u).map((x) => {
+    const [, n, unit, own = side, leader] = STOP.exec(x) ?? [];
+    const at = own.toLowerCase().replace(/^cent.*/u, "center").replace("left", "");
+    return n === undefined ? null : [pt(n, unit), at, leader?.toLowerCase() ?? ""].filter((w) => w !== "").join(" ");
+  });
+  return stops.includes(null) ? null : `tabs ${stops.join(", ")}`;
+}
+
 type Form = readonly [RegExp, string | ((m: RegExpExecArray) => string | null)];
 const like = (form: string): RegExp => new RegExp(`^(?:${form})$`, "iu");
 const FORMS: readonly Form[] = [
@@ -25,6 +36,8 @@ const FORMS: readonly Form[] = [
   [like(`${N} ?${UNIT}? (?:of )?(?:space|spacing|gap) (before|after|above|below|under)`), (m) => `${pt(m[1], m[2])} ${sideOf(m[3])}`],
   [like(`(before|after|above|below):? ${LENGTH}`), (m) => `${pt(m[2], m[3])} ${sideOf(m[1])}`],
   [like(`${LENGTH} (before|after|above|below)`), (m) => `${pt(m[1], m[2])} ${sideOf(m[3])}`],
+  [like("no (?:space|spacing|gap)(?: (before|after|above|below|under))?"), (m) => (m[1] === undefined ? "0 pt before · 0 pt after" : `0 pt ${sideOf(m[1])}`)],
+  [like("(?:(left|center|centre|right|decimal)[- ])?tabs?(?:[- ]?stops?)?(?: at)?:? (.+)"), (m) => stopsTyped(m[2] ?? "", m[1])],
   [like("line[- ](?:spacing|height):? ([1-4](?:\\.\\d+)?)(?: ?lines?| ?x)?"), (m) => `line ${m[1] ?? ""}`],
   [like("([1-4](?:\\.\\d+)?)(?: ?x)? (?:line[- ])?spac(?:ing|ed)"), (m) => `line ${m[1] ?? ""}`],
   [like("(single|one and a half|double|triple)[- ](?:line[- ])?spac(?:ing|ed)"), (m) => `line ${LINES[m[1]?.toLowerCase() ?? ""] ?? "1"}`],
@@ -40,6 +53,7 @@ const FORMS: readonly Form[] = [
   [like("(?:(?:font|text|ink) )?(?:colou?r(?:ed)?:? )?([a-z]+(?: [a-z]+)?)(?: (?:font|text|ink))?"), (m) => inked("colour", m[1] ?? "")],
   [like("(?:font|typeface)(?: name| family)?:? (.+?),? (\\d+(?:\\.\\d+)?)(?: ?pt| points?)?"), (m) => `${m[1] ?? ""} ${m[2] ?? ""} pt`],
   [like("(?:font|typeface)(?: name| family)?: (.+)"), (m) => `font ${m[1] ?? ""}`],
+  [like(`(${OFFICE_FACES})(?: (\\d+(?:\\.\\d+)?)(?: ?pt| points?)?)?`), (m) => (m[2] === undefined ? `font ${m[1] ?? ""}` : `${m[1] ?? ""} ${m[2]} pt`)],
   [like("bold(?:ed)?|strong"), "bold"],
   [like("italics?|italici[sz]ed|emphasis|emphasi[sz]ed"), "italic"],
   [like("underlined?"), "underlined"],
@@ -51,6 +65,8 @@ const FORMS: readonly Form[] = [
   [like("box|border(?:ed)?(?: all)?(?: a?round)?|full border"), "boxed"],
   [like("(?:style:? )?h(?:ead(?:ing|er))? ?([1-9])"), (m) => `Heading ${m[1] ?? ""}`],
   [like("(?:style:? )?(title|subtitle|caption|quote)"), (m) => `${m[1]?.[0]?.toUpperCase() ?? ""}${m[1]?.slice(1).toLowerCase() ?? ""}`],
+  [like("bullet(?:s|ed)?(?: list| item| point)?"), "List Bullet"],
+  [like("number(?:s|ed|ing)(?: list| item)?|number(?: list| item)"), "List Number"],
   [like("style:? (\\S.*)"), (m) => m[1] ?? null],
 ];
 
@@ -65,7 +81,7 @@ function marker(name: string): string | null {
 }
 
 /** One word with a capital may be the text's own, `[Red] Late` of a list of risks, but for those that name nothing else. */
-const NAMES = /^(?!(?:Cent(?:er|re)|Justif|Bold|Itali|Underlin|H(?:eading)?\d))[A-Z]\p{L}*$/u;
+const NAMES = new RegExp(`^(?!(?:Cent(?:er|re)|Justif|Bold|Itali|Underlin|H(?:eading)?\\d|(?:${OFFICE_FACES})$))[A-Z]\\p{L}*$`, "u");
 
 /** The folder's word for one typed another way; null for a word that is the folder's own or none it knows. */
 function wordTyped(word: string): string | null {
@@ -95,8 +111,10 @@ export function lookTyped(words: string, isStyle: (name: string) => boolean): st
     if (isStyle(w)) return [w];
     const one = wordTyped(w);
     if (one !== null) return [one];
-    if (isLook(w)) return [w];
-    const listed = w.split(/,\s*/u).map(known);
+    const parts = w.split(/,\s*/u);
+    const listed = parts.map(known);
+    // `space before 6 pt, space after 6 pt` alone reads as a typeface and its size, so its parts go first.
+    if (isLook(w) && !(parts.length > 1 && listed.every((x) => x !== null) && parts.some((x) => wordTyped(x) !== null))) return [w];
     const read = listed.length === 1 ? runTogether(w, known) : listed.every((x) => x !== null) ? listed.flat() : null;
     // Words the folder's own reader parts alike stand as they are typed.
     return read === null || read.join(" · ") === leadWords(w).join(" · ") ? [w] : read;
