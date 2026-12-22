@@ -26,6 +26,7 @@ import {
 } from "../docx/diff/index.ts";
 import { readsAs, shownFields, tokensMatchText } from "@agentic-office/contracts/marks";
 import { showsEmpty } from "../docx/diff/empty-line.ts";
+import { leaves } from "../docx/diff/leaves.ts";
 import { wordless } from "../docx/diff/mark-look.ts";
 import { END_LINE } from "../docx/parse/line.ts";
 import { markerDefaults } from "../docx/render/body.ts";
@@ -89,7 +90,7 @@ function notesGone(now: Lines, drawn: ReadonlySet<string>): string[] {
   const refs = new Set(
     [...now]
       .filter(([path]) => path !== "notes.md")
-      .flatMap(([, lines]) => lines.flatMap((l) => tokensIn(l)))
+      .flatMap(([, lines]) => lines.flatMap((l) => leaves(tokensIn(l))))
       .flatMap((t) => (t.t === "atom" && t.atom === "note_ref" ? [t.token] : [])),
   );
   let note = "";

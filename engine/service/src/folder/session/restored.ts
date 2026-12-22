@@ -11,6 +11,7 @@ import {
   typedForm,
   withoutTypedLabel,
 } from "../docx/diff/index.ts";
+import { mapLeaves } from "../docx/diff/leaves.ts";
 import type { ReadDoc } from "./read.ts";
 import type { TypedLabels } from "./read-lines.ts";
 
@@ -32,7 +33,7 @@ function unnoted(l: FolderLine, d: ReadDoc): FolderLine {
   const gone = d.newNotes.dropped;
   if (gone.size === 0) return l;
   const keep = (ts: readonly InlineToken[]): InlineToken[] =>
-    ts.filter((t) => !(t.t === "atom" && gone.has(t.token)));
+    mapLeaves(ts, (t) => (t.t === "atom" && gone.has(t.token) ? null : t));
   if (l.kind === "block") return { ...l, text: keep(l.text) };
   return l.kind === "row" ? { ...l, cells: l.cells.map((c) => c.map(keep)) } : l;
 }

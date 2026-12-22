@@ -48,7 +48,10 @@ function wordsOf(tokens: readonly InlineToken[], linked = false): Word[] {
   return out;
 }
 
-/** A text's links in order, each its target and its words; two beside each other to one place are one. */
+/**
+ * A text's links in order, each its target and its words; two beside each other to one place are one. A note's mark
+ * among the words is left out: its number is the rendering's, and the text compares which note it names.
+ */
 function linksOf(
   tokens: readonly InlineToken[],
 ): { readonly target: string; readonly words: string }[] {
@@ -59,7 +62,7 @@ function linksOf(
     const before = last === "" ? undefined : out.at(-1);
     last = t.t === "link" ? t.target : "";
     if (t.t !== "link") continue;
-    const words = foldMap(tokensMatchText(t.children)).folded;
+    const words = foldMap(tokensMatchText(t.children.filter((c) => !(c.t === "atom" && c.atom === "note_ref")))).folded;
     if (before?.target === t.target) before.words += words;
     else out.push({ target: t.target, words });
   }

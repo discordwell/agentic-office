@@ -13,6 +13,7 @@ import { atomText } from "@agentic-office/contracts/marks";
 import { remarked } from "../note-marks.ts";
 import { NOTES_FILE } from "../parse/file.ts";
 import type { BaseView } from "./base.ts";
+import { mapLeaves } from "./leaves.ts";
 import { baseNotes, marksIn, ownMark, readMarks, type Shown } from "./note-readings.ts";
 import { withAnchors } from "./note-retyped.ts";
 import { lineKey, partTwice } from "./note-twice.ts";
@@ -38,8 +39,8 @@ export function withMarks(l: FolderLine, marks: Marks): FolderLine {
   const to = (t: InlineToken): InlineToken =>
     t.t === "atom" && marks.has(t.token) ? { ...t, token: marks.get(t.token) ?? t.token } : t;
   if (marks.size === 0) return l;
-  if (l.kind === "block") return { ...l, text: l.text.map(to) };
-  return l.kind === "row" ? { ...l, cells: l.cells.map((c) => c.map((p) => p.map(to))) } : l;
+  if (l.kind === "block") return { ...l, text: mapLeaves(l.text, to) };
+  return l.kind === "row" ? { ...l, cells: l.cells.map((c) => c.map((p) => mapLeaves(p, to))) } : l;
 }
 
 /** The marks of the lines the parser refused (`parsed`) and of those under an anchor no note has, with their lines. */

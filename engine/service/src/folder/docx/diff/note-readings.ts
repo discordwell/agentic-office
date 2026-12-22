@@ -8,6 +8,7 @@ import { tokensMatchText } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
 import { NOTES_FILE } from "../parse/file.ts";
 import type { BaseView } from "./base.ts";
+import { leaves } from "./leaves.ts";
 
 type Block = Extract<FolderLine, { kind: "block" }>;
 
@@ -42,7 +43,7 @@ export function ownMark(l: FolderLine): string | null {
 
 /** A text's words up to note mark `k` of its tokens, or all of them, folded, one space between two and no mark. */
 export const wordsBefore = (ts: readonly InlineToken[], k: number = ts.length): string =>
-  foldMap(tokensMatchText(ts.slice(0, k).filter((x) => !isNote(x))))
+  foldMap(tokensMatchText(leaves(ts.slice(0, k)).filter((x) => !isNote(x))))
     .folded.trim()
     .replace(/\s+/gu, " ");
 
@@ -59,7 +60,7 @@ export function marksIn(lines: readonly FolderLine[]): Placed[] {
   return lines.flatMap((l) => {
     const paras = l.kind === "block" ? [l.text] : l.kind === "row" ? l.cells.flat() : [];
     const on = l.kind === "attach" ? "new" : l.anchor;
-    return paras.flatMap((ts) =>
+    return paras.map(leaves).flatMap((ts) =>
       ts.flatMap((t, k) => {
         if (!isNote(t)) return [];
         const after = wordsBefore(ts, k).split(" ").slice(-2).join(" ");

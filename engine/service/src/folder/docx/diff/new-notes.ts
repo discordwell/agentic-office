@@ -13,6 +13,7 @@ import type { AnchorId, InsertNote, NewBlock } from "@agentic-office/types";
 import { occurrences } from "../../../core/projection/span.ts";
 import { NOTES_FILE } from "../parse/file.ts";
 import type { BaseView } from "./base.ts";
+import { leaves, mapLeaves } from "./leaves.ts";
 import { blockText, lineText, type RowLine } from "./line.ts";
 import { newLinks } from "./links.ts";
 import { withMarks, type NoteNames } from "./note-names.ts";
@@ -113,6 +114,10 @@ export function readNotes(
 const isNote = (t: InlineToken, tokens: ReadonlySet<string>): boolean =>
   t.t === "atom" && t.atom === "note_ref" && tokens.has(t.token);
 
+/** A text without the marks of these notes. */
+const without = (ts: readonly InlineToken[], notes: ReadonlySet<string>): InlineToken[] =>
+  mapLeaves(ts, (t) => (isNote(t, notes) ? null : t));
+
 /**
  * Where insert_note puts a reference written after `before`: the words since the last object before it, or all of
  * `before` where an object ends it, and which of their hits in `text` ends there. null: no words come before it.
@@ -164,7 +169,7 @@ export function readNoteRefs(
   const fresh = new Set(read.fresh.keys());
   for (const e of seq.entries) {
     const text = e.line.kind === "block" ? e.line.text : e.line.kind === "row" ? e.line.cells.flat(2) : [];
-    const tokens = text.filter((t) => isNote(t, fresh));
+    const tokens = leaves(text).filter((t) => isNote(t, fresh));
     const seen = new Set(used.keys());
     for (const t of tokens)
       if (t.t === "atom" && !used.has(t.token)) used.set(t.token, e.line.at);
@@ -185,7 +190,7 @@ function readLine(e: Entry, fresh: ReadonlySet<string>, read: NotesRead, seen: S
   if (e.line.kind !== "block") return null;
   const refs = refsOf(e.line.text, fresh, read, seen);
   if ("said" in refs) return refs;
-  e.line = { ...e.line, text: e.line.text.filter((t) => !isNote(t, fresh)) };
+  e.line = { ...e.line, text: without(e.line.text, fresh) };
   e.notes = refs;
   return null;
 }
@@ -205,13 +210,13 @@ function readCells(
       if ("said" in refs) return refs;
       if (refs.length > 0) notes.push({ cell, para, refs });
     }
-  e.line = { ...line, cells: line.cells.map((c) => c.map((p) => p.filter((t) => !isNote(t, fresh)))) };
+  e.line = { ...line, cells: line.cells.map((c) => c.map((p) => without(p, fresh))) };
   e.cellNotes = notes;
   return null;
 }
 
 const tokensOf = (l: FolderLine | undefined): string[] =>
-  (l?.kind === "block" ? l.text : l?.kind === "row" ? l.cells.flat(2) : []).flatMap((t) =>
+  leaves(l?.kind === "block" ? l.text : l?.kind === "row" ? l.cells.flat(2) : []).flatMap((t) =>
     t.t === "atom" && t.atom === "note_ref" ? [t.token] : [],
   );
 
@@ -246,10 +251,10 @@ function unsettled(e: Entry, read: NotesRead, out: Sink): boolean {
 function dropRefs(e: Entry, dropped: ReadonlySet<string>): void {
   if (dropped.size === 0) return;
   const line = e.line;
-  const keep = (ts: readonly InlineToken[]): InlineToken[] => ts.filter((t) => !isNote(t, dropped));
-  if (line.kind === "block" && line.text.some((t) => isNote(t, dropped)))
+  const keep = (ts: readonly InlineToken[]): InlineToken[] => without(ts, dropped);
+  if (line.kind === "block" && leaves(line.text).some((t) => isNote(t, dropped)))
     e.line = { ...line, text: keep(line.text) };
-  if (line.kind === "row" && line.cells.flat(2).some((t) => isNote(t, dropped)))
+  if (line.kind === "row" && leaves(line.cells.flat(2)).some((t) => isNote(t, dropped)))
     e.line = { ...line, cells: line.cells.map((c) => c.map(keep)) };
 }
 
@@ -260,11 +265,12 @@ function refsOf(
   read: NotesRead,
   seen: Set<string>,
 ): NoteRef[] | Refusal {
-  const words = text.filter((t) => !isNote(t, fresh));
+  const all = leaves(text);
+  const words = all.filter((t) => !isNote(t, fresh));
   const whole = tokensMatchText(words);
   const refs: NoteRef[] = [];
   let before = 0;
-  for (const t of text) {
+  for (const t of all) {
     const note = t.t === "atom" && isNote(t, fresh) ? read.fresh.get(t.token) : undefined;
     if (t.t !== "atom" || note === undefined) {
       before += 1;

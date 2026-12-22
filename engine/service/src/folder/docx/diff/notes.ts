@@ -7,6 +7,7 @@ import { atomText } from "@agentic-office/contracts/marks";
 import { NOTES_FILE } from "../parse/file.ts";
 import type { BaseView } from "./base.ts";
 import { Collect } from "./collect.ts";
+import { leaves } from "./leaves.ts";
 import { lineText } from "./line.ts";
 import type { NotesRead } from "./new-notes.ts";
 import { baseNotes, ownMark } from "./note-readings.ts";
@@ -57,7 +58,7 @@ function heldRefs(now: ReadonlyMap<string, readonly FolderLine[]>): Set<string> 
     if (path === NOTES_FILE) continue;
     for (const l of lines) {
       const tokens = l.kind === "block" ? l.text : l.kind === "row" ? l.cells.flat(2) : [];
-      for (const t of tokens) if (t.t === "atom" && t.atom === "note_ref") held.add(t.token);
+      for (const t of leaves(tokens)) if (t.t === "atom" && t.atom === "note_ref") held.add(t.token);
     }
   }
   return held;
