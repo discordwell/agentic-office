@@ -1,5 +1,5 @@
 // A tracked save that brings a table of contents to the headings, or its page numbers alone to the pages, tracks that
-// as the rest: the old list struck, the new one inserted, so refusing every change gives the old list back. The receipt
+// as the rest: what changed in an entry struck and written, so refusing every change gives the old list back. The receipt
 // says so, and its count of the file's tracked changes, which a reply quotes, holds them.
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
@@ -71,6 +71,6 @@ describe("a tracked save's table of contents", () => {
     const said = /The saved file holds (\d+) tracked changes \((\d+) insertions?, (\d+) deletions?, all by Agent\)/u.exec(saved.text);
     expect(said?.slice(1).map(Number)).toEqual([(held?.insertions ?? 0) + (held?.deletions ?? 0), held?.insertions, held?.deletions]);
     expect(held?.deletions).toBeGreaterThan(0);
-    expect(saved.text).toContain("That is tracked too: the old list is struck and the new one inserted.");
+    expect(saved.text).toContain("That is tracked too, each entry on its own.");
   });
 });

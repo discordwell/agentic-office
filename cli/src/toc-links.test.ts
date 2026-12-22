@@ -1,6 +1,6 @@
 // A table of contents as Word writes it links each entry to its heading and shows its page by a field. A save that
-// rebuilds the table keeps both, and the entries' look: only an entry of a new heading, which holds no bookmark yet,
-// is words alone.
+// rebuilds the table keeps both, and the entries' look; an entry of a new heading is given both too, with a bookmark
+// around the heading as Word makes one.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
@@ -68,12 +68,13 @@ describe("a table of contents a save rebuilds", () => {
         });
         const out = await runAo(["save", file], {});
         expect(out.exit, out.text).toBe(0);
-        const to = (k: number): string => `${linked ? `_Toc10${k}` : "no link"}, _Toc10${k}`;
+        const to = (name: string | number): string => `${linked ? `_Toc${name}` : "no link"}, _Toc${name}`;
+        const made = /<w:bookmarkStart [^>]*w:name="_Toc(\d+)"\/>(?:(?!<\/w:p>).)*Compost/u.exec(mainXml(file))?.[1];
         expect(entries(file)).toEqual([
-          `Plants 1: ${to(0)}`,
-          "Compost 1: no link, no field",
-          `Water 1: ${to(1)}`,
-          `Soil 1: ${to(2)}`,
+          `Plants 1: ${to(100)}`,
+          `Compost 1: ${to(made ?? "")}`,
+          `Water 1: ${to(101)}`,
+          `Soil 1: ${to(102)}`,
         ]);
         const words = /<w:rPr>((?:(?!<\/w:rPr>).)*)<\/w:rPr><w:t[^>]*>Compost<\/w:t>/u.exec(mainXml(file));
         expect(words?.[1]).toBe('<w:rStyle w:val="Hyperlink"/><w:noProof/>');

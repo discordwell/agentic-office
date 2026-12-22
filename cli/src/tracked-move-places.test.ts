@@ -82,6 +82,7 @@ function decided(xml: string, how: "accept" | "reject"): string {
       p.includes(`<${moved} `) || p.includes(`<w:rPr><${gone} `) ? "" : p,
     )
     .replace(new RegExp(`<${gone} [^>]*[^/]>.*?</${gone}>`, "gsu"), "")
+    .replace(/<w:hyperlink [^>]*><\/w:hyperlink>/gu, "")
     .replace(/w:delInstrText/gu, "w:instrText");
 }
 
@@ -95,7 +96,7 @@ function ledTo(file: string, how: "accept" | "reject", part?: string): string[] 
   };
   const xml = part === undefined ? body : decided(partText(file, part), how);
   return [...xml.matchAll(/ (REF|PAGEREF|HYPERLINK \\l) "?(\w+)"? |w:anchor="(\w+)"/gu)].map(
-    (m) => `${(m[1] ?? "link").split(" ")[0]}: ${at(m[2] ?? m[3] ?? "")}`,
+    (m) => `${m[1]?.endsWith("REF") === true ? m[1] : "link"}: ${at(m[2] ?? m[3] ?? "")}`,
   );
 }
 const refersTo = (words: string): string[] => [`REF: ${words}`, `PAGEREF: ${words}`, `REF: ${words}`, "REF: Lamps", `REF: ${words}`];
@@ -103,7 +104,7 @@ const refersTo = (words: string): string[] => [`REF: ${words}`, `PAGEREF: ${word
 /** What leads to a bookmark once every change is taken, or none: the contents list, then the references. */
 function expectLed(file: string, heads: readonly string[], clause: string): void {
   const accepted = ledTo(file, "accept");
-  const list = heads.flatMap((h) => [`HYPERLINK: ${h}`, `PAGEREF: ${h}`]);
+  const list = heads.flatMap((h) => [`link: ${h}`, `PAGEREF: ${h}`]);
   expect(accepted.slice(0, list.length)).toEqual(list);
   expect(accepted.slice(list.length)).toEqual(refersTo(clause));
   expect(ledTo(file, "reject").slice(-5)).toEqual(refersTo("Guests"));
@@ -142,8 +143,8 @@ describe("a clause moved with changes tracked", () => {
     const out = await runAo(["save", file], {});
     expect(out.exit, out.text).toBe(0);
     const accepted = ledTo(file, "accept");
-    expect(accepted.filter((l) => !/Moorings|Oars|Lamps/u.test(l))).toEqual([
-      "HYPERLINK: Guests",
+    expect(accepted.filter((l) => !/Moorings|Oars|Lamps|Keys/u.test(l))).toEqual([
+      "link: Guests",
       "PAGEREF: Guests",
       ...refersTo("Guests").filter((l) => l !== "REF: Lamps"),
     ]);

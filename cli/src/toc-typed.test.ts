@@ -88,7 +88,7 @@ describe("a new clause whose entry in the table of contents was typed by hand", 
     const save = await saved(file, (l) => withClause(byHand(l)), "--track");
     expect(save.exit, save.text).toBe(0);
     expect(writtenEntries(file)).toEqual(WANTED);
-    expect(mainXml(file)).toMatch(/<w:delText[^>]*>2\. Price</u);
+    expect(mainXml(file)).toMatch(/<w:delText[^>]*>2(?:\.)?<\/w:delText>/u);
     expect(save.text).toContain(TAKEN);
   });
 });

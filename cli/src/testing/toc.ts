@@ -71,21 +71,32 @@ export const entriesOf = (lines: readonly string[]): string[] =>
     return m === null ? [] : [m[1] ?? ""];
   });
 
-/** The table of contents in the main part's markup: each entry's level and text, its tab as ⇥, as written. */
-export function writtenEntries(file: string): string[] {
-  const xml = mainXml(file);
-  const out: string[] = [];
-  for (const m of xml.matchAll(
-    /<w:p>(?:(?!<\/w:p>).)*?<w:pStyle w:val="TOC(\d)"\/>((?:(?!<\/w:p>).)*)<\/w:p>/gsu,
-  )) {
-    if (/<w:del /u.test(m[2] ?? "")) continue;
-    const text = [...(m[2] ?? "").matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>|<w:tab\/>/gu)]
-      .map((t) => t[1] ?? "⇥")
-      .join("");
-    out.push(`${m[1] ?? ""} ${text}`);
-  }
-  return out;
-}
+const PARA = /<w:p>(?:(?!<\/w:p>).)*<\/w:p>/gsu;
+
+/** The entries in this markup of a table of contents: each one's level and text, its tab as ⇥. */
+const entriesIn = (xml: string): string[] =>
+  [...xml.matchAll(PARA)].flatMap(([p]) => {
+    const level = /<w:pStyle w:val="TOC(\d)"\/>/u.exec(p)?.[1];
+    if (level === undefined) return [];
+    const runs = [...p.replace(/<w:pPr>.*?<\/w:pPr>/su, "").matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>|<w:tab\/>/gu)];
+    return [`${level} ${runs.map((t) => t[1] ?? "⇥").join("")}`];
+  });
+
+/** The paragraphs left where those whose mark is `gone` go, and the runs in a `w:<gone>` with them. */
+const without = (gone: "ins" | "del", xml: string): string =>
+  xml
+    .replace(PARA, (p) => (new RegExp(`<w:rPr><w:${gone} [^>]*/></w:rPr></w:pPr>`, "u").test(p) ? "" : p))
+    .replace(new RegExp(`<w:${gone} [^>]*[^/]>.*?</w:${gone}>`, "gsu"), "");
+
+/** The table of contents in the main part once every tracked change is taken: each entry's level and text. */
+export const acceptedEntries = (file: string): string[] => entriesIn(without("del", mainXml(file)));
+
+/** The same once every tracked change is refused. */
+export const refusedEntries = (file: string): string[] =>
+  entriesIn(without("ins", mainXml(file)).replace(/w:delText/gu, "w:t"));
+
+/** The table of contents in the main part as it is once its tracked changes are taken. */
+export const writtenEntries: (file: string) => string[] = acceptedEntries;
 
 const esc = (s: string): string => s.replace(/[\\()]/gu, (c) => `\\${c}`);
 
