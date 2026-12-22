@@ -154,17 +154,27 @@ function aboutLines(facts: PagesFacts, first: string, only: boolean): string[] {
   return [`It has no title or author in its document properties, as ${from}${only ? "" : ","} has none.`];
 }
 
-/** The receipt of a new PDF made of every page of each source in turn; `what` says what a run of drawn pages holds. */
+/** `the 3 pages of "terms.pdf"`. */
+export const pagesWhat = (name: string, count: number): string =>
+  `${count === 1 ? "the page" : `the ${count} pages`} of ${quoted(name)}`;
+
+/** A turn as a reader sees it. */
+export const TURNED: Readonly<Record<number, string>> = {
+  90: "a quarter turn right",
+  180: "half a turn",
+  270: "a quarter turn left",
+};
+
+/** The receipt of a new PDF made of other files' pages; `what` says what each run of its pages is. */
 export function madeLines(
   name: string,
   facts: PagesFacts,
-  sources: readonly { readonly name: string; readonly pages: number; readonly what?: string }[],
+  sources: readonly { readonly name: string; readonly pages: number; readonly what: string }[],
   size: string | null = null,
 ): string[] {
   let at = 1;
   const runs = sources.map((s) => {
-    const what = s.what ?? `${s.pages === 1 ? "the page" : `the ${s.pages} pages`} of ${quoted(s.name)}`;
-    const run = `${span(at, at + s.pages - 1)} ${s.pages === 1 ? "is" : "are"} ${what}`;
+    const run = `${span(at, at + s.pages - 1)} ${s.pages === 1 ? "is" : "are"} ${s.what}`;
     at += s.pages;
     return run;
   });

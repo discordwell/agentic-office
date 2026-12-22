@@ -1,71 +1,36 @@
-// ao new for a PDF: a new PDF made of other files' pages, every page of each in the order given, by the page engine
-// of the service (core/pdf/pages), then laid out as ao open lays out any PDF. A Word file, workbook or deck is drawn
+// ao new for a PDF: a new PDF made of other files' pages, every page of each or those asked in the order given, by the
+// page engine of the service (core/pdf/pages), then laid out as ao open lays out any PDF. A Word file, workbook or deck is drawn
 // as pages first (service/print: LibreOffice draws, ao places a handout), with the print settings written after its
 // name: `--from "talk.pptx · 3 slides a page, lines for notes"`. A picture is a page of its own, with no LibreOffice.
 // The sources are read, never changed, and need no
 // folder of their own. The receipt starts with the page count, then says where each run of pages came from, what
 // was drawn and by what, and what came with the pages or could not.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, extname } from "node:path";
-import type { HandoutPaper, PrintSettings } from "@agentic-office/types";
-import type { Brought } from "@agentic-office/service/ao/pdf";
+import { existsSync, writeFileSync } from "node:fs";
+import { basename } from "node:path";
+import type { HandoutPaper } from "@agentic-office/types";
+import { pageList, type Brought } from "@agentic-office/service/ao/pdf";
 import { pastLimit, pdfFrom } from "@agentic-office/service/core/pdf/pages";
 import {
   drawSource,
   paperOfPdf,
   paperOfPicture,
   placePicture,
-  printKind,
   readPicture,
-  readPrint,
   type Drawn,
   type ReadPicture,
 } from "@agentic-office/service/print";
 import { officeConverter } from "@agentic-office/service/render";
 import { aoHost } from "@agentic-office/host/host";
-import { splitFrom } from "../from-arg.ts";
 import { limitOf, type Limit } from "../limit.ts";
-import { MADE, makeLine, oldFile } from "../old-forms.ts";
 import { aoPorts } from "../ports.ts";
 import type { Asked, Said } from "../verbs.ts";
 import { drawnFrom, drawnLines, drawnWhat, paperOf } from "./drawn-receipt.ts";
-import { countLine, madeLines } from "./pages-receipt.ts";
+import { countLine, madeLines, pagesWhat, TURNED } from "./pages-receipt.ts";
 import { heavyLine, notRead, pictureLines, picturesOf, picturesWhat, sizeSaid } from "./picture-receipt.ts";
+import { sourceOf, type Source } from "./source.ts";
 import { pdfOpen } from "./verbs.ts";
 
 const PROGRAM = { deck: "PowerPoint", workbook: "Excel", word: "Word" } as const;
-
-const isPdfBytes = (bytes: Uint8Array): boolean =>
-  Buffer.from(bytes.subarray(0, 1024)).toString("latin1").includes("%PDF-");
-
-/** One --from: the file, and for a Word file, workbook, deck or picture the print settings written after it. */
-interface Source {
-  readonly path: string;
-  readonly name: string;
-  readonly bytes: Uint8Array;
-  readonly print: PrintSettings | null;
-}
-
-/** Why a source cannot give its pages, or the source. */
-function sourceOf(arg: string): Source | string {
-  const { path, words } = splitFrom(arg);
-  const name = basename(path);
-  if (!existsSync(path)) return `ao: no file ${path}: nothing was made`;
-  const old = oldFile(path);
-  if (old !== null)
-    return `ao: ${name} is ${old.what}, which ao does not draw as pages: nothing was made. Make ${MADE[old.to]} from it first, ${makeLine(path, old)}, and give that file.`;
-  const bytes = new Uint8Array(readFileSync(path));
-  const kind = printKind(name);
-  if (kind !== null) {
-    const read = readPrint(kind, words);
-    return read.ok ? { path, name, bytes, print: read.settings } : `ao: ${name}: ${read.why}. Nothing was made.`;
-  }
-  if (words.trim() !== "")
-    return `ao: print settings are for a Word file, workbook or deck, and ${name} is not one: nothing was made. Give a PDF by its name alone.`;
-  return isPdfBytes(bytes)
-    ? { path, name, bytes, print: null }
-    : `ao: ${name} is not a PDF, Word file, workbook, deck or picture: nothing was made. Give the files whose pages the new file takes.`;
-}
 
 /** Each picture among the sources, read; null for any other file; or why some cannot be, with nothing made. */
 function picturesIn(sources: readonly Source[]): (ReadPicture | null)[] | string {
@@ -158,12 +123,14 @@ export async function pdfNew(
     const picture = pictures[i];
     return picture != null && print?.kind === "picture" ? placePicture(picture, print, beside) : (office[i] ?? null);
   });
-  const only = drawn.length === 1 ? drawn[0] : null;
+  const whole = sources.every((s) => s.pages === null && s.turn === 0);
+  const only = drawn.length === 1 && whole ? drawn[0] : null;
   if (only !== null && only !== undefined)
     return madeDrawn(file, sources[0]?.name ?? "", only, asked, env, limit);
-  const pdfs = sources.map((s, i) => ({ name: s.name, bytes: drawn[i]?.pdf ?? s.bytes }));
+  const pdfs = sources.map(({ name, bytes, pages, turn }, i) => ({ name, bytes: drawn[i]?.pdf ?? bytes, pages, turn }));
   const made = await pdfFrom(pdfs);
   if (!made.ok) {
+    if (made.why === "not_in_it") return { exit: 2, text: `ao: ${made.detail}: nothing was made.` };
     const why =
       made.why === "encrypted"
         ? "is encrypted, and ao does not read or change an encrypted PDF's pages"
@@ -177,11 +144,11 @@ export async function pdfNew(
   }
   const brought = sources.flatMap((s, i) => {
     const d = drawn[i];
-    if (d !== null && d !== undefined) return drawnFrom(s.name, d);
-    return Array.from({ length: made.counts[i] ?? 0 }, (_, k) => ({ file: s.name, page: k + 1 }));
+    const each = d === null || d === undefined ? [] : drawnFrom(s.name, d);
+    return (made.taken[i]?.pages ?? []).map((page) => each[page - 1] ?? { file: s.name, page });
   });
   const opened = await written(file, made.bytes, brought, asked, env, limitOf(env));
-  const shown = shownIn(sources, drawn, made.counts);
+  const shown = shownIn(sources, drawn, made.taken);
   const told = new Set(
     sources.flatMap((s, i) => {
       const d = drawn[i];
@@ -222,25 +189,36 @@ async function written(
   };
 }
 
-/** What each run of the new file's pages is, pictures one after another as one run, and every picture by its page. */
-function shownIn(sources: readonly Source[], drawn: readonly (Drawn | null)[], counts: readonly number[]) {
-  const runs: { readonly files: { name: string; pages: number }[]; readonly d: Drawn | null }[] = [];
+/**
+ * What each run of the new file's pages is, whole pictures one after another as one run, and every picture by its
+ * page. `taken`: each source's page count and the pages of it that came.
+ */
+function shownIn(
+  sources: readonly Source[],
+  drawn: readonly (Drawn | null)[],
+  taken: readonly { readonly count: number; readonly pages: readonly number[] }[],
+) {
+  const runs: { readonly files: { name: string; pages: number }[]; readonly what: string | null }[] = [];
   let before = 0;
   const pictures = sources.flatMap((s, i) => {
     const d = drawn[i] ?? null;
-    const file = { name: s.name, pages: counts[i] ?? 0 };
+    const { count, pages } = taken[i] ?? { count: 0, pages: [] };
+    const file = { name: s.name, pages: pages.length };
+    const some = s.pages === null ? "" : `${pages.length === 1 ? "page" : "pages"} ${pageList(pages)} of `;
+    const turned = s.turn === 0 ? "" : `, turned ${TURNED[s.turn] ?? ""}`;
     const last = runs.at(-1);
-    if (d?.facts.kind === "picture" && last?.d?.facts.kind === "picture") last.files.push(file);
-    else runs.push({ files: [file], d });
+    const picture = d?.facts.kind === "picture" && some === "" && turned === "";
+    if (picture && last?.what === null) last.files.push(file);
+    else runs.push({ files: [file], what: picture ? null : `${some}${d === null ? pagesWhat(s.name, count) : drawnWhat(s.name, d)}${turned}` });
     const from = before;
     before += file.pages;
-    return d === null ? [] : picturesOf(s.name, d, (page) => [from + page]);
+    return d === null ? [] : picturesOf(s.name, d, (page) => pages.flatMap((p, k) => (p === page ? [from + k + 1] : [])));
   });
-  const said = runs.map(({ files, d }) => {
-    const name = files[0]?.name ?? "";
-    const what = d === null ? {} : { what: d.facts.kind === "picture" ? picturesWhat(files) : drawnWhat(name, d) };
-    return { name, pages: files.reduce((n, f) => n + f.pages, 0), ...what };
-  });
+  const said = runs.map(({ files, what }) => ({
+    name: files[0]?.name ?? "",
+    pages: files.reduce((n, f) => n + f.pages, 0),
+    what: what ?? picturesWhat(files),
+  }));
   return { runs: said, pictures };
 }
 

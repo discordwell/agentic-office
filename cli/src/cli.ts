@@ -7,6 +7,7 @@ import { dirname } from "node:path";
 import { parseArgs } from "node:util";
 import type { AoFormat } from "@agentic-office/runtime/ao";
 import { findWords } from "./find.ts";
+import { pagesFlag } from "./from-arg.ts";
 import { deckLook } from "./deck/look.ts";
 import { deckLookAt } from "./deck/look-at.ts";
 import { deckNear } from "./deck/near.ts";
@@ -51,7 +52,7 @@ export const USAGE: string = [
   '       ao new <list.csv> --from "<file.xlsx> · sheet <name>"  make a .csv or .tsv of one sheet, its values in full, or "as shown", and say what a list cannot hold',
   "       ao new <file.xlsx>                                    make a new workbook of one empty sheet, and lay it out as open does",
   "       ao new <file.pptx> [--like <other.pptx>]              make a new deck from ao's starter, or in the look of another deck or a template with none of its words, and lay it out as open does",
-  "       ao new <file.pdf> --from <a.pdf> <b.pdf>...           make a PDF of those PDFs' pages in that order, and lay it out as open does; to split a PDF, make each part from it and delete from the part's page-order.md the pages it does not keep",
+  '       ao new <file.pdf> --from <a.pdf> <b.pdf>...           make a PDF of those PDFs\' pages in that order, and lay it out as open does; "a.pdf · pages 1-2, 5" takes some of its pages, so a PDF is split one command a part',
   '       ao new <file.pdf> --from "<talk.pptx> · <settings>"  draw a Word file, workbook or deck as PDF pages through LibreOffice, the settings after ·: a deck as slides, "3 slides a page, lines for notes" (1, 2, 3, 4, 6 or 9; A4 or Letter) or "slides with notes", "hidden slides too"; a workbook\'s visible sheets, a wide one a page wide ("as set" keeps its scale; sheets "A", "B"); a Word file as it prints ("with changes" marks them); PDFs and drawn files join in the order given',
   '       ao new <file.pdf> --from <scan.jpg> <photo.png>...    make a PDF of pictures, a page each in that order, JPEG, PNG or TIFF (each page of a TIFF), upright and whole, among PDFs and drawn files too; "photo.png · A4" or "· Letter" sets the paper. A picture\'s words stay a picture (no OCR)',
   "       ao undo <file>                                       put a file back as it was before its folder's last save, and lay the folder out again",
@@ -190,6 +191,8 @@ export async function runAo(
   const from = verb === "new" ? fromOf(parsed.tokens) : [];
   if (verb === undefined || file === undefined || takes === undefined) return usage;
   if (rest.length > from.length) return usage;
+  if (verb === "new" && parsed.values.pages !== undefined)
+    return { exit: 2, text: pagesFlag(file, from, parsed.values.pages) };
   if (!given.every((flag) => takes.includes(flag))) return usage;
   const {
     track = false,

@@ -26,7 +26,7 @@ import type { Ports } from "../ports.ts";
 import { openPdfTurn, type PdfTurn } from "./engine.ts";
 import type { PdfBase } from "./folder.ts";
 import { drawnFrom, drawnLines } from "./drawn-receipt.ts";
-import { carriedLines, countLine, listed, span } from "./pages-receipt.ts";
+import { carriedLines, countLine, listed, span, TURNED } from "./pages-receipt.ts";
 import { pictureLines, picturesOf } from "./picture-receipt.ts";
 import { engineLine } from "./send.ts";
 
@@ -165,12 +165,6 @@ function runsOf(list: readonly ListedLine[]): string[] {
 
 /** Pages taken out named one by one, with ao's finding; past these, by number. */
 const TOLD = 8;
-
-const TURNED: Readonly<Record<number, string>> = {
-  90: "a quarter turn right",
-  180: "half a turn",
-  270: "a quarter turn left",
-};
 
 const wasAt = (l: ListedLine): string =>
   l.file === null ? `its page ${l.page}` : `page ${l.page} of "${l.file}"`;

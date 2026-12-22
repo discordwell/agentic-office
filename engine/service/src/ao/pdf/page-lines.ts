@@ -1,12 +1,13 @@
 // page-order.md read back as the page list a save writes: each `{anchor}` line is the file's own page, where it now
 // stands, turned when the line ends `· turn right`, `· turn left` or `· turn over`, or says so in other words
-// (page-turns.ts); a line `all of "x.pdf"`, `pages 2-5 of "x.pdf"` or `page 3 of "x.pdf"` brings those pages in there.
+// (page-turns.ts); a line `all of "x.pdf"`, `pages 2-5, 8 of "x.pdf"` or `page 3 of "x.pdf"` brings those pages in there.
 // A line that brings in what is not there is left out with its reason and the rest is written. A Word file, workbook
 // or deck brought in is drawn as pages with the print settings written after it, `all of "talk.pptx" · 3 slides a
 // page`, and its pages are the drawing's. A line the save cannot read as either, a page line that asks for something
 // else, a page listed twice, or no page left holds the whole list: nothing of it is written, since a page line read
 // wrong would take a page out.
 import type { PageTurn, PrintSettings } from "@agentic-office/types";
+import { pagesIn, spansOf, type PageSpan } from "../../core/pdf/pages/index.ts";
 import { printKind, readPrint } from "../../print/index.ts";
 import { askedOn, turnOf } from "./page-turns.ts";
 import type { PageEntry } from "./pages.ts";
@@ -58,7 +59,7 @@ export interface PageOrder {
 }
 
 const OWN = /^\{([^}\s]*)\}\s*/u;
-const BRING = /^(?:(all)|pages?\s+(\d+)(?:\s*[-–]\s*(\d+))?)\s+of\s+"([^"]+)"\s*(·.*)?$/iu;
+const BRING = /^(?:all|pages?\s+([^"]+?))\s+of\s+"([^"]+)"\s*(·.*)?$/iu;
 /** A turn written after a file's name with no `·` before it. */
 const UNDOTTED = /^((?:all|pages?\s[^"]*)\s+of\s+"[^"]+")\s+([^·"]+)$/iu;
 const TURN_FORMS = "`· turn right`, `· turn left` or `· turn over`";
@@ -77,23 +78,10 @@ const SOURCE_WHY: Readonly<Record<Extract<SourceRead, string>, (name: string) =>
     unreadable: (name) => `"${name}" does not read as a PDF: nothing was brought in from it`,
   };
 
-/** The pages a bring-in line asks of a file of `count` pages, or why it cannot. */
-function span(m: RegExpExecArray, count: number, name: string): number[] | string {
-  if (m[1] !== undefined) return Array.from({ length: count }, (_, i) => i + 1);
-  const from = Number(m[2]);
-  const to = m[3] === undefined ? from : Number(m[3]);
-  if (from < 1 || to < from)
-    return `a span runs from its first page to its last, as \`pages 2-5 of "${name}"\``;
-  if (to > count) {
-    const asked = from === to ? `page ${from} is` : `pages ${from}-${to} are`;
-    return `"${name}" has ${count} ${count === 1 ? "page" : "pages"}, so ${asked} not in it: nothing was brought in from it`;
-  }
-  return Array.from({ length: to - from + 1 }, (_, i) => from + i);
-}
-
 /** A bring-in line, its turn, and the words after the file's name that ask for no turn. */
 interface Bring {
-  readonly m: RegExpExecArray;
+  readonly name: string;
+  readonly pages: readonly PageSpan[];
   readonly turn: PageTurn;
   readonly words: string;
 }
@@ -102,15 +90,15 @@ interface Bring {
 function bringOf(line: string): Bring | null {
   const undotted = UNDOTTED.exec(line);
   const m = BRING.exec(undotted !== null && turnOf(undotted[2] ?? "") !== null ? `${undotted[1]} · ${undotted[2]}` : line);
-  if (m === null) return null;
-  const parts = (m[5] ?? "").split("·").map((p) => p.trim()).filter((p) => p !== "");
+  const pages = m === null || m[1] === undefined ? [{ from: 1, to: null }] : spansOf(m[1]);
+  if (m === null || pages === null) return null;
+  const parts = (m[3] ?? "").split("·").map((p) => p.trim()).filter((p) => p !== "");
   const turns = parts.flatMap((p) => turnOf(p) ?? []);
-  return { m, turn: turns.at(-1) ?? 0, words: parts.filter((p) => turnOf(p) === null).join(" · ") };
+  return { name: m[2] ?? "", pages, turn: turns.at(-1) ?? 0, words: parts.filter((p) => turnOf(p) === null).join(" · ") };
 }
 
 /** A bring-in line's file and print settings, or why the settings are not read. */
-function namedOf({ m, words }: Bring): Named | string {
-  const name = m[4] ?? "";
+function namedOf({ name, words }: Bring): Named | string {
   const kind = printKind(name);
   if (kind === null)
     return words.trim() === ""
@@ -213,9 +201,10 @@ export function pageOrderDiff(
         ? SOURCE_WHY[read](name)
         : "refused" in read
           ? read.refused
-          : span(bring.m, read.count, name);
+          : pagesIn(bring.pages, read.count, `"${name}"`);
     if (typeof pages === "string") {
-      problems.push({ line, name: trimmed, why: pages, whole: false });
+      const why = typeof read === "object" && "count" in read ? `${pages}: nothing was brought in from it` : pages;
+      problems.push({ line, name: trimmed, why, whole: false });
       continue;
     }
     for (const page of pages) list.push({ line, own: null, file: name, print: named.print, page, turn: bring.turn });

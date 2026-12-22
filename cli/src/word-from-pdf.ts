@@ -21,6 +21,7 @@ import {
   type Plain,
 } from "@agentic-office/service/ao/word-from-pdf";
 import { pathsOf } from "@agentic-office/host/state";
+import { partFirst } from "./from-arg.ts";
 import { aoNew } from "./new.ts";
 import { aoOpen, aoSave, laidOutLines, type Asked, type Said } from "./verbs.ts";
 
@@ -36,7 +37,7 @@ function cannotMake(file: string, from: readonly string[], like: string | null):
   if (from.length !== 1) return "--from takes one PDF for a Word file";
   if (existsSync(file)) return `${file} is there already: ao open opens it`;
   const [source = ""] = from;
-  if (!existsSync(source)) return `no file ${source}`;
+  if (!existsSync(source)) return partFirst(source) ?? `no file ${source}`;
   return /\.pdf$/iu.test(source) ? null : `--from makes a Word file from a PDF (.pdf), .doc, .rtf or .odt, and ${source} is none of these`;
 }
 
