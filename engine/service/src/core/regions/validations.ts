@@ -30,7 +30,7 @@ const TYPES: Readonly<Record<string, string>> = {
   textLength: "text length",
 };
 
-function sheetNames(model: WorkbookModel): SheetNames {
+export function sheetNames(model: WorkbookModel): SheetNames {
   const keys = new Map(model.sheets.map((s) => [s.name.toLowerCase(), s.key] as const));
   return { key: (name) => keys.get(name.toLowerCase()) ?? null };
 }

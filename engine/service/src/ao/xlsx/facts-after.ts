@@ -6,6 +6,7 @@ import type { SheetApplied } from "@agentic-office/contracts";
 import { cutOff, takes, validationAt, valueOf } from "../../core/regions/index.ts";
 import type { WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, columnNumber, formatA1, parseA1 } from "@agentic-office/types";
+import { besideLine } from "./beside-line.ts";
 import { departedLines, type Asked } from "./departs.ts";
 import { heightLines } from "./heights.ts";
 import { printLine, type Looked } from "./print-line.ts";
@@ -173,6 +174,8 @@ function noteLine(n: Note, after: WorkbookModel): string | null {
     case "format_typed":
       // Said once for the save, by format (typedLines).
       return null;
+    case "look_beside":
+      return besideLine(n, after);
     case "merged_anchor":
       return `${n.from} is under the merged cells ${n.merge}, which show only what ${n.to} holds: written there`;
     case "range_not_widened":

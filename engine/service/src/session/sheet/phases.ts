@@ -35,6 +35,7 @@ import { tabSteps } from "../../core/sheet-ops/tabs/index.ts";
 import type { EngineWrites } from "../../core/sheet-write/index.ts";
 import type { StyleTable } from "../../core/sml/index.ts";
 import { numberedAs } from "./classes.ts";
+import { besideNote } from "./beside-note.ts";
 import { factsOfBatch, type BatchFacts, type LinePhase } from "./batch-facts.ts";
 import { cellPhase, cellsWritten, isCellOp } from "./phase-cells.ts";
 import { layoutPhase, tablesFirst, type FormatAt } from "./phase-layout.ts";
@@ -235,6 +236,7 @@ export async function composeBatch(
   const changes = lines?.p4.done.map((d) => d.change) ?? [];
   const lost = writesDeleted(draft, cells.writes, changes);
   if (lost !== null) return lost;
+  notes.push(...cells.beside.flatMap((b) => besideNote(book.model, b, changes)));
   const tabs = tabsPhase(book, ops, ctx.firstOp);
   if ("reason" in tabs) return tabs;
   const charts = chartPhase(tabs.book, ops, ctx.firstOp);

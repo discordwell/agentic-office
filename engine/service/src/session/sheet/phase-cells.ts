@@ -22,6 +22,7 @@ import {
   type PlanContext,
   type Planned,
 } from "../../core/sheet-ops/context.ts";
+import { lookAdded, type LookBeside } from "../../core/sheet-ops/added-looks.ts";
 import { planFill } from "../../core/sheet-ops/fill.ts";
 import { grownNote, rulesEdits, type RuleGrowth } from "../../core/sheet-ops/fill-rules.ts";
 import { cellsFormatted, planFormat } from "../../core/sheet-ops/format.ts";
@@ -49,6 +50,8 @@ export interface CellPlan {
   readonly styles: StyleWriter;
   /** The conditional formats and validations the batch's fills carry. */
   readonly rules: readonly RuleGrowth[];
+  /** The cells of columns the save adds to a table that took the look beside them, at the draft's addresses. */
+  readonly beside: readonly LookBeside[];
   /** The batch places of format ops whose cells were already so: no_change unless their layout changes. */
   readonly idle: readonly number[];
 }
@@ -204,7 +207,15 @@ export function cellPhase(
     };
   const rules: RuleGrowth[] = [];
   const quiet: number[] = [];
+  // A save's cells in a column it adds to a table take the table's look before a format line of the save gives theirs.
+  const beside: LookBeside[] = [];
+  let dressed = 0;
+  const dress = (): void => {
+    if (whole && dressed < at.writes.length) beside.push(...lookAdded(pc, at.writes, dressed));
+    dressed = at.writes.length;
+  };
   for (const o of ops) {
+    if (o.op.op === "format") dress();
     const p = planOne(pc, o.op, o.id);
     if (!p.ok) return { reason: p.reason, index: o.index };
     for (const r of p.rules ?? []) {
@@ -224,7 +235,8 @@ export function cellPhase(
     for (const l of p.lines ?? [])
       lines.set(`${String(l.line.sheet)}|${l.line.axis}|${l.line.n}`, l);
   }
-  return { writes: at.writes, lines: [...lines.values()], styles, rules, idle: quiet };
+  dress();
+  return { writes: at.writes, lines: [...lines.values()], styles, rules, beside, idle: quiet };
 }
 
 const fault = (id: string): RefusalReason => ({
