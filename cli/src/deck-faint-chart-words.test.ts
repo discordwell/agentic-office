@@ -155,9 +155,9 @@ describe("the line `text colour:` under a chart", () => {
 
   it("is told of a word that is no colour", async () => {
     const { file } = await deck(...chart(0.9));
-    const { exit, text } = await saved(file, /^ {2}title: /u, (l) => `${l}\n  text colour: white`);
+    const { exit, text } = await saved(file, /^ {2}title: /u, (l) => `${l}\n  text colour: whitish`);
     expect(exit).not.toBe(0);
-    expect(text).toContain('"white" is no colour: write six hex digits, or a theme colour such as accent1');
+    expect(text).toContain('"whitish" is no colour: write six hex digits, or a theme colour such as accent1');
   });
 
   it("is what a colour typed on the chart's own line is answered with", async () => {
