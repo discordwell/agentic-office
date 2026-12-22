@@ -37,6 +37,7 @@ import { pdfUndo } from "./pdf/undo.ts";
 import { pdfClose, pdfOpen, pdfSave } from "./pdf/verbs.ts";
 import { aoUndo } from "./undo.ts";
 import { withDrawnOut } from "./scratch-drawn.ts";
+import { shellsApart } from "./shell-folder.ts";
 import { aoClose, aoOpen, aoSave, type Asked, type Said } from "./verbs.ts";
 import { pagesOf, xlsxLook } from "./xlsx/look.ts";
 import { xlsxClose, xlsxOpen, xlsxSave, xlsxUndo } from "./xlsx/verbs.ts";
@@ -65,6 +66,7 @@ export function aoServer(
   env: NodeJS.ProcessEnv,
   command: readonly string[] | null = null,
 ): AoServer {
+  const apart = shellsApart(env);
   const openFile = async (o: OpenInput): Promise<McpAnswer> => {
     const { path, fresh = false } = o;
     const form = guideAsked(env);
@@ -178,7 +180,7 @@ export function aoServer(
       ...(track ? ["--track"] : []),
       ...(author === undefined ? [] : ["--author", author]),
     ];
-    return said(await goingSave(["save", path, ...flags], path, env, limit, command));
+    return said(await goingSave(["save", path, ...flags], path, apart, limit, command));
   };
   /** A verb on a file in this process, within a host's store (withStore). */
   const stored = async (
