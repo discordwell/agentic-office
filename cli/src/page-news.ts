@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { VersionIdSchema } from "@agentic-office/contracts";
 import { plural } from "@agentic-office/contracts/view";
 import { keptBytes, versionAt } from "@agentic-office/host/door";
-import { readJson, writeJson, type Paths } from "@agentic-office/host/state";
+import { aoHost } from "@agentic-office/host/host";
+import { readHost, readJson, writeJson, type Paths } from "@agentic-office/host/state";
 import { inFolderOrder } from "@agentic-office/service/folder";
 import type { VersionId } from "@agentic-office/types";
 import { z } from "zod";
@@ -148,6 +149,22 @@ export async function pagesOpened(
   const opened = openedOf(p, { before: version, after: version, base: texts });
   if (opened.version !== version || opened.laid !== null) return;
   writeJson(pathOf(p), { ...opened, laid: { by, pages, keys: [...keys] } });
+}
+
+/**
+ * Where the pages end that a look read of the file on disk, `drawn`, written into a body that an open laid out from the
+ * same file without them, as its converter was slow; the files that changed.
+ */
+export async function pagesLooked(p: Paths, drawn: LaidPages, env: NodeJS.ProcessEnv): Promise<string[]> {
+  const host = readHost(p);
+  if (host === null || endsKept(p) !== null) return [];
+  const laidOut = await aoHost().sidecar(p.file).carried(host.session, host.file);
+  const lines = folderLines(p.folder);
+  if (laidOut?.version !== versionAt(p.file) || !wordy(lines)) return [];
+  const { pages } = drawn;
+  const laid = { pages, lines, placing: placed(pages, lines, marginLines(p.folder)) };
+  const { by, marks } = foundIn(p, laid, drawn, saveNotes(laid), env);
+  return keepEnds(p, { by, marks });
 }
 
 /** A second page of at most this many lines is the first one run over, not a file that grew. */

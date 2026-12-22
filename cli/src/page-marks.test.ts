@@ -91,6 +91,54 @@ describe("ao open", () => {
   });
 });
 
+describe("ao open with a slow converter", () => {
+  /** PAGES by a soffice that takes longer over the first file it is given than an open waits. */
+  const slow = () => {
+    const soffice = cannedSoffice([textPdf(PAGES)]);
+    const path = soffice.env["SOFFICE"] ?? "";
+    const quick = readFileSync(path, "utf8");
+    writeFileSync(path, quick.replace("#!/bin/sh\n", `#!/bin/sh\n[ -f "$0.asked" ] || { touch "$0.asked"; sleep 4; }\n`));
+    return soffice.env;
+  };
+  const SAID = "⟨page 1 ends here⟩ is where a page ends as LibreOffice lays the file out";
+  const AGAIN = /^Read again before editing, laid out anew: body\.md\.$/mu;
+
+  it("does not wait for the pages' ends, says nothing of them, and the first look shows them", async () => {
+    const file = bees();
+    const env = slow();
+    const open = await runAo(["open", file], env);
+    expect(open.exit).toBe(0);
+    expect({ marks: marked(file), said: open.text.includes("where a page ends") }).toEqual({ marks: [], said: false });
+    const look = await runAo(["look", file], env);
+    expect(marked(file)).toHaveLength(3);
+    expect(look.text).toContain(SAID);
+    expect(look.text).toMatch(AGAIN);
+    const next = await runAo(["look", file], env);
+    expect({ said: next.text.includes(SAID), again: AGAIN.test(next.text) }).toEqual({ said: false, again: false });
+    expect((await runAo(["save", file], env)).text).toContain("Nothing to save");
+  });
+
+  it("has them shown by the first save where no look came before it", async () => {
+    const file = bees();
+    const env = slow();
+    await runAo(["open", file], env);
+    edited(file, (t) => t.replace(HONEY, `${HONEY} It is sold in June.`));
+    const save = await runAo(["save", file], env);
+    expect(marked(file)[0]).toBe(`${SMOKE} ⟨page 1 ends here⟩`);
+    expect(save.text).toContain(SAID);
+  });
+
+  it("leaves a body alone at a look that is older than the file on disk", async () => {
+    const file = bees();
+    const env = slow();
+    await runAo(["open", file], env);
+    const other = wordFile("Other bees.docx", [SMOKE, HIVES, FRAMES, HONEY].map((t) => para(t)).join(""));
+    writeFileSync(file, readFileSync(other));
+    await runAo(["look", file], env);
+    expect(marked(file)).toEqual([]);
+  });
+});
+
 describe("a page's mark", () => {
   it("is no edit, kept, taken away, moved or typed on a line of its own", async () => {
     const file = bees();

@@ -83,24 +83,36 @@ export function laysOutAs(now: Uint8Array, was: Uint8Array, env: NodeJS.ProcessE
   if (pages !== undefined) keep(keyOf(now, env, by), pages);
 }
 
+/** What LibreOffice's pages, as read, say of the file. */
+export const laidIn = (read: PagesRead): LaidPages => ({
+  pages: read.pages,
+  by: LIBRE,
+  off: read.off.filter(movesPages).map((f) => f.named),
+});
+
 async function layOut(p: Paths, bytes: Uint8Array, { by, converter, ms }: PageDrawer): Promise<LaidOut> {
   const clean = wordLook(bytes, "clean");
   const read = await pagesRead({ name: p.name, bytes: typeof clean === "string" ? bytes : clean }, converter, ms());
   return typeof read === "string"
     ? { ok: false, why: read }
-    : { ok: true, pages: read.pages, by, off: read.off.filter(movesPages).map((f) => f.named) };
+    : { ok: true, ...laidIn(read), by };
 }
 
 /** A face that sets less than this share of a file's letters, its headings' say, moves no page's end. */
 const PART = 0.1;
 export const movesPages = (f: FaceOff): boolean => f.share >= PART;
 
+interface PagesRead {
+  readonly pages: readonly PageText[];
+  readonly off: readonly FaceOff[];
+}
+
 /** The lines of a Word file's pages, every one, and the faces its words were not drawn in; or why there are none. */
 export async function pagesRead(
   file: ConvertInput,
   converter: OfficeConverter,
   ms: number,
-): Promise<{ readonly pages: readonly PageText[]; readonly off: readonly FaceOff[] } | string> {
+): Promise<PagesRead | string> {
   const engines: PdfiumEngine[] = [];
   const engine = (k: number): PdfiumEngine => (engines[k] ??= pdfiumEngine());
   try {

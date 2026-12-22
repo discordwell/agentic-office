@@ -22,12 +22,15 @@ import { DiskVersionDoor } from "@agentic-office/host/door";
 import { COPY_NAME } from "@agentic-office/host/programs";
 import { pathsOf, readHost, readJson, writeJson, type Paths } from "@agentic-office/host/state";
 import { bodyLinesOf, folderLines, pageAnchors } from "./page-lines.ts";
-import { pagesRead } from "./laid-pages.ts";
+import { laidIn, pagesRead } from "./laid-pages.ts";
+import { readAgain } from "./layout.ts";
 import { facesSaid, wordLooked } from "./look-word.ts";
 import { guessedSaid } from "./guessed-colours.ts";
 import type { Said } from "./verbs.ts";
 import { LATE, limitOf, noneDrawn, spans, undrawn, type Limit } from "./limit.ts";
 import { ownDrew } from "./page-drawer.ts";
+import { marksSaid } from "./page-marks.ts";
+import { pagesLooked } from "./page-news.ts";
 import { pagesThere, pagesThereLines, showing, showsOf } from "./picture-shows.ts";
 import { longSidePx, sizesSaid } from "./zoom.ts";
 import { sheetLook, wordLook } from "@agentic-office/service/print";
@@ -283,6 +286,10 @@ export async function aoLook(
     const looked = word
       ? await wordLooked(p, all, { bytes, first: seed?.bytes ?? null, whole }, env, limit)
       : null;
+    const shifted =
+      word && view.bytes === null && read !== null && typeof read !== "string"
+        ? await pagesLooked(p, laidIn(read), env)
+        : [];
     const faces =
       read === null || typeof read === "string" ? [] : facesSaid(p, read.off, env);
     const body = docx ? bodyLinesOf(drawn.value.pages) : drawn.value.pages.map((g) => g.lines);
@@ -321,6 +328,7 @@ export async function aoLook(
       ...view.after,
       ...copyNamed(drawn.value.pages),
       ...by.also,
+      ...(shifted.length === 0 ? [] : [...marksSaid(p), ...readAgain(shifted)]),
       again,
     ];
     return {

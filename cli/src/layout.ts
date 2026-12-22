@@ -14,6 +14,10 @@ import { openTurn } from "@agentic-office/host/session";
 import { readHost, writeAtomic, type Paths } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
 
+/** The receipt's line naming the folder's files laid out anew, which the agent reads again. */
+export const readAgain = (paths: readonly string[]): string[] =>
+  paths.length === 0 ? [] : [`Read again before editing, laid out anew: ${paths.join(", ")}.`];
+
 export const isBody = (path: string): boolean => path === "body.md" || path.startsWith("body/");
 
 /** The folder's files as they are now, by path. */

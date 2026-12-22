@@ -49,7 +49,7 @@ import { heldIn } from "./held-files.ts";
 import { pagesKept } from "./kept-pages.ts";
 import { undosKept } from "./kept-undo.ts";
 import { laidPages } from "./laid-pages.ts";
-import { goneLine, laidOutAgain, lostLines, mergeEdits, textsNow, withFiles } from "./layout.ts";
+import { goneLine, laidOutAgain, lostLines, mergeEdits, readAgain, textsNow, withFiles } from "./layout.ts";
 import { noteLeft } from "./left.ts";
 import { leftUntrue, wordFound, wordUntrue } from "./left-untrue.ts";
 import { overEmptyLine } from "./first-line.ts";
@@ -156,10 +156,6 @@ function guideAgain(p: Paths, t: Turn): boolean {
   t.store.rewrite(new Map([["README.md", guide]]));
   return true;
 }
-
-/** The receipt's line naming the folder's files laid out anew, which the agent reads again. */
-const readAgain = (paths: readonly string[]): string[] =>
-  paths.length === 0 ? [] : [`Read again before editing, laid out anew: ${paths.join(", ")}.`];
 
 /** --fresh: the folder's laid-out files go, or the whole folder when it holds no ao state, so open lays it out anew. */
 export function cleared(p: Paths, host: HostRecord | null): void {

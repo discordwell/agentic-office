@@ -79,8 +79,8 @@ export function marksSaid(p: Paths): string[] {
   return [`⟨${first.words}⟩ is where a page ends as ${ends.by} lays the file out${also}.`];
 }
 
-/** An open waits this long for the pages. */
-const OPEN_MS = 5_000;
+/** An open waits this long for the pages: a converter slower than that has them shown by the first look or save. */
+const OPEN_MS = 2_000;
 
 /** The limit of the layout an open waits for. */
 export function openLimit(limit: Limit): Limit {
