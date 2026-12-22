@@ -307,7 +307,8 @@ async function everySlide(
   if (typeof by === "string") return { exit: 0, text: `ao look: ${by}` };
   const ports = aoPorts(env, null, limit, undefined, p);
   try {
-    const t = openDeckTurn(p, readHost(p) ?? newHost(), ports);
+    const opened = readHost(p);
+    const t = openDeckTurn(p, opened ?? newHost(), ports);
     const anchors = await slideAnchors(t);
     const count = anchors.length;
     // The turn writes nothing; closed first, no call waits behind a drawing the limit left behind.
@@ -316,7 +317,8 @@ async function everySlide(
     const numbers = Array.from({ length: count }, (_, i) => i + 1);
     const dir = out ?? `${p.file}.pages`;
     const hidden = hiddenSlides(p.file);
-    const host = readHost(p);
+    // Where no folder was open, the turn's own record holds the deck as it is now, not as it was.
+    const host = opened === null ? null : readHost(p);
     const seed = (host === null ? null : new DiskVersionDoor(p, host.file, null).seed()?.bytes) ?? copyBytes(p, env);
     const bytes = new Uint8Array(readFileSync(p.file));
     const emptied = seed === null ? [] : emptiedSlides(seed, bytes);

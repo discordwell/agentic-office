@@ -8,6 +8,7 @@ import { cannedSoffice, removeCanned } from "./testing/canned-soffice.ts";
 import { edit } from "./testing/deck-folder.ts";
 import { drawnPdf, words } from "./testing/drawn-pdf.ts";
 import { removeCopies, written } from "./testing/files.ts";
+import { keptCopy } from "./testing/kept-copy.ts";
 import { smallDeck, titleOf } from "./testing/small-deck.ts";
 
 afterEach(() => {
@@ -59,4 +60,17 @@ it("says nothing of a slide that stands as it did when the folder was opened", a
   const looked = await runAo(["look", file], env);
   expect(looked.text).toContain("Fares, one way");
   expect(notes(looked.text)).toEqual([]);
+});
+
+it("says nothing of a slide that stands as it did when the session's request came, where no folder was open", async () => {
+  const { env } = cannedSoffice([drawing("Fares, one way")]);
+  const [first, second] = [line("Early", 5, FIRST), line("Late", 5.1, SECOND)];
+  const now = (fares: string): Uint8Array =>
+    smallDeck("Ferry", [
+      { layout: "Title Only", pieces: [titleOf(TITLE), first, second] },
+      { layout: "Title Only", pieces: [titleOf(fares)] },
+    ]);
+  const file = written("Ferry.pptx", now("Fares, one way"));
+  expect(notes((await runAo(["look", file], env)).text)).toHaveLength(1);
+  expect(notes((await runAo(["look", file], { ...env, ...keptCopy(file, now("Fares")) })).text)).toEqual([]);
 });
