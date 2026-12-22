@@ -18,6 +18,7 @@ import type { Again } from "../../core/refs/one-formula.ts";
 import { cellThrough } from "../../core/refs/plan.ts";
 import type { HolderChange } from "../../core/refs/types.ts";
 import type { Region, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import { cellOf, grownNow } from "./grown.ts";
 import { noTotalFact } from "./no-total.ts";
 import type { BatchFacts } from "./phases.ts";
 
@@ -113,19 +114,6 @@ export function isFillRow(after: WorkbookModel, at: CellAt): boolean {
     const p = r.columns.find((x) => x.col === at.col);
     return p !== undefined && p.role === "formula" && p.group !== null;
   });
-}
-
-function cellOf(model: WorkbookModel, text: string): CellAt | null {
-  const bang = text.lastIndexOf("!");
-  const name = (bang < 0 ? "" : text.slice(0, bang))
-    .replace(/^'(.*)'$/u, "$1")
-    .replaceAll("''", "'");
-  const s = model.sheets.find((x) => x.name === name);
-  const m = /^\$?([A-Z]+)\$?(\d+)$/u.exec(text.slice(bang + 1));
-  if (s === undefined || m === null) return null;
-  let col = 0;
-  for (const ch of m[1] ?? "") col = col * 26 + ch.charCodeAt(0) - 64;
-  return { sheet: s.key, row: Number(m[2]), col };
 }
 
 /**
@@ -383,6 +371,7 @@ export function structureOf(
     what: placed ?? whatOf(before, after, c) ?? s.what,
     moved: total === null ? went : `${went}. The total row is ${total}`,
     rewrites: rewritesOf(before, after, facts.rewrites.get(s.op) ?? s.rewrites, c),
+    widened: grownNow(after, s.widened, facts.changes.slice(facts.changes.indexOf(c) + 1)),
     removed: withNoteText(before, s.removed),
     facts: [...classes, ...between, ...againFacts(after, facts.again.filter((a) => a.op === s.op)), ...(lone === null ? [] : [lone])],
   };

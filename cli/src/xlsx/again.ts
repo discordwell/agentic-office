@@ -2,7 +2,7 @@
 // the cells and notes of the new lines, written where the inserts made them, and the looks and rules over the lines they
 // add, as one more core batch (whole.ts).
 import type { RefusalReason } from "@agentic-office/contracts";
-import { translateFormula } from "@agentic-office/service/core/formula";
+import { shownFormula, translateFormula } from "@agentic-office/service/core/formula";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import {
   CELLS,
@@ -20,7 +20,7 @@ import {
   type NewCell,
   type SheetEdit,
 } from "@agentic-office/service/ao/xlsx";
-import { columnLetters, formatA1, parseA1, type Area, type FileId, type SheetKey } from "@agentic-office/types";
+import { columnLetters, formatA1, parseA1, type Area, type FileId, type SheetKey, type ValueInput } from "@agentic-office/types";
 import { afterRenames } from "./after-renames.ts";
 import type { SheetTurn } from "./engine.ts";
 import { ALWAYS, ruleCalls, type Sent } from "./send.ts";
@@ -58,13 +58,34 @@ function inDeleted(e: New): RefusalReason {
   };
 }
 
+/**
+ * What a cell holds in `book`, the workbook as the save's writes so far left it: its formula or its value. A new line's
+ * cell holds only what its insert put there: a new row's column fill, a new column's formula or header.
+ */
+function heldAt(book: WorkbookModel | null, sheet: string, at: string): ValueInput | undefined {
+  const p = parseA1(at);
+  const s = book?.sheets.find((x) => x.name === sheet);
+  const c = p.ok ? s?.cells.get(p.range.top, p.range.left) : undefined;
+  if (c === undefined) return undefined;
+  if (c.formula !== null) return `=${shownFormula(c.formula.stored)}`;
+  switch (c.input.kind) {
+    case "number":
+      return c.input.n;
+    case "text":
+      return c.input.s;
+    case "bool":
+      return c.input.b;
+    default:
+      return undefined;
+  }
+}
+
 const typesFormula = (e: New): e is NewCell =>
   e.kind === "set" && typeof e.value === "string" && e.value.startsWith("=");
 
 /**
- * What the save's writes so far left in each cell, its formula or else the value it shows, by sheet and address as the
- * inserts leave them. A new line's cell holds only what its insert put there: a new row's column fill, a new column's
- * formula or header; a total an insert grew over its rows holds the formula it grew to.
+ * What the save's writes so far left in each cell they wrote, its formula or else the value it shows, by sheet and
+ * address as the inserts leave them; a total an insert grew over its rows holds the formula it grew to.
  */
 function filledBy(sent: Sent): Map<string, string> {
   const out = new Map<string, string>();
@@ -106,10 +127,10 @@ function filledDown(formula: string, from: string, to: string): string {
 function newItem(
   model: WorkbookModel,
   e: New,
-  [at, filled]: readonly [string, string | undefined],
+  [at, filled]: readonly [string, ValueInput | undefined],
   moves: readonly SheetEdit[],
-): { item: Item; said: readonly string[] } | RefusalReason {
-  if (e.kind === "note") return { item: item(e, "notes", { at, text: e.text }), said: [] };
+): { item: Item; value: ValueInput; said: readonly string[] } | RefusalReason {
+  if (e.kind === "note") return { item: item(e, "notes", { at, text: e.text }), value: e.text, said: [] };
   const first = topOf(e, moves);
   const from = first ?? { e, at };
   const f = e.left !== true && typesFormula(from.e) ? newLineFormula(model, moves, from.e, from.at) : null;
@@ -127,7 +148,7 @@ function newItem(
     ...(expect === undefined ? {} : { expect }),
     ...(e.departure ? { departure: true } : {}),
   };
-  return { item: item(e, "cells", wire), said: at === from.at ? (f?.said ?? []) : [] };
+  return { item: item(e, "cells", wire), value, said: at === from.at ? (f?.said ?? []) : [] };
 }
 
 /**
@@ -138,11 +159,13 @@ function newLines(
   model: WorkbookModel,
   edits: readonly SheetEdit[],
   sent: Sent,
-): Pick<Sent, "refused" | "said"> & { calls: Call[] } {
+  book: WorkbookModel | null,
+): Pick<Sent, "refused" | "said"> & { calls: Call[]; held: SheetEdit[] } {
   const applied = sent.applied.flatMap((a) => a.edits);
   const moves = applied.filter((x) => x.kind === "insert" || x.kind === "delete");
   const refused: Sent["refused"][number][] = [];
   const said: string[] = [];
+  const held: SheetEdit[] = [];
   const filled = filledBy(sent);
   const cells = new Map<string, Item[]>();
   const notes = new Map<string, Item[]>();
@@ -165,12 +188,17 @@ function newLines(
       continue;
     }
     const into = e.kind === "note" ? notes : cells;
-    const holds = filled.get(`${e.sheet.toLowerCase()}!${at}`);
+    const holds = left ? filled.get(`${e.sheet.toLowerCase()}!${at}`) : heldAt(book, e.sheet, at);
     // The insert grew the total over its rows, as its line has it.
     if (left && holds === e.value) continue;
     const made = newItem(model, e, [at, holds], moves);
     if ("code" in made) {
       refused.push({ edit: e, reason: made });
+      continue;
+    }
+    // The insert put there what the cell's line types, as a row that takes its column's formula does.
+    if (e.kind === "set" && e.under?.ranged !== true && made.value === holds) {
+      held.push(e);
       continue;
     }
     into.set(e.sheet, [...(into.get(e.sheet) ?? []), made.item]);
@@ -180,7 +208,7 @@ function newLines(
     ...[...cells].flatMap(([sheet, items]) => chunks("sheet.set", sheet, items, CELLS)),
     ...[...notes].flatMap(([sheet, items]) => chunks("sheet.format", sheet, items, CELLS, 100)),
   ];
-  return { calls, refused, said };
+  return { calls, refused, said, held };
 }
 
 /**
@@ -237,12 +265,13 @@ export async function sendAgain(
     model,
     sent.applied.flatMap((a) => a.edits),
   );
-  const fresh = newLines(model, edits, sent);
+  const fresh = newLines(model, edits, sent, await t.s.bookNow(file));
   const late = await lateOnes(model, edits, sent, (sheet) => t.s.sheetNow(file, sheet));
   const calls = [...again.calls, ...fresh.calls, ...late.calls];
   const draft = sent.applied.at(-1)?.result.draft.after;
   const was = {
     ...sent,
+    applied: sent.applied.map((a, k) => (k === sent.applied.length - 1 ? { ...a, edits: [...a.edits, ...fresh.held] } : a)),
     refused: [...sent.refused, ...fresh.refused, ...late.refused],
     same: [...sent.same, ...late.same],
   };
@@ -250,7 +279,7 @@ export async function sendAgain(
   const more = await sendWhole(t, file, draft, calls, ALWAYS);
   return given({
     applied: [
-      ...sent.applied,
+      ...was.applied,
       ...more.sent.applied.map((a) => ({ edits: a.edits.filter(goesLate), result: a.result })),
     ],
     refused: [...was.refused, ...more.sent.refused],
