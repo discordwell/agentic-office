@@ -85,6 +85,10 @@ export function masterText(f: MasterFacts, size: SlideSize | null): string {
 export const newPicture = (b: InchBox, file = "logo.png"): string =>
   `picture · ${boxSaid(b)}: ${file}`;
 
+/** The example of a new picture's line that a laid-out master.md gives; one at the top left where the text has none. */
+export const exampleIn = (text: string): string =>
+  /`(picture · x [^`]+)`/u.exec(text)?.[1] ?? newPicture({ x: 1, y: 0.2, w: 1.2, h: 0.5 });
+
 /** One master's lines, or those of every master above the first `##`. */
 export interface MasterSection {
   /** Null above the first `##`. */

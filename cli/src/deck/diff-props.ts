@@ -14,6 +14,7 @@ import {
 } from "@agentic-office/service/ao/deck";
 import type { DeckNumbers } from "@agentic-office/types";
 import { change, q, sameInch, type Change, type Problem } from "./change.ts";
+import { pictureTyped } from "./picture-elsewhere.ts";
 
 /** A line of deck.md a save reads: the slide size, the three properties, the footer and the slide numbers. */
 const PROP_LINE = /^(title|author|language|slide size|footer|slide numbers):/u;
@@ -24,13 +25,24 @@ export const ALL_WORDS: RegExp = /,\s*all words$/iu;
 /** The line of deck.md that heads its list of slides. */
 const SLIDE_LIST = /^The slides in order\b/u;
 
-/** deck.md's lines other than its properties, which a save does not read: each changed one named. */
-export function readOnlyLines(base: string, now: string | undefined, problems: Problem[]): void {
+/**
+ * deck.md's lines other than its properties, which a save does not read: a changed one named, and a picture typed there
+ * with its lines in master.md (`master`, as the folder laid it out).
+ */
+export function readOnlyLines(
+  base: string,
+  now: string | undefined,
+  master: string,
+  problems: Problem[],
+): void {
   if (now === undefined) return;
   const other = (t: string): string[] => t.split("\n").filter((l) => !PROP_LINE.test(l));
   const had = new Set(other(base));
   const lines = now.split("\n");
-  const line = lines.findIndex((l) => !PROP_LINE.test(l) && !had.has(l));
+  const changed = (l: string): boolean => !PROP_LINE.test(l) && !had.has(l);
+  const picture = pictureTyped(lines, changed, master);
+  if (picture !== null) problems.push({ at: { file: "deck.md", line: picture.line }, why: picture.why });
+  const line = lines.findIndex((l, i) => changed(l) && !(picture?.lines.includes(i + 1) ?? false));
   if (line < 0) return;
   const list = lines.findIndex((l) => SLIDE_LIST.test(l));
   problems.push({

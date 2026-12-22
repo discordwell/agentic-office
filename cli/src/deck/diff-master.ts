@@ -5,7 +5,7 @@ import { plainOf, type InchBox, type Known, type PieceNode } from "@agentic-offi
 import { blockLines } from "./blocks.ts";
 import { centredSaid } from "./centred.ts";
 import { change, q, sameBox, sameInch, type At, type Change, type Problem } from "./change.ts";
-import { MASTER_MD, masterDoc, type MasterDoc, type MasterSection } from "./master-text.ts";
+import { exampleIn, MASTER_MD, masterDoc, type MasterDoc, type MasterSection } from "./master-text.ts";
 import { boxSaid } from "./say-inches.ts";
 
 /** The deck's masters as the base knows them. */
@@ -32,10 +32,6 @@ export const isMasterRemove = (c: Change): boolean =>
 
 const sent = (b: InchBox): Record<string, number> => ({ x: b.x, y: b.y, w: b.w, h: b.h });
 
-/** A new picture's form, at the place master.md's own example gives. */
-const formOf = (base: string): string =>
-  /`(picture · x [^`]+)`/u.exec(base)?.[1] ?? "picture · x 1.00 y 0.20 w 1.20 h 0.50: logo.png";
-
 interface Ctx {
   readonly masters: MastersBase;
   /** master.md as the folder laid it out. */
@@ -51,16 +47,16 @@ function added(c: Ctx, s: MasterSection, p: PieceNode): Change[] {
   };
   if (p.anchor !== null)
     return no(
-      `{${p.anchor}} is no piece of a master: a picture goes on a master from its file beside the deck, as \`${formOf(c.base)}\``,
+      `{${p.anchor}} is no piece of a master: a picture goes on a master from its file beside the deck, as \`${exampleIn(c.base)}\``,
     );
   if (p.kind !== "picture")
     return no(
-      `a save puts pictures on a master, no other piece: \`${formOf(c.base)}\`; words for every slide are deck.md's \`footer:\` line, a piece for one slide goes in its file in slides/`,
+      `a save puts pictures on a master, no other piece: \`${exampleIn(c.base)}\`; words for every slide are deck.md's \`footer:\` line, a piece for one slide goes in its file in slides/`,
     );
   const image = (p.text ?? "").trim();
   if (p.box === null || image === "")
     return no(
-      `a new picture gives its box and the image file beside the deck: \`${formOf(c.base)}\`, then \`alt:\` under it`,
+      `a new picture gives its box and the image file beside the deck: \`${exampleIn(c.base)}\`, then \`alt:\` under it`,
     );
   const op = {
     image,
@@ -153,7 +149,7 @@ function readOnly(c: Ctx, was: MasterDoc, now: MasterDoc): void {
   if (line === undefined) return;
   c.problems.push({
     at: { file: MASTER_MD, line: line.line },
-    why: `this line is ao's own, or no form master.md takes, and is back as ao writes it: a new picture is a line \`${formOf(c.base)}\``,
+    why: `this line is ao's own, or no form master.md takes, and is back as ao writes it: a new picture is a line \`${exampleIn(c.base)}\``,
   });
 }
 
@@ -189,7 +185,7 @@ export function masterChanges(
       else
         problems.push({
           at: { file: MASTER_MD, line: p.line, lines: blockLines([p]) },
-          why: `{${p.anchor ?? ""}} stays on ${old.label === null ? "every master" : `the master ${q(old.label)}`}: a line moved to another part of master.md moves no piece; write a new picture's line there, \`${formOf(base)}\`, and delete this one`,
+          why: `{${p.anchor ?? ""}} stays on ${old.label === null ? "every master" : `the master ${q(old.label)}`}: a line moved to another part of master.md moves no piece; write a new picture's line there, \`${exampleIn(base)}\`, and delete this one`,
         });
       if (p.anchor !== null) here.add(p.anchor);
     }

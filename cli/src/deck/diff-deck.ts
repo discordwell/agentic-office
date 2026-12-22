@@ -200,13 +200,14 @@ export function folderDiff(
   const held = kindsHeld([...baseDocs].map(([file, d]) => [file, d.doc] as const));
   const deckMd = base.files["deck.md"] ?? "";
   const usual = USUAL.exec(deckMd)?.[1];
+  const masterMd = base.files[MASTER_MD] ?? "";
   const changes: Change[] = [
     ...propChanges(deckMd, files.get("deck.md"), problems),
     ...sizeChange(deckMd, files.get("deck.md"), problems),
-    ...themeChanges(base.files["theme.md"] ?? "", files.get("theme.md"), problems),
-    ...masterChanges(base.masters, base.files[MASTER_MD] ?? "", files.get(MASTER_MD), known.size, problems),
+    ...themeChanges(base.files["theme.md"] ?? "", files.get("theme.md"), masterMd, problems),
+    ...masterChanges(base.masters, masterMd, files.get(MASTER_MD), known.size, problems),
   ];
-  readOnlyLines(base.files["deck.md"] ?? "", files.get("deck.md"), problems);
+  readOnlyLines(deckMd, files.get("deck.md"), masterMd, problems);
   const footer = footerSet(deckMd, files.get("deck.md"));
   const footerNow = footerWords(deckMd, files.get("deck.md"));
   const foot = footSet(deckMd, files.get("deck.md"));
