@@ -164,9 +164,16 @@ export interface Finding {
   readonly rank: 1 | 2 | 3;
 }
 
+/**
+ * Kinds of ../stale a check of the file alone leaves out: an old name, day or amount that still stands, a product that
+ * no longer works out, a stamp or a record of versions behind the change. Whether one is wrong is in what was asked for,
+ * which no file says: a baseline keeps its old date, a contract its "Borrower".
+ */
+const ASKED = /^(?:standing|made|behind) /u;
+
 /** Things a change left untrue elsewhere, as findings; each under the key a save gives it, so it is said once. */
 export const untrueFindings = (all: readonly (Omit<Finding, "rank"> & { readonly rank: number })[]): Finding[] =>
-  all.map((u) => ({ key: `untrue ${u.key}`, at: u.at, seen: u.seen, fix: u.fix, rank: u.rank <= 1 ? 1 : u.rank === 2 ? 2 : 3 }));
+  all.filter((u) => !ASKED.test(u.key)).map((u) => ({ key: `untrue ${u.key}`, at: u.at, seen: u.seen, fix: u.fix, rank: u.rank <= 1 ? 1 : u.rank === 2 ? 2 : 3 }));
 
 /** How like two things' words are for one to be the other changed. */
 const LIKE = 0.5;

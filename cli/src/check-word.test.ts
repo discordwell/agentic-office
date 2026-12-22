@@ -143,4 +143,9 @@ describe("ao check on a Word file against the file as it was", () => {
     expect(await ao("check", now)).toEqual({ exit: 0, text: "Lettings.docx: nothing to mend found." });
     expect(await ao("check", now, "--against", `${old}x`)).toEqual({ exit: 2, text: `ao: no file ${old}x` });
   });
+
+  it("does not ask for a new date of review, nor for an old name that a contract keeps", async () => {
+    const text = (rent: string, who: string): string => [`The tenant pays ${rent} a year for the plot.`, `${who} signs for the tenant.`, "Ada Winterbourne kept the plot until 2019.", "Last reviewed: March 2021"].map((t) => para(t)).join("");
+    expect(await findings(wordFile("Lettings.docx", text("310", "Joan Sallow")), wordFile("Lettings.docx", text("240", "Ada Winterbourne")))).toEqual([]);
+  });
 });

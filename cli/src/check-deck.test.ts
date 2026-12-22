@@ -52,6 +52,13 @@ describe("ao check on a deck against the deck as it was", () => {
     expect(await findings(smallDeck("Hives", [slide("Honey for sale", [HONEY, over])]), deck(over))).toEqual([]);
   });
 
+  it("names like faults in one line, with the slides the others are on", async () => {
+    const deck = (y: number): Uint8Array => smallDeck("Hives", ["Honey", "Wax", "Frames"].map((title) => slide(title, [HONEY, boxOf("Price", y, `${title} by the pound`)])));
+    expect(await findings(deck(2.1), deck(4))).toEqual([
+      expect.stringMatching(/^- slide 1, text box "Honey by the pound": it runs over .* 2 more like it: slide 2, slide 3\.$/u),
+    ]);
+  });
+
   it("names an arrow left with nothing at its end", async () => {
     const chart = (...pieces: GPiece[]): Uint8Array => smallDeck("Hives", [slide("From comb to jar", pieces)]);
     const old = chart(step("Cut", 1, 3), step("Spin", 5, 3), joined("Cut", "Spin", [2.6, 3.4, 2.4, 0]));

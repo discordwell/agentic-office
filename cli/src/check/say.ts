@@ -28,12 +28,27 @@ export function outsideFolder(f: StillFault): Finding {
 
 /** Findings said one by one; past this many the rest are counted. */
 const SAID = 12;
+/** Places a line of like findings names. */
+const PLACES = 6;
 
+/** What makes findings alike: what is seen and what to do, whatever the words and sizes. */
+const alike = (f: Finding): string => `${f.rank} ${f.seen} ${f.fix}`.replace(/"[^"]*"/gu, "").replace(/[\d.]+/gu, "");
+/** Where a finding stands, less the piece it is on: `slide 3`. */
+const placeOf = (f: Finding): string => /^(?:slide|page) \d+/u.exec(f.at)?.[0] ?? f.at;
+
+/** One line for findings that are alike: the first in full, and where the others stand. */
+function lineOf(fs: readonly Finding[]): string {
+  const [f, ...rest] = fs;
+  if (f === undefined) return "";
+  const line = `- ${f.at}: ${f.seen}. ${f.fix}.`;
+  const places = [...new Set(rest.map(placeOf))];
+  const more = places.length - PLACES;
+  return rest.length === 0 ? line : `${line} ${rest.length} more like it: ${places.slice(0, PLACES).join(", ")}${more > 0 ? ` and ${more} more` : ""}.`;
+}
+
+/** A line a finding, the worst first, those alike in one. */
 export function findingLines(all: readonly Finding[]): string[] {
-  const sorted = all.toSorted((a, b) => a.rank - b.rank);
-  const more = sorted.length - SAID;
-  return [
-    ...sorted.slice(0, SAID).map((f) => `- ${f.at}: ${f.seen}. ${f.fix}.`),
-    ...(more > 0 ? [`- and ${more} more, less in the way`] : []),
-  ];
+  const lines = [...Map.groupBy(all.toSorted((a, b) => a.rank - b.rank), alike).values()].map(lineOf);
+  const more = lines.length - SAID;
+  return [...lines.slice(0, SAID), ...(more > 0 ? [`- and ${more} more, less in the way`] : [])];
 }
