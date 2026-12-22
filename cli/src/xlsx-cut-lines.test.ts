@@ -120,16 +120,17 @@ describe("a save whose time ran out", () => {
     expect(things(file)).toEqual([...PEGS, "total"]);
   });
 
-  it("quotes a cell's line of a sheet the save renamed, to write again in its new file", async () => {
+  it("keeps a cell's line of a sheet the save renamed in the sheet's new file, for a save again", async () => {
     const { file, text, set, add } = await opened(["Quoin"]);
     set("book.md", text("book.md").replace(/^1\. Strata/mu, "1. Dapple"));
     add("sheets/Strata.md", "A11: total\n");
     const cut = await runAo(["save", file], ENV, OUT);
     expect(cut.exit).toBe(1);
     expect(about(cut.text, "sheets/Strata.md line 12")).toMatch(
-      /: A11: total: .*write it again in its sheet's new file/u,
+      /: A11: total: .*the line stays in the folder, in sheets\/Dapple\.md, and a save again writes it/u,
     );
-    expect(text("sheets/Dapple.md")).not.toContain("A11: total");
+    expect(text("sheets/Dapple.md").split("\n")).toContain("A11: total");
+    expect((await runAo(["save", file], ENV)).text).toMatch(/^Saved Cask\.xlsx: 1 change written\./mu);
   });
 
   it("quotes a line numbered as the insert would leave its row, to write again as the folder numbers it", async () => {
