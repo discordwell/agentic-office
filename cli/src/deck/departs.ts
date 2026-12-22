@@ -38,16 +38,15 @@ import { asAtOpen, hairOver, hairRoom, lettersInside, ontoNothing, overNow, past
 import { filledOf } from "./bands.ts";
 import { coloursSuited } from "./colour-suits.ts";
 import { heldToAdded, statedFor } from "./deck-way.ts";
-import { colorFacts, groundsOf, nameOf, type BehindCtx, type WordsOn } from "./behind.ts";
+import { nameOf, type BehindCtx, type WordsOn } from "./behind.ts";
 import { drawnFacts, inkSeen, slideFit, type DrawnDeck } from "./drawn.ts";
-import { faintCells } from "./faint-cells.ts";
-import { faintMarks } from "./faint-marks.ts";
-import { faintOn, type Faint } from "./faint.ts";
+import { type Faint } from "./faint.ts";
 import { brokenIn } from "./broken-words.ts";
 import { groundSaid } from "./ground.ts";
 import { loneOf, type Before } from "./lone-words.ts";
 import type { LaidWith } from "./folder.ts";
 import { groundsShown } from "./grounds-shown.ts";
+import { inkedOn } from "./inked.ts";
 import { facesLine } from "./own-faces.ts";
 import { inksOf, pixelsIn } from "./image-parts.ts";
 import { langsOf, languagesLine } from "./languages.ts";
@@ -286,18 +285,12 @@ export function withDepartures(
   );
   const behind: BehindCtx = { deck: deck.model, doc: opened.doc, xml, pixels };
   const views = new Map(pairs.map(([v, m]) => [m, v] as const));
-  const inked = fits.map((sf, i) => {
+  const inked = fits.flatMap((sf, i) => {
     const theme = colorsOf(deck.model, i);
-    if (sf === null || theme === null) return { colors: [], faint: [] };
-    const grounds = groundsOf(behind, sf, theme);
-    const at = [deck.model, x.slides[i]?.number ?? i + 1, sf, theme] as const;
-    const viewOf = (m: PieceModel): PieceView | undefined => views.get(m);
-    return {
-      colors: [...colorFacts(behind, sf, theme, grounds)],
-      faint: [...faintOn(...at, grounds, viewOf), ...faintMarks(...at, grounds, viewOf), ...faintCells(behind, at[1], sf, theme, viewOf)],
-    };
+    const number = x.slides[i]?.number ?? i + 1;
+    return sf === null || theme === null ? [] : [inkedOn(behind, number, sf, theme, (m) => views.get(m))];
   });
-  const colors = new Map(inked.flatMap((s) => s.colors));
+  const colors = new Map(inked.flatMap((s) => [...s.colors]));
   const faint = inked.flatMap((s) => s.faint);
   const most = usualOf(colors);
   const usual = most?.colours.fact ?? null;

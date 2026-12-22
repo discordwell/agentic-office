@@ -28,6 +28,8 @@ export interface ChartLookOp {
   readonly dress?: ChartDress;
   /** Each named series' values written at its points, or taken off. */
   readonly labels?: readonly NamedLabels[];
+  /** The colour of its words but those inside its bars and slices, a theme colour by its name or six hex digits. */
+  readonly ink?: string;
 }
 
 /** A table's first row marked as the header row a screen reader announces with each cell, or unmarked. */

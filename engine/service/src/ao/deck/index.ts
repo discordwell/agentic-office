@@ -9,7 +9,7 @@ export { isLines, linesAsked, linesFact, linesText, type LinesAsked } from "./ce
 export { asksWords, placesAsked, type SeriesAsks } from "../chart-series-asks.ts";
 export { CHART_FORMS, endsOf, GRIDLINES, isGridlines, labelsAsked, settingWhy } from "../chart-settings.ts";
 export { folderLists } from "./chart-lists.ts";
-export { chartLookOf, type ChartLook } from "./chart-look.ts";
+export { chartLookOf, chartWords, type ChartLook, type ChartWords } from "./chart-look.ts";
 export { chartTable } from "../../core/pieces/chart.ts";
 export { chartRows, isLong, rowsFile, rowsOf, rowsRead, type ChartRows, type ChartTable } from "./chart-rows.ts";
 export { chartNumber, EMPTY_POINT, noNumberWhy } from "./chart-number.ts";

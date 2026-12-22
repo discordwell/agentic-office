@@ -79,4 +79,5 @@ export const ChartLookSchema: Schema<ChartLook> = z.strictObject({
   tickLabels: opt(z.enum(CHART_TICK_LABELS)),
   dress: opt(ChartDressSchema),
   labels: opt(z.array(NamedLabelsSchema)),
+  ink: opt(z.string()),
 });

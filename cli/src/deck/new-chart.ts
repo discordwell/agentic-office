@@ -11,7 +11,7 @@ import { isPercent, numbersOf, percentCode } from "./chart-points.ts";
 import { chartParas } from "./chart-strays.ts";
 import { asksAxes, titleWordsOf } from "./diff-chart-dress.ts";
 import { chartKindOf, chartLookChanges } from "./diff-chart-look.ts";
-import { isMeasured } from "./facts.ts";
+import { CHART_INK, isMeasured, kindOf } from "./facts.ts";
 import { nameToken, pieceKey, pieceToken, type NewPieceAt } from "./new-piece.ts";
 import { clausesOf, strayWords } from "./stray.ts";
 import { TEXT_SIZE } from "./text-size.ts";
@@ -45,6 +45,7 @@ function chartStray(p: ChartLine): string | null {
     (x) => !isMeasured(x) && ![...KINDS, ...STACKS].includes(x),
   );
   if (other === undefined) return null;
+  if (kindOf(other) === "words") return `${q(other)} is no fact of a new chart's own line: ${CHART_INK}`;
   const pt = TEXT_SIZE.exec(other)?.[1];
   const goes =
     pt === undefined
@@ -140,6 +141,7 @@ export function chartLook(at: NewPieceAt, label: string, chart: ChartNode, probl
     labelled: null,
     firstAt: null,
     tickLabels: null,
+    ink: null,
     legend: null,
   };
   const ctx = {

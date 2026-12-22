@@ -8,6 +8,7 @@ import type { XmlTokens } from "../xml/tokenize.ts";
 import { kid } from "../sml/xml.ts";
 import { drawingMl } from "./colours.ts";
 import { A, CHART } from "./read.ts";
+import { inkXml } from "./text-sizes.ts";
 
 /** Office's words for a legend's place, by the value the file holds. */
 export const LEGEND_WORDS: Readonly<Record<ChartLegendAt, string>> = {
@@ -20,22 +21,29 @@ export const LEGEND_WORDS: Readonly<Record<ChartLegendAt, string>> = {
 /** A c:legendPos in those words; one the schema does not name as it stands. */
 export const legendWords = (pos: string): string => Object.entries(LEGEND_WORDS).find(([p]) => p === pos)?.[1] ?? pos;
 
-/** A new legend's text at `sz` hundredths of a point, in the chart's own colour and face. */
-function textXml(t: XmlTokens, c: string, sz: number | null): string {
-  if (sz === null) return "";
-  const { a, ns } = drawingMl(t, c);
-  return `<${c}txPr${ns}><${a}bodyPr/><${a}lstStyle/><${a}p><${a}pPr><${a}defRPr sz="${sz}"/></${a}pPr><${a}endParaRPr lang="en-US"/></${a}p></${c}txPr>`;
+/** How a new legend's text is written where the chart's own is not it: hundredths of a point, and a colour (text-sizes.ts). */
+interface LegendText {
+  readonly sz?: number | undefined;
+  readonly ink?: string;
 }
 
-/** The splices that put the chart's legend at `at`, a new one's text at `sz`, or take it off for null. */
-export function legendSplices(t: XmlTokens, at: ChartLegendAt | null, sz: number | null = null): XmlSplice[] {
+function textXml(t: XmlTokens, c: string, { sz, ink = "" }: LegendText): string {
+  if (sz === undefined && ink === "") return "";
+  const { a, ns } = drawingMl(t, c);
+  const size = sz === undefined ? "" : ` sz="${sz}"`;
+  const props = ink === "" ? `<${a}defRPr${size}/>` : `<${a}defRPr${size}>${inkXml(a, ink)}</${a}defRPr>`;
+  return `<${c}txPr${ns}><${a}bodyPr/><${a}lstStyle/><${a}p><${a}pPr>${props}</${a}pPr><${a}endParaRPr lang="en-US"/></${a}p></${c}txPr>`;
+}
+
+/** The splices that put the chart's legend at `at`, a new one's text as `as` says, or take it off for null. */
+export function legendSplices(t: XmlTokens, at: ChartLegendAt | null, as: LegendText = {}): XmlSplice[] {
   const chart = kid(t, t.root, "chart", CHART);
   if (chart === undefined) return [];
   const c = tagName(t, chart).replace(/[^:]*$/u, "");
   const old = kid(t, chart, "legend", CHART);
   if (at === null) return old === undefined ? [] : [{ ...elementRange(t, old), text: "" }];
   const pos = `<${c}legendPos val="${at}"/>`;
-  const whole = `<${c}legend>${pos}<${c}overlay val="0"/>${textXml(t, c, sz)}</${c}legend>`;
+  const whole = `<${c}legend>${pos}<${c}overlay val="0"/>${textXml(t, c, as)}</${c}legend>`;
   if (old === undefined) {
     const area = kid(t, chart, "plotArea", CHART);
     const from = area === undefined ? (t.start[chart + 1] ?? 0) : elementRange(t, area).to;

@@ -1,5 +1,6 @@
-// chart_look: a chart's text sizes, its series' colours, its value axis's ends, its stacking, its legend's place
-// and where its categories' names stand, its titles, its gridlines and the values at its series' points (core/charts/dress.ts),
+// chart_look: a chart's text sizes and the colour of its words, its series' colours, its value axis's ends, its stacking, its
+// legend's place and where its categories' names stand, its titles, its gridlines and the values at its series' points
+// (core/charts/dress.ts), what it puts on in the one colour the chart's words have, where they have one (core/charts/text-ink.ts),
 // written in the chart's own part as PowerPoint writes them: a size on each element of its part (core/charts/text-sizes.ts), a series'
 // colour as its own fill, a line's in its a:ln, a theme colour as a scheme colour so it follows the theme, an end as
 // c:min or c:max in the axis's c:scaling, a stack as its plot's c:grouping (core/charts/stack.ts). A part the chart does
@@ -12,15 +13,20 @@ import {
   chartTextSizes,
   dressed,
   endsSplices,
+  groundTexts,
+  inInk,
+  inked,
   inkSplices,
   legendSplices,
+  oneInk,
   paintOf,
   perPoint,
   placesOf,
   placeSeries,
   secondValueAxis,
+  sizeSet,
   stackSplices,
-  textSizeSplices,
+  textSplices,
   tickLabelsAt,
   tickLabelSplice,
   type ChartRead,
@@ -73,7 +79,7 @@ function sizeSplices(
         `one of: ${have.map((h) => h.part).join(", ")}`,
       );
     const sz = Math.round(pt * 100);
-    if (sz !== at.sz) out.push(...textSizeSplices(t, at, sz));
+    if (sz !== at.sz) out.push(...at.els.flatMap((el) => textSplices(t, el, sizeSet(sz))));
   }
   return out;
 }
@@ -184,7 +190,8 @@ function legendOf(t: XmlTokens, read: ChartRead, op: LookOp): XmlSplice[] {
   if (op.legend === read.legend) return [];
   const sizeOf = (part: string): number | undefined => op.sizes.findLast((s) => s.part === part)?.pt;
   const pt = sizeOf("legend") ?? sizeOf("all");
-  return legendSplices(t, op.legend, pt === undefined ? null : Math.round(pt * 100));
+  const ink = oneInk(groundTexts(t, read, chartTextSizes(t, read)));
+  return legendSplices(t, op.legend, { sz: pt === undefined ? undefined : Math.round(pt * 100), ink });
 }
 
 /** The names of its categories where the op puts them; nothing where they stand so now. */
@@ -232,7 +239,8 @@ export function planChartLook(
   if (places !== null && "code" in places) return places;
   const dress = dressOf(t, chart.read, op, index);
   if (dress !== null && "code" in dress) return dress;
-  if (all.length === 0 && places === null && dress === null)
+  const { ink } = op;
+  if (all.length === 0 && places === null && dress === null && ink === undefined)
     return { code: "no_change", index, why: "already_formatted" };
   const clash = chartClash(w, chart.part, "look", index, op.anchor);
   if (clash !== null) return clash;
@@ -240,8 +248,9 @@ export function planChartLook(
   if (places !== null) w.plan.reshape(chart.part, (xml) => placeSeries(xml, places));
   if (dress !== null) {
     const paint = paintOf(true, "a:", darkLook(w, u.slide) ?? undefined);
-    w.plan.reshape(chart.part, (xml) => dressed(xml, dress, { paint, themed: true }));
+    w.plan.reshape(chart.part, (xml) => inInk(xml, (x) => dressed(x, dress, { paint, themed: true })));
   }
+  if (ink !== undefined) w.plan.reshape(chart.part, (xml) => inked(xml, ink));
   w.declare({ op: id, anchor: u.anchor, kind: u.kind, text: null, box: null });
   return null;
 }

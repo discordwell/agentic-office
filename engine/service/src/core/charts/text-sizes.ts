@@ -1,9 +1,9 @@
-// A chart's text sizes, read and written as PowerPoint sets them in the chart's own part: a text's own size in its
-// c:txPr, or in a rich text's runs and paragraphs, else the chart's c:txPr, else the default. A size written goes
+// A chart's text sizes, read, and any property of its texts written, as PowerPoint sets them in the chart's own part: a text's own size in its
+// c:txPr, or in a rich text's runs and paragraphs, else the chart's c:txPr, else the default. One written goes
 // on each element of the part: a title's runs and paragraphs, an axis's, the legend's or the data labels' c:txPr (a
 // new one where it has none), and a legend entry's or a data label's own text.
 import type { ChartTextPart } from "@agentic-office/types";
-import { RPR_ATTRS, PPR_KIDS, readEl, withAttr, withKid, writeEl } from "../deck-write/el.ts";
+import { FILLS, newEl, PPR_KIDS, readEl, RPR_ATTRS, RPR_KIDS, withAttr, withKid, writeEl, type El } from "../deck-write/el.ts";
 import { attr, bool, int, kid, kids } from "../sml/xml.ts";
 import { childElements, elementRange, localName, tagName } from "../xml/access.ts";
 import type { XmlSplice } from "../xml/patch.ts";
@@ -145,37 +145,53 @@ const pfxOf = (t: XmlTokens, el: number): string => {
 };
 
 
+/** What a writer sets on a text's run properties, an a:rPr, a:defRPr or a:endParaRPr with DrawingML's prefix `a`. */
+export type TextSet = (props: El, a: string) => El;
+
+/** The size, in hundredths of a point. */
+export const sizeSet =
+  (sz: number): TextSet =>
+  (el) =>
+    withAttr(el, "sz", String(sz), RPR_ATTRS);
+
+/** The fill of a text in a colour, a theme colour's name or six hex digits. */
+export const inkXml = (a: string, colour: string): string =>
+  `<${a}solidFill><${a}${/^[0-9A-F]{6}$/u.test(colour) ? "srgbClr" : "schemeClr"} val="${colour}"/></${a}solidFill>`;
+
+/** The colour, as inkXml takes it. */
+export const inkSet =
+  (colour: string): TextSet =>
+  (el, a) =>
+    withKid(el, FILLS, A, { local: "solidFill", xml: inkXml(a, colour) }, RPR_KIDS);
+
 const range = (t: XmlTokens, el: number, text: string): XmlSplice => ({
   ...elementRange(t, el),
   text,
 });
 
-/** A run's, a field's or a paragraph end's properties with the size set; a new a:rPr where a run has none. */
-function runSplices(t: XmlTokens, p: number, sz: string, a: string): XmlSplice[] {
+/** A run's, a field's or a paragraph end's properties as `set` leaves them; a new a:rPr where a run has none. */
+function runSplices(t: XmlTokens, p: number, set: TextSet, a: string): XmlSplice[] {
   return childElements(t, p).flatMap((k) => {
     const local = localName(tagName(t, k));
     if (local === "endParaRPr")
-      return [range(t, k, writeEl(withAttr(readEl(t, k), "sz", sz, RPR_ATTRS)))];
+      return [range(t, k, writeEl(set(readEl(t, k), a)))];
     if (local !== "r" && local !== "fld") return [];
     const pr = kid(t, k, "rPr", A);
     if (pr !== undefined)
-      return [range(t, pr, writeEl(withAttr(readEl(t, pr), "sz", sz, RPR_ATTRS)))];
+      return [range(t, pr, writeEl(set(readEl(t, pr), a)))];
     const at = t.start[k + 1] ?? 0;
-    return t.pair[k] === k ? [] : [{ from: at, to: at, text: `<${a}rPr sz="${sz}"/>` }];
+    return t.pair[k] === k ? [] : [{ from: at, to: at, text: writeEl(set(newEl(`${a}rPr`), a)) }];
   });
 }
 
-/** Each paragraph of a text body with its default run's size set, and with `runs` its runs' too. */
-function bodySplices(t: XmlTokens, body: number, sz: string, runs: boolean): XmlSplice[] {
+/** Each paragraph of a text body with its default run's properties set, and with `runs` its runs' too. */
+function bodySplices(t: XmlTokens, body: number, set: TextSet, runs: boolean): XmlSplice[] {
   return kids(t, body, "p", A).flatMap((p) => {
     const a = pfxOf(t, p);
     const ppr = kid(t, p, "pPr", A);
     const def = ppr === undefined ? undefined : kid(t, ppr, "defRPr", A);
-    const defXml =
-      def === undefined
-        ? `<${a}defRPr sz="${sz}"/>`
-        : writeEl(withAttr(readEl(t, def), "sz", sz, RPR_ATTRS));
-    const own = runs ? runSplices(t, p, sz, a) : [];
+    const defXml = writeEl(set(def === undefined ? newEl(`${a}defRPr`) : readEl(t, def), a));
+    const own = runs ? runSplices(t, p, set, a) : [];
     if (ppr !== undefined) {
       const el = withKid(readEl(t, ppr), ["defRPr"], A, { local: "defRPr", xml: defXml }, PPR_KIDS);
       return [range(t, ppr, writeEl(el)), ...own];
@@ -187,10 +203,10 @@ function bodySplices(t: XmlTokens, body: number, sz: string, runs: boolean): Xml
   });
 }
 
-/** A new c:txPr with the size, in the part's prefixes. */
-function newTxPr(t: XmlTokens, c: string, sz: string): string {
+/** A new c:txPr with what `set` states, in the part's prefixes. */
+function newTxPr(t: XmlTokens, c: string, set: TextSet): string {
   const { a, ns } = drawingMl(t, c);
-  return `<${c}txPr${ns}><${a}bodyPr/><${a}lstStyle/><${a}p><${a}pPr><${a}defRPr sz="${sz}"/></${a}pPr><${a}endParaRPr lang="en-US"/></${a}p></${c}txPr>`;
+  return `<${c}txPr${ns}><${a}bodyPr/><${a}lstStyle/><${a}p><${a}pPr>${writeEl(set(newEl(`${a}defRPr`), a))}</${a}pPr><${a}endParaRPr lang="en-US"/></${a}p></${c}txPr>`;
 }
 
 /** The splice that puts `xml` into `el` where `order` puts c:txPr: before the first child after it, else at its end. */
@@ -206,41 +222,38 @@ function inserted(t: XmlTokens, el: number, order: readonly string[], xml: strin
   return { from: at, to: at, text: xml };
 }
 
-/** An element's text at the size: its rich text's, else its c:txPr's, a new one where it has none. */
+/** An element's text as `set` leaves it: its rich text's, else its c:txPr's, a new one where it has none. */
 function elementSplices(
   t: XmlTokens,
   el: number,
-  sz: string,
+  set: TextSet,
   order: readonly string[],
 ): XmlSplice[] {
   const rich = richOf(t, el);
-  if (rich !== undefined) return bodySplices(t, rich, sz, true);
+  if (rich !== undefined) return bodySplices(t, rich, set, true);
   const pr = kid(t, el, "txPr", CHART);
-  if (pr !== undefined && kids(t, pr, "p", A).length > 0) return bodySplices(t, pr, sz, false);
-  const xml = newTxPr(t, pfxOf(t, el), sz);
+  if (pr !== undefined && kids(t, pr, "p", A).length > 0) return bodySplices(t, pr, set, false);
+  const xml = newTxPr(t, pfxOf(t, el), set);
   return pr === undefined ? [inserted(t, el, order, xml)] : [range(t, pr, xml)];
 }
 
-/** The splices that set a part's text to `sz` hundredths of a point on each of its elements. */
-export function textSizeSplices(t: XmlTokens, size: ChartTextSize, sz: number): XmlSplice[] {
-  const v = String(sz);
-  return size.els.flatMap((el) => {
-    const local = localName(tagName(t, el));
-    if (local === "title") return elementSplices(t, el, v, ORDER.title ?? []);
-    if (local === "legend")
-      return [
-        ...elementSplices(t, el, v, ORDER.legend ?? []),
-        ...kids(t, el, "legendEntry", CHART)
-          .filter((e) => kid(t, e, "txPr", CHART) !== undefined)
-          .flatMap((e) => elementSplices(t, e, v, ORDER.legendEntry ?? [])),
-      ];
-    if (local === "dLbls")
-      return [
-        ...elementSplices(t, el, v, ORDER.dLbls ?? []),
-        ...kids(t, el, "dLbl", CHART)
-          .filter((l) => richOf(t, l) !== undefined || kid(t, l, "txPr", CHART) !== undefined)
-          .flatMap((l) => elementSplices(t, l, v, ORDER.dLbl ?? [])),
-      ];
-    return elementSplices(t, el, v, ORDER.axis ?? []);
-  });
+/** The splices that set the text an element of a part draws (ChartTextSize.els), its entries' and labels' own with it. */
+export function textSplices(t: XmlTokens, el: number, set: TextSet): XmlSplice[] {
+  const local = localName(tagName(t, el));
+  if (local === "title") return elementSplices(t, el, set, ORDER.title ?? []);
+  if (local === "legend")
+    return [
+      ...elementSplices(t, el, set, ORDER.legend ?? []),
+      ...kids(t, el, "legendEntry", CHART)
+        .filter((e) => kid(t, e, "txPr", CHART) !== undefined)
+        .flatMap((e) => elementSplices(t, e, set, ORDER.legendEntry ?? [])),
+    ];
+  if (local === "dLbls")
+    return [
+      ...elementSplices(t, el, set, ORDER.dLbls ?? []),
+      ...kids(t, el, "dLbl", CHART)
+        .filter((l) => richOf(t, l) !== undefined || kid(t, l, "txPr", CHART) !== undefined)
+        .flatMap((l) => elementSplices(t, l, set, ORDER.dLbl ?? [])),
+    ];
+  return elementSplices(t, el, set, ORDER.axis ?? []);
 }

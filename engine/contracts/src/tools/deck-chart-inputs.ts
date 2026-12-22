@@ -94,7 +94,7 @@ export interface DeckChartFill {
 }
 /**
  * One of: `chart` with `expect` to change a chart's data, or with `sizes`, `seriesColours`, `seriesPlaces`, `valueAxis`, `stack`,
- * `legend`, `tickLabels`, `dress` and `seriesLabels` its look;
+ * `legend`, `tickLabels`, `textColour`, `dress` and `seriesLabels` its look;
  * `add` with `slide` to make a new chart. A category sent as a number is taken as its text; a scatter's categories are
  * its x values.
  */
@@ -152,6 +152,8 @@ export interface DeckChartInput {
     readonly seriesLabels?: readonly NamedLabels[];
     /** With `add`: its value axis and gridlines are drawn, and no values at its points, however few it has. */
     readonly axes?: true;
+    /** The colour of its words but those inside its bars and slices: a theme colour such as bg1, or six hex digits. */
+    readonly textColour?: string;
   }[];
   readonly note?: string;
 }
@@ -199,6 +201,7 @@ export const DeckChartInputSchema: Schema<DeckChartInput> = z.strictObject({
       dress: opt(ChartDressSchema),
       seriesLabels: opt(z.array(NamedLabelsSchema)),
       axes: opt(z.literal(true)),
+      textColour: opt(z.string()),
     }),
   ),
   note: opt(z.string()),

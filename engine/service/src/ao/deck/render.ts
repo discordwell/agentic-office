@@ -278,6 +278,7 @@ export function chartLines(c: ChartView, depth: number, look: ChartLook | null =
     ...(look === null || look.labels === "" ? [] : [`${inner}labels: ${look.labels}`]),
     ...(c.legend === null ? [] : [`${inner}legend: ${c.legend}`]),
     ...(look === null || look.sizes === "" ? [] : [`${inner}${SIZES_KEY}: ${look.sizes}`]),
+    ...(look === null || look.ink === "" ? [] : [`${inner}text colour: ${look.ink}`]),
     ...(c.readOnly === null ? [] : [`${inner}⚑ its points cannot be changed here: ${c.readOnly}`]),
     ...(c.data.from === "embedded" && c.data.differs.length > 0
       ? [`${inner}⚑ its points differ from its own workbook: ${c.data.differs.join("; ")}`]

@@ -10,6 +10,8 @@ import type { ChartNode, Known } from "./tree.ts";
 
 const CHART_KEY = /^(categories|text size|(?:date|series) axis title): ?(.*)$/u;
 
+/** The colour of a chart's words. */
+const INK = /^text colou?r: *(\S.*)$/u;
 /** Where a chart's categories' names stand; any other `labels` line is none of its. */
 const NAMES_AT = ["low", "high", "none", "next to axis"];
 
@@ -34,6 +36,7 @@ export interface ChartDraft {
   labelled: ChartNode["labelled"];
   firstAt: ChartNode["firstAt"];
   tickLabels: ChartNode["tickLabels"];
+  ink: ChartNode["ink"];
   stack: ChartNode["stack"];
   more: boolean;
 }
@@ -53,6 +56,7 @@ export const chartDraft = (): ChartDraft => ({
   labelled: null,
   firstAt: null,
   tickLabels: null,
+  ink: null,
   stack: null,
   more: false,
 });
@@ -72,6 +76,11 @@ export function chartLine(chart: ChartDraft, l: Line): boolean {
   if (label !== null) {
     const [name, point, text] = [label[1] ?? "", Number(label[2]), label[3] ?? ""];
     chart.labels.push({ series: lineTail(name), point, text: lineTail(text), line: l.n });
+    return true;
+  }
+  const ink = INK.exec(l.s.trim());
+  if (ink !== null) {
+    chart.ink = { text: ink[1] ?? "", line: l.n };
     return true;
   }
   const m = CHART_KEY.exec(l.s);

@@ -1,5 +1,5 @@
 // deck.chart's input as deck ops: an op with `chart` changes that chart's data, or with `sizes`, `seriesColours`,
-// `valueAxis`, `stack`, `legend` and `tickLabels` its look; one with `add` makes a new chart on `slide`, in its empty placeholder `into` or at
+// `valueAxis`, `stack`, `legend`, `tickLabels` and `textColour` its look; one with `add` makes a new chart on `slide`, in its empty placeholder `into` or at
 // `x` `y` `w` `h` in inches, its bars stacked where `stack` says. A category sent as a number is its text.
 import type { DeckChartInput } from "@agentic-office/contracts";
 import type { Box, DeckChartOp } from "@agentic-office/types";
@@ -34,6 +34,8 @@ function addOp(k: ParseKit, o: Item, i: number, kind: NonNullable<Item["add"]>):
     throw issue(`ops[${i}].tickLabels`, "tickLabels with add", "tickLabels on the chart once made");
   if (o.dress !== undefined || o.seriesLabels !== undefined)
     throw issue(`ops[${i}].dress`, "dress or seriesLabels with add", "each on the chart once made");
+  if (o.textColour !== undefined)
+    throw issue(`ops[${i}].textColour`, "textColour with add", "textColour on the chart once made");
   if (box !== null && o.into !== undefined)
     throw issue(`ops[${i}].into`, "both into and a place", "into, or x, y, w and h");
   return {
@@ -59,6 +61,13 @@ function addOp(k: ParseKit, o: Item, i: number, kind: NonNullable<Item["add"]>):
 const POINTS = { min: 1, max: 4000 };
 const COLOUR = /^(?:[0-9A-Fa-f]{6}|[dl]k[12]|lt[12]|tx[12]|bg[12]|accent[1-6]|hlink|folHlink)$/u;
 
+/** A colour as an op takes it, a theme colour by its name or six hex digits, else an issue at `path`. */
+function colourAt(colour: string, path: string): string {
+  if (!COLOUR.test(colour))
+    throw issue(path, `"${colour}"`, "six hex digits, or a theme colour such as accent1");
+  return /^[0-9A-Fa-f]{6}$/u.test(colour) ? colour.toUpperCase() : colour;
+}
+
 /** Where a value axis starts and ends: finite numbers, the start below the end where both are set. */
 function axisOf(o: Item, i: number): { min: number | null; max: number | null } | undefined {
   const a = o.valueAxis;
@@ -83,7 +92,7 @@ function lookOp(k: ParseKit, o: Item, i: number, chart: string): DeckChartOp {
     throw issue(
       `ops[${i}].${stray ?? (o.colours === undefined ? "numberFormat" : "colours")}`,
       "a chart's data beside its look",
-      "sizes, seriesColours, seriesPlaces, valueAxis, stack, legend, tickLabels, dress and seriesLabels in an op of their own",
+      "sizes, seriesColours, seriesPlaces, valueAxis, stack, legend, tickLabels, textColour, dress and seriesLabels in an op of their own",
     );
   const axis = axisOf(o, i);
   const sizes = o.sizes ?? [];
@@ -91,18 +100,10 @@ function lookOp(k: ParseKit, o: Item, i: number, chart: string): DeckChartOp {
     if (!(s.pt >= POINTS.min && s.pt <= POINTS.max))
       throw issue(`ops[${i}].sizes[${j}].pt`, String(s.pt), "a size of 1 to 4000 points");
   });
-  const colours = (o.seriesColours ?? []).map((c, j) => {
-    if (!COLOUR.test(c.colour))
-      throw issue(
-        `ops[${i}].seriesColours[${j}].colour`,
-        `"${c.colour}"`,
-        "six hex digits, or a theme colour such as accent1",
-      );
-    return {
-      series: c.series,
-      colour: /^[0-9A-Fa-f]{6}$/u.test(c.colour) ? c.colour.toUpperCase() : c.colour,
-    };
-  });
+  const colours = (o.seriesColours ?? []).map((c, j) => ({
+    series: c.series,
+    colour: colourAt(c.colour, `ops[${i}].seriesColours[${j}].colour`),
+  }));
   return {
     op: "chart_look",
     anchor: anchorOf(k, chart),
@@ -116,6 +117,7 @@ function lookOp(k: ParseKit, o: Item, i: number, chart: string): DeckChartOp {
     ...(o.tickLabels === undefined ? {} : { tickLabels: o.tickLabels }),
     ...(o.dress === undefined ? {} : { dress: o.dress }),
     ...(o.seriesLabels === undefined ? {} : { labels: o.seriesLabels }),
+    ...(o.textColour === undefined ? {} : { ink: colourAt(o.textColour, `ops[${i}].textColour`) }),
   };
 }
 
@@ -160,7 +162,7 @@ export function chartOps(k: ParseKit, input: DeckChartInput): DeckChartOp[] {
         '{"chart":…} or {"add":"column",…}',
       );
     if (o.add !== undefined) return addOp(k, o, i, o.add);
-    const looks = [o.sizes, o.seriesColours, o.seriesPlaces, o.valueAxis, o.stack, o.legend, o.tickLabels, o.dress, o.seriesLabels];
+    const looks = [o.sizes, o.seriesColours, o.seriesPlaces, o.valueAxis, o.stack, o.legend, o.tickLabels, o.textColour, o.dress, o.seriesLabels];
     const look = looks.some((v) => v !== undefined);
     return look ? lookOp(k, o, i, o.chart ?? "") : dataOp(k, o, i, o.chart ?? "");
   });

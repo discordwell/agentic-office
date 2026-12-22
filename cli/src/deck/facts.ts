@@ -37,6 +37,8 @@ const PARAS = {
   instead: "",
   table: "whose columns keep the alignment and spacing they have: take it off the line",
 } as const;
+/** Where the colour of a chart's words goes. */
+export const CHART_INK = "the colour of its words goes on a line under it, `text colour: bg1`";
 const LINES_OF = "a save changes no other piece's outline";
 const OWN_LINES = "each piece of a group has a line of its own under it: write it there";
 
@@ -140,6 +142,7 @@ function whyOf(f: string, k: FactKind | null, holder: Holder, shown: boolean): s
     return k.table !== undefined
       ? `${q(f)} is not a table's, ${k.table}`
       : `${q(f)} is not a table's, whose colours are its cells': write \`cell text row 2 RRGGBB\` and \`cell fills row 2 accent1\` on its line, or a cell's by its anchor`;
+  if (holder === "chart" && k.kind === "words") return `${q(f)} is not on a chart's own line: ${CHART_INK}`;
   if (FONT_KINDS.includes(k.kind)) return `${q(f)} is set on a line of words, a text box's or a placeholder's: take it off this one`;
   if (holder !== "words" || k.instead === "") return `${q(f)} is nothing a ${holder} has: take it off the line`;
   return `${q(f)} is ${k.on.includes("connector") ? "an arrow" : "a table"}'s: ${k.instead}`;

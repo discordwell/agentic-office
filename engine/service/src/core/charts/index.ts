@@ -62,7 +62,8 @@ export { GROUPING, stackSplices } from "./stack.ts";
 export { categoryAxis, tickLabelsAt, tickLabelSplice } from "./tick-labels.ts";
 export { hourAxisSplices } from "./time-axis.ts";
 export { groundSplices, valueLabelSplices } from "./value-labels.ts";
-export { chartTextSizes, textSizeSplices, type ChartTextSize } from "./text-sizes.ts";
+export { groundFill, groundTexts, inInk, inked, oneInk, type GroundText } from "./text-ink.ts";
+export { chartTextSizes, sizeSet, textSplices, type ChartTextSize } from "./text-sizes.ts";
 export { titleWords } from "./title-words.ts";
 export {
   takenLook,

@@ -5,6 +5,7 @@ import type { ColorContext, DeckModel } from "@agentic-office/service/core/pml";
 import { groundsOf, type BehindCtx } from "./behind.ts";
 import { slideFit } from "./drawn.ts";
 import { cellsIn } from "./faint-cells.ts";
+import { chartFaints } from "./faint-charts.ts";
 import { inksOf, LEAST, litBeside, type Worded } from "./faint.ts";
 
 export interface FaintShown {
@@ -25,6 +26,7 @@ export function faintPairs(deck: DeckModel, c: BehindCtx, colorsOf: (slide: numb
     const worded: Worded[] = [];
     for (const [at, [p, path]] of sf.all.entries()) {
       for (const x of cellsIn(c, sf, colors, at).faint) out.add(`${x.ink.rgb} on ${x.on}`);
+      for (const x of chartFaints(c, sf, colors, at)) out.add(`${x.rgb} on ${x.on}`);
       const on = grounds.get(p)?.on;
       if (on === undefined || on.rgb === null || on.from !== null) continue;
       const inks = inksOf(deck, sf, { piece: path }, p.text);

@@ -66,7 +66,7 @@ function colourOf(t: XmlTokens, holder: number): string | null {
 }
 
 /** A text body's first paragraph's default run properties. */
-function defaults(t: XmlTokens, body: number | undefined): number | undefined {
+export function defaults(t: XmlTokens, body: number | undefined): number | undefined {
   const p = body === undefined ? undefined : kids(t, body, "p", A)[0];
   const ppr = p === undefined ? undefined : kid(t, p, "pPr", A);
   return ppr === undefined ? undefined : kid(t, ppr, "defRPr", A);

@@ -25,6 +25,7 @@ export {
   type TextAt,
 } from "./inherit.ts";
 export { bandsOf, drawnFill, styleRun } from "./inherit-chain.ts";
+export { readColorMap } from "./masters.ts";
 export { languageOf, mainLanguage, markedRuns, slideParts, wordsByLanguage } from "./marked-words.ts";
 export {
   layoutMatch,

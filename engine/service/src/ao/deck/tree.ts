@@ -109,6 +109,8 @@ export interface ChartNode {
   readonly firstAt: { readonly text: string; readonly line: number } | null;
   /** Where its categories' names stand, as its `labels:` line says; null with no such line: next to the axis. */
   readonly tickLabels: { readonly text: string; readonly line: number } | null;
+  /** The colour of its words, as its `text colour:` line says; null with no such line: tx1, or not one plain colour. */
+  readonly ink: { readonly text: string; readonly line: number } | null;
   /** How its series stack, as its `stacked` or `100% stacked` line says; null with no such line: side by side. */
   readonly stack: { readonly stack: ChartStack; readonly line: number } | null;
   /** Its lines end `and N more series`, which its file of points holds. */

@@ -4,7 +4,7 @@
 
 /** A line that sets one thing of the piece above it, which the piece's block holds once, unanchored. */
 const KEYED =
-  /^\s+(series "[^"]*"|label "[^"]*" \d+|title|categories|legend|text size|number format|value axis|second value axis|gridlines|data labels|first at|axes|labels|alt|alt title|(?:category|value|second value|date|series) axis title|stacked|100% stacked)(?=:|$| )/u;
+  /^\s+(series "[^"]*"|label "[^"]*" \d+|title|categories|legend|text size|text colou?r|number format|value axis|second value axis|gridlines|data labels|first at|axes|labels|alt|alt title|(?:category|value|second value|date|series) axis title|stacked|100% stacked)(?=:|$| )/u;
 
 /** What a line under a piece sets: a chart's `series "Name"`, `legend` or stacking, an `alt:`; null for words. */
 export function keyOf(l: string): string | null {
