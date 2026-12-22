@@ -8,7 +8,8 @@ import { gutterOf, isParaLookWord, tableWidthOf, unreadHeightWord, widthsOf } fr
 import { heightOf } from "./row-height.ts";
 import { SCRIPTS, type Script } from "./scripts.ts";
 
-const FACE = /^(.+\S) (\d+(?:\.\d+)?) pt$/u;
+/** A font and its size in one word, the word font before them or not. */
+const FACE = /^(?:font )?(.+\S) (\d+(?:\.\d+)?) pt$/u;
 const SIZE = /^(\d+(?:\.\d+)?) pt$/u;
 const FONT = /^font (.+\S)$/u;
 const SCRIPT_FONT = /^(Latin|East Asian|complex script) font (.+?\S)(?: (\d+(?:\.\d+)?) pt)?$/iu;

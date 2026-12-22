@@ -20,7 +20,7 @@ import { otherLines } from "./other-lines.ts";
 import { ownLines, takenOutAt } from "./own-lines.ts";
 import { problem, readOnly } from "./problems.ts";
 import { propertiesOutcome } from "./properties.ts";
-import { FACE, faceOf, scriptFace, type Face } from "./style-face.ts";
+import { bothOf, FACE, faceOf, scriptFace, type Face } from "./style-face.ts";
 import { againstUnsized, changeOf, faceChange, langSlip } from "./style-change.ts";
 import { linesFor, lookKey, lookOnly, sameLine, sameWords, TWO_LOOKS } from "./style-lines.ts";
 import { waitsIn, type Waits } from "./style-waits.ts";
@@ -128,6 +128,7 @@ export function spacingWord(item: string, s: Written): boolean {
 
 const itemWord = (i: string): boolean =>
   [COUNT, INK, FACE, LIST_ITEM].some((form) => form.test(i)) ||
+  faceOf(i) !== null ||
   isLangWord(i) ||
   scriptFace(i) !== null ||
   spacingWord(i, {});
@@ -162,9 +163,11 @@ export function rowsOf(text: string): Row[] {
     const at = left.findIndex((i) => i !== ink && !LIST_ITEM.test(i));
     const own = at < 0 ? null : faceOf(left[at] ?? "");
     const sized = scripts.find((f) => f.size !== null);
-    const face = own ?? (sized === undefined ? null : { font: null, size: sized.size, marks: sized.marks });
+    const mates = left.map((i, j) => (own === null || j === at ? null : bothOf(own, faceOf(i))));
+    const mate = mates.findIndex((f) => f !== null);
+    const face = mates[mate] ?? own ?? (sized === undefined ? null : { font: null, size: sized.size, marks: sized.marks });
     const fonts: ScriptFaces = Object.fromEntries(scripts.map((f) => [f.script, f.font]));
-    const rest = left.filter((i, j) => i !== ink && (own === null || j !== at)).join(" · ");
+    const rest = left.filter((i, j) => i !== ink && (own === null || (j !== at && j !== mate))).join(" · ");
     const color = ink === undefined ? null : (INK.exec(ink)?.[1] ?? "").toUpperCase();
     return [{ key, style, spacing, face, fonts, ink: color, langs, rest, line: k + 1, text: raw }];
   });

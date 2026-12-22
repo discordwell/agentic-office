@@ -1,5 +1,6 @@
-// A style's face on its line of styles.md: its font, its size and its marks, "Georgia 14 bold"; and one script's font,
-// "East Asian font SimSun", where those of the document's scripts differ.
+// A style's face on its line of styles.md: its font, its size and its marks, "Georgia 14 bold", or its font as a line of
+// the text names one, "font Georgia · 14"; and one script's font, "East Asian font SimSun", where those of the
+// document's scripts differ.
 import type { RunLook } from "@agentic-office/contracts";
 import { isFaceWord, readFace, SCRIPTS, type Script } from "@agentic-office/contracts/marks";
 
@@ -15,14 +16,25 @@ export interface Face {
 
 /** A face as a line shows it, "Arial 20 bold", its size with the unit too, as body.md's lines write one. */
 export const FACE: RegExp =
-  /^(?:(.*\S) )?(\d+(?:\.\d+)?)(?: ?pt)?((?: (?:bold|italic|underlined|struck through|superscript|subscript))*)$/u;
+  /^(?:font )?(?:(.*\S) )?(\d+(?:\.\d+)?)(?: ?pt)?((?: (?:bold|italic|underlined|struck through|superscript|subscript))*)$/u;
 
-/** The face an item of a style's line writes; null for one that writes none. */
+/** A font alone, as a line of the text names one, "font Georgia". */
+const NAMED = /^font (.+?)((?: (?:bold|italic|underlined|struck through|superscript|subscript))*)$/u;
+
+/** The face an item of a style's line writes, its size null for a font alone; null for an item that writes none. */
 export function faceOf(item: string): Face | null {
   const m = FACE.exec(item);
+  const named = m === null ? NAMED.exec(item) : null;
+  if (named !== null) return { font: named[1] ?? null, size: null, marks: marksIn(named[2] ?? "") };
   // "indent 18 pt" has a face's form and is none (marks/look.ts).
   if (m === null || !isFaceWord(`${m[1] ?? ""} ${m[2] ?? ""} pt`.trim())) return null;
   return { font: m[1] ?? null, size: Number(m[2]), marks: marksIn(m[3] ?? "") };
+}
+
+/** Two items of a line that write one face between them, a font alone and a size, as that face; null for any others. */
+export function bothOf(a: Face, b: Face | null): Face | null {
+  if (b === null || (a.font === null) === (b.font === null) || (a.size === null) === (b.size === null)) return null;
+  return { font: a.font ?? b.font, size: a.size ?? b.size, marks: [...new Set([...a.marks, ...b.marks])] };
 }
 
 /** One script's typeface as a line names it, with the size and the marks written after it; null for any other item. */

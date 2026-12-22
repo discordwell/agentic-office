@@ -70,6 +70,20 @@ describe("a style's line in a Word file with Chinese words", () => {
     expect(rowOf(file)).toContain("Normal · SimHei 12 · ");
   });
 
+  it.each([
+    ["font SimHei · 11", "SimHei 11"],
+    ["font SimHei · 12 pt", "SimHei 12"],
+    ["font SimHei 12 pt bold", "SimHei 12 bold"],
+    ["font SimHei", "SimHei 11"],
+    ["font SimHei, 12 pt", "SimHei 12"],
+  ])("takes a font as a line of the text names one, %s", async (typed, shown) => {
+    const file = fileWith(SONG);
+    await runAo(["open", file], {});
+    await styled(file, "Latin font Cambria · East Asian font SimSun · 11", typed);
+    expect(slots(file, "Normal")).toEqual({ ascii: "SimHei", hAnsi: "SimHei", eastAsia: "SimHei", cs: "SimHei" });
+    expect(rowOf(file)).toContain(`Normal · ${shown} · `);
+  });
+
   it("says which font is left out where one of the two is", async () => {
     const file = fileWith(SONG);
     await runAo(["open", file], {});

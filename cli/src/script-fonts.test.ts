@@ -73,6 +73,12 @@ describe("a font put on words in a Word file", () => {
     expect(lineWith(file, words)).toContain(`[Arial 12 pt] [${words}]{${font} 12 pt}${rest}`);
   });
 
+  it("is named with the word font before it and its size after it too", async () => {
+    const { file, text } = await saved(para(run("The office shuts at six.", SONG)), "The office", "[The office]{font Georgia 14 pt}");
+    expect(slots(file, "The office")).toMatchObject({ ascii: "Georgia", hAnsi: "Georgia" });
+    expect(text).toContain('"The office" made Georgia, 14 pt');
+  });
+
   it("leaves the East Asian typeface of Latin words as it is", async () => {
     const { file } = await saved(para(run("The office shuts at six.", SONG)), "The office", "[The office]{font Georgia}");
     expect(slots(file, "The office")).toMatchObject({ ascii: "Georgia", hAnsi: "Georgia", eastAsia: "SimSun" });
