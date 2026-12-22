@@ -8,48 +8,10 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { editBody, removeCopies } from "./testing/files.ts";
+import { editCore, left, next, noted, open, para, picture, put, table } from "./testing/untrue.ts";
 import { wordFile, wordFileWithNotes } from "./testing/word.ts";
 
 afterEach(removeCopies);
-
-const run = (text: string): string => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
-const para = (text: string): string => `<w:p>${run(text)}</w:p>`;
-const noted = (text: string, note: number): string =>
-  `<w:p>${run(text)}<w:r><w:footnoteReference w:id="${note}"/></w:r></w:p>`;
-const table = (...rows: readonly string[]): string => {
-  const cells = (row: string): string[] => row.split("|").map((c) => c.trim());
-  const grid = cells(rows[0] ?? "").map(() => '<w:gridCol w:w="2400"/>');
-  return `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid>${grid.join("")}</w:tblGrid>${rows
-    .map((r) => `<w:tr>${cells(r).map((c) => `<w:tc><w:tcPr><w:tcW w:w="2400" w:type="dxa"/></w:tcPr>${para(c)}</w:tc>`).join("")}</w:tr>`)
-    .join("")}</w:tbl>`;
-};
-const picture = (alt: string): string =>
-  `<w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="457200" cy="457200"/><wp:docPr id="1" name="Picture 1" descr="${alt}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"/></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
-
-/** Puts `to` for each `from` on the body's lines that hold `on`. */
-const put = (from: string, to: string, on = "") => (lines: string[]): string[] =>
-  lines.map((l) => (l.includes(on) ? l.replaceAll(from, to) : l));
-
-type Edit = (lines: string[]) => string[];
-
-async function open(file: string): Promise<void> {
-  const opened = await runAo(["open", file], {});
-  expect(opened.exit, opened.text).toBe(0);
-}
-
-/** The receipt's lines on what the work so far left untrue, after a save of `edits` to the body. */
-async function next(file: string, ...edits: Edit[]): Promise<string[]> {
-  for (const edit of edits) editBody(file, edit);
-  const saved = await runAo(["save", file], {});
-  expect(saved.exit, saved.text).toBe(0);
-  expect(saved.text).toContain("Proven unchanged");
-  return saved.text.split("\n").filter((l) => /still stands in|was the sum of|left untrue/u.test(l));
-}
-
-async function left(file: string, ...edits: Edit[]): Promise<string[]> {
-  await open(file);
-  return next(file, ...edits);
-}
 
 describe("a value a save changed in some places and left in others", () => {
   it("names the footnote that still gives the old date, with its words and the new date", async () => {
@@ -93,6 +55,25 @@ describe("a value a save changed in some places and left in others", () => {
     );
     expect(await left(file, put("Ulvar Brisk", "Ysolt Fenn"))).toEqual([
       `"Ulvar Brisk", changed to "Ysolt Fenn" in 2 places, still stands in a picture's alt text (word/document.xml) ("The gate, with Ulvar Brisk beside it"). No line of the folder holds it: change it in the saved file's XML, or say in your reply that it stays.`,
+    ]);
+  });
+
+  it("names a property no line of the folder writes, and none of who wrote the file", async () => {
+    const file = editCore(
+      wordFile(
+        "Yard rules.docx",
+        [para("Ask Ulvar Brisk for the key."), para("Ulvar Brisk signs the book each night.")].join(""),
+        undefined,
+        "Yard rules",
+      ),
+      (xml) =>
+        xml.replace(
+          "</cp:coreProperties>",
+          "<cp:keywords/><dc:description>Changes go to Ulvar Brisk</dc:description><cp:category/></cp:coreProperties>",
+        ),
+    );
+    expect(await left(file, put("Ulvar Brisk", "Ysolt Fenn"))).toEqual([
+      `"Ulvar Brisk", changed to "Ysolt Fenn" in 2 places, still stands in the file's description (docProps/core.xml) ("Changes go to Ulvar Brisk"). No line of the folder holds it: change it in the saved file's XML, or say in your reply that it stays.`,
     ]);
   });
 

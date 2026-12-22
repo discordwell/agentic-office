@@ -3,7 +3,9 @@
 // properties the folder leaves out (unseen.ts).
 import type { OpenDocument } from "@agentic-office/contracts";
 import { isPropertiesLine, readProperties, WORDS } from "../../folder/docx/render/properties.ts";
-import { wordsOutside } from "../unseen.ts";
+import { packageParts } from "../../core/index.ts";
+import { decodeAttribute } from "../../core/xml/index.ts";
+import { wordsOutside, type Held } from "../unseen.ts";
 import type { Place, PlaceKind } from "./places.ts";
 
 const LINE = /^\{([0-9a-z]{6})\}(\+?) ?(.*)$/u;
@@ -100,23 +102,40 @@ function propertyPlaces(styles: string): Place[] {
   });
 }
 
-const STAMP = /^\d{4}-\d{2}-\d{2}T/u;
+/** A property no line shows, by its element in docProps/core.xml; who wrote the file last or first stays so. */
+const CORE = /<(?:\w+:)?(description|keywords|category)\b[^>/]*>([^<]+)/gu;
+/** A property somebody added: its name, and its words. */
+const CUSTOM = /<(?:\w+:)?property\b[^>]*\sname="([^"]*)"[^>]*>\s*<(?:\w+:)?(?:lpwstr|lpstr|bstr)>([^<]+)/gu;
+
+function moreProperties(doc: OpenDocument): Held[] {
+  const xml = (name: string): string =>
+    packageParts(doc).find((p) => p.name === name)?.xml?.text ?? "";
+  const said = (part: string, each: RegExp, called: (name: string) => string): Held[] =>
+    [...xml(`/${part}`).matchAll(each)].map(([, name = "", text = ""]) => ({
+      where: `${called(decodeAttribute(name))} (${part})`,
+      text: decodeAttribute(text).trim(),
+    }));
+  return [
+    ...said("docProps/core.xml", CORE, (name) => `the file's ${name}`),
+    ...said("docProps/custom.xml", CUSTOM, (name) => `the file's property "${name}"`),
+  ];
+}
+
+const KINDS: readonly (readonly [RegExp, string])[] = [
+  [/alt text/u, "a picture's alt text"],
+  [/WordArt/u, "WordArt or a watermark"],
+  [/^word\/charts?\//u, "a chart's words"],
+  [/^word\/diagrams?\//u, "a diagram's words"],
+];
+
 /** The places no line of the folder shows, each a thing a reader or a search meets. */
 export function unseenPlaces(doc: OpenDocument): Place[] {
-  return wordsOutside(doc).flatMap(({ where, text }, k): Place[] => {
-    const kind = /alt text/u.test(where)
-      ? "a picture's alt text"
-      : /WordArt/u.test(where)
-        ? "WordArt or a watermark"
-        : /^word\/charts?\//u.test(where)
-          ? "a chart's words"
-          : /^word\/diagrams?\//u.test(where)
-            ? "a diagram's words"
-            : /^docProps\/(?:core|custom)/u.test(where)
-              ? "a property of the file"
-              : null;
-    return kind === null || STAMP.test(text)
-      ? []
-      : [{ id: `unseen ${k}`, at: `${kind} (${where.replace(/^.*\(|\)$|,.*$/gu, "")})`, text, kind: "unseen", lineless: true }];
+  const drawn = wordsOutside(doc).flatMap(({ where, text }): Held[] => {
+    const kind = KINDS.find(([is]) => is.test(where))?.[1];
+    const part = where.replace(/^.*\(|\)$|,.*$/gu, "");
+    return kind === undefined ? [] : [{ where: `${kind} (${part})`, text }];
   });
+  return [...drawn, ...moreProperties(doc)].flatMap(({ where, text }, k): Place[] =>
+    text === "" ? [] : [{ id: `unseen ${k}`, at: where, text, kind: "unseen", lineless: true }],
+  );
 }
