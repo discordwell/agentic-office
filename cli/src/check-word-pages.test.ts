@@ -108,6 +108,20 @@ describe("ao check on a Word file's pages", () => {
     expect(await over(para("Key returned", "Heading1") + back.slice(1).map((l) => para(l)).join(""), back)).toEqual([]);
   });
 
+  it("names a number that a line's end cuts in two between its groups, and none that stands whole or may be two", async () => {
+    const [sums, heat] = ["Tre tilbud: 1 240 000 kr, 1 385 000 kr og 1 410 000 kr.", "Vi løp 5 100 meter i går."];
+    const file = (text: string): string => lettings(para(text) + para(heat));
+    const drawn = (...lines: readonly string[]): Pages => [[...lines, "Vi løp 5", "100 meter i går."]];
+    const cut = drawn("Tre tilbud: 1 240 000 kr, 1", "385 000 kr og 1 410", "000 kr.");
+    const whole = drawn("Tre tilbud: 1 240 000 kr,", "1 385 000 kr og 1 410 000 kr.");
+    const old = lettings(para("Tilbud."));
+    expect(await findings(file(sums), old, cut, [["Tilbud."]])).toEqual([
+      '- the text, as LibreOffice ends the lines: numbers are cut in two at the end of a line: "1 385 000" after "1" on page 1 and "1 410 000" after "1 410" on page 1. Put no-break spaces (U+00A0) between the groups of each number, so that it stays on one line.',
+    ]);
+    expect(await findings(file(sums), old, whole, [["Tilbud."]])).toEqual([]);
+    expect(await findings(file(sums), file(`${sums} `), cut, cut)).toEqual([]);
+  });
+
   it("names a table's row a page's end cuts in two, with a mend that leaves no header row alone", async () => {
     const lines = Array.from({ length: 30 }, (_, k) => `Term ${k + 1} of the orchard is kept.`);
     const cell = (...words: readonly string[]): string => `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${words.map((w) => para(w)).join("")}</w:tc>`;
