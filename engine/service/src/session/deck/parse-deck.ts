@@ -4,11 +4,13 @@
 // op is given the piece's own name, so the label guard holds by construction.
 import type {
   DeckBulletsInput,
+  DeckMasterOp,
   DeckPictureInput,
   DeckPlaceInput,
+  PictureBox,
   RefusalReason,
 } from "@agentic-office/contracts";
-import type { AnchorId, DeckOp, FileId, PlaceOp } from "@agentic-office/types";
+import type { AnchorId, Box, DeckOp, FileId, PlaceOp } from "@agentic-office/types";
 import { bindDeckAnchors } from "../../core/anchors/deck-bind.ts";
 import { unitAt } from "../../core/deck-write/units.ts";
 import { anchorOf, issue, lengthAt, need, Refusal, type ParseKit } from "./parse-kit.ts";
@@ -173,10 +175,46 @@ function imageOf(k: ParseKit, name: string): FileId {
   throw new Refusal(reason);
 }
 
+const described = (alt: string, path: string): void => {
+  if (alt.trim() === "")
+    throw issue(path, "empty", "a description of the picture for people who cannot see it");
+};
+
+const boxAt = (k: ParseKit, at: PictureBox, path: string): Box => ({
+  x: lengthAt(k, at.x, `${path}.x`),
+  y: lengthAt(k, at.y, `${path}.y`),
+  w: lengthAt(k, at.w, `${path}.w`),
+  h: lengthAt(k, at.h, `${path}.h`),
+});
+
+function masterOp(k: ParseKit, m: DeckMasterOp, i: number): DeckOp {
+  const path = `masters[${i}]`;
+  if ("image" in m) {
+    described(m.alt, `${path}.alt`);
+    return {
+      op: "add_master_picture",
+      image: imageOf(k, m.image),
+      alt: m.alt,
+      box: boxAt(k, m.at, `${path}.at`),
+      masters: m.on ?? "all",
+    };
+  }
+  if (m.at === undefined && m.alt === undefined && m.remove === undefined)
+    throw issue(path, "nothing to do", "`at`, `alt` or `remove`");
+  return {
+    op: "edit_master_piece",
+    pieces: m.pieces.map((a) => anchorOf(k, a)),
+    ...(m.at === undefined ? {} : { box: boxAt(k, m.at, `${path}.at`) }),
+    ...(m.alt === undefined ? {} : { alt: m.alt }),
+    ...(m.remove === undefined ? {} : { remove: m.remove }),
+  };
+}
+
 export function pictureOps(k: ParseKit, input: DeckPictureInput): DeckOp[] {
   const targets = input.targets ?? [];
   const adds = input.add ?? [];
-  if (targets.length === 0 && adds.length === 0)
+  const masters = input.masters ?? [];
+  if (targets.length === 0 && adds.length === 0 && masters.length === 0)
     throw issue("", "nothing to do", "targets, pictures to change, or add, pictures to add");
   const replaced: DeckOp[] =
     targets.length === 0
@@ -199,28 +237,14 @@ export function pictureOps(k: ParseKit, input: DeckPictureInput): DeckOp[] {
           },
         ];
   const added: DeckOp[] = adds.map((a, i) => {
-    if (a.alt.trim() === "")
-      throw issue(
-        `add[${i}].alt`,
-        "empty",
-        "a description of the picture for people who cannot see it",
-      );
-    const at = a.at;
+    described(a.alt, `add[${i}].alt`);
     return {
       op: "add_picture",
       anchor: anchorOf(k, a.slide),
       image: imageOf(k, a.image),
       alt: a.alt,
-      box:
-        at === undefined
-          ? null
-          : {
-              x: lengthAt(k, at.x, `add[${i}].at.x`),
-              y: lengthAt(k, at.y, `add[${i}].at.y`),
-              w: lengthAt(k, at.w, `add[${i}].at.w`),
-              h: lengthAt(k, at.h, `add[${i}].at.h`),
-            },
+      box: a.at === undefined ? null : boxAt(k, a.at, `add[${i}].at`),
     };
   });
-  return [...replaced, ...added];
+  return [...replaced, ...added, ...masters.map((m, i) => masterOp(k, m, i))];
 }

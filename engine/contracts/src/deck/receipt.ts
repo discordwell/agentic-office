@@ -228,6 +228,8 @@ const DECK_ASKED_KINDS = [
   "add_chart",
   "chart_look",
   "set_footers",
+  "add_master_picture",
+  "edit_master_piece",
   "add_slide",
   "duplicate_slide",
   "move_slide",

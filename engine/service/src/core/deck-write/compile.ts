@@ -14,16 +14,15 @@ import {
   type SlideChange,
   type TokenEdit,
 } from "../deck-refs/holders.ts";
-import { prefixFor } from "../deck-refs/run-rels.ts";
 import { emptiedNodes } from "../deck-refs/timing.ts";
-import { relationshipsOf } from "../opc/index.ts";
 import { pieceAt, type PieceModel, type SlideModel } from "../pml/index.ts";
-import { MC, P, R, kid } from "../pml/xml.ts";
+import { MC, P, kid } from "../pml/xml.ts";
 import { elementRange, localName, tagName, namespaceOf } from "../xml/access.ts";
 import { spliceXml, type XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { writeNotes } from "./notes.ts";
 import type { Built } from "./parts.ts";
+import { dropUnnamed } from "./unnamed-rels.ts";
 import type { DeckWork } from "./work.ts";
 
 export type Compiled =
@@ -150,25 +149,6 @@ export function frontOf(t: XmlTokens): number {
   return ext !== undefined ? (t.start[ext] ?? 0) : (t.start[t.pair[tree] ?? tree] ?? 0);
 }
 
-/** Relationship ids the part's markup names, under the prefix it binds to the relationships namespace. */
-function namedIds(text: string, rPfx: string | null): Set<string> {
-  if (rPfx === null) return new Set();
-  const re = new RegExp(
-    `\\s${rPfx.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}:[A-Za-z]+="([^"]*)"`,
-    "gu",
-  );
-  return new Set([...text.matchAll(re)].map((m) => m[1] ?? ""));
-}
-
-function dropUnnamed(w: DeckWork, part: PartName, splices: readonly XmlSplice[]): void {
-  const t = w.plan.tokens(part);
-  const rPfx = prefixFor(t, R);
-  const before = namedIds(t.source, rPfx);
-  const after = namedIds(spliceXml(t.source, splices), rPfx);
-  for (const r of relationshipsOf(w.state.doc, part))
-    if (before.has(r.id) && !after.has(r.id)) w.plan.unrelate(part, r.id);
-}
-
 export function compile(w: DeckWork): Compiled {
   try {
     return compiled(w);
@@ -213,7 +193,7 @@ function compiled(w: DeckWork): Compiled {
   }
   for (const [part, list] of splices) {
     for (const s of list) w.plan.splice(part, s);
-    dropUnnamed(w, part, list);
+    dropUnnamed(w.plan, part, list);
   }
   const taken = new Set<string>();
   for (const n of w.notes.values()) writeNotes(w, n, taken);

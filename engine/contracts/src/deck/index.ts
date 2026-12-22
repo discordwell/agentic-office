@@ -16,6 +16,7 @@ export type * from "./format.ts";
 export * from "./coverage.ts";
 export * from "./arms.ts";
 export * from "../tools/deck-inputs.ts";
+export * from "../tools/deck-picture-inputs.ts";
 export * from "../tools/deck-chart-inputs.ts";
 export * from "../tools/deck-shape-inputs.ts";
 export * from "./icons.ts";

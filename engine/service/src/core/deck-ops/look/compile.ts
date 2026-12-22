@@ -12,16 +12,15 @@ import {
   NEW_PROPERTY_PART,
   packagePart,
   partXml,
-  relationshipsOf,
   replaceParts,
 } from "../../opc/index.ts";
 import { appendToRoot } from "../../opc/edits.ts";
-import { isEl, MC, R } from "../../pml/xml.ts";
+import { isEl, MC } from "../../pml/xml.ts";
 import { attribute, childElements, localName, tagName, elementRange } from "../../xml/access.ts";
 import { spliceXml, type XmlSplice } from "../../xml/patch.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
 import type { Built } from "../../deck-write/parts.ts";
-import { prefixFor } from "../../deck-refs/run-rels.ts";
+import { dropUnnamed } from "../../deck-write/unnamed-rels.ts";
 import { isIdentity } from "./order.ts";
 import { parentToken, slotsOf, type Slot } from "./slots.ts";
 import { levelSplices, themeSplices } from "./write-lists.ts";
@@ -74,16 +73,6 @@ function restackSplices(
   ];
 }
 
-/** Relationship ids a part's markup names, under the prefix it binds to the relationships namespace. */
-function named(text: string, rPfx: string | null): Set<string> {
-  if (rPfx === null) return new Set();
-  const re = new RegExp(
-    `\\s${rPfx.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}:[A-Za-z]+="([^"]*)"`,
-    "gu",
-  );
-  return new Set([...text.matchAll(re)].map((m) => m[1] ?? ""));
-}
-
 /** The element of the slide's tree or group that holds a piece: its own, or the mc:AlternateContent a branch of which it is in. */
 function inTree(t: XmlTokens, piece: number): number {
   const branch = t.parent[piece] ?? -1;
@@ -124,15 +113,6 @@ function splicesOf(w: LookWork): Map<PartName, XmlSplice[]> | RefusalReason {
     out.set(r.slide.part, restackSplices(t.source, slots, r, out.get(r.slide.part) ?? []));
   }
   return out;
-}
-
-function dropUnnamed(w: LookWork, part: PartName, list: readonly XmlSplice[]): void {
-  const t = w.d.plan.tokens(part);
-  const rPfx = prefixFor(t, R);
-  const before = named(t.source, rPfx);
-  const after = named(spliceXml(t.source, list), rPfx);
-  for (const r of relationshipsOf(w.state.doc, part))
-    if (before.has(r.id) && !after.has(r.id)) w.d.plan.unrelate(part, r.id);
 }
 
 /** A property part the deck lacks, made with the splices on its empty form; false for a part the deck has. */
@@ -183,7 +163,7 @@ export function compileLook(w: LookWork): LookCompiled {
     for (const [part, list] of splices) {
       if (madeProperties(w, part, list)) continue;
       for (const s of list) w.d.plan.splice(part, s);
-      dropUnnamed(w, part, list);
+      dropUnnamed(w.d.plan, part, list);
     }
     const built = w.d.plan.build();
     if (!built.ok)

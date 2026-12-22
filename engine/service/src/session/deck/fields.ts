@@ -112,9 +112,10 @@ export const DECK_FIELDS: FieldTable = {
     at: ["x", "y", "w", "h"],
   },
   "deck.picture": {
-    "": ["doc", "base", "targets", "add", "note"],
+    "": ["doc", "base", "targets", "add", "masters", "note"],
     "targets[]": ["anchor", "expect", "image", "alt", "altTitle", "fit", "aspect"],
     "add[]": ["slide", "image", "alt", "at"],
+    "masters[]": ["image", "alt", "at", "on", "pieces", "remove"],
   },
   "deck.style": {
     "": WRITE,

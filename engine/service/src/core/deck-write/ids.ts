@@ -6,10 +6,14 @@ import type { XmlTokens } from "../xml/tokenize.ts";
 
 const NAMES: ReadonlySet<string> = new Set(["id", "spid"]);
 
-/** The largest id or spid any element of the part states. */
-export function topShapeId(t: XmlTokens): number {
+/**
+ * The largest id or spid any element of the part states, or of those inside `within`: a master's p:cSld, whose list of
+ * layouts beside it has ids from 2147483648 up, which are no shape's.
+ */
+export function topShapeId(t: XmlTokens, within?: number): number {
   let top = 0;
-  for (let i = 0; i < t.count; i++) {
+  const [from, to] = within === undefined ? [0, t.count] : [within, t.pair[within] ?? t.count];
+  for (let i = from; i < to; i++) {
     if (!isElement(t, i)) continue;
     for (const a of attributesOf(t, i)) {
       if (!NAMES.has(a.name)) continue;

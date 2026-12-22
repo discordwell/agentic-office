@@ -1,8 +1,10 @@
 // The slide phase of a deck batch: every slide and `expect` checked against the draft the batch names, the overlaps
-// among slide ops refused (overlap.ts), then the ops in phase order: the deck's footers, layout changes and new
-// placeholders, then adds and duplicates in list order, then moves, hides and deletes; then docProps/app.xml. Each op
-// runs on the draft the one before left (chain.ts), so a refusal anywhere writes nothing. FormatCore runs this after
-// core/deck-write's and core/deck-ops/look's phases and owns the save, the reopen and the receipt text.
+// among slide ops refused (overlap.ts), then the ops in phase order: the deck's footers, the masters' new pictures,
+// layout changes and new placeholders, then adds and duplicates in list order, and the masters' own pieces changed,
+// after the new ones, so none takes the id, and with it the anchor, of a piece the batch deletes; then moves, hides
+// and deletes; then docProps/app.xml. Each op runs on the draft the one before left (chain.ts), so a refusal anywhere
+// writes nothing. FormatCore runs this after core/deck-write's and core/deck-ops/look's phases and owns the save, the
+// reopen and the receipt text.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, OpId, SlideOp } from "@agentic-office/types";
 import { bindDeckAnchors } from "../../anchors/deck-bind.ts";
@@ -17,6 +19,7 @@ import { finish, type SlideOpsOutcome } from "./finish.ts";
 import { setFooters } from "./footers.ts";
 import { hideSlide } from "./hide.ts";
 import { applyLayout } from "./layout.ts";
+import { addMasterPicture, editMasterPiece } from "./master-pieces.ts";
 import { moveSlide } from "./move.ts";
 import { overlap } from "./overlap.ts";
 import { addPlaceholder } from "./placeholder.ts";
@@ -26,11 +29,13 @@ import { editSection, sectionLines } from "./sections.ts";
 /** A deck call holds up to 400 ops: a deck-wide rename is often more than 100 edits. */
 const MAX_OPS = 400;
 
-/** The slide ops' order: footers, layout changes and new placeholders, then adds and duplicates, moves, hides, deletes. */
+/** The slide ops' order, as above. */
 const PHASE: Readonly<Record<SlideOp["op"], number>> = {
   set_footers: 0,
+  add_master_picture: 0,
   apply_layout: 0,
   add_placeholder: 0,
+  edit_master_piece: 1,
   add_slide: 1,
   duplicate_slide: 1,
   move_slide: 2,
@@ -71,6 +76,10 @@ function run(chain: SlideChain, op: SlideOp, index: number, id: OpId): RefusalRe
   switch (op.op) {
     case "set_footers":
       return setFooters(chain, op, index, id);
+    case "add_master_picture":
+      return addMasterPicture(chain, op, index);
+    case "edit_master_piece":
+      return editMasterPiece(chain, op, index);
     case "apply_layout":
       return applyLayout(chain, op, index, id);
     case "add_placeholder":

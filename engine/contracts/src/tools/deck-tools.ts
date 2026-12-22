@@ -21,7 +21,6 @@ import { docRevert } from "./revert.ts";
 import { docSearch } from "./search.ts";
 import {
   DeckBulletsInputSchema,
-  DeckPictureInputSchema,
   DeckPlaceInputSchema,
   DeckReadInputSchema,
   DeckRenderInputSchema,
@@ -29,6 +28,7 @@ import {
   DeckStyleInputSchema,
 } from "./deck-inputs.ts";
 import { DeckChartInputSchema } from "./deck-chart-inputs.ts";
+import { DeckPictureInputSchema } from "./deck-picture-inputs.ts";
 import { DeckShapesInputSchema } from "./deck-shape-inputs.ts";
 import { DeckTableInputSchema } from "./deck-table-inputs.ts";
 import {

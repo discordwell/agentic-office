@@ -70,6 +70,8 @@ const opLabel = (op: DeckOp): string =>
       ? "the theme"
       : op.op === "set_file" || op.op === "set_footers"
         ? "the file"
+        : op.op === "add_master_picture" || op.op === "edit_master_piece"
+          ? "the slide masters"
         : op.op === "match"
           ? "the deck"
           : op.op;

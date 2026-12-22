@@ -55,6 +55,8 @@ const PHASE_OF: Readonly<Record<DeckOp["op"], Phase>> = {
   set_file: "look",
   place: "look",
   set_footers: "slides",
+  add_master_picture: "slides",
+  edit_master_piece: "slides",
   add_slide: "slides",
   duplicate_slide: "slides",
   move_slide: "slides",
@@ -176,7 +178,7 @@ async function imagesOf(
     const files =
       n.op.op === "replace_picture"
         ? n.op.targets.map((t) => t.image)
-        : n.op.op === "add_picture"
+        : n.op.op === "add_picture" || n.op.op === "add_master_picture"
           ? [n.op.image]
           : [];
     for (const image of files) {
@@ -221,7 +223,7 @@ function runOne(
   const r = applySlideOps(
     state,
     run.map((n) => n.op as SlideOp),
-    at,
+    { ...at, images },
     start,
   );
   if (!r.ok) return { reason: r.reason, index: indexOf(r.index) };

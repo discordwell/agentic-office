@@ -11,7 +11,10 @@ import { readEl, withAttr, withKid, writeEl, newEl, type El } from "../../deck-w
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { autofitSplice } from "../../deck-write/autofit.ts";
 import { paintXml } from "./sets.ts";
-import type { PieceEdit } from "./work.ts";
+import type { PieceEdit as SlidePieceEdit } from "./work.ts";
+
+/** An edit of a piece of a slide or of a master: the part is the one `t` holds. */
+type PieceEdit = Omit<SlidePieceEdit, "slide">;
 
 const SPPR_KIDS = [
   "xfrm",
@@ -176,7 +179,7 @@ function blipFillXml(
   return writeEl(el);
 }
 
-/** The splices one piece's edit makes in its slide part. */
+/** The splices one piece's edit makes in the part that holds it. */
 export function pieceSplices(t: XmlTokens, e: PieceEdit): XmlSplice[] {
   const el = e.piece.src.token;
   const pfx = pfxOf(t);

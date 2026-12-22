@@ -117,33 +117,6 @@ export interface DeckSlidesInput {
   }[];
   readonly note?: string;
 }
-/** alt absent: alt_text_needed when the old picture has alt text. */
-export interface DeckPictureInput {
-  readonly doc?: string;
-  readonly base: number;
-  readonly targets?: readonly {
-    readonly anchor: string;
-    readonly expect: string;
-    readonly image?: string;
-    readonly alt?: string;
-    readonly altTitle?: string;
-    readonly fit?: "fill" | "fit";
-    readonly aspect?: "fit" | "fill";
-  }[];
-  /** New pictures, each at its own aspect. */
-  readonly add?: readonly {
-    readonly slide: string;
-    readonly image: string;
-    readonly alt: string;
-    readonly at?: {
-      readonly x: Length;
-      readonly y: Length;
-      readonly w: Length;
-      readonly h: Length;
-    };
-  }[];
-  readonly note?: string;
-}
 export interface DeckLookInput {
   readonly font?: string;
   readonly size?: number;
@@ -317,48 +290,6 @@ export const DeckSlidesInputSchema: Schema<DeckSlidesInput> = z.strictObject({
       remove: opt(z.boolean()),
     }),
   ),
-  note,
-});
-const pictureFields = {
-  anchor: z.string(),
-  image: opt(z.string()),
-  alt: opt(z.string()),
-  altTitle: opt(z.string()),
-  fit: opt(z.enum(["fill", "fit"])),
-  aspect: opt(z.enum(["fit", "fill"])),
-};
-const pictureAdd = opt(
-  z.array(
-    z.strictObject({
-      slide: z.string(),
-      image: z.string(),
-      alt: z.string(),
-      at: opt(z.strictObject({ x: length, y: length, w: length, h: length })),
-    }),
-  ),
-);
-export const DeckPictureInputSchema: Schema<DeckPictureInput> = z.strictObject({
-  doc,
-  base,
-  targets: opt(z.array(z.strictObject({ ...pictureFields, expect: z.string() }))),
-  add: pictureAdd,
-  note,
-});
-/** pa-expect-optional. */
-export const DeckPictureInputExpectOptionalSchema: Schema<
-  Omit<DeckPictureInput, "targets"> & {
-    readonly targets?: readonly (Omit<
-      NonNullable<DeckPictureInput["targets"]>[number],
-      "expect"
-    > & {
-      readonly expect?: string;
-    })[];
-  }
-> = z.strictObject({
-  doc,
-  base,
-  targets: opt(z.array(z.strictObject({ ...pictureFields, expect: opt(z.string()) }))),
-  add: pictureAdd,
   note,
 });
 const themeKeys = z.strictObject({
