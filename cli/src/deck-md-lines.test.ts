@@ -1,12 +1,13 @@
 // The lines of deck.md set the deck's title, author and language, and a line that is only ao's own word on the deck
 // is put back.
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_LIMITS, openPackage, partXml } from "@agentic-office/service/core";
 import type { PartName } from "@agentic-office/types";
 import { afterEach, describe, expect, it } from "vitest";
 import { ao } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
+import { newDeck } from "./testing/new-deck.ts";
 import { box, withShapes } from "./testing/planted-deck.ts";
 
 afterEach(removeCopies);
@@ -182,5 +183,46 @@ describe("the deck's language", () => {
       expect(await set(file, "en-CA")).toContain("18 words stay marked fr-CA, on slide 2");
       expect(marked(file).map((x) => x.split(" ")[0])).toEqual(["en-CA", "en-CA", "fr-CA", "fr-CA"]);
     });
+  });
+});
+
+describe("a section renamed in the list alone", () => {
+  const slide = (title: string, section: string): string =>
+    `# slide · layout "Title Only" · section "${section}"\ntitle: ${title}`;
+
+  /** A deck of two sections, "Peat" of two slides and "Marl" of one, after its cover. */
+  async function sectioned(): Promise<string> {
+    const { file, saved } = await newDeck(slide("Depth", "Peat"), slide("Width", "Peat"), slide("Weight", "Marl"));
+    expect(saved).not.toContain("Not written");
+    return file;
+  }
+
+  function rewrite(file: string, name: string, from: string, to: string): void {
+    const path = join(`${file}.ao`, name);
+    const text = readFileSync(path, "utf8");
+    expect(text).toContain(`section "${from}"`);
+    writeFileSync(path, text.replace(`section "${from}"`, `section "${to}"`));
+  }
+
+  const slides = (file: string): string[] =>
+    readdirSync(join(`${file}.ao`, "slides"))
+      .sort()
+      .map((x) => join("slides", x));
+
+  /** The section on each slide's head line, then the sections deck.md lists. */
+  function sections(file: string): string {
+    const named = (name: string): string[] =>
+      [...readFileSync(join(`${file}.ao`, name), "utf8").matchAll(/^#.* section "([^"]*)"/gmu)].map((m) => m[1] ?? "");
+    return `${slides(file).flatMap(named).join(" ")} | ${named("deck.md").join(" ")}`;
+  }
+
+  it("renames a section by its line in deck.md's list alone", async () => {
+    const file = await sectioned();
+    rewrite(file, "deck.md", "Peat", "Loam⍽2");
+    const s = await ao("save", file);
+    expect(s.exit, s.text).toBe(0);
+    expect(s.text).toContain('renamed "Loam');
+    expect(sections(file)).toMatch(/Loam⍽2 Loam⍽2 Marl \| .*Loam⍽2 Marl$/u);
+    expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
   });
 });

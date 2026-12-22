@@ -345,4 +345,10 @@ describe("words that still stand elsewhere", () => {
       "Text of the deleted slide 2 still in the saved file: none, in any part.",
     );
   });
+
+  it("still names a deleted slide's title that the document's title holds", async () => {
+    expect(await goneLine(lettings("Private valuation", "Private valuation"))).toBe(
+      'Text of the deleted slide 2 still in the saved file, to remove: "Private valuation" in /docProps/core.xml.',
+    );
+  });
 });

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ao, slidePath } from "./testing/deck-folder.ts";
 import { removeCopies, written } from "./testing/files.ts";
-import { newDeck, slideOf } from "./testing/new-deck.ts";
+import { newDeck, partOf, slideOf } from "./testing/new-deck.ts";
 import { deckPart } from "./testing/small-deck.ts";
 
 afterEach(removeCopies);
@@ -276,6 +276,33 @@ describe("a sentence in a figure's place", () => {
     ])("%s gets the lines to write in place of a text size", async (_, content, takeaway, said) => {
       const { file } = await newDeck(slide(content, takeaway));
       expect(overOf(file)).toBe(said);
+    });
+  });
+});
+
+describe("a figure in a card as wide as the slide", () => {
+  const slide = (title: string, content: string, layout = "Title and Content"): string =>
+    `# slide · layout "${layout}"\ntitle: ${title}\n${content}`;
+
+  describe("one figure in a card as wide as the slide", () => {
+    const band = (text: string): string => `content: pieces · row
+  - stat: 12
+    text: ${text}
+    chip: Aim 10`;
+    const placeOf = (xml: string, words: string): { x: number; size: number } => {
+      const sp = [...xml.matchAll(/<p:sp>.*?<\/p:sp>/gsu)].map((m) => m[0]).find((s) => s.includes(`>${words}`)) ?? "";
+      const [, x] = /<a:off x="(\d+)"/u.exec(sp) ?? [];
+      return { x: Number(x) / 914_400, size: Number(/ sz="(\d+)"/u.exec(sp)?.[1] ?? 0) / 100 };
+    };
+
+    it("stands large at the left, and its words beside it", async () => {
+      const { file } = await newDeck(slide("Fewer cracked pots", band("cracked pots a week, where there were thirty")));
+      const xml = partOf(file, "/ppt/slides/slide2.xml");
+      const figure = placeOf(xml, "12");
+      expect(figure.size).toBeGreaterThanOrEqual(60);
+      expect(figure.x).toBeLessThan(1.2);
+      const own = [...xml.matchAll(/<p:sp>.*?<\/p:sp>/gsu)].map((m) => m[0]).find((s) => s.includes(">12<")) ?? "";
+      expect(own).not.toContain("cracked pots a week");
     });
   });
 });

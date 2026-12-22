@@ -149,6 +149,12 @@ describe("the deck's own typefaces", () => {
       expect(flags[1]?.[0]).toMatch(/⚑ font Tahoma, not a theme font/u);
       expect(ownFaces(deckMd).join()).not.toContain("Tahoma");
     });
+
+    it("keeps its ⚑ on a title in the face of the deck's card texts", async () => {
+      const { flags } = await opened([HOUSE, HOUSE, { ...HOUSE, title: "Verdana" }, HOUSE, HOUSE, HOUSE]);
+      expect(flags.map((x) => x.length)).toEqual([0, 0, 1, 0, 0, 0]);
+      expect(flags[2]?.[0]).toMatch(/⚑ font Verdana/u);
+    });
   });
 });
 
@@ -221,6 +227,12 @@ describe("a theme's colour written in digits", () => {
     expect(opened).not.toMatch(/⚑ colour FFFFFF, not a theme colour/u);
     // White on the card's accent1 reads: no departure from the class's dark words is named.
     expect(opened).not.toMatch(/⚑ in colour FFFFFF where the deck's .* in colour tx1$/mu);
+  });
+
+  it("still names words whose hex is no theme colour", async () => {
+    const file = written("Strandline two.pptx", survey("FEFEFA"));
+    expect((await ao("open", file)).exit).toBe(0);
+    expect(readFileSync(slidePath(file, 4), "utf8")).toMatch(/⚑ colour FEFEFA, not a theme colour/u);
   });
 });
 

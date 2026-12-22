@@ -317,6 +317,15 @@ describe("made pale on purpose", () => {
 
   const about = (file: string): string[] => readFileSync(join(`${file}.ao`, "deck.md"), "utf8").split("\n").filter((l) => /hard to read|dimming/u.test(l));
 
+  it("names what a deck dims beside a piece like it as its design, and only the other pale words as hard to read", async () => {
+    const file = deck(words("Prices of last winter", 0.9, 6, 3, LOST));
+    await ao("open", file);
+    expect(about(file)).toEqual([
+      `The deck sets the piece a slide speaks of apart by dimming those like it: text boxes ${LIT}, the dimmed ones ${DIM}, on slides 2-3.`,
+      expect.stringMatching(new RegExp(`^Words hard to read [^:]*: text boxes ${LOST} on FFFFFF \\([\\d.]+ to 1\\) on slide 3\\. `, "u")),
+    ]);
+  });
+
   it("names none of the other deck's own pale words in a deck made in its look, and the new ones", async () => {
     const file = freeFile("Tunnel.pptx");
     expect(await ao("new", file, "--like", deck())).toMatchObject({ exit: 0 });

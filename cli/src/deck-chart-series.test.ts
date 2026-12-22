@@ -281,6 +281,20 @@ describe("a chart on another slide", () => {
 
   const bare = (l: string): string => l.replace(/\{\w+\} ?/gu, "");
 
+  it("copies a chart whose lines stand twice on its own slide, in parts of its own", async () => {
+    const file = await plots();
+    const [was] = chartsOn(file, 2);
+    const lines = chartOf(file, false, (l) => l.replace(" x 0.60 ", " x 6.80 "));
+    const own = slidePath(file, 2);
+    writeFileSync(own, readFileSync(own, "utf8").replace(/^notes \{/mu, () => `${lines.join("\n")}\nnotes {`));
+    const s = await ao("save", file);
+    expect(s.exit, s.text).toBe(0);
+    const now = chartsOn(file, 2);
+    expect(new Set(now.map((c) => c.part)).size).toBe(2);
+    expect(now.map((c) => c.xml)).toEqual([was?.xml, was?.xml]);
+    expect((await ao("save", file)).text).toMatch(/^Nothing to/u);
+  });
+
   it("writes what the copy's lines change to the copy alone", async () => {
     const file = await plots();
     const [was] = chartsOn(file, 2);

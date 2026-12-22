@@ -297,6 +297,13 @@ describe("moved with a member's line", () => {
       expect(s.text).toContain(`moved to x ${at[0]?.toFixed(2)} y ${at[1]?.toFixed(2)}`);
       expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
     });
+
+    it("grows the moved group around a member whose line puts it past the group, and says so", async () => {
+      const file = await bench();
+      const s = await placed(file, { group: MOVED, picture: "x 5.40 y 2.00 w 4.00 h 3.00" });
+      expect(boxOf(file, "group")).toEqual([3.1, 2, 7, 3.8]);
+      expect(s.text).toContain("moved to x 3.10 y 2.80, and grown to x 3.10 y 2.00 w 7.00 h 3.80, as a member's own line puts it past that");
+    });
   });
 });
 

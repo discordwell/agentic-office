@@ -201,4 +201,19 @@ describe("typed with no bullet", () => {
     expect(await listLines(file)).toEqual(["Each potter brings", "• A wedge of clay", "An apron", "• A flask of tea"]);
     expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
   });
+
+  it("says in the receipt that a line added with no bullet among bulleted lines has none", async () => {
+    const file = await kiln("Kiln four.pptx");
+    const path = slidePath(file, 2);
+    const text = readFileSync(path, "utf8");
+    writeFileSync(path, text.replace(/^( {2}\{[a-z0-9]+\} • A flask of tea)$/mu, "$1\n  Firing starts at nine"));
+    const bare = await ao("save", file);
+    expect(bare.text).toMatch(
+      /^- slides\/02-[a-z0-9]+\.md line \d+: a line added after \{[a-z0-9]+\}, with no bullet, as written: "Firing starts at nine"$/mu,
+    );
+    const again = readFileSync(path, "utf8");
+    writeFileSync(path, again.replace(/^( {2}\{[a-z0-9]+\} • A flask of tea)$/mu, "$1\n  • A spare sponge"));
+    const marked = await ao("save", file);
+    expect(marked.text).toMatch(/^- slides\/02-[a-z0-9]+\.md line \d+: a line added after \{[a-z0-9]+\}: "A spare sponge"$/mu);
+  });
 });

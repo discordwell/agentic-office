@@ -321,3 +321,58 @@ describe("nothing written after an earlier save", () => {
     expect(await reread(file, 2)).toMatch(/\} Rope walk shifts this week$/mu);
   });
 });
+
+describe("words typed after the colon of a line that has lines under it", () => {
+  /** A new deck with one slide after its cover, of these lines, saved: slide 2. */
+  async function deckOf(lines: readonly string[]): Promise<string> {
+    const file = written("Kelp rafts.pptx", new Uint8Array());
+    rmSync(file);
+    await ao("new", file);
+    writeFileSync(join(`${file}.ao`, "slides/01a.md"), `${lines.join("\n")}\n`);
+    await ao("save", file);
+    return file;
+  }
+
+  const slideLines = (file: string): string[] =>
+    readFileSync(slidePath(file, 2), "utf8").split("\n");
+
+  describe("words written after a piece's `: ` while lines stay under it", () => {
+    it("are refused, and a line deleted under it in the same save is not deleted", async () => {
+      const file = await deckOf([
+        '# slide · layout "Title and Content"',
+        "title: Rafts at the slipway",
+        "content:",
+        "  Ropes are tarred",
+        "  Floats are checked",
+      ]);
+      const before = slideLines(file);
+      const content = /^\{[a-z0-9]+\} content · /u;
+      const floats = /^ {2}\{[a-z0-9]+\} • Floats are checked$/u;
+      // The content's line takes words after its `: `, and its second bullet's line goes.
+      writeFileSync(
+        slidePath(file, 2),
+        before
+          .flatMap((l) => (floats.test(l) ? [] : [content.test(l) ? `${l}: Net weights` : l]))
+          .join("\n"),
+      );
+      const saved = await ao("save", file);
+      const bullets = /^ {2}\{[a-z0-9]+\} • (Ropes are tarred|Floats are checked)$/u;
+      expect({
+        laid: [before.some((l) => content.test(l)), before.some((l) => floats.test(l))],
+        head: saved.text.split("\n")[0],
+        deleted: saved.text.includes("deleted:"),
+        refused:
+          /: not written: \{[a-z0-9]+\}'s words are on the lines under it, .*; \{[a-z0-9]+\}, deleted under it, is not deleted either$/mu.test(
+            saved.text,
+          ),
+        back: slideLines(file).filter((l) => bullets.test(l)).length,
+      }).toEqual({
+        laid: [true, true],
+        head: "Not saved: no line of the folder was written to Kelp rafts.pptx by this save; it keeps what the folder's earlier save wrote.",
+        deleted: false,
+        refused: true,
+        back: 2,
+      });
+    });
+  });
+});

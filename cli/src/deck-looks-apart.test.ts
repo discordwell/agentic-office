@@ -311,6 +311,15 @@ describe("a free box's own look", () => {
     const files = [1, 2, 3, 4, 5].map((n) => readFileSync(slidePath(file, n), "utf8"));
     expect(files.flatMap(flags)).toEqual([]);
   });
+
+  it("still flags a title in another colour than the deck's titles, and a colour outside the theme", async () => {
+    const file = deck([]);
+    await ao("open", file);
+    expect(flags(readFileSync(slidePath(file, 6), "utf8"))).toEqual([
+      expect.stringMatching(/^⚑ in colour accent5 where the deck's titles are in colour /u),
+      expect.stringMatching(/^⚑ colour B03A2E, not a theme colour/u),
+    ]);
+  });
 });
 
 describe("bold as the deck's boxes are", () => {
