@@ -22,7 +22,7 @@ import { pushedFeet } from "../typed-foot.ts";
 import { wideIn } from "../wide-tables.ts";
 import { emptyColumn } from "./word-columns.ts";
 import { cutLabels, cutNumbers, cutSaid, cutSigns } from "./word-cut-numbers.ts";
-import { cutWords, cutWordsSaid } from "./word-cut-words.ts";
+import { cutWords, cutWordsSaid, wordsNamed } from "./word-cut-words.ts";
 import { listedAstray, listedSaid } from "./word-listed.ts";
 import { emptyPages, newNotes, pageSaid, pagesSaid, ruledEnd } from "./word-said.ts";
 
@@ -114,8 +114,7 @@ export async function wordPages(old: Uint8Array | null, bytes: Uint8Array, env: 
     const each = fresh.filter((n, k) => fresh.findIndex((x) => x.page === n.page) === k);
     const listed = listedSaid(astray, old === null || was === "none" ? null : paged(old, was.laid));
     const before = was === "none" ? null : was.laid;
-    const broken = new Set(wideIn(bytes).broken.flatMap((t) => t.words.map((w) => w.word)));
-    return [...listed, ...cutSaid(laid, before), ...cutWordsSaid(laid, before, broken), ...pushed, ...pagesSaid(each, laid)];
+    return [...listed, ...cutSaid(laid, before), ...cutWordsSaid(laid, before, wordsNamed(laid.lines, wideIn(bytes))), ...pushed, ...pagesSaid(each, laid)];
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

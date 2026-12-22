@@ -3,6 +3,7 @@
 // fixed column has to break is named by the file alone (word-tables.ts), with widths for it.
 import { listed, type Finding } from "@agentic-office/service/ao/check";
 import type { Laid } from "../page-note.ts";
+import type { BodyTables } from "../wide-tables.ts";
 import { drawnText, newSince, type Placed } from "./since.ts";
 
 /** Fewer letters than this are as often two words, one under the other. */
@@ -53,12 +54,23 @@ export function cutWords({ pages, lines }: Laid): CutWord[] {
   return [...out.values()];
 }
 
+/** The words of the tables that the file alone shows to break some of theirs: what is said of one gives widths for all its words. */
+export function wordsNamed(lines: Laid["lines"], { broken, tables }: BodyTables): Set<string> {
+  const starts = lines.flatMap((l, k) => (l.table === undefined ? [] : [k]));
+  const own = starts.length === tables ? broken.map((t) => starts[t.at] ?? lines.length) : [];
+  const rows = own.flatMap((from) => {
+    const to = lines.findIndex((l, k) => k > from && l.row === undefined);
+    return lines.slice(from + 1, to < 0 ? undefined : to);
+  });
+  return new Set([...broken.flatMap((t) => t.words.map((w) => small(w.word))), ...rows.flatMap((l) => l.words.split(" "))]);
+}
+
 /** What is said of the words cut now; `was`: the file as it was, null where that is not known; `said`: those named by the file alone. */
 export function cutWordsSaid(now: Laid, was: Laid | null, said: ReadonlySet<string>): Finding[] {
   const text = small(drawnText(now));
   const of = (c: CutWord): Placed => ({ words: small(c.word), page: c.page });
   const fresh = newSince(cutWords(now), was === null ? [] : cutWords(was), { now: of, was: of }, (w) => text.includes(w));
-  const all = fresh.filter((c) => !said.has(c.word));
+  const all = fresh.filter((c) => !said.has(small(c.word)));
   if (all.length === 0) return [];
   const named = all.slice(0, NAMED).map((c) => `"${c.word}" after "${c.first}" on page ${c.page}`);
   return [
