@@ -12,7 +12,7 @@ import { goneOn, gridOf, repeatsHead, type Grid } from "./grid.ts";
 import type { Unit } from "./read.ts";
 import { listsOf } from "./lists.ts";
 import { seamOf } from "./seams.ts";
-import { aboveTable, belowTable, headingSpace, median, ownBefore, spacingOf } from "./spacing.ts";
+import { aboveTable, belowTable, headingSpace, median, overColumns, ownBefore, spacingOf } from "./spacing.ts";
 import { faceReader, joined, mainFace, plainText, unitTokens } from "./text.ts";
 import type { Face, HeadingLevel, WordBlock, WordList } from "./types.ts";
 
@@ -143,8 +143,11 @@ function runOn(a: Paragraph | Item, b: Paragraph): WordBlock {
  */
 function pageBreaks(units: readonly Unit[], body: Face | null, model: PdfModel): Set<Unit> {
   const foot = new Map<number, number>();
+  const lastOf = new Map(units.map((u) => [u.page, u] as const));
   for (const u of units)
     for (const l of u.lines) foot.set(u.page, Math.max(foot.get(u.page) ?? 0, l.rect.bottom));
+  // A page that ends in columns ends where its last one does.
+  for (const u of units) if (u.lane !== null && lastOf.get(u.page) === u) foot.set(u.page, u.lines.at(-1)?.rect.bottom ?? 0);
   const full = Math.max(0, ...foot.values()) - 4 * (body?.size ?? 10);
   const half = (n: number): number => {
     const p = model.pages[n - 1];
@@ -166,6 +169,9 @@ function goesOn(a: WordBlock | undefined, b: WordBlock): boolean {
   if (a?.k !== "paragraph" || b.k !== "paragraph" || a.tight === true) return false;
   return !ENDS.test(plainText(a.text)) || /^\p{Ll}/u.test(plainText(b.text));
 }
+
+/** Whether one text stops within a sentence and the next goes on in lower case. */
+const within = (a: readonly InlineToken[], b: readonly InlineToken[]): boolean => !ENDS.test(plainText(a)) && /^\p{Ll}/u.test(plainText(b));
 
 export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
   const face = faceReader(model);
@@ -209,6 +215,8 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
   units.forEach((u, k) => {
     const at = blocks.length;
     shapeOne(u, k);
+    const columns = u.lane?.of.look ?? null;
+    if (columns !== null) for (let i = at; i < blocks.length; i++) blocks[i] = { ...(blocks[i] as WordBlock), columns };
     const first = blocks[at];
     if (breaks.has(u) && first !== undefined) blocks[at] = { ...first, newPage: true };
   });
@@ -221,7 +229,9 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
       if (level === "title") title ??= own;
       else if (level === "subtitle") subtitle ??= own;
       else if (!headings.has(level)) headings.set(level, own);
-      blocks.push(typeof level === "number" ? { k: "heading", page: u.page, level, text } : { k: level, page: u.page, text });
+      const before = overColumns(u, units[k - 1], spacing, space.get(level)?.before ?? null);
+      const over = before === null ? {} : { before };
+      blocks.push(typeof level === "number" ? { k: "heading", page: u.page, level, text, ...over } : { k: level, page: u.page, text });
       return;
     }
     if (u.k === "table") {
@@ -262,9 +272,8 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
       blocks.push({ k: "item", page: u.page, ...place, label: u.marker.text, bullet, text, gap: itemGap(u, units[k + 1]) });
       return;
     }
-    const page = model.pages[u.page - 1];
     const first = u.lines[0];
-    const edge = page === undefined || first === undefined ? Infinity : columnEdge(page, first);
+    const edge = first === undefined ? Infinity : columnEdge(u.among, first);
     const pieces = linesApart(u.lines, edge).map(
       (p): Paragraph => ({
         k: "paragraph",
@@ -282,13 +291,13 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
     const room = under && grid !== null
       ? belowTable(u, spacing, grid.look.height, words(grid))
       : ownBefore(u, before, spacing);
-    const item = last?.k === "item" && before !== undefined && u.under !== null && cutBy(before, u);
+    const item = last?.k === "item" && before !== undefined && cutBy(before, u);
     if (head !== undefined && (last?.k === "paragraph" || last?.k === "item") && partsWord(last, head))
       blocks[blocks.length - 1] = runOn(last, head);
-    else if (head !== undefined && item && goesOn({ ...head, text: last.text }, head))
+    else if (head !== undefined && item && (u.under === null ? within(last.text, head.text) : goesOn({ ...head, text: last.text }, head)))
       blocks[blocks.length - 1] = runOn(last, head);
     else if (head !== undefined && cut && goesOn(last, head))
-      blocks[blocks.length - 1] = { ...head, page: last.page, text: joined(last.text, head.text) };
+      blocks[blocks.length - 1] = { ...last, ...head, page: last.page, text: joined(last.text, head.text) };
     else if (head !== undefined) blocks.push(room === null ? head : { ...head, before: room });
     blocks.push(...rest);
   }
@@ -303,10 +312,9 @@ export function shapeUnits(units: readonly Unit[], model: PdfModel): Shaped {
   }
   /** Whether the turn of a page or column may cut a paragraph in two: one type each side of it, no room left before it. */
   function cutBy(a: Unit, b: Unit): boolean {
-    const page = model.pages[a.page - 1];
     const [end, start] = [mainFace(a.lines, face), mainFace(b.lines, face)];
     const alike = end?.bold === start?.bold && Math.abs((end?.size ?? 0) - (start?.size ?? 0)) <= 0.5;
-    return turned(a, b) && alike && page !== undefined && !endsBefore(a, page, b);
+    return turned(a, b) && alike && !endsBefore(a, b);
   }
   const { pitch, after } = spacing;
   return { blocks, body, title, subtitle, headings, pitch, after, space, tables, lists, repeated };

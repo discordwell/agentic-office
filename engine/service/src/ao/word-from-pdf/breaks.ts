@@ -2,16 +2,16 @@
 // first word would have fit was ended by hand (an address, a signature), so the next line starts a paragraph; a gap
 // within a table's line wider than a word space parts two cells; and a unit that starts above the last one's end,
 // to its right, or on a later page, is where the reading turned to a new column or page.
-import type { PageModel, TextLine } from "../../core/pdf/read/index.ts";
+import type { TextLine } from "../../core/pdf/read/index.ts";
 import type { Unit } from "./read.ts";
 import { seamOf } from "./seams.ts";
 import type { TabAt } from "./types.ts";
 
 const sizeOf = (l: TextLine): number => l.spans[0]?.size ?? 10;
 
-/** The right edge of the column a line starts in: the farthest any line starting there reaches on its page. */
-export function columnEdge(page: PageModel, line: TextLine): number {
-  const near = page.lines.filter((l) => Math.abs(l.rect.x0 - line.rect.x0) <= 6);
+/** The right edge of the text a line starts in: the farthest any line starting there reaches, `among` those over and under it. */
+export function columnEdge(among: readonly TextLine[], line: TextLine): number {
+  const near = among.filter((l) => Math.abs(l.rect.x0 - line.rect.x0) <= 6);
   return Math.max(line.rect.x1, ...near.map((l) => l.rect.x1));
 }
 
@@ -134,17 +134,18 @@ export function tabbed(rows: readonly (readonly Cell[])[]): { rows: string[][]; 
   return { rows: rows.map(place), stops: stands.slice(1).map((s) => s.stop) };
 }
 
-/** Whether a unit's last line had room on its page for the first word of the unit after it: it was not cut there. */
-export function endsBefore(a: Unit, page: PageModel, b: Unit): boolean {
+/** Whether a unit's last line had room for the first word of the unit after it: it was not cut there. */
+export function endsBefore(a: Unit, b: Unit): boolean {
   const [end, next] = [a.lines.at(-1), b.lines[0]];
-  return end !== undefined && next !== undefined && roomFor(end, next, columnEdge(page, end));
+  return end !== undefined && next !== undefined && roomFor(end, next, columnEdge(a.among, end));
 }
 
-/** Whether `b` starts where the reading turned from `a`: a later page, or above `a`'s end and to its right. */
+/** Whether `b` starts where the reading turned from `a`: a later page, the next column, or above `a`'s end and to its right. */
 export function turned(a: Unit, b: Unit): boolean {
   const end = a.lines.at(-1);
   const start = b.lines[0];
   if (end === undefined || start === undefined) return false;
   if (b.page !== a.page) return b.page === a.page + 1;
+  if (a.lane !== null && b.lane !== null) return a.lane.of === b.lane.of && b.lane.index === a.lane.index + 1;
   return start.rect.top < end.rect.top && start.rect.x0 > end.rect.x0 + 3 * sizeOf(end);
 }

@@ -152,9 +152,11 @@ export function setupOf(model: PdfModel, units: readonly Unit[]): PageSetup {
   // No glyph stands in the bottom margin: the gap under the lowest is as much as the margin can be.
   const low = Math.max(0, h - Math.max(...all.map((l) => l.rect.bottom)));
   const left = Math.min(...all.map((l) => l.rect.x0));
-  const justified = edgeRunPast(same, left + w / 2);
-  const edge = justified ?? Math.max(...all.map((l) => l.rect.x1));
-  const right = sideOf(w - edge, left, 6, justified !== null || wrapsAt(edge, w - left, same));
+  // Where its text stands in columns, the last one's end.
+  const lanes = same.flatMap((u) => (u.lane === null ? [] : [u.lane.of.right]));
+  const justified = lanes.length > 0 ? null : edgeRunPast(same, left + w / 2);
+  const edge = justified ?? Math.max(...all.map((l) => l.rect.x1), ...lanes);
+  const right = sideOf(w - edge, left, 6, lanes.length > 0 || justified !== null || wrapsAt(edge, w - left, same));
   const bottom = Math.min(low, bottomOf(same, h, top, 1.5 * Math.max(...same.map(sizeOf))));
   const margins: Margins = {
     ...roomy(top, bottom, h, "top", "bottom", metric),

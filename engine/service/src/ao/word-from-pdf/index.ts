@@ -22,6 +22,7 @@ import { withValues } from "./fields.ts";
 import { headsOf } from "./head-lines.ts";
 import { settled } from "./hyphens.ts";
 import { picturePages, placesOf } from "./pictures.ts";
+import { laned } from "./lanes.ts";
 import { lettered } from "./letterless.ts";
 import { pageUnits, type Unit } from "./read.ts";
 import { runningOf } from "./running.ts";
@@ -29,7 +30,7 @@ import { OCR_FIRST, placesSaid, saidOf } from "./said.ts";
 import { shapeUnits } from "./shape.ts";
 import { withTextBoxes } from "./text-boxes.ts";
 import { swapsOf, wordFont, type WidthsOf } from "./looks.ts";
-import { sectioned, type Section } from "./sections.ts";
+import { sectioned, setupIn, type Section } from "./sections.ts";
 import { strandsOf } from "./strands.ts";
 import { withoutRepeatedHeads, withRowsOver } from "./table-ends.ts";
 import { familyOf } from "./text.ts";
@@ -74,12 +75,17 @@ function lineSpacing(pitch: number | null, font: string): number | null {
   return common ?? Math.round(x * 100) / 100;
 }
 
-/** Pages whose body lines stand in two columns: three lines or more each side of the middle, few across it. */
+/**
+ * Pages in columns the Word file has as one text: of widths that differ, or with three lines or more each side of the
+ * middle, few across it.
+ */
 function columnPages(units: readonly Unit[]): number[] {
-  const pages = new Map<number, Unit["lines"][number][]>();
-  for (const u of units)
-    if (u.k === "text" || u.k === "item") pages.set(u.page, [...(pages.get(u.page) ?? []), ...u.lines]);
-  return [...pages].flatMap(([page, lines]) => {
+  const pages = new Map<number, Unit[]>();
+  for (const u of units) if (u.k === "text" || u.k === "item") pages.set(u.page, [...(pages.get(u.page) ?? []), u]);
+  return [...pages].flatMap(([page, own]) => {
+    const laned = own.filter((u) => u.lane !== null);
+    if (laned.length > 0) return laned.some((u) => u.lane?.of.look === null) ? [page] : [];
+    const lines = own.flatMap((u) => u.lines);
     const x0 = Math.min(...lines.map((l) => l.rect.x0));
     const x1 = Math.max(...lines.map((l) => l.rect.x1));
     const mid = (x0 + x1) / 2;
@@ -131,7 +137,7 @@ export function wordFromPdf(
   const { units: headed, repeated } = withoutRepeatedHeads(
     model.pages.flatMap((p, k) => (p.text === "scanned" ? [] : pageUnits(p, k + 1, running.lines))),
   );
-  const units = itemized(withRowsOver(headed));
+  const units = itemized(laned(withRowsOver(headed), model.pages));
   const pages = model.pages.length;
   if (units.length === 0) return { ok: false, why: noWords(names.source, pages, scans.length, boxes.unplaced) };
   const shaped = shapeUnits(units, model);
@@ -139,7 +145,8 @@ export function wordFromPdf(
   const strands = strandsOf(running, model);
   const { blocks, sections } = sectioned(model, units, whole.blocks, strands, mirrored);
   const carried = carriedIn(running, strands, sections, pages);
-  const setup = sections.at(-1)?.setup ?? sections[0].setup;
+  const last = sections.at(-1) ?? sections[0];
+  const setup = setupIn(last, last.flows.at(-1) ?? null);
   const looks = new Map<string, StyleLook>();
   if (shaped.body !== null)
     looks.set("Normal", {
@@ -196,7 +203,7 @@ export function wordFromPdf(
     heads: carried.held,
     bullets: blocks.flatMap((b) => (b.k === "item" && b.bullet ? [b.label] : [])),
   };
-  const finish = { lists: listsPlaced(shaped.lists, blocks, sections), heads: headsOf(sections, pages), tables, mirrored };
+  const finish = { lists: listsPlaced(shaped.lists, blocks, sections), heads: headsOf(sections, pages), tables, gaps: sections.flatMap(gapsOf), mirrored };
   return { ok: true, blocks, setup, looks, said, count, finish };
 }
 
@@ -206,6 +213,12 @@ function cellFace(face: Face | null, body: Face | null): CellFace | null {
   const [own, text] = [wordFont(face.font).to, wordFont(body.font).to];
   const font = own === text ? "" : own;
   return font === "" && Math.abs(face.size - body.size) < 0.5 ? null : { font, size: face.size };
+}
+
+/** The white between the columns of each of a section's stretches, which leaves each column the PDF's width. */
+function gapsOf({ setup, width, flows }: Section): (number | null)[] {
+  const across = width - setup.margins.left - setup.margins.right;
+  return flows.map((c) => (c === null ? null : Math.max(0, (across - c.count * (c.width + 0.5)) / (c.count - 1))));
 }
 
 /** The lists with where the text of their first item's page starts. */

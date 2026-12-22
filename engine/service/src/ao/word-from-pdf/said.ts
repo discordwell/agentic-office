@@ -231,6 +231,16 @@ function picturesSaid(not: NotCarried): string[] {
   ];
 }
 
+const NUMBER = ["", "one", "two", "three"];
+
+/** The text the Word file sets in columns, as the PDF does: the pages of each number of them. */
+function columnsSaid(blocks: readonly WordBlock[]): string[] {
+  const pages = new Map<number, number[]>();
+  for (const b of blocks) if (b.columns !== undefined) pages.set(b.columns.count, [...(pages.get(b.columns.count) ?? []), b.page]);
+  const each = [...pages].sort((a, b) => a[0] - b[0]).map(([n, on]) => `in ${NUMBER[n] ?? n} columns on ${pagesWords(on)}`);
+  return each.length === 0 ? [] : [`Its text is set ${listed(each)}, as in the PDF: a section of the Word file for each run of it, whose words flow from column to column.`];
+}
+
 /** The receipt's lines. */
 export function saidOf(
   names: { readonly file: string; readonly source: string; readonly pages: number },
@@ -256,6 +266,7 @@ export function saidOf(
       (t) =>
         `The table on page ${t.page} (${plural(t.rows, "row")}) is not a table in the Word file: its words do not line up into columns ao can read with confidence, so it is written as paragraphs, a row a paragraph, its cells apart by tabs.`,
     ),
+    ...columnsSaid(blocks),
     ...aboutPages(
       not.columns,
       "is set in columns: read down each column and laid as one.",

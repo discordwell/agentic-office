@@ -4,6 +4,7 @@
 // Normal's space after; the gaps above and below a heading are its style's before and after; a paragraph set further
 // down than the usual gap takes its gap as its own space before.
 import type { TextLine } from "../../core/pdf/read/index.ts";
+import { alongside, endsOf } from "./lanes.ts";
 import type { Unit } from "./read.ts";
 import type { Face } from "./types.ts";
 
@@ -29,6 +30,16 @@ export interface Spacing {
   readonly drops: ReadonlyMap<Unit, number>;
 }
 
+/**
+ * The baseline a unit stands under on its page: the last of the unit before it, or the lowest of the columns it follows;
+ * null where it starts a page or a column.
+ */
+function baseOver(u: Unit, prev: Unit | undefined, units: readonly Unit[]): number | null {
+  if (prev === undefined || prev.page !== u.page) return null;
+  if (alongside(prev.lane, u.lane) || (prev.lane === null && u.lane?.index === 0)) return prev.lines.at(-1)?.base ?? null;
+  return prev.lane === null || prev.lane.of === u.lane?.of || (u.lane?.index ?? 0) > 0 ? null : Math.max(...endsOf(units, prev.lane.of));
+}
+
 export function spacingOf(units: readonly Unit[], body: Face | null): Spacing {
   const steps = units.filter((u) => u.k === "text").flatMap((u) => stepsOf(u.lines));
   const size = body?.size ?? 10;
@@ -37,14 +48,12 @@ export function spacingOf(units: readonly Unit[], body: Face | null): Spacing {
   const gaps = new Map<Unit, number>();
   const drops = new Map<Unit, number>();
   units.forEach((u, k) => {
-    const before = units[k - 1];
-    const last = before?.lines.at(-1);
+    const over = baseOver(u, units[k - 1], units);
     const first = u.lines[0];
-    if (before === undefined || before.page !== u.page || last === undefined || first === undefined) return;
+    if (over === null || first === undefined || first.base <= over) return;
     const own = median(stepsOf(u.lines)) ?? ratio * sizeOf(u);
-    if (first.base <= last.base) return;
-    drops.set(u, first.base - last.base);
-    gaps.set(u, first.base - last.base - own);
+    drops.set(u, first.base - over);
+    gaps.set(u, first.base - over - own);
   });
   const between = units.flatMap((u, k) => {
     const gap = gaps.get(u);
@@ -78,7 +87,10 @@ function usual(gaps: readonly { gap: number; weight: number }[]): number | null 
 
 const points = (x: number): number => Math.max(0, Math.round(x));
 
-/** The space before and after the headings of each level: the gaps above them from body text and below them to it. */
+/**
+ * The space before and after the headings of each level: the gaps above them from body text and below them to it. One
+ * between text across the page and text in columns is no style's.
+ */
 export function headingSpace<L>(
   units: readonly Unit[],
   levels: ReadonlyMap<Unit, L>,
@@ -91,9 +103,9 @@ export function headingSpace<L>(
     const m = by.get(level) ?? { before: [], after: [] };
     const above = s.gaps.get(u);
     const prev = units[k - 1];
-    if (above !== undefined && (prev?.k === "text" || prev?.k === "item")) m.before.push(above);
+    if (above !== undefined && (prev?.k === "text" || prev?.k === "item") && alongside(prev.lane, u.lane)) m.before.push(above);
     const next = units[k + 1];
-    const below = next === undefined ? undefined : s.gaps.get(next);
+    const below = next === undefined || !alongside(u.lane, next.lane) ? undefined : s.gaps.get(next);
     if (below !== undefined && (next?.k === "text" || next?.k === "item")) m.after.push(below);
     by.set(level, m);
   });
@@ -113,6 +125,13 @@ export function ownBefore(u: Unit, prev: Unit | undefined, s: Spacing): number |
 
 /** A space this much off the one a block would have anyway is written as the block's own. */
 const OWN = 3;
+
+/** A heading's own space before where text in columns starts or ends with it, and its style's (null: unknown) is another. */
+export function overColumns(u: Unit, prev: Unit | undefined, s: Spacing, usual: number | null): number | null {
+  const gap = s.gaps.get(u);
+  if (gap === undefined || prev === undefined || alongside(prev.lane, u.lane)) return null;
+  return usual !== null && Math.abs(gap - usual) < OWN ? null : points(gap);
+}
 
 /**
  * The room between a table's edge and the words beyond it, in points: how far apart their baselines stand less a line's

@@ -27,7 +27,7 @@ function grid(top: number): string[] {
   ];
 }
 
-/** The Word file made from a page of these operators, open in its folder. */
+/** A Word file made from a page of these operators, open in its folder. */
 async function madeOf(ops: readonly string[]): Promise<string> {
   const pdf = written("boards.pdf", drawnPdf([ops]));
   const docx = pdf.replace(/\.pdf$/u, ".docx");

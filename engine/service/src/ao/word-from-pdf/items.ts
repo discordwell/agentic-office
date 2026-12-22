@@ -6,8 +6,9 @@
 // is the item's own second one, and one that goes on at the next page's top is the rest of the item.
 import type { TextLine } from "../../core/pdf/read/index.ts";
 import { roomFor } from "./breaks.ts";
+import type { LanedUnit } from "./lanes.ts";
 import { LETTER, markerOf, type Marker, type Value } from "./markers.ts";
-import type { RawUnit, Unit } from "./read.ts";
+import type { Unit } from "./read.ts";
 
 /** Two places are one within this many points. */
 const NEAR = 3.5;
@@ -19,7 +20,7 @@ const MONTH =
   /^(?:januar|jänner|februar|märz|marts|mars|april|mai|maj|juni|juli|august|september|oktober|november|dezember|december|desember|ledna|února|března|dubna|května|června|července|srpna|září|října|listopadu|prosince|\p{L}+kuuta|(?:jan|feb|mär|apr|jun|jul|aug|sept?|okt|nov|dez|des)\.)(?!\p{L})/iu;
 
 interface Candidate {
-  readonly unit: RawUnit;
+  readonly unit: LanedUnit;
   /** The line's place in its unit. */
   readonly j: number;
   readonly line: TextLine;
@@ -42,8 +43,8 @@ function hangs(c: Candidate): boolean {
   return next !== undefined && Math.abs(next.rect.x0 - c.marker.at) <= 1.5 && c.marker.at - c.marker.x0 > 4;
 }
 
-/** The candidates whose markers are no words, of units on `pages`. */
-function markersOf(all: readonly Candidate[], pages: ReadonlyMap<number, readonly TextLine[]>): Map<TextLine, Marker> {
+/** The candidates whose markers are no words. `amongOf`: the lines a unit's stand among. */
+function markersOf(all: readonly Candidate[], amongOf: (u: LanedUnit) => readonly TextLine[]): Map<TextLine, Marker> {
   const out = new Map<TextLine, Marker>();
   const number = all.filter((c) => c.marker.mark.k === "number");
   const counted = new Set<Candidate>();
@@ -66,39 +67,39 @@ function markersOf(all: readonly Candidate[], pages: ReadonlyMap<number, readonl
     const proved = marker.mark.k === "number" ? counted.has(c) : twin;
     if (marker.text === LETTER && !marker.sure) {
       const before = unit.lines[j - 1];
-      const began = before === undefined || roomFor(before, line, edgeOf(before, pages.get(unit.page) ?? []));
+      const began = before === undefined || roomFor(before, line, edgeOf(before, amongOf(unit)));
       if ((began || hangs(c)) && (twin || said || hangs(c) || wide)) out.set(line, marker);
     } else if (marker.sure || (!word && (proved || (starts && (said || hangs(c) || wide))))) out.set(line, marker);
   });
   return out;
 }
 
-/** The right edge the lines near one start reach on a page. */
-function edgeOf(line: TextLine, page: readonly TextLine[]): number {
-  return Math.max(...page.filter((l) => near(l.rect.x0, line.rect.x0)).map((l) => l.rect.x1), line.rect.x1);
+/** The right edge the lines near one start reach among those over and under it. */
+function edgeOf(line: TextLine, among: readonly TextLine[]): number {
+  return Math.max(...among.filter((l) => near(l.rect.x0, line.rect.x0)).map((l) => l.rect.x1), line.rect.x1);
 }
 
 /** One text unit cut where an item starts, and where a line ended short under an item goes back to the margin. */
-function cutUnit(u: RawUnit, markers: ReadonlyMap<TextLine, Marker>, page: readonly TextLine[]): Unit[] {
+function cutUnit(u: LanedUnit, markers: ReadonlyMap<TextLine, Marker>, among: readonly TextLine[]): Unit[] {
   const out: { k: "item" | "text"; lines: TextLine[]; marker: Marker | null }[] = [];
   u.lines.forEach((line, j) => {
     const marker = markers.get(line) ?? null;
     const cur = out.at(-1);
     const before = u.lines[j - 1];
     const back =
-      cur?.k === "item" && cur.marker !== null && before !== undefined && !near(line.rect.x0, cur.marker.at) && roomFor(before, line, edgeOf(before, page));
+      cur?.k === "item" && cur.marker !== null && before !== undefined && !near(line.rect.x0, cur.marker.at) && roomFor(before, line, edgeOf(before, among));
     if (marker !== null) out.push({ k: "item", lines: [line], marker });
     else if (cur === undefined || back) out.push({ k: "text", lines: [line], marker: null });
     else cur.lines.push(line);
   });
-  return out.map((o) => ({ ...o, page: u.page, tag: u.tag, under: null }));
+  return out.map((o) => ({ ...o, page: u.page, tag: u.tag, lane: u.lane, among: u.among, under: null }));
 }
 
 /**
  * The text units as items and paragraphs: a paragraph after an item, set where the item's words stand and not at the
  * margin, is `under` it.
  */
-export function itemized(raw: readonly RawUnit[]): Unit[] {
+export function itemized(raw: readonly LanedUnit[]): Unit[] {
   const all = raw.flatMap((unit) =>
     unit.k !== "text"
       ? []
@@ -108,16 +109,18 @@ export function itemized(raw: readonly RawUnit[]): Unit[] {
         }),
   );
   const pages = new Map<number, TextLine[]>();
-  for (const u of raw) pages.set(u.page, [...(pages.get(u.page) ?? []), ...u.lines]);
-  const markers = markersOf(all, pages);
+  for (const u of raw) if (u.lane === null) pages.set(u.page, [...(pages.get(u.page) ?? []), ...u.lines]);
+  /** The lines a unit's stand among: its column's, or those across its page. */
+  const amongOf = (u: LanedUnit): readonly TextLine[] => (u.lane === null ? (pages.get(u.page) ?? []) : u.among);
+  const markers = markersOf(all, amongOf);
   const out: Unit[] = [];
   let item: Marker | null = null;
   for (const u of raw) {
-    const cut = u.k === "text" ? cutUnit(u, markers, pages.get(u.page) ?? []) : [{ ...u, k: u.k, marker: null, under: null }];
+    const cut = u.k === "text" ? cutUnit(u, markers, amongOf(u)) : [{ ...u, k: u.k, marker: null, under: null }];
     for (const c of cut) {
       const start = c.lines[0]?.rect.x0 ?? 0;
       const under = c.k === "text" && item !== null && item.at - item.x0 > 4 && near(start, item.at) ? item : null;
-      out.push({ k: c.k, page: c.page, lines: c.lines, marker: c.marker, tag: c.tag, under });
+      out.push({ k: c.k, page: c.page, lines: c.lines, marker: c.marker, tag: c.tag, lane: c.lane, among: c.among, under });
       if (c.k === "item") item = c.marker;
       else if (under === null) item = null;
     }

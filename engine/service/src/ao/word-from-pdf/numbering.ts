@@ -20,6 +20,9 @@ const CLAUSE = /^\s*(?:[A-Za-z]+\.? ?)?\d+(?:\.\d+)*[.)]?\s+\S/u;
 /** What a line, or a cell's words, start with so that a save keeps them as they are: "" where it does so anyway. */
 export const guard = (text: string, cell = false): string => (MARKER.test(text) || (!cell && CLAUSE.test(text)) ? GUARD : "");
 
+/** The words of an empty paragraph's line, which the save would else take for none. */
+export const EMPTY: string = GUARD;
+
 /** The text without a guard, as a part of the file holds it. */
 export const unguarded = (xml: string): string => xml.replaceAll(GUARD, "");
 

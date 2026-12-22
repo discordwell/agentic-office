@@ -3,6 +3,7 @@
 // in another font or a browser's round one, goes with the line it stands beside, so each item is read from its own
 // lines whatever block the reader put them in (items.ts).
 import type { PageModel, TextLine } from "../../core/pdf/read/index.ts";
+import type { Lane } from "./lanes.ts";
 import { apartOf, type Apart, type Marker } from "./markers.ts";
 
 export interface Unit {
@@ -16,6 +17,10 @@ export interface Unit {
   readonly under: Marker | null;
   /** The structure element's type where the file is tagged: "H1", "P", "LI". */
   readonly tag: string | null;
+  /** The column of its page it stands in, its lines where the first column's are; null for one across the page. */
+  readonly lane: Lane | null;
+  /** The lines that stand under one another with its own: its columns', or those of the page across them. */
+  readonly among: readonly TextLine[];
 }
 
 /** A block of a page before its items are told apart: what the reader took it for, and the markers beside its lines. */

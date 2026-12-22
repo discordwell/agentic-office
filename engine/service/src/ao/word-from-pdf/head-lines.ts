@@ -120,16 +120,19 @@ function storyOf(strands: readonly Strand[], side: Strand["side"], section: Sect
   return { lines, off: Math.max(0, Math.round(off * 2) / 2) };
 }
 
-/** Every section's headers and footers, in order. `file`: how many pages the PDF has. */
+/**
+ * Every section's headers and footers, in order, one for each stretch of its text in columns or across: the first's
+ * are the section's, and the rest go on with them and with its page numbers. `file`: how many pages the PDF has.
+ */
 export function headsOf(sections: readonly Section[], file: number): SectionHeads[] {
   let from = 0;
-  return sections.map((s) => {
+  return sections.flatMap((s) => {
     const { usual, first, even } = s.slots;
     const shown = (strands: readonly Strand[]): Shown => ({ head: storyOf(strands, "head", s, file), foot: storyOf(strands, "foot", s, file) });
     const count = [...usual, ...(even ?? []), ...(first ?? [])].find((x) => x.number !== null)?.number ?? null;
     const starts = count !== null && count.from !== from;
     from = count?.from ?? from;
-    return {
+    const own: SectionHeads = {
       default: shown(usual),
       first: first === null ? null : shown(first),
       even: even === null ? null : shown(even),
@@ -137,5 +140,6 @@ export function headsOf(sections: readonly Section[], file: number): SectionHead
       start: starts ? (s.pages[0] ?? 1) + from : null,
       roman: count?.roman ?? null,
     };
+    return s.flows.map((_, k) => (k === 0 ? own : { ...own, first: null, start: null }));
   });
 }

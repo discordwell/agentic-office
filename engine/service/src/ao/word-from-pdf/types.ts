@@ -36,6 +36,13 @@ export interface Face {
   readonly color: string;
 }
 
+/** Text set in columns of one width: how many, how wide each and the white between two, in points. */
+export interface InColumns {
+  readonly count: number;
+  readonly width: number;
+  readonly gap: number;
+}
+
 /** One block of the Word file, with the PDF page it starts on, from 1. */
 export type WordBlock = (
   | { readonly k: "title"; readonly page: number; readonly text: readonly InlineToken[] }
@@ -45,6 +52,8 @@ export type WordBlock = (
       readonly page: number;
       readonly level: HeadingLevel;
       readonly text: readonly InlineToken[];
+      /** Its own space before, in points, where text in columns starts or ends with it. */
+      readonly before?: number;
     }
   | {
       readonly k: "paragraph";
@@ -80,9 +89,13 @@ export type WordBlock = (
       /** A tab stop for each cell after the first, where its column starts, or ends when its cells stand right. */
       readonly stops: readonly TabAt[];
     }
-  /** The end of a section of pages one size, with its page set-up: the next starts on a new page. */
-  | { readonly k: "section"; readonly page: number; readonly setup: PageSetup }
+  /** The end of a section, with its page set-up: the next starts on a new page, or under it where only its columns end. */
+  | { readonly k: "section"; readonly page: number; readonly setup: PageSetup; readonly goesOn: boolean }
+  /** The empty line under columns that end level at the file's end: a section needs a paragraph. */
+  | { readonly k: "empty"; readonly page: number }
 ) & {
+  /** The columns it is set in; none for one across the page. */
+  readonly columns?: InColumns;
   /** It starts a page, as in the PDF, where the page before ends well short of its foot. */
   readonly newPage?: boolean;
   /** A title's, heading's or paragraph's own space after, in points, where a table follows it: a table has none before. */
@@ -137,6 +150,8 @@ export interface PageSetup {
   readonly margins: Margins;
   /** A paper of ISO 216, whose lengths are said in millimetres. */
   readonly metric: boolean;
+  /** How many columns its text is set in, where more than one. */
+  readonly columns?: number;
   /** Its lines start at the right: the left margin here is the one they start from (direction.ts). */
   readonly mirrored?: true;
 }
@@ -183,7 +198,7 @@ export interface NotCarried {
   readonly drawn: readonly number[];
   /** Tables whose words do not fall into columns, each written as paragraphs, a row a paragraph, by page and rows. */
   readonly tables: readonly { readonly page: number; readonly rows: number }[];
-  /** Pages set in two columns or more, read down each column and laid as one. */
+  /** Pages set in columns of different widths, read down each column and laid as one. */
   readonly columns: readonly number[];
   /** Running headers and footers left out, each with an example of its words. */
   readonly running: readonly string[];

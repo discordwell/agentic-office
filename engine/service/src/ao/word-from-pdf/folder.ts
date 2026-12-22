@@ -10,7 +10,7 @@ import { rowsOf, type Row } from "../../folder/docx/diff/styles.ts";
 import { END_LINE, lineForm, readContent } from "../../folder/docx/parse/line.ts";
 import { CELL_ROOM, figureColumns } from "../../core/ops/index.ts";
 import { inWord } from "./looks.ts";
-import { guard, itemMark } from "./numbering.ts";
+import { EMPTY, guard, itemMark } from "./numbering.ts";
 import { plainText } from "./text.ts";
 import { WORD_GUTTER } from "./widths.ts";
 import type { Face, PageSetup, StyleLook, TabAt, TableCell, WordBlock } from "./types.ts";
@@ -28,7 +28,7 @@ const escaped = (content: string): string => minimalEscapes(content, readLine);
 const look = (words: readonly string[]): string => (words.length === 0 ? "" : `[${words.join(" · ")}] `);
 
 /** A row's tab stops from the page's left edge as look words from the margin: "tabs 88 pt, 160 pt right". */
-const SECTION_LINE = "⟦section break · next page⟧";
+const sectionLine = (goesOn: boolean): string => `⟦section break · ${goesOn ? "continuous" : "next page"}⟧`;
 const TABLE_LINE = "⟦table⟧";
 
 const tabs = (stops: readonly TabAt[], left: number): string[] =>
@@ -78,7 +78,8 @@ function tableLines(b: Extract<WordBlock, { k: "table" }>): string[] {
 
 /** A block's body.md line; `left`: the left margin, from which a row's tab stops are set. */
 function lineOf(b: Exclude<WordBlock, { k: "table" }>, left: number): string {
-  if (b.k === "section") return `[${setupWords(b.setup)}] ${SECTION_LINE}`;
+  if (b.k === "empty") return EMPTY;
+  if (b.k === "section") return `[${setupWords(b.setup)}] ${sectionLine(b.goesOn)}`;
   const page = b.newPage === true ? ["page break before"] : [];
   if (b.k === "row") {
     const cells = b.cells.map((c) => renderMarked([{ t: "text", text: c, marks: [] }], [])).join("⇥");
@@ -88,10 +89,11 @@ function lineOf(b: Exclude<WordBlock, { k: "table" }>, left: number): string {
   const after = b.after === undefined ? [] : [`${b.after} pt after`];
   if (b.k === "title" || b.k === "subtitle")
     return escaped(`${look([b.k === "title" ? "Title" : "Subtitle", ...after, ...page])}${text}`);
-  if (b.k === "heading") return escaped(`${look([`Heading ${b.level}`, ...after, ...page])}${text}`);
+  const before = "before" in b && b.before !== undefined ? [`${b.before} pt before`] : [];
+  if (b.k === "heading") return escaped(`${look([`Heading ${b.level}`, ...before, ...after, ...page])}${text}`);
   if (b.k === "paragraph") {
     const tight = b.tight && b.after === undefined ? ["0 pt after"] : [];
-    const space = [...(b.before === undefined ? [] : [`${b.before} pt before`]), ...after, ...tight];
+    const space = [...before, ...after, ...tight];
     const under = b.from === undefined ? [] : [`indent ${Math.max(0, Math.round((b.from - left) * 2) / 2)} pt`];
     return escaped(`${look([...under, ...space, ...page])}${guard(plainText(b.text))}${text}`);
   }
@@ -110,7 +112,8 @@ export function setupWords(s: PageSetup): string {
   const margins = sides.every((v) => v === m.top)
     ? `margins ${length(m.top, s.metric)}`
     : `margins ${(["top", "right", "bottom", "left"] as const).map((k) => `${length(m[k], s.metric)} ${k}`).join(", ")}`;
-  return `${s.paper} ${s.landscape ? "landscape" : "portrait"} · ${margins}`;
+  const columns = s.columns === undefined ? "" : ` · ${s.columns} ${s.columns === 1 ? "column" : "columns"}`;
+  return `${s.paper} ${s.landscape ? "landscape" : "portrait"} · ${margins}${columns}`;
 }
 
 /**
@@ -130,7 +133,9 @@ export function bodyText(blocks: readonly WordBlock[], setup: PageSetup, first: 
   const ends = blocks.flatMap((b) => (b.k === "section" ? [b.setup] : []));
   let section = 0;
   let anchored = false;
-  const lines = blocks.flatMap((b, k) => {
+  // A new section takes what its line leaves unsaid from the last one's page set-up.
+  const said = blocks.map((b) => (b.k === "section" && setup.columns !== undefined ? { ...b, setup: { columns: 1, ...b.setup } } : b));
+  const lines = said.flatMap((b, k) => {
     const left = (ends[section] ?? setup).margins.left;
     if (b.k === "section") section++;
     if (b.k === "table") return [...(blocks[k - 1]?.k === "table" ? [""] : []), ...tableLines(b)];

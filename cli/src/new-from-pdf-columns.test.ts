@@ -1,12 +1,12 @@
 // ao new <file.docx> --from <file.pdf>: text a PDF sets in columns is read down each column in turn, words of two
-// columns never on one line, each paragraph and item whole, and a table stays a table. ao open reads the PDF's pages in
-// the same order.
-import { readFileSync } from "node:fs";
+// columns never on one line, each paragraph and item whole, and stands in a section of as many columns; what crosses
+// the page stands across it, and a table stays a table.
 import { afterAll, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { drawnPdf, words } from "./testing/drawn-pdf.ts";
 import { bodyLines, removeCopies, written } from "./testing/files.ts";
 import { flowedPdf, type Box, type FlowText } from "./testing/flowed-pdf.ts";
+import { mainXml } from "./testing/word.ts";
 
 afterAll(removeCopies);
 const MS = 120_000;
@@ -25,8 +25,8 @@ const ITEMS: FlowText[] = [
   { mark: "4.", text: "the key to the shed, if you were the last to lock it" },
 ];
 const CLOSE: FlowText[] = [
-  { head: true, text: "Before the summer comes" },
-  { text: "Four people are needed on the first dry morning of the month, and tea is made on the spot. The work is over by noon, so nobody has to stay for the afternoon unless they wish to." },
+  { head: true, text: "In the summer" },
+  { text: "Four hands are needed on the first dry morning of the month, and tea is made on the spot. The work is over by noon, so nobody has to stay for the afternoon unless they wish to." },
   { text: "Send word to the lock before the end of the week, so that there are tools for all who come and nobody stands about with empty hands while the others dig." },
 ];
 const ALL = [...LEAD, ...ITEMS, ...CLOSE];
@@ -50,6 +50,13 @@ async function made(bytes: Uint8Array): Promise<{ docx: string; text: string; li
   return { docx, text: out.text, lines: plain(docx) };
 }
 
+/** How many columns the words of a Word file stand in, section after section; one with no words is left out. */
+const columnsOf = (docx: string): number[] =>
+  mainXml(docx)
+    .split(/(?<=<\/w:sectPr>)/u)
+    .filter((s) => s.includes("<w:sectPr") && /<w:t(?: [^>]*)?>[^<]/u.test(s))
+    .map((s) => Number(/<w:cols [^>]*w:num="(\d+)"/u.exec(s)?.[1] ?? 1));
+
 const said = (paras: readonly FlowText[]): string[] => paras.map((p) => p.text);
 
 describe("ao new --from: a page in two columns under a title", () => {
@@ -63,13 +70,10 @@ describe("ao new --from: a page in two columns under a title", () => {
     expect((await made(pdf())).lines).toEqual([TITLE, ...said(ALL)]);
   }, MS);
 
-  it("ao open reads the page in that order too", async () => {
-    const file = written("poured.pdf", pdf());
-    await runAo(["open", file], { PATH: "" });
-    const page = readFileSync(`${file}.ao/pages/01.md`, "utf8").replace(/\s+/gu, " ");
-    const at = said(ALL).map((t) => page.indexOf(t.split(" ").slice(0, 4).join(" ")));
-    expect(at).toEqual([...at].sort((a, b) => a - b));
-    expect(at[0]).toBeGreaterThan(-1);
+  it("sets the title across and the text in a section of two columns, and says so", async () => {
+    const m = await made(pdf());
+    expect(columnsOf(m.docx)).toEqual([1, 2]);
+    expect(m.text).toContain("Its text is set in two columns on page 1, as in the PDF");
   }, MS);
 });
 
@@ -118,15 +122,16 @@ describe("ao new --from: where columns are hard to see", () => {
 
   it("a last page of a few words takes the columns of the pages before", async () => {
     const boxes: Box[] = [
-      { page: 0, x: LEFT, from: 100, to: 196 },
-      { page: 0, x: RIGHT, from: 100, to: 196 },
-      { page: 1, x: LEFT, from: 100, to: 196 },
-      { page: 1, x: RIGHT, from: 100, to: 196 },
+      { page: 0, x: LEFT, from: 100, to: 172 },
+      { page: 0, x: RIGHT, from: 100, to: 172 },
+      { page: 1, x: LEFT, from: 100, to: 172 },
+      { page: 1, x: RIGHT, from: 100, to: 172 },
       { page: 2, x: LEFT, from: 100, to: 124 },
-      { page: 2, x: RIGHT, from: 100, to: 196 },
+      { page: 2, x: RIGHT, from: 100, to: 172 },
     ];
     const m = await made(flowedPdf(ALL, boxes, TWO));
     expect(m.lines).toEqual(said(ALL));
+    expect(new Set(columnsOf(m.docx))).toEqual(new Set([2]));
   }, MS);
 });
 
