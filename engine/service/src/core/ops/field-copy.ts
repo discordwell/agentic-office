@@ -6,6 +6,7 @@
 import { isEquation } from "@agentic-office/contracts/marks";
 import type { Definition } from "../styles/define.ts";
 import { present } from "../projection/present.ts";
+import { captionCopy } from "./caption-copy.ts";
 import { LEFT_OUT, newEquation } from "./equation-copy.ts";
 import { datesProblem, dateUseAt, formMaker, type FormSpot, type NewForm } from "./form-copy.ts";
 import { holdsPageFields, newPageField, pageFieldOf } from "./page-fields.ts";
@@ -36,7 +37,7 @@ const RUN_PARTS: ReadonlySet<string> = new Set([
   "w:sym",
 ]);
 
-type Field = Extract<Piece, { k: "field" }>;
+export type Field = Extract<Piece, { k: "field" }>;
 
 /** A run a copy may repeat: its parts are text and field marks, a marker holding at most a form field's data. */
 const plainRun = (n: Named, r: number): boolean =>
@@ -50,7 +51,7 @@ const plainRun = (n: Named, r: number): boolean =>
 const NAMED = /(<((?:[\w.-]+:)?)name\s+\2val=)(["'])[^"']*\3/gu;
 
 /** The markup of a copy of field f, or null when it cannot be copied. */
-function copyOf(n: Named, f: Field): string | null {
+export function copyOf(n: Named, f: Field): string | null {
   if (f.revs.length > 0 || f.end < 0) return null;
   const source = (el: number): string => {
     const r = elementRange(n.t, el);
@@ -127,7 +128,7 @@ export function copiesOf(
         ? newPageField(page.name, page.result)
         : story !== undefined && isEquation(token)
           ? (newEquation(story, token, spot) ?? undefined)
-          : all.get(token);
+          : ((story === undefined ? null : captionCopy(story, token, spot.texts)) ?? all.get(token));
     const made = xml ?? formOf(token);
     if (made !== null) copies.set(token, made);
   }

@@ -1,4 +1,4 @@
-// A caption put in or taken out: the save counts the captions of its series on, as Word
+// A caption put in, taken out or typed with another number: the save counts the captions of its series on, as Word
 // counts them, tracked where the save is, and the references to them and the list of figures follow. A series whose
 // numbers were not as Word counts them before the save is left as it is.
 import { afterEach, describe, expect, it } from "vitest";
@@ -106,6 +106,47 @@ describe("a save that changes the captions", () => {
     const boxed = wordFile("Boats.docx", caption(1, "The quay") + caption(2, "The slip") + box);
     await saved(boxed, under("The quay"));
     expect(numbered(boxed)).toEqual(["Figure 1: The quay", "Figure 2: The ferry at low water", "Figure 2: The slip"]);
+  });
+});
+
+describe("a caption typed on a new line", () => {
+  const LAST = ["Figure 4: The ferry at low water"];
+
+  it("has a field like the others' for its number, typed as words or as one more than the last", async () => {
+    for (const line of ["Figure 4: The ferry at low water", NEW.replace('"2"', '"4"')]) {
+      const file = wordFile("Boats.docx", figures());
+      await saved(file, under("in ⟦field REF: \"Figure 3\"⟧", line));
+      expect(numbered(file).slice(-1)).toEqual(LAST);
+      expect(mainXml(file).match(/SEQ Figure/gu)).toHaveLength(4);
+    }
+  });
+
+  it("counts the others on where every number was typed as it should be after it", async () => {
+    for (const how of [[], ["--track"]]) {
+      const file = wordFile("Boats.docx", figures());
+      const on = (l: string): string => l.replace(/(Figure (?:⟦field SEQ: ")?)([23])/u, (_, a: string, k: string) => `${a}${Number(k) + 1}`);
+      await saved(file, (body) => under("in ⟦field REF: \"Figure 1\"⟧", "Figure 2: The ferry at low water")(body.map(on)), ...how);
+      expect(numbered(file)).toEqual(COUNTED);
+    }
+  });
+
+  it("counts with the captions of its own label", async () => {
+    const tables = [caption(4, "The tides", " SEQ Table \\* ARABIC ", "1"), caption(5, "The tolls", " SEQ Table \\* ARABIC ", "2")].map((c) => c.replace("Figure ", "Table "));
+    const file = wordFile("Boats.docx", figures() + tables.join(""));
+    await saved(file, under("The tides", "Table ⟦field SEQ: \"2\"⟧: The crews"));
+    expect(lines(file).filter((l) => /^(?:Figure|Table)/u.test(l))).toEqual([
+      "Figure 1: The quay", "Figure 2: The slip", "Figure 3: The boat house", "Table 1: The tides", "Table 2: The crews", "Table 3: The tolls",
+    ]);
+  });
+
+  it("stays words in a sentence, and where the captions are words", async () => {
+    const file = wordFile("Boats.docx", figures());
+    await saved(file, (body) => [...body.slice(0, -1), "Figure 3 shows the boat house.", ...body.slice(-1)]);
+    expect(lines(file).at(-1)).toBe("Figure 3 shows the boat house.");
+    expect(mainXml(file).match(/SEQ Figure/gu)).toHaveLength(3);
+    const plain = wordFile("Boats.docx", para("Figure 1: The quay", "Caption") + para("The quay is old."));
+    await saved(plain, under("The quay is old", "Figure 2: The slip"));
+    expect(mainXml(plain)).not.toContain("SEQ");
   });
 });
 

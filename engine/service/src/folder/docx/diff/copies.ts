@@ -6,6 +6,7 @@
 import type { InlineToken } from "@agentic-office/contracts";
 import type { FolderLine } from "@agentic-office/contracts/folder";
 import {
+  captionNumber,
   equationForm,
   isEquation,
   newField,
@@ -40,10 +41,14 @@ export function copiesOf(
   led: (token: string) => boolean = () => false,
 ): Makes {
   const set = new Set(fields);
+  // A new caption is a copy of another whatever number it shows: the save counts them (core/ops/caption-copy.ts).
+  const counted = new Set(fields.map((t) => captionNumber(t)?.field ?? ""));
+  counted.delete("");
   const written: Makes = {
     links,
     has: (t) =>
       set.has(t) ||
+      counted.has(captionNumber(t)?.field ?? "") ||
       (equations && isEquation(t) && writable(t)) ||
       (pages && PAGE_FIELD.test(t)) ||
       (forms && newField(t) !== null),

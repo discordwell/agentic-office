@@ -22,6 +22,7 @@ import {
 import { HEADER_FOOTER_FILE, NOTES_FILE } from "../docx/parse/file.ts";
 import { pastContents } from "../docx/diff/contents-lines.ts";
 import { pastObjects } from "../docx/diff/object-lines.ts";
+import { captionLabels, typedCaptions } from "../docx/diff/typed-captions.ts";
 import { linesApart } from "../docx/parse/joined.ts";
 import { itemsOnLine } from "../docx/render/properties.ts";
 import { folderFile } from "./file.ts";
@@ -80,6 +81,7 @@ async function readFolder(st: SessionState, d: DocFolder, apart: boolean): Promi
   const parsed: FolderProblem[] = [];
   const noted: FolderNote[] = [];
   const restore: FolderFile[] = [];
+  const labels = captionLabels(d.base.files);
   for (const f of d.base.files) {
     const now = stored.get(f.path);
     const wrote = now?.text ?? f.text;
@@ -94,7 +96,11 @@ async function readFolder(st: SessionState, d: DocFolder, apart: boolean): Promi
       f.path === HEADER_FOOTER_FILE && f.editable
         ? typedPages(r.lines, readFolderFile(f, f.text).lines, d.base.pageCount ?? 1)
         : f.editable && text !== f.text
-          ? typedOver(r.lines, readFolderFile(f, f.text).lines, st.switches.expressible)
+          ? typedCaptions(
+              typedOver(r.lines, readFolderFile(f, f.text).lines, st.switches.expressible),
+              readFolderFile(f, f.text).lines,
+              labels,
+            )
           : r.lines;
     if (!f.editable) {
       lines.set(f.path, paged);
