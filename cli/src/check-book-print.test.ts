@@ -152,3 +152,12 @@ it("names a heading for later pages where the list alone goes on there, a footno
   };
   expect(await findings(list(second))).toEqual([]);
 });
+
+it("says to repeat the names of the rows of a new sheet that no page holds at a size that reads, and nothing once they are", async () => {
+  const wide = (): string => byScript(punts("Outings", 12, [24, ...Array.from({ length: 24 }, () => 14)]));
+  expect(await findings(wide())).toEqual([
+    expect.stringMatching(/^- sheet "Outings": it prints \d pages across, and only the first shows what its rows are, column A\. Repeat that column .* and turn it to landscape \(openpyxl: print_title_cols = "A:A", page_setup\.orientation = "landscape"\)\.$/u),
+  ]);
+  const names = '<definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">Outings!$A:$A</definedName></definedNames>';
+  expect(await findings(edited(wide(), "xl/workbook.xml", "</sheets>", `</sheets>${names}`))).toEqual([]);
+});

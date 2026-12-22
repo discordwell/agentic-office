@@ -6,7 +6,7 @@
 // - with no old file known, a workbook whose properties name who saved it last: a person had it, and prints it or not;
 // - a sheet of more than ROWS rows, which even one page wide is over 20 pages: a store to filter on a screen;
 // - a chart or a picture that stands whole on a page of its own;
-// - columns that no page holds at a size that reads (book-cure.ts): a wide working grid, which no set-up makes a page.
+// - columns that no page holds at a size that reads (book-cure.ts), but for the names of their rows (book-row-names.ts).
 import { sheetsNow, type BookRead, type Finding } from "@agentic-office/service/ao/check";
 import { fileProperties } from "@agentic-office/service/core/opc";
 import { pastFirstPage, printEstimate, repeatedRows } from "@agentic-office/service/core/printing";
@@ -16,6 +16,7 @@ import { columnLetters, formatA1 } from "@agentic-office/types";
 import { cureOf, cutIn, type Cure } from "./book-cure.ts";
 import { across, both, isPicture, laid, type Laid } from "./book-laid.ts";
 import { listed } from "./book-places.ts";
+import { rowNamesFinding } from "./book-row-names.ts";
 import { runFinding, runsWide } from "./book-runs.ts";
 import type { BookLook } from "./parts.ts";
 
@@ -177,5 +178,6 @@ export function printed({ was, now }: BookLook): Finding[] {
   });
   const pages = each.map(({ l, before }) => pageOf(l, before));
   const runs = each.filter(({ l, before }, k) => pages[k]?.parted == null && runsWide(l) && (before === null ? both(l, (e) => e.bare.wide === 1) : both(l, (e) => e.across.length > before.mac.across.length)));
-  return [...pageFinding(pages.flatMap((p) => p ?? [])), ...runs.flatMap(({ l }) => runFinding(l))];
+  const beyond = each.filter((e, k) => e.before === null && pages[k]?.parted == null && !runs.includes(e));
+  return [...pageFinding(pages.flatMap((p) => p ?? [])), ...runs.flatMap(({ l }) => runFinding(l)), ...beyond.flatMap(({ l }) => rowNamesFinding(l))];
 }
