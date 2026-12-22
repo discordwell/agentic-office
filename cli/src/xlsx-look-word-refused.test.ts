@@ -1,5 +1,5 @@
 // A look line's word no save takes is refused with what to write: an indent that is no whole number of steps by the form
-// of one, a look by a test by the line its rule goes on, and a word that is none by every word a line takes. The list
+// of one, a number format by a test by the line its rule goes on, and a word that is none by every word a line takes. The list
 // left out indent, size, border and the rest, so `indent 2.5` read as if no indent could be set.
 import { appendFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -25,13 +25,14 @@ it.each(["indent 2.5", "indent"])("refuses `%s` with the form of an indent", asy
   expect(await refusal(word)).toContain(says);
 });
 
-it.each(["fill FFEE00 when B2>4", "red when B2>4", "number 0.0 when B2>1"])(
-  "refuses `%s` with the line a rule goes on",
-  async (word) => {
-    const says = `"${word}" is a look by a test, which is a rule on a line of its own, with the cells it is for: write it as \`conditional B2:B9: ${word}\``;
-    expect(await refusal(word)).toContain(says);
-  },
-);
+it.each(["number 0.0 when B2>1"])("refuses `%s` with the line a rule goes on", async (word) => {
+  const says = `"${word}" is a look by a test, which is a rule on a line of its own, with the cells it is for: write it as \`conditional B2:B9: ${word}\``;
+  expect(await refusal(word)).toContain(says);
+});
+
+it.each(["fill FFEE00 when B2>4", "red when B2>4"])("writes `%s`, all its line says of its cells, as their rule", async (word) => {
+  expect(await refusal(word)).toContain(`conditional A2: ${word}`);
+});
 
 it("takes the word when in a number format's own quotes", async () => {
   expect(await refusal('number 0 "days when dry"')).toMatch(/^Saved/u);
