@@ -1,14 +1,26 @@
 // A hand-set face in the folder's words: "Times New Roman 12 pt", "colour FF0000", "highlight yellow", joined by "
 // · " in a line's [ ] and in a span's braces, [words]{colour FF0000}. Read and written here alone. The language a
-// run's Latin text is checked in is one of its words too: "lang es-ES".
+// run's Latin text is checked in is one of its words too: "lang es-ES". Words in two scripts drawn in two typefaces
+// name each script's: "Latin font Georgia", "East Asian font SimSun", "complex script font Arial".
 import { HIGHLIGHTS } from "@agentic-office/types";
 import type { RunLook } from "../projection.ts";
 import { gutterOf, isParaLookWord, tableWidthOf, unreadHeightWord, widthsOf } from "./para-look.ts";
 import { heightOf } from "./row-height.ts";
+import { SCRIPTS, type Script } from "./scripts.ts";
 
 const FACE = /^(.+\S) (\d+(?:\.\d+)?) pt$/u;
 const SIZE = /^(\d+(?:\.\d+)?) pt$/u;
 const FONT = /^font (.+\S)$/u;
+const SCRIPT_FONT = /^(Latin|East Asian|complex script) font (.+?\S)(?: (\d+(?:\.\d+)?) pt)?$/iu;
+/** Each script as a look word names its typeface. */
+const SCRIPT_NAMES: Readonly<Record<Script, string>> = {
+  latin: "Latin",
+  eastAsia: "East Asian",
+  complex: "complex script",
+};
+/** One script's typeface as a look word, "East Asian font SimSun", or the script's typeface alone, "East Asian font". */
+export const scriptFont = (script: Script, font?: string): string =>
+  [`${SCRIPT_NAMES[script]} font`, ...(font === undefined ? [] : [font])].join(" ");
 const INK = /^colou?r (auto|[0-9A-Fa-f]{6})$/u;
 const MARKER = /^highlight (\S+)$/u;
 /** A language tag as Word writes one in w:lang: "es-ES", "x-none". A longer first word, as "English", is a name. */
@@ -34,6 +46,13 @@ export function faceWord(
     gutterOf(item) !== null
   )
     return false;
+  const own = SCRIPT_FONT.exec(item);
+  const script = SCRIPTS.find((s) => SCRIPT_NAMES[s].toLowerCase() === own?.[1]?.toLowerCase());
+  if (own !== null && script !== undefined) {
+    out[script] = own[2] ?? "";
+    if (own[3] !== undefined) out.size = Number(own[3]);
+    return true;
+  }
   const face = FACE.exec(item);
   if (face !== null) {
     out.font = face[1] ?? "";
@@ -94,7 +113,7 @@ export function readFace(words: string): RunLook | null {
   return items.every((w) => faceWord(w, out)) ? out : null;
 }
 
-const NAMED_LOOK = /^(?:colou?r|highlight|font) \S/u;
+const NAMED_LOOK = /^(?:colou?r|highlight|(?:(?:Latin|East Asian|complex script) )?font) \S/iu;
 
 /**
  * The { } of a [words]{look} in a text whose file takes none, as a slide's or a cell's, or null: face words, or a
@@ -112,12 +131,17 @@ export function typedLook(text: string): string | null {
  * value, which a reader takes back as no change.
  */
 export function faceWords(look: RunLook, fill: RunLook = {}): string[] {
-  const out: string[] = [];
-  const font = look.font ?? (look.size === undefined ? undefined : fill.font);
+  const own = SCRIPTS.flatMap((s) => (look[s] === undefined ? [] : [scriptFont(s, look[s])]));
+  const filled = own.length > 0 || look.size === undefined ? undefined : fill.font;
+  const font = look.font ?? filled;
   const size = look.size ?? (look.font === undefined ? undefined : fill.size);
-  if (font !== undefined && size !== undefined) out.push(`${font} ${String(size)} pt`);
-  else if (size !== undefined) out.push(`${String(size)} pt`);
-  else if (font !== undefined) out.push(`font ${font}`);
+  const out: string[] = [];
+  if (font !== undefined && size !== undefined) out.push(`${font} ${String(size)} pt`, ...own);
+  else {
+    if (font !== undefined) out.push(`font ${font}`);
+    out.push(...own);
+    if (size !== undefined) out.push(`${String(size)} pt`);
+  }
   if (look.color !== undefined) out.push(`colour ${look.color}`);
   if (look.highlight !== undefined) out.push(`highlight ${look.highlight}`);
   if (look.lang !== undefined) out.push(`lang ${look.lang}`);
@@ -128,6 +152,10 @@ export function faceWords(look: RunLook, fill: RunLook = {}): string[] {
 export const faceKey = (look: RunLook | null | undefined): string =>
   look === null || look === undefined
     ? ""
-    : [look.font?.toLowerCase(), look.size, look.color, look.highlight, look.lang?.toLowerCase()].join(
-        "|",
-      );
+    : [
+        ...[look.font, look.latin, look.eastAsia, look.complex].map((f) => f?.toLowerCase()),
+        look.size,
+        look.color,
+        look.highlight,
+        look.lang?.toLowerCase(),
+      ].join("|");

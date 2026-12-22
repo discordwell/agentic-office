@@ -7,22 +7,24 @@
 import type { CellLook, RunItem } from "../revisions/write/index.ts";
 import {
   effectiveProps,
+  facesDrawn,
   indented,
   styleBorders,
   styleParaProps,
+  type Faces,
   type StyleSheet,
 } from "../styles/index.ts";
 import type { Named, Piece, WBlock, WDoc, WPara, WTable } from "../wml/index.ts";
 import { child, children } from "../wml/index.ts";
 import { elementRange } from "../xml/index.ts";
 
-/** A new table's cell look, with what the widths and the receipt need: the text's size and face. */
+/** A new table's cell look, with what the widths and the receipt need: the text's size and typefaces. */
 export interface FitLook {
   readonly cell: CellLook;
   /** The header row's cells: their look and their fill, as tcPr markup; null with no model table. */
   readonly head: { readonly cell: CellLook; readonly props: string } | null;
   readonly points: number;
-  readonly face: string | null;
+  readonly faces: Faces;
 }
 
 const blocksOf = (b: WBlock): readonly WBlock[] =>
@@ -183,7 +185,7 @@ export function cellLookOf(
     },
     head: noSmaller(headOf(sheet, n, model), half),
     points: Number.isFinite(half) && half > 0 ? half / 2 : 10,
-    face: props.font ?? null,
+    faces: facesDrawn(props),
   };
 }
 

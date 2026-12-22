@@ -1,7 +1,9 @@
 // A paragraph style's look as the folder says it: its face and its paragraph look (look-words.ts), its own languages.
 import type { Mark, RunLook } from "@agentic-office/contracts";
+import { facesNamed, type Script } from "@agentic-office/contracts/marks";
 import {
   borderOf,
+  drawnIn,
   effectiveProps,
   marksOf,
   otherLanguages,
@@ -50,12 +52,20 @@ export function lookOf(sheet: StyleSheet, id: string | null): StyleLook {
   };
 }
 
-/** A paragraph style's face: its font, size, colour and language, auto left out. */
-export function styleFace(sheet: StyleSheet, id: string | null): RunLook {
+/**
+ * A paragraph style's face: its font, one for each of `scripts` where those differ, size, colour and language, auto
+ * left out.
+ */
+export function styleFace(
+  sheet: StyleSheet,
+  id: string | null,
+  scripts: readonly Script[] = ["latin"],
+): RunLook {
   const look = lookOf(sheet, id);
-  const lang = effectiveProps(sheet, id, null, {}).lang;
+  const props = effectiveProps(sheet, id, null, {});
+  const { lang } = props;
   return {
-    ...(look.font === null ? {} : { font: look.font }),
+    ...facesNamed(scripts, (s) => drawnIn(props, s)),
     ...(look.size === null ? {} : { size: look.size }),
     ...(look.color === null ? {} : { color: look.color }),
     ...(lang === undefined ? {} : { lang }),

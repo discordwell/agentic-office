@@ -3,6 +3,7 @@
 // its text and properties as they were, the part inside given new properties with a w:rPrChange that records the
 // earlier ones (props.ts).
 import type { TurnStamp } from "@agentic-office/types";
+import type { ScriptFonts } from "@agentic-office/contracts/marks";
 import type { Named } from "../../wml/index.ts";
 import {
   LANGUAGE_SLOTS,
@@ -13,6 +14,7 @@ import {
 } from "../../styles/slots.ts";
 import { child, children } from "../../wml/index.ts";
 import { elementRange, escapeAttribute, textContent } from "../../xml/index.ts";
+import { withFonts } from "./fonts.ts";
 import type { RevisionIds } from "./ids.ts";
 import { withParagraph, type Inherited, type ParaSet } from "./para.ts";
 import { PROPERTIES, savedProperties, type PropertyWrite } from "./props.ts";
@@ -186,7 +188,9 @@ export interface RunFormat {
   /** The run's own face; null takes the run's own value off. */
   readonly color?: string | null;
   readonly highlight?: string | null;
+  /** A typeface for every letter it formats, and for one script's alone (styles/run-fonts.ts). */
   readonly font?: string | null;
+  readonly fonts?: ScriptFonts;
   /** Points. */
   readonly size?: number | null;
   /**
@@ -200,16 +204,11 @@ export interface RunFormat {
 function faceElements(w: ReturnType<typeof wAt>, f: RunFormat): [string, string | null][] {
   const val = (local: string, v: string): string =>
     `<${w.el(local)} ${w.el("val")}="${escapeAttribute(v)}"/>`;
-  const face = (v: string): string => {
-    const at = (slot: string): string => `${w.el(slot)}="${escapeAttribute(v)}"`;
-    return `<${w.el("rFonts")} ${at("ascii")} ${at("hAnsi")} ${at("cs")}/>`;
-  };
   const half = (pt: number): string => String(Math.round(pt * 2));
   const out: [string, string | null][] = [];
   if (f.color !== undefined) out.push(["w:color", f.color === null ? null : val("color", f.color)]);
   if (f.highlight !== undefined)
     out.push(["w:highlight", f.highlight === null ? null : val("highlight", f.highlight)]);
-  if (f.font !== undefined) out.push(["w:rFonts", f.font === null ? null : face(f.font)]);
   if (f.size !== undefined)
     for (const local of ["sz", "szCs"])
       out.push([`w:${local}`, f.size === null ? null : val(local, half(f.size))]);
@@ -263,22 +262,30 @@ export const NOT_COPIED_LOOK: ReadonlySet<string> = new Set([
   "w:webHidden",
 ]);
 
-/** The run's property children with `f` applied, in schema order; the run's rPrChange and mark revisions left out. */
-export function nextRunProps(n: Named, run: number, f: RunFormat): string {
+/** The words of a run, for the slots that draw and check them; null where the element is no run, as a mark's w:pPr. */
+export const runText = (n: Named, run: number): string | null =>
+  n.name[run] !== "w:r"
+    ? null
+    : children(n, run)
+        .filter((c) => n.name[c] === "w:t")
+        .map((c) => textContent(n.t, c))
+        .join("");
+
+/**
+ * The run's property children with `f` applied, in schema order; the run's rPrChange and mark revisions left out.
+ * `text`: the words they are for, where those are not the run's own.
+ */
+export function nextRunProps(n: Named, run: number, f: RunFormat, text?: string): string {
   const rPr = child(n, run, "w:rPr");
   const kept = PROPERTIES["w:rPr"].kept as readonly string[];
   const items = (rPr < 0 ? [] : children(n, rPr))
     .filter((c) => !kept.includes(n.name[c] ?? "") && n.name[c] !== "w:rPrChange")
     .map((c) => ({ name: n.name[c] ?? "", xml: source(n, c) }));
-  const said = children(n, run)
-    .filter((c) => n.name[c] === "w:t")
-    .map((c) => textContent(n.t, c))
-    .join("");
   return withFormat(
     wAt(n.t, run),
     f.clear === true ? items.filter((x) => x.name === "w:rStyle") : items,
     f,
-    textSlot(said),
+    text === undefined ? runText(n, run) : text,
   );
 }
 
@@ -320,21 +327,22 @@ function withLanguage(
 }
 
 /**
- * Run property elements `base` with `f` applied, in schema order. `slot`: the w:lang slot that checks the run's text,
- * which a language taken off takes.
+ * Run property elements `base` with `f` applied, in schema order. `text`: the run's, which says the slots of w:rFonts
+ * its letters are drawn with and the one of w:lang that checks it; null where no words tell.
  */
 export function withFormat(
   w: ReturnType<typeof wAt>,
   base: readonly { readonly name: string; readonly xml: string }[],
   f: RunFormat,
-  slot: LanguageSlot = "val",
+  text: string | null = null,
 ): string {
   let items = [...base];
   for (const [name, xml] of markElements(w, f)) {
     items = items.filter((x) => x.name !== name);
     if (xml !== null) items.push({ name, xml });
   }
-  if (f.language !== undefined) items = withLanguage(w, items, f.language, slot);
+  if (f.font !== undefined || f.fonts !== undefined) items = withFonts(w, items, f, text);
+  if (f.language !== undefined) items = withLanguage(w, items, f.language, textSlot(text ?? ""));
   // Each known element at its schema place; an unknown one keeps the place of the known element before it.
   const rank = new Map<number, number>();
   let last = -1;
@@ -367,6 +375,7 @@ export function formattedRunProps(
   ids: RevisionIds,
   stamp: TurnStamp,
   direct: boolean,
+  text?: string,
 ): PropertyWrite {
-  return savedProperties(direct, n, run, "w:rPr", nextRunProps(n, run, f), ids, stamp);
+  return savedProperties(direct, n, run, "w:rPr", nextRunProps(n, run, f, text), ids, stamp);
 }

@@ -59,6 +59,7 @@ export {
   languageName,
   LANGUAGE_TAG,
   readFace,
+  scriptFont,
   typedLook,
   unreadLangWord,
 } from "./look.ts";
@@ -82,6 +83,21 @@ export {
 export { POINTS_IN } from "./length.ts";
 export { numberSize, numberWord } from "./number-look.ts";
 export { HEIGHT_FORMS, heightOf, heightWord } from "./row-height.ts";
+export {
+  faceIn,
+  facesNamed,
+  fontsAsked,
+  lettersIn,
+  overLook,
+  sameFace,
+  SCRIPTS,
+  scriptsIn,
+  scriptsShown,
+  scriptsTold,
+  type Drawn,
+  type Script,
+  type ScriptFonts,
+} from "./scripts.ts";
 export {
   FACED,
   MARK_ORDER,

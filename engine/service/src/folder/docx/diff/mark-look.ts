@@ -4,8 +4,9 @@
 import type { AnchorId, DocOp } from "@agentic-office/types";
 import type { RunLook } from "@agentic-office/contracts";
 import type { LineFaces } from "@agentic-office/contracts/folder";
-import { faceKey, numberSize } from "@agentic-office/contracts/marks";
+import { faceKey, numberSize, SCRIPTS } from "@agentic-office/contracts/marks";
 import { plainFace, setBy } from "../render/faces.ts";
+import { alikeIn, namesFont, parted } from "../render/line-fonts.ts";
 import { faceChange, type FaceFields } from "./face-change.ts";
 import { metaFace } from "./faces.ts";
 import type { BlockLine } from "./line.ts";
@@ -25,7 +26,8 @@ function numberFace(meta: readonly string[], style: RunLook): RunLook {
 
 /** `change` less what the mark has already, and less a look given to a mark that draws no number and states none. */
 function askedOf(change: FaceFields, mark: RunLook, draws: boolean): FaceFields {
-  const held = (field: string): boolean => mark[field as keyof RunLook] !== undefined;
+  const held = (field: string): boolean =>
+    field === "font" || field === "fonts" ? namesFont(mark) : mark[field as keyof RunLook] !== undefined;
   return Object.fromEntries(
     Object.entries(change).filter(([field, v]) => (v === null ? held(field) : draws || held(field))),
   );
@@ -61,12 +63,18 @@ export function markOps(
   return onMark(a, askedOf(change, mark ?? {}, draws), clear);
 }
 
-const SAID = ["font", "size", "color"] as const;
-const same = (a: string | number | undefined, b: string | number | undefined): boolean =>
-  typeof a === "string" && typeof b === "string" ? a.toLowerCase() === b.toLowerCase() : a === b;
-/** The font, size and colour of `f` for which `keep` holds. */
-const pick = (f: RunLook, keep: (k: (typeof SAID)[number]) => boolean): RunLook =>
-  Object.fromEntries(SAID.flatMap((k) => (f[k] !== undefined && keep(k) ? [[k, f[k]]] : [])));
+type Said = "fonts" | "size" | "color";
+const same = (a: RunLook, b: RunLook, k: Said): boolean =>
+  k === "fonts"
+    ? alikeIn(a, b, SCRIPTS)
+    : String(a[k] ?? "").toLowerCase() === String(b[k] ?? "").toLowerCase();
+const says = (f: RunLook, k: Said): boolean => (k === "fonts" ? namesFont(f) : f[k] !== undefined);
+/** The typefaces, size and colour of `f` for which `keep` holds. */
+const pick = (f: RunLook, keep: (k: Said) => boolean): RunLook => ({
+  ...(keep("fonts") ? parted(f).fonts : {}),
+  ...(f.size !== undefined && keep("size") ? { size: f.size } : {}),
+  ...(f.color !== undefined && keep("color") ? { color: f.color } : {}),
+});
 
 /**
  * The operation that gives the mark of a new item line the look its [ ] names, where the line it copies has another: its
@@ -77,8 +85,8 @@ export function newMarkOps(a: AnchorId, now: BlockLine, like: LineFaces = PLAIN)
   if (wordless(now)) return onMark(a, faceChange(undefined, plainFace(setBy(metaFace(now.meta)), {})) ?? {});
   const asked = numberFace(now.meta, like.style);
   const copied: RunLook = { ...like.own, ...(like.number === undefined ? {} : { size: like.number }) };
-  const other = pick(asked, (k) => !same(asked[k], copied[k]));
-  return onMark(a, faceChange(pick(like.mark ?? {}, (k) => other[k] !== undefined), other) ?? {});
+  const other = pick(asked, (k) => !same(asked, copied, k));
+  return onMark(a, faceChange(pick(like.mark ?? {}, (k) => says(other, k)), other) ?? {});
 }
 
 /**
@@ -88,6 +96,6 @@ export function newMarkOps(a: AnchorId, now: BlockLine, like: LineFaces = PLAIN)
  */
 export function likeWords(like: LineFaces = PLAIN): { readonly from: RunLook; readonly to: RunLook } {
   const mark = plainFace(like.mark, like.style) ?? {};
-  const from = pick(mark, (k) => !same(mark[k], like.own[k]));
-  return { from, to: pick(like.own, (k) => from[k] !== undefined) };
+  const from = pick(mark, (k) => !same(mark, like.own, k));
+  return { from, to: pick(like.own, (k) => says(from, k)) };
 }

@@ -4,7 +4,16 @@
 // exclusive or of their values, so bold in both the paragraph style and the character style reads as not bold; when
 // no style kind sets it the defaults' value holds, and direct formatting sets it outright. Theme fonts resolve
 // through the theme, and one the package lacks stays unresolved.
-import { mergeProps, TOGGLE_KEYS, type FontRef, type FontSlot, type RunProps } from "./props.ts";
+import {
+  FONT_SLOTS,
+  mergeProps,
+  THEME_ATTRS,
+  TOGGLE_KEYS,
+  type FontRef,
+  type FontSlot,
+  type RunProps,
+} from "./props.ts";
+import { facesDrawn, type Faces } from "./run-fonts.ts";
 import { styleChain, type StyleSheet } from "./styles.ts";
 import { resolveThemeFont } from "./theme.ts";
 
@@ -69,6 +78,19 @@ function resolveFonts(sheet: StyleSheet, p: Mutable<RunProps>): void {
   p.fonts = fonts;
   const latin = fonts.ascii ?? fonts.hAnsi;
   if (latin !== undefined && "face" in latin) p.font = latin.face;
+}
+
+/** The typeface w:rFonts markup `xml` states for letters of each script, a theme's as the theme has it. */
+export function facesStated(sheet: StyleSheet, xml: string): Faces {
+  const stated = (name: string): string | undefined =>
+    new RegExp(`[\\s:]${name}="([^"]*)"`, "u").exec(xml)?.[1];
+  const refs = FONT_SLOTS.flatMap((slot): [FontSlot, FontRef][] => {
+    const [theme, face] = [stated(THEME_ATTRS[slot]), stated(slot)];
+    return theme !== undefined ? [[slot, { theme }]] : face !== undefined ? [[slot, { face }]] : [];
+  });
+  const props: Mutable<RunProps> = { fonts: Object.fromEntries(refs) };
+  resolveFonts(sheet, props);
+  return facesDrawn(props);
 }
 
 /** The style levels' properties beneath direct formatting, toggles combined across the kinds. */

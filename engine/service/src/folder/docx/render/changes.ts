@@ -93,10 +93,10 @@ function around(n: Named, el: number, name: string): number {
 function runsWords(wdoc: WDoc, n: Named, elements: readonly number[]): Pick<PendingChange, "text" | "what"> {
   const pStyle = child(n, child(n, around(n, elements[0] ?? -1, "w:p"), "w:pPr"), "w:pStyle");
   const style = (pStyle < 0 ? undefined : wVal(n, pStyle)) ?? wdoc.sheet.defaultParagraph;
-  const runs = elements.map((el) => ({
-    text: revisionText(n, n.t.parent[n.t.parent[el] ?? -1] ?? -1),
-    changed: runChanged(wdoc.sheet, n, el, style),
-  }));
+  const runs = elements.map((el) => {
+    const text = revisionText(n, n.t.parent[n.t.parent[el] ?? -1] ?? -1);
+    return { text, changed: runChanged(wdoc.sheet, n, el, style, text) };
+  });
   const mark = n.name[n.t.parent[n.t.parent[elements[0] ?? -1] ?? -1] ?? -1] === "w:pPr";
   const onPart = (of: (c: Changed) => readonly string[]): string[] =>
     [...new Set(runs.flatMap((r) => of(r.changed)))].map((t) => {

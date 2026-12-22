@@ -3,7 +3,7 @@
 import type { RefusalReason, ReceiptNote } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import type { Definition } from "../styles/define.ts";
-import { paragraphStyleName, tableStyleName, type StyleSheet } from "../styles/index.ts";
+import { facesSaid, paragraphStyleName, tableStyleName, type StyleSheet } from "../styles/index.ts";
 import type { TableLook } from "../revisions/write/index.ts";
 import type { wAt } from "../revisions/write/xml.ts";
 import type { Named, WTable } from "../wml/index.ts";
@@ -63,6 +63,8 @@ function anchorOfTable(t: Target, table: WTable): AnchorId | null {
 
 /** What the receipt says of a new table's finish: its header row's fill, and the columns ao right-aligned as figures. */
 export interface Finish {
+  /** Its rows' words, whose scripts say which of its typefaces show. */
+  readonly words: readonly (readonly string[])[];
   readonly shade: string | null;
   readonly right: readonly number[];
   readonly header: boolean;
@@ -94,7 +96,7 @@ export function lookNote(
     ...(style === null ? { byDefault: true as const } : {}),
     borders: lines,
     cells: paragraphStyleName(sheet, fit.cell.style),
-    face: fit.face,
+    face: facesSaid(fit.faces, finish.words.flat().join(" ")),
     points: fit.points,
     like,
     ...(over > 0 ? { over: Math.ceil(over / 20) } : {}),

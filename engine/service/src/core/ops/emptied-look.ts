@@ -3,6 +3,7 @@
 // and not the size of the guidance above it. A mark that states one keeps it. A font or size the words had from their
 // style is stated only where other words of the table show another, as nothing else tells the two apart then.
 import type { DocState, OpEffect, RunLook } from "@agentic-office/contracts";
+import { fontsAsked, SCRIPTS, scriptsIn } from "@agentic-office/contracts/marks";
 import type { AnchorId, PartName } from "@agentic-office/types";
 import { bindAnchors, type BoundDoc } from "../anchors/bind.ts";
 import { replaceParts } from "../opc/index.ts";
@@ -17,9 +18,10 @@ import { effectiveProps } from "../styles/index.ts";
 import { child, children, type Named, type WDoc } from "../wml/index.ts";
 import { elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
 
-type Face = Pick<RunFormat, "font" | "size">;
+type Face = Pick<RunFormat, "font" | "fonts" | "size">;
 interface Cell {
   readonly block: ViewBlock;
+  readonly text: string;
   readonly table: number;
   readonly story: number;
 }
@@ -29,15 +31,18 @@ function cellAt(b: BoundDoc, anchor: AnchorId): Cell | null {
   const block = at === undefined ? undefined : b.stories[at.story]?.story.blocks[at.block];
   return at === undefined || block?.body.k !== "text" || block.body.cell === null
     ? null
-    : { block, table: block.body.cell.table, story: at.story };
+    : { block, text: block.body.text, table: block.body.cell.table, story: at.story };
 }
 
-/** The looks of a block's words, each what its run sets otherwise than the paragraph's style. */
+/**
+ * The looks of a block's words, each what its run sets otherwise than the paragraph's style, its typefaces those of
+ * every script, since words typed later may be in another.
+ */
 function wordsOf(block: ViewBlock, wdoc: WDoc): RunLook[] {
   if (block.source.k !== "p") return [];
   const { pieces, styleId } = block.source.para;
   const pStyle = styleId ?? wdoc.sheet.defaultParagraph;
-  return present(pieces, wdoc, { sheet: wdoc.sheet, pStyle }).inline.flatMap((t) =>
+  return present(pieces, wdoc, { sheet: wdoc.sheet, pStyle, scripts: SCRIPTS }).inline.flatMap((t) =>
     t.t === "text" && t.text.trim() !== "" ? [t.look ?? {}] : [],
   );
 }
@@ -54,13 +59,16 @@ function takes(before: BoundDoc, after: BoundDoc, anchor: AnchorId): Face | null
     .filter((b) => b.body.k === "text" && b.body.cell?.table === now.table)
     .flatMap((b) => wordsOf(b, after.view.wdoc));
   const pStyle = styleId ?? wdoc.sheet.defaultParagraph;
-  const style = runLook(effectiveProps(wdoc.sheet, pStyle, null, {}), {}) ?? {};
-  const own = <K extends "font" | "size">(k: K): RunLook[K] | undefined =>
-    look[k] ?? (others.some((o) => o[k] !== undefined) ? style[k] : undefined);
-  const font = markProps.font === undefined && markProps.fonts === undefined ? own("font") : undefined;
-  const size = markProps.sz === undefined ? own("size") : undefined;
-  if (font === undefined && size === undefined) return null;
-  return { ...(font === undefined ? {} : { font }), ...(size === undefined ? {} : { size }) };
+  const style = runLook(effectiveProps(wdoc.sheet, pStyle, null, {}), {}, scriptsIn(was.text)) ?? {};
+  const named = (l: RunLook): boolean => Object.keys(fontsAsked(l)).length > 0;
+  const font = named(look) ? look : others.some(named) ? style : {};
+  const size =
+    look.size ?? (others.some((o) => o.size !== undefined) ? style.size : undefined);
+  const set = {
+    ...(markProps.font === undefined && markProps.fonts === undefined ? fontsAsked(font) : {}),
+    ...(markProps.sz !== undefined || size === undefined ? {} : { size }),
+  };
+  return Object.keys(set).length === 0 ? null : set;
 }
 
 /** The splice that sets `set` on paragraph `p`'s mark, beside what its mark has. */

@@ -14,11 +14,15 @@ export interface RunsPlan {
   readonly from: number;
   readonly to: number;
   readonly format: RunFormat;
-  /** The runs (token indexes) that change, each with the span's part inside it; `whole`: an atom's run, all of it. */
+  /**
+   * The runs (token indexes) that change, each with the span's part inside it and that part's words; `whole`: an atom's
+   * run, all of it.
+   */
   readonly runs: readonly {
     readonly run: number;
     readonly from: number;
     readonly to: number;
+    readonly text?: string;
     readonly whole?: boolean;
   }[];
 }

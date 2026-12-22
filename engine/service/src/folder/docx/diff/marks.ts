@@ -6,7 +6,7 @@
 import type { InlineToken, Mark } from "@agentic-office/contracts";
 import { FACED } from "@agentic-office/contracts/marks";
 import type { AnchorId, DocOp, FormatRuns, MarkSpan } from "@agentic-office/types";
-import { faceChange, type FaceFields } from "./face-change.ts";
+import { besideFonts, changeAt, changeOf, faceChange, touches, type FaceFields } from "./face-change.ts";
 import { asLinked } from "./links.ts";
 import { formatRefusal, linkRefusal, type Refusal } from "./problems.ts";
 import { spanAt } from "./span-at.ts";
@@ -55,7 +55,7 @@ function deltaOf(kept: Kept, linked: boolean): Delta | null {
   // which all its runs take (core ops/format-runs.ts).
   const atom = k.base.kind === "atom" && FACED.has(k.base.atom ?? "control");
   if (k.base.kind !== "text" && k.base.kind !== "tab" && !atom) return null;
-  const face = faceChange(k.base.look, k.now.look);
+  const face = atom ? faceChange(k.base.look, k.now.look) : changeAt(k.base.ch, k.base.look, k.now.look);
   if (atom) return face === null ? null : { add: [], remove: [], link: undefined, face };
   const [was, now] = [k.base.link, k.now.link];
   const look = linked && (was === null) !== (now === null) ? { look: now !== null } : {};
@@ -74,6 +74,29 @@ function deltaOf(kept: Kept, linked: boolean): Delta | null {
 
 const keyOf = (d: Delta | null): string => (d === null ? "" : JSON.stringify(d));
 
+/** The key of a change without the typefaces it asks: "" where it asks nothing else. */
+function keyBeside(d: Delta | null): string {
+  if (d?.face === undefined) return keyOf(d);
+  const { face, ...rest } = d;
+  const beside = besideFonts(face);
+  const asks = d.add.length + d.remove.length > 0 || d.link !== undefined || d.look !== undefined;
+  return beside === null ? (asks ? keyOf(rest) : "") : keyOf({ ...rest, face: beside });
+}
+
+/**
+ * The change of a stretch that takes in the character after it too, or null where that starts another: one change on
+ * both, or typefaces the one asks for its script's letters where the other is a letter of another, as a figure amid
+ * Chinese words.
+ */
+function joined(of: readonly Kept[], d: Delta, next: Kept, e: Delta | null): Delta | null {
+  if (keyOf(d) === keyOf(e)) return d;
+  if (keyBeside(d) !== keyBeside(e) || next.base.kind === "atom") return null;
+  const free = (face: FaceFields | undefined, k: Kept): boolean =>
+    k.base.kind !== "atom" && !touches(face ?? {}, k.base.ch);
+  if (free(d.face, next) && keyOf(e) === keyBeside(e)) return d;
+  return e !== null && keyOf(d) === keyBeside(d) && of.every((k) => free(e.face, k)) ? e : null;
+}
+
 interface Span {
   readonly from: number;
   readonly to: number;
@@ -86,22 +109,25 @@ function spansOf(kept: readonly Kept[], linked: boolean): Span[] {
   let i = 0;
   while (i < kept.length) {
     const first = kept[i] as Kept;
-    const d = deltaOf(first, linked);
-    let j = i + 1;
-    while (
-      j < kept.length &&
-      (kept[j]?.at ?? 0) === (kept[j - 1]?.at ?? 0) + 1 &&
-      keyOf(deltaOf(kept[j] as Kept, linked)) === keyOf(d)
-    )
-      j++;
+    let d = deltaOf(first, linked);
+    let [j, end] = [i + 1, i + 1];
+    for (; d !== null && j < kept.length; j++) {
+      const next = kept[j] as Kept;
+      if (next.at !== (kept[j - 1]?.at ?? 0) + 1) break;
+      const e = deltaOf(next, linked);
+      const both = joined(kept.slice(i, j), d, next, e);
+      if (both === null) break;
+      d = both;
+      if (e !== null) end = j + 1;
+    }
     if (d !== null)
       out.push({
         from: first.at,
-        to: (kept[j - 1]?.at ?? first.at) + 1,
+        to: (kept[end - 1]?.at ?? first.at) + 1,
         delta: d,
-        kept: kept.slice(i, j),
+        kept: kept.slice(i, end),
       });
-    i = j;
+    i = end;
   }
   return out;
 }
@@ -141,7 +167,7 @@ function asWritten(after: readonly Unit[], byAt: ReadonlyMap<number, Kept>, k: K
   return { ...k, now: { ...k.now, marks } };
 }
 
-function runFields(d: Delta): Partial<FormatRuns> {
+function runFields(d: Delta, words: string): Partial<FormatRuns> {
   const out: Record<string, unknown> = {};
   for (const [m, field] of [
     ["b", "bold"],
@@ -155,7 +181,7 @@ function runFields(d: Delta): Partial<FormatRuns> {
   if (d.add.includes("sup")) out["script"] = "superscript";
   else if (d.add.includes("sub")) out["script"] = "subscript";
   else if (d.remove.includes("sup") || d.remove.includes("sub")) out["script"] = "baseline";
-  return { ...out, ...d.face, ...(d.look === undefined ? {} : { link: d.look }) };
+  return { ...out, ...(d.face === undefined ? {} : changeOf(d.face, words)), ...(d.look === undefined ? {} : { link: d.look }) };
 }
 
 function markWords(d: Delta): string {
@@ -200,7 +226,7 @@ export function spanOps(
     const { add, remove, face, look, link } = s.delta;
     if (add.length + remove.length > 0 || face !== undefined || look !== undefined) {
       if (expressible.has("format_runs"))
-        ops.push({ op: "format_runs", ...at, ...runFields(s.delta) });
+        ops.push({ op: "format_runs", ...at, ...runFields(s.delta, raw) });
       else {
         refused.push(formatRefusal(`"${words}" ${markWords(s.delta) || "changed its look"}.`));
         back((u) => ({ marks: u.marks, ...(u.look === undefined ? {} : { look: u.look }) }));

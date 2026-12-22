@@ -19,6 +19,7 @@ export {
   formattedRunProps,
   NOT_COPIED_LOOK,
   nextRunProps,
+  runText,
   paragraphFormat,
   type ParagraphFormat,
   type RunFormat,

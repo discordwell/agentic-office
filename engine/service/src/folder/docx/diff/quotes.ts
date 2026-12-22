@@ -9,7 +9,7 @@
 import type { InlineToken } from "@agentic-office/contracts";
 import { foldMap } from "@agentic-office/contracts/fold";
 import type { FolderBase } from "@agentic-office/contracts/folder";
-import { tokensMatchText } from "@agentic-office/contracts/marks";
+import { faceIn, tokensMatchText } from "@agentic-office/contracts/marks";
 import { readAttach } from "../parse/attach.ts";
 import type { BaseView } from "./base.ts";
 import { tagOf } from "./block.ts";
@@ -98,7 +98,7 @@ class Curl {
 
   private token(t: InlineToken): InlineToken {
     if (t.t === "text")
-      return { ...t, text: this.text(t.text, this.code || MONO.test(t.look?.font ?? "")) };
+      return { ...t, text: this.text(t.text, this.code || MONO.test(t.look?.font ?? t.look?.latin ?? "")) };
     if (t.t === "link") return { ...t, children: this.tokens(t.children) };
     this.i++;
     this.before = t.t === "atom" ? "⟧" : " ";
@@ -171,7 +171,7 @@ function codeLine(view: BaseView, seq: Seq, k: number, line: BlockLine): boolean
   const block = like === null ? undefined : view.entries.get(like)?.block;
   const face = like === null ? undefined : view.base.faces?.get(like);
   const styles = [tagOf(line.meta), block !== undefined && "style" in block ? block.style : null];
-  const fonts = [face?.style.font, face?.own.font, ...line.meta];
+  const fonts = [faceIn(face?.style, "latin"), faceIn(face?.own, "latin"), ...line.meta];
   return (
     styles.some((s) => s !== null && CODE_STYLE.test(s)) || fonts.some((f) => MONO.test(f ?? ""))
   );

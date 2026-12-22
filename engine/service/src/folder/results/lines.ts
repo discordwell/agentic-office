@@ -41,7 +41,7 @@ import {
   tablePendingWords,
   tableWords,
 } from "./spacing.ts";
-import { atomText, ledElsewhere } from "@agentic-office/contracts/marks";
+import { atomText, faceIn, ledElsewhere, sameFace, SCRIPTS, type Script } from "@agentic-office/contracts/marks";
 import { cellLines } from "./cell-words.ts";
 import { commentWords, isCommentOp } from "./comment-words.ts";
 import { excerpts, withNoteMarks, type Excerpt } from "./excerpts.ts";
@@ -198,13 +198,15 @@ const rowNumber = (base: FolderBase, row: RowBlock): number =>
  * or its table (render/faces.ts): a look the line did not write, so the receipt says where it is from.
  */
 function asCells(base: FolderBase, op: DocOp): string {
-  if (op.op !== "format_runs" || (op.font === undefined && op.size === undefined)) return "";
+  if (op.op !== "format_runs" || [op.font, op.fonts, op.size].every((x) => x === undefined)) return "";
   const cell = base.blocks.get(op.anchor)?.block;
   if (cell === undefined || !("text" in cell) || cell.inCell === null || cell.text !== "") return "";
   const own = base.faces?.get(cell.anchor)?.own ?? {};
-  const same = (a: string | number | null | undefined, b: string | number | undefined): boolean =>
-    a === undefined || (typeof a === "string" && typeof b === "string" ? a.toLowerCase() === b.toLowerCase() : a === b);
-  return same(op.font, own.font) && same(op.size, own.size) ? ", as the cells around it" : "";
+  const same = (a: number | null | undefined, b: number | undefined): boolean => a === undefined || a === b;
+  const held = (font: string | null | undefined, scripts: readonly Script[]): boolean =>
+    font === undefined || scripts.some((s) => sameFace(font, faceIn(own, s)));
+  const fonts = held(op.font, SCRIPTS) && SCRIPTS.every((s) => held(op.fonts?.[s], [s]));
+  return fonts && same(op.size, own.size) ? ", as the cells around it" : "";
 }
 
 /** Which of its line's pictures an alt text is written on. */

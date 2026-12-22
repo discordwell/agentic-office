@@ -12,7 +12,7 @@ import type { RevisionKey } from "@agentic-office/types";
 import { removes } from "../revisions/read/shape.ts";
 import { marksOf, otherSignature, textSlot } from "../styles/index.ts";
 import type { ObjectPiece, Piece, Revision, WDoc } from "../wml/index.ts";
-import { altLabel, boxLabel } from "@agentic-office/contracts/marks";
+import { altLabel, boxLabel, scriptsTold, type Script } from "@agentic-office/contracts/marks";
 import { atomKindOf, atomToken, levelOf, quote } from "./coverage.ts";
 import { fieldToken } from "./field-code.ts";
 import { ownsFace, runLook, Styled, type LookBase } from "./looks.ts";
@@ -87,15 +87,19 @@ class Presenter {
 
   /** Set when the caller asks for each text's own face (the folder). */
   private readonly styled: Styled | null;
+  private readonly scripts: readonly Script[] | undefined;
 
   constructor(wdoc: WDoc, looks: LookBase | null = null) {
     this.wdoc = wdoc;
     this.styled = looks === null ? null : new Styled(looks);
+    this.scripts = looks?.scripts;
   }
 
   private lookOf(p: Leaf): RunLook | null {
     if (this.styled === null || !ownsFace(p.direct)) return null;
-    return runLook(p.props, this.styled.of(p.rStyle), p.k === "text" ? textSlot(p.text) : "val");
+    const text = p.k === "text" ? p.text : "";
+    const scripts = this.scripts ?? scriptsTold(text, p.props);
+    return runLook(p.props, this.styled.of(p.rStyle), scripts, textSlot(text));
   }
 
   /** A field's face where faces show: its result's first words', as Word draws its result. */

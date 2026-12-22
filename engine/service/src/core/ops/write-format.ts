@@ -111,7 +111,7 @@ function writeParagraph(
         });
         continue;
       }
-      const rPr = formattedRunProps(n, r.run, p.runs.format, w.ids, w.ctx.stamp, direct);
+      const rPr = formattedRunProps(n, r.run, p.runs.format, w.ids, w.ctx.stamp, direct, r.text);
       if (!rPr.ok) return { ok: false, id: `run format ${p.target.anchor}: ${rPr.why}` };
       cuts.set(r.run, [
         ...(cuts.get(r.run) ?? []),

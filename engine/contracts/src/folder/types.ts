@@ -17,6 +17,7 @@ import type {
   TypedSpan,
 } from "@agentic-office/types";
 import type { EquationPart } from "../marks/equation.ts";
+import type { Script } from "../marks/scripts.ts";
 import { FinishResultSchema, type FinishResult } from "../claim.ts";
 import { FoldKindSchema, type FoldKind } from "../ops.ts";
 import {
@@ -71,6 +72,8 @@ export interface FolderBaseBlock {
 export interface LineFaces {
   readonly style: RunLook;
   readonly own: RunLook;
+  /** The scripts its words, or its table's, are written in, each drawn in a typeface of its own; absent for Latin alone. */
+  readonly scripts?: readonly Script[];
   /** What its paragraph's mark, which draws a number before the words, states of its own; absent where it states nothing. */
   readonly mark?: RunLook;
   /** The points its number is drawn in where the mark states another size than the words have: its [ ] shows it. */

@@ -128,6 +128,9 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
     ...([op.color, op.highlight, op.font, op.size].every((x) => x === undefined)
       ? []
       : [[op.color, op.highlight, op.font, op.size].map((x) => (x === undefined ? "keep" : x))]),
+    ...(op.fonts === undefined
+      ? []
+      : [["fonts", op.fonts.latin, op.fonts.eastAsia, op.fonts.complex].map((x) => (x === undefined ? "keep" : x))]),
     ...(op.language === undefined ? [] : [["language", op.language]]),
     ...(op.mark === true ? ["mark"] : []),
     ...(op.link === undefined ? [] : [["link", op.link]]),

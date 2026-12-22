@@ -204,7 +204,12 @@ export type Mark = "b" | "i" | "u" | "s" | "sup" | "sub";
  * language tag. Only the folder asks for it.
  */
 export interface RunLook {
+  /** The typeface of all its letters, but those of a script one of the next three names another for. */
   readonly font?: string;
+  /** The typeface of its Latin letters, figures and signs, of its East Asian letters, and of its complex scripts'. */
+  readonly latin?: string;
+  readonly eastAsia?: string;
+  readonly complex?: string;
   readonly size?: number;
   readonly color?: string;
   readonly highlight?: string;
@@ -303,6 +308,9 @@ export const AtomKindSchema: Schema<AtomKind> = z.enum([
 ]);
 export const RunLookSchema: Schema<RunLook> = z.strictObject({
   font: opt(z.string().min(1)),
+  latin: opt(z.string().min(1)),
+  eastAsia: opt(z.string().min(1)),
+  complex: opt(z.string().min(1)),
   size: opt(z.number().positive()),
   color: opt(z.string().min(1)),
   highlight: opt(z.string().min(1)),

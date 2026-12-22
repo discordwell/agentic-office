@@ -9,6 +9,7 @@ import {
   faceWord,
   isFaceWord,
   isParaLookWord,
+  overLook,
   type FaceOf,
 } from "@agentic-office/contracts/marks";
 import type { AnchorId, DocOp } from "@agentic-office/types";
@@ -63,7 +64,7 @@ function facedAtom(
   style: RunLook,
 ): InlineToken {
   const { look: _drop, ...bare } = t;
-  const look = FACED.has(t.atom) ? plainFace({ ...own, ...t.look }, style) : undefined;
+  const look = FACED.has(t.atom) ? plainFace(overLook(own, t.look), style) : undefined;
   return look === undefined ? bare : { ...bare, look };
 }
 
@@ -77,7 +78,7 @@ export function shownFaces(
     if (t.t === "link") return { ...t, children: shownFaces(t.children, own, style) };
     if (t.t === "atom") return facedAtom(t, own, style);
     if (t.t !== "text" && t.t !== "tab") return t;
-    const look = plainFace({ ...own, ...t.look }, style);
+    const look = plainFace(overLook(own, t.look), style, t.t === "text" ? t.text : undefined);
     const faced = look === undefined ? {} : { look };
     return t.t === "tab"
       ? { t: "tab", ...faced, ...(t.marks === undefined ? {} : { marks: t.marks }) }
@@ -114,7 +115,7 @@ export function facesOn(
   has: RunLook = {},
   from: RunLook = has,
 ): DocOp[] {
-  const units = unitsOf(shownFaces(tokens, { ...has, ...metaFace(meta) }, {}));
+  const units = unitsOf(shownFaces(tokens, overLook(has, metaFace(meta)), {}));
   const look = plainFace(from, {});
   if (units.every((u) => faceKey(u.look) === faceKey(look) && u.link === null)) return [];
   const kept: Kept[] = units.flatMap((u, i) => {

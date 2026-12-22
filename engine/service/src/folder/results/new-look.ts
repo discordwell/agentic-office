@@ -15,7 +15,7 @@ function setsLook(c: Inserted, i: number): boolean {
       (o.op === "set_paragraph" ||
         (o.op === "format_runs" &&
           (o.expect === undefined || o.expect === c.blocks[i]?.text) &&
-          [o.font, o.size, o.color].some((v) => v !== undefined))),
+          [o.font, o.fonts, o.size, o.color].some((v) => v !== undefined))),
   );
 }
 

@@ -1,8 +1,10 @@
 // A run's and a paragraph's tracked format change in the folder's words: each value as the recorded properties gave it
 // and as the text has it now, both through its styles, as a reader saw it and sees it.
+import { sameFace, scriptFont, scriptsTold, type Script } from "@agentic-office/contracts/marks";
 import {
   borderOf,
   child,
+  drawnIn,
   effectiveProps,
   mergePara,
   paragraphStyleName,
@@ -44,7 +46,6 @@ const RUN_TOLD = {
   "w:vanish": ["vanish"],
   "w:color": ["color"],
   "w:sz": ["sz"],
-  "w:rFonts": ["font"],
   "w:highlight": ["highlight"],
   "w:lang": ["lang"],
 } as const satisfies Readonly<Record<string, readonly (keyof RunProps)[]>>;
@@ -56,12 +57,20 @@ const inkOf = (c: string | undefined): string =>
 const VERT = { sup: "superscript", sub: "subscript", base: "on the line" } as const;
 const not = (on: boolean | undefined, word: string): string => (on === true ? word : `not ${word}`);
 
-function runTurns(was: RunProps, now: RunProps): string[] {
+/** The typeface of the letters of each of `scripts`, once where they all turn alike. */
+function fontTurns(was: RunProps, now: RunProps, scripts: readonly Script[]): string[] {
+  const all = scripts.map((s) => ({ s, from: drawnIn(was, s) ?? "none", to: drawnIn(now, s) ?? "none" }));
+  const [first] = all;
+  const one = all.every((x) => sameFace(x.from, first?.from) && sameFace(x.to, first?.to));
+  return (one ? all.slice(0, 1) : all).flatMap((x) => turn(x.from, x.to, one ? "font" : scriptFont(x.s)));
+}
+
+function runTurns(was: RunProps, now: RunProps, fonts: readonly string[]): string[] {
   const points = (p: RunProps): string => `${String(Number(p.sz ?? "20") / 2)} pt`;
   const flag = (k: "b" | "i" | "u" | "s" | "dstrike", word: string): string[] =>
     turn(not(was[k], word), not(now[k], word));
   return [
-    ...turn(was.font ?? "none", now.font ?? "none", "font"),
+    ...fonts,
     ...turn(points(was), points(now)),
     ...flag("b", "bold"),
     ...flag("i", "italic"),
@@ -79,24 +88,30 @@ function runTurns(was: RunProps, now: RunProps): string[] {
 const styleName = (sheet: StyleSheet, id: string | null): string =>
   id === null ? "none" : (sheet.byId.get(id)?.name ?? id);
 
-/** What a run's, or a paragraph mark's, w:rPrChange at `change` changes, in a paragraph of style `pStyle`. */
+/**
+ * What a run's, or a paragraph mark's, w:rPrChange at `change` changes, in a paragraph of style `pStyle`; `text`: the
+ * run's words.
+ */
 export function runChanged(
   sheet: StyleSheet,
   n: Named,
   change: number,
   pStyle: string | null,
+  text: string,
 ): Changed {
   const rPr = n.t.parent[change] ?? -1;
   const old = child(n, change, "w:rPr");
   const [now, was] = [readRunProps(n, rPr), readRunProps(n, old)];
   const [a, b] = [now, was].map((r) => effectiveProps(sheet, pStyle, r.rStyle, r.props)) as [RunProps, RunProps];
-  const told = new Set(
-    Object.entries(RUN_TOLD).flatMap(([name, keys]) => (keys.some((k) => a[k] !== b[k]) ? [name] : [])),
-  );
+  const fonts = fontTurns(b, a, scriptsTold(text, a));
+  const told = new Set([
+    ...(fonts.length === 0 ? [] : ["w:rFonts"]),
+    ...Object.entries(RUN_TOLD).flatMap(([name, keys]) => (keys.some((k) => a[k] !== b[k]) ? [name] : [])),
+  ]);
   return {
     turns: [
       ...turn(styleName(sheet, was.rStyle), styleName(sheet, now.rStyle), "character style"),
-      ...runTurns(b, a),
+      ...runTurns(b, a, fonts),
     ],
     names: named(
       differing(n, rPr, old).filter((d) => !RUN_QUIET.has(d)),

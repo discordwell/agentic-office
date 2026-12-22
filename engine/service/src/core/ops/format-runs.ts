@@ -7,17 +7,18 @@ import { ownStamp, type FormatRuns } from "@agentic-office/types";
 import {
   effectiveProps,
   findStyle,
+  holdsFonts,
   isLinkStyle,
   langOf,
   languageSlot,
   linkStyle,
   readRunProps,
+  statesLook,
   textSlot,
-  type LanguageSlot,
   type RunProps,
 } from "../styles/index.ts";
 import { builtinShown, builtinStyle, builtinXml, type BuiltinStyle } from "../styles/builtins.ts";
-import type { RunFormat } from "../revisions/write/index.ts";
+import { runText, type RunFormat } from "../revisions/write/index.ts";
 import { attr, child, type Named, type Revision, type WPara } from "../wml/index.ts";
 import { TOKEN } from "../xml/index.ts";
 import { formatPlan, type FormatPlan, type RunsPlan } from "./format-plan.ts";
@@ -66,34 +67,24 @@ function shows(props: RunProps, marks: Partial<Record<Mark, boolean>>): boolean 
   return (Object.entries(marks) as [Mark, boolean][]).every(([m, on]) => has[m] === on);
 }
 
-/** The direct properties clear would remove: any but the character style. */
-function hasDirect(direct: RunProps): boolean {
-  return Object.keys(direct).length > 0;
-}
-
-const FACE_FIELDS = ["color", "highlight", "font", "size", "language"] as const;
+const FACE_FIELDS = ["color", "highlight", "font", "fonts", "size", "language"] as const;
 /** The format sets a face field. */
 const setsFace = (f: RunFormat): boolean => FACE_FIELDS.some((k) => f[k] !== undefined);
 
 /**
- * Whether a run's own properties already hold the face the format asks: a value, or none where it asks null. `slot`:
- * the w:lang slot that checks the run's text, which a language taken off takes.
+ * Whether a run's own properties already hold the face the format asks: a value, or none where it asks null. `text`:
+ * the run's, which says the slot of w:rFonts and of w:lang that is its own; null for a paragraph's mark.
  */
-export function holdsFace(direct: RunProps, f: RunFormat, slot: LanguageSlot): boolean {
+export function holdsFace(direct: RunProps, f: RunFormat, text: string | null): boolean {
+  const slot = textSlot(text ?? "");
   const same = (want: string | null | undefined, have: string | undefined): boolean =>
     want === undefined ||
     (want === null ? have === undefined : have?.toLowerCase() === want.toLowerCase());
-  // A theme font beside a face wins in Word, so only faces in every slot hold a face asked for.
-  const faces =
-    direct.fonts === undefined ||
-    Object.values(direct.fonts).every((v) => v === undefined || "face" in v);
-  const own = direct.fonts !== undefined || direct.font !== undefined ? "own" : undefined;
-  const font = f.font === null ? own : faces ? direct.font : undefined;
   const size = f.size === undefined || f.size === null ? f.size : String(Math.round(f.size * 2));
   return (
     same(f.color, direct.color) &&
     same(f.highlight, direct.highlight) &&
-    same(f.font, font) &&
+    holdsFonts(direct, f, text === null ? null : { text, props: direct }) &&
     same(size, direct.sz) &&
     same(
       f.language,
@@ -181,21 +172,24 @@ function changing(
   for (const s of layout.segments)
     if ((s.k === "text" || s.k === "char") && s.from < to && s.to > from)
       byRun.set(s.leaf.run, [...(byRun.get(s.leaf.run) ?? []), s]);
-  const out: { run: number; from: number; to: number }[] = [];
+  const out: { run: number; from: number; to: number; text: string }[] = [];
   for (const [run, segs] of byRun) {
     const leaf = segs[0]?.leaf;
     if (leaf === undefined) continue;
     const rStyle = readRunProps(n, child(n, run, "w:rPr")).rStyle;
+    const text = segs
+      .map((s) => (s.k === "text" ? s.text.slice(Math.max(from - s.from, 0), to - s.from) : ""))
+      .join("");
     const need =
-      (format.clear === true && hasDirect(leaf.direct)) ||
+      (format.clear === true && statesLook(leaf.direct)) ||
       (format.characterStyle !== undefined && format.characterStyle !== rStyle) ||
       (format.underline === null && leaf.direct.u !== undefined) ||
       !shows(leaf.props, marks) ||
-      !holdsFace(leaf.direct, format, textSlot(segs.map((s) => (s.k === "text" ? s.text : "")).join("")));
+      !holdsFace(leaf.direct, format, text);
     if (!need) continue;
     const lo = Math.max(from, Math.min(...segs.map((s) => s.from)));
     const hi = Math.min(to, Math.max(...segs.map((s) => s.to)));
-    out.push({ run, from: lo, to: hi });
+    out.push({ run, from: lo, to: hi, text });
   }
   return out.sort((a, b) => a.from - b.from);
 }
@@ -273,7 +267,7 @@ function atomsIn(
         read.rStyle,
         read.props,
       );
-      if (!shows(props, marks) || !holdsFace(read.props, format, textSlot("")))
+      if (!shows(props, marks) || !holdsFace(read.props, format, runText(n, run)))
         runs.push({ run, from: s.from, to: s.to, whole: true });
     }
   }
@@ -293,6 +287,7 @@ export function runFormatOf(op: FormatRuns, characterStyle: string | null | unde
   if (op.color !== undefined) out.color = op.color;
   if (op.highlight !== undefined) out.highlight = op.highlight;
   if (op.font !== undefined) out.font = op.font;
+  if (op.fonts !== undefined) out.fonts = op.fonts;
   if (op.size !== undefined) out.size = op.size;
   if (op.language !== undefined) out.language = op.language;
   return out;

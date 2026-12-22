@@ -22,6 +22,17 @@ export {
   type Numbering,
 } from "./numbering.ts";
 export {
+  drawnIn,
+  facesDrawn,
+  facesSaid,
+  holdsFonts,
+  SLOT_SCRIPT,
+  statesFont,
+  type Faces,
+  type FontsAsked,
+  type RunWords,
+} from "./run-fonts.ts";
+export {
   FONT_SLOTS,
   hasDirectMark,
   langOf,
@@ -31,6 +42,7 @@ export {
   otherLanguages,
   otherSignature,
   readRunProps,
+  statesLook,
   TOGGLE_KEYS,
   type FontRef,
   type FontSlot,
@@ -42,6 +54,7 @@ export {
 export {
   CONDITIONS,
   effectiveProps,
+  facesStated,
   styledProps,
   type CellStyle,
   type Condition,

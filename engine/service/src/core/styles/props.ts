@@ -39,6 +39,10 @@ export interface RunProps {
   readonly font?: string;
   /** Each slot's font as the levels state it, a theme attribute before the typeface beside it. */
   readonly fonts?: Readonly<Partial<Record<FontSlot, FontRef>>>;
+  /** w:hint: signs that Latin and East Asian texts share are drawn as East Asian letters (marks/scripts.ts). */
+  readonly hint?: "eastAsia";
+  /** w:cs or w:rtl: every letter is drawn in the complex scripts' typeface. */
+  readonly complex?: boolean;
   readonly highlight?: string;
   /** w:lang's w:val: the language of the run's Latin text, such as "en-US". */
   readonly lang?: string;
@@ -94,6 +98,7 @@ function readOne(n: Named, c: number, out: Mutable<RunProps>): void {
     const v = wVal(n, c);
     out.vert = v === "superscript" ? "sup" : v === "subscript" ? "sub" : "base";
   } else if (name === "w:rFonts") readFonts(n, c, out);
+  else if (name === "w:cs" || name === "w:rtl") out.complex = out.complex === true || toggleOn(n, c);
   else if (name === "w:lang") {
     const v = wVal(n, c);
     if (v !== undefined) out.lang = v;
@@ -115,7 +120,12 @@ function readFonts(n: Named, c: number, out: Mutable<RunProps>): void {
     else if (face !== undefined) fonts[slot] = { face };
   }
   if (Object.keys(fonts).length > 0) out.fonts = fonts;
+  if (attr(n, c, "w", "hint") === "eastAsia") out.hint = "eastAsia";
 }
+
+/** Whether properties state a look of their own: what tells which slot draws a letter is none. */
+export const statesLook = (p: RunProps): boolean =>
+  Object.keys(p).some((k) => k !== "hint" && k !== "complex");
 
 /** The properties of one w:rPr element, or none when rPr is -1. */
 export function readRunProps(n: Named, rPr: number): RunPropsRead {

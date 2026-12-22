@@ -8,6 +8,7 @@
 import type { AnchorId, NewBlock } from "@agentic-office/types";
 import {
   bordersText,
+  facesStated,
   readBorders,
   SIDES,
   styleBorders,
@@ -102,12 +103,12 @@ function aroundFace(c: Context, t: Target, look: FitLook, model: WTable | null):
   const run = near.run.filter((x) => AROUND.has(x.name));
   if (run.length === 0) return look;
   const half = Number(/w:val="(\d+)"/u.exec(run.find((x) => x.name === "w:sz")?.xml ?? "")?.[1]);
-  const face = /w:ascii="([^"]+)"/u.exec(run.find((x) => x.name === "w:rFonts")?.xml ?? "")?.[1];
+  const fonts = run.find((x) => x.name === "w:rFonts")?.xml ?? "";
   return {
     ...look,
     cell: { ...look.cell, run },
     points: Number.isFinite(half) && half > 0 ? half / 2 : look.points,
-    face: face ?? look.face,
+    faces: { ...look.faces, ...facesStated(c.wdoc.sheet, fonts) },
   };
 }
 
@@ -201,6 +202,7 @@ export function lookOf(
       cells: finish.cells,
     },
     note: lookNote(sheet, t, where, style, bordersText(shown), fit, model, over, {
+      words: rows,
       shade: says && cells.head === null ? (shade ?? sameFill(fills)) : null,
       right: finish.right,
       header,
@@ -264,6 +266,7 @@ function layoutLook(
       null,
       over,
       {
+        words: rows,
         shade: null,
         right: [],
         header: false,

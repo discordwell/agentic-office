@@ -136,6 +136,13 @@ const FACE = {
   ),
   highlight: opt(z.enum(HIGHLIGHTS).nullable()),
   font: opt(z.string().min(1).max(31).nullable()),
+  fonts: opt(
+    z.strictObject({
+      latin: opt(z.string().min(1).max(31).nullable()),
+      eastAsia: opt(z.string().min(1).max(31).nullable()),
+      complex: opt(z.string().min(1).max(31).nullable()),
+    }),
+  ),
   size: opt(z.number().min(1).max(1638).nullable()),
   language: opt(z.string().regex(LANGUAGE_TAG).nullable()),
 };

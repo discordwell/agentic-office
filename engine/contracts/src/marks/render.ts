@@ -41,8 +41,8 @@ interface Item {
 /** The highlight a span's face words give, "none" for none. */
 const highlightIn = (words: string): string => (readFace(words)?.highlight ?? "none").toLowerCase();
 
-/** The face words a text prints in a span, "" for none: the folder's, relative to its line. */
-export type FaceOf = (look: RunLook | undefined) => string;
+/** The face words a text of that look prints in a span, "" for none: the folder's, relative to its line. */
+export type FaceOf = (look: RunLook | undefined, text?: string) => string;
 
 const WHITE = /^\s+$/u;
 const isWhite = (it: Item | undefined): boolean => it?.text !== null && WHITE.test(it?.text ?? "");
@@ -110,7 +110,7 @@ function itemsOf(tokens: readonly InlineToken[], drop: readonly Mark[], face?: F
   const out: Item[] = [];
   for (const t of tokens) {
     if (t.t === "text") {
-      const words = face === undefined ? "" : face(t.look);
+      const words = face === undefined ? "" : face(t.look, t.text);
       for (const piece of t.text.split(/(\s+)/u))
         if (piece !== "")
           out.push({

@@ -6,6 +6,7 @@
 // room to sign, so its first row is like the others where the line does not say, but one that names a style, or is
 // made like a table that draws none itself. The receipt's note says the words it took.
 import type { ReceiptNote, RefusalReason } from "@agentic-office/contracts";
+import { SCRIPTS } from "@agentic-office/contracts/marks";
 import type { NewBlock, TableLined } from "@agentic-office/types";
 import { withFormat, type RunFormat } from "../revisions/write/format.ts";
 import type { RunItem } from "../revisions/write/index.ts";
@@ -84,7 +85,12 @@ export function faced(
     cell: { ...fit.cell, run: run(fit.cell.run, face) },
     head: from === null ? null : { ...from, cell: { ...from.cell, run: run(from.cell.run, own) } },
     points: face.size ?? fit.points,
-    face: face.font ?? fit.face,
+    faces: Object.fromEntries(
+      SCRIPTS.flatMap((s) => {
+        const to = face.fonts?.[s] ?? face.font ?? fit.faces[s];
+        return to === undefined ? [] : [[s, to]];
+      }),
+    ),
   };
 }
 

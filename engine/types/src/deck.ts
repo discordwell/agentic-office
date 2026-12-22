@@ -165,7 +165,7 @@ export interface DeleteUnits {
   readonly targets: readonly { readonly anchor: AnchorId; readonly expect: string; readonly alone?: boolean }[];
 }
 /** doc.format's action "run" on a deck paragraph, cell or one-paragraph piece. expect absent: the whole paragraph. */
-export interface DeckFormatRuns extends Omit<FormatRuns, "op" | "characterStyle" | "clear"> {
+export interface DeckFormatRuns extends Omit<FormatRuns, "op" | "characterStyle" | "clear" | "fonts"> {
   readonly op: "deck_format_runs";
   /** A ColorRef, or six hex digits. */
   readonly color?: string;

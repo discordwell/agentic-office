@@ -17,25 +17,23 @@ import type {
 } from "@agentic-office/contracts";
 import type { AnchorId, StoryScope } from "@agentic-office/types";
 import type { FieldSpan, OwnPages, Pointing, StyleGap } from "@agentic-office/contracts/folder";
-import { heightWord, type EquationPart } from "@agentic-office/contracts/marks";
+import { heightWord, type EquationPart, type Script } from "@agentic-office/contracts/marks";
 import {
   attr,
   bordersText,
   cellFill,
   changeCount,
   child,
-  effectiveProps,
   contentsShown,
   fileProperties,
   storedPages,
   headingLevel,
   listIndent,
-  numberDrawn,
   paragraphStyleName,
-  present,
   project,
   protectionOf,
   readBorders,
+  SLOT_SCRIPT,
   styleBorders,
   metricPage,
   styleParaProps,
@@ -44,19 +42,18 @@ import {
   type Named,
   type Protection,
   type StyleSheet,
-  type WDoc,
   type WPara,
 } from "../../../core/index.ts";
 import { bookmarkNames, formFacts, slotsInUse, type FormFacts } from "../../../core/constructs/index.ts";
 import type { AuthorChanges } from "@agentic-office/contracts/view";
 import { styleMarksOf } from "../../../core/marks/index.ts";
 import { fieldCopies } from "../../../core/ops/field-copy.ts";
-import { markLook } from "../../../core/projection/looks.ts";
 import { everyChange, type ShownStory } from "./changes.ts";
 import { equationShapes } from "./equations.ts";
 import type { SharedSpace } from "./look-words.ts";
-import type { MarkFace } from "./faces.ts";
 import { indentWords, ownLooksInto } from "./own-para.ts";
+import type { MarkFace } from "./faces.ts";
+import { faced } from "./paragraph-face.ts";
 import { ownPagesOf, placementOf } from "./placement.ts";
 import { pointingOf, spansOf } from "./pointing.ts";
 import { holdsFields } from "./holds.ts";
@@ -64,7 +61,7 @@ import { shownEditing } from "./protection.ts";
 import { shownLanguages, shownMarks, type Properties } from "./properties.ts";
 import { sectionLines, type SectionLines } from "./sections.ts";
 import { standsOnOf } from "./stands-on.ts";
-import { lookOf, styleFace, styleLook, type StyleLook } from "./style-look.ts";
+import { lookOf, styleLook, type StyleLook } from "./style-look.ts";
 import { keeps, sharedSpaces, tableLookWords } from "./table-look.ts";
 import { styleGaps, unseenLooks, unusedStyles } from "./unused-styles.ts";
 
@@ -167,31 +164,6 @@ export function storiesOf(state: DocState, view: ViewContext): Projection[] {
 }
 
 /**
- * A text block's words with their own faces, its style's face, and its paragraph mark's own face, which words typed
- * into it take, when the read matches the block. `theirs`: another author's change of the mark's face is pending.
- */
-function faced(
-  b: ProjectedBlock,
-  para: WPara,
-  wdoc: WDoc,
-  theirs: boolean,
-): { readonly inline: readonly InlineToken[]; readonly style: RunLook; readonly mark: MarkFace } | null {
-  if (!("text" in b)) return null;
-  const pStyle = para.styleId ?? wdoc.sheet.defaultParagraph;
-  const read = present(para.pieces, wdoc, { sheet: wdoc.sheet, pStyle });
-  const styled = effectiveProps(wdoc.sheet, pStyle, null, {});
-  const own = para.markProps;
-  const mark = {
-    look: markLook(own, effectiveProps(wdoc.sheet, pStyle, null, own), styled),
-    states: !theirs && Object.keys(own).length > 0,
-    number: numberDrawn(wdoc, para, pStyle),
-  };
-  return read.text === b.text
-    ? { inline: read.inline, style: styleFace(wdoc.sheet, pStyle), mark }
-    : null;
-}
-
-/**
  * The folder's source from each story read whole and the draft's package. Throws when a projection is not its
  * story whole, which is the caller's mistake, not the document's. `withFaces`: each text carries its own face.
  */
@@ -203,6 +175,7 @@ export function folderSource(
   const view = viewOf(doc);
   const sheet = view.wdoc.sheet;
   const slots = slotsInUse(view);
+  const scripts = slots.map((s) => SLOT_SCRIPT[s]);
   const styleMarks = new Map<AnchorId, readonly Mark[]>();
   const looks = new Map<string, StyleLook>();
   const tableBorders = new Map<AnchorId, string>();
@@ -293,7 +266,7 @@ export function folderSource(
       }
       const style = b.inCell === null ? styleLook(looks, sheet, b.style, id, slots) : undefined;
       const face = withFaces
-        ? faced(b, source.para, view.wdoc, markPending(named, source.para, stories[0]?.header.editAuthor))
+        ? faced(b, source.para, view.wdoc, markPending(named, source.para, stories[0]?.header.editAuthor), scripts)
         : null;
       if (face !== null) {
         inlines.set(b.anchor, face.inline);

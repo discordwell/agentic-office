@@ -1,12 +1,38 @@
 // Hand-set faces in the folder: a line's own face, the one most of its words show, goes in its [ ] in styles.md's
 // words; a word whose face differs prints in a span, [words]{colour FF0000}. A table's cells share one own face, shown
 // on its ⟦table⟧ line, since a row line has no [ ] per cell, but never guidance's colour, which shows on its words, so
-// an answer typed over them is not taken for grey. A plain document's lines show none.
+// an answer typed over them is not taken for grey. A plain document's lines show none. The typefaces of words in more
+// scripts than one are line-fonts.ts'.
 import type { InlineToken, ProjectedBlock, RunLook, TextBlock } from "@agentic-office/contracts";
 import type { LineFaces } from "@agentic-office/contracts/folder";
-import { faceKey, faceWords, numberWord, type FaceOf } from "@agentic-office/contracts/marks";
+import {
+  faceIn,
+  faceKey,
+  facesNamed,
+  faceWords,
+  numberWord,
+  sameFace,
+  SCRIPTS,
+  scriptsShown,
+  type FaceOf,
+  type Script,
+} from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
 import { isGuidanceInk, textInk, type Inked } from "../../../core/styles/guidance.ts";
+import {
+  alikeIn,
+  mostFonts,
+  namesFont,
+  oneFont,
+  parted,
+  plainFonts,
+  toldBeside,
+  scriptsUsed,
+  spanFonts,
+  wordsIn,
+  type Fonts,
+  type Word,
+} from "./line-fonts.ts";
 
 /** A paragraph's mark, which draws its number, and gives a paragraph with no words its height and words typed there. */
 export interface MarkFace {
@@ -19,34 +45,43 @@ export interface MarkFace {
 }
 
 type Face = { -readonly [K in keyof RunLook]: RunLook[K] };
-const FIELDS = ["font", "size", "color", "highlight", "lang"] as const;
-
-/**
- * Each text's face less its highlight, and the characters that show it, a link's words included. A highlight marks
- * words, never a line: a form's blank stays a span, so the words that fill it are written plain.
- */
-function weigh(
-  tokens: readonly InlineToken[],
-  into: Map<string, { look: RunLook; n: number }>,
-): void {
-  for (const t of tokens) {
-    if (t.t === "link") weigh(t.children, into);
-    if (t.t !== "text") continue;
-    const face: RunLook = t.look ?? {};
-    const { highlight: _marker, ...look } = face;
-    const key = faceKey(look);
-    const had = into.get(key) ?? { look, n: 0 };
-    into.set(key, { look: had.look, n: had.n + t.text.replace(/\s/gu, "").length });
-  }
+/** A face's fields but its typefaces. */
+const FIELDS = ["size", "color", "highlight", "lang"] as const;
+interface Most {
+  readonly look: RunLook;
+  /** The scripts the texts are written in. */
+  readonly scripts: readonly Script[];
 }
 
-/** The face most of the texts' characters show, the first on a tie; {} for none. */
-function mostOf(texts: readonly (readonly InlineToken[])[]): RunLook {
-  const by = new Map<string, { look: RunLook; n: number }>();
-  for (const t of texts) weigh(t, by);
-  let best: { look: RunLook; n: number } | null = null;
+/**
+ * The face most of the texts' characters show, less its highlight, the first on a tie; {} for none. A highlight marks
+ * words, never a line: a form's blank stays a span, so the words that fill it are written plain. Words in several
+ * scripts share a face where all but their typefaces is alike, and name the typeface of each script; signs without a
+ * letter tell none there.
+ */
+function mostOf(texts: readonly (readonly InlineToken[])[]): Most {
+  const all = wordsIn(texts);
+  const scripts = scriptsUsed(all);
+  const words = latinAlone(scripts) ? all : all.filter((w) => scriptsShown(w.text).length > 0);
+  const several = scripts.length > 1;
+  interface Alike {
+    readonly look: RunLook;
+    n: number;
+    readonly words: Word[];
+  }
+  const by = new Map<string, Alike>();
+  for (const w of words) {
+    const { highlight: _marker, ...face } = w.look;
+    const look = several ? parted(face).rest : face;
+    const had: Alike = by.get(faceKey(look)) ?? { look, n: 0, words: [] };
+    had.n += w.n;
+    had.words.push(w);
+    by.set(faceKey(look), had);
+  }
+  let best: Alike | null = null;
   for (const v of by.values()) if (best === null || v.n > best.n) best = v;
-  return best?.look ?? {};
+  const look = best?.look ?? {};
+  return { look: several ? { ...mostFonts(best?.words ?? []), ...look } : look, scripts };
 }
 
 const inline = (b: ProjectedBlock): readonly InlineToken[] => ("text" in b ? b.inline : []);
@@ -55,14 +90,11 @@ const inline = (b: ProjectedBlock): readonly InlineToken[] => ("text" in b ? b.i
 const alike = (a: string | number | undefined, b: string | number | undefined): boolean =>
   typeof a === "string" && typeof b === "string" ? a.toLowerCase() === b.toLowerCase() : a === b;
 
-/** The fields an empty cell takes from the cells around it where its own mark states none: how its words are set. */
-const SET = ["font", "size"] as const;
-/** A face's font and size alone. */
+/** A face's typefaces and size alone: what an empty cell takes from the cells around it where its own mark has none. */
 export const setBy = (f: RunLook): RunLook => ({
-  ...(f.font === undefined ? {} : { font: f.font }),
+  ...parted(f).fonts,
   ...(f.size === undefined ? {} : { size: f.size }),
 });
-const TAKEN: ReadonlySet<(typeof FIELDS)[number]> = new Set(SET);
 
 /**
  * `face` less each field some of `marks` does not share, since a cell with no words shows no span to say so. A mark
@@ -71,16 +103,22 @@ const TAKEN: ReadonlySet<(typeof FIELDS)[number]> = new Set(SET);
  * never taken so: a form's grey prompt is no look for the figures typed beside it. Nor is a font or size that only
  * guidance has, so `words` are the looks of the table's other words.
  */
-function sharedBy(face: RunLook, marks: readonly RunLook[], words: readonly RunLook[]): RunLook {
-  const out: Face = { ...face };
+function sharedBy(most: Most, marks: readonly RunLook[], words: readonly RunLook[]): RunLook {
+  const { look: face, scripts } = most;
+  const { rest, fonts } = parted(face);
+  const out: Face = { ...rest };
   for (const k of FIELDS) {
     const share = (m: RunLook): boolean =>
-      TAKEN.has(k) && m[k] === undefined
+      k === "size" && m[k] === undefined
         ? words.some((l) => alike(l[k], face[k]))
         : alike(m[k], face[k]);
     if (!marks.every(share)) delete out[k];
   }
-  return out;
+  const share = (m: RunLook): boolean =>
+    namesFont(m)
+      ? alikeIn(m, face, scripts)
+      : words.some((l) => scripts.some((s) => alikeIn(l, face, [s])));
+  return { ...(marks.every(share) ? fonts : {}), ...out };
 }
 
 const WHITE = "FFFFFF";
@@ -112,14 +150,30 @@ function wordsBeside(
   return out;
 }
 
-/** The faces a text's words show, with its style's font and size where they set none of their own. */
-function setOf(tokens: readonly InlineToken[], style: RunLook): RunLook[] {
-  return tokens.flatMap((t): RunLook[] => {
-    if (t.t === "link") return setOf(t.children, style);
-    if (t.t !== "text" || t.text.trim() === "") return [];
-    const [font, size] = [t.look?.font ?? style.font, t.look?.size ?? style.size];
-    return [{ ...(font === undefined ? {} : { font }), ...(size === undefined ? {} : { size }) }];
-  });
+/** What a text's words are set in: the typeface of each script they are written in, and their size. */
+interface Setting {
+  readonly fonts: readonly (readonly [Script, string | undefined])[];
+  readonly size: number | undefined;
+}
+/** The settings a text's words show, with their style's font and size where they set none of their own. */
+const setOf = (tokens: readonly InlineToken[], style: RunLook): Setting[] =>
+  wordsIn([tokens])
+    .filter((w) => w.n > 0)
+    .map(({ text, look }) => ({
+      fonts: scriptsShown(text).map((s) => [s, faceIn(look, s) ?? faceIn(style, s)] as const),
+      size: look.size ?? style.size,
+    }));
+
+/** The typefaces words share, one for each script they are written in; null where a script has several. */
+function fontsShared(words: readonly Setting[]): Fonts | null {
+  const by = new Map<Script, string | undefined>();
+  for (const [s, font] of words.flatMap((w) => w.fonts))
+    if (!by.has(s)) by.set(s, font);
+    else if (!sameFace(by.get(s), font)) return null;
+  return facesNamed(
+    SCRIPTS.filter((s) => by.has(s)),
+    (s) => by.get(s),
+  );
 }
 
 /**
@@ -129,20 +183,16 @@ function setOf(tokens: readonly InlineToken[], style: RunLook): RunLook[] {
 function emptyOwn(
   table: RunLook,
   mark: RunLook,
-  row: readonly RunLook[],
-  column: readonly RunLook[],
+  row: readonly Setting[],
+  column: readonly Setting[],
 ): RunLook {
-  const agree = (k: (typeof SET)[number]): RunLook | undefined => {
-    const share = (w: readonly RunLook[]): boolean => w.every((l) => alike(l[k], w[0]?.[k]));
-    return mark[k] !== undefined ? undefined : [row, column].find((w) => w.length > 0 && share(w))?.[0];
-  };
-  const [font, size] = [agree("font") ?? table, agree("size") ?? table];
-  const { font: _f, size: _s, ...rest } = table;
-  return {
-    ...rest,
-    ...(font.font === undefined ? {} : { font: font.font }),
-    ...(size.size === undefined ? {} : { size: size.size }),
-  };
+  const beside = [row, column].filter((w) => w.length > 0);
+  const sized = mark.size === undefined ? beside.find((w) => w.every((l) => l.size === w[0]?.size)) : undefined;
+  const fonts = namesFont(mark) ? undefined : beside.map(fontsShared).find((f) => f !== null);
+  const own = parted(table);
+  const { size: _size, ...rest } = own.rest;
+  const size = sized === undefined ? table.size : sized[0]?.size;
+  return { ...(fonts ?? own.fonts), ...rest, ...(size === undefined ? {} : { size }) };
 }
 
 /**
@@ -152,9 +202,9 @@ function emptyOwn(
 function wordsByLine(
   blocks: readonly ProjectedBlock[],
   styles: ReadonlyMap<AnchorId, RunLook>,
-): Map<string, RunLook[]> {
-  const out = new Map<string, RunLook[]>();
-  const add = (key: string, words: readonly RunLook[]): void => {
+): Map<string, Setting[]> {
+  const out = new Map<string, Setting[]>();
+  const add = (key: string, words: readonly Setting[]): void => {
     out.set(key, [...(out.get(key) ?? []), ...words]);
   };
   const cells = blocks.flatMap((b) => ("text" in b && b.inCell !== null ? [{ b, at: b.inCell }] : []));
@@ -219,16 +269,17 @@ export function facesOf(
     }
   const beside = marks.size === 0 ? null : wordsBeside(blocks, empty);
   const ink = cells.size === 0 ? "auto" : inkOf(blocks, styles);
-  const shared = (t: AnchorId, texts: readonly (readonly InlineToken[])[]): RunLook => {
-    const own = sharedBy(mostOf(texts), marks.get(t) ?? [], beside?.get(t) ?? []);
-    if (own.color === undefined || marks.has(t) || !isGuidanceInk(own.color, ink)) return own;
+  const shared = (t: AnchorId, texts: readonly (readonly InlineToken[])[]): Most => {
+    const most = mostOf(texts);
+    const own = sharedBy(most, marks.get(t) ?? [], beside?.get(t) ?? []);
+    if (own.color === undefined || marks.has(t) || !isGuidanceInk(own.color, ink)) return { ...most, look: own };
     const { color: _guidance, ...rest } = own;
-    return rest;
+    return { ...most, look: rest };
   };
   const tables = new Map([...cells].map(([t, texts]) => [t, shared(t, texts)]));
-  const lines = empty.size === 0 ? new Map<string, RunLook[]>() : wordsByLine(blocks, styles);
+  const lines = empty.size === 0 ? new Map<string, Setting[]>() : wordsByLine(blocks, styles);
   const cellOwn = (b: TextBlock, c: NonNullable<TextBlock["inCell"]>): RunLook => {
-    const table = tables.get(c.table) ?? {};
+    const table = tables.get(c.table)?.look ?? {};
     const mark = empty.get(b.anchor);
     const { row, column } = lineKeys(c);
     return mark === undefined
@@ -238,18 +289,25 @@ export function facesOf(
   // An empty line's own is its mark's font and size, which set its height: no other look of it shows.
   const lineOwn = (b: TextBlock, style: RunLook): RunLook => {
     const mark = empty.get(b.anchor);
-    return mark === undefined ? mostOf([inline(b)]) : (plainFace(setBy(mark), style) ?? {});
+    return mark === undefined ? mostOf([inline(b)]).look : (plainFace(setBy(mark), style) ?? {});
   };
   const out = new Map<AnchorId, LineFaces>();
-  for (const [t, own] of tables) out.set(t, { style: first.get(t) ?? {}, own });
+  for (const [t, own] of tables) out.set(t, { style: first.get(t) ?? {}, own: own.look, ...inScripts(own.scripts) });
   for (const b of blocks) {
     if (!("text" in b)) continue;
     const style = styles.get(b.anchor) ?? {};
     const own = b.inCell === null ? lineOwn(b, style) : cellOwn(b, b.inCell);
-    out.set(b.anchor, { style, own, ...(b.inCell === null ? marked(faces.get(b.anchor), style, own) : {}) });
+    const cells = b.inCell === null ? undefined : tables.get(b.inCell.table)?.scripts;
+    const scripts = inScripts(cells ?? scriptsUsed(wordsIn([b.inline])));
+    out.set(b.anchor, { style, own, ...scripts, ...(b.inCell === null ? marked(faces.get(b.anchor), style, own) : {}) });
   }
   return out;
 }
+
+const latinAlone = (scripts: readonly Script[]): boolean => scripts.length === 1 && scripts[0] === "latin";
+/** A line's scripts, said where they are not Latin alone. */
+const inScripts = (scripts: readonly Script[]): Pick<LineFaces, "scripts"> =>
+  latinAlone(scripts) ? {} : { scripts };
 
 /** What a line's mark adds to its faces: what it states of its own, and its number's size where the words have another. */
 function marked(m: MarkFace | undefined, style: RunLook, own: RunLook): Pick<LineFaces, "mark" | "number"> {
@@ -273,25 +331,33 @@ export const ownWords = (f: LineFaces): string[] => [
 
 /** The words a text's face prints in its span: each field where it differs from its line's own. */
 export function spanOf(f: LineFaces): FaceOf {
-  return (look) => {
+  return (look, text = "") => {
     const l = look ?? {};
-    const delta: Face = {};
+    const scripts = toldBeside(text, l, f);
+    const delta: Face = spanFonts(l, f, scripts);
     for (const k of FIELDS) {
       if (alike(l[k], f.own[k])) continue;
       const v = l[k] ?? styleValue(f, k);
       if (k === "size" && typeof v === "number") delta.size = v;
       else if (k !== "size" && typeof v === "string") delta[k] = v;
     }
-    return faceWords(delta, { ...f.style, ...l }).join(" · ");
+    const [font, size] = [oneFont(l, f.style, scripts), l.size ?? f.style.size];
+    const fill = { ...(font === undefined ? {} : { font }), ...(size === undefined ? {} : { size }) };
+    return faceWords(delta, fill).join(" · ");
   };
 }
 
-/** A face with each field its style gives taken off, so faces that show alike compare alike. */
-export function plainFace(look: RunLook | undefined, style: RunLook): RunLook | undefined {
+/**
+ * A face with each field its style gives taken off, so faces that show alike compare alike. `text`: the words that
+ * have it, whose scripts say which of its typefaces show.
+ */
+export function plainFace(
+  look: RunLook | undefined,
+  style: RunLook,
+  text?: string,
+): RunLook | undefined {
   if (look === undefined) return undefined;
-  const out: Face = {};
-  if (look.font !== undefined && look.font.toLowerCase() !== (style.font ?? "").toLowerCase())
-    out.font = look.font;
+  const out: Face = { ...plainFonts(look, style, text) };
   if (look.size !== undefined && look.size !== style.size) out.size = look.size;
   const ink = (c: string | undefined): string => (c === undefined || c === "000000" ? "auto" : c);
   if (look.color !== undefined && ink(look.color) !== ink(style.color)) out.color = look.color;

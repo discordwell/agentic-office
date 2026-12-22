@@ -201,6 +201,7 @@ function modelLook(
       ...(heights === undefined ? {} : { heights }),
     },
     note: lookNote(sheet, t, where, table.styleId, linesShown(sheet, n, table), fit, table, over, {
+      words: rows,
       shade: null,
       right: finish.right,
       header,

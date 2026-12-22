@@ -35,13 +35,13 @@ const SPARE = 60;
  */
 export function formWidths(
   rows: readonly (readonly string[])[],
-  fit: Pick<FitLook, "face" | "points">,
+  fit: Pick<FitLook, "faces" | "points">,
   sides: number,
   total: number,
 ): number[] | null {
   if (noHead(rows) !== "blanks") return null;
   const blanks = new Set(blankColumns(rows));
-  const face = { ...(fit.face === null ? {} : { font: fit.face }), sz: String(fit.points * 2) };
+  const face = { ...(fit.faces.latin === undefined ? {} : { font: fit.faces.latin }), sz: String(fit.points * 2) };
   const labels = (rows[0] ?? []).map((_, k) =>
     blanks.has(k)
       ? 0

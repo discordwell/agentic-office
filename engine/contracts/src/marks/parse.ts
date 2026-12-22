@@ -3,6 +3,7 @@
 // "(b)" as a reader expects. An unpaired * or ~ is literal; ~ pairs only as ~~.
 import type { AtomKind, InlineToken, Mark, RunLook } from "../projection.ts";
 import { faceKey, readFace } from "./look.ts";
+import { overLook } from "./scripts.ts";
 import { PARAGRAPH_BREAK, scanInline, type Node, type Tag } from "./scan.ts";
 
 /** The order the core lists marks in (core/styles/props.ts, marksOf). */
@@ -163,7 +164,7 @@ export interface InlineRead {
 /** A look span's words: each text inside takes its face, over the face around it. */
 function lookOf(n: Extract<Node, { k: "look" }>, outer: RunLook | null): RunLook | null {
   const face = readFace(n.words);
-  return face === null ? outer : { ...outer, ...face };
+  return face === null ? outer : overLook(outer ?? {}, face);
 }
 
 /** A tab, with the face of the span around it, and underlined inside <u> where faces show. */

@@ -194,7 +194,7 @@ export interface TableLined {
   /** Its whole width, as set_table's; with no `widths`, its columns share it. */
   readonly width?: { readonly points: number } | { readonly percent: number };
   /** The face of its cells' words and marks; a header row that has a colour of its own keeps it. */
-  readonly face?: Pick<FormatRuns, "font" | "size" | "color" | "highlight" | "language">;
+  readonly face?: Pick<FormatRuns, "font" | "fonts" | "size" | "color" | "highlight" | "language">;
   readonly fixed?: true;
   readonly lines?: false;
   /** Points between its columns' words: each cell's left and right margin half of it (w:tblCellMar). */
@@ -360,6 +360,15 @@ export interface FormatRuns {
   readonly color?: string | null;
   readonly highlight?: string | null;
   readonly font?: string | null;
+  /**
+   * The typeface of its letters of one script alone, as Word keeps one for each (w:rFonts): Latin letters with figures
+   * and signs, East Asian letters, complex scripts as Arabic. `font` sets that of every letter the span holds.
+   */
+  readonly fonts?: {
+    readonly latin?: string | null;
+    readonly eastAsia?: string | null;
+    readonly complex?: string | null;
+  };
   readonly size?: number | null;
   /**
    * The language the span's Latin text is checked in, a language tag such as "es-ES" (w:lang's w:val); null takes the
