@@ -28,7 +28,7 @@ import { copyChange } from "./copy.ts";
 import { kindsHeld } from "./kinds.ts";
 import type { CopiedCells, CopiedPieces } from "./repeats.ts";
 import { waitingElsewhere, type Staying } from "./replaces.ts";
-import { flagsShown, headFlags, headWhys } from "./line-says.ts";
+import { flagsShown, headFlags, headWhys, hidingIn } from "./line-says.ts";
 import { landings, sectionOps, splitOf, type Placed } from "./sections.ts";
 import { elsewhere, homesOf } from "./elsewhere.ts";
 import { shapeLooks } from "./shape-looks.ts";
@@ -225,6 +225,7 @@ export function folderDiff(
   const foot = footSet(deckMd, files.get("deck.md"));
   const sides: Staying[] = [];
   const flags = flagsShown(Object.values(base.files));
+  const hiding = hidingIn(base.files["theme.md"] ?? "");
   for (const x of staying) {
     const s = x.slide;
     const b = s === null ? undefined : baseDocs.get(s.file);
@@ -260,7 +261,7 @@ export function folderDiff(
       flags,
       footer: footerNow,
     };
-    const head = { file: x.file, place: now.indexOf(x) + 1, renamed: x.file !== s.file };
+    const head = { file: x.file, place: now.indexOf(x) + 1, renamed: x.file !== s.file, hiding: { layout: x.doc.head?.layout ?? null, all: hiding } };
     if (b.doc.head !== null && x.doc.head !== null) problems.push(...headWhys(head, b.doc.head, x.doc.head));
     problems.push(...headFlags(x.file, x.doc, flags));
     const was = footer === null ? b.doc : withFooter(b.doc, x.doc, footer);
@@ -330,7 +331,7 @@ export function folderDiff(
               ? ""
               : `, after the new slide ${q(before)}`;
     const where = `${put}${numberSaid({ file: x.file, asked: x.doc.head?.number ?? null, place: i + 1, count: now.length })}`;
-    const placing = { ...base, gets, footer: footerNow, behind, looks, held };
+    const placing = { ...base, gets, hiding, footer: footerNow, behind, looks, held };
     const lines = (files.get(x.file) ?? "").split("\n");
     const { doc, later } = copiesLater({ file: x.file, lines, sources, layouts: base.layouts }, x.doc, piecesNow);
     problems.push(...later);

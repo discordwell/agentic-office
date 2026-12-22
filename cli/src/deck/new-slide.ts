@@ -276,7 +276,7 @@ export function newSlide(
     return { add: null, follow: [], title: "untitled", shows: base.gets };
   }
   const token = newToken(file);
-  problems.push(...unknownParts(file, doc.head?.others ?? []).map((x) => ({ ...x, at: { file, line: null } })));
+  problems.push(...unknownParts(file, doc.head?.others ?? [], { layout, all: base.hiding }).map((x) => ({ ...x, at: { file, line: null } })));
   const { fill, worded, charted, coloured, pieces, others, unanchored, comes, foot } = linesOf(file, doc, layout, base, problems);
   const notes = (doc.notes?.paras ?? []).map((x) => x.text).join("\n");
   const title = typeof fill.title === "string" ? fill.title : null;

@@ -45,6 +45,7 @@ export {
   bulletShown,
   cellText,
   flagLine,
+  HIDES_MASTER,
   oneLine,
   PUT_BACK,
   slidePath,

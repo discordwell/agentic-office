@@ -2,7 +2,7 @@
 // counts), the slide's number, an unknown word on the head line, and a ⚑ line typed by hand. Each written otherwise
 // than the folder showed it is refused with the line that does what it asks. A label a new layout places, and counts
 // the lines under a table now have, are as asked.
-import type { HeadNode, PieceNode, SlideDoc } from "@agentic-office/service/ao/deck";
+import { HIDES_MASTER, type HeadNode, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { q, type Problem } from "./change.ts";
 
 const partsOf = (label: string): string[] => label.split(" · ");
@@ -64,15 +64,34 @@ export interface HeadCtx {
   readonly place: number;
   /** Its file has another name than the folder gave it, which moves it. */
   readonly renamed: boolean;
+  readonly hiding: Hiding;
+}
+
+/** The layout a slide has once the save is made, and every layout that draws none of its master's pieces. */
+export interface Hiding {
+  readonly layout: string | null;
+  readonly all: readonly string[];
+}
+
+/** The layouts theme.md says hide their master's pieces. */
+export const hidingIn = (themeMd: string): string[] =>
+  themeMd.split("\n").flatMap((l) => (l.endsWith(` · ${HIDES_MASTER}`) ? [...l.matchAll(/^- "(.*?)": /gu)].map((m) => m[1] ?? "") : []));
+
+/** Why a slide does not hide its master's pieces by those words on its first line. */
+function hidesWhy({ all }: Hiding): string {
+  const [one] = all;
+  if (one === undefined) return `${q(HIDES_MASTER)} is its layout's to say, and none of this deck's hides them: leave the words out`;
+  const these = all.length === 1 ? `the layout ${q(one)} hides them, so name it` : `the layouts ${all.map(q).join(", ")} hide them, so name one of those`;
+  return `${q(HIDES_MASTER)} is its layout's to say: ${these} on the slide's first line, or leave the words out`;
 }
 
 /** The parts of a slide's first line that no save sets from there, a new slide's too. */
-export const unknownParts = (file: string, parts: readonly string[]): Problem[] =>
-  parts.map((x) => ({
+export const unknownParts = (file: string, parts: readonly string[], hiding: Hiding): Problem[] =>
+  parts.filter((x) => x !== HIDES_MASTER || hiding.layout === null || !hiding.all.includes(hiding.layout)).map((x) => ({
     at: { file, line: 1 },
     why: /^transition\b/u.test(x)
       ? `${q(x)} is shown only: a save keeps a slide's transition as the file has it`
-      : `${q(x)} is nothing a slide's first line sets: it takes \`layout "…"\`, \`section "…"\` and \`hidden\`, and the slide's other words go on the lines under it`,
+      : x === HIDES_MASTER ? hidesWhy(hiding) : `${q(x)} is nothing a slide's first line sets: it takes \`layout "…"\`, \`section "…"\` and \`hidden\`, and the slide's other words go on the lines under it`,
   }));
 
 /** What a slide's head line says that no save sets from there: its number, and a part no form reads. */
@@ -85,7 +104,7 @@ export function headWhys(c: HeadCtx, base: HeadNode, now: HeadNode): Problem[] {
       at,
       why: `"slide ${is}" is the slide's place, which its file's name gives: to put it there rename this file \`${nameAt(is, was)}\``,
     });
-  return [...out, ...unknownParts(c.file, now.others.filter((o) => !base.others.includes(o)))];
+  return [...out, ...unknownParts(c.file, now.others.filter((o) => !base.others.includes(o)), c.hiding)];
 }
 
 const PUT_BACK_END = / \(delete this line to put it back\)$/u;
