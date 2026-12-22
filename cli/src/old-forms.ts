@@ -34,10 +34,12 @@ export function oldFile(path: string): OldFile | null {
 /** A list, which ao reads itself and takes settings for, where another program reads the rest. */
 export const isList = (path: string): boolean => /\.[ct]sv$/iu.test(path);
 
-/** The file's name, or with a number after it the first that is free: "stock.xlsx", "stock 2.xlsx". */
+/** The file's name, or with a number after it the first that is free: "stock.xlsx", "stock 2.xlsx", "stock 3.xlsx". */
 export function freePath(path: string): string {
   const ending = extname(path);
-  const stem = path.slice(0, path.length - ending.length);
+  const whole = path.slice(0, path.length - ending.length);
+  const first = whole.replace(/ \d{1,2}$/u, "");
+  const stem = existsSync(`${first}${ending}`) ? first : whole;
   let free = path;
   for (let n = 2; existsSync(free); n++) free = `${stem} ${n}${ending}`;
   return free;
