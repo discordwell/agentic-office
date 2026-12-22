@@ -26,6 +26,13 @@ describe("ao check on a PDF with no older one", () => {
     expect(await findings([DAY, FEE], [])).toEqual(["- page 2: it is empty. Take the page out, or say in your reply why it is empty."]);
   });
 
+  it("says in one line that words lie under what is drawn over them, one on a page or several", async () => {
+    const box = (y: number): string => `q 1 g 70 ${785 - y} 300 16 re f Q`;
+    expect(await findings([DAY, FEE, box(100), box(130)], [DAY, words(72, 160, "Boats lie bottom up."), box(100)])).toEqual([
+      '- page 1: "The mooring is free from 4 May…" and "The fee is 85 pounds a season." lie under what is drawn over them, where anyone can copy them out. Take the words themselves out of the page, and draw nothing over them. 1 more like it: page 2.',
+    ]);
+  });
+
   it("says nothing of a frame painted round the words, which takes the box of the whole page", async () => {
     // Its outside and its inside, filled by the even-odd rule: the page's margins alone.
     expect(await findings([DAY, FEE, "q 1 g 0 0 612 792 re 60 60 492 672 re f* Q"])).toEqual([]);

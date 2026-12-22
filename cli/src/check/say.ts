@@ -28,8 +28,11 @@ const SAID = 12;
 /** Places a line of like findings names. */
 const PLACES = 6;
 
-/** What makes findings alike: what is seen and what to do, whatever the words, the cells and the sizes. */
-const alike = (f: Finding): string => `${f.rank} ${f.seen} ${f.fix}`.replace(/"[^"]*"|`[^`]*`/gu, "").replace(/\b[A-Z]{1,3}\d*\b|[\d.]+/gu, "");
+const LISTED = /(?:"[^"]*"|`[^`]*`)(?:(?:, | and )(?:"[^"]*"|`[^`]*`))*(?: and \d+ more)?/gu;
+/** The words that say whether one thing or several are spoken of. */
+const ONE_OR_MANY = /\b(?:lies?|is|are|its?|them|their)\b/gu;
+/** What makes findings alike: what is seen and what to do, whatever the words and how many, the cells and the sizes. */
+const alike = (f: Finding): string => `${f.rank} ${f.seen} ${f.fix}`.replace(LISTED, "").replace(ONE_OR_MANY, "").replace(/\b[A-Z]{1,3}\d*\b|[\d.]+/gu, "");
 /** Where a finding stands, less the piece it is on: `slide 3`. */
 const placeOf = (f: Finding): string => /^(?:slide|page) \d+/u.exec(f.at)?.[0] ?? f.at;
 
