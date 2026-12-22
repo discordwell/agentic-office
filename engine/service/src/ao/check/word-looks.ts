@@ -181,12 +181,19 @@ const styleLook = (sheet: StyleSheet, id: string | null): Look => {
 /** Text of this size, in points, is large print, which nobody sets by the way. */
 const LARGE = 14;
 
+/** Whether larger letters are all that is new, in all of the text and with every word as it was. */
+function onlyLarger(same: readonly Side[], pairs: ParaPairs): boolean {
+  const worded = [...pairs.to].filter(([a]) => a.words !== "").length;
+  const larger = same.filter(({ was: [a], now: [b] }) => a !== undefined && b !== undefined && a.look.font === b.look.font && a.look.size < b.look.size);
+  return larger.length === worded && [...pairs.fresh, ...pairs.cut].every((p) => p.words === "");
+}
+
 /**
  * The styles that show otherwise now, with the paragraphs nobody wrote anew that show it. Where most styles in use
- * changed alike, the whole text was to change.
+ * changed alike, or all of the text was made larger and nothing else, the whole text was to change.
  */
-function changedStyles(was: WordRead, now: WordRead, same: readonly Side[]): Finding[] {
-  if (restyled(same).length > 0) return [];
+function changedStyles(was: WordRead, now: WordRead, same: readonly Side[], pairs: ParaPairs): Finding[] {
+  if (restyled(same).length > 0 || onlyLarger(same, pairs)) return [];
   const [a, b] = [was.view.wdoc.sheet, now.view.wdoc.sheet];
   const first = (words: readonly Word[]): string => (words[0] === undefined ? "" : typeOf(words[0].look));
   const [body, own] = [styleLook(a, null), styleLook(b, null)];
@@ -242,6 +249,6 @@ export function lookFindings(was: WordRead, now: WordRead, pairs: ParaPairs, who
   const same = all.filter((s) => s.from.words === s.to.words && s.from.para.styleId === s.to.para.styleId);
   const own = [...plainNow(pairs), ...lostMarks(all)];
   if (whole) return own;
-  const typefaces = styledAnew(was, now, pairs) ? [] : [...strangeParas(was, now, pairs), ...changedStyles(was, now, same)];
+  const typefaces = styledAnew(was, now, pairs) ? [] : [...strangeParas(was, now, pairs), ...changedStyles(was, now, same, pairs)];
   return [...own, ...strangeWords(all), ...typefaces, ...passedOver(same)];
 }

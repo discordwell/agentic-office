@@ -30,9 +30,10 @@ function most<T>(all: readonly T[]): T | undefined {
   return counts.reduce<[T, T[]] | undefined>((a, b) => (a === undefined || b[1].length > a[1].length ? b : a), undefined)?.[0];
 }
 
-/** The paragraphs whose styles changed alike, where those are most of the styles in use; none where the text was given no new look. */
+/** The paragraphs whose styles changed alike, where those are most of the styles in use; none where the text was given no new look. A style that holds several looks, as one style does for all of some files, is as many. */
 export function restyled(all: readonly Stood[]): readonly Stood[] {
-  const styles = [...Map.groupBy(all, (s) => s.to.para.styleId).values()].map((of) => ({ of, turn: most(of.map(turn)) ?? null }));
+  const lookBefore = ({ was: [w] }: Stood): string => (w === undefined ? "" : `${w.look.font} ${w.look.size}`);
+  const styles = [...Map.groupBy(all, (s) => `${s.to.para.styleId} ${lookBefore(s)}`).values()].map((of) => ({ of, turn: most(of.map(turn)) ?? null }));
   const [alike = []] = [...Map.groupBy(styles.filter((s) => s.turn !== null), (s) => s.turn).values()].toSorted((a, b) => b.length - a.length);
   if (alike.length < ALIKE || alike.length * 2 <= styles.length) return [];
   return alike.flatMap((s) => s.of.filter((x) => turn(x) === s.turn));

@@ -283,13 +283,14 @@ describe("ao check on a Word file against the file as it was", () => {
     expect(await findings(wordFile("Lettings.docx", title + OPENING + CLOSING), old)).toEqual([expect.stringContaining("a new paragraph shows in Georgia 34")]);
   });
 
-  it("names a style changed under paragraphs nobody wrote anew", async () => {
-    const styled = (size: number): string => {
-      const file = wordFile("Lettings.docx", para("The orchard is let by the season to one grower.", "Terms") + para("The gate is locked at dusk.", "Terms"));
+  it("names a style changed under paragraphs nobody wrote anew, but not where larger letters in the whole text are all that changed", async () => {
+    const styled = (size: number, more = ""): string => {
+      const file = wordFile("Lettings.docx", para("The orchard is let by the season to one grower.", "Terms") + para("The gate is locked at dusk.", "Terms") + more);
       withStyles(file, `<w:style w:type="paragraph" w:styleId="Terms"><w:name w:val="Terms"/><w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/><w:sz w:val="${size}"/></w:rPr></w:style>`);
       return file;
     };
-    expect(await findings(styled(28), styled(21))).toEqual([
+    expect(await findings(styled(28), styled(21))).toEqual([]);
+    expect(await findings(styled(28, para("The pump is shared.", "Terms")), styled(21))).toEqual([
       '- the style "Terms" (Georgia 10.5 before, Georgia 14 now): 2 paragraphs nobody wrote anew look otherwise than before. Give the new words a look of their own, not one through the style, unless the whole document was to change.',
     ]);
   });
