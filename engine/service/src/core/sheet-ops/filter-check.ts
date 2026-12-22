@@ -1,4 +1,4 @@
-// Whether a format op may move the sheet's filter buttons or take them off: it names the range the file holds, and one
+// Whether a format op may put filter buttons on the sheet, move them or take them off: it names the range the file holds, and one
 // range to move them to or none; that range meets no table, whose filter buttons are its own; and no row the filter's
 // criteria hide is left hidden with no criterion over it, as a range that leaves out a criterion's column or a hidden
 // row would leave it. Rows hidden where the filter holds no criterion were hidden by hand, and stay as they are.
@@ -88,7 +88,9 @@ export function filterRefusal(
 ): RefusalReason | null {
   const f = sheet.autoFilter;
   const [from, to] = [r.from[0], r.to[0]];
-  if (f === null || from === undefined || r.from.length !== 1 || a1(from) !== a1(f))
+  // None named: the sheet's own, wherever they are, or new ones.
+  const named = r.from.length === 0 || (r.from.length === 1 && f !== null && from !== undefined && a1(from) === a1(f));
+  if (!named)
     return invalid(
       `rules[${k}]`,
       `${sheet.name} has no filter buttons on ${r.from.map(a1).join(" ")}`,
@@ -117,5 +119,5 @@ export function filterRefusal(
       `a range that meets no table${free && clear !== null ? `, as ${a1(clear)}` : ""}; ${table.name}'s own buttons filter its rows`,
     );
   }
-  return strands(doc, sheet, from, to, k);
+  return f === null ? null : strands(doc, sheet, f, to, k);
 }

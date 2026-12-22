@@ -11,7 +11,7 @@ const isLines = (c: Call): boolean =>
   c.tool === "sheet.delete" ||
   (c.tool === "batch" && c.items.some((i) => i.edit.kind === "insert" || i.edit.kind === "delete"));
 const isRules = (c: Call): boolean =>
-  c.tool === "batch" && c.items.every((i) => i.edit.kind === "rule");
+  c.tool === "batch" && c.items.every((i) => i.edit.kind === "rule" && i.edit.rule.kind !== "merge");
 const deletes = (c: Call): boolean =>
   c.items.some((i) => i.edit.kind === "tab" && i.edit.item.delete !== undefined);
 

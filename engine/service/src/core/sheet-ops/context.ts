@@ -41,6 +41,8 @@ export interface PlanContext {
   readonly xfBefore?: (at: CellAt) => XfIndex | undefined;
   /** A whole save's: the cells earlier ops of the batch write on the sheet, which a look on whole lines reaches. */
   readonly writtenBefore?: (sheet: SheetKey) => readonly CellAt[];
+  /** A whole save's: whether a cell holds something once the earlier ops are in; undefined for one they leave. */
+  readonly holdsBefore?: (at: CellAt) => boolean | undefined;
   /** The tables the batch makes, which its formulas may read (tables.ts). */
   readonly tablesComing?: TablesComing;
   /** A whole save's: a set answers with the refusal of every item, so that the save leaves them all out at once. */

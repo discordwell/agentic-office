@@ -402,10 +402,11 @@ export interface FormatCells {
 /**
  * A conditional format or a drop-down list moved to other cells: `from` its areas as the file holds them, `to`
  * the areas it covers after; no area removes it. No `from` area: a new drop-down list on `to`, offering `list`, or a
- * new conditional format of `make`. "filter": the sheet's filter buttons, one area each side.
+ * new conditional format of `make`. "filter": the sheet's filter buttons, one area each side. "merge":
+ * the cells of `to` merged into one, or, with none, those of `from` parted.
  */
 export interface RuleMove {
-  readonly kind: "conditional" | "validation" | "filter";
+  readonly kind: "conditional" | "validation" | "filter" | "merge";
   readonly sheet: SheetKey;
   readonly from: readonly RangeAt[];
   /** Which of several rules on the cells `from` it is, from 0 in the file's order; none: the first. */

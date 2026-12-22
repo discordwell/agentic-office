@@ -2,7 +2,7 @@
 // it, every cell that now shows an error, values left for Excel, widths and heights the tools set, notes the engine
 // adds to a write (a value off a cell's list, a table column to name), charts redrawn, and the cells whose values the
 // reader's region decides.
-import { headingsText, type SheetApplied } from "@agentic-office/contracts";
+import { headingsText, mergeText, type SheetApplied } from "@agentic-office/contracts";
 import { cutOff, takes, validationAt, valueOf } from "../../core/regions/index.ts";
 import type { WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, columnNumber, formatA1, parseA1 } from "@agentic-office/types";
@@ -102,7 +102,9 @@ function besideText(
 function ruleLine(n: Extract<Note, { note: "rule_extended" }>): string {
   if (n.what === "filter" && n.to === "")
     return `the filter buttons on ${n.from} are taken off${n.shows === undefined ? "" : `, and the rows they hid show again: ${n.shows}`}`;
-  if (n.what === "filter") return `the filter buttons on ${n.from} now cover ${n.to}`;
+  if (n.what === "filter")
+    return n.from === "" ? `${n.to} has filter buttons on its first row` : `the filter buttons on ${n.from} now cover ${n.to}`;
+  if (n.what === "merge") return mergeText(n);
   const what = n.what === "conditional" ? "conditional format" : "drop-down list";
   if (n.from === "") return `a new ${what} covers ${n.to}`;
   return n.to === ""

@@ -40,8 +40,8 @@ import {
 export interface RuleGrowth {
   readonly sheet: SheetKey;
   /**
-   * "filter": the sheet's filter buttons, moved by a format op (filter-move.ts); a fill never moves them. "merge": a
-   * merge a write undid (merges.ts), its `to` empty.
+   * "filter": the sheet's filter buttons, moved by a format op (filter-move.ts); a fill never moves them. "merge":
+   * cells merged or parted (merges.ts).
    */
   readonly kind: "conditional" | "validation" | "filter" | "merge";
   /** The rule's areas as the file holds them, which of several rules on them it is, and as the fill leaves them. */
@@ -54,6 +54,8 @@ export interface RuleGrowth {
   readonly shows?: readonly number[];
   /** A conditional format's rules made or written anew (rule-made.ts). With no `from`, a new one. */
   readonly make?: RuleMade;
+  /** A merge a format op asks for or parts; none for one a write undid. */
+  readonly asked?: true;
 }
 
 const covers = (a: RangeAt, at: CellAt): boolean =>
@@ -224,6 +226,20 @@ const madeOf = (
     return el === undefined ? [] : [{ el, to: anchoredFirst(r.to), made: r.make }];
   });
 
+/** The merges the rules, in their order, take off the sheet and put on it. */
+function mergesOf(rules: readonly RuleGrowth[]): readonly [gone: RangeAt[], made: RangeAt[]] {
+  const [gone, made]: [RangeAt[], RangeAt[]] = [[], []];
+  for (const r of rules.filter((x) => x.kind === "merge")) {
+    for (const m of r.from) {
+      const own = made.findIndex((x) => sameAreas([x], [m]));
+      if (own < 0) gone.push(m);
+      else made.splice(own, 1);
+    }
+    made.push(...r.to);
+  }
+  return [gone, made];
+}
+
 /**
  * Each sheet's part with every grown or moved rule's sqref written, on its own element of those that read its old areas,
  * a changed list's formula1 written, each rule moved to no area removed, and each new list written; the filter
@@ -254,20 +270,15 @@ export function rulesEdits(
     const lists =
       els.validation.length - found.filter((f) => isRemoval(f.r, "validation")).length + made.length;
     const gone = new Set(found.flatMap((f) => (isRemoval(f.r, "conditional") ? [f.el] : [])));
+    const moved = mine.find((r) => r.kind === "filter");
+    const move = moved === undefined ? null : { from: moved.from[0] ?? null, to: moved.to[0] ?? null, shows: moved.shows ?? [] };
+    if (move !== null) filters.set(sheet, move);
+    // In the order CT_Worksheet has them, as new ones may go at one place.
     const splices: XmlSplice[] = [
-      ...mergeSplices(
-        t,
-        mine.flatMap((r) => (r.kind === "merge" ? r.from : [])),
-      ),
+      ...(move === null ? [] : filterSplices(t, move)),
+      ...mergeSplices(t, ...mergesOf(mine)),
       ...madeSplices(t, madeOf(mine, found), gone, ["dataValidations", ...AFTER_VALIDATIONS]),
     ];
-    const moved = mine.find((r) => r.kind === "filter");
-    const from = moved?.from[0];
-    if (moved !== undefined && from !== undefined) {
-      const move = { from, to: moved.to[0] ?? null, shows: moved.shows ?? [] };
-      filters.set(sheet, move);
-      splices.push(...filterSplices(t, move));
-    }
     for (const { r, el } of found)
       if (r.to.length > 0) splices.push(...ruleSplices(t, el, r));
       else if (r.kind === "conditional" || lists > 0) splices.push(removal(t, el));
@@ -296,7 +307,7 @@ function testNow(sheet: SheetModel | undefined, r: RuleGrowth): string | undefin
 export const grownNote = (model: WorkbookModel, r: RuleGrowth): SheetReceiptNote => {
   const sheet = model.sheets.find((s) => s.key === r.sheet);
   const at = (areas: readonly RangeAt[]): string => areas.map((a) => formatA1(a, sheet?.name ?? null)).join(" ");
-  if (r.kind === "merge") return { note: "merge_undone", merge: at(r.from) };
+  if (r.kind === "merge" && r.asked !== true) return { note: "merge_undone", merge: at(r.from) };
   const test = testNow(sheet, r);
   const to = at(r.to.length === 0 ? r.to : anchoredFirst(r.to));
   const shows = r.shows === undefined || r.shows.length === 0 ? {} : { shows: rowsText(r.shows) };

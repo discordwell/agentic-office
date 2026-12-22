@@ -54,13 +54,13 @@ export type SheetReceiptNote =
       readonly use: string;
     }
   /**
-   * A conditional format or a validation a fill carried to the cells it filled, or a format moved; or filter buttons.
-   * `from` "": a new drop-down list. `test`: a conditional format's formula as the new ranges' first cell holds it,
+   * A conditional format or a validation a fill carried to the cells it filled, or a format moved; or filter buttons,
+   * or cells merged or parted. `from` "": a new drop-down list, or new merged cells. `test`: a conditional format's formula as the new ranges' first cell holds it,
    * where that cell is another than before.
    */
   | {
       readonly note: "rule_extended";
-      readonly what: "conditional" | "validation" | "filter";
+      readonly what: "conditional" | "validation" | "filter" | "merge";
       readonly from: string;
       readonly to: string;
       readonly test?: string | undefined;
@@ -155,7 +155,7 @@ export const SheetReceiptNoteSchema: Schema<SheetReceiptNote> = z.union([
   }),
   z.strictObject({
     note: z.literal("rule_extended"),
-    what: z.enum(["conditional", "validation", "filter"]),
+    what: z.enum(["conditional", "validation", "filter", "merge"]),
     from: z.string(),
     to: z.string(),
     test: z.string().optional(),
@@ -220,6 +220,12 @@ export function headingsText(n: Extract<SheetReceiptNote, { note: "heading_renam
   return `${what}, and ${read} ${them} so`;
 }
 
+/** `Sums!A1:D1 is one merged cell`, or `the merged cells Sums!A1:D1 are parted`. */
+export const mergeText = (n: { readonly from: string; readonly to: string }): string =>
+  n.to === ""
+    ? `the merged cells ${n.from} are parted, and what they held stays in the first`
+    : `${n.to} is one merged cell${n.from === "" ? "" : `, in place of ${n.from}`}`;
+
 export function sheetNoteText(n: SheetReceiptNote): string {
   switch (n.note) {
     case "address_normalized":
@@ -250,10 +256,11 @@ export function sheetNoteText(n: SheetReceiptNote): string {
       return `note: ${who} ${n.range}, which leaves out a row added to the table; write ${n.use} in its place to count it`;
     }
     case "rule_extended":
+      if (n.what === "merge") return `note: ${mergeText(n)}`;
       return n.what === "filter"
         ? n.to === ""
           ? `note: the filter buttons on ${n.from} are taken off`
-          : `note: the filter buttons on ${n.from} now cover ${n.to}`
+          : `note: ${n.from === "" ? `${n.to} has filter buttons` : `the filter buttons on ${n.from} now cover ${n.to}`}`
         : n.from === ""
           ? `note: a new drop-down list covers ${n.to}`
           : `note: the ${n.what === "conditional" ? "conditional format" : "validation"} on ${n.from} now covers ${n.to}, as the fill copies it`;

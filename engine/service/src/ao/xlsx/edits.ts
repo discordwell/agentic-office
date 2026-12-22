@@ -175,14 +175,14 @@ export type SheetEdit =
       readonly from: From;
     }
   /**
-   * A conditional format or a validation moved, grown, removed (`to` empty) or given new choices, or the sheet's
-   * filter buttons moved: format op rules.
+   * A conditional format or a validation moved, grown, removed (`to` empty) or given new choices, the sheet's
+   * filter buttons moved, or cells merged or parted: format op rules.
    */
   | {
       readonly kind: "rule";
       readonly sheet: string;
       readonly rule: {
-        readonly kind: "conditional" | "validation" | "filter";
+        readonly kind: "conditional" | "validation" | "filter" | "merge";
         readonly from: readonly Area[];
         /** Which of the sheet's rules on those cells it is, from 0; undefined: the first. */
         readonly nth?: number;

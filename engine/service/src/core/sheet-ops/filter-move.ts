@@ -1,5 +1,5 @@
-// The sheet's filter buttons moved to another range, or taken off with the rows their criteria hid shown again, as Excel
-// does when a person turns them off: the autoFilter's ref, its filter columns' colId (an offset from the range's left
+// The sheet's filter buttons put on a range, moved to another, or taken off with the rows their criteria hid shown again,
+// as Excel does when a person turns them off: the autoFilter's ref, its filter columns' colId (an offset from the range's left
 // column; one the new range leaves out goes), a sort it holds over the range, and the sheet's _xlnm._FilterDatabase
 // name, which names the same range in the files Excel writes. What may move is filter-check.ts's.
 import type { OpenDocument } from "@agentic-office/contracts";
@@ -20,16 +20,21 @@ import {
   tokensOf,
 } from "../refs/sheet-xml.ts";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
-import type { XmlSplice, XmlTokens } from "../xml/index.ts";
+import { AFTER_NAMES } from "../sheet-write/print.ts";
+import { slot } from "../sheet-write/page-settings.ts";
+import { cellPrefix } from "../sheet-write/rows.ts";
+import { elementRange, escapeText, localName, tagName, TOKEN, type XmlSplice, type XmlTokens } from "../xml/index.ts";
+import { AFTER_MERGES } from "./merges.ts";
 
 export interface FilterMove {
-  readonly from: RangeAt;
+  /** null: the sheet has none. */
+  readonly from: RangeAt | null;
   /** null: taken off. */
   readonly to: RangeAt | null;
   /** The rows that show again (filter-check.ts filteredOut). */
   readonly shows?: readonly number[];
 }
-type Moved = FilterMove & { readonly to: RangeAt };
+type Moved = FilterMove & { readonly from: RangeAt; readonly to: RangeAt };
 
 const same = (a: Area, b: Area): boolean =>
   a.top === b.top && a.left === b.left && a.bottom === b.bottom && a.right === b.right;
@@ -67,8 +72,19 @@ function shownRows(t: XmlTokens, rows: readonly number[]): XmlSplice[] {
   return rowsOf(t, sheetDataOf(t)).flatMap((r) => (wanted.has(r.row) ? (attrRemoval(t, r.el, "hidden") ?? []) : []));
 }
 
-/** The sheet part's splices that move its filter buttons or take them off; none when its autoFilter is not on `from`. */
+/** What CT_Worksheet has after its autoFilter (ECMA-376 Part 1, 18.3.1.99). */
+const AFTER = ["sortState", "dataConsolidate", "customSheetViews", "mergeCells", ...AFTER_MERGES];
+
+/** The sheet part's splices that put its filter buttons on, move them or take them off; none when its autoFilter is not on `from`. */
 export function filterSplices(t: XmlTokens, m: FilterMove): XmlSplice[] {
+  if (m.from === null) {
+    const at = slot(t, t.root, AFTER);
+    return m.to === null ? [] : [{ from: at, to: at, text: `<${cellPrefix(t)}autoFilter ref="${areaText(m.to)}"/>` }];
+  }
+  return movedSplices(t, { ...m, from: m.from });
+}
+
+function movedSplices(t: XmlTokens, m: FilterMove & { readonly from: RangeAt }): XmlSplice[] {
   const filter = childNamed(t, t.root, "autoFilter");
   const ref = filter === undefined ? null : attrAt(t, filter, "ref");
   const at = ref === null ? null : areaOfText(ref.value);
@@ -97,7 +113,14 @@ export function filterSplices(t: XmlTokens, m: FilterMove): XmlSplice[] {
 const absolute = (a: Area): string =>
   `$${columnLetters(a.left)}$${a.top}:$${columnLetters(a.right)}$${a.bottom}`;
 
-/** The workbook part's splices that rewrite each moved filter's _xlnm._FilterDatabase name, or take it out with its buttons. */
+/** The hidden name Excel gives a sheet's filter range. */
+const nameXml = (p: string, sheet: SheetModel, index: number, to: Area): string =>
+  `<${p}definedName name="_xlnm._FilterDatabase" localSheetId="${index}" hidden="1">${escapeText(`${quoteSheet(sheet.name)}!${absolute(to)}`)}</${p}definedName>`;
+
+/**
+ * The workbook part's splices that rewrite each moved filter's _xlnm._FilterDatabase name, take it out with its buttons,
+ * or add it for new ones.
+ */
 export function filterNames(
   doc: OpenDocument,
   model: WorkbookModel,
@@ -105,7 +128,17 @@ export function filterNames(
 ): XmlSplice[] {
   const t = tokensOf(doc, model.part);
   const list = childNamed(t, t.root, "definedNames");
-  if (list === undefined || moves.size === 0) return [];
+  if (moves.size === 0) return [];
+  const root = tagName(t, t.root);
+  const p = root.slice(0, root.length - localName(root).length);
+  const added = [...moves]
+    .flatMap(([sheet, m]) => (m.from === null && m.to !== null ? [nameXml(p, sheet, model.sheets.indexOf(sheet), m.to)] : []))
+    .join("");
+  if (list === undefined || t.kind[list] === TOKEN.empty) {
+    const at = list === undefined ? slot(t, t.root, AFTER_NAMES) : 0;
+    const place = list === undefined ? { from: at, to: at } : elementRange(t, list);
+    return added === "" ? [] : [{ ...place, text: `<${p}definedNames>${added}</${p}definedNames>` }];
+  }
   const splices: XmlSplice[] = [];
   const names = childrenNamed(t, list, "definedName");
   let gone = 0;
@@ -119,5 +152,7 @@ export function filterNames(
     splices.push(m.to === null ? removal(t, el) : textSplice(body, `${quoteSheet(sheet.name)}!${absolute(m.to)}`));
   }
   // An empty list of names is none a workbook may hold.
-  return gone === names.length ? [removal(t, list)] : splices;
+  if (gone === names.length && added === "") return [removal(t, list)];
+  const end = t.start[t.pair[list] ?? list] ?? 0;
+  return added === "" ? splices : [...splices, { from: end, to: end, text: added }];
 }

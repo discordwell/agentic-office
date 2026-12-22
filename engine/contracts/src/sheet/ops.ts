@@ -367,7 +367,7 @@ export const SheetOpSchema: Schema<SheetOp> = z.discriminatedUnion("op", [
     rules: opt(
       z.array(
         z.strictObject({
-          kind: z.enum(["conditional", "validation", "filter"]),
+          kind: z.enum(["conditional", "validation", "filter", "merge"]),
           sheet: SheetKeySchema,
           from: z.array(RangeAtSchema),
           to: z.array(RangeAtSchema),

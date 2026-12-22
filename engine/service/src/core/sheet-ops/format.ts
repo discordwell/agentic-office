@@ -19,6 +19,7 @@ import type { SheetModel, StyleClass, WorkbookModel } from "../sml/index.ts";
 import { startXf } from "./classes.ts";
 import { filteredOut, filterRefusal } from "./filter-check.ts";
 import type { RuleGrowth } from "./fill-rules.ts";
+import { plannedMerge } from "./merges.ts";
 import { LineLooks, lineCells, linesOf, wholeAxis } from "./format-lines.ts";
 import { listProblem, listSheetGone } from "./rule-list.ts";
 import { nthOn } from "./rule-nth.ts";
@@ -289,12 +290,28 @@ function newListProblem(model: WorkbookModel, sheet: SheetModel, r: RuleMove): s
   return listProblem(model, r.list);
 }
 
-/** The op's conditional formats and drop-down lists moved or removed, each named by its areas as the file holds them. */
+/**
+ * The op's conditional formats and drop-down lists moved or removed, each named by its areas as the file holds them, its
+ * filter buttons and its merges.
+ */
 function rulesMoved(ctx: PlanContext, op: FormatCells): RuleGrowth[] | RefusalReason {
   const out: RuleGrowth[] = [];
   for (const [k, r] of (op.rules ?? []).entries()) {
     const sheet = writableSheet(ctx.model, r.sheet);
     if ("code" in sheet) return sheet;
+    if (r.kind === "merge") {
+      const merge = plannedMerge(ctx, sheet, r, k, [...(ctx.rulesBefore?.() ?? []), ...out]);
+      if ("code" in merge) return merge;
+      out.push(merge);
+      continue;
+    }
+    if (r.kind === "filter") {
+      const why = filterRefusal(ctx.doc, sheet, r, k);
+      if (why !== null) return why;
+      const from = sheet.autoFilter === null ? [] : [{ ...sheet.autoFilter, sheet: sheet.key }];
+      out.push({ sheet: r.sheet, kind: "filter", from, to: r.to, ...(r.to.length === 0 ? { shows: filteredOut(ctx.doc, sheet) } : {}) });
+      continue;
+    }
     const gone = r.list === undefined ? null : listSheetGone(ctx.model, r.list);
     if (gone !== null) return gone;
     const planned = plannedRule(ctx, sheet, r);
@@ -312,12 +329,6 @@ function rulesMoved(ctx: PlanContext, op: FormatCells): RuleGrowth[] | RefusalRe
         : newListProblem(ctx.model, sheet, r);
       if (why !== null) return invalid(`rules[${k}]`, why, NEW_LIST);
       out.push(planned);
-      continue;
-    }
-    if (r.kind === "filter") {
-      const why = filterRefusal(ctx.doc, sheet, r, k);
-      if (why !== null) return why;
-      out.push(r.to.length === 0 ? { ...planned, shows: filteredOut(ctx.doc, sheet) } : planned);
       continue;
     }
     const held = r.kind === "conditional" ? sheet.conditional : sheet.validations;

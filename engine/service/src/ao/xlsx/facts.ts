@@ -230,7 +230,7 @@ const WAYS: readonly (readonly [RegExp, string])[] = [
   ],
   [
     /^filter buttons /u,
-    "the filter's line takes a new range alone, as `# filter buttons on A1:F80`, and the line taken out takes the buttons off",
+    "the filter's line takes a range alone, as `# filter buttons on A1:F80`, and the line taken out takes the buttons off",
   ],
   [/^charts: /u, "a chart is changed on its line in charts.md"],
   [
@@ -240,12 +240,8 @@ const WAYS: readonly (readonly [RegExp, string])[] = [
   [/^protected: /u, "the sheet is protected, and ao writes nothing on it"],
   [/^frozen\b/iu, "a sheet is frozen on its line in book.md, as `1. Sales · frozen at A2`"],
   [/^kept as it is: /u, "ao keeps that part as it is and writes nothing on it"],
-  // Last, so a fact above whose words hold "merge" keeps its own way: any other line that names a merge or a split,
-  // as `# merged A19:G19` or `# merge A1:C1` that a model writes as often as the fact's own form.
-  [
-    /\b(?:un)?merg|\bsplit/iu,
-    "no line merges or splits cells: write a block's text in its first cell",
-  ],
+  // Last, so a fact above whose words hold "merge" keeps its own way.
+  [/\b(?:un)?merg|\bsplit/iu, "cells are merged by `merge A1:D1` and parted by `unmerge A1:D1`, each on a line of its own"],
 ];
 
 /**

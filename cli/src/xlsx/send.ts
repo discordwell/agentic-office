@@ -89,7 +89,14 @@ const chartRank = (i: Item): number => {
  * A sheet's moved, grown, removed and new rules as format ops in one batch at the folder's draft, each made by the
  * sheet's key once the sheets the save adds are made: a new sheet's list goes on it too.
  */
-export function ruleCalls(sheet: string, edits: readonly SheetEdit[]): Call[] {
+export const ruleCalls = (sheet: string, edits: readonly SheetEdit[]): Call[] => ruleCall(sheet, edits.filter((e) => !isMerge(e)));
+
+/** Its merges by themselves, after the cells the save writes: a merge is held against what those hold then. */
+export const mergeCalls = (sheet: string, edits: readonly SheetEdit[]): Call[] => ruleCall(sheet, edits.filter(isMerge));
+
+const isMerge = (e: SheetEdit): boolean => e.kind === "rule" && e.rule.kind === "merge";
+
+function ruleCall(sheet: string, edits: readonly SheetEdit[]): Call[] {
   const items = edits.flatMap((e): Item[] => {
     if (e.kind !== "rule") return [];
     const keyed = (key: SheetKey): SheetOp => {
@@ -212,6 +219,7 @@ export function callsOf(model: WorkbookModel, edits: readonly SheetEdit[]): Call
       CELLS,
     ),
     ...chunks("sheet.fill", sheet, of(sheet, "fill").flatMap(fillItems(model)), CELLS),
+    ...mergeCalls(sheet, of(sheet, "rule").filter((e) => !goesLate(e))),
     ...formatCalls(
       model,
       sheet,

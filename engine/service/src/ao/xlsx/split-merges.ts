@@ -98,6 +98,7 @@ export function splitMerges(c: Ctx): void {
   const writes = c.edits.filter(isWrite);
   const split = new Set<SheetEdit>();
   const out = new Set<SheetEdit>();
+  const parted = c.edits.flatMap((e) => (e.kind === "rule" && e.rule.kind === "merge" ? e.rule.from : []));
   for (const m of c.base.merges) {
     const first = cellKey(m.top, m.left);
     const met = writes.flatMap((e) => {
@@ -108,7 +109,7 @@ export function splitMerges(c: Ctx): void {
     const past = inner.filter((e) => !overWhole(c, m, e));
     for (const e of inner) if (e.kind === "set" && overWhole(c, m, e)) out.add(e);
     const firsts = met.filter(({ cells }) => cells.includes(first)).map(({ e }) => e);
-    if (undoes(c, m, past, firsts)) {
+    if (parted.some((a) => formatA1(a, null) === formatA1(m, null)) || undoes(c, m, past, firsts)) {
       for (const e of past) split.add(e);
       continue;
     }

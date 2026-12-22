@@ -27,7 +27,7 @@ import { columnLetters, formatA1, parseA1, type Area, type FileId, type SheetKey
 import { afterRenames } from "./after-renames.ts";
 import { cellsApart, together } from "./apart.ts";
 import type { SheetTurn } from "./engine.ts";
-import { ALWAYS, ruleCalls, type Sent } from "./send.ts";
+import { ALWAYS, mergeCalls, ruleCalls, type Sent } from "./send.ts";
 import { sendWhole } from "./whole.ts";
 import { withKey } from "./within.ts";
 
@@ -248,7 +248,7 @@ async function lateOnes(
     });
     const inserts = moves.filter((x) => x.sheet === sheet && x.kind === "insert");
     const looks = xs.filter((x) => x.kind === "look");
-    if (key !== undefined) calls.push(...ruleCalls(sheet, rules).map((c) => withKey(c, key)));
+    if (key !== undefined) calls.push(...[...ruleCalls(sheet, rules), ...mergeCalls(sheet, rules)].map((c) => withKey(c, key)));
     calls.push(...formatCalls(model, sheet, [...inserts, ...looks], true));
   }
   return { calls, refused, same };

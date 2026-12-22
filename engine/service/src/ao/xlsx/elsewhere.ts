@@ -5,6 +5,8 @@
 import { parseA1 } from "@agentic-office/types";
 import { bookWords } from "./book-lines.ts";
 import { propOf } from "./look-props.ts";
+import { FILTER_WORD, isFilterAsk } from "./filter-line.ts";
+import { isMergeAsk, mergeWord } from "./merge-line.ts";
 import { plainlyTyped } from "./look-words.ts";
 import { ruleOfWords } from "./rule-words.ts";
 import { SHOWN_ONLY } from "./shown.ts";
@@ -28,13 +30,15 @@ const WIDTH =
 const PLAINLY =
   /^(?:(?:fill|color) [0-9A-F]{6}|align (?:left|center|right)|vertical (?:top|center|middle)|like (?:\S+!)?[A-Z]{1,3}\d+|number \S*[#0@%]\S*|(?:top|bottom) border.*|border (?:thin|medium|thick|double).*)$/iu;
 /** Words of a look that no save of a range writes as text: they are refused in format.md where it takes none. */
-const NEAR = /^(?:merged?|unmerged?|hidden|filter(?: buttons)?|autofilter|(?:height|width) \S+|shrink to fit|(?:super|sub)script|double underlined?|align(?:ed)? justif(?:y|ied)|merge across)$/iu;
+const NEAR = /^(?:hidden|(?:height|width) \S+|shrink to fit|(?:super|sub)script|double underlined?|align(?:ed)? justif(?:y|ied)|merge across)$/iu;
 
 const partsOf = (words: string): string[] => words.split(" · ").map((w) => w.trim());
 const isLook = (word: string): boolean =>
   noneOf(word) !== null ||
   SHOWN_ONLY.test(word) ||
   NEAR.test(word) ||
+  mergeWord(word) !== null ||
+  FILTER_WORD.test(word) ||
   plainlyTyped(word).every((w) => SHOWN_ONLY.test(w) || propOf(w, true, {}) === null);
 
 /** `A:C 12`, a word of a widths line, from the ways one is typed; null for other words. */
@@ -107,6 +111,7 @@ export function fromFormatFile(line: string): Elsewhere | null {
   if (CHART.test(t)) return { place: "charts.md", text: t };
   if (/^\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?: =\S/iu.test(t)) return { place: "sheet", text: t };
   if (/^(?:widths|heights): /u.test(t)) return null;
+  if (isMergeAsk(t) || isFilterAsk(t)) return { place: "sheet", text: t };
   const widths = widthsTyped(t) ?? (HEIGHTS.test(t) ? `heights: ${t.replace(HEIGHTS, "")}` : null);
   if (widths !== null) return inFormat(widths);
   const book = ADDRESS.test(t) ? null : bookWords(t);

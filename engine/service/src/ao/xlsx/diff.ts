@@ -27,6 +27,7 @@ import { laterLines } from "./later-lines.ts";
 import { listsBeside, type Unwritten } from "./lists-beside.ts";
 import { namedTwice } from "./named-twice.ts";
 import { onHiddenGone, onHiddenLine } from "./hidden-lines.ts";
+import { onMergeLine, onMergesGone } from "./merge-line.ts";
 import { linksParted } from "./links.ts";
 import { keyed, laidOut, lineKey, namesAdded, newKey, onNewLine, stayNote } from "./new-lines.ts";
 import { headRead, headsOf } from "./own-lines.ts";
@@ -207,18 +208,17 @@ function onLine(c: Ctx, p: Parsed, text: string, heads: ReadonlySet<string>): vo
   else if (p.kind === "structure") onStructure(c, p, text);
   else if (p.kind === "sort")
     c.sorts.push({ sheet: c.sheet, ask: p.ask, from: { file: c.path, lines: [p.line], before: "", after: text.trim() } });
-  else if ((p.kind === "unknown" || p.kind === "fact") && onHiddenLine(c, p)) return;
+  else if ((p.kind === "unknown" || p.kind === "fact") && (onHiddenLine(c, p) || onMergeLine(c, p) || onFilterLine(c, p))) return;
   else if (p.kind === "unknown") problem(c, p, p.text, p.why);
-  else if (p.kind === "fact" && !ownFact(p.text, heads))
-    if (!onFilterLine(c, p)) {
-      const why = factRefusal(p.text);
-      // The writer's own words ask for nothing: the save says what becomes of them and writes the rest.
-      if (why === null)
-        c.notes.push(
-          `${c.path} line ${p.line}, ${p.text}: kept by no save, as the folder is laid out again from the workbook; words to keep go in a cell, or in a note on one`,
-        );
-      else problem(c, p, p.text, why);
-    }
+  else if (p.kind === "fact" && !ownFact(p.text, heads)) {
+    const why = factRefusal(p.text);
+    // The writer's own words ask for nothing: the save says what becomes of them and writes the rest.
+    if (why === null)
+      c.notes.push(
+        `${c.path} line ${p.line}, ${p.text}: kept by no save, as the folder is laid out again from the workbook; words to keep go in a cell, or in a note on one`,
+      );
+    else problem(c, p, p.text, why);
+  }
 }
 
 /** The lines of a list no save writes, as the receipt names them: the first, with the others of the same reason. */
@@ -334,6 +334,7 @@ export function sheetEdits(
   removed(c);
   onFilterGone(c, lines);
   onHiddenGone(c, lines);
+  onMergesGone(c, lines);
   wordsTaken(c, writtenWhole(c));
   inDeletedLines(c);
   splitMerges(c);

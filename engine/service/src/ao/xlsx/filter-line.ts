@@ -1,11 +1,17 @@
-// A sheet's `# filter buttons on A1:F80` line: the one fact line a save writes. A new range moves the sheet's filter
-// buttons there, as a rule's line in format.md moves its rule, and the line taken out takes them off; a save makes no
-// filter where the sheet has none.
-import { parseA1 } from "@agentic-office/types";
+// A sheet's `# filter buttons on A1:F80` line. A new range moves the sheet's filter buttons there, as a rule's line in
+// format.md moves its rule, one typed where the sheet has none puts them on, and the line taken out takes them off.
+import { formatA1, parseA1, type Area } from "@agentic-office/types";
 import { problem, type Ctx } from "./diff-ctx.ts";
+import type { From, SheetEdit } from "./edits.ts";
 import type { Parsed } from "./parse.ts";
 
 const FILTER_LINE = /^# filter buttons on (\S+)$/u;
+/** The line as it is typed another way: `filter A1:F80`, `add filter to A1:F80`. */
+const ASK = /^#?\s*(?:(?:add|put|turn on|set) )?(?:an? )?(?:auto ?)?filters?(?: buttons?)?(?: (?:on|to|over|in|for))?:? (\$?[A-Z]{1,3}\$?\d\S*)$/iu;
+/** The word a look's line has for one. */
+export const FILTER_WORD: RegExp = /^(?:auto ?)?filter(?:s|ed| buttons)?$/iu;
+/** Whether a line asks for filter buttons, in whichever file it is typed. */
+export const isFilterAsk = (line: string): boolean => ASK.test(line.trim());
 
 /** The filter's line of the layout; null for a sheet with no filter buttons. */
 function baseLine(c: Ctx): { readonly text: string; readonly line: number; readonly on: string } | null {
@@ -45,34 +51,26 @@ export function onFilterGone(c: Ctx, lines: readonly string[]): void {
   });
 }
 
-/** A fact line read as the filter's line: its move as an edit, or a problem; false for any other line. */
-export function onFilterLine(c: Ctx, p: Extract<Parsed, { readonly kind: "fact" }>): boolean {
-  const m = FILTER_LINE.exec(p.text.trim());
+/** The filter's buttons asked on a range, where the sheet has them already moved there. */
+export const filterEdit = (sheet: string, on: Area, from: From): SheetEdit => ({
+  kind: "rule",
+  sheet,
+  rule: { kind: "filter", from: [], to: [on] },
+  from,
+});
+
+/** A line read as the filter's: its buttons as an edit, or a problem; false for any other line. */
+export function onFilterLine(c: Ctx, p: Extract<Parsed, { readonly kind: "fact" | "unknown" }>): boolean {
+  const m = ASK.exec(p.text.trim());
   if (m === null) return false;
   const base = baseLine(c);
   const was = base === null ? null : parseA1(base.on);
-  if (base === null || was === null || !was.ok) {
-    problem(
-      c,
-      p,
-      p.text,
-      "the sheet has no filter buttons, and a save makes none: `table` on a look line of format.md makes the range an Excel table, with its own",
-    );
-    return true;
-  }
   const to = parseA1((m[1] ?? "").replaceAll("$", "").toUpperCase());
   if (!to.ok || to.sheet !== null) {
-    problem(c, p, p.text, `write the range the buttons cover, its header row first, as ${base.on}`);
+    problem(c, p, p.text, `write the range the buttons cover, its header row first, as ${base?.on ?? "`# filter buttons on A1:F80`"}`);
     return true;
   }
-  const [a, b] = [was.range, to.range];
-  if (a.top === b.top && a.left === b.left && a.bottom === b.bottom && a.right === b.right)
-    return true;
-  c.edits.push({
-    kind: "rule",
-    sheet: c.sheet,
-    rule: { kind: "filter", from: [a], to: [b] },
-    from: { file: c.path, lines: [p.line], before: base.text, after: p.text.trim() },
-  });
+  if (was?.ok === true && formatA1(was.range, null) === formatA1(to.range, null)) return true;
+  c.edits.push(filterEdit(c.sheet, to.range, { file: c.path, lines: [p.line], before: base?.text ?? "", after: p.text.trim() }));
   return true;
 }

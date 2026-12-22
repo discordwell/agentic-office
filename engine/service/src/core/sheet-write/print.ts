@@ -21,7 +21,7 @@ import { pageSplices, setAttr } from "./page-settings.ts";
 import { cellPrefix } from "./rows.ts";
 
 /** CT_Workbook's children after <definedNames>. */
-const AFTER_NAMES = [
+export const AFTER_NAMES: readonly string[] = [
   "calcPr",
   "oleSize",
   "customWorkbookViews",

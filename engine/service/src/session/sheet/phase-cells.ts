@@ -214,6 +214,10 @@ export function cellPhase(
       ? {
           xfBefore: (c: CellAt) => at.writes[at.owner.get(keyOf(c))?.k ?? -1]?.xf,
           writtenBefore: (s: SheetKey) => at.writes.flatMap((w) => (w.at.sheet === s ? [w.at] : [])),
+          holdsBefore: (c: CellAt) => {
+            const content = at.writes[at.owner.get(keyOf(c))?.k ?? -1]?.content;
+            return content === undefined ? undefined : content.kind !== "empty";
+          },
         }
       : {}),
     linesBefore: () => [...lines.values()],

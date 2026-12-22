@@ -1,11 +1,14 @@
 // format.md's look lines as a save reads them: one read a range, a second line for a range read into the first, each
-// word made the folder's own (look-words.ts), and the words that are of whole rows or columns, a height or a hiding, set
-// apart (line-words.ts).
+// word made the folder's own (look-words.ts), and the words that are of whole rows or columns, a height or a hiding, or of
+// merged cells and filter buttons, set apart (line-words.ts, merge-line.ts, filter-line.ts).
+import { parseA1 } from "@agentic-office/types";
 import type { Collected, Problem } from "./edits.ts";
+import { FILTER_WORD, filterEdit } from "./filter-line.ts";
 import { lineName, spanOf } from "./line-spans.ts";
 import { isLineWord, lineWordEdit } from "./line-words.ts";
 import { wordsTyped } from "./look-words.ts";
 import type { ManyLine } from "./many-rules.ts";
+import { mergeWord, mergeWordEdits } from "./merge-line.ts";
 import { isMany } from "./rule-groups.ts";
 import { readRule, type RuleLine } from "./rules.ts";
 import { kindOf } from "./shown.ts";
@@ -44,14 +47,24 @@ const lineNamed = (t: string): string =>
     return s === null ? all : `${lineName(axis, s.first)}:${lineName(axis, s.last)}: `;
   });
 
-/** What the file's words of whole lines ask, a height or a hiding on a range's line, into `edits`; the words left. */
-function lineWords(at: { readonly sheet: string; readonly line: number }, range: string, typed: readonly string[], out: Pick<Collected, "edits" | "problems">): string[] {
-  for (const w of typed.filter(isLineWord)) {
-    const e = lineWordEdit(at.sheet, range, w, { file: PATH, lines: [at.line], before: "" });
+/** What the file's words that are no look of a cell ask, a height, a hiding, a merge or filter buttons, into `edits`; the words left. */
+function otherWords(at: { readonly sheet: string; readonly line: number }, range: string, typed: readonly string[], out: Pick<Collected, "edits" | "problems">): string[] {
+  const from = { file: PATH, lines: [at.line], before: "" };
+  const p = parseA1(range);
+  return typed.flatMap((w) => {
+    const merge = mergeWord(w);
+    if (merge !== null && p.ok) out.edits.push(...mergeWordEdits(at.sheet, p.range, merge.on, from));
+    if (merge !== null) return merge.centred ? ["align center"] : [];
+    if (FILTER_WORD.test(w) && p.ok) {
+      out.edits.push(filterEdit(at.sheet, p.range, { ...from, after: `filter buttons on ${range}` }));
+      return [];
+    }
+    if (!isLineWord(w)) return [w];
+    const e = lineWordEdit(at.sheet, range, w, from);
     if (typeof e === "string") out.problems.push({ file: PATH, line: at.line, text: `${range}: ${w}`, why: e, words: [w] });
     else out.edits.push(e);
-  }
-  return typed.filter((w) => !isLineWord(w));
+    return [];
+  });
 }
 
 /** The file's look lines, one read a range: a second line for a range is read into the first. */
@@ -92,7 +105,7 @@ export function linesOf(text: string, into: Pick<Collected, "edits" | "problems"
     const ofLines = m[1] === "widths" || m[1] === "heights";
     const range = ofLines ? (m[1] ?? "") : (m[1] ?? "").toUpperCase();
     const said = (m[2] ?? "").split(" · ").map((w) => w.trim()).filter((w) => w !== "");
-    const typed = ofLines ? said : lineWords({ sheet, line: k + 1 }, range, said, into).flatMap(wordsTyped);
+    const typed = ofLines ? said : otherWords({ sheet, line: k + 1 }, range, said, into).flatMap(wordsTyped);
     if (typed.length === 0 && said.length > 0) continue;
     const words = typed.filter((w) => noneOf(w) === null);
     const none = typed.filter((w) => noneOf(w) !== null);
