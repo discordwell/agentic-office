@@ -20,7 +20,7 @@ import { isFew, saveNotes } from "../page-notes.ts";
 import { spillNote } from "../page-news.ts";
 import { pushedFeet } from "../typed-foot.ts";
 import { emptyColumn } from "./word-columns.ts";
-import { cutNumbers, cutSaid, cutSigns } from "./word-cut-numbers.ts";
+import { cutLabels, cutNumbers, cutSaid, cutSigns } from "./word-cut-numbers.ts";
 import { listedAstray, listedSaid } from "./word-listed.ts";
 import { emptyPages, pageSaid, pagesSaid, sameNote } from "./word-said.ts";
 
@@ -81,7 +81,7 @@ export async function wordPages(old: Uint8Array | null, bytes: Uint8Array, env: 
     };
     const astray = paged(bytes, laid);
     const pushed = feet.map((f) => pageSaid({ key: `foot ${f.page}`, page: f.page, at: `page ${f.page}`, seen: `it ${f.seen}`, fix: f.fix }, laid));
-    const cut = cutNumbers(laid).length + cutSigns(laid).length > 0;
+    const cut = [...cutNumbers(laid), ...cutSigns(laid), ...cutLabels(laid)].length > 0;
     if (notes.length === 0 && !cut && astray.every((l) => l.length === 0) && (spill === null || old === null)) return pushed;
     const was = old === null ? "none" : await drawnIn(join(dir, "was"), old, env, limit);
     if (was === null || was === "refused") return null;

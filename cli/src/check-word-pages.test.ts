@@ -124,6 +124,17 @@ describe("ao check on a Word file's pages", () => {
     expect(await pounds).toEqual([expect.stringContaining('a number is cut in two at the end of a line: "13 720" after "13" on page 1.')]);
   });
 
+  it("names a label parted from its line to write on where another stands before it, and no blank of a sentence", async () => {
+    const [line, blank] = ["For the mill: ________ For the yard: ________", "Signed on the ____ day of ____ by the mill."];
+    const file = (text: string): string => lettings(para(text) + para(blank));
+    const drawn = (...lines: readonly string[]): Pages => [[...lines, "Signed on the ____ day of", "____ by the mill."]];
+    const parted = drawn("For the mill: ________ For the yard:", "________");
+    expect(await findings(file(line), file(`${line} `), parted, drawn(line))).toEqual([
+      '- the text, as LibreOffice ends the lines: a label ends a line and its line to write on stands on the next: "For the yard:" on page 1. Make the lines to write on shorter, or give each label a line of its own.',
+    ]);
+    expect(await findings(file(line), file(`${line} `), parted, parted)).toEqual([]);
+  });
+
   it("names a § that a line's end parts from its number, and none of a file that writes them so", async () => {
     const terms = "The keeper pays what § 4.3 and § 5 ask of the grower in a dry year.";
     const drawn: Pages = [["The keeper pays what § 4.3 and §", "5 ask of the grower in a dry year."]];

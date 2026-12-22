@@ -1,6 +1,7 @@
 // A number whose groups stand apart by plain spaces, "1 410 000", cut in two where a drawn line of a Word file ends, so
 // that a reader meets "1 410" and "000" apart. Only one a drawn page shows so is named, and one no unit tells from two
-// numbers side by side is none. The sign § at a line's end, its number on the next, is found beside it.
+// numbers side by side is none. The sign § at a line's end, its number on the next, is found beside it, and a label
+// that ends a line after a line to write on, its own on the next: "For the mill: ______ For the yard:".
 import { listed, type Finding } from "@agentic-office/service/ao/check";
 import type { Laid } from "../page-note.ts";
 
@@ -81,6 +82,21 @@ export function cutSigns(laid: Laid): CutNumber[] {
   );
 }
 
+const RULE = "_{4,}";
+const LABEL = new RegExp(`${RULE}\\s*(\\p{L}[^_]*:)$`, "u");
+
+/** The labels that end a line, as another with its line to write on stands before them, and have theirs on the next. */
+export function cutLabels({ pages, lines, placing }: Laid): CutNumber[] {
+  return pages.flatMap((p, i) =>
+    p.lines.flatMap((l, k): CutNumber[] => {
+      const at = placing.of[i]?.[k] ?? -1;
+      const label = LABEL.exec(l.trim())?.[1]?.replace(/\s+/gu, " ");
+      const parted = label !== undefined && at >= 0 && lines[at]?.row === undefined && new RegExp(`^\\s*${RULE}`, "u").test(p.lines[k + 1] ?? "");
+      return parted ? [{ number: label, left: label, page: p.page }] : [];
+    }),
+  );
+}
+
 const AT = "the text, as LibreOffice ends the lines";
 const first = (all: readonly string[]): string => listed([...all.slice(0, NAMED), ...(all.length > NAMED ? [`${all.length - NAMED} more`] : [])]);
 
@@ -104,5 +120,14 @@ export function cutSaid(now: Laid, was: Laid | null): Finding[] {
     fix: "Put a no-break space (U+00A0) behind each §, so that its number stays beside it",
     rank: 3,
   };
-  return [...(all.length > 0 ? [numbers] : []), ...(signs.length > 0 ? [signed] : [])];
+  const parted = new Set(was === null ? [] : cutLabels(was).map((c) => c.number));
+  const labels = cutLabels(now).filter((c) => !parted.has(c.number));
+  const ruled: Finding = {
+    key: `cut labels ${labels.map((c) => c.number).join("|")}`,
+    at: AT,
+    seen: `${labels.length === 1 ? "a label ends a line and its line to write on stands" : "labels end a line and their lines to write on stand"} on the next: ${first(labels.map((c) => `"${c.number}" on page ${c.page}`))}`,
+    fix: "Make the lines to write on shorter, or give each label a line of its own",
+    rank: 2,
+  };
+  return [...(all.length > 0 ? [numbers] : []), ...(signs.length > 0 ? [signed] : []), ...(labels.length > 0 ? [ruled] : [])];
 }
