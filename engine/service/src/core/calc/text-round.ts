@@ -83,7 +83,7 @@ function spansOf(t: Tokens): Span[] {
     const last = t.list[value[1] - 1];
     const close = t.list[call.close];
     const plain = text.replaceAll('""', '"');
-    if (!(workedOut(plain) || dateCode(plain) || plain === "@")) continue;
+    if (!(workedOut(plain) || dateCode(plain) || /^(?:@|general)$/iu.test(plain))) continue;
     if (first === undefined || last === undefined || close === undefined) continue;
     const arg = t.text.slice(first.start, last.end);
     out.push({ from: func.start, to: close.end, arg, code: text });

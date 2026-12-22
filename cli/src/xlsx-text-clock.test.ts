@@ -60,6 +60,8 @@ const CASES: readonly (readonly [input: string, code: string, shown: string])[] 
   ["FALSE", "d mmm yyyy", "FALSE"],
   ["FALSE", "0.00", "FALSE"],
   ["TRUE", "@", "TRUE"],
+  ["TRUE", "General", "TRUE"],
+  ["12.5", "General", "12.5"],
   ["12.5", "@", "12.5"],
   ["=1/3", "@", "0.333333333333333"],
 ];
