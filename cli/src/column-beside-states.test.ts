@@ -51,6 +51,24 @@ async function berthed(file: string, flags: readonly string[], edit = (l: string
   await runAo(["save", file, ...flags], {});
   return (await reopenedLines(file)).filter((l) => l.startsWith("{") && BERTHS[nameOf(l)] !== undefined);
 }
+/** The body with each row's new cell after its second and the row of `gone` taken out, saved. */
+async function berthedLess(file: string, gone: string, flags: readonly string[]): Promise<void> {
+  await runAo(["open", file], {});
+  editBody(file, (lines) =>
+    lines.flatMap((l) => {
+      const berth = BERTHS[nameOf(l)];
+      if (berth === undefined) return [l];
+      return nameOf(l) === gone ? [] : [l.split(" | ").toSpliced(3, 0, berth).join(" | ")];
+    }),
+  );
+  await runAo(["save", file, ...flags], {});
+}
+/** Every pending change of the file decided by its own line, and that saved. */
+async function decided(file: string, choice: "accept" | "reject"): Promise<void> {
+  await runAo(["open", file], {});
+  editBody(file, (lines) => lines.map((l) => l.replace(/^(\s*↳ (?:your )?)pending /u, `$1${choice} `)));
+  await runAo(["save", file], {});
+}
 const cellsAt = (rows: readonly string[], k: number): string[] => rows.map((r) => r.split(" | ")[k + 1] ?? "");
 
 describe.each(SAVES)("a column put in a Word table beside its coloured names, $how", ({ flags }) => {
@@ -83,19 +101,19 @@ describe("a column put in a Word table", () => {
 
   it.each(SAVES)("as a row goes, saved $how, gives each row that stays its own look", async ({ flags }) => {
     const file = boats();
-    await runAo(["open", file], {});
-    editBody(file, (lines) =>
-      lines.flatMap((l) => {
-        const berth = BERTHS[nameOf(l)];
-        if (berth === undefined) return [l];
-        return nameOf(l) === "Plover" ? [] : [l.split(" | ").toSpliced(3, 0, berth).join(" | ")];
-      }),
-    );
-    await runAo(["save", file, ...flags], {});
-    await runAo(["accept", file], {});
+    await berthedLess(file, "Plover", flags);
+    await decided(file, "accept");
     const rows = (await reopenedLines(file)).filter((l) => /^\{\w+\} \| (?:Tern|Plover|Dunlin|Knot) /u.test(l));
-    expect(cellsAt(rows, 0).map((c) => c.split("| ").at(-1))).toEqual(["Tern", "Dunlin", "Knot"]);
+    expect(cellsAt(rows, 0)).toEqual(["Tern", "Dunlin", "Knot"].map((n) => expect.stringMatching(new RegExp(`${n}$`, "u"))));
     expect(cellsAt(rows, 2)).toEqual(["West", "[shaded D5A6BD] Pontoon", "North"]);
+  });
+
+  it("as a row goes, tracked and rejected, leaves the table as it was", async () => {
+    const file = boats();
+    const was = (await reopenedLines(file)).filter((l) => l.startsWith("{")).map((l) => l.replace(/^\{\w+\} /u, ""));
+    await berthedLess(file, "Plover", ["--track"]);
+    await decided(file, "reject");
+    expect((await reopenedLines(file)).filter((l) => l.startsWith("{")).map((l) => l.replace(/^\{\w+\} /u, ""))).toEqual(was);
   });
 
   it.each(SAVES)("beside a new row, saved $how, gives the row's cells the same looks", async ({ flags }) => {
