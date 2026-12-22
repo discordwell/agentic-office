@@ -76,6 +76,7 @@ describe("a style's line in a Word file with Chinese words", () => {
     ["font SimHei 12 pt bold", "SimHei 12 bold"],
     ["font SimHei", "SimHei 11"],
     ["font SimHei, 12 pt", "SimHei 12"],
+    ["SimHei · 11", "SimHei 11"],
   ])("takes a font as a line of the text names one, %s", async (typed, shown) => {
     const file = fileWith(SONG);
     await runAo(["open", file], {});

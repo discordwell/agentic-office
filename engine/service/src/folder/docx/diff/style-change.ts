@@ -3,7 +3,7 @@
 import { langForm, SCRIPTS, unreadLangWord, type Script } from "@agentic-office/contracts/marks";
 import { LANGUAGE_TAGS, type AnchorId, type SetParagraph } from "@agentic-office/types";
 import { languageSlot, type LanguageSlot } from "../../../core/styles/slots.ts";
-import { marksIn } from "./style-face.ts";
+import { faceOf, marksIn } from "./style-face.ts";
 import { LIST_ITEM, type Row } from "./styles.ts";
 
 type Op = { -readonly [K in keyof SetParagraph]: SetParagraph[K] };
@@ -59,13 +59,28 @@ function unsized(r: Row): Row {
   };
 }
 
+/** A word that may be a typeface's name: capital or of a script with no capitals, with no figure and no mark in it. */
+const NAME = /^(?!(?:Bold|Italic|Underlined)\b)[\p{Lu}\p{Lo}][^\p{N}"⟨⟩]*$/u;
+
+/** `typed` with a typeface named alone, "SimHei · 11", read as one where the line `shown` named one for each script. */
+function namedAlone(shown: Row, typed: Row): Row {
+  const had = shown.rest.split(" · ");
+  const words = typed.rest.split(" · ");
+  const [name = "", size = "", ...more] = words.filter((w) => !had.includes(w));
+  const sized = faceOf(size);
+  const all = Object.keys(shown.fonts).length > 0 && Object.keys(typed.fonts).length === 0 && typed.face === null;
+  if (!all || sized === null || sized.font !== null || more.length > 0 || !NAME.test(name)) return typed;
+  return { ...typed, face: { ...sized, font: name }, rest: words.filter((w) => w !== name && w !== size).join(" · ") };
+}
+
 /**
  * The two rows of a style as rowOutcome compares them. A file that gives a style no size, as other programs write it,
  * shows its font and marks alone, "Arial bold", or no face: a face typed there is read against that one, and "Georgia"
  * typed for "Arial" is the new font.
  */
 export function againstUnsized(shown: Row, typed: Row): readonly [Row, Row] {
-  if (shown.face !== null || (typed.face === null && typed.rest === shown.rest)) return [shown, typed];
+  if (shown.face !== null) return [shown, namedAlone(shown, typed)];
+  if (typed.face === null && typed.rest === shown.rest) return [shown, typed];
   const was = unsized(shown);
   if (typed.face !== null) return [was, typed];
   const now = unsized(typed);
