@@ -1,6 +1,6 @@
 // A printed note stays readable and whole. It is never set under 8 pt, even on a page an earlier ao printed smaller
-// notes on: a note whose text has no room on its line at that size is refused, and the refusal offers the note on
-// screen with its whole text first, and fewer words only where they keep every date, amount and name. A page's printed
+// notes on: a note whose text has no room on its line at that size is refused, and the refusal offers the ways that
+// keep its whole text before fewer words, those only where they keep every date, amount and name. A page's printed
 // notes take its wider margin, below an earlier note there while they still start beside a line of their paragraph,
 // and the other margin only where a note has no place in the wider one.
 import { afterEach, describe, expect, it } from "vitest";
@@ -40,7 +40,7 @@ describe("a printed note that has room on its line only under 8 pt", () => {
   // is about 35 pt across: "Wavewatch" fits it at 6.5 pt (33.6 pt wide) and not at 8 pt (41.3 pt).
   const lines = page(20, "W".repeat(57), new Map([[400, `Quillon${"W".repeat(53)}`]]));
 
-  it("is refused, never printed smaller, and the refusal offers it on screen with its whole text first", async () => {
+  it("is refused, never printed smaller, and the refusal offers it on screen with its whole text before fewer words", async () => {
     const { file, said } = await saved(letterPage(lines), [
       'printed on page 1 "Quillon": Wavewatch',
     ]);
@@ -48,7 +48,7 @@ describe("a printed note that has room on its line only under 8 pt", () => {
     expect(stickyCount(file)).toBe(0);
     expect(said).toMatch(/has no room level with what it marks for a printed note, even at 8 pt/u);
     expect(said).toMatch(
-      /write the note without printed, as an icon whose whole text opens on screen; or, only where fewer words keep every date, amount and name it gives/u,
+      /the note without printed, as an icon whose whole text opens on screen; .*only where fewer words keep every date, amount and name it gives/u,
     );
   });
 });
