@@ -141,9 +141,9 @@ describe.each([
   });
 
   it("holds none and is named where ao does not work it out", async () => {
-    const product: Worked = (l) => lengths(l, wet).reduce((a, b) => a * b, 1);
+    const longest: Worked = (l) => Math.max(...lengths(l, wet));
     const last: Worked = (l) => l.findLast(wet)?.length ?? 0;
-    const file = book([['PRODUCT(IF(B2:B9="wet",D2:D9))', product], ['LOOKUP(2,1/(B2:B9="wet"),D2:D9)', last]], dynamic);
+    const file = book([['MAXA(IF(B2:B9="wet",D2:D9))', longest], ['LOOKUP(2,1/(B2:B9="wet"),D2:D9)', last]], dynamic);
     const receipt = await changed(file);
     expect(stored(file, "G2", "G3")).toEqual(["none", "none"]);
     expect(receipt).toMatch(/2 formula cells hold no stored value now: Logs!G2:G3 \(/u);
