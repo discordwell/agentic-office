@@ -114,3 +114,20 @@ export function emptyPages({ pages, lines, placing }: Laid): PageNote[] {
     return [{ key: `empty page before {${then.anchor}}`, page: p.page, at: `page ${p.page}`, seen: "it is empty", fix }];
   });
 }
+
+/** Drawn as a line to write on, or as dots that lead to nothing. */
+const RULED = /^[\s_.…-]*$/u;
+
+/** A last page with no words on it, where the lines to write on or the empty rows of the page before ran over. */
+export function ruledEnd({ pages, lines, placing }: Laid): PageNote[] {
+  const i = pages.length - 1;
+  const last = pages[i];
+  if (last === undefined || i < 1) return [];
+  const body = last.lines.filter((_, k) => placing.body[i]?.[k] === true);
+  if (!body.every((l) => RULED.test(l))) return [];
+  const from = lines.findLastIndex((l) => l.draws.words.length > 0) + 1;
+  const tail = lines.slice(from);
+  if (from === 0 || tail.length === 0 || tail.some((l) => l.breaks === true || l.pageBreak === true || l.draws.object === true)) return [];
+  const fix = "Take out as many of them as stand on it, so that the file ends on the page before";
+  return [{ key: `ruled end ${i}`, page: last.page, at: `page ${last.page}`, seen: "it holds no words, only lines to write on or empty lines that ran over from the page before", fix }];
+}

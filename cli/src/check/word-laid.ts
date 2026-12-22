@@ -24,7 +24,7 @@ import { emptyColumn } from "./word-columns.ts";
 import { cutLabels, cutNumbers, cutSaid, cutSigns } from "./word-cut-numbers.ts";
 import { cutWords, cutWordsSaid } from "./word-cut-words.ts";
 import { listedAstray, listedSaid } from "./word-listed.ts";
-import { emptyPages, pageSaid, pagesSaid, sameNote } from "./word-said.ts";
+import { emptyPages, pageSaid, pagesSaid, ruledEnd, sameNote } from "./word-said.ts";
 
 interface Drawn {
   readonly p: Paths;
@@ -50,7 +50,12 @@ async function drawnIn(dir: string, bytes: Uint8Array, env: NodeJS.ProcessEnv, l
 /** A last page of a few lines that a heading starts is a part of its own, and none that ran over. */
 const startsPart = (n: PageNote, { lines, placing }: Laid): boolean => isFew(n) && lines[placing.ends[n.page - 2]?.next ?? -1]?.heading !== undefined;
 
-const notesOf = (laid: Laid): PageNote[] => [...emptyPages(laid), ...emptyColumn(laid), ...saveNotes(laid).filter((n) => !isFull(n) && !startsPart(n, laid))];
+const notesOf = (laid: Laid): PageNote[] => {
+  const kept = saveNotes(laid).filter((n) => !isFull(n) && !startsPart(n, laid));
+  // A table named at the foot of the page before takes its empty rows along: they are not to be taken out.
+  const ruled = ruledEnd(laid).filter((r) => !kept.some((n) => n.page === r.page - 1));
+  return [...emptyPages(laid), ...ruled, ...emptyColumn(laid), ...kept];
+};
 
 /** A file LibreOffice does not open, though it opens a plain one, and opened the file as it was; null where it opens none. */
 async function notOpened(dir: string, old: Uint8Array | null, env: NodeJS.ProcessEnv, limit: Limit): Promise<Finding[] | null> {

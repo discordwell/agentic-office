@@ -63,6 +63,16 @@ describe("ao check on a Word file's pages", () => {
     ]);
   });
 
+  it("names a last page of lines to write on that ran over, and none that a page break starts", async () => {
+    const rules = (n: number): string => para("________________").repeat(n);
+    const drawn = [[said("Rent"), "________________"], ["________________"]];
+    const one = lettings(para(said("Rent")) + rules(1));
+    expect(await findings(lettings(para(said("Rent")) + rules(2)), one, drawn, [drawn[0] ?? []])).toEqual([
+      "- page 2, as LibreOffice ends the pages: it holds no words, only lines to write on or empty lines that ran over from the page before. Take out as many of them as stand on it, so that the file ends on the page before.",
+    ]);
+    expect(await findings(lettings(para(said("Rent")) + rules(1) + PAGE_BREAK + rules(1)), one, drawn, [drawn[0] ?? []])).toEqual([]);
+  });
+
   it("names lines run over onto a page more with a way that takes no words out, and no part that starts there", async () => {
     const lines = Array.from({ length: 32 }, (_, k) => `Term ${k + 1} of the orchard is kept.`);
     const text = (from: number, to: number): string => lines.slice(from, to).map((l) => para(l)).join("");
