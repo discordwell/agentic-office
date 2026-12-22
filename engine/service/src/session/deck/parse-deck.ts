@@ -8,9 +8,10 @@ import type {
   DeckPictureInput,
   DeckPlaceInput,
   PictureBox,
+  PictureCrop,
   RefusalReason,
 } from "@agentic-office/contracts";
-import type { AnchorId, Box, DeckOp, FileId, PlaceOp } from "@agentic-office/types";
+import type { AnchorId, Box, DeckOp, FileId, ImageCrop, PlaceOp } from "@agentic-office/types";
 import { bindDeckAnchors } from "../../core/anchors/deck-bind.ts";
 import { unitAt } from "../../core/deck-write/units.ts";
 import { anchorOf, imageOf, issue, lengthAt, need, Refusal, type ParseKit } from "./parse-kit.ts";
@@ -215,6 +216,15 @@ function masterOp(k: ParseKit, m: DeckMasterOp, i: number): DeckOp {
   };
 }
 
+/** A crop in thousandths of a percent; some of the image must be left both ways. */
+function cropAt(c: PictureCrop, path: string): ImageCrop {
+  const of = (v: number | undefined): number => Math.round((v ?? 0) * 1000);
+  const crop = { l: of(c.left), t: of(c.top), r: of(c.right), b: of(c.bottom) };
+  if (crop.l + crop.r >= 100_000 || crop.t + crop.b >= 100_000)
+    throw issue(path, "it leaves nothing of the image", "left and right, and top and bottom, of less than 100 together");
+  return crop;
+}
+
 export function pictureOps(k: ParseKit, input: DeckPictureInput): DeckOp[] {
   const targets = input.targets ?? [];
   const adds = input.add ?? [];
@@ -227,7 +237,7 @@ export function pictureOps(k: ParseKit, input: DeckPictureInput): DeckOp[] {
       : [
           {
             op: "replace_picture",
-            targets: targets.map((t) => {
+            targets: targets.map((t, i) => {
               const anchor = anchorOf(k, t.anchor);
               return {
                 anchor,
@@ -238,6 +248,7 @@ export function pictureOps(k: ParseKit, input: DeckPictureInput): DeckOp[] {
                 ...(t.altTitle === undefined ? {} : { altTitle: t.altTitle }),
                 ...(t.link === undefined ? {} : { link: t.link }),
                 ...(t.aspect === undefined ? {} : { aspect: t.aspect }),
+                ...(t.crop === undefined ? {} : { crop: cropAt(t.crop, `targets[${i}].crop`) }),
               };
             }),
           },
@@ -250,6 +261,7 @@ export function pictureOps(k: ParseKit, input: DeckPictureInput): DeckOp[] {
       image: imageOf(k, a.image),
       alt: a.alt,
       box: a.at === undefined ? null : boxAt(k, a.at, `add[${i}].at`),
+      ...(a.crop === undefined ? {} : { crop: a.crop === "fill" ? "fill" : cropAt(a.crop, `add[${i}].crop`) }),
     };
   });
   return [...replaced, ...added, ...masters.map((m, i) => masterOp(k, m, i))];

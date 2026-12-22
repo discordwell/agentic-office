@@ -2,6 +2,7 @@
 // a smallest and a largest, or, of words of several sizes kept together, a range one of whose sizes is the one set.
 import { isLines, widthsFact } from "@agentic-office/service/ao/deck";
 import type { Change } from "./change.ts";
+import { CROP, cropSet } from "./diff-crop.ts";
 import { linesSet } from "./diff-table-lines.ts";
 import { PARA_LOOKS, type ParaLook } from "./para-looks.ts";
 import { draws, fontOf, isFont, showsFont } from "./piece-font.ts";
@@ -46,6 +47,8 @@ export function factSet(c: Change): FactSet | undefined {
   const link = linkSet(c);
   const font = fontOf(c);
   if (font !== null) return { key: "font", is: (fact) => draws(fact, font.whose), shows: (fact) => isFont(fact) && showsFont(fact, font) };
+  const crop = cropSet(c);
+  if (crop !== null) return { key: "crop", is: (fact) => CROP.test(fact), shows: (fact) => fact === crop };
   if (link !== null) return link === "" ? undefined : exactly(`link ${link}`);
   const { set, widths, size, upTo } = c.op;
   if (c.tool === "deck.style" && typeof set === "object" && set !== null && "size" in set && set.size !== null) {

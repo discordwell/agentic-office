@@ -1,6 +1,6 @@
 // replace_picture: a picture's image and alt text. The frame keeps its place, its p:nvPicPr, its outline and
 // its effects; `fill` crops the image to the frame from the image's own size, the side that overhangs cropped
-// equally both ways, and `fit` writes a smaller extent centred in the old box with no crop, a lone picture then
+// equally both ways, `crop` cuts what it names, and `fit` writes a smaller extent centred in the old box with no crop, a lone picture then
 // centred across its content area (pieces/aside.ts). An old picture with alt text takes new alt text or "keep",
 // never silence; an op's alt "" is the wire's absent alt. The old relationship goes when no other markup of the
 // slide names it, and the old image when nothing reaches it. Alt text and a link alone are any piece's: a table's, a
@@ -8,10 +8,10 @@
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { Box, OpId, PartName, PictureOp } from "@agentic-office/types";
 import { relationshipsOf } from "../../opc/index.ts";
+import { cropWords, fillCrop } from "../../pml/crop.ts";
 import type { PieceModel } from "../../pml/index.ts";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { linkProblem, PartLinks } from "../../deck-write/links.ts";
-import { fillCrop } from "../../deck-write/picture-file.ts";
 import { relType } from "../../deck-write/parts.ts";
 import { wrongUnit } from "../../deck-write/target.ts";
 import { forward, groupsOf, ownOf, placedAt, sizedTo, type Placed } from "./frame.ts";
@@ -56,7 +56,7 @@ function pictureOf(
   w: LookWork,
   t: Target,
 ): { ok: true; u: PieceUnit } | { ok: false; reason: RefusalReason } {
-  const altOnly = t.image === null && t.aspect === undefined;
+  const altOnly = t.image === null && t.aspect === undefined && t.crop === undefined;
   const r = pieceTarget(w, t, altOnly ? "a piece" : "a picture", null, null);
   if (!r.ok) return r;
   const u = r.value;
@@ -139,7 +139,7 @@ function replaced(
   const placed: Placed = { own, groups };
   e.blip = {
     embed: relFor(w, u, img.image.part),
-    crop: t.fit === "fill" ? fillCrop(forward(placed), img.image.pixels) : null,
+    crop: t.crop ?? (t.fit === "fill" ? fillCrop(forward(placed), img.image.pixels) : null),
   };
   if (t.fit !== "fit") return { box: u.piece.box, digest: img.image.digest, centred: null };
   const { own: next, centred } = fitted(w, u, placed, img.image.pixels);
@@ -153,7 +153,7 @@ interface Redrawn {
   readonly centred: Box | null;
 }
 
-/** The picture drawn again, with a new image or at its own aspect; null when only its alt text changes. */
+/** The picture drawn again, with a new image, cropped, or at its own aspect; null when only its alt text changes. */
 function redrawn(
   w: LookWork,
   u: PieceUnit,
@@ -161,6 +161,10 @@ function redrawn(
   e: PieceEdit,
 ): Redrawn | RefusalReason | null {
   if (t.image !== null) return replaced(w, u, t, e, t.image);
+  if (t.crop !== undefined && u.piece.picture !== null) {
+    e.blip = { embed: u.piece.picture.rel, crop: t.crop };
+    return { box: u.piece.box, digest: null, centred: null };
+  }
   if (t.aspect === undefined) return null;
   const r = atOwnAspect(w, u, t.aspect);
   if ("code" in r) return r;
@@ -201,6 +205,8 @@ function whatOf(t: Target, centred: Box | null): string {
   const what =
     t.image !== null
       ? "picture replaced"
+      : t.crop !== undefined
+        ? (cropWords(t.crop) ?? "crop taken off")
       : t.aspect !== undefined
         ? WHAT[t.aspect]
         : t.link === undefined
@@ -224,7 +230,7 @@ function onePicture(w: LookWork, t: Target, index: number, id: OpId): RefusalRea
   const old = u.piece.alt ?? "";
   // A picture drawn again at its own aspect or given a link keeps its image, so its description holds unless one is
   // sent.
-  const keeps = t.image === null && (t.aspect !== undefined || t.link !== undefined);
+  const keeps = t.image === null && (t.crop !== undefined || t.aspect !== undefined || t.link !== undefined);
   if (t.alt === "" && old !== "" && !keeps)
     return { code: "alt_text_needed", anchor: u.anchor, oldAlt: old };
   const alt = t.alt === "keep" || (keeps && t.alt === "") ? old : t.alt;

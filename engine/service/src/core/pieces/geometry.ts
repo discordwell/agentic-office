@@ -5,6 +5,7 @@
 import type { DeckFlag, FitFact, FontMetricsSource, FontShown } from "@agentic-office/contracts";
 import { wholeEmu, type AnchorId } from "@agentic-office/types";
 import { fitSlide, intersect, type BodyFit, type PieceExtent } from "../fit/index.ts";
+import { fillCrop, shownOf } from "../pml/crop.ts";
 import type { DeckModel, PieceModel, SlideModel } from "../pml/index.ts";
 import { pictureAside } from "./aside.ts";
 import { wideColumn } from "./columns.ts";
@@ -111,17 +112,19 @@ function stretched(p: PieceModel): DeckFlag[] {
   const px = p.picture?.pixels;
   if (p.kind !== "picture" || px == null || p.box.w <= 0 || p.box.h <= 0) return [];
   const c = p.picture?.crop ?? { l: 0, t: 0, r: 0, b: 0 };
-  const w = px.w * (1 - (c.l + c.r) / 100_000);
-  const h = px.h * (1 - (c.t + c.b) / 100_000);
+  const { w, h } = shownOf(px, c);
   if (w <= 0 || h <= 0) return [];
   const turned = Math.round(p.rotation / 90) % 2 !== 0;
-  const ratio = (turned ? p.box.h / p.box.w : p.box.w / p.box.h) / (w / h);
+  const frame = turned ? { w: p.box.h, h: p.box.w } : p.box;
+  const ratio = frame.w / frame.h / (w / h);
   if (ratio < STRETCH && 1 / ratio < STRETCH) return [];
   // An image that does not change along the way it is stretched draws as it would at its own aspect.
   const even = p.picture?.even ?? null;
   if (even === "both" || even === (ratio > 1 ? "across" : "down")) return [];
   const by = Math.round(Math.max(ratio, 1 / ratio) * 100) / 100;
-  return [{ flag: "stretched", by, wide: ratio > 1 }];
+  const wide = ratio > 1;
+  const fits = wide ? p.box.w / ratio : p.box.h * ratio;
+  return [{ flag: "stretched", by, wide, crop: fillCrop(frame, px, c), ...(p.rotation === 0 ? { fits: wholeEmu(fits) } : {}) }];
 }
 
 /**

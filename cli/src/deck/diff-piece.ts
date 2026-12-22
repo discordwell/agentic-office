@@ -23,6 +23,7 @@ import { boxChanges, BULLET, bulletAsked, bulletChange, type ParaBase, typedBull
 import { rowAdds } from "./diff-row.ts";
 import { tableChanges, type CellBase } from "./diff-table.ts";
 import { tableBox, tableHeight, tableWidths } from "./diff-table-box.ts";
+import { cropChanges, cropGiven } from "./diff-crop.ts";
 import { outlineChanges } from "./diff-outline.ts";
 import { tableLines } from "./diff-table-lines.ts";
 import { withEmphasis } from "./emphasis.ts";
@@ -200,6 +201,7 @@ function factChanges(
     ...paraChanges(c, a, at, base, now, problems),
     ...colourChanges(at, target, { base, now, usual: c.usual, back: c.usualBacks[a], behind: behindAt(c, base.label), filled: c.filled?.has(a) }, problems),
     ...outlineChanges(at, target, base, now, problems),
+    ...cropChanges(at, target, base, now, problems),
     ...tableLines(target, at, base, now, problems),
     ...cellColourChanges(at, target, { base, now, moves: movesOf(a, c.cells, c.cellsNow) }, problems),
   ];
@@ -215,7 +217,7 @@ export function filledLooks(c: PieceCtx, slot: PieceNode, line: PieceNode, probl
   const own: Problem[] = [];
   const { now } = factsAsked(a, at, slot, { ...line, facts: [...stay, ...line.facts] }, own);
   const out = [
-    ...(slot.box !== null && line.box !== null ? boxMove(c, at, slot, slot.box, line.box) : []),
+    ...(slot.box !== null && line.box !== null ? boxMove(c, at, slot, slot.box, line.box, cropGiven(slot, line)) : []),
     ...factChanges(c, a, at, slot, now, own),
   ];
   problems.push(...own.map((x) => ({ ...x, at: { file: c.file, line: null } })));
@@ -313,7 +315,7 @@ export function pieceChanges(
   const changes = [
     ...ownWords(c, a, at, base, now, lead, held, problems),
     ...(base.box !== null && now.box !== null
-      ? boxMove(c, at, base, base.box, tableBox(base, now.box))
+      ? boxMove(c, at, base, base.box, tableBox(base, now.box), cropGiven(base, now))
       : []),
     ...looks(c, a, at, base, now, problems),
     // A group holds no paragraphs: its new lines add pieces to a row of its members.

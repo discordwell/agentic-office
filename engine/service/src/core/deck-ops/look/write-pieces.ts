@@ -3,9 +3,9 @@
 // layout's place again; its fill and line; its alt text, and a copy's id and name, in p:cNvPr; its picture's a:blip, crop and
 // SVG extension; a connector's turn and flips, its preset and adjusts, and what its ends are glued to. Each element is
 // rewritten from its source with every attribute and child it does not set kept.
-import type { Crop } from "../../pml/index.ts";
 import { A, kid, P, R } from "../../pml/xml.ts";
 import { childElements, elementRange, localName, tagName, attribute } from "../../xml/access.ts";
+import { cropXml } from "../../deck-write/picture-file.ts";
 import type { XmlSplice } from "../../xml/patch.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
 import { readEl, withAttr, withKid, writeEl, newEl, type El } from "../../deck-write/el.ts";
@@ -196,14 +196,6 @@ function blipXml(t: XmlTokens, blip: number, embed: string, rPfx: string): strin
     );
   }
   return writeEl(el);
-}
-
-function cropXml(pfx: string, c: Crop): string {
-  const attrs = (["l", "t", "r", "b"] as const)
-    .filter((k) => c[k] !== 0)
-    .map((k) => ` ${k}="${c[k]}"`)
-    .join("");
-  return `<${pfx}srcRect${attrs}/>`;
 }
 
 function blipFillXml(

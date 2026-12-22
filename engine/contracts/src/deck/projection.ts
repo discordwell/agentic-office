@@ -2,7 +2,7 @@
 // tests cannot drift apart. @agentic-office/contracts/deck-view renders it.
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
-import type { AnchorId, Box, ClassId, Emu } from "@agentic-office/types";
+import type { AnchorId, Box, ClassId, Emu, ImageCrop } from "@agentic-office/types";
 import { AnchorIdSchema, opt } from "../schemas.ts";
 import { LookFlagSchema, type LookFlag } from "./look-flags.ts";
 import { PastPlaceFlagSchema, type PastPlaceFlag } from "./past-place.ts";
@@ -15,6 +15,7 @@ import {
   ClassIdSchema,
   DeckDepartureSchema,
   EmuSchema,
+  ImageCropSchema,
   PlaceholderNameSchema,
   type DeckDeparture,
   type PhType,
@@ -84,7 +85,7 @@ export interface PieceView {
     | null;
   readonly kept: string | null;
   readonly alt: string | null;
-  /** "cropped to the frame", "autofit off", "builds one bullet at a time" */
+  /** "crop left 10% right 10%", "autofit off", "builds one bullet at a time" */
   readonly facts: readonly string[];
   readonly file: PieceFile;
   /** What a chart piece draws; null for any other piece. */
@@ -142,8 +143,18 @@ export type DeckFlag =
     }
   /** A placeholder with no text: a viewer sees nothing, the editor shows its prompt. */
   | { readonly flag: "empty_placeholder" }
-  /** A picture drawn at another aspect than its image's: `by` times wider (or taller) than the image. */
-  | { readonly flag: "stretched"; readonly by: number; readonly wide: boolean }
+  /**
+   * A picture drawn at another aspect than its image's: `by` times wider (or taller) than the image. `crop`: what to
+   * cut off the image, in thousandths of a percent, so that its frame draws it at its own. `fits`: the width of one
+   * drawn wide, or the height of one drawn tall, that draws all it shows so; absent on a turned one.
+   */
+  | {
+      readonly flag: "stretched";
+      readonly by: number;
+      readonly wide: boolean;
+      readonly crop?: ImageCrop;
+      readonly fits?: Emu;
+    }
   /** A stored shrink of `pct` percent that draws the box's smallest words at `pt`, under a reader's floor. */
   | { readonly flag: "shrunk_small"; readonly pct: number; readonly pt: number }
   | PastPlaceFlag
@@ -194,7 +205,7 @@ export const DeckFlagSchema: Schema<DeckFlag> = z.union([
       wholly: z.boolean(),
     }),
     z.strictObject({ flag: z.literal("empty_placeholder") }),
-    z.strictObject({ flag: z.literal("stretched"), by: z.number().min(1), wide: z.boolean() }),
+    z.strictObject({ flag: z.literal("stretched"), by: z.number().min(1), wide: z.boolean(), crop: opt(ImageCropSchema), fits: opt(EmuSchema) }),
     z.strictObject({
       flag: z.literal("shrunk_small"),
       pct: z.number().positive(),

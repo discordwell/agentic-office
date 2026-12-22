@@ -60,6 +60,9 @@ function iconLine(s: string): string | null {
   return `drawing "${name}" · ${box[0]}: <svg viewBox="0 0 24 24" width="${w}" height="${h}"><desc>${name}</desc><path d="${iconPath(icon.name) ?? ""}" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
 
+/** A fact with a colon after its name, `· crop: 10 0 10 0`, which else starts the line's words. */
+const FACT_COLON = / · crop: (?=\S)/iu;
+
 /** One line at the left edge, less its anchor, as the folder writes it; `places`: its layout's placeholders. */
 function lineOf(s: string, places: readonly string[]): string {
   const md = MARKDOWN.exec(s);
@@ -71,6 +74,7 @@ function lineOf(s: string, places: readonly string[]): string {
   if (!holdsBox(s)) return s.replace(FILE, "picture");
   const icon = iconLine(s);
   if (icon !== null) return icon;
+  if (/^(?:picture|image|img|photo)/iu.test(s) && FACT_COLON.test(s)) return lineOf(s.replace(FACT_COLON, " · crop "), places);
   const [, words = "", rest = ""] = START.exec(s.replace(/^shape · /iu, "shape ")) ?? [];
   // `text` where the layout has a place for words is that place, by a common name of it (ao/deck new-lines.ts).
   const placed = places.includes(words.toLowerCase()) || (words.toLowerCase() === "text" && places.length > 1);

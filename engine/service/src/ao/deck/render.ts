@@ -20,6 +20,7 @@ import {
   titleWrapsText,
   type SizeLine,
 } from "@agentic-office/contracts/deck-view";
+import { cropWords } from "../../core/pml/crop.ts";
 import type { ChartLook } from "./chart-look.ts";
 import { rowsFile, type ChartTable } from "./chart-rows.ts";
 import { departureWords } from "./flag-words.ts";
@@ -131,6 +132,11 @@ export function flagLine(
 ): string {
   if (f.flag === "shrunk_small")
     return `⚑ shrunk to ${f.pct}%, so its smallest words are drawn at ${f.pt} pt: delete this line to draw it at full size`;
+  if (f.flag === "stretched") {
+    const crop = f.crop === undefined ? null : cropWords(f.crop);
+    const whole = f.fits === undefined ? "" : `, or \`${f.wide ? "w" : "h"} ${inch(f.fits)}\` to keep all of it`;
+    return `${flagText(f, pieces, [])}${crop === null ? "" : `: write \`${crop}\` on its line to cut off what is too much${whole}`}`;
+  }
   if (f.flag === "bare_axis")
     return `⚑ the chart's scale shows bare numbers such as ${f.shows}: write the values with separators and their sign`;
   if (f.flag === "axis_above_zero")

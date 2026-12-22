@@ -3,6 +3,7 @@ import { plainOf, type PieceNode } from "@agentic-office/service/ao/deck";
 import type { BlockCtx } from "./blocks.ts";
 import { centredSaid } from "./centred.ts";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
+import { newCrop } from "./diff-crop.ts";
 import { isMeasured, kindOf } from "./facts.ts";
 import { newLink, pieceKey } from "./new-piece.ts";
 import { clausesOf } from "./stray.ts";
@@ -32,12 +33,17 @@ export function pictureChange(
     });
     return [];
   }
-  const other = p.facts.find((f) => !isMeasured(f) && kindOf(f) !== "link" && !/^alt\b/u.test(f));
+  const other = p.facts.find((f) => !isMeasured(f) && !["link", "crop"].includes(kindOf(f) ?? "") && !/^alt\b/u.test(f));
   if (other !== undefined) {
     problems.push({
       at,
-      why: `${q(other)} is no fact a new picture's line takes: it takes its box, \`link https://…\` and, after a colon, the image file by its path from the deck's folder`,
+      why: `${q(other)} is no fact a new picture's line takes: it takes its box, \`crop to fill\` or \`crop left 10% right 5%\`, \`link https://…\` and, after a colon, the image file by its path from the deck's folder`,
     });
+    return [];
+  }
+  const cut = newCrop(p);
+  if ("why" in cut) {
+    problems.push({ at, why: cut.why });
     return [];
   }
   const alt = plainOf(altOf(p)).trim();
@@ -49,7 +55,7 @@ export function pictureChange(
     at,
     `a picture added from ${image}${centredSaid(p.box)}`,
     "deck.picture",
-    { slide: c.slide, image, alt, at: box },
+    { slide: c.slide, image, alt, at: box, ...cut },
     [c.slide],
     c.slide,
     c.after,

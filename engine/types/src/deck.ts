@@ -285,6 +285,13 @@ export interface ConnectOp {
   /** The words beside a new one: "Yes". */
   readonly text: string | null;
 }
+/** What is cut off an image at each side, in thousandths of a percent of it (a:srcRect); below nought, room past it. */
+export interface ImageCrop {
+  readonly l: number;
+  readonly t: number;
+  readonly r: number;
+  readonly b: number;
+}
 /** image null: alt text only. */
 export interface PictureOp {
   readonly op: "replace_picture";
@@ -301,6 +308,8 @@ export interface PictureOp {
     readonly link?: string;
     /** With no image: the picture it holds drawn again at its own aspect, whole in its frame or cropped to fill it. */
     readonly aspect?: "fit" | "fill";
+    /** What of its image is cut off, in the frame it has. */
+    readonly crop?: ImageCrop;
   }[];
 }
 /** A picture from a file of the session, at its own aspect, in a placeholder's place or a box. */
@@ -312,6 +321,8 @@ export interface AddPicture {
   readonly alt: string;
   /** The box it is fitted into; null: the placeholder's or the content area. */
   readonly box: Box | null;
+  /** What of it is cut off; "fill": what overhangs its box, which it then fills. */
+  readonly crop?: ImageCrop | "fill";
 }
 /** A drawing typed as SVG, as native shapes in one group, in a placeholder's place, a box or the free part of a slide. */
 export interface AddDrawing {

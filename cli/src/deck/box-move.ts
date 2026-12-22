@@ -24,7 +24,7 @@ const keepsShape = (p: PieceNode): boolean =>
 
 /**
  * A box's change as deck.place calls: a move, a size, and a centring on the slide, each axis as the line writes it. A
- * picture's one new side brings the other with it.
+ * picture's one new side brings the other with it, but where the box is `typed` for its image, as with a new crop.
  */
 export function boxMove(
   c: Pick<PieceCtx, "names" | "members" | "slide">,
@@ -32,6 +32,7 @@ export function boxMove(
   piece: PieceNode,
   b: InchBox,
   n: InchBox,
+  typed = false,
 ): Change[] {
   const a = piece.anchor ?? "";
   const [cx, cy] = [n.centred?.x === true, n.centred?.y === true];
@@ -50,7 +51,7 @@ export function boxMove(
   });
   const out: Change[] = [];
   if (mx || my || wide || tall) {
-    const shaped = wide !== tall && keepsShape(piece);
+    const shaped = wide !== tall && !typed && keepsShape(piece);
     const size =
       wide || tall
         ? { size: { ...(wide ? { w: n.w } : {}), ...(tall ? { h: n.h } : {}), keepAspect: shaped } }

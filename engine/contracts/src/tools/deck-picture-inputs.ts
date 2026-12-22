@@ -33,6 +33,13 @@ export type DeckMasterOp =
     }
   | { readonly was: string; readonly words: string }
   | { readonly drawn: string; readonly image?: string; readonly alt?: string };
+/** What is cut off an image at each side, in parts of a hundred of it. */
+export interface PictureCrop {
+  readonly left?: number;
+  readonly top?: number;
+  readonly right?: number;
+  readonly bottom?: number;
+}
 /** alt absent: alt_text_needed when the old picture has alt text. */
 export interface DeckPictureInput {
   readonly doc?: string;
@@ -46,6 +53,7 @@ export interface DeckPictureInput {
     readonly link?: string;
     readonly fit?: "fill" | "fit";
     readonly aspect?: "fit" | "fill";
+    readonly crop?: PictureCrop;
   }[];
   /** New pictures, each at its own aspect. */
   readonly add?: readonly {
@@ -53,12 +61,15 @@ export interface DeckPictureInput {
     readonly image: string;
     readonly alt: string;
     readonly at?: PictureBox;
+    /** "fill": what overhangs the box `at`, which the picture then fills. */
+    readonly crop?: PictureCrop | "fill";
   }[];
   /** What the slide masters draw under every slide (DeckMasterOp). */
   readonly masters?: readonly DeckMasterOp[];
   readonly note?: string;
 }
 const length = z.union([z.number(), z.string()]);
+const crop = z.strictObject({ left: opt(z.number()), top: opt(z.number()), right: opt(z.number()), bottom: opt(z.number()) });
 const box = z.strictObject({ x: length, y: length, w: length, h: length });
 const masters = opt(
   z.array(
@@ -91,6 +102,7 @@ const pictureFields = {
   link: opt(z.string()),
   fit: opt(z.enum(["fill", "fit"])),
   aspect: opt(z.enum(["fit", "fill"])),
+  crop: opt(crop),
 };
 const pictureAdd = opt(
   z.array(
@@ -99,6 +111,7 @@ const pictureAdd = opt(
       image: z.string(),
       alt: z.string(),
       at: opt(box),
+      crop: opt(z.union([z.literal("fill"), crop])),
     }),
   ),
 );

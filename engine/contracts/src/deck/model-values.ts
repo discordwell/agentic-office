@@ -8,6 +8,7 @@ import type {
   ClassId,
   ColorRef,
   Emu,
+  ImageCrop,
   MappedSlot,
   PartName,
   SlideKey,
@@ -206,6 +207,9 @@ export const ThemeSlotSchema: Schema<ThemeSlot> = z.enum([
 export const MappedSlotSchema: Schema<MappedSlot> = z.enum(["tx1", "bg1", "tx2", "bg2"]);
 export const ColorRefSchema: Schema<ColorRef> = z.union([ThemeSlotSchema, MappedSlotSchema]);
 /** Signed: a piece may sit left of or above the slide. */
+const share = z.number().int().max(100_000);
+/** What is cut off an image at each side, in thousandths of a percent of it (a:srcRect). */
+export const ImageCropSchema: Schema<ImageCrop> = z.strictObject({ l: share, t: share, r: share, b: share });
 export const EmuSchema: Schema<Emu> = brandedInt<Emu>(Number.MIN_SAFE_INTEGER);
 export const BoxSchema: Schema<Box> = z.strictObject({
   x: EmuSchema,

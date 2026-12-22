@@ -21,7 +21,7 @@ const FORMS: readonly GuideLine[] = [
     "deck.md holds the file's properties and lists the slides; theme.md holds the fonts, colours, shared looks and layouts with their placeholders; a colour changed on its `colours:` line changes everywhere. In master.md, what the masters draw, one picture line puts a logo on every slide.",
   ),
   fact(
-    "slides/ holds a file a slide, in the deck's order by name. Rename one to move its slide (`mv slides/09-xxxxxx.md slides/02a.md` puts it after slide 2), delete one to delete it, write one to add a slide where its name sorts, or copy one and change that.",
+    "slides/ holds a file a slide, in the deck's order by name. Rename one to move its slide (`mv slides/09-xxxxxx.md slides/02a.md` puts it after slide 2), delete one to delete it, write one to add a slide where its name sorts, or copy one and edit it.",
   ),
   fact("A slide file:"),
   fact(
@@ -37,12 +37,12 @@ const FORMS: readonly GuideLine[] = [
     ),
     advice(" (long text the room, the rest what they need)"),
     fact(
-      ", its `lines 1 pt RRGGBB` (`between rows` after it: those alone; or `no lines`), its `cell fills` and `cell text` (by a cell's anchor or as `row 2 accent1`; add either to set one), its `words RRGGBB` (`on`: what is behind them) and `fill RRGGBB` or `no fill` (add them to a line naming none), six hex digits or a theme colour, accent1, and a shape's or picture's `link https://…`. The pieces' line order is the slide's reading and drawing order, back to front: move a line to change it.",
+      ", its `lines 1 pt RRGGBB` (`between rows` after it: those alone; or `no lines`), its `cell fills` and `cell text` (by a cell's anchor or as `row 2 accent1`; add either to set one), its `words RRGGBB` (`on`: what is behind them) and `fill RRGGBB` or `no fill` (add them to a line naming none), six hex digits or a theme colour, accent1, and a shape's or picture's `link https://…`. Line order is reading and drawing order, back to front: move a line to change it.",
     ),
   ),
   both(
     fact(
-      "- Under a piece, two spaces a level: its paragraphs (`{anchor} • words`, or `{anchor} 1. words` in a numbered list: the deck draws the mark; indent a line to change its level), a table's rows (`| {anchor} words | {anchor} words |`), a chart's title, categories, series (`(empty)` empties one point; a series may end `· colour accent1`, `· as line`, `· on second axis`) and labels' own words, its `text size:`, `legend:` (bottom, top, left, right or none), `number format:` (`0.0%`), `value axis: 0 to auto`, a `stacked` or `100% stacked` line, `alt:` its alt text (`alt title:` its title), a group's members, and `⚑` lines, each what a viewer would see wrong",
+      "- Under a piece, two spaces a level: its paragraphs (`{anchor} • words`, or `{anchor} 1. words` in a numbered list: the deck draws the mark; indent a line to change its level), a table's rows (`| {anchor} words | {anchor} words |`), a chart's title, categories, series (`(empty)` empties one point; a series may end `· colour accent1`, `· as line`, `· on second axis`) and labels' own words, its `text size:`, `legend:` (bottom, top, left, right or none), `number format:` (`0.0%`), `value axis: 0 to auto`, a `stacked` or `100% stacked` line, `alt:` its alt text (`alt title:` its title), a group's members, and `⚑` lines, what a viewer would see wrong",
     ),
     advice(", to fix where your save made it or the request asks"),
     fact("."),
@@ -65,7 +65,7 @@ const FORMS: readonly GuideLine[] = [
     '- `chart column` (or bar, line, pie), then `title: …`, `categories: A · B`, `series "Name": 10 · 20`, `alt: …`',
   ),
   fact(
-    "- `picture · x 1.00 y 2.00 w 3.00 h 2.00: photo.png` (or its path), then `alt:`",
+    "- `picture · x 1.00 y 2.00 w 3.00 h 2.00: photo.png` (or its path; `· crop to fill` the box), then `alt:`",
   ),
   fact(
     '- `drawing "Name" · x 1.00 y 2.00 w 6.00 h 3.00`, then SVG in points, `<circle cx="36" cy="36" r="30" fill="accent1"/>`, and `alt:`: what words speak of, as native shapes: a count\'s things, some marked, a place, a cycle, how a thing is built',

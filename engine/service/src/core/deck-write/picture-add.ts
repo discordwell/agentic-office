@@ -8,7 +8,6 @@ import { placeOf } from "./content-area.ts";
 import { deletePiece } from "./delete.ts";
 import { relType } from "./parts.ts";
 import {
-  fillCrop,
   fitted,
   imageFile,
   mediaFor,
@@ -18,6 +17,7 @@ import {
 } from "./picture-file.ts";
 import type { PieceModel } from "../pml/index.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
+import { cropWords, fillCrop, shownOf } from "../pml/crop.ts";
 import { wrongUnit } from "./target.ts";
 import { unitAt } from "./units.ts";
 import type { DeckWork } from "./work.ts";
@@ -74,14 +74,19 @@ export function planAddPicture(
   const held = at.ph ? (at.placeholder?.piece ?? null) : null;
   const ph = held?.placeholder ?? null;
   const spPr = held !== null && ph?.type === "pic" && op.box === null ? ownFrame(t, held, prefixes.p) : null;
-  const box = spPr === null || held === null ? fitted(at.box, img.px) : held.box;
+  const frame = spPr === null || held === null ? at.box : held.box;
+  // A picture's own place, and a crop to fill, keep the box; any other is fitted inside it, by what of it is shown.
+  const fills = spPr !== null || op.crop === "fill";
+  const crop = spPr !== null || op.crop === "fill" ? fillCrop(frame, img.px) : (op.crop ?? null);
+  const box = fills ? frame : fitted(frame, crop === null ? img.px : shownOf(img.px, crop));
   const shapeId = w.shapeIds.next(part, t);
-  const filling = spPr === null ? {} : { filling: { crop: fillCrop(box, img.px), spPr } };
-  const xml = pictureXml(prefixes, { id: shapeId, alt: op.alt, rel, box, ph, ...filling });
+  const xml = pictureXml(prefixes, { id: shapeId, alt: op.alt, rel, box, crop, ph, ...(spPr === null ? {} : { spPr }) });
   const anchor = w.mint(id);
   w.pieces.push({ op: id, slide: at.slide.slide, xml, anchor, paragraphs: [], id: shapeId });
   const slide = w.slideNumber(at.slide.slide);
-  const what = `picture "${img.name}", ${img.px.w} × ${img.px.h} px at its own aspect ${spPr === null ? at.where : "over the picture placeholder, cropped to it"}`;
+  const cut = crop === null || spPr !== null ? null : cropWords(crop);
+  const where = spPr === null ? at.where : "over the picture placeholder, cropped to it";
+  const what = `picture "${img.name}", ${img.px.w} × ${img.px.h} px${cut === null ? "" : `, ${cut},`} at its own aspect ${where}`;
   w.facts.made.push({
     op: id,
     anchor,

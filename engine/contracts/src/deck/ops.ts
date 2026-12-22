@@ -21,7 +21,7 @@ import { AddChartSchema, chartFill, ChartDataSchema, ChartLookSchema } from "./c
 import { ShapesOpSchema } from "./compose-ops.ts";
 import { DeckLookSchema } from "./file-props.ts";
 import { AddMasterPictureSchema, EditMasterPieceSchema, SetDrawnPictureSchema, SetDrawnWordsSchema } from "./master-ops.ts";
-import { ClassIdSchema, EmuSchema } from "./model-values.ts";
+import { ClassIdSchema, EmuSchema, ImageCropSchema } from "./model-values.ts";
 
 /** ThemeSlot's twelve, as a record's keys. */
 const THEME_SLOTS = [
@@ -236,6 +236,7 @@ const PictureAddSchema = z.strictObject({
   image: FileIdSchema,
   alt: z.string().min(1),
   box: z.nullable(BoxShape),
+  crop: opt(z.union([z.literal("fill"), ImageCropSchema])),
 });
 const DrawingAddSchema = z.strictObject({
   op: z.literal("add_drawing"),
@@ -320,6 +321,7 @@ const LookOpSchemas = [
           altTitle: opt(z.string()),
           link: opt(z.string()),
           aspect: opt(z.enum(["fit", "fill"])),
+          crop: opt(ImageCropSchema),
         }),
       )
       .min(1),

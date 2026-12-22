@@ -9,6 +9,7 @@ import { IS_WAY } from "./arrow-points.ts";
 import { isConnector } from "./arrows.ts";
 import { q, type At, type Problem } from "./change.ts";
 import { coloursGone, coloursStay, fillNamed } from "./diff-colours.ts";
+import { CROP } from "./diff-crop.ts";
 import { PARA_LOOKS } from "./para-looks.ts";
 
 /** What a piece is to a fact: a table, a chart, a group, a picture, a connector, or a shape or placeholder of words. */
@@ -56,6 +57,7 @@ const FACTS: readonly FactKind[] = [
   { kind: "words", is: /^words (?:.+ on |[^\s,]+(?:, [^\s,]+)*$)/u, on: ["words"], form: "words … on …", instead: "" },
   { kind: "fill", is: /^(?:fill \S+|no fill)$/u, on: ["words"], form: "fill …", instead: "" },
   { kind: "outline", is: /^(?:outline \S|no outline$)/u, on: ["words", "picture", "connector"], form: "outline … pt …", instead: "" },
+  { kind: "crop", is: CROP, on: ["picture"], form: "crop left …% top …% right …% bottom …%", instead: "" },
   { kind: "link", is: /^link \S/u, on: ["words", "picture"], form: "link https://…", instead: "" },
   { kind: "alignment", is: PARA_LOOKS.align.is, ...PARAS },
   { kind: "line spacing", is: PARA_LOOKS.lineSpacing.is, ...PARAS },
@@ -81,7 +83,7 @@ const FACTS: readonly FactKind[] = [
   { kind: "way", is: IS_WAY, on: ["connector"], form: "points left", instead: "" },
   { kind: "turn", is: /^turned -?\d/u, instead: "a save turns no piece" },
   { kind: "hidden piece", is: /^hidden$/u, instead: "a save hides no piece and shows none: delete its line, or hide the slide with `· hidden` on the slide's first line" },
-  { kind: "kept", is: /^(?:kept as is\b|read only$|linked, not embedded$|cropped to |WordArt$|vertical text$)/u, instead: "it says what the file holds, and no save changes it" },
+  { kind: "kept", is: /^(?:kept as is\b|read only$|linked, not embedded$|WordArt$|vertical text$)/u, instead: "it says what the file holds, and no save changes it" },
   { kind: "unseen", is: /^(?:draws nothing\b|wholly off the slide\b|text under \d+ pt$|text in its own fill colour$)/u, ...MEASURED },
 ];
 

@@ -35,9 +35,12 @@ function measureOf(currency: string | undefined, unit: string | undefined): Meas
   return scale === undefined || currency === undefined ? null : `money in ${scale}`;
 }
 
+/** What a picture's line says is cut off its image, in parts of a hundred: no figure of the deck's. */
+const CROPPED = / · crop(?:ped)? [^·]*/gu;
+
 /** Each figure of a text with its measure, or none, and its decimal places. */
 function figuresIn(text: string): Figure[] {
-  return [...text.matchAll(FIGURE)].map((m) => ({
+  return [...text.replace(CROPPED, "").matchAll(FIGURE)].map((m) => ({
     text: m[0].trim(),
     measure: measureOf(m[1], m[4]),
     places: m[3]?.length ?? 0,
