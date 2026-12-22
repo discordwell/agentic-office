@@ -86,6 +86,12 @@ export const sameForm = (typed: string, label: string | null): boolean =>
 const startOf = (text: readonly InlineToken[]): string =>
   text[0]?.t === "text" ? text[0].text : "";
 
+/** A line's words without the spaces before them, which name its level. */
+function unspaced(text: readonly InlineToken[]): InlineToken[] {
+  const [first, ...rest] = text;
+  return first?.t === "text" ? [{ ...first, text: first.text.replace(/^ +/u, "") }, ...rest] : [...text];
+}
+
 /**
  * A plain line written with "1. " before its text, two spaces before it per level below the first, as a numbered item
  * at that level with the number taken off, or null. `base`: the line's base; one that starts with a typed number is
@@ -98,13 +104,9 @@ export function numberedLine(line: BlockLine, base: BlockLine | null): BlockLine
   const m = NUMBERED.exec(start);
   if (m === null) return null;
   if (base !== null && base.marker === null && NUMBERED.test(startOf(base.text))) return null;
-  const indent = m[1]?.length ?? 0;
-  const [first, ...rest] = line.text;
-  const typed = withoutTypedLabel(
-    first?.t === "text" ? [{ ...first, text: first.text.slice(indent) }, ...rest] : line.text,
-  );
+  const typed = withoutTypedLabel(unspaced(line.text));
   if (typed === null) return null;
-  return { ...line, marker: { m: "item", level: indent / 2 + 1 }, text: typed.text };
+  return { ...line, marker: { m: "item", level: (m[1]?.length ?? 0) / 2 + 1 }, text: typed.text };
 }
 
 /**
@@ -264,10 +266,12 @@ export function readLists(seq: Seq, out: Sink): void {
     const base = e.base?.line.kind === "block" ? e.base.line : null;
     const numbered = base?.marker?.m === "item" ? null : numberedLine(e.line, base);
     if (numbered !== null) {
-      const typed = withoutTypedLabel(e.line.text);
+      const typed = withoutTypedLabel(unspaced(e.line.text));
       e.line = numbered;
       e.kind = "number";
-      e.numbers = typed === null ? undefined : typedForm(typed.label);
+      // One level in, the list's own form numbers the line: "1. " there asks for none, as Word letters that level.
+      const top = numbered.marker?.m === "item" && numbered.marker.level === 1;
+      e.numbers = typed === null || !top ? undefined : typedForm(typed.label);
       if (typed !== null) e.typed = typed.label;
       out.notes.push({ note: "label_dropped", at: e.line.at });
       continue;

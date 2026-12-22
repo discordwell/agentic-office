@@ -8,7 +8,7 @@ import { tokensMatchText } from "@agentic-office/contracts/marks";
 import type { BaseView } from "./base.ts";
 import { tagOf } from "./block.ts";
 import type { BlockLine } from "./line.ts";
-import { isItemLine, levelOf } from "./list-plan.ts";
+import { isItemLine, levelOf } from "./item-lines.ts";
 import {
   followsOn,
   headingTagged,

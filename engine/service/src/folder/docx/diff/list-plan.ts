@@ -2,7 +2,9 @@
 // for a typed number one of its form, never an earlier, unrelated list but one its typed number goes on from; the
 // document's nearest bullets; the one its run's first line starts; or a new one.
 import type { AnchorId } from "@agentic-office/types";
+import { bareNumberLike } from "./bare-number.ts";
 import type { ListFields } from "./block.ts";
+import { blockOf, isItemLine, levelOf } from "./item-lines.ts";
 import { carriesOn, followsOn, kindOfLabel, sameForm, type ListKind } from "./lists.ts";
 import type { Entry } from "./seq.ts";
 
@@ -12,10 +14,6 @@ export function* outward(length: number, index: number, below: boolean): Generat
   const up = [...Array(index).keys()].map((k) => index - 1 - k);
   yield* below ? [...down, ...up] : [...up, ...down];
 }
-
-/** The block a line stands for: its base, or with `moved` a moved line's own block, whose list a new item joins too. */
-const blockOf = (e: Entry | undefined, moved: boolean) =>
-  e?.base?.block ?? (moved ? e?.from?.block : undefined);
 
 /**
  * Whether item line `e`, as written, joins a list whose item shows `label`: a "- " line any list, as it is how every
@@ -66,9 +64,6 @@ export type ListPlan =
   /** The list of a new heading of the line's run, by its entry, at the line's own level (outline.ts). */
   | { readonly joinNew: number };
 
-export const isItemLine = (e: Entry | undefined): boolean =>
-  e?.line.kind === "block" && e.line.marker?.m === "item";
-
 /** The nearest bulleted item of the document at this level, by distance from `index`. */
 function bulletLike(
   seq: readonly Entry[],
@@ -86,7 +81,8 @@ function bulletLike(
 }
 
 /**
- * How the item line at `index` joins a list, a numbered line only one of its form (fits). One typed with a number
+ * How the item line at `index` joins a list, a numbered line only one of its form (fits) or, typed a bare "1.", the
+ * one it stands in (bareNumberLike). One typed with a number
  * joins the list of the nearest item of its level and form above it (typedPlan). Otherwise: an item of its level in
  * its own run of item lines; else the item over it that the save sets to its level (shiftedAbove); else, for a bulleted
  * line, the document's nearest bulleted item of that level, which looks the same wherever it is; else the new list
@@ -111,6 +107,8 @@ export function listPlan(
   if (typed !== null) return typed;
   const own = itemLike(seq, index, level, moved);
   if (own !== null) return { like: own };
+  const bare = bareNumberLike(seq, index, level, moved);
+  if (bare !== null) return bare;
   const shifted = shiftedAbove(seq, index, level, moved);
   if (shifted !== null) return { join: shifted };
   const bullet = kind === "bullet" ? bulletLike(seq, index, level, moved) : null;
@@ -148,7 +146,7 @@ function viaFirst(seq: readonly Entry[], first: number, index: number, moved: bo
   const kind = typedKind(seq[index]);
   if (kind === "bullet" && head?.kind === "number") return { start: kind };
   if (kind === "number" && head?.kind !== "number")
-    return { start: kind, numbers: seq[index]?.numbers ?? seq[index]?.typed ?? "1." };
+    return { start: kind, numbers: seq[index]?.numbers ?? "1." };
   const up = listPlan(seq, first, levelOf(head), moved);
   return "after" in up ? up : { after: first };
 }
@@ -260,9 +258,6 @@ function itemRun(seq: readonly Entry[], index: number, level: number, moved: boo
 /** The number or bullet an item line lists under: the one it shows (numberOf), else as a new line it was written. */
 const listedAs = (e: Entry | undefined, moved: boolean): string | null =>
   numberOf(e, moved) ?? e?.outline?.form ?? (e?.kind === "number" ? "1." : "•");
-
-export const levelOf = (e: Entry | undefined): number =>
-  e?.line.kind === "block" && e.line.marker?.m === "item" ? e.line.marker.level : 0;
 
 /**
  * The item lines of `level` around `index` typed in the form of `numbers`, deeper items between them passed over:
