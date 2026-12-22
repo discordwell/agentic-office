@@ -75,6 +75,10 @@ const GEOMETRY: Readonly<Record<string, string>> = {
   custom: "freeform",
 };
 
+const NAMES: ReadonlySet<string> = new Set(Object.values(GEOMETRY));
+/** Whether words name a shape as a slide's lines do. */
+export const isShapeName = (words: string): boolean => NAMES.has(words);
+
 /** A preset geometry in a person's words: "roundRect" is a rounded rectangle. */
 export function geometryWord(prst: string): string {
   return GEOMETRY[prst] ?? prst.replace(/([a-z])([A-Z0-9])/gu, "$1 $2").toLowerCase();

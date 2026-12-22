@@ -102,6 +102,16 @@ function moveOf(k: ParseKit, m: NonNullable<DeckPlaceInput["move"]>): NonNullabl
   };
 }
 
+function rowOf(k: ParseKit, input: NonNullable<DeckPlaceInput["row"]>): NonNullable<PlaceOp["row"]> {
+  const { after, beside, ...row } = input;
+  const all = (xs: readonly string[]) => xs.map((a) => anchorOf(k, a));
+  return {
+    ...row,
+    ...(after === undefined ? {} : { after: all(after) }),
+    ...(beside === undefined ? {} : { beside: beside.map((b) => ({ ...b, after: all(b.after) })) }),
+  };
+}
+
 export const placeOps = (k: ParseKit, { also, ...input }: DeckPlaceInput): DeckOp[] =>
   [input, ...(also ?? [])].map((x) => placeOp(k, x));
 
@@ -138,7 +148,7 @@ function placeOp(k: ParseKit, input: Omit<DeckPlaceInput, "base" | "also">): Dec
       : { align: { edge: oneOf(input.align, EDGES, "align"), to: input.to ?? "selection" } }),
     ...(input.distribute === undefined ? {} : { distribute: input.distribute }),
     ...(input.order === undefined ? {} : { order: oneOf(input.order, ORDERS, "order") }),
-    ...(input.row === undefined ? {} : { row: input.row }),
+    ...(input.row === undefined ? {} : { row: rowOf(k, input.row) }),
     ...(c === undefined
       ? {}
       : {

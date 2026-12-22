@@ -541,7 +541,8 @@ function heldOne(
   };
   const look = isChartLook(c) ? chartLookUnheld(sides.disk, c) : null;
   if (isChartLook(c)) return is(look === null, look);
-  const copy = "copy" in c.op ? allPieces(sides.mine.pieces).find((p) => p.line === c.at.line) : undefined;
+  const copied = "copy" in c.op || ("row" in c.op && c.makes !== undefined);
+  const copy = copied ? allPieces(sides.mine.pieces).find((p) => p.line === c.at.line) : undefined;
   // What a piece copied whole holds otherwise than its lines, the save's next pass writes (whole-lines.ts).
   if (copy !== undefined && c.whole !== undefined)
     return is(allPieces(sides.disk.pieces).some((p) => p.anchor === copy.anchor), null);

@@ -318,7 +318,7 @@ export function planPlace(w: LookWork, op: PlaceOp, index: number, id: OpId): Re
     const clash = w.d.claim(`place:${i.u.slide.key}:${i.u.path.join(".")}`, index, i.u.anchor);
     if (clash !== null) return clash;
   }
-  if (op.row !== undefined) return planRow(w, op, op.row.add, items, index, id);
+  if (op.row !== undefined) return planRow(w, op, op.row, items, index, id);
   moveStep(op, items);
   const sized = sizeStep(op, items);
   if (sized !== null) return sized;

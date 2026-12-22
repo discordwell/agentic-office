@@ -1,57 +1,41 @@
 // A row added to (place `row`). The targets are pieces of one size at equal steps along one line. Each text of `add`
-// becomes a copy of the last piece, a step on; every other row of the same parent at the same step, such as the lines
-// between the pieces, gains as many copies of its last. The row then keeps its span: along its line a point p goes to
-// L + (p - L) * s and a length l to l * s, with L the row's start and s = span / (span + k * step), for the row, the
-// copies and every piece of the row's parent that lies inside the span. A picture, a table and a piece turned off a
-// right angle keep their size and move by their centre. Pieces outside the span stay. With `fit` the row's words are
-// made smaller together where the narrower pieces no longer hold them (row-fit.ts).
+// becomes a copy of the last piece, a step on, or of the one `after` names for it, right after that one, the pieces
+// past it a step on (row-slots.ts); every other row of the same parent at the same step, such as the lines between the
+// pieces, gains as many copies of its own, with the words `beside` gives them (row-beside.ts). The row then keeps its
+// span: it is drawn in along its line with the copies and every piece of the row's parent that lies inside the span
+// (row-scale.ts). Pieces outside the span stay. With `fit` the row's words are made smaller together where the
+// narrower pieces no longer hold them (row-fit.ts).
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, Box, Emu, OpId, PlaceOp } from "@agentic-office/types";
 import { inches } from "@agentic-office/types";
 import { unitAt } from "../../deck-write/units.ts";
-import { pieceAt, type PieceModel, type SlideModel } from "../../pml/index.ts";
-import {
-  forward,
-  groupsOf,
-  ownOf,
-  placedAt,
-  sameBox,
-  sizedTo,
-  turnedOff90,
-  type Own,
-  type Placed,
-} from "./frame.ts";
+import { pieceAt, type SlideModel } from "../../pml/index.ts";
+import type { PieceModel } from "../../pml/index.ts";
+import { forward, groupsOf, ownOf, placedAt, sameBox } from "./frame.ts";
 import type { Item } from "./place.ts";
 import { placeGuards } from "./place-guards.ts";
 import { declarePlaced } from "./place-write.ts";
-import { addCopy, newTexts, uncopiable, type Copy, type NewText } from "./row-copy.ts";
+import { besides, ordered, type Beside } from "./row-beside.ts";
+import { addCopy, newTexts, uncopiable, type Copy } from "./row-copy.ts";
 import { shareRow } from "./row-fit.ts";
+import { drawnIn, keeps, spanOf, type Lying, type Scale } from "./row-scale.ts";
+import { copiesAt, lead, len, makesRoom, near, slotsOf, TOL } from "./row-slots.ts";
+import type { Axis, Room, Slots, Stand } from "./row-slots.ts";
 import { anchorAt } from "./targets.ts";
 import type { LookWork } from "./work.ts";
 
-type Axis = "x" | "y";
+type RowAdd = NonNullable<PlaceOp["row"]>;
 interface Row {
   readonly axis: Axis;
   /** The targets in order along the axis. */
-  readonly items: readonly Item[];
+  readonly order: readonly Stand[];
   readonly last: Item;
   readonly step: number;
   /** The first piece's start along the axis, and the length from there to the last piece's end. */
   readonly start: number;
   readonly span: number;
 }
-/** Another row of the parent at the row's step, in order. */
-interface Grid {
-  readonly items: readonly Item[];
-  readonly last: Item;
-}
 
-// Inferred: a step, a size or a span's edge placed by hand is off by up to a point.
-const TOL = 12_700;
-const near = (p: number, q: number): boolean => Math.abs(p - q) <= TOL;
-const lead = (a: Axis, b: Box): number => (a === "x" ? b.x : b.y);
-const len = (a: Axis, b: Box): number => (a === "x" ? b.w : b.h);
-const across = (a: Axis, b: Box): number => (a === "x" ? b.y : b.x);
 const inch = (v: number): number => inches(Math.round(v) as Emu);
 const ROW = "pieces of one size at equal steps along one line";
 
@@ -70,11 +54,6 @@ function lineOf(boxes: readonly Box[]): Axis | null {
   if (first === undefined) return null;
   if (boxes.every((b) => near(b.y, first.y))) return "x";
   return boxes.every((b) => near(b.x, first.x)) ? "y" : null;
-}
-
-/** The pieces in order along the axis, each with its start. */
-function ordered(a: Axis, items: readonly Item[]): { i: Item; at: number }[] {
-  return items.map((i) => ({ i, at: lead(a, forward(i.placed)) })).sort((p, q) => p.at - q.at);
 }
 
 /** The targets as a row, or the refusal that names what they are instead. */
@@ -99,7 +78,7 @@ function rowOf(items: readonly Item[], index: number): Row | RefusalReason {
   if (step < TOL || steps.some((d) => !near(d, step)))
     return bad(`steps of ${steps.map(inch).join(", ")} in`);
   const span = tail.at + len(axis, first) - head.at;
-  return { axis, items: order.map((o) => o.i), last: tail.i, step, start: head.at, span };
+  return { axis, order, last: tail.i, step, start: head.at, span };
 }
 
 /** The piece at `path` as an item, or null for one the op cannot place. */
@@ -122,7 +101,7 @@ function inside(w: LookWork, row: Row): Item[] {
   const parent = path.slice(0, -1);
   const group = parent.length === 0 ? null : pieceAt(slide.pieces, parent);
   const kids = group === null ? slide.pieces : group.children;
-  const targets = new Set(row.items.map((i) => i.u.path.join(".")));
+  const targets = new Set(row.order.map((o) => o.i.u.path.join(".")));
   const from = row.start - TOL;
   const to = row.start + row.span + TOL;
   return kids.flatMap((p, k) => {
@@ -134,147 +113,161 @@ function inside(w: LookWork, row: Row): Item[] {
   });
 }
 
-const alike = (a: Axis, p: Item, q: Item): boolean => {
-  const b = forward(p.placed);
-  const c = forward(q.placed);
-  return near(b.w, c.w) && near(b.h, c.h) && near(across(a, b), across(a, c));
-};
-
-/** The set as a row at the row's step whose last piece copies whole with its text, or null. */
-function gridOf(set: readonly Item[], row: Row): Grid | null {
-  const order = ordered(row.axis, set);
-  const even = order.every((o, k) => k === 0 || near(o.at - (order[k - 1]?.at ?? 0), row.step));
-  const last = order.at(-1)?.i;
-  if (!even || last === undefined || order.length < Math.max(2, row.items.length - 1)) return null;
-  const p = last.u.piece;
-  const whole = uncopiable(p) === null && (p.text?.paragraphs.length ?? 0) <= 1;
-  return whole ? { items: order.map((o) => o.i), last } : null;
+/** A copy of `i` that starts at `at` along the row's line, at the size and line of `i`; one of no words stays so. */
+function copyAt(a: Axis, { i, at }: Stand, words: Copy["text"]): Copy {
+  const none = (i.u.piece.text?.paragraphs.length ?? 0) === 0 && (words ?? []).every((x) => x.text === "");
+  const text = none ? null : words;
+  const b = forward(i.placed);
+  const own = placedAt(i.placed, a === "x" ? at : b.x, a === "x" ? b.y : at);
+  return { of: i, text, placed: { own, groups: i.placed.groups } };
 }
 
-/** Each set of the other pieces that is itself a row at the row's step: lines between its pieces. */
-function gridsOf(others: readonly Item[], row: Row): Grid[] {
-  const sets: Item[][] = [];
+/** The room each piece of the row, of the rows beside it and inside its span makes for the new ones. */
+function roomOf(row: Row, others: readonly Item[], slots: Slots, rows: readonly Beside[]): Map<Item, Room> {
+  const out = new Map<Item, Room>();
   for (const i of others) {
-    const set = sets.find((s) => s[0] !== undefined && alike(row.axis, s[0], i));
-    if (set === undefined) sets.push([i]);
-    else set.push(i);
+    const { at, length } = spanOf(row.axis, i.placed);
+    const kept = keeps(i.u.piece.kind, i.placed);
+    out.set(i, kept ? makesRoom(slots, at + length / 2, 0) : makesRoom(slots, at, length));
   }
-  return sets.flatMap((s) => gridOf(s, row) ?? []);
+  for (const g of [{ order: row.order, slots }, ...rows])
+    for (const o of g.order) out.set(o.i, makesRoom(g.slots, o.at, 0));
+  return out;
 }
 
-/** Copies of `src`, a step apart after it, one per text, at the size and line of `src`. */
-function copiesOf(row: Row, src: Item, texts: readonly Copy["text"][]): Copy[] {
-  const b = forward(src.placed);
-  return texts.map((text, j) => {
-    const at = lead(row.axis, b) + (j + 1) * row.step;
-    const own = placedAt(src.placed, row.axis === "x" ? at : b.x, row.axis === "x" ? b.y : at);
-    return { of: src, text, placed: { own, groups: src.placed.groups } };
-  });
-}
-
-/** A piece's own values on the row's new scale, and whether its length changed. */
-function scaled(p: Placed, kind: string, row: Row, s: number): { own: Own; resized: boolean } {
-  const a = row.axis;
-  const b = forward(p);
-  const to = (v: number): number => row.start + (v - row.start) * s;
-  const fixed = kind === "picture" || kind === "table" || turnedOff90(p);
-  const length = fixed ? len(a, b) : Math.round(len(a, b) * s);
-  const at = Math.round(fixed ? to(lead(a, b) + len(a, b) / 2) - length / 2 : to(lead(a, b)));
-  const sized: Placed = fixed
-    ? p
-    : { ...p, own: sizedTo(p, a === "x" ? length : b.w, a === "x" ? b.h : length) };
-  const own = placedAt(sized, a === "x" ? at : b.x, a === "x" ? b.y : at);
-  return { own, resized: length !== len(a, b) };
+/** The row's scale with `k` more pieces: dots, pieces as wide as high, keep their size where a gap stays between them. */
+function scaleOf(row: Row, k: number): Scale {
+  const b = forward(row.last.placed);
+  const dot = near(b.w, b.h) ? b.w : 0;
+  const share = (row.span - dot) / (row.span - dot + k * row.step);
+  const step = row.step * share;
+  if (dot > 0 && step >= dot * 1.05) return { axis: row.axis, start: row.start + dot / 2, share, step, dots: true };
+  const all = row.span / (row.span + k * row.step);
+  return { axis: row.axis, start: row.start, share: all, step: row.step * all, dots: false };
 }
 
 /** Every piece of the row and inside its span, and every copy, on the new scale. */
-function rescale(row: Row, items: readonly Item[], copies: readonly Copy[], k: number): void {
-  const s = row.span / (row.span + k * row.step);
-  for (const i of items) {
-    const r = scaled(i.placed, i.u.piece.kind, row, s);
-    i.placed = { ...i.placed, own: r.own };
-    i.resized = r.resized;
-  }
-  for (const c of copies)
-    c.placed = { ...c.placed, own: scaled(c.placed, c.of.u.piece.kind, row, s).own };
+function rescale(row: Row, room: ReadonlyMap<Item, Room>, copies: readonly Copy[], k: number): void {
+  const own = new Set(row.order.map((o) => o.i));
+  const standing = [...room].map(([i, r]): Lying => {
+    const { at, length } = spanOf(row.axis, i.placed);
+    return { placed: i.placed, kind: i.u.piece.kind, own: own.has(i), at: at + r.by, length: length + r.longer };
+  });
+  const made = copies.map((c): Lying => ({
+    ...{ placed: c.placed, kind: c.of.u.piece.kind, own: own.has(c.of) },
+    ...spanOf(row.axis, c.placed),
+  }));
+  const out = drawnIn(scaleOf(row, k), [...standing, ...made]);
+  [...room.keys()].forEach((i, n) => {
+    const to = out[n];
+    if (to === undefined) return;
+    i.placed = { ...i.placed, own: to.own };
+    i.resized = to.resized;
+  });
+  copies.forEach((c, n) => {
+    c.placed = { ...c.placed, own: out[room.size + n]?.own ?? c.placed.own };
+  });
 }
 
 /** "a row of 6 now 7: …", the receipt's sentence. */
-function told(row: Row, k: number, others: number, grids: readonly Grid[]): string {
-  const more = grids.map(
-    (g) => `, ${k} after {${g.last.u.anchor}}, the last of ${g.items.length} at the same step`,
+function told(row: Row, own: readonly Copy[], others: number, rows: readonly Beside[]): string {
+  const after = [...new Set(own.map((c) => c.of))].map(
+    (of) => `${own.filter((c) => c.of === of).length} after {${of.u.anchor}}`,
   );
+  const [k, n] = [own.length, row.order.length];
+  const more = rows.map((g) => `, ${k} beside {${g.order.at(-1)?.i.u.anchor ?? ""}}, the last of ${g.order.length} at the same step`);
   const span = `${row.axis} ${inch(row.start)} to ${inch(row.start + row.span)} in`;
-  const n = row.items.length;
-  return `a row of ${n} now ${n + k}: ${k} after {${row.last.u.anchor}}${more.join("")}; it keeps ${span}, and ${others} other pieces inside it were scaled with it`;
+  return `a row of ${n} now ${n + k}: ${after.join(", ")}${more.join("")}; it keeps ${span}, and ${others} other pieces inside it were scaled with it`;
 }
 
-function alone(op: PlaceOp, add: NonNullable<PlaceOp["row"]>["add"], index: number): RefusalReason | null {
+function alone(op: PlaceOp, add: RowAdd["add"], index: number): RefusalReason | null {
   if ([op.move, op.size, op.align, op.distribute, op.order].some((a) => a !== undefined))
     return invalid(index, "row", "row with move, size, align, distribute or order", "row alone");
   return add.length === 0 ? invalid(index, "row.add", "empty", "one text or more") : null;
 }
 
-/** Why the row's last piece cannot take the texts, or null. */
-function uncopied(row: Row, texts: readonly (readonly NewText[])[], index: number): RefusalReason | null {
-  const { anchor, piece } = row.last.u;
-  const why = uncopiable(piece);
-  if (why !== null)
-    return invalid(
-      index,
-      "targets",
-      `{${anchor}} is ${why}`,
-      "a row of shapes, text boxes, pictures or lines",
-    );
-  if ((piece.text?.paragraphs.length ?? 0) > 0 || texts.every((t) => t.every((p) => p.text === ""))) return null;
-  return invalid(index, "row.add", `{${anchor}} holds no text`, "a row of pieces that hold text");
+/** How many of the row's pieces stand before each new one, or the refusal of an `after` that breaks the row's order. */
+function placesOf(row: Row, add: RowAdd, index: number): number[] | RefusalReason {
+  const at = (a: AnchorId): number => row.order.findIndex((o) => o.i.u.anchor === a) + 1;
+  const out = add.add.map((_, j) => {
+    const a = add.after?.[j];
+    return a === undefined ? row.order.length : at(a);
+  });
+  const wrong = out.findIndex((n, j) => n === 0 || n < (out[j - 1] ?? 0));
+  if (wrong < 0) return out;
+  const a = add.after?.[wrong] ?? "";
+  return invalid(index, `row.after[${wrong}]`, `{${a}} is not one of the targets, in their order`, "a target for each text, in the row's order");
+}
+
+/** Why a piece of the row cannot take the text of its copy, or null. */
+function uncopied(copies: readonly Copy[], index: number): RefusalReason | null {
+  for (const { of, text } of copies) {
+    const { anchor, piece } = of.u;
+    const why = uncopiable(piece);
+    if (why !== null)
+      return invalid(index, "targets", `{${anchor}} is ${why}`, "a row of shapes, text boxes, pictures or lines");
+    if ((piece.text?.paragraphs.length ?? 0) === 0 && (text ?? []).some((p) => p.text !== ""))
+      return invalid(index, "row.add", `{${anchor}} holds no text`, "a row of pieces that hold text");
+  }
+  return null;
+}
+
+/** The rows beside the row, with the words `add.beside` gives their new pieces. */
+function rowsBeside(w: LookWork, row: Row, add: RowAdd, others: readonly Item[], slots: Slots, index: number) {
+  const given = [];
+  for (const b of add.beside ?? []) {
+    const texts = newTexts(w, b.add, index);
+    if (!Array.isArray(texts)) return texts;
+    if (b.after.length !== slots.holes.length || texts.length !== slots.holes.length)
+      return invalid(index, "row.beside", `${texts.length} texts after ${b.after.length} pieces`, "as many as `add` has");
+    given.push({ after: b.after, texts });
+  }
+  return besides(others, { axis: row.axis, step: row.step, count: row.order.length, slots }, given, index);
 }
 
 export function planRow(
   w: LookWork,
   op: PlaceOp,
-  add: NonNullable<PlaceOp["row"]>["add"],
+  add: RowAdd,
   targets: readonly Item[],
   index: number,
   id: OpId,
 ): RefusalReason | null {
-  const refused = alone(op, add, index);
+  const refused = alone(op, add.add, index);
   if (refused !== null) return refused;
   const row = rowOf(targets, index);
   if ("code" in row) return row;
-  const texts = newTexts(w, add, index);
+  const texts = newTexts(w, add.add, index);
   if (!Array.isArray(texts)) return texts;
-  const cannot = uncopied(row, texts, index);
+  const places = placesOf(row, add, index);
+  if (!Array.isArray(places)) return places;
+  const slots = slotsOf(row.order, row.step, places);
+  const own = copiesAt(slots, row.order).map((c, j) => copyAt(row.axis, c, texts[j] ?? null));
+  const cannot = uncopied(own, index);
   if (cannot !== null) return cannot;
   const others = inside(w, row);
   for (const i of others) {
     const clash = w.d.claim(`place:${i.u.slide.key}:${i.u.path.join(".")}`, index, i.u.anchor);
     if (clash !== null) return clash;
   }
-  const grids = gridsOf(others, row);
-  const copies = [
-    ...copiesOf(row, row.last, texts),
-    ...grids.flatMap((g) =>
-      copiesOf(
-        row,
-        g.last,
-        texts.map(() => null),
-      ),
-    ),
-  ];
-  const items = [...row.items, ...others];
-  rescale(row, items, copies, texts.length);
-  const moved = items.filter((i) => i.resized || !sameBox(forward(i.placed), i.box0));
+  const rows = rowsBeside(w, row, add, others, slots, index);
+  if (!Array.isArray(rows)) return rows;
+  const beside = rows.flatMap((g) =>
+    copiesAt(g.slots, g.order).map((c, j) => copyAt(row.axis, c, g.texts?.[j] ?? null)),
+  );
+  const copies = [...own, ...beside];
+  rescale(row, roomOf(row, others, slots, rows), copies, texts.length);
+  const moved = [...row.order.map((o) => o.i), ...others].filter((i) => i.resized || !sameBox(forward(i.placed), i.box0));
   const guard = placeGuards(w, moved);
   if (guard !== null) return guard;
   for (const i of moved) declarePlaced(w, i, id);
-  shareRow(w, row.items, id);
+  shareRow(w, row.order.map((o) => o.i), id);
   let prev: { of: Item; anchor: AnchorId } | null = null;
   for (const c of copies) {
     const anchor: AnchorId = prev !== null && prev.of === c.of ? prev.anchor : c.of.u.anchor;
     prev = { of: c.of, anchor: addCopy(w, c, id, { piece: c.of.u.piece, anchor }) };
   }
   const smaller = w.share < 1 ? `, their words at ${Math.round(w.share * 100)}% of their size` : "";
-  w.facts.said.push(`${told(row, texts.length, others.length, grids)}${smaller}`);
+  w.facts.said.push(`${told(row, own, others.length, rows)}${smaller}`);
   return null;
 }

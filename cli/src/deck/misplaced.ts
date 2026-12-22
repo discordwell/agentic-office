@@ -22,9 +22,10 @@ const who = (p: PieceNode): string => {
   return p.anchor === null ? `the \`${name}\` line above` : `{${p.anchor}} ${name}`;
 };
 
-/** A new line with its own box among a group's members. */
+/** A new line among a group's members: one with its own box, or a text box beside the group's text boxes. */
 const newMember = (p: PieceNode, text: string): boolean =>
-  p.members.length > 0 && pieceHeadOf(text).box !== null;
+  p.members.length > 0 &&
+  (pieceHeadOf(text).box !== null || (/^text box\b/u.test(text) && p.members.some((m) => /^text box\b/u.test(m.label))));
 
 /** `now` without such lines under its pieces, each named among `problems`; `base` is null for a new slide. */
 export function misplaced(

@@ -15,6 +15,7 @@ import {
 import { keyOfNormalized } from "../idempotency.ts";
 import { ScriptSchema } from "../ops.ts";
 import { AnchorIdSchema, DraftRevSchema, FileIdSchema, NewBulletSchema, opt, OpIdSchema } from "../schemas.ts";
+import { rowSchema } from "../tools/deck-row-inputs.ts";
 import { CONNECT_SIDES } from "../tools/deck-shape-inputs.ts";
 import { AddChartSchema, chartFill, ChartDataSchema, ChartLookSchema } from "./chart-ops.ts";
 import { ShapesOpSchema } from "./compose-ops.ts";
@@ -288,10 +289,7 @@ const LookOpSchemas = [
     distribute: opt(z.enum(["horizontal", "vertical"])),
     order: opt(z.enum(["front", "back", "forward", "backward", "listed"])),
     row: opt(
-      z.strictObject({
-        add: z.array(z.union([z.string(), z.array(z.string()).min(1)])).min(1),
-        fit: opt(z.boolean()),
-      }),
+      rowSchema(AnchorIdSchema, z.array(z.union([z.string(), z.array(z.string()).min(1)])).min(1)),
     ),
     copy: opt(
       z.strictObject({

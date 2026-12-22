@@ -7,6 +7,7 @@ import { DECK_NUMBERS, type DeckLook, type DeckNumbers } from "@agentic-office/t
 import { DeckLookSchema } from "../deck/file-props.ts";
 import { NewBulletSchema, opt } from "../schemas.ts";
 import { ChartFillSchema, type DeckChartFill } from "./deck-chart-inputs.ts";
+import { rowSchema, type RowAdd } from "./deck-row-inputs.ts";
 import { DeckFillTableSchema, type DeckFillTable } from "./deck-table-inputs.ts";
 
 export interface DeckReadInput {
@@ -59,8 +60,7 @@ export interface DeckPlaceInput<T = { readonly anchor: string; readonly expect: 
   readonly also?: readonly DeckPlaced<T>[];
   readonly distribute?: "horizontal" | "vertical";
   readonly order?: string;
-  /** A text of several paragraphs is a list of them; `fit`: the row's words made smaller together until all fit. */
-  readonly row?: { readonly add: readonly (string | readonly string[])[]; readonly fit?: boolean };
+  readonly row?: RowAdd<string>;
   /**
    * Alone, with one target: a copy of it at this box, in its group, holding `text`, else its own words, drawn right in
    * front of the piece `over` names, else of the target. `grow`: its group's box grows to hold it.
@@ -260,7 +260,7 @@ function placeSchema<T>(t: Schema<T>) {
     also: opt(z.array(z.strictObject(placed))),
     distribute: opt(z.enum(["horizontal", "vertical"])),
     order: opt(z.enum(["front", "back", "forward", "backward", "listed"])),
-    row: opt(z.strictObject({ add: z.array(words), fit: opt(z.boolean()) })),
+    row: opt(rowSchema(z.string(), z.array(words))),
     copy: opt(
       z.strictObject({
         x: length,

@@ -211,10 +211,20 @@ export interface PlaceOp {
   /**
    * Alone: the targets are a row of one size at equal steps; a copy of its last piece follows it per text, and the
    * row and every piece inside its span is scaled along its line so the row keeps its span. A text of several
-   * paragraphs is a list of them. `fit`: where the row's words no longer fit, all of them are made smaller together
-   * until they do, or the op is refused.
+   * paragraphs is a list of them. `after`: for each text the target it is a copy of and stands right after, the rest
+   * of the row a step on. `beside`: the words of the pieces another row at the row's step gains with it, a number or a
+   * heading for each of its pieces, each right after the piece `after` names. `fit`: where the row's words no longer fit, all of them are made smaller together until they
+   * do, or the op is refused.
    */
-  readonly row?: { readonly add: readonly (string | readonly string[])[]; readonly fit?: boolean };
+  readonly row?: {
+    readonly add: readonly (string | readonly string[])[];
+    readonly after?: readonly AnchorId[];
+    readonly beside?: readonly {
+      readonly after: readonly AnchorId[];
+      readonly add: readonly (string | readonly string[])[];
+    }[];
+    readonly fit?: boolean;
+  };
   /**
    * Alone, one target: its copy at this box on the slide, in its group, holding `text` (null: its own), drawn right in
    * front of the piece `over` beside it (absent: of the target). A text of several paragraphs is a list of them.
