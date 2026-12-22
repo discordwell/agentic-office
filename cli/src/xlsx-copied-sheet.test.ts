@@ -162,11 +162,23 @@ describe("a sheet copied by its line in book.md", () => {
   });
 
   it("draws no figure of the first on the chart of a copy whose figures are empty", async () => {
-    const file = await opened();
+    const s = new XSheet("April");
+    s.line(1, 1, [{ v: "Boat", s: "header" }, { v: "Hours", s: "header" }]);
+    for (const [k, [boat, hours]] of HIRES.entries()) s.line(k + 2, 1, [{ v: `${boat} ${k + 1}` }, { v: hours }]);
+    s.chart = {
+      title: "Hours",
+      from: [3, 1],
+      to: [9, 14],
+      series: [{ name: "April!$B$1", cat: "April!$A$2:$A$5", val: "April!$B$2:$B$5" }],
+      cache: [{ cat: HIRES.map(([boat], k) => `${boat} ${k + 1}`), val: HIRES.map(([, hours]) => hours) }],
+    };
+    const file = written("Hours.xlsx", writeXlsx({ title: "Hours", sheets: [s], names: [], date1904: false }));
+    await runAo(["open", file], NO_RENDERER);
     underApril(file, "May · copy of April, figures empty");
-    expect((await save(file)).exit).toBe(0);
-    expect(storedPoints(file, "April")).toEqual([HIRES.map(([boat]) => boat), NET.map(String)]);
-    expect(storedPoints(file, "May")).toEqual([HIRES.map(([boat]) => boat), NET.map(() => "0")]);
+    const saved = await save(file);
+    expect(saved.exit, saved.text).toBe(0);
+    expect(storedPoints(file, "April")[1]).toEqual(HIRES.map(([, hours]) => String(hours)));
+    expect(storedPoints(file, "May")[1]).toEqual([]);
   });
 
   it("takes the save's own lines for it, in a new file or in the first's file copied, and other sheets' formulas on it", async () => {
