@@ -40,18 +40,18 @@ function ticks(tea: string, ferry: string, looks = "/AP << /N << /1 6 0 R /Off 7
 const OFF = "/V /Off /AS /Off";
 const ON = "/V /1 /AS /1";
 
-/** A group of two round buttons that holds `value`, with the state each button shows. */
-function days(value: string, sat: string, sun: string): Uint8Array {
-  const button = (name: string, y: number, state: string): string =>
-    `<< /Type /Annot /Sub#74ype /Widget /P 3 0 R /Parent 8 0 R /F 4 /Re#63t [72 ${y - 2} 84 ${y + 10}] /AP << /N << /${name} 6 0 R /Off 7 0 R >> >> /AS /${state} >>`;
+/** A group of two round buttons that holds `value`, with the state each button shows, and the /V a script gave each of its own. */
+function days(value: string, sat: string, sun: string, form = "", own = ["", ""]): Uint8Array {
+  const button = (name: string, y: number, state: string, more = ""): string =>
+    `<< /Type /Annot /Sub#74ype /Widget /P 3 0 R /Parent 8 0 R /F 4 /Re#63t [72 ${y - 2} 84 ${y + 10}] /AP << /N << /${name} 6 0 R /Off 7 0 R >> >> /AS /${state} ${more} >>`;
   return pdfBytes([
-    "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [8 0 R] >> >>",
+    "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [8 0 R] FORM >> >>".replace("FORM", form),
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
     ...page(`${line(700, "Saturday")}\n${line(670, "Sunday")}`, "9 0 R 10 0 R"),
     ...LOOKS,
-    `<< /FT /Btn /Ff 49152 /T (day) /TU (Day) /V /${value} /Kids [9 0 R 10 0 R] >>`,
-    button("sat", 700, sat),
-    button("sun", 670, sun),
+    `<< /FT /Btn /Ff 49152 /T (day) /TU (Day) ${value} /Kids [9 0 R 10 0 R] >>`,
+    button("sat", 700, sat, own[0]),
+    button("sun", 670, sun, own[1]),
   ]);
 }
 
@@ -78,9 +78,30 @@ describe("ao check on the ticks of a PDF's form", () => {
   });
 
   it("names a group whose buttons show another choice than it holds", async () => {
-    expect(await findings(days("sun", "Off", "sun"), days("sat", "sat", "Off"))).toEqual([]);
-    expect(await findings(days("sun", "sat", "Off"), days("sat", "sat", "Off"))).toEqual([
+    expect(await findings(days("/V /sun", "Off", "sun"), days("/V /sat", "sat", "Off"))).toEqual([]);
+    expect(await findings(days("/V /sun", "sat", "Off"), days("/V /sat", "sat", "Off"))).toEqual([
       '- the form: "Day" holds the answer "Sunday" and shows "Saturday" ticked. Set the state (/AS) of the chosen button to its own name, and of each other one to /Off.',
+    ]);
+  });
+
+  it("names a group whose answer is no name of a button, in a form that asks each viewer to draw it anew", async () => {
+    const asks = "/NeedAppearances true";
+    const empty = days("/V /Off", "Off", "Off", asks);
+    const said = '- the form: the answer to "Day" shows no dot in some viewers, those built on Poppler among them. Set the value (/V) of the group to the name of its ticked button, here /sun, as a PDF name and not as a text string.';
+    for (const value of ["/V (/sun)", "/V (sun)", ""]) {
+      expect(await findings(days(value, "Off", "sun", asks), empty)).toEqual([said]);
+      expect(await findings(days(value, "Off", "sun", asks))).toEqual([said]);
+      expect(await findings(days(value, "Off", "sun"), empty)).toEqual([]);
+    }
+    expect(await findings(days("/V (/sun)", "Off", "sun", asks, ["/V /Off", "/V /sun"]), empty)).toEqual([said]);
+    expect(await findings(days("/V /sun", "Off", "sun", asks, ["/V /Off", "/V /sun"]), empty)).toEqual([]);
+    expect(await findings(days("/V (/sun)", "Off", "sun", asks), days("/V (/sun)", "Off", "sun", asks))).toEqual([]);
+    expect(await findings(empty)).toEqual([]);
+  });
+
+  it("names a group whose answer is none of its buttons", async () => {
+    expect(await findings(days("/V /mon", "Off", "Off"), days("/V /Off", "Off", "Off"))).toEqual([
+      `- the form: "Day" holds a tick, and its box shows none in many viewers. Set the value (/V) and the box's state (/AS) both to the name of the box's own drawing of a tick, here /sat, /sun.`,
     ]);
   });
 });

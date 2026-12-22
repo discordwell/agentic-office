@@ -58,8 +58,8 @@ function linksOf({ doc, model }: PdfRead): Link[] {
   });
 }
 
-/** The words of a page whose letters' middles lie in a rectangle. */
-const wordsIn = (p: PageModel, rect: Rect): string => p.lines.map((l) => under(l, rect)).filter((t) => t !== "").join(" ");
+/** The words of a page whose letters' middles lie in a rectangle, without the dots that lead to a contents entry's page. */
+const wordsIn = (p: PageModel, rect: Rect): string => p.lines.map((l) => under(l, rect)).filter((t) => t !== "").join(" ").replace(/\s*(?:\.\s?){4,}.*$/u, "");
 
 /** The words of a line whose letters' middles lie in a rectangle. */
 export function under(l: TextLine, rect: Rect): string {

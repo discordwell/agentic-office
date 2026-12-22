@@ -1,6 +1,7 @@
 // The ticks of a PDF's form that its boxes do not show. A viewer draws a tick box or a round button by the name of its
 // state (/AS), out of the drawings the box has of its own (/AP); the answer (/V) is held beside them. A script that
-// writes the answer alone, or under a name none of the box's drawings has, leaves the page as it was.
+// writes the answer alone, or under a name none of the box's drawings has, leaves the page as it was. A form that sets
+// /NeedAppearances is drawn anew by some viewers, which then ask a group's answer for the name of the ticked button.
 import type { FieldModel, WidgetModel } from "@agentic-office/contracts";
 import { cut, fieldName, some, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
 import { PAINTS, opsOf } from "@agentic-office/service/core/pdf/form";
@@ -67,6 +68,39 @@ function noTick(bare: readonly Unlike[]): Finding[] {
   ];
 }
 
+/** A group's ticked button that a viewer which draws the form itself (/NeedAppearances) leaves empty: Poppler does. */
+interface Lost {
+  readonly field: FieldModel;
+  readonly state: string;
+}
+
+function lostRedrawn({ doc, model }: PdfRead): Lost[] {
+  if (model.form?.needAppearances !== true) return [];
+  return model.form.fields.flatMap((field): Lost[] => {
+    if (field.kind !== "radio") return [];
+    const shown = field.widgets.filter((w) => w.visible === "yes").flatMap((w) => shownBy(doc, w) ?? []);
+    const [state] = shown;
+    const held = at(doc, { t: "ref", v: field.ref }, "V");
+    return state === undefined || shown.length > 1 || (held?.t === "name" && held.v === state) ? [] : [{ field, state }];
+  });
+}
+
+/** The groups whose answer some viewers leave out, in one line. */
+function redrawn(lost: readonly Lost[]): Finding[] {
+  if (lost.length === 0) return [];
+  const one = lost.length === 1;
+  const names = [...new Set(lost.map((l) => `/${l.state}`))].slice(0, 2).join(" or ");
+  return [
+    {
+      key: `ticks redrawn ${lost.map((l) => `${l.field.fullName} ${l.state}`).join("|")}`,
+      at: "the form",
+      seen: `${one ? "the answer to" : `${lost.length} answers,`} ${some(lost.map((l) => quoted(fieldName(l.field))))}${one ? " shows" : ", show"} no dot in some viewers, those built on Poppler among them`,
+      fix: `Set the value (/V) of ${one ? "the group" : "each group"} to the name of its ticked button, here ${names}, as a PDF name and not as a text string`,
+      rank: 1,
+    },
+  ];
+}
+
 const otherTick = ({ field, shows }: Unlike): Finding => ({
   key: `ticks other ${field.fullName}`,
   at: "the form",
@@ -78,5 +112,8 @@ const otherTick = ({ field, shows }: Unlike): Finding => ({
 export function undrawnTicks({ was, now }: PdfLook): Finding[] {
   const had = new Set((was === null ? [] : unlike(was)).map(keyOf));
   const found = unlike(now).filter((u) => !had.has(keyOf(u)));
-  return [...noTick(found.filter((u) => u.shows.length === 0)), ...found.filter((u) => u.shows.length > 0).map(otherTick)];
+  const lost = new Set((was === null ? [] : lostRedrawn(was)).map((l) => `${l.field.fullName} ${l.state}`));
+  const other = new Set(found.map((u) => u.field.fullName));
+  const gone = lostRedrawn(now).filter((l) => !other.has(l.field.fullName) && !lost.has(`${l.field.fullName} ${l.state}`));
+  return [...redrawn(gone), ...noTick(found.filter((u) => u.shows.length === 0)), ...found.filter((u) => u.shows.length > 0).map(otherTick)];
 }
