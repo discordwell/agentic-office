@@ -29,9 +29,24 @@ export interface Item {
   readonly look?: ChartLookIn;
 }
 
-/** Each chart op with its item's legend and labels; a call's items parse to its ops one for one. */
-export const withLooks = (ops: readonly SheetOp[], items: readonly Item[]): SheetOp[] =>
+/** Whether the item's cells undo the merges they are in. */
+const splits = (i: Item | undefined): boolean =>
+  (i?.edit.kind === "set" || i?.edit.kind === "fill") && i.edit.split === true;
+
+/** Whether a call's items say more than its tool's wire holds: a chart's look, a merge undone. */
+export const saysMore = (items: readonly Item[]): boolean =>
+  items.some((i) => i.look !== undefined || splits(i));
+
+/**
+ * A call's ops with what its items say and the wire lacks: each chart op with its legend and labels, as a call's
+ * charts parse to its ops one for one, and each cell or fill that undoes the merges it is in, as the cells or fills of
+ * a call parse to those of its one op.
+ */
+export const withMore = (ops: readonly SheetOp[], items: readonly Item[]): SheetOp[] =>
   ops.map((op, k) => {
+    const split = (j: number): { split?: true } => (splits(items[j]) ? { split: true } : {});
+    if (op.op === "set_cells") return { ...op, items: op.items.map((x, j) => ({ ...x, ...split(j) })) };
+    if (op.op === "fill") return { ...op, fills: op.fills.map((x, j) => ({ ...x, ...split(j) })) };
     const look = items[k]?.look;
     return look === undefined || (op.op !== "add_chart" && op.op !== "edit_chart")
       ? op

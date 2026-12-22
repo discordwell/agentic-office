@@ -23,7 +23,8 @@ import {
   lineOp,
   goesLate,
   newLine,
-  withLooks,
+  saysMore,
+  withMore,
   type Call,
   type Item,
   type SheetEdit,
@@ -220,8 +221,8 @@ export function inputOf(c: Call, base: number): Record<string, unknown> {
 }
 
 /**
- * One call's answer: a write by the tools' wire input, or a batch of core ops at the folder's draft. A chart line's
- * legend and labels, which the wire lacks, go on the ops its call parses to.
+ * One call's answer: a write by the tools' wire input, or a batch of core ops at the folder's draft. What the wire
+ * lacks (saysMore) goes on the ops its call parses to.
  */
 async function sendOne(
   t: SheetTurn,
@@ -230,14 +231,13 @@ async function sendOne(
   call: Call,
   items: readonly Item[],
 ): Promise<SheetApplied | Refused> {
-  const looks = items.some((i) => i.look !== undefined);
-  if (call.tool !== "batch" && !looks)
+  if (call.tool !== "batch" && !saysMore(items))
     return t.s.write(call.tool, inputOf({ ...call, items }, base), t.call());
   let ops = items.flatMap((i) => (i.op === undefined ? [] : [i.op]));
   if (call.tool !== "batch") {
     const parsed = await t.s.parse(call.tool, inputOf({ ...call, items }, base), t.call());
     if ("outcome" in parsed) return parsed;
-    ops = withLooks(parsed.ops, items);
+    ops = withMore(parsed.ops, items);
   }
   return (await t.s.apply(file, { base: base as DraftRev, ops }, t.call())).result;
 }

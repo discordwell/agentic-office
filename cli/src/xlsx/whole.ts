@@ -7,7 +7,7 @@
 // refusal is. One whose refusal names no line is sent alone, before the rest of its batch goes again: sent after it,
 // it would meet the batch's own writes on its cells, a look given them, as cells changed since the folder's draft.
 import type { RefusalReason } from "@agentic-office/contracts";
-import { withLooks, type Call, type Item, type SheetEdit } from "@agentic-office/service/ao/xlsx";
+import { withMore, type Call, type Item, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import {
   formatA1,
   parseA1,
@@ -38,7 +38,7 @@ async function partsOf(t: SheetTurn, base: number, call: Call, refused: Refusals
     const part = { ...call, items };
     const b = await t.s.parse(tool, inputOf(part, base), t.call());
     if (!("outcome" in b)) {
-      out.push({ call: part, ops: withLooks(b.ops, items) });
+      out.push({ call: part, ops: withMore(b.ops, items) });
       continue;
     }
     const parts = divided(call, items, itemNamed(b.reason, items), b.reason);

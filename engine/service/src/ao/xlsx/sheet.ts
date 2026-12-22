@@ -45,6 +45,7 @@ export interface SheetLayout {
   readonly loose: ReadonlyMap<number, readonly number[]>;
   /** The `#` lines, which a save leaves as they are. */
   readonly facts: readonly string[];
+  readonly merges: readonly Area[];
 }
 
 export const cellKey = (row: number, col: number): string => `${columnLetters(col)}${row}`;
@@ -291,5 +292,6 @@ export function sheetLayout(
     blocks,
     loose: looseLooks(sheet, outside),
     facts,
+    merges: sheet.merges,
   };
 }

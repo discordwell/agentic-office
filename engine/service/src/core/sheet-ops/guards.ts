@@ -1,6 +1,7 @@
 // The guards every value write meets: a cell that belongs to a spill, a legacy array over more than one cell, a data
 // table, a pivot, a table's header row or a rich value is read-only; rich text is not edited inside; and a write
-// meets a merged range whole or not at all, an inner cell going to its top-left. A totals-row cell whose column
+// meets a merged range whole or not at all, an inner cell going to its top-left, but for one that undoes the merges it
+// meets (merges.ts). A totals-row cell whose column
 // names no total function or label is read-only too: Excel would not open a file with a value there without a repair
 // prompt.
 import type { RefusalReason } from "@agentic-office/contracts";
@@ -99,15 +100,31 @@ export function readOnlyCell(
   return null;
 }
 
+/** Whether the range, which meets the merge, holds a cell of it besides its first. */
+const pastFirst = (m: RangeAt, r: RangeAt): boolean =>
+  Math.min(m.bottom, r.bottom) > m.top || Math.min(m.right, r.right) > m.left;
+
 export type Merged =
-  | { readonly ok: true; readonly range: RangeAt; readonly skip: (at: CellAt) => boolean }
+  | {
+      readonly ok: true;
+      readonly range: RangeAt;
+      readonly skip: (at: CellAt) => boolean;
+      /** The merges the write undoes. */
+      readonly undone: readonly RangeAt[];
+    }
   | { readonly ok: false; readonly reason: RefusalReason };
 
 /**
  * A write's range against the sheet's merges. One inner cell of a merge goes to its top-left (merged_anchor); a
- * range that covers part of a merge is refused; inner cells of a merge the range covers whole are skipped.
+ * range that covers part of a merge is refused; inner cells of a merge the range covers whole are skipped. With `split`
+ * every cell is written where it is, and a merge that holds one past its first cell is undone.
  */
-export function againstMerges(ctx: PlanContext, sheet: SheetModel, range: RangeAt): Merged {
+export function againstMerges(
+  ctx: PlanContext,
+  sheet: SheetModel,
+  range: RangeAt,
+  split = false,
+): Merged {
   const single = range.top === range.bottom && range.left === range.right;
   const hit = sheet.merges.filter(
     (m) =>
@@ -116,10 +133,12 @@ export function againstMerges(ctx: PlanContext, sheet: SheetModel, range: RangeA
       m.left <= range.right &&
       range.left <= m.right,
   );
+  if (split)
+    return { ok: true, range, skip: () => false, undone: hit.filter((m) => pastFirst(m, range)) };
   if (single) {
     const m = hit[0];
     if (m === undefined || (m.top === range.top && m.left === range.left))
-      return { ok: true, range, skip: () => false };
+      return { ok: true, range, skip: () => false, undone: [] };
     const to = { ...range, bottom: m.top, top: m.top, left: m.left, right: m.left };
     ctx.notes.push({
       note: "merged_anchor",
@@ -127,7 +146,7 @@ export function againstMerges(ctx: PlanContext, sheet: SheetModel, range: RangeA
       to: addressAt(ctx.model, { sheet: range.sheet, row: m.top, col: m.left }),
       merge: rangeText(ctx.model, m),
     });
-    return { ok: true, range: to, skip: () => false };
+    return { ok: true, range: to, skip: () => false, undone: [] };
   }
   const partial = hit.find(
     (m) =>
@@ -151,6 +170,7 @@ export function againstMerges(ctx: PlanContext, sheet: SheetModel, range: RangeA
     range,
     skip: (at) =>
       hit.some((m) => inside(m, at.row, at.col) && !(m.top === at.row && m.left === at.col)),
+    undone: [],
   };
 }
 

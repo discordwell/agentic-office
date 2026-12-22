@@ -6,6 +6,7 @@ import {
   columnLetters,
   type CellAt,
   type OpId,
+  type RangeAt,
   type SetCells,
   type ValueInput,
 } from "@agentic-office/types";
@@ -29,6 +30,7 @@ import { cellMatches, expectAt, isEmpty, type Scalar } from "./expect.ts";
 import { checkFormula } from "./formula.ts";
 import { withTableNotes } from "./table-refs.ts";
 import { againstMerges, blank, readOnlyCell } from "./guards.ts";
+import { undoing } from "./merges.ts";
 import { mismatch } from "./mismatch.ts";
 import { noteTyped } from "./patterned.ts";
 import { noteValidation } from "./validated.ts";
@@ -284,6 +286,7 @@ function shapeProblem(item: Item, range: Item["at"]): string | null {
 
 export function planSet(ctx: PlanContext, op: SetCells, id: OpId): Planned {
   const writes: CellWrite[] = [];
+  const undone = new Set<RangeAt>();
   for (const [k, item] of op.items.entries()) {
     const sheet = writableSheet(ctx.model, item.at.sheet);
     if ("code" in sheet) return refuse(sheet);
@@ -292,8 +295,9 @@ export function planSet(ctx: PlanContext, op: SetCells, id: OpId): Planned {
       return refuse(
         invalid(`cells[${k}]`, shape, "value for one cell or for every cell, or values"),
       );
-    const merged = againstMerges(ctx, sheet, item.at);
+    const merged = againstMerges(ctx, sheet, item.at, item.split);
     if (!merged.ok) return refuse(merged.reason);
+    for (const m of merged.undone) undone.add(m);
     for (let row = merged.range.top; row <= merged.range.bottom; row++)
       for (let col = merged.range.left; col <= merged.range.right; col++) {
         const at = { sheet: item.at.sheet, row, col };
@@ -314,7 +318,7 @@ export function planSet(ctx: PlanContext, op: SetCells, id: OpId): Planned {
         writes.push(w);
       }
   }
-  return { ok: true, writes };
+  return { ok: true, writes, rules: undoing(undone) };
 }
 
 function innerMerge(ctx: PlanContext, sheet: SheetModel, at: CellAt): RefusalReason {

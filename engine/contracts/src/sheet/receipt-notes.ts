@@ -63,6 +63,8 @@ export type SheetReceiptNote =
       readonly to: string;
       readonly test?: string | undefined;
     }
+  /** A merge undone, as a write gave a cell of it past its first a value of its own. */
+  | { readonly note: "merge_undone"; readonly merge: string }
   /** A constant written where the cell's data validation does not take it; the write stands. */
   | {
       readonly note: "outside_validation";
@@ -144,6 +146,7 @@ export const SheetReceiptNoteSchema: Schema<SheetReceiptNote> = z.union([
     to: z.string(),
     test: z.string().optional(),
   }),
+  z.strictObject({ note: z.literal("merge_undone"), merge: z.string() }),
   z.strictObject({
     note: z.literal("outside_validation"),
     at: z.string(),
@@ -214,6 +217,8 @@ export function sheetNoteText(n: SheetReceiptNote): string {
         : n.from === ""
           ? `note: a new drop-down list covers ${n.to}`
           : `note: the ${n.what === "conditional" ? "conditional format" : "validation"} on ${n.from} now covers ${n.to}, as the fill copies it`;
+    case "merge_undone":
+      return `note: the merge ${n.merge} is undone, as its cells hold values of their own now`;
     case "outside_validation":
       return `note: ${more(`${n.at} "${n.sent}"`, n.cells, "is", "are")} outside the validation on ${n.range} (${n.rule})`;
     case "text_cut":

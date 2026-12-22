@@ -223,6 +223,8 @@ export interface SetCells {
     /** One array per row of the range. */
     readonly values?: readonly (readonly ValueInput[])[];
     readonly departure?: boolean;
+    /** Each merge that holds the cell anywhere but first is undone, and the cell takes the value itself. */
+    readonly split?: true;
   }[];
 }
 export interface FillFormula {
@@ -234,6 +236,8 @@ export interface FillFormula {
     readonly like?: CellAt;
     readonly expect?: Expect;
     readonly overwrites?: readonly CellAt[];
+    /** As a set item's: the merges over the filled cells are undone. */
+    readonly split?: true;
   }[];
 }
 export interface InsertLines {

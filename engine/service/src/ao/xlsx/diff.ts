@@ -18,17 +18,16 @@ import {
   same,
   type Ctx,
 } from "./diff-ctx.ts";
-import { FORMS_LINE } from "./column-forms.ts";
 import { onNote, type Note } from "./diff-note.ts";
 import { expectOf, type Collected, type SheetEdit } from "./edits.ts";
 import { factRefusal } from "./facts.ts";
 import { onFilterLine } from "./filter-line.ts";
+import { ownFact } from "./layout-lines.ts";
 import { laterLines } from "./later-lines.ts";
 import { namedTwice } from "./named-twice.ts";
 import { keyed, lineKey, namesAdded, newKey, onNewLine, stayNote } from "./new-lines.ts";
 import { filledByLine, fillParts, leftToLine, rowLines } from "./own-values.ts";
 import { inDeletedLines } from "./in-deleted.ts";
-import { STILL_LINE } from "./kept-at.ts";
 import { headedLefts, headings, parseSheet, type Parsed } from "./parse.ts";
 import { pastInserts, readAsNew, rowInserts } from "./past-inserts.ts";
 import {
@@ -40,6 +39,7 @@ import {
   rangeFromAbove,
 } from "./row-below.ts";
 import { rowForm } from "./row-form.ts";
+import { splitMerges } from "./split-merges.ts";
 import { removed } from "./removed.ts";
 import { readBack, ROW_MOVED } from "./read-back.ts";
 import { wordsTaken, writtenWhole } from "./whole.ts";
@@ -279,17 +279,6 @@ function onStructure(c: Ctx, p: Extract<Parsed, { kind: "structure" }>, text: st
 
 const keyOf = (p: Parsed): string | null => (keyed(p) ? lineKey(p) : null);
 
-/**
- * The sheet's head line and a block's heading: they say where the lines are, and a save lays them out anew. One
- * that differs is a copy from before the last save, never an edit to refuse.
- */
-const LAYOUT_HEAD =
-  /^(?:# [^:]+: (?:empty|[A-Z]+\d+(?::[A-Z]+\d+)?, \d+ cells? with content)|## [A-Z]+\d+:[A-Z]+\d+: a row a line\b.*)$/u;
-
-/** A layout's own `#` line: one it holds, its head, a column's formulas, or one it put under a kept line. */
-const ownFact = (text: string, heads: ReadonlySet<string>): boolean =>
-  heads.has(text) || LAYOUT_HEAD.test(text) || FORMS_LINE.test(text) || STILL_LINE.test(text);
-
 /** One line that is not a row's or a new row's. */
 function onLine(c: Ctx, p: Parsed, text: string, heads: ReadonlySet<string>): void {
   if (p.kind === "cell") onCell(c, p);
@@ -399,5 +388,6 @@ export function sheetEdits(
   removed(c);
   wordsTaken(c, writtenWhole(c));
   inDeletedLines(c);
+  splitMerges(c);
   return { edits: c.edits, problems: c.problems, notes: c.notes };
 }

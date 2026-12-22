@@ -3,7 +3,7 @@
 // content only when overwrites lists it. One plain formula per cell: no new shared group. The conditional formats and
 // validations over what the fill copies grow with it (fill-rules.ts).
 import type { RefusalReason, ShownCell } from "@agentic-office/contracts";
-import type { CellAt, FillFormula, OpId, XfIndex } from "@agentic-office/types";
+import type { CellAt, FillFormula, OpId, RangeAt, XfIndex } from "@agentic-office/types";
 import { shownFormula, translateFormula } from "../formula/index.ts";
 import type { CellModel, SheetModel } from "../sml/index.ts";
 import { writtenXf } from "./classes.ts";
@@ -23,6 +23,7 @@ import { cellMatches, isEmpty, type Scalar } from "./expect.ts";
 import { checkFormula } from "./formula.ts";
 import { withTableNotes } from "./table-refs.ts";
 import { againstMerges, readOnlyCell } from "./guards.ts";
+import { undoing } from "./merges.ts";
 import { mismatch } from "./mismatch.ts";
 import { rulesFollowing, type RuleGrowth } from "./fill-rules.ts";
 
@@ -103,7 +104,13 @@ function mayFill(
   return col.profile?.departures.some((d) => d.at.row === at.row && d.at.col === at.col) === true;
 }
 
-function planOne(ctx: PlanContext, f: Fill, k: number, id: OpId): CellWrite[] | RefusalReason {
+function planOne(
+  ctx: PlanContext,
+  f: Fill,
+  k: number,
+  id: OpId,
+  undone: Set<RangeAt>,
+): CellWrite[] | RefusalReason {
   const sheet = writableSheet(ctx.model, f.range.sheet);
   if ("code" in sheet) return sheet;
   const r = f.range;
@@ -115,8 +122,9 @@ function planOne(ctx: PlanContext, f: Fill, k: number, id: OpId): CellWrite[] | 
     );
   const source = sourceOf(ctx, f, k);
   if ("code" in source) return source;
-  const merged = againstMerges(ctx, sheet, r);
+  const merged = againstMerges(ctx, sheet, r, f.split);
   if (!merged.ok) return merged.reason;
+  for (const m of merged.undone) undone.add(m);
   const cells = cellsOf(merged.range).filter((at) => !merged.skip(at));
   for (const at of cells) {
     const locked = readOnlyCell(ctx, sheet, at);
@@ -217,8 +225,9 @@ export function planFill(ctx: PlanContext, op: FillFormula, id: OpId): Planned {
   const writes: CellWrite[] = [];
   const blocked: ShownCell[] = [];
   const rules: RuleGrowth[] = [];
+  const undone = new Set<RangeAt>();
   for (const [k, f] of op.fills.entries()) {
-    const one = planOne(ctx, f, k, id);
+    const one = planOne(ctx, f, k, id, undone);
     if (!Array.isArray(one) && one.code === "fill_would_overwrite") blocked.push(...one.cells);
     else if (!Array.isArray(one)) return refuse(one);
     else writes.push(...one);
@@ -227,5 +236,5 @@ export function planFill(ctx: PlanContext, op: FillFormula, id: OpId): Planned {
   }
   return blocked.length > 0
     ? refuse({ code: "fill_would_overwrite", cells: blocked })
-    : { ok: true, writes, rules };
+    : { ok: true, writes, rules: [...rules, ...undoing(undone)] };
 }

@@ -27,6 +27,10 @@ const ARRAY_FORMS: Readonly<Record<string, string>> = {
     "has XLOOKUP or XMATCH search more than one column, or give from a range not as long as the one it searches, for which Excel shows #VALUE!: search one column and give from one of the same rows, as =XLOOKUP(F2,A2:A9,C2:C9)",
 };
 
+/** What cells inside a merge are, and which cell of it shows. */
+export const underMerge = (range: string, merge: string, first: string): string =>
+  `${range} ${range.includes(":") ? "covers part of" : "is under"} the merged cells ${merge}, which show only what ${first} holds`;
+
 const WORDS: { readonly [K in RefusalReason["code"]]?: (r: Of<K>) => string } = {
   formula_invalid: (r) =>
     ARRAY_FORMS[r.problem] !== undefined
@@ -37,7 +41,7 @@ const WORDS: { readonly [K in RefusalReason["code"]]?: (r: Of<K>) => string } = 
   name_unknown: (r) =>
     `the workbook defines no name ${r.name}${r.nearest.length === 0 ? "" : `: did you mean ${r.nearest.join(", ")}`}; names.md lists them`,
   in_merged_cell: (r) =>
-    `${r.range} ${r.range.includes(":") ? "covers part of" : "is under"} the merged cells ${r.merge}, which show only what ${r.topLeft} holds: write it in ${r.topLeft}, or in a cell outside them`,
+    `${underMerge(r.range, r.merge, r.topLeft)}: write it in ${r.topLeft}, or in a cell outside them`,
   read_only_cell: (r) =>
     `${r.at} belongs to ${r.owner} (${r.why.replaceAll("_", " ")}), which ao does not write: leave the line as it was`,
   rich_text_cell: (r) =>

@@ -31,6 +31,7 @@ const empty = (name: string): SheetLayout => ({
   blocks: [],
   loose: new Map(),
   facts: [],
+  merges: [],
 });
 
 /** The sheets a book.md reading renames, by new name: each one's name in the layout. */

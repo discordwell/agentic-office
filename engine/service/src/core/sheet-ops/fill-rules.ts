@@ -20,6 +20,7 @@ import {
 } from "../refs/sheet-xml.ts";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
 import { filterNames, filterSplices, type FilterMove } from "./filter-move.ts";
+import { mergeSplices } from "./merges.ts";
 import { anchoredFirst, ruleFormulaAt } from "./rule-anchor.ts";
 import {
   elementRange,
@@ -34,8 +35,11 @@ import {
 
 export interface RuleGrowth {
   readonly sheet: SheetKey;
-  /** "filter": the sheet's filter buttons, moved by a format op (filter-move.ts); a fill never moves them. */
-  readonly kind: "conditional" | "validation" | "filter";
+  /**
+   * "filter": the sheet's filter buttons, moved by a format op (filter-move.ts); a fill never moves them. "merge": a
+   * merge a write undid (merges.ts), its `to` empty.
+   */
+  readonly kind: "conditional" | "validation" | "filter" | "merge";
   /** The rule's areas as the file holds them, and as the fill leaves them. */
   readonly from: readonly RangeAt[];
   readonly to: readonly RangeAt[];
@@ -240,13 +244,16 @@ export function rulesEdits(
     };
     const made = mine.filter((r) => r.kind === "validation" && r.from.length === 0);
     const found = mine.flatMap((r) => {
-      if (r.kind === "filter" || r.from.length === 0) return [];
+      if (r.kind === "filter" || r.kind === "merge" || r.from.length === 0) return [];
       const el = els[r.kind].find((e) => sameAreas(attrAt(t, e, "sqref")?.value ?? "", r.from));
       return el === undefined ? [] : [{ r, el }];
     });
     const lists =
       els.validation.length - found.filter((f) => isRemoval(f.r, "validation")).length + made.length;
-    const splices: XmlSplice[] = [];
+    const splices: XmlSplice[] = mergeSplices(
+      t,
+      mine.flatMap((r) => (r.kind === "merge" ? r.from : [])),
+    );
     const moved = mine.find((r) => r.kind === "filter");
     const [from, to] = [moved?.from[0], moved?.to[0]];
     if (from !== undefined && to !== undefined) {
@@ -281,6 +288,7 @@ function testNow(sheet: SheetModel | undefined, r: RuleGrowth): string | undefin
 export const grownNote = (model: WorkbookModel, r: RuleGrowth): SheetReceiptNote => {
   const sheet = model.sheets.find((s) => s.key === r.sheet);
   const at = (areas: readonly RangeAt[]): string => areas.map((a) => formatA1(a, sheet?.name ?? null)).join(" ");
+  if (r.kind === "merge") return { note: "merge_undone", merge: at(r.from) };
   const test = testNow(sheet, r);
   const to = at(r.to.length === 0 ? r.to : anchoredFirst(r.to));
   return { note: "rule_extended", what: r.kind, from: at(r.from), to, ...(test === undefined ? {} : { test }) };

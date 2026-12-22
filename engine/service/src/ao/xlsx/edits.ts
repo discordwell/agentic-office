@@ -50,6 +50,8 @@ export type SheetEdit =
       /** A cell of a range line, `line`, down a new column with rows inserted among its own: the line's first cell and
        * its formula there, which goes down from that cell as a fill does. */
       readonly down?: { readonly line: string; readonly at: string; readonly formula: string };
+      /** Its cell is inside a merge, which the save undoes (split-merges.ts). */
+      readonly split?: true;
     }
   | {
       readonly kind: "fill";
@@ -58,6 +60,8 @@ export type SheetEdit =
       readonly formula: string;
       readonly expect: string | null;
       readonly from: From;
+      /** As a set's. */
+      readonly split?: true;
     }
   | {
       readonly kind: "note";

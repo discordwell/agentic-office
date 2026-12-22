@@ -11,6 +11,7 @@ import { departedLines, type Asked } from "./departs.ts";
 import { heightLines } from "./heights.ts";
 import { paperLine, printLine, type Looked, type Print } from "./print-line.ts";
 import { cellsOf, EACH } from "./rule-groups.ts";
+import { undoneLine } from "./split-merges.ts";
 
 type Note = SheetApplied["notes"][number];
 
@@ -172,7 +173,8 @@ function noteLine(n: Note, after: WorkbookModel): string | null {
     case "number_from_text":
       return `${n.at} took "${n.from}" as the number ${n.to}`;
     case "format_typed":
-      // Said once for the save, by format (typedLines).
+    case "merge_undone":
+      // Said once for the save (typedLines, undoneLine).
       return null;
     case "look_beside":
       return besideLine(n, after);
@@ -379,6 +381,7 @@ export function factsAfter(
       looked,
     ),
   );
+  out.other.push(...undoneLine(applied.flatMap((a) => a.notes)));
   out.other.push(...typedLines(applied.flatMap((a) => a.notes), after));
   for (const [sheet, rows] of heights) readable.push(...heightLines(sheet, rows));
   const region = regionLine([...regional.values()]);
