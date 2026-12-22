@@ -48,6 +48,26 @@ export function itemLike(
   return null;
 }
 
+/**
+ * The bulleted item whose list a new "- " line stays in where the save makes the items beside it a numbered list by the
+ * numbers typed before their words: it is written as they were and not as they are. null for none beside it, and where
+ * they are written "- ⟨1.⟩", since a new item of theirs is written "- " too.
+ */
+function leftByNumbers(seq: readonly Entry[], index: number, level: number): AnchorId | null {
+  const e = seq[index];
+  if (e?.base !== null || e.from !== undefined || (e.kind ?? "bullet") !== "bullet") return null;
+  const [start, end] = runOf(seq, index, (k) => isItemLine(seq[k]));
+  const run = seq.slice(start, end + 1);
+  for (const k of outward(run.length, index - start, index === start)) {
+    const x = run[k];
+    const b = blockOf(x, false);
+    if (b?.kind !== "list_item" || (b.list?.level ?? 0) !== level - 1) continue;
+    const turned = x?.reform === true && x.kind === "number" && x.shown !== true;
+    return turned && kindOfLabel(b.list?.label ?? null) === "bullet" ? b.anchor : null;
+  }
+  return null;
+}
+
 /** The first and the last line of the run around `index` whose lines `holds` is true of, held objects passed over. */
 function runOf(
   seq: readonly Entry[],
@@ -160,13 +180,13 @@ function startsAgain(
 
 /**
  * How the item line at `index` joins a list, a numbered line only one of its form (fits) or, typed a bare "1.", the
- * one it stands in (bareNumberLike). One typed with a number
- * joins the list of the nearest item of its level and form above it (typedPlan). Otherwise: an item of its level in
- * its own run of item lines; else the item over it that the save sets to its level (shiftedAbove); else, for a bulleted
- * line, the document's nearest bulleted item of that level, which looks the same wherever it is; else an item of the
- * list of the numbered line it stands under (startsAgain); else the new list that the run's first line becoming an item
- * starts, a line the document has before a new one. `moved`: a new block, which copies its like in the save that deletes
- * a moved block, joins a moved item's own list too.
+ * one it stands in (bareNumberLike). One typed with a number joins the list of the nearest item of its level and form
+ * above it (typedPlan). Otherwise: an item of its level in its own run of item lines; else, for a "- " line, the list
+ * such an item leaves for numbers (leftByNumbers); else the item over it that the save sets to its level
+ * (shiftedAbove); else, for a bulleted line, the document's nearest bulleted item of that level, which looks the same
+ * wherever it is; else an item of the list of the numbered line it stands under (startsAgain); else the new list that
+ * the run's first line becoming an item starts, a line the document has before a new one. `moved`: a new block, which
+ * copies its like in the save that deletes a moved block, joins a moved item's own list too.
  */
 export function listPlan(
   seq: readonly Entry[],
@@ -184,7 +204,7 @@ export function listPlan(
   const numbers = kind === "number" ? seq[index]?.numbers : undefined;
   const typed = numbers === undefined ? null : typedPlan(seq, index, level, numbers, moved);
   if (typed !== null) return typed;
-  const own = itemLike(seq, index, level, moved);
+  const own = itemLike(seq, index, level, moved) ?? leftByNumbers(seq, index, level);
   if (own !== null) return { like: own };
   const bare = bareNumberLike(seq, index, level, moved);
   if (bare !== null) return bare;

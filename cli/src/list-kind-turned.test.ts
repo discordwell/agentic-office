@@ -3,8 +3,8 @@
 // of the whole mark, a [List Number] the file has no such style for, the shown mark typed as the other), with the lines'
 // anchors and without. The new list is the file's own of that kind where it has one. A tracked save writes it as the
 // tracked numbering change Word reads: the old w:numPr in w:pPrChange (ECMA-376 17.13.5.29). An item one level in turns
-// alone. A number left out of one item, or of items put in another order, asks for no bullet: the item keeps its
-// number, and the receipt says so.
+// alone. A new line typed "- " beside bullets made numbers stays a bullet of their list. A number left out of one item,
+// or of items put in another order, asks for no bullet: the item keeps its number, and the receipt says so.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
@@ -97,6 +97,26 @@ describe.each(SAVES)("in a $how save", ({ how, flags }) => {
     expect(lists(file, STEPS).size).toBe(1);
     const [now, was] = numbering(file, "Drain the jars.");
     expect({ left: now !== "8", was }).toEqual({ left: true, was: how === "tracked" ? "8" : null });
+  });
+});
+
+/** The lines with `added` typed right over or right under the line that holds `words`. */
+const beside =
+  (words: string, side: "over" | "under", added: readonly string[]) =>
+  (lines: string[]): string[] =>
+    lines.flatMap((l) => (!l.includes(words) ? [l] : side === "over" ? [...added, l] : [l, ...added]));
+
+describe.each(SAVES)("a new line beside bullets typed as numbers in one $how save", ({ flags }) => {
+  it.each([
+    ["under them", "Fill the jars.", "under"],
+    ["between them", "Rinse the jars.", "under"],
+    ["over them", "Rinse the jars.", "over"],
+  ] as const)('typed "- " %s stays in the bullets\' list', async (_, at, side) => {
+    const file = recipe(7);
+    const numbered = steps((a, w, k) => `${a}${k + 1}. ${w}`);
+    await savedWith(file, flags, (lines) => beside(at, side, ["- Warm the jars."])(numbered(lines)));
+    expect(paragraphOf(file, "Warm the jars.").numId).toBe("7");
+    expect(await numbersOf(file, ...STEPS)).toEqual(["1.", "2.", "3."]);
   });
 });
 

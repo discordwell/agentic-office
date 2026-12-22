@@ -43,6 +43,8 @@ export interface Entry {
   typed?: string;
   /** An item whose line typed a number in another form than its list's: it leaves that list for one in its form. */
   reform?: boolean;
+  /** Such an item written "- ⟨1.⟩", as the folder shows a numbered item, and not with a number typed before its words. */
+  shown?: true;
   /** A new item line typed with a bullet sign after "- ": it lists as bullets, under a numbered item too (list-plan.ts). */
   bullet?: true;
   /** A new row's cells whose words take their state's look (states.ts), as NewBlock.cellsLike. */

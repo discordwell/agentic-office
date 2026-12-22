@@ -138,6 +138,7 @@ function turn(e: Entry, kind: ListKind): void {
   e.kind = kind;
   if (kind === "bullet") e.bullet = true;
   if (kind === "number" && label !== null) {
+    e.shown = true;
     e.typed = label;
     e.numbers = typedForm(label);
   }
