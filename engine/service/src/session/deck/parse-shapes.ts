@@ -16,6 +16,7 @@ import type {
   NewShape,
   ShapeGeometry,
   ShapeParagraph,
+  ShapeWords,
   SlidePoint,
 } from "@agentic-office/types";
 import { composed, rowsOf, slotsOf, wordsIn } from "./parse-compose.ts";
@@ -38,15 +39,22 @@ function sizeOf(n: number | undefined, path: string): number | null {
   return n;
 }
 
+const POINT = /^[•●▪◦‣]\s+(?=\S)/u;
+/** A line of a shape's words; one typed with a bullet before it is a point of a list, whose bullet is drawn. */
+function lineIn(text: string, path: string): ShapeWords {
+  const words = text.replace(POINT, "");
+  return words === text ? wordsIn(text, path) : { ...wordsIn(words, path), bullet: true };
+}
+
 function paragraphsOf(s: DeckShapeInput, path: string): ShapeParagraph[] {
   const t = s.text;
   if (t === undefined) return [];
   const items = typeof t === "string" ? t.split(/\r?\n/u) : t;
   return items.map((x, k) =>
     typeof x === "string"
-      ? { ...wordsIn(x, `${path}.text[${k}]`), sizePt: null, bold: null, color: null }
+      ? { ...lineIn(x, `${path}.text[${k}]`), sizePt: null, bold: null, color: null }
       : {
-          ...wordsIn(x.text, `${path}.text[${k}]`),
+          ...lineIn(x.text, `${path}.text[${k}]`),
           sizePt: sizeOf(x.size, `${path}.text[${k}].size`),
           bold: x.bold ?? null,
           color: x.color ?? null,

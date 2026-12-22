@@ -68,9 +68,18 @@ function lineXml(a: string, p: Drawn | null, w: number, arrow: boolean, round = 
   return `<${a}ln w="${w}"${cap}>${fillXml(a, p)}${join}${arrow ? `<${a}tailEnd type="triangle"/>` : ""}</${a}ln>`;
 }
 
-/** A text's words and marks alone, of whatever else it holds. */
-export const wordsAlone = ({ text, marks }: ShapeWords): ShapeWords =>
-  marks === undefined ? { text } : { text, marks };
+/** A text's words, their marks and its bullet alone, of whatever else it holds. */
+export const wordsAlone = ({ text, marks, bullet }: ShapeWords): ShapeWords => ({
+  text,
+  ...(marks === undefined ? {} : { marks }),
+  ...(bullet === undefined ? {} : { bullet }),
+});
+
+/** A list's paragraph at a size: its p:pPr attributes and its bullet, the words hanging a little over an em from it. */
+export function bulletXml(a: string, sizePt: number | null): { readonly attrs: string; readonly mark: string } {
+  const room = Math.round((sizePt ?? 18) * 12_700 * 1.1);
+  return { attrs: ` marL="${room}" indent="-${room}"`, mark: `<${a}buFont typeface="Arial"/><${a}buChar char="•"/>` };
+}
 
 /** The run attributes of a mark, but bold's, which a paragraph's own words may have too. */
 const MARKED = { i: ' i="1"', u: ' u="sng"', s: ' strike="sngStrike"', sup: ' baseline="30000"', sub: ' baseline="-25000"' } as const;
@@ -108,11 +117,12 @@ function paraXml(x: Px, para: Para): string {
   const run = para.text === "" ? `<${a}endParaRPr ${propsOf([])}/>` : piecesOf(para).map(runXml).join("");
   const space = (el: string, v: number | undefined): string =>
     v === undefined ? "" : `<${a}${el}><${a}spcPts val="${v}"/></${a}${el}>`;
-  const inner = `${space("spcBef", para.before)}${space("spcAft", para.after)}`;
+  const list = para.bullet === true ? bulletXml(a, para.sizePt) : { attrs: "", mark: "" };
+  const inner = `${space("spcBef", para.before)}${space("spcAft", para.after)}${list.mark}`;
   const pPr =
     inner === ""
       ? `<${a}pPr algn="${para.align}"/>`
-      : `<${a}pPr algn="${para.align}">${inner}</${a}pPr>`;
+      : `<${a}pPr${list.attrs} algn="${para.align}">${inner}</${a}pPr>`;
   return `<${a}p>${pPr}${run}</${a}p>`;
 }
 

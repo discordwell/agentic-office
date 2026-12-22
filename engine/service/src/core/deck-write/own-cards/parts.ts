@@ -6,6 +6,7 @@ import { near, wordsIn } from "../../forms/seen.ts";
 import type { PieceModel } from "../../pml/index.ts";
 import { escapeText } from "../../xml/escape.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
+import { bulletXml } from "../shapes/xml.ts";
 
 /** A piece that draws, no group: its markup, where it stands on the slide, and whether it holds words. */
 export interface Leaf {
@@ -100,6 +101,19 @@ function looksIn(body: string): ParaLook[] {
   });
 }
 
+const DRAWS = /<a:bu(?:Char|AutoNum|Blip)\b/u;
+/** The a:pPr of a point of a list: the deck's own where it draws a bullet, else that with one, the words hanging from it. */
+function pointed(pPr: string, rPr: string): string {
+  if (DRAWS.test(pPr)) return pPr;
+  const size = Number(/\ssz="(\d+)"/u.exec(rPr)?.[1] ?? "1800") / 100;
+  const { attrs, mark } = bulletXml("a:", size);
+  const [, had = "", kids = ""] = /^<a:pPr\b([^>]*?)(?:\/>|>([\s\S]*)<\/a:pPr>)$/u.exec(pPr) ?? [];
+  const kept = kids.replace(/<a:bu[A-Z]\w*\b(?:[^>]*\/>|[\s\S]*?<\/a:bu\w+>)/gu, "");
+  const at = kept.search(/<a:(?:tabLst|defRPr|extLst)\b/u);
+  const [before, after] = at < 0 ? [kept, ""] : [kept.slice(0, at), kept.slice(at)];
+  return `<a:pPr${had.replace(/\s(?:marL|indent)="[^"]*"/gu, "")}${attrs}>${before}${mark}${after}</a:pPr>`;
+}
+
 export interface PartAsked {
   readonly id: number;
   readonly box: Box;
@@ -136,7 +150,7 @@ export function partXml(leaf: Leaf, x: PartAsked): string {
     const paragraphs = words.map((w, i) => {
       const look = looks[Math.min(i, looks.length - 1)] ?? { pPr: "", rPr: "<a:rPr/>" };
       const rPr = scaled(look.rPr, x.scale).replace(/\s(?:lang|altLang|err|dirty)="[^"]*"/gu, "").replace(/^<a:rPr\b/u, `<a:rPr lang="${x.lang}"`);
-      return `<a:p>${look.pPr}${runsOf(w, rPr)}</a:p>`;
+      return `<a:p>${w.bullet === true ? pointed(look.pPr, rPr) : look.pPr}${runsOf(w, rPr)}</a:p>`;
     });
     const head = body.slice(0, body.indexOf("<a:p>")).replace(/<a:normAutofit\b[^>]*\/>/u, "<a:normAutofit/>");
     return `${open}${head}${paragraphs.join("")}${close}`;

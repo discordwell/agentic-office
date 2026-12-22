@@ -10,6 +10,8 @@ import type { ChartSeriesPlace, ChartStack } from "./sheet.ts";
 export interface ShapeWords {
   readonly text: string;
   readonly marks?: readonly MarkSpan[];
+  /** Typed as a point of a list, with a bullet before it, which `text` does not hold. */
+  readonly bullet?: true;
 }
 
 /** How a card is drawn: tint the theme's light fill (bg2), plain white with a hairline, dark the title colour (tx2)
