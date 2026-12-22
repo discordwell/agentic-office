@@ -20,8 +20,8 @@ function leadOf(lines: readonly BodyLine[], at: number, from: number): BodyLine 
 
 /**
  * Each table whose first row ends a page alone. A table with no style of its own lays out lines, unless its first row
- * looks a header's; a repeating first row is not looked at, for LibreOffice draws none alone. `pages`: each span's page
- * number.
+ * looks a header's, and a sheet of labels has none; a repeating first row is not looked at, for LibreOffice draws none
+ * alone. `pages`: each span's page number.
  */
 export function loneHeads(
   pages: readonly number[],
@@ -33,7 +33,8 @@ export function loneHeads(
     const page = pages[i] ?? 0;
     if (s === null || prev === null || prev === undefined || pages[i - 1] !== page - 1) return [];
     const row = lines[prev.last];
-    if (row?.row === undefined || row.row.repeats || (row.row.layout && row.head !== true)) return [];
+    if (row?.row === undefined || row.row.repeats || row.row.labels) return [];
+    if (row.row.layout && row.head !== true) return [];
     const { table } = row.row;
     const rows = rowsIn(lines, table);
     if (row.anchor !== rows[0] || !rows.slice(1).includes(lines[s.first]?.anchor ?? "")) return [];

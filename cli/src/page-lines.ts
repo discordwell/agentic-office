@@ -109,6 +109,8 @@ interface RowOf {
   readonly table: string;
   readonly repeats: boolean;
   readonly layout: boolean;
+  /** Whether it is a sheet of labels: every row of exact height, as the save reads one too (diff/table-keep.ts). */
+  readonly labels?: true;
 }
 
 /** A folder body line: its anchor and words, and for a table's row, its table (RowOf). */
@@ -216,6 +218,9 @@ function tableOf(anchor: string, raw: string): RowOf | null {
   };
 }
 
+/** A row's word for an exact height, [height 143.5 mm], not [height at least …]. */
+const EXACT = /^height \d/u;
+
 /** A row's words, whose every cell that has some is bold or filled. */
 function isHead(row: string): boolean {
   const cells = row.split(/(?<!\\)\|/u).map((c) => c.trim());
@@ -250,6 +255,7 @@ export function bodyLinesIn(texts: readonly string[], styles = ""): BodyLine[] {
   const out: BodyLine[] = [];
   const rows = styleRows(styles);
   let table: RowOf | null = null;
+  const loose = new Set<string>();
   for (const text of texts)
     for (const l of text.split("\n")) {
       const end = END.exec(l);
@@ -288,8 +294,14 @@ export function bodyLinesIn(texts: readonly string[], styles = ""): BodyLine[] {
         ...(goesOn || row !== null ? {} : styleFacts(rows, look, rest)),
       };
       out.push(/⟦section break · /u.test(rest) ? withFoot(line, look) : line);
+      if (row !== null && !goesOn && !look.some((w) => EXACT.test(w))) loose.add(row.table);
     }
-  return out;
+  // A sheet of labels has no header row either.
+  return out.map((l) =>
+    l.row === undefined || loose.has(l.row.table)
+      ? l
+      : { ...l, row: { ...l.row, layout: true, labels: true } },
+  );
 }
 
 /**
@@ -573,7 +585,7 @@ export function strandedTails(
     const page = pages[i] ?? 0;
     const n = drawn[i] ?? 0;
     if (s === null || prev === null || prev === undefined || pages[i - 1] !== page - 1) return [];
-    if (n === 0 || n > TAIL || named.has(page)) return [];
+    if (n === 0 || n > TAIL || named.has(page) || lines[s.first]?.row?.labels) return [];
     const head = lines.findLastIndex((l, k) => k < s.first && l.heading === true);
     if (head < 0 || head > prev.last || lines.slice(s.first, s.last + 1).some((l) => l.heading))
       return [];
@@ -679,8 +691,9 @@ const KEEP_LAST = "[last rows kept] on its ⟦table⟧ line keeps its last two r
 /**
  * Each page a table runs onto with one row of it alone, under the rows that repeat there: the row the page before ends
  * on is the table's last but one, and the page does not open past the last. A last row with no words is found on no
- * page, so the page before ends on the row above it wherever it is drawn. `pages`: each span's page number; `told`:
- * the spans another note names the break before.
+ * page, so the page before ends on the row above it wherever it is drawn. A sheet of labels may break between any two
+ * rows, as the labels are cut apart. `pages`: each span's page number; `told`: the spans another note names the break
+ * before.
  */
 export function loneRows(
   pages: readonly number[],
@@ -694,7 +707,7 @@ export function loneRows(
     const page = pages[i] ?? 0;
     if (prev === null || prev === undefined || pages[i - 1] !== page - 1) return [];
     const ends = lines[prev.last];
-    if (ends?.row === undefined) return [];
+    if (ends?.row === undefined || ends.row.labels) return [];
     const rows = rowsIn(lines, ends.row.table);
     const last = lines.findLastIndex((l) => l.anchor === rows.at(-1));
     if (rows.indexOf(ends.anchor) !== rows.length - 2 || (s?.first ?? -1) > last) return [];
