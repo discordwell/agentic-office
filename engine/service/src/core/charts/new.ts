@@ -8,7 +8,7 @@
 import { columnLetters, type ChartKind, type ChartStack } from "@agentic-office/types";
 import { XML_DECLARATION } from "../opc/edits.ts";
 import { escapeAttribute, escapeText } from "../xml/escape.ts";
-import { OFFICE_GROUND, paintOf, type OnDark, type Paint } from "./paint.ts";
+import { facesXml, OFFICE_GROUND, paintOf, type Faces, type OnDark, type Paint } from "./paint.ts";
 import { shadesFor, type Ground, type Shade } from "./shades.ts";
 import { A, CHART } from "./read.ts";
 import { GROUPING } from "./stack.ts";
@@ -48,8 +48,8 @@ export interface NewChart {
   readonly book: string | null;
   /** The file has a theme part, so colours and faces name the theme's. */
   readonly themed: boolean;
-  /** The face its words name; absent: the theme's body face. */
-  readonly face?: string;
+  /** The faces its words name; absent: the theme's body face. */
+  readonly faces?: Faces;
   /** Axis titles, each null for none. */
   readonly axes?: { readonly categories: string | null; readonly values: string | null };
   /** The value axis's format code; absent or null shows the values' own. */
@@ -232,7 +232,7 @@ export function seriesXml(
     readonly p: string;
     readonly a: string | null;
     readonly dark?: OnDark | undefined;
-    readonly face?: string | undefined;
+    readonly faces?: Faces | undefined;
     /** Each series' colour by its c:idx; absent: the one at that place in their order (shades.ts). */
     readonly shades?: readonly (Shade | undefined)[];
   },
@@ -242,7 +242,7 @@ export function seriesXml(
   const i = at.idx;
   const a = paint.a ?? "a:";
   const marked = (answer.marked ?? []).length > 0;
-  const drawn = paintOf(paint.themed, a, paint.dark, paint.face, paint.shades);
+  const drawn = paintOf(paint.themed, a, paint.dark, paint.faces, paint.shades);
   const points = categories?.points.length ?? s.values.points.length;
   const look = lookXml(kind, marked ? -1 : i, points, drawn, p, a);
   return [
@@ -377,8 +377,8 @@ function sizes(height: number, width = 0): { readonly text: number; readonly tit
 function titleXml(c: NewChart, paint: Paint, sz: number): string {
   if (c.title === null) return "";
   const like = c.like?.title ?? null;
-  const typeface = like?.face ?? c.face ?? (c.themed ? "+mn-lt" : null);
-  const face = typeface === null ? "" : `<a:latin typeface="${attr(typeface)}"/>`;
+  const typeface = like?.face ?? c.faces?.face ?? (c.themed ? "+mn-lt" : undefined);
+  const face = facesXml(false, "a:", { ...c.faces, face: typeface });
   const size = like?.sz ?? sz;
   const b = like?.bold === true ? "1" : "0";
   const fill = like === null ? paint.text(65_000) : inkOf(paint, like);
@@ -402,7 +402,7 @@ function frameLine(c: NewChart, paint: Paint): string {
 
 /** The chart part's text. */
 export function newChartXml(c: NewChart): string {
-  const paint = paintOf(c.themed, "a:", c.dark, c.face);
+  const paint = paintOf(c.themed, "a:", c.dark, c.faces);
   const sz = sizes(c.height, c.width);
   const taken = c.like?.labelText ?? null;
   const answer: Answer =
@@ -421,7 +421,7 @@ export function newChartXml(c: NewChart): string {
         { idx: i, order: i },
         s,
         c.categories,
-        { themed: c.themed, p: "c:", a: "a:", dark: c.dark, face: c.face, shades },
+        { themed: c.themed, p: "c:", a: "a:", dark: c.dark, faces: c.faces, shades },
         answer,
       ),
     )

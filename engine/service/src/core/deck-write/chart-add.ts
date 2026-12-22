@@ -26,10 +26,10 @@ import {
   type OnDark,
 } from "../charts/index.ts";
 import { prefixFor } from "../deck-refs/run-rels.ts";
+import type { Faces } from "../charts/paint.ts";
 import { intersect } from "../fit/index.ts";
 import { nextPartName } from "../opc/edits.ts";
 import { DEFAULT_LIMITS, openPackage } from "../opc/index.ts";
-import { shownFace } from "../pieces/shown-face.ts";
 import { masterOf } from "../pml/index.ts";
 import { A, P } from "../pml/xml.ts";
 import { readWorkbook } from "../sml/index.ts";
@@ -40,6 +40,7 @@ import { likeChart, type LikeChart } from "./chart-like.ts";
 import { chartLook, drawable, type ChartLook } from "./chart-look.ts";
 import { CLEAR, crowdedBy, freeParts, underTitle } from "./content-area.ts";
 import { deletePiece } from "./delete.ts";
+import { facesOn } from "./east-asian-face.ts";
 import { relType } from "./parts.ts";
 import { wrongUnit } from "./target.ts";
 import { nameOf, unitAt, type Unit } from "./units.ts";
@@ -230,7 +231,7 @@ function chartXml(
   { h: height, w: width }: Box,
   book: string,
   like: LikeChart | null,
-  { dark, ground, face }: { readonly dark: OnDark | null; readonly ground: Ground; readonly face: string | null },
+  { dark, ground, faces }: { readonly dark: OnDark | null; readonly ground: Ground; readonly faces: Faces },
 ): string {
   const refs = newRefs(op.categories.length, op.series.length);
   const axis = like?.valueAxis === true;
@@ -258,7 +259,7 @@ function chartXml(
     ...(like?.legend == null ? {} : { legendAt: like.legend }),
     ...(like === null ? {} : { like: like.look }),
     ...(dark === null ? {} : { dark }),
-    ...(face === null || like !== null ? {} : { face }),
+    faces: like === null ? faces : { eastAsia: faces.eastAsia },
   });
   const places = placesIn(op);
   return places === null ? xml : placeSeries(xml, places);
@@ -388,7 +389,7 @@ export function planAddChart(
   const on = {
     dark: darkLook(w, slide.slide),
     ground: groundOf(w, slide.slide),
-    face: shownFace(w.state.deck, slide.slide.master),
+    faces: facesOn(w.state.deck, slide.slide),
   };
   w.plan.add(chartPart, chartXml(op, look, place.box, bookRid, like, on), CHART_TYPE);
   w.plan.copy(bookPart, book, BOOK_TYPE);

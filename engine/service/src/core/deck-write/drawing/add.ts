@@ -10,6 +10,7 @@ import { blended } from "../../pml/index.ts";
 import { A, P } from "../../pml/xml.ts";
 import { clearOf, crowdedBy, placeOf, type Placed } from "../content-area.ts";
 import { deletePiece } from "../delete.ts";
+import { facesOn } from "../east-asian-face.ts";
 import { lookNear } from "../near-look.ts";
 import { slideLang } from "../shapes/add.ts";
 import { backgroundOf, rgbOf, SLOTS, textOver, theme } from "../shapes/paint.ts";
@@ -113,7 +114,7 @@ function prefixesOf(w: DeckWork, at: Placed): Px | null {
   const part = at.slide.slide.part;
   const t = w.plan.tokens(part);
   const [p, a] = [prefixFor(t, P), prefixFor(t, A)];
-  return p === null || a === null ? null : { p: `${p}:`, a: `${a}:`, lang: slideLang(w, part) };
+  return p === null || a === null ? null : { p: `${p}:`, a: `${a}:`, lang: slideLang(w, part), ...facesOn(w.state.deck, at.slide.slide) };
 }
 
 export function planAddDrawing(w: DeckWork, op: AddDrawing, index: number, id: OpId): RefusalReason | null {

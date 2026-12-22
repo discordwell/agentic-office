@@ -4,6 +4,7 @@
 import type { Box } from "@agentic-office/types";
 import type { DrawnText, Geometry, Ink, Run, Stroke, WordLine } from "../../drawing/index.ts";
 import { escapeAttribute, escapeText } from "../../xml/escape.ts";
+import { eastAsianXml } from "../east-asian-face.ts";
 import { xfrmXml, type Px } from "../shapes/xml.ts";
 
 /** What the shapes share: the slide's prefixes and language, its colours, its words' face and where a unit falls. */
@@ -96,7 +97,7 @@ function runXml(b: Brush, r: Run, on: Ink | null): string {
   const sz = Math.max(100, Math.round((r.size * b.k * 100) / EMU_PER_PT / 50) * 50);
   const props = `lang="${escapeAttribute(lang)}" sz="${sz}"${r.bold ? ' b="1"' : ""}${r.italic ? ' i="1"' : ""} dirty="0"`;
   const face = b.face === null ? "" : `<${a}latin typeface="${escapeAttribute(b.face)}"/>`;
-  return `<${a}r><${a}rPr ${props}>${fillXml(b, r.ink ?? b.over(on))}${face}</${a}rPr><${a}t>${escapeText(r.text)}</${a}t></${a}r>`;
+  return `<${a}r><${a}rPr ${props}>${fillXml(b, r.ink ?? b.over(on))}${face}${eastAsianXml(a, b.x.eastAsia, r.text)}</${a}rPr><${a}t>${escapeText(r.text)}</${a}t></${a}r>`;
 }
 
 const ALIGN = { start: "l", middle: "ctr", end: "r" } as const;

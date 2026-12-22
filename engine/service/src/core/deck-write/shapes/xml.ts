@@ -5,6 +5,7 @@
 // spaced capitals and a lighter theme colour.
 import type { Box, MarkSpan, ShapeWords } from "@agentic-office/types";
 import { escapeAttribute, escapeText } from "../../xml/escape.ts";
+import { eastAsianXml } from "../east-asian-face.ts";
 import { LIGHTER, type Drawn, type Paint } from "./paint.ts";
 
 /** The slide's prefixes with their colons, and the language its text is in. */
@@ -14,6 +15,8 @@ export interface Px {
   readonly lang: string;
   /** The face of a run that names none, where the deck's slides show another than the theme's (shown-face.ts). */
   readonly face?: string;
+  /** The face of a run's East Asian letters, where the deck's slides name one. */
+  readonly eastAsia?: string;
 }
 /** A paragraph's words and look; what its words are marked is shown over the look: bold words stay bold. */
 export interface Para extends ShapeWords {
@@ -108,7 +111,7 @@ function paraXml(x: Px, para: Para): string {
   const face = font === undefined ? "" : `<${a}latin typeface="${escapeAttribute(font)}"/>`;
   // A ↵ in the words is a line break, as the folder writes one.
   const runXml = (q: ReturnType<typeof piecesOf>[number]): string => {
-    const rPr = `<${a}rPr ${propsOf(q.marks)}>${fillXml(a, para.color)}${face}</${a}rPr>`;
+    const rPr = `<${a}rPr ${propsOf(q.marks)}>${fillXml(a, para.color)}${face}${eastAsianXml(a, x.eastAsia, q.text)}</${a}rPr>`;
     return q.text
       .split("↵")
       .map((t) => (t === "" ? "" : `<${a}r>${rPr}<${a}t>${escapeText(t)}</${a}t></${a}r>`))

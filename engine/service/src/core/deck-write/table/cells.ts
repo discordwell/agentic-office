@@ -10,8 +10,7 @@ import type { PartName } from "@agentic-office/types";
 import { markupIn } from "../../ops/text.ts";
 import { escapeText } from "../../xml/escape.ts";
 import { areFigures } from "../../pieces/columns.ts";
-import { shownFace } from "../../pieces/shown-face.ts";
-import { faced } from "../class-unsaid.ts";
+import { facedAll, facesOn } from "../east-asian-face.ts";
 import { newEl, PPR_ATTRS, RPR_ATTRS, withAttr } from "../el.ts";
 import { linkedNew, PartLinks } from "../links.ts";
 import { written } from "../marks.ts";
@@ -133,11 +132,9 @@ function paragraphOf(
     like === null ? { kind: "copy", para: null } : { kind: "like", para: like },
     s.given ?? null,
   );
-  // A cell with no look to copy takes the theme's body face from its style, or the one the deck's slides show instead.
+  // A cell with no look to copy takes the theme's body faces from its style, or those the deck's slides show instead.
   const slide = like === null ? w.state.deck.slides.find((x) => x.part === s.part) : undefined;
-  const face = slide === undefined ? null : shownFace(w.state.deck, slide.master);
-  const worded = (r: Para["items"][number]): Para["items"][number] =>
-    r.kind === "run" && face !== null ? { ...r, rPr: faced(r.rPr, face, a) } : r;
+  const worded = slide === undefined ? p.items : facedAll(p.items, facesOn(w.state.deck, slide), a);
   const pPr = s.right ? withAttr(p.pPr ?? newEl(`${a}pPr`), "algn", "r", PPR_ATTRS) : p.pPr;
   const sz = s.sizePt === null ? null : String(Math.round(s.sizePt * 100));
   const sized = (r: Para["items"][number]): Para["items"][number] =>
@@ -147,7 +144,7 @@ function paragraphOf(
   // Every paragraph's end mark takes the size too, as PowerPoint writes a table set to one size.
   const end =
     sz === null ? p.end : withAttr(p.end ?? newEl(`${a}endParaRPr`), "sz", sz, RPR_ATTRS);
-  const cell = { ...p, pPr, items: p.items.map((r) => sized(worded(r))), end };
+  const cell = { ...p, pPr, items: worded.map(sized), end };
   return linkedNew(() => new PartLinks(w, s.part), cell, nw.value.links ?? []);
 }
 

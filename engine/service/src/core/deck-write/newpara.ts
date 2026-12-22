@@ -14,6 +14,7 @@ import type { Agreed } from "./agreed-look.ts";
 import { worded } from "./beside-look.ts";
 import { classFor, habits, stateColor, stateRun, statePara, type ClassWhere } from "./class-look.ts";
 import { unsaid } from "./class-unsaid.ts";
+import { eastAsianFaced, eastAsianOn, holdsEastAsian } from "./east-asian-face.ts";
 import {
   attrOf,
   BULLETS,
@@ -156,6 +157,7 @@ function fromClass(
   src: Extract<LookSource, { kind: "class" }>,
   pfx: string,
   level: number,
+  text: string,
 ): Base {
   if (src.free && worded(src.neighbour)) return fromBeside(w, src, src.neighbour, pfx, level);
   const cls = classFor(w, src.where, level);
@@ -165,15 +167,20 @@ function fromClass(
   const lang = langOf(src.neighbour);
   const from = own?.rPr ?? newEl(`${pfx}rPr`);
   const said = lang === undefined || states(from, "lang") ? from : withAttr(from, "lang", lang, RPR_ATTRS);
-  const rPr = noLarger(unsaid(w.state.deck, stateRun(said, look, pfx), cls, src.where, pfx), w, src, level);
+  const sized = noLarger(unsaid(w.state.deck, stateRun(said, look, pfx), cls, src.where, pfx), w, src, level);
+  // A line beside it in East Asian letters shows what draws them, by the face it names or by naming none.
+  const shown = holdsEastAsian(src.neighbour?.items ?? []);
+  const face = shown ? null : eastAsianOn(w.state.deck, src.where.slide, src.where.role);
+  const rPr = eastAsianFaced(sized, face, text, pfx) ?? sized;
   const pPr = statePara(own?.pPr ?? newEl(`${pfx}pPr`), look, pfx);
   return { pPr, rPr: rPr.attrs.length === 0 && rPr.kids.length === 0 ? null : rPr, have: marksOf(rPr, cls?.look ?? {}) };
 }
 
 /** A new text box's look as lookNear found it. */
-function fromNear({ look, color }: NearLook, pfx: string): Base {
+function fromNear({ look, color, eastAsia }: NearLook, pfx: string, text: string): Base {
   const run = stateRun(newEl(`${pfx}rPr`), look, pfx);
-  const rPr = color === null ? run : stateColor(run, color, pfx);
+  const inked = color === null ? run : stateColor(run, color, pfx);
+  const rPr = eastAsianFaced(inked, eastAsia, text, pfx) ?? inked;
   const have: Mark[] = [
     ...(look.bold === true ? (["b"] as const) : []),
     ...(look.italic === true ? (["i"] as const) : []),
@@ -182,10 +189,10 @@ function fromNear({ look, color }: NearLook, pfx: string): Base {
   return { pPr: statePara(newEl(`${pfx}pPr`), look, pfx), rPr: bare ? null : rPr, have };
 }
 
-/** The a:pPr and a:rPr a new paragraph at `level` starts from, before its marks. */
-function baseLook(w: DeckWork, src: LookSource, pfx: string, level: number): Base {
-  if (src.kind === "near") return fromNear(src.near, pfx);
-  return src.kind === "class" ? fromClass(w, src, pfx, level) : copied(src.para, pfx);
+/** The a:pPr and a:rPr a new paragraph of `text` at `level` starts from, before its marks. */
+function baseLook(w: DeckWork, src: LookSource, pfx: string, level: number, text: string): Base {
+  if (src.kind === "near") return fromNear(src.near, pfx, text);
+  return src.kind === "class" ? fromClass(w, src, pfx, level, text) : copied(src.para, pfx);
 }
 
 /** The runs of new text: one per marked span, each showing exactly its marks, ↵ written as a break. */
@@ -234,7 +241,7 @@ export function newParagraph(
   src: LookSource,
   given: readonly Mark[] | null = null,
 ): Para {
-  const base = baseLook(w, src, pfx, level);
+  const base = baseLook(w, src, pfx, level, text);
   const pPr = withAttr(
     base.pPr ?? newEl(`${pfx}pPr`),
     "lvl",

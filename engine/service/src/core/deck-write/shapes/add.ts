@@ -10,10 +10,10 @@
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AddShapes, Box, NewShape, OpId } from "@agentic-office/types";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
-import { shownFace } from "../../pieces/shown-face.ts";
 import { A, P } from "../../pml/xml.ts";
 import { clearOf, placeOf, type Placed } from "../content-area.ts";
 import { deletePiece } from "../delete.ts";
+import { facesOn } from "../east-asian-face.ts";
 import { followsNew } from "../table/follow.ts";
 import { ownCards } from "../own-cards/index.ts";
 import { wrongUnit } from "../target.ts";
@@ -325,8 +325,7 @@ export function planAddShapes(
   const a = prefixFor(t, A);
   if (p === null || a === null)
     return { code: "core_fault", guard: "post_write_check", id: `prefixes of ${part}` };
-  const face = shownFace(w.state.deck, at.slide.slide.master);
-  const x = { p: `${p}:`, a: `${a}:`, lang: slideLang(w, part), ...(face === null ? {} : { face }) };
+  const x = { p: `${p}:`, a: `${a}:`, lang: slideLang(w, part), ...facesOn(w.state.deck, at.slide.slide) };
   // Composed pieces take the largest free part they fit at the floor's type; other shapes, the largest.
   const fits = (to: Placed): boolean =>
     op.rows === null || composedFits({ w, op, index, at: to, x });

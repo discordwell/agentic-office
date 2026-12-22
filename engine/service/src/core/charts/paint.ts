@@ -22,6 +22,12 @@ export interface OnDark {
   readonly lighter: readonly number[];
 }
 
+/** The faces a chart's words name, each absent for the theme's body face; `eastAsia` draws East Asian letters alone. */
+export interface Faces {
+  readonly face?: string | undefined;
+  readonly eastAsia?: string | undefined;
+}
+
 /** How a part names a colour and a face: through the theme, or by value. */
 export interface Paint {
   readonly fill: (slot: string) => string;
@@ -50,11 +56,19 @@ export const ruleColour = (ink: string | null, a = "a:"): string =>
     ? greyOf(RULE, a)
     : `<${a}schemeClr val="${ink}"><${a}alpha val="25000"/></${a}schemeClr>`;
 
+/** The faces of a chart's words: those named, the rest the theme's where the file has one. */
+export function facesXml(themed: boolean, a: string, { face, eastAsia }: Faces): string {
+  const kid = (slot: string, name: string): string => `<${a}${slot} typeface="${escapeAttribute(name)}"/>`;
+  const theme = (slot: string, name: string): string => (themed && face === undefined ? kid(slot, name) : "");
+  const latin = face === undefined ? theme("latin", "+mn-lt") : kid("latin", face);
+  return latin + (eastAsia === undefined ? theme("ea", "+mn-ea") : kid("ea", eastAsia)) + theme("cs", "+mn-cs");
+}
+
 /**
  * The names of a file's colours in DrawingML prefix `a`, as a chart on a dark slide takes them where `dark` is given.
  * `shades`: each series' colour by its c:idx; one with none takes the colour at that place in their order (shades.ts).
  */
-export function paintOf(themed: boolean, a = "a:", dark?: OnDark, face?: string, shades: readonly (Shade | undefined)[] = []): Paint {
+export function paintOf(themed: boolean, a = "a:", dark?: OnDark, faces: Faces = {}, shades: readonly (Shade | undefined)[] = []): Paint {
   const fill = (slot: string): string =>
     themed
       ? `<${a}solidFill><${a}schemeClr val="${slot}"/></${a}solidFill>`
@@ -79,11 +93,6 @@ export function paintOf(themed: boolean, a = "a:", dark?: OnDark, face?: string,
     text: dark === undefined ? grey : () => fill(dark.ink),
     rule: dark === undefined ? grey(RULE) : `<${a}solidFill>${ruleColour(dark.ink, a)}</${a}solidFill>`,
     light: dark === undefined,
-    face:
-      face !== undefined
-        ? `<${a}latin typeface="${escapeAttribute(face)}"/>`
-        : themed
-          ? `<${a}latin typeface="+mn-lt"/><${a}ea typeface="+mn-ea"/><${a}cs typeface="+mn-cs"/>`
-          : "",
+    face: facesXml(themed, a, faces),
   };
 }

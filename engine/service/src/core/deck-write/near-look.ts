@@ -11,6 +11,7 @@ import { shownFace } from "../pieces/shown-face.ts";
 import type { Member } from "../pieces/members.ts";
 import { effectiveRun, masterOf, writtenColor, type SlideModel } from "../pml/index.ts";
 import { backgroundOf, readsOnSlide, textOn } from "./shapes/paint.ts";
+import { eastAsianOn } from "./east-asian-face.ts";
 import type { DeckWork } from "./work.ts";
 
 /** How far a size may be from the one asked, as a share of either, nearest first. */
@@ -24,6 +25,8 @@ const LEAST_SLIDES = 2;
 export interface NearLook {
   readonly look: Omit<ClassLook, "color">;
   readonly color: ColorValue | null;
+  /** The face of its East Asian letters; null: the theme's. */
+  readonly eastAsia: string | null;
 }
 
 /** Whether a member's words show how the deck sets text: a free text box's with no fill, or a body's, not a number's. */
@@ -109,5 +112,6 @@ export function lookNear(w: DeckWork, slide: SlideModel, pt: number): NearLook {
       ...(JSON.stringify(ref) === given(w, "font") ? {} : { face: { ref, name: face ?? shown ?? "" } }),
     },
     color: JSON.stringify(color) === given(w, "color") ? null : color,
+    eastAsia: eastAsianOn(w.state.deck, slide),
   };
 }
