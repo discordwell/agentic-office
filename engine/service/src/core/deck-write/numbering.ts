@@ -2,6 +2,7 @@
 // "1.", "1)", "a." or "a)" (ECMA-376 21.1.2.4.1, a:buAutoNum). PowerPoint counts a list from its paragraphs' common
 // startAt, so each states it. The number is drawn in the theme's heading face, as PowerPoint writes a numbered list,
 // since the level's own bullet face may be a face of signs; numbering taken off takes that face with it.
+import type { LinkSpan } from "@agentic-office/contracts/marks";
 import type { MarkSpan } from "@agentic-office/types";
 import { A } from "../pml/xml.ts";
 import { BULLETS, PPR_KIDS, withKid, type El } from "./el.ts";
@@ -45,18 +46,26 @@ export function unnumbered(pPr: El): El {
   return /\stypeface="\+/u.test(own("buFont") ?? "") ? withKid(out, ["buFont"], A, null, PPR_KIDS) : out;
 }
 
-/** A line's text and its marked spans. */
+/** A line's text, its marked spans and its links. */
 export interface Words {
   readonly text: string;
   readonly marks: readonly MarkSpan[];
+  readonly links: readonly LinkSpan[];
 }
 
-/** Marked text without its first `n` characters. */
-export const cutStart = ({ text, marks }: Words, n: number): Words => ({
-  text: text.slice(n),
-  marks: marks
+const cutSpans = <S extends { readonly from: number; readonly to: number }>(
+  spans: readonly S[],
+  n: number,
+): S[] =>
+  spans
     .map((m) => ({ ...m, from: Math.max(0, m.from - n), to: Math.max(0, m.to - n) }))
-    .filter((m) => m.to > m.from),
+    .filter((m) => m.to > m.from);
+
+/** Marked text without its first `n` characters. */
+export const cutStart = ({ text, marks, links }: Words, n: number): Words => ({
+  text: text.slice(n),
+  marks: cutSpans(marks, n),
+  links: cutSpans(links, n),
 });
 
 /** A numbered line's words without the number typed before them. */

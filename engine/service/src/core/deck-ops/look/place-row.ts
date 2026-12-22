@@ -242,7 +242,7 @@ export function planRow(
   if (refused !== null) return refused;
   const row = rowOf(targets, index);
   if ("code" in row) return row;
-  const texts = newTexts(add, index);
+  const texts = newTexts(w, add, index);
   if (!Array.isArray(texts)) return texts;
   const cannot = uncopied(row, texts, index);
   if (cannot !== null) return cannot;

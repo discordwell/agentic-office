@@ -10,17 +10,28 @@ interface Units {
   readonly text: string;
   /** The marks each unit of the text shows: null for a tab, a line break or an atom. */
   readonly marks: readonly (readonly Mark[] | null)[];
+  /** Where each link leads, with the units it is on. */
+  readonly links: readonly string[];
 }
 
 function unitsOf(line: string): Units {
+  const links: string[] = [];
+  let at = 0;
   const walk = (tokens: readonly InlineToken[]): (readonly Mark[] | null)[] =>
     tokens.flatMap((t) => {
-      if (t.t === "link") return walk(t.children);
+      const from = at;
+      if (t.t === "link") {
+        const inner = walk(t.children);
+        links.push(`${from} ${at} ${t.target}`);
+        return inner;
+      }
+      at += t.t === "text" ? t.text.length : t.t === "atom" ? t.token.length : 1;
       if (t.t === "text") return Array.from({ length: t.text.length }, () => t.marks);
       return Array.from({ length: t.t === "atom" ? t.token.length : 1 }, () => null);
     });
   const tokens = parseInline(line).tokens;
-  return { text: tokensMatchText(tokens), marks: walk(tokens) };
+  const marks = walk(tokens);
+  return { text: tokensMatchText(tokens), marks, links };
 }
 
 interface Run {
@@ -96,10 +107,14 @@ function emphasisChanges(
   });
 }
 
-/** A line's words and every mark of them but bold and italic. */
+/** A line's words, its links and every mark of its words but bold and italic. */
 const restOf = (line: string): string => {
   const u = unitsOf(line);
-  return JSON.stringify([u.text, u.marks.map((m) => m?.filter((x) => x !== "b" && x !== "i"))]);
+  return JSON.stringify([
+    u.text,
+    u.links,
+    u.marks.map((m) => m?.filter((x) => x !== "b" && x !== "i")),
+  ]);
 };
 
 /** A line's changes: its kept words' bold and italic first, then `edits`, unless all else of the line is as before. */

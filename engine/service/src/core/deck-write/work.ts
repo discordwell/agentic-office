@@ -2,6 +2,7 @@
 // it creates, the anchor edits it declares, and the facts its receipt prints. Ops plan into it against the draft
 // before the batch; nothing is written until every op has passed its guards.
 import type { DeckNote, FontMetricsSource, Mark } from "@agentic-office/contracts";
+import type { LinkSpan } from "@agentic-office/contracts/marks";
 import type {
   AnchorId,
   Box,
@@ -23,6 +24,7 @@ import type { DeletedPiece } from "../deck-refs/holders.ts";
 import type { XmlSplice } from "../xml/patch.ts";
 import { BodyWork } from "./body.ts";
 import { ShapeIds } from "./ids.ts";
+import type { Para } from "./para.ts";
 import { PartPlan } from "./parts.ts";
 import type { BodyLoc } from "./units.ts";
 
@@ -80,7 +82,7 @@ export interface TableRewrite {
 export interface NewNotes {
   readonly op: OpId;
   readonly slide: SlideModel;
-  readonly paragraphs: readonly string[];
+  readonly paragraphs: readonly { readonly para: Para; readonly links: readonly LinkSpan[] }[];
   readonly anchors: readonly AnchorId[];
 }
 
@@ -95,6 +97,8 @@ export interface Declared {
   /** Its plain text after the op; null where the op sets none. */
   readonly text: string | null;
   readonly box: Box | null;
+  /** The parts and addresses the links the op wrote on its words name. */
+  readonly links?: readonly string[];
   /** The level the op gave or kept, 1 to 9. */
   readonly level?: number;
   /** What each span format set: each mark on or off over [from, to) of the text, and the colour it wrote there. */
@@ -154,6 +158,15 @@ export interface Passages {
   readonly taken: Passage[];
 }
 
+/** The links two writes of one unit gave it. */
+export function linksOfBoth(
+  a: Pick<Declared, "links"> | undefined,
+  b: Pick<Declared, "links">,
+): Pick<Declared, "links"> {
+  const links = [...(a?.links ?? []), ...(b.links ?? [])];
+  return links.length === 0 ? {} : { links };
+}
+
 export class DeckWork {
   readonly state: DeckState;
   readonly bound: BoundDeck;
@@ -180,6 +193,8 @@ export class DeckWork {
     pieces: [],
   };
   readonly shapeIds: ShapeIds = new ShapeIds();
+  /** The relationships the batch's links on words made, by their part and target, each made once. */
+  readonly linkIds: Map<string, string> = new Map();
   /** Part names this batch's new parts took, so a second new chart takes the next. */
   readonly newNames: string[] = [];
   /** The cells each chart's embedded workbook is given, by its part, in the batch's order, with the chart's anchor. */
@@ -247,11 +262,15 @@ export class DeckWork {
     return null;
   }
 
-  /** Declares a unit; a later write of the same unit by the same op, such as a second level change, replaces it. */
+  /**
+   * Declares a unit; a later write of the same unit by the same op, such as a second level change, replaces it, and
+   * keeps the links the ones before it wrote.
+   */
   declare(d: Declared): void {
     const k = this.facts.declared.findIndex((x) => x.anchor === d.anchor);
-    if (k === -1) this.facts.declared.push(d);
-    else this.facts.declared[k] = { ...this.facts.declared[k], ...d };
+    const had = this.facts.declared[k];
+    if (had === undefined) this.facts.declared.push(d);
+    else this.facts.declared[k] = { ...had, ...d, ...linksOfBoth(had, d) };
   }
 
   /** Cells a chart's embedded workbook takes, and the blocks its tables follow. */

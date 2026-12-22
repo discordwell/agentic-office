@@ -223,13 +223,14 @@ export function withBreaks(
   const out: Item[] = [];
   parts.forEach((t, k) => {
     if (k > 0) {
-      const props = rPr === null ? "" : writeEl(rPr);
+      const [before, after] = [`<${pfx}br>`, `</${pfx}br>`];
       out.push({
         kind: "atom",
         what: "break",
         text: "↵",
-        raw: props === "" ? `<${pfx}br/>` : `<${pfx}br>${props}</${pfx}br>`,
+        raw: rPr === null ? `<${pfx}br/>` : `${before}${writeEl(rPr)}${after}`,
         index: null,
+        props: { rPr, before, after },
       });
     }
     if (t !== "") out.push({ kind: "run", rPr, text: t, raw: null, index: k === 0 ? index : null });

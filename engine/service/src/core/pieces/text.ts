@@ -4,12 +4,14 @@
 // break is ↵ and an equation ⟦math⟧.
 import type { InlineToken, Mark, OpenDocument } from "@agentic-office/contracts";
 import { dropOf, markedText } from "@agentic-office/contracts/marks";
+import type { PartName } from "@agentic-office/types";
 import { relationshipsOf } from "../opc/index.ts";
 import {
   effectiveRun,
   type DeckModel,
   type ParagraphModel,
   type RunModel,
+  type RunProps,
   type SlideModel,
   type TextAt,
 } from "../pml/index.ts";
@@ -55,12 +57,15 @@ function runMarks(
   return out;
 }
 
-/** Where a run's link goes: its relationship's target, or the action a slide jump names. */
-function linkTarget(doc: OpenDocument, slide: SlideModel, r: RunModel): string | null {
-  const link = "props" in r ? r.props.link : undefined;
+/** Where a link of `part` goes: its relationship's target, or the action a slide jump names. */
+export function linkTarget(
+  doc: OpenDocument,
+  part: PartName,
+  link: RunProps["link"],
+): string | null {
   if (link === undefined) return null;
   const rel =
-    link.rel === null ? undefined : relationshipsOf(doc, slide.part).find((x) => x.id === link.rel);
+    link.rel === null ? undefined : relationshipsOf(doc, part).find((x) => x.id === link.rel);
   if (rel?.external === true) return rel.target;
   if (link.action?.includes("hlinksldjump") === true) return rel?.target ?? "slide";
   return rel?.target ?? link.action ?? null;
@@ -76,6 +81,7 @@ export function paragraphTokens(
   para: ParagraphModel,
 ): InlineToken[] {
   const out: InlineToken[] = [];
+  const part = "notes" in at ? (slide.notes?.part ?? slide.part) : slide.part;
   para.runs.forEach((r, i) => {
     let token: InlineToken;
     if (r.kind === "text")
@@ -83,7 +89,7 @@ export function paragraphTokens(
     else if (r.kind === "break") token = { t: "line_break" };
     else if (r.kind === "field") token = { t: "atom", atom: "field", token: fieldAtom(r.type) };
     else token = { t: "atom", atom: "symbol", token: "⟦math⟧" };
-    const target = linkTarget(doc, slide, r);
+    const target = linkTarget(doc, part, "props" in r ? r.props.link : undefined);
     const last = out.at(-1);
     if (target === null) out.push(token);
     else if (last?.t === "link" && last.target === target)

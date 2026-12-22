@@ -168,6 +168,8 @@ export interface DeclaredDeckUnit {
   readonly text: string | null;
   readonly box: Box | null;
   readonly look: ClassLook | null;
+  /** The parts and addresses the links the op wrote on its words name. */
+  readonly links?: readonly string[];
 }
 /**
  * What a deck batch did, for the effect guard: every unit it declared, the anchors it made and removed, the slide order

@@ -61,7 +61,7 @@ function written(
 ): Given<{ readonly text: string; readonly marks: readonly MarkSpan[] }> {
   const w = writtenOf(text, path);
   if (!w.ok) return w;
-  const added = w.value.links.find((l) => links === null || !links.includes(l));
+  const added = w.value.links.find((l) => links === null || !links.includes(l.target))?.target;
   if (added !== undefined)
     return issue(
       path,
@@ -86,7 +86,7 @@ export const NOTATION: Notation = {
     const replace = written(
       breaksOf(e.replace),
       `edits[${k}].replace`,
-      expect.value.links,
+      expect.value.links.map((l) => l.target),
       expect.value.marks.length > 0,
     );
     if (!replace.ok) return replace;

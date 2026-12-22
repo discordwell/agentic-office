@@ -12,6 +12,7 @@ import { prefixFor } from "../deck-refs/run-rels.ts";
 import { elementRange } from "../xml/access.ts";
 import { lookNear } from "./near-look.ts";
 import { newParagraph, type LookSource } from "./newpara.ts";
+import { linkedNew, PartLinks } from "./links.ts";
 import { written } from "./marks.ts";
 import { emptyPara, paraText, readPara, writePara, type Para } from "./para.ts";
 import { wrongUnit } from "./target.ts";
@@ -149,6 +150,7 @@ function paragraphsOf(
   op: InsertParagraphs,
   index: number,
   a: string,
+  part: PartName,
   src: LookSource,
 ): Para[] | RefusalReason {
   const paras: Para[] = [];
@@ -159,9 +161,10 @@ function paragraphsOf(
       return { code: "level_out_of_range", anchor: op.anchor, level, max: 9 };
     const markup = markupIn(np.text, index, path, true, "");
     if (markup !== null) return markup;
-    const nw = written(np.text, path, null);
+    const nw = written(w, np.text, path, null);
     if (!nw.ok) return nw.reason;
-    paras.push(newParagraph(w, `${a}:`, nw.value.text, nw.value.marks, level, src));
+    const para = newParagraph(w, `${a}:`, nw.value.text, nw.value.marks, level, src);
+    paras.push(linkedNew(() => new PartLinks(w, part), para, nw.value.links ?? []));
   }
   return paras;
 }
@@ -263,7 +266,8 @@ export function planTextBox(
       guard: "post_write_check",
       id: `prefixes of ${c.slide.slide.part}`,
     };
-  const paras = paragraphsOf(w, op, index, a, lookOf(w, c.slide, c.like, a, box.wordsPt));
+  const { part } = c.slide.slide;
+  const paras = paragraphsOf(w, op, index, a, part, lookOf(w, c.slide, c.like, a, box.wordsPt));
   if (!Array.isArray(paras)) return paras;
   const shape: Shape = {
     id: w.shapeIds.next(c.slide.slide.part, t),

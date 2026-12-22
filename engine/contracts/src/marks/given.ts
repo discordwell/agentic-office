@@ -10,11 +10,18 @@ export type Given<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly issue: InputIssue };
 
-/** New text in the core's terms: its match text, the spans the agent marked, and the targets of its links. */
+/** The words [from, to) of a text that lead to `target`. */
+export interface LinkSpan {
+  readonly from: number;
+  readonly to: number;
+  readonly target: string;
+}
+
+/** New text in the core's terms: its match text, the spans the agent marked, and its links. */
 export interface Written {
   readonly text: string;
   readonly marks: readonly MarkSpan[];
-  readonly links: readonly string[];
+  readonly links: readonly LinkSpan[];
 }
 
 const DELIMITERS = /^(\*+|~+)$/u;
@@ -80,15 +87,16 @@ const sameMarks = (a: readonly Mark[], b: readonly Mark[]): boolean =>
   a.length === b.length && a.every((m, i) => m === b[i]);
 
 /** The marked spans of tokens by match-text offset, a link's words included, neighbours with one set merged. */
-function spansOf(tokens: readonly InlineToken[]): { spans: MarkSpan[]; links: string[] } {
+function spansOf(tokens: readonly InlineToken[]): { spans: MarkSpan[]; links: LinkSpan[] } {
   const spans: MarkSpan[] = [];
-  const links: string[] = [];
+  const links: LinkSpan[] = [];
   let at = 0;
   const walk = (list: readonly InlineToken[]): void => {
     for (const t of list) {
       if (t.t === "link") {
-        links.push(t.target);
+        const from = at;
         walk(t.children);
+        links.push({ from, to: at, target: t.target });
         continue;
       }
       const length = t.t === "text" ? t.text.length : t.t === "atom" ? t.token.length : 1;

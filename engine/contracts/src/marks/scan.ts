@@ -132,6 +132,32 @@ function targetAt(
   return null;
 }
 
+/** A link where it stands in a text: [from, to), its words [from + 1, close). */
+export interface LinkAt {
+  readonly from: number;
+  readonly close: number;
+  readonly to: number;
+  readonly target: string;
+}
+
+/** Each [words](target) of a text, in its order, as a scan of it reads them. */
+export function linksIn(text: string): LinkAt[] {
+  const out: LinkAt[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "\\" && ESCAPABLE.has(text[i + 1] ?? "")) i++;
+    else if (ch === "⟦") i = Math.max(i, atomEnd(text, i) - 1);
+    else if (ch === "[") {
+      const close = bracketEnd(text, i);
+      const target = close >= 0 && text[close + 1] === "(" ? targetAt(text, close + 2) : null;
+      if (target === null) continue;
+      out.push({ from: i, close, to: target.end, target: target.target });
+      i = target.end - 1;
+    }
+  }
+  return out;
+}
+
 const NOTE = /^\[\^(e?)([0-9]+|new)\]/u;
 /** A paragraph's text up to the sign after the number it starts with, its marks before it: "2", "**(iv". */
 const NUMBER_HEAD = /(?:^|\uffff)(?:[ *~]|<[a-z]+>)*\(?(?:\d{1,3}|[a-z]|[ivxlc]{1,5})$/iu;

@@ -49,8 +49,8 @@ const TWO_RUNS =
   '<p:sp><p:nvSpPr><p:cNvPr id="2" name="TextBox 1"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="914400" y="914400"/><a:ext cx="5486400" cy="457200"/></a:xfrm></p:spPr>' +
   '<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" b="1" dirty="0"/><a:t>Fee rises </a:t></a:r><a:r><a:rPr lang="en-US" sz="2000"/><a:t>to $7.25 in April</a:t></a:r></a:p></p:txBody></p:sp>';
 
-function anchorOf(s: DeckState, path: readonly number[]): AnchorId {
-  const slide = s.deck.slides[0];
+function anchorOf(s: DeckState, path: readonly number[], n = 0): AnchorId {
+  const slide = s.deck.slides[n];
   const a =
     slide === undefined
       ? null
@@ -99,6 +99,34 @@ describe("core/deck-write", () => {
       [],
     );
     expect(back.deck.slides[0]?.pieces.map((p) => p.name)).toEqual(["TextBox 2"]);
+  });
+
+  it("refuses a link on a line that takes the look of another slide's, and writes it beside one of its own", () => {
+    const s = open(
+      deckBytes({
+        slides: [
+          { id: 256, part: 1, shapes: textBox(2, "Pebble Wharf") },
+          { id: 257, part: 2, shapes: textBox(2, "Other") },
+        ],
+      }),
+    );
+    const line = (like: AnchorId): DeckTextOp => ({
+      op: "insert_paragraphs",
+      anchor: anchorOf(s, [0]),
+      where: "end",
+      paragraphs: [{ text: "See [the map](https://pebblewharf.example/map)", like }],
+    });
+    const far = applyDeckWrites(s, [line(anchorOf(s, [0], 1))], CTX);
+    expect(far.ok ? null : far.reason).toMatchObject({
+      code: "invalid_input",
+      issues: [{ path: "ops[0].paragraphs[0].like" }],
+    });
+    const back = open(savePackage(applied(s, [line(anchorOf(s, [0]))]).next.doc));
+    const runs = back.deck.slides[0]?.pieces[0]?.text?.paragraphs[1]?.runs ?? [];
+    expect(runs.map((r) => ("props" in r ? (r.props.link?.rel ?? null) : null))).toEqual([
+      null,
+      expect.stringMatching(/^rId/u),
+    ]);
   });
 
   it("names a new part one above every number the package and the proposal used", () => {

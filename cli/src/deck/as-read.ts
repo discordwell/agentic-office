@@ -1,6 +1,7 @@
-// The agent's files as a pass of a save reads them: each slide's file with its head line's anchor (heads.ts), its
-// blocks' lines under them (flush.ts), its pieces' facts on their lines (typed-facts.ts), each anchor on one line
-// (repeats.ts) and a table typed again whole under its rows' anchors (rows-again.ts); a new slide's lines read as another place than they name are said (new-places.ts). A save's later pass,
+// The agent's files as a pass of a save reads them: each slide's file with the links a save writes (links.ts), its head
+// line's anchor (heads.ts), its blocks' lines under them (flush.ts), its pieces' facts on their lines (typed-facts.ts),
+// each anchor on one line (repeats.ts) and a table typed again whole under its rows' anchors (rows-again.ts); a new
+// slide's lines read as another place than they name are said (new-places.ts). A save's later pass,
 // which writes the copied slides' other lines (copies.ts) and what the lines of the pieces it copied still ask
 // (copy-lines.ts), reads those lines' files alone: a line of another file an earlier pass did not write was answered
 // there, so it stays as it is in the folder, and is neither sent again nor said twice.
@@ -8,6 +9,7 @@ import type { Noted } from "./change.ts";
 import { flushed } from "./flush.ts";
 import type { DeckBase } from "./folder.ts";
 import { headed } from "./heads.ts";
+import { linksRead } from "./links.ts";
 import { placesRead } from "./new-places.ts";
 import { onceEach, type CopiedCells } from "./repeats.ts";
 import { rowsAgain } from "./rows-again.ts";
@@ -30,7 +32,8 @@ export function asRead(
   typed: ReadonlyMap<string, string>,
   only: ReadonlySet<string> | null,
 ): AsRead {
-  const heads = headed(base, typed);
+  const links = linksRead(base, typed);
+  const heads = headed(base, links.files);
   const lines = flushed(base, heads.files);
   const others = [...typed].filter(([f]) => only !== null && f.startsWith("slides/") && !only.has(f));
   const facts = factsOnLines(base, lines.files);
@@ -44,7 +47,15 @@ export function asRead(
   const refused = new Map([...heads.refused].filter(([f]) => mine.has(f) && !others.some(([o]) => o === f)));
   return {
     mine,
-    noted: [...heads.noted, ...lines.noted, ...facts.noted, ...placesRead(base, facts.files), ...read.noted, ...again.noted].filter(
+    noted: [
+      ...links.noted,
+      ...heads.noted,
+      ...lines.noted,
+      ...facts.noted,
+      ...placesRead(base, facts.files),
+      ...read.noted,
+      ...again.noted,
+    ].filter(
       (n) => only === null || only.has(n.at.file),
     ),
     refused,

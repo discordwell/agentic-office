@@ -8,6 +8,7 @@ import { nextPartName } from "../opc/edits.ts";
 import { markupIn } from "../ops/text.ts";
 import { coreProps } from "../pml/core-props.ts";
 import { newEl, RPR_ATTRS, withAttr } from "./el.ts";
+import { linkedNew, PartLinks } from "./links.ts";
 import { written } from "./marks.ts";
 import { newParagraph } from "./newpara.ts";
 import { emptyPara, paraText, writePara } from "./para.ts";
@@ -70,7 +71,7 @@ export function addNotes(
     paragraphs: [],
     anchors: [],
   };
-  const xml: string[] = [...had.paragraphs];
+  const paragraphs = [...had.paragraphs];
   const anchors = [...had.anchors];
   // In the language of the slide's words, else the file's, as PowerPoint marks every run it writes; else unmarked.
   const lang = langNamed(w, u.slide.part) ?? coreProps(w.state.doc)?.language ?? null;
@@ -83,10 +84,10 @@ export function addNotes(
     const path = `ops[${index}].paragraphs[${j}].text`;
     const markup = markupIn(np.text, index, path, true, "");
     if (markup !== null) return markup;
-    const nw = written(np.text, path, null);
+    const nw = written(w, np.text, path, null);
     if (!nw.ok) return nw.reason;
     const para = newParagraph(w, "a:", nw.value.text, nw.value.marks, level, { kind: "copy", para: marked });
-    xml.push(writePara(para));
+    paragraphs.push({ para, links: nw.value.links ?? [] });
     const anchor = w.mint(id);
     anchors.push(anchor);
     w.facts.made.push({
@@ -99,7 +100,7 @@ export function addNotes(
     });
     w.declare({ op: id, anchor, kind: "paragraph", text: paraText(para), box: null, level });
   }
-  w.notes.set(u.slide.key, { op: had.op, slide: u.slide, paragraphs: xml, anchors });
+  w.notes.set(u.slide.key, { op: had.op, slide: u.slide, paragraphs, anchors });
   return null;
 }
 
@@ -114,9 +115,11 @@ export function writeNotes(w: DeckWork, n: NewNotes, taken: Set<string>): PartNa
   taken.add(name);
   const image = master.placeholders.find((p) => p.type === "sldImg")?.idx ?? null;
   const body = master.placeholders.find((p) => p.type === "body")?.idx ?? null;
-  w.plan.add(name, notesXml(n.paragraphs, image, body), NOTES_TYPE);
   w.plan.relate(name, relType("notesMaster"), { part: master.part });
   w.plan.relate(name, relType("slide"), { part: n.slide.part });
+  const links = new PartLinks(w, name, true);
+  const xml = n.paragraphs.map((x) => writePara(linkedNew(() => links, x.para, x.links)));
+  w.plan.add(name, notesXml(xml, image, body), NOTES_TYPE);
   w.plan.relate(n.slide.part, relType("notesSlide"), { part: name });
   return name;
 }

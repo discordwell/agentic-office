@@ -257,10 +257,10 @@ function findById(pieces: readonly PieceModel[], id: number): PieceModel | null 
 }
 
 /**
- * Each paragraph in both drafts names no relationship target it did not name before: a moved paragraph's carried
- * links, hover links and picture bullets reach what they reached. A write adds no link (marks.ts), and may drop one.
+ * Each paragraph in both drafts names no relationship target it did not name before, but for a link its op wrote: a
+ * moved paragraph's carried links, hover links and picture bullets reach what they reached. A write may drop one.
  */
-function linkDiffs(before: DeckState, after: DeckState): Diff[] {
+function linkDiffs(before: DeckState, after: DeckState, effect: DeckEffect): Diff[] {
   const b = bindDeckAnchors(before.deck, before.anchors);
   const a = bindDeckAnchors(after.deck, after.anchors);
   const out: Diff[] = [];
@@ -269,7 +269,8 @@ function linkDiffs(before: DeckState, after: DeckState): Diff[] {
     const u = unitsOf(b, [e.anchor]).get(e.anchor) ?? null;
     const v = unitsOf(a, [e.anchor]).get(e.anchor) ?? null;
     if (u?.kind !== "paragraph" || v?.kind !== "paragraph") continue;
-    const had = new Set(targets(before, u));
+    const given = effect.declared.find((d) => d.anchor === e.anchor)?.links ?? [];
+    const had = new Set([...targets(before, u), ...given.map((to) => `hlinkClick@id→${to}`)]);
     const strange = [...new Set(targets(after, v))].filter((x) => !had.has(x));
     if (strange.length > 0)
       out.push(
@@ -330,7 +331,7 @@ export function verifyDeckEffect(
     ...fitDiffs(before, after, effect, fonts),
     ...partDiffs(before, after, effect),
     ...slides.flatMap((s) => slideDiffs(before, after, s)),
-    ...linkDiffs(before, after),
+    ...linkDiffs(before, after, effect),
     ...slideDeckDiffs(before, after, effect),
   ];
 }

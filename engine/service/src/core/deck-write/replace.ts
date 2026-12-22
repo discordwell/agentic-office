@@ -11,6 +11,7 @@ import { findByText } from "./by-text.ts";
 import { chartUnit, planChartWords } from "./chart-words.ts";
 import { claimBody } from "./claims.ts";
 import { pickSpan } from "./expect.ts";
+import { linked, PartLinks, reached } from "./links.ts";
 import { lineOf, quote, runMarks, written, type Written } from "./marks.ts";
 import { paraText, type Para } from "./para.ts";
 import { placed, textBefore, took, type Span } from "./passages.ts";
@@ -91,17 +92,17 @@ export function planReplace(
   if (!q.ok) return q.reason;
   const markup = markupIn(op.replace, index, `ops[${index}].replace`, true, op.expect);
   if (markup !== null) return markup;
-  const nw = written(op.replace, `ops[${index}].replace`, op.expect);
+  const nw = written(w, op.replace, `ops[${index}].replace`, op.expect);
   if (!nw.ok) return nw.reason;
   const chart = op.anchor === null ? null : chartAt(w, op.anchor);
   if (chart !== null) {
-    if (nw.value.marks.length > 0)
+    if (nw.value.marks.length > 0 || nw.value.links !== null)
       return {
         code: "invalid_input",
         issues: [
           {
             path: `ops[${index}].replace`,
-            problem: "marks in a chart's text",
+            problem: "marks or a link in a chart's text",
             expected: "plain words: a chart's text takes the look it has",
             didYouMean: null,
           },
@@ -179,10 +180,28 @@ function paragraphWords(
   const agree = e.exact ? after === want : foldMap(after).folded === foldMap(want).folded;
   if (!agree)
     return { code: "core_fault", guard: "effect_mismatch", id: `word diff of {${t.anchor}}` };
-  if (r.regions.length === 0) return { code: "no_change", index, why: "same_text" };
-  const next = rewriteRuns(slot.para, r.regions, (run) => runMarks(w, t.loc, t.p, model, run));
-  w.body(t.loc).write(slot, next, id);
   const end = after.length - (text.length - span.to);
+  const given = words.links;
+  if (given !== null && given.length > 0 && end - span.from !== words.text.length)
+    return {
+      code: "invalid_input",
+      issues: [
+        {
+          path: `ops[${index}].replace`,
+          problem: "a link on words spelled otherwise than the document's",
+          expected: "the words you keep as the line shows them, character for character",
+          didYouMean: null,
+        },
+      ],
+    };
+  const worded = rewriteRuns(slot.para, r.regions, (run) => runMarks(w, t.loc, t.p, model, run));
+  const here = (given ?? []).map((l) => ({ ...l, from: l.from + span.from, to: l.to + span.from }));
+  const next =
+    given === null
+      ? worded
+      : linked(new PartLinks(w, t.loc.part), worded, { from: span.from, to: end }, here);
+  if (next === slot.para) return { code: "no_change", index, why: "same_text" };
+  w.body(t.loc).write(slot, next, id);
   took(w, key, "words", before, { ...picked.span, op: index, words: after.slice(span.from, end) });
   w.facts.words.push({
     op: id,
@@ -191,6 +210,14 @@ function paragraphWords(
     after,
     landed: wordCounts(text, r.regions),
   });
-  w.declare({ op: id, anchor: t.anchor, kind: t.kind, text: after, box: null });
+  const links = given?.flatMap((l) => reached(w, l.target));
+  w.declare({
+    op: id,
+    anchor: t.anchor,
+    kind: t.kind,
+    text: after,
+    box: null,
+    ...(links === undefined ? {} : { links }),
+  });
   return null;
 }

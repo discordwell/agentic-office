@@ -1,14 +1,15 @@
 // A deck write's texts in the one notation of contracts/src/marks: a quote is read as its match text, new text as its
-// match text with the spans it marks. A link the quote does not hold is refused, as a write adds no link. The marks a
-// line leaves unprinted are the view's own (core/pieces).
+// match text with the spans it marks and its links (links.ts). The marks a line leaves unprinted are the view's own
+// (core/pieces).
 import type { InlineToken, Mark, RefusalReason } from "@agentic-office/contracts";
-import { dropOf, quoteOf, writtenOf } from "@agentic-office/contracts/marks";
+import { dropOf, quoteOf, writtenOf, type LinkSpan } from "@agentic-office/contracts/marks";
 import type { MarkSpan } from "@agentic-office/types";
 import { textClasses } from "../pieces/classes.ts";
 import { shapeClasses } from "../pieces/shapes.ts";
 import { paragraphTokens } from "../pieces/text.ts";
 import { givenMarks, unitKey, type ViewEnv } from "../pieces/views.ts";
 import { effectiveRun, type ParagraphModel } from "../pml/index.ts";
+import { linkProblem } from "./links.ts";
 import type { BodyLoc } from "./units.ts";
 import type { DeckWork } from "./work.ts";
 
@@ -16,12 +17,9 @@ export interface Written {
   readonly text: string;
   /** Spans covering all of the text when any mark was sent, else none. */
   readonly marks: readonly MarkSpan[];
+  /** Where its words lead, none of them where it is empty; null where neither it nor its quote names a link. */
+  readonly links: readonly LinkSpan[] | null;
 }
-
-const invalid = (path: string, problem: string, expected: string): RefusalReason => ({
-  code: "invalid_input",
-  issues: [{ path, problem, expected, didYouMean: null }],
-});
 
 export function quote(
   text: string,
@@ -47,30 +45,28 @@ function exactly(text: string, spans: readonly MarkSpan[]): MarkSpan[] {
 
 /** New text with its spans; `quoted` is the quote it replaces, whose marks and links count too. */
 export function written(
+  w: DeckWork,
   text: string,
   path: string,
   quoted: string | null,
 ): { ok: true; value: Written } | { ok: false; reason: RefusalReason } {
-  const w = writtenOf(text, path);
-  if (!w.ok) return { ok: false, reason: { code: "invalid_input", issues: [w.issue] } };
+  const n = writtenOf(text, path);
+  if (!n.ok) return { ok: false, reason: { code: "invalid_input", issues: [n.issue] } };
+  const { marks, links } = n.value;
   const q = quoted === null ? null : writtenOf(quoted, path);
-  const links = q?.ok === true ? q.value.links : [];
-  const added = w.value.links.find((l) => !links.includes(l));
-  if (added !== undefined)
-    return {
-      ok: false,
-      reason: invalid(
-        path,
-        `a link to ${added} that the text it replaces does not hold`,
-        "the text without new links: a write keeps the links it replaces and adds none",
-      ),
-    };
-  const marked = w.value.marks.length > 0 || (q?.ok === true && q.value.marks.length > 0);
+  const reason = linkProblem(w, links, path);
+  if (reason !== null) return { ok: false, reason };
+  const marked = marks.length > 0 || (q?.ok === true && q.value.marks.length > 0);
+  const linked = links.length > 0 || (q?.ok === true && q.value.links.length > 0);
   // ⇥ is the sign a read prints for a tab; a deck's text holds the tab itself, one character for one.
-  const tabbed = w.value.text.replaceAll("⇥", "\t");
+  const tabbed = n.value.text.replaceAll("⇥", "\t");
   return {
     ok: true,
-    value: { text: tabbed, marks: marked ? exactly(tabbed, w.value.marks) : [] },
+    value: {
+      text: tabbed,
+      marks: marked ? exactly(tabbed, marks) : [],
+      links: linked ? links : null,
+    },
   };
 }
 

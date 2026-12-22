@@ -1,5 +1,6 @@
 // The inline notation, one home for the line view and the folder: its reader, its renderer and its escapes, the
 // line's text with its marks, and the agent's quotes and new text read back.
+export { isAddress } from "./address.ts";
 export { BOX_OFF, BOX_ON, boxLabel, boxState } from "./box.ts";
 export {
   equationEdit,
@@ -19,7 +20,14 @@ export {
   type MathSeq,
 } from "./equation-form.ts";
 export { minimalEscapes } from "./escape.ts";
-export { escapedForm, quoteOf, writtenOf, type Given, type Written } from "./given.ts";
+export {
+  escapedForm,
+  quoteOf,
+  writtenOf,
+  type Given,
+  type LinkSpan,
+  type Written,
+} from "./given.ts";
 export { dropOf, lineSlice, lineText, markedText, sliceTokens } from "./line.ts";
 export {
   faceKey,
@@ -71,10 +79,12 @@ export {
   bracketEnd,
   breaksOf,
   ESCAPABLE,
+  linksIn,
   NBSP,
   PARAGRAPH_BREAK,
   scanInline,
   TAGS,
+  type LinkAt,
   type Scanned,
   type Tag,
 } from "./scan.ts";

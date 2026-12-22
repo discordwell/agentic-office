@@ -96,6 +96,7 @@ export function declareUnits(
       text: declaredLine(next, r.value),
       box: d.box,
       look: unitLook(next, r.value),
+      ...(d.links === undefined ? {} : { links: d.links }),
     });
   }
   return { ok: true, units };

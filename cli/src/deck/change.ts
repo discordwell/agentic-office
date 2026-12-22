@@ -82,6 +82,8 @@ export interface Noted {
   readonly note: string;
   /** Its file is read as a new slide, whose anchor the receipt gives once it is added. */
   readonly adds?: true;
+  /** A part of the line is not written, which `note` says, and the line's other words are (links.ts). */
+  readonly left?: true;
 }
 
 /** Each tool's array of ops in its wire input; null for a tool that takes one op a call. */

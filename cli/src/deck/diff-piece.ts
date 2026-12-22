@@ -9,7 +9,7 @@ import {
   type SlideSize,
 } from "@agentic-office/service/ao/deck";
 import { boxMove } from "./box-move.ts";
-import { afterWords, beforeAfter, change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
+import { afterWords, change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
 import { chartParas } from "./chart-strays.ts";
 import { factsAsked, nothingAsked } from "./facts.ts";
 import { charts } from "./chart-piece.ts";
@@ -22,6 +22,7 @@ import { tableChanges, type CellBase } from "./diff-table.ts";
 import { tableBox, tableHeight, tableWidths } from "./diff-table-box.ts";
 import { withEmphasis } from "./emphasis.ts";
 import type { CodedColumn } from "./states.ts";
+import { wordsChanged } from "./links.ts";
 import { lookOff } from "./own-looks.ts";
 import { isEmpty } from "./placeholder-form.ts";
 import { putBacks } from "./put-back.ts";
@@ -144,7 +145,7 @@ function ownWords(
   return withEmphasis(at, a, c.slide, [was, now.text], [
     change(
       at,
-      `{${a}}: ${beforeAfter(was, now.text)}`,
+      `{${a}}: ${wordsChanged(was, now.text)}`,
       "doc.edit",
       { anchor: a, ...wordEdit(was, now.text) },
       [a],

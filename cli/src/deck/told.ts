@@ -179,7 +179,7 @@ export function told(
         : placedLines(base, x.mine, layout, x.touched, (f) => textIn(p, f), sized.length > 0),
     ),
   ];
-  const all = sent.refused.length + diff.problems.length === 0;
+  const all = sent.refused.length + diff.problems.length === 0 && x.noted.every((n) => n.left !== true);
   // A wrap that may stay asks for nothing.
   const flagged = once.flags.some((f) => !f.line.endsWith(MAY_STAY));
   const typed = x.failed.length > 0 ? [] : lookalikeLines(x.mine, base.files);

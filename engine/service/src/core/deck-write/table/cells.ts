@@ -6,10 +6,12 @@
 // text, all set in the cell's own properties and list style, not on runs.
 import type { Mark, RefusalReason } from "@agentic-office/contracts";
 import { breaksOf, PARAGRAPH_BREAK } from "@agentic-office/contracts/marks";
+import type { PartName } from "@agentic-office/types";
 import { markupIn } from "../../ops/text.ts";
 import { escapeText } from "../../xml/escape.ts";
 import { isNumber } from "../../pieces/columns.ts";
 import { newEl, PPR_ATTRS, RPR_ATTRS, withAttr } from "../el.ts";
+import { linkedNew, PartLinks } from "../links.ts";
 import { written } from "../marks.ts";
 import { newParagraph } from "../newpara.ts";
 import { paraText, writePara, type Para } from "../para.ts";
@@ -46,6 +48,8 @@ export interface CellMark {
 
 export interface CellSpec {
   readonly text: string;
+  /** The slide part it is written in, whose relationships its links name. */
+  readonly part: PartName;
   readonly look: CellLook | null;
   /** The marks the line of the cell whose look it copies leaves unprinted: its text with no mark keeps no other. */
   readonly given?: readonly Mark[] | null;
@@ -109,7 +113,7 @@ function paragraphOf(
 ): Para | RefusalReason {
   const markup = markupIn(text, index, path, false, "");
   if (markup !== null) return markup;
-  const nw = written(text, path, null);
+  const nw = written(w, text, path, null);
   if (!nw.ok) return nw.reason;
   const like = s.look?.para ?? null;
   const p = newParagraph(
@@ -130,7 +134,8 @@ function paragraphOf(
   // Every paragraph's end mark takes the size too, as PowerPoint writes a table set to one size.
   const end =
     sz === null ? p.end : withAttr(p.end ?? newEl(`${a}endParaRPr`), "sz", sz, RPR_ATTRS);
-  return { ...p, pPr, items: p.items.map(sized), end };
+  const cell = { ...p, pPr, items: p.items.map(sized), end };
+  return linkedNew(() => new PartLinks(w, s.part), cell, nw.value.links ?? []);
 }
 
 /** One a:tc in the slide's DrawingML prefix `a` (with its colon), and the plain text a read shows of it. */

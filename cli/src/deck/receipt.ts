@@ -189,7 +189,8 @@ export function deckReceipt(x: ReceiptOf): string {
       ...x.problems.map((p) => `- ${where(p.at)}: not written: ${p.why}`),
     ]),
   ];
-  const head = headOf(x, refused.length);
+  const [left, noted] = [x.noted.filter((n) => n.left === true), x.noted.filter((n) => n.left !== true)];
+  const head = headOf(x, refused.length + left.length);
   const written = sent.written
     .filter((c) => c.quiet !== true)
     .map((c) => `- ${where(c.at)}: ${c.what}${c.then === undefined ? "" : `\n  ${c.then}`}`);
@@ -213,9 +214,15 @@ export function deckReceipt(x: ReceiptOf): string {
     ...head,
     ...copiesHold(x),
     ...shown,
-    ...(x.noted.length === 0
+    ...(noted.length === 0
       ? []
-      : ["Read otherwise than typed:", ...x.noted.map((n) => `- ${where(n.at)}: ${n.note}`)]),
+      : ["Read otherwise than typed:", ...noted.map((n) => `- ${where(n.at)}: ${n.note}`)]),
+    ...(left.length === 0
+      ? []
+      : [
+          "Links not written (their lines' words are, as the folder now shows them):",
+          ...left.map((n) => `- ${where(n.at)}: ${n.note}`),
+        ]),
     ...(already.length === 0
       ? []
       : ["Nothing to change, each line now as the file gives it:", ...already]),

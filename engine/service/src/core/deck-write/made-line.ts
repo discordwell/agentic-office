@@ -1,7 +1,7 @@
 // One new line of a body as an insert writes it: its words with no bullet typed before them, its look (newpara.ts), and
 // its bullet or number.
-import type { Mark } from "@agentic-office/contracts";
-import type { AnchorId, MarkSpan, NewParagraph, OpId } from "@agentic-office/types";
+import type { Mark, RefusalReason } from "@agentic-office/contracts";
+import type { AnchorId, NewParagraph, OpId } from "@agentic-office/types";
 import { markupIn } from "../ops/text.ts";
 import { effectivePara } from "../pml/index.ts";
 import { carryRelationships } from "../deck-refs/run-rels.ts";
@@ -10,6 +10,7 @@ import type { Slot } from "./body.ts";
 import { bulletIndents, numberedFrom } from "./bullet-off.ts";
 import { classFor, whereOf } from "./class-look.ts";
 import { mostSize } from "./line-size.ts";
+import { linkedNew, PartLinks } from "./links.ts";
 import { written } from "./marks.ts";
 import { newParagraph, type LookSource } from "./newpara.ts";
 import { cutStart, withoutNumber, type Words } from "./numbering.ts";
@@ -58,6 +59,19 @@ export interface Sides {
   readonly below: readonly Para[];
 }
 
+/** A line in the look of another part's has that part's relationships carried over, which a link of its own is not of. */
+const linkedLike = (path: string): RefusalReason => ({
+  code: "invalid_input",
+  issues: [
+    {
+      path: `${path}.like`,
+      problem: "a line of another slide, for words that hold a link",
+      expected: "a line of this slide, or the words without their link, which a second edit gives them",
+      didYouMean: null,
+    },
+  ],
+});
+
 /** One new paragraph's slot, or the refusal its text or level earns. */
 export function madeSlot(
   w: DeckWork,
@@ -75,9 +89,10 @@ export function madeSlot(
     return no({ code: "level_out_of_range", anchor: loc.holder, level, max: 9 });
   const markup = markupIn(np.text, index, `${path}.text`, true, "");
   if (markup !== null) return no(markup);
-  const nw = written(np.text, `${path}.text`, null);
+  const nw = written(w, np.text, `${path}.text`, null);
   if (!nw.ok) return nw;
-  let { text, marks }: Words = nw.value;
+  let words: Words = { ...nw.value, links: nw.value.links ?? [] };
+  const { text } = words;
   const strip = BULLET_CHAR.exec(text);
   if (strip !== null && drawsBullet(w, loc, level)) {
     w.facts.notes.push({
@@ -88,7 +103,7 @@ export function madeSlot(
       to: text.slice(strip[0].length),
       anchor: null,
     });
-    ({ text, marks } = cutStart({ text, marks }, strip[0].length));
+    words = cutStart(words, strip[0].length);
   }
   const free = loc.cell !== null || (loc.piece !== null && loc.piece.placeholder === null);
   let src: LookSource = w.ctx.classes
@@ -105,12 +120,17 @@ export function madeSlot(
   if (np.like !== undefined) {
     const like = likeOf(w, np.like);
     if (!like.ok) return like;
+    if (words.links.length > 0 && like.value.part !== loc.part) return no(linkedLike(path));
     src = { kind: "like", para: like.value.para };
     likePart = like.value.part;
   }
-  const made = (t: string, m: readonly MarkSpan[]): Para =>
-    newParagraph(w, w.body(loc).prefix, t, m, level, src, given);
-  const para = made(text, marks);
+  const made = (x: Words): Para =>
+    linkedNew(
+      () => new PartLinks(w, loc.part),
+      newParagraph(w, w.body(loc).prefix, x.text, x.marks, level, src, given),
+      x.links,
+    );
+  const para = made(words);
   const { deck } = w.state;
   if (np.bullet === "none") {
     const pPr = bulletIndents(deck, loc, level, para.pPr, para.pfx, true);
@@ -118,8 +138,7 @@ export function madeSlot(
   }
   const list = np.bullet === undefined ? null : numberedFrom(deck, loc, level, para, np.bullet);
   if (list === null) return ok(slotOf(w, loc, para, likePart, id));
-  const words = withoutNumber({ text, marks });
-  return ok(slotOf(w, loc, { ...made(words.text, words.marks), pPr: list.pPr }, likePart, id));
+  return ok(slotOf(w, loc, { ...made(withoutNumber(words)), pPr: list.pPr }, likePart, id));
 }
 
 function slotOf(

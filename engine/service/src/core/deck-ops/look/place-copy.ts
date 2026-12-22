@@ -116,7 +116,7 @@ export function planCopy(
       `{${src.u.anchor}} is ${why}`,
       "a shape, text box, picture or line",
     );
-  const texts = newTexts(copy.text === null ? [] : [copy.text], index);
+  const texts = newTexts(w, copy.text === null ? [] : [copy.text], index);
   if (!Array.isArray(texts)) return texts;
   if (texts.length > 0 && !takesText(src.u.piece))
     return invalid(

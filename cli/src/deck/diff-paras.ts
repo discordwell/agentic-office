@@ -6,8 +6,9 @@
 // bullet where its deck draws one (ParaNode.unbulleted) has it taken off, and a new one is written with none. A line of
 // a numbered list (ParaNode.number) that draws no number, or one of a list that starts otherwise, is given it.
 import { wordEdit, type ListNumber, type ParaNode } from "@agentic-office/service/ao/deck";
-import { beforeAfter, change, q, type Change, type Problem } from "./change.ts";
+import { change, q, type Change, type Problem } from "./change.ts";
 import { withEmphasis } from "./emphasis.ts";
+import { wordsChanged } from "./links.ts";
 
 /** Where a paragraph sits in the base: its box, its slide, its words and level, and its place in the box. */
 export interface ParaBase {
@@ -150,7 +151,7 @@ function wordsAndLevel(c: BoxCtx, x: ParaNode, b: ParaBase, bullet: boolean, out
         {
           ...change(
             at,
-            `{${a}}: ${beforeAfter(b.text, x.text)}`,
+            `{${a}}: ${wordsChanged(b.text, x.text)}`,
             "doc.edit",
             { anchor: a, ...wordEdit(b.text, x.text) },
             [a],

@@ -3,6 +3,7 @@
 // write, and the line's other edits go on. A line with no other edit is refused, so its files keep it as it was typed.
 import type { InlineToken } from "@agentic-office/contracts";
 import type { FolderLine } from "@agentic-office/contracts/folder";
+import { isAddress } from "@agentic-office/contracts/marks";
 import type { Anchored, BaseView } from "./base.ts";
 import type { Collect } from "./collect.ts";
 import { lineText } from "./line.ts";
@@ -10,10 +11,6 @@ import { problem } from "./problems.ts";
 import { textOf, unitsOf } from "./units.ts";
 
 type Link = Extract<InlineToken, { t: "link" }>;
-
-/** A whole address, its scheme with it: https://…, mailto:… and the others a program opens. */
-const ADDRESS =
-  /^(?:[a-z][a-z0-9+.-]+:\/\/[^\s/]\S*|file:\/\/\S+|mailto:\S+@\S+|(?:tel|sms):\S+)$/iu;
 
 const linksOf = (tokens: readonly InlineToken[]): Link[] =>
   tokens.flatMap((t) => (t.t === "link" ? [t] : []));
@@ -92,7 +89,7 @@ export function checkedLinks(
   const names = view.base.bookmarks ?? [];
   let shown: ReadonlySet<string> | null = null;
   const no = (l: Link): string | null => {
-    if (ADDRESS.test(l.target) || (l.target.startsWith("#") && names.includes(l.target.slice(1))))
+    if (isAddress(l.target) || (l.target.startsWith("#") && names.includes(l.target.slice(1))))
       return null;
     shown ??= shownTargets(view);
     return shown.has(l.target) ? null : saidOf(wordsOf(l.children), l.target, names);

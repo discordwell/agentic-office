@@ -4,11 +4,13 @@
 // whose name was its text takes the new text as its name. It is made and declared at its box, written after the
 // copied piece, and its anchor follows the copied piece's, or the copy before it.
 import type { RefusalReason } from "@agentic-office/contracts";
+import type { LinkSpan } from "@agentic-office/contracts/marks";
 import type { AnchorId, MarkSpan, OpId } from "@agentic-office/types";
+import { linkedNew, PartLinks } from "../../deck-write/links.ts";
 import { written } from "../../deck-write/marks.ts";
 import { newParagraph } from "../../deck-write/newpara.ts";
 import { newEl, withAttr, RPR_ATTRS, PPR_ATTRS } from "../../deck-write/el.ts";
-import { emptyPara, levelOf, paraText, readPara, writePara } from "../../deck-write/para.ts";
+import { emptyPara, levelOf, paraText, readPara, writePara, type Para } from "../../deck-write/para.ts";
 import { slideLang } from "../../deck-write/shapes/add.ts";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { markupIn } from "../../ops/text.ts";
@@ -26,6 +28,7 @@ import { pieceSplices } from "./write-pieces.ts";
 export interface NewText {
   readonly text: string;
   readonly marks: readonly MarkSpan[];
+  readonly links: readonly LinkSpan[];
 }
 
 export interface Copy {
@@ -48,6 +51,7 @@ export function uncopiable(p: PieceModel): string | null {
 
 /** Each text of `add`, one paragraph or several, as written text, or the refusal its markup earns. */
 export function newTexts(
+  w: LookWork,
   add: readonly (string | readonly string[])[],
   index: number,
 ): NewText[][] | RefusalReason {
@@ -58,9 +62,9 @@ export function newTexts(
       const path = `ops[${index}].row.add[${j}]`;
       const markup = markupIn(text, index, path, true, "");
       if (markup !== null) return markup;
-      const nw = written(text, path, null);
+      const nw = written(w.d, text, path, null);
       if (!nw.ok) return nw.reason;
-      paras.push({ text: nw.value.text, marks: nw.value.marks });
+      paras.push({ ...nw.value, links: nw.value.links ?? [] });
     }
     out.push(paras);
   }
@@ -70,6 +74,10 @@ export function newTexts(
 /** Whether a piece takes a copy's text: it holds text, or it is a shape that can be given a text body. */
 export const takesText = (p: PieceModel): boolean =>
   (p.text?.paragraphs.length ?? 0) > 0 || p.kind === "shape" || p.kind === "text";
+
+/** A copy's paragraph with the links of its new words. */
+const ledTo = (w: LookWork, c: Copy, para: Para, x: NewText): Para =>
+  linkedNew(() => new PartLinks(w.d, c.of.u.slide.part), para, x.links);
 
 /**
  * A text body of the new text for the copy of a shape that has none, after its p:spPr and its p:style (ECMA-376
@@ -88,9 +96,10 @@ function bodySplice(w: LookWork, t: XmlTokens, c: Copy, texts: readonly NewText[
     RPR_ATTRS,
   );
   const like = emptyPara(`${a}:`, withAttr(newEl(`${a}:pPr`), "algn", "ctr", PPR_ATTRS), end);
-  const paras = texts.map((x) =>
-    writePara(newParagraph(w.d, `${a}:`, x.text, x.marks, 1, { kind: "like", para: like })),
-  );
+  const paras = texts.map((x) => {
+    const para = newParagraph(w.d, `${a}:`, x.text, x.marks, 1, { kind: "like", para: like });
+    return writePara(ledTo(w, c, para, x));
+  });
   const at = elementRange(t, after).to;
   const body =
     `<${p}:txBody><${a}:bodyPr wrap="square" rtlCol="0" anchor="ctr"><${a}:noAutofit/></${a}:bodyPr>` +
@@ -110,7 +119,8 @@ function textSplice(w: LookWork, t: XmlTokens, c: Copy): XmlSplice[] {
     const k = Math.min(j, paras.length - 1);
     const like = readPara(t, (paras[k] ?? first).src.token);
     const src = { kind: "like", para: like } as const;
-    const para = newParagraph(w.d, like.pfx, x.text, x.marks, levelOf(like), src);
+    const plain = newParagraph(w.d, like.pfx, x.text, x.marks, levelOf(like), src);
+    const para = ledTo(w, c, plain, x);
     return writePara(atShare(para, bodyRun(w.state.deck, slide, { piece: path }, k).sizePt, w.share));
   });
   const from = elementRange(t, first.src.token).from;

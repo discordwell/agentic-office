@@ -3,8 +3,9 @@
 // that says which stay and holds the new ones, each written in the look of the paragraph beside it.
 import { breaksOf, matchText, PARAGRAPH_BREAK } from "@agentic-office/contracts/marks";
 import { paragraphEdits, wordEdit } from "@agentic-office/service/ao/deck";
-import { beforeAfter, change, q, type At, type Change } from "./change.ts";
+import { change, q, type At, type Change } from "./change.ts";
 import { withEmphasis } from "./emphasis.ts";
+import { wordsChanged } from "./links.ts";
 
 /** A cell's paragraphs as its line has them, a \¶ in its words left as it is. */
 export function parasOf(text: string): string[] {
@@ -58,7 +59,7 @@ export function cellEdit(
   [before, after]: readonly [string, string],
 ): Change[] {
   const [was, now] = [parasOf(before), parasOf(after)];
-  const said = (x: string, y: string): string => `{${anchor}}: ${x === "" ? q(y) : beforeAfter(x, y)}`;
+  const said = (x: string, y: string): string => `{${anchor}}: ${x === "" ? q(y) : wordsChanged(x, y)}`;
   const insert = (from: string, where: "start" | "all", blocks: readonly object[]): Change =>
     change(at, said(from, after), "doc.insert", { anchor, where, blocks }, [anchor], slide);
   const edit = ([x, y]: readonly [string, string], op: object | null): Change =>

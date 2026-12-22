@@ -5,7 +5,7 @@
 // fill and no words' colour of its own, which the table's style then gives. Its `colorsLike` names a cell of the deck
 // whose fill and words' colour alone it takes in place of that look's (cell-colours.ts).
 import type { Mark, RefusalReason } from "@agentic-office/contracts";
-import type { AnchorId, OpId, TableOp } from "@agentic-office/types";
+import type { AnchorId, OpId, PartName, TableOp } from "@agentic-office/types";
 import { attrOf } from "../el.ts";
 import { givenAt } from "../marks.ts";
 import { unitAt } from "../units.ts";
@@ -76,7 +76,7 @@ export function newCells(
   a: string,
   op: AddLine,
   beside: readonly (G.GridCell | undefined)[],
-  at: { readonly index: number; readonly id: OpId; readonly read: readonly G.GridRow[] },
+  at: { readonly index: number; readonly id: OpId; readonly part: PartName; readonly read: readonly G.GridRow[] },
 ): G.GridCell[] | RefusalReason {
   const field = op.edit === "add_row" ? "addRow" : "addColumn";
   const out: G.GridCell[] = [];
@@ -89,7 +89,7 @@ export function newCells(
     // Its words with no mark keep the copied cell's unprinted marks only, not a lead-in's bold its line prints.
     const named = op.like?.[k];
     const given = givenOf(w, typeof named === "string" ? named : (beside[k]?.anchor ?? null));
-    const spec = { text, look, right: false, sizePt: sizeOf(look), given };
+    const spec = { text, part: at.part, look, right: false, sizePt: sizeOf(look), given };
     const x = cellXml(w, a, spec, at.index, `ops[${at.index}].${field}[${k}]`);
     if ("code" in x) return x;
     out.push({

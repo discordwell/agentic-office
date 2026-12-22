@@ -125,6 +125,7 @@ function cellsOf(
       badged.at(-1)?.push(mark?.badge != null);
       const spec = {
         text: t,
+        part: target.slide.slide.part,
         look: cellLook,
         right: right[c] ?? false,
         apart: marks === null && look.grows && right[c] === true && right[c + 1] === false,

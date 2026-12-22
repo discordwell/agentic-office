@@ -49,8 +49,8 @@ export function wordEdit(before: string, after: string): WordEdit | null {
   if (!hasWord()) return { expect: before, replace: after, exact: true };
   const expect = a.slice(from, toA).join("");
   const replace = b.slice(from, toB).join("");
-  // A phrase that cuts a mark or a field in two would read as other marks: the whole line goes instead.
-  if (/[*_~⟦⟧\\<>]/u.test(expect + replace)) return { expect: before, replace: after, exact: true };
+  // A phrase that cuts a mark, a link or a field in two would read as other marks: the whole line goes instead.
+  if (/[*_~⟦⟧\\<>[\]]/u.test(expect + replace)) return { expect: before, replace: after, exact: true };
   const at = a.slice(0, from).join("").length;
   if (countOf(before, expect) < 2) return { expect, replace, exact: true };
   const occurrence = countOf(before.slice(0, at + expect.length), expect);

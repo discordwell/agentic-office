@@ -30,6 +30,7 @@ import {
   type DeckWriteContext,
 } from "../../core/deck-write/index.ts";
 import { fitFacts } from "../../core/deck-write/fit.ts";
+import { linksOfBoth } from "../../core/deck-write/work.ts";
 import type { DeckState } from "../../core/pieces/index.ts";
 import { namedBy } from "./resolve.ts";
 
@@ -233,7 +234,9 @@ function runOne(
 /** The last declaration of each unit, in phase order: a later phase's line is the one the draft shows. */
 function declaredOf(runs: readonly RunOutcome[]): DeclaredDeckUnit[] {
   const out = new Map<AnchorId, DeclaredDeckUnit>();
-  for (const r of runs) for (const d of r.effect.declared) out.set(d.anchor, d);
+  for (const r of runs)
+    for (const d of r.effect.declared)
+      out.set(d.anchor, { ...d, ...linksOfBoth(out.get(d.anchor), d) });
   return [...out.values()];
 }
 
