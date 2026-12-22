@@ -19,7 +19,7 @@ import { bookHolding, sheetsNow, type BookRead } from "./book-things.ts";
 import { cellFindings, staleFindings, valueless, type Worked } from "./book-values.ts";
 import { chartFindings } from "./charts-drawn.ts";
 import { leadsNowhere, type Homes } from "./leads-nowhere.ts";
-import { goneFrom, goneSaid, type Finding, type Thing } from "./things.ts";
+import { goneFrom, goneSaid, thingsSaid, type Finding, type Thing } from "./things.ts";
 
 /** The sheets of the old workbook that are none of the new one's, each one line for all it held. */
 function sheetsGone(was: WorkbookModel, still: ReadonlyMap<SheetModel, SheetModel>): Thing[] {
@@ -28,11 +28,36 @@ function sheetsGone(was: WorkbookModel, still: ReadonlyMap<SheetModel, SheetMode
     .map((s): Thing => ({ kind: "sheet", home: "the workbook", same: s.name, words: s.name, place: "", beside: [] }));
 }
 
+const oneSpaced = (t: string): string => t.replace(/\s+/gu, " ").trim();
+
+/**
+ * The comments that a library kept as notes only: Excel stores a comment people answer a second time, as a note for
+ * older programs with words of its own before the comment's, and openpyxl and LibreOffice save that one alone.
+ */
+function madeNotes(lost: readonly Thing[], now: BookRead, still: ReadonlyMap<SheetModel, SheetModel>): Thing[] {
+  const plain = (s: SheetModel): string[] => s.notes.filter((n) => !n.threaded).map((n) => oneSpaced(n.text));
+  const notes = new Map<string, string[]>(
+    [...still].map(([s, to]) => {
+      const had = new Set(plain(s));
+      return [`sheet "${s.name}"`, plain(to).filter((n) => !had.has(n))] as const;
+    }),
+  );
+  return lost.filter((t) => t.kind === "comment" && oneSpaced(t.words) !== "" && notes.get(t.home)?.some((n) => n.includes(oneSpaced(t.words))) === true);
+}
+
+const notesSaid = (made: readonly Thing[]): Finding[] =>
+  [...Map.groupBy(made, (t) => t.home)].map(([at, ts]) => ({
+    ...{ key: `notes ${at}`, at, rank: 2, fix: "" },
+    seen: `${thingsSaid("comment", ts)} ${ts.length === 1 ? "is a plain note" : "are plain notes"} now, with Excel's words on threaded comments before ${ts.length === 1 ? "its" : "their"} own, and nobody can reply to ${ts.length === 1 ? "it" : "them"}`,
+  }));
+
 function gone(was: BookRead, now: BookRead, still: ReadonlyMap<SheetModel, SheetModel>, joined: boolean): Finding[] {
   const oldName = new Map([...still].map(([a, b]) => [b, a.name] as const));
   const homes = new Set([...still.keys()].map((s) => `sheet "${s.name}"`));
   const lost = goneFrom(bookHolding(was), bookHolding(now, (s) => oldName.get(s) ?? s.name));
-  return goneSaid([...sheetsGone(was.model, still), ...lost.filter((t) => homes.has(t.home) || !t.home.startsWith('sheet "'))], joined);
+  const made = new Set(madeNotes(lost, now, still));
+  const left = lost.filter((t) => !made.has(t) && (homes.has(t.home) || !t.home.startsWith('sheet "')));
+  return [...goneSaid([...sheetsGone(was.model, still), ...left], joined), ...notesSaid([...made])];
 }
 
 /** A chart's reference, "Costs!$B$5:$B$9", as the old workbook's sheet and area; null for one that names no cells of it. */

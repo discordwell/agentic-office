@@ -7,7 +7,8 @@ import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
 import { editedPart } from "./testing/book-part.ts";
 import { bookFile } from "./testing/books.ts";
-import { removeCopies } from "./testing/files.ts";
+import { removeCopies, written } from "./testing/files.ts";
+import { bookBytes } from "../../engine/service/src/core/sml/fixtures/book.fixture.ts";
 
 afterEach(removeCopies);
 
@@ -77,4 +78,32 @@ it("names cells in the serif LibreOffice gives a font of no name, unless they ha
   expect(await findings(styled(""), styled('<name val="Calibri"/>'))).toEqual([expect.stringContaining('sheet "Moorings", A1 to B1: have a font with no typeface named, and LibreOffice shows them in a serif where the workbook is in Calibri.')]);
   expect(await findings(styled(put), styled(put))).toEqual([]);
   expect(await findings(styled(chosen), styled('<name val="Calibri"/>'))).toEqual([]);
+});
+
+/** Sheet "Punts" with a comment on A1 as Excel stores one people answer, twice; `kept` is what a program left of the two. */
+function answered(kept: "both" | "note" | "none"): string {
+  const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+  const THREADS = "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments";
+  const note = {
+    contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml",
+    text: `<comments xmlns="${MAIN}"><authors><author>tc</author></authors><commentList><comment ref="A1" authorId="0"><text><t>[Threaded comment]\n\nYour version of Excel allows you to read this threaded comment.\n\nComment:\n    Is the tar dry on this one?</t></text></comment></commentList></comments>`,
+  };
+  const thread = {
+    contentType: "application/vnd.ms-excel.threadedcomments+xml",
+    text: `<ThreadedComments xmlns="${THREADS}"><threadedComment ref="A1" personId="{1}" id="{2}"><text>Is the tar dry on this one?</text></threadedComment></ThreadedComments>`,
+  };
+  const rels = [
+    { id: "rId1", type: "comments", target: "../comments1.xml" },
+    { id: "rId2", type: "http://schemas.microsoft.com/office/2017/10/relationships/threadedComment", target: "../threadedComments/threadedComment1.xml" },
+  ].slice(0, { both: 2, note: 1, none: 0 }[kept]);
+  const parts = { ...(kept === "none" ? {} : { "xl/comments1.xml": note }), ...(kept === "both" ? { "xl/threadedComments/threadedComment1.xml": thread } : {}) };
+  const body = '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Quince</t></is></c></row></sheetData>';
+  return written("Punts.xlsx", bookBytes({ sheets: [{ name: "Punts", body, rels }], parts }));
+}
+
+it("says of a comment kept as Excel's note for older programs that nobody can reply to it, and only of one that left no note that it is gone", async () => {
+  expect(await findings(answered("note"), answered("both"))).toEqual([
+    '- sheet "Punts": the comment "Is the tar dry on this one?" at A1 is a plain note now, with Excel\'s words on threaded comments before its own, and nobody can reply to it.',
+  ]);
+  expect(await findings(answered("none"), answered("both"))).toEqual([expect.stringContaining('the comment "Is the tar dry on this one?" at A1 is gone')]);
 });
