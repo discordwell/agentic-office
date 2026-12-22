@@ -26,13 +26,14 @@ import { boxes, equations, fieldCodes, holdsLine, manyOf } from "./holds.ts";
 import {
   AO_SAVE,
   aoModeLine,
-  CAN_AO,
   ASIDE_AO,
   BRING_AO,
+  CAN_AO,
   CELLS_AO,
   CLASH_AO,
   contentsAo,
   EARLIER_AO,
+  FIELDS_AO,
   KEEP_LOOK_AO,
   LINES_AO,
   LISTS_AO,
@@ -50,6 +51,7 @@ import {
   TABLES_AO,
   TAGS_AO,
   TRACKED_AO,
+  UNITS_AO,
   UNTHREAD_AO,
 } from "./readme-ao.ts";
 import { nestedTables } from "./body.ts";
@@ -255,11 +257,11 @@ const REWRITE =
 const EARLIER =
   "A document that follows an earlier one of its kind keeps that one's headings, order and standing wording unless the user asks otherwise.";
 
-function addOrDelete(has: (op: DocOp["op"]) => boolean): string[] {
+function addOrDelete(has: (op: DocOp["op"]) => boolean, units: string): string[] {
   const add = has("insert_blocks");
   const del = has("delete_blocks");
   if (!add && !del) return [];
-  return [`${add && del ? "add or delete" : add ? "add" : "delete"} ${UNITS}`];
+  return [`${add && del ? "add or delete" : add ? "add" : "delete"} ${units}`];
 }
 
 /** Told beside the review's form where a person's changes are many (body.ts endUnits). */
@@ -291,7 +293,7 @@ function attachLines(facts: ReadmeFacts, tracked: boolean): GuideLine[] {
   const comment = found ?? (ao ? { n: "N", open: true } : null);
   const thread = [
     ...(has("reply_comment") && comment !== null
-      ? [`To reply, add under the comment: ↳ reply #${comment.n}: your reply.`]
+      ? [`To reply, add under ${ao ? "it" : "the comment"}: ↳ reply #${comment.n}: your reply.`]
       : []),
     ...(has("resolve_comment") && comment?.open === true
       ? [`To resolve, change "comment #${comment.n}" to "resolved #${comment.n}".`]
@@ -319,7 +321,7 @@ function attachLines(facts: ReadmeFacts, tracked: boolean): GuideLine[] {
           ao && tracked
             ? STRUCK_AO
             : fact(
-                'To comment on words, add under their line: ↳ comment on "the words": your comment.',
+                `${ao ? "To comment, add under the line" : "To comment on words, add under their line"}: ↳ comment on "the words": your comment.`,
               ),
           // The folder arm's: a point said only in the reply never reaches the next reader. ao's keeps a file that
           // goes out clean of comments (pointAo).
@@ -361,7 +363,8 @@ function saveLines(facts: ReadmeFacts): string[] {
   const ao = facts.voice === "ao";
   const can = [
     ...(has("replace_text") && !ao ? ["change text"] : []),
-    ...addOrDelete(has),
+    ...addOrDelete(has, ao ? UNITS_AO : UNITS),
+    ...(ao && has("insert_blocks") && has("fill_place") ? [FIELDS_AO] : []),
     ...CAN.filter(([op]) => has(op)).flatMap(([op, words]) => {
       const said = ao && op in CAN_AO ? CAN_AO[op] : words;
       return said === null || said === undefined ? [] : [said];

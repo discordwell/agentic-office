@@ -12,6 +12,7 @@ The repository holds `ao`, the skill that tells an agent how to use it, and a Cl
 | Format         | What a save does                                                                                                                         |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | Word (`.docx`) | Writes the edits as tracked changes when the file tracks changes or `--track` is given, else directly.                                   |
+| Word form      | Makes, fills and ticks its fields, content controls and older form fields, and turns Restrict Editing on or off where it has no password. |
 | Workbook       | Writes cells, rows, sheets, formulas and charts, then works out every formula again.                                                     |
 | Deck (`.pptx`) | Writes slides with their text, tables, charts and notes, and draws the slides it changed where LibreOffice is installed.                 |
 | PDF            | Fills form fields, writes notes, stamps pages, and changes printed words or adds a line of them, in the page's own font or one that holds the letters. A signed file gets one revision added after its own bytes, so its signed bytes stay. |
@@ -34,6 +35,7 @@ cannot be written whole; any other save adds one revision.
 | `ao new <file.pdf> --from <a.pdf> <b.pdf>...`       | Makes a PDF of those PDFs' pages in the order given, or of some of them: `"<a.pdf> · pages 1-2, 5"`.          |
 | `ao new <file.pdf> --from <scan.jpg> <photo.png>...` | Makes a PDF of pictures, a page each in the order given: JPEG, PNG or TIFF, upright and whole, a JPEG's data as it is. |
 | `ao new <file.pdf> --from "<talk.pptx> · <settings>"` | Draws a Word file, workbook or deck as PDF pages through LibreOffice, with print settings after `·`: a handout of 1 to 9 slides a page, notes pages, a workbook's sheets with wide ones fitted a page wide, a Word file with its changes accepted or marked. |
+| `ao new <file.docx> --from <a.docx> <b.docx>... [--like <house.docx>]` | Joins Word files into one in the order given, each as it looks or all in the look of one more, on a new page with its own page set-up, headers, footers, notes and lists, and says what stays behind. |
 | `ao new <file.docx> --from <file.pdf>`              | Makes a Word file of a PDF's words, headings, lists, tables and page set-up, and says what it did not carry. |
 | `ao new <file.docx> --from <old.doc>`               | Makes a Word file of a `.doc`, `.rtf` or `.odt`, a workbook of an `.xls` or `.ods`, a deck of a `.ppt` or `.odp`, through LibreOffice, counts what stands in both files and names what differs. |
 | `ao new <file.xlsx> --from <file.pdf>`              | Makes a workbook of a PDF's tables, a sheet each, with numbers and dates as values shown as printed, and names each cell it is not sure of. |

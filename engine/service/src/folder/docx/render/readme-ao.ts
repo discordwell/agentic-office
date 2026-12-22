@@ -74,6 +74,11 @@ export const CAN_AO: Partial<Record<DocOp["op"], string | null>> = {
   set_link: null,
   set_properties: null,
 };
+/** What a save adds and deletes that no other sentence says: its lines and tables have theirs. */
+export const UNITS_AO = "columns";
+/** A form's fields, each kind by a token to type (contracts marks/form-new.ts): one's prompt is said, the others Word's own. */
+export const FIELDS_AO =
+  'make form fields: ⟦control "Your name"⟧, ⟦control · Yes, No⟧, ⟦control · date⟧, ⟦check box ☐⟧';
 export const TAGS_AO: GuideLine = fact(
   "A line takes the style its [ ] names, as [Title], a built-in added if absent.",
 );
@@ -128,7 +133,7 @@ export const MOVES_AO: GuideLine = fact(
  * look flags names the setting that fixes it: fixed before the reply, it is no point left for the user.
  */
 export const REWRITE_AO: GuideLine = both(
-  advice("To restructure is to rewrite: what a new summary says is cut below, not said twice. To meet a length, cut or condense what matters least before margins, spacing or type size, and say what you cut. "),
+  advice("To restructure is to rewrite: what a new summary says is cut below. To meet a length, cut or condense what matters least before margins, spacing or type size, and say what you cut. "),
   fact("Pages are ao look's"),
   advice(": fix what it flags before you reply, or say why not"),
   fact(". Word may run longer"),
@@ -233,7 +238,7 @@ export const AO_SAVE: readonly GuideLine[] = [
     advice(": read only what its receipt names, never ao open"),
     fact("."),
   ),
-  fact("A new document in this one's look: ao new <new.docx> --like <file>."),
+  fact("A new file in this look: ao new <new.docx> --like <file>."),
 ];
 
 /** What turned tracking on (FolderSwitches.trackedBy), or the protection that has every edit tracked. */
