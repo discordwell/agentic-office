@@ -1,8 +1,8 @@
 // A shown word a look line adds (a border, a size) is copied from a cell that has that word, whatever else the line
 // or that cell shows, and only the parts the line adds are copied. A header line `bold · size 14` that gained
 // `border` was refused, "no cell of the workbook has the whole look asked for", though two cells had a border: one
-// cell had to show every shown word of the line. And a line `border · size 12` over a total with a top line of its
-// own redrew that line as the other cell's box, since every shown part the line named was copied, not the size alone.
+// cell had to show every shown word of the line. And a line `top border · size 12` over a total with a top line of its
+// own leaves that line, though the cell its size is copied from has a box.
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -19,7 +19,7 @@ afterEach(removeCopies);
 
 /**
  * Sheet "Carvel": a header in bold size 14, five money rows, a total under a top line, and to the side a boxed cell
- * in size 12 where `boxed` is set, else a cell in size 12 with no border.
+ * in size 12 where `boxed` is set, else a cell in size 12 with no border and a boxed one of the size of the rest.
  */
 function carvel(boxed: boolean): XSheet {
   const s = new XSheet("Carvel");
@@ -35,6 +35,7 @@ function carvel(boxed: boolean): XSheet {
   s.line(5, 1, [{ v: "All", s: { border: "top" } }]);
   s.put(5, 2, { f: "SUM(B2:B4)", v: 63, s: { ...money, border: "top" } });
   s.line(2, 4, [{ v: "Hance", s: { font: { size: 12 }, ...(boxed ? { border: "thin" as const } : {}) } }]);
+  if (!boxed) s.line(3, 4, [{ v: "Futtock", s: { border: "thin" } }]);
   s.line(7, 1, [{ v: "Scupper" }]);
   return s;
 }
@@ -88,9 +89,9 @@ it("gives a line the folder showed the border it gains from a cell whose other s
   });
 });
 
-it("leaves a total its own top line under a new line that repeats border and adds a size", async () => {
-  const s = await edited(true, (format) => `${format}A5:B5: border · size 12\n`);
-  expect(s.text).toMatch(/border · size 12, size 12 on A5:B5 copied from D2$/mu);
+it("leaves a total its own top line under a new line that repeats top border and adds a size", async () => {
+  const s = await edited(true, (format) => `${format}A5:B5: top border · size 12\n`);
+  expect(s.text).toMatch(/top border · size 12, size 12 on A5:B5 copied from D2$/mu);
   expect({ a5: lookOf(s.file, "A5"), b5: lookOf(s.file, "B5") }).toEqual({
     a5: "12 · regular · top",
     b5: "12 · regular · top",
@@ -99,8 +100,8 @@ it("leaves a total its own top line under a new line that repeats border and add
 
 it("copies two words no one cell has together from a cell each, and names both", async () => {
   const s = await edited(false, (format) => `${format}A7: border · size 12\n`);
-  expect(s.text).toMatch(/border · size 12, border on A7 copied from A5; .*size 12 on A7 copied from D2$/mu);
-  expect({ exit: s.exit, a7: lookOf(s.file, "A7") }).toEqual({ exit: 0, a7: "12 · regular · top" });
+  expect(s.text).toMatch(/border · size 12, border on A7 copied from D3; .*size 12 on A7 copied from D2$/mu);
+  expect({ exit: s.exit, a7: lookOf(s.file, "A7") }).toEqual({ exit: 0, a7: "12 · regular · left right top bottom" });
 });
 
 it("says of a font no cell has that none has it to copy", async () => {
