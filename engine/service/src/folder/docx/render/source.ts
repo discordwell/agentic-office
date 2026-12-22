@@ -60,6 +60,7 @@ import { ownPagesOf, placementOf } from "./placement.ts";
 import { pointingOf, spansOf } from "./pointing.ts";
 import { shownLanguages, shownMarks, type Properties } from "./properties.ts";
 import { metricPage, sectionLines, type SectionLines } from "./sections.ts";
+import { standsOnOf } from "./stands-on.ts";
 import { lookOf, styleFace, styleLook, type StyleLook } from "./style-look.ts";
 import { keeps, sharedSpaces, tableLookWords } from "./table-look.ts";
 import { styleGaps, unseenLooks, unusedStyles } from "./unused-styles.ts";
@@ -250,15 +251,9 @@ export function folderSource(
       });
       sections = sectionLines(named, marks, view.stories);
     }
-    // An object comes after its paragraph, whose path its own goes on from.
-    const paragraphs = new Map(
-      p.blocks.flatMap((b, i) => (shown[i]?.source.k === "p" ? [[shown[i].path.join(), b.anchor]] : [])),
-    );
+    for (const [a, on] of standsOnOf(p.blocks, shown)) standsOn.set(a, on);
     p.blocks.forEach((b, i) => {
       const source = shown[i]?.source;
-      const holder =
-        source?.k === "object" ? paragraphs.get(shown[i]?.path.slice(0, -1).join() ?? "") : undefined;
-      if (holder !== undefined) standsOn.set(b.anchor, holder);
       if (b.kind === "table" && source?.k === "tbl" && named !== undefined) {
         const pr = child(named, child(named, source.table.at, "w:tblPr"), "w:tblBorders");
         const own = readBorders(named, pr);
