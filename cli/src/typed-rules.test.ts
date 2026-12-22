@@ -45,6 +45,12 @@ describe("rows of underscores typed as lines to sign on", () => {
     expect(mainXml(file).match(/<w:tab [^>]*w:leader="underscore"[^>]*\/>/gu)).toHaveLength(2);
   });
 
+  it("are no line to sign on as the prompt of a form field, which the words typed in it take the place of", async () => {
+    const file = await made();
+    expect(said(await plus(file, `Name: ⟦control "${ROW}"⟧`))).toEqual([]);
+    expect(said(await plus(file, `Place: ⟦control "${ROW}"⟧ Signed: ${ROW}`))).toHaveLength(1);
+  });
+
   it("are left alone in a document that has its own, and so is a short blank in a sentence", async () => {
     const file = await made();
     expect(said(await plus(file, "Paid by ____ on the day."))).toEqual([]);

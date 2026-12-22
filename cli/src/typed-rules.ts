@@ -3,8 +3,8 @@
 // its own says so once, with the form that draws such a line, a tab stop with a line under it.
 type Files = ReadonlyMap<string, string>;
 
-/** A run of underscores that draws a line, not one that marks a short blank in a sentence. */
-const RUN = /_{12,}/u;
+/** A run of underscores that draws a line, not one that marks a short blank in a sentence, nor a form field's prompt. */
+const RUN = /^(?:[^⟦\n]|⟦[^⟧\n]*⟧)*?_{12,}/mu;
 const END = /^(?:\{[0-9a-z]{6}\} )?\[(\S+) (portrait|landscape)\b[^\]]*?\bmargins (\d+(?:\.\d+)?) pt(?: ·[^\]]*)?\] ⟦end of the document⟧/mu;
 const PAPER: { readonly [name: string]: readonly [number, number] } = { Letter: [612, 792], A4: [595.3, 841.9] };
 
