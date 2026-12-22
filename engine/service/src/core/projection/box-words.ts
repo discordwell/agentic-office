@@ -148,13 +148,15 @@ export function boxForms(
     boxParts(outermost(n, form, "w:txbxContent").flatMap((c) => readBlocks(reader, c))),
   );
   const alike = beside.every(
-    (parts) => parts.length === read.length && parts.every((p, k) => p.words === read[k]?.words),
+    (parts) => parts.length === read.length && parts.every((p, k) => wordsAlone(p.words) === wordsAlone(read[k]?.words ?? "")),
   );
   return alike && !partInTwoForms(n, piece.el)
     ? [read, ...beside]
     : [read.map((p) => ({ ...p, plain: false }))];
 }
 
-/** Which of a text box's parts, from 0, a save can change: those plain in every form. */
+/** Which of a text box's parts, from 0, a save can change: those plain in every form, with the same links. */
 export const plainParts = (forms: readonly (readonly BoxPart[])[]): number[] =>
-  (forms[0] ?? []).flatMap((_, k) => (forms.every((parts) => parts[k]?.plain === true) ? [k] : []));
+  (forms[0] ?? []).flatMap(({ words }, k) =>
+    forms.every((parts) => parts[k]?.plain === true && parts[k].words === words) ? [k] : [],
+  );

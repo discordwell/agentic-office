@@ -88,6 +88,16 @@ describe("a link in a text box", () => {
     expect(wordsOf(mainXml(file))).toContain("Fill in the form by June.");
   });
 
+  it("leaves the box's other words to change where only one of its two forms holds the link", async () => {
+    const hours = par(run("Open till five."));
+    const file = flyer(
+      twoFormBoxRun(BOX + hours, par(run("Book a stall or see the fees.")) + hours),
+    );
+    const saved = await edited(file, [["till five", "till six"]]);
+    expect(saved.exit, saved.text).toBe(0);
+    expect(wordsOf(mainXml(file)).split("Open till six.")).toHaveLength(3);
+  });
+
   it("changes by a field's code, and to a bookmark of the file", async () => {
     const field = par(run("See "), linkField(`HYPERLINK "${ROOMS}" \\o "Rooms"`, "the rooms"));
     const file = flyer(
