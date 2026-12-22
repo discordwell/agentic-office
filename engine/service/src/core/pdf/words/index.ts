@@ -5,10 +5,11 @@ import type { EngineDoc } from "@agentic-office/contracts";
 import { fileLine, wordsOfLine } from "@agentic-office/contracts/pdf-view";
 import type { ObjRef, Rect } from "@agentic-office/types";
 import { unzlibSync } from "fflate";
-import { dictOf, newRef, pdfDict, type ObjectChange, type ObjectDoc, type PdfValue } from "../objects/index.ts";
+import { dictOf, newRef, pdfDict, pdfNum, withKey, type ObjectChange, type ObjectDoc, type PdfValue } from "../objects/index.ts";
 import { Fonts } from "../print/choose.ts";
 import { boxesOfLine, lettersOfLine, Printer, type NewAnswer, type NewLine } from "../print/index.ts";
 import type { MachineFonts } from "../print/shelf.ts";
+import { Tags } from "../print/tags.ts";
 import { pageWith } from "../print/write.ts";
 import { pageTree, type PdfModel } from "../read/index.ts";
 import { runsLeft } from "../read/spaces.ts";
@@ -182,6 +183,7 @@ export async function changeWords(
   const faces = new Faces(doc);
   const news = new NewObjects(doc);
   const fonts = new Fonts(doc, faces, machine, model.meta.pdfa !== null, news);
+  const tags = Tags.of(doc, model, nodes, news.next);
   const [answers, printed, changes, pages]: [AskedAnswer[], NewAnswer[], ObjectChange[], TouchedPage[]] = [[], [], [], []];
   const numbers = new Set([...asks.changed, ...asks.fresh].map((a) => a.page));
   for (const number of [...numbers].sort((a, b) => a - b)) {
@@ -197,19 +199,21 @@ export async function changeWords(
     const printer = new Printer(doc, model, p, fonts, fresh, lines.flatMap((l) => nowOf(p, l)));
     for (const l of fresh) printed.push(printer.print(l));
     const shows = changedShows(edits);
-    if (shows.length + printer.lines.length === 0) continue;
+    const drawn = printer.drawn(tags?.marksOf(p, index, printer.printed) ?? new Map());
+    if (shows.length + drawn.length === 0) continue;
     const { splices, under } = unsaidMarks(doc, p, shows);
     let page: PdfValue = shows.length === 0 ? pdfDict(p.node.dict) : pageWritten(doc, p.node, { shows, splices }, news.next);
-    if (printer.lines.length > 0) page = pageWith(doc, p.page, page, dictOf(page)?.get("Resources") ?? p.node.resources, printer.lines, news);
+    if (drawn.length > 0) page = pageWith(doc, p.page, page, dictOf(page)?.get("Resources") ?? p.node.resources, drawn, news);
+    if (drawn.length > 0 && tags !== null) page = withKey(page, "StructParents", pdfNum(tags.keyOf(p.node)));
     changes.push({ ref: p.node.ref, value: page, why: "stamp" });
     pages.push({
       index,
-      boxes: [...lines.flatMap((l) => boxesOf(p, l)), ...printer.lines.flatMap(boxesOfLine)],
-      letters: [...plannedLetters(p, lines, under), ...printer.lines.flatMap(lettersOfLine)],
+      boxes: [...lines.flatMap((l) => boxesOf(p, l)), ...drawn.flatMap(boxesOfLine)],
+      letters: [...plannedLetters(p, lines, under), ...drawn.flatMap(lettersOfLine)],
     });
   }
   if (pages.length === 0 || !fonts.finish()) return { answers, printed, changes: [], pages: [] };
-  return { answers, printed, changes: [...changes, ...news.changes], pages };
+  return { answers, printed, changes: [...changes, ...(tags?.finish() ?? []), ...news.changes], pages };
 }
 export { lettersIn, missesNone, newlyMissed, type Missed, type TwoReads } from "./missed.ts";
 export { asPlanned, sameOutside } from "./shown.ts";

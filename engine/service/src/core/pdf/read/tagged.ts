@@ -8,6 +8,8 @@ import { at, catalogOf, nameAt, resolve, textAt } from "./values.ts";
 export interface StructElement {
   /** The standard type after the role map: "P", "H1", "LI", "Table". */
   readonly type: string;
+  /** Its object; null for one that stands inside its parent's. */
+  readonly ref: ObjRef | null;
   readonly parent: number;
   /** Depth-first order in the tree: the reading order. */
   readonly order: number;
@@ -21,7 +23,7 @@ export interface StructTree {
   readonly byPage: ReadonlyMap<ObjRef, ReadonlyMap<number, number>>;
 }
 
-function roleMapped(doc: ObjectDoc, roleMap: PdfDict | null, type: string): string {
+export function roleMapped(doc: ObjectDoc, roleMap: PdfDict | null, type: string): string {
   let t = type;
   for (let hops = 0; hops < 8; hops++) {
     const next = resolve(doc, roleMap?.get(t));
@@ -76,9 +78,9 @@ export function readStructTree(doc: ObjectDoc): StructTree | null {
       if (nameAt(doc, d.get("Obj") ?? null, "Subtype") === "Widget") widgets++;
       return;
     }
-    walk(d, element, pg, depth + 1);
+    walk(d, refOf(value), element, pg, depth + 1);
   };
-  const walk = (d: PdfDict, parent: number, page: ObjRef | null, depth: number): void => {
+  const walk = (d: PdfDict, ref: ObjRef | null, parent: number, page: ObjRef | null, depth: number): void => {
     if (seen.has(d) || depth > 256) return;
     seen.add(d);
     const s = resolve(doc, d.get("S"));
@@ -86,7 +88,7 @@ export function readStructTree(doc: ObjectDoc): StructTree | null {
     const index = elements.length;
     const role = roleMapped(doc, roleMap, s.v);
     const cell = role === "TD" || role === "TH";
-    elements.push({ type: role, parent, order: index, ...(cell ? { spans: spansOf(doc, d) } : {}) });
+    elements.push({ type: role, ref, parent, order: index, ...(cell ? { spans: spansOf(doc, d) } : {}) });
     const k = resolve(doc, d.get("K"));
     const pg = refOf(d.get("Pg")) ?? page;
     for (const v of k?.t === "array" ? k.v : k === null ? [] : [d.get("K") as PdfValue])
@@ -95,7 +97,7 @@ export function readStructTree(doc: ObjectDoc): StructTree | null {
   const top = resolve(doc, dictOf(root)?.get("K"));
   for (const v of top?.t === "array" ? top.v : top === null ? [] : [top]) {
     const d = dictOf(resolve(doc, v));
-    if (d !== null) walk(d, -1, refOf(d.get("Pg")), 0);
+    if (d !== null) walk(d, refOf(v), -1, refOf(d.get("Pg")), 0);
   }
   return {
     facts: {

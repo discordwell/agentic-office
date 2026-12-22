@@ -11,7 +11,7 @@ interface Range {
 }
 
 /** A number tree's leaves, in key order. */
-function numberTree(
+export function numberTree(
   doc: ObjectDoc,
   root: PdfValue | null,
 ): { key: number; value: PdfValue | null }[] {

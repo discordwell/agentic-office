@@ -14,6 +14,7 @@ import { entryOf, entryRows } from "./entry.ts";
 import { linesOf, nearestLook, type Look } from "./look.ts";
 import { baseAt, boxOfRow, freeDown, placedAt, rowsOf, Taken, textArea, type PlacedRow, type Spot } from "./place.ts";
 import { regionOf, settable, shaped, type Region } from "./script.ts";
+import type { LineMark } from "./tags.ts";
 import type { DrawnLine } from "./write.ts";
 
 /** A new line of a page's file: what it follows, its words, and what it says of its place and look. */
@@ -117,7 +118,7 @@ const FOOT: ReadonlySet<string> = new Set(["footer", "page_number"]);
  * The place among a page's blocks of the one its file's line `under` prints, or for the page's foot of the text's last
  * over it, as a line written after the page's number goes on with the text; null at the page's start.
  */
-function blockAt(p: Page, under: number | null): number | null {
+export function blockAt(p: Page, under: number | null): number | null {
   if (under === null) return null;
   const anchor = p.blocks[under]?.view.anchor;
   const k = p.page.blocks.findIndex((b) => b.anchor === anchor);
@@ -299,8 +300,14 @@ export class Printer {
     return done;
   }
 
-  get lines(): DrawnLine[] {
-    return [...this.done.values()].map((d) => ({ rows: d.rows, size: d.size, colour: d.look.colour }));
+  /** The lines printed so far, in the order they were asked for. */
+  get printed(): readonly NewLine[] {
+    return [...this.done.keys()];
+  }
+
+  /** They as they are drawn, each inside its mark where `marks` has one. */
+  drawn(marks: ReadonlyMap<NewLine, LineMark>): DrawnLine[] {
+    return [...this.done].map(([l, d]) => ({ rows: d.rows, size: d.size, colour: d.look.colour, mark: marks.get(l) ?? null }));
   }
 }
 

@@ -25,12 +25,15 @@ import { textMatrix } from "../stamp/page.ts";
 import { balanceOf } from "../stamp/walk.ts";
 import { nameWritten } from "../words/rewrite.ts";
 import type { PlacedRow } from "./place.ts";
+import type { LineMark } from "./tags.ts";
 
 /** Rows of one line, in one size and colour. */
 export interface DrawnLine {
   readonly rows: readonly PlacedRow[];
   readonly size: number;
   readonly colour: string;
+  /** What ties its letters to their element in a tagged file; null in a file with no tags. */
+  readonly mark: LineMark | null;
 }
 
 /** ao's own streams that leave the page's space as it was at its start: its new words', and its stamps'. */
@@ -58,7 +61,7 @@ function shown(font: DrawFont, letters: PlacedRow["runs"][number]["letters"]): s
   return parts.length === 1 && letters.every((l) => l.code >= 0) ? `${parts[0] ?? ""} Tj` : `[${parts.join(" ")}] TJ`;
 }
 
-function rowText(page: PageModel, r: PlacedRow, l: DrawnLine, named: (f: DrawFont) => string): string {
+function rowText(page: PageModel, r: PlacedRow, l: Omit<DrawnLine, "mark">, named: (f: DrawFont) => string): string {
   const shows = r.runs.map((run) => `${nameWritten(named(run.font))} ${num(l.size)} Tf ${shown(run.font, run.letters)}`);
   return `BT ${colourOf(l.colour)} ${textMatrix(page, r.x, r.base)} Tm ${shows.join(" ")} ET`;
 }
@@ -99,7 +102,10 @@ export function pageWith(
     fonts.set(name, f.entry);
     return name;
   };
-  const text = lines.flatMap((l) => l.rows.map((r) => rowText(page, r, l, named)));
+  const text = lines.flatMap(({ mark, ...l }) => {
+    const rows = l.rows.map((r) => rowText(page, r, l, named));
+    return mark === null ? rows : [`/${mark.type} <</MCID ${mark.mcid}>> BDC`, ...rows, "EMC"];
+  });
   const had = contentsOf(doc, value).map((v) => ({ v, ...o.streamOf(v) }));
   const last = had.at(-1);
   const closed = last !== undefined && [WORDS, STAMPS].some((k) => nameOf(last.dict.get(k)) === "Close");
