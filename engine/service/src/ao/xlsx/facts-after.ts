@@ -3,7 +3,6 @@
 // adds to a write (a value off a cell's list, a table column to name), charts redrawn, and the cells whose values the
 // reader's region decides.
 import { headingsText, mergeText, totalsText, type SheetApplied } from "@agentic-office/contracts";
-import { cutOff } from "../../core/regions/index.ts";
 import type { WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, columnNumber, formatA1, parseA1 } from "@agentic-office/types";
 import type { NewName } from "../stale/index.ts";
@@ -90,7 +89,8 @@ function noteLine(n: Note, x: Wrote): string | null {
     case "format_typed":
     case "format_taken":
     case "merge_undone":
-      // Said once for the save (formatLines, undoneLine).
+    case "text_cut":
+      // Said once for the save (formatLines, undoneLine, cut.ts and cut-merge.ts).
       return null;
     case "heading_renamed":
       return headingsText(n);
@@ -102,8 +102,6 @@ function noteLine(n: Note, x: Wrote): string | null {
       return `${n.from} is under the merged cells ${n.merge}, which show only what ${n.to} holds: written there`;
     case "range_not_widened":
       return `${n.range} was not grown to take the new rows: check it`;
-    case "text_cut":
-      return `${n.at} shows about ${n.shows} of its ${n.of} characters in ${n.within}, the rest cut off: widen its column in format.md, or wrap it`;
     case "typed_among_formulas": {
       const who = n.cells === 1 ? `${n.at} holds` : `${n.at} and ${n.cells - 1} more cells hold`;
       const held = n.held === null ? "" : ` in place of ${n.held}`;
@@ -129,14 +127,6 @@ function stillWidened(f: Extract<Fact, { fact: "width" }>, after: WorkbookModel)
   const now =
     sheet?.cols.get(columnNumber(f.cols.split(":")[0] ?? ""))?.size ?? sheet?.defaultWidth;
   return now !== undefined && Math.abs(now - f.to) < 0.01;
-}
-
-/** Whether a text a call found cut off is still cut off in the saved workbook. */
-function stillCut(n: Extract<Note, { note: "text_cut" }>, after: WorkbookModel): boolean {
-  const p = parseA1(n.at);
-  const sheet = p.ok ? after.sheets.find((s) => s.name === p.sheet) : undefined;
-  const c = p.ok ? sheet?.cells.get(p.range.top, p.range.left) : undefined;
-  return sheet === undefined || c === undefined || cutOff(after, sheet, c);
 }
 
 /**
@@ -236,13 +226,9 @@ export function factsAfter(
     }
     const laid = layoutLines(a, after, printing, heights, looked.looks);
     readable.push(...laid.readable);
-    // Text cut off by the next cell is under "Cut off in print now:" (cut.ts); a merge's own clip stays here.
     out.other.push(
       ...a.notes.flatMap((n) =>
-        (manyGone !== null && ruleGone(n)) ||
-        (n.note === "text_cut" && (!stillCut(n, after) || !n.within.includes(":")))
-          ? []
-          : (noteLine(n, { after, cells: a.cells, names }) ?? []),
+        manyGone !== null && ruleGone(n) ? [] : (noteLine(n, { after, cells: a.cells, names }) ?? []),
       ),
       ...laid.other,
     );

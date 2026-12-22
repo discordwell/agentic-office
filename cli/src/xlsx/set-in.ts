@@ -1,6 +1,7 @@
 // The last writes of a save, on the sheets it made: a step of indent on each column of text that begins right where the
 // figures left of it end (ao/xlsx/set-in.ts), and the headings over figures set right as the figures are
-// (ao/xlsx/headings-right.ts), each with the width that keeps such text whole. They go once every line is written, as
+// (ao/xlsx/headings-right.ts), each with the width that keeps such text whole; and the columns no line gave a width
+// made wide enough for a title merged over them (ao/xlsx/cut-merge.ts). They go once every line is written, as
 // what a formula shows and which side a look sets a cell to tell where the words begin.
 import {
   CELLS,
@@ -11,13 +12,14 @@ import {
   isCopy,
   item,
   leftHeadings,
+  mergeWidths,
   setInColumns,
   setInEdits,
   setInRanges,
   setInSaid,
 } from "@agentic-office/service/ao/xlsx";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
-import type { FileId } from "@agentic-office/types";
+import { parseA1, type FileId } from "@agentic-office/types";
 import type { Limit } from "../limit.ts";
 import type { SheetTurn } from "./engine.ts";
 import { ALWAYS, type Sent } from "./send.ts";
@@ -41,15 +43,13 @@ export async function sendSetIn(
     .filter((s) => !held.has(s.key) && !copies.has(s.name))
     .map((s) => {
       const columns = setInColumns(now, s);
-      return { sheet: s.name, columns, headings: leftHeadings(now, s, columns) };
+      const headings = leftHeadings(now, s, columns);
+      const edits = [...headingEdits(s.name, headings), ...setInEdits(s.name, columns)];
+      const merged = mergeWidths(now, s, widthsSet(sent, s.name), edits);
+      return { sheet: s.name, columns, headings, edits: [...edits, ...merged.edits], merged: merged.said };
     });
-  const calls = made.flatMap(({ sheet, columns, headings }) =>
-    chunks(
-      "sheet.format",
-      sheet,
-      [...headingEdits(sheet, headings), ...setInEdits(sheet, columns)].map((e) => item(e, "targets", { ...e.target })),
-      CELLS,
-    ),
+  const calls = made.flatMap(({ sheet, edits }) =>
+    chunks("sheet.format", sheet, edits.map((e) => item(e, "targets", { ...e.target })), CELLS),
   );
   if (calls.length === 0) return sent;
   const more = (await sendWhole(t, file, draft, calls, ALWAYS)).sent;
@@ -63,9 +63,22 @@ export async function sendSetIn(
       ...sent.said,
       ...(right.length === 0 ? [] : [headingsSaid(right)]),
       ...(ranges.length === 0 ? [] : [setInSaid(ranges)]),
+      ...made.flatMap((s) => s.merged),
     ],
   };
 }
+
+/** The columns of a sheet that a line of this save gave a width in characters. */
+const widthsSet = (sent: Sent, sheet: string): ReadonlySet<number> =>
+  new Set(
+    sent.applied.flatMap((a) =>
+      a.edits.flatMap((e) => {
+        if (e.kind !== "look" || e.sheet !== sheet || typeof e.target.width !== "number") return [];
+        const p = parseA1(e.target.range);
+        return p.ok ? Array.from({ length: p.range.right - p.range.left + 1 }, (_, k) => p.range.left + k) : [];
+      }),
+    ),
+  );
 
 /** Its calls as no line's: neither changes the receipt counts nor cells it names as unlike their column. */
 const unsaid = (sent: Sent): Sent["applied"] =>

@@ -22,6 +22,8 @@ import {
   hashLine,
   standInSaid,
   hashRows,
+  mergeCutsNew,
+  mergeLine,
   lookedCells,
   looksKept,
   looksNotHeld,
@@ -65,7 +67,7 @@ import { unwrittenReads } from "./unwritten-reads.ts";
 /**
  * Columns that print cut off or as ### now and did not before the save: ### and text the save wrote by their cells and
  * the width that shows them, other text counted. The edits name each sheet as laid out; `named` gives its name now, which
- * a rename in the same save changed.
+ * a rename in the same save changed. Merged cells too narrow for their title or number are named with them.
  */
 function cutNow(
   before: WorkbookModel,
@@ -104,7 +106,9 @@ function cutNow(
       ];
     });
   });
-  return [...counted, ...written.map(cutLine), ...standIns];
+  const merged = mergeCutsNew(before, after);
+  for (const x of merged) if (x.standIn !== null) standIns.add(standInSaid(x.standIn));
+  return [...counted, ...written.map(cutLine), ...merged.map((x) => mergeLine(after, x)), ...standIns];
 }
 
 /** The tools' style class names, "S6", said as format.md's look words. */

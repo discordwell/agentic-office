@@ -29,6 +29,8 @@ const MAX_HEIGHT = 409;
  * its own way, and over a tall cell the difference comes to the last line, which the one cuts off and the other shows.
  */
 const LINES_A_SPARE = 5;
+/** What merged columns have for a line of their digits' widths where columns print narrowest, as cut-merge.ts reckons. */
+const MERGED = 0.98;
 
 /** The width a cell's text wraps in, less its indent: its merge's columns when it anchors a merge, else its own, each
  * at the width the batch gives it. */
@@ -42,7 +44,7 @@ function wrapWidth(
   let w = 0;
   for (let col = c.at.col; col <= (m?.right ?? c.at.col); col++)
     w += widths?.get(col)?.to ?? columnWidth(sheet, col);
-  return w - indent * INDENT_STEP;
+  return (m !== undefined && m.right > m.left ? w * MERGED : w) - indent * INDENT_STEP;
 }
 
 /** The text of a formula Excel computes when it opens the file, as far as its own pieces tell: the strings of a &

@@ -13,6 +13,7 @@ import { columnPoints, filledPages, pageSaid, printEstimate, splitOf, textPoints
 import { isFilled } from "../../core/regions/index.ts";
 import { shownText } from "../../core/regions/shown.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import { atWidths, widthOf } from "./at-widths.ts";
 import { repeatWords } from "./book.ts";
 import { drawnSince, nearer, chartsPlaced } from "./chart-near.ts";
 import { listAlone, withoutSaid } from "./list-alone.ts";
@@ -35,7 +36,6 @@ const listed = (xs: readonly string[]): string =>
   xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`;
 const a1 = (at: CellAt, last = at.row): string =>
   formatA1({ top: at.row, left: at.col, bottom: last, right: at.col }, null);
-const widthOf = (s: SheetModel, col: number): number => s.cols.get(col)?.size ?? s.defaultWidth;
 
 /** The size most of the sheet's filled cells have, in points. */
 function bodySize(model: WorkbookModel, s: SheetModel): number {
@@ -66,18 +66,6 @@ export function withoutCause(p: PrintPages): PrintPages {
   return { ...rest, widest: null, spill: null };
 }
 
-/** The sheet with columns at other widths. */
-const resized = (s: SheetModel, sizes: ReadonlyMap<number, number>): SheetModel => ({
-  ...s,
-  cols: new Map([
-    ...s.cols,
-    ...[...sizes].map(([col, size]) => {
-      const was = s.cols.get(col) ?? { hidden: false, outline: 0, xf: null };
-      return [col, { ...was, size }] as const;
-    }),
-  ]),
-});
-
 /** The columns of texts that run past the last one, each with the width its longest needs, in characters. */
 function needsOf(model: WorkbookModel, s: SheetModel, texts: readonly CellModel[]): ReadonlyMap<number, number> {
   const out = new Map<number, number>();
@@ -91,7 +79,7 @@ function needsOf(model: WorkbookModel, s: SheetModel, texts: readonly CellModel[
 /** The sheet with those columns as wide as it has room for at `scale` beside the others, none narrower than it is. */
 function roomy(model: WorkbookModel, s: SheetModel, needs: ReadonlyMap<number, number>, scale: number): { sheet: SheetModel; share: number } {
   const at = (share: number): SheetModel =>
-    resized(s, new Map([...needs].map(([col, need]) => [col, Math.max(widthOf(s, col), Math.min(need, share))] as const)));
+    atWidths(s, new Map([...needs].map(([col, need]) => [col, Math.max(widthOf(s, col), Math.min(need, share))] as const)));
   let [share, most] = [0, WIDEST];
   while (share < most) {
     const mid = (share + most + 1) >> 1;
@@ -124,7 +112,7 @@ function capped(model: WorkbookModel, s: SheetModel, last: number, cap: number):
     const now = s.cols.get(col);
     if (now !== undefined && !now.hidden && widthOf(s, col) > size) sizes.set(col, size);
   }
-  return resized(s, sizes);
+  return atWidths(s, sizes);
 }
 
 /** The typed or worked out texts of columns `cols` longer than their column, that no wrap or merge holds in it. */
@@ -255,7 +243,7 @@ function wayOut(model: WorkbookModel, as: SheetModel, was: PrintEstimate, drawn:
       const { sheet, share } = roomy(model, s, needs, scale);
       if (share >= least) return said(sheet);
     }
-  const wide = resized(s, needs);
+  const wide = atWidths(s, needs);
   for (const landscape of s.print.landscape ? [true] : [false, true]) {
     const page = { ...wide, print: { ...s.print, landscape } };
     const now = printEstimate(model, page);
@@ -267,7 +255,7 @@ function wayOut(model: WorkbookModel, as: SheetModel, was: PrintEstimate, drawn:
   }
   const keys = Math.max(1, s.frozen?.cols ?? 0);
   const print = { ...s.print, fitWidth: false, titleCols: { first: 1, last: keys } };
-  return said({ ...resized(s, new Map([...needs].map(([c, n]) => [c, Math.max(widthOf(s, c), Math.min(n, UPRIGHT))] as const))), print });
+  return said({ ...atWidths(s, new Map([...needs].map(([c, n]) => [c, Math.max(widthOf(s, c), Math.min(n, UPRIGHT))] as const))), print });
 }
 
 /** What sets the size of a sheet its pages down hold small, and the change to its line in book.md that lets it print larger. */

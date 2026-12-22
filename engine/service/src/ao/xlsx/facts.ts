@@ -6,6 +6,7 @@ import { columnLetters, formatA1, parseA1, type Area } from "@agentic-office/typ
 import { narrowColumns } from "../../core/regions/index.ts";
 import type { SheetModel, Validation, WorkbookModel } from "../../core/sml/index.ts";
 import { standInSaid } from "./cut.ts";
+import { mergeCuts } from "./cut-merge.ts";
 import { manyText, ruleGroups } from "./rule-groups.ts";
 import { plainSpacesLine } from "./spaces.ts";
 import { countedLines } from "./table-totals.ts";
@@ -158,6 +159,11 @@ function narrowLine(model: WorkbookModel, sheet: SheetModel): string[] {
   });
   const by = columns.find((n) => n.standIn !== null)?.standIn ?? null;
   const said = by === null ? "" : ` · ${standInSaid(by)}`;
+  const merged = mergeCuts(model, sheet).map((x) => {
+    const what = x.hashes ? "shows ###" : "text cut off";
+    return `${formatA1(x.area, null)}, merged, ${what} (width ${Math.round(x.width * 10) / 10}, needs ${Math.ceil(x.need)})`;
+  });
+  narrow.push(...merged);
   return narrow.length === 0 ? [] : [`# too narrow in print: ${counted(narrow, 12)}${said}`];
 }
 

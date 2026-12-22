@@ -10,6 +10,7 @@ import { linesWithin, printEstimate } from "../../core/printing/index.ts";
 import { cellNeed, cutOf, regionsOf, showsHashes, standInOf, widthFor, type StandIn } from "../../core/regions/index.ts";
 import type { CellModel, Region, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, formatA1 } from "@agentic-office/types";
+import { atWidths, widthOf } from "./at-widths.ts";
 import type { SheetEdit } from "./edits.ts";
 import { writtenCells } from "./written-cells.ts";
 
@@ -52,7 +53,7 @@ function cellsNamed(letters: string, rows: readonly number[]): string {
 }
 
 const widthNow = (sheet: SheetModel, col: number): number =>
-  Math.round((sheet.cols.get(col)?.size ?? sheet.defaultWidth) * 100) / 100;
+  Math.round(widthOf(sheet, col) * 100) / 100;
 
 /** The rows of a column whose cells show ### at its width. */
 export const hashRows = (model: WorkbookModel, sheet: SheetModel, col: number): number[] =>
@@ -115,13 +116,12 @@ export function hashLine(
 }
 
 /** The percent under which a print is small type. */
-const READS = 70;
+export const READS = 70;
 
 /** What a column at width `size` costs the print of a sheet fitted to its page across, where it is small type then. */
 function costOf(model: WorkbookModel, sheet: SheetModel, col: number, size: number): CutColumn["costs"] {
   if (!sheet.print.fitWidth) return null;
-  const was = sheet.cols.get(col) ?? { hidden: false, outline: 0, xf: null };
-  const then = printEstimate(model, { ...sheet, cols: new Map(sheet.cols).set(col, { ...was, size }) }).scale;
+  const then = printEstimate(model, atWidths(sheet, new Map([[col, size]]))).scale;
   const now = printEstimate(model, sheet).scale;
   return then < now && then < READS ? { now, then } : null;
 }

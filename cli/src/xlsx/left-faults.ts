@@ -16,6 +16,10 @@ import {
   hashLine,
   hashRows,
   hashSaid,
+  mergeCuts,
+  mergeCutsNew,
+  mergeLine,
+  mergeSaid,
   isGapAmongValues,
   leftOutLine,
   lostRow,
@@ -126,6 +130,12 @@ const LOOKS: Readonly<Record<string, Look>> = {
     const { cells: named, seen, how } = cutSaid(cut, where.width);
     const ats = cut.rows.map((row) => a1({ row, col: cut.col }));
     return { at: `sheet "${sheet.name}", ${named}`, seen, fix: upper(how), rank: 1, cells: ats };
+  },
+  merged: (model, sheet, w, where) => {
+    const x = mergeCuts(model, sheet).find((c) => a1(c.cell.at) === w.cells[0] && surely(c.standIn, c.need, c.width));
+    if (x === undefined) return null;
+    const { cells: named, seen, how } = mergeSaid(model, x, where.width);
+    return { at: `sheet "${sheet.name}", ${named}`, seen, fix: upper(how), rank: 1, cells: w.cells };
   },
   "left out": (_, sheet, w) =>
     w.said === undefined || textsOf(cellsOf(sheet, w.cells)) !== w.found ? null : { ...w.said, rank: 1, cells: w.cells },
@@ -238,6 +248,7 @@ function found({ before, after, made, states }: LeftIn): Found[] {
         at(s, "cut", c.rows.map((row) => a1({ row, col: c.col })), cutLine(c)),
       ),
     ),
+    ...mergeCutsNew(before, after).map((x) => at(x.sheet, "merged", [a1(x.cell.at)], mergeLine(after, x))),
     ...rowsLeftOut(before, after, written, named).flatMap((x): Found[] => {
       const [first] = x.formulas;
       if (first === undefined) return [];
