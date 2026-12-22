@@ -12,6 +12,8 @@ import { prefixFor } from "../deck-refs/run-rels.ts";
 import { dropAttribute, insertFirst, prefixed } from "../deck-refs/xml-edits.ts";
 import { switched } from "../deck-ops/slides/footer-places.ts";
 import { PartPlan, relType } from "../deck-write/parts.ts";
+import type { SlotRole } from "../deck-write/own-cards/slots.ts";
+import { cardParts } from "../deck-write/own-cards/taken.ts";
 import { dropUnnamed } from "../deck-write/unnamed-rels.ts";
 import {
   CONTENT_TYPES_PART,
@@ -29,6 +31,8 @@ import {
   type Relationship,
 } from "../opc/index.ts";
 import { DEFAULT_LIMITS } from "../opc/limits.ts";
+import { readableFeet } from "../forms/foot-ink.ts";
+import { makeForms, readLike, type FormsMade } from "../forms/index.ts";
 import { footersOn } from "../pieces/footers-on.ts";
 import { readDeck, type DeckModel, type MasterModel } from "../pml/index.ts";
 import { A, attr, descendants, kid, kids, P, R, relId } from "../pml/xml.ts";
@@ -168,6 +172,13 @@ function plain(doc: OpenDocument): OpenDocument {
   return r.ok ? r.doc : doc;
 }
 
+/** How many cards the slide of a form has, whether one under the other, and what each holds. */
+export interface FormCards {
+  readonly count: number;
+  readonly column: boolean;
+  readonly parts: readonly SlotRole[];
+}
+
 /** A deck with no slide in the look of another, with both as read. */
 export interface MadeLikeDeck {
   readonly bytes: Uint8Array;
@@ -175,6 +186,21 @@ export interface MadeLikeDeck {
   readonly now: DeckModel;
   /** The other deck's package, for what its slides hold. */
   readonly of: OpenDocument;
+  /** The forms its slides have, and those of them that are layouts now. */
+  readonly forms: FormsMade;
+  /** The cards, figures, steps or lines each form with some has, by its name. */
+  readonly cards: ReadonlyMap<string, FormCards>;
+}
+
+function cardsIn({ made, source }: FormsMade): Map<string, FormCards> {
+  const like = source === null ? null : readLike(source);
+  const out = new Map<string, FormCards>();
+  for (const x of like?.cards ?? []) {
+    const count = x.units.units.length;
+    if (like === null || !made.has(x.form) || (out.get(x.form)?.count ?? 0) >= count) continue;
+    out.set(x.form, { count, column: x.units.way === "column", parts: cardParts(like, x) });
+  }
+  return out;
 }
 
 /** The switches of a master with none that turn on for a slide made later what most of the old deck's slides show. */
@@ -193,10 +219,11 @@ export function pptxLike(bytes: Uint8Array): MadeLikeDeck | string {
   if (!was.masters.some((m) => m.layouts.length > 0)) return "it has no slide master with a layout, which every slide needs";
   const plan = new PartPlan(plain(opened.doc));
   notesMaster(plan, was);
+  const forms = makeForms(plan, was);
   presentation(plan, was);
   const { slides, pages } = lookParts(opened.doc, was);
   for (const part of slides) edit(plan, part, ofTheDeck(opened.doc, part, plan.tokens(part)));
-  for (const m of was.masters) for (const s of footersKept(plan.tokens(m.part), was, m)) plan.splice(m.part, s);
+  for (const m of was.masters.filter((x) => !forms.footed.has(x.part))) for (const s of footersKept(plan.tokens(m.part), was, m)) plan.splice(m.part, s);
   for (const part of pages) {
     const t = plan.tokens(part);
     edit(plan, part, [...ofTheDeck(opened.doc, part, t), ...pageWords(t)]);
@@ -207,8 +234,14 @@ export function pptxLike(bytes: Uint8Array): MadeLikeDeck | string {
     edit(plan, r.part, childElements(t, t.root).filter((el) => namespaceOf(t, el) === P && OF_THE_SHOW.has(localName(tagName(t, el)))).map((el) => gone(t, el)));
   }
   for (const r of relationshipsOf(opened.doc, null)) if (kindOf(r) !== "officeDocument") plan.unrelate(null, r.id);
-  const made = plan.build(true);
+  const built = plan.build(true);
+  if (!built.ok) return refused(built.refusal);
+  const first = readDeck(built.doc);
+  if (!first.ok) return refused(first.refusal);
+  const feet = new PartPlan(built.doc);
+  readableFeet(feet, first.model);
+  const made = feet.build(true);
   if (!made.ok) return refused(made.refusal);
   const now = readDeck(made.doc);
-  return now.ok ? { bytes: savePackage(made.doc), was, now: now.model, of: opened.doc } : refused(now.refusal);
+  return now.ok ? { bytes: savePackage(made.doc), was, now: now.model, of: opened.doc, forms, cards: cardsIn(forms) } : refused(now.refusal);
 }

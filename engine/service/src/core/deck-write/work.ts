@@ -25,6 +25,7 @@ import type { XmlSplice } from "../xml/patch.ts";
 import { BodyWork } from "./body.ts";
 import { ShapeIds } from "./ids.ts";
 import type { Para } from "./para.ts";
+import type { LikeDeck } from "../forms/index.ts";
 import { PartPlan } from "./parts.ts";
 import type { BodyLoc } from "./units.ts";
 
@@ -43,6 +44,8 @@ export interface DeckWriteContext {
   readonly fonts: FontMetricsSource;
   /** The session's images an add_picture names, by file. */
   readonly images?: ReadonlyMap<FileId, { readonly name: string; readonly bytes: Uint8Array }>;
+  /** The deck a deck made in another's look is like (forms/source.ts), read when first asked; absent or null for none. */
+  readonly like?: () => LikeDeck | null;
 }
 
 /** A member of a new group, with its paragraphs' anchors when it holds several, and a group's own members. */

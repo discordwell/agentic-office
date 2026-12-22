@@ -17,6 +17,7 @@ import { AnchorMapMismatch } from "../../core/anchors/bind.ts";
 import { bindDeckAnchors } from "../../core/anchors/deck-bind.ts";
 import { mintInitialDeckAnchors } from "../../core/anchors/deck-mint.ts";
 import { verifyDeckEffect } from "../../core/deck-write/index.ts";
+import { readLike, type LikeDeck } from "../../core/forms/index.ts";
 import { openPackage, savePackage } from "../../core/opc/index.ts";
 import { readDeck } from "../../core/pml/index.ts";
 import { composeBatch, phaseSorted } from "./apply.ts";
@@ -88,7 +89,18 @@ export function deckCore(deps: DocSessionDeps): DeckCore {
     file === null
       ? { view: CONTROL_DECK_VIEW, arm: CONTROL_DECK_ARM }
       : { view: deps.policy.deckView(file), arm: deps.policy.deckArm(file) };
-  const applyDeps = { fonts: deps.fonts, attachments: deps.attachments };
+  let like: LikeDeck | null | undefined;
+  const applyDeps = {
+    fonts: deps.fonts,
+    attachments: deps.attachments,
+    like: () => {
+      if (like === undefined) {
+        const bytes = deps.policy.deckLike?.() ?? null;
+        like = bytes === null ? null : readLike(bytes);
+      }
+      return like;
+    },
+  };
   const classesOf = (view: DeckView): boolean => switches(view.file).view.classes;
   return {
     format: "pptx",

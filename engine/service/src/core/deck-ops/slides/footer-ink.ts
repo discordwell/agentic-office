@@ -14,7 +14,7 @@ import { A, attr, kid, P } from "../../pml/xml.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
 
 /** WCAG 2's least contrast for text under 18 pt. */
-const LEAST = 4.5;
+export const LEAST = 4.5;
 
 /** The slot of a part's own background colour, a hex as it is; null for none, or for a picture or a gradient. */
 function groundOf(t: XmlTokens, c: ColorContext): string | null {
@@ -44,7 +44,7 @@ function coverOf(shapes: readonly PieceModel[], box: NonNullable<PlaceholderMode
 }
 
 /** What the layout, then the master, draws behind `box`, as RRGGBB; null where it is no one colour. */
-function behind(
+export function behind(
   box: NonNullable<PlaceholderModel["box"]>,
   from: readonly { readonly shapes: readonly PieceModel[]; readonly t: XmlTokens }[],
   c: ColorContext,

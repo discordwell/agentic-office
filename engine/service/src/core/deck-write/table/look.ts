@@ -51,23 +51,33 @@ export interface TableLook {
 interface Found {
   readonly piece: PieceModel;
   readonly slide: SlideModel;
+  /** Its slide's markup. */
+  readonly t: XmlTokens;
+  /** It is on a slide of this deck, not of the one this deck was made in the look of. */
+  readonly own: boolean;
 }
 
-function tablesOf(pieces: readonly PieceModel[], slide: SlideModel, out: Found[]): Found[] {
+function tablesOf(pieces: readonly PieceModel[], on: Omit<Found, "piece">, out: Found[]): Found[] {
   for (const p of pieces) {
-    if (p.table !== null && !p.alternate) out.push({ piece: p, slide });
-    tablesOf(p.children, slide, out);
+    if (p.table !== null && !p.alternate) out.push({ ...on, piece: p });
+    tablesOf(p.children, on, out);
   }
   return out;
 }
 
+/** Every table of the deck, or where it has none, of the deck it was made in the look of. */
+function tablesSeen(w: DeckWork): Found[] {
+  const own = w.state.deck.slides.flatMap((slide) => tablesOf(slide.pieces, { slide, t: w.plan.tokens(slide.part), own: true }, []));
+  const like = own.length > 0 ? null : (w.ctx.like?.() ?? null);
+  return like === null ? own : like.deck.slides.flatMap((slide) => tablesOf(slide.pieces, { slide, t: like.tokens(slide.part), own: false }, []));
+}
+
 /** Whether each cell a new table copies the look of fills itself, so that the style behind it draws nothing there. */
-function fillsItself(w: DeckWork, f: Found): boolean {
-  const t = w.plan.tokens(f.slide.part);
+function fillsItself(f: Found): boolean {
   const cells = (f.piece.table?.rows ?? []).slice(0, COPIED_ROWS).flatMap((r) => r.cells);
   return cells.every((c) => {
-    const pr = kid(t, c.src.token, "tcPr", A);
-    return pr !== undefined && FILLS.some((name) => kid(t, pr, name, A) !== undefined);
+    const pr = kid(f.t, c.src.token, "tcPr", A);
+    return pr !== undefined && FILLS.some((name) => kid(f.t, pr, name, A) !== undefined);
   });
 }
 
@@ -77,9 +87,9 @@ const COPIED_ROWS = 3;
 /** The style most of the deck's tables name that the part defines or their cells need not, with the first table in it. */
 function deckTable(w: DeckWork): Found | null {
   const defined = w.state.deck.tableStyles.styles;
-  const all = w.state.deck.slides
-    .flatMap((s) => tablesOf(s.pieces, s, []))
-    .filter((f) => f.piece.table?.style != null && (defined.has(f.piece.table.style.toUpperCase()) || fillsItself(w, f)));
+  const all = tablesSeen(w).filter(
+    (f) => f.piece.table?.style != null && (defined.has(f.piece.table.style.toUpperCase()) || fillsItself(f)),
+  );
   const count = new Map<string, number>();
   for (const f of all) {
     const id = f.piece.table?.style?.toUpperCase() ?? "";
@@ -175,14 +185,14 @@ export function tableLook(w: DeckWork, slide: SlideModel, header: boolean): Tabl
   const found = deckTable(w);
   const t = w.plan.tokens(slide.part);
   if (found !== null && found.piece.table !== null) {
-    const src = w.plan.tokens(found.slide.part);
+    const src = found.t;
     const same = prefixFor(src, A) === prefixFor(t, A);
     const rows = found.piece.table.rows;
     const first = found.piece.table.flags.firstRow ? rows[0] : undefined;
     const body = rows.slice(found.piece.table.flags.firstRow ? 1 : 0, COPIED_ROWS);
     // A column of words gives each cell its look: one of figures is aligned right, which a new column of words is not.
     const words = columnOf(rows.slice(found.piece.table.flags.firstRow ? 1 : 0), false);
-    const grows = madeInRoom(w, found.slide, found.piece);
+    const grows = found.own && madeInRoom(w, found.slide, found.piece);
     const look = (r: (typeof rows)[number] | undefined): CellLook | null => {
       const c = r?.cells[words ?? 0];
       if (c === undefined || !same) return null;

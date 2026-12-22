@@ -11,6 +11,41 @@ import { inksOf, LEAST, type Faint } from "./faint.ts";
 
 type Cell = Omit<Faint, "cells" | "flag"> & { readonly entry: string; readonly slot: string | null };
 
+interface FaintCell {
+  readonly row: number;
+  readonly col: number;
+  readonly ink: ReturnType<typeof inksOf>[number];
+  /** The cell's own fill. */
+  readonly fill: string;
+}
+
+/** The cells with words of a table, and those of them whose words are hard to read on a fill of the cell's own. */
+export function cellsIn(
+  deck: DeckModel,
+  sf: SlideFit,
+  colors: ColorContext,
+  xml: (part: string) => string,
+  p: PieceModel,
+  path: readonly number[],
+): { readonly worded: readonly number[]; readonly faint: readonly FaintCell[] } {
+  const faint: FaintCell[] = [];
+  const worded = (p.table?.rows ?? []).map((row, r) => {
+    let n = 0;
+    row.cells.forEach((cell, c) => {
+      const inks = inksOf(deck, sf, { piece: path, cell: [r, c] }, cell.text);
+      if (inks.length === 0 || cell.hMerge || cell.vMerge) return;
+      n++;
+      const own = cellFill(xml(cell.src.part).slice(cell.src.from, cell.src.to));
+      if (own === null || own === "none") return;
+      const { rgb } = drawColor(own, colors);
+      const ink = inks.find((x) => contrast(x.rgb, rgb) < LEAST[x.size]);
+      if (ink !== undefined) faint.push({ row: r, col: c, ink, fill: rgb });
+    });
+    return n;
+  });
+  return { worded, faint };
+}
+
 /** The cells of slide `slide`'s tables whose words are hard to read on their own fill. */
 export function faintCells(
   deck: DeckModel,
@@ -21,26 +56,19 @@ export function faintCells(
   viewOf: (m: PieceModel) => PieceView | undefined,
 ): Faint[] {
   return sf.all.flatMap(([p, path]) => {
-    const [v, table] = [viewOf(p), p.table];
-    if (v === undefined || table === null) return [];
-    return table.rows.flatMap((row, r) => {
-      const worded = row.cells.flatMap((cell, c) => {
-        const inks = inksOf(deck, sf, { piece: path, cell: [r, c] }, cell.text);
-        return inks.length === 0 || cell.hMerge || cell.vMerge ? [] : [{ cell, c, inks }];
-      });
-      const faint = worded.flatMap(({ cell, c, inks }): Cell[] => {
-        const fill = cellFill(xml(cell.src.part).slice(cell.src.from, cell.src.to));
-        const anchor = v.table?.[r]?.[c]?.anchor;
-        if (fill === null || fill === "none" || anchor === undefined) return [];
-        const { rgb } = drawColor(fill, colors);
-        const ink = inks.find((x) => contrast(x.rgb, rgb) < LEAST[x.size]);
-        if (ink === undefined) return [];
-        const best = showing(rgb, colors);
+    const v = viewOf(p);
+    if (v === undefined || p.table === null) return [];
+    const { worded, faint } = cellsIn(deck, sf, colors, xml, p, path);
+    return worded.flatMap((n, r) => {
+      const cells = faint.flatMap(({ row, col, ink, fill }): Cell[] => {
+        const anchor = v.table?.[r]?.[col]?.anchor;
+        if (row !== r || anchor === undefined) return [];
+        const best = showing(fill, colors);
         const slot = best.ratio >= LEAST[ink.size] ? best.slot : null;
-        const look = `table cells ${ink.rgb} on ${rgb}`;
-        return [{ anchor: v.anchor, slide, look, ratio: contrast(ink.rgb, rgb), size: ink.size, entry: `{${anchor}}`, slot }];
+        const look = `table cells ${ink.rgb} on ${fill}`;
+        return [{ anchor: v.anchor, slide, look, ratio: contrast(ink.rgb, fill), size: ink.size, entry: `{${anchor}}`, slot }];
       });
-      return byRow(r, faint, worded.length);
+      return byRow(r, cells, n);
     });
   });
 }

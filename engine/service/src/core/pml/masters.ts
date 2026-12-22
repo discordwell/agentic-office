@@ -152,6 +152,9 @@ function reader(
   };
 }
 
+const promptOf = (p: PieceModel): string =>
+  (p.text?.paragraphs ?? []).flatMap((x) => x.runs.map((r) => (r.kind === "text" ? r.text : ""))).join(" ").trim();
+
 /** The placeholders of one layout or master, named together, and its other pieces. */
 export function placeholdersOf(
   pieces: readonly PieceModel[],
@@ -163,6 +166,7 @@ export function placeholdersOf(
       type: p.placeholder?.type ?? "obj",
       idx: p.placeholder?.idx ?? 0,
       box: p.boxFrom === "slide" ? p.box : masterBox(p),
+      prompt: promptOf(p),
     })),
   );
   const placeholders = ph.map((p, k): PlaceholderModel => ({

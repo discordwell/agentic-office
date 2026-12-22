@@ -108,7 +108,7 @@ export function openTypedTurn<S extends { closeTurn(why: "end_of_turn"): Promise
   ports: Ports,
   format: TypedFormat,
   sessionOf: (tools: DocTools, session: HostRecord["session"], turn: TurnId, actor: ToolActor) => S,
-  folder: Pick<DocPolicy, "calcDeadlineMs" | "widenCutText" | "wholeSave" | "everyLook"> = {},
+  folder: Pick<DocPolicy, "calcDeadlineMs" | "widenCutText" | "wholeSave" | "everyLook" | "deckLike"> = {},
 ): TypedTurn<S> {
   const turns = host.turns + 1;
   writeHost(p, { ...host, turns });

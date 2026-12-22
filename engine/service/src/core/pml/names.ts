@@ -1,8 +1,9 @@
 // Placeholder names: a placeholder is named by its role in a person's words. When two of a layout share a word, each
 // takes its side by position; a short body above a content placeholder is a heading, as in "Comparison", and one below
 // it is its takeaway, as in the starter's "Content and Takeaway"; a short body directly above a title is its kicker, as
-// on the starter's "Title Slide". Names that still collide are numbered in idx order. The rule reads the layout alone,
-// so a name is stable across a turn. obj and body give one name, because a LibreOffice save retypes obj as body.
+// on the starter's "Title Slide", and one directly under a picture its caption. One whose prompt is a figure, as "01" or
+// "00%", takes a number. Names that still collide are numbered in idx order. The rule reads the layout alone, so a name
+// is stable across a turn. obj and body give one name, because a LibreOffice save retypes obj as body.
 import type { PhType, PlaceholderName } from "@agentic-office/contracts";
 import type { Box } from "@agentic-office/types";
 
@@ -30,27 +31,38 @@ export interface Placed {
   readonly idx: number;
   /** The layout's box, else its master's; null when neither gives one. */
   readonly box: Box | null;
+  /** The words it prompts with, where it has any. */
+  readonly prompt?: string;
 }
 
 const midX = (b: Box): number => b.x + b.w / 2;
 const midY = (b: Box): number => b.y + b.h / 2;
 /** 0.1 in, in EMU: how far a heading's bottom may sit below its content's top, or a takeaway's top above its bottom. */
 const SLACK = 91_440;
+/** 1.2 in: the tallest a kicker stands, a divider's large number among them. */
+const KICKER = 1_097_280;
 
 const across = (a: Box, b: Box): boolean =>
   Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > Math.min(a.w, b.w) / 2;
 
+/** A prompt that shows a figure goes there: "1", "01", "00%", "#", "$XX". */
+const FIGURE = /^[^\p{L}\p{N}#]{0,2}(?:[\d#]{1,3}|[xX]{2,3})[^\p{L}\p{N}]{0,2}$/u;
+
 /**
  * A short body placeholder directly above a content placeholder, overlapping it across, is its heading; one directly
- * below it is its takeaway; a short body directly above a title is its kicker.
+ * below it is its takeaway; a short body directly above a title is its kicker, and one right under a picture its caption.
  */
-function roleOf(p: Placed, all: readonly Placed[]): "heading" | "takeaway" | "kicker" | null {
+function roleOf(p: Placed, all: readonly Placed[]): "number" | "heading" | "takeaway" | "kicker" | "caption" | null {
   const a = p.box;
-  if (WORDS[p.type] !== "content" || a === null) return null;
+  if (WORDS[p.type] !== "content") return null;
+  if (FIGURE.test(p.prompt ?? "")) return "number";
+  if (a === null) return null;
   for (const q of all) {
     const b = q.box;
-    if (q === p || b === null || !across(a, b) || a.h >= b.h / 2) continue;
-    if (WORDS[q.type] === "title" && p.type === "body" && a.y + a.h <= b.y + SLACK) return "kicker";
+    if (q === p || b === null || !across(a, b)) continue;
+    if (WORDS[q.type] === "title" && p.type === "body" && a.h < KICKER && a.y + a.h <= b.y + SLACK) return "kicker";
+    if (a.h >= b.h / 2) continue;
+    if (q.type === "pic" && p.type === "body" && Math.abs(a.y - b.y - b.h) <= 2 * SLACK) return "caption";
     if (WORDS[q.type] !== "content") continue;
     if (a.y + a.h <= b.y + SLACK) return "heading";
     if (a.y >= b.y + b.h - SLACK) return "takeaway";

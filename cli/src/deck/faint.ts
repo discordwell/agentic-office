@@ -107,6 +107,8 @@ export function faintOn(
 }
 
 const keyOf = (f: Faint): string => `${f.look} ${f.size}`;
+/** The words' colour and what they are on, whatever the kind of piece. */
+const pairOf = (f: Pick<Faint, "look">): string => /\w{6} on \w{6}$/u.exec(f.look)?.[0] ?? f.look;
 /** The looks of the faint words of a deck, by which a later save's are told from its own. */
 export const faintLooks = (fs: readonly Faint[]): string[] => [...new Set(fs.map(keyOf))];
 
@@ -163,10 +165,13 @@ function cellsFlag(p: FolderPiece, fs: readonly Faint[]): string {
   return `⚑ the words of ${each.join(", ")} are hard to read on their fill, where 3 to 1 is the least for words of 18 pt, or 14 pt bold, and over, and 4.5 to 1 for smaller ones: write \`${CELL_TEXT}${entries.join(", ")}\` in its line`;
 }
 
-/** The deck with the ⚑ of each piece whose faint words a save coloured: in a look its kind did not have at ao open. */
+/**
+ * The deck with the ⚑ of each piece whose faint words a save coloured: in a look its kind did not have at ao open, and in
+ * colours no slide has of the deck this one is like (faint-pairs.ts).
+ */
 export function withFaint(x: FolderDeck, fs: readonly Faint[], atOpen: ReadonlySet<string> | null): FolderDeck {
   if (atOpen === null) return x;
-  const made = fs.filter((f) => (f.flag !== null || f.cells !== undefined) && !atOpen.has(keyOf(f)));
+  const made = fs.filter((f) => (f.flag !== null || f.cells !== undefined) && !atOpen.has(keyOf(f)) && !atOpen.has(pairOf(f)));
   const flags = new Map(made.map((f) => [f.anchor, f.flag] as const));
   if (flags.size === 0) return x;
   const marked = (p: FolderPiece): FolderPiece => {

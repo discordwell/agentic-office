@@ -135,7 +135,7 @@ function paired(
 type Pair = [PieceView, PieceModel, ColorContext | null];
 
 /** The colours slide i draws with: its master's theme, through its colour map. */
-function colorsOf(deck: DeckModel, i: number): ColorContext | null {
+export function colorsOf(deck: DeckModel, i: number): ColorContext | null {
   const slide = deck.slides[i];
   const master = slide === undefined ? null : masterOf(deck, slide);
   if (slide === undefined || master === null) return null;

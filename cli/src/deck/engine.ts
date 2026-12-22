@@ -1,5 +1,7 @@
 // A deck's turn for its folder: the deck session on typed.ts's turn. One command is one turn: the folder reads the
 // projection whole, and a save sends the typed tools' own calls, then closes the turn, which writes.
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { DeckApplied, DeckProjection, Refused } from "@agentic-office/contracts";
 import type { Ports } from "../ports.ts";
 import type { HostRecord, Paths } from "@agentic-office/host/state";
@@ -16,8 +18,12 @@ export interface DeckTurn extends TypedTurn<DeckSession> {
 /** Reads past this many windows mean the projection does not end. */
 const WINDOWS = 400;
 
+/** Where a deck made in another's look keeps what of that one no layout holds (ao new --like). */
+export const likePath = (p: Paths): string => join(p.state, "like.pptx");
+
 export function openDeckTurn(p: Paths, host: HostRecord, ports: Ports): DeckTurn {
-  const t = openTypedTurn(p, host, ports, "pptx", (tools, ...at) => tools.deckSession(...at), { everyLook: true });
+  const deckLike = (): Uint8Array | null => (existsSync(likePath(p)) ? new Uint8Array(readFileSync(likePath(p))) : null);
+  const t = openTypedTurn(p, host, ports, "pptx", (tools, ...at) => tools.deckSession(...at), { everyLook: true, deckLike });
   return { ...t, write: (tool, input) => t.s.write(tool, input, t.call()) };
 }
 

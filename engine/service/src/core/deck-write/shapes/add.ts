@@ -15,6 +15,7 @@ import { A, P } from "../../pml/xml.ts";
 import { clearOf, placeOf, type Placed } from "../content-area.ts";
 import { deletePiece } from "../delete.ts";
 import { followsNew } from "../table/follow.ts";
+import { ownCards } from "../own-cards/index.ts";
 import { wrongUnit } from "../target.ts";
 import { unitAt } from "../units.ts";
 import type { DeckWork } from "../work.ts";
@@ -381,7 +382,10 @@ type Composed = Laid & { readonly frames: readonly FrameAt[]; readonly foot: num
 
 /** The op's items laid out: composed, with its tables and charts, or arranged, with none. */
 function laidOf(c: Ctx): Composed | RefusalReason {
-  if (c.op.rows !== null) return planComposed(c);
+  if (c.op.rows !== null) {
+    const own = ownCards(c.w, c.op, c.at, c.x);
+    return own === null ? planComposed(c) : { ...own, frames: [], foot: null };
+  }
   const laid = itemsOf(c);
   return "code" in laid ? laid : { ...laid, frames: [], foot: null };
 }

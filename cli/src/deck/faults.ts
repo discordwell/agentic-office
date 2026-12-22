@@ -264,6 +264,12 @@ export function keepOpened(
   writeJson(openedPath(p), record);
 }
 
+/** Adds the looks of another deck's faint words (faintPairs) to the deck's own, which one made in its look has. */
+export function alsoFaint(p: Paths, looks: readonly string[]): void {
+  const kept = readJson(openedPath(p), OpenedSchema);
+  if (kept !== null && looks.length > 0) writeJson(openedPath(p), { ...kept, faint: [...new Set([...(kept.faint ?? []), ...looks])] });
+}
+
 /** What ao open kept, with each anchor in it written as the one `to` gives for it (opened-again.ts). */
 export function reanchorOpened(p: Paths, to: ReadonlyMap<string, string>): void {
   const kept = readJson(openedPath(p), OpenedSchema);

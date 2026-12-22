@@ -30,6 +30,7 @@ import {
   type DeckWriteContext,
 } from "../../core/deck-write/index.ts";
 import { fitFacts } from "../../core/deck-write/fit.ts";
+import type { LikeDeck } from "../../core/forms/index.ts";
 import { linksOfBoth } from "../../core/deck-write/work.ts";
 import type { DeckState } from "../../core/pieces/index.ts";
 import { namedBy } from "./resolve.ts";
@@ -123,6 +124,8 @@ export interface Composed {
 export interface ApplyDeps {
   readonly fonts: FontMetricsSource;
   readonly attachments: SessionAttachments;
+  /** The deck this one was made in the look of, for what no layout holds; null for none. */
+  readonly like?: () => LikeDeck | null;
 }
 
 export type ComposeResult =
@@ -275,7 +278,7 @@ export async function composeBatch(
   let used = new Set(ctx.usedParts);
   for (const phase of ORDER)
     for (const run of runsOf(ops.filter((n) => PHASE_OF[n.op.op] === phase))) {
-      const r = runOne(phase, state, start, run, { ...ctx, usedParts: used }, images);
+      const r = runOne(phase, state, start, run, { ...ctx, usedParts: used, ...(deps.like === undefined ? {} : { like: deps.like }) }, images);
       if (!("phase" in r)) return { ok: false, reason: r.reason, index: r.index };
       runs.push(r);
       state = r.next;

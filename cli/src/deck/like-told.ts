@@ -1,24 +1,26 @@
 // What ao new --like says of the deck it made: what came of the other deck's look, what of that deck was left out, and
-// the words its masters and layouts draw on every slide, which may not be true of the new deck, each with the line
-// that changes it.
+// the words its masters and layouts draw on every slide, which may not be true of the new deck, each with
+// the line that changes it.
 import type { MadeLikeDeck } from "@agentic-office/service/core";
-import { hasText, plainText } from "@agentic-office/service/core/pieces";
+import { hasText, masterPieces, plainText } from "@agentic-office/service/core/pieces";
 import type { DeckModel, PieceModel, SlideModel } from "@agentic-office/service/core/pml";
 import { q } from "./change.ts";
+import { inches } from "./master-room.ts";
 import { MASTER_MD, wordsOf } from "./master-words.ts";
+import { boxSaid } from "./say-inches.ts";
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 const listed = (xs: readonly string[]): string =>
   xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`;
 
-const inches = (emu: number): string => (emu / 914_400).toFixed(2);
+const wide = (emu: number): string => (emu / 914_400).toFixed(2);
 
 function taken(now: DeckModel): string {
   const layouts = now.masters.reduce((n, m) => n + m.layouts.length, 0);
   const pictures = now.masters.flatMap((m) => [m.shapes, ...m.layouts.map((l) => l.shapes)]).flat(2);
   const n = pictures.filter((p) => p.kind === "picture").length;
   return listed([
-    `slides of ${inches(now.size.cx)} × ${inches(now.size.cy)} in`,
+    `slides of ${wide(now.size.cx)} × ${wide(now.size.cy)} in`,
     "its colours and fonts",
     `${plural(now.masters.length, "master")} with ${plural(layouts, "layout")}`,
     ...(n === 0 ? [] : [`the ${n === 1 ? "picture" : `${n} pictures`} on them`]),
@@ -51,37 +53,61 @@ function left(was: DeckModel): string {
 const textOf = (p: Pick<PieceModel, "text">): string => (p.text?.paragraphs ?? []).map(plainText).join(" ").trim();
 
 /** The footer most of the old slides show, which stays with them; "" for none. */
-function oldFooter(was: DeckModel): string {
+function oldFooter({ was, forms }: MadeLikeDeck): string {
   const said = new Map<string, number>();
   for (const p of was.slides.flatMap((s) => s.pieces))
     if (p.placeholder?.type === "ftr" && textOf(p) !== "") said.set(textOf(p), (said.get(textOf(p)) ?? 0) + 1);
-  return [...said].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+  return [...said].sort((a, b) => b[1] - a[1])[0]?.[0] ?? forms.foot;
 }
 
-/** The words that came with the masters and layouts, each with the line of master.md that changes it. */
+/** What came with the masters and layouts that is of the old deck, each with the line of master.md that changes it. */
 function stillDrawn(now: DeckModel): string[] {
-  const words = wordsOf(now);
-  return words.length === 0
+  const alt = (words: string): string => (words === "" ? "" : `, alt ${q(words)}`);
+  const lines = [
+    ...wordsOf(now).map((w) => `- {${w.anchor}} on ${w.on}: ${q(w.words)}`),
+    ...masterPieces(now).flatMap(({ anchor, piece: p }) => (p.kind === "picture" ? [`- {${anchor}} on the master: picture ${q(p.name)}${alt(p.alt ?? "")}`] : [])),
+  ];
+  return lines.length === 0
     ? []
     : [
         `Still the old deck's, as its masters and layouts draw them on the slides: a new deck's own go on their lines in ${MASTER_MD}, and a line deleted takes them off.`,
-        ...words.map((w) => `- {${w.anchor}} on ${w.on}: ${q(w.words)}`),
+        ...lines,
       ];
 }
 
-/** The slides that draw a band, a box, a picture or a ground of their own under their words, which no layout holds. */
-const drawnByHand = (was: DeckModel): number =>
-  was.slides.filter((s) => s.pieces.some((p) => p.placeholder === null && (p.kind === "picture" || typeof p.fill === "object"))).length;
+const PARTS: Readonly<Record<string, string>> = { count: "a number", stat: "stat", heading: "heading", text: "text" };
+
+/** The kinds of slide the old deck has, each a layout now, and what the cards of those with some hold. */
+function forms({ forms: f, cards }: MadeLikeDeck): string[] {
+  const made = f.forms.filter((x) => f.made.has(x.name));
+  if (made.length === 0) return [];
+  const names = made.map((x) => `${q(x.name)} (${x.slides.map((i) => i + 1).join(", ")})`);
+  const pieces = made.flatMap((x) => {
+    const c = cards.get(x.name);
+    return c === undefined ? [] : [`${q(x.name)} ${c.count} of ${listed(c.parts.map((r) => PARTS[r] ?? r))}${c.column ? ", one under the other" : ""}`];
+  });
+  const kinds = [...(made.some((x) => x.read.tables.length > 0) ? ["table"] : []), ...(made.some((x) => x.read.charts.length > 0) ? ["chart"] : [])];
+  return [
+    `Its look stood on its slides, so each kind of slide it has is a layout here (its slides in brackets): ${names.join(" · ")}.`,
+    ...(pieces.length === 0 ? [] : [`\`content: pieces\` on these comes out drawn as its own cards, in any number: ${pieces.join(" · ")}.`]),
+    ...(kinds.length === 0 ? [] : [`A new ${kinds.join(" or ")} takes the look of its own.`]),
+  ];
+}
+
+/** The small pictures of its first and last slide, which no layout has. */
+function small({ forms: f }: MadeLikeDeck): string[] {
+  if (f.small.length === 0) return [];
+  const each = f.small.map((s) => `on slide ${s.index + 1} at ${boxSaid(inches(s.box))}${(s.piece.alt ?? "") === "" ? "" : ` (${q(s.piece.alt ?? "")})`}`);
+  return [`Not taken, as a logo or a mark of its subject may be: the picture${each.length === 1 ? "" : "s"} ${each.join(", ")}.`];
+}
 
 export function likeTold(name: string, like: string, made: MadeLikeDeck): string {
-  const foot = oldFooter(made.was);
-  const byHand = drawnByHand(made.was);
+  const foot = oldFooter(made);
   return [
     `Made ${name}, a new deck in the look of ${like}, with no slide yet: each file you write in slides/ makes one.`,
     `Taken from ${like}: ${taken(made.now)}. Left out: ${left(made.was)}.`,
-    ...(byHand === 0
-      ? []
-      : [`${byHand} of its ${plural(made.was.slides.length, "slide")} draw bands, boxes or pictures of their own, which no layout holds: none of those is in the new deck.`]),
+    ...forms(made),
+    ...small(made),
     ...(foot === "" ? [] : [`Its slides' footer said ${q(foot)}: write the new one on deck.md's \`footer:\` line.`]),
     ...stillDrawn(made.now),
   ].join("\n");

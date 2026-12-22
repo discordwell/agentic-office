@@ -245,6 +245,8 @@ export interface DocPolicy {
    * office's folder gives true: it says the deck's own together, by how many there are.
    */
   readonly everyLook?: boolean;
+  /** The bytes of the deck this one was made in the look of, whose cards, tables and charts new ones are drawn as. */
+  readonly deckLike?: () => Uint8Array | null;
 }
 /** A list a document's paragraphs use: its w:abstractNum's id, and the style most of its items have (null: none). */
 export interface OwnList {

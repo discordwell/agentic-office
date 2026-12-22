@@ -1,7 +1,8 @@
 // placeholder_names: every placeholder of sixteen layouts is named by the rule of names.ts, as a person says it:
 // PowerPoint's own layouts at their 16:9 places, Collabora's save of one (obj retyped body), layouts whose words repeat
-// across, down, and three times, and the starter's title slide with a kicker above its title. The names are written
-// from the rule, not from the code.
+// across, down, and three times, and the starter's title slide with a kicker above its title; then a line under a picture
+// and a large figure, told by its prompt, on a divider and over the words it goes with. The names are written from the
+// rule, not from the code.
 import { describe, expect, test } from "vitest";
 import type { PhType } from "@agentic-office/contracts";
 import type { Box, Emu } from "@agentic-office/types";
@@ -124,5 +125,25 @@ describe("placeholder names", () => {
 
   test.each(rows)("$layout: $type, idx $idx, is named $name", ({ name, got }) => {
     expect(got).toBe(name);
+  });
+
+  const named = (placed: readonly Placed[]): readonly string[] => placeholderNames(placed);
+
+  test("a short text right under a picture is its caption, one well under it is content", () => {
+    const picture: Placed = { type: "pic", idx: 1, box: box(0.9, 1.8, 5, 3.6) };
+    const under = (y: number): Placed => ({ type: "body", idx: 2, box: box(0.9, y, 5, 0.4) });
+    expect(named([picture, under(5.45)])).toEqual(["picture", "caption"]);
+    expect(named([picture, under(6.4)])).toEqual(["picture", "content"]);
+  });
+
+  test.each(["01", "#", "00%", "$XX", "3."])("a text whose prompt is the figure %s takes a number", (prompt) => {
+    const title: Placed = { type: "title", idx: 0, box: box(0.9, 3.4, 10, 1.2) };
+    expect(named([title, { type: "body", idx: 1, box: box(0.9, 2, 2, 1.3), prompt }])).toEqual(["title", "number"]);
+  });
+
+  test("a text whose prompt has words is no number", () => {
+    const at = box(0.9, 1.8, 11, 4);
+    for (const prompt of ["Click to edit", "Add 3 points", "2027 in numbers"])
+      expect(named([{ type: "body", idx: 1, box: at, prompt }])).toEqual(["content"]);
   });
 });

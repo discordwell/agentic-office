@@ -3,6 +3,7 @@
 // face, its gridlines, tick marks, axis lines and data labels (charts/taken-look.ts). With none in the deck, it keeps
 // its own look (chart-look.ts): a few bars labelled with no value axis, a legend for more than one series.
 import { readChart, takenLook, type ChartRead, type TakenLook } from "../charts/index.ts";
+import type { PartName } from "@agentic-office/types";
 import type { PieceModel, SlideModel } from "../pml/index.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import type { DeckWork } from "./work.ts";
@@ -20,25 +21,38 @@ export interface LikeChart {
 const charts = (ps: readonly PieceModel[]): PieceModel[] =>
   ps.flatMap((p) => [...(p.kind === "chart" && !p.alternate ? [p] : []), ...charts(p.children)]);
 
-function readOf(w: DeckWork, p: PieceModel): { read: ChartRead; t: XmlTokens } | null {
+/** What reads a part's markup: the draft's own, or the deck's this one is like. */
+type Tokens = (part: PartName) => XmlTokens;
+
+function readOf(tokens: Tokens, p: PieceModel): { read: ChartRead; t: XmlTokens } | null {
   const part = p.kept?.parts[0];
   if (part === undefined) return null;
   try {
-    const t = w.plan.tokens(part);
+    const t = tokens(part);
     return { read: readChart(t), t };
   } catch {
     return null;
   }
 }
 
-/** The deck's chart a new chart of `kind` on `slide` takes its look from; null when the deck holds none. */
+/**
+ * The chart a new chart of `kind` on `slide` takes its look from: the deck's own, else one of the deck it was made in the
+ * look of, which is on none of its slides (slide 0); null when neither holds one.
+ */
 export function likeChart(w: DeckWork, slide: SlideModel, kind: string): LikeChart | null {
   const slides = w.state.deck.slides;
-  const at = slides.findIndex((s) => s.key === slide.key);
+  const own = chartIn(slides, (part) => w.plan.tokens(part), slides.findIndex((s) => s.key === slide.key), kind);
+  if (own !== null) return own;
+  const like = w.ctx.like?.() ?? null;
+  const theirs = like === null ? null : chartIn(like.deck.slides, like.tokens, 0, kind);
+  return theirs === null ? null : { ...theirs, slide: 0 };
+}
+
+function chartIn(slides: readonly SlideModel[], tokens: Tokens, at: number, kind: string): LikeChart | null {
   const found = slides
     .flatMap((s, i) =>
       charts(s.pieces).flatMap((p) => {
-        const r = readOf(w, p);
+        const r = readOf(tokens, p);
         return r === null || r.read.ex ? [] : [{ ...r, i }];
       }),
     )
