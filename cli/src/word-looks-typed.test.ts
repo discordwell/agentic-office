@@ -73,10 +73,29 @@ describe("a look in the words people use for it", () => {
     ["strikethrough", "~~Floats go on last.~~"],
     ["all caps", "FLOATS GO ON LAST."],
     ["small caps", "Floats go on last."],
+    ["letter spacing 1 pt", "Floats go on last."],
+    ["bold shadow 3 pt", "Floats go on last."],
   ])("[%s], which no [ ] sets, is refused with a line that has no such bracket in the text", async (look, line) => {
     const { exit, text } = await typed(`[${look}] Floats go on last.`);
     expect(exit).toBe(1);
     expect(text).toContain(`write instead: ${line}`);
+  });
+
+  it.each(["letter spacing 1 pt", "bold line height 14 pt", "shaded 10 pt", "underline 1 pt", "exactly 14 pt", "raised 3 pt"])(
+    "[%s] sets no typeface and no size",
+    async (look) => {
+      const { exit, xml } = await typed(`[${look}] Floats go on last.`);
+      expect(exit).toBe(1);
+      expect(xml).not.toMatch(/<w:rFonts|<w:sz /u);
+    },
+  );
+
+  it("a size after a shading is the words'", async () => {
+    const { exit, text, xml } = await typed("[shaded DDEBF7 10 pt] Floats go on last.");
+    expect(exit, text).toBe(0);
+    expect(xml).toMatch(/<w:shd [^>]*w:fill="DDEBF7"/u);
+    expect(xml).toMatch(/<w:sz w:val="20"\/>/u);
+    expect(xml).not.toContain("<w:rFonts");
   });
 
   it("holds in a table's cell", async () => {

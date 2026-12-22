@@ -64,6 +64,7 @@ export {
   faceWord,
   faceWords,
   holdsRuleWidth,
+  saysLook,
   isFaceWord,
   isLangWord,
   countried,

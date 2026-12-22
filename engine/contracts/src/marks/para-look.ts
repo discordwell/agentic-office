@@ -77,12 +77,12 @@ const HEIGHT_LIKE =
  * row's first "|", which is read before this asks (parse/table-words.ts rowLead).
  */
 export const unreadHeightWord = (word: string): boolean =>
-  (/^line (?:(?:spacing|exactly|at least) )?-?[\d.,]/u.test(word) && !LINES.test(word)) ||
+  (/^(?:line (?:(?:spacing|height|exactly|at least) )?|leading |exactly |at least )-?[\d.,]/u.test(word) && !LINES.test(word)) ||
   (HEIGHT_LIKE.test(word) && heightOf(word, "rows") === null);
 
 /** How the line spacing or the height such a word means is written. */
 export const heightForm = (word: string): string =>
-  word.startsWith("line ")
+  /^(?:line|leading|exactly|at least) /u.test(word)
     ? "a paragraph's line spacing as line 1.15, in lines from 0.06 to 132, and not as a height in points"
     : `the height of a table's rows as [rows 143.5 mm] or [rows at least 20 mm] on its ⟦table⟧ line, or a row's ${HEIGHT_FORMS} before its first |, each at most 1584 pt`;
 

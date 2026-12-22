@@ -1,9 +1,9 @@
 // A look word of a [ ] as it is typed another way, made the word the folder writes: `center`, `space after 12pt`, `red`,
 // `line spacing 1.5`, `indent 0.5 in`. Read as they stand, some are refused as styles the document has not, and some
 // set a typeface, as `space after 12 pt` one called "space after". A name of a style of the document is that style.
-import { colourNamed, OFFICE_FACES, runTogether } from "@agentic-office/contracts/marks";
+import { colourNamed, holdsRuleWidth, OFFICE_FACES, runTogether } from "@agentic-office/contracts/marks";
 import { HIGHLIGHTS } from "@agentic-office/types";
-import { isLook, leadWords, lookSaid } from "./lead.ts";
+import { isLook, leadWords, lookSaid, THIN } from "./lead.ts";
 
 const N = String.raw`(\d*\.?\d+)`;
 const UNIT = String.raw`(pt|points?|in|inch|inches|"|”|cm|mm)`;
@@ -93,6 +93,12 @@ function wordTyped(word: string): string | null {
   return null;
 }
 
+/** The words with a rule's or a box's width beside it, `boxed, 1 pt`: no words of a line are that small. */
+const widthsBeside = (words: string): string =>
+  words
+    .split(", ")
+    .reduce((all, w) => (THIN.test(w) && holdsRuleWidth(`${all} ${w}`) ? `${all} ${w}` : `${all}, ${w}`));
+
 /** Whether every word of a [ ] is one of a look, as the folder writes them. */
 export const allLooks = (words: string): boolean => leadWords(words).every(isLook);
 
@@ -103,14 +109,16 @@ export const allLooks = (words: string): boolean => leadWords(words).every(isLoo
 export function lookTyped(words: string, isStyle: (name: string) => boolean): string | null {
   const known = (w: string): readonly string[] | null => {
     if (isStyle(w)) return [w];
+    if (THIN.test(w)) return null;
     const said = wordTyped(w);
     return said === null ? lookSaid(w) : [said];
   };
   const out = words.split(" · ").flatMap((part) => {
-    const w = part.trim();
+    const w = widthsBeside(part.trim());
     if (isStyle(w)) return [w];
     const one = wordTyped(w);
     if (one !== null) return [one];
+    if (holdsRuleWidth(w)) return [w];
     const parts = w.split(/,\s*/u);
     const listed = parts.map(known);
     // `space before 6 pt, space after 6 pt` alone reads as a typeface and its size, so its parts go first.

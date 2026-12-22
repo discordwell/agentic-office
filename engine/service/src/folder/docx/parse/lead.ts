@@ -31,8 +31,11 @@ const MARKED = new RegExp(`^(\\S.*?)((?: (?:${MARK_WORDS.join("|")}|size))+) (\\
 const SIZE = /^(?:(?:font|text) )?size (\d+(?:\.\d+)?)(?: ?pt)?$/u;
 /** A colour alone, a figure among its six signs, so no word of six letters is one. */
 const HEX = /^#?(?=[0-9A-F]*\d)([0-9A-F]{6})$/iu;
+/** A width: no words run together with other look words are that small. */
+export const THIN: RegExp = /^[0-4](?:\.\d+)? ?p[tx]$/iu;
 /** The look words a part of a [ ] says: itself, or as the folder writes "size 14", "1F4E79" and "Georgia bold size 14". */
 export function lookSaid(part: string): readonly string[] | null {
+  if (THIN.test(part)) return null;
   if (isLook(part)) return [part];
   const size = SIZE.exec(part)?.[1];
   if (size !== undefined) return [`${size} pt`];

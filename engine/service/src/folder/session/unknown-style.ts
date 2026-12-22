@@ -1,6 +1,7 @@
 // The line to write where a [ ] names no paragraph style the document has: the agent's own line with that mark put
 // right, never the line the edit started from.
 import type { RefusalReason } from "@agentic-office/contracts";
+import { saysLook } from "@agentic-office/contracts/marks";
 import { tagOf } from "../docx/diff/index.ts";
 import { styleAtCommas } from "../docx/parse/lead.ts";
 
@@ -25,7 +26,7 @@ function lookSet(wrote: string, style: string): string | null {
     const m = form.exec(style);
     if (m !== null) return `${lead}${line(words, m)}`;
   }
-  return null;
+  return saysLook(style) && /\d/u.test(style) ? `${lead}${words}` : null;
 }
 
 /**

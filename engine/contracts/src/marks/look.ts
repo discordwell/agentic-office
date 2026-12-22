@@ -2,6 +2,7 @@
 // · " in a line's [ ] and in a span's braces, [words]{colour FF0000}. Read and written here alone. The language a
 // run's Latin text is checked in is one of its words too: "lang es-ES". Words in two scripts drawn in two typefaces
 // name each script's: "Latin font Georgia", "East Asian font SimSun", "complex script font Arial".
+import { COLOUR_NAMES } from "./colour-names.ts";
 import { HIGHLIGHTS } from "@agentic-office/types";
 import type { RunLook } from "../projection.ts";
 import { gutterOf, isParaLookWord, tableWidthOf, unreadHeightWord, widthsOf } from "./para-look.ts";
@@ -14,9 +15,19 @@ const SIZE = /^(\d+(?:\.\d+)?) pt$/u;
 /** A paragraph's rule, box or room typed with a width, "top rule 1 pt", "spacing 6 pt": no typeface has such a name. */
 const RULED =
   /^(?:boxed|border|(?:top|bottom|left|right) (?:rule|border)|rule (?:above|below)|(?:space|gap)(?: \d| before\b| after\b| above\b| below\b)|(?:spacing|margins?|padding)\b)/iu;
-/** Such a rule or box with its width after it among other look words, "centered boxed 1 pt": the width is no size of the words'. */
-const RULE_WIDTH =
-  /(?:^| )(?:boxed|border|(?:top|bottom|left|right) (?:rule|border|bar)|rule (?:above|below))(?: in [0-9A-F]{6})? \d+(?:\.\d+)? ?pt\b(?! (?:before|after)\b)/iu;
+/**
+ * A word of a look in small letters: a name that holds one, "letter spacing 1 pt" or "bold line height 14 pt", is no
+ * typeface's, and its figure no size of the words.
+ */
+const LOOKING =
+  /(?:^|[ ,])(?:bold|italic|underlined?|strike|outlined?|shadow|shaded|shading|fill|background|highlight(?:ed)?|border(?:ed)?|boxed|rule|spacing|margins?|padding|indent|hanging|tracking|kerning|leading|raised|lowered|position|offset|baseline|width|height|rows?|columns?|level|exactly|least|before|after|centered|justified|aligned|colou?r|opacity|scale)(?=[ ,]|$)/u;
+export const saysLook = (words: string): boolean => LOOKING.test(words);
+/**
+ * Such a rule or box with its width after it among other look words, "centered boxed 1 pt", "border bottom red 1pt": the
+ * width is no size of the words'.
+ */
+const EDGE = "box(?:ed)?|border(?:ed)?(?: (?:top|bottom|left|right|above|below))?|(?:top|bottom|left|right) (?:rule|border|bar)|(?:rule|line) (?:above|below|under)";
+const RULE_WIDTH = new RegExp(`(?:^| )(?:${EDGE})(?: (?:in )?(?:[0-9A-F]{6}|${COLOUR_NAMES}))? \\d+(?:\\.\\d+)? ?p[tx]\\b(?! (?:before|after)\\b)`, "iu");
 export const holdsRuleWidth = (words: string): boolean => RULE_WIDTH.test(words);
 const FONT = /^font (.+\S)$/u;
 const SCRIPT_FONT = /^(Latin|East Asian|complex script) font (.+?\S)(?: (\d+(?:\.\d+)?) pt)?$/iu;
@@ -64,6 +75,7 @@ export function faceWord(
     return true;
   }
   const face = FACE.exec(item);
+  if (face !== null && saysLook(face[1] ?? "")) return false;
   if (face !== null) {
     out.font = face[1] ?? "";
     out.size = Number(face[2]);
