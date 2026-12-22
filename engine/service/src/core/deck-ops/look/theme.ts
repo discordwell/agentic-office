@@ -153,6 +153,12 @@ function faces(w: LookWork, op: SetTheme, masters: readonly MasterModel[]): Refu
 export function planTheme(w: LookWork, op: SetTheme, index: number): RefusalReason | null {
   const masters = mastersOf(w, op, index);
   if (!Array.isArray(masters)) return masters;
+  if (masters.every((m) => m.theme.part === null))
+    return invalid(
+      `ops[${index}].theme`,
+      "the deck's theme is not in the file, so there is none to write it in",
+      "a deck that holds its theme (put it back from an older copy), or a colour on each piece's own line",
+    );
   const c = colors(w, op, masters, index);
   if (typeof c !== "number") return c;
   const f = faces(w, op, masters);

@@ -1,10 +1,11 @@
 // A slide that came with a fault of its own, a name in its part for what the deck does not hold, takes every edit of its
 // other lines, and so does a deck whose sections list a slide that is gone, one with two slides of one id, a table with a
-// cell too few in a row, or one that states no widths: the fault stays as it was, stops no save, and is named by none.
+// cell too few in a row, or one that states no widths: the fault stays as it was, stops no save, and is named by none. What
+// cannot be written there, as a colour into a theme that is gone, is refused in a line.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { box, type GPiece } from "@agentic-office/bench/generator/pptx";
-import { DEFAULT_LIMITS, openPackage, partXml, replaceParts, savePackage } from "@agentic-office/service/core";
+import { DEFAULT_LIMITS, openPackage, partXml, relationshipsPartOf, replaceParts, savePackage } from "@agentic-office/service/core";
 import type { PartName } from "@agentic-office/types";
 import { afterEach, expect, it } from "vitest";
 import { ao, slidePath } from "./testing/deck-folder.ts";
@@ -114,4 +115,19 @@ it("shares a table's frame among its columns where it states no widths, and take
   const xml = slideXml(deck, 1);
   expect(xml).toContain("South");
   expect([...xml.matchAll(/<a:gridCol w="(\d+)"/gu)].map((m) => Number(m[1]) / 914_400)).toEqual([4, 4]);
+});
+
+it("saves words in a deck whose theme is not in the file, and says so of a colour typed for that theme", async () => {
+  const whole = smallDeck("Lanes", [{ layout: "Title Only", pieces: [titleOf("Hedges")] }]);
+  const lost = (xml: string): string => xml.replace(/theme1\.xml/u, "theme7.xml");
+  const deck = written("Lanes.pptx", partsRewritten(whole, (d) => d.masters.map((m) => relationshipsPartOf(m.part)), lost));
+  await ao("open", deck);
+  const [slide, theme] = [slidePath(deck, 1), join(`${deck}.ao`, "theme.md")];
+  writeFileSync(slide, readFileSync(slide, "utf8").replace("Hedges", "Hedge care"));
+  const words = await ao("save", deck);
+  expect(words.exit, words.text).toBe(0);
+  writeFileSync(theme, readFileSync(theme, "utf8").replace(/accent1 \w{6}/u, "accent1 336699"));
+  const colour = await ao("save", deck);
+  expect(colour.exit, colour.text).toBe(1);
+  expect(colour.text).toMatch(/theme\.md line \d+: .*the deck's theme is not in the file/u);
 });

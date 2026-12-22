@@ -111,6 +111,7 @@ const DEFAULT_COLORS: Readonly<Record<ThemeSlot, string>> = {
   folHlink: "800080",
 };
 
+/** The theme of a master; its part is null where the file does not hold it. */
 export function readThemeModel(ctx: ReadContext, part: PartName | null): Read<ThemeModel> {
   const t = tokensOf(ctx.doc, part, ctx.meter);
   if (!t.ok) return t;
@@ -121,7 +122,7 @@ export function readThemeModel(ctx: ReadContext, part: PartName | null): Read<Th
   return {
     ok: true,
     value: {
-      part,
+      part: t.value === null ? null : part,
       name: read?.name ?? "",
       colors,
       fonts: read?.fonts ?? { major: NO_FONTS, minor: NO_FONTS },
