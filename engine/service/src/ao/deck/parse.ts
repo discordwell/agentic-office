@@ -12,6 +12,7 @@ import {
   unescapeCells,
   wordsIn,
 } from "./parse-line.ts";
+import { marksOnWords } from "./fact-runs.ts";
 import { boxLines, draftPara, noteLines, type DraftPara } from "./marks.ts";
 import { holderOf, underBlocks, type Line } from "./new-lines.ts";
 import { allPieces } from "./tree.ts";
@@ -204,6 +205,13 @@ function blockEnd(lines: readonly Line[], k: number): number {
 const isA = (head: PieceHead, kind: "pieces" | "drawing"): boolean =>
   head.kind === kind || (head.kind === "placeholder" && new RegExp(`^${kind}\\b`, "u").test(head.text ?? ""));
 
+/** A piece's words and facts, the bold and italic on its line the marks of its words. */
+function wordsOf(head: PieceHead, draft: Draft): Pick<PieceNode, "facts" | "text" | "paras"> {
+  const own = { facts: head.facts, text: head.text, paras: boxLines(draft.paras) };
+  const words = head.kind === null || head.kind === "text box" || head.kind === "placeholder";
+  return words && draft.chart === null && draft.rows.length === 0 && !draft.pieces ? marksOnWords(own) : own;
+}
+
 /** A piece and its children, from its block's lines. */
 function pieceOf(block: readonly Line[], known: Known): PieceNode {
   const [first, ...rest] = block;
@@ -235,7 +243,7 @@ function pieceOf(block: readonly Line[], known: Known): PieceNode {
     line: first.n,
     last: block.at(-1)?.n ?? first.n,
     depth: first.depth,
-    paras: boxLines(draft.paras),
+    ...wordsOf(head, draft),
     rows: draft.rows,
     chart: chart === null ? null : chartOf(chart, known, head.anchor),
     alt: alt === null ? draft.alt : { text: alt, line: first.n },

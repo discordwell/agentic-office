@@ -11,6 +11,7 @@ import { colourOf, fillIn, fillNamed, INK, WORDS_ON } from "./diff-colours.ts";
 import { knownOf, type DeckBase } from "./folder.ts";
 import { clausesOf, forCells, isTablesOwn, tidied, uncoloned, withEach } from "./line-facts.ts";
 import { PARA_KEYS, PARA_LOOKS } from "./para-looks.ts";
+import { factsApart, runsSaid, type Run } from "./facts-apart.ts";
 
 const N = String.raw`\d+(?:\.\d+)?`;
 const FACE = String.raw`[A-Z]\w*(?: [A-Z]\w*){0,3}(?: \(drawn here with [^()]+\))?`;
@@ -148,7 +149,7 @@ const figured = (base: DeckBase, text: string): number[] =>
     .map((p) => p.line - 1);
 
 /** One slide's file with such facts on their pieces' lines, and what was read so. */
-function onLines(base: DeckBase, file: string, text: string): { readonly text: string; readonly noted: Noted[] } {
+function onLines(base: DeckBase, file: string, text: string, runs: Run[]): { readonly text: string; readonly noted: Noted[] } {
   const lines = text.split("\n");
   const noted: Noted[] = [];
   for (const k of figured(base, text)) {
@@ -158,6 +159,7 @@ function onLines(base: DeckBase, file: string, text: string): { readonly text: s
   }
   const pieces = pieceLines(base, file, text);
   for (const [k, was] of pieces) {
+    if (lines[k] !== was.line) lines[k] = factsApart(lines[k] ?? "", was.line, { file, line: k + 1 }, runs);
     if (lines[k] !== was.line) lines[k] = tidied(lines[k] ?? "", was.line, was.table);
     const [tail, shown] = [tailOf(lines[k] ?? ""), tailOf(was.line)];
     const led = tail === "" || tail === shown ? null : ledBy(tail);
@@ -184,11 +186,12 @@ export function factsOnLines(
 ): { readonly files: ReadonlyMap<string, string>; readonly noted: readonly Noted[] } {
   const out = new Map(files);
   const noted: Noted[] = [];
+  const runs: Run[] = [];
   for (const [file, text] of files) {
     if (!file.startsWith("slides/") || text === base.files[file]) continue;
-    const read = onLines(base, file, text);
+    const read = onLines(base, file, text, runs);
     out.set(file, read.text);
     noted.push(...read.noted);
   }
-  return { files: out, noted };
+  return { files: out, noted: [...noted, ...runsSaid(runs)] };
 }
