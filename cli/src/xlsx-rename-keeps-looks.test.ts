@@ -17,7 +17,7 @@ it("keeps a sheet's looks when one save renames it in book.md, in format.md and 
   expect((await runAo(["new", file], NO_RENDERER)).exit).toBe(0);
   const folder = `${file}.ao`;
   const format = join(folder, "format.md");
-  const rows = ["1 | Shoal | Tally | Ration", "2 | Gudgeon | 12 | 30.5", "3 | Tench | 7 | 18.25"];
+  const rows = ["1 | Shoal | Tally | Ration", "2 | Gudgeon | 12 dry | 30.5 dry", "3 | Tench | 7 dry | 18.25 dry"];
   writeFileSync(join(folder, "sheets/Sheet1.md"), `${rows.join("\n")}\n`);
   const looks = ["A1:C1: bold · fill DDEBF7", "C2:C3: number $#,##0.00"];
   writeFileSync(format, `${readFileSync(format, "utf8").trimEnd()}\n${looks.join("\n")}\n`);

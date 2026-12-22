@@ -16,7 +16,7 @@ async function gear(...looks: readonly string[]) {
   const file = join(dirname(written("seed.txt", new Uint8Array())), "Punt.xlsx");
   await runAo(["new", file], NO_RENDERER);
   const [sheet, format] = [join(`${file}.ao`, "sheets/Sheet1.md"), join(`${file}.ao`, "format.md")];
-  writeFileSync(sheet, "1 | Gear | Count\n2 | Bailer | 4\n3 | Quant | 9\n");
+  writeFileSync(sheet, "1 | Gear | Count\n2 | Bailer | 4 dry\n3 | Quant | 9 dry\n");
   appendFileSync(format, `\n## Sheet1\n${looks.join("\n")}\n`);
   return { sheet, format, save: () => runAo(["save", file], NO_RENDERER), ...(await runAo(["save", file], NO_RENDERER)) };
 }
@@ -44,8 +44,8 @@ describe("a look line with a word no save sets", () => {
   it("stays beside the lines a later save writes, until it is taken out", async () => {
     const k = await gear("A1:B1: bold");
     appendFileSync(k.format, "A2:B2: font Verdana\n");
-    writeFileSync(k.sheet, readFileSync(k.sheet, "utf8").replace(/9$/mu, "10"));
-    expect((await k.save()).text).toMatch(/B3 9 → 10/u);
+    writeFileSync(k.sheet, readFileSync(k.sheet, "utf8").replace(/9 dry$/mu, "10 dry"));
+    expect((await k.save()).text).toMatch(/B3 9 dry → 10 dry/u);
     expect(linesOf(k.format)).toEqual(["A1:B1: bold", "A2:B2: font Verdana"]);
     writeFileSync(k.format, readFileSync(k.format, "utf8").replace("A2:B2: font Verdana\n", ""));
     expect(await k.save()).toMatchObject({ exit: 0 });

@@ -61,7 +61,7 @@ it("takes a border off cells whose line states it no more, and leaves the rest o
   const file = join(dirname(written("seed.txt", new Uint8Array())), "Scree bins.xlsx");
   expect((await runAo(["new", file], NO_RENDERER)).exit).toBe(0);
   const folder = `${file}.ao`;
-  writeFileSync(join(folder, "sheets/Sheet1.md"), "A1: Part\nB1: Count\nC1: Cost\nA2: Hinges\nB2: 12\nC2: 4.5\n");
+  writeFileSync(join(folder, "sheets/Sheet1.md"), "A1: Part\nB1: Count\nC1: Cost\nA2: Hinges\nB2: 12 dry\nC2: 4.5 dry\n");
   const format = join(folder, "format.md");
   const lines = "A1:C1: bold · border\nC2: number 0.00 · border\n";
   writeFileSync(format, `${readFileSync(format, "utf8").trimEnd()}\n${lines}`);

@@ -38,7 +38,7 @@ const lookLines = (file: string): string[] =>
 async function book(whole: string, look: string, cell: string): Promise<string> {
   const file = join(dirname(written("seed.txt", new Uint8Array())), "Plain.xlsx");
   expect((await runAo(["new", file], NO_RENDERER)).exit).toBe(0);
-  const cells = WORDS.flatMap((w, k) => [`A${k + 2}: ${w}`, `B${k + 2}: ${w} wood`, `C${k + 2}: ${k + 1}`]);
+  const cells = WORDS.flatMap((w, k) => [`A${k + 2}: ${w}`, `B${k + 2}: ${w} wood`, `C${k + 2}: ${k + 1} in`]);
   writeFileSync(join(`${file}.ao`, "sheets/Sheet1.md"), `A1: Item\nB1: Note\nC1: Size\n${cells.join("\n")}\n`);
   writeFileSync(formatPath(file), `${readFileSync(formatPath(file), "utf8")}## Sheet1\n${whole}: ${look}\n`);
   expect((await runAo(["save", file], NO_RENDERER)).exit).toBe(0);
