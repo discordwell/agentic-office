@@ -2,6 +2,7 @@
 // or is gone, and the words still say 7. Certain where one numbered place alone had that number before; a reference to
 // another document, "section 21 of the Housing Act", is none of the file's.
 import {
+  AFTER_ANOTHER,
   ELSEWHERE,
   ITEMS,
   JOINED,
@@ -26,9 +27,20 @@ interface Reference {
 
 const numbersIn = (s: string): string[] => s.match(/\d+(?:\.\d+)*/gu) ?? [];
 
-function referencesIn(text: string): Reference[] {
+/** A date's year before a comma, as a paper is named by its day: "the minutes of 9.3.2026, item 4". */
+const DATED = /\d{4}\)?, ?$/u;
+/** Words before which a sentence starts: "Otherwise, clause 3 holds" names no paper. */
+const STARTS = /(?:^|[.!?:;]\s+|\n)$/u;
+
+/** Whether what stands before a reference names another paper; in a note any name does, as a note cites. */
+function citedIn(before: string, kind: Place["kind"]): boolean {
+  const name = AFTER_ANOTHER.exec(before);
+  return DATED.test(before) || (name !== null && (kind === "aside" || !STARTS.test(before.slice(0, name.index))));
+}
+
+function referencesIn({ text, kind }: Place): Reference[] {
   return [...text.matchAll(REFERENCE)].flatMap((m): Reference[] =>
-    ELSEWHERE.test(text.slice(m.index + m[0].length))
+    ELSEWHERE.test(text.slice(m.index + m[0].length)) || citedIn(text.slice(0, m.index), kind)
       ? []
       : [
           {
@@ -86,7 +98,7 @@ export function astrayIn(
   return after.flatMap((p): Astray[] => {
     const was = had.get(p.id);
     if (was === undefined || known.has(p.id)) return [];
-    const [olds, refs] = [referencesIn(was.text), referencesIn(p.text)];
+    const [olds, refs] = [referencesIn(was), referencesIn(p)];
     // A reference the save wrote anew is the writer's; the same words in the same order are as they were.
     if (olds.map((r) => r.text).join("|") !== refs.map((r) => r.text).join("|")) return [];
     return refs.flatMap((r): Astray[] => {

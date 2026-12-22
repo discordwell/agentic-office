@@ -7,7 +7,7 @@ import type { FolderBase } from "@agentic-office/contracts/folder";
 import { refShown } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
 import { wordDiff } from "../../../core/ops/diff.ts";
-import { ELSEWHERE, ITEMS, JOINED, NO_UNIT, NUMBER, PARTS, typedNumber } from "./pointer-words.ts";
+import { AFTER_ANOTHER, ELSEWHERE, ITEMS, JOINED, NO_UNIT, NUMBER, PARTS, typedNumber } from "./pointer-words.ts";
 
 /** An item under its number, "3.1(b)", and none under that. */
 const ITEM = "(?:\\((?:\\p{L}{1,4}|\\d{1,2})\\))?(?!\\()";
@@ -20,8 +20,6 @@ const WORD = new RegExp(`^(?:${PARTS}|${ITEMS})$`, "iu");
 /** "clause 3 of the old lease" may be another document's: only "of this ..." is surely the one it stands in. */
 const OF_ANOTHER =
   /^,? (?:of|des|der|du|de|del|della|van|av|af|z) (?!(?:this|these|dies(?:e[rsmn]?)?|ce|cet|cette|ces|est[aeo]s?|quest[aeio]|deze|dit|denne|dette|detta)(?!\p{L}))/iu;
-/** "Under the Lease, clause 3" and "the Lease's clause 3" may be too. */
-const AFTER_ANOTHER = /\p{Lu}[\p{L}\p{N}]*(?: \d{4})?(?:['’]s|,| \(\p{L}* ?) ?$/u;
 /** A live reference and the word it follows, on its own or as one of several: "clauses ⟦3⟧ and ⟦4⟧". */
 const LIVE = new RegExp(`(?<!\\p{L})(?<word>${PARTS}|${ITEMS})[ \\u00a0]⟦field REF[^⟦⟧]*⟧`, "giu");
 
