@@ -1,7 +1,6 @@
-// A save that writes a new body and, in the same edit, a style line for a style the file does not define yet, leaves
-// that line out, since the style takes a look only once a save defines it. The receipt says why, and styles.md keeps
-// the line's look as the agent wrote it, under the marker the new body gives its style, so the next save writes it:
-// the receipt names the line as moved, at the number it has now, with the line as the agent wrote it.
+// A save that writes a new body and, in the same edit, a style line for a style the file does not define yet writes
+// both: the style is read as the save adds it, so its line changes it from that, and styles.md then shows the line's
+// look under the marker the new body gives its style.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -18,7 +17,7 @@ const sizeOf = (file: string, style: string): string | undefined => {
   return /<w:sz w:val="(\d+)"/u.exec(own?.[1] ?? "")?.[1];
 };
 
-it("keeps a style line for a style the file does not define yet as written, and the next save writes it", async () => {
+it("writes a style line for a style the file does not define yet in the save that writes its lines", async () => {
   const file = written("Flume notes.docx", new Uint8Array());
   rmSync(file);
   expect((await runAo(["new", file], {})).exit).toBe(0);
@@ -35,18 +34,10 @@ it("keeps a style line for a style the file does not define yet as written, and 
   const unused = "Defined, on no line yet:";
   writeFileSync(styles, had.replace(unused, `${typed}\n${unused}`));
   const saved = await runAo(["save", file], {});
-  expect(saved.text).not.toContain("Not written, and left in your files as you wrote them:");
-  expect(saved.text).toContain(
-    "Not written, and moved in your files to its style's line, under the marker the file now gives that style; the next save writes it:",
-  );
-  const kept = readFileSync(styles, "utf8").split("\n");
-  const at = kept.indexOf("####        Heading 4 · Calibri 13 bold · centered") + 1;
-  expect(at).toBeGreaterThan(0);
-  expect(saved.text).toContain(
-    `styles.md line ${at}: No paragraph the file had keeps the style Heading 4`,
-  );
-  expect(saved.text).toContain(`  you wrote: ${typed}`);
-  const again = await runAo(["save", file], {});
-  expect(again.exit, again.text).toBe(0);
+  expect(saved.exit, saved.text).toBe(0);
+  expect(saved.text).not.toContain("Not written");
   expect(sizeOf(file, "Heading4")).toBe("26");
+  const kept = readFileSync(styles, "utf8").split("\n");
+  expect(kept).toContain("####        Heading 4 · Calibri 13 bold · centered · 2 lines");
+  expect(kept).not.toContain(typed);
 });
