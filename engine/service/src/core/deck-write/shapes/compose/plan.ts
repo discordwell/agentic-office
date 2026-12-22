@@ -173,7 +173,7 @@ export function composedFits(c: ComposeCtx): boolean {
 /** The composed op's items, lined up, with the receipt's lines, and its tables and charts to write; or the refusal. */
 export function planComposed(
   c: ComposeCtx,
-): (Laid & { readonly frames: readonly FrameAt[] }) | RefusalReason {
+): (Laid & Pick<Drawn, "frames" | "foot">) | RefusalReason {
   const parts = partsOf(c.op.rows ?? []);
   const bad = partProblem(parts, c.index) ?? frameProblem(c, parts);
   if (bad !== null) return bad;
@@ -212,5 +212,5 @@ export function planComposed(
     `  composed at one scale: ${sizes}; ${d.said}`,
     ...t.widows.map((x) => `  ⚑ ${x}`),
   ];
-  return { items: d.items, lined: said.join("\n"), frames: d.frames };
+  return { items: d.items, lined: said.join("\n"), frames: d.frames, foot: d.foot };
 }

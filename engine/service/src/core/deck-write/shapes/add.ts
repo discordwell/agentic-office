@@ -14,6 +14,7 @@ import { shownFace } from "../../pieces/shown-face.ts";
 import { A, P } from "../../pml/xml.ts";
 import { clearOf, placeOf, type Placed } from "../content-area.ts";
 import { deletePiece } from "../delete.ts";
+import { followsNew } from "../table/follow.ts";
 import { wrongUnit } from "../target.ts";
 import { unitAt } from "../units.ts";
 import type { DeckWork } from "../work.ts";
@@ -362,6 +363,7 @@ function planAt(c: Ctx, id: OpId, t: XmlTokens): RefusalReason | null {
   if (laid.items.length === 0) {
     if (laid.lined !== null) w.facts.said.push(laid.lined);
   } else toldItems(c, laid, id, group);
+  if (laid.foot !== null) followsNew(w, id, at.slide.slide, laid.foot);
   return writeFrames(c, laid.frames, id, lone ? at.placeholder : null);
 }
 
@@ -375,13 +377,13 @@ function groupOf(c: Ctx, t: XmlTokens): { readonly id: number; readonly name: st
   return name === null ? null : { id: c.w.shapeIds.next(c.at.slide.slide.part, t), name };
 }
 
-type Composed = Laid & { readonly frames: readonly FrameAt[] };
+type Composed = Laid & { readonly frames: readonly FrameAt[]; readonly foot: number | null };
 
 /** The op's items laid out: composed, with its tables and charts, or arranged, with none. */
 function laidOf(c: Ctx): Composed | RefusalReason {
   if (c.op.rows !== null) return planComposed(c);
   const laid = itemsOf(c);
-  return "code" in laid ? laid : { ...laid, frames: [] };
+  return "code" in laid ? laid : { ...laid, frames: [], foot: null };
 }
 
 /** The items written and told, in their group when they have one. */

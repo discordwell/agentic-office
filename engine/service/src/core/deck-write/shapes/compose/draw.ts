@@ -24,6 +24,8 @@ export interface Drawn {
   readonly said: string;
   /** The tables and charts to write once the items are told (frames.ts). */
   readonly frames: readonly FrameAt[];
+  /** Where the block ends down the slide, where it has the slide's content area to itself; null for elsewhere. */
+  readonly foot: number | null;
 }
 
 /** An area wider than this share of the slide holds its whole content; a narrower one stands beside another. */
@@ -258,7 +260,7 @@ export function drawn(c: ComposeCtx, t: Trial, pieces: readonly Piece[]): Drawn 
   }
   const bottom = Math.min(area.y + area.h, y - gap);
   pen.said.unshift(`the pieces fill ${inches(area.y + over)} to ${inches(bottom)} in`);
-  return { items: [...pen.back, ...pen.front], said: pen.said.join("; "), frames: pen.frames };
+  return { items: [...pen.back, ...pen.front], said: pen.said.join("; "), frames: pen.frames, foot: alone ? bottom : null };
 }
 
 /** One part of a row at `y`, the row `h` tall: a table or chart in its place, a timeline at the top, or cards. */

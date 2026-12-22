@@ -18,6 +18,7 @@ import {
   pieceLabels,
   stops,
 } from "./expect.ts";
+import { isBlock } from "../pieces/under-table.ts";
 import { followsGone } from "./table/follow.ts";
 import { wrongUnit } from "./target.ts";
 import { paragraphAnchor, textAt, unitAt, type BodyLoc, type Unit } from "./units.ts";
@@ -85,7 +86,7 @@ export function deletePiece(
   list.push({ anchor: u.anchor, piece: u.piece, ids: ids(u.piece) });
   w.deleted.set(u.slide.key, list);
   w.anchors.removed.push({ op: id, anchor: u.anchor });
-  if (u.piece.table !== null) followsGone(w, id, u.slide, u.piece);
+  if (isBlock(u.piece)) followsGone(w, id, u.slide, u.piece);
   return null;
 }
 

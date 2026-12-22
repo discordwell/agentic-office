@@ -1,5 +1,5 @@
 // The line to remember under a table, a layout's takeaway: it stands a quarter of an inch under the table's foot, not
-// at the foot of the room the layout keeps for a taller one. A new table draws it up; a table an edit makes taller or
+// at the foot of the room the layout keeps for a taller one, and so under cards and dates. A new table draws it up; a table an edit makes taller or
 // shorter takes it along, down to its layout's place at most, and one that goes leaves it there. One that somebody put
 // elsewhere stays.
 import type { Emu, OpId } from "@agentic-office/types";
@@ -53,7 +53,7 @@ export function footOver(w: DeckWork, slide: SlideModel, foot: number): number {
   return t === null || t.piece.boxFrom === "slide" ? foot : Math.min(foot, t.piece.box.y - GAP);
 }
 
-/** The takeaway of the slide a new table went on, drawn up under its foot. */
+/** The takeaway of the slide a new table, or new cards or dates, went on, drawn up under the foot. */
 export function followsNew(w: DeckWork, op: OpId, slide: SlideModel, foot: number): void {
   const t = takeawayOf(w, slide);
   if (t === null || t.piece.boxFrom === "slide" || t.piece.box.y - (foot + GAP) < NEAR) return;
@@ -68,10 +68,10 @@ export function followsEdit(w: DeckWork, op: OpId, slide: SlideModel, was: numbe
   if (Math.abs(y - t.piece.box.y) > SEEN) movedTo(w, op, slide, t, y);
 }
 
-/** The takeaway that stood under a table a save deletes, back in its layout's place, as what comes there has its room. */
-export function followsGone(w: DeckWork, op: OpId, slide: SlideModel, table: PieceModel): void {
+/** The takeaway that stood under a table or a block a save deletes, back in its layout's place, as what comes there has its room. */
+export function followsGone(w: DeckWork, op: OpId, slide: SlideModel, block: PieceModel): void {
   const t = takeawayOf(w, slide);
   if (t === null || t.piece.boxFrom !== "slide") return;
-  const { box } = table;
+  const { box } = block;
   if (Math.abs(t.piece.box.y - (box.y + box.h + GAP)) <= SEEN) movedTo(w, op, slide, t, "layout");
 }

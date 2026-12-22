@@ -23,7 +23,7 @@ import {
   PLACE_SAME,
   SMALL_DECK,
 } from "./thresholds.ts";
-import { underTable } from "./under-table.ts";
+import { underBlock } from "./under-table.ts";
 
 export interface PlaceInfo extends PlaceClass {
   /** Compare the top left only: a table grows with its rows. */
@@ -100,7 +100,7 @@ export function placeClasses(deck: DeckModel): PlaceSet {
     if (first === undefined) continue;
     const topLeft = list.every((p) => p.piece.kind === "table");
     const declared = declaredBox(deck, first);
-    const voters = topLeft ? list : list.filter((p) => p.piece.kind !== "table" && !underTable(deck, p.slide, p.piece));
+    const voters = topLeft ? list : list.filter((p) => p.piece.kind !== "table" && !underBlock(deck, p.slide, p.piece));
     const habit = deck.slides.length <= SMALL_DECK ? null : habitBox(voters, topLeft);
     const box =
       habit !== null && (declared === null || !near(habit, declared, PLACE_SAME, topLeft))
