@@ -17,7 +17,7 @@ import type {
 import type { AnchorId, CallId, DocOp, DraftRev, FileId } from "@agentic-office/types";
 import { hasPending, lineOf, mintedOf, resolved, type FolderPlan } from "../docx/plan/index.ts";
 import { markupIn } from "../../core/ops/text.ts";
-import { pastLimit, STYLES_FILE } from "../docx/diff/index.ts";
+import { STYLES_FILE } from "../docx/diff/index.ts";
 import { END_LINE } from "../docx/parse/line.ts";
 import { coreProblem } from "./problems.ts";
 import { styleAsText } from "./unknown-style.ts";
@@ -315,12 +315,6 @@ const takenBefore = (reason: RefusalReason, results: readonly (Applied | Refused
       (r.decisions ?? []).some((d) => [d.key, ...d.with].some((key) => key === reason.key)),
   );
 
-/** A measure past what an operation takes, as the refusal of its input (diff/measure.ts). */
-const measureReason = (past: NonNullable<ReturnType<typeof pastLimit>>): RefusalReason => ({
-  code: "invalid_input",
-  issues: [{ path: "", problem: past.said, expected: past.takes, didYouMean: null }],
-});
-
 /**
  * Every core refusal of the plan, each as a problem on its change's line, and the changes they refuse or take out;
  * `done`: each operation already in effect, by its change.
@@ -334,24 +328,11 @@ export async function trialOf(
   readonly out: ReadonlySet<number>;
   readonly done: readonly { readonly change: number; readonly op: DocOp }[];
 }> {
+  let left = plan;
   const problems: FolderProblem[] = [];
   const refused = new Set<number>();
   const out = new Set<number>();
   const done: { readonly change: number; readonly op: DocOp }[] = [];
-  const refuse = (c: number, reason: RefusalReason, op?: DocOp): void => {
-    refused.add(c);
-    problems.push(problemOf(f, reason, c, op));
-    for (const x of f.together?.(c) ?? [c]) out.add(x);
-  };
-  const without = (p: Planned): Planned => ({
-    ...p,
-    placed: p.placed.filter((x) => !out.has(x.change) && !refused.has(x.change)),
-  });
-  for (const x of plan.placed) {
-    const past = refused.has(x.change) ? null : pastLimit(x.op);
-    if (past !== null) refuse(x.change, measureReason(past), x.op);
-  }
-  let left = without(plan);
   for (let n = 0; n < TRIES;) {
     const batches = batchesOf(left);
     if (batches.length === 0) break;
@@ -376,8 +357,12 @@ export async function trialOf(
     const hit = new Set(
       js.length === 0 ? placed.map((x) => x.change) : js.map((j) => placed[j]?.change ?? -1),
     );
-    for (const c of hit) refuse(c, r.reason);
-    left = without(left);
+    for (const c of hit) {
+      refused.add(c);
+      problems.push(problemOf(f, r.reason, c, named.find((x) => x.change === c)?.op));
+      for (const x of f.together?.(c) ?? [c]) out.add(x);
+    }
+    left = { ...left, placed: left.placed.filter((x) => !out.has(x.change) && !hit.has(x.change)) };
   }
   return { problems, refused, out, done };
 }

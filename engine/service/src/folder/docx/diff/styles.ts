@@ -3,7 +3,7 @@
 // set_paragraph on that style, named by a body paragraph of it; every paragraph of the style follows. The last line's
 // file properties become a set_properties, and its languages another (properties.ts). Any other change is refused and
 // the file put back.
-import type { TextBlock } from "@agentic-office/contracts";
+import { opIssues, type TextBlock } from "@agentic-office/contracts";
 import type {
   FolderBase,
   FolderChange,
@@ -17,7 +17,6 @@ import { inMargin } from "../render/styles.ts";
 import { BORDER_WORDS } from "../render/look-words.ts";
 import { otherLines } from "./other-lines.ts";
 import { ownLines, takenOutAt } from "./own-lines.ts";
-import { pastLimit } from "./measure.ts";
 import { problem, readOnly } from "./problems.ts";
 import { propertiesOutcome } from "./properties.ts";
 import { againstUnsized, changeOf, faceChange, langSlip } from "./style-change.ts";
@@ -257,9 +256,11 @@ function rowOutcome(
   const op = changeOf(row, now, held ?? ("" as AnchorId));
   if (op === null) return null;
   if (held === null) return problem(readOnly(waits(row.style)), at, now.text, null);
-  const past = pastLimit(op);
-  if (past !== null)
-    return problem(readOnly(`${past.said}: write ${past.takes}.`), at, now.text, row.text);
+  // Its paragraph may be one the save makes, with no anchor yet: its measures are judged alone, here, so that the
+  // lines it would go in with are written without it.
+  const past = opIssues(op, 0).find((i) => !i.path.endsWith(".anchor"));
+  if (past !== undefined)
+    return problem(readOnly(`${past.problem}; it needs ${past.expected}.`), at, now.text, row.text);
   if (first === undefined) return { c: "format", anchor: op.anchor, at, ops: [op] };
   return lookKey(first) === lookKey(now)
     ? null
