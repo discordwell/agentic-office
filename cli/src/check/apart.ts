@@ -3,10 +3,12 @@
 // and the answer says what it found and which parts it did not come to.
 import { spawn } from "node:child_process";
 import { writeSync } from "node:fs";
+import { COPIES_VAR } from "@agentic-office/host/copy-folder";
 import { LIMIT_VAR, type Limit } from "../limit.ts";
 import type { Said } from "../verbs.ts";
 import { answerOf, checked, checkedByItself } from "./check.ts";
 import { bytesOf, kindOf } from "./kinds.ts";
+import { ownCopies } from "./own-copies.ts";
 import type { Done } from "./parts.ts";
 
 /** Set in the environment of a check's own process, which writes its parts to PARTS_FD. */
@@ -29,10 +31,12 @@ interface Ran {
 /** Runs `command` with a check's `args` until `limit`, or until it came to its first `most` parts. */
 async function ranApart(args: readonly string[], env: NodeJS.ProcessEnv, limit: Limit, command: readonly string[], most: number): Promise<Ran> {
   const [program = "", ...first] = command;
+  const copies = ownCopies();
   const child = spawn(program, [...first, ...args], {
     stdio: ["ignore", "pipe", "inherit", "pipe"],
-    env: { ...env, [CHECK_VAR]: "1", [LIMIT_VAR]: String(Math.max(1, Math.ceil(limit.left() / 1000))) },
+    env: { ...env, [CHECK_VAR]: "1", [COPIES_VAR]: copies.dir, [LIMIT_VAR]: String(Math.max(1, Math.ceil(limit.left() / 1000))) },
   });
+  copies.usedBy(child.pid);
   const [text, parts] = [child.stdout, child.stdio[PARTS_FD]].map((stream) => {
     const got: Buffer[] = [];
     stream?.on("data", (b: Buffer) => got.push(b));
@@ -56,6 +60,7 @@ async function ranApart(args: readonly string[], env: NodeJS.ProcessEnv, limit: 
       resolve(code);
     });
   });
+  await copies.removed();
   for (const s of SIGNALS) process.off(s, stop);
   const answered = (exit === 0 || exit === 1 || exit === 2) && text?.() !== "";
   return { said: answered ? { exit, text: (text?.() ?? "").trimEnd() } : null, done: done() };

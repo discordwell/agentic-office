@@ -1,9 +1,9 @@
 // A deck laid out as its slides show it, with no folder beside it: the faults of ao's own saves (words past their box,
 // one piece over another, a gap where a placeholder was left empty) are found in a layout, and a file that something
 // else wrote has none. Both files are laid out in one private folder of their own, gone with the check.
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { copyFolder } from "@agentic-office/host/copy-folder";
 import { newHost } from "@agentic-office/host/session";
 import { pathsOf, type Paths } from "@agentic-office/host/state";
 import type { DrawnDeck } from "../deck/drawn.ts";
@@ -90,7 +90,7 @@ function leftIn(p: Paths, before: DeckBase, { base, drawn }: Layout, slideAt: (a
 }
 
 export async function deckLaid(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv): Promise<DeckLaid> {
-  const dir = mkdtempSync(join(tmpdir(), "ao-check-"));
+  const dir = copyFolder("ao-check-");
   const ports = aoPorts(env);
   try {
     const p = pathsOf(join(dir, "deck.pptx"));

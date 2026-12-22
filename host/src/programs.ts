@@ -4,12 +4,12 @@
 // running. ao waits for one until the look's limit, since a program with a dialog on its screen answers nothing.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { closeSync, existsSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { extname, join } from "node:path";
 import type { RenderRefusal } from "@agentic-office/contracts/render";
 import type { AoEnv, AoProgram } from "@agentic-office/runtime/ao";
 import { docxStarter, pptxStarter, xlsxStarter } from "@agentic-office/service/core";
+import { copyFolder } from "./copy-folder.ts";
 import { appFolders, endGroup } from "./soffice.ts";
 
 /** Where the programs are looked for and what runs a script; a test gives its own. */
@@ -201,7 +201,7 @@ async function officePdf(
   ms: number,
 ): ReturnType<Convert> {
   const name = copyName(input.name);
-  const dir = mkdtempSync(join(tmpdir(), "ao-look-"));
+  const dir = copyFolder("ao-look-");
   const [copy, made, back] = [join(shared, name), join(shared, `${name}.pdf`), join(dir, "pages.pdf")];
   const secs = Math.max(1, Math.floor(ms / 1000));
   try {
@@ -294,7 +294,7 @@ const pdfKit =
  * ended whole, or goes on without ao: its log is a file, since a write to a pipe nobody reads would end it.
  */
 function timed(command: string, args: readonly string[], ms: number, late: "ends" | "goes on"): Promise<Ran> {
-  const dir = mkdtempSync(join(tmpdir(), "ao-look-log-"));
+  const dir = copyFolder("ao-look-log-");
   const log = join(dir, "log");
   const fd = openSync(log, "a");
   const child = spawn(command, args, { detached: true, stdio: ["ignore", "ignore", fd] });
