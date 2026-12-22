@@ -1,5 +1,5 @@
-// A save that changes only the letter case of a slide's title does not call the slide's empty lower part, which the
-// deck had when the folder was opened, new with that save. It runs the real soffice, SOFFICE or the one on the PATH.
+// A save that changes only the letter case of a slide's title says nothing of the slide's empty lower part, which the
+// deck had when the folder was opened. It runs the real soffice, SOFFICE or the one on the PATH.
 import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -15,7 +15,7 @@ const ao = async (...args: string[]): Promise<{ exit: number; text: string }> =>
   return runAo(args, { PATH: process.env["PATH"] ?? "", SOFFICE: soffice });
 };
 
-it("keeps a slide's empty lower part from before the save out of what the save made new", async () => {
+it("says nothing of a slide's empty lower part from before the save", async () => {
   const file = written("Tench ponds.pptx", new Uint8Array());
   rmSync(file);
   await ao("new", file);
@@ -45,6 +45,6 @@ it("keeps a slide's empty lower part from before the save out of what the save m
     .split("\n")
     .find((l) => l.startsWith("- slide 2: ") && l.includes("is empty"));
   const retitled = saved.text.includes('"Tench ospery vintrel 2"');
-  expect({ retitled, note: note !== undefined }).toEqual({ retitled: true, note: true });
-  expect(note).not.toContain("(new with this save)");
+  const drawn = saved.text.includes("The slides this save changed, as a viewer draws them");
+  expect({ retitled, drawn, note }).toEqual({ retitled: true, drawn: true, note: undefined });
 });
