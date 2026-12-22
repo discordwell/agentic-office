@@ -20,7 +20,8 @@ export const smallDeck = (
   slides: readonly GSlide[],
   media: GDeck["media"] = [],
   charts: GDeck["charts"] = [],
-): Uint8Array => writePptx({ title, theme: THEME, sectionTitleSize: 40, charts, media, slides });
+  sections: NonNullable<GDeck["sections"]> = [],
+): Uint8Array => writePptx({ title, theme: THEME, sectionTitleSize: 40, charts, media, slides, sections });
 
 /** The slide's title, its run with `look`. */
 export const titleOf = (text: string, look: Omit<GRun, "text"> = {}): GPiece => ({
