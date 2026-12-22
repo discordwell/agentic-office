@@ -38,7 +38,7 @@ const FOUR = [16, 14, 14, 14];
 
 it("names the new sheets whose columns or heading further pages lose, in one line with the set-up that mends them", async () => {
   expect(await findings(byScript(punts("Outings", 12, SEVEN), punts("Towpath", 200, FOUR)))).toEqual([
-    '- sheets "Outings" and "Towpath": the pages split what belongs together, "Outings" with column G on a page of its own; only the first page down of "Towpath" shows its heading. Set "Outings" to print on one page, and repeat row 1 of "Towpath" at the top of each page (openpyxl: sheet_properties.pageSetUpPr.fitToPage = True for "Outings", print_title_rows = "1:1" for "Towpath").',
+    '- sheets "Outings" and "Towpath": "Outings" prints several pages across, with columns on pages of their own; only the first page down of "Towpath" shows its heading. Set "Outings" to one page; "Towpath" to repeat row 1 on each page (openpyxl: sheet_properties.pageSetUpPr.fitToPage = True, print_title_rows = "1:1").',
   ]);
 });
 
@@ -49,11 +49,11 @@ const SHEET = "xl/worksheets/sheet1.xml";
 it("says a sheet too wide for that in landscape, and nothing once it is set so", async () => {
   const wide = (): string => byScript(punts("Outings", 60, [...SEVEN, 14, 14]));
   expect(await findings(wide())).toEqual([
-    expect.stringContaining('Set it to print one page wide and as many pages down as it takes, in landscape, and repeat row 1 at the top of each page (openpyxl: sheet_properties.pageSetUpPr.fitToPage = True, page_setup.fitToHeight = 0, page_setup.orientation = "landscape", print_title_rows = "1:1")'),
+    expect.stringContaining('Set it to one page wide, landscape, row 1 repeated on each page (openpyxl: sheet_properties.pageSetUpPr.fitToPage = True, page_setup.fitToHeight = 0, page_setup.orientation = "landscape", print_title_rows = "1:1")'),
   ]);
   const set = edited(edited(wide(), SHEET, ...FIT), SHEET, FOOT, `${FOOT}<pageSetup orientation="landscape" fitToHeight="0"/>`);
   const said = await findings(set);
-  expect(said).toEqual([expect.stringMatching(/only the first of its pages down shows its heading, row 1\. Repeat row 1 at the top of each page \(openpyxl: print_title_rows = "1:1"\)\.$/u)]);
+  expect(said).toEqual([expect.stringMatching(/only the first of its pages down shows its heading, row 1\. Set it to repeat row 1 on each page \(openpyxl: print_title_rows = "1:1"\)\.$/u)]);
 });
 
 /** Sheet "Outings" with a chart over the cells `to` from A20 on; its frame held by that corner and a size where one is given, in EMU. */
@@ -67,7 +67,7 @@ function charted(to: readonly [number, number], size?: string): string {
 }
 
 it("names a chart that a page's end cuts, held by its corners or by one and a size, and none that a page holds", async () => {
-  const cut = '- sheet "Outings": it prints 2 pages across, with its chart cut by a page\'s end. Set it to print on one page (openpyxl: sheet_properties.pageSetUpPr.fitToPage = True).';
+  const cut = '- sheet "Outings": it prints 2 pages across, with its chart cut by a page\'s end. Set it to one page (openpyxl: sheet_properties.pageSetUpPr.fitToPage = True).';
   expect(await findings(charted([9, 35]))).toEqual([cut]);
   expect(await findings(charted([9, 35], '<xdr:ext cx="6900000" cy="2880000"/>'))).toEqual([cut]);
   expect(await findings(charted([4, 35]))).toEqual([]);
@@ -107,7 +107,7 @@ it("says to move a chart under a table it stands beside, or to narrow the widest
   s.chart = { title: "Rowlocks", from: [7, 1], to: [15, 14], series: [{ name: "Outings!$B$1", cat: "Outings!$A$2:$A$13", val: "Outings!$B$2:$B$13" }], cache: [{ cat: ["Punt 1"], val: [7] }] };
   expect(await findings(byScript(s, punts("Towpath", 12, [12, 48, 26, 22, 16, 70])))).toEqual([
     expect.stringMatching(
-      /^- sheets "Outings" and "Towpath": the pages split what belongs together, .*\. Move the chart of "Outings" under the cells, to A15, and make columns B and F \d+ wide in "Towpath" and wrap their texts, in rows as high as they then take, and set "Outings" to print on one page, and "Towpath" to print one page wide and as many pages down as it takes, in landscape \(openpyxl: .*\)\.$/u,
+      /^- sheets "Outings" and "Towpath": each prints several pages across, with columns on pages of their own; a page's end cuts the chart of "Outings"\. Move the chart of "Outings" under the cells, to A15\. Make columns B and F \d+ wide in "Towpath" with the text wrapped and no height set on its rows\. Set "Outings" to one page; "Towpath" to one page wide, landscape \(openpyxl: sheet_properties\.pageSetUpPr\.fitToPage = True, for one page wide page_setup\.fitToHeight = 0, for landscape page_setup\.orientation = "landscape"\)\.$/u,
     ),
   ]);
 });
@@ -117,5 +117,15 @@ it("names a sheet that printed on two pages across and now takes three, with its
   const [line, ...more] = await findings(bookFile("Punts.xlsx", [punts("Outings", 160, [...old, 18, 14, 62])]), bookFile("Punts.xlsx", [punts("Outings", 160, old)]));
   expect(more).toEqual([]);
   expect(line).toContain('sheet "Outings": it prints 3 pages across and not 2, with its last columns on pages of their own; only the first of its pages down shows its heading, row 1. Make columns C and I ');
-  expect(line).toContain('set it to print one page wide and as many pages down as it takes, in landscape, and repeat row 1 at the top of each page (openpyxl: sheet_properties.pageSetUpPr.fitToPage = True, page_setup.fitToHeight = 0, page_setup.orientation = "landscape", print_title_rows = "1:1").');
+  expect(line).toContain('Set it to one page wide, landscape, row 1 repeated on each page (openpyxl: sheet_properties.pageSetUpPr.fitToPage = True, page_setup.fitToHeight = 0, page_setup.orientation = "landscape", print_title_rows = "1:1").');
+});
+
+it("leaves alone a sheet that printed as many pages across before for a long text, though its values now take them", async () => {
+  const old = [16, 14, 40, 16, 12, 10];
+  const book = (widths: readonly number[]): string => {
+    const s = punts("Outings", 20, widths);
+    s.put(24, 1, { v: `${"The punts are let from the first of May until the leaves are down, ".repeat(4)}and no longer.` });
+    return bookFile("Punts.xlsx", [s]);
+  };
+  expect(await findings(book([...old, 18, 14, 62]), book(old))).toEqual([]);
 });
