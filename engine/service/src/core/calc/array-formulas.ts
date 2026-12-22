@@ -42,6 +42,18 @@ const numbers: Rule = (call, r) => {
   return `${call.name}(${args.join(",")})`;
 };
 
+/** PRODUCT of a list, which the engine does not work out: its numbers alone, 0 for none, an error for one in it. */
+export function productOf(text: string, r: Rewriting): string {
+  const [all, so, one] = [r.name(), r.name(), r.name()];
+  const next = `IF(ISNUMBER(${one}),IF(${so}="",${one},${so}*${one}),IF(ISERROR(${one}),${one},${so}))`;
+  return `_xlfn.LET(${all},_xlfn.REDUCE("",${text},_xlfn.LAMBDA(${so},${one},${next})),IF(${all}="",0,${all}))`;
+}
+
+const product: Rule = (call, r) => {
+  const [of, ...more] = call.args;
+  return of == null || more.length > 0 || !r.listed(of) ? null : productOf(r.text(of), r);
+};
+
 /** Functions that count the TRUE and FALSE of a list as 1 and 0, which the engine passes over. */
 const COUNTS = ["STDEVA", "STDEVPA", "VARA", "VARPA", "MINA", "MAXA"];
 
@@ -52,7 +64,7 @@ const counted: Rule = (call, r) =>
 
 /** The rules of these, which hold in an array formula alone. */
 export const arrayRules: ReadonlyMap<string, Rule> = new Map(
-  [["IF", chosen] as const, ...PASSES.map((fn) => [fn, numbers] as const), ...COUNTS.map((fn) => [fn, counted] as const)].map(
+  [["IF", chosen] as const, ["PRODUCT", product] as const, ...PASSES.map((fn) => [fn, numbers] as const), ...COUNTS.map((fn) => [fn, counted] as const)].map(
     ([fn, rule]): readonly [string, Rule] => [fn, (call, r) => (r.array ? rule(call, r) : null)],
   ),
 );

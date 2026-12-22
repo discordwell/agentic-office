@@ -21,7 +21,8 @@ export type Takes = "whole" | "lists" | "one" | "spill";
 /** What a call's argument takes, in a call at a place that takes `outside`. */
 export function takes(call: CallNode, arg: FormulaNode, outside: Takes): Takes {
   const fn = functionName(call.name);
-  if (outside === "whole" || WHOLE.has(fn) || (fn === "INDEX" && call.args[0] === arg)) return "whole";
+  const list = fn === "INDEX" ? call.args[0] === arg : fn === "AGGREGATE" && call.args.indexOf(arg) === 2;
+  if (outside === "whole" || WHOLE.has(fn) || list) return "whole";
   const entry = FUNCTION_CATALOG.functions.get(fn);
   if (entry === undefined || GIVES.has(fn)) return outside;
   const i = call.args.indexOf(arg);
@@ -53,6 +54,9 @@ const NO_RANGE: ReadonlySet<string> = new Set(
 /** Excel has IF take a range's cells one by one in an array formula alone (exceljet.net/formulas/sumproduct-with-if). */
 const IF_BY_CELL =
   'IF over the cells of a range inside SUMPRODUCT, which Excel works out one by one only in an array formula: multiply by the condition in its place, as =SUMPRODUCT((A2:A9="x")*B2:B9)';
+/** IFERROR and IFNA alike, whose first argument is of the value class (core/sheet-ops/taken-as-one.ts). */
+const errorByCell = (fn: string): string =>
+  `${fn} over the cells of a range inside SUMPRODUCT, which Excel works out one by one only in an array formula: write SUM in its place, as =SUM(${fn}(B2:B9,0)), which a save enters as one`;
 const ROWS = "work the rows out in a column of their own";
 
 type Shape = readonly [number, number];
@@ -91,19 +95,36 @@ interface Placed {
   source(n: FormulaNode): Source | null;
 }
 
+/** Whether an INDIRECT is given a text put together that names lines or a range: it holds a colon. */
+export function namesLines(n: FormulaNode | null | undefined, t: Tokens): boolean {
+  const call = n == null ? null : inner(n);
+  const of = call?.kind === "call" && functionName(call.name) === "INDIRECT" ? call.args[0] : null;
+  return of != null && t.list.slice(of.from, of.to).some((k) => k.kind === "string" && t.text.slice(k.start, k.end).includes(":"));
+}
+
 const isZero = (n: FormulaNode | null | undefined, r: Placed): boolean => {
   const v = n == null ? null : literalValue(n, r.t);
   return n === null || (v?.kind === "number" && v.n === 0);
 };
 
+/** One value where one is looked for in a line of cells or values and given from one as long; else ao does not tell. */
+function lookedUp(fn: string, call: CallNode, r: Placed): Several {
+  const [key, list, from] = call.args.map((a) => (a === null ? null : severalOf(a, r, true)));
+  if (key !== null) return "unknown";
+  const line = list != null && list !== "unknown" && (list[0] === 1 || list[1] === 1);
+  return fn === "XMATCH" || (line && same(list, from ?? null)) ? null : "unknown";
+}
+
 function severalOfCall(call: CallNode, r: Placed, cells: boolean): Several {
   const fn = functionName(call.name);
   if (fn === "ROW" || fn === "COLUMN") {
     const of = call.args[0] == null ? null : severalOf(call.args[0], r, cells);
+    if (of === null && namesLines(call.args[0], r.t)) return "unknown";
     if (of === null || of === "unknown") return of;
     return fn === "ROW" ? [of[0], 1] : [1, of[1]];
   }
   if (fn === "INDEX") return isZero(call.args[1], r) || isZero(call.args[2], r) ? "unknown" : null;
+  if (cells && (fn === "XLOOKUP" || fn === "XMATCH")) return lookedUp(fn, call, r);
   if (FUNCTION_CATALOG.functions.get(fn)?.result === "array") return cells ? "unknown" : null;
   if (fn === "IF" && r.array === true) return joint(call.args.map((a) => (a === null ? null : severalOf(a, r, cells))));
   return joint(valueArgs(call).map((a) => severalOf(a, r, cells)));
@@ -142,8 +163,8 @@ const CHOSEN =
 function takenOneByOne(call: CallNode, r: Rewriting, cells: boolean): readonly FormulaNode[] {
   const fn = functionName(call.name);
   const several = (a: FormulaNode | null | undefined): a is FormulaNode => a != null && severalOf(a, r, cells) !== null;
-  if (fn === "IF" && !r.array && several(call.args[0]) && severalOf(call.args[0], r, false) === null)
-    r.refuse(IF_BY_CELL);
+  if (/^IF(?:ERROR|NA)?$/u.test(fn) && !r.array && several(call.args[0]) && severalOf(call.args[0], r, false) === null)
+    r.refuse(fn === "IF" ? IF_BY_CELL : errorByCell(fn));
   if (OWN.has(fn)) return [];
   if (UNSHOWN.has(fn)) {
     if (cells && several(call.args[0])) r.refuse(`${fn} of several values at once: ${ROWS}`);

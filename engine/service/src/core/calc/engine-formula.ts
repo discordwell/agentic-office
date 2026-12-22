@@ -3,10 +3,12 @@
 import type { CellAt, RangeAt } from "@agentic-office/types";
 import { callsOf, expressionOf, tokenizeFormula, type FormulaNode, type Tokens } from "../formula/index.ts";
 import type { WorkbookModel } from "../sml/index.ts";
+import { aggregateRule } from "./aggregate-engine.ts";
 import { rangeFromIf } from "./array-args.ts";
 import { arrayRules, overCells } from "./array-formulas.ts";
 import { keyOf } from "./cells.ts";
 import { withoutChosenTables } from "./chosen-table.ts";
+import { numberRules, withoutNamedRows } from "./named-rows.ts";
 import { criteriaRules } from "./criteria-engine.ts";
 import { dateRules } from "./date-engine.ts";
 import { DEEP, deepFormula, wideOf } from "./features.ts";
@@ -73,6 +75,8 @@ export class EngineFormulas {
       ...listRules,
       ...finiteRules,
       ["SUBTOTAL", subtotalRule(model, hidden)],
+      ["AGGREGATE", aggregateRule(model, hidden)],
+      ...numberRules,
       ...hiddenRules,
       ...arrayRules,
     ]);
@@ -89,7 +93,7 @@ export class EngineFormulas {
    */
   formula(given: string, at: CellAt, crumb = false): string {
     if (deepFormula(given)) return this.#deep(at);
-    const stored = withoutChosenTables(given, this.#places, at);
+    const stored = withoutNamedRows(withoutChosenTables(given, this.#places, at));
     const read = crumb || this.#mayHold.test(stored) ? parsed(stored) : null;
     if (read === null) return engineText(this.columns.formula(stored));
     const r = this.#rewriting(read, at, false);
@@ -103,7 +107,7 @@ export class EngineFormulas {
    */
   array(given: string, at: CellAt, over: RangeAt | null): string {
     if (deepFormula(given)) return this.#deep(at);
-    const stored = withoutChosenTables(given, this.#places, at);
+    const stored = withoutNamedRows(withoutChosenTables(given, this.#places, at));
     const read = parsed(stored);
     if (read === null) {
       this.refused.set(keyOf(at), "it is an array formula whose text could not be read");

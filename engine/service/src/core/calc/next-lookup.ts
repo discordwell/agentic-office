@@ -5,6 +5,8 @@
 // 0, for which it finds an empty cell too, and for an empty value, of which no source says which cells Excel finds;
 // XLOOKUP finds nothing in a list in braces, where XMATCH does.
 import type { CellValue } from "@agentic-office/contracts";
+import type { FormulaNode } from "../formula/index.ts";
+import { severalOf } from "./lift-engine.ts";
 import type { Rewriting, Rule } from "./rewriting.ts";
 import { heightOf, isLine, lengthOf, numberOf, widthOf, type CallNode, type Source } from "./sources.ts";
 
@@ -66,9 +68,23 @@ export const xmatch: Rule = (call, r) => {
   return search === null ? null : `_xlfn.LET(${k},${search.key},${search.position(k)})`;
 };
 
+/** The value itself looked for in a list the formula works out, (A2:A9="x")*(B2:B9="y"), and the one beside it. */
+function inWorkedOut(call: CallNode, r: Rewriting, table: FormulaNode, result: FormulaNode): string | null {
+  const [key, , , none] = call.args;
+  const [way, first] = [given(call, 4, 0, r), given(call, 5, 1, r)];
+  if (key == null || r.many(key) || severalOf(call, r, true) !== null || way !== 0 || (first !== 1 && first !== -1))
+    return r.refuse("XLOOKUP over a list the formula works out: write INDEX and MATCH in its place");
+  const p = r.name();
+  const missing = none == null ? p : r.text(none);
+  const from = r.source(result) === null ? r.text(result) : r.list(r.source(result) as Source);
+  return `_xlfn.LET(${p},_xlfn.XMATCH(${r.text(key)},${r.text(table)},0,${first}),IF(ISNA(${p}),${missing},INDEX(${from},${p})))`;
+}
+
 /** The value beside the one found; the call as it stands where it gives more than one cell. */
 export const xlookup: Rule = (call, r) => {
   const [, table, result, none] = call.args;
+  if (table != null && result != null && r.source(table) === null && severalOf(table, r, true) !== null)
+    return inWorkedOut(call, r, table, result);
   const [list, gives] = [table, result].map((n) => (n == null ? null : r.source(n)));
   if (list == null || gives == null || !asLong(gives, list)) return null;
   const search = searchOf(call, r, 4);

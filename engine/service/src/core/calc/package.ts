@@ -56,6 +56,8 @@ export interface PackageEdits {
       readonly row: number;
       readonly col: number;
       readonly formula: string;
+      /** Whether it is worked out as an array formula's part is, over every cell of its ranges. */
+      readonly array?: boolean;
     }[];
   }[];
   /** The cells whose last operation leaves a crumb (last-sum.ts), by cell key. */
@@ -98,8 +100,12 @@ function probeXml(
   const rows = new Map<number, string[]>();
   for (const c of [...cells].sort((a, b) => a.row - b.row || a.col - b.col)) {
     const ref = `${columnLetters(c.col)}${c.row}`;
-    const text = formulas.formula(c.formula, { sheet, row: c.row, col: c.col });
-    const f = `<c r="${ref}"><f>${escapeText(engineTime(text))}</f></c>`;
+    const at = { sheet, row: c.row, col: c.col };
+    const [text, cm, kind] =
+      c.array === true
+        ? [formulas.array(c.formula, at, null), ' cm="1"', ` t="array" ref="${ref}"`]
+        : [formulas.formula(c.formula, at), "", ""];
+    const f = `<c r="${ref}"${cm}><f${kind}>${escapeText(engineTime(text))}</f></c>`;
     rows.set(c.row, [...(rows.get(c.row) ?? []), f]);
   }
   const xml = [...rows].map(([r, cs]) => `<row r="${r}">${cs.join("")}</row>`).join("");

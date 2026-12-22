@@ -274,11 +274,14 @@ const spanOf = (t: Tokens, n: FormulaNode): readonly [number, number] => [
   t.list[n.to - 1]?.end ?? 0,
 ];
 
+/** Whether an array formula's answer is laid over more cells than its own. */
+const severalCells = (spill: RangeAt | null): boolean =>
+  spill !== null && (spill.top !== spill.bottom || spill.left !== spill.right);
+
 /** Whether the expression works out the same at its cell's address on another sheet, its references named. */
 export function probeable(b: BookReading, c: CellModel, t: Tokens, n: FormulaNode): boolean {
   const f = c.formula;
-  if (!b.probing || f === null || f.storage === "array" || f.storage === "dynamic_array")
-    return false;
+  if (!b.probing || f === null || severalCells(f.spill)) return false;
   if (f.functions.includes("LET") || f.functions.includes("LAMBDA")) return false;
   const cuts = formulaFacts(c, b.book)?.cuts ?? [];
   for (let i = n.from; i < n.to; i++) {
@@ -326,9 +329,10 @@ interface Pass {
   readonly needs: { id: string; cell: CellModel; t: Tokens; node: FormulaNode; several: boolean }[];
 }
 
-const isArray = (c: CellModel): boolean => c.formula !== null && c.formula.spill !== null;
+export const isArray = (c: CellModel): boolean => c.formula !== null && c.formula.spill !== null;
+/** Whether an expression gives several values there: every place of an array formula takes all of them. */
 const gives = (x: Pass, c: CellModel, t: Tokens, n: FormulaNode, here: Takes): boolean =>
-  severalAt(n, here, { t, array: isArray(c), source: (e) => x.b.places.source(e, t, c.at) });
+  severalAt(n, isArray(c) ? "whole" : here, { t, array: isArray(c), source: (e) => x.b.places.source(e, t, c.at) });
 
 function found(x: Pass, c: CellModel, t: Tokens, s: Site, id: string): Found {
   const o = s.operand;

@@ -180,13 +180,16 @@ function noTable(f: FormulaInfo, model: WorkbookModel): string | null {
   return null;
 }
 
+/** Functions the engine lacks and is handed in the terms of others (aggregate-engine.ts). */
+const HANDED: ReadonlySet<string> = new Set(["AGGREGATE"]);
+
 function lacksOf(f: FormulaInfo, model: WorkbookModel): string | null {
   if (f.storage === "data_table") return "IronCalc computes no data table";
   if (f.stored === "") return "the formula's text could not be read";
   if (deepFormula(f.stored)) return DEEP;
   for (const name of f.functions) {
     const entry = FUNCTION_CATALOG.functions.get(name);
-    if (entry === undefined || !entry.engine) return `IronCalc lacks ${name}`;
+    if (entry === undefined || (!entry.engine && !HANDED.has(name))) return `IronCalc lacks ${name}`;
   }
   if (model.date1904 && f.functions.some((n) => DATE_SYSTEM.has(n)))
     return "IronCalc computes dates only in the 1900 date system, and this workbook uses 1904";

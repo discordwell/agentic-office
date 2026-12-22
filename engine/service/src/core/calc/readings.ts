@@ -21,6 +21,7 @@ import { decideLookups } from "./lookup-order.ts";
 import { NO_EDITS, writeCalcPackage, type PackageEdits } from "./package.ts";
 import {
   decidePass,
+  isArray,
   probeFormula,
   reachOf,
   type BookReading,
@@ -89,7 +90,7 @@ function packageOf(
   const probes: {
     name: string;
     key: SheetKey;
-    cells: { row: number; col: number; formula: string }[];
+    cells: { row: number; col: number; formula: string; array: boolean }[];
   }[] = [];
   const nth = new Map<string, number>();
   const where = new Map<string, string>();
@@ -101,7 +102,8 @@ function packageOf(
     let name = `ao probe ${k + 1}`;
     while (taken.has(name.toLowerCase())) name = `${name}'`;
     const sheet = (probes[k] ??= { name, key: (top + k + 1) as SheetKey, cells: [] });
-    sheet.cells.push({ row: p.cell.at.row, col: p.cell.at.col, formula: p.formula });
+    const { row, col } = p.cell.at;
+    sheet.cells.push({ row, col, formula: p.formula, array: isArray(p.cell) });
     where.set(p.id, keyOf({ ...p.cell.at, sheet: sheet.key }));
   }
   const probeSheets = new Set(probes.map((p) => String(p.key)));
