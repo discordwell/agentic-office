@@ -49,20 +49,32 @@ async function saved(file: string, from: string | RegExp, to: string): Promise<s
   writeFileSync(path, now);
   const out = await runAo(["save", file], {});
   expect(out.text).toContain("Saved ");
-  return out.text.split("\n").filter((l) => /finds? nothing|still stands? in/u.test(l));
+  return out.text.split("\n").filter((l) => /finds? nothing|still stands? in|looks? for|offers/u.test(l));
 }
 
 describe("a word that formulas compare cells with", () => {
   it("is named where the save calls it by another in every row, with what the formulas show now", async () => {
     expect(await saved(yard(), "| Timber |", "| Wood |")).toEqual([
-      'Stock!D2 and 3 more formulas: their formulas look for "Timber" in Stock!B1:B5, which says "Wood" since this work, so they find nothing and show Shed. Write "Wood" in the formulas, unless it means something else.',
+      'Stock!D2 and 3 more formulas: they look for "Timber" in Stock!B1:B5, which says "Wood" since this work, so they find nothing and show Shed. Write "Wood" in the formulas, unless it means something else.',
       'Sum!B1: its formula looks for "Timber" in Stock!B2:B5, which says "Wood" since this work, so it finds nothing and shows 0. Write "Wood" in the formula, unless it means something else.',
     ]);
   });
 
+  it("is named until each formula has the new word", async () => {
+    const file = yard();
+    await saved(file, "| Timber |", "| Wood |");
+    const sum = join(`${file}.ao`, "sheets", "Sum.md");
+    writeFileSync(sum, readFileSync(sum, "utf8").replace('"Timber"', '"Wood"'));
+    expect((await runAo(["save", file], {})).text).toContain("Saved ");
+    const closed = await runAo(["close", file], {});
+    expect(closed.exit).toBe(1);
+    expect(closed.text).toContain('- Stock!D2 and 3 more formulas: they look for "Timber" in Stock!B1:B5');
+    expect(closed.text).not.toContain("Sum!B1");
+  });
+
   it("is named where a drop-down offers the old word and not the new, and is not where it offers both", async () => {
     const lines = await saved(yard({ offers: "Timber,Rope,Paint" }), "| Timber |", "| Wood |");
-    expect(lines.map((l) => l.replace(/:.*$/u, ""))).toEqual(["Stock!D2 and 3 more formulas", "Sum!B1"]);
+    expect(lines.map((l) => l.replace(/: .*$/u, ""))).toEqual(["Stock!D2 and 3 more formulas", "Sum!B1", "The drop-down on Stock!B2:B9"]);
     expect(await saved(yard({ offers: "Timber,Rope,Paint,Wood" }), "| Timber |", "| Wood |")).toEqual([]);
   });
 
@@ -93,5 +105,43 @@ describe("a word that formulas compare cells with", () => {
 
   it("is not named where the save asks the formulas for another word", async () => {
     expect(await saved(yard(), /"Timber"/gu, '"Heavy"')).toEqual([]);
+  });
+});
+
+describe("a word a rule of the sheet holds", () => {
+  /** The yard with two colour rules on its kinds, and a drop-down that offers them. */
+  const ruled = (offers: string): string => {
+    const s = new XSheet("Stock");
+    s.line(1, 1, [{ v: "Piece" }, { v: "Kind" }]);
+    PIECES.forEach(([piece, kind], k) => s.line(k + 2, 1, [{ v: piece }, { v: kind }]));
+    s.validations.push({ sqref: "B2:B9", type: "list", formula1: `"${offers}"` });
+    s.conditional.push({ sqref: "A2:A9", formula: '$B2="Timber"', dxf: "good" });
+    s.conditional.push({ sqref: "B2:B9", formula: 'OR(B2="Timber",B2="Cork")', dxf: "alert" });
+    s.conditional.push({ sqref: "B2:B9", formula: 'B2="Paint"', dxf: "alert" });
+    return bookFile("Yard.xlsx", [s]);
+  };
+
+  it("is named by the rule's cells where the save calls the thing by another, and gone once it is written there", async () => {
+    const file = ruled("Timber,Rope,Paint");
+    expect(await saved(file, "| Timber", "| Wood")).toEqual([
+      'The colour rules on Stock!A2:A9 and Stock!B2:B9: they look for "Timber" in Stock!B1:B5, which says "Wood" since this work. Write "Wood" on their lines in format.md, unless it means something else.',
+      'The drop-down on Stock!B2:B9: it offers "Timber", which Stock!B1:B5 calls "Wood" since this work. Write "Wood" for it on its line in format.md, unless it means something else.',
+    ]);
+    const path = join(`${file}.ao`, "format.md");
+    const write = async (change: (text: string) => string): Promise<string> => {
+      writeFileSync(path, change(readFileSync(path, "utf8")));
+      expect((await runAo(["save", file], {})).text).toContain("Saved ");
+      return (await runAo(["close", file], {})).text;
+    };
+    const one = await write((t) => t.replace('$B2="Timber"', '$B2="Wood"').replace("one of: Timber", "one of: Wood"));
+    expect(one).toContain("Not closed yet");
+    expect(one).toContain('- The colour rule on Stock!B2:B9: it looks for "Timber" in Stock!B1:B5');
+    expect(one).not.toContain("drop-down");
+    expect(await write((t) => t.replaceAll("Timber", "Wood"))).toMatch(/^Closed: /u);
+  });
+
+  it("is not named where the drop-down offers both, nor where one row goes to another kind", async () => {
+    expect(await saved(ruled("Timber,Rope,Paint,Wood"), "| Timber", "| Wood")).toEqual([]);
+    expect(await saved(ruled("Timber,Rope,Paint"), "Oak plank | Timber", "Oak plank | Paint")).toEqual([]);
   });
 });

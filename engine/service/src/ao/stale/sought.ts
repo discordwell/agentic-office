@@ -9,16 +9,18 @@ import { expressionOf, functionName, tokenizeFormula, type FormulaNode, type Tok
 import { valueOf } from "../../core/regions/index.ts";
 import type { CellModel, WorkbookModel } from "../../core/sml/index.ts";
 
-export interface Sought {
-  /** The formula's cell. */
-  readonly cell: CellModel;
-  /** What it looks for, and the cell that holds it, null for one typed into the formula. */
+export interface Asks {
+  /** What a formula looks for, and the cell that holds it, null for one typed into the formula. */
   readonly value: Extract<CellValue, { readonly kind: "text" | "number" }>;
   readonly key: CellModel | null;
   /** The line of cells, to the sheet's last filled one. */
   readonly line: RangeAt;
   /** A lookup, to which the number 1042 and the text "1042" are two values; a criterion takes both. */
   readonly strict: boolean;
+}
+export interface Sought extends Asks {
+  /** The formula's cell. */
+  readonly cell: CellModel;
 }
 
 const READS = /(?:MATCH|LOOKUP|(?:COUNT|SUM|AVERAGE|MAX|MIN)IFS?)\(|(?:=|<>)\s*"|"\s*(?:=|<>)/iu;
@@ -94,6 +96,31 @@ function lineOf({ line, edge }: Asked, t: Tokens, at: CellAt, places: Places): R
 export const holds = (r: RangeAt, c: CellAt): boolean =>
   r.sheet === c.sheet && c.row >= r.top && c.row <= r.bottom && c.col >= r.left && c.col <= r.right;
 
+/** What a formula at `at` looks for. */
+export function asksOf(formula: string, at: CellAt, places: Places): Asks[] {
+  const tokens = tokenizeFormula(formula);
+  const root = tokens.ok ? expressionOf(tokens.tokens) : null;
+  if (!tokens.ok || root === null) return [];
+  const t = tokens.tokens;
+  const out: Asks[] = [];
+  const walk = (n: FormulaNode): void => {
+    for (const asked of n.kind === "call" ? askedBy(n, t) : comparedBy(n, t)) {
+      const typed = literalValue(asked.key, t);
+      const from = typed === null ? places.range(inner(asked.key), t, at) : null;
+      const one = from !== null && from.top === from.bottom && from.left === from.right;
+      const key = one ? places.cell(from) : null;
+      const value = typed ?? (key === null ? null : valueOf(key));
+      const line = lineOf(asked, t, at, places);
+      if (value === null || line === null || (key !== null && holds(line, key.at))) continue;
+      if (value.kind === "number" || (value.kind === "text" && !PATTERN.test(value.s)))
+        out.push({ value, key, line, strict: asked.strict });
+    }
+    childrenOf(n).forEach(walk);
+  };
+  walk(root);
+  return out;
+}
+
 /** What each formula of the workbook looks for. */
 export function soughtIn(model: WorkbookModel): Sought[] {
   const places = new Places(model);
@@ -103,25 +130,7 @@ export function soughtIn(model: WorkbookModel): Sought[] {
     const stored = cell.formula?.stored ?? "";
     if (!READS.test(stored)) continue;
     if (++read > FORMULAS) break;
-    const tokens = tokenizeFormula(stored);
-    const root = tokens.ok ? expressionOf(tokens.tokens) : null;
-    if (!tokens.ok || root === null) continue;
-    const t = tokens.tokens;
-    const walk = (n: FormulaNode): void => {
-      for (const asked of n.kind === "call" ? askedBy(n, t) : comparedBy(n, t)) {
-        const typed = literalValue(asked.key, t);
-        const from = typed === null ? places.range(inner(asked.key), t, cell.at) : null;
-        const one = from !== null && from.top === from.bottom && from.left === from.right;
-        const key = one ? places.cell(from) : null;
-        const value = typed ?? (key === null ? null : valueOf(key));
-        const line = lineOf(asked, t, cell.at, places);
-        if (value === null || line === null || (key !== null && holds(line, key.at))) continue;
-        if (value.kind === "number" || (value.kind === "text" && !PATTERN.test(value.s)))
-          out.push({ cell, value, key, line, strict: asked.strict });
-      }
-      childrenOf(n).forEach(walk);
-    };
-    walk(root);
+    for (const asks of asksOf(stored, cell.at, places)) out.push({ cell, ...asks });
   }
   return out;
 }

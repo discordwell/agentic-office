@@ -4,7 +4,7 @@ import type { CellAt, RangeAt } from "@agentic-office/types";
 import { formatA1 } from "@agentic-office/types";
 import { takes, validationAt, valueOf } from "../../core/regions/index.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
-import { soughtIn, type Sought } from "./sought.ts";
+import { soughtIn, type Asks, type Sought } from "./sought.ts";
 
 export type Value = Sought["value"];
 
@@ -16,6 +16,8 @@ export const wordOf = (v: Value): string => (v.kind === "number" ? String(v.n) :
 const keyOf = (v: Value, strict: boolean): string => `${strict ? v.kind : ""} ${wordOf(v).toLowerCase()}`;
 export const plain = (s: string): string => s.replace(/[\s\u00a0]+/gu, " ").trim();
 export const lineKey = (r: RangeAt): string => [r.sheet, r.top, r.left, r.bottom, r.right].join(" ");
+/** The column or the row a line is part of. */
+export const laneOf = (r: RangeAt): string => (r.left === r.right ? `${r.sheet} column ${r.left}` : `${r.sheet} row ${r.top}`);
 
 /** The cells of each line of a workbook, by what they hold. */
 export class Lines {
@@ -48,8 +50,8 @@ export class Lines {
     return (this.#sought ??= soughtIn(this.model));
   }
   /** Whether what a formula looks for is there; so it is of a line that was not read. */
-  finds(s: Sought): boolean {
-    return (this.having(s.line, s.value, s.strict) ?? [s.cell]).length > 0;
+  finds(s: Asks): boolean {
+    return this.having(s.line, s.value, s.strict)?.length !== 0;
   }
 
   sheet(line: Pick<RangeAt, "sheet">): SheetModel | undefined {
@@ -107,7 +109,7 @@ function besides(lines: Lines, line: RangeAt, { row, col }: CellAt): string[] {
 }
 
 /** What the cells of the line that held the value hold since: the cell with the same beside it, or at the same place. */
-export function renamedIn(was: Lines, now: Lines, from: Sought, to: Sought): Renamed | null {
+export function renamedIn(was: Lines, now: Lines, from: Asks, to: Asks): Renamed | null {
   const held = was.having(from.line, from.value, from.strict) ?? [];
   const cells = now.cells(to.line);
   const by = Map.groupBy(cells, (c) => besides(now, to.line, c.at).join("\n"));
@@ -135,7 +137,7 @@ const OF_STATES = /(?<!\p{L})(?:status|state|stage|phase|progress|done|paid|prio
  * Whether the cells that held the value go from one state to the next where they hold `word` now: by a header above
  * them, by the words, or by a drop-down that offered both.
  */
-export function ofStates(was: Lines, from: Sought, word: string): boolean {
+export function ofStates(was: Lines, from: Asks, word: string): boolean {
   const { sheet: key, left, top } = from.line;
   const sheet = was.sheet(from.line);
   const [first] = was.having(from.line, from.value, from.strict) ?? [];

@@ -6,10 +6,10 @@
 // A count of the cells that say "Open" comes to 0 when the last is done, so of a criterion only a word that every cell
 // of it left for one that was not in the list, and that no other formula looks for, is another name; a column of states
 // is never one. A lookup that found its word and does not is named wherever the word went.
-import type { RangeAt } from "@agentic-office/types";
 import { shownText, valueOf } from "../../core/regions/index.ts";
 import type { CellModel, WorkbookModel } from "../../core/sml/index.ts";
-import { lineKey, Lines, ofStates, plain, renamedIn, wordOf } from "./held.ts";
+import { laneOf, lineKey, Lines, ofStates, plain, renamedIn, wordOf } from "./held.ts";
+import { rulesUntrue } from "./rules.ts";
 import type { Untrue } from "./say.ts";
 import type { Sought } from "./sought.ts";
 
@@ -57,14 +57,12 @@ function lostBy(was: Lines, now: Lines, from: Sought, s: Sought, known: Readonly
   return s.strict || (renamed.all && another) ? { word: renamed.word, by: "line" } : null;
 }
 
-/** The column or the row a line is part of. */
-const laneOf = (r: RangeAt): string => (r.left === r.right ? `${r.sheet} column ${r.left}` : `${r.sheet} row ${r.top}`);
-
 /** What the work's changes left formulas looking for in vain. */
 function lostIn(was: Lines, now: Lines): Lost[] {
   const vain = now.sought.filter((s) => !isError(s.cell) && s.key?.formula == null && !now.finds(s));
   if (vain.length === 0) return [];
-  const known = new Set(now.sought.map((s) => `${laneOf(s.line)} ${wordOf(s.value).toLowerCase()}`));
+  // Known before the work: a label it wrote anew already looks for the new word, and makes no old one right.
+  const known = new Set(was.sought.map((s) => `${laneOf(s.line)} ${wordOf(s.value).toLowerCase()}`));
   const had = was.sought.filter((s) => was.finds(s));
   const at = Map.groupBy(had, (s) => cellKey(s.cell));
   const by = new Map(had.map((s) => [`${s.line.sheet} ${s.line.left} ${wordOf(s.value)}`, s]));
@@ -91,7 +89,7 @@ function lostUntrue(now: Lines, { first, of, word, by }: Lost): Untrue {
   const at = keys.length === 0 ? formulas : `${named(now, keys, "cells")} ("${own}")`;
   const seen =
     keys.length === 0
-      ? `${one ? "its formula looks" : "their formulas look"} for "${own}" in ${line}, which ${says}, so ${vain}`
+      ? `${one ? "its formula looks" : "they look"} for "${own}" in ${line}, which ${says}, so ${vain}`
       : `${formulas} ${one ? "looks" : "look"} for it in ${line}, which ${says}, so ${vain}`;
   const fix = by === "label" ? "Write one word in both" : `Write "${word}" ${keys.length === 0 ? `in the formula${one ? "" : "s"}` : "there"}, unless it means something else`;
   return { key: `sought ${at} ${word}`, at, seen, fix, rank: 1, line: `${at}: ${seen}. ${fix}.` };
@@ -181,7 +179,7 @@ export function soughtUntrue(before: WorkbookModel, after: WorkbookModel): Sough
   const missed = strays(now).filter((s) => !stood.has(strayAt(now, s)));
   const lost = lostIn(was, now);
   return {
-    untrue: [...lost.map((l) => lostUntrue(now, l)), ...missed.map((s) => strayUntrue(now, s))],
+    untrue: [...lost.map((l) => lostUntrue(now, l)), ...rulesUntrue(was, now), ...missed.map((s) => strayUntrue(now, s))],
     told: new Set(lost.flatMap((l) => l.of.map((s) => now.a1((s.key ?? s.cell).at)))),
   };
 }
