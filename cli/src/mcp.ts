@@ -19,6 +19,7 @@ import { endedCall } from "./ended.ts";
 import { earlier, goingSave, self, WAITS_FOR_SAVE, wentOn } from "./going.ts";
 import { guideAsked } from "./guide-asked.ts";
 import { limitOf, settled, type Limit } from "./limit.ts";
+import { isFileVerb, taken, withPath, type FileVerb } from "./mcp-args.ts";
 import { endConversions } from "@agentic-office/host/soffice";
 import { documentOf } from "@agentic-office/host/state";
 import { oldRefused } from "./old-forms.ts";
@@ -133,18 +134,6 @@ const said = answerOf;
 const isPdf = (path: string): boolean => /\.pdf$/iu.test(path);
 const isDeck = (path: string): boolean => /\.pptx$/iu.test(path);
 const isBook = (path: string): boolean => /\.xls[xm]$/iu.test(path);
-type FileVerb = "open" | "new" | "save" | "undo" | "bring" | "look" | "find" | "close";
-const FILE_VERBS = new Set<string>([
-  "open",
-  "new",
-  "save",
-  "undo",
-  "bring",
-  "look",
-  "find",
-  "close",
-]);
-const isFileVerb = (name: string): name is FileVerb => FILE_VERBS.has(name);
 
 const answer = (text: string): McpAnswer => ({ text, isError: true });
 
@@ -177,11 +166,14 @@ export function aoServer(
     version: AO_VERSION,
     instructions: AO_INSTRUCTIONS,
     tools: FILE_TOOLS,
-    async call(name, args) {
+    async call(name, given) {
+      if (!isFileVerb(name)) return answer(`ao: no tool ${name}`);
+      const named = withPath(name, given);
+      if ("refused" in named) return answer(named.refused);
+      const { args } = named;
       const path = typeof args["path"] === "string" && args["path"] !== "" ? args["path"] : null;
       const ended = path === null ? null : await endedCall(path);
       try {
-        if (!isFileVerb(name)) return answer(`ao: no tool ${name}`);
         // A save or an undo is marked while it runs, by withStore.
         const a = await fileCall(name, args);
         return ended === null ? a : { ...a, text: `${ended}\n\n${a.text}` };
@@ -197,9 +189,8 @@ export function aoServer(
     },
   };
   const lookAt = async (args: Readonly<Record<string, unknown>>): Promise<McpAnswer> => {
-    const look = z.safeParse(LookInput, args);
-    if (!look.success)
-      return answer("ao: look takes path, and out, sheet, pages, zoom, clean, range or near if you choose");
+    const look = taken("look", LookInput, args);
+    if ("refused" in look) return answer(look.refused);
     const { path, out = null, sheet, pages, zoom, clean, range, near } = look.data;
     const drew = (s: Said): McpAnswer => said(withDrawnOut(path, out, s));
     if (near !== undefined)
@@ -264,9 +255,8 @@ export function aoServer(
     limit: Limit,
     command: readonly string[],
   ): Promise<McpAnswer> => {
-    const saving = z.safeParse(SaveInput, args);
-    if (!saving.success)
-      return answer("ao: save takes path, and close, track or author if you choose");
+    const saving = taken("save", SaveInput, args);
+    if ("refused" in saving) return answer(saving.refused);
     const { path, close = false, track = false, author } = saving.data;
     const flags = [
       ...(close ? ["--close"] : []),
@@ -302,26 +292,22 @@ export function aoServer(
     if (name === "close") return closeFile(args, env);
     if (name === "look") return lookAt(args);
     if (name === "bring") {
-      const bring = z.safeParse(BringInput, args);
-      return bring.success
-        ? said(await aoBring(bring.data.path, bring.data.copies, bring.data.only ?? [], null, env))
-        : answer("ao: bring takes path and copies, the paths of the other copies");
+      const bring = taken("bring", BringInput, args);
+      if ("refused" in bring) return answer(bring.refused);
+      const { path, copies, only = [] } = bring.data;
+      return said(await aoBring(path, copies, only, null, env));
     }
     if (name === "open") {
-      const opened = z.safeParse(OpenInput, args);
-      return opened.success
-        ? openFile(opened.data)
-        : answer("ao: open takes path, and fresh, track or author if you choose");
+      const opened = taken("open", OpenInput, args);
+      return "refused" in opened ? answer(opened.refused) : openFile(opened.data);
     }
     if (name === "save") {
-      const saving = z.safeParse(SaveInput, args);
-      return saving.success
-        ? saveFile(saving.data)
-        : answer("ao: save takes path, and close, track or author if you choose");
+      const saving = taken("save", SaveInput, args);
+      return "refused" in saving ? answer(saving.refused) : saveFile(saving.data);
     }
-    const parsed = z.safeParse(PathInput, args);
-    if (!parsed.success) return answer(`ao: ${name} takes path`);
-    const { path } = parsed.data;
+    const undone = taken("undo", PathInput, args);
+    if ("refused" in undone) return answer(undone.refused);
+    const { path } = undone.data;
     if (isPdf(path)) return said(await pdfUndo(path, env));
     if (isDeck(path)) return said(await deckUndo(path, env));
     if (isBook(path)) return said(await xlsxUndo(path));
@@ -347,8 +333,8 @@ async function newFile(
   args: Readonly<Record<string, unknown>>,
   env: NodeJS.ProcessEnv,
 ): Promise<McpAnswer> {
-  const made = z.safeParse(NewInput, args);
-  if (!made.success) return answer("ao: new takes path, and like, from, track or author if you choose");
+  const made = taken("new", NewInput, args);
+  if ("refused" in made) return answer(made.refused);
   const { path, like = null, from = [] } = made.data;
   const form = guideAsked(env);
   if ("refused" in form) return answer(form.refused);
@@ -360,8 +346,8 @@ async function closeFile(
   args: Readonly<Record<string, unknown>>,
   env: NodeJS.ProcessEnv,
 ): Promise<McpAnswer> {
-  const close = z.safeParse(CloseInput, args);
-  if (!close.success) return answer("ao: close takes path, and discard if you choose");
+  const close = taken("close", CloseInput, args);
+  if ("refused" in close) return answer(close.refused);
   const { path, discard = false } = close.data;
   if (isPdf(path)) return said(pdfClose(path, discard, env));
   if (isDeck(path)) return said(deckClose(path, discard, env));
@@ -370,8 +356,8 @@ async function closeFile(
 }
 
 function findIn(args: Readonly<Record<string, unknown>>): McpAnswer {
-  const find = z.safeParse(FindInput, args);
-  if (!find.success) return answer("ao: find takes path and words");
+  const find = taken("find", FindInput, args);
+  if ("refused" in find) return answer(find.refused);
   return said(findWords(find.data.path, find.data.words));
 }
 
