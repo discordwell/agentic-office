@@ -10,12 +10,11 @@
 import {
   noBoxWhy,
   type InchBox,
-  type PieceHead,
   type PieceNode,
 } from "@agentic-office/service/ao/deck";
 import { presetNamed } from "@agentic-office/service/core/pieces";
-import { change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
-import { cardsOf, pieceName, type Card } from "./group-cards.ts";
+import { change, q, type At, type Change, type Problem } from "./change.ts";
+import { cardsOf, ownBox, pieceName, type Card } from "./group-cards.ts";
 import { aNamed } from "./kinds.ts";
 import { noColon } from "./last-words.ts";
 import { isFact } from "./facts.ts";
@@ -23,23 +22,6 @@ import { pieceKey } from "./new-piece.ts";
 import { ownFacts, ownLook } from "./own-look.ts";
 import { boxText } from "./refits.ts";
 import { rowChange, rowOf, sent, sideBySide, type RowCtx, type Run } from "./row-runs.ts";
-
-/**
- * A new line's own box: one no member's line holds as the folder now shows it. A copy of a member's line whole joins
- * its row; a line moved with the rest of the save's boxes is judged on the boxes the save writes.
- */
-function ownBox({ box: b }: PieceHead, members: readonly PieceNode[]): InchBox | null {
-  if (b === null) return null;
-  const copied = members.some(
-    (m) =>
-      m.box !== null &&
-      sameInch(m.box.x, b.x) &&
-      sameInch(m.box.y, b.y) &&
-      sameInch(m.box.w, b.w) &&
-      sameInch(m.box.h, b.h),
-  );
-  return copied ? null : b;
-}
 
 const holdsWords = (m: PieceNode): boolean =>
   (m.text ?? "") !== "" || m.paras.some((x) => x.text !== "");

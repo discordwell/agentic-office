@@ -5,10 +5,12 @@ import {
   ITEM_KEYS,
   isShapeName,
   pieceHeadOf,
+  type InchBox,
   type PieceHead,
   type PieceNode,
   type SlideSize,
 } from "@agentic-office/service/ao/deck";
+import { sameInch } from "./change.ts";
 
 export interface Card {
   readonly line: number;
@@ -44,6 +46,23 @@ function unkeyed<T extends Card>(x: T): T {
   const read = x.texts.map((t) => KEYED.exec(t));
   const key = read.map((m) => m?.[1] ?? "text").find((k) => !WORDS.has(k)) ?? null;
   return { ...x, key, texts: x.texts.map((t, i) => read[i]?.[2] ?? t).filter((t) => t !== "") };
+}
+
+/**
+ * A new line's own box: one no member's line holds as the folder now shows it. A copy of a member's line whole joins
+ * its row; a line moved with the rest of the save's boxes is judged on the boxes the save writes.
+ */
+export function ownBox({ box: b }: PieceHead, members: readonly PieceNode[]): InchBox | null {
+  if (b === null) return null;
+  const copied = members.some(
+    (m) =>
+      m.box !== null &&
+      sameInch(m.box.x, b.x) &&
+      sameInch(m.box.y, b.y) &&
+      sameInch(m.box.w, b.w) &&
+      sameInch(m.box.h, b.h),
+  );
+  return copied ? null : b;
 }
 
 export function cardsOf(group: PieceNode, size: SlideSize | null): Card[] {

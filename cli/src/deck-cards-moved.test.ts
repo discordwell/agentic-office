@@ -94,3 +94,13 @@ describe("a card's lines moved among its row's", () => {
     expect(cards(file)).toEqual(atPlaces("Weed", "Sow", "Lift"));
   });
 });
+
+describe("a card copied, box and all, in the save that deletes another of its row", () => {
+  it("goes in where its lines stand", async () => {
+    const file = await steps();
+    const s = await arranged(file, ([sow = "", , lift = ""]) => [sow, "", lift + lift.replace("**Lift**", "**Store**").replace("By hand", "In sand")]);
+    expect(s.exit, s.text).toBe(0);
+    expect([...readFileSync(slidePath(file, 2), "utf8").matchAll(/\*\*(\w+)\*\*/gu)].map((m) => m[1])).toEqual(["Sow", "Lift", "Store"]);
+    expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
+  });
+});

@@ -9,7 +9,7 @@ import { matchText } from "@agentic-office/contracts/marks";
 import { allPieces, type InchBox, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { isDeletion, type Change, type Problem } from "./change.ts";
 import { COMES } from "./comes.ts";
-import { cardsOf } from "./group-cards.ts";
+import { cardsOf, ownBox } from "./group-cards.ts";
 import type { CopiedPieces } from "./repeats.ts";
 import { unitsOf } from "./waits.ts";
 
@@ -88,7 +88,7 @@ const withGroups = (ps: readonly PieceNode[], group: string | null = null): { pi
 const newMembers = (group: PieceNode): NewLine[] =>
   cardsOf(group, null).map(({ line, head, texts }) => {
     const words = texts.map(plain).filter((t) => t !== "");
-    return { line, piece: { kind: null, label: head.label, box: head.box, words }, group: group.anchor, words: new Set(words) };
+    return { line, piece: { kind: null, label: head.label, box: ownBox(head, group.members), words }, group: group.anchor, words: new Set(words) };
   });
 
 const isGroup = (p: PieceNode): boolean => nameOf(p).startsWith("group");
