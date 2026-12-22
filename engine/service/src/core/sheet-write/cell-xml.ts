@@ -6,14 +6,17 @@ import { columnLetters, type CellAt, type XfIndex } from "@agentic-office/types"
 import { spaceAttr, valueXml, xstring } from "../calc/cells.ts";
 import { escapeText } from "../xml/index.ts";
 
-/** What a write puts in a cell. A formula is as the file holds it: prefixes included, no "=". */
+/**
+ * What a write puts in a cell. A formula is as the file holds it: prefixes included, no "="; `array`: entered as an
+ * array formula over its one cell, as Ctrl+Shift+Enter enters it (ECMA-376 Part 1, 18.3.1.40).
+ */
 export type CellContent =
   | { readonly kind: "empty" }
   | { readonly kind: "number"; readonly n: number }
   | { readonly kind: "text"; readonly s: string }
   | { readonly kind: "bool"; readonly b: boolean }
   | { readonly kind: "error"; readonly e: ErrorValue }
-  | { readonly kind: "formula"; readonly stored: string };
+  | { readonly kind: "formula"; readonly stored: string; readonly array?: boolean };
 
 /** Where a text value goes: a shared string's index, or an inline string. */
 export type TextSlot =
@@ -25,13 +28,16 @@ interface Body {
   readonly inner: string;
 }
 
-function bodyOf(content: CellContent, p: string, slot: (s: string) => TextSlot): Body {
+function bodyOf(content: CellContent, ref: string, p: string, slot: (s: string) => TextSlot): Body {
   const v = (text: string): string => `<${p}v>${text}</${p}v>`;
   switch (content.kind) {
     case "empty":
       return { t: null, inner: "" };
     case "formula":
-      return { t: null, inner: `<${p}f>${escapeText(content.stored)}</${p}f>` };
+      return {
+        t: null,
+        inner: `<${p}f${content.array === true ? ` t="array" ref="${ref}"` : ""}>${escapeText(content.stored)}</${p}f>`,
+      };
     case "number":
     case "bool":
     case "error": {
@@ -87,7 +93,7 @@ export function newCell(
   prefix: string,
   slot: (s: string) => TextSlot,
 ): string {
-  const b = bodyOf(content, prefix, slot);
+  const b = bodyOf(content, rOf(at), prefix, slot);
   const s = xf === 0 ? "" : ` s="${String(xf)}"`;
   const t = b.t === null ? "" : ` t="${b.t}"`;
   const head = `<${prefix}c r="${rOf(at)}"${s}${t}`;
@@ -122,7 +128,8 @@ export function rewrittenCell(
   const old = m[3] === "/" ? "" : element.slice(m[0].length, element.length - close.length);
   let inner = old;
   if (content !== undefined) {
-    const b = bodyOf(content, prefix, slot);
+    const ref = list.find(([n]) => n === "r")?.[1].slice(1, -1) ?? "";
+    const b = bodyOf(content, ref, prefix, slot);
     set(list, "t", b.t, list.some(([n]) => n === "s") ? "s" : "r");
     set(list, "cm", null, "r");
     inner = b.inner + keptChildren(old, prefix);

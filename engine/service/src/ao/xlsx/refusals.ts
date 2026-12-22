@@ -2,6 +2,7 @@
 // the typed tools' words (an item of a call, a field, a tool to send). A code this table does not word keeps the
 // engine's own plain facts, its calls and lists left out.
 import type { RefusalReason } from "@agentic-office/contracts";
+import { insteadOfSpill } from "./spill-forms.ts";
 
 type Of<K extends RefusalReason["code"]> = Extract<RefusalReason, { readonly code: K }>;
 
@@ -11,18 +12,16 @@ const shown = (c: { readonly formula: string | null; readonly shown: string }): 
 const READ_AGAIN =
   "read the cell in the folder, laid out anew from the file, and write the line again";
 
-/** What to write where a formula of ranges is one Excel works out only as an array formula, or over several cells. */
+/** What to write where a formula of ranges is one Excel works out over several cells, or a lookup ao does not write. */
 const ARRAY_FORMS: Readonly<Record<string, string>> = {
   implicit_intersection:
-    "reads a range where one value is taken, and ao writes no array formula: SUMPRODUCT takes ranges whole, or work the rows out in a column of their own",
-  if_over_a_range:
-    'has IF take a range cell by cell inside SUMPRODUCT, which Excel does only in an array formula, and ao writes none: multiply by the condition in its place, as =SUMPRODUCT((A2:A9="x")*B2:B9)',
+    "reads a range where one value is taken, which gives one for each cell of it, and ao writes no formula that fills several cells: write one row's, as =B2*C2, on a line of all the rows, `D2:D9: =B2*C2`, or put a function round it that makes one value of them, as =SUM(B2:B9*C2:C9)",
   lookup_gives_several_cells:
     "has XLOOKUP give several cells, and ao writes no formula that spills: give it one column to return from, one formula a cell, or write INDEX in its place, as =INDEX(B2:D9,MATCH(F2,A2:A9,0),2) for the second column, with MATCH(G2,B1:D1,0) for that 2 where G2 holds the column's header",
   lookup_of_several_values:
     "looks up several values at once, and ao writes no formula that spills: look up one a cell, as =INDEX(B$2:B$9,MATCH(F2,A$2:A$9,0)) or =XLOOKUP(F2,A$2:A$9,B$2:B$9), down the rows",
   lookup_in_a_worked_out_list:
-    'has XLOOKUP or XMATCH search or give from a list that is no range of cells, as one the formula works out, which Excel does in an array formula alone: INDEX takes such a list, as =INDEX(C2:C9,MATCH(1,INDEX((A2:A9="x")*(B2:B9="y"),0),0))',
+    'has XLOOKUP or XMATCH search or give from a list whose rows ao cannot count: name its cells, or give INDEX the list, as =INDEX(C2:C9,MATCH(1,INDEX((A2:A9="x")*(B2:B9="y"),0),0))',
   lookup_ranges_differ:
     "has XLOOKUP or XMATCH search more than one column, or give from a range not as long as the one it searches, for which Excel shows #VALUE!: search one column and give from one of the same rows, as =XLOOKUP(F2,A2:A9,C2:C9)",
 };
@@ -160,7 +159,7 @@ const WORDS: { readonly [K in RefusalReason["code"]]?: (r: Of<K>) => string } = 
     `it is too big for one save (${r.got} where at most ${r.max} go): save it in parts`,
   unsupported_in_v1: (r) =>
     r.capability === "dynamic_array_write"
-      ? "ao writes no formula that spills over cells (FILTER, SORT, SORTBY, UNIQUE, SEQUENCE, LET): write it with INDEX, MATCH, SUMPRODUCT or a helper column, one formula a cell"
+      ? "ao writes no formula whose answer fills several cells (FILTER, SORT, UNIQUE, SEQUENCE), and none with LET or LAMBDA: write one formula a cell, with INDEX, SMALL or AGGREGATE, or put a function of one value round it, as =COUNTA(UNIQUE(A2:A9))"
       : `ao does not do this yet (${r.capability.replaceAll("_", " ")})`,
   // The tools' "expected" names their own fields and descriptions, which the folder does not show.
   invalid_input: (r) =>
@@ -184,8 +183,19 @@ const filterOff = (expected: string): string =>
     "take the line `# filter buttons on $1` out of the sheet's file, which the same save may do",
   );
 
-/** The whole reason in the folder's words. */
-export function whyNot(r: RefusalReason): string {
+/** Whether it is refused for giving several values. */
+const isSpill = (r: RefusalReason): boolean =>
+  r.code === "unsupported_in_v1"
+    ? r.capability === "dynamic_array_write"
+    : r.code === "formula_invalid" && r.problem === "implicit_intersection";
+
+/** The whole reason in the folder's words; `typed`: the formula it is of, and its cells. */
+export function whyNot(r: RefusalReason, typed?: { readonly formula: string; readonly at: string }): string {
+  const instead = isSpill(r) && typed !== undefined ? insteadOfSpill(typed.formula, typed.at) : null;
+  if (instead !== null) {
+    const which = r.code === "formula_invalid" ? `${r.formula} reads a range where one value is taken: ` : "";
+    return `${which}its answer fills several cells, and ao writes a formula of one: ${instead}`;
+  }
   const word = WORDS[r.code] as ((x: RefusalReason) => string) | undefined;
   if (word !== undefined) return word(r);
   const { code, ...facts } = r as { readonly code: string } & Record<string, unknown>;

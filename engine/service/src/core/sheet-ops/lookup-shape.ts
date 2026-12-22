@@ -1,7 +1,8 @@
 // Whether an XLOOKUP or XMATCH a save writes gives one value, as a plain formula holds one: one value looked for in a
 // line of cells, or of values in braces, and, for XLOOKUP, given from a line as long that lies the same way. Another
-// gives several cells, or searches a list it works out itself, which Excel does in an array formula alone.
+// gives several cells. One that searches a list the formula works out, (A2:A9="x")*(B2:B9="y"), is an array formula's.
 import type { CellAt } from "@agentic-office/types";
+import { severalOf } from "../calc/lift-engine.ts";
 import { childrenOf, heightOf, inner, Places, widthOf, type CallNode } from "../calc/sources.ts";
 import { expressionOf, functionName, type FormulaNode, type Token, type Tokens } from "../formula/index.ts";
 import { readStructured } from "../formula/structured.ts";
@@ -19,6 +20,8 @@ export interface Lookups {
   readonly calls: ReadonlySet<Token>;
   /** The first of them that does not give one value. */
   readonly refused: { readonly at: Token; readonly problem: Problem } | null;
+  /** Whether one of them searches or gives from a list the formula works out, as an array formula alone does. */
+  readonly array: boolean;
 }
 
 const LOOKUPS: ReadonlySet<string> = new Set(["XLOOKUP", "XMATCH"]);
@@ -42,22 +45,37 @@ function extentOf(n: FormulaNode, t: Tokens, places: Places, at: CellAt): Extent
   return { down: one ? 1 : `${target.table} ${read.item}`, across: column ? 1 : `${target.table} columns` };
 }
 
+/** How many rows and columns a list the formula works out has, A2:A9&B2:B9; null for one that cannot be told. */
+function workedOut(n: FormulaNode, t: Tokens, places: Places, at: CellAt): Extent | null {
+  const shape = severalOf(n, { t, array: true, source: (x) => places.source(x, t, at) }, true);
+  return shape === null || shape === "unknown" ? null : { down: shape[0], across: shape[1] };
+}
+
 export function lookupsOf(t: Tokens, model: WorkbookModel, at: CellAt): Lookups {
   const calls = new Set(t.list.filter((k) => k.kind === "func" && LOOKUPS.has(functionName(k.name))));
   const [first] = calls;
-  if (first === undefined) return { calls, refused: null };
+  if (first === undefined) return { calls, refused: null, array: false };
   const places = new Places(model);
   let refused: Lookups["refused"] = null;
+  let array = false;
+
+  function listOf(n: FormulaNode): Extent | null {
+    const named = extentOf(n, t, places, at);
+    if (named !== null) return named;
+    const made = workedOut(n, t, places, at);
+    array ||= made !== null;
+    return made;
+  }
 
   function problemOf(call: CallNode, gives: boolean): Problem | null {
     const [key, table, result] = call.args;
     if (key == null || table == null || (gives && result == null)) return "lookup_without_its_ranges";
     if (places.many(key, t, at)) return "lookup_of_several_values";
-    const list = extentOf(table, t, places, at);
+    const list = listOf(table);
     if (list === null) return "lookup_in_a_worked_out_list";
     if (list.down !== 1 && list.across !== 1) return "lookup_ranges_differ";
     if (!gives || result == null) return null;
-    const from = extentOf(result, t, places, at);
+    const from = listOf(result);
     if (from === null) return "lookup_in_a_worked_out_list";
     const [down, across] = [from.down === list.down, from.across === list.across];
     if (down && across) return null;
@@ -76,7 +94,7 @@ export function lookupsOf(t: Tokens, model: WorkbookModel, at: CellAt): Lookups 
   }
 
   const root = expressionOf(t);
-  if (root === null) return { calls, refused: { at: first, problem: "lookup_in_a_worked_out_list" } };
+  if (root === null) return { calls, refused: { at: first, problem: "lookup_in_a_worked_out_list" }, array: false };
   walk(root, false);
-  return { calls, refused };
+  return { calls, refused, array };
 }

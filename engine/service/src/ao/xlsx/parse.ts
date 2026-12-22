@@ -1,6 +1,7 @@
 // A sheet's folder file as the agent left it, a line at a time: each line's form, its key and what it says. Addresses
 // are read in any case and written in upper case. A line of no form is named, not guessed at.
 import { columnLetters, columnNumber, parseA1, type Area } from "@agentic-office/types";
+import { unbraced } from "./braced.ts";
 
 export interface Insert {
   readonly verb: "insert";
@@ -67,7 +68,7 @@ export type Parsed =
 /** A cell's text, trimmed; text kept as text with ' keeps its end spaces, all but the space before a bar after it. */
 export function keptEnds(raw: string, barAfter: boolean): string {
   const t = raw.trimStart();
-  if (!t.startsWith("'")) return t.trim();
+  if (!t.startsWith("'")) return unbraced(t.trim());
   return barAfter ? t.replace(/ $/u, "") : t;
 }
 
@@ -143,7 +144,7 @@ function columnParts(text: string): Pick<Insert, "header" | "formula" | "numberF
     seen.add(word);
     if (word === "header") out.header = value.replace(/^"(.*)"$/u, "$1");
     else if (word === "formula" && /^=?$/u.test(value)) return "a formula needs more than =";
-    else if (word === "formula") out.formula = value;
+    else if (word === "formula") out.formula = unbraced(value);
     else if (word === "number") out.numberFormat = value;
     else return `"${seg.trim()}" is no part of an inserted column: header, formula, number`;
   }
@@ -211,7 +212,7 @@ function addressed(t: string, line: number): Parsed | null {
     const p = parseA1(range[1] ?? "");
     if (!p.ok) return { kind: "unknown", line, text: t, why: `${range[1]} is no range` };
     const key = (range[1] ?? "").toUpperCase();
-    return { kind: "range", line, key, area: p.range, text: (range[2] ?? "").trim() };
+    return { kind: "range", line, key, area: p.range, text: unbraced((range[2] ?? "").trim()) };
   }
   const cell = CELL.exec(t);
   if (cell === null) return null;

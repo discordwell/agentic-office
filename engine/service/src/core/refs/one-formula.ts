@@ -18,6 +18,8 @@ export interface Again {
   readonly op: OpId;
   readonly at: CellAt;
   readonly stored: string;
+  /** Whether it is entered as an array formula in its cell. */
+  readonly array: boolean;
   readonly fresh: boolean;
 }
 
@@ -76,7 +78,7 @@ function ofRegion(
     const { row, col: left } = source.at;
     const again = (op: OpId, at: CellAt, fresh: boolean): Again[] => {
       const stored = translateFormula(from, { row, col: left }, at)?.text;
-      return stored === undefined ? [] : [{ op, at, stored, fresh }];
+      return stored === undefined ? [] : [{ op, at, stored, array: source?.formula?.spill != null, fresh }];
     };
     const rows = inserts.map((d) => ({ op: d.change.op, rows: newRows(d, done) }));
     return [
@@ -113,7 +115,7 @@ export function giveAgain(book: HolderBook, again: readonly Again[], out: Map<st
     if (a.fresh && held?.how !== "filled") continue;
     const sheet = book.model.sheets.find((s) => s.key === a.at.sheet);
     const xf = held?.xf ?? sheet?.cells.get(a.at.row, a.at.col)?.xf ?? (0 as XfIndex);
-    const change = { at: a.at, xf, content: { kind: "formula", stored: a.stored } as const };
+    const change = { at: a.at, xf, content: { kind: "formula", stored: a.stored, array: a.array } as const };
     const input = { kind: "formula", text: `=${shownFormula(a.stored)}` } as const;
     out.set(newAt(a.at), { op: a.op, at: a.at, xf, input, change, how: "filled" });
   }

@@ -91,6 +91,8 @@ function totalsNew(c: CellModel, f: NonNullable<CellModel["formula"]>, b: Block)
 /** A formula as stored, and the cell it is written for, which a fill down moves it from. */
 export interface Source {
   readonly stored: string;
+  /** Whether it is entered as an array formula in its cell. */
+  readonly array?: boolean;
   readonly at: CellAt;
 }
 

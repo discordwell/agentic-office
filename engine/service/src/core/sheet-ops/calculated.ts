@@ -21,9 +21,8 @@ import type { XmlTokens } from "../xml/tokenize.ts";
 import type { SheetDraft } from "./types.ts";
 
 type Holder = CellModel & { readonly formula: FormulaInfo };
-const PLAIN = new Set<string>(["plain", "shared_master", "shared_follower"]);
 const holds = (c: CellModel): c is Holder =>
-  c.role === "own" && c.formula !== null && c.formula.parsed && PLAIN.has(c.formula.storage);
+  c.role === "own" && c.formula !== null && c.formula.parsed && c.formula.storage !== "data_table";
 
 const firstRow = (t: TableModel): number => t.range.top + (t.header ? 1 : 0);
 
@@ -43,13 +42,19 @@ function alike(cells: readonly CellModel[]): Holder[] {
   return [...forms.values()].find((same) => same.length * 2 > cells.length) ?? [];
 }
 
+/** A column's formula, and whether each cell holds it as an array formula of its own. */
+interface Calculated {
+  readonly text: string;
+  readonly array: boolean;
+}
+
 /** The formula the batch gives a table's column, as its first data row holds it; null to leave the column as it is. */
 function formulaFor(
   sheet: SheetModel,
   t: TableModel,
   k: number,
   mine: (c: CellModel) => boolean,
-): string | null {
+): Calculated | null {
   const col = t.range.left + k;
   const same = alike(filled(sheet, t, col));
   const from = same[0];
@@ -58,14 +63,15 @@ function formulaFor(
   const old = t.columns[k]?.calculated ?? null;
   if (old !== null && relativeForm(old, first) === from.formula.relative) return null;
   const moved = translateFormula(from.formula.stored, from.at, first);
-  return moved === null || moved.offGrid > 0 ? null : moved.text;
+  return moved === null || moved.offGrid > 0 ? null : { text: moved.text, array: from.formula.spill !== null };
 }
 
 /** The formula set as the first child of its tableColumn, in place of the one there. */
-function formulaSplices(t: XmlTokens, el: number, formula: string): XmlSplice[] {
+function formulaSplices(t: XmlTokens, el: number, formula: Calculated): XmlSplice[] {
   const tag = tagName(t, el);
   const p = prefixOf(tag) === "" ? "" : `${prefixOf(tag)}:`;
-  const text = `<${p}calculatedColumnFormula>${escapeText(formula)}</${p}calculatedColumnFormula>`;
+  const array = formula.array ? ' array="1"' : "";
+  const text = `<${p}calculatedColumnFormula${array}>${escapeText(formula.text)}</${p}calculatedColumnFormula>`;
   const old = childNamed(t, el, "calculatedColumnFormula");
   if (old !== undefined) return [{ ...removal(t, old), text }];
   const end = t.start[el + 1] ?? t.source.length;

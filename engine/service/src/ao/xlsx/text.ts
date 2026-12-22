@@ -12,6 +12,7 @@ import {
   type CellModel,
   type WorkbookModel,
 } from "../../core/sml/index.ts";
+import { unbraced } from "./braced.ts";
 import { moneyOf } from "./money.ts";
 import { shownWords } from "./spaces.ts";
 import { clockTyped, fractionText, fractionTyped, hoursText, timeOfDay } from "./typed-forms.ts";
@@ -140,6 +141,7 @@ function readsAsOther(s: string): boolean {
     /\s→$/u.test(s) ||
     typedLook(s) !== null ||
     (s.startsWith("=") && s.length > 1) ||
+    unbraced(s) !== s ||
     /^#[A-Z/0!?]+[!?A-Z0-9/]*$/u.test(s) ||
     typedValue(s).kind !== "text" ||
     linesIn(s).length > 1

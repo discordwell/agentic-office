@@ -143,6 +143,7 @@ function columnLook(b: Block, col: number, above: XfIndex, styles: StyleWriter):
 }
 
 type Profile = Region["columns"][number];
+type Filled = Required<Pick<Source, "stored" | "array">>;
 
 /**
  * The group's first formula of its own form. The group's first row can be a cell of another form or a value that its
@@ -153,7 +154,7 @@ function groupFirst(sheet: SheetModel, b: Block, g: NonNullable<Profile["group"]
     if (g.breaks.some((x) => x.row === row)) continue;
     const at = b.cell({ ...g.first, row });
     const f = at === null ? null : sheet.cells.get(at.row, at.col)?.formula;
-    if (at !== null && f != null) return { stored: f.stored, at };
+    if (at !== null && f != null) return { stored: f.stored, array: f.spill !== null, at };
   }
   return null;
 }
@@ -163,12 +164,13 @@ function groupFirst(sheet: SheetModel, b: Block, g: NonNullable<Profile["group"]
  * they hold one form, as a fill down writes it, else that of the run of rows they are put at the end or the start of,
  * as a column can hold one formula in one block and another in the next, else the group's first, translated to the cell.
  */
-function fillText(book: HolderBook, b: Block, p: Profile, row: number): string | undefined {
+function fillText(book: HolderBook, b: Block, p: Profile, row: number): Filled | undefined {
   const sheet = sheetOf(book, b);
   const col = b.place(p.col);
   if (col === null || p.group === null) return undefined;
   const from = oneFormAround(sheet, b, col) ?? runBeside(sheet, b, col) ?? groupFirst(sheet, b, p.group);
-  return from === null ? undefined : translateFormula(from.stored, from.at, { row, col })?.text;
+  const stored = from === null ? undefined : translateFormula(from.stored, from.at, { row, col })?.text;
+  return stored === undefined ? undefined : { stored, array: from?.array === true };
 }
 
 /**
@@ -192,16 +194,16 @@ function filled(book: HolderBook, b: Block, out: Map<string, NewCell>): void {
     const col = b.place(p.col);
     if (p.role !== "formula" || p.group === null || col === null) continue;
     for (let row = b.first; row <= b.last; row++) {
-      const text = fillText(book, b, p, row);
-      if (text === undefined) continue;
+      const from = fillText(book, b, p, row);
+      if (from === undefined) continue;
       const at = { sheet: sheet.key, row, col };
       const xf = out.get(newAt(at))?.xf ?? heldXf(sheet, b, col) ?? p.dominantXf;
-      const content = { kind: "formula", stored: text } as const;
+      const content = { kind: "formula", ...from } as const;
       out.set(newAt(at), {
         op: b.op,
         at,
         xf,
-        input: { kind: "formula", text: `=${shownFormula(text)}` },
+        input: { kind: "formula", text: `=${shownFormula(from.stored)}` },
         change: { at, xf, content },
         how: "filled",
       });
@@ -295,7 +297,7 @@ function formulaColumn(book: HolderBook, b: Block, at: CellAt, d: Drafts): Refus
       const now = fillText(book, b, profile, b.first + i);
       typed.push({
         at: `${columnLetters(col)}${b.first + i}`,
-        ...(now === undefined ? {} : { expect: `=${shownFormula(now)}` }),
+        ...(now === undefined ? {} : { expect: `=${shownFormula(now.stored)}` }),
         value,
         departure: true,
       });

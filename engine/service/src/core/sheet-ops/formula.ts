@@ -1,17 +1,12 @@
 // A formula an operation writes: it must parse, call only functions Excel has, and name only names and sheets the
-// workbook has. A new dynamic-array function is refused but a lookup of one value (lookup-shape.ts), and a range where
-// an argument or the formula's top takes one value is refused, because a formula written with no cm is a legacy one that
-// Excel would intersect to one row. Function names in lower case or with the file's prefix, and unquoted sheet names
-// with spaces, are repaired.
-import {
-  argKind,
-  FUNCTION_CATALOG,
-  type RefusalReason,
-  type SheetReceiptNote,
-} from "@agentic-office/contracts";
+// workbook has. A range where a plain formula takes one value, SUM(B2:B9*C2:C9) or SUMPRODUCT(IFERROR(B2:B9,0)), and a
+// dynamic-array function, COUNTA(UNIQUE(A2:A9)), make an array formula where the whole gives one value (taken-as-one.ts,
+// one-value.ts), because a plain one is legacy to Excel, which reads one row's cell there; one of several values is
+// refused. A lookup of one value is a plain formula (lookup-shape.ts). Function names in lower case or with the file's prefix, and unquoted sheet names with
+// spaces, are repaired.
+import { FUNCTION_CATALOG, type RefusalReason, type SheetReceiptNote } from "@agentic-office/contracts";
 import type { CellAt } from "@agentic-office/types";
 import { byNearness } from "../constructs/bookmarks.ts";
-import { callsOf, type Call } from "../formula/calls.ts";
 import {
   functionName,
   storedFormula,
@@ -23,13 +18,20 @@ import type { SheetModel, WorkbookModel } from "../sml/index.ts";
 import { miscounted } from "./argument-counts.ts";
 import { pastLimit } from "./formula-limits.ts";
 import { lookupsOf } from "./lookup-shape.ts";
+import { givesOneValue } from "./one-value.ts";
 import { Tables, type TablesComing } from "./own-table.ts";
-import { conditionOverRange, reckonedRange } from "./reckoned-range.ts";
 import { tableReferences } from "./table-refs.ts";
+import { takenAsOne } from "./taken-as-one.ts";
 import { noRange } from "./tested-ranges.ts";
 
 export type CheckedFormula =
-  | { readonly ok: true; readonly stored: string; readonly notes: readonly SheetReceiptNote[] }
+  | {
+      readonly ok: true;
+      readonly stored: string;
+      /** Whether Excel gives its value only where it is entered as an array formula, over its one cell. */
+      readonly array: boolean;
+      readonly notes: readonly SheetReceiptNote[];
+    }
   | { readonly ok: false; readonly reason: RefusalReason };
 
 const OPERATORS = new Set(["SINGLE", "ANCHORARRAY"]);
@@ -100,6 +102,10 @@ function lackedBy(
     ? null
     : name;
 }
+
+/** The first call of a function that gives a list, FILTER or UNIQUE, but a lookup of one value, one of `single`. */
+const spillingCall = (t: Tokens, single: ReadonlySet<Token>): Token | null =>
+  t.list.find((k) => k.kind === "func" && !single.has(k) && FUNCTION_CATALOG.arrayCapable.has(functionName(k.name))) ?? null;
 
 /** The first token a check refuses, in reading order. */
 function refusedToken(
@@ -178,57 +184,6 @@ function multiCell(k: Token, model: WorkbookModel): boolean {
   }
 }
 
-/** The innermost call whose argument holds token i, with the argument's index; null at the formula's top. */
-function placeOf(
-  calls: readonly Call[],
-  i: number,
-): { readonly call: Call; readonly arg: number } | null {
-  let best: { call: Call; arg: number } | null = null;
-  for (const c of calls) {
-    const arg = c.args.findIndex(([a, b]) => i >= a && i < b);
-    if (arg < 0) continue;
-    if (best === null || c.open > best.call.open) best = { call: c, arg };
-  }
-  return best;
-}
-
-/**
- * Functions whose arguments Excel evaluates as arrays, whatever sits inside them: a value-class argument nested in
- * one, ISNUMBER(range) inside SUMPRODUCT, takes the whole range. INDEX does so with its first, INDEX(ISBLANK(range),0).
- */
-const ARRAY_CONTEXT: ReadonlySet<string> = new Set(["SUMPRODUCT", "MMULT", "MDETERM", "MINVERSE"]);
-
-/**
- * A range or an array result where one value is taken: at the top, or in an argument of the value class. The calls
- * `one` names give one value, though their function may give an array.
- */
-function intersected(t: Tokens, model: WorkbookModel, one: ReadonlySet<Token>): Token | null {
-  const calls = callsOf(t.list);
-  const takesOne = (i: number): boolean => {
-    const arrayed = calls.some((c) => {
-      const f = t.list[c.func];
-      const name = f?.kind === "func" ? functionName(f.name) : "";
-      const taken = ARRAY_CONTEXT.has(name) ? c.args : name === "INDEX" ? c.args.slice(0, 1) : [];
-      return taken.some(([a, b]) => i >= a && i < b);
-    });
-    if (arrayed) return false;
-    const p = placeOf(calls, i);
-    if (p === null) return true;
-    const f = t.list[p.call.func];
-    const entry =
-      f?.kind === "func" ? FUNCTION_CATALOG.functions.get(functionName(f.name)) : undefined;
-    return entry !== undefined && argKind(entry, p.arg) === "value";
-  };
-  for (const [i, k] of t.list.entries()) {
-    const array =
-      k.kind === "func" &&
-      !one.has(k) &&
-      FUNCTION_CATALOG.functions.get(functionName(k.name))?.result === "array";
-    if ((multiCell(k, model) || array) && takesOne(i)) return k;
-  }
-  return null;
-}
-
 /**
  * A colour rule's formula as it will be stored, no "=" before it, or the refusal. Excel works a rule's formula out as
  * an array one, so a range where one value is taken stands; a cell of another sheet, which the rules written here
@@ -256,7 +211,7 @@ export function checkTest(
   if (wrong !== null) return { ok: false, reason: wrong };
   const away = t.tokens.list.find((k) => k.kind === "ref" && k.prefix !== null);
   if (away !== undefined) return bad(away.start + 1, "another_sheet");
-  return { ok: true, stored: storedFormula(t.tokens.text), notes: [] };
+  return { ok: true, stored: storedFormula(t.tokens.text), array: false, notes: [] };
 }
 
 /** A call with no range where one goes, or with more or fewer arguments than its function takes. */
@@ -320,17 +275,6 @@ export function checkFormula(
   );
   if (refused !== null) return { ok: false, reason: refused };
   const lookups = lookupsOf(t.tokens, model, at);
-  const dynamic = t.tokens.list.find(
-    (k) =>
-      k.kind === "func" &&
-      !lookups.calls.has(k) &&
-      FUNCTION_CATALOG.arrayCapable.has(functionName(k.name)),
-  );
-  if (dynamic !== undefined)
-    return {
-      ok: false,
-      reason: { code: "unsupported_in_v1", capability: "dynamic_array_write", anchor: null, at: address },
-    };
   const many = (k: Token): boolean => multiCell(k, model);
   const invalid = (k: Token, problem: string): CheckedFormula => ({
     ok: false,
@@ -339,10 +283,13 @@ export function checkFormula(
   if (lookups.refused !== null) return invalid(lookups.refused.at, lookups.refused.problem);
   const wrong = argumentsWrong(t.tokens, address, formula);
   if (wrong !== null) return { ok: false, reason: wrong };
-  const one = intersected(t.tokens, model, lookups.calls) ?? reckonedRange(t.tokens, many);
-  if (one !== null) return invalid(one, "implicit_intersection");
-  const condition = conditionOverRange(t.tokens, many);
-  if (condition !== null) return invalid(condition, "if_over_a_range");
+  const range = takenAsOne(t.tokens, many, lookups.calls);
+  const spills = spillingCall(t.tokens, lookups.calls);
+  const array = range !== null || spills !== null || lookups.array;
+  if (array && !givesOneValue(t.tokens, model, at, many)) {
+    if (range !== null && spills === null) return invalid(range, "implicit_intersection");
+    return { ok: false, reason: { code: "unsupported_in_v1", capability: "dynamic_array_write", anchor: null, at: address } };
+  }
   notes.push(...tableReferences(t.tokens, model, host, address));
-  return { ok: true, stored: storedFormula(t.tokens.text), notes };
+  return { ok: true, stored: storedFormula(t.tokens.text), array, notes };
 }

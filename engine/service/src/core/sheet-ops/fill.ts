@@ -36,6 +36,7 @@ const invalid = (path: string, problem: string, expected: string): RefusalReason
 
 interface Source {
   readonly stored: string;
+  readonly array: boolean;
   readonly from: CellAt;
   /** like: the named cell's exact xf. */
   readonly xf: XfIndex | null;
@@ -55,7 +56,7 @@ function sourceOf(ctx: PlanContext, f: Fill, k: number): Source | RefusalReason 
     const checked = checkFormula(text, first, ctx.model, address, ctx.tablesComing, f.range.bottom);
     if (!checked.ok) return checked.reason;
     withTableNotes(ctx.notes, checked.notes);
-    return { stored: checked.stored, from: first, xf: null };
+    return { stored: checked.stored, array: checked.array, from: first, xf: null };
   }
   const like = f.like as CellAt;
   const c = sheetOf(ctx.model, like.sheet)?.cells.get(like.row, like.col);
@@ -72,7 +73,7 @@ function sourceOf(ctx: PlanContext, f: Fill, k: number): Source | RefusalReason 
     addressAt(ctx.model, like),
   );
   if (!checked.ok) return checked.reason;
-  return { stored: c.formula.stored, from: like, xf: c.xf };
+  return { stored: c.formula.stored, array: checked.array || c.formula.spill !== null, from: like, xf: c.xf };
 }
 
 /** The first cell's expect, when the range's first cell holds something. */
@@ -205,7 +206,7 @@ function fillCell(
   return {
     op: id,
     at,
-    content: { kind: "formula", stored: t.text },
+    content: { kind: "formula", stored: t.text, array: source.array },
     input: { kind: "formula", text: `=${shownFormula(t.text)}` },
     xf,
     how: "filled",

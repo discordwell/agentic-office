@@ -339,6 +339,14 @@ function lostText(folders: Folders | undefined, e: SheetEdit): string | null {
   return `as you wrote ${lost.length === 1 ? "it" : "them"}: ${lost.join(" and then ")}`;
 }
 
+/** The formula an edit writes, and its cells; undefined for any other edit. */
+const formulaTyped = (e: SheetEdit): { formula: string; at: string } | undefined =>
+  e.kind === "fill"
+    ? { formula: e.formula, at: e.range }
+    : e.kind === "set" && typeof e.value === "string" && e.value.startsWith("=")
+      ? { formula: e.value, at: e.at }
+      : undefined;
+
 /**
  * Each line not written with its whole reason, and what its cells keep. A refused line of a file the save laid out
  * anew without it is quoted whole (lines-now.ts); a problem's text is its line already.
@@ -365,7 +373,7 @@ export function notWritten(
       gone === null
         ? (lookLine(folders, r.edit, many) ?? `: ${lostText(folders, r.edit) ?? writtenText(r.edit)}${onSheet(r.edit, many)}`)
         : ` ${gone}`;
-    const why = whyNot(r.reason);
+    const why = whyNot(r.reason, formulaTyped(r.edit));
     const kept = keptThere(r.edit, sent, after, named);
     const text = `- ${where(f)}${said}: not written, since ${why}.${kept}`;
     // The sheet's file holds the line still, so that the receipt may count it with others of its reason.

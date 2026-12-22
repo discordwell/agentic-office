@@ -218,7 +218,7 @@ function contentOf(ctx: PlanContext, at: CellAt, v: SentValue): Content | Refusa
       if (!f.ok) return f.reason;
       withTableNotes(ctx.notes, f.notes);
       return {
-        content: { kind: "formula", stored: f.stored },
+        content: { kind: "formula", stored: f.stored, array: f.array },
         input: { kind: "formula", text: `=${shownFormula(f.stored)}` },
       };
     }
