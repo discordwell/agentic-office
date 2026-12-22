@@ -37,6 +37,7 @@ export { answersIn, type Answer } from "./word-answers.ts";
 export { twiceMarked, type TwiceMarked } from "./word-marks.ts";
 export { tableNames } from "./word-tokens.ts";
 export { countedOn, type Counting } from "./word-counting.ts";
+export { plainNotes } from "./word-note-looks.ts";
 export { plainContents } from "./word-plain-contents.ts";
 export { aboutMarkup, markupOf, type Markup, type MarkupKind } from "./markup-in.ts";
 export { markupIn } from "./word-markup.ts";

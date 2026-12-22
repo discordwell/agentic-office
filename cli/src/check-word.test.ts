@@ -64,6 +64,20 @@ describe("ao check on a Word file against the file as it was", () => {
     ]);
   });
 
+  it("names new footnotes in the text's own size where the file has a style for them", async () => {
+    const small = '<w:style w:type="paragraph" w:styleId="NoteWords"><w:name w:val="footnote text"/><w:rPr><w:sz w:val="16"/></w:rPr></w:style>';
+    const body = p(run("Rent is due at midwinter"), '<w:r><w:footnoteReference w:id="1"/></w:r>');
+    const old = wordFile("Lettings.docx", para("Rent is due at midwinter"));
+    const now = wordFileWithNotes("Lettings, with notes.docx", body, ["The day is 21 December."]);
+    withStyles(old, small);
+    withStyles(now, small);
+    expect(await findings(now, old)).toEqual([
+      '- the footnotes: they stand as large as the text, in 11 pt: their paragraphs have no style, and the file has one for them, "footnote text", in 8 pt. Give each of their paragraphs that style (<w:pStyle w:val="NoteWords"/>).',
+    ]);
+    editStyles(now, (xml) => xml.replaceAll('<w:p><w:r><w:footnoteRef/>', '<w:p><w:pPr><w:pStyle w:val="NoteWords"/></w:pPr><w:r><w:footnoteRef/>'), "/word/footnotes.xml");
+    expect(await findings(now, old)).toEqual([]);
+  });
+
   it("names a link and a comment that are gone, each with its words and where it stood", async () => {
     const pays = (inner: string): string => p(run("Pay through "), inner, run(" by the first of the month."));
     const old = linkedFile("Lettings.docx", pays(link("rId71", "the estate's page")) + p(run("Dogs stay on the lead."), '<w:r><w:commentReference w:id="3"/></w:r>'), { rId71: "https://plots.example/pay" });

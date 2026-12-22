@@ -17,6 +17,7 @@ import { gridFindings } from "./word-grid.ts";
 import { languageFindings } from "./word-language.ts";
 import { markFindings } from "./word-marks.ts";
 import { markupFindings } from "./word-markup.ts";
+import { noteLookFindings } from "./word-note-looks.ts";
 import { numberSizeFindings } from "./word-number-size.ts";
 import { pictureFindings } from "./word-pictures.ts";
 import { plainContentsFindings } from "./word-plain-contents.ts";
@@ -39,6 +40,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   pictureFindings,
   typedPageFindings,
   numberSizeFindings,
+  noteLookFindings,
   columnTopFindings,
   languageFindings,
   softHyphenFindings,
