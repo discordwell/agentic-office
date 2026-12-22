@@ -103,7 +103,7 @@ const FILE_TOOLS: readonly McpTool[] = [
   {
     name: "bring",
     description:
-      "Bring the tracked changes and comments of other copies of a Word file (`copies`, paths of .docx files) into the file at `path`, each under its own author and date as its copy has it, and get the receipt: what each copy brought, each change not brought as it stood (a clash, the same change twice, a change made without tracking) and why, and the folder laid out again. `only`: words that name what to bring, the changes and comments whose words hold them, else those in the paragraphs that do. Refused while the folder holds edits no save took; undo takes it back.",
+      "Bring the tracked changes and comments of other copies of a Word file (`copies`, paths of .docx files) into the file at `path`, each under its own author and date as its copy has it, and get the receipt: what each copy brought, each change not brought as it stood (a clash, the same change twice, a change made without tracking) and why, and the folder laid out again. `only`: words that name what to bring, the changes and comments whose words hold them, else those in the paragraphs that do. Into a PDF come the notes, marks, drawings and stamps its other copies (.pdf) hold, each with its author, dates, colour, look, place and replies; `only` may name a person, whose notes alone then come. Refused while the folder holds edits no save took; undo takes it back.",
     inputSchema: toJsonSchema(BringInput),
   },
   {
@@ -300,7 +300,7 @@ export function aoServer(
     if (name === "bring") {
       const bring = z.safeParse(BringInput, args);
       return bring.success
-        ? said(await aoBring(bring.data.path, bring.data.copies, bring.data.only ?? []))
+        ? said(await aoBring(bring.data.path, bring.data.copies, bring.data.only ?? [], null, env))
         : answer("ao: bring takes path and copies, the paths of the other copies");
     }
     if (name === "open") {

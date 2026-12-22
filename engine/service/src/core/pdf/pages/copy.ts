@@ -35,7 +35,10 @@ export interface CopyPlan {
   readonly doc: ObjectDoc;
   /** The file the pages are written into: its objects keep their numbers. */
   readonly own: boolean;
-  /** Every page of the file, to the result's page, or null when it was taken out. */
+  /**
+   * Every page of the file, to the result's page, or null when it was taken out; and any object that stands for one the
+   * result has, as a note the file has already.
+   */
   readonly pages: ReadonlyMap<ObjRef, ObjRef | null>;
   /** Objects that read as null in the result. */
   readonly cut: ReadonlySet<ObjRef>;

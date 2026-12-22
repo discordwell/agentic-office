@@ -35,6 +35,7 @@ cannot be written whole; any other save adds one revision.
 | `ao new <file.docx> --from <file.pdf>`              | Makes a Word file of a PDF's words, headings, lists, tables and page set-up, and says what it did not carry. |
 | `ao undo <file>`                                    | Puts the file back as it was before the folder's last save.                                                 |
 | `ao bring <file.docx> <copy.docx>...`               | Brings other copies' tracked changes and comments into a Word file, each under its own author and date.     |
+| `ao bring <file.pdf> <copy.pdf>...`                 | Brings other copies' notes and marks into a PDF, each with its author, dates, colour and place.            |
 | `ao look <file> [--out <dir>] [--pages <3-5>]`      | Draws pages as PNG files: a PDF always, the other formats where LibreOffice is installed.                   |
 | `ao find <file> <words>`                            | Names every place a Word file or a deck holds the words, its other parts and properties too.                |
 | `ao close <file> [--discard]`                       | Removes the folder. It refuses while the folder holds edits that no save took.                              |

@@ -62,6 +62,7 @@ import {
   type PrintedLayout,
 } from "./printed.ts";
 import { REPLY_AP, REPLY_BLUE } from "./reply.ts";
+import { annotsChange } from "./page-annots.ts";
 import { answeredModel, planAnswers, type AnswerBuilt } from "../answer/write.ts";
 import { buildPageMarks, type StampBuilt } from "../stamp/write.ts";
 import { iconRect, userBox, userQuads } from "./space.ts";
@@ -308,29 +309,6 @@ function printedObjects(
     { ref: "new", value: annot, why: "note" },
     { ref: "new", value: look.ap, why: "note" },
   ];
-}
-
-/** The page's /Annots after the turn: its own less the removed, then the new. */
-function annotsChange(
-  doc: ObjectDoc,
-  page: PageModel,
-  removed: ReadonlySet<ObjRef>,
-  added: readonly PdfValue[],
-): ObjectChange | null {
-  const pageValue: PdfValue = { t: "ref", v: page.ref };
-  const raw = dictOf(doc.get(page.ref))?.get("Annots");
-  const own = (arrayOf(at(doc, pageValue, "Annots")) ?? []).filter((a) => {
-    const r = refOf(a);
-    return r === null || !removed.has(r);
-  });
-  const before = arrayOf(at(doc, pageValue, "Annots"))?.length ?? 0;
-  if (added.length === 0 && own.length === before) return null;
-  const why = added.length > 0 ? "note" : "remove_note";
-  const list = pdfArray([...own, ...added]);
-  const held = refOf(raw);
-  if (held !== null) return { ref: held, value: list, why };
-  const value = doc.get(page.ref);
-  return value === null ? null : { ref: page.ref, value: withKey(value, "Annots", list), why };
 }
 
 export interface NotesBuilt {

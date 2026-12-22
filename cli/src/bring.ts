@@ -1,5 +1,6 @@
 // ao bring: the tracked changes and comments of other copies of a Word file brought into it, each under its own
-// author and date with the extent its copy gives it (core/bring), checked before anything is written. Refused while
+// author and date with the extent its copy gives it (core/bring), checked before anything is written; a PDF's copies
+// bring their notes (pdf/bring.ts). Refused while
 // the file's folder holds edits no save took. The result is written as one version with an undo record, so ao undo
 // takes it back, and the folder is laid out again from it: the answer is the receipt, then what open prints.
 import { existsSync, readFileSync } from "node:fs";
@@ -16,20 +17,25 @@ import { AO_AUTHOR, asking, openTurn } from "@agentic-office/host/session";
 import { dateNow } from "@agentic-office/host/sidecar";
 import { pathsOf, readHost } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
+import { pdfBring } from "./pdf/bring.ts";
 import { aoOpen, type Said } from "./verbs.ts";
 import { versionWritten } from "./versions.ts";
 
 const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: lines.join("\n") });
 
+const isPdf = (path: string): boolean => /\.pdf$/iu.test(path);
+
 /** Why the call cannot run, or null. */
 function refused(file: string, copies: readonly string[]): string | null {
   const p = pathsOf(file);
   if (!existsSync(p.file)) return `ao: no file ${p.file}`;
-  if (!/\.docx$/iu.test(p.name))
-    return `ao bring: it brings changes into a Word file (.docx), and ${p.name} is not one`;
+  const pdf = isPdf(p.name);
+  if (!pdf && !/\.docx$/iu.test(p.name))
+    return `ao bring: it brings changes into a Word file (.docx) and notes into a PDF (.pdf), and ${p.name} is neither`;
   for (const c of copies) {
     if (!existsSync(c)) return `ao: no file ${c}`;
-    if (!/\.docx$/iu.test(c))
+    if (pdf && !isPdf(c)) return `ao bring: it brings notes from other copies of a PDF (.pdf), and ${c} is not one`;
+    if (!pdf && !/\.docx$/iu.test(c))
       return `ao bring: it brings changes from Word files (.docx), and ${c} is not one`;
     if (resolve(c) === p.file) return `ao bring: ${c} is the file itself; name the other copies`;
   }
@@ -59,16 +65,19 @@ async function written(file: string, bytes: Uint8Array): Promise<Said | null> {
 
 /**
  * `only`: words that name the changes and comments to bring (core/bring/only.ts), none bringing them all; `author`:
- * whose the comments that say left-out changes are, else the folder's author, else "Agent".
+ * whose the comments that say left-out changes are, else the folder's author, else "Agent"; of a PDF, whose notes to
+ * bring, none bringing everyone's.
  */
 export async function aoBring(
   file: string,
   copies: readonly string[],
   only: readonly string[] = [],
   author: string | null = null,
+  env: NodeJS.ProcessEnv = {},
 ): Promise<Said> {
   const why = refused(file, copies);
   if (why !== null) return said(2, why);
+  if (isPdf(file)) return pdfBring(file, copies, only, author, env);
   const p = pathsOf(file);
   const left = await edits(file);
   if (left.length > 0)

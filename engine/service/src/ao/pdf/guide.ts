@@ -61,7 +61,7 @@ export function pdfGuide(x: PdfProjection): string {
     ...factLines(x),
     "",
     fields,
-    "notes.md holds the notes, one a line, and forms to add or answer one; others' notes stay unless a line asks `remove {anchor}`. Its `stamp` lines print page numbers, prefixed running numbers or a legend. No change to the pages' text.",
+    "notes.md lists the notes, with forms to add or answer one; others' notes stay unless a line asks `remove {anchor}`. `ao bring \"<file>\" \"<copy>\"` adds another copy's notes as they are. `stamp` lines print page numbers, prefixed running numbers or a legend.",
     "page-order.md is the pages in order: move, delete or turn a line, or bring in another PDF's pages.",
     "pages/NN.md is each page's text, read only; # starts a heading.",
     "",

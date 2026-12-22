@@ -1,4 +1,5 @@
 // The PDF session: the fourth format on the one turn kernel.
+export { bringIntoPdf, type PdfBrought, type PdfCopy } from "./bring.ts";
 export { pdfCore, PDF_WRITES, type PdfCore } from "./core.ts";
 export { pdfClaimFix, claimParts } from "./fix.ts";
 export { openPdfSession, pdfDoors, type PdfSession } from "./session.ts";

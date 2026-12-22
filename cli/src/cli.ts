@@ -48,6 +48,7 @@ export const USAGE: string = [
   '       ao new <file.pdf> --from "<talk.pptx> · <settings>"  draw a Word file, workbook or deck as PDF pages through LibreOffice, the settings after ·: a deck as slides, "3 slides a page, lines for notes" (1, 2, 3, 4, 6 or 9; A4 or Letter) or "slides with notes", "hidden slides too"; a workbook\'s visible sheets, a wide one a page wide ("as set" keeps its scale; sheets "A", "B"); a Word file as it prints ("with changes" marks them); PDFs and drawn files join in the order given',
   "       ao undo <file>                                       put a file back as it was before its folder's last save, and lay the folder out again",
   "       ao bring <file.docx> <copy.docx>... [--only <words>] [--author <name>]  bring other copies' tracked changes and comments into a Word file, each under its own author and date, and print the receipt; --only brings just the changes and comments whose words hold these, or where none does, those in the paragraphs that do; a change set aside in a clash is a comment under <name> that says it",
+  "       ao bring <file.pdf> <copy.pdf>... [--author <name>] [--only <words>]  bring the notes, marks, drawings and stamps other copies of a PDF hold into it, each with its author, dates, colour, look, place and replies, and print the receipt; --author brings one person's, --only those whose words hold these or that mark them, or where none does, those of a person so named",
   "       ao look <file> [--out <dir>] [--pages <3-5>]        draw its pages as PNG files: a PDF always, with each field's anchor; a Word file, a workbook or a deck where LibreOffice is installed",
   "       ao look <file.xlsx> [--sheet <name>] [--range <A1:H40>] [--pages <3-5>] [--zoom <2>]  a workbook's one sheet, one cell range of it alone, some pages, or larger images; it says how each sheet prints",
   '       ao look <file.pptx> [--pages <3-5>] [--zoom <2>] [--range "x 1 y 5 w 4 h 2"]  some slides, a hidden one too, larger, or one region of each in inches',
@@ -165,7 +166,7 @@ export async function runAo(
       given.every((f) => f === "only" || f === "author") &&
       only.every((w) => w !== "") &&
       author !== ""
-      ? withStore(verb, file, () => aoBring(file, rest, only, author), env)
+      ? withStore(verb, file, () => aoBring(file, rest, only, author, env), env)
       : usage;
   }
   if (verb === "pending")
