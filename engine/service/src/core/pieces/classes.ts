@@ -101,9 +101,13 @@ function bump(t: Map<string, Tally>, key: string, member: Member): void {
   t.set(key, { member: hit?.member ?? member, n: (hit?.n ?? 0) + 1 });
 }
 
-/** A member's vote: its value's key, a hex that draws the declared slot's colour counting as the slot. */
+/**
+ * A member's vote: its value's key, a hex that draws the declared slot's colour counting as the slot. A list its slide
+ * numbers, where the layout does not, has none: its words are counted, which says nothing of the deck's other lists.
+ */
 function voteKey(prop: LookProp, look: Look, declared: Look | null): string | null {
   const k = valueKey(prop, look);
+  if (prop === "bullet" && k?.startsWith("auto:") === true && k !== valueKey(prop, declared ?? {})) return null;
   const slot = declared?.color?.ref ?? null;
   if (prop === "color" && look.color?.ref === null && slot !== null)
     return look.color.rgb === declared?.color?.rgb ? slot : k;
