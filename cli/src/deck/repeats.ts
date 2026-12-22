@@ -121,6 +121,9 @@ function rowWithout(line: string, drop: ReadonlySet<number>): string {
   });
 }
 
+/** A list's number as its lines are typed with it, `2.` or `b)`. */
+const NUMBERED = /^(?:\d+|[a-z]+)[.)]$/u;
+
 /** A line without the anchor it starts with, its drawn bullet as the one a new line is typed with. */
 function wordsWithout(line: string, drawn: string | undefined): string {
   const [, indent = "", words = ""] = /^(\s*)\{[a-z0-9]+\} ?(.*)$/u.exec(line) ?? [];
@@ -217,7 +220,9 @@ export function onceEach(
     const at = lines.get(s.file) ?? [];
     const line = at[s.line - 1] ?? "";
     if (s.kind !== "cell") {
-      at[s.line - 1] = wordsWithout(line, known.bullets.get(s.anchor));
+      const drawn = known.bullets.get(s.anchor);
+      // A line of a piece copied with it keeps its number; copied by itself, it is one more line of its list.
+      at[s.line - 1] = wordsWithout(line, NUMBERED.test(drawn ?? "") && within(copies, s) ? undefined : drawn);
       unflag(at, s);
     }
   }
