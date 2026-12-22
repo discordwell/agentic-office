@@ -312,10 +312,39 @@ function heightened(
   return out;
 }
 
+/**
+ * The wrapped cells of the columns the batch makes narrower, whose rows may now be too low for them: of rows with a
+ * height stored, as a program sizes the rest itself when it opens the file. A height by hand that cut the cell's text
+ * at the column's old width is someone's choice, and its row is left.
+ */
+function rewrapped(
+  model: WorkbookModel,
+  widths: ReadonlyMap<SheetKey, ReadonlyMap<number, ColumnChange>>,
+): CellAt[] {
+  const out: CellAt[] = [];
+  for (const [key, cols] of widths) {
+    const sheet = sheetOf(model, key);
+    const less = [...cols.values()].filter((c) => c.to < c.from).map((c) => c.col);
+    if (sheet === undefined || less.length === 0) continue;
+    const across = sheet.merges.filter((m) => m.top === m.bottom && less.some((col) => m.left < col && col <= m.right));
+    const anchors = new Set(across.map((m) => `${m.top}:${m.left}`));
+    for (const row of sheet.cells.rowNumbers()) {
+      const line = sheet.rows.get(row);
+      if (line?.size == null) continue;
+      for (const c of sheet.cells.row(row)) {
+        if (!less.includes(c.at.col) && !anchors.has(`${row}:${c.at.col}`)) continue;
+        const cut = sheet.heightsByHand.has(row) && (heightNeed(model, sheet, c, new Map()) ?? 0) > line.size;
+        if (!cut) out.push(c.at);
+      }
+    }
+  }
+  return out;
+}
+
 export function planLayout(model: WorkbookModel, ask: LayoutAsk): SheetLayoutPlan[] {
   const widths = asked(model, ask);
   widened(model, ask, widths);
-  const heights = heightened(model, ask.shown, widths);
+  const heights = heightened(model, [...ask.shown, ...rewrapped(model, widths)], widths);
   const frozen = new Map<SheetKey, SheetLayoutPlan["frozen"]>();
   for (const f of ask.freezes) {
     const from = panesOf(sheetOf(model, f.sheet)?.frozen ?? null);

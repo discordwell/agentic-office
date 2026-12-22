@@ -26,6 +26,8 @@ export interface RawCell {
 export interface SheetDataRead {
   readonly cells: readonly RawCell[];
   readonly rows: ReadonlyMap<number, LineProps>;
+  /** The rows whose height someone set by hand (customHeight). */
+  readonly byHand: ReadonlySet<number>;
 }
 
 const ERRORS: ReadonlySet<string> = new Set(ERROR_VALUES);
@@ -167,6 +169,7 @@ export function readSheetData(
   const ctx: Context = { sheet, strings, date1904, tag: (local) => prefix + local };
   const cells: RawCell[] = [];
   const rows = new Map<number, LineProps>();
+  const byHand = new Set<number>();
   let r = 0;
   for (const rowEl of childElements(t, sheetData)) {
     if (tagName(t, rowEl) !== ctx.tag("row")) continue;
@@ -175,6 +178,7 @@ export function readSheetData(
     const props = rowProps(a);
     if (props.hidden || props.outline !== 0 || props.xf !== null || props.size !== null)
       rows.set(r, props);
+    if (props.size !== null && bool(a.get("customHeight"), false)) byHand.add(r);
     let col = 0;
     for (const c of childElements(t, rowEl)) {
       if (tagName(t, c) !== ctx.tag("c")) continue;
@@ -183,5 +187,5 @@ export function readSheetData(
       cells.push(cellOf(t, c, ref === null ? r : Number(ref[2]), col, ctx));
     }
   }
-  return { cells, rows };
+  return { cells, rows, byHand };
 }

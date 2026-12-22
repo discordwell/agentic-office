@@ -89,6 +89,8 @@ export interface SheetModel {
   /** Sparse, by row then column. */
   readonly cells: CellStore;
   readonly rows: ReadonlyMap<number, LineProps>;
+  /** The rows whose height someone set by hand (customHeight), which a program that opens the file never sizes. */
+  readonly heightsByHand: ReadonlySet<number>;
   /** From <cols>, expanded per column. */
   readonly cols: ReadonlyMap<number, LineProps>;
   readonly merges: readonly RangeAt[];

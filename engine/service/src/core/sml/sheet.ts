@@ -29,6 +29,7 @@ import { attr, bool, descendants, int, isEl, kid, kids, nsOf, num, relId } from 
 export interface SheetDraft {
   readonly raw: readonly RawCell[];
   readonly rows: ReadonlyMap<number, LineProps>;
+  readonly heightsByHand: ReadonlySet<number>;
   readonly cols: ReadonlyMap<number, LineProps>;
   readonly merges: readonly RangeAt[];
   readonly frozen: { readonly rows: number; readonly cols: number } | null;
@@ -53,6 +54,7 @@ export const DEFAULT_WIDTH = 9.140625;
 export const EMPTY_DRAFT: SheetDraft = {
   raw: [],
   rows: new Map(),
+  heightsByHand: new Set(),
   cols: new Map(),
   merges: [],
   frozen: null,
@@ -150,6 +152,7 @@ function anchorsOf(t: XmlTokens, holder: number, into: Map<string, Area>): void 
 interface Parts {
   raw: RawCell[];
   rows: ReadonlyMap<number, LineProps>;
+  heightsByHand: ReadonlySet<number>;
   cols: Map<number, LineProps>;
   merges: RangeAt[];
   frozen: SheetDraft["frozen"];
@@ -170,6 +173,7 @@ function child(t: XmlTokens, el: number, name: string, ctx: SheetContext, p: Par
       const d = readSheetData(t, el, ctx.key, ctx.strings, ctx.date1904);
       p.raw = [...d.cells];
       p.rows = d.rows;
+      p.heightsByHand = d.byHand;
       return;
     }
     case "cols":
@@ -236,6 +240,7 @@ export function readSheet(t: XmlTokens, ctx: SheetContext): SheetDraft {
   const p: Parts = {
     raw: [],
     rows: new Map(),
+    heightsByHand: new Set(),
     cols: new Map(),
     merges: [],
     frozen: null,
