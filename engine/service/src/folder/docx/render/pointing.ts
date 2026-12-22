@@ -211,28 +211,37 @@ function blanks(blocks: readonly ProjectedBlock[], last: string): Pointing[] {
   return out;
 }
 
-/** The body's outermost complex fields whose begin and end stand in different blocks, each with the blocks between. */
+/**
+ * The body's outermost complex fields whose begin and end stand in different blocks, each with the blocks between.
+ * `rebuilt`: the begin of each table of contents a save writes from the headings.
+ */
 export function spansOf(
   n: Named,
   blocks: readonly ProjectedBlock[],
   shown: readonly ViewBlock[],
+  rebuilt: ReadonlySet<number>,
 ): FieldSpan[] {
   const body = blocks.filter((b) => b.kind !== "cell");
   const own = owners(n, shown);
   const out: FieldSpan[] = [];
   let depth = 0;
   let from = -1;
+  let begin = -1;
   let instr = "";
   for (let i = 0; i < n.t.count; i++) {
     if (n.t.kind[i] !== TOKEN.start && n.t.kind[i] !== TOKEN.empty) continue;
     if (n.name[i] === "w:instrText" && depth === 1) instr += textContent(n.t, i);
     if (n.name[i] !== "w:fldChar") continue;
     const type = attr(n, i, "w", "fldCharType");
-    if (type === "begin" && depth++ === 0) [from, instr] = [own[i] ?? -1, ""];
+    if (type === "begin" && depth++ === 0) [from, begin, instr] = [own[i] ?? -1, i, ""];
     if (type !== "end" || depth === 0 || --depth > 0) continue;
     const to = own[i] ?? -1;
     if (from >= 0 && to > from)
-      out.push({ field: fieldName(instr), anchors: body.slice(from, to + 1).map((b) => b.anchor) });
+      out.push({
+        field: fieldName(instr),
+        anchors: body.slice(from, to + 1).map((b) => b.anchor),
+        ...(rebuilt.has(begin) ? { rebuilt: true } : {}),
+      });
   }
   return out;
 }

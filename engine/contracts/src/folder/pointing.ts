@@ -27,6 +27,8 @@ export interface FieldSpan {
   /** The field's name, as its instruction starts: "TOC". */
   readonly field: string;
   readonly anchors: readonly AnchorId[];
+  /** A table of contents that a save writes from the headings (ao/contents.ts): what is typed there changes nothing. */
+  readonly rebuilt?: true;
 }
 
 /** One line's fault: `count` of its `of` targets are gone (a table of contents' entries); 1 of 1 for the rest. */

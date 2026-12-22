@@ -19,6 +19,7 @@ export * from "./card/index.ts";
 export { titleOfSlide } from "./deck-refs/app-props.ts";
 export {
   contentsBehind,
+  contentsRebuilt,
   contentsShown,
   entriesUnpaged,
   keptContents,

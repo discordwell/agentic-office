@@ -413,6 +413,8 @@ export type FolderNote =
         | "line_apart"
         /** A line between a paragraph and the line of an object it holds, read after both (diff/object-lines.ts). */
         | "past_object"
+        /** A line typed over a table of contents a save writes from the headings, or where one of its lines was. */
+        | "contents_typed"
         | "moved_as_delete_insert"
         | "row_from_line"
         | "read_only_restored"
@@ -599,6 +601,7 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
       "anchor_braces",
       "line_apart",
       "past_object",
+      "contents_typed",
       "moved_as_delete_insert",
       "row_from_line",
       "read_only_restored",

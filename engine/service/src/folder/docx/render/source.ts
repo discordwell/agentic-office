@@ -24,6 +24,7 @@ import {
   cellFill,
   changeCount,
   child,
+  contentsRebuilt,
   contentsShown,
   shownProperties,
   storedPages,
@@ -223,7 +224,7 @@ export function folderSource(
       });
     if (withFaces && scope === "body" && named !== undefined) {
       pointing = pointingOf(view.wdoc, named, p.blocks, shown);
-      spans = spansOf(named, p.blocks, shown);
+      spans = spansOf(named, p.blocks, shown, contentsRebuilt(doc));
       copies = story === undefined ? [] : [...fieldCopies(story, view.wdoc).keys()];
       const marks = p.blocks.flatMap((b, i) => {
         const s = shown[i]?.source;

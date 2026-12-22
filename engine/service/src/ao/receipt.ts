@@ -199,6 +199,7 @@ const OWN_LINES = ["by_hand_kept", "own_line_kept", "table_line_kept"] as const;
 const UNSAID = [
   "line_apart",
   "past_object",
+  "contents_typed",
   "read_only_restored",
   "last_kept",
   "end_kept",

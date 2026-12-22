@@ -79,8 +79,10 @@ async function contentsTurn(
   }
   const now = t.door.onDisk().version;
   const undos = readUndos(p);
-  if (now !== was && undos.at(-1)?.before === before)
-    writeUndos(p, [...undos.slice(0, -1), { before, after: now }]);
+  if (now !== was) {
+    const others = undos.at(-1)?.before === before ? undos.slice(0, -1) : undos;
+    writeUndos(p, [...others, { before, after: now }]);
+  }
   return out;
 }
 

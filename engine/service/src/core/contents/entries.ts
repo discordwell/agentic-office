@@ -137,6 +137,14 @@ export const contentsShown = (doc: OpenDocument): ContentsShown[] =>
     return left !== null ? { left } : showsNow(f, entries) ? "current" : "stale";
   });
 
+/** The begin token of each table of contents of the body that a save brings to the headings. */
+export const contentsRebuilt = (doc: OpenDocument): Set<number> =>
+  new Set(
+    contentsOf(doc, contentsHeld(doc)).flatMap(({ f, held }) =>
+      (f.unsupported ?? held.off) === null ? [f.begin] : [],
+    ),
+  );
+
 /** An entry as it shows, or as its heading would have it show: its level, null where its style tells none. */
 export interface ListedEntry {
   readonly level: number | null;

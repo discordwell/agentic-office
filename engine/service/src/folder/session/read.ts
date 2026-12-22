@@ -20,6 +20,7 @@ import {
   type TableKeep,
 } from "../docx/diff/index.ts";
 import { HEADER_FOOTER_FILE, NOTES_FILE } from "../docx/parse/file.ts";
+import { pastContents } from "../docx/diff/contents-lines.ts";
 import { pastObjects } from "../docx/diff/object-lines.ts";
 import { linesApart } from "../docx/parse/joined.ts";
 import { itemsOnLine } from "../docx/render/properties.ts";
@@ -93,13 +94,17 @@ async function readFolder(st: SessionState, d: DocFolder, apart: boolean): Promi
         : f.editable && text !== f.text
           ? typedOver(r.lines, readFolderFile(f, f.text).lines, st.switches.expressible)
           : r.lines;
-    const read = f.editable ? pastObjects(d.base, paged) : { lines: paged, past: [] };
-    lines.set(f.path, read.lines);
-    for (const at of read.past) noted.push({ note: "past_object", at });
-    if (f.editable) {
-      parsed.push(...r.problems);
-      noted.push(...r.notes);
+    if (!f.editable) {
+      lines.set(f.path, paged);
+      continue;
     }
+    const list = pastContents(d.base.spans, () => readFolderFile(f, f.text).lines, paged, r.problems);
+    const read = pastObjects(d.base, list.lines);
+    lines.set(f.path, read.lines);
+    for (const at of list.typed) noted.push({ note: "contents_typed", at });
+    for (const at of read.past) noted.push({ note: "past_object", at });
+    parsed.push(...list.problems);
+    noted.push(...r.notes);
   }
   if (restore.length > 0) await st.store.write(d.file, restore);
   const made = stored.get(NOTES_FILE);

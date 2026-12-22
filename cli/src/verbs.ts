@@ -618,8 +618,10 @@ async function saved(
     result.outcome === "partial" ? heldIn(result.problems, report, lineIn(t.base)) : new Set<string>();
   const lay = (since?: ReadonlyMap<string, string>) =>
     laidOutAgain(p, held, new Set(t.base.keys()), since);
+  // What is typed over a table of contents asks for its lines as the headings have them, with no other change too.
+  const listed = after !== before || result.notes.some((n) => n.note === "contents_typed");
   const { laid, line, wrote } =
-    after === before || !showsContents(t.base)
+    !listed || !showsContents(t.base)
       ? { laid: await lay(), line: null, wrote: false }
       : await contentsPass(p, { version: before, bytes: was, base: t.base }, lay, env, limit);
   const counted =

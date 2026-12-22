@@ -56,6 +56,8 @@ export const OTHER_NOTES: {
     "read as a line of its own, since the line break before it was lost: it stood on the end of the line above it",
   past_object:
     "the line stands after the ⟦…⟧ line you wrote it above, since what that shows is in the paragraph before it: to have it higher, write it above that paragraph",
+  contents_typed:
+    "a save writes the table of contents from the headings, so what was typed there was read as asking for that",
   moved_as_delete_insert:
     "the moved line was saved as a deletion where it was and an insertion here",
   row_from_line:
