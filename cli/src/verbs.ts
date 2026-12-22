@@ -45,6 +45,7 @@ import { withAstray } from "./astray.ts";
 import { contentsPass, showsContents } from "./contents.ts";
 import { closeHeld } from "./hand-over.ts";
 import { heldIn } from "./held-files.ts";
+import { pagesKept } from "./kept-pages.ts";
 import { undosKept } from "./kept-undo.ts";
 import { laidPages } from "./laid-pages.ts";
 import { goneLine, laidOutAgain, lostLines, mergeEdits, textsNow, withFiles } from "./layout.ts";
@@ -199,7 +200,7 @@ export async function aoOpen(
       `ao: ${p.folder} is there and holds no ao state: move it away, or run ao open --fresh`,
     );
   const laying = calls === null ? null : { env: calls.env, limit: openLimit(calls.limit) };
-  if (laying !== null && endsKept(p) === null)
+  if (laying !== null && endsKept(p) === null && pagesKept(p, laying.env) === null)
     void laidPages(p, new Uint8Array(readFileSync(p.file)), laying.env, laying.limit);
   const t = await openTurn(p, withAsked(host ?? newHost(), asked));
   if (t.laidOut === null) {

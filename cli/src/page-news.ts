@@ -17,6 +17,7 @@ import { laidBy, laidPages, type LaidPages } from "./laid-pages.ts";
 import { LIBRE } from "./page-drawer.ts";
 import { endMarks, endsKept, keepEnds, type PageEnds } from "./page-marks.ts";
 import { shortLastPage } from "./last-page.ts";
+import { keepPages, pagesKept, type KeptPages } from "./kept-pages.ts";
 import type { Limit } from "./limit.ts";
 import { linesDown } from "./lines-down.ts";
 import { placed } from "./page-ends.ts";
@@ -94,6 +95,37 @@ async function hadAtOpen(
 /** The ends of the pages, for the marks in the body; none for a file whose words were drawn in other widths. */
 const endsOf = (laid: Laid, { by, off }: LaidPages): PageEnds => ({ by, marks: off.length > 0 ? [] : endMarks(laid) });
 
+/** What is known of a file's pages, and the program that laid them out. */
+type Found = KeptPages & { readonly by: string };
+
+/** What a layout tells of the file's pages, kept for the next open of the same bytes where LibreOffice made it. */
+function foundIn(p: Paths, laid: Laid, drawn: LaidPages, notes: readonly PageNote[], env: NodeJS.ProcessEnv): Found {
+  const { by, marks } = endsOf(laid, drawn);
+  const found = { marks, pages: laid.pages.length, keys: notes.map((n) => n.key) };
+  if (by === LIBRE) keepPages(p, env, found);
+  return { ...found, by };
+}
+
+/** What an open or a save before told of the same bytes, where the folder's lines have the anchors it speaks of. */
+function keptFor(p: Paths, lines: readonly BodyLine[], env: NodeJS.ProcessEnv): Found | null {
+  const kept = pagesKept(p, env);
+  const anchors = new Set(lines.map((l) => l.anchor));
+  return kept?.marks.every((m) => anchors.has(m.anchor)) === true ? { ...kept, by: LIBRE } : null;
+}
+
+async function foundNow(
+  p: Paths,
+  lines: readonly BodyLine[],
+  env: NodeJS.ProcessEnv,
+  limit: Limit,
+): Promise<Found | null> {
+  const drawn = await laidPages(p, new Uint8Array(readFileSync(p.file)), env, limit);
+  if (drawn === null) return null;
+  const { pages } = drawn;
+  const laid = { pages, lines, placing: placed(pages, lines, marginLines(p.folder)) };
+  return foundIn(p, laid, drawn, saveNotes(laid), env);
+}
+
 /**
  * The pages of the file as an open found it, laid out by `limit`, kept with where they end; what a save's pages are
  * held against comes from the same layout. `texts`: the folder's files, by path; null where they hold edits the file
@@ -107,17 +139,15 @@ export async function pagesOpened(
 ): Promise<void> {
   const lines = folderLines(p.folder);
   if (endsKept(p) !== null || !wordy(lines)) return;
-  const drawn = await laidPages(p, new Uint8Array(readFileSync(p.file)), env, limit);
-  if (drawn === null) return;
-  const { pages, by } = drawn;
-  const laid = { pages, lines, placing: placed(pages, lines, marginLines(p.folder)) };
-  keepEnds(p, endsOf(laid, drawn));
+  const found = keptFor(p, lines, env) ?? (await foundNow(p, lines, env, limit));
+  if (found === null) return;
+  const { by, marks, pages, keys } = found;
+  keepEnds(p, { by, marks });
   if (texts === null) return;
   const version = versionAt(p.file);
   const opened = openedOf(p, { before: version, after: version, base: texts });
   if (opened.version !== version || opened.laid !== null) return;
-  const keys = saveNotes(laid).map((n) => n.key);
-  writeJson(pathOf(p), { ...opened, laid: { by, pages: pages.length, keys } });
+  writeJson(pathOf(p), { ...opened, laid: { by, pages, keys: [...keys] } });
 }
 
 /** A second page of at most this many lines is the first one run over, not a file that grew. */
@@ -161,8 +191,8 @@ async function newOn(
   if (drawn === null) return { news: null, ends: null };
   const { pages, by, off } = drawn;
   const laid = { pages, lines, placing: placed(pages, lines, marginLines(p.folder)) };
-  const ends = endsOf(laid, drawn);
   const all = saveNotes(laid);
+  const ends = { by, marks: foundIn(p, laid, drawn, all, env).marks };
   const spill = all.some((n) => n.page === 2) ? null : spillNote(laid);
   if (all.length === 0 && spill === null) return { news: { notes: [], count: "", by, off }, ends };
   const had = await hadAtOpen(p, opened, by, env, limit);

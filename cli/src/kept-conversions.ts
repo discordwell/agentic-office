@@ -20,7 +20,7 @@ const FONTS = [
 ];
 
 /** The program, and when it and each folder of fonts last changed. */
-const drawnWith = (program: string | null): string =>
+export const drawnWith = (program: string | null): string =>
   [
     ...(program === null ? [] : [program]),
     ...FONTS.filter((dir) => existsSync(dir)).flatMap((dir) => [
