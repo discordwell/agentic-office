@@ -135,5 +135,11 @@ export function renderHeaderFooter(
     else if (b.kind === "row") lines.push(...rowAttach(b, ctx.byAnchor, listed));
     else if (b.kind !== "cell") lines.push(...fixedAttach(b));
   }
+  // A cell's paragraphs are on their row's line, so a change in it finds the paragraph it is of, as in the body.
+  for (const b of parts) {
+    const row = b.kind === "row" ? at.get(b.anchor) : undefined;
+    if (b.kind !== "row" || row === undefined) continue;
+    for (const a of b.cells.flat()) if (!at.has(a)) at.set(a, row);
+  }
   return { text: lines.map((l) => `${l}\n`).join(""), at, editable };
 }
