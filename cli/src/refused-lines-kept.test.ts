@@ -135,7 +135,7 @@ it("keeps two refused style lines the agent swapped in the order it wrote them",
 it("keeps a refused style line the agent added where it added it", async () => {
   const file = await memo();
   edited(file, "body.md", (ls) => ls.map((l) => l.replace("07.40", "07.55")));
-  const added = "[Quote]     Smalt 12 italic";
+  const added = "[Skerrin quote]     Smalt 12 italic";
   const wrote = edited(file, "styles.md", (ls) => {
     const k = ls.findIndex((l) => l.includes("on no line yet:"));
     return [...ls.slice(0, k), added, ...ls.slice(k)];
