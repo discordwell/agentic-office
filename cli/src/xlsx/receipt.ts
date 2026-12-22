@@ -293,6 +293,9 @@ function resultsToCheck(x: ReceiptInput, written: readonly SheetEdit[], named: (
   });
 }
 
+/** A workbook's save draws nothing, so a reply that calls its pages checked rests on a look after it. */
+const UNDRAWN = "Its pages are not drawn.";
+
 export function xlsxReceipt(x: ReceiptInput): string {
   // Each line once: a fill or a look over more cells than a call takes is sent in bands that share its edit.
   const written = [...new Set(x.sent.applied.flatMap((a) => a.edits))];
@@ -357,7 +360,7 @@ export function xlsxReceipt(x: ReceiptInput): string {
     none === null && rest.length === 0 ? " Everything else in the file is as it was." : "";
   // The looks one format.md line sends in parts, a cell's look copied and words set over it, are one change.
   const n = new Set(written.map((e) => (e.kind === "look" ? e.from : e))).size;
-  const head = `Saved ${x.name}: ${n} ${n === 1 ? "change" : "changes"} written${refused.length === 0 ? "" : `, ${refused.length} not`}.${was}`;
+  const head = `Saved ${x.name}: ${n} ${n === 1 ? "change" : "changes"} written${refused.length === 0 ? "" : `, ${refused.length} not`}. ${UNDRAWN}${was}`;
   const lines = writtenLines(written, x, many, named, x.problems);
   return [head, ...(none === null ? [] : [none]), ...lines, ...(stored === null ? [] : [stored]), ...rest].join("\n");
 }
