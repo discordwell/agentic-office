@@ -120,6 +120,8 @@ export interface SheetChartFact {
   /** The categories it draws in colour over grey, and whether each point carries its value. */
   readonly marked?: readonly string[];
   readonly labels?: boolean;
+  /** What of the ranges given it does not draw as points: the rest of whole columns, a heading, its series' name. */
+  readonly read?: readonly ("whole" | "heading")[];
 }
 const count = z.number().int().min(0);
 const text = z.string();
@@ -203,6 +205,7 @@ export const SheetChartFactSchema: Schema<SheetChartFact> = z.strictObject({
   across: opt(z.array(z.number().int().min(1))),
   marked: opt(z.array(z.string())),
   labels: opt(z.boolean()),
+  read: opt(z.array(z.enum(["whole", "heading"]))),
 });
 
 /** A sheet whose widths, panes or print set-up a batch changed, as the effect guard checks it (SheetEffect.layout). */

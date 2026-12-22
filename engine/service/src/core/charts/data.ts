@@ -171,8 +171,8 @@ export function cacheDifferences(read: ChartRead, book: WorkbookModel): CacheDif
         out.push({ series: i, what: "name", point: null, shown: s.name?.text ?? "", holds });
     }
     if (i === 0 || read.series[0]?.categories.ref !== s.categories.ref)
-      out.push(...pointDiffs(book, i, "category", s.categories));
-    out.push(...pointDiffs(book, i, "value", s.values));
+      for (const x of pointDiffs(book, i, "category", s.categories)) out.push(x);
+    for (const x of pointDiffs(book, i, "value", s.values)) out.push(x);
     return out;
   });
 }

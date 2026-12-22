@@ -82,7 +82,7 @@ export function chartTextItems(t: XmlTokens, read: ChartRead): ChartTextItem[] {
   if (!read.titleDeleted) put("title", read.title);
   for (const a of read.axes) if (!a.deleted) put(`${AXIS[a.kind]} axis title`, a.title);
   read.series.forEach((s, i) => put(`series ${i + 1} name`, s.name));
-  out.push(...categoryItems(t, read));
+  for (const x of categoryItems(t, read)) out.push(x);
   read.series.forEach((s, i) => {
     for (const l of s.labels) put(`series ${i + 1} label ${l.point + 1}`, l.text);
   });

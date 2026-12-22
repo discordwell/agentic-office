@@ -5,7 +5,9 @@ import type { ChartDress, ChartLegendAt, ChartLookIn } from "@agentic-office/typ
 import { placesAsked, seriesColour } from "../chart-series-asks.ts";
 import { endsOf, GRIDLINES, labelsAsked, settingWhy } from "../chart-settings.ts";
 import { chartEntries } from "./chart-lines.ts";
-import { lineWords, parseChart, type ChartLine, type ChartParts, type ChartsLayout } from "./charts.ts";
+import { cellsAsked } from "./chart-asked.ts";
+import { parseChart } from "./chart-parse.ts";
+import { lineWords, type ChartLine, type ChartParts, type ChartsLayout } from "./charts.ts";
 import type { Problem, SheetEdit } from "./edits.ts";
 
 const PATH = "charts.md";
@@ -251,15 +253,20 @@ export function chartsEdits(
     const key = `${sheet}!${parsed.n ?? ""}`;
     const was = base.lines.get(key);
     seen.add(key);
+    const parts = cellsAsked(parsed.parts, { n: was === undefined ? null : parsed.n, was: was?.parts ?? null, tables: base.tables(sheet) });
+    if (typeof parts === "string") {
+      problems.push({ file: PATH, line, text: t, why: parts });
+      continue;
+    }
     const from = { file: PATH, lines, before: was?.text ?? "", after: t };
     // A number no chart of the sheet has is a new chart typed as the lines of standing ones look.
     if (parsed.n === null || was === undefined) {
-      const added = addItem(parsed.parts);
+      const added = addItem(parts);
       if (typeof added === "string") problems.push({ file: PATH, line, text: t, why: added });
       else edits.push({ kind: "chart", sheet, ...added, from });
       continue;
     }
-    changed(sheet, was, { n: parsed.n, parts: parsed.parts }, { line, from }, { edits, problems });
+    changed(sheet, was, { n: parsed.n, parts }, { line, from }, { edits, problems });
   }
   for (const [key, l] of base.lines)
     if (!seen.has(key))

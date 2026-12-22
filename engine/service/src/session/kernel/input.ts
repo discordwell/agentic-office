@@ -1,6 +1,6 @@
 // Tool input as the client sent it: a defect with exactly one right repair is repaired and noted, then the input
 // is parsed with the tool's wire schema. Anything else is invalid_input, with didYouMean.
-import type { InputIssue, ReceiptNote } from "@agentic-office/contracts";
+import { issueWords, type InputIssue, type ReceiptNote } from "@agentic-office/contracts";
 
 type Fields = Record<string, unknown>;
 type Rule = Extract<ReceiptNote, { note: "input_repaired" }>["rule"];
@@ -319,7 +319,7 @@ function issuesOf(
     const near = unknown === undefined ? null : nearestFieldLoose(unknown, known);
     return {
       path,
-      problem: i.message,
+      problem: issueWords(i.message, path),
       expected:
         unknown === undefined
           ? "the field as the tool's description gives it"

@@ -19,7 +19,7 @@ const drawnIn =
 
 /** Each day near the chart's own by the text its format draws, the next one after its last before any other. */
 function daysNear(numbers: readonly number[], drawn: Drawn): (text: string) => number | null {
-  const [from, to] = [Math.floor(Math.min(...numbers)), Math.floor(Math.max(...numbers))];
+  const [from, to] = [Math.floor(numbers.reduce((a, b) => Math.min(a, b), Infinity)), Math.floor(numbers.reduce((a, b) => Math.max(a, b), -Infinity))];
   const days = new Map<string, number>();
   const put = (n: number): void => {
     const text = drawn(n);

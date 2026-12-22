@@ -3,7 +3,7 @@
 // removed one deletes it, and a `chart:` line with no number adds one. A chart the writer cannot change is a line of
 // its own kind, kept as it is. A legend, the category labels' place, each point's value and the alternative text are
 // parts in Excel's words: sheet.chart's wire has none of them for a chart it changes, so a save lays them on the parsed
-// op (diff-charts.ts, edits.ts).
+// op (diff-charts.ts, edits.ts). A line is read back by chart-parse.ts.
 import {
   fact,
   guideText,
@@ -21,8 +21,9 @@ import {
 } from "@agentic-office/types";
 import { LEGEND_WORDS } from "../../core/charts/index.ts";
 import type { ChartModel, WorkbookModel } from "../../core/sml/index.ts";
-import { asksOf, asksStart, asksWords, seriesAsks, type SeriesAsks } from "../chart-series-asks.ts";
-import { endsOf, endsText, GRIDLINES, isGridlines, parted, settingOf, unquoted, type Setting } from "../chart-settings.ts";
+import { asksOf, asksWords, type SeriesAsks } from "../chart-series-asks.ts";
+import { endsText, GRIDLINES } from "../chart-settings.ts";
+import { chartTables, type ChartTable } from "./chart-tables.ts";
 
 export interface ChartSeries {
   readonly values: string;
@@ -70,6 +71,8 @@ export interface ChartLine {
 }
 export interface ChartsLayout {
   readonly text: string;
+  /** The lists of a sheet a chart may draw, for a line that names no cells of its own. */
+  readonly tables: (sheet: string) => readonly ChartTable[];
   readonly lines: ReadonlyMap<string, ChartLine>;
 }
 
@@ -107,22 +110,20 @@ export const CHARTS_HEAD: readonly GuideLine[] = [
 ];
 
 /** The kinds a chart line names, in the order its guide lists them. */
-const KINDS: readonly ChartKind[] = ["column", "bar", "line", "pie", "area", "scatter"];
+export const KINDS: readonly ChartKind[] = ["column", "bar", "line", "pie", "area", "scatter"];
 /** Excel's words for an axis's label position, by the values the file holds. */
-const LABEL_WORDS: Readonly<Record<ChartTickLabels, string>> = {
+export const LABEL_WORDS: Readonly<Record<ChartTickLabels, string>> = {
   nextTo: "next to axis",
   low: "low",
   high: "high",
   none: "none",
 };
-const STACK_WORDS: Readonly<Record<ChartStack, string>> = {
+export const STACK_WORDS: Readonly<Record<ChartStack, string>> = {
   stacked: "stacked",
   percent: "100% stacked",
 };
-const LABELLED = "data labels";
-/** A kind that names two, as `combo`, `column+line` or `column and line`. */
-const COMBINED = /^chart(?: \d+)?: (?:combo|combination|combined|mixed|(?:column|bar|line|area)s?(?: ?[+&/-] ?| and | with )(?:a )?(?:column|bar|line|area))/iu;
-const keyOf = <K extends string>(words: Readonly<Record<K, string>>, word: string): K | undefined =>
+export const LABELLED = "data labels";
+export const keyOf = <K extends string>(words: Readonly<Record<K, string>>, word: string): K | undefined =>
   (Object.keys(words) as K[]).find((k) => words[k] === word);
 
 /** A reference as stored, its "$" dropped: "Summary!C4:C10". */
@@ -224,144 +225,9 @@ export function chartsLayout(model: WorkbookModel, form?: GuideForm): ChartsLayo
     }
   }
   if (entries.length === 0) lines.push("(no charts)");
-  return { text: `${lines.join("\n")}\n`, lines: new Map(entries.map((e) => [e.key, e] as const)) };
-}
-
-/** A chart line's number (null for a new one) and parts, or why it reads as none. */
-export function parseChart(line: string): { n: number | null; parts: ChartParts } | string {
-  const m = /^chart(?: (\d+))?: (\S+)(?: (.*))?$/u.exec(line.trim());
-  if (m === null) return 'a chart line starts `chart N: <kind> "Title"`';
-  const kind = KINDS.find((k) => k === m[2]);
-  if (kind === undefined) return `"${m[2] ?? ""}" is no kind of chart: write ${KINDS.slice(0, -1).join(", ")} or ${KINDS.at(-1) ?? ""}${COMBINED.test(line) ? "; a line among columns is a `column` chart whose series is written `series C2:C9 named C1, as line`" : ""}`;
-  const [first = "", ...rest] = parted(m[3] ?? "", " · ");
-  const parts: Draft = {
-    kind,
-    title: unquoted(first),
-    at: null,
-    categories: null,
-    series: [],
-    axes: null,
-    second: null,
-    numberFormat: null,
-    legend: null,
-    labels: null,
-    stack: null,
-    firstAt: null,
-    labelled: false,
-    gridlines: null,
-    ends: null,
-    secondEnds: null,
-    alt: null,
+  const tables = (name: string): readonly ChartTable[] => {
+    const sheet = model.sheets.find((x) => x.name === name);
+    return sheet === undefined ? [] : chartTables(model, sheet);
   };
-  for (const seg of rest) {
-    const why = takePart(parts, seg.trim());
-    if (why !== null) return why;
-  }
-  return { n: m[1] === undefined ? null : Number(m[1]), parts };
-}
-
-type Draft = { -readonly [K in keyof ChartParts]: ChartParts[K] };
-
-/** Takes a part of a chart line into its draft; why it reads as none, or null. */
-function takePart(parts: Draft, seg: string): string | null {
-  const [, word = "", value = ""] = /^(at|categories|series):? +(.*)$/u.exec(seg) ?? [];
-  const last = parts.series.at(-1);
-  const more = seriesAsks(seg);
-  const whole = Object.keys(more.asks).join() === "labels";
-  if (last !== undefined && more.left === "" && seg !== "" && !whole)
-    parts.series = [...parts.series.slice(0, -1), { ...last, asks: { ...last.asks, ...more.asks } }];
-  else if (word === "at") parts.at = value.trim();
-  else if (word === "categories") parts.categories = unquoted(value);
-  else if (word === "series") {
-    const s = seriesPart(value.trim());
-    if (typeof s === "string") return s;
-    parts.series = [...parts.series, s];
-  } else {
-    const set = settingOf(seg);
-    if (set === null) return `"${seg}" is no part of a chart line: at, categories, series, title, axes, values as, value axis, gridlines, legend, labels, data labels, stacked, 100% stacked, first at top, first at bottom, alt`;
-    const look = setPart(parts, set, seg);
-    if (typeof look === "string") return look;
-    Object.assign(parts, look);
-  }
-  return null;
-}
-
-/** An `axes` part's titles, the second value axis's the third, or why it reads as none. */
-function axesPart(value: string): Pick<ChartParts, "axes" | "second"> | string {
-  const given = parted(value, " / ");
-  const titles = given.length > 1 ? given : [...given, ""];
-  const [categories = null, values = null, second = null] = titles.map(unquoted);
-  if (![categories, values, second].includes("")) return { axes: { categories, values }, second };
-  const fixed = titles.map((x) => (unquoted(x) === "" ? "none" : x.trim())).join(" / ");
-  return `"axes ${value}": an axis title has words, or is none: write \`axes ${fixed}\``;
-}
-
-/** A series part's cells, name and asks, `D2:D9 named "Net", as line, on second axis`, or why it reads as none. */
-function seriesPart(value: string): ChartSeries | string {
-  const [cells = "", ...named] = parted(value, " named ", `"'`);
-  const name = named.length === 0 ? null : named.join(" named ").trim();
-  const shown = /^"[^"]*"/u.exec(name ?? "")?.[0];
-  const end = shown?.length ?? asksStart(name ?? cells);
-  const asked = seriesAsks((name ?? cells).slice(end));
-  const early = name === null ? "" : cells.slice(asksStart(cells));
-  const before = seriesAsks(early);
-  const left = [before.left, asked.left].filter((x) => x !== "").join(" ");
-  if (left !== "")
-    return `"series ${value}": "${left}" asks nothing of a series: after its cells and name write \`, as line\` or \`, on second axis\`, or put a name of several words in quotes`;
-  const bare = (s: string): string => s.replace(/[\s,;]+$/u, "").trim();
-  return {
-    values: bare(name === null ? cells.slice(0, end) : cells.slice(0, cells.length - early.length)),
-    name: name === null ? null : bare(name.slice(0, end)),
-    asks: { ...before.asks, ...asked.asks },
-  };
-}
-
-/** The part of its line a setting is, or why its value is none. */
-function setPart(parts: ChartParts, { key, value }: Setting, seg: string): Partial<ChartParts> | string {
-  const axes = parts.axes ?? { categories: null, values: null };
-  switch (key) {
-    case "legend": {
-      const at = value === "none" ? "none" : keyOf(LEGEND_WORDS, value);
-      return at === undefined ? `"${seg}": a legend sits ${Object.values(LEGEND_WORDS).join(", ")}, or none` : { legend: at };
-    }
-    case "gridlines":
-      return isGridlines(value) ? { gridlines: value } : `"${seg}" is no part of a chart line: gridlines run from the values, the categories, both or none, as \`gridlines none\``;
-    case "data labels":
-      return value === "on" || value === "none"
-        ? { labelled: value === "on" }
-        : `"${seg}": \`${LABELLED}\` writes each point's value at it, and \`no ${LABELLED}\` takes them off`;
-    case "value axis":
-    case "second value axis": {
-      const ends = endsOf(value);
-      if (typeof ends === "string") return `"${seg}": ${ends}`;
-      const text = ends.min === null && ends.max === null ? null : endsText(ends.min, ends.max);
-      return key === "value axis" ? { ends: text } : { secondEnds: text };
-    }
-    case "number format":
-      return { numberFormat: value };
-    case "title":
-      return { title: unquoted(value) };
-    case "axes":
-      return axesPart(value);
-    case "category axis title":
-      return { axes: { ...axes, categories: unquoted(value) } };
-    case "value axis title":
-      return { axes: { ...axes, values: unquoted(value) } };
-    case "second value axis title":
-      return { second: unquoted(value) };
-    case "labels": {
-      const at = keyOf(LABEL_WORDS, value);
-      return at === undefined
-        ? `"${seg}": the category axis's labels sit ${Object.values(LABEL_WORDS).join(", ")}; \`${LABELLED}\` writes each point's value at it`
-        : { labels: at };
-    }
-    case "stacked":
-      return { stack: keyOf(STACK_WORDS, value) ?? null };
-    case "first at":
-      return { firstAt: value === "top" ? "top" : "bottom" };
-    case "alt":
-      return unquoted(value) === ""
-        ? `"${seg}": write what the chart says, \`alt "Sales fell in May"\`, or leave the part out for none`
-        : { alt: unquoted(value) };
-  }
+  return { text: `${lines.join("\n")}\n`, tables, lines: new Map(entries.map((e) => [e.key, e] as const)) };
 }

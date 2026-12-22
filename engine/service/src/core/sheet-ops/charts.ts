@@ -35,6 +35,7 @@ import {
 } from "../sml/index.ts";
 import { bad, finishProblem, markedOf, named, seriesProblem, type Failed } from "./chart-checks.ts";
 import { absolute, categoriesOf, holdsNumbers, rangeOfRef, refOf, seriesOf } from "./chart-points.ts";
+import { cellsMeant, wholeCut, type ChartCells } from "./chart-cells.ts";
 import { likeChart } from "./chart-like.ts";
 import { clearOf } from "./chart-room.ts";
 import { seesOf } from "./chart-sees.ts";
@@ -119,7 +120,9 @@ function addOne(
   room: ChartRoom,
   n: number,
 ) {
-  const op = o.op as Extract<ChartOp, { op: "add_chart" }>;
+  const sent = o.op as Extract<ChartOp, { op: "add_chart" }>;
+  const { read, ...meant } = cellsMeant(model, sent.series, sent.categories);
+  const op = { ...sent, ...meant };
   const problem =
     seriesProblem(o.index, op.series, op.categories) ??
     finishProblem(o.index, op.kind, op) ??
@@ -166,6 +169,7 @@ function addOne(
     ...(across.length > 1 ? { across } : {}),
     ...(marked.length > 0 ? { marked: marked.map((k) => texts[k] ?? "") } : {}),
     ...(labels ? { labels: true } : {}),
+    ...(read.length > 0 ? { read } : {}),
   };
   const declared: Declared = {
     sheet: sheet.key,
@@ -207,6 +211,20 @@ function editOf(
   };
 }
 
+/** The cells an edit's ranges mean: the categories it names against the series it keeps, or its series against the ones that stand. */
+function editCells(
+  model: WorkbookModel,
+  chart: ChartModel,
+  op: Extract<ChartOp, { op: "edit_chart" }>,
+): Partial<Pick<typeof op, "series" | "categories">> & Pick<ChartCells, "read"> {
+  const had = rangeOfRef(model, chart.series[0]?.categories ?? null);
+  if (op.series !== undefined) return cellsMeant(model, op.series, op.categories === undefined ? had : op.categories);
+  if (op.categories == null) return { read: [] };
+  const kept = chart.series.flatMap((s) => rangeOfRef(model, s.values) ?? []).map((values) => ({ values }));
+  const cut = wholeCut(model, { series: kept, categories: op.categories });
+  return cut === null ? { read: [] } : { categories: cut.categories, read: ["whole"] };
+}
+
 function editOne(
   plan: PartPlan,
   model: WorkbookModel,
@@ -215,15 +233,12 @@ function editOne(
   chart: ChartModel,
   room: ChartRoom,
 ) {
-  const op = o.op as Extract<ChartOp, { op: "edit_chart" }>;
+  const sent = o.op as Extract<ChartOp, { op: "edit_chart" }>;
+  const { read, ...meant } = editCells(model, chart, sent);
+  const op = { ...sent, ...meant };
   const kind = op.turn ?? chart.kind ?? "column";
   const drawn = op.places === undefined ? kind : kindOfPlaces(op.places);
-  const categories =
-    op.categories !== undefined
-      ? op.categories
-      : op.series === undefined
-        ? undefined
-        : rangeOfRef(model, chart.series[0]?.categories ?? null);
+  const { categories } = op;
   if (op.series !== undefined) {
     const problem = seriesProblem(o.index, op.series, categories ?? null);
     if (problem !== null) return problem;
@@ -266,6 +281,7 @@ function editOne(
     ...(moved === null || was === null ? {} : { from: was }),
     series: now,
     ...(looks === null ? {} : { looks }),
+    ...(read.length > 0 ? { read } : {}),
   };
   const declared: Declared = {
     sheet: sheet.key,

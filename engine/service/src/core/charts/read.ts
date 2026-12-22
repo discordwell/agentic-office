@@ -120,7 +120,7 @@ function pointsOf(
   const pts = kids(t, cache, "pt", CHART);
   const stated = countEl === undefined ? null : int(attr(t, countEl, "val"));
   const idx = pts.map((p) => int(attr(t, p, "idx")) ?? -1);
-  const count = Math.max(stated ?? 0, ...idx.map((i) => i + 1), 0);
+  const count = idx.reduce((most, i) => Math.max(most, i + 1), stated ?? 0);
   const points: (string | number | null)[] = Array.from({ length: count }, () => null);
   for (const [k, p] of pts.entries()) {
     const i = idx[k] ?? -1;
