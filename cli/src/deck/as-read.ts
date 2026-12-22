@@ -12,7 +12,7 @@ import type { DeckBase } from "./folder.ts";
 import { headed } from "./heads.ts";
 import { linksRead } from "./links.ts";
 import { placesRead } from "./new-places.ts";
-import { onceEach, type CopiedCells } from "./repeats.ts";
+import { onceEach, type CopiedCells, type CopiedPieces } from "./repeats.ts";
 import { rowsAgain } from "./rows-again.ts";
 import { sectionsListed } from "./sections-listed.ts";
 import { factsOnLines } from "./typed-facts.ts";
@@ -26,20 +26,23 @@ export interface AsRead {
   readonly whole: ReadonlyMap<string, string>;
   /** The cells a new row's or column's were copied from with their anchors, whose look they take. */
   readonly copied: CopiedCells;
+  /** The pieces a new piece's lines were copied from with their anchors. */
+  readonly pieces: CopiedPieces;
 }
 
-/** `only`: the files a later pass writes; null in a first. */
+/** `only`: the files a later pass writes; null in a first. `cut`: the pieces whose own lines the save's first did not find. */
 export function asRead(
   base: DeckBase,
   typed: ReadonlyMap<string, string>,
   only: ReadonlySet<string> | null,
+  cut: ReadonlySet<string> = new Set(),
 ): AsRead {
   const links = linksRead(base, typed);
   const heads = headed(base, links.files);
   const lines = flushed(base, heads.files);
   const others = [...typed].filter(([f]) => only !== null && f.startsWith("slides/") && !only.has(f));
   const facts = factsOnLines(base, lines.files);
-  const read = onceEach(base, facts.files, new Set(heads.refused.keys()));
+  const read = onceEach(base, facts.files, new Set(heads.refused.keys()), cut);
   const again = rowsAgain(base, read.files, new Set(heads.refused.keys()));
   const mine = new Map(sectionsListed(base.files["deck.md"] ?? "", again.files));
   if (only !== null) {
@@ -66,5 +69,6 @@ export function asRead(
       ...others.filter(([f, text]) => text !== base.files[f]),
     ]),
     copied: read.copied,
+    pieces: read.pieces,
   };
 }

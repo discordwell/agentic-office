@@ -18,8 +18,9 @@ import { heldBack, waitingForNew } from "./replaces.ts";
 import { FIELD_WHY, typesNumber, wordsKept } from "./typed-field.ts";
 import { anchorsUnder } from "./waits.ts";
 import { elsewhere, type Homes } from "./elsewhere.ts";
+import { wholeCopies, type WholeCtx } from "./whole-copy.ts";
 
-export interface SlideCtx extends PieceCtx {
+export interface SlideCtx extends PieceCtx, WholeCtx {
   /** Where each piece is now, by anchor: the file it is in. */
   readonly piecesNow: ReadonlyMap<string, string>;
   /** The pieces whose lines stand on a new or a copied slide's file, by anchor. */
@@ -290,8 +291,8 @@ export function slideChanges(
   folder: SlideDoc,
   problems: Problem[],
 ): Change[] {
-  const ours = elsewhere(c.file, c.slide, folder, c.homes, problems);
-  const mine = misplaced(c.file, whole, ours, problems);
+  const taken = wholeCopies(c, elsewhere(c.file, c.slide, folder, c.homes, problems));
+  const mine = misplaced(c.file, whole, taken.now, problems);
   // A placeholder whose line this save deletes holds no place and takes no words: a box or a new line may take its place.
   const stays = new Set(mine.pieces.map((p) => p.anchor));
   const kept = { ...whole, pieces: whole.pieces.filter((p) => stays.has(p.anchor)) };
@@ -336,6 +337,7 @@ export function slideChanges(
   );
   const to = layoutNow(c.layouts, base, now);
   const changes = [
+    ...taken.copies,
     ...staying.flatMap(([b, n]) => {
       problems.push(...labelWhys(c.file, b, n, to));
       if (!typesNumber(n, b)) return pieceChanges(c, b, n, problems);
@@ -371,30 +373,4 @@ export function titleIn(doc: SlideDoc, was: SlideDoc | undefined, base: string |
   );
   if (words != null) return words;
   return piece === undefined ? (base ?? "untitled") : "untitled";
-}
-
-/** Every anchored paragraph of the base, by anchor, from the base's slide files; `bullets` those drawn, by anchor. */
-export function parasOf(
-  docs: ReadonlyMap<string, { readonly slide: string; readonly doc: SlideDoc }>,
-  bullets: ReadonlyMap<string, string>,
-): Map<string, ParaBase> {
-  const out = new Map<string, ParaBase>();
-  for (const { slide, doc } of docs.values()) {
-    const add = (box: string, paras: readonly PieceNode["paras"][number][]): void =>
-      paras.forEach((x, index) => {
-        if (x.anchor !== null)
-          out.set(x.anchor, {
-            box,
-            slide,
-            text: x.text,
-            level: x.level,
-            index,
-            drawn: bullets.has(x.anchor),
-            number: x.number,
-          });
-      });
-    for (const p of allPieces(doc.pieces)) add(p.anchor ?? "", p.paras);
-    if (doc.notes?.anchor != null) add(doc.notes.anchor, doc.notes.paras);
-  }
-  return out;
 }

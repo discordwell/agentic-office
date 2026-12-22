@@ -58,8 +58,10 @@ import { told } from "./told.ts";
 import { andCarried, heldBy } from "./waits.ts";
 import { drawSlides, NO_DRAWINGS, READ_ONE } from "./look.ts";
 import { clearDrawings } from "./look-at.ts";
+import { wholeLines } from "./whole-lines.ts";
 import { withMadeTables } from "./made-table.ts";
 import { withMadeSizes } from "./made-size.ts";
+import { cutFrom } from "./repeats.ts";
 import type { Sent } from "./send.ts";
 import { writes } from "./writes.ts";
 import { askedOf, touchedOf } from "./touched.ts";
@@ -80,6 +82,10 @@ type Pass = Said & {
   readonly open: readonly string[];
   readonly left: readonly StillFault[] | null;
   readonly wrote: Undo | null;
+  /** The pieces whose lines the first pass did not find on their own slides (repeats.ts). */
+  readonly cut?: ReadonlySet<string>;
+  /** Each line this pass or one before it left out, with why. */
+  readonly told?: ReadonlySet<string>;
 };
 const once = (exit: Said["exit"], text: string): Pass => ({
   exit,
@@ -211,8 +217,9 @@ async function saved(
     return once(1, changed);
   if (unsavedOf(p, base).length === 0)
     return once(0, `Nothing to save: no file of ${p.folder}/ differs from ${p.name}.`);
-  const { mine, noted, refused, whole, copied: cells } = asRead(base, folderNow(p), only);
-  const diff = folderDiff(base, mine, refused, cells, only !== null);
+  const cut = prev?.cut ?? cutFrom(base, folderNow(p));
+  const { mine, noted, refused, whole, copied: cells, pieces } = asRead(base, folderNow(p), only, cut);
+  const diff = folderDiff(base, mine, refused, cells, only !== null, pieces);
   const holds = heldBy(diff.problems);
   // A new picture is made from an image file beside the deck.
   const ports = aoPorts(env, dirname(p.file), limit);
@@ -264,7 +271,8 @@ async function saved(
       whole,
     );
     const copied = copyLines(agent, base, layout, done, kept);
-    writeLayout(p, layout, new Map([...kept, ...copied.texts]));
+    const laid = wholeLines(agent, base, layout, done, new Map([...kept, ...copied.texts]));
+    writeLayout(p, layout, new Map([...kept, ...copied.texts, ...laid.texts]));
     // A slide the save was asked to change keeps no older drawing: the save draws it below, or nothing does.
     clearDrawings(
       `${p.file}.pages`,
@@ -276,18 +284,28 @@ async function saved(
         ? layCopies(p, mine, base, layout, sent.made)
         : NO_COPIES;
     const unconfirmed = read.putBack ? [] : said;
+    const fileOf = (slide?: string): string[] => layout.base.slides.filter((s) => s.anchor === slide).map((s) => s.file);
     // A refusal names a new slide's file by the name the layout gave it (keptFiles); a copy's line, in the next pass.
+    const added = (file: string): string | undefined =>
+      notSaved || read.putBack ? undefined : sent.made.get(file);
+    const later = diff.problems.filter((q) => q.later === true && added(q.at.file) !== undefined);
+    const filling = new Set(later.flatMap((q) => added(q.at.file) ?? []));
     const problems = diff.problems.flatMap((q) => {
-      if (onto.answered.has(q.at.file)) return [];
+      if (onto.answered.has(q.at.file) || later.includes(q)) return [];
       const to = moved.get(q.at.file);
       return to === undefined ? [q] : [{ ...q, at: { ...q.at, file: to } }];
     });
-    const own = (at: At): boolean => only?.has(at.file) ?? true; // a pass before this said the others (as-read.ts)
-    const receipt = told(p, base, layout, { ...diff, problems: problems.filter((q) => own(q.at)) }, {
-      sent: { ...done, refused: done.refused.filter((r) => own(r.change.at)) },
+    // A pass before this said the other files' (as-read.ts), and a line of these it left out, which stands as typed.
+    const lineAt = (at: At): string => (mine.get(at.file) ?? "").split("\n")[(at.line ?? 0) - 1] ?? "";
+    const own = (at: At, why: string): boolean =>
+      (only?.has(at.file) ?? true) && prev?.told?.has(`${lineAt(at)}|${why}`) !== true;
+    const leftOut = [...diff.problems.filter((q) => !later.includes(q)), ...done.refused.map((r) => ({ at: r.change.at, why: r.why }))];
+    const receipt = told(p, base, layout, { ...diff, problems: problems.filter((q) => own(q.at, q.why)) }, {
+      sent: { ...done, refused: done.refused.filter((r) => own(r.change.at, r.why)) },
       failed,
       unconfirmed,
       touched,
+      filling,
       respelled,
       mine,
       copies: prev?.again?.slides ?? null,
@@ -324,10 +342,12 @@ async function saved(
       exit: unmapped.length > 0 ? 1 : receipt.exit,
       text,
       drawn: drawn.drawn,
-      again: nextOf(onto, copied.again),
+      again: nextOf(onto, copied.again, laid.again, new Set([...filling].flatMap(fileOf))),
       open: open.lines,
       left: deckLeft(open.standing, layout.base),
       wrote,
+      cut,
+      told: new Set([...(prev?.told ?? []), ...leftOut.map((q) => `${lineAt(q.at)}|${q.why}`)]),
     };
   } finally {
     await ports.close();

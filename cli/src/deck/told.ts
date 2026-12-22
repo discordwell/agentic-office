@@ -60,6 +60,8 @@ export function told(
     readonly failed: readonly string[];
     readonly unconfirmed: readonly string[];
     readonly touched: ReadonlySet<string>;
+    /** The new slides whose copied pieces a later pass puts there: their empty space is not told yet. */
+    readonly filling: ReadonlySet<string>;
     readonly respelled: readonly Respelled[];
     /** The agent's files as the save read them. */
     readonly mine: ReadonlyMap<string, string>;
@@ -70,7 +72,8 @@ export function told(
   },
 ): Said & { readonly lower: ReadonlySet<string>; readonly flagged: boolean } {
   const sent = { ...x.sent, written: languagesTold(p.file, ownTold(figuresTold(x.sent.written, base, layout), layout)) };
-  const bands = x.failed.length > 0 ? [] : bandLines(base, layout, x.touched);
+  const settled = new Set([...x.touched].filter((a) => !x.filling.has(a)));
+  const bands = x.failed.length > 0 ? [] : bandLines(base, layout, settled);
   const flags = newFlags(
     new Map(flagFiles(base).map((s) => [s.anchor, base.files[s.file] ?? ""] as const)),
     new Map(

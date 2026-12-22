@@ -44,17 +44,17 @@ const but = (ps: readonly PieceNode[], other: readonly PieceNode[]): PieceNode[]
 const slidesOnto = (was: readonly PieceNode[], is: readonly PieceNode[], to: Onto): boolean =>
   piecesOnto(but(was, is), but(is, was), to);
 
+/** What stands under a piece onto what stands under its copy. */
+export const pieceOnto = (was: PieceNode, is: PieceNode, to: Onto): boolean =>
+  parasOnto(was, is, to) &&
+  eachOnto(was.rows.flatMap((r) => r.cells), is.rows.flatMap((r) => r.cells), to) &&
+  piecesOnto(was.members, is.members, to);
+
 const piecesOnto = (was: readonly PieceNode[], is: readonly PieceNode[], to: Onto): boolean =>
   eachOnto(was, is, to) &&
   was.every((w, i) => {
     const n = is[i];
-    return (
-      n !== undefined &&
-      kindOf(w) === kindOf(n) &&
-      parasOnto(w, n, to) &&
-      eachOnto(w.rows.flatMap((r) => r.cells), n.rows.flatMap((r) => r.cells), to) &&
-      piecesOnto(w.members, n.members, to)
-    );
+    return n !== undefined && kindOf(w) === kindOf(n) && pieceOnto(w, n, to);
   });
 
 /** The original's anchors onto its copy's, piece by piece; null where the two do not hold the same pieces. */
@@ -121,13 +121,20 @@ export interface Next {
   readonly head: string;
 }
 
-/** What the next pass writes: the copied slides' other lines, and what the lines of the pieces this one copied ask. */
-export function nextOf(onto: CopiedOnto, pieces: ReadonlySet<string>): Next | null {
+/** What the next pass writes: the copied slides' other lines, and what the lines of the pieces this one copied, some `whole`, ask; `later`: the new slides' files that hold lines of copies to make. */
+export function nextOf(
+  onto: CopiedOnto,
+  pieces: ReadonlySet<string>,
+  whole: ReadonlySet<string> = new Set(),
+  later: ReadonlySet<string> = new Set(),
+): Next | null {
   const slides = new Set(onto.texts.keys());
   const heads = [
     ...(slides.size === 0 ? [] : ["the copied slides' added and deleted lines"]),
     ...(pieces.size === 0 ? [] : ["what the lines of the pieces it copied ask besides their words"]),
+    ...(later.size === 0 ? [] : ["the copies of other slides' pieces on the new slides"]),
+    ...(whole.size === 0 ? [] : ["what the lines of the pieces it copied whole change on them"]),
   ];
   if (heads.length === 0) return null;
-  return { files: new Set([...slides, ...pieces]), slides, head: `Then ${heads.join(", and ")}:` };
+  return { files: new Set([...slides, ...pieces, ...whole, ...later]), slides, head: `Then ${heads.join(", and ")}:` };
 }

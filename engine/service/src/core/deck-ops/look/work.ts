@@ -65,16 +65,19 @@ export interface PieceEdit {
   name?: string;
 }
 
-/** A piece an op adds, as a copy of one: written after the element of `after`, its anchor after `to`. */
+/**
+ * A piece an op adds, as a copy of one: written after the element of `after`, in front of the slide's pieces where that
+ * is null, its anchor at `to`.
+ */
 export interface AddedPiece {
   readonly op: OpId;
   readonly slide: SlideModel;
-  readonly after: PieceModel;
+  readonly after: PieceModel | null;
   readonly xml: string;
   readonly anchor: AnchorId;
   readonly kind: "piece" | "member";
-  /** The anchor of the piece it is written after, or of the copy before it there. */
-  readonly to: AnchorId;
+  /** After the anchor of the piece it is written after, or of the copy before it there; else last on its slide. */
+  readonly to: { readonly after: AnchorId } | { readonly lastIn: AnchorId };
 }
 
 /** Where a list level lives: a list style element, or a text body that holds none yet. */

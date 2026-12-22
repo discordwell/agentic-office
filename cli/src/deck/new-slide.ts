@@ -7,7 +7,7 @@ import { blockLines, newBlocks, shapesOps } from "./blocks.ts";
 import { COMES, comesAsked, footMade, shownWith, type Placing, type Shown } from "./comes.ts";
 import { BULLET, bulletAsked, typedBullet } from "./diff-paras.ts";
 import { kindOf } from "./facts.ts";
-import { copyRoute } from "./kinds.ts";
+import { copiesWhole, copyRoute } from "./kinds.ts";
 import { chartFill, chartLook, chartUnsent } from "./new-chart.ts";
 import { unknownParts } from "./line-says.ts";
 import { misplaced } from "./misplaced.ts";
@@ -132,9 +132,12 @@ function notNew(p: PieceNode, foreign: boolean, layout: string, base: Placing): 
   const anchor = `{${p.anchor ?? ""}}`;
   if (isPlace(name, layouts))
     return `${anchor} is ${foreign ? "no anchor of this deck" : "a piece of another slide"}, and ${noPlace(name, layout, layouts)}`;
+  // Its own lines gone from there, or it would be copied (whole-copy.ts).
+  if (!foreign && copiesWhole(p, new Set(Object.values(layouts).flat())))
+    return `${anchor} is a piece of another slide, and a save moves none: its own lines are back there, so save again as it stands, and these lines, with their anchors or without, are written as a copy of it here`;
   return foreign
     ? `${anchor} is no anchor of this deck, and ${q(name)} is no piece a new slide takes: write it as a placeholder's line, \`title: words\`, or a new \`table\`, \`chart\`, \`picture\` or \`text box\` line, with no anchor`
-    : `${anchor} is a piece of another slide: a new slide takes its placeholders' words and new pieces, not a copy of a picture, group, table or chart`;
+    : `${anchor} is a piece of another slide: a new slide takes its placeholders' words and new pieces, not a copy of a chart or of another slide's placeholder`;
 }
 
 /** A line whose anchor the deck does not have, read as new: its anchor, and whether its box gave way to its layout's. */

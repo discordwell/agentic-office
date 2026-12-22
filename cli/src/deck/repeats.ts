@@ -1,15 +1,20 @@
 // Lines copied with their anchors. An anchor names one unit, so of the lines that hold it one is that unit and every
 // other is a new line of its words, read without the anchor before anything compares the files. The unit's own line is
 // one under its own piece, as the folder shows it where any is so, else the first. A piece's line copied on its slide is
-// read as new with every line under it, and a row's or a column's cells keep, beside the text, whose look they copy. A
-// line of another slide's piece, and a new or a copied slide's file, are left to their own readings.
-import { parseSlide, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
+// read as new with every line under it, as is one copied to another slide that a save copies whole (whole-copy.ts), its
+// own line where it was; a row's or a column's cells keep, beside the text, whose look they copy. Any other line of
+// another slide's piece, and a new or a copied slide's file, are left to their own readings.
+import { allPieces, parseSlide, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import type { Noted } from "./change.ts";
 import { BULLET } from "./diff-paras.ts";
 import { knownOf, type DeckBase } from "./folder.ts";
+import { copiesWhole } from "./kinds.ts";
 
 /** The cells a row line's cells were copied from, by `cellsKey`: one a cell, null for one typed with no anchor. */
 export type CopiedCells = ReadonlyMap<string, readonly (string | null)[]>;
+
+/** The piece a new piece's lines were copied from with their anchors, by `cellsKey` of its line. */
+export type CopiedPieces = ReadonlyMap<string, string>;
 
 export const cellsKey = (file: string, line: number): string => `${file}:${line}`;
 
@@ -80,20 +85,24 @@ function ownFiles(base: DeckBase, files: ReadonlyMap<string, string>, refused: R
   return out;
 }
 
-/** The places whose anchor another line is the unit of, or that stand under such a piece's. */
+/**
+ * The places whose anchor another line is the unit of, or that stand under such a piece's; `taken`, the pieces of
+ * other slides that are.
+ */
 function copiesOf(
   stands: readonly Stand[],
+  taken: readonly Stand[],
   home: ReadonlyMap<string, Home>,
   textAt: (s: Stand) => string,
 ): Stand[] {
   const at = new Map<string, Stand[]>();
   for (const s of stands) at.set(s.anchor, [...(at.get(s.anchor) ?? []), s]);
   if (at.size === stands.length) return [];
-  const out: Stand[] = [];
+  const out: Stand[] = [...taken];
   const rank = (s: Stand, h: Home): number => (h.under === s.under ? 2 : 0) + (h.shown === textAt(s) ? 1 : 0);
   // A piece comes before what stands under it, so its copies' lines are known when theirs are read.
   for (const [anchor, h] of home) {
-    const all = at.get(anchor) ?? [];
+    const all = (at.get(anchor) ?? []).filter((s) => !taken.includes(s));
     const free = all.filter((s) => !within(out, s));
     const best = Math.max(...free.map((s) => rank(s, h)));
     const own = free.find((s) => rank(s, h) === best);
@@ -131,28 +140,72 @@ export interface Once {
   readonly files: ReadonlyMap<string, string>;
   readonly noted: readonly Noted[];
   readonly copied: CopiedCells;
+  readonly pieces: CopiedPieces;
 }
 
-/** The agent's files with each anchor on one line, its unit's; `refused`, the files no line of which is written. */
-export function onceEach(base: DeckBase, files: ReadonlyMap<string, string>, refused: ReadonlySet<string>): Once {
+/** The base's pieces whose lines the agent's file of their own slide does not hold. */
+export function cutFrom(base: DeckBase, files: ReadonlyMap<string, string>): ReadonlySet<string> {
+  const known = knownOf(base);
+  const typed = [...files.values()].map((t) => ({ slide: /^#\s*\{([a-z0-9]+)\}/u.exec(t)?.[1], t }));
+  return new Set(
+    base.slides.flatMap((s) => {
+      const own = typed.filter((x) => x.slide === s.anchor);
+      return allPieces(parseSlide(base.files[s.file] ?? "", known, base.layouts).pieces).flatMap((p) =>
+        p.anchor === null || own.some((x) => x.t.includes(`{${p.anchor ?? ""}}`)) ? [] : [p.anchor],
+      );
+    }),
+  );
+}
+
+/** Where each unit of the base stands, and the pieces of it a save copies whole. */
+function homesIn(base: DeckBase): { readonly home: Map<string, Home>; readonly whole: ReadonlySet<string> } {
   const known = knownOf(base);
   const home = new Map<string, Home>();
+  const whole = new Set<string>();
+  const places = new Set(Object.values(base.layouts).flat());
   for (const s of base.slides) {
     const text = base.files[s.file] ?? "";
-    for (const x of standsOf(parseSlide(text, known, base.layouts), s.file, s.anchor))
+    const doc = parseSlide(text, known, base.layouts);
+    for (const x of standsOf(doc, s.file, s.anchor))
       home.set(x.anchor, { under: x.under, slide: s.anchor, shown: linesIn(text)[x.line - 1] ?? "" });
+    for (const p of allPieces(doc.pieces)) if (p.anchor !== null && copiesWhole(p, places)) whole.add(p.anchor);
   }
+  return { home, whole };
+}
+
+/**
+ * The agent's files with each anchor on one line, its unit's; `refused`, the files no line of which is written; `cut`,
+ * pieces whose lines on another slide are no copy though their own stand again, as the save has put them back.
+ */
+export function onceEach(
+  base: DeckBase,
+  files: ReadonlyMap<string, string>,
+  refused: ReadonlySet<string>,
+  cut: ReadonlySet<string> = new Set(),
+): Once {
+  const known = knownOf(base);
+  const { home, whole } = homesIn(base);
   const own = ownFiles(base, files, refused);
   const lines = new Map([...own.keys()].map((f) => [f, linesIn(files.get(f))] as const));
-  const all = [...own].flatMap(([file, doc]) => {
+  const slides = [...own].map(([file, doc]) => {
     const slide = doc.head?.anchor ?? "";
-    const here = standsOf(doc, file, slide);
-    // A piece of another slide is named, with the lines under it, where it stands (elsewhere.ts).
-    const away = here.filter((s) => s.kind === "piece" && home.get(s.anchor)?.slide !== slide);
+    return { slide, here: standsOf(doc, file, slide) };
+  });
+  const isPiece = (s: Stand): boolean => s.kind === "piece";
+  const atHome = new Set(
+    slides.flatMap(({ slide, here }) => here.filter((s) => isPiece(s) && home.get(s.anchor)?.slide === slide).map((s) => s.anchor)),
+  );
+  const taken: Stand[] = [];
+  const all = slides.flatMap(({ slide, here }) => {
+    const others = here.filter((s) => isPiece(s) && home.get(s.anchor)?.slide !== slide);
+    const copied = others.filter((s) => s.under === slide && whole.has(s.anchor) && atHome.has(s.anchor) && !cut.has(s.anchor));
+    taken.push(...copied);
+    // Any other piece of another slide is named, with the lines under it, where it stands (elsewhere.ts).
+    const away = others.filter((s) => !copied.includes(s) && !within(copied, s));
     return here.filter((s) => !away.includes(s) && !within(away, s));
   });
-  const copies = copiesOf(all, home, (s) => lines.get(s.file)?.[s.line - 1] ?? "");
-  if (copies.length === 0) return { files, noted: [], copied: new Map() };
+  const copies = copiesOf(all, taken, home, (s) => lines.get(s.file)?.[s.line - 1] ?? "");
+  if (copies.length === 0) return { files, noted: [], copied: new Map(), pieces: new Map() };
   const copied = new Map<string, (string | null)[]>();
   for (const s of copies.filter((x) => x.kind === "cell")) {
     const key = cellsKey(s.file, s.line);
@@ -174,13 +227,15 @@ export function onceEach(base: DeckBase, files: ReadonlyMap<string, string>, ref
     const n = (s?.line ?? 0) - 1;
     at[n] = rowWithout(at[n] ?? "", new Set(row.flatMap((a, k) => (a === null ? [] : [k]))));
   }
-  const noted = copies
-    .filter((s) => s.kind === "piece" && !within(copies, s))
+  const tops = copies.filter((s) => isPiece(s) && !within(copies, s));
+  // The receipt's own line of a piece copied to another slide says whose copy it is.
+  const noted = tops
+    .filter((s) => !taken.includes(s))
     .map((s): Noted => ({
       at: { file: s.file, line: s.line },
       note: `{${s.anchor}} is the anchor of another line's piece: this line is read as a new piece's, without it`,
     }));
   const out = new Map(files);
   for (const [file, text] of lines) out.set(file, text.join("\n"));
-  return { files: out, noted, copied };
+  return { files: out, noted, copied, pieces: new Map(tops.map((s) => [cellsKey(s.file, s.line), s.anchor])) };
 }

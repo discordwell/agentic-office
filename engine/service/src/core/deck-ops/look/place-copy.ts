@@ -1,8 +1,9 @@
-// A copy placed at its own box (place `copy`): one target, a piece or a group member, copied whole under a new id
-// into the same parent at the box the op gives, holding the op's text in the look of its first paragraph, or its own
-// words. It is drawn right in front of its target, or of the piece beside it that `over` names. Nothing else moves, so
-// a new column of a drawn plan lands where it is written. The target is only read, so a move of it in the same batch
-// does not clash. Guards: on the slide, inside its group, whose box grows to hold the copy where the op says so.
+// A copy placed at its own box (place `copy`): one target, a piece or a group member, copied whole under a new id into
+// the same parent at the box the op gives, holding the op's text in the look of its first paragraph, or its own words.
+// It is drawn right in front of its target, or of the piece beside it that `over` names. Nothing else moves, so a new
+// column of a drawn plan lands where it is written. The target is only read, so a move of it in the same batch does
+// not clash. With `on` it goes to a slide's top level instead (place-onto.ts). Guards: on the slide, inside its group,
+// whose box grows to hold the copy where the op says so.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, Box, Emu, OpId, PlaceOp } from "@agentic-office/types";
 import { inches } from "@agentic-office/types";
@@ -10,6 +11,7 @@ import { unitAt } from "../../deck-write/units.ts";
 import type { Xfrm } from "../../pml/index.ts";
 import { forward, placedAt, sizedTo, type Placed } from "./frame.ts";
 import type { Item } from "./place.ts";
+import { planOnto } from "./place-onto.ts";
 import { copyGuards } from "./place-guards.ts";
 import { declarePlaced } from "./place-write.ts";
 import { addCopy, newTexts, takesText, uncopiable, type Copy } from "./row-copy.ts";
@@ -108,6 +110,7 @@ export function planCopy(
   const src = targets[0];
   if (src === undefined || targets.length > 1)
     return invalid(index, "targets", `${targets.length} targets`, "one piece to copy");
+  if (copy.on !== undefined) return planOnto(w, { ...copy, on: copy.on }, src, index, id);
   const why = uncopiable(src.u.piece);
   if (why !== null)
     return invalid(

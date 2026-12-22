@@ -11,7 +11,7 @@ import type { Item } from "./place.ts";
 import { anchorAt, boxText } from "./targets.ts";
 import type { LookWork } from "./work.ts";
 
-function offSlide(w: LookWork, items: readonly Item[]): RefusalReason | null {
+export function offSlide(w: LookWork, items: readonly Item[]): RefusalReason | null {
   const { cx, cy } = w.state.deck.size;
   for (const i of items) {
     const b = forward(i.placed);

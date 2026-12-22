@@ -19,6 +19,7 @@ import { isEl, MC } from "../../pml/xml.ts";
 import { attribute, childElements, localName, tagName, elementRange } from "../../xml/access.ts";
 import { spliceXml, type XmlSplice } from "../../xml/patch.ts";
 import type { XmlTokens } from "../../xml/tokenize.ts";
+import { frontOf } from "../../deck-write/compile.ts";
 import type { Built } from "../../deck-write/parts.ts";
 import { dropUnnamed } from "../../deck-write/unnamed-rels.ts";
 import { isIdentity } from "./order.ts";
@@ -94,7 +95,7 @@ function splicesOf(w: LookWork): Map<PartName, XmlSplice[]> | RefusalReason {
   // Copies after one piece share its end as their offset, where the splice writer keeps their order.
   for (const a of w.added) {
     const t = w.d.plan.tokens(a.slide.part);
-    const at = elementRange(t, inTree(t, a.after.src.token)).to;
+    const at = a.after === null ? frontOf(t) : elementRange(t, inTree(t, a.after.src.token)).to;
     add(a.slide.part, [{ from: at, to: at, text: a.xml }]);
   }
   const byPart = new Map<PartName, LevelEdit[]>();

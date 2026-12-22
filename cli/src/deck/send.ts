@@ -318,11 +318,13 @@ export async function sendAll(
   const moves = copies.length === 0 ? [] : live.filter(isSlideMove);
   await byTool(t, st, moves, holds);
   for (const turn of inTurn(copies)) await byTool(t, st, turn.map((c) => placedAfter(c, st.made)), holds);
+  // So is a piece's, once the slides that are copied are, and before anything of the piece changes.
+  await byTool(t, st, live.filter((c) => c.whole !== undefined), holds);
   await byTool(
     t,
     st,
     live
-      .filter((c) => c.after === null && !copies.includes(c) && !moves.includes(c))
+      .filter((c) => c.after === null && c.whole === undefined && !copies.includes(c) && !moves.includes(c))
       .map((c) => placedAfter(c, st.made)),
     holds,
   );

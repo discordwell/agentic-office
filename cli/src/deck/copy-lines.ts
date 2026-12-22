@@ -59,7 +59,8 @@ export function copyLines(
     const a = c.makes === undefined || !("copy" in c.op) ? undefined : sent.pieces.get(c.makes)?.anchor;
     const file = layout.base.slides.find((s) => s.anchor === c.slide)?.file ?? "";
     const [fresh, wrote] = [layout.files.get(file)?.text, agent.get(c.at.file)];
-    if (a === undefined || fresh === undefined || wrote === undefined) continue;
+    // A piece copied whole is laid whole (whole-lines.ts).
+    if (c.whole !== undefined || a === undefined || fresh === undefined || wrote === undefined) continue;
     const [want, has] = [pieceIn(wrote, mine, a), pieceIn(fresh, knownOf(layout.base), a)];
     const asks = want === undefined ? [] : askedOf(want, wrote.split("\n"));
     // A copy of another count of paragraphs is not held (held.ts); one paragraph is on the piece's own line.

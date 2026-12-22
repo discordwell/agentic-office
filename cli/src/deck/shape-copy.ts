@@ -22,7 +22,7 @@ interface CopyCtx {
 }
 
 /** The nearest top-level piece of `p`'s kind on a line above it, or undefined. */
-const copiedFor = (now: SlideDoc, p: PieceNode): PieceNode | undefined =>
+export const copiedFor = (now: SlideDoc, p: PieceNode): PieceNode | undefined =>
   now.pieces.filter((x) => x.anchor !== null && x.line < p.line && nameOf(x) === nameOf(p)).at(-1);
 
 /** A paragraph's words as an edit expects them: no bold or italic marks, and ↵ ⇥ ⍽ as a paragraph's own edit sends them. */

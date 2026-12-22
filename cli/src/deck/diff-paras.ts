@@ -5,7 +5,7 @@
 // drew none or a number is given it (deck.style), as a new line written so is drawn with it; a line written with no
 // bullet where its deck draws one (ParaNode.unbulleted) has it taken off, and a new one is written with none. A line of
 // a numbered list (ParaNode.number) that draws no number, or one of a list that starts otherwise, is given it.
-import { wordEdit, type ListNumber, type ParaNode } from "@agentic-office/service/ao/deck";
+import { allPieces, wordEdit, type ListNumber, type ParaNode, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { withEmphasis } from "./emphasis.ts";
 import { wordsChanged } from "./links.ts";
@@ -36,6 +36,32 @@ export interface BoxCtx {
   readonly whole: boolean;
   /** The box is the notes', whose lines draw no bullet the folder writes: a typed one is words. */
   readonly notes: boolean;
+}
+
+/** Every anchored paragraph of the base, by anchor, from the base's slide files; `bullets` those drawn, by anchor. */
+export function parasOf(
+  docs: ReadonlyMap<string, { readonly slide: string; readonly doc: SlideDoc }>,
+  bullets: ReadonlyMap<string, string>,
+): Map<string, ParaBase> {
+  const out = new Map<string, ParaBase>();
+  for (const { slide, doc } of docs.values()) {
+    const add = (box: string, paras: readonly PieceNode["paras"][number][]): void =>
+      paras.forEach((x, index) => {
+        if (x.anchor !== null)
+          out.set(x.anchor, {
+            box,
+            slide,
+            text: x.text,
+            level: x.level,
+            index,
+            drawn: bullets.has(x.anchor),
+            number: x.number,
+          });
+      });
+    for (const p of allPieces(doc.pieces)) add(p.anchor ?? "", p.paras);
+    if (doc.notes?.anchor != null) add(doc.notes.anchor, doc.notes.paras);
+  }
+  return out;
 }
 
 const first = (s: string): string => s.split(/\s+/u).slice(0, 8).join(" ");

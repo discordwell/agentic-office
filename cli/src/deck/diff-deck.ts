@@ -8,13 +8,13 @@ import {
   type SlideDoc,
 } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
-import { keptInOrder } from "./diff-paras.ts";
+import { keptInOrder, parasOf } from "./diff-paras.ts";
 import { cellsOf, cellsUnder } from "./diff-table.ts";
 import { codedColumns } from "./states.ts";
 import { footerWords, footSet, footerSet, propChanges, readOnlyLines, sizeChange, withFooter } from "./diff-props.ts";
 import { masterChanges } from "./diff-master.ts";
 import { themeChanges } from "./diff-theme.ts";
-import { parasOf, slideChanges, titleIn } from "./diff-slide.ts";
+import { slideChanges, titleIn } from "./diff-slide.ts";
 import { knownOf, type DeckBase, type SlideBase } from "./folder.ts";
 import { slidesNow, type Now } from "./slides-now.ts";
 import { asAdded, newSlideGets, shownOn, type InOrder } from "./comes.ts";
@@ -24,12 +24,13 @@ import { namedFor } from "./heads.ts";
 import { unitsOf } from "./waits.ts";
 import { copyChange } from "./copy.ts";
 import { kindsHeld } from "./kinds.ts";
-import type { CopiedCells } from "./repeats.ts";
+import type { CopiedCells, CopiedPieces } from "./repeats.ts";
 import { waitingElsewhere, type Staying } from "./replaces.ts";
 import { flagsShown, headFlags, headWhys } from "./line-says.ts";
 import { landings, sectionOps, splitOf, type Placed } from "./sections.ts";
 import { elsewhere, homesOf } from "./elsewhere.ts";
 import { standsAfter } from "./stands-after.ts";
+import { copiesLater, sourcesOf } from "./whole-copy.ts";
 
 export interface FolderDiff {
   readonly changes: readonly Change[];
@@ -116,8 +117,9 @@ const sorted = (problems: readonly Problem[], asks: boolean): Pick<FolderDiff, "
 };
 
 /**
- * `refused`: why each file refused whole is (heads.ts); `copied`: the cells its new cells copy (repeats.ts); `later`: a
- * save's later pass, which goes on from what the one before it wrote.
+ * `refused`: why each file refused whole is (heads.ts); `copied`: the cells its new cells copy, `pieces` the pieces
+ * its new pieces' lines are copied from (repeats.ts); `later`: a save's later pass, which goes on from what the one
+ * before it wrote.
  */
 export function folderDiff(
   base: DeckBase,
@@ -125,6 +127,7 @@ export function folderDiff(
   refused: ReadonlyMap<string, string> = new Map(),
   copied: CopiedCells = new Map(),
   later = false,
+  pieces: CopiedPieces = new Map(),
 ): FolderDiff {
   const problems: Problem[] = [];
   const known = knownOf(base, files.get("deck.md"));
@@ -140,13 +143,12 @@ export function folderDiff(
   const kept = new Set(now.flatMap((x) => (x.slide === null ? [] : [x.slide.anchor])));
   const deleted = new Set(base.slides.filter((s) => !kept.has(s.anchor)).map((s) => s.anchor));
   const staying = now.filter((x) => x.slide !== null);
-  const homes = homesOf(
-    base.slides.flatMap((slide) => {
-      const d = baseDocs.get(slide.file);
-      return d === undefined ? [] : [{ slide, doc: d.doc }];
-    }),
-    deleted,
-  );
+  const shown = base.slides.flatMap((slide) => {
+    const d = baseDocs.get(slide.file);
+    return d === undefined ? [] : [{ slide, doc: d.doc }];
+  });
+  const homes = homesOf(shown, deleted, base.layouts);
+  const sources = sourcesOf(shown, base.files, base.layouts);
   // Another slide's pieces whose lines stand on a new or a copied slide's file.
   const onNew = new Set(
     read.flatMap((x) =>
@@ -237,6 +239,9 @@ export function folderDiff(
       piecesNow,
       onNew,
       homes,
+      lines: (files.get(x.file) ?? "").split("\n"),
+      pieces,
+      sources,
       title: s.title,
       layouts: base.layouts,
       footers: base.footers,
@@ -317,7 +322,10 @@ export function folderDiff(
               ? ""
               : `, after the new slide ${q(before)}`;
     const placing = { ...base, gets, footer: footerNow, behind: behindOf(deckMd), held };
-    const made = newSlide(x.file, x.doc, placing, problems, where);
+    const lines = (files.get(x.file) ?? "").split("\n");
+    const { doc, later } = copiesLater({ file: x.file, lines, sources, layouts: base.layouts }, x.doc, piecesNow);
+    problems.push(...later);
+    const made = newSlide(x.file, doc, placing, problems, where);
     order[at[i] ?? i] = { layout, shows: made.shows, added: true };
     // A row or paragraph moved onto a new slide is deleted where it was only with the slide's add, as is the slide
     // whose file it is written in.

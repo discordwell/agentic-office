@@ -148,6 +148,7 @@ export function placeOps(k: ParseKit, input: DeckPlaceInput): DeckOp[] {
               text: c.text ?? null,
               ...(c.over === undefined ? {} : { over: anchorOf(k, c.over) }),
               ...(c.grow === true ? { grow: true } : {}),
+              ...(c.on === undefined ? {} : { on: anchorOf(k, c.on) }),
             },
           }),
     },

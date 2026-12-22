@@ -105,6 +105,7 @@ export function placeWire(w: LookWork, op: PlaceOp): Record<string, unknown> & {
             ...(op.copy.text === null ? {} : { text: op.copy.text }),
             ...(op.copy.over === undefined ? {} : { over: op.copy.over }),
             ...(op.copy.grow === true ? { grow: true } : {}),
+            ...(op.copy.on === undefined ? {} : { on: op.copy.on }),
           },
         }),
   };

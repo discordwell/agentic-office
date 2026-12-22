@@ -57,6 +57,7 @@ export interface DeckPlaceInput {
   /**
    * Alone, with one target: a copy of it at this box, in its group, holding `text`, else its own words, drawn right in
    * front of the piece `over` names, else of the target. `grow`: its group's box grows to hold it.
+   * `on`: a slide at whose top level the copy goes whole, a group's members and a table's cells with it.
    */
   readonly copy?: {
     readonly x: Length;
@@ -66,6 +67,7 @@ export interface DeckPlaceInput {
     readonly text?: string | readonly string[];
     readonly over?: string;
     readonly grow?: boolean;
+    readonly on?: string;
   };
   readonly note?: string;
 }
@@ -250,6 +252,7 @@ function placeSchema<T>(t: Schema<T>) {
         text: opt(words),
         over: opt(z.string()),
         grow: opt(z.boolean()),
+        on: opt(z.string()),
       }),
     ),
     note,

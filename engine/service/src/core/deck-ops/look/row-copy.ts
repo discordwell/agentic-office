@@ -171,7 +171,7 @@ export function addCopy(
   const xml = copyXml(w, t, c, w.d.shapeIds.next(slide.part, t));
   const box = forward(c.placed);
   const text = c.text === null ? null : c.text.map((x) => x.text).join(" / ");
-  w.added.push({ op, slide, after: under.piece, xml, anchor, kind, to: under.anchor });
+  w.added.push({ op, slide, after: under.piece, xml, anchor, kind, to: { after: under.anchor } });
   const label = text ?? piece.name;
   w.d.facts.made.push({ op, anchor, kind, slide: w.slideNumber(slide), label, from });
   w.d.declare({ op, anchor, kind, text: c.text?.length === 1 ? text : null, box });

@@ -1,0 +1,165 @@
+// A group, a card, a table, a picture or a text box taken to a slide by its lines, from another slide or a second time
+// on its own: the save copies the piece they are of whole (deck.place `copy.on`), its look, its pictures and its links
+// with it, at the box its line gives, and writes what else the lines change in the pass after (whole-lines.ts). The
+// piece is the one whose anchors the lines were copied with (repeats.ts), or, for lines with none, the one of the deck
+// they are most like: of the same kinds of pieces in the same looks. The piece copied stays as it is.
+import type { PieceNode, SlideDoc } from "@agentic-office/service/ao/deck";
+import { blockLines } from "./blocks.ts";
+import { change, type Change, type Problem } from "./change.ts";
+import type { SlideBase } from "./folder.ts";
+import { copiesWhole, nameOf, SIZED_TABLE } from "./kinds.ts";
+import { blockOf, likeness, sameLines } from "./like-lines.ts";
+import { pieceKey } from "./new-piece.ts";
+import { boxText } from "./refits.ts";
+import { cellsKey, type CopiedPieces } from "./repeats.ts";
+import { copiedFor } from "./shape-copy.ts";
+
+/** A piece of the deck a save can copy whole, with its block's lines in the folder. */
+export interface Source {
+  readonly anchor: string;
+  readonly piece: PieceNode;
+  readonly slide: SlideBase;
+  readonly block: readonly string[];
+  /** Whether it is in a group. */
+  readonly member: boolean;
+}
+
+export interface WholeCtx {
+  readonly file: string;
+  readonly slide: string;
+  readonly names: ReadonlyMap<string, string>;
+  /** The agent's file, line by line. */
+  readonly lines: readonly string[];
+  readonly pieces: CopiedPieces;
+  readonly sources: readonly Source[];
+  readonly layouts: Readonly<Record<string, readonly string[]>>;
+}
+
+/** Every piece of the base's slides a save copies whole. */
+export function sourcesOf(
+  slides: readonly { readonly slide: SlideBase; readonly doc: SlideDoc }[],
+  files: Readonly<Record<string, string>>,
+  layouts: Readonly<Record<string, readonly string[]>>,
+): Source[] {
+  const places = new Set(Object.values(layouts).flat());
+  return slides.flatMap(({ slide, doc }) => {
+    const lines = (files[slide.file] ?? "").split("\n");
+    const under = (ps: readonly PieceNode[], member: boolean): Source[] =>
+      ps.flatMap((p) => [
+        ...(p.anchor === null || p.box === null || !copiesWhole(p, places)
+          ? []
+          : [{ anchor: p.anchor, piece: p, slide, block: blockOf(lines.slice(p.line - 1, p.last)), member }]),
+        ...under(p.members, true),
+      ]);
+    return under(doc.pieces, false);
+  });
+}
+
+/** Less alike than this, by the looks of their pieces, lines with no anchors are not a copy's of the deck's piece. */
+const ALIKE = 0.5;
+
+/** The piece lines with no anchors are a copy of: the most alike, of those the one that shares the most lines. */
+function alike(c: Pick<WholeCtx, "sources">, p: PieceNode, block: readonly string[]): Source | undefined {
+  const near = c.sources
+    .filter((s) => s.block.length > 0 && nameOf(s.piece).replace(/ ".*"$/u, "") === nameOf(p).replace(/ ".*"$/u, ""))
+    .map((s) => ({ s, like: likeness(block, s.block) }))
+    .filter((x) => x.like >= ALIKE);
+  const most = Math.max(...near.map((x) => x.like));
+  const best = near.filter((x) => x.like === most).map((x) => ({ ...x, same: sameLines(block, x.s.block) }));
+  return best.sort((a, b) => b.same - a.same)[0]?.s;
+}
+
+/** Whether a line with no anchor is one no other form of a new piece reads: as the folder writes a piece it holds. */
+function asShown(c: Pick<WholeCtx, "layouts">, now: SlideDoc, p: PieceNode): boolean {
+  if (/^group "/u.test(p.label) || SIZED_TABLE.test(p.label)) return true;
+  if (/^picture "/u.test(p.label)) return p.text === null;
+  const named = Object.values(c.layouts).some((ps) => ps.includes(nameOf(p)));
+  return p.kind === "placeholder" && p.box !== null && !named && copiedFor(now, p) === undefined;
+}
+
+/** The piece `p`'s lines are a copy of; undefined for a line another form reads, or that no piece of the deck is like. */
+function sourceOf(c: WholeCtx, now: SlideDoc, p: PieceNode, block: readonly string[]): Source | undefined {
+  const of = c.pieces.get(cellsKey(c.file, p.line));
+  const given = c.sources.find((s) => s.anchor === of);
+  if (given !== undefined && (given.slide.anchor !== c.slide || asShown(c, now, p))) return given;
+  return asShown(c, now, p) ? alike(c, p, block) : undefined;
+}
+
+/** The nearest piece whose line is above `p`'s, right in front of which its copy is drawn; null for none. */
+const under = (now: SlideDoc, p: PieceNode): string | null =>
+  now.pieces.filter((x) => x.anchor !== null && x.line < p.line).at(-1)?.anchor ?? null;
+
+/** The copies a slide's new lines ask for, and the slide without those lines. */
+export function wholeCopies(c: WholeCtx, now: SlideDoc): { readonly now: SlideDoc; readonly copies: Change[] } {
+  const done = new Set<PieceNode>();
+  const [front, over]: [Change[], Change[]] = [[], []];
+  for (const p of now.pieces) {
+    if (p.anchor !== null) continue;
+    const at = { file: c.file, line: p.line, lines: blockLines([p]) };
+    const from = sourceOf(c, now, p, blockOf(c.lines.slice(p.line - 1, p.last)));
+    const own = from?.piece.box ?? null;
+    if (from === undefined || own === null) continue;
+    done.add(p);
+    // A table's rows make its height and its columns its width, which its own line sets once it stands.
+    const size = from.piece.rows.length > 0 || p.box === null ? own : p.box;
+    const box = { x: p.box?.x ?? own.x, y: p.box?.y ?? own.y, w: size.w, h: size.h };
+    const below = under(now, p);
+    const kind = nameOf(p) === "content" || nameOf(p).startsWith("table") ? "table" : nameOf(p).replace(/ ".*"$/u, "");
+    const where = from.slide.anchor === c.slide ? "" : ` of slide ${from.slide.number}`;
+    const copy = {
+      ...change(
+        at,
+        `${/^[aeiou]/u.test(kind) ? "an" : "a"} ${kind} added at ${boxText(box)}, a copy of {${from.anchor}}${where}`,
+        "deck.place",
+        {
+          targets: [{ anchor: from.anchor, expect: c.names.get(from.anchor) ?? "" }],
+          ...(from.member ? { member: true } : {}),
+          copy: { ...box, on: c.slide, ...(below === null ? {} : { over: below }) },
+        },
+        [from.anchor],
+        c.slide,
+      ),
+      makes: pieceKey(c.file, p.line),
+      whole: from.anchor,
+    };
+    // Each is drawn right in front of the piece its line stands under, so of several there the last goes first.
+    if (below === null) front.push(copy);
+    else over.unshift(copy);
+  }
+  return done.size === 0
+    ? { now, copies: [] }
+    : { now: { ...now, pieces: now.pieces.filter((p) => !done.has(p)) }, copies: [...front, ...over] };
+}
+
+/**
+ * A new slide's lines without those of other slides' pieces it is to hold copies of, each a problem said only where the
+ * slide is not added: once it is, its lines stand on it, and the save's next pass makes the copies there. `stands`: the
+ * file each piece's own line is on now; a text box's line is a new text box's (new-slide.ts).
+ */
+export function copiesLater(
+  c: Omit<WholeCtx, "slide" | "names" | "pieces">,
+  doc: SlideDoc,
+  stands: ReadonlyMap<string, string>,
+): { readonly doc: SlideDoc; readonly later: Problem[] } {
+  const own = new Set(c.layouts[doc.head?.layout ?? ""] ?? []);
+  const later: Problem[] = [];
+  const pieces = doc.pieces.filter((p) => {
+    const taken = p.kind === "table" || nameOf(p) === "text box" || own.has(nameOf(p));
+    const from =
+      p.anchor === null
+        ? asShown(c, doc, p) && !(taken && p.kind !== null)
+          ? alike(c, p, blockOf(c.lines.slice(p.line - 1, p.last)))
+          : undefined
+        : taken
+          ? undefined
+          : c.sources.find((s) => s.anchor === p.anchor && stands.has(s.anchor));
+    if (from === undefined) return true;
+    later.push({
+      at: { file: c.file, line: p.line, lines: blockLines([p]) },
+      why: `it is written as a copy of {${from.anchor}} of slide ${from.slide.number} once this slide is added`,
+      later: true,
+    });
+    return false;
+  });
+  return { doc: later.length === 0 ? doc : { ...doc, pieces }, later };
+}

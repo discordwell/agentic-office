@@ -40,6 +40,7 @@ import { planMatch } from "./match.ts";
 import { restackEdits } from "./order.ts";
 import { planPicture } from "./picture.ts";
 import { planPlace } from "./place.ts";
+import { withInner } from "./place-onto.ts";
 import { fitted } from "./row-fit.ts";
 import { anchorLook } from "./set-look.ts";
 import { planTheme } from "./theme.ts";
@@ -186,7 +187,7 @@ function anchorsAfter(
     op: a.op,
     anchor: a.anchor,
     kind: a.kind,
-    to: { after: a.to },
+    to: a.to,
   }));
   // A bullet set or taken away changes which paragraphs form a bullet group, and a copy brings its piece's
   // paragraphs: deck-write/anchors.ts settles their anchors.
@@ -199,7 +200,7 @@ function anchorsAfter(
       moved.length === 0 && made.length === 0
         ? draft.anchors
         : inheritDeckAnchors(draft.anchors, { moved, made, slides: [], removed: [] }, ctx.draft);
-    const map = settleGroups(w.d, deck, restacked, touched);
+    const map = settleGroups(w.d, deck, withInner(w, deck, restacked), touched);
     bindDeckAnchors(deck, map);
     return map;
   } catch (e) {

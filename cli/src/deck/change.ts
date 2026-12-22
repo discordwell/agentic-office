@@ -34,6 +34,11 @@ export interface Change {
   readonly stands?: StandsAfter;
   /** The key of the new piece this add makes, which its follow-ups name as their `after`. */
   readonly makes?: string;
+  /**
+   * The piece this change copies whole, by anchor (whole-copy.ts): made of it as the base holds it, before the save's
+   * other changes, and what its lines change is written by the save's next pass (whole-lines.ts).
+   */
+  readonly whole?: string;
   /** A new slide's add: the placeholders its lines give facts of their own, each by its name, with the key the facts name. */
   readonly fills?: readonly { readonly name: string; readonly key: string }[];
   /** The look of a placeholder that the save finds empty and writes words into, which is set once they are in. */
@@ -74,6 +79,8 @@ export interface Problem {
    * again from an older layout (facts.ts).
    */
   readonly alone?: true;
+  /** No fault once its new slide is added: a copy of another slide's piece, which the save's next pass makes there. */
+  readonly later?: true;
 }
 
 /** Lines the save read otherwise than typed, which the receipt says. */

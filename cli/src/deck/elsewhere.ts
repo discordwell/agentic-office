@@ -1,27 +1,30 @@
-// A piece's line written on another slide's file than its own. No op carries a piece into a slide that exists (a
-// slide's duplicate copies the whole slide), so a save moves no piece from one slide to another: the line is not
-// written, it is named with its piece's slide and what to write for a new piece in its place, and it holds the
-// anchors on it, so the deletion of its own slide, whose file may be gone, waits for it (diff-deck.ts) and the slide
-// stays with the piece.
+// A piece's line taken to another slide's file than its own, whose own line is gone. A save copies a piece to another
+// slide whole while its own lines stand (whole-copy.ts), and moves none: the line is not written, it is named with its
+// piece's slide and with what makes the copy, or, for a piece no copy carries, what to write for a new one in its place,
+// and it holds the anchors on it, so the deletion of its own slide, whose file may be gone, waits for it (diff-deck.ts)
+// and the slide stays with the piece.
 import { allPieces, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import type { Problem } from "./change.ts";
 import { blockLines } from "./blocks.ts";
 import { COMES } from "./comes.ts";
 import type { SlideBase } from "./folder.ts";
+import { copiesWhole } from "./kinds.ts";
 import { boxText } from "./refits.ts";
 import { anchorsUnder } from "./waits.ts";
 
-/** Each base piece's slide, by its anchor, and whether the folder deletes that slide's file. */
-export type Homes = ReadonlyMap<string, { readonly slide: SlideBase; readonly gone: boolean }>;
+/** Each base piece's slide, by its anchor, whether the folder deletes that slide's file, and whether a save copies it whole. */
+export type Homes = ReadonlyMap<string, { readonly slide: SlideBase; readonly gone: boolean; readonly whole: boolean }>;
 
 export function homesOf(
   slides: readonly { readonly slide: SlideBase; readonly doc: SlideDoc }[],
   deleted: ReadonlySet<string>,
+  layouts: Readonly<Record<string, readonly string[]>>,
 ): Homes {
+  const places = new Set(Object.values(layouts).flat());
   return new Map(
     slides.flatMap(({ slide, doc }) =>
       allPieces(doc.pieces).flatMap((p) =>
-        p.anchor === null ? [] : [[p.anchor, { slide, gone: deleted.has(slide.anchor) }] as const],
+        p.anchor === null ? [] : [[p.anchor, { slide, gone: deleted.has(slide.anchor), whole: copiesWhole(p, places) }] as const],
       ),
     ),
   );
@@ -37,8 +40,15 @@ const kindOf = (p: PieceNode): string => {
   return `${/^[aeiou]/u.test(kind) ? "an" : "a"} ${kind}`;
 };
 
+/** What makes a copy of the piece here, which slide `n` holds; "" for one no copy carries. */
+function copyOf(n: number, whole: boolean, inGroup: boolean): string {
+  if (!whole) return "";
+  const first = inGroup ? "write them at the left edge, under no group's line, and save again" : "save again as it stands";
+  return ` Its own lines are back on slide ${n}: ${first}, and these lines, with their anchors or without, are written as a copy of it here; to move it, then delete its lines on slide ${n}.`;
+}
+
 /** What to do with the lines of a piece another slide holds: a new piece like it here, or none. */
-function anew(p: PieceNode): string {
+function anew(p: PieceNode, whole: boolean): string {
   const name = nameOf(p);
   if (COMES.has(name)) return `Delete these lines: a slide's ${name} comes with its layout`;
   const box = p.box === null ? "x … y … w … h …" : boxText(p.box);
@@ -54,7 +64,9 @@ function anew(p: PieceNode): string {
             : p.members.length > 0
               ? "write a new `pieces` block with its words, or a new text box"
               : `write its words on a line this slide has, or as a new text box, \`text box · ${box}: words\``;
-  return `For ${kindOf(p)} like it on this slide, ${how}; else delete these lines`;
+  // A group or a shape is copied; a new one would lose its look.
+  if (whole && p.rows.length === 0 && name !== "text box" && name !== "picture") return "Else delete these lines";
+  return `For ${whole ? "a new one" : `${kindOf(p)} like it`} on this slide, ${how}; else delete these lines`;
 }
 
 /** `now` without the pieces another slide holds in the base, each named among `problems` with what to write. */
@@ -65,16 +77,16 @@ export function elsewhere(
   homes: Homes,
   problems: Problem[],
 ): SlideDoc {
-  const kept = (ps: readonly PieceNode[]): PieceNode[] =>
+  const kept = (ps: readonly PieceNode[], inGroup = false): PieceNode[] =>
     ps.flatMap((p) => {
       const home = p.anchor === null ? undefined : homes.get(p.anchor);
       if (home === undefined || home.slide.anchor === slide)
-        return [p.members.length === 0 ? p : { ...p, members: kept(p.members) }];
+        return [p.members.length === 0 ? p : { ...p, members: kept(p.members, true) }];
       const n = home.slide.number;
       const gone = home.gone ? `, and slide ${n} stays while they stand here` : "";
       problems.push({
         at: { file, line: p.line, lines: blockLines([p]) },
-        why: `{${p.anchor ?? ""}} is ${kindOf(p)} of slide ${n} {${home.slide.anchor}}: a save moves no piece from one slide to another, so these lines are not written here${gone}. ${anew(p)}`,
+        why: `{${p.anchor ?? ""}} is ${kindOf(p)} of slide ${n} {${home.slide.anchor}}: a save moves no piece from one slide to another, so these lines are not written here${gone}.${copyOf(n, home.whole, inGroup)} ${anew(p, home.whole)}`,
         holds: anchorsUnder([p]),
       });
       return [];

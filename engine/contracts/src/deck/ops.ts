@@ -271,6 +271,7 @@ const LookOpSchemas = [
         text: z.nullable(z.union([z.string(), z.array(z.string()).min(1)])),
         over: opt(AnchorIdSchema),
         grow: opt(z.boolean()),
+        on: opt(AnchorIdSchema),
       }),
     ),
   }),

@@ -211,12 +211,15 @@ export interface PlaceOp {
   /**
    * Alone, one target: its copy at this box on the slide, in its group, holding `text` (null: its own), drawn right in
    * front of the piece `over` beside it (absent: of the target). A text of several paragraphs is a list of them.
-   * `grow`: the group's box grows to hold a copy past it, its members where they are.
+   * `grow`: the group's box grows to hold a copy past it, its members where they are. `on`: a slide, this one or
+   * another, at whose top level the copy goes, whole, a group with its members and a table with its cells, in front of
+   * its pieces or of the one `over` names there.
    */
   readonly copy?: Box & {
     readonly text: string | readonly string[] | null;
     readonly over?: AnchorId;
     readonly grow?: boolean;
+    readonly on?: AnchorId;
   };
 }
 /** image null: alt text only. */
