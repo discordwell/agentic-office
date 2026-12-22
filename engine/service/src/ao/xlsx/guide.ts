@@ -72,14 +72,15 @@ const JUDGMENT: readonly GuideLine[] = [
     "When the workbook will be read, printed or sent: fit its columns, freeze its header row, give dates and money their formats, and set each sheet you fill to print one page across with its key columns, an old set-up too.",
   ),
   advice(
-    "A figure worked out from the workbook's cells goes in as a formula, each rate, limit or date it uses in one labelled cell it points at; a value typed over a formula is marked where it sits, not only in a note. A count rebuilt from source rows carries a check on the sheet that ties back to the rows read.",
+    "A figure worked out from the workbook's cells goes in as a formula, each rate, limit or date it uses in one labelled cell it points at; a value typed over a formula is marked where it sits. A count rebuilt from source rows carries a check on the sheet that ties back to the rows read.",
   ),
   advice(
     "Leave the user's source data and others' notes as they are; new inputs and working go where asked, or beside them. On a sheet of a row per item, results, flags and dates due go right after the item's data, before the working, and an item needing action is marked across its row.",
   ),
-  // A cell's note does not print, so what a figure rests on is written where a printout shows it.
+  // A cell's note does not print, so what a figure rests on is written where a printout shows it; and a note nobody
+  // asked for goes out with the file under the name of whoever sends it.
   advice(
-    "Each choice the request left open and each doubt about the data goes in the file, not only your reply, and never in a number cell: what a reader must see to trust a figure as text on the sheet, detail as a note on the cell it governs; on a sheet that goes to someone outside, only in your reply. A total or breakdown your reply gives is in the file too as formulas over the cells it sums, never typed values, updated at each follow-up. A reply on removed private content says the saved file holds none of it, as the receipt checks.",
+    "A choice the request left open and a doubt about the data go in your reply, what a reader must see to trust a figure as text on the sheet, never in a number cell; a note on a cell only if asked or in a file for review. A total or breakdown your reply gives is in the file too as formulas over the cells it sums, never typed values, updated at each follow-up. A reply on removed private content says the saved file holds none of it, as the receipt checks.",
   ),
   advice(
     "Asked why a figure changed, break the data down by its other columns; a percent change is measured from the old value.",
