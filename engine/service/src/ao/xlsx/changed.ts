@@ -5,6 +5,7 @@
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { formatA1, parseA1 } from "@agentic-office/types";
 import type { SheetEdit } from "./edits.ts";
+import { labelSaid, lookedAtFirst, type Moved } from "./looked-at.ts";
 import { ARROW, cellText } from "./text.ts";
 
 /** Cells named with their values; past this many the rest are counted. */
@@ -113,10 +114,10 @@ function rank(a: CellModel, b: CellModel): number {
   return Math.abs(y.n - x.n) / Math.max(Math.abs(x.n), 1e-9);
 }
 
-interface Change {
-  readonly text: string;
-  readonly rank: number;
-  readonly own: boolean;
+/** A figure the save moved, as the saved file holds it, with its value before and after. */
+interface Change extends Moved {
+  readonly was: string;
+  readonly is: string;
 }
 
 function sheetChanges(
@@ -125,7 +126,7 @@ function sheetChanges(
   s: SheetModel,
   edits: readonly SheetEdit[],
 ): Change[] {
-  const now = after.sheets.find((x) => x.name === s.name);
+  const now = after.sheets.find((x) => x.key === s.key);
   if (now === undefined || s.kind !== "worksheet") return [];
   const mine = edits.filter((e) => "sheet" in e && e.sheet === s.name);
   const own = written(mine);
@@ -138,21 +139,15 @@ function sheetChanges(
       const d = r === null || k === null ? undefined : now.cells.get(r, k);
       if (d === undefined || d.formula === null || d.cached === null || sameResult(c, d)) continue;
       const [was, is] = [shown(c, before), shown(d, after)];
-      if (was === is) continue;
-      const at = formatA1(
-        { top: d.at.row, left: d.at.col, bottom: d.at.row, right: d.at.col },
-        s.name,
-      );
-      out.push({
-        text: `${at} ${was || '""'} → ${is || '""'}`,
-        rank: rank(c, d),
-        own: own.size > 0,
-      });
+      if (was !== is) out.push({ sheet: now, cell: d, own: own.size > 0, by: rank(c, d), was, is });
     }
   return out;
 }
 
-/** "754 changed value, among them …": the save's changes to formula values, each before and after; null for none. */
+/**
+ * "754 changed value: Owed!B7 910 → 710 ("Total"), …, and 750 more": the save's changes to formula values, those a reader
+ * looks at first (looked-at.ts), each before and after; null for none.
+ */
 export function valuesChanged(
   before: WorkbookModel,
   after: WorkbookModel,
@@ -160,9 +155,11 @@ export function valuesChanged(
 ): string | null {
   const all = before.sheets.flatMap((s) => sheetChanges(before, after, s, edits));
   if (all.length === 0) return null;
-  const top = all
-    .toSorted((a, b) => Number(a.own) - Number(b.own) || b.rank - a.rank)
-    .slice(0, TOP)
-    .map((x) => x.text);
-  return `${all.length} changed value${all.length > TOP ? ", among them" : ":"} ${top.join(", ")}`;
+  const said = lookedAtFirst(after, all, TOP).map((m) => {
+    const { row, col } = m.cell.at;
+    const at = formatA1({ top: row, left: col, bottom: row, right: col }, m.sheet.name);
+    return `${at} ${m.was || '""'} → ${m.is || '""'}${labelSaid(after, m)}`;
+  });
+  const rest = all.length > TOP ? `, and ${all.length - TOP} more` : "";
+  return `${all.length} changed value: ${said.join(", ")}${rest}`;
 }
