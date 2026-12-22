@@ -10,9 +10,9 @@ import type {
   PdfViewSwitches,
 } from "@agentic-office/contracts";
 import type { AnchorId, Rect } from "@agentic-office/types";
-import { levelLine, quoted } from "../notes/level.ts";
+import { levelLine, percentDown, quoted } from "../notes/level.ts";
 import { boxNamed, NOTE_AFTER, NOTE_ON, placeNamed } from "../notes/names.ts";
-import { displaySize, type PdfModel } from "../read/index.ts";
+import type { PdfModel } from "../read/index.ts";
 import { fieldLine, viewName } from "./fields.ts";
 import { pageView } from "./pages.ts";
 
@@ -43,9 +43,7 @@ function fieldUnder(model: PdfModel, n: PdfModel["notes"][number]): FieldModel |
 /** Where on its page a note stands: the line level with its top, and how far down that is, as a new note's line says. */
 function placeOf(page: PdfModel["pages"][number], rect: Rect): NonNullable<NoteLine["place"]> {
   const level = levelLine(page, rect);
-  const down = Math.round((100 * rect.top) / displaySize(page).h);
-  const percent = Math.min(100, Math.max(0, down));
-  return { level: level === null ? null : quoted(level), percent };
+  return { level: level === null ? null : quoted(level), percent: percentDown(page, rect) };
 }
 
 export function noteLineOf(

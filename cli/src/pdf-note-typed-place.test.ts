@@ -1,6 +1,6 @@
 // A new note is placed in notes.md by the words that list a note there: level with a line, or so far down its page.
 // Its colour is one word more, after the kind or after the place, whatever the place is.
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
@@ -99,4 +99,26 @@ it("names the forms where a line asks for what marks no words, or a colour twice
   );
   expect(said.match(/`on page 3 level with "words": text` or `on page 3, 40% down: text`/gu)).toHaveLength(2);
   expect(notesOn(file, 1)).toHaveLength(2);
+});
+
+it("says how far down its page a printed note went that marks nothing there, and beside what one went that does", async () => {
+  const file = await opened();
+  const said = await saved(
+    file,
+    "printed on page 1, 60% down: The lockgate is due in May.",
+    'printed on page 1 level with "Two bollards": One is gone.',
+    'printed on page 1 "missing": Which?',
+  );
+  const receipt = (n: number): string => said.split("\n").filter((l) => /a printed note added/u.test(l))[n] ?? "";
+  expect(receipt(0)).toMatch(/added on page 1; its text is printed 60% down the page, at 9 pt on one line$/u);
+  expect(receipt(1)).toMatch(
+    /added on page 1; its text is printed \d+% down the page, level with "Two bollards are [^\n]*", at 9 pt on one line$/u,
+  );
+  expect(receipt(2)).toMatch(/on "missing"; its text is printed beside it at 9 pt on one line, level with/u);
+
+  const listing = join(`${file}.ao`, "notes.md");
+  writeFileSync(listing, readFileSync(listing, "utf8").replace("due in May.", "due in May or June."));
+  expect((await runAo(["save", file], {})).text).toMatch(
+    /a printed note changed on page 1; its text is printed 60% down the page, at 9 pt on one line$/mu,
+  );
 });

@@ -162,6 +162,8 @@ export type NotePlace =
       readonly box?: number;
       /** A place the page prints for an answer, by its order among the page's places: a printed note goes inside it. */
       readonly place?: number;
+      /** A place of the page and nothing on it: a height of the page, or level with a line, near its right edge. */
+      readonly spot?: boolean;
       /** The note marks the place just after the words, where words were taken out or go in. */
       readonly after?: boolean;
       /** The words are highlighted or underlined, the note's text on that mark, in place of an icon beside them. */

@@ -2,7 +2,7 @@
 // height reaches beside. A margin box four lines tall beside a table's row reads as about the rows under it too, so
 // the receipt names them.
 import type { Rect } from "@agentic-office/types";
-import type { PageModel } from "../read/index.ts";
+import { displaySize, type PageModel } from "../read/index.ts";
 
 /** Lines whose middles are this close, in points, are one row. */
 const ROW = 2;
@@ -49,6 +49,10 @@ export function rowsOf(page: PageModel): Row[] {
       .join(" "),
   }));
 }
+
+/** How far down its page a box's top is, in percent, as a new note's line gives a height. */
+export const percentDown = (page: PageModel, box: Rect): number =>
+  Math.min(100, Math.max(0, Math.round((100 * box.top) / displaySize(page).h)));
 
 /**
  * The words of the seen line level with the top of a note's box: the nearest across of those its middle is on, else the

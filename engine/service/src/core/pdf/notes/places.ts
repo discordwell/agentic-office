@@ -36,6 +36,7 @@ const pointOn = (page: PageModel, down: number): NotePlace => ({
   ...spotPoint(page, down),
   words: [],
   quoted: "",
+  spot: true,
 });
 
 /** A place on a page with no words to quote: `down` of the way from its top; null where the file has no such page. */

@@ -223,7 +223,7 @@ function placeSaid(made: MarkSaid, printed: boolean, beside: string | null): str
 /**
  * Where a printed note's text went, at what size and on how many lines: inside the black box it labels, inside the box
  * of ruled lines that holds what it marks, or beside what it marks or in the margin, on the baseline of the line it
- * marks or shifted from it to fit; a label beside its box says that the box holds another note, and a note outside
+ * marks or shifted from it to fit; at a place of the page alone, how far down it; a label beside its box says that the box holds another note, and a note outside
  * the box of ruled lines that holds what it marks says that box has no room for it.
  */
 function printedWords(made: MarkSaid, p: NonNullable<MarkSaid["printed"]>): string {
@@ -236,6 +236,7 @@ function printedWords(made: MarkSaid, p: NonNullable<MarkSaid["printed"]>): stri
     const comma = side !== "" && away === "" ? "," : "";
     return `its text is printed inside the box of ruled lines that holds it${side}${away}${comma} ${at}`;
   }
+  if (made.down !== null) return `its text is printed ${made.down}% down the page${levelWords(made)}, ${at}`;
   const held = p.held
     ? "the black box holds another note, so "
     : p.outside
@@ -276,6 +277,9 @@ function whereWords(made: MarkSaid, printed: boolean, beside: string | null): st
   const covers = made.touches.length === 0 ? "" : `, and covers ${list}`;
   if (beside !== null)
     return `${mark} is beside ${beside}, the nearest free place: a reader may take it for that field${covers}`;
+  // A place of the page alone: the mark is there, or said to be where it went.
+  if (made.down !== null)
+    return made.gap > BESIDE || covers !== "" ? `${mark} is ${made.down}% down the page${covers}` : null;
   const level = printed ? levelWords(made) : "";
   // The row a printed box is level with is named after the distance, so the place says only where it is.
   const where = {

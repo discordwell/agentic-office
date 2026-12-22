@@ -17,7 +17,7 @@ import { dictOf, refOf, type ObjectDoc } from "../objects/index.ts";
 import type { PageModel, PagePlace, PdfModel } from "../read/index.ts";
 import { atField, atFieldEnd, besideOther } from "./field-end.ts";
 import { insideLayout, type InsideLayout } from "./inside.ts";
-import { levelOf, quoted } from "./level.ts";
+import { levelOf, percentDown, quoted } from "./level.ts";
 import {
   across,
   atPlace,
@@ -81,6 +81,7 @@ function replyTarget(model: PdfModel, to: AnchorId): Target | null {
     place: null,
     box: false,
     field: null,
+    spot: false,
   };
 }
 
@@ -90,7 +91,7 @@ function replyTarget(model: PdfModel, to: AnchorId): Target | null {
  */
 function targetOf(model: PdfModel, n: AddStep["note"]): Target | null {
   const on = n.on;
-  const plain = { words: [], after: false, place: null, box: false, field: null } as const;
+  const plain = { words: [], after: false, place: null, box: false, field: null, spot: false } as const;
   if ("field" in on) {
     const field = model.form?.fields.find((x) => x.anchor === on.field);
     const w = field?.widgets[0];
@@ -109,7 +110,8 @@ function targetOf(model: PdfModel, n: AddStep["note"]): Target | null {
   const box = on.box === undefined ? undefined : page.darkBoxes[on.box]?.rect;
   const first = box ?? on.words[0] ?? pointRect(on.x, on.top);
   const about = on.words.length > 0 ? on.words : [first];
-  return { ...plain, page, target: first, words: on.words, about, box: box !== undefined };
+  const spot = on.spot === true;
+  return { ...plain, page, target: first, words: on.words, about, box: box !== undefined, spot };
 }
 
 /**
@@ -150,6 +152,8 @@ export interface MarkSaid {
   readonly by: string | null;
   /** What the mark covers, read from the page after every mark is placed. */
   readonly touches: readonly Touch[];
+  /** How far down its page, in percent, the mark of a note at a place of the page alone is; null for any other. */
+  readonly down: number | null;
   /** The note marks the place just after its words. */
   readonly after: boolean;
   /** The author of a note already at the place an icon marks, "" for one with none: the icon sits clear of it. */
@@ -207,6 +211,8 @@ export interface Target {
   readonly box: boolean;
   /** The field it is about. */
   readonly field: FieldModel | null;
+  /** It is a place of the page alone, a height of it or level with a line: the note is about nothing it stands by. */
+  readonly spot: boolean;
 }
 
 /** The words' line a note is about: what it is placed level with, or the words a note marks the place after. */
@@ -384,6 +390,7 @@ export const saidOf = (p: Placed): MarkSaid => ({
   where: p.place.where,
   gap: gapTo(p.place.box, p.t.about),
   by: lineBy(p.t.page, p.place.box),
+  down: p.t.spot ? percentDown(p.t.page, p.place.box) : null,
   touches: p.touches,
   after: p.t.after,
   clear: p.clear,
@@ -413,12 +420,16 @@ export const saidOf = (p: Placed): MarkSaid => ({
         },
 });
 
-/** Where a changed printed note's box went once laid out again for its new text, as a new note's is said. */
+/**
+ * Where a changed printed note's box went once laid out again for its new text, as a new note's is said. `spot`: it is
+ * known to be about nothing but its own place.
+ */
 export function movedSaid(
   model: PdfModel,
   page: PageModel,
   { target, words = [] }: Pick<PrintAsk, "target" | "words">,
   placed: PrintPlace,
+  spot: boolean,
 ): MarkSaid {
   const t: Target = {
     page,
@@ -429,6 +440,7 @@ export function movedSaid(
     place: null,
     box: false,
     field: null,
+    spot,
   };
   const p: Placed = {
     t,
