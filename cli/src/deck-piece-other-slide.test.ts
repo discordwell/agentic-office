@@ -1,5 +1,5 @@
 // A piece's lines written on another slide's file. A table, a text box or a picture is moved to a slide that stands, and
-// its own slide deleted with its file; a chart, and any piece put on a slide the save adds, is not: the lines are not
+// its own slide deleted with its file, as it is to one the save adds or copies; a chart is not: the lines are not
 // written there, and the piece's own slide is not deleted while they stand there, even with its file deleted. The
 // refusal names the piece's slide and what to write for a new piece in its place, which a save then writes.
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -113,7 +113,7 @@ describe("a piece's lines written on another slide's file", () => {
     expect(await reread(file, 2)).toMatch(/\| \{[a-z0-9]+\} Sagger \| \{[a-z0-9]+\} 4 \|/u);
   });
 
-  it("keeps the table's slide, whose file is deleted, while the table's lines stand on a new slide's file", async () => {
+  it("moves a table to a new slide's file and deletes its own slide, whose file is deleted", async () => {
     const file = await deck();
     const table = cut(file, 3, /table 3 × 2/u);
     const layout = layoutWith(file, "title, content");
@@ -123,12 +123,14 @@ describe("a piece's lines written on another slide's file", () => {
     );
     rmSync(slidePath(file, 3));
     const s = await ao("save", file);
-    expect(s.text).toMatch(new RegExp(`^- slides/02a\\.md line 3: not written: \\{${table.anchor}\\} `, "mu"));
-    expect(s.text).not.toMatch(/slide \{[a-z0-9]+\} deleted: Frit tally$/mu);
-    expect(await reread(file, slideCount(file))).toMatch(/\| \{[a-z0-9]+\} Sagger \| \{[a-z0-9]+\} 4 \|/u);
+    expect(s.exit, s.text).toBe(0);
+    expect(s.text).toMatch(/slide \{[a-z0-9]+\} deleted: Frit tally$/mu);
+    expect(slideCount(file)).toBe(3);
+    expect(await reread(file, 3)).toMatch(/\| \{[a-z0-9]+\} Sagger \| \{[a-z0-9]+\} 4 \|/u);
+    expect(await reread(file, 3)).not.toContain("⚑ empty placeholder");
   });
 
-  it("keeps the table's slide, whose file is deleted, while the table's lines stand on a copied slide's file", async () => {
+  it("moves a table to a copied slide's file and deletes its own slide, whose file is deleted", async () => {
     const file = await deck();
     const table = cut(file, 3, /table 3 × 2/u);
     const copy = join(`${file}.ao`, "slides", "02b.md");
@@ -138,12 +140,11 @@ describe("a piece's lines written on another slide's file", () => {
     writeFileSync(copy, [...all.slice(0, notes), ...table.lines, ...all.slice(notes)].join("\n"));
     rmSync(slidePath(file, 3));
     const s = await ao("save", file);
-    expect(s.text).not.toMatch(/slide \{[a-z0-9]+\} deleted: Frit tally$/mu);
-    expect(s.text).not.toMatch(/^Text of the deleted slide/mu);
-    expect(slideCount(file)).toBe(4);
-    expect(await reread(file, 4)).toMatch(/\| \{[a-z0-9]+\} Sagger \| \{[a-z0-9]+\} 4 \|/u);
-    const named = s.text.split("\n").filter((l) => l.includes(`not written: {${table.anchor}} is a table of slide `));
-    expect(named).toHaveLength(1);
+    expect(s.exit, s.text).toBe(0);
+    expect(s.text).toMatch(/slide \{[a-z0-9]+\} deleted: Frit tally$/mu);
+    expect(slideCount(file)).toBe(3);
+    expect(await reread(file, 3)).toMatch(/\| \{[a-z0-9]+\} Sagger \| \{[a-z0-9]+\} 4 \|/u);
+    expect(await reread(file, 2)).not.toContain("Sagger");
   });
 
   it("moves a text box from its own slide, which stays", async () => {
@@ -185,7 +186,7 @@ describe("a piece's lines written on another slide's file", () => {
     expect(slideCount(file)).toBe(4);
   });
 
-  it("keeps a picture on its slide while a new slide's file, which takes none, holds its line", async () => {
+  it("moves a picture to a new slide", async () => {
     const file = await deck();
     const [slides, title] = [join(`${file}.ao`, "slides"), `# slide · layout "${layoutWith(file, "title")}"`];
     writeFileSync(join(`${file}.ao`, "..", "dot.png"), DOT);
@@ -197,9 +198,10 @@ describe("a piece's lines written on another slide's file", () => {
     const picture = cut(file, 4, / picture "/u);
     writeFileSync(join(slides, "04a.md"), [title, "title: Quern tally", ...picture.lines, ""].join("\n"));
     const s = await ao("save", file);
-    expect(s.text).toMatch(new RegExp(`^- slides/04a\\.md line 3: not written: \\{${picture.anchor}\\} `, "mu"));
-    expect(s.text).not.toMatch(new RegExp(`\\{${picture.anchor}\\} picture "[^"]*" deleted$`, "mu"));
-    expect(await reread(file, 4)).toMatch(/ picture "[^"]*" · x 7\.00 y 1\.85 /u);
+    expect(s.exit, s.text).toBe(0);
+    expect(s.text).toMatch(new RegExp(`\\{${picture.anchor}\\} picture "[^"]*" deleted$`, "mu"));
+    expect(await reread(file, 4)).not.toMatch(/ picture "/u);
+    expect(await reread(file, 5)).toMatch(/ picture "[^"]*" · x 7\.00 y 1\.85 /u);
   });
 
   it("moves a text box and deletes its own slide, whose file is deleted", async () => {
