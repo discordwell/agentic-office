@@ -7,6 +7,7 @@ import type { SlideModel } from "../../core/pml/index.ts";
 import { chartFindings } from "./charts-drawn.ts";
 import { besideFindings } from "./deck-beside.ts";
 import { deckFonts } from "./deck-fonts.ts";
+import { droppedInMerging, editedOn, goneOf } from "./deck-lines.ts";
 import { lostLooks } from "./deck-lost-looks.ts";
 import { deckHolding, every, slideName, slidesNow, slideWords, type DeckRead } from "./deck-things.ts";
 import { goneFrom, goneSaid, type Finding, type Thing } from "./things.ts";
@@ -63,12 +64,15 @@ export function deckChange(was: DeckRead, now: DeckRead): Finding[] {
   const kept = (t: Thing): boolean => (t.kind === "section" ? now.deck.sections.length === 0 : !cutHomes.has(t.home));
   const all = goneFrom({ things: here.things.filter(kept), stands: here.stands }, deckHolding(now, (s) => names.get(s) ?? ""));
   const slides = new Map(was.deck.slides.map((s) => [slideName(was.deck, s), s] as const));
+  const left = goneOf(was.deck, now.deck);
   const gone = [...Map.groupBy(all, (t) => t.home)].flatMap(([home, ts]) => {
     const s = slides.get(home);
-    const meant = put(ts, s, s === undefined ? undefined : pairs.to.get(s));
-    return ts.filter((t) => !meant(t));
+    const at = s === undefined ? undefined : pairs.to.get(s);
+    const [meant, edited] = [put(ts, s, at), editedOn(s, at)];
+    return ts.filter((t) => !meant(t)).flatMap((t) => left(t, edited));
   });
-  return [...openFindings("PowerPoint", faults(was, was), faults(was, now)), ...goneSaid(gone), ...chartFindings(was.doc, now.doc), ...looseEnds(now, (s) => before.get(s)), ...besideFindings(now.deck, (s) => before.get(s)), ...lostLooks(was.deck, now.deck, (s) => before.get(s)), ...deckFonts(was, now)];
+  const dropped = droppedInMerging(was.deck, now.deck, pairs);
+  return [...openFindings("PowerPoint", faults(was, was), faults(was, now)), ...goneSaid([...gone, ...dropped]), ...chartFindings(was.doc, now.doc), ...looseEnds(now, (s) => before.get(s)), ...besideFindings(now.deck, (s) => before.get(s)), ...lostLooks(was.deck, now.deck, (s) => before.get(s)), ...deckFonts(was, now)];
 }
 
 export const deckAlone = (now: DeckRead): Finding[] => [...openFindings("PowerPoint", null, faults(now, now)), ...looseEnds(now, () => undefined), ...deckFonts(null, now)];
