@@ -6,7 +6,7 @@ import type { Moving } from "./changed.ts";
 import { movedTo, rowCellText, same, within } from "./diff-ctx.ts";
 import type { Keyed } from "./new-lines.ts";
 import type { Parsed } from "./parse.ts";
-import { cellKey, noteKey, rowKey, type SheetLayout } from "./sheet.ts";
+import { besideAt, cellKey, noteKey, rowKey, type SheetLayout } from "./sheet.ts";
 import { formulaPart, unescaped, writtenPart } from "./text.ts";
 
 /** A line that names cells of one row. */
@@ -42,7 +42,7 @@ export function rowOf(p: Parsed): number | null {
 
 /** The cells and the notes a row's line gives a word in, and a row line its row. */
 const keysOf = (base: SheetLayout, p: RowLine): string[] => [
-  ...(p.kind === "row" ? [rowKey(p.row)] : p.kind === "note" ? [noteKey(p.row, p.col)] : [p.key]),
+  ...(p.kind === "row" ? [rowKey(p.row)] : p.kind === "note" ? [noteKey(p)] : [p.key]),
   ...wordsOf(base, p, rowOf(p) ?? 0).map(([col]) => cellKey(rowOf(p) ?? 0, col)),
 ];
 
@@ -121,7 +121,7 @@ export function shared(base: SheetLayout, at: Words, g: Group, row: number, now:
   let n = 0;
   for (const p of g.lines) {
     if (p.kind === "note") {
-      const e = base.entries.get(noteKey(row, p.col));
+      const e = base.entries.get(noteKey({ ...p, row }));
       if (e?.kind === "note" && e.text.trim() === p.text) n++;
     } else for (const [col, t] of wordsOf(base, p, row)) if (sameWord(t, at(row, col), now)) n++;
   }
@@ -137,7 +137,7 @@ export const quoted = (p: Parsed): string =>
   p.kind === "row"
     ? `${p.row} | ${p.cells.join(" | ")}`
     : p.kind === "note"
-      ? `note on ${cellKey(p.row, p.col)}: ${p.text}`
+      ? `${besideAt(p, cellKey(p.row, p.col))}: ${p.text}`
       : p.kind === "cell" || p.kind === "range"
         ? `${p.key}: ${p.text.trim()}`
         : "";

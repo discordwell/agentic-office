@@ -19,7 +19,7 @@ export function asLaidOut(e: Placed): Parsed {
   if (e.kind === "row") return { kind: "row", line: 0, row: e.row, cells: [...e.cells] };
   if (e.kind === "range") return { kind: "range", line: 0, key: e.key, area: e.area, text: e.formula };
   const author = e.author.trim() === "" ? null : e.author.trim();
-  return { kind: "note", line: 0, row: e.row, col: e.col, author, text: e.text };
+  return { kind: "note", line: 0, row: e.row, col: e.col, author, text: e.text, ...(e.link === true ? { link: true } : {}) };
 }
 
 /** The one row an entry's cells are on, or null. */

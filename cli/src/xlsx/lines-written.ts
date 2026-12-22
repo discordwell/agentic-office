@@ -93,6 +93,10 @@ function writtenText(
     case "fill":
       return `${e.range} filled with ${above === null ? e.formula : `the formula of ${above}, carried down`}`;
     case "note":
+      if (e.link === true)
+        return e.text === null
+          ? `link on ${e.at} taken off`
+          : `link on ${e.at} ${f.before === "" ? "added" : "changed"}: ${shortText(e.text)}`;
       return e.text === null
         ? `note on ${e.at} deleted`
         : `note on ${e.at} ${f.before === "" ? "added" : "changed"}${by === undefined ? "" : `, by ${by}`}`;

@@ -27,6 +27,7 @@ import { laterLines } from "./later-lines.ts";
 import { listsBeside, type Unwritten } from "./lists-beside.ts";
 import { namedTwice } from "./named-twice.ts";
 import { onHiddenGone, onHiddenLine } from "./hidden-lines.ts";
+import { linksParted } from "./links.ts";
 import { keyed, lineKey, namesAdded, newKey, onNewLine, stayNote } from "./new-lines.ts";
 import { headRead, headsOf } from "./own-lines.ts";
 import { filledByLine, fillParts, leftToLine, rowLines } from "./own-values.ts";
@@ -331,5 +332,5 @@ export function sheetEdits(
   wordsTaken(c, writtenWhole(c));
   inDeletedLines(c);
   splitMerges(c);
-  return { edits: c.edits, problems: c.problems, notes: c.notes, sorts: c.sorts };
+  return { edits: linksParted(c.edits), problems: c.problems, notes: c.notes, sorts: c.sorts };
 }

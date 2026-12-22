@@ -99,7 +99,7 @@ export function addressed(text: string, p: Keyed, at: Place): string | null {
   const k = cell(p.row, p.col);
   if (k === null) return null;
   return p.kind === "note"
-    ? text.replace(/^(\s+note on )[A-Za-z]{1,3}\d{1,7}/u, `$1${k}`)
+    ? text.replace(/^(\s+(?:note|link) on )[A-Za-z]{1,3}\d{1,7}/u, `$1${k}`)
     : text.replace(/^(\s*)[A-Za-z]{1,3}\d{1,7}/u, `$1${k}`);
 }
 

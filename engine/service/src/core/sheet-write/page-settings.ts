@@ -38,6 +38,8 @@ const ORDER = [
   "tableParts",
   "extLst",
 ];
+/** Those children: a sheet's links go before the first of them. */
+export const PRINTING_ON: readonly string[] = ORDER;
 const TEXTS = ["oddHeader", "oddFooter", "evenHeader", "evenFooter", "firstHeader", "firstFooter"];
 
 /** An attribute and its value; null: the part is to have none; undefined: whatever the part has is out of effect. */

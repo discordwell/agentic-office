@@ -93,6 +93,8 @@ export type SheetEdit =
       readonly expect: string | null;
       /** The name a new note's line gives; without it the save's author signs. */
       readonly author?: string;
+      /** It is the cell's link, and its text where the link goes. */
+      readonly link?: true;
       readonly from: From;
       readonly under?: Under;
     }

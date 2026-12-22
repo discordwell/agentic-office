@@ -15,6 +15,7 @@ import {
 import { unbraced } from "./braced.ts";
 import { moneyOf } from "./money.ts";
 import { shownWords } from "./spaces.ts";
+import { typedLink } from "./typed-link.ts";
 import { clockTyped, fractionText, fractionTyped, hoursText, timeOfDay } from "./typed-forms.ts";
 import { plainNumber } from "./typed-number.ts";
 
@@ -256,6 +257,8 @@ function typedValue(s: string): Typed {
 const lookWhy = (look: string, at: string): string =>
   `a cell's words take no look in { }, so ${look} would stand in the cell: write the words alone, and the cell's look on a line of format.md, as \`${at}: color 808080\`. To keep the signs as text, start the text with '`;
 
+const ONE_LINK = "a cell of Excel has one link: put each in a cell of its own, or a ' before the text to keep it as typed";
+
 /**
  * What a typed cell text writes: "" empties it, `=…` is a formula, a leading ' keeps text as text. Another cell's line
  * after a bar is refused, naming the lines to write with `at`, the cell or range the text is typed in.
@@ -273,7 +276,8 @@ export function typed(text: string, at = "this cell"): Typed {
   }
   if (s.startsWith("'")) return { kind: "value", value: { text: s.slice(1) } };
   const look = typedLook(s);
-  return look !== null ? { kind: "problem", why: lookWhy(look, at) } : typedPlain(s);
+  if (look !== null) return { kind: "problem", why: lookWhy(look, at) };
+  return (typedLink(s)?.links ?? 0) > 1 ? { kind: "problem", why: ONE_LINK } : typedPlain(s);
 }
 
 /** What text with none of the folder's own marks reads as, with the number format its form takes: a cell of a list. */

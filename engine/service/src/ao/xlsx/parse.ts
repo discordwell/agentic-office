@@ -57,6 +57,8 @@ export type Parsed =
       /** The name after ` by `, or null when the line names none. */
       readonly author: string | null;
       readonly text: string;
+      /** A `link on C12: https://…` line, its text where the link goes. */
+      readonly link?: true;
     }
   | { readonly kind: "structure"; readonly line: number; readonly op: Insert | Delete }
   | { readonly kind: "sort"; readonly line: number; readonly ask: SortAsked }
@@ -101,6 +103,7 @@ const RANGE = /^([A-Za-z]{1,3}\d{1,7}:[A-Za-z]{1,3}\d{1,7}):(?: (.*))?$/u;
 const ROW = /^(\d{1,7}) ?\|(.*)$/u;
 const NEW_ROW = /^\+ ?\|(.*)$/u;
 // A name that holds ": " stands in quotes, as the words after a name's first ": " are the note's.
+const LINK = /^\s*(?:hyper)?link on \$?([A-Za-z]{1,3})\$?(\d{1,7}):(.*)$/iu;
 const NOTE = /^\s*note on ([A-Za-z]{1,3})(\d{1,7})(?: by (?:"(.*?)"|(.*?)))?: (.*)$/u;
 const INSERT_ROWS = /^insert (?:(\d+|an?) )?rows? (after|below|before|above) (?:row )?(\d+)$/iu;
 const INSERT_COLS =
@@ -246,7 +249,7 @@ const noForm = (t: string): string =>
   VERB_FORMS.find(([verb]) => verb.test(t))?.[1] ??
   (/^[^|]*[\p{L}\p{N}][^|]* \| /u.test(t)
     ? "a row line starts with its sheet row, as in `12 | …`, and this one has none: write its row and ` | ` before it"
-    : "it is none of this folder's line forms (a cell, a range, a row, a note, an insert, a delete or a sort)");
+    : "it is none of this folder's line forms (a cell, a range, a row, a note, a link, an insert, a delete or a sort)");
 
 function parseLine(text: string, line: number): Parsed {
   const t = text.trimEnd();
@@ -261,6 +264,17 @@ function parseLine(text: string, line: number): Parsed {
       col: columnNumber((note[1] ?? "A").toUpperCase()),
       author: note[3] ?? note[4] ?? null,
       text: (note[5] ?? "").trim(),
+    };
+  const link = LINK.exec(t);
+  if (link !== null)
+    return {
+      kind: "note",
+      line,
+      row: Number(link[2]),
+      col: columnNumber((link[1] ?? "A").toUpperCase()),
+      author: null,
+      text: (link[3] ?? "").trim(),
+      link: true,
     };
   const trimmed = t.trim();
   // A line's last cell may end in text kept as text with ', whose end spaces are its own.

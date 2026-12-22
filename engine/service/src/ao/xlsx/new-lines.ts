@@ -19,7 +19,7 @@ import type { SheetEdit, Under } from "./edits.ts";
 import { ownRows } from "./own-rows.ts";
 import type { Insert, Parsed } from "./parse.ts";
 import { columnRows } from "./past-inserts.ts";
-import { cellKey, noteKey, rowKey, type SheetLayout } from "./sheet.ts";
+import { besideAt, cellKey, noteKey, rowKey, type SheetLayout } from "./sheet.ts";
 import { typed, unescaped, writtenPart } from "./text.ts";
 import { tooWide } from "./wide-row.ts";
 
@@ -83,7 +83,7 @@ export function laidOut(p: Keyed, base: SheetLayout): boolean {
       same(e.cells[k] ?? "", p.cells[k] ?? ""),
     );
   }
-  const e = base.entries.get(noteKey(p.row, p.col));
+  const e = base.entries.get(noteKey(p));
   return e?.kind === "note" && e.text.trim() === p.text;
 }
 
@@ -93,7 +93,7 @@ export const lineKey = (p: Keyed): string =>
     ? p.key
     : p.kind === "row"
       ? rowKey(p.row)
-      : noteKey(p.row, p.col);
+      : noteKey(p);
 
 /** The left column of a new row line's cells: its block's, the block the row goes in or the one at its number. */
 const rowLeft = (base: SheetLayout, a: Under, row: number): number =>
@@ -241,7 +241,7 @@ export function stayNote(path: string, s: Stays, nl: NewLines): string {
   const at = cellKey(p.row, p.col);
   const to = row === null || col === null ? "" : `, which this save moves to ${cellKey(row, col)}`;
   const what = a.axis === "rows" ? "row" : "column";
-  const line = p.kind === "note" ? `note on ${at}: ${p.text}` : `${at}: ${p.text.trim()}`;
+  const line = p.kind === "note" ? `${besideAt(p, at)}: ${p.text}` : `${at}: ${p.text.trim()}`;
   return `${path} line ${p.line}, ${line}, is read as the folder's own line for ${at}${to}, not as the new ${what}'s ${at}: to fill that, write a line for it under the insert line, above this one`;
 }
 

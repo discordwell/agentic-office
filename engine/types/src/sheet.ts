@@ -229,6 +229,8 @@ export interface SetNotes {
     readonly expect?: string;
     /** Who a new note is by; else the actor signs it. A note that stands keeps its author. */
     readonly author?: string;
+    /** The item is the cell's link, and `text` the address or place of the workbook it goes to. */
+    readonly link?: true;
   }[];
 }
 

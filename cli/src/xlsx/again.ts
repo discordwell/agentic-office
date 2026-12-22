@@ -8,6 +8,7 @@ import {
   CELLS,
   chunks,
   formatCalls,
+  linkLook,
   goesLate,
   item,
   newLine,
@@ -204,7 +205,8 @@ function newLines(
       held.push(e);
       continue;
     }
-    into.set(e.sheet, [...(into.get(e.sheet) ?? []), made.item]);
+    const inked = e.kind === "note" ? linkLook(book ?? model, [], e, at) : [];
+    into.set(e.sheet, [...(into.get(e.sheet) ?? []), made.item, ...inked]);
     said.push(...made.said);
   }
   const calls = [

@@ -4,7 +4,7 @@
 // share is one range line `C5:N5: =B5*1.02 → 1,020 | 1,040`. A cell's note is a line under its cell's or row's line.
 // Each line a save can change carries a key: the address, the range, `row 12`, `note C12`.
 import { columnLetters, formatA1, type Area } from "@agentic-office/types";
-import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import type { CellModel, Hyperlink, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { blocksOf, filled, looseLooks, type Block } from "./blocks.ts";
 import { formLines } from "./column-forms.ts";
 import { factLines } from "./facts.ts";
@@ -32,6 +32,8 @@ export type SheetEntry =
       readonly col: number;
       readonly author: string;
       readonly text: string;
+      /** The line is the cell's link, and its text where the link goes. */
+      readonly link?: true;
     };
 
 /** An entry with its key and its line in the file, from 1. */
@@ -61,7 +63,16 @@ export const emptyLayout = (name: string): SheetLayout => ({
 });
 
 export const cellKey = (row: number, col: number): string => `${columnLetters(col)}${row}`;
-export const noteKey = (row: number, col: number): string => `note ${cellKey(row, col)}`;
+/** A line beside a cell's own: its note's, or its link's. */
+interface Beside {
+  readonly row: number;
+  readonly col: number;
+  readonly link?: true;
+}
+const besideWord = (p: Pick<Beside, "link">): string => (p.link === true ? "link" : "note");
+export const noteKey = (p: Beside): string => `${besideWord(p)} ${cellKey(p.row, p.col)}`;
+/** `note on C12`, or `link on C12`. */
+export const besideAt = (p: Pick<Beside, "link">, at: string): string => `${besideWord(p)} on ${at}`;
 export const rowKey = (row: number): string => `row ${row}`;
 const a1 = (r: Area): string => formatA1(r, null);
 
@@ -106,10 +117,39 @@ function noteLines(o: Out, sheet: SheetModel, row: number): void {
         o,
         `  note on ${cellKey(row, n.at.col)}${byLine(n.author)}: ${escaped(n.text)}`,
         entry,
-        noteKey(row, n.at.col),
+        noteKey(entry),
       );
     }
 }
+
+/** Links a sheet shows a line each; past this many the rest are counted. */
+const LINKS = 40;
+
+/** Where a link goes, as its line says it: an address, or a place of the workbook after a #. */
+export const linkGoes = (h: Hyperlink): string => (h.external ? h.target : `#${h.target}`);
+
+/** The sheet's links in the order of their first cells. */
+const linksOf = (s: SheetModel): Hyperlink[] =>
+  [...s.hyperlinks].sort((a, b) => a.at.top - b.at.top || a.at.left - b.at.left);
+
+/** A row's links, each on its first cell. */
+function linkLines(o: Out, sheet: SheetModel, row: number): void {
+  if (!sheet.hyperlinks.some((h) => h.at.top === row)) return;
+  for (const h of linksOf(sheet).slice(0, LINKS))
+    if (h.at.top === row) {
+      const entry = { kind: "note", row, col: h.at.left, author: "", text: escaped(linkGoes(h)), link: true } as const;
+      put(o, `  ${besideAt(entry, cellKey(row, h.at.left))}: ${entry.text}`, entry, noteKey(entry));
+    }
+}
+
+/** What stands for the links past those shown. */
+const linksPast = (sheet: SheetModel): string[] => {
+  const more = linksOf(sheet).slice(LINKS);
+  const [first, last] = [more[0], more.at(-1)];
+  return first === undefined || last === undefined
+    ? []
+    : [`# ${more.length} more cells have a link, from ${cellKey(first.at.top, first.at.left)} to ${cellKey(last.at.top, last.at.left)}: a line \`  link on ${cellKey(first.at.top, first.at.left)}: https://…\` changes one, with nothing after the colon takes it off`];
+};
 
 /** A block's lines; `after` is the rows laid out between it and the next block, which its header may head too. */
 function blockLines(
@@ -162,6 +202,7 @@ function blockLines(
         rowKey(row),
       );
     noteLines(o, sheet, row);
+    linkLines(o, sheet, row);
     if (row === b.header) formulaLines();
   }
 }
@@ -258,6 +299,7 @@ function looseLines(
       }
     }
     noteLines(o, sheet, row);
+    linkLines(o, sheet, row);
   }
 }
 
@@ -278,11 +320,11 @@ export function sheetLayout(
   drawings: ReadonlyMap<string, string>,
 ): SheetLayout {
   const blocks = blocksOf(sheet, model);
-  const facts = [headLine(sheet), ...factLines(model, sheet, drawings)];
+  const facts = [headLine(sheet), ...factLines(model, sheet, drawings), ...linksPast(sheet)];
   const o: Out = { lines: [...facts], entries: [] };
   const rows = sheet.kind === "worksheet" ? sheet.cells.rowNumbers() : [];
-  const noteRows = sheet.notes.map((n) => n.at.row);
-  const all = [...new Set([...rows, ...noteRows])].toSorted((a, b) => a - b);
+  const beside = [...sheet.notes.map((n) => n.at.row), ...linksOf(sheet).slice(0, LINKS).map((h) => h.at.top)];
+  const all = [...new Set([...rows, ...beside])].toSorted((a, b) => a - b);
   let loose: number[] = [];
   const outside: number[] = [];
   const flush = (above: Block | undefined): void => {

@@ -7,7 +7,7 @@ import { columnLetters, formatA1, type SheetKey } from "@agentic-office/types";
 import { insertBefore, mapped, type Moving } from "./changed.ts";
 import type { Under } from "./edits.ts";
 import type { Added, Keyed } from "./new-lines.ts";
-import { cellKey } from "./sheet.ts";
+import { besideAt, cellKey } from "./sheet.ts";
 import { formulaPart } from "./text.ts";
 
 /** A formula, without its `=`, as another place reads it; null when it cannot be read there. */
@@ -83,7 +83,7 @@ export function lineAt(
   }
   const [r, c] = [row(p.row), col(p.col)];
   if (r === null || c === null) return null;
-  if (p.kind === "note") return `note on ${cellKey(r, c)}: ${p.text}`;
+  if (p.kind === "note") return `${besideAt(p, cellKey(r, c))}: ${p.text}`;
   const text = cellAs(p.text, move);
   return text === null ? null : `${cellKey(r, c)}: ${text}`;
 }

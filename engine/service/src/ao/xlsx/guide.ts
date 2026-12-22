@@ -27,19 +27,21 @@ const FILES: readonly GuideLine[] = [
   fact(
     "book.md: rename, move or remove a line to do so to its sheet; ` · hidden` hides it; a new line `May` adds a sheet, `May · copy of April` a copy of one, `May · copy of April, figures empty` one without typed numbers. ` · frozen at A5` keeps rows 1-4 in view; ` · prints row 4 atop each page · A4 · landscape · one page wide · margins 0.5 in · prints only A1:F40 · footer \"&CPage &P of &N\"` sets printing; so does `one page tall`.",
   ),
-  fact("In sheets/<sheet>.md, `#` lines are facts."),
+  fact("In sheets/<sheet>.md `#` lines are facts."),
   fact(
     "- `B7: =SUM(B2:B6) → 1,200` is a cell, its formula and value; a constant is `B3: 1,500`. Nothing after the colon, or no line, empties a cell; a new line fills one.",
   ),
   fact(
-    "- `C5:N5: =B5*2 → 1,400 | 1,600` is a formula filled along a row or column, and its values; a new line can fill a block, `C5:N9: =B5*2`.",
+    "- `C5:N5: =B5*2 → 1,400 | 1,600` is a formula filled along a row or column and its values; a new line fills a block, `C5:N9: =B5*2`.",
   ),
   fact(
     "- After a `## A4:H59: a row a line …` heading, a row is its sheet row, then its cells: `12 | desk | 2026-01-05 | 4,500 | → 5,400`. `→ 5,400` is its column's formula, on the line above; `=D12*2 → 90` is a cell's own. A line `+ | …` inserts a row where it stands, a note line under it its note; under a list's last row it joins the names and tables that end there, as a line with the next number does. Removing its line deletes a row.",
   ),
-  fact("- `  note on C12 by <author>: text` is a cell's note; `  note on C13: text` adds one."),
   fact(
-    '- `insert 2 rows after 14`, `delete rows 15 to 16`, `delete column D`, `insert 1 column after C`, which may take ` · header "Total" · formula =C5+D5 · number $#,##0`.',
+    "- `  note on C12: …` notes a cell, `  link on C12: https://…` links it; a new line adds one.",
+  ),
+  fact(
+    '- `insert 2 rows after 14`, `delete rows 15 to 16`, `delete column D`, `insert 1 column after C`, which takes ` · header "Total" · formula =C5+D5 · number $#,##0`.',
   ),
   fact(
     "- `sort by Net, largest first, then Boat` sorts a list, its total last; `sort rows 5 to 12 by Boat` a part.",

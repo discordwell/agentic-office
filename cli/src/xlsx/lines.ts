@@ -18,7 +18,7 @@ const HEAD_CHARS = 9_000;
 const numberedFrom = (lines: readonly string[], from: number): string[] =>
   lines.map((l, k) => `${String(from + k).padStart(6)}\t${l}`);
 const linesOf = (text: string): string[] => text.replace(/\n$/u, "").split("\n");
-const isRow = (l: string): boolean => /^\d+ \|/u.test(l) || /^\s+note on /u.test(l);
+const isRow = (l: string): boolean => /^\d+ \|/u.test(l) || /^\s+(?:note|link) on /u.test(l);
 
 /** A run of row lines, its middle named by its line numbers when long. */
 function rowRun(lines: readonly string[], k: number, end: number): string[] {

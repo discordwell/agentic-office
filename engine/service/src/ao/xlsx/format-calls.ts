@@ -6,6 +6,7 @@ import type { WorkbookModel } from "../../core/sml/index.ts";
 import { formatA1, parseA1 } from "@agentic-office/types";
 import { CELLS, chunks, item, type Call, type Item } from "./calls.ts";
 import type { SheetEdit } from "./edits.ts";
+import { linkLook } from "./links.ts";
 
 export interface Reach {
   readonly bottom: number;
@@ -88,6 +89,7 @@ export function formatCalls(
           text: e.text,
           ...(e.expect === null ? {} : { expect: e.expect }),
         }),
+        ...linkLook(model, edits, e, e.at),
       ];
     if (e.kind !== "view") return [];
     const wire = {

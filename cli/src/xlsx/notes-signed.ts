@@ -8,7 +8,7 @@ type NoteEdit = Extract<SheetEdit, { kind: "note" }>;
 
 /** Whether the edit adds a note whose line names no author. */
 const unsigned = (e: SheetEdit): e is NoteEdit =>
-  e.kind === "note" && e.text !== null && e.from.before === "" && e.author === undefined;
+  e.kind === "note" && e.link !== true && e.text !== null && e.from.before === "" && e.author === undefined;
 
 /** The author of the note the edit added, by its cell as the file now numbers it; null where the file holds none. */
 export function signerOf(

@@ -48,7 +48,7 @@ export const keyOf = (p: Parsed): string | null =>
     : p.kind === "row"
       ? rowKey(p.row)
       : p.kind === "note"
-        ? noteKey(p.row, p.col)
+        ? noteKey(p)
         : null;
 
 /**

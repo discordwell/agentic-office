@@ -71,6 +71,7 @@ export { lineOp, opNamed } from "./line-ops.ts";
 export { bracketsInLine, bracketsSaid } from "./brackets.ts";
 export { rowsJoining, type Joining } from "./joins.ts";
 export type { Span } from "./line-spans.ts";
+export { linkLook } from "./links.ts";
 export { linesMoved } from "./lines-moved.ts";
 export { looksLayout, wordsOfClass, type LooksLayout } from "./looks.ts";
 export { rulesMade } from "./rules-made.ts";
@@ -97,7 +98,7 @@ export { fromFormatFile, fromSheetFile, lookAsText, type Elsewhere } from "./els
 export { withRows } from "./row-numbers.ts";
 export { EACH } from "./rule-groups.ts";
 export { namesHandedOn, type SheetFiles } from "./sheet-names.ts";
-export { cellKey, emptyLayout, noteKey, rowKey, sheetLayout, type SheetLayout } from "./sheet.ts";
+export { besideAt, cellKey, emptyLayout, noteKey, rowKey, sheetLayout, type SheetLayout } from "./sheet.ts";
 export { saidWithSigns, withoutSigns, withSigns } from "./spaces.ts";
 export { cellText, formulaPart, roundedOf } from "./text.ts";
 export { typedSaid } from "./typed-said.ts";

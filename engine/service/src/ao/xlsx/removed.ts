@@ -225,6 +225,7 @@ export function removed(c: Ctx): void {
         at: cellKey(e.row, e.col),
         text: null,
         expect: unescaped(e.text),
+        ...(e.link === true ? { link: true } : {}),
         from,
       });
     else if (e.kind === "row" && named.has(e.row)) (whole ? emptiedCells : rewritten)(c, e);

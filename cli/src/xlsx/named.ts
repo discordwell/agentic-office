@@ -86,13 +86,13 @@ function tabNamed(r: RefusalReason, items: readonly Item[]): number | null {
 }
 
 /**
- * The call's items without the one refused, `k`. The sheet ops after a sheet op refused name the book as it is without
+ * The call's items without the one refused, `k`, and without the look a refused link was to have. The sheet ops after a sheet op refused name the book as it is without
  * it: the sheet a refused rename would have named by its old name, and a sheet placed after one not added after the
  * sheet that one was placed after.
  */
 function without(items: readonly Item[], k: number): Item[] {
   const gone = items[k]?.edit;
-  const rest = items.filter((_, j) => j !== k);
+  const rest = items.filter((x, j) => j !== k && (gone?.kind !== "note" || x.edit !== gone));
   if (gone?.kind !== "tab") return rest;
   const { rename, to, add, after } = gone.item;
   const [name, instead] = rename === undefined ? [add, after] : [to, rename];

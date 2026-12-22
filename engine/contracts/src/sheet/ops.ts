@@ -107,7 +107,7 @@ function normalize(op: SheetOp): unknown[] {
     case "sort_rows":
       return [op.op, op.sheet, op.rows, op.cols, op.by.map((k) => [k.col, k.descending])];
     case "set_notes":
-      return [op.op, op.sheet, op.items.map((i) => [cell(i.at), i.text, valueOf(i.expect)])];
+      return [op.op, op.sheet, op.items.map((i) => [cell(i.at), i.text, valueOf(i.expect), ...(i.link === true ? ["link"] : [])])];
   }
 }
 
@@ -432,6 +432,7 @@ export const SheetOpSchema: Schema<SheetOp> = z.discriminatedUnion("op", [
         text: z.nullable(z.string()),
         expect: opt(z.string()),
         author: opt(z.string().min(1)),
+        link: opt(z.literal(true)),
       }),
     ),
   }),

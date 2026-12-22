@@ -35,13 +35,15 @@ export interface Item {
 const splits = (i: Item | undefined): boolean =>
   (i?.edit.kind === "set" || i?.edit.kind === "fill") && i.edit.split === true;
 
-/** The name an item's new note is signed with. */
-const signed = (i: Item | undefined): { author?: string } =>
-  i?.edit.kind === "note" && i.edit.author !== undefined ? { author: i.edit.author } : {};
+/** The name an item's new note is signed with, and whether it is a link. */
+const signed = (i: Item | undefined): { author?: string; link?: true } =>
+  i?.edit.kind !== "note"
+    ? {}
+    : { ...(i.edit.author === undefined ? {} : { author: i.edit.author }), ...(i.edit.link === true ? { link: true } : {}) };
 
-/** Whether a call's items say more than its tool's wire holds: a chart's look, a merge undone, a note's author. */
+/** Whether a call's items say more than its tool's wire holds: a chart's look, a merge undone, a note's author, a link. */
 export const saysMore = (items: readonly Item[]): boolean =>
-  items.some((i) => i.look !== undefined || splits(i) || signed(i).author !== undefined);
+  items.some((i) => i.look !== undefined || splits(i) || Object.keys(signed(i)).length > 0);
 
 /**
  * A call's ops with what its items say and the wire lacks: each chart op with its legend and labels, as a call's

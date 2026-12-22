@@ -29,7 +29,7 @@ export function writtenWords(
 ): { at: string; text: string }[] {
   return edits.flatMap((e) => {
     if (e.kind === "set") return [{ at: `${named(e.sheet)}!${e.at}`, text: wordsOf(e.value) }];
-    if (e.kind === "note" && e.text !== null)
+    if (e.kind === "note" && e.link !== true && e.text !== null)
       return [{ at: `the note on ${named(e.sheet)}!${e.at}`, text: e.text }];
     if (e.kind === "insert" && e.values !== null)
       return e.values.map((row) => ({

@@ -1,12 +1,13 @@
-// Notes ops: each note checked against the draft the batch applies to, then every sheet's notes written through one
-// package plan. A cell that holds a note needs `expect`, its text now, so a note no read showed is not overwritten; a
+// Notes ops, and the links of cells that go with them: each checked against the draft the batch applies to, then every
+// sheet's notes and links written through one package plan. A cell that holds a note needs `expect`, its text now, so a note no read showed is not overwritten; a
 // threaded comment is kept as it is; a delete names a cell that holds a note.
 import type { RefusalReason, SheetEffect, SheetNoteFact } from "@agentic-office/contracts";
 import { columnLetters, type OpId, type PartName, type SetNotes } from "@agentic-office/types";
 import { foldLookalikes } from "@agentic-office/contracts/fold";
 import { PartPlan } from "../deck-write/parts.ts";
+import { linkTarget, writeLinks, type LinkWrite } from "../sheet-write/links.ts";
 import { writeNotes, type NoteWrite } from "../sheet-write/notes.ts";
-import { readWorkbook, type SheetModel } from "../sml/index.ts";
+import { readWorkbook, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 import { writableSheet } from "./context.ts";
 import type { SheetDraft } from "./types.ts";
 
@@ -63,6 +64,29 @@ function checked(
   return { had: old !== undefined };
 }
 
+type Item = SetNotes["items"][number];
+const sameCell = (a: Item, b: Item): boolean => a.at.row === b.at.row && a.at.col === b.at.col;
+
+/** The links of a notes op as they are written, or the first that cannot be. */
+function linksOf(model: WorkbookModel, sheet: SheetModel, op: SetNotes, index: number): readonly LinkWrite[] | Failed {
+  const out: LinkWrite[] = [];
+  for (const [k, n] of op.items.entries()) {
+    if (n.link !== true) continue;
+    const at = `${columnLetters(n.at.col)}${n.at.row}`;
+    const { row, col } = n.at;
+    const stands = sheet.hyperlinks.some((h) => h.at.top === row && h.at.left === col);
+    if (n.text === null) {
+      if (!stands) return bad(index, `notes[${k}].at`, `${at} holds no link to take off`, "a cell with a link");
+      out.push({ row, col, target: null });
+      continue;
+    }
+    const to = linkTarget(model, n.text);
+    if ("why" in to) return bad(index, `notes[${k}].text`, to.why, to.expected);
+    out.push({ row, col, target: to.target });
+  }
+  return out;
+}
+
 /**
  * Every notes op of the batch on `draft`, in the order sent, then the package written and read again. A new note that
  * names no author is by `author`.
@@ -81,8 +105,11 @@ export function applyNotes(
     if ("code" in sheet) return { reason: sheet, index: o.index };
     const writes: NoteWrite[] = [];
     const had = new Set<string>();
+    const links = linksOf(draft.model, sheet, o.op, o.index);
+    if ("reason" in links) return links;
     for (const [k, n] of o.op.items.entries()) {
-      if (o.op.items.findIndex((x) => x.at.row === n.at.row && x.at.col === n.at.col) !== k)
+      if (n.link === true) continue;
+      if (o.op.items.findIndex((x) => x.link !== true && sameCell(x, n)) !== k)
         return bad(o.index, `notes[${k}].at`, "a cell is named twice", "each cell once in a call");
       const c = checked(sheet, n, k, o.index);
       if ("reason" in c) return c;
@@ -93,7 +120,8 @@ export function applyNotes(
       facts.push({ op: o.id, sheet: sheet.name, at, did, text: n.text });
       declared.push({ sheet: sheet.key, row: n.at.row, col: n.at.col, text: n.text });
     }
-    writeNotes(plan, sheet, writes, had, used);
+    if (writes.length > 0) writeNotes(plan, sheet, writes, had, used);
+    if (links.length > 0) writeLinks(plan, sheet, links);
   }
   const built = plan.build();
   if (!built.ok)
