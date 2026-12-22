@@ -28,6 +28,19 @@ function amount(cell: string | undefined): number | null {
 
 const cents = (n: number): number => Math.round(n * 100);
 
+/** The head of a column of shares of a whole. */
+const SHARES = /%|(?<!\p{L})(?:per ?cent|percentage|prosent|procent|prozent|share|andel|anteil|part|aandeel|quota|udział)(?!\p{L})/iu;
+
+/**
+ * Whether shares that make 100 miss it only by their rounding: each may be half its last digit out, and Word files and
+ * workbooks alike print such a table as it is.
+ */
+function roundedShares(head: string, shown: number, sum: number, cells: readonly string[]): boolean {
+  if (Math.abs(shown) !== 100 || !SHARES.test(head)) return false;
+  const digits = Math.max(...cells.map((c) => /[.,](\d+)\D*$/u.exec(c.trim())?.[1]?.length ?? 0));
+  return Math.abs(sum - shown) <= cells.length * 0.5 * 10 ** -digits + 1e-9;
+}
+
 interface Sum {
   readonly total: Place;
   readonly column: number;
@@ -96,7 +109,8 @@ export function unsummedIn(before: readonly Place[], after: readonly Place[]): U
       if (shown === null || cell === undefined || place === undefined || head === undefined || last === undefined || unread)
         return [];
       const sum = rows.reduce((t, r) => t + (amount(r.cells?.[s.column]) ?? 0), 0);
-      return cents(sum) === cents(shown)
+      const figures = rows.map((r) => r.cells?.[s.column] ?? "");
+      return cents(sum) === cents(shown) || roundedShares(is[0]?.cells?.[s.column] ?? "", shown, sum, figures)
         ? []
         : [{ place, column: s.column, shows: cell.trim(), adds: digitsLike(String(cents(Math.abs(sum)) / 100), cell.trim(), by()), rows: [head, last] }];
     });

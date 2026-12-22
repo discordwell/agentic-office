@@ -123,7 +123,10 @@ const capital = (s: string): string => s.slice(0, 1).toUpperCase() + s.slice(1);
 
 function sumUntrue({ place, column, shows, adds, rows: [first, last] }: Unsummed): Untrue {
   const at = where({ place, at: place.text.lastIndexOf(shows), text: shows }, column);
-  const was = `was the sum of the rows from ${atCell(first, column)} to ${atCell(last, column)} and no longer is: they add up to ${adds}`;
+  const [top, end] = [atCell(first, column), atCell(last, column)];
+  // Rows no reader can tell apart by their place are those right above the total.
+  const rows = top === end ? "the rows above it" : `the rows from ${top} to ${end}`;
+  const was = `was the sum of ${rows} and no longer is: they add up to ${adds}`;
   const fix = `Write "${adds}" there, or put right the row that is wrong`;
   const line = `"${shows}" in ${at} ${was}. ${fix}.`;
   return { key: `sum ${place.id} ${shows}`, at, seen: `"${shows}" ${was}`, fix, rank: 1, line };

@@ -148,6 +148,13 @@ describe("ao check on a Word file against the file as it was", () => {
     expect(await findings(wordFile("Lettings.docx", OPENING + CLOSING + para("Ladders are kept in the barn.")), old)).toEqual([]);
   });
 
+  it("tells of a total by the rows above it", async () => {
+    const plan = (roof: string): string => wordFile("Roof.docx", table(["Part", "Cost"], ["Scaffold", "9,600"], ["Roof", roof], ["Total", "67,600"]));
+    expect(await findings(plan("61,400"), plan("58,000"))).toContain(
+      `- a table's row ("Total | 67,600"): "67,600" was the sum of the rows above it and no longer is: they add up to 71,000. Write "71,000" there, or put right the row that is wrong.`,
+    );
+  });
+
   it("says nothing of a box to tick, which stands in the face that has the sign", async () => {
     const box = look("☐", '<w:rFonts w:ascii="MS Gothic" w:hAnsi="MS Gothic" w:eastAsia="MS Gothic"/><w:sz w:val="28"/>');
     const old = wordFile("Lettings.docx", OPENING + CLOSING);

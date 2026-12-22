@@ -58,6 +58,18 @@ describe("a save that leaves every amount as worked out", () => {
   });
 });
 
+describe("shares that make a hundred", () => {
+  const plan = (...rows: string[]): string =>
+    wordFile("Roof.docx", table("Part | Share, %", "Scaffold | 11.5", "Roof | 69.2", "Architect | 6.9", "Insulation | 8.8", ...rows));
+
+  it("are told nothing where they miss it by their rounding, and are where one is wrong", async () => {
+    const file = (): string => plan("Painting | 3.6", "Total | 100.0");
+    const rounded = [put("| 11.5", "| 11.9"), put("| 69.2", "| 68.9")];
+    expect(await left(file(), ...rounded)).toEqual([]);
+    expect(await left(file(), put("| 11.5", "| 21.5"))).toEqual([expect.stringMatching(/^"100\.0" in .* they add up to 110\.0\./u)]);
+  });
+});
+
 describe("a sum a Word file prints that does not work out", () => {
   const PLAN = ["Peat: 12 loads × £35 = £402", "Turf is 3 m² × 10² = 300 m²", "Phases 1 + 2 = 12 weeks"];
   const file = (): string => wordFile("Peat plan.docx", PLAN.map(para).join(""));
