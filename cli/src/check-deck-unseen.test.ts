@@ -1,4 +1,4 @@
-// ao check on words in the colour they stand on: a text box, a card, and a table whose look comes of its style.
+// ao check on words in the colour they stand on: a text box, a card, a title on a gradient, and a table whose look comes of its style.
 import { afterEach, describe, expect, it } from "vitest";
 import { box, type GColor, type GPiece, type GSlide } from "@agentic-office/bench/generator/pptx";
 import { checkLines } from "./testing/check-lines.ts";
@@ -37,6 +37,21 @@ describe("ao check on words in the colour they stand on", () => {
     const panel: GPiece = { kind: "shape", name: "Panel", geom: "rect", box: box(0.8, 2.6, 8, 1.5), fill: { rgb: "20242C" } };
     expect(await checkLines(deck(panel, words({ rgb: "101418" })))).toEqual([expect.stringMatching(/can hardly be read, 101418 on 20242C\./u)]);
     expect(await checkLines(deck(panel, words(WHITE)))).toEqual([]);
+  });
+
+  it("names words nearly in the colours of the gradient under them, by its colours where they stand", async () => {
+    // The title, in its layout's 14304A, stands at the slide's top; a gradient keeps its first colour for half its way.
+    const gradient = (top: string, foot: string, angle = 90): string =>
+      `<a:gradFill><a:gsLst><a:gs pos="50000"><a:srgbClr val="${top}"/></a:gs><a:gs pos="100000"><a:srgbClr val="${foot}"/></a:gs></a:gsLst><a:lin ang="${angle * 60_000}" scaled="0"/></a:gradFill>`;
+    const behind = (fill: string): Uint8Array => slideXml(deck(), (x) => x.replace(/(<p:cSld[^>]*>)/u, `$1<p:bg><p:bgPr>${fill}<a:effectLst/></p:bgPr></p:bg>`));
+    const line = '- slide 1: the words "Fares" can hardly be read, 14304A on a gradient of nearly that colour. Give them a light colour.';
+    expect(await checkLines(behind(gradient("0F2438", "24466B")))).toEqual([line]);
+    expect(await checkLines(behind(gradient("0F2438", "FFFFFF")))).toEqual([line]);
+    expect(await checkLines(behind(gradient("0F2438", "FFFFFF", 270)))).toEqual([]);
+    expect(await checkLines(behind(gradient("8FB4D9", "FFFFFF")))).toEqual([]);
+    const plain = deck(card({ rgb: "20242C" }, { rgb: "F4EFE6" }));
+    const pale = slideXml(plain, (x) => x.replace('<a:solidFill><a:srgbClr val="20242C"/></a:solidFill>', gradient("FFFFFF", "F1E9DA", 0)));
+    expect(await checkLines(pale)).toEqual([expect.stringMatching(/"Tickets are sold on board" can hardly be read, F4EFE6 on a gradient of nearly that colour\. Give them a dark colour\./u)]);
   });
 
   it("reads a link in the theme's colour for links, not its own", async () => {

@@ -1,7 +1,8 @@
 // Words on a slide that nobody sees, in the colour they stand on or nearly, of a text box, a shape or a table's cell; the
 // look a table takes of its style is counted, one PowerPoint knows by its id alone too. Only where every letter of them
-// stands on one colour that is known: not over a picture, a gradient or a drawing of another program, in WordArt, on
-// marked words, nor where a click changes the piece.
+// stands on one colour that is known, or a box's on one gradient whose colours are, near the words' own under nearly all
+// of them: not over a picture or a drawing of another program, in WordArt, on marked words, nor where a click changes
+// the piece.
 import { some, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
 import { backgroundIn } from "@agentic-office/service/ao/deck";
 import { packagePart } from "@agentic-office/service/core";
@@ -29,6 +30,8 @@ import { quoted, slidesOf, type Spot } from "./said-once.ts";
 
 /** Fewer letters than this are a mark. */
 const LETTERS = 2;
+/** The share of a gradient's points under the words, from which on where they do not show they are lost on it. */
+const LOST = 0.8;
 /** Where along a line its ground is looked at. */
 const ALONG = [0.02, 0.25, 0.5, 0.75, 0.98];
 /** What is drawn on a slide by another program, or by itself, whose colours are not known here. */
@@ -44,8 +47,14 @@ interface Unseen extends Spot {
   readonly words: string;
   readonly ink: string;
   readonly on: string;
+  readonly light: boolean;
   /** The box they stand in; null of a table's cell. */
   readonly box: Box | null;
+}
+
+/** What words stand on: as it is told, and at each point the colours it may have there. */
+interface GroundOf extends Pick<Unseen, "on" | "light"> {
+  readonly points: readonly (readonly string[])[];
 }
 
 interface OnSlide {
@@ -54,8 +63,11 @@ interface OnSlide {
   readonly colors: ColorContext;
 }
 
-/** The words of a body that do not show on a colour, with their own; none where any of them is painted. */
-function hiddenOn({ c, sf, colors }: OnSlide, at: TextAt, body: TextBody, on: string): { readonly ink: string; readonly words: string }[] {
+/** Whether a colour is lost at nearly all of the points, in every colour that each may have. */
+const isLost = (ink: (on: string) => string, points: GroundOf["points"]): boolean => points.filter((p) => p.every((on) => !showsOn(ink(on), on))).length >= LOST * points.length;
+
+/** The words of a body that do not show on their ground, with their own colour; none where any of them is painted. */
+function hiddenOn({ c, sf, colors }: OnSlide, at: TextAt, body: TextBody, { points }: GroundOf): { readonly ink: string; readonly words: string }[] {
   const out = new Map<string, string>();
   body.paragraphs.forEach((p, n) => {
     for (const [ink, words] of out) out.set(ink, `${words} `);
@@ -64,13 +76,17 @@ function hiddenOn({ c, sf, colors }: OnSlide, at: TextAt, body: TextBody, on: st
       const xml = c.xml(r.src.part).slice(r.src.from, r.src.to);
       if (PAINTED.test(xml)) return;
       const linked = r.props.link !== undefined && r.props.link !== null && !OWN_LINK.test(xml);
-      const ink = linked ? drawColor({ slot: "hlink", mods: [] }, colors).rgb : inkOver(effectiveRun(c.deck, sf.slide, at, n, j).color.rgb, r.props.color, on);
-      if (!showsOn(ink, on)) out.set(ink, `${out.get(ink) ?? ""}${r.text}`);
+      const rgb = linked ? drawColor({ slot: "hlink", mods: [] }, colors).rgb : effectiveRun(c.deck, sf.slide, at, n, j).color.rgb;
+      const over = (on: string): string => (linked ? rgb : inkOver(rgb, r.props.color, on));
+      const ink = over(points[0]?.[0] ?? rgb);
+      if (isLost(over, points)) out.set(ink, `${out.get(ink) ?? ""}${r.text}`);
     });
   });
   return [...out].map(([ink, words]) => ({ ink, words: words.replace(/\s+/gu, " ").trim() })).filter((x) => (x.words.match(/[\p{L}\p{N}]/gu) ?? []).length >= LETTERS);
 }
 
+const isLight = (rgb: string): boolean => contrast(rgb, "000000") > contrast(rgb, "FFFFFF");
+const onColour = (on: string | null): GroundOf | null => (on === null ? null : { on, light: isLight(on), points: [[on]] });
 const plain = (p: Paint): string | null => (p.from === null ? p.rgb : null);
 
 /** Whether something under the piece at `at` covers a point in colours not known here. */
@@ -84,23 +100,27 @@ const veiled = ({ c, sf }: OnSlide, at: number, x: number, y: number): boolean =
 const unread = ({ c, sf }: OnSlide): boolean =>
   [sf.slide.part, sf.slide.layout, sf.slide.master].some((part) => backgroundIn(c.xml(part))?.kind === "other" || (part !== sf.slide.part && /\buseBgFill="1"/u.test(c.xml(part))));
 
-/** The one colour that all lines of a piece's words stand on; null where they stand on several, or on none that is known. */
-function groundOf(o: OnSlide, at: number, own: Paint | null): string | null {
+/** The one colour or gradient that all lines of a piece's words stand on; null where they are several, or not known. */
+function groundOf(o: OnSlide, at: number, own: Paint | null): GroundOf | null {
   const [p, , e] = o.sf.all[at] ?? [];
   if (p === undefined || e === undefined) return null;
   const paint = paintIn(o.c, o.sf, o.colors);
   const drawn = e.drawn();
   const found = new Set<string | null>();
+  const points: (readonly string[])[] = [];
   for (const line of e.words)
     for (const share of ALONG) {
       const [x, y] = [line.x + line.w * share, line.y + line.h / 2];
       const inside = x >= e.box.x && x <= e.box.x + e.box.w && y >= e.box.y && y <= e.box.y + e.box.h && (drawn === null || drawsAt(drawn, x, y));
-      if (own !== null && inside) found.add(plain(own));
-      else if (veiled(o, at, x, y)) return null;
-      else found.add(plain(paint(at, { x: Math.round(x) as Emu, y: Math.round(y) as Emu, w: 0 as Emu, h: 0 as Emu }, null)));
+      const mine = own !== null && inside;
+      if (!mine && veiled(o, at, x, y)) return null;
+      const under = mine ? own : paint(at, { x: Math.round(x) as Emu, y: Math.round(y) as Emu, w: 0 as Emu, h: 0 as Emu }, null);
+      found.add(under.at === undefined ? plain(under) : under.from);
+      points.push(under.at?.(x, y) ?? []);
       if (found.size > 1) return null;
     }
-  return [...found][0] ?? null;
+  const [middle] = points[Math.floor(points.length / 2)] ?? [];
+  return middle === undefined ? onColour([...found][0] ?? null) : { on: "a gradient of nearly that colour", light: isLight(middle), points };
 }
 
 const skipped = (p: PieceModel): boolean => p.hidden || p.alternate || FOOT.has(p.placeholder?.type ?? "");
@@ -112,7 +132,7 @@ function inBoxes(o: OnSlide): Omit<Unseen, "key" | "slide">[] {
     const ground = grounds.get(p);
     if (ground === undefined || p.text === null || skipped(p) || effectiveBody(o.c.deck, o.sf.slide, p).warp !== null) return [];
     const on = groundOf(o, at, ground.own ? ground.on : null);
-    return on === null ? [] : hiddenOn(o, { piece: path }, p.text, on).map((x) => ({ ...x, on, box: p.box }));
+    return on === null ? [] : hiddenOn(o, { piece: path }, p.text, on).map((x) => ({ ...x, on: on.on, light: on.light, box: p.box }));
   });
 }
 
@@ -128,8 +148,8 @@ function inCells(o: OnSlide): Omit<Unseen, "key" | "slide">[] {
       const body = of.join() === path.join() && cell !== undefined ? table.rows[r]?.cells[col]?.text : undefined;
       const fill = body === undefined ? null : drawnFill(o.c.deck, table, r, col);
       if (body === undefined || fill === null || (typeof fill === "string" && fill !== "none") || (fill === "none" && middle(box))) return [];
-      const on = plain(paint(at, box, fill === "none" ? null : fill));
-      return on === null ? [] : hiddenOn(o, { piece: path, cell: [r, col] }, body, on).map((x) => ({ ...x, on, box: null }));
+      const on = onColour(plain(paint(at, box, fill === "none" ? null : fill)));
+      return on === null ? [] : hiddenOn(o, { piece: path, cell: [r, col] }, body, on).map((x) => ({ ...x, on: on.on, light: on.light, box: null }));
     });
   });
 }
@@ -150,7 +170,6 @@ function unseenIn({ doc, deck: held }: DeckRead): Unseen[] {
 
 const NAMES: Readonly<Record<string, string>> = { FFFFFF: "white", "000000": "black" };
 const colour = (rgb: string): string => NAMES[rgb.toUpperCase()] ?? rgb;
-const isLight = (rgb: string): boolean => contrast(rgb, "000000") > contrast(rgb, "FFFFFF");
 
 /** Places nearer than this, 0.1 in, are one. */
 const NEAR = 91_440;
@@ -162,9 +181,9 @@ const stood = (a: Unseen, b: Unseen): boolean =>
 function said(all: readonly Unseen[]): Finding[] {
   const [first] = all;
   if (first === undefined) return [];
-  const { key, on, box } = first;
+  const { key, on, light, box } = first;
   const inks = [...new Set(all.map((x) => x.ink))];
-  const other = isLight(on) ? "dark" : "light";
+  const other = light ? "dark" : "light";
   const words = some([...new Set(all.map((x) => quoted(x.words, 32)))]);
   return [
     {
@@ -180,5 +199,5 @@ export function unseenWords({ was, now }: DeckLook): Finding[] {
   const found = unseenIn(now);
   const had = was === null || found.length === 0 ? [] : unseenIn(was);
   const anew = found.filter((x) => !had.some((o) => stood(x, o)));
-  return [...Map.groupBy(anew, (x) => `${x.on} ${x.box === null}`).values()].flatMap(said);
+  return [...Map.groupBy(anew, (x) => `${x.on} ${x.light} ${x.box === null}`).values()].flatMap(said);
 }

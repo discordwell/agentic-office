@@ -28,6 +28,7 @@ import {
 } from "@agentic-office/service/core/pml";
 import { drawsAt, filledOf, ownAffine, union, type Drawn } from "@agentic-office/service/core/fit";
 import type { SlideFit } from "./drawn.ts";
+import { backgroundAt, shapeAt, type ColoursAt } from "./gradient-at.ts";
 import type { MeanColour, Share } from "./ink.ts";
 
 export interface BehindCtx {
@@ -50,7 +51,10 @@ export interface Paint {
   readonly here?: boolean;
   /** How much of what is behind it shows not, 0 to 1, for a fill a person sees through; absent for the whole. */
   readonly cover?: number;
+  /** The colours of a gradient at a point of the slide, where it reads; its `rgb` is null all the same. */
+  readonly at?: ColoursAt;
 }
+const withAt = (at: ColoursAt | null): Pick<Paint, "at"> => (at === null ? {} : { at });
 
 const WHITE: Paint = { rgb: "FFFFFF", from: null };
 
@@ -116,7 +120,8 @@ function paintOf(
     );
   const fill = fillOf(c, s, q);
   if (fill === "inherited" || fill === "none") return null;
-  if (fill === "picture" || fill === "gradient" || fill === "pattern")
+  if (fill === "gradient") return { rgb: null, from: `${whose} gradient`, ...withAt(shapeAt(c.xml(q.src.part), q, box, colors)) };
+  if (fill === "picture" || fill === "pattern")
     return { rgb: null, from: `${whose} ${fill === "picture" ? "picture fill" : fill}` };
   const cover = coverOf(fill);
   if (cover < 1) return { rgb: drawColor(fill, colors).rgb, from: null, cover };
@@ -143,6 +148,7 @@ function backgroundOf(
   area: Box,
   colors: ColorContext,
   whose: string,
+  theme: PartName | null,
 ): Paint | null {
   const bg = backgroundIn(c.xml(part));
   if (bg === null || bg.kind === "other") return null;
@@ -153,15 +159,17 @@ function backgroundOf(
     return sampled(c, media, shareOf(area, drawn, null), `${whose} background picture`);
   }
   if (bg.kind === "colour") return { rgb: drawColor(bg.color, colors).rgb, from: null };
-  return { rgb: null, from: `${whose} background gradient` };
+  const whole = { x: 0, y: 0, w: c.deck.size.cx, h: c.deck.size.cy } as Box;
+  return { rgb: null, from: `${whose} background gradient`, ...withAt(backgroundAt(c.xml(part), theme === null ? "" : c.xml(theme), whole, colors)) };
 }
 
 /** A paint over what is behind it, as a person sees the two: itself, where it covers the whole. */
 function seenOver(top: Paint, below: Paint): Paint {
-  if (top.cover === undefined || top.rgb === null) return top;
+  const [{ rgb, cover }, { at, ...rest }] = [top, below];
+  if (cover === undefined || rgb === null) return top;
   const here = top.here === true || below.here === true;
-  if (below.rgb === null) return { ...below, here };
-  return { rgb: blended(top.rgb, top.cover, below.rgb), from: below.from, here };
+  if (below.rgb === null) return { ...rest, here, ...(at && { at: (x, y) => at(x, y).map((c) => blended(rgb, cover, c)) }) };
+  return { rgb: blended(rgb, cover, below.rgb), from: below.from, here };
 }
 
 /**
@@ -224,7 +232,7 @@ export function under(
     [s.layout, "the layout's"],
     [s.master, "the master's"],
   ] as const) {
-    const paint = backgroundOf(c, part, area, colors, whose);
+    const paint = backgroundOf(c, part, area, colors, whose, master?.theme.part ?? null);
     if (paint !== null) return through({ ...paint, here: whose === "the slide's" });
   }
   return through(WHITE);
