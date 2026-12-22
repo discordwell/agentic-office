@@ -12,6 +12,7 @@ import { regionsOf } from "../regions/index.ts";
 import type { Region, SheetModel, WorkbookModel } from "../sml/index.ts";
 import { aroundOf, type Between } from "./between.ts";
 import { columnFormula } from "./column-formula.ts";
+import type { EdgeMoved } from "./row-frames.ts";
 import { newLineCells, planPayload, type Block, type NewCell } from "./fill.ts";
 import { shiftStored, siteOf, type FormulaShift } from "./formulas.ts";
 import { deleteExpectProblem, insertProblem, lineSheet, splitProblem } from "./guards.ts";
@@ -241,6 +242,8 @@ interface Phase5 {
   readonly again: readonly Again[];
   /** Each rows insert whose new rows take their looks from the data below them, by its op: that row. */
   readonly looksBelow: ReadonlyMap<OpId, number>;
+  /** Each line at a list's edge that went to the new row there. */
+  readonly edges: readonly EdgeMoved[];
   readonly payload: CellWrite[];
 }
 
@@ -284,7 +287,7 @@ export function phase5(
   again: readonly Again[],
 ): Phase5 | LineOpsOutcome {
   const styles = new StyleWriter(book.doc, book.model);
-  const { cells: made, between } = newLineCells(book, blocks, styles, ctx.classes, again);
+  const { cells: made, between, edges } = newLineCells(book, blocks, styles, ctx.classes, again);
   const lines = lineLooks(book.model, blocks, styles);
   const first = writeAll(
     book,
@@ -319,7 +322,7 @@ export function phase5(
   const looksBelow = new Map(
     blocks.flatMap((b) => (b.looks === null || b.looks === b.before ? [] : [[b.op, b.looks] as const])),
   );
-  return { book: second.book, edits, made, between, again: again.filter((a) => !a.fresh), looksBelow, payload };
+  return { book: second.book, edits, made, between, again: again.filter((a) => !a.fresh), looksBelow, edges, payload };
 }
 
 function writeAll(

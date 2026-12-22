@@ -19,6 +19,7 @@ import type { StyleTable } from "../../core/sml/index.ts";
 import { addressAt, sheetOf, shownAt, type CellWrite } from "../../core/sheet-ops/context.ts";
 import { departureChanges } from "../../core/sheet-ops/departures.ts";
 import type { CellFact, SheetDraft } from "../../core/sheet-ops/index.ts";
+import type { EdgeMoved } from "../../core/refs/row-frames.ts";
 import { numberedAs } from "./classes.ts";
 
 /** What one batch did, beside its next draft: what the receipt, the history and the turn's cells read. */
@@ -34,6 +35,8 @@ export interface BatchFacts {
   readonly again: readonly Again[];
   /** Each rows insert whose new rows take their looks from the data below them, by its op: that row. */
   readonly looksBelow: ReadonlyMap<OpId, number>;
+  /** Each line at a list's edge that went from the row that was its last, or first, to the new one that is. */
+  readonly edges: readonly EdgeMoved[];
   /** The batch's line changes in the order phase 4 ran them, on addresses of the draft before. */
   readonly changes: readonly HolderChange[];
   /** Formula cells whose span grew over inserted lines, where the batch leaves them. */
@@ -120,6 +123,7 @@ export function factsOfBatch(
     between: lines?.p5.between ?? [],
     again: lines?.p5.again ?? [],
     looksBelow: lines?.p5.looksBelow ?? new Map(),
+    edges: lines?.p5.edges ?? [],
     changes: ph.changes,
     grown,
     rewrites: new Map((lines?.p4.done ?? []).map((d) => [d.change.op, d.rw.rewrites])),

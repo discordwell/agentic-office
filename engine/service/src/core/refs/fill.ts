@@ -27,6 +27,7 @@ import { giveAgain, type Again } from "./one-formula.ts";
 import { between, newAt, oneFormAround, runBeside, type Between, type Source } from "./between.ts";
 import { invalid } from "./guards.ts";
 import { inTable } from "./new-column.ts";
+import { framed, type EdgeMoved } from "./row-frames.ts";
 import type { HolderBook } from "./types.ts";
 
 /** An insert's new lines, in the coordinates the whole batch leaves. */
@@ -238,7 +239,8 @@ function headed(book: HolderBook, b: Block, out: Map<string, NewCell>): void {
 
 /**
  * The cells phase 5's first write places: style-only cells, the formula columns' fills, the formulas new rows take
- * between two of one form (between.ts), and a table's headers; with each column between two formulas. `again`: the
+ * between two of one form (between.ts), and a table's headers; with each column between two formulas, and each line at
+ * a list's edge that went to its new last or first row (row-frames.ts). `again`: the
  * cells that get their column's formula again, a new row's where it is filled (one-formula.ts).
  */
 export function newLineCells(
@@ -247,17 +249,20 @@ export function newLineCells(
   styles: StyleWriter,
   classes: boolean,
   again: readonly Again[],
-): { readonly cells: NewCell[]; readonly between: Between[] } {
+): { readonly cells: NewCell[]; readonly between: Between[]; readonly edges: EdgeMoved[] } {
   const out = new Map<string, NewCell>();
   const cols: Between[] = [];
+  const edges: EdgeMoved[] = [];
   for (const b of blocks) {
     styled(book, b, styles, out);
     filled(book, b, out);
     cols.push(...between(sheetOf(book, b), b, out, classes));
     headed(book, b, out);
+    const edge = framed(book, b, styles, out);
+    if (edge !== null) edges.push(edge);
   }
   giveAgain(book, again, out);
-  return { cells: [...out.values()], between: cols };
+  return { cells: [...out.values()], between: cols, edges };
 }
 
 /** The region's formula column at a base column, which the region fills. */

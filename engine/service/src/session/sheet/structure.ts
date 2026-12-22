@@ -348,6 +348,10 @@ function inPlaceOf(
   return `${now.name} ${put}, which this save deletes; ${it}${into}`;
 }
 
+/** "the line under row 7, the last until now, is under row 9": the closing line of a list that rows were added to. */
+const edgeText = ({ side, from, to }: BatchFacts["edges"][number]): string =>
+  `the line ${side === "bottom" ? `under row ${from}, the last` : `over row ${from}, the first`} until now, is ${side === "bottom" ? "under" : "over"} row ${to}`;
+
 export function structureOf(
   before: WorkbookModel,
   after: WorkbookModel,
@@ -370,6 +374,7 @@ export function structureOf(
   const below = facts.looksBelow.get(s.op);
   const from = below === undefined ? above : `${below}, the data right below`;
   const classes = from === null || c.axis !== "row" ? [] : [`classes from row ${from}`];
+  const edge = facts.edges.filter((e) => e.op === s.op).map(edgeText);
   const between = betweenFacts(after, facts.between.filter((b) => b.op === s.op));
   const lone = noTotalFact(after, c, facts.changes.length === 1);
   return {
@@ -379,6 +384,6 @@ export function structureOf(
     rewrites: rewritesOf(before, after, facts.rewrites.get(s.op) ?? s.rewrites, c),
     widened: grownNow(after, s.widened, facts.changes.slice(facts.changes.indexOf(c) + 1)),
     removed: withNoteText(before, s.removed),
-    facts: [...classes, ...between, ...againFacts(after, facts.again.filter((a) => a.op === s.op)), ...(lone === null ? [] : [lone])],
+    facts: [...classes, ...edge, ...between, ...againFacts(after, facts.again.filter((a) => a.op === s.op)), ...(lone === null ? [] : [lone])],
   };
 }
