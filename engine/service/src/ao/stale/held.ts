@@ -23,6 +23,7 @@ export const laneOf = (r: RangeAt): string => (r.left === r.right ? `${r.sheet} 
 export class Lines {
   readonly model: WorkbookModel;
   readonly #known = new Map<string, ReadonlyMap<string, readonly CellModel[]>>();
+  readonly #found = new Map<string, unknown>();
   #read = 0;
   #sought: readonly Sought[] | null = null;
 
@@ -43,6 +44,12 @@ export class Lines {
     });
     this.#known.set(name, out);
     return out;
+  }
+
+  /** What `find` gives for a line and a word, worked out once: a column's every row looks for the same. */
+  once<T>(name: string, find: () => T): T {
+    if (!this.#found.has(name)) this.#found.set(name, find());
+    return this.#found.get(name) as T;
   }
 
   /** What each formula of the workbook looks for. */
@@ -108,8 +115,13 @@ function besides(lines: Lines, line: RangeAt, { row, col }: CellAt): string[] {
   return rows.flatMap((c) => (c === undefined ? [] : own(c)));
 }
 
+const askKey = ({ line, value, strict }: Asks): string => `${lineKey(line)} ${keyOf(value, strict)}`;
+
 /** What the cells of the line that held the value hold since: the cell with the same beside it, or at the same place. */
-export function renamedIn(was: Lines, now: Lines, from: Asks, to: Asks): Renamed | null {
+export const renamedIn = (was: Lines, now: Lines, from: Asks, to: Asks): Renamed | null =>
+  now.once(`renamed ${askKey(from)} in ${lineKey(to.line)}`, () => renaming(was, now, from, to));
+
+function renaming(was: Lines, now: Lines, from: Asks, to: Asks): Renamed | null {
   const held = was.having(from.line, from.value, from.strict) ?? [];
   const cells = now.cells(to.line);
   const by = Map.groupBy(cells, (c) => besides(now, to.line, c.at).join("\n"));
@@ -140,7 +152,10 @@ const OF_STATES = /(?<!\p{L})(?:status|state|stage|phase|progress|done|paid|prio
  * drop-down that offered both, or by a header above them where a word of the column is one of a state. A header alone
  * tells nothing: "State" stands over what a thing is made of too.
  */
-export function ofStates(was: Lines, from: Asks, word: string): boolean {
+export const ofStates = (was: Lines, from: Asks, word: string): boolean =>
+  was.once(`states ${askKey(from)} to ${word}`, () => goesOn(was, from, word));
+
+function goesOn(was: Lines, from: Asks, word: string): boolean {
   const { sheet: key, left, top } = from.line;
   const sheet = was.sheet(from.line);
   const [first] = was.having(from.line, from.value, from.strict) ?? [];
