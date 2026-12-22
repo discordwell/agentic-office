@@ -21,8 +21,9 @@ import {
 import { shares, type FitLook } from "./table-fit.ts";
 import { EDGES, TBLPR_ORDER, widthXml } from "./table-format.ts";
 import { withGutter } from "./table-gutter.ts";
-import { noFirstRow, textWidth, type NewLook } from "./table-look-parts.ts";
-import type { Context, Target } from "./targets.ts";
+import { noFirstRow, type NewLook } from "./table-look-parts.ts";
+import type { TableContext } from "./table-page.ts";
+import type { Target } from "./targets.ts";
 
 /** Each top-level element of tblPr markup, with its local name. */
 const KIDS = /<((?:\w+:)?)(\w+)\b[^>]*?(?:\/>|>[\s\S]*?<\/\1\2>)/gu;
@@ -89,7 +90,7 @@ export function faced(
 
 /** The look of a new table at `t` with what its line asked, and its note saying so. */
 export function lined(
-  c: Context,
+  c: TableContext,
   t: Target,
   look: NewLook,
   { lined: asked, tableStyle, replaces }: Pick<NewBlock, "lined" | "tableStyle" | "replaces">,
@@ -134,12 +135,12 @@ export function lined(
  * The columns' widths in twentieths of a point: the line's own, else `fit`'s. They share the whole width the line gives
  * where it gives them none, or some that add up to more points than it, which Word would draw squeezed.
  */
-function columns(c: Context, fit: readonly number[], asked: TableLined): readonly number[] {
+function columns(c: TableContext, fit: readonly number[], asked: TableLined): readonly number[] {
   const own = asked.widths?.map((p) => Math.round(p * 20));
   const { width } = asked;
   if (width === undefined) return own ?? fit;
   const inPoints = "points" in width;
-  const whole = Math.round(inPoints ? width.points * 20 : (textWidth(c) * width.percent) / 100);
+  const whole = Math.round(inPoints ? width.points * 20 : (c.text.width * width.percent) / 100);
   const fits = !inPoints || (own ?? fit).reduce((a, b) => a + b, 0) <= whole;
   return own !== undefined && fits ? own : shares(own ?? fit, whole);
 }

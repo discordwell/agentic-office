@@ -5,8 +5,7 @@
 // the one rule of where a table may break: the save's keeps follow it and the look's notes judge by it.
 import { effectiveProps, styleParaProps } from "../styles/index.ts";
 import type { TableLook } from "../revisions/write/index.ts";
-import { child } from "../wml/index.ts";
-import { intAttr } from "../wml/names.ts";
+import type { TableContext } from "./table-page.ts";
 import type { Context } from "./targets.ts";
 
 /** The most rows a table holds and is still kept whole on a page. */
@@ -18,27 +17,11 @@ const WHOLE_ROWS = 5;
  */
 export const keptWhole = (rows: number): boolean => rows <= WHOLE_ROWS;
 
-/** US Letter less one-inch margins, in twentieths of a point: the text height when the section names none. */
-const TEXT_HEIGHT = 12960;
 /** A character's width and a line's height as shares of the text size, about those of Word's usual faces. */
 const CHAR = 0.5;
 const LINE = 1.2;
 /** A cell's room at its sides, Word's 0.075 in twice, in twentieths of a point. */
 const SIDES = 216;
-
-/** The body's text height: its last section's page height less its top and bottom margins. */
-function textHeight(c: Context): number {
-  const n = c.wdoc.stories.find((s) => s.scope === "body")?.named;
-  if (n === undefined) return TEXT_HEIGHT;
-  const sect = [...Array(n.t.count).keys()].filter((i) => n.name[i] === "w:sectPr").at(-1);
-  if (sect === undefined) return TEXT_HEIGHT;
-  const size = child(n, sect, "w:pgSz");
-  const margin = child(n, sect, "w:pgMar");
-  const page = size < 0 ? null : intAttr(n, size, "w", "h");
-  const side = (k: string): number => Math.abs(margin < 0 ? 0 : (intAttr(n, margin, "w", k) ?? 0));
-  const height = (page ?? 0) - side("top") - side("bottom");
-  return page === null || height <= 0 ? TEXT_HEIGHT : height;
-}
 
 /** The cells' text size in points: the size their look names, else the body's. */
 function pointsOf(c: Context, look: TableLook): number {
@@ -62,7 +45,7 @@ function linesOf(text: string, width: number, points: number): number {
  * line asks, which a new table sets itself.
  */
 export function fitsOnPage(
-  c: Context,
+  c: TableContext,
   rows: readonly (readonly string[])[],
   look: TableLook,
   more: number,
@@ -89,5 +72,5 @@ export function fitsOnPage(
     const high = own === undefined || own === null ? 0 : own.points * 20;
     return h + (own?.rule === "exact" ? high : Math.max(words, high));
   }, 0);
-  return tall + more * line <= textHeight(c);
+  return tall + more * line <= c.text.height;
 }

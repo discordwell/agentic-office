@@ -14,6 +14,7 @@ import { lookOf, newTablePlace, type TableGap } from "./table-look.ts";
 import { lined } from "./table-lined.ts";
 import { tableBlockProblem } from "./table-blocks.ts";
 import { fitsOnPage } from "./table-keep.ts";
+import { textAt } from "./table-page.ts";
 import { rowShapes, type PlannedRow } from "./table-rows.ts";
 import { columnNeeds } from "./column-needs.ts";
 import { gridWithColumns } from "./table-widths.ts";
@@ -264,9 +265,10 @@ function resolveTable(
   const width = b.rows[0]?.length ?? 0;
   const problem = tableBlockProblem(b, index, width);
   if (problem !== null) return refuse(problem);
-  const asked = lookOf(c, t, op.where, b.like, b.rows, `ops[${index}].blocks[0].like`, b);
+  const into = { ...c, text: textAt(c, t, op.where, index) };
+  const asked = lookOf(into, t, op.where, b.like, b.rows, `ops[${index}].blocks[0].like`, b);
   if (!asked.ok) return asked;
-  const look = lined(c, t, asked.value, b);
+  const look = lined(into, t, asked.value, b);
   const place =
     op.where === "after" ? found<Place>({ after: t.anchor, into: null }) : placeBefore(t);
   if (!place.ok) return place;
@@ -279,7 +281,7 @@ function resolveTable(
   // A note kept with the table is about three lines more on its page.
   const kept =
     b.kept === true &&
-    fitsOnPage(c, b.rows, { ...look.look, ...heights }, b.withNext === true ? 3 : 0);
+    fitsOnPage(into, b.rows, { ...look.look, ...heights }, b.withNext === true ? 3 : 0);
   return found({
     ...copied.value,
     k: "table",

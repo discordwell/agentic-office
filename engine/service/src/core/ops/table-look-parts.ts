@@ -1,42 +1,22 @@
-// What a new table's looks share (table-look.ts, table-like.ts): the text width they fit, the auto width and fixed
-// layout they write, and the receipt's note on them.
+// What a new table's looks share (table-look.ts, table-like.ts): the auto width and fixed layout they
+// write, and the receipt's note on them.
 import type { RefusalReason, ReceiptNote } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import type { Definition } from "../styles/define.ts";
 import { paragraphStyleName, tableStyleName, type StyleSheet } from "../styles/index.ts";
 import type { TableLook } from "../revisions/write/index.ts";
 import type { wAt } from "../revisions/write/xml.ts";
-import { child, type Named, type WTable } from "../wml/index.ts";
-import { intAttr } from "../wml/names.ts";
+import type { Named, WTable } from "../wml/index.ts";
 import { elementRange } from "../xml/index.ts";
 import type { FitLook } from "./table-fit.ts";
 import type { NoHead } from "./table-form.ts";
-import type { Context, Target } from "./targets.ts";
-
-/** US Letter less one-inch margins, in twentieths of a point: the text width when the section names none. */
-const TEXT_WIDTH = 9360;
+import type { Target } from "./targets.ts";
 
 /** A field of the call that names no such thing. */
 export const issue = (path: string, problem: string, expected: string): RefusalReason => ({
   code: "invalid_input",
   issues: [{ path, problem, expected, didYouMean: null }],
 });
-
-/** The body's text width: its last section's page width less its left and right margins. */
-export function textWidth(c: Context): number {
-  const n = c.wdoc.stories.find((s) => s.scope === "body")?.named;
-  if (n === undefined) return TEXT_WIDTH;
-  const sects = [...Array(n.t.count).keys()].filter((i) => n.name[i] === "w:sectPr");
-  const sect = sects.at(-1);
-  if (sect === undefined) return TEXT_WIDTH;
-  const size = child(n, sect, "w:pgSz");
-  const margin = child(n, sect, "w:pgMar");
-  const page = size < 0 ? null : intAttr(n, size, "w", "w");
-  if (page === null) return TEXT_WIDTH;
-  const side = (k: string): number => (margin < 0 ? 0 : (intAttr(n, margin, "w", k) ?? 0));
-  const width = page - side("left") - side("right");
-  return width > 0 ? width : TEXT_WIDTH;
-}
 
 /** An element's markup as the part holds it. */
 export const source = (n: Named, el: number): string => {

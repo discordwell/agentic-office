@@ -41,9 +41,9 @@ import {
   lookNote,
   noFirstRow,
   source,
-  textWidth,
   type NewLook,
 } from "./table-look-parts.ts";
+import type { TableContext } from "./table-page.ts";
 import { found, refuse, type Context, type Found, type Target } from "./targets.ts";
 import { usualLook } from "./usual.ts";
 
@@ -119,7 +119,7 @@ const lightMarkup = (w: ReturnType<typeof wAt>): string => {
 
 /** How the new table looks: like the table `like` names, or fitted to the document; `widths` as stated. */
 export function lookOf(
-  c: Context,
+  c: TableContext,
   t: Target,
   where: "before" | "after",
   like: AnchorId | undefined,
@@ -179,7 +179,7 @@ export function lookOf(
     cell: tight(cells.cell),
     head: head === null ? null : { ...head, cell: tight(head.cell) },
   };
-  const text = textWidth(c);
+  const text = c.text.width;
   const weights =
     asked.widths ?? formWidths(rows, fit, 2 * CELL_ROOM.left, text) ?? contentWeights(rows);
   const floors = wordFloors(rows, fit.points);
@@ -221,7 +221,7 @@ const NO_LINES = "Normal Table";
  * one line a cell that draws no lines has none, as Word's Normal Table has none, so they sit as the lines would.
  */
 function layoutLook(
-  c: Context,
+  c: TableContext,
   t: Target,
   n: Named,
   where: "before" | "after",
@@ -237,7 +237,7 @@ function layoutLook(
   const style = named.id;
   const around = aroundFace(c, t, cellLookOf(named.sheet, n, null, style), null);
   const fit = faced(w, named.sheet, around, asked.lined?.face, style);
-  const text = textWidth(c);
+  const text = c.text.width;
   const floors = wordFloors(rows, fit.points);
   const over = overBy(floors, text);
   const drawn = Object.values(styleBorders(named.sheet, style));

@@ -41,9 +41,9 @@ import {
   lookNote,
   noFirstRow,
   source,
-  textWidth,
   type NewLook,
 } from "./table-look-parts.ts";
+import { fillsText, type TableContext } from "./table-page.ts";
 import { found, locateTarget, refuse, type Context, type Found, type Target } from "./targets.ts";
 
 /** The table a new one is made like: the part it stands in, and whose it is, the document's or the like file's. */
@@ -154,7 +154,7 @@ function spaced(n: Named, table: WTable, cell: CellLook): CellLook {
 
 /** A new table like the model: its properties, its widths fitted to the text width, its cells' and rows' look. */
 function modelLook(
-  c: Context,
+  c: TableContext,
   t: Target,
   where: "before" | "after",
   { n, table, whose }: Model,
@@ -166,8 +166,11 @@ function modelLook(
   // A new table sits in the text, as wide as its grid: the model's width, indent and floating place, which can carry
   // it past the margins (335 twips), stay with the model.
   const widths = gridWidths(n, table.at);
-  const text = textWidth(c);
-  const total = Math.min(widths.reduce((a, b) => a + b, 0) || text, text);
+  const text = c.text.width;
+  const theirWidth = widths.reduce((a, b) => a + b, 0) || text;
+  // One that fills the text of its own page is followed in that, on a wider page too.
+  const fills = !replaces && fillsText(c, n, table.at, theirWidth);
+  const total = fills ? text : Math.min(theirWidth, text);
   const theirs = cellLookOf(sheet, n, table, table.styleId);
   const fit = faced(wAt(n.t, table.at), sheet, theirs, asked.lined?.face, table.styleId);
   // Another column count shares the width by content.
@@ -209,7 +212,7 @@ function modelLook(
 
 /** A new table like the one `like` names. */
 export function likeLook(
-  c: Context,
+  c: TableContext,
   t: Target,
   n: Named,
   where: "before" | "after",
@@ -247,7 +250,7 @@ function ownTable(c: Context): Model | null {
  * table style asked for (null: none), is theirs; null where there is none to follow.
  */
 export function ownLook(
-  c: Context,
+  c: TableContext,
   t: Target,
   where: "before" | "after",
   rows: readonly (readonly string[])[],
