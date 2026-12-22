@@ -50,6 +50,8 @@ interface Turned {
   readonly unchecked: Unchecked | null;
   /** The folder as the file laid it out before the turn wrote: what the files a save kept were laid out from. */
   readonly base?: ReadonlyMap<string, string>;
+  /** The turn's edits are tracked: the old entries struck, the new ones inserted. */
+  readonly tracked?: boolean;
 }
 
 /**
@@ -71,6 +73,7 @@ async function contentsTurn(
     out = {
       ...(await updateContents(t.doc, t.file, held, pages, `ao-contents-${host.turns + 1}` as CallId)),
       base: t.base,
+      tracked: t.tracked,
     };
   } finally {
     const closed = await t.close([before]);
@@ -206,7 +209,7 @@ export async function contentsPass(
   const lost = [...laid.lost, ...(again?.lost ?? [])];
   return {
     laid: { ...laid, written, lost },
-    line: [contentsLine(updated, pages), unpagedLine(p, pages.k !== "faceless"), ...behindLines(was, p)]
+    line: [contentsLine(updated, pages, toc.tracked === true), unpagedLine(p, pages.k !== "faceless"), ...behindLines(was, p)]
       .filter((l) => l !== null)
       .join("\n") || null,
     wrote: updated || (pages.k === "checked" && pages.wrote),
@@ -236,9 +239,18 @@ const behindLines = (was: ContentsBefore, p: Paths): string[] =>
 
 /**
  * What the receipt says of the tables of contents: their entries brought to the headings, and what became of their
- * page numbers; nothing where neither changed nor could be checked for want of LibreOffice.
+ * page numbers, and that the change is tracked where the save's are; nothing where neither changed nor could be checked
+ * for want of LibreOffice.
  */
-function contentsLine(entries: boolean, pages: PagesOutcome): string | null {
+function contentsLine(entries: boolean, pages: PagesOutcome, tracked: boolean): string | null {
+  const line = updateLine(entries, pages);
+  const wrote = entries || (pages.k === "checked" && pages.wrote);
+  return line === null || !wrote || !tracked
+    ? line
+    : `${line} That is tracked too: the old list is struck and the new one inserted.`;
+}
+
+function updateLine(entries: boolean, pages: PagesOutcome): string | null {
   if (pages.k === "faceless") {
     const faces = and(pages.off.map((f) => `"${f}"`));
     const are = pages.off.length === 1 ? "is" : "are";

@@ -49,6 +49,7 @@ export { changedLines, doing, heard, LONG_SAVE_LINES, mostTaken, progress } from
 export { leftOut } from "./held-lines.ts";
 export { ownPending } from "./own-pending.ts";
 export { leftPointingIn, pointless } from "./pointless.ts";
+export { recounted } from "./count-lines.ts";
 export { aoReceipt, NONE_NEEDED, provenBut, uncheckedLines } from "./receipt.ts";
 export { signedSaid } from "./signed.ts";
 export { fileTracks, holdsRevisions, protectedSaid, reviewCount, trackingSaid, type ReviewCount } from "./track.ts";

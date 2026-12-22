@@ -27,6 +27,7 @@ import {
   progress,
   protectedSaid,
   provenBut,
+  recounted,
   reviewCount,
   signedSaid,
   staleEquations,
@@ -582,13 +583,14 @@ async function saved(
   const units =
     result.outcome === "refused" ? [] : unitSpaceLine(addedLines(t.base, now), t.base, now);
   const texts = textsNow(p);
+  const review = bytes === null ? null : reviewCount(bytes);
   const saidLines = [
     aoReceipt(
       p.name,
       report,
       lineOfAnchor(p),
       lineIn(t.base),
-      bytes === null ? null : reviewCount(bytes),
+      review,
       linesNow(texts),
       ownPending(t.base, texts, t.tracked),
     ),
@@ -673,9 +675,10 @@ async function saved(
     cited.every((c) => c.k === "cited") &&
     !leftOut(report, lineOfAnchor(p)) &&
     (result.outcome === "applied" ? result.finish.accepted : result.problems.length === 0);
+  const counts = wrote ? recounted(receipt, review, reviewCount(new Uint8Array(readFileSync(p.file)))) : receipt;
   const files = withFiles(
     withReadAsBefore(
-      withHeld(withLinesNow(provenBut(receipt, { count: counted.laid !== null, contents: wrote }), texts, end), turned),
+      withHeld(withLinesNow(provenBut(counts, { count: counted.laid !== null, contents: wrote }), texts, end), turned),
       t.base,
       now,
       end,
