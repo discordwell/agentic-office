@@ -1,8 +1,6 @@
-// A composed op drawn at its chosen scale: each row as tall as its fullest part needs, a row with a table or a chart
-// taking the area's height left (rows.ts), and what no row takes left under the block. A row of one card part has its
-// cards as tall as its fullest card needs, their text from the top on the shared lines; in a row of several parts each
-// card part fills the row's height, its words centred down its cards, so the row has one height; a timeline stays at
-// its row's top. Cards and lines go behind, everything with words or an icon in front of them. Titles and signs are
+// A composed op drawn at its chosen scale: each row at its height, the block where rows.ts starts it. A card part fills
+// its row's height, its words on the shared lines and centred down its cards, so the row has one height; a timeline
+// stays at its row's top. Cards and lines go behind, everything with words or an icon in front of them. Titles and signs are
 // light on a dark slide.
 import type { Box, Emu, PieceSlots } from "@agentic-office/types";
 import type { Item } from "../told.ts";
@@ -16,7 +14,7 @@ import type { Sized } from "./needs.ts";
 import type { Piece } from "./pieces.ts";
 import type { FrameAt, FrameSized } from "./frames.ts";
 import { isFrame, isSteps, type ComposeCtx, type RowSized, type Trial } from "./model.ts";
-import { rowHeights } from "./rows.ts";
+import { inArea, rowHeights } from "./rows.ts";
 import { stepsItems, type StepsSized } from "./steps.ts";
 import { titleSpec } from "./titles.ts";
 import { bodyFace, lineWidth } from "./widths.ts";
@@ -27,6 +25,9 @@ export interface Drawn {
   /** The tables and charts to write once the items are told (frames.ts). */
   readonly frames: readonly FrameAt[];
 }
+
+/** An area wider than this share of the slide is its whole content; a narrower one stands beside another. */
+const WHOLE_WIDTH = 0.6;
 
 interface Pen {
   readonly c: ComposeCtx;
@@ -138,40 +139,28 @@ function lowered(
   };
 }
 
-/**
- * A card part in a row at `y`, `h` tall: its title, then its cards, as tall as they need, the part centred down the
- * row; or, with `fill` (a row of several parts), its cards filling the row, their words centred down them.
- */
-function cards(
-  pen: Pen,
-  s: Sized,
-  pieces: readonly Piece[],
-  y: number,
-  h: number,
-  fill: boolean,
-): void {
+/** A card part in a row at `y`, `h` tall: its title, then its cards filling the row, their words centred down them. */
+function cards(pen: Pen, s: Sized, pieces: readonly Piece[], y: number, h: number): void {
   const gap = pen.c.op.gap ?? GAP;
-  const own = fill ? h : Math.min(h, s.natural);
-  const y0 = y + (h - own) / 2;
   if (s.part.title !== null) {
-    const at = box(s.x, y0, s.w, s.title - gap / 2);
+    const at = box(s.x, y, s.w, s.title - gap / 2);
     const sp = titleSpec(s.part.title, s.w, pen.k, at, pen.id(), pen.strong);
     pen.front.push(itemOf(pen, sp, "text box", [s.part.title]));
   }
-  const top = y0 + s.title + s.overhang;
-  const room = own - s.title - s.overhang;
+  const top = y + s.title + s.overhang;
+  const room = h - s.title - s.overhang;
   const { rows } = shapeOf(s.part);
   const between = gapOf(s.part, pen.c.op.gap, GAP);
   const cellH = s.part.arrange === "row" ? room : (room - between * (rows - 1)) / rows;
   const laid = cellsOf(s.part, box(s.x, top, s.w, room), cellH, between, pen.k);
   for (const [i, j] of s.part.pieces.entries()) {
     const cell = laid.cells[i];
-    if (cell !== undefined) card(pen, s, i, pieces[j] as Piece, cell, fill);
+    if (cell !== undefined) card(pen, s, i, pieces[j] as Piece, cell);
   }
   joins(pen, s, laid.joins, laid.cells);
   const scale = s.looks[0]?.k ?? pen.k;
   const size = scale === pen.k ? "" : ` at ${pt(BASE.text, scale)} pt`;
-  const how = fill && cellH > s.card ? `, its words${size} centred down it` : size;
+  const how = cellH > s.card ? `, its words${size} centred down it` : size;
   pen.said.push(
     `${s.part.pieces.length} in a ${s.part.arrange}, each ${inches(cellH)} in tall${how}`,
   );
@@ -189,8 +178,8 @@ function readable(pen: Pen, look: Look): Look {
   return { ...look, tone };
 }
 
-/** Card i of a part in its cell, with its side heading and decor; with `fill`, its words centred down it. */
-function card(pen: Pen, s: Sized, i: number, q: Piece, cell: Box, fill: boolean): void {
+/** Card i of a part in its cell, with its side heading and decor, its words centred down it. */
+function card(pen: Pen, s: Sized, i: number, q: Piece, cell: Box): void {
   const look = readable(pen, s.looks[i] as Look);
   if (chipOnly(q.s, q.slots)) {
     const at = { x: cell.x, y: cell.y, most: cell.w };
@@ -199,7 +188,7 @@ function card(pen: Pen, s: Sized, i: number, q: Piece, cell: Box, fill: boolean)
   }
   const after = s.after[i] ?? [];
   // Lowered by the share squared of half the room, so the words, sized to clear the fit's band, still clear it.
-  const d = fill ? (s.share * s.share * (cell.h - s.card)) / 2 : 0;
+  const d = (s.share * s.share * (cell.h - s.card)) / 2;
   const { frame, inner } = lowered(s.frames[i] as Frame, cell, d);
   const sp0 = cardSpec(q.s, q.slots, look, { id: pen.id(), box: cell, frame });
   const sp = {
@@ -246,8 +235,13 @@ export function drawn(c: ComposeCtx, t: Trial, pieces: readonly Piece[]): Drawn 
   };
   const gap = c.op.gap ?? GAP;
   const area = c.at.box;
-  const hs = rowHeights(t.rows, Math.max(0, area.h - t.total));
-  let y: number = area.y;
+  const left = Math.max(0, area.h - t.total);
+  const alone =
+    c.op.area === null && !c.at.narrowed && area.w > c.w.state.deck.size.cx * WHOLE_WIDTH;
+  const { heights: hs, over } = alone
+    ? inArea(t.rows, left)
+    : { heights: rowHeights(t.rows, left), over: 0 };
+  let y: number = area.y + over;
   for (const [r, row] of t.rows.entries()) {
     const h = hs[r] ?? row.natural;
     if (row.title !== null) {
@@ -265,7 +259,7 @@ export function drawn(c: ComposeCtx, t: Trial, pieces: readonly Piece[]): Drawn 
     y += h + gap;
   }
   const bottom = Math.min(area.y + area.h, y - gap);
-  pen.said.unshift(`the pieces fill ${inches(area.y)} to ${inches(bottom)} in`);
+  pen.said.unshift(`the pieces fill ${inches(area.y + over)} to ${inches(bottom)} in`);
   return { items: [...pen.back, ...pen.front], said: pen.said.join("; "), frames: pen.frames };
 }
 
@@ -293,5 +287,5 @@ function drawPart(
         ? "on one line each"
         : `on up to ${s.dateLines} lines, the words under them level`;
     pen.said.push(`a timeline of ${s.pieces.length} steps, dates at ${s.type.datePt} pt ${lines}`);
-  } else cards(pen, s, pieces, y + row.titleH, h - row.titleH, row.parts.length > 1);
+  } else cards(pen, s, pieces, y + row.titleH, h - row.titleH);
 }
