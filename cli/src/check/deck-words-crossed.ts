@@ -1,0 +1,85 @@
+// Words with a line or an arrow drawn through them, across the middle of their letters: not one that passes over or
+// under them, that a filled piece hides there, or that ends at them, as an arrow does that points to words. A line joined
+// to a piece at each end is looked at with the way round it (core/connect/crossings.ts).
+import { bodyWords, some, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
+import { joinedOn, stoodOf, type Joined, type Point } from "@agentic-office/service/core/connect";
+import { packagePart } from "@agentic-office/service/core";
+import { comeByClicks } from "@agentic-office/service/core/pml";
+import type { Box } from "@agentic-office/types";
+import { slideFit, type Placed } from "../deck/drawn.ts";
+import type { DeckLook } from "./parts.ts";
+import { quoted, slidesOf, type Spot } from "./said-once.ts";
+
+/** The part of a line's height its letters fill, from its top; and how much of its ends is left out, 0.05 in. */
+const LETTERS = { from: 0.35, to: 0.72 };
+const ENDS = 45_720;
+/** Points along a stretch of a line are looked at this far apart, 0.02 in. */
+const STEP = 18_288;
+/** An end nearer the words than this, 0.1 in, points to them. */
+const POINTS = 91_440;
+
+/** Words turned by a camera of their own are drawn elsewhere than their box says. */
+export const TILTED: RegExp = /<a:camera\b[^>]*>\s*<a:rot\b/u;
+
+interface Crossed extends Spot {
+  readonly words: string;
+  readonly arrow: boolean;
+}
+
+const within = (b: Box, [x, y]: Point, by = 0): boolean => x >= b.x - by && x <= b.x + b.w + by && y >= b.y - by && y <= b.y + b.h + by;
+/** The middle of the letters of a line of words. */
+const middle = (l: Box): Box => ({ ...l, x: (l.x + ENDS) as Box["x"], w: Math.max(0, l.w - 2 * ENDS) as Box["w"], y: (l.y + l.h * LETTERS.from) as Box["y"], h: (l.h * (LETTERS.to - LETTERS.from)) as Box["h"] });
+
+function pointsOf(path: readonly Point[]): Point[] {
+  return path.slice(1).flatMap(([x, y], i) => {
+    const [x0, y0] = path[i] ?? [x, y];
+    const n = Math.max(1, Math.ceil(Math.hypot(x - x0, y - y0) / STEP));
+    return Array.from({ length: n + 1 }, (_, k): Point => [x0 + ((x - x0) * k) / n, y0 + ((y - y0) * k) / n]);
+  });
+}
+
+/** The pieces whose words a line is drawn through. */
+function through(all: readonly Placed[], line: Joined, at: number): Placed[] {
+  const points = pointsOf(line.path);
+  const ends = [points[0], points.at(-1)].flatMap((p) => (p === undefined ? [] : [p]));
+  /** Whether a filled piece in front of the line covers it there. */
+  const hidden = (p: Point): boolean => all.slice(at + 1).some(([m, , e]) => e?.opaque === true && m.kind !== "group" && within(e.box, p));
+  return all.filter(([p, , e]) => {
+    if (e === undefined || p.kind === "group" || e.turned || e.words.length === 0) return false;
+    if (ends.some((x) => e.words.some((l) => within(l, x, POINTS)) || (e.opaque && within(e.box, x)))) return false;
+    return e.words.some((l) => points.some((x) => within(middle(l), x) && !hidden(x)));
+  });
+}
+
+function crossedIn({ doc, deck }: DeckRead): Crossed[] {
+  return deck.slides.flatMap((s, i): Crossed[] => {
+    if (s.hidden || !s.pieces.some((p) => p.kind === "connector" || p.children.length > 0)) return [];
+    const lines = joinedOn(stoodOf(s.pieces)).filter((l) => l.start === null || l.end === null);
+    const all = lines.length === 0 ? [] : (slideFit(deck, i)?.all ?? []);
+    if (all.length === 0 || comeByClicks(doc, s)) return [];
+    const xml = packagePart(doc, s.part)?.xml?.text ?? "";
+    return lines.flatMap((line) => {
+      const { piece } = line.c;
+      if (piece.hidden || /<a:ln\b[^>]*>\s*<a:noFill\b/u.test(xml.slice(piece.src.from, piece.src.to))) return [];
+      const heads = piece.connector?.heads;
+      return through(all, line, all.findIndex(([p]) => p === piece)).filter(([p]) => !TILTED.test(xml.slice(p.src.from, p.src.to))).map(([p]) => ({ slide: i + 1, key: `crossed ${bodyWords(p.text)}`, words: bodyWords(p.text), arrow: heads?.start === true || heads?.end === true }));
+    });
+  });
+}
+
+export function wordsCrossed({ was, now }: DeckLook): Finding[] {
+  const found = crossedIn(now);
+  const had = new Set(was === null || found.length === 0 ? [] : crossedIn(was).map((x) => x.key));
+  const anew = found.filter((x) => !had.has(x.key));
+  const [first] = anew;
+  if (first === undefined) return [];
+  const what = anew.every((x) => x.arrow) ? "arrow" : "line";
+  const words = [...new Set(anew.map((x) => quoted(x.words)))];
+  return [
+    {
+      ...{ key: first.key, at: slidesOf(anew), rank: 1 },
+      seen: words.length === 1 ? `${what === "arrow" ? "an" : "a"} ${what} runs through the words ${words[0] ?? ""}` : `${what}s run through the words ${some(words)}`,
+      fix: `Move the ${what}${words.length === 1 ? "" : "s"} or the words`,
+    },
+  ];
+}
