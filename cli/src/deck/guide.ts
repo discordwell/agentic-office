@@ -25,7 +25,7 @@ const FORMS: readonly GuideLine[] = [
   ),
   fact("A slide file:"),
   fact(
-    '- `# {anchor} slide 2 · layout "Title and Content" · section "Plan"`: change the layout to one theme.md lists, the section, or add or remove `· hidden` or `· background 0C2340` (or photo.png). On a new layout a placeholder piece goes to the placeholder its line names: change the word after its anchor.',
+    '- `# {anchor} slide 2 · layout "Title and Content" · section "Plan"`: change the layout to one theme.md lists, the section, or add or remove `· hidden` or `· background RRGGBB` (or photo.png). On a new layout a placeholder goes to the one its line names: change the word after its anchor.',
   ),
   both(
     fact(
