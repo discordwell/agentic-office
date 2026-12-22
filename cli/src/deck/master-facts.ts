@@ -5,6 +5,7 @@ import type { AnchorId, Box } from "@agentic-office/types";
 import { masterPieces, plainText, type MasterPiece } from "@agentic-office/service/core/pieces";
 import type { DeckModel, MasterModel, PieceModel, SlideModel } from "@agentic-office/service/core/pml";
 import type { InchBox } from "@agentic-office/service/ao/deck";
+import { drawsMaster, masterSeen, type Seen, type SeenCtx } from "./master-seen.ts";
 
 /** A piece as master.md names it. */
 export interface OwnPiece {
@@ -20,6 +21,8 @@ export interface OwnPiece {
   readonly words: string | null;
   /** The labels of the masters that hold it. */
   readonly masters: readonly string[];
+  /** What the slides that draw it hold over it, and of the same picture. */
+  readonly seen: Seen;
 }
 
 /** A layout or a slide that hides its master's pieces: the slides it is so on. */
@@ -75,7 +78,7 @@ const wordsOf = (p: PieceModel): string | null => {
 const drawnAs = (p: PieceModel): string =>
   JSON.stringify([p.kind, p.box, p.alt ?? "", p.picture?.media ?? null, wordsOf(p), p.fill]);
 
-const ownPiece = (own: readonly MasterPiece[], x: MasterPiece): OwnPiece => ({
+const ownPiece = (own: readonly MasterPiece[], x: MasterPiece, seen: ReadonlyMap<string, Seen>): OwnPiece => ({
   anchor: x.anchor,
   targets: own.map((o) => o.anchor),
   kind: x.piece.kind,
@@ -84,6 +87,10 @@ const ownPiece = (own: readonly MasterPiece[], x: MasterPiece): OwnPiece => ({
   alt: x.piece.alt ?? "",
   words: wordsOf(x.piece),
   masters: own.map((o) => o.master.label),
+  seen: {
+    over: own.flatMap((o) => seen.get(o.anchor)?.over ?? []),
+    copies: own.flatMap((o) => seen.get(o.anchor)?.copies ?? []),
+  },
 });
 
 /** Each piece every master holds alike, as the first master's with the others' that are the same drawing. */
@@ -98,10 +105,6 @@ function sharedBy(masters: readonly MasterModel[], all: readonly MasterPiece[]):
     return [group];
   });
 }
-
-/** Whether the slide draws its master's own pieces. */
-export const drawsMaster = (m: MasterModel, s: SlideModel): boolean =>
-  s.showMasterShapes && m.layouts.find((l) => l.part === s.layout)?.showMasterShapes !== false;
 
 function hiddenOn(deck: DeckModel, m: MasterModel, of: readonly SlideModel[]): Hidden[] {
   const number = (s: SlideModel): number => deck.slides.indexOf(s) + 1;
@@ -129,15 +132,16 @@ function blockOf(deck: DeckModel, m: MasterModel, pieces: readonly OwnPiece[]): 
   };
 }
 
-export function masterFacts(deck: DeckModel): MasterFacts {
+export function masterFacts(deck: DeckModel, c: SeenCtx): MasterFacts {
+  const seen = masterSeen(deck, c);
   const all = masterPieces(deck);
   const groups = sharedBy(deck.masters, all);
   const taken = new Set<AnchorId>(groups.flat().map((x) => x.anchor));
   const used = new Set(deck.slides.map((s) => s.master));
   const own = (m: MasterModel): OwnPiece[] =>
-    all.filter((x) => x.master === m && !taken.has(x.anchor)).map((x) => ownPiece([x], x));
+    all.filter((x) => x.master === m && !taken.has(x.anchor)).map((x) => ownPiece([x], x, seen));
   return {
-    shared: groups.flatMap((g) => (g[0] === undefined ? [] : [ownPiece(g, g[0])])),
+    shared: groups.flatMap((g) => (g[0] === undefined ? [] : [ownPiece(g, g[0], seen)])),
     used: deck.masters.filter((m) => used.has(m.part)).map((m) => blockOf(deck, m, own(m))),
     idle: deck.masters.filter((m) => !used.has(m.part)).map((m) => m.label),
     labels: deck.masters.map((m) => m.label),

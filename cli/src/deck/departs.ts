@@ -381,7 +381,7 @@ export function withDepartures(
     places: x.header.places,
   }));
   const overs = new Map(over.map((v) => [v.anchor, overNow(v, still.has(v))] as const));
-  return { x: { ...x, slides }, deckLines, bands, overs, usualBacks, masters: masterFacts(deck.model) };
+  return { x: { ...x, slides }, deckLines, bands, overs, usualBacks, masters: masterFacts(deck.model, { fits, anchorOf, doc: opened.doc }) };
 }
 
 /** An image part, a PNG or a JPEG, read once a deck for its mean colours: a master's picture is behind every slide. */

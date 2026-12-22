@@ -19,6 +19,7 @@ import { footToldLines } from "./foot-told.ts";
 import type { Already, Respelled } from "./held.ts";
 import { languagesTold } from "./languages.ts";
 import { lookalikeLines } from "./lookalike.ts";
+import { mastersTold } from "./master-told.ts";
 import { MAY_STAY } from "./one-line.ts";
 import { overlapLines } from "./overlaps.ts";
 import { placedLines } from "./placed.ts";
@@ -122,6 +123,10 @@ export function told(
     ...section(
       "The deck's footer and slide numbers:",
       x.failed.length > 0 ? [] : footToldLines(base, layout.base, layout.foot, sent.written),
+    ),
+    ...section(
+      "What the slide masters draw under the slides, of what it changed there:",
+      x.failed.length > 0 ? [] : mastersTold(base, layout, sent.written),
     ),
     ...sized,
     ...section("What it moved or sized, drawn near an edge:", near),
