@@ -20,6 +20,7 @@ import {
   type Run,
 } from "./cell-new.ts";
 import { cellBoxes } from "./box-lines.ts";
+import { pairedLast } from "./cell-end.ts";
 import { byHand, itemRuns, numberedParts, withNumber } from "./cell-numbers.ts";
 import { turnedParts } from "./cell-turned.ts";
 import type { CellPart, Collect } from "./collect.ts";
@@ -40,7 +41,7 @@ export type NewCell = {
 };
 
 /** Base paragraph b and agent paragraph n paired; null on one side: deleted, or new. */
-interface Pair {
+export interface Pair {
   readonly b: number | null;
   readonly n: number | null;
 }
@@ -71,13 +72,12 @@ export function likeness(a: string, b: string): number {
 function pairGap(
   was: readonly string[],
   now: readonly string[],
-  gap: { readonly b: readonly number[]; readonly n: readonly number[] },
+  { b: gapB, n: gapN }: { readonly b: readonly number[]; readonly n: readonly number[] },
   text: (b: number) => boolean,
 ): Pair[] {
   const out: Pair[] = [];
-  const gapB = gap.b;
   let from = 0;
-  for (const n of gap.n) {
+  for (const n of gapN) {
     let best = -1;
     let score = 0;
     for (let k = from; k < gapB.length; k++) {
@@ -103,9 +103,8 @@ export function pairParts(
   now: readonly string[],
   text: (b: number) => boolean = () => true,
 ): Pair[] {
-  const rows = was.length + 1;
   const cols = now.length + 1;
-  const lcs = Array.from({ length: rows * cols }, () => 0);
+  const lcs = Array.from({ length: (was.length + 1) * cols }, () => 0);
   const at = (i: number, j: number): number => lcs[i * cols + j] ?? 0;
   for (let i = was.length - 1; i >= 0; i--)
     for (let j = now.length - 1; j >= 0; j--)
@@ -119,8 +118,7 @@ export function pairParts(
     gapB = [];
     gapN = [];
   };
-  let i = 0;
-  let j = 0;
+  let [i, j] = [0, 0];
   while (i < was.length && j < now.length) {
     if (was[i] === now[j]) {
       flush();
@@ -289,7 +287,8 @@ export function diffCell(
     return x !== undefined && "text" in x;
   };
   const was = p.base.map(tokensMatchText);
-  const pairs = pairAnchored(p.ids, p.nowIds, was, p.now.map(tokensMatchText), text);
+  const named = pairAnchored(p.ids, p.nowIds, was, p.now.map(tokensMatchText), text);
+  const pairs = pairedLast(p, named, text);
   const read = readCell(p, pairs, out);
   for (const { b, n } of pairs) {
     if (n !== null) {
