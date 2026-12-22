@@ -5,7 +5,6 @@
 // by its slide's anchor (slidePng).
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { RENDER_LONG_SIDE_PX } from "@agentic-office/contracts";
 import { pdfiumEngine } from "@agentic-office/runtime/pdf";
 import {
   DEFAULT_LIMITS,
@@ -24,6 +23,7 @@ import { newHost } from "@agentic-office/host/session";
 import { pathsOf, readHost, type Paths } from "@agentic-office/host/state";
 import type { Said } from "../verbs.ts";
 import { pagesOf } from "../xlsx/look.ts";
+import { longSidePx, pixelsOf, sizesSaid, ZOOM_TAKES, zoomOf } from "../zoom.ts";
 import { openDeckTurn, type DeckTurn } from "./engine.ts";
 
 export interface DeckLookAsk {
@@ -167,16 +167,15 @@ export async function deckLookAt(
     return said(
       `--pages ${ask.pages ?? ""}: write slides as 3, 3-5 or 1,4, of the deck's ${count}`,
     );
-  const zoom = Number(ask.zoom ?? 1);
-  if (!Number.isFinite(zoom) || zoom < 1 || zoom > 4)
-    return said("--zoom takes a number from 1 to 4, such as 1.5");
+  const zoom = zoomOf(ask.zoom);
+  if (zoom === null) return said(ZOOM_TAKES);
   const region = ask.range === undefined ? null : regionOf(ask.range);
   if (ask.range !== undefined && region === null)
     return said(
       `--range ${ask.range} is no region: write it in inches as a piece's box, x 1.00 y 5.00 w 4.00 h 2.00`,
     );
   const { cx, cy } = shown.deck.size;
-  const perInch = (RENDER_LONG_SIDE_PX * zoom) / (Math.max(cx, cy) / 914_400);
+  const perInch = longSidePx(zoom) / (Math.max(cx, cy) / 914_400);
   const pdf = await officeConverter(transport).convert(
     { name: p.name, bytes: shown.bytes },
     "pdf",
@@ -201,6 +200,7 @@ export async function deckLookAt(
     clearDrawings(dir, pages.map(anchorOf), anchors);
     mkdirSync(dir, { recursive: true });
     const paths: string[] = [];
+    const sizes: ReturnType<typeof pixelsOf>[] = [];
     const lines: string[] = [];
     const late: number[] = [];
     for (const n of pages) {
@@ -222,6 +222,7 @@ export async function deckLookAt(
       const path = join(dir, slidePng(anchorOf(n), region !== null));
       writeFileSync(path, png);
       paths.push(path);
+      sizes.push(pixelsOf(png));
       lines.push(
         `slide ${n}${shown.deck.slides[n - 1]?.hidden === true ? " (hidden in the deck)" : ""}: ${path}`,
       );
@@ -232,7 +233,7 @@ export async function deckLookAt(
     return {
       exit: late.length === 0 ? 0 : 1,
       text: [
-        `${paths.length} of ${count} slides of ${p.name}${what}, at ${Math.round(perInch)} px an inch:`,
+        `${paths.length} of ${count} slides of ${p.name}${what}${sizesSaid(sizes)}, ${Math.round(perInch)} px an inch:`,
         read,
         ...lines,
         ...(late.length === 0 ? [] : [undrawn("slide", late, p.file)]),

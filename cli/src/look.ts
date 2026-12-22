@@ -5,7 +5,6 @@
 // markup would run old and new words together in a page's first words, and move the breaks.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { RENDER_LONG_SIDE_PX } from "@agentic-office/contracts";
 import { z } from "zod";
 import { pdfiumEngine } from "@agentic-office/runtime/pdf";
 import { holdsRevisions, reviewCount } from "@agentic-office/service/ao";
@@ -34,6 +33,7 @@ import { offStopNotes } from "./footer-stops.ts";
 import { lookWide } from "./wide-tables.ts";
 import type { Said } from "./verbs.ts";
 import { LATE, limitOf, undrawn, type Limit } from "./limit.ts";
+import { longSidePx, sizesSaid } from "./zoom.ts";
 import { wordLook } from "@agentic-office/service/print";
 
 /**
@@ -122,7 +122,7 @@ export interface LookView {
   /** The bytes drawn in place of the file's: a workbook copy that prints one sheet or range, or no hidden sheet. */
   readonly bytes: Uint8Array | null;
   readonly pages: readonly number[] | null;
-  /** Each image's size, as a multiple of the usual. */
+  /** Each image's size, as a multiple of the usual (zoom.ts). */
   readonly zoom: number;
   /** Said after the file's name: " (sheet "Items" alone)". */
   readonly of: string;
@@ -164,7 +164,7 @@ export async function aoLook(
   const draw: Draw = (bytes, pages) =>
     renderPages(
       { name: p.name, bytes: accepted(bytes) },
-      { pages, longSidePx: RENDER_LONG_SIDE_PX * view.zoom, goOn: () => limit.left() > 0 },
+      { pages, longSidePx: longSidePx(view.zoom), goOn: () => limit.left() > 0 },
       { converter, engine },
       limit.left(),
     );
@@ -195,7 +195,9 @@ export async function aoLook(
     const counted = pageCount === 1 ? "1 page" : `${pageCount} pages`;
     const as =
       !pdf && holdsRevisions(bytes) ? ", as it reads with its tracked changes accepted" : "";
-    const count = `${counted} of ${p.name}${view.of}${as}${beforeText(before, limit)}:`;
+    const sized =
+      view.zoom === 1 ? "" : sizesSaid(drawn.value.pages.map((g) => ({ w: g.width, h: g.height })));
+    const count = `${counted} of ${p.name}${view.of}${as}${beforeText(before, limit)}${sized}:`;
     const marked = as === "" ? [] : pendingLeftOut(bytes);
     const word = /\.docx$/iu.test(p.name);
     const body = word ? bodyLinesOf(drawn.value.pages) : drawn.value.pages.map((g) => g.lines);

@@ -15,6 +15,7 @@ import { pathsOf } from "@agentic-office/host/state";
 import type { Said } from "../verbs.ts";
 import { modelOf } from "./layout.ts";
 import { printedNote } from "./printed.ts";
+import { ZOOM_TAKES, zoomOf } from "../zoom.ts";
 
 export interface XlsxLookAsk {
   readonly sheet?: string | undefined;
@@ -169,8 +170,8 @@ export async function xlsxLook(
   const pages = pagesOf(ask.pages ?? `1-${FIRST_PAGES}`);
   if (ask.pages !== undefined && pages === null)
     return said(`--pages ${ask.pages}: write pages as 3, 3-5 or 1,4`);
-  const zoom = Number(ask.zoom ?? 1);
-  if (!Number.isInteger(zoom) || zoom < 1 || zoom > 4) return said("--zoom takes 1, 2, 3 or 4");
+  const zoom = zoomOf(ask.zoom);
+  if (zoom === null) return said(ZOOM_TAKES);
   // Asked for no sheet and no pages, a book that prints past its first pages draws the sheets the session changed.
   const asked = ask.sheet !== undefined || ask.range !== undefined || ask.pages !== undefined;
   const changed = asked ? [] : changedAlone(doc, model, seedOf(p)?.bytes ?? null);

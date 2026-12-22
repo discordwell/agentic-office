@@ -43,7 +43,8 @@ export interface PdfSession {
   readonly actor: ToolActor;
   read(input: unknown, call: CallId, render: CallRenderer): Promise<PdfRead | Refused>;
   find(input: unknown, call: CallId, render: CallRenderer): Promise<PdfFound | Refused>;
-  render(input: unknown, call: CallId): Promise<PdfRenderOutput | Refused>;
+  /** `longSide`: the pixels a host asks for a person's picture, past the cap on a model's images. */
+  render(input: unknown, call: CallId, longSide?: number): Promise<PdfRenderOutput | Refused>;
   write(tool: PdfTool, input: unknown, call: CallId): Promise<PdfApplied | Refused>;
   /** What `write` would answer now, on a copy of the draft, which must be open: nothing is written or recorded. */
   trial(tool: PdfTool, input: unknown, call: CallId): Promise<PdfApplied | Refused>;
@@ -92,7 +93,7 @@ export function pdfDoors(
     ...ids,
     read: (input, call, render) => k.serial((s) => pdfReadOf(s, input, call, render)),
     find: (input, call, render) => k.serial((s) => pdfFindOf(s, input, call, render)),
-    render: (input, call) => k.serial((s) => pdfRenderOf(s, input, call)),
+    render: (input, call, longSide) => k.serial((s) => pdfRenderOf(s, input, call, longSide)),
     async write(tool, input, call) {
       const shut = await k.serial(async (s) => {
         const r = await resolveDoc(s, docOf(input));

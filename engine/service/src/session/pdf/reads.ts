@@ -118,10 +118,12 @@ export async function pdfFindOf(
   return { output: r.output, text: r.text };
 }
 
+/** `longSide`: the pixels a host asks for a person's picture, past the cap on the images a model's call takes. */
 export async function pdfRenderOf(
   s: K,
   raw: unknown,
   call: CallId,
+  longSide?: number,
 ): Promise<PdfRenderOutput | Refused> {
   const o = await opened<PdfRenderInput>(s, "pdf.render", PdfRenderInputSchema, raw, call);
   if (isRefused(o)) return o;
@@ -144,6 +146,7 @@ export async function pdfRenderOf(
       doc: o.doc.name,
       draft: o.doc.draft,
       arm: armOf(s, o.doc),
+      longSide,
     });
     return r.ok ? r.output : refuse(s, o.doc, call, "pdf.render", r.refusal, { ...o.value });
   } finally {

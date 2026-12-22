@@ -18,10 +18,9 @@ import { deckClose, deckOpen, deckSave } from "./deck/verbs.ts";
 import { endedCall } from "./ended.ts";
 import { earlier, goingSave, self, WAITS_FOR_SAVE, wentOn } from "./going.ts";
 import { limitOf, settled, type Limit } from "./limit.ts";
-import { aoLook, WHOLE } from "./look.ts";
 import { endConversions } from "@agentic-office/host/soffice";
 import { documentOf } from "@agentic-office/host/state";
-import { pdfLook } from "./pdf/look.ts";
+import { pageLook } from "./page-look.ts";
 import { pdfUndo } from "./pdf/undo.ts";
 import { pdfClose, pdfOpen, pdfSave } from "./pdf/verbs.ts";
 import { aoUndo } from "./undo.ts";
@@ -60,6 +59,7 @@ const LookInput = z.strictObject({
   sheet: z.string().min(1).optional(),
   pages: z.string().min(1).optional(),
   zoom: z.number().positive().optional(),
+  clean: z.boolean().optional(),
   range: z.string().min(1).optional(),
   near: z.number().positive().optional(),
 });
@@ -109,7 +109,7 @@ const FILE_TOOLS: readonly McpTool[] = [
   },
   {
     name: "look",
-    description: `Draw a file's pages as PNG files, which the answer carries as images, ${ANSWER_IMAGES} at most, naming the rest by path: a PDF always, the other formats where LibreOffice is installed. \`out\`: the folder for them, else one beside the file. \`pages\`: some ("3", "3-5", "1,4"; a deck's hidden slide too). A workbook or a deck only: \`zoom\` (2 draws them twice as large), \`range\` (a workbook's cells, "A1:H40", alone; a deck's region of each slide, "x 1 y 5 w 4 h 2", in inches). A workbook only: \`sheet\`, one sheet alone. A deck only: \`near\` (inches, 0.5), every piece whose ink lies that near a slide's edge, drawing nothing.`,
+    description: `Draw a file's pages as PNG files, which the answer carries as images, ${ANSWER_IMAGES} at most, naming the rest by path: a PDF always, the other formats where LibreOffice is installed. \`out\`: the folder for them, else one beside the file. \`pages\`: some ("3", "3-5", "1,4"; a deck's hidden slide too). \`zoom\`: 1 to 4, 2 draws them 2,000 pixels on the long side, not 1,000. \`clean\`: a PDF's with no anchors, to send as a picture. A workbook or a deck only: \`range\` (a workbook's cells, "A1:H40", alone; a deck's region of each slide, "x 1 y 5 w 4 h 2", in inches). A workbook only: \`sheet\`, one sheet alone. A deck only: \`near\` (inches, 0.5), every piece whose ink lies that near a slide's edge, drawing nothing.`,
     inputSchema: toJsonSchema(LookInput),
   },
   {
@@ -195,8 +195,8 @@ export function aoServer(
   const lookAt = async (args: Readonly<Record<string, unknown>>): Promise<McpAnswer> => {
     const look = z.safeParse(LookInput, args);
     if (!look.success)
-      return answer("ao: look takes path, and out, sheet, pages, zoom, range or near if you choose");
-    const { path, out = null, sheet, pages, zoom, range, near } = look.data;
+      return answer("ao: look takes path, and out, sheet, pages, zoom, clean, range or near if you choose");
+    const { path, out = null, sheet, pages, zoom, clean, range, near } = look.data;
     const drew = (s: Said): McpAnswer => said(withDrawnOut(path, out, s));
     if (near !== undefined)
       return isDeck(path)
@@ -209,18 +209,13 @@ export function aoServer(
     const some = pages !== undefined || zoom !== undefined || range !== undefined;
     if (isDeck(path) && some)
       return drew(await deckLookAt(path, out, env, { pages, zoom: zoom?.toString(), range }));
-    if (zoom !== undefined || range !== undefined)
-      return answer(`ao: zoom and range draw a workbook or a deck, and ${path} is neither`);
+    if (range !== undefined)
+      return answer(`ao: range draws a part of a workbook or a deck, and ${path} is neither`);
     if (isDeck(path)) return drew(await deckLook(path, out, env));
-    // A Word file's or a PDF's pages, as the command line's --pages draws them.
-    const asked = pages === undefined ? null : pagesOf(pages);
-    if (pages !== undefined && asked === null)
+    if (pages !== undefined && pagesOf(pages) === null)
       return answer(`ao: pages "${pages}": write pages as 3, 3-5 or 1,4`);
-    return drew(
-      await (isPdf(path)
-        ? pdfLook(path, out, env, asked)
-        : aoLook(path, out, env, { ...WHOLE, pages: asked })),
-    );
+    const ask = { pages, zoom: zoom?.toString(), clean };
+    return drew(await pageLook(path, out, env, ask, limitOf(env)));
   };
   /** A verb on a file as the command line runs it, within a host's store (withStore); a call with no path goes on. */
   const fileCall = async (

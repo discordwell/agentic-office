@@ -22,6 +22,8 @@ export interface PdfRenderContext {
   readonly doc: string;
   readonly draft: DraftRev;
   readonly arm: PdfViewSwitches;
+  /** The long side of a picture a person asked for, which no cap on a model's images holds; else the input's width. */
+  readonly longSide?: number | undefined;
 }
 export type PdfRenderResult =
   | { readonly ok: true; readonly output: PdfRenderOutput }
@@ -108,12 +110,12 @@ async function renderOne(
   model: PdfModel,
   index: number,
   input: PdfRenderInput,
-  arm: PdfViewSwitches,
+  { arm, longSide: asked }: PdfRenderContext,
 ): Promise<PdfRenderOutput["pages"][number]> {
   const page = model.pages[index];
   if (page === undefined) throw new Error(`no page ${index + 1}`);
   const [w, h] = [pageWidth(page), pageHeight(page)];
-  const longSide = input.width ?? RENDER_LONG_SIDE;
+  const longSide = asked ?? input.width ?? RENDER_LONG_SIDE;
   const named = new Set<string>(input.fields ?? []);
   // The label's own lines join the crop, since the finder reads them up to 200 pt off, past the neighbours.
   const labels = page.labelLines.flatMap((l) =>
@@ -182,7 +184,7 @@ export async function renderPdfPages(
   const rest = asked.slice(RENDER_PAGES);
   const out: PdfRenderOutput["pages"][number][] = [];
   for (const p of asked.slice(0, RENDER_PAGES))
-    out.push(await renderOne(engine, model, p - 1, input, ctx.arm));
+    out.push(await renderOne(engine, model, p - 1, input, ctx));
   const next = rest.length === 0 ? null : { ...input, pages: spansText(rest) };
   return { ok: true, output: { doc: ctx.doc, draft: ctx.draft, pages: out, next } };
 }

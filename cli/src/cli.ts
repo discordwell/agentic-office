@@ -17,8 +17,7 @@ import { endedCall, marked } from "./ended.ts";
 import { ChangedInStore, NotTakenByStore, pulled } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
 import { LIMIT_VAR, limitOf, type Limit } from "./limit.ts";
-import { aoLook, WHOLE } from "./look.ts";
-import { pdfLook } from "./pdf/look.ts";
+import { pageLook, type PageLookAsk } from "./page-look.ts";
 import { pdfNew } from "./pdf/new.ts";
 import { pdfUndo } from "./pdf/undo.ts";
 import { pdfClose, pdfOpen, pdfSave } from "./pdf/verbs.ts";
@@ -37,7 +36,7 @@ import { newFromOld } from "./new-from-old.ts";
 import { oldFile, oldRefused } from "./old-forms.ts";
 import { newFromPdf } from "./word-from-pdf.ts";
 import { AO_VERSION } from "./version.ts";
-import { pagesOf, xlsxLook, type XlsxLookAsk } from "./xlsx/look.ts";
+import { xlsxLook, type XlsxLookAsk } from "./xlsx/look.ts";
 import { xlsxClose, xlsxOpen, xlsxSave, xlsxUndo } from "./xlsx/verbs.ts";
 
 export const USAGE: string = [
@@ -53,7 +52,7 @@ export const USAGE: string = [
   "       ao undo <file>                                       put a file back as it was before its folder's last save, and lay the folder out again",
   "       ao bring <file.docx> <copy.docx>... [--only <words>] [--author <name>]  bring other copies' tracked changes and comments into a Word file, each under its own author and date, and print the receipt; --only brings just the changes and comments whose words hold these, or where none does, those in the paragraphs that do; a change set aside in a clash is a comment under <name> that says it",
   "       ao bring <file.pdf> <copy.pdf>... [--author <name>] [--only <words>]  bring the notes, marks, drawings and stamps other copies of a PDF hold into it, each with its author, dates, colour, look, place and replies, and print the receipt; --author brings one person's, --only those whose words hold these or that mark them, or where none does, those of a person so named",
-  "       ao look <file> [--out <dir>] [--pages <3-5>]        draw its pages as PNG files: a PDF always, with each field's anchor; a Word file, a workbook or a deck where LibreOffice is installed",
+  "       ao look <file> [--out <dir>] [--pages <3-5>] [--zoom <2>] [--clean]  draw its pages as PNG files: a PDF always, with each field's anchor; a Word file, a workbook or a deck where LibreOffice is installed; 1,000 pixels on the long side, 1 to 4 times that with --zoom; --clean leaves a PDF's anchors off, for a page to send as a picture",
   "       ao look <file.xlsx> [--sheet <name>] [--range <A1:H40>] [--pages <3-5>] [--zoom <2>]  a workbook's one sheet, one cell range of it alone, some pages, or larger images; it says how each sheet prints",
   '       ao look <file.pptx> [--pages <3-5>] [--zoom <2>] [--range "x 1 y 5 w 4 h 2"]  some slides, a hidden one too, larger, or one region of each in inches',
   "       ao look <file.pptx> --near <0.5> [--pages <3-5>]     list every piece whose ink lies within that many inches of a slide's edge, drawing nothing",
@@ -76,7 +75,7 @@ const TAKES: Readonly<Record<string, readonly string[]>> = {
   new: ["like", "from", "track", "author"],
   save: ["track", "author", "close"],
   undo: [],
-  look: ["out", "sheet", "range", "pages", "zoom", "near"],
+  look: ["out", "sheet", "range", "pages", "zoom", "clean", "near"],
   close: ["discard"],
   find: [],
   pending: ["saving", "session"],
@@ -103,6 +102,7 @@ function parsedOf(args: readonly string[]) {
         range: { type: "string" },
         pages: { type: "string" },
         zoom: { type: "string" },
+        clean: { type: "boolean" },
         near: { type: "string" },
         saving: { type: "boolean" },
         session: { type: "string" },
@@ -330,7 +330,7 @@ const formatOf = (file: string): AoFormat =>
 
 async function byFormat(
   { verb, file, out, fresh, discard, close, asked }: Call,
-  values: XlsxLookAsk & { readonly near?: string | undefined },
+  values: XlsxLookAsk & PageLookAsk & { readonly near?: string | undefined },
   env: NodeJS.ProcessEnv,
   limit: Limit,
 ): Promise<Said> {
@@ -358,20 +358,15 @@ async function byFormat(
     if (verb === "undo") return xlsxUndo(file);
     return xlsxClose(file, discard);
   }
-  // A Word file's or a PDF's look takes --pages alone: the pages a look named as not drawn in time.
-  const some = pages === undefined ? null : pagesOf(pages);
-  if (verb === "look" && pages !== undefined && some === null)
-    return { exit: 2, text: `ao look: --pages ${pages ?? ""}: write pages as 3, 3-5 or 1,4` };
+  if (verb === "look") return pageLook(file, out ?? null, env, values, limit);
   if (/\.pdf$/iu.test(file)) {
     if (verb === "open") return pdfOpen(file, asked.author, fresh, env, limit);
     if (verb === "save") return pdfSave(file, asked.author, env, close, limit);
-    if (verb === "look") return pdfLook(file, out ?? null, env, some, limit);
     if (verb === "undo") return pdfUndo(file, env);
     return pdfClose(file, discard);
   }
   if (verb === "open") return aoOpen(file, asked, fresh);
   if (verb === "save") return aoSave(file, asked, close, env, limit);
   if (verb === "undo") return aoUndo(file);
-  if (verb === "look") return aoLook(file, out ?? null, env, { ...WHOLE, pages: some }, limit);
   return aoClose(file, discard);
 }
