@@ -14,7 +14,6 @@ import {
 import { slidePath } from "@agentic-office/service/ao/deck";
 import { joinedBy } from "./arrows.ts";
 import { deckFull } from "./guide-full.ts";
-import { slidePng } from "./look-at.ts";
 
 const FORMS: readonly GuideLine[] = [
   fact(
@@ -148,16 +147,17 @@ const closing = (made: boolean): readonly GuideLine[] => [
 const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /**
- * Where each save and look draws, named before the call by the slide's anchor, so the drawings are read in the
- * command's own message: a read in the next message costs a turn.
+ * Where each save and look draws, named before the call as the slide's file, so the drawings are read in the command's
+ * own message: a read in the next message costs a turn. Where a save changes a slide's number, its answer has the name.
  */
 function drawings(
   doc: string,
-  slide: { readonly anchor: string; readonly file: string },
+  slide: { readonly file: string },
 ): GuideLine {
+  const drawn = slide.file.replace(/^slides\/|\.md$/gu, "");
   return both(
     fact(
-      `A save draws each slide it changed, a look each one asked for, beside the deck by its anchor: \`${slide.file}\` as \`${doc}.pages/${slidePng(slide.anchor)}\` (a region as \`${slidePng(slide.anchor, true)}\`).`,
+      `A save draws each slide it changed, a look each asked for, beside the deck by its file's name: \`${slide.file}\` as \`${doc}.pages/${drawn}.png\` (a region as \`${drawn}-region.png\`).`,
     ),
     advice(
       " Read each drawing in its command's message, after it: a request's edits, its save, then the Reads.",

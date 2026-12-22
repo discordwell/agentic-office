@@ -57,7 +57,7 @@ const lowerOf = (n: LayoutNote, slides: ReadonlySet<string>, slide: string): boo
 
 /** Where slide n's drawing goes, and what it shows. */
 const pictureOf = (dir: string, { anchors, shows }: Slides, n: number): { path: string; shows: Shows } => ({
-  path: join(dir, slidePng(anchors[n - 1] ?? `slide-${n}`)),
+  path: join(dir, slidePng({ number: n, anchor: anchors[n - 1] ?? "slide" }, anchors.length)),
   shows: shows[n - 1] ?? showsOf(""),
 });
 

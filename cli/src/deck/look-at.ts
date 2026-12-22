@@ -2,9 +2,9 @@
 // too, drawn larger or one region of each, through LibreOffice and PDFium. A region is a box in inches as a piece's
 // line writes it. The drawing is of a copy where every slide shows, since a hidden slide is left out of the PDF, so a
 // slide's number is its page, and whose footers state their look, as doc.render's (drawnDeck). Each drawing is named
-// by its slide's anchor (slidePng). PowerPoint, asked by --in office, gets the copy with every slide shown and no footer
+// as its slide's file is (slidePng). PowerPoint, asked by --in office, gets the copy with every slide shown and no footer
 // restated.
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { pdfiumEngine } from "@agentic-office/runtime/pdf";
 import {
@@ -14,6 +14,7 @@ import {
   replaceParts,
   savePackage,
 } from "@agentic-office/service/core";
+import { slidePath } from "@agentic-office/service/ao/deck";
 import { readDeck, type DeckModel } from "@agentic-office/service/core/pml";
 import { drawnDeck } from "@agentic-office/service/render";
 import { drawerOf, drawnAfterAll } from "../drawer.ts";
@@ -77,17 +78,18 @@ function allShown(
 }
 
 /**
- * A slide's drawing as every look and save names it: by the slide's anchor, which its file's name holds, so the path
- * is known before the call even when a save adds, deletes or moves slides.
+ * A slide's drawing as every look and save names it: as its file, `slides/03-7zszt9.md` as `03-7zszt9.png`, so that they
+ * lie in the deck's order. `of`: how many slides the deck has.
  */
-export const slidePng = (anchor: string, region = false): string =>
-  `${anchor}${region ? "-region" : ""}.png`;
+export const slidePng = (slide: { readonly number: number; readonly anchor: string }, of: number, region = false): string =>
+  slidePath(slide, of).replace(/^slides\/(.*)\.md$/u, `$1${region ? "-region" : ""}.png`);
 
-const DRAWING = /^([0-9a-z]{6})(?:-region)?\.png$/u;
+const DRAWING = /^(?:\d+-)?([0-9a-z]{6})(-region)?\.png$/u;
 
 /**
- * Before a call draws: the drawings of the slides it draws, and of slides the deck no longer holds. A call replaces
- * only what it draws, so a look keeps a save's drawings of other slides and a save's second pass its first's.
+ * Before a call draws: takes away the drawings of the slides it draws, `drawn`, and of slides the deck no longer holds, and
+ * gives each other its slide's number as it is now. `deck`: the anchors of its slides, in order. A call replaces only what
+ * it draws, so a look keeps a save's drawings of other slides and a save's second pass its first's.
  */
 export function clearDrawings(
   dir: string,
@@ -95,11 +97,13 @@ export function clearDrawings(
   deck: readonly string[],
 ): void {
   if (!existsSync(dir)) return;
-  const [again, held] = [new Set(drawn), new Set(deck)];
   for (const f of readdirSync(dir)) {
-    const anchor = DRAWING.exec(f)?.[1];
-    if (anchor !== undefined && (again.has(anchor) || !held.has(anchor)))
-      rmSync(join(dir, f), { force: true });
+    const [, anchor, region] = DRAWING.exec(f) ?? [];
+    if (anchor === undefined) continue;
+    const at = drawn.includes(anchor) ? -1 : deck.indexOf(anchor);
+    const now = slidePng({ number: at + 1, anchor }, deck.length, region !== undefined);
+    if (at < 0 || (now !== f && existsSync(join(dir, now)))) rmSync(join(dir, f), { force: true });
+    else if (now !== f) renameSync(join(dir, f), join(dir, now));
   }
 }
 
@@ -205,7 +209,7 @@ export async function deckLookAt(
     clearDrawings(dir, [], anchors);
     return pages.map((n) => ({
       n,
-      path: join(dir, slidePng(anchors[n - 1] ?? `slide-${n}`, region !== null)),
+      path: join(dir, slidePng({ number: n, anchor: anchors[n - 1] ?? "slide" }, count, region !== null)),
       shows: shows[n - 1] ?? showsOf("", how),
     }));
   };

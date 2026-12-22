@@ -113,7 +113,7 @@ describe("a deck folder laid out from a kept anchor map keeps its anchors once t
     dropKeptMap(versionAt(file));
     await runAo(["look", file], drawing([["1"], ["2"], ["3"]]));
     const named = readdirSync(join(`${file}.ao`, "slides"))
-      .map((n) => `${/^\d+-([a-z0-9]+)\.md$/u.exec(n)?.[1] ?? n}.png`)
+      .map((n) => n.replace(/md$/u, "png"))
       .sort();
     const drawn = readdirSync(`${file}.pages`).filter((n) => n.endsWith(".png"));
     expect({ drawn: drawn.sort(), ...(await savedWithoutKeptMap(file)) }).toEqual({

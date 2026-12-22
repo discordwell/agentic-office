@@ -3,7 +3,7 @@
 // a PDF of blank pages, at once or, told to be slow, later than any limit here.
 import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { edit, slidePath } from "./testing/deck-folder.ts";
@@ -49,7 +49,7 @@ const conversions = (): number => readFileSync(join(dir, "count"), "utf8").split
 const pictures = (file: string): string[] =>
   existsSync(`${file}.pages`) ? readdirSync(`${file}.pages`).sort().map((name) => join(`${file}.pages`, name)) : [];
 const pictureOf = (file: string, n: number): string =>
-  join(`${file}.pages`, `${/\d+-([a-z0-9]+)\.md$/u.exec(slidePath(file, n))?.[1]}.png`);
+  join(`${file}.pages`, basename(slidePath(file, n)).replace(/md$/u, "png"));
 const TITLE = /^\{[a-z0-9]+\} title · .*: /u;
 /** The paths of pictures the answer names. */
 const named = (text: string): string[] => [...text.matchAll(/^(\/\S.*?\.png) · /gmu)].map((m) => m[1] ?? "").sort();

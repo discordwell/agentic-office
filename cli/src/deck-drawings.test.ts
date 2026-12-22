@@ -1,6 +1,6 @@
-// A deck's drawings are read in the message of the command that makes them, so each one's path follows from the slide
-// it draws, known before the call, and a call replaces only the drawings of the slides it draws. A stand-in soffice
-// converts any file at once to a PDF of blank pages, so no LibreOffice is needed.
+// A deck's drawings are read in the message of the command that makes them, so each one is named as its slide's file is,
+// its number first, and a call replaces only the drawings of the slides it draws. A stand-in soffice converts any file
+// at once to a PDF of blank pages, so no LibreOffice is needed.
 import {
   chmodSync,
   existsSync,
@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { diskHost } from "@agentic-office/host/host";
@@ -41,23 +41,22 @@ function aoDrawing(pages: number, ...args: string[]): Promise<{ exit: number; te
   return runAo(args, { PATH: process.env["PATH"] ?? "", SOFFICE: soffice });
 }
 
-/** The anchor slide n's file is named by, as the folder holds it now. */
-const anchorOf = (file: string, n: number): string =>
-  /\d+-([a-z0-9]+)\.md$/u.exec(slidePath(file, n))?.[1] ?? `none for slide ${n}`;
+/** Slide n's drawing, named as its file is now. */
+const drawingOf = (file: string, n: number): string => basename(slidePath(file, n)).replace(/md$/u, "png");
 const drawings = (file: string): string[] =>
   existsSync(`${file}.pages`) ? readdirSync(`${file}.pages`).sort() : [];
 const TITLE = /^\{[a-z0-9]+\} title · .*: /u;
 const revised = (l: string): string => `${l} (revised)`;
 
-describe("a deck's drawings, named before the call", () => {
-  it("draws each slide a save changed at the path its file names, though the save deletes a slide before it", async () => {
+describe("a deck's drawings, named as its slides' files", () => {
+  it("draws the slides a save changed, and gives the others' drawings the numbers they have now that one before them is deleted", async () => {
     const file = written("Deck.pptx", generatedDeck("briefing.12"));
     await aoDrawing(12, "open", file);
-    const named = [3, 4].map((n) => `${anchorOf(file, n)}.png`).sort();
+    await aoDrawing(12, "look", file, "--pages", "1-6");
     rmSync(slidePath(file, 2));
     for (const n of [3, 4]) edit(file, n, TITLE, revised);
     const saved = await aoDrawing(11, "save", file);
-    expect({ exit: saved.exit, drawn: drawings(file) }).toEqual({ exit: 0, drawn: named });
+    expect({ exit: saved.exit, drawn: drawings(file) }).toEqual({ exit: 0, drawn: [1, 2, 3, 4, 5].map((n) => drawingOf(file, n)) });
   }, 60_000);
 
   it("names in its guide the drawing of a slide by that slide's file", async () => {
@@ -65,7 +64,7 @@ describe("a deck's drawings, named before the call", () => {
     await aoDrawing(6, "open", file);
     const guide = readFileSync(join(`${file}.ao`, "README.md"), "utf8");
     const one = slidePath(file, 1).slice(`${file}.ao/`.length);
-    expect(guide).toContain(`\`${one}\` as \`Deck.pptx.pages/${anchorOf(file, 1)}.png\``);
+    expect(guide).toContain(`\`${one}\` as \`Deck.pptx.pages/${drawingOf(file, 1)}\``);
   }, 60_000);
 });
 
@@ -78,7 +77,7 @@ describe("a call replaces only the drawings of the slides it draws", () => {
     const looked = await aoDrawing(12, "look", file, "--pages", "2");
     expect({ exit: looked.exit, drawn: drawings(file) }).toEqual({
       exit: 0,
-      drawn: [2, 3, 4, 5].map((n) => `${anchorOf(file, n)}.png`).sort(),
+      drawn: [2, 3, 4, 5].map((n) => drawingOf(file, n)).sort(),
     });
   }, 60_000);
 
@@ -89,7 +88,7 @@ describe("a call replaces only the drawings of the slides it draws", () => {
     // A height the table's text does not fit is not written.
     edit(file, 4, /^\{[a-z0-9]+\} content · table /u, (l) => l.replace(/ h [\d.]+/u, " h 0.10"));
     const saved = await aoDrawing(6, "save", file);
-    const four = `${anchorOf(file, 4)}.png`;
+    const four = drawingOf(file, 4);
     expect({
       refused: saved.exit,
       drawn: drawings(file).length,
@@ -101,7 +100,6 @@ describe("a call replaces only the drawings of the slides it draws", () => {
     const file = written("Deck.pptx", generatedDeck("briefing.12"));
     await aoDrawing(12, "open", file);
     edit(file, 9, TITLE, revised);
-    const nine = `${anchorOf(file, 9)}.png`;
     const two = readFileSync(slidePath(file, 2), "utf8");
     const box = "text box · x 1.00 y 6.00 w 4.00 h 0.50: Only on the copy";
     const copy = /^notes \{/mu.test(two)
@@ -111,7 +109,8 @@ describe("a call replaces only the drawings of the slides it draws", () => {
     const saved = await aoDrawing(13, "save", file);
     expect({
       passes: saved.text.includes("Then the copied slides' added and deleted lines:"),
-      nine: drawings(file).includes(nine),
+      // The copy stands before it.
+      nine: drawings(file).includes(drawingOf(file, 10)),
     }).toEqual({ passes: true, nine: true });
   }, 60_000);
 });

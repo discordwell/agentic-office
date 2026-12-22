@@ -3,7 +3,7 @@
 // drawings need no LibreOffice.
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { McpAnswer } from "@agentic-office/tools/mcp";
 import { aoServer, type AoServer } from "./mcp.ts";
@@ -50,9 +50,9 @@ const askedToRead = (a: McpAnswer): string[] =>
     .flatMap((l) => l.split(" ").filter((w) => w.endsWith(".png")));
 const readLines = (a: McpAnswer): number =>
   a.text.split("\n").filter((l) => /\bread\b/iu.test(l)).length;
-/** Slide n's drawing: named by the anchor its file in the folder holds. */
+/** Slide n's drawing: named as its file in the folder. */
 const slide = (file: string, n: number): string =>
-  join(`${file}.pages`, `${/\d+-([a-z0-9]+)\.md$/u.exec(slidePath(file, n))?.[1] ?? ""}.png`);
+  join(`${file}.pages`, basename(slidePath(file, n)).replace(/md$/u, "png"));
 
 describe("ao mcp's answers with drawings", () => {
   it("a deck's save carries the slides it drew, in order, and asks no read of them", async () => {
