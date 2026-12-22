@@ -168,7 +168,7 @@ function inPart(part: Part, was: Part, pairs: LinePairs, shifted: boolean): Chan
     if (o === undefined) return [{ k: "line", part, was: null, now: n, after: part.lines[k - 1] ?? null }];
     if (o.text === n.text && n.row === null) return looksApart(part, n, null, "", o.looks, n.looks);
     // Rows of as many cells are told cell by cell.
-    if (o.cells !== null && n.cells !== null && (n.row !== null || o.cells.size === n.cells.size)) return inRow(part, o, n, pairs, shifted, left ?? new Set(), news ?? new Set());
+    if (o.cells !== null && n.cells !== null && (n.row !== null || o.cells.size === n.cells.size || isForm(o) || isForm(n))) return inRow(part, o, n, pairs, shifted, left ?? new Set(), news ?? new Set());
     return [{ k: "line", part, was: o, now: n, after: null }];
   });
   const order = [true, false].flatMap((isRow) => {
@@ -204,7 +204,7 @@ function labelOf(row: Line, col: number): string {
   for (const [k, c] of row.cells ?? []) if (k !== col && c.formula === null && /\p{L}/u.test(c.shown)) return c.shown;
   return "";
 }
-const isForm = (row: Line): boolean => row.row === null && row.heads.size === 0 && row.cells?.size === 2;
+const isForm = (row: Line): boolean => row.row === null && row.heads.size === 0 && row.cells !== null && row.cells.size <= 2;
 /** "Amount of "Terrace"", 'C7 ("Terrace", Amount)'. */
 function cellName(row: Line, col: number, at: string): string {
   const [label, head] = [labelOf(row, col), row.heads.get(col) ?? ""];
