@@ -41,10 +41,16 @@ describe("a shape typed under a card copied to its slide in the same save", () =
     expect(text(s.file, 3)).toMatch(/\{[a-z0-9]+\} \*{0,2}Label\*{0,2}\n {2}\{[a-z0-9]+\} Jars labelled/u);
   });
 
-  it("is named once, with what to write, where the card cannot be its model", async () => {
-    const s = await typedUnder(`rounded rectangle · ${BOX}:`, "  a", "  b", "  c", "  d");
+  it("is written with more lines than the card holds, each in the look of the card's last", async () => {
+    const s = await typedUnder(`rounded rectangle · ${BOX}:`, "  Label", "  Date", "  Shelve", "  Count");
+    expect(s.exit, s.text).toBe(0);
+    expect(text(s.file, 3).match(/^ {2}\{[a-z0-9]+\} \*{0,2}(?:Label|Date|Shelve|Count)\*{0,2}$/gmu)).toHaveLength(4);
+  });
+
+  it("is named once, with what to write, where its line asks what no save gives a shape", async () => {
+    const s = await typedUnder(`rounded rectangle · ${BOX} · letter spacing 2 pt: Jars labelled`);
     expect(s.exit).toBe(1);
     expect(s.text.split("\n").filter((l) => l.includes("not written: "))).toHaveLength(1);
-    expect(s.text).toContain("2 paragraphs under it, one a line");
+    expect(s.text).toContain('"letter spacing 2 pt" is no fact of its line; drop it');
   });
 });
