@@ -1,5 +1,6 @@
-// A piece's line taken to another slide's file than its own, whose own line is gone. A save copies a piece to another
-// slide whole while its own lines stand (whole-copy.ts), and moves none: the line is not written, it is named with its
+// A piece's line taken to another slide's file than its own, whose own line is gone, where a save does not move it: a
+// chart or another kind that no copy carries, and any piece taken into a group or to a slide the save adds. (To a slide
+// that stands it is copied whole and goes from its own: repeats.ts.) The line is not written, it is named with its
 // piece's slide and with what makes the copy, or, for a piece no copy carries, what to write for a new one in its place,
 // and it holds the anchors on it, so the deletion of its own slide, whose file may be gone, waits for it (diff-deck.ts)
 // and the slide stays with the piece.
@@ -86,7 +87,7 @@ export function elsewhere(
       const gone = home.gone ? `, and slide ${n} stays while they stand here` : "";
       problems.push({
         at: { file, line: p.line, lines: blockLines([p]) },
-        why: `{${p.anchor ?? ""}} is ${kindOf(p)} of slide ${n} {${home.slide.anchor}}: a save moves no piece from one slide to another, so these lines are not written here${gone}.${copyOf(n, home.whole, inGroup)} ${anew(p, home.whole)}`,
+        why: `{${p.anchor ?? ""}} is ${kindOf(p)} of slide ${n} {${home.slide.anchor}}: a save does not move it here, so these lines are not written${gone}.${copyOf(n, home.whole, inGroup)} ${anew(p, home.whole)}`,
         holds: anchorsUnder([p]),
       });
       return [];

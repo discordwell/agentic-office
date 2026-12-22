@@ -10,6 +10,8 @@ import { allPieces, type InchBox, type PieceNode, type SlideDoc } from "@agentic
 import { isDeletion, type Change, type Problem } from "./change.ts";
 import { COMES } from "./comes.ts";
 import { cardsOf } from "./group-cards.ts";
+import type { CopiedPieces } from "./repeats.ts";
+import { unitsOf } from "./waits.ts";
 
 const meets = (a: InchBox, b: InchBox): boolean =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -163,16 +165,20 @@ const wholeOf = (file: string): string => `${file}\n*`;
 
 /**
  * The deck's changes with each deletion of a piece or a paragraph whose words a new line on another slide holds
- * waiting for that line, as waitingForNew does on one slide; on a new slide, for the slide's add.
+ * waiting for that line, as waitingForNew does on one slide; on a new slide, for the slide's add. So does that of a
+ * piece whose own lines stand on another slide alone (`from`, by their first line's key), or of its whole slide.
  */
 export function waitingElsewhere(
   slides: readonly Staying[],
   added: readonly { readonly file: string; readonly now: SlideDoc }[],
   changes: readonly Change[],
   problems: Problem[],
+  from: CopiedPieces,
 ): Change[] {
   const deleted = deletedIn(changes);
   const by: By = new Map();
+  const stand = new Set(slides.flatMap((s) => unitsOf(s.now)));
+  for (const [at, anchor] of from) if (!stand.has(anchor)) by.set(at.replace(/:(?=\d+$)/u, "\n"), [anchor]);
   for (const a of slides) {
     const gone = (x: string | null): x is string => x !== null && deleted.has(x);
     const olds = [

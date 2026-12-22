@@ -2,7 +2,7 @@
 // other is a new line of its words, read without the anchor before anything compares the files. The unit's own line is
 // one under its own piece, as the folder shows it where any is so, else the first. A piece's line copied on its slide is
 // read as new with every line under it, as is one copied to another slide that a save copies whole (whole-copy.ts), its
-// own line where it was; a row's or a column's cells keep, beside the text, whose look they copy. Any other line of
+// own line where it was, or cut there: its piece goes from its own slide once the copy is made (replaces.ts); a row's or a column's cells keep, beside the text, whose look they copy. Any other line of
 // another slide's piece, and a new or a copied slide's file, are left to their own readings.
 import { allPieces, parseSlide, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import type { Noted } from "./change.ts";
@@ -97,7 +97,7 @@ function copiesOf(
 ): Stand[] {
   const at = new Map<string, Stand[]>();
   for (const s of stands) at.set(s.anchor, [...(at.get(s.anchor) ?? []), s]);
-  if (at.size === stands.length) return [];
+  if (taken.length === 0 && at.size === stands.length) return [];
   const out: Stand[] = [...taken];
   const rank = (s: Stand, h: Home): number => (h.under === s.under ? 2 : 0) + (h.shown === textAt(s) ? 1 : 0);
   // A piece comes before what stands under it, so its copies' lines are known when theirs are read.
@@ -178,7 +178,7 @@ function homesIn(base: DeckBase): { readonly home: Map<string, Home>; readonly w
 
 /**
  * The agent's files with each anchor on one line, its unit's; `refused`, the files no line of which is written; `cut`,
- * pieces whose lines on another slide are no copy though their own stand again, as the save has put them back.
+ * pieces whose lines on another slide are no copy where their own stand again, as the save has put them back.
  */
 export function onceEach(
   base: DeckBase,
@@ -198,10 +198,13 @@ export function onceEach(
   const atHome = new Set(
     slides.flatMap(({ slide, here }) => here.filter((s) => isPiece(s) && home.get(s.anchor)?.slide === slide).map((s) => s.anchor)),
   );
+  // A piece's own slide is read, or its file is deleted: where that file is refused whole, nothing on it goes.
+  const read = new Set(slides.map((x) => x.slide));
+  const goes = (s: Stand): boolean => !atHome.has(s.anchor) && (refused.size === 0 || read.has(home.get(s.anchor)?.slide ?? ""));
   const taken: Stand[] = [];
   const all = slides.flatMap(({ slide, here }) => {
     const others = here.filter((s) => isPiece(s) && home.get(s.anchor)?.slide !== slide);
-    const copied = others.filter((s) => s.under === slide && whole.has(s.anchor) && atHome.has(s.anchor) && !cut.has(s.anchor));
+    const copied = others.filter((s) => s.under === slide && whole.has(s.anchor) && (goes(s) || !cut.has(s.anchor)));
     taken.push(...copied);
     // Any other piece of another slide is named, with the lines under it, where it stands (elsewhere.ts).
     const away = others.filter((s) => !copied.includes(s) && !within(copied, s));

@@ -282,7 +282,7 @@ export function folderDiff(
     sides.push({ file: x.file, base: was, now: x.doc });
   }
   // A deleted slide waits for the lines that hold its anchors on other files, and for a new slide written in its file.
-  const standing = new Set(read.flatMap((x) => unitsOf(x.doc)));
+  const standing = new Set([...read.flatMap((x) => unitsOf(x.doc)), ...pieces.values()]);
   for (const s of base.slides.filter((x) => deleted.has(x.anchor))) {
     const was = baseDocs.get(s.file)?.doc;
     const away = [
@@ -364,7 +364,7 @@ export function folderDiff(
   });
   // A deletion whose words a new line on another slide holds waits for that line (replaces.ts).
   const fresh = read.flatMap((x) => (x.slide === null && x.copyOf === null ? [{ file: x.file, now: x.doc }] : []));
-  changes.splice(0, changes.length, ...waitingElsewhere(sides, fresh, changes, problems));
+  changes.splice(0, changes.length, ...waitingElsewhere(sides, fresh, changes, problems, pieces));
   const moved = new Set(moves.flatMap((m) => m.anchors));
   const placed = now.flatMap((x): Placed[] => {
     const s = x.slide;
