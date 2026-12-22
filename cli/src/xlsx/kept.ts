@@ -18,6 +18,7 @@ import {
   newLinesOf,
   noteKey,
   nowNamed,
+  origin,
   parseSheet,
   rowKey,
   stillLine,
@@ -33,7 +34,7 @@ import { nowText } from "./folder.ts";
 import { keptCharts } from "./kept-charts.ts";
 import { keptLooks } from "./kept-looks.ts";
 import { newKept, type NewKept, type Wrote } from "./kept-new.ts";
-import { shownAnew, wholeAnew } from "./kept-shown.ts";
+import { shownAnew, wholeAnew, type Turned } from "./kept-shown.ts";
 import { sheetPath, type WorkbookLayout } from "./layout.ts";
 import type { Sent } from "./send.ts";
 
@@ -168,7 +169,7 @@ function sheetKept(x: {
   const news = newKept(wrote);
   const { agent, heads, kept } = agentLines(wrote, news.notes, was);
   for (const [key, text] of news.cells) if (!agent.has(key)) agent.set(key, text);
-  return { text: placedLines(x.fresh, { agent, heads, news }, was, laid), kept: new Set([...kept, ...news.kept]) };
+  return { text: placedLines(x.fresh, { agent, heads, news }, { was, laid, made }), kept: new Set([...kept, ...news.kept]) };
 }
 
 /**
@@ -289,7 +290,7 @@ function rowOf(p: Parsed, text: string): number | null {
  * layout no longer holds, as a cell that a block took in, goes after the last line of its row or above, so the next
  * save takes it again; a row line there under its heading, unless a block of its columns ends right above it.
  */
-function placedLines(fresh: string, { agent, heads, news }: Mine, was: SheetLayout, now: SheetLayout): string {
+function placedLines(fresh: string, { agent, heads, news }: Mine, turned: Turned): string {
   const freshLines = fresh.replace(/\n$/u, "").split("\n");
   const parsed = parseSheet(fresh);
   const keys = new Set(parsed.map((x) => keyOf(x) ?? ""));
@@ -299,7 +300,7 @@ function placedLines(fresh: string, { agent, heads, news }: Mine, was: SheetLayo
       const p = parseSheet(text)[0];
       const row = p === undefined ? null : rowOf(p, text);
       const h = heads.get(key);
-      const read = now.blocks.some((b) => b.left === h?.left && row !== null && b.top <= row && row <= b.bottom + 1);
+      const read = turned.laid.blocks.some((b) => b.left === h?.left && row !== null && b.top <= row && row <= b.bottom + 1);
       return { text, row, head: h === undefined || read ? null : headingLine(h) };
     })
     .toSorted((a, b) => (a.row ?? Infinity) - (b.row ?? Infinity));
@@ -322,7 +323,7 @@ function placedLines(fresh: string, { agent, heads, news }: Mine, was: SheetLayo
       orphans.shift();
     }
     const mine = agent.get(keyOf(x) ?? "");
-    out.push(mine === undefined ? line : x.kind === "row" ? recut(mine, x.row, was, now) : mine);
+    out.push(mine === undefined ? line : x.kind === "row" ? recut(mine, x.row, turned) : mine);
     // A kept cell or range line stands over values of the formula the file still holds there: it says so.
     const still = mine === undefined || mine === line || x.kind === "row" ? null : stillLine(line);
     if (still !== null) out.push(still);
@@ -340,26 +341,27 @@ function span(l: SheetLayout, row: number): { left: number; right: number } | nu
 }
 
 /**
- * The agent's row line cut to the row's block as the save left it: the cells of the columns its old block held are
- * the agent's, every other cell is the fresh layout's. Unchanged when the block kept its columns, or when the agent's
- * line holds a cell left of the new block, which a row line there cannot say.
+ * The agent's row line, at the row the save left it, cut to the row's block as the save left it: the cells of the
+ * columns its old block held are the agent's, each in the column the save's inserts and deletes left it, and every other
+ * cell is the fresh layout's. Unchanged when the block kept its columns, or when the agent's line holds a cell left of
+ * the new block, which a row line there cannot say.
  */
-function recut(mine: string, row: number, was: SheetLayout, now: SheetLayout): string {
-  const [old, fresh] = [span(was, row), span(now, row)];
+function recut(mine: string, row: number, { was, laid, made }: Turned): string {
+  const [old, fresh] = [span(was, origin(row, "rows", made) ?? row), span(laid, row)];
   const p = parseSheet(mine)[0];
-  const entry = now.entries.get(rowKey(row));
+  const entry = laid.entries.get(rowKey(row));
   if (old === null || fresh === null || p?.kind !== "row" || entry?.kind !== "row") return mine;
-  if (old.left === fresh.left && old.right === fresh.right) return mine;
-  const last = Math.max(old.right, old.left + p.cells.length - 1);
-  const lost = p.cells.slice(0, Math.max(0, fresh.left - old.left)).some((t) => t !== "");
-  if (lost) return mine;
+  const wide = made.some((e) => (e.kind === "insert" || e.kind === "delete") && e.axis === "cols");
+  if (!wide && old.left === fresh.left && old.right === fresh.right) return mine;
+  const own = new Map<number, string>();
+  for (let col = old.left; col <= Math.max(old.right, old.left + p.cells.length - 1); col++) {
+    const to = mapped(col, "cols", made);
+    if (to !== null) own.set(to, p.cells[col - old.left] ?? "");
+  }
+  if ([...own].some(([col, t]) => col < fresh.left && t !== "")) return mine;
   const cells: string[] = [];
-  for (let col = fresh.left; col <= Math.max(fresh.right, last); col++)
-    cells.push(
-      col >= old.left && col <= last
-        ? (p.cells[col - old.left] ?? "")
-        : (entry.cells[col - entry.left] ?? ""),
-    );
+  for (let col = fresh.left; col <= Math.max(fresh.right, ...own.keys()); col++)
+    cells.push(own.get(col) ?? entry.cells[col - entry.left] ?? "");
   while (cells.at(-1) === "") cells.pop();
   return `${row} |${cells.map((t) => ` ${t}`).join(" |")}`;
 }

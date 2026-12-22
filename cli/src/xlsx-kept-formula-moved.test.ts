@@ -104,6 +104,20 @@ describe("a line a save keeps after its inserts and deletes", () => {
     expect(saved(file, ["A2", "B2", "C2"])).toEqual(["Taper", "22", "=B2+5 → 27"]);
   });
 
+  it.each([
+    ["a column inserted", (t: string) => `${t.trimEnd()}\ninsert 1 column after A · header "Lot"\n`, ["A3", "C3", "D3"], "3 | Taper |  | 20 | =F(1)"],
+    ["a column inserted and a row above", (t: string) => `${t.trimEnd()}\ninsert 1 column after A · header "Lot"\ninsert 1 row after 2\n`, ["A4", "C4", "D4"], "4 | Taper |  | 20 | =F(1)"],
+    ["a column deleted", (t: string) => `${t.trimEnd()}\ndelete column A\n`, ["A3", "B3"], "3 | 20 | =F(1)"],
+  ])("keeps each cell of a row line in its own column: %s", async (_, shape, cells, kept) => {
+    const file = await book(true);
+    edit(file, (t) => shape(t.replace("3 | Taper | 20 | =B3+5 → 25", "3 | Taper | 20 | =F(1)")));
+    expect((await runAo(["save", file], NO_RENDERER)).exit).toBe(1);
+    expect(readFileSync(sheetPath(file), "utf8").split("\n")).toContain(kept);
+    edit(file, (t) => t.replace("=F(1)", "26"));
+    expect((await runAo(["save", file], NO_RENDERER)).exit).toBe(0);
+    expect(saved(file, cells)).toEqual(["Taper", "20", "26"].slice(-cells.length));
+  });
+
   it("moves a kept row line's formula down with a row inserted above it", async () => {
     const file = await book(true);
     edit(file, (t) =>
