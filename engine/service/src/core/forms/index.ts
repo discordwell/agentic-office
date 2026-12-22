@@ -12,6 +12,7 @@ import { elementRange } from "../xml/access.ts";
 import { escapeAttribute } from "../xml/escape.ts";
 import type { XmlSplice } from "../xml/patch.ts";
 import { loneColours, type LoneColour } from "../pieces/lone-colours.ts";
+import { namedApart } from "./apart.ts";
 import { facesOf, paletteOf, type Colours, type Palette } from "./colours.ts";
 import { formsOf, type Form } from "./forms.ts";
 import { plainPart, writeLayout } from "./layout.ts";
@@ -187,6 +188,7 @@ export function makeForms(plan: PartPlan, deck: DeckModel): FormsMade {
   const usual = usualList(plan, deck, reads);
   const taken = new Set<string>();
   let top = topId(plan, deck);
+  const gone = new Set<PartName>();
   for (const m of deck.masters) {
     const mine = forms.filter((f) => f.read.slide.master === m.part);
     const drawn = mine.filter((f) => f.own === null);
@@ -209,13 +211,15 @@ export function makeForms(plan: PartPlan, deck: DeckModel): FormsMade {
     }
     if (layouts.length === 0) continue;
     const kept = new Set(mine.flatMap((f) => f.own?.part ?? []));
-    list(plan, m, layouts, (part) => !byHand || kept.has(part), () => (top += 1));
+    if (byHand) for (const l of m.layouts) if (!kept.has(l.part)) gone.add(l.part);
+    list(plan, m, layouts, (part) => !gone.has(part), () => (top += 1));
     themed(plan, m, colours, faces);
     if (dark) darkened(plan, m);
     if (!byHand || m.hf !== null) continue;
     feet(plan, m, mine);
     footed.add(m.part);
   }
+  namedApart(plan, deck.masters.flatMap((m) => m.layouts.filter((l) => !gone.has(l.part))), made);
   const cut = made.size === 0 && !reads.some((r) => r.units !== null) ? null : likeSource(plan.doc, deck, reads, (r) => forms.find((f) => f.slides.includes(r.index))?.name ?? "", (r) => said.get(r.slide.master) ?? ((xml) => xml));
   const alone = lone.flatMap((c) => forms.filter((f) => f.read.index === c.slide && made.has(f.name)).map((f) => ({ ...c, form: f.name })));
   return { forms, made, footed, foot: footOf(reads), small: smallOf(reads), lone: alone, source: cut };
