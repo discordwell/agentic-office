@@ -5,33 +5,37 @@ import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
 import type { AddShapes } from "@agentic-office/types";
 import { AnchorIdSchema, opt } from "../schemas.ts";
+import { MarkSpanSchema } from "../ops.ts";
 import { EmuSchema } from "./model-values.ts";
 
 const color = z.string().min(1);
 const BoxShape = z.strictObject({ x: EmuSchema, y: EmuSchema, w: EmuSchema, h: EmuSchema });
 
+const words = { text: z.string(), marks: opt(z.array(MarkSpanSchema)) };
+const WordsSchema = z.strictObject(words);
+
 const PieceSlotsSchema = z.strictObject({
   order: z.array(z.enum(["label", "heading", "stat", "text"])),
-  label: z.nullable(z.string()),
-  heading: z.nullable(z.string()),
-  stat: z.nullable(z.string()),
+  label: z.nullable(WordsSchema),
+  heading: z.nullable(WordsSchema),
+  stat: z.nullable(WordsSchema),
   icon: z.nullable(z.string()),
   number: z.nullable(z.string()),
-  badge: z.nullable(z.string()),
-  chip: z.nullable(z.string()),
+  badge: z.nullable(WordsSchema),
+  chip: z.nullable(WordsSchema),
   tone: z.nullable(z.enum(["tint", "plain", "dark", "accent", "none"])),
   bar: z.nullable(
     z.strictObject({
       values: z.array(z.number().min(0)).min(1),
       of: z.nullable(z.number().positive()),
-      labels: z.array(z.string()),
+      labels: z.array(WordsSchema),
     }),
   ),
 });
 
 const PartSchema = z.strictObject({
   share: z.nullable(z.number().positive()),
-  title: z.nullable(z.string()),
+  title: z.nullable(WordsSchema),
   arrange: z.nullable(z.enum(["row", "column", "grid", "timeline"])),
   columns: z.nullable(z.number().int().min(1)),
   join: z.nullable(z.union([z.literal("arrow"), z.array(z.string())])),
@@ -57,7 +61,7 @@ const PartSchema = z.strictObject({
 
 const ShapeRowSchema = z.strictObject({
   share: z.nullable(z.number().positive()),
-  title: z.nullable(z.string()),
+  title: z.nullable(WordsSchema),
   parts: z.array(PartSchema).min(1),
 });
 
@@ -65,7 +69,7 @@ const ShapeSchema = z.strictObject({
   geometry: z.enum(["rect", "roundRect", "ellipse", "chevron", "line", "arrow"]),
   paragraphs: z.array(
     z.strictObject({
-      text: z.string(),
+      ...words,
       sizePt: z.nullable(z.number().positive()),
       bold: z.nullable(z.boolean()),
       color: z.nullable(color),

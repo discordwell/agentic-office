@@ -2,7 +2,7 @@
 // icon or a number in it), a chip above its words, a badge on the card's top edge, and bars at its foot. A filled shape
 // here holds no text, and every text box is unfilled, so the overlap check reads them as one piece's parts. A chip with
 // nothing else to draw is the same pill and words with no card.
-import type { Box, PieceSlots } from "@agentic-office/types";
+import type { Box, PieceSlots, ShapeWords } from "@agentic-office/types";
 import { iconGeometry, iconStroke } from "../../../icons/index.ts";
 import type { Item } from "../told.ts";
 import { spXml, type Para, type Px, type SpSpec } from "../xml.ts";
@@ -99,7 +99,7 @@ export function chip(
   const size = chipBox(look.k, k.chipWidth);
   const at = box(at0.x, at0.y, Math.min(size.w, at0.most), size.h);
   const para: Para = {
-    text: slots.chip,
+    ...slots.chip,
     sizePt: pt(BASE.chip, look.k),
     bold: true,
     color: look.tone.ink,
@@ -111,7 +111,7 @@ export function chip(
       { ...filled(k.id(), "Rounded Rectangle", at, look.tone.marker, "roundRect"), adj: 50_000 },
       "chip",
     ),
-    item(k, words(k.id(), at, para), "text box", [slots.chip]),
+    item(k, words(k.id(), at, para), "text box", [slots.chip.text]),
   ];
 }
 
@@ -131,7 +131,7 @@ export function badgeAt(
   const w = Math.min(at0.most, ((k.badgeWidth * size) / 100) * 1.12 + 0.36 * IN);
   const at = box(at0.cx - w / 2, at0.y, w, h);
   const para: Para = {
-    text: slots.badge,
+    ...slots.badge,
     sizePt: size,
     bold: true,
     color: k.badgeInk,
@@ -140,7 +140,7 @@ export function badgeAt(
   };
   return [
     item(k, filled(k.id(), "Rounded Rectangle", at, { ref: "accent2" }, "roundRect"), "badge"),
-    item(k, words(k.id(), at, para), "text box", [slots.badge]),
+    item(k, words(k.id(), at, para), "text box", [slots.badge.text]),
   ];
 }
 
@@ -160,12 +160,12 @@ function bars(k: DecorKit, slots: PieceSlots, look: Look, card: Box, f: Frame): 
   const w = card.w - f.left - f.right;
   let y = card.y + card.h - f.vpad - f.bars;
   const size = pt(BASE.label, look.k);
-  const label = (text: string, at: Box, align: Para["align"]): Item =>
+  const label = (said: ShapeWords, at: Box, align: Para["align"]): Item =>
     item(
       k,
-      words(k.id(), at, { text, sizePt: size, bold: false, color: look.tone.muted, align }, "t"),
+      words(k.id(), at, { ...said, sizePt: size, bold: false, color: look.tone.muted, align }, "t"),
       "text box",
-      [text],
+      [said.text],
     );
   const row = barRow(look.k);
   const barH = Math.round(row * 0.42);

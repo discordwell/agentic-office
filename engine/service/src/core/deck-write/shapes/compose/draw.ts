@@ -65,8 +65,8 @@ function kitOf(pen: Pen, icon: string | null, slots: PieceSlots | null): DecorKi
     icon,
     badgeInk: textOn(w, slide, { ref: "accent2" }),
     badgeWidth:
-      badge === null ? 0 : lineWidth(pen.face, badge, { bold: true, pt: 100, caps: true }),
-    chipWidth: chipped === null ? 0 : lineWidth(pen.face, chipped, { bold: true, pt: 100 }),
+      badge === null ? 0 : lineWidth(pen.face, badge.text, { bold: true, pt: 100, caps: true }),
+    chipWidth: chipped === null ? 0 : lineWidth(pen.face, chipped.text, { bold: true, pt: 100 }),
   };
 }
 
@@ -108,7 +108,7 @@ function joins(
     }
     const text = j[i] ?? "";
     const sp: SpSpec = {
-      ...titleSpec(text, b.w, pen.k, b, id),
+      ...titleSpec({ text }, b.w, pen.k, b, id),
       paras: [
         {
           text,
@@ -145,7 +145,7 @@ function cards(pen: Pen, s: Sized, pieces: readonly Piece[], y: number, h: numbe
   if (s.part.title !== null) {
     const at = box(s.x, y, s.w, s.title - gap / 2);
     const sp = titleSpec(s.part.title, s.w, pen.k, at, pen.id(), pen.strong);
-    pen.front.push(itemOf(pen, sp, "text box", [s.part.title]));
+    pen.front.push(itemOf(pen, sp, "text box", [s.part.title.text]));
   }
   const top = y + s.title + s.overhang;
   const room = h - s.title - s.overhang;
@@ -212,7 +212,7 @@ function card(pen: Pen, s: Sized, i: number, q: Piece, cell: Box): void {
       cell.h - frame.top - frame.bottom,
     );
     const head = sideSpec(q.slots, look, { id: pen.id(), box: at });
-    pen.front.push(itemOf(pen, head, "text box", [q.slots.heading ?? ""]));
+    pen.front.push(itemOf(pen, head, "text box", [q.slots.heading?.text ?? ""]));
   }
   const kit = kitOf(pen, q.icon?.name ?? null, q.slots);
   pen.front.push(...decorOf(kit, q.slots, look, cell, s.frames[i] as Frame, inner));
@@ -254,7 +254,7 @@ export function drawn(c: ComposeCtx, t: Trial, pieces: readonly Piece[]): Drawn 
         pen.id(),
         pen.strong,
       );
-      pen.front.push(itemOf(pen, sp, "text box", [row.title]));
+      pen.front.push(itemOf(pen, sp, "text box", [row.title.text]));
     }
     for (const s of row.parts) drawPart(pen, s, row, pieces, y, h);
     y += h + gap;

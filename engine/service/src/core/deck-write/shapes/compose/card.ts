@@ -3,10 +3,10 @@
 // else to draw is its pill alone, with no card. Everything else a piece draws is decor.ts's, in front of the card in
 // its group, so no overlap flag fires on a piece's own parts (core/fit/overlap.ts never flags an unfilled member in
 // front of its group's shape, nor shapes whose meeting holds no text).
-import type { Box, NewShape, PieceSlots } from "@agentic-office/types";
+import type { Box, NewShape, PieceSlots, ShapeWords } from "@agentic-office/types";
 import { adjOf, CORNER } from "../line-up.ts";
 import type { Paint } from "../paint.ts";
-import type { Para, SpSpec } from "../xml.ts";
+import { wordsAlone, type Para, type SpSpec } from "../xml.ts";
 import { BASE, IN, MARKER, PAD, pt, type Tone } from "./looks.ts";
 
 const ALIGN = { left: "l", center: "ctr", right: "r" } as const;
@@ -134,6 +134,11 @@ export function wordsOf(s: NewShape, slots: PieceSlots, side: boolean): Word[] {
   return out;
 }
 
+const NO_WORDS: ShapeWords = { text: "" };
+/** What a card's paragraph says, with its marks. */
+export const saidIn = (s: NewShape, slots: PieceSlots, w: Word): ShapeWords =>
+  wordsAlone((w.part === "text" ? s.paragraphs[w.i] : slots[w.part]) ?? NO_WORDS);
+
 /** The card's paragraphs, in wordsOf's order, each at the op's scale unless it names a size. */
 export function parasOf(s: NewShape, slots: PieceSlots, look: Look): Para[] {
   const { k, tone } = look;
@@ -142,22 +147,22 @@ export function parasOf(s: NewShape, slots: PieceSlots, look: Look): Para[] {
     if (w.part === "text") {
       const q = s.paragraphs[w.i];
       return {
-        text: q?.text ?? "",
+        ...saidIn(s, slots, w),
         sizePt: q?.sizePt ?? s.sizePt ?? look.textPt,
         bold: q?.bold ?? s.bold ?? false,
         color: look.colors[w.i] ?? tone.text,
       };
     }
     if (w.part === "label")
-      return { text: slots.label ?? "", sizePt: pt(BASE.label, k), bold: true, color: tone.muted };
+      return { ...saidIn(s, slots, w), sizePt: pt(BASE.label, k), bold: true, color: tone.muted };
     if (w.part === "heading")
       return {
-        text: slots.heading ?? "",
+        ...saidIn(s, slots, w),
         sizePt: pt(BASE.heading, k),
         bold: true,
         color: tone.strong,
       };
-    return { text: slots.stat ?? "", sizePt: look.statPt, bold: true, color: tone.stat };
+    return { ...saidIn(s, slots, w), sizePt: look.statPt, bold: true, color: tone.stat };
   };
   return wordsOf(s, slots, look.side > 0).map((w, n) => ({
     ...own(w),
@@ -211,7 +216,7 @@ export function sideSpec(
     line: null,
     paras: [
       {
-        text: slots.heading ?? "",
+        ...(slots.heading ?? NO_WORDS),
         sizePt: pt(BASE.heading, look.k),
         bold: true,
         color: look.tone.strong,

@@ -9,6 +9,7 @@ import type {
   NewChartKind,
   PieceSlots,
   ShapeRow,
+  ShapeWords,
 } from "./deck-compose.ts";
 import type { ChartLookOp, SetFile, SetFooters } from "./deck-access.ts";
 import type { AddMasterPicture, EditMasterPiece, SetDrawnWords } from "./deck-masters.ts";
@@ -69,8 +70,7 @@ export type DeckOp =
   | DeckChartOp
   | SlideOp;
 /** One paragraph of a new shape's text, with the look it asks for; null: the shape's. */
-export interface ShapeParagraph {
-  readonly text: string;
+export interface ShapeParagraph extends ShapeWords {
   readonly sizePt: number | null;
   readonly bold: boolean | null;
   /** A theme colour by name, as resolved at parse. */

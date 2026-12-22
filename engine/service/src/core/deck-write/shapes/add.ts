@@ -22,7 +22,7 @@ import { composedFits, planComposed } from "./compose/plan.ts";
 import { linedOr, lineUpCards, lineUpSteps, type Laid } from "./line-up.ts";
 import { paintOf, textOn, type Paint } from "./paint.ts";
 import { told, type Item } from "./told.ts";
-import { cxnXml, groupXml, spXml, type Para, type Px, type SpSpec } from "./xml.ts";
+import { cxnXml, groupXml, spXml, wordsAlone, type Para, type Px, type SpSpec } from "./xml.ts";
 
 const PRESET: Readonly<Record<NewShape["geometry"], string>> = {
   rect: "rect",
@@ -97,7 +97,7 @@ function parasOf(
     const own = paint(c, q.color, color, `ops[${c.index}].shapes[${j}].text[${k}].color`, "color");
     if (typeof own !== "string" && "code" in own) return own;
     out.push({
-      text: q.text,
+      ...wordsAlone(q),
       sizePt: q.sizePt ?? s.sizePt ?? base.sizePt ?? null,
       bold: q.bold ?? s.bold ?? base.bold ?? false,
       color: own,

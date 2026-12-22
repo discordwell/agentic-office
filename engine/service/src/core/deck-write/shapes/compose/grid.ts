@@ -9,6 +9,7 @@ import type {
   PartTable,
   PieceJoin,
   ShapeRow,
+  ShapeWords,
 } from "@agentic-office/types";
 
 export const box = (x: number, y: number, w: number, h: number): Box => ({
@@ -25,7 +26,7 @@ export interface Part {
   readonly arrange: PartArrange;
   readonly columns: number;
   readonly join: PieceJoin | null;
-  readonly title: string | null;
+  readonly title: ShapeWords | null;
   readonly share: number;
   /** A table or a chart in the part's place (frames.ts). */
   readonly table: PartTable | null;

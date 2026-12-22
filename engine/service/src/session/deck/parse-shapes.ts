@@ -10,7 +10,7 @@ import type {
   ShapeGeometry,
   ShapeParagraph,
 } from "@agentic-office/types";
-import { composed, rowsOf, slotsOf } from "./parse-compose.ts";
+import { composed, rowsOf, slotsOf, wordsIn } from "./parse-compose.ts";
 import { anchorOf, issue, lengthAt, need, type ParseKit } from "./parse-kit.ts";
 
 type Op = DeckShapesInput["ops"][number];
@@ -36,9 +36,9 @@ function paragraphsOf(s: DeckShapeInput, path: string): ShapeParagraph[] {
   const items = typeof t === "string" ? t.split(/\r?\n/u) : t;
   return items.map((x, k) =>
     typeof x === "string"
-      ? { text: x, sizePt: null, bold: null, color: null }
+      ? { ...wordsIn(x, `${path}.text[${k}]`), sizePt: null, bold: null, color: null }
       : {
-          text: x.text,
+          ...wordsIn(x.text, `${path}.text[${k}]`),
           sizePt: sizeOf(x.size, `${path}.text[${k}].size`),
           bold: x.bold ?? null,
           color: x.color ?? null,

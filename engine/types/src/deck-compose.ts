@@ -3,7 +3,14 @@
 // row's parts side by side, each part's pieces in a row, a column, a grid or a timeline, joined by arrows or operators.
 // The core sizes the pieces' type to the area and their boxes to their words. A part may instead hold a table, one
 // column or row emphasised, or a native chart.
+import type { MarkSpan } from "./ops.ts";
 import type { ChartStack } from "./sheet.ts";
+
+/** Words of a new shape, and the spans of them the agent marked, each shown over the look the words have there. */
+export interface ShapeWords {
+  readonly text: string;
+  readonly marks?: readonly MarkSpan[];
+}
 
 /** How a card is drawn: tint the theme's light fill (bg2), plain white with a hairline, dark the title colour (tx2)
  * with light text, accent accent1 with light text, none no box at all (a line of text or an icon row on the slide). */
@@ -13,7 +20,7 @@ export type PieceTone = "tint" | "plain" | "dark" | "accent" | "none";
 export interface PieceBar {
   readonly values: readonly number[];
   readonly of: number | null;
-  readonly labels: readonly string[];
+  readonly labels: readonly ShapeWords[];
 }
 
 /** A card's words: its label, heading and stat, and `text` for each of its text paragraphs in turn. */
@@ -26,14 +33,14 @@ export interface PieceSlots {
    * then the text paragraphs not yet drawn.
    */
   readonly order: readonly PiecePart[];
-  readonly label: string | null;
-  readonly heading: string | null;
-  readonly stat: string | null;
+  readonly label: ShapeWords | null;
+  readonly heading: ShapeWords | null;
+  readonly stat: ShapeWords | null;
   /** A Lucide icon's name or a word for one, resolved at plan. */
   readonly icon: string | null;
   readonly number: string | null;
-  readonly badge: string | null;
-  readonly chip: string | null;
+  readonly badge: ShapeWords | null;
+  readonly chip: ShapeWords | null;
   readonly tone: PieceTone | null;
   readonly bar: PieceBar | null;
 }
@@ -93,7 +100,7 @@ export interface PartTable {
 export interface ShapePart {
   /** Its share of the row's width; null: an equal share. */
   readonly share: number | null;
-  readonly title: string | null;
+  readonly title: ShapeWords | null;
   readonly arrange: PartArrange | null;
   readonly columns: number | null;
   readonly join: PieceJoin | null;
@@ -107,6 +114,6 @@ export interface ShapePart {
 export interface ShapeRow {
   /** A row with a table or a chart: its share of the height left once every row has its need; null: by that need. */
   readonly share: number | null;
-  readonly title: string | null;
+  readonly title: ShapeWords | null;
   readonly parts: readonly ShapePart[];
 }

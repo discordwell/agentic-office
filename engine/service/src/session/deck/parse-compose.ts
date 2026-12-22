@@ -15,8 +15,10 @@ import type {
   PieceSlots,
   ShapePart,
   ShapeRow,
+  ShapeWords,
 } from "@agentic-office/types";
-import { issue } from "./parse-kit.ts";
+import { writtenOf } from "@agentic-office/contracts/marks";
+import { issue, Refusal } from "./parse-kit.ts";
 
 type Op = DeckShapesInput["ops"][number];
 
@@ -49,13 +51,27 @@ export function composed(o: Op): boolean {
   );
 }
 
+/** A new shape's words in the one notation: their marks as spans, ↵ a line break and ⇥ a tab; or the refusal of a mark left open or a link. */
+export function wordsIn(text: string, path: string): ShapeWords {
+  const r = writtenOf(text, path);
+  if (!r.ok) throw new Refusal({ code: "invalid_input", issues: [r.issue] });
+  const { marks, links } = r.value;
+  if (links.length > 0)
+    throw issue(path, "a link in a new shape's words", "the words alone; the link goes on them once the shape stands");
+  const words = r.value.text.replaceAll("⇥", "\t");
+  return marks.length === 0 ? { text: words } : { text: words, marks };
+}
+
+const wordsOr = (text: string | undefined, path: string): ShapeWords | null =>
+  text === undefined ? null : wordsIn(text, path);
+
 function barOf(b: DeckBarInput | undefined, path: string): PieceBar | null {
   if (b === undefined) return null;
   if (b.values.length === 0 || b.values.length > 6 || b.values.some((v) => !(v >= 0)))
     throw issue(`${path}.values`, `${b.values.length} values`, "one to six values of 0 or more");
   if (b.of !== undefined && !(b.of > 0 && b.of >= Math.max(...b.values)))
     throw issue(`${path}.of`, `${b.of}`, "a whole above 0 and at least the largest value");
-  return { values: b.values, of: b.of ?? null, labels: b.labels ?? [] };
+  return { values: b.values, of: b.of ?? null, labels: (b.labels ?? []).map((l, k) => wordsIn(l, `${path}.labels[${k}]`)) };
 }
 
 /** The order its words are drawn in, or the refusal of one that names words it does not send. */
@@ -89,13 +105,13 @@ export function slotsOf(s: DeckShapeInput, path: string): PieceSlots {
   if (placed) throw issue(path, "x, y, w or h on a composed piece", "none: its part places it");
   return {
     order: orderOf(s, path),
-    label: s.label ?? null,
-    heading: s.heading ?? null,
-    stat: s.stat ?? null,
+    label: wordsOr(s.label, `${path}.label`),
+    heading: wordsOr(s.heading, `${path}.heading`),
+    stat: wordsOr(s.stat, `${path}.stat`),
     icon: s.icon ?? null,
     number: s.number === undefined ? null : String(s.number),
-    badge: s.badge ?? null,
-    chip: s.chip ?? null,
+    badge: wordsOr(s.badge, `${path}.badge`),
+    chip: wordsOr(s.chip, `${path}.chip`),
     tone: s.tone ?? null,
     bar: barOf(s.bar, `${path}.bar`),
   };
@@ -153,7 +169,7 @@ function partOf(f: Flat, p: DeckPartInput, path: string): ShapePart {
   shapes.forEach((s, j) => f.pieces.push({ s, path: `${path}.shapes[${j}]` }));
   return {
     share: p.share ?? null,
-    title: p.title ?? null,
+    title: wordsOr(p.title, `${path}.title`),
     arrange: p.arrange ?? null,
     columns: p.columns ?? null,
     join: joinOf(p.join, shapes.length, `${path}.join`),
@@ -177,7 +193,7 @@ function rowOf(f: Flat, r: DeckRowInput, path: string): ShapeRow {
     r.parts === undefined
       ? [partOf(f, r, path)]
       : r.parts.map((p, k) => partOf(f, p, `${path}.parts[${k}]`));
-  return { share: r.share ?? null, title: r.parts === undefined ? null : (r.title ?? null), parts };
+  return { share: r.share ?? null, title: r.parts === undefined ? null : wordsOr(r.title, `${path}.title`), parts };
 }
 
 /** The op's rows and its pieces in order, each with its path, or the refusal. */

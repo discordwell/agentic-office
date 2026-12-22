@@ -1,5 +1,5 @@
 // What a composed op's planner and drawer share: the op in its slide's context, and one scale's trial.
-import type { AddShapes } from "@agentic-office/types";
+import type { AddShapes, ShapeWords } from "@agentic-office/types";
 import type { Placed } from "../../content-area.ts";
 import type { DeckWork } from "../../work.ts";
 import type { Px } from "../xml.ts";
@@ -17,7 +17,7 @@ export interface ComposeCtx {
 
 /** One row at a scale: its title's height, its parts' needs, and the height it needs. */
 export interface RowSized {
-  readonly title: string | null;
+  readonly title: ShapeWords | null;
   readonly titleH: number;
   readonly parts: readonly (Sized | StepsSized | FrameSized)[];
   readonly natural: number;

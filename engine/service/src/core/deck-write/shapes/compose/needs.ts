@@ -13,6 +13,7 @@ import {
   chipBox,
   chipOnly,
   frameOf,
+  saidIn,
   SIDE_GAP,
   wordsOf,
   type Frame,
@@ -80,7 +81,7 @@ function widowsOf(ls: readonly BodyLayout[], ps: readonly Piece[]): string[] {
     if (p === undefined) continue;
     for (const [i, w] of wordsOf(p.s, p.slots, false).entries()) {
       if (w.part !== "label" && w.part !== "heading") continue;
-      const text = p.slots[w.part] ?? "";
+      const text = saidIn(p.s, p.slots, w).text;
       const counts = l.counts[i] ?? [];
       const last = counts.at(-1) ?? 0;
       const broken = brokenWord(text, counts);
@@ -121,7 +122,7 @@ function sideOf(p: Part, pieces: readonly Piece[], cell: number, k: number, face
   if (!plain) return 0;
   const size = pt(BASE.heading, k);
   const widest = Math.max(
-    ...pieces.map((q) => lineWidth(face, q.slots.heading ?? "", { bold: true, pt: size })),
+    ...pieces.map((q) => lineWidth(face, q.slots.heading?.text ?? "", { bold: true, pt: size })),
   );
   const w = Math.ceil(widest / ONE_LINE) + SIDE_GAP;
   return w <= cell / 3 ? w : 0;
@@ -157,7 +158,7 @@ function pending(
   const bottom = Math.max(...frames0.map((f) => f.bottom));
   const frames = p.arrange === "column" ? frames0 : frames0.map((f) => ({ ...f, top, bottom }));
   const text = Math.min(...frames.map((f) => cell - f.left - f.right));
-  const stats = pieces.flatMap((q) => (q.slots.stat === null ? [] : [q.slots.stat]));
+  const stats = pieces.flatMap((q) => (q.slots.stat === null ? [] : [q.slots.stat.text]));
   const statPt = Math.min(
     pt(BASE.stat, k),
     STAT_CAP,
@@ -175,11 +176,11 @@ function pending(
     const sp = cardSpec(q.s, q.slots, look, { id: 2 + i, box, frame: frames[i] as Frame });
     // A chip alone draws no card; its words are measured, as a box with no paragraph is not.
     if (!chipOnly(q.s, q.slots)) return sp;
-    const chip = q.slots.chip ?? "";
+    const chip = q.slots.chip ?? { text: "" };
     return {
       ...sp,
       paras: [
-        { text: chip, sizePt: pt(BASE.chip, k), bold: true, color: look.tone.ink, align: "l" },
+        { ...chip, sizePt: pt(BASE.chip, k), bold: true, color: look.tone.ink, align: "l" },
       ],
     };
   });

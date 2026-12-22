@@ -3,7 +3,7 @@
 // text box; a line or arrow as p:cxnSp joined to nothing; a group whose child space is its own box, so its members
 // keep their slide places. A composed piece may carry an icon's custom geometry, a line drawn with round caps,
 // spaced capitals and a lighter theme colour.
-import type { Box } from "@agentic-office/types";
+import type { Box, MarkSpan, ShapeWords } from "@agentic-office/types";
 import { escapeAttribute, escapeText } from "../../xml/escape.ts";
 import { LIGHTER, type Paint } from "./paint.ts";
 
@@ -13,8 +13,8 @@ export interface Px {
   readonly a: string;
   readonly lang: string;
 }
-export interface Para {
-  readonly text: string;
+/** A paragraph's words and look; what its words are marked is shown over the look: bold words stay bold. */
+export interface Para extends ShapeWords {
   readonly sizePt: number | null;
   readonly bold: boolean;
   readonly color: Paint;
@@ -65,22 +65,43 @@ function lineXml(a: string, p: Paint | null, w: number, arrow: boolean, round = 
   return `<${a}ln w="${w}"${cap}>${fillXml(a, p)}${join}${arrow ? `<${a}tailEnd type="triangle"/>` : ""}</${a}ln>`;
 }
 
+/** A text's words and marks alone, of whatever else it holds. */
+export const wordsAlone = ({ text, marks }: ShapeWords): ShapeWords =>
+  marks === undefined ? { text } : { text, marks };
+
+/** The run attributes of a mark, but bold's, which a paragraph's own words may have too. */
+const MARKED = { i: ' i="1"', u: ' u="sng"', s: ' strike="sngStrike"', sup: ' baseline="30000"', sub: ' baseline="-25000"' } as const;
+
+/** The words cut where their marks change, each piece with its marks. */
+function piecesOf(para: ShapeWords): { readonly text: string; readonly marks: MarkSpan["marks"] }[] {
+  const out: { text: string; marks: MarkSpan["marks"] }[] = [];
+  let at = 0;
+  for (const s of para.marks ?? []) {
+    out.push({ text: para.text.slice(at, s.from), marks: [] }, { text: para.text.slice(s.from, s.to), marks: s.marks });
+    at = s.to;
+  }
+  return [...out, { text: para.text.slice(at), marks: [] }].filter((q) => q.text !== "");
+}
+
 function paraXml(x: Px, para: Para): string {
   const { a } = x;
   const sz = para.sizePt === null ? "" : ` sz="${Math.round(para.sizePt * 100)}"`;
-  const b = para.bold ? ' b="1"' : "";
   const caps = para.caps === undefined ? "" : ` cap="all" spc="${para.caps}"`;
-  const props = `lang="${escapeAttribute(x.lang)}"${sz}${b}${caps} dirty="0"`;
+  const propsOf = (marks: MarkSpan["marks"]): string => {
+    const b = para.bold || marks.includes("b") ? ' b="1"' : "";
+    const own = marks.map((m) => (m === "b" ? "" : MARKED[m])).join("");
+    return `lang="${escapeAttribute(x.lang)}"${sz}${b}${own}${caps} dirty="0"`;
+  };
   const face = para.font === undefined ? "" : `<${a}latin typeface="${para.font}"/>`;
-  const rPr = `<${a}rPr ${props}>${fillXml(a, para.color)}${face}</${a}rPr>`;
   // A ↵ in the words is a line break, as the folder writes one.
-  const run =
-    para.text === ""
-      ? `<${a}endParaRPr ${props}/>`
-      : para.text
-          .split("↵")
-          .map((t) => (t === "" ? "" : `<${a}r>${rPr}<${a}t>${escapeText(t)}</${a}t></${a}r>`))
-          .join(`<${a}br>${rPr}</${a}br>`);
+  const runXml = (q: ReturnType<typeof piecesOf>[number]): string => {
+    const rPr = `<${a}rPr ${propsOf(q.marks)}>${fillXml(a, para.color)}${face}</${a}rPr>`;
+    return q.text
+      .split("↵")
+      .map((t) => (t === "" ? "" : `<${a}r>${rPr}<${a}t>${escapeText(t)}</${a}t></${a}r>`))
+      .join(`<${a}br>${rPr}</${a}br>`);
+  };
+  const run = para.text === "" ? `<${a}endParaRPr ${propsOf([])}/>` : piecesOf(para).map(runXml).join("");
   const space = (el: string, v: number | undefined): string =>
     v === undefined ? "" : `<${a}${el}><${a}spcPts val="${v}"/></${a}${el}>`;
   const inner = `${space("spcBef", para.before)}${space("spcAft", para.after)}`;

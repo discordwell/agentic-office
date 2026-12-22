@@ -7,13 +7,13 @@
 // up to a point less, or a box a little wider, if that leaves fewer so. A step is a piece: its heading, label or first word is the date, its other words
 // under it in the order written, then its chip's; `icon` or `number` fills its marker, else its place in order; its
 // badge sits above its marker.
-import type { Box, Emu } from "@agentic-office/types";
+import type { Box, Emu, ShapeWords } from "@agentic-office/types";
 import { fitShare, shortEnd, type BodyLayout } from "../../../fit/index.ts";
 import { EMU_PER_SPC, measured, rooms, SLACK, type LineKit } from "../line-up.ts";
 import type { Item } from "../told.ts";
 import { cxnXml, spXml, type Para, type SpSpec } from "../xml.ts";
 import { houseFloor } from "../../../pieces/house.ts";
-import { MARKER_GAP, markerSize, wordsOf } from "./card.ts";
+import { MARKER_GAP, markerSize, saidIn, wordsOf } from "./card.ts";
 import { badgeAt, badgeH, decorOf, type DecorKit } from "./decor.ts";
 import { box } from "./grid.ts";
 import { BASE, GAP, IN, pt } from "./looks.ts";
@@ -41,17 +41,17 @@ export interface StepsSized {
 }
 
 /** A step's date (its heading, else its label, else its first word), its other words in the order written, its chip's last. */
-function stepWords(p: Piece): { readonly date: string; readonly rest: readonly string[] } {
+function stepWords(p: Piece): { readonly date: ShapeWords; readonly rest: readonly ShapeWords[] } {
   const words = wordsOf(p.s, p.slots, false).map((w) => ({
     part: w.part,
-    text: w.part === "text" ? (p.s.paragraphs[w.i]?.text ?? "") : (p.slots[w.part] ?? ""),
+    said: saidIn(p.s, p.slots, w),
   }));
   const heading = words.findIndex((w) => w.part === "heading");
   const label = words.findIndex((w) => w.part === "label");
   const at = heading >= 0 ? heading : Math.max(0, label);
-  const rest = words.filter((_, i) => i !== at).map((w) => w.text);
+  const rest = words.filter((_, i) => i !== at).map((w) => w.said);
   return {
-    date: words[at]?.text ?? "",
+    date: words[at]?.said ?? { text: "" },
     rest: p.slots.chip === null ? rest : [...rest, p.slots.chip],
   };
 }
@@ -85,9 +85,9 @@ function stepSpec(
 ): SpSpec {
   const { date, rest } = stepWords(p);
   const own: Para[] = [
-    { text: date, sizePt: type.datePt, bold: true, color: p.tone.strong, align: "ctr" },
-    ...rest.map((text): Para => ({
-      text,
+    { ...date, sizePt: type.datePt, bold: true, color: p.tone.strong, align: "ctr" },
+    ...rest.map((said): Para => ({
+      ...said,
       sizePt: type.textPt,
       bold: false,
       color: p.tone.text,
@@ -175,7 +175,7 @@ export function stepsNeeds(
     floor,
     oneLineSize(
       face,
-      pieces.map((p) => stepWords(p).date),
+      pieces.map((p) => stepWords(p).date.text),
       width,
       true,
       pt(BASE.step, k),
