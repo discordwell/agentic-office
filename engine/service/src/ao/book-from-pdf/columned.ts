@@ -249,5 +249,5 @@ export function columnedTable(lines: readonly TextLine[], page: PageModel, n: nu
       return [...(r.doubt === null ? [] : [{ row: head.rows + k, col: first, why: r.doubt }]), ...two];
     }),
   ];
-  return { page: n, last: n, rows: head.rows + joined.length, cols: spans.length, cells, head: heads === 0 ? null : head.rows, caption: "", lines: new Set(lines), doubts, across: crossing.size > 0, ruled };
+  return { page: n, last: n, rows: head.rows + joined.length, cols: spans.length, cells, head: heads === 0 ? null : head.rows, caption: "", lines: new Set(lines), doubts, across: crossing.size > 0, ruled, part: null };
 }

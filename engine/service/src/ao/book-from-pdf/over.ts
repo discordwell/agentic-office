@@ -114,6 +114,11 @@ function headsOfBoth(table: RawTable, next: RawTable, heads: readonly [number, n
 
 /** How `next`, the first table of the page after `table`'s last, goes on in it; null where it is another: it has other heading rows, or its words stand in other columns. */
 export function jointOf(table: RawTable, next: RawTable, pages: readonly PageModel[], face: FaceOf): Joint | null {
+  const [here, there] = [table.part, next.part];
+  if (here !== null && here.of === there?.of) {
+    const at = Array.from({ length: next.cols }, (_, j) => j);
+    return { head: headOf(here.of, pages, face), again: 0, at, rest: there.from < here.from + table.rows ? "sure" : "none" };
+  }
   const heads = [headOf(table, pages, face), headOf(next, pages, face)] as const;
   const again = headsOfBoth(table, next, heads, face);
   if (again === 0 && heads[1] > 0) return null;

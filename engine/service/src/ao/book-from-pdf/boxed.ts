@@ -103,5 +103,6 @@ export function boxedTable(lines: readonly TextLine[], page: PageModel, n: numbe
     doubts: [],
     across: false,
     ruled: true,
+    part: null,
   });
 }

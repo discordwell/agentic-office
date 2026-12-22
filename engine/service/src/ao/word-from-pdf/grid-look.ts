@@ -57,33 +57,40 @@ export interface Reading {
   readonly at: ReadonlyMap<Word, number>;
   /** How many columns the cell of a word takes from there on, for a word of one that takes several. */
   readonly wide: ReadonlyMap<Word, number>;
+  /** Its columns' lines on all of its pages; null for a table of one page. */
+  readonly lines: readonly (readonly Span[])[] | null;
 }
+
+/** What a line's words in column `j` span, or those there of a cell over several; none where it has none there. */
+function spanAt(r: Row, j: number, { at, wide }: Pick<Reading, "at" | "wide">, over = false): Span[] {
+  const mine = r.words.filter((w) => at.get(w) === j && wide.has(w) === over);
+  return mine.length === 0 ? [] : [{ x0: Math.min(...mine.map((w) => w.x0)), x1: Math.max(...mine.map((w) => w.x1)) }];
+}
+
+/** The lines of each column's words, without those of cells over several columns. */
+export const columnLines = (rows: readonly Row[], cols: number, reading: Pick<Reading, "at" | "wide">): Span[][] =>
+  Array.from({ length: cols }, (_, j) => rows.flatMap((r) => spanAt(r, j, reading)));
 
 /** The fills of a page that show on its paper. */
 export const shadedOn = (page: Pick<PageModel, "fills">): Drawn[] => page.fills.filter((f) => colourOf(f) !== null);
 
 /** The table as its page draws it, its cells' words marked bold or italic against `own`, the body text's face. */
 export function gridIn(
-  { groups, columns, ruled, rules, at, wide }: Reading,
+  { groups, columns, ruled, rules, lines: over, ...reading }: Reading,
   page: Pick<PageModel, "strokes" | "fills">,
   own: Face,
   face: (s: TextSpan) => Face,
 ): Grid {
   const rows = groups.flat();
-  // Each line's words in column j, or those there of a cell over several, where they stand; the column's lines, its
-  // words' span and how they stand.
-  const spanAt = (r: Row, j: number, over = false): Span[] => {
-    const mine = r.words.filter((w) => at.get(w) === j && wide.has(w) === over);
-    return mine.length === 0 ? [] : [{ x0: Math.min(...mine.map((w) => w.x0)), x1: Math.max(...mine.map((w) => w.x1)) }];
-  };
-  const byLine = columns.map((_, j) => rows.flatMap((r) => spanAt(r, j)));
+  const { at, wide } = reading;
+  const byLine = over ?? columnLines(rows, columns.length, reading);
   const boxes = byLine.map((ls) => ({ x0: Math.min(...ls.map((l) => l.x0)), x1: Math.max(...ls.map((l) => l.x1)) }));
   const stands = byLine.map(alignOf);
   const alignAt = (group: readonly Row[], j: number): CellAlign => {
-    const over = group.flatMap((r) => spanAt(r, j, true));
-    if (over.length === 0) return cellAlign(group.flatMap((r) => spanAt(r, j)), boxes[j] as Span, stands[j] ?? "left");
+    const merged = group.flatMap((r) => spanAt(r, j, reading, true));
+    if (merged.length === 0) return cellAlign(group.flatMap((r) => spanAt(r, j, reading)), boxes[j] as Span, stands[j] ?? "left");
     const to = j + Math.max(...group.flatMap((r) => r.words.map((w) => (at.get(w) === j ? (wide.get(w) ?? 1) : 1)))) - 1;
-    return cellAlign(over, { x0: boxes[j]?.x0 ?? 0, x1: boxes[to]?.x1 ?? 0 }, "centre");
+    return cellAlign(merged, { x0: boxes[j]?.x0 ?? 0, x1: boxes[to]?.x1 ?? 0 }, "centre");
   };
   const cells = groups.map((group) => {
     const y = (Math.min(...group.map((r) => r.top)) + Math.max(...group.map((r) => r.bottom))) / 2;

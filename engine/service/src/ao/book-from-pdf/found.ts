@@ -10,7 +10,7 @@ import { withoutRepeatedHeads, withRowsOver } from "../word-from-pdf/table-ends.
 import { dayOf } from "./day.ts";
 import type { FaceOf } from "./look.ts";
 import { goneOn, standing } from "./over.ts";
-import type { RawTable } from "./raw.ts";
+import { withoutBlanks, type RawTable } from "./raw.ts";
 import { GOES_ON, tablesOn, type Before, type LineIs } from "./regions.ts";
 import { sidesOf } from "./sides.ts";
 import { taggedTables } from "./tagged.ts";
@@ -45,7 +45,7 @@ const isCaption = (u: RawUnit): boolean =>
   u.lines.length <= 3 && (CAPTION.test(wordsOf(u)) || (u.kind === "caption" && canName(wordsOf(u))));
 
 /** The lines a tagged table's head row leaves on its later pages, drawn again there and named by no tag. */
-function headsAgain(table: RawTable, model: PdfModel): TextLine[] {
+export function headsAgain(table: RawTable, model: PdfModel): TextLine[] {
   const head = new Set(table.cells.filter((c) => c.row < Math.max(1, table.head ?? 1)).flatMap((c) => c.words.flatMap((w) => w.line.text.split(/\s+/u))));
   return model.pages.slice(table.page, table.last).flatMap((p) => {
     const top = topOf(p.lines.filter((l) => table.lines.has(l)));
@@ -183,7 +183,7 @@ export function foundTables(
 ): Found {
   const { units: headed } = withoutRepeatedHeads(model.pages.flatMap((p, k) => (p.text === "scanned" ? [] : pageUnits(p, k + 1, running))));
   const units = withRowsOver(headed);
-  const tagged = taggedTables(model, tree, chars);
+  const tagged = taggedTables(model, tree, chars).map(withoutBlanks);
   const used = new Set<TextLine>(tagged.flatMap((t) => headsAgain(t, model)));
   const { tables, unread } = untagged(units, tagged, used, model, running, face);
   const entries = whole(entriesOf(units, [...tagged, ...tables], used), model, face);

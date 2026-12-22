@@ -62,12 +62,15 @@ export const picture = (x0: number, y0: number, x1: number, y1: number, high = 7
 const base = (name: string, encoding: string): string =>
   `<< /Type /Font /Sub#74ype /Type1 /BaseFont /${name}${encoding} >>`;
 
-/** A PDF of `pages`, each its content's operators, on Letter paper or `box`. */
-export function drawnPdf(pages: readonly (readonly string[])[], box: readonly [number, number] = [612, 792]): Uint8Array {
+/** The object number of a drawn PDF's page, from 1. */
+export const pageObject = (page: number): number => 2 + page;
+
+/** A PDF of `pages`, each its content's operators, on Letter paper or `box`; `structure`: its tags' root, a dictionary (tagged-pdf.ts). */
+export function drawnPdf(pages: readonly (readonly string[])[], box: readonly [number, number] = [612, 792], structure = ""): Uint8Array {
   const n = pages.length;
   const fonts = `<< /F ${3 + 2 * n} 0 R /B ${4 + 2 * n} 0 R /S ${5 + 2 * n} 0 R /U ${6 + 2 * n} 0 R /I ${10 + 2 * n} 0 R >>`;
   return pdfBytes([
-    "<< /Type /Catalog /Pages 2 0 R >>",
+    `<< /Type /Catalog /Pages 2 0 R${structure === "" ? "" : ` /MarkInfo << /Marked true >> /StructTreeRoot ${11 + 2 * n} 0 R`} >>`,
     `<< /Type /Pages /Kids [${pages.map((_, k) => `${3 + k} 0 R`).join(" ")}] /Count ${n} >>`,
     ...pages.map(
       (_, k) =>
@@ -89,5 +92,6 @@ export function drawnPdf(pages: readonly (readonly string[])[], box: readonly [n
 endcmap end end`,
     ),
     base("Helvetica-Oblique", " /Encoding /WinAnsiEncoding"),
+    ...(structure === "" ? [] : [structure]),
   ]);
 }

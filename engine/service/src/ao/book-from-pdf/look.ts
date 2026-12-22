@@ -54,14 +54,15 @@ export interface CellText {
   readonly text: string;
   /** The footnote's mark taken off a figure or a date; null for none. */
   readonly mark: string | null;
-  /** Its last line is one small letter, which its cell may have been too narrow for: "Versio" over "n". */
+  /** Its last line is one small letter, or a figure from a 0 on under a figure, which its cell may have been too narrow for: "Versio" over "n", "£31" over "0". */
   readonly cut: boolean;
 }
 
 /** A cell's words as text, the mark of a footnote after a figure apart from it. */
 export function textOf(words: readonly PrintedWord[], face: FaceOf): CellText {
   const lines = linesOf(words).map((l) => partTokens(partsOf(l), PLAIN, face).map((t) => (t.t === "text" ? raisedOf(t) : "")).join(""));
-  const cut = /^\p{Ll}$/u.test(lines.at(-1)?.trim() ?? "") && /\p{L}$/u.test(lines.at(-2) ?? "");
+  const [prev, last] = [lines.at(-2) ?? "", lines.at(-1)?.trim() ?? ""];
+  const cut = (/^\p{Ll}$/u.test(last) && /\p{L}$/u.test(prev)) || (/^0\d*$/u.test(last) && /\d$/u.test(prev) && isFigure(prev.trim()));
   const text = lines
     .reduce((a, b) => (a === "" ? b : joined(a, b)), "")
     .replace(/\s*(?:[.\u2026_]\s?){4,}$/u, "")

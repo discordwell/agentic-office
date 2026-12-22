@@ -37,10 +37,12 @@ export interface RawTable {
   readonly across: boolean;
   /** Rules drawn on the page part its columns, as its reader saw. */
   readonly ruled: boolean;
+  /** The table it is one page's rows of, and its first row there; null for a table read by itself. */
+  readonly part: { readonly of: RawTable; readonly from: number } | null;
 }
 
 /** The table without the rows and columns no word stands in; the rows of `kept` stay. */
-export function withoutBlanks(t: RawTable): RawTable {
+export function withoutBlanks<T extends RawTable>(t: T): T {
   const filled = t.cells.filter((c) => c.words.length > 0);
   const rowsHeld = new Set(filled.flatMap((c) => Array.from({ length: c.rows }, (_, k) => c.row + k)));
   const colsHeld = new Set(filled.flatMap((c) => Array.from({ length: c.cols }, (_, k) => c.col + k)));

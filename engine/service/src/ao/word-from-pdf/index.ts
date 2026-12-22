@@ -11,6 +11,9 @@ import { readForm } from "../../core/pdf/form/index.ts";
 import { fontFrom } from "../../core/pdf/fill/fonts.ts";
 import type { ObjectDoc } from "../../core/pdf/objects/index.ts";
 import { openPdf, readPdf, type PdfModel } from "../../core/pdf/read/index.ts";
+import type { EngineChar } from "../../core/pdf/read/lines.ts";
+import { readStructTree } from "../../core/pdf/read/tagged.ts";
+import { taggedTables, type TaggedTable } from "../book-from-pdf/tagged.ts";
 import { upright } from "./aslant.ts";
 import type { Finish } from "./finish.ts";
 import { itemized } from "./items.ts";
@@ -128,6 +131,7 @@ export function wordFromPdf(
   widthsOf: WidthsOf,
   words: readonly OnPage[] = [],
   apart: Pick<NotCarried, "aslant" | "letterless"> = { aslant: [], letterless: [] },
+  tablesOf: (model: PdfModel) => readonly TaggedTable[] = () => [],
 ): FromPdf {
   const { model: filled, form } = withValues(read);
   const { model: typed, boxes } = withTextBoxes(filled);
@@ -138,8 +142,8 @@ export function wordFromPdf(
   const { units: headed, repeated } = withoutRepeatedHeads(
     model.pages.flatMap((p, k) => (p.text === "scanned" ? [] : pageUnits(p, k + 1, running.lines))),
   );
-  const tabled = withTables(withRowsOver(headed), model, running.lines, faceReader(model));
-  const units = itemized(laned(tabled, model.pages));
+  const tabled = withTables(withRowsOver(headed), tablesOf(model), model, running.lines, faceReader(model));
+  const units = itemized(laned(tabled.units, model.pages));
   const pages = model.pages.length;
   if (units.length === 0) return { ok: false, why: noWords(names.source, pages, scans.length, boxes.unplaced) };
   const shaped = shapeUnits(units, model);
@@ -202,7 +206,7 @@ export function wordFromPdf(
   const said = saidOf({ ...names, pages }, blocks, sections, body, carried.heads, not);
   const count: Count = {
     printed: [...words, ...(form?.words ?? []), ...boxes.words],
-    named: [...namedIn(carried, said), ...repeated, ...shaped.repeated],
+    named: [...namedIn(carried, said), ...repeated, ...tabled.repeated, ...shaped.repeated],
     heads: carried.held,
     bullets: blocks.flatMap((b) => (b.k === "item" && b.bullet ? [b.label] : [])),
   };
@@ -261,7 +265,11 @@ export async function wordFromPdfBytes(
     const { engine: lines, aslant } = await upright(opened.engine);
     const { engine: pages, letterless } = await lettered(lines);
     const model = await readPdf({ ...opened, engine: pages }, { anchors: mintPdfAnchors(entropy), form: readForm });
-    return wordFromPdf(model, names, widthsIn(opened.doc, model), await printedWords(pages, model), { aslant, letterless });
+    const tree = readStructTree(opened.doc);
+    const chars: (readonly EngineChar[])[] = [];
+    if (tree !== null) for (let k = 0; k < pages.pageCount; k++) chars.push(await pages.chars(k));
+    const words = await printedWords(pages, model);
+    return wordFromPdf(model, names, widthsIn(opened.doc, model), words, { aslant, letterless }, (m) => taggedTables(m, tree, chars));
   } finally {
     opened.engine.close();
   }

@@ -6,7 +6,7 @@ import type { PdfModel, TextLine } from "../../core/pdf/read/index.ts";
 import type { EngineChar } from "../../core/pdf/read/lines.ts";
 import type { StructTree } from "../../core/pdf/read/tagged.ts";
 import { charXs } from "../word-from-pdf/text.ts";
-import { isTable, withoutBlanks, type PrintedWord, type RawCell, type RawTable } from "./raw.ts";
+import { isTable, type PrintedWord, type RawTable } from "./raw.ts";
 import { placedCells, type Slot } from "./slots.ts";
 
 /** Each character of a line's text by the structure element that holds it; null for a space, or one no element holds. */
@@ -89,6 +89,14 @@ function wordsBy(line: TextLine, page: number, held: readonly (number | null)[],
 
 const wordText = (w: PrintedWord): string => w.line.text.slice(w.from, w.to);
 
+/** A table of the file's own tags, the rows and columns no word stands in among its cells. */
+export interface TaggedTable extends RawTable {
+  /** The lines its caption's words are on. */
+  readonly captioned: ReadonlySet<TextLine>;
+  /** Its heading rows' words drawn again on its later pages under the same tags; its cells hold the first drawing. */
+  readonly again: readonly PrintedWord[];
+}
+
 /** A head cell's words without those its table draws again on its later pages. */
 function drawnOnce(words: readonly PrintedWord[]): PrintedWord[] {
   const pages = [...new Set(words.map((w) => w.page))];
@@ -100,12 +108,12 @@ function drawnOnce(words: readonly PrintedWord[]): PrintedWord[] {
  * The tables the file's tags name, with the lines each is read from. A table that holds another is a page's layout and
  * no table, and one with a word on its lines that no cell holds, as a form's value is, is left for the page to say.
  */
-export function taggedTables(model: PdfModel, tree: StructTree | null, chars: readonly (readonly EngineChar[])[]): RawTable[] {
+export function taggedTables(model: PdfModel, tree: StructTree | null, chars: readonly (readonly EngineChar[])[]): TaggedTable[] {
   if (tree === null) return [];
   const t = climbing(tree);
   const nested = new Set(tree.elements.flatMap((el) => (el.type === "Table" ? [t.over(el.parent, TABLE)] : [])));
   const inCell = new Map<number, PrintedWord[]>();
-  const captions = new Map<number, string[]>();
+  const captions = new Map<number, PrintedWord[]>();
   const lines = new Map<number, Set<TextLine>>();
   const strays = new Set<TextLine>();
   model.pages.forEach((p, k) => {
@@ -118,11 +126,11 @@ export function taggedTables(model: PdfModel, tree: StructTree | null, chars: re
         else lines.set(table, (lines.get(table) ?? new Set<TextLine>()).add(line));
         const cell = element === null ? -1 : t.over(element, CELL);
         if (cell >= 0) inCell.set(cell, [...(inCell.get(cell) ?? []), word]);
-        else if (element !== null && table >= 0 && t.over(element, CAPTION) >= 0) captions.set(table, [...(captions.get(table) ?? []), wordText(word)]);
+        else if (element !== null && table >= 0 && t.over(element, CAPTION) >= 0) captions.set(table, [...(captions.get(table) ?? []), word]);
       }
     }
   });
-  return [...lines].flatMap(([table, of]): RawTable[] => {
+  return [...lines].flatMap(([table, of]): TaggedTable[] => {
     if (nested.has(table) || [...of].some((l) => strays.has(l))) return [];
     const rows = rowsIn(t, table);
     let head = 0;
@@ -131,23 +139,28 @@ export function taggedTables(model: PdfModel, tree: StructTree | null, chars: re
       const words = inCell.get(c.element) ?? [];
       return row < head ? drawnOnce(words) : words;
     };
+    const caption = captions.get(table) ?? [];
     const { cells, doubts } = placedCells(rows.map((r, row) => r.map((c) => ({ ...c, words: wordsIn(c, row) }))));
     if (!isTable(cells)) return [];
     const pages = cells.flatMap((c) => c.words.map((w) => w.page));
+    const kept = new Set(cells.flatMap((c) => c.words));
     return [
-      withoutBlanks({
+      {
         page: Math.min(...pages),
         last: Math.max(...pages),
         rows: Math.max(...cells.map((c) => c.row + c.rows)),
         cols: Math.max(...cells.map((c) => c.col + c.cols)),
         cells,
         head: head === 0 ? null : head,
-        caption: (captions.get(table) ?? []).join(" "),
+        caption: caption.map(wordText).join(" "),
         lines: of,
         doubts,
         across: false,
         ruled: false,
-      }),
+        part: null,
+        captioned: new Set(caption.map((w) => w.line)),
+        again: rows.flatMap((r) => r.flatMap((c) => (inCell.get(c.element) ?? []).filter((w) => !kept.has(w)))),
+      },
     ];
   });
 }

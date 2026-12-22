@@ -243,5 +243,5 @@ export function gridOf(
   }
   const ruled = standing?.ruled === true;
   const groups = rowGroups(rows, acrossOf(page.strokes, shadedOn(page), columns), { spans: columns, ruled, at });
-  return gridIn({ groups, columns, ruled, rules: standing?.rules ?? [], at, wide: new Map() }, page, own, face);
+  return gridIn({ groups, columns, ruled, rules: standing?.rules ?? [], at, wide: new Map(), lines: null }, page, own, face);
 }
