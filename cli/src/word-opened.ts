@@ -1,6 +1,7 @@
-// What a Word file's open prints after its guide: body.md with its line numbers, or where the folder splits the body
-// (SWITCHES.fileChars) the files of body/ in order, whole while they fit. The guide lists them all with their headings.
-import { readFileSync } from "node:fs";
+// What a Word file's open prints after its guide: header-footer.md where it is a few lines, whose words a change of the
+// body may have to go with, then body.md with its line numbers, or where the folder splits the body (SWITCHES.fileChars)
+// the files of body/ in order, whole while they fit. The guide lists them all with their headings.
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Paths } from "@agentic-office/host/state";
 import { bodyUnder } from "@agentic-office/host/store";
@@ -11,7 +12,35 @@ import { marksSaid } from "./page-marks.ts";
 import type { Said } from "./verbs.ts";
 import { workingLine } from "./working.ts";
 
-function shownIn(p: Paths, room: number): Shown {
+const HEADERS = "header-footer.md";
+/** The most lines, and characters by `size`, of header-footer.md an open prints. */
+const FEW = { lines: 6, size: 900 };
+
+/** A line of a header or footer that has no words. */
+const BLANK = /^(?:\{[0-9a-z]{6}\}\+? ?)?(?:\[[^\]]*\] ?)?$/u;
+
+/** header-footer.md's lines as an open prints them; none where it has no words, or more than a few lines. */
+function headersIn(p: Paths): string[] {
+  const path = join(p.folder, HEADERS);
+  const text = existsSync(path) ? readFileSync(path, "utf8") : "";
+  const lines = numbered(text);
+  const none = text.split("\n").every((l) => BLANK.test(l));
+  return none || lines.length > FEW.lines || size(lines) > FEW.size ? [] : [`${HEADERS}:`, ...lines, ""];
+}
+
+function shownIn(p: Paths, all: number): Shown {
+  const headers = headersIn(p);
+  const { start, what, lines } = bodyIn(p, all - size(headers));
+  const [then, body] = [headers.length === 0 ? [] : [HEADERS], start ? [] : [what]];
+  const files = [...then, ...body].join(" and ");
+  return {
+    then: `${files === "" ? "" : `, then ${files}`}${start ? ` and the start of ${what}` : ""}`,
+    lines: [...headers, ...lines],
+  };
+}
+
+/** The body in at most `room`: whether only the `start` of its first file fits, and `what` is shown. */
+function bodyIn(p: Paths, room: number): { readonly start: boolean; readonly what: string; readonly lines: string[] } {
   const paths = bodyUnder(p.folder);
   const parts = paths.map((path, k) => [
     ...(k === 0 ? marksSaid(p) : []),
@@ -23,10 +52,11 @@ function shownIn(p: Paths, room: number): Shown {
   while (n < parts.length && size(whole(n + 1)) <= room) n++;
   const [first = "body.md"] = paths;
   const next = paths[n];
-  if (n === 0) return { then: ` and the start of ${first}`, lines: within(parts[0] ?? [], room, p.folder, paths) };
+  if (n === 0) return { start: true, what: first, lines: within(parts[0] ?? [], room, p.folder, paths) };
   const all = next === undefined;
   return {
-    then: `, then ${n === 1 ? first : all ? "every file of body/" : `the first ${n} files of body/`}`,
+    start: false,
+    what: n === 1 ? first : all ? "every file of body/" : `the first ${n} files of body/`,
     lines: [...whole(n), ...(all ? [] : ["", readOn(p.folder, next)])],
   };
 }
