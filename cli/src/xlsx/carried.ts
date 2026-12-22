@@ -15,7 +15,8 @@ function areaOf(e: SheetEdit): Area | null {
   return p?.ok === true ? p.range : null;
 }
 
-const formulaAt = (s: SheetModel, row: number, col: number): string | null => {
+/** A cell's formula in words that read the same wherever it is filled to; null for one that is not read, or spills. */
+export const formulaAt = (s: SheetModel, row: number, col: number): string | null => {
   const f = s.cells.get(row, col)?.formula;
   return f?.parsed === true && f.spill === null ? f.relative : null;
 };

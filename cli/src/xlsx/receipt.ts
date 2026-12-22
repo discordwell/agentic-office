@@ -52,6 +52,7 @@ import type { Folders } from "./lines-now.ts";
 import { notWritten, sameLines, writtenLines } from "./lines-written.ts";
 import { signedByAo } from "./notes-signed.ts";
 import { pagesChanged } from "./pages-said.ts";
+import { refusedOnce } from "./refused-once.ts";
 import type { Sent } from "./send.ts";
 import { unwrittenReads } from "./unwritten-reads.ts";
 
@@ -278,7 +279,7 @@ export function xlsxReceipt(x: ReceiptInput): string {
         : results.length > 0
           ? `Nothing written: ${x.name} is as it was.`
           : `Nothing written: every changed line asks for what ${x.name} holds already.`,
-      ...(refused.length === 0 ? [] : ["Not written, to fix:", ...refused]),
+      ...(refused.length === 0 ? [] : ["Not written, to fix:", ...refusedOnce(refused)]),
       ...section("Results to check:", results),
       ...section("Also:", notesKept(x)),
     ].join("\n");
@@ -296,7 +297,7 @@ export function xlsxReceipt(x: ReceiptInput): string {
     ...section("Rows sorted, once every other line was written:", x.sorted ?? []),
     ...(refused.length === 0
       ? []
-      : ["Not written, to fix:", ...refused, ...unwrittenReads(x.sent, x.after).map((l) => `- ${l}`)]),
+      : ["Not written, to fix:", ...refusedOnce(refused), ...unwrittenReads(x.sent, x.after).map((l) => `- ${l}`)]),
     ...section(
       "Written, and not what the saved file shows:",
       looksNotHeld(x.after, [...written, ...x.sent.same], named),

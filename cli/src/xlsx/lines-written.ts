@@ -19,7 +19,9 @@ import { fillShows } from "./fill-shows.ts";
 import { goneLine, lookLine, lostLine, nowAt, type Folders } from "./lines-now.ts";
 import { signerOf } from "./notes-signed.ts";
 import { blocksOnce, readsText, type Blocks } from "./reads-columns.ts";
+import type { NotWritten } from "./refused-once.ts";
 import type { Sent } from "./send.ts";
+import { toldOnce } from "./told-once.ts";
 
 /** Lines written that the receipt names one by one; past this many it counts the rest. */
 const NAMED = 14;
@@ -195,6 +197,9 @@ export function writtenLines(
   );
   const blocks = blocksOnce(after);
   const carried = carriedOnce(edits, after, named);
+  const place = (e: SheetEdit): string => fillPlace(e, edits, after, blocks, named, carried(e) !== null);
+  const told = toldOnce(edits, after, named, { carried, reading: place, words: { content, short: shortText } });
+  const say = (at: string, words: string): Map<string, string[]> => byLine.set(at, [...(byLine.get(at) ?? []), words]);
   const gone = (e: SheetEdit): boolean => e.kind === "rule" && e.from.after === "";
   const rulesGone = Map.groupBy(edits.filter(gone), (e) => where(e.from));
   for (const e of edits) {
@@ -205,15 +210,16 @@ export function writtenLines(
       byLine.set(key, [...new Set([...(byLine.get(key) ?? []), `${went} rules removed`])]);
       continue;
     }
-    const above = carried(e);
-    const place =
-      lookPlace(e, edits) +
-      fillPlace(e, edits, after, blocks, named, above !== null) +
-      onSheet(e, many, named);
+    const range = told.get(e);
+    if (range !== undefined) {
+      if (range.first === e) say(where(range.from), range.text);
+      continue;
+    }
+    const placed = lookPlace(e, edits) + place(e) + onSheet(e, many, named);
     const not = e.from.gone === true ? [] : (refused.get(`${e.from.file}:${e.from.lines[0]}`) ?? []);
     const by = signerOf(e, edits, after, named) ?? undefined;
-    const said = writtenText(e, not.flatMap((p) => p.words ?? []), { above, by });
-    byLine.set(key, [...(byLine.get(key) ?? []), said + place]);
+    const said = writtenText(e, not.flatMap((p) => p.words ?? []), { above: carried(e), by });
+    say(key, said + placed);
   }
   // A line two edits wrote, a new sheet and its view, says its words once.
   const lines = [...byLine].map(([at, xs]) => `- ${at}: ${[...new Set(xs)].join("; ")}`);
@@ -304,7 +310,7 @@ function keptThere(
  * A line no edit was read from, with why. One of a sheet's file that the folder holds no more is quoted whole, and so
  * are the lines under it that the same words are about; of a new row that went in, the cell left out alone.
  */
-function problemLines(p: Problem, sent: Sent, folders: Folders | undefined): string[] {
+function problemLines(p: Problem, sent: Sent, folders: Folders | undefined): NotWritten[] {
   const at = (line: number): string => ` line ${line}${p.anew === true ? "" : nowAt(folders, p.file, line)}`;
   const lost = (line: number | null): string | null => (line === null ? null : lostLine(folders, p.file, line));
   const line = lost(p.line);
@@ -314,9 +320,11 @@ function problemLines(p: Problem, sent: Sent, folders: Folders | undefined): str
   const cell = p.whole === true || rowIn;
   const text = cell ? p.text : (line ?? shortText(p.text));
   const rest = !cell || rowIn || line === null || text.includes(line) || line.includes(text) ? "" : ` You wrote: ${line}`;
+  const held = !cell && line === null && p.anew !== true;
+  const said = (words: string, l: number | null): NotWritten => ({ text: words, file: p.file, line: l, why: p.why });
   return [
-    `- ${p.file}${p.line === null ? "" : at(p.line)}: ${text}: ${p.why}.${rest}`,
-    ...(p.also ?? []).flatMap((l) => (lost(l) === null ? [] : [`- ${p.file}${at(l)}: ${lost(l)}: the same.`])),
+    said(`- ${p.file}${p.line === null ? "" : at(p.line)}: ${text}: ${p.why}.${rest}`, held ? p.line : null),
+    ...(p.also ?? []).flatMap((l) => (lost(l) === null ? [] : [said(`- ${p.file}${at(l)}: ${lost(l)}: the same.`, null)])),
   ];
 }
 
@@ -338,9 +346,9 @@ export function notWritten(
   many = false,
   after?: WorkbookModel,
   named: (sheet: string) => string = (s) => s,
-): string[] {
+): NotWritten[] {
   const seen = new Set<string>();
-  const out: string[] = [];
+  const out: NotWritten[] = [];
   for (const p of problems) out.push(...problemLines(p, sent, folders));
   for (const r of sent.refused) {
     const f = r.edit.from;
@@ -353,10 +361,14 @@ export function notWritten(
       gone === null
         ? (lookLine(folders, r.edit, many) ?? `: ${lostText(folders, r.edit) ?? writtenText(r.edit)}${onSheet(r.edit, many)}`)
         : ` ${gone}`;
+    const why = whyNot(r.reason);
     const kept = keptThere(r.edit, sent, after, named);
-    const line = `- ${where(f)}${said}: not written, since ${whyNot(r.reason)}.${kept}`;
-    if (!seen.has(line)) out.push(line);
-    seen.add(line);
+    const text = `- ${where(f)}${said}: not written, since ${why}.${kept}`;
+    // The sheet's file holds the line still, so that the receipt may count it with others of its reason.
+    const held = f.lines.length === 1 && f.gone !== true && kept === "";
+    const line = held && first !== undefined && lostLine(folders, f.file, first) === null ? first : null;
+    if (!seen.has(text)) out.push({ text, file: f.file, line, why });
+    seen.add(text);
   }
   return out;
 }
