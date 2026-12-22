@@ -1,7 +1,7 @@
 // A row typed in a table beside a row that holds a reviewer's pending change: the new row takes the looks of that row
 // and none of its words or marks, so it is written, directly or tracked, and the reviewer's change stays pending as it
 // was. Rejecting a tracked save's changes and the reviewer's gives the table as the file had it. A row the reviewer put
-// in can be deleted too: it holds both marks then.
+// in can be deleted too, which holds both marks then, and a column can cross it.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
@@ -12,7 +12,7 @@ import { mainXml, wordFile } from "./testing/word.ts";
 afterEach(removeCopies);
 
 const by = (id: number): string => `w:id="${id}" w:author="Odo Pelt" w:date="2026-03-02T08:00:00Z"`;
-const put = (words: string): string => `<w:ins ${by(90)}>${run(words)}</w:ins>`;
+const put = (words: string, id = 90): string => `<w:ins ${by(id)}>${run(words)}</w:ins>`;
 const struck = (words: string): string => `<w:del ${by(90)}>${run(words).replaceAll("w:t", "w:delText")}</w:del>`;
 const BOLDED = `<w:rPr><w:b/><w:rPrChange ${by(90)}><w:rPr/></w:rPrChange></w:rPr>`;
 const TALLER = `<w:trPr><w:trHeight w:val="700"/><w:trPrChange ${by(90)}><w:trPr/></w:trPrChange></w:trPr>`;
@@ -50,6 +50,22 @@ it("a reviewer's new row deleted in a tracked save is gone, and still theirs whe
   expect(out.exit, out.text).toBe(0);
   expect(bodyLines(file).some((l) => l.includes("| Fuel |"))).toBe(false);
   expect(wordsOf(decided(file, "accept"))).not.toContain("Fuel");
+  expect(wordsOf(decided(file, "reject"))).toBe(was);
+  expect(change(mainXml(file))).toBe(changes);
+});
+
+it.each([
+  ["a column added", (l: string) => `${l} Unit |`, "ItemTermsUnitFuelSells dieselUnitWaterFreeUnit"],
+  ["a column deleted", (l: string) => l.replace(/ [^|]* \|$/u, ""), "ItemFuelWater"],
+] as const)("%s across a reviewer's new row is written, and theirs stays pending", async (_, edit, words) => {
+  const file = prices(row(put("Fuel"), put("Sells diesel", 92), PUT_IN));
+  const was = wordsOf(decided(file, "reject"));
+  const changes = change(mainXml(file));
+  await runAo(["open", file], {});
+  editBody(file, (ls) => ls.map((l) => (/^\{\w+\} \| /u.test(l) ? edit(l) : l)));
+  const out = await runAo(["save", file, "--track"], {});
+  expect(out.exit, out.text).toBe(0);
+  expect(wordsOf(decided(file, "accept"))).toContain(words);
   expect(wordsOf(decided(file, "reject"))).toBe(was);
   expect(change(mainXml(file))).toBe(changes);
 });

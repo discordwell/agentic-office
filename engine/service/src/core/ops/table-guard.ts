@@ -90,7 +90,7 @@ export const ROW_COPY_LEAVES: ReadonlySet<RevisionKind> = new Set<RevisionKind>(
   "cell_format",
   "table_format",
 ]);
-/** What a column deletion leaves as it was: the cells' content. It writes the cells' and the grid's own marks. */
+/** What a column deletion leaves as it was: the cells' content and their rows' marks. It marks the cells and the grid. */
 export const COLUMN_DELETE_KEEPS: ReadonlySet<RevisionKind> = new Set<RevisionKind>([
   "insertion",
   "deletion",
@@ -99,7 +99,10 @@ export const COLUMN_DELETE_KEEPS: ReadonlySet<RevisionKind> = new Set<RevisionKi
   "para_mark_deletion",
   "paragraph_format",
   "numbering",
+  ...ROW_MARKS,
 ]);
+/** What a new column leaves as it was: that, and words moved in the cells it goes beside, whose looks alone it copies. */
+export const COLUMN_INSERT_LEAVES: ReadonlySet<RevisionKind> = new Set<RevisionKind>([...COLUMN_DELETE_KEEPS, "move"]);
 
 /**
  * pendingIn for a deletion: another author's pending change of a kind the deletion leaves as it

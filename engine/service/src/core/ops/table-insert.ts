@@ -8,7 +8,7 @@ import { found, locateTarget, refuse, type Context, type Found, type Target } fr
 import { anchorAtPath, placeBefore, type Place } from "./place.ts";
 import { columnProblem, columnTexts, coveredProblem } from "./table-column.ts";
 import { shownRows, tableTarget, type GridRow, type TableTarget } from "./table-grid.ts";
-import { pendingIn, ROW_COPY_LEAVES, shapesIn, spanOf } from "./table-guard.ts";
+import { COLUMN_INSERT_LEAVES, pendingIn, ROW_COPY_LEAVES, shapesIn, spanOf } from "./table-guard.ts";
 import type { Definition } from "../styles/define.ts";
 import { lookOf } from "./table-look.ts";
 import { lined } from "./table-lined.ts";
@@ -236,7 +236,9 @@ function resolveColumns(
     if (!words.ok) return words;
     looks.push({ ...words.value, ...(b.fills === undefined ? {} : { fills: b.fills }) });
   }
-  const problem = columnProblem(c, tt.value, { from: at, to: at - 1 });
+  const problem = columnProblem(c, tt.value, { from: at, to: at - 1 }, (part, spans, anchor) =>
+    pendingIn(c, part, spans, anchor, COLUMN_INSERT_LEAVES),
+  );
   if (problem !== null) return refuse(problem);
   const copied = copiesIn(c, t, op.blocks, `ops[${index}].blocks`);
   if (!copied.ok) return copied;
