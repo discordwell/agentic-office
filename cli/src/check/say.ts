@@ -55,9 +55,10 @@ function lineOf(fs: readonly Finding[]): string {
   const [f, ...rest] = fs;
   if (f === undefined) return "";
   const line = `- ${f.at}: ${f.seen}.${f.fix === "" ? "" : ` ${f.fix}.`}`;
-  const places = [...new Set(rest.map(placeOf))];
+  const places = [...new Set(rest.map(placeOf))].filter((p) => p !== "the file");
   const more = places.length - PLACES;
-  return rest.length === 0 ? line : `${line} ${rest.length} more like it: ${places.slice(0, PLACES).join(", ")}${more > 0 ? ` and ${more} more` : ""}.`;
+  const where = places.length === 0 ? "" : `: ${places.slice(0, PLACES).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+  return rest.length === 0 ? line : `${line} ${rest.length} more like it${where}.`;
 }
 
 /** A workbook's values that only a preview or a phone goes by: after all that a person sees in Excel. */
