@@ -50,7 +50,7 @@ export function heldSplices(
   const added = (rs: readonly Region[]): string =>
     rs
       .map((r) =>
-        r.text === "" ? "" : insertionXml(w, newRuns(e, w, r, undefined), false, ids, stamp),
+        r.text === "" ? "" : insertionXml(w, newRuns(e, w, r, undefined, ids, stamp), false, ids, stamp),
       )
       .join("");
   const before = e.regions.filter((r) => r !== whole && r.to === 0);

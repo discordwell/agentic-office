@@ -77,5 +77,6 @@ export {
   noteIdsIn,
   noteStyles,
   settingsWithNotes,
+  styleNamed,
   type NotePartKind,
 } from "./note-parts.ts";

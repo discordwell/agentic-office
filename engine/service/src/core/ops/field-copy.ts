@@ -1,12 +1,15 @@
 // A copy of a field its part already holds, written where new text names that field by its token, as a copy and
 // paste in Word copies a field: its code and its last result, each run as the field has it. Only a field of plain runs
-// in one paragraph is copied: one over paragraphs, with a pending change, a form field, or one whose runs hold more
-// than text, as a picture or a note, has parts a second copy would break.
+// in one paragraph is copied: one over paragraphs, with a pending change, or one whose runs hold more than text, as a
+// picture or a note, has parts a second copy would break. An older form field's copy keeps its data but its name, which
+// a bookmark of the one it is copied from has.
 import { isEquation } from "@agentic-office/contracts/marks";
-import type { PartName } from "@agentic-office/types";
+import type { Definition } from "../styles/define.ts";
 import { present } from "../projection/present.ts";
-import { LEFT_OUT, newEquation, type EquationSpot } from "./equation-copy.ts";
+import { LEFT_OUT, newEquation } from "./equation-copy.ts";
+import { datesProblem, formMaker, type FormSpot, type NewForm } from "./form-copy.ts";
 import { holdsPageFields, newPageField, pageFieldOf } from "./page-fields.ts";
+import { found, refuse, type Context, type Found, type Target } from "./targets.ts";
 import {
   allPieces,
   children,
@@ -34,17 +37,20 @@ const RUN_PARTS: ReadonlySet<string> = new Set([
 
 type Field = Extract<Piece, { k: "field" }>;
 
-/** A run a copy may repeat: its parts are text and field marks, and no marker holds a form field's data. */
+/** A run a copy may repeat: its parts are text and field marks, a marker holding at most a form field's data. */
 const plainRun = (n: Named, r: number): boolean =>
   n.name[r] === "w:r" &&
-  children(n, r).every((c) => {
-    const name = n.name[c] ?? "";
-    return RUN_PARTS.has(name) && (name !== "w:fldChar" || children(n, c).length === 0);
-  });
+  children(n, r).every(
+    (c) =>
+      RUN_PARTS.has(n.name[c] ?? "") &&
+      (n.name[c] !== "w:fldChar" || children(n, c).every((d) => n.name[d] === "w:ffData")),
+  );
+/** A form field's name in its data, as the copy's markup holds it. */
+const NAMED = /(<((?:[\w.-]+:)?)name\s+\2val=)(["'])[^"']*\3/gu;
 
 /** The markup of a copy of field f, or null when it cannot be copied. */
 function copyOf(n: Named, f: Field): string | null {
-  if (f.revs.length > 0 || f.box !== undefined || f.end < 0) return null;
+  if (f.revs.length > 0 || f.end < 0) return null;
   const source = (el: number): string => {
     const r = elementRange(n.t, el);
     return n.t.source.slice(r.from, r.to);
@@ -55,7 +61,8 @@ function copyOf(n: Named, f: Field): string | null {
   if (parent < 0 || n.t.parent[f.end] !== parent) return null;
   const span = children(n, parent).filter((c) => c >= f.at && c <= f.end);
   if (!span.every((c) => plainRun(n, c) || LEFT_OUT.has(n.name[c] ?? ""))) return null;
-  return span.flatMap((c) => (LEFT_OUT.has(n.name[c] ?? "") ? [] : [source(c)])).join("");
+  const xml = span.flatMap((c) => (LEFT_OUT.has(n.name[c] ?? "") ? [] : [source(c)])).join("");
+  return f.form === undefined && f.box === undefined ? xml : xml.replaceAll(NAMED, "$1$3$3");
 }
 
 /** Each token a field of the story shows, with the markup of a copy of the first such field that can be copied. */
@@ -72,42 +79,55 @@ export function fieldCopies(story: Story, wdoc: WDoc): ReadonlyMap<string, strin
 }
 
 /** A token's markup: a copy's, as it stands, or a new field's, whose runs are written as `write` writes words. */
-export type FieldCopy = string | ((write: (words: string) => string) => string);
+export type FieldCopy = string | ((write: (words: string) => string) => string) | NewForm;
+
+/** The styles the new fields of `copies` take and the file lacks. */
+export const definesOf = (copies: ReadonlyMap<string, FieldCopy> | undefined): readonly Definition[] =>
+  [...(copies?.values() ?? [])].flatMap((c) => (typeof c === "object" ? c.defines : []));
 
 /**
- * The markup `tokens` make in the part: a copy of the field each ⟦field …⟧ names, a new page field in a header or
- * footer (page-fields.ts), a new equation for each ⟦equation …⟧ where `spot` writes it (equation-copy.ts); and the
- * tokens that make none.
+ * The markup `tokens` make in the target's part: a copy of the field each ⟦field …⟧ names, a new page field in a header or
+ * footer (page-fields.ts), a new equation for each ⟦equation …⟧ where `spot` writes it (equation-copy.ts), a new form
+ * field for each token that types one (form-copy.ts). A token that makes none is refused, and so is a new date's that
+ * its format shows in other words, which `path` holds.
  */
 export function copiesOf(
-  wdoc: WDoc,
-  part: PartName,
+  { wdoc }: Context,
+  t: Target,
   tokens: readonly string[] | undefined,
-  spot: EquationSpot,
-): { readonly copies: ReadonlyMap<string, FieldCopy>; readonly missing: readonly string[] } {
-  if (tokens === undefined || tokens.length === 0) return { copies: new Map(), missing: [] };
-  const story = wdoc.stories.find((s) => s.part === part);
+  spot: FormSpot,
+  path: string,
+): Found<ReadonlyMap<string, FieldCopy>> {
+  if (tokens === undefined || tokens.length === 0) return found(new Map());
+  const story = wdoc.stories.find((s) => s.part === t.story.story.part);
   const all = story === undefined ? new Map<string, string>() : fieldCopies(story, wdoc);
   const paged = story !== undefined && holdsPageFields(story.scope);
   const copies = new Map<string, FieldCopy>();
-  for (const t of tokens) {
-    const page = paged ? pageFieldOf(t) : null;
+  const formOf = story === undefined ? () => null : formMaker(wdoc, story, spot);
+  for (const token of tokens) {
+    const page = paged ? pageFieldOf(token) : null;
     const xml =
       page !== null
         ? newPageField(page.name, page.result)
-        : story !== undefined && isEquation(t)
-          ? (newEquation(story, t, spot) ?? undefined)
-          : all.get(t);
-    if (xml !== undefined) copies.set(t, xml);
+        : story !== undefined && isEquation(token)
+          ? (newEquation(story, token, spot) ?? undefined)
+          : all.get(token);
+    const made = xml ?? formOf(token);
+    if (made !== null) copies.set(token, made);
   }
-  return { copies, missing: [...new Set(tokens)].filter((t) => !copies.has(t)) };
+  const missing = [...new Set(tokens)].filter((x) => !copies.has(x));
+  if (missing.length > 0)
+    return refuse({ code: "would_drop_atom", anchor: t.anchor, atoms: missing, how: "added" });
+  const date = datesProblem(tokens, wdoc.sheet.defaults.lang, path);
+  return date === null ? found(copies) : refuse(date);
 }
 
-/** `text` written by `write`, each copy's token in it replaced by the copy's markup. */
+/** `text` written by `write`, each copy's token in it replaced by the copy's markup; a new control's `inserted`. */
 export function withCopies(
   text: string,
   copies: ReadonlyMap<string, FieldCopy> | undefined,
   write: (words: string) => string,
+  inserted: (control: string) => string,
 ): string {
   if (copies === undefined || copies.size === 0) return write(text);
   let out = "";
@@ -115,7 +135,8 @@ export function withCopies(
   for (const m of text.matchAll(/⟦[^⟦⟧]*⟧/gu)) {
     const copy = copies.get(m[0]);
     if (copy === undefined) continue;
-    const xml = typeof copy === "string" ? copy : copy(write);
+    const xml =
+      typeof copy === "string" ? copy : typeof copy === "object" ? inserted(copy.xml(write)) : copy(write);
     const words = text.slice(at, m.index);
     out += `${words === "" ? "" : write(words)}${xml}`;
     at = m.index + m[0].length;

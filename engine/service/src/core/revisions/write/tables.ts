@@ -12,7 +12,15 @@ import { markSplice, type MarkedPieces } from "./blocks.ts";
 import { withFormat } from "./format.ts";
 import { deletedParagraph } from "./runs.ts";
 import type { RevisionIds } from "./ids.ts";
-import { cellGone, closeRevision, markRevision, openRevision, runContent, wAt } from "./xml.ts";
+import {
+  cellGone,
+  closeRevision,
+  insertedControl,
+  markRevision,
+  openRevision,
+  runContent,
+  wAt,
+} from "./xml.ts";
 
 const CELL_MARKS = new Set(["w:cellIns", "w:cellDel", "w:cellMerge", "w:tcPrChange"]);
 const ROW_MARKS = new Set(["w:ins", "w:del", "w:trPrChange"]);
@@ -107,6 +115,7 @@ export function newCell(
       p.text,
       copies,
       (words) => `<${w.el("r")}>${rPr}${runContent(w, words)}</${w.el("r")}>`,
+      insertedControl(w, ids, stamp),
     );
   });
   const run =

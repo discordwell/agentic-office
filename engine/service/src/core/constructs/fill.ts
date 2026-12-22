@@ -21,7 +21,7 @@ import { dateOf } from "./date.ts";
 import { textBlocks } from "./new-links.ts";
 import type { OlderItem } from "./older.ts";
 import { nearestSlots, slotKind, slotsOf, type Slot } from "./slots.ts";
-import { issue } from "./words.ts";
+import { issue, wordsOf } from "./words.ts";
 
 export type FillItem =
   | {
@@ -140,8 +140,11 @@ function controlProblem(
   const bad = valueProblem(op, s.where === "block" ? "blocks" : "text", path);
   if (bad !== null) return bad;
   const items = props.items.map((i) => i.display);
-  if (props.kind === "drop_down" && !items.includes(op.text ?? ""))
-    return listProblem(op.text ?? "", s.name, items, path);
+  if (props.kind === "drop_down" && !items.includes(op.text ?? "")) {
+    // The prompt stands in the list Word starts a control with, and is no choice.
+    const prompt = props.placeholder && s.where === "inline" ? wordsOf(s.control.children) : null;
+    return listProblem(op.text ?? "", s.name, items.filter((i) => i !== prompt), path);
+  }
   return dateProblem(props.date, op.text ?? "", path);
 }
 

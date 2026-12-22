@@ -9,6 +9,9 @@ import {
   EQUATION_FORMS,
   equationForm,
   isEquation,
+  misreadField,
+  NEW_FIELDS,
+  newField,
   parseEquation,
 } from "@agentic-office/contracts/marks";
 
@@ -120,6 +123,12 @@ export function atomRefusal(
     capability: null,
     said: `${atomText(token)} ${rest.replace("NOUN", nounOf(token))}`,
   });
+  if (typed !== undefined && misreadField(typed))
+    return {
+      code: "read_only_changed",
+      capability: null,
+      said: `${typed} types no form field. A line makes ${NEW_FIELDS}.`,
+    };
   if (missing !== undefined && typed !== undefined)
     return says(missing, `was changed to ${atomText(typed)}. NOUN is not text; keep it as it was.`);
   // A refusal names a way through, not only a no.
@@ -150,6 +159,8 @@ export function atomRefusal(
         )
       : equationRefused(typed, parsed?.why ?? "the token holds no form");
   }
+  if (typed !== undefined && newField(typed) !== null)
+    return says(typed, "is not in the document here, and a save makes a form field on the body's lines only.");
   // Rows make a new table, its ⟦table⟧ line above them (table-line.ts).
   if (typed !== undefined && /^⟦ *table *(?:⟧| · )/iu.test(typed))
     return says(

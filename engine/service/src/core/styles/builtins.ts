@@ -186,6 +186,8 @@ export const BUILTIN_STYLES: readonly BuiltinStyle[] = [
     ...character("Hyperlink", "Hyperlink", 99, `${LINK_COLOR}<w:u w:val="single"/>`),
     hidden: "used",
   },
+  // Word's look of a form field's prompt until the field is filled.
+  { ...character("PlaceholderText", "Placeholder Text", 99, '<w:color w:val="666666"/>'), hidden: true },
   character("Strong", "Strong", 22, BOLD),
   character("Emphasis", "Emphasis", 20, ITALIC),
   character("SubtleEmphasis", "Subtle Emphasis", 19, ITALIC),

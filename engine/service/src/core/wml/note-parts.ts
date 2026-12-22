@@ -190,7 +190,7 @@ export function settingsWithNotes(n: Named, kinds: readonly NotePartKind[]): str
 }
 
 /** The style a sheet defines under a built-in name or its usual id, or null. */
-function styleNamed(
+export function styleNamed(
   sheet: StyleSheet,
   [name, id]: readonly [string, string],
   type: string,

@@ -120,6 +120,14 @@ function unwrap(n: Named, el: number, out: PartDecision): void {
   );
 }
 
+/** The marks that say a content control's tags are inserted, within an insertion's words (17.13.5.6, 17.13.5.7). */
+const CONTROL_RANGES = new Set(["w:customXmlInsRangeStart", "w:customXmlInsRangeEnd"]);
+function dropControlRanges(n: Named, el: number, out: PartDecision): void {
+  for (let i = el + 1; i < (n.t.pair[el] ?? el); i++)
+    if (CONTROL_RANGES.has(n.name[i] ?? "") && n.t.kind[i] !== TOKEN.end)
+      out.splices.push({ ...elementRange(n.t, i), text: "" });
+}
+
 /** A run-level w:del rejected: its tags gone and its deleted text shown again. */
 export function rejectedDeletion(n: Named, el: number): XmlSplice[] {
   const out: PartDecision = { splices: [], removed: [], merges: [], rewrites: [] };
@@ -140,6 +148,7 @@ function decideRunLevel(
     return;
   }
   unwrap(n, el, out);
+  if (INSERT_LIKE.has(name)) dropControlRanges(n, el, out);
   if (name === "w:del") out.splices.push(...restoreText(n, el));
 }
 

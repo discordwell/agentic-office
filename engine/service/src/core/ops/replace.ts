@@ -27,6 +27,7 @@ import {
 import type { Layout } from "./layout.ts";
 import { layoutOf } from "./layout.ts";
 import { keptMarksProblem, runsOf, sidesFit } from "./marked.ts";
+import { textBeside } from "../constructs/form-facts.ts";
 import { copiesOf, type FieldCopy } from "./field-copy.ts";
 import { longerQuote } from "./found-once.ts";
 import { editProblem } from "./regions.ts";
@@ -332,13 +333,13 @@ export function resolveReplace(
   const mark = noteMark(para.value);
   const kept = mark === undefined ? null : present([mark], c.wdoc).text;
   const after = `${layout.text.slice(0, span.from)}${op.replace}${layout.text.slice(span.to)}`;
-  const { copies, missing } = copiesOf(c.wdoc, t.story.story.part, op.fields, {
-    at: para.value.at,
-    cell: t.block.body.k === "text" && t.block.body.cell !== null,
-    texts: after.split(PARAGRAPH_BREAK),
-  });
-  if (missing.length > 0)
-    return refuse({ code: "would_drop_atom", anchor: t.anchor, atoms: missing, how: "added" });
+  const cell = t.block.body.k === "text" && t.block.body.cell !== null;
+  const texts = after.split(PARAGRAPH_BREAK);
+  const label = cell ? textBeside(t.story.story.blocks, t.block) : "";
+  const spot = { at: para.value.at, cell, texts, before: texts.map(() => label) };
+  const made = copiesOf(c, t, op.fields, spot, `ops[${index}].replace`);
+  if (!made.ok) return made;
+  const copies = made.value;
   const atoms = atomProblem(t, layout, span, op.replace, kept, new Set(copies.keys()));
   if (atoms !== null) return refuse(atoms);
   const docSpan = layout.text.slice(span.from, span.to);

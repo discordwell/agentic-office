@@ -1,10 +1,11 @@
 // The tokens a line may type that the save makes, where it would refuse any other new atom: a copy of a body field
 // (FolderBase.copies; core ops/field-copy.ts), in the body where set_equation is expressible a new equation whose
-// linear form parses (contracts marks/equation-form.ts; core ops/equation-copy.ts), and in header-footer.md a page
-// field, PAGE or NUMPAGES (core ops/page-fields.ts). NewBlock.fields and ReplaceText.fields carry them.
+// linear form parses (contracts marks/equation-form.ts; core ops/equation-copy.ts) and a new form field (contracts
+// marks/form-new.ts; core ops/form-copy.ts), and in header-footer.md a page field, PAGE or NUMPAGES (core
+// ops/page-fields.ts). NewBlock.fields and ReplaceText.fields carry them.
 import type { InlineToken } from "@agentic-office/contracts";
 import type { FolderLine } from "@agentic-office/contracts/folder";
-import { equationForm, isEquation, parseEquation } from "@agentic-office/contracts/marks";
+import { equationForm, isEquation, newField, parseEquation } from "@agentic-office/contracts/marks";
 
 export interface Makes {
   has(token: string): boolean;
@@ -26,12 +27,16 @@ export function copiesOf(
   equations: boolean,
   pages = false,
   links = false,
+  forms = false,
 ): Makes {
   const set = new Set(fields);
   return {
     links,
     has: (t) =>
-      set.has(t) || (equations && isEquation(t) && writable(t)) || (pages && PAGE_FIELD.test(t)),
+      set.has(t) ||
+      (equations && isEquation(t) && writable(t)) ||
+      (pages && PAGE_FIELD.test(t)) ||
+      (forms && newField(t) !== null),
   };
 }
 

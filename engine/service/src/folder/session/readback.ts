@@ -24,7 +24,7 @@ import {
   tagOf,
   withoutFaces,
 } from "../docx/diff/index.ts";
-import { readsAs, tokensMatchText } from "@agentic-office/contracts/marks";
+import { readsAs, shownFields, tokensMatchText } from "@agentic-office/contracts/marks";
 import { showsEmpty } from "../docx/diff/empty-line.ts";
 import { wordless } from "../docx/diff/mark-look.ts";
 import { END_LINE } from "../docx/parse/line.ts";
@@ -99,12 +99,12 @@ function notesGone(now: Lines, drawn: ReadonlySet<string>): string[] {
 const REF = /⟦field REF: "[^"⟧]*"⟧/gu;
 
 /**
- * A match text as compared: a note reference by the note it names, or by its kind when notes.md lacks it; a REF
+ * A match text as compared: a typed form field as it shows once made; a note reference by the note it names, or by its kind when notes.md lacks it; a REF
  * field without its result, which the core computes after a renumbering (core/ops/refs.ts) and refDiffers compares.
  */
 const compared = (text: string, notes: Notes): string =>
   foldMap(
-    text
+    shownFields(text)
       .replace(NOTE, (ref, kind: string) => {
         const id = notes.get(ref);
         return id === undefined ? `⟦${kind}⟧` : `⟦${kind} {${id}}⟧`;

@@ -91,6 +91,7 @@ class SeqWalk {
       body && sw.expressible.has("set_equation"),
       seq.group === HEADER_FOOTER_FILE,
       view.links === true,
+      body && sw.expressible.has("fill_place"),
     );
     this.elsewhere = new Set([...elsewhere].filter((a) => !this.copies.has(a)));
     this.out = out;

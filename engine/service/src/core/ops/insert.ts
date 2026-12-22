@@ -293,13 +293,10 @@ function newBlocks(
     }
     const text = b.text ?? "";
     const path = `ops[${index}].blocks[${k}].text`;
-    const { copies, missing } = copiesOf(c.wdoc, spot.part, b.fields, {
-      at: element,
-      cell: spot.inCell,
-      texts: text.split(PARAGRAPH_BREAK),
-    });
-    if (missing.length > 0)
-      return refuse({ code: "would_drop_atom", anchor: t.anchor, atoms: missing, how: "added" });
+    const at = { at: element, cell: spot.inCell, texts: text.split(PARAGRAPH_BREAK) };
+    const made = copiesOf(c, t, b.fields, at, path);
+    if (!made.ok) return made;
+    const copies = made.value;
     // A copy's token is the one ⟦…⟧ the text may hold.
     const bare = [...copies.keys()].reduce((x, f) => x.replaceAll(f, " ".repeat(f.length)), text);
     // A paragraph moved whole takes its fields along, whose tokens its text shows (movedProblem).

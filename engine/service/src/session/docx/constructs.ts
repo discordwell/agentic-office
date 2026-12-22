@@ -9,13 +9,14 @@ import type {
   ReceiptNote,
   RenumberedNote,
 } from "@agentic-office/contracts";
-import { ledElsewhere } from "@agentic-office/contracts/marks";
+import { ledElsewhere, newField } from "@agentic-office/contracts/marks";
 import type { AnchorId, FillPlace, OpId, StoryScope } from "@agentic-office/types";
 import { bindAnchors, matchedNotes } from "../../core/anchors/index.ts";
 import { byAnchor, shownStories } from "../../core/checks/index.ts";
 import { boxesIn } from "../../core/constructs/check.ts";
 import { wrappersIn } from "../../core/constructs/edges.ts";
 import { fillablesIn } from "../../core/constructs/fill-place.ts";
+import { listsIn } from "../../core/constructs/older.ts";
 import { FILE_PROPERTIES, packagePart, packageParts, samePart } from "../../core/opc/index.ts";
 import { boxLinks } from "../../core/projection/box-words.ts";
 import { viewOf } from "../../core/projection/view.ts";
@@ -64,11 +65,14 @@ export function declaredConstructs(
         state,
         (created.get(e.op) ?? []).filter((a) => live.has(a)),
       );
+    if (op.op === "replace_text" && makesForm(op.fields))
+      return formsOn(state, [op.anchor, ...(created.get(e.op) ?? [])]);
     if (op.op === "insert_blocks" || op.op === "insert_note") {
       // made[k] is block k only because an op with links writes one paragraph per block: the core refuses links on
       // a table, row or cell block and a table beside a paragraph (blocksProblem), and a note of cells (textBlocks).
       const made = created.get(e.op) ?? [];
-      return op.blocks.flatMap((b, k): DeclaredConstruct[] => {
+      const forms = op.blocks.some((b) => makesForm(b.fields)) ? formsOn(state, made) : [];
+      const own = op.blocks.flatMap((b, k): DeclaredConstruct[] => {
         const on = made[k];
         // A paragraph moved here brings its own links.
         if (on !== undefined && live.has(on) && b.moved === true)
@@ -77,10 +81,19 @@ export function declaredConstructs(
           ? []
           : [{ kind: "link", on, key: "" }];
       });
+      return [...own, ...forms];
     }
     return [];
   });
 }
+
+/** Whether a text's tokens (NewBlock.fields) make a form field: a new one, or a copy of an older drop-down or box. */
+const makesForm = (fields: readonly string[] | undefined): boolean =>
+  (fields ?? []).some((t) => newField(t) !== null || t.startsWith("⟦field FORM"));
+
+/** A control declared on each block that holds one the op's text made. */
+const formsOn = (state: DocState, on: readonly AnchorId[]): DeclaredConstruct[] =>
+  copiedConstructs(state, on).filter((d) => d.kind === "control");
 
 /** Whether the fill chose an entry of an older drop-down, which no revision records (write-older.ts). */
 function choosesEntry(state: DocState, op: FillPlace): boolean {
@@ -102,7 +115,7 @@ function copiedConstructs(state: DocState, made: readonly AnchorId[]): DeclaredC
     if (b?.source.k !== "p") return [];
     const pieces = b.source.para.pieces;
     const kinds = wrappersIn(pieces).map((p) => (p.k === "link" ? "link" : "control"));
-    if (boxesIn(pieces).length > 0) kinds.push("control");
+    if (boxesIn(pieces).length > 0 || listsIn(pieces).length > 0) kinds.push("control");
     return [...new Set(kinds)].map((kind) => ({ kind, on, key: "" }));
   });
 }

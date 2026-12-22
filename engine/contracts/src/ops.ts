@@ -103,8 +103,8 @@ const TypedSpanSchema: Schema<TypedSpan> = z.strictObject({
   ...SPAN,
   side: opt(z.enum(["before", "after"])),
 });
-/** A field's or an equation's token, as the projection shows it (NewBlock.fields, ReplaceText.fields). */
-const FIELD_TOKEN = z.string().regex(/^⟦(?:field|equation) [^⟦⟧]+⟧$/u);
+/** A field's, an equation's or a form field's token, as a line types it (NewBlock.fields, ReplaceText.fields). */
+const FIELD_TOKEN = z.string().regex(/^⟦(?:field|equation|control|check box)(?: [^⟦⟧]+)?⟧$/u);
 export const ReplaceTextSchema: Schema<ReplaceText> = z.strictObject({
   op: z.literal("replace_text"),
   anchor: AnchorIdSchema,

@@ -4,6 +4,7 @@
 // operations. A table it made or reshaped keeps widths Word can lay out (widths.ts). An empty result means the
 // write did what it said.
 import type { DocState, EffectDiff, FormatEffect, OpEffect } from "@agentic-office/contracts";
+import { shownFields } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
 import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.ts";
 import { keyedNotes } from "../anchors/note-names.ts";
@@ -240,7 +241,10 @@ export function verifyEffect(
         detail: `the reopened write does not bind its anchors: ${a}`,
       },
     ];
-  const [was, now] = keyedNotes(b, a);
+  const [noteWas, noteNow] = keyedNotes(b, a);
+  // A form field an op types reads as it shows once made.
+  const was = (text: string): string => noteWas(shownFields(text));
+  const now = (text: string): string => noteNow(shownFields(text));
   const want = expectations(b, effect, was);
   const got = blocksOf(a);
   const byText = new Map<string, AnchorId[]>();

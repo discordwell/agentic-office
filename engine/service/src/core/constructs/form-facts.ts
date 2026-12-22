@@ -1,9 +1,9 @@
 // What the form fields of a document take, for the folder's guide: each date field's format and each drop-down's list,
 // by the name a person reads the field by.
 import { formPlaces } from "@agentic-office/contracts/marks";
-import type { ViewBlock } from "../projection/model.ts";
-import type { Piece } from "../wml/index.ts";
+import type { ViewBlock, ViewText } from "../projection/model.ts";
 import { fillablesIn } from "./fill-place.ts";
+import { wordsOf } from "./words.ts";
 
 /** A date field: its name, and the format it shows its date in. */
 export interface DateForm {
@@ -28,15 +28,16 @@ const LABEL = 5;
 const TOKENS = /⟦(?:[^⟦⟧]|⟦[^⟦⟧]*⟧)*⟧/gu;
 
 const textOf = (b: ViewBlock | undefined): string => (b?.body.k === "text" ? b.body.text : "");
-/** The last words of a text before a field, without the marks that end a label. */
-const lastWords = (text: string): string =>
+const cellOf = (b: ViewBlock | undefined): ViewText["cell"] => (b?.body.k === "text" ? b.body.cell : null);
+/** The words of a text before a field, back to the field or box before it, without the marks that end a label. */
+export const wordsBefore = (text: string): string[] =>
   text
     .replaceAll(TOKENS, "|")
     .replace(/^.*\|/su, "")
     .replace(/[\s:.·…_⇥↵]+$/u, "")
     .split(/[\s⇥↵]+/u)
-    .slice(-LABEL)
-    .join(" ");
+    .filter((x) => x !== "");
+const lastWords = (text: string): string => wordsBefore(text).slice(-LABEL).join(" ");
 
 type FormPiece = ReturnType<typeof fillablesIn>[number];
 
@@ -57,18 +58,18 @@ function takes(p: FormPiece): Omit<DateForm, "name"> | Omit<ListForm, "name"> | 
   return { entries, other: kind === "combo_box" };
 }
 
-/** The block before in the same row of a table, or in the same run of paragraphs: where a field's label may stand. */
+/** The text block before block `i`: in its own cell or an earlier one of its row, or in the same run of paragraphs. */
 function beside(blocks: readonly ViewBlock[], i: number): ViewBlock | undefined {
-  const [b, prev] = [blocks[i], blocks[i - 1]];
-  const same = (k: number): boolean => prev?.path[k] === b?.path[k];
-  const length = b?.path.length ?? 0;
-  return prev?.scope === b?.scope && prev?.path.length === length && [...Array(Math.max(0, length - 2)).keys()].every(same)
-    ? prev
-    : undefined;
+  const cell = cellOf(blocks[i]);
+  if (cell === null) return cellOf(blocks[i - 1]) === null ? blocks[i - 1] : undefined;
+  const prev = blocks.slice(0, i).findLast((b) => cellOf(b) !== null);
+  const at = cellOf(prev);
+  return at?.table === cell.table && at.row === cell.row ? prev : undefined;
 }
 
-const wordsOf = (pieces: readonly Piece[]): string =>
-  pieces.map((p) => (p.k === "text" ? p.text : "")).join("");
+/** The text of the cell before block `b`'s in its row, or of the paragraph before it. */
+export const textBeside = (blocks: readonly ViewBlock[], b: ViewBlock): string =>
+  textOf(beside(blocks, blocks.indexOf(b)));
 
 /** What the date fields and the lists of these blocks take, in order. */
 export function formFacts(blocks: readonly ViewBlock[]): FormFacts {

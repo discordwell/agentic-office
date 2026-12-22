@@ -27,7 +27,7 @@ import {
   type RunWork,
 } from "./runs.ts";
 import { takenBack } from "./taken-back.ts";
-import { closeRevision, newRun, openRevision, reopenTags, wAt, type W } from "./xml.ts";
+import { closeRevision, insertedControl, newRun, openRevision, reopenTags, wAt, type W } from "./xml.ts";
 
 export interface ParagraphEdit {
   readonly n: Named;
@@ -207,13 +207,20 @@ function contentStart(e: ParagraphEdit): number {
 }
 
 /** The runs of a region's new text: one with the copied properties, or one per piece the agent marked. */
-export function newRuns(e: ParagraphEdit, w: W, r: Region, source: number | undefined): string {
+export function newRuns(
+  e: ParagraphEdit,
+  w: W,
+  r: Region,
+  source: number | undefined,
+  ids: RevisionIds,
+  stamp: TurnStamp,
+): string {
   const wrap = (inner: string): string =>
     inner === "" ? "" : `<${w.el("rPr")}>${inner}</${w.el("rPr")}>`;
   const mark = source === undefined ? markItems(e.n, e.para.at) : null;
   const rPr = mark === null ? copiedRunProps(e.n, source) : wrap(mark.map((x) => x.xml).join(""));
   const run = (props: string, text: string): string =>
-    withCopies(text, e.copies, (words) => newRun(w, props, words));
+    withCopies(text, e.copies, (words) => newRun(w, props, words), insertedControl(w, ids, stamp));
   if (r.runs === undefined) return run(rPr, r.text);
   const next = e.layout.segments.find((s): s is Shown => shown(s) && s.to > r.to)?.leaf.run;
   return r.runs
@@ -266,7 +273,7 @@ function brokenXml(
   return halvesOf(r)
     .map((half, k) => {
       const runs =
-        half.text === "" ? "" : insertionXml(w, newRuns(e, w, half, source), join, ids, stamp);
+        half.text === "" ? "" : insertionXml(w, newRuns(e, w, half, source, ids, stamp), join, ids, stamp);
       if (k === 0) return runs;
       plan.breaks.written += 1;
       const last = plan.breaks.written === plan.breaks.total;
@@ -331,7 +338,7 @@ function planRegion(
     throw new RangeError("a paragraph break inside another author's insertion");
   const ins = r.text.includes(PARAGRAPH_BREAK)
     ? brokenXml(e, w, r, place, plan, source, ids, stamp)
-    : insertionXml(w, newRuns(e, w, r, source), place.k === "run" && place.join, ids, stamp);
+    : insertionXml(w, newRuns(e, w, r, source, ids, stamp), place.k === "run" && place.join, ids, stamp);
   const t = e.n.t;
   const xml =
     split === null

@@ -55,6 +55,17 @@ export function closeRevision(w: W, tag: RevisionTag): string {
   return `</${w.el(tag)}>`;
 }
 
+/**
+ * A new content control's markup in a tracked insertion: a range of its own says that its tags are inserted too, since
+ * the w:ins round it says so of its runs alone (17.13.5.6 and 17.13.5.7).
+ */
+export const insertedControl =
+  (w: W, ids: RevisionIds, stamp: TurnStamp) =>
+  (xml: string): string => {
+    const id = ids.unrecorded();
+    return `<${w.el("customXmlInsRangeStart")}${w.revision(id, stamp)}/>${xml}<${w.el("customXmlInsRangeEnd")}${w.attrs({ id: `${id}` })}/>`;
+  };
+
 const REVISION_TAGS = new Set<string>(["ins", "del", "moveFrom", "moveTo"]);
 
 /**

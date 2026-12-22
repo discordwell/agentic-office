@@ -20,6 +20,7 @@ import { ownRuns } from "./own-runs.ts";
 import { earlier } from "./props.ts";
 import {
   closeRevision,
+  insertedControl,
   markRevision,
   openRevision,
   runContent,
@@ -230,7 +231,12 @@ export function newParagraphs(
         own && typeof like === "number" ? ownRuns(n, like, changed, mine === "marked") : null;
       const runs = (own ? [] : mine).map((piece) => {
         const write = (props: string): string =>
-          withCopies(piece.text, copies[k], (words) => runOf(props, words, piece.format));
+          withCopies(
+            piece.text,
+            copies[k],
+            (words) => runOf(props, words, piece.format),
+            insertedControl(w, ids, stamp),
+          );
         if (piece.format === null) return write(rPr);
         const inner =
           styled === null

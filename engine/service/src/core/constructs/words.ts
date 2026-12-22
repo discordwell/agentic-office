@@ -14,7 +14,7 @@ import {
   type Target,
 } from "../ops/targets.ts";
 import { unsafeShape } from "../revisions/read/refusal.ts";
-import type { Named, WPara } from "../wml/index.ts";
+import type { Named, Piece, WPara } from "../wml/index.ts";
 
 export interface Words {
   readonly target: Target;
@@ -74,3 +74,7 @@ export function resolveWords(c: Context, op: SpanRef, index: number, path: strin
     );
   return found({ target: t, para: para.value, n, layout, span, notes });
 }
+
+/** The words pieces hold as plain text, those of links and controls in them left out. */
+export const wordsOf = (pieces: readonly Piece[]): string =>
+  pieces.map((p) => (p.k === "text" ? p.text : "")).join("");

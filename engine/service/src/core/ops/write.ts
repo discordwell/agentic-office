@@ -35,6 +35,7 @@ import { writeJoined } from "./breaks.ts";
 import { writeContents } from "./contents.ts";
 import { applyRegions } from "./diff.ts";
 import type { DeletePlan } from "./delete.ts";
+import { definesOf } from "./field-copy.ts";
 import { showsAlone, withBreak, withSectPr } from "./held-break.ts";
 import type { InsertPlan } from "./insert.ts";
 import type { FormatPlan } from "./format-plan.ts";
@@ -409,7 +410,11 @@ export function writePlans(
   }
   const defined = definitionEdits(
     state.doc,
-    plans.flatMap((p) => ("defines" in p ? (p.defines ?? []) : [])),
+    plans.flatMap((p) => [
+      ...("defines" in p ? (p.defines ?? []) : []),
+      ...("copies" in p && p.k !== "section" ? definesOf(p.copies) : []),
+      ...(p.k === "insert" ? p.blocks.flatMap((b) => definesOf(b.copies)) : []),
+    ]),
   );
   if (!defined.ok)
     return { ok: false, reason: { code: "core_fault", guard: "post_write_check", id: defined.id } };

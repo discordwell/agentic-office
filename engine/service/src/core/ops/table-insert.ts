@@ -80,19 +80,22 @@ const issue = (path: string, problem: string, expected: string): RefusalReason =
 });
 
 /** What the blocks' texts' tokens make in `t`'s part (copiesOf), or the refusal of one that makes none there. */
-function copiesIn(c: Context, t: Target, blocks: readonly NewBlock[]): Found<Pick<Base, "copies">> {
+function copiesIn(
+  c: Context,
+  t: Target,
+  blocks: readonly NewBlock[],
+  path: string,
+): Found<Pick<Base, "copies">> {
   const tokens = blocks.flatMap((b) => b.fields ?? []);
-  const texts = blocks.flatMap((b) => [...(b.cells ?? []), ...(b.rows ?? []).flat()]);
   const s = t.block.source;
+  const rows = blocks.flatMap((b) => [...(b.cells === undefined ? [] : [b.cells]), ...(b.rows ?? [])]);
+  // A new column's cells stand under one another, none after another in its row.
+  const column = t.block.kind === "cell";
+  const before = rows.flatMap((row) => row.map((_, k) => (column ? "" : (row[k - 1] ?? ""))));
   const at = s.k === "tbl" || s.k === "row" ? s.table.at : s.k === "sdt" ? s.sdt.at : s.para.at;
-  const { copies, missing } = copiesOf(c.wdoc, t.story.story.part, tokens, {
-    at,
-    cell: true,
-    texts,
-  });
-  if (missing.length > 0)
-    return refuse({ code: "would_drop_atom", anchor: t.anchor, atoms: missing, how: "added" });
-  return found(copies.size === 0 ? {} : { copies });
+  const made = copiesOf(c, t, tokens, { at, cell: true, texts: rows.flat(), before }, path);
+  if (!made.ok) return made;
+  return found(made.value.size === 0 ? {} : { copies: made.value });
 }
 
 /** The row `like` names, which must be a row of the same table; or the anchor row. */
@@ -147,7 +150,7 @@ function resolveRows(
   if (!tt.ok) return tt;
   const anchorRow = tt.value.row;
   if (anchorRow === null) return refuse(issue(`ops[${index}].anchor`, "no row", "a row anchor"));
-  const copied = copiesIn(c, t, op.blocks);
+  const copied = copiesIn(c, t, op.blocks, `ops[${index}].blocks`);
   if (!copied.ok) return copied;
   const rows: PlannedRow[] = [];
   for (const [k, b] of op.blocks.entries()) {
@@ -223,7 +226,7 @@ function resolveColumns(
   }
   const problem = columnProblem(c, tt.value, { from: at, to: at - 1 });
   if (problem !== null) return refuse(problem);
-  const copied = copiesIn(c, t, op.blocks);
+  const copied = copiesIn(c, t, op.blocks, `ops[${index}].blocks`);
   if (!copied.ok) return copied;
   return found({
     k: "columns",
@@ -313,7 +316,7 @@ function resolveTable(
     op.where === "after" ? found<Place>({ after: t.anchor, into: null }) : placeBefore(t);
   if (!place.ok) return place;
   const holds = heldBreak(c, t, op, index);
-  const copied = copiesIn(c, t, op.blocks);
+  const copied = copiesIn(c, t, op.blocks, `ops[${index}].blocks`);
   if (!copied.ok) return copied;
   // Each row's height as its line gives it, else that of the table it is made like.
   const theirs = look.look.heights;
