@@ -1,8 +1,9 @@
 // A workbook's charts.md: per sheet, a chart a line in its parts, `chart 1: column "Q3 by depot" · at J3:Q17 ·
 // categories A4:A9 · series C4:C9 named C3 · axes "Depot" / "Deliveries"`. A changed line is an edit of that chart, a
 // removed one deletes it, and a `chart:` line with no number adds one. A chart the writer cannot change is a line of
-// its own kind, kept as it is. A legend and the category labels' place are parts in Excel's words: sheet.chart's wire
-// has neither, so a save lays them on the parsed op (diff-charts.ts, edits.ts).
+// its own kind, kept as it is. A legend, the category labels' place, each point's value and the alternative text are
+// parts in Excel's words: sheet.chart's wire has none of them for a chart it changes, so a save lays them on the parsed
+// op (diff-charts.ts, edits.ts).
 import {
   formatA1,
   type ChartFirstAt,
@@ -34,6 +35,10 @@ export interface ChartParts {
   readonly stack: ChartStack | null;
   /** A bar chart's end for its first category; null: another chart, or a new bar chart's default, the top. */
   readonly firstAt: ChartFirstAt | null;
+  /** Each point's value written at it; false for a chart where only some series write theirs. */
+  readonly labelled: boolean;
+  /** Its alternative text; null for none. */
+  readonly alt: string | null;
 }
 export interface ChartLine {
   readonly sheet: string;
@@ -53,10 +58,10 @@ export const CHARTS_HEAD: readonly string[] = [
   "# The charts of each sheet, a chart a line, under its sheet's ## heading. Change a line's parts to change its chart,",
   '# remove the line to delete it, or add `chart: column "Title" · at H2:N18 · categories A2:A9 · series B2:B9 named B1`',
   "# (kinds: column, bar, line, pie, area, and scatter, whose categories are its x values) to add one. Other parts:",
-  '# `axes "Month" / "Sales"`, `values as $#,##0` (the code its value axis and data labels draw in), `legend bottom`',
-  "# (top, left, right, top right, none), `labels low` (the category axis's labels: low, high, none, next to axis),",
-  "# `stacked` or `100% stacked` (a column, bar or area chart's series one on another, so each stack is their total),",
-  "# `first at top` or `first at bottom` (the end a bar chart draws its first category's bar at; a new one, the top).",
+  '# `axes "Month" / "Sales"` (`none` for an axis with no title), `values as $#,##0` (the code its value axis and data labels draw in),',
+  "# `data labels` (each point's value written at it), `alt \"Sales fell in May\"` (what it says, for a reader who cannot see it),",
+  "# `legend bottom` (top, left, right, top right, none), `labels low` (the category axis's labels: low, high, none, next to axis),",
+  "# `stacked` or `100% stacked` (a column, bar or area chart's series one on another, so each stack is their total), `first at top` or `first at bottom` (the end a bar chart draws its first category's bar at; a new one, the top).",
   "# A chart made to answer a question plots the measure the answer is about (the total or the rate quoted), not only",
   "# its parts, and its title gives the basis.",
 ];
@@ -72,13 +77,17 @@ const STACK_WORDS: Readonly<Record<ChartStack, string>> = {
   stacked: "stacked",
   percent: "100% stacked",
 };
+const LABELLED = "data labels";
 const keyOf = <K extends string>(words: Readonly<Record<K, string>>, word: string): K | undefined =>
   (Object.keys(words) as K[]).find((k) => words[k] === word);
 
 /** A reference as stored, its "$" dropped: "Summary!C4:C10". */
 const plain = (ref: string | null): string | null =>
   ref === null ? null : ref.replaceAll("$", "");
-const quoted = (s: string | null): string => (s === null ? "none" : `"${s.replaceAll('"', "'")}"`);
+/** A text as a line writes it between its quotes: on one line, its own quotes single. */
+export const lineWords = (s: string | null): string | null =>
+  s === null ? null : s.replaceAll('"', "'").replace(/\s+/gu, " ").trim();
+const quoted = (s: string | null): string => (s === null ? "none" : `"${lineWords(s) ?? ""}"`);
 
 export function chartText(n: number | null, p: ChartParts): string {
   const head = `chart${n === null ? "" : ` ${n}`}: ${p.kind} ${p.title === null ? "untitled" : quoted(p.title)}`;
@@ -89,11 +98,13 @@ export function chartText(n: number | null, p: ChartParts): string {
     ...(p.categories === null ? [] : [`categories ${p.categories}`]),
     ...p.series.map((s) => `series ${s.values}${s.name === null ? "" : ` named ${s.name}`}`),
     ...(p.axes === null ? [] : [`axes ${quoted(p.axes.categories)} / ${quoted(p.axes.values)}`]),
+    ...(p.labelled ? [LABELLED] : []),
     ...(p.numberFormat === null ? [] : [`values as ${p.numberFormat}`]),
     ...(legend === null ? [] : [`legend ${legend}`]),
     ...(p.labels === null ? [] : [`labels ${LABEL_WORDS[p.labels]}`]),
     ...(p.stack === null ? [] : [STACK_WORDS[p.stack]]),
     ...(p.firstAt === null ? [] : [`first at ${p.firstAt}`]),
+    ...(p.alt === null ? [] : [`alt ${quoted(p.alt)}`]),
   ].join(" · ");
 }
 
@@ -119,6 +130,8 @@ function partsOf(c: ChartModel): ChartParts | null {
     labels: labelsOf(c.tickLabels),
     stack: c.stack,
     firstAt: c.firstAt,
+    labelled: c.labelled,
+    alt: c.alt,
   };
 }
 
@@ -187,6 +200,8 @@ export function parseChart(line: string): { n: number | null; parts: ChartParts 
     labels: null,
     stack: null,
     firstAt: null,
+    labelled: false,
+    alt: null,
   };
   for (const seg of rest) {
     const [word = "", ...tail] = seg.trim().split(" ");
@@ -196,6 +211,7 @@ export function parseChart(line: string): { n: number | null; parts: ChartParts 
     if (typeof look === "string") return look;
     if (look !== null) Object.assign(parts, look);
     else if (stack !== undefined) parts.stack = stack;
+    else if (seg.trim() === LABELLED) parts.labelled = true;
     else if (word === "first" && (value === "at top" || value === "at bottom"))
       parts.firstAt = value === "at top" ? "top" : "bottom";
     else if (word === "at") parts.at = value;
@@ -210,30 +226,36 @@ export function parseChart(line: string): { n: number | null; parts: ChartParts 
       const [cat = "", val = ""] = value.split(" / ");
       parts.axes = { categories: unquoted(cat), values: unquoted(val) };
       if (parts.axes.categories === "" || parts.axes.values === "") {
-        const fixed = [cat, val].map((x) => (x.trim() === '""' ? "none" : x.trim())).join(" / ");
+        const fixed = [cat, val].map((x) => (unquoted(x) === "" ? "none" : x.trim())).join(" / ");
         return `"axes ${value}": an axis title has words, or is none: write \`axes ${fixed}\``;
       }
     } else if (word === "values" && tail[0] === "as") parts.numberFormat = tail.slice(1).join(" ");
     else
-      return `"${seg.trim()}" is no part of a chart line: at, categories, series, axes, values as, legend, labels, stacked, 100% stacked, first at top, first at bottom`;
+      return `"${seg.trim()}" is no part of a chart line: at, categories, series, axes, values as, legend, labels, data labels, stacked, 100% stacked, first at top, first at bottom, alt`;
   }
   return { n: m[1] === undefined ? null : Number(m[1]), parts };
 }
 
-/** A `legend` or `labels` part's value, why it reads as none, or null for another part. */
+/** A `legend`, `labels` or `alt` part's value, why it reads as none, or null for another part. */
 function lookPart(
   word: string,
   value: string,
-): Pick<ChartParts, "legend"> | Pick<ChartParts, "labels"> | string | null {
+): Pick<ChartParts, "legend"> | Pick<ChartParts, "labels"> | Pick<ChartParts, "alt"> | string | null {
   if (word === "legend") {
     const at = value === "none" ? "none" : keyOf(LEGEND_WORDS, value);
     return at === undefined
       ? `"legend ${value}": a legend sits ${Object.values(LEGEND_WORDS).join(", ")}, or none`
       : { legend: at };
   }
+  if (word === "alt") {
+    const alt = unquoted(value);
+    return alt === ""
+      ? `"alt ${value}": write what the chart says, \`alt "Sales fell in May"\`, or leave the part out for none`
+      : { alt };
+  }
   if (word !== "labels") return null;
   const at = keyOf(LABEL_WORDS, value);
   return at === undefined
-    ? `"labels ${value}": the category axis's labels sit ${Object.values(LABEL_WORDS).join(", ")}`
+    ? `"labels ${value}": the category axis's labels sit ${Object.values(LABEL_WORDS).join(", ")}; \`${LABELLED}\` writes each point's value at it`
     : { labels: at };
 }

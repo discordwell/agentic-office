@@ -30,6 +30,8 @@ export interface Paint {
   /** A gridline's or an axis line's fill, faint on the slide. */
   readonly rule: string;
   readonly face: string;
+  /** Its texts are dark: no dark slide is under it. */
+  readonly light: boolean;
 }
 const hex2 = (n: number): string => n.toString(16).toUpperCase().padStart(2, "0");
 
@@ -69,6 +71,7 @@ export function paintOf(themed: boolean, a = "a:", dark?: OnDark): Paint {
     series,
     text: dark === undefined ? grey : () => fill(dark.ink),
     rule: dark === undefined ? grey(RULE) : `<${a}solidFill>${ruleColour(dark.ink, a)}</${a}solidFill>`,
+    light: dark === undefined,
     face: themed
       ? `<${a}latin typeface="+mn-lt"/><${a}ea typeface="+mn-ea"/><${a}cs typeface="+mn-cs"/>`
       : "",

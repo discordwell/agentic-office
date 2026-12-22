@@ -5,6 +5,7 @@ import type { PartPlan } from "../deck-write/parts.ts";
 import { childNamed, removal } from "../refs/sheet-xml.ts";
 import type { ChartModel } from "../sml/index.ts";
 import { attributesOf, childElements, elementRange, localName, tagName } from "../xml/access.ts";
+import { escapeAttribute } from "../xml/escape.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 
 /** The anchors of the drawing that hold the chart: its frame, with what it shows. */
@@ -54,4 +55,24 @@ export function moveChart(plan: PartPlan, chart: ChartModel, at: Area): boolean 
   put(from, at.left - 1, at.top - 1);
   put(to, at.right, at.bottom);
   return true;
+}
+
+/** The alternative text of the chart's frame set, or taken off for null. */
+export function describeChart(plan: PartPlan, chart: ChartModel, alt: string | null): void {
+  const t = plan.tokens(chart.drawing);
+  const [frame] = framesOf(t, chart);
+  if (frame === undefined) return;
+  const shape = Array.from({ length: (t.pair[frame] ?? frame) - frame }, (_, k) => frame + k).find(
+    (k) => localName(tagName(t, k)) === "cNvPr",
+  );
+  if (shape === undefined) return;
+  const text = alt === null ? "" : escapeAttribute(alt, '"');
+  const old = attributesOf(t, shape).find((a) => a.name === "descr");
+  const at = t.nameEnd[shape] ?? 0;
+  plan.splice(
+    chart.drawing,
+    old === undefined
+      ? { from: at, to: at, text: text === "" ? "" : ` descr="${text}"` }
+      : { from: old.valueStart, to: old.valueEnd, text },
+  );
 }

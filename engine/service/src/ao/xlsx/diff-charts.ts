@@ -2,7 +2,7 @@
 // it, and a `chart:` line with no number adds one on its heading's sheet.
 import type { ChartItem, ChartSeriesInput } from "@agentic-office/contracts";
 import type { ChartLegendAt, ChartLookIn } from "@agentic-office/types";
-import { parseChart, type ChartLine, type ChartParts, type ChartsLayout } from "./charts.ts";
+import { lineWords, parseChart, type ChartLine, type ChartParts, type ChartsLayout } from "./charts.ts";
 import type { Problem, SheetEdit } from "./edits.ts";
 
 const PATH = "charts.md";
@@ -24,8 +24,9 @@ interface Asked {
 const legendOf = (p: ChartParts): ChartLegendAt | null => (p.legend === "none" ? null : p.legend);
 
 /**
- * The legend, labels, stacking and first end a changed line asks for: a part taken off is no legend, labels next to
- * the axis, or series side by side; a bar chart's first end taken off leaves it where it is.
+ * The legend, labels, stacking, first end, values at the points and alternative text a changed line asks for: a part
+ * taken off is no legend, labels next to the axis, series side by side, no values or no text; a bar chart's first end
+ * taken off leaves it where it is.
  */
 function lookChange(was: ChartParts, now: ChartParts): ChartLookIn | null {
   const legend = legendOf(now) === legendOf(was) ? {} : { legend: legendOf(now) };
@@ -33,7 +34,9 @@ function lookChange(was: ChartParts, now: ChartParts): ChartLookIn | null {
   const tick = labels === (was.labels ?? "nextTo") ? {} : { tickLabels: labels };
   const stack = now.stack === was.stack ? {} : { stack: now.stack };
   const first = now.firstAt === null || now.firstAt === was.firstAt ? {} : { firstAt: now.firstAt };
-  const look = { ...legend, ...tick, ...stack, ...first };
+  const values = now.labelled === was.labelled ? {} : { labels: now.labelled };
+  const alt = now.alt === lineWords(was.alt) ? {} : { alt: now.alt };
+  const look = { ...legend, ...tick, ...stack, ...first, ...values, ...alt };
   return Object.keys(look).length === 0 ? null : look;
 }
 
@@ -41,10 +44,11 @@ function editItem(n: number, was: ChartParts, now: ChartParts, expect: string): 
   const item: { -readonly [K in keyof ChartItem]?: ChartItem[K] } = { edit: n, expect };
   // An `at` taken off leaves the chart where it is.
   if (now.at !== null && now.at !== was.at) item.at = now.at;
-  if (now.title !== was.title) item.title = now.title;
+  if (now.title !== lineWords(was.title)) item.title = now.title;
   if (now.categories !== was.categories) item.categories = now.categories;
   if (JSON.stringify(now.series) !== JSON.stringify(was.series)) item.series = seriesOf(now);
-  if (JSON.stringify(now.axes) !== JSON.stringify(was.axes))
+  const titles = was.axes === null ? null : { categories: lineWords(was.axes.categories), values: lineWords(was.axes.values) };
+  if (JSON.stringify(now.axes) !== JSON.stringify(titles))
     item.axes = now.axes ?? { categories: null, values: null };
   if (now.numberFormat !== was.numberFormat) item.numberFormat = now.numberFormat;
   const look = lookChange(was, now);
@@ -58,6 +62,8 @@ function addItem(p: ChartParts): Asked {
     ...(p.labels === null ? {} : { tickLabels: p.labels }),
     ...(p.stack === null ? {} : { stack: p.stack }),
     ...(p.firstAt === null ? {} : { firstAt: p.firstAt }),
+    ...(p.labelled ? { labels: true } : {}),
+    ...(p.alt === null ? {} : { alt: p.alt }),
   };
   const item: ChartItem = {
     add: p.kind as NonNullable<ChartItem["add"]>,

@@ -15,7 +15,7 @@ import { PartPlan } from "../deck-write/parts.ts";
 import { pagesAcross } from "../printing/index.ts";
 import type { NewCategories, NewSeries } from "../charts/index.ts";
 import { mainDocumentPart, relationshipsOf } from "../opc/index.ts";
-import { deleteChart, moveChart } from "../sheet-write/chart-frames.ts";
+import { deleteChart, describeChart, moveChart } from "../sheet-write/chart-frames.ts";
 import {
   addChart,
   editChart,
@@ -140,6 +140,7 @@ function addOne(
     numberFormat: op.numberFormat ?? null,
     marked,
     labels,
+    alt: op.alt ?? null,
     ...(op.legend === undefined ? {} : { legend: op.legend }),
     ...(op.tickLabels === undefined ? {} : { tickLabels: op.tickLabels }),
     ...(op.firstAt === undefined ? {} : { firstAt: op.firstAt }),
@@ -189,6 +190,7 @@ function editOf(
     ...(op.tickLabels === undefined ? {} : { tickLabels: op.tickLabels }),
     ...(op.firstAt === undefined ? {} : { firstAt: op.firstAt }),
     ...(op.stack === undefined ? {} : { stack: op.stack }),
+    ...(op.labels === undefined ? {} : { labels: op.labels }),
   };
 }
 
@@ -230,6 +232,7 @@ function editOne(
       "its line deleted and added again with the `at`",
     );
   editChart(plan, chart, kind, editOf(op, cats, series), themed);
+  if (op.alt !== undefined) describeChart(plan, chart, op.alt);
   const title = op.title === undefined ? chart.title : op.title;
   const now: SheetChartFact["series"] =
     series === undefined

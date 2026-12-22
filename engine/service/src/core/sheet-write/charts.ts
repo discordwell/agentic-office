@@ -16,12 +16,16 @@ import type {
 } from "@agentic-office/types";
 import {
   catXml,
+  groundSplices,
   labelFormatSplices,
   legendSplices,
   nameXml,
   newChartXml,
   seriesXml,
   stackSplices,
+  valueFormatsOf,
+  valueLabelSplices,
+  readChart,
   valXml,
   xValXml,
   yValXml,
@@ -39,7 +43,7 @@ import type { ChartModel, SheetModel } from "../sml/index.ts";
 import { relOfType } from "../sml/book-parts.ts";
 import { CHART, XDR } from "../sml/strict.ts";
 import { attributesOf, childElements, elementRange, localName, tagName } from "../xml/access.ts";
-import { escapeText } from "../xml/escape.ts";
+import { escapeAttribute, escapeText } from "../xml/escape.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { cellPrefix } from "./rows.ts";
 
@@ -71,6 +75,7 @@ export interface ChartSpec {
   /** The categories drawn in the accent colour, the rest grey; [] for none. */
   readonly marked: readonly number[];
   readonly labels: boolean;
+  readonly alt: string | null;
   /** undefined: the writer's default, a legend for more than one series and low labels for values below zero. */
   readonly legend?: ChartLegendAt | null;
   readonly tickLabels?: ChartTickLabels;
@@ -102,12 +107,13 @@ function topId(t: XmlTokens): number {
 }
 
 /** A frame over the cells of `at` that shows the chart its relationship `rid` names, its namespaces its own. */
-function anchorXml(at: Area, id: number, rid: string): string {
+function anchorXml(at: Area, id: number, rid: string, alt: string | null): string {
+  const descr = alt === null ? "" : ` descr="${escapeAttribute(alt, '"')}"`;
   const corner = (col: number, row: number) =>
     `<xdr:col>${col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${row}</xdr:row><xdr:rowOff>0</xdr:rowOff>`;
   return (
     `<xdr:twoCellAnchor xmlns:xdr="${XDR}" xmlns:a="${A}" editAs="oneCell"><xdr:from>${corner(at.left - 1, at.top - 1)}</xdr:from><xdr:to>${corner(at.right, at.bottom)}</xdr:to>` +
-    `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${id}" name="Chart ${id}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>` +
+    `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${id}" name="Chart ${id}"${descr}/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>` +
     `<a:graphic><a:graphicData uri="${CHART}"><c:chart xmlns:c="${CHART}" xmlns:r="${R}" r:id="${rid}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`
   );
 }
@@ -164,15 +170,15 @@ export function addChart(
       });
     }
     const rid = plan.relate(made.name, relType("chart"), { part });
-    made.frames.push(anchorXml(at, made.frames.length + 2, rid));
+    made.frames.push(anchorXml(at, made.frames.length + 2, rid, spec.alt));
   } else {
     const t = plan.tokens(drawing);
     const rid = plan.relate(drawing, relType("chart"), { part });
     const end = t.start[t.pair[t.root] ?? t.root] ?? t.source.length;
-    plan.splice(drawing, { from: end, to: end, text: anchorXml(at, topId(t) + 1, rid) });
+    plan.splice(drawing, { from: end, to: end, text: anchorXml(at, topId(t) + 1, rid, spec.alt) });
   }
   const height = (at.bottom - at.top + 1) * ROW_EMU;
-  const { legend, ...rest } = spec;
+  const { legend, alt: _, ...rest } = spec;
   const legendAt = legend === undefined ? {} : { legendAt: legend };
   plan.add(
     part,
@@ -279,6 +285,9 @@ function setTitle(
     });
 }
 
+/** What a series added to a chart takes of how the chart writes its values. */
+type Labels = Pick<NewChart, "labels" | "numberFormat" | "stack">;
+
 /** The plot's series as `e` says: each rewritten, series past the old count added, fewer cut. */
 function setSeries(
   plan: PartPlan,
@@ -288,6 +297,7 @@ function setSeries(
   kind: ChartKind,
   e: ChartEdit,
   themed: boolean,
+  labels: Labels,
 ): void {
   const p = prefixOf(t, t.root);
   const sers = childrenNamed(t, plot, "ser");
@@ -302,7 +312,7 @@ function setSeries(
   const cat = e.categories === undefined ? null : e.categories;
   const added = want
     .slice(sers.length)
-    .map((s, k) => seriesXml(kind, sers.length + k, s, cat, { themed, p, a: drawingPrefix(t) }))
+    .map((s, k) => seriesXml(kind, sers.length + k, s, cat, { themed, p, a: drawingPrefix(t) }, labels))
     .join("");
   plan.splice(part, { from: at, to: at, text: added });
 }
@@ -325,16 +335,24 @@ export function editChart(
       : childElements(t, area).find((k) => localName(tagName(t, k)).endsWith("Chart"));
   if (c === undefined || plot === undefined) throw new Error(`${chart.part} has no plot to edit`);
   if (e.title !== undefined) setTitle(plan, chart.part, t, c, e.title);
-  setSeries(plan, chart.part, t, plot, kind, e, themed);
+  const read = readChart(t);
+  const code = e.numberFormat === undefined ? (read === null || read.ex ? null : valueFormatsOf(t, read).axis) : e.numberFormat;
+  const stack = e.stack === undefined ? chart.stack : e.stack;
+  const labels = { labels: e.labels ?? chart.labelled, numberFormat: code, stack };
+  setSeries(plan, chart.part, t, plot, kind, e, themed, labels);
+  const sers = childrenNamed(t, plot, "ser");
+  // The labels of a series setSeries cuts go with it.
+  const stays = e.series === undefined ? sers : sers.slice(0, e.series.length);
   if (area !== undefined) setAxes(plan, chart.part, t, area, e, themed);
-  if (e.numberFormat !== undefined) {
-    // The labels of a series setSeries cuts go with it.
-    const sers = childrenNamed(t, plot, "ser");
-    const stays = e.series === undefined ? sers : sers.slice(0, e.series.length);
+  if (e.numberFormat !== undefined)
     for (const s of labelFormatSplices(t, [plot, ...stays], e.numberFormat))
       plan.splice(chart.part, s);
-  }
+  if (e.labels !== undefined)
+    for (const s of valueLabelSplices(t, plot, stays, e.labels, { code, inside: kind === "area" || stack !== null, themed }))
+      plan.splice(chart.part, s);
   if (e.legend !== undefined) for (const s of legendSplices(t, e.legend)) plan.splice(chart.part, s);
+  if (e.stack != null && chart.stack === null && kind !== "area" && e.labels === undefined)
+    for (const s of groundSplices(t, [plot, ...stays], themed)) plan.splice(chart.part, s);
   if (e.stack !== undefined)
-    for (const s of stackSplices(t, plot, e.stack)) plan.splice(chart.part, s);
+    for (const s of stackSplices(t, plot, e.stack, stays)) plan.splice(chart.part, s);
 }

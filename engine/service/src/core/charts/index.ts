@@ -51,6 +51,7 @@ export { paintOf, ruleColour, type OnDark, type Paint } from "./paint.ts";
 export { idxOf, keptColour, perPoint } from "./series-look.ts";
 export { legendSplices, LEGEND_WORDS, legendWords } from "./legend.ts";
 export { GROUPING, stackSplices } from "./stack.ts";
+export { groundSplices, valueLabelSplices } from "./value-labels.ts";
 export { chartTextSizes, textSizeSplices, type ChartTextSize } from "./text-sizes.ts";
 export {
   takenLook,

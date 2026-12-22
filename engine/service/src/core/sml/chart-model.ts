@@ -38,4 +38,8 @@ export interface ChartModel {
   readonly stack: ChartStack | null;
   /** A bar chart's end for its first category, by its category axis's c:orientation; null for another chart. */
   readonly firstAt: ChartFirstAt | null;
+  /** Every series writes its values at its points; false where none or only some do. */
+  readonly labelled: boolean;
+  /** Its frame's alternative text; null for none. */
+  readonly alt: string | null;
 }

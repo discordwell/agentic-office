@@ -407,6 +407,10 @@ export interface ChartLookIn {
   readonly firstAt?: ChartFirstAt;
   /** A bar, column or area chart's series stacked; null draws them side by side. */
   readonly stack?: ChartStack | null;
+  /** Each point's value written at it; undefined keeps an edited chart's, and gives a new one its neighbour's. */
+  readonly labels?: boolean;
+  /** What the chart says, for a reader who cannot see it; null for none. */
+  readonly alt?: string | null;
 }
 /**
  * A chart on a sheet. chart: its number on the sheet, from 1, as a read lists it; expect: its title now, or
@@ -426,8 +430,6 @@ export type ChartOp =
       readonly numberFormat?: string | null;
       /** The categories the chart answers with, drawn in the accent colour and the rest grey; a bar or column chart. */
       readonly mark?: readonly string[];
-      /** Each point labelled with its value. */
-      readonly labels?: boolean;
     })
   | (ChartLookIn & {
       readonly op: "edit_chart";

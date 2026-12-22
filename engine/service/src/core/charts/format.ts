@@ -67,13 +67,13 @@ export const axisFormatSplice = (
   source = "General",
 ): XmlSplice => numFmtSplice(t, axis, code, source, AXIS_AFTER);
 
-const drawsValues = (t: XmlTokens, el: number): boolean => {
+export const drawsValues = (t: XmlTokens, el: number): boolean => {
   const v = kid(t, el, "showVal", CHART);
   return v !== undefined && bool(attr(t, v, "val"), true);
 };
 
 /** The c:dLbls of `holders` (plots and series) that draw values, and their points' own c:dLbl that do. */
-function valueLabels(t: XmlTokens, holders: readonly number[]): number[] {
+export function valueLabels(t: XmlTokens, holders: readonly number[]): number[] {
   return holders.flatMap((h) => {
     const d = kid(t, h, "dLbls", CHART);
     if (d === undefined) return [];
@@ -82,6 +82,14 @@ function valueLabels(t: XmlTokens, holders: readonly number[]): number[] {
   });
 }
 
+/** A c:dLbls or c:dLbl given `code`, null for its values' own. */
+export const labelFormatSplice = (
+  t: XmlTokens,
+  labels: number,
+  code: string | null,
+  source = "General",
+): XmlSplice => numFmtSplice(t, labels, code, source, LABELS_AFTER);
+
 /** Each data label of `holders` that draws values given `code`, so labels draw what the axis does. */
 export const labelFormatSplices = (
   t: XmlTokens,
@@ -89,7 +97,7 @@ export const labelFormatSplices = (
   code: string | null,
   source = "General",
 ): XmlSplice[] =>
-  valueLabels(t, holders).map((l) => numFmtSplice(t, l, code, source, LABELS_AFTER));
+  valueLabels(t, holders).map((l) => labelFormatSplice(t, l, code, source));
 
 function fixedOf(t: XmlTokens, el: number): string | null {
   const f = kid(t, el, "numFmt", CHART);

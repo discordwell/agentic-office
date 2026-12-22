@@ -11,6 +11,7 @@ import { escapeAttribute, escapeText } from "../xml/escape.ts";
 import { paintOf, type OnDark, type Paint } from "./paint.ts";
 import { A, CHART } from "./read.ts";
 import { GROUPING } from "./stack.ts";
+import { onColour, valueLabelsXml } from "./value-labels.ts";
 import type { AxisLook, TakenLook, TextLook } from "./taken-look.ts";
 
 const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -71,7 +72,7 @@ export interface NewChart {
   /** On a dark slide, how its texts, rules and series show there; absent: as on a light one. */
   readonly dark?: OnDark;
 }
-type Answer = Pick<NewChart, "marked" | "labels" | "numberFormat"> & {
+type Answer = Pick<NewChart, "marked" | "labels" | "numberFormat" | "stack"> & {
   /** The labels' size in hundredths of a point when they carry the values alone; absent: the chart's text. */
   readonly labelSz?: number;
   /** The labels' text as a chart the file holds draws its own; absent: the chart's text. */
@@ -165,7 +166,7 @@ function lookXml(
 }
 
 /** Where a value label sits. Excel takes outEnd on bars and pies only, and on a line or a scatter l, r, t, b or ctr;
- * an area takes no position (inferred from Excel's label options for each type). */
+ * an area, and a bar stacked on another, take none of these (inferred from Excel's label options for each type). */
 const LABEL_AT: Readonly<Record<NewKind, string | null>> = {
   bar: "outEnd",
   column: "outEnd",
@@ -191,10 +192,6 @@ function answerXml(
     )
     .join("");
   if (c.labels !== true) return points;
-  const fmt =
-    c.numberFormat === undefined || c.numberFormat === null
-      ? ""
-      : `<${p}numFmt formatCode="${attr(c.numberFormat)}" sourceLinked="0"/>`;
   const run = (sz: number, b: string, ink: string): string =>
     `<${p}txPr><${a}bodyPr/><${a}lstStyle/><${a}p><${a}pPr><${a}defRPr sz="${sz}" b="${b}">${ink}${paint.face}</${a}defRPr></${a}pPr><${a}endParaRPr lang="en-US"/></${a}p></${p}txPr>`;
   const text =
@@ -203,9 +200,12 @@ function answerXml(
       : c.labelLook === undefined
         ? ""
         : run(c.labelLook.sz, "0", inkOf(paint, c.labelLook, a));
-  const at = LABEL_AT[kind];
+  const at = (c.stack ?? null) === null ? LABEL_AT[kind] : null;
   const pos = at === null ? "" : `<${p}dLblPos val="${at}"/>`;
-  return `${points}<${p}dLbls>${fmt}<${p}spPr><${a}noFill/><${a}ln><${a}noFill/></${a}ln></${p}spPr>${text}${pos}<${p}showLegendKey val="0"/><${p}showVal val="1"/><${p}showCatName val="0"/><${p}showSerName val="0"/><${p}showPercent val="0"/><${p}showBubbleSize val="0"/></${p}dLbls>`;
+  // On a dark slide the text is light, and is read on the colour as it is.
+  const inside = kind === "area" || (kind !== "line" && (c.stack ?? null) !== null);
+  const ground = onColour(p, a, inside && paint.light ? paint.fill("bg1") : `<${a}noFill/>`);
+  return `${points}${valueLabelsXml(p, c.numberFormat ?? null, `${ground}${text}${pos}`)}`;
 }
 
 /**

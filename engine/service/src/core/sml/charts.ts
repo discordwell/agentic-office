@@ -118,7 +118,7 @@ function keptWhy(
   return null;
 }
 
-type Frame = Pick<ChartModel, "n" | "drawing" | "rid" | "at">;
+type Frame = Pick<ChartModel, "n" | "drawing" | "rid" | "at" | "alt">;
 
 /** The chart's part read through core/charts, the one chart reader, and whether the core edits it. */
 function chartOf(doc: OpenDocument, part: PartName, frame: Frame): ChartModel {
@@ -139,6 +139,7 @@ function chartOf(doc: OpenDocument, part: PartName, frame: Frame): ChartModel {
       numberFormat: null,
       stack: null,
       firstAt: null,
+      labelled: false,
     };
   const names = c.plots.map((x) => x.local);
   const [only, more] = c.plots;
@@ -160,6 +161,7 @@ function chartOf(doc: OpenDocument, part: PartName, frame: Frame): ChartModel {
     numberFormat: formatOf(t, c, kind),
     stack: kind === null ? null : (only?.stack ?? null),
     firstAt: kind === "bar" ? firstOf(t, c.axes) : null,
+    labelled: c.series.length > 0 && c.series.every((s) => s.showsValues),
   };
   return { ...frame, part, plots: names, kind, why, title, series, axes, ...look };
 }
@@ -207,7 +209,10 @@ export function readCharts(doc: OpenDocument, sheetPart: PartName): ChartModel[]
     const rid = ref === undefined ? undefined : relId(t, ref);
     const part = rid === undefined ? undefined : rels.find((r) => r.id === rid)?.part;
     if (part == null || rid === undefined) continue;
-    out.push(chartOf(doc, part, { n: out.length + 1, drawing, rid, at: areaOf(t, i) }));
+    const shape = descendants(t, i, "cNvPr", XDR)[0];
+    const alt = (shape === undefined ? undefined : attr(t, shape, "descr")) ?? "";
+    const frame = { n: out.length + 1, drawing, rid, at: areaOf(t, i), alt: alt === "" ? null : alt };
+    out.push(chartOf(doc, part, frame));
   }
   return out;
 }
