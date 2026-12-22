@@ -71,7 +71,7 @@ describe("a row's height", () => {
     const s = await save(file);
     expect(s.exit, s.text).toBe(0);
     expect(byHand(file)).toEqual({ 1: 30, 2: 18, 5: 24 });
-    expect(read(file, "format")).toMatch(/^A1:C1: bold$/mu);
+    expect(read(file, "format")).toMatch(/^A1: bold\nB1:C1: bold · align right$/mu);
   });
 
   it("changes, and fits its text again where it is taken off or asked to fit", async () => {
