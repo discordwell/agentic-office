@@ -22,7 +22,11 @@ const RULE = /^\s*(?:-{3,}|\*{3,}|(?:\* ){2,}\*|(?:- ){2,}-|\[(?:hr|rule|divider
 const QUOTE = /^((?:\{[0-9a-z]{6}\} )?)> ?/u;
 const FENCE = /^\s*```[\w+-]*\s*$/u;
 /** A line that asks for a new page and has no words: the folder's, or a break's sign typed for one. */
-const BREAK = /^\s*(?:\[page break before\]|⟦page break⟧|\\(?:pagebreak|newpage)|<div style="page-break-(?:after|before): ?always;?">\s*<\/div>)\s*$/u;
+const BREAK = /^\s*(?:\[page break before\]|⟦page break⟧|\\(?:pagebreak|newpage)|<div style="page-break-(?:after|before): ?always;?">\s*<\/div>|<!-- ?(?:page ?break|new ?page) ?-->)\s*$/iu;
+/** A note to whoever reads the file, which no document shows. */
+const REMARK = /^\s*<!--(?:(?!-->).)*-->\s*$/u;
+/** An item to tick, `- [ ] Words` or `- [x] Words`. */
+const TICK = /^((?:\{[0-9a-z]{6}\} )?)( *)[-*+] \[([ xX]?)\] (?=\S)/u;
 /** A line's anchor, its look and the rest. */
 const PARTS = /^(\{[0-9a-z]{6}\} )?(?:\[([^\]]*)\] )?(.*)$/u;
 /** What starts a line that is no paragraph of words: a row, an atom's or one of what stands under a line. */
@@ -68,7 +72,13 @@ function markdownRead(lines: readonly string[], laid: readonly string[], notes: 
   const out: (string | null)[] = [...lines];
   const said: string[] = [];
   const of = (at: readonly number[]): string => linesSaid(at.map((k) => k + 1));
-  const listed = items(lines, laid);
+  const ticks = lines.flatMap((l, k) => (TICK.test(l) && !laid.includes(l) ? [k] : []));
+  for (const k of ticks) out[k] = (lines[k] ?? "").replace(TICK, (_, lead: string, gap: string, x: string) => `${lead}${gap.length > 1 ? `[indent ${gap.length * 9} pt] ` : ""}${x.trim() === "" ? "☐" : "☒"} `);
+  if (ticks.length > 0) said.push(`${of(ticks)} read as boxes to tick, \`☐ Words\``);
+  const remarks = lines.flatMap((l, k) => (REMARK.test(l) && !BREAK.test(l) && !laid.includes(l) ? [k] : []));
+  for (const k of remarks) out[k] = null;
+  if (remarks.length > 0) said.push(`${of(remarks)} left out: a comment in <!-- --> would stand in the text as words`);
+  const listed = items(lines, laid).filter((k) => !ticks.includes(k));
   for (const k of listed) {
     // A hollow sign with no spaces before it is an item of the level under.
     out[k] = (lines[k] ?? "").replace(ITEM, (_, lead: string, gap: string, s: string) => `${lead}${gap === "" && s === "◦" ? "  " : gap}- `);

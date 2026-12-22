@@ -106,6 +106,14 @@ describe("HTML's signs among the words", () => {
     expect(text).toContain("`<strong>` is read as bold");
   });
 
+  it("make a box to tick, and a comment no words of the text", async () => {
+    const { exit, text, words, paras } = await between(["- [ ] Tie the boat", "- [x] Rinse the hook", "<!-- a better word for this? -->", "<!-- pagebreak -->", "The tides"]);
+    expect(exit, text).toBe(0);
+    expect(words.slice(1, -1)).toEqual(["☐ Tie the boat", "☒ Rinse the hook", "The tides"]);
+    expect(paras[3]?.xml).toContain("<w:pageBreakBefore/>");
+    expect(text).toContain("left out: a comment in <!-- --> would stand in the text as words");
+  });
+
   it("are words where they are typed as words, or the document holds them so", async () => {
     const typed = await between(["Type &amp;amp; or \\<br> for `&lt;`"]);
     expect(typed.exit, typed.text).toBe(0);
