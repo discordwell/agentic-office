@@ -2,7 +2,7 @@
 // asked, whose CIDs are their own numbers. A reader that looks a CID up in the font's list of characters and one that
 // takes it for the glyph's number then draw the same glyph.
 import type { Glyphs } from "./agree.ts";
-import { flatProgram } from "./charstring.ts";
+import { callsAny, flatProgram } from "./charstring.ts";
 import { Bytes } from "./sfnt.ts";
 
 /** An INDEX: its items, and where it ends. */
@@ -190,7 +190,7 @@ function charsetAt(b: Bytes, at: number, count: number): Map<number, number> {
   return out;
 }
 
-/** A glyph's program that draws nothing: its width at most, and its end. */
+/** A glyph's program that draws nothing: its width at most, and its end; one as short may call a subroutine that draws it. */
 const NOTHING = 6;
 
 /** What a CFF font says of its glyphs; null for one that does not read. */
@@ -205,7 +205,7 @@ export function cffGlyphs(table: Uint8Array): Glyphs | null {
   const list = top.has(ROS) && charset > 2 ? charsetAt(b, charset, programs.length) : null;
   return {
     count: programs.length,
-    blank: (g) => (programs[g]?.length ?? 0) < NOTHING,
+    blank: (g) => (programs[g]?.length ?? 0) < NOTHING && !callsAny(programs[g] ?? new Uint8Array()),
     listed: list === null ? null : (cid) => list.get(cid),
   };
 }

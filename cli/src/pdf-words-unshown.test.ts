@@ -34,6 +34,12 @@ describe("words in a font whose list numbers its letters otherwise than the page
     expect((await runAo(["check", file], {})).exit).toBe(0);
   });
 
+  it("are no matter where each letter's program is one call of the subroutine that draws it", async () => {
+    const file = written("Tandem yard.pdf", cutFontPdf(WORDS, 1, true));
+    expect((await runAo(["look", file], {})).text).not.toMatch(/some readers|every reader/u);
+    expect((await runAo(["check", file], {})).text).toContain("nothing to mend found");
+  });
+
   it("are named by a check of the file against the file as it was, and not where they stood there", async () => {
     const [now, was] = [written("Tandem yard.pdf", APART), written("Tandem yard before.pdf", cutFontPdf([], 1))];
     const said = await runAo(["check", now, "--against", was], {});

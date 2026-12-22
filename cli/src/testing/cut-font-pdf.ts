@@ -5,11 +5,11 @@ import { pdfBytes, stream } from "./pdf-bytes.ts";
 
 const hex = (n: number): string => n.toString(16).padStart(4, "0");
 
-/** One page, "Tandem yard" in Helvetica over each line of `lines` in the cut font. */
-export function cutFontPdf(lines: readonly string[], numbered: number): Uint8Array {
+/** One page, "Tandem yard" in Helvetica over each line of `lines` in the cut font. `called`: its letters are each one call of a subroutine. */
+export function cutFontPdf(lines: readonly string[], numbered: number, called = false): Uint8Array {
   const letters = [...new Set([...lines.join(""), " "])].sort((a, b) => a.charCodeAt(0) - b.charCodeAt(0));
   const codes = (line: string): string => [...line].map((c) => hex(letters.indexOf(c) + 1)).join("");
-  const program = Buffer.from(madeFont({ family: "Stall Song", letters: letters.join(""), outlines: "cff", numbered })).toString("latin1");
+  const program = Buffer.from(madeFont({ family: "Stall Song", letters: letters.join(""), outlines: "cff", numbered, called })).toString("latin1");
   const map = letters.map((c, k) => `<${hex(k + 1)}> <${hex(c.charCodeAt(0))}>`);
   const cmap = [
     "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Made def /CMapType 2 def",

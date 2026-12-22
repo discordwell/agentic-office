@@ -14,6 +14,8 @@ export interface MadeFont {
   readonly spare?: number;
   /** The CFF outlines numbered as a font of many characters has them: the first letter's number, the next ones on from it. */
   readonly numbered?: number;
+  /** Each letter of the CFF outlines drawn whole by a subroutine of its own, so its program is one call. */
+  readonly called?: boolean;
 }
 /** The box a letter is, by its place among the font's letters: its width and height in thousandths of an em. */
 export const boxOf = (k: number): { readonly wide: number; readonly high: number } => ({
@@ -43,10 +45,11 @@ const short = (n: number): number[] => [28, ...u16(n)];
 const long = (n: number): number[] => [29, ...u32(n)];
 
 /** The table of a font named by its glyphs' names, which count as the standard strings do, or numbered from `first`. */
-function cff(count: number, advances: readonly number[], first: number | null): number[] {
+function cff(count: number, advances: readonly number[], first: number | null, called: boolean): number[] {
   const [rmoveto, hlineto, callsubr, back, end, callgsubr] = [21, 6, 10, 11, 14, 29];
   const programs = Array.from({ length: count }, (_, g) => {
     if (g === 0) return [end];
+    if (called) return [...short(g - 107), callgsubr, end];
     const { wide, high } = boxOf(g - 1);
     return [
       ...short((advances[g] ?? 0) - 500), ...short(LEFT), ...short(0), ...short(-107), callgsubr,
@@ -54,7 +57,11 @@ function cff(count: number, advances: readonly number[], first: number | null): 
     ];
   });
   const head = [1, 0, 4, 4, ...index([text("Made")])];
-  const strings = [...index(first === null ? [] : [text("Adobe"), text("Identity")]), ...index([[rmoveto, back]])];
+  const whole = Array.from({ length: called ? count - 1 : 0 }, (_, k) => {
+    const { wide, high } = boxOf(k);
+    return [...short(LEFT), ...short(0), rmoveto, ...short(wide), ...short(high), ...short(-wide), hlineto, back];
+  });
+  const strings = [...index(first === null ? [] : [text("Adobe"), text("Identity")]), ...index([[rmoveto, back], ...whole])];
   const charset = [2, ...u16(first ?? 1), ...u16(count - 2)];
   const glyphs = index(programs);
   // The default width is none's; 500 is what each program's own width is told from; the subroutines follow at once.
@@ -98,7 +105,7 @@ export function madeFont(f: MadeFont): Uint8Array {
   let at = 0;
   const loca = [0, ...outlines.map((o) => (at += o.length))].flatMap(u32);
   const tables: [string, number[]][] = [
-    ...(f.outlines === "cff" ? [["CFF ", cff(count, advances, f.numbered ?? null)] as [string, number[]]] : []),
+    ...(f.outlines === "cff" ? [["CFF ", cff(count, advances, f.numbered ?? null, f.called === true)] as [string, number[]]] : []),
     ["OS/2", [...u16(4), ...u16(700), ...u16(400), ...u16(5), ...u16(0), ...Array<number>(58).fill(0), ...u16(880), ...u16(-120), ...Array<number>(24).fill(0)]],
     ["cmap", [...u16(0), ...u16(1), ...u16(3), ...u16(10), ...u32(12), ...u16(12), ...u16(0), ...u32(16 + groups.length), ...u32(0), ...u32(letters.length), ...groups]],
     ...(f.outlines === "truetype" ? [["glyf", outlines.flat()] as [string, number[]]] : []),

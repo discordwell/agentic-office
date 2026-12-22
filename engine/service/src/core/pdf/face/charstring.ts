@@ -23,6 +23,17 @@ function numberAt(c: Bytes, at: number): number {
   return b < 251 ? (b - 247) * 256 + c.u8(at + 1) + 108 : -(b - 251) * 256 - c.u8(at + 1) - 108;
 }
 
+/** Whether a glyph's program calls a subroutine. */
+export function callsAny(program: Uint8Array): boolean {
+  for (let at = 0; at < program.length;) {
+    const op = program[at] ?? 0;
+    const length = numberLength(op);
+    if (length === 0 && (op === CALL_LOCAL || op === CALL_GLOBAL)) return true;
+    at += Math.max(1, length);
+  }
+  return false;
+}
+
 /** How many numbers each two-byte arithmetic operator leaves more, or fewer, than it takes. */
 const ARITHMETIC: ReadonlyMap<number, number> = new Map([
   [3, -1], [4, -1], [5, 0], [9, 0], [10, -1], [11, -1], [12, -1], [14, 0], [15, -1], [18, -1], [20, -2], [21, 0],
