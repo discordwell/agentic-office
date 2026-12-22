@@ -5,7 +5,8 @@ import type { EngineDoc } from "@agentic-office/contracts";
 import { DEFAULT_LIMITS, openPackage, packageParts, partXml } from "../../core/opc/index.ts";
 import { coveredChars, hasScan, unseen } from "../../core/pdf/read/hidden.ts";
 import type { PdfModel } from "../../core/pdf/read/index.ts";
-import { placedChars, runsLeft, type PlacedChar } from "../../core/pdf/read/lines.ts";
+import { placedChars, type PlacedChar } from "../../core/pdf/read/lines.ts";
+import { runsLeft } from "../../core/pdf/read/spaces.ts";
 import { displaySize } from "../../core/pdf/read/pages.ts";
 import { withShown } from "../../core/pdf/read/white.ts";
 

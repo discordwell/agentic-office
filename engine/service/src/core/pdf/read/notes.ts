@@ -6,10 +6,11 @@ import type { CaretPoint, NoteKind, NoteModel } from "@agentic-office/contracts"
 import type { NoteInk, ObjRef, PageKey, Rect } from "@agentic-office/types";
 import { dictOf, refOf, type ObjectDoc, type PdfValue } from "../objects/index.ts";
 import { inkOfColour, inkOfDa } from "../notes/inks.ts";
-import { isGenerated, type EngineChar } from "./lines.ts";
+import type { EngineChar } from "./lines.ts";
 import type { PdfAnchors } from "./model.ts";
 import { boxOf, toDisplay, uprightDisplay, type PageNode } from "./pages.ts";
 import { arrayAt, at, nameAt, numAt, numbers, pdfDate, textAt } from "./values.ts";
+import { isGenerated } from "./spaces.ts";
 
 const KINDS: Readonly<Record<string, NoteKind>> = {
   Text: "note",

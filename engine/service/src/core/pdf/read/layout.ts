@@ -6,7 +6,8 @@
 import type { Rect } from "@agentic-office/types";
 import { columnSets, type ColumnItem, type Columns } from "./columns.ts";
 import { isCaps, LIST_MARKER, unquoted } from "./kinds.ts";
-import { runsLeft, type LineInfo } from "./lines.ts";
+import type { LineInfo } from "./lines.ts";
+import { runsLeft } from "./spaces.ts";
 
 /** A line, or a table or stamp placed and kept as one block. */
 export interface Item {
@@ -146,7 +147,15 @@ const entries = (prev: LineInfo, cur: LineInfo, column: Column): boolean =>
   prev.size <= column.body &&
   prev.rect.x1 - prev.rect.x0 < 0.85 * column.width;
 
+/** Whether a line goes on beside the large first letter of its block, whose text `first` begins, or back under it. */
+function roundInitial(first: LineInfo, prev: LineInfo, cur: LineInfo, right: number): boolean {
+  const foot = first.chars[0]?.initial?.foot;
+  if (foot === undefined || prev.base > foot + 0.5 * prev.size) return false;
+  return cur.base <= foot + 0.5 * cur.size || prev.rect.x1 >= right - 2 * prev.size;
+}
+
 function startsNewBlock(
+  first: LineInfo,
   prev: LineInfo,
   cur: LineInfo,
   pitch: number,
@@ -169,7 +178,7 @@ function startsNewBlock(
   if (centred) return LIST_MARKER.test(`${unquoted(cur.text)} `) || entries(prev, cur, column);
   // An indented line after a full one is a hanging continuation, as in a contents entry; after a short one, a new
   // paragraph's first line. A line that starts further left after a short one starts anew too, as centred titles do.
-  if (Math.abs(cur.rect.x0 - prev.rect.x0) > em) return ends(prev, right);
+  if (Math.abs(cur.rect.x0 - prev.rect.x0) > em) return !roundInitial(first, prev, cur, right) && ends(prev, right);
   return LIST_MARKER.test(`${unquoted(cur.text)} `) && ends(prev, right);
 }
 
@@ -203,7 +212,7 @@ export function paragraphs(
       host !== undefined &&
       !host.whole &&
       prev !== undefined &&
-      !startsNewBlock(prev, line, pitch, right, column)
+      !startsNewBlock(host.lines[0] ?? prev, prev, line, pitch, right, column)
     )
       host.lines.push(line);
     else blocks.push({ lines: [line], whole: false });

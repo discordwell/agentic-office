@@ -8,7 +8,8 @@ export { terminalFields } from "./fields.ts";
 export { formOwnOf } from "./form-own.ts";
 export { fontFact, fsTypeOf } from "./fonts.ts";
 export { xfaPackets } from "./kept.ts";
-export { isGenerated, type EngineChar } from "./lines.ts";
+export type { EngineChar } from "./lines.ts";
+export { isGenerated } from "./spaces.ts";
 export type {
   Drawn,
   FormRead,

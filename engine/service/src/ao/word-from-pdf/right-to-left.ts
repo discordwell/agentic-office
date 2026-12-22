@@ -3,7 +3,7 @@
 // of such words the Normal style, the tables' columns (w:bidiVisual) and the sections, so that a paragraph typed next
 // runs so too. The folder's lines have no word for a direction, so this is done to the parts the Word writer wrote,
 // whose shape is the writer's own (markup.ts).
-import { runsLeft } from "../../core/pdf/read/lines.ts";
+import { runsLeft } from "../../core/pdf/read/spaces.ts";
 import { letterCounts } from "./bidi.ts";
 import { leftward } from "./direction.ts";
 import { AFTER_BIDI, AFTER_RTL, AFTER_SECTION_BIDI, inProperties, placed } from "./markup.ts";

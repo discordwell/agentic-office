@@ -5,7 +5,8 @@ import type { EngineDoc } from "@agentic-office/contracts";
 import type { LayoutNote, PageLegend } from "@agentic-office/contracts/render";
 import type { Rect } from "@agentic-office/types";
 import { asDrawn, linesDrawnApart } from "../core/pdf/read/drawn-apart.ts";
-import { isGenerated, placedChars } from "../core/pdf/read/lines.ts";
+import { placedChars } from "../core/pdf/read/lines.ts";
+import { isGenerated } from "../core/pdf/read/spaces.ts";
 import { displaySize, type PageNode } from "../core/pdf/read/pages.ts";
 import { normal } from "./pages.ts";
 

@@ -7,9 +7,11 @@ import type { ObjRef, Rect } from "@agentic-office/types";
 import { isBold } from "./bold.ts";
 import { fontNamed } from "./fonts.ts";
 import { guttersOf, type Gutter } from "./gutters.ts";
+import { withInitials } from "./initials.ts";
 import { stretched } from "./justified.ts";
 import type { TextLine, TextSpan } from "./model.ts";
-import { scriptOf, withScripts } from "./raised.ts";
+import { withScripts } from "./raised.ts";
+import { isGenerated, isSpace, spaced } from "./spaces.ts";
 
 export type EngineChar = Awaited<ReturnType<EngineDoc["chars"]>>[number];
 type Dir = TextLine["dir"];
@@ -26,6 +28,8 @@ export interface PlacedChar {
   readonly to: number;
   readonly invisible: boolean;
   readonly bold: boolean;
+  /** A paragraph's large first letter, read at the head of its text (initials.ts): the baseline it stands on, and whether it is a word. */
+  readonly initial?: { readonly foot: number; readonly word: boolean };
 }
 
 /** A line with what block reading needs: its characters, size, weight and where its words start. */
@@ -44,16 +48,7 @@ const ITALIC_NAME = /italic|oblique/iu;
 // Wider than any word gap of justified text, narrower than a column gutter or a form's tab stop (inferred).
 const SPLIT_GAP_EM = 1.6;
 const LETTER = /\p{L}/u;
-const SPACE_GAP_EM = 0.22;
 const MARKER = /^(?:[•◦▪▫‣⁃●○■□\-–—*]|\(?\d{1,3}[.)]|\(?[a-zA-Z][.)]|\([ivxlcIVXLC]+\)|§+)$/u;
-
-/** A letter of a script written to the left, as Hebrew's and Arabic's are. */
-export const runsLeft = (ch: string): boolean =>
-  /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u.test(ch) && LETTER.test(ch);
-
-const isSpace = (ch: string): boolean => /^\s*$/u.test(ch);
-/** PDFium's own characters between lines carry no object and no render mode. */
-export const isGenerated = (c: EngineChar): boolean => c.obj === -1 && c.mode === -1;
 
 /** A character's direction in display space, clockwise: PDFium's angle, which turns the same way, then /Rotate. */
 function dirOf(angle: number, rotate: number): Dir {
@@ -146,40 +141,6 @@ function baselineGroups(chars: readonly PlacedChar[]): PlacedChar[][] {
 }
 
 /**
- * Whether the content draws a blank between two neighbours, one of them a letter that runs to the left: PDFium's order
- * goes from the right letter to the left one there, and round a number, so the blank is next to either.
- */
-function blankBetween(a: PlacedChar, b: PlacedChar, all: readonly EngineChar[]): boolean {
-  return [a.i - 1, a.i + 1, b.i - 1, b.i + 1].some((k) => {
-    const c = all[k];
-    if (c === undefined || c.ch !== " " || isGenerated(c)) return false;
-    const mid = (c.rect.x0 + c.rect.x1) / 2;
-    return a.dir === 0 && mid > a.to - 1 && mid < b.from + 1;
-  });
-}
-
-/**
- * Whether a space separates two neighbours. Next to each other in PDFium's order, only a blank between them, which
- * PDFium generates for a word gap the content draws without one: a tight glyph box makes gaps unreliable. Out of
- * order, a gap wider than a quarter em.
- */
-function spaced(a: PlacedChar, b: PlacedChar, all: readonly EngineChar[]): boolean {
-  const step = b.i - a.i;
-  if (runsLeft(a.c.ch) || runsLeft(b.c.ch)) {
-    const next = step <= -1 && step >= -3;
-    if (blankBetween(a, b, all) || (next && all.slice(b.i + 1, a.i).some((c) => isSpace(c.ch)))) return true;
-    return b.from - a.to > (next ? 0.8 : SPACE_GAP_EM) * Math.max(a.c.size, b.c.size);
-  }
-  // PDFium ends a line where a script leaves the baseline or the words go back to it: no space.
-  const script = scriptOf(a, b) || scriptOf(b, a);
-  if (step >= 1 && step <= 3 && !(script && all.slice(a.i + 1, b.i).every((c) => /^[\r\n]$/u.test(c.ch)))) {
-    for (let k = a.i + 1; k < b.i; k++) if (isSpace(all[k]?.ch ?? "x")) return true;
-    return b.from - a.to > 0.8 * Math.max(a.c.size, b.c.size);
-  }
-  return b.from - a.to > SPACE_GAP_EM * Math.max(a.c.size, b.c.size);
-}
-
-/**
  * A gap wide enough to part two lines: past a gutter's width, or narrower where the font or its size changes, as
  * between a margin note and the heading beside it. An OCR layer sizes each word to its box, so there only width counts.
  */
@@ -255,7 +216,7 @@ function cutAt(run: readonly PlacedChar[], all: readonly EngineChar[], apart: (a
 function splitAtGaps(group: readonly PlacedChar[], all: readonly EngineChar[], near: readonly (readonly PlacedChar[])[], gutters: readonly Gutter[]): PlacedChar[][] {
   return cutAt(group, all, (a, b) => across(a, b, gutters)).flatMap((part) => {
     const goes = stretched(part, near);
-    return cutAt(part, all, (a, b) => wide(a, b) && !goes.has(a.i) && gutter(a.to, b.from, near, 0.6 * b.c.size));
+    return cutAt(part, all, (a, b) => a.initial === undefined && wide(a, b) && !goes.has(a.i) && gutter(a.to, b.from, near, 0.6 * b.c.size));
   });
 }
 
@@ -368,7 +329,7 @@ export function linesOf(
   placed: readonly PlacedChar[],
   fonts: ReadonlyMap<ObjRef, string>,
 ): LineInfo[] {
-  const groups = withScripts(baselineGroups(placed));
+  const groups = withScripts(baselineGroups(withInitials(placed, chars)));
   const gutters = guttersOf(groups);
   return groups.flatMap((group) =>
     splitAtGaps(group, chars, neighbours(group, groups), gutters).map((run): LineInfo => {

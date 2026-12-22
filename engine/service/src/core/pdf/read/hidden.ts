@@ -5,8 +5,9 @@
 import type { EngineDoc, PdfHiddenFact } from "@agentic-office/contracts";
 import type { Rect } from "@agentic-office/types";
 import { quoted } from "./layers-off.ts";
-import { isGenerated, outsideCrop, type EngineChar, type PlacedChar } from "./lines.ts";
+import { outsideCrop, type EngineChar, type PlacedChar } from "./lines.ts";
 import type { UnseenWords } from "./model.ts";
+import { isGenerated } from "./spaces.ts";
 import { COVERING, coverOf, coveredBy, isWhite } from "./text-kind.ts";
 
 type PageObject = Awaited<ReturnType<EngineDoc["objects"]>>[number];
