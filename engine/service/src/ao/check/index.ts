@@ -11,6 +11,7 @@ export { bodyWords, every, slideName, slidesNow, type DeckRead } from "./deck-th
 export { pdfAlone, pdfChange, pdfLetters, pdfRead } from "./pdf.ts";
 export { paintsGround } from "./pdf-boxed.ts";
 export { drawsGround, hasLook, wordsDrawn, type DrawnWords } from "./pdf-looks.ts";
+export { secondLayer, type SecondLayer } from "./pdf-second-layer.ts";
 export { signsLostInPrint, signsLostOn } from "./pdf-signs.ts";
 export { answerOf, fieldName, pageName, pagesNow, type PdfRead } from "./pdf-things.ts";
 export { wordAlone, wordChange, wordUntrue } from "./word.ts";
