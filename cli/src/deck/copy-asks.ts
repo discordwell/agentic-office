@@ -3,6 +3,7 @@
 // alone asks nothing, so there the new slide's own stands: the footer deck.md gave every slide in the same save, a ⚑
 // line or a fit the folder words otherwise there, what the save took off every slide. (A three-way merge by anchor.)
 import { wordsAt } from "@agentic-office/service/ao/deck";
+import { lineOnto, wordsOnto } from "./copy-words.ts";
 import { flagWords } from "./line-says.ts";
 
 /** A line that starts with an anchor, a row by its first, the head or the notes line; and the lines with none under it. */
@@ -99,31 +100,31 @@ function withOwn(out: readonly Block[], now: readonly Block[], stands: ReadonlyS
 
 const blockIn = (blocks: readonly Block[], key: string): Block | undefined => blocks.find((b) => b.key === key);
 
-/** Where the new slide has a block's words, and what the save's deck.md gives it. */
+/** Where the words of a block stand that one of the two files shows on the piece's line and the other on their own. */
 interface Stands {
-  /** The words are on the piece's line there, and the copy has them, as they are, on a line of their own under it. */
-  readonly shown: boolean;
-  /** The line of their own the words have there; null where they are on the piece's. */
+  /** The words the copy has on a line of their own and the new slide on the piece's, as that line has them. */
+  readonly onPiece: string | null;
+  /** The line of their own the words have on the new slide; null where they are on the piece's. */
   readonly own: Block | null;
-  readonly footer: string;
 }
 
 /** A block of the original's as the copy asks it on the new slide, whose own is `n`. */
 function blockOnto(w: Block, c: Block, n: Block, at: Stands): Block[] {
   const under = laid(w.under, c.under, n.under, flagWords);
-  if (wordsOnly(c.line)) return [{ ...c, under }];
+  if (wordsOnly(c.line)) return [{ ...c, line: lineOnto(w.line, c.line, n.line), under }];
   const [was, mine, is] = [split(w.line), split(c.line), split(n.line)];
   const facts = laid(was.facts, mine.facts, is.facts).join(" · ");
-  // The words the save changes for the copy go to every place that holds them (deck.slides replace), so a line left
-  // alone still says its own; a footer deck.md set is the one line whose words the save gives it.
-  const given =
-    was.words === mine.words && at.footer !== "" && is.words === `: ${at.footer}` && /^\S+ footer\b/u.test(n.line);
-  const words = given || at.shown ? is.words : mine.words;
-  if (at.own === null || is.words !== null || words === null) return [{ key: c.key, line: facts + (words ?? ""), under }];
+  if (at.onPiece !== null) return [{ key: c.key, line: facts + at.onPiece, under }];
+  if (was.words === null || mine.words === null || is.words !== null || at.own === null) {
+    const both = was.words !== null && mine.words !== null && is.words !== null;
+    const words = both ? wordsOnto(was.words, mine.words, is.words) : mine.words;
+    return [{ key: c.key, line: facts + (words ?? ""), under }];
+  }
   const anchor = /^\s*\{[a-z0-9]+\} /u.exec(at.own.line)?.[0] ?? "";
+  const words = wordsOnto(was.words.slice(2), mine.words.slice(2), at.own.line.slice(anchor.length));
   return [
     { key: c.key, line: facts, under },
-    { ...at.own, line: anchor + words.slice(2) },
+    { ...at.own, line: anchor + words },
   ];
 }
 
@@ -133,12 +134,10 @@ export interface Copied {
   readonly now: string;
   /** "" for a line whose words the new slide shows on its piece's own. */
   readonly to: ReadonlyMap<string, string>;
-  /** The footer's words in deck.md, as this save leaves them. */
-  readonly footer: string;
 }
 
 /** `copy`'s changes to the original laid onto the new slide's file. */
-export function copyAsks(copy: string, { original, now, to, footer }: Copied): string {
+export function copyAsks(copy: string, { original, now, to }: Copied): string {
   const number = /^#\s*\{[a-z0-9]+\} slide (\d+)/u.exec(now)?.[1] ?? "";
   const mapped = (text: string): string =>
     text
@@ -146,19 +145,29 @@ export function copyAsks(copy: string, { original, now, to, footer }: Copied): s
       // The head line says the original's place; the copy has its own.
       .replace(/^(#\s*\{[a-z0-9]+\} slide )\d+/u, `$1${number}`);
   const [was, mine, is] = [blocksOf(mapped(original)), blocksOf(mapped(copy)), blocksOf(now)];
-  /** Whether `p` is a line whose words the new slide shows, as the copy has them, on the line of the piece above it. */
-  const shown = (p: Block | undefined, piece: Block | undefined): boolean =>
-    p !== undefined && to.get(p.key) === "" && split(piece?.line ?? "").words?.slice(2) === bare(p.line).trim();
+  /**
+   * The words of `p`, the copy's one line under a piece whose words the new slide shows on the piece's own line `n`, as
+   * that line has them; null where it is no such line.
+   */
+  const onPiece = (p: Block | undefined, i: number, n: Block | undefined): string | null => {
+    const w = p === undefined || to.get(p.key) !== "" ? undefined : blockIn(was, p.key);
+    const next = mine[i + 1];
+    const alone = p?.under.every((l) => l.trim() === "") === true && (next === undefined || depthOf(next.line) < depthOf(p.line));
+    const [had, has] = [bare(w?.line ?? "").trim(), bare(p?.line ?? "").trim()];
+    // A line that is a list's stays one of its own.
+    if (w === undefined || !alone || (had !== has && /^(?:•|\w+[.)]) /u.test(has))) return null;
+    return `: ${wordsOnto(had, has, split(n?.line ?? "").words?.slice(2) ?? "")}`;
+  };
   const out = mine.flatMap((c, i): Block[] => {
     const [w, n] = [blockIn(was, c.key), blockIn(is, c.key)];
     if (w === undefined || blockIn(mine, c.key) !== c) return [c];
     if (to.get(c.key) === "")
-      return shown(c, blockIn(is, mine[i - 1]?.key ?? "")) ? [] : [{ ...c, line: bare(c.line) }];
+      return onPiece(c, i, blockIn(is, mine[i - 1]?.key ?? "")) === null ? [{ ...c, line: bare(c.line) }] : [];
     // What the save took off every slide, a number say, the copy asks for only where it changes its line.
     if (n === undefined) return w.line === c.line && w.under.join("\n") === c.under.join("\n") ? [] : [c];
     const next = is[is.indexOf(n) + 1];
     const own = next !== undefined && depthOf(next.line) > depthOf(n.line) && blockIn(was, next.key) === undefined;
-    return blockOnto(w, c, n, { shown: shown(mine[i + 1], n), own: own ? next : null, footer });
+    return blockOnto(w, c, n, { onPiece: onPiece(mine[i + 1], i + 1, n), own: own ? next : null });
   });
   return withOwn(out, is, new Set(was.map((b) => b.key)))
     .flatMap((b) => [b.line, ...b.under])

@@ -1,7 +1,9 @@
 // A copied slide file: a second file whose head names a slide that stays is a copy of it, written as deck.slides
 // duplicate, which keeps every piece, picture and group of the slide. The words changed on the copy's lines go with
-// the duplicate as its replacements, each inside one paragraph; its other changes, those of a table's cell of several
-// paragraphs among them, follow in the same save (copies.ts).
+// the duplicate as its replacements where they stand on that line alone; its other changes follow, each on its own
+// line, in the same save (copies.ts).
+import { foldMap } from "@agentic-office/contracts/fold";
+import { matchText } from "@agentic-office/contracts/marks";
 import { allPieces, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { parasOf } from "./cell-paras.ts";
 import { change, q, type Change } from "./change.ts";
@@ -20,10 +22,6 @@ function wordsOf(doc: SlideDoc): Map<string, string> {
   return out;
 }
 
-/** Whether the duplicate's replacements write new words `is` for `was`: words that were, in one paragraph and now in one. */
-const replaces = (was: string, is: string): boolean =>
-  was.trim() !== "" && parasOf(was).length === 1 && parasOf(is).length === 1;
-
 /** A slide doc as its lines read without their words or line numbers. */
 const shapeOf = (doc: SlideDoc): string =>
   JSON.stringify(doc, function (this: Record<string, unknown>, k: string, v: unknown) {
@@ -31,14 +29,36 @@ const shapeOf = (doc: SlideDoc): string =>
     return k === "text" && "anchor" in this ? undefined : v;
   });
 
-/** Whether a copy asks only what its duplicate writes: its lines the original's, words changed on lines it replaces. */
-export function onlyWords(original: SlideDoc, copy: SlideDoc): boolean {
-  const was = wordsOf(original);
-  return (
-    shapeOf(original) === shapeOf(copy) &&
-    [...wordsOf(copy)].every(([a, t]) => was.get(a) === t || replaces(was.get(a) ?? "", t))
-  );
+const folded = (t: string): string => foldMap(matchText(t)).folded;
+/** Whether a duplicate's replacement may hold a line's words: one paragraph's, with no mark, link, field or break. */
+const isPlain = (t: string): boolean => matchText(t) === t && !/[⟦↵⇥]/u.test(t) && parasOf(t).length === 1;
+
+/** A line of the copy whose words changed, and whether its duplicate writes them, on that line and no other. */
+interface Changed {
+  readonly was: string;
+  readonly is: string;
+  readonly carried: boolean;
 }
+
+/**
+ * The lines of the copy whose words changed. A duplicate's replacement goes to every place that holds its old words, in
+ * a longer word or number too, so it carries plain words that stand once on the slide.
+ */
+function changedOn(original: SlideDoc, copy: SlideDoc): Changed[] {
+  const before = wordsOf(original);
+  const all = [...before.values()].map(folded);
+  const once = (t: string): boolean =>
+    all.reduce((n, x) => n + x.split(folded(t)).length - 1, 0) === 1;
+  return [...wordsOf(copy)].flatMap(([a, is]) => {
+    const was = before.get(a);
+    if (was === undefined || was === is) return [];
+    return [{ was, is, carried: was.trim() !== "" && isPlain(was) && isPlain(is) && once(was) }];
+  });
+}
+
+/** Whether a copy asks only what its duplicate writes: its lines the original's, but for words the duplicate carries. */
+export const onlyWords = (original: SlideDoc, copy: SlideDoc): boolean =>
+  shapeOf(original) === shapeOf(copy) && changedOn(original, copy).every((c) => c.carried);
 
 export function copyChange(
   file: string,
@@ -46,14 +66,10 @@ export function copyChange(
   original: SlideDoc,
   copy: SlideDoc,
 ): Change {
-  const [before, after] = [wordsOf(original), wordsOf(copy)];
-  const replace: { expect: string; replace: string }[] = [];
-  for (const [a, text] of after) {
-    const was = before.get(a);
-    if (was !== undefined && was !== text && replaces(was, text))
-      replace.push({ expect: was, replace: text });
-  }
-  // Lines added or deleted on the copy, and cells of several paragraphs, are written once the slide is copied (copies.ts).
+  const replace = changedOn(original, copy).flatMap((c) =>
+    c.carried ? [{ expect: c.was, replace: c.is }] : [],
+  );
+  // The copy's other lines, changed, added or deleted, are written once the slide is copied (copies.ts).
   return change(
     { file, line: 1 },
     `slide {${of.anchor}} copied${replace.length === 0 ? "" : `, with ${replace.map((r) => `${q(r.expect)} → ${q(r.replace)}`).join(", ")}`}`,

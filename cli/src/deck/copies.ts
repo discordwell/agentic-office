@@ -6,7 +6,6 @@
 import { parseSlide, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { copyAsks } from "./copy-asks.ts";
 import { onlyWords } from "./copy.ts";
-import { footerWords } from "./diff-props.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
 
 const anchorsOf = (text: string): string[] =>
@@ -88,7 +87,6 @@ export function copiedOnto(
   const texts = new Map<string, string>();
   const answered = new Set<string>();
   const unmapped: string[] = [];
-  const footer = footerWords(base.files["deck.md"] ?? "", mine.get("deck.md"));
   for (const [file, anchor] of made) {
     const copy = mine.get(file);
     const of = /^#\s*\{([a-z0-9]+)\}/u.exec(copy ?? "")?.[1];
@@ -108,7 +106,7 @@ export function copiedOnto(
       if (!onlyWords(read(text), read(copy))) unmapped.push(file);
       continue;
     }
-    const onto = copyAsks(copy, { original: text, now, to, footer });
+    const onto = copyAsks(copy, { original: text, now, to });
     if (onto === now) continue;
     texts.set(fresh.file, onto);
     answered.add(file);

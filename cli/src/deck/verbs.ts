@@ -286,7 +286,7 @@ async function saved(
     });
     const unmapped = onto.unmapped.map(
       (f) =>
-        `- ${f}: the slide was copied with the words changed on its lines; the lines added or deleted on it were not written, since its pieces did not copy one for one: write them on the new slide's file`,
+        `- ${f}: the slide was copied with the words its line above names; its other changed words and the lines added or deleted on it were not written, since its pieces did not copy one for one: write them on the new slide's file`,
     );
     // Drawn last: the file and its folder are written, so the limit cuts only the drawing. A save that closes the
     // folder draws nothing, as its pages go with it, and says so.
