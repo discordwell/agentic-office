@@ -9,6 +9,7 @@ import { unopened } from "./say.ts";
 import { answerFindings } from "./word-answers.ts";
 import { errorTextFindings } from "./word-error-text.ts";
 import { wordPages } from "./word-laid.ts";
+import { markFindings } from "./word-marks.ts";
 import { unseenFindings } from "./word-unseen.ts";
 
 /** The finders in files of their own, a line each. */
@@ -16,6 +17,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   errorTextFindings,
   unseenFindings,
   answerFindings,
+  markFindings,
 ];
 
 /** The parts of a Word file's check. `old`: the file as it was, null where none is known. */
