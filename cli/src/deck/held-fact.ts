@@ -1,7 +1,8 @@
 // The fact a size, widths or link change sets on a piece's line, as the line read back after the save must show it: one size,
 // a smallest and a largest, or, of words of several sizes kept together, a range one of whose sizes is the one set.
-import { widthsFact } from "@agentic-office/service/ao/deck";
+import { isLines, widthsFact } from "@agentic-office/service/ao/deck";
 import type { Change } from "./change.ts";
+import { linesSet } from "./diff-table-lines.ts";
 import { PARA_LOOKS, type ParaLook } from "./para-looks.ts";
 import { linkSet } from "./piece-link.ts";
 import { sizesIn, sizeText } from "./text-size.ts";
@@ -49,6 +50,8 @@ export function factSet(c: Change): FactSet | undefined {
   }
   if (c.tool === "deck.style" && typeof set === "object" && set !== null) return paraSet(set);
   if (c.tool === "deck.table" && typeof size === "number") return sizeSet(size, upTo);
+  const lines = c.tool === "deck.table" ? linesSet(c.op) : null;
+  if (lines !== null) return { key: "lines", is: isLines, shows: (fact) => fact === lines };
   if (c.tool === "deck.table" && Array.isArray(widths)) return exactly(widthsFact(widths.map(Number)));
   return undefined;
 }

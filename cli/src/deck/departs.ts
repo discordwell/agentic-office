@@ -20,6 +20,7 @@ import {
 import {
   cellFacts,
   chartLookOf,
+  linesFact,
   runFacts,
   type ChartLook,
   type FolderDeck,
@@ -200,6 +201,7 @@ function lineFacts(c: LineCtx, v: PieceView, m: PieceModel, ctx: ColorContext | 
     ...(c.runs.get(m) ?? []),
     ...(color === undefined || color === c.usual ? [] : [color]),
     ...cellFacts(m, v, c.xml, ctx),
+    ...linesFact(m, c.xml, ctx),
     ...fillFact(m, ctx),
     ...drawsNothing(m, c.xml),
     ...(c.drawn.get(m) ?? []),

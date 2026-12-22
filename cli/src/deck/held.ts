@@ -174,7 +174,7 @@ interface Sides {
   /** The fact a change sets on a piece's line (`text 24 pt`, `widths 2.00 in`), which the line then shows. */
   readonly fact?: FactSet | undefined;
   /** The form of the fact a change takes off a piece's line, which the line then shows none of (own-looks.ts). */
-  readonly off?: RegExp | undefined;
+  readonly off?: ((fact: string) => boolean) | undefined;
   /** The facts the change's piece has from its layout, stating none of its own. */
   readonly given?: readonly string[];
   /** The unit the change names first: a cell's words are read back from that cell alone. */
@@ -225,7 +225,7 @@ function pieceHeld(s: Sides, p: PieceNode): Found {
     const now = d.facts.find(ofIts);
     if (now === undefined || !shows(now)) return not(now ?? `no ${key} of its own`);
   }
-  const left = s.off === undefined ? undefined : d.facts.find((f) => s.off?.test(f));
+  const left = s.off === undefined ? undefined : d.facts.find(s.off);
   if (left !== undefined) return not(left);
   // A place or fact is what its own change sets: words refused beside it are another's. A table's line holds none.
   if (s.fact !== undefined || s.off !== undefined || Object.keys(s.place).length > 0 || d.rows.length > 0) return HELD;

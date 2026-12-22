@@ -4,13 +4,13 @@
 // of its cell or row, and of any other kind the one the folder did not show; two it did not show stay two, which are
 // refused by name (facts.ts). The words after a line's colon stay.
 import { isAddress } from "@agentic-office/contracts/marks";
-import { wordsAt } from "@agentic-office/service/ao/deck";
+import { isLines, wordsAt } from "@agentic-office/service/ao/deck";
 import { WORDS_ON } from "./diff-colours.ts";
 import { isFact, sameKind } from "./facts.ts";
 import { PARA_LOOKS } from "./para-looks.ts";
 
 const CELLS = /^(cell (?:fills|text)) /u;
-const COLON = /(^| · )(cell fills|cell text|widths) ?: ?(?=\S)/gu;
+const COLON = /(^| · )(cell fills|cell text|widths|lines) ?: ?(?=\S)/gu;
 const BOX = /^x (?:-?\d|center\b)/u;
 const N = String.raw`\d+(?:\.\d+)?`;
 
@@ -21,7 +21,7 @@ export const uncoloned = (s: string): string => s.replace(COLON, "$1$2 ");
 
 /** A fact only a table's line holds. */
 export const isTablesOwn = (s: string): boolean =>
-  new RegExp(`^widths ${N}(?:, ?${N})* in$`, "u").test(s) || /^cell (?:fills|text) (?:row \d+|\{)/u.test(s) || s === "no header row marked";
+  isLines(s) || new RegExp(`^widths ${N}(?:, ?${N})* in$`, "u").test(s) || /^cell (?:fills|text) (?:row \d+|\{)/u.test(s) || s === "no header row marked";
 
 /** Two lists of a table's cell colours as one, a later entry in place of an earlier one of its cell or row. */
 function joined(name: string, was: string, more: string): string {

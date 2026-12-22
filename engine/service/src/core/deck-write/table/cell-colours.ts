@@ -50,8 +50,8 @@ export function lookIn(look: CellLook, c: CellColours, a: string): CellLook {
   return { ...look, tcPr: props === null ? null : writeEl(props), props, para };
 }
 
-/** The splice that gives a cell's a:tcPr this fill, one made after its text where it has none. */
-function filled(t: XmlTokens, a: string, fill: ElKid | null): XmlSplice[] {
+/** The splice that puts a cell's a:tcPr as `set` gives it, one made after its text where it has none and `set` fills it. */
+export function onProps(t: XmlTokens, a: string, set: (el: El) => El): XmlSplice[] {
   const tag = (i: number, local: string): boolean =>
     (t.kind[i] === TOKEN.start || t.kind[i] === TOKEN.empty) &&
     localName(tagName(t, i)) === local &&
@@ -61,17 +61,17 @@ function filled(t: XmlTokens, a: string, fill: ElKid | null): XmlSplice[] {
   const own = all.find((i) => t.parent[i] === tc && tag(i, "tcPr"));
   const after = (i: number): number => t.start[(t.pair[i] ?? i) + 1] ?? 0;
   if (own !== undefined) {
-    const text = writeEl(withKid(readEl(t, own), FILLS, A, fill, TCPR_KIDS));
-    return [{ from: t.start[own] ?? 0, to: after(own), text }];
+    return [{ from: t.start[own] ?? 0, to: after(own), text: writeEl(set(readEl(t, own))) }];
   }
   const body = all.find((i) => t.parent[i] === tc && tag(i, "txBody"));
-  if (fill === null || body === undefined) return [];
-  return [{ from: after(body), to: after(body), text: writeEl(withKid(newEl(`${a}tcPr`), FILLS, A, fill, TCPR_KIDS)) }];
+  const made = set(newEl(`${a}tcPr`));
+  if (made.attrs.length + made.kids.length === 0 || body === undefined) return [];
+  return [{ from: after(body), to: after(body), text: writeEl(made) }];
 }
 
 /** An a:tc's XML in these colours (text-size.ts cellEdited). */
 export const cellIn = (xml: string, a: string, declarations: string, c: CellColours): string =>
-  cellEdited(xml, declarations, (t) => [...onText(t, a, (el) => inked(el, c.ink)), ...filled(t, a, c.fill)]);
+  cellEdited(xml, declarations, (t) => [...onText(t, a, (el) => inked(el, c.ink)), ...onProps(t, a, (el) => withKid(el, FILLS, A, c.fill, TCPR_KIDS))]);
 
 const notCell = (path: string, like: AnchorId, why: string): RefusalReason => ({
   code: "invalid_input",

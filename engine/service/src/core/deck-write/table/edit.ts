@@ -5,7 +5,7 @@
 // op, sizes the columns again by their text (fit.ts); a size_rows op then gives the rows the height it asks (rows.ts).
 import type { RefusalReason } from "@agentic-office/contracts";
 import { foldMap } from "@agentic-office/contracts/fold";
-import type { AnchorId, Emu, OpId, TableOp } from "@agentic-office/types";
+import type { AnchorId, Emu, OpId, TableLines, TableOp } from "@agentic-office/types";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import type { PieceModel, SlideModel } from "../../pml/index.ts";
 import type { Drawn } from "../../pieces/columns.ts";
@@ -28,12 +28,13 @@ import { headerInPlace } from "./header-place.ts";
 import { drawnWith, rowHeights } from "./measure.ts";
 import { footerTop, sharedRows } from "./rows.ts";
 import { counted, only } from "./refusals.ts";
+import { ruled } from "./lines.ts";
 import { frameOf } from "./rewrite.ts";
 import { cellsMade, tableTold } from "./said.ts";
 import { cellSizes, sizeText, type CellSizes } from "./sizes.ts";
 
 type Edit = Extract<TableOp, { op: "edit_table" }>;
-type Size = Extract<Edit, { edit: "size_columns" | "size_rows" | "mark_header" | "size_text" }>;
+type Size = Extract<Edit, { edit: "size_columns" | "size_rows" | "mark_header" | "size_text" | "rule_cells" }>;
 type Cell = Extract<Unit, { kind: "cell" }>;
 
 interface Held {
@@ -55,6 +56,8 @@ interface Held {
   header: boolean | null;
   /** The size its cells' text takes, its rows then as tall as that text; null: as it is. */
   sizes: CellSizes | null;
+  /** The lines its cells take, and the op that asks them; null: as they are. */
+  lines: { readonly as: TableLines | "none" | null; readonly index: number } | null;
   /** The height its rows share, and the op that asks it; null: the rows' own. */
   height: { readonly emu: Emu; readonly index: number } | null;
 }
@@ -94,6 +97,7 @@ function heldOf(w: DeckWork, u: Holder, index: number, id: OpId): Held | Refusal
     fit: null,
     header: null,
     sizes: null,
+    lines: null,
     height: null,
   };
   map.set(anchor, held);
@@ -167,8 +171,8 @@ function columnEdit(
 }
 
 /**
- * size_columns, size_rows, size_text and mark_header: the table, by itself or a cell, sized, its text sized or its
- * header marked in finishTables.
+ * size_columns, size_rows, size_text, rule_cells and mark_header: the table, by itself or a cell, sized, its text
+ * sized, its cells ruled or its header marked in finishTables.
  */
 function planSize(w: DeckWork, op: Size, index: number, id: OpId): RefusalReason | null {
   const r = unitAt(w.bound, op.anchor);
@@ -191,6 +195,9 @@ function planSize(w: DeckWork, op: Size, index: number, id: OpId): RefusalReason
     if ("code" in sizes) return sizes;
     h.sizes = sizes;
     h.changes.push(`text set to ${op.sizePt}${typeof op.upTo === "number" ? ` to ${op.upTo}` : ""} pt`);
+  } else if (op.edit === "rule_cells") {
+    h.lines = { as: op.lines, index };
+    h.changes.push(op.lines === null ? "its cells' own lines taken off" : "its cells' lines set");
   } else if (op.edit === "size_rows") {
     h.height = { emu: op.height, index };
     h.changes.push(`rows set to share ${inches(op.height)} in`);
@@ -208,7 +215,8 @@ export function planEditTable(
     op.edit === "size_columns" ||
     op.edit === "size_rows" ||
     op.edit === "mark_header" ||
-    op.edit === "size_text"
+    op.edit === "size_text" ||
+    op.edit === "rule_cells"
   )
     return planSize(w, op, index, id);
   const r = unitAt(w.bound, op.anchor);
@@ -273,6 +281,8 @@ export function finishTables(w: DeckWork): RefusalReason | null {
   for (const h of HELD.get(w)?.values() ?? []) {
     headerInPlace(w, h);
     if (h.sizes !== null) sizeText(h.grid, h, h.sizes);
+    if (h.lines !== null && !ruled(h.grid, h, h.lines.as) && h.changes.length === 1)
+      return { code: "no_change", index: h.lines.index, why: "already_formatted" };
     const first = frameOf(h, h.grid.rows.map((r) => r.h));
     const drawn = drawnWith(w, h.slide, first.xml, () => undefined, first);
     if (typeof drawn === "string")

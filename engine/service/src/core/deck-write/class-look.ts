@@ -99,7 +99,7 @@ const faceText = (ref: FontRef): string =>
   "theme" in ref ? `+${ref.theme === "major" ? "mj" : "mn"}-${ref.script}` : ref.name;
 
 /** A colour's fill, its modifiers as the file wrote them. */
-function colorXml(pfx: string, c: ColorValue): string {
+export function colorXml(pfx: string, c: ColorValue): string {
   if ("system" in c) {
     const last = c.lastClr === null ? "" : ` lastClr="${c.lastClr}"`;
     return `<${pfx}solidFill><${pfx}sysClr val="${c.system}"${last}/></${pfx}solidFill>`;

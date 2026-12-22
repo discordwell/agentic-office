@@ -20,6 +20,7 @@ import { boxChanges, BULLET, bulletAsked, bulletChange, type ParaBase, typedBull
 import { rowAdds } from "./diff-row.ts";
 import { tableChanges, type CellBase } from "./diff-table.ts";
 import { tableBox, tableHeight, tableWidths } from "./diff-table-box.ts";
+import { tableLines } from "./diff-table-lines.ts";
 import { withEmphasis } from "./emphasis.ts";
 import type { CodedColumn } from "./states.ts";
 import { wordsChanged } from "./links.ts";
@@ -184,6 +185,7 @@ function factChanges(
     ...(base.rows.length > 0 || base.chart !== null ? [] : lookOff(c, a, at, base, now, "font")),
     ...paraChanges(c, a, at, base, now, problems),
     ...colourChanges(at, target, { base, now, usual: c.usual, back: c.usualBacks[a] }, problems),
+    ...tableLines(target, at, base, now, problems),
     ...cellColourChanges(at, target, { base, now, moves: movesOf(a, c.cells, c.cellsNow) }, problems),
   ];
 }

@@ -4,7 +4,7 @@
 // sizes are its cells', so a size taken off either stays, which the line not written says (diff-size.ts).
 import type { DeckModel } from "@agentic-office/service/core/pml";
 import { effectiveRun } from "@agentic-office/service/core/pml";
-import type { PieceNode } from "@agentic-office/service/ao/deck";
+import { isLines, type PieceNode } from "@agentic-office/service/ao/deck";
 import { COMES } from "./comes.ts";
 import { change, q, sameBox, type At, type Change } from "./change.ts";
 import type { PieceCtx } from "./diff-piece.ts";
@@ -56,8 +56,12 @@ export const isPlaced = (c: Pick<PieceCtx, "layouts">, p: PieceNode): boolean =>
  * Whether a line lost one of its facts by a hand that took it off: the line is else as ao wrote it, or still has what
  * ao works out of it. One typed again, with other words and none of those, leaves out what it was not told of.
  */
-export function tookOff(base: PieceNode, now: PieceNode, own: Own): boolean {
-  if (factOf(base, own) === undefined || factOf(now, own) !== undefined || putsBack(base, now)) return false;
+export const tookOff = (base: PieceNode, now: PieceNode, own: Own): boolean =>
+  lostFact(base, now, (f) => OWN[own].test(f));
+
+/** The same of any fact, by its kind. */
+export function lostFact(base: PieceNode, now: PieceNode, is: (fact: string) => boolean): boolean {
+  if (!base.facts.some(is) || now.facts.some(is) || putsBack(base, now)) return false;
   const boxed = base.box === null || now.box === null ? base.box === now.box : sameBox(base.box, now.box);
   const measured = base.facts.filter(isMeasured);
   return (boxed && now.text === base.text) || measured.some((f) => now.facts.includes(f));
@@ -79,11 +83,12 @@ export function lookOff(c: PieceCtx, a: string, at: At, base: PieceNode, now: Pi
 const setOf = (c: Change): Record<string, unknown> =>
   c.tool === "deck.style" && typeof c.op.set === "object" && c.op.set !== null ? (c.op.set as Record<string, unknown>) : {};
 
-/** The fact a change takes off its piece's line, by its form; undefined where it takes none. */
-export const offOf = (c: Change): RegExp | undefined => {
-  if (linkSet(c) === "") return /^link /u;
+/** The fact a change takes off its piece's line, by its kind; undefined where it takes none. */
+export const offOf = (c: Change): ((fact: string) => boolean) | undefined => {
+  if (linkSet(c) === "") return (fact) => fact.startsWith("link ");
+  if (c.tool === "deck.table" && c.op.lines === null) return isLines;
   const own = (Object.keys(OWN) as Own[]).find((k) => setOf(c)[k] === null);
-  return own === undefined ? undefined : OWN[own];
+  return own === undefined ? undefined : (fact) => OWN[own].test(fact);
 };
 
 /** The one size a piece's layout gives its words, where the piece sets none of its own; null else. */

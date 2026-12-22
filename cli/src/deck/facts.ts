@@ -51,6 +51,7 @@ const FACTS: readonly FactKind[] = [
   { kind: "space before", is: PARA_LOOKS.spaceBefore.is, ...PARAS },
   { kind: "space after", is: PARA_LOOKS.spaceAfter.is, ...PARAS },
   { kind: "widths", is: /^widths /u, on: ["table"], form: "widths … in", instead: "a new w on its line makes it wider" },
+  { kind: "lines", is: /^(?:lines \S|no lines$)/u, on: ["table"], form: "lines … pt …", instead: "a save changes no other piece's outline" },
   { kind: "cell fills", is: /^cell fills\b/u, on: ["table"], form: "cell fills …", instead: "write `words X on Y` on its line, X its words' colour and Y its fill, or `fill X` where it holds no words" },
   { kind: "cell text", is: /^cell text\b/u, on: ["table"], form: "cell text …", instead: "write `words X on Y` on its line, X its words' colour and Y what is behind them" },
   { kind: "header", is: /^no header\b/u, on: ["table"], form: "no header row marked", instead: "take it off the line" },
@@ -90,7 +91,7 @@ export const kindOf = (fact: string): string | null => {
 };
 
 const WRITES =
-  "a save writes `text N pt`, `centered`, `line 1.2`, `6 pt after`, `words X on Y`, `fill X` and `link https://…` on a piece's line, and a table's `widths`, `cell fills`, `cell text` and header mark. Take it off the line";
+  "a save writes `text N pt`, `centered`, `line 1.2`, `6 pt after`, `words X on Y`, `fill X` and `link https://…` on a piece's line, and a table's `widths`, `lines 1 pt 808080`, `cell fills`, `cell text` and header mark. Take it off the line";
 
 const holderOf = (p: PieceNode): Holder => {
   const has = (re: RegExp): boolean => p.label.split(" · ").some((x) => re.test(x));

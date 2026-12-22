@@ -213,6 +213,13 @@ const TableOpSchemas = [
   }),
   z.strictObject({ ...EditTable, edit: z.literal("size_rows"), height: EmuSchema }),
   z.strictObject({ ...EditTable, edit: z.literal("size_text"), sizePt: z.number().positive(), upTo }),
+  z.strictObject({
+    ...EditTable,
+    edit: z.literal("rule_cells"),
+    lines: z.nullable(
+      z.union([z.literal("none"), z.strictObject({ pt: z.number().positive(), color, between: z.boolean() })]),
+    ),
+  }),
   z.strictObject({ ...EditTable, edit: z.literal("mark_header"), header: z.boolean() }),
 ] as const;
 const BoxShape = z.strictObject({ x: EmuSchema, y: EmuSchema, w: EmuSchema, h: EmuSchema });

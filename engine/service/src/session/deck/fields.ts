@@ -87,6 +87,7 @@ export const DECK_FIELDS: FieldTable = {
       "fit",
       "width",
       "height",
+      "lines",
       "after",
       "before",
       "expect",

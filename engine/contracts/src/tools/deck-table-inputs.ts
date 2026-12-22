@@ -61,6 +61,11 @@ export interface DeckTableInput {
     readonly width?: Length;
     /** With table, the height its rows share in the proportions they have. */
     readonly height?: Length;
+    /**
+     * With table, its cells' own lines: `pt` wide in `color` on every side of every cell, or `between` its rows alone;
+     * "none" for cells that draw none, null for the table style's.
+     */
+    readonly lines?: { readonly pt: number; readonly color: string; readonly between?: "rows" } | "none" | null;
     readonly after?: string;
     readonly before?: string;
     readonly expect?: string;
@@ -102,6 +107,14 @@ export const DeckTableInputSchema: Schema<DeckTableInput> = z.strictObject({
       fit: opt(z.literal("content")),
       width: opt(length),
       height: opt(length),
+      lines: opt(
+        z.nullable(
+          z.union([
+            z.literal("none"),
+            z.strictObject({ pt: z.number(), color: z.string(), between: opt(z.literal("rows")) }),
+          ]),
+        ),
+      ),
       after: opt(z.string()),
       before: opt(z.string()),
       expect: opt(z.string()),

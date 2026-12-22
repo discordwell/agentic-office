@@ -169,7 +169,30 @@ const namedTable = (k: ParseKit, o: Item, i: number): { anchor: AnchorId; expect
   ),
 });
 
+const COLOUR = /^(?:#?[0-9A-Fa-f]{6}|dk[12]|lt[12]|tx[12]|bg[12]|accent[1-6])$/u;
+
+/** A table's lines, from a quarter of a point to 6 points wide, alone in their op. */
+function linesOp(k: ParseKit, o: Item, i: number): DeckOp {
+  const path = `ops[${i}].lines`;
+  const others = [o.widths, o.width, o.fit, o.height, o.size, o.header].some((x) => x !== undefined);
+  if (others) throw issue(`ops[${i}]`, "lines with a size or header", '"lines" alone, or the others in an op of their own');
+  const { lines } = o;
+  if (typeof lines !== "object" || lines === null)
+    return { op: "edit_table", ...namedTable(k, o, i), edit: "rule_cells", lines: lines ?? null };
+  if (lines.pt < 0.25 || lines.pt > 6) throw issue(`${path}.pt`, `${lines.pt} pt`, "a width from 0.25 to 6 points");
+  if (!COLOUR.test(lines.color))
+    throw issue(`${path}.color`, lines.color, "six hex digits, or a theme colour such as accent1");
+  const color = lines.color.replace(/^#/u, "");
+  return {
+    op: "edit_table",
+    ...namedTable(k, o, i),
+    edit: "rule_cells",
+    lines: { pt: lines.pt, color, between: lines.between === "rows" },
+  };
+}
+
 function sizeOp(k: ParseKit, o: Item, i: number): DeckOp {
+  if (o.lines !== undefined) return linesOp(k, o, i);
   const sizes = o.widths !== undefined || o.width !== undefined || o.fit !== undefined;
   if (o.header !== undefined && sizes)
     throw issue(`ops[${i}]`, "header with a size", '"header" alone, or a size in an op of its own');
@@ -212,7 +235,7 @@ function sizeOp(k: ParseKit, o: Item, i: number): DeckOp {
     throw issue(
       `ops[${i}]`,
       "nothing to change",
-      '"fit":"content", "width":"content" or a width in inches, "widths", "height", "size" or "header"',
+      '"fit":"content", "width":"content" or a width in inches, "widths", "height", "size", "lines" or "header"',
     );
   const width = o.width;
   return {
@@ -252,6 +275,8 @@ function tableOp(k: ParseKit, o: Item, i: number): DeckOp {
     throw issue(`ops[${i}].like`, "looks beside an op that adds no row or column", "like with addRow or addColumn");
   if (o.colorsLike !== undefined && !adds)
     throw issue(`ops[${i}].colorsLike`, "colours beside an op that adds no row or column", "colorsLike with addRow or addColumn");
+  if (o.lines !== undefined && verb !== "table")
+    throw issue(`ops[${i}].lines`, "lines beside an op that names no table", "lines with table");
   if (o.upTo !== undefined && (verb !== "table" || o.size === undefined))
     throw issue(`ops[${i}].upTo`, String(o.upTo), 'with table and "size": "in proportion", or the largest size');
   if (verb === "table") return sizeOp(k, o, i);

@@ -4,6 +4,13 @@ import type { Box, Emu } from "./deck.ts";
 import type { MarkHeader } from "./deck-access.ts";
 import type { AnchorId } from "./ids.ts";
 
+/** The lines of a table's cells: their width, their colour, six hex digits or a theme colour, and where they are drawn. */
+export interface TableLines {
+  readonly pt: number;
+  readonly color: string;
+  readonly between: boolean;
+}
+
 /** A new table's rows of cell text, the first a header row unless `header` is false. */
 export interface NewTable {
   readonly rows: readonly (readonly string[])[];
@@ -103,5 +110,17 @@ export type TableOp =
       readonly edit: "size_text";
       readonly sizePt: number;
       readonly upTo?: "in proportion" | number;
+    }
+  | {
+      readonly op: "edit_table";
+      /** The table, or any cell of it. */
+      readonly anchor: AnchorId;
+      readonly expect: string;
+      /**
+       * Its cells' own lines: one look on every side of every cell, or between its rows alone; "none": each draws none;
+       * null: each cell's own taken off, so the table's style draws them.
+       */
+      readonly edit: "rule_cells";
+      readonly lines: TableLines | "none" | null;
     }
   | MarkHeader;

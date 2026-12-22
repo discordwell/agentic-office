@@ -31,11 +31,11 @@ const FORMS: readonly GuideLine[] = [
     ),
     advice("; a row of boxes that narrows takes room from its gaps first"),
     fact(
-      "), facts, then its words when it holds one paragraph. Of the facts you may change `text N pt` (words of several sizes show the smallest and the largest, `text 18–24 pt`: one new size keeps them in proportion, `text 16–16 pt` gives them all one), its words' setting, `centered`, `line 1.2` or `6 pt after`, shown where its layout's differs (one of these or a `font` deleted, the layout's holds again), a table's `widths 2.00, 3.00 in`",
+      "), facts, then its words when it holds one paragraph. Of the facts you may change `text N pt` (`text 18–24 pt` for words of several sizes: one new size keeps them in proportion, `text 16–16 pt` gives them all one), its words' setting, `centered`, `line 1.2` or `6 pt after`, shown where its layout differs (one of these or a `font` deleted, the layout's holds), a table's `widths 2.00, 3.00 in`",
     ),
     advice(" (long text the room, the rest what they need)"),
     fact(
-      " and its `cell fills` and `cell text` (a cell's own colour by its anchor, a row's as `row 2 accent1`; add either to set one), a text piece's `words RRGGBB on RRGGBB` (add it to a line naming none) and a wordless shape's `fill RRGGBB`, a colour as six hex digits or a theme colour such as accent1, which then follows the theme, and a shape's or picture's `link https://…`, where a click on it leads. The pieces' line order is the slide's reading and drawing order, back to front: move a line to change it.",
+      ", its `lines 1 pt 808080` (`between rows` after it: those alone; or `no lines`), its `cell fills` and `cell text` (by a cell's anchor or as `row 2 accent1`; add either to set one), a text piece's `words RRGGBB on RRGGBB` (add it to a line naming none) and a wordless shape's `fill RRGGBB`, six hex digits or a theme colour such as accent1, which follows the theme, and a shape's or picture's `link https://…`, where a click on it leads. The pieces' line order is the slide's reading and drawing order, back to front: move a line to change it.",
     ),
   ),
   both(

@@ -6,12 +6,13 @@ import { change, q, type At, type Change, type Problem } from "./change.ts";
 import { WIDTHS } from "./departs.ts";
 import { colourSent, entriesOf, KINDS, wordsOf } from "./diff-cells.ts";
 import { isMeasured, kindOf } from "./facts.ts";
+import { newTableLines } from "./diff-table-lines.ts";
 import { cellToken, type NewPieceAt } from "./new-piece.ts";
 import { strayWords } from "./stray.ts";
 import { noSize, TEXT_SIZE } from "./text-size.ts";
 
 /** The kinds of fact (facts.ts) a new table is given. */
-const TAKEN: ReadonlySet<string> = new Set(["widths", "size", "cell fills", "cell text", "header"]);
+const TAKEN: ReadonlySet<string> = new Set(["widths", "size", "lines", "cell fills", "cell text", "header"]);
 
 /** A table's style on a new table's line, as a copied line carries it: a new table takes the deck's table look. */
 const STYLE = /^(?:table style |no table style$)/u;
@@ -48,7 +49,7 @@ export function tableFacts(at: At, p: PieceNode, problems: Problem[]): TableFact
   const other = p.facts.find((f) => !TAKEN.has(kindOf(f) ?? "") && !isMeasured(f) && !STYLE.test(f));
   if (other !== undefined)
     return refuse(
-      `${q(other)} is no fact a new table's line takes: it takes \`widths 2.00, 3.50 in\`, \`text 14 pt\`, \`no header row marked\` and its cells' colours, \`cell fills row 2 accent1\` and \`cell text row 2 FFFFFF\``,
+      `${q(other)} is no fact a new table's line takes: it takes \`widths 2.00, 3.50 in\`, \`text 14 pt\`, \`lines 1 pt 808080\`, \`no header row marked\` and its cells' colours, \`cell fills row 2 accent1\` and \`cell text row 2 FFFFFF\``,
     );
   return {
     ...(p.facts.some((f) => kindOf(f) === "header") ? { header: false } : {}),
@@ -76,8 +77,9 @@ const cellsOf = (key: string, p: PieceNode): Cell[] =>
   );
 
 /**
- * The colours a new table's line gives its cells, by row or by an anchor the line was copied with, each set once the
- * table is made, `of` the table's name; null, with nothing made, for an entry that names no cell or no colour, named.
+ * The lines and colours a new table's line gives its cells, the colours by row or by an anchor the line was copied
+ * with, each set once the table is made, `of` the table's name; null, with nothing made, for an entry that names no
+ * cell, colour or line, named.
  */
 export function tableColours(at: NewPieceAt, line: At, p: PieceNode, problems: Problem[], of = "its"): Change[] | null {
   const cells = cellsOf(at.key, p);
@@ -118,5 +120,6 @@ export function tableColours(at: NewPieceAt, line: At, p: PieceNode, problems: P
       );
     }
   }
-  return out;
+  const lines = newTableLines(at, line, p, problems, of);
+  return lines === null ? null : [...lines, ...out];
 }
