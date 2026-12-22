@@ -61,6 +61,21 @@ it("names new slides whose boxes are drawn otherwise alike in one line, with the
   ]);
 });
 
+it.each<[string, Partial<GPiece>, Partial<GPiece>]>([
+  ["filled and with no frame", { line: { rgb: "7F7F7F" } }, { fill: { rgb: "1F4E79" } }],
+  ["framed and with no fill", { fill: { rgb: "E7E6E6" } }, { line: { rgb: "7F7F7F" } }],
+  ["square in a row of round ones", { geom: "roundRect", fill: { rgb: "E7E6E6" } }, { geom: "rect", fill: { rgb: "1F4E79" } }],
+])("says nothing of a new chapter's own tile on its slides, %s, as each chapter's is on its own", async (_, plain, own) => {
+  const tiles = (chapters: readonly string[], at: string): GPiece[] =>
+    chapters.map((words, k) => ({ kind: "shape", name: words, geom: "rect", box: box(1 + 2 * k, 0.2, 1 + 0.1 * words.length, 0.4), ...(words === at ? own : plain), body: { paras: [{ runs: [{ text: words, size: 12 }] }] } }) as GPiece);
+  const deck = (...chapters: readonly string[]): GSlide[] => chapters.flatMap((at) => ["first", "then"].map((when) => slide(`${at}, ${when}`, ...tiles(chapters, at))));
+  const [old, now] = [deck("Clay", "Kiln", "Shop"), deck("Clay", "Kiln", "Shop", "Visitors")];
+  expect(await findings(now, old)).toEqual([]);
+  // The same tile unlike the others where no slide marks its own so.
+  const unmarked = (chapters: readonly string[]): GSlide[] => ["Digging it", "Drying it", "Firing it"].map((t) => slide(t, ...tiles(chapters, "")));
+  expect(await findings([...unmarked(["Clay", "Kiln", "Shop"]), slide("Selling it", ...tiles(["Clay", "Kiln", "Shop"], "Shop"))], unmarked(["Clay", "Kiln", "Shop"]))).toEqual([expect.stringMatching(/the box "Shop" has .*, where the other slides' /u)]);
+});
+
 it("names words that lost their look when they were written anew, and says nothing of a deck restyled", async () => {
   const note = (words: string, look: Omit<GRun, "text"> = {}): GSlide => slide("What we fire", boxOf("Note", 5, words, look), boxOf("Hours", 6, "Open on Fridays", { size: 20 }));
   const own = { size: 28, bold: true };
