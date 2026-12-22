@@ -81,14 +81,23 @@ function ownText(w: Walk, path: readonly number[], p: PieceModel, frame: Frame) 
   return { box, text, words: frame.turned ? [] : f.layout.words.map(onSlide) };
 }
 
-/** A table's cells, laid out in their columns; each row grows to its tallest cell, so the table grows with them. */
+/** How far down a cell's words go, by its anchor, where its rows are `more` taller than the box it was laid out in. */
+const lowered = (anchor: string | undefined, more: number): number =>
+  anchor === "b" ? more : anchor === "ctr" ? more / 2 : 0;
+
+/**
+ * A table's cells, laid out in their columns; each row grows to its tallest cell, so the table grows with them, and a
+ * cell's words stand by its anchor in the rows as they are drawn: grown, and all those it spans.
+ */
 function tableText(w: Walk, path: readonly number[], p: PieceModel, frame: Frame) {
   const table = p.table;
   if (table === null) return null;
   const lefts = table.cols.map((_, i) => table.cols.slice(0, i).reduce((s, c) => s + c, 0));
-  let top = 0;
-  const texts: Box[] = [];
+  const heights: number[] = [];
+  const topOf = (r: number): number => heights.slice(0, r).reduce((s, h) => s + h, 0);
+  const worded: { readonly r: number; readonly span: number; readonly at: Box; readonly anchor: string | undefined }[] = [];
   for (const [r, row] of table.rows.entries()) {
+    const top = topOf(r);
     let tallest: number = row.h;
     for (const [c, cell] of row.cells.entries()) {
       if (cell.hMerge || cell.vMerge) continue;
@@ -104,15 +113,19 @@ function tableText(w: Walk, path: readonly number[], p: PieceModel, frame: Frame
       });
       if (cell.rowSpan === 1 && f.layout.status !== "not_computed")
         tallest = Math.max(tallest, f.layout.needs);
-      const cv = f.layout.covered;
-      if (cv !== null && hasText(cell.text))
-        texts.push(
-          mapBox(frame.toSlide, { ...cv, x: (local.x + cv.x) as Emu, y: (top + cv.y) as Emu }),
-        );
+      const words = union(f.layout.words) ?? f.layout.covered;
+      if (words !== null && hasText(cell.text)) {
+        const at = { ...words, x: (local.x + words.x) as Emu, y: (top + words.y) as Emu };
+        worded.push({ r, span: cell.rowSpan, at, anchor: f.layout.settings?.anchor });
+      }
     }
-    top += tallest;
+    heights.push(tallest);
   }
-  const grownH = Math.max(top, frame.h);
+  const texts = worded.map(({ r, span, at, anchor }) => {
+    const more = topOf(r + span) - topOf(r) - (table.rows[r]?.h ?? 0);
+    return mapBox(frame.toSlide, { ...at, y: Math.round(at.y + lowered(anchor, more)) as Emu });
+  });
+  const grownH = Math.max(topOf(heights.length), frame.h);
   const box = mapBox(frame.toSlide, {
     x: 0 as Emu,
     y: 0 as Emu,
