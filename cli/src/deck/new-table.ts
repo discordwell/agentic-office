@@ -49,7 +49,7 @@ export function tableFacts(at: At, p: PieceNode, problems: Problem[]): TableFact
   const other = p.facts.find((f) => !TAKEN.has(kindOf(f) ?? "") && !isMeasured(f) && !STYLE.test(f));
   if (other !== undefined)
     return refuse(
-      `${q(other)} is no fact a new table's line takes: it takes \`widths 2.00, 3.50 in\`, \`text 14 pt\`, \`lines 1 pt 808080\`, \`no header row marked\` and its cells' colours, \`cell fills row 2 accent1\` and \`cell text row 2 FFFFFF\``,
+      `${q(other)} is no fact a new table's line takes: it takes \`widths 2.00, 3.50 in\`, \`text N pt\`, \`lines 1 pt RRGGBB\`, \`no header row marked\` and its cells' colours, \`cell fills row 2 accent1\` and \`cell text row 2 RRGGBB\``,
     );
   return {
     ...(p.facts.some((f) => kindOf(f) === "header") ? { header: false } : {}),

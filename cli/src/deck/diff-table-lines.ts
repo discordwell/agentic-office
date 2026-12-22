@@ -13,7 +13,7 @@ interface Target {
   readonly slide: string;
 }
 
-const FORMS = "`lines 1 pt 808080`, `lines 1 pt 808080 between rows` or `no lines`";
+const FORMS = "`lines 1 pt RRGGBB`, `lines 1 pt RRGGBB between rows` or `no lines`";
 /** The widths PowerPoint's own list has, a quarter of a point to 6. */
 const [LEAST, MOST] = [0.25, 6];
 

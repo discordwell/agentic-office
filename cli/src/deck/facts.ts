@@ -55,7 +55,7 @@ const FACTS: readonly FactKind[] = [
   { kind: "cell fills", is: /^cell fills\b/u, on: ["table"], form: "cell fills …", instead: "write `words X on Y` on its line, X its words' colour and Y its fill, or `fill X` where it holds no words" },
   { kind: "cell text", is: /^cell text\b/u, on: ["table"], form: "cell text …", instead: "write `words X on Y` on its line, X its words' colour and Y what is behind them" },
   { kind: "header", is: /^no header\b/u, on: ["table"], form: "no header row marked", instead: "take it off the line" },
-  { kind: "table style", is: /^(?:table style |no table style$)/u, instead: "a save keeps a table's style: give its cells their look with `cell fills row 1 accent1` and `cell text row 1 FFFFFF`" },
+  { kind: "table style", is: /^(?:table style |no table style$)/u, instead: "a save keeps a table's style: give its cells their look with `cell fills row 1 accent1` and `cell text row 1 RRGGBB`" },
   { kind: "merged cells", is: /^merged cells /u, instead: "a save merges no cells and parts none" },
   { kind: "inset", is: /^inset [lrtb\d]/u, instead: "a save does not change a box's inset. For more room write a larger w on its line, a smaller `text N pt`, or fewer words" },
   { kind: "font", is: /^fonts? /u, instead: "a save gives a piece's words no typeface of their own, and takes theirs off where the fact is deleted: the deck's two are on theme.md's `fonts:` line, which changes them everywhere" },
@@ -91,7 +91,7 @@ export const kindOf = (fact: string): string | null => {
 };
 
 const WRITES =
-  "a save writes `text N pt`, `centered`, `line 1.2`, `6 pt after`, `words X on Y`, `fill X` and `link https://…` on a piece's line, and a table's `widths`, `lines 1 pt 808080`, `cell fills`, `cell text` and header mark. Take it off the line";
+  "a save writes `text N pt`, `centered`, `line 1.2`, `6 pt after`, `words X on Y`, `fill X` and `link https://…` on a piece's line, and a table's `widths`, `lines 1 pt RRGGBB`, `cell fills`, `cell text` and header mark. Take it off the line";
 
 const holderOf = (p: PieceNode): Holder => {
   const has = (re: RegExp): boolean => p.label.split(" · ").some((x) => re.test(x));
@@ -115,7 +115,7 @@ function whyOf(f: string, k: FactKind | null, holder: Holder, shown: boolean): s
   if (holder === "table" && k.on.includes("words"))
     return k.table !== undefined
       ? `${q(f)} is not a table's, ${k.table}`
-      : `${q(f)} is not a table's, whose colours are its cells': write \`cell text row 2 FFFFFF\` and \`cell fills row 2 accent1\` on its line, or a cell's by its anchor`;
+      : `${q(f)} is not a table's, whose colours are its cells': write \`cell text row 2 RRGGBB\` and \`cell fills row 2 accent1\` on its line, or a cell's by its anchor`;
   if (holder !== "words" || k.instead === "") return `${q(f)} is nothing a ${holder} has: take it off the line`;
   return `${q(f)} is a table's: ${k.instead}`;
 }

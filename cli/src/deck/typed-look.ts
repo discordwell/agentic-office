@@ -14,5 +14,5 @@ function strings(x: unknown, held: boolean, inHeld = false): string[] {
 export function lookWhy(c: Change): string | null {
   const look = strings(c.op, false).flatMap((s) => typedLook(s) ?? [])[0];
   if (look === undefined || strings(c.op, true).some((s) => s.includes(look))) return null;
-  return `a slide's words take no look in { }, so ${look} would stand on the slide: write the words alone, set some apart with **…** or *…*, and give a whole piece's words a colour or a size on its line, as \`words 808080 on FFFFFF\` or \`text 14 pt\` (a table's cells, \`cell text\` on its line). To keep the signs as text, write \\[ and \\{`;
+  return `a slide's words take no look in { }, so ${look} would stand on the slide: write the words alone, set some apart with **…** or *…*, and give a whole piece's words a colour or a size on its line, as \`words RRGGBB on RRGGBB\` or \`text N pt\` (a table's cells, \`cell text\` on its line). To keep the signs as text, write \\[ and \\{`;
 }

@@ -73,7 +73,7 @@ describe("a table's lines, by its line", () => {
     expect(text).toContain('"grey" is no colour: write six hex digits, or a theme colour such as accent1');
     expect(exit).toBe(1);
     const thin = await after(plus("lines grey"));
-    expect(thin.text).toContain('"lines grey" is no form of a table\'s lines a save writes: write `lines 1 pt 808080`');
+    expect(thin.text).toContain('"lines grey" is no form of a table\'s lines a save writes: write `lines 1 pt RRGGBB`');
     const wide = await after(plus("lines 9 pt 808080"));
     expect(wide.text).toContain('"lines 9 pt 808080": a line is from 0.25 to 6 pt wide');
   });
