@@ -14,6 +14,7 @@ import { newFrames } from "./pdf-link-frames.ts";
 import { lostMinus } from "./pdf-lost-minus.ts";
 import { setOverPage } from "./pdf-notes.ts";
 import { notesMet } from "./pdf-notes-met.ts";
+import { notesTwice } from "./pdf-notes-twice.ts";
 import { unlikeBeside } from "./pdf-new-page.ts";
 import { otherFace } from "./pdf-other-face.ts";
 import { pagesAskew } from "./pdf-pages.ts";
@@ -56,6 +57,7 @@ const FINDERS: readonly Finder<PdfLook>[] = [
   holesLeft,
   newFrames,
   notesMet,
+  notesTwice,
   lostMinus,
   linesCross,
   pagesSigned,

@@ -1,5 +1,6 @@
 // ao check on comments and notes of more than one person: one that still names who wrote it and holds other words than
-// theirs, one that stands right on another's, and those brought into a PDF without the date they had.
+// theirs, one that stands right on another's, one put in twice at its place, and those brought into a PDF without the date
+// they had.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { removeCopies, written } from "./testing/files.ts";
@@ -42,7 +43,7 @@ const note = (author: string, words: string, top: number, date: string): string 
   `<< /Type /Annot /Sub#74ype /Text /P 3 0 R /Re#63t [540 ${top - 18} 558 ${top}] /T (${author}) /Contents (${words}) /F 4${date === "" ? "" : ` /M (D:${date})`} >>`;
 const plan = (...notes: readonly string[]): string =>
   written(
-    `Towpath plan, ${notes.length === 1 ? "hers" : "both"}.pdf`,
+    `Towpath plan, ${["bare", "hers", "both"][notes.length] ?? "more"}.pdf`,
     pdfBytes([
       "<< /Type /Catalog /Pages 2 0 R >>",
       "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -52,6 +53,18 @@ const plan = (...notes: readonly string[]): string =>
       ...notes,
     ]),
   );
+
+/** The words marked with a note of their own, level with the sign that `note` draws at 700. */
+const marked = (author: string, words: string): string => note(author, words, 702, "20310504090000Z").replace("/Text", "/Highlight").replace(/540 \d+ 558/u, "72 696 240");
+
+it("names a new note that stands on the words and on a sign beside them too", async () => {
+  const words = "Which week is that?";
+  const both = [marked("Odalys Marrack", words), note("Odalys Marrack", words, 700, "20310504090000Z")];
+  expect(await findings(plan(...both), plan())).toEqual([
+    `- page 1: the new note "${words}" is there twice, on a highlight and a sign with the same words, so a list of comments shows it twice. Keep the words on one of the two.`,
+  ]);
+  expect(await findings(plan(marked("Odalys Marrack", "See the note beside it."), note("Odalys Marrack", words, 700, "20310504090000Z")), plan())).toEqual([]);
+});
 
 it("names a note set right on another's and one brought over without its date", async () => {
   const hers = note("Odalys Marrack", "Which week?", 700, "20310504090000Z");
