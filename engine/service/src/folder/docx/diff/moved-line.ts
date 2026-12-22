@@ -43,10 +43,11 @@ export function goesWhole(was: BaseEntry, line: Anchored, kind: Entry["kind"]): 
 export const movedWhole = (e: Entry): BaseEntry | null =>
   e.from !== undefined && goesWhole(e.from, e.line, e.kind) ? e.from : null;
 
-/** The line without the [ ] words its paragraph's own line has, which its runs carry with them. */
-export function unfactedAs(line: BlockLine, from: BaseEntry): BlockLine {
+/** What a line moved whole adds to its paragraph: no [ ] word its own line has, and no field, each its paragraph's. */
+export function addedTo(line: BlockLine, from: BaseEntry): BlockLine {
   const was = from.line.kind === "block" ? from.line.meta : [];
-  return { ...line, meta: line.meta.filter((m) => !was.includes(m)) };
+  const text = line.text.filter((t) => t.t !== "atom");
+  return { ...line, text, meta: line.meta.filter((m) => !was.includes(m)) };
 }
 
 /** An operation on block `a` as one on the new block "@j". */
