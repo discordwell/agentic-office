@@ -22,7 +22,9 @@ it("leaves only the drawings after a look at a closed deck, and close removes th
   await ao("new", file);
   const slide = '# slide · layout "Title Only"\ntitle: Coot tallies\n';
   writeFileSync(join(`${file}.ao`, "slides", "02.md"), slide);
-  expect((await ao("save", file, "--close")).exit).toBe(0);
+  // A file ao new made that nobody looked at closes at the second call, after its slides are shown.
+  await ao("save", file, "--close");
+  expect((await ao("close", file)).exit).toBe(0);
   const looks = [];
   for (const asked of [[], ["--pages", "2"], ["--near", "0.5"]]) {
     const { text } = await ao("look", file, ...asked);

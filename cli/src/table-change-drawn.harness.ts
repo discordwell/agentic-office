@@ -1,10 +1,12 @@
 // LibreOffice opens a file whose table's own properties a tracked save changed, the change in Word's form (the
 // w:tblPrChange, and a change in every row and cell), and draws it as it draws the same change saved directly. It runs
 // the real soffice, SOFFICE or the one on the PATH.
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { sofficeOf } from "@agentic-office/host/soffice";
+import { decodePng } from "@agentic-office/service/core/pdf/projection";
 import { runAo } from "./cli.ts";
 import { editBody, removeCopies, written } from "./testing/files.ts";
 import { tableChanges } from "./testing/table-change.ts";
@@ -27,13 +29,21 @@ beforeAll(async () => {
     "| Vintrel | 7 | 2 |",
     ...ls.filter((l) => l.includes("⟦end of the document⟧")),
   ]);
-  expect((await runAo(["save", file, "--close"], env)).exit).toBe(0);
+  // A file ao new made that nobody looked at closes at the second call, after its pages are shown.
+  await runAo(["save", file, "--close"], env);
+  expect((await runAo(["close", file], env)).exit).toBe(0);
   base = new Uint8Array(readFileSync(file));
 });
 afterEach(removeCopies);
 
+/** What a drawing shows: beside its pixels it holds which version of the file it is of. */
+function shows(png: string): string {
+  const { width, height, rgb } = decodePng(new Uint8Array(readFileSync(png)));
+  return `${width} x ${height} ${createHash("sha256").update(rgb).digest("hex")}`;
+}
+
 /** The table saved with `word` on its line, tracked or not, and its pages as ao look draws them. */
-async function drawn(word: string, track: boolean): Promise<{ xml: string; pages: Buffer[] }> {
+async function drawn(word: string, track: boolean): Promise<{ xml: string; pages: string[] }> {
   const file = written("Dallowmere.docx", base);
   await runAo(["open", file], env);
   editBody(file, (ls) => ls.map((l) => l.replace(/\] ⟦table\b/u, ` · ${word}] ⟦table`)));
@@ -45,7 +55,7 @@ async function drawn(word: string, track: boolean): Promise<{ xml: string; pages
   const pages = readdirSync(out)
     .filter((f) => f.endsWith(".png"))
     .sort()
-    .map((f) => readFileSync(join(out, f)));
+    .map((f) => shows(join(out, f)));
   return { xml: mainXml(file), pages };
 }
 

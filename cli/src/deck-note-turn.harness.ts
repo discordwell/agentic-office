@@ -31,7 +31,9 @@ it("keeps a slide's empty lower part from before the save out of what the save m
     ];
     writeFileSync(join(`${file}.ao`, "slides", `0${n}.md`), `${slide.join("\n")}\n`);
   }
-  expect((await ao("save", file, "--close")).exit).toBe(0);
+  // A file ao new made that nobody looked at closes at the second call, after its slides are shown.
+  await ao("save", file, "--close");
+  expect((await ao("close", file)).exit).toBe(0);
   await ao("open", file);
   const dir = join(`${file}.ao`, "slides");
   const name = readdirSync(dir).find((f) => f.startsWith("02-")) ?? "";
