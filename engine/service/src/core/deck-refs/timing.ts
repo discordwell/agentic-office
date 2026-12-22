@@ -1,11 +1,11 @@
 // The timing holders. timing_targets: a deleted piece takes every effect whose targets are all its own, then every
-// p:video and p:audio node that plays it, then every interactive sequence it triggers, then every time node left
-// empty, then p:timing when nothing is left, each listed by its preset class or kind; an effect that also targets a
-// piece that stays refuses with animation_shared. timing_ranges: p:txEl/p:pRg indexes follow the paragraph map; a
-// range wholly deleted or wholly moved to another box goes with its effect and is listed, a range that loses part of
-// its paragraphs refuses, and a new bullet in a body built one paragraph at a time is said to show from the start. A
-// text edit inside a paragraph never reaches here.
-import type { RefusalReason } from "@agentic-office/contracts";
+// p:video and p:audio node that plays it, then every interactive sequence it triggers, then, of an effect that also
+// shows a piece that stays, what shows the deleted one, then every time node left empty, then p:timing when nothing is
+// left, each listed by its preset class or kind. timing_ranges: p:txEl/p:pRg indexes follow the paragraph map: a range
+// goes on from the paragraph that heads it over those of its own that stay beside it and what was put in among them,
+// and one none of whose paragraphs stays goes as a deleted piece's target does. One of its own moved out of it is
+// listed. A new bullet no range takes, in a body built one paragraph at a time, is said to show from the start. A text
+// edit inside a paragraph never reaches here.
 import type { AnchorId } from "@agentic-office/types";
 import { attr, descendants, int, isEl, kid, P } from "../pml/xml.ts";
 import { childElements, isElement } from "../xml/access.ts";
@@ -30,12 +30,16 @@ const PRESET: Readonly<Record<string, string>> = {
   mediacall: "media effect",
 };
 
-/** The p:par of an effect: the time node with a preset class. */
+/** The p:par of each effect: the time node with a preset class, or, as some programs write one, of behaviours without. */
 function effectPars(t: XmlTokens, timing: number): number[] {
-  return descendants(t, timing, "par", P).filter((par) => {
+  const all = descendants(t, timing, "par", P);
+  const preset = new Set(all.filter((par) => attr(t, kid(t, par, "cTn", P) ?? par, "presetClass") !== undefined));
+  const plain = all.filter((par) => {
     const cTn = kid(t, par, "cTn", P);
-    return cTn !== undefined && attr(t, cTn, "presetClass") !== undefined;
+    const list = cTn === undefined ? undefined : kid(t, cTn, "childTnLst", P);
+    return list !== undefined && childElements(t, list).some((k) => !["par", "seq", "excl"].some((n) => isEl(t, k, n, P)));
   });
+  return [...preset, ...plain.filter((par) => !within(t, par, preset))];
 }
 
 const spidOf = (t: XmlTokens, spTgt: number): number | null => int(attr(t, spTgt, "spid"));
@@ -93,54 +97,32 @@ const lines = (t: XmlTokens, els: readonly number[], of: string): string[] => {
   return [...counts].map(([k, n]) => `${n} ${k}${n === 1 ? "" : "s"} of {${of}}`);
 };
 
-function shared(anchor: AnchorId, targets: readonly AnchorId[]): HolderResult {
-  const reason: RefusalReason = { code: "animation_shared", anchor, targets };
-  return { ok: false, reason };
-}
-
-/** animation_shared on `anchor` with the other pieces its effect `par` shows: none when there is no effect. */
-function sharedBy(
-  ctx: HolderContext,
-  t: XmlTokens,
-  par: number | null,
-  anchor: AnchorId,
-): HolderResult {
-  const ids = par === null ? [] : behaviourTargets(t, par).flatMap((s) => spidOf(t, s) ?? []);
-  const others = [...new Set(ids)].flatMap((id) => ctx.anchorOfId(id) ?? []);
-  return shared(
-    anchor,
-    others.filter((a) => a !== anchor),
-  );
-}
-
 function timingOf(change: SlideChange): number | null {
   const tm = change.slide.timing;
   return tm === null ? null : tm.src.token;
 }
 
-/** timing_targets: effects, media nodes and interactive sequences of deleted pieces. */
-/** Effects whose every target a delete takes go; one that also shows a piece that stays refuses. */
-function effectsGone(
-  ctx: HolderContext,
-  t: XmlTokens,
-  timing: number,
-  owner: ReadonlyMap<number, AnchorId>,
-): number[] | HolderResult {
-  const gone: number[] = [];
-  for (const par of effectPars(t, timing)) {
-    const ids = behaviourTargets(t, par).flatMap((s) => spidOf(t, s) ?? []);
-    const hit = ids.find((id) => owner.has(id));
-    if (hit === undefined) continue;
-    const stay = [...new Set(ids.filter((id) => !owner.has(id)))];
-    const anchor = owner.get(hit);
-    if (stay.length > 0 && anchor !== undefined)
-      return shared(
-        anchor,
-        stay.flatMap((id) => ctx.anchorOfId(id) ?? []),
-      );
-    gone.push(par);
+/** The effects all of whose targets are among `gone`, marked removed. */
+function effectsGone(ctx: HolderContext, t: XmlTokens, timing: number, gone: ReadonlySet<number>): number[] {
+  const out = effectPars(t, timing).filter((par) => {
+    const targets = behaviourTargets(t, par);
+    return targets.length > 0 && !within(t, par, ctx.removed) && targets.every((s) => gone.has(s));
+  });
+  for (const par of out) ctx.removed.add(par);
+  return out;
+}
+
+/** The time nodes that still name one of `gone`, each a part of an effect that stays, marked removed. */
+function partsGone(ctx: HolderContext, t: XmlTokens, gone: ReadonlySet<number>): number[] {
+  const out: number[] = [];
+  for (const s of gone) {
+    let node = s;
+    while (node !== -1 && !isEl(t, t.parent[node] ?? -1, "childTnLst", P)) node = t.parent[node] ?? -1;
+    if (node === -1 || within(t, s, ctx.removed)) continue;
+    ctx.removed.add(node);
+    out.push(node);
   }
-  return gone;
+  return out;
 }
 
 /** The first shape a node's child list names: a media node's piece, or what triggers an interactive sequence. */
@@ -169,15 +151,11 @@ function deletedTargets(ctx: HolderContext, change: SlideChange): HolderResult {
   const t = change.t;
   const owner = new Map<number, AnchorId>();
   for (const d of change.deleted) for (const id of d.ids) owner.set(id, d.anchor);
-  const effects = effectsGone(ctx, t, timing, owner);
-  if (!Array.isArray(effects)) return effects;
-  const gone = [...effects, ...nodesGone(t, timing, owner)];
-  for (const g of gone) ctx.removed.add(g);
-  const left = descendants(t, timing, "spTgt", P).find(
-    (s) => owner.has(spidOf(t, s) ?? -1) && !within(t, s, ctx.removed),
-  );
-  const named = left === undefined ? undefined : owner.get(spidOf(t, left) ?? -1);
-  if (left !== undefined && named !== undefined) return sharedBy(ctx, t, effectOf(t, left), named);
+  const named = new Set(descendants(t, timing, "spTgt", P).filter((s) => owner.has(spidOf(t, s) ?? -1)));
+  const effects = effectsGone(ctx, t, timing, named);
+  const nodes = nodesGone(t, timing, owner);
+  for (const n of nodes) ctx.removed.add(n);
+  const gone = [...effects, ...nodes, ...partsGone(ctx, t, named)];
   const reaches = (g: number, ids: readonly number[]): boolean =>
     behaviourTargets(t, g)
       .concat(descendants(t, g, "spTgt", P))
@@ -214,28 +192,31 @@ function rangesOf(t: XmlTokens, timing: number, bodies: readonly BodyChange[]): 
   });
 }
 
-/** What a range becomes: renumbered, gone with its effect, or refused. */
-function mapRange(
-  r: Range,
-): { readonly st: number; readonly end: number } | "deleted" | "moved" | "split" {
-  const fates = Array.from({ length: r.end - r.st + 1 }, (_, k) => r.body.fates[r.st + k]);
-  if (fates.every((f) => f === "deleted")) return "deleted";
-  if (fates.every((f) => f === "moved")) return "moved";
-  if (!fates.every((f) => typeof f === "number")) return "split";
-  const n = fates;
-  return n.every((x, k) => k === 0 || x === (n[k - 1] ?? 0) + 1)
-    ? { st: n[0] ?? 0, end: n.at(-1) ?? 0 }
-    : "split";
-}
+/** Where the paragraphs of a range are now, in the order it had them; the first heads it. */
+const stayOf = (r: Range): number[] =>
+  r.body.fates.slice(r.st, r.end + 1).filter((f): f is number => typeof f === "number");
 
-/** The effect a range's target belongs to: its p:par with a preset class. */
-function effectOf(t: XmlTokens, el: number): number | null {
-  for (let p = t.parent[el] ?? -1; p !== -1; p = t.parent[p] ?? -1) {
-    if (!isEl(t, p, "par", P)) continue;
-    const cTn = kid(t, p, "cTn", P);
-    if (cTn !== undefined && attr(t, cTn, "presetClass") !== undefined) return p;
-  }
-  return null;
+/**
+ * The range now, or null where none of its paragraphs stays: from the one that heads it, both ways, as far as another
+ * of its own stands with no paragraph that heads another range between them.
+ */
+function rangeNow(r: Range, all: readonly Range[]): { readonly st: number; readonly end: number } | null {
+  const stay = stayOf(r);
+  const [head] = stay;
+  if (head === undefined) return null;
+  const others = new Set(
+    all.flatMap((x) => (x.body !== r.body || (x.st >= r.st && x.st <= r.end) ? [] : stayOf(x).slice(0, 1))),
+  );
+  const reach = (step: 1 | -1): number => {
+    const far = step === 1 ? Math.max(...stay) : Math.min(...stay);
+    let to = head;
+    for (let n = head; n !== far && !others.has(n + step);) {
+      n += step;
+      if (stay.includes(n)) to = n;
+    }
+    return to;
+  };
+  return { st: reach(-1), end: reach(1) };
 }
 
 /** timing_ranges: paragraph ranges after paragraphs inserted, deleted or moved. */
@@ -245,38 +226,39 @@ function paragraphRanges(ctx: HolderContext, change: SlideChange): HolderResult 
   const t = change.t;
   const edits: TokenEdit[] = [];
   const removed: string[] = [];
-  for (const r of rangesOf(t, timing, change.bodies)) {
-    if (within(t, r.spTgt, ctx.removed)) continue;
-    const m = mapRange(r);
-    if (typeof m === "object") {
-      if (m.st !== r.st) edits.push({ token: r.pRg, attr: "st", value: String(m.st) });
-      if (m.end !== r.end) edits.push({ token: r.pRg, attr: "end", value: String(m.end) });
-      continue;
-    }
-    const par = effectOf(t, r.spTgt);
-    if (m === "split" || par === null) return sharedBy(ctx, t, par, r.body.anchor);
-    const others = behaviourTargets(t, par).filter(
-      (s) => !rangesOf(t, par, [r.body]).some((x) => x.spTgt === s && mapRange(x) === m),
-    );
-    if (others.length > 0) return sharedBy(ctx, t, par, r.body.anchor);
-    if (!ctx.removed.has(par)) {
-      ctx.removed.add(par);
-      edits.push({ remove: par });
-      removed.push(
-        `1 ${kindOf(t, par)} of {${r.body.anchor}}${m === "moved" ? ", whose bullet moved to another box" : ""}`,
-      );
-    }
+  const ranges = rangesOf(t, timing, change.bodies).filter((r) => !within(t, r.spTgt, ctx.removed));
+  const shown = new Map<BodyChange, { readonly st: number; readonly end: number }[]>();
+  for (const r of ranges) {
+    const now = rangeNow(r, ranges);
+    if (now === null) continue;
+    if (now.st !== r.st) edits.push({ token: r.pRg, attr: "st", value: String(now.st) });
+    if (now.end !== r.end) edits.push({ token: r.pRg, attr: "end", value: String(now.end) });
+    shown.set(r.body, [...(shown.get(r.body) ?? []), now]);
   }
+  // A range that named no paragraph of the box before either is left as it is.
+  const lost = ranges.filter((r) => r.st < r.body.fates.length && stayOf(r).length === 0);
+  for (const body of change.bodies)
+    for (const moved of [false, true]) {
+      const gone = new Set(lost.flatMap((r) => (r.body === body && (body.fates[r.st] === "moved") === moved ? [r.spTgt] : [])));
+      const els = [...effectsGone(ctx, t, timing, gone), ...partsGone(ctx, t, gone)];
+      edits.push(...els.map((remove) => ({ remove })));
+      removed.push(...lines(t, els, body.anchor).map((l) => (moved ? `${l}, whose bullet moved to another box` : l)));
+    }
   emptiedNodes(t, timing, ctx.removed);
+  const isShown = (b: BodyChange, n: number): boolean => (shown.get(b) ?? []).some((r) => n >= r.st && n <= r.end);
+  for (const b of change.bodies) {
+    const apart = new Set(ranges.flatMap((r) => (r.body === b ? stayOf(r).filter((n) => !isShown(b, n)) : [])));
+    if (apart.size > 0)
+      removed.push(`the animation of ${apart.size} ${apart.size === 1 ? "bullet" : "bullets"} of {${b.anchor}}, moved away from those shown with it`);
+  }
   const built = new Set(
     (change.slide.timing?.builds ?? []).filter((b) => b.build === "p").map((b) => b.spid),
   );
-  const said = change.bodies
-    .filter((b) => b.added.length > 0 && built.has(b.spid))
-    .map(
-      (b) =>
-        `{${b.anchor}} is built one bullet at a time: ${b.added.length === 1 ? "its new bullet shows" : "its new bullets show"} from the start`,
-    );
+  const said = change.bodies.flatMap((b) => {
+    const alone = b.added.filter((n) => !isShown(b, n));
+    if (alone.length === 0 || !built.has(b.spid)) return [];
+    return `{${b.anchor}} is built one bullet at a time: ${alone.length === 1 ? "its new bullet shows" : "its new bullets show"} from the start`;
+  });
   return { ok: true, edits, removed, said };
 }
 
