@@ -52,7 +52,7 @@ describe("a workbook folder's save", () => {
     expect(await reopened(file, "book.md")).toContain("5. Notes");
     const notes = await reopened(file, "sheets/Notes.md");
     expect(notes).toContain("A1: Assumptions checked");
-    expect(notes).toMatch(/B2: =Summary!G11 → [\d,.]{4,}/u);
+    expect(notes).toMatch(/B2: =Summary!G11 → \$[\d,.]{4,}/u);
   });
 
   it("writes a new range line into every cell its row lines mark with an arrow, over the values they held", async () => {
@@ -211,7 +211,7 @@ describe("a workbook folder's save", () => {
     const sheet = folderFile(file, "book.md").split("\n")[1]?.replace(/^1\. /u, "") ?? "";
     writeFileSync(folderPath(file, `sheets/${sheet}.md`), "A1: Cost\nB1: 1,200\nB2: =B1*2\n");
     expect((await runAo(["save", file], NO_RENDERER)).exit).toBe(0);
-    expect(await reopened(file, `sheets/${sheet}.md`)).toContain("B2: =B1*2 → 2400");
+    expect(await reopened(file, `sheets/${sheet}.md`)).toContain("B2: =B1*2 → 2,400");
   });
 
   it("inserts rows at several places of a table in one save, each where its line stands", async () => {
