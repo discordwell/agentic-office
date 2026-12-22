@@ -23,7 +23,7 @@ export {
 } from "./stale/index.ts";
 export { staleBoxes } from "./stale-boxes.ts";
 export { staleProperties } from "./stale-properties.ts";
-export { mergeFiles, mergeLines, type LostIn } from "./merge.ts";
+export { lineNumbers, mergeFiles, mergeLines, type LostIn } from "./merge.ts";
 export { trackedOutside, type Outside } from "./outside.ts";
 export { linesNow } from "./lines-now.ts";
 export { changedLines, LONG_SAVE_LINES, mostTaken, progress, progressTo } from "./progress.ts";

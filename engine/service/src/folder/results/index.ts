@@ -26,6 +26,7 @@ import { remarked } from "../docx/note-marks.ts";
 import { lineOf } from "../docx/plan/lines.ts";
 import { unshownOf, wholeSpans } from "./after.ts";
 import { heldPast } from "./held-past.ts";
+import { saidNow } from "./line-said.ts";
 import { changesLines, decidedLines, refitLines, type LineFacts } from "./lines.ts";
 import { unchangedOf } from "./unchanged.ts";
 
@@ -341,22 +342,6 @@ function heldOf(f: SaveFacts, outcomes: readonly ChangeOutcome[]): Held[] {
     const own = c.c === "inserted" ? c.at : [lineOf(c)];
     return [{ lines: "rows" in c ? [...own, ...(c.rows ?? [])] : own }];
   });
-}
-
-/** "line 12" or "styles.md line 4" in a problem's words, but "was line 3", the base's; none in quotes. */
-const LINE_SAID = /(was )?(?:(\S+\.md) )?line (\d+)\b/gu;
-
-/** A problem's words with each line they name of the agent's files at the line `now` gives it. */
-function saidNow(said: string, file: string, now: (at: LineAt) => LineAt): string {
-  const line = (all: string, was?: string, named?: string, n?: string): string => {
-    if (was !== undefined) return all;
-    const at = now({ file: named ?? file, line: Number(n) });
-    return `${named === undefined ? "" : `${named} `}line ${at.line}`;
-  };
-  return said
-    .split('"')
-    .map((part, k) => (k % 2 === 1 ? part : part.replace(LINE_SAID, line)))
-    .join('"');
 }
 
 /**

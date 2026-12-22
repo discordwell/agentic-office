@@ -135,8 +135,6 @@ function ownerOf(lines: readonly string[], k: number): string | null {
   return null;
 }
 
-const NOT_WRITTEN = "Not written, and left in your files as you wrote them:";
-
 /** Where `line` stands under the anchored line `owner`, else anywhere in the file; -1 where it is nowhere. */
 function lineAt(lines: readonly string[], line: string, owner: string): number {
   const under = lines.findIndex((l, k) => l === line && ownerOf(lines, k) === owner);
@@ -161,15 +159,4 @@ export function turnedAgain(folder: string, held: readonly Held[]): string[] {
     }
     return `- ${h.path} line ${k + 1}: ${h.was.trimStart().startsWith("↳ pending ") ? LEAVE : TAKE}`;
   });
-}
-
-/** The receipt with the held lines at the end of its list of lines not written, or under that list's heading. */
-export function withHeld(receipt: string, turned: readonly string[]): string {
-  if (turned.length === 0) return receipt;
-  const lines = receipt.split("\n");
-  const head = lines.indexOf(NOT_WRITTEN);
-  if (head < 0) return [receipt, NOT_WRITTEN, ...turned].join("\n");
-  let end = head + 1;
-  while (/^(?:- | {2})/u.test(lines[end] ?? "")) end++;
-  return [...lines.slice(0, end), ...turned, ...lines.slice(end)].join("\n");
 }

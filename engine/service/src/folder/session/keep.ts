@@ -127,21 +127,37 @@ function isEnd(g: Group): boolean {
   return c?.k === "fixed" && c.raw === END_LINE;
 }
 
-/** The folder a partial save leaves, and where each agent line it kept as written stands now. */
+/** The folder a partial save leaves, and where each agent line stands now, kept as written or drawn again. */
 export interface Kept {
   readonly files: FolderFile[];
-  /** Each kept line's number now, by "file:line" in the agent's file. */
+  /** Each line's number now, by "file:line" in the agent's file: a refusal's words name lines the save wrote too. */
   readonly at: ReadonlyMap<string, number>;
 }
 
-/** Each line of the agent's groups in `mine`, by "file:line" there, at its number in `out`. */
-function keptAt(file: string, out: readonly Group[], mine: ReadonlySet<Group>): Map<string, number> {
+/**
+ * Each line of the agent's file, by "file:line" there, at its number in `out`: those of its groups in `mine` as they
+ * are, and the first of a group the save wrote (`wrote`) where the block it stands for (`made`) is drawn.
+ */
+function keptAt(
+  file: string,
+  out: readonly Group[],
+  mine: ReadonlySet<Group>,
+  wrote: readonly Group[],
+  made: ReadonlyMap<string, AnchorId>,
+): Map<string, number> {
   const at = new Map<string, number>();
+  const drawn = new Map<AnchorId, number>();
   let now = 1;
   for (const g of out) {
     const lines = [...g.lines, ...g.attach];
     if (mine.has(g)) lines.forEach((_, k) => at.set(`${file}:${g.line + k}`, now + k));
+    else if (g.anchor !== null) drawn.set(g.anchor, now);
     now += lines.length;
+  }
+  for (const g of wrote) {
+    const key = `${file}:${g.line}`;
+    const line = drawn.get(g.anchor ?? made.get(key) ?? ("" as AnchorId));
+    if (line !== undefined && !at.has(key)) at.set(key, line);
   }
   return at;
 }
@@ -184,7 +200,8 @@ export function keepUnsaved(
       if (g.anchor === null ? !(ended && isEnd(g)) : !held.has(g.anchor)) out.push(g);
     }
     out.push(...atEnd);
-    for (const [k, n] of keptAt(f.path, out, new Set(unsaved.map((p) => p.group)))) at.set(k, n);
+    const kept = new Set(unsaved.map((p) => p.group));
+    for (const [k, n] of keptAt(f.path, out, kept, groupsOf(mine), made)) at.set(k, n);
     return withText(f, fileText(out));
   });
   return { files, at };

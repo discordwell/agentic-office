@@ -79,7 +79,8 @@ import { filesUnder } from "@agentic-office/host/store";
 import { cameFrom, removedAll } from "./shell-folder.ts";
 import { withReadAsBefore } from "./read-as-before.ts";
 import { takenFile, takesIn, type Turned } from "./take.ts";
-import { turnedAgain, turnedBeside, withHeld } from "./turned-beside.ts";
+import { turnedAgain, turnedBeside } from "./turned-beside.ts";
+import { withHeld, withLinesNow } from "./not-written.ts";
 import { typedRules } from "./typed-rules.ts";
 import { unitSpaceLine } from "./unit-space.ts";
 import { versionWritten } from "./versions.ts";
@@ -592,6 +593,7 @@ async function saved(
       ? null
       : await pagesSaid(p, { before, after: t.door.onDisk().version, base: t.base, seed }, splits, env, limit);
   const turned = turnedAgain(p.folder, beside.held);
+  const end = textsNow(p);
   if (after !== before) noteLeft(p);
   const untrue =
     after === before
@@ -600,7 +602,7 @@ async function saved(
           p,
           { version: before, found: () => wordFound(t.base, was) },
           env,
-          wordUntrue(p, textsNow(p), receipt),
+          wordUntrue(p, end, receipt),
         );
   if (after !== before) keepFaults(p, [...(untrue?.faults ?? []), ...(pages?.faults ?? [])], env);
   const ok =
@@ -613,10 +615,10 @@ async function saved(
   return said(
     ok ? 0 : 1,
     withReadAsBefore(
-      withHeld(provenBut(receipt, { count: counted.laid !== null, contents: wrote }), turned),
+      withHeld(withLinesNow(provenBut(receipt, { count: counted.laid !== null, contents: wrote }), texts, end), turned),
       t.base,
       now,
-      textsNow(p),
+      end,
     ),
     ...(bytes === null ? [] : protectedSaid(bytes)),
     ...(bytes === null ? [] : signedSaid(was, bytes, withAsked(host, asked).author, AO_AUTHOR)),

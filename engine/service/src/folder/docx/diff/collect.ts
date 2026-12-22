@@ -33,6 +33,8 @@ export class Collect {
   readonly pinned: Map<FolderProblem, AnchorId> = new Map();
   /** Lines saved together or not at all, as a replaced table's: one place each. */
   readonly joined: (readonly LineAt[])[] = [];
+  /** Refused lines that no line around them waits for, as an empty one (places.ts apart). */
+  readonly alone: LineAt[] = [];
   /** The tables a save replaces, and their rows: no other change of this save goes on them. */
   readonly replaced: Set<AnchorId> = new Set();
   /** Each changed row line's cell paragraphs as cells.ts paired them, by "file:line" (attach.ts newComment). */

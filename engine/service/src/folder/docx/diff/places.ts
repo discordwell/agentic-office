@@ -134,6 +134,11 @@ export class Places {
     for (const at of rest) this.union(this.line(first), this.line(at));
   }
 
+  /** A refused line that is no part of what is written around it: a place of its own, so those lines save. */
+  apart(at: LineAt): void {
+    this.ofLine.set(lineKey(at), `alone ${lineKey(at)}`);
+  }
+
   /**
    * A line written through the line at `on`, a style's styles.md line through its new lines or a new note's
    * notes.md line through the line that holds its [^N]: it saves with it or waits.

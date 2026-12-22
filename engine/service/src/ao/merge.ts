@@ -39,6 +39,10 @@ function between(a: readonly string[], b: readonly string[]): (readonly [number,
   return out;
 }
 
+/** Each line of `then` by its number, from 1, at its number in `now`; none for a line `now` has not. */
+export const lineNumbers = (then: string, now: string): ReadonlyMap<number, number> =>
+  new Map(common(then.split("\n"), now.split("\n")).map(([i, j]) => [i + 1, j + 1]));
+
 /** The base's lines [from, to) replaced by `lines`: one edit of the agent's. */
 interface Hunk {
   readonly from: number;

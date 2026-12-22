@@ -226,6 +226,7 @@ export function diffFolder(
     if (a !== undefined) places.pinned.set(problems[k] ?? p, a);
   });
   tieCarried(view, seqs, parsed, out);
+  for (const at of out.alone) places.apart(at);
   for (const ats of out.joined) places.join(ats);
   for (const [a, at] of out.follows) places.follow(a, at);
   const { notes: told, changes } = out.result();

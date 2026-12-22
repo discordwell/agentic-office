@@ -7,7 +7,7 @@ import { deletions } from "./deletions.ts";
 import { cellsLook, likeFaces, lookChange, newLookOps } from "./looks.ts";
 import type { BaseEntry, BaseView } from "./base.ts";
 import { diffBlock, styleTaken, tagOf, type BlockContext, type ListFields } from "./block.ts";
-import { copied } from "./faces.ts";
+import { copied, LIKE } from "./faces.ts";
 import type { Collect } from "./collect.ts";
 import { copiesOf, madeIn, type Makes } from "./copies.ts";
 import { HEADER_FOOTER_FILE } from "../parse/file.ts";
@@ -42,7 +42,7 @@ import { newTableCells } from "./moved-cells.ts";
 import { spaceUnder } from "./after-table.ts";
 import { apartOf, isTableLine, laysOut, partings, type Partings } from "./apart.ts";
 import { besideItem, placeOf } from "./place.ts";
-import { spacedLine } from "./spacer.ts";
+import { emptyLike, spacedLine } from "./spacer.ts";
 import type { Entry, Seq } from "./seq.ts";
 import { withTrail } from "./text.ts";
 
@@ -362,6 +362,10 @@ class SeqWalk {
   ): { readonly block: NewBlock; readonly formats: readonly DocOp[] } | null {
     const self = `@${j}` as AnchorId;
     if (line.text.every((t) => t.t === "text" && t.text.trim() === "")) {
+      const like = emptyLike(this.view, this.seq.entries, k, line);
+      if (like !== null) return { block: { text: "", like, copy: true }, formats: [] };
+      // One that names a line to copy may lack its words, and the lines around it wait for them.
+      if (!line.meta.some((m) => LIKE.test(m))) this.out.alone.push(line.at);
       const beside = spacedLine(this.view, this.seq.entries, k, this.ctx(k).headingStyle);
       this.out.problems.push(problem(spacer(beside), line.at, blockText(null, line), null));
       return null;
