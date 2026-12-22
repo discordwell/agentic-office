@@ -21,7 +21,7 @@ import { spliceXml } from "../xml/index.ts";
 import { isDeletion, isInsertion, type Atom, type Wrap } from "./atoms.ts";
 import { bodyOf, type Group } from "./blocks.ts";
 import { accepted, decidedAs, readsAs, same } from "./check.ts";
-import { readAside, withAside } from "./aside.ts";
+import { readAside } from "./aside.ts";
 import { Writer } from "./emit.ts";
 import { firstWords } from "./pair.ts";
 import { asideIn } from "./set-asides.ts";
@@ -258,9 +258,6 @@ function takeOne(
   ]);
   const r = replaceParts(doc1, [{ part: body.part, text: main }, ...parts]);
   if (!r.ok) return "the file would not read as a Word file";
-  const durable = [c, ...others].flatMap((x) => (x.aside === null ? [] : [x.aside.key]));
-  const done = durable.length === 0 ? r.doc : withAside(r.doc, [], durable);
-  if (typeof done === "string") return done;
   const floor = maxPackageId(doc1);
   const fresh: RevisionKey[] = revisionsOf(r.doc)
     .entries.filter((e) => e.elements.some((f) => Number(f.id) > floor))
@@ -275,7 +272,7 @@ function takeOne(
   if (now === null || accepted(now) !== acceptedWith(g, xs, change.inserted, last, before))
     return "the change it would write does not read as the comment says";
   return {
-    doc: done,
+    doc: r.doc,
     dropped: others.map((x) => x.id),
     taken: {
       ask,

@@ -17,7 +17,15 @@ import {
   type PartText,
 } from "../opc/index.ts";
 import { runContent } from "../revisions/write/xml.ts";
-import { attr, children, namedPart, related, type CommentInfo, type Named } from "../wml/index.ts";
+import {
+  asidesWithout,
+  attr,
+  children,
+  namedPart,
+  related,
+  type CommentInfo,
+  type Named,
+} from "../wml/index.ts";
 import {
   elementRange,
   escapeAttribute,
@@ -63,7 +71,7 @@ export interface MarkedComment {
 export interface PartsWork {
   readonly added: readonly NewComment[];
   readonly marked: readonly MarkedComment[];
-  /** Comments of the base a deleted thread takes, which every part loses. */
+  /** Comments of the base a deleted thread takes, which every part loses, the entry of a change one set aside too. */
   readonly gone?: readonly CommentInfo[];
   /** The styles a new comment's paragraph and reference take (look.ts); none named when absent. */
   readonly look?: CommentLook;
@@ -301,5 +309,11 @@ export function commentPartEdits(
     ...notes,
     ...(comments === null || links.length === 0 ? [] : [{ source: comments, fresh: [], also: links }]),
   ]);
-  return [...out, ...(people === null ? [] : [people]), ...registry.edits];
+  const asides = asidesWithout(doc, work.gone ?? []);
+  return [
+    ...out,
+    ...(people === null ? [] : [people]),
+    ...(asides === null ? [] : [asides]),
+    ...registry.edits,
+  ];
 }

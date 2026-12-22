@@ -7,6 +7,7 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { mainDocumentPart, packagePart, relationshipsOf } from "../../opc/index.ts";
 import {
+  asidesWithout,
   attr,
   children,
   nameElements,
@@ -172,7 +173,10 @@ function rangePass(pass: Pass, gone: ReadonlySet<string>, w: PartWriter): void {
   }
 }
 
-/** Removes each dropped comment, its range markers, and its commentsExtended, Ids and Extensible entries. */
+/**
+ * Removes each dropped comment, its range markers, its commentsExtended, Ids and Extensible entries, and the entry of a
+ * change set aside in it.
+ */
 export function commentPass(pass: Pass, before: CommentsBefore, w: PartWriter): void {
   const gone = droppedComments(pass.doc, before);
   if (gone.size === 0) return;
@@ -200,6 +204,8 @@ export function commentPass(pass: Pass, before: CommentsBefore, w: PartWriter): 
       .map((c) => ({ ...elementRange(n.t, c), text: "" }));
     removeAll(pass, part, n, splices, w);
   }
+  const asides = asidesWithout(pass.doc, infos);
+  if (asides !== null) pass.doc = w(pass.doc, asides.part, asides.text);
 }
 
 const has = (ids: ReadonlySet<string>, n: Named, c: number, prefix: "w15" | "w16cid"): boolean =>

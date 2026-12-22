@@ -3,7 +3,8 @@
 // gives each paraId a durableId, which a writer keeps unique.
 import { digest } from "@agentic-office/crypto/keyless";
 import type { OpenDocument } from "@agentic-office/contracts";
-import { attribute } from "../xml/index.ts";
+import type { PartName } from "@agentic-office/types";
+import { attribute, elementRange, spliceXml } from "../xml/index.ts";
 import { readParagraph, type BlockReader } from "./blocks.ts";
 import { customXmlPartIn, entriesOf } from "./custom-xml.ts";
 import type { AsideEntry, CommentInfo, WPara } from "./model.ts";
@@ -29,6 +30,24 @@ export function asideEntries(doc: OpenDocument): ReadonlyMap<string, AsideEntry>
       return [key, { key, para, date: e.value, sha256, reviewer }] as const;
     }),
   );
+}
+
+/**
+ * The set-aside part without the entries of the comments `gone`, as an entry holds the reviewer's name and the change's
+ * date; null where it holds none of them.
+ */
+export function asidesWithout(
+  doc: OpenDocument,
+  gone: readonly CommentInfo[],
+): { readonly part: PartName; readonly text: string } | null {
+  const keys = new Set(gone.flatMap((c) => (c.aside === null ? [] : [c.aside.key])));
+  const part = keys.size === 0 ? null : customXmlPartIn(doc, ASIDE_NS);
+  if (part === null) return null;
+  const t = part.tokens;
+  const cuts = (entriesOf(part) ?? [])
+    .filter((e) => keys.has(e.key.toUpperCase()))
+    .map((e) => ({ ...elementRange(t, e.at), text: "" }));
+  return cuts.length === 0 ? null : { part: part.part, text: spliceXml(t.source, cuts) };
 }
 
 interface Thread {

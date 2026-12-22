@@ -116,9 +116,9 @@ const entryXml = (prefix: string, a: AsideDate): string => {
   return `<${el} key="${key}" para="${para}" sha256="${digest}" reviewer="${by}">${escapeText(a.date)}</${el}>`;
 };
 
-/** The part edits that keep `put` and drop the entries of the durableIds `drop`: the part edited, or made. */
-function asideEdits(doc: OpenDocument, put: readonly AsideDate[], drop: readonly string[]): PartText[] {
-  const gone = new Set([...drop, ...put.map((a) => a.durableId)].map((d) => d.toUpperCase()));
+/** The part edits that keep `put`: the part edited, or made. */
+function asideEdits(doc: OpenDocument, put: readonly AsideDate[]): PartText[] {
+  const gone = new Set(put.map((a) => a.durableId.toUpperCase()));
   const part = customXmlPartIn(doc, ASIDE_NS);
   const entries = part === null ? [] : entriesOf(part);
   if (entries === null) return [];
@@ -158,13 +158,9 @@ function asideEdits(doc: OpenDocument, put: readonly AsideDate[], drop: readonly
   ];
 }
 
-/** The document keeping `put` and without the entries of `drop`, or why it would not read as a Word file. */
-export function withAside(
-  doc: OpenDocument,
-  put: readonly AsideDate[],
-  drop: readonly string[] = [],
-): OpenDocument | string {
-  const edits = asideEdits(doc, put, drop);
+/** The document keeping `put`, or why it would not read as a Word file. */
+export function withAside(doc: OpenDocument, put: readonly AsideDate[]): OpenDocument | string {
+  const edits = asideEdits(doc, put);
   if (edits.length === 0) return doc;
   const r = replaceParts(doc, edits);
   return r.ok ? r.doc : "the file would not read as a Word file";

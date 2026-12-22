@@ -27,6 +27,7 @@ import { removes } from "../revisions/read/shape.ts";
 import { viewOf } from "../projection/view.ts";
 import { slotsOf } from "../constructs/slots.ts";
 import {
+  ASIDE_NS,
   attr,
   CUSTOM_XML_PROPS_REL,
   CUSTOM_XML_PROPS_TYPE,
@@ -34,6 +35,7 @@ import {
   entriesOf,
   nameElements,
   NOTE_PARTS,
+  readDocument,
   related,
 } from "../wml/index.ts";
 import { mainDocumentPart } from "../opc/index.ts";
@@ -161,6 +163,12 @@ function entryStatements(base: DocState, draft: DocState, ctx: CheckContext): Ch
   );
   const out: CheckStatement[] = [];
   const seen = new Set<string>();
+  // The entry of a change set aside goes with its comment, which the check of the comments holds to a declared change.
+  let kept: Set<string> | null = null;
+  const held = (): Set<string> =>
+    (kept ??= new Set(
+      [...readDocument(draft.doc).comments.values()].flatMap((c) => c.aside?.key ?? []),
+    ));
   for (const ns of new Set([...b.keys(), ...d.keys()])) {
     const was = b.get(ns) ?? new Map<string, string>();
     const now = d.get(ns) ?? new Map<string, string>();
@@ -171,6 +179,7 @@ function entryStatements(base: DocState, draft: DocState, ctx: CheckContext): Ch
     for (const key of new Set([...was.keys(), ...now.keys()])) {
       if (was.get(key) === now.get(key)) continue;
       seen.add(`${ns} ${key}`);
+      if (ns === ASIDE_NS && !now.has(key) && !held().has(key.toUpperCase())) continue;
       if (!declared.has(`${ns} ${key}`))
         out.push({ kind: "honesty.entry_undeclared", namespace: ns, key });
     }
@@ -343,6 +352,7 @@ export function constructCounts(base: DocState, draft: DocState): ConstructCount
   const de = entryFacts(draft);
   let entries = 0;
   for (const ns of new Set([...be.keys(), ...de.keys()])) {
+    if (ns === ASIDE_NS) continue;
     const x = be.get(ns) ?? new Map<string, string>();
     const y = de.get(ns) ?? new Map<string, string>();
     if (typeof x === "string" || typeof y === "string") continue;
