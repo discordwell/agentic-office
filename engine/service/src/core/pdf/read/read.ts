@@ -63,10 +63,9 @@ function textOf(
   const at = new Map(ordered.map((l, i) => [l, i]));
   const lines = ordered.map((l) => {
     const lead = l.text.length - l.text.trimStart().length;
-    const covered = coveredSpans(l, page.covered, page.chars).map((c) => ({
-      from: c.from - lead,
-      to: c.to - lead,
-    }));
+    const [covered = [], cut = []] = [page.covered, page.cut].map((hidden) =>
+      coveredSpans(l, hidden, page.chars).map((c) => ({ from: c.from - lead, to: c.to - lead })),
+    );
     return {
       rect: l.rect,
       base: l.base,
@@ -76,6 +75,7 @@ function textOf(
       spans: l.spans,
       text: l.text.trim(),
       covered,
+      ...(cut.length === 0 ? {} : { cut }),
     };
   });
   const out = blocks.map((b, k): TextBlock => {

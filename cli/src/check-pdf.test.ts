@@ -83,6 +83,14 @@ describe("ao check on a PDF against the PDF as it was", () => {
     ]);
   });
 
+  it("names words that a box drawn over the line beside them hides in part", async () => {
+    const high = "q 1 g 70 665 300 36 re f Q";
+    expect(await findings(drawnPdf([[DAY, FEE, high, words(72, 100, "The mooring is free from 11 May 2027.")]]), LETTER)).toEqual([
+      expect.stringContaining("The mooring is free from 4 May"),
+      expect.stringContaining('"The fee is 85 pounds a season" is hidden in part by what is drawn over it. Make what is drawn there smaller, or move it clear of the words.'),
+    ]);
+  });
+
   it("leaves words turned on their side or aslant, whose letters stand over one another in no reader's eyes", async () => {
     const tag = [turned(300, 300, 90, "Twelve pounds a dozen"), turned(150, 400, 30, "Fresh from the north quay"), words(170, 380, "Every morning")];
     expect(await findings(drawnPdf([[DAY, FEE, ...tag]]), LETTER)).toEqual([]);

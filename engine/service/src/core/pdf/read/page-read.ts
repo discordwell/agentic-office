@@ -5,7 +5,7 @@ import type { EngineDoc, PdfHiddenFact, PdfTextKind } from "@agentic-office/cont
 import type { ObjRef, Rect } from "@agentic-office/types";
 import type { ObjectDoc } from "../objects/index.ts";
 import { fontNamed, fontRefs } from "./fonts.ts";
-import { coveredChars, darkBoxes, hasScan, pageTextFacts, textFacts, unseen, unseenWords } from "./hidden.ts";
+import { coveredChars, cutChars, darkBoxes, hasScan, pageTextFacts, textFacts, unseen, unseenWords } from "./hidden.ts";
 import type { LayerWords, ShownDoc } from "./layers-off.ts";
 import { linesDrawnApart } from "./drawn-apart.ts";
 import { placedChars, type EngineChar, type LineInfo } from "./lines.ts";
@@ -42,6 +42,8 @@ export interface PageRead {
   readonly offLayers: readonly LayerWords[];
   /** The characters a later opaque fill or image hides, by index into `chars`. */
   readonly covered: ReadonlySet<number>;
+  /** Those one hides in part. */
+  readonly cut: ReadonlySet<number>;
   /** The black boxes the content draws. */
   readonly boxes: readonly Rect[];
   /** The printed rules: thin horizontal paths, which a form's rows are drawn with. */
@@ -165,6 +167,7 @@ export async function readPage(
     unseen: unseenWords(chars, facts),
     offLayers: inEngine ? ((await engine.offLayers?.(index)) ?? []) : [],
     covered,
+    cut: cutChars(page, covered),
     boxes: darkBoxes(page),
     rules: objects
       .filter(

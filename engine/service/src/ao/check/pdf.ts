@@ -79,6 +79,15 @@ function newLines(at: string, page: PageModel, old: PageModel | null, cutAt: boo
   });
 }
 
+/** Words that something drawn over them hides in part, on a page where they were whole. */
+function cutWords(at: string, page: PageModel, old: PageModel | null): Finding[] {
+  const wordsIn = (p: PageModel): string[] => p.lines.flatMap((l) => (l.cut ?? []).map((c) => l.text.slice(c.from, c.to).trim())).filter((t) => t.length > 1);
+  const had = new Set(old === null ? [] : wordsIn(old));
+  const all = wordsIn(page).filter((t) => !had.has(t));
+  if (all.length === 0) return [];
+  return [{ key: `cut ${at}`, at, seen: `${some(all.map((t) => `"${cut(t, 32)}"`))} ${all.length === 1 ? "is" : "are"} hidden in part by what is drawn over ${all.length === 1 ? "it" : "them"}`, fix: "Make what is drawn there smaller, or move it clear of the words", rank: 1 }];
+}
+
 const HIDDEN = {
   covered_text: "lie under what is drawn over them, where anyone can copy them out",
   white_text: "are white on white, where no reader sees them",
@@ -146,7 +155,7 @@ function seen(old: PdfRead | null, read: PdfRead, before: (p: PageModel) => Page
     ...answers(old, read),
     ...unshown(old, read, before),
     ...hidden(was, now, before),
-    ...now.pages.flatMap((p) => [...emptied(now, p, before(p)), ...newLines(pageName(now, p), p, before(p) ?? null, outside(now, p) > (was === null ? 0 : outside(was, before(p))))]),
+    ...now.pages.flatMap((p) => [...emptied(now, p, before(p)), ...cutWords(pageName(now, p), p, before(p) ?? null), ...newLines(pageName(now, p), p, before(p) ?? null, outside(now, p) > (was === null ? 0 : outside(was, before(p))))]),
   ];
 }
 

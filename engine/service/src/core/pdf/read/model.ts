@@ -246,6 +246,8 @@ export interface TextLine {
   readonly text: string;
   /** The spans of `text` a later opaque fill or image hides. */
   readonly covered: readonly { readonly from: number; readonly to: number }[];
+  /** Those one hides in part, given where it does. */
+  readonly cut?: readonly { readonly from: number; readonly to: number }[];
 }
 export interface TextBlock {
   readonly anchor: AnchorId;

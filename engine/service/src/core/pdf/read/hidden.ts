@@ -193,6 +193,22 @@ export function coveredChars(p: PageHiddenInput): Set<number> {
   return out;
 }
 
+/** The least share of a letter's height and width that hides enough of it to spoil it, and the least height, in points, of what does. */
+const CUT = { high: 0.3, wide: 0.5, least: 2 } as const;
+
+/** The drawn characters a later opaque fill or image hides in part, by index: a box drawn too large over the line beside it. */
+export function cutChars(p: PageHiddenInput, covered: ReadonlySet<number>): Set<number> {
+  const paint = p.objects.filter((o) => opaque(o) && o.rect.bottom - o.rect.top >= CUT.least && coverOf(o.rect, p.w, p.h) < COVERING);
+  const cuts = ({ rect: r }: EngineChar, { rect: o }: PageObject): boolean =>
+    Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) >= CUT.high * (r.bottom - r.top) &&
+    Math.min(r.x1, o.x1) - Math.max(r.x0, o.x0) >= CUT.wide * (r.x1 - r.x0);
+  return new Set(
+    p.chars.flatMap((c, i) =>
+      covered.has(i) || isGenerated(c) || invisible(c) || c.obj < 0 || c.ch.trim() === "" || !paint.some((o) => o.index > c.obj && cuts(c, o)) ? [] : [i],
+    ),
+  );
+}
+
 type TextFact = Extract<PdfHiddenFact, { readonly chars: number; readonly page: number }>["fact"];
 
 /** Characters of a page that no person sees, and why. */
