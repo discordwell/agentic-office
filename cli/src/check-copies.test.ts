@@ -158,7 +158,7 @@ describe("a request's documents, held against their copies when its turn ends", 
       return stop(reply);
     };
     expect(turn("Employee IDs are `TBC-1` to `TBC-4`, because I don't have the requisition numbers. Owner is `TBC`")).toEqual(QUIET);
-    hook("start.sh", { hook_event_name: "SessionEnd" });
+    rmSync(copies, { recursive: true });
     const held = turn("Done.").text.split("\n").filter((l) => l.startsWith("- "));
     expect(held).toHaveLength(4);
     for (const line of held)
