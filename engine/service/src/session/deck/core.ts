@@ -15,7 +15,7 @@ import {
 import type { AnchorId, FileId, IdempotencyKey, OpId } from "@agentic-office/types";
 import { AnchorMapMismatch } from "../../core/anchors/bind.ts";
 import { bindDeckAnchors } from "../../core/anchors/deck-bind.ts";
-import { mintInitialDeckAnchors } from "../../core/anchors/deck-mint.ts";
+import { deckAnchors, withDeckNames } from "../../core/anchors/deck-names.ts";
 import { verifyDeckEffect } from "../../core/deck-write/index.ts";
 import { readLike, type LikeDeck } from "../../core/forms/index.ts";
 import { openPackage, savePackage } from "../../core/opc/index.ts";
@@ -30,7 +30,7 @@ import { factsOf } from "./receipt.ts";
 import { anchorsIn, classTargets, deckRefusalFacts } from "./refusal.ts";
 import { rebaseDeck, replayDeck } from "./replay.ts";
 import { resolveDeck } from "./resolve.ts";
-import { storedDeckMap, storeDeckMap } from "./store.ts";
+import { lastDeckMap, storedDeckMap, storeDeckMap } from "./store.ts";
 import { withRetitledParts } from "./titles.ts";
 import { NO_DECK_TURN, turnWith, type DeckCall, type DeckDraft, type DeckView } from "./types.ts";
 import { unitWords } from "./anchors.ts";
@@ -64,12 +64,12 @@ function readOpen(bytes: Uint8Array, limits: Parameters<typeof openPackage>[1]) 
   return { ok: true as const, doc: opened.doc, deck: read.model };
 }
 
-/** A stored map that fits the deck, else null: a version from outside gets fresh anchors. */
+/** A stored map that fits the deck, else null. */
 function fitting(
   deck: DeckDraft["deck"],
-  map: DeckDraft["anchors"] | null,
+  map: DeckDraft["anchors"] | undefined,
 ): DeckDraft["anchors"] | null {
-  if (map === null) return null;
+  if (map === undefined) return null;
   try {
     bindDeckAnchors(deck, map);
     return map;
@@ -111,7 +111,7 @@ export function deckCore(deps: DocSessionDeps): DeckCore {
       const r = readOpen(bytes, limits);
       if (!r.ok) return r;
       const stored = fitting(r.deck, await storedDeckMap(deps.sidecar, version));
-      const anchors = stored ?? mintInitialDeckAnchors(r.deck, deps.entropy);
+      const anchors = stored ?? deckAnchors(r.deck, await lastDeckMap(deps.sidecar));
       if (stored === null) await storeDeckMap(deps.sidecar, version, anchors);
       const state: DeckDraft = {
         doc: r.doc,
@@ -125,7 +125,10 @@ export function deckCore(deps: DocSessionDeps): DeckCore {
     },
     save: (state) => savePackage(state.doc),
     closing: withRetitledParts,
-    saved: (version, state) => storeDeckMap(deps.sidecar, version, state.anchors),
+    saved(version, { deck, anchors }) {
+      const fits = fitting(deck, anchors) !== null;
+      return storeDeckMap(deps.sidecar, version, fits ? withDeckNames(deck, anchors) : anchors);
+    },
     async reopen(next) {
       const r = readOpen(savePackage(next.doc), deps.limits);
       if (!r.ok) return r;

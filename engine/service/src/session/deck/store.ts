@@ -11,14 +11,22 @@ import type {
 
 const isDeckEntry = (e: AnyAnchorEntry): e is DeckAnchorEntry => e.format === "pptx";
 
-export async function storedDeckMap(
+const deckMap = (
+  stored: AnchorMap<AnyAnchorEntry> | undefined,
+): AnchorMap<DeckAnchorEntry> | undefined =>
+  stored?.entries.every(isDeckEntry) === true
+    ? { entries: stored.entries.filter(isDeckEntry), retired: stored.retired }
+    : undefined;
+
+export const storedDeckMap = async (
   sidecar: DocSidecarStore,
   version: VersionId,
-): Promise<AnchorMap<DeckAnchorEntry> | null> {
-  const stored: AnchorMap<AnyAnchorEntry> | undefined = await sidecar.anchorMap(version);
-  if (stored === undefined || !stored.entries.every(isDeckEntry)) return null;
-  return { entries: stored.entries.filter(isDeckEntry), retired: stored.retired };
-}
+): Promise<AnchorMap<DeckAnchorEntry> | undefined> => deckMap(await sidecar.anchorMap(version));
+
+/** The anchors of the deck's last known version, for one from outside. */
+export const lastDeckMap = async (
+  sidecar: DocSidecarStore,
+): Promise<AnchorMap<DeckAnchorEntry> | undefined> => deckMap(await sidecar.lastAnchors?.());
 
 export function storeDeckMap(
   sidecar: DocSidecarStore,

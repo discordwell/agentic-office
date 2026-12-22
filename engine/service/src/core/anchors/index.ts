@@ -23,4 +23,5 @@ export {
   pdfEntryOf,
   type PdfAnchorBook,
 } from "./pdf.ts";
+export { deckAnchors, withDeckNames } from "./deck-names.ts";
 export { withWordNames, wordAnchors } from "./word-names.ts";
