@@ -33,6 +33,7 @@ import {
   type Run,
   type Waited,
 } from "./save-record.ts";
+import { faultSaid } from "./save-stopped.ts";
 import type { Said } from "./verbs.ts";
 import { noteOwnWrite, readBase, unsavedOf } from "./xlsx/folder.ts";
 
@@ -329,7 +330,7 @@ export async function saveWorker(
   try {
     a = await runAo(args, env, limit);
   } catch (error) {
-    a = said(2, `ao: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+    a = said(2, `ao: ${faultSaid(namedBy(args).verb, error)}`);
   }
   noteAnswer(dir, a);
   return a;

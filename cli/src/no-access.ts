@@ -9,7 +9,7 @@ import type { Said } from "./verbs.ts";
 const BARRED: ReadonlySet<unknown> = new Set(["EACCES", "EPERM"]);
 
 /** The path a system error says this user has no right to; null for any other error. */
-function barredAt(error: unknown): string | null {
+export function barredAt(error: unknown): string | null {
   if (!(error instanceof Error) || !("code" in error) || !BARRED.has(error.code)) return null;
   return "path" in error && typeof error.path === "string" ? error.path : null;
 }

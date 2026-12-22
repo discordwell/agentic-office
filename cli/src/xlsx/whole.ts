@@ -17,6 +17,8 @@ import {
   type FileId,
   type SheetOp,
 } from "@agentic-office/types";
+import { writing } from "../save-stopped.ts";
+import { linesOf } from "./being-written.ts";
 import type { SheetTurn } from "./engine.ts";
 import { appliedEdits } from "./apart.ts";
 import { divided, itemNamed, sheetNamed } from "./named.ts";
@@ -38,7 +40,7 @@ async function partsOf(t: SheetTurn, base: number, call: Call, refused: Refusals
   const queue: (readonly Item[])[] = [call.items];
   for (let items = queue.shift(); items !== undefined; items = queue.shift()) {
     const part = { ...call, items };
-    const b = await t.s.parse(tool, inputOf(part, base), t.call());
+    const b = await writing(() => linesOf(items.map((i) => i.edit)), () => t.s.parse(tool, inputOf(part, base), t.call()));
     if (!("outcome" in b)) {
       out.push({ call: part, ops: withMore(b.ops, items) });
       continue;
@@ -237,7 +239,10 @@ export async function sendWhole(
     for (const c of queue) b.parts.push(...(await partsOf(t, base, c, refused)));
     while (b.parts.length > 0 && pace.go()) {
       const ops = b.parts.flatMap((p) => p.ops);
-      const r = await pace.time(() => t.s.apply(file, { base: base as DraftRev, ops }, t.call()));
+      const edits = b.parts.flatMap((p) => p.call.items.map((i) => i.edit));
+      const r = await pace.time(() =>
+        writing(() => linesOf(edits), () => t.s.apply(file, { base: base as DraftRev, ops }, t.call())),
+      );
       if (r.result.outcome === "applied") {
         applied.push({
           ...appliedEdits(b.parts.flatMap((p) => p.call.items)),

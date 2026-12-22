@@ -6,11 +6,12 @@
 // (going.ts). No signal handler is installed: a handler waits for the event loop, which the kernel's work can hold for
 // minutes, while the default action ends the process at once, and each conversion ends with it.
 import { progressTo } from "@agentic-office/service/ao";
-import { pathsIn } from "./cli.ts";
+import { namedBy, pathsIn } from "./cli.ts";
 import { aoCommand, saveWorker, WORKER_VAR } from "./going.ts";
 import { limitOf } from "./limit.ts";
 import { endConversions } from "@agentic-office/host/soffice";
 import { serveAo } from "./mcp.ts";
+import { faultSaid } from "./save-stopped.ts";
 import { standing } from "./shell-folder.ts";
 
 const answer = (text: string, exit: number): void => {
@@ -33,9 +34,7 @@ async function main(given: readonly string[]): Promise<void> {
         : await saveWorker(args, process.env, worker, limit);
     answer(`${said.text}\n${after === null ? "" : `${after}\n`}`, said.exit);
   } catch (error) {
-    process.stderr.write(
-      `ao: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
-    );
+    process.stderr.write(`ao: ${faultSaid(namedBy(args).verb, error)}\n`);
     process.exit(2);
   }
 }

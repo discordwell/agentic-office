@@ -31,6 +31,8 @@ import {
   type Item,
   type SheetEdit,
 } from "@agentic-office/service/ao/xlsx";
+import { writing } from "../save-stopped.ts";
+import { linesOf } from "./being-written.ts";
 import type { SheetTurn } from "./engine.ts";
 import { appliedEdits } from "./apart.ts";
 import { divided, lineNamed, unchangedNamed } from "./named.ts";
@@ -274,7 +276,9 @@ export async function sendAlone(
   for (let items = queue.shift(); items !== undefined; items = queue.shift()) {
     const now = items;
     if (!pace.go()) return { sent: { applied, refused, said: [], same }, late: [now, ...queue].map((x) => ({ ...call, items: x })) };
-    const out = await pace.time(() => sendOne(t, file, base, call, now));
+    const out = await pace.time(() =>
+      writing(() => linesOf(now.map((i) => i.edit)), () => sendOne(t, file, base, call, now)),
+    );
     if (out.outcome === "applied") {
       applied.push({ ...appliedEdits(now), result: out });
       continue;

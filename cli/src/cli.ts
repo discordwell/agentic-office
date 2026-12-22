@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
 import type { AoFormat } from "@agentic-office/runtime/ao";
+import { isAnswer } from "./answered.ts";
 import { findWords } from "./find.ts";
 import { pagesFlag } from "./from-arg.ts";
 import { deckLook } from "./deck/look.ts";
@@ -15,7 +16,7 @@ import { deckNew } from "./deck/new.ts";
 import { deckUndo } from "./deck/undo.ts";
 import { deckClose, deckOpen, deckSave } from "./deck/verbs.ts";
 import { endedCall, marked } from "./ended.ts";
-import { ChangedInStore, NotTakenByStore, pulled } from "@agentic-office/host/door";
+import { pulled } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
 import { guideAsked } from "./guide-asked.ts";
 import { LIMIT_VAR, limitOf, type Limit } from "./limit.ts";
@@ -251,9 +252,6 @@ function fromOf(tokens: readonly Token[]): string[] {
 /** The verbs that make a file one of the command's Claude Code session's (sessions.ts). */
 const WORKS = new Set(["open", "save", "undo", "bring"]);
 
-/** What stops a verb with a sentence of its own, exit 1. */
-const ANSWERED = [ChangedInStore, NotTakenByStore, StateDamaged];
-
 /** `open`, run again without ao's own record where that is not as ao wrote it: the folder then opens as at first. */
 async function withoutDamage(state: string, open: () => Promise<Said>): Promise<Said> {
   try {
@@ -303,7 +301,7 @@ async function onStore(
           ? await marked(abs, verb, work)
           : await (anew ? withoutDamage(state, work) : work());
   } catch (error) {
-    if (!(error instanceof Error && ANSWERED.some((known) => error instanceof known))) throw error;
+    if (!isAnswer(error)) throw error;
     said = { exit: 1, text: error.message };
   }
   const ms = Math.round(performance.now() - start);
