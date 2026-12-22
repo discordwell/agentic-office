@@ -109,6 +109,13 @@ describe("a height in points where a line takes none", () => {
     ["cell", "line at least 14 pt", "line spacing as line 1.15"],
     ["table", "rows 2000 pt", "at most 1584 pt"],
     ["new table", "rows 0 pt", "[rows 143.5 mm]"],
+    ["table", "height at least 24 pt", "[rows at least 20 mm] on its ⟦table⟧ line"],
+    ["table", "row height 8 mm", "[rows at least 20 mm] on its ⟦table⟧ line"],
+    ["new table", "height 24 pt", "[rows at least 20 mm] on its ⟦table⟧ line"],
+    ["line", "height at least 24 pt", "before its first |"],
+    ["new line", "rows 24 pt", "before its first |"],
+    ["cell", "height 24 pt", "before its first |"],
+    ["cell", "rows at least 24 pt", "before its first |"],
   ] as const)("on a %s, [%s], is refused and is no font", async (place, word, said) => {
     const { file, exit, text } = await typed(place, word);
     expect(exit, text).toBe(1);

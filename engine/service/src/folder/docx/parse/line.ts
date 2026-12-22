@@ -9,6 +9,7 @@ import {
   atomEnd,
   breaksOf,
   heightForm,
+  heightOf,
   isFaceWord,
   isLangWord,
   isParaLookWord,
@@ -233,7 +234,7 @@ function looseSlip(words: string): Slip {
 function paraSlip(word: string): Slip {
   const form = unreadLangWord(word)
     ? langForm(word)
-    : unreadHeightWord(word)
+    : unreadHeightWord(word) || heightOf(word, "rows") !== null
       ? heightForm(word)
       : PARA_LOOK_FORMS;
   return {

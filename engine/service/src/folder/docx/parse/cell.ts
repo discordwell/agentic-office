@@ -5,6 +5,7 @@ import {
   atomEnd,
   bracketEnd,
   ESCAPABLE,
+  heightOf,
   isFaceWord,
   isParaLookWord,
   PARAGRAPH_BREAK,
@@ -85,9 +86,9 @@ function anchorHead(h: Head): Head {
 /** An alignment word, as a cell paragraph's [ ] takes it: "centered", "right-aligned" or "justified". */
 export const isAlignWord = (w: string): boolean => Object.hasOwn(ALIGNS, w);
 
-/** A word that starts as an indent, tab stops, a height or a language does, in no form a save reads. */
+/** A paragraph's word that starts as an indent, tab stops, a height or a language does, in no form it takes. */
 export const unread = (w: string): boolean =>
-  unreadParaWord(w) || unreadHeightWord(w) || unreadLangWord(w);
+  unreadParaWord(w) || unreadHeightWord(w) || heightOf(w, "rows") !== null || unreadLangWord(w);
 
 const CELL_LIKE = /^like \{([0-9a-z]{6})\}$/u;
 const isLookWord = (w: string): boolean =>

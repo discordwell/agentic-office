@@ -67,15 +67,18 @@ export function paraLookWord(word: string, out: ParaLook): boolean {
   return true;
 }
 
+/** A height as a guess writes one: "height at least 24 pt", "row height 8 mm". */
+const HEIGHT_LIKE =
+  /^(?:(?:rows|height) (?:at least )?-?[\d.,]|(?:row|heights|row heights?) (?:at least )?[\d.,]+ ?(?:pt|mm|cm|in)$)/u;
+
 /**
  * A paragraph's line spacing or a table's rows' height in no form a save reads, as "line exactly 14 pt" or "rows 2000
- * pt": read as a font of that name, it would set the words' size.
+ * pt": read as a font of that name, it would set the words' size. So is "height 24 pt" in any [ ] but the one before a
+ * row's first "|", which is read before this asks (parse/table-words.ts rowLead).
  */
 export const unreadHeightWord = (word: string): boolean =>
   (/^line (?:(?:spacing|exactly|at least) )?-?[\d.,]/u.test(word) && !LINES.test(word)) ||
-  (/^(?:rows|height) (?:at least )?-?[\d.,]/u.test(word) &&
-    heightOf(word, "rows") === null &&
-    heightOf(word, "height") === null);
+  (HEIGHT_LIKE.test(word) && heightOf(word, "rows") === null);
 
 /** How the line spacing or the height such a word means is written. */
 export const heightForm = (word: string): string =>
