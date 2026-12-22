@@ -71,21 +71,13 @@ export function reasonOf(t: DeckTurn, tool: DeckTool | "deck.read", r: Refused):
 }
 
 /**
- * A move or size a connector's join refuses, in the folder's words: the piece its line moved, what joins it, and the
- * box to write back. Each line's move goes as a call of its own, and a join moves only when every piece it joins and
- * the connector move as one, so no save moves a joined piece or a connector by its line.
+ * Why a change that would leave a connector behind is not written, and what to write: another layout moves its pieces
+ * without the arrows that join them, and an arrow goes where the pieces it joins go.
  */
 export function joinedWhy(r: Extract<RefusalReason, { code: "connected_piece" }>, c: Change): string {
-  const moved = c.anchors[0] ?? "";
   const joins = r.connectors.map(String);
+  if (joins.includes(c.anchors[0] ?? "")) return "an arrow goes where the pieces it joins go: move those";
+  const [lines, them] = joins.length === 1 ? ["its line", "it"] : ["their lines", "them"];
   const list = joins.map((a) => `{${a}}`).join(", ");
-  const what = joins.includes(moved)
-    ? `{${moved}} is a connector, glued at its ends to the pieces it joins`
-    : r.anchor === moved
-      ? `{${moved}} is joined by ${joins.length === 1 ? "connector" : "connectors"} ${list}`
-      : joins.includes(r.anchor)
-        ? `{${moved}} is joined by connector {${r.anchor}}`
-        : `{${moved}} is joined to {${r.anchor}} by a connector`;
-  const back = c.was === undefined || c.was === "" ? "its line's box as it was" : `\`${c.was}\``;
-  return `${what}, and a save moves or sizes no connector nor a piece one joins, as the join would break: write ${back} back on its line, where the file keeps it`;
+  return `{${r.anchor}} is joined by ${list}, which this would leave behind: delete ${lines}, save, and write ${them} again after it, \`arrow from {…} to {…}\``;
 }
