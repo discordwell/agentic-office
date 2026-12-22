@@ -39,6 +39,7 @@ import { readOutlines, type Outlined } from "./outline.ts";
 import { quoteKinds, typeQuotes } from "./quotes.ts";
 import { NOTES_FILE } from "../parse/file.ts";
 import type { TableKeep } from "./table-keep.ts";
+import { closeBreaks } from "./typed-breaks.ts";
 import { walkSeq } from "./walk.ts";
 
 export { likeness, RESTORE_AT, AMBIGUOUS_WITHIN } from "./repair.ts";
@@ -144,7 +145,7 @@ export function diffFolder(
   const names = nameNotes(view, readEvery(view, typed), parsed, editable);
   const out = new Collect(base.files.map((f) => f.path));
   const lists = sw.expressible.has("set_list");
-  const now = lists ? listForms(view, names.lines, out.notes) : names.lines;
+  const now = closeBreaks(view, lists ? listForms(view, names.lines, out.notes) : names.lines);
   out.notes.push(...names.restored);
   const spaced = base.files.some((f) => f.path === STYLES_FILE && f.writable === true);
   fence(view, now, out, new Set(spaced ? [STYLES_FILE] : []));

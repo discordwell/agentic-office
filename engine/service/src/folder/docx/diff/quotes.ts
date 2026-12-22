@@ -133,7 +133,7 @@ const folded = (ts: readonly InlineToken[]): string => foldMap(tokensMatchText(t
 const ALL = (): boolean => true;
 
 /** The agent's units that pair with no word of `base`, as the diff pairs them (units.ts align). */
-function freshIn(
+export function freshIn(
   base: readonly InlineToken[],
   now: readonly InlineToken[],
 ): (i: number) => boolean {
