@@ -103,6 +103,18 @@ interface Stray {
 }
 
 const AS_TEXT = "is a number held as text";
+/** One in a table's header row, where a number is no heading. */
+const HEADING = "heads a column of a table and so is text";
+
+/** What puts right a value a formula misses, by what is wrong with it. */
+const FIX: Readonly<Record<string, string>> = {
+  [AS_TEXT]: "Write it there as a number",
+  [HEADING]: 'Look for the text in the formula, the word in quotes or its cell with &"" behind it',
+};
+const heads = (model: WorkbookModel, { at }: CellModel): boolean =>
+  model.sheets.some(
+    (s) => s.key === at.sheet && s.tables.some((t) => t.header && t.range.top === at.row && t.range.left <= at.col && at.col <= t.range.right),
+  );
 
 /** What is wrong with a text beside the one it was meant to be; null where nothing is. */
 function strayIn(text: string): string | null {
@@ -120,7 +132,7 @@ function strayOf(lines: Lines, s: Sought): Omit<Stray, "of"> | null {
   const typed = (c: CellModel | null): c is CellModel => c !== null && c.formula === null;
   if (held.kind !== s.value.kind) {
     const cell = held.kind === "text" ? near : s.key;
-    return s.strict && typed(cell) ? { cell, why: AS_TEXT } : null;
+    return s.strict && typed(cell) ? { cell, why: heads(lines.model, cell) ? HEADING : AS_TEXT } : null;
   }
   const cell = [near, s.key].find((c) => typed(c) && strayIn(wordOf(c === near ? held : s.value)) !== null);
   return cell == null ? null : { cell, why: strayIn(wordOf(cell === near ? held : s.value)) ?? "" };
@@ -140,7 +152,7 @@ function missing(lines: Lines, { cell, why, of }: Stray): string {
   const cells = once(of.map((s) => s.cell));
   const [first] = of;
   const word = first === undefined ? "" : plain(wordOf(first.value));
-  const sought = first?.key === cell ? "among the numbers" : why === AS_TEXT ? "for the number" : `for "${word}"`;
+  const sought = first?.key === cell ? "among the numbers" : why === AS_TEXT || why === HEADING ? "for the number" : `for "${word}"`;
   return `${named(lines, cells, "formulas")} ${cells.length === 1 ? "looks" : "look"} ${sought}`;
 }
 function strayAt(lines: Lines, { cell }: Stray): string {
@@ -152,7 +164,7 @@ function strayUntrue(lines: Lines, s: Stray): Untrue {
   const cells = once(s.of.map((x) => x.cell));
   const at = strayAt(lines, s);
   const seen = `it ${s.why}, and ${missing(lines, s)}, so ${cells.length === 1 ? "it finds" : "they find"} nothing${showing(lines.model, cells)}`;
-  const fix = s.why === AS_TEXT ? "Write it there as a number" : "Write it there without that";
+  const fix = FIX[s.why] ?? "Write it there without that";
   return { key: `stray ${at}`, at, seen, fix, rank: 1, line: `${at}: ${seen}. ${fix}.` };
 }
 

@@ -4,6 +4,7 @@ import type { CellInput, SheetEffect } from "@agentic-office/contracts";
 import type { CellAt, OpId, XfIndex } from "@agentic-office/types";
 import { declared } from "../../core/refs/apply.ts";
 import { sheetOf, type CellWrite } from "../../core/sheet-ops/context.ts";
+import type { HeadingText } from "../../core/sheet-ops/heading-texts.ts";
 import type { SheetDraft } from "../../core/sheet-ops/index.ts";
 import type { LinePhase } from "./batch-facts.ts";
 
@@ -16,6 +17,31 @@ function inputAfter(next: SheetDraft, w: CellWrite, at: CellAt, later: boolean):
   const now = sheetOf(next.model, at.sheet)?.cells.get(at.row, at.col)?.input;
   if (later && w.input?.kind === "formula" && now !== undefined) return now;
   return w.input ?? now ?? { kind: "empty" };
+}
+
+/**
+ * The cells written, with each heading of a table that became a text as that text: the op that makes a table writes the
+ * look of each of its headings, and one of a table the book had goes with the batch's first op. `before`: where a cell
+ * of the batch's draft stood before its line items.
+ */
+export function withHeadings(
+  cells: CellsNow,
+  headings: readonly HeadingText[],
+  first: OpId,
+  before: (at: CellAt) => CellAt | null,
+): CellsNow {
+  const texts = new Map(headings.map((h) => [cellKey(h.at), h]));
+  const as = (h: HeadingText) => ({ content: { kind: "text" as const, s: h.text }, input: { kind: "text" as const, s: h.text } });
+  const now = cells.map(({ w, at }) => {
+    const h = texts.get(cellKey(at));
+    texts.delete(cellKey(at));
+    return h === undefined ? { w, at } : { w: { ...w, ...as(h) }, at };
+  });
+  const more = [...texts.values()].map((h) => ({
+    w: { op: first, at: before(h.at) ?? h.at, ...as(h), xf: h.xf, how: "written" as const },
+    at: h.at,
+  }));
+  return [...now, ...more];
 }
 
 /** The cell writes of every phase, where the batch leaves them. */

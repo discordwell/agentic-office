@@ -1,5 +1,5 @@
-// Two things earlier versions of ao left in workbooks: a second list of a sheet's tables, which Excel repairs, and notes
-// drawn under prefixes their part does not declare, which no parser reads. The next save of such a file, whatever it
+// Three things earlier versions of ao left in workbooks: a second list of a sheet's tables and a table whose headings are
+// numbers, which Excel repairs, and notes drawn under prefixes their part does not declare, which no parser reads. The next save of such a file, whatever it
 // changes, writes them right and says so once.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,6 +11,7 @@ import { runAo } from "./cli.ts";
 import { bookFile } from "./testing/books.ts";
 import { copied, removeCopies } from "./testing/files.ts";
 import { packageOf, textOf, unread } from "./testing/parts-read.ts";
+import { modelOf } from "./xlsx/layout.ts";
 
 afterEach(removeCopies);
 
@@ -82,6 +83,49 @@ describe("a sheet with two lists of its tables", () => {
     const receipt = await saved(file, "format.md", (text) => `${text.trimEnd()}\nA6:B8: table Sheds\n`);
     expect(putRight(receipt)).toEqual([]);
     expect(listsOf(file)).toEqual([expect.stringMatching(/^<tableParts count="3">/u)]);
+  });
+});
+
+describe("a table whose headings are numbers", () => {
+  const rowOf = (file: string): unknown[] => {
+    const m = modelOf(new Uint8Array(readFileSync(file)));
+    if (typeof m === "string") throw new Error(m);
+    return [1, 2, 3, 4].map((col) => m.model.sheets[0]?.cells.get(1, col)).map((c) => (c?.formula == null ? c?.input : [c.input, c.cached]));
+  };
+
+  /** A sheet Rain with the table Falls over A1:C3, headed Month, the number 2025 and =B1+1, of which D1 asks B1's kind. */
+  async function years(): Promise<string> {
+    const s = new XSheet("Rain");
+    s.line(1, 1, [{ v: "Month" }, { v: "2025" }, { v: "2026" }]);
+    s.line(2, 1, [{ v: "May" }, { v: 7 }, { v: 8 }]);
+    s.line(3, 1, [{ v: "June" }, { v: 2 }, { v: 3 }]);
+    s.put(1, 4, { f: "IF(B1=2025,1,0)", v: 1 });
+    const file = bookFile("Rain.xlsx", [s]);
+    await saved(file, "format.md", (text) => `${text.trimEnd()}\nA1:C3: table Falls\n`);
+    rewritten(file, SHEET, (xml) =>
+      xml
+        .replace(/<c r="B1"[^>]*>.*?<\/c>/u, '<c r="B1"><v>2025</v></c>')
+        .replace(/<c r="C1"[^>]*>.*?<\/c>/u, '<c r="C1"><f>B1+1</f><v>2026</v></c>')
+        .replace(/(<c r="D1"[^>]*>.*?<v>)0/u, "$11"),
+    );
+    return file;
+  }
+
+  it("has them as text after the next save, which says so once and works out again what reads them", async () => {
+    const file = await years();
+    const receipt = await saved(file, "sheets/Rain.md", (text) => text.replace("June", "July"));
+    expect(putRight(receipt)).toEqual([expect.stringContaining("the headings of the table Falls are its columns' names as text now: B1, C1 (was =B1+1)")]);
+    const text = (s: string) => ({ kind: "text", s });
+    const reads = [{ kind: "formula", text: "=IF(B1=2025,1,0)" }, { kind: "number", n: 0 }];
+    expect(rowOf(file)).toEqual([text("Month"), text("2025"), text("2026"), reads]);
+    expect(putRight(await saved(file, "sheets/Rain.md", (was) => was.replace("July", "June")))).toEqual([]);
+  });
+
+  it("is left as it is by an open alone", async () => {
+    const file = await years();
+    const was = readFileSync(file);
+    await runAo(["open", file, "--fresh"], NO_RENDERER);
+    expect(readFileSync(file).equals(was)).toBe(true);
   });
 });
 

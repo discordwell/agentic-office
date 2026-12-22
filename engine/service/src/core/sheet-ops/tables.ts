@@ -20,6 +20,7 @@ import { addTable, nameTables } from "../sheet-write/tables.ts";
 import { readWorkbook, type SheetModel, type TableModel, type WorkbookModel } from "../sml/index.ts";
 import { attr } from "../sml/xml.ts";
 import { writableSheet } from "./context.ts";
+import { readOnlyWhy } from "./guards.ts";
 import { dropFilter, takenFilter, takesFilter } from "./filter-taken.ts";
 import { reworded } from "./headings.ts";
 import type { TablesComing } from "./own-table.ts";
@@ -84,8 +85,11 @@ function headers(model: WorkbookModel, sheet: SheetModel, r: RangeAt): string[] 
   const out: string[] = [];
   for (let col = r.left; col <= r.right; col++) {
     const c = sheet.cells.get(r.top, col);
-    const text = c === undefined ? "" : shownText(c, model).shown.trim();
+    const text = c === undefined ? "" : (c.input.kind === "text" ? c.input.s : shownText(c, model).shown).trim();
     const at = formatA1({ top: r.top, left: col, bottom: r.top, right: col }, null);
+    if (c !== undefined && readOnlyWhy(c) !== null) return `the header cell ${at} is worked out by an array formula or a pivot, and a table's headings are texts of their own`;
+    if (text === "" && c?.input.kind === "formula")
+      return `the header cell ${at} holds ${c.input.text}, not worked out yet, and a table's header is text: write the text`;
     if (text === "") return `the header cell ${at} is empty`;
     if (out.some((x) => x.toLowerCase() === text.toLowerCase()))
       return `the header "${text}" is in ${at} and before it`;

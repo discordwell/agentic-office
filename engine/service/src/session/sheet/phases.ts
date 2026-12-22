@@ -37,7 +37,7 @@ import type { StyleTable } from "../../core/sml/index.ts";
 import { numberedAs } from "./classes.ts";
 import { besideNote } from "./beside-note.ts";
 import { factsOfBatch, type BatchFacts, type LinePhase } from "./batch-facts.ts";
-import { declaredCells, writesOf } from "./batch-cells.ts";
+import { declaredCells, withHeadings, writesOf } from "./batch-cells.ts";
 import { cellPhase, cellsWritten, isCellOp } from "./phase-cells.ts";
 import { formedIn, formsPhase } from "./phase-forms.ts";
 import { headingPhase, type HeadingPhase } from "./phase-headings.ts";
@@ -256,18 +256,20 @@ async function settled(
 ): Promise<Composed> {
   const { changes, lines, headings, joins, tabs } = ph;
   const later = [changes, headings.spelled, joins.grown, tabs.renames, tabs.removed].some((x) => x.length > 0);
-  const cellsNow = ph.cells.flatMap((w) => {
+  const written = ph.cells.flatMap((w) => {
     const at = cellThrough(w.at, changes);
     return at === null ? [] : [{ w, at }];
   });
-  const writes = writesOf(cellsNow, lines);
-  const formulas = writes.filter((w) => w.content?.kind === "formula").map((w) => w.at);
+  const sent = writesOf(written, lines);
+  const formulas = sent.filter((w) => w.content?.kind === "formula").map((w) => w.at);
   const re = lines === null ? { all: [], grown: [] } : rewrittenCells(lines.p4.done);
   // Tables first: a formula over a new table's column is worked out with the table there, and so is one the file held
   // before there was such a table; a total in a table's last row reads the rows above it, once that is its totals row.
-  const wrote = writes.flatMap((w) => (w.content === undefined ? [] : [w.at]));
-  const tabled = tablesFirst(book, ph.formats, changes, { formulas, wrote, grown: re.grown });
+  const wrote = sent.flatMap((w) => (w.content === undefined ? [] : [w.at]));
+  const tabled = tablesFirst(book, ph.formats, changes, { formulas, wrote, grown: re.grown }, ctx.wholeSave === true);
   if ("reason" in tabled) return refused(tabled.reason, tabled.index);
+  const cellsNow = withHeadings(written, tabled.headings, ctx.firstOp, (at) => cellBefore(at, changes));
+  const writes = writesOf(cellsNow, lines);
   const circular = circularRefusal(tabled.book.model, formulas);
   if (circular !== null) return refused(circular, null);
   ph.notes.push(...tabled.totals.map((t) => totalsNote(tabled.book, t)));

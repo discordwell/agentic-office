@@ -30,7 +30,7 @@ function ownerOf(sheet: SheetModel, at: CellAt): CellModel | undefined {
 
 type ReadOnlyWhy = Extract<RefusalReason, { code: "read_only_cell" }>["why"];
 
-function readOnlyWhy(c: CellModel): ReadOnlyWhy | null {
+export function readOnlyWhy(c: CellModel): ReadOnlyWhy | null {
   switch (c.role) {
     case "spill_anchor":
     case "spill_member":

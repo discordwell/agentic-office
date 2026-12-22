@@ -21,6 +21,7 @@ import type { HolderChange } from "../../core/refs/types.ts";
 import { panesText } from "../../core/regions/views.ts";
 import { narrowColumns } from "../../core/regions/widths.ts";
 import { calculatedColumns } from "../../core/sheet-ops/calculated.ts";
+import { headingSaid, headingTexts, type HeadingText } from "../../core/sheet-ops/heading-texts.ts";
 import type { SheetDraft } from "../../core/sheet-ops/index.ts";
 import {
   planLayout,
@@ -171,10 +172,18 @@ function factsOf(
   });
 }
 
-export type TablesFirst = TablesDone & { readonly totals: readonly TotalsRow[] };
+export type TablesFirst = TablesDone & { readonly totals: readonly TotalsRow[]; readonly headings: readonly HeadingText[] };
+
+/** What the receipt says of the tables made, with their headings that were no texts. */
+const withHeadings = (facts: TablesDone["facts"], texts: readonly HeadingText[]): TablesDone["facts"] =>
+  facts.map((f) => {
+    const own = f.fact === "table" ? texts.filter((h) => h.table === f.name).map(headingSaid) : [];
+    return own.length === 0 ? f : { ...f, headings: own };
+  });
 
 /**
- * The batch's tables, made before its recalculation, the totals row of each table it made or wrote in the last row of,
+ * The batch's tables, made before its recalculation, their headings as texts and, in a whole save, those of
+ * every table that are numbers, the totals row of each table it made or wrote in the last row of,
  * and the formula of each table column it made or wrote whole (`formulas`: its cells, where it leaves them); with none,
  * the book as it is.
  */
@@ -183,6 +192,7 @@ export function tablesFirst(
   ops: readonly FormatAt[],
   changes: readonly HolderChange[],
   cells: Omit<TotalsAsk, "made"> & { readonly formulas: readonly CellAt[] },
+  wholeSave: boolean,
 ): TablesFirst | Failed {
   const t = applyTables(book, ops, (r) => through(r, changes)) ?? {
     book,
@@ -193,11 +203,14 @@ export function tablesFirst(
   };
   if ("reason" in t) return t;
   const made = new Set(t.declared.map((d) => d.part));
-  const totals = totalsRows(t.book, { ...cells, made });
+  const headed = headingTexts(t.book, made, wholeSave);
+  if ("code" in headed) return { reason: headed, index: null };
+  const totals = totalsRows(headed.book, { ...cells, made });
   if ("code" in totals) return { reason: totals, index: null };
   const c = calculatedColumns(totals.book, made, cells.formulas);
   if (typeof c === "string") return fault(c);
-  return { ...t, book: c.book, parts: [...new Set([...t.parts, ...totals.parts, ...c.parts])], totals: totals.made };
+  const parts = [...new Set([...t.parts, ...headed.parts, ...totals.parts, ...c.parts])];
+  return { ...t, facts: withHeadings(t.facts, headed.texts), book: c.book, parts, totals: totals.made, headings: headed.texts };
 }
 
 /** What the receipt says of a table's new totals row: the formulas that name its columns leave the row out. */

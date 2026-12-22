@@ -13,6 +13,7 @@ export { rangesOf } from "./tabs/copy.ts";
 export { figuresOf } from "./tabs/figures.ts";
 export { compareTexts } from "../calc/text-order.ts";
 export { following, readOf, refsIn, type Read, type Rows } from "./sort/reads.ts";
+export { headingSaid, strayHeadings } from "./heading-texts.ts";
 export { formOf } from "./taken/form.ts";
 export { columnRead, lastRowTotals, oneFigure, totalsFrom, type OneFigure } from "./table-totals.ts";
 export { givesPlain } from "./taken/take.ts";
