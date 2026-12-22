@@ -24,6 +24,7 @@ import type { ShapeLooks } from "./shape-looks.ts";
 import { heldBack, waitingForNew } from "./replaces.ts";
 import { inLineOrder, withCopied } from "./stacking.ts";
 import { FIELD_WHY, typesNumber, wordsKept } from "./typed-field.ts";
+import { unreadWhy } from "./still-typed.ts";
 import { anchorsUnder } from "./waits.ts";
 import { elsewhere, type Homes } from "./elsewhere.ts";
 import { wholeCopies, type WholeCtx } from "./whole-copy.ts";
@@ -31,6 +32,8 @@ import { wholeCopies, type WholeCtx } from "./whole-copy.ts";
 export interface SlideCtx extends PieceCtx, WholeCtx {
   /** Where each piece is now, by anchor: the file it is in. */
   readonly piecesNow: ReadonlyMap<string, string>;
+  /** The anchors that stand on lines where none is read (still-typed.ts). */
+  readonly typed: ReadonlySet<string>;
   /** The pieces whose lines stand on a new or a copied slide's file, by anchor. */
   readonly onNew: ReadonlySet<string>;
   /** Each base piece's slide, by anchor. */
@@ -67,6 +70,8 @@ function deletions(c: SlideCtx, base: SlideDoc): Change[] {
         ),
         ...(x === p || x.anchor === null || c.piecesNow.get(x.anchor) !== c.file ? [] : [x.anchor]),
       ]);
+      // What it holds is still on a line, which is not read: it stays with it.
+      if (where === undefined && anchorsUnder([p]).some((x) => c.typed.has(x))) continue;
       const waits = [...moved, ...allPieces([p]).flatMap((x) => (c.onNew.has(x.anchor ?? "") ? [x.anchor ?? ""] : []))];
       if (where === undefined)
         out.push({
@@ -266,7 +271,7 @@ function strayWhy(c: SlideCtx, doc: SlideDoc, s: Stray): string {
     : undefined;
   if (own !== undefined)
     return `${s.why}: this slide's own ${label} is {${own.anchor ?? ""}}, on line ${own.line}: delete this line`;
-  if (s.piece === undefined || a === null) return s.why;
+  if (s.piece === undefined || a === null) return unreadWhy(c, s.line, s.why);
   if (para === undefined) return `${s.why}: a new piece's line has no anchor: ${unanchored(a ?? "")}`;
   const words = s.piece.text ?? s.piece.paras[0]?.text ?? para.text;
   const write = (c.layouts[doc.head?.layout ?? ""] ?? []).includes(label)

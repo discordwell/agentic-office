@@ -1,5 +1,6 @@
 // A piece or a paragraph whose line is still in the slide's file, but where none is read, two spaces in under no piece,
-// joined to the end of the line above or behind a dash, stays in the deck: the line is refused, and nothing is deleted.
+// joined to the end of the line above or behind a dash, stays in the deck: the line is refused, and nothing is deleted,
+// the piece a line of words is of neither, where its own line is gone.
 import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
 import { ao, slidePath } from "./testing/deck-folder.ts";
@@ -22,6 +23,7 @@ const WORDS = ["Hedges", "Cut in March", "Rake the lane", "Bring the shears", "G
 it.each<[string, (text: string) => string]>([
   ["the title's line two spaces in", (t) => t.replace(/^(?=\{\w+\} title)/mu, "  ")],
   ["every line of the slide two spaces in", (t) => t.replace(/^(?=[^#\n])/gmu, "  ")],
+  ["the line of the title's words, its own taken out", (t) => t.replace(/^\{\w+\} title.*\n/mu, "")],
   ["a rectangle's line joined to the one above", (t) => t.replace(/\n(?=\{\w+\} rectangle)/u, " ")],
   ["a rectangle's line behind a dash", (t) => t.replace(/^(?=\{\w+\} rectangle)/mu, "- ")],
   ["a bullet's line joined to the one above", (t) => t.replace(/\n(?= *\{\w+\} \S+ Rake)/u, "")],

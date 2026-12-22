@@ -255,7 +255,7 @@ export function folderDiff(
       cellsNow,
       copied,
       coded,
-      piecesNow,
+      ...{ piecesNow, typed: new Set(typed.flatMap(([, as]) => as)) },
       onNew,
       homes,
       lines: (files.get(x.file) ?? "").split("\n"),
