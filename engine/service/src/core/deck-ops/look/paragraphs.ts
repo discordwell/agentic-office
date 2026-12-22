@@ -11,7 +11,7 @@ import { levelOf } from "../../deck-write/para.ts";
 import { numberingOf } from "../../deck-write/numbering.ts";
 import { paragraphAnchor, type BodyLoc } from "../../deck-write/units.ts";
 import { proofed } from "../../deck-write/words.ts";
-import { setPara, setRun, type LookSet } from "./sets.ts";
+import { setPara, setRun, type LookSet, type RunSet } from "./sets.ts";
 import type { LookWork } from "./work.ts";
 
 /** A new end mark for a paragraph of these items that states none, in the language of its last run naming one. */
@@ -32,24 +32,33 @@ function defWith(def: El | null, set: LookSet, pfx: string): El | null {
   return now.attrs.length === 0 && now.kids.length === 0 ? null : now;
 }
 
-/** The paragraph with the set applied, or null when it already reads so. */
-export function withSet(para: Para, set: LookSet): Para | null {
+/**
+ * The paragraph with the set applied, or null when it already reads so. `sizes`: the size in hundredths each of its
+ * runs takes, by its index in the model, where they differ; its end mark takes the last one's.
+ */
+export function withSet(para: Para, set: LookSet, sizes: readonly number[] | null = null): Para | null {
   const pfx = para.pfx;
   let changed = false;
+  const last = sizes?.at(-1);
+  const runAt = (k: number | null): RunSet => {
+    const sz = sizes === null ? undefined : (sizes[k ?? sizes.length] ?? last);
+    return sz === undefined ? set.run : { ...set.run, sz };
+  };
   const items = para.items.map((x): Item => {
-    if (Object.keys(set.run).length === 0) return x;
+    const run = runAt(x.index);
+    if (Object.keys(run).length === 0) return x;
     // A break's or field's own a:rPr takes the set too, as PowerPoint writes a size on all of a paragraph's text.
     if (x.kind === "atom") {
       if (x.props === undefined) return x;
       const was = x.props.rPr ?? newEl(`${pfx}rPr`);
-      const now = setRun(was, set.run, pfx);
+      const now = setRun(was, run, pfx);
       if (writeEl(now) === writeEl(was)) return x;
       changed = true;
       const raw = `${x.props.before}${writeEl(now)}${x.props.after}`;
       return { ...x, raw, props: { ...x.props, rPr: now } };
     }
     const before = x.rPr ?? newEl(`${pfx}rPr`);
-    const after = setRun(before, set.run, pfx);
+    const after = setRun(before, run, pfx);
     if (writeEl(after) === writeEl(before)) return x;
     changed = true;
     const rPr = proofed(after);
@@ -61,9 +70,10 @@ export function withSet(para: Para, set: LookSet): Para | null {
   });
   // The paragraph's end states the size of a line typed after its last word: a stated one takes the set, and a size
   // is stated on an end that states none (ECMA-376 a:endParaRPr), so an empty line is not left at its class's size.
-  let end = para.end ?? (typeof set.run.sz === "number" ? endOf(para.items, pfx) : null);
-  if (end !== null && Object.keys(set.run).length > 0) {
-    const now = setRun(end, set.run, pfx);
+  const atEnd = runAt(null);
+  let end = para.end ?? (typeof atEnd.sz === "number" ? endOf(para.items, pfx) : null);
+  if (end !== null && Object.keys(atEnd).length > 0) {
+    const now = setRun(end, atEnd, pfx);
     if (para.end === null || writeEl(now) !== writeEl(end)) {
       changed = true;
       end = now;
@@ -102,13 +112,17 @@ const holderKind = (loc: BodyLoc): DeckNodeKind =>
         ? "member"
         : "piece";
 
-/** Writes the set on paragraph p of the body for op `id`; false when the paragraph already reads so. */
+/**
+ * Writes the set, with each run's own size where `sizes` gives them, on paragraph p of the body for op `id`; false when
+ * the paragraph already reads so.
+ */
 export function writeParagraph(
   w: LookWork,
   loc: BodyLoc,
   p: number,
   set: LookSet,
   id: OpId,
+  sizes: readonly number[] | null = null,
 ): boolean {
   const body = w.d.body(loc);
   const slot = body.at(p);
@@ -125,7 +139,7 @@ export function writeParagraph(
         ? numberedIndents(deck, loc, level, slot.para, list)
         : bulletIndents(deck, loc, level, pPr, pfx, b === "none");
   const start = indented === pPr ? slot.para : { ...slot.para, pPr: indented };
-  const next = withSet(start, set) ?? (start === slot.para ? null : start);
+  const next = withSet(start, set, sizes) ?? (start === slot.para ? null : start);
   if (next === null) return false;
   putParagraph(w, loc, p, next, id);
   return true;

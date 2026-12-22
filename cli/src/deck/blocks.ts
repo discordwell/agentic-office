@@ -5,7 +5,7 @@
 import { plainOf, type ItemNode, type PieceNode } from "@agentic-office/service/ao/deck";
 import { acrossSaid, centredSaid } from "./centred.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
-import { TEXT_SIZE } from "./departs.ts";
+import { TEXT_SIZE } from "./text-size.ts";
 import { newChart } from "./new-chart.ts";
 import { boxFacts, centredDown, pieceKey } from "./new-piece.ts";
 import { tableColours, tableFacts } from "./new-table.ts";

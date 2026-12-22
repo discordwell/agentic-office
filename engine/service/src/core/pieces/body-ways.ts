@@ -1,11 +1,13 @@
 // What keeps an overflowing text body's words inside its box, as a table's past_place flag names it: the largest
-// whole text size, down to LEAST_PT, at which the body laid out again fits, and the fewest of its last paragraphs that
-// leave the others inside at the size it has; or its empty last lines, where they alone push its words out.
+// whole text size, down to LEAST_PT, at which the body laid out again fits, words of several sizes kept together, and
+// the fewest of its last paragraphs that leave the others inside at the size it has; or its empty last lines, where
+// they alone push its words out.
 import { LEAST_PT, type FontMetricsSource } from "@agentic-office/contracts";
 import type { Box } from "@agentic-office/types";
 import { layoutBody } from "../fit/layout.ts";
 import { effectiveRun, type DeckModel, type PieceModel, type SlideModel } from "../pml/index.ts";
 import { hasText } from "./members.ts";
+import { sizedRuns, sizesTogether } from "./text-sizes.ts";
 
 type Body = NonNullable<PieceModel["text"]>;
 
@@ -68,10 +70,37 @@ function blankEnd(
 /** A title's, a cover title's and a subtitle's words stay on their slide: no paragraph of theirs is offered another. */
 const STAYS: ReadonlySet<string> = new Set(["title", "ctrTitle", "subTitle"]);
 
+interface Size {
+  readonly pt: number;
+  /** The largest of several, whose smallest is `pt`. */
+  readonly upTo?: number;
+  /** What a word drawn at a size takes. */
+  readonly of: (pt: number) => number;
+}
+
+/** The sizes the body can take under its own, the largest first, as `text N pt` or `text N–M pt` writes them. */
+function smaller(deck: DeckModel, slide: SlideModel, path: readonly number[], body: Body): Size[] {
+  const own = largest(deck, slide, path, body);
+  if (own === null) return [];
+  const down = (from: number): number[] =>
+    Array.from({ length: Math.max(0, Math.ceil(from) - LEAST_PT) }, (_, k) => Math.ceil(from) - 1 - k);
+  const runs = sizedRuns(deck, slide, { piece: path }, body);
+  const least = Math.min(...runs.map((r) => r.pt));
+  return down(own).flatMap((n): Size[] => {
+    const to = sizesTogether(runs, { pt: n, upTo: "in proportion" });
+    if (to === null) return [{ pt: n, of: () => n }];
+    const [pt, upTo] = [to(least), to(own)];
+    // The range a line takes draws the sizes between as it writes them.
+    const of = pt < upTo && upTo < own ? sizesTogether(runs, { pt, upTo }) : null;
+    return of === null ? [] : [{ pt, upTo, of }];
+  });
+}
+
 /**
- * `pt`: the largest size under the body's own at which it fits with all its text at that size, as `text N pt` writes
- * it, its stored shrink left off; `paras`: its fewest last paragraphs to move, none for a title's or a subtitle's
- * (`role`: its placeholder's type, null for none); `blank`: its empty last lines, where its words fit without them.
+ * `pt`: the largest size under the body's own at which it fits, its stored shrink left off, with all its text at that
+ * size, or, where its words have several, with the smallest at `pt` and the largest at `upTo`; `paras`: its fewest
+ * last paragraphs to move, none for a title's or a subtitle's (`role`: its placeholder's type, null for none); `blank`:
+ * its empty last lines, where its words fit without them.
  */
 export function bodyWays(
   deck: DeckModel,
@@ -81,16 +110,16 @@ export function bodyWays(
   box: Box,
   fonts: FontMetricsSource,
   role: string | null,
-): { readonly pt: number | null; readonly paras: number | null; readonly blank?: number } {
+): { readonly pt: number | null; readonly upTo?: number; readonly paras: number | null; readonly blank?: number } {
   const blank = blankEnd(deck, slide, path, body, box, fonts);
   if (blank !== undefined) return { pt: null, paras: null, blank };
-  const own = largest(deck, slide, path, body);
-  let pt: number | null = null;
-  for (let n = Math.ceil(own ?? 0) - 1; own !== null && n >= LEAST_PT; n--)
-    if (fits(layoutBody(body, box, deck, slide, { piece: path }, fonts, { scale: 100, size: n }))) {
-      pt = n;
-      break;
-    }
+  const size = smaller(deck, slide, path, body).find(({ of }) =>
+    fits(layoutBody(body, box, deck, slide, { piece: path }, fonts, { scale: 100, size: of })),
+  );
   const stays = STAYS.has(role ?? "");
-  return { pt, paras: stays ? null : lastParas(deck, slide, path, body, box, fonts) };
+  return {
+    pt: size?.pt ?? null,
+    ...(size?.upTo === undefined ? {} : { upTo: size.upTo }),
+    paras: stays ? null : lastParas(deck, slide, path, body, box, fonts),
+  };
 }

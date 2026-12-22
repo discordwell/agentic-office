@@ -12,7 +12,7 @@ import { allPieces, plainOf, type PieceNode, type SlideDoc } from "@agentic-offi
 import { blockLines } from "./blocks.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
 import { COMES, FIELD, FOOT, footMade, NUMBER_WORDS, otherFooter, standsWhy, type FootCtx } from "./comes.ts";
-import { TEXT_SIZE } from "./departs.ts";
+import { TEXT_SIZE } from "./text-size.ts";
 import { copyRoute } from "./kinds.ts";
 import { withSize } from "./new-piece.ts";
 import { fillOf, type FillPara } from "./new-slide.ts";

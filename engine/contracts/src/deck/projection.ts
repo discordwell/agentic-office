@@ -107,15 +107,17 @@ export interface ParagraphView {
 export type DeckFlag =
   | { readonly flag: "departs"; readonly departure: DeckDeparture }
   /**
-   * Measured metrics only. What keeps its words inside: `pt`, the largest text size they fit at, and `paras`, its last
-   * paragraphs on another slide; each null where none does, absent where not measured. `blank`: its empty last lines,
-   * which push the words of a body held at its middle or foot out, where the words fit without them.
+   * Measured metrics only. What keeps its words inside: `pt`, the largest text size they fit at, of words of several
+   * sizes the smallest with the largest as `upTo`, and `paras`, its last paragraphs on another slide; each null where
+   * none does, absent where not measured. `blank`: its empty last lines, which push the words of a body held at its
+   * middle or foot out, where the words fit without them.
    */
   | {
       readonly flag: "overflows";
       readonly by: Emu;
       readonly needs: Emu;
       readonly pt?: number | null | undefined;
+      readonly upTo?: number | undefined;
       readonly paras?: number | null | undefined;
       readonly blank?: number | undefined;
     }
@@ -169,6 +171,7 @@ export const DeckFlagSchema: Schema<DeckFlag> = z.union([
       by: EmuSchema,
       needs: EmuSchema,
       pt: z.optional(z.nullable(z.number().positive())),
+      upTo: opt(z.number().positive()),
       paras: z.optional(z.nullable(z.number().int().min(1))),
       blank: z.optional(z.number().int().min(1)),
     }),

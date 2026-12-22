@@ -53,8 +53,8 @@ export interface LayoutOptions {
   /** The shrink scale in percent, and the line spacing it takes off in points of percent. */
   readonly scale?: number;
   readonly lnSpcReduction?: number;
-  /** Points every run and end mark is laid out at; absent: each one's own. */
-  readonly size?: number;
+  /** The points each run and end mark is laid out at, by its own; absent: its own. */
+  readonly size?: (pt: number) => number;
 }
 
 interface LaidParagraph {

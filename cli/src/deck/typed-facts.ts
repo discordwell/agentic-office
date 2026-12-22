@@ -12,7 +12,7 @@ import { clausesOf, isTablesOwn, tidied, uncoloned, withEach } from "./line-fact
 
 const N = String.raw`\d+(?:\.\d+)?`;
 const FACE = String.raw`[A-Z]\w*(?: [A-Z]\w*){0,3}(?: \(drawn here with [^()]+\))?`;
-const SIZE = new RegExp(`^text ${N}(?:–${N})? pt$`, "u");
+const SIZE = new RegExp(`^text ${N}(?: ?[–-] ?${N})? pt$`, "u");
 const SHOWN: readonly RegExp[] = [
   new RegExp(`^fits(?:, ${N} in free)?$`, "u"),
   new RegExp(`^inset(?: [ltrb] ${N})+ in$`, "u"),

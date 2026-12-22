@@ -146,6 +146,8 @@ export interface DeckStyleInput {
     readonly fontAsked?: boolean;
     /** The colours as ao's folder says them (deck.ts set_look). */
     readonly asSaid?: boolean;
+    /** How words of several sizes take the set's `size` (deck.ts set_look). */
+    readonly upTo?: "in proportion" | number;
     readonly master?: string;
     readonly file?: {
       readonly title?: string;
@@ -345,6 +347,7 @@ export const DeckStyleInputSchema: Schema<DeckStyleInput> = z.strictObject({
       departure: opt(z.boolean()),
       fontAsked: opt(z.boolean()),
       asSaid: opt(z.boolean()),
+      upTo: opt(z.union([z.literal("in proportion"), z.number()])),
       master: opt(z.string()),
       file: opt(fileKeys),
       footers: opt(footerKeys),

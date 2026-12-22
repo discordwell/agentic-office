@@ -1,0 +1,33 @@
+// The fact a size or widths change sets on a piece's line, as the line read back after the save must show it: one size,
+// a smallest and a largest, or, of words of several sizes kept together, a range one of whose sizes is the one set.
+import { widthsFact } from "@agentic-office/service/ao/deck";
+import type { Change } from "./change.ts";
+import { sizesIn, sizeText } from "./text-size.ts";
+
+export interface FactSet {
+  /** The fact's first word. */
+  readonly key: string;
+  readonly shows: (fact: string) => boolean;
+}
+
+/** A size set on words of several, one of which has it while the others keep their proportion to it. */
+const among = (pt: number): FactSet => ({
+  key: "text",
+  shows: (fact) => {
+    const now = sizesIn(fact);
+    return now !== null && now.from <= pt && pt <= now.to;
+  },
+});
+const exactly = (fact: string): FactSet => ({ key: fact.split(" ")[0] ?? "", shows: (now) => now === fact });
+
+/** The fact a deck.style size or a deck.table size or widths op sets, as the piece's line shows it. */
+export function factSet(c: Change): FactSet | undefined {
+  const { set, widths, size, upTo } = c.op;
+  if (c.tool === "deck.style" && typeof set === "object" && set !== null && "size" in set) {
+    const pt = Number(set.size);
+    return upTo === "in proportion" ? among(pt) : exactly(sizeText(pt, Number(upTo ?? pt)));
+  }
+  if (c.tool === "deck.table" && typeof size === "number") return exactly(sizeText(size, size));
+  if (c.tool === "deck.table" && Array.isArray(widths)) return exactly(widthsFact(widths.map(Number)));
+  return undefined;
+}

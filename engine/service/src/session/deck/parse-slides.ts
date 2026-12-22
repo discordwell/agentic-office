@@ -64,13 +64,22 @@ function styleOp(k: ParseKit, o: StyleItem, i: number): DeckOp {
           ? "deck"
           : (typeof o.match === "string" ? [o.match] : o.match).map((a) => anchorOf(k, a)),
     };
-  if (o.set !== undefined)
+  if (o.set !== undefined) {
+    const { upTo } = o;
+    const classed = o.targets?.some((t) => "class" in t) === true;
+    if (upTo !== undefined && (o.set.size === undefined || classed))
+      throw issue(
+        `ops[${i}].upTo`,
+        String(upTo),
+        'with the "size" of its "set", on pieces by their anchor: "in proportion", or the largest size',
+      );
     return {
       op: "set_look",
       set: lookOf(o.set),
       departure: o.departure ?? false,
       fontAsked: o.fontAsked ?? false,
       asSaid: o.asSaid ?? false,
+      ...(upTo === undefined ? {} : { upTo }),
       targets: need(o.targets, `ops[${i}].targets`, 'classes or pieces: [{"class":"title"}]').map(
         (t) =>
           "class" in t
@@ -78,6 +87,7 @@ function styleOp(k: ParseKit, o: StyleItem, i: number): DeckOp {
             : { anchor: anchorOf(k, t.anchor), expect: t.expect },
       ),
     };
+  }
   return {
     op: "set_theme",
     ...themeOf(o, i),

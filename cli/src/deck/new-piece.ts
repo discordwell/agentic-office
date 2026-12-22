@@ -3,7 +3,7 @@
 // carries the key its piece is known by, `makes`; each follow-up names that key as the change it goes after.
 import type { PieceNode } from "@agentic-office/service/ao/deck";
 import { change, q, type Change, type Problem } from "./change.ts";
-import { noSize, TEXT_SIZE } from "./departs.ts";
+import { noSize, TEXT_SIZE } from "./text-size.ts";
 import { colourOf, TWO_WORDS, WORDS_ON } from "./diff-colours.ts";
 import { isMeasured } from "./facts.ts";
 import { noColon } from "./last-words.ts";

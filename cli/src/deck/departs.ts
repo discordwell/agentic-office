@@ -1,6 +1,6 @@
 // What the folder shows of a piece where it departs from the deck, read from the file's own model beside the
-// projection: its runs' language where it is not the deck's, the text size set on the piece itself or on a table's
-// cells, a text inset other than the default, a table's cells (cells.ts) and style, a shape that draws nothing, where
+// projection: its runs' language where it is not the deck's, its text size where its words state one (text-size.ts), a
+// text inset other than the default, a table's cells (cells.ts) and style, a shape that draws nothing, where
 // it is drawn when that is near a slide's edge (drawn.ts), and its words' colours and what is behind them where those
 // are not the usual ones (behind.ts), and a wordless shape's fill. Each is a fact on the piece's line; `text N pt`, a
 // table's `widths` and cell colours, `words X on Y` and `fill X` are written by a save (diff-piece.ts,
@@ -16,7 +16,6 @@ import {
   type ColorContext,
   type DeckModel,
   type PieceModel,
-  type TextBody,
 } from "@agentic-office/service/core/pml";
 import {
   cellFacts,
@@ -39,29 +38,16 @@ import { inkColumns, pixelsOf, type Columns, type MeanColour } from "./ink.ts";
 import { jpegMeans } from "./jpeg.ts";
 import { langsOf, languagesLine } from "./languages.ts";
 import { masterFacts, NO_MASTERS } from "./master-facts.ts";
+import { sizeFacts } from "./text-size.ts";
 import { NO_TITLE, titleless } from "./titleless.ts";
 import { usualBack, usualLine, usualOf, type UsualBack } from "./usual-colours.ts";
 
 /** The ⚑ kinds of words past their box. */
 const OVERFLOWS: ReadonlySet<string> = new Set(["overflows", "may_overflow"]);
 
-export const TEXT_SIZE: RegExp = /^text (\d+(?:\.\d+)?) pt$/u;
-
-/**
- * Why a `text …` fact that is no one size is not written: the range ao shows of words that have several sizes, which
- * a save does not give word by word, or no size; each says to write one, as `example`.
- */
-export const noSize = (fact: string, example: string): string =>
-  /^text \d+(?:\.\d+)?–\d+(?:\.\d+)? pt$/u.test(fact)
-    ? `${q(fact)} is the sizes of words that have several, as ao shows them; a save gives a piece's words one size: write one, as \`${example}\`, or leave the line's sizes as ao shows them`
-    : `${q(fact)} is no text size: write one size, as \`${example}\``;
 export const WIDTHS: RegExp = /^widths (\d+(?:\.\d+)?(?:, \d+(?:\.\d+)?)*) in$/u;
 
 type Xml = (part: string) => string;
-
-function runsOf(body: TextBody | null): TextBody["paragraphs"][number]["runs"] {
-  return body?.paragraphs.flatMap((x) => x.runs) ?? [];
-}
 
 /** A table's style by its name in the file, set beside its header-row mark: what marking the header draws. */
 function styleFact(deck: DeckModel, p: PieceModel): string | null {
@@ -75,26 +61,7 @@ function styleFact(deck: DeckModel, p: PieceModel): string | null {
 const inch = (emu: number): string => (emu / 914_400).toFixed(2);
 const DEFAULT_INSET = { l: 91_440, r: 91_440, t: 45_720, b: 45_720 } as const;
 
-/** A piece's text: its own body's, or a table's cells'. */
-const bodiesOf = (p: PieceModel): (TextBody | null)[] => [
-  p.text,
-  ...(p.table?.rows.flatMap((r) => r.cells.map((c) => c.text)) ?? []),
-];
-
-function textFacts(p: PieceModel): string[] {
-  const sizes = [
-    ...new Set(
-      bodiesOf(p)
-        .flatMap(runsOf)
-        .flatMap((r) =>
-          r.kind === "math" || r.props.size === undefined ? [] : [r.props.size / 100],
-        ),
-    ),
-  ].sort((a, b) => a - b);
-  const size =
-    sizes.length === 0
-      ? []
-      : [`text ${sizes.length === 1 ? sizes[0] : `${sizes[0]}–${sizes.at(-1)}`} pt`];
+function insetFact(p: PieceModel): string[] {
   const ins = p.text?.bodyPr.insets;
   const own =
     ins === undefined
@@ -102,13 +69,9 @@ function textFacts(p: PieceModel): string[] {
       : (["l", "t", "r", "b"] as const).filter(
           (k) => ins[k] !== null && ins[k] !== DEFAULT_INSET[k],
         );
-  const inset =
-    ins === undefined || own.length === 0
-      ? []
-      : [
-          `inset ${(["l", "t", "r", "b"] as const).map((k) => `${k} ${inch(ins[k] ?? DEFAULT_INSET[k])}`).join(" ")} in`,
-        ];
-  return [...size, ...inset];
+  if (ins === undefined || own.length === 0) return [];
+  const sides = (["l", "t", "r", "b"] as const).map((k) => `${k} ${inch(ins[k] ?? DEFAULT_INSET[k])}`);
+  return [`inset ${sides.join(" ")} in`];
 }
 
 /** A shape a reader sees nothing of, though a screen reader reads it: no words, no fill and no outline. */
@@ -214,6 +177,7 @@ interface LineCtx {
   readonly colors: ReadonlyMap<PieceModel, WordsOn>;
   readonly usual: string | null;
   readonly runs: ReadonlyMap<PieceModel, readonly string[]>;
+  readonly sizes: ReadonlyMap<PieceModel, string>;
 }
 
 /** The facts the folder adds to one piece's line. */
@@ -223,9 +187,11 @@ function lineFacts(c: LineCtx, v: PieceView, m: PieceModel, ctx: ColorContext | 
     ? [`language${langs.length > 1 ? "s" : ""} ${langs.join(", ")}`]
     : [];
   const color = c.colors.get(m)?.fact;
+  const size = c.sizes.get(m);
   return [
     ...lang,
-    ...textFacts(m),
+    ...(size === undefined ? [] : [size]),
+    ...insetFact(m),
     ...(c.runs.get(m) ?? []),
     ...(color === undefined || color === c.usual ? [] : [color]),
     ...cellFacts(m, v, c.xml, ctx),
@@ -300,6 +266,7 @@ export function withDepartures(
     colors,
     usual,
     runs: new Map(x.slides.flatMap((_, i) => [...runFacts(deck.model, i)])),
+    sizes: new Map(x.slides.flatMap((_, i) => [...sizeFacts(deck.model, i)])),
   };
   const facts = new Map<PieceView, string[]>();
   const usualBacks = new Map<string, UsualBack>();

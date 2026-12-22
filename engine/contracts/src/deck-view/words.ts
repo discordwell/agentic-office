@@ -186,20 +186,20 @@ export interface SizeLine {
 /** "its last paragraph", "its last 3 rows": the last of a box's units, `n` of them. */
 const lastOf = (n: number, one: string): string => `its last ${n === 1 ? one : `${n} ${one}s`}`;
 
-/** The way a text size takes in the folder: what to write on the piece's line. */
-const sizeWay = (pt: number, line: SizeLine): string =>
+/** The way a text size, `18` or `16–21`, takes in the folder: what to write on the piece's line. */
+const sizeWay = (size: string, line: SizeLine): string =>
   line.size !== null
-    ? `write \`text ${pt} pt\` for \`${line.size}\` on the \`${line.head}\` line`
+    ? `write \`text ${size} pt\` for \`${line.size}\` on the \`${line.head}\` line`
     : line.words
-      ? `add \`· text ${pt} pt\` to the \`${line.head}\` line, before the \`: \` of its words`
-      : `add \`· text ${pt} pt\` to the end of the \`${line.head}\` line`;
+      ? `add \`· text ${size} pt\` to the \`${line.head}\` line, before the \`: \` of its words`
+      : `add \`· text ${size} pt\` to the end of the \`${line.head}\` line`;
 
 /**
  * What keeps a box inside, as the tools say it (the ways, then the verb, agreeing with the nearer way) or, given the
  * piece's `line`, as the folder says it: what to write on that line, or what to move.
  */
 function keeps(
-  pt: number | null,
+  size: string | null,
   last: { readonly n: number; readonly one: string } | null,
   none: string,
   what: string,
@@ -207,16 +207,16 @@ function keeps(
 ): string {
   if (line !== null) {
     const ways = [
-      ...(pt === null ? [] : [sizeWay(pt, line)]),
+      ...(size === null ? [] : [sizeWay(size, line)]),
       ...(last === null ? [] : [`move ${lastOf(last.n, last.one)} to another slide`]),
     ];
     return `${ways.length === 0 ? none : ways.join(", or ")}${ways.length > 1 ? "," : ""} to keep ${what} inside`;
   }
   const ways = [
-    ...(pt === null ? [] : [`\`text ${pt} pt\``]),
+    ...(size === null ? [] : [`\`text ${size} pt\``]),
     ...(last === null ? [] : [`${lastOf(last.n, last.one)} on another slide`]),
   ];
-  const many = last !== null ? last.n > 1 : pt === null;
+  const many = last !== null ? last.n > 1 : size === null;
   return `${ways.length === 0 ? none : ways.join(", or ")}${ways.length > 1 ? "," : ""} ${many ? "keep" : "keeps"} ${what} inside`;
 }
 
@@ -230,7 +230,8 @@ export function pastPlaceText(
 ): string {
   const rows = f.rows === null ? null : { n: f.rows, one: "row" };
   const half = line === null ? "half its rows on another slide" : "move half its rows to another slide";
-  return `⚑ its foot runs ${inch(f.by)} in past ${f.slide ? "the slide's foot" : "its placeholder's"}, at y ${inch(f.foot)} in: ${keeps(f.pt, rows, half, "it", line)}`;
+  const size = f.pt === null ? null : `${f.pt}`;
+  return `⚑ its foot runs ${inch(f.by)} in past ${f.slide ? "the slide's foot" : "its placeholder's"}, at y ${inch(f.foot)} in: ${keeps(size, rows, half, "it", line)}`;
 }
 
 /**
@@ -248,7 +249,8 @@ export function overflowWays(
   const paras = f.paras == null ? null : { n: f.paras, one: "paragraph" };
   const none = f.pt === null ? `no text size down to ${LEAST_PT} pt fits; ` : "";
   const fewer = line === null ? "fewer words" : "write fewer words";
-  return `: ${none}${keeps(f.pt ?? null, paras, fewer, "its words", line)}`;
+  const size = f.pt == null ? null : f.upTo === undefined ? `${f.pt}` : `${f.pt}–${f.upTo}`;
+  return `: ${none}${keeps(size, paras, fewer, "its words", line)}`;
 }
 
 /** A value axis that starts above zero, the start of its flag's words for the tools and the folder alike. */

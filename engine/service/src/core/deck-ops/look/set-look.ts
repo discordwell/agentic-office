@@ -19,6 +19,7 @@ import { askedLook, departsFrom, setValues, type Asked } from "./look-props.ts";
 import { paragraphUnit, writeParagraph } from "./paragraphs.ts";
 import { drawnOn } from "./resolve.ts";
 import type { LookSet, Paint } from "./sets.ts";
+import { sizedSets } from "./together.ts";
 import type { LookWork } from "./work.ts";
 
 export type SetLook = Extract<StyleOp, { op: "set_look" }>;
@@ -50,6 +51,7 @@ export function styleCall(
           ...(op.departure ? { departure: true } : {}),
           ...(op.fontAsked ? { fontAsked: true } : {}),
           ...(op.asSaid ? { asSaid: true } : {}),
+          ...(op.upTo === undefined ? {} : { upTo: op.upTo }),
           ...extra,
         },
       ],
@@ -274,16 +276,19 @@ export function anchorLook(
   if (!asked.ok) return asked.reason;
   const depart = wouldDepart(w, op, t, asked.value, ps);
   if (depart !== null) return depart;
+  const sized = sizedSets(w, op, ps, asked.value.set, index);
+  if (!sized.ok) return sized.reason;
   let wrote = false;
   for (const { loc, p } of ps) {
+    const { set: own, runs } = sized.value({ loc, p });
     const unit = paragraphUnit(w, loc, p);
     const clash = w.d.claim(`look:${loc.key}:${p}`, index, unit.anchor);
     if (clash !== null) return clash;
     const cls = w.ctx.classes ? classOfParagraph(w.d, loc, p) : null;
-    const classed = forParagraph(asked.value.set, cls, loc, p);
+    const classed = forParagraph(own, cls, loc, p);
     const set = op.asSaid ? bodyDrawn(w, classed, loc, p) : classed;
-    if (writeParagraph(w, loc, p, set, id)) wrote = true;
-    const look = setValues(op.asSaid ? set : asked.value.set);
+    if (writeParagraph(w, loc, p, set, id, runs)) wrote = true;
+    const look = setValues(op.asSaid ? set : own);
     if (Object.keys(look).length > 0) w.wants.push({ op: id, anchor: unit.anchor, look });
   }
   const filled =

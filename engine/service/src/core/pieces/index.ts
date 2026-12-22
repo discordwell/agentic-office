@@ -23,6 +23,7 @@ export { pickSlides, slidesText, type DeckReadRefusal } from "./select.ts";
 export { shapeClasses, type ShapeClass } from "./shapes.ts";
 export type { DeckState, DeckViewContext } from "./state.ts";
 export { fieldAtom, plainText } from "./text.ts";
+export { sizedRuns } from "./text-sizes.ts";
 export * from "./thresholds.ts";
 export { footersOn, showsPlace } from "./footers-on.ts";
 export { masterPieces, type MasterPiece } from "./master-pieces.ts";

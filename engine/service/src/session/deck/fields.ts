@@ -128,6 +128,7 @@ export const DECK_FIELDS: FieldTable = {
       "departure",
       "fontAsked",
       "asSaid",
+      "upTo",
       "master",
       "file",
       "footers",

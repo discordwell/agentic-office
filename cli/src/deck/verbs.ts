@@ -55,6 +55,7 @@ import { andCarried, heldBy } from "./waits.ts";
 import { drawSlides, NO_DRAWINGS, READ_ONE } from "./look.ts";
 import { clearDrawings } from "./look-at.ts";
 import { withMadeHeights } from "./made-height.ts";
+import { withMadeSizes } from "./made-size.ts";
 import type { Sent } from "./send.ts";
 import { writes } from "./writes.ts";
 import { askedOf, touchedOf } from "./touched.ts";
@@ -270,7 +271,7 @@ async function saved(
     const { layout, agent, after, wrote, respelled, already } = read;
     const { sent, failed, notSaved, unconfirmed: said } = read.turned;
     const touched = read.putBack ? new Set<string>() : touchedOf(sent, diff.deleted, base, layout);
-    const done = withMadeHeights(read.done, layout);
+    const done = withMadeSizes(withMadeHeights(read.done, layout), base, layout);
     const { files: kept, moved } = keptFiles(
       agent,
       base,

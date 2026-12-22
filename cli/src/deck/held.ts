@@ -16,7 +16,6 @@ import {
   SIZE_KEY,
   sizeOf,
   unnumbered,
-  widthsFact,
   type InchBox,
   type ParaNode,
   type PieceNode,
@@ -27,6 +26,7 @@ import { isMasterOp } from "./diff-master.ts";
 import { themesOf } from "./diff-theme.ts";
 import { knownOf, type DeckBase, type Layout } from "./folder.ts";
 import { cardsOf } from "./group-cards.ts";
+import { factSet, type FactSet } from "./held-fact.ts";
 import { masterUnheld } from "./held-master.ts";
 import { chartLookUnheld, formatUnheld, isChartLook } from "./held-look.ts";
 import { asWritten } from "./placeholders.ts";
@@ -155,23 +155,13 @@ interface Sides {
    */
   readonly place: Readonly<Partial<Record<"x" | "y" | "w" | "h", number>>>;
   /** The fact a change sets on a piece's line (`text 24 pt`, `widths 2.00 in`), which the line then shows. */
-  readonly fact?: string | undefined;
+  readonly fact?: FactSet | undefined;
   /** The unit the change names first: a cell's words are read back from that cell alone. */
   readonly target?: string | undefined;
   /** The anchors the change takes to its line from another (a row moved here, read back as a new row). */
   readonly carried?: readonly string[] | undefined;
   /** The marks a line's words are compared without. */
   readonly unmarked: Unmarked;
-}
-
-/** The fact a deck.style size or a deck.table size or widths op sets, as the piece's line shows it. */
-function factSet(c: Change): string | undefined {
-  const { set, widths, size } = c.op;
-  if (c.tool === "deck.style" && typeof set === "object" && set !== null && "size" in set)
-    return `text ${String(set.size)} pt`;
-  if (c.tool === "deck.table" && typeof size === "number") return `text ${String(size)} pt`;
-  if (c.tool === "deck.table" && Array.isArray(widths)) return widthsFact(widths.map(Number));
-  return undefined;
 }
 
 /** The numbers a deck.place op sets: its move's x and y and its size's w and h, as inches. */
@@ -207,9 +197,11 @@ function pieceHeld(s: Sides, p: PieceNode): Found {
   const box = d.box;
   const off = Object.entries(s.place).some(([k, v]) => box === null || !sameInch(box[k as "x"], v));
   if (off) return not(boxText(box));
-  const key = s.fact?.split(" ")[0];
-  const now = d.facts.find((f) => f.startsWith(`${key ?? ""} `));
-  if (s.fact !== undefined && now !== s.fact) return not(now ?? `no ${key ?? ""} of its own`);
+  if (s.fact !== undefined) {
+    const { key, shows } = s.fact;
+    const now = d.facts.find((f) => f.startsWith(`${key} `));
+    if (now === undefined || !shows(now)) return not(now ?? `no ${key} of its own`);
+  }
   // A place or fact is what its own change sets: words refused beside it are another's. A table's line holds none.
   if (s.fact !== undefined || Object.keys(s.place).length > 0 || d.rows.length > 0) return HELD;
   // A new piece's line that names its form (`content: chart column`) holds none of its words.

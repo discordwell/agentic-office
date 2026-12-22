@@ -3,10 +3,11 @@
 // follow-up op on the cells, which it names by their place until the add has made them (made-names.ts).
 import type { PieceNode } from "@agentic-office/service/ao/deck";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
-import { noSize, TEXT_SIZE, WIDTHS } from "./departs.ts";
+import { WIDTHS } from "./departs.ts";
 import { colourSent, entriesOf, KINDS, wordsOf } from "./diff-cells.ts";
 import { isMeasured, kindOf } from "./facts.ts";
 import { cellToken, type NewPieceAt } from "./new-piece.ts";
+import { noSize, TEXT_SIZE } from "./text-size.ts";
 
 /** The kinds of fact (facts.ts) a new table is given. */
 const TAKEN: ReadonlySet<string> = new Set(["widths", "size", "cell fills", "cell text", "header"]);

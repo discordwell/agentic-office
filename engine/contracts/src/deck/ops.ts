@@ -278,6 +278,7 @@ const LookOpSchemas = [
     departure: z.boolean(),
     fontAsked: z.boolean(),
     asSaid: z.boolean(),
+    upTo: opt(z.union([z.literal("in proportion"), z.number()])),
     targets: z.array(z.union([z.strictObject({ class: ClassIdSchema }), target])).min(1),
   }),
   z.strictObject({

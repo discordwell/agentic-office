@@ -261,6 +261,12 @@ export type StyleOp =
        * as six hex digits, not as the theme colour it equals.
        */
       readonly asSaid: boolean;
+      /**
+       * How the words of a target that has several sizes take `sizePt`; absent, every word takes it. "in proportion":
+       * the size most of them have becomes it and the others keep their proportion to it. A number: the smallest
+       * becomes `sizePt` and the largest that number, the others between; words of one size are refused it.
+       */
+      readonly upTo?: "in proportion" | number;
       readonly targets: readonly (
         | { readonly class: ClassId }
         | { readonly anchor: AnchorId; readonly expect: string }

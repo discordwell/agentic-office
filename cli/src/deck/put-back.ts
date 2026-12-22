@@ -7,8 +7,8 @@
 // as not read.
 import { PUT_BACK, type PieceNode } from "@agentic-office/service/ao/deck";
 import { change, type At, type Change, type Problem } from "./change.ts";
-import { TEXT_SIZE } from "./departs.ts";
 import { FLAG_WHY, flagWords } from "./line-says.ts";
+import { TEXT_SIZE } from "./text-size.ts";
 
 /** A ⚑ line that deleting puts its piece back: a departure a save made (backs.ts), or a shrink. */
 const isUndoable = (flag: string): boolean =>
