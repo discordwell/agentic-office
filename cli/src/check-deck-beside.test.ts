@@ -52,7 +52,7 @@ it("names words that lost their look when they were written anew, and says nothi
   const note = (words: string, look: Omit<GRun, "text"> = {}): GSlide => slide("What we fire", boxOf("Note", 5, words, look), boxOf("Hours", 6, "Open on Fridays", { size: 20 }));
   const own = { size: 28, bold: true };
   expect(await all([note("Forty pots a week")], [note("Thirty pots a week", own)])).toEqual([
-    '- slide 1 "What we fire": "Forty pots a week" shows in Calibri 18 in #1B1F2A, where the words before it showed in Calibri 28 bold in #1B1F2A. Give it that look again: write new words into the run that is there, not over the whole text.',
+    '- slide 1 "What we fire": "Forty pots a week" shows in Calibri 18 in #1B1F2A, where the words before it showed in Calibri 28 bold in #1B1F2A. Give it that look: write new words into the run that is there, not over the whole text.',
   ]);
   expect(await all([note("Forty pots a week", own)], [note("Thirty pots a week", own)])).toEqual([]);
   const restyled = (look: Omit<GRun, "text">): GSlide => slide("What we fire", boxOf("Note", 3, "Open on Mondays", look), boxOf("Hours", 5, "Shut on Fridays", look));

@@ -31,7 +31,6 @@ const slide = (title: string, pieces: readonly GPiece[], notes?: string): GSlide
 });
 const HONEY = boxOf("Honey", 2, "Nine jars a hive, sold at the gate");
 const WAX = boxOf("Wax", 4, "Wax goes to the candle maker in the lane");
-const BACK = "Put it back from the file as it was, or say in your reply that it went.";
 
 describe("ao check on a deck against the deck as it was", () => {
   it("names a box and notes gone from a slide that stands, and not a slide taken out whole", async () => {
@@ -39,7 +38,7 @@ describe("ao check on a deck against the deck as it was", () => {
     const old = smallDeck("Hives", [honey, wax, frames]);
     expect(await findings(smallDeck("Hives", [honey, wax]), old)).toEqual([]);
     expect(await findings(smallDeck("Hives", [honey, slide("Wax", [WAX]), frames]), old)).toEqual([
-      `- slide 2 "Wax": the text box "Weighed on the shop's own scale" and the speaker notes "Say who buys it." are gone. Put them back from the file as it was, or say in your reply that they went.`,
+      `- slide 2 "Wax": the text box "Weighed on the shop's own scale" and the speaker notes "Say who buys it." are gone.`,
     ]);
   });
 
@@ -71,7 +70,7 @@ describe("ao check on a deck against the deck as it was", () => {
     const old = chart(step("Cut", 1, 3), step("Spin", 5, 3), joined("Cut", "Spin", [2.6, 3.4, 2.4, 0]));
     const cut = partsRewritten(old, (d) => d.slides.map((s) => s.part), (xml) => xml.replace(/<p:sp>(?:(?!<\/p:sp>)[\s\S])*name="Spin"[\s\S]*?<\/p:sp>/u, ""));
     expect(await findings(cut, old)).toEqual([
-      '- slide 1 "From comb to jar": the text box "Spin" is gone. ' + BACK,
+      '- slide 1 "From comb to jar": the text box "Spin" is gone.',
       '- slide 1 "From comb to jar": an arrow ends in nothing, as the piece it joined is gone. Lead it to another piece, or delete it.',
     ]);
   });
@@ -108,7 +107,7 @@ describe("ao check on a deck against the deck as it was", () => {
       ),
     );
     expect(await findings(deck, lined)).toEqual([
-      '- the chart: "Pots a kiln" was drawn as a line over the others and is drawn as a column like them now. Draw it as a line again, in a plot of its own on the same axes.',
+      '- the chart: "Pots a kiln" was drawn as a line over the others and is drawn as a column like them now. Draw it as a line, in a plot of its own on the same axes.',
     ]);
     expect(await findings(lined, deck)).toEqual([]);
   });

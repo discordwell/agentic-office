@@ -61,7 +61,7 @@ it("names several cells by their keys, and the key whose row left none of its na
   const file = await opened([1, 3, 1, 4], (r) => `VLOOKUP(B${r},Keepers!$A$2:$B$5,2,FALSE)`);
   await save(file, "Keepers", without("Ada Quill", "Bo Marsh"));
   expect(await handed(file)).toEqual([
-    '- sheet "Hives", C2, C3, C4: show #N/A in place of a value, as a save took the rows they look up out of sheet "Keepers". In sheets/Hives.md write 2 for 1 in B2, B4 ("2 | Ada QUILL" stayed). No row of the name stayed for 3 in B3 ("3 | Bo Marsh"): put the row back, or have the formula show words there, as =IFNA(…, "not on the list").',
+    '- sheet "Hives", C2, C3, C4: show #N/A in place of a value, as a save took the rows they look up out of sheet "Keepers". In sheets/Hives.md write 2 for 1 in B2, B4 ("2 | Ada QUILL" stayed). No row of the name stayed for 3 in B3 ("3 | Bo Marsh"): have the formula show words there, as =IFNA(…, "not on the list").',
   ]);
 });
 

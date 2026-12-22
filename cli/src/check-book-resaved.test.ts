@@ -36,7 +36,7 @@ function punts({ fees = FEES, styled = true, fill = false }: { readonly fees?: r
 
 it("names a table that lost its style, with how to give it again", async () => {
   expect(await findings(punts({ styled: false }), punts())).toEqual([
-    '- table "Fleet" on sheet "Punts": has lost its style, TableStyleMedium2, so Excel shows it without that style\'s colours, stripes and lines. Give it that style again as the file before the change has it (openpyxl: ws.tables["Fleet"].tableStyleInfo); LibreOffice may drop it as it saves, so do this after its last save.',
+    '- table "Fleet" on sheet "Punts": has lost its style, TableStyleMedium2, so Excel shows it without that style\'s colours, stripes and lines. Give it that style (openpyxl: ws.tables["Fleet"].tableStyleInfo); LibreOffice may drop it as it saves, so do this after its last save.',
   ]);
 });
 
@@ -49,7 +49,7 @@ it("says nothing of a table that keeps its style, never had one, or whose rows t
 it("names LibreOffice's words for an error typed where a formula was, and where no old file is known", async () => {
   const now = punts({ fees: ["Err:502", FEES[1] ?? "", "Err:522"] });
   expect(await findings(now, punts())).toEqual([
-    '- sheet "Punts", D2 and D4: show Err:502, Err:522, LibreOffice\'s words for an error, typed as text where a value belongs. Write the formulas again, `=B2/C2` in D2 and `=B4/C4` in D4, mended where they give an error.',
+    '- sheet "Punts", D2 and D4: show Err:502, Err:522, LibreOffice\'s words for an error, typed as text where a value belongs. Write the formulas there, `=B2/C2` in D2 and `=B4/C4` in D4, mended where they give an error.',
   ]);
   expect(await findings(now)).toEqual([expect.stringContaining('sheet "Punts", D2 and D4: show Err:502, Err:522, ')]);
 });

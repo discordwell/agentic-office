@@ -57,8 +57,8 @@ describe("ao check on a workbook against the workbook as it was", () => {
       ((s) => (s.put(1, 1, { v: "Suppliers" }), s))(new XSheet("Suppliers")),
     );
     expect(await findings(book(pots()), old)).toEqual([
-      '- the workbook: the sheet "Suppliers" is gone. Put it back from the file as it was, or say in your reply that it went.',
-      '- sheet "Glazes": the note "Raised in May" at C2, the drop-down list on A2:A4 and the frozen rows and columns are gone. Put them back from the file as it was, or say in your reply that they went.',
+      '- the workbook: the sheet "Suppliers" is gone.',
+      '- sheet "Glazes": the note "Raised in May" at C2, the drop-down list on A2:A4 and the frozen rows and columns are gone.',
     ]);
   });
 
@@ -66,7 +66,7 @@ describe("ao check on a workbook against the workbook as it was", () => {
     const [line, ...rest] = await findings(book(pots({ takings: (_, v) => ({ v }) })), book(pots()));
     expect(rest).toEqual([]);
     expect(line).toBe(
-      '- sheet "Glazes", D2:D4: 3 typed numbers stand where formulas like `=B2*C2` were: they stay as they are when the figures behind them change. Write the formulas again, or say in your reply why they are numbers now.',
+      '- sheet "Glazes", D2:D4: 3 typed numbers stand where formulas like `=B2*C2` were: they stay as they are when the figures behind them change. Have formulas reckon them, or say in your reply why they are numbers now.',
     );
   });
 
@@ -215,7 +215,7 @@ describe("ao check on a workbook against the workbook as it was", () => {
     };
     const said = await findings(book(firing(true), keepers("Bo Marsh", "Cy Hale")), book(firing(false), keepers("Ada Quill", "Bo Marsh", "Cy Hale")));
     expect(said).toEqual([
-      '- sheet "Kiln log 2", B7: shows #N/A in place of a value, as the change took the row it looks up out of sheet "Keepers". No row of that name stayed for 2 in A7 ("2 | Ada Quill"): put the row back, or have the formula show words there, as =IFNA(…, "not on the list").',
+      '- sheet "Kiln log 2", B7: shows #N/A in place of a value, as the change took the row it looks up out of sheet "Keepers". No row of that name stayed for 2 in A7 ("2 | Ada Quill"): have the formula show words there, as =IFNA(…, "not on the list").',
       '- sheet "Kiln log 2", D2: shows #DIV/0! in place of a value. Mend the formula of D2, `=B2/C2`.',
       '- sheet "Kiln log 2", E2: shows ###, not its value. Width 10 shows it (it is 4): set that width on E.',
       '- sheet "Kiln log 2", A3: shows its text cut off by the next cell. Width 27 shows it whole (it is 11): set that width on A, or wrap it.',
