@@ -106,32 +106,28 @@ describe("a card copied, box and all, in the save that deletes another of its ro
 });
 
 describe("a card typed before the first of its row", () => {
-  it("is refused so where others of the row change places too", async () => {
-    const file = await steps();
-    const s = await arranged(file, ([sow = "", weed = "", lift = ""]) => ["  - heading: Sieve\n    text: Mesh\n" + weed, sow, lift]);
-    expect(s.exit, s.text).toBe(1);
-    expect(s.text).toMatch(/no card stands above this one: write it under the lines of \{\w+\}, save/u);
-    expect(cards(file)).toEqual(atPlaces("Weed", "Sow", "Lift"));
-  });
+  const typed = "  - heading: Sieve\n    text: Fine mesh\n";
+  /** The headings of the slide's cards in the order of their lines, each card right of the one before it; and nothing left to save. */
+  async function row(file: string, n: number): Promise<(string | undefined)[]> {
+    const text = readFileSync(slidePath(file, 2), "utf8");
+    const lefts = [...text.matchAll(/^ {2}\{\w+\} rounded rectangle · x (\S+)/gmu)].map((m) => Number(m[1])).slice(0, n);
+    expect(lefts).toEqual([...lefts].sort((a, b) => a - b));
+    expect(new Set(lefts).size).toBe(n);
+    expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
+    return [...text.matchAll(/\*\*(\w+)\*\*/gu)].map((m) => m[1]);
+  }
 
-
-  it("is refused with the two saves that put it there, and they do", async () => {
+  it.each([
+    ["before all", ([sow = "", ...rest]: readonly string[]) => [typed + sow, ...rest], ["Sieve", "Sow", "Weed", "Lift"]],
+    ["two of them", ([sow = "", ...rest]: readonly string[]) => [typed + typed.replace("Sieve", "Store") + sow, ...rest], ["Sieve", "Store", "Sow", "Weed", "Lift"]],
+    ["and one after it", ([sow = "", ...rest]: readonly string[]) => [typed + sow + typed.replace("Sieve", "Store"), ...rest], ["Sieve", "Sow", "Store", "Weed", "Lift"]],
+    ["as a copy of the first's lines", ([sow = "", ...rest]: readonly string[]) => [sow.replace("**Sow**", "**Sieve**") + sow, ...rest], ["Sieve", "Sow", "Weed", "Lift"]],
+    ["where others change places too", ([sow = "", weed = "", lift = ""]: readonly string[]) => [typed + weed, sow, lift], ["Sieve", "Weed", "Sow", "Lift"]],
+  ])("goes in there and the others make room, %s", async (_, change, headings) => {
     const file = await steps();
-    const typed = "  - heading: Sieve\n    text: Fine mesh\n";
-    const s = await arranged(file, ([sow = "", ...rest]) => [typed + sow, ...rest]);
-    expect(s.exit, s.text).toBe(1);
-    expect(s.text).toMatch(/no card stands above this one: write it under the lines of \{\w+\}, save, then move its lines before that card's and save again/u);
-    const path = slidePath(file, 2);
-    expect(readFileSync(path, "utf8")).toMatch(/^\{\w+\} group .*\n(?: {2}alt: .*\n)? {2}- heading: Sieve\n {4}text: Fine mesh\n {2}\{\w+\} rounded rectangle .*\n {4}\{\w+\} \*\*Sow\*\*/mu);
-    const again = await ao("save", file);
-    expect(again.exit, again.text).toBe(1);
-    expect(cards(file)).toEqual(atPlaces("Sow", "Weed", "Lift"));
-    writeFileSync(path, readFileSync(path, "utf8").replace(typed, ""));
-    expect((await arranged(file, ([sow = "", ...rest]) => [sow + typed, ...rest])).exit).toBe(0);
-    const moved = await arranged(file, ([sow = "", sieve = "", ...rest]) => [sieve, sow, ...rest]);
-    expect(moved.exit, moved.text).toBe(0);
-    expect([...readFileSync(path, "utf8").matchAll(/\*\*(\w+)\*\*/gu)].map((m) => m[1])).toEqual(["Sieve", "Sow", "Weed", "Lift"]);
-    expect(cards(file)[0]?.[0]).toBe("Sow");
+    const s = await arranged(file, change);
+    expect(s.exit, s.text).toBe(0);
+    expect(await row(file, headings.length)).toEqual(headings);
   });
 });
 
