@@ -31,10 +31,11 @@ describe("a workbook folder's save", () => {
   it("keeps a new sheet's file as written when the save could not make the sheet", async () => {
     const file = budget();
     await runAo(["open", file], NO_RENDERER);
+    editFile(file, "book.md", (lines) => [...lines.filter((l) => l !== ""), "Notes · frozen at row 1", ""]);
     writeFileSync(folderPath(file, "sheets/Notes.md"), "A1: Assumptions checked\n");
     const saved = await runAo(["save", file], NO_RENDERER);
     expect(saved.exit).toBe(1);
-    expect(saved.text).toContain("add its line `Notes` to book.md");
+    expect(saved.text).toContain("sheets/Notes.md: Notes: waits for book.md line");
     expect(existsSync(folderPath(file, "sheets/Notes.md"))).toBe(true);
     expect(folderFile(file, "sheets/Notes.md")).toBe("A1: Assumptions checked\n");
   });
