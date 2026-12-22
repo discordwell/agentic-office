@@ -5,7 +5,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { docxLike, docxStarter, xlsxStarter } from "@agentic-office/service/core";
-import { keepOwnLists, keepOwnTable, pathsOf } from "@agentic-office/host/state";
+import { keepNewPaper, keepOwnLists, keepOwnTable, pathsOf } from "@agentic-office/host/state";
 import { aoOpen, type Asked, type Said } from "./verbs.ts";
 import { xlsxOpen } from "./xlsx/verbs.ts";
 
@@ -45,12 +45,13 @@ export async function aoNew(file: string, like: string | null, asked: Asked): Pr
   writeFileSync(file, made.bytes, { flag: "wx" });
   const what =
     like === null
-      ? "a new Word file"
+      ? "a new Word file on US Letter, which its first save makes A4 where the text's language is of a country that prints on A4"
       : `a new Word file in the styles, page set-up, header and footer of ${basename(like)}, with none of its text`;
   const opened = await aoOpen(file, asked);
   if (opened.exit === 0) {
     keepOwnLists(pathsOf(file), made.lists);
     keepOwnTable(pathsOf(file), made.table);
+    keepNewPaper(pathsOf(file), like === null ? "new" : null);
   }
   return { exit: opened.exit, text: `Made ${basename(file)}, ${what}.\n${opened.text}` };
 }

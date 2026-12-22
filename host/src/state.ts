@@ -191,6 +191,21 @@ export function keepOwnTable(p: Paths, table: string | null): void {
   if (table !== null) writeAtomic(ownTablePath(p), `${JSON.stringify(table)}\n`);
 }
 
+/**
+ * Kept for a file ao new made while its paper is still ao's choice and not the agent's (ao new's Letter, or what a save
+ * made of it): "new" until a receipt said that nothing tells which paper it needs, "said" from then on.
+ */
+export type NewPaper = "new" | "said";
+const NewPaperSchema: Schema<NewPaper> = z.enum(["new", "said"]);
+const newPaperPath = (p: Paths): string => join(p.state, "new-paper.json");
+
+export const readNewPaper = (p: Paths): NewPaper | null => readJson(newPaperPath(p), NewPaperSchema);
+
+export function keepNewPaper(p: Paths, paper: NewPaper | null): void {
+  if (paper === null) rmSync(newPaperPath(p), { force: true });
+  else writeAtomic(newPaperPath(p), `${JSON.stringify(paper)}\n`);
+}
+
 /** A save ao undo can take back: the version on disk before it, and the one it wrote. */
 export interface Undo {
   readonly before: VersionId;

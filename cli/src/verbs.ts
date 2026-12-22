@@ -39,6 +39,7 @@ import { shortLastPage } from "./last-page.ts";
 import { heldIn } from "./held-files.ts";
 import { laidOutAgain, lostLines, mergeEdits } from "./layout.ts";
 import { limitOf, type Limit } from "./limit.ts";
+import { paperOfSave, paperSaid } from "./new-paper.ts";
 import { pageChangeSplits } from "./page-change.ts";
 import { folderLines } from "./page-lines.ts";
 import { offStopNotes } from "./footer-stops.ts";
@@ -459,13 +460,15 @@ async function saved(
     const not = `Not saved: nothing was written to ${p.name}, and your files are as you left them.`;
     return said(1, not, ...beside.refused.map((r) => `- ${r}`));
   }
+  const paper = paperOfSave(p, t.base, new Map([...now, ...beside.over]));
+  const over = new Map([...beside.over, ...(paper?.over ?? [])]);
   const lines = changedLines(t.base, now);
   if (lines > LONG_SAVE_LINES)
     progress(
       `Saving ${lines} changed lines into ${p.name}: a save this large can take a few minutes; its receipt follows.`,
     );
   const call = `ao-save-${host.turns + 1}` as CallId;
-  const { result, cited, kept } = await folderSaved(t, now, call, beside.over);
+  const { result, cited, kept } = await folderSaved(t, now, call, over);
   const [report] = t.folder.reports();
   // A partial save's file is written as its turn closes, so the version it wrote is known only after.
   const closed = await t.close([before]);
@@ -555,6 +558,7 @@ async function saved(
   return said(
     ok ? 0 : 1,
     withHeld(receipt, turned),
+    ...(after === before ? [] : paperSaid(p, paper)),
     ...(line === null ? [] : [line]),
     ...(counted.line === null ? [] : [counted.line]),
     ...lostLines(lost),
