@@ -39,7 +39,7 @@ import { besideNote } from "./beside-note.ts";
 import { factsOfBatch, type BatchFacts, type LinePhase } from "./batch-facts.ts";
 import { declaredCells, writesOf } from "./batch-cells.ts";
 import { cellPhase, cellsWritten, isCellOp } from "./phase-cells.ts";
-import { formsPhase } from "./phase-forms.ts";
+import { formedIn, formsPhase } from "./phase-forms.ts";
 import { headingPhase, type HeadingPhase } from "./phase-headings.ts";
 import { joinPhase, withPrintAreas, type JoinPhase } from "./phase-join.ts";
 import { layoutPhase, tablesFirst, type FormatAt } from "./phase-layout.ts";
@@ -287,7 +287,7 @@ async function settled(
     takes: takesDefaultOf(ctx.printDefault, tabs),
   });
   if ("reason" in laid) return refused(laid.reason, laid.index);
-  const cached = refreshCaches(laid.book, [...shown, ...changedCells(tabs)], new Set(formed?.xfs.keys()));
+  const cached = refreshCaches(laid.book, [...shown, ...changedCells(tabs)], formedIn(draft, laid.book, changes, formed));
   if (typeof cached === "string")
     return refused({ code: "core_fault", guard: "post_write_check", id: cached }, null);
   const next: SheetDraft = { ...cached.book, model: numberedAs(cached.book.model, ph.classes) };

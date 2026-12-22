@@ -1,8 +1,8 @@
 // After a batch's recalculation: each chart that reads a cell the batch wrote or recalculated has its caches brought
 // back to its cells (core/charts/caches.ts), so a viewer that draws a chart from its cache shows the values the cells
-// hold now. A chart that reads no such cell is not touched, whatever its caches hold.
+// hold now, in the number format they have now. A chart that reads no such cell is not touched, whatever its caches hold.
 import type { CellAt, PartName } from "@agentic-office/types";
-import { cacheSplices } from "../charts/caches.ts";
+import { cacheSplices, type Formed } from "../charts/caches.ts";
 import { refCells } from "../charts/data.ts";
 import { readChart } from "../charts/read.ts";
 import { partXml, replaceParts, type PartEdit } from "../opc/index.ts";
@@ -17,35 +17,33 @@ export interface CachesDone {
 
 const keyOf = (at: CellAt): string => `${String(at.sheet)}!${at.row},${at.col}`;
 
-/** The chart reads one of `changed`: a cell of its series' names, categories or values. */
-function reads(model: WorkbookModel, chart: ChartModel, changed: ReadonlySet<string>): boolean {
+/** The chart reads a cell `changed` says of: one of its series' names, categories or values. */
+function reads(model: WorkbookModel, chart: ChartModel, changed: Formed): boolean {
   const refs = chart.series.flatMap((s) => [s.name, s.categories, s.values]);
   return refs.some((ref) => {
     const r = ref === null ? null : refCells(model, ref);
-    return r !== null && r.cells.some((c) => changed.has(keyOf({ sheet: r.sheet.key, ...c })));
+    return r !== null && r.cells.some((c) => changed(r.sheet.key, c.row, c.col));
   });
 }
 
 /**
  * The draft with those charts' caches written again; the draft itself when none differs. A string says why not.
- * `formed`: the cells that took a number format in the batch, by keyOf.
+ * `formed`: whether a cell took a number format in the batch.
  */
 export function refreshCaches(
   draft: SheetDraft,
   changed: readonly CellAt[],
-  formed: ReadonlySet<string> = new Set(),
+  formed: Formed = () => false,
 ): CachesDone | string {
-  if (changed.length === 0) return { book: draft, parts: [] };
   const keys = new Set(changed.map(keyOf));
+  const other: Formed = (sheet, row, col) => keys.has(keyOf({ sheet, row, col })) || formed(sheet, row, col);
   const edits: PartEdit[] = [];
   for (const sheet of draft.model.sheets)
     for (const chart of sheet.charts) {
-      if (!reads(draft.model, chart, keys)) continue;
+      if (!reads(draft.model, chart, other)) continue;
       const x = partXml(draft.doc, chart.part);
       if (x === undefined || !x.ok) continue;
-      const splices = cacheSplices(x.xml.tokens, readChart(x.xml.tokens), draft.model, (sheet, row, col) =>
-        formed.has(keyOf({ sheet, row, col })),
-      );
+      const splices = cacheSplices(x.xml.tokens, readChart(x.xml.tokens), draft.model, formed);
       if (splices.length > 0)
         edits.push({ part: chart.part, text: spliceXml(x.xml.text, splices) });
     }

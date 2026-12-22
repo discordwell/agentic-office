@@ -3,22 +3,23 @@
 // calculate, shows what the cells hold. A formula cell with no value here keeps its old point: Excel computes it
 // when the file opens. Typed points and multi-level categories are left as they are. Excel draws the categories
 // from the cells and prints them in the axis's format, General when the axis states none, so a date would print as
-// its serial number: such an axis is linked to its cells' format. A cache or a linked axis that says General of
-// formulas that took a format in this batch, once the chart was made, is given that format.
+// its serial number: such an axis is linked to its cells' format. A cache, a linked axis and linked labels follow the
+// number format their cells took in this batch, whatever they said before: a viewer that reads the cache alone would
+// draw 0.5 over cells that show 50%.
 import type { SheetKey } from "@agentic-office/types";
 import { generalText, renderNumber, type CellModel, type WorkbookModel } from "../sml/index.ts";
 import { CHART } from "../sml/strict.ts";
-import { attr, kid, kids } from "../sml/xml.ts";
+import { attr, bool, kid, kids } from "../sml/xml.ts";
 import { childElements, elementRange, localName, tagName, textContent } from "../xml/access.ts";
 import { escapeText } from "../xml/escape.ts";
 import type { XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { cellPoint, refCells } from "./data.ts";
-import { axisFormatSplice } from "./format.ts";
+import { axisFormatSplice, labelFormatSplice, valueLabels } from "./format.ts";
 import type { ChartPoints, ChartRead } from "./model.ts";
 
 type Point = string | number | null;
-/** Whether a cell, by its sheet, row and column, took its number format in this batch. */
+/** Whether a cell, by its sheet, row and column, took a number format in this batch it had not before. */
 export type Formed = (sheet: SheetKey, row: number, col: number) => boolean;
 
 /**
@@ -94,8 +95,8 @@ function cacheSplice(
   return { from: at, to: at, text };
 }
 
-/** The number format of the first number among the cells `ref` names, when it is not General; else null. `formed`: only
- * where that cell took it in this batch. */
+/** The number format of the first number among the cells `ref` names, null for General; with `formed`, only where that
+ * cell took its format in this batch, General too. */
 function numberCode(book: WorkbookModel, ref: string | null, formed: Formed | null): string | null {
   const r = ref === null ? null : refCells(book, ref);
   for (const c of r?.cells ?? []) {
@@ -103,14 +104,26 @@ function numberCode(book: WorkbookModel, ref: string | null, formed: Formed | nu
     if (typeof cellPoint(cell) !== "number" || cell === undefined) continue;
     const code = book.styles.xf(cell.xf)?.code ?? "General";
     const took = formed === null || (r !== null && formed(r.sheet.key, c.row, c.col));
-    return code === "General" || !took ? null : code;
+    return !took || (formed === null && code === "General") ? null : code;
   }
   return null;
 }
 
-/** The code `d`'s cells took, where its cache says General or nothing of them; null where it holds a code of its own. */
-const staleCode = (book: WorkbookModel, d: ChartPoints, formed: Formed): string | null =>
-  d.kind !== "number" || (d.formatCode ?? "General") !== "General" ? null : numberCode(book, d.ref, formed);
+/** The code `d`'s cells took in this batch, where its cache says another; null where they took none. */
+function staleCode(book: WorkbookModel, d: ChartPoints, formed: Formed): string | null {
+  const code = d.kind === "number" ? numberCode(book, d.ref, formed) : null;
+  return code === (d.formatCode ?? "General") ? null : code;
+}
+
+/** Labels linked to their cells that state another code than the one the cells of the series `s` took in this batch. */
+function labelSplices(t: XmlTokens, book: WorkbookModel, s: ChartRead["series"][number], formed: Formed): XmlSplice[] {
+  const code = staleCode(book, s.values, formed);
+  if (code === null) return [];
+  return valueLabels(t, [s.el]).flatMap((l) => {
+    const f = kid(t, l, "numFmt", CHART);
+    return f !== undefined && bool(attr(t, f, "sourceLinked"), false) ? [labelFormatSplice(t, l, null, code)] : [];
+  });
+}
 
 function pointsSplice(t: XmlTokens, book: WorkbookModel, d: ChartPoints, formed: Formed): XmlSplice | null {
   if (d.el === null || d.literal || (d.kind !== "text" && d.kind !== "number")) return null;
@@ -124,15 +137,14 @@ function pointsSplice(t: XmlTokens, book: WorkbookModel, d: ChartPoints, formed:
 
 /**
  * Each category axis that states no number format, linked to the format of the cells its series' categories read; and
- * each axis linked to its cells that states General, with the code they took in this batch for a reader that does not
- * follow the link.
+ * each axis linked to its cells, with the code they took in this batch for a reader that does not follow the link.
  */
 function axisSplices(t: XmlTokens, read: ChartRead, book: WorkbookModel, formed: Formed): XmlSplice[] {
   const idOf = (el: number | undefined): string | undefined =>
     el === undefined ? undefined : attr(t, el, "val");
   return read.axes.flatMap((axis) => {
     const across = axis.kind === "category" || axis.kind === "date";
-    const linked = axis.format?.linked === true && axis.format.code === "General";
+    const linked = axis.format?.linked === true;
     if (!linked && (axis.format !== null || !across)) return [];
     const id = idOf(kid(t, axis.el, "axId", CHART));
     const on = read.series.filter((s) => {
@@ -143,7 +155,7 @@ function axisSplices(t: XmlTokens, read: ChartRead, book: WorkbookModel, formed:
     const code = on
       .map((s) => numberCode(book, across ? s.categories.ref : s.values.ref, linked ? formed : null))
       .find((c) => c !== null);
-    return code === undefined ? [] : [axisFormatSplice(t, axis.el, null, code)];
+    return code === undefined || code === axis.format?.code ? [] : [axisFormatSplice(t, axis.el, null, code)];
   });
 }
 
@@ -165,6 +177,7 @@ export function cacheSplices(t: XmlTokens, read: ChartRead, book: WorkbookModel,
           : cacheSplice(t, holder, "text", fresh.slice(0, 1));
       if (splice !== null) out.push(splice);
     }
+    out.push(...labelSplices(t, book, s, formed));
     for (const d of [s.categories, s.values]) {
       const splice = pointsSplice(t, book, d, formed);
       if (splice !== null) out.push(splice);

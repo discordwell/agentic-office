@@ -3,6 +3,7 @@
 // cell had, and a cell whose format the batch names keeps the one named.
 import type { RefusalReason, SheetReceiptNote } from "@agentic-office/contracts";
 import type { CellAt, FormatTarget, PartName, XfIndex } from "@agentic-office/types";
+import type { Formed } from "../../core/charts/caches.ts";
 import { replaceParts } from "../../core/opc/index.ts";
 import { cellBefore } from "../../core/refs/plan.ts";
 import type { HolderChange } from "../../core/refs/types.ts";
@@ -42,6 +43,23 @@ const covers = (t: FormatTarget, at: CellAt): boolean =>
   at.row <= t.range.bottom &&
   at.col >= t.range.left &&
   at.col <= t.range.right;
+
+/**
+ * Whether a cell of `after` took a number format in the batch: one `forms` gave it, or another than it had in `before`.
+ * A cell of a sheet the batch added took none: it is as the sheet it was copied from, or its chart was made over it.
+ */
+export function formedIn(before: SheetDraft, after: SheetDraft, changes: readonly HolderChange[], forms: FormsOut | null): Formed {
+  const codeOf = (book: SheetDraft, at: CellAt): string => {
+    const cell = sheetOf(book.model, at.sheet)?.cells.get(at.row, at.col);
+    return (cell === undefined ? undefined : book.model.styles.xf(cell.xf)?.code) ?? "General";
+  };
+  return (sheet, row, col) => {
+    const at = { sheet, row, col };
+    if (forms?.xfs.has(cellKey(at)) === true) return true;
+    const was = cellBefore(at, changes);
+    return was !== null && sheetOf(before.model, was.sheet) !== undefined && codeOf(before, was) !== codeOf(after, at);
+  };
+}
 
 /** `formulas`: the cells the batch wrote a formula to, where it leaves them in `book`. */
 export function formsPhase(
