@@ -15,6 +15,8 @@ export const PADDING: number = 5 / 7;
 /** The widest column a write makes, and the one margin it leaves past the widest value. */
 export const MAX_WIDTH = 60;
 const MARGIN = 1;
+/** A step of indent, in digits of the default font: three spaces (ECMA-376 Part 1, 18.8.1), 9 pixels at Calibri 11. */
+export const INDENT_STEP: number = 9 / 7;
 const NARROW = new Set(" .,:;'!|()[]{}/-ilIjft");
 const WIDE = new Set("MWmw@%");
 
@@ -44,7 +46,7 @@ const inMerge = (sheet: SheetModel, c: CellModel): boolean =>
   );
 
 export interface CellNeed {
-  /** The column width the shown value needs, padding included. */
+  /** The column width the shown value needs, padding and indent included. */
   readonly need: number;
   /** Too narrow a column shows "###" for it. */
   readonly hashes: boolean;
@@ -63,7 +65,10 @@ export function cellNeed(model: WorkbookModel, sheet: SheetModel, c: CellModel):
   if (text.trim() === "") return null;
   const kind = cls?.numberFormat.kind ?? "general";
   return {
-    need: (drawnWidth(model, c.xf, text) ?? textWidth(text) * fontScale(model, c.xf)) + PADDING,
+    need:
+      (drawnWidth(model, c.xf, text) ?? textWidth(text) * fontScale(model, c.xf)) +
+      PADDING +
+      (cls?.align.indent ?? 0) * INDENT_STEP,
     hashes: v.kind === "number" && kind !== "general" && kind !== "text",
   };
 }
@@ -117,10 +122,12 @@ function room(
 
 /**
  * Text wider than its column that runs over the empty cells beside it into one holding something: right of it, left
- * when it is right aligned, either side when centred. Print cuts it off there. Null for text that shows whole.
+ * when it is right aligned, either side when centred. Print cuts it off there. Null for text that shows whole. `more`:
+ * digits it needs besides, as an indent to come does.
  */
-export function cutOf(model: WorkbookModel, sheet: SheetModel, c: CellModel): Cut | null {
-  const n = cellNeed(model, sheet, c);
+export function cutOf(model: WorkbookModel, sheet: SheetModel, c: CellModel, more = 0): Cut | null {
+  const now = cellNeed(model, sheet, c);
+  const n = now === null ? null : { ...now, need: now.need + more };
   const own = columnWidth(sheet, c.at.col);
   if (n === null || valueOf(c)?.kind !== "text" || n.need <= own) return null;
   const h = model.styles.classOf(c.xf)?.align.horizontal ?? null;

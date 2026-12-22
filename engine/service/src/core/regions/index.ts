@@ -10,6 +10,7 @@ export { projectWorkbook, type ReadContext, type ReadRefusal, type ReadResult } 
 export { regionsOf } from "./regions.ts";
 export { TOTAL_LABEL } from "./scan.ts";
 export { shownText } from "./shown.ts";
+export { edgeOf, touchingColumns } from "./touching.ts";
 export { takes, validationAt } from "./validations.ts";
 export { WINDOW_ROWS } from "./views.ts";
 export { CELL_CAP } from "./window.ts";
@@ -17,6 +18,7 @@ export {
   cellNeed,
   cutOf,
   cutOff,
+  INDENT_STEP,
   narrowColumns,
   showsHashes,
   widthFor,

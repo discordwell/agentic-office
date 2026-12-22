@@ -14,7 +14,7 @@ export interface Touching {
 }
 
 /** The edge a cell's text is drawn against, or null for centred, indented or other text. */
-function edgeOf(c: CellModel, model: WorkbookModel): "left" | "right" | null {
+export function edgeOf(c: CellModel, model: WorkbookModel): "left" | "right" | null {
   const a = model.styles.classOf(c.xf)?.align;
   if ((a?.indent ?? 0) > 0) return null;
   const h = a?.horizontal ?? "general";

@@ -52,6 +52,7 @@ import { xlsxReceipt } from "./receipt.ts";
 import { filesKept, renamesFirst } from "./renames-first.ts";
 import { callsOf, type Sent } from "./send.ts";
 import { workedOutAgain } from "./stale.ts";
+import { sendSetIn } from "./set-in.ts";
 import { sendWithin } from "./within.ts";
 import { wentInto } from "./went.ts";
 
@@ -225,7 +226,8 @@ async function turned(
     const calls = callsOf(now.model, edits);
     const draft = read.projection.header.draft;
     const within = await sendWithin(t, h.file, draft, calls, limit, layoutMs);
-    const sent = await sendAgain(t, h.file, now.model, edits, within.sent);
+    const again = await sendAgain(t, h.file, now.model, edits, within.sent);
+    const sent = await sendSetIn(t, h.file, now.model, again, limit);
     // The close keeps the version the folder was laid out from, which ao undo puts back.
     await t.close([base.version]);
     // The undo record goes with the write, before the read back.

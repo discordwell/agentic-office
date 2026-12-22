@@ -21,6 +21,7 @@ import {
   MAX_WIDTH,
   cutOf,
   fontScale,
+  INDENT_STEP,
   lineHeight,
   showsHashes,
   widthFor,
@@ -219,11 +220,12 @@ function widened(
 /** Excel's tallest row, in points. */
 const MAX_HEIGHT = 409;
 
-/** The width a cell's text wraps in: its merge's columns when it anchors a merge across columns, else its own, each
- * at the width the batch gives it. Null for a merge over several rows, whose height Excel shares out (inferred). */
+/** The width a cell's text wraps in, less its indent: its merge's columns when it anchors a merge across columns, else
+ * its own, each at the width the batch gives it. Null for a merge over several rows, whose height Excel shares out (inferred). */
 function wrapWidth(
   sheet: SheetModel,
   c: CellModel,
+  indent: number,
   widths: ReadonlyMap<number, ColumnChange> | undefined,
 ): number | null {
   const m = sheet.merges.find((x) => x.top === c.at.row && x.left === c.at.col);
@@ -231,7 +233,7 @@ function wrapWidth(
   let w = 0;
   for (let col = c.at.col; col <= (m?.right ?? c.at.col); col++)
     w += widths?.get(col)?.to ?? columnWidth(sheet, col);
-  return w;
+  return w - indent * INDENT_STEP;
 }
 
 /** The text of a formula Excel computes when it opens the file, as far as its own pieces tell: the strings of a &
@@ -265,7 +267,7 @@ function heightNeed(
   const cls = model.styles.classOf(c.xf);
   if (cls?.align.wrap !== true || sheet.rows.get(c.at.row)?.hidden === true) return null;
   const text = pendingText(c) ?? shownText(c, model).shown;
-  const width = text.trim() === "" ? null : wrapWidth(sheet, c, widths.get(sheet.key));
+  const width = text.trim() === "" ? null : wrapWidth(sheet, c, cls.align.indent, widths.get(sheet.key));
   if (width === null) return null;
   const lines = wrappedLines(text, width, fontScale(model, c.xf));
   return Math.min(MAX_HEIGHT, lines * lineHeight(cls.font.size));

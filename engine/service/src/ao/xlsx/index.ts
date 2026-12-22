@@ -42,6 +42,13 @@ export { linesMoved } from "./lines-moved.ts";
 export { looksLayout, wordsOfClass, type LooksLayout } from "./looks.ts";
 export { looksKept } from "./looks-kept.ts";
 export { looksNotHeld } from "./looks-held.ts";
+export {
+  setInColumns,
+  setInEdits,
+  setInRanges,
+  setInSaid,
+  touchingSaid,
+} from "./set-in.ts";
 export { printsSmall, smallPrint, withoutCause } from "./small-print.ts";
 export { parseSheet, type Parsed } from "./parse.ts";
 export { whyNot } from "./refusals.ts";
