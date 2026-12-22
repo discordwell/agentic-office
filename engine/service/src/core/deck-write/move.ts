@@ -1,5 +1,5 @@
 // move_bullets: bullets moved before or after a bullet, or to the end of another box, on this slide or another. They
-// keep their words, order, levels and anchors and take their sub-bullets; moved to another box they drop the explicit
+// keep their words, order, levels and anchors and take their sub-bullets unless they go alone; moved to another box they drop the explicit
 // look their old class gave them and take the habits of the class they join; moved to another slide, each relationship
 // they name is re-created there. A box anchor means all its bullets. A move lands where its target stood in the draft
 // before the batch, and an empty placeholder it fills gives up its empty line.
@@ -110,7 +110,7 @@ function destOf(w: DeckWork, op: Move, index: number): Resolved<Dest> {
   return ok({ loc, where: "end", unit: u });
 }
 
-function sourceOf(w: DeckWork, item: Move["items"][number]): Resolved<Source> {
+function sourceOf(w: DeckWork, item: Move["items"][number], alone: boolean): Resolved<Source> {
   const r = unitAt(w.bound, item.anchor);
   if (!r.ok) return r;
   const u = r.value;
@@ -123,7 +123,9 @@ function sourceOf(w: DeckWork, item: Move["items"][number]): Resolved<Source> {
       return no(mismatch(w.bound, u.anchor, item.expect, textOf(u.body, first)));
     const ps =
       u.kind === "paragraph"
-        ? withSubpoints(w, u.body, u.paragraph)
+        ? alone
+          ? [u.paragraph]
+          : withSubpoints(w, u.body, u.paragraph)
         : Array.from({ length: u.last - u.first + 1 }, (_, k) => u.first + k);
     return ok({ loc: u.body, ps, unit: u, group: u.kind === "bullet_group" ? u.anchor : null });
   }
@@ -271,7 +273,7 @@ export function planMove(w: DeckWork, op: Move, index: number, id: OpId): Refusa
   const sources: Source[] = [];
   let refused: RefusalReason | null = null;
   for (const item of op.items) {
-    const s = sourceOf(w, item);
+    const s = sourceOf(w, item, op.alone === true);
     refused = joined(refused, s.ok ? null : s.reason);
     if (stops(refused)) return refused;
     if (s.ok) sources.push(s.value);

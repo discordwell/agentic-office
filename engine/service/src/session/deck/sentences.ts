@@ -27,7 +27,7 @@ const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n =
 const and = (xs: readonly string[]): string =>
   xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;
 
-/** The paragraphs a move takes: a box's every one, or a bullet with its sub-points. */
+/** The paragraphs a move takes: a box's every one, or a bullet with its sub-points unless it goes alone. */
 export function movedOf(op: Move, before: Shown): AnchorId[] {
   const out: AnchorId[] = [];
   for (const item of op.items) {
@@ -41,6 +41,7 @@ export function movedOf(op: Move, before: Shown): AnchorId[] {
     const lead = paras[at];
     if (lead === undefined) continue;
     out.push(item.anchor);
+    if (op.alone === true) continue;
     for (const p of paras.slice(at + 1)) {
       if (p.level <= lead.level) break;
       if (p.anchor !== null) out.push(p.anchor);

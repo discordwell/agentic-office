@@ -5,7 +5,7 @@ import type {
   DeckEditInput,
   DeckFormatInput,
   DeckInsertInput,
-  DeleteInput,
+  DeckDeleteInput,
 } from "@agentic-office/contracts";
 import type { DeckOp, NewParagraph } from "@agentic-office/types";
 import { anchorOf, issue, lengthAt, type ParseKit } from "./parse-kit.ts";
@@ -61,11 +61,15 @@ export function insertOps(k: ParseKit, input: DeckInsertInput): DeckOp[] {
   ];
 }
 
-export function deleteOps(k: ParseKit, input: DeleteInput): DeckOp[] {
+export function deleteOps(k: ParseKit, input: DeckDeleteInput): DeckOp[] {
   return [
     {
       op: "delete_units",
-      targets: input.targets.map((t) => ({ anchor: anchorOf(k, t.anchor), expect: t.expect })),
+      targets: input.targets.map((t) => ({
+        anchor: anchorOf(k, t.anchor),
+        expect: t.expect,
+        ...(t.alone === true ? { alone: true } : {}),
+      })),
     },
   ];
 }

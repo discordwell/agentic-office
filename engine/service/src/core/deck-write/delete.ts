@@ -1,4 +1,4 @@
-// delete_units: paragraphs with their sub-bullets, bullet groups, or whole pieces. A piece goes with its members, its
+// delete_units: paragraphs with their sub-bullets or alone, bullet groups, or whole pieces. A piece goes with its members, its
 // effects and builds, and the relationships nothing else names; the holders refuse it when an animation, a connector,
 // a comment or an unknown extension still names it. A cell is table structure, a slide is deck.slides', and the notes
 // unit empties the slide's notes.
@@ -108,7 +108,7 @@ function planOne(
       return deleteParagraphs(
         w,
         u.body,
-        withSubpoints(w, u.body, u.paragraph),
+        t.alone === true ? [u.paragraph] : withSubpoints(w, u.body, u.paragraph),
         index,
         id,
         u.anchor,

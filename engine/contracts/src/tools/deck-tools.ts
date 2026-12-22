@@ -32,6 +32,7 @@ import { DeckPictureInputSchema } from "./deck-picture-inputs.ts";
 import { DeckShapesInputSchema } from "./deck-shape-inputs.ts";
 import { DeckTableInputSchema } from "./deck-table-inputs.ts";
 import {
+  DeckDeleteInputSchema,
   DeckEditInputSchema,
   DeckFormatInputSchema,
   DeckInsertInputSchema,
@@ -148,7 +149,7 @@ export const DECK_SHARED: readonly ToolManifest[] = [
   },
   { ...docEdit, input: DeckEditInputSchema, output: write },
   { ...docInsert, input: DeckInsertInputSchema, output: write },
-  { ...docDelete, output: write },
+  { ...docDelete, input: DeckDeleteInputSchema, output: write },
   { ...docFormat, input: DeckFormatInputSchema, output: write },
 ];
 const either = z.union([WriteResultSchema, write]);
@@ -157,7 +158,7 @@ export const MIXED_SHARED: readonly ToolManifest[] = [
   { ...docSearch, output: z.union([docSearch.output, DeckSearchOutputSchema]) },
   { ...docEdit, input: DeckEditInputSchema, output: either },
   { ...docInsert, input: MixedInsertInputSchema, output: either },
-  { ...docDelete, output: either },
+  { ...docDelete, input: DeckDeleteInputSchema, output: either },
   { ...docFormat, input: MixedFormatInputSchema, output: either },
 ];
 /** doc.revert and doc.check in a session that holds a deck and no Word file, with the outputs a deck returns. */

@@ -1,6 +1,6 @@
-// The deck forms of the shared text tools' wire schemas: doc.edit, doc.insert, doc.format and doc.search in a
-// deck-only session, and with the Word form's fields in a session that also holds a Word file. doc.delete's is the
-// Word form. Each stays one flat object at the root.
+// The deck forms of the shared text tools' wire schemas: doc.edit, doc.insert, doc.delete, doc.format and doc.search in
+// a deck-only session, and with the Word form's fields in a session that also holds a Word file. Each stays one flat
+// object at the root.
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
 import { HexColorSchema, ParagraphBorderSchema, ScriptSchema, ShadeSchema } from "../ops.ts";
@@ -45,6 +45,13 @@ export interface DeckInsertInput {
   };
   readonly note?: string;
 }
+export interface DeckDeleteInput {
+  readonly doc?: string;
+  readonly base: number;
+  /** `alone`: a bullet without its sub-bullets, which stay where they are. */
+  readonly targets: readonly { readonly anchor: string; readonly expect: string; readonly alone?: boolean }[];
+  readonly note?: string;
+}
 export interface DeckFormatItem extends FormatItem {
   readonly color?: string;
   readonly departure?: boolean;
@@ -79,6 +86,12 @@ export const DeckEditInputSchema: Schema<DeckEditInput> = z.strictObject({
   doc,
   base,
   edits: z.array(z.strictObject({ anchor: z.string(), ...deckEditFields })),
+  note,
+});
+export const DeckDeleteInputSchema: Schema<DeckDeleteInput> = z.strictObject({
+  doc,
+  base,
+  targets: z.array(z.strictObject({ anchor: z.string(), expect: z.string(), alone: opt(z.boolean()) })),
   note,
 });
 /** pa-text (T1): `anchor` optional. */

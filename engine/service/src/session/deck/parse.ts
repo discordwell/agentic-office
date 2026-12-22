@@ -2,6 +2,7 @@
 // their grammar, lengths in EMU. doc.revert is a call with its ops and no batch ops.
 import type {
   DeckBulletsInput,
+  DeckDeleteInput,
   DeckChartInput,
   DeckEditInput,
   DeckFormatInput,
@@ -13,7 +14,6 @@ import type {
   DeckStyleInput,
   DeckShapesInput,
   DeckTableInput,
-  DeleteInput,
   Parsed,
   RevertInput,
   SessionAttachments,
@@ -35,7 +35,7 @@ const PARSERS: Readonly<
 > = {
   "doc.edit": (k, i) => editOps(k, i as unknown as DeckEditInput),
   "doc.insert": (k, i) => insertOps(k, i as unknown as DeckInsertInput),
-  "doc.delete": (k, i) => deleteOps(k, i as unknown as DeleteInput),
+  "doc.delete": (k, i) => deleteOps(k, i as unknown as DeckDeleteInput),
   "doc.format": (k, i) => formatOps(k, i as unknown as DeckFormatInput),
   "deck.bullets": (k, i) => bulletsOps(k, i as unknown as DeckBulletsInput),
   "deck.place": (k, i) => placeOps(k, i as unknown as DeckPlaceInput),

@@ -156,7 +156,8 @@ export interface InsertParagraphs {
 /** Paragraphs, bullet groups or pieces. */
 export interface DeleteUnits {
   readonly op: "delete_units";
-  readonly targets: readonly { readonly anchor: AnchorId; readonly expect: string }[];
+  /** `alone`: a bullet without its sub-bullets, which stay where they are. */
+  readonly targets: readonly { readonly anchor: AnchorId; readonly expect: string; readonly alone?: boolean }[];
 }
 /** doc.format's action "run" on a deck paragraph, cell or one-paragraph piece. expect absent: the whole paragraph. */
 export interface DeckFormatRuns extends Omit<FormatRuns, "op" | "characterStyle" | "clear"> {
@@ -179,6 +180,8 @@ export type BulletsOp =
       readonly op: "move_bullets";
       /** A box or group anchor means all its bullets. */
       readonly items: readonly { readonly anchor: AnchorId; readonly expect: string }[];
+      /** Each bullet without its sub-bullets, which stay where they are. */
+      readonly alone?: boolean;
       readonly where: "before" | "after" | "into";
       readonly to: AnchorId;
     };

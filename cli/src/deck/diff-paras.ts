@@ -216,7 +216,8 @@ function moves(c: BoxCtx, now: readonly ParaNode[], out: Change[]): void {
     if (b === undefined || (b.box === c.box && !ownMoved.has(k))) return;
     const a = x.anchor ?? "";
     const p = placeOf(now, k, c.box, settled);
-    const op = { move: [a], expect: [first(x.text)], [p.where]: p.to };
+    // A line is its paragraph alone: the deeper lines under it have their own places in the file.
+    const op = { move: [a], expect: [first(x.text)], [p.where]: p.to, alone: true };
     const where = p.where === "into" ? "into its box" : `${p.where} {${p.to}}`;
     out.push({
       ...change({ file: c.file, line: x.line }, `{${a}} moved ${where}`, "deck.bullets", op, [a, p.to], c.slide),
@@ -304,7 +305,7 @@ export function boxChanges(
           { file: c.file, line: x.line },
           `{${x.anchor}} deleted: ${q(x.text)}`,
           "doc.delete",
-          { anchor: x.anchor, expect: x.text },
+          { anchor: x.anchor, expect: x.text, alone: true },
           [x.anchor],
           c.slide,
         ),

@@ -37,6 +37,7 @@ function moveOp(k: ParseKit, o: BulletsItem, i: number, moved: readonly string[]
   return {
     op: "move_bullets",
     items: moved.map((a, n) => ({ anchor: anchorOf(k, a), expect: expects[n] ?? "" })),
+    ...(o.alone === true ? { alone: true } : {}),
     where,
     to: anchorOf(k, o[where] ?? ""),
   };

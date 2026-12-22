@@ -126,7 +126,12 @@ const TextOpSchemas = [
       }),
     ),
   }),
-  z.strictObject({ op: z.literal("delete_units"), targets }),
+  z.strictObject({
+    op: z.literal("delete_units"),
+    targets: z
+      .array(z.strictObject({ anchor: AnchorIdSchema, expect: z.string(), alone: opt(z.boolean()) }))
+      .min(1),
+  }),
   z.strictObject({
     op: z.literal("deck_format_runs"),
     anchor: AnchorIdSchema,
@@ -157,6 +162,7 @@ const TextOpSchemas = [
   z.strictObject({
     op: z.literal("move_bullets"),
     items: targets,
+    alone: opt(z.boolean()),
     where: z.enum(["before", "after", "into"]),
     to: AnchorIdSchema,
   }),

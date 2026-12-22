@@ -4,6 +4,7 @@
 import {
   DeckBulletsInputSchema,
   DeckChartInputSchema,
+  DeckDeleteInputSchema,
   DeckEditInputByTextSchema,
   DeckEditInputSchema,
   DeckFormatInputSchema,
@@ -17,7 +18,6 @@ import {
   DeckStyleInputSchema,
   DeckShapesInputSchema,
   DeckTableInputSchema,
-  DeleteInputSchema,
   RevertInputSchema,
   type DeckArmSwitches,
   type DeckViewSwitches,
@@ -39,7 +39,7 @@ function schemaOf(tool: string, s: DeckSwitches): WireSchema<unknown> {
     case "doc.insert":
       return DeckInsertInputSchema;
     case "doc.delete":
-      return DeleteInputSchema;
+      return DeckDeleteInputSchema;
     case "doc.format":
       return DeckFormatInputSchema;
     case "doc.revert":
