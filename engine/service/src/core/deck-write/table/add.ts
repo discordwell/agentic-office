@@ -29,6 +29,7 @@ import { inRoom } from "./room.ts";
 import { footerTop, sharedRows } from "./rows.ts";
 import { cellsMade, tableTold } from "./said.ts";
 import { writeThemeStyle } from "./style.ts";
+import { withTotal } from "./total.ts";
 
 type Add = Extract<TableOp, { op: "add_table" }>;
 
@@ -234,7 +235,7 @@ export function measureTable(
   const p = prefixFor(t, P);
   const a = prefixFor(t, A);
   if (p === null || a === null) return fault(`prefixes of ${part}`);
-  const look = tableLook(w, target.slide.slide, op.header);
+  const look = withTotal(tableLook(w, target.slide.slide, op.header), op);
   const cells = cellsOf(w, target, `${a}:`, op, look, marks, index);
   if ("code" in cells) return cells;
   const prefixes = { p: `${p}:`, a: `${a}:` };
