@@ -56,6 +56,8 @@ export interface EffectivePara {
   readonly before: Spacing;
   readonly after: Spacing;
   readonly bullet: NonNullable<ParaProps["bullet"]>;
+  /** The colour its bullet or number has of its own; absent where it is its words'. */
+  readonly markColor?: ColorValue;
   readonly from: Readonly<Record<"align" | "marL" | "bullet", LookSource>>;
 }
 
@@ -248,6 +250,7 @@ function paraFrom(levels: readonly Level[]): EffectivePara {
   const align = firstPara(levels, "align");
   const marL = firstPara(levels, "marL");
   const bullet = firstPara(levels, "bullet");
+  const mark = levels.find((l) => l.para?.markColor !== undefined)?.para?.markColor;
   return {
     align: align.value,
     marL: marL.value,
@@ -256,6 +259,7 @@ function paraFrom(levels: readonly Level[]): EffectivePara {
     before: firstPara(levels, "before").value,
     after: firstPara(levels, "after").value,
     bullet: bullet.value,
+    ...(mark === undefined || mark === "text" ? {} : { markColor: mark }),
     from: { align: align.source, marL: marL.source, bullet: bullet.source },
   };
 }

@@ -98,6 +98,8 @@ export interface ParaProps {
   readonly before?: Spacing;
   readonly after?: Spacing;
   readonly bullet?: Bullet;
+  /** The colour of its bullet or number where that has its own; "text": its words'. */
+  readonly markColor?: ColorValue | "text";
   /** a:defRPr inside a level, or a paragraph's own, which its runs' properties hold already. */
   readonly defRun?: RunProps;
 }

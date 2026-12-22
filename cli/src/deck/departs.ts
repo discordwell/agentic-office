@@ -35,6 +35,7 @@ import { emptyBands } from "./bands.ts";
 import { colorFacts, groundsOf, nameOf, type BehindCtx, type WordsOn } from "./behind.ts";
 import { drawnFacts, inkSeen, slideFit } from "./drawn.ts";
 import { faintCells } from "./faint-cells.ts";
+import { faintMarks } from "./faint-marks.ts";
 import { faintLine, faintOn, type Faint } from "./faint.ts";
 import { loneOf, type Before } from "./lone-words.ts";
 import type { LaidWith } from "./folder.ts";
@@ -273,7 +274,7 @@ export function withDepartures(
     const viewOf = (m: PieceModel): PieceView | undefined => views.get(m);
     return {
       colors: [...colorFacts(behind, sf, theme, grounds)],
-      faint: [...faintOn(...at, grounds, viewOf), ...faintCells(...at, xml, viewOf)],
+      faint: [...faintOn(...at, grounds, viewOf), ...faintMarks(...at, grounds, viewOf), ...faintCells(...at, xml, viewOf)],
     };
   });
   const colors = new Map(inked.flatMap((s) => s.colors));

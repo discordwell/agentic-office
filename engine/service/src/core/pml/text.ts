@@ -133,6 +133,13 @@ function bullet(t: XmlTokens, el: number): Bullet | undefined {
   return kid(t, el, "buBlip", A) === undefined ? undefined : { kind: "picture" };
 }
 
+/** a:buClr's colour, or a:buClrTx's: the words' own. */
+function markColor(t: XmlTokens, el: number): ColorValue | "text" | undefined {
+  if (kid(t, el, "buClrTx", A) !== undefined) return "text";
+  const own = kid(t, el, "buClr", A);
+  return own === undefined ? undefined : (firstColor(t, own) ?? undefined);
+}
+
 /** CT_TextParagraphProperties: a:pPr, or a level of a list style. */
 export function paraProps(t: XmlTokens, el: number | undefined): ParaProps {
   if (el === undefined) return {};
@@ -146,6 +153,7 @@ export function paraProps(t: XmlTokens, el: number | undefined): ParaProps {
     before: spacing(t, kid(t, el, "spcBef", A)),
     after: spacing(t, kid(t, el, "spcAft", A)),
     bullet: bullet(t, el),
+    markColor: markColor(t, el),
     defRun: def === undefined ? undefined : runProps(t, def),
   });
 }
