@@ -1,0 +1,104 @@
+// The answers of a PDF's form that their boxes do not show whole, whoever filled it: by the look the file stores, which
+// most viewers draw, letters of the answer that are not in it or that stand past the box's edge; and by Preview, which
+// lays an answer out itself from its value (core/pdf/fill/layout.ts), the lines its box has no room for.
+import type { FieldModel, WidgetModel } from "@agentic-office/contracts";
+import { point, times, walkContent } from "../../core/pdf/content/walk.ts";
+import { frame } from "../../core/pdf/fill/appearance.ts";
+import { drawFont } from "../../core/pdf/fill/index.ts";
+import { pdfkitShows, pdfkitSize } from "../../core/pdf/fill/layout.ts";
+import type { ObjectDoc } from "../../core/pdf/objects/index.ts";
+import { toDisplay, type PageModel } from "../../core/pdf/read/index.ts";
+import { lookOf } from "./pdf-looks.ts";
+import type { PdfRead } from "./pdf-things.ts";
+
+export interface CutAnswer {
+  readonly field: FieldModel;
+  readonly answer: string;
+  /** What is seen of it. */
+  readonly shows: string;
+  /** "part": its look leaves letters out; "end": they stand past the box's right side; "lines": over or under it; "Preview": that program alone cuts it. */
+  readonly how: "part" | "end" | "lines" | "Preview";
+  /** The largest whole size under its own at which its box shows all of it in Preview too; null for none that reads. */
+  readonly fits: number | null;
+}
+
+/** The share of a capital's height that must show for a letter to be read. */
+const SEEN = 0.6;
+const CAPITAL = 0.7;
+/** The least size an answer reads at. */
+const LEAST = 6;
+/** Fewer letters than this lost at an edge may be the measure's own slip. */
+const LOST = 2;
+
+const letters = (t: string): string => t.normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, "").toLowerCase();
+
+/** The letters a field's look draws, and those of them that stand in its box; null where they cannot be told. */
+function drawnIn(doc: ObjectDoc, w: WidgetModel, page: PageModel): { readonly all: string; readonly seen: string; readonly beside: number } | null {
+  const look = lookOf(doc, w.ref);
+  if (look === null || look.onto === null || page.rotate !== 0) return null;
+  const { onto } = look;
+  let [all, seen, beside, told] = ["", "", 0, true];
+  walkContent(doc, [look.data], look.resources, {
+    show: ({ start, state, glyphs }) => {
+      const m = times(start, onto);
+      if (state.mode === 3) return;
+      if (state.font === null || Math.abs(m[1]) > 0.01 || Math.abs(m[2]) > 0.01) told = false;
+      for (const g of glyphs) {
+        const ch = state.font?.char(g.code) ?? null;
+        if (ch === null) told = false;
+        const [a, b] = [point(m, g.x, 0), point(m, g.x + g.w, CAPITAL * state.size)];
+        const r = toDisplay(page, [Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y)]);
+        const across = (r.x0 + r.x1) / 2 > w.rect.x0 && (r.x0 + r.x1) / 2 < w.rect.x1;
+        const high = Math.min(r.bottom, w.rect.bottom) - Math.max(r.top, w.rect.top) >= SEEN * (r.bottom - r.top);
+        all += ch ?? "";
+        seen += across && high ? (ch ?? "") : " ";
+        beside += across ? 0 : letters(ch ?? "").length;
+      }
+      [all, seen] = [`${all} `, `${seen} `];
+    },
+    mark: () => {},
+    paint: () => {},
+    enters: () => true,
+  });
+  return told ? { all, seen: seen.replace(/\s+/gu, " ").trim(), beside } : null;
+}
+
+/** What Preview shows of an answer of several lines it lays out in its box, and the largest size under its own that shows all of it. */
+function inPreview(doc: ObjectDoc, f: FieldModel, w: WidgetModel, answer: string): { readonly shown: string; readonly cut: string; readonly fits: number | null } | null {
+  const font = drawFont(doc, w.look.fontName);
+  if (font === null || !f.flags.multiline) return null;
+  const { box } = frame(w);
+  const size = pdfkitSize(w.look.size);
+  const at = (s: number): { readonly shown: string; readonly cut: string } => pdfkitShows(font, box, answer, s, true);
+  let fits: number | null = size - 1;
+  while (fits !== null && letters(at(fits).cut) !== "") fits = fits > LEAST ? fits - 1 : null;
+  return { ...at(size), fits };
+}
+
+function cutIn(doc: ObjectDoc, f: FieldModel, w: WidgetModel, page: PageModel, answer: string): CutAnswer | null {
+  const value = letters(answer);
+  const [drawn, preview] = [drawnIn(doc, w, page), inPreview(doc, f, w, answer)];
+  const fits = preview?.fits ?? null;
+  const [all, seen] = [letters(drawn?.all ?? ""), letters(drawn?.seen ?? "")];
+  if (drawn !== null && all !== "") {
+    if (all.length < value.length && value.includes(all) && Number(all) !== Number(value)) return { field: f, answer, shows: f.flags.comb ? drawn.all.replace(/\s+/gu, "") : drawn.all.trim(), how: "part", fits };
+    const lost = all.length - seen.length;
+    if (lost >= LOST) return { field: f, answer, shows: drawn.seen, how: 2 * drawn.beside >= lost ? "end" : "lines", fits };
+  }
+  return preview !== null && preview.shown.trim() !== "" && letters(preview.cut).length >= LOST ? { field: f, answer, shows: preview.shown, how: "Preview", fits } : null;
+}
+
+/** The text fields of a form whose answer a box does not show whole, each once, at the first box that does not. */
+export function cutAnswers({ doc, model }: PdfRead): CutAnswer[] {
+  const pages = new Map(model.pages.map((p) => [p.key, p] as const));
+  return (model.form?.fields ?? []).flatMap((f): CutAnswer[] => {
+    const answer = f.value.v === "text" ? f.value.text.trim() : "";
+    if (f.kind !== "text" || answer === "" || f.flags.password || f.flags.richText || f.flags.fileSelect) return [];
+    for (const w of f.widgets) {
+      const page = pages.get(w.page);
+      const cut = w.visible === "yes" && page !== undefined ? cutIn(doc, f, w, page, answer) : null;
+      if (cut !== null) return [cut];
+    }
+    return [];
+  });
+}

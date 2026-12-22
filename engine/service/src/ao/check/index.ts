@@ -16,6 +16,7 @@ export { drawsGround, hasLook, wordsDrawn, type DrawnWords } from "./pdf-looks.t
 export { facesApart, familiesOf, putIn, type PutIn, type WordLook } from "./pdf-put-in.ts";
 export { secondLayer, type SecondLayer } from "./pdf-second-layer.ts";
 export { signsLostInPrint, signsLostOn } from "./pdf-signs.ts";
+export { cutAnswers, type CutAnswer } from "./pdf-cut.ts";
 export { answerOf, fieldName, lettersOf, pageName, pagesNow, type PdfRead } from "./pdf-things.ts";
 export { wordAlone, wordChange, wordUntrue, wordUntrueAlone } from "./word.ts";
 export { headingText, pagedContents, type PagedContents, type PagedEntry } from "./word-contents.ts";

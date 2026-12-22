@@ -6,6 +6,7 @@ import { today } from "../left-untrue.ts";
 import type { Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
 import { foundBy, once, type Finder, type Part, type PdfLook } from "./parts.ts";
+import { unshownParts } from "./pdf-cut-answers.ts";
 import { setOverPage } from "./pdf-notes.ts";
 import { otherFace } from "./pdf-other-face.ts";
 import { pagesAskew } from "./pdf-pages.ts";
@@ -41,6 +42,7 @@ const FINDERS: readonly Finder<PdfLook>[] = [
   smallNotes,
   raggedAmounts,
   otherFace,
+  unshownParts,
 ];
 
 /** The parts of a PDF's check. `old`: the PDF as it was, null where none is known. */

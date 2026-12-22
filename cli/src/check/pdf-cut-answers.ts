@@ -1,6 +1,8 @@
 // The answers a PDF's fields cut off at the end, and what each one's box has room for: several lines of the same
 // letters where it is high enough, which reads better than one line in tiny ones; smaller letters where it is not.
-import { cut, fieldName, some, type Finding } from "@agentic-office/service/ao/check";
+// Then those whose box has no room for all their lines, and those whose stored look leaves a part of them out.
+import { cut, cutAnswers, fieldName, some, type CutAnswer, type Finding } from "@agentic-office/service/ao/check";
+import type { PdfLook } from "./parts.ts";
 import type { Put } from "./pdf-notes.ts";
 
 const quoted = (t: string): string => `"${cut(t, 32)}"`;
@@ -55,4 +57,52 @@ export function cutShort(put: readonly Put[]): Finding[] {
       rank: 1,
     },
   ];
+}
+
+/** The last words that show, as the place where an answer stops. */
+const stops = (shows: string): string => (shows.length <= 24 ? `"${shows}"` : `"…${shows.slice(-23).replace(/^\S*\s/u, "")}"`);
+const boxed = (c: CutAnswer): string => quoted(fieldName(c.field));
+
+function part(cuts: readonly CutAnswer[]): Finding[] {
+  const [first] = cuts;
+  if (first === undefined) return [];
+  const comb = cuts.some((c) => c.field.flags.comb) ? ", one letter to a cell where the field has cells" : "";
+  return [
+    {
+      key: `answers in part ${cuts.map((c) => `${c.field.fullName} ${c.answer}`).join("|")}`,
+      at: "the form",
+      seen: `${cuts.length === 1 ? "" : `${cuts.length} answers show in part (${some([...new Set(cuts.map(boxed))])}): `}the look (/AP) of ${boxed(first)} shows ${quoted(first.shows)}, where its answer is ${quoted(first.answer)}`,
+      fix: `Draw ${cuts.length === 1 ? "its look" : "their looks"} anew from the whole answer${comb}`,
+      rank: 1,
+    },
+  ];
+}
+
+/** The answers whose box has no room for all their lines; `by`: the one program that cuts them, "" where the file's own look does. */
+function lines(cuts: readonly CutAnswer[], by: "" | "Preview"): Finding[] {
+  const [first] = cuts;
+  if (first === undefined) return [];
+  const one = cuts.length === 1;
+  const names = some([...new Set(cuts.map(boxed))]);
+  const sizes = cuts.flatMap((c) => (c.fits === null ? [] : [c.fits]));
+  const size = sizes.length < cuts.length ? null : Math.min(...sizes);
+  const whose = one ? `the box of ${boxed(first)} has no room for all of its answer` : `${cuts.length} boxes (${names}) have no room for all of their answers`;
+  const room = one ? "Let the box take all the room printed for it" : "Let each box take all the room printed for it";
+  return [
+    {
+      key: `answers in lines ${by} ${cuts.map((c) => `${c.field.fullName} ${c.answer}`).join("|")}`,
+      at: "the form",
+      seen: `${whose}${by === "" ? "" : ` in Preview, which sets ${one ? "it" : "them"} anew at the field's own size`}: ${one ? "it" : boxed(first)} ${first.shows === "" ? "shows none of it" : `stops at ${stops(first.shows)}`}`,
+      fix: size === null ? `${room}, or carry the answer on on a page of its own and say so in the box` : `${room}, or set its letters at ${size} pt in /DA, and draw the look (/AP) anew at that size`,
+      rank: by === "" ? 1 : 2,
+    },
+  ];
+}
+
+export function unshownParts({ was, now }: PdfLook): Finding[] {
+  const id = (c: CutAnswer): string => `${c.how} ${c.field.fullName} ${c.answer}`;
+  const had = new Set(was === null ? [] : cutAnswers(was).map(id));
+  const cuts = cutAnswers(now).filter((c) => !had.has(id(c)));
+  const of = (how: CutAnswer["how"]): CutAnswer[] => cuts.filter((c) => c.how === how);
+  return [...part(of("part")), ...lines(of("lines"), ""), ...lines(of("Preview"), "Preview")];
 }
