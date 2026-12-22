@@ -1,12 +1,12 @@
 // HTML's signs typed among a slide's words (../html-signs.ts), and a line of dashes typed to part its pieces, which would
 // stand on the slide, read before anything else reads the files.
 import { ESCAPABLE } from "@agentic-office/contracts/marks";
-import { signsRead, signsSaid, type SignForm } from "../html-signs.ts";
+import { marksIn, signsRead, signsSaid, type SignForm } from "../html-signs.ts";
 import { linesSaid } from "../typed-rows.ts";
 import type { Noted } from "./change.ts";
 import type { DeckBase } from "./folder.ts";
 
-const FORM: SignForm = { lineBreak: "↵", noBreak: "⍽", words: (c) => (ESCAPABLE.has(c) ? `\\${c}` : c) };
+const FORM: SignForm = { lineBreak: "↵", noBreak: "⍽", words: (c) => (ESCAPABLE.has(c) ? `\\${c}` : c), marked: marksIn };
 const RULE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/u;
 
 export function signsOff(base: DeckBase, files: ReadonlyMap<string, string>): { readonly files: ReadonlyMap<string, string>; readonly noted: readonly Noted[] } {

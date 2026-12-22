@@ -5,7 +5,13 @@ import { signsRead, signsSaid, type SignForm } from "../html-signs.ts";
 import { putText } from "../laid.ts";
 import type { WorkbookLayout } from "./layout.ts";
 
-const FORM: SignForm = { lineBreak: "\\n", noBreak: "\u00A0", words: (c) => (c === "|" ? "\\|" : c) };
+const FORM: SignForm = {
+  lineBreak: "\\n",
+  noBreak: "\u00A0",
+  words: (c) => (c === "|" ? "\\|" : c),
+  // A cell has one look: bold signs make it bold (bold-signs.ts), and any other only go.
+  marked: (tag, words) => (tag === "b" || tag === "strong" ? `**${words}**` : words),
+};
 const KEPT = /(?:^|\||: )\s*'/u;
 
 /** Puts what the signs show in the changed sheets' files, in `seen` too, the texts the save read; what the receipt says of them. */

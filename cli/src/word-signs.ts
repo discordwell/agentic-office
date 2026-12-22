@@ -8,12 +8,12 @@ import { join } from "node:path";
 import { ESCAPABLE } from "@agentic-office/contracts/marks";
 import { folderText } from "@agentic-office/host/page-marks";
 import { writeAtomic, type Paths } from "@agentic-office/host/state";
-import { signsRead, signsSaid, type SignForm } from "./html-signs.ts";
+import { marksIn, signsRead, signsSaid, type SignForm } from "./html-signs.ts";
 import { isBody } from "./layout.ts";
 import { linesSaid } from "./typed-rows.ts";
 
 const NOTES = "notes.md";
-const FORM: SignForm = { lineBreak: "↵", noBreak: "⍽", words: (c) => (ESCAPABLE.has(c) ? `\\${c}` : c) };
+const FORM: SignForm = { lineBreak: "↵", noBreak: "⍽", words: (c) => (ESCAPABLE.has(c) ? `\\${c}` : c), marked: marksIn };
 /** What a line may have before its marker: its anchor and its look. */
 const LEAD = String.raw`(?:\{[0-9a-z]{6}\} )?(?:\[[^\]]*\] )?`;
 const ITEM = new RegExp(String.raw`^(${LEAD})( *)([•◦▪*+]) +(?=\S)`, "u");

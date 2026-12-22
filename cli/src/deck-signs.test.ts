@@ -40,6 +40,12 @@ it("are read as they show", async () => {
   expect(await reread(file, 2)).toContain('Say "low water" twice.');
 });
 
+it("HTML's tags for bold and italic are the marks of the words between them", async () => {
+  const { file, exit, text } = await shore('# slide · layout "Title Only"', "text · x 1 y 3 w 6 h 1: Kelp is <strong>free</strong>", "notes: Say it <em>twice</em>.");
+  expect(exit, text).toBe(0);
+  expect(await reread(file, 2)).toMatch(/Kelp is \*\*free\*\*[^]*Say it \*twice\*\./u);
+});
+
 it("stay words where the deck holds them as words", async () => {
   const { file, exit, text } = await shore('# slide · layout "Title Only"', "title: Write &amp;amp; for an and");
   expect(exit, text).toBe(0);

@@ -60,6 +60,15 @@ it("HTML's signs are what they show", async () => {
   expect(text).toContain("`&amp;` is read as &");
 });
 
+it("HTML's tags for bold are the bold of the cell, and those of a part go", async () => {
+  const { file, exit, text } = await shore("A1: <b>Weed</b>", "A2: <strong>Total</strong>", "A3: Kelp <i>only</i>");
+  expect(exit, text).toBe(0);
+  expect(cellOf(file, "A1")).toEqual({ input: { kind: "text", s: "Weed" }, bold: true });
+  expect(cellOf(file, "A2")).toEqual({ input: { kind: "text", s: "Total" }, bold: true });
+  expect(cellOf(file, "A3")).toEqual({ input: { kind: "text", s: "Kelp only" }, bold: false });
+  expect(text).toContain("`<i>` as its words with no look");
+});
+
 it("signs after a leading ' are text, and stay so in a line edited", async () => {
   const { file, at, exit, text } = await shore("A1: '**Weed** &amp; <br>");
   expect(exit, text).toBe(0);

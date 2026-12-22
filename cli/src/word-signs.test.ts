@@ -95,6 +95,17 @@ describe("HTML's signs among the words", () => {
     expect(readFileSync(join(`${file}.ao`, "body.md"), "utf8")).toContain("Laver↵and dulse");
   });
 
+  it("mark the words between two tags as bold, italic or struck through", async () => {
+    const { exit, text, words, paras } = await between(["Cut it <strong>slowly</strong>, <em>not</em> <del>never</del> at noon"]);
+    expect(exit, text).toBe(0);
+    expect(words[1]).toBe("Cut it slowly, not never at noon");
+    const look = (word: string): string => paras[1]?.xml.match(new RegExp(`<w:r>(?:(?!</w:r>).)*>${word}</w:t>`, "u"))?.[0] ?? "";
+    expect(look("slowly")).toContain("<w:b/>");
+    expect(look("not")).toContain("<w:i/>");
+    expect(look("never")).toContain("<w:strike/>");
+    expect(text).toContain("`<strong>` is read as bold");
+  });
+
   it("are words where they are typed as words, or the document holds them so", async () => {
     const typed = await between(["Type &amp;amp; or \\<br> for `&lt;`"]);
     expect(typed.exit, typed.text).toBe(0);
