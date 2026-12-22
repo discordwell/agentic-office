@@ -102,8 +102,11 @@ function copiedProps(n: Named, like: ParagraphLike, w: W): Copied {
 
 /** A new paragraph's text as the pieces the agent marked: what each sets on the mark's properties, null for none. */
 export type MarkedPieces = readonly { readonly text: string; readonly format: RunFormat | null }[];
-/** How a new paragraph's runs are written: its marked pieces, or "own", the runs of the paragraph it copies, moved. */
-export type NewRuns = MarkedPieces | "own";
+/**
+ * How a new paragraph's runs are written: its marked pieces, or the runs of the paragraph it copies, moved: "own", or
+ * "marked", with the bookmarks and comments on them.
+ */
+export type NewRuns = MarkedPieces | "own" | "marked";
 
 /**
  * What Reject gives back of `end`, the last paragraph of a container: its properties and its mark's, less a change the
@@ -222,8 +225,10 @@ export function newParagraphs(
       const mine = marked[k] ?? [{ text, format: null }];
       const changed = (words: string): string =>
         `${openRevision(w, tag, ids, stamp)}${words}${closeRevision(w, tag)}`;
-      const moved = mine === "own" && typeof like === "number" ? ownRuns(n, like, changed) : null;
-      const runs = (mine === "own" ? [] : mine).map((piece) => {
+      const own = typeof mine === "string";
+      const moved =
+        own && typeof like === "number" ? ownRuns(n, like, changed, mine === "marked") : null;
+      const runs = (own ? [] : mine).map((piece) => {
         const write = (props: string): string =>
           withCopies(piece.text, copies[k], (words) => runOf(props, words, piece.format));
         if (piece.format === null) return write(rPr);

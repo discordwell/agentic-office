@@ -8,6 +8,7 @@ import type { ViewBlock } from "../projection/model.ts";
 import { present } from "../projection/present.ts";
 import { occurrences } from "../projection/span.ts";
 import { unsafeShape } from "../revisions/read/refusal.ts";
+import { movesMarked } from "../revisions/write/index.ts";
 import { styleNumbering } from "../styles/index.ts";
 import { child, children, type Named, type WPara } from "../wml/index.ts";
 import { contentProblem } from "./content.ts";
@@ -127,13 +128,17 @@ function unlistedOf(
   return { ...plan, op: op.id };
 }
 
-/** What a paragraph that goes whole may not hold: a marker whose pair, or a mark whose part, may stand elsewhere. */
-const PAIRED = new Set([
+/** The markers of bookmarks and comments, which go along with a paragraph the batch puts in again elsewhere. */
+const MARKERS = new Set([
   "w:bookmarkStart",
   "w:bookmarkEnd",
   "w:commentRangeStart",
   "w:commentRangeEnd",
   "w:commentReference",
+]);
+/** What a paragraph that goes whole may not hold: a marker whose pair, or a mark whose part, may stand elsewhere. */
+const PAIRED = new Set([
+  ...MARKERS,
   "w:fldChar",
   "w:footnoteReference",
   "w:endnoteReference",
@@ -146,13 +151,22 @@ const PAIRED = new Set([
  * Direct, the paragraphs a batch deletes at a container's end go whole, not the last emptied, when the paragraph just
  * before them stays and holds no section break: the container still holds a paragraph, and no empty one is left behind
  * (and a report's emptied last item kept its bullet). The run's tokens, from the container's last paragraph `t` back;
- * null for none.
+ * null for none. One of the `moved` takes its markers along (plan-gaps.ts), where none of them reaches past it.
  */
-function wholeRun(c: Context, t: DeleteTarget, gone: (at: number) => boolean): number[] | null {
+function wholeRun(
+  c: Context,
+  t: DeleteTarget,
+  gone: (at: number) => boolean,
+  moved: (at: number) => boolean,
+): number[] | null {
   const n = c.wdoc.stories.find((s) => s.scope === t.target.block.scope)?.named;
   if (n === undefined || t.last === null || t.last.kept !== null) return null;
   const holds = (p: number): boolean => {
-    for (let i = p; i <= (n.t.pair[p] ?? p); i++) if (PAIRED.has(n.name[i] ?? "")) return true;
+    const along = moved(p) && movesMarked(n, p);
+    for (let i = p; i <= (n.t.pair[p] ?? p); i++) {
+      const name = n.name[i] ?? "";
+      if (PAIRED.has(name) && !(along && MARKERS.has(name))) return true;
+    }
     return false;
   };
   const siblings = children(n, n.t.parent[t.para.at] ?? -1).filter((x) => x <= t.para.at);
@@ -180,10 +194,21 @@ export function wholeOf(
   const at = (t: DeleteTarget, p: number): string => `${t.target.story.story.part}|${p}`;
   const targets = deletes.flatMap((d) => d.targets);
   const gone = new Set(targets.map((t) => at(t, t.para.at)));
+  const again = movedTo(c);
+  const once = (a: AnchorId): boolean => again.filter((x) => x === a).length === 1;
+  const moved = new Set(
+    targets.flatMap((t) => (once(t.target.anchor) ? [at(t, t.para.at)] : [])),
+  );
   const whole = new Set<string>();
   if (ctx.mode === "direct" && c.drops === true)
     for (const t of targets)
-      for (const p of wholeRun(c, t, (x) => gone.has(at(t, x))) ?? []) whole.add(at(t, p));
+      for (const p of wholeRun(
+        c,
+        t,
+        (x) => gone.has(at(t, x)),
+        (x) => moved.has(at(t, x)),
+      ) ?? [])
+        whole.add(at(t, p));
   return (t) => whole.has(at(t, t.para.at));
 }
 
@@ -289,7 +314,7 @@ export function resolveDelete(
     if ("para" in r.value) targets.push(r.value);
     else tables.push(r.value);
   }
-  const notes = spacerNote(targets, movedIn(c));
+  const notes = spacerNote(targets, new Set(movedTo(c)));
   return found({
     k: "delete",
     index,
@@ -300,14 +325,12 @@ export function resolveDelete(
   });
 }
 
-/** The paragraphs the batch puts in again at another place (NewBlock.moved). */
-const movedIn = (c: Context): Set<AnchorId> =>
-  new Set(
-    (c.batch ?? []).flatMap((op) =>
-      op.op === "insert_blocks"
-        ? op.blocks.flatMap((b) => (b.moved === true && b.like !== undefined ? [b.like] : []))
-        : [],
-    ),
+/** The paragraphs the batch puts in again at another place (NewBlock.moved), each as often as it does. */
+const movedTo = (c: Context): AnchorId[] =>
+  (c.batch ?? []).flatMap((op) =>
+    op.op === "insert_blocks"
+      ? op.blocks.flatMap((b) => (b.moved === true && b.like !== undefined ? [b.like] : []))
+      : [],
   );
 
 /** A paragraph with words. */

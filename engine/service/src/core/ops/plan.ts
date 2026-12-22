@@ -345,7 +345,7 @@ export function planBatch(c: Context, ops: readonly Numbered[], ctx: ApplyContex
   const carried = carriedOn(c, plans, ctx);
   if (!carried.ok) return carried;
   const whole = wholeOf(
-    c,
+    batch,
     ctx,
     carried.plans.filter((p): p is DeletePlan => p.k === "delete"),
   );

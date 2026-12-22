@@ -44,6 +44,13 @@ export function movesWhole(n: Named, p: number): boolean {
   return true;
 }
 
+/** Whether paragraph `p` moves whole with what stands on its words: no bookmark or comment of it reaches past it. */
+export function movesMarked(n: Named, p: number): boolean {
+  if (!movesWhole(n, p)) return false;
+  const all = halfOf(n, p, new Set());
+  return whole(n, all).length === all.marks.length;
+}
+
 /** The start or the end of the range of one half of the move `name`; its w:id names no revision. */
 export function moveRange(
   w: W,

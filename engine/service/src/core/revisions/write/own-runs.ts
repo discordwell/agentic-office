@@ -20,6 +20,15 @@ const INSERTED = new Set(["w:ins", "w:moveTo"]);
 /** Elements around runs that are no change, kept around them, and their properties. */
 const AROUND = new Set(["w:smartTag", "w:customXml", "w:dir", "w:bdo"]);
 const AROUND_PROPS = new Set(["w:smartTagPr", "w:customXmlPr"]);
+/** What stands between runs, on a paragraph's words. */
+const MARKS = new Set([
+  "w:bookmarkStart",
+  "w:bookmarkEnd",
+  "w:commentRangeStart",
+  "w:commentRangeEnd",
+  "w:permStart",
+  "w:permEnd",
+]);
 
 const source = (n: Named, el: number): string => {
   const r = elementRange(n.t, el);
@@ -49,7 +58,7 @@ function ownRun(n: Named, run: number): string {
   return `${tokenText(n.t, run)}${look}${words.map((c) => source(n, c)).join("")}${closing(n, run)}`;
 }
 
-/** Markup of runs, and of links, each whole with its runs already in a change. */
+/** Markup of runs, and what stands in no change: links, each whole with its runs already in one, and marks. */
 type Part = { readonly runs: string } | { readonly link: string };
 
 /** Each stretch of runs between two links in a change. */
@@ -66,17 +75,19 @@ const wrapped = (parts: readonly Part[], wrap: (runs: string) => string): string
   return out.join("");
 };
 
-function partsIn(n: Named, el: number, wrap: (runs: string) => string): Part[] {
+function partsIn(n: Named, el: number, wrap: (runs: string) => string, marks: boolean): Part[] {
   return children(n, el).flatMap((c): Part[] => {
     const name = n.name[c] ?? "";
+    if (marks && MARKS.has(name)) return [{ link: source(n, c) }];
+    if (marks && child(n, c, "w:commentReference") >= 0) return [{ runs: source(n, c) }];
     if (name === "w:r") return [{ runs: ownRun(n, c) }];
-    if (INSERTED.has(name)) return partsIn(n, c, wrap);
+    if (INSERTED.has(name)) return partsIn(n, c, wrap, marks);
     if (name === "w:hyperlink") {
-      const inner = wrapped(partsIn(n, c, wrap), wrap);
+      const inner = wrapped(partsIn(n, c, wrap, marks), wrap);
       return inner === "" ? [] : [{ link: `${tokenText(n.t, c)}${inner}${closing(n, c)}` }];
     }
     if (!AROUND.has(name)) return [];
-    const inner = wrapped(partsIn(n, c, wrap), (runs) => runs);
+    const inner = wrapped(partsIn(n, c, wrap, marks), (runs) => runs);
     const props = children(n, c).filter((x) => AROUND_PROPS.has(n.name[x] ?? ""));
     return inner === ""
       ? []
@@ -90,7 +101,12 @@ function partsIn(n: Named, el: number, wrap: (runs: string) => string): Part[] {
 
 /**
  * The runs of paragraph `p` that hold the words it shows, as markup, each stretch of them in the change `wrap` writes:
- * a link's in one of its own inside it, since a change holds no link (ECMA-376 CT_RunTrackChange).
+ * a link's in one of its own inside it, since a change holds no link (ECMA-376 CT_RunTrackChange). With `marks`, the
+ * bookmarks and comments on them too, for a paragraph that leaves the file at once.
  */
-export const ownRuns = (n: Named, p: number, wrap: (runs: string) => string): string =>
-  wrapped(partsIn(n, p, wrap), wrap);
+export const ownRuns = (
+  n: Named,
+  p: number,
+  wrap: (runs: string) => string,
+  marks: boolean,
+): string => wrapped(partsIn(n, p, wrap, marks), wrap);

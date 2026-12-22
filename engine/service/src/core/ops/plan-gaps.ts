@@ -14,7 +14,36 @@ export const placedGaps = (
   plans: readonly Plan[],
   ctx: ApplyContext,
   whole: (t: DeleteTarget) => boolean,
-): Planned => endsAlone(lastTakes(sharedGaps(gapless(c, plans, ctx))), whole);
+): Planned => {
+  const ended = endsAlone(lastTakes(sharedGaps(gapless(c, plans, ctx))), whole);
+  return ended.ok ? { ok: true, plans: markedAlong(ended.plans) } : ended;
+};
+
+/** The batch's plans, each paragraph it moves from a place that goes whole put in with the markers it held there. */
+function markedAlong(plans: readonly Plan[]): readonly Plan[] {
+  const at = (part: string, p: number): string => `${part}|${p}`;
+  const whole = new Set(
+    plans.flatMap((p) =>
+      p.k !== "delete"
+        ? []
+        : p.targets.flatMap((t) =>
+            t.whole === true ? [at(t.target.story.story.part, t.para.at)] : [],
+          ),
+    ),
+  );
+  return plans.map((p) =>
+    p.k !== "insert"
+      ? p
+      : {
+          ...p,
+          blocks: p.blocks.map((b) =>
+            b.runs === "own" && b.like !== null && whole.has(at(p.part, b.like.at))
+              ? { ...b, runs: "marked" as const }
+              : b,
+          ),
+        },
+  );
+}
 
 /**
  * A deleted paragraph that ends its container is emptied, unless a paragraph goes after it, a new table's "split" one

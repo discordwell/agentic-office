@@ -53,6 +53,28 @@ describe("the last line of a body moved up", () => {
     expect(bodyLines(file).join("\n")).toContain('on " a month": Still so?');
   });
 
+  it("directly, leaves no empty paragraph after the paragraph that ends the body now", async () => {
+    const file = await movedUp(p(r(NINE)) + p(r(CUP)));
+    expect(paragraphs(file)).toEqual([p(DUES), p(r(NINE)), p(r(CUP))]);
+  });
+
+  it("directly, leaves the paragraph a bookmark from the line before ends in, with that end", async () => {
+    const start = '<w:bookmarkStart w:id="8" w:name="both"/>';
+    const end = '<w:bookmarkEnd w:id="8"/>';
+    const file = wordFile("Hall.docx", p(r(NINE)) + p(start + r(CUP)) + p(r("Dues.") + end));
+    expect((await runAo(["open", file], {})).exit).toBe(0);
+    editBody(file, (ls) => {
+      const [line = ""] = ls.splice(
+        ls.findIndex((l) => l.includes("Dues.")),
+        1,
+      );
+      return [line, ...ls];
+    });
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit, saved.text).toBe(0);
+    expect(paragraphs(file)).toEqual([p(r("Dues.")), p(r(NINE)), p(start + r(CUP)), p(end)]);
+  });
+
   it("with changes tracked, is one move that Accept takes them along with", async () => {
     const file = await movedUp(p(r(NINE)) + p(r(CUP)), "--track");
     expect(bodyLines(file).filter((l) => l.includes("↳ your pending"))).toEqual([

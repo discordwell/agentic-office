@@ -199,7 +199,7 @@ function writeInsert(
         );
   };
   // A paragraph moved here is written on its own, since the writer of new links writes every paragraph's words anew.
-  const own = plan.blocks.flatMap((b, k) => (b.runs === "own" ? [k, k + 1] : []));
+  const own = plan.blocks.flatMap((b, k) => (typeof b.runs === "string" ? [k, k + 1] : []));
   const lone = holds === undefined ? [] : [texts.length - 1];
   const cuts = [...new Set([0, ...own, ...lone, texts.length])].sort((a, b) => a - b);
   const xml = cuts.slice(1).map((to, k) => put(cuts[k] ?? 0, to));
