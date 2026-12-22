@@ -26,8 +26,15 @@ function reads(model: WorkbookModel, chart: ChartModel, changed: ReadonlySet<str
   });
 }
 
-/** The draft with those charts' caches written again; the draft itself when none differs. A string says why not. */
-export function refreshCaches(draft: SheetDraft, changed: readonly CellAt[]): CachesDone | string {
+/**
+ * The draft with those charts' caches written again; the draft itself when none differs. A string says why not.
+ * `formed`: the cells that took a number format in the batch, by keyOf.
+ */
+export function refreshCaches(
+  draft: SheetDraft,
+  changed: readonly CellAt[],
+  formed: ReadonlySet<string> = new Set(),
+): CachesDone | string {
   if (changed.length === 0) return { book: draft, parts: [] };
   const keys = new Set(changed.map(keyOf));
   const edits: PartEdit[] = [];
@@ -36,7 +43,9 @@ export function refreshCaches(draft: SheetDraft, changed: readonly CellAt[]): Ca
       if (!reads(draft.model, chart, keys)) continue;
       const x = partXml(draft.doc, chart.part);
       if (x === undefined || !x.ok) continue;
-      const splices = cacheSplices(x.xml.tokens, readChart(x.xml.tokens), draft.model);
+      const splices = cacheSplices(x.xml.tokens, readChart(x.xml.tokens), draft.model, (sheet, row, col) =>
+        formed.has(keyOf({ sheet, row, col })),
+      );
       if (splices.length > 0)
         edits.push({ part: chart.part, text: spliceXml(x.xml.text, splices) });
     }
