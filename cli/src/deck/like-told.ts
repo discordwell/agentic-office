@@ -107,11 +107,13 @@ function small({ forms: f }: MadeLikeDeck): string[] {
   return [`Not taken, as a logo or a mark of its subject may be: the picture${each.length === 1 ? "" : "s"} ${each.join(", ")}.`];
 }
 
-export function likeTold(name: string, like: string, made: MadeLikeDeck): string {
+/** `turned`: how many of the pictures it took were in print colours and are in screen colours in the new deck. */
+export function likeTold(name: string, like: string, made: MadeLikeDeck, turned: number): string {
   const foot = oldFooter(made);
   return [
     `Made ${name}, a new deck in the look of ${like}, with no slide yet: each file you write in slides/ makes one.`,
     `Taken from ${like}: ${taken(made.now)}. Left out: ${left(made.was)}.`,
+    ...(turned === 0 ? [] : [`${turned === 1 ? "One of those pictures was" : `${turned} of those pictures were`} in print colours (CMYK), which programs show differently: here ${turned === 1 ? "it is" : "they are"} in the screen colours of ${turned === 1 ? "its" : "their"} own profile.`]),
     ...forms(made),
     ...lone(made, like),
     ...small(made),

@@ -16,6 +16,7 @@ import {
   replaceParts,
   withoutParts,
   type PartEdit,
+  type Relationship,
 } from "../opc/index.ts";
 import { appendToRoot, relativeTarget, rootChild, XML_DECLARATION } from "../opc/edits.ts";
 import { escapeAttribute } from "../xml/escape.ts";
@@ -144,6 +145,15 @@ export class PartPlan {
     entry.rels.push({ id, type, target });
     this.adds.set(key, entry);
     return id;
+  }
+
+  /** A relationship of source led to another part under the id its markup names. */
+  retarget(source: PartName | null, r: Pick<Relationship, "id" | "type">, part: PartName): void {
+    this.unrelate(source, r.id);
+    const key = source === null ? "" : partKey(source);
+    const entry = this.adds.get(key) ?? { source, rels: [] };
+    entry.rels.push({ id: r.id, type: r.type, target: { part } });
+    this.adds.set(key, entry);
   }
 
   unrelate(source: PartName | null, id: string): void {

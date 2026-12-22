@@ -15,7 +15,7 @@ export {
 } from "./pages.ts";
 export type { ConvertRequest, ConvertTransport, FormField, TransportAnswer } from "./ports.ts";
 export { printColours, printedPart, printWords, type PrintColours } from "../core/pdf/pictures/index.ts";
-export { inScreenColours, screenConverter, screenCopy, type TurnedPictures } from "./screen-colours.ts";
+export { screenConverter, screenCopy, screenPictures, type TurnedPictures } from "./screen-colours.ts";
 export {
   DOCUMENT_FIELD,
   exportOptions,

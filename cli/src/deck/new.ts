@@ -4,6 +4,8 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { pathsOf, type Paths } from "@agentic-office/host/state";
+import { pdfiumEngine } from "@agentic-office/runtime/pdf";
+import { screenPictures } from "@agentic-office/service/render";
 import { packageParts, pptxLike, pptxStarter, type MadeLikeDeck } from "@agentic-office/service/core";
 import { makeLine, oldFile } from "../old-forms.ts";
 import { above } from "../open-print.ts";
@@ -38,6 +40,15 @@ function keepLike(p: Paths, made: MadeLikeDeck): void {
   alsoFaint(p, faintPairs(made.was, c, (i) => colorsOf(made.was, i)));
 }
 
+/** The most time turning a new deck's pictures to screen colours takes: one not turned by then stays as it was. */
+const TURNING_MS = 20_000;
+
+/** The new deck with the pictures it takes from the other in screen colours, so that every program shows the same. */
+async function inScreenColours(bytes: Uint8Array): ReturnType<typeof screenPictures> {
+  let own: ReturnType<typeof pdfiumEngine> | null = null;
+  return screenPictures(bytes, () => (own ??= pdfiumEngine()), TURNING_MS).finally(() => own?.close());
+}
+
 export async function deckNew(
   file: string,
   like: string | null,
@@ -49,13 +60,14 @@ export async function deckNew(
   if (why !== null) return no(why);
   const made = like === null ? null : pptxLike(new Uint8Array(readFileSync(like)));
   if (typeof made === "string") return no(`${like ?? ""} gives no look: ${made}. Nothing was made.`);
-  writeFileSync(file, made?.bytes ?? pptxStarter(), { flag: "wx" });
+  const shown = made === null ? null : await inScreenColours(made.bytes);
+  writeFileSync(file, shown?.bytes ?? pptxStarter(), { flag: "wx" });
   const opened = await deckOpen(file, asked, false, env);
   const p = pathsOf(file);
   if (made !== null && existsSync(p.state)) keepLike(p, made);
   const what =
     made === null
       ? `Made ${basename(file)}, a new deck of one empty title slide on a master of ten layouts.`
-      : likeTold(basename(file), basename(like ?? ""), made);
+      : likeTold(basename(file), basename(like ?? ""), made, shown?.turned ?? 0);
   return above([what], opened);
 }
