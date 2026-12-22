@@ -33,10 +33,10 @@ export interface DeckLaid {
 /** An overlap or overrun under this many inches shows in no slide. */
 const SEEN = 0.12;
 /**
- * Faults told from what an arrow joined before, by anchors that a file read anew has not: an arrow left loose is found
- * in the file itself (ao/check/deck.ts).
+ * Faults found in the file itself: an arrow left loose (ao/check/deck.ts), told here from what it joined before by
+ * anchors that a file read anew has not, and words in the colour behind them (deck-unseen.ts).
  */
-const BY_ANCHOR = />(?:ends in nothing|off its arrow|aslant|out of line by a hair)$/u;
+const ELSEWHERE = />(?:ends in nothing|off its arrow|aslant|out of line by a hair|words unseen)$/u;
 
 /** How far a fault reaches, in inches: the shorter side of an overlap, else how far it runs; null for one without a size. */
 function reachOf(f: StillFault): number | null {
@@ -72,7 +72,7 @@ const stood = ({ fault: f, spot }: Spotted, had: readonly Spotted[]): boolean =>
   const same = (o: Spotted): boolean => wordsOf(o.fault).some((w) => words.has(w)) || (spot !== null && o.spot !== null && spot.every((v, i) => Math.abs(v - (o.spot?.[i] ?? 0)) < NEAR));
   return had.some((o) => same(o) && (reach === null || (reachOf(o.fault) ?? reach) + SEEN > reach));
 };
-const shows = (f: StillFault): boolean => !BY_ANCHOR.test(f.key) && (reachOf(f) ?? SEEN) >= SEEN;
+const shows = (f: StillFault): boolean => !ELSEWHERE.test(f.key) && (reachOf(f) ?? SEEN) >= SEEN;
 
 const NOTHING = { slides: [], files: {}, quiet: {} } as const;
 

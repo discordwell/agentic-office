@@ -18,7 +18,7 @@ export function saidOnce<R, P extends Spot>({ was, now }: Look<R>, find: (read: 
 }
 
 /** "slide 4", "slides 2, 4-7 and 9". */
-function slidesOf(spots: readonly Spot[]): string {
+export function slidesOf(spots: readonly Spot[]): string {
   const numbers = [...new Set(spots.map((s) => s.slide))].toSorted((a, b) => a - b);
   const runs: [number, number][] = [];
   for (const n of numbers) {

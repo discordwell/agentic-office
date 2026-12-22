@@ -19,7 +19,6 @@ const FORMS: readonly (readonly [RegExp, (m: readonly string[], named: Named) =>
   [/^write its line as `[^`]*elbow`, which goes round$/iu, () => "Lead it round the words, as an elbow connector"],
   [/^move its line above \{(\w+)\}'s, which draws it behind$/iu, ([, a = ""], named) => `Send it behind ${named(a)}`],
   [/^delete `[^`]*` from its line$/iu, () => "Take the size set on it off, so it takes its placeholder's"],
-  [/^write `words \S+` /iu, () => "Give its words a colour that shows on what is behind them"],
   [/^write `([wh]) (\S+)` for `[wh] (\S+)`, which keeps it whole/iu, ([, side = "", to, was]) => `Set its ${SIDES[side] ?? side} at ${to} in, not ${was} in, which keeps the word whole, or its text smaller`],
   [/^write its words, or delete the line$/iu, () => "Write its words, or delete it"],
 ];
