@@ -77,7 +77,12 @@ function foundBy(kept: string | null, own: () => string, find: (found: string) =
   return { found, all: find(found) };
 }
 
-const faultOf = (u: Untrue, named: boolean): StillFault => ({ ...u, key: `untrue ${u.key}`, named });
+const faultOf = ({ line, ...u }: Untrue, named: boolean): StillFault => ({
+  ...u,
+  key: `untrue ${u.key}`,
+  named,
+  ...(line === "" ? {} : { line }),
+});
 
 /** What one save left untrue, of which no save before it said anything. */
 export function savedUntrue(all: readonly Untrue[]): LeftUntrue {

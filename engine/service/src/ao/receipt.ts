@@ -25,6 +25,7 @@ import { numbersMoved, saidOnce, where } from "./taken.ts";
 import { heldLines, movedApart, placed, restored, type LineOfAnchor } from "./held-lines.ts";
 import type { NowOf } from "./lines-now.ts";
 import { ownHow, ownText, type OwnMarks } from "./own-pending.ts";
+import { pointingLines } from "./pointless.ts";
 import { movedOff, type MovedOff } from "./split-lines.ts";
 import type { ReviewCount } from "./track.ts";
 import { asItem } from "../folder/results/item-words.ts";
@@ -420,38 +421,6 @@ function refusedLines(problems: readonly FolderProblem[], lineOf: LineOfAnchor):
     },
     "line",
   );
-}
-
-type Left = Extract<FolderNote, { readonly note: "left_pointing" }>;
-
-/** "its ⟦field REF⟧ points", "2 ⟦field REF⟧ on it point". */
-const fieldsOn = (n: Left): string =>
-  n.count === 1 ? `its ⟦field ${n.what}⟧ points` : `${n.count} ⟦field ${n.what}⟧ on it point`;
-const INSTEAD = "write the words it should show in its place, or delete it";
-
-const PRINTS: { readonly [K in Left["what"]]: (n: Left) => string } = {
-  contents: (n) =>
-    `the table of contents lists ${n.count === n.of ? plural(n.count, "heading") : `${n.count} of its ${n.of} headings`} this save took out, and Word prints "Error! Bookmark not defined." in each: delete its line, and each line after it that holds ⟦field TOC⟧${n.count === n.of ? "" : ", or tell the user to update the table in Word"}.`,
-  REF: (n) =>
-    `${fieldsOn(n)} at what this save took out, and Word prints "Error! Reference source not found." there: ${INSTEAD}.`,
-  PAGEREF: (n) =>
-    `${fieldsOn(n)} at what this save took out, and Word prints "Error! Bookmark not defined." there: ${INSTEAD}.`,
-  NOTEREF: (n) =>
-    `${fieldsOn(n)} at a note this save took out, and Word prints an error there: ${INSTEAD}.`,
-  section: () =>
-    "its section break leaves a section with nothing in it, which Word prints as a blank page: delete its line.",
-  page: () =>
-    "its ⟦page break⟧ starts a page with nothing on it, which Word prints blank: delete the page break.",
-};
-
-/** The lines this save left pointing at nothing, each where it is now and what to write to clear it. */
-function pointingLines(notes: readonly FolderNote[], lineOf: LineOfAnchor): string[] {
-  const left = notes.flatMap((n) => (n.note === "left_pointing" ? [n] : []));
-  if (left.length === 0) return [];
-  return [
-    "Left pointing at nothing by this save:",
-    ...left.map((n) => `- ${lineRef(lineOf(n.anchor) ?? n.at)}: ${PRINTS[n.what](n)}`),
-  ];
 }
 
 /**

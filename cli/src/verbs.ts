@@ -50,6 +50,7 @@ import { goneLine, laidOutAgain, lostLines, mergeEdits, textsNow, withFiles } fr
 import { noteLeft } from "./left.ts";
 import { leftUntrue, wordFound, wordUntrue } from "./left-untrue.ts";
 import { overEmptyLine } from "./first-line.ts";
+import { pointlessLeft } from "./pointless-left.ts";
 import { statesLeft } from "./states-left.ts";
 import { faultsIn, keepFaults } from "./still-faults.ts";
 import { limitOf, type Limit } from "./limit.ts";
@@ -62,7 +63,7 @@ import { folderLines } from "./page-lines.ts";
 import { endsKept, hadMarks, keepEnds, marksSaid, marksWritten, openLimit } from "./page-marks.ts";
 import { pagesOpened, pagesSaid } from "./page-news.ts";
 import { offStopNotes } from "./footer-stops.ts";
-import { savedWide } from "./wide-tables.ts";
+import { savedWide, wideIn, wideLeft } from "./wide-tables.ts";
 import { pageCountPass } from "./page-count.ts";
 import { putBack } from "./put-back.ts";
 import { unsourcedInWord, unstamped } from "./dates-given.ts";
@@ -549,11 +550,12 @@ async function saved(
   const splits =
     after === before ? [] : await pageChangeSplits(p, was, t.base, lineOfAnchor(p), env, limit);
   const bytes = after === before ? null : new Uint8Array(readFileSync(p.file));
+  const wideNow = wideIn(bytes);
   const wide =
     bytes === null
       ? []
       : [
-          ...savedWide(was, bytes, folderLines(p.folder), lineOfAnchor(p)),
+          ...savedWide(was, wideNow, folderLines(p.folder), lineOfAnchor(p)),
           ...offStopNotes(was, bytes, p.folder).map((l) => `- note: ${l}`),
         ];
   const dates =
@@ -636,8 +638,18 @@ async function saved(
           wordUntrue(p, end, receipt, t.base),
         );
   if (after !== before) {
-    const states = statesLeft(report.outcome === "refused" ? [] : report.notes, faultsIn(p), textsNow(p));
-    keepFaults(p, [...(untrue?.faults ?? []), ...(pages?.faults ?? []), ...states], env);
+    const [notes, stood, lines] = [report.outcome === "refused" ? [] : report.notes, faultsIn(p), textsNow(p)];
+    keepFaults(
+      p,
+      [
+        ...(untrue?.faults ?? []),
+        ...(pages?.faults ?? []),
+        ...statesLeft(notes, stood, lines),
+        ...pointlessLeft(notes, stood, lines, lineOfAnchor(p)),
+        ...wideLeft(seed, wideNow, folderLines(p.folder), lineOfAnchor(p)),
+      ],
+      env,
+    );
   }
   const ok =
     turned.length === 0 &&

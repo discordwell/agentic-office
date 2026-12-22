@@ -1,0 +1,75 @@
+// Words a piece of work typed to hold the place of others and left: "[date]", "Dear [Name]", "TBC", filler Latin. A
+// file that held such words before keeps to its way of showing what is open, and one with many is a form or a draft for
+// a person to fill in, so neither is named; nor is a bracket round anything else, as [sic], [3] and [the Tenant] are.
+import type { Place } from "./places.ts";
+
+export interface StandIn {
+  readonly place: Place;
+  readonly at: number;
+  readonly text: string;
+  /** Of a sheet's row, the cell it is in. */
+  readonly column: number | null;
+}
+
+/** Past this many places the words are a form's. */
+const FORM = 5;
+
+/** What a bracket asks for, as its last word or its first before "of": "[start date]", "[name of the tenant]". */
+const ASKED: ReadonlySet<string> = new Set(
+  "name date address amount phone number signature email e-mail company navn dato adresse beløp telefon nummer sted underskrift datum betrag anschrift ort unterschrift nom montant lieu fecha nombre importe lugar naam adres bedrag namn belopp nome importo luogo".split(
+    " ",
+  ),
+);
+/** The same at the end of one word, as "[Rechnungsnummer]" and "[kundenavn]". */
+const COMPOUND = /(?:navn|dato|adresse|nummer|datum|beløp|betrag|anschrift|namn|belopp|naam)$/u;
+const OF: ReadonlySet<string> = new Set(["of", "for", "til", "på", "der", "des", "van", "de", "du"]);
+/** "[insert the rent]", "[your address]". */
+const TOLD: ReadonlySet<string> = new Set(["insert", "enter", "your", "tbc", "tbd", "tba"]);
+const WORDS = 5;
+
+function asks(inside: string): boolean {
+  const words = inside.trim().toLowerCase().split(/\s+/u);
+  const [first = "", second = ""] = words;
+  const last = words.at(-1) ?? "";
+  if (words.length > WORDS || /\d/u.test(inside)) return false;
+  return (
+    TOLD.has(first) || /^x{2,}$/u.test(inside) || ASKED.has(last) || COMPOUND.test(last) || (ASKED.has(first) && OF.has(second))
+  );
+}
+
+const BRACKET = /(?<![\p{L}\p{N}\]/])\[([^[\]\n]{2,40})\](?!\()/gu;
+/** Alone, or as a figure or a day still open: "XX kr", "NOK XXX", "XX.XX.2027". */
+const BARE =
+  /\b(?:TBC|TBD|TBA)\b|\b[Ll]orem ipsum\b|\bXX(?:[./-]X{2,4})+\b|\bXX[./-]XX(?=[./-]\d)|\bX{2,}(?=\s?(?:kr|kroner|NOK|SEK|DKK|EUR|USD|GBP|[€$£%])(?!\p{L}))|(?<=(?:\b(?:kr|NOK|SEK|DKK|EUR|USD|GBP)|[€$£])\s?)X{2,}\b/gu;
+
+const found = (text: string): RegExpExecArray[] => [
+  ...[...text.matchAll(BRACKET)].filter((m) => asks(m[1] ?? "")),
+  // What a bracket holds is found with it.
+  ...text.replace(BRACKET, (m) => " ".repeat(m.length)).matchAll(BARE),
+];
+
+const BETWEEN = " | ".length;
+
+/** A sheet's row's, by the cells typed in it: a formula's result is no one's words. */
+function inCells(place: Place, cells: readonly string[]): StandIn[] {
+  let from = 0;
+  return cells.flatMap((cell, column) => {
+    const start = from;
+    from += cell.length + BETWEEN;
+    if (place.formulas?.has(column) === true) return [];
+    return found(cell).map((m) => ({ place, at: start + m.index, text: m[0], column }));
+  });
+}
+
+const standInsOf = (places: readonly Place[]): StandIn[] =>
+  places.flatMap((place) => {
+    if (place.kind === "unseen" || place.computed === true) return [];
+    if (place.ats !== undefined) return inCells(place, place.cells ?? []);
+    return found(place.text).map((m) => ({ place, at: m.index, text: m[0], column: null }));
+  });
+
+/** Those `after` holds where `before` held none. */
+export function standInsIn(before: readonly Place[], after: readonly Place[]): StandIn[] {
+  const now = standInsOf(after);
+  return now.length === 0 || now.length > FORM || standInsOf(before).length > 0 ? [] : now;
+}

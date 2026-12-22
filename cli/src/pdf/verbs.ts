@@ -35,7 +35,7 @@ import {
 import { notBeside } from "../dates-given.ts";
 import { unsourcedDates, unsourcedSection } from "../dates-said.ts";
 import { libreOffice } from "../drawer.ts";
-import { keepFaults } from "../still-faults.ts";
+import { faultsIn, keepFaults } from "../still-faults.ts";
 import { withStrays } from "../astray.ts";
 import { withScratchNote } from "../working.ts";
 import { noteAuthor, openPdfTurn, PdfUnreadable, wholeProjection, type PdfTurn } from "./engine.ts";
@@ -51,6 +51,7 @@ import {
   type Layout,
   type PdfBase,
 } from "./folder.ts";
+import { pdfLeft } from "./left-faults.ts";
 import { pdfUntrue } from "./left-untrue.ts";
 import { carriedOver, drawnLines, keptLines, pdfOpened } from "./lines.ts";
 import { drawPages } from "./look.ts";
@@ -304,7 +305,7 @@ async function saved(
     const dates = notBeside(unsourcedDates(wroteAt(facts), Object.values(base.files)), p.file, env);
     writeLayout(p, layout, kept.texts);
     const untrue = pdfUntrue(p, base, layout.base, env);
-    if (untrue !== null) keepFaults(p, untrue.faults, env);
+    if (untrue !== null) keepFaults(p, [...untrue.faults, ...pdfLeft(facts, faultsIn(p))], env);
     const refused = fills.refused.length + notes.refused.length + stamps.refused.length;
     const pageWrong = (order?.problems.length ?? 0) + (paged?.sent.refused == null ? 0 : 1);
     const all = refused + told.length + pageWrong === 0 && worded?.all !== false;

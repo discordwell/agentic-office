@@ -11,6 +11,7 @@ import { astrayIn, type Astray } from "./pointers.ts";
 import { standingIn, type Left, type Standing } from "./standing.ts";
 import { wrongSumsIn, type Wrong } from "./printed-sums.ts";
 import { unmadeIn, type Unmade } from "./products.ts";
+import { standInsIn, type StandIn } from "./stand-ins.ts";
 import { atCell, unsummedIn, type Unsummed } from "./sums.ts";
 
 export interface Untrue {
@@ -24,7 +25,7 @@ export interface Untrue {
   readonly fix: string;
   /** The worst first: 1 where the page reads wrong, 2 where it lacks a row, 3 where only a property or alt text is wrong. */
   readonly rank: 1 | 2 | 3;
-  /** All three as the receipt says them. */
+  /** All three as the receipt says them; "" for what only the end of the work names, as a later save may well mend it. */
   readonly line: string;
 }
 
@@ -208,6 +209,14 @@ function behindUntrue({ place, kind, of, version, down }: Behind): Untrue {
   return { key: `behind ${place.id} ${version ?? ""}`, at, seen, fix, rank: 2, line: `${at}: ${seen}. ${fix}.` };
 }
 
+/** Words that hold the place of others, all as one. */
+function standInUntrue(all: readonly StandIn[]): Untrue {
+  const texts = [...new Set(all.map((s) => `"${s.text}"`))];
+  const seen = `${listed(texts)} still ${all.length === 1 ? "stands" : "stand"} there for the real words`;
+  const fix = "Write those, and name in your reply any that the request did not give";
+  return { key: "stand-ins", at: listed(all.map((s) => where(s, s.column))), seen, fix, rank: 2, line: "" };
+}
+
 const wrongOf = ({ sum, shows, makes }: Wrong): string => `${sum} makes ${makes}, not ${shows}`;
 
 function wrongUntrue(place: Place, w: Wrong): Untrue {
@@ -255,6 +264,8 @@ export function untrueIn(
   today: string,
 ): Untrue[] {
   const changes = changesOf(before, after);
+  // Of a workbook the whole rows: its places are the cells that held words before.
+  const standIns = standInsIn(rows.before, rows.after);
   return [
     ...wrongWritten(before, after),
     ...unmadeIn(before, after).map(madeUntrue),
@@ -269,11 +280,13 @@ export function untrueIn(
     ...miscountedIn(before, after).map(miscountedUntrue),
     ...offAgenda(before, after).map(agendaUntrue),
     ...behindIn(before, after, changes, today).map(behindUntrue),
+    ...(standIns.length === 0 ? [] : [standInUntrue(standIns)]),
   ];
 }
 
 /** The receipt's lines: the first of them, and how many more there are. */
-export function untrueLines(all: readonly Untrue[]): string[] {
+export function untrueLines(found: readonly Untrue[]): string[] {
+  const all = found.filter((u) => u.line !== "");
   const more = all.length - SAID;
   const rest = `${plural(more, "more thing")} this save left untrue: put these right and save, and the next receipt names ${more === 1 ? "it" : "them"}.`;
   return [...all.slice(0, SAID).map((u) => u.line), ...(more > 0 ? [rest] : [])];

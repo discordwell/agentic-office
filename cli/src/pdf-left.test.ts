@@ -112,4 +112,28 @@ describe("a save that leaves a value a viewer draws wrong", () => {
     expect(lastLine(text)).toContain("shorter");
     expect(text).not.toContain(DONE);
   });
+
+  it("hands a value its box cuts off over once at the close, through later saves of other fields, until it is written again", async () => {
+    const file = written("Form.pdf", form());
+    await runAo(["open", file], {});
+    const remarks = lineOf(file, "Remarks");
+    const handed = async (): Promise<string[]> =>
+      (await runAo(["close", file], {})).text.split("\n").filter((l) => l.startsWith("- "));
+    set(file, "Remarks", "one\\ntwo\\nthree\\nfour\\nfive\\nsix");
+    await saved(file);
+    set(file, "Full name", "Isbet Sample");
+    await saved(file);
+    expect(await handed()).toEqual([
+      expect.stringMatching(
+        new RegExp(`^- fields\\.md line ${remarks} Remarks: .*is cut off.*\\. Write it shorter there where that keeps every date`, "u"),
+      ),
+    ]);
+    const again = written("Form.pdf", form());
+    await runAo(["open", again], {});
+    set(again, "Remarks", "one\\ntwo\\nthree\\nfour\\nfive\\nsix");
+    await saved(again);
+    set(again, "Remarks", "one");
+    await saved(again);
+    expect((await runAo(["close", again], {})).text).not.toContain("cut off");
+  });
 });
