@@ -35,6 +35,8 @@ export interface BaseView {
   readonly cellDefaults: ReadonlyMap<string, string>;
   /** No internal link and no REF or PAGEREF field, so a delete loses no bookmark anything names. */
   readonly moveSafe: boolean;
+  /** A save writes links, on new lines too (set_link expressible). */
+  readonly links?: boolean;
   /** The save tracks its changes (the document's mode). */
   readonly tracked?: boolean;
   /** The tables an earlier save of the session kept by its rule (table-keep.ts): whether they keep is the agent's now. */

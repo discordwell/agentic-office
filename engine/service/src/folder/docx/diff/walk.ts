@@ -14,7 +14,6 @@ import { HEADER_FOOTER_FILE } from "../parse/file.ts";
 import { isEquationLine, kindsIn, likeOf, listPlan, startFields, tableLike } from "./like.ts";
 import { madeStories } from "./made.ts";
 import { kindOfLabel } from "./lists.ts";
-import { linkTargets } from "./links.ts";
 import { markSpans } from "./marks.ts";
 import { blockText, type BlockLine } from "./line.ts";
 import { endsIn, isSectionLine, newBreak, sectionSetups, type LastSetup } from "./section-lines.ts";
@@ -50,7 +49,6 @@ class SeqWalk {
   private readonly items: ItemsIn;
   private readonly elsewhere: ReadonlySet<string>;
   private readonly copies: Makes;
-  private readonly targets: ReadonlySet<string>;
   private readonly out: Collect;
   /** The tables whose rows no longer fit them, which this save replaces. */
   private replacing: ReadonlyMap<AnchorId, Beside> = new Map();
@@ -82,8 +80,8 @@ class SeqWalk {
       body ? (view.base.copies ?? []) : [],
       body && sw.expressible.has("set_equation"),
       seq.group === HEADER_FOOTER_FILE,
+      view.links === true,
     );
-    this.targets = linkTargets(view);
     this.elsewhere = new Set([...elsewhere].filter((a) => !this.copies.has(a)));
     this.out = out;
     this.parts = partings(seq);
@@ -99,7 +97,6 @@ class SeqWalk {
       controls: (anchor) => this.view.base.slots?.get(anchor) ?? [],
       equations: (anchor) => this.view.base.equations?.get(anchor) ?? [],
       typedMarks: this.sw.newWordMarks === "typed",
-      targets: this.targets,
       faces: (anchor) => this.view.base.faces?.get(anchor),
       defaultStyle: (key) => this.view.defaults.get(key),
       headingStyle: (level) => {

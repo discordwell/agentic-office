@@ -44,7 +44,7 @@ import {
   type WDoc,
   type WPara,
 } from "../../../core/index.ts";
-import { dateForms, slotsInUse, type DateForm } from "../../../core/constructs/index.ts";
+import { bookmarkNames, dateForms, slotsInUse, type DateForm } from "../../../core/constructs/index.ts";
 import type { AuthorChanges } from "@agentic-office/contracts/view";
 import { styleMarksOf } from "../../../core/marks/index.ts";
 import { fieldCopies } from "../../../core/ops/field-copy.ts";
@@ -126,6 +126,8 @@ export interface FolderSource {
   readonly sections?: SectionLines;
   /** Word's Restrict Editing, where the file enforces it; null where it does not. */
   readonly protection?: Protection | null;
+  /** The names of the body's bookmarks (core/constructs/bookmarks.ts), which a link may lead to. */
+  readonly bookmarks?: readonly string[];
   /** The page count the file keeps (core opc/properties.ts storedPages); absent where it keeps none. */
   readonly pageCount?: number;
   /**
@@ -286,6 +288,7 @@ export function folderSource(
   const language = shownLanguages(doc);
   const marked = language === undefined ? undefined : shownMarks(doc);
   const pageCount = storedPages(doc);
+  const bookmarks = bookmarkNames(view.wdoc);
   return {
     header,
     blocks: blocks.map((b) =>
@@ -335,6 +338,7 @@ export function folderSource(
     dates: dateForms(view.stories.flatMap((s) => s.blocks)),
     ...(sections === undefined ? {} : { sections }),
     ...(pageCount === null ? {} : { pageCount }),
+    ...(bookmarks.length === 0 ? {} : { bookmarks }),
   };
 }
 

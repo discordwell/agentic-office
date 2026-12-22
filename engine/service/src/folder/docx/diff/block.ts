@@ -59,8 +59,6 @@ export interface BlockContext {
   readonly equations: (anchor: AnchorId) => readonly (readonly EquationPart[] | null)[];
   /** New words carry the marks the line gives them (FolderSwitches.newWordMarks). */
   readonly typedMarks: boolean;
-  /** Every address a link of the document leads to (links.ts linkTargets). */
-  readonly targets: ReadonlySet<string>;
   /** A block's faces where the folder shows them (render/faces.ts). */
   readonly faces?: (anchor: AnchorId) => LineFaces | undefined;
   /** What the save's words on the table's line give each cell's paragraph, one it adds too (looks.ts cellsLook). */
@@ -185,7 +183,7 @@ export function diffBlock(
     });
   const all = [
     ...(clears || dropsOnHeading(ops, text.ops)
-      ? [...clearOps(a, ops, now, clears), ...text.ops.filter((o) => o.op !== "format_runs")]
+      ? [...clearOps(a, ops, now, clears), ...text.ops.flatMap(besideClear)]
       : [...ops, ...text.ops]),
     ...(ctx.expressible.has("format_runs")
       ? markOps(a, was, now, ctx.faces?.(a)?.style ?? {})
@@ -233,7 +231,6 @@ function faceText(
     controls: ctx.controls(a),
     equations: ctx.equations(a),
     typedMarks: ctx.typedMarks,
-    targets: ctx.targets,
   });
   return { text, print: printFace(own, style) };
 }
@@ -263,6 +260,25 @@ function clearOps(a: AnchorId, ops: readonly DocOp[], now: BlockLine, paragraph:
     ...ops.map((o) => (o.op === "set_style" && paragraph ? { ...o, clear: true } : o)),
     { op: "format_runs", anchor: a, clear: true },
     ...restoredOps(a, now.meta, now.text),
+  ];
+}
+
+/**
+ * What a cleared line keeps of its text's operations: its links' looks, given or taken off, go on after the marks put
+ * back (cut.ts), which stand for its other formats.
+ */
+function besideClear(op: DocOp): DocOp[] {
+  if (op.op !== "format_runs") return [op];
+  const { anchor, expect, occurrence, link } = op;
+  if (link === undefined) return [];
+  return [
+    {
+      op: "format_runs",
+      anchor,
+      ...(expect === undefined ? {} : { expect }),
+      ...(occurrence === undefined ? {} : { occurrence }),
+      link,
+    },
   ];
 }
 

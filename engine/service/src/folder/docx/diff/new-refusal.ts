@@ -44,7 +44,7 @@ export function newProblems(line: BlockLine, copies: Makes): Refusal[] {
     atoms.filter((a) => !copies.has(a)),
   );
   if (atom !== null) out.push(atom);
-  if (line.text.some((t) => t.t === "link"))
+  if (!copies.links && line.text.some((t) => t.t === "link"))
     out.push({
       code: "not_expressible",
       capability: "format_change",

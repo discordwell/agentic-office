@@ -114,6 +114,8 @@ export interface FolderBase {
   readonly listIndents?: ReadonlyMap<AnchorId, readonly string[]>;
   /** The body's list items their paragraph style alone numbers, as List Bullet does: a line naming it is one (ao). */
   readonly styleListed?: ReadonlySet<AnchorId>;
+  /** The names of the body's bookmarks a link may lead to, in order. */
+  readonly bookmarks?: readonly string[];
   /** The page count the file keeps (docProps/app.xml), a new NUMPAGES field's stored result where none is typed. */
   readonly pageCount?: number;
   /** Each paragraph style's space before and after, in points, by the name a line's tag gives it (ao). */
@@ -408,6 +410,8 @@ export type FolderNote =
     }
   /** The line of a style lines of the file have, taken out of styles.md: written again (diff/styles.ts). */
   | { readonly note: "style_line_back"; readonly at: LineAt; readonly style: string }
+  /** A link the save did not write, though it wrote the rest of its line: why, and what to write (diff/link-check.ts). */
+  | { readonly note: "link_left"; readonly at: LineAt; readonly said: string }
   /** A table's ⟦table · …⟧ typed with a count its row lines do not give, and the counts they give (diff/table-tag.ts). */
   | { readonly note: "table_counted"; readonly at: LineAt; readonly words: string }
   /**
@@ -561,6 +565,7 @@ export const FolderNoteSchema: Schema<FolderNote> = z.union([
     of: z.number().int().min(1),
   }),
   z.strictObject({ note: z.literal("style_line_back"), at: LineAtSchema, style: z.string() }),
+  z.strictObject({ note: z.literal("link_left"), at: LineAtSchema, said: z.string() }),
   z.strictObject({ note: z.literal("table_counted"), at: LineAtSchema, words: z.string() }),
   z.strictObject({
     note: z.literal("label_computed"),

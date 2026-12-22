@@ -8,6 +8,7 @@ import { mainDocumentPart, relationshipsOf } from "../opc/index.ts";
 import { ownBy, refuse, found, type Context, type Found } from "../ops/targets.ts";
 import { builtinStyle, builtinXml } from "../styles/builtins.ts";
 import type { Definition } from "../styles/define.ts";
+import { linkStyle } from "../styles/index.ts";
 import { NOTE_PARTS, noteStyles, related } from "../wml/index.ts";
 import { edgeAt, type Edge } from "./edges.ts";
 import { resolveNewLinks, textBlocks, type LinkSpan, type TextBlock } from "./new-links.ts";
@@ -17,6 +18,8 @@ import { issue, resolveWords, type Words } from "./words.ts";
 export interface NoteLook {
   readonly text: string | null;
   readonly reference: string | null;
+  /** A link's words' character style; null where the note holds no link. */
+  readonly link: string | null;
 }
 
 export interface NotePlan {
@@ -35,9 +38,18 @@ export interface NotePlan {
   readonly defines: readonly Definition[];
 }
 
-/** The note styles of `kind`: the document's own, else Word's built-ins added; none where no styles part is. */
-function noteLook(c: Context, kind: "fn" | "en"): { look: NoteLook; defines: Definition[] } {
-  const own = noteStyles(c.wdoc.sheet, NOTE_PARTS[kind]);
+/**
+ * The note styles of `kind`, and with `linked` a link's: the document's own, else Word's built-ins added; none where no
+ * styles part is.
+ */
+function noteLook(
+  c: Context,
+  kind: "fn" | "en",
+  linked: boolean,
+): { look: NoteLook; defines: Definition[] } {
+  const theirs = linked ? linkStyle(c.wdoc.sheet) : null;
+  const link = theirs?.built === null ? theirs.id : null;
+  const own = { ...noteStyles(c.wdoc.sheet, NOTE_PARTS[kind]), link };
   if (related(relationshipsOf(c.state.doc, mainDocumentPart(c.state.doc)), "styles") === null)
     return { look: own, defines: [] };
   const defines: Definition[] = [];
@@ -53,6 +65,7 @@ function noteLook(c: Context, kind: "fn" | "en"): { look: NoteLook; defines: Def
     look: {
       text: add(own.text, text, "paragraph"),
       reference: add(own.reference, reference, "character"),
+      link: linked ? add(own.link, "Hyperlink", "character") : null,
     },
     defines,
   };
@@ -91,7 +104,11 @@ export function resolveNote(c: Context, op: InsertNote, index: number, id: OpId)
   if (!links.ok) return refuse(links.reason);
   const at = edgeAt({ words: w, own: ownBy(c.stamp), path }, w.span.to, "close");
   if (!("k" in at)) return refuse(at);
-  const { look, defines } = noteLook(c, op.kind);
+  const { look, defines } = noteLook(
+    c,
+    op.kind,
+    links.spans.some((l) => l.length > 0),
+  );
   return found({
     k: "note",
     index,

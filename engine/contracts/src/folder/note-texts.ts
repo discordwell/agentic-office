@@ -34,6 +34,7 @@ export const OTHER_NOTES: {
     | "table_counted"
     | "label_computed"
     | "style_line_back"
+    | "link_left"
   >]: string;
 } = {
   anchor_restored: "the retyped line took its anchor back",

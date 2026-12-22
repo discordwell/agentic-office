@@ -182,6 +182,14 @@ export function cutBatches(
     (!listed.has(op.anchor) ||
       HEADING_TAG.test(op.style) ||
       (NEW_LINE.test(op.anchor) && op.style !== "Normal"));
+  // A cleared line's links take their look over the marks put back on it (diff/block.ts clearOps).
+  const cleared = new Set(
+    ops.flatMap((op) =>
+      op.op === "format_runs" && op.clear === true && op.expect === undefined ? [op.anchor] : [],
+    ),
+  );
+  const relinked = (op: DocOp): boolean =>
+    op.op === "format_runs" && op.link !== undefined && cleared.has(op.anchor);
   const cutAt = (op: DocOp, i: number): Cut =>
     first.has(i)
       ? "decide"
@@ -191,7 +199,7 @@ export function cutBatches(
           ? "away"
           : columns.has(i)
             ? "columns"
-            : (spaced.get(i) ?? (styled(op) ? "style" : cutOf(op)));
+            : (spaced.get(i) ?? (styled(op) ? "style" : relinked(op) ? "mark" : cutOf(op)));
   let flat = 0;
   for (const cut of CUTS) {
     const mine = ops.flatMap((op, i) => (cutAt(op, i) === cut ? [i] : []));

@@ -58,37 +58,42 @@ const putBack = (notes: readonly FolderNote[], lineOf: LineOfAnchor): Restored[]
   );
 
 /**
- * Whether a save that refused no line still left an edit out: a ↳ line of the agent's own words that it put back, or,
- * where it wrote nothing at all, any line it put back.
+ * Whether a save that refused no line still left an edit out: a link it left as the line had it, a ↳ line of the
+ * agent's own words that it put back, or, where it wrote nothing at all, any line it put back.
  */
 export function leftOut(r: SaveReport, lineOf: LineOfAnchor): boolean {
-  if (r.outcome === "refused") return true;
+  if (r.outcome === "refused" || r.notes.some((n) => n.note === "link_left")) return true;
   const back = putBack(r.notes, lineOf);
   if (back.some((n) => n.was === null || n.wrote !== undefined)) return true;
   return r.changes === 0 && (back.length > 0 || r.notes.some((n) => n.note === "table_counted"));
 }
 
+const unwritten = (at: LineAt, said: string): FolderProblem => ({
+  code: "folder_unchanged",
+  at,
+  reason: null,
+  capability: null,
+  said,
+  wrote: null,
+  instead: null,
+});
+
 /**
- * A ↳ line the save put back: an edit that did not reach the document. Each is named as the folder now has it, so
- * that what the line says to write can be written.
+ * A link the save left as its line had it, though it wrote the line's other edits (diff/link-check.ts), and each
+ * ↳ line the save put back: an edit that did not reach the document. Each is named as the folder now has it, so that
+ * what the line says to write can be written.
  */
 export const restored = (
   notes: readonly FolderNote[],
   lineOf: LineOfAnchor,
   nowOf: NowOf,
-): FolderProblem[] =>
-  putBack(notes, lineOf).map((n) => {
+): FolderProblem[] => [
+  ...notes.flatMap((n) => (n.note === "link_left" ? [unwritten(n.at, n.said)] : [])),
+  ...putBack(notes, lineOf).map((n) => {
     const now = n.was === null ? null : nowOf(n.was);
-    return {
-      code: "folder_unchanged",
-      at: now?.at ?? n.at,
-      reason: null,
-      capability: null,
-      said: restoredText(n.was, n.wrote, now?.line),
-      wrote: null,
-      instead: null,
-    };
-  });
+    return unwritten(now?.at ?? n.at, restoredText(n.was, n.wrote, now?.line));
+  }),
+];
 
 /** The lines a partial save held back with a refused one, which no problem names: they go in together. */
 export function heldLines(

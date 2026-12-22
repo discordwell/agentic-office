@@ -2,11 +2,10 @@
 // named by its words in the text the text batch leaves. A stretch may hold new words, words of a link the document has
 // and words of none: the core puts one link around it and leaves the rest of a link it cuts (SetLink.split). Its look,
 // Word's Hyperlink style, goes on and off with it (marks.ts), so a line's own <u> on such words is that look, no mark.
-import type { AnchorId, DocOp } from "@agentic-office/types";
-import type { BaseView } from "./base.ts";
-import type { Refusal } from "./problems.ts";
+import type { InlineToken } from "@agentic-office/contracts";
+import type { AnchorId, DocOp, LinkTarget, NewLink } from "@agentic-office/types";
 import { spanAt } from "./span-at.ts";
-import { textOf, type Unit } from "./units.ts";
+import { textOf, unitsOf, type Unit } from "./units.ts";
 
 /** What new text has before its line's marks and link are set: the unit whose run it copies, and its link. */
 export interface Given {
@@ -65,8 +64,27 @@ function stretches<K>(n: number, key: (i: number) => K): (readonly [number, numb
   return out;
 }
 
-const targetOf = (link: string): Extract<DocOp, { op: "set_link" }>["target"] =>
+const targetOf = (link: string): LinkTarget =>
   link.startsWith("#") ? { bookmark: link.slice(1) } : { url: link };
+
+/** The links of a new block's words (NewBlock.links), where the operation that makes it puts them on. */
+export function newLinks(tokens: readonly InlineToken[]): NewLink[] {
+  const units = unitsOf(tokens);
+  const text = textOf(units);
+  return stretches(units.length, (i) => units[i]?.link ?? null).flatMap(([from, to, link]) => {
+    if (link === null) return [];
+    const words = textOf(units.slice(from, to));
+    const { expect, occurrence } = spanAt(
+      "@0" as AnchorId,
+      text,
+      words,
+      textOf(units.slice(0, from)).length,
+    );
+    return [
+      { expect, ...(occurrence === undefined ? {} : { occurrence }), target: targetOf(link) },
+    ];
+  });
+}
 
 /** The set_link operations that give the text `after`, whose links stand as `has`, the links its line writes. */
 export function linkOps(
@@ -88,44 +106,4 @@ export function linkOps(
       had === null ? [] : [op(from + a, from + b, null)],
     );
   });
-}
-
-/** A whole address, its scheme with it: https://…, mailto:… and the others Word opens; or a bookmark, #name. */
-const ADDRESS =
-  /^(?:https?:\/\/[^\s/]\S*|mailto:\S+@\S+|(?!https?:|mailto:)[a-z][a-z0-9+.-]+:\S+|#\S+)$/iu;
-
-/** Every address a link of the document leads to, which a line may write as the folder shows it. */
-export function linkTargets(view: BaseView): ReadonlySet<string> {
-  const lines = [...view.groups.values()].flat().map((e) => e.line);
-  const tokens = lines.flatMap((l) =>
-    l.kind === "block" ? l.text : l.kind === "row" ? l.cells.flat(2) : [],
-  );
-  return new Set(tokens.flatMap((t) => (t.t === "link" ? [t.target] : [])));
-}
-
-/** The links a line writes, less those that lead nowhere: their words keep the link they have, and each is refused. */
-export class Addresses {
-  /** The words given each address that is none, by it. */
-  private readonly bad = new Map<string, string>();
-  private readonly known: ReadonlySet<string>;
-
-  constructor(known: ReadonlySet<string>) {
-    this.known = known;
-  }
-
-  /** `u`, whose words have the link `has`, with a link a save can write. */
-  settled(u: Unit, has: string | null): Unit {
-    if (u.link === null || u.link === has || this.known.has(u.link) || ADDRESS.test(u.link))
-      return u;
-    this.bad.set(u.link, `${this.bad.get(u.link) ?? ""}${u.ch}`);
-    return { ...u, link: has };
-  }
-
-  get refused(): Refusal[] {
-    return [...this.bad].map(([link, words]) => ({
-      code: "not_expressible",
-      capability: null,
-      said: `The link on "${words.trim()}" was not written: "${link}" is no whole address. Write one such as https://… or mailto:…, or #name for a bookmark.`,
-    }));
-  }
 }

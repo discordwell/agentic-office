@@ -236,7 +236,14 @@ function markedRuns(
   return out;
 }
 
-/** The spans of a new line's text that carry marks (NewBlock.marks), by offset in its match text. */
+/**
+ * The spans of a new line's text that carry marks (NewBlock.marks), by offset in its match text; a link's underline is
+ * its look, which goes on with it.
+ */
 export function markSpans(tokens: readonly InlineToken[]): MarkSpan[] {
-  return markedRuns(unitsOf(tokens)).map((r) => ({ from: r.from, to: r.to, marks: [...r.marks] }));
+  return markedRuns(unitsOf(tokens).map((u) => asLinked(u, null))).map((r) => ({
+    from: r.from,
+    to: r.to,
+    marks: [...r.marks],
+  }));
 }

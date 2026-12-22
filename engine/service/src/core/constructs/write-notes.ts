@@ -24,7 +24,7 @@ import {
 import { escapeAttribute } from "../xml/index.ts";
 import type { ConstructState, NotesWork } from "./host.ts";
 import type { NotePlan } from "./note.ts";
-import { hyperlinkStyle, linkedRuns } from "./write-runs.ts";
+import { linkedRuns } from "./write-runs.ts";
 import { markupAt, REL_NS, styledProps, W_NS, type Markup } from "./xml.ts";
 
 /** Ranks a note reference after every wrapper's end at the same place. */
@@ -66,7 +66,7 @@ function noteXml(
   const { ids, ctx } = s.host;
   const el = (local: string): string => m.w.el(local);
   const styles = plan.look;
-  const linkPr = styledProps(m, hyperlinkStyle(s), null);
+  const linkPr = styledProps(m, styles.link, null);
   const paras = plan.blocks.map((b, k) => {
     const last = k === plan.blocks.length - 1;
     const style = styles.text === null ? "" : m.tag("pStyle", [["w:val", styles.text]], true);

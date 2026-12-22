@@ -13,6 +13,7 @@ import {
 } from "@agentic-office/contracts/marks";
 import type { AnchorId, DocOp } from "@agentic-office/types";
 import { plainFace, spanOf } from "../render/faces.ts";
+import { linkOps } from "./links.ts";
 import { spanOps, type Kept } from "./marks.ts";
 import { unitsOf, type Unit } from "./units.ts";
 
@@ -111,16 +112,22 @@ export function facesOn(
 ): DocOp[] {
   const units = unitsOf(shownFaces(tokens, { ...has, ...metaFace(meta) }, {}));
   const look = plainFace(has, {});
-  if (units.every((u) => faceKey(u.look) === faceKey(look))) return [];
+  if (units.every((u) => faceKey(u.look) === faceKey(look) && u.link === null)) return [];
   const kept: Kept[] = units.flatMap((u, i) => {
     if (!takesFace(u)) return [];
     const { look: _drop, ...plain } = u;
-    const base = look === undefined ? plain : { ...plain, look };
+    const base = { ...plain, link: null, ...(look === undefined ? {} : { look }) };
     return [{ at: i, slot: i, base, now: u, fresh: true as const }];
   });
-  return [...spanOps(anchor, units, kept, FORMATS).ops];
+  const links = linkOps(
+    anchor,
+    units,
+    units.map(() => null),
+  );
+  return [...spanOps(anchor, units, kept, LINKED).ops, ...links];
 }
 const FORMATS: ReadonlySet<DocOp["op"]> = new Set(["format_runs"]);
+const LINKED: ReadonlySet<DocOp["op"]> = new Set(["format_runs", "set_link"]);
 
 /**
  * The format_runs that put a line's marks and faces back after its runs' own properties are cleared: each

@@ -8,6 +8,8 @@ import { equationForm, isEquation, parseEquation } from "@agentic-office/contrac
 
 export interface Makes {
   has(token: string): boolean;
+  /** A save puts links on the words of a line (set_link expressible), new ones too. */
+  readonly links: boolean;
 }
 
 /** A new equation's token whose form a line can write: its parse is the structure the save makes. */
@@ -19,9 +21,15 @@ const writable = (token: string): boolean => {
 /** A page field's token as the folder shows one, its stored result in quotes. */
 const PAGE_FIELD = /^⟦field (?:PAGE|NUMPAGES): "\d{1,6}"⟧$/u;
 
-export function copiesOf(fields: readonly string[], equations: boolean, pages = false): Makes {
+export function copiesOf(
+  fields: readonly string[],
+  equations: boolean,
+  pages = false,
+  links = false,
+): Makes {
   const set = new Set(fields);
   return {
+    links,
     has: (t) =>
       set.has(t) || (equations && isEquation(t) && writable(t)) || (pages && PAGE_FIELD.test(t)),
   };

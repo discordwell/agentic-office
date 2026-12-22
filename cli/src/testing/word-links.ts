@@ -15,8 +15,11 @@ import {
   savePackage,
 } from "@agentic-office/service/core";
 import type { PartName } from "@agentic-office/types";
+import { expect } from "vitest";
+import { runAo } from "../cli.ts";
+import { bodyLines, editBody } from "./files.ts";
 import { partText } from "./word-notes.ts";
-import { wordFile } from "./word.ts";
+import { mainXml, wordFile } from "./word.ts";
 
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink";
 const STYLED = '<w:rPr><w:rStyle w:val="Hyperlink"/></w:rPr>';
@@ -125,3 +128,27 @@ export function decided(file: string, how: "accept" | "reject"): string {
   const read = partXml(doc, mainDocumentPart(doc));
   return read?.ok === true ? read.xml.text : "";
 }
+
+/** The file opened, its body's lines edited by word pairs, and saved. */
+export async function edited(
+  file: string,
+  pairs: readonly (readonly [string, string])[],
+  ...flags: string[]
+): Promise<{ readonly exit: number; readonly text: string }> {
+  expect((await runAo(["open", file], {})).exit).toBe(0);
+  const all = bodyLines(file).join("\n");
+  for (const [was] of pairs) expect(all).toContain(was);
+  editBody(file, (ls) => ls.map((l) => pairs.reduce((s, [was, now]) => s.replace(was, now), l)));
+  return runAo(["save", file, ...flags], {});
+}
+export const wordsOf = (xml: string): string =>
+  [...xml.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/gu)].map((m) => m[1]).join("");
+/** The runs of a file's body that carry a link's style, by their words. */
+export const styled = (file: string): string[] =>
+  [...mainXml(file).matchAll(/<w:r(?: [^>]*)?>(?:(?!<\/w:r>)[\s\S])*?<\/w:r>/gu)]
+    .filter((m) => m[0].includes('w:rStyle w:val="Hyperlink"'))
+    .map((m) => wordsOf(m[0]));
+
+/** A table's cell with these blocks. */
+export const cell = (inner: string): string =>
+  `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${inner}</w:tc>`;

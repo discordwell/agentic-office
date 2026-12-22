@@ -314,7 +314,6 @@ function editPart(
     controls: p.ctx.controls(id),
     equations: p.ctx.equations(id),
     typedMarks: p.ctx.typedMarks,
-    targets: p.ctx.targets,
   });
   refused.push(...d.refused);
   const block = p.view.base.blocks.get(id)?.block;

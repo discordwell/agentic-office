@@ -25,6 +25,7 @@ import { readPlacements } from "./placements.ts";
 import { ownAsked, ownMade } from "./own-made.ts";
 import { readLettered } from "./lettered.ts";
 import { listForms, readKinds } from "./relist.ts";
+import { checkedLinks } from "./link-check.ts";
 import { readLists } from "./lists.ts";
 import { checkSpine } from "./moves.ts";
 import { checkAnchors, seqOf } from "./seq.ts";
@@ -141,12 +142,20 @@ export function diffFolder(
   keptNow: ReadonlySet<AnchorId> = new Set(),
 ): FolderDiff {
   const moved = movedLooks(base, styles);
-  const view = { ...baseView(base), tracked, keptBefore, keptNow, movedLooks: moved };
+  const view = {
+    ...baseView(base),
+    tracked,
+    keptBefore,
+    keptNow,
+    movedLooks: moved,
+    links: sw.expressible.has("set_link"),
+  };
   const editable = sw.notes === "edit" && sw.expressible.has("insert_note");
   const names = nameNotes(view, readEvery(view, typed), parsed, editable);
   const out = new Collect(base.files.map((f) => f.path));
   const lists = sw.expressible.has("set_list");
-  const now = closeBreaks(view, lists ? listForms(view, names.lines, out.notes) : names.lines);
+  const typedLinks = view.links ? checkedLinks(view, names.lines, out) : names.lines;
+  const now = closeBreaks(view, lists ? listForms(view, typedLinks, out.notes) : typedLinks);
   out.notes.push(...names.restored);
   const spaced = base.files.some((f) => f.path === STYLES_FILE && f.writable === true);
   fence(view, now, out, new Set(spaced ? [STYLES_FILE] : []));

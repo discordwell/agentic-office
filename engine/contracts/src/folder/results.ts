@@ -100,16 +100,20 @@ function changeLines(c: ChangeLine, short: boolean): Line[] {
   ];
 }
 
-/** Each ↳ line the save put back, on its own line: it is printed in every applied save, since it names what to write. */
+/** Each ↳ line the save put back and each link it left, on its own line: it is printed in every applied save, since it names what to write. */
 function restoredLines(notes: readonly FolderNote[]): Line[] {
   return notes.flatMap((n) =>
-    n.note === "attach_restored" ? [keep(`note: ${lineRef(n.at)}: ${restoredText(n.was, n.wrote)}`)] : [],
+    n.note === "attach_restored"
+      ? [keep(`note: ${lineRef(n.at)}: ${restoredText(n.was, n.wrote)}`)]
+      : n.note === "link_left"
+        ? [keep(`note: ${lineRef(n.at)}: ${n.said}`)]
+        : [],
   );
 }
 
 /** What a note with a text of its own, or of its kind, says of its line. */
 function phraseOf(
-  n: Exclude<FolderNote, { note: "folded" | "marks_given" | "attach_restored" }>,
+  n: Exclude<FolderNote, { note: "folded" | "marks_given" | "attach_restored" | "link_left" }>,
 ): string {
   if (n.note === "table_counted") return tableCountedText(n.words);
   if (n.note === "label_computed") return labelComputedText(n.typed, n.now);
@@ -128,7 +132,12 @@ function noteLine(notes: readonly FolderNote[]): Line[] {
           `${plural(count, "look-alike difference")} in unchanged words kept as the document has it (${plural(lines.length, "line", "lines").replace(/^\d+ /u, "")} ${listed(lines.map(String))})`,
         ];
   for (const n of notes)
-    if (n.note !== "folded" && n.note !== "marks_given" && n.note !== "attach_restored")
+    if (
+      n.note !== "folded" &&
+      n.note !== "marks_given" &&
+      n.note !== "attach_restored" &&
+      n.note !== "link_left"
+    )
       phrases.push(`${lineRef(n.at)}: ${phraseOf(n)}`);
   return phrases.length === 0 ? [] : [keep(`notes: ${phrases.join("; ")}`)];
 }

@@ -537,6 +537,7 @@ export function aoReceipt(
   const notWritten = refusedLines(apart.left, lineOf);
   // A ↳ line a save puts back is laid out as the document has it, not left as the agent wrote it.
   const putBack = refusedLines(restored(r.notes, lineOf, nowOf), lineOf);
+  const inPart = r.outcome === "partial" || r.notes.some((n) => n.note === "link_left");
   const moved = apart.moved.flatMap((m) => [
     ...refusedLines(m.problems, lineOf),
     `  you wrote: ${m.wrote}`,
@@ -564,7 +565,7 @@ export function aoReceipt(
           ...looks,
         ]
       : [
-          `Saved ${name}: ${plural(lines.length, "change")}, ${ownHow(own, lines, how)}.${r.outcome === "partial" && notWritten.length + putBack.length + moved.length > 0 ? PART : ""}`,
+          `Saved ${name}: ${plural(lines.length, "change")}, ${ownHow(own, lines, how)}.${inPart && notWritten.length + putBack.length + moved.length > 0 ? PART : ""}`,
           ...countLines(held),
           ...typedOver(held, r),
           ...looks,

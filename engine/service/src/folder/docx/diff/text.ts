@@ -15,7 +15,7 @@ import { keepsGuidance } from "./guidance-kept.ts";
 import { keptChars } from "./lookalike.ts";
 import { spanOps, type Kept } from "./marks.ts";
 import { readsOther } from "./link-reads.ts";
-import { Addresses, asLinked, given, linkOps, type Given } from "./links.ts";
+import { asLinked, given, linkOps, type Given } from "./links.ts";
 import { atomRefusal, linkRefusal, oneLinkRefusal, type Refusal } from "./problems.ts";
 import {
   align,
@@ -61,8 +61,6 @@ export interface TextInput {
   readonly equations: readonly (readonly EquationPart[] | null)[];
   /** New words carry the marks the line gives them (FolderSwitches.newWordMarks). */
   readonly typedMarks: boolean;
-  /** Every address a link of the document leads to (links.ts linkTargets). */
-  readonly targets: ReadonlySet<string>;
 }
 
 function nfcToken(t: InlineToken): InlineToken {
@@ -156,7 +154,6 @@ class TextWalk {
   readonly has: (string | null)[] = [];
   readonly instead: Unit[] = [];
   readonly folds = new Folds();
-  readonly links: Addresses;
   /** A kept word holds a look-alike the agent typed that is an edit (lookalike.ts): the core compares exactly. */
   typed = false;
   /** A typed atom the save refused, and the base's, which the agent's text takes back. */
@@ -167,7 +164,6 @@ class TextWalk {
   constructor(a: Alignment, input: TextInput) {
     this.a = a;
     this.input = input;
-    this.links = new Addresses(input.targets);
   }
 
   private span(s: Stretch): {
@@ -250,10 +246,9 @@ class TextWalk {
   }
 
   stretch(s: Stretch): void {
-    const { was, typed: wrote, from } = this.span(s);
+    const { was, typed: asTyped, from } = this.span(s);
     const core = given(this.a.base.units, from, from + was.length);
     const linked = this.input.expressible.has("set_link");
-    const asTyped = linked ? wrote.map((u) => this.links.settled(u, core.link)) : wrote;
     const filled = this.filled(was, asTyped, from);
     const wasAtoms = was.filter((u) => u.kind === "atom").map((u) => u.ch);
     const copy = (a: string): boolean => this.input.copies.has(a) && !wasAtoms.includes(a);
@@ -331,10 +326,7 @@ class TextWalk {
     else this.folds.add(bu, nu, chars);
     written.forEach((u, i) => {
       const base = chars === null ? (bu[Math.min(i, bu.length - 1)] ?? u) : u;
-      const wrote = nu[Math.min(i, nu.length - 1)] ?? u;
-      const typed = this.input.expressible.has("set_link")
-        ? this.links.settled(wrote, base.link)
-        : wrote;
+      const typed = nu[Math.min(i, nu.length - 1)] ?? u;
       const ch = chars?.[i] ?? typed.ch;
       if (ch !== u.ch) this.typed = true;
       this.kept.push({ at: this.after.length, slot: this.instead.length, base, now: typed });
@@ -370,7 +362,7 @@ export function diffText(input: TextInput): TextDiff {
   const instead = [...w.instead];
   for (const r of spans.revert) instead[r.slot] = { ...(instead[r.slot] as Unit), ...r.to };
   const notes = [...w.notes];
-  const refused = oneLinkRefusal([...w.refused, ...spans.refused, ...w.links.refused]);
+  const refused = oneLinkRefusal([...w.refused, ...spans.refused]);
   if (refused.length === 0 && readsOther(base, w.after))
     notes.push({ note: "link_reads_other", at: input.at });
   if (refused.length === 0 && keepsGuidance(a))

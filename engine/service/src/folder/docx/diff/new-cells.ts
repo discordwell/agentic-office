@@ -1,8 +1,8 @@
 // New cells from row lines: a new row's, a new table's, a new column's, and a cell's new paragraph. A new row's or
 // table's cell holds its paragraphs as the row line gives them, each with its form (cell-form.ts); a new column's cell
 // holds one. Each paragraph's words keep their marks; a ⟦field …⟧ token the body lets copy is a copy of that field,
-// and a ⟦equation …⟧ a new equation, as on a body line (copies.ts); any other atom, a link or a new column's second
-// paragraph is refused with the line to write instead.
+// and a ⟦equation …⟧ a new equation, as on a body line (copies.ts); a link goes on once the cell is made
+// (faces.ts facesOn); any other atom, or a new column's link or second paragraph, is refused with the line to write.
 import type { InlineToken } from "@agentic-office/contracts";
 import type { CellForm } from "@agentic-office/contracts/folder";
 import type { AnchorId, MarkSpan, RowHeight } from "@agentic-office/types";
@@ -35,6 +35,12 @@ export interface MadePart extends NewCell {
   readonly look: readonly string[];
 }
 
+const COLUMN_LINK: Refusal = {
+  code: "not_expressible",
+  capability: null,
+  said: "A new column goes in without links: write this cell's words plain, save, and give them their link in the next save.",
+};
+
 const rowLine = (e: Entry): RowLine => e.line as RowLine;
 const SPACE: InlineToken = { t: "text", text: " ", marks: [] };
 
@@ -57,8 +63,12 @@ function onePart(tokens: readonly InlineToken[], copies: Makes, what: NewWhat): 
     atoms.filter((a) => !copies.has(a)),
   );
   if (atom !== null) return { refused: atom, instead };
-  if (tokens.some((t) => t.t === "link"))
-    return { refused: formatRefusal(`${what} cannot carry a link yet.`), instead };
+  if (tokens.some((t) => t.t === "link")) {
+    if (!copies.links)
+      return { refused: formatRefusal(`${what} cannot carry a link yet.`), instead };
+    // A column's insert names its cells' paragraphs to no later operation (plan/pending.ts).
+    if (what === "A new column's cell") return { refused: COLUMN_LINK, instead };
+  }
   const fields = [...new Set(atoms)];
   return {
     text: tokensMatchText(tokens),

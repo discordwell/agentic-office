@@ -14,10 +14,10 @@ import { spineOf } from "./spine.ts";
 
 /**
  * Why an insert cannot rebuild this block where the agent moved its line, or null when it can: a paragraph, list item
- * or heading whose line holds no object and no link, carries no hand-set font and is not hidden. Its marks, style and
- * list are the new line's, as for any new line.
+ * or heading whose line holds no object, carries no hand-set font and is not hidden, nor a link where a save writes
+ * none (`links`). Its marks, style, list and links are the new line's, as for any new line.
  */
-function unmovable(b: ProjectedBlock, line: Anchored): string | null {
+function unmovable(b: ProjectedBlock, line: Anchored, links: boolean): string | null {
   if (b.kind === "row") return "a row moves only among its own table's rows";
   if (line.kind !== "block" || !("text" in b) || b.inCell !== null) return "it is not a paragraph";
   if (b.kind !== "paragraph" && b.kind !== "list_item" && b.kind !== "heading")
@@ -28,7 +28,7 @@ function unmovable(b: ProjectedBlock, line: Anchored): string | null {
     return "its hand-set fonts cannot be written again; take [other formatting] off the line to move it without them";
   const atoms = line.text.flatMap((t) => (t.t === "atom" ? [atomText(t.token)] : []));
   if (atoms.length > 0) return `it holds ${atoms.join(" and ")}, which a new line cannot hold`;
-  if (line.text.some((t) => t.t === "link"))
+  if (!links && line.text.some((t) => t.t === "link"))
     return "it holds a link, which a new line cannot hold yet";
   return null;
 }
@@ -39,7 +39,7 @@ export function rebuildable(view: BaseView, e: Entry): string | null {
   if (b === undefined) return "it is not a paragraph";
   if (!view.moveSafe)
     return "the document refers to its own bookmarks, which a moved paragraph would lose";
-  return unmovable(b, e.line);
+  return unmovable(b, e.line, view.links === true);
 }
 
 function after(seq: Seq, index: number): string {
@@ -77,10 +77,10 @@ function backAfter(
 
 /**
  * The moved line's words written as a new line, which saves, when that loses none of its content: only hand-set fonts
- * the reason names go. A line with an object or a link has no such line.
+ * the reason names go. A line with an object has no such line, nor one with a link where a save writes none.
  */
-const asNewLine = (line: Anchored): string | null =>
-  line.kind === "block" && !line.text.some((t) => t.t === "atom" || t.t === "link")
+const asNewLine = (line: Anchored, links: boolean): string | null =>
+  line.kind === "block" && !line.text.some((t) => t.t === "atom" || (!links && t.t === "link"))
     ? lineText({ ...line, anchor: "new", meta: line.meta.filter((m) => !FACTS.has(m)) })
     : null;
 
@@ -197,7 +197,7 @@ function unmoved(view: BaseView, seq: Seq, k: number, e: Entry, b: BaseEntry): U
   if (rowStays(seq, k, b)) return null;
   const why = rebuildable(view, e);
   if (why === null) return undecided(view, seq, b);
-  const instead = asNewLine(e.line);
+  const instead = asNewLine(e.line, view.links === true);
   const or =
     instead === null
       ? "and move the lines around it instead"

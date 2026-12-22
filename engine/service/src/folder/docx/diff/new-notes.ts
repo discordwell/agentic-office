@@ -13,6 +13,7 @@ import { occurrences } from "../../../core/projection/span.ts";
 import { NOTES_FILE } from "../parse/file.ts";
 import type { BaseView } from "./base.ts";
 import { blockText, lineText } from "./line.ts";
+import { newLinks } from "./links.ts";
 import { withMarks, type NoteNames } from "./note-names.ts";
 import { problem, type Refusal } from "./problems.ts";
 import type { Entry, NoteRef, Seq, Sink } from "./seq.ts";
@@ -52,12 +53,22 @@ const own = (l: FolderLine): string | null => {
 const PLAIN: Refusal = {
   code: "not_expressible",
   capability: "format_change",
-  said: "A new note's words are written plain: take off its marks, links and objects, and say in your reply what they were.",
+  said: "A new note's words are written plain: take off its marks and objects, and say in your reply what they were.",
 };
+const isPlain = (t: InlineToken): boolean => t.t === "text" && t.marks.length === 0;
+/** A link's words as a new note takes them: their underline is the link's look. */
+const isLink = (t: InlineToken): boolean =>
+  t.t === "link" &&
+  t.children.every((c) => c.t === "text" && c.marks.every((m) => m === "u"));
 
-/** A new note line's words, or why they cannot be written: plain text only, as insert_note writes them. */
-function wordsOf(text: readonly InlineToken[]): string | Refusal {
-  return text.every((t) => t.t === "text" && t.marks.length === 0) ? tokensMatchText(text) : PLAIN;
+/** A new note line's words and links, or why they cannot be written: insert_note writes no marks. */
+function wordsOf(typed: readonly InlineToken[]): NewBlock | Refusal {
+  const [first, ...rest] = typed;
+  // The space after the note's mark is the core's.
+  const text = first?.t === "text" ? [{ ...first, text: first.text.replace(/^ /u, "") }, ...rest] : typed;
+  if (!text.every((t) => isPlain(t) || isLink(t))) return PLAIN;
+  const links = newLinks(text);
+  return { text: tokensMatchText(text), ...(links.length === 0 ? {} : { links }) };
 }
 
 /** The new notes of the agent's notes.md, and the notes it deleted. `editable`: notes.md takes a note's words. */
@@ -97,8 +108,8 @@ export function readNotes(
     into.at.push(l.at);
     lines.add(lineKey(l.at));
     const words = wordsOf(note === null ? l.text : l.text.slice(1));
-    if (typeof words === "string") into.blocks.push({ text: words.replace(/^ /u, "") });
-    else into.refused ??= words;
+    if ("said" in words) into.refused ??= words;
+    else into.blocks.push(words);
   }
   return { fresh, lines, dropped, unread, unsure, waits };
 }

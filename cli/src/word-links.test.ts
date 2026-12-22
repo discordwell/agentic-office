@@ -5,11 +5,13 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
-import { bodyLines, editBody, removeCopies, reopenedLines } from "./testing/files.ts";
+import { removeCopies, reopenedLines } from "./testing/files.ts";
 import {
   addressesOf,
   bookmark,
+  cell,
   decided,
+  edited,
   link,
   linkedFile,
   linkField,
@@ -18,6 +20,8 @@ import {
   relationship,
   run,
   simpleLink,
+  styled,
+  wordsOf,
 } from "./testing/word-links.ts";
 import { partText } from "./testing/word-notes.ts";
 import { mainXml, wordFileWithParts } from "./testing/word.ts";
@@ -27,26 +31,6 @@ afterEach(removeCopies);
 const ROOMS = "https://thrush.example/rooms";
 const FEES = "https://thrush.example/fees";
 const URLS = { rIdA: ROOMS, rIdB: FEES };
-
-/** The file opened, its body's lines edited by word pairs, and saved. */
-async function edited(
-  file: string,
-  pairs: readonly (readonly [string, string])[],
-  ...flags: string[]
-): Promise<{ readonly exit: number; readonly text: string }> {
-  expect((await runAo(["open", file], {})).exit).toBe(0);
-  const all = bodyLines(file).join("\n");
-  for (const [was] of pairs) expect(all).toContain(was);
-  editBody(file, (ls) => ls.map((l) => pairs.reduce((s, [was, now]) => s.replace(was, now), l)));
-  return runAo(["save", file, ...flags], {});
-}
-const wordsOf = (xml: string): string =>
-  [...xml.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/gu)].map((m) => m[1]).join("");
-/** The runs of a file's body that carry a link's style, by their words. */
-const styled = (file: string): string[] =>
-  [...mainXml(file).matchAll(/<w:r(?: [^>]*)?>(?:(?!<\/w:r>)[\s\S])*?<\/w:r>/gu)]
-    .filter((m) => m[0].includes('w:rStyle w:val="Hyperlink"'))
-    .map((m) => wordsOf(m[0]));
 
 describe("a link's address", () => {
   it("changes for that link alone where two links share one relationship", async () => {
@@ -154,13 +138,11 @@ describe("a link's address", () => {
     const other = make();
     const refused = await edited(other, [[`(${ROOMS})`, "(#Prices)"]]);
     expect(refused.exit).toBe(1);
-    expect(refused.text).toContain('no bookmark named "Prices"');
+    expect(refused.text).toContain('the file has no bookmark "Prices"; it has #Rules.');
     expect(linksIn(other)).toEqual([["the rules", ROOMS]]);
   });
 
   it("changes in a table's cell", async () => {
-    const cell = (inner: string): string =>
-      `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${inner}</w:tc>`;
     const file = linkedFile(
       "Tack room.docx",
       `<w:tbl><w:tblPr><w:tblW w:w="8000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid><w:tr>${cell(par(run("Stall")))}${cell(par(run("See "), link("rIdA", "the plan"), run(" first")))}</w:tr></w:tbl>${par(run("End."))}`,
