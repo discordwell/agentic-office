@@ -1,6 +1,7 @@
 // A file as it is now against the file as it was, whoever changed it: what a person would mind.
 export { errorTexts, type ErrorText } from "./error-texts.ts";
 export { bookAlone, bookChange, bookWorked, type BookChange } from "./book.ts";
+export { repairedIn } from "./book-repaired.ts";
 export type { BookRead } from "./book-things.ts";
 export { newErrors } from "./book-values.ts";
 export { deckAlone, deckChange } from "./deck.ts";
