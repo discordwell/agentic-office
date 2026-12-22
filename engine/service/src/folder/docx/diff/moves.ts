@@ -12,6 +12,7 @@ import { problem } from "./problems.ts";
 import { isNested } from "./nested.ts";
 import type { Entry, Seq, Sink } from "./seq.ts";
 import { moreThanWords } from "./rows-leave.ts";
+import { notWritten, rowsAside } from "./rows-order.ts";
 import { spineOf } from "./spine.ts";
 import { movedTables } from "./table-moved.ts";
 
@@ -125,7 +126,12 @@ function rowStays(seq: Seq, k: number, b: BaseEntry): boolean {
 
 /** Why the save cannot move the line at k off the spine, or null when a delete and an insert rebuild its block. */
 function unmoved(view: BaseView, seq: Seq, k: number, e: Entry, b: BaseEntry): Unmoved | null {
-  if (rowStays(seq, k, b)) return heldByReject(view, seq, b);
+  if (rowStays(seq, k, b)) {
+    const more = notWritten(view, e);
+    if (more.length === 0) return heldByReject(view, seq, b);
+    const why = `it holds ${more.join(" and ")}, which a row written anew cannot hold`;
+    return { why, or: "and move the rows around it instead", instead: null };
+  }
   // A row that goes to another table, or a new one, is a new row there.
   if (b.block.kind === "row" && e.line.kind === "row" && !isNested(e)) {
     const more = moreThanWords(view, seq, e);
@@ -171,9 +177,10 @@ export function moveCrossed(view: BaseView, seq: Seq, given: readonly Entry[], o
 
 /** The spine check: blocks off the longest run in order moved, rebuilt as a delete and an insert, or refused. */
 export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
+  const aside = rowsAside(view, seq);
   const pairs = seq.entries
     .flatMap((e, k): [number, number][] =>
-      e.base === null || e.refused || ofCell(e.base) ? [] : [[e.base.order, k]],
+      e.base === null || e.refused || ofCell(e.base) || aside.has(k) ? [] : [[e.base.order, k]],
     )
     .sort((x, y) => x[0] - y[0]);
   // Where each section break's line is now, by the ordinal of the paragraph that holds it.
