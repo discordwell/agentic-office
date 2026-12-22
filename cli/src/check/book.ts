@@ -18,6 +18,7 @@ import { chartTexts } from "./book-chart-texts.ts";
 import { circles } from "./book-circles.ts";
 import { cutSince } from "./book-cut.ts";
 import { lowRows } from "./book-low.ts";
+import { oddFormulas } from "./book-odd-formulas.ts";
 import { columnsOnce } from "./book-once.ts";
 import { oneCells, takesOneCell } from "./book-one-cell.ts";
 import { unprefixed } from "./book-prefix.ts";
@@ -63,7 +64,7 @@ const holdsFormulas = (m: WorkbookModel): boolean =>
 const plainAt = (f: Finding): Finding => ({ ...f, at: f.at.replace(/ \((?:book|charts|format|names)\.md\)/gu, "") });
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<BookLook>[] = [unprefixed, circles, oneCells, shortSums, errorWords, unstyled, strayFaces, textFigures, rawDays, plainNumbers, programWords, cutSince, lowRows, edgesOver, printed];
+const FINDERS: readonly Finder<BookLook>[] = [unprefixed, circles, oneCells, shortSums, oddFormulas, errorWords, unstyled, strayFaces, textFigures, rawDays, plainNumbers, programWords, cutSince, lowRows, edgesOver, printed];
 
 /** The parts of a workbook's check. `old`: the workbook as it was, null where none is known. */
 export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit, joined = false, names?: FileNames): Part[] {

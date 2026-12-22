@@ -1,0 +1,149 @@
+// A cell of a column of formulas that does not do as the column does, as a script leaves one whose count of rows is one
+// off or that wrote over it: a formula that reads the row above or under its own, one that alone reads other cells than
+// those round it, or a typed number among them. Nothing on the sheet shows it. Named only where many like ones make it
+// sure, and never where the cell has a note or a look of its own, by which a person marks what is so on purpose; a
+// formula whose words or typed figures differ, as a rate that changed, is a person's too.
+import { rowsNow, sheetsNow, type Finding } from "@agentic-office/service/ao/check";
+import { shownFormula, translateFormula } from "@agentic-office/service/core/formula";
+import { isFilled } from "@agentic-office/service/core/regions";
+import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
+import { formatA1 } from "@agentic-office/types";
+import { blocksOf, oldOf } from "./book-columns.ts";
+import { cellsOn } from "./book-places.ts";
+import type { BookLook } from "./parts.ts";
+
+/** Formulas alike in the column that make one that differs sure. */
+const LIKE = 10;
+
+/** Each reference of a relative form whose row no $ holds, "R[-1]C[-2]" of "=R[-1]C[-2]*R2C5": its row's distance, and its column. */
+const REF = /(?<![\p{L}\p{N}_.\]])R(?:\[(-?\d+)\])?(C(?:\[-?\d+\]|\d+)?)(?![\p{L}\p{N}_.(])/gu;
+const rowsOf = (form: string): number[] => [...form.matchAll(REF)].map((m) => Number(m[1] ?? 0));
+/** The form with each such reference `by` rows further down. */
+const moved = (form: string, by: number): string =>
+  form.replace(REF, (_, row: string | undefined, col: string) => {
+    const to = Number(row ?? 0) + by;
+    return `R${to === 0 ? "" : `[${to}]`}${col}`;
+  });
+/** The form without the cells it reads: two alike do the same with other cells. */
+const doing = (form: string): string => form.replace(REF, "?");
+
+interface Formula {
+  readonly cell: CellModel;
+  readonly stored: string;
+  readonly form: string;
+}
+const formulaOf = (c: CellModel | undefined): Formula | null =>
+  c === undefined || c.formula === null || !c.formula.parsed || c.formula.spill !== null || c.formula.dataTable !== null ? null : { cell: c, stored: c.formula.stored, form: c.formula.relative };
+
+/** How many rows a form stands off `right`, which reads its own row; null where it is not that form moved. */
+function offBy(form: string, right: string): number | null {
+  const [is, own] = [rowsOf(form), rowsOf(right)];
+  const by = (is[0] ?? 0) - (own[0] ?? 0);
+  return by !== 0 && is.length === own.length && own.includes(0) && moved(right, by) === form ? by : null;
+}
+
+type Kind = "row" | "cells" | "typed";
+interface Odd {
+  readonly cell: CellModel;
+  readonly kind: Kind;
+  /** The rows it stands off its own, for kind "row". */
+  readonly by: number;
+  /** A formula like the ones round it, and how many they are; it read so itself before where null. */
+  readonly like: Formula;
+  readonly count: number | null;
+}
+
+/** Whether a cell is marked as one of its own: a note in its row, or a colour that none of its column's others has. */
+function isMarked(model: WorkbookModel, sheet: SheetModel, c: CellModel, others: readonly Formula[]): boolean {
+  const colours = (x: CellModel): string => `${String(model.styles.classOf(x.xf)?.fill)} ${String(model.styles.classOf(x.xf)?.font.color)}`;
+  return sheet.notes.some((n) => n.at.row === c.at.row) || !others.some((o) => colours(o.cell) === colours(c));
+}
+
+const kindOf = (c: CellModel | undefined): string => (c === undefined || !isFilled(c) ? "none" : c.formula === null ? c.input.kind : (c.cached?.kind ?? "number"));
+/** Whether a row holds what the formula would read there, as the row of a like one does: a number is typed for a row that lacks it. */
+function feeds(model: WorkbookModel, sheet: SheetModel, { cell }: Formula, row: number): boolean {
+  return (cell.formula?.refs ?? []).every((ref) => {
+    if ((ref.kind !== "cell" && ref.kind !== "range") || ref.range.top !== cell.at.row || ref.range.bottom !== cell.at.row) return true;
+    const on = ref.sheet === null ? sheet : model.sheets.find((s) => s.key === ref.sheet);
+    for (let col = ref.range.left; col <= Math.min(ref.range.right, on?.used?.right ?? 0); col++) if (kindOf(on?.cells.get(row, col)) !== kindOf(on?.cells.get(cell.at.row, col))) return false;
+    return true;
+  });
+}
+
+function oddOn(model: WorkbookModel, sheet: SheetModel, old: SheetModel | undefined): Odd[] {
+  const was = old === undefined ? null : oldOf(old, sheet);
+  const moved = old !== undefined && rowsNow(old, sheet).moved;
+  const block = blocksOf(sheet);
+  const cells = sheet.cells.rowNumbers().flatMap((r) => sheet.cells.row(r).filter(isFilled));
+  const odd = [...Map.groupBy(cells, (c) => `${c.at.col} ${block(c.at.row)[0]}`).values()].flatMap((column): Odd[] => {
+    const all = column.flatMap((c) => formulaOf(c) ?? []);
+    const [most = []] = [...Map.groupBy(all, (f) => f.form).values()].toSorted((a, b) => b.length - a.length);
+    const [like] = most;
+    if (like === undefined) return [];
+    const [first, last] = [like.cell.at.row, most.at(-1)?.cell.at.row ?? 0];
+    const right = new Set(most.map((f) => f.cell.at.row));
+    return column.flatMap((cell): Odd[] => {
+      const { row } = cell.at;
+      const [now, before] = [formulaOf(cell), was?.(cell) ?? old?.cells.get(row, cell.at.col)];
+      const had = formulaOf(before);
+      if (right.has(row) && had === null) return [];
+      if (now !== null && had !== null) {
+        // Rows that moved under a formula that stayed as it was are said by themselves (book-shifted.ts).
+        const by = had.stored === now.stored ? null : offBy(now.form, had.form);
+        const stood = by === null || !moved ? undefined : old?.cells.get(row + by, before?.at.col ?? 0)?.formula?.stored;
+        if (by !== null && stood !== now.stored) return [{ cell, kind: "row", by, like: had, count: null }];
+      }
+      if (right.has(row) || most.length < LIKE || row < first || row > last || rowsOf(like.form).length === 0) return [];
+      const same = before !== undefined && (now === null ? JSON.stringify(before.input) === JSON.stringify(cell.input) : had?.stored === now.stored);
+      if (same || isMarked(model, sheet, cell, most)) return [];
+      const alone = right.has(row - 1) && right.has(row + 1);
+      if (now === null) return alone && had === null && cell.input.kind === "number" && rowsOf(like.form).includes(0) ? [{ cell, kind: "typed", by: 0, like, count: most.length }] : [];
+      // One that does as the cell beside it does is right along its row, as the total of a column of totals is.
+      if ([-1, 1].some((to) => formulaOf(sheet.cells.get(row, cell.at.col + to))?.form === now.form)) return [];
+      const by = offBy(now.form, like.form);
+      if (by !== null && (alone || rowsOf(like.form).every((n) => n === 0))) return [{ cell, kind: "row", by, like, count: most.length }];
+      return alone && doing(now.form) === doing(like.form) ? [{ cell, kind: "cells", by: 0, like, count: most.length }] : [];
+    });
+  });
+  const byHand = new Set(odd.filter((o) => o.kind === "typed" && !feeds(model, sheet, o.like, o.cell.at.row)).map((o) => o.cell.at.row));
+  return odd.filter((o) => o.kind !== "typed" || !byHand.has(o.cell.at.row));
+}
+
+const rowSaid = (by: number, one: boolean): string => {
+  const [n, own] = [Math.abs(by), one ? "its own" : "their own"];
+  return n === 1 ? `the row ${by < 0 ? "above" : "under"} ${own}` : `${n} rows ${by < 0 ? "above" : "under"} ${own}`;
+};
+const a1 = ({ at }: CellModel): string => formatA1({ top: at.row, bottom: at.row, left: at.col, right: at.col }, null);
+
+function finding(sheet: SheetModel, odd: readonly Odd[]): Finding[] {
+  const [first] = odd;
+  if (first === undefined) return [];
+  const { cell, kind, by, like, count } = first;
+  const one = odd.length === 1;
+  const at = { row: cell.at.row, col: cell.at.col };
+  const own = kind === "row" ? translateFormula(cell.formula?.stored ?? "", { row: at.row + by, col: at.col }, at) : translateFormula(like.stored, like.cell.at, at);
+  const right = `\`=${shownFormula(own?.text ?? "")}\``;
+  const is = `${one ? "" : `${a1(cell)} `}\`=${shownFormula(cell.formula?.stored ?? "")}\``;
+  const others = `the ${count ?? 0} others like ${one ? "it" : "them"} in the column`;
+  const seen: Readonly<Record<Kind, string>> = {
+    row: `${one ? "its formula reads" : "their formulas read"} ${rowSaid(by, one)}, ${is}, where ${count === null ? `${one ? "it" : "they"} read ${one ? "its" : "their"} own before` : `${others} read their own`}`,
+    cells: `${one ? "its formula reads" : "their formulas read"} other cells, ${is}, than ${others}`,
+    typed: `${one ? "a typed number stands" : "typed numbers stand"} among ${count ?? 0} formulas like ${right}: ${one ? "it stays as it is" : "they stay as they are"} when the figures behind ${one ? "it" : "them"} change`,
+  };
+  return [{
+    key: `odd ${kind} ${sheet.name} ${a1(cell)}`,
+    at: cellsOn(sheet.name, odd.map((o) => o.cell.at)),
+    seen: seen[kind],
+    fix: kind === "typed" ? `Have ${one ? "a formula reckon it" : "formulas reckon them"}, ${one ? "" : `${a1(cell)} `}${right}, or say in your reply why ${one ? "it is a number" : "they are numbers"}` : `Make ${one ? "it" : a1(cell)} ${right}${one ? "" : " and the others likewise"}, or say in your reply why ${one ? "it reads" : "they read"} those`,
+    rank: 1,
+  }];
+}
+
+/** The cells that differ from their column since the change; all of them where no old file is known. */
+export function oddFormulas({ was, now }: BookLook): Finding[] {
+  const old = new Map(was === null ? [] : [...sheetsNow(was.model, now.model)].map(([a, b]) => [b, a] as const));
+  return now.model.sheets.flatMap((sheet) => {
+    if (sheet.kind !== "worksheet") return [];
+    return [...Map.groupBy(oddOn(now.model, sheet, old.get(sheet)), (o) => `${o.kind} ${o.by} ${o.count === null}`).values()].flatMap((odd) => finding(sheet, odd));
+  });
+}
