@@ -17,8 +17,11 @@ export function spotPoint(page: PageModel, down: number): { x: number; top: numb
   return { x: Math.max(0, w - 44), top: Math.min(h - 48, Math.max(24, down * h)) };
 }
 
+/** The height, in points, a note at a point of a page is held level with. */
+export const POINT = 10;
+
 /** What a note at a point of a page, with no words there, is about. */
-export const pointRect = (x: number, top: number): Rect => ({ x0: x, top, x1: x + 1, bottom: top + 10 });
+export const pointRect = (x: number, top: number): Rect => ({ x0: x, top, x1: x + 1, bottom: top + POINT });
 
 /** The heights tried, in percent of the page's: a line's height or two apart on a letter page's. */
 const HEIGHTS: readonly number[] = Array.from({ length: 19 }, (_, k) => 5 * (k + 1));

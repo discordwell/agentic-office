@@ -5,7 +5,7 @@
 // `printed`, text on the page, in blue. An ink after the first word, `highlight in green`, colours any of them by what
 // its note finds; a note of ours shows its ink after its kind, where a line changes it. `reply on` answers a note in
 // its thread. A `stamp` line, after the notes, is text printed on pages as part of them (stamps.ts).
-import type { NoteLine, PdfAnnotateItem, PdfProjection } from "@agentic-office/contracts";
+import type { NoteLine, PdfProjection } from "@agentic-office/contracts";
 import type { NoteInk } from "@agentic-office/types";
 import { stampEntries, type StampEntry } from "./stamps.ts";
 
@@ -130,9 +130,9 @@ export const NOTE_FORMS: readonly string[] = [
   "# Add a note: `on {anchor}: text` puts an icon on that field, black box or note;",
   // A note about particular words marks them, so a reader on screen sees which; an icon alone is for an area.
   '# `on page 3 "words": text` highlights those words of pages/03.md, its text on the mark; `underline on ...`',
-  "# underlines them; `icon on ...` puts an icon by them, for an area.",
+  '# underlines them; for an area, `icon on ...` puts an icon by them, `on page 3 level with "words"` one in the margin.',
   '# `on page 3 after "words": text` marks the place after them, where words went out or go in;',
-  "# `on page 3: text` at the top of a page with no words, `on page 3, 40% down: text` lower.",
+  "# `on page 3: text` at the top of a page with no words, `icon in blue on page 3, 40% down: text` lower.",
   // A pop-up prints nowhere: what the file's reader must see is printed, whatever the file holds. A note copied into a
   // calendar or a list is read without its page, so it carries what each entry needs.
   "# A note on a printout, a form or contract to send, or one a reader needs: `printed ` prints it",
@@ -172,64 +172,6 @@ export function notesFile(
   const head = `# The notes and marks of ${name}, one a line${none ? ": none yet" : ""}.`;
   const lines = [head, ...NOTE_FORMS, ...entries.map(noteLine), ...stamps.map((s) => s.line)];
   return { text: `${lines.join("\n")}\n`, entries, stamps };
-}
-
-/** How a new note's line asks it shown: printed on the page, its words highlighted or underlined, or an icon. */
-type Shown = "printed" | "highlight" | "underline" | "icon" | null;
-
-/** A new note's line as an annotate item, or null when the line is not in any form. */
-export function newNote(line: string): PdfAnnotateItem | null {
-  const reply = /^reply on \{?([0-9a-hjkmnp-tv-z]{6})\}?:\s*(.+)$/u.exec(line);
-  if (reply !== null) return { reply: reply[1] ?? "", note: reply[2] ?? "" };
-  const lead =
-    /^(printed|highlight|underline|icon)(?: in (red|blue|green|purple|orange))?\s+/u.exec(line);
-  const shown = (lead?.[1] ?? null) as Shown;
-  const ink = (lead?.[2] ?? null) as NoteInk | null;
-  const rest = lead === null ? line : line.slice(lead[0].length);
-  const kind = {
-    ...(shown === "printed" ? { printed: true } : {}),
-    ...(ink === null ? {} : { ink }),
-  };
-  // Only quoted words can be marked: a field, a box or a place on a page has no words to mark.
-  const marks = shown === "highlight" || shown === "underline";
-  const field = /^on \{?([0-9a-hjkmnp-tv-z]{6})\}?:\s*(.+)$/u.exec(rest);
-  if (field !== null)
-    return marks ? null : { note: field[2] ?? "", field: field[1] ?? "", ...kind };
-  // A page with no words to quote, as a scan: its top, or a share of the way down.
-  const spot = /^on page (\d+)(?:,? (\d{1,3})% down)?:\s*(.+)$/u.exec(rest);
-  if (spot !== null && Number(spot[2] ?? "0") <= 100)
-    return marks
-      ? null
-      : {
-          note: spot[3] ?? "",
-          spot: { page: spot[1] ?? "", down: Number(spot[2] ?? "0") / 100 },
-          ...kind,
-        };
-  return quotedNote(rest, shown, kind);
-}
-
-/**
- * A note at quoted words of a page: those words highlighted, or underlined, unless the line asks for an icon or
- * printed text; `after "words"` marks the place just after them with an icon, as no word is there to mark.
- */
-function quotedNote(
-  rest: string,
-  shown: Shown,
-  kind: Pick<PdfAnnotateItem, "printed" | "ink">,
-): PdfAnnotateItem | null {
-  const at = /^on page (\d+) (after )?"(.+?)"(?: #(\d+))?:\s*(.+)$/u.exec(rest);
-  if (at === null) return null;
-  const after = at[2] !== undefined;
-  if (after && (shown === "highlight" || shown === "underline")) return null;
-  const mark = after || shown === "printed" || shown === "icon" ? null : (shown ?? "highlight");
-  const occurrence = at[4] === undefined ? {} : { occurrence: Number(at[4]) };
-  return {
-    note: at[5] ?? "",
-    at: { text: at[3] ?? "", page: at[1] ?? "", ...occurrence },
-    ...(after ? { after: true } : {}),
-    ...kind,
-    ...(mark === null ? {} : { mark }),
-  };
 }
 
 /** A new note's line that asks for printed text and marked words at once: the two lines that do both. */

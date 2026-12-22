@@ -11,14 +11,14 @@ import type {
   RefusalReason,
 } from "@agentic-office/contracts";
 import { PDF_MAX_OPS } from "@agentic-office/contracts";
-import { checkAnchor, type NotePlace, type PageKey, type PdfOp } from "@agentic-office/types";
+import { checkAnchor, type PageKey, type PdfOp } from "@agentic-office/types";
 import { forbiddenFor } from "../fill/plan.ts";
 import { byField } from "../fill/resolve.ts";
 import type { PdfModel } from "../read/index.ts";
 import { placeAnchored } from "./inside.ts";
 import { placeNamed } from "./names.ts";
+import { besideNote, levelOn, spotOn } from "./places.ts";
 import { unprintable } from "./printed.ts";
-import { spotPoint } from "./printed-spot.ts";
 import { flat, quoted } from "./quotes.ts";
 import { stampOp } from "../stamp/resolve.ts";
 
@@ -226,50 +226,6 @@ function inPlace(
   return at.text === null ? null : keptAnswer(base, i, "note", at.text);
 }
 
-/** By an anchor: beside a note (at its words, else its mark), on a black box, or in a place for an answer. */
-function besideNote(model: PdfModel, given: string): NotePlace | null {
-  const parsed = checkAnchor(given.replace(/^\{|\}$/gu, ""));
-  if (!parsed.ok) return null;
-  const place = placeAnchored(model, parsed.anchor);
-  if (place !== null) return place;
-  for (const page of model.pages) {
-    const box = page.darkBoxes.findIndex((b) => b.anchor === parsed.anchor);
-    const rect = page.darkBoxes[box]?.rect;
-    if (rect !== undefined)
-      return { page: page.key, x: rect.x0, top: rect.top, words: [], quoted: "", box };
-  }
-  const n = model.notes.find((x) => x.anchor === parsed.anchor);
-  if (n === undefined) return null;
-  const first = n.on?.quads[0] ?? n.rect;
-  return {
-    page: n.page,
-    x: first.x0,
-    top: first.top,
-    words: n.on?.quads ?? [],
-    quoted: n.on?.quoted ?? "",
-  };
-}
-
-/**
- * A place on a page with no words to quote: `down` of the way from its top, near its right edge, where the mark then
- * goes in the nearest free space as any note's does.
- */
-function spotOn(
-  model: PdfModel,
-  spot: NonNullable<PdfAnnotateItem["spot"]>,
-  i: number,
-): NotePlace | RefusalReason {
-  const page = model.pages[Number.parseInt(spot.page, 10) - 1];
-  if (page === undefined)
-    return issue(
-      i,
-      "spot.page",
-      "is not a page of the file",
-      `a page from 1 to ${model.pages.length}`,
-    );
-  return { page: page.key, ...spotPoint(page, spot.down), words: [], quoted: "" };
-}
-
 /**
  * A new note on a field or beside another note, named by anchor, at quoted words of a page, or at a spot of one. A
  * printed note in a place a page prints for an answer is that place's value (inPlace), and where the file takes no
@@ -296,8 +252,10 @@ function added(
   const beside = item.field === undefined ? null : besideNote(model, item.field);
   if (beside !== null) return { op: { op: "note", on: beside, ...shown }, note: null };
   if (item.spot !== undefined) {
-    const on = spotOn(model, item.spot, i);
-    return "code" in on ? on : { op: { op: "note", on, ...shown }, note: null };
+    const on = spotOn(model, item.spot);
+    if (on !== null) return { op: { op: "note", on, ...shown }, note: null };
+    const pages = `a page from 1 to ${model.pages.length}`;
+    return issue(i, "spot.page", "is not a page of the file", pages);
   }
   if (item.field !== undefined) {
     const f = byField(model.form?.fields ?? [], item.field, view);
@@ -306,6 +264,7 @@ function added(
   }
   const hit = quoted(model, item.at ?? { text: "" });
   if ("code" in hit) return hit;
+  if (item.level === true) return { op: { op: "note", on: levelOn(hit), ...shown }, note: null };
   const on = {
     page: hit.page.key,
     x: hit.x,
@@ -320,6 +279,8 @@ function added(
 
 /** A mark with no quoted words to mark: a field, a spot, the place after words, or text printed beside them. */
 function misusedKeys(item: PdfAnnotateItem, printed: boolean, i: number): RefusalReason | null {
+  if (item.level === true && (item.at === undefined || item.after === true || item.mark !== undefined))
+    return issue(i, "level", "goes with quoted words alone", 'a new note {"note","at","level"}');
   if (item.mark !== undefined && (item.at === undefined || item.after === true || printed))
     return issue(
       i,
@@ -358,7 +319,7 @@ function itemOp(
       i,
       "",
       "names no note, or more than one, or after with no at",
-      'one of {"note","field"}, {"note","at"} with "after" or "mark" or neither, {"note","spot"}, {"reply","note"}, {"change","note","expect"} or {"remove","expect"}',
+      'one of {"note","field"}, {"note","at"} with "after", "mark" or "level" or none, {"note","spot"}, {"reply","note"}, {"change","note","expect"} or {"remove","expect"}',
     );
   if (item.reply !== undefined) return replyTo(model, base, item, item.reply, i);
   return item.remove !== undefined || item.change !== undefined

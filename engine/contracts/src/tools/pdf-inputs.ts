@@ -89,6 +89,8 @@ export interface PdfAnnotateItem {
   readonly after?: boolean;
   /** With `at`: the quoted words are highlighted or underlined, the note's text on that mark, in place of an icon. */
   readonly mark?: NoteMark;
+  /** With `at`: the note stands near the page's right edge, level with the line the words are on, and marks no words. */
+  readonly level?: boolean;
   /** A place on a page with no words to quote, as a scan has none: its page and how far down, 0 the top, 1 the foot. */
   readonly spot?: { readonly page: string; readonly down: number };
   readonly printed?: boolean;
@@ -243,6 +245,7 @@ export const PdfAnnotateInputSchema: Schema<PdfAnnotateInput> = z.strictObject({
         at: quote,
         after: opt(z.boolean()),
         mark: opt(z.enum(["highlight", "underline"])),
+        level: opt(z.boolean()),
         spot: opt(z.strictObject({ page: pages, down: z.number().min(0).max(1) })),
         printed: opt(z.boolean()),
         ink: opt(z.enum(NOTE_INKS)),
