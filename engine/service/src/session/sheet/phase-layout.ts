@@ -19,6 +19,7 @@ import { lineThrough } from "../../core/refs/plan.ts";
 import type { HolderChange } from "../../core/refs/types.ts";
 import { panesText } from "../../core/regions/views.ts";
 import { narrowColumns } from "../../core/regions/widths.ts";
+import { calculatedColumns } from "../../core/sheet-ops/calculated.ts";
 import type { SheetDraft } from "../../core/sheet-ops/index.ts";
 import {
   planLayout,
@@ -155,14 +156,27 @@ function factsOf(
   });
 }
 
-/** The batch's tables, made before its recalculation; with none, the book as it is. */
+/**
+ * The batch's tables, made before its recalculation, and the formula of each table column it made or wrote whole
+ * (`written`: its cells, where it leaves them); with none, the book as it is.
+ */
 export function tablesFirst(
   book: SheetDraft,
   ops: readonly FormatAt[],
   changes: readonly HolderChange[],
+  written: readonly CellAt[],
 ): TablesDone | Failed {
-  const t = applyTables(book, ops, (r) => through(r, changes));
-  return t ?? { book, parts: [], facts: [], declared: [], made: new Set() };
+  const t = applyTables(book, ops, (r) => through(r, changes)) ?? {
+    book,
+    parts: [],
+    facts: [],
+    declared: [],
+    made: new Set<number>(),
+  };
+  if ("reason" in t) return t;
+  const c = calculatedColumns(t.book, new Set(t.declared.map((d) => d.part)), written);
+  if (typeof c === "string") return fault(c);
+  return { ...t, book: c.book, parts: [...new Set([...t.parts, ...c.parts])] };
 }
 
 /** The first format op that made no table and whose cells, widths and panes already were so. */

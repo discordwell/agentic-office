@@ -323,7 +323,7 @@ async function settled(
     return was === null ? undefined : ctx.trustAt(was);
   };
   // Tables first: a formula over a new table's column is worked out with the table there.
-  const tabled = tablesFirst(book, ph.formats, changes);
+  const tabled = tablesFirst(book, ph.formats, changes, formulas);
   if ("reason" in tabled) return refused(tabled.reason, tabled.index);
   const s = await settle({ ...ctx, trustAt }, draft, tabled.book, writes, [
     ...re.all,
