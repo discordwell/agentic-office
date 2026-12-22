@@ -64,7 +64,8 @@ describe("a sheet one page wide that prints too small to read", () => {
     expect(line).toMatch(/^- ⚑ Sheet1 prints too small to read: at about [1-4]\d% of its size, its 11 point text at about [2-5]\./u);
     expect(line).not.toContain("before this save");
     expect(line).toContain("the text of C2, which runs past column C as far as column");
-    expect(formatLines(line)).toEqual([expect.stringMatching(/^widths: A \d+ · C \d+$/u), "C2: wrap"]);
+    const wrapped = "C2: align left · indent 1 · wrap";
+    expect(formatLines(line)).toEqual([expect.stringMatching(/^widths: A \d+ · C \d+$/u), wrapped]);
     add(file, "format.md", formatLines(line));
     expect(flag(await save(file))).toBe("");
     expect(promised(line)).toBeGreaterThanOrEqual(60);
@@ -123,12 +124,12 @@ async function osiers(rows: readonly string[], widths: string | null = null): Pr
 describe("long texts in many rows", () => {
   const table = ["1 | Osiers | Hurdles | Wattle", ...TWELVE.map((r) => `${r} | Tuft ${r} | ${r * 3} | ${r}. ${REMARK}${REMARK}`)];
   it.each([
-    ["in the last column of a table", table, "C"],
-    ["under one another, nothing beside them", ["A1: Jottings", ...TWELVE.map((r) => `A${r}: ${r}. ${REMARK}${REMARK}`)], "A"],
-  ])("are given a column as wide as the page has room for, not wrapped in the narrow one they stand in: %s", async (_, rows, col) => {
+    ["in the last column of a table", table, "C", "align left · indent 1 · wrap"],
+    ["under one another, nothing beside them", ["A1: Jottings", ...TWELVE.map((r) => `A${r}: ${r}. ${REMARK}${REMARK}`)], "A", "wrap"],
+  ])("are given a column as wide as the page has room for, not wrapped in the narrow one they stand in: %s", async (_, rows, col, look) => {
     const { file, text } = await osiers(rows);
     const line = flag(text);
-    expect(formatLines(line), text).toEqual([expect.stringMatching(new RegExp(`^widths: ${col} \\d+$`, "u")), `${col}2:${col}13: wrap`]);
+    expect(formatLines(line), text).toEqual([expect.stringMatching(new RegExp(`^widths: ${col} \\d+$`, "u")), `${col}2:${col}13: ${look}`]);
     expect(promised(line)).toBe(100);
     add(file, "format.md", formatLines(line));
     await save(file);
@@ -139,7 +140,7 @@ describe("long texts in many rows", () => {
     const stoops = Array.from({ length: 19 }, (_, k) => `Stoop ${k + 1}`).join(" | ");
     const { file, text } = await osiers([`1 | Wherry | ${stoops} | Wattle`, ...TWELVE.map((r) => `${r} | Tuft ${r} | ${stoops.replace(/Stoop /gu, String(r))} | ${r}. ${REMARK}`)]);
     const line = flag(text);
-    expect(line, text).toMatch(/; with `widths: U 40` and `U2:U13: wrap` under ## Sheet1 in format\.md and ` · prints column A at the left of each page` in place of/u);
+    expect(line, text).toMatch(/; with `widths: U 40` and `U2:U13: align left · indent 1 · wrap` under ## Sheet1 in format\.md and ` · prints column A at the left of each page` in place of/u);
     add(file, "format.md", formatLines(line));
     const book = at(file, "book.md");
     writeFileSync(book, readFileSync(book, "utf8").replace("one page wide", "prints column A at the left of each page"));
