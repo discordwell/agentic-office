@@ -5,6 +5,7 @@ import { parseA1, type Area } from "@agentic-office/types";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { sheetPackageStatements } from "../../core/checks/sheet-package.ts";
 import type { SheetEdit } from "../xlsx/edits.ts";
+import { blankFindings } from "./book-blanks.ts";
 import { editsOf } from "./book-edits.ts";
 import { colsNow, rowsNow, type RowMap } from "./book-rows.ts";
 import { shiftedIn, type Sheets } from "./book-shifted.ts";
@@ -71,6 +72,7 @@ export function bookChange(was: BookRead, now: BookRead): BookChange {
       ...gone(was, now, still),
       ...chartFindings(was.doc, now.doc),
       ...cellFindings(x, now.model),
+      ...[...still].flatMap(([s, to]) => (s.kind === "worksheet" ? blankFindings(to, rows(s)) : [])),
       ...valueless(was.model, now.model),
     ],
     edits: [

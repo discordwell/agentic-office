@@ -171,4 +171,21 @@ describe("ao check on a workbook against the workbook as it was", () => {
     expect(await ao("check", same, "--against", old)).toEqual({ exit: 0, text: "Glazes.xlsx against Glazes.xlsx: nothing to mend found." });
     expect((await ao("check", same, "--against", old.replace(/xlsx$/u, "csv"))).exit).toBe(2);
   });
+
+  it("names the cells left empty in a new row of a list whose other rows hold them, and none where the row is a note", async () => {
+    const list = (...rows: (readonly (string | number | null)[])[]): string => {
+      const s = new XSheet("Glazes");
+      s.cols.push({ min: 1, max: 4, width: 14 });
+      s.line(1, 1, ["Glaze", "Sold", "Price", "Shelf"].map((v) => ({ v })));
+      for (const [k, row] of rows.entries()) s.line(k + 2, 1, row.map((v) => (v === null ? null : { v })));
+      return book(s);
+    };
+    const rows = [["Celadon", 10, 6, "A"], ["Tenmoku", 20, 6, "A"], ["Shino", 30, 7, "B"], ["Raku", 14, 9, "B"], ["Slip", 8, 5, "C"]];
+    const old = list(...rows);
+    expect(await findings(list(...rows.slice(0, 3), ["Ash", 12, null, "C"], ...rows.slice(3)), old)).toEqual([
+      '- sheet "Glazes", C5 ("Ash"): empty in a new row, where every row round it holds something. Fill it in as the others are, or say in your reply what is still open.',
+    ]);
+    expect(await findings(list(...rows.slice(0, 3), ["Ash", 12, 8, "C"], ...rows.slice(3)), old)).toEqual([]);
+    expect(await findings(list(...rows.slice(0, 3), ["Fired in the new kiln:", null, null, null], ...rows.slice(3)), old)).toEqual([]);
+  });
 });
