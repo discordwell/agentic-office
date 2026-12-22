@@ -157,8 +157,9 @@ function widened(
   for (const at of ask.shown) {
     const sheet = sheetOf(model, at.sheet);
     const c = sheet?.cells.get(at.row, at.col);
-    if (sheet === undefined || c === undefined || widths.get(sheet.key)?.has(at.col) === true)
-      continue;
+    if (sheet === undefined || c === undefined) continue;
+    const was = widths.get(sheet.key)?.get(at.col);
+    if (was?.why === "set" || was?.why === "fit") continue;
     const cut = text ? cutOf(model, sheet, c) : null;
     const why = showsHashes(model, sheet, c) ? "shown" : cut !== null ? "text" : null;
     if (why === null) continue;
@@ -168,7 +169,6 @@ function widened(
     // Text that runs over empty cells needs its column only as wide as what they leave.
     const need = (why === "text" ? cut?.need : null) ?? cellNeed(model, sheet, c)?.need ?? 0;
     const to = widthFor(need);
-    const was = cols.get(at.col);
     if (to > from && (was === undefined || to > was.to))
       cols.set(at.col, { col: at.col, from, to, why });
   }
