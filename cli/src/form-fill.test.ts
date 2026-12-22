@@ -317,6 +317,34 @@ describe("an older form field", () => {
     expect(xml.match(/w:fldCharType="end"/gu)).toHaveLength(2);
   });
 
+  it("for text that holds nothing shows empty quotes, takes words between them and shows them again once emptied", async () => {
+    const file = wordFile(
+      "Berth.docx",
+      para(run("Name: "), olderText()) +
+        para(run("Mooring: "), olderText("<w:textInput/>", "")) +
+        para(run("Club: "), olderText("<w:textInput/>", "Avon SC")) +
+        para(run("Boat: "), olderText()),
+    );
+    await runAo(["open", file], {});
+    const none = '⟦field FORMTEXT: ""⟧';
+    const lines = bodyLines(file).join("\n");
+    expect(lines).toContain(`Name: ${none}`);
+    expect(lines).toContain(`Mooring: ${none}`);
+    const r = await saved(file, [
+      written("Name", '""', '"Ines Moura"'),
+      written("Mooring", '""', '"East quay"'),
+      written("Club", '"Avon SC"', '""'),
+      written("Boat", '""', '"   "'),
+    ]);
+    expect(r.text).not.toMatch(/Not written|Not saved/u);
+    const again = (await reopenedLines(file)).join("\n");
+    expect(again).toContain('Name: ⟦field FORMTEXT: "Ines Moura"⟧');
+    expect(again).toContain('Mooring: ⟦field FORMTEXT: "East quay"⟧');
+    expect(again).toContain(`Club: ${none}`);
+    expect(again).toContain(`Boat: ${none}`);
+    expect(mainXml(file).split(EMPTY)).toHaveLength(3);
+  });
+
   it("for text is held to its length, its date to its format, and one Word works out is left", async () => {
     const file = wordFile(
       "Berth.docx",

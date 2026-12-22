@@ -2,6 +2,7 @@
 // three included, except that a run's side is judged by whitespace alone and not by punctuation, so **(b)** marks
 // "(b)" as a reader expects. An unpaired * or ~ is literal; ~ pairs only as ~~.
 import type { AtomKind, InlineToken, Mark, RunLook } from "../projection.ts";
+import { shownForm } from "./form.ts";
 import { faceKey, readFace } from "./look.ts";
 import { overLook } from "./scripts.ts";
 import { PARAGRAPH_BREAK, scanInline, type Node, type Tag } from "./scan.ts";
@@ -148,7 +149,7 @@ export const FACED: ReadonlySet<AtomKind> = new Set(["field"]);
 /** An atom node as a token, a field with the face of the look span it is in. */
 function atomOf(n: Extract<Node, { k: "atom" }>, face: RunLook | null): InlineToken {
   const look = face !== null && FACED.has(n.atom) ? { look: face } : {};
-  return { t: "atom", atom: n.atom, token: n.token, ...look };
+  return { t: "atom", atom: n.atom, token: shownForm(n.token), ...look };
 }
 
 export interface InlineRead {

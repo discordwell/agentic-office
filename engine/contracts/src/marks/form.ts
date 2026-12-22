@@ -1,7 +1,16 @@
 // The tokens of the form fields that take words, a content control's or an older field's, and the words in their quotes.
-// An older field that shows none has no quotes.
+// An older drop-down that shows none has no quotes.
 const FORM = /^⟦(?:control "(.*)"|field FORM(?:TEXT|DROPDOWN)(?:: "(.*)")?)⟧$/su;
 const TOKENS = /⟦(?:[^⟦⟧]|⟦[^⟦⟧]*⟧)*⟧/gu;
+
+/** An older text field with no words, or with blanks alone. */
+const BLANK = /^⟦field FORMTEXT(?:: "\s*")?⟧$/u;
+
+/**
+ * A token as a line shows it and as a typed one is read: an older text field that holds nothing has empty quotes, to
+ * write its value between. Word fills such a field with en spaces, which look like spaces and match none typed.
+ */
+export const shownForm = (token: string): string => (BLANK.test(token) ? '⟦field FORMTEXT: ""⟧' : token);
 
 export const isForm = (token: string): boolean => FORM.test(token);
 
