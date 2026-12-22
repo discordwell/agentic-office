@@ -155,13 +155,15 @@ export function unitAtOffset(
   return null;
 }
 
+type LinkUnit = ReturnType<typeof unitAtOffset>;
+
 interface Link {
   readonly part: PartName;
   /** The part is presentation.xml, whose p:sldIdLst and custom shows the delete and custom_shows answer. */
   readonly main: boolean;
   readonly rel: string;
-  readonly els: readonly { readonly el: number; readonly kind: Found }[];
-  readonly unit: ReturnType<typeof unitAtOffset>;
+  /** Each element that names the relationship, with the unit it is in: words copied beside others share theirs. */
+  readonly els: readonly { readonly el: number; readonly kind: Found; readonly unit: LinkUnit }[];
 }
 
 const isLink = (k: Found): boolean => k === "hyperlink" || k === "action";
@@ -182,12 +184,11 @@ function linksTo(d: SlideDeleted): Link[] {
     const t = rels.length === 0 ? null : partTokens(doc, p.name);
     const isMain = partKey(p.name) === main;
     for (const r of rels) {
-      const els =
-        t === null ? [] : naming(t, r.id).map((el) => ({ el, kind: kindOf(t, el, isMain) }));
-      const first = els.find((e) => e.kind !== "list" && e.kind !== "view");
-      const at = first === undefined || t === null ? -1 : (t.start[first.el] ?? -1);
-      const unit = at < 0 ? null : unitAtOffset(d.bound, p.name, at);
-      out.push({ part: p.name, main: isMain, rel: r.id, els, unit });
+      const unitOf = (at: number | undefined): LinkUnit => (at === undefined ? null : unitAtOffset(d.bound, p.name, at));
+      const els = (t === null ? [] : naming(t, r.id).map((el) => ({ el, kind: kindOf(t, el, isMain), at: t.start[el] }))).map(
+        ({ el, kind, at }) => ({ el, kind, unit: kind === "list" || kind === "view" ? null : unitOf(at) }),
+      );
+      out.push({ part: p.name, main: isMain, rel: r.id, els });
     }
   }
   return out;
@@ -239,8 +240,8 @@ function refusal(d: SlideDeleted, links: readonly Link[]): RefusalReason {
       .filter((e) => e.kind !== "view" && e.kind !== "list")
       .slice(0, 1)
       .map((e) => ({
-        from: l.unit?.anchor ?? d.anchor,
-        slide: l.unit?.slide ?? d.number,
+        from: e.unit?.anchor ?? d.anchor,
+        slide: e.unit?.slide ?? d.number,
         kind: shown(e.kind) ? e.kind : ("unknown_extension" as const),
       })),
   );
@@ -249,7 +250,7 @@ function refusal(d: SlideDeleted, links: readonly Link[]): RefusalReason {
 
 /** Why the links refuse the delete, or null when the delete may take them. */
 function refused(d: SlideDeleted, links: readonly Link[]): RefusalReason | null {
-  if (links.some((l) => l.unit === null && l.els.some((e) => isLink(e.kind))))
+  if (links.some((l) => l.els.some((e) => isLink(e.kind) && e.unit === null)))
     return { code: "unsupported_in_v1", capability: "master_edit", anchor: d.anchor };
   const kinds = links.flatMap((l) => l.els.map((e) => e.kind));
   const fixed = kinds.some((k) => k === "zoom" || k === "unknown_extension");
@@ -267,10 +268,12 @@ export const SLIDE_LINKS: SlideHolder = {
     const changed: AnchorId[] = [];
     for (const l of links) {
       for (const e of l.els) edits.push({ part: l.part, edit: { remove: e.el } });
-      if (l.unit === null || !l.els.some((e) => isLink(e.kind))) continue;
-      changed.push(l.unit.anchor);
-      const where = l.unit.notes ? `in slide ${l.unit.slide}'s notes` : `on slide ${l.unit.slide}`;
-      removed.push(`the link ${where} to slide ${d.number}`);
+      const units = new Map(l.els.flatMap((e) => (e.unit === null || !isLink(e.kind) ? [] : [[e.unit.anchor, e.unit] as const])));
+      for (const [anchor, unit] of units) {
+        changed.push(anchor);
+        const where = unit.notes ? `in slide ${unit.slide}'s notes` : `on slide ${unit.slide}`;
+        removed.push(`the link ${where} to slide ${d.number}`);
+      }
     }
     return {
       ok: true,
