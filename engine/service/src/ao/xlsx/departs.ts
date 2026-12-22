@@ -9,6 +9,7 @@ import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, formatA1, parseA1, type Area, type CellAt } from "@agentic-office/types";
 import { blocksOf, type Block } from "./blocks.ts";
 import type { LooksKept } from "./looks-kept.ts";
+import { partTotals } from "./part-totals.ts";
 
 /** Departures named one by one; past this many the rest are counted. */
 const NAMED = 8;
@@ -159,7 +160,7 @@ function headerText(model: WorkbookModel): (d: string) => boolean {
  * The line of cells unlike the rest of their column in the saved workbook `model`, of those the calls named, and the
  * look lines that make them alike; none for none. The look of a cell in `looked.looks`, which a look line of the save
  * gave it, the formula of a cell in `looked.fills`, which a range line of the save gave it, and a look `looked.kept`
- * finds the cell had before are not named.
+ * finds the cell had before are not named. A total over part of its rows has a line of its own.
  */
 export function departedLines(
   model: WorkbookModel,
@@ -168,8 +169,8 @@ export function departedLines(
 ): string[] {
   const all = called.length === 0 ? [] : stillTrue(model, called);
   const header = headerText(model);
-  const departs = all.filter((d) => !asked(d, looked) && !header(d));
-  if (departs.length === 0) return [];
+  const { rest: departs, said } = partTotals(model, all.filter((d) => !asked(d, looked) && !header(d)));
+  if (departs.length === 0) return said;
   // A cell unlike its column two ways, a typed text in a formula column of numbers, is named once, by the first.
   const once = departs.filter((d, k) => departs.findIndex((x) => cellOf(x) === cellOf(d)) === k);
   const named = `${once.slice(0, NAMED).join("; ")}${once.length > NAMED ? ` and ${once.length - NAMED} more` : ""}`;
@@ -180,5 +181,6 @@ export function departedLines(
       : `; to give them their column's look, write in format.md ${likes.join(", ")}`;
   return [
     `unlike the rest of their column now (a value, formula or look of their own): ${named}${fix}`,
+    ...said,
   ];
 }
