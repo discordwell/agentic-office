@@ -182,12 +182,16 @@ const formless = (op: DocOp): boolean =>
   (op.op === "set_paragraph" && op.toStyle === true) ||
   (op.op === "set_section" && Object.keys(op).every((k) => NUMBERING.has(k)));
 
-/** Whether every change a tracked save wrote, its comments and reviews aside, is one Word has no tracked form for. */
+/**
+ * Whether every change a tracked save wrote, its comments and reviews aside, is one Word has no tracked form for; not
+ * where runs went along with a style's new typeface, each by a tracked change.
+ */
 function untracked(f: SaveFacts, receipts: readonly Applied[]): boolean {
   const wrote = f.changes.filter((_, k) => (f.byChange[k] ?? []).length > 0);
   const ops = wrote.flatMap((c) => (c.c === "format" ? c.ops : []));
   return (
     receipts.some((x) => x.mode === "tracked") &&
+    !receipts.some((x) => x.notes.some((n) => n.note === "style_changed" && n.along === true)) &&
     wrote.every((c) => c.c === "format" && c.ops.every((op) => formless(op) || COMMENTS.has(op.op))) &&
     ops.some(formless)
   );

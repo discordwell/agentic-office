@@ -14,7 +14,8 @@ import {
 } from "../../styles/slots.ts";
 import { child, children } from "../../wml/index.ts";
 import { elementRange, escapeAttribute, textContent } from "../../xml/index.ts";
-import { withFonts } from "./fonts.ts";
+import type { FontSlot } from "../../styles/props.ts";
+import { withFonts, withSlots } from "./fonts.ts";
 import type { RevisionIds } from "./ids.ts";
 import { withParagraph, type Inherited, type ParaSet } from "./para.ts";
 import { PROPERTIES, savedProperties, type PropertyWrite } from "./props.ts";
@@ -191,6 +192,8 @@ export interface RunFormat {
   /** A typeface for every letter it formats, and for one script's alone (styles/run-fonts.ts). */
   readonly font?: string | null;
   readonly fonts?: ScriptFonts;
+  /** Each slot of w:rFonts by its name, whatever the words: a typeface, or null to take the run's own off. */
+  readonly slots?: ReadonlyMap<FontSlot, string | null>;
   /** Points. */
   readonly size?: number | null;
   /**
@@ -342,6 +345,7 @@ export function withFormat(
     if (xml !== null) items.push({ name, xml });
   }
   if (f.font !== undefined || f.fonts !== undefined) items = withFonts(w, items, f, text);
+  if (f.slots !== undefined) items = withSlots(w, items, f.slots);
   if (f.language !== undefined) items = withLanguage(w, items, f.language, textSlot(text ?? ""));
   // Each known element at its schema place; an unknown one keeps the place of the known element before it.
   const rank = new Map<number, number>();

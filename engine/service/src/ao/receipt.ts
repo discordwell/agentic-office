@@ -392,8 +392,9 @@ function noneNeeded(notes: readonly FolderNote[]): string {
 function changeLines(lines: readonly Shown[], own: OwnMarks): string[] {
   let asked = 0;
   const out: string[] = [];
-  for (const c of lines) if (unasked(c) || asked++ < SHOWN) out.push(`- ${changeText(c)}${ownText(own(c))}`);
-  const more = lines.length - out.length;
+  const said = lines.filter((c) => c.k !== "op" || c.noted !== true);
+  for (const c of said) if (unasked(c) || asked++ < SHOWN) out.push(`- ${changeText(c)}${ownText(own(c))}`);
+  const more = said.length - out.length;
   return more === 0 ? out : [...out, `- and ${plural(more, "change")} more`];
 }
 

@@ -2,7 +2,7 @@
 // one rewrite of each run a run format splits, with revision ids in plan order. Each op declares what its block shows
 // after the write, for the effect guard.
 import type { ApplyContext, FormatEffect } from "@agentic-office/contracts";
-import type { OpId, PartName, RevisionKey } from "@agentic-office/types";
+import type { AnchorId, OpId, PartName, RevisionKey } from "@agentic-office/types";
 import { styleNumbering, type StyleSheet } from "../styles/index.ts";
 import {
   formattedRunProps,
@@ -18,12 +18,15 @@ import type { Named } from "../wml/index.ts";
 import { elementRange, TOKEN, tokenText, type XmlSplice } from "../xml/index.ts";
 import type { FormatPlan } from "./format-plan.ts";
 import type { CharSeg, TextSeg } from "./layout.ts";
+import type { Follow } from "./style-copies.ts";
+import type { Writer } from "./writer.ts";
 
 export interface FormatWriter {
   readonly ctx: ApplyContext;
   readonly ids: RevisionIds;
   part(part: PartName): { readonly n: Named; readonly splices: XmlSplice[] };
   readonly formatted: FormatEffect[];
+  readonly changed: Writer["effect"]["changed"];
   /** The revision keys each op wrote. */
   readonly perOp: Map<OpId, RevisionKey[]>;
 }
@@ -138,7 +141,28 @@ function writeParagraph(
   return { ok: true };
 }
 
-/** Writes every format plan of the batch, grouped by paragraph. */
+/**
+ * The runs and marks that go along with a style's new face, each as a format of its own, so that tracked mode records
+ * it: Word tracks no style. Each of their blocks is declared once.
+ */
+function writeFollows(w: FormatWriter, p: FormatPlan): void {
+  const before = w.ids.keys.length;
+  const direct = w.ctx.mode === "direct";
+  const touched = new Map<AnchorId, Follow>();
+  for (const f of p.follows ?? []) {
+    const write = f.mark ? markFormat : formattedRunProps;
+    const made = write(f.n, f.el, f.format, w.ids, w.ctx.stamp, direct);
+    if (!made.ok) continue;
+    w.part(f.part).splices.push(made.splice);
+    touched.set(f.anchor, f);
+  }
+  for (const [anchor, { text, words }] of touched)
+    if (words) w.formatted.push({ op: p.op, anchor, what: "run", text });
+    else w.changed.push({ op: p.op, anchor, before: text, after: text });
+  credit(w, [p.op], before);
+}
+
+/** Writes every format plan of the batch, grouped by paragraph, then what goes along with a style's. */
 export function writeFormats(
   w: FormatWriter,
   plans: readonly FormatPlan[],
@@ -155,6 +179,7 @@ export function writeFormats(
     const done = writeParagraph(w, first.n, group, sheet);
     if (!done.ok) return done;
   }
+  for (const p of plans) writeFollows(w, p);
   for (const p of plans) w.formatted.push({ op: p.op, anchor: p.target.anchor, ...p.declared });
   return { ok: true };
 }

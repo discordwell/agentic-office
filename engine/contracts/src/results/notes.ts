@@ -1,9 +1,9 @@
 // The text of each receipt note, for a write's result and a finish's: one line, "note: " and what it says.
 import type { ReceiptNote } from "../receipt-notes.ts";
-import type { ParaFacts } from "../para-facts.ts";
 import { plural, staysSaid } from "../view/lines.ts";
 import { andList } from "../pdf-view/words.ts";
 import { languagesText } from "./languages.ts";
+import { styleChangedText } from "./style-changed.ts";
 import { placeText } from "./text.ts";
 
 /** "Calc!B7:F7 (the claim of Calc!A7:F7 gave no value for them)": cells an accepted claim did not check. */
@@ -94,18 +94,6 @@ function tableLookText(n: TableLook): string {
   return `the new table ${n.where} {${n.anchor}} ${whoseText(n)}${styleText(n)} and ${n.borders}; its cells are "${n.cells}"${face}, ${n.points} pt${like}${header}${shade}${right}${over}${taken}`;
 }
 
-const fields = (p: ParaFacts): readonly (readonly [string, string])[] => [
-  ["space before", `${p.spaceBefore} pt`],
-  ["space after", `${p.spaceAfter} pt`],
-  ["line spacing", p.lineSpacing],
-  ["keep with next", p.keepWithNext ? "on" : "off"],
-  ["alignment", p.align],
-  ["border", p.border ?? "none"],
-  ["shading", p.shade ?? "none"],
-  ["page break before", p.pageBreak === true ? "on" : "off"],
-  ["keep lines together", p.keepLines === true ? "on" : "off"],
-];
-
 /** The look a new block took from its style's paragraphs, after its style. */
 const usualText = (look: readonly string[] | undefined): string =>
   look === undefined || look.length === 0
@@ -147,17 +135,6 @@ export const commentTakenText = (
   const [what, rule] = TAKEN[n.by];
   return `note: ${where}: the comment "${n.words}" went with ${what} it sat on: ${rule}, as Word does. To keep its point, add it again on kept words, or say it in your reply`;
 };
-
-/** "space after 0 pt → 8 pt, keep with next off → on": the facts that differ. */
-export function paraChanges(before: ParaFacts, after: ParaFacts): string {
-  const now = fields(after);
-  return fields(before)
-    .flatMap(([words, was], k) => {
-      const is = now[k]?.[1];
-      return is === undefined || is === was ? [] : [`${words} ${was} → ${is}`];
-    })
-    .join(", ");
-}
 
 type LookNote = Extract<
   ReceiptNote,
@@ -215,22 +192,8 @@ function lookText(n: LookNote): string {
             : "; its first row no longer repeats";
       return `note: table {${n.anchor}} now has ${styleText(n)} and ${n.borders}${rows}${header}`;
     }
-    case "style_changed": {
-      const changes = [
-        ...(n.face === undefined ? [] : [`face ${n.face.before} → ${n.face.after}`]),
-        ...(paraChanges(n.before, n.after) === "" ? [] : [paraChanges(n.before, n.after)]),
-      ].join(", ");
-      const own =
-        n.own === undefined || n.own === 0
-          ? "except where one sets its own"
-          : `except the ${plural(n.own, "paragraph")} that set a font or size of their own, which keep it (doc.format "run" with \`clear\` takes it off)`;
-      const body = `${plural(n.paragraphs, "paragraph")} in the body`;
-      const some = n.paragraphs > 0 ? `${n.margins}` : plural(n.margins ?? 0, "paragraph");
-      const margins = n.margins === undefined ? [] : [`${some} in the headers and footers`];
-      const where = [...(n.paragraphs > 0 || n.margins === undefined ? [body] : []), ...margins];
-      const follow = n.paragraphs + (n.margins ?? 0) === 1 ? "follows" : "follow";
-      return `note: style "${n.style}": ${changes}; its ${where.join(" and ")} ${follow}, ${own}. Word has no tracked form for a style, so this was written directly`;
-    }
+    case "style_changed":
+      return styleChangedText(n, 'doc.format "run" with `clear` on one makes it follow');
     case "style_first_use":
       return firstUseText(
         n,

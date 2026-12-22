@@ -19,7 +19,7 @@ export function headingOf(sheet: StyleSheet, p: WPara, pStyle: string | null): n
 }
 
 /** The list a paragraph belongs to: its own numPr, else its style's. numId 0 removes numbering. */
-function numberingOf(
+export function numberingOf(
   wdoc: WDoc,
   p: WPara,
   pStyle: string | null,

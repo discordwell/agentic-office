@@ -20,6 +20,19 @@ export interface Remarked {
   readonly runs: number;
   readonly marks: number;
 }
+/** A line whose words keep a typeface or a size of their own where its style's changed. */
+export interface KeptLook {
+  readonly anchor: AnchorId;
+  /** What they keep, in a line's words: "MS Gothic, 14 pt". */
+  readonly look: string;
+  /** Its words, its number before them. */
+  readonly text: string;
+  readonly heading?: true;
+  /** The table it is a cell's line of. */
+  readonly table?: AnchorId;
+  /** The numbers of the list whose first line it is keep it, `text` the number; the words do not. */
+  readonly numbers?: true;
+}
 
 export type ReceiptNote =
   | {
@@ -158,11 +171,16 @@ export type ReceiptNote =
       /** Those in the headers and footers, where there are any. */
       readonly margins?: number;
       /**
-       * Its face before and after, as "Calibri 11 pt", when the format set one; and how many of its paragraphs keep a
-       * font or size of their own (one font).
+       * Its face before and after, as "Calibri 11 pt", when the format set one; and the lines whose words keep a
+       * typeface or size of their own, by that look. `own`: how many did, as a receipt of an earlier version says it.
        */
       readonly face?: { readonly before: string; readonly after: string };
+      readonly kept?: readonly KeptLook[];
       readonly own?: number;
+      /** Of a save that tracks nothing, which has no change to call untracked. */
+      readonly direct?: true;
+      /** Words that stated its old typeface or size themselves went along, each by a tracked change. */
+      readonly along?: true;
     }
   /**
    * A style no paragraph of the document had, first given to `anchor`: what it draws as, and what the paragraph
@@ -270,6 +288,14 @@ const RemarkedSchema: Schema<Remarked> = z.strictObject({
   styles: count,
   runs: count,
   marks: count,
+});
+const KeptLookSchema: Schema<KeptLook> = z.strictObject({
+  anchor: AnchorIdSchema,
+  look: z.string(),
+  text: z.string(),
+  heading: opt(z.literal(true)),
+  table: opt(AnchorIdSchema),
+  numbers: opt(z.literal(true)),
 });
 
 export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
@@ -391,7 +417,10 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     paragraphs: z.number().int().min(0),
     margins: opt(z.number().int().min(1)),
     face: opt(z.strictObject({ before: z.string(), after: z.string() })),
+    kept: opt(z.array(KeptLookSchema)),
     own: opt(z.number().int().min(0)),
+    direct: opt(z.literal(true)),
+    along: opt(z.literal(true)),
   }),
   z.strictObject({
     note: z.literal("style_first_use"),

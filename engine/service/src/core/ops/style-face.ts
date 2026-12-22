@@ -1,8 +1,8 @@
 // A paragraph style's face as a format gives it (SetParagraph with toStyle): the run properties to write and the note's
-// words for it, the paragraphs that have the style and those whose runs set their own face; and the refusals of a face
+// words for it, the paragraphs that have the style; and the refusals of a face
 // asked of a paragraph alone, and of a change to a style the file does not define.
 import type { RefusalReason } from "@agentic-office/contracts";
-import { SCRIPTS, scriptsTold, type Script } from "@agentic-office/contracts/marks";
+import { SCRIPTS, type Script } from "@agentic-office/contracts/marks";
 import type { SetParagraph } from "@agentic-office/types";
 import {
   effectiveProps,
@@ -10,7 +10,6 @@ import {
   fontsSaid,
   paragraphStyleId,
   paragraphStyleName,
-  statesFont,
   withFaces,
   type RunProps,
   type StyleSheet,
@@ -119,21 +118,4 @@ export function styleFace(
     ...(op.italic === undefined ? {} : { italic: op.italic }),
   };
   return { run, said: { before, after } };
-}
-
-/** The paragraphs of style `id` whose runs set their own font or size, which a new face of the style leaves as is. */
-export function ownFace(blocks: readonly WBlock[], id: string, sheet: StyleSheet): number {
-  let n = 0;
-  for (const b of blocks)
-    if (b.k === "p") {
-      const own = b.pieces.some(
-        (x) =>
-          x.k === "text" &&
-          x.text.trim() !== "" &&
-          (x.direct.sz !== undefined || scriptsTold(x.text, x.direct).some((s) => statesFont(x.direct, s))),
-      );
-      n += paragraphStyleId(sheet, b.styleId) === id && own ? 1 : 0;
-    } else if (b.k === "sdt") n += ownFace(b.blocks, id, sheet);
-    else for (const r of b.rows) for (const c of r.cells) n += ownFace(c.blocks, id, sheet);
-  return n;
 }

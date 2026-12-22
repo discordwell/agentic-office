@@ -5,6 +5,7 @@
 import { attr, child, children, intAttr, wVal, type Named } from "../wml/names.ts";
 import { formatNumber } from "./formats.ts";
 import { readParaProps, type ParaProps } from "./para.ts";
+import { readRunProps, type RunProps } from "./props.ts";
 import type { StyleSheet } from "./styles.ts";
 
 export interface LevelDef {
@@ -19,6 +20,9 @@ export interface LevelDef {
   readonly indent: Pick<ParaProps, "left" | "first">;
   /** The level's numbers have a size of its own, whatever their paragraphs' marks state. */
   readonly sized: boolean;
+  /** Its own run properties, and the token of its w:lvl. */
+  readonly run: RunProps;
+  readonly at: number;
 }
 interface NumDef {
   readonly abstract: string;
@@ -55,6 +59,8 @@ function readLevel(n: Named, lvl: number): LevelDef {
     pStyle: v("w:pStyle") ?? null,
     legal: legal >= 0 && (wVal(n, legal) ?? "1") !== "0",
     sized: child(n, child(n, lvl, "w:rPr"), "w:sz") >= 0,
+    run: readRunProps(n, child(n, lvl, "w:rPr")).props,
+    at: lvl,
   };
 }
 

@@ -80,6 +80,16 @@ function resolveFonts(sheet: StyleSheet, p: Mutable<RunProps>): void {
   if (latin !== undefined && "face" in latin) p.font = latin.face;
 }
 
+/** The typeface properties state for each slot, a theme's as the theme has it; a slot they leave out is not in it. */
+export function slotFaces(sheet: StyleSheet, p: RunProps): ReadonlyMap<FontSlot, string> {
+  const props: Mutable<RunProps> = p.fonts === undefined ? {} : { fonts: p.fonts };
+  resolveFonts(sheet, props);
+  return new Map(FONT_SLOTS.flatMap((slot) => {
+    const ref = props.fonts?.[slot];
+    return ref !== undefined && "face" in ref ? [[slot, ref.face] as const] : [];
+  }));
+}
+
 /** The typeface w:rFonts markup `xml` states for letters of each script, a theme's as the theme has it. */
 export function facesStated(sheet: StyleSheet, xml: string): Faces {
   const stated = (name: string): string | undefined =>

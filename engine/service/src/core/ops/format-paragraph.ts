@@ -33,7 +33,8 @@ import {
 } from "../wml/index.ts";
 import { slotsInUse } from "../constructs/marked.ts";
 import { viewOf } from "../projection/view.ts";
-import { countOf, FACE, faceWithoutStyle, ownFace, styleFace, styleNotDefined } from "./style-face.ts";
+import { styleFollows } from "./style-copies.ts";
+import { countOf, FACE, faceWithoutStyle, styleFace, styleNotDefined } from "./style-face.ts";
 import { styleLanguage } from "./style-language.ts";
 import { paraFacts } from "./format-facts.ts";
 import { formatPlan, type FormatPlan } from "./format-plan.ts";
@@ -259,6 +260,7 @@ export function resolveParagraph(
     ...face?.run,
     ...(language === null ? {} : { language: language.edit }),
   };
+  const follows = styleFollows(c, op, style);
   const base = sheet.byId.get(style)?.basedOn ?? null;
   const body = c.wdoc.stories.find((s) => s.scope === "body")?.blocks ?? [];
   const margins = c.wdoc.stories
@@ -284,7 +286,8 @@ export function resolveParagraph(
                   after: said.map((x) => x.after).join(", "),
                 },
               }),
-          ...(face === null ? {} : { own: ownFace(body, style, sheet) }),
+          ...(follows.kept.length === 0 ? {} : { kept: follows.kept }),
+          ...(c.tracked !== true ? { direct: true as const } : follows.runs.length === 0 ? {} : { along: true as const }),
         },
       ],
       defines: [
@@ -296,7 +299,9 @@ export function resolveParagraph(
           inherited: inheritedOf(sheet, base),
           ...(Object.keys(run).length === 0 ? {} : { run }),
         },
+        ...follows.levels,
       ],
+      ...(follows.runs.length === 0 ? {} : { follows: follows.runs }),
     }),
   };
 }

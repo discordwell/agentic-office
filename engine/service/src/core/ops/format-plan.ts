@@ -6,6 +6,7 @@ import type { ParagraphFormat, RunFormat } from "../revisions/write/index.ts";
 import type { Definition } from "../styles/define.ts";
 import type { Named, WPara } from "../wml/index.ts";
 import type { Layout } from "./layout.ts";
+import type { Follow } from "./style-copies.ts";
 import type { Target } from "./targets.ts";
 
 /** A run format's writes: the span in the block's match text and, per run, the part of the span it holds. */
@@ -44,6 +45,8 @@ export interface FormatPlan {
   readonly notes: readonly ReceiptNote[];
   /** Definitions the write adds untracked: a built-in style, a new list (styles/define.ts). */
   readonly defines?: readonly Definition[];
+  /** The runs and marks anywhere in the document that go along with a style's new face (style-copies.ts). */
+  readonly follows?: readonly Follow[];
 }
 
 export function formatPlan(
@@ -53,7 +56,7 @@ export function formatPlan(
   n: Named,
   p: WPara,
   rest: Pick<FormatPlan, "declared"> &
-    Partial<Pick<FormatPlan, "paragraph" | "runs" | "mark" | "notes" | "defines">>,
+    Partial<Pick<FormatPlan, "paragraph" | "runs" | "mark" | "notes" | "defines" | "follows">>,
 ): FormatPlan {
   return {
     k: "format",
@@ -68,5 +71,6 @@ export function formatPlan(
     declared: rest.declared,
     notes: rest.notes ?? [],
     ...(rest.defines === undefined ? {} : { defines: rest.defines }),
+    ...(rest.follows === undefined ? {} : { follows: rest.follows }),
   };
 }

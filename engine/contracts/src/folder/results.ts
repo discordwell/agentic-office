@@ -21,6 +21,7 @@ import {
 import { restoredText } from "./restored.ts";
 import type { ReceiptNote } from "../receipt-notes.ts";
 import { firstUseText, noteText, numberingDirectText } from "../results/notes.ts";
+import { styleChangedText } from "../results/style-changed.ts";
 import type { FolderNote, FolderProblem, LineAt } from "./types.ts";
 
 /** A refusal shows at most this many lines, the rest counted; a lower cap hides lines the agent then guesses at. */
@@ -75,6 +76,7 @@ function changeLines(c: ChangeLine, short: boolean): Line[] {
     const kept = c.kept.length === 0 ? "" : ` · kept: ${c.kept.join(", ")}`;
     return [keep(head), ...landedLines(c.landed, short, kept)];
   }
+  if (c.k === "op" && c.noted === true) return [];
   if (c.k === "deleted")
     return [
       keep(
@@ -155,6 +157,8 @@ export function folderLookText(n: ReceiptNote): string {
         ? `take "page numbers from ${n.now}" off the section's line`
         : `write "page numbers from ${n.was}" on the section's line again`,
     );
+  if (n.note === "style_changed")
+    return styleChangedText(n, "To make one follow, take that out of the [ ] or { } on its line");
   return n.note === "style_first_use"
     ? firstUseText(n, "to give it another look, write that look on its line in styles.md")
     : noteText(n);

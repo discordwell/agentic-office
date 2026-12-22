@@ -84,6 +84,8 @@ export type ChangeLine =
       readonly landed: Landed | null;
       /** What the save did that no line asked, such as a table it widened with its section's text. */
       readonly unasked?: true;
+      /** A note of the report's looks says it whole, as a style's new typeface: it is counted and not said again. */
+      readonly noted?: true;
     };
 /**
  * An existing comment a tracked save left on deleted words only, which Word does not show until the change is decided:

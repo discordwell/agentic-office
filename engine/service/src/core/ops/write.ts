@@ -384,6 +384,7 @@ export function writePlans(
       ids: w.ids,
       part: (part) => partOf(w, wdoc, part),
       formatted: w.effect.formatted,
+      changed: w.effect.changed,
       perOp,
     },
     formats,

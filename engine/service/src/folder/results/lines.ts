@@ -652,6 +652,12 @@ export function changesLines(
   });
 }
 
+/** A style's new typeface or size is told by its note alone, with what follows it and what does not. */
+const faceNoted = (styled: string, receipt: Applied | undefined): { readonly noted?: true } =>
+  receipt?.notes.some((n) => n.note === "style_changed" && n.face !== undefined && styled.startsWith(`the ${n.style} style `)) === true
+    ? { noted: true }
+    : {};
+
 /** The receipt's lines of one change. */
 function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLine[] {
   switch (c.c) {
@@ -723,7 +729,7 @@ function changeLines(f: LineFacts, c: FolderChange, k: number): ChangeLine[] {
           op.op === "review_revisions" && asked !== undefined ? landedOf([asked]) : null;
         const styled = styledWords(f.base, c, op);
         if (styled !== null)
-          return [{ k: "op", at: c.at, anchor: null, words: styled, landed: null }];
+          return [{ k: "op", at: c.at, anchor: null, words: styled, landed: null, ...faceNoted(styled, asked?.receipt) }];
         return [
           {
             k: "op",

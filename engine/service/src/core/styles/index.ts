@@ -57,6 +57,7 @@ export {
   CONDITIONS,
   effectiveProps,
   facesStated,
+  slotFaces,
   styledProps,
   type CellStyle,
   type Condition,

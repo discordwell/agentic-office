@@ -28,6 +28,7 @@ import {
   type XmlSplice,
 } from "../xml/index.ts";
 import { languageSplices, type LanguageChange, type Unmark } from "./language.ts";
+import { followSplices, type LevelFollows } from "./level-follows.ts";
 import type { LevelsMade } from "./levels.ts";
 import { levelsOfKind, outlineDefault, type NewList } from "./lists.ts";
 import { runXml, type RunFace } from "./style-run.ts";
@@ -39,6 +40,7 @@ export type Definition =
   | Restyle
   | NewList
   | LevelsMade
+  | LevelFollows
   | Relanguage;
 /**
  * The document's languages changed (language.ts): its default's slots, each style's copy of an old value, and the
@@ -229,6 +231,7 @@ function numberingEdits(
   doc: OpenDocument,
   lists: readonly NewList[],
   levels: readonly LevelsMade[],
+  follows: readonly LevelFollows[],
 ): Made {
   const main = mainDocumentPart(doc);
   const part = related(relationshipsOf(doc, main), "numbering");
@@ -252,7 +255,7 @@ function numberingEdits(
         part,
         text: spliceXml(
           n.t.source,
-          [...added, ...made].sort((a, b) => a.from - b.from),
+          [...added, ...made, ...followSplices(n, follows)].sort((a, b) => a.from - b.from),
         ),
       },
     };
@@ -340,6 +343,7 @@ export function definitionEdits(doc: OpenDocument, defs: readonly Definition[]):
   const restyles = new Map<string, Restyle>();
   const lists = new Map<number, NewList>();
   const levels: LevelsMade[] = [];
+  const follows: LevelFollows[] = [];
   let language: Relanguage | null = null;
   // A built-in style is written as the first format that adds it says; a heading's formats all say one look.
   for (const d of defs)
@@ -354,6 +358,7 @@ export function definitionEdits(doc: OpenDocument, defs: readonly Definition[]):
         ...(Object.keys(run).length === 0 ? {} : { run }),
       });
     } else if (d.k === "levels") levels.push(d);
+    else if (d.k === "level_follows") follows.push(d);
     else lists.set(d.numId, d);
   for (const [id, style] of styles) {
     const change = restyles.get(id);
@@ -369,7 +374,9 @@ export function definitionEdits(doc: OpenDocument, defs: readonly Definition[]):
     styles.size + restyles.size === 0 && language === null
       ? null
       : stylesEdit(doc, [...styles.values()], [...restyles.values()], language),
-    lists.size + levels.length === 0 ? null : numberingEdits(doc, [...lists.values()], levels),
+    lists.size + levels.length + follows.length === 0
+      ? null
+      : numberingEdits(doc, [...lists.values()], levels, follows),
   ]) {
     if (made === null) continue;
     if (!made.ok) return made;

@@ -131,6 +131,7 @@ export function readParagraph(r: BlockReader, p: number): WPara {
     markProps: props.markProps,
     para: props.para,
     pieces: inline.pieces,
+    ...(r.cell === null ? {} : { cell: r.cell }),
     counted: inline.counted,
     shapes: [...r.inherited, ...props.shapes, ...inline.shapes],
   };

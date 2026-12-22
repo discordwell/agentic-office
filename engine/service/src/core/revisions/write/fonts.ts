@@ -14,6 +14,15 @@ const isOn = (items: Items, name: string): boolean => {
   return xml !== undefined && !/=(?:"|')(?:0|false|off)(?:"|')/u.test(xml);
 };
 
+/** The attributes w:rFonts states among `items`, by local name: each as written, and its value. */
+const statedIn = (items: Items): ReadonlyMap<string, { readonly text: string; readonly raw: string }> =>
+  new Map(
+    [...(items.find((x) => x.name === "w:rFonts")?.xml ?? "").matchAll(ATTRIBUTE)].map((m) => [
+      (m[1] ?? "").replace(/^.*:/u, ""),
+      { text: m[0], raw: m[2] ?? m[3] ?? "" },
+    ]),
+  );
+
 /** `items` with w:rFonts holding what `asked` sets for a run of words `text`; none left where no slot or hint is. */
 export function withFonts(
   w: W,
@@ -21,10 +30,7 @@ export function withFonts(
   asked: FontsAsked,
   text: string | null,
 ): { readonly name: string; readonly xml: string }[] {
-  const had = items.find((x) => x.name === "w:rFonts")?.xml ?? "";
-  const own = new Map(
-    [...had.matchAll(ATTRIBUTE)].map((m) => [(m[1] ?? "").replace(/^.*:/u, ""), { text: m[0], raw: m[2] ?? m[3] ?? "" }]),
-  );
+  const own = statedIn(items);
   const complex = isOn(items, "w:cs") || isOn(items, "w:rtl");
   const hinted = own.get("hint")?.raw === "eastAsia" ? ({ hint: "eastAsia" } as const) : {};
   const words = text === null ? null : { text, props: { ...hinted, ...(complex ? { complex } : {}) } };
@@ -35,6 +41,16 @@ export function withFonts(
   const drawn = slotsAsked(asked, words);
   // One script's typeface asked by its name is that script's alone.
   const set = asked.fonts === undefined ? withAlong(drawn, held) : drawn;
+  return withSlots(w, items, set);
+}
+
+/** `items` with these slots of w:rFonts set, each with its typeface, or with null taken off, a theme's with it. */
+export function withSlots(
+  w: W,
+  items: Items,
+  set: ReadonlyMap<FontSlot, string | null>,
+): { readonly name: string; readonly xml: string }[] {
+  const own = statedIn(items);
   const slots = FONT_SLOTS.flatMap((slot) => {
     const to = set.get(slot);
     if (typeof to === "string") return [` ${w.el(slot)}="${escapeAttribute(to)}"`];

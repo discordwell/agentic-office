@@ -5,6 +5,7 @@ import type { PartName, RowHeight, StoryScope } from "@agentic-office/types";
 import type { Numbering } from "../styles/numbering.ts";
 import type { ParaProps } from "../styles/para.ts";
 import type { RunProps } from "../styles/props.ts";
+import type { CellStyle } from "../styles/resolve.ts";
 import type { NumRef, StyleSheet } from "../styles/styles.ts";
 import type { ControlProps } from "./controls.ts";
 import type { FormField } from "./form-field.ts";
@@ -144,6 +145,8 @@ export interface WPara {
   /** Its own spacing, keep with next, alignment and indent (styles/para.ts). */
   readonly para: ParaProps;
   readonly pieces: readonly Piece[];
+  /** What the cell that holds it gives it of its table's style; none outside every table. */
+  readonly cell?: CellStyle;
   readonly counted: Counted;
   readonly shapes: readonly ShapeProblem[];
   /** The block-level content control round this paragraph alone, which `pieces` shows as the one control it holds. */

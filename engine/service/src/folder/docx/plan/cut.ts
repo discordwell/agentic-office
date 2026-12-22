@@ -30,6 +30,7 @@ export type Cut =
   | "into"
   | "style"
   | "start"
+  | "faces"
   | "spacedLast"
   | "format"
   | "mark"
@@ -64,6 +65,7 @@ export type Cut =
  * (ops/first-look.ts); one that joins, starts or leaves a list takes it in the format batch, since its list change
  * reads its style, but for a heading's, which its list keeps. An insert beside a cell paragraph a new row or table makes names it pending, so it follows the text
  * batch that makes it. A paragraph moved into a new cell is deleted after the formats that copy its style and list.
+ * A style's new typeface or size follows the clears, since it rewrites runs all over the text, which a clear may too.
  * The words the agent changed in a paragraph it moved, or gave a header the save makes, go after the batch that puts
  * the paragraph there.
  * A set_section that makes a header or footer goes before the text, whose words go into it, each in a batch of its
@@ -92,6 +94,7 @@ export const CUTS: readonly Cut[] = [
   "into",
   "style",
   "start",
+  "faces",
   "spacedLast",
   "format",
   "mark",
@@ -146,6 +149,9 @@ export function cutOf(op: DocOp): Cut {
   if (op.op === "replace_text" && isPending(op.anchor)) return "words";
   if (op.op === "replace_text" && op.expect.includes(PARAGRAPH_BREAK)) return "join";
   if (op.op === "insert_blocks" && isPending(op.anchor)) return "into";
+  // A style's new typeface or size takes along the runs that copied its old one, on any line (core/ops/style-copies.ts).
+  if (op.op === "set_paragraph" && op.toStyle === true && [op.font, op.fonts, op.size].some((x) => x !== undefined))
+    return "faces";
   const start =
     (op.op === "set_list" && op.kind !== undefined) ||
     (op.op === "format_runs" && op.clear === true && op.expect === undefined) ||
