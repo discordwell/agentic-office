@@ -10,6 +10,7 @@ import { DeckUnreadable } from "../deck/engine.ts";
 import { deckPlacesOf } from "../deck/left-untrue.ts";
 import { today } from "../left-untrue.ts";
 import type { Limit } from "../limit.ts";
+import { deckCharts } from "./deck-charts.ts";
 import { deckLaid, type DeckLaid } from "./deck-laid.ts";
 import { hanging } from "./deck-hanging.ts";
 import { narrowLayouts } from "./deck-narrow-layouts.ts";
@@ -57,7 +58,7 @@ function ownNow(old: Uint8Array, bytes: Uint8Array, found: readonly Finding[]): 
 }
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<DeckLook>[] = [narrowLayouts, twoMarks, hanging];
+const FINDERS: readonly Finder<DeckLook>[] = [narrowLayouts, twoMarks, hanging, deckCharts];
 
 /** The parts of a deck's check. `old`: the deck as it was, null where none is known. */
 export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS.ProcessEnv, limit: Limit): Part[] {

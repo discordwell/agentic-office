@@ -1,0 +1,82 @@
+// ao check on the charts of a deck that something else than ao wrote: one with no value stored, one whose figures are not
+// those of its own data sheet, one whose legend lies over the plot, and values printed over each other on the bars; and
+// silence of what no reader sees, and of what stood so in the deck as it was.
+import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
+import { afterEach, describe, expect, it } from "vitest";
+import { withChartXml } from "./testing/chart-xml.ts";
+import { ao, pieceAdded } from "./testing/deck-folder.ts";
+import { footerDeck } from "./testing/decks.ts";
+import { copied, removeCopies, written } from "./testing/files.ts";
+
+afterEach(removeCopies);
+
+/** A deck whose one chart, "Nets mended", draws a harbour's quays over two seasons. */
+async function nets(kind = "column", box = "x 1.00 y 1.60 w 7.00 h 4.60", quays = ["Slip", "Mole", "Dock"]): Promise<string> {
+  const file = written("Nets.pptx", footerDeck());
+  await ao("open", file);
+  const row = (by: number): string => quays.map((_, i) => by + 3 * i).join(" · ");
+  pieceAdded(file, 1, `chart ${kind} · ${box}\n  title: Nets mended\n  categories: ${quays.join(" · ")}\n  series "Spring": ${row(41)}\n  series "Autumn": ${row(40)}\n`);
+  const saved = await ao("save", file);
+  expect(saved.exit, saved.text).toBe(0);
+  return file;
+}
+/** A copy of the deck with its chart's part through `edit`, as a script writes it. */
+function scripted(file: string, edit: (xml: string) => string): string {
+  const to = copied(file, "Nets.pptx");
+  writeFileSync(to, withChartXml(new Uint8Array(readFileSync(to)), edit));
+  return to;
+}
+/** The lines on charts, of a check against the deck as it was, or alone: of a file no ao opened. */
+async function said(now: string, old: string | null = null): Promise<string[]> {
+  const { text } = await ao("check", now, ...(old === null ? [] : ["--against", old]));
+  return text.split("\n").filter((l) => /^- .*the chart/u.test(l));
+}
+
+const CHART = '- slide 1, the chart "Nets mended": ';
+const BOTH = "Write the same figures in the chart and in its data sheet (python-pptx: `chart.replace_data`).";
+const NONE = /<c:val>(<c:numRef><c:f>[^<]*<\/c:f>)<c:numCache>.*?<\/c:numCache>/gsu;
+
+describe("ao check of a deck's chart", () => {
+  it("names one that stores no value, which PowerPoint draws empty, once", async () => {
+    const old = await nets();
+    const empty = scripted(old, (x) => x.replace(NONE, "<c:val>$1"));
+    expect(await said(empty, old)).toEqual([`${CHART}it draws nothing: no value is stored in it. ${BOTH}`]);
+    expect(await said(empty)).toHaveLength(1);
+    expect(await said(empty, empty)).toEqual([]);
+  });
+
+  it("names a figure its own data sheet has otherwise, and not one rounded", async () => {
+    const old = await nets();
+    expect(await said(old)).toEqual([]);
+    const changed = scripted(old, (x) => x.replace("<c:v>44</c:v>", "<c:v>58</c:v>"));
+    expect(await said(changed, old)).toEqual([`${CHART}it draws 58 for "Mole" where its own data sheet holds 44 (B3), and changes as soon as somebody opens its data. ${BOTH}`]);
+    expect(await said(scripted(old, (x) => x.replace("<c:v>44</c:v>", "<c:v>44.00001</c:v>")), old)).toEqual([]);
+  });
+
+  it("names a legend said to lie over the plot, and not one with a place or one of which nothing is said", async () => {
+    const old = await nets();
+    const on = (x: string): string => x.replace(/(<c:legend>.*?)<c:overlay val="0"\/>/su, "$1<c:overlay/>");
+    expect(await said(scripted(old, on), old)).toEqual([
+      `${CHART}its legend is drawn over the plot. Take \`c:overlay\` off its legend, which then stands beside the plot (python-pptx: \`legend.include_in_layout = False\`).`,
+    ]);
+    const layout = '<c:layout><c:manualLayout><c:x val="0.7"/><c:y val="0.1"/></c:manualLayout></c:layout>';
+    expect(await said(scripted(old, (x) => on(x).replace(/(<c:legend>.*?)<c:overlay\/>/su, `$1${layout}<c:overlay/>`)), old)).toEqual([]);
+    const bare = scripted(old, (x) => x.replace(/(<c:legend>.*?)<c:overlay val="0"\/>/su, "$1"));
+    expect(await said(bare, old)).toEqual([]);
+  });
+
+  it("names values that print over each other on its bars, with the size at which they stand clear", async () => {
+    const old = await nets("bar", "x 1.00 y 1.60 w 7.00 h 4.60", ["Slip", "Mole", "Dock", "Weir", "Lock", "Ford", "Pier", "Staithe"]);
+    const label = (pt: number): string => `<c:dLbls><c:txPr><a:bodyPr/><a:p><a:pPr><a:defRPr sz="${pt * 100}"/></a:pPr><a:endParaRPr lang="en-GB"/></a:p></c:txPr><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>`;
+    const labelled = (pt: number): string => scripted(old, (x) => x.replace(/<c:cat>/gu, `${label(pt)}<c:cat>`));
+    expect(await said(labelled(18), old)).toEqual([expect.stringMatching(/^- slide 1, the chart "Nets mended": the values on its bars print over each other, at 18 pt\. Set them at (?:8|9|1\d)(?:\.5)? pt, where each stands clear\.$/u)]);
+    expect(await said(labelled(8), old)).toEqual([]);
+  });
+});
+
+it("ao check of a deck saved as it was says nothing of its charts", async () => {
+  const old = await nets();
+  const same = copied(old, "Same.pptx");
+  copyFileSync(old, same);
+  expect(await said(same, old)).toEqual([]);
+});
