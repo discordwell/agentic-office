@@ -9,7 +9,7 @@
 import { colourOf, type PieceNode, plainOf } from "@agentic-office/service/ao/deck";
 import { change, q, type At, type Change, type Problem } from "./change.ts";
 import type { CellBase } from "./diff-table.ts";
-import { ALL, isNamed, numbered, rowIn, rowsNow, type Entries, type TableSides } from "./table-entries.ts";
+import { ALL, isNamed, numbered, rowIn, rowsNow, sameRows, type Entries, type TableSides } from "./table-entries.ts";
 
 interface Target {
   readonly anchor: string;
@@ -156,9 +156,13 @@ interface Sides extends TableSides {
   readonly moves: Moves;
 }
 
+const entryText = (p: PieceNode, fact: string): string | undefined => p.facts.find((f) => f.startsWith(fact));
+
 /** The changes of a table line's cell colours. */
 export function cellColourChanges(at: At, t: Target, sides: Sides, problems: Problem[]): Change[] {
-  if (sides.base.rows.length === 0) return [];
+  const { base, now } = sides;
+  const asIs = sameRows(base.rows, now.rows) && KINDS.every((k) => entryText(base, k.fact) === entryText(now, k.fact));
+  if (base.rows.length === 0 || asIs) return [];
   return KINDS.flatMap((k) => kindChanges(at, t, sides, k, problems));
 }
 

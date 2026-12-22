@@ -22,7 +22,7 @@ import { reordered } from "./column-order.ts";
 import { cellEdit } from "./cell-paras.ts";
 import { bandsOf, nextTurn, turnsAgain } from "./row-bands.ts";
 import { addedColours } from "./diff-cells.ts";
-import { rowsNow } from "./table-entries.ts";
+import { rowsNow, sameRows } from "./table-entries.ts";
 
 /** A table cell of the base: its table's anchor, the file it is in and its words. */
 export interface CellBase {
@@ -338,6 +338,7 @@ export function tableChanges(
   problems: Problem[],
 ): Change[] {
   const out: Change[] = [];
+  if (sameRows(base, written)) return out;
   const unread = [...reordered(c, base, written), ...rowsUnnamed(c, base, written)];
   if (unread.length > 0) {
     problems.push(...unread);
@@ -354,14 +355,14 @@ export function tableChanges(
   const reworded = cellEdits(c, base, now, out, problems);
   const col = columnChange(base, now);
   const width = base[0]?.cells.length ?? 0;
-  const ragged = now.some(
-    (r) => r.cells.some((x) => x.anchor !== null) && r.cells.length !== width,
-  );
+  // A row of a table made with rows of several lengths has as many cells as it had.
+  const had = new Map(base.flatMap((r) => r.cells.map((x) => [x.anchor, r.cells.length] as const)));
+  const short = now.find((r) => r.cells.some((x) => x.anchor !== null && (had.get(x.anchor) ?? width) !== r.cells.length));
   const asked = addedColours({ base: c.piece, now: c.now });
   if (col !== null) columnOps(c, base, now, col, asked, out);
-  else if (ragged)
+  else if (short !== undefined)
     problems.push({
-      at: { file: c.file, line: now.find((r) => r.cells.length !== width)?.line ?? null },
+      at: { file: c.file, line: short.line },
       why: `the rows of {${c.table}} no longer have ${width} cells each: add cells, or delete them, at the same places in every row, each place a column`,
     });
   out.push(...statesFollowed({ ...c, others: c.coded }, reworded));

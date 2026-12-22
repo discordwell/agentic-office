@@ -62,6 +62,10 @@ export function rowsNow(base: readonly RowNode[], now: readonly RowNode[]): RowN
   return now.map((r) => ({ ...r, cells: r.cells.map((x, k) => ({ ...x, anchor: x.anchor ?? ownCell(base, r, k, present) })) }));
 }
 
+/** Whether a table's rows stand on their lines as the folder showed them. */
+export const sameRows = (base: readonly RowNode[], now: readonly RowNode[]): boolean =>
+  JSON.stringify(base.map((r) => r.cells)) === JSON.stringify(now.map((r) => r.cells));
+
 /** The place among the base's rows of the row each line now is; null for one the save adds. */
 export function rowsWere(base: readonly RowNode[], now: readonly RowNode[]): (number | null)[] {
   const at = new Map(base.flatMap((r, i) => r.cells.flatMap((x) => (x.anchor === null ? [] : [[x.anchor, i] as const]))));

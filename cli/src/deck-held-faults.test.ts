@@ -1,11 +1,14 @@
 // A slide that came with a fault of its own, a name in its part for what the deck does not hold, takes every edit of its
-// other lines, and so does a deck whose sections list a slide that is gone: the fault stays as it was and stops no save.
+// other lines, and so does a deck whose sections list a slide that is gone, or a table with a cell too few in a row: the
+// fault stays as it was, stops no save, and is named by none.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { box, type GPiece } from "@agentic-office/bench/generator/pptx";
 import { DEFAULT_LIMITS, openPackage, partXml, replaceParts, savePackage } from "@agentic-office/service/core";
 import type { PartName } from "@agentic-office/types";
 import { afterEach, expect, it } from "vitest";
 import { ao, slidePath } from "./testing/deck-folder.ts";
+import { partsRewritten } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { newDeck, slideXml } from "./testing/new-deck.ts";
 import { boxOf, deckPart, smallDeck, titleOf } from "./testing/small-deck.ts";
@@ -51,4 +54,18 @@ it("saves words, a new slide and one less in a deck whose sections list a slide 
   const s = await ao("save", deck);
   expect(s.exit, s.text).toBe(0);
   expect([1, 2, 3, 4].flatMap((n) => /<a:t>([^<]* in [^<]*)</u.exec(deckPart(deck, `/ppt/slides/slide${n}.xml`))?.[1] ?? [])).toEqual(["Hedges in April", "Gates in March", "Verges in March"]);
+});
+
+it("saves words beside and in a table with a cell too few in one row, and names that row in no save", async () => {
+  const table: GPiece = { kind: "table", name: "Hedges", box: box(1, 2, 8, 1.5), rows: [["Lane", "Length", "Cut"], ["North", "90 m", "March"], ["South", "70 m", "April"]] };
+  const whole = smallDeck("Lanes", [{ layout: "Title Only", pieces: [titleOf("Hedges"), table] }]);
+  const deck = written("Lanes.pptx", partsRewritten(whole, (d) => d.slides.map((x) => x.part), (xml) => xml.replace(/<a:tc>(?:(?!<a:tc>)[\s\S])*April[\s\S]*?<\/a:tc>/u, "")));
+  await ao("open", deck);
+  for (const [from, to] of [["Hedges", "Hedge care"], ["90 m", "95 m"]] as const) {
+    const path = slidePath(deck, 1);
+    writeFileSync(path, readFileSync(path, "utf8").replace(from, to));
+    const s = await ao("save", deck);
+    expect({ exit: s.exit, named: s.text.split("\n").filter((l) => /not written|cells each/iu.test(l)) }).toEqual({ exit: 0, named: [] });
+    expect(slideXml(deck, 1)).toContain(to);
+  }
 });
