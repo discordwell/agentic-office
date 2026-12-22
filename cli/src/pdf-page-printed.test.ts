@@ -29,7 +29,7 @@ it("names in each page file's head the section and page number the page prints",
     (_, k) => readFileSync(join(`${file}.ao`, "pages", `0${k + 1}.md`), "utf8").split("\n")[0],
   );
   expect(heads).toEqual(
-    NUMBERS.map((n, k) => `# Page ${k + 1} of 3 of Lockgates.pdf, printed "${n}", read only`),
+    NUMBERS.map((n, k) => `# Page ${k + 1} of 3 of Lockgates.pdf, printed "${n}"`),
   );
 });
 
@@ -48,5 +48,5 @@ it("names both numbers of a sheet that prints two pages side by side", async () 
   );
   expect((await runAo(["open", file], {})).exit).toBe(0);
   const head = readFileSync(join(`${file}.ao`, "pages", "01.md"), "utf8").split("\n")[0];
-  expect(head).toBe('# Page 1 of 1 of Lockgates sheet.pdf, printed "4" and "13", read only');
+  expect(head).toBe('# Page 1 of 1 of Lockgates sheet.pdf, printed "4" and "13"');
 });

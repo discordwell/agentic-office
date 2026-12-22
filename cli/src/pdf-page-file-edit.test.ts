@@ -1,6 +1,5 @@
-// A page's file is read only, as ao changes no printed text of a PDF. An edit to one is named by the save, which
-// puts the file back as the page prints, and a close refuses while the edit stands, as it does for any edit no save
-// took; neither drops the edit without a word.
+// An edit to a page's file, a new file renamed over it as an editor saves, is written onto the page by the save, and a
+// close refuses while it stands, as it does for any edit no save took; neither drops the edit without a word.
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -24,23 +23,22 @@ async function edited(): Promise<{ file: string; page: string; laid: string }> {
   const page = join(`${file}.ao`, "pages", "01.md");
   const laid = readFileSync(page, "utf8");
   expect(laid).toContain("35 turns");
-  // As an editor saves: a new file renamed over the read-only one.
+  // As an editor saves: a new file renamed over the old one.
   writeFileSync(`${page}.new`, laid.replace("35 turns", "53 turns"));
   renameSync(`${page}.new`, page);
   return { file, page, laid };
 }
 
-it("names an edit to a page's file as not written and puts the file back", async () => {
+it("writes an edit to a page's file onto the page, and lays the file out from it", async () => {
   const { file, page, laid } = await edited();
   const before = readFileSync(file);
   const save = await runAo(["save", file], {});
   expect({
     exit: save.exit,
-    named: /pages\/01\.md line \d+: not written: /u.test(save.text),
-    why: save.text.includes("ao changes no printed text of a PDF"),
-    back: readFileSync(page, "utf8") === laid,
+    named: /pages\/01\.md line \d+: "35" is "53" now/u.test(save.text),
+    page: readFileSync(page, "utf8") === laid.replace("35 turns", "53 turns"),
     file: readFileSync(file).equals(before),
-  }).toEqual({ exit: 1, named: true, why: true, back: true, file: true });
+  }).toEqual({ exit: 0, named: true, page: true, file: false });
   const close = await runAo(["close", file], {});
   expect({ exit: close.exit, folder: existsSync(`${file}.ao`) }).toEqual({ exit: 0, folder: false });
 });
