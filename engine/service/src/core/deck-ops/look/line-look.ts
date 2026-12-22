@@ -6,10 +6,9 @@ import { A, kid, P } from "../../pml/xml.ts";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
 import { newEl, readEl, withAttr, withKid, writeEl, type El } from "../../deck-write/el.ts";
 import { elementRange } from "../../xml/access.ts";
-import { tokenizeXml, type XmlTokens } from "../../xml/tokenize.ts";
+import type { XmlTokens } from "../../xml/tokenize.ts";
 import type { PieceModel, SlideModel } from "../../pml/index.ts";
-import { firstColor } from "../../pml/color.ts";
-import { onDark, readsOnSlide, textOn } from "../../deck-write/shapes/paint.ts";
+import { faintOn, onDark, textOn } from "../../deck-write/shapes/paint.ts";
 import { paintXml, type Paint } from "./sets.ts";
 import type { LookWork } from "./work.ts";
 
@@ -82,9 +81,7 @@ function inkFor(w: LookWork, slide: SlideModel, look: LineLook): Paint | null {
   const own = look.ln?.kids.find((k) => k.ns === A && FILLS.includes(k.local));
   const xml = own?.xml ?? /<(?:\w+:)?lnRef\b[^]*?<\/(?:\w+:)?lnRef>/u.exec(look.style)?.[0];
   if (xml === undefined || (own !== undefined && own.local !== "solidFill")) return null;
-  const r = tokenizeXml(xml.replace(/^<((\w+):)?\w+/u, (tag, _, pfx?: string) => `${tag} xmlns${pfx === undefined ? "" : `:${pfx}`}="${A}"`));
-  const c = r.ok ? firstColor(r.tokens, r.tokens.root) : null;
-  if (c === null || readsOnSlide(w.d, slide, c, LARGE, false)) return null;
+  if (!faintOn(w.d, slide, xml, LARGE)) return null;
   const ink = textOn(w.d, slide, "none");
   return ink === "none" ? null : ink;
 }

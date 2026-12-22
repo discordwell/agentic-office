@@ -133,10 +133,10 @@ export const OPS_KEY: Readonly<Record<DeckTool, string | null>> = {
 
 /**
  * A step of a save's order: a tool's changes, but a new text box, doc.insert's add, the look of words the save writes
- * into an empty placeholder, a table's height, a standing piece moved in its slide's order and a standing picture's image
- * drawn in its box are their own.
+ * into an empty placeholder, a table's height, a standing piece moved in its slide's order, a standing picture's image
+ * drawn in its box and a slide's background are their own.
  */
-export type Step = DeckTool | "new text box" | "look of new words" | "table height" | "order of pieces" | "image in its box";
+export type Step = DeckTool | "new text box" | "look of new words" | "table height" | "order of pieces" | "image in its box" | "background";
 
 /** A change of the height a table's rows share. */
 export const isHeight = (c: Change): boolean => c.tool === "deck.table" && "height" in c.op;
@@ -147,6 +147,7 @@ const drawsInBox = (c: Change): boolean =>
 
 export function stepOf(c: Change): Step {
   if (drawsInBox(c)) return "image in its box";
+  if (c.tool === "deck.slides" && "background" in c.op) return "background";
   if (c.ofNewWords === true) return "look of new words";
   if (c.tool === "doc.insert" && c.makes !== undefined) return "new text box";
   if (c.tool === "deck.place" && "order" in c.op) return "order of pieces";
@@ -163,7 +164,8 @@ export const afterWords = (changes: readonly Change[]): Change[] =>
  * when a new piece's box covers it. A new table goes before a new text box, as the empty content placeholder it
  * covers goes with it, and a text box is refused while a slide has one. The standing pieces whose lines moved go to
  * their places before any new piece, which is made among them or in front. A table's height is shared among the rows,
- * at the widths and text size, the save leaves it. An image is fitted to the box the save gives its picture.
+ * at the widths and text size, the save leaves it. A background goes before the new pieces, whose words, lines and
+ * charts are drawn in what reads on it. An image is fitted to the box the save gives its picture.
  */
 export const TOOL_ORDER: readonly Step[] = [
   "deck.style",
@@ -174,6 +176,7 @@ export const TOOL_ORDER: readonly Step[] = [
   "doc.insert",
   "look of new words",
   "order of pieces",
+  "background",
   "deck.table",
   "table height",
   "new text box",

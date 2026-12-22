@@ -9,7 +9,9 @@ import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, Emu, InsertParagraphs, OpId, PartName } from "@agentic-office/types";
 import { markupIn } from "../ops/text.ts";
 import { bulletOnNew } from "./bullet-off.ts";
-import { classFor, habits } from "./class-look.ts";
+import { classFor, habits, stateColor } from "./class-look.ts";
+import { newEl } from "./el.ts";
+import { faintOn, onDark, textOn } from "./shapes/paint.ts";
 import { effectiveBody, type SlideModel } from "../pml/index.ts";
 import { kid, A, P } from "../pml/xml.ts";
 import { prefixFor } from "../deck-refs/run-rels.ts";
@@ -19,6 +21,7 @@ import { newParagraph, type LookSource } from "./newpara.ts";
 import { linkedNew, PartLinks } from "./links.ts";
 import { written } from "./marks.ts";
 import { emptyPara, paraText, readPara, writePara, type Para } from "./para.ts";
+import type { Item } from "./para.ts";
 import { wrongUnit } from "./target.ts";
 import { nameOf, unitAt, type Unit } from "./units.ts";
 import type { DeckWork } from "./work.ts";
@@ -214,6 +217,19 @@ function lookOf(
   return { kind: "class", where, free: false, neighbour: null, agreed: null, most: null };
 }
 
+/** The size from which words read at the lesser contrast is 18 pt; under it they need the greater. */
+const SMALL = 12;
+
+/** What puts a new line's run in the ink of a dark slide where the colour it was given would not read on it. */
+function lit(w: DeckWork, slide: SlideModel, pfx: string): (x: Item) => Item {
+  const ink = onDark(w, slide) ? textOn(w, slide, "none") : "none";
+  return (x) => {
+    if (ink === "none" || x.kind !== "run") return x;
+    const own = x.rPr?.kids.find((k) => k.ns === A && k.local === "solidFill")?.xml ?? `<${pfx}solidFill><${pfx}schemeClr val="tx1"/></${pfx}solidFill>`;
+    return faintOn(w, slide, own, SMALL) ? { ...x, rPr: stateColor(x.rPr ?? newEl(`${pfx}rPr`), { slot: ink.ref as "tx1", mods: [] }, pfx), raw: null } : x;
+  };
+}
+
 interface Shape {
   readonly id: number;
   readonly p: string;
@@ -300,8 +316,10 @@ export function planTextBox(
       guard: "post_write_check",
       id: `prefixes of ${c.slide.slide.part}`,
     };
-  const paras = paragraphsOf(w, op, index, c.slide, a, lookOf(w, c.slide, c.like, a, box));
-  if (!Array.isArray(paras)) return paras;
+  const asked = paragraphsOf(w, op, index, c.slide, a, lookOf(w, c.slide, c.like, a, box));
+  if (!Array.isArray(asked)) return asked;
+  // A fill of its own is what its words stand on.
+  const paras = c.like === null && box.framed !== true ? asked.map((x) => ({ ...x, items: x.items.map(lit(w, c.slide.slide, `${a}:`)) })) : asked;
   const shape: Shape = {
     id: w.shapeIds.next(c.slide.slide.part, t),
     p,

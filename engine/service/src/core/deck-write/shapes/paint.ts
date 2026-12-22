@@ -11,6 +11,9 @@ import {
   type ColorMap,
   type SlideModel,
 } from "../../pml/index.ts";
+import { firstColor } from "../../pml/color.ts";
+import { A } from "../../pml/xml.ts";
+import { tokenizeXml } from "../../xml/tokenize.ts";
 import type { DeckWork } from "../work.ts";
 
 /** A theme colour, drawn as it is or, for a composed piece's quiet text and hairlines, lighter. */
@@ -184,6 +187,16 @@ export function readsOnSlide(
 ): boolean {
   const [ink, under] = [drawnRgb(w, slide, c), backgroundOf(w, slide)];
   return ink === null || under === null || contrast(ink, under) >= leastFor(pt, bold);
+}
+
+/**
+ * Whether the colour a written element draws, an a:solidFill or a style's a:lnRef, is as hard to see on the slide's
+ * background as words of `pt` points in it are to read; false where either is no one colour.
+ */
+export function faintOn(w: DeckWork, slide: SlideModel, xml: string, pt: number): boolean {
+  const r = tokenizeXml(xml.replace(/^<(?:(\w+):)?\w+/u, (tag, pfx?: string) => `${tag} xmlns${pfx === undefined ? "" : `:${pfx}`}="${A}"`));
+  const c = r.ok ? firstColor(r.tokens, r.tokens.root) : null;
+  return c !== null && !readsOnSlide(w, slide, c, pt, false);
 }
 
 /** WCAG 2's least contrast for text: 3 to 1 at 18 pt and over, or 14 pt and over in bold; 4.5 to 1 under that. */

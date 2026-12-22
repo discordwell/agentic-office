@@ -95,3 +95,27 @@ it("puts no fill behind words typed as standing on the background the same save 
     expect(slideXml(file, n)).toMatch(/<a:solidFill><a:(?:srgbClr val="FFFFFF"|schemeClr val="(?:lt1|bg1)")\/>/u);
   }
 });
+
+it("draws the words, the chart and the line of a new dark slide in what reads on it", async () => {
+  const file = await tides();
+  const body = [
+    "text box · x 7.40 y 1.90 w 4.60 h 0.60: The dock is quiet after one",
+    "text box · x 7.40 y 2.70 w 4.60 h 0.60 · fill FFFFFF: Bring a lamp",
+    "chart column · x 0.92 y 1.90 w 6.00 h 4.00",
+    "  title: Crates by hour",
+    "  categories: 22 · 23",
+    '  series "Crates": 14 · 18',
+    "  alt: Crates counted by hour",
+    "arrow · x 7.40 y 5.40 w 3.00 h 0.00",
+  ].join("\n");
+  writeFileSync(join(`${file}.ao`, "slides", "04a.md"), `# slide · layout "Title Only" · background 0C2340\ntitle · words bg1: Night\n${body}\n`);
+  const { exit, text } = await ao("save", file);
+  expect(text).not.toMatch(/not written/iu);
+  expect(exit).toBe(0);
+  const xml = slideXml(file, 5);
+  const ink = (words: string): string => /<a:r>(?:(?!<a:r>).)*$/su.exec(xml.slice(0, xml.indexOf(`<a:t>${words}`)))?.[0] ?? "";
+  expect(ink("The dock is quiet")).toContain('<a:schemeClr val="bg1"/>');
+  expect(ink("Bring a lamp")).not.toContain('<a:schemeClr val="bg1"/>');
+  expect(xml).toMatch(/<p:cxnSp>.*<a:ln w="25400"><a:solidFill><a:schemeClr val="bg1"\/>/su);
+  expect(deckPart(file, "/ppt/charts/chart1.xml")).toMatch(/<c:title>.*?<a:schemeClr val="bg1"\/>.*?<\/c:title>/su);
+});
