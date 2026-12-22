@@ -74,7 +74,10 @@ const SEVERAL = /^(?:text|words) \S+?(?:–|, )/u;
 
 /** Whether a line with no anchor is one no other form of a new piece reads: as the folder writes a piece it holds. */
 function asShown(c: Pick<WholeCtx, "layouts">, now: SlideDoc, p: PieceNode): boolean {
-  if (p.kind !== "table" && p.facts.some((f) => SEVERAL.test(f))) return true;
+  const several = p.kind === "table" ? [] : p.facts.filter((f) => SEVERAL.test(f));
+  // A shape's line under the one it was copied from is a new shape in that one's look (shape-copy.ts).
+  const own = nameOf(p) === "text box" ? undefined : copiedFor(now, p);
+  if (several.some((f) => own?.facts.includes(f) !== true)) return true;
   if (/^group "/u.test(p.label) || SIZED_TABLE.test(p.label)) return true;
   if (/^picture "/u.test(p.label)) return p.text === null;
   const named = Object.values(c.layouts).some((ps) => ps.includes(nameOf(p)));
