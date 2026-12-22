@@ -9,6 +9,7 @@ import { readUndos, type Paths } from "@agentic-office/host/state";
 import { unsourcedDates, unsourcedSection } from "../dates-said.ts";
 import type { Said } from "../verbs.ts";
 import { wrongDayLine } from "../wrong-weekday.ts";
+import { alikeLines } from "./alike.ts";
 import { figuresTold } from "./box-move.ts";
 import { ownTold } from "./own-looks.ts";
 import { bandLines, spaceOnce } from "./bands.ts";
@@ -174,6 +175,10 @@ export function told(
     ),
     ...section("The charts' data:", books),
     ...section("Refit by the save, though no line moved or sized them:", refits),
+    ...section(
+      "Slides in a row that look alike, each pair better in two forms:",
+      x.failed.length > 0 ? [] : alikeLines(base, layout, new Set(bands.map((b) => b.anchor))),
+    ),
     ...section(
       "Titles whose second line is one word, each right as it stands (offered, not asked):",
       x.failed.length > 0 ? [] : titleOffers(base, layout, x.touched),
