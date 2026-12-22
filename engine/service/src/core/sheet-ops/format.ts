@@ -17,7 +17,7 @@ import { contrast, inkHex } from "../checks/sheet-look.ts";
 import { argbOf } from "../sheet-write/index.ts";
 import type { SheetModel, StyleClass, WorkbookModel } from "../sml/index.ts";
 import { startXf } from "./classes.ts";
-import { filterRefusal } from "./filter-check.ts";
+import { filteredOut, filterRefusal } from "./filter-check.ts";
 import type { RuleGrowth } from "./fill-rules.ts";
 import { LineLooks, lineCells, linesOf, wholeAxis } from "./format-lines.ts";
 import { listProblem, listSheetGone } from "./rule-list.ts";
@@ -317,7 +317,7 @@ function rulesMoved(ctx: PlanContext, op: FormatCells): RuleGrowth[] | RefusalRe
     if (r.kind === "filter") {
       const why = filterRefusal(ctx.doc, sheet, r, k);
       if (why !== null) return why;
-      out.push(planned);
+      out.push(r.to.length === 0 ? { ...planned, shows: filteredOut(ctx.doc, sheet) } : planned);
       continue;
     }
     const held = r.kind === "conditional" ? sheet.conditional : sheet.validations;

@@ -49,6 +49,8 @@ export type SheetLayoutFact =
       readonly name: string;
       readonly range: string;
       readonly style: string;
+      /** The range of the sheet's own filter buttons, which the table took over. */
+      readonly filter?: string | undefined;
     }
   /**
    * How a sheet prints now: the rows repeated atop each page, "1" or "1:3", null for none; set "default" when the
@@ -142,7 +144,7 @@ export const SheetLayoutFactSchema: Schema<SheetLayoutFact> = z.discriminatedUni
     from: z.nullable(text),
     to: z.nullable(text),
   }),
-  z.strictObject({ fact: z.literal("table"), sheet: text, name: text, range: text, style: text }),
+  z.strictObject({ fact: z.literal("table"), sheet: text, name: text, range: text, style: text, filter: text.optional() }),
   z.strictObject({
     fact: z.literal("print"),
     sheet: text,

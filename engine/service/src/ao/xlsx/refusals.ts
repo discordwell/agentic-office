@@ -170,10 +170,17 @@ const WORDS: { readonly [K in RefusalReason["code"]]?: (r: Of<K>) => string } = 
             ? `${i.problem}: a leading ' keeps it as text`
           : /tool|field/iu.test(i.expected)
             ? i.problem
-            : `${i.problem}; ${i.expected}`,
+            : `${i.problem}; ${filterOff(i.expected)}`,
       )
       .join("; "),
 };
+
+/** The core's "take the filter on X off", as the folder does it: the filter's own line taken out. */
+const filterOff = (expected: string): string =>
+  expected.replace(
+    /take the filter on (\S+) off first/u,
+    "take the line `# filter buttons on $1` out of the sheet's file, which the same save may do",
+  );
 
 /** The whole reason in the folder's words. */
 export function whyNot(r: RefusalReason): string {

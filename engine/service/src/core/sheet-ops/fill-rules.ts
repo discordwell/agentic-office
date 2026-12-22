@@ -19,6 +19,7 @@ import {
   tokensOf,
 } from "../refs/sheet-xml.ts";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
+import { rowsText } from "./filter-check.ts";
 import { filterNames, filterSplices, type FilterMove } from "./filter-move.ts";
 import { mergeSplices } from "./merges.ts";
 import { anchoredFirst, ruleFormulaAt } from "./rule-anchor.ts";
@@ -48,6 +49,8 @@ export interface RuleGrowth {
   readonly to: readonly RangeAt[];
   /** A drop-down list's new formula1 (rule-list.ts); undefined keeps its choices. With no `from`, a new list. */
   readonly list?: string;
+  /** Filter buttons taken off: the rows their criteria hid, which show again. */
+  readonly shows?: readonly number[];
   /** A conditional format's rules made or written anew (rule-made.ts). With no `from`, a new one. */
   readonly make?: RuleMade;
 }
@@ -275,10 +278,11 @@ export function rulesEdits(
       ...madeSplices(t, madeOf(mine, found), gone, ["dataValidations", ...AFTER_VALIDATIONS]),
     ];
     const moved = mine.find((r) => r.kind === "filter");
-    const [from, to] = [moved?.from[0], moved?.to[0]];
-    if (from !== undefined && to !== undefined) {
-      filters.set(sheet, { from, to });
-      splices.push(...filterSplices(t, { from, to }));
+    const from = moved?.from[0];
+    if (moved !== undefined && from !== undefined) {
+      const move = { from, to: moved.to[0] ?? null, shows: moved.shows ?? [] };
+      filters.set(sheet, move);
+      splices.push(...filterSplices(t, move));
     }
     for (const { r, el } of found)
       if (r.to.length > 0) splices.push(...ruleSplices(t, el, r));
@@ -290,7 +294,9 @@ export function rulesEdits(
     if (splices.length > 0) out.push({ part: sheet.part, text: spliceXml(t.source, splices) });
   }
   const names = filterNames(doc, model, filters);
-  return names === null ? out : [...out, names];
+  return names.length === 0
+    ? out
+    : [...out, { part: model.part, text: spliceXml(tokensOf(doc, model.part).source, names) }];
 }
 
 /** A conditional format's test as its new first cell holds it, "A2>0", where that is another than it was. */
@@ -309,5 +315,6 @@ export const grownNote = (model: WorkbookModel, r: RuleGrowth): SheetReceiptNote
   if (r.kind === "merge") return { note: "merge_undone", merge: at(r.from) };
   const test = testNow(sheet, r);
   const to = at(r.to.length === 0 ? r.to : anchoredFirst(r.to));
-  return { note: "rule_extended", what: r.kind, from: at(r.from), to, ...(test === undefined ? {} : { test }) };
+  const shows = r.shows === undefined || r.shows.length === 0 ? {} : { shows: rowsText(r.shows) };
+  return { note: "rule_extended", what: r.kind, from: at(r.from), to, ...(test === undefined ? {} : { test }), ...shows };
 };

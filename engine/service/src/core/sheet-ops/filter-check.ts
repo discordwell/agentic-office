@@ -1,7 +1,7 @@
-// Whether a format op may move the sheet's filter buttons: it names the range the file holds and one range to move them
-// to; that range meets no table, whose filter buttons are its own; and no row the filter's criteria hide is left hidden
-// with no criterion over it, as a range that leaves out a criterion's column or a hidden row would leave it. Rows hidden
-// where the filter holds no criterion were hidden by hand, and a move leaves them as they are.
+// Whether a format op may move the sheet's filter buttons or take them off: it names the range the file holds, and one
+// range to move them to or none; that range meets no table, whose filter buttons are its own; and no row the filter's
+// criteria hide is left hidden with no criterion over it, as a range that leaves out a criterion's column or a hidden
+// row would leave it. Rows hidden where the filter holds no criterion were hidden by hand, and stay as they are.
 import type { OpenDocument, RefusalReason } from "@agentic-office/contracts";
 import { columnLetters, formatA1, type Area, type RuleMove } from "@agentic-office/types";
 import { attrAt, childNamed, childrenNamed, tokensOf } from "../refs/sheet-xml.ts";
@@ -17,7 +17,7 @@ const meets = (a: Area, b: Area): boolean =>
   a.left <= b.right && b.left <= a.right && a.top <= b.bottom && b.top <= a.bottom;
 
 /** "3 to 4, 6": rows in runs. */
-function rowsText(rows: readonly number[]): string {
+export function rowsText(rows: readonly number[]): string {
   const runs: [number, number][] = [];
   for (const r of rows) {
     const last = runs.at(-1);
@@ -39,6 +39,15 @@ function criteriaColumns(doc: OpenDocument, sheet: SheetModel, f: Area): number[
   });
 }
 
+/** The rows the criteria of the sheet's filter hide: none where it holds no criterion, as a person hid them by hand. */
+export function filteredOut(doc: OpenDocument, sheet: SheetModel): number[] {
+  const f = sheet.autoFilter;
+  if (f === null || criteriaColumns(doc, sheet, f).length === 0) return [];
+  const out: number[] = [];
+  for (let r = f.top + 1; r <= f.bottom; r++) if (sheet.rows.get(r)?.hidden === true) out.push(r);
+  return out;
+}
+
 /** A move that would leave rows the criteria hide outside them: the rows, and a range that keeps them. */
 function strands(
   doc: OpenDocument,
@@ -48,10 +57,8 @@ function strands(
   k: number,
 ): RefusalReason | null {
   const criteria = criteriaColumns(doc, sheet, from);
-  const hidden: number[] = [];
-  for (let r = from.top + 1; r <= from.bottom; r++)
-    if (sheet.rows.get(r)?.hidden === true) hidden.push(r);
-  if (criteria.length === 0 || hidden.length === 0) return null;
+  const hidden = filteredOut(doc, sheet);
+  if (hidden.length === 0) return null;
   const dropped = criteria.filter((c) => c < to.left || c > to.right);
   const out = hidden.filter((r) => r <= to.top || r > to.bottom);
   if (dropped.length === 0 && out.length === 0) return null;
@@ -87,6 +94,7 @@ export function filterRefusal(
       `${sheet.name} has no filter buttons on ${r.from.map(a1).join(" ")}`,
       "the filter's range as the file holds it",
     );
+  if (r.to.length === 0) return null;
   if (to === undefined || r.to.length !== 1)
     return invalid(
       `rules[${k}].to`,

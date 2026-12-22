@@ -99,6 +99,8 @@ function besideText(
 }
 
 function ruleLine(n: Extract<Note, { note: "rule_extended" }>): string {
+  if (n.what === "filter" && n.to === "")
+    return `the filter buttons on ${n.from} are taken off${n.shows === undefined ? "" : `, and the rows they hid show again: ${n.shows}`}`;
   if (n.what === "filter") return `the filter buttons on ${n.from} now cover ${n.to}`;
   const what = n.what === "conditional" ? "conditional format" : "drop-down list";
   if (n.from === "") return `a new ${what} covers ${n.to}`;
@@ -238,7 +240,10 @@ function layoutLines(
       for (const r of f.rows) rows.set(r, f.to);
       heights.set(f.sheet, rows);
     }
-    if (f.fact === "table") other.push(`${f.sheet}!${f.range} is now the table ${f.name}`);
+    if (f.fact === "table") {
+      const over = f.filter === undefined ? "" : `, which takes over the filter buttons on ${f.filter}`;
+      other.push(`${f.sheet}!${f.range} is now the table ${f.name}${over}`);
+    }
     // A later call of the save prints the sheet again: its set-up is the save's last word, and its pages are those of
     // the saved workbook, as a later call can still write rows the call that set the printing found empty or missing.
     if (f.fact === "print") printing.set(f.sheet, printLine(f, after, looks));

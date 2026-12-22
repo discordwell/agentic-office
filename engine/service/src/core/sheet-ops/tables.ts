@@ -1,7 +1,8 @@
 // Ranges made Excel tables, as Format as Table makes them: the range's first row is the header, each of its cells a
 // distinct name; the table takes the first free name "TableN" unless one is given, and Excel's default style. A
-// range that crosses a table, a merge or the sheet's own filter is refused, never resized; a range that is a table
-// already, of the name and style asked, as rows inserted in the same batch can make it, asks for nothing.
+// range that crosses a table, a merge or a part of the sheet's own filter is refused, never resized; one that holds the
+// filter whole takes its buttons over (filter-taken.ts); a range that is a table already, of the name and style asked,
+// as rows inserted in the same batch can make it, asks for nothing.
 import type { RefusalReason, SheetEffect, SheetLayoutFact } from "@agentic-office/contracts";
 import {
   formatA1,
@@ -19,6 +20,7 @@ import { addTable } from "../sheet-write/tables.ts";
 import { readWorkbook, type SheetModel, type TableModel, type WorkbookModel } from "../sml/index.ts";
 import { attr } from "../sml/xml.ts";
 import { writableSheet } from "./context.ts";
+import { dropFilter, takenFilter, takesFilter } from "./filter-taken.ts";
 import type { NamedTable, TablesComing } from "./own-table.ts";
 import type { SheetDraft } from "./types.ts";
 
@@ -96,9 +98,21 @@ function problemOf(sheet: SheetModel, r: RangeAt): string | null {
     return `it crosses the table "${table.name}" at ${formatA1(table.range, null)}`;
   const merge = sheet.merges.find((m) => overlaps(m, r));
   if (merge !== undefined) return `it crosses the merged cells ${formatA1(merge, null)}`;
-  if (sheet.autoFilter !== null && overlaps(sheet.autoFilter, r))
-    return `it crosses the sheet's filter on ${formatA1(sheet.autoFilter, null)}`;
   return null;
+}
+
+/** Why the sheet's own filter keeps the range from being a table, and what to write; null when it does not. */
+function filterProblem(doc: SheetDraft["doc"], sheet: SheetModel, r: RangeAt): readonly [string, string] | null {
+  const f = sheet.autoFilter;
+  if (f === null || !overlaps(f, r)) return null;
+  const on = formatA1(f, null);
+  const off = `take the filter on ${on} off first`;
+  if (!takesFilter(f, r))
+    return [
+      `it holds a part of the sheet's filter on ${on}`,
+      `a range that holds all of ${on}, its first row the filter's, or ${off}`,
+    ];
+  return takenFilter(doc, sheet, r) === null ? [`the filter on ${on} holds criteria a table has no form for`, off] : null;
 }
 
 interface Item {
@@ -151,7 +165,7 @@ export function tablesComing(
 
 /** The table `r` makes: its name, style and header names; or why it cannot be one. */
 function tableOf(
-  model: WorkbookModel,
+  { doc, model }: SheetDraft,
   sheet: SheetModel,
   r: RangeAt,
   item: Item,
@@ -171,6 +185,8 @@ function tableOf(
       `${what}: ${problem}`,
       "a range of its own, its first row the headers",
     );
+  const filtered = filterProblem(doc, sheet, r);
+  if (filtered !== null) return bad(item.index, path, `${what}: ${filtered[0]}`, filtered[1]);
   const columns = headers(model, sheet, r);
   if (typeof columns === "string")
     return bad(item.index, path, `${what}: ${columns}`, "a header row of distinct names");
@@ -226,6 +242,8 @@ export function applyTables(
   const facts: SheetLayoutFact[] = [];
   const declared: Declared[] = [];
   const made = new Set<number>();
+  /** The sheets whose own filter a table takes over. */
+  const filters: SheetModel[] = [];
   let id = top;
   for (const item of items) {
     const sheet = writableSheet(model, item.range.sheet);
@@ -239,17 +257,22 @@ export function applyTables(
         "a range of the draft",
       );
     if (sheet.tables.some((t) => already(t, r, item.table))) continue;
-    const t = tableOf(model, sheet, r, item, { declared, names });
+    const t = tableOf(book, sheet, r, item, { declared, names });
     if ("reason" in t) return t;
     names.add(t.name.toLowerCase());
     const ref = formatA1(r, null);
-    const spec = { id: ++id, name: t.name, style: t.style, ref, columns: t.columns };
+    const held = sheet.autoFilter !== null && overlaps(sheet.autoFilter, r) ? sheet.autoFilter : null;
+    const filter = held === null ? null : takenFilter(book.doc, sheet, r);
+    const spec = { id: ++id, name: t.name, style: t.style, ref, columns: t.columns, ...(filter === null ? {} : { filter }) };
     const part = addTable(plan, sheet, spec, used);
-    facts.push({ fact: "table", sheet: sheet.name, name: t.name, range: ref, style: t.style });
+    if (held !== null) filters.push(sheet);
+    const over = held === null ? {} : { filter: formatA1(held, null) };
+    facts.push({ fact: "table", sheet: sheet.name, name: t.name, range: ref, style: t.style, ...over });
     declared.push({ sheet: sheet.key, part, name: t.name, range: r });
     made.add(item.index);
   }
   if (made.size === 0) return null;
+  dropFilter(plan, model, filters);
   const done = rebuilt(plan, first.index);
   if ("reason" in done) return done;
   return { ...done, facts, declared, made };

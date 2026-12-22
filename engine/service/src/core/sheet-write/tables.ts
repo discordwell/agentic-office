@@ -24,11 +24,15 @@ export interface TableSpec {
   readonly ref: string;
   /** The header row's texts, left to right: the table's column names. */
   readonly columns: readonly string[];
+  /** What its filter buttons hold from the start: the filter columns and the sort, as markup. */
+  readonly filter?: { readonly columns: string; readonly sort: string };
 }
 
 export function tableXml(t: TableSpec): string {
   const cols = t.columns.map((c, i) => `<tableColumn id="${i + 1}" name=${q(c)}/>`).join("");
-  return `${XML_DECLARATION}<table xmlns="${SML}" id="${t.id}" name=${q(t.name)} displayName=${q(t.name)} ref="${t.ref}" totalsRowShown="0"><autoFilter ref="${t.ref}"/><tableColumns count="${t.columns.length}">${cols}</tableColumns><tableStyleInfo name=${q(t.style)} showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/></table>`;
+  const held = t.filter?.columns ?? "";
+  const filter = held === "" ? `<autoFilter ref="${t.ref}"/>` : `<autoFilter ref="${t.ref}">${held}</autoFilter>`;
+  return `${XML_DECLARATION}<table xmlns="${SML}" id="${t.id}" name=${q(t.name)} displayName=${q(t.name)} ref="${t.ref}" totalsRowShown="0">${filter}${t.filter?.sort ?? ""}<tableColumns count="${t.columns.length}">${cols}</tableColumns><tableStyleInfo name=${q(t.style)} showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/></table>`;
 }
 
 /** The table's part added and named by the sheet's <tableParts>, which is made where the sheet has none. Its part. */

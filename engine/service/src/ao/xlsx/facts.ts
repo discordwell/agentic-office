@@ -230,7 +230,7 @@ const WAYS: readonly (readonly [RegExp, string])[] = [
   ],
   [
     /^filter buttons /u,
-    "the filter's line takes a new range alone, as `# filter buttons on A1:F80`, and no line removes the buttons",
+    "the filter's line takes a new range alone, as `# filter buttons on A1:F80`, and the line taken out takes the buttons off",
   ],
   [/^hidden (rows|columns): /u, "no line hides or shows rows or columns"],
   [/^charts: /u, "a chart is changed on its line in charts.md"],

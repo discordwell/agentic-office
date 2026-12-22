@@ -64,6 +64,8 @@ export type SheetReceiptNote =
       readonly from: string;
       readonly to: string;
       readonly test?: string | undefined;
+      /** Filter buttons taken off: the rows their criteria hid, "3 to 4, 6", which show again. */
+      readonly shows?: string | undefined;
     }
   /** A merge undone, as a write gave a cell of it past its first a value of its own. */
   | { readonly note: "merge_undone"; readonly merge: string }
@@ -148,6 +150,7 @@ export const SheetReceiptNoteSchema: Schema<SheetReceiptNote> = z.union([
     from: z.string(),
     to: z.string(),
     test: z.string().optional(),
+    shows: z.string().optional(),
   }),
   z.strictObject({ note: z.literal("merge_undone"), merge: z.string() }),
   z.strictObject({
@@ -218,7 +221,9 @@ export function sheetNoteText(n: SheetReceiptNote): string {
     }
     case "rule_extended":
       return n.what === "filter"
-        ? `note: the filter buttons on ${n.from} now cover ${n.to}`
+        ? n.to === ""
+          ? `note: the filter buttons on ${n.from} are taken off`
+          : `note: the filter buttons on ${n.from} now cover ${n.to}`
         : n.from === ""
           ? `note: a new drop-down list covers ${n.to}`
           : `note: the ${n.what === "conditional" ? "conditional format" : "validation"} on ${n.from} now covers ${n.to}, as the fill copies it`;

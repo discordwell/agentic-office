@@ -21,7 +21,7 @@ import {
 import { onNote, type Note } from "./diff-note.ts";
 import { expectOf, type Collected, type SheetEdit } from "./edits.ts";
 import { factRefusal } from "./facts.ts";
-import { onFilterLine } from "./filter-line.ts";
+import { onFilterGone, onFilterLine } from "./filter-line.ts";
 import { ownFact } from "./layout-lines.ts";
 import { laterLines } from "./later-lines.ts";
 import { namedTwice } from "./named-twice.ts";
@@ -307,6 +307,7 @@ export function sheetEdits(
   flush();
   laterLines(c);
   removed(c);
+  onFilterGone(c, lines);
   wordsTaken(c, writtenWhole(c));
   inDeletedLines(c);
   splitMerges(c);
