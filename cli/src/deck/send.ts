@@ -12,7 +12,7 @@ import type { DeckTool, DeckTurn } from "./engine.ts";
 import { pieceNames, resolvedText, saidText, slideNames } from "./made-names.ts";
 import { namedOp } from "./named-op.ts";
 import { joinedWhy, reasonOf } from "./reasons.ts";
-import { lookWhy } from "./typed-look.ts";
+import { lookWhy, withLooks } from "./typed-look.ts";
 import { bySlide, rounds } from "./rounds.ts";
 import { restackOf } from "./stacking.ts";
 import { beforeRows, roomUnder } from "./table-room.ts";
@@ -309,7 +309,7 @@ export async function sendAll(
     if (restack !== null) restacks.push(restack);
   }
   await inCalls(t, st, "deck.place", bySlide(restacks));
-  return st;
+  return withLooks(st);
 }
 
 async function sendChanges(

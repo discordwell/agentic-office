@@ -42,17 +42,51 @@ export function factsIn(part: string, stray: boolean): readonly string[] {
 }
 
 const LED = /^\s*\[([^[\]]+)\]\s+(?=\S)/mu;
-/** The look typed in a [ ] before a paragraph's words, as a Word file's folder takes one, and its facts; null for words. */
-export function bracketedLook(text: string): { readonly typed: string; readonly facts: readonly string[] } | null {
-  const typed = LED.exec(text)?.[1] ?? "";
-  const facts = typed.split(" · ").map((w) => runTogether(w, factSaid));
-  return facts.some((f) => f === null || f.length === 0) ? null : { typed: `[${typed}]`, facts: facts.flatMap((f) => f ?? []) };
+const ENDED = /(?<=\S)\s+\[([^[\]]+)\]\s*$/mu;
+/** The marks of a slide's words, by the look each is; the last two go before no other fact of a piece's line. */
+const MARKS: Readonly<Record<string, readonly [string, string]>> = {
+  bold: ["**", "**"],
+  italic: ["*", "*"],
+  underlined: ["<u>", "</u>"],
+  "struck through": ["~~", "~~"],
+};
+const LOOK_WORDS: Readonly<Record<string, string>> = { italics: "italic", underline: "underlined", underlined: "underlined", strikethrough: "struck through" };
+const lookSaid = (part: string): readonly string[] | null => {
+  const word = LOOK_WORDS[part.toLowerCase()];
+  return word === undefined ? factSaid(part) : [word];
+};
+
+/** The facts of a look typed beside a line's words, parted by ` · ` or run together; null for words. */
+function looksOf(typed: string): readonly string[] | null {
+  const facts = typed.split(" · ").map((w) => runTogether(w, lookSaid));
+  return facts.some((f) => f === null || f.length === 0) ? null : facts.flatMap((f) => f ?? []);
 }
 
-const MARKS: Readonly<Record<string, string>> = { bold: "**", italic: "*" };
-/** Words between the marks, those of their own that say the same left out; words of nothing but spaces take none. */
-const marked = (text: string, mark: string): string =>
-  text.trim() === "" ? text : `${mark}${mark === "**" ? text.replace(/(?<!\\)\*\*/gu, "") : text}${mark}`;
+/** The facts of a look typed after a line's words; null for words, as a colour's name alone there is. */
+export const looksAfter = (typed: string): readonly string[] | null => (colourOf(typed) === null ? looksOf(typed) : null);
+
+/**
+ * The look typed in a [ ] before a paragraph's words, as a Word file's folder takes one, or after them, and its facts;
+ * null for words.
+ */
+export function bracketedLook(text: string): { readonly typed: string; readonly facts: readonly string[] } | null {
+  const led = LED.exec(text)?.[1];
+  const typed = led ?? ENDED.exec(text)?.[1] ?? "";
+  const facts = led === undefined ? looksAfter(typed) : looksOf(typed);
+  return facts === null ? null : { typed: `[${typed}]`, facts };
+}
+
+/** Words between a look's marks, those of their own that say the same left out; words of nothing but spaces take none. */
+const marked = (text: string, [open, close]: readonly [string, string]): string =>
+  text.trim() === "" ? text : `${open}${open === "**" ? text.replace(/(?<!\\)\*\*/gu, "") : text}${close}`;
+
+/** Words with the marks of these looks; null where one of them is no mark. */
+export function markedAs(text: string, looks: readonly string[]): string | null {
+  // The bold last, so that the ** of the words that goes is their own.
+  const marks = looks.toSorted().toReversed().map((f) => MARKS[f]);
+  if (marks.length === 0 || marks.includes(undefined)) return null;
+  return marks.reduce<string>((t, m) => (m === undefined ? t : marked(t, m)), text);
+}
 
 /** A piece's words with the bold and italic among its line's facts on every line of them, and its other facts. */
 export function marksOnWords<P extends Pick<ParaNode, "text">>(piece: {
@@ -60,12 +94,12 @@ export function marksOnWords<P extends Pick<ParaNode, "text">>(piece: {
   readonly text: string | null;
   readonly paras: readonly P[];
 }): { readonly facts: readonly string[]; readonly text: string | null; readonly paras: readonly P[] } {
-  const marks = piece.facts.flatMap((f) => MARKS[f] ?? []);
+  const marks: readonly string[] = piece.facts.filter((f) => f === "bold" || f === "italic");
   const wordless = (piece.text ?? "") === "" && piece.paras.length === 0;
   if (marks.length === 0 || wordless) return piece;
-  const on = (text: string): string => marks.toSorted().reduce(marked, text);
+  const on = (text: string): string => markedAs(text, marks) ?? text;
   return {
-    facts: piece.facts.filter((f) => MARKS[f] === undefined),
+    facts: piece.facts.filter((f) => !marks.includes(f)),
     text: piece.text === null ? null : on(piece.text),
     paras: piece.paras.map((p) => ({ ...p, text: on(p.text) })),
   };

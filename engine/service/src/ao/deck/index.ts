@@ -1,5 +1,5 @@
 // @agentic-office/service/ao/deck: a deck's folder files read and written, with no Node.
-export { bracketedLook, factsIn } from "./fact-runs.ts";
+export { bracketedLook, factsIn, looksAfter, markedAs } from "./fact-runs.ts";
 export { colourOf, factMeant } from "./fact-words.ts";
 export { arrowOf, isArrowLine, type ArrowEnd, type ArrowName, type ArrowSide } from "./arrow-line.ts";
 export { widthsFact } from "@agentic-office/contracts/deck-view";
