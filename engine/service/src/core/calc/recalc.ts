@@ -80,6 +80,7 @@ function untrusted(t: Trust, facts: ReturnType<typeof formulaFacts>): ValueDecis
         "disagreed_at_open",
         "the engine disagreed with Excel's saved value when the file opened",
       );
+    case "left_for_excel":
     case "volatile_env":
     case "no_cache":
     case "agrees":
@@ -112,7 +113,9 @@ function fromEngine(x: Context, c: CellModel, volatile: boolean): ValueDecision 
 
 function formulaDecision(x: Context, c: CellModel): ValueDecision | "keep" {
   const facts = formulaFacts(c, x.book);
-  const base = x.own.has(keyOf(c.at)) ? undefined : x.input.trustAt(c.at);
+  const opened = x.own.has(keyOf(c.at)) ? undefined : x.input.trustAt(c.at);
+  // The values it reads now say anew whether it is left for Excel.
+  const base = opened === "left_for_excel" ? undefined : opened;
   if (base === undefined) {
     if (facts?.external === true) return untrusted("external", facts) ?? "keep";
     if (facts?.lacks != null) return untrusted("unsupported", facts) ?? "keep";
@@ -196,10 +199,10 @@ function spread(
     if (t !== undefined && !KEEP_TRUSTS.has(t)) queue.push(c.at);
   }
   const model = x.input.model;
+  const between = new Set<string>();
   for (let i = 0; i < queue.length; i++) {
     const from = queue[i] as CellAt;
     const detail = `it reads ${addressOf(model, from)}, which is not computed here`;
-  const between = new Set<string>();
     for (const at of graph.dependents({
       sheet: from.sheet,
       top: from.row,

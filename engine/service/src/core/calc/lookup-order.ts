@@ -9,7 +9,9 @@ import { functionName, type FormulaNode, type Tokens } from "../formula/index.ts
 import { refOf } from "../formula/read.ts";
 import type { CellModel } from "../sml/index.ts";
 import { sheetNamesOf } from "./affected.ts";
+import { isCut } from "./branches.ts";
 import { allCells, cellOfKey, keyOf } from "./cells.ts";
+import { formulaFacts } from "./features.ts";
 import { LookupReader, type Lookup, type LookupPlan } from "./lookups.ts";
 import { NUMERIC } from "./reading-functions.ts";
 import { oneCell, probeable, valueAt, type BookReading } from "./reading-pass.ts";
@@ -134,7 +136,10 @@ class Decider {
   }
 
   cell(c: CellModel, plan: LookupPlan): void {
+    const cuts = formulaFacts(c, this.#b.book)?.cuts ?? [];
+    const start = (n: FormulaNode): number => plan.tokens.list[n.from]?.start ?? 0;
     for (const [i, l] of plan.lookups.entries()) {
+      if (isCut(cuts, [start(l.node), start(l.node)])) continue;
       const id = `${keyOf(c.at)}@lookup${i}`;
       const why = this.#unsettled(c, plan.tokens, l, id);
       if (why === null || !this.#reached(c, plan.tokens, l, id)) continue;

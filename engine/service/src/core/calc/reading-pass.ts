@@ -8,6 +8,7 @@ import type { CalcOutcome, EngineValue, TextRegion } from "@agentic-office/contr
 import { formatA1, type CellAt, type RangeAt, type SheetKey } from "@agentic-office/types";
 import { functionName, type FormulaNode, type FormulaRef, type Tokens } from "../formula/index.ts";
 import type { CellModel, TableModel, WorkbookModel } from "../sml/index.ts";
+import { isCut, writtenOver } from "./branches.ts";
 import { allCells, keyOf } from "./cells.ts";
 import { formulaFacts, type BookFacts } from "./features.ts";
 import { nameOf } from "./named.ts";
@@ -208,16 +209,17 @@ function meets(c: CellModel, b: BookReading, holders: Holders): boolean {
   const f = c.formula;
   if (f === null || !engineFormula(c) || c.role === "spill_member" || c.role === "array_member")
     return false;
-  const can =
-    buildsText(f.functions, f.stored) ||
-    holdsSuspect(f.stored) ||
-    (f.stored.includes('"') && f.functions.some((fn) => TOTALS.has(fn) || fn === "COUNT")) ||
-    (f.volatile === "indirect" && holders.size > 0) ||
-    f.refs.some((r) => touches(r, c.at, b, holders));
-  if (!can) return false;
   // A formula ao leaves for Excel on its own count is not worked out here either.
   const facts = formulaFacts(c, b.book);
-  return facts !== null && !facts.external && facts.lacks === null && facts.risky === null;
+  if (facts === null || facts.external || facts.lacks !== null || facts.risky !== null) return false;
+  const stored = writtenOver(f.stored, facts.cuts);
+  return (
+    buildsText(facts.functions, stored) ||
+    holdsSuspect(stored) ||
+    (stored.includes('"') && facts.functions.some((fn) => TOTALS.has(fn) || fn === "COUNT")) ||
+    (f.volatile === "indirect" && holders.size > 0) ||
+    f.refs.some((r) => !isCut(facts.cuts, r.span) && touches(r, c.at, b, holders))
+  );
 }
 
 function planFor(
@@ -228,7 +230,9 @@ function planFor(
   let p = b.plans.get(key);
   if (p === undefined) {
     const plan = c.formula === null ? null : planOf(c.formula.stored);
-    p = plan === null ? null : { plan, cell: c };
+    const cuts = formulaFacts(c, b.book)?.cuts ?? [];
+    // What a branch left for Excel converts is not worked out here.
+    p = plan === null ? null : { plan: { ...plan, sites: plan.sites.filter((s) => !isCut(cuts, s.span)) }, cell: c };
     b.plans.set(key, p);
   }
   return p;
@@ -271,8 +275,10 @@ export function probeable(b: BookReading, c: CellModel, t: Tokens, n: FormulaNod
   if (!b.probing || f === null || f.storage === "array" || f.storage === "dynamic_array")
     return false;
   if (f.functions.includes("LET") || f.functions.includes("LAMBDA")) return false;
+  const cuts = formulaFacts(c, b.book)?.cuts ?? [];
   for (let i = n.from; i < n.to; i++) {
     const k = t.list[i];
+    if (k !== undefined && isCut(cuts, [k.start, k.end])) continue;
     if (k?.kind === "func" && UNPROBED.has(functionName(k.name))) return false;
     if (k?.kind !== "ref" || k.prefix !== null) continue;
     const g = k.target;
@@ -431,7 +437,9 @@ export function probeFormula(
   const [a, z] = spanOf(t, n);
   const own = keyOf(c.at);
   const sheet = b.model.sheets.find((s) => s.key === c.at.sheet)?.name ?? "";
-  const edits: { from: number; to: number; text: string }[] = [];
+  const edits = (formulaFacts(c, b.book)?.cuts ?? [])
+    .filter((k) => k.span[0] >= a && k.span[1] <= z)
+    .map((k) => ({ from: k.span[0], to: k.span[1], text: k.literal }));
   for (const [id, s] of swaps)
     if (
       id.startsWith(`${own}@`) &&

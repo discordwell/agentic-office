@@ -11,8 +11,9 @@ import type {
 } from "@agentic-office/contracts";
 import type { SheetKey } from "@agentic-office/types";
 import type { CellModel, WorkbookModel } from "../sml/index.ts";
+import { writtenOver } from "./branches.ts";
 import { allCells, keyOf } from "./cells.ts";
-import { bookFacts } from "./features.ts";
+import { bookFacts, formulaFacts } from "./features.ts";
 import { leftForExcel } from "./left-for-excel.ts";
 import { decideLookups } from "./lookup-order.ts";
 import { writeCalcPackage, type PackageEdits } from "./package.ts";
@@ -32,6 +33,8 @@ export interface BookEvaluation {
   readonly outcome: CalcOutcome;
   /** Each text a formula converts, as Excel reads it. */
   readonly texts: readonly TextRead[];
+  /** Those among unsupported that ao, not the engine, leaves for Excel, most by the values they read. */
+  readonly left: ReadonlySet<string>;
 }
 
 /** Evaluations after the first, at most: each settles one more link of a chain of texts made from texts. */
@@ -56,21 +59,8 @@ const NOTHING_SENT: Sent = {
   probeSheets: new Set(),
 };
 
-/** The stored formula with each outermost swap's characters replaced by its literal. */
-function swapped(c: CellModel, swaps: readonly Swap[]): string {
-  const stored = c.formula?.stored ?? "";
-  let out = "";
-  let at = 0;
-  for (const s of swaps.toSorted((a, z) => a.span[0] - z.span[0] || z.span[1] - a.span[1])) {
-    if (s.span[0] < at) continue;
-    out += stored.slice(at, s.span[0]) + s.literal;
-    at = s.span[1];
-  }
-  return out + stored.slice(at);
-}
-
 function packageOf(
-  model: WorkbookModel,
+  { model, book }: BookReading,
   d: Pick<PassDecision, "swaps" | "probes">,
 ): { readonly edits: PackageEdits; readonly sent: Sent } {
   const byCell = new Map<string, { cell: CellModel; swaps: Swap[] }>();
@@ -78,7 +68,12 @@ function packageOf(
     const key = keyOf(s.cell.at);
     byCell.set(key, { cell: s.cell, swaps: [...(byCell.get(key)?.swaps ?? []), s] });
   }
-  const formulas = new Map([...byCell].map(([key, x]) => [key, swapped(x.cell, x.swaps)] as const));
+  const formulas = new Map(
+    [...byCell].map(([key, { cell, swaps }]) => {
+      const cuts = formulaFacts(cell, book)?.cuts ?? [];
+      return [key, writtenOver(cell.formula?.stored ?? "", [...cuts, ...swaps])] as const;
+    }),
+  );
   const taken = new Set(model.sheets.map((s) => s.name.toLowerCase()));
   const top = model.sheets.reduce((n, s) => Math.max(n, Number(s.key)), 0);
   const probes: {
@@ -104,11 +99,17 @@ function packageOf(
   };
 }
 
+/** The probes the last evaluation was not sent. */
+function unsentProbes(d: PassDecision, sent: Sent): readonly ProbeNeed[] {
+  const formulas = new Map(sent.probes.map((q) => [q.id, q.formula] as const));
+  return d.probes.filter((p) => formulas.get(p.id) !== p.formula);
+}
+
 const sameSent = (d: PassDecision, sent: Sent): boolean =>
   d.swaps.size === sent.swaps.size &&
   [...d.swaps].every(([id, s]) => sent.swaps.get(id)?.literal === s.literal) &&
   d.probes.length === sent.probes.length &&
-  d.probes.every((p) => sent.probes.some((q) => q.id === p.id && q.formula === p.formula));
+  unsentProbes(d, sent).length === 0;
 
 /** The cells whose swaps or probes the decision changed from what the last evaluation was sent. */
 function unsettled(d: PassDecision, sent: Sent): Set<string> {
@@ -116,9 +117,7 @@ function unsettled(d: PassDecision, sent: Sent): Set<string> {
   for (const [id, s] of d.swaps)
     if (sent.swaps.get(id)?.literal !== s.literal) out.add(keyOf(s.cell.at));
   for (const [id, s] of sent.swaps) if (!d.swaps.has(id)) out.add(keyOf(s.cell.at));
-  for (const p of d.probes)
-    if (!sent.probes.some((q) => q.id === p.id && q.formula === p.formula))
-      out.add(keyOf(p.cell.at));
+  for (const p of unsentProbes(d, sent)) out.add(keyOf(p.cell.at));
   return out;
 }
 
@@ -136,7 +135,8 @@ function finish(
 ): Worked {
   const own = (key: string): boolean => !sent.probeSheets.has(key.split("!")[0] ?? "");
   const unsupported = new Map([...outcome.unsupported].filter(([k]) => own(k)));
-  for (const [k, why] of [...d.notComputed, ...more]) unsupported.set(k, why);
+  const left = new Map([...d.notComputed, ...more]);
+  for (const [k, why] of left) unsupported.set(k, why);
   return {
     outcome: {
       ...outcome,
@@ -146,6 +146,7 @@ function finish(
     },
     texts: d.texts.filter((t) => !unsupported.has(t.at)),
     swaps: sent.swaps,
+    left: new Set(left.keys()),
   };
 }
 
@@ -164,6 +165,7 @@ function readingOf(model: WorkbookModel): BookReading {
   };
 }
 
+const NOTHING_READ: Omit<Worked, "outcome"> = { texts: [], swaps: new Map(), left: new Set() };
 const NO_DECISION: PassDecision = {
   swaps: new Map(),
   probes: [],
@@ -187,13 +189,13 @@ async function withTexts(
   const started = performance.now();
   const { model } = b;
   let outcome = await calculator.evaluate(first, deadlineMs);
-  if (!outcome.ok) return { outcome, texts: [], swaps: new Map() };
+  if (!outcome.ok) return { outcome, ...NOTHING_READ };
   let sent = NOTHING_SENT;
   for (let more = 0; ; more++) {
     const last: Ok = outcome;
     const reach = reachOf(b, last);
     if (more === 0 && reach.cells.length === 0)
-      return { outcome: last, texts: [], swaps: new Map() };
+      return { outcome: last, ...NOTHING_READ };
     if (deadlineMs - (performance.now() - started) <= 0) {
       const cut = new Map(reach.cells.map((c) => [keyOf(c.at), NO_TIME] as const));
       return finish(last, sent, NO_DECISION, cut);
@@ -205,11 +207,11 @@ async function withTexts(
     if (!d.pending && sameSent(d, sent)) return finish(last, sent, d, new Map());
     const left = deadlineMs - (performance.now() - started);
     const why = more >= MORE ? NOT_SETTLED : left <= 0 ? NO_TIME : null;
-    const next = why === null ? packageOf(model, d) : null;
+    const next = why === null ? packageOf(b, d) : null;
     const again =
       next === null
         ? null
-        : await calculator.evaluate(writeCalcPackage(doc, model, next.edits), left);
+        : await calculator.evaluate(writeCalcPackage(doc, model, next.edits, b.book), left);
     if (next === null || again === null || !again.ok) {
       const cut = why ?? NO_TIME;
       return finish(last, sent, d, new Map([...unsettled(d, sent)].map((k) => [k, cut])));
@@ -232,9 +234,10 @@ export async function evaluateBook(
 ): Promise<BookEvaluation> {
   const started = performance.now();
   const b = readingOf(model);
-  const pkg = writeCalcPackage(doc, model);
-  const { outcome, texts, swaps } = await withTexts(calculator, doc, b, pkg, deadlineMs);
-  if (!outcome.ok) return { outcome, texts };
+  const pkg = writeCalcPackage(doc, model, undefined, b.book);
+  const worked = await withTexts(calculator, doc, b, pkg, deadlineMs);
+  const { outcome, texts, swaps } = worked;
+  if (!outcome.ok) return worked;
   const first = decideLookups(b, outcome, () => undefined);
   let { notComputed } = first;
   const time = deadlineMs - (performance.now() - started);
@@ -244,14 +247,18 @@ export async function evaluateBook(
       cell: n.cell,
       formula: probeFormula(b, n.cell, n.t, n.node, swaps),
     }));
-    const { edits, sent } = packageOf(model, { swaps, probes });
-    const told = await calculator.evaluate(writeCalcPackage(doc, model, edits), time);
+    const { edits, sent } = packageOf(b, { swaps, probes });
+    const told = await calculator.evaluate(writeCalcPackage(doc, model, edits, b.book), time);
     const probe = (id: string): EngineValue | undefined =>
       told.ok ? told.values.get(sent.where.get(id) ?? "") : undefined;
     notComputed = decideLookups(b, outcome, probe).notComputed;
   }
-  const left = new Map([...leftForExcel(model, outcome, pkg.leaves), ...pkg.refused, ...notComputed]);
-  if (left.size === 0) return { outcome, texts };
-  const unsupported = new Map([...outcome.unsupported, ...left]);
-  return { outcome: { ...outcome, unsupported }, texts: texts.filter((t) => !unsupported.has(t.at)) };
+  const more = new Map([...leftForExcel(model, outcome, pkg.leaves), ...pkg.refused, ...notComputed]);
+  if (more.size === 0) return worked;
+  const unsupported = new Map([...outcome.unsupported, ...more]);
+  return {
+    outcome: { ...outcome, unsupported },
+    texts: texts.filter((t) => !unsupported.has(t.at)),
+    left: new Set([...worked.left, ...more.keys()]),
+  };
 }

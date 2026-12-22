@@ -8,8 +8,10 @@ import { strToU8, zipSync } from "fflate";
 import { mainDocumentPart, partBytes, relationshipsOf, transitionalType } from "../opc/index.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
 import { escapeText } from "../xml/index.ts";
+import { writtenOver } from "./branches.ts";
 import { keyOf, spaceAttr, valueXml } from "./cells.ts";
 import { EngineFormulas } from "./engine-formula.ts";
+import { bookFacts, formulaFacts, type BookFacts } from "./features.ts";
 import { HiddenRows } from "./hidden-rows.ts";
 import {
   contentTypes,
@@ -66,6 +68,7 @@ function formulaCell(
   attrs: string,
   edits: PackageEdits,
   formulas: EngineFormulas,
+  book: BookFacts,
 ): string {
   const f = c.formula;
   if (f === null) return "";
@@ -78,8 +81,10 @@ function formulaCell(
       ? ` t="array" ref="${area(f.spill)}"`
       : "";
   const value = v === null ? "" : `<v>${v.v}</v>`;
-  const stored = edits.formulas.get(keyOf(c.at)) ?? f.stored;
+  const cuts = formulaFacts(c, book)?.cuts ?? [];
+  const stored = edits.formulas.get(keyOf(c.at)) ?? writtenOver(f.stored, cuts);
   const worked = formulas.formula(stored, c.at, array !== "");
+  if (cuts[0] !== undefined) formulas.leaves.set(keyOf(c.at), cuts[0].why);
   const text = engineTime(array === "" ? engineText(worked) : worked);
   return `<c r="${ref}"${attrs}${t}${cm}><f${array}>${escapeText(text)}</f>${value}</c>`;
 }
@@ -121,6 +126,7 @@ function sheetXml(
   tables: number,
   edits: PackageEdits,
   formulas: EngineFormulas,
+  book: BookFacts,
 ): string {
   const rows: string[] = [];
   for (const r of s.cells.rowNumbers()) {
@@ -131,7 +137,7 @@ function sheetXml(
       const xf = Number(c.xf);
       const attrs = xf === 0 || xf >= xfs ? "" : ` s="${xf}"`;
       const xml = engineFormula(c)
-        ? formulaCell(c, ref, attrs, edits, formulas)
+        ? formulaCell(c, ref, attrs, edits, formulas, book)
         : valueCell(c, ref, attrs, strings);
       if (xml !== "") cells.push(xml);
     }
@@ -168,6 +174,7 @@ export function writeCalcPackage(
   doc: OpenDocument,
   model: WorkbookModel,
   edits: PackageEdits = NO_EDITS,
+  book: BookFacts = bookFacts(model),
 ): WrittenPackage {
   const strings = new StringTable();
   const formulas = new EngineFormulas(model, new HiddenRows(doc, model));
@@ -179,7 +186,7 @@ export function writeCalcPackage(
     const n = i + 1;
     const own = s.kind === "worksheet" || s.kind === "macrosheet" ? s.tables : [];
     files[`xl/worksheets/sheet${n}.xml`] = strToU8(
-      sheetXml(s, strings, xfs, own.length, edits, formulas),
+      sheetXml(s, strings, xfs, own.length, edits, formulas, book),
     );
     if (own.length > 0)
       files[`xl/worksheets/_rels/sheet${n}.xml.rels`] = strToU8(tableRels(table + 1, own.length));

@@ -13,7 +13,8 @@ import {
 import type { CellModel, WorkbookModel } from "../sml/index.ts";
 import { allCells, keyOf, sameValue } from "./cells.ts";
 import { bookFacts, formulaFacts, type BookFacts } from "./features.ts";
-import { evaluateBook } from "./readings.ts";
+import { evaluateBook, type BookEvaluation } from "./readings.ts";
+import { LEFT } from "./rewriting.ts";
 
 export interface TrustCheck {
   readonly trust: TrustMap;
@@ -41,6 +42,7 @@ function trustOfCell(
   c: CellModel,
   book: BookFacts,
   outcome: Extract<CalcOutcome, { ok: true }>,
+  left: ReadonlySet<string>,
   circular: ReadonlySet<string>,
 ): Trust {
   const facts = formulaFacts(c, book);
@@ -52,10 +54,13 @@ function trustOfCell(
     engine?.kind === "error" &&
     engine.e === "#NAME?" &&
     !(c.cached?.kind === "error" && c.cached.e === "#NAME?");
+  if (facts.lacks === null && left.has(key)) return "left_for_excel";
   if (facts.lacks !== null || outcome.unsupported.has(key) || unknownName) return "unsupported";
   if (facts.risky !== null) return "risky_feature";
   if (book.model.calc.iterate && circular.has(key)) return "risky_feature";
   if (facts.environment) return "volatile_env";
+  // It reads a cell left for Excel.
+  if (engine?.kind === "error" && engine.e === LEFT) return "left_for_excel";
   if (c.cached === null) return "no_cache";
   if (!sameValue(engine, c.cached)) return "disagrees";
   for (const m of membersOf(book.model, c))
@@ -64,14 +69,17 @@ function trustOfCell(
   return "agrees";
 }
 
-/** The trust of every formula cell of the model, given the engine's evaluation of its calculation package. */
-export function trustMap(model: WorkbookModel, outcome: CalcOutcome): TrustMap {
+/** The trust of every formula cell of the model, given how the workbook works out. */
+export function trustMap(
+  model: WorkbookModel,
+  { outcome, left }: Pick<BookEvaluation, "outcome" | "left">,
+): TrustMap {
   const out = new Map<string, Trust>();
   const book = bookFacts(model);
   const circular = new Set(outcome.ok ? outcome.circular : []);
   for (const c of allCells(model)) {
     if (c.formula === null) continue;
-    out.set(keyOf(c.at), outcome.ok ? trustOfCell(c, book, outcome, circular) : "not_checked");
+    out.set(keyOf(c.at), outcome.ok ? trustOfCell(c, book, outcome, left, circular) : "not_checked");
   }
   return out;
 }
@@ -89,8 +97,9 @@ export async function checkAtOpen(
   calculator: Calculator,
   deadlineMs: number = CALC_DEADLINES.openMs,
 ): Promise<TrustCheck> {
-  const { outcome } = await evaluateBook(calculator, doc, model, deadlineMs);
-  const trust = trustMap(model, outcome);
+  const worked = await evaluateBook(calculator, doc, model, deadlineMs);
+  const { outcome } = worked;
+  const trust = trustMap(model, worked);
   return {
     trust,
     engine: `${calculator.engine.name} ${calculator.engine.version}`,

@@ -6,6 +6,7 @@ import type { WorkbookModel } from "../sml/index.ts";
 import { keyOf } from "./cells.ts";
 import { criteriaRules } from "./criteria-engine.ts";
 import { dateRules } from "./date-engine.ts";
+import { hiddenRules } from "./hidden-errors.ts";
 import { textRules } from "./join-engine.ts";
 import { WHOLE } from "./lift-engine.ts";
 import type { HiddenRows } from "./hidden-rows.ts";
@@ -16,7 +17,7 @@ import { xlookup, xmatch } from "./next-lookup.ts";
 import { operator } from "./operators.ts";
 import { pairRules } from "./pair-engine.ts";
 import { placeRules } from "./place-engine.ts";
-import { Rewriting, type Rule, type Rules } from "./rewriting.ts";
+import { HIDES, LEFT, Rewriting, type Rule, type Rules } from "./rewriting.ts";
 import { Places } from "./sources.ts";
 import { subtotalRule } from "./subtotal-engine.ts";
 
@@ -50,10 +51,13 @@ export class EngineFormulas {
       ...pairRules,
       ...listRules,
       ["SUBTOTAL", subtotalRule(model, hidden)],
+      ...hiddenRules,
     ]);
     this.#rules = { calls, operator };
-    const names = [...calls.keys(), ...WHOLE, "INDEX"].join("|");
-    this.#mayHold = new RegExp(`${OPERATORS}|\\b(?:${names})\\s*\\(`, "iu");
+    const names = [...calls.keys(), ...WHOLE, "INDEX"].filter((fn) => !HIDES.has(fn)).join("|");
+    // A function that hides an error is read for the error LEFT alone, which stands in the text or comes of another rule.
+    const hides = `(?=.*${LEFT})(?:.*\\b(?:${[...HIDES].join("|")})\\s*\\()`;
+    this.#mayHold = new RegExp(`${OPERATORS}|\\b(?:${names})\\s*\\(|^${hides}`, "isu");
   }
 
   /** The formula the engine computes for this one, which stands at `at`, as a dynamic array or as one value. */

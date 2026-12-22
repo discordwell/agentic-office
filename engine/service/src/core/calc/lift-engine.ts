@@ -185,18 +185,22 @@ export function liftsOf(root: FormulaNode, r: Rewriting, at: Takes): Lifts {
 
 const UNEVEN = `a function of one value for several at once whose counts ao does not tell to be alike: ${ROWS}`;
 
-/** A call worked out for each of the values, by a name for the one at hand; `write` hands on the call by its text. */
+/**
+ * A call worked out for each of the values, by a name for the one at hand; `write` hands on the call by its text, told
+ * the name of the first of its lists and that list.
+ */
 export function lifted(
   call: CallNode,
   { each, shapes }: Lift,
   r: Rewriting,
-  write: (text: string) => string,
+  write: (text: string, value: string, list: string) => string,
 ): string | null {
   const shape = joint(shapes);
   if (each.length > 1 && shape === "unknown") return r.refuse(UNEVEN);
   const names = each.map(() => r.name());
-  const one = write(r.written(call, new Map(each.map((n, i) => [n, names[i] ?? ""]))));
   const lists = each.map((n) => r.text(n));
+  const text = r.written(call, new Map(each.map((n, i) => [n, names[i] ?? ""])));
+  const one = write(text, names[0] ?? "", lists[0] ?? "");
   if (shape === null || shape === "unknown" || shapes.every((s) => same(s, shape)))
     return `_xlfn.MAP(${lists.join(",")},_xlfn.LAMBDA(${names.join(",")},${one}))`;
   // MAP takes lists of one shape alone: a row beside a column is taken place by place.

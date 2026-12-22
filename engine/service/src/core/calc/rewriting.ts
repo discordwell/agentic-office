@@ -23,6 +23,13 @@ export interface Rules {
 }
 /** Stands in the engine's formula for a value left for Excel. */
 export const LEFT = "#NULL!";
+/** The functions that give another value for an error of their first argument. */
+export const HIDES: ReadonlySet<string> = new Set(
+  "IFERROR ISERROR ISERR ISNA ISNUMBER ISTEXT ISNONTEXT ISLOGICAL".split(" "),
+);
+/** `other` of a value by its name, but the error LEFT where that value is it. */
+export const pastLeft = (value: string, other: string): string =>
+  `IF(IFERROR(ERROR.TYPE(${value}),0)=1,${value},${other})`;
 /** The operators that give TRUE or FALSE. */
 export const COMPARES: ReadonlySet<string> = new Set(["=", "<>", "<", ">", "<=", ">="]);
 
@@ -109,7 +116,11 @@ export class Rewriting {
   #own(n: FormulaNode): string | null | undefined {
     const lift = n.kind === "call" ? this.#lifts.calls.get(n) : undefined;
     if (n.kind === "call" && lift !== undefined)
-      return lifted(n, lift, this, (text) => this.#again(text, lift.takes));
+      return lifted(n, lift, this, (text, value, list) => {
+        const one = this.#again(text, lift.takes);
+        const hides = HIDES.has(functionName(n.name)) && lift.each[0] === n.args[0] && list.includes(LEFT);
+        return hides ? pastLeft(value, one) : one;
+      });
     if (n.kind === "call") return this.#rules.calls.get(functionName(n.name))?.(n, this);
     const operator = n.kind === "binary" || n.kind === "postfix" || n.kind === "prefix";
     return operator ? this.#rules.operator(n, this) : null;

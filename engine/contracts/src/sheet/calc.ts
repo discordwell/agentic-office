@@ -47,6 +47,8 @@ export const TRUST_ORDER = [
   "not_checked",
   "external",
   "unsupported",
+  // By the values the formula read, as a branch it takes, an empty cell or a list out of order: others may not leave it.
+  "left_for_excel",
   "risky_feature",
   "volatile_env",
   "no_cache",

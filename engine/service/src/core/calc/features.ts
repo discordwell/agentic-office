@@ -7,15 +7,19 @@ import { soleToken } from "../formula/calls.ts";
 import {
   callsOf,
   functionName,
+  readFormula,
   tokenizeFormula,
   type FormulaRef,
   type Token,
   type Tokens,
 } from "../formula/index.ts";
 import { formatCode, type CellModel, type FormulaInfo, type WorkbookModel } from "../sml/index.ts";
+import { sheetNamesOf } from "./affected.ts";
 import { lookupWorkedOut, rangeFromIf, type Wide } from "./array-args.ts";
+import { chooses, cutsOf, placed, writtenOver, type Cut, type FormCut } from "./branches.ts";
 import { dateCode, workedOut } from "./text-round.ts";
 
+/** What the formula says; a branch in `cuts` says nothing, as the engine is handed the formula without it. */
 export interface FormulaFacts {
   readonly external: boolean;
   /** What the engine cannot compute here: a function it lacks, a data table, the 1904 date system. */
@@ -23,12 +27,25 @@ export interface FormulaFacts {
   readonly risky: { readonly feature: RiskyFeature; readonly what: string } | null;
   /** NOW, TODAY, RAND or RANDBETWEEN: Excel computes them from its own clock. */
   readonly environment: boolean;
+  /** The branches ao leaves for Excel in a formula it works out where it takes another. */
+  readonly cuts: readonly Cut[];
+  /** The functions it calls outside them. */
+  readonly functions: readonly string[];
+}
+/** The cuts of the formulas of one R1C1 form, and the functions they call outside them. */
+interface FormFacts {
+  readonly cuts: readonly FormCut[];
+  readonly functions: readonly string[];
 }
 /** What every formula of one workbook is judged against. */
 export interface BookFacts {
   readonly model: WorkbookModel;
   /** Names that reach another workbook, as "scope|name" in lower case; scope is "" for a workbook name. */
   readonly externalNames: ReadonlySet<string>;
+  /** The facts of each formula cell asked for before. */
+  readonly known: Map<CellModel, FormulaFacts>;
+  /** The cuts in formulas of each R1C1 form on each sheet, read once a form. */
+  readonly forms: Map<string, FormFacts>;
 }
 
 // IronCalc reads no workbookPr and computes every date in the 1900 system (its xlsx import, read at v0.9.1), so a
@@ -126,7 +143,7 @@ export function bookFacts(model: WorkbookModel): BookFacts {
       }
     }
   }
-  return { model, externalNames: external };
+  return { model, externalNames: external, known: new Map(), forms: new Map() };
 }
 
 function isExternal(f: FormulaInfo, c: CellModel, book: BookFacts): boolean {
@@ -292,15 +309,54 @@ function riskyOf(f: FormulaInfo, model: WorkbookModel): FormulaFacts["risky"] {
   return null;
 }
 
+/** What in a formula of the sheet leaves it for Excel, by its text and the book's settings. */
+function leftBy(f: FormulaInfo, c: CellModel, book: BookFacts): Pick<FormulaFacts, "external" | "lacks" | "risky"> {
+  const external = isExternal(f, c, book);
+  const lacks = external ? null : lacksOf(f, book.model);
+  const risky = external || lacks !== null ? null : riskyOf(f, book.model);
+  return { external, lacks, risky };
+}
+
+/** Formulas of several values, each of which may take another branch. */
+const ONE_BY_ONE: ReadonlySet<FormulaInfo["storage"]> = new Set(["array", "dynamic_array", "data_table"]);
+
+/** The branches without which the formulas of one form leave nothing for Excel, or none. */
+function formFacts(f: FormulaInfo, c: CellModel, book: BookFacts): FormFacts {
+  const none = { cuts: [], functions: f.functions };
+  if (ONE_BY_ONE.has(f.storage) || !chooses(f.functions)) return none;
+  const form = `${c.at.sheet}|${f.relative}`;
+  const known = book.forms.get(form);
+  if (known !== undefined) return known;
+  const sheets = sheetNamesOf(book.model);
+  const cuts = cutsOf(f.stored, (text) => {
+    const part = leftBy({ ...f, ...readFormula(text, sheets), stored: text }, c, book);
+    if (part.external) return "its value comes from another workbook";
+    return part.lacks ?? (part.risky === null ? null : `it uses ${part.risky.what}`);
+  });
+  const rest = cuts === null ? null : readFormula(writtenOver(f.stored, placed(f.stored, cuts)), sheets);
+  const facts = cuts === null || rest === null ? none : { cuts, functions: rest.functions };
+  book.forms.set(form, facts);
+  return facts;
+}
+
 export function formulaFacts(c: CellModel, book: BookFacts): FormulaFacts | null {
   const f = c.formula;
   if (f === null) return null;
+  const known = book.known.get(c);
+  if (known !== undefined) return known;
   const environment = f.functions.some(
     (n) =>
       FUNCTION_CATALOG.functions.get(n)?.volatile === "environment" && n !== "CELL" && n !== "INFO",
   );
-  const external = isExternal(f, c, book);
-  const lacks = external ? null : lacksOf(f, book.model);
-  const risky = external || lacks !== null ? null : riskyOf(f, book.model);
-  return { external, lacks, risky, environment };
+  const left = leftBy(f, c, book);
+  const form = left.lacks === null && left.risky === null ? null : formFacts(f, c, book);
+  const cuts = placed(f.stored, form?.cuts ?? []);
+  const facts = {
+    ...(cuts.length === 0 ? left : { external: false, lacks: null, risky: null }),
+    environment,
+    cuts,
+    functions: form?.functions ?? f.functions,
+  };
+  book.known.set(c, facts);
+  return facts;
 }
