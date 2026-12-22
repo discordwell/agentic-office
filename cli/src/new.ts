@@ -6,6 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { docxLike, docxStarter, xlsxStarter } from "@agentic-office/service/core";
 import { keepNewPaper, keepOwnLists, keepOwnTable, pathsOf } from "@agentic-office/host/state";
+import { isList } from "./old-forms.ts";
 import { aoOpen, type Asked, type Said } from "./verbs.ts";
 import { xlsxOpen } from "./xlsx/verbs.ts";
 
@@ -14,6 +15,7 @@ const isBook = (path: string): boolean => /\.xlsx$/iu.test(path);
 
 /** Why ao new cannot make `file` like `like`, or null when it can. */
 function cannotMake(file: string, like: string | null): string | null {
+  if (isList(file)) return `ao: a list is made of a workbook's sheet: ao new "${file}" --from "<book.xlsx> · sheet <name>"`;
   if (!isWord(file) && !isBook(file))
     return `ao: new makes a Word file, a workbook or a deck: give ${file} a name that ends in .docx, .xlsx or .pptx`;
   if (existsSync(file)) return `ao: ${file} is there already: ao open opens it`;

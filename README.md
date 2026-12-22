@@ -18,7 +18,8 @@ The repository holds `ao`, the skill that tells an agent how to use it, and a Cl
 | PDF pages      | Moves pages, takes them out, turns them or brings in other PDFs' pages, writing the file whole. A signed file's pages stay.              |
 
 Tracked changes carry the name `--author` gives, "Agent" when none. `ao new` makes a new Word file (plain, in another
-file's styles, or from a PDF's words), a workbook or a deck. A PDF cannot be made from nothing, and a PDF's printed
+file's styles, or from a PDF's words), a workbook (empty, or of `.csv` lists) or a deck, and turns an old `.doc`,
+`.xls` or `.ppt` into a file of today's form. A PDF cannot be made from nothing, and a PDF's printed
 text is not changed. A save that replaces or removes something in a PDF no signature covers writes the file whole, so
 nothing replaced stays in it, and its receipt says so, or says which values an earlier revision keeps where the file
 cannot be written whole; any other save adds one revision.
@@ -34,6 +35,9 @@ cannot be written whole; any other save adds one revision.
 | `ao new <file.pdf> --from <scan.jpg> <photo.png>...` | Makes a PDF of pictures, a page each in the order given: JPEG, PNG or TIFF, upright and whole, a JPEG's data as it is. |
 | `ao new <file.pdf> --from "<talk.pptx> · <settings>"` | Draws a Word file, workbook or deck as PDF pages through LibreOffice, with print settings after `·`: a handout of 1 to 9 slides a page, notes pages, a workbook's sheets with wide ones fitted a page wide, a Word file with its changes accepted or marked. |
 | `ao new <file.docx> --from <file.pdf>`              | Makes a Word file of a PDF's words, headings, lists, tables and page set-up, and says what it did not carry. |
+| `ao new <file.docx> --from <old.doc>`               | Makes a Word file of a `.doc`, `.rtf` or `.odt`, a workbook of an `.xls` or `.ods`, a deck of a `.ppt` or `.odp`, through LibreOffice, counts what stands in both files and names what differs. |
+| `ao new <file.xlsx> --from <list.csv>...`           | Makes a workbook of `.csv` or `.tsv` lists, a sheet each: numbers and plain dates as such, codes and dates that read two ways as the words they are. |
+| `ao new <list.csv> --from "<file.xlsx> · sheet <name>"` | Makes a `.csv` or `.tsv` of one sheet, its values in full or `as shown`, and names what a list cannot hold. |
 | `ao undo <file>`                                    | Puts the file back as it was before the last save, up to a day after its folder was closed.                 |
 | `ao bring <file.docx> <copy.docx>...`               | Brings other copies' tracked changes and comments into a Word file, each under its own author and date.     |
 | `ao bring <file.pdf> <copy.pdf>...`                 | Brings other copies' notes and marks into a PDF, each with its author, dates, colour and place.            |
