@@ -113,17 +113,14 @@ function kept(lines: readonly BodyLine[], chain: readonly number[], count: numbe
 const SHORT_WORDS = 2;
 
 /**
- * The lines from `last` on page `at` back to where its text starts anew, nearest first, that give back a line of the
- * page: an empty one, or one with a short end.
+ * The lines from `last` on page `at` back to the page's first, nearest first, that give back a line of the page: an
+ * empty one, or one with a short end. A line less on the page before may leave a gap there and give this one nothing,
+ * as where this one starts with a heading or a table kept whole.
  */
-function gains(laid: Laid, at: number, last: number): { readonly at: number; readonly empty: boolean }[] {
-  const { lines, pages, placing } = laid;
-  let from = at;
-  while (from > 0 && placing.ends[from - 1] !== null && !asked(lines, placing.ends[from - 1] as PageEnd))
-    from--;
-  const first = placing.ends[from - 1]?.next ?? 0;
+function gains({ lines, pages, placing }: Laid, at: number, last: number): { readonly at: number; readonly empty: boolean }[] {
+  const first = Math.min(...(placing.of[at] ?? []).filter((k) => k >= 0));
   const out: { at: number; empty: boolean }[] = [];
-  for (let k = last; k > first; k--) {
+  for (let k = last; k >= first; k--) {
     const l = lines[k];
     if (l === undefined || l.row !== undefined || l.table !== undefined || l.heading !== undefined) continue;
     if (l.draws.words.length === 0 && l.draws.object !== true && l.breaks !== true) {

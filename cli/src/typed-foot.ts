@@ -7,6 +7,7 @@ import { plural } from "@agentic-office/contracts/view";
 import { wordGiven } from "@agentic-office/service/ao";
 import type { Paths } from "@agentic-office/host/state";
 import { laidPages, type LaidPages } from "./laid-pages.ts";
+import { takesSpace } from "./full-section.ts";
 import type { Limit } from "./limit.ts";
 import { LIBRE } from "./page-drawer.ts";
 import { linesDown } from "./lines-down.ts";
@@ -130,19 +131,13 @@ function pageStart(lines: readonly BodyLine[], foot: Foot): number {
 /** What puts the foot back: the session's lines cut or shortened, an empty line taken out, or space taken off. */
 function moves(p: Pushed, own: readonly BodyLine[], mine: readonly string[]): string {
   const empty = own.findLast((l) => l.words === "" && l.row === undefined && l.breaks !== true);
-  // A style's space is the whole document's: only a line's own is this page's to take off.
-  const spaced = own
-    .map((l) => ({ l, own: /^its line's own (\[.*\b[1-9][\d.]* pt .*\])$/u.exec(l.spacing ?? "")?.[1] }))
-    .find((x) => x.own !== undefined);
   const most = plural(p.count, "line");
   const ways = [
     mine.length === 0
       ? `make the text of page ${p.page - 1} ${most} shorter`
       : `cut or shorten ${mine.length === 1 ? "it" : "them"} so that page ${p.page - 1} holds ${most} less`,
     ...(empty === undefined ? [] : [`take out the empty line {${empty.anchor}} there`]),
-    ...(spaced === undefined
-      ? []
-      : [`take space off lines there that have their own, as {${spaced.l.anchor}} has ${spaced.own}`]),
+    ...takesSpace(own),
   ];
   return ways.join(", or ");
 }

@@ -1,6 +1,6 @@
 // A page whose text ends a section run on from an earlier page, before the document's end, a page break or a heading
 // that starts a new page, with at most two lines of room left in ao's layout: Word sets text a little longer and can
-// carry the section's last entry onto a page of its own, so ao look names the page and a one-line way to make room.
+// carry the section's last entry onto a page of its own, so ao look names the page and how little makes room on it.
 // A stand-in soffice draws the pages, a line every 20 pt from the top margin of an A4 page.
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
@@ -66,27 +66,41 @@ describe("a page whose text ends a section with no room to spare", () => {
       new RegExp(`^page 2: it ends the section \\{${at(GRAFTS)}\\} before the document's end`, "u"),
     );
     expect(notes[0]).toContain(`its last entry, {${at(E[43] ?? "")}}, onto a page of its own`);
-    // The entries' space after is their style's, the one lines with no marker take: the note names its line.
-    expect(notes[0]).toContain(
-      'make room on page 2 in one line: less space before or after its paragraphs, on the "no marker" line of styles.md (Entry · 6 pt after)',
-    );
+    // The entries' space after is their style's, the whole document's: a hair of room on one page is not made with it.
+    expect(notes[0]).toMatch(/: where the words are yours to cut, 1 line less on page 2 leaves it room\.$/u);
   });
 
-  it("is named in a document with no heading by where its text runs to, and speaks of no cut where none is asked", async () => {
+  it("is named in a document with no heading by where its text runs to", async () => {
     const { notes } = await looked(entries(0, 44), [E.slice(0, 10), E.slice(10, 44)]);
     expect(notes).toHaveLength(1);
     expect(notes[0]).toMatch(/^page 2: its text runs to the document's end, with /u);
-    expect(notes[0]).toMatch(/less space before or after its paragraphs, on [^;]*\.$/u);
-    expect(notes[0]).not.toMatch(/\b(?:cut|condense|account)\b/u);
   });
 
-  it("asks only for words that are the writer's to shorten where its paragraphs have no space to give back", async () => {
+  it("names space that a line on the page has of its own, and no other page's", async () => {
+    const own = (l: string): string =>
+      `<w:p><w:pPr><w:pStyle w:val="Tight"/><w:spacing w:after="80"/></w:pPr><w:r><w:t>${l}</w:t></w:r></w:p>`;
     const tight = (l: string): string => para(l, "Tight");
-    const { notes } = await looked(E.slice(0, 44).map(tight), [E.slice(0, 10), E.slice(10, 44)]);
-    expect(notes).toHaveLength(1);
-    expect(notes[0]).toMatch(
-      /: where the words are yours to shorten, condense the section by a line or two; a person's own account, or wording the document must carry, is not cut for this\.$/u,
+    const pages = [E.slice(0, 10), E.slice(10, 44)];
+    const here = await looked(E.slice(0, 44).map((l, k) => (k === 3 || k === 20 ? own(l) : tight(l))), pages);
+    expect(here.notes).toHaveLength(1);
+    expect(here.notes[0]).toContain(
+      `1 line less on page 2 leaves it room, or take space off lines there that have their own, as {${here.at(E[20] ?? "")}} has [4 pt after].`,
     );
+    const elsewhere = await looked(E.slice(0, 44).map((l, k) => (k === 3 ? own(l) : tight(l))), pages);
+    expect(elsewhere.notes).toHaveLength(1);
+    expect(elsewhere.notes[0]).toMatch(/1 line less on page 2 leaves it room\.$/u);
+  });
+
+  it("names the lines of the page that a word or two less makes a line shorter, and no other page's", async () => {
+    const wrapped = (t: string): string[] => [t.slice(0, t.lastIndexOf(" ")), t.slice(t.lastIndexOf(" ") + 1)];
+    const drawn = (from: number, to: number, short: number): string[] =>
+      E.slice(from, to).flatMap((t, k) => (from + k === short ? wrapped(t) : [t]));
+    const { notes, at } = await looked(entries(0, 43), [drawn(0, 10, 3), drawn(10, 43, 20)]);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toContain(
+      `1 line less on page 2 leaves it room (a word or two less in {${at(E[20] ?? "")}} gives one).`,
+    );
+    expect(notes[0]).not.toContain(at(E[3] ?? ""));
   });
 
   it("is named before a heading that starts a new page, by its style or its own, and before a page break", async () => {
