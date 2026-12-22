@@ -2,6 +2,7 @@
 // that writes a file again from an empty document leaves as its library has it. Pages that are Letter now, and tables made
 // again with no lines or no shading, are said whoever made them so, but not a table whose lines were taken off where it
 // stands, as a wish; the rest, which people also ask for, only beside one of these or where the file was made anew.
+import { bagOf, similarity } from "../../core/compare/align.ts";
 import { ISO_PAPERS, isPaper, type SectionSetup } from "../../core/index.ts";
 import { madeAnew } from "./made-anew.ts";
 import { listed, type Finding } from "./things.ts";
@@ -18,8 +19,10 @@ const STARTS = "Letter";
 const SEEN = 170;
 const INDENT = 200;
 const SPACING = 0.14;
-/** Half of the shorter text stands in both, or the new file is another document. */
+/** Half of the shorter text stands in both, or the new file is another document, as a letter written out of a case file. */
 const SAME = 0.5;
+/** All but so few paragraphs that stand for one another, whatever their words, are a text in another language. */
+const EACH = 0.9;
 
 type Page = Pick<SectionSetup, "width" | "height" | "margins">;
 const sides = ({ width, height }: Page): [number, number] => [Math.min(width, height), Math.max(width, height)];
@@ -80,11 +83,19 @@ function tables(a: Dress["tables"], b: Dress["tables"]): string[] {
   ];
 }
 
-/** `pairs`: which of the old file's paragraphs the new one's are. */
+/** Whether the new file holds the old one's text, in its own words or, paragraph for paragraph, in others. */
+function sameText(was: WordRead, now: WordRead, pairs: ParaPairs): boolean {
+  const [a, b] = [was, now].map((r) => r.paras.filter((p) => p.words !== "").length);
+  const kept = [...pairs.to].filter(([x, y]) => similarity(bagOf(x.words), bagOf(y.words)) >= SAME).length;
+  return kept >= Math.min(a ?? 0, b ?? 0) * SAME || pairs.to.size >= Math.max(a ?? 0, b ?? 0) * EACH;
+}
+
+/** Whether the new file is another document, written beside the old one with a look of its own. */
+export const anotherOne = (was: WordRead, now: WordRead, pairs: ParaPairs): boolean => madeAnew(was.doc, now.doc) && !sameText(was, now, pairs);
+
 export function rebuiltFindings(was: WordRead, now: WordRead, pairs: ParaPairs): Finding[] {
-  const least = Math.min(...[was, now].map((r) => r.paras.filter((p) => p.words !== "").length));
   const [a, b] = [dressOf(was), dressOf(now)];
-  if (a === null || b === null || pairs.to.size < least * SAME) return [];
+  if (a === null || b === null || !sameText(was, now, pairs)) return [];
   const sheet = paper(a.page, b.page);
   const letter = sheet.length > 0 && b.page !== null && paperName(b.page) === STARTS;
   const again = b.tables.grids.some((g) => !a.tables.grids.includes(g));

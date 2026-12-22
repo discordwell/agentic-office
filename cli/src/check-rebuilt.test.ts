@@ -45,6 +45,19 @@ describe("ao check on a file written again from an empty document", () => {
     expect(await findings(plain, old)).toEqual([expect.stringContaining("no lines in its table (there before)")]);
   });
 
+  it("says nothing of the look of a letter written out of a file of notes, which quotes a line of them", async () => {
+    const file = (made: string, face: string, ...lines: string[]): string => {
+      const at = wordFile("Orchard.docx", lines.map((l) => para(l, "Terms")).join(""), undefined, "Orchard");
+      withStyles(at, `<w:style w:type="paragraph" w:styleId="Terms"><w:name w:val="Terms"/><w:rPr><w:rFonts w:ascii="${face}" w:hAnsi="${face}"/></w:rPr></w:style>`);
+      editStyles(at, (xml) => xml.replace("</cp:", `<dcterms:created xmlns:dcterms="http://purl.org/dc/terms/">${made}</dcterms:created></cp:`), "/docProps/core.xml");
+      return at;
+    };
+    const quoted = "Any grower may appeal to the committee within a month.";
+    const notes = ["Plot 4, gate found open twice", "Grower rung on Monday", quoted, "Ladder still missing", "Hedge cut in part", "Rent paid to March", "Next visit in June", "Key number 12", "No dogs seen"];
+    const letter = ["Dear neighbour", "Thank you for speaking to us about your lease.", "We will not end it this year.", quoted, "Yours sincerely", "The orchard committee"];
+    expect(await findings(file("2026-12-22T17:30:00Z", "Calibri", ...letter), file("2025-03-02T09:14:00Z", "Georgia", ...notes))).toEqual([]);
+  });
+
   /** The file with another day of making, as a library gives one that it writes from an empty document. */
   const anew = (bytes: Uint8Array): Uint8Array => editedPart(bytes, "docProps/core.xml", (xml) => xml.replace(/(<dcterms:created[^>]*>)[^<]*/u, "$12025-03-02T09:14:00Z"));
 
