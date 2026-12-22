@@ -11,10 +11,13 @@ import { attr, isEl, kid, kids } from "./xml.ts";
 
 export const THREADED = "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments";
 
+/** A person's name as its note's line shows it: a line break in it is a space, so that it does not end the line. */
+const nameOf = (name: string): string => name.replace(/\s*[\n\r]+\s*/gu, " ");
+
 export function readComments(t: XmlTokens, part: PartName, sheet: SheetKey): Note[] {
   if (!isEl(t, t.root, "comments")) return [];
   const list = kid(t, t.root, "authors");
-  const authors = list === undefined ? [] : kids(t, list, "author").map((a) => textContent(t, a));
+  const authors = list === undefined ? [] : kids(t, list, "author").map((a) => nameOf(textContent(t, a)));
   const comments = kid(t, t.root, "commentList");
   return (comments === undefined ? [] : kids(t, comments, "comment")).flatMap((c): Note[] => {
     const at = cellOf(attr(t, c, "ref")?.split(":")[0]);
@@ -37,7 +40,7 @@ export function readPersons(t: XmlTokens): Map<string, string> {
   if (!isEl(t, t.root, "personList", THREADED)) return out;
   for (const p of kids(t, t.root, "person", THREADED)) {
     const id = attr(t, p, "id");
-    if (id !== undefined) out.set(id, attr(t, p, "displayName") ?? "");
+    if (id !== undefined) out.set(id, nameOf(attr(t, p, "displayName") ?? ""));
   }
   return out;
 }

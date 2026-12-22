@@ -56,7 +56,8 @@ export const NOTES: ReadonlySet<string> = new Set([
 
 /** An exporter that keeps a comment's date writes it into /T after the name: `Name, 09/10/26, `. */
 const DATED = /,\s*\d{1,4}[./-]\d{1,2}[./-]\d{1,4}[\s,]*$/u;
-const authorOf = (t: string): string => t.replace(DATED, "").trim();
+const authorOf = (t: string): string =>
+  t.replace(/\s*[\n\r]+\s*/gu, " ").replace(DATED, "").trim();
 
 /** Every annotation of every page, in its page's order. */
 export function annotsIn({ doc, model }: BringFile): Annot[] {

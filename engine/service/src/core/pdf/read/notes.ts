@@ -74,10 +74,13 @@ function inkOf(doc: ObjectDoc, a: PdfValue, subtype: string): NoteInk | null {
   return inkOfDa(textAt(doc, a, "DA") ?? "");
 }
 
-/** The name a note is signed with, /T; null for a note with none, or with one of no characters but spaces. */
+/**
+ * The name a note is signed with, /T, on one line, as its line of the folder shows it; null for a note with none, or with
+ * one of no characters but spaces.
+ */
 function signedBy(doc: ObjectDoc, a: PdfValue): string | null {
-  const name = textAt(doc, a, "T");
-  return name === null || name.trim() === "" ? null : name;
+  const name = (textAt(doc, a, "T") ?? "").replace(/\s*[\n\r]+\s*/gu, " ");
+  return name.trim() === "" ? null : name;
 }
 
 /** The quads of a markup annotation, each as a display rectangle. */
