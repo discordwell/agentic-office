@@ -20,3 +20,4 @@ export { countedOn, type Counting } from "./word-counting.ts";
 export { plainContents } from "./word-plain-contents.ts";
 export { markupIn, type Markup, type MarkupKind } from "./word-markup.ts";
 export { oddPictures, type OddPicture } from "./word-pictures.ts";
+export { typedPage } from "./word-typed-page.ts";

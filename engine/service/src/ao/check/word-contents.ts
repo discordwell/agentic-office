@@ -103,9 +103,9 @@ const listsOf = (r: WordRead): Entry[][] => [
 /** Fewer entries than this on one page is a short list of a short file. */
 const SEVERAL = 3;
 /** A page holds no more words than this, so headings with more between them stand on two. */
-const PAGE = 700;
+export const PAGE = 700;
 
-const wordsIn = (p: TextPara): number => p.words.split(" ").filter((w) => w !== "").length;
+export const wordsIn = (p: TextPara): number => p.words.split(" ").filter((w) => w !== "").length;
 
 const breaks = (p: WPara): boolean => p.para.pageBreak === true || p.sect >= 0 || p.pieces.some((x) => x.k === "object" && x.construct === "break.page");
 

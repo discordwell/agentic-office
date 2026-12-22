@@ -15,6 +15,7 @@ import { markupFindings } from "./word-markup.ts";
 import { pictureFindings } from "./word-pictures.ts";
 import { plainContentsFindings } from "./word-plain-contents.ts";
 import { tableFindings } from "./word-tables.ts";
+import { typedPageFindings } from "./word-typed-page.ts";
 import { unseenFindings } from "./word-unseen.ts";
 
 /** The finders in files of their own, a line each. */
@@ -28,6 +29,7 @@ const FINDERS: readonly Finder<WordLook>[] = [
   tableFindings,
   markupFindings,
   pictureFindings,
+  typedPageFindings,
 ];
 
 /** The parts of a Word file's check. `old`: the file as it was, null where none is known. */
