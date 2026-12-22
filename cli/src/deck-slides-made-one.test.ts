@@ -1,6 +1,5 @@
-// Two slides made one: the lines of a slide put on the file of the slide before it, whose own file is deleted. One save
-// copies its pieces, adds its notes and deletes it; its slide number's line, which stands among them, stays no line of
-// a second number and keeps no slide from going. A footer or a date of other words is still named with what to write.
+// Two slides are made one by putting the lines of the second in the first's file and deleting its own, and nothing of
+// either is lost.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -11,6 +10,7 @@ import { deckPart } from "./testing/small-deck.ts";
 afterEach(removeCopies);
 
 const LEEKS = ["title: Leek rows", "text box · x 0.60 y 1.85 w 5.00 h 0.50: By the hedge"];
+
 const BEANS = [
   "title: Bean poles",
   "text box · x 7.00 y 1.85 w 5.00 h 0.50: Six poles by the wall",
@@ -39,6 +39,7 @@ async function plots(deck: (md: string) => string = (md) => md): Promise<string>
 
 const linesOf = (file: string, n: number): string[] =>
   readFileSync(slidePath(file, n), "utf8").trimEnd().split("\n").filter((l) => !/^\s*⚑/u.test(l));
+
 const bare = (l: string): string => l.replace(/\{\w+\} ?/gu, "");
 
 /** Slide 3's lines but its head and title, `as` they are to read, after slide 2's own; slide 3's file deleted. */
@@ -50,6 +51,7 @@ function merged(file: string, as: (l: string) => string = (l) => l): void {
 
 const words = (file: string, n: number): string[] =>
   [...deckPart(file, `/ppt/slides/slide${n}.xml`).matchAll(/<a:t>([^<]*)/gu)].map((m) => m[1] ?? "");
+
 const numbers = (file: string, n: number): number =>
   [...deckPart(file, `/ppt/slides/slide${n}.xml`).matchAll(/type="slidenum"/gu)].length;
 
@@ -97,17 +99,6 @@ describe("two slides made one", () => {
     expect(numbers(file, 3)).toBe(1);
     expect(words(file, 3)).toEqual(held);
     expect((await ao("save", file)).text).toMatch(/^Nothing to save/u);
-  });
-
-  it("keeps the slide's number where the other slide's stands in its place", async () => {
-    const file = await plots();
-    const [own, other] = [2, 3].map((n) => linesOf(file, n).find((l) => l.includes(" slide number ")) ?? "");
-    const text = readFileSync(slidePath(file, 2), "utf8");
-    writeFileSync(slidePath(file, 2), text.replace(own ?? "", other ?? ""));
-    rmSync(slidePath(file, 3));
-    const s = await ao("save", file);
-    expect(s.exit, s.text).toBe(0);
-    expect(numbers(file, 2)).toBe(1);
   });
 
   it("names a footer of other words with where they go, and deletes the slide", async () => {

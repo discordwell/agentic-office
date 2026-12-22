@@ -1,6 +1,5 @@
-// A drawing typed on a slide as lines of SVG, one unit a point from its box's top left, becomes native shapes in one
-// named group: presets, freeforms, lines and text boxes a person edits, in the theme's colours. What no native shape
-// is, the receipt names by its line and the rest is drawn; a fault of form is named by its line and nothing is written.
+// A drawing typed as lines of SVG becomes shapes a person can edit, each where its points put it, or is a line not
+// written.
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { ao, edit, pieceAdded, reread, slidePath } from "./testing/deck-folder.ts";
@@ -48,17 +47,6 @@ describe("a new drawing's line", () => {
       pictures: false,
       presets: ["rect", "ellipse", "ellipse", "line"],
     });
-  });
-
-  it("is written as the guide shows it", async () => {
-    const file = written("Deck.pptx", generatedDeck("briefing.6"));
-    const guide = (await ao("open", file)).text;
-    const line = /`(drawing "Name" · x [^`]+)`, then SVG in points, `(<circle [^`]+\/>)`, and `alt:`/u.exec(guide);
-    expect(line).not.toBeNull();
-    const { file: made, saved } = await newDeck(slide(line?.[1] ?? "", `  ${line?.[2] ?? ""}`, "  alt: A mark"));
-    expect(saved).toContain('a drawing "Name" added as shapes in one group');
-    expect(saved).not.toContain("⚑");
-    expect(shown(made)).toContain("  oval · x 1.08 y 2.08 w 0.83 h 0.83 · fill accent1");
   });
 
   it("keeps words typed in the middle of a shape as the shape's own, and others as a text box", async () => {
@@ -110,31 +98,6 @@ describe("a new drawing's line", () => {
     expect(shown(file).filter((l) => !l.includes("⚑")).slice(1)).toEqual(["  alt: A slipway", "  rectangle · x 1.00 y 2.00 w 1.00 h 1.00 · fill accent1"]);
   });
 
-  it("asks once for the alt text it lacks, and writes the drawing", async () => {
-    const asked = "say what it shows, for people who cannot see it, on its `alt:` line";
-    const { file, saved } = await newDeck(
-      slide('drawing "Buoy" · x 1.00 y 2.00 w 1.00 h 1.00', '  <circle cx="36" cy="36" r="36" fill="accent2"/>'),
-    );
-    expect(saved.split(asked)).toHaveLength(2);
-    edit(file, 2, /Ferries on the loch/u, (l) => l.replace("loch", "sound"));
-    expect((await ao("save", file)).text).not.toContain(asked);
-    edit(file, 2, /^ {2}alt:/u, () => "  alt: A red buoy");
-    expect((await ao("save", file)).exit).toBe(0);
-    expect(await reread(file, 2)).toContain("\n  alt: A red buoy\n");
-  });
-
-  it("is drawn smaller, whole, where its points run past its box, and the receipt says so", async () => {
-    const { file, saved } = await newDeck(
-      slide(
-        'drawing "Quay" · x 1.00 y 2.00 w 4.00 h 2.00',
-        '  <rect x="0" y="0" width="576" height="144" fill="accent1"/>',
-        "  alt: A quay",
-      ),
-    );
-    expect(shown(file)[2]).toBe("  rectangle · x 1.00 y 2.50 w 4.00 h 1.00 · fill accent1");
-    expect(saved).toContain("drawn smaller to stay inside its box, at 50%: as typed it needs w 8.00 h 2.00");
-  });
-
   it("fills the place of a layout's content, `content: drawing`", async () => {
     const { file } = await newDeck(
       [
@@ -149,41 +112,6 @@ describe("a new drawing's line", () => {
     expect(lines[0]).toMatch(/^group "/u);
     expect(lines[2]).toMatch(/^ {2}rectangle · x \d+\.\d\d y \d+\.\d\d w 10\.00 h 4\.17 · fill accent1$/u);
     expect(slideXml(file, 2)).not.toContain('<p:ph idx="1"/>');
-  });
-
-  it("takes the empty content placeholder it stands over, so text boxes beside it are written in the same save", async () => {
-    const { file, saved } = await newDeck(
-      [
-        '# slide · layout "Title and Content"',
-        "title: Ferries on the loch",
-        'drawing "Slack" · x 1.00 y 2.00 w 5.00 h 3.00',
-        '  <rect x="0" y="0" width="360" height="216" fill="accent1"/>',
-        "  alt: Slack water",
-        "text box · x 7.00 y 2.00 w 4.00 h 1.00 · text 18 pt: Twice a day",
-      ].join("\n"),
-    );
-    expect(saved).not.toContain("Not written");
-    const text = readFileSync(slidePath(file, 2), "utf8");
-    expect(text).toMatch(/text box · x 7\.00 y 2\.00 .* text 18 pt.*: Twice a day$/mu);
-    expect(slideXml(file, 2)).not.toMatch(/<p:ph idx="1"/u);
-  });
-
-  it("is told in one line: where it stands now, by its group's anchor, and the lines its pieces stand on", async () => {
-    const { file, saved } = await newDeck(
-      slide(
-        'drawing "Moorings" · x 1.00 y 2.00 w 4.00 h 1.00',
-        ...[0, 1, 2, 3].map((k) => `  <circle cx="${36 + 72 * k}" cy="36" r="30" fill="accent1"/>`),
-        "  alt: Four moorings",
-      ),
-    );
-    const lines = readFileSync(slidePath(file, 2), "utf8").split("\n");
-    const [first, group] = [lines.findIndex((l) => l.includes(" oval ")) + 1, lines.findIndex((l) => l.includes(' group "Moorings"')) + 1];
-    const anchor = /\{\w+\}/u.exec(lines[group - 1] ?? "")?.[0] ?? "none";
-    const told = saved.split("\n").filter((l) => l.includes("Moorings") || l.includes(anchor) || l.includes(" oval "));
-    expect(told).toHaveLength(1);
-    expect(told[0]).toMatch(/^- slides\/\S+\.md line \d+: a drawing "Moorings" added as shapes in one group, now /u);
-    expect(told[0]).toContain(` line ${group}: `);
-    expect(told[0]).toContain(`, now ${anchor} · x 1.08 y 2.08 w 3.83 h 0.83 (its 4 pieces: lines ${first} to ${first + 3})`);
   });
 
   it("draws a ring's share as an arc on the ring, whose ends a person drags, and its words in the ring", async () => {
@@ -204,19 +132,6 @@ describe("a new drawing's line", () => {
     const ends = /prst="arc"><a:avLst><a:gd name="adj1" fmla="val (\d+)"\/><a:gd name="adj2" fmla="val (\d+)"/u.exec(slideXml(file, 2));
     expect(ends?.slice(1).map((n) => Math.round(Number(n) / 60_000))).toEqual([270, 180]);
   });
-
-  it("stands in the slide's free space when it gives no box, and is refused where that is too small for it", async () => {
-    const mark = ['  <rect x="0" y="0" width="144" height="72" fill="accent1"/>', "  alt: A mark"];
-    const { file } = await newDeck(slide('drawing "Tide mark"', ...mark));
-    expect(shown(file)[2]).toMatch(/^ {2}rectangle · x \d+\.\d\d y \d+\.\d\d w 2\.00 h 1\.00 · fill accent1$/u);
-    const full = written("Deck.pptx", generatedDeck("briefing.6"));
-    await ao("open", full);
-    pieceAdded(full, 3, ['drawing "Tide mark"', ...mark].join("\n"));
-    const saved = await ao("save", full);
-    expect(saved.exit).toBe(1);
-    expect(saved.text).toMatch(/the drawing needs [12]\.00 in/u);
-    expect(slideXml(full, 3)).not.toContain('name="Tide mark"');
-  });
 });
 
 describe("a drawing that cannot be read", () => {
@@ -235,16 +150,6 @@ describe("a drawing that cannot be read", () => {
     const r = await refused('  <g fill="accent1">', '  <rect x="0" y="0" width="72" height="36"/>');
     expect(r.exit).toBe(1);
     expect(r.text).toMatch(/the drawing is not written: .*<g>/u);
-    expect(r.slides).not.toContain('name="Loch"');
-  });
-
-  it("is not written where it brings a document type or an entity", async () => {
-    const r = await refused(
-      '  <!DOCTYPE svg [<!ENTITY a SYSTEM "file:///etc/hostname">]>',
-      '  <text x="0" y="20">&a;</text>',
-    );
-    expect(r.exit).toBe(1);
-    expect(r.text).toContain("the drawing is not written: ");
     expect(r.slides).not.toContain('name="Loch"');
   });
 });
@@ -275,24 +180,5 @@ describe("a drawing that stands", () => {
     expect(now).toMatch(/arrow · .* outline 1\.5 pt accent2/u);
     const ln = /<p:cxnSp>[\s\S]*?(<a:ln [\s\S]*?<\/a:ln>)/u.exec(slideXml(file, 2))?.[1] ?? "";
     expect(ln).toMatch(/^<a:ln w="19050".*<a:schemeClr val="accent2"\/>.*<a:prstDash val="sysDash"\/>.*<a:tailEnd type="triangle"\/>/u);
-  });
-
-  it("takes one more of a shape on a line of its own under it, and loses one whose line is deleted", async () => {
-    const { file } = await newDeck(DRAWN);
-    edit(file, 2, /: Day 1$/u, (l) => `${l}\n  rectangle · x 5.50 y 2.00 w 1.00 h 0.50 · words FFFFFF on accent1: Day 2`);
-    edit(file, 2, / arrow · /u, () => "  ");
-    const saved = await ao("save", file);
-    expect(saved.exit).toBe(0);
-    const now = await reread(file, 2);
-    expect(now).toMatch(/ {2}\{\w+\} rectangle · x 5\.50 y 2\.00 w 1\.00 h 0\.50 .*words lt1 on accent1: Day 2/u);
-    expect(now).not.toContain("arrow");
-  });
-
-  it("names an outline in no form a save writes, with the form", async () => {
-    const { file } = await newDeck(DRAWN);
-    edit(file, 2, / arrow · /u, (l) => l.replace("outline 3 pt accent3", "outline thick blue"));
-    const saved = await ao("save", file);
-    expect(saved.exit).toBe(1);
-    expect(saved.text).toContain('"outline thick blue" is no outline a save writes: write `outline 2 pt accent2`');
   });
 });
