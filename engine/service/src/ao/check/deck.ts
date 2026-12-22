@@ -5,7 +5,7 @@ import { openFindings, packageFaults } from "./opens.ts";
 import { deckPackageStatements } from "../../core/checks/deck-package.ts";
 import type { SlideModel } from "../../core/pml/index.ts";
 import { deckFonts } from "./deck-fonts.ts";
-import { deckHolding, every, slideName, slidesNow, type DeckRead } from "./deck-things.ts";
+import { deckHolding, every, slideName, slidesNow, slideWords, type DeckRead } from "./deck-things.ts";
 import { goneFrom, goneSaid, type Finding, type Thing } from "./things.ts";
 
 /** PowerPoint opens a slide whose shapes share an id, and many a deck comes with some. */
@@ -32,6 +32,23 @@ const looseEnds = (now: DeckRead, was: (s: SlideModel) => SlideModel | undefined
     return [{ key: `loose ${at}`, at, seen, fix: n === 1 ? "Lead it to another piece, or delete it" : "Lead each to another piece, or delete it", rank: 1 }];
   });
 
+/** The share of a box's words that stand on its slide still, in another piece, for them to have been moved there. */
+const MOVED = 0.6;
+const wordsOf = (t: string): string[] => t.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [];
+const charts = (s: SlideModel): number => every(s.pieces).filter((p) => p.kind === "chart").length;
+
+/** What went on purpose: words that stand in another piece of the slide, dots with no arrow among them, a table drawn as a chart. */
+function put(gone: readonly Thing[], was: SlideModel | undefined, now: SlideModel | undefined): (t: Thing) => boolean {
+  const on = new Set(now === undefined ? [] : wordsOf(slideWords(now)));
+  const arrows = gone.some((t) => t.kind === "shape" && /arrow|connector/iu.test(t.same));
+  const drawn = was !== undefined && now !== undefined && charts(now) > charts(was);
+  return (t) => {
+    const words = wordsOf(t.words);
+    if (t.kind === "text box") return words.length > 0 && words.filter((w) => on.has(w)).length >= words.length * MOVED;
+    return t.kind === "shape" ? !arrows : t.kind === "table" && drawn;
+  };
+}
+
 export function deckChange(was: DeckRead, now: DeckRead): Finding[] {
   const pairs = slidesNow(was.deck, now.deck);
   const before = new Map([...pairs.to].map(([a, b]) => [b, a] as const));
@@ -40,7 +57,13 @@ export function deckChange(was: DeckRead, now: DeckRead): Finding[] {
   const cutHomes = new Set([...pairs.cut].map((s) => slideName(was.deck, s)));
   // One section fewer is a deck cut or put in another order; none left is a program that keeps none.
   const kept = (t: Thing): boolean => (t.kind === "section" ? now.deck.sections.length === 0 : !cutHomes.has(t.home));
-  const gone = goneFrom({ things: here.things.filter(kept), stands: here.stands }, deckHolding(now, (s) => names.get(s) ?? ""));
+  const all = goneFrom({ things: here.things.filter(kept), stands: here.stands }, deckHolding(now, (s) => names.get(s) ?? ""));
+  const slides = new Map(was.deck.slides.map((s) => [slideName(was.deck, s), s] as const));
+  const gone = [...Map.groupBy(all, (t) => t.home)].flatMap(([home, ts]) => {
+    const s = slides.get(home);
+    const meant = put(ts, s, s === undefined ? undefined : pairs.to.get(s));
+    return ts.filter((t) => !meant(t));
+  });
   return [...openFindings("PowerPoint", faults(was, was), faults(was, now)), ...goneSaid(gone), ...looseEnds(now, (s) => before.get(s)), ...deckFonts(was, now)];
 }
 

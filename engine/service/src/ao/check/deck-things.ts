@@ -21,7 +21,7 @@ const wordsIn = (b: TextBody | null): string => spaced((b?.paragraphs ?? []).map
 export const every = (ps: readonly PieceModel[]): PieceModel[] => ps.flatMap((p) => [p, ...every(p.children)]);
 
 const tableWords = (p: PieceModel): string[] => (p.table?.rows ?? []).map((r) => spaced(r.cells.map((c) => wordsIn(c.text)).join(" ")));
-const slideWords = (s: SlideModel): string =>
+export const slideWords = (s: SlideModel): string =>
   spaced(every(s.pieces).map((p) => `${wordsIn(p.text)} ${tableWords(p).join(" ")}`).join(" "));
 
 /** Which slide of the new deck each of the old one is. */

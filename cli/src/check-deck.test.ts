@@ -2,7 +2,7 @@
 // stand, what no slide shows as it should any more, and nothing where a change was made as it should be.
 import { existsSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
-import type { GPiece, GRun, GSlide } from "@agentic-office/bench/generator/pptx";
+import { box, type GPiece, type GRun, type GSlide } from "@agentic-office/bench/generator/pptx";
 import { runAo } from "./cli.ts";
 import { partsRewritten } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
@@ -40,6 +40,12 @@ describe("ao check on a deck against the deck as it was", () => {
     expect(await findings(smallDeck("Hives", [honey, slide("Wax", [WAX]), frames]), old)).toEqual([
       `- slide 2 "Wax": the text box "Weighed on the shop's own scale" and the speaker notes "Say who buys it." are gone. Put them back from the file as it was, or say in your reply that they went.`,
     ]);
+  });
+
+  it("takes words that stand in another piece of the slide now, and dots, for moved on purpose", async () => {
+    const dot = (name: string, y: number): GPiece => ({ kind: "shape", name, geom: "ellipse", box: box(1, y, 0.3, 0.3) });
+    const old = smallDeck("Hives", [slide("Honey", [boxOf("Ready", 3, "Ready for sale"), dot("One", 4), dot("Two", 5), dot("Three", 6)])]);
+    expect(await findings(smallDeck("Hives", [slide("Honey", [boxOf("All", 3, "Nine jars, ready for sale at the gate on Sunday")])]), old)).toEqual([]);
   });
 
   it("names words that run over other words now, with the place in inches, and not those that did before", async () => {
