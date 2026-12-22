@@ -6,7 +6,8 @@ import type { PrintSettings } from "@agentic-office/types";
 import { DEFAULT_LIMITS, openPackage } from "../core/opc/index.ts";
 import { reviewCount, type ReviewCount } from "../ao/track.ts";
 import { converted, type Drew } from "./convert.ts";
-import { faceSwaps, type FaceSwap } from "./fonts.ts";
+import type { DrawFont } from "../core/pdf/fill/fonts.ts";
+import { faceSwaps, facesOff, type FaceOff, type FaceSwap } from "./fonts.ts";
 import type { Lacking } from "./held.ts";
 import { readPages } from "./pages-read.ts";
 import type { DrawTools } from "./tools.ts";
@@ -42,4 +43,10 @@ export async function drawWord(
     faces: opened.ok && pages !== null ? faceSwaps(wordFaces(opened.doc), pages) : [],
   };
   return { ok: true, pdf: pdf.pdf, facts };
+}
+
+/** The faces of a Word file's words that its drawing, which holds `fonts`, set in other widths; none of a file that does not open. */
+export function wordFacesOff(bytes: Uint8Array, fonts: readonly DrawFont[]): FaceOff[] {
+  const opened = openPackage(bytes, DEFAULT_LIMITS, ["wordprocessing"]);
+  return opened.ok ? facesOff(wordFaces(opened.doc), fonts) : [];
 }

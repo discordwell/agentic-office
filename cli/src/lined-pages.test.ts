@@ -17,7 +17,7 @@ describe("a file's pages read as lines alone", () => {
     const read = await linesOfPages(file, { converter, engine }, 60_000);
     const drawn = await openDrawing(file, { converter, engine: engine(0) }, 60_000);
     if (!read.ok || !drawn.ok) throw new Error("not read");
-    expect(read.value).toEqual(
+    expect(read.value.pages).toEqual(
       drawn.value.pages.map((p) => ({
         page: p.page,
         lines: p.lines.map((l) => l.text),
@@ -25,7 +25,7 @@ describe("a file's pages read as lines alone", () => {
         tops: p.lines.map((l) => l.rect.top / p.h),
       })),
     );
-    expect(read.value).toHaveLength(n);
+    expect(read.value.pages).toHaveLength(n);
     drawn.value.close();
     await Promise.all(engines.map((e) => e.close()));
   });

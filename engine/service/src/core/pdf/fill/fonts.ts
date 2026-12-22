@@ -12,7 +12,9 @@ import {
   type ObjectDoc,
   type PdfValue,
 } from "../objects/index.ts";
+import { fontRefs } from "../read/fonts.ts";
 import { at, catalogOf, fsTypeOf, resolve } from "../read/index.ts";
+import type { PageNode } from "../read/pages.ts";
 import { baseNames, baseOf, glyphChar, type BaseEncoding } from "./encodings.ts";
 import { familyOf, standardWidth, STANDARD_EXTENT } from "./metrics.ts";
 import { toUnicodeMap } from "./tounicode.ts";
@@ -232,6 +234,17 @@ export function fontFrom(doc: ObjectDoc, name: string, entry: PdfValue | null): 
   return nameOf(at(doc, font, "Subtype")) === "Type0"
     ? compositeFont(doc, name, entry, font)
     : simpleFont(doc, name, entry, font);
+}
+
+/** The fonts the pages may draw with whose widths the file states, each once: what a converter drew its words with. */
+export function measuredFonts(doc: ObjectDoc, pages: readonly PageNode[]): DrawFont[] {
+  const refs = new Map(pages.flatMap(({ resources }) => [...fontRefs(doc, resources)]));
+  return [...refs].flatMap(([ref, name]) => {
+    const entry: PdfValue = { t: "ref", v: ref };
+    const inner = resolve(doc, (arrayOf(at(doc, entry, "DescendantFonts")) ?? [])[0]);
+    const widths = inner === null ? at(doc, entry, "Widths") : at(doc, inner, "W");
+    return arrayOf(widths) === null ? [] : (fontFrom(doc, name, entry) ?? []);
+  });
 }
 
 /** The fonts a stream's own /Resources name, by name. */

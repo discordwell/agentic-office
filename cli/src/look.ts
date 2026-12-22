@@ -7,7 +7,7 @@
 // the values it stores, where LibreOffice would work out its arrays anew or show #NAME? (sheet-look.ts).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { PageImage } from "@agentic-office/contracts/render";
+import type { OfficeConverter, PageImage } from "@agentic-office/contracts/render";
 import { z } from "zod";
 import { pdfiumEngine } from "@agentic-office/runtime/pdf";
 import { holdsRevisions, reviewCount } from "@agentic-office/service/ao";
@@ -20,25 +20,12 @@ import { drawerOf, type Drawer } from "./drawer.ts";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { COPY_NAME } from "@agentic-office/host/programs";
 import { pathsOf, readHost, readJson, writeJson, type Paths } from "@agentic-office/host/state";
-import {
-  bodyFeetOf,
-  bodyLinesOf,
-  bodyStepsOf,
-  bodyTexts,
-  changedPages,
-  folderLines,
-  NO_PAGES,
-  pageAnchors,
-  wordPages,
-} from "./page-lines.ts";
-import { footLines, pushedFeet } from "./typed-foot.ts";
-import { unshownOnPages } from "./unshown.ts";
-import { writtenTableNotes } from "./written-tables.ts";
-import { offStopNotes } from "./footer-stops.ts";
-import { lookWide } from "./wide-tables.ts";
+import { bodyLinesOf, folderLines, pageAnchors } from "./page-lines.ts";
+import { pagesRead } from "./laid-pages.ts";
+import { facesSaid, wordLooked } from "./look-word.ts";
 import type { Said } from "./verbs.ts";
 import { LATE, limitOf, spans, undrawn, type Limit } from "./limit.ts";
-import { LIBRE, ownDrew } from "./page-drawer.ts";
+import { ownDrew } from "./page-drawer.ts";
 import { longSidePx, sizesSaid } from "./zoom.ts";
 import { sheetLook, wordLook } from "@agentic-office/service/print";
 
@@ -153,6 +140,18 @@ const beforeText = (before: number | null | typeof LATE, limit: Limit): string =
       ? ` (its count before this session's first save was not drawn within ao's ${limit.seconds} s)`
       : ` (${before} before this session's first save)`;
 
+/** The same bytes converted once, however many readers ask for them. */
+function convertedOnce(converter: OfficeConverter): OfficeConverter {
+  const made = new WeakMap<Uint8Array, ReturnType<OfficeConverter["convert"]>>();
+  return {
+    convert: (input, target, ms) => {
+      const had = made.get(input.bytes) ?? converter.convert(input, target, ms);
+      made.set(input.bytes, had);
+      return had;
+    },
+  };
+}
+
 /** The pages that print the name of the copy a person's own program drew, where they print the file's name. */
 function copyNamed(pages: readonly PageImage[]): string[] {
   const at = pages.flatMap((g) => {
@@ -186,7 +185,8 @@ export async function aoLook(
     ? { converter: officeConverter(AS_IS), own: null, said: [], also: [] }
     : drawerOf(p.file, env, limit, view.inOffice);
   if (typeof by === "string") return { exit: 0, text: `ao look: ${by}` };
-  const { converter, own } = by;
+  const { own } = by;
+  const converter = convertedOnce(by.converter);
   const engine = pdfiumEngine();
   const drawable = (bytes: Uint8Array): Uint8Array => {
     if (pdf || own !== null) return bytes;
@@ -196,14 +196,19 @@ export async function aoLook(
   };
   const draw: Draw = (bytes, pages) =>
     renderPages(
-      { name: p.name, bytes: drawable(bytes) },
+      { name: p.name, bytes },
       { pages, longSidePx: longSidePx(view.zoom), goOn: () => limit.left() > 0 },
       { converter, engine },
       limit.left(),
     );
   try {
     const bytes = view.bytes ?? new Uint8Array(readFileSync(p.file));
-    const drawn = await draw(bytes, view.pages);
+    const docx = /\.docx$/iu.test(p.name);
+    // Only LibreOffice's pages are compared with its last ones and get the notes that name a move.
+    const word = docx && own === null;
+    const shown = drawable(bytes);
+    const reading = word ? pagesRead({ name: p.name, bytes: shown }, converter, limit.left()) : null;
+    const drawn = await draw(shown, view.pages);
     if (!drawn.ok && own !== null)
       return {
         exit: drawn.refusal.code === "deadline" ? 1 : 2,
@@ -231,7 +236,9 @@ export async function aoLook(
     const late = asked.filter((n) => n <= pageCount && !done.has(n));
     const seed = seedOf(p);
     const before =
-      view.bytes === null && own === null ? await pagesBefore(p, seed, draw) : null;
+      view.bytes === null && own === null
+        ? await pagesBefore(p, seed, (was, pages) => draw(drawable(was), pages))
+        : null;
     const counted = pageCount === 1 ? "1 page" : `${pageCount} pages`;
     const as =
       !pdf && own === null && holdsRevisions(bytes)
@@ -241,41 +248,23 @@ export async function aoLook(
       view.zoom === 1 ? "" : sizesSaid(drawn.value.pages.map((g) => ({ w: g.width, h: g.height })));
     const count = `${counted} of ${p.name}${view.of}${as}${beforeText(before, limit)}${sized}:`;
     const marked = as === "" ? [] : pendingLeftOut(bytes);
-    const docx = /\.docx$/iu.test(p.name);
-    // Only LibreOffice's pages are compared with its last ones and get the notes that name a move.
-    const word = docx && own === null;
+    const read = reading === null ? null : await reading;
+    const all = read === null || typeof read === "string" ? drawn.value.pages : read.pages;
+    const whole = view.pages === null && late.length === 0;
+    const looked = word
+      ? await wordLooked(p, all, { bytes, first: seed?.bytes ?? null, whole }, env, limit)
+      : null;
+    const faces =
+      read === null || typeof read === "string" ? [] : facesSaid(p, read.off, seed !== null, env);
     const body = docx ? bodyLinesOf(drawn.value.pages) : drawn.value.pages.map((g) => g.lines);
-    const numbers = drawn.value.pages.map((g) => g.page);
-    const feet = word ? bodyFeetOf(drawn.value.pages) : [];
-    const steps = word ? bodyStepsOf(drawn.value.pages) : [];
-    const typed =
-      word && view.bytes === null
-        ? await pushedFeet(p, seed?.bytes ?? null, { pages: drawn.value.pages, by: LIBRE }, env, limit)
-        : [];
-    const named = typed.map((t) => t.page);
-    const { anchors, breaks } = word
-      ? wordPages(body, numbers, p.folder, feet, steps, named, drawn.value.pages)
-      : docx
-        ? { anchors: pageAnchors(body, folderLines(p.folder)), breaks: [] }
-        : NO_PAGES;
-    const changed = word
-      ? changedPages(p.state, body, view.pages === null && late.length === 0)
-      : [];
-    const first = seed?.bytes ?? null;
-    const tables = word
-      ? [
-          ...lookWide(first, bytes, folderLines(p.folder)),
-          ...writtenTableNotes(first, bytes, folderLines(p.folder)),
-          ...(first === null ? [] : offStopNotes(first, bytes, p.folder)),
-        ]
-      : [];
-    const unshown = word ? unshownOnPages(body, folderLines(p.folder), bodyTexts(p.folder)) : [];
+    const anchors = docx && looked === null ? pageAnchors(body, folderLines(p.folder)) : [];
     const pages = drawn.value.pages.map((page, i) => {
-      const at = anchors[i] === undefined || anchors[i] === "" ? "" : ` · ${anchors[i]}`;
-      const since = changed[i] === true ? " · changed since the last look" : "";
-      return `page ${page.page}${at}${since}${unshown[i] ?? ""}: ${firstWords(body[i] ?? page.lines)}`;
+      const facts = looked?.pages.get(page.page);
+      const at = facts?.anchors ?? anchors[i] ?? "";
+      const since = facts?.changed === true ? " · changed since the last look" : "";
+      return `page ${page.page}${at === "" ? "" : ` · ${at}`}${since}${facts?.unshown ?? ""}: ${firstWords(facts?.body ?? body[i] ?? page.lines)}`;
     });
-    const read = readThese(paths);
+    const these = readThese(paths);
     const sheet = sheets ? ", or one sheet with --sheet" : "";
     const some =
       drawn.value.pages.length < pageCount && late.length === 0
@@ -286,15 +275,14 @@ export async function aoLook(
     const cut = late.length === 0 ? [] : [undrawn("page", late, p.file, view.inOffice)];
     // The count again at the end, so a run cut to its tail keeps it.
     const again = `${counted} in all${beforeText(before, limit)}.`;
-    const all = [
+    const lines = [
       ...by.said,
       count,
       ...marked,
-      read,
+      ...faces,
+      these,
       ...pages,
-      ...footLines(typed),
-      ...breaks,
-      ...tables,
+      ...(looked?.notes ?? []),
       ...some,
       ...cut,
       ...view.after,
@@ -304,8 +292,8 @@ export async function aoLook(
     ];
     return {
       exit: late.length === 0 ? 0 : 1,
-      text: [...all, drawnIn(dir, closed)].join("\n"),
-      drawn: { paths, read: `${read}\n` },
+      text: [...lines, drawnIn(dir, closed)].join("\n"),
+      drawn: { paths, read: `${these}\n` },
     };
   } finally {
     await engine.close();

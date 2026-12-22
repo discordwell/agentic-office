@@ -2,10 +2,9 @@
 // what was turned as the camera marked it, what is too small to read in print, that a picture's words are no text, and
 // how to have a picture ao cannot read read.
 import type { Drawn, PictureDrawn, PicturePage } from "@agentic-office/service/print";
+import { and } from "../and.ts";
 import { spans } from "../limit.ts";
 
-const and = (xs: readonly string[]): string =>
-  xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`;
 const quoted = (name: string): string => `"${name}"`;
 const pagesSaid = (ns: readonly number[]): string => `${ns.length === 1 ? "page" : "pages"} ${spans(ns).replaceAll(",", ", ")}`;
 

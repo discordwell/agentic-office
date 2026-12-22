@@ -3,7 +3,7 @@
 export type { DrawRefused } from "./convert.ts";
 export { paperFor, type DeckDrawn } from "./deck.ts";
 export { drawSource, type Drawn, type DrawnResult, type KindDrawn } from "./draw.ts";
-export type { FaceSwap } from "./fonts.ts";
+export type { FaceOff, FaceSwap } from "./fonts.ts";
 export type { Lacking } from "./held.ts";
 export {
   drawPicture,
@@ -22,4 +22,4 @@ export { sheetLook } from "./sheet-look.ts";
 export { lackedOf } from "./sheet-values.ts";
 export { PRINT_FORMS, printKind, printWords, readPrint, type PrintKind, type PrintRead } from "./words.ts";
 export { wordLook, type Look } from "./word-look.ts";
-export type { WordDrawn } from "./word.ts";
+export { wordFacesOff, type WordDrawn } from "./word.ts";

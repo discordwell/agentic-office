@@ -11,6 +11,7 @@ import { readJson, writeJson, type Paths } from "@agentic-office/host/state";
 import { inFolderOrder } from "@agentic-office/service/folder";
 import type { VersionId } from "@agentic-office/types";
 import { z } from "zod";
+import { and } from "./and.ts";
 import { marginLines, marginLinesIn } from "./drawn-words.ts";
 import { laidBy, laidPages, type LaidPages } from "./laid-pages.ts";
 import { LIBRE } from "./page-drawer.ts";
@@ -76,7 +77,7 @@ async function hadAtOpen(
   const lines = bodyLinesIn(opened.body, opened.styles);
   const bytes = wordy(lines) ? keptBytes(p, opened.version) : null;
   if (bytes === null && wordy(lines)) return null;
-  const drawn: LaidPages | null = bytes === null ? { pages: [], by } : await laidPages(p, bytes, env, limit);
+  const drawn: LaidPages | null = bytes === null ? { pages: [], by, off: [] } : await laidPages(p, bytes, env, limit);
   if (drawn?.by !== by) return null;
   const { pages } = drawn;
   const laid = {
@@ -112,6 +113,7 @@ interface News {
   readonly notes: readonly PageNote[];
   readonly count: string;
   readonly by: string;
+  readonly off: readonly string[];
 }
 
 /** What is new on the pages since the file was opened; null where the pages, or those it had then, are not known. */
@@ -126,11 +128,11 @@ async function newOn(
   if (!wordy(lines)) return null;
   const drawn = await laidPages(p, new Uint8Array(readFileSync(p.file)), env, limit);
   if (drawn === null) return null;
-  const { pages, by } = drawn;
+  const { pages, by, off } = drawn;
   const laid = { pages, lines, placing: placed(pages, lines, marginLines(p.folder)) };
   const all = saveNotes(laid);
   const spill = all.some((n) => n.page === 2) ? null : spillNote(laid);
-  if (all.length === 0 && spill === null) return { notes: [], count: "", by };
+  if (all.length === 0 && spill === null) return { notes: [], count: "", by, off };
   const had = await hadAtOpen(p, opened, by, env, limit);
   if (had === null) return null;
   const grown = had.pages === 1 && pages.length === 2 && !opened.grown;
@@ -141,6 +143,7 @@ async function newOn(
     notes: notes.filter((n) => !had.keys.includes(n.key)),
     count: counted ? ` (${had.pages} then, ${pages.length} now)` : "",
     by,
+    off,
   };
 }
 
@@ -180,13 +183,22 @@ function kindLines([first, ...rest]: readonly PageNote[]): string[] {
   ];
 }
 
-function newsLines({ notes, count, by }: News): string[] {
+/** How far the pages may differ from those of the person who opens the file. */
+function elsewhere({ by, off }: News): string {
+  if (by !== LIBRE) return "";
+  return off.length === 0
+    ? " (Word can end a page a line or two elsewhere)"
+    : ` (${and(off.map((f) => `"${f}"`))} ${off.length === 1 ? "is" : "are"} not installed here, so Word ends its pages elsewhere)`;
+}
+
+function newsLines(news: News): string[] {
+  const { notes, count, by } = news;
   const kinds = byKind(notes);
   const more = kinds.slice(KINDS).flat().length;
   return notes.length === 0
     ? []
     : [
-        `New on its pages since ao open${count}, ${laidBy(by)}${by === LIBRE ? " (Word can end a page a line or two elsewhere)" : ""}:`,
+        `New on its pages since ao open${count}, ${laidBy(by)}${elsewhere(news)}:`,
         ...kinds.slice(0, KINDS).flatMap(kindLines),
         ...(more > 0 ? [`- and ${more} more, which ao look names`] : []),
       ];

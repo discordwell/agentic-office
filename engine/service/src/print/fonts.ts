@@ -3,6 +3,7 @@
 // drew the face. A face no drawn word is set in, a theme's or an unused style's, is not named. Only Latin, Greek and
 // Cyrillic letters and digits are judged: another script is drawn with a face of its own whatever the file names.
 import { hasWidthsOf } from "../core/fit/index.ts";
+import type { DrawFont } from "../core/pdf/fill/fonts.ts";
 import { lettersOf, type ReadPage } from "./pages-read.ts";
 
 export interface FaceSwap {
@@ -110,4 +111,41 @@ export function faceSwaps(used: readonly FaceText[], pages: readonly ReadPage[])
     const sameWidths = fonts.size > 0 && [...fonts].every((f) => hasWidthsOf(f, named));
     return [{ named, drawnWith: shown(by), sameWidths }];
   });
+}
+
+/** A face of a file's words that its drawing holds neither by name nor in a font of its widths. */
+export interface FaceOff {
+  readonly named: string;
+  /** The one font of the drawing no face of the file accounts for; null where there are several. */
+  readonly drawnWith: string | null;
+  /** The share of the file's letters set in it. */
+  readonly share: number;
+}
+
+/** A face that sets fewer of a file's letters is a word or two. */
+const LEAST = 0.01;
+/** A converter's font for signs alone. */
+const SIGNS = /symbol|dingbats|emoji/iu;
+
+/** Those faces, the most used first; none for a drawing that states no font's widths. */
+export function facesOff(used: readonly FaceText[], held: readonly DrawFont[]): FaceOff[] {
+  if (held.length === 0) return [];
+  const letters = new Map<string, number>();
+  for (const { face, text } of used)
+    weigh(letters, face, [...text].filter((c) => JUDGED.test(c)).length);
+  const all = [...letters.values()].reduce((a, b) => a + b, 0);
+  const faces = [...letters].filter(([face, n]) => face !== "" && !face.startsWith("+") && n > 0);
+  const draws = (f: DrawFont, face: string): boolean =>
+    key(plain(f.baseFont)) === key(face) || hasWidthsOf(f, face);
+  const others = new Set(
+    held
+      .filter((f) => !faces.some(([face]) => draws(f, face)))
+      .map((f) => shown(plain(f.baseFont)))
+      .filter((n) => n !== "" && !SIGNS.test(n)),
+  );
+  const by = others.size === 1 ? ([...others][0] ?? null) : null;
+  return faces
+    .filter(([face, n]) => n >= LEAST * all && !held.some((f) => draws(f, face)))
+    .sort((a, b) => b[1] - a[1])
+    .map(([named, n]) => ({ named, drawnWith: by, share: n / all }));
 }

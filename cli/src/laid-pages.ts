@@ -3,8 +3,9 @@
 // many of a save's checks ask for them.
 import { createHash } from "node:crypto";
 import { pdfiumEngine, type PdfiumEngine } from "@agentic-office/runtime/pdf";
-import { wordLook } from "@agentic-office/service/print";
+import { wordFacesOff, wordLook, type FaceOff } from "@agentic-office/service/print";
 import { linesOfPages } from "@agentic-office/service/render";
+import type { ConvertInput, OfficeConverter } from "@agentic-office/contracts/render";
 import type { Paths } from "@agentic-office/host/state";
 import type { Limit } from "./limit.ts";
 import { LIBRE, ownFailed, pageDrawer, type PageDrawer } from "./page-drawer.ts";
@@ -17,6 +18,8 @@ export const laidBy = (by: string): string => `as ${by} lays the pages out`;
 export interface LaidPages {
   readonly pages: readonly PageText[];
   readonly by: string;
+  /** The faces that set a good part of its words and were drawn in other widths: its pages end elsewhere in them. */
+  readonly off: readonly string[];
 }
 
 /** They, or why there are none: null where no program is there. */
@@ -81,18 +84,31 @@ export function laysOutAs(now: Uint8Array, was: Uint8Array, env: NodeJS.ProcessE
 }
 
 async function layOut(p: Paths, bytes: Uint8Array, { by, converter, ms }: PageDrawer): Promise<LaidOut> {
+  const clean = wordLook(bytes, "clean");
+  const read = await pagesRead({ name: p.name, bytes: typeof clean === "string" ? bytes : clean }, converter, ms());
+  return typeof read === "string"
+    ? { ok: false, why: read }
+    : { ok: true, pages: read.pages, by, off: read.off.filter(movesPages).map((f) => f.named) };
+}
+
+/** A face that sets less than this share of a file's letters, its headings' say, moves no page's end. */
+const PART = 0.1;
+export const movesPages = (f: FaceOff): boolean => f.share >= PART;
+
+/** The lines of a Word file's pages, every one, and the faces its words were not drawn in; or why there are none. */
+export async function pagesRead(
+  file: ConvertInput,
+  converter: OfficeConverter,
+  ms: number,
+): Promise<{ readonly pages: readonly PageText[]; readonly off: readonly FaceOff[] } | string> {
   const engines: PdfiumEngine[] = [];
   const engine = (k: number): PdfiumEngine => (engines[k] ??= pdfiumEngine());
   try {
-    const clean = wordLook(bytes, "clean");
-    const drawn = await linesOfPages(
-      { name: p.name, bytes: typeof clean === "string" ? bytes : clean },
-      { converter, engine },
-      ms(),
-    );
-    return drawn.ok ? { ok: true, pages: drawn.value, by } : { ok: false, why: drawn.refusal.code };
+    const drawn = await linesOfPages(file, { converter, engine }, ms);
+    if (!drawn.ok) return drawn.refusal.code;
+    return { pages: drawn.value.pages, off: wordFacesOff(file.bytes, drawn.value.fonts) };
   } catch (error) {
-    return { ok: false, why: error instanceof Error ? error.message : String(error) };
+    return error instanceof Error ? error.message : String(error);
   } finally {
     await Promise.all(engines.map((e) => e.close()));
   }

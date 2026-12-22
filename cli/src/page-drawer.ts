@@ -28,7 +28,8 @@ const OWN_MS = 20_000;
 /** The session a look of which the person's own program drew the file for. */
 const DrewSchema = z.strictObject({ session: z.nullable(z.string()) });
 const pathOf = (p: Paths): string => join(p.state, "drawn-in-own.json");
-const sessionOf = (env: NodeJS.ProcessEnv): string | null => sessionId(env["CLAUDE_CODE_SESSION_ID"]);
+/** The session of a command; null for one run by hand. */
+export const sessionOf = (env: NodeJS.ProcessEnv): string | null => sessionId(env["CLAUDE_CODE_SESSION_ID"]);
 
 /** Notes that the person's own program drew the file as a look asked, for the saves after it. */
 export function ownDrew(p: Paths, env: NodeJS.ProcessEnv): void {

@@ -10,6 +10,7 @@ import type {
   RenderRefusal,
 } from "@agentic-office/contracts/render";
 import type { EngineDoc, PdfEngine } from "@agentic-office/contracts";
+import { measuredFonts, type DrawFont } from "../core/pdf/fill/fonts.ts";
 import type { ObjectDoc } from "../core/pdf/objects/index.ts";
 import { openPdf, shownDoc } from "../core/pdf/read/open.ts";
 import { pageTree, type PageNode } from "../core/pdf/read/pages.ts";
@@ -127,6 +128,12 @@ export async function openDrawing(
 const READERS = 4;
 const PAGES_EACH = 12;
 
+/** Every page of a file, and the fonts its drawing holds. */
+export interface LinedFile {
+  readonly pages: readonly LinedPage[];
+  readonly fonts: readonly DrawFont[];
+}
+
 /**
  * Every page's visible lines, with none of its objects: a long file's pages are read by several engines at once, each
  * a program of its own. `engine`: the k-th of them, from 0; whoever makes them ends them.
@@ -135,7 +142,7 @@ export async function linesOfPages(
   file: ConvertInput,
   deps: { readonly converter: OfficeConverter; readonly engine: (k: number) => PdfEngine },
   deadlineMs: number,
-): Promise<Drawn<readonly LinedPage[]>> {
+): Promise<Drawn<LinedFile>> {
   const opened = await openedPdf(file, { ...deps, engine: deps.engine(0) }, deadlineMs);
   if (!opened.ok) return opened;
   const { bytes, doc, nodes, objects } = opened.value;
@@ -151,7 +158,10 @@ export async function linesOfPages(
       return own;
     });
     const pages = (await Promise.all(read)).flat();
-    return { ok: true, value: pages.sort((a, b) => a.page - b.page) };
+    return {
+      ok: true,
+      value: { pages: pages.sort((a, b) => a.page - b.page), fonts: measuredFonts(objects, nodes) },
+    };
   } finally {
     for (const d of docs) d.close();
   }

@@ -2,12 +2,11 @@
 // was left out and how to take it in, and what drew it, with each face drawn with another.
 import type { Brought } from "@agentic-office/service/ao/pdf";
 import type { DeckDrawn, Drawn, KindDrawn, Lacking, SheetPages, WordDrawn, WorkbookDrawn } from "@agentic-office/service/print";
+import { and } from "../and.ts";
 import { picturesWhat, pixelsSaid } from "./picture-receipt.ts";
 
 const plural = (n: number, one: string, many = `${one}s`): string =>
   `${n} ${n === 1 ? one : many}`;
-const and = (xs: readonly (string | number)[]): string =>
-  xs.length <= 1 ? String(xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${String(xs.at(-1))}`;
 
 const quoted = (names: readonly string[]): string => and(names.map((n) => JSON.stringify(n)));
 
