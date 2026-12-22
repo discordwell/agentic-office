@@ -107,9 +107,12 @@ function linesOf(wdoc: WDoc, story: Story): Lines {
     (p.numPr?.numId ?? styleNumbering(sheet, p.styleId)?.numId ?? 0) !== 0;
   const start = text.find((p) => heads(p) || numbered(p))?.at ?? Infinity;
   const size = textSize(text.filter((p) => !heads(p)));
+  // A heading is larger than the text by nature: by hand it stands out only among those of its style.
+  const usual = (p: WPara): number =>
+    heads(p) ? textSize(text.filter((x) => x.styleId === p.styleId)) : size;
   const larger = (p: WPara): boolean => {
     const first = texts(p)[0];
-    return first?.direct.sz !== undefined && sizeOf(first) > size;
+    return first?.direct.sz !== undefined && sizeOf(first) > usual(p);
   };
   const stands = (p: WPara): boolean => larger(p) || (p.at < start && p.para.align === "center");
   const head = text.find(heads);
