@@ -3,11 +3,11 @@
 // whether it holds codes, its total, and its departures. A formula column is one whose group covers at least half
 // the data rows.
 import type { ColumnType } from "@agentic-office/contracts";
-import type { StyleClassId, XfIndex } from "@agentic-office/types";
+import type { Area, StyleClassId, XfIndex } from "@agentic-office/types";
 import type { CellModel, ColumnProfile, SheetModel, StyleTable, Validation } from "../sml/model.ts";
 import { columnDepartures } from "./departures.ts";
 import type { RegionShape } from "./detect.ts";
-import { isFilled, kindOf, textOf } from "./grid.ts";
+import { filledRows, isFilled, kindOf, textOf } from "./grid.ts";
 import { columnGroup } from "./groups.ts";
 
 const SHARE = 0.8;
@@ -132,7 +132,8 @@ function grouped(
 
 /**
  * What a total's formula covers of the column's data rows. A total over part of them, under data rows that hold other
- * groups' totals, is its group's total, as the column's other totals are: no part of the rows it should cover.
+ * groups' totals, is its group's total, as the column's other totals are: no part of the rows it should cover. Rows
+ * with nothing in the column are none it leaves out, and a formula that reads two of the column's areas picks its rows.
  */
 function covers(
   c: CellModel,
@@ -140,20 +141,20 @@ function covers(
   data: { first: number; last: number },
   sheet: SheetModel,
 ): "all_data_rows" | "partial" | "other" {
-  for (const ref of c.formula?.refs ?? []) {
-    if (ref.kind === "structured") return "all_data_rows";
-    if (
-      (ref.kind !== "range" && ref.kind !== "cell") ||
-      (ref.sheet !== null && ref.sheet !== c.at.sheet)
-    )
-      continue;
-    const r = ref.range;
-    if (r.left !== col || r.right !== col) continue;
-    if (r.top === data.first && r.bottom === data.last) return "all_data_rows";
-    if (r.top >= data.first && r.bottom <= data.last && r.bottom > r.top)
-      return grouped(sheet, col, data, r.top, r.bottom) ? "other" : "partial";
-  }
-  return "other";
+  const refs = c.formula?.refs ?? [];
+  if (refs.some((r) => r.kind === "structured")) return "all_data_rows";
+  const areas = new Map<string, Area>();
+  for (const r of refs)
+    if ((r.kind === "range" || r.kind === "cell") && (r.sheet === null || r.sheet === c.at.sheet))
+      if (r.range.left === col && r.range.right === col) areas.set(`${r.range.top}:${r.range.bottom}`, r.range);
+  const all = [...areas.values()];
+  if (all.some((a) => a.top === data.first && a.bottom === data.last)) return "all_data_rows";
+  const [a] = all;
+  if (a === undefined || all.length > 1 || a.top < data.first || a.bottom > data.last || a.top === a.bottom)
+    return "other";
+  const filled = filledRows(sheet, col, data);
+  if (filled.every((row) => row >= a.top && row <= a.bottom)) return "all_data_rows";
+  return grouped(sheet, col, data, a.top, a.bottom) ? "other" : "partial";
 }
 
 function totalOf(ctx: ProfileContext, col: number): ColumnProfile["total"] {

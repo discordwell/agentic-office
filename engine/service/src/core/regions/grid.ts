@@ -2,7 +2,7 @@
 // number format, and whether it can head a column. A formula's value is its cached result.
 import type { CellValue } from "@agentic-office/contracts";
 import type { XfIndex } from "@agentic-office/types";
-import type { CellModel, StyleTable } from "../sml/model.ts";
+import type { CellModel, SheetModel, StyleTable } from "../sml/model.ts";
 import { formatKind } from "../sml/numfmt.ts";
 
 export type CellKind = "number" | "date" | "text" | "bool" | "error";
@@ -85,4 +85,10 @@ export function textOf(c: CellModel | undefined): string | null {
   if (c === undefined) return null;
   const v = valueOf(c);
   return v?.kind === "text" && v.s.trim() !== "" ? v.s.trim() : null;
+}
+
+/** The data rows that hold something in column `col`, top to bottom. */
+export function filledRows(sheet: SheetModel, col: number, data: { first: number; last: number }): number[] {
+  const rows = Array.from({ length: data.last - data.first + 1 }, (_, k) => data.first + k);
+  return rows.filter((row) => isFilled(sheet.cells.get(row, col)));
 }

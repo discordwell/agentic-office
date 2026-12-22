@@ -5,7 +5,7 @@
 // =IF(C5=0,"",E5/C5) shows as an empty cell.
 import type { Departure } from "@agentic-office/contracts";
 import type { CellModel, ColumnProfile } from "../sml/model.ts";
-import { isFilled, valueOf } from "./grid.ts";
+import { filledRows, isFilled, valueOf } from "./grid.ts";
 import { typingKind } from "./grid-rows.ts";
 import type { ProfileContext } from "./profile.ts";
 
@@ -72,13 +72,14 @@ function partialTotal(ctx: ProfileContext, p: Omit<ColumnProfile, "departures">)
       (r.sheet === null || r.sheet === sheet),
   );
   if (ref === undefined || ref.kind !== "range") return [];
-  const d = ctx.shape.data;
+  const rows = filledRows(ctx.sheet, p.col, ctx.shape.data);
+  const [first, last] = [rows[0] ?? ref.range.top, rows.at(-1) ?? ref.range.bottom];
   return [
     {
       kind: "total_partial",
       at: t.at,
       covers: { sheet, ...ref.range },
-      dataRows: { sheet, top: d.first, left: p.col, bottom: d.last, right: p.col },
+      dataRows: { sheet, top: first, left: p.col, bottom: last, right: p.col },
     },
   ];
 }

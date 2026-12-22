@@ -3,7 +3,7 @@
 // it set cells in, inserted with values, or filled along; a fill down a column is a formula column, not a row. Rows of
 // one filled cell are headings, and a region's header and totals are not data rows. A row that shares its label's
 // column alone with them and fills one none of them fills is of another kind, as a form's label and figure under its
-// table, and is not held to them.
+// table, and is not held to them. Of two tables side by side each has its own rows.
 import { isFilled, regionsOf } from "../../core/regions/index.ts";
 import type { Region, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, formatA1, parseA1 } from "@agentic-office/types";
@@ -36,9 +36,37 @@ function rowsWritten(edits: readonly SheetEdit[]): Set<number> {
 const listed = (xs: readonly string[]): string =>
   xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`;
 
-function regionLines(s: SheetModel, r: Region, written: ReadonlySet<number>): string[] {
-  const { left, right } = r.range;
-  const cols = Array.from({ length: right - left + 1 }, (_, k) => left + k);
+/**
+ * The columns of each table in a region: past a column with nothing in any row, one that begins with a column of texts,
+ * its own rows' names, is a table beside the first, while figures there are more of the same rows'.
+ */
+function tablesIn(s: SheetModel, r: Region): number[][] {
+  const { top, left, bottom, right } = r.range;
+  const rows = Array.from({ length: bottom - top + 1 }, (_, k) => top + k);
+  const runs: number[][] = [];
+  for (let col = left; col <= right; col++) {
+    if (!rows.some((row) => isFilled(s.cells.get(row, col)))) runs.push([]);
+    else (runs.at(-1) ?? runs[runs.push([]) - 1])?.push(col);
+  }
+  const named = (col: number): boolean => {
+    const cells = rows.slice(r.data.first - top, r.data.last - top + 1).map((row) => s.cells.get(row, col));
+    const own = cells.filter(isFilled);
+    return own.length > 0 && own.every((c) => c?.input.kind === "text");
+  };
+  const tables: number[][] = [];
+  for (const run of runs) {
+    const [first] = run;
+    const last = tables.at(-1);
+    if (first === undefined) continue;
+    if (last === undefined || (run.length > 1 && named(first))) tables.push([...run]);
+    else last.push(...run);
+  }
+  return tables;
+}
+
+/** The lines of the table in columns `cols` of the region. */
+function tableLines(s: SheetModel, r: Region, cols: readonly number[], written: ReadonlySet<number>): string[] {
+  const { left } = r.range;
   const has = (row: number, col: number): boolean => isFilled(s.cells.get(row, col));
   const entries: number[] = [];
   for (let row = r.data.first; row <= r.data.last; row++)
@@ -48,6 +76,10 @@ function regionLines(s: SheetModel, r: Region, written: ReadonlySet<number>): st
   const full = cols.filter((col) => others.every((row) => has(row, col)));
   const used = cols.filter((col) => others.some((row) => has(row, col)));
   const mine = entries.filter((row) => written.has(row));
+  let { top, bottom } = r.range;
+  while (top < bottom && !cols.some((col) => has(top, col))) top++;
+  while (bottom > top && !cols.some((col) => has(bottom, col))) bottom--;
+  const range = { top, bottom, left: cols[0] ?? left, right: cols.at(-1) ?? r.range.right };
   const another = (row: number): boolean =>
     !full.slice(1).some((col) => has(row, col)) && cols.some((col) => has(row, col) && !used.includes(col));
   return mine
@@ -63,7 +95,7 @@ function regionLines(s: SheetModel, r: Region, written: ReadonlySet<number>): st
       const them = empty.length === 1 ? "its column" : "their columns";
       const every = alone ? "every other data row" : "every data row this save did not write";
       return [
-        `${s.name} row ${row}, which this save wrote, leaves ${listed(cells)} empty, where ${every} of ${formatA1(r.range, null)} fills ${them}`,
+        `${s.name} row ${row}, which this save wrote, leaves ${listed(cells)} empty, where ${every} of ${formatA1(range, null)} fills ${them}`,
       ];
     });
 }
@@ -74,6 +106,8 @@ export function unfilledLines(after: WorkbookModel, edits: readonly SheetEdit[])
     if (s.kind !== "worksheet") return [];
     const rows = rowsWritten(edits.filter((e) => "sheet" in e && e.sheet === s.name));
     if (rows.size === 0) return [];
-    return regionsOf(s, after).flatMap((r) => (r.source === "form" ? [] : regionLines(s, r, rows)));
+    return regionsOf(s, after).flatMap((r) =>
+      r.source === "form" ? [] : tablesIn(s, r).flatMap((cols) => tableLines(s, r, cols, rows)),
+    );
   });
 }
