@@ -6,6 +6,7 @@ import {
   lineTail,
   NUMBERS_KEY,
   numbersAsked,
+  oneLine,
   plainOf,
   PROPS,
   SIZE_KEY,
@@ -25,19 +26,33 @@ export const ALL_WORDS: RegExp = /,\s*all words$/iu;
 /** The line of deck.md that heads its list of slides. */
 const SLIDE_LIST = /^The slides in order\b/u;
 
+/** A slide's line of deck.md's list as a save writes it: its file, its title and the title its file gives it now. */
+export interface Titled {
+  readonly file: string;
+  readonly was: string | null;
+  readonly now: string;
+}
+
 /**
- * deck.md's lines other than its properties, which a save does not read: a changed one named, and a picture typed there
- * with its lines in master.md (`master`, as the folder laid it out).
+ * deck.md's lines other than its properties, which a save does not read: a changed one named, but a slide's whose title
+ * there reads as its own file now has it, which the save writes (`titled`), and a picture typed there with its lines in
+ * master.md (`master`, as the folder laid it out).
  */
 export function readOnlyLines(
   base: string,
   now: string | undefined,
-  master: string,
+  { titled, master }: { readonly titled: readonly Titled[]; readonly master: string },
   problems: Problem[],
 ): void {
   if (now === undefined) return;
   const other = (t: string): string[] => t.split("\n").filter((l) => !PROP_LINE.test(l));
-  const had = new Set(other(base));
+  const same = other(base);
+  const listed = titled.flatMap((s) => {
+    const { was } = s;
+    const line = was === null ? undefined : same.find((l) => l.startsWith(`${s.file} · `));
+    return line === undefined || was === null ? [] : [line.replace(oneLine(was), () => oneLine(s.now))];
+  });
+  const had = new Set([...same, ...listed]);
   const lines = now.split("\n");
   const changed = (l: string): boolean => !PROP_LINE.test(l) && !had.has(l);
   const picture = pictureTyped(lines, changed, master);

@@ -284,6 +284,7 @@ export function aoServer(
         return { exit: box.answer.isError ? 2 : 0, text: box.answer.text };
       },
       env,
+      name === "open" && args["fresh"] === true,
     );
     // No answer of the verb's: the host's store refused the save, and withStore's words are the answer.
     return box.answer ?? said(s);

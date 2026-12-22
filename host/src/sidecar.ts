@@ -13,7 +13,7 @@ import { SideStore, type SideHeld, type SideRows } from "@agentic-office/runtime
 import { TurnIdSchema } from "@agentic-office/tools";
 import { z } from "zod";
 import { keepAnchors, keptAnchors } from "./kept-anchors.ts";
-import { readJson, writeAtomic, type Paths } from "./state.ts";
+import { readJson, writeJson, type Paths } from "./state.ts";
 
 const HeldSchema = z.strictObject({
   schema: z.literal(1),
@@ -60,7 +60,7 @@ export function diskRows(p: Paths): SideRows {
       return Promise.resolve(held);
     },
     save(held) {
-      writeAtomic(p.sidecar, `${JSON.stringify({ schema: 1, ...held })}\n`);
+      writeJson(p.sidecar, { schema: 1, ...held });
       return Promise.resolve();
     },
     ...(decks ? { keptAnchors, keepAnchors } : {}),

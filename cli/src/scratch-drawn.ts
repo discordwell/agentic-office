@@ -3,7 +3,7 @@
 import { existsSync, lstatSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { z } from "zod";
-import { pathsOf, readJson, writeAtomic, type Paths } from "@agentic-office/host/state";
+import { pathsOf, readJson, writeJson, type Paths } from "@agentic-office/host/state";
 import type { Said } from "./verbs.ts";
 
 /** A file as it stands: one written again since has another size or time. */
@@ -25,6 +25,6 @@ export function withDrawnOut(file: string, out: string | null | undefined, s: Sa
   if (out === null || out === undefined || s.drawn === undefined || !existsSync(p.state)) return s;
   const all = new Map(drawnOut(p));
   for (const path of s.drawn.paths.map((x) => resolve(x))) all.set(path, stampOf(path));
-  writeAtomic(keptIn(p), `${JSON.stringify(Object.fromEntries(all), null, 1)}\n`);
+  writeJson(keptIn(p), Object.fromEntries(all));
   return s;
 }

@@ -18,7 +18,7 @@ import {
   type SlideSize,
 } from "@agentic-office/service/ao/deck";
 import { z } from "zod";
-import { readJson, writeAtomic, type Paths } from "@agentic-office/host/state";
+import { readJson, writeJson, type Paths } from "@agentic-office/host/state";
 import { filesUnder } from "@agentic-office/host/store";
 import { isScratch } from "../working.ts";
 import { footFacts, type FootFacts } from "./foot-told.ts";
@@ -288,7 +288,7 @@ export function writeLayout(
       rmSync(join(p.folder, path));
   for (const [path, f] of layout.files) put(p.folder, path, keep.get(path) ?? f.text, f.editable);
   for (const [path, text] of keep) if (!layout.files.has(path)) put(p.folder, path, text, true);
-  writeAtomic(basePath(p), `${JSON.stringify({ schema: 1, ...layout.base })}\n`);
+  writeJson(basePath(p), { schema: 1, ...layout.base });
 }
 
 /** The folder's editable files as they are now, by path. */

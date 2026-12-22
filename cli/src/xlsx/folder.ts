@@ -8,7 +8,7 @@ import type { VersionId } from "@agentic-office/types";
 import { z } from "zod";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { changedFiles, textIn, writeFiles } from "../laid.ts";
-import { readJson, writeAtomic, type HostRecord, type Paths } from "@agentic-office/host/state";
+import { readJson, writeJson, type HostRecord, type Paths } from "@agentic-office/host/state";
 import { isEditable, layoutOf, modelOf, type WorkbookLayout } from "./layout.ts";
 
 export interface XlsxBase {
@@ -46,7 +46,7 @@ export function writeLayout(
 ): void {
   writeFiles(p.folder, layout.files, keep);
   const files = Object.fromEntries([...layout.files].map(([path, f]) => [path, f.text]));
-  writeAtomic(basePath(p), `${JSON.stringify({ schema: 1, version, files })}\n`);
+  writeJson(basePath(p), { schema: 1, version, files });
 }
 
 /**
@@ -57,7 +57,7 @@ const ownWritePath = (p: Paths): string => join(p.state, "own-write.json");
 const OwnWriteSchema = z.strictObject({ version: z.string() });
 
 export function noteOwnWrite(p: Paths, version: string): void {
-  writeAtomic(ownWritePath(p), `${JSON.stringify({ version })}\n`);
+  writeJson(ownWritePath(p), { version });
 }
 
 /** Whether the file at `version` is the one an ended save of this folder wrote; read once. */

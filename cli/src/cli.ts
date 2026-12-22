@@ -26,7 +26,7 @@ import { aoNew } from "./new.ts";
 import { aoPending } from "./pending.ts";
 import { savedWhole } from "./save-whole.ts";
 import { noteSession, sessionId } from "./sessions.ts";
-import { documentOf, pathsOf } from "@agentic-office/host/state";
+import { documentOf, pathsOf, StateDamaged } from "@agentic-office/host/state";
 import type { PathAt } from "./shell-folder.ts";
 import { twinOpen } from "./twin.ts";
 import { aoUndo } from "./undo.ts";
@@ -206,11 +206,14 @@ export async function runAo(
             copy,
             () => byFormat({ ...call, file: copy }, parsed.values, env, limit),
             env,
+            fresh,
           ),
         )
       : null;
   const run = (): Promise<Said> => byFormat(call, parsed.values, env, limit);
-  return twin ?? withDrawnOut(file, verb === "look" ? out : null, await withStore(verb, file, run, env));
+  if (twin !== null) return twin;
+  const ran = await withStore(verb, file, run, env, verb === "open" && fresh);
+  return withDrawnOut(file, verb === "look" ? out : null, ran);
 }
 
 interface Token {
@@ -234,20 +237,35 @@ function fromOf(tokens: readonly Token[]): string[] {
 /** The verbs that make a file one of the command's Claude Code session's (sessions.ts). */
 const WORKS = new Set(["open", "save", "undo", "bring"]);
 
+/** What stops a verb with a sentence of its own, exit 1. */
+const ANSWERED = [ChangedInStore, NotTakenByStore, StateDamaged];
+
+/** `open`, run again without ao's own record where that is not as ao wrote it: the folder then opens as at first. */
+async function withoutDamage(state: string, open: () => Promise<Said>): Promise<Said> {
+  try {
+    return await open();
+  } catch (error) {
+    if (!(error instanceof StateDamaged)) throw error;
+    rmSync(state, { recursive: true, force: true });
+    return open();
+  }
+}
+
 /**
  * One verb on a file that may stand for a file of a store the host supplies: the host learns the path, the working
  * copy is brought to the store's head, the file goes in the record of the command's session (sessions.ts), a mark no
  * live call holds is cleared and what became of its call said first, a save or an undo is marked while it runs
  * (ended.ts), a save is whole or nothing (save-whole.ts), a save the store refuses is answered with its reason (exit
- * 1), and the host measures the command. The command line and ao mcp both run a verb so.
+ * 1), and the host measures the command. The command line and ao mcp both run a verb so. `anew`: ao open --fresh.
  */
 export async function withStore(
   verb: string,
   file: string,
   work: () => Promise<Said>,
   env: NodeJS.ProcessEnv,
+  anew = false,
 ): Promise<Said> {
-  const abs = pathsOf(file).file;
+  const { file: abs, state } = pathsOf(file);
   const start = performance.now();
   let said: Said;
   if (WORKS.has(verb)) noteSession(abs, env);
@@ -260,9 +278,9 @@ export async function withStore(
         ? await marked(abs, verb, () => savedWhole(abs, work))
         : verb === "undo" || verb === "bring"
           ? await marked(abs, verb, work)
-          : await work();
+          : await (anew ? withoutDamage(state, work) : work());
   } catch (error) {
-    if (!(error instanceof ChangedInStore || error instanceof NotTakenByStore)) throw error;
+    if (!(error instanceof Error && ANSWERED.some((known) => error instanceof known))) throw error;
     said = { exit: 1, text: error.message };
   }
   const ms = Math.round(performance.now() - start);

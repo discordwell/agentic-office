@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { versionAt } from "@agentic-office/host/door";
-import { pathsOf, readJson, writeAtomic } from "@agentic-office/host/state";
+import { pathsOf, readJson, writeJson } from "@agentic-office/host/state";
 
 // A mark written before marks named a socket has no lock: no call can prove it lives, so it is stale.
 const MarkSchema = z.strictObject({
@@ -94,7 +94,7 @@ export async function marked<T>(file: string, call: string, work: () => Promise<
   // A socket that cannot be made (a sandbox may refuse one) leaves a mark no call can prove: it holds no stop.
   const lock = await listening().catch(() => null);
   const proof = lock === null ? {} : { lock: lock.path };
-  writeAtomic(mark, `${JSON.stringify({ pid: process.pid, call, version, ...proof })}\n`);
+  writeJson(mark, { pid: process.pid, call, version, ...proof });
   try {
     return await work();
   } finally {

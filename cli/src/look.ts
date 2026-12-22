@@ -15,7 +15,7 @@ import {
 } from "@agentic-office/service/render";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
-import { pathsOf, readHost, readJson, writeAtomic, type Paths } from "@agentic-office/host/state";
+import { pathsOf, readHost, readJson, writeJson, type Paths } from "@agentic-office/host/state";
 import {
   bodyFeetOf,
   bodyLinesOf,
@@ -102,7 +102,7 @@ async function pagesBefore(p: Paths, seed: Seed, draw: Draw): Promise<number | n
   if (known?.version === seed.version) return known.pages;
   const drawn = await draw(seed.bytes, []);
   if (!drawn.ok) return drawn.refusal.code === "deadline" ? LATE : null;
-  writeAtomic(kept, `${JSON.stringify({ version: seed.version, pages: drawn.value.pageCount })}\n`);
+  writeJson(kept, { version: seed.version, pages: drawn.value.pageCount });
   return drawn.value.pageCount;
 }
 

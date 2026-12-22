@@ -5,7 +5,7 @@
 // did not write kept as the agent wrote it; it refuses when the file changed since the layout. With --close it draws
 // no pages, and the folder goes once every line is written.
 import { existsSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { fieldsDiff, notesDiff, type Brought, type Ink } from "@agentic-office/service/ao/pdf";
 import { limitOf, undrawn, type Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
@@ -20,11 +20,11 @@ import {
   type HostRecord,
   type Paths,
 } from "@agentic-office/host/state";
-import { filesUnder } from "@agentic-office/host/store";
 import {
   closeFolder,
   closedAfter,
   closedUnless,
+  cleared,
   folderThere,
   nothingOpen,
   type Said,
@@ -116,12 +116,12 @@ export async function pdfOpen(
   const p = pathsOf(file);
   if (!existsSync(p.file)) return said(2, `ao: no file ${p.file}`);
   const host = readHost(p);
-  if (host === null && folderThere(p))
+  if (host === null && !fresh && folderThere(p))
     return said(
       2,
       `ao: ${p.folder} is there and holds no ao state: move it away, or run ao open --fresh`,
     );
-  if (fresh) for (const path of filesUnder(p.folder)) rmSync(join(p.folder, path));
+  if (fresh) cleared(p, host);
   const there = existsSync(p.folder);
   const h = withAuthor(host ?? newHost(), author);
   const base = fresh ? null : readBase(p);

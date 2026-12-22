@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { plural } from "@agentic-office/contracts/view";
-import { readJson, writeAtomic } from "@agentic-office/host/state";
+import { readJson, writeJson } from "@agentic-office/host/state";
 import { keptWhole } from "@agentic-office/service/core";
 import { inFolderOrder, NOTE_WORDS, PAPERS } from "@agentic-office/service/folder";
 import { feetDown, linesDown } from "./lines-down.ts";
@@ -395,7 +395,7 @@ export function changedPages(
   if (!whole || !existsSync(state)) return texts.map(() => false);
   const kept = join(state, "look-pages.json");
   const before = readJson(kept, TextsSchema)?.texts ?? null;
-  writeAtomic(kept, `${JSON.stringify({ texts })}\n`);
+  writeJson(kept, { texts });
   return texts.map((t, i) => before !== null && before[i] !== t);
 }
 

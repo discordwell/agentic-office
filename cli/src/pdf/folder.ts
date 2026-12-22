@@ -20,7 +20,7 @@ import {
 import { NOTE_INKS, STAMP_PLACES } from "@agentic-office/types";
 import { z } from "zod";
 import { changedFiles, textIn, writeFiles } from "../laid.ts";
-import { readJson, writeAtomic, type Paths } from "@agentic-office/host/state";
+import { readJson, writeJson, type Paths } from "@agentic-office/host/state";
 
 /** The files the agent may change. */
 export const EDITABLE = ["fields.md", "notes.md", "page-order.md"] as const;
@@ -188,7 +188,7 @@ export function writeLayout(
   keep: ReadonlyMap<string, string> = new Map(),
 ): void {
   writeFiles(p.folder, layout.files, keep);
-  writeAtomic(basePath(p), `${JSON.stringify({ schema: 1, ...layout.base })}\n`);
+  writeJson(basePath(p), { schema: 1, ...layout.base });
 }
 
 /** The editable files whose text is not the base's, and the files the layout did not write. */

@@ -5,7 +5,7 @@
 // not hold when it holds others: outcome.ts), prints the receipt of what the file holds and lays the folder out from
 // it, with each line it did not write kept as the agent wrote it, then draws the slides it changed until the call's
 // limit; it refuses when the file changed since the layout. What a copied slide or shape still asks, a next pass writes.
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { VersionId } from "@agentic-office/files";
 import { DiskVersionDoor } from "@agentic-office/host/door";
@@ -19,11 +19,11 @@ import {
   type Paths,
   type Undo,
 } from "@agentic-office/host/state";
-import { filesUnder } from "@agentic-office/host/store";
 import {
   closeFolder,
   closedAfter,
   closedUnless,
+  cleared,
   folderThere,
   nothingOpen,
   type Said,
@@ -123,12 +123,12 @@ export async function deckOpen(
   const p = pathsOf(file);
   if (!existsSync(p.file)) return said(2, `ao: no file ${p.file}`);
   const host = readHost(p);
-  if (host === null && folderThere(p))
+  if (host === null && !fresh && folderThere(p))
     return said(
       2,
       `ao: ${p.folder} is there and holds no ao state: move it away, or run ao open --fresh`,
     );
-  if (fresh) for (const path of filesUnder(p.folder)) rmSync(join(p.folder, path));
+  if (fresh) cleared(p, host);
   const h = withAuthor(host ?? newHost(), author);
   const base = fresh ? null : readBase(p);
   let layout: Layout;

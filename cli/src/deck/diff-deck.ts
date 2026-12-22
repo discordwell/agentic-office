@@ -208,7 +208,10 @@ export function folderDiff(
     ...themeChanges(base.files["theme.md"] ?? "", files.get("theme.md"), masterMd, problems),
     ...masterChanges(base.masters, masterMd, files.get(MASTER_MD), known.size, problems),
   ];
-  readOnlyLines(deckMd, files.get("deck.md"), masterMd, problems);
+  const titled = staying.flatMap(({ slide: s, doc }) =>
+    s === null ? [] : [{ file: s.file, was: s.title, now: titleIn(doc, baseDocs.get(s.file)?.doc, s.title) }],
+  );
+  readOnlyLines(deckMd, files.get("deck.md"), { titled, master: masterMd }, problems);
   const footer = footerSet(deckMd, files.get("deck.md"));
   const footerNow = footerWords(deckMd, files.get("deck.md"));
   const foot = footSet(deckMd, files.get("deck.md"));

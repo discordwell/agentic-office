@@ -1,6 +1,7 @@
 // Where ao keeps a document's folder and its hidden state: the folder `<file>.ao/` beside the file, and
 // `<file>.ao/.state/` for what the session's doors hold between commands. Every state file is written to a
-// temporary name beside it and renamed, so a reader or a kill sees the old file or the new one.
+// temporary name beside it and renamed, so a reader or a kill sees the old file or the new one, and in bytes that no
+// search and replace over the folder finds a word in (sealed.ts).
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { FileIdSchema, VersionIdSchema, type OwnList } from "@agentic-office/contracts";
@@ -8,6 +9,7 @@ import type { Layout } from "@agentic-office/service/folder";
 import type { AnchorId, FileId, SessionId, VersionId } from "@agentic-office/types";
 import { SessionIdSchema, type Schema } from "@agentic-office/tools";
 import { z } from "zod";
+import { sealedText, unsealedText } from "./sealed.ts";
 
 /** The folder's hidden state, which the folder store and every listing pass by. */
 export const STATE_DIR = ".state";
@@ -102,14 +104,37 @@ export function writeAtomic(path: string, data: string | Uint8Array): void {
   }
 }
 
+/** A state file that is not as ao wrote it: what the agent changed can no longer be told. Nothing was written. */
+export class StateDamaged extends Error {
+  constructor(path: string, why: string) {
+    const folder = path.slice(0, path.lastIndexOf(STATE_DIR));
+    const name = basename(folder).slice(0, -3);
+    super(
+      `ao's own record in ${folder}${STATE_DIR}/ was changed by something other than ao, so ao cannot tell which lines of the folder you edited. Nothing was written or removed. Copy out the lines you edited, then run ao open "${name}" --fresh: it lays the folder out again from the file, without them. (${basename(path)}: ${why})`,
+    );
+  }
+}
+
+function jsonIn(path: string): unknown {
+  try {
+    return JSON.parse(unsealedText(readFileSync(path)));
+  } catch (error) {
+    throw new StateDamaged(path, error instanceof Error ? error.message : String(error));
+  }
+}
+
 /** The JSON a state file holds, parsed by `schema`; null when the file is not there. A file that does not parse throws. */
 export function readJson<T>(path: string, schema: Schema<T>): T | null {
   if (!existsSync(path)) return null;
-  const parsed = z.safeParse(schema, JSON.parse(readFileSync(path, "utf8")));
+  const parsed = z.safeParse(schema, jsonIn(path));
   if (!parsed.success)
-    throw new Error(`${path} is not ao's state: ${z.prettifyError(parsed.error)}`);
+    throw new StateDamaged(path, `it is not ao's state: ${z.prettifyError(parsed.error)}`);
   return parsed.data;
 }
+
+/** A state file's JSON, written whole. */
+export const writeJson = (path: string, value: unknown): void =>
+  writeAtomic(path, sealedText(JSON.stringify(value)));
 
 export function readHost(p: Paths): HostRecord | null {
   const h = readJson(p.host, HostSchema);
@@ -119,7 +144,7 @@ export function readHost(p: Paths): HostRecord | null {
 }
 
 export function writeHost(p: Paths, h: HostRecord): void {
-  writeAtomic(p.host, `${JSON.stringify({ schema: 1, ...h }, null, 1)}\n`);
+  writeJson(p.host, { schema: 1, ...h });
 }
 
 /**
@@ -141,7 +166,7 @@ export function readLayout(p: Paths): Layout | null {
 
 export function writeLayout(p: Paths, l: Layout): void {
   const fileOf = Object.fromEntries(l.fileOf);
-  writeAtomic(layoutPath(p), `${JSON.stringify({ paths: l.paths, fileOf })}\n`);
+  writeJson(layoutPath(p), { paths: l.paths, fileOf });
 }
 
 /** The next turn lays the body out anew: ao open --fresh. */
@@ -161,13 +186,13 @@ export const readKeptTables = (p: Paths): AnchorId[] => Object.keys(keptOf(p)) a
 export function keepTables(p: Paths, tables: readonly AnchorId[], save: VersionId): void {
   if (tables.length === 0) return;
   const all = { ...Object.fromEntries(tables.map((t) => [t, save])), ...keptOf(p) };
-  writeAtomic(keptPath(p), `${JSON.stringify(all)}\n`);
+  writeJson(keptPath(p), all);
 }
 
 /** The tables the save that wrote `save` kept, forgotten as ao undo takes that save back. */
 export function forgetKept(p: Paths, save: VersionId): void {
   const all = Object.entries(keptOf(p)).filter(([, v]) => v !== save);
-  writeAtomic(keptPath(p), `${JSON.stringify(Object.fromEntries(all))}\n`);
+  writeJson(keptPath(p), Object.fromEntries(all));
 }
 
 /** The lists the file this one was made like used (ao new --like), which its new lists take while the session lasts. */
@@ -179,7 +204,7 @@ const ownListsPath = (p: Paths): string => join(p.state, "own-lists.json");
 export const readOwnLists = (p: Paths): OwnList[] => readJson(ownListsPath(p), OwnListsSchema) ?? [];
 
 export function keepOwnLists(p: Paths, lists: readonly OwnList[]): void {
-  if (lists.length > 0) writeAtomic(ownListsPath(p), `${JSON.stringify(lists)}\n`);
+  if (lists.length > 0) writeJson(ownListsPath(p), lists);
 }
 
 /** The table that looks as the tables of that file do (DocPolicy.ownTable), which the new file's first table takes. */
@@ -188,7 +213,7 @@ const ownTablePath = (p: Paths): string => join(p.state, "own-table.json");
 export const readOwnTable = (p: Paths): string | null => readJson(ownTablePath(p), z.string());
 
 export function keepOwnTable(p: Paths, table: string | null): void {
-  if (table !== null) writeAtomic(ownTablePath(p), `${JSON.stringify(table)}\n`);
+  if (table !== null) writeJson(ownTablePath(p), table);
 }
 
 /**
@@ -203,7 +228,7 @@ export const readNewPaper = (p: Paths): NewPaper | null => readJson(newPaperPath
 
 export function keepNewPaper(p: Paths, paper: NewPaper | null): void {
   if (paper === null) rmSync(newPaperPath(p), { force: true });
-  else writeAtomic(newPaperPath(p), `${JSON.stringify(paper)}\n`);
+  else writeJson(newPaperPath(p), paper);
 }
 
 /** A save ao undo can take back: the version on disk before it, and the one it wrote. */
@@ -220,5 +245,5 @@ const undoPath = (p: Paths): string => join(p.state, "undo.json");
 export const readUndos = (p: Paths): Undo[] => readJson(undoPath(p), UndoSchema) ?? [];
 
 export function writeUndos(p: Paths, undos: readonly Undo[]): void {
-  writeAtomic(undoPath(p), `${JSON.stringify(undos.slice(-UNDOS))}\n`);
+  writeJson(undoPath(p), undos.slice(-UNDOS));
 }

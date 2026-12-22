@@ -3,8 +3,7 @@
 // anew and names the edits it dropped. Save writes every changed line in one turn of the workbook session, prints the
 // receipt and lays the folder out again, each cell, row or note line it did not write kept as the agent wrote it; it
 // refuses when the file changed since the layout. Undo puts the file back as it was before the last save.
-import { existsSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync } from "node:fs";
 import { nowNamed, type Problem } from "@agentic-office/service/ao/xlsx";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { undoneClosed, undosOf } from "../kept-undo.ts";
@@ -19,11 +18,11 @@ import {
   type HostRecord,
   type Paths,
 } from "@agentic-office/host/state";
-import { filesUnder } from "@agentic-office/host/store";
 import {
   closeFolder,
   closedAfter,
   closedUnless,
+  cleared,
   folderThere,
   nothingOpen,
   type Said,
@@ -75,12 +74,12 @@ export async function xlsxOpen(
   const p = pathsOf(file);
   if (!existsSync(p.file)) return said(2, `ao: no file ${p.file}`);
   const host = readHost(p);
-  if (host === null && folderThere(p))
+  if (host === null && !fresh && folderThere(p))
     return said(
       2,
       `ao: ${p.folder} is there and holds no ao state: move it away, or run ao open --fresh`,
     );
-  if (fresh) for (const path of filesUnder(p.folder)) rmSync(join(p.folder, path));
+  if (fresh) cleared(p, host);
   const h = withAuthor(host ?? newHost(), author);
   writeHost(p, h);
   const base = fresh ? null : readBase(p);

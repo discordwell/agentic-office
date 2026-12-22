@@ -9,7 +9,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { readJson, writeAtomic, type Paths } from "@agentic-office/host/state";
+import { readJson, writeJson, type Paths } from "@agentic-office/host/state";
 import { allowanceFrom, fitsOf, PIECE, placesOf } from "./fit-facts.ts";
 import type { DeckBase } from "./folder.ts";
 import { MASTER_MD } from "./master-text.ts";
@@ -226,7 +226,7 @@ export function keepOpened(
     const own = new Map(kept?.quiet ?? []);
     const more = ran(true).filter(([a, by]) => by > (own.get(a) ?? -1));
     if (kept === null || more.length === 0) return;
-    writeAtomic(openedPath(p), `${JSON.stringify({ ...kept, quiet: [...new Map([...own, ...more])] })}\n`);
+    writeJson(openedPath(p), { ...kept, quiet: [...new Map([...own, ...more])] });
     return;
   }
   const flags = largestByKey(
@@ -250,7 +250,7 @@ export function keepOpened(
     quiet: ran(true),
     flagged: ran(false),
   };
-  writeAtomic(openedPath(p), `${JSON.stringify(record)}\n`);
+  writeJson(openedPath(p), record);
 }
 
 /** How far past its box each piece's words ran at ao open, by its anchor; none where no open kept it. */

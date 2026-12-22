@@ -156,7 +156,7 @@ const readAgain = (paths: readonly string[]): string[] =>
   paths.length === 0 ? [] : [`Read again before editing, laid out anew: ${paths.join(", ")}.`];
 
 /** --fresh: the folder's laid-out files go, or the whole folder when it holds no ao state, so open lays it out anew. */
-function cleared(p: Paths, host: HostRecord | null): void {
+export function cleared(p: Paths, host: HostRecord | null): void {
   if (host === null) rmSync(p.folder, { recursive: true, force: true });
   else for (const path of filesUnder(p.folder)) rmSync(join(p.folder, path));
 }
