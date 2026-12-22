@@ -52,6 +52,8 @@ export interface Sized {
   readonly after: readonly (readonly (number | null)[])[];
   /** The tallest card's height, as its text needs. */
   readonly card: number;
+  /** What the tallest card beside each needs, itself in a column: the cards side by side have their words level. */
+  readonly beside: readonly number[];
   /** The fit's share of a box its words may need (fitShare), which the cards were sized by. */
   readonly share: number;
   readonly title: number;
@@ -193,7 +195,10 @@ const figureAt = (q: Piece, look: Look | undefined): number =>
   wordsOf(q.s, q.slots, (look?.side ?? 0) > 0).findIndex((w) => w.part === "stat");
 
 /** Text i of the cards side by side on shared lines: a row's cards together, a grid's row by row; none in a column. */
-function linedOf(q: Pending, ls: readonly BodyLayout[]): Rooms | null {
+function linedOf(
+  q: Pending,
+  ls: readonly BodyLayout[],
+): (Pick<Rooms, "after" | "widened"> & { readonly texts: readonly number[] }) | null {
   const p = q.at.part;
   if (p.arrange === "column") return null;
   const across = p.arrange === "grid" ? p.columns : ls.length;
@@ -205,7 +210,7 @@ function linedOf(q: Pending, ls: readonly BodyLayout[]): Rooms | null {
   }
   return {
     after: parts.flatMap((r) => r.after),
-    text: Math.max(...parts.map((r) => r.text)),
+    texts: ls.map((_, i) => parts[Math.floor(i / across)]?.text ?? 0),
     widened: parts.flatMap((r) => r.widened),
   };
 }
@@ -225,7 +230,7 @@ function sizedOf(
     const piece = q.pieces[i];
     if (piece !== undefined && chipOnly(piece.s, piece.slots))
       return chipBox(q.looks[i]?.k ?? 1, 0).h;
-    const text = lined === null ? l.needs - f.top - f.bottom : lined.text;
+    const text = lined === null ? l.needs - f.top - f.bottom : (lined.texts[i] ?? 0);
     // A marker beside the text holds the card open to its own height and padding; so does a heading beside it.
     const marker = q.looks[i]?.markerLeft === true && f.marker > 0 ? f.marker + 2 * f.vpad : 0;
     const look = q.looks[i];
@@ -238,6 +243,10 @@ function sizedOf(
   const n = p.pieces.length;
   const across = p.arrange === "grid" ? p.columns : p.arrange === "column" ? 1 : n;
   const down = Math.ceil(n / across);
+  const inRow = (i: number): number[] => {
+    const from = i - (i % across);
+    return heights.slice(from, from + across);
+  };
   const badge = q.pieces.some((x) => x.slots.badge !== null);
   const overhang = badge ? Math.round(0.15 * IN * Math.min(q.looks[0]?.k ?? 1, 1.2)) : 0;
   const title = tl === null ? 0 : needed(tl) + Math.round(GAP / 2);
@@ -250,6 +259,7 @@ function sizedOf(
     frames: q.frames,
     after: lined === null ? ls.map(() => []) : lined.after,
     card,
+    beside: heights.map((_, i) => Math.max(...inRow(i))),
     share: Math.min(...ls.map((l) => fitShare(l.metrics))),
     title,
     overhang,

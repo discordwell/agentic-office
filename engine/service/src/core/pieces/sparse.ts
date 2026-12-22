@@ -1,8 +1,9 @@
 // A box its words leave half empty: a filled shape that is no placeholder, at least an inch tall, whose text and the
 // shapes inside it (a marker, an icon, bars) cover under half its height, the bare part on one side; or under a third
 // when they sit centred down it, which reads as meant (a process box's two lines); or under a sixth when they are one
-// centred line, a label (a flow's step, a tile's name). A box that holds no words is no box of words. One flag a
-// slide, on the emptiest box, naming how many others are thin.
+// centred line, a label (a flow's step, a tile's name). Beside a fuller box of its height, as a row's shorter card, it is
+// thin under a third too. A box that holds no words is no box of words. One flag a slide, on the emptiest box, naming
+// how many others are thin.
 import type { Box } from "@agentic-office/types";
 import type { BodyFit } from "../fit/index.ts";
 import type { PieceModel, SlideModel } from "../pml/index.ts";
@@ -31,14 +32,19 @@ const inside = (b: Box, box: Box): boolean =>
   b.x + b.w <= box.x + box.w + EDGE &&
   b.y + b.h <= box.y + box.h + EDGE;
 
-/** The share of `p`'s height its words and the shapes inside it cover when that is thin; else, or with no laid-out
- * text, null. */
+interface Cover {
+  readonly share: number;
+  /** Under this share the box reads as half empty. */
+  readonly least: number;
+}
+
+/** The share of `p`'s height its words and the shapes inside it cover; null for a box with no laid-out text. */
 function covers(
   p: PieceModel,
   path: readonly number[],
   siblings: readonly PieceModel[],
   bodies: ReadonlyMap<string, BodyFit>,
-): number | null {
+): Cover | null {
   const body = bodies.get(path.join("."));
   const c = body?.layout.covered;
   const worded = (p.text?.paragraphs ?? []).filter((q) => plainText(q).trim() !== "");
@@ -55,8 +61,11 @@ function covers(
   const share = (bottom - top) / p.box.h;
   const centred = Math.abs(above - below) <= CENTRED * p.box.h;
   const label = centred && body.layout.words.length === 1;
-  return share < (label ? SIXTH : centred ? THIRD : HALF) ? share : null;
+  return { share, least: label ? SIXTH : centred ? THIRD : HALF };
 }
+
+/** Whether two boxes stand side by side as one row: the same top and height, each a card its fullest sets the height of. */
+const inRow = (a: Box, b: Box): boolean => Math.abs(a.y - b.y) <= EDGE && Math.abs(a.h - b.h) <= EDGE;
 
 /** The emptiest thin box on the slide, and how many others are thin; null when none is. */
 export function sparseBox(
@@ -64,15 +73,22 @@ export function sparseBox(
   bodies: ReadonlyMap<string, BodyFit>,
 ): { readonly path: readonly number[]; readonly flag: LookFlag } | null {
   const found: { path: readonly number[]; share: number }[] = [];
-  const visit = (level: readonly PieceModel[], base: readonly number[]): void =>
-    level.forEach((p, i) => {
+  const visit = (level: readonly PieceModel[], base: readonly number[]): void => {
+    const boxes = level.flatMap((p, i) => {
       const path = [...base, i];
       visit(p.children, path);
-      if (p.placeholder !== null || p.hidden || p.box.h < TALL || !filled(p)) return;
-      if (p.kind !== "shape" && p.kind !== "text") return;
-      const share = covers(p, path, level, bodies);
-      if (share !== null) found.push({ path, share });
+      if (p.placeholder !== null || p.hidden || p.box.h < TALL || !filled(p)) return [];
+      if (p.kind !== "shape" && p.kind !== "text") return [];
+      const cover = covers(p, path, level, bodies);
+      return cover === null ? [] : [{ path, box: p.box, ...cover }];
     });
+    const thin = boxes.filter((b) => b.share < b.least);
+    for (const b of thin) {
+      const full = boxes.some((o) => o.share >= o.least && inRow(o.box, b.box));
+      // Level with a fuller card, a shorter one's words end higher, as a row's do.
+      if (!full || b.share < Math.min(b.least, THIRD)) found.push(b);
+    }
+  };
   visit(slide.pieces, []);
   const worst = [...found].sort((a, b) => a.share - b.share)[0];
   if (worst === undefined) return null;

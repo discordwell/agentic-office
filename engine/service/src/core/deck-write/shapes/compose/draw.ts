@@ -26,8 +26,8 @@ export interface Drawn {
   readonly frames: readonly FrameAt[];
 }
 
-/** An area wider than this share of the slide is its whole content; a narrower one stands beside another. */
-const WHOLE_WIDTH = 0.6;
+/** An area wider than this share of the slide holds its whole content; a narrower one stands beside another. */
+const WHOLE_WIDTH = 0.5;
 
 interface Pen {
   readonly c: ComposeCtx;
@@ -189,7 +189,7 @@ function card(pen: Pen, s: Sized, i: number, q: Piece, cell: Box): void {
   }
   const after = s.after[i] ?? [];
   // Lowered by the share squared of half the room, so the words, sized to clear the fit's band, still clear it.
-  const d = (s.share * s.share * (cell.h - s.card)) / 2;
+  const d = (s.share * s.share * (cell.h - (s.beside[i] ?? s.card))) / 2;
   const { frame, inner } = lowered(s.frames[i] as Frame, cell, d);
   const sp0 = cardSpec(q.s, q.slots, look, { id: pen.id(), box: cell, frame });
   const sp = {
