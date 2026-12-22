@@ -3,6 +3,7 @@
 // range; and SHEET of a reference. Each is worked out from the rows and columns the call names in cells ao can place.
 import type { RangeAt } from "@agentic-office/types";
 import { functionName, type FormulaNode } from "../formula/index.ts";
+import { ofNamedRows } from "./named-rows.ts";
 import type { Rewriting, Rule } from "./rewriting.ts";
 import { inner, type CallNode } from "./sources.ts";
 
@@ -99,13 +100,13 @@ function placed(n: FormulaNode, r: Rewriting): Place | null {
 const named = (names: readonly string[], body: string): string =>
   names.length === 0 ? body : `_xlfn.LET(${names.join(",")},${body})`;
 
-/** ROW or COLUMN of what INDEX gives. */
+/** ROW or COLUMN of what INDEX gives, or of the cells a text names. */
 const line =
   (of: "top" | "left"): Rule =>
   (call, r) => {
     const index = call.args.length === 1 ? callOf(call.args[0], "INDEX") : null;
     const p = index === null ? null : indexed(index, r);
-    return p === null ? null : named(p.names, `(${p.error}+${p[of]})`);
+    return p === null ? ofNamedRows(call, r) : named(p.names, `(${p.error}+${p[of]})`);
   };
 
 /** The cells of a place, as OFFSET from the first cell of its sheet. */

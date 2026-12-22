@@ -23,11 +23,10 @@ function counted(n: FormulaNode | null | undefined, r: Rewriting): string | null
   return first?.kind === "text" && /^\$?1:\$?$/u.test(first.s) ? r.text(of.right) : null;
 }
 
-const numbers: Rule = (call, r) => {
+/** ROW or COLUMN of the cells a text put together names; null where its argument is anything else. */
+export const ofNamedRows: Rule = (call, r) => {
   if (!namesLines(call.args[0], r.t)) return null;
   const rows = functionName(call.name) === "ROW" ? counted(call.args[0], r) : null;
   if (rows !== null) return `_xlfn.SEQUENCE(${rows})`;
   return r.refuse(`${functionName(call.name)} of the cells a text put together names, of which IronCalc takes the first: name them, as ROW($1:$3)`);
 };
-
-export const numberRules: ReadonlyMap<string, Rule> = new Map([["ROW", numbers], ["COLUMN", numbers]]);

@@ -8,7 +8,7 @@ import { rangeFromIf } from "./array-args.ts";
 import { arrayRules, overCells } from "./array-formulas.ts";
 import { keyOf } from "./cells.ts";
 import { withoutChosenTables } from "./chosen-table.ts";
-import { numberRules, withoutNamedRows } from "./named-rows.ts";
+import { withoutNamedRows } from "./named-rows.ts";
 import { criteriaRules } from "./criteria-engine.ts";
 import { dateRules } from "./date-engine.ts";
 import { DEEP, deepFormula, wideOf } from "./features.ts";
@@ -76,7 +76,6 @@ export class EngineFormulas {
       ...finiteRules,
       ["SUBTOTAL", subtotalRule(model, hidden)],
       ["AGGREGATE", aggregateRule(model, hidden)],
-      ...numberRules,
       ...hiddenRules,
       ...arrayRules,
     ]);
