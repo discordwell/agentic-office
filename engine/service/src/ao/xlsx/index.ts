@@ -47,6 +47,7 @@ export { looksLayout, wordsOfClass, type LooksLayout } from "./looks.ts";
 export { rulesMade } from "./rules-made.ts";
 export { looksKept } from "./looks-kept.ts";
 export { looksNotHeld } from "./looks-held.ts";
+export { noFormatSaid } from "./no-format.ts";
 export {
   setInColumns,
   setInEdits,
