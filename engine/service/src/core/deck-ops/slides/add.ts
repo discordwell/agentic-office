@@ -23,7 +23,7 @@ import { landingSection, sectionSplices } from "../../deck-refs/sections.ts";
 import { relType } from "../../deck-write/parts.ts";
 import { nextPartName, relativeTarget } from "../../opc/edits.ts";
 import { relationshipsPartOf } from "../../opc/index.ts";
-import { footersOn, footerWords } from "../../pieces/footers-on.ts";
+import { footersOn, footerWords, isTitleLayout } from "../../pieces/footers-on.ts";
 import { placeClasses } from "../../pieces/places.ts";
 import {
   placeholderName,
@@ -60,7 +60,11 @@ function masterFor(chain: SlideChain, op: Add, l: Landing): MasterModel | Refusa
     );
   const before = deck.slides.find((s) => s.key === l.prev) ?? deck.slides[0];
   const m = deck.masters.find((x) => x.part === before?.master) ?? deck.masters[0];
-  return m ?? fault("the deck has no master");
+  if (m === undefined) return fault("the deck has no master");
+  // A deck LibreOffice wrote has a master a layout, so the layout named is most often another master's.
+  return layoutNamed(m, op.layout) !== null
+    ? m
+    : (deck.masters.find((x) => layoutNamed(x, op.layout) !== null) ?? m);
 }
 
 /** The deck's slides, nearest the new one's landing first, those before it first. */
@@ -88,8 +92,8 @@ function carried(
 
 /**
  * With no neighbour to copy, the footer and slide number its master turns on (footers-on.ts), from the layout, in the
- * a: and p: prefixes: a starter's deck numbers its content slides from the first. The date and the header are never
- * made.
+ * a: and p: prefixes: a starter's deck numbers its content slides from the first. A title slide gets none, as a
+ * deck-wide footer or number leaves it out. The date and the header are never made.
  */
 function madeFooters(
   chain: SlideChain,
@@ -98,7 +102,7 @@ function madeFooters(
   n: SlideModel | null,
 ): PlaceholderModel[] {
   const hf = footersOn(chain.state.deck, master);
-  if (n !== null || hf === null) return [];
+  if (n !== null || hf === null || isTitleLayout(layout)) return [];
   const t = chain.plan().tokens(layout.part);
   if (prefixFor(t, P) !== "p" || prefixFor(t, A) !== "a") return [];
   return layout.placeholders.filter(

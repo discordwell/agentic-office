@@ -153,7 +153,7 @@ function layoutsOf(deck: DeckModel, masters: readonly MasterModel[], all: boolea
   const used = new Map<string, number>();
   for (const s of deck.slides) used.set(s.layout, (used.get(s.layout) ?? 0) + 1);
   const layouts = masters.flatMap((m) =>
-    m.layouts.map((l) => ({ ...l, starter: isStarter(m), hf: footersOn(deck, m) })),
+    m.layouts.map((l) => ({ ...l, starter: isStarter(m), hf: isTitleLayout(l) ? null : footersOn(deck, m) })),
   );
   const names = (ps: readonly PlaceholderModel[]): PlaceholderName[] =>
     ps.filter((p) => !UNFILLED.has(p.type)).map((p) => p.name);

@@ -77,7 +77,10 @@ function footerFact(x: DeckProjection): string {
 function numbersOf(x: DeckProjection): string {
   const { on, lacking, titles } = footOf(x, "sldNum");
   const left = titleSlides(titles);
-  const facts = (...of: readonly string[]): string => ` (${of.filter((f) => f !== "").join("; ")})`;
+  const facts = (...of: readonly string[]): string => {
+    const said = of.filter((f) => f !== "").join("; ");
+    return said === "" ? "" : ` (${said})`;
+  };
   if (on.length === 0)
     return lacking.length === 0 && x.header.foot?.next.includes("slide number") === true
       ? `on${facts(left)}`

@@ -24,4 +24,5 @@ export { LANGUAGES, languageOfProse, languageOfWords, leansTo } from "./starters
 export { otherScript, paperOfLanguage } from "./starters/paper.ts";
 export { pptxStarter } from "./starters/pptx.ts";
 export { docxLike } from "./starters/like.ts";
+export { pptxLike, type MadeLikeDeck } from "./starters/deck-like.ts";
 export { xlsxStarter } from "./starters/xlsx.ts";
