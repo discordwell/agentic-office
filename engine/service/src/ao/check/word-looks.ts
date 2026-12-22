@@ -4,7 +4,7 @@
 import { effectiveProps, paragraphStyleName, styledProps, type StyleSheet } from "../../core/index.ts";
 import { cut, listed, type Finding } from "./things.ts";
 import type { TextPara, ParaPairs, WordRead } from "./word-read.ts";
-import { passedOver, restyled } from "./word-whole.ts";
+import { passedOver, restyled, styledAnew } from "./word-whole.ts";
 import { keptWords, lookOf, wordsOf, type Look, type Word } from "./word-words.ts";
 
 /** Paragraphs longer than this are not laid side by side word by word. */
@@ -222,5 +222,7 @@ export function lookFindings(was: WordRead, now: WordRead, pairs: ParaPairs, who
   const all = sides(pairs);
   const same = all.filter((s) => s.from.words === s.to.words && s.from.para.styleId === s.to.para.styleId);
   const own = [...plainNow(pairs), ...lostMarks(all)];
-  return whole ? own : [...own, ...strangeWords(all), ...strangeParas(was, pairs), ...changedStyles(was, now, same), ...passedOver(same)];
+  if (whole) return own;
+  const typefaces = styledAnew(was, now, pairs) ? [] : [...strangeParas(was, pairs), ...changedStyles(was, now, same)];
+  return [...own, ...strangeWords(all), ...typefaces, ...passedOver(same)];
 }

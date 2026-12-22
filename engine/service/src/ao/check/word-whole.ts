@@ -1,8 +1,9 @@
 // A look given to a Word file's whole text, which is a wish and no slip: most of the styles in use
 // show in the same new typeface now, or are all larger or all smaller; and the paragraphs such a change passed over,
-// which keep the typeface the others gave up.
+// which keep the typeface the others gave up. A text typed plain that has styles now was to look otherwise too.
+import { paragraphStyleName } from "../../core/index.ts";
 import { cut, type Finding } from "./things.ts";
-import type { TextPara } from "./word-read.ts";
+import type { ParaPairs, TextPara, WordRead } from "./word-read.ts";
 import type { Word } from "./word-words.ts";
 
 /** A paragraph nobody wrote anew, before and now. */
@@ -35,6 +36,13 @@ export function restyled(all: readonly Stood[]): readonly Stood[] {
   const [alike = []] = [...Map.groupBy(styles.filter((s) => s.turn !== null), (s) => s.turn).values()].toSorted((a, b) => b.length - a.length);
   if (alike.length < ALIKE || alike.length * 2 <= styles.length) return [];
   return alike.flatMap((s) => s.of.filter((x) => turn(x) === s.turn));
+}
+
+/** Whether most paragraphs that stand in both files have another style now, of several: plain text that was given styles. */
+export function styledAnew(was: WordRead, now: WordRead, pairs: ParaPairs): boolean {
+  const name = (r: WordRead, p: TextPara): string => paragraphStyleName(r.view.wdoc.sheet, p.para.styleId);
+  const given = [...pairs.to].flatMap(([a, b]) => (name(was, a) === name(now, b) ? [] : [name(now, b)]));
+  return given.length * 2 > pairs.to.size && new Set(given).size >= ALIKE;
 }
 
 const faceOf = (words: readonly Word[]): string => words[0]?.look.font ?? "";
