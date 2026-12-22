@@ -95,6 +95,7 @@ function writeRows(w: Writer, wdoc: WDoc, plan: RowsPlan): void {
       like: r.like.w.at,
       header: r.header,
       merges: r.merges,
+      gone: r.gone,
       marked,
       looks,
       ...(fills === undefined ? {} : { fills }),

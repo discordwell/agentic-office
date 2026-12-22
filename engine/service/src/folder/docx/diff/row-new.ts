@@ -43,7 +43,8 @@ export function rowAbove(view: BaseView, e: Entry | undefined): (k: number) => P
 
 /**
  * One new row line of `table`, after its row `index - 1`, as a change; `over`: the row lines above it; `seq`: its
- * lines, whose comments under it ride on its insert (row-comments.ts).
+ * lines, whose comments under it ride on its insert (row-comments.ts); `places`: the base place of each of its cells,
+ * where the save changes the table's columns, which `over`'s rows are read by already.
  */
 export function freshRow(
   view: BaseView,
@@ -55,8 +56,10 @@ export function freshRow(
   ctx: BlockContext,
   out: Collect,
   seq?: Seq,
+  places?: readonly (number | null)[],
 ): void {
   const line = e.line as RowLine;
+  const from = (k: number): number => (places === undefined ? k : (places[k] ?? -1));
   const under = underItems(over, (x, k) => rowAbove(view, x)(k)?.number ?? null);
   const made = newCells(view, e, width, out, ctx.copies, under);
   if (made === null) return;
@@ -68,15 +71,15 @@ export function freshRow(
   const like = rows.find((r) => r.anchor === likeId);
   // A moved row's paragraphs are its old ones, by place: its first copied whole by the row, where its form is kept.
   const moved = (k: number, i: number, form: MadePart["form"]): AnchorId | null =>
-    i > 0 || formKey(form) === formKey(was?.forms?.[k]?.[0] ?? null)
-      ? (own?.cells[k]?.[i] ?? null)
+    i > 0 || formKey(form) === formKey(was?.forms?.[from(k)]?.[0] ?? null)
+      ? (own?.cells[from(k)]?.[i] ?? null)
       : null;
   const formats = madeFormats(
     view,
     [made],
     {
       // A cell's first paragraph, past a table its cell holds before it.
-      near: (_, k) => like?.cells[k]?.find((a) => textAt(view, a) !== null) ?? null,
+      near: (_, k) => like?.cells[from(k)]?.find((a) => textAt(view, a) !== null) ?? null,
       above: rowAbove(view, over[0]),
       source: (part, _, k, i) => {
         const src = own === null ? textAt(view, part.id) : moved(k, i, part.form);

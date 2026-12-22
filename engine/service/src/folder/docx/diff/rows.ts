@@ -1,7 +1,8 @@
 // A table's row lines against its base: cells by grid place, a cell's paragraphs by " ¶ " (cells.ts), a column when
 // every row gains or loses one cell at one place, columns at several places (columns.ts), a new row line as a row,
 // cells' fills and vertical merges (cell-looks.ts); a merge across columns never changes. Rows of one other width that
-// say no column change are a new table in its place (reshaped); any other shape is table_shape.
+// say no column change are a new table in its place (reshaped); any other shape is table_shape. Rows added or taken
+// out beside a change of columns are rows of the table all the same, made once the columns are.
 import type { LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
@@ -14,7 +15,20 @@ import type { Entry, Seq } from "./seq.ts";
 import { diffCell } from "./cells.ts";
 import type { PartRef } from "./cell-form.ts";
 import { cellsOf, newColumn, newPlace, type Place } from "./new-cells.ts";
-import { addedRuns, aligned, keptOnly, narrow, type Aligned } from "./columns.ts";
+import {
+  addedRuns,
+  aligned,
+  asAligned,
+  basePlaces,
+  column,
+  inPlaces,
+  keptOnly,
+  lost,
+  narrow,
+  without,
+  type Aligned,
+  type Column,
+} from "./columns.ts";
 import type { NewCell } from "./cells.ts";
 import { cellLooks, unmergeable } from "./cell-looks.ts";
 import { freshRow, rowAbove } from "./row-new.ts";
@@ -29,15 +43,8 @@ export interface TableRun {
   readonly nested?: true;
 }
 
-const placeWords = (p: Place): string => p.map(tokensMatchText).join(" ¶ ");
-const placesEqual = (a: readonly Place[], b: readonly Place[]): boolean =>
-  a.length === b.length && a.every((p, k) => placeWords(p) === placeWords(b[k] ?? []));
-const without = <T>(xs: readonly T[], k: number): T[] => xs.filter((_, i) => i !== k);
-
-/** The places p for which taking place p out of `longer` leaves `shorter`. */
-function columnAt(longer: readonly Place[], shorter: readonly Place[]): number[] {
-  return [...longer.keys()].filter((p) => placesEqual(without(longer, p), shorter));
-}
+/** A cell's words as the core reads a column's (core/ops/table-delete.ts). */
+const placeWords = (p: Place): string => p.map(tokensMatchText).join(" ");
 
 export function rowsOf(view: BaseView, group: string, table: AnchorId): BaseEntry[] {
   return (view.groups.get(group) ?? []).filter(
@@ -154,41 +161,6 @@ function diffRow(
   return true;
 }
 
-/** How many places of `a` hold what `b`'s do. */
-const samePlaces = (a: readonly Place[], b: readonly Place[]): number =>
-  a.filter((p, k) => placeWords(p) === placeWords(b[k] ?? [])).length;
-
-interface Column {
-  readonly change: "added" | "deleted";
-  readonly at: number;
-}
-
-/**
- * A column added or deleted at one place in every row, or null when the rows do not say one: the place that leaves
- * every row as it was, else the one place that leaves the most cells as they were and at most one changed a row, the
- * rest written as cell changes.
- */
-function column(rows: readonly Entry[]): Column | null {
-  const grows = rows.every((e) => rowLine(e).cells.length === baseRow(e).cells.length + 1);
-  const shrinks = rows.every((e) => rowLine(e).cells.length === baseRow(e).cells.length - 1);
-  if (rows.length === 0 || (!grows && !shrinks)) return null;
-  const longer = (e: Entry): Place[] => [...(grows ? rowLine(e) : baseRow(e)).cells];
-  const shorter = (e: Entry): Place[] => [...(grows ? baseRow(e) : rowLine(e)).cells];
-  const sets = rows.map((e) => columnAt(longer(e), shorter(e)));
-  const common = (sets[0] ?? []).filter((p) => sets.every((s) => s.includes(p)));
-  const score = (p: number): number =>
-    rows.reduce((n, e) => n + samePlaces(without(longer(e), p), shorter(e)), 0);
-  const places = [...longer(rows[0] as Entry).keys()];
-  const best = Math.max(0, ...places.map(score));
-  const top = places.filter((p) => score(p) === best);
-  // A table rewritten more than a cell a row is a new table in its place, as before.
-  const fits = (p: number): boolean =>
-    rows.every((e) => shorter(e).length - samePlaces(without(longer(e), p), shorter(e)) <= 1);
-  const near = top.length === 1 && top[0] !== undefined && fits(top[0]) ? top[0] : undefined;
-  const p = common[0] ?? near;
-  return p === undefined ? null : { change: grows ? "added" : "deleted", at: p };
-}
-
 /** A row line without grid place `p`, as a column's change leaves it. */
 const narrowed = (r: RowLine, p: number): RowLine =>
   narrow(r, without([...r.cells.keys()], p));
@@ -198,13 +170,19 @@ function besideColumn(e: Entry, col: Column): Entry {
   if (col.change === "added") return { ...e, line: narrowed(rowLine(e), col.at) };
   const base = e.base;
   if (base === null) return e;
-  const cells = base.cells === null ? null : without(base.cells, col.at);
-  return { ...e, base: { ...base, line: narrowed(baseRow(e), col.at), cells } };
+  const at = lost(e, col.at);
+  const cells = base.cells === null ? null : without(base.cells, at);
+  return { ...e, base: { ...base, line: narrowed(baseRow(e), at), cells } };
 }
 
+/** Whether every new row line has as many cells as the table's own rows have now. */
+const freshFit = ([first]: readonly Entry[], fresh: readonly Entry[]): boolean =>
+  first !== undefined &&
+  fresh.every((e) => rowLine(e).cells.length === rowLine(first).cells.length);
+
 /**
- * A table whose row lines no longer fit it: each row line has one cell count other than the table's width, and the
- * rows are not one column added or deleted at one place. walk.ts saves it as a new table in its place.
+ * A table whose row lines no longer fit it: each row line has one cell count other than the table's width, and its
+ * own rows do not say which columns were added or deleted. walk.ts saves it as a new table in its place.
  */
 export function reshaped(view: BaseView, group: string, run: TableRun): boolean {
   if (run.table === null || run.rows.length === 0 || run.rows.some((e) => e.refused)) return false;
@@ -213,14 +191,37 @@ export function reshaped(view: BaseView, group: string, run: TableRun): boolean 
   const widths = new Set(run.rows.map((e) => rowLine(e).cells.length));
   if (widths.size !== 1 || widths.has(width)) return false;
   const paired = run.rows.filter((e) => e.base !== null);
-  const whole = paired.length === base.length && run.rows.length === paired.length;
-  return !(whole && (column(paired) ?? aligned(paired, whole)) !== null);
+  return (column(paired) ?? aligned(paired, true)) === null;
+}
+
+/** A new column's cell for each row of the base: empty in one the save takes out. */
+function cellEach(
+  base: readonly BaseEntry[],
+  paired: readonly Entry[],
+  made: readonly NewCell[],
+): NewCell[] {
+  const of = new Map(paired.map((e, k) => [e.base?.anchor, made[k]]));
+  return base.map((b) => of.get(b.anchor) ?? { text: "", marks: [] });
+}
+
+/**
+ * The words a deletion of the column at place `k` takes, row by row: none from a cell merged across it and others,
+ * which narrows and keeps them.
+ */
+function wordsAt(base: readonly BaseEntry[], k: number): string[] {
+  const alone = (b: BaseEntry): boolean =>
+    b.cells === null || (b.cells[k]?.length !== 0 && b.cells[k + 1]?.length !== 0);
+  const some = base.some(alone);
+  return base.map((b) =>
+    some && !alone(b) ? "" : placeWords((b.line as RowLine).cells[k] ?? []),
+  );
 }
 
 /** A column added or deleted in every row, then each row's other cells as cell changes. */
 function columnChange(
   view: BaseView,
   table: AnchorId,
+  base: readonly BaseEntry[],
   paired: readonly Entry[],
   col: Column,
   ctx: BlockContext,
@@ -229,7 +230,6 @@ function columnChange(
   // A new column's cells keep the marks their lines show and copy the fields they name.
   const made = col.change === "added" ? newColumn(paired, col.at, ctx.copies, out) : null;
   if (col.change === "added" && made === null) return;
-  const gone = paired.map((e) => placeWords(baseRow(e).cells[col.at] ?? []));
   const at = paired[0]?.line.at as LineAt;
   out.change(out.key(at), {
     c: "column",
@@ -237,7 +237,9 @@ function columnChange(
     at,
     change: col.change,
     index: col.at,
-    ...(made === null ? { cells: gone } : cellsOf(made)),
+    ...(made === null
+      ? { cells: wordsAt(base, col.at) }
+      : cellsOf(cellEach(base, paired, made))),
   });
   for (const e of paired) diffRow(view, besideColumn(e, col), ctx, out);
 }
@@ -246,6 +248,7 @@ function columnChange(
 function columnsChange(
   view: BaseView,
   table: AnchorId,
+  base: readonly BaseEntry[],
   paired: readonly Entry[],
   a: Aligned,
   ctx: BlockContext,
@@ -255,7 +258,7 @@ function columnsChange(
   for (const j of a.added) {
     const cells = newColumn(paired, j, ctx.copies, out);
     if (cells === null) return;
-    made.set(j, cells);
+    made.set(j, cellEach(base, paired, cells));
   }
   const at = paired[0]?.line.at as LineAt;
   const key = out.key(at);
@@ -277,9 +280,31 @@ function columnsChange(
       at,
       change: "deleted",
       index: i,
-      cells: paired.map((e) => placeWords(baseRow(e).cells[i] ?? [])),
+      cells: wordsAt(base, i),
     });
   for (const e of paired) diffRow(view, keptOnly(e, a), ctx, out);
+}
+
+/** The new row lines of a table, each as a row in it; `places`: the base places of its columns, where they change. */
+function freshRows(
+  view: BaseView,
+  table: AnchorId,
+  run: TableRun,
+  base: readonly BaseEntry[],
+  width: number,
+  ctx: BlockContext,
+  out: Collect,
+  seq: Seq | undefined,
+  places?: readonly (number | null)[],
+): void {
+  for (const [k, e] of run.rows.entries()) {
+    if (e.base !== null || e.refused) continue;
+    const over = run.rows.slice(0, k).reverse();
+    const above = over.find((x) => x.base !== null);
+    const index = base.findIndex((b) => b.anchor === above?.base?.anchor) + 1;
+    const rows = places === undefined ? over : over.map((x) => inPlaces(x, places));
+    freshRow(view, table, e, index, rows, width, ctx, out, seq, places);
+  }
 }
 
 export function diffTable(
@@ -296,15 +321,19 @@ export function diffTable(
   const width = (base[0]?.line as RowLine | undefined)?.cells.length ?? 0;
   const paired = run.rows.filter((e) => e.base !== null && !e.refused);
   const fresh = run.rows.filter((e) => e.base === null && !e.refused);
-  const col = column(paired);
-  const whole = paired.length === base.length && fresh.length === 0;
-  if (col !== null && whole) {
-    columnChange(view, run.table, paired, col, ctx, out);
-    return;
-  }
-  const many = col === null ? aligned(paired, whole) : null;
+  const fits = freshFit(paired, fresh) && run.rows.every((e) => !e.refused);
+  const col = fits ? column(paired) : null;
+  const many = col === null ? aligned(paired, fits) : asAligned(col, width);
   if (many !== null) {
-    columnsChange(view, run.table, paired, many, ctx, out);
+    if (col !== null) columnChange(view, run.table, base, paired, col, ctx, out);
+    else columnsChange(view, run.table, base, paired, many, ctx, out);
+    const places = basePlaces(many);
+    freshRows(view, run.table, run, base, places.length, ctx, out, seq, places);
+    // A new row is as wide as the columns make the table, and a deleted one is named without theirs: they go together.
+    const first = (paired[0] as Entry).line.at;
+    if (fresh.length > 0) out.joined.push([first, ...fresh.map((e) => e.line.at)]);
+    const stay = new Set(paired.map((e) => e.base?.anchor));
+    for (const b of base) if (!stay.has(b.anchor)) out.follows.push([b.anchor, first]);
     return;
   }
   const held = new Set<Entry>();
@@ -325,15 +354,7 @@ export function diffTable(
     }
   }
   for (const e of paired) if (!held.has(e)) heightChange(e, out);
-  for (const e of fresh) {
-    const over = run.rows.slice(0, run.rows.indexOf(e)).reverse();
-    const above = over.find((x) => x.base !== null);
-    const index =
-      above?.base === null || above === undefined
-        ? 0
-        : base.findIndex((b) => b.anchor === above.base?.anchor) + 1;
-    freshRow(view, run.table, e, index, over, width, ctx, out, seq);
-  }
+  freshRows(view, run.table, run, base, width, ctx, out, seq);
   for (const looks of cellLooks(run.table, run.rows, base, held)) {
     out.change(out.key(looks.at), looks);
     // A row merged into the cell above has its words emptied by a text change: it saves with the merge or not at all.

@@ -13,9 +13,9 @@ import type {
 } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp } from "@agentic-office/types";
 import type { TableKeep } from "../diff/table-keep.ts";
-import { cutBatches, type Cut } from "./cut.ts";
+import { cutBatches, cutOf, type Cut } from "./cut.ts";
 import { decidedFirst } from "./decided.ts";
-import { opsOf, widthsKept, type Saved } from "./ops.ts";
+import { opsOf, widthsKept, type Gone, type Saved } from "./ops.ts";
 import { restoredComments } from "./restored.ts";
 
 export { CUTS, cutOf, type Cut } from "./cut.ts";
@@ -51,6 +51,31 @@ function keptBy(
   return out;
 }
 
+/** The tables a change adds rows to or deletes rows from. */
+function rowTables(c: FolderChange, base: FolderBase): AnchorId[] {
+  if (c.c === "rows") return [c.table];
+  if (c.c !== "deleted") return [];
+  return c.anchors.flatMap((a) => {
+    const b = base.blocks.get(a)?.block;
+    return b?.kind === "row" ? [b.table] : [];
+  });
+}
+
+/** Each table's column edits: how many, and the places of the columns deleted. */
+function columnEdits(changes: readonly FolderChange[]): {
+  readonly count: ReadonlyMap<AnchorId, number>;
+  readonly gone: Gone;
+} {
+  const count = new Map<AnchorId, number>();
+  const gone = new Map<AnchorId, Set<number>>();
+  for (const c of changes) {
+    if (c.c !== "column") continue;
+    count.set(c.table, (count.get(c.table) ?? 0) + 1);
+    if (c.change === "deleted") gone.set(c.table, (gone.get(c.table) ?? new Set()).add(c.index));
+  }
+  return { count, gone };
+}
+
 export function planFolder(
   changes: readonly FolderChange[],
   base: FolderBase,
@@ -67,10 +92,9 @@ export function planFolder(
   const ops: DocOp[] = [];
   const from: number[] = [];
   const late = new Set<number>();
-  // A table with several column edits takes each in a batch of its own (cut.ts "columns").
-  const columns = new Map<AnchorId, number>();
-  for (const c of changes)
-    if (c.c === "column") columns.set(c.table, (columns.get(c.table) ?? 0) + 1);
+  // A table with several column edits, or with rows edited too, takes each in a batch of its own (cut.ts "columns").
+  const columns = columnEdits(changes);
+  const both = new Set(changes.flatMap((c) => rowTables(c, base)));
   const alone = new Set<number>();
   // What is said to a comment on a paragraph the save moves is written before the move takes it to its new place.
   const moved = new Set(
@@ -83,7 +107,9 @@ export function planFolder(
   const spaced = new Map<number, Cut>();
   changes.forEach((c, k) => {
     const keep = keptAt.get(k);
-    const own = opsOf(decided.base, decided.changes[k] ?? c, saved, revertable, k, keep?.row === c);
+    const one = decided.changes[k] ?? c;
+    const own = opsOf(decided.base, one, saved, revertable, k, keep?.row === c, columns.gone);
+    const rows = rowTables(c, base).some((t) => columns.count.has(t));
     // A line put back reverts what the turn wrote to it: no keep goes with that.
     const back = own.some((op) => op.op === "revert_ops");
     const rule = back ? [] : (keep?.ops ?? []);
@@ -92,7 +118,9 @@ export function planFolder(
     for (const op of [...own, ...rule]) {
       if (done(k, op)) continue;
       if (c.c === "deleted" && c.copied === true) late.add(ops.length);
-      if (c.c === "column" && (columns.get(c.table) ?? 0) > 1) alone.add(ops.length);
+      if (c.c === "column" && ((columns.count.get(c.table) ?? 0) > 1 || both.has(c.table)))
+        alone.add(ops.length);
+      if (rows && cutOf(op) === "text") spaced.set(ops.length, "rows");
       const cells = c.c === "format" && op.op === "set_paragraph" && op.rule !== true && c.cells;
       if (cells) spaced.set(ops.length, cells === "first" ? "spaced" : "spacedLast");
       if (c.c === "format" && c.first === true) spaced.set(ops.length, "make");

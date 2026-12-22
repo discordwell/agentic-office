@@ -15,7 +15,7 @@ import { lined } from "./table-lined.ts";
 import { tableBlockProblem } from "./table-blocks.ts";
 import { fitsOnPage } from "./table-keep.ts";
 import { textAt } from "./table-page.ts";
-import { rowShapes, type PlannedRow } from "./table-rows.ts";
+import { rowShapes, spread, type PlannedRow } from "./table-rows.ts";
 import { columnNeeds } from "./column-needs.ts";
 import { gridWithColumns } from "./table-widths.ts";
 import { copiesOf, type FieldCopy } from "./field-copy.ts";
@@ -160,11 +160,13 @@ function resolveRows(
     if (stop !== null) return refuse(stop);
     const words = cellRows(c, tt.value, b, path);
     if (!words.ok) return words;
+    const { gone } = shaped.value;
+    const { cellsLike } = words.value;
     rows.push({
       ...shaped.value,
-      ...words.value,
-      ...(b.cellMarks === undefined ? {} : { marks: b.cellMarks }),
-      ...(b.fills === undefined ? {} : { fills: b.fills }),
+      ...(cellsLike === undefined ? {} : { cellsLike: spread(gone, cellsLike, null) }),
+      ...(b.cellMarks === undefined ? {} : { marks: spread(gone, b.cellMarks, []) }),
+      ...(b.fills === undefined ? {} : { fills: spread(gone, b.fills, null) }),
       ...(b.kept === true ? { keep: true as const } : {}),
       ...(b.heights?.[0] === undefined ? {} : { height: b.heights[0] }),
     });

@@ -87,6 +87,10 @@ export function markRevision(w: W, tag: RevisionTag, ids: RevisionIds, stamp: Tu
   return `<${w.el(tag)}${w.revision(ids.next(), stamp)}/>`;
 }
 
+/** The mark of a cell deleted with its column. */
+export const cellGone = (w: W, ids: RevisionIds, stamp: TurnStamp): string =>
+  `<${w.el("cellDel")}${w.revision(ids.next(), stamp)}/>`;
+
 /** One w:t or w:delText that reads back as `text`. */
 export function textElement(w: W, text: string, deleted: boolean): string {
   const tag = w.el(deleted ? "delText" : "t");

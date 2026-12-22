@@ -25,6 +25,7 @@ export type Cut =
   | "text"
   | "words"
   | "columns"
+  | "rows"
   | "join"
   | "into"
   | "style"
@@ -65,7 +66,8 @@ export type Cut =
  * A set_section that makes a header or footer goes before the text, whose words go into it, each in a batch of its
  * own, since two set_section operations of one section in one batch would each rewrite its properties.
  * A table's columns edited at several places go one a batch after the text, since the core lets a batch edit a
- * table's columns once. A table's look on its cells' paragraphs, [cells 6 pt after], goes in a batch of its own, since
+ * table's columns once; its rows added and deleted in the same save go after them, a new one as wide as they leave the
+ * table. A table's look on its cells' paragraphs, [cells 6 pt after], goes in a batch of its own, since
  * a cell paragraph's own words are a format of the same paragraph and go over it: before the text, so a row or column
  * the save adds copies a cell that has it and one the save deletes is still there to take it; where changes are
  * tracked, after it, since a paragraph added at a cell's end takes over the last one's properties, a tracked change of
@@ -80,6 +82,7 @@ export const CUTS: readonly Cut[] = [
   "text",
   "words",
   "columns",
+  "rows",
   "join",
   "into",
   "style",
@@ -159,9 +162,9 @@ const ALONE: ReadonlySet<Cut> = new Set(["revert", "make", "columns"]);
 /**
  * The ops cut into batches in CUTS' order, each on the draft the batches before it leave, and where each input op
  * went, as its index in the batches flattened. `late`: the indexes of deletions of paragraphs moved into new cells;
- * `columns`: of a table's column edits at several places; `spaced`: of a table's look on its cells' paragraphs and of
- * answers to a moved paragraph's comments, each with its cut; `first`: of decisions written before the text (decided.ts);
- * `restored`: of comments written after the reviews (restored.ts).
+ * `columns`: of a table's column edits at several places, or beside rows added or deleted; `spaced`: of those rows, of
+ * a table's look on its cells' paragraphs and of answers to a moved paragraph's comments, each with its cut; `first`:
+ * of decisions written before the text (decided.ts); `restored`: of comments written after the reviews (restored.ts).
  */
 export function cutBatches(
   ops: readonly DocOp[],

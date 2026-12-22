@@ -12,7 +12,7 @@ import { markSplice, type MarkedPieces } from "./blocks.ts";
 import { withFormat } from "./format.ts";
 import { deletedParagraph } from "./runs.ts";
 import type { RevisionIds } from "./ids.ts";
-import { closeRevision, markRevision, openRevision, runContent, wAt } from "./xml.ts";
+import { cellGone, closeRevision, markRevision, openRevision, runContent, wAt } from "./xml.ts";
 
 const CELL_MARKS = new Set(["w:cellIns", "w:cellDel", "w:cellMerge", "w:tcPrChange"]);
 const ROW_MARKS = new Set(["w:ins", "w:del", "w:trPrChange"]);
@@ -138,6 +138,8 @@ export interface RowOptions {
   readonly copies?: ReadonlyMap<string, FieldCopy>;
   /** Its height; null: none, as high as its words; absent: the copied row's. */
   readonly height?: RowHeight | null;
+  /** Whether each cell goes with its column, which a pending change deletes. Default: none does. */
+  readonly gone?: readonly boolean[];
 }
 
 /**
@@ -240,7 +242,8 @@ export function rowInsertion(
           : withMerge(n, c, merge === undefined ? vMergeOf(n, c) : merge, fill);
       const look = opts.looks?.[k];
       const text = texts[k] ?? "";
-      return newCell(n, tr, props, "", text, ids, stamp, opts.marked?.[k], look, opts.copies);
+      const gone = opts.gone?.[k] === true ? cellGone(w, ids, stamp) : "";
+      return newCell(n, tr, props, gone, text, ids, stamp, opts.marked?.[k], look, opts.copies);
     })
     .join("");
   const row = `<${w.el("tr")}><${w.el("trPr")}>${kept}${mark}</${w.el("trPr")}>${body}</${w.el("tr")}>`;
@@ -330,13 +333,7 @@ export function cellDeletion(
   stamp: TurnStamp,
 ): XmlSplice[] {
   const w = wAt(n.t, tc);
-  const mark = markIn(
-    n,
-    tc,
-    "w:tcPr",
-    `<${w.el("cellDel")}${w.revision(ids.next(), stamp)}/>`,
-    new Set(["w:tcPrChange"]),
-  );
+  const mark = markIn(n, tc, "w:tcPr", cellGone(w, ids, stamp), new Set(["w:tcPrChange"]));
   return [mark, ...contentDeleted(n, tc, ids, stamp)];
 }
 

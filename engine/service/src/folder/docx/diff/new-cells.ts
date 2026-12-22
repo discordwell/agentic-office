@@ -184,9 +184,16 @@ export function newColumn(
   copies: Makes,
   out: Collect,
 ): NewCell[] | null {
-  const made = paired.map((e) =>
-    newPlace(rowLine(e).cells[at] ?? [], copies, "A new column's cell"),
+  // Inside a cell merged across columns no cell goes in: the merged one widens over the new column.
+  const inside = tableShape(
+    `The new column goes through a merged cell of this row, which widens over it: write ⟨merged⟩ as cell ${at + 1} here.`,
   );
+  const made = paired.map(({ line }) => {
+    const { cells } = line as RowLine;
+    return cells[at]?.length !== 0 && cells[at + 1]?.length === 0
+      ? { refused: inside, instead: [] }
+      : newPlace(cells[at] ?? [], copies, "A new column's cell");
+  });
   const cells = made.flatMap((m) => ("refused" in m ? [] : [m]));
   if (cells.length === made.length) return cells;
   const held = tableShape(

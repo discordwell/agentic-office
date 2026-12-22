@@ -8,7 +8,10 @@ import { found, refuse, type Found } from "./targets.ts";
 
 export type Merge = "restart" | "continue" | null;
 export interface PlannedRow {
+  /** One per cell of the copied row, "" for one whose column a pending change deletes. */
   readonly texts: readonly string[];
+  /** Whether each cell is one of those: the new cell goes with its column. */
+  readonly gone: readonly boolean[];
   /** The row whose properties and cells the new row copies. */
   readonly like: GridRow;
   readonly header: boolean;
@@ -43,23 +46,32 @@ function sides(
   return { above: t.grid.rows.slice(0, cut), below: t.grid.rows.slice(cut) };
 }
 
+/** `xs`, one per cell a new row shows, as one per cell of the row it copies: `none` where its column is going. */
+export function spread<T>(gone: PlannedRow["gone"], xs: readonly T[], none: T): T[] {
+  let k = 0;
+  return gone.map((g) => (g ? none : (xs[k++] ?? none)));
+}
+
 export function rowShapes(
   t: TableTarget,
   at: GridRow,
   where: "before" | "after",
   like: GridRow,
-  texts: readonly string[],
+  given: readonly string[],
   path: string,
   body = false,
 ): Found<PlannedRow> {
-  if (texts.length !== like.cells.length)
+  const gone = like.cells.map((s) => s.w.mark?.kind === "del");
+  const shown = gone.filter((g) => !g).length;
+  if (given.length !== shown)
     return refuse(
       issue(
         `${path}.cells`,
-        `${texts.length} texts`,
-        `${like.cells.length}, one per cell of {${like.anchor ?? at.anchor ?? ""}}`,
+        `${given.length} texts`,
+        `${shown}, one per cell of {${like.anchor ?? at.anchor ?? ""}}`,
       ),
     );
+  const texts = spread(gone, given, "");
   const { above, below } = sides(t, at, where);
   const shownAbove = above.filter((r) => r.anchor !== null);
   const shownBelow = below.find((r) => r.anchor !== null);
@@ -83,5 +95,5 @@ export function rowShapes(
       );
     merges.push(continues ? "continue" : null);
   }
-  return found({ texts, like, header, merges, ...(body ? { body } : {}) });
+  return found({ texts, gone, like, header, merges, ...(body ? { body } : {}) });
 }

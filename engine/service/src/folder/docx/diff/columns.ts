@@ -2,7 +2,8 @@
 // many cells as every other, and every row line as many as every other, another number. The base columns are lined up
 // with the columns now, left to right, keeping the most cells whose words are unchanged; a kept column keeps most of
 // its cells, and a row changes at most one kept cell, as rows.ts asks of one column (more is a new table in its
-// place). Each column left over in the
+// place). Rows added or deleted in the same save say nothing of the columns: a new one is made once the columns are
+// (plan/cut.ts "rows"), and reads the rows above it by the columns' places then (inPlaces). Each column left over in the
 // base is deleted and each new one added beside the kept column before it, or before the first; the kept cells' words
 // are changed as cell changes beside them. The core lets one column edit a table a batch (core/ops/table-clash.ts), so
 // each goes in a batch of its own (plan/cut.ts "columns").
@@ -23,6 +24,57 @@ export interface Aligned {
 const wordsOf = (p: Place): string => p.map(tokensMatchText).join(" ¶ ");
 const now = (e: Entry): RowLine => e.line as RowLine;
 const was = (e: Entry): RowLine => e.base?.line as RowLine;
+
+const wordsEqual = (a: readonly Place[], b: readonly Place[]): boolean =>
+  a.length === b.length && a.every((p, k) => wordsOf(p) === wordsOf(b[k] ?? []));
+export const without = <T>(xs: readonly T[], k: number): T[] => xs.filter((_, i) => i !== k);
+
+/** How many places of `a` hold what `b`'s do. */
+const samePlaces = (a: readonly Place[], b: readonly Place[]): number =>
+  a.filter((p, k) => wordsOf(p) === wordsOf(b[k] ?? [])).length;
+
+/**
+ * The place a base row loses with the column at `p`: the next one where the cell at `p` is merged over it, which keeps
+ * its words.
+ */
+export const lost = (e: Entry, p: number): number => {
+  const ids = e.base?.cells;
+  return (ids?.[p]?.length ?? 0) > 0 && ids?.[p + 1]?.length === 0 ? p + 1 : p;
+};
+
+export interface Column {
+  readonly change: "added" | "deleted";
+  readonly at: number;
+}
+
+/**
+ * A column added or deleted at one place in every row, or null when the rows do not say one: the place that leaves
+ * every row as it was, else the one place that leaves the most cells as they were and at most one changed a row, the
+ * rest written as cell changes.
+ */
+export function column(rows: readonly Entry[]): Column | null {
+  const grows = rows.every((e) => now(e).cells.length === was(e).cells.length + 1);
+  const shrinks = rows.every((e) => now(e).cells.length === was(e).cells.length - 1);
+  if (rows.length === 0 || (!grows && !shrinks)) return null;
+  const longer = (e: Entry): Place[] => [...(grows ? now(e) : was(e)).cells];
+  const shorter = (e: Entry): Place[] => [...(grows ? was(e) : now(e)).cells];
+  const left = (e: Entry, p: number): Place[] => without(longer(e), grows ? p : lost(e, p));
+  const sets = rows.map((e) =>
+    [...longer(e).keys()].filter((p) => wordsEqual(left(e, p), shorter(e))),
+  );
+  const common = (sets[0] ?? []).filter((p) => sets.every((s) => s.includes(p)));
+  const score = (p: number): number =>
+    rows.reduce((n, e) => n + samePlaces(left(e, p), shorter(e)), 0);
+  const places = [...longer(rows[0] as Entry).keys()];
+  const best = Math.max(0, ...places.map(score));
+  const top = places.filter((p) => score(p) === best);
+  // A table rewritten more than a cell a row is a new table in its place, as before.
+  const fits = (p: number): boolean =>
+    rows.every((e) => shorter(e).length - samePlaces(left(e, p), shorter(e)) <= 1);
+  const near = top.length === 1 && top[0] !== undefined && fits(top[0]) ? top[0] : undefined;
+  const p = common[0] ?? near;
+  return p === undefined ? null : { change: grows ? "added" : "deleted", at: p };
+}
 
 /**
  * The kept columns' pairs that match the most cells, by the longest common run of equal cells: a column now is a base
@@ -60,13 +112,13 @@ function pairs(rows: readonly Entry[], nb: number, nn: number): (readonly [numbe
 }
 
 /**
- * The columns a table's paired rows keep, add and delete, or null when the rows say no such change: not every row
- * paired (`whole`), cells per row that differ from row to row or not at all, no column kept, or a kept column whose
- * cells change more than one a row.
+ * The columns a table's paired rows keep, add and delete, or null when the rows say no such change: a new row of
+ * another width than theirs (`fits`), cells per row that differ from row to row or not at all, no column kept, or a
+ * kept column whose cells change more than one a row.
  */
-export function aligned(rows: readonly Entry[], whole: boolean): Aligned | null {
+export function aligned(rows: readonly Entry[], fits: boolean): Aligned | null {
   const first = rows[0];
-  if (!whole || first === undefined) return null;
+  if (!fits || first === undefined) return null;
   const nb = was(first).cells.length;
   const nn = now(first).cells.length;
   if (nb === nn || rows.some((e) => was(e).cells.length !== nb || now(e).cells.length !== nn))
@@ -82,6 +134,40 @@ export function aligned(rows: readonly Entry[], whole: boolean): Aligned | null 
     kept,
     added: [...Array(nn).keys()].filter((j) => !keptNow.has(j)),
     deleted: [...Array(nb).keys()].filter((i) => !keptBase.has(i)),
+  };
+}
+
+/** One column's change in a table of `width` columns, as `aligned` gives several. */
+export function asAligned({ change, at }: Column, width: number): Aligned {
+  const added = change === "added";
+  const kept = [...Array(width).keys()].filter((i) => added || i !== at);
+  return {
+    kept: kept.map((i) => [i, i + (added ? Number(i >= at) : -Number(i > at))] as const),
+    added: added ? [at] : [],
+    deleted: added ? [] : [at],
+  };
+}
+
+/** The base place of each column now, left to right, null for a column added. */
+export function basePlaces(a: Aligned): (number | null)[] {
+  const base = new Map(a.kept.map(([i, j]) => [j, i]));
+  return [...Array(a.kept.length + a.added.length).keys()].map((j) => base.get(j) ?? null);
+}
+
+/** A row's entry with its base cells where the columns now have them, an added column's empty. */
+export function inPlaces(e: Entry, places: readonly (number | null)[]): Entry {
+  if (e.base?.line.kind !== "row") return e;
+  const at = <T>(xs: readonly T[] | undefined, none: T): T[] | undefined =>
+    xs === undefined ? undefined : places.map((p) => (p === null ? none : (xs[p] ?? none)));
+  const { line, cells } = e.base;
+  const forms = at(line.forms, []);
+  return {
+    ...e,
+    base: {
+      ...e.base,
+      line: { ...line, cells: at(line.cells, []) ?? [], ...(forms === undefined ? {} : { forms }) },
+      cells: cells === null ? null : (at(cells, []) ?? null),
+    },
   };
 }
 

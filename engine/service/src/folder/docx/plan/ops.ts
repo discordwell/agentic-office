@@ -24,13 +24,27 @@ export function firstWords(text: string): string {
     : text.trimStart().slice(0, third.at + third.text.length);
 }
 
+/** The columns a save deletes of each table before it deletes the table's rows, by their places from 0. */
+export type Gone = ReadonlyMap<AnchorId, ReadonlySet<number>>;
+const NONE: Gone = new Map();
+
+/** A row's cells but those in the columns `gone`. */
+function cellsBut(row: RowBlock, gone: Gone): readonly (readonly AnchorId[])[] {
+  const places = gone.get(row.table);
+  if (places === undefined) return row.cells;
+  const out = new Set(shownGrid(row).flatMap((g) => (places.has(g.column - 1) ? [g.anchor] : [])));
+  return row.cells.filter((_, k) => !out.has(row.grid[k]?.anchor as AnchorId));
+}
+
 /** A row's paragraphs' texts in order, a table in a cell's among them, as the core reads a row (table-view.ts). */
-const cellTexts = (base: FolderBase, row: RowBlock): string[] =>
-  row.cells.flat().flatMap((a) => {
-    const b = base.blocks.get(a)?.block;
-    if (b?.kind === "table") return rowsOfTable(base, a).flatMap((r) => cellTexts(base, r));
-    return b !== undefined && "text" in b && b.text.trim() !== "" ? [b.text] : [];
-  });
+const cellTexts = (base: FolderBase, row: RowBlock, gone: Gone = NONE): string[] =>
+  cellsBut(row, gone)
+    .flat()
+    .flatMap((a) => {
+      const b = base.blocks.get(a)?.block;
+      if (b?.kind === "table") return rowsOfTable(base, a).flatMap((r) => cellTexts(base, r));
+      return b !== undefined && "text" in b && b.text.trim() !== "" ? [b.text] : [];
+    });
 
 export function rowsOfTable(base: FolderBase, table: AnchorId): RowBlock[] {
   return [...base.blocks.values()].flatMap(({ block }) =>
@@ -44,12 +58,15 @@ function textIn(base: FolderBase, anchor: AnchorId | undefined): string {
   return b !== undefined && "text" in b ? b.text : "";
 }
 
-/** What delete_blocks expects of a block: a paragraph's first words; a row's or a table's cells' first words. */
-export function expectOf(base: FolderBase, anchor: AnchorId): string {
+/**
+ * What delete_blocks expects of a block: a paragraph's first words; a row's or a table's cells' first words, a row's
+ * without those of the columns `gone` before it.
+ */
+export function expectOf(base: FolderBase, anchor: AnchorId, gone: Gone = NONE): string {
   const b = base.blocks.get(anchor)?.block;
   if (b === undefined) return "";
   if ("text" in b) return firstWords(b.text);
-  if (b.kind === "row") return firstWords(cellTexts(base, b).join(" "));
+  if (b.kind === "row") return firstWords(cellTexts(base, b, gone).join(" "));
   if (b.kind === "table")
     return firstWords(
       rowsOfTable(base, anchor)
@@ -64,6 +81,13 @@ const cellAt = (row: RowBlock | undefined, place: number): GridCell | undefined 
   (row === undefined ? [] : shownGrid(row)).find(
     (g) => g.column <= place + 1 && place + 1 < g.column + g.span,
   );
+
+/**
+ * The cell that names the column at grid place `place`: the first that covers it alone, since a cell merged across
+ * columns names them all.
+ */
+const columnCell = (rows: readonly RowBlock[], place: number): GridCell | undefined =>
+  rows.map((r) => cellAt(r, place)).find((g) => g?.span === 1) ?? cellAt(rows[0], place);
 
 /**
  * `kept`: a new row the engine keeps with the row after it (diff/table-keep.ts). A new row's formats follow its
@@ -102,7 +126,7 @@ function rowsOps(
     ];
   }
   if (c.change === "deleted") {
-    const cell = cellAt(rows[0], c.index);
+    const cell = columnCell(rows, c.index);
     return cell === undefined
       ? []
       : [
@@ -116,7 +140,7 @@ function rowsOps(
     base: c.index === 0 ? 0 : c.index - 1,
     where: c.index === 0 ? ("before" as const) : ("after" as const),
   };
-  const cell = cellAt(rows[0], beside.base);
+  const cell = columnCell(rows, beside.base);
   if (cell === undefined) return [];
   return [
     {
@@ -177,7 +201,10 @@ function madeOps(
   ];
 }
 
-/** One change's operations, in the order its batches take them. `kept`: a new row written kept with the next. */
+/**
+ * One change's operations, in the order its batches take them. `kept`: a new row written kept with the next; `gone`:
+ * the columns deleted before a row's deletion.
+ */
 export function opsOf(
   base: FolderBase,
   c: FolderChange,
@@ -185,6 +212,7 @@ export function opsOf(
   revertable: boolean,
   index = 0,
   kept = false,
+  gone: Gone = NONE,
 ): DocOp[] {
   switch (c.c) {
     case "text": {
@@ -222,7 +250,7 @@ export function opsOf(
       return [
         {
           op: "delete_blocks",
-          targets: c.anchors.map((anchor) => ({ anchor, expect: expectOf(base, anchor) })),
+          targets: c.anchors.map((anchor) => ({ anchor, expect: expectOf(base, anchor, gone) })),
         },
       ];
     case "rows":
