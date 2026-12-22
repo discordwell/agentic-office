@@ -10,6 +10,7 @@ import { keptWhole } from "@agentic-office/service/core";
 import { inFolderOrder, NOTE_WORDS, PAPERS } from "@agentic-office/service/folder";
 import { feetDown, linesDown } from "./lines-down.ts";
 import { loneHeads } from "./lone-head.ts";
+import { splitTables } from "./split-table.ts";
 
 export interface PageText {
   readonly page: number;
@@ -718,7 +719,7 @@ export function loneRows(
 }
 
 /** A page whose body text ends above this share of its height leaves much of it empty. */
-const GAP = 0.7;
+export const GAP = 0.7;
 
 /**
  * Each page that ends well short of its foot before a table kept whole on one page opens the next page, the table or
@@ -763,8 +764,8 @@ export const NO_PAGES: WordPages = { anchors: [], breaks: [] };
 
 /**
  * `body`: each drawn page's words, `pages` its number, `feet` how far down each runs and `steps` its step from one
- * line to the next; `said`: the pages another note names already; `counts`: how many lines each draws, those side by
- * side once.
+ * line to the next; `said`: the pages another note names already; `laid`: the pages as drawn, for where their lines
+ * stand.
  */
 export function wordPages(
   body: readonly (readonly string[])[],
@@ -773,14 +774,15 @@ export function wordPages(
   feet: readonly (number | null)[] = [],
   steps: readonly (number | null)[] = [],
   said: readonly number[] = [],
-  counts: readonly number[] = body.map((b) => b.length),
+  laid: readonly PageText[] = [],
 ): WordPages {
   const lines = folderLines(folder);
   const spans = pageSpans(body, lines);
   const heads = loneHeads(pages, spans, lines);
-  const told = new Set(heads.map((h) => h.next));
+  const splits = splitTables(laid, spans, lines, new Set(heads.map((h) => h.next)));
+  const told = new Set([...heads, ...splits].map((h) => h.next));
   const tables = [
-    ...heads.map((h) => h.said),
+    ...[...heads, ...splits].map((h) => h.said),
     ...headlessBreaks(pages, spans, lines, told),
     ...loneRows(pages, spans, lines, told),
     ...wholeGaps(pages, spans, lines, feet),
@@ -791,7 +793,8 @@ export function wordPages(
     ...said,
     ...tables.flatMap((t) => [...t.matchAll(/\bpage (\d+)\b/gu)].map((m) => Number(m[1]))),
   ]);
-  const tails = strandedTails(pages, spans, lines, counts, named);
+  const drawn = laid.length > 0 ? bodyCountsOf(laid) : body.map((b) => b.length);
+  const tails = strandedTails(pages, spans, lines, drawn, named);
   const tailed = tails.map((t) => Number(/^page (\d+):/u.exec(t)?.[1]));
   const ends = body.map((b) => b.at(-1) ?? "");
   const full = fullEnds(pages, spans, lines, ends, { feet, steps }, new Set([...named, ...tailed]));

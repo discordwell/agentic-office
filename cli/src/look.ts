@@ -18,7 +18,6 @@ import { DiskVersionDoor } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
 import { pathsOf, readHost, readJson, writeAtomic, type Paths } from "@agentic-office/host/state";
 import {
-  bodyCountsOf,
   bodyFeetOf,
   bodyLinesOf,
   bodyStepsOf,
@@ -202,14 +201,13 @@ export async function aoLook(
     const numbers = drawn.value.pages.map((g) => g.page);
     const feet = word ? bodyFeetOf(drawn.value.pages) : [];
     const steps = word ? bodyStepsOf(drawn.value.pages) : [];
-    const counts = word ? bodyCountsOf(drawn.value.pages) : [];
     const typed =
       word && view.bytes === null
         ? await pushedFeet(p, seed?.bytes ?? null, drawn.value.pages, env, limit)
         : [];
     const named = typed.map((t) => t.page);
     const { anchors, breaks } = word
-      ? wordPages(body, numbers, p.folder, feet, steps, named, counts)
+      ? wordPages(body, numbers, p.folder, feet, steps, named, drawn.value.pages)
       : NO_PAGES;
     const changed = word
       ? changedPages(p.state, body, view.pages === null && late.length === 0)

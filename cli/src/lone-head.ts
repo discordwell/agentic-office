@@ -4,8 +4,9 @@ import { keptWhole } from "@agentic-office/service/core";
 import { NOTE_WORDS } from "@agentic-office/service/folder";
 import { rowsIn, type BodyLine, type PageSpan } from "./page-lines.ts";
 
-export interface LoneHead {
-  /** The span its other rows open. */
+/** What is said of a break between two pages that cuts a table. */
+export interface BreakNote {
+  /** The span the break is before. */
   readonly next: number;
   readonly said: string;
 }
@@ -18,6 +19,14 @@ function leadOf(lines: readonly BodyLine[], at: number, from: number): BodyLine 
   return lead.keeps === true || words === 0 || words > NOTE_WORDS ? null : lead;
 }
 
+/** The word that takes the line over the table at `at` along with it, as a clause; "" where none would stay behind. */
+export function alongWith(lines: readonly BodyLine[], at: number, from: number): string {
+  const lead = leadOf(lines, at, from);
+  return lead === null
+    ? ""
+    : `; [keep with next] on {${lead.anchor}}, the line over the table, takes that line along`;
+}
+
 /**
  * Each table whose first row ends a page alone. A table with no style of its own lays out lines, unless its first row
  * looks a header's, and a sheet of labels has none; a repeating first row is not looked at, for LibreOffice draws none
@@ -27,8 +36,8 @@ export function loneHeads(
   pages: readonly number[],
   spans: readonly (PageSpan | null)[],
   lines: readonly BodyLine[],
-): LoneHead[] {
-  return spans.flatMap((s, i): LoneHead[] => {
+): BreakNote[] {
+  return spans.flatMap((s, i): BreakNote[] => {
     const prev = spans[i - 1];
     const page = pages[i] ?? 0;
     if (s === null || prev === null || prev === undefined || pages[i - 1] !== page - 1) return [];
@@ -41,15 +50,8 @@ export function loneHeads(
     const whole = keptWhole(rows.length)
       ? "; [kept on one page] keeps the table on one page where it fits"
       : "";
-    const lead = leadOf(
-      lines,
-      lines.findIndex((l) => l.anchor === table),
-      prev.first,
-    );
-    const along =
-      lead === null
-        ? ""
-        : `; [keep with next] on {${lead.anchor}}, the line over the table, takes that line along`;
+    const own = lines.findIndex((l) => l.anchor === table);
+    const along = alongWith(lines, own, prev.first);
     return [
       {
         next: i,
