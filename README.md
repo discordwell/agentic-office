@@ -92,6 +92,11 @@ table that the plugin itself carries (`plugin/skills/office/scripts/release.txt`
 downloads, and runs nothing whose SHA-256 differs. It keeps the executable in the plugin's data folder, else in
 `~/.cache/agentic-office`, else in a folder of its own under the temporary folder, whichever it can write.
 
+There is a second form, `office-check`, for an agent that writes documents its own way. Its skill is 60 words long:
+`ao look` shows a file as its reader sees it, `ao check` names what a change lost or broke, and `ao open` is there for
+many exact edits, tracked changes and forms. Install one form, not both: `claude plugin install
+office-check@agentic-office` in place of `office`.
+
 ### In Claude Desktop
 
 The desktop app's Code tab runs Claude Code, so the plugin installs there as above.
@@ -220,8 +225,9 @@ package alone, into `<out>/agentic-office-<version>.tgz`.
 | `host/`           | The file on disk as the engine's version door, and the side store beside the file.                                           |
 | `cli/`            | `ao` itself, and its build into one executable.                                                                              |
 | `plugin/`         | The Claude Code plugin: its manifest, its MCP server entry, and `skills/office/`, the skill with the launcher and its table. |
+| `plugin-check/`   | The plugin's second form, a skill that checks what the agent wrote its own way; its launcher and table are `plugin/`'s.      |
 | `bench/`          | The generators that make the decks and workbooks `ao`'s tests run on, and the task files those tests open.                   |
-| `.claude-plugin/` | The marketplace entry that lists the plugin.                                                                                 |
+| `.claude-plugin/` | The marketplace that lists the plugin's two forms.                                                                           |
 | `scripts/`        | The check, the local build, the release build and the library package's build.                                               |
 
 ## Licence
