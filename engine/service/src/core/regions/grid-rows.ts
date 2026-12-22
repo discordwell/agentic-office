@@ -80,3 +80,9 @@ export function allHeadings(g: Grid, cells: readonly CellModel[], min: number): 
 export function labelOnly(cells: readonly CellModel[]): boolean {
   return cells.length === 1 && textOf(cells[0]) !== null;
 }
+
+/** What sets a cell apart: bold, and its fill. */
+export function apart(styles: StyleTable, c: CellModel): string {
+  const style = styles.classOf(c.xf);
+  return `${style?.font.bold === true ? "bold" : ""} ${style?.fill ?? ""}`.trim();
+}

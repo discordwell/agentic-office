@@ -4,6 +4,7 @@
 // beside them. The thresholds are inferred.
 import type { CellModel, TableModel } from "../sml/model.ts";
 import { allHeadings, typingKind, type Grid } from "./grid-rows.ts";
+import { numberedRow } from "./numbered.ts";
 
 /** Inferred thresholds. */
 export const DETECTION = {
@@ -81,10 +82,11 @@ export function numbersBelow(s: Scope, cols: ReadonlySet<number>, after: number)
   );
 }
 
-/** A row of at least two headings, or of one heading over the numbers of a column with labels to its left. */
+/** A row of at least two headings, of numbers that count up, or of one heading over the numbers of a column with
+ * labels to its left. */
 export function headsTable(s: Scope, row: number): boolean {
   const here = s.cells(row);
-  if (allHeadings(s.grid, here, 2)) return true;
+  if (allHeadings(s.grid, here, 2) || numberedRow(s, row, here)) return true;
   const only = here[0];
   if (here.length !== 1 || only === undefined || !allHeadings(s.grid, here, 1)) return false;
   const next = rowsAfter(s, row, 1)[0];
@@ -96,8 +98,10 @@ export function headsTable(s: Scope, row: number): boolean {
   );
 }
 
-/** A row of headings after an empty row, or after a total, that heads numbers: the next table's header. */
+/** A row of headings after an empty row, or after a total, that heads numbers, or a row of numbers that count up: the
+ * next table's header. */
 export function headsNewTable(s: Scope, row: number, here: readonly CellModel[]): boolean {
+  if (numberedRow(s, row, here)) return true;
   return allHeadings(s.grid, here, 2) && numbersBelow(s, new Set(here.map((c) => c.at.col)), row);
 }
 
