@@ -16,12 +16,10 @@ import {
 } from "@agentic-office/service/ao/deck";
 import { change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
 import { cardsOf, type Card } from "./group-cards.ts";
-import { colourChanges, WORDS_ON } from "./diff-colours.ts";
-import { outlineChanges } from "./diff-outline.ts";
 import { noColon } from "./last-words.ts";
-import { isFact, isMeasured, kindOf as factKind } from "./facts.ts";
-import { boxSize, nameToken, newLink, newParas, pieceKey, pieceToken } from "./new-piece.ts";
-import { linkIn } from "./piece-link.ts";
+import { isFact } from "./facts.ts";
+import { pieceKey } from "./new-piece.ts";
+import { ownFacts, ownLook } from "./own-look.ts";
 import { boxText } from "./refits.ts";
 
 interface RowCtx {
@@ -92,12 +90,8 @@ function notUnder(x: Card): string | null {
     : null;
 }
 
-/**
- * What a new member's line gives of its look that the member it copies does not have: its text's size, its words'
- * colour, its fill and its link, each set once the copy is made. Null where a fact is none a save writes, named in `problems`;
- * a fact another member's line shows came with that line, and the copy keeps its own.
- */
-function ownLook(
+/** What a new member's line gives of its look (own-look.ts); a fact another member's line shows came with that line. */
+function memberLook(
   c: RowCtx,
   at: At & { readonly line: number },
   group: PieceNode,
@@ -105,9 +99,7 @@ function ownLook(
   head: PieceHead,
   problems: Problem[],
 ): Change[] | null {
-  const own = head.facts.filter((f) => !isMeasured(f) && !above.facts.includes(f));
-  const [set, other] = [own.filter((f) => factKind(f) !== null), own.filter((f) => factKind(f) === null)];
-  const typed = other.filter((f) => !isFact(f) || !group.members.some((m) => m.facts.includes(f)));
+  const typed = ownFacts(head.facts, above).other.filter((f) => !isFact(f) || !group.members.some((m) => m.facts.includes(f)));
   if (typed.length > 0) {
     problems.push({
       at,
@@ -115,21 +107,8 @@ function ownLook(
     });
     return null;
   }
-  const key = pieceKey(c.file, at.line);
-  const target = { anchor: pieceToken(key), expect: nameToken(key), slide: c.slide };
-  const found: Problem[] = [];
-  const now = { ...above, facts: set };
-  const out = [
-    ...boxSize({ file: c.file, line: at.line, slide: c.slide, key }, now, found),
-    ...newParas({ file: c.file, line: at.line, slide: c.slide, key }, at, set, found),
-    ...newLink({ file: c.file, line: at.line, slide: c.slide, key }, at, { ...above, facts: head.facts }, linkIn(above.facts)),
-    ...(set.some((f) => WORDS_ON.test(f) || /^fill /u.test(f))
-      ? colourChanges(at, target, { base: above, now, usual: c.usual, back: undefined }, found)
-      : []),
-    ...outlineChanges(at, target, above, now, found),
-  ];
-  problems.push(...found);
-  return found.length > 0 ? null : out.map((x) => ({ ...x, after: key }));
+  const p = { file: c.file, line: at.line, slide: c.slide, key: pieceKey(c.file, at.line) };
+  return ownLook(p, at, c.usual, above, head.facts, problems);
 }
 
 /** Inside the box, to the hundredth of an inch the folder prints. */
@@ -165,7 +144,7 @@ function boxedCopy(
     });
     return [];
   }
-  const look = ownLook(c, at, group, above, x.head, problems);
+  const look = memberLook(c, at, group, above, x.head, problems);
   if (look === null) return [];
   const grow = group.box !== null && !within(box, group.box);
   const words = x.texts.length === 0 ? "" : `: ${q(x.texts.join(" / "))}`;

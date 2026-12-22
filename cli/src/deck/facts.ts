@@ -110,6 +110,9 @@ const holderOf = (p: PieceNode): Holder => {
   return isConnector(p.label) ? "connector" : "words";
 };
 
+/** Whether a save writes a fact on a piece of `p`'s kind. */
+export const isWrittenOn = (fact: string, p: PieceNode): boolean => rowOf(fact)?.on?.includes(holderOf(p)) === true;
+
 /** Why fact `f`, of row `k`, is not written on a piece; `shown`: its line shows one of that kind. */
 function whyOf(f: string, k: FactKind | null, holder: Holder, shown: boolean): string {
   if (k === null) return `${q(f)} is no fact a save writes: ${WRITES}`;

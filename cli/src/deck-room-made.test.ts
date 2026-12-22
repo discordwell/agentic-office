@@ -1,6 +1,7 @@
 // Room for a lane or a step on a slide is one line, `everything below y 4.00 moves down 1.30`: all that stands past the
 // place goes, its arrows with it, a panel that holds what goes grows, and the title stays. Pieces moved by one step are
-// one entry of the receipt, whoever wrote their figures, and a new band with no words takes the look of the last band.
+// one entry of the receipt, whoever wrote their figures, and a new band with no words takes the look of the last band,
+// but for the colours its own line gives.
 import { readFileSync } from "node:fs";
 import { box, type GPiece } from "@agentic-office/bench/generator/pptx";
 import { afterEach, expect, it } from "vitest";
@@ -85,6 +86,29 @@ it("puts a lane in where the rest made room, its band in the look of a band with
   expect(await boxAt(file, /: Dyers$/u)).toBe("x 0.60 y 3.80 w 0.80 h 1.60");
   expect(fillAt(file, 3.8)).toBe("DDE7F3");
   expect(fillAt(file, 5.6)).toBe("DDE7F3");
+});
+
+it("gives a lane put in the colours its lines write, in the save that makes it", async () => {
+  const file = await lanes();
+  pieceAdded(
+    file,
+    1,
+    "everything below y 3.80 moves down 1.80\nrectangle · x 0.50 y 3.80 w 9.00 h 1.60 · fill F6E7D2\nrectangle · x 0.60 y 3.80 w 0.80 h 1.60 · words FFFDF5 on 7A4B21 · text 14 pt: Dyers",
+  );
+  const { exit, text } = await ao("save", file);
+  expect(text).not.toContain("Not written");
+  expect(exit).toBe(0);
+  expect(fillAt(file, 3.8)).toBe("F6E7D2");
+  expect(await lineIn(file, /: Dyers$/u)).toMatch(/ x 0\.60 y 3\.80 w 0\.80 h 1\.60 .*text 14 pt.* words FFFDF5 on 7A4B21/u);
+  expect(fillAt(file, 5.6)).toBe("DDE7F3");
+});
+
+it("names what a save sets on no shape on a new band's line", async () => {
+  const file = await lanes();
+  pieceAdded(file, 1, "rectangle · x 0.50 y 5.60 w 9.00 h 1.60 · cell fills row 1 F6E7D2");
+  const { exit, text } = await ao("save", file);
+  expect(exit).toBe(1);
+  expect(text).toContain('"cell fills row 1 F6E7D2" is no fact of its line');
 });
 
 it("names a place nothing stands past, a line it cannot read so, and the line an arrow is made by", async () => {

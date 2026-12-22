@@ -1,25 +1,26 @@
 // A new line naming a shape kind the slide shows, `rounded rectangle · x … y … w … h …: words`: a copy of the nearest
 // piece of that kind on a line above it, at the line's box, holding its words, in that piece's look (deck.place `copy`,
-// as a new line among a group's members is). Its shape, fill, outline and text look are the copied piece's; its words,
-// box, link and anchor are new. A line with no box, with another count of paragraphs than one or the copied piece's, with
-// other bold or italic marks than its paragraphs', or with a fact the copied piece's line does not hold is named with
-// what to write. A connector or a group, or a slide with no such piece above the line, is left to shapeWhy's refusal:
+// as a new line among a group's members is). Its words, box, link and anchor are new, and its look is the copied piece's
+// but for the colours, outline, size and setting its line gives (own-look.ts). A line with no box, with another count of
+// paragraphs than one or the copied piece's, with other bold or italic marks than its paragraphs', or with a fact no save
+// writes on such a piece is named with what to write. A connector or a group, or a slide with no such piece above the line, is left to shapeWhy's refusal:
 // a connector's copy would keep the ends it is glued to, and a group's its members' words.
 import { paragraphEdits, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { blockLines } from "./blocks.ts";
 import { isConnector } from "./arrows.ts";
 import { change, q, type Change, type Problem } from "./change.ts";
-import { isMeasured, kindOf } from "./facts.ts";
 import { nameOf } from "./kinds.ts";
 import { noColon } from "./last-words.ts";
-import { nameToken, newLink, pieceKey, pieceToken } from "./new-piece.ts";
-import { linkIn } from "./piece-link.ts";
+import { pieceKey, pieceToken } from "./new-piece.ts";
+import { ownFacts, ownLook } from "./own-look.ts";
 
 interface CopyCtx {
   readonly file: string;
   readonly slide: string;
   /** Each piece's name in the file, by anchor: what an op's expect names it by. */
   readonly names: ReadonlyMap<string, string>;
+  /** deck.md's usual colours of a text piece, `words X on Y`, which a line that names none has. */
+  readonly usual: string | null;
 }
 
 /** A paragraph's words as an edit expects them: no bold or italic marks, and ↵ ⇥ ⍽ as a paragraph's own edit sends them. */
@@ -61,7 +62,7 @@ export function shapeCopy(c: CopyCtx, now: SlideDoc, p: PieceNode, problems: Pro
   const [texts, own] = [parasOf(p), parasOf(src)];
   const bare = texts.length === 0 ? noColon(p) : null;
   if (bare !== null) return fail(bare);
-  const other = p.facts.filter((f) => !isMeasured(f) && kindOf(f) !== "link" && !src.facts.includes(f));
+  const { other } = ownFacts(p.facts, src);
   if (other.length > 0)
     return fail(
       `it takes that piece's look, so ${other.map(q).join(", ")} is no fact of its line; drop it, and change the copy's own line after this save`,
@@ -106,9 +107,11 @@ export function shapeCopy(c: CopyCtx, now: SlideDoc, p: PieceNode, problems: Pro
     c.slide,
   );
   const anchor = pieceToken(key);
+  const look = ownLook({ ...c, line: p.line, key }, at, c.usual, src, p.facts, problems);
+  if (look === null) return [];
   return [
     { ...copy, makes: key },
-    ...newLink({ ...c, line: p.line, key }, at, p, linkIn(src.facts)),
+    ...look,
     // The copy's own line of the receipt gives all its words, so each paragraph's edit is a quiet step of it.
     ...edits.map(({ paragraph: i, edit }) => ({
       ...change(
