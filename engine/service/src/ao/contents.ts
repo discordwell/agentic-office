@@ -1,7 +1,8 @@
 // A save's tables of contents: update_toc, Word's Update Table, applied in a batch of its own on a turn's draft, as the
 // citations are (cited.ts). The core leaves a table whose entries match its headings as it is: a no_change refusal.
 import type { DocSession, ReceiptNote } from "@agentic-office/contracts";
-import type { AnchorId, CallId, FileId } from "@agentic-office/types";
+import type { AnchorId, CallId, ContentsHeld, FileId } from "@agentic-office/types";
+import { contentsBehind, contentsHeld, DEFAULT_LIMITS, openPackage } from "../core/index.ts";
 
 /** "updated": the draft's tables of contents were rebuilt; "same": each already matched; "refused": the core refused. */
 export type ContentsOutcome = "updated" | "same" | "refused";
@@ -9,9 +10,29 @@ export type ContentsOutcome = "updated" | "same" | "refused";
 /** Entries an update with pages wrote whose page numbers no layout checked (the core's note). */
 export type Unchecked = Extract<ReceiptNote, { note: "pages_unchecked" }>;
 
+/** What a save has to know of the file's tables of contents as they stood before it. */
+export interface ContentsBefore {
+  readonly held: readonly ContentsHeld[];
+  /** Why each one that cannot be numbered is behind the headings of the file as it is in these bytes. */
+  readonly behind: (now: Uint8Array) => string[];
+}
+
+export function contentsBefore(bytes: Uint8Array): ContentsBefore {
+  const was = openPackage(bytes, DEFAULT_LIMITS);
+  if (!was.ok) return { held: [], behind: () => [] };
+  return {
+    held: contentsHeld(was.doc),
+    behind: (now) => {
+      const r = openPackage(now, DEFAULT_LIMITS);
+      return r.ok ? contentsBehind(was.doc, r.doc) : [];
+    },
+  };
+}
+
 export async function updateContents(
   doc: DocSession,
   file: FileId,
+  held: readonly ContentsHeld[],
   pages: ReadonlyMap<AnchorId, number> | null,
   call: CallId,
 ): Promise<{ readonly outcome: ContentsOutcome; readonly unchecked: Unchecked | null }> {
@@ -19,7 +40,7 @@ export async function updateContents(
   if (draft === undefined) throw new Error(`no draft of ${file} is open`);
   const listed =
     pages === null ? {} : { pages: [...pages].map(([anchor, page]) => ({ anchor, page })) };
-  const out = await doc.apply(file, { base: draft, ops: [{ op: "update_toc", ...listed }] }, call);
+  const out = await doc.apply(file, { base: draft, ops: [{ op: "update_toc", held, ...listed }] }, call);
   const r = out.result;
   if (r.outcome === "applied") {
     const note = r.notes.find((n): n is Unchecked => n.note === "pages_unchecked") ?? null;

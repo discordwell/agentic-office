@@ -610,7 +610,7 @@ async function saved(
   const { laid, line, wrote } =
     after === before || !showsContents(t.base)
       ? { laid: await lay(), line: null, wrote: false }
-      : await contentsPass(p, before, lay, env, limit);
+      : await contentsPass(p, { version: before, bytes: was }, lay, env, limit);
   const counted =
     after === before
       ? { laid: null, line: null }

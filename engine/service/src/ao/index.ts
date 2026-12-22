@@ -5,7 +5,13 @@
 export { asideTyped } from "./aside-typed.ts";
 export { bringReceipt, takeReceipt, type Brought } from "./bring.ts";
 export { citedIn, withCites, type Cite, type CiteOutcome } from "./cited.ts";
-export { updateContents, type ContentsOutcome, type Unchecked } from "./contents.ts";
+export {
+  contentsBefore,
+  updateContents,
+  type ContentsBefore,
+  type ContentsOutcome,
+  type Unchecked,
+} from "./contents.ts";
 export { citesIn, type CiteMarker, type CitesRead, type KeptMarkers } from "./cites.ts";
 export { drawnLines } from "./drawn.ts";
 export { wordGiven, wordSections, type WordSection } from "./given.ts";

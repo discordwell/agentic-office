@@ -1,0 +1,61 @@
+// The paragraphs a table of contents may collect, and which of them its switches name: a style \t gives at its level,
+// a heading of \o's levels, a paragraph's own outline level where \u asks for it.
+import type { ViewBlock } from "../projection/model.ts";
+import {
+  headingLevel,
+  paragraphStyleName,
+  styleHeadingLevel,
+  type StyleSheet,
+} from "../styles/index.ts";
+import type { WPara } from "../wml/index.ts";
+import type { TocField, TocSwitches } from "./fields.ts";
+
+/**
+ * The level `f` collects a paragraph at: a style \t names at its level; with \u, the paragraph's own outline level
+ * where it has one; else, within \o's levels, the level its style gives. Null when it is not collected.
+ */
+export function levelOf(sw: TocSwitches, sheet: StyleSheet, p: WPara): number | null {
+  const styled = sw.styles.get(paragraphStyleName(sheet, p.styleId).toLowerCase());
+  if (styled !== undefined) return styled;
+  const pStyle = p.styleId ?? sheet.defaultParagraph;
+  const own = sw.outline && p.outlineLvl !== null && p.outlineLvl >= 0 && p.outlineLvl <= 9;
+  const range = sw.levels ?? (own ? ([1, 9] as const) : null);
+  if (range === null) return null;
+  const h = own ? headingLevel(sheet, pStyle, p.outlineLvl) : styleHeadingLevel(sheet, pStyle);
+  return h !== null && h >= range[0] && h <= range[1] ? h : null;
+}
+
+/**
+ * Whether `p` is in Word's "TOC Heading" style, the one that titles a table of contents, and no \t switch names that
+ * style. Word gives the style the outline level of body text; one that inherits Heading 1's level still titles the
+ * table, so it is collected only where the table listed it before.
+ */
+export const titles = (f: TocField, sheet: StyleSheet, p: WPara): boolean => {
+  const name = paragraphStyleName(sheet, p.styleId).toLowerCase();
+  return name === "toc heading" && !f.switches.styles.has(name);
+};
+
+/**
+ * A paragraph a table may collect: its words and label, whether a list numbers it in a form not worked out, the block
+ * it shows in, and whether a control holds it.
+ */
+export interface Candidate {
+  readonly para: WPara;
+  readonly text: string;
+  readonly label: string | null;
+  readonly uncounted: boolean;
+  readonly block: number;
+  readonly held: boolean;
+}
+
+export function candidates(blocks: readonly ViewBlock[]): Candidate[] {
+  return blocks.flatMap((b, block): Candidate[] => {
+    if (b.body.k === "text" && b.source.k === "p") {
+      const label = b.body.list?.label ?? null;
+      const uncounted = b.body.list !== null && label === null;
+      return [{ para: b.source.para, text: b.body.text, label, uncounted, block, held: false }];
+    }
+    if (b.body.k !== "opaque") return [];
+    return (b.body.held ?? []).map((h) => ({ ...h, uncounted: false, block, held: true }));
+  });
+}

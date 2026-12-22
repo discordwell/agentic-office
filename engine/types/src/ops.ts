@@ -598,16 +598,35 @@ export interface LanguageMark {
   readonly from: "styles" | "runs";
 }
 /**
+ * What a table of contents held before a save changed the file, by which update_toc rebuilds it: the kinds of
+ * paragraph it had entries for, each with its level and how its numbers were written, whole, less their full stop or
+ * not at all; headings it held whose kind it did not; the kinds its switches name that it had no entry for; and why it
+ * cannot be numbered, in words that end a sentence, null where it can. `instr`, the field's instruction, names it.
+ */
+export interface ContentsHeld {
+  readonly instr: string;
+  readonly takes: readonly {
+    readonly kind: string;
+    readonly level: number;
+    readonly numbers: "whole" | "bare" | "none";
+  }[];
+  readonly keeps: readonly { readonly text: string; readonly level: number }[];
+  readonly leaves: readonly string[];
+  readonly off: string | null;
+}
+/**
  * Word's Update Table on each table of contents of the body whose entries no longer match the headings it collects:
  * its entries rebuilt from those headings, as its field's switches say, with page numbers. `pages`: the page a layout
  * drew each block on, counted from 1, by the block's anchor; a block it leaves out lies on the page of the block
  * before, and each page is numbered as its section's page numbering says. With no pages, an entry keeps the number
- * its old entry showed, or takes the one before. Tracked as Word tracks an update: the old entries deleted, the new
+ * its old entry showed, or takes the one before. `held`: what each table held before the save, in reading order; one
+ * that cannot be numbered is left as it is. Tracked as Word tracks an update: the old entries deleted, the new
  * inserted. Alone in its batch.
  */
 export interface UpdateToc {
   readonly op: "update_toc";
   readonly pages?: readonly { readonly anchor: AnchorId; readonly page: number }[];
+  readonly held?: readonly ContentsHeld[];
 }
 /** Writes, or with null removes, one entry of the custom XML data part whose root is in `namespace`. */
 export interface SetCustomXml {

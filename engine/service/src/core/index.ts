@@ -17,7 +17,13 @@ export * from "./bring/index.ts";
 export * from "./checks/index.ts";
 export * from "./card/index.ts";
 export { titleOfSlide } from "./deck-refs/app-props.ts";
-export { contentsShown, keptContents, type ContentsShown } from "./contents/entries.ts";
+export {
+  contentsBehind,
+  contentsShown,
+  keptContents,
+  type ContentsShown,
+} from "./contents/entries.ts";
+export { contentsHeld } from "./contents/held.ts";
 export { docxStarter } from "./starters/docx.ts";
 export { dateNames, type DateNames } from "./constructs/date.ts";
 export { LANGUAGES, languageOfProse, languageOfWords, leansTo, SMALL_WORDS } from "./starters/language.ts";

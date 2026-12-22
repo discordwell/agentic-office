@@ -3,9 +3,10 @@
 // table's old entries show which: the one of the same words, else one of the same level with a number of that form.
 import type { OldEntry } from "./fields.ts";
 
-/** An entry's words as they compare: no object, a tab or a break a space. */
+/** An entry's words as they compare: a field's shown text, no other object, a tab or a break a space. */
 export const words = (text: string): string =>
   text
+    .replace(/⟦field [^⟦⟧]*?: "([^⟦⟧]*)"⟧/gu, "$1")
     .replace(/⟦[^⟧]*⟧/gu, "")
     .replace(/[⇥↵\t\n]/gu, " ")
     .replace(/\s+/gu, " ")
@@ -20,6 +21,18 @@ const form = (lead: string): string =>
 
 /** Whether a form ends in a number: "0.", "Schedule 0", "(a)", "A0". */
 const numbered = (f: string): boolean => /(?:0|(?<!\p{L})[Aa])[^\p{L}\d\s]*$/u.test(f);
+
+/**
+ * What an entry shows before a heading's `text`: "" for nothing, `label`, the number its list gives, or another
+ * number; null where the entry is of other words.
+ */
+export function leadBefore(shown: string, label: string, text: string): string | null {
+  if (!shown.endsWith(text)) return null;
+  const before = shown.slice(0, shown.length - text.length);
+  const lead = before.trimEnd();
+  if (lead === "") return "";
+  return lead !== before && (lead === words(label) || numbered(form(lead))) ? lead : null;
+}
 
 /** Each start of `text` before a space or a tab, with whether a tab stands there. */
 const starts = (text: string): { lead: string; tab: boolean }[] =>

@@ -467,6 +467,23 @@ export const SetTableSchema: Schema<SetTable> = z.strictObject({
 export const UpdateTocSchema: Schema<UpdateToc> = z.strictObject({
   op: z.literal("update_toc"),
   pages: opt(z.array(z.strictObject({ anchor: AnchorIdSchema, page: z.number().int().min(1) }))),
+  held: opt(
+    z.array(
+      z.strictObject({
+        instr: z.string(),
+        takes: z.array(
+          z.strictObject({
+            kind: z.string(),
+            level: z.number().int(),
+            numbers: z.enum(["whole", "bare", "none"]),
+          }),
+        ),
+        keeps: z.array(z.strictObject({ text: z.string(), level: z.number().int() })),
+        leaves: z.array(z.string()),
+        off: z.nullable(z.string()),
+      }),
+    ),
+  ),
 });
 export const DocOpSchema: Schema<DocOp> = z.union([
   ReplaceTextSchema,

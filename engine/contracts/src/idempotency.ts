@@ -156,7 +156,11 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
   set_alt: (op) => [op.op, op.anchor, op.picture, op.text],
   set_equation: (op) => [op.op, op.anchor, op.equation, op.text],
   set_box: (op) => [op.op, op.anchor, op.words.map((w) => [w.paragraph, w.was, w.text])],
-  update_toc: (op) => [op.op, op.pages?.map((p) => [p.anchor, p.page]) ?? null],
+  update_toc: (op) => [
+    op.op,
+    op.pages?.map((p) => [p.anchor, p.page]) ?? null,
+    JSON.stringify(op.held ?? null),
+  ],
   set_properties: (op) => [
     op.op,
     op.title ?? null,

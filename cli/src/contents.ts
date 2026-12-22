@@ -7,7 +7,13 @@
 import { readFileSync } from "node:fs";
 import type { AnchorId, CallId, VersionId } from "@agentic-office/types";
 import { pagesUncheckedText } from "@agentic-office/contracts/results";
-import { updateContents, type ContentsOutcome, type Unchecked } from "@agentic-office/service/ao";
+import {
+  contentsBefore,
+  updateContents,
+  type ContentsBefore,
+  type ContentsOutcome,
+  type Unchecked,
+} from "@agentic-office/service/ao";
 import { openTurn } from "@agentic-office/host/session";
 import { readHost, readUndos, writeUndos, type Paths } from "@agentic-office/host/state";
 import { laidOut, laysOutAs } from "./laid-pages.ts";
@@ -38,6 +44,7 @@ interface Turned {
  */
 async function contentsTurn(
   p: Paths,
+  held: ContentsBefore["held"],
   pages: ReadonlyMap<AnchorId, number> | null,
   before: VersionId,
 ): Promise<Turned> {
@@ -48,7 +55,7 @@ async function contentsTurn(
   let out: Turned = { outcome: "refused", unchecked: null, base: t.base };
   try {
     out = {
-      ...(await updateContents(t.doc, t.file, pages, `ao-contents-${host.turns + 1}` as CallId)),
+      ...(await updateContents(t.doc, t.file, held, pages, `ao-contents-${host.turns + 1}` as CallId)),
       base: t.base,
     };
   } finally {
@@ -105,12 +112,13 @@ type Laid = Awaited<ReturnType<typeof laidOutAgain>>;
  */
 export async function contentsPass(
   p: Paths,
-  before: VersionId,
+  { version: before, bytes }: { readonly version: VersionId; readonly bytes: Uint8Array },
   lay: (since?: ReadonlyMap<string, string>) => Promise<Laid>,
   env: NodeJS.ProcessEnv,
   limit: Limit,
 ): Promise<{ readonly laid: Laid; readonly line: string | null; readonly wrote: boolean }> {
-  const toc = await contentsTurn(p, null, before);
+  const was = contentsBefore(bytes);
+  const toc = await contentsTurn(p, was.held, null, before);
   const laid = await lay(toc.base);
   if (toc.outcome === "refused")
     return {
@@ -123,9 +131,9 @@ export async function contentsPass(
   let since: ReadonlyMap<string, string> | undefined;
   if (drawn.k === "pages")
     try {
-      const was = new Uint8Array(readFileSync(p.file));
-      const paged = await contentsTurn(p, drawn.pages, before);
-      laysOutAs(new Uint8Array(readFileSync(p.file)), was, env, drawn.by);
+      const unpaged = new Uint8Array(readFileSync(p.file));
+      const paged = await contentsTurn(p, was.held, drawn.pages, before);
+      laysOutAs(new Uint8Array(readFileSync(p.file)), unpaged, env, drawn.by);
       const wrote = paged.outcome === "updated";
       since = paged.base;
       // An update that changed no number says nothing of the entries no layout checks: the first one did.
@@ -141,10 +149,21 @@ export async function contentsPass(
   const lost = [...laid.lost, ...(again?.lost ?? [])];
   return {
     laid: { ...laid, written, lost },
-    line: contentsLine(toc.outcome === "updated", pages),
+    line: [contentsLine(toc.outcome === "updated", pages), ...behindLines(was, p)]
+      .filter((l) => l !== null)
+      .join("\n") || null,
     wrote: toc.outcome === "updated" || (pages.k === "checked" && pages.wrote),
   };
 }
+
+/** The line that says which table of contents this save left behind the headings, and why. */
+const behindLines = (was: ContentsBefore, p: Paths): string[] =>
+  was
+    .behind(new Uint8Array(readFileSync(p.file)))
+    .map(
+      (why) =>
+        `The table of contents was left as it was: ${why}. Its entries no longer fit the headings: tell the user to click in it in Word and press F9.`,
+    );
 
 /**
  * What the receipt says of the tables of contents: their entries brought to the headings, and what became of their

@@ -3,10 +3,11 @@
 // old entry of that level. Written as Word writes an update with Track Changes on: the field's paragraphs deleted and
 // rebuilt ones inserted after them, the field whole in them, begin to end; direct mode accepts it.
 import type { ReceiptNote } from "@agentic-office/contracts";
-import type { AnchorId, OpId, PartName, UpdateToc } from "@agentic-office/types";
+import type { AnchorId, ContentsHeld, OpId, PartName, UpdateToc } from "@agentic-office/types";
 import { mintForOp } from "../anchors/mint.ts";
 import { showsNow, wantedEntries } from "../contents/entries.ts";
 import { tocFields, type TocField } from "../contents/fields.ts";
+import { heldFor } from "../contents/held.ts";
 import { pageLabels } from "../contents/pages.ts";
 import { replaceParts } from "../opc/index.ts";
 import { viewOf } from "../projection/view.ts";
@@ -110,11 +111,12 @@ function rebuilt(
   c: Context,
   n: Named,
   f: TocField,
+  held: ContentsHeld,
   pages: { readonly labels: readonly (string | null | undefined)[]; readonly laid: boolean },
   defines: Definition[],
   unchecked: { held: number; unnumbered: number },
 ): NewPara[] | null {
-  const want = wantedEntries(f, c.wdoc.sheet, bodyBlocks(c), pages.labels, pages.laid);
+  const want = wantedEntries(f, c.wdoc.sheet, bodyBlocks(c), pages.labels, pages.laid, held);
   if (showsNow(f, want.entries)) return null;
   unchecked.held += want.held;
   unchecked.unnumbered += want.unnumbered;
@@ -192,9 +194,11 @@ export function resolveContents(
   const defines: Definition[] = [];
   const fields: ContentsField[] = [];
   const unchecked = { held: 0, unnumbered: 0 };
-  for (const f of tocFields(n, story.blocks, name)) {
-    if (f.unsupported !== null) continue;
-    const paras = rebuilt(c, n, f, pages, defines, unchecked);
+  const all = tocFields(n, story.blocks, name);
+  for (const f of all) {
+    const held = heldFor(op.held ?? [], f, all);
+    if (f.unsupported !== null || held.off !== null) continue;
+    const paras = rebuilt(c, n, f, held, pages, defines, unchecked);
     if (paras === null) continue;
     const blocks = f.paras.flatMap((p) => {
       const k = bound.story.blocks.findIndex((b) => b.source.k === "p" && b.source.para === p);
