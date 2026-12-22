@@ -80,7 +80,7 @@ export function bookParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
     async () => {
       const made: Made = { edits: change().edits, errors: errorsNow(was?.model ?? null, now.model), charts: [], texts: [] };
       const before = was?.model ?? { ...now.model, sheets: [] };
-      return [...columnsOnce(bookLeft({ before, after: now.model, made, states: [] }, [], WORKBOOK)).map(findingOf), ...(await foundBy([chartTexts, bookCharts], look))];
+      return [...columnsOnce(now.model, bookLeft({ before, after: now.model, made, states: [] }, [], WORKBOOK)).map(findingOf), ...(await foundBy([chartTexts, bookCharts], look))];
     },
     async () => {
       const lost = unvalued(now.model).count > (was === null ? 0 : unvalued(was.model).count);

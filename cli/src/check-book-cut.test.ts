@@ -63,3 +63,16 @@ it("says a heading the change wrote once, with what it wrote", async () => {
   const said = await findings(palings({ beside: "Crossbars", heading: "Dowels to drive in by the spring" }), palings());
   expect(said).toEqual([expect.stringContaining('sheet "Palings", B1: shows its text cut off by the next cell')]);
 });
+
+it("says of a long store's texts only a heading that is cut, of a short list each", async () => {
+  const store = (rows: number, heading = "Remark"): string => {
+    const s = new XSheet("Palings");
+    s.cols.push({ min: 1, max: 3, width: 12 });
+    s.line(1, 1, [{ v: "Hurdle" }, { v: heading }, { v: "Dowels" }]);
+    for (let r = 2; r <= rows; r++) s.line(r, 1, [{ v: `Hurdle ${r}` }, { v: r === 30 ? "Split at the foot, to be bound with wire" : "Sound" }, { v: r }]);
+    return bookFile("Palings.xlsx", [s]);
+  };
+  expect(await findings(store(1200))).toEqual([]);
+  expect(await findings(store(1200, "Remark of the hurdle maker"))).toEqual([expect.stringMatching(/"Palings", B1.*text cut off/u)]);
+  expect(await findings(store(40))).toEqual([expect.stringMatching(/"Palings", B30.*text cut off/u)]);
+});
