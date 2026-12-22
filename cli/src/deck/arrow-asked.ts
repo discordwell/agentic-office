@@ -72,8 +72,10 @@ export function arrowAsked(c: AskedCtx, base: PieceNode, now: PieceNode, problem
     ...(words === "" ? {} : { text: words }),
   };
   if (Object.keys(connector).length === 0) return [];
-  const end = (word: string, e: EndAsked | null, stays: ArrowEnd | null): string =>
-    `${word} ${e === null ? `{${stays?.anchor ?? ""}}` : e.said}`;
+  const end = (word: string, e: EndAsked | null, typed: ArrowEnd | null): string => {
+    const side = e === null || typed?.side == null ? "" : ` ${typed.side}`;
+    return `${word} ${e?.said ?? `{${typed?.anchor ?? ""}}`}${side}`;
+  };
   const led = from === null && to === null && was?.kind === is.kind
     ? []
     : [loose ? (is.kind === "arrow" ? "an arrow" : `a ${is.kind}`) : `${is.kind} ${end("from", from, is.from)} ${end("to", to, is.to)}`];
