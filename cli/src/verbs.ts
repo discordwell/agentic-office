@@ -65,8 +65,8 @@ import { offStopNotes } from "./footer-stops.ts";
 import { savedWide } from "./wide-tables.ts";
 import { pageCountPass } from "./page-count.ts";
 import { putBack } from "./put-back.ts";
-import { givenTexts, unstamped } from "./dates-given.ts";
-import { addedLines, unsourcedDates, unsourcedSection } from "./dates-said.ts";
+import { unsourcedInWord, unstamped } from "./dates-given.ts";
+import { addedLines, unsourcedSection } from "./dates-said.ts";
 import { folderText } from "@agentic-office/host/page-marks";
 import { AO_AUTHOR, asking, newHost, openTurn, unsaved, type Turn } from "@agentic-office/host/session";
 import {
@@ -559,9 +559,10 @@ async function saved(
   const dates =
     result.outcome === "refused"
       ? []
-      : unsourcedDates(
+      : unsourcedInWord(
           addedLines(t.base, now).map((l) => ({ ...l, text: unstamped(l.text) })),
-          givenTexts(p.file, was, seed, t.base, withAsked(host, asked).author, env),
+          { file: p.file, was, seed, base: t.base, self: withAsked(host, asked).author },
+          env,
         );
   const wrongDays =
     result.outcome === "refused" ? [] : wrongDayLine(addedLines(t.base, now), t.base.values());

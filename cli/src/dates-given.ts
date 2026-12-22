@@ -4,7 +4,8 @@
 // file was first read, whose date is that clock's. For every save: what the other files of the command's Claude Code
 // session give (sessions.ts), so a date taken from the list a deck was made from is named by no receipt: a file's
 // folder while it is open, and a Word file's, a workbook's and a deck's words read from the file once it is closed. ao
-// keeps no record of a file the session did not open, save or undo.
+// keeps no record of a file the session did not open, save or undo. A file is unpacked for this only where a date is left
+// that no text read before it gives, as a long session has many.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { wordGiven } from "@agentic-office/service/ao";
@@ -56,38 +57,53 @@ export interface Beside {
   readonly texts: readonly string[];
 }
 
-/** The other files of the command's session, for a save of `file`, absolute, each with what it gives. */
-export function besideFiles(file: string, env: NodeJS.ProcessEnv, self: string | null = null): Beside[] {
+/** The other files of the command's session, for a save of `file`, absolute, each with what it gives, read as it is asked for. */
+function* eachBeside(file: string, env: NodeJS.ProcessEnv, self: string | null): Generator<Beside> {
   const id = sessionId(env["CLAUDE_CODE_SESSION_ID"]);
-  return id === null ? [] : sessionFiles(id, env).flatMap((f) => (f === file ? [] : [{ file: f, texts: besideGiven(f, self) }]));
+  for (const f of id === null ? [] : sessionFiles(id, env)) if (f !== file) yield { file: f, texts: besideGiven(f, self) };
 }
 
-/** What those files give, together. */
-export const besideTexts = (file: string, env: NodeJS.ProcessEnv, self: string | null = null): string[] =>
-  besideFiles(file, env, self).flatMap((f) => f.texts);
+/** The same, all at once. */
+export const besideFiles = (file: string, env: NodeJS.ProcessEnv): Beside[] => [...eachBeside(file, env, null)];
 
 /** Of the dates a save wrote that its file gives nowhere, those no other file of the session gives: read only for some. */
-export const notBeside = (found: readonly Placed[], file: string, env: NodeJS.ProcessEnv): readonly Placed[] =>
-  found.length === 0 ? found : unsourcedDates(found, besideTexts(file, env));
-
-/**
- * `file`: the Word file saved, absolute; `was`: its bytes before the save; `seed`: as the session first laid it out
- * (null once ao no longer keeps it), so a date an earlier save took out is still the file's, and a pending change of
- * the author the session writes as that the file held before it gives its date; `base`: its folder as the save read
- * it; `self`: the author the session writes as.
- */
-export function givenTexts(
+export function notBeside(
+  found: readonly Placed[],
   file: string,
-  was: Uint8Array | null,
-  seed: Uint8Array | null,
-  base: ReadonlyMap<string, string>,
-  self: string,
   env: NodeJS.ProcessEnv,
-): string[] {
-  return [
-    ...[...base].flatMap(([path, text]) => (path === GUIDE ? [] : [unstamped(text)])),
-    ...(was === null ? [] : wordGiven(was, self)),
-    ...(seed === null ? [] : wordGiven(seed, null)),
-    ...besideTexts(file, env, self),
-  ];
+  self: string | null = null,
+): readonly Placed[] {
+  if (found.length === 0) return found;
+  let left = found;
+  for (const { texts } of eachBeside(file, env, self)) {
+    left = unsourcedDates(left, texts);
+    if (left.length === 0) break;
+  }
+  return left;
+}
+
+/** A Word file as its save finds it. */
+export interface WordGiven {
+  /** Absolute. */
+  readonly file: string;
+  /** Its bytes before the save. */
+  readonly was: Uint8Array | null;
+  /**
+   * As the session first laid it out, null once ao no longer keeps it, so a date an earlier save took out is still the
+   * file's, and a pending change of the author the session writes as that the file held before it gives its date.
+   */
+  readonly seed: Uint8Array | null;
+  /** Its folder as the save read it. */
+  readonly base: ReadonlyMap<string, string>;
+  /** The author the session writes as. */
+  readonly self: string;
+}
+
+/** Of the words a Word save wrote, the dates no source gives; each source is read only for a date those before it lack. */
+export function unsourcedInWord(added: readonly Placed[], w: WordGiven, env: NodeJS.ProcessEnv): readonly Placed[] {
+  const folder = [...w.base].flatMap(([path, text]) => (path === GUIDE ? [] : [unstamped(text)]));
+  let left = unsourcedDates(added, folder);
+  if (left.length > 0 && w.was !== null) left = unsourcedDates(left, wordGiven(w.was, w.self));
+  if (left.length > 0 && w.seed !== null) left = unsourcedDates(left, wordGiven(w.seed, null));
+  return notBeside(left, w.file, env, w.self);
 }
