@@ -11,11 +11,12 @@ import { join } from "node:path";
 import { z } from "zod";
 import { readJson, writeJson, type Paths } from "@agentic-office/host/state";
 import { allowanceFrom, fitsOf, PIECE, placesOf } from "./fit-facts.ts";
-import type { DeckBase } from "./folder.ts";
+import { slideSizeIn, type DeckBase } from "./folder.ts";
 import { MASTER_MD } from "./master-text.ts";
 import type { OverAtOpen, OversAtOpen } from "./onto-nothing.ts";
 import { largestByKey, overlapsIn, reachOf, type Overlap } from "./overlaps.ts";
 import { flagFault, flagsOf, noFarther } from "./receipt.ts";
+import { withTaller } from "./taller.ts";
 import { sizeFact } from "./text-size.ts";
 import { lineMoreIn } from "./unsure.ts";
 import type { OwnAtOpen } from "./untouched.ts";
@@ -338,6 +339,7 @@ function standingIn(p: Paths, now: DeckBase): Standing[] {
   const had = new Map(opened?.faults ?? []);
   const fits = new Map(opened?.fits ?? []);
   const places = new Map((opened?.places ?? []).map(([a, [x, y]]) => [a, { x, y }] as const));
+  const height = slideSizeIn(now.files["deck.md"])?.h ?? null;
   return flagFiles(now).flatMap((s) => {
     const text = now.files[s.file] ?? "";
     const allow = allowanceFrom(fits, places, text);
@@ -346,7 +348,7 @@ function standingIn(p: Paths, now: DeckBase): Standing[] {
       const own = (kind === "overflows" || kind === "may overflow") && overflowAtOpen(fits, anchor, text);
       const was = had.has(f.key) ? (had.get(f.key) ?? null) : own ? f.size : undefined;
       const mark = was === undefined ? "" : worse(was, f.size, allow(f.key, f.text));
-      return mark === null ? [] : [{ ...f, anchor: s.anchor, file: s.file, mark }];
+      return mark === null ? [] : [{ ...f, text: withTaller(f.text, anchor, text, height), anchor: s.anchor, file: s.file, mark }];
     });
   });
 }
