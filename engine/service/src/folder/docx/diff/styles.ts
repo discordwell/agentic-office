@@ -15,7 +15,7 @@ import { isLangWord } from "@agentic-office/contracts/marks";
 import type { AnchorId, ParagraphBorder, SetParagraph } from "@agentic-office/types";
 import { inMargin } from "../render/styles.ts";
 import { atCommas } from "./commas.ts";
-import { BORDER_WORDS } from "../render/look-words.ts";
+import { BORDER_WORDS, NOT_KEPT } from "../render/look-words.ts";
 import { otherLines } from "./other-lines.ts";
 import { ownLines, takenOutAt } from "./own-lines.ts";
 import { problem, readOnly } from "./problems.ts";
@@ -113,11 +113,12 @@ export function spacingWord(item: string, s: Written): boolean {
   const line = /^line (\d+(?:\.\d+)?)$/u.exec(item);
   if (line !== null) s.line = Number(line[1]);
   if (item === "keep with next") s.keep = true;
+  if (item === NOT_KEPT) s.keep = false;
   if (item === PAGE_BREAK) s.pageBreak = true;
   if (item === KEEP_LINES) s.lines = true;
   const align = ALIGNS[item];
   if (align !== undefined) s.align = align;
-  const kept = item === "keep with next" || item === PAGE_BREAK || item === KEEP_LINES;
+  const kept = ["keep with next", NOT_KEPT, PAGE_BREAK, KEEP_LINES].includes(item);
   return line !== null || kept || align !== undefined;
 }
 

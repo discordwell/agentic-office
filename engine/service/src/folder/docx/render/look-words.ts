@@ -101,6 +101,9 @@ export function ownAlignWord(para: WPara["para"], styleAlign: string): string | 
   return align === "left" ? "left-aligned" : (ALIGNED[align] ?? null);
 }
 
+/** A paragraph told not to keep with the next, where its style keeps. */
+export const NOT_KEPT = "not kept with next";
+
 /** Its own keep with next, page break, alignment, border and fill. */
 function markWords(para: WPara["para"], style: SpacingLook): (string | null)[] {
   const border = para.borders === undefined ? null : borderOf(para);
@@ -109,6 +112,7 @@ function markWords(para: WPara["para"], style: SpacingLook): (string | null)[] {
   const fill = para.fill === undefined || para.fill === "none" ? style.fill : para.fill;
   return [
     para.keepNext === true && !style.keep ? "keep with next" : null,
+    para.keepNext === false && style.keep ? NOT_KEPT : null,
     para.keepLines === true && !style.lines ? "keep lines together" : null,
     para.pageBreak === true && !style.pageBreak ? "page break before" : null,
     ownAlignWord(para, style.align),
