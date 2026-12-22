@@ -6,6 +6,7 @@
 import type { RefusalReason } from "@agentic-office/contracts";
 import { CROWDED, type Placed } from "../../content-area.ts";
 import type { Laid } from "../line-up.ts";
+import { blockTone } from "./block.ts";
 import { drawn, type Drawn } from "./draw.ts";
 import { wordsToCut } from "./fewer.ts";
 import { frameProblem } from "./frames.ts";
@@ -61,7 +62,7 @@ function resolved(c: ComposeCtx): Resolved | RefusalReason {
   const bad = partProblem(parts, c.index) ?? frameProblem(c, parts);
   if (bad !== null) return bad;
   const house = houseTone(c.w.state.deck);
-  const pieces = piecesOf(c.w, c.at.slide.slide, c.op.shapes, parts, c.index, house);
+  const pieces = piecesOf(c.w, c.at.slide.slide, c.op.shapes, parts, c.index, house, blockTone(c.w, c.at));
   return Array.isArray(pieces) ? { parts, pieces } : pieces;
 }
 
@@ -108,7 +109,7 @@ export function planComposed(
   const own =
     house !== null &&
     parts.some(
-      (p) => p.arrange !== "timeline" && p.pieces.some((j) => pieces[j]?.slots.tone === null),
+      (p) => p.arrange !== "timeline" && p.pieces.some((j) => pieces[j]?.slots.tone === null && pieces[j]?.tone.sunk !== true),
     );
   const cards = t.rows.flatMap((x) => x.parts).flatMap((x) => ("looks" in x ? x.looks : []));
   const text = cards[0]?.textPt ?? pt(BASE.text, t.k);

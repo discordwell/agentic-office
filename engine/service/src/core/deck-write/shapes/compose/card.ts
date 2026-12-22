@@ -226,7 +226,7 @@ export function cardSpec(
     name: `Rounded Rectangle ${at.id - 1}`,
     prst: geometry,
     box: at.box,
-    fill: look.fill,
+    fill: look.tone.sunk === true ? "none" : look.fill,
     line: look.tone.line,
     paras: parasOf(s, slots, look, f.lead),
     anchor: "t",

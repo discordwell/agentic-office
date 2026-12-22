@@ -93,6 +93,8 @@ export interface Tone {
   readonly ink: Paint;
   /** No box: no padding either. */
   readonly bare: boolean;
+  /** It stands on a block the layout draws in its fill (block.ts), so it draws none itself. */
+  readonly sunk?: true;
 }
 
 const FILLS: Readonly<Record<PieceTone, Paint>> = {

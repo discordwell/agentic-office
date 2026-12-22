@@ -63,7 +63,8 @@ function iconOf(slots: PieceSlots, path: string): Piece["icon"] | RefusalReason 
 
 /**
  * Each piece of the op resolved, or the first refusal. `parts` gives each piece its part, for its default tone: a
- * timeline's none, else `house`, the deck's own boxes' tone (house.ts), else tint.
+ * timeline's none, else `house`, the deck's own boxes' tone (house.ts), else tint; on a block of the layout, `block`'s
+ * look (block.ts).
  */
 export function piecesOf(
   w: DeckWork,
@@ -72,6 +73,7 @@ export function piecesOf(
   parts: readonly Part[],
   index: number,
   house: PieceTone | null,
+  block: Tone | null,
 ): Piece[] | RefusalReason {
   const out: Piece[] = [];
   for (const p of parts)
@@ -82,7 +84,8 @@ export function piecesOf(
       const path = `ops[${index}].pieces[${j}]`;
       const step = p.arrange === "timeline";
       const t: PieceTone = slots.tone ?? (step ? "none" : (house ?? "tint"));
-      const tone = step ? stepTone(w, slide, t) : toneOf(w, slide, t);
+      const sunk = slots.tone === null && s.fill === null ? block : null;
+      const tone = sunk ?? (step ? stepTone(w, slide, t) : toneOf(w, slide, t));
       const fill =
         s.fill === null ? tone.fill : paintOf(w, slide, s.fill, `${path}.fill`, "fill", null);
       if (typeof fill !== "string" && "code" in fill) return fill;
