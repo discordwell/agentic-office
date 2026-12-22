@@ -70,6 +70,27 @@ describe("a property that still holds words a save replaced", () => {
     );
   });
 
+  it("is named once with another that reads the same, and each replaced word once with its first place", async () => {
+    const file = wordFile(
+      "Quillmere tally.docx",
+      ["By Ulvar Brisk", "Ask Ulvar Brisk for the key.", "Ulvar Brisk counts again in June."].map(para).join(""),
+      undefined,
+      "Quillmere tally",
+      { author: "Ulvar Brisk", lastModifiedBy: "Ulvar Brisk" },
+    );
+    expect((await runAo(["open", file], {})).exit).toBe(0);
+    const line = propertiesLine(file);
+    edit(file, "body.md", "By Ulvar Brisk", "By Ysolt Fenn");
+    edit(file, "body.md", "Ask Ulvar Brisk", "Ask Ysolt Fenn");
+    edit(file, "body.md", "Ulvar Brisk counts", "Ysolt Fenn counts");
+    const saved = await runAo(["save", file], {});
+    expect(saved.exit, saved.text).toBe(0);
+    const said = saved.text.split("\n").filter((l) => l.includes(" still read"));
+    expect(said).toEqual([
+      `The file's author and last modified by still read "Ulvar Brisk", with "Ulvar Brisk", which this save replaced in body.md line 1 and 2 more places: to change the author and last modified by too, write their new words between their quotes on styles.md line ${line}.`,
+    ]);
+  });
+
   it("is not named when the same save writes the property anew", async () => {
     const file = tally("Quillmere tally, 12 May 2032", ["Quillmere tally of 12 May 2032"]);
     expect((await runAo(["open", file], {})).exit).toBe(0);

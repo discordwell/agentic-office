@@ -8,7 +8,7 @@ import {
   WORDS,
   type ShownProperty,
 } from "../folder/docx/render/properties.ts";
-import { holds, wordsTaken } from "./replaced-words.ts";
+import { holds, wordsTaken, type Taken } from "./replaced-words.ts";
 
 /** The properties that name a work, a person or an organisation, which words of the text can be. */
 const NAMING: readonly ShownProperty[] = [
@@ -34,13 +34,27 @@ export function staleProperties(
   const props = k < 0 ? null : readProperties(styles[k] ?? "");
   if (props === null) return [];
   const taken = wordsTaken(base, now, report);
-  return NAMING.flatMap((name) => {
+  const stale = NAMING.flatMap((name) => {
     const text = props[name];
-    const stale = text === undefined ? [] : taken.filter((t) => holds(text, t.words));
-    if (stale.length === 0) return [];
-    const quoted = [...new Set(stale.map((t) => `"${t.words}", which this save replaced in ${t.at}`))];
-    return [
-      `The file's ${WORDS[name]} still reads "${text}", with ${quoted.join(", and ")}: to change the ${WORDS[name]} too, write its new words between its quotes on styles.md line ${k + 1}.`,
-    ];
+    const words = text === undefined ? [] : replacedIn(text, taken);
+    return text === undefined || words.length === 0 ? [] : [{ name: WORDS[name], text, words }];
   });
+  return [...new Set(stale.map((s) => s.text))].map((text) => {
+    const same = stale.filter((s) => s.text === text);
+    const names = same.map((s) => s.name).join(" and ");
+    const quoted = (same[0]?.words ?? []).join(", and ");
+    return `The file's ${names} still ${same.length === 1 ? "reads" : "read"} "${text}", with ${quoted}: to change the ${names} too, write ${same.length === 1 ? "its" : "their"} new words between ${same.length === 1 ? "its" : "their"} quotes on styles.md line ${k + 1}.`;
+  });
+}
+
+/** The replaced words the text holds, none that stand in longer ones of them, each with the first place and a count. */
+function replacedIn(text: string, taken: readonly Taken[]): string[] {
+  const held = [...new Set(taken.map((t) => t.words))].filter((w) => holds(text, w));
+  return held
+    .filter((w) => !held.some((o) => o !== w && holds(o, w)))
+    .map((w) => {
+      const [first, ...more] = [...new Set(taken.flatMap((t) => (t.words === w ? [t.at] : [])))];
+      const others = more.length === 0 ? "" : ` and ${more.length} more ${more.length === 1 ? "place" : "places"}`;
+      return `"${w}", which this save replaced in ${first ?? ""}${others}`;
+    });
 }
