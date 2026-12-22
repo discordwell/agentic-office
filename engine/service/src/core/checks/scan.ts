@@ -93,7 +93,8 @@ function element(n: Named, i: number, name: string, into: MutableScan): void {
     into.outOfRange.add(`${idOf[0]}|${id}`);
 }
 
-/** Each r: attribute names a relationship of the part. */
+/** Each r: attribute names a relationship of the part; an empty one names none, as PowerPoint writes on a link to the
+ *  next slide and on the shapes of a diagram's layout. */
 function references(
   n: Named,
   i: number,
@@ -105,7 +106,7 @@ function references(
     const colon = a.name.indexOf(":");
     if (colon === -1 || n.scope[i]?.get(a.name.slice(0, colon)) !== "r") continue;
     const rel = attr(n, i, "r", a.name.slice(colon + 1)) ?? "";
-    if (!rels.has(rel)) into.broken.add(`${part}|${rel}`);
+    if (rel !== "" && !rels.has(rel)) into.broken.add(`${part}|${rel}`);
   }
 }
 
