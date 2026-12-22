@@ -1,17 +1,28 @@
 // Text a workbook save wrote that a filled neighbour cuts off. The folder's save widens no text column, since a
 // width nobody asked for changes the sheet's look; the receipt names the cells and the width that shows them whole,
 // which format.md's widths line sets up to Excel's widest column, and the model decides: widen the column, or wrap
-// them. Only text wider than that column is told to wrap alone. A number or a date that shows ### is named with its
+// them. Only text wider than that column is told to wrap alone. A long line over or under a table, in a narrow column of
+// it, is told neither, as both spoil the table: on a row that holds nothing else it runs on over the table's columns. A number or a date that shows ### is named with its
 // width too, and never told to wrap, which Excel does to text alone.
 import { WIDEST_COLUMN } from "@agentic-office/contracts";
-import { cellNeed, cutOf, showsHashes, standInOf, widthFor, type StandIn } from "../../core/regions/index.ts";
-import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
-import { columnLetters } from "@agentic-office/types";
+import { linesWithin } from "../../core/printing/index.ts";
+import { cellNeed, cutOf, regionsOf, showsHashes, standInOf, widthFor, type StandIn } from "../../core/regions/index.ts";
+import type { CellModel, Region, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import { columnLetters, formatA1 } from "@agentic-office/types";
 import type { SheetEdit } from "./edits.ts";
 import { writtenCells } from "./written-cells.ts";
 
 /** Cells named one by one; past this many they are counted. */
 const NAMED = 3;
+
+/** A table that long lines stand over or under, in a narrow column of it, and what those lines take to show whole there. */
+interface Beside {
+  readonly table: Region;
+  readonly side: "over" | "under";
+  /** The most characters a line holds that keeps within the table's columns, and how many lines the longest text makes. */
+  readonly chars: number;
+  readonly lines: number;
+}
 
 /** A column's cells the save wrote that the next cell cuts off, by row, and the width their widest needs. */
 export interface CutColumn {
@@ -23,6 +34,8 @@ export interface CutColumn {
   readonly further: readonly number[];
   /** What measured the first of them, where their face is one ao has no widths of. */
   readonly standIn: StandIn | null;
+  /** The table they stand beside, whose column their width would spoil; null for cells told that width. */
+  readonly beside: Beside | null;
 }
 
 /** What the widths said of a face ao has no widths of go by, so that a column fitted to it elsewhere is left alone. */
@@ -70,15 +83,43 @@ export function hashLine(
   return `${sheet.name} column ${letters}: ${cellsNamed(letters, rows)} ${rows.length === 1 ? "shows" : "show"} ###, not ${rows.length === 1 ? "its value" : "their values"}; ${how}`;
 }
 
+/** Times its width a table's column is widened for a line over the table before that spoils it. */
+const SPOILS = 1.5;
+/** The fewest characters a line is cut to: a table narrower than that has no room for a note. */
+const LINE = 30;
+
+/** The table a long line stands over or under, in a column of it that is too narrow for the line: `need` digits. */
+function besideOf(model: WorkbookModel, sheet: SheetModel, c: CellModel, need: number): Beside | null {
+  const { row, col } = c.at;
+  if (widthFor(need, WIDEST_COLUMN) <= widthNow(sheet, col) * SPOILS) return null;
+  if (["right", "center"].includes(model.styles.classOf(c.xf)?.align.horizontal ?? "")) return null;
+  const tables = regionsOf(sheet, model).filter((r) => r.headerRow !== null && r.range.left <= col && col <= r.range.right);
+  const top = (r: Region): number => r.headerRow ?? r.range.top;
+  if (tables.some((r) => top(r) <= row && row <= r.range.bottom)) return null;
+  const table = tables.find((r) => row < top(r)) ?? tables.at(-1);
+  const lines = table === undefined ? null : linesWithin(model, sheet, c, table.range.right);
+  if (table === undefined || lines === null || (lines.lines > 1 && lines.chars < LINE)) return null;
+  return { table, side: row < top(table) ? "over" : "under", ...lines };
+}
+
+/** What shows whole a line that stands beside a table, without widening the table's column for it. */
+function besideText({ sheet, col, rows }: CutColumn, { table, side, chars, lines }: Beside): string {
+  const [they, it] = rows.length === 1 ? ["it stands", "it shows"] : ["they stand", "they show"];
+  const area = formatA1({ ...table.range, top: table.headerRow ?? table.range.top }, null);
+  const cut = lines === 1 ? "" : `in ${rows.length === 1 ? `${lines} ` : ""}lines of at most ${chars} characters, each `;
+  return `${they} ${side} the table ${area}, whose column ${columnLetters(col)} stays ${widthNow(sheet, col)} wide: ${cut}on a row that holds nothing else${lines === 1 ? "" : ","} ${it} whole`;
+}
+
 export function cutLine(c: CutColumn): string {
   const letters = columnLetters(c.col);
   const them = c.rows.length === 1 ? "it" : "them";
   const width = widthFor(c.need, WIDEST_COLUMN);
   const now = widthNow(c.sheet, c.col);
-  const how =
+  const wider =
     width >= c.need
       ? `width ${width} shows ${them} whole (it is ${now}): set ${letters} ${width} on format.md's widths line, or wrap ${them}`
       : `no column width a save sets shows ${them} whole: wrap ${them}`;
+  const how = c.beside === null ? wider : besideText(c, c.beside);
   const further = c.further.slice(0, NAMED).map((r) => `${letters}${r}`);
   const by =
     c.further.length === 0
@@ -89,35 +130,40 @@ export function cutLine(c: CutColumn): string {
   return `${c.sheet.name} column ${letters}: ${cellsNamed(letters, c.rows)}, which this save wrote, ${c.rows.length === 1 ? "shows its" : "show their"} text cut off by ${by}; ${how}`;
 }
 
-/** Each column with text the save wrote that the next cell cuts off now. */
+/** Each column with text the save wrote that the next cell cuts off now; the lines beside a table in it apart. */
 export function cutWritten(after: WorkbookModel, edits: readonly SheetEdit[]): CutColumn[] {
   return after.sheets.flatMap((s) => {
     if (s.kind !== "worksheet") return [];
-    const cut = new Map<number, Pick<CutColumn, "rows" | "need" | "further" | "standIn">>();
+    const cut = new Map<string, CutColumn>();
     for (const { row, col } of writtenCells(
       edits.filter((e) => "sheet" in e && e.sheet === s.name),
     )) {
       const c = s.cells.get(row, col);
       const at = c === undefined ? null : cutOf(after, s, c);
       if (c === undefined || at === null) continue;
-      const was = cut.get(col) ?? { rows: [], need: 0, further: [], standIn: null };
-      cut.set(col, {
-        rows: [...was.rows, row],
-        need: Math.max(was.need, at.need),
-        further: at.next ? was.further : [...was.further, row],
-        standIn: was.standIn ?? standInOf(after, c.xf),
+      const beside = besideOf(after, s, c, at.need);
+      const key = `${col}:${beside === null ? "" : `${beside.side}${beside.table.id}`}`;
+      const was = cut.get(key);
+      cut.set(key, {
+        sheet: s,
+        col,
+        rows: [...(was?.rows ?? []), row],
+        need: Math.max(was?.need ?? 0, at.need),
+        further: at.next ? (was?.further ?? []) : [...(was?.further ?? []), row],
+        standIn: was?.standIn ?? standInOf(after, c.xf),
+        beside: together(was?.beside ?? null, beside),
       });
     }
     const sorted = (rows: readonly number[]): number[] => rows.toSorted((a, b) => a - b);
-    return [...cut]
-      .toSorted(([a], [b]) => a - b)
-      .map(([col, x]) => ({
-        sheet: s,
-        col,
-        rows: sorted(x.rows),
-        need: x.need,
-        further: sorted(x.further),
-        standIn: x.standIn,
-      }));
+    return [...cut.values()]
+      .toSorted((a, b) => a.col - b.col)
+      .map((x) => ({ ...x, rows: sorted(x.rows), further: sorted(x.further) }));
   });
+}
+
+/** Two lines' ways to stand beside one table as one: the shorter lines and the more of them, of those that take any. */
+function together(a: Beside | null, b: Beside | null): Beside | null {
+  if (a === null || b === null || a.lines === 1) return b;
+  if (b.lines === 1) return a;
+  return { ...b, chars: Math.min(a.chars, b.chars), lines: Math.max(a.lines, b.lines) };
 }

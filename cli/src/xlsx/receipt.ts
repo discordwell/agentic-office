@@ -78,7 +78,7 @@ function cutNow(
     const old = was(s);
     return narrowColumns(after, s).flatMap((n) => {
       if (n.standIn !== null && n.cut > (old.get(n.col)?.cut ?? 0)) standIns.add(standInSaid(n.standIn));
-      const mine = written.find((w) => w.sheet === s && w.col === n.col)?.rows.length ?? 0;
+      const mine = written.filter((w) => w.sheet === s && w.col === n.col).reduce((k, w) => k + w.rows.length, 0);
       const [hashes, cut] = [
         n.cells - (old.get(n.col)?.cells ?? 0),
         n.cut - (old.get(n.col)?.cut ?? 0) - mine,

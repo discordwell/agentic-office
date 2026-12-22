@@ -3,7 +3,7 @@
 // where wrapping it in its own column makes one row as tall as all its lines. The columns are measured as Excel on
 // Windows and LibreOffice draw them, narrower than on a Mac, so the lines keep within them in all three.
 import { columnLetters, formatA1 } from "@agentic-office/types";
-import type { SheetModel, WorkbookModel } from "../sml/index.ts";
+import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
 import type { PrintEstimate } from "./estimate.ts";
 import { columnPoints, holds, NARROW_DIGIT_PX, textPoints } from "./measure.ts";
 
@@ -49,6 +49,27 @@ function parts(sheet: SheetModel, r: number): boolean {
   return !alone || sheet.merges.some(on) || sheet.tables.some((t) => on(t.range));
 }
 
+/** A typed text in the longest lines that each keep within the columns from its own to `last`; null where none do. */
+export function linesWithin(
+  model: WorkbookModel,
+  sheet: SheetModel,
+  c: CellModel,
+  last: number,
+): Pick<Split, "chars" | "lines"> | null {
+  if (c.input.kind !== "text") return null;
+  const text = c.input.s;
+  let room = 0;
+  for (let col = c.at.col; col <= last; col++) room += columnPoints(sheet, col, NARROW_DIGIT_PX);
+  if (textPoints(model, c, text) <= room) return { chars: text.length, lines: 1 };
+  const guess = Math.ceil((room * text.length) / textPoints(model, c, text)) + 2;
+  for (let chars = Math.min(text.length - 1, guess); chars > 0; chars--) {
+    const lines = cut(text, chars);
+    if (lines === null) return null;
+    if (lines.every((l) => textPoints(model, c, l) <= room)) return { chars, lines: lines.length };
+  }
+  return null;
+}
+
 /**
  * The longest lines the text that runs out takes that each keep within the columns from its own to the last printed
  * were it in its cell, where it is typed text, those columns are more than its own, and the rows its lines go in are
@@ -57,19 +78,11 @@ function parts(sheet: SheetModel, r: number): boolean {
 export function splitOf(model: WorkbookModel, sheet: SheetModel, spill: Spill): Split | null {
   const { at, within } = spill;
   const c = sheet.cells.get(at.row, at.col);
-  if (within <= at.col || c === undefined || c.input.kind !== "text") return null;
-  const text = c.input.s;
-  let room = 0;
-  for (let col = at.col; col <= within; col++) room += columnPoints(sheet, col, NARROW_DIGIT_PX);
-  const guess = Math.ceil((room * text.length) / textPoints(model, c, text)) + 2;
-  for (let chars = Math.min(text.length - 1, guess); chars > 0; chars--) {
-    const lines = cut(text, chars);
-    if (lines === null) return null;
-    if (!lines.every((l) => textPoints(model, c, l) <= room)) continue;
-    const inserted = !free(sheet, [at.row + 1, at.row + lines.length - 1], [at.col, within]);
-    return inserted && parts(sheet, at.row) ? null : { chars, lines: lines.length, inserted };
-  }
-  return null;
+  if (within <= at.col || c === undefined) return null;
+  const split = linesWithin(model, sheet, c, within);
+  if (split === null || split.lines === 1) return null;
+  const inserted = !free(sheet, [at.row + 1, at.row + split.lines - 1], [at.col, within]);
+  return inserted && parts(sheet, at.row) ? null : { ...split, inserted };
 }
 
 /**
