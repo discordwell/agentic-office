@@ -131,11 +131,14 @@ export function renamedIn(was: Lines, now: Lines, from: Asks, to: Asks): Renamed
 
 const STATE =
   /^(?:open|done|yes|no|ok|new|late|ready|sent|paid|due|draft|final|active|inactive|pending|live|lost|won|hold|on hold|in progress|to ?do|x|✓|✔|\p{L}+ed|not \p{L}+|offen|erledigt|bezahlt|fertig|ja|nein|neu|oui|non|payé|fait|sí|si|pagado|hecho|abierto|cerrado|klaar|betaald|open|gesloten|ge\p{L}+t)$/iu;
+/** Under such a header, words for where a thing stands: "in review", "with the printer", "awaiting reply". */
+const STAGE = /^(?:in|on|at|with|under|for|to|out|not|part|half|awaiting|waiting|needs?) \p{L}/iu;
 const OF_STATES = /(?<!\p{L})(?:status|state|stage|phase|progress|done|paid|priority|result|outcome|stand|statut|état|estado|stato|erledigt|bezahlt)(?!\p{L})/iu;
 
 /**
- * Whether the cells that held the value go from one state to the next where they hold `word` now: by a header above
- * them, by the words, or by a drop-down that offered both.
+ * Whether the cells that held the value go from one state to the next where they hold `word` now: by the words, by a
+ * drop-down that offered both, or by a header above them where a word of the column is one of a state. A header alone
+ * tells nothing: "State" stands over what a thing is made of too.
  */
 export function ofStates(was: Lines, from: Asks, word: string): boolean {
   const { sheet: key, left, top } = from.line;
@@ -143,7 +146,13 @@ export function ofStates(was: Lines, from: Asks, word: string): boolean {
   const [first] = was.having(from.line, from.value, from.strict) ?? [];
   if (sheet === undefined || first === undefined) return false;
   const above = was.cells({ sheet: key, left, right: left, top: Math.max(1, top - 1), bottom: first.at.row - 1 });
-  const headed = above.map(valueOf).some((v) => v?.kind === "text" && OF_STATES.test(v.s));
+  const textOf = (c: CellModel): string => {
+    const v = valueOf(c);
+    return v?.kind === "text" ? v.s : "";
+  };
+  const head = above.find((c) => OF_STATES.test(textOf(c)))?.at.row;
+  const words = head === undefined ? [] : [word, ...was.cells(from.line).filter((c) => c.at.row > head).map(textOf)];
+  const headed = words.some((w) => STATE.test(w) || STAGE.test(w));
   const drop = validationAt(sheet, first.at.row, first.at.col);
   const offered = drop !== null && takes(was.model, sheet, drop, { kind: "text", s: word }) !== false;
   return headed || offered || [wordOf(from.value), word].some((w) => STATE.test(w));

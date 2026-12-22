@@ -20,20 +20,23 @@ export const bookOf = ({ doc, model }: Opened): Book => ({
   },
 });
 
-/** `was`: the workbook as `version` holds it, which the save went from; `now`: as it left it. */
+/** `was`: the workbook as `version` holds it, which the save went from; `now`: as it left it. `names`: the new names its drop-downs do not offer yet. */
 export function bookUntrue(
   p: Paths,
   was: Opened,
   version: VersionId,
   now: Opened,
   env: NodeJS.ProcessEnv,
-): LeftUntrue | null {
+): (LeftUntrue & Pick<ReturnType<typeof soughtUntrue>, "names">) | null {
   if (versionAt(p.file) === version) return null;
-  return leftUntrue(p, { version, found: () => version }, env, (found) => {
+  let known: ReturnType<typeof soughtUntrue>["names"] = [];
+  const left = leftUntrue(p, { version, found: () => version }, env, (found) => {
     const bytes = found === version ? null : keptBytes(p, found as VersionId);
     const opened = bytes === null ? was : modelOf(bytes);
     const from = typeof opened === "string" ? was : opened;
-    const { untrue, told } = soughtUntrue(from.model, now.model);
+    const { untrue, told, names } = soughtUntrue(from.model, now.model);
+    known = names;
     return [...untrue, ...untrueIn({ ...bookPlaces(bookOf(from), bookOf(now)), told }, () => [], today())];
   });
+  return { ...left, names: known };
 }

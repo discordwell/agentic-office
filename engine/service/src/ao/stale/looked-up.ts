@@ -9,7 +9,7 @@
 import { shownText, valueOf } from "../../core/regions/index.ts";
 import type { CellModel, WorkbookModel } from "../../core/sml/index.ts";
 import { laneOf, lineKey, Lines, ofStates, plain, renamedIn, wordOf } from "./held.ts";
-import { rulesUntrue } from "./rules.ts";
+import { rulesUntrue, type NewName } from "./rules.ts";
 import type { Untrue } from "./say.ts";
 import type { Sought } from "./sought.ts";
 
@@ -170,6 +170,8 @@ export function strayLine(model: WorkbookModel): string | null {
 export interface SoughtUntrue {
   readonly untrue: readonly Untrue[];
   readonly told: ReadonlySet<string>;
+  /** The new names a drop-down does not offer yet, each with its column. */
+  readonly names: readonly NewName[];
 }
 
 /** What the work left formulas looking for in vain, and what those it wrote miss, from the workbook as found and as it is. */
@@ -178,8 +180,10 @@ export function soughtUntrue(before: WorkbookModel, after: WorkbookModel): Sough
   const stood = new Set(strays(was).map((s) => strayAt(was, s)));
   const missed = strays(now).filter((s) => !stood.has(strayAt(now, s)));
   const lost = lostIn(was, now);
+  const rules = rulesUntrue(was, now);
   return {
-    untrue: [...lost.map((l) => lostUntrue(now, l)), ...rulesUntrue(was, now), ...missed.map((s) => strayUntrue(now, s))],
+    names: rules.names,
+    untrue: [...lost.map((l) => lostUntrue(now, l)), ...rules.untrue, ...missed.map((s) => strayUntrue(now, s))],
     told: new Set(lost.flatMap((l) => l.of.map((s) => now.a1((s.key ?? s.cell).at)))),
   };
 }

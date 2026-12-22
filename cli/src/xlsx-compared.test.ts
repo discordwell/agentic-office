@@ -88,6 +88,17 @@ describe("a word that formulas compare cells with", () => {
     expect(await saved(file, "| Open |", "| Billed on 3 May |")).toEqual([]);
   });
 
+  it("is named under a header State where the words are not states", async () => {
+    const lines = await saved(yard({ head: "State", offers: "Timber,Rope,Paint" }), "| Timber |", "| Wood |");
+    expect(lines.map((l) => l.replace(/: .*$/u, ""))).toEqual(["Stock!D2 and 3 more formulas", "Sum!B1", "The drop-down on Stock!B2:B9"]);
+  });
+
+  it("is not named where every row goes to the next stage, whatever its words", async () => {
+    const place = (row: number): string => `IF(B${row}="In review","Loft","Shed")`;
+    const file = yard({ head: "Stage", place, words: { Timber: "In review", Rope: "With the printer" } });
+    expect(await saved(file, "| In review |", "| At the binder |")).toEqual([]);
+  });
+
   it("is not named where a formula of the list gives its other answer", async () => {
     const s = new XSheet("Tides");
     s.line(1, 1, [{ v: "Day" }, { v: "Feet" }, { v: "Water" }, { v: "Boats" }]);
@@ -138,6 +149,57 @@ describe("a word a rule of the sheet holds", () => {
     expect(one).toContain('- The colour rule on Stock!B2:B9: it looks for "Timber" in Stock!B1:B5');
     expect(one).not.toContain("drop-down");
     expect(await write((t) => t.replaceAll("Timber", "Wood"))).toMatch(/^Closed: /u);
+  });
+
+  /** The receipt of a save that changes the pieces' lines so. */
+  const receiptOf = async (file: string, change: (text: string) => string): Promise<string> => {
+    await runAo(["open", file], {});
+    const path = join(`${file}.ao`, "sheets", "Stock.md");
+    writeFileSync(path, change(readFileSync(path, "utf8")));
+    return (await runAo(["save", file], {})).text;
+  };
+
+  it("is asked of the drop-down alone, where another line asked for the old word back", async () => {
+    const text = await receiptOf(ruled("Timber,Rope,Paint"), (t) => t.replaceAll("| Timber", "| Wood"));
+    expect(text).not.toContain("not one of its list's choices");
+    expect(text).toContain('Write "Wood" for it on its line in format.md');
+  });
+
+  it("does not hide a cell of the save that holds a word of its own", async () => {
+    const text = await receiptOf(ruled("Timber,Rope,Paint"), (t) => t.replaceAll("| Timber", "| Wood").replace("| Rope", "| Twine"));
+    expect(text).toContain("Stock!B3 took Twine, which is not one of its list's choices (list: Timber, Rope, Paint): write one of them");
+    expect(text).toContain('Write "Wood" for it on its line in format.md');
+  });
+
+  it("is asked back where only some of its rows say another", async () => {
+    const text = await receiptOf(ruled("Timber,Rope,Paint"), (t) => t.replace("| Timber", "| Wood"));
+    expect(text).toContain("Stock!B2 took Wood, which is not one of its list's choices");
+    expect(text).not.toContain("since this work");
+  });
+
+  it("is asked of the drop-down however many formulas look for it", async () => {
+    const s = new XSheet("Stock");
+    s.line(1, 1, [{ v: "Piece" }, { v: "Kind" }, { v: "Place" }]);
+    PIECES.forEach(([piece, kind], k) => s.line(k + 2, 1, [{ v: piece }, { v: kind }, { f: byKind(k + 2), v: "Shed" }]));
+    ["Loft", "Shed", "Cork"].forEach((w, k) => s.line(k + 8, 5, [{ f: `COUNTIFS(B$2:B$${k + 5},"Timber")`, v: 2 }, { v: w }]));
+    s.validations.push({ sqref: "B2:B5", type: "list", formula1: '"Timber,Rope,Paint"' });
+    const text = await receiptOf(bookFile("Yard.xlsx", [s]), (t) => t.replaceAll("| Timber", "| Wood"));
+    expect(text).not.toContain("not one of its list's choices");
+    expect(text).toContain('The drop-down on Stock!B2:B5: it offers "Timber"');
+  });
+
+  it("is asked of the cell a drop-down reads it from", async () => {
+    const s = new XSheet("Stock");
+    s.line(1, 1, [{ v: "Piece" }, { v: "Kind" }]);
+    PIECES.forEach(([piece, kind], k) => s.line(k + 2, 1, [{ v: piece }, { v: kind }]));
+    s.validations.push({ sqref: "B2:B5", type: "list", formula1: "Chandlery!$A$1:$A$3" });
+    const kinds = new XSheet("Chandlery");
+    ["Rope", "Timber", "Paint"].forEach((w, k) => kinds.line(k + 1, 1, [{ v: w }]));
+    const text = await receiptOf(bookFile("Yard.xlsx", [s, kinds]), (t) => t.replaceAll("| Timber", "| Wood"));
+    expect(text).not.toContain("not one of its list's choices");
+    expect(text).toContain(
+      'The drop-down on Stock!B2:B5: it offers "Timber", which Stock!B1:B5 calls "Wood" since this work. Write "Wood" in Chandlery!A2, which it reads, unless it means something else.',
+    );
   });
 
   it("is not named where the drop-down offers both, nor where one row goes to another kind", async () => {

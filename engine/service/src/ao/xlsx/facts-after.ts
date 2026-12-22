@@ -3,15 +3,17 @@
 // adds to a write (a value off a cell's list, a table column to name), charts redrawn, and the cells whose values the
 // reader's region decides.
 import { headingsText, mergeText, totalsText, type SheetApplied } from "@agentic-office/contracts";
-import { cutOff, takes, validationAt, valueOf } from "../../core/regions/index.ts";
+import { cutOff } from "../../core/regions/index.ts";
 import type { WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, columnNumber, formatA1, parseA1 } from "@agentic-office/types";
+import type { NewName } from "../stale/index.ts";
 import { besideLine } from "./beside-line.ts";
 import { departedLines, type Asked } from "./departs.ts";
 import { formatLines } from "./formats-said.ts";
 import type { NewError } from "./errors-now.ts";
 import { heightLines } from "./heights.ts";
 import { movedLines } from "./moved-lines.ts";
+import { offLine, type Wrote } from "./off-list.ts";
 import { paperLine, printLine, type Looked, type Print } from "./print-line.ts";
 import { regionLine, type Regional } from "./region-line.ts";
 import { cellsOf, EACH } from "./rule-groups.ts";
@@ -72,35 +74,11 @@ function testText(n: Extract<Note, { note: "rule_extended" }>): string {
   return `, each cell tested by its own cells as before: its line reads \`when ${n.test}\`, the test of ${at}`;
 }
 
-/**
- * Whether a cell a call found off its list is off it in the saved workbook too: a list given that choice, or a cell
- * its range reads written, in the same save is checked against the list as the save leaves it.
- */
-function stillOff(n: Extract<Note, { note: "outside_validation" }>, after: WorkbookModel): boolean {
-  const p = parseA1(n.at);
-  const sheet = p.ok ? after.sheets.find((s) => s.name === p.sheet) : undefined;
-  if (!p.ok || sheet === undefined) return true;
-  const [row, col] = [p.range.top, p.range.left];
-  const v = validationAt(sheet, row, col);
-  const c = sheet.cells.get(row, col);
-  const value = c === undefined ? null : valueOf(c);
-  if (v === null || value === null || value.kind === "error") return true;
-  return takes(after, sheet, v, value) !== true;
-}
-
-function offLine(
-  n: Extract<Note, { note: "outside_validation" }>,
-  after: WorkbookModel,
-): string | null {
-  if (n.cells === 1 && !stillOff(n, after)) return null;
-  const more = n.cells > 1 ? `, and ${n.cells - 1} more cells` : "";
-  return `${n.at} took ${n.sent}, which is not one of its list's choices (${n.rule}${more}): write one of them`;
-}
-
-function noteLine(n: Note, after: WorkbookModel): string | null {
+function noteLine(n: Note, x: Wrote): string | null {
+  const { after } = x;
   switch (n.note) {
     case "outside_validation":
-      return offLine(n, after);
+      return offLine(n, x);
     case "table_reference":
       return `${n.at} reads ${n.range}, all of a table's rows: name it ${n.use}, so a row added to the table counts`;
     case "rule_extended":
@@ -222,12 +200,14 @@ export interface Facts {
 /**
  * What every applied call did besides its lines, each list in its order. Widths, cut text and pages are as the saved
  * workbook `after` holds them; a later call's word on a cell or a sheet stands. `looked`: the cells the save's look
- * lines gave their looks and its range lines their formulas (new-looks.ts lookedCells), and those whose look it kept.
+ * lines gave their looks and its range lines their formulas (new-looks.ts lookedCells), and those whose look it kept;
+ * `names`: the things the work gave a new name their drop-downs do not offer yet.
  */
 export function factsAfter(
   applied: readonly SheetApplied[],
   after: WorkbookModel,
   looked: Asked,
+  names: readonly NewName[] = [],
 ): Facts {
   const out = { errors: [] as NewError[], other: [] as string[] };
   const readable: string[] = [];
@@ -262,7 +242,7 @@ export function factsAfter(
         (manyGone !== null && ruleGone(n)) ||
         (n.note === "text_cut" && (!stillCut(n, after) || !n.within.includes(":")))
           ? []
-          : (noteLine(n, after) ?? []),
+          : (noteLine(n, { after, cells: a.cells, names }) ?? []),
       ),
       ...laid.other,
     );

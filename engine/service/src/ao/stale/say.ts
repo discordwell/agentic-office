@@ -28,6 +28,8 @@ export interface Untrue {
   readonly rank: 1 | 2 | 3;
   /** All three as the receipt says them; "" for what only the end of the work names, as a later save may well mend it. */
   readonly line: string;
+  /** Said however many others there are, as another line of the receipt was left out for it. */
+  readonly always?: boolean;
 }
 
 /** Lines a receipt says; the rest are counted. */
@@ -316,7 +318,8 @@ export function untrueIn(
 /** The receipt's lines: the first of them, and how many more there are. */
 export function untrueLines(found: readonly Untrue[]): string[] {
   const all = found.filter((u) => u.line !== "");
-  const more = all.length - SAID;
+  const said = all.filter((u, k) => k < SAID || u.always === true);
+  const more = all.length - said.length;
   const rest = `${plural(more, "more thing")} this save left untrue: put these right and save, and the next receipt names ${more === 1 ? "it" : "them"}.`;
-  return [...all.slice(0, SAID).map((u) => u.line), ...(more > 0 ? [rest] : [])];
+  return [...said.map((u) => u.line), ...(more > 0 ? [rest] : [])];
 }

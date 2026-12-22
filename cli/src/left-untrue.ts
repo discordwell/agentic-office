@@ -77,7 +77,7 @@ function foundBy(kept: string | null, own: () => string, find: (found: string) =
   return { found, all: find(found) };
 }
 
-const faultOf = ({ line, ...u }: Untrue, named: boolean): StillFault => ({
+const faultOf = ({ line, always: _, ...u }: Untrue, named: boolean): StillFault => ({
   ...u,
   key: `untrue ${u.key}`,
   named,

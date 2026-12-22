@@ -279,6 +279,7 @@ function answered(
   };
   const problems = [...read, ...cutLines(cut, folders, nowNamed(s.now.model, after.layout.model))];
   const states = statesStanding(end.layout.model, s.states ?? []);
+  const untrue = bookUntrue(p, s.now, base.version, end.layout, s.env);
   const receipt = xlsxReceipt({
     name: p.name,
     problems,
@@ -301,10 +302,10 @@ function answered(
     after: after.layout.model,
     beside: (found) => notBeside(found, p.file, s.env),
     folders,
+    names: untrue?.names ?? [],
     began: () => bookBegan(p),
   });
   const stood = faultsIn(p);
-  const untrue = bookUntrue(p, s.now, base.version, end.layout, s.env);
   const made = madeBy(sent, s.now.model, end.layout.model);
   const faults = bookLeft({ before: s.now.model, after: end.layout.model, made, states }, stood);
   keepFaults(p, [...faults, ...(untrue?.faults ?? stood.filter((f) => f.watch === undefined))], s.env);

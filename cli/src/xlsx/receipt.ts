@@ -45,6 +45,7 @@ import {
   type SheetEdit,
 } from "@agentic-office/service/ao/xlsx";
 import { columnLetters, parseA1, type XfIndex } from "@agentic-office/types";
+import type { NewName } from "@agentic-office/service/ao";
 import { UNSOURCED, type Placed } from "../dates-said.ts";
 import { wrongDayLine } from "../wrong-weekday.ts";
 import { chartsCut } from "./charts-cut.ts";
@@ -132,6 +133,8 @@ export interface ReceiptInput {
   readonly beside?: (found: readonly Placed[]) => readonly Placed[];
   /** The agent's files and the folder the save left, to place each line not written. */
   readonly folders?: Folders;
+  /** The things the work gave a new name their drop-downs do not offer yet, which another line of the save's answer names. */
+  readonly names?: readonly NewName[];
   /** The workbook as the session first laid it out, where kept: a chart it lacks was drawn here. */
   readonly began?: () => WorkbookModel | null;
 }
@@ -323,6 +326,7 @@ export function xlsxReceipt(x: ReceiptInput): string {
     x.sent.applied.map((a) => a.result),
     x.after,
     { ...lookedCells(written, named), kept: looksKept(x.before, x.after, written, named) },
+    x.names,
   );
   const errors = errorsNow(facts.errors, x.after);
   const shows = appeared(x.before, x.after, written);

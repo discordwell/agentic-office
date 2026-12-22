@@ -12,7 +12,7 @@ export { regionsOf } from "./regions.ts";
 export { TOTAL_LABEL } from "./scan.ts";
 export { shownText } from "./shown.ts";
 export { edgeOf, touchingColumns } from "./touching.ts";
-export { takes, validationAt } from "./validations.ts";
+export { listCells, takes, validationAt } from "./validations.ts";
 export { WINDOW_ROWS } from "./views.ts";
 export { CELL_CAP } from "./window.ts";
 export {

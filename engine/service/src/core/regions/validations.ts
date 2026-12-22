@@ -4,7 +4,7 @@
 import type { SheetView } from "@agentic-office/contracts";
 import { formatA1, type Area, type SheetKey } from "@agentic-office/types";
 import { readFormula, type SheetNames } from "../formula/index.ts";
-import type { SheetModel, Validation, WorkbookModel } from "../sml/model.ts";
+import type { CellModel, SheetModel, Validation, WorkbookModel } from "../sml/model.ts";
 import { renderNumber } from "../sml/numfmt.ts";
 import { valueOf } from "./grid.ts";
 import { shownText } from "./shown.ts";
@@ -59,19 +59,29 @@ interface Entry {
 /** A list's entries: its own text, or what the cells it reads hold, blanks left out; null when neither reads. */
 function entries(model: WorkbookModel, host: SheetModel, v: Validation): Entry[] | null {
   if (v.listValues !== null) return v.listValues.map((text) => ({ text, n: null }));
+  return cellsRead(model, host, v)?.map((c) => {
+    const value = valueOf(c);
+    return { text: shownText(c, model).shown, n: value?.kind === "number" ? value.n : null };
+  }) ?? null;
+}
+
+/** The cells a list's range or name reads, those that show nothing left out; null when it does not read. */
+function cellsRead(model: WorkbookModel, host: SheetModel, v: Validation): CellModel[] | null {
   const r = listRange(model, host, v.formula1);
   const sheet = r?.sheet == null ? host : model.sheets.find((s) => s.key === r.sheet);
   if (r === null || sheet === undefined) return null;
-  const out: Entry[] = [];
+  const out: CellModel[] = [];
   for (let row = r.range.top; row <= r.range.bottom; row++)
     for (let col = r.range.left; col <= r.range.right; col++) {
       const c = sheet.cells.get(row, col);
-      const text = c === undefined ? "" : shownText(c, model).shown;
-      const value = c === undefined ? null : valueOf(c);
-      if (text !== "") out.push({ text, n: value?.kind === "number" ? value.n : null });
+      if (c !== undefined && shownText(c, model).shown !== "") out.push(c);
     }
   return out;
 }
+
+/** The cells a list reads its choices from; none for one whose choices are typed or do not read. */
+export const listCells = (model: WorkbookModel, host: SheetModel, v: Validation): CellModel[] =>
+  v.listValues === null ? (cellsRead(model, host, v) ?? []) : [];
 
 /** A bound as a person reads it: a date's serial as its date, a time's fraction as its time, else as written. */
 function boundText(model: WorkbookModel, type: Validation["type"], f: string): string {
