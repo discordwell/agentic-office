@@ -12,8 +12,8 @@ import { storedEdits } from "./sheet-values.ts";
 import { widthEdits, type Widths } from "./sheet-widths.ts";
 
 export interface CopyAsk {
-  /** The places of the sheets that print. */
-  readonly printing: readonly number[];
+  /** The places of the sheets that print; null for the ones the file shows. */
+  readonly printing: readonly number[] | null;
   readonly fits: readonly PrintAsk[];
   /** The cells handed over as their stored value alone. */
   readonly stored: readonly CellModel[];

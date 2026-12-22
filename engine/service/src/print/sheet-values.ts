@@ -25,9 +25,11 @@ const LACKED: ReadonlySet<string> = new Set(
 const OPERATOR = /\b_xlfn\.(?:SINGLE|ANCHORARRAY)\(/iu;
 const ARRAYS: ReadonlySet<string> = new Set(["array", "dynamic_array", "data_table"]);
 
-/** Whether the formula calls a function LibreOffice lacks, an add-in's or a workbook's own among them. */
-const beyondIt = (f: FormulaInfo): boolean =>
-  OPERATOR.test(f.stored) || f.functions.some((n) => LACKED.has(n) || !FUNCTION_CATALOG.functions.has(n));
+/** The functions a formula calls that LibreOffice lacks, an add-in's or a workbook's own among them. */
+export const lackedOf = (f: FormulaInfo): string[] => [
+  ...new Set(f.functions.filter((n) => LACKED.has(n) || !FUNCTION_CATALOG.functions.has(n))),
+];
+const beyondIt = (f: FormulaInfo): boolean => OPERATOR.test(f.stored) || lackedOf(f).length > 0;
 
 /** The cells whose stored value is drawn: those of an array, and those whose formula LibreOffice cannot work out. */
 export function storedCells(model: WorkbookModel): CellModel[] {

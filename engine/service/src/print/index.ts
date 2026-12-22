@@ -18,6 +18,8 @@ export {
 } from "./picture.ts";
 export { readPicture } from "../core/pdf/pictures/index.ts";
 export type { SheetPages, Unstored, WorkbookDrawn } from "./sheet.ts";
+export { sheetLook } from "./sheet-look.ts";
+export { lackedOf } from "./sheet-values.ts";
 export { PRINT_FORMS, printKind, printWords, readPrint, type PrintKind, type PrintRead } from "./words.ts";
 export { wordLook, type Look } from "./word-look.ts";
 export type { WordDrawn } from "./word.ts";

@@ -2,7 +2,8 @@
 // conversion client to a PDF, over a transport that runs soffice here with a private profile that runs no macro and
 // loads no linked picture, and PDFium draws each page in its worker. A PDF needs no conversion, so it is drawn with
 // no soffice. A Word file is drawn as it reads with its pending changes accepted (the clean look, word-look.ts): its
-// markup would run old and new words together in a page's first words, and move the breaks.
+// markup would run old and new words together in a page's first words, and move the breaks. A workbook is drawn with
+// the values it stores, where LibreOffice would work out its arrays anew or show #NAME? (sheet-look.ts).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -34,7 +35,7 @@ import { lookWide } from "./wide-tables.ts";
 import type { Said } from "./verbs.ts";
 import { LATE, limitOf, undrawn, type Limit } from "./limit.ts";
 import { longSidePx, sizesSaid } from "./zoom.ts";
-import { wordLook } from "@agentic-office/service/print";
+import { sheetLook, wordLook } from "@agentic-office/service/print";
 
 /**
  * The pending changes a drawing with them accepted leaves out, which a reader of the file in Word still sees marked,
@@ -153,17 +154,19 @@ export async function aoLook(
   if (!existsSync(p.file)) return { exit: 2, text: `ao: no file ${p.file}` };
   const closed = out === null && !existsSync(p.folder);
   const pdf = /\.pdf$/iu.test(p.name);
+  const sheets = /\.xls[xm]$/iu.test(p.name);
   const transport = pdf ? AS_IS : aoHost().converter(env, limit);
   if (transport === null) return { exit: 0, text: `ao look: ${aoHost().noConverter()}` };
   const engine = pdfiumEngine();
   const converter = officeConverter(transport);
-  const accepted = (bytes: Uint8Array): Uint8Array => {
+  const drawable = (bytes: Uint8Array): Uint8Array => {
+    if (sheets) return sheetLook(bytes);
     const clean = pdf ? bytes : wordLook(bytes, "clean");
     return typeof clean === "string" ? bytes : clean;
   };
   const draw: Draw = (bytes, pages) =>
     renderPages(
-      { name: p.name, bytes: accepted(bytes) },
+      { name: p.name, bytes: drawable(bytes) },
       { pages, longSidePx: longSidePx(view.zoom), goOn: () => limit.left() > 0 },
       { converter, engine },
       limit.left(),
@@ -230,7 +233,7 @@ export async function aoLook(
       return `page ${page.page}${at}${since}${unshown[i] ?? ""}: ${firstWords(body[i] ?? page.lines)}`;
     });
     const read = readThese(paths);
-    const sheet = /\.xls[xm]$/iu.test(p.name) ? ", or one sheet with --sheet" : "";
+    const sheet = sheets ? ", or one sheet with --sheet" : "";
     const some =
       drawn.value.pages.length < pageCount && late.length === 0
         ? [

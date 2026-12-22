@@ -7,6 +7,7 @@ import { printPagesText, type OpenDocument } from "@agentic-office/contracts";
 import { escapeText, partXml, replaceParts, savePackage } from "@agentic-office/service/core";
 import { acrossText, printEstimate, printPagesOf, wrapText } from "@agentic-office/service/core/printing";
 import { printingOnly } from "@agentic-office/service/core/sheet-write";
+import { lackedOf } from "@agentic-office/service/print";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1, parseA1 } from "@agentic-office/types";
 import { limitOf, type Limit } from "../limit.ts";
@@ -92,15 +93,23 @@ const NAMED = 6;
  */
 function unstoredNote(sheet: SheetModel): string | null {
   const at: string[] = [];
+  const lacked = new Set<string>();
   for (const row of sheet.cells.rowNumbers())
-    for (const c of sheet.cells.row(row))
-      if (c.formula !== null && c.cached === null) at.push(`${columnLetters(c.at.col)}${c.at.row}`);
+    for (const c of sheet.cells.row(row)) {
+      if (c.formula === null || c.cached !== null) continue;
+      at.push(`${columnLetters(c.at.col)}${c.at.row}`);
+      for (const f of lackedOf(c.formula)) lacked.add(f);
+    }
   if (at.length === 0) return null;
   const named = at.slice(0, NAMED).join(", ");
   const more = at.length > NAMED ? ` and ${at.length - NAMED} more` : "";
   const cells = at.length === 1 ? "1 formula cell holds" : `${at.length} formula cells hold`;
   const them = at.length === 1 ? "it" : "them";
-  return `sheet ${JSON.stringify(sheet.name)}: ${cells} no stored value (${named}${more}): the pages show what the renderer works out for ${them}, and Excel works ${them} out itself when it opens the file`;
+  const nameless =
+    lacked.size === 0
+      ? ""
+      : `; the renderer has no ${[...lacked].join(", ")}, so a cell that calls it, or reads one that does, shows #NAME? here and not in Excel`;
+  return `sheet ${JSON.stringify(sheet.name)}: ${cells} no stored value (${named}${more}): the pages show what the renderer works out for ${them}, and Excel works ${them} out itself when it opens the file${nameless}`;
 }
 
 /** The sheet and the range asked, or why they name none. */

@@ -132,6 +132,9 @@ interface Round {
   readonly faults: readonly Fault[];
 }
 
+/** The copy a PDF is drawn from, its sheets named one by one. */
+type PagesAsk = CopyAsk & { readonly printing: readonly number[] };
+
 interface Book {
   readonly name: string;
   readonly bytes: Uint8Array;
@@ -139,7 +142,7 @@ interface Book {
   readonly model: WorkbookModel;
 }
 
-async function round(book: Book, ask: CopyAsk, tools: DrawTools): Promise<(Round & { readonly ok: true }) | DrawRefused> {
+async function round(book: Book, ask: PagesAsk, tools: DrawTools): Promise<(Round & { readonly ok: true }) | DrawRefused> {
   const { model } = book;
   const copy = sheetCopy(book.doc, model, ask, book.bytes);
   if (typeof copy === "string") return { ok: false, why: "unreadable", detail: copy };
@@ -158,7 +161,7 @@ async function round(book: Book, ask: CopyAsk, tools: DrawTools): Promise<(Round
 }
 
 /** What the copy asks for once more, by what a drawing did not show as the file holds it; null for nothing more. */
-function mended(model: WorkbookModel, ask: CopyAsk, faults: readonly Fault[]): CopyAsk | null {
+function mended(model: WorkbookModel, ask: PagesAsk, faults: readonly Fault[]): PagesAsk | null {
   const narrow = faults.filter((f) => isHashes(f.mark));
   const stored = faults
     .filter((f) => !narrow.includes(f))
@@ -172,14 +175,14 @@ function mended(model: WorkbookModel, ask: CopyAsk, faults: readonly Fault[]): C
 const keepsPages = (a: Round, b: Round): boolean =>
   a.spans === null || b.spans === null || b.spans.every((s, i) => s.count <= (a.spans?.[i]?.count ?? 0));
 
-type Drawn = Round & { readonly ok: true; readonly ask: CopyAsk };
+type Drawn = Round & { readonly ok: true; readonly ask: PagesAsk };
 
 /**
  * The workbook drawn, and drawn once more where the first drawing shows an error the file does not store, or a number
  * as ###. The columns made wider stay so only where each sheet keeps its pages. The drawing before stands where the
  * next one fails: the receipt names what it does not show.
  */
-async function rounds(book: Book, ask: CopyAsk, tools: DrawTools): Promise<Drawn | DrawRefused> {
+async function rounds(book: Book, ask: PagesAsk, tools: DrawTools): Promise<Drawn | DrawRefused> {
   const first = await round(book, ask, tools);
   if (!first.ok) return first;
   const next = mended(book.model, ask, first.faults);

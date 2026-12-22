@@ -7,32 +7,15 @@ import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { writeXlsx, XSheet } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
-import { modelOf } from "./xlsx/layout.ts";
 import { cannedSoffice, removeCanned } from "./testing/canned-soffice.ts";
 import { dowelBook } from "./testing/dowel-book.ts";
+import { handed } from "./testing/handed.ts";
 import { besides, removeFolders, textPdf } from "./testing/page-files.ts";
 
 afterEach(() => {
   removeFolders();
   removeCanned();
 });
-
-type Shown = Readonly<Record<string, string>>;
-
-/** Each cell of the first sheet handed over that holds a formula or a value: "=" and its formula, else its value. */
-function handed(bytes: Uint8Array | undefined): Shown {
-  const read = modelOf(bytes ?? new Uint8Array());
-  if (typeof read === "string") throw new Error(read);
-  const cells = read.model.sheets[0]?.cells;
-  const out: Record<string, string> = {};
-  for (const r of cells?.rowNumbers() ?? [])
-    for (const c of cells?.row(r) ?? []) {
-      const v = c.cached;
-      const value = v === null ? "" : v.kind === "text" ? v.s : v.kind === "number" ? String(v.n) : v.kind === "error" ? v.e : String(v.b);
-      out[`${"ABCDEFG"[c.at.col - 1] ?? "?"}${c.at.row}`] = c.formula === null ? value : `=${c.formula.stored}`;
-    }
-  return out;
-}
 
 async function drawn(book: Uint8Array, answers: readonly Uint8Array[]) {
   const office = cannedSoffice(answers);
