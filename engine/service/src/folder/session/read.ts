@@ -42,6 +42,8 @@ export interface ReadDoc extends DocSave {
   readonly outlined: FolderDiff["outlined"];
   /** The new lines numbered by hand between a list's items (diff/lettered.ts). */
   readonly lettered: FolderDiff["lettered"];
+  /** The new headings whose typed number is their list's (diff/heading-number.ts). */
+  readonly headed: FolderDiff["headed"];
 }
 
 /**
@@ -129,5 +131,6 @@ async function readFolder(st: SessionState, d: DocFolder, apart: boolean): Promi
     newNotes: diff.newNotes,
     outlined: diff.outlined,
     lettered: diff.lettered,
+    headed: diff.headed,
   };
 }

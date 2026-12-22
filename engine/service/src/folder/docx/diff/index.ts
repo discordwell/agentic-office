@@ -28,6 +28,7 @@ import { readHandNumbered } from "./hand-numbered.ts";
 import { readLettered } from "./lettered.ts";
 import { listForms, readKinds } from "./relist.ts";
 import { checkedLinks } from "./link-check.ts";
+import { readHeadingNumbers, type Headed } from "./heading-number.ts";
 import { readLists } from "./lists.ts";
 import { checkSpine } from "./moves.ts";
 import { checkAnchors, seqOf, type Seq } from "./seq.ts";
@@ -85,6 +86,8 @@ export interface FolderDiff {
    * among paragraphs the document numbers so (hand-numbered.ts).
    */
   readonly lettered: ReadonlyMap<string, readonly InlineToken[]>;
+  /** The new headings whose typed number is read as their list's, by "file:line" (heading-number.ts). */
+  readonly headed: Headed;
 }
 
 /**
@@ -173,6 +176,7 @@ export function diffFolder(
   const used = new Map<string, LineAt>();
   const outlinedLines: Outlined = new Map();
   const lettered = new Map<string, readonly InlineToken[]>();
+  const headed: Headed = new Map();
   const elsewhere = heldAtoms(view, now);
   const quotes = sw.voice === "ao" ? quoteKinds(base) : null;
   const places = new Places();
@@ -185,7 +189,9 @@ export function diffFolder(
     checkAnchors(view, seq, into);
     readPlacements(view, seq, into, owning);
     if (lists) readHandNumbered(seq, lettered);
+    if (lists) readHeadingNumbers(seq, "words", headed);
     if (lists) readOutlines(seq, outlinedLines, into);
+    if (lists) readHeadingNumbers(seq, "figures", headed);
     readLists(seq, into);
     if (lists) readLettered(seq, lettered);
     readLooks(seq);
@@ -236,5 +242,6 @@ export function diffFolder(
     newNotes: { lines: notes.lines, dropped: notes.dropped },
     outlined: outlinedLines,
     lettered,
+    headed,
   };
 }

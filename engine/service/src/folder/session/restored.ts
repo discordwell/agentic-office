@@ -75,11 +75,14 @@ function unnoted(l: FolderLine, d: ReadDoc): FolderLine {
 
 /**
  * A line as the save reads it: a clause an outline numbered in its outline, one numbered by hand between a list's items
- * as no item, whether written "- 47A." or "47A.", and one whose typed label the save took off without it.
+ * as no item, whether written "- 47A." or "47A.", a new heading with the number its list gives it in ⟨ ⟩, and one whose
+ * typed label the save took off without it.
  */
 function asRead(l: FolderLine, d: ReadDoc, dropped: ReadonlySet<string>): FolderLine {
   const at = key(l.at);
   const [taken, lettered] = [d.outlined.get(at), d.lettered.get(at)];
+  const headed = d.headed.get(at);
+  if (l.kind === "block" && headed !== undefined) return { ...headed, anchor: l.anchor };
   if (l.kind === "block" && lettered !== undefined) return { ...l, marker: null, text: lettered };
   if (l.kind === "block" && taken !== undefined) return outlined(l, taken.level);
   return dropped.has(at) ? unlabelled(l) : l;
@@ -155,6 +158,10 @@ export function labelsKept(d: ReadDoc): TypedLabels {
   return { labels, now };
 }
 
+/** A label's text for telling two apart: its case and the sign that ends it are the list's to set. */
+const plain = (label: string | null): string | null =>
+  label === null ? null : label.toLowerCase().replace(/[\s.:)]+$/u, "").replace(/\s+/gu, " ");
+
 /**
  * The notes a save's result says: one of a label typed only where the saved line does not show it, with the one the
  * line shows, and none where a list style's tag gave the line its label (diff/relist.ts).
@@ -165,8 +172,8 @@ export function saidNotes(notes: readonly FolderNote[], typed: TypedLabels): Fol
     if (n.note !== "label_dropped" && n.note !== "label_computed") return [n];
     const at = key(n.at);
     const now = typed.now.get(at);
-    if (tagged.has(at) || (now !== undefined && now !== null && now === typed.labels.get(at)))
-      return [];
+    const alike = plain(now ?? null);
+    if (tagged.has(at) || (alike !== null && alike === plain(typed.labels.get(at) ?? null))) return [];
     return n.note === "label_computed" && now !== undefined ? [{ ...n, now }] : [n];
   });
 }

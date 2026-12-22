@@ -56,7 +56,7 @@ function labelPrefix(prefix: string, own: ReadonlySet<string>): boolean {
 }
 
 /** The clause number a line's words start with, and the words after it; null for none, or one typed as words. */
-function leadOf(text: readonly InlineToken[]): Omit<Marked, "k"> | null {
+export function leadOf(text: readonly InlineToken[]): Omit<Marked, "k"> | null {
   const [first, ...rest] = text;
   if (first?.t !== "text" || first.signs === true) return null;
   const m = LEAD.exec(first.text);
