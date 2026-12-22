@@ -64,6 +64,7 @@ export const USAGE: string = [
   "       ao look <file> [--out <dir>] [--pages <3-5>] [--zoom <2>] [--clean]  draw its pages as PNG files: a PDF always, with each field's anchor; a Word file, a workbook or a deck where LibreOffice is installed; 1,000 pixels on the long side, 1 to 4 times that with --zoom; --clean leaves a PDF's anchors off, for a page to send as a picture",
   "       ao look <file.xlsx> [--sheet <name>] [--range <A1:H40>] [--pages <3-5>] [--zoom <2>]  a workbook's one sheet, one cell range of it alone, some pages, or larger images; it says how each sheet prints",
   '       ao look <file.pptx> [--pages <3-5>] [--zoom <2>] [--range "x 1 y 5 w 4 h 2"]  some slides, a hidden one too, larger, or one region of each in inches',
+  "       ao look <file> --in office                          draw it in the program a person here opens it in, with that look's other switches: Word, Excel, PowerPoint, or for a PDF the engine of Apple's Preview, on a Mac that has it; tracked changes, comments, page breaks and form fields as they show there; slower",
   "       ao look <file.pptx> --near <0.5> [--pages <3-5>]     list every piece whose ink lies within that many inches of a slide's edge, drawing nothing",
   "       ao find <file.docx|file.pptx> <words>               every place a Word file or a deck holds the words: the folder's lines, then what no line shows, as alt text, a chart's data, properties and other parts",
   "       ao close <file> [--discard]                         remove the folder; refused while it holds edits no save took",

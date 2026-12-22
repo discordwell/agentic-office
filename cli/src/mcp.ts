@@ -113,9 +113,8 @@ const FILE_TOOLS: readonly McpTool[] = [
   },
   {
     name: "look",
-    description: `Draw a file's pages as PNG files, which the answer carries as images, ${ANSWER_IMAGES} at most, naming the rest by path: a PDF always, the other formats where LibreOffice is installed. \`out\`: the folder for them, else one beside the file. \`pages\`: some ("3", "3-5", "1,4"; a deck's hidden slide too). \`zoom\`: 1 to 4, 2 draws them 2,000 pixels on the long side, not 1,000. \`clean\`: a PDF's with no anchors, to send as a picture. A workbook or a deck only: \`range\` (a workbook's cells, "A1:H40", alone; a deck's region of each slide, "x 1 y 5 w 4 h 2", in inches). A workbook only: \`sheet\`, one sheet alone. A deck only: \`near\` (inches, 0.5), every piece whose ink lies that near a slide's edge, drawing nothing.`,
-    // The person's own program is asked for by no tool list yet: no host on disk gives one.
-    inputSchema: toJsonSchema(LookInput.omit({ in: true })),
+    description: `Draw a file's pages as PNG files, which the answer carries as images, ${ANSWER_IMAGES} at most, naming the rest by path: a PDF always, the other formats where LibreOffice is installed. \`out\`: the folder for them, else one beside the file. \`pages\`: some ("3", "3-5", "1,4"; a deck's hidden slide too). \`zoom\`: 1 to 4, 2 draws them 2,000 pixels on the long side, not 1,000. \`clean\`: a PDF's with no anchors, to send as a picture. A workbook or a deck only: \`range\` (a workbook's cells, "A1:H40", alone; a deck's region of each slide, "x 1 y 5 w 4 h 2", in inches). A workbook only: \`sheet\`, one sheet alone. A deck only: \`near\` (inches, 0.5), every piece whose ink lies that near a slide's edge, drawing nothing. \`in\`: "office" has the program a person here opens the file in draw it (Word, Excel, PowerPoint; for a PDF the engine of Apple's Preview), on a Mac that has it: what they see, slower.`,
+    inputSchema: toJsonSchema(LookInput),
   },
   {
     name: "find",
