@@ -250,7 +250,11 @@ type NewSet = Extract<SheetEdit, { kind: "set" }>;
 function setNew(c: Ctx, p: Parsed, at: string, text: string, under: Under, down?: NewSet["down"]): void {
   if (text === "" || text.startsWith("→")) return;
   const t = typed(text, at);
-  if (t.kind === "problem") return problem(c, p, `${at}: ${text}`, t.why);
+  // The folder keeps no line for it where its insert is not made: the receipt quotes it whole.
+  if (t.kind === "problem") {
+    c.problems.push({ file: c.path, line: p.line, text: `${at}: ${text}`, why: t.why, whole: true });
+    return;
+  }
   const value = t.value;
   c.edits.push({
     kind: "set",

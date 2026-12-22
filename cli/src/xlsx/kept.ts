@@ -119,7 +119,7 @@ export function keptLines(
     if (keep === undefined || fresh === undefined || now === null || laid === undefined) continue;
     // A sheet the save made has no layout before it: its lines name its cells as the save laid them out.
     const was = held.was ?? laid;
-    const agent = agentLines(now, keep, was, moves(sent, was.name));
+    const agent = agentLines(now, keep, was, moves(sent, was.name), path);
     if (agent.size > 0) out.set(held.path, placedLines(fresh, agent, was, laid));
   }
   const names = [...before.sheets].flatMap(([path, s]) => (waits.includes(sheets(path).path) ? [s.name] : []));
@@ -178,20 +178,26 @@ const moves = (sent: Sent, sheet: string): SheetEdit[] =>
 
 /**
  * The agent's lines to keep, by the key each has in the new layout: a line moved to where the save's inserts and
- * deletes left the cell it names, so it never names another cell there; a line whose cell a delete took is not kept.
+ * deletes left the cell it names, so it never names another cell there; a line whose cell a delete took is not kept,
+ * nor one that fills a line of an insert the save did not make, whose number is another line's.
  */
 function agentLines(
   now: string,
   keep: ReadonlySet<number>,
   was: SheetLayout,
   made: readonly SheetEdit[],
+  path: string,
 ): Map<string, string> {
   const lines = now.replace(/\n$/u, "").split("\n");
   const parsed = parseSheet(now);
-  const fills = made.length === 0 ? new Map() : newLinesOf(parsed, was, lines).fills;
+  const { fills } = newLinesOf(parsed, was, lines);
   const agent = new Map<string, string>();
+  let insert = 0;
   for (const x of parsed) {
+    // The lines that fill an insert's lines stand right under it.
+    if (x.kind === "structure") insert = x.line;
     if (!keep.has(x.line) || !keyed(x)) continue;
+    if (fills.has(x.line) && !made.some((e) => e.from.file === path && e.from.lines.includes(insert))) continue;
     const text = lines[x.line - 1] ?? "";
     const there = made.length === 0 ? text : keptAt(text, x, fills.get(x.line), made, was.name);
     const q = there === null ? undefined : parseSheet(there)[0];
