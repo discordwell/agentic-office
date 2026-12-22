@@ -44,7 +44,7 @@ import { xlsxLook, type XlsxLookAsk } from "./xlsx/look.ts";
 import { xlsxClose, xlsxOpen, xlsxSave, xlsxUndo } from "./xlsx/verbs.ts";
 
 export const USAGE: string = [
-  "usage: ao open <file> [--fresh] [--track] [--author <name>]  lay a Word file (.docx), a workbook (.xlsx), a deck (.pptx) or a PDF out as a folder of text files beside it, and print its guide and as much of its text as one answer holds",
+  "usage: ao open <file>... [--fresh] [--track] [--author <name>]  lay a Word file (.docx), a workbook (.xlsx), a deck (.pptx) or a PDF out as a folder of text files beside it, and print its guide and as much of its text as one answer holds; several files share the answer, their guides first",
   "       ao save <file> [--track] [--author <name>] [--close]  write the folder's edits into the file, and print the receipt; --close then removes the folder once every line is written",
   "       ao new <file.docx> [--like <other.docx>]              make a new Word file, plain or in the other's styles, page set-up, header and footer with none of its text, and lay it out as open does",
   "       ao new <file.docx> --from <a.docx> <b.docx>...        join Word files into one in that order, each as it looks, on a new page with its own page set-up, headers and page numbers, and say what to write to run them together",
@@ -138,6 +138,23 @@ export function pathsIn(args: readonly string[]): PathAt[] {
       : [],
   );
   return [...files.map((t) => ({ at: t.index, path: t.value })), ...given];
+}
+
+/**
+ * An open of several files as one open of each, in the order given with its switches, a file named twice once (`*`
+ * matches a document and its folder); null for any other command.
+ */
+export function opensIn(args: readonly string[]): string[][] | null {
+  const parsed = parsedOf(args);
+  if (parsed?.positionals[0] !== "open" || parsed.values.help === true) return null;
+  const files = parsed.tokens.flatMap((t) => (t.kind === "positional" ? [t] : [])).slice(1);
+  if (files.length < 2) return null;
+  const first = files.filter(
+    (t, k) => files.findIndex((u) => documentOf(u.value) === documentOf(t.value)) === k,
+  );
+  return first.map((own) =>
+    args.filter((_, k) => k === own.index || !files.some((t) => t.index === k)),
+  );
 }
 
 /**

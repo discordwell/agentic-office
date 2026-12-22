@@ -83,3 +83,62 @@ describe("one long file", () => {
     expect(text).toContain("Row 40 of");
   });
 });
+
+describe("several files", () => {
+  it("share one answer: every guide before any text, and of each file as much as its share holds", async () => {
+    const files = [talk("Kiln.pptx", 60), shelves("Shelves.xlsx", 12, 40), list("Rows.docx", 12)];
+    const { text, exit } = await opened(...files);
+    expect(exit).toBe(0);
+    expect(text.length).toBeLessThanOrEqual(PRINTED);
+    const guides = files.map((f) => text.indexOf(guideOf(f)));
+    expect(Math.min(...guides)).toBeGreaterThan(0);
+    const texts = files.map((f) => text.indexOf(`\nFrom ${f}.ao/:\n`));
+    expect(Math.min(...texts)).toBeGreaterThan(Math.max(...guides));
+    // The short file is whole: what it leaves of its share goes to the others.
+    expect(text).toContain("Row 12 of");
+    expect(text).toContain("deck.md:");
+    expect(text).toContain("book.md:");
+  });
+
+  it("of one kind print its guide once, and of the second's the lines that differ", async () => {
+    const [first, second] = [list("Rows.docx", 6), book("Log.docx", 2)];
+    const { text } = await opened(first, second);
+    expect(text.split("A line is a paragraph, heading, list item or table row after its {anchor}")).toHaveLength(2);
+    expect(text).toContain("Its guide, README.md, is that of Rows.docx above, but for the lines that follow.");
+    for (const line of guideOf(second).split("\n")) expect(text).toContain(line);
+  });
+
+  it("are each read on at the first line the answer does not hold", async () => {
+    const files = times(3).map((k) => list(`Rows ${k}.docx`, 240));
+    const { text } = await opened(...files);
+    expect(rests(text).map((r) => r.file)).toEqual(files.map((f) => `${f}.ao/body.md`));
+    for (const { file, line } of rests(text)) {
+      const lines = readFileSync(file, "utf8").split("\n");
+      expect(text).toContain(`\t${lines[line - 2] ?? "?"}\n`);
+      expect(text).not.toContain(lines[line - 1] ?? "");
+    }
+  });
+
+  it("are opened where one of them is not there, which is named first", async () => {
+    const file = list("Rows.docx", 3);
+    const { text, exit } = await opened(`${file}.none.docx`, file);
+    expect(exit).toBe(2);
+    expect(text).toMatch(/^ao: no file .+\.none\.docx\n\n/u);
+    expect(text).toContain("Row 3 of");
+  });
+
+  it("take the call's switches, before or after their names", async () => {
+    const files = [list("Rows.docx", 3), list("Rows.docx", 3)];
+    const { text } = await opened("--track", files[0] ?? "", files[1] ?? "", "--author", "Odhran Kitto");
+    expect(text).toMatch(/^Tracked changes on\b.*"Odhran Kitto"/mu);
+    for (const f of files) expect(readFileSync(`${f}.ao/README.md`, "utf8")).toContain("Odhran Kitto");
+  });
+
+  it("are all laid out where there are more than the answer has room for, and it says how many", async () => {
+    const files = times(60).map((k) => list(`Rows ${k}.docx`, 2));
+    const { text } = await opened(...files);
+    expect(text.length).toBeLessThanOrEqual(PRINTED);
+    expect(text).toMatch(/\n\d+ more files are laid out, each in its own folder beside it/u);
+    for (const f of files) expect(existsSync(`${f}.ao/README.md`)).toBe(true);
+  }, 60_000);
+});

@@ -182,3 +182,18 @@ export function above(lines: readonly string[], said: Said, exit: Said["exit"] =
   const opened = [{ ...f, first: [...lines, ...f.first] }, ...others];
   return { ...said, exit, opened, text: printed(opened) };
 }
+
+/** The most files a call says did not open, each with why. */
+const REFUSED = 10;
+
+/** The answer of one call that opened several files: what each one that did not open says, then the others together. */
+export function together(each: readonly Said[]): Said {
+  const opened = each.flatMap((s) => s.opened ?? []);
+  const not = each.filter((s) => s.opened === undefined).map((s) => s.text);
+  const more = not.length - REFUSED;
+  const refused = more <= 1 ? not : [...not.slice(0, REFUSED), `${more} more did not open: open one alone to see why.`];
+  const exit = each.map((s) => s.exit).reduce((a, b) => (b > a ? b : a), 0);
+  return opened.length === 0
+    ? { exit, text: refused.join("\n") }
+    : above([...refused, ...(refused.length === 0 ? [] : [""])], { exit, text: "", opened });
+}

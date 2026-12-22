@@ -10,11 +10,12 @@
 import { spawn } from "node:child_process";
 import { closeSync, existsSync } from "node:fs";
 import { isSea } from "node:sea";
-import { namedBy, runAo } from "./cli.ts";
+import { namedBy, opensIn, runAo } from "./cli.ts";
 import { endedMark } from "./ended.ts";
 import { versionAt } from "@agentic-office/host/door";
 import { LIMIT_VAR, limitOf, type Limit } from "./limit.ts";
 import { withAccess } from "./no-access.ts";
+import { above, together } from "./open-print.ts";
 import { pathsOf } from "@agentic-office/host/state";
 import {
   answerIn,
@@ -280,6 +281,12 @@ export async function aoCommand(
   env: NodeJS.ProcessEnv,
   limit: Limit,
 ): Promise<Said> {
+  const opens = opensIn(args);
+  if (opens !== null) {
+    const each: Said[] = [];
+    for (const one of opens) each.push(await aoCommand(one, env, limit));
+    return together(each);
+  }
   const { verb = "", file } = namedBy(args);
   if (file === undefined || !WAITS_FOR_SAVE.has(verb) || !/\.xls[xm]$/iu.test(file))
     return runAo(args, env, limit);
@@ -303,12 +310,17 @@ async function afterEarlier(
   if (before === null) return now;
   // A record cut short tells of a save long gone: a save answers for it, and any other verb for its own work alone.
   const exit = before.stale && verb !== "save" ? now.exit : Math.max(before.said.exit, now.exit);
-  return said(exit as Said["exit"], wentOn(before.said, now.text));
+  return above(wentOnLines(before.said), now, exit as Said["exit"]);
 }
 
 /** A call's answer after the receipt of the save an earlier call left going, which ended in this call. */
 export const wentOn = (before: Said, now: string): string =>
-  `The save that went on after its call ended:\n${before.text}\n\n${now}`;
+  [...wentOnLines(before), now].join("\n");
+const wentOnLines = (before: Said): string[] => [
+  "The save that went on after its call ended:",
+  before.text,
+  "",
+];
 
 /** Ends this process GRACE_S past its limit, unless it ended first: a watchdog whose input this process holds open. */
 function watchdog(seconds: number): void {
