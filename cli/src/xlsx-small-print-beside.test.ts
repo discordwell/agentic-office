@@ -1,5 +1,7 @@
 // A sheet that prints too small for what stands beside its list past an empty column: the receipt names first the print
 // area that prints the list alone, with its scale and the cells it leaves out, and then the way to print all of it.
+// And on a sheet fitted to its page across, a text cut off is to be wrapped, not its column widened, where the wider
+// column would print the sheet smaller still.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -90,5 +92,27 @@ describe("a list with settings beside it past an empty column, printed too small
     expect(await save(file)).toMatch(
       /^- Sheet1 prints its rows across \d pages, and only the first shows column A; if the person wants it on paper, ` · one page wide · landscape · prints only A1:F5` on its line in book\.md prints it one page across at about \d+%, without H1:I2, which stands beside the list; or, to print all of it, ` · prints column A at the left of each page` repeats column A on each page$/mu,
     );
+  });
+});
+
+describe("a text cut off on a sheet one page wide", () => {
+  const long = (place: string): readonly string[] => [`D3: ${place}`];
+  const cut = (text: string): string => /^- Sheet1 column D: .*$/mu.exec(text)?.[0] ?? "";
+
+  it("is to be wrapped where the wider column would print in small type, and then prints whole and as large", async () => {
+    const { file, text } = await fair(long("At the far end of the north row, past the well and the smithy, by the old gate to the common"), "A 20 · B 30 · C 30 · D 70 · E:F 12");
+    const wrap = /: D3, which this save wrote, shows its text cut off by the next cell; wrap it, as width \d+, which shows it whole on one line \(it is 70\), prints the sheet at about (\d+)%, not (\d+)%$/u;
+    expect(cut(text)).toMatch(wrap);
+    const [, then, now] = wrap.exec(cut(text)) ?? [];
+    expect(Number(now)).toBe(scaleOf(file));
+    expect(Number(then)).toBeLessThan(Number(now));
+    edit(file, "format.md", (t) => `${t.trimEnd()}\nD3: wrap\n`);
+    expect(cut(await save(file))).toBe("");
+    expect(scaleOf(file)).toBe(Number(now));
+  });
+
+  it("is given its width where the sheet still prints in a size that reads", async () => {
+    const { text } = await fair(long("At the far end of the north row"), "A 20 · B 20 · C 12 · D 16 · E:F 12");
+    expect(cut(text)).toMatch(/width \d+ shows it whole \(it is 16\): set D \d+ on format\.md's widths line, or wrap it$/u);
   });
 });

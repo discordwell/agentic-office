@@ -1,11 +1,12 @@
 // Text a workbook save wrote that a filled neighbour cuts off. The folder's save widens no text column, since a
 // width nobody asked for changes the sheet's look; the receipt names the cells and the width that shows them whole,
 // which format.md's widths line sets up to Excel's widest column, and the model decides: widen the column, or wrap
-// them. Only text wider than that column is told to wrap alone. A long line over or under a table, in a narrow column of
+// them; wrapping comes first where the wider column would print a sheet fitted to its page across in smaller type than
+// reads well. Only text wider than that column is told to wrap alone. A long line over or under a table, in a narrow column of
 // it, is told neither, as both spoil the table: on a row that holds nothing else it runs on over the table's columns. A number or a date that shows ### is named with its
 // width too, and never told to wrap, which Excel does to text alone.
 import { WIDEST_COLUMN } from "@agentic-office/contracts";
-import { linesWithin } from "../../core/printing/index.ts";
+import { linesWithin, printEstimate } from "../../core/printing/index.ts";
 import { cellNeed, cutOf, regionsOf, showsHashes, standInOf, widthFor, type StandIn } from "../../core/regions/index.ts";
 import type { CellModel, Region, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, formatA1 } from "@agentic-office/types";
@@ -36,6 +37,8 @@ export interface CutColumn {
   readonly standIn: StandIn | null;
   /** The table they stand beside, whose column their width would spoil; null for cells told that width. */
   readonly beside: Beside | null;
+  /** The percent the sheet prints at now and with the column that wide, where that is small type; null where it is not. */
+  readonly costs: { readonly now: number; readonly then: number } | null;
 }
 
 /** What the widths said of a face ao has no widths of go by, so that a column fitted to it elsewhere is left alone. */
@@ -111,6 +114,18 @@ export function hashLine(
   return `${sheet.name} column ${columnLetters(col)}: ${cells} ${seen}; ${how}`;
 }
 
+/** The percent under which a print is small type. */
+const READS = 70;
+
+/** What a column at width `size` costs the print of a sheet fitted to its page across, where it is small type then. */
+function costOf(model: WorkbookModel, sheet: SheetModel, col: number, size: number): CutColumn["costs"] {
+  if (!sheet.print.fitWidth) return null;
+  const was = sheet.cols.get(col) ?? { hidden: false, outline: 0, xf: null };
+  const then = printEstimate(model, { ...sheet, cols: new Map(sheet.cols).set(col, { ...was, size }) }).scale;
+  const now = printEstimate(model, sheet).scale;
+  return then < now && then < READS ? { now, then } : null;
+}
+
 /** Times its width a table's column is widened for a line over the table before that spoils it. */
 const SPOILS = 1.5;
 /** The fewest characters a line is cut to: a table narrower than that has no room for a note. */
@@ -145,7 +160,9 @@ export function cutSaid(c: CutColumn, set: SetWidth): NotWhole {
   const now = widthNow(c.sheet, c.col);
   const wider =
     width >= c.need
-      ? `width ${width} shows ${them} whole (it is ${now}): ${set(letters, width)}, or wrap ${them}`
+      ? c.costs === null
+        ? `width ${width} shows ${them} whole (it is ${now}): ${set(letters, width)}, or wrap ${them}`
+        : `wrap ${them}, as width ${width}, which shows ${them} whole on one line (it is ${now}), prints the sheet at about ${c.costs.then}%, not ${c.costs.now}%`
       : `no column width a save sets shows ${them} whole: wrap ${them}`;
   const how = c.beside === null ? wider : besideText(c, c.beside);
   const further = c.further.slice(0, NAMED).map((r) => `${letters}${r}`);
@@ -194,12 +211,16 @@ export function cutAmong(
       further: at.next ? (was?.further ?? []) : [...(was?.further ?? []), row],
       standIn: was?.standIn ?? standInOf(after, c.xf),
       beside: together(was?.beside ?? null, beside),
+      costs: null,
     });
   }
   const sorted = (rows: readonly number[]): number[] => rows.toSorted((a, b) => a - b);
   return [...cut.values()]
     .toSorted((a, b) => a.col - b.col)
-    .map((x) => ({ ...x, rows: sorted(x.rows), further: sorted(x.further) }));
+    .map((x) => {
+      const costs = x.beside === null ? costOf(after, s, x.col, widthFor(x.need, WIDEST_COLUMN)) : null;
+      return { ...x, rows: sorted(x.rows), further: sorted(x.further), costs };
+    });
 }
 
 /** Two lines' ways to stand beside one table as one: the shorter lines and the more of them, of those that take any. */
