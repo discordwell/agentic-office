@@ -8,7 +8,7 @@ import { typed } from "./text.ts";
 
 /** The forms a line takes, for a refusal to show. */
 export const RULE_FORMS =
-  '`red when B2<TODAY()`, `green when value = "Paid"`, `yellow when text contains "late"`, `fill FCE4D6 when value between 1 and 5`, `duplicate values`, `top 3`, `bottom 10%`, `above average` or `blank` after `when`, or `colour scale` or `data bar` alone';
+  '`red when B2<TODAY()`, `green when value = "Paid"`, `yellow when text contains "late"`, `fill RRGGBB when value between 1 and 5`, `duplicate values`, `top 3`, `bottom 10%`, `above average` or `blank` after `when`, or `colour scale` or `data bar` alone';
 
 export type RuleRead = { readonly rule: NewRule } | { readonly why: string };
 
