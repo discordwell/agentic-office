@@ -21,7 +21,8 @@ async function kegs(): Promise<string> {
   const sheet = join(`${file}.ao`, "sheets", "Sheet1.md");
   writeFileSync(sheet, `${readFileSync(sheet, "utf8").trimEnd()}\n${CELLS}`);
   expect((await runAo(["save", file], NO_RENDERER)).exit).toBe(0);
-  expect((await runAo(["close", file], NO_RENDERER)).exit).toBe(0);
+  // Column A stays too narrow for its words, which a close names once in place of closing.
+  expect((await runAo(["close", file, "--discard"], NO_RENDERER)).exit).toBe(0);
   expect((await runAo(["open", file], NO_RENDERER)).exit).toBe(0);
   return file;
 }

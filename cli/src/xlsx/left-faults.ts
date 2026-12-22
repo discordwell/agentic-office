@@ -1,0 +1,209 @@
+// A workbook's faults a person would send it back for, of those a save made and those the saves before it made that it
+// left standing (still-faults.ts), in the words that hand them over: a cell that shows an error, figures shown as ###,
+// text the save wrote cut off, new rows a total leaves out, a chart over filled cells, text that can hardly be read. A
+// save's checks see what that save wrote; a fault of an earlier one is looked at again in its own cells, so that it is
+// said as it is now, and no more once it is gone. Left to the receipts: how the sheets print, dates with no source, a
+// result of 0, an empty cell, and every width measured by a stand-in for a face that is not here, but for a clear loss.
+import {
+  cutAmong,
+  cutSaid,
+  faintAmong,
+  faintStyled,
+  hashFresh,
+  hashRows,
+  hashSaid,
+  nowNamed,
+  rowsLeftOut,
+  writtenCells,
+  type SheetEdit,
+} from "@agentic-office/service/ao/xlsx";
+import { cellNeed, isFilled, narrowColumns, standInOf, type StandIn } from "@agentic-office/service/core/regions";
+import { formatA1, parseA1 } from "@agentic-office/types";
+import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
+import type { StillFault, Watch } from "../still-faults.ts";
+import { chartCovers, chartsPlaced } from "./charts-over.ts";
+import { sheetPath } from "./layout.ts";
+import type { Sent } from "./send.ts";
+
+/** Under this contrast to 1 text can hardly be read; the receipt names every one under 4.5. */
+const UNREAD = 3;
+/** Cells named one by one; past this many they are counted. */
+const NAMED = 3;
+/** How much wider than its column a text must be to be cut for certain, where its widths are a stand-in's. */
+const CLEAR = 1.1;
+
+const a1 = (c: { readonly row: number; readonly col: number }): string =>
+  formatA1({ top: c.row, bottom: c.row, left: c.col, right: c.col }, null);
+const some = (ats: readonly string[]): string =>
+  `${ats.slice(0, NAMED).join(", ")}${ats.length > NAMED ? ` and ${ats.length - NAMED} more` : ""}`;
+const upper = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
+
+function cellsOf(sheet: SheetModel, ats: readonly string[]): CellModel[] {
+  return ats.flatMap((at) => {
+    const p = parseA1(at);
+    return p.ok ? (sheet.cells.get(p.range.top, p.range.left) ?? []) : [];
+  });
+}
+
+/** Where a fault was found, with its words where they cannot be worked out again. */
+interface Found extends Watch {
+  readonly said?: Pick<StillFault, "at" | "seen" | "fix">;
+}
+/** A fault as it stands in the file now, from where it was found; null once it is gone. */
+type Look = (model: WorkbookModel, sheet: SheetModel, w: Found) => Omit<StillFault, "key" | "named" | "watch"> & { readonly cells: readonly string[] } | null;
+
+const widthOf = (sheet: SheetModel, col: number): number => sheet.cols.get(col)?.size ?? sheet.defaultWidth;
+/** Whether what needs `need` is wider than a width whatever the face, where `by` stands in for its own. */
+const surely = (by: StandIn | null, need: number, width: number): boolean => by === null || (by.known && need >= width * CLEAR);
+
+/** Why a cell shows an error, ", as Sheet1!E2 is empty", and that cell to fill; its cause's words where it is another. */
+function whyError(model: WorkbookModel, cause: string): { readonly why: string; readonly fill: string } {
+  const p = parseA1(cause);
+  const sheet = p.ok ? model.sheets.find((s) => s.name === p.sheet) : undefined;
+  if (p.ok && sheet !== undefined && !isFilled(sheet.cells.get(p.range.top, p.range.left)))
+    return { why: `, as ${cause} is empty`, fill: `fill ${cause}, or ` };
+  return { why: cause === "" ? "" : `: ${cause}`, fill: "" };
+}
+
+const LOOKS: Readonly<Record<string, Look>> = {
+  error: (model, sheet, w) => {
+    const cells = cellsOf(sheet, w.cells).filter((c) => c.cached?.kind === "error");
+    const [first] = cells;
+    if (first === undefined || first.cached?.kind !== "error") return null;
+    const ats = cells.map((c) => a1(c.at));
+    const formula = first.formula === null ? "" : `, \`=${first.formula.stored}\``;
+    const { why, fill } = whyError(model, w.found);
+    return {
+      at: `sheet "${sheet.name}", ${some(ats)}`,
+      seen: `${ats.length === 1 ? "shows" : "show"} ${first.cached.e} in place of a value${why}`,
+      fix: `In ${sheetPath(sheet.name)} ${fill}mend the formula of ${ats[0] ?? ""}${formula}`,
+      rank: 1,
+      cells: ats,
+    };
+  },
+  hashes: (model, sheet, w) => {
+    const cells = cellsOf(sheet, w.cells);
+    const col = cells[0]?.at.col;
+    if (col === undefined) return null;
+    const now = new Set(hashRows(model, sheet, col));
+    const rows = cells
+      .filter((c) => now.has(c.at.row) && surely(standInOf(model, c.xf), cellNeed(model, sheet, c)?.need ?? 0, widthOf(sheet, col)))
+      .map((c) => c.at.row);
+    if (rows.length === 0) return null;
+    const { cells: named, seen, how } = hashSaid(model, sheet, col, rows);
+    return { at: `sheet "${sheet.name}", ${named}`, seen, fix: upper(how), rank: 1, cells: rows.map((row) => a1({ row, col })) };
+  },
+  cut: (model, sheet, w) => {
+    const [cut] = cutAmong(model, sheet, cellsOf(sheet, w.cells).map((c) => c.at)).filter((c) =>
+      surely(c.standIn, c.need, widthOf(sheet, c.col)),
+    );
+    if (cut === undefined) return null;
+    const { cells: named, seen, how } = cutSaid(cut);
+    const ats = cut.rows.map((row) => a1({ row, col: cut.col }));
+    return { at: `sheet "${sheet.name}", ${named}`, seen, fix: upper(how), rank: 1, cells: ats };
+  },
+  "left out": (_, sheet, w) =>
+    w.said === undefined || textsOf(cellsOf(sheet, w.cells)) !== w.found ? null : { ...w.said, rank: 1, cells: w.cells },
+  chart: (_, sheet, w) => {
+    const n = Number(w.cells[0]);
+    const chart = sheet.charts.find((c) => c.n === n);
+    const over = chartCovers(sheet, n);
+    if (chart === undefined || over === null || (chart.title ?? "") !== w.found) return null;
+    return {
+      at: `sheet "${sheet.name}", chart ${n}${chart.title === null ? "" : ` "${chart.title}"`}`,
+      seen: `it is drawn over ${over}`,
+      fix: "Give it an `at` clear of them on its line in charts.md",
+      rank: 1,
+      cells: w.cells,
+    };
+  },
+  faint: (model, sheet, w) => {
+    const [faint] = faintAmong(model, sheet, cellsOf(sheet, w.cells), UNREAD);
+    if (faint === undefined) return null;
+    const ats = faint.cells.map((c) => a1(c.at));
+    return {
+      at: `sheet "${sheet.name}", ${some(ats)}`,
+      seen: `a reader can hardly see ${ats.length === 1 ? "its" : "their"} text, ${faint.font} on ${faint.fill}`,
+      fix: `Give ${ats.length === 1 ? "it" : "them"} a font colour or fill that reads, in format.md`,
+      rank: 2,
+      cells: ats,
+    };
+  },
+};
+
+/** What formulas say, one after another. */
+const textsOf = (cells: readonly CellModel[]): string => cells.map((c) => c.formula?.stored ?? "").join("; ");
+
+export interface LeftIn {
+  readonly before: WorkbookModel;
+  readonly after: WorkbookModel;
+  readonly sent: Sent;
+}
+
+/** Where this save's own faults are. */
+function found({ before, after, sent }: LeftIn): Found[] {
+  const written = [...new Set(sent.applied.flatMap((a) => a.edits))];
+  const named = nowNamed(before, after);
+  const at = (sheet: SheetModel, kind: string, cells: readonly string[], what = ""): Found => ({
+    ...{ kind, sheet: String(sheet.key), cells, found: what },
+  });
+  const errors = sent.applied.flatMap((a) => (a.result.recalc.ran ? a.result.recalc.newErrors : [])).flatMap((e) => {
+    const p = parseA1(e.at);
+    const sheet = p.ok ? after.sheets.find((s) => s.name === p.sheet) : undefined;
+    return !p.ok || sheet === undefined ? [] : [{ ...e, sheet, cell: a1({ row: p.range.top, col: p.range.left }) }];
+  });
+  const alike = Map.groupBy(errors, (e) => `${String(e.sheet.key)} ${e.error} ${e.cause ?? ""}`);
+  return [
+    ...[...alike.values()].flatMap((es) => {
+      const [first] = es;
+      return first === undefined ? [] : [at(first.sheet, "error", [...new Set(es.map((e) => e.cell))], first.cause ?? "")];
+    }),
+    ...hashed(before, after).map(({ sheet, col, rows }) => at(sheet, "hashes", rows.map((row) => a1({ row, col })))),
+    ...after.sheets.flatMap((s) =>
+      cutAmong(after, s, writtenCells(ofSheet(written, s, named))).map((c) =>
+        at(s, "cut", c.rows.map((row) => a1({ row, col: c.col }))),
+      ),
+    ),
+    ...rowsLeftOut(before, after, written, named).flatMap((x): Found[] => {
+      const [first] = x.formulas;
+      if (first === undefined) return [];
+      const cells = x.formulas.flatMap((f) => (f.sheet === first.sheet ? [f.cell] : []));
+      const them = x.one ? "it" : "them";
+      const seen = x.none ? `no total counts ${them}` : `a formula beside ${them} leaves ${them} out`;
+      const said = { at: `sheet "${x.sheet.name}", ${x.rows}`, seen, fix: upper(x.said) };
+      return [{ ...at(first.sheet, "left out", cells.map((c) => a1(c.at)), textsOf(cells)), said }];
+    }),
+    ...chartsPlaced(sent, before, after).map((c) => at(c.sheet, "chart", [String(c.n)], c.title ?? "")),
+    ...faintStyled(before, after, written, UNREAD).map((f) => at(f.sheet, "faint", f.cells.map((c) => a1(c.at)))),
+  ];
+}
+
+const ofSheet = (edits: readonly SheetEdit[], s: SheetModel, named: (sheet: string) => string): SheetEdit[] =>
+  edits.filter((e) => "sheet" in e && named(e.sheet) === s.name);
+
+/** The columns with more cells that show ### than before the save, and the rows of those. */
+function hashed(before: WorkbookModel, after: WorkbookModel): { sheet: SheetModel; col: number; rows: readonly number[] }[] {
+  return after.sheets.flatMap((sheet) => {
+    const old = before.sheets.find((s) => s.key === sheet.key);
+    const was = new Map(old === undefined ? [] : narrowColumns(before, old).map((n) => [n.col, n.cells] as const));
+    return (sheet.kind === "worksheet" ? narrowColumns(after, sheet) : [])
+      .filter((n) => n.cells > (was.get(n.col) ?? 0))
+      .map(({ col }) => ({ sheet, col, rows: hashFresh(after, sheet, col, old === undefined ? [] : hashRows(before, old, col)) }));
+  });
+}
+
+/** The faults to hand over of a workbook as a save left it: its own, and those the saves before it left that still stand. */
+export function bookLeft(x: LeftIn, stood: readonly StillFault[]): StillFault[] {
+  const out = new Map<string, StillFault>();
+  const old = stood.flatMap((f): Found[] => (f.watch === undefined ? [] : [{ ...f.watch, said: f }]));
+  for (const w of [...found(x), ...old]) {
+    const sheet = x.after.sheets.find((s) => String(s.key) === w.sheet);
+    const look = sheet === undefined ? null : (LOOKS[w.kind]?.(x.after, sheet, w) ?? null);
+    if (look === null) continue;
+    const { cells, at, seen, fix, rank } = look;
+    const key = `${w.kind} ${w.sheet} ${cells[0] ?? ""}`;
+    const watch = { kind: w.kind, sheet: w.sheet, cells, found: w.found };
+    if (!out.has(key)) out.set(key, { ...{ key, at, seen, fix, rank, named: true }, watch });
+  }
+  return [...out.values()];
+}

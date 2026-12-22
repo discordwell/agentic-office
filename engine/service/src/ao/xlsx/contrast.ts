@@ -91,38 +91,55 @@ function styledCells(
   return new Map([...out].map(([s, m]) => [s, [...m.values()]]));
 }
 
+/** Cells of one sheet that Excel draws in one faint font and fill. */
+export interface Faint {
+  readonly sheet: SheetModel;
+  readonly cells: readonly CellModel[];
+  readonly font: string;
+  readonly fill: string;
+  /** Their contrast, to 1. */
+  readonly ratio: number;
+}
+
+/** The cells among `cells` whose text Excel draws under `least` to 1, those of one font and fill together. */
+export function faintAmong(after: WorkbookModel, sheet: SheetModel, cells: readonly CellModel[], least: number): Faint[] {
+  const groups = new Map<string, { font: string; fill: string; cells: CellModel[] }>();
+  for (const c of cells) {
+    const d = drawn(after, sheet, c);
+    if (d === null || contrast(d.font, d.fill) >= least) continue;
+    const key = `${d.font} ${d.fill}`;
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, { ...d, cells: [c] });
+    else group.cells.push(c);
+  }
+  return [...groups.values()].map((g) => ({ ...g, sheet, ratio: contrast(g.font, g.fill) }));
+}
+
+/** The cells the save styled that Excel draws in a font and fill under `least` to 1. */
+export const faintStyled = (
+  before: WorkbookModel,
+  after: WorkbookModel,
+  edits: readonly SheetEdit[],
+  least: number = READS,
+): Faint[] =>
+  [...styledCells(before, after, edits)].flatMap(([sheet, cells]) => faintAmong(after, sheet, cells, least));
+
+/** The box around cells, "Sheet1!B2:D2". */
+export function boxAt(sheet: SheetModel, cells: readonly CellModel[]): string {
+  const rows = cells.map((c) => c.at.row);
+  const cols = cells.map((c) => c.at.col);
+  const box = { top: Math.min(...rows), left: Math.min(...cols), bottom: Math.max(...rows), right: Math.max(...cols) };
+  return formatA1(box, sheet.name);
+}
+
 /** One ⚑ line for each run of cells the save styled on one sheet that Excel draws in one faint font and fill. */
 export function faintLines(
   before: WorkbookModel,
   after: WorkbookModel,
   edits: readonly SheetEdit[],
 ): string[] {
-  const out: string[] = [];
-  for (const [sheet, cells] of styledCells(before, after, edits)) {
-    const groups = new Map<string, CellModel[]>();
-    for (const c of cells) {
-      const d = drawn(after, sheet, c);
-      if (d === null || contrast(d.font, d.fill) >= READS) continue;
-      const key = `${d.font} ${d.fill}`;
-      const group = groups.get(key);
-      if (group === undefined) groups.set(key, [c]);
-      else group.push(c);
-    }
-    for (const [key, group] of groups) {
-      const [font = "", fill = ""] = key.split(" ");
-      const rows = group.map((c) => c.at.row);
-      const cols = group.map((c) => c.at.col);
-      const box = {
-        top: Math.min(...rows),
-        left: Math.min(...cols),
-        bottom: Math.max(...rows),
-        right: Math.max(...cols),
-      };
-      const what = group.length === 1 ? "its text" : `the text of its ${group.length} cells`;
-      out.push(
-        `⚑ ${formatA1(box, sheet.name)}: Excel draws ${what} in ${font} on ${fill}, contrast ${contrast(font, fill)} to 1, under ${READS}: give them a font colour or fill of their own that reads, or another table style`,
-      );
-    }
-  }
-  return out;
+  return faintStyled(before, after, edits).map(({ sheet, cells, font, fill, ratio }) => {
+    const what = cells.length === 1 ? "its text" : `the text of its ${cells.length} cells`;
+    return `⚑ ${boxAt(sheet, cells)}: Excel draws ${what} in ${font} on ${fill}, contrast ${ratio} to 1, under ${READS}: give them a font colour or fill of their own that reads, or another table style`;
+  });
 }

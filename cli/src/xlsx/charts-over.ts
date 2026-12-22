@@ -3,7 +3,7 @@
 // moved. Each is measured on the saved file, by the number it has there.
 import type { SheetChartFact } from "@agentic-office/contracts";
 import { coveredBy } from "@agentic-office/service/core/sheet-ops";
-import type { WorkbookModel } from "@agentic-office/service/core/sml";
+import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { formatA1, parseA1 } from "@agentic-office/types";
 import type { Sent } from "./send.ts";
 
@@ -29,31 +29,51 @@ export function savedNumber(
   return n;
 }
 
+/** What a chart of the saved file, by its number, lies over there: other charts and filled cells; null for nothing. */
+export function chartCovers(sheet: SheetModel, n: number): string | null {
+  const at = sheet.charts.find((c) => c.n === n)?.at ?? null;
+  if (at === null) return null;
+  const c = coveredBy(sheet, at, n);
+  const what = [
+    ...c.charts.map((x) => `chart ${x.n}${x.title === null ? "" : ` "${x.title}"`}`),
+    ...(c.cells === null ? [] : [`${c.cells.count} filled ${c.cells.count === 1 ? "cell" : "cells"} in ${c.cells.at}`]),
+  ];
+  return what.length === 0 ? null : listed(what);
+}
+
+export interface PlacedChart {
+  readonly sheet: SheetModel;
+  readonly n: number;
+  readonly title: string | null;
+  readonly at: string;
+}
+
+/** Each chart the save added or moved, by its number in the saved file. */
+export function chartsPlaced(sent: Sent, before: WorkbookModel, after: WorkbookModel): PlacedChart[] {
+  const calls = sent.applied.map((a) => a.result.charts);
+  return calls
+    .flatMap((facts, k) => facts.map((f) => [k, f] as const))
+    .flatMap(([k, f]) => {
+      const p = f.at === null ? null : parseA1(f.at);
+      const sheet = after.sheets.find((s) => s.name === f.sheet);
+      const n = savedNumber(calls, k, f);
+      if (f.did === "deleted" || f.at === null || p === null || !p.ok || sheet === undefined || n === null) return [];
+      const was = before.sheets.find((s) => s.name === f.sheet)?.charts.find((c) => c.n === f.chart);
+      const wasAt = was?.at ?? null;
+      if (f.did === "changed" && wasAt !== null && formatA1(wasAt, null) === formatA1(p.range, null)) return [];
+      return [{ sheet, n, title: f.title, at: f.at }];
+    });
+}
+
 /** The receipt's ⚑ line for each chart the save added or moved over another chart or over filled cells. */
 export function chartsOver(sent: Sent, before: WorkbookModel, after: WorkbookModel): string[] {
-  const out = new Set<string>();
-  const calls = sent.applied.map((a) => a.result.charts);
-  for (const [k, f] of calls.flatMap((facts, k) => facts.map((f) => [k, f] as const))) {
-    const p = f.at === null ? null : parseA1(f.at);
-    const sheet = after.sheets.find((s) => s.name === f.sheet);
-    const n = savedNumber(calls, k, f);
-    if (f.did === "deleted" || p === null || !p.ok || sheet === undefined || n === null) continue;
-    const was = before.sheets.find((s) => s.name === f.sheet)?.charts.find((c) => c.n === f.chart);
-    const wasAt = was?.at ?? null;
-    if (f.did === "changed" && wasAt !== null && formatA1(wasAt, null) === formatA1(p.range, null))
-      continue;
-    const c = coveredBy(sheet, p.range, n);
-    const what = [
-      ...c.charts.map((x) => `chart ${x.n}${x.title === null ? "" : ` "${x.title}"`}`),
-      ...(c.cells === null
-        ? []
-        : [`${c.cells.count} filled ${c.cells.count === 1 ? "cell" : "cells"} in ${c.cells.at}`]),
-    ];
-    if (what.length === 0) continue;
-    const title = f.title === null ? "" : ` "${f.title}"`;
-    out.add(
-      `⚑ ${f.sheet} chart ${n}${title} at ${f.at} lies over ${listed(what)}, which Excel draws under it: give it an \`at\` clear of them on its line in charts.md`,
-    );
-  }
-  return [...out];
+  const lines = chartsPlaced(sent, before, after).flatMap(({ sheet, n, title, at }) => {
+    const what = chartCovers(sheet, n);
+    return what === null
+      ? []
+      : [
+          `⚑ ${sheet.name} chart ${n}${title === null ? "" : ` "${title}"`} at ${at} lies over ${what}, which Excel draws under it: give it an \`at\` clear of them on its line in charts.md`,
+        ];
+  });
+  return [...new Set(lines)];
 }

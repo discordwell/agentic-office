@@ -10,6 +10,16 @@ import { readJson, writeJson, type Paths } from "@agentic-office/host/state";
 import type { Schema } from "@agentic-office/tools";
 import { sessionId } from "./sessions.ts";
 
+/** Where a later save's checks look whether a fault it did not touch still stands, in a format whose checks see a save's own cells alone. */
+export interface Watch {
+  readonly kind: string;
+  readonly sheet: string;
+  /** The cells it is in, or the formulas that make it. */
+  readonly cells: readonly string[];
+  /** What stands there while the fault does: an error's cause, the formulas, a chart's title. */
+  readonly found: string;
+}
+
 export interface StillFault {
   /** Stays while the fault does. */
   readonly key: string;
@@ -23,8 +33,10 @@ export interface StillFault {
   readonly rank: number;
   /** Whether a receipt named it. */
   readonly named: boolean;
+  readonly watch?: Watch | undefined;
 }
 
+const WatchSchema = z.strictObject({ kind: z.string(), sheet: z.string(), cells: z.array(z.string()), found: z.string() });
 const FaultSchema: Schema<StillFault> = z.strictObject({
   key: z.string(),
   at: z.string(),
@@ -32,6 +44,7 @@ const FaultSchema: Schema<StillFault> = z.strictObject({
   fix: z.string(),
   rank: z.number(),
   named: z.boolean(),
+  watch: z.optional(WatchSchema),
 });
 const RecordSchema = z.strictObject({
   version: z.string(),
@@ -51,6 +64,9 @@ function keptOf(p: Paths): Kept | null {
     return null;
   }
 }
+
+/** The faults the saves before found, for a check that looks at each again. */
+export const faultsIn = (p: Paths): StillFault[] => (keptOf(p)?.faults ?? []).map((f) => f.fault);
 
 /** The faults a save's checks find in the file it wrote, in place of those the save before found. */
 export function keepFaults(p: Paths, faults: readonly StillFault[], env: NodeJS.ProcessEnv): void {

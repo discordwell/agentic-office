@@ -191,8 +191,22 @@ function rangeSaid(formulas: readonly (readonly LeftOut[])[], on: SheetModel): s
   return `${listed(who)} ${verb} ${readBy(all, on)}, which ${where} ${them}; to ${total ? `count ${them}` : `take ${them} in`}, make ${several ? "those" : "that"} ${listed(grown)}`;
 }
 
-/** One line a run of new rows of `on`, with the formulas that leave it out. */
-function sheetLines(after: WorkbookModel, on: SheetModel, added: Added, wrote: (r: Reads) => boolean): string[] {
+/** A run of new rows that formulas leave out, in the parts of its line. */
+export interface RowsLeftOut {
+  readonly sheet: SheetModel;
+  /** "row 6" or "rows 6 to 9". */
+  readonly rows: string;
+  readonly one: boolean;
+  /** Whether no total at all counts them. */
+  readonly none: boolean;
+  /** Each range with the formulas that read it and what to make of it. */
+  readonly said: string;
+  /** The formulas that leave them out, with their sheets. */
+  readonly formulas: readonly { readonly sheet: SheetModel; readonly cell: CellModel }[];
+}
+
+/** Each run of new rows of `on` that formulas leave out, by row. */
+function sheetRuns(after: WorkbookModel, on: SheetModel, added: Added, wrote: (r: Reads) => boolean): RowsLeftOut[] {
   const all = readsOf(after, on);
   const lists = regionsOf(on, after);
   const out = all.filter((r) => !wrote(r)).flatMap((r) =>
@@ -236,7 +250,7 @@ function sheetLines(after: WorkbookModel, on: SheetModel, added: Added, wrote: (
   return byRow.flatMap((run) => {
     const [one] = run;
     if (one === undefined) return [];
-    const rows = one.first === one.last ? `row ${one.first} is` : `rows ${one.first} to ${one.last} are`;
+    const rows = one.first === one.last ? `row ${one.first}` : `rows ${one.first} to ${one.last}`;
     const none = run.some((x) => totals(x.reads.formula)) && run.every((x) => counting(x).length === 0);
     const formulas = [...Map.groupBy(run, cellOf).values()].flatMap(([x]) => (x === undefined ? [] : [withOthers(x)]));
     const ranges = Map.groupBy(
@@ -246,20 +260,29 @@ function sheetLines(after: WorkbookModel, on: SheetModel, added: Added, wrote: (
     const said = [...ranges.values()].slice(0, NAMED).map((xs) => rangeSaid(xs, on));
     const rest = [...ranges.values()].slice(NAMED).reduce((n, xs) => n + xs.length, 0);
     const more = rest === 0 ? "" : `; and ${rest} more ${rest === 1 ? "formula" : "formulas"}`;
-    return [`${on.name} ${rows} ${none ? "in no total" : "left out"}: ${said.join("; ")}${more}`];
+    return [
+      {
+        ...{ sheet: on, rows, one: one.first === one.last, none, said: `${said.join("; ")}${more}` },
+        formulas: formulas.flatMap(([x]) => (x === undefined ? [] : [{ sheet: x.reads.sheet, cell: x.reads.cell }])),
+      },
+    ];
   });
 }
 
+/** The receipt's line for a run of new rows a total or a lookup leaves out, with the range that takes them in. */
+export const leftOutLine = (x: RowsLeftOut): string =>
+  `${x.sheet.name} ${x.rows} ${x.one ? "is" : "are"} ${x.none ? "in no total" : "left out"}: ${x.said}`;
+
 /**
- * The new rows a total or a lookup leaves out, one line a run of rows, with the range that takes them in; `edits` are
- * those the save wrote, `named` the name the saved workbook gives a sheet of theirs.
+ * The runs of new rows a total or a lookup leaves out; `edits` are those the save wrote, `named` the name the saved
+ * workbook gives a sheet of theirs.
  */
-export function leftOutLines(
+export function rowsLeftOut(
   before: WorkbookModel,
   after: WorkbookModel,
   edits: readonly SheetEdit[],
   named: (sheet: string) => string,
-): string[] {
+): RowsLeftOut[] {
   const of = (s: SheetModel): SheetEdit[] => edits.filter((e) => "sheet" in e && named(e.sheet) === s.name);
   const own = new Map(
     after.sheets.map((s) => [s.key, new Set(writtenCells(of(s)).map((c) => `${c.row}:${c.col}`))] as const),
@@ -269,6 +292,6 @@ export function leftOutLines(
     const was = before.sheets.find((x) => x.key === s.key);
     const mine = of(s);
     const adds = mine.some((e) => e.kind === "set" || e.kind === "fill" || (e.kind === "insert" && e.axis === "rows"));
-    return was === undefined || s.kind !== "worksheet" || !adds ? [] : sheetLines(after, s, new Added(was, s, mine), wrote);
+    return was === undefined || s.kind !== "worksheet" || !adds ? [] : sheetRuns(after, s, new Added(was, s, mine), wrote);
   });
 }

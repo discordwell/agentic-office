@@ -48,7 +48,8 @@ async function book(): Promise<string> {
   const format = join(`${file}.ao`, "format.md");
   writeFileSync(format, `${readFileSync(format, "utf8")}## Sheet1\nA1:C7: table Visits\n`);
   expect((await runAo(["save", file], NO_RENDERER)).exit).toBe(0);
-  expect((await runAo(["close", file], NO_RENDERER)).exit).toBe(0);
+  // Column B stays too narrow for its words, which a close names once in place of closing.
+  expect((await runAo(["close", file, "--discard"], NO_RENDERER)).exit).toBe(0);
   const opened = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS, ["spreadsheet"]);
   if (!opened.ok) throw new Error("the workbook does not open");
   const xml = partXml(opened.doc, BOOK);

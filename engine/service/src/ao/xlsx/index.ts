@@ -8,8 +8,20 @@ export { addressesOf, CELLS, chunks, item, readsSheet, saysMore, withMore, type 
 export { anchored, mapped, origin, placed, valuesChanged } from "./changed.ts";
 export { cameOut } from "./came-out.ts";
 export { chartsLayout, type ChartsLayout } from "./charts.ts";
-export { faintLines } from "./contrast.ts";
-export { cutLine, cutWritten, hashLine, hashRows, standInSaid } from "./cut.ts";
+export { faintAmong, faintLines, faintStyled } from "./contrast.ts";
+export {
+  cutAmong,
+  cutLine,
+  cutSaid,
+  cutWritten,
+  hashFresh,
+  hashLine,
+  hashRows,
+  hashSaid,
+  standInSaid,
+  type CutColumn,
+  type NotWhole,
+} from "./cut.ts";
 export { bookCopied, copiesAsked, copyCall, isCopy, type CopyEdit } from "./copy-lines.ts";
 export { bookEdits } from "./diff-book.ts";
 export { same } from "./diff-ctx.ts";
@@ -38,6 +50,7 @@ export { writtenAgain } from "./inserted.ts";
 export { newLineFormula, type NewCell, type Place } from "./new-formula.ts";
 export { nothingRead } from "./nothing-read.ts";
 export { nowNamed } from "./now-named.ts";
+export { writtenCells } from "./written-cells.ts";
 export { plusFormulas, runCell, runOf } from "./plus-formulas.ts";
 export { countLooks } from "./count-looks.ts";
 export { saidAgain } from "./said-again.ts";
@@ -72,6 +85,6 @@ export { saidWithSigns, withoutSigns, withSigns } from "./spaces.ts";
 export { cellText, roundedOf } from "./text.ts";
 export { typedSaid } from "./typed-said.ts";
 export { unfilledLines } from "./unfilled.ts";
-export { leftOutLines } from "./left-out.ts";
+export { leftOutLine, rowsLeftOut } from "./left-out.ts";
 export { unvalued } from "./unvalued.ts";
 export { waitingEdits, type Waiting } from "./waiting.ts";

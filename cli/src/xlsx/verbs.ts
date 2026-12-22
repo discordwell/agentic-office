@@ -6,6 +6,7 @@
 import { existsSync } from "node:fs";
 import { nowNamed, saidWithSigns, type Problem } from "@agentic-office/service/ao/xlsx";
 import { DiskVersionDoor } from "@agentic-office/host/door";
+import { faultsIn, keepFaults } from "../still-faults.ts";
 import { undoneClosed, undosOf } from "../kept-undo.ts";
 import { limitOf, type Limit } from "../limit.ts";
 import { newHost } from "@agentic-office/host/session";
@@ -48,6 +49,7 @@ import {
 } from "./folder.ts";
 import { folderLines } from "./folder-lines.ts";
 import { keptLines } from "./kept.ts";
+import { bookLeft } from "./left-faults.ts";
 import type { Folders } from "./lines-now.ts";
 import type { WorkbookLayout } from "./layout.ts";
 import { openedLines } from "./lines.ts";
@@ -170,7 +172,7 @@ async function saved(
   const rows = [...(before?.notes ?? []), ...rowsPut(p, now.layout, seen)];
   const text = (path: string): string | null => nowText(p, path);
   const turn: Turn = { p, h, base, now: now.layout, wrote: text, env, limit, layoutMs };
-  const s: Saving = { p, base, first: before?.base ?? base, now: now.layout, changed, seen, notes: rows };
+  const s: Saving = { p, env, base, first: before?.base ?? base, now: now.layout, changed, seen, notes: rows };
   const renames = before === null ? renamesFirst(now.layout, changed, text) : [];
   const copies = renames.length > 0 ? [] : copiesFirst(now.layout, changed, text, before);
   const step = [...renames, ...copies];
@@ -217,6 +219,7 @@ function oneUndo(p: Paths, before: XlsxBase["version"]): void {
 /** What a save read before it wrote: the folder, its base, the layout it laid out again, and the agent's files. */
 interface Saving {
   readonly p: Paths;
+  readonly env: NodeJS.ProcessEnv;
   readonly base: XlsxBase;
   /** The base before the save's first step, where it made renames or copies on their own first. */
   readonly first: XlsxBase;
@@ -273,6 +276,7 @@ function answered(
     after: after.layout.model,
     folders,
   });
+  keepFaults(p, bookLeft({ before: s.now.model, after: end.layout.model, sent }, faultsIn(p)), s.env);
   const all = sent.refused.length + problems.length === 0;
   const folder = folderLines(s.first, end.layout, { kept, wrote: s.seen, problems, lost }, moved);
   return said(all ? 0 : 1, saidWithSigns(receipt, p.name), ...folder);

@@ -58,18 +58,24 @@ export const hashRows = (model: WorkbookModel, sheet: SheetModel, col: number): 
     return c !== undefined && showsHashes(model, sheet, c);
   });
 
-/** A column's cells that show ### now, but for the rows that did before the save, and the width that shows them. */
-export function hashLine(
-  model: WorkbookModel,
-  sheet: SheetModel,
-  col: number,
-  before: readonly number[],
-): string {
-  const letters = columnLetters(col);
+/** Cells of a column a viewer does not see whole: which they are, what is seen of them, and what shows them. */
+export interface NotWhole {
+  readonly cells: string;
+  readonly seen: string;
+  readonly how: string;
+}
+
+/** The rows of a column that show ### now and did not before the save; all of them where the save made none anew. */
+export function hashFresh(model: WorkbookModel, sheet: SheetModel, col: number, before: readonly number[]): readonly number[] {
   const all = hashRows(model, sheet, col);
   const fresh = all.filter((r) => !before.includes(r));
-  const rows = fresh.length === 0 ? all : fresh;
-  const needs = all.map((r) => {
+  return fresh.length === 0 ? all : fresh;
+}
+
+/** A column's cells in `rows` that show ###, and the width that shows every one of the column's. */
+export function hashSaid(model: WorkbookModel, sheet: SheetModel, col: number, rows: readonly number[]): NotWhole {
+  const letters = columnLetters(col);
+  const needs = hashRows(model, sheet, col).map((r) => {
     const c = sheet.cells.get(r, col);
     return c === undefined ? 0 : (cellNeed(model, sheet, c)?.need ?? 0);
   });
@@ -80,7 +86,19 @@ export function hashLine(
     width >= need
       ? `width ${width} shows ${it} (it is ${widthNow(sheet, col)}): set ${letters} ${width} on format.md's widths line`
       : `no column width a save sets shows ${it}: give ${it} a shorter number format`;
-  return `${sheet.name} column ${letters}: ${cellsNamed(letters, rows)} ${rows.length === 1 ? "shows" : "show"} ###, not ${rows.length === 1 ? "its value" : "their values"}; ${how}`;
+  const seen = rows.length === 1 ? "shows ###, not its value" : "show ###, not their values";
+  return { cells: cellsNamed(letters, rows), seen, how };
+}
+
+/** A column's cells that show ### now, but for the rows that did before the save, and the width that shows them. */
+export function hashLine(
+  model: WorkbookModel,
+  sheet: SheetModel,
+  col: number,
+  before: readonly number[],
+): string {
+  const { cells, seen, how } = hashSaid(model, sheet, col, hashFresh(model, sheet, col, before));
+  return `${sheet.name} column ${columnLetters(col)}: ${cells} ${seen}; ${how}`;
 }
 
 /** Times its width a table's column is widened for a line over the table before that spoils it. */
@@ -110,7 +128,7 @@ function besideText({ sheet, col, rows }: CutColumn, { table, side, chars, lines
   return `${they} ${side} the table ${area}, whose column ${columnLetters(col)} stays ${widthNow(sheet, col)} wide: ${cut}on a row that holds nothing else${lines === 1 ? "" : ","} ${it} whole`;
 }
 
-export function cutLine(c: CutColumn): string {
+export function cutSaid(c: CutColumn): NotWhole {
   const letters = columnLetters(c.col);
   const them = c.rows.length === 1 ? "it" : "them";
   const width = widthFor(c.need, WIDEST_COLUMN);
@@ -127,38 +145,51 @@ export function cutLine(c: CutColumn): string {
       : c.further.length === c.rows.length
         ? "a filled cell past the empty ones it runs over"
         : `the next cell, or a filled cell past empty ones (${further.join(", ")})`;
-  return `${c.sheet.name} column ${letters}: ${cellsNamed(letters, c.rows)}, which this save wrote, ${c.rows.length === 1 ? "shows its" : "show their"} text cut off by ${by}; ${how}`;
+  const seen = `${c.rows.length === 1 ? "shows its" : "show their"} text cut off by ${by}`;
+  return { cells: cellsNamed(letters, c.rows), seen, how };
+}
+
+export function cutLine(c: CutColumn): string {
+  const { cells, seen, how } = cutSaid(c);
+  return `${c.sheet.name} column ${columnLetters(c.col)}: ${cells}, which this save wrote, ${seen}; ${how}`;
 }
 
 /** Each column with text the save wrote that the next cell cuts off now; the lines beside a table in it apart. */
 export function cutWritten(after: WorkbookModel, edits: readonly SheetEdit[]): CutColumn[] {
-  return after.sheets.flatMap((s) => {
-    if (s.kind !== "worksheet") return [];
-    const cut = new Map<string, CutColumn>();
-    for (const { row, col } of writtenCells(
-      edits.filter((e) => "sheet" in e && e.sheet === s.name),
-    )) {
-      const c = s.cells.get(row, col);
-      const at = c === undefined ? null : cutOf(after, s, c);
-      if (c === undefined || at === null) continue;
-      const beside = besideOf(after, s, c, at.need);
-      const key = `${col}:${beside === null ? "" : `${beside.side}${beside.table.id}`}`;
-      const was = cut.get(key);
-      cut.set(key, {
-        sheet: s,
-        col,
-        rows: [...(was?.rows ?? []), row],
-        need: Math.max(was?.need ?? 0, at.need),
-        further: at.next ? (was?.further ?? []) : [...(was?.further ?? []), row],
-        standIn: was?.standIn ?? standInOf(after, c.xf),
-        beside: together(was?.beside ?? null, beside),
-      });
-    }
-    const sorted = (rows: readonly number[]): number[] => rows.toSorted((a, b) => a - b);
-    return [...cut.values()]
-      .toSorted((a, b) => a.col - b.col)
-      .map((x) => ({ ...x, rows: sorted(x.rows), further: sorted(x.further) }));
-  });
+  return after.sheets.flatMap((s) =>
+    cutAmong(after, s, writtenCells(edits.filter((e) => "sheet" in e && e.sheet === s.name))),
+  );
+}
+
+/** The columns of a sheet with text cut off by the next cell among `cells`. */
+export function cutAmong(
+  after: WorkbookModel,
+  s: SheetModel,
+  cells: Iterable<{ readonly row: number; readonly col: number }>,
+): CutColumn[] {
+  if (s.kind !== "worksheet") return [];
+  const cut = new Map<string, CutColumn>();
+  for (const { row, col } of cells) {
+    const c = s.cells.get(row, col);
+    const at = c === undefined ? null : cutOf(after, s, c);
+    if (c === undefined || at === null) continue;
+    const beside = besideOf(after, s, c, at.need);
+    const key = `${col}:${beside === null ? "" : `${beside.side}${beside.table.id}`}`;
+    const was = cut.get(key);
+    cut.set(key, {
+      sheet: s,
+      col,
+      rows: [...(was?.rows ?? []), row],
+      need: Math.max(was?.need ?? 0, at.need),
+      further: at.next ? (was?.further ?? []) : [...(was?.further ?? []), row],
+      standIn: was?.standIn ?? standInOf(after, c.xf),
+      beside: together(was?.beside ?? null, beside),
+    });
+  }
+  const sorted = (rows: readonly number[]): number[] => rows.toSorted((a, b) => a - b);
+  return [...cut.values()]
+    .toSorted((a, b) => a.col - b.col)
+    .map((x) => ({ ...x, rows: sorted(x.rows), further: sorted(x.further) }));
 }
 
 /** Two lines' ways to stand beside one table as one: the shorter lines and the more of them, of those that take any. */

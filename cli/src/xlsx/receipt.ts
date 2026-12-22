@@ -30,7 +30,8 @@ import {
   offListLines,
   touchingSaid,
   typedSaid,
-  leftOutLines,
+  leftOutLine,
+  rowsLeftOut,
   unfilledLines,
   unvalued,
   valuesChanged,
@@ -306,7 +307,7 @@ export function xlsxReceipt(x: ReceiptInput): string {
     ...section("Results to check:", results),
     ...section("Much like what the table holds already, each to check:", saidAgain(x.after, written, named)),
     ...section("Left empty in a row this save wrote:", unfilledLines(x.after, written)),
-    ...section("New rows a formula leaves out:", leftOutLines(x.before, x.after, written, named)),
+    ...section("New rows a formula leaves out:", rowsLeftOut(x.before, x.after, written, named).map(leftOutLine)),
     ...section(UNSOURCED, unsourcedLines(written, x.before, x.after)),
     ...wrongDayLine(writtenWords(written, nowNamed(x.before, x.after)), bookTexts(x.before)),
     ...section(
