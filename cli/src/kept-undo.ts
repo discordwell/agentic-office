@@ -119,7 +119,7 @@ export function undosKept(p: Paths): string[] {
     return [gone];
   }
   return [
-    `For a day ao keeps ${p.name} as it was before ${undos.length === 1 ? "its last save" : `each of its last ${undos.length} saves`}, for ao undo.`,
+    `For a day ao keeps ${p.name} as it was before ${undos.length === 1 ? "its last save" : `each of its last ${undos.length} saves`}. The person has no ao: tell them they can ask you to put it back, which ao undo does.`,
   ];
 }
 
