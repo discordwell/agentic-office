@@ -147,6 +147,7 @@ export function paraProps(t: XmlTokens, el: number | undefined): ParaProps {
   const def = kid(t, el, "defRPr", A);
   return defined<ParaProps>({
     align: algn !== undefined && ALIGN.has(algn) ? (algn as ParaProps["align"]) : undefined,
+    rtl: attr(t, el, "rtl") === undefined ? undefined : bool(attr(t, el, "rtl"), false),
     marL: emuAttr(t, el, "marL") ?? undefined,
     indent: emuAttr(t, el, "indent") ?? undefined,
     lineSpacing: spacing(t, kid(t, el, "lnSpc", A)),

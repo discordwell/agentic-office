@@ -35,6 +35,7 @@ import { planChartData } from "./chart-data.ts";
 import { planChartLook } from "./chart-look-op.ts";
 import { writeCharts } from "./chart-words.ts";
 import { planDelete } from "./delete.ts";
+import { withDirections } from "./directions.ts";
 import { fitFacts } from "./fit.ts";
 import { atFullSize } from "./full-size.ts";
 import { planFormat } from "./format.ts";
@@ -280,7 +281,9 @@ export function applyDeckWrites(
     ctx.fonts,
   );
   if (typeof sized === "string") return fault(sized);
-  const next = sized.state;
+  const turned = withDirections(draft, sized.state, c.built.parts);
+  if (typeof turned === "string") return fault(turned);
+  const next = turned.state;
   const fit = fitFacts(draft, next, changedPieces(w), ctx.fonts);
   const live = new Set(anchors.entries.map((e) => e.anchor));
   const removed = anchors.retired

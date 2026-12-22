@@ -138,6 +138,8 @@ function memberDepartures(
     if (card && (prop === "align" || (prop === "color" && themed(look[prop].rgb, klass)))) continue;
     if ((prop === "bold" || prop === "italic") && look[prop] === true && !title) continue;
     if (prop === "bullet" && noList(m, look)) continue;
+    // Words that run from right to left start at the right edge, as the class's others do at the left.
+    if (prop === "align" && m.para.props.rtl === true && look.align === "r" && klass.value.align === "l") continue;
     const own = m.role === "text" && OWN_OF_FREE_TEXT.has(prop);
     if (prop === "color") {
       const c = look.color;

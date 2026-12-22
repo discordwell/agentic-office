@@ -38,7 +38,7 @@ export interface MeasuredParagraph {
   readonly wider: boolean;
   /** It holds East Asian letters, whose lines some faces and programs draw taller than SINGLE_LINE_EM. */
   readonly tall: boolean;
-  /** Why the paragraph cannot be laid out: an equation or right-to-left text. */
+  /** Why the paragraph cannot be laid out: an equation. */
   readonly notComputed: string | null;
 }
 export interface Measurer {
@@ -50,7 +50,8 @@ export interface Measurer {
   readonly faces: Map<string, FontShown>;
 }
 
-const RTL = /[֐-ࣿיִ-﷿ﹰ-﻿]/u;
+/** Marks drawn over or under the letter before them: Hebrew's points, Arabic's vowels. */
+const OVER = /\p{Mn}/u;
 const BREAK_AFTER = new Set([0x2d, 0x2010, 0x2012, 0x2013, 0x2014, 0x2015]);
 
 function breakOf(cp: number): Break {
@@ -120,7 +121,7 @@ function glyphsOf(f: RunFace, text: string, spc: number, out: Glyph[], said: str
     const size = f.caps === "small" && lower ? f.sizeEmu * SMALL_CAPS : f.sizeEmu;
     for (const c of shown) {
       const cp = c.codePointAt(0) ?? 0x20;
-      const a = cp === 0x09 ? { w: 0, missing: false } : advance(f, cp, size);
+      const a = cp === 0x09 || OVER.test(c) ? { w: 0, missing: false } : advance(f, cp, size);
       missing ||= a.missing;
       out.push({ w: a.w + spc * 127, lh, brk: breakOf(cp) });
       said.push(c);
@@ -171,7 +172,6 @@ export function measureParagraph(
       said.push("\n");
       continue;
     }
-    if (RTL.test(r.text)) return notComputed(m, deck, slide, at, p, index, "right-to-left text");
     // A character the face has no advance for takes the fallback's, which may be narrower.
     const missing = glyphsOf(f, r.text, r.props.spacing ?? 0, glyphs, said);
     approximate ||= missing;

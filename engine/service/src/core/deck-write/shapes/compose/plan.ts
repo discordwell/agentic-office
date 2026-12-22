@@ -11,6 +11,7 @@ import { drawn, type Drawn } from "./draw.ts";
 import { wordsToCut } from "./fewer.ts";
 import { frameProblem } from "./frames.ts";
 import { partsOf, type Part } from "./grid.ts";
+import { asRead } from "./leftward.ts";
 import { BASE, pt, topScale } from "./looks.ts";
 import type { ComposeCtx } from "./model.ts";
 import { houseTone } from "../../../pieces/house.ts";
@@ -120,5 +121,5 @@ export function planComposed(
     ...(how === null ? [] : [`  ${how}, which their place is too low for`]),
     ...t.widows.map((x) => `  ⚑ ${x}`),
   ];
-  return { items: d.items, lined: said.join("\n"), frames: d.frames, foot: d.foot };
+  return asRead(asked.w, { items: d.items, lined: said.join("\n"), frames: d.frames, foot: d.foot });
 }

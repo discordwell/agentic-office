@@ -51,6 +51,7 @@ export interface EffectiveRun {
 
 export interface EffectivePara {
   readonly align: "l" | "ctr" | "r" | "just" | "dist";
+  readonly rtl: boolean;
   readonly marL: Emu;
   readonly indent: Emu;
   readonly lineSpacing: Spacing;
@@ -240,6 +241,7 @@ function paraFrom(levels: readonly Level[]): EffectivePara {
   const mark = levels.find((l) => l.para?.markColor !== undefined)?.para?.markColor;
   return {
     align: align.value,
+    rtl: firstPara(levels, "rtl").value,
     marL: marL.value,
     indent: firstPara(levels, "indent").value,
     lineSpacing: firstPara(levels, "lineSpacing").value,

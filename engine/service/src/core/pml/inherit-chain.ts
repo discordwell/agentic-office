@@ -64,6 +64,7 @@ export const APPLICATION: Level = {
   source: "application",
   para: {
     align: "l",
+    rtl: false,
     marL: 0 as Emu,
     indent: 0 as Emu,
     lineSpacing: { pct: 100 },

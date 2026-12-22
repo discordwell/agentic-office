@@ -92,6 +92,8 @@ export type Bullet =
 
 export interface ParaProps {
   readonly align?: "l" | "ctr" | "r" | "just" | "dist";
+  /** It runs from right to left; its algn still names an edge of the box as it is drawn. */
+  readonly rtl?: boolean;
   readonly marL?: Emu;
   readonly indent?: Emu;
   readonly lineSpacing?: Spacing;
