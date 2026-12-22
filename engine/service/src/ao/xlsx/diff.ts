@@ -26,6 +26,7 @@ import { ownFact } from "./layout-lines.ts";
 import { laterLines } from "./later-lines.ts";
 import { namedTwice } from "./named-twice.ts";
 import { keyed, lineKey, namesAdded, newKey, onNewLine, stayNote } from "./new-lines.ts";
+import { headRead, headsOf } from "./own-lines.ts";
 import { filledByLine, fillParts, leftToLine, rowLines } from "./own-values.ts";
 import { inDeletedLines } from "./in-deleted.ts";
 import { headedLefts, headings, parseSheet, type Parsed } from "./parse.ts";
@@ -306,7 +307,7 @@ export function sheetEdits(
   rounded: Ctx["rounded"],
 ): Collected {
   const lines = text.replace(/\n$/u, "").split("\n");
-  const back = readBack(path, sheet, parseSheet(text), base);
+  const back = readBack(path, sheet, headRead(parseSheet(text), base, sheet), base);
   const { parsed, nl, problems } = namedTwice(path, sheet, back.parsed, base, lines);
   const ranges = parsed.flatMap((p) => {
     if (p.kind !== "range" || nl.fills.has(p.line)) return [];
@@ -338,7 +339,7 @@ export function sheetEdits(
     headed: headings(parsed),
     under: headedLefts(parsed),
   };
-  const heads = new Set(base.text.split("\n").filter((l) => l.startsWith("#")));
+  const heads = headsOf(base);
   let lastRow: number | null = null;
   let run: Extract<Parsed, { kind: "new_row" }>[] = [];
   let held: [Note, number][] = [];
