@@ -162,3 +162,27 @@ it("says of a renamed field that another one is computed from a field of its nam
   );
   expect(said).toContain('the field "Sum" of "part 2.pdf" is now "Sum 2", as "part 1.pdf" has a field of that name too.');
 });
+
+it("names the page labels a file's pages lose, and none that only number them as a viewer does", async () => {
+  const labelled = (ranges: string): Source => ({
+    catalog: `/PageLabels << /Nums [${ranges}] >>`,
+    pages: ["Foreword", "Moorings", "Fees"].map((l) => ({ lines: [l] })),
+  });
+  const lost = (said: string): string => said.split("\n").find((l) => l.startsWith("Not carried: ")) ?? "";
+  const { file, said } = await joined(labelled("0 << /S /r >> 1 << /S /D /St 7 /P (A-) >>"), PLAIN);
+  expect(lost(said)).toBe(
+    'Not carried: the page labels of "part 1.pdf", by which a viewer called its pages here "i" to "A-8": a viewer numbers the pages of whole.pdf from 1.',
+  );
+  expect(lost((await joined(labelled("0 << /S /D >>"), PLAIN)).said)).toBe("");
+
+  // A file's own, once its pages change.
+  const own = join(dirname(file), "own.pdf");
+  writeFileSync(own, pdf(labelled("0 << /S /r >>")));
+  await runAo(["open", own], {});
+  const order = join(`${own}.ao`, "page-order.md");
+  const lines = readFileSync(order, "utf8").split("\n");
+  writeFileSync(order, lines.filter((l) => !l.includes('"Foreword"')).join("\n"));
+  expect(lost((await runAo(["save", own], {})).text)).toBe(
+    'Not carried: the page labels of own.pdf, by which a viewer called its pages here "ii" to "iii": a viewer numbers the pages of own.pdf from 1.',
+  );
+});

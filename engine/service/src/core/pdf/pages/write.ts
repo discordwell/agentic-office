@@ -21,6 +21,7 @@ import {
   type PdfValue,
 } from "../objects/index.ts";
 import { at, catalogOf, resolve } from "../read/index.ts";
+import { pageLabels } from "../read/labels.ts";
 import { headerOf } from "../read/meta.ts";
 import { aboutOf, infoOf, type About } from "./about.ts";
 import { catalogLeft, formOf, langOf, newCatalog, ownCatalog } from "./catalog.ts";
@@ -109,8 +110,43 @@ const layerPart = (part: Part, b: Built): LayerPart => ({
   opens: part.key === "own" ? null : at(part.src.doc, catalogOf(part.src.doc), "OpenAction"),
 });
 
-/** `names`: the full names of the result's fields. */
-function factsOf(part: Part, b: Built, same: boolean, names: ReadonlySet<string>): PagesFileFacts {
+/** One write's state: its parts, its slots and each part's copier, by key. */
+interface Run {
+  readonly own: Part | null;
+  readonly parts: ReadonlyMap<Key, Part>;
+  readonly slots: readonly Slot[];
+  readonly built: ReadonlyMap<Key, Built>;
+  /** The parts in the order of each one's first page. */
+  readonly first: readonly Key[];
+  /** The file's own part first, so none of its fields is renamed; then `first`. */
+  readonly order: readonly Key[];
+  /** The result holds the file's pages, each once, in their order. */
+  readonly same: boolean;
+  /** The file's tags stay: the result holds every page of the file and no other. */
+  readonly tagged: boolean;
+  readonly numbers: Numbers;
+  readonly out: Map<number, Written>;
+  /** The full names of the result's fields. */
+  readonly names: ReadonlySet<string>;
+}
+
+/**
+ * The labels a viewer gave a part's first and last page in the result, which holds none: null where the result is the
+ * file as it was, or where each is the page's number in the result, as a viewer numbers pages with no labels.
+ */
+function labelsLost(run: Run, part: Part): PagesFileFacts["labels"] {
+  if (part.key === "own" && run.same) return null;
+  const all = pageLabels(part.src.doc, part.nodes.length);
+  const here = run.slots.flatMap((s, i) =>
+    s.key === part.key ? [{ label: all[part.nodes.indexOf(s.node)] ?? null, number: String(i + 1) }] : [],
+  );
+  const [first, last] = [here[0]?.label ?? null, here.at(-1)?.label ?? null];
+  if (first === null || last === null || here.every((p) => p.label === p.number)) return null;
+  return { first, last };
+}
+
+function factsOf(run: Run, part: Part, b: Built): PagesFileFacts {
+  const { same, names } = run;
   const own = part.key === "own";
   const left = own ? { scripts: false, attachments: 0 } : catalogLeft(part.src.doc);
   return {
@@ -130,32 +166,13 @@ function factsOf(part: Part, b: Built, same: boolean, names: ReadonlySet<string>
     signatures: b.signed,
     droppedBookmarks: b.marks?.dropped ?? [],
     actingBookmarks: b.marks?.acting ?? [],
+    labels: labelsLost(run, part),
     droppedLinks: b.count.droppedLinks,
     scripts: left.scripts,
     attachments: left.attachments,
     secondLayer: hasXfa(part.src.doc) && !(own && same),
     layers: layerFacts(layerPart(part, b)),
   };
-}
-
-/** One write's state: its parts, its slots and each part's copier, by key. */
-interface Run {
-  readonly own: Part | null;
-  readonly parts: ReadonlyMap<Key, Part>;
-  readonly slots: readonly Slot[];
-  readonly built: ReadonlyMap<Key, Built>;
-  /** The parts in the order of each one's first page. */
-  readonly first: readonly Key[];
-  /** The file's own part first, so none of its fields is renamed; then `first`. */
-  readonly order: readonly Key[];
-  /** The result holds the file's pages, each once, in their order. */
-  readonly same: boolean;
-  /** The file's tags stay: the result holds every page of the file and no other. */
-  readonly tagged: boolean;
-  readonly numbers: Numbers;
-  readonly out: Map<number, Written>;
-  /** The full names of the result's fields. */
-  readonly names: ReadonlySet<string>;
 }
 
 /** The parts a receipt tells of: each in the order of its first page, then the file's own when none of its pages stayed. */
@@ -311,7 +328,7 @@ export function writePages(input: PagesInput): PagesWritten {
   const catalog = writeCatalog(run, { pages: tree, outline, form });
   const about = run.own === null ? (each(run, run.first.slice(0, 1), (p) => aboutOf(p.src.doc))[0] ?? null) : null;
   const bytes = bytesOf(run, catalog, about);
-  const files = each(run, told(run), (part, b) => factsOf(part, b, run.same, run.names));
+  const files = each(run, told(run), (part, b) => factsOf(run, part, b));
   const anyTags = [...run.parts.values()].some((p) => hasTags(p.src.doc));
   const tags = run.tagged ? "kept" : anyTags ? "dropped" : "none";
   const own = formOfResult(each(run, run.order, (part, b) => ({ form: part.src.form, copy: b.copy })));

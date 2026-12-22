@@ -29,6 +29,11 @@ function cameWith(f: PagesFileFacts, of: string): string | null {
   return parts.length === 0 ? null : `from ${of}, ${listed(parts)}`;
 }
 
+const labelsSaid = ({ first, last }: NonNullable<PagesFileFacts["labels"]>, of: string, result: string): string =>
+  first === last
+    ? `the page label ${of}, by which a viewer called its page here ${quoted(first)}: a viewer numbers the pages of ${result} from 1`
+    : `the page labels ${of}, by which a viewer called its pages here ${quoted(first)} to ${quoted(last)}: a viewer numbers the pages of ${result} from 1`;
+
 /** The things of one file that did not come, each named. */
 function leftOut(f: PagesFileFacts, of: string, result: string): string[] {
   const name = f.file === null ? result : quoted(f.file);
@@ -41,6 +46,7 @@ function leftOut(f: PagesFileFacts, of: string, result: string): string[] {
     ...(f.file === null ? f.droppedBookmarks : []).map(
       (t) => `the bookmark "${t}" ${of}, whose page is not in ${result}`,
     ),
+    ...(f.labels === null ? [] : [labelsSaid(f.labels, of, result)]),
     ...(f.droppedLinks === 0
       ? []
       : [`${plural(f.droppedLinks, "link")} ${of} to a page that is not in ${result}`]),

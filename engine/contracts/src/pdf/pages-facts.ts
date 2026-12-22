@@ -47,6 +47,11 @@ export interface PagesFileFacts {
   readonly droppedBookmarks: readonly string[];
   /** Bookmarks carried that open no page: one that runs a script, or opens the `file` it names or runs, "" for none named. */
   readonly actingBookmarks: readonly ActingBookmark[];
+  /**
+   * The page labels a viewer gave its first and last page here, "iv" and "A-7", which the result does not carry; null
+   * where it does, or where they are its page numbers there too.
+   */
+  readonly labels: { readonly first: string; readonly last: string } | null;
   /** Links to a page that was taken out. */
   readonly droppedLinks: number;
   /** The file's own scripts, which run on opening or on its document, were not carried. */
@@ -92,6 +97,7 @@ const PagesFileFactsSchema: Schema<PagesFileFacts> = z.strictObject({
   signatures: z.array(z.strictObject({ field: z.string(), signer: z.nullable(z.string()) })),
   droppedBookmarks: z.array(z.string()),
   actingBookmarks: z.array(z.strictObject({ title: z.string(), file: z.nullable(z.string()) })),
+  labels: z.nullable(z.strictObject({ first: z.string(), last: z.string() })),
   droppedLinks: n,
   scripts: z.boolean(),
   attachments: n,
