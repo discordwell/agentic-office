@@ -18,6 +18,7 @@ import { altLines } from "./alt-lines.ts";
 import { boxLines } from "./box-lines.ts";
 import { diffAttach } from "./attach.ts";
 import { readEvery } from "./attach-every.ts";
+import { undoneLines } from "./undone-lines.ts";
 import { keepCaptions } from "./captions.ts";
 import { tieCarried } from "./carried.ts";
 import { Collect } from "./collect.ts";
@@ -149,7 +150,8 @@ export function diffFolder(
     links: sw.expressible.has("set_link"),
   };
   const editable = sw.notes === "edit" && sw.expressible.has("insert_note");
-  const names = nameNotes(view, readEvery(view, typed), parsed, editable);
+  const undone = undoneLines(view, readEvery(view, typed));
+  const names = nameNotes(view, undone.lines, parsed, editable);
   const out = new Collect(base.files.map((f) => f.path));
   const lists = sw.expressible.has("set_list");
   const headings = new HeadingLinks(view, names.lines);
@@ -163,6 +165,8 @@ export function diffFolder(
   const spaced = base.files.some((f) => f.path === STYLES_FILE && f.writable === true);
   fence(view, now, out, new Set(spaced ? [STYLES_FILE] : []));
   const first = out.problems.length;
+  out.problems.push(...undone.problems);
+  out.joined.push(...undone.joined);
   const notes = readNotes(view, now, editable, names);
   const used = new Map<string, LineAt>();
   const outlinedLines: Outlined = new Map();
@@ -175,7 +179,7 @@ export function diffFolder(
   for (const group of view.groups.keys()) {
     // notes.md, editable where a note's words may change, passes on only what a note line can write (notes.ts).
     const into = group === NOTES_FILE ? new Collect(base.files.map((f) => f.path)) : out;
-    const seq = seqOf(view, group, now, parsed);
+    const seq = seqOf(view, group, now, [...parsed, ...undone.problems], undone.spared);
     seqs.push(seq);
     checkAnchors(view, seq, into);
     if (group === "body") typedAgain(view, seq, into);

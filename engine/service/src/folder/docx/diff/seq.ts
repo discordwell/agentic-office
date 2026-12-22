@@ -113,26 +113,29 @@ export interface Sink {
 
 /**
  * The sequence's lines in file order. `parsed`: the parser's problems; a line one names is refused already, and
- * the block a line it dropped starts with is not taken for deleted, since the line is still there.
+ * the block a line it dropped starts with is not taken for deleted, since the line is still there. `taken`: the blocks
+ * a reject of the save takes out, whose lines are gone for that (undone-lines.ts).
  */
 export function seqOf(
   view: BaseView,
   group: string,
   now: ReadonlyMap<string, readonly FolderLine[]>,
   parsed: readonly FolderProblem[],
+  taken: ReadonlySet<AnchorId> = new Set(),
 ): Seq {
   const entries: Entry[] = [];
   const attach: Extract<FolderLine, { kind: "attach" }>[] = [];
   const refusedAt = new Set(
     parsed.flatMap((p) => (p.at === null ? [] : [`${p.at.file}:${p.at.line}`])),
   );
-  const spared = new Set(
-    parsed.flatMap((p) =>
+  const spared = new Set([
+    ...taken,
+    ...parsed.flatMap((p) =>
       [...(p.wrote ?? "").matchAll(/\{([0-9a-z]{6})\}/gu)].flatMap((m) =>
         view.entries.has(m[1] as AnchorId) ? [m[1] as AnchorId] : [],
       ),
     ),
-  );
+  ]);
   let end: Seq["end"];
   for (const f of view.files.get(group) ?? []) {
     const lines = now.get(f.path) ?? readFolderFile(f, f.text).lines;

@@ -23,6 +23,12 @@ export function placeOf(text: string, p: Placed): number | null {
 const keptWords = (text: string, after: string, exact: boolean): number =>
   wordDiff(text, 0, after, exact).kept.filter((k) => isCounted(k.docText)).length;
 
+/** Whether two texts share more than half of the counted words of each. */
+export function alike(a: string, b: string): boolean {
+  const counted = (s: string): number => tokenize(s).filter((t) => isCounted(t.text)).length;
+  return keptWords(a, b, true) * 2 > Math.max(counted(a), counted(b));
+}
+
 /**
  * What an edit of a text, `before` to `after` by the core's word diff, does to the words of a pending insertion `p`
  * in it: leaves them as the text showed them, takes every word of theirs out, or else touches them. Words of theirs it
