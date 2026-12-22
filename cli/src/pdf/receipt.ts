@@ -36,6 +36,8 @@ export interface SaveFacts {
   readonly author: string;
   /** Where each page went when the save then changed the pages, which writes the file whole; null when it did not. */
   readonly now: PagesNow | null;
+  /** The pages whose printed words the save changed before these, from 1, with the file written whole. */
+  readonly worded: readonly number[];
 }
 
 const CHANGE = {
@@ -201,10 +203,10 @@ const KIND: Readonly<Record<string, string>> = {
 };
 
 /**
- * `open`: lines the save did not write, or values left to fix, after which nothing is said to be done. `paged`: the
- * pages changed after these writes, so what they proved unchanged is not said of the file.
+ * `open`: lines the save did not write, or values left to fix, after which nothing is said to be done. Where the pages
+ * changed after these writes, what they proved unchanged is not said of the file, nor of a page with new words.
  */
-function keptLines(a: PdfApplied, alone: number, open: boolean, paged: boolean): string[] {
+function keptLines(a: PdfApplied, alone: number, open: boolean, f: SaveFacts): string[] {
   const sigs = a.signatures.map((s) => {
     const by = s.signer === null ? "" : ` by "${s.signer}"`;
     const state =
@@ -245,7 +247,7 @@ function keptLines(a: PdfApplied, alone: number, open: boolean, paged: boolean):
         ];
   // Every page proven unchanged is "the pages' content"; else the pages that are.
   const surfaces = a.surfaces.flatMap((s) =>
-    "page" in s.surface ? [{ page: s.surface.page, kept: s.state === "proven_unchanged" }] : [],
+    "page" in s.surface ? [{ page: s.surface.page, kept: s.state === "proven_unchanged" && !f.worded.includes(s.surface.page) }] : [],
   );
   const proven = surfaces.flatMap((s) => (s.kept ? [s.page] : []));
   const pages =
@@ -268,7 +270,7 @@ function keptLines(a: PdfApplied, alone: number, open: boolean, paged: boolean):
         ]
       : [],
   );
-  const same = paged ? [] : [...pages, ...named];
+  const same = f.now !== null ? [] : [...pages, ...named];
   return [
     ...sigs,
     ...read,
@@ -278,12 +280,18 @@ function keptLines(a: PdfApplied, alone: number, open: boolean, paged: boolean):
 
 const counted = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-/** The receipt's first line: what was saved and where it went in the file, or why nothing was. */
-function headLine(f: SaveFacts, last: PdfApplied | undefined, asked: boolean): string {
+/**
+ * The receipt's first line: what was saved and where it went in the file, or why nothing was; none where the save wrote
+ * new words or pages alone, which their own lines say.
+ */
+function headLine(f: SaveFacts, last: PdfApplied | undefined, asked: boolean): string[] {
+  if (last === undefined && (f.worded.length > 0 || f.now !== null)) return [];
   if (last === undefined)
-    return asked
-      ? `Not saved: no line of ${f.name}'s folder could be written, and the file is as it was.`
-      : `Nothing was written: no line of ${f.name}'s folder asks for a change.`;
+    return [
+      asked
+        ? `Not saved: no line of ${f.name}'s folder could be written, and the file is as it was.`
+        : `Nothing was written: no line of ${f.name}'s folder asks for a change.`,
+    ];
   const fields = f.fills.applied?.fields.filter((x) => !x.skipped).length ?? 0;
   const applied = f.notes.applied;
   const all = (applied?.annotations.length ?? 0) + (applied?.answers.length ?? 0);
@@ -306,10 +314,12 @@ function headLine(f: SaveFacts, last: PdfApplied | undefined, asked: boolean): s
       ? "before the pages were put in the order above; the page numbers below are the file's as it is now"
       : last.write === "compacted"
         ? "with the file written whole from what it holds now, so no earlier value or note text that this save or an earlier one replaced or removed stays in it"
-        : last.folded
-          ? "in one revision that takes in your earlier saves' own, with the bytes before it unchanged"
-          : `in one revision added after the file's first ${last.written?.prefixBytes.toLocaleString("en-US") ?? "?"} bytes, which are unchanged`;
-  return `Saved ${f.name}: ${what}, ${where}.`;
+        : f.worded.length > 0
+          ? "in one revision added to the file with its new words"
+          : last.folded
+            ? "in one revision that takes in your earlier saves' own, with the bytes before it unchanged"
+            : `in one revision added after the file's first ${last.written?.prefixBytes.toLocaleString("en-US") ?? "?"} bytes, which are unchanged`;
+  return [`Saved ${f.name}: ${what}, ${where}.`];
 }
 
 /**
@@ -371,14 +381,14 @@ export function pdfReceipt(f: SaveFacts): PdfReceipt {
         ];
   const alone = f.fills.applied === null ? 0 : aloneOf(f, f.fills.applied).length;
   const text = [
-    head,
+    ...head,
     ...(f.fills.applied === null ? [] : fillLines(f, f.fills.applied)),
     ...(f.notes.applied === null ? [] : noteLines(f, f.notes.applied)),
     ...stampLines(f.stamps, f.now),
     ...(last === undefined ? [] : historyLines(f, last)),
     ...problemLines(f),
     ...gone,
-    ...(last === undefined ? [] : keptLines(last, alone, asked || left.length > 0 || f.now !== null, f.now !== null)),
+    ...(last === undefined ? [] : keptLines(last, alone, asked || left.length > 0 || f.now !== null, f)),
   ].join("\n");
   return { text, left };
 }

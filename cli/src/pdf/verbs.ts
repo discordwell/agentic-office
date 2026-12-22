@@ -281,7 +281,8 @@ async function saved(
       limit,
     );
     const ink = close ? new Map<number, Ink>() : await pageInk(last, x, limit);
-    const applied = [fills.applied, notes.applied, stamps.applied, paged?.sent.applied].some((a) => a != null);
+    const marked = [fills.applied, notes.applied, stamps.applied].some((a) => a !== null);
+    const applied = marked || paged?.sent.applied != null;
     const drawn =
       close || !(applied || worded?.written === true)
         ? []
@@ -307,6 +308,7 @@ async function saved(
       laid: kept.laid,
       author: noteAuthor(h),
       now: pagesOut === null ? null : pagesNow(pagesOut.list),
+      worded: worded?.pages ?? [],
     };
     const receipt = pdfReceipt(facts);
     // The values and the notes' words the save wrote, at the lines the receipt names, against the file's text, values
@@ -320,16 +322,17 @@ async function saved(
     const refused = fills.refused.length + notes.refused.length + stamps.refused.length;
     const pageWrong = (order?.problems.length ?? 0) + (paged?.sent.refused == null ? 0 : 1);
     const all = refused + told.length + pageWrong === 0 && worded?.all !== false;
-    const pageLines = order === null ? [] : pagesSaved(p.name, order, paged?.sent ?? null, base.pages ?? [], running?.lines ?? []);
+    const pageLines = order === null ? [] : pagesSaved(p.name, order, paged?.sent ?? null, base.pages ?? [], running?.lines ?? [], marked || worded?.written === true);
+    const wordLines = worded?.lines(applied) ?? [];
     return said(
       all ? 0 : 1,
-      ...(worded?.lines ?? []),
+      ...wordLines,
       ...pageLines,
-      ...(asks + problems.length === 0 && (worded !== null || pageLines.length > 0) ? [] : [receipt.text]),
+      ...((asks + problems.length === 0 && (worded !== null || pageLines.length > 0)) || receipt.text === "" ? [] : [receipt.text]),
       ...unsourcedSection(dates),
       ...wrongDayLine(wroteAt(facts), Object.values(base.files)),
       ...(untrue?.lines ?? []),
-      ...drawn.filter((l) => worded?.lines.includes(l) !== true),
+      ...drawn.filter((l) => !wordLines.includes(l)),
       ...keptSaid([...kept.texts.keys()]),
       ...(receipt.left.length === 0 ? [] : ["", ...receipt.left]),
     );

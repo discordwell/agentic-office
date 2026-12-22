@@ -73,8 +73,10 @@ export interface WordsSaved {
   readonly written: boolean;
   /** Every change was written. */
   readonly all: boolean;
-  /** The save's lines about them, first in its receipt. */
-  readonly lines: readonly string[];
+  /** The pages whose print it changed, from 1. */
+  readonly pages: readonly number[];
+  /** The save's lines about them, first in its receipt; `more`: it wrote other parts of the folder. */
+  readonly lines: (more: boolean) => readonly string[];
   /** How readers show the pages it changed; null where it wrote none. */
   readonly shown: WordsShown | null;
 }
@@ -198,13 +200,14 @@ export async function saveWords(
     written: r.k === "written" && kept,
     all: whole === null && not.length === 0 && asked.gone.length === 0,
     shown,
-    lines: [
+    pages,
+    lines: (more) => [
       ...writtenLines(p.name, done),
       ...had,
       ...(shown?.lines ?? []),
       ...(whole === null
         ? []
-        : [`Not saved: ${whole}, so no printed word was changed, and ${said} ${paths.length === 1 ? "is" : "are"} as laid out again.`]),
+        : [`Not ${more ? "written" : "saved"}: ${whole}, so no printed word was changed, and ${said} ${paths.length === 1 ? "is" : "are"} as laid out again.`]),
       ...(not.length === 0
         ? []
         : [`Not written, and ${said} ${paths.length === 1 ? "holds" : "hold"} what the page prints again:`, ...not]),

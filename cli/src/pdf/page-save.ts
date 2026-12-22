@@ -210,22 +210,22 @@ function doneLines(order: PageOrder, entries: readonly PageEntry[]): string[] {
   ];
 }
 
-/** Why the file's pages were not changed, with what to write instead, and the line of `order` it is about. */
-function refusedWhy(name: string, r: NonNullable<PagesSent["refused"]>, order: PageOrder): string {
+/** Why the file's pages were not changed, with what to write instead, the line of `order` it is about, and how they `stay`. */
+function refusedWhy(name: string, r: NonNullable<PagesSent["refused"]>, order: PageOrder, stay: string): string {
   const why = r.reason;
   const issue = why.code === "invalid_input" ? why.issues[0] : undefined;
   if (issue !== undefined) {
     const line = order.list[Number(/^pages\[(\d+)\]/u.exec(issue.path)?.[1] ?? "-1")]?.line;
-    return `${line === undefined ? "" : `page-order.md line ${line}: `}${issue.problem} (it takes ${issue.expected}); the pages of ${name} are as they were`;
+    return `${line === undefined ? "" : `page-order.md line ${line}: `}${issue.problem} (it takes ${issue.expected}); ${stay}`;
   }
   if (why.code === "signature_forbids" && why.kind === "permissions")
-    return `${name} is encrypted, and the permissions its owner set forbid a change to its pages, so its pages are as they were. Tell the user: whoever holds the owner password can save a copy that allows it, and ao changes that copy`;
+    return `${name} is encrypted, and the permissions its owner set forbid a change to its pages, so ${stay}. Tell the user: whoever holds the owner password can save a copy that allows it, and ao changes that copy`;
   if (why.code === "signature_forbids") {
     const by = why.signer === null ? "" : ` by ${why.signer}`;
     const stem = name.replace(/\.pdf$/iu, "");
-    return `${name} is signed${by}, and a change to its pages would break the signature, so its pages are as they were. Make a copy to change: ao new "${stem} copy.pdf" --from "${name}", then change the copy's page-order.md`;
+    return `${name} is signed${by}, and a change to its pages would break the signature, so ${stay}. Make a copy to change: ao new "${stem} copy.pdf" --from "${name}", then change the copy's page-order.md`;
   }
-  return `${r.engine.replace(/\.$/u, "")}; its pages are as they were`;
+  return `${r.engine.replace(/\.$/u, "")}; ${stay}`;
 }
 
 /** Where in the written list a page of the drawing under `key` stands: its places, one a line that lists it. */
@@ -238,7 +238,7 @@ const placesOf =
 
 /**
  * The page list's part of the save's receipt, first in it. `entries`: the file's pages before the save; `running`: what
- * became of the lines in their margins.
+ * became of the lines in their margins; `more`: the save wrote other parts of the folder.
  */
 export function pagesSaved(
   name: string,
@@ -246,6 +246,7 @@ export function pagesSaved(
   sent: PagesSent | null,
   entries: readonly PageEntry[],
   running: readonly string[],
+  more: boolean,
 ): string[] {
   const applied = sent?.applied ?? null;
   const facts = applied?.pages ?? null;
@@ -254,6 +255,7 @@ export function pagesSaved(
       `  page-order.md${x.line === null ? "" : ` line ${x.line}`}${x.name === "" ? "" : ` ${x.name}`}: ${x.why}.`,
   );
   const held = order.problems.some((x) => x.whole);
+  const [not, stay] = more ? ["Not written", "its pages stay in the order they had"] : ["Not saved", "its pages are as they were"];
   return [
     countLine(name, facts?.count ?? entries.length),
     ...(facts === null
@@ -268,12 +270,14 @@ export function pagesSaved(
           ...carriedLines(facts, name),
           `ao undo "${name}" puts the file back as it was before this save.`,
         ]),
-    ...(sent?.refused == null ? [] : [`Not saved: ${refusedWhy(name, sent.refused, order)}.`]),
+    ...(sent?.refused == null ? [] : [`${not}: ${refusedWhy(name, sent.refused, order, stay)}.`]),
     ...(problems.length === 0
       ? []
       : [
           held
-            ? `Not saved: nothing of page-order.md was written, and the pages of ${name} are as they were:`
+            ? more
+              ? "Not written: page-order.md, so the pages stay in the order they had:"
+              : `Not saved: nothing of page-order.md was written, and the pages of ${name} are as they were:`
             : "Not written:",
           ...problems,
         ]),
