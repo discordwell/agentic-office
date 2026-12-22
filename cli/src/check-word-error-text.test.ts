@@ -3,7 +3,7 @@
 // words that only look like one.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
-import { removeCopies } from "./testing/files.ts";
+import { copied, removeCopies } from "./testing/files.ts";
 import { begin, fld, para, run, withTocStyles, WORD_TOC } from "./testing/toc.ts";
 import { wordFile } from "./testing/word.ts";
 
@@ -37,7 +37,7 @@ it("names the entries of a contents list that print an error for their page, onc
     '- the contents list: 4 entries print "Error! Bookmark not defined." where the page number goes: "Water", "Fences", "Gates" and 1 more. Write its entries again from the headings, each with its page.';
   expect(await findings(now, listed(() => "1"))).toEqual([line]);
   expect(await findings(now)).toEqual([line]);
-  expect(await findings(now, now)).toEqual([]);
+  expect(await findings(now, copied(now, "was.docx"))).toEqual([]);
 });
 
 it("names a reference by what it shows, in any language, and only those the old file did not show", async () => {

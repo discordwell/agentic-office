@@ -3,7 +3,7 @@
 // words are hidden on purpose, or where the old file hid the same words.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
-import { removeCopies } from "./testing/files.ts";
+import { copied, removeCopies } from "./testing/files.ts";
 import { para } from "./testing/toc.ts";
 import { withStyles, wordFile } from "./testing/word.ts";
 
@@ -41,7 +41,7 @@ it("names words in white on the page, with the old file and without it", async (
   const line = '- the text: "each month" is there and nobody sees it: white on white. Give the words the colour of the text beside them.';
   expect(await findings(now, wordFile("Rules.docx", OPENING))).toEqual([line]);
   expect(await findings(now)).toEqual([line]);
-  expect(await findings(now, now)).toEqual([]);
+  expect(await findings(now, copied(now, "was.docx"))).toEqual([]);
 });
 
 it("names a table's header row that its style writes in white once the fill behind it is taken off", async () => {

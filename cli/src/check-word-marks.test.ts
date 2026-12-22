@@ -2,7 +2,7 @@
 // figure is part of the words, where one line alone may be chance, or where the old file's lists have them so.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
-import { removeCopies } from "./testing/files.ts";
+import { copied, removeCopies } from "./testing/files.ts";
 import { para } from "./testing/toc.ts";
 import { wordFile } from "./testing/word.ts";
 
@@ -25,7 +25,7 @@ it("names numbers typed in a bulleted list, once with its lines counted", async 
     '- the text: 4 list lines have two marks each, the list\'s own and a typed one: "• 1. It goes where the chart says", "• 2. The chain is laid first", "• 3. The buoy follows" and 1 more. Take one of the two away from each, the typed one or the list\'s.';
   expect(await findings(now)).toEqual([said]);
   expect(await findings(now, wordFile("Buoys.docx", para("How a buoy is laid.") + STEPS.map((s) => para(s)).join("")))).toEqual([said]);
-  expect(await findings(now, now)).toEqual([]);
+  expect(await findings(now, copied(now, "was.docx"))).toEqual([]);
 });
 
 it("names a number typed again before the one the list draws, and a typed bullet", async () => {

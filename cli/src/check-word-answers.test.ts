@@ -2,7 +2,7 @@
 // were filled in; and nothing for a form nobody has begun on, a new one, or a line that waits for a signer.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
-import { removeCopies } from "./testing/files.ts";
+import { copied, removeCopies } from "./testing/files.ts";
 import { para, run } from "./testing/toc.ts";
 import { wordFile } from "./testing/word.ts";
 
@@ -30,7 +30,7 @@ it("names a field left with its prompt where the others were filled in, with the
   const said = `- the form: a field still prints the form's own prompt "${ENTER}" ("Phone:"), where 4 others were filled in. Fill it in, or name in your reply what is still open.`;
   expect(await findings(now, form(EMPTY))).toEqual([said]);
   expect(await findings(now)).toEqual([said]);
-  expect(await findings(now, now)).toEqual([]);
+  expect(await findings(now, copied(now, "was.docx"))).toEqual([]);
 });
 
 it("names the field of a table by the cell before it", async () => {

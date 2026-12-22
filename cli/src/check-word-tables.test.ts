@@ -3,7 +3,7 @@
 // itself, or the old file's table was as it is.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
-import { removeCopies } from "./testing/files.ts";
+import { copied, removeCopies } from "./testing/files.ts";
 import { wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
@@ -31,7 +31,7 @@ it("names a word its column breaks, with widths that keep every word whole", asy
   const said = `${TABLE}: its column 3, 45 pt wide, is narrower than "September", which Word breaks into "Septe" and "mber". Set its columns to 192, 192, 61 pt, which keeps every word whole.`;
   expect(await findings(now, hives([150, 150, 150]))).toEqual([said]);
   expect(await findings(now)).toEqual([said]);
-  expect(await findings(now, now)).toEqual([]);
+  expect(await findings(now, copied(now, "was.docx"))).toEqual([]);
 });
 
 it("names a table that runs off its page, with widths that fit it", async () => {

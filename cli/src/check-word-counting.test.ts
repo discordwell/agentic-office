@@ -3,7 +3,7 @@
 // item by its number, its items are questions, its numbered paragraphs are all its text, or Word itself typed them.
 import { afterEach, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
-import { removeCopies } from "./testing/files.ts";
+import { copied, removeCopies } from "./testing/files.ts";
 import { para } from "./testing/toc.ts";
 import { wordFile } from "./testing/word.ts";
 
@@ -28,7 +28,7 @@ it("names the headings under which the list goes on, each with its number", asyn
     '- the text: a numbered list goes on counting under new headings: "Closing" starts at 4 and "At night" at 6. Start it at 1 under each: a w:num of its own for each, with a w:startOverride of 1.';
   expect(await findings(now)).toEqual([said]);
   expect(await findings(now, file(part("Opening", OPEN)))).toEqual([said]);
-  expect(await findings(now, now)).toEqual([]);
+  expect(await findings(now, copied(now, "was.docx"))).toEqual([]);
 });
 
 it("names steps that stand straight under their headings", async () => {
