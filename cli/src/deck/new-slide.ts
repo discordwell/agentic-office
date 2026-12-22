@@ -10,6 +10,7 @@ import { copyRoute } from "./kinds.ts";
 import { chartFill, chartLook, chartUnsent } from "./new-chart.ts";
 import { misplaced } from "./misplaced.ts";
 import { boxSize, nothingToSize, pieceKey, withSize } from "./new-piece.ts";
+import { wordsAlone } from "./placeholder-form.ts";
 import { anchorsUnder } from "./waits.ts";
 
 /** What stands for a new slide's anchor in a follow-up op until its add has run. */
@@ -44,6 +45,11 @@ export function fillOf(
   const text = p.text ?? "";
   const at = { file, line: p.line, lines: blockLines([p]) };
   const alt = p.alt === null || p.alt.text === "" ? {} : { alt: plainOf(p.alt.text) };
+  const why = wordsAlone(p);
+  if (why !== null) {
+    problems.push({ at, why });
+    return null;
+  }
   if (/^pieces\b/u.test(text)) return { pieces: { ...p, kind: "pieces", label: text, facts: [] } };
   if (/^chart\b/u.test(text)) {
     const f = chartFill(text, p.chart);

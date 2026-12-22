@@ -32,6 +32,24 @@ export function formLine(p: PieceNode): PieceNode | null {
   return { ...p, kind: "table", label: "table", text: null, facts };
 }
 
+/**
+ * Why a placeholder's line builds nothing in it, whatever its slide: a form where words alone go, or words over rows.
+ * Null for words, and for a form the placeholder may take.
+ */
+export function wordsAlone(p: PieceNode): string | null {
+  const [form, name, text] = [formLine(p), nameOf(p), p.text ?? ""];
+  const kind = form?.kind ?? "";
+  // A subtitle, a date, a footer or a slide number holds words alone: no table or pieces go in its place.
+  if (form !== null && kind !== "chart" && WORDS_ONLY.test(name))
+    return `a ${name} holds words alone, not ${kind === "pieces" ? kind : `a ${kind}`}: write its words on the ${name}'s line, and the ${kind} on a slide whose layout has a content placeholder, \`content: ${text}\` over the lines under it (theme.md names each layout's placeholders; a new file in slides/ is a new slide)`;
+  if (p.rows.length > 0 && form === null && text !== "")
+    return `rows under a placeholder's words are no table, and the words alone would go in: write \`${name}: table\` over the rows for a table in the empty ${name} placeholder, and the words on a line of their own (the title, or a text box)`;
+  // A chart would take the title's place, and the slide would have none.
+  return form !== null && name === "title"
+    ? `a title holds words: write \`${text}\` with no \`title:\` and the lines under it as they are, a piece of its own, and the slide's title on this line`
+    : null;
+}
+
 /** The form's piece built in `slot`, the slide's empty placeholder its line names: its add, then what follows it. */
 function formIn(c: BlockCtx, form: PieceNode, slot: PieceNode, problems: Problem[]): Change[] {
   const [into, label] = [slot.anchor ?? "", nameOf(slot)];
@@ -65,27 +83,16 @@ export function formFill(c: BlockCtx, p: PieceNode, at: FormPlace, problems: Pro
   };
   const { slot, gone, relaid } = at;
   const kind = form?.kind ?? "";
-  // A subtitle, a date, a footer or a slide number holds words alone: no table or pieces go in its place.
-  if (form !== null && kind !== "chart" && WORDS_ONLY.test(name))
-    return refuse(
-      `a ${name} holds words alone, not a ${kind}: write its words on the ${name}'s line, and the ${kind} on a slide whose layout has a content placeholder, \`content: ${p.text ?? ""}\` over the lines under it (theme.md names each layout's placeholders; a new file in slides/ is a new slide)`,
-    );
+  const why = wordsAlone(p);
+  if (why !== null && WORDS_ONLY.test(name) && form !== null) return refuse(why);
   if (slot?.anchor == null)
     return form !== null && gone?.anchor != null && isEmpty(gone) && !relaid
       ? refuse(
           `this line builds its ${kind} in the slide's empty ${name} placeholder {${gone.anchor}}, whose line this save deletes: that line is back, and a save with it builds the ${kind} there`,
         )
       : null;
-  if (p.rows.length > 0 && form === null && (p.text ?? "") !== "")
-    return refuse(
-      `rows under a placeholder's words are no table, and the words alone would go in: write \`${name}: table\` over the rows for a table in the empty ${name} placeholder, and the words on a line of their own (the title, or a text box)`,
-    );
+  if (why !== null) return refuse(why);
   if (form === null) return null;
-  // A chart would take the title's place, and the slide would have none.
-  if (name === "title")
-    return refuse(
-      `a title holds words: write \`${p.text ?? ""}\` with no \`title:\` and the lines under it as they are, a piece of its own, and the slide's title on this line`,
-    );
   if (relaid)
     return refuse(
       `the slide's layout changes in this save: save the head line's change first, and a save after it builds this ${kind} in the placeholder it names`,
