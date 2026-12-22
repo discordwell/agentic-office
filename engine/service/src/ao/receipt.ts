@@ -280,7 +280,9 @@ function changeText(c: Shown): string {
   if (c.k === "deleted") {
     const gone = c.objects.length === 0 ? "" : `, and with it ${c.objects.join(", ")}`;
     const kept =
-      c.emptied === true ? ", its empty paragraph kept, as Word keeps a cell's or note's last" : "";
+      c.emptied === true
+        ? ", its empty paragraph kept, as Word ends the body, a cell and a note with one"
+        : "";
     return `${c.at.file}, was line ${c.at.line}: deleted ${quoted(c.text)}${gone}${kept}`;
   }
   if (c.k === "moved") {

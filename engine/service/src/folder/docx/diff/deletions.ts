@@ -81,14 +81,18 @@ export function deletions(
 ): void {
   const base = view.groups.get(seq.group) ?? [];
   const gone = new Set(deleted.map((b) => b.anchor));
-  // The body ends with a paragraph the core keeps: deleting it when already empty does nothing. When new lines come
-  // after every line that stays (ao new's starter written over, or such lines held by a save before), their run goes
-  // after it (place.ts), so it goes.
+  // The body ends with a paragraph the core keeps: deleting it when already empty does nothing, save to a list item,
+  // whose bullet goes (core/ops/delete.ts). When new lines come after every line that stays (ao new's starter written
+  // over, or such lines held by a save before), their run goes after it (place.ts), so it goes.
   const end = seq.group === "body" ? base.at(-1) : undefined;
   const stays = seq.entries.findLastIndex((e) => e.base !== null);
   const after = seq.entries.slice(stays + 1).some((e) => e.base === null && !e.refused);
-  const kept =
-    !after && end !== undefined && "text" in end.block && end.block.text === "" ? end : null;
+  const bare =
+    end !== undefined &&
+    "text" in end.block &&
+    end.block.text === "" &&
+    end.block.kind !== "list_item";
+  const kept = !after && bare ? end : null;
   if (kept !== null && gone.has(kept.anchor))
     out.notes.push({ note: "last_kept", at: kept.line.at });
   const split = splitFields(view, deleted, gone, out);

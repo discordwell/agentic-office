@@ -1,6 +1,6 @@
 // The empty paragraphs a batch's new tables and deletions leave beside them: a table's own gap paragraph, shared
 // with a paragraph or a table of the batch at its place, dropped beside a table the batch deletes, and the paragraph
-// a deletion empties where nothing follows it in its container.
+// a deletion empties where nothing follows it in its container, which leaves the list it was an item of.
 import type { ApplyContext } from "@agentic-office/contracts";
 import type { DeleteTarget } from "./delete.ts";
 import type { Plan, Planned } from "./plan.ts";
@@ -42,7 +42,8 @@ function endsAlone(plans: readonly Plan[], whole: (t: DeleteTarget) => boolean):
         targets.push(t);
       } else if (!t.last.empty.ok)
         return { ok: false, reason: t.last.empty.reason, index: p.index };
-      else if (t.last.empty.value !== null) emptied.push(t.last.empty.value);
+      else
+        emptied.push(...[t.last.empty.value, t.last.unlisted].filter((x) => x !== null));
     }
     if (targets.length + emptied.length + (p.tables?.length ?? 0) === 0)
       return {

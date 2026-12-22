@@ -8,10 +8,12 @@ import type { ViewBlock } from "../projection/model.ts";
 import { present } from "../projection/present.ts";
 import { occurrences } from "../projection/span.ts";
 import { unsafeShape } from "../revisions/read/refusal.ts";
-import { child, children, type WPara } from "../wml/index.ts";
+import { styleNumbering } from "../styles/index.ts";
+import { child, children, type Named, type WPara } from "../wml/index.ts";
 import { contentProblem } from "./content.ts";
 import type { Carry } from "./carry.ts";
 import { resolveBreak, resolveControl } from "./drop.ts";
+import { formatPlan, type FormatPlan } from "./format-plan.ts";
 import { resolveReplace, type ReplacePlan } from "./replace.ts";
 import { resolveTableDrop, type TableDrop } from "./table-delete.ts";
 import {
@@ -44,6 +46,8 @@ export interface DeleteTarget {
 export interface LastParagraph {
   /** The edit that empties it, null when it is already empty, or that edit's refusal. */
   readonly empty: Found<ReplacePlan | null>;
+  /** A list item's list taken off it as it is emptied, which would leave its bullet or number alone; else null. */
+  readonly unlisted: FormatPlan | null;
   /** What deleting it with a successor would refuse: the note's own mark, which emptying keeps. */
   readonly kept: RefusalReason | null;
 }
@@ -81,7 +85,12 @@ function lastOf(
   const shown = mark === undefined ? "" : present([mark], c.wdoc).text;
   const from = text.startsWith(shown) ? shown.length : 0;
   const rest = text.slice(from);
-  if (rest === "") return { empty: found(null), kept };
+  const emptied = { note: "paragraph_emptied", anchor: t.anchor } as const;
+  const unlisted = unlistedOf(c, t, para, op, n, text.slice(0, from));
+  if (rest === "") {
+    const alone = unlisted === null ? null : { ...unlisted, notes: [emptied] };
+    return { empty: found(null), unlisted: alone, kept };
+  }
   const hits = occurrences(text, rest);
   const edit: ReplaceText = {
     op: "replace_text",
@@ -92,11 +101,30 @@ function lastOf(
     ...(hits.length > 1 ? { occurrence: hits.indexOf(from) + 1 } : {}),
   };
   const r = resolveReplace(c, edit, op.index, op.id, []);
-  const emptied = { note: "paragraph_emptied", anchor: t.anchor } as const;
   return {
     empty: r.ok ? found({ ...r.value, notes: [...r.value.notes, emptied] }) : r,
+    unlisted,
     kept,
   };
+}
+
+/** The format that takes paragraph `para` of `t`, left with the words `left`, out of its list; null for no item. */
+function unlistedOf(
+  c: Context,
+  t: Target,
+  para: WPara,
+  op: { readonly index: number; readonly id: OpId },
+  n: Named,
+  left: string,
+): FormatPlan | null {
+  if (t.block.body.k !== "text" || t.block.body.list === null) return null;
+  const sheet = c.wdoc.sheet;
+  const numbers = styleNumbering(sheet, para.styleId ?? sheet.defaultParagraph) !== null;
+  const plan = formatPlan({ op: "set_list", anchor: t.anchor, remove: true }, op.index, t, n, para, {
+    paragraph: { num: null, styleNumbers: numbers },
+    declared: { what: "list", text: left, list: null },
+  });
+  return { ...plan, op: op.id };
 }
 
 /** What a paragraph that goes whole may not hold: a marker whose pair, or a mark whose part, may stand elsewhere. */
