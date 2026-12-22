@@ -1,7 +1,10 @@
 // What a receipt says of a chart's points a save set. A short chart's are said whole; of a long one's, which nobody
-// reads through, each point that changed by its category: `series "Kiln 2": W37 12 → 15`.
+// reads through, each point that changed by its category: `series "Kiln 2": W37 12 → 15`. And what a save says of a file
+// of points it cannot read, or that is no chart's.
 import { CHART_POINTS } from "@agentic-office/contracts";
-import { oneLine, plainOf, type ChartNode } from "@agentic-office/service/ao/deck";
+import { oneLine, plainOf, rowsOf, rowsRead, type ChartNode } from "@agentic-office/service/ao/deck";
+import type { Problem } from "./change.ts";
+import type { DeckBase } from "./folder.ts";
 
 /** At most this many of a kind are named; the rest are counted. */
 const NAMED = 6;
@@ -65,3 +68,14 @@ export function pointsSaid(
     }),
   ];
 }
+
+/** Each file of a chart's points no chart takes: one of no long chart, or one that holds no rows of points. */
+export const rowsUnread = (base: DeckBase, files: ReadonlyMap<string, string>): Problem[] =>
+  [...files].flatMap(([file, text]) => {
+    const chart = rowsOf(file);
+    if (chart === null || text === base.files[file]) return [];
+    if (base.files[file] === undefined)
+      return [{ at: { file, line: 1 }, why: `no chart of the deck has its points here: a chart's points go on its \`categories:\` and \`series "Name":\` lines` }];
+    const rows = rowsRead(text);
+    return "why" in rows ? [{ at: { file, line: rows.line }, why: rows.why }] : [];
+  });

@@ -163,8 +163,8 @@ it("a short chart has no such file", async () => {
 describe("a slide's chart over dates", () => {
   const serials = [46_143, 46_174, 46_204];
   /** The chart's three categories made days on an axis of days, drawn in `code`. */
-  async function dated(code: string): Promise<string> {
-    const file = await deck({ North: [4, 5, 6] }, ["May", "June", "July"]);
+  async function dated(code: string, series: Readonly<Record<string, readonly number[]>> = { North: [4, 5, 6] }): Promise<string> {
+    const file = await deck(series, ["May", "June", "July"]);
     await ao("close", file);
     const pts = serials.map((n, i) => `<c:pt idx="${i}"><c:v>${n}</c:v></c:pt>`).join("");
     const made = withChartXml(new Uint8Array(readFileSync(file)), (xml) =>
@@ -194,6 +194,17 @@ describe("a slide's chart over dates", () => {
     expect(cat(file)).toMatch(/^<c:cat><c:numRef>/u);
     expect(cat(file)).toContain(`<c:formatCode>${code}</c:formatCode>`);
     expect(drawn(file)).toEqual({ cats: [...serials, serial].map(String), series: { North: [4, 5, 6, 7] } });
+    expect(chartXmlOf(file)).toContain("<c:dateAx>");
+  });
+
+  it("keeps them where its series are led on by a year", async () => {
+    const file = await dated("yyyy-mm-dd", { "Year 7": [4, 5, 6], "Year 8": [7, 8, 9] });
+    edit(file, 2, /^ {2}categories: /u, (l) => l.replace("2026-07-01", "2026-08-01"));
+    edit(file, 2, /^ {2}series "Year 8": /u, () => '  series "Year 9": 1 · 2 · 3');
+    edit(file, 2, /^ {2}series "Year 7": /u, () => '  series "Year 8": 7 · 8 · 9');
+    await save(file);
+    expect(drawn(file)).toEqual({ cats: ["46143", "46174", "46235"], series: { "Year 8": [7, 8, 9], "Year 9": [1, 2, 3] } });
+    expect(cat(file)).toMatch(/^<c:cat><c:numRef>/u);
     expect(chartXmlOf(file)).toContain("<c:dateAx>");
   });
 

@@ -97,7 +97,7 @@ function valuesOf(read: ChartRead, s: DeckChartSeriesAgain, own: number): (numbe
 }
 
 /** The chart's own series at their places, each under the name the op gives it, or the refusal where some are not named. */
-function inPlaces(op: DataOp, read: ChartRead, categories: readonly string[], at: string): Table | RefusalReason {
+function inPlaces(op: DataOp, read: ChartRead, categories: Table["categories"], at: string): Table | RefusalReason {
   const names = read.series.map((_, i) => nameOf(read, i));
   return op.series.length === names.length && op.remove.length === 0 && op.order === undefined
     ? {
@@ -136,7 +136,8 @@ function tableAfter(op: DataOp, read: ChartRead, index: number): Table | Refusal
         `"${s.name}" has ${s.values.length} values for ${cats.length} categories`,
         `one value per category, in order: ${cats.join(", ")}`,
       );
-  if (op.inPlace === true) return inPlaces(op, read, cats, at);
+  const points = categoryPoints(had, cats, read.date1904);
+  if (op.inPlace === true) return inPlaces(op, read, points, at);
   const series: Table["series"][number][] = [];
   for (const [i, name] of names.entries()) {
     if (op.remove.includes(name)) continue;
@@ -161,7 +162,7 @@ function tableAfter(op: DataOp, read: ChartRead, index: number): Table | Refusal
     series.push({ name, values, from: i });
   }
   for (const s of op.series) if (!names.includes(s.name)) series.push({ ...s, from: null });
-  const table = { categories: categoryPoints(had, cats, read.date1904), series };
+  const table = { categories: points, series };
   return op.order === undefined ? table : ordered(table, op.order, at);
 }
 

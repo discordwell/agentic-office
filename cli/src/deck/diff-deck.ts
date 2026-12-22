@@ -4,8 +4,6 @@
 import {
   allPieces,
   parseSlide,
-  rowsOf,
-  rowsRead,
   type PieceNode,
   type SlideDoc,
 } from "@agentic-office/service/ao/deck";
@@ -36,6 +34,7 @@ import { elsewhere, homesOf } from "./elsewhere.ts";
 import { shapeLooks } from "./shape-looks.ts";
 import { lookChange } from "./starter-look.ts";
 import { standsAfter } from "./stands-after.ts";
+import { rowsUnread } from "./chart-said.ts";
 import { copiesLater, sourcesOf } from "./whole-copy.ts";
 
 export interface FolderDiff {
@@ -60,17 +59,6 @@ function behindOf(deckMd: string): string | null {
   const m = USUAL.exec(deckMd);
   return m === null || m[2] !== undefined ? null : (/ on (\S+)/u.exec(m[1] ?? "")?.[1] ?? null);
 }
-
-/** Each file of a chart's points no chart takes: one of no long chart, or one that holds no rows of points. */
-const rowsUnread = (base: DeckBase, files: ReadonlyMap<string, string>): Problem[] =>
-  [...files].flatMap(([file, text]) => {
-    const chart = rowsOf(file);
-    if (chart === null || text === base.files[file]) return [];
-    if (base.files[file] === undefined)
-      return [{ at: { file, line: 1 }, why: `no chart of the deck has its points here: a chart's points go on its \`categories:\` and \`series "Name":\` lines` }];
-    const rows = rowsRead(text);
-    return "why" in rows ? [{ at: { file, line: rows.line }, why: rows.why }] : [];
-  });
 
 const titleOf = (s: SlideBase): string => s.title ?? "untitled";
 
