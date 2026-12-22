@@ -26,7 +26,7 @@ import { tableLines } from "./diff-table-lines.ts";
 import { withEmphasis } from "./emphasis.ts";
 import type { CodedColumn } from "./states.ts";
 import { wordsChanged } from "./links.ts";
-import { lookOff } from "./own-looks.ts";
+import { fontChanges } from "./diff-font.ts";
 import { paraChanges } from "./diff-para.ts";
 import { linkChanges, linkIn } from "./piece-link.ts";
 import { isEmpty } from "./placeholder-form.ts";
@@ -170,8 +170,8 @@ function ownWords(
 }
 
 /**
- * A piece line's facts from its departures (departs.ts): a new `text N pt` sets the piece's text size, a size or font
- * taken off the line goes from the piece (own-looks.ts), a table's
+ * A piece line's facts from its departures (departs.ts): a new `text N pt` or `font X` sets the piece's text size or
+ * typeface, one taken off the line goes from the piece (own-looks.ts), a table's
  * `cell fills` and `cell text` its cells' colours (diff-cells.ts), and a new `words X on Y` or `fill X` its own
  * colours (diff-colours.ts). A fact no save writes there never comes here (facts.ts). A table's `widths` and w go
  * after its columns change (pieceChanges, diff-table-box.ts).
@@ -188,7 +188,7 @@ function factChanges(
   return [
     ...sizeChange(c, a, at, base, now, problems),
     ...linkChanges(at, { ...target, name: `{${a}}` }, linkIn(base.facts), linkIn(now.facts)),
-    ...(base.rows.length > 0 || base.chart !== null ? [] : lookOff(c, a, at, base, now, "font")),
+    ...fontChanges(c, a, at, base, now, problems),
     ...paraChanges(c, a, at, base, now, problems),
     ...colourChanges(at, target, { base, now, usual: c.usual, back: c.usualBacks[a] }, problems),
     ...outlineChanges(at, target, base, now, problems),

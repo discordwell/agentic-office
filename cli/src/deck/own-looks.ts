@@ -12,6 +12,7 @@ import type { SlideFit } from "./drawn.ts";
 import { isMeasured } from "./facts.ts";
 import { PARA_KEYS, PARA_LOOKS, paraFact, type ParaLook } from "./para-looks.ts";
 import type { Layout } from "./folder.ts";
+import { faceSet, showsFace, themeFonts } from "./piece-font.ts";
 import { linkSet } from "./piece-link.ts";
 import { putsBack } from "./put-back.ts";
 
@@ -97,10 +98,10 @@ export const givenSize = (disk: Pick<Layout, "sizes">, anchor: string | undefine
   return sizes.length === 1 ? (sizes[0] ?? null) : null;
 };
 
-/** The facts a piece's layout gives it, as its line would show them were they its own. */
-export const givenFacts = (disk: Pick<Layout, "sizes" | "paras">, anchor: string | undefined): readonly string[] => {
+/** The facts a piece's layout gives it, as its line would show them were they its own, and the theme's fonts, which no line states. */
+export const givenFacts = (disk: Pick<Layout, "sizes" | "paras" | "files">, anchor: string | undefined): readonly string[] => {
   const pt = givenSize(disk, anchor);
-  return [...(pt === null ? [] : [`text ${pt} pt`]), ...(disk.paras?.get(anchor ?? "") ?? [])];
+  return [...(pt === null ? [] : [`text ${pt} pt`]), ...(disk.paras?.get(anchor ?? "") ?? []), ...themeFonts(disk.files.get("theme.md")?.text ?? "")];
 };
 
 /** A written alignment or spacing told so: undefined for a change of none. */
@@ -115,11 +116,14 @@ function paraTold(c: Change, disk: Pick<Layout, "paras">): Change | undefined {
 }
 
 /** Written changes of a piece's own look, each told with what its layout gives the piece now that it states none. */
-export function ownTold(written: readonly Change[], disk: Pick<Layout, "sizes" | "paras">): readonly Change[] {
+export function ownTold(written: readonly Change[], disk: Pick<Layout, "sizes" | "paras" | "files">): readonly Change[] {
+  const theme = themeFonts(disk.files.get("theme.md")?.text ?? "");
   return written.map((c) => {
     const para = paraTold(c, disk);
     if (para !== undefined) return para;
     const [set, given] = [setOf(c), givenSize(disk, c.anchors[0])];
+    const face = faceSet(c);
+    if (face !== null && theme.some((f) => showsFace(f, face))) return { ...c, what: `${c.what}, the theme's, so its line states none` };
     if (set.font === null) return { ...c, what: `${c.what}: the font the deck gives it holds now` };
     if (set.size === null)
       return { ...c, what: `${c.what}: its layout's ${given === null ? "sizes hold" : `${given} pt holds`} now` };

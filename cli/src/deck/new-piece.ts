@@ -9,6 +9,7 @@ import { isMeasured, newFactWhy } from "./facts.ts";
 import { noColon } from "./last-words.ts";
 import { asksPara, PARA_KEYS, PARA_LOOKS } from "./para-looks.ts";
 import { linkChanges, linkIn } from "./piece-link.ts";
+import { fontSet, fontTyped, isFont } from "./piece-font.ts";
 
 /** The key a new piece is known by until its add has made it: its line in the agent's file. */
 export const pieceKey = (file: string, line: number): string => `${line}@${file}`;
@@ -81,6 +82,13 @@ export const newLink = (at: NewPieceAt, line: Change["at"], p: PieceNode, had = 
     had,
     linkIn(p.facts),
   );
+
+/** A new piece's `font X`, set once it is made, `of` its name; none without one. */
+export function newFont(at: NewPieceAt, line: Change["at"], facts: readonly string[], problems: Problem[], of = "its"): Change[] {
+  const fact = fontTyped(facts);
+  const to = { anchor: pieceToken(at.key), expect: nameToken(at.key), slide: at.slide, after: at.key, of };
+  return fact === undefined ? [] : fontSet(line, to, fact, problems);
+}
 
 /** A new piece's alignment and spacing, set once it is made, `of` its name; none without one. */
 export function newParas(at: NewPieceAt, line: Change["at"], facts: readonly string[], problems: Problem[], of = "its"): Change[] {
@@ -171,7 +179,7 @@ const isPara = (f: string): boolean => PARA_KEYS.some((k) => PARA_LOOKS[k].is.te
 
 /** Why a size, a look or colours on the line of a placeholder with no words are not written. */
 export const nothingToSize = (label: string, fact: string): string =>
-  `${q(fact)} has no words to ${/^text \d/u.test(fact) ? "size" : isPara(fact) ? "set" : "colour"}: write the words with it, as \`${label} · ${fact}: words\``;
+  `${q(fact)} has no words to ${/^text \d/u.test(fact) ? "size" : isPara(fact) || isFont(fact) ? "set" : "colour"}: write the words with it, as \`${label} · ${fact}: words\``;
 
 /** A placeholder's box as its new line writes it, where its layout gives another. */
 function boxedAt(at: NewPieceAt, line: Change["at"], b: InchBox, of: string): Change[] {
@@ -193,7 +201,7 @@ function boxedAt(at: NewPieceAt, line: Change["at"], b: InchBox, of: string): Ch
 }
 
 /** The kinds of fact a new line of words takes (facts.ts). */
-const NEW_WORDS = ["size", "words", "alignment", "line spacing", "space before", "space after"];
+const NEW_WORDS = ["size", "font", "words", "alignment", "line spacing", "space before", "space after"];
 
 /**
  * What a placeholder's new line gives it beside its words, set once a new slide's add has written them: its size, its
@@ -207,7 +215,7 @@ export function placeFacts(
   problems: Problem[],
 ): Change[] {
   const line = { file: at.file, line: at.line };
-  const worded = p.facts.filter((f) => /^text \d/u.test(f) || WORDS_ON.test(f) || isPara(f));
+  const worded = p.facts.filter((f) => /^text \d/u.test(f) || WORDS_ON.test(f) || isPara(f) || isFont(f));
   const whys = [
     ...(empty ? worded.map((f) => nothingToSize(p.label, f)) : []),
     ...(worded.filter((f) => WORDS_ON.test(f)).length > 1 ? [TWO_WORDS] : []),
@@ -217,11 +225,11 @@ export function placeFacts(
   const box = p.box === null ? [] : boxedAt(at, line, p.box, p.label);
   if (empty || whys.includes(TWO_WORDS)) return box;
   const set = boxColours(worded.find((f) => WORDS_ON.test(f)), behind, line, problems);
-  return [...boxSize(at, p, problems, p.label), ...newParas(at, line, p.facts, problems, p.label), ...(set === null ? [] : coloured(at, line, set, p.label)), ...box];
+  return [...boxSize(at, p, problems, p.label), ...newFont(at, line, p.facts, problems, p.label), ...newParas(at, line, p.facts, problems, p.label), ...(set === null ? [] : coloured(at, line, set, p.label)), ...box];
 }
 
 /**
- * A new text box's facts, each set once the box is made: `text N pt`, `words X on Y` (boxColours) and its link. Null where a fact
+ * A new text box's facts, each set once the box is made: `text N pt`, `font X`, `words X on Y` (boxColours) and its link. Null where a fact
  * is none a save writes, or names no colour: the line is not written, and `problems` names the fact.
  */
 export function boxFacts(
@@ -243,11 +251,11 @@ export function boxFacts(
     });
     return null;
   }
-  const other = p.facts.find((f) => !isMeasured(f) && !/^(?:text \d|link \S)/u.test(f) && !WORDS_ON.test(f) && !isPara(f));
+  const other = p.facts.find((f) => !isMeasured(f) && !/^(?:text \d|link \S)/u.test(f) && !WORDS_ON.test(f) && !isPara(f) && !isFont(f));
   if (other !== undefined) {
     problems.push({
       at: where,
-      why: `${q(other)} is no fact a new text box takes: it takes \`text N pt\`, \`centered\`, \`line 1.2\`, \`6 pt after\`, \`words RRGGBB on RRGGBB\` (its words' colour and its fill) and \`link https://…\`; drop the rest`,
+      why: `${q(other)} is no fact a new text box takes: it takes \`text N pt\`, \`font X\`, \`centered\`, \`line 1.2\`, \`6 pt after\`, \`words RRGGBB on RRGGBB\` (its words' colour and its fill) and \`link https://…\`; drop the rest`,
     });
     return null;
   }
@@ -258,7 +266,7 @@ export function boxFacts(
   const set = boxColours(p.facts.find((f) => WORDS_ON.test(f)), [behind], where, problems);
   return set === null
     ? null
-    : [...boxSize(at, p, problems), ...newParas(at, where, p.facts, problems), ...coloured(at, where, set, "its"), ...newLink(at, where, p)];
+    : [...boxSize(at, p, problems), ...newFont(at, where, p.facts, problems), ...newParas(at, where, p.facts, problems), ...coloured(at, where, set, "its"), ...newLink(at, where, p)];
 }
 
 /**
