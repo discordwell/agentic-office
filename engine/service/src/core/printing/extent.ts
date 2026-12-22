@@ -41,17 +41,28 @@ export interface Extent {
   /** The first row printed: 1, or a print area's top. */
   readonly top: number;
   readonly bottom: number;
+  /** The rows printed, first to last: one run, or those of each range of a print area, which starts a page. */
+  readonly parts: readonly { readonly first: number; readonly last: number }[];
   /** The text that runs furthest past the last value, the last column without it, and the others that run past that. */
   readonly spill: (Run & { readonly within: number; readonly others: readonly Run[] }) | null;
 }
 
-/** The sheet's own print area, when it is one range of cells, not whole rows or columns; Excel prints only that. */
+const RANGE = /^[A-Z]+\d+(?::[A-Z]+\d+)?$/u;
+
+/**
+ * The sheet's own print area, when it is one range of cells, not whole rows or columns, or several of the same columns
+ * one under the other; Excel prints only that, each range on pages of its own.
+ */
 export function printArea(sheet: SheetModel): Extent | null {
-  const { area } = sheet.print.page;
-  const at = area !== null && /^[A-Z]+\d+(?::[A-Z]+\d+)?$/u.test(area) ? parseA1(area) : null;
-  if (at?.ok !== true) return null;
-  const { left, right, top, bottom } = at.range;
-  return { left, right, bare: right, top, bottom, spill: null };
+  const ranges = (sheet.print.page.area ?? "").split(/,\s*/u).map((r) => (RANGE.test(r) ? parseA1(r) : null));
+  const at = ranges.flatMap((r) => (r?.ok === true ? [r.range] : []));
+  const [first, last] = [at[0], at.at(-1)];
+  if (first === undefined || last === undefined || at.length < ranges.length) return null;
+  const { left, right } = first;
+  const down = at.every((r, k) => r.left === left && r.right === right && r.top > (at[k - 1]?.bottom ?? 0));
+  if (!down) return null;
+  const parts = at.map((r) => ({ first: r.top, last: r.bottom }));
+  return { left, right, bare: right, top: first.top, bottom: last.bottom, parts, spill: null };
 }
 
 /** The last column and row printed: cells, merges and charts, and text as far as it runs; a print area wins. */
@@ -86,6 +97,7 @@ export function extentOf(model: WorkbookModel, sheet: SheetModel): Extent {
     bare: right,
     top: 1,
     bottom,
+    parts: [{ first: 1, last: bottom }],
     spill:
       spill !== null && spill.to > valued && spill.to === far
         ? { ...spill, within: right, others }

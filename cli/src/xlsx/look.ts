@@ -7,6 +7,7 @@ import { printPagesText, type OpenDocument } from "@agentic-office/contracts";
 import { escapeText, partXml, replaceParts, savePackage } from "@agentic-office/service/core";
 import { acrossText, printEstimate, printPagesOf, wrapText } from "@agentic-office/service/core/printing";
 import { printingOnly } from "@agentic-office/service/core/sheet-write";
+import { otherHeading } from "@agentic-office/service/ao/xlsx";
 import { lackedOf } from "@agentic-office/service/print";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1, parseA1 } from "@agentic-office/types";
@@ -54,6 +55,7 @@ function estimates(model: WorkbookModel, only: SheetModel | null, whole: boolean
   const sheets = printing(model).filter((s) => only === null || s === only);
   return [
     ...sheets.map((s) => `sheet ${JSON.stringify(s.name)} ${printsText(model, s)}`),
+    ...sheets.flatMap((s) => otherHeading(model, s) ?? []),
     ...sheets.flatMap((s) => printedNote(model, s, whole) ?? []),
     ...sheets.flatMap((s) => unstoredNote(s) ?? []),
   ];

@@ -14,7 +14,7 @@ import {
   type SheetKey,
 } from "@agentic-office/types";
 import { replaceParts, type PartEdit } from "../../core/opc/index.ts";
-import { defaultPrint, headerRows, laysPages, printEstimate, printPagesOf } from "../../core/printing/index.ts";
+import { defaultPrint, laysPages, printPagesOf, repeatedRows } from "../../core/printing/index.ts";
 import { lineThrough } from "../../core/refs/plan.ts";
 import type { HolderChange } from "../../core/refs/types.ts";
 import { panesText } from "../../core/regions/views.ts";
@@ -249,10 +249,10 @@ function defaultPlan(
   return { from: sheet.print, to, ...(chosen ? { paperChosen: true } : {}) };
 }
 
-/** The set-up the batch asked of a sheet it filled from nothing, with the header repeated where it prints past one page. */
+/** The set-up the batch asked of a sheet it filled from nothing, with a header repeated where its table prints past one page. */
 function headerPlan(model: WorkbookModel, sheet: SheetModel, planned: PrintPlan | undefined): PrintPlan {
   const was = planned ?? { from: sheet.print, to: sheet.print };
-  const rows = printEstimate(model, sheet).down > 1 ? headerRows(model, sheet) : null;
+  const rows = repeatedRows(model, sheet);
   return rows === null ? was : { ...was, to: { ...sheet.print, titleRows: rows }, rowsChosen: true };
 }
 

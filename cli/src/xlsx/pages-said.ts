@@ -6,13 +6,14 @@ import {
   pastFirstPage,
   printEstimate,
   printPagesOf,
+  repeatedRows,
   splitOf,
   splitText,
   wrapText,
   type PrintEstimate,
 } from "@agentic-office/service/core/printing";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
-import { bookLine, chartsWhole, chartWords, nowNamed, pagesEmpty, printsSmall, repeatWords, smallPrint, withoutCause } from "@agentic-office/service/ao/xlsx";
+import { bookLine, chartsWhole, chartWords, nowNamed, otherHeading, pagesEmpty, printsSmall, repeatWords, smallPrint, withoutCause } from "@agentic-office/service/ao/xlsx";
 import { columnLetters, formatA1 } from "@agentic-office/types";
 import type { ReceiptInput } from "./receipt.ts";
 
@@ -119,14 +120,21 @@ function readableLine(after: WorkbookModel, s: SheetModel, now: PrintPages, made
 
 /**
  * That a sheet the file had shows the header it freezes on the first of its pages alone, with the words that repeat it,
- * offered, as its set-up is the person's. null where it prints one page down, repeats rows, or freezes none.
+ * offered, as its set-up is the person's. null where it prints one page down, repeats rows, or freezes none, and where
+ * the later pages show another table, over which that header would stand.
  */
 function headerOnce(after: WorkbookModel, s: SheetModel, now: PrintPages): string | null {
   if (now.tall < 2 || s.print.titleRows !== null || s.frozen === null || s.frozen.rows === 0) return null;
   const rows = headerRows(after, s);
-  if (rows === null) return null;
+  if (rows === null || repeatedRows(after, s)?.first !== rows.first) return null;
   const which = rows.first === rows.last ? `row ${rows.first}` : `rows ${rows.first} to ${rows.last}`;
   return `${s.name} shows its header, ${which}, on the first of its ${now.tall} pages alone; if the person wants it on each, \` · ${repeatWords(rows.first, rows.last)}\` on its line in book.md does that`;
+}
+
+/** The rows of a table that print under another one's heading, where the save set the sheet's printing or made it so. */
+function misheadedNow(x: Pick<ReceiptInput, "before" | "after">, s: SheetModel, b: SheetModel | undefined, set: boolean): string[] {
+  const line = otherHeading(x.after, s);
+  return line === null || (!set && b !== undefined && otherHeading(x.before, b) !== null) ? [] : [line];
 }
 
 /** Points of scale a sheet loses in one save before that is said, once it prints under FAINT. */
@@ -160,7 +168,7 @@ export function pagesChanged(
     const before = b?.print.fitWidth === true && b.used !== null ? (was?.scale ?? null) : null;
     const small = told || was === null || now.scale < was.scale ? printsSmall(x.after, s) : null;
     const flag = small === null ? [] : [smallPrint(x.after, s, before)];
-    if (was === null) return [...flag, ...(readable === null ? [] : [readable])];
+    if (was === null) return [...misheadedNow(x, s, b, told), ...flag, ...(readable === null ? [] : [readable])];
     const paged = now.wide !== was.wide || now.tall !== was.tall;
     // The flag names the scale before, but a text to cut into lines is said in the sheet's own line.
     const shrunk =
@@ -178,6 +186,7 @@ export function pagesChanged(
             `${s.name} ${printPagesText(small === "flag" ? withoutCause(now) : now)}${pagesEmpty(x.after, s, now)}; before this save, ${then}`,
           ]),
       ...(once === null ? [] : [once]),
+      ...misheadedNow(x, s, b, told),
       ...flag,
       ...(readable === null ? [] : [readable]),
     ];

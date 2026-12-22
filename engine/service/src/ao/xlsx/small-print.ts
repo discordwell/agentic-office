@@ -12,6 +12,7 @@ import { columnPoints, filledPages, pageSaid, printEstimate, splitOf, textPoints
 import { isFilled } from "../../core/regions/index.ts";
 import { shownText } from "../../core/regions/shown.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import { repeatWords } from "./book.ts";
 import { chartsPast, chartsWhole, chartWords } from "./chart-room.ts";
 import { lookOf } from "./looks.ts";
 
@@ -202,17 +203,20 @@ const areaOf = (s: SheetModel): string => pageSaid(s.print.page).get("area") ?? 
 export function bookLine(s: SheetModel, to: SheetModel): string[] {
   const [was, now] = [s.print, to.print];
   const keys = now.titleCols?.last ?? 1;
+  const sameRows = now.titleRows?.first === was.titleRows?.first && now.titleRows?.last === was.titleRows?.last;
   const words = [
     ...(now.fitWidth || !was.fitWidth ? [] : [`prints ${keys === 1 ? "column A" : `columns A to ${columnLetters(keys)}`} at the left of each page`]),
     ...(now.fitWidth && !was.fitWidth ? ["one page wide"] : []),
     ...(now.landscape && !was.landscape ? ["landscape"] : []),
     ...(now.page.tall === 1 && was.page.tall === null ? ["one page tall"] : []),
     ...(now.page.area === was.page.area ? [] : [areaOf(to)]),
+    ...(now.titleRows === null || sameRows ? [] : [repeatWords(now.titleRows.first, now.titleRows.last)]),
   ];
   const off = [
     ...(was.fitWidth && !now.fitWidth ? ["one page wide"] : []),
     ...(was.page.tall !== null && now.page.tall === null ? [pageSaid(was.page).get("tall") ?? ""] : []),
     ...(now.page.area === was.page.area || was.page.area === null ? [] : [areaOf(s)]),
+    ...(was.titleRows === null || sameRows ? [] : [repeatWords(was.titleRows.first, was.titleRows.last)]),
   ];
   const written = (xs: readonly string[]): string => `\` · ${xs.join(" · ")}\``;
   if (words.length === 0) return off.length === 0 ? [] : [`${written(off)} taken off its line in book.md`];

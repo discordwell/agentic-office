@@ -32,7 +32,7 @@ export function filledPages(model: WorkbookModel, sheet: SheetModel): Filled | n
   const [first, last] = [e.rowsDown[0], e.rowsDown.at(-1)];
   const [left, right] = [e.across[0]?.first ?? 1, e.across.at(-1)?.last ?? 1];
   if (first === undefined || last === undefined || first === last) return null;
-  if (sheet.print.page.area !== null && printArea(sheet) === null) return null;
+  if (sheet.print.page.area !== null && printArea(sheet)?.parts.length !== 1) return null;
   if (filledFrom(model, sheet, last.first)) return null;
   const rows = emptyPages(model, sheet).rows.at(-1);
   if (rows === undefined || rows.last !== e.bottom || rows.first === first.first) return null;
