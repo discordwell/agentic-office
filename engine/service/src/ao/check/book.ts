@@ -3,6 +3,7 @@
 import { parseA1, type Area } from "@agentic-office/types";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { mainDocumentPart } from "../../core/index.ts";
+import { sheetPackageStatements } from "../../core/checks/sheet-package.ts";
 import { mends } from "../../core/sheet-write/mend.ts";
 import type { SheetEdit } from "../xlsx/edits.ts";
 import { blankFindings } from "./book-blanks.ts";
@@ -10,6 +11,7 @@ import { editsOf } from "./book-edits.ts";
 import { colsNow, rowsNow, type RowMap } from "./book-rows.ts";
 import { missedIn } from "./book-misses.ts";
 import { refused, refusedIn } from "./book-refused.ts";
+import { refusedLists } from "./book-refused-lists.ts";
 import { settingsLeft } from "./book-settings.ts";
 import { shiftedIn, stuckFormulas, type Sheets } from "./book-shifted.ts";
 import { rebuiltFindings } from "./book-rebuilt.ts";
@@ -46,7 +48,10 @@ const undeclared = ({ doc, model }: BookRead): Finding[] =>
     .filter(({ part }) => /\.vml$/iu.test(part))
     .map(({ part }) => refused(`names ${part}`, "the notes of a sheet", `${part.slice(1)}, which draws them, uses names it does not declare`, "Open it with ao and save it with any change, which puts that right"));
 
-const standing = (r: BookRead): Finding[] => [...refusedIn(r), ...undeclared(r), ...missedIn(r)];
+function standing(r: BookRead): Finding[] {
+  const all = sheetPackageStatements(r.doc, r.model);
+  return [...refusedIn(r), ...refusedLists(r, all), ...undeclared(r), ...missedIn(r, all)];
+}
 const homes = ({ doc, model }: BookRead): Homes => ({
   doc,
   homes: new Map([...model.sheets.flatMap((s) => (s.part === null ? [] : [[s.part, `sheet "${s.name}"`] as const])), [mainDocumentPart(doc), "the workbook"]]),

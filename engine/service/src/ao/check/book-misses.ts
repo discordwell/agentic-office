@@ -1,10 +1,9 @@
-// What a workbook's cells and names point at and the file does not hold, so that a cell shows empty, bare or as an error, a
-// note is not seen, or LibreOffice opens nothing. Each is said for what shows, seen in LibreOffice, and none for what
-// Excel would make of it as it opens the file; what Excel was seen to refuse is book-refused.ts.
-import type { OpenDocument } from "@agentic-office/contracts";
+// What a workbook's cells and names point at and the file does not hold, so that a cell shows empty or as an error, a
+// colour rule shows nothing, or LibreOffice opens nothing. Each is said for what shows, seen in LibreOffice, and none for
+// what Excel would make of it as it opens the file; what Excel was seen to refuse is book-refused.ts and -lists.ts.
+import type { OpenDocument, SheetStatement } from "@agentic-office/contracts";
 import { formatA1 } from "@agentic-office/types";
-import { sheetPackageStatements } from "../../core/checks/sheet-package.ts";
-import { attribute, relationshipsOf } from "../../core/index.ts";
+import { attribute } from "../../core/index.ts";
 import { tokenizeFormula } from "../../core/formula/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { kids, partsOf } from "./book-refused.ts";
@@ -15,7 +14,7 @@ const at = (s: SheetModel, cells: readonly string[]): string => `sheet "${s.name
 
 interface Past {
   readonly s: SheetModel;
-  readonly what: "string" | "xf" | "dxf" | "formula";
+  readonly what: "dxf" | "formula";
   readonly cell: string;
   readonly value: number;
 }
@@ -24,14 +23,6 @@ const count = (n: number, thing: string): string => `${n} ${thing}${n === 1 ? ""
 
 /** What each kind of cell that points past the end shows, and what mends it. `n`: how many; `number`: the first's. */
 const PAST: Readonly<Record<Past["what"], (m: WorkbookModel, n: number, number: number) => Pick<Finding, "seen" | "fix">>> = {
-  string: (m, n, number) => ({
-    seen: `${n === 1 ? "it shows" : "they show"} empty: the workbook holds ${count(m.strings.unique, "text")}, and ${n === 1 ? "it names" : "the first names"} number ${number}, counted from 0`,
-    fix: `Write ${n === 1 ? "its text in the cell itself" : "their texts in the cells themselves"}`,
-  }),
-  xf: (m, n, number) => ({
-    seen: `${n === 1 ? "it shows" : "they show"} without a look: the workbook holds ${count(m.styles.xfs.length, "cell style")}, and ${n === 1 ? "it names" : "the first names"} number ${number}, counted from 0`,
-    fix: `Give ${n === 1 ? "it" : "each"} a style that is there`,
-  }),
   dxf: (m, n, number) => ({
     seen: `${n === 1 ? "a colour rule of it changes" : `${n} colour rules of it change`} no look: the workbook holds ${count(m.styles.dxfs, "look")} for rules, and ${n === 1 ? "it names" : "the first names"} number ${number}, counted from 0`,
     fix: `Give ${n === 1 ? "the rule" : "each rule"} a look that is there`,
@@ -42,13 +33,13 @@ const PAST: Readonly<Record<Past["what"], (m: WorkbookModel, n: number, number: 
   }),
 };
 
-/** Cells that name a text, a look or a shared formula past those the file holds. */
-function pastEnd({ doc, model }: BookRead): Finding[] {
-  const all = sheetPackageStatements(doc, model).flatMap((x): Past[] => {
+/** Cells that share a formula no cell holds, and colour rules of a look past the last. */
+function pastEnd(model: WorkbookModel, statements: readonly SheetStatement[]): Finding[] {
+  const all = statements.flatMap((x): Past[] => {
     const s = "part" in x ? model.sheets.find((sheet) => sheet.part === x.part) : undefined;
     if (s === undefined) return [];
     if (x.kind === "package.shared_formula_orphan") return [{ s, what: "formula", cell: x.at, value: x.si }];
-    return x.kind === "package.index_out_of_range" ? [{ s, what: x.index, cell: x.at, value: x.value }] : [];
+    return x.kind === "package.index_out_of_range" && x.index === "dxf" ? [{ s, what: x.index, cell: x.at, value: x.value }] : [];
   });
   return [...Map.groupBy(all, (x) => `${x.what} ${x.s.name}`)].flatMap(([key, xs]): Finding[] => {
     const [first] = xs;
@@ -78,16 +69,6 @@ function semicolons(s: SheetModel): Finding[] {
   ];
 }
 
-const again = (all: readonly string[]): string[] => [...new Set(all.filter((x, i) => all.indexOf(x) !== i))];
-
-/** Cells with two notes: one shows. */
-const notes = (doc: OpenDocument, model: WorkbookModel): Finding[] =>
-  partsOf(doc, /spreadsheetml\.comments\+xml$/u).flatMap(({ name, t }) => {
-    const cells = again(kids(t, t.root, "commentList").flatMap((l) => kids(t, l, "comment")).map((c) => attribute(t, c, "ref") ?? ""));
-    const s = model.sheets.find((x) => x.part !== null && relationshipsOf(doc, x.part).some((r) => r.part === name));
-    return s === undefined || cells.length === 0 ? [] : [{ key: `two notes ${s.name}`, at: at(s, cells), seen: `${cells.length === 1 ? "the cell has" : "these cells have"} two notes, and a cell shows one`, fix: "Join their words in one note", rank: 1 }];
-  });
-
 /** Names of a sheet past the last, for which LibreOffice opens nothing of the file. */
 const names = (doc: OpenDocument, model: WorkbookModel): Finding[] =>
   partsOf(doc, /(?:sheet|template)\.(?:main|macroEnabled\.main)\+xml$/u).flatMap(({ t }) => {
@@ -104,4 +85,5 @@ const names = (doc: OpenDocument, model: WorkbookModel): Finding[] =>
     ];
   });
 
-export const missedIn = (read: BookRead): Finding[] => [...names(read.doc, read.model), ...pastEnd(read), ...read.model.sheets.flatMap(semicolons), ...notes(read.doc, read.model)];
+/** `all`: what checks/sheet-package.ts says of the workbook. */
+export const missedIn = (read: BookRead, all: readonly SheetStatement[]): Finding[] => [...names(read.doc, read.model), ...pastEnd(read.model, all), ...read.model.sheets.flatMap(semicolons)];

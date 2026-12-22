@@ -1,7 +1,7 @@
 // What keeps Excel from opening a workbook at all, though every part of it parses and other programs open it. Each of
 // these was seen: Excel 16 for Mac opened nothing of a workbook that had this one thing wrong in it. Faults that are only
 // like these have no place here, as Excel opens many a file that is against the format: a cell of an unknown type, a style
-// written 1.0, a colour with a #, a chart's settings out of their order.
+// written 1.0, a colour with a #, a chart's settings out of their order. Those of its lists and names are book-refused-lists.ts.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { formatA1 } from "@agentic-office/types";
 import { attribute, childElements, decodeAttribute, isElement, localName, packageParts, partXml, tagName, type XmlTokens } from "../../core/index.ts";

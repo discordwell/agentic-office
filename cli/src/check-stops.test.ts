@@ -60,6 +60,18 @@ it.each<[string, Edit, RegExp]>([
   ["no sheet that shows", ["xl/workbook.xml", /<sheet (?=name)/gu, '<sheet state="hidden" '], /the workbook: .*hidden/u],
   ["two sheets of one id", ["xl/workbook.xml", 'sheetId="2"', 'sheetId="1"'], /"Orchard" and "Prices": /u],
   ["a name with a hyphen", ["xl/workbook.xml", 'name="Picked"', 'name="All-picked"'], /"All-picked" .*All_picked/u],
+  ["a name with a space", ["xl/workbook.xml", 'name="Picked"', 'name="All picked"'], /"All picked" .*All_picked/u],
+  ["a sheet's name too long", ["xl/workbook.xml", 'name="Prices"', 'name="Prices of every fruit that we picked"'], /36 characters/u],
+  ["two sheets of one name", ["xl/workbook.xml", 'name="Prices"', 'name="ORCHARD"'], /"ORCHARD"/u],
+  ["a list out of its order", [SHEET, /(<mergeCells.*?<\/mergeCells>)(<dataValidations.*?<\/dataValidations>)/su, "$2$1"], /<mergeCells> stands after its <dataValidations>/u],
+  ["a list twice", [SHEET, /(<mergeCells.*?<\/mergeCells>)/su, "$1$1"], /<mergeCells> twice/u],
+  ["rows out of order", [SHEET, /(<row r="3".*?<\/row>)(<row r="4".*?<\/row>)/su, "$2$1"], /row 3: /u],
+  ["a cell twice", [SHEET, '<c r="B3">', '<c r="B3"><v>1</v></c><c r="B3">'], /B3: .*twice/u],
+  ["a text past the last", [SHEET, '<c r="B3"><v>11</v>', '<c r="B3" t="s"><v>999</v>'], /B3: .*999/u],
+  ["a style past the last", [SHEET, '<c r="B3">', '<c r="B3" s="99">'], /B3: .*99/u],
+  ["a heading that its table calls otherwise", ["xl/tables/table1.xml", 'name="Baskets"', 'name="Crates"'], /B1: .*"Baskets".*"Crates"/u],
+  ["merged cells in a table", [SHEET, 'ref="A8:B8"', 'ref="A3:B3"'], /A1:B4: .*Trees .*A3:B3/u],
+  ["the sheet's filter over a table", [SHEET, "<mergeCells", '<autoFilter ref="A1:B4"/><mergeCells'], /A1:B4: .*filter/u],
 ])("says before all else that Excel does not open a workbook with %s", async (_, edit, fault) => {
   for (const held of [true, false]) {
     const line = await saysOf("xlsx", edit, held);
