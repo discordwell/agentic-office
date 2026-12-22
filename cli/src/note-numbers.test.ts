@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
 import { noteRef, wordMadeFile } from "./testing/word-notes.ts";
+import { editStyles } from "./testing/word.ts";
 
 afterEach(removeCopies);
 
@@ -239,4 +240,14 @@ describe("notes.md typed again without its anchors", () => {
     expect(out.exit, out.text).toBe(0);
     expect(read(file)).toBe(WHOLE.join("\n").replace("<Toll book, leaf 5.>", ""));
   });
+});
+
+it("saves a file in which another program gave a note the id of the line over the notes", async () => {
+  const file = lock();
+  editStyles(file, (xml) => xml.replace(/w:id="0"/u, 'w:id="1"'), "/word/footnotes.xml");
+  await runAo(["open", file], {});
+  editBody(file, change((l) => l.replace("in winter", "from May")));
+  const out = await save(file);
+  expect(out.exit, out.text).toBe(0);
+  expect(read(file)).toBe(WHOLE.join("\n").replace("in winter", "from May"));
 });

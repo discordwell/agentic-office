@@ -219,25 +219,24 @@ export function constructStatements(
   return [...wrapperStatements(base, draft, ctx), ...entryStatements(base, draft, ctx)];
 }
 
-/** A note id that two notes of one part share. */
-function duplicateNoteIds(draft: DocState): CheckStatement[] {
-  const out: CheckStatement[] = [];
-  const main = mainDocumentPart(draft.doc);
-  for (const kind of ["fn", "en"] as const) {
-    const k = NOTE_PARTS[kind];
-    const part = related(relationshipsOf(draft.doc, main), k.rel);
-    const xml = part === null ? null : packagePart(draft.doc, part)?.xml;
-    if (xml === null || xml === undefined) continue;
-    const n = nameElements(xml.tokens);
-    const seen = new Set<string>();
-    for (let i = 0; i < n.t.count; i++) {
-      if (n.name[i] !== `w:${k.note}`) continue;
-      const id = attr(n, i, "w", "id") ?? "";
-      if (seen.has(id)) out.push({ kind: "package.duplicate_note_id", note: kind, id });
-      seen.add(id);
-    }
-  }
-  return out;
+/** The ids of a file's footnotes or endnotes, a separator's among them, in order. */
+function noteIds(state: DocState, kind: "fn" | "en"): string[] {
+  const k = NOTE_PARTS[kind];
+  const part = related(relationshipsOf(state.doc, mainDocumentPart(state.doc)), k.rel);
+  const tokens = part === null ? undefined : packagePart(state.doc, part)?.xml?.tokens;
+  if (tokens === undefined) return [];
+  const n = nameElements(tokens);
+  return Array.from({ length: n.t.count }, (_, i) => i).flatMap((i) => (n.name[i] === `w:${k.note}` ? [attr(n, i, "w", "id") ?? ""] : []));
+}
+
+/** A note id that more notes of one part share than did: another program's file may hold two of one id. */
+function duplicateNoteIds(base: DocState, draft: DocState): CheckStatement[] {
+  return (["fn", "en"] as const).flatMap((note) => {
+    const had = Map.groupBy(noteIds(base, note), (id) => id);
+    return [...Map.groupBy(noteIds(draft, note), (id) => id)].flatMap(([id, all]): CheckStatement[] =>
+      all.length > Math.max(1, had.get(id)?.length ?? 0) ? [{ kind: "package.duplicate_note_id", note, id }] : [],
+    );
+  });
 }
 
 /** The content type a part needs by the relationship that reaches it, for the parts the core writes. */
@@ -279,7 +278,7 @@ function unregisteredParts(base: DocState, draft: DocState): CheckStatement[] {
 
 /** A note id used twice, and a new part nothing registers. */
 export function constructPackageStatements(base: DocState, draft: DocState): CheckStatement[] {
-  return [...duplicateNoteIds(draft), ...unregisteredParts(base, draft)];
+  return [...duplicateNoteIds(base, draft), ...unregisteredParts(base, draft)];
 }
 
 /** How many of the draft's notes the base has no note for (anchors/note-names.ts matchedNotes). */
