@@ -24,6 +24,9 @@ const ROWS = DOOR.flatMap((d) => TOOL.map((t) => `${t} hung by the ${d} door, ${
 /** An entry's style, 6 pt after each. */
 const ENTRY =
   '<w:style w:type="paragraph" w:styleId="Entry"><w:name w:val="Entry"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="120"/></w:pPr></w:style>';
+/** A style with no space between its paragraphs. */
+const TIGHT =
+  '<w:style w:type="paragraph" w:styleId="Tight"><w:name w:val="Tight"/><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr></w:style>';
 /** Heading 1 starts a new page by its style, as a catalogue's letters do; Heading 2 does not. */
 const styled = (xml: string): string =>
   xml
@@ -31,7 +34,7 @@ const styled = (xml: string): string =>
       '<w:keepLines/><w:spacing w:before="360"',
       '<w:keepLines/><w:pageBreakBefore/><w:spacing w:before="360"',
     )
-    .replace("</w:styles>", `${ENTRY}</w:styles>`);
+    .replace("</w:styles>", `${ENTRY}${TIGHT}</w:styles>`);
 
 /** A file of these blocks, opened, then drawn as `pages` and looked at. */
 async function looked(
@@ -69,12 +72,21 @@ describe("a page whose text ends a section with no room to spare", () => {
     );
   });
 
-  it("is named in a document with no heading by where its text runs to, and never asks for a person's words", async () => {
+  it("is named in a document with no heading by where its text runs to, and speaks of no cut where none is asked", async () => {
     const { notes } = await looked(entries(0, 44), [E.slice(0, 10), E.slice(10, 44)]);
     expect(notes).toHaveLength(1);
     expect(notes[0]).toMatch(/^page 2: its text runs to the document's end, with /u);
-    expect(notes[0]).toMatch(/; a person's own account, or wording the document must carry, is not cut for this\.$/u);
-    expect(notes[0]).not.toMatch(/\bcut or condense\b/u);
+    expect(notes[0]).toMatch(/less space before or after its paragraphs, on [^;]*\.$/u);
+    expect(notes[0]).not.toMatch(/\b(?:cut|condense|account)\b/u);
+  });
+
+  it("asks only for words that are the writer's to shorten where its paragraphs have no space to give back", async () => {
+    const tight = (l: string): string => para(l, "Tight");
+    const { notes } = await looked(E.slice(0, 44).map(tight), [E.slice(0, 10), E.slice(10, 44)]);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatch(
+      /: where the words are yours to shorten, condense the section by a line or two; a person's own account, or wording the document must carry, is not cut for this\.$/u,
+    );
   });
 
   it("is named before a heading that starts a new page, by its style or its own, and before a page break", async () => {

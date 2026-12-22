@@ -693,10 +693,10 @@ export function fullEnds(
     const head = lines.findLast((l, k) => k <= s.last && l.heading === true);
     const fix =
       last.spacing === undefined
-        ? `make room on page ${page}: where the words are yours to shorten, condense the section by a line or two`
+        ? `make room on page ${page}: where the words are yours to shorten, condense the section by a line or two; a person's own account, or wording the document must carry, is not cut for this`
         : `make room on page ${page} in one line: less space before or after its paragraphs, on ${last.spacing}`;
     return [
-      `page ${page}: ${head === undefined ? `its text runs to ${after}` : `it ends the section {${head.anchor}} before ${after}`}, with ${left < 1 ? "less than a line" : `about ${plural(Math.round(left), "line")}`} of room left in ao's layout; Word sets text a little longer and may carry its last entry, {${last.anchor}}, onto a page of its own: ${fix}; a person's own account, or wording the document must carry, is not cut for this.`,
+      `page ${page}: ${head === undefined ? `its text runs to ${after}` : `it ends the section {${head.anchor}} before ${after}`}, with ${left < 1 ? "less than a line" : `about ${plural(Math.round(left), "line")}`} of room left in ao's layout; Word sets text a little longer and may carry its last entry, {${last.anchor}}, onto a page of its own: ${fix}.`,
     ];
   });
 }
