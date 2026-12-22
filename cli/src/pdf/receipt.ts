@@ -17,6 +17,7 @@ import type { Sent } from "./send.ts";
 import { noteAt, placeAt, placeOf, sentFor, sentIn } from "./sent-lines.ts";
 import { pagesWord, type PagesNow } from "./pages-now.ts";
 import { stampLines } from "./stamp-lines.ts";
+import { toldAlike, type Line } from "./told-alike.ts";
 
 export interface SaveFacts {
   readonly name: string;
@@ -96,20 +97,21 @@ function noteLines(f: SaveFacts, a: PdfApplied): string[] {
           : `The new notes are signed "${f.author}".`,
       ];
   return [
-    ...a.annotations.map((n, i) => {
+    ...toldAlike(a.annotations.map((n, i): Line => {
       const sent = sents[i];
       const place = n.place === null ? "" : `; ${n.place}`;
       const anchor = placeOf(f, sent);
       if (anchor !== null)
-        return `${placeLine(f, anchor, sent)}: ${placeValues(f, anchor, n)}${place}`;
+        return { text: `${placeLine(f, anchor, sent)}: ${placeValues(f, anchor, n)}${place}`, like: null, page: n.page };
       const where = `on ${pagesWord([n.page], f.now)}${n.on === null ? "" : `, on ${short(n.on)}`}`;
       // A removed note by whose it was and how it began, so each of several taken out is known.
       const whose = sent?.author === undefined ? "" : `, ${sent.author}'s`;
       const words = (n.text ?? "").trim() === "" ? "" : `: "${short(n.text ?? "")}"`;
       const gone = n.change === "removed" ? `${whose}${words}` : "";
       const a = /^[aeiou]/u.test(n.kind) ? "an" : "a";
-      return `${sent === undefined ? "notes.md" : noteAt(f, n.anchor)}: ${a} ${n.kind} ${CHANGE[n.change]} ${where}${gone}${place}`;
-    }),
+      const text = `${sent === undefined ? "notes.md" : noteAt(f, n.anchor)}: ${a} ${n.kind} ${CHANGE[n.change]} ${where}${gone}${place}`;
+      return { text, like: n.change === "added" ? `${n.kind}${place}` : null, page: n.page };
+    }), f.now, "notes.md", "added"),
     // An answer written into the page, by the line that wrote it.
     ...a.answers.map(
       (x) =>

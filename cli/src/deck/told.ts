@@ -52,6 +52,9 @@ const textIn = (p: Paths, file: string): string => {
   return existsSync(path) ? readFileSync(path, "utf8") : "";
 };
 
+/** The slides' files of a deck of more slides than this are counted, not listed: the folder lists them. */
+const NAMED = 40;
+
 /** The folder's saves its undo record keeps, while the file is the last one's. */
 function earlierSaves(p: Paths): number {
   const undos = readUndos(p);
@@ -149,10 +152,13 @@ export function told(
     diff.deleted.size > 0 ||
     sent.written.some((c) => "move" in c.op && c.tool === "deck.slides") ||
     [...x.mine.keys()].some((f) => f.startsWith("slides/") && !named.has(f) && !existsSync(join(p.folder, f)));
+  const files = layout.base.slides.map((s) => s.file);
   const order =
-    moved && x.failed.length === 0
-      ? ["The slides' files now:", ...layout.base.slides.map((s) => `  ${s.file}`)]
-      : [];
+    !moved || x.failed.length > 0
+      ? []
+      : files.length > NAMED
+        ? [`The slides' files now: ${files.length}, ${files[0] ?? ""} to ${files.at(-1) ?? ""}, each named by its slide's place and anchor.`]
+        : ["The slides' files now:", ...files.map((f) => `  ${f}`)];
   const back = chartReadback(sent.written, layout, x.mine, base);
   const books = [...chartBooks(sent.written, layout), ...namesMoved(sent.written, layout, x.mine)];
   const refits =

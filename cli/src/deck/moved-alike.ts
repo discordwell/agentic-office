@@ -23,7 +23,7 @@ const wayOf = (s: Step): string => [way(s.y, "down", "up"), way(s.x, "right", "l
 /** Pieces moved alike are one entry where that is shorter. */
 const FEW = 3;
 
-type Told = Change | { readonly file: string; readonly what: string };
+export type Told = Change | { readonly file: string; readonly what: string };
 
 /** `changes`, each with those that move a piece of its file by its own step, one entry a step, at the place of its first. */
 export function movedAlike(changes: readonly Change[]): Told[] {

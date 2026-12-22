@@ -7,6 +7,7 @@ import { ONE_LAYER } from "@agentic-office/contracts/pdf-view";
 import { pagesWord } from "./pages-now.ts";
 import type { SaveFacts } from "./receipt.ts";
 import { fieldAt } from "./sent-lines.ts";
+import { toldAlike, type Line } from "./told-alike.ts";
 
 export const short = (s: string): string => (s.length <= 48 ? s : `${s.slice(0, 47).trimEnd()}…`);
 /** A shown value in the folder's words: text in quotes, a box as its word. */
@@ -170,25 +171,27 @@ const grownLine = (grown: readonly string[]): string[] =>
       ];
 
 export function fillLines(f: SaveFacts, a: PdfApplied): string[] {
-  const out: string[] = [];
+  const each: Line[] = [];
+  const pageOf = new Map(f.entries.map((e) => [e.anchor, e.page] as const));
+  const base = new Map(f.entries.map((e) => [e.anchor, e.value] as const));
   const grown = a.fields.flatMap((x) =>
     !x.skipped && a.widened.some((w) => w.anchor === x.anchor) ? [x.anchor] : [],
   );
   for (const x of a.fields) {
     if (x.skipped) continue;
     const notes = fieldNotes(a, x.anchor, shown(x.after), grown.length > 1);
-    out.push(
-      `${named(f, x.anchor)}: ${shown(x.before)} → ${shown(x.after)}${notes.length === 0 ? "" : `; ${notes.join("; ")}`}`,
-    );
-    const base = new Map(f.entries.map((e) => [e.anchor, e.value] as const));
+    const beside: string[] = [];
     for (const s of a.shared.filter((y) => y.of === x.anchor)) {
       const after = shown(s.after);
-      if (s.readOnly) out.push(`  the form copies it to ${named(f, s.anchor)}${f.now === null || f.now.has(s.page) ? ` on ${pagesWord([s.page], f.now)}` : ""}`);
+      if (s.readOnly) beside.push(`  the form copies it to ${named(f, s.anchor)}${f.now === null || f.now.has(s.page) ? ` on ${pagesWord([s.page], f.now)}` : ""}`);
       else if (after.replace(/^"|"$/gu, "") !== (base.get(s.anchor) ?? ""))
-        out.push(`  with it, ${named(f, s.anchor)} is now ${after}`);
+        beside.push(`  with it, ${named(f, s.anchor)} is now ${after}`);
     }
+    const line = `${named(f, x.anchor)}: ${shown(x.before)} → ${shown(x.after)}${notes.length === 0 ? "" : `; ${notes.join("; ")}`}`;
+    const plain = notes.length + beside.length === 0;
+    each.push({ text: [line, ...beside].join("\n"), like: plain ? "" : null, page: pageOf.get(x.anchor) ?? 0 });
   }
-  out.push(...grownLine(grown));
+  const out = [...toldAlike(each, f.now, "fields.md", "filled"), ...grownLine(grown)];
   for (const c of a.computed)
     out.push(`${named(f, c.anchor)}, computed again: ${c.before} → ${c.after}`);
   for (const c of a.notComputed)

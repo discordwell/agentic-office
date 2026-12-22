@@ -3,15 +3,17 @@
 import type { DeckApplied } from "@agentic-office/contracts";
 import { PUT_BACK } from "@agentic-office/service/ao/deck";
 import type { SlideSaid } from "./bands.ts";
+import { countedBy, toldOnce } from "./by-slide.ts";
 import { isDeletion, q, type At, type Noted, type Problem } from "./change.ts";
-import { movedAlike } from "./moved-alike.ts";
+import { movedAlike, type Told } from "./moved-alike.ts";
 import { newLines, untakenOnce } from "./untaken.ts";
 import { refusedAlike, type Refused } from "./refused-alike.ts";
 import type { Sent } from "./send.ts";
 import type { Idle } from "./unprinted.ts";
 
-/** At most this many written lines are listed; the rest are counted. */
+/** A save of more written lines than this lists the first FIRST and each that tells what ao did beside; it counts the rest. */
 const LISTED = 30;
+const FIRST = 12;
 
 const where = (at: At): string => (at.line === null ? at.file : `${at.file} line ${at.line}`);
 
@@ -190,6 +192,23 @@ const LEFT = {
   arrow: "Not written (the folder now shows each as the file has it):",
 } as const;
 
+/** The lines written: all of a few; of many the first, each that tells what ao did beside it, and the rest by slide. */
+function writtenLines(sent: Sent): string[] {
+  const written = movedAlike(sent.written.filter((c) => c.quiet !== true));
+  const then = (c: Told): string => ("then" in c && c.then !== undefined ? `\n  ${c.then}` : "");
+  const file = (c: Told): string => ("file" in c ? c.file : c.at.file);
+  const plain = written.filter((c) => then(c) === "");
+  const more = new Set(written.length > LISTED ? plain.slice(FIRST) : []);
+  return [
+    ...written
+      .filter((c) => !more.has(c))
+      .map((c) => `- ${"file" in c ? c.file : where(c.at)}: ${c.what}${then(c)}`),
+    ...(more.size === 0
+      ? []
+      : [`- and ${more.size} more, each as the folder now shows it: ${countedBy([...more].map(file))}`]),
+  ];
+}
+
 export function deckReceipt(x: ReceiptOf): string {
   const { sent } = x;
   // A copy that is not made is named once, with all its words: its paragraphs' steps say nothing more.
@@ -211,16 +230,7 @@ export function deckReceipt(x: ReceiptOf): string {
   const count = new Set(no.map((r) => JSON.stringify([where(r.at), r.what, r.why]))).size;
   const [left, noted] = [x.noted.filter((n) => n.left !== undefined), x.noted.filter((n) => n.left === undefined)];
   const head = headOf(x, count + back.length + left.length);
-  const written = movedAlike(sent.written.filter((c) => c.quiet !== true)).map((c) =>
-    "file" in c ? `- ${c.file}: ${c.what}` : `- ${where(c.at)}: ${c.what}${c.then === undefined ? "" : `\n  ${c.then}`}`,
-  );
-  const shown =
-    written.length > LISTED
-      ? [
-          ...written.slice(0, LISTED),
-          `- and ${written.length - LISTED} more, each as the folder now shows it`,
-        ]
-      : written;
+  const shown = writtenLines(sent);
   const proof =
     x.failed.length > 0 || sent.written.length === 0
       ? null
@@ -266,7 +276,7 @@ export function deckReceipt(x: ReceiptOf): string {
           "Written, with the file's own spacing (⍽ a no-break space):",
           ...x.respelled.map((r) => `- ${where(r.at)}: ${JSON.stringify(r.now)}`),
         ]),
-    ...(x.empty.length === 0 ? [] : [EMPTY, ...x.empty]),
+    ...(x.empty.length === 0 ? [] : [EMPTY, ...toldOnce(x.empty)]),
     ...(x.flags.length === 0
       ? []
       : ["New ⚑ on the slides this save changed:", ...x.flags.map((f) => f.line)]),
