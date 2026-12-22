@@ -26,7 +26,7 @@ describe("the answer of ao check", () => {
     const now = boats(["Berth", "Boat"], ["North wall", "Curlew"], ["Slip", "[name]"], ["Slip", "[name]"]);
     expect(await lines(now, "--against", old)).toEqual([
       "Boats.docx against Boats.docx, the worst first:",
-      `- a table's row ("Slip | [name]"), 2 alike: "[name]" still stands there for the real words. Write those, and name in your reply any that the request did not give.`,
+      `- a table's row ("Slip | [name]"), 2 alike: "[name]" still stands there for the real words. Write those that the request or the file gives, make none up, and name the rest in your reply.`,
     ]);
   });
 

@@ -242,7 +242,7 @@ describe("ao check on a workbook against the workbook as it was", () => {
     const rows = [["Celadon", 10, 6, "A"], ["Tenmoku", 20, 6, "A"], ["Shino", 30, 7, "B"], ["Raku", 14, 9, "B"], ["Slip", 8, 5, "C"]];
     const old = list(...rows);
     expect(await findings(list(...rows.slice(0, 3), ["Ash", 12, null, "C"], ...rows.slice(3)), old)).toEqual([
-      '- sheet "Glazes", C5 ("Ash"): empty in a new row, where every row round it holds something. Fill it in as the others are, or say in your reply what is still open.',
+      '- sheet "Glazes", C5 ("Ash"): empty in a new row, where every row round it holds something. Fill it in only where the request or the file gives the words; else leave it empty and name it in your reply. Never make one up.',
     ]);
     expect(await findings(list(...rows.slice(0, 3), ["Ash", 12, 8, "C"], ...rows.slice(3)), old)).toEqual([]);
     expect(await findings(list(...rows.slice(0, 3), ["Fired in the new kiln:", null, null, null], ...rows.slice(3)), old)).toEqual([]);

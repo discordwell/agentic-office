@@ -253,7 +253,7 @@ describe("ao check on a Word file against the file as it was", () => {
   it("names a prompt left where others that read the same were filled in, and none where they were cut or are most of them", async () => {
     const dated = (...days: string[]): string => wordFile("Lettings.docx", ["Let from", "Rent due", "Keys back"].map((what, k) => para(`${what}: ${days[k] ?? "[dd/mm/yyyy]"}`)).join("") + CLOSING);
     expect(await findings(dated("04/05/2027", "18/05/2027"), dated())).toEqual([
-      '- the text ("Keys back: [dd/mm/yyyy]"): "[dd/mm/yyyy]" still stands there, where 2 others were filled in. Fill it in, or name in your reply what is still open.',
+      '- the text ("Keys back: [dd/mm/yyyy]"): "[dd/mm/yyyy]" still stands there, where 2 others were filled in. Fill it in only where the request or the file gives the words; else leave it and name it in your reply. Never make one up.',
     ]);
     expect(await findings(dated("04/05/2027"), dated())).toEqual([]);
     expect(await findings(wordFile("Lettings.docx", para("Keys back: [dd/mm/yyyy]") + CLOSING), dated())).toEqual([]);

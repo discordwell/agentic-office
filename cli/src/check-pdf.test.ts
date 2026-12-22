@@ -63,9 +63,16 @@ describe("ao check on a PDF against the PDF as it was", () => {
   it("names the fields that still print the form's own prompt where others that printed it were filled in", async () => {
     const boats = (...answers: string[]): Uint8Array => formOf(["Boat", "Owner", "Berth", "Mast", "Hull"].map((name, k) => ({ name, value: answers[k] ?? "Write here", drawn: answers[k] ?? "Write here" })));
     expect(await findings(boats("Petrel", "Ines Holt", "", "9 m"), boats())).toEqual([
-      '- the form: a field still prints the form\'s own prompt "Write here" ("Hull"), where 3 others were filled in. Fill it in, or empty it.',
+      '- the form: a field still prints the form\'s own prompt "Write here" ("Hull"), where 3 others were filled in. Fill it in only where the request gives the answer; else empty it and name it in your reply. Never make one up.',
     ]);
     expect(await findings(boats("Petrel", "Ines Holt"), boats())).toEqual([]);
+  });
+
+  it("asks for no made-up answer where one says openly that it is not known", async () => {
+    expect(await findings(form("TBC", "TBC"), form("", ""))).toEqual([
+      expect.stringMatching(/^- the form.*: "TBC" stands there for what is not known yet\. Write it only if the request or the file gives it; else leave it as it stands and name it in your reply\. Never make one up\.$/u),
+    ]);
+    expect(await findings(form("Rent to be agreed", "Rent to be agreed"), form("", ""))).toEqual([]);
   });
 
   it("names words left under the box drawn over them, and not a line written anew", async () => {
